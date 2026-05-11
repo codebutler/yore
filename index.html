@@ -7,10 +7,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Workbench&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Instrument+Serif&family=Kdam+Thmor+Pro&family=Share+Tech+Mono&family=VT323&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/@tonejs/midi@2.0.28/build/Midi.js"></script>
+<script src="https://unpkg.com/soundfont-player@0.12.0/dist/soundfont-player.js"></script>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { width: 100%; height: 100%; overflow: hidden; }
-  canvas { position: fixed; top: 0; left: 0; z-index: 0; cursor: crosshair; }
+  canvas#grid { position: fixed; top: 0; left: 0; z-index: 0; cursor: crosshair; }
   #content {
     position: fixed;
     inset: 0;
@@ -345,9 +347,11 @@
     gap: 12px;
   }
   .schematic-toolbar {
+    height: 30px;
     display: flex;
+    align-items: center;
     gap: 1px;
-    padding: 4px 6px;
+    padding: 0 6px;
     border-bottom: 1px solid;
   }
   @media (prefers-color-scheme: light) {
@@ -476,11 +480,19 @@
   }
   .schematic {
     border-bottom-width: 1px;
-    transition: border-bottom-width 0s 0.15s, opacity 0.5s ease, transform 0.5s ease;
+    transition: border-bottom-width 0s 0.15s, opacity 0.5s ease;
   }
   .schematic.collapsed {
     border-bottom-width: 0;
-    transition: border-bottom-width 0s 0s, opacity 0.5s ease, transform 0.5s ease;
+    transition: border-bottom-width 0s 0s, opacity 0.5s ease;
+  }
+  .schematic.settling {
+    transition: transform 0.16s cubic-bezier(0.2, 0.85, 0.3, 1), width 0.16s cubic-bezier(0.2, 0.85, 0.3, 1), border-bottom-width 0s 0.15s, opacity 0.5s ease;
+  }
+  .schematic.settling .schematic-body-inner,
+  .schematic.settling .file-grid,
+  .schematic.settling .schematic-scroll {
+    transition: height 0.16s cubic-bezier(0.2, 0.85, 0.3, 1);
   }
   .schematic-body {
     overflow: hidden;
@@ -501,7 +513,7 @@
     }
   }
   .schematic-titlebar {
-    height: 22px;
+    height: 20px;
     border-bottom: 1px solid;
     display: flex;
     align-items: center;
@@ -731,8 +743,8 @@
     font-size: 16px;
     letter-spacing: 0.05em;
     padding: 0 10px;
-    height: 21px;
-    line-height: 21px;
+    height: 18px;
+    line-height: 18px;
   }
   @media (prefers-color-scheme: light) {
     .schematic-title { color: rgba(40, 60, 120, 0.75); background: #e4ecf5; }
@@ -968,8 +980,8 @@
     position: absolute;
     bottom: 0;
     right: 0;
-    width: 14px;
-    height: 14px;
+    width: 10px;
+    height: 10px;
     cursor: nwse-resize;
     z-index: 10;
     background-repeat: no-repeat;
@@ -980,17 +992,20 @@
   }
   @media (prefers-color-scheme: light) {
     .schematic-resize {
-      background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'><path stroke='%23284870' stroke-opacity='0.5' stroke-width='1' fill='none' d='M3 13 L13 3 M6 13 L13 6 M9 13 L13 9'/></svg>");
+      background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><path stroke='%23284870' stroke-opacity='0.6' stroke-width='1' fill='none' d='M2 9 L9 2 M5 9 L9 5 M8 9 L9 8'/></svg>");
     }
   }
   @media (prefers-color-scheme: dark) {
     .schematic-resize {
-      background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'><path stroke='%23a0c8ff' stroke-opacity='0.4' stroke-width='1' fill='none' d='M3 13 L13 3 M6 13 L13 6 M9 13 L13 9'/></svg>");
+      background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><path stroke='%23a0c8ff' stroke-opacity='0.5' stroke-width='1' fill='none' d='M2 9 L9 2 M5 9 L9 5 M8 9 L9 8'/></svg>");
     }
   }
   .schematic-statusbar {
+    height: 20px;
+    display: flex;
+    align-items: center;
     border-top: 1px solid;
-    padding: 4px 10px;
+    padding: 0 10px;
     font-family: 'VT323', monospace;
     font-size: 13px;
   }
@@ -1007,6 +1022,82 @@
       color: rgba(180, 215, 255, 0.85);
       background: rgba(100, 170, 255, 0.05);
     }
+  }
+  .player-body {
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 320px;
+  }
+  .player-now-playing {
+    font-family: 'VT323', monospace;
+    font-size: 16px;
+    text-align: center;
+    padding: 4px 8px;
+    border: 1px solid;
+  }
+  .player-viz {
+    display: block;
+    width: 100%;
+    height: 120px;
+    border: 1px solid;
+    image-rendering: pixelated;
+  }
+  .player-progress {
+    height: 6px;
+    border: 1px solid;
+    position: relative;
+    cursor: pointer;
+  }
+  .player-progress-fill {
+    position: absolute;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 0%;
+  }
+  .player-time {
+    display: flex;
+    justify-content: space-between;
+    font-family: 'VT323', monospace;
+    font-size: 13px;
+  }
+  .player-controls {
+    display: flex;
+    gap: 6px;
+    justify-content: center;
+  }
+  .player-btn {
+    font-family: 'VT323', monospace;
+    font-size: 16px;
+    padding: 4px 12px;
+    border: 1px solid;
+    background: none;
+    cursor: pointer;
+    min-width: 36px;
+  }
+  .player-viz-toggle {
+    margin-left: auto;
+    font-size: 12px;
+  }
+  @media (prefers-color-scheme: light) {
+    .player-now-playing { color: rgba(40, 60, 120, 0.8); border-color: rgba(40, 70, 140, 0.3); background: rgba(40, 70, 140, 0.04); }
+    .player-viz { border-color: rgba(40, 70, 140, 0.4); background: rgba(40, 70, 140, 0.04); }
+    .player-progress { border-color: rgba(40, 70, 140, 0.4); background: rgba(40, 70, 140, 0.04); }
+    .player-progress-fill { background: rgba(40, 70, 140, 0.45); }
+    .player-time { color: rgba(40, 60, 120, 0.55); }
+    .player-btn { color: rgba(40, 60, 120, 0.8); border-color: rgba(40, 70, 140, 0.4); background: #f2f6fa; }
+    .player-btn:hover { background: rgba(40, 70, 140, 0.1); }
+  }
+  @media (prefers-color-scheme: dark) {
+    .player-now-playing { color: rgba(200, 225, 255, 0.95); border-color: rgba(120, 180, 255, 0.3); background: rgba(100, 170, 255, 0.05); }
+    .player-viz { border-color: rgba(120, 180, 255, 0.4); background: rgba(100, 170, 255, 0.03); }
+    .player-progress { border-color: rgba(120, 180, 255, 0.4); background: rgba(100, 170, 255, 0.03); }
+    .player-progress-fill { background: rgba(140, 195, 255, 0.55); }
+    .player-time { color: rgba(180, 215, 255, 0.85); }
+    .player-btn { color: rgba(200, 225, 255, 0.95); border-color: rgba(120, 180, 255, 0.4); background: #151e2c; }
+    .player-btn:hover { background: rgba(100, 170, 255, 0.1); }
   }
 </style>
 </head>
@@ -1091,6 +1182,44 @@
           </svg>
           <span class="file-tile-label">@codebutler</span>
         </a>
+      </div>
+    </div>
+  </div>
+
+  <div class="schematic fade-in grid-highlight minimized" title="Music" data-min-id="dock-music">
+    <div class="schematic-titlebar">
+      <div class="schematic-close" onclick="minimizeWindow(this)"></div>
+      <span class="schematic-title">MUSIC</span>
+      <div class="schematic-collapse" onclick="toggleCollapse(this)"></div>
+    </div>
+    <div class="schematic-body">
+      <div class="file-grid" id="music-grid">
+        <!-- MIDI tiles inserted dynamically -->
+      </div>
+      <div class="schematic-statusbar" id="music-statusbar">0 items</div>
+    </div>
+  </div>
+
+  <div class="schematic fade-in grid-highlight minimized" title="Player" data-min-id="dock-player">
+    <div class="schematic-titlebar">
+      <div class="schematic-close" onclick="minimizeWindow(this)"></div>
+      <span class="schematic-title">PLAYER</span>
+      <div class="schematic-collapse" onclick="toggleCollapse(this)"></div>
+    </div>
+    <div class="schematic-body">
+      <div class="player-body">
+        <div class="player-now-playing" id="player-now-playing">— No file —</div>
+        <canvas id="player-viz" class="player-viz" width="320" height="120"></canvas>
+        <div class="player-progress" id="player-progress">
+          <div class="player-progress-fill" id="player-progress-fill"></div>
+        </div>
+        <div class="player-time"><span id="player-time-cur">0:00</span><span id="player-time-tot">0:00</span></div>
+        <div class="player-controls">
+          <button class="player-btn" id="player-play" onclick="playerPlay()" title="Play">▶</button>
+          <button class="player-btn" id="player-pause" onclick="playerPause()" title="Pause" style="display:none">II</button>
+          <button class="player-btn" id="player-stop" onclick="playerStop()" title="Stop">■</button>
+          <button class="player-btn player-viz-toggle" id="player-viz-mode" onclick="playerToggleViz()" title="Toggle visualization">BARS</button>
+        </div>
       </div>
     </div>
   </div>
@@ -2018,11 +2147,27 @@ document.querySelectorAll('.schematic-titlebar').forEach(bar => {
     const startLeft = parseFloat(win.style.left) || 0;
     const startTop = parseFloat(win.style.top) || 0;
     window.__resizingWindow = win;
+    const half = CELL / 2;
     function onMove(ev) {
-      win.style.left = (startLeft + ev.clientX - startX) + 'px';
-      win.style.top = (startTop + ev.clientY - startY) + 'px';
+      const rawL = startLeft + ev.clientX - startX;
+      const rawT = startTop + ev.clientY - startY;
+      const snapL = Math.round(rawL / CELL) * CELL;
+      const snapT = Math.round(rawT / CELL) * CELL;
+      const dL = rawL - snapL;
+      const dT = rawT - snapT;
+      const offX = dL * Math.abs(dL) / half;
+      const offY = dT * Math.abs(dT) / half;
+      win.style.left = snapL + 'px';
+      win.style.top = snapT + 'px';
+      win.style.transform = `translate(${offX}px, ${offY}px)`;
     }
     function onUp() {
+      win.classList.add('settling');
+      win.style.transform = 'translate(0, 0)';
+      setTimeout(() => {
+        win.classList.remove('settling');
+        win.style.transform = '';
+      }, 200);
       window.__resizingWindow = null;
       document.removeEventListener('mousemove', onMove);
       document.removeEventListener('mouseup', onUp);
@@ -2058,6 +2203,7 @@ function applyHeight(win, h) {
 
 document.querySelectorAll('.schematic').forEach(win => {
   if (win.querySelector('.schematic-resize')) return;
+  if (win.title === 'Player') return;
   const handle = document.createElement('div');
   handle.className = 'schematic-resize';
   win.appendChild(handle);
@@ -2070,16 +2216,28 @@ document.querySelectorAll('.schematic').forEach(win => {
     const startW = win.offsetWidth;
     const startH = win.offsetHeight;
     window.__resizingWindow = win;
+    const half = CELL / 2;
+    let pendingW = startW, pendingH = startH;
 
     function onMove(ev) {
-      const dw = ev.clientX - startX;
-      const dh = ev.clientY - startY;
-      const newW = Math.max(220, startW + dw);
-      const newH = Math.max(120, startH + dh);
-      win.style.width = newW + 'px';
-      applyHeight(win, newH);
+      const rawW = Math.max(220, startW + ev.clientX - startX);
+      const rawH = Math.max(120, startH + ev.clientY - startY);
+      const snapW = Math.max(220, Math.round(rawW / CELL) * CELL);
+      const snapH = Math.max(120, Math.round(rawH / CELL) * CELL);
+      const dW = rawW - snapW;
+      const dH = rawH - snapH;
+      const easedW = snapW + dW * Math.abs(dW) / half;
+      const easedH = snapH + dH * Math.abs(dH) / half;
+      pendingW = snapW;
+      pendingH = snapH;
+      win.style.width = easedW + 'px';
+      applyHeight(win, easedH);
     }
     function onUp() {
+      win.classList.add('settling');
+      win.style.width = pendingW + 'px';
+      applyHeight(win, pendingH);
+      setTimeout(() => win.classList.remove('settling'), 200);
       window.__resizingWindow = null;
       document.removeEventListener('mousemove', onMove);
       document.removeEventListener('mouseup', onUp);
@@ -2104,33 +2262,34 @@ function hideArchive(btn) { toggleArchive(btn, false); }
 const RESERVED_BOTTOM = 110;
 
 function layoutWindows() {
+  const snap = v => Math.round(v / CELL) * CELL;
   const RESERVED_RIGHT = 100; // reserve space for vertical dock
   const W = window.innerWidth - RESERVED_RIGHT;
   const P = 30;
-  const gap = 24;
+  const gap = 20;
 
   const availW = W - P * 2;
   const leftWidth = 360;
-  let rightWidth = Math.min(560, availW - leftWidth - gap);
+  let rightWidth = snap(Math.min(560, availW - leftWidth - gap));
   if (rightWidth < 320) rightWidth = 320;
 
   const leftLeft = P;
-  const rightLeft = W - rightWidth - P;
+  const rightLeft = snap(W - rightWidth - P);
 
   function set(title, opts) {
     const el = document.querySelector(`.schematic[title="${title}"]`);
     if (!el) return;
-    if (opts.left != null) el.style.left = opts.left + 'px';
-    if (opts.top != null) el.style.top = opts.top + 'px';
-    if (opts.width != null) el.style.width = opts.width + 'px';
+    if (opts.left != null) el.style.left = snap(opts.left) + 'px';
+    if (opts.top != null) el.style.top = snap(opts.top) + 'px';
+    if (opts.width != null) el.style.width = snap(opts.width) + 'px';
   }
 
   // Three-column layout: [About + Projects] | [Work] | [Timeline]
   const midWidth = 340;
   const sideWidth = 340;
-  const midLeft = leftLeft + sideWidth + gap;
-  const tlWidth = Math.min(560, W - sideWidth - gap - midWidth - gap - P * 2);
-  const tlLeft = W - tlWidth - P;
+  const midLeft = snap(leftLeft + sideWidth + gap);
+  const tlWidth = snap(Math.min(560, W - sideWidth - gap - midWidth - gap - P * 2));
+  const tlLeft = snap(W - tlWidth - P);
 
   set('About', { left: leftLeft, top: P, width: sideWidth });
   set('Work', { left: midLeft, top: P + 20, width: midWidth });
@@ -2143,7 +2302,7 @@ function layoutWindows() {
     const aboutEl = get('About');
     const projectsEl = get('Projects');
     if (aboutEl && projectsEl) {
-      projectsEl.style.top = (P + aboutEl.offsetHeight + 30) + 'px';
+      projectsEl.style.top = snap(P + aboutEl.offsetHeight + 30) + 'px';
     }
   });
 
@@ -2151,6 +2310,8 @@ function layoutWindows() {
   set('Contact', { left: leftLeft + 20, top: P + 80, width: leftWidth });
   set('Work / Archive', { left: leftLeft + 80, top: P + 340, width: leftWidth });
   set('Projects / Archive', { left: leftLeft + 130, top: P + 620, width: leftWidth });
+  set('Music', { left: leftLeft, top: P + 40, width: 360 });
+  set('Player', { left: midLeft, top: P + 280, width: 360 });
 }
 
 layoutWindows();
@@ -2193,6 +2354,507 @@ document.querySelectorAll('.timeline-body').forEach(body => {
   tags.forEach(t => wrap.appendChild(t));
 });
 
+// MIDI manifest - add entries here as files are added to /music
+const MIDI_FILES = [
+  { file: 'bring-me-to-life.mid', title: 'Evanescence · Bring Me To Life' },
+  { file: 'everytime-we-touch.mid', title: 'Cascada · Everytime We Touch' },
+  { file: 'hanging-by-a-moment.mid', title: 'Lifehouse · Hanging By A Moment' },
+  { file: 'in-the-end.mid', title: 'Linkin Park · In The End' },
+  { file: 'numb.mid', title: 'Linkin Park · Numb' },
+];
+
+function populateMusicGrid() {
+  const grid = document.getElementById('music-grid');
+  const statusbar = document.getElementById('music-statusbar');
+  if (!grid || !statusbar) return;
+  while (grid.firstChild) grid.removeChild(grid.firstChild);
+  MIDI_FILES.forEach(item => {
+    const a = document.createElement('a');
+    a.className = 'file-tile';
+    a.href = '#';
+    a.addEventListener('click', (e) => { e.preventDefault(); openPlayer(item); });
+
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('class', 'file-tile-img');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    const path = document.createElementNS(svgNS, 'path');
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', 'currentColor');
+    path.setAttribute('stroke-width', '1');
+    path.setAttribute('stroke-linecap', 'square');
+    path.setAttribute('d', 'M6 3v8M11 4v7M6 3l5 1M6 11a1.5 1.5 0 1 1-1.5-1.5 1.5 1.5 0 0 1 1.5 1.5zM11 11a1.5 1.5 0 1 1-1.5-1.5 1.5 1.5 0 0 1 1.5 1.5z');
+    svg.appendChild(path);
+    a.appendChild(svg);
+
+    const label = document.createElement('span');
+    label.className = 'file-tile-label';
+    label.textContent = item.title;
+    a.appendChild(label);
+
+    grid.appendChild(a);
+  });
+  statusbar.textContent = MIDI_FILES.length + ' item' + (MIDI_FILES.length === 1 ? '' : 's');
+}
+
+// Player engine state (singleton)
+let audioCtx = null;
+let masterGain = null;
+let analyserFFT = null;
+let analyserWave = null;
+const instruments = new Map();
+
+const player = {
+  midi: null,
+  currentItem: null,
+  playing: false,
+  vizMode: 'bars',
+  rafId: null,
+  startTime: 0,
+  pausePos: 0,
+  scheduledNodes: [],
+  vizSized: false,
+};
+
+function formatTime(seconds) {
+  const s = Math.max(0, Math.floor(seconds));
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+
+async function openPlayer(item) {
+  const playerWin = document.querySelector('.schematic[title="Player"]');
+  if (playerWin && playerWin.classList.contains('minimized')) {
+    restoreWindow('dock-player');
+  } else if (playerWin) {
+    activateWindow(playerWin);
+  }
+
+  if (player.currentItem && player.currentItem.file === item.file) return;
+
+  playerStop();
+  player.currentItem = item;
+  document.getElementById('player-now-playing').textContent = item.title;
+  document.getElementById('player-time-cur').textContent = '0:00';
+  document.getElementById('player-time-tot').textContent = '…';
+
+  try {
+    player.midi = await Midi.fromUrl('music/' + item.file);
+    document.getElementById('player-time-tot').textContent = formatTime(player.midi.duration);
+    ensureAudio();
+    loadMidiInstruments(player.midi);
+  } catch (e) {
+    document.getElementById('player-now-playing').textContent = 'Failed to load: ' + item.file;
+    console.error(e);
+  }
+}
+
+function ensureAudio() {
+  if (audioCtx) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  masterGain = audioCtx.createGain();
+  masterGain.gain.value = 0.8;
+  masterGain.connect(audioCtx.destination);
+  analyserFFT = audioCtx.createAnalyser();
+  analyserFFT.fftSize = 128;
+  analyserFFT.smoothingTimeConstant = 0.75;
+  analyserWave = audioCtx.createAnalyser();
+  analyserWave.fftSize = 512;
+  masterGain.connect(analyserFFT);
+  masterGain.connect(analyserWave);
+}
+
+const GM_SOUNDFONT = [
+  'acoustic_grand_piano','bright_acoustic_piano','electric_grand_piano','honkytonk_piano',
+  'electric_piano_1','electric_piano_2','harpsichord','clavinet',
+  'celesta','glockenspiel','music_box','vibraphone',
+  'marimba','xylophone','tubular_bells','dulcimer',
+  'drawbar_organ','percussive_organ','rock_organ','church_organ',
+  'reed_organ','accordion','harmonica','tango_accordion',
+  'acoustic_guitar_nylon','acoustic_guitar_steel','electric_guitar_jazz','electric_guitar_clean',
+  'electric_guitar_muted','overdriven_guitar','distortion_guitar','guitar_harmonics',
+  'acoustic_bass','electric_bass_finger','electric_bass_pick','fretless_bass',
+  'slap_bass_1','slap_bass_2','synth_bass_1','synth_bass_2',
+  'violin','viola','cello','contrabass',
+  'tremolo_strings','pizzicato_strings','orchestral_harp','timpani',
+  'string_ensemble_1','string_ensemble_2','synth_strings_1','synth_strings_2',
+  'choir_aahs','voice_oohs','synth_choir','orchestra_hit',
+  'trumpet','trombone','tuba','muted_trumpet',
+  'french_horn','brass_section','synth_brass_1','synth_brass_2',
+  'soprano_sax','alto_sax','tenor_sax','baritone_sax',
+  'oboe','english_horn','bassoon','clarinet',
+  'piccolo','flute','recorder','pan_flute',
+  'blown_bottle','shakuhachi','whistle','ocarina',
+  'lead_1_square','lead_2_sawtooth','lead_3_calliope','lead_4_chiff',
+  'lead_5_charang','lead_6_voice','lead_7_fifths','lead_8__bass__lead',
+  'pad_1_new_age','pad_2_warm','pad_3_polysynth','pad_4_choir',
+  'pad_5_bowed','pad_6_metallic','pad_7_halo','pad_8_sweep',
+  'fx_1_rain','fx_2_soundtrack','fx_3_crystal','fx_4_atmosphere',
+  'fx_5_brightness','fx_6_goblins','fx_7_echoes','fx_8_scifi',
+  'sitar','banjo','shamisen','koto',
+  'kalimba','bagpipe','fiddle','shanai',
+  'tinkle_bell','agogo','steel_drums','woodblock',
+  'taiko_drum','melodic_tom','synth_drum','reverse_cymbal',
+  'guitar_fret_noise','breath_noise','seashore','bird_tweet',
+  'telephone_ring','helicopter','applause','gunshot',
+];
+
+function trackInstrumentName(track) {
+  return GM_SOUNDFONT[track.instrument.number] || 'acoustic_grand_piano';
+}
+
+async function loadInstrument(name) {
+  if (instruments.has(name)) {
+    const v = instruments.get(name);
+    return v && typeof v.then === 'function' ? await v : v;
+  }
+  ensureAudio();
+  const promise = Soundfont.instrument(audioCtx, name, { soundfont: 'FluidR3_GM', destination: masterGain }).catch(e => {
+    console.warn('Failed to load instrument:', name, e.message);
+    return null;
+  });
+  instruments.set(name, promise);
+  const inst = await promise;
+  instruments.set(name, inst);
+  return inst;
+}
+
+async function loadMidiInstruments(midi) {
+  const names = new Set();
+  midi.tracks.forEach(track => {
+    if (track.notes.length === 0) return;
+    if (track.instrument.percussion) return;
+    names.add(trackInstrumentName(track));
+  });
+  await Promise.all([...names].map(loadInstrument));
+}
+
+function trackNode(node) {
+  player.scheduledNodes.push(node);
+}
+
+function playKick(when, v) {
+  const osc = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  osc.frequency.setValueAtTime(150, when);
+  osc.frequency.exponentialRampToValueAtTime(45, when + 0.14);
+  g.gain.setValueAtTime(0.0001, when);
+  g.gain.exponentialRampToValueAtTime(0.95 * v, when + 0.005);
+  g.gain.exponentialRampToValueAtTime(0.001, when + 0.2);
+  osc.connect(g); g.connect(masterGain);
+  osc.start(when); osc.stop(when + 0.25);
+  trackNode(osc);
+}
+
+function playSnare(when, v) {
+  const osc = audioCtx.createOscillator();
+  osc.type = 'triangle';
+  osc.frequency.value = 210;
+  const oscG = audioCtx.createGain();
+  oscG.gain.setValueAtTime(0.4 * v, when);
+  oscG.gain.exponentialRampToValueAtTime(0.001, when + 0.09);
+  osc.connect(oscG); oscG.connect(masterGain);
+  osc.start(when); osc.stop(when + 0.1);
+  trackNode(osc);
+  const bufLen = Math.floor(audioCtx.sampleRate * 0.15);
+  const buf = audioCtx.createBuffer(1, bufLen, audioCtx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < bufLen; i++) d[i] = Math.random() * 2 - 1;
+  const src = audioCtx.createBufferSource();
+  src.buffer = buf;
+  const hp = audioCtx.createBiquadFilter();
+  hp.type = 'highpass';
+  hp.frequency.value = 1500;
+  const g = audioCtx.createGain();
+  g.gain.setValueAtTime(0.55 * v, when);
+  g.gain.exponentialRampToValueAtTime(0.001, when + 0.12);
+  src.connect(hp); hp.connect(g); g.connect(masterGain);
+  src.start(when); src.stop(when + 0.15);
+  trackNode(src);
+}
+
+function playHat(when, v, decay) {
+  const bufLen = Math.floor(audioCtx.sampleRate * decay);
+  const buf = audioCtx.createBuffer(1, bufLen, audioCtx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < bufLen; i++) d[i] = Math.random() * 2 - 1;
+  const src = audioCtx.createBufferSource();
+  src.buffer = buf;
+  const hp = audioCtx.createBiquadFilter();
+  hp.type = 'highpass';
+  hp.frequency.value = 7000;
+  const g = audioCtx.createGain();
+  g.gain.setValueAtTime(0.22 * v, when);
+  g.gain.exponentialRampToValueAtTime(0.001, when + decay);
+  src.connect(hp); hp.connect(g); g.connect(masterGain);
+  src.start(when); src.stop(when + decay + 0.02);
+  trackNode(src);
+}
+
+function playCymbal(when, v) {
+  const bufLen = Math.floor(audioCtx.sampleRate * 0.6);
+  const buf = audioCtx.createBuffer(1, bufLen, audioCtx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < bufLen; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufLen, 1.2);
+  const src = audioCtx.createBufferSource();
+  src.buffer = buf;
+  const hp = audioCtx.createBiquadFilter();
+  hp.type = 'highpass';
+  hp.frequency.value = 4500;
+  const g = audioCtx.createGain();
+  g.gain.value = 0.28 * v;
+  src.connect(hp); hp.connect(g); g.connect(masterGain);
+  src.start(when); src.stop(when + 0.65);
+  trackNode(src);
+}
+
+function playTom(when, v, noteNum) {
+  const baseFreq = 90 + (noteNum - 41) * 18;
+  const osc = audioCtx.createOscillator();
+  osc.frequency.setValueAtTime(baseFreq, when);
+  osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.5, when + 0.22);
+  const g = audioCtx.createGain();
+  g.gain.setValueAtTime(0.5 * v, when);
+  g.gain.exponentialRampToValueAtTime(0.001, when + 0.28);
+  osc.connect(g); g.connect(masterGain);
+  osc.start(when); osc.stop(when + 0.3);
+  trackNode(osc);
+}
+
+function playDrumHit(noteNum, when, velocity) {
+  const v = velocity || 0.7;
+  if (noteNum === 35 || noteNum === 36) playKick(when, v);
+  else if (noteNum === 38 || noteNum === 40 || noteNum === 37 || noteNum === 39) playSnare(when, v);
+  else if (noteNum === 42 || noteNum === 44) playHat(when, v, 0.05);
+  else if (noteNum === 46) playHat(when, v, 0.3);
+  else if (noteNum >= 49 && noteNum <= 59) playCymbal(when, v);
+  else if (noteNum >= 41 && noteNum <= 50) playTom(when, v, noteNum);
+  else playSnare(when, v * 0.5);
+}
+
+const SCHEDULE_AHEAD = 0.4; // seconds of notes to keep scheduled ahead
+const SCHEDULE_INTERVAL_MS = 80;
+let schedulerTimerId = null;
+
+function startScheduler(fromSec) {
+  if (!player.midi) return;
+  player.startTime = audioCtx.currentTime + 0.1 - fromSec;
+  player.scheduledNodes = [];
+  // Per-track cursor: next un-scheduled note index. Advance past notes earlier than fromSec.
+  player.trackCursors = player.midi.tracks.map(track => {
+    let i = 0;
+    while (i < track.notes.length && track.notes[i].time < fromSec) i++;
+    return i;
+  });
+  schedulerTick();
+  schedulerTimerId = setInterval(schedulerTick, SCHEDULE_INTERVAL_MS);
+}
+
+function schedulerTick() {
+  if (!player.playing || !player.midi) return;
+  const horizon = (audioCtx.currentTime - player.startTime) + SCHEDULE_AHEAD;
+  player.midi.tracks.forEach((track, i) => {
+    if (track.notes.length === 0) return;
+    const isDrum = track.instrument.percussion;
+    const inst = isDrum ? null : instruments.get(trackInstrumentName(track));
+    if (!isDrum && !inst) return;
+    let cursor = player.trackCursors[i];
+    while (cursor < track.notes.length) {
+      const note = track.notes[cursor];
+      if (note.time > horizon) break;
+      const when = player.startTime + note.time;
+      if (isDrum) {
+        playDrumHit(note.midi, when, note.velocity);
+      } else {
+        try {
+          const handle = inst.play(note.name, when, { duration: note.duration, gain: note.velocity });
+          if (handle) trackNode(handle);
+        } catch (e) {}
+      }
+      cursor++;
+    }
+    player.trackCursors[i] = cursor;
+  });
+  // Trim out finished nodes to avoid unbounded array growth
+  if (player.scheduledNodes.length > 4000) {
+    player.scheduledNodes = player.scheduledNodes.slice(-2000);
+  }
+}
+
+function stopScheduler() {
+  if (schedulerTimerId) { clearInterval(schedulerTimerId); schedulerTimerId = null; }
+}
+
+function stopAllNotes() {
+  stopScheduler();
+  player.scheduledNodes.forEach(n => { try { n.stop(); } catch (e) {} });
+  player.scheduledNodes = [];
+  instruments.forEach(inst => { if (inst && inst.stop) { try { inst.stop(); } catch (e) {} } });
+}
+
+async function playerPlay() {
+  if (!player.midi || player.playing) return;
+  ensureAudio();
+  if (audioCtx.state === 'suspended') await audioCtx.resume();
+  const nowPlayingEl = document.getElementById('player-now-playing');
+  const originalTitle = nowPlayingEl.textContent;
+  if (!hasAllInstrumentsLoaded(player.midi)) {
+    nowPlayingEl.textContent = 'Loading…';
+  }
+  await loadMidiInstruments(player.midi);
+  nowPlayingEl.textContent = player.currentItem ? player.currentItem.title : originalTitle;
+  startScheduler(player.pausePos);
+  player.playing = true;
+  document.getElementById('player-play').style.display = 'none';
+  document.getElementById('player-pause').style.display = '';
+  startVizLoop();
+  startProgressLoop();
+}
+
+function hasAllInstrumentsLoaded(midi) {
+  for (const track of midi.tracks) {
+    if (track.notes.length === 0 || track.instrument.percussion) continue;
+    const inst = instruments.get(trackInstrumentName(track));
+    if (!inst || typeof inst.then === 'function') return false;
+  }
+  return true;
+}
+
+function playerPause() {
+  if (!player.playing) return;
+  player.pausePos = Math.max(0, Math.min(player.midi ? player.midi.duration : 0, audioCtx.currentTime - player.startTime));
+  stopAllNotes();
+  player.playing = false;
+  document.getElementById('player-play').style.display = '';
+  document.getElementById('player-pause').style.display = 'none';
+  stopProgressLoop();
+  setTimeout(stopVizLoop, 200);
+}
+
+function playerStop() {
+  stopAllNotes();
+  player.playing = false;
+  player.pausePos = 0;
+  document.getElementById('player-play').style.display = '';
+  document.getElementById('player-pause').style.display = 'none';
+  document.getElementById('player-progress-fill').style.width = '0%';
+  document.getElementById('player-time-cur').textContent = '0:00';
+  stopProgressLoop();
+  stopVizLoop();
+}
+
+function playerToggleViz() {
+  player.vizMode = player.vizMode === 'bars' ? 'wave' : 'bars';
+  document.getElementById('player-viz-mode').textContent = player.vizMode === 'bars' ? 'BARS' : 'WAVE';
+}
+
+let progressRafId = null;
+function startProgressLoop() {
+  if (progressRafId) return;
+  const tick = () => {
+    if (!player.playing || !player.midi) { progressRafId = null; return; }
+    const cur = audioCtx.currentTime - player.startTime;
+    const dur = player.midi.duration;
+    if (cur >= dur) { progressRafId = null; playerStop(); return; }
+    const pct = Math.min(100, (cur / dur) * 100);
+    document.getElementById('player-progress-fill').style.width = pct + '%';
+    document.getElementById('player-time-cur').textContent = formatTime(cur);
+    progressRafId = requestAnimationFrame(tick);
+  };
+  progressRafId = requestAnimationFrame(tick);
+}
+function stopProgressLoop() {
+  if (progressRafId) cancelAnimationFrame(progressRafId);
+  progressRafId = null;
+}
+
+function ensureVizCanvas() {
+  const canvas = document.getElementById('player-viz');
+  if (!canvas || canvas.clientWidth === 0) return;
+  if (player.vizSized) return;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = canvas.clientWidth * dpr;
+  canvas.height = canvas.clientHeight * dpr;
+  canvas.getContext('2d').scale(dpr, dpr);
+  player.vizSized = true;
+}
+
+function vizDraw() {
+  const canvas = document.getElementById('player-viz');
+  if (!canvas || !analyserFFT) return;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.clientWidth;
+  const H = canvas.clientHeight;
+  const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const fg = isDark ? 'rgba(140, 195, 255, 0.9)' : 'rgba(40, 70, 140, 0.85)';
+  ctx.clearRect(0, 0, W, H);
+  if (player.vizMode === 'bars') {
+    const data = new Uint8Array(analyserFFT.frequencyBinCount);
+    analyserFFT.getByteFrequencyData(data);
+    const n = data.length;
+    ctx.fillStyle = fg;
+    for (let i = 0; i < n; i++) {
+      const x0 = Math.round((i / n) * W);
+      const x1 = Math.round(((i + 1) / n) * W);
+      const v = data[i] / 255;
+      const barH = v * H;
+      ctx.fillRect(x0, H - barH, Math.max(1, x1 - x0 - 1), barH);
+    }
+  } else {
+    const data = new Uint8Array(analyserWave.frequencyBinCount);
+    analyserWave.getByteTimeDomainData(data);
+    ctx.strokeStyle = fg;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (let i = 0; i < data.length; i++) {
+      const x = (i / (data.length - 1)) * W;
+      const y = (1 - data[i] / 255) * H;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+}
+
+function startVizLoop() {
+  ensureVizCanvas();
+  if (player.rafId) return;
+  const tick = () => {
+    vizDraw();
+    player.rafId = requestAnimationFrame(tick);
+  };
+  player.rafId = requestAnimationFrame(tick);
+}
+function stopVizLoop() {
+  if (player.rafId) cancelAnimationFrame(player.rafId);
+  player.rafId = null;
+  const canvas = document.getElementById('player-viz');
+  if (canvas) canvas.getContext('2d').clearRect(0, 0, canvas.clientWidth, canvas.clientHeight);
+}
+
+populateMusicGrid();
+
+document.getElementById('player-progress').addEventListener('click', (e) => {
+  if (!player.midi) return;
+  const rect = e.currentTarget.getBoundingClientRect();
+  const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+  const newSec = pct * player.midi.duration;
+  const wasPlaying = player.playing;
+  stopAllNotes();
+  player.pausePos = newSec;
+  document.getElementById('player-time-cur').textContent = formatTime(newSec);
+  document.getElementById('player-progress-fill').style.width = (pct * 100) + '%';
+  if (wasPlaying) {
+    startScheduler(newSec);
+    player.playing = true;
+    startProgressLoop();
+    startVizLoop();
+    document.getElementById('player-play').style.display = 'none';
+    document.getElementById('player-pause').style.display = '';
+  } else {
+    player.playing = false;
+  }
+});
+
 // Wrap each file-tile icon with stacked duplicates (mono + lit overlays)
 document.querySelectorAll('.file-tile-img').forEach(img => {
   if (img.parentElement.classList.contains('file-tile-img-wrap')) return;
@@ -2212,7 +2874,7 @@ document.querySelectorAll('.file-tile-img').forEach(img => {
 });
 
 // Build permanent dock slots for all windows in fixed order
-const dockOrder = ['About', 'Work', 'Projects', 'Timeline', 'Contact'];
+const dockOrder = ['About', 'Work', 'Projects', 'Timeline', 'Music', 'Player', 'Contact'];
 const dockEl = document.getElementById('dock');
 dockOrder.forEach(title => {
   const schematic = document.querySelector(`.schematic[title="${title}"]`);
@@ -2271,6 +2933,13 @@ function minimizeWindow(btn) {
   const id = schematic.dataset.dockId;
   const icon = document.querySelector(`.dock-icon[data-target="${id}"]`);
   if (!icon) return;
+
+  if (schematic.title === 'Player') {
+    if (typeof player !== 'undefined') {
+      if (player.playing) playerPause();
+      stopVizLoop();
+    }
+  }
 
   // Briefly show the icon (no transition) to measure its target position, then hide
   icon.style.transition = 'none';

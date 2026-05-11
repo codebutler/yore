@@ -1,0 +1,101 @@
+/* File grid (folder contents) */
+.file-grid {
+  padding: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 4px;
+  justify-content: flex-start;
+  align-content: flex-start;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.file-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 96px;
+  gap: 4px;
+  text-decoration: none;
+  padding: 4px;
+  cursor: pointer;
+}
+.file-tile-img-wrap {
+  position: relative;
+  width: 32px;
+  height: 32px;
+}
+.file-tile-img {
+  position: absolute;
+  inset: 0;
+  width: 32px;
+  height: 32px;
+  image-rendering: pixelated;
+}
+.file-tile-img.rounded {
+  border-radius: 4px;
+}
+.file-tile-img-lit {
+  filter: url(#lighten);
+  opacity: 0;
+  transition: opacity 0.13s ease;
+}
+.schematic.active .file-tile:hover .file-tile-img-lit {
+  opacity: 1;
+}
+svg.file-tile-img {
+  image-rendering: auto;
+  color: rgb(40 60 120);
+}
+@media (prefers-color-scheme: dark) {
+  svg.file-tile-img { color: rgb(180 215 255); }
+}
+
+/* Mono overlay (always rendered with blueprint filter, sits behind colored) */
+.file-tile-img-mono {
+  filter: url(#blueprint-light);
+}
+@media (prefers-color-scheme: dark) {
+  .file-tile-img-mono {
+    filter: url(#blueprint-dark);
+  }
+}
+/* Colored base fades out when window is inactive, revealing mono */
+.file-tile-img-wrap > img.file-tile-img,
+.file-tile-img-wrap > svg.file-tile-img {
+  transition: opacity 0.3s ease;
+}
+.schematic:not(.active) .file-tile-img-wrap > img.file-tile-img:not(.file-tile-img-mono):not(.file-tile-img-lit),
+.schematic:not(.active) .file-tile-img-wrap > svg.file-tile-img:not(.file-tile-img-mono):not(.file-tile-img-lit) {
+  opacity: 0;
+}
+
+.file-tile-year {
+  font-family: 'VT323', monospace;
+  font-size: 16px;
+  text-align: center;
+  line-height: 1;
+  margin-top: -2px;
+  color: rgb(var(--c-fg) / 0.4);
+}
+@media (prefers-color-scheme: dark) {
+  .file-tile-year { color: rgb(180 215 255 / 0.75); }
+}
+.file-tile-label {
+  font-family: 'VT323', monospace;
+  font-size: 16px;
+  text-align: center;
+  line-height: 1.1;
+  word-break: break-word;
+  color: rgb(var(--c-fg) / 0.75);
+}
+@media (prefers-color-scheme: dark) {
+  .file-tile-label { color: rgb(160 200 255 / 0.85); }
+}
+
+/* Archive toggle state */
+.grid-archive { display: none !important; }
+.schematic.show-archive .grid-current { display: none !important; }
+.schematic.show-archive .grid-archive { display: flex !important; }
+.status-archive { display: none; }
+.schematic.show-archive .status-current { display: none; }
+.schematic.show-archive .status-archive { display: inline; }

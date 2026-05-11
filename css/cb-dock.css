@@ -1,0 +1,80 @@
+/* Minimized window dock */
+#dock {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+#dock.visible { opacity: 1; }
+
+.dock-icon {
+  width: 64px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-decoration: none;
+  overflow: hidden;
+  max-height: 200px;
+  padding-bottom: 12px;
+  transition: max-height 0.3s ease, padding-bottom 0.3s ease, transform 0.15s ease;
+}
+.dock-icon:hover { transform: translateX(-3px); }
+.dock-icon-empty {
+  max-height: 0;
+  padding-bottom: 0;
+  pointer-events: none;
+}
+.dock-icon.morphing > * {
+  visibility: hidden;
+}
+.dock-icon-window {
+  width: 48px;
+  height: 36px;
+  border: 1px solid rgb(var(--c-accent) / 0.55);
+  background: var(--bg-window);
+  box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.2);
+  position: relative;
+}
+.dock-icon-window::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 7px;
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.55);
+  background: repeating-linear-gradient(
+    0deg,
+    transparent 0px, transparent 1px,
+    rgb(var(--c-accent) / 0.25) 1px, rgb(var(--c-accent) / 0.25) 2px
+  );
+}
+.dock-icon-label {
+  font-family: 'VT323', monospace;
+  font-size: 15px;
+  text-align: center;
+  line-height: 1.1;
+  color: rgb(var(--c-fg) / 0.75);
+}
+@media (prefers-color-scheme: dark) {
+  .dock-icon-window {
+    border-color: rgb(140 195 255 / 0.6);
+    box-shadow: 2px 2px 0 rgb(120 180 255 / 0.15);
+  }
+  .dock-icon-window::before {
+    border-bottom-color: rgb(140 195 255 / 0.6);
+    background: repeating-linear-gradient(
+      0deg,
+      transparent 0px, transparent 1px,
+      rgb(120 180 255 / 0.18) 1px, rgb(120 180 255 / 0.18) 2px
+    );
+  }
+  .dock-icon-label { color: rgb(160 200 255 / 0.85); }
+}

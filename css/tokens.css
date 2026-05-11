@@ -1,0 +1,22 @@
+/* Theme tokens.
+ * Triplets are used with alpha via rgb(var(--c-X) / Y).
+ * Solid backgrounds use the --bg-* tokens directly.
+ */
+:root {
+  --c-accent: 40 70 140;
+  --c-fg: 40 60 120;
+
+  --bg-window: #f2f6fa;
+  --bg-button: #e4ecf5;
+  --bg-scroll-track: #eaeff6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --c-accent: 120 180 255;
+    --c-fg: 180 215 255;
+
+    --bg-window: #151e2c;
+    --bg-button: #070e1a;
+    --bg-scroll-track: #172232;
+  }
+}

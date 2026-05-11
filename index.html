@@ -50,12 +50,7 @@
       <div class="schematic-collapse" onclick="toggleCollapse(this)"></div>
     </div>
     <div class="schematic-body">
-      <div class="schematic-body-inner">
-        <p><strong>Eric Butler</strong> is a software engineer in Brooklyn, NY with nearly 20 years of experience building across the stack. Strong frontend craft and product intuition paired with real depth in lower-level systems -- networking, operating systems, infrastructure.</p>
-        <p>Early and founding engineer at several startups, including <a href="#"><img class="inline-co-icon rounded" src="img/basic-capital.png" alt=""><strong>Basic Capital</strong></a> and <a href="#"><img class="inline-co-icon rounded" src="img/level.webp" alt=""><strong>Level</strong></a>. One of the first Android engineers at <a href="#"><img class="inline-co-icon" src="img/uber.png" alt=""><strong>Uber</strong></a>.</p>
-        <p>Currently exploring what AI as a force multiplier makes newly possible through a few open source side projects.</p>
-        <p>If you're working on something interesting, <a href="#" onclick="restoreWindow('dock-contact'); return false;">I'd love to hear from you</a>.</p>
-      </div>
+      <div class="schematic-body-inner" id="about-body"></div>
     </div>
   </div>
 
@@ -66,33 +61,7 @@
       <div class="schematic-collapse" onclick="toggleCollapse(this)"></div>
     </div>
     <div class="schematic-body">
-      <div class="file-grid">
-        <a class="file-tile" href="https://github.com/codebutler" target="_blank" rel="noopener">
-          <svg class="file-tile-img" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
-            <path fill="currentColor" d="M8 1c-3.87 0-7 3.13-7 7 0 3.09 2.01 5.71 4.79 6.64.35.06.48-.15.48-.34v-1.18c-1.95.42-2.36-.94-2.36-.94-.32-.81-.78-1.03-.78-1.03-.64-.43.05-.42.05-.42.71.05 1.08.73 1.08.73.63 1.07 1.65.76 2.05.58.06-.45.25-.76.45-.94-1.55-.18-3.18-.78-3.18-3.45 0-.76.27-1.39.72-1.88-.07-.18-.31-.89.07-1.86 0 0 .59-.19 1.93.72.56-.16 1.16-.23 1.76-.24.6.01 1.2.08 1.76.24 1.34-.91 1.93-.72 1.93-.72.38.97.14 1.68.07 1.86.45.49.72 1.12.72 1.88 0 2.68-1.63 3.27-3.18 3.44.25.22.48.65.48 1.31v1.95c0 .19.13.41.49.34C12.99 13.7 15 11.09 15 8c0-3.87-3.13-7-7-7z"/>
-          </svg>
-          <span class="file-tile-label">GitHub</span>
-        </a>
-        <a class="file-tile" href="https://linkedin.com/in/codebutler" target="_blank" rel="noopener">
-          <svg class="file-tile-img" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
-            <path fill="currentColor" d="M3 3h2.5v2.5h-2.5zM3 6.5h2.5v6.5h-2.5zM7 6.5h2.4v.9c.34-.6 1.18-1.1 2.36-1.1 2.52 0 2.74 1.6 2.74 3.7v3h-2.5v-2.7c0-.94 0-2.15-1.31-2.15s-1.5 1.02-1.5 2.07v2.78h-2.4z"/>
-          </svg>
-          <span class="file-tile-label">LinkedIn</span>
-        </a>
-        <a class="file-tile" href="mailto:eric@codebutler.com" target="_blank" rel="noopener">
-          <svg class="file-tile-img" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
-            <path fill="none" stroke="currentColor" stroke-width="1" d="M2 4h12v8H2z"/>
-            <path fill="none" stroke="currentColor" stroke-width="1" d="M2 4l6 4 6-4"/>
-          </svg>
-          <span class="file-tile-label">Email</span>
-        </a>
-        <a class="file-tile" href="https://x.com/codebutler" target="_blank" rel="noopener">
-          <svg class="file-tile-img" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
-            <path fill="currentColor" d="M11.5 2h2L8.7 7.5 14 14h-4.5L6 9.7 2 14H.5l4.6-5.9L0 2h4.6L8 5.9 11.5 2zM10 12.8h1.1L4 3.2H2.8L10 12.8z"/>
-          </svg>
-          <span class="file-tile-label">@codebutler</span>
-        </a>
-      </div>
+      <div class="file-grid" id="contact-grid"></div>
     </div>
   </div>
 
@@ -103,9 +72,7 @@
       <div class="schematic-collapse" onclick="toggleCollapse(this)"></div>
     </div>
     <div class="schematic-body">
-      <div class="file-grid" id="music-grid">
-        <!-- MIDI tiles inserted dynamically -->
-      </div>
+      <div class="file-grid" id="music-grid"></div>
       <div class="schematic-statusbar" id="music-statusbar">0 items</div>
     </div>
   </div>
@@ -141,68 +108,9 @@
       <div class="schematic-collapse" onclick="toggleCollapse(this)"></div>
     </div>
     <div class="schematic-body">
-      <div class="file-grid grid-current">
-        <a class="file-tile" href="#">
-          <img class="file-tile-img rounded" src="img/basic-capital.png" alt="">
-          <span class="file-tile-label">Basic Capital</span>
-          <span class="file-tile-year">2024</span>
-        </a>
-        <a class="file-tile" href="#">
-          <img class="file-tile-img" src="img/maybern.png" alt="">
-          <span class="file-tile-label">Maybern</span>
-          <span class="file-tile-year">2022</span>
-        </a>
-        <a class="file-tile" href="#">
-          <img class="file-tile-img rounded" src="img/level.webp" alt="">
-          <span class="file-tile-label">Level</span>
-          <span class="file-tile-year">2018</span>
-        </a>
-        <a class="file-tile" href="#">
-          <img class="file-tile-img" src="img/uber.png" alt="">
-          <span class="file-tile-label">Uber</span>
-          <span class="file-tile-year">2013</span>
-        </a>
-        <a class="file-tile" href="#" onclick="showArchive(this); return false;">
-          <svg class="file-tile-img" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
-            <path fill="none" stroke="currentColor" stroke-width="1" d="M2 4h4l1 1h7v8H2zM2 7h12"/>
-          </svg>
-          <span class="file-tile-label">Archive</span>
-        </a>
-      </div>
-      <div class="file-grid grid-archive">
-        <a class="file-tile" href="#" onclick="hideArchive(this); return false;">
-          <svg class="file-tile-img" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
-            <path fill="none" stroke="currentColor" stroke-width="1" stroke-linejoin="miter" d="M2 8 L8 3 L8 6 L13 6 L13 10 L8 10 L8 13 Z"/>
-          </svg>
-          <span class="file-tile-label">Back</span>
-        </a>
-        <a class="file-tile" href="#">
-          <img class="file-tile-img" src="img/willcall.png" alt="">
-          <span class="file-tile-label">WillCall</span>
-          <span class="file-tile-year">2013</span>
-        </a>
-        <a class="file-tile" href="#">
-          <img class="file-tile-img" src="img/nfctl.png" alt="">
-          <span class="file-tile-label">NFC Task Launcher</span>
-          <span class="file-tile-year">2012</span>
-        </a>
-        <a class="file-tile" href="#">
-          <img class="file-tile-img" src="img/tagstand-writer.png" alt="">
-          <span class="file-tile-label">Tagstand Writer</span>
-          <span class="file-tile-year">2012</span>
-        </a>
-        <a class="file-tile" href="#">
-          <img class="file-tile-img" src="img/alaskaair.png" alt="">
-          <span class="file-tile-label">Übermind</span>
-          <span class="file-tile-year">2011</span>
-        </a>
-        <a class="file-tile" href="#">
-          <img class="file-tile-img rounded" src="img/substantial.svg" alt="">
-          <span class="file-tile-label">Substantial</span>
-          <span class="file-tile-year">2010</span>
-        </a>
-      </div>
-      <div class="schematic-statusbar"><span class="status-current">5 items</span><span class="status-archive">5 items</span></div>
+      <div class="file-grid grid-current" id="work-current"></div>
+      <div class="file-grid grid-archive" id="work-archive"></div>
+      <div class="schematic-statusbar" id="work-status"></div>
     </div>
   </div>
 
@@ -213,53 +121,9 @@
       <div class="schematic-collapse" onclick="toggleCollapse(this)"></div>
     </div>
     <div class="schematic-body">
-      <div class="file-grid grid-current">
-        <a class="file-tile" href="#">
-          <img class="file-tile-img" src="img/farebot.png" alt="">
-          <span class="file-tile-label">FareBot</span>
-          <span class="file-tile-year">2011</span>
-        </a>
-        <a class="file-tile" href="#">
-          <img class="file-tile-img rounded" src="img/sheepy.png" alt="">
-          <span class="file-tile-label">Firesheep</span>
-          <span class="file-tile-year">2010</span>
-        </a>
-        <a class="file-tile" href="#">
-          <img class="file-tile-img rounded" src="img/retrograde.png" alt="">
-          <span class="file-tile-label">Retrograde</span>
-          <span class="file-tile-year">2017</span>
-        </a>
-        <a class="file-tile" href="#" onclick="showArchive(this); return false;">
-          <svg class="file-tile-img" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
-            <path fill="none" stroke="currentColor" stroke-width="1" d="M2 4h4l1 1h7v8H2zM2 7h12"/>
-          </svg>
-          <span class="file-tile-label">Archive</span>
-        </a>
-      </div>
-      <div class="file-grid grid-archive">
-        <a class="file-tile" href="#" onclick="hideArchive(this); return false;">
-          <svg class="file-tile-img" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
-            <path fill="none" stroke="currentColor" stroke-width="1" stroke-linejoin="miter" d="M2 8 L8 3 L8 6 L13 6 L13 10 L8 10 L8 13 Z"/>
-          </svg>
-          <span class="file-tile-label">Back</span>
-        </a>
-        <a class="file-tile" href="#">
-          <img class="file-tile-img" src="img/tapchat.png" alt="">
-          <span class="file-tile-label">TapChat</span>
-          <span class="file-tile-year">2012</span>
-        </a>
-        <a class="file-tile" href="#">
-          <img class="file-tile-img" src="img/busdrone.png" alt="">
-          <span class="file-tile-label">Busdrone</span>
-          <span class="file-tile-year">2013</span>
-        </a>
-        <a class="file-tile" href="#">
-          <img class="file-tile-img" src="img/foursquarex.png" alt="">
-          <span class="file-tile-label">FoursquareX</span>
-          <span class="file-tile-year">2010</span>
-        </a>
-      </div>
-      <div class="schematic-statusbar"><span class="status-current">4 items</span><span class="status-archive">3 items</span></div>
+      <div class="file-grid grid-current" id="projects-current"></div>
+      <div class="file-grid grid-archive" id="projects-archive"></div>
+      <div class="schematic-statusbar" id="projects-status"></div>
     </div>
   </div>
 
@@ -276,146 +140,7 @@
         <button class="filter-btn active" data-filter="post">Wrote</button>
       </div>
       <div class="schematic-body-inner schematic-scroll">
-        <div class="timeline">
-    <div class="timeline-group">
-      <span class="timeline-year">2024</span>
-      <a class="timeline-item card" href="#">
-        <div class="timeline-body">
-          <div class="card-header"><img class="card-icon mono rounded" src="img/basic-capital.png" alt=""><span class="card-title">Basic Capital</span></div>
-          <span class="card-desc">Software Engineer. New York, NY.</span>
-          <span class="card-tag" data-type="work">Worked</span>
-        </div>
-      </a>
-    </div>
-    <div class="timeline-group">
-      <span class="timeline-year">2022</span>
-      <a class="timeline-item card" href="#">
-        <div class="timeline-body">
-          <div class="card-header"><img class="card-icon mono" src="img/maybern.png" alt=""><span class="card-title">Maybern</span></div>
-          <span class="card-desc">Staff Software Engineer. Full-stack work with TypeScript, React, and Python.</span>
-          <span class="card-tag" data-type="work">Worked</span>
-        </div>
-      </a>
-    </div>
-    <div class="timeline-group">
-      <span class="timeline-year">2018</span>
-      <a class="timeline-item card" href="#">
-        <div class="timeline-body">
-          <div class="card-header"><img class="card-icon mono rounded" src="img/level.webp" alt=""><span class="card-title">Level</span></div>
-          <span class="card-desc">Founding engineer. Built mobile and web apps with React Native, TypeScript, and Go on Kubernetes. Managed a small cross-functional engineering team.</span>
-          <span class="card-tag" data-type="work">Worked</span>
-        </div>
-      </a>
-    </div>
-    <div class="timeline-group">
-      <span class="timeline-year">2017</span>
-      <a class="timeline-item card" href="#">
-        <div class="timeline-body">
-          <div class="card-header"><img class="card-icon mono" src="img/retrograde.png" alt=""><span class="card-title">Retrograde</span></div>
-          <span class="card-desc">Android TV app for playing retro video games.</span>
-          <span class="card-tag" data-type="project">Built</span><span class="card-tag" data-type="oss">Open Source</span>
-        </div>
-      </a>
-      <a class="timeline-item card post" href="#">
-        <div class="timeline-body">
-          <div class="card-header"><svg class="card-icon mono" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><path fill="none" stroke="currentColor" stroke-width="1" d="M6 2h4a2 2 0 0 1 2 2v5a4 4 0 0 1-8 0V4a2 2 0 0 1 2-2zM8 11v3M5 14h6"/></svg><span class="card-title">Retrograde · Droidcon San Francisco</span></div>
-          <span class="card-tag" data-type="post">Talk</span>
-        </div>
-      </a>
-    </div>
-    <div class="timeline-group">
-      <span class="timeline-year">2016</span>
-      <a class="timeline-item card post hidden-by-default" href="https://medium.com/@codebutler/san-francisco-california-nov-8th-2016-general-election-guide-17ddc9c5dc" target="_blank" rel="noopener">
-        <div class="timeline-body">
-          <div class="card-header"><svg class="card-icon mono" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><path fill="none" stroke="currentColor" stroke-width="1" d="M2 3h9l3 3v7H2zM11 3v3h3"/></svg><span class="card-title">SF &amp; California Nov 2016 General Election Guide</span></div>
-          <span class="card-tag" data-type="post">Wrote</span>
-        </div>
-      </a>
-      <a class="timeline-item card post hidden-by-default" href="https://medium.com/@codebutler/changing-where-we-live-a414aab31ee" target="_blank" rel="noopener">
-        <div class="timeline-body">
-          <div class="card-header"><svg class="card-icon mono" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><path fill="none" stroke="currentColor" stroke-width="1" d="M2 3h9l3 3v7H2zM11 3v3h3"/></svg><span class="card-title">Changing Where We Live</span></div>
-          <span class="card-tag" data-type="post">Wrote</span>
-        </div>
-      </a>
-      <a class="timeline-item card post hidden-by-default" href="https://medium.com/@codebutler/san-francisco-june-7th-2016-primary-election-guide-for-yimbys-27b8de30fd74" target="_blank" rel="noopener">
-        <div class="timeline-body">
-          <div class="card-header"><svg class="card-icon mono" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><path fill="none" stroke="currentColor" stroke-width="1" d="M2 3h9l3 3v7H2zM11 3v3h3"/></svg><span class="card-title">SF June 2016 Primary Election Guide for YIMBYs</span></div>
-          <span class="card-tag" data-type="post">Wrote</span>
-        </div>
-      </a>
-    </div>
-    <div class="timeline-group">
-      <span class="timeline-year">2013</span>
-      <a class="timeline-item card" href="#">
-        <div class="timeline-body">
-          <div class="card-header"><img class="card-icon mono" src="img/uber.png" alt=""><span class="card-title">Uber</span></div>
-          <span class="card-desc">Senior Software Engineer. One of the first three Android engineers, helped scale the team to over 200. Worked on a small team to rebuild the Uber Rider app, scaling from 1 million to 50 million users. Built mobile payment integrations for international markets, with a focus on India.</span>
-          <span class="card-tag" data-type="work">Worked</span>
-        </div>
-      </a>
-      <a class="timeline-item card post" href="#">
-        <div class="timeline-body">
-          <div class="card-header"><svg class="card-icon mono" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><path fill="none" stroke="currentColor" stroke-width="1" d="M6 2h4a2 2 0 0 1 2 2v5a4 4 0 0 1-8 0V4a2 2 0 0 1 2-2zM8 11v3M5 14h6"/></svg><span class="card-title">The Secret Life of SIM Cards · Defcon 21</span></div>
-          <span class="card-tag" data-type="post">Talk</span>
-        </div>
-      </a>
-      <a class="timeline-item card post" href="#">
-        <div class="timeline-body">
-          <div class="card-header"><svg class="card-icon mono" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><path fill="none" stroke="currentColor" stroke-width="1" d="M2 3h9l3 3v7H2zM11 3v3h3"/></svg><span class="card-title">Play Store Privacy</span></div>
-          <span class="card-tag" data-type="post">Wrote</span>
-        </div>
-      </a>
-      <a class="timeline-item card post" href="https://www.forbes.com/pictures/elld45eemkm/eric-butler-26/">
-        <div class="timeline-body">
-          <div class="card-header"><svg class="card-icon mono" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><path fill="none" stroke="currentColor" stroke-width="1" d="M8 2 L9.5 6 L14 6.3 L10.5 9 L11.5 13 L8 11 L4.5 13 L5.5 9 L2 6.3 L6.5 6 Z"/></svg><span class="card-title">Forbes 30 Under 30</span></div>
-          <span class="card-tag" data-type="post">Honor</span>
-        </div>
-      </a>
-    </div>
-    <div class="timeline-group">
-      <span class="timeline-year">2012</span>
-      <a class="timeline-item card post" href="#">
-        <div class="timeline-body">
-          <div class="card-header"><svg class="card-icon mono" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><path fill="none" stroke="currentColor" stroke-width="1" d="M2 3h9l3 3v7H2zM11 3v3h3"/></svg><span class="card-title">NFC on Android Goes Nowhere in 2011</span></div>
-          <span class="card-tag" data-type="post">Wrote</span>
-        </div>
-      </a>
-    </div>
-    <div class="timeline-group">
-      <span class="timeline-year">2011</span>
-      <a class="timeline-item card hidden-by-default" href="#">
-        <div class="timeline-body">
-          <div class="card-header"><img class="card-icon mono" src="img/alaskaair.png" alt=""><span class="card-title">Übermind</span></div>
-          <span class="card-desc">Senior Software Engineer. Led the team developing the official Alaska Airlines Android app. Delivered on time and within budget.</span>
-          <span class="card-tag" data-type="work">Worked</span>
-        </div>
-      </a>
-      <a class="timeline-item card" href="#">
-        <div class="timeline-body">
-          <div class="card-header"><img class="card-icon mono" src="img/farebot.png" alt=""><span class="card-title">FareBot</span></div>
-          <span class="card-desc">Android app to read contactless public transit cards via NFC. Sparked widespread discussion about transit card privacy.</span>
-          <span class="card-tag" data-type="project">Built</span><span class="card-tag" data-type="oss">Open Source</span>
-        </div>
-      </a>
-    </div>
-    <div class="timeline-group">
-      <span class="timeline-year">2010</span>
-      <a class="timeline-item card hidden-by-default" href="#">
-        <div class="timeline-body">
-          <div class="card-header"><img class="card-icon mono rounded" src="img/substantial.svg" alt=""><span class="card-title">Substantial</span></div>
-          <span class="card-desc">Software Developer. Worked on mobile and web projects for clients. Seattle, WA.</span>
-          <span class="card-tag" data-type="work">Worked</span>
-        </div>
-      </a>
-      <a class="timeline-item card" href="#">
-        <div class="timeline-body">
-          <div class="card-header"><img class="card-icon mono" src="img/sheepy.png" alt=""><span class="card-title">Firesheep</span></div>
-          <span class="card-desc">Firefox extension demonstrating HTTP session hijacking. Drove industry-wide adoption of HTTPS. Forbes 30 Under 30.</span>
-          <span class="card-tag" data-type="project">Built</span><span class="card-tag" data-type="oss">Open Source</span>
-        </div>
-      </a>
-    </div>
-        </div>
+        <div class="timeline" id="timeline-list"></div>
       </div>
       <div class="schematic-statusbar" id="timeline-statusbar">15 entries</div>
     </div>

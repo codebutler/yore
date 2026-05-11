@@ -4,11 +4,16 @@
 // re-exposed on `window` until web-component migration removes them.
 
 import './canvas-grid.js';
+import { renderAll } from './render.js';
 import { initWindows } from './windows.js';
 import { initDock, minimizeWindow, restoreWindow } from './dock.js';
 import { initMusicPlayer, playerPlay, playerPause, playerStop, playerToggleViz } from './midi-player.js';
 import { initTimeline } from './timeline.js';
 import { toggleCollapse, showArchive, hideArchive } from './windows.js';
+
+// Populate window contents from js/data/*.js BEFORE wiring window/dock/
+// timeline listeners — those listeners query the rendered DOM.
+renderAll();
 
 // Auto-set window title from inner card-title text for any grid-highlight
 // element that doesn't already have one. Used by the canvas-grid hover label.

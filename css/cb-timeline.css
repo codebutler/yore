@@ -98,13 +98,13 @@
   image-rendering: pixelated;
 }
 .card-icon.mono {
-  filter: url(#blueprint-light);
+  filter: url(../img/filters.svg#blueprint-light);
 }
 @media (prefers-color-scheme: dark) {
-  .card-icon.mono { filter: url(#blueprint-dark); }
+  .card-icon.mono { filter: url(../img/filters.svg#blueprint-dark); }
 }
 .card-icon.lit {
-  filter: url(#lighten);
+  filter: url(../img/filters.svg#lighten);
 }
 .card-title {
   font-family: 'Geist', sans-serif;
@@ -226,11 +226,11 @@
   height: 120px;
   object-fit: contain;
   flex-shrink: 0;
-  filter: url(#blueprint-light);
+  filter: url(../img/filters.svg#blueprint-light);
 }
 @media (prefers-color-scheme: dark) {
   .card-illustration {
-    filter: url(#blueprint-dark);
+    filter: url(../img/filters.svg#blueprint-dark);
   }
 }
 .card-with-illustration {

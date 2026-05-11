@@ -163,9 +163,9 @@ h1 {
   vertical-align: -4px;
   margin-right: 4px;
   image-rendering: pixelated;
-  filter: url(#blueprint-light);
+  filter: url(../img/filters.svg#blueprint-light);
 }
 @media (prefers-color-scheme: dark) {
-  .inline-co-icon { filter: url(#blueprint-dark); }
+  .inline-co-icon { filter: url(../img/filters.svg#blueprint-dark); }
 }
 .inline-co-icon.rounded { border-radius: 3px; }

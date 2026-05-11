@@ -35,7 +35,7 @@
   border-radius: 4px;
 }
 .file-tile-img-lit {
-  filter: url(#lighten);
+  filter: url(../img/filters.svg#lighten);
   opacity: 0;
   transition: opacity 0.13s ease;
 }
@@ -52,11 +52,11 @@ svg.file-tile-img {
 
 /* Mono overlay (always rendered with blueprint filter, sits behind colored) */
 .file-tile-img-mono {
-  filter: url(#blueprint-light);
+  filter: url(../img/filters.svg#blueprint-light);
 }
 @media (prefers-color-scheme: dark) {
   .file-tile-img-mono {
-    filter: url(#blueprint-dark);
+    filter: url(../img/filters.svg#blueprint-dark);
   }
 }
 /* Colored base fades out when window is inactive, revealing mono */

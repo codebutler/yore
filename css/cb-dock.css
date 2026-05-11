@@ -1,48 +1,50 @@
 /* Minimized window dock */
-#dock {
+cb-dock {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
   position: fixed;
   top: 20px;
   right: 20px;
   z-index: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
   opacity: 0;
   transition: opacity 0.5s ease;
 }
-#dock.visible { opacity: 1; }
+cb-dock.visible { opacity: 1; }
 
-.dock-icon {
-  width: 64px;
-  cursor: pointer;
+cb-dock-icon {
   display: flex;
   flex-direction: column;
   align-items: center;
+  width: 64px;
   gap: 4px;
+  cursor: pointer;
   text-decoration: none;
   overflow: hidden;
   max-height: 200px;
   padding-bottom: 12px;
   transition: max-height 0.3s ease, padding-bottom 0.3s ease, transform 0.15s ease;
 }
-.dock-icon:hover { transform: translateX(-3px); }
-.dock-icon-empty {
+cb-dock-icon:hover { transform: translateX(-3px); }
+cb-dock-icon[empty] {
   max-height: 0;
   padding-bottom: 0;
   pointer-events: none;
 }
-.dock-icon.morphing > * {
+cb-dock-icon[morphing] > * {
   visibility: hidden;
 }
-.dock-icon-window {
+
+cb-dock-icon-window {
+  display: block;
+  position: relative;
   width: 48px;
   height: 36px;
   border: 1px solid rgb(var(--c-accent) / 0.55);
   background: var(--bg-window);
   box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.2);
-  position: relative;
 }
-.dock-icon-window::before {
+cb-dock-icon-window::before {
   content: '';
   position: absolute;
   top: 0;
@@ -56,7 +58,7 @@
     rgb(var(--c-accent) / 0.25) 1px, rgb(var(--c-accent) / 0.25) 2px
   );
 }
-.dock-icon-label {
+.cb-dock-icon-label {
   font-family: 'VT323', monospace;
   font-size: 15px;
   text-align: center;
@@ -64,11 +66,11 @@
   color: rgb(var(--c-fg) / 0.75);
 }
 @media (prefers-color-scheme: dark) {
-  .dock-icon-window {
+  cb-dock-icon-window {
     border-color: rgb(140 195 255 / 0.6);
     box-shadow: 2px 2px 0 rgb(120 180 255 / 0.15);
   }
-  .dock-icon-window::before {
+  cb-dock-icon-window::before {
     border-bottom-color: rgb(140 195 255 / 0.6);
     background: repeating-linear-gradient(
       0deg,
@@ -76,5 +78,5 @@
       rgb(120 180 255 / 0.18) 1px, rgb(120 180 255 / 0.18) 2px
     );
   }
-  .dock-icon-label { color: rgb(160 200 255 / 0.85); }
+  .cb-dock-icon-label { color: rgb(160 200 255 / 0.85); }
 }

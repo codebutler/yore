@@ -1,15 +1,23 @@
 // Bootstrap: imports trigger module side effects (canvas-grid attaches its
-// own listeners and starts its RAF loop). Remaining setup runs here in
-// dependency order, then a few legacy onclick="..." attribute targets are
-// re-exposed on `window` until web-component migration removes them.
+// own listeners + starts its RAF loop; component modules self-register their
+// custom-element classes). Remaining setup runs here in dependency order:
+// content renders before listeners get attached, then the audio backend is
+// dynamically imported and handed to the music player.
 
 import './canvas-grid.js';
+import './components/cb-window.js';
+import './components/cb-dock-icon.js';
 import { renderAll } from './render.js';
 import { initWindows } from './windows.js';
-import { initDock, minimizeWindow, restoreWindow } from './dock.js';
+import { initDock, minimizeWindow } from './dock.js';
 import { initMusicPlayer, playerPlay, playerPause, playerStop, playerToggleViz } from './midi-player.js';
 import { initTimeline } from './timeline.js';
-import { toggleCollapse, showArchive, hideArchive } from './windows.js';
+import { createBackend } from './backend.js';
+
+// Change to 'soundfont' to fall back to the gleitz/midi-js-soundfonts engine.
+// The unused backend's code is dynamically imported, so swapping this
+// constant also swaps which module gets fetched.
+const BACKEND = 'fluidsynth';
 
 // Populate window contents from js/data/*.js BEFORE wiring window/dock/
 // timeline listeners — those listeners query the rendered DOM.
@@ -30,10 +38,10 @@ document.fonts.ready.then(() => {
   document.getElementById('content').classList.add('fonts-loaded');
   document.querySelectorAll('h1.fade-in').forEach(el => el.classList.add('visible'));
   setTimeout(() => {
-    document.getElementById('dock').classList.add('visible');
+    document.querySelector('cb-dock').classList.add('visible');
   }, 250);
   setTimeout(() => {
-    document.querySelectorAll('.schematic.fade-in').forEach(el => el.classList.add('visible'));
+    document.querySelectorAll('cb-window.fade-in').forEach(el => el.classList.add('visible'));
   }, 500);
 });
 
@@ -43,14 +51,11 @@ window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () 
   location.reload();
 });
 
-// Component initialisation order:
-//   windows (wires drag/resize/activate + initial layout) →
-//   dock (needs window.dataset.dockId from windows-init? No — independent)
-//   timeline / music
 initWindows();
 initDock();
 initTimeline();
-initMusicPlayer();
+const backend = await createBackend(BACKEND);
+initMusicPlayer(backend);
 
 // Wrap each file-tile icon with stacked duplicates (mono + lit overlays).
 // Must run after the music grid is populated so newly-inserted tiles are
@@ -69,14 +74,11 @@ document.querySelectorAll('.file-tile-img').forEach(img => {
   wrap.appendChild(lit);
 });
 
-// Expose handlers that are still wired via inline onclick="..." attributes
-// in index.html. These get removed in the upcoming web-component pass when
-// <cb-close>, <cb-collapse>, etc. take ownership of their own clicks.
+// cb-close needs a way to invoke the minimize animation that lives in dock.js;
+// expose via window to avoid a circular import from the component class.
 window.minimizeWindow = minimizeWindow;
-window.restoreWindow = restoreWindow;
-window.toggleCollapse = toggleCollapse;
-window.showArchive = showArchive;
-window.hideArchive = hideArchive;
+
+// Player buttons in the body still use inline onclick="…"; expose those.
 window.playerPlay = playerPlay;
 window.playerPause = playerPause;
 window.playerStop = playerStop;

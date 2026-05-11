@@ -1,20 +1,12 @@
 // MIDI player window: manifest, music file grid, scheduler that fans out
-// notes to the audio engine, transport (play/pause/stop), seek, and the
-// FFT/waveform visualizer canvas.
+// notes to whichever backend was injected, transport (play/pause/stop),
+// seek, and the FFT/waveform visualizer canvas.
 //
-// Reads the global `Midi` injected by the @tonejs/midi CDN script.
+// Backend-agnostic — the actual synthesis happens behind a Backend object
+// (see js/backend.js and js/backend-*.js). Reads the global `Midi`
+// injected by the @tonejs/midi CDN script.
 
-import {
-  ensureAudio,
-  getAudioCtx,
-  getAnalyserFFT,
-  getAnalyserWave,
-  getInstruments,
-  trackInstrumentName,
-  loadMidiInstruments,
-  hasAllInstrumentsLoaded,
-  playDrumHit,
-} from './audio.js';
+import { ensureAudio, getAudioCtx, getMasterGain, getAnalyserFFT, getAnalyserWave } from './audio.js';
 import { activateWindow } from './windows.js';
 import { restoreWindow } from './dock.js';
 
@@ -26,6 +18,9 @@ const MIDI_FILES = [
   { file: 'numb.mid', title: 'Linkin Park · Numb' },
 ];
 
+let backend = null;
+let backendInitPromise = null;
+
 const player = {
   midi: null,
   currentItem: null,
@@ -34,7 +29,6 @@ const player = {
   rafId: null,
   startTime: 0,
   pausePos: 0,
-  scheduledNodes: [],
   vizSized: false,
   trackCursors: [],
 };
@@ -42,6 +36,16 @@ const player = {
 function formatTime(seconds) {
   const s = Math.max(0, Math.floor(seconds));
   return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+
+// Idempotent: triggers the backend's one-time CDN/SoundFont load on the
+// first user interaction that needs audio. Returns the same Promise on
+// repeat calls so callers can `await` safely.
+function ensureBackendInit() {
+  if (backendInitPromise) return backendInitPromise;
+  ensureAudio();
+  backendInitPromise = backend.init(getAudioCtx(), getMasterGain());
+  return backendInitPromise;
 }
 
 export function populateMusicGrid() {
@@ -79,7 +83,7 @@ export function populateMusicGrid() {
 }
 
 export async function openPlayer(item) {
-  const playerWin = document.querySelector('.schematic[title="Player"]');
+  const playerWin = document.querySelector('cb-window[title="Player"]');
   if (playerWin && playerWin.classList.contains('minimized')) {
     restoreWindow('dock-player');
   } else if (playerWin) {
@@ -97,16 +101,13 @@ export async function openPlayer(item) {
   try {
     player.midi = await window.Midi.fromUrl('music/' + item.file);
     document.getElementById('player-time-tot').textContent = formatTime(player.midi.duration);
-    ensureAudio();
-    loadMidiInstruments(player.midi);
+    // Kick the backend off in parallel — by the time the user clicks ▶,
+    // initialisation and per-MIDI prep should be done (or close to it).
+    ensureBackendInit().then(() => backend.prepare(player.midi)).catch(e => console.warn('backend prepare failed:', e));
   } catch (e) {
     document.getElementById('player-now-playing').textContent = 'Failed to load: ' + item.file;
     console.error(e);
   }
-}
-
-function trackNode(node) {
-  player.scheduledNodes.push(node);
 }
 
 const SCHEDULE_AHEAD = 0.4;
@@ -117,7 +118,6 @@ function startScheduler(fromSec) {
   if (!player.midi) return;
   const audioCtx = getAudioCtx();
   player.startTime = audioCtx.currentTime + 0.1 - fromSec;
-  player.scheduledNodes = [];
   player.trackCursors = player.midi.tracks.map(track => {
     let i = 0;
     while (i < track.notes.length && track.notes[i].time < fromSec) i++;
@@ -130,46 +130,25 @@ function startScheduler(fromSec) {
 function schedulerTick() {
   if (!player.playing || !player.midi) return;
   const audioCtx = getAudioCtx();
-  const instruments = getInstruments();
-  const horizon = (audioCtx.currentTime - player.startTime) + SCHEDULE_AHEAD;
+  const songTime = audioCtx.currentTime - player.startTime;
+  if (songTime >= player.midi.duration) { playerStop(); return; }
+  const horizon = songTime + SCHEDULE_AHEAD;
   player.midi.tracks.forEach((track, i) => {
     if (track.notes.length === 0) return;
-    const isDrum = track.instrument.percussion;
-    const inst = isDrum ? null : instruments.get(trackInstrumentName(track));
-    if (!isDrum && !inst) return;
     let cursor = player.trackCursors[i];
     while (cursor < track.notes.length) {
       const note = track.notes[cursor];
       if (note.time > horizon) break;
       const when = player.startTime + note.time;
-      if (isDrum) {
-        const node = playDrumHit(note.midi, when, note.velocity);
-        if (node) trackNode(node);
-      } else {
-        try {
-          const handle = inst.play(note.name, when, { duration: note.duration, gain: note.velocity });
-          if (handle) trackNode(handle);
-        } catch (e) {}
-      }
+      backend.scheduleNote(track, note, when);
       cursor++;
     }
     player.trackCursors[i] = cursor;
   });
-  if (player.scheduledNodes.length > 4000) {
-    player.scheduledNodes = player.scheduledNodes.slice(-2000);
-  }
 }
 
 function stopScheduler() {
   if (schedulerTimerId) { clearInterval(schedulerTimerId); schedulerTimerId = null; }
-}
-
-function stopAllNotes() {
-  stopScheduler();
-  player.scheduledNodes.forEach(n => { try { n.stop(); } catch (e) {} });
-  player.scheduledNodes = [];
-  const instruments = getInstruments();
-  instruments.forEach(inst => { if (inst && inst.stop) { try { inst.stop(); } catch (e) {} } });
 }
 
 export async function playerPlay() {
@@ -177,13 +156,24 @@ export async function playerPlay() {
   ensureAudio();
   const audioCtx = getAudioCtx();
   if (audioCtx.state === 'suspended') await audioCtx.resume();
+
   const nowPlayingEl = document.getElementById('player-now-playing');
   const originalTitle = nowPlayingEl.textContent;
-  if (!hasAllInstrumentsLoaded(player.midi)) {
+  // Show "Loading…" if the backend hasn't finished its one-time setup yet
+  // OR if per-MIDI preparation (e.g. instrument fetches) is still in flight.
+  if (!backendInitPromise || !backend.isReady(player.midi)) {
     nowPlayingEl.textContent = 'Loading…';
   }
-  await loadMidiInstruments(player.midi);
+  try {
+    await ensureBackendInit();
+    await backend.prepare(player.midi);
+  } catch (e) {
+    nowPlayingEl.textContent = 'Backend init failed';
+    console.error(e);
+    return;
+  }
   nowPlayingEl.textContent = player.currentItem ? player.currentItem.title : originalTitle;
+
   startScheduler(player.pausePos);
   player.playing = true;
   document.getElementById('player-play').style.display = 'none';
@@ -196,7 +186,8 @@ export function playerPause() {
   if (!player.playing) return;
   const audioCtx = getAudioCtx();
   player.pausePos = Math.max(0, Math.min(player.midi ? player.midi.duration : 0, audioCtx.currentTime - player.startTime));
-  stopAllNotes();
+  stopScheduler();
+  backend.silenceAll();
   player.playing = false;
   document.getElementById('player-play').style.display = '';
   document.getElementById('player-pause').style.display = 'none';
@@ -205,7 +196,8 @@ export function playerPause() {
 }
 
 export function playerStop() {
-  stopAllNotes();
+  stopScheduler();
+  if (backend) backend.silenceAll();
   player.playing = false;
   player.pausePos = 0;
   document.getElementById('player-play').style.display = '';
@@ -310,7 +302,8 @@ export function stopVizLoop() {
   if (canvas) canvas.getContext('2d').clearRect(0, 0, canvas.clientWidth, canvas.clientHeight);
 }
 
-export function initMusicPlayer() {
+export function initMusicPlayer(backendInstance) {
+  backend = backendInstance;
   populateMusicGrid();
   const progress = document.getElementById('player-progress');
   if (progress) {
@@ -320,7 +313,8 @@ export function initMusicPlayer() {
       const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
       const newSec = pct * player.midi.duration;
       const wasPlaying = player.playing;
-      stopAllNotes();
+      stopScheduler();
+      if (backend) backend.silenceAll();
       player.pausePos = newSec;
       document.getElementById('player-time-cur').textContent = formatTime(newSec);
       document.getElementById('player-progress-fill').style.width = (pct * 100) + '%';

@@ -39,7 +39,7 @@
   opacity: 0;
   transition: opacity 0.13s ease;
 }
-.schematic.active .file-tile:hover .file-tile-img-lit {
+cb-window.active .file-tile:hover .file-tile-img-lit {
   opacity: 1;
 }
 svg.file-tile-img {
@@ -64,8 +64,8 @@ svg.file-tile-img {
 .file-tile-img-wrap > svg.file-tile-img {
   transition: opacity 0.3s ease;
 }
-.schematic:not(.active) .file-tile-img-wrap > img.file-tile-img:not(.file-tile-img-mono):not(.file-tile-img-lit),
-.schematic:not(.active) .file-tile-img-wrap > svg.file-tile-img:not(.file-tile-img-mono):not(.file-tile-img-lit) {
+cb-window:not(.active) .file-tile-img-wrap > img.file-tile-img:not(.file-tile-img-mono):not(.file-tile-img-lit),
+cb-window:not(.active) .file-tile-img-wrap > svg.file-tile-img:not(.file-tile-img-mono):not(.file-tile-img-lit) {
   opacity: 0;
 }
 
@@ -94,8 +94,8 @@ svg.file-tile-img {
 
 /* Archive toggle state */
 .grid-archive { display: none !important; }
-.schematic.show-archive .grid-current { display: none !important; }
-.schematic.show-archive .grid-archive { display: flex !important; }
+cb-window.show-archive .grid-current { display: none !important; }
+cb-window.show-archive .grid-archive { display: flex !important; }
 .status-archive { display: none; }
-.schematic.show-archive .status-current { display: none; }
-.schematic.show-archive .status-archive { display: inline; }
+cb-window.show-archive .status-current { display: none; }
+cb-window.show-archive .status-archive { display: inline; }

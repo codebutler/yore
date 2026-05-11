@@ -226,7 +226,7 @@ function draw(now) {
       const w = Math.round(rect.width / CELL);
       const h = Math.round(rect.height / CELL);
       newLabelText = `[${w}×${h}]`;
-      if (hoveredEl.classList.contains('dock-icon')) {
+      if (hoveredEl.tagName === 'CB-DOCK-ICON') {
         labelTargetX = rect.left - 2;
         labelTargetY = rect.top + 11;
         labelAlign = 'right';
@@ -441,7 +441,7 @@ window.addEventListener('mousemove', (e) => {
   if (resizing) {
     hoveredEl = resizing;
   } else {
-    hoveredEl = e.target.closest('.grid-highlight, .dock-icon');
+    hoveredEl = e.target.closest('.grid-highlight, cb-dock-icon');
   }
   if (hoveredEl && hoveredEl.dataset.animating) hoveredEl = null;
   const scrollOY = window.scrollY % CELL;

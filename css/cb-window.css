@@ -1,5 +1,6 @@
 /* Schematic Frame Window with OS9-style titlebar */
-.schematic {
+cb-window {
+  display: block;
   position: absolute;
   border: 1px solid rgb(var(--c-accent) / 0.55);
   background: var(--bg-window);
@@ -9,55 +10,56 @@
   transition: border-bottom-width 0s 0.15s, opacity 0.5s ease;
 }
 @media (prefers-color-scheme: dark) {
-  .schematic {
+  cb-window {
     border-color: rgb(140 195 255 / 0.6);
     box-shadow: 2px 2px 0 rgb(120 180 255 / 0.15);
   }
 }
-.schematic.collapsed {
+cb-window.collapsed {
   border-bottom-width: 0;
   transition: border-bottom-width 0s 0s, opacity 0.5s ease;
 }
-.schematic.settling {
+cb-window.settling {
   transition:
     transform 0.16s cubic-bezier(0.2, 0.85, 0.3, 1),
     width 0.16s cubic-bezier(0.2, 0.85, 0.3, 1),
     border-bottom-width 0s 0.15s,
     opacity 0.5s ease;
 }
-.schematic.settling .schematic-body-inner,
-.schematic.settling .file-grid,
-.schematic.settling .schematic-scroll {
+cb-window.settling .cb-body-inner,
+cb-window.settling .file-grid,
+cb-window.settling .cb-scroll {
   transition: height 0.16s cubic-bezier(0.2, 0.85, 0.3, 1);
 }
-.schematic-body {
+cb-body {
+  display: block;
   overflow: hidden;
   transition: height 0.15s ease;
 }
-.schematic.minimized {
+cb-window.minimized {
   display: none;
 }
 
 /* Inactive windows: dimmed and no stripes */
-.schematic.fade-in.visible:not(.active) {
+cb-window.fade-in.visible:not(.active) {
   opacity: 0.92;
 }
-.schematic:not(.active) .schematic-titlebar {
+cb-window:not(.active) cb-titlebar {
   background: none !important;
 }
-.schematic:not(.active) .schematic-title {
+cb-window:not(.active) .cb-title {
   background: none;
 }
 
 /* Titlebar */
-.schematic-titlebar {
-  height: 20px;
-  border-bottom: 1px solid rgb(var(--c-accent) / 0.55);
+cb-titlebar {
   display: flex;
   align-items: center;
   justify-content: center;
   position: relative;
+  height: 20px;
   padding: 0 6px;
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.55);
   cursor: grab;
   background: repeating-linear-gradient(
     0deg,
@@ -66,7 +68,7 @@
   );
 }
 @media (prefers-color-scheme: dark) {
-  .schematic-titlebar {
+  cb-titlebar {
     border-bottom-color: rgb(140 195 255 / 0.6);
     background: repeating-linear-gradient(
       0deg,
@@ -75,12 +77,13 @@
     );
   }
 }
-.schematic-titlebar:active {
+cb-titlebar:active {
   cursor: grabbing;
 }
 
 /* Close + collapse buttons */
-.schematic-close, .schematic-collapse {
+cb-close, cb-collapse {
+  display: block;
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
@@ -92,13 +95,13 @@
   cursor: pointer;
 }
 @media (prefers-color-scheme: dark) {
-  .schematic-close, .schematic-collapse {
+  cb-close, cb-collapse {
     border-color: rgb(160 200 255 / 0.6);
     color: rgb(160 200 255 / 0.6);
   }
 }
-.schematic-close { left: 6px; }
-.schematic-close::after {
+cb-close { left: 6px; }
+cb-close::after {
   content: '';
   position: absolute;
   width: 1px;
@@ -115,10 +118,10 @@
   transition: opacity 0.15s ease;
   image-rendering: pixelated;
 }
-.schematic-close:hover::after { opacity: 1; }
+cb-close:hover::after { opacity: 1; }
 
-.schematic-collapse { right: 6px; }
-.schematic-collapse::after {
+cb-collapse { right: 6px; }
+cb-collapse::after {
   content: '';
   position: absolute;
   left: 2px;
@@ -130,9 +133,9 @@
   opacity: 0;
   transition: opacity 0.15s ease;
 }
-.schematic-collapse:hover::after { opacity: 1; }
-.schematic.collapsed .schematic-collapse::after { display: none; }
-.schematic.collapsed .schematic-collapse::before {
+cb-collapse:hover::after { opacity: 1; }
+cb-window.collapsed cb-collapse::after { display: none; }
+cb-window.collapsed cb-collapse::before {
   content: '';
   position: absolute;
   left: 2px;
@@ -145,7 +148,7 @@
 }
 
 /* Title text */
-.schematic-title {
+.cb-title {
   font-family: 'VT323', monospace;
   font-size: 16px;
   letter-spacing: 0.05em;
@@ -156,23 +159,23 @@
   background: var(--bg-button);
 }
 @media (prefers-color-scheme: dark) {
-  .schematic-title { color: rgb(160 200 255 / 0.75); }
+  .cb-title { color: rgb(160 200 255 / 0.75); }
 }
-.schematic-title-suffix { display: none; }
-.schematic.show-archive .schematic-title-suffix { display: inline; }
+.cb-title-suffix { display: none; }
+cb-window.show-archive .cb-title-suffix { display: inline; }
 
 /* Toolbar */
-.schematic-toolbar {
-  height: 30px;
+cb-toolbar {
   display: flex;
   align-items: center;
+  height: 30px;
   gap: 1px;
   padding: 0 6px;
   border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
   background: rgb(var(--c-accent) / 0.04);
 }
 @media (prefers-color-scheme: dark) {
-  .schematic-toolbar {
+  cb-toolbar {
     border-bottom-color: rgb(120 180 255 / 0.25);
     background: rgb(100 170 255 / 0.03);
   }
@@ -205,10 +208,10 @@
 }
 
 /* Body content area */
-.schematic-body-inner {
+.cb-body-inner {
   padding: 10px 12px;
 }
-.schematic-body-inner, .file-grid {
+.cb-body-inner, .file-grid {
   background-image:
     linear-gradient(to right, var(--win-grid) 1px, transparent 1px),
     linear-gradient(to bottom, var(--win-grid) 1px, transparent 1px);
@@ -217,16 +220,16 @@
   --win-grid: rgb(var(--c-accent) / 0.018);
 }
 @media (prefers-color-scheme: dark) {
-  .schematic-body-inner, .file-grid { --win-grid: rgb(120 180 255 / 0.015); }
+  .cb-body-inner, .file-grid { --win-grid: rgb(120 180 255 / 0.015); }
 }
-#content .schematic-body-inner p {
+#content .cb-body-inner p {
   margin: 0;
   padding: 0;
 }
-#content .schematic-body-inner p + p {
+#content .cb-body-inner p + p {
   margin-top: 12px;
 }
-#content .schematic-body-inner p a {
+#content .cb-body-inner p a {
   color: inherit;
   text-decoration: underline;
   text-decoration-style: dotted;
@@ -236,20 +239,21 @@
   cursor: pointer;
   text-decoration-color: rgb(var(--c-accent) / 0.4);
 }
-#content .schematic-body-inner p a:hover {
+#content .cb-body-inner p a:hover {
   color: rgb(var(--c-accent) / 1);
   text-decoration-color: rgb(var(--c-accent) / 0.8);
 }
 @media (prefers-color-scheme: dark) {
-  #content .schematic-body-inner p a { text-decoration-color: rgb(130 180 245 / 0.5); }
-  #content .schematic-body-inner p a:hover {
+  #content .cb-body-inner p a { text-decoration-color: rgb(130 180 245 / 0.5); }
+  #content .cb-body-inner p a:hover {
     color: rgb(180 220 255 / 1);
     text-decoration-color: rgb(130 180 245 / 0.9);
   }
 }
 
 /* Resize handle */
-.schematic-resize {
+cb-resize {
+  display: block;
   position: absolute;
   bottom: 0;
   right: 0;
@@ -262,19 +266,19 @@
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><path stroke='%23284870' stroke-opacity='0.6' stroke-width='1' fill='none' d='M2 9 L9 2 M5 9 L9 5 M8 9 L9 8'/></svg>");
 }
 @media (prefers-color-scheme: dark) {
-  .schematic-resize {
+  cb-resize {
     background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><path stroke='%23a0c8ff' stroke-opacity='0.5' stroke-width='1' fill='none' d='M2 9 L9 2 M5 9 L9 5 M8 9 L9 8'/></svg>");
   }
 }
-.schematic.collapsed .schematic-resize {
+cb-window.collapsed cb-resize {
   display: none;
 }
 
 /* Statusbar */
-.schematic-statusbar {
-  height: 20px;
+cb-statusbar {
   display: flex;
   align-items: center;
+  height: 20px;
   border-top: 1px solid rgb(var(--c-accent) / 0.3);
   padding: 0 10px;
   font-family: 'VT323', monospace;
@@ -283,7 +287,7 @@
   background: rgb(var(--c-accent) / 0.06);
 }
 @media (prefers-color-scheme: dark) {
-  .schematic-statusbar {
+  cb-statusbar {
     border-top-color: rgb(120 180 255 / 0.25);
     color: rgb(180 215 255 / 0.85);
     background: rgb(100 170 255 / 0.05);
@@ -291,81 +295,79 @@
 }
 
 /* Scrollable inner body + webkit scrollbar */
-.schematic-scroll {
+.cb-scroll {
   height: calc(100vh - 260px);
   overflow-y: scroll !important;
   overflow-x: hidden;
 }
-.schematic-scroll::-webkit-scrollbar {
+.cb-scroll::-webkit-scrollbar {
   width: 16px;
 }
-/* Hide unused intermediate buttons */
-.schematic-scroll::-webkit-scrollbar-button:start:increment,
-.schematic-scroll::-webkit-scrollbar-button:end:decrement,
-.schematic-scroll::-webkit-scrollbar-button:horizontal {
+.cb-scroll::-webkit-scrollbar-button:start:increment,
+.cb-scroll::-webkit-scrollbar-button:end:decrement,
+.cb-scroll::-webkit-scrollbar-button:horizontal {
   display: none;
 }
-/* Show single button at top (decrement) and bottom (increment) */
-.schematic-scroll::-webkit-scrollbar-button:vertical:start:decrement,
-.schematic-scroll::-webkit-scrollbar-button:vertical:end:increment {
+.cb-scroll::-webkit-scrollbar-button:vertical:start:decrement,
+.cb-scroll::-webkit-scrollbar-button:vertical:end:increment {
   display: block;
   height: 16px;
   background-position: center;
   background-repeat: no-repeat;
 }
-.schematic-scroll::-webkit-scrollbar-button:vertical:start:decrement {
+.cb-scroll::-webkit-scrollbar-button:vertical:start:decrement {
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='none' stroke='%23284870' stroke-width='1.3' stroke-linecap='square' d='M 5 9 L 8 6 L 11 9'/></svg>");
 }
-.schematic-scroll::-webkit-scrollbar-button:vertical:end:increment {
+.cb-scroll::-webkit-scrollbar-button:vertical:end:increment {
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='none' stroke='%23284870' stroke-width='1.3' stroke-linecap='square' d='M 5 7 L 8 10 L 11 7'/></svg>");
 }
-.schematic-scroll::-webkit-scrollbar-track {
+.cb-scroll::-webkit-scrollbar-track {
   background: var(--bg-scroll-track);
   border-left: 1px solid rgb(var(--c-accent) / 0.3);
 }
-.schematic-scroll::-webkit-scrollbar-thumb {
+.cb-scroll::-webkit-scrollbar-thumb {
   background: rgb(var(--c-accent) / 0.25);
 }
-.schematic-scroll::-webkit-scrollbar-thumb:hover {
+.cb-scroll::-webkit-scrollbar-thumb:hover {
   background: rgb(var(--c-accent) / 0.35);
 }
-.schematic-scroll::-webkit-scrollbar-button:vertical {
+.cb-scroll::-webkit-scrollbar-button:vertical {
   background-color: rgb(var(--c-accent) / 0.08);
   border-left: 1px solid rgb(var(--c-accent) / 0.4);
   border-bottom: 1px solid rgb(var(--c-accent) / 0.4);
 }
-.schematic-scroll::-webkit-scrollbar-button:vertical:end:increment {
+.cb-scroll::-webkit-scrollbar-button:vertical:end:increment {
   border-bottom: none;
   border-top: 1px solid rgb(var(--c-accent) / 0.4);
 }
-.schematic-scroll::-webkit-scrollbar-button:vertical:hover {
+.cb-scroll::-webkit-scrollbar-button:vertical:hover {
   background-color: rgb(var(--c-accent) / 0.18);
 }
 @media (prefers-color-scheme: dark) {
-  .schematic-scroll::-webkit-scrollbar-button:vertical:start:decrement {
+  .cb-scroll::-webkit-scrollbar-button:vertical:start:decrement {
     background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='none' stroke='%23a0c8ff' stroke-width='1.3' stroke-linecap='square' d='M 5 9 L 8 6 L 11 9'/></svg>");
   }
-  .schematic-scroll::-webkit-scrollbar-button:vertical:end:increment {
+  .cb-scroll::-webkit-scrollbar-button:vertical:end:increment {
     background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='none' stroke='%23a0c8ff' stroke-width='1.3' stroke-linecap='square' d='M 5 7 L 8 10 L 11 7'/></svg>");
   }
-  .schematic-scroll::-webkit-scrollbar-track {
+  .cb-scroll::-webkit-scrollbar-track {
     border-left-color: rgb(120 180 255 / 0.25);
   }
-  .schematic-scroll::-webkit-scrollbar-thumb {
+  .cb-scroll::-webkit-scrollbar-thumb {
     background: rgb(120 180 255 / 0.18);
   }
-  .schematic-scroll::-webkit-scrollbar-thumb:hover {
+  .cb-scroll::-webkit-scrollbar-thumb:hover {
     background: rgb(120 180 255 / 0.3);
   }
-  .schematic-scroll::-webkit-scrollbar-button:vertical {
+  .cb-scroll::-webkit-scrollbar-button:vertical {
     background-color: rgb(100 170 255 / 0.05);
     border-left-color: rgb(120 180 255 / 0.35);
     border-bottom-color: rgb(120 180 255 / 0.35);
   }
-  .schematic-scroll::-webkit-scrollbar-button:vertical:end:increment {
+  .cb-scroll::-webkit-scrollbar-button:vertical:end:increment {
     border-top-color: rgb(120 180 255 / 0.35);
   }
-  .schematic-scroll::-webkit-scrollbar-button:vertical:hover {
+  .cb-scroll::-webkit-scrollbar-button:vertical:hover {
     background-color: rgb(120 180 255 / 0.15);
   }
 }

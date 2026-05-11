@@ -8,7 +8,6 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Workbench&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Instrument+Serif&family=Kdam+Thmor+Pro&family=Share+Tech+Mono&family=VT323&display=swap" rel="stylesheet">
 <script src="https://unpkg.com/@tonejs/midi@2.0.28/build/Midi.js"></script>
-<script src="https://unpkg.com/soundfont-player@0.12.0/dist/soundfont-player.js"></script>
 <link rel="stylesheet" href="css/main.css">
 </head>
 <body>
@@ -39,112 +38,63 @@
   </filter>
 </svg>
 <div id="vignette"></div>
-<div id="dock"></div>
+<cb-dock></cb-dock>
 <div id="content">
   <h1 class="fade-in grid-highlight">/dev/codebutler</h1>
 
-  <div class="schematic fade-in grid-highlight" title="About">
-    <div class="schematic-titlebar">
-      <div class="schematic-close" onclick="minimizeWindow(this)"></div>
-      <span class="schematic-title">ABOUT.md</span>
-      <div class="schematic-collapse" onclick="toggleCollapse(this)"></div>
-    </div>
-    <div class="schematic-body">
-      <div class="schematic-body-inner" id="about-body"></div>
-    </div>
-  </div>
+  <cb-window title="About" label="ABOUT.md">
+    <div class="cb-body-inner" id="about-body"></div>
+  </cb-window>
 
-  <div class="schematic fade-in grid-highlight minimized" title="Contact" data-min-id="min-contact">
-    <div class="schematic-titlebar">
-      <div class="schematic-close" onclick="minimizeWindow(this)"></div>
-      <span class="schematic-title">CONTACT</span>
-      <div class="schematic-collapse" onclick="toggleCollapse(this)"></div>
-    </div>
-    <div class="schematic-body">
-      <div class="file-grid" id="contact-grid"></div>
-    </div>
-  </div>
+  <cb-window title="Contact" min-id="min-contact" minimized>
+    <div class="file-grid" id="contact-grid"></div>
+  </cb-window>
 
-  <div class="schematic fade-in grid-highlight minimized" title="Music" data-min-id="dock-music">
-    <div class="schematic-titlebar">
-      <div class="schematic-close" onclick="minimizeWindow(this)"></div>
-      <span class="schematic-title">MUSIC</span>
-      <div class="schematic-collapse" onclick="toggleCollapse(this)"></div>
-    </div>
-    <div class="schematic-body">
-      <div class="file-grid" id="music-grid"></div>
-      <div class="schematic-statusbar" id="music-statusbar">0 items</div>
-    </div>
-  </div>
+  <cb-window title="Music" min-id="dock-music" minimized>
+    <div class="file-grid" id="music-grid"></div>
+    <cb-statusbar id="music-statusbar">0 items</cb-statusbar>
+  </cb-window>
 
-  <div class="schematic fade-in grid-highlight minimized" title="Player" data-min-id="dock-player">
-    <div class="schematic-titlebar">
-      <div class="schematic-close" onclick="minimizeWindow(this)"></div>
-      <span class="schematic-title">PLAYER</span>
-      <div class="schematic-collapse" onclick="toggleCollapse(this)"></div>
-    </div>
-    <div class="schematic-body">
-      <div class="player-body">
-        <div class="player-now-playing" id="player-now-playing">— No file —</div>
-        <canvas id="player-viz" class="player-viz" width="320" height="120"></canvas>
-        <div class="player-progress" id="player-progress">
-          <div class="player-progress-fill" id="player-progress-fill"></div>
-        </div>
-        <div class="player-time"><span id="player-time-cur">0:00</span><span id="player-time-tot">0:00</span></div>
-        <div class="player-controls">
-          <button class="player-btn" id="player-play" onclick="playerPlay()" title="Play">▶</button>
-          <button class="player-btn" id="player-pause" onclick="playerPause()" title="Pause" style="display:none">II</button>
-          <button class="player-btn" id="player-stop" onclick="playerStop()" title="Stop">■</button>
-          <button class="player-btn player-viz-toggle" id="player-viz-mode" onclick="playerToggleViz()" title="Toggle visualization">BARS</button>
-        </div>
+  <cb-window title="Player" min-id="dock-player" minimized no-resize>
+    <div class="player-body">
+      <div class="player-now-playing" id="player-now-playing">— No file —</div>
+      <canvas id="player-viz" class="player-viz" width="320" height="120"></canvas>
+      <div class="player-progress" id="player-progress">
+        <div class="player-progress-fill" id="player-progress-fill"></div>
+      </div>
+      <div class="player-time"><span id="player-time-cur">0:00</span><span id="player-time-tot">0:00</span></div>
+      <div class="player-controls">
+        <button class="player-btn" id="player-play" onclick="playerPlay()" title="Play">▶</button>
+        <button class="player-btn" id="player-pause" onclick="playerPause()" title="Pause" style="display:none">II</button>
+        <button class="player-btn" id="player-stop" onclick="playerStop()" title="Stop">■</button>
+        <button class="player-btn player-viz-toggle" id="player-viz-mode" onclick="playerToggleViz()" title="Toggle visualization">BARS</button>
       </div>
     </div>
-  </div>
+  </cb-window>
 
-  <div class="schematic fade-in grid-highlight minimized" title="Work" data-min-id="min-work">
-    <div class="schematic-titlebar">
-      <div class="schematic-close" onclick="minimizeWindow(this)"></div>
-      <span class="schematic-title">WORK<span class="schematic-title-suffix"> / ARCHIVE</span></span>
-      <div class="schematic-collapse" onclick="toggleCollapse(this)"></div>
-    </div>
-    <div class="schematic-body">
-      <div class="file-grid grid-current" id="work-current"></div>
-      <div class="file-grid grid-archive" id="work-archive"></div>
-      <div class="schematic-statusbar" id="work-status"></div>
-    </div>
-  </div>
+  <cb-window title="Work" min-id="min-work" minimized label="WORK" label-suffix=" / ARCHIVE">
+    <div class="file-grid grid-current" id="work-current"></div>
+    <div class="file-grid grid-archive" id="work-archive"></div>
+    <cb-statusbar id="work-status"></cb-statusbar>
+  </cb-window>
 
-  <div class="schematic fade-in grid-highlight minimized" title="Projects" data-min-id="min-projects">
-    <div class="schematic-titlebar">
-      <div class="schematic-close" onclick="minimizeWindow(this)"></div>
-      <span class="schematic-title">PROJECTS<span class="schematic-title-suffix"> / ARCHIVE</span></span>
-      <div class="schematic-collapse" onclick="toggleCollapse(this)"></div>
-    </div>
-    <div class="schematic-body">
-      <div class="file-grid grid-current" id="projects-current"></div>
-      <div class="file-grid grid-archive" id="projects-archive"></div>
-      <div class="schematic-statusbar" id="projects-status"></div>
-    </div>
-  </div>
+  <cb-window title="Projects" min-id="min-projects" minimized label="PROJECTS" label-suffix=" / ARCHIVE">
+    <div class="file-grid grid-current" id="projects-current"></div>
+    <div class="file-grid grid-archive" id="projects-archive"></div>
+    <cb-statusbar id="projects-status"></cb-statusbar>
+  </cb-window>
 
-  <div class="schematic fade-in grid-highlight" title="Timeline">
-    <div class="schematic-titlebar">
-      <div class="schematic-close" onclick="minimizeWindow(this)"></div>
-      <span class="schematic-title">TIMELINE</span>
-      <div class="schematic-collapse" onclick="toggleCollapse(this)"></div>
+  <cb-window title="Timeline">
+    <cb-toolbar>
+      <button class="filter-btn active" data-filter="work">Worked</button>
+      <button class="filter-btn active" data-filter="project">Built</button>
+      <button class="filter-btn active" data-filter="post">Wrote</button>
+    </cb-toolbar>
+    <div class="cb-body-inner cb-scroll">
+      <div class="timeline" id="timeline-list"></div>
     </div>
-    <div class="schematic-body">
-      <div class="schematic-toolbar">
-        <button class="filter-btn active" data-filter="work">Worked</button>
-        <button class="filter-btn active" data-filter="project">Built</button>
-        <button class="filter-btn active" data-filter="post">Wrote</button>
-      </div>
-      <div class="schematic-body-inner schematic-scroll">
-        <div class="timeline" id="timeline-list"></div>
-      </div>
-      <div class="schematic-statusbar" id="timeline-statusbar">15 entries</div>
-    </div>
-  </div>
+    <cb-statusbar id="timeline-statusbar">15 entries</cb-statusbar>
+  </cb-window>
 </div>
 <canvas id="grid"></canvas>
 <script type="module" src="js/main.js"></script>

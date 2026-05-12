@@ -2,7 +2,7 @@
 // <cb-window> into and out of its <cb-dock-icon>.
 
 import { activateWindow, focusPrevious, removeFromActiveStack } from './components/cb-window.js';
-import { playerPause, stopVizLoop, isPlayerPlaying } from './midi-player.js';
+import { playerPause, stopVizLoop, isPlayerPlaying } from './apps/player/index.js';
 import { clearHoverIf } from './canvas-grid.js';
 
 const FADE_MS = 150;
@@ -15,32 +15,14 @@ function getFadeEls(win) {
   return win.querySelectorAll('.cb-title, cb-close, cb-collapse, cb-body');
 }
 
-export function minimizeWindow(winOrBtn) {
-  // Accept either the window itself or anything inside it (cb-close click).
-  const win = winOrBtn.tagName === 'CB-WINDOW'
-    ? winOrBtn
-    : winOrBtn.closest('cb-window');
-  if (!win || win.dataset.animating) return;
-  const id = win.dataset.dockId;
-  const icon = document.querySelector(`cb-dock-icon[data-target="${id}"]`);
-  if (!icon) return;
-
-  if (win.getAttribute('title') === 'Player') {
-    if (isPlayerPlaying()) playerPause();
-    stopVizLoop();
-  }
-
-  // Briefly show the icon (no transition) to measure its target position
-  icon.style.transition = 'none';
-  icon.removeAttribute('empty');
+// Animate one window's FLIP morph toward the dock icon at iconRect. The
+// caller pre-resolves iconRect so multiple group members can share a
+// single dock target.
+function animateMinimize(win, iconRect, id, opts = {}) {
   const winRect = win.getBoundingClientRect();
-  const iconWindowRect = icon.querySelector('cb-dock-icon-window').getBoundingClientRect();
-  icon.setAttribute('empty', '');
-  icon.offsetHeight;
-  icon.style.transition = '';
-  const dx = iconWindowRect.left + iconWindowRect.width/2 - (winRect.left + winRect.width/2);
-  const dy = iconWindowRect.top + iconWindowRect.height/2 - (winRect.top + winRect.height/2);
-  const scale = iconWindowRect.width / winRect.width;
+  const dx = iconRect.left + iconRect.width/2 - (winRect.left + winRect.width/2);
+  const dy = iconRect.top + iconRect.height/2 - (winRect.top + winRect.height/2);
+  const scale = iconRect.width / winRect.width;
 
   win.dataset.animating = '1';
   clearHoverIf(win);
@@ -52,8 +34,6 @@ export function minimizeWindow(winOrBtn) {
   });
 
   setTimeout(() => {
-    icon.setAttribute('morphing', '');
-    icon.removeAttribute('empty');
     win.style.transformOrigin = 'center';
     win.style.transition = `transform ${SHRINK_MS}ms ease`;
     win.offsetHeight;
@@ -69,31 +49,70 @@ export function minimizeWindow(winOrBtn) {
         el.style.transition = '';
       });
       delete win.dataset.animating;
-      win.dataset.minId = id;
-      icon.removeAttribute('morphing');
+      if (opts.setMinId) win.dataset.minId = id;
       win.classList.remove('active');
       removeFromActiveStack(win);
-      focusPrevious();
+      if (opts.onComplete) opts.onComplete();
     }, SHRINK_MS);
   }, FADE_MS);
 }
 
-export function restoreWindow(id) {
-  const win = document.querySelector(`cb-window[data-min-id="${id}"]`);
+export function minimizeWindow(winOrBtn) {
+  // Accept either the window itself or anything inside it (cb-close click).
+  const win = winOrBtn.tagName === 'CB-WINDOW'
+    ? winOrBtn
+    : winOrBtn.closest('cb-window');
+  if (!win || win.dataset.animating) return;
+  const id = win.dataset.dockId;
   const icon = document.querySelector(`cb-dock-icon[data-target="${id}"]`);
-  if (!win || !icon || win.dataset.animating) return;
+  if (!icon) return;
 
-  win.dataset.animating = '1';
-  win.classList.remove('minimized');
-  activateWindow(win);
+  // Any window in the Player group, not just the lead, should stop the
+  // viz loop on minimize — otherwise rAF keeps drawing into a hidden
+  // canvas and pins CPU.
+  if (win.getAttribute('group') === 'player') {
+    if (isPlayerPlaying()) playerPause();
+    stopVizLoop();
+  }
 
-  const winRect = win.getBoundingClientRect();
-  const iconWindowRect = icon.querySelector('cb-dock-icon-window').getBoundingClientRect();
-  const dx = iconWindowRect.left + iconWindowRect.width/2 - (winRect.left + winRect.width/2);
-  const dy = iconWindowRect.top + iconWindowRect.height/2 - (winRect.top + winRect.height/2);
-  const scale = iconWindowRect.width / winRect.width;
-
+  // Briefly show the icon (no transition) so we can measure where each
+  // window needs to fly to. The icon then goes back to its "morphing"
+  // state for the rest of the animation.
+  icon.style.transition = 'none';
+  icon.removeAttribute('empty');
+  const iconRect = icon.querySelector('cb-dock-icon-window').getBoundingClientRect();
+  icon.setAttribute('empty', '');
+  icon.offsetHeight;
+  icon.style.transition = '';
   icon.setAttribute('morphing', '');
+  icon.removeAttribute('empty');
+
+  // Collect every group member (attached or detached) so the whole cluster
+  // flies into the dock together.
+  const group = win.hasAttribute('group-lead') ? win.getAttribute('group') : null;
+  const cluster = group
+    ? [...document.querySelectorAll(`cb-window[group="${group}"]`)]
+    : [win];
+
+  let pending = cluster.length;
+  for (const member of cluster) {
+    animateMinimize(member, iconRect, id, {
+      setMinId: member === win,
+      onComplete: () => {
+        if (--pending === 0) {
+          icon.removeAttribute('morphing');
+          focusPrevious();
+        }
+      },
+    });
+  }
+}
+
+function animateRestore(win, iconRect, opts = {}) {
+  const winRect = win.getBoundingClientRect();
+  const dx = iconRect.left + iconRect.width/2 - (winRect.left + winRect.width/2);
+  const dy = iconRect.top + iconRect.height/2 - (winRect.top + winRect.height/2);
+  const scale = iconRect.width / winRect.width;
 
   const fadeEls = getFadeEls(win);
   fadeEls.forEach(el => {
@@ -107,30 +126,59 @@ export function restoreWindow(id) {
 
   win.style.transition = `transform ${SHRINK_MS}ms ease`;
   win.style.transform = '';
-  icon.setAttribute('empty', '');
 
   setTimeout(() => {
     fadeEls.forEach(el => {
       el.style.transition = `opacity ${FADE_MS}ms ease`;
       el.style.opacity = '';
     });
-
     setTimeout(() => {
       win.style.transition = '';
       win.style.transform = '';
       win.style.transformOrigin = '';
       fadeEls.forEach(el => { el.style.transition = ''; });
       delete win.dataset.animating;
-      delete win.dataset.minId;
-      icon.removeAttribute('morphing');
+      if (opts.clearMinId) delete win.dataset.minId;
+      if (opts.onComplete) opts.onComplete();
     }, FADE_MS);
   }, SHRINK_MS);
+}
+
+export function restoreWindow(id) {
+  const win = document.querySelector(`cb-window[data-min-id="${id}"]`);
+  const icon = document.querySelector(`cb-dock-icon[data-target="${id}"]`);
+  if (!win || !icon || win.dataset.animating) return;
+
+  const group = win.hasAttribute('group-lead') ? win.getAttribute('group') : null;
+  const cluster = group
+    ? [...document.querySelectorAll(`cb-window[group="${group}"]`)]
+    : [win];
+
+  for (const m of cluster) {
+    m.dataset.animating = '1';
+    m.classList.remove('minimized');
+  }
+  activateWindow(win);
+
+  const iconRect = icon.querySelector('cb-dock-icon-window').getBoundingClientRect();
+  icon.setAttribute('morphing', '');
+  icon.setAttribute('empty', '');
+
+  let pending = cluster.length;
+  for (const member of cluster) {
+    animateRestore(member, iconRect, {
+      clearMinId: member === win,
+      onComplete: () => {
+        if (--pending === 0) icon.removeAttribute('morphing');
+      },
+    });
+  }
 }
 
 // Build the dock once, with a permanent slot for every titled window in a
 // fixed order. Windows that start minimized retain their data-min-id so the
 // icon is initially visible; windows that start open get the `empty` slot.
-const DOCK_ORDER = ['About', 'Work', 'Projects', 'Timeline', 'Music', 'Player', 'Contact'];
+const DOCK_ORDER = ['About', 'Work', 'Projects', 'Timeline', 'Player', 'Contact'];
 
 export function initDock() {
   const dockEl = document.querySelector('cb-dock');

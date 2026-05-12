@@ -15,14 +15,28 @@ let topZ = 10;
 let activeStack = [];
 
 function bringToFront(win) {
-  topZ++;
-  win.style.zIndex = topZ;
+  // Group windows share focus: clicking any member raises the whole group
+  // and marks them all .active so the active styling reads as one cluster.
+  const group = win.getAttribute('group');
+  const groupMembers = group
+    ? [...document.querySelectorAll(`cb-window[group="${group}"]`)]
+    : [win];
+
   document.querySelectorAll('cb-window.active').forEach(w => {
-    if (w !== win) w.classList.remove('active');
+    if (!groupMembers.includes(w)) w.classList.remove('active');
   });
-  win.classList.add('active');
-  activeStack = activeStack.filter(w => w !== win);
-  activeStack.push(win);
+
+  // Assign sequential z-indices within the group so any group click brings
+  // them all up while preserving their internal ordering. Lead sits at the
+  // top of the stack.
+  groupMembers.sort((a, b) => (a.hasAttribute('group-lead') ? 1 : 0) - (b.hasAttribute('group-lead') ? 1 : 0));
+  for (const m of groupMembers) {
+    topZ++;
+    m.style.zIndex = topZ;
+    m.classList.add('active');
+    activeStack = activeStack.filter(w => w !== m);
+    activeStack.push(m);
+  }
 }
 
 export function focusPrevious() {
@@ -42,6 +56,62 @@ export function focusPrevious() {
 
 export function removeFromActiveStack(win) {
   activeStack = activeStack.filter(w => w !== win);
+}
+
+// Re-stack every attached member of `groupName` flush against each
+// other in vertical order. The lead stays first; other members are
+// sorted by their current `top` so dragging a subordinate above another
+// reorders them within the cluster.
+function reflowAttached(groupName) {
+  if (!groupName) return;
+  const members = [...document.querySelectorAll(`cb-window[group="${groupName}"]:not([data-detached])`)];
+  if (members.length === 0) return;
+  const lead = members.find(m => m.hasAttribute('group-lead'));
+  if (!lead) return;
+  members.sort((a, b) => {
+    if (a === lead) return -1;
+    if (b === lead) return 1;
+    return (parseFloat(a.style.top) || 0) - (parseFloat(b.style.top) || 0);
+  });
+  const x = parseFloat(lead.style.left) || 0;
+  let y = parseFloat(lead.style.top) || 0;
+  for (const m of members) {
+    m.style.left = x + 'px';
+    m.style.top = y + 'px';
+    m.style.width = lead.style.width;
+    y += m.offsetHeight;
+  }
+}
+
+// Walk down from `start` collecting same-group windows whose top edge
+// touches `start`'s bottom edge with any horizontal overlap. Used both
+// for picking up a drag and for figuring out which detached cluster is
+// re-attaching on drop. "Touching" allows a 2-cell vertical gap to forgive
+// near-misses, and any horizontal overlap (not perfect alignment).
+function collectDragChain(start) {
+  const g = start.getAttribute('group');
+  if (!g) return [start];
+  const all = [...document.querySelectorAll(`cb-window[group="${g}"]`)];
+  const tol = CELL * 2;
+  const chain = [start];
+  while (true) {
+    const last = chain[chain.length - 1];
+    const lastL = parseFloat(last.style.left) || 0;
+    const lastR = lastL + last.offsetWidth;
+    const lastB = (parseFloat(last.style.top) || 0) + last.offsetHeight;
+    const next = all.find(c => {
+      if (chain.includes(c)) return false;
+      const cT = parseFloat(c.style.top) || 0;
+      if (Math.abs(cT - lastB) > tol) return false;
+      const cL = parseFloat(c.style.left) || 0;
+      const cR = cL + c.offsetWidth;
+      // Any horizontal overlap = attached
+      return cR > lastL && cL < lastR;
+    });
+    if (!next) break;
+    chain.push(next);
+  }
+  return chain;
 }
 
 // Public alias re-exported through windows.js for use by dock + midi-player.
@@ -129,33 +199,107 @@ class CbWindow extends HTMLElement {
       e.preventDefault();
       const startX = e.clientX;
       const startY = e.clientY;
-      const startLeft = parseFloat(this.style.left) || 0;
-      const startTop = parseFloat(this.style.top) || 0;
+      // Drag chain: this window plus any same-group windows positionally
+      // attached directly below it (recursively). For the lead this is the
+      // whole attached cluster; for a non-lead member it's just this
+      // window and whatever is hanging off its bottom. Dragging a non-lead
+      // chain detaches every window in the chain so they break off as a
+      // sub-cluster.
+      const members = collectDragChain(this);
+      if (!this.hasAttribute('group-lead') && this.hasAttribute('group')) {
+        for (const m of members) {
+          if (!m.hasAttribute('group-lead')) m.dataset.detached = '1';
+        }
+      }
+      const starts = members.map(el => ({
+        el,
+        left: parseFloat(el.style.left) || 0,
+        top: parseFloat(el.style.top) || 0,
+      }));
+      // Suppress all transitions on dragged members. The .fade-in class
+      // adds `transform 0.5s` and a collapse can leave `top 0.15s` behind;
+      // either would make per-frame drag updates tween visibly. Restored
+      // on mouseup so the settling phase still animates.
+      for (const s of starts) s.el.style.transition = 'none';
       setResizingWindow(this);
       const half = CELL / 2;
+      // Snap the lead's position, then apply the SAME delta + overshoot
+      // to every other chain member. If a subordinate's start position
+      // isn't CELL-aligned (e.g. left over from a collapse-shift), having
+      // each member snap independently makes them quantize on different
+      // sub-cell rhythms and jitter against each other during drag.
+      const leadStart = starts[0];
       const onMove = (ev) => {
-        const rawL = startLeft + ev.clientX - startX;
-        const rawT = startTop + ev.clientY - startY;
+        const dx = ev.clientX - startX;
+        const dy = ev.clientY - startY;
+        const rawL = leadStart.left + dx;
+        const rawT = leadStart.top + dy;
         const snapL = Math.round(rawL / CELL) * CELL;
         const snapT = Math.round(rawT / CELL) * CELL;
+        const snapDx = snapL - leadStart.left;
+        const snapDy = snapT - leadStart.top;
         const dL = rawL - snapL;
         const dT = rawT - snapT;
         const offX = dL * Math.abs(dL) / half;
         const offY = dT * Math.abs(dT) / half;
-        this.style.left = snapL + 'px';
-        this.style.top = snapT + 'px';
-        this.style.transform = `translate(${offX}px, ${offY}px)`;
+        for (const s of starts) {
+          s.el.style.left = (s.left + snapDx) + 'px';
+          s.el.style.top = (s.top + snapDy) + 'px';
+          s.el.style.transform = `translate(${offX}px, ${offY}px)`;
+        }
       };
       const onUp = () => {
-        this.classList.add('settling');
-        this.style.transform = 'translate(0, 0)';
+        // Restore transitions so the .settling phase can ease back to zero.
+        for (const s of starts) s.el.style.transition = '';
+        for (const s of starts) {
+          s.el.classList.add('settling');
+          s.el.style.transform = 'translate(0, 0)';
+        }
         setTimeout(() => {
-          this.classList.remove('settling');
-          this.style.transform = '';
+          for (const s of starts) {
+            s.el.classList.remove('settling');
+            s.el.style.transform = '';
+          }
         }, SETTLE_MS);
         setResizingWindow(null);
         document.removeEventListener('mousemove', onMove);
         document.removeEventListener('mouseup', onUp);
+        // Re-attach: if the dragged chain's head landed flush against the
+        // bottom of an attached same-group window, snap the head + shift
+        // every other member by the same delta, and clear data-detached
+        // across the whole chain.
+        if (this.dataset.detached && this.hasAttribute('group')) {
+          const g = this.getAttribute('group');
+          const myL = parseFloat(this.style.left) || 0;
+          const myT = parseFloat(this.style.top) || 0;
+          const myR = myL + this.offsetWidth;
+          const myB = myT + this.offsetHeight;
+          const threshold = CELL * 2;
+          const candidates = [...document.querySelectorAll(`cb-window[group="${g}"]`)]
+            .filter(c => c !== this && !c.dataset.detached);
+          let reattached = false;
+          for (const c of candidates) {
+            const cL = parseFloat(c.style.left) || 0;
+            const cR = cL + c.offsetWidth;
+            const cT = parseFloat(c.style.top) || 0;
+            const cB = cT + c.offsetHeight;
+            const overlaps = myR > cL && myL < cR;
+            // Reattach if my top edge nearly touches c's bottom (drop below
+            // c) or my bottom edge nearly touches c's top (drop above c).
+            if (overlaps && (Math.abs(myT - cB) <= threshold || Math.abs(myB - cT) <= threshold)) {
+              for (const m of members) {
+                m.style.width = c.style.width;
+                delete m.dataset.detached;
+              }
+              reattached = true;
+              break;
+            }
+          }
+          // After reattach, sort and stack the whole cluster flush so the
+          // dropped window slots into the right slot — and the lead always
+          // stays first.
+          if (reattached) reflowAttached(g);
+        }
       };
       document.addEventListener('mousemove', onMove);
       document.addEventListener('mouseup', onUp);
@@ -166,8 +310,12 @@ class CbWindow extends HTMLElement {
 
   _wireResize(handle) {
     handle.addEventListener('mousedown', (e) => {
+      // Don't allow resizing a collapsed window: the dragged height would
+      // be stored as the new "restored" height, breaking the next expand.
+      if (this.classList.contains('collapsed')) return;
       e.preventDefault();
       e.stopPropagation();
+      const yOnly = this.hasAttribute('resize-y');
       const startX = e.clientX;
       const startY = e.clientY;
       const startW = this.offsetWidth;
@@ -176,24 +324,55 @@ class CbWindow extends HTMLElement {
       const half = CELL / 2;
       let pendingW = startW, pendingH = startH;
 
+      // Attached windows below us (in the same group, chained by
+      // edge-touching). They shift by the same dy as our bottom edge so
+      // the cluster stays flush during the resize.
+      const chainBelow = collectDragChain(this).filter(w => w !== this);
+      const belowStarts = chainBelow.map(w => ({
+        el: w,
+        top: parseFloat(w.style.top) || 0,
+      }));
+
+      const titlebar = this.querySelector('cb-titlebar');
+      const body = this.querySelector('cb-body');
+      const setHeight = (h) => {
+        if (yOnly) {
+          // resize-y windows have no inner scroll target — drive the outer
+          // height and cb-body directly so the contents (canvas, playlist)
+          // can fill the new size.
+          this.style.height = h + 'px';
+          if (body && titlebar) {
+            body.style.height = (h - titlebar.offsetHeight) + 'px';
+          }
+        } else {
+          this.applyHeight(h);
+        }
+      };
+      const shiftBelow = (dy) => {
+        for (const s of belowStarts) {
+          s.el.style.top = (s.top + dy) + 'px';
+        }
+      };
       const onMove = (ev) => {
-        const rawW = Math.max(220, startW + ev.clientX - startX);
-        const rawH = Math.max(120, startH + ev.clientY - startY);
-        const snapW = Math.max(220, Math.round(rawW / CELL) * CELL);
-        const snapH = Math.max(120, Math.round(rawH / CELL) * CELL);
+        const rawW = yOnly ? startW : Math.max(220, startW + ev.clientX - startX);
+        const rawH = Math.max(60, startH + ev.clientY - startY);
+        const snapW = yOnly ? startW : Math.max(220, Math.round(rawW / CELL) * CELL);
+        const snapH = Math.max(60, Math.round(rawH / CELL) * CELL);
         const dW = rawW - snapW;
         const dH = rawH - snapH;
         const easedW = snapW + dW * Math.abs(dW) / half;
         const easedH = snapH + dH * Math.abs(dH) / half;
         pendingW = snapW;
         pendingH = snapH;
-        this.style.width = easedW + 'px';
-        this.applyHeight(easedH);
+        if (!yOnly) this.style.width = easedW + 'px';
+        setHeight(easedH);
+        shiftBelow(easedH - startH);
       };
       const onUp = () => {
         this.classList.add('settling');
-        this.style.width = pendingW + 'px';
-        this.applyHeight(pendingH);
+        if (!yOnly) this.style.width = pendingW + 'px';
+        setHeight(pendingH);
+        shiftBelow(pendingH - startH);
         setTimeout(() => this.classList.remove('settling'), SETTLE_MS);
         setResizingWindow(null);
         document.removeEventListener('mousemove', onMove);
@@ -235,29 +414,80 @@ class CbWindow extends HTMLElement {
 
   toggleCollapse() {
     const body = this.querySelector('cb-body');
+    const titlebar = this.querySelector('cb-titlebar');
     const isCollapsed = this.classList.contains('collapsed');
     setResizingWindow(this);
     const clearFlag = () => setResizingWindow(null);
+
+    const group = this.getAttribute('group');
+    const myBottom = this.offsetTop + this.offsetHeight;
+    const below = group
+      ? [...document.querySelectorAll(`cb-window[group="${group}"]:not([data-detached])`)]
+          .filter(m => m !== this && m.offsetTop >= myBottom - 1)
+      : [];
+    const shiftMembers = (dy) => {
+      below.forEach(m => {
+        const top0 = parseFloat(m.style.top) || 0;
+        m.style.transition = 'top 0.15s ease';
+        m.style.top = (top0 + dy) + 'px';
+      });
+    };
+    const clearMemberTransition = () => {
+      below.forEach(m => { m.style.transition = ''; });
+    };
+    // Outer window height tracks the body. If the window had an explicit
+    // height set (Player trio + resized windows), we mirror the body
+    // collapse on the cb-window itself so the outer box shrinks.
+    const hadHeight = !!this.style.height;
+    const fullOuterH = this.offsetHeight;
+    const titlebarH = titlebar?.offsetHeight || 0;
+
     if (isCollapsed) {
       this.classList.remove('collapsed');
-      const target = body.scrollHeight;
+      // Prefer the stored pre-collapse outer height — scrollHeight is
+      // unreliable here because content with `height:100%` collapses to
+      // zero when its parent is zero, which would leave members below
+      // at the collapsed position and visually detached.
+      const stored = parseFloat(this.dataset.collapsedFromHeight || '');
+      const target = stored ? Math.max(0, stored - titlebarH) : body.scrollHeight;
       body.style.height = '0px';
       body.offsetHeight;
       body.style.height = target + 'px';
+      shiftMembers(target);
+      if (hadHeight) {
+        this.style.transition = 'height 0.15s ease';
+        this.style.height = (stored || (titlebarH + target)) + 'px';
+        delete this.dataset.collapsedFromHeight;
+      }
       body.addEventListener('transitionend', function h() {
         body.style.height = '';
         body.removeEventListener('transitionend', h);
+        this.style.transition = '';
+        clearMemberTransition();
         clearFlag();
-      });
+      }.bind(this));
     } else {
-      body.style.height = body.scrollHeight + 'px';
+      const oldH = body.offsetHeight;
+      // What members below actually need to shift by is the OUTER window's
+      // height change — `oldH` is just the body, which differs from outer
+      // by the titlebar + borders, leaving a small gap if used directly.
+      const delta = fullOuterH - titlebarH;
+      body.style.height = oldH + 'px';
       body.offsetHeight;
       this.classList.add('collapsed');
       body.style.height = '0px';
+      shiftMembers(-delta);
+      if (hadHeight) {
+        this.dataset.collapsedFromHeight = fullOuterH + '';
+        this.style.transition = 'height 0.15s ease';
+        this.style.height = titlebarH + 'px';
+      }
       body.addEventListener('transitionend', function h() {
         body.removeEventListener('transitionend', h);
+        this.style.transition = '';
+        clearMemberTransition();
         clearFlag();
-      });
+      }.bind(this));
     }
   }
 

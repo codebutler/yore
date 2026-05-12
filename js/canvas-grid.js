@@ -170,7 +170,25 @@ function draw(now) {
     const cursorY = hoverRow * CELL + CELL / 2 + oY;
 
     if (hoveredEl) {
-      const rect = hoveredEl.getBoundingClientRect();
+      // If the hovered element is an attached member of a window-group,
+      // use the union rect of the whole cluster so the crosshair frames
+      // the trio as a single entity. Detached members are excluded.
+      let rect = hoveredEl.getBoundingClientRect();
+      if (hoveredEl.matches && hoveredEl.matches('cb-window[group]:not([data-detached])')) {
+        const g = hoveredEl.getAttribute('group');
+        const members = document.querySelectorAll(`cb-window[group="${g}"]:not([data-detached]):not(.minimized)`);
+        if (members.length > 1) {
+          let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
+          members.forEach(m => {
+            const mr = m.getBoundingClientRect();
+            if (mr.left < l) l = mr.left;
+            if (mr.top < t) t = mr.top;
+            if (mr.right > r) r = mr.right;
+            if (mr.bottom > b) b = mr.bottom;
+          });
+          rect = { left: l, top: t, right: r, bottom: b };
+        }
+      }
       const sOY = window.scrollY % CELL;
       crosshairTargets[0] = { x: Math.floor(rect.left / CELL) * CELL + CELL / 2, y: Math.floor((rect.top + sOY) / CELL) * CELL + CELL / 2 + oY };
       crosshairTargets[1] = { x: Math.floor(rect.right / CELL) * CELL + CELL / 2, y: Math.floor((rect.top + sOY) / CELL) * CELL + CELL / 2 + oY };

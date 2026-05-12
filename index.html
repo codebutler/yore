@@ -6,7 +6,7 @@
 <title>Eric</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Workbench&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Instrument+Serif&family=Kdam+Thmor+Pro&family=Share+Tech+Mono&family=VT323&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bitcount+Single+Ink&family=Workbench&family=Cairo:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Instrument+Serif&family=Kdam+Thmor+Pro&family=Share+Tech+Mono&family=VT323&display=swap" rel="stylesheet">
 <script src="https://unpkg.com/@tonejs/midi@2.0.28/build/Midi.js"></script>
 <link rel="stylesheet" href="css/main.css">
 </head>
@@ -24,25 +24,31 @@
     <div class="file-grid" id="contact-grid"></div>
   </cb-window>
 
-  <cb-window title="Music" min-id="dock-music" minimized>
-    <div class="file-grid" id="music-grid"></div>
-    <cb-statusbar id="music-statusbar">0 items</cb-statusbar>
-  </cb-window>
-
-  <cb-window title="Player" min-id="dock-player" minimized no-resize>
-    <div class="player-body">
+  <cb-window title="Player" min-id="dock-player" minimized no-resize group="player" group-lead>
+    <div class="player-body player-body--controls">
       <div class="player-now-playing" id="player-now-playing">— No file —</div>
-      <canvas id="player-viz" class="player-viz" width="320" height="120"></canvas>
       <div class="player-progress" id="player-progress">
         <div class="player-progress-fill" id="player-progress-fill"></div>
       </div>
       <div class="player-time"><span id="player-time-cur">0:00</span><span id="player-time-tot">0:00</span></div>
       <div class="player-controls">
         <button class="player-btn" id="player-play" onclick="playerPlay()" title="Play">▶</button>
-        <button class="player-btn" id="player-pause" onclick="playerPause()" title="Pause" style="display:none">II</button>
+        <button class="player-btn" id="player-pause" onclick="playerPause()" title="Pause" style="display:none">❚❚</button>
         <button class="player-btn" id="player-stop" onclick="playerStop()" title="Stop">■</button>
-        <button class="player-btn player-viz-toggle" id="player-viz-mode" onclick="playerToggleViz()" title="Toggle visualization">BARS</button>
+        <button class="player-btn player-settings-btn" id="player-settings" title="MIDI backend">⚙</button>
       </div>
+    </div>
+  </cb-window>
+
+  <cb-window title="Viz" min-id="dock-viz" minimized resize-y group="player">
+    <div class="player-body player-body--viz">
+      <canvas id="player-viz" class="player-viz" width="320" height="120"></canvas>
+    </div>
+  </cb-window>
+
+  <cb-window title="Playlist" min-id="dock-playlist" minimized resize-y group="player">
+    <div class="player-body player-body--playlist">
+      <ol class="player-playlist" id="player-playlist"></ol>
     </div>
   </cb-window>
 

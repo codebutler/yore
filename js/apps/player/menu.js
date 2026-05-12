@@ -1,0 +1,117 @@
+// MIDI backend selector context menu. Imported by main.js; listens for
+// right-click anywhere in the Player trio OR a click on the
+// #player-settings gear button, opens a small menu, and on selection
+// writes localStorage and reloads the page so main.js re-reads the choice.
+
+const TAG = '[backend-menu]';
+const debug = (typeof localStorage !== 'undefined') && localStorage.getItem('cb-menu-debug') !== '0';
+const log = (...args) => { if (debug) console.log(TAG, ...args); };
+
+const OPTIONS = [
+  { key: 'fluidsynth:GeneralUser-GS', backend: 'fluidsynth', sf: 'soundfonts/GeneralUser-GS.sf2', label: 'FluidSynth · GeneralUser GS' },
+  { key: 'fluidsynth:Meowsic-Cat',    backend: 'fluidsynth', sf: 'soundfonts/Meowsic-Cat.sf2',    label: 'FluidSynth · Meowsic Cat 🐱' },
+  { key: 'soundfont',                 backend: 'soundfont',  sf: null,                            label: 'Soundfont · MIDI.js / FluidR3 GM' },
+];
+
+function currentKey() {
+  const b = localStorage.getItem('cb-backend') || 'fluidsynth';
+  const sf = localStorage.getItem('cb-soundfont') || '';
+  if (b === 'fluidsynth' && sf.indexOf('Meowsic') >= 0) return 'fluidsynth:Meowsic-Cat';
+  if (b === 'fluidsynth') return 'fluidsynth:GeneralUser-GS';
+  return 'soundfont';
+}
+
+function closeMenu() {
+  const m = document.getElementById('player-context-menu');
+  if (m) { log('closeMenu'); m.remove(); }
+}
+
+async function applySelection(opt) {
+  log('applySelection', opt);
+  closeMenu();
+  const swap = window.__cbSwapBackend;
+  if (typeof swap === 'function') {
+    try {
+      await swap(opt.backend, opt.sf);
+      log('swap complete');
+      return;
+    } catch (e) {
+      console.error('[backend-menu] swap failed, falling back to reload', e);
+    }
+  } else {
+    log('no live swap available — falling back to reload');
+  }
+  localStorage.setItem('cb-backend', opt.backend);
+  if (opt.sf) localStorage.setItem('cb-soundfont', opt.sf);
+  else localStorage.removeItem('cb-soundfont');
+  location.reload();
+}
+
+function openMenu(x, y) {
+  log('openMenu at', x, y);
+  closeMenu();
+  const menu = document.createElement('div');
+  menu.id = 'player-context-menu';
+  menu.className = 'cb-context-menu';
+  menu.style.left = Math.min(x, window.innerWidth - 260) + 'px';
+  menu.style.top  = Math.min(y, window.innerHeight - 140) + 'px';
+
+  const header = document.createElement('div');
+  header.className = 'cb-context-menu-header';
+  header.textContent = 'MIDI BACKEND';
+  menu.appendChild(header);
+
+  const cur = currentKey();
+  log('current key', cur);
+  OPTIONS.forEach((opt) => {
+    const item = document.createElement('div');
+    item.className = 'cb-context-menu-item' + (opt.key === cur ? ' is-current' : '');
+    item.textContent = opt.label;
+    // Fire on pointerdown to win the race with the outside-click closer.
+    item.addEventListener('pointerdown', (e) => {
+      log('item pointerdown', opt.key);
+      e.preventDefault();
+      e.stopPropagation();
+      applySelection(opt);
+    });
+    menu.appendChild(item);
+  });
+
+  document.body.appendChild(menu);
+  log('menu mounted with', OPTIONS.length, 'items');
+
+  // Close on the next pointerdown OUTSIDE the menu. Inside-the-menu
+  // pointerdowns are absorbed by the item handler above before this fires.
+  setTimeout(() => {
+    function onOutside(ev) {
+      if (menu.contains(ev.target)) return;
+      log('outside click — closing');
+      closeMenu();
+      document.removeEventListener('pointerdown', onOutside, true);
+    }
+    document.addEventListener('pointerdown', onOutside, true);
+  }, 0);
+}
+
+export function initBackendMenu() {
+  // Trigger 1: right-click anywhere in the Player trio.
+  document.addEventListener('contextmenu', (e) => {
+    const win = e.target && e.target.closest ? e.target.closest('cb-window[group="player"]') : null;
+    if (!win) return;
+    log('contextmenu on group=player', win.getAttribute('title'));
+    e.preventDefault();
+    openMenu(e.clientX, e.clientY);
+  });
+
+  // Trigger 2: click on the gear button in the Player controls.
+  document.addEventListener('click', (e) => {
+    const btn = e.target && e.target.closest ? e.target.closest('#player-settings') : null;
+    if (!btn) return;
+    log('gear button click');
+    e.preventDefault();
+    const r = btn.getBoundingClientRect();
+    openMenu(r.left, r.top - 8);
+  });
+
+  log('initialised');
+}

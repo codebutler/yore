@@ -50,6 +50,7 @@ export function layoutWindows() {
     if (opts.left != null) el.style.left = snap(opts.left) + 'px';
     if (opts.top != null) el.style.top = snap(opts.top) + 'px';
     if (opts.width != null) el.style.width = snap(opts.width) + 'px';
+    if (opts.height != null) el.style.height = snap(opts.height) + 'px';
   }
 
   const midWidth = 340;
@@ -77,8 +78,19 @@ export function layoutWindows() {
   set('Contact', { left: leftLeft + 20, top: P + 80, width: leftWidth });
   set('Work / Archive', { left: leftLeft + 80, top: P + 340, width: leftWidth });
   set('Projects / Archive', { left: leftLeft + 130, top: P + 620, width: leftWidth });
-  set('Music', { left: leftLeft, top: P + 40, width: 360 });
-  set('Player', { left: midLeft, top: P + 280, width: 360 });
+  // Winamp-style three-window stack: Player (controls) on top, Viz in the
+  // middle, Playlist on the bottom. Adjacent — no visible gap — so they
+  // read as docked together. The Player has `group-lead` in HTML, so
+  // dragging its titlebar carries the trio. Each can still be dragged
+  // individually by its own titlebar.
+  const playerW = 360;
+  const playerY = P + 100;
+  const ctrlH = 160;     // titlebar 20 + body (now-playing + progress + time + controls + 14×2 padding + 10×3 gap)
+  const vizH = 150;      // smaller titlebar (14) + canvas fills the rest
+  const playlistH = 260;
+  set('Player',   { left: midLeft, top: playerY,                       width: playerW, height: ctrlH });
+  set('Viz',      { left: midLeft, top: playerY + ctrlH,               width: playerW, height: vizH });
+  set('Playlist', { left: midLeft, top: playerY + ctrlH + vizH,        width: playerW, height: playlistH });
 }
 
 export function initWindows() {

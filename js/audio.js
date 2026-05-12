@@ -25,7 +25,9 @@ export function ensureAudio() {
   analyserFFT.fftSize = 128;
   analyserFFT.smoothingTimeConstant = 0.75;
   analyserWave = audioCtx.createAnalyser();
-  analyserWave.fftSize = 512;
+  // Larger fftSize = longer audio window per frame = slower-feeling motion
+  // (consecutive frames overlap heavily, so the shape evolves gradually).
+  analyserWave.fftSize = 4096;
   masterGain.connect(analyserFFT);
   masterGain.connect(analyserWave);
 }

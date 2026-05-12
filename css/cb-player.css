@@ -4,21 +4,122 @@
   flex-direction: column;
   gap: 10px;
   min-width: 320px;
+  height: 100%;
+  box-sizing: border-box;
+}
+.player-body--viz { padding: 0; gap: 0; }
+.player-body--playlist { padding: 0; gap: 0; }
+
+/* Subordinate windows in the Player group have no dock icon to fall back
+   to, so suppress their close button entirely — they're only minimized
+   via the Player (lead) window. They also wear a compact titlebar with
+   smaller controls to visually subordinate them. */
+cb-window[group="player"]:not([group-lead]) cb-close { display: none; }
+
+/* When attached (docked under another group member), the top border would
+   double up against the neighbour's bottom border. Drop it. Detached
+   members get the normal full border back. */
+cb-window[group="player"]:not([group-lead]):not([data-detached]) {
+  border-top-width: 0;
+}
+cb-window[group="player"]:not([group-lead]) cb-titlebar {
+  height: 14px;
+  font-size: 11px;
+}
+cb-window[group="player"]:not([group-lead]) .cb-title {
+  font-size: 11px;
+  height: 12px;
+  line-height: 12px;
+  padding: 0 6px;
+}
+cb-window[group="player"]:not([group-lead]) cb-collapse {
+  width: 8px;
+  height: 8px;
+}
+/* The collapsed-state two-line icon uses box-shadow offsets that look
+   right on the lead's 11×11 button but are too spread on the 8×8 one. */
+cb-window[group="player"]:not([group-lead]).collapsed cb-collapse::before {
+  box-shadow: 0 -1px 0 currentColor, 0 1px 0 currentColor;
+}
+
+/* Smaller scrollbars in subordinate windows (playlist, etc.) so the
+   chrome doesn't dominate the narrow column. */
+cb-window[group="player"]:not([group-lead]) ::-webkit-scrollbar {
+  width: 10px;
+}
+cb-window[group="player"]:not([group-lead]) ::-webkit-scrollbar-button:vertical:start:decrement,
+cb-window[group="player"]:not([group-lead]) ::-webkit-scrollbar-button:vertical:end:increment {
+  height: 10px;
+}
+
+/* Lock subordinate windows to vertical resize only. Their width is
+   driven by the lead so the trio stays a uniform column. */
+cb-window[group="player"]:not([group-lead]) cb-resize {
+  cursor: ns-resize;
 }
 .player-now-playing {
-  font-family: 'VT323', monospace;
-  font-size: 16px;
+  font-family: 'Bitcount Single Ink', 'VT323', monospace;
+  font-size: 22px;
+  line-height: 1.05;
   text-align: center;
-  padding: 4px 8px;
+  padding: 6px 10px;
   border: 1px solid rgb(var(--c-accent) / 0.3);
   background: rgb(var(--c-accent) / 0.04);
-  color: rgb(var(--c-fg) / 0.8);
+  color: rgb(var(--c-fg) / 0.85);
+  overflow: hidden;
+  white-space: nowrap;
 }
+.player-now-playing-text {
+  display: inline-block;
+  will-change: transform;
+}
+.player-now-playing.is-overflowing {
+  text-align: left;
+}
+.player-now-playing.is-overflowing .player-now-playing-text {
+  /* Step animation: each character-width step happens instantly, then
+     holds for the rest of its interval. Wraps seamlessly because the
+     text is duplicated with a separator and we translate by exactly one
+     copy + separator unit. */
+  animation: player-now-playing-ticker var(--scroll-duration, 12s) steps(var(--scroll-steps, 30)) infinite;
+}
+@keyframes player-now-playing-ticker {
+  from { transform: translateX(0); }
+  to   { transform: translateX(calc(-1 * var(--scroll-distance, 0px))); }
+}
+
+/* Generic context menu (currently used only for the Player backend
+   selector, but the styling is reusable). */
+.cb-context-menu {
+  position: fixed;
+  z-index: 10000;
+  min-width: 240px;
+  border: 1px solid rgb(var(--c-accent) / 0.55);
+  background: var(--bg-window);
+  box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.2);
+  font-family: 'VT323', monospace;
+  font-size: 14px;
+}
+.cb-context-menu-header {
+  padding: 4px 10px;
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.4);
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  color: rgb(var(--c-fg) / 0.55);
+}
+.cb-context-menu-item {
+  padding: 6px 10px;
+  cursor: pointer;
+  color: rgb(var(--c-fg) / 0.85);
+}
+.cb-context-menu-item:hover { background: rgb(var(--c-accent) / 0.1); }
+.cb-context-menu-item.is-current { background: rgb(var(--c-accent) / 0.18); }
+.cb-context-menu-item.is-current::after { content: ' ✓'; opacity: 0.7; }
 .player-viz {
   display: block;
   width: 100%;
-  height: 120px;
-  border: 1px solid rgb(var(--c-accent) / 0.4);
+  height: 100%;
+  border: none;
   background: rgb(var(--c-accent) / 0.04);
   image-rendering: pixelated;
 }
@@ -63,6 +164,44 @@
 .player-viz-toggle {
   margin-left: auto;
   font-size: 12px;
+}
+.player-playlist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: rgb(var(--c-accent) / 0.04);
+  font-family: 'VT323', monospace;
+  font-size: 14px;
+  overflow-y: auto;
+  height: 100%;
+  min-height: 0;
+}
+.player-playlist-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 8px;
+  cursor: pointer;
+  color: rgb(var(--c-fg) / 0.75);
+  border-bottom: 1px dashed rgb(var(--c-accent) / 0.15);
+}
+.player-playlist-item:last-child { border-bottom: none; }
+.player-playlist-item:hover { background: rgb(var(--c-accent) / 0.08); }
+.player-playlist-item.is-current {
+  background: rgb(var(--c-accent) / 0.18);
+  color: rgb(var(--c-fg) / 1);
+}
+.player-playlist-num {
+  color: rgb(var(--c-fg) / 0.45);
+  min-width: 22px;
+  text-align: right;
+}
+.player-playlist-title {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 @media (prefers-color-scheme: dark) {
   .player-now-playing {

@@ -1,14 +1,18 @@
 /* Schematic Frame Window with OS9-style titlebar */
 cb-window {
-  display: block;
+  display: flex;
+  flex-direction: column;
   position: absolute;
   border: 1px solid rgb(var(--c-accent) / 0.55);
   background: var(--bg-window);
   box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.2);
   text-align: left;
   border-bottom-width: 1px;
+  overflow: hidden;
   transition: border-bottom-width 0s 0.15s, opacity 0.5s ease;
 }
+cb-window > cb-titlebar { flex: 0 0 auto; }
+cb-window > cb-body { flex: 1 1 auto; min-height: 0; }
 @media (prefers-color-scheme: dark) {
   cb-window {
     border-color: rgb(140 195 255 / 0.6);
@@ -16,8 +20,8 @@ cb-window {
   }
 }
 cb-window.collapsed {
-  border-bottom-width: 0;
-  transition: border-bottom-width 0s 0s, opacity 0.5s ease;
+  /* Keep the bottom border visible — collapsed windows still need to look
+     framed, especially in the Player cluster where the stack is flush. */
 }
 cb-window.settling {
   transition:
@@ -294,80 +298,83 @@ cb-statusbar {
   }
 }
 
-/* Scrollable inner body + webkit scrollbar */
+/* Scrollable inner body */
 .cb-scroll {
   height: calc(100vh - 260px);
   overflow-y: scroll !important;
   overflow-x: hidden;
 }
-.cb-scroll::-webkit-scrollbar {
+
+/* Webkit scrollbar styling — applied universally so every scrollable
+   element on the page (timeline, playlist, etc.) gets the same look. */
+::-webkit-scrollbar {
   width: 16px;
 }
-.cb-scroll::-webkit-scrollbar-button:start:increment,
-.cb-scroll::-webkit-scrollbar-button:end:decrement,
-.cb-scroll::-webkit-scrollbar-button:horizontal {
+::-webkit-scrollbar-button:start:increment,
+::-webkit-scrollbar-button:end:decrement,
+::-webkit-scrollbar-button:horizontal {
   display: none;
 }
-.cb-scroll::-webkit-scrollbar-button:vertical:start:decrement,
-.cb-scroll::-webkit-scrollbar-button:vertical:end:increment {
+::-webkit-scrollbar-button:vertical:start:decrement,
+::-webkit-scrollbar-button:vertical:end:increment {
   display: block;
   height: 16px;
   background-position: center;
   background-repeat: no-repeat;
 }
-.cb-scroll::-webkit-scrollbar-button:vertical:start:decrement {
+::-webkit-scrollbar-button:vertical:start:decrement {
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='none' stroke='%23284870' stroke-width='1.3' stroke-linecap='square' d='M 5 9 L 8 6 L 11 9'/></svg>");
 }
-.cb-scroll::-webkit-scrollbar-button:vertical:end:increment {
+::-webkit-scrollbar-button:vertical:end:increment {
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='none' stroke='%23284870' stroke-width='1.3' stroke-linecap='square' d='M 5 7 L 8 10 L 11 7'/></svg>");
 }
-.cb-scroll::-webkit-scrollbar-track {
+::-webkit-scrollbar-track {
   background: var(--bg-scroll-track);
   border-left: 1px solid rgb(var(--c-accent) / 0.3);
 }
-.cb-scroll::-webkit-scrollbar-thumb {
+::-webkit-scrollbar-thumb {
   background: rgb(var(--c-accent) / 0.25);
 }
-.cb-scroll::-webkit-scrollbar-thumb:hover {
+::-webkit-scrollbar-thumb:hover {
   background: rgb(var(--c-accent) / 0.35);
 }
-.cb-scroll::-webkit-scrollbar-button:vertical {
+::-webkit-scrollbar-button:vertical {
   background-color: rgb(var(--c-accent) / 0.08);
   border-left: 1px solid rgb(var(--c-accent) / 0.4);
   border-bottom: 1px solid rgb(var(--c-accent) / 0.4);
 }
-.cb-scroll::-webkit-scrollbar-button:vertical:end:increment {
+::-webkit-scrollbar-button:vertical:end:increment {
   border-bottom: none;
   border-top: 1px solid rgb(var(--c-accent) / 0.4);
 }
-.cb-scroll::-webkit-scrollbar-button:vertical:hover {
+::-webkit-scrollbar-button:vertical:hover {
   background-color: rgb(var(--c-accent) / 0.18);
 }
 @media (prefers-color-scheme: dark) {
-  .cb-scroll::-webkit-scrollbar-button:vertical:start:decrement {
+  ::-webkit-scrollbar-button:vertical:start:decrement {
     background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='none' stroke='%23a0c8ff' stroke-width='1.3' stroke-linecap='square' d='M 5 9 L 8 6 L 11 9'/></svg>");
   }
-  .cb-scroll::-webkit-scrollbar-button:vertical:end:increment {
+  ::-webkit-scrollbar-button:vertical:end:increment {
     background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='none' stroke='%23a0c8ff' stroke-width='1.3' stroke-linecap='square' d='M 5 7 L 8 10 L 11 7'/></svg>");
   }
-  .cb-scroll::-webkit-scrollbar-track {
+  ::-webkit-scrollbar-track {
     border-left-color: rgb(120 180 255 / 0.25);
   }
-  .cb-scroll::-webkit-scrollbar-thumb {
+  ::-webkit-scrollbar-thumb {
     background: rgb(120 180 255 / 0.18);
   }
-  .cb-scroll::-webkit-scrollbar-thumb:hover {
+  ::-webkit-scrollbar-thumb:hover {
     background: rgb(120 180 255 / 0.3);
   }
-  .cb-scroll::-webkit-scrollbar-button:vertical {
+  ::-webkit-scrollbar-button:vertical {
     background-color: rgb(100 170 255 / 0.05);
     border-left-color: rgb(120 180 255 / 0.35);
     border-bottom-color: rgb(120 180 255 / 0.35);
   }
-  .cb-scroll::-webkit-scrollbar-button:vertical:end:increment {
+  ::-webkit-scrollbar-button:vertical:end:increment {
     border-top-color: rgb(120 180 255 / 0.35);
   }
-  .cb-scroll::-webkit-scrollbar-button:vertical:hover {
+  ::-webkit-scrollbar-button:vertical:hover {
     background-color: rgb(120 180 255 / 0.15);
   }
 }

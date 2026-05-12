@@ -10,14 +10,17 @@ import './components/cb-dock-icon.js';
 import { renderAll } from './render.js';
 import { initWindows } from './windows.js';
 import { initDock, minimizeWindow } from './dock.js';
-import { initMusicPlayer, playerPlay, playerPause, playerStop, playerToggleViz } from './midi-player.js';
-import { initTimeline } from './timeline.js';
-import { createBackend } from './backend.js';
+import { initMusicPlayer, playerPlay, playerPause, playerStop, playerToggleViz, swapBackend } from './apps/player/index.js';
+import { initTimeline } from './apps/timeline/index.js';
+import { createBackend } from './apps/player/backend.js';
+import { initBackendMenu } from './apps/player/menu.js';
+import { initSnake } from './apps/snake/index.js';
+import { initScramble } from './apps/scramble/index.js';
 
-// Change to 'soundfont' to fall back to the gleitz/midi-js-soundfonts engine.
-// The unused backend's code is dynamically imported, so swapping this
-// constant also swaps which module gets fetched.
-const BACKEND = 'fluidsynth';
+// Backend selection: defaults to the hardcoded value below but can be
+// overridden at runtime via the Player's right-click context menu (which
+// stores the choice in localStorage and reloads).
+const BACKEND = localStorage.getItem('cb-backend') || 'fluidsynth';
 
 // Populate window contents from js/data/*.js BEFORE wiring window/dock/
 // timeline listeners — those listeners query the rendered DOM.
@@ -56,6 +59,9 @@ initDock();
 initTimeline();
 const backend = await createBackend(BACKEND);
 initMusicPlayer(backend);
+initBackendMenu();
+initSnake();
+initScramble();
 
 // Wrap each file-tile icon with stacked duplicates (mono + lit overlays).
 // Must run after the music grid is populated so newly-inserted tiles are
@@ -83,3 +89,4 @@ window.playerPlay = playerPlay;
 window.playerPause = playerPause;
 window.playerStop = playerStop;
 window.playerToggleViz = playerToggleViz;
+window.__cbSwapBackend = swapBackend;

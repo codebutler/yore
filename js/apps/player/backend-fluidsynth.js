@@ -1,0 +1,134 @@
+// FluidSynth WASM backend via js-synthesizer with the built-in SMF player.
+// The synth itself sequences MIDI events on the audio thread, so timing is
+// sample-accurate — no setTimeout drift, no main-thread jitter. We just
+// hand it the raw .mid bytes and call playPlayer/stopPlayer/seekPlayer.
+
+import { getAudioCtx } from '../../audio.js';
+import { loadScript } from './backend.js';
+
+// SoundFont can be overridden at runtime via localStorage. Read fresh on
+// each init() so a hot backend-swap picks up the new file without a full
+// module re-import.
+const DEFAULT_SOUNDFONT_URL = 'soundfonts/GeneralUser-GS.sf2';
+function getSoundFontUrl() {
+  return (typeof localStorage !== 'undefined' && localStorage.getItem('cb-soundfont')) || DEFAULT_SOUNDFONT_URL;
+}
+const LIBFLUIDSYNTH_URL = 'https://unpkg.com/js-synthesizer@1.13.0/externals/libfluidsynth-2.4.6.js';
+const JS_SYNTH_URL = 'https://unpkg.com/js-synthesizer@1.13.0/dist/js-synthesizer.js';
+
+export class FluidSynthBackend {
+  constructor() {
+    this.synth = null;
+    this.synthNode = null;
+    this.currentMidi = null;
+    this.playing = false;
+    this.playStartTime = 0;   // audioCtx.currentTime when current play started, minus pause offset
+    this.pausedAt = 0;        // last paused position in seconds
+  }
+
+  async init(audioCtx, destination) {
+    await loadScript(LIBFLUIDSYNTH_URL);
+    await loadScript(JS_SYNTH_URL);
+    await window.JSSynth.waitForReady();
+
+    this.synth = new window.JSSynth.Synthesizer();
+    this.synth.init(audioCtx.sampleRate);
+
+    const url = getSoundFontUrl();
+    const resp = await fetch(url);
+    if (!resp.ok) throw new Error('SoundFont fetch failed: ' + resp.status + ' ' + url);
+    const buf = await resp.arrayBuffer();
+    await this.synth.loadSFont(buf);
+
+    this.synthNode = this.synth.createAudioNode(audioCtx, 8192);
+    this.synthNode.connect(destination);
+  }
+
+  dispose() {
+    try { this.synth?.stopPlayer(); } catch (e) {}
+    try { this.synth?.resetPlayer(); } catch (e) {}
+    try { this.synthNode?.disconnect(); } catch (e) {}
+    try { this.synth?.close(); } catch (e) {}
+    this.synth = null;
+    this.synthNode = null;
+    this.currentMidi = null;
+    this.playing = false;
+  }
+
+  async loadMidi(midi, midiArrayBuffer) {
+    this.currentMidi = midi;
+    if (!this.synth) return;
+    // Reset both the player and any sustained notes from the prior track.
+    try { await this.synth.stopPlayer(); } catch (e) {}
+    try { await this.synth.resetPlayer(); } catch (e) {}
+    for (let c = 0; c < 16; c++) {
+      try { this.synth.midiAllSoundsOff(c); } catch (e) {}
+    }
+    await this.synth.addSMFDataToPlayer(midiArrayBuffer);
+    this.pausedAt = 0;
+  }
+
+  isReady() {
+    return !!this.synth;
+  }
+
+  _secToTick(sec) {
+    if (!this.currentMidi || !this.currentMidi.duration) return 0;
+    const totalTicks = this.currentMidi.durationTicks || 0;
+    return Math.max(0, Math.floor(totalTicks * (sec / this.currentMidi.duration)));
+  }
+
+  async play(fromSec) {
+    if (!this.synth) return;
+    if (fromSec > 0.01) {
+      try { await this.synth.seekPlayer(this._secToTick(fromSec)); } catch (e) {}
+    } else {
+      try { await this.synth.seekPlayer(0); } catch (e) {}
+    }
+    this.playStartTime = getAudioCtx().currentTime - fromSec;
+    this.playing = true;
+    await this.synth.playPlayer();
+  }
+
+  pause() {
+    if (!this.synth || !this.playing) return;
+    this.pausedAt = Math.max(0, getAudioCtx().currentTime - this.playStartTime);
+    this.playing = false;
+    try { this.synth.stopPlayer(); } catch (e) {}
+    for (let c = 0; c < 16; c++) {
+      try { this.synth.midiAllSoundsOff(c); } catch (e) {}
+    }
+  }
+
+  stop() {
+    this.playing = false;
+    this.pausedAt = 0;
+    if (!this.synth) return;
+    try { this.synth.stopPlayer(); } catch (e) {}
+    try { this.synth.seekPlayer(0); } catch (e) {}
+    for (let c = 0; c < 16; c++) {
+      try { this.synth.midiAllSoundsOff(c); } catch (e) {}
+    }
+  }
+
+  seek(toSec) {
+    if (!this.synth || !this.currentMidi) return;
+    const wasPlaying = this.playing;
+    try { this.synth.stopPlayer(); } catch (e) {}
+    for (let c = 0; c < 16; c++) {
+      try { this.synth.midiAllSoundsOff(c); } catch (e) {}
+    }
+    try { this.synth.seekPlayer(this._secToTick(toSec)); } catch (e) {}
+    if (wasPlaying) {
+      this.playStartTime = getAudioCtx().currentTime - toSec;
+      try { this.synth.playPlayer(); } catch (e) {}
+    } else {
+      this.pausedAt = toSec;
+    }
+  }
+
+  getPositionSec() {
+    if (this.playing) return Math.max(0, getAudioCtx().currentTime - this.playStartTime);
+    return this.pausedAt;
+  }
+}

@@ -10,53 +10,6 @@
 .player-body--viz { padding: 0; gap: 0; }
 .player-body--playlist { padding: 0; gap: 0; }
 
-/* Subordinate windows in the Player group have no dock icon to fall back
-   to, so suppress their close button entirely — they're only minimized
-   via the Player (lead) window. They also wear a compact titlebar with
-   smaller controls to visually subordinate them. */
-cb-window[group="player"]:not([group-lead]) cb-close { display: none; }
-
-/* When attached (docked under another group member), the top border would
-   double up against the neighbour's bottom border. Drop it. Detached
-   members get the normal full border back. */
-cb-window[group="player"]:not([group-lead]):not([data-detached]) {
-  border-top-width: 0;
-}
-cb-window[group="player"]:not([group-lead]) cb-titlebar {
-  height: 14px;
-  font-size: 11px;
-}
-cb-window[group="player"]:not([group-lead]) .cb-title {
-  font-size: 11px;
-  height: 12px;
-  line-height: 12px;
-  padding: 0 6px;
-}
-cb-window[group="player"]:not([group-lead]) cb-collapse {
-  width: 8px;
-  height: 8px;
-}
-/* The collapsed-state two-line icon uses box-shadow offsets that look
-   right on the lead's 11×11 button but are too spread on the 8×8 one. */
-cb-window[group="player"]:not([group-lead]).collapsed cb-collapse::before {
-  box-shadow: 0 -1px 0 currentColor, 0 1px 0 currentColor;
-}
-
-/* Smaller scrollbars in subordinate windows (playlist, etc.) so the
-   chrome doesn't dominate the narrow column. */
-cb-window[group="player"]:not([group-lead]) ::-webkit-scrollbar {
-  width: 10px;
-}
-cb-window[group="player"]:not([group-lead]) ::-webkit-scrollbar-button:vertical:start:decrement,
-cb-window[group="player"]:not([group-lead]) ::-webkit-scrollbar-button:vertical:end:increment {
-  height: 10px;
-}
-
-/* Lock subordinate windows to vertical resize only. Their width is
-   driven by the lead so the trio stays a uniform column. */
-cb-window[group="player"]:not([group-lead]) cb-resize {
-  cursor: ns-resize;
-}
 .player-now-playing {
   font-family: 'Bitcount Single Ink', 'VT323', monospace;
   font-size: 22px;

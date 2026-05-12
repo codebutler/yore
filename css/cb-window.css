@@ -85,6 +85,49 @@ cb-titlebar:active {
   cursor: grabbing;
 }
 
+/* ---- Group-clustered windows ----
+   Any `cb-window[group="X"]` that doesn't carry `group-lead` is a
+   subordinate of its cluster: the lead owns the dock icon and chrome,
+   subordinates wear a compact titlebar without a close button, share
+   the lead's column width via vertical-only resize, and drop their
+   top border while docked so it doesn't double up against the
+   neighbour's bottom border. Detached members get full chrome back.
+   These rules are deliberately generic — any group cluster inherits
+   them without app-specific overrides. */
+cb-window[group]:not([group-lead]) cb-close { display: none; }
+cb-window[group]:not([group-lead]):not([data-detached]) {
+  border-top-width: 0;
+}
+cb-window[group]:not([group-lead]) cb-titlebar {
+  height: 14px;
+  font-size: 11px;
+}
+cb-window[group]:not([group-lead]) .cb-title {
+  font-size: 11px;
+  height: 12px;
+  line-height: 12px;
+  padding: 0 6px;
+}
+cb-window[group]:not([group-lead]) cb-collapse {
+  width: 8px;
+  height: 8px;
+}
+/* Collapsed-state two-line icon uses box-shadow offsets sized for the
+   lead's 11×11 button; tighten for the 8×8 subordinate one. */
+cb-window[group]:not([group-lead]).collapsed cb-collapse::before {
+  box-shadow: 0 -1px 0 currentColor, 0 1px 0 currentColor;
+}
+cb-window[group]:not([group-lead]) ::-webkit-scrollbar {
+  width: 10px;
+}
+cb-window[group]:not([group-lead]) ::-webkit-scrollbar-button:vertical:start:decrement,
+cb-window[group]:not([group-lead]) ::-webkit-scrollbar-button:vertical:end:increment {
+  height: 10px;
+}
+cb-window[group]:not([group-lead]) cb-resize {
+  cursor: ns-resize;
+}
+
 /* Close + collapse buttons */
 cb-close, cb-collapse {
   display: block;

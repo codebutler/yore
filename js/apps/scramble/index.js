@@ -4,12 +4,17 @@
 // front and trails out at the end. Per-char tick interval grows over the
 // run (slot-machine deceleration), and a brief accent-color flash marks
 // each settle so the wave reads as a moving highlight.
+//
+// Kdam Thmor Pro is proportional, so each cell is pinned to its original
+// glyph's width and given a per-cell pool of pool-glyphs that fit within
+// that width — guarantees scramble glyphs never overflow into neighbors.
 
 const GLYPHS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/<>!@#$%^&*';
 const SCRAMBLE_MS = 600;
 const WAVE_MS = 700;
 const TICK_START_MS = 18;
 const TICK_END_MS = 70;
+const WIDTH_TOLERANCE = 0.5; // px of slack when filtering the pool
 
 const STYLE_ID = 'cb-scramble-style';
 
@@ -35,11 +40,16 @@ function injectStyle() {
 function setup(el) {
   const text = el.textContent;
   el.textContent = '';
-  // inline-block + a pinned width keeps the heading from jittering as
-  // glyphs of different advance widths cycle through each cell.
   const probe = document.createElement('span');
   probe.style.cssText = 'visibility:hidden;display:inline-block';
   el.appendChild(probe);
+
+  // Measure each pool glyph once so we can build per-cell pools.
+  const poolWidths = new Map();
+  for (const ch of GLYPHS) {
+    probe.textContent = ch;
+    poolWidths.set(ch, probe.getBoundingClientRect().width);
+  }
 
   const spans = [...text].map((ch) => {
     probe.textContent = ch;
@@ -48,6 +58,11 @@ function setup(el) {
     span.textContent = ch;
     span.dataset.orig = ch;
     span.style.cssText = `display:inline-block;width:${w}px;text-align:center`;
+    if (ch.trim()) {
+      const pool = [...GLYPHS].filter((g) => poolWidths.get(g) <= w + WIDTH_TOLERANCE);
+      // Fall back to the original char if nothing in the pool fits this cell.
+      span._pool = pool.length ? pool : [ch];
+    }
     el.appendChild(span);
     return span;
   });
@@ -71,6 +86,7 @@ function scramble(spans) {
     spans.forEach((span, i) => {
       const orig = span.dataset.orig;
       if (!orig.trim()) { done(); return; }
+      const pool = span._pool;
 
       const t = n === 1 ? 0 : i / (n - 1);
       const eased = 1 - Math.pow(1 - t, 3); // easeOutCubic
@@ -94,7 +110,7 @@ function scramble(spans) {
           const progress = elapsed / SCRAMBLE_MS;
           const tickInterval = TICK_START_MS + (TICK_END_MS - TICK_START_MS) * progress;
           if (now - last >= tickInterval) {
-            span.textContent = GLYPHS[(Math.random() * GLYPHS.length) | 0];
+            span.textContent = pool[(Math.random() * pool.length) | 0];
             last = now;
           }
           requestAnimationFrame(step);

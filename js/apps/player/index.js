@@ -8,7 +8,7 @@
 
 import { ensureAudio, getAudioCtx, getMasterGain, getAnalyserFFT, getAnalyserWave } from '../../audio.js';
 import { activateWindow } from '../../windows.js';
-import { restoreWindow } from '../../dock.js';
+import { showWindowGroup, hideWindowGroup } from '../../dock.js';
 import { createBackend } from './backend.js';
 
 // Some MIDIs are wrapped in a RIFF/RMID container. FluidSynth's SMF
@@ -146,10 +146,29 @@ function highlightPlaylistItem(file) {
   });
 }
 
+function playerLead() {
+  return document.querySelector('cb-window[group="player"][group-lead]');
+}
+
+export function isPlayerVisible() {
+  const lead = playerLead();
+  return !!(lead && !lead.classList.contains('minimized'));
+}
+
+export function showPlayer() {
+  const lead = playerLead();
+  if (lead) showWindowGroup(lead);
+}
+
+export function hidePlayer() {
+  const lead = playerLead();
+  if (lead) hideWindowGroup(lead);
+}
+
 export async function openPlayer(item) {
-  const playerWin = document.querySelector('cb-window[title="Player"]');
+  const playerWin = playerLead();
   if (playerWin && playerWin.classList.contains('minimized')) {
-    restoreWindow('dock-player');
+    showWindowGroup(playerWin);
   } else if (playerWin) {
     activateWindow(playerWin);
   }

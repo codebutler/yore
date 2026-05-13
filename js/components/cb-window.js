@@ -27,9 +27,10 @@ function bringToFront(win) {
   });
 
   // Assign sequential z-indices within the group so any group click brings
-  // them all up while preserving their internal ordering. Lead sits at the
-  // top of the stack.
-  groupMembers.sort((a, b) => (a.hasAttribute('group-lead') ? 1 : 0) - (b.hasAttribute('group-lead') ? 1 : 0));
+  // them all up. Order ascending by offsetTop so the bottom-most window
+  // ends up on top of the stack — otherwise the box-shadow of an upper
+  // docked window paints a visible strip over the next member below it.
+  groupMembers.sort((a, b) => a.offsetTop - b.offsetTop);
   for (const m of groupMembers) {
     topZ++;
     m.style.zIndex = topZ;
@@ -170,6 +171,10 @@ class CbWindow extends HTMLElement {
     // Listeners -----------------------------------------------------------
     this._wireActivation();
     this._wireDrag(titlebar);
+    titlebar.addEventListener('dblclick', (e) => {
+      if (e.target.closest('cb-close, cb-collapse')) return;
+      this.toggleCollapse();
+    });
   }
 
   // Activation ----------------------------------------------------------
@@ -419,6 +424,16 @@ class CbWindow extends HTMLElement {
     setResizingWindow(this);
     const clearFlag = () => setResizingWindow(null);
 
+    // If a prior collapse/expand transition is still in flight, its
+    // transitionend listener is still attached to cb-body. Interrupting
+    // it by toggling again means the listener fires on our NEW transition
+    // and runs its (stale) cleanup — which clears body.style.height,
+    // reverting the window to its natural height. Strip any leftover.
+    if (this._collapseHandler) {
+      body.removeEventListener('transitionend', this._collapseHandler);
+      this._collapseHandler = null;
+    }
+
     const group = this.getAttribute('group');
     const myBottom = this.offsetTop + this.offsetHeight;
     const below = group
@@ -441,6 +456,14 @@ class CbWindow extends HTMLElement {
     const hadHeight = !!this.style.height;
     const fullOuterH = this.offsetHeight;
     const titlebarH = titlebar?.offsetHeight || 0;
+    // offsetHeight - clientHeight gives the window's own vertical borders
+    // (top + bottom). With our current chrome it's 1px for stand-alone
+    // windows (top border only) and 0 for docked group subordinates (no
+    // top border either). Without this term, the collapsed height was
+    // `titlebarH` exactly — 1px short on stand-alone windows, which
+    // clipped the titlebar's bottom border via overflow:hidden.
+    const bordersV = this.offsetHeight - this.clientHeight;
+    const collapsedH = titlebarH + bordersV;
 
     if (isCollapsed) {
       this.classList.remove('collapsed');
@@ -449,29 +472,31 @@ class CbWindow extends HTMLElement {
       // zero when its parent is zero, which would leave members below
       // at the collapsed position and visually detached.
       const stored = parseFloat(this.dataset.collapsedFromHeight || '');
-      const target = stored ? Math.max(0, stored - titlebarH) : body.scrollHeight;
+      const target = stored ? Math.max(0, stored - collapsedH) : body.scrollHeight;
       body.style.height = '0px';
       body.offsetHeight;
       body.style.height = target + 'px';
       shiftMembers(target);
       if (hadHeight) {
         this.style.transition = 'height 0.15s ease';
-        this.style.height = (stored || (titlebarH + target)) + 'px';
+        this.style.height = (stored || (collapsedH + target)) + 'px';
         delete this.dataset.collapsedFromHeight;
       }
-      body.addEventListener('transitionend', function h() {
+      const self = this;
+      this._collapseHandler = function onEnd(e) {
+        if (e.propertyName !== 'height') return;
         body.style.height = '';
-        body.removeEventListener('transitionend', h);
-        this.style.transition = '';
+        body.removeEventListener('transitionend', onEnd);
+        self._collapseHandler = null;
+        self.style.transition = '';
         clearMemberTransition();
         clearFlag();
-      }.bind(this));
+      };
+      body.addEventListener('transitionend', this._collapseHandler);
     } else {
       const oldH = body.offsetHeight;
-      // What members below actually need to shift by is the OUTER window's
-      // height change — `oldH` is just the body, which differs from outer
-      // by the titlebar + borders, leaving a small gap if used directly.
-      const delta = fullOuterH - titlebarH;
+      // Shift below-cluster members by the OUTER window's height change.
+      const delta = fullOuterH - collapsedH;
       body.style.height = oldH + 'px';
       body.offsetHeight;
       this.classList.add('collapsed');
@@ -480,14 +505,18 @@ class CbWindow extends HTMLElement {
       if (hadHeight) {
         this.dataset.collapsedFromHeight = fullOuterH + '';
         this.style.transition = 'height 0.15s ease';
-        this.style.height = titlebarH + 'px';
+        this.style.height = collapsedH + 'px';
       }
-      body.addEventListener('transitionend', function h() {
-        body.removeEventListener('transitionend', h);
-        this.style.transition = '';
+      const self = this;
+      this._collapseHandler = function onEnd(e) {
+        if (e.propertyName !== 'height') return;
+        body.removeEventListener('transitionend', onEnd);
+        self._collapseHandler = null;
+        self.style.transition = '';
         clearMemberTransition();
         clearFlag();
-      }.bind(this));
+      };
+      body.addEventListener('transitionend', this._collapseHandler);
     }
   }
 

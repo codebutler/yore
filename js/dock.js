@@ -64,8 +64,10 @@ export function minimizeWindow(winOrBtn) {
     : winOrBtn.closest('cb-window');
   if (!win || win.dataset.animating) return;
   const id = win.dataset.dockId;
-  const icon = document.querySelector(`cb-dock-icon[data-target="${id}"]`);
-  if (!icon) return;
+  const icon = id ? document.querySelector(`cb-dock-icon[data-target="${id}"]`) : null;
+  // No dock icon — close means "hide". Used by the Player cluster, which
+  // is launched from the desktop toys menu and has no dock entry.
+  if (!icon) { hideWindowGroup(win); return; }
 
   // Any window in the Player group, not just the lead, should stop the
   // viz loop on minimize — otherwise rAF keeps drawing into a hidden
@@ -144,6 +146,62 @@ function animateRestore(win, iconRect, opts = {}) {
   }, SHRINK_MS);
 }
 
+// Show / hide a window cluster with the same fade/scale transition used
+// when windows first appear on load. Achieved by toggling .visible on
+// the .fade-in class (see css/base.css). Used by toys-menu launched
+// windows (e.g. the Player) that don't live in the dock.
+// Must match the opacity/transform transition durations in base.css's
+// .fade-in rule — otherwise we add .minimized before the fade finishes.
+const SHOW_HIDE_MS = 500;
+
+function clusterMembers(win) {
+  const group = win.getAttribute('group');
+  return group
+    ? [...document.querySelectorAll(`cb-window[group="${group}"]`)]
+    : [win];
+}
+
+export function showWindowGroup(lead) {
+  const members = clusterMembers(lead);
+  for (const m of members) {
+    if (m._hideTimer) { clearTimeout(m._hideTimer); m._hideTimer = null; }
+    // Strip .visible first so the upcoming add re-triggers the transition
+    // from opacity 0 / scale 0.98. Removing .minimized makes the window
+    // render at opacity 0 (no .visible), then the reflow + .visible add
+    // animates it back in.
+    m.classList.remove('visible');
+    m.classList.remove('minimized');
+  }
+  // Force reflow so the browser commits the opacity-0 state before .visible
+  // re-adds opacity-1 — otherwise the class toggle is coalesced and no
+  // transition fires.
+  members.forEach(m => void m.offsetWidth);
+  for (const m of members) m.classList.add('visible');
+  activateWindow(lead);
+}
+
+export function hideWindowGroup(win) {
+  const members = clusterMembers(win);
+  // Same audio/viz shutdown the dock minimize path runs for the player.
+  if (win.getAttribute('group') === 'player') {
+    if (isPlayerPlaying()) playerPause();
+    stopVizLoop();
+  }
+  for (const m of members) {
+    if (m._hideTimer) { clearTimeout(m._hideTimer); m._hideTimer = null; }
+    m.classList.remove('visible');
+    m.classList.remove('active');
+    removeFromActiveStack(m);
+    // Add .minimized (display:none) only AFTER the fade-out completes,
+    // so the window doesn't snap away mid-transition.
+    m._hideTimer = setTimeout(() => {
+      m.classList.add('minimized');
+      m._hideTimer = null;
+    }, SHOW_HIDE_MS);
+  }
+  focusPrevious();
+}
+
 export function restoreWindow(id) {
   const win = document.querySelector(`cb-window[data-min-id="${id}"]`);
   const icon = document.querySelector(`cb-dock-icon[data-target="${id}"]`);
@@ -178,7 +236,9 @@ export function restoreWindow(id) {
 // Build the dock once, with a permanent slot for every titled window in a
 // fixed order. Windows that start minimized retain their data-min-id so the
 // icon is initially visible; windows that start open get the `empty` slot.
-const DOCK_ORDER = ['About', 'Work', 'Projects', 'Timeline', 'Player', 'Contact'];
+// 'Player' deliberately absent — the Player cluster is launched from the
+// desktop right-click toys menu and managed via show/hideWindowGroup.
+const DOCK_ORDER = ['About', 'Work', 'Projects', 'Timeline', 'Contact'];
 
 export function initDock() {
   const dockEl = document.querySelector('cb-dock');

@@ -4,12 +4,20 @@ cb-window {
   flex-direction: column;
   position: absolute;
   border: 1px solid rgb(var(--c-accent) / 0.55);
+  /* The bottom edge is owned by cb-body (border-bottom + box-sizing:
+     border-box) so it shrinks away naturally with the collapse animation
+     instead of having to be hidden / delayed / snapped separately. */
+  border-bottom-width: 0;
   background: var(--bg-window);
   box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.2);
   text-align: left;
-  border-bottom-width: 1px;
   overflow: hidden;
-  transition: border-bottom-width 0s 0.15s, opacity 0.5s ease;
+  /* Start hidden — JS adds .fade-in.visible after fonts load. Without this
+     default, the brief gap between first paint and JS adding .fade-in
+     leaves cb-window at opacity 1; the resulting 1→0 transition multiplies
+     against #content's 0→1 fade-in and reads as "show up, fade away, fade back". */
+  opacity: 0;
+  transition: opacity 0.5s ease;
 }
 cb-window > cb-titlebar { flex: 0 0 auto; }
 cb-window > cb-body { flex: 1 1 auto; min-height: 0; }
@@ -18,10 +26,6 @@ cb-window > cb-body { flex: 1 1 auto; min-height: 0; }
     border-color: rgb(140 195 255 / 0.6);
     box-shadow: 2px 2px 0 rgb(120 180 255 / 0.15);
   }
-}
-cb-window.collapsed {
-  /* Keep the bottom border visible — collapsed windows still need to look
-     framed, especially in the Player cluster where the stack is flush. */
 }
 cb-window.settling {
   transition:
@@ -37,8 +41,27 @@ cb-window.settling .cb-scroll {
 }
 cb-body {
   display: block;
+  position: relative;
   overflow: hidden;
   transition: height 0.15s ease;
+}
+/* The window's bottom edge is rendered as a pseudo-element pinned to
+   cb-body's bottom. It sits INSIDE cb-body, so `overflow: hidden` clips
+   it as the body's height collapses to 0 — at height 0 the body's box
+   has no room for the 1px line and it disappears naturally. A real
+   `border-bottom` would not work here: browsers render borders on
+   zero-height boxes too, leaving a doubled line against the titlebar. */
+cb-body::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: rgb(var(--c-accent) / 0.55);
+}
+@media (prefers-color-scheme: dark) {
+  cb-body::after { background: rgb(140 195 255 / 0.6); }
 }
 cb-window.minimized {
   display: none;
@@ -192,7 +215,10 @@ cb-window.collapsed cb-collapse::before {
   background: transparent;
   transform: translateY(-50%);
   box-shadow: 0 -2px 0 currentColor, 0 2px 0 currentColor;
+  opacity: 0;
+  transition: opacity 0.15s ease;
 }
+cb-window.collapsed cb-collapse:hover::before { opacity: 1; }
 
 /* Title text */
 .cb-title {

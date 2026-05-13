@@ -163,6 +163,14 @@ function draw(now) {
   // Crosshair drawing with animation
   const dt = lastDrawTime ? (now - lastDrawTime) / 1000 : 0.016;
   lastDrawTime = now;
+
+  // Background layers (matrix rain etc) — painted over grid lines / pulses
+  // but under the crosshair + label so interactive overlays stay legible.
+  if (layers.length) {
+    for (const layer of layers) {
+      layer({ ctx, theme: c, now, dt, W, H, CELL, oY, cols, rows });
+    }
+  }
   const lerpF = 1 - Math.exp(-14 * dt);
 
   if (hoverCol >= 0 && hoverRow >= 0) {
@@ -448,6 +456,16 @@ function draw(now) {
   }
 
   requestAnimationFrame(draw);
+}
+
+// Background layers (e.g. matrix rain) hook in here. Each registered fn is
+// called once per frame with the shared draw state, painted between the
+// click pulses and the crosshairs so they sit on top of the grid lines but
+// under interactive overlays.
+let layers = [];
+export function registerLayer(fn) {
+  layers.push(fn);
+  return () => { layers = layers.filter((l) => l !== fn); };
 }
 
 let prevCol = -1, prevRow = -1;

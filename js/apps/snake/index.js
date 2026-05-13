@@ -1,5 +1,4 @@
-// Snake easter egg. Trigger by double-clicking on empty desktop (not on a
-// window, dock icon, or other interactive element).
+// Snake easter egg. Launched from the desktop right-click menu.
 //
 // Plays on the same 10px blueprint grid as the desktop. The snake dies if
 // its head hits a wall, its own tail, or any visible window / dock icon /
@@ -17,21 +16,10 @@ const OBSTACLE_SELECTORS = [
   '#content > h1',
 ];
 
-// A double-click counts as "on the desktop" only if it didn't land inside
-// any of these interactive elements.
-const DESKTOP_GUARD = 'cb-window, cb-dock, cb-dock-icon, a, button, input, textarea, select, label, #content > h1';
-
 let game = null;
 
-export function initSnake() {
-  document.addEventListener('dblclick', (e) => {
-    if (game) return;
-    if (e.target.closest && e.target.closest(DESKTOP_GUARD)) return;
-    startGame(e.clientX, e.clientY);
-  });
-}
-
-function startGame(clickX = null, clickY = null) {
+export function startSnake(clickX = null, clickY = null) {
+  if (game) return;
   const canvas = document.createElement('canvas');
   canvas.id = 'snake-canvas';
   canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:10000';
@@ -60,8 +48,8 @@ function startGame(clickX = null, clickY = null) {
     onKey: null,
   };
   recomputeObstacles();
-  // Spawn the snake's TAIL at the double-click position with its body
-  // extending to the right and the head moving rightward into open cells.
+  // Spawn the snake's TAIL at the click position with its body extending
+  // to the right and the head moving rightward into open cells.
   const seedX = clickX != null ? Math.floor(clickX / CELL) : Math.floor(cols / 2);
   const seedY = clickY != null ? Math.floor(clickY / CELL) : Math.floor(rows / 2);
   const [tx, ty] = findClearSpawn(cols, rows, seedX, seedY) || [seedX, seedY];
@@ -70,7 +58,7 @@ function startGame(clickX = null, clickY = null) {
 
   game.onKey = (e) => {
     if (e.key === 'Escape') { e.preventDefault(); endGame(); return; }
-    if (game.dead && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); endGame(); startGame(); return; }
+    if (game.dead && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); endGame(); startSnake(); return; }
     if (game.dead) return;
     if (e.key === ' ') { e.preventDefault(); game.paused = !game.paused; draw(); return; }
     if (game.paused) return;
@@ -95,6 +83,9 @@ function endGame() {
   if (game.canvas) game.canvas.remove();
   game = null;
 }
+
+export function stopSnake() { endGame(); }
+export function isSnakeActive() { return game !== null; }
 
 function recomputeObstacles() {
   const set = new Set();

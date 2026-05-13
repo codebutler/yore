@@ -14,7 +14,7 @@ import { initMusicPlayer, playerPlay, playerPause, playerStop, playerToggleViz, 
 import { initTimeline } from './apps/timeline/index.js';
 import { createBackend } from './apps/player/backend.js';
 import { initBackendMenu } from './apps/player/menu.js';
-import { initSnake } from './apps/snake/index.js';
+import { initDesktopMenu } from './desktop-menu.js';
 import { initScramble } from './apps/scramble/index.js';
 
 // Backend selection: defaults to the hardcoded value below but can be
@@ -60,7 +60,7 @@ initTimeline();
 const backend = await createBackend(BACKEND);
 initMusicPlayer(backend);
 initBackendMenu();
-initSnake();
+initDesktopMenu();
 initScramble();
 
 // Wrap each file-tile icon with stacked duplicates (mono + lit overlays).

@@ -165,6 +165,9 @@ h1 {
   image-rendering: pixelated;
   filter: url(../img/filters.svg#blueprint-light);
 }
+/* Keep icon + label glued together so a line-wrap never lands between
+   the company logo and its name. */
+a:has(> .inline-co-icon) { white-space: nowrap; }
 @media (prefers-color-scheme: dark) {
   .inline-co-icon { filter: url(../img/filters.svg#blueprint-dark); }
 }

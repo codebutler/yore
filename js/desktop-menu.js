@@ -8,6 +8,7 @@ import { startMatrix, stopMatrix, isMatrixActive } from './apps/matrix/index.js'
 import { startConway, stopConway, isConwayActive } from './apps/conway/index.js';
 import { startSnow, stopSnow, isSnowActive } from './apps/snow/index.js';
 import { startSonar, stopSonar, isSonarActive } from './apps/sonar/index.js';
+import { startArkanoid, stopArkanoid, isArkanoidActive } from './apps/arkanoid/index.js';
 import { showPlayer, hidePlayer, isPlayerVisible } from './apps/player/index.js';
 
 const DESKTOP_GUARD = 'cb-window, cb-dock, cb-dock-icon, a, button, input, textarea, select, label, #content > h1';
@@ -58,6 +59,13 @@ const WALLPAPERS = [
     isActive: isSonarActive,
     stop: stopSonar,
     run: () => { stopOtherWallpapers('sonar'); startSonar(); },
+  },
+  {
+    id: 'arkanoid',
+    label: 'Arkanoid',
+    isActive: isArkanoidActive,
+    stop: stopArkanoid,
+    run: () => { stopOtherWallpapers('arkanoid'); startArkanoid(); },
   },
 ];
 

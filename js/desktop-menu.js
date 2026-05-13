@@ -7,6 +7,7 @@ import { startSnake, stopSnake, isSnakeActive } from './apps/snake/index.js';
 import { startMatrix, stopMatrix, isMatrixActive } from './apps/matrix/index.js';
 import { startConway, stopConway, isConwayActive } from './apps/conway/index.js';
 import { startSnow, stopSnow, isSnowActive } from './apps/snow/index.js';
+import { startSonar, stopSonar, isSonarActive } from './apps/sonar/index.js';
 import { showPlayer, hidePlayer, isPlayerVisible } from './apps/player/index.js';
 
 const DESKTOP_GUARD = 'cb-window, cb-dock, cb-dock-icon, a, button, input, textarea, select, label, #content > h1';
@@ -50,6 +51,13 @@ const WALLPAPERS = [
     isActive: isSnowActive,
     stop: stopSnow,
     run: () => { stopOtherWallpapers('snow'); startSnow(); },
+  },
+  {
+    id: 'sonar',
+    label: 'Sonar',
+    isActive: isSonarActive,
+    stop: stopSonar,
+    run: () => { stopOtherWallpapers('sonar'); startSonar(); },
   },
 ];
 

@@ -160,13 +160,23 @@ constant in `screensaver-orchestrator.js` so it's trivial to extend.
 
 Sequential rejections rotate through a fixed list:
 
-1. `Nope.`
-2. `Wrong.`
-3. `Try again.`
-4. `Cold.`
-5. `Are you Eric? You don't sound like Eric.`
-6. `Hint: press Escape.`
-7. (loop back to 1)
+1.  `Nope.`
+2.  `Wrong.`
+3.  `Try again.`
+4.  `Cold.`
+5.  `Still cold.`
+6.  `Colder.`
+7.  `That's not it.`
+8.  `You're guessing now.`
+9.  `Are you Eric? You don't sound like Eric.`
+10. `Look, I have all night.`
+11. `This is getting embarrassing.`
+12. `Have you tried 'swordfish'?`
+13. `Have you tried not being wrong?`
+14. `OK new strategy: press Escape.`
+15. `Seriously. Escape.`
+16. `Fine. Have it your way.`
+17. (loop back to 1)
 
 Counter resets when the saver dismisses (any path) or when a correct
 password lands.

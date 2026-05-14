@@ -80,6 +80,14 @@ export const APPS = {
   },
 
   // ── Lazy windowed apps (right-click menu only) ──────────────────────
+  chat: {
+    label: 'AIM',
+    kind: 'windowed',
+    module: () => import('./apps/chat/index.js'),
+    show:      (m) => m.showChat(),
+    hide:      (m) => m.hideChat(),
+    isVisible: (m) => m.isChatVisible(),
+  },
   player: {
     label: 'Player',
     kind: 'windowed',
@@ -222,6 +230,14 @@ export const APPS = {
     start: (m) => m.startStarfield(),
     stop:  (m) => m.stopStarfield(),
     isActive: (m) => m.isStarfieldActive(),
+  },
+  pipes: {
+    label: 'Pipes',
+    kind: 'saver',
+    module: () => import('./apps/pipes/index.js'),
+    start: (m) => m.startPipes(),
+    stop:  (m) => m.stopPipes(),
+    isActive: (m) => m.isPipesActive(),
   },
 };
 

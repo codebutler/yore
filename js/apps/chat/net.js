@@ -29,10 +29,10 @@ function getTrystero() {
         if (typeof m.joinRoom !== 'function') {
           throw new Error('module loaded but no joinRoom export');
         }
-        console.log('[Talk] loaded trystero from', url);
+        console.log('[Buddies] loaded trystero from', url);
         return m;
       } catch (e) {
-        console.warn('[Talk] failed to load trystero from', url, e);
+        console.warn('[Buddies] failed to load trystero from', url, e);
         lastErr = e;
       }
     }
@@ -152,7 +152,7 @@ export async function signOn({ timeoutMs = 10000, onActionsReady } = {}) {
   log('actions registered:', Object.keys(lobbyActions).filter(k => k.startsWith('send')), dt());
   if (typeof onActionsReady === 'function') {
     try { onActionsReady(room, lobbyActions); }
-    catch (e) { console.error('[Talk] onActionsReady threw:', e); }
+    catch (e) { console.error('[Buddies] onActionsReady threw:', e); }
   }
 
   // Short stabilization window so any in-flight peer connections settle.
@@ -308,7 +308,7 @@ export async function joinChatRoom(slug) {
   if (joinedRooms.has(slug)) return joinedRooms.get(slug);
   const trystero = await getTrystero();
   const room = trystero.joinRoom({ appId: APP_ID }, ROOM_PREFIX + slug);
-  console.log('[Talk] joined room', slug);
+  console.log('[Buddies] joined room', slug);
   const [sendChat, recvChat] = room.makeAction('chat');
   const [sendPresence, recvPresence] = room.makeAction('presence');
   const [sendTopic, recvTopic] = room.makeAction('topic');

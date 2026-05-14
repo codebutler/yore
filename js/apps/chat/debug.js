@@ -1,9 +1,9 @@
 // Diagnostic logging for the Talk app. Routes through console.debug so
 // you can filter the dev-tools console to just our chatter
-// ("[Talk]" in the filter box). Important state-transition events go
+// ("[Buddies]" in the filter box). Important state-transition events go
 // through console.log so they show without filtering.
 
-const PREFIX = '[Talk]';
+const PREFIX = '[Buddies]';
 
 export function log(...args) { console.log(PREFIX, ...args); }
 export function dbg(...args) { console.debug(PREFIX, ...args); }

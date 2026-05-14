@@ -367,11 +367,11 @@ async function wireActions(state) {
   a.recvBackfillResp((p, peerId) => handleBackfillResp(state, p, peerId));
   a.recvRoomMeta((p) => handleRoomMeta(state, p));
   state.entry.room.onPeerJoin((peerId) => {
-    console.log('[Talk] room', state.slug, 'peer joined:', peerId);
+    console.log('[Buddies] room', state.slug, 'peer joined:', peerId);
     broadcastRoomPresence(state);
   });
   state.entry.room.onPeerLeave((peerId) => {
-    console.log('[Talk] room', state.slug, 'peer left:', peerId);
+    console.log('[Buddies] room', state.slug, 'peer left:', peerId);
     const member = state.members.get(peerId);
     if (!member) return;
     state.members.delete(peerId);

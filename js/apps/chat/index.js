@@ -83,7 +83,7 @@ async function handleSignedOn() {
   // First-run hint: print pubkey to console so the user can paste it into
   // curated-rooms.js if they want to own the curated lobby.
   const id = currentIdentity();
-  console.log('[Talk] your signing pubkey is:', id.signingPubkey);
+  console.log('[Buddies] your signing pubkey is:', id.signingPubkey);
   // Re-broadcast presence now that the WebRTC channel is fully proven.
   await broadcastPresence();
   // Bridge the screensaver state to presence: flip to Away while a saver
@@ -111,7 +111,7 @@ async function handleSignOff({ reason } = {}) {
     unsubPendingFlush = null;
   }
   // Sound is best-effort — don't let an audio failure block sign-off.
-  try { await doorSlam(); } catch (e) { console.warn('[Talk] doorSlam failed', e); }
+  try { await doorSlam(); } catch (e) { console.warn('[Buddies] doorSlam failed', e); }
   try { await announceGoodbye(); } catch {}
   await new Promise(r => setTimeout(r, 80));
   netSignOff();
@@ -149,7 +149,7 @@ function setupPendingFlush() {
         if (onlineNow.has(pk)) continue;
         onlineNow.add(pk);
         imView.flushPendingFor(pk).catch(e =>
-          console.warn('[Talk] flushPendingFor failed', e)
+          console.warn('[Buddies] flushPendingFor failed', e)
         );
       }
       // Newly offline → drop from set so a future return triggers flush.
@@ -210,7 +210,7 @@ function teardownDisconnectionDetection() {
 }
 
 function onBrowserOffline() {
-  console.warn('[Talk] browser went offline');
+  console.warn('[Buddies] browser went offline');
   handleSignOff({ reason: 'You went offline. Sign on again to reconnect.' });
 }
 
@@ -221,7 +221,7 @@ function onVisibilityChange() {
   }
   // Just became visible.
   if (lastHiddenAt && Date.now() - lastHiddenAt > SUSPENSION_THRESHOLD_MS) {
-    console.warn('[Talk] tab was hidden >5min, forcing reconnect');
+    console.warn('[Buddies] tab was hidden >5min, forcing reconnect');
     handleSignOff({ reason: 'Connection paused while the tab was inactive. Sign on again to reconnect.' });
   }
   lastHiddenAt = 0;
@@ -231,7 +231,7 @@ function tickWatchdog() {
   if (!everSeenPeer) return; // alone; nothing to time out on
   const silentFor = Date.now() - lastInboundTs;
   if (silentFor > SILENCE_THRESHOLD_MS) {
-    console.warn('[Talk] no peer traffic for', Math.round(silentFor / 1000), 'sec, forcing reconnect');
+    console.warn('[Buddies] no peer traffic for', Math.round(silentFor / 1000), 'sec, forcing reconnect');
     handleSignOff({ reason: 'Lost connection to the chat network. Sign on again to reconnect.' });
   }
 }

@@ -149,7 +149,7 @@ async function deliverNow({ msgId, body, ts, peerId, signingPrivateKey }) {
   try {
     await actions.sendIm({ ...payload, sig }, peerId);
   } catch (e) {
-    console.warn('[Talk] im send failed', e);
+    console.warn('[Buddies] im send failed', e);
   }
 }
 
@@ -177,7 +177,7 @@ export async function flushPendingFor(pubkey) {
   const msgs = await messagesFor(sc, { limit: 200 });
   const stuck = msgs.filter(m => m.direction === 'out' && (m.state === 'pending' || m.state === 'sending'));
   if (stuck.length === 0) return;
-  console.log('[Talk] flushing', stuck.length, 'pending message(s) to', pubkey.slice(0, 12));
+  console.log('[Buddies] flushing', stuck.length, 'pending message(s) to', pubkey.slice(0, 12));
   for (const m of stuck) {
     await deliverNow({
       msgId: m.msgId,

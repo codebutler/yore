@@ -1,0 +1,84 @@
+// Saver-only visual. DVD-bouncer treatment of "/dev/codebutler" against
+// the desktop black. Registers a canvas-grid layer; positions snap to
+// the 10 px blueprint cell each frame so the motion reads as pixel art
+// rather than smooth scrolling.
+
+import { registerLayer } from '../../canvas-grid.js';
+
+const TEXT = '/dev/codebutler';
+const FONT_PX = 64;
+const SPEED = 80;            // px/sec on both axes
+const FLASH_MS = 220;        // corner-hit flash
+const COLORS = [
+  [120, 200, 255],
+  [180, 140, 255],
+  [255, 180, 120],
+  [120, 255, 200],
+  [255, 220, 120],
+  [255, 140, 200],
+];
+
+let active = false;
+let unregister = null;
+let pos = null;              // { x, y, vx, vy, colorIdx }
+let flashUntil = 0;
+
+export function startBouncingLogo() {
+  if (active) return;
+  active = true;
+  pos = {
+    x: 100, y: 100,
+    vx: SPEED * (Math.random() < 0.5 ? -1 : 1),
+    vy: SPEED * (Math.random() < 0.5 ? -1 : 1),
+    colorIdx: 0,
+  };
+  flashUntil = 0;
+  unregister = registerLayer(draw);
+}
+
+export function stopBouncingLogo() {
+  if (!active) return;
+  active = false;
+  if (unregister) { unregister(); unregister = null; }
+  pos = null;
+}
+
+export function isBouncingLogoActive() { return active; }
+
+function draw({ ctx, dt, W, H, CELL }) {
+  if (!pos) return;
+
+  ctx.font = `${FONT_PX}px Workbench, "Bitcount Single Ink", "Share Tech Mono", monospace`;
+  ctx.textBaseline = 'top';
+  ctx.textAlign = 'left';
+  const w = ctx.measureText(TEXT).width;
+  const h = FONT_PX * 1.2;
+
+  pos.x += pos.vx * dt;
+  pos.y += pos.vy * dt;
+
+  let hitH = false, hitV = false;
+  if (pos.x < 0) { pos.x = 0; pos.vx = Math.abs(pos.vx); hitH = true; }
+  if (pos.x + w > W) { pos.x = W - w; pos.vx = -Math.abs(pos.vx); hitH = true; }
+  if (pos.y < 0) { pos.y = 0; pos.vy = Math.abs(pos.vy); hitV = true; }
+  if (pos.y + h > H) { pos.y = H - h; pos.vy = -Math.abs(pos.vy); hitV = true; }
+  if (hitH || hitV) pos.colorIdx = (pos.colorIdx + 1) % COLORS.length;
+  if (hitH && hitV) flashUntil = performance.now() + FLASH_MS;
+
+  const sx = Math.round(pos.x / CELL) * CELL;
+  const sy = Math.round(pos.y / CELL) * CELL;
+
+  const c = COLORS[pos.colorIdx];
+  ctx.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`;
+  ctx.shadowColor = ctx.fillStyle;
+  ctx.shadowBlur = 12;
+  ctx.fillText(TEXT, sx, sy);
+  ctx.shadowBlur = 0;
+
+  const now = performance.now();
+  if (now < flashUntil) {
+    const a = (flashUntil - now) / FLASH_MS;
+    ctx.fillStyle = `rgba(255,255,255,${a * 0.8})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+}

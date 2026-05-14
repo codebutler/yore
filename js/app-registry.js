@@ -194,6 +194,19 @@ export const APPS = {
     stop:  (m) => m.stopMandelbrot(),
     isActive: (m) => m.isMandelbrotActive(),
   },
+
+  // ── Saver-only visuals ───────────────────────────────────────────────
+  // kind: 'saver' is hidden from the desktop right-click menu (the menu
+  // only iterates 'windowed' and 'wallpaper' kinds). These show up only
+  // inside the Saver config window.
+  'bouncing-logo': {
+    label: 'Bouncing Logo',
+    kind: 'saver',
+    module: () => import('./apps/bouncing-logo/index.js'),
+    start: (m) => m.startBouncingLogo(),
+    stop:  (m) => m.stopBouncingLogo(),
+    isActive: (m) => m.isBouncingLogoActive(),
+  },
 };
 
 // Cache of resolved app modules. An app appears here only after its first

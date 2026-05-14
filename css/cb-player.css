@@ -299,8 +299,14 @@
   font-size: 12px;
 }
 .player-playlist-item.is-loading .player-playlist-status::before {
-  content: '⋯';
+  content: '';
   display: inline-block;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.125em;
+  background-color: currentColor;
+  mask: url(../img/icons/more-horizontal.svg) center/contain no-repeat;
+  -webkit-mask: url(../img/icons/more-horizontal.svg) center/contain no-repeat;
   animation: player-loading-pulse 0.9s ease-in-out infinite;
 }
 @keyframes player-loading-pulse {

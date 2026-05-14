@@ -68,6 +68,11 @@ function appendSystem(state, text) {
 function appendLine(state, { fromPubkey, screenName, body, ts, fromSelf }) {
   const row = document.createElement('div');
   row.className = 'cb-talk-room-msg ' + (fromSelf ? 'cb-talk-msg-self' : 'cb-talk-msg-other');
+  if (fromPubkey) {
+    const avatar = identiconImg(fromPubkey, 16, screenName || '');
+    avatar.classList.add('cb-talk-msg-avatar');
+    row.appendChild(avatar);
+  }
   const who = document.createElement('span');
   who.className = 'cb-talk-msg-who';
   who.textContent = (screenName || '(unknown)') + ':';

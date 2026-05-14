@@ -388,6 +388,14 @@
 .cb-talk-im-typing {
   flex: 0 0 auto;
 }
+.cb-talk-msg-avatar {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  vertical-align: -3px;
+  margin-right: 4px;
+  image-rendering: pixelated;
+}
 .cb-talk-msg, .cb-talk-room-msg {
   margin: 2px 0;
   /* Inline-flowing rows: name + space + body. Receipt is positioned

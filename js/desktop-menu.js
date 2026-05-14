@@ -11,7 +11,7 @@ const MENU_ID = 'desktop-context-menu';
 
 const SECTION_LABELS = {
   windowed:  'APPS',
-  wallpaper: 'LIVE WALLPAPERS',
+  wallpaper: 'TOYS',
 };
 
 function sectionsFromRegistry() {

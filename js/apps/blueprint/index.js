@@ -192,10 +192,20 @@ const STORIES = [
   {
     id: 'chrome',
     title: 'Window chrome',
-    description: 'The small built-in pieces that make up a cb-window.',
+    description: 'The small built-in pieces that make up a cb-window. cb-close and cb-collapse are position: absolute, so they\'re wrapped in a relatively-positioned host to scope them — otherwise they\'d float to the top-left of whatever positioned ancestor they find.',
     render(section) {
-      section.appendChild(story('cb-close', '', el('cb-close')));
-      section.appendChild(story('cb-collapse', '', el('cb-collapse')));
+      // pointer-events: none keeps the demo inert — otherwise clicking
+      // cb-close inside the Blueprint window would minimize the
+      // Blueprint window (cb-close walks up to .closest('cb-window')).
+      const hostStyle = 'position: relative; width: 64px; height: 22px; border: 1px solid rgb(var(--c-accent)/.25); background: rgb(var(--c-accent)/.04); pointer-events: none;';
+      const closeHost = el('div', { style: hostStyle });
+      closeHost.appendChild(el('cb-close'));
+      section.appendChild(story('cb-close', '', closeHost));
+
+      const collapseHost = el('div', { style: hostStyle });
+      collapseHost.appendChild(el('cb-collapse'));
+      section.appendChild(story('cb-collapse', '', collapseHost));
+
       section.appendChild(story('cb-toolbar', 'cb-bp-story-demo--block',
         (() => {
           const t = document.createElement('cb-toolbar');

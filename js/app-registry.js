@@ -323,11 +323,15 @@ export function currentVisualId() {
   return null;
 }
 
-// All ids eligible for the screensaver pool. Both wallpapers and saver-
-// only entries are pickable; only `windowed` is excluded.
+// All ids eligible for the screensaver pool. Savers are a fully
+// distinct category from desktop toys/wallpapers — only `kind: 'saver'`
+// entries are pickable. Toys (interactive games + ambient wallpapers
+// both) stay out of the saver pool entirely. The mutual exclusion in
+// startApp/launchApp/currentVisualId still spans both kinds because
+// they share the grid canvas and can't coexist visually.
 export function eligibleSaverIds() {
   return Object.entries(APPS)
-    .filter(([, entry]) => entry.kind === 'wallpaper' || entry.kind === 'saver')
+    .filter(([, entry]) => entry.kind === 'saver')
     .map(([id]) => id);
 }
 

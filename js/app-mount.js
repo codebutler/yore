@@ -18,11 +18,31 @@
 // .setKeyHandler(...) or to query for inner elements.
 
 import './components/cb-window.js';
+import { CELL } from './state.js';
 
 function setAttr(el, name, value) {
   if (value == null || value === false || value === '') return;
   if (value === true) el.setAttribute(name, '');
   else el.setAttribute(name, value);
+}
+
+// Cascade tracker for lazy-mounted windows. Each new window without an
+// explicit position lands a step down-right from the previous one, so
+// they don't pile up at 0,0. Wraps back near the start after a few so
+// the cascade never marches off-screen. Eager apps with positions set by
+// layoutWindows() override this on the next layout pass.
+let cascadeIdx = 0;
+const CASCADE_STEP = 30;
+const CASCADE_WRAP = 8;
+const CASCADE_BASE_X = 120;
+const CASCADE_BASE_Y = 80;
+function snap(v) { return Math.round(v / CELL) * CELL; }
+function cascadePosition() {
+  const i = cascadeIdx++ % CASCADE_WRAP;
+  return {
+    left: snap(CASCADE_BASE_X + i * CASCADE_STEP),
+    top:  snap(CASCADE_BASE_Y + i * CASCADE_STEP),
+  };
 }
 
 export async function mountApp(manifest) {
@@ -52,5 +72,16 @@ export async function mountApp(manifest) {
   const host = document.getElementById('content');
   if (!host) throw new Error('mountApp: #content not found');
   host.appendChild(win);
+
+  // Initial placement fallback. layoutWindows() positions a few known
+  // titles by name on load + resize, but lazy-mounted windows (Calculator,
+  // Notes, Talk's various windows, etc.) aren't in that list. Without a
+  // fallback they all stack at the top-left corner. Apply a cascade so
+  // each successive new window lands offset from the last.
+  if (!win.style.left && !win.style.top) {
+    const { left, top } = cascadePosition();
+    win.style.left = left + 'px';
+    win.style.top = top + 'px';
+  }
   return win;
 }

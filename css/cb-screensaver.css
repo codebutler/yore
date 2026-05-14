@@ -95,7 +95,10 @@ body.saver-active #grid {
   opacity: 0.4;
 }
 
-/* Saver-config window controls. Sits alongside the existing app CSS files. */
+/* Saver-config window controls. Uses theme tokens so the window reads
+   correctly in both light and dark modes — the lock prompt above keeps
+   its hard-coded CRT blue/red because it's intentionally a fake retro
+   terminal regardless of theme. */
 .saver-config-body {
   display: flex;
   flex-direction: column;
@@ -104,6 +107,7 @@ body.saver-active #grid {
   font-family: "Share Tech Mono", "VT323", monospace;
   font-size: 13px;
   min-width: 280px;
+  color: rgb(var(--c-fg) / 0.9);
 }
 
 .saver-config-body .row {
@@ -132,18 +136,19 @@ body.saver-active #grid {
 .saver-config-body select,
 .saver-config-body button {
   font: inherit;
-  color: inherit;
-  background: rgba(80, 160, 255, 0.08);
-  border: 1px solid rgba(80, 160, 255, 0.35);
+  color: rgb(var(--c-fg) / 0.9);
+  background: rgb(var(--c-accent) / 0.08);
+  border: 1px solid rgb(var(--c-accent) / 0.35);
   padding: 4px 8px;
   cursor: pointer;
 }
 
-.saver-config-body button:hover {
-  background: rgba(80, 160, 255, 0.18);
+.saver-config-body button:hover,
+.saver-config-body select:hover {
+  background: rgb(var(--c-accent) / 0.18);
 }
 
 .saver-config-body .empty-hint {
-  color: #f88;
+  color: rgb(var(--c-accent) / 0.9);
   opacity: 0.85;
 }

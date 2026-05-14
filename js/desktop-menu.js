@@ -16,8 +16,11 @@ const SECTION_LABELS = {
 
 function sectionsFromRegistry() {
   // Group registry entries by kind, sorted alphabetically within each group.
+  // Skips entries marked `inMenu: false` — shells (About / Work / etc.)
+  // already live in the dock and shouldn't double up here.
   const byKind = { windowed: [], wallpaper: [] };
   for (const [id, entry] of Object.entries(APPS)) {
+    if (entry.inMenu === false) continue;
     byKind[entry.kind]?.push({ id, label: entry.label });
   }
   const sections = [];

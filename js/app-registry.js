@@ -1,19 +1,85 @@
-// Single source of truth for everything that can be launched from the
-// desktop right-click menu. Each entry's `module` is a thunk returning a
-// dynamic import — the module is only fetched + parsed the first time the
-// app is launched. Modules are cached after first load, so subsequent
-// launches are a synchronous toggle.
+// Single source of truth for everything launchable in the app — every
+// dock icon, every right-click toy, every wallpaper. Each entry's
+// `module` is a thunk returning a dynamic import; modules cache after
+// first load so subsequent launches are a synchronous toggle.
 //
-// Two kinds:
-//   windowed  — opens a window (or window group). Toggles show/hide.
-//   wallpaper — full-screen overlay. Toggles start/stop, mutually
+// Three flavors:
+//   windowed  — opens a window (or window group). Toggle show/hide.
+//   wallpaper — full-screen overlay. Toggle start/stop, mutually
 //               exclusive with other wallpapers.
 //
-// The shell apps (About / Contact / Work / Projects / Timeline) live in
-// the dock and are eager-mounted at boot — they're not in this registry.
+// Optional fields:
+//   eager       — true if the module must mount at boot (shells with
+//                 dock icons). Most apps stay lazy.
+//   dock        — { label, order } if the app should appear in the dock.
+//                 Order is integer; lower = leftmost.
+//   inMenu      — false to hide from the desktop right-click menu (used
+//                 for shells that already have dock icons).
 
 export const APPS = {
-  // ── Windowed apps ────────────────────────────────────────────────────
+  // ── Shell apps (eager, in dock, hidden from right-click menu) ───────
+  about: {
+    label: 'About',
+    kind: 'windowed',
+    eager: true,
+    dock: { label: 'ABOUT', order: 0 },
+    inMenu: false,
+    module: () => import('./apps/about/index.js'),
+    show:      (m) => m.showAbout(),
+    hide:      (m) => m.hideAbout(),
+    isVisible: (m) => m.isAboutVisible(),
+    mount:     (m) => m.ensureMounted(),
+  },
+  work: {
+    label: 'Work',
+    kind: 'windowed',
+    eager: true,
+    dock: { label: 'WORK', order: 1 },
+    inMenu: false,
+    module: () => import('./apps/work/index.js'),
+    show:      (m) => m.showWork(),
+    hide:      (m) => m.hideWork(),
+    isVisible: (m) => m.isWorkVisible(),
+    mount:     (m) => m.ensureMounted(),
+  },
+  projects: {
+    label: 'Projects',
+    kind: 'windowed',
+    eager: true,
+    dock: { label: 'PROJECTS', order: 2 },
+    inMenu: false,
+    module: () => import('./apps/projects/index.js'),
+    show:      (m) => m.showProjects(),
+    hide:      (m) => m.hideProjects(),
+    isVisible: (m) => m.isProjectsVisible(),
+    mount:     (m) => m.ensureMounted(),
+  },
+  timeline: {
+    label: 'Timeline',
+    kind: 'windowed',
+    eager: true,
+    dock: { label: 'TIMELINE', order: 3 },
+    inMenu: false,
+    module: () => import('./apps/timeline/index.js'),
+    show:      (m) => m.showTimeline(),
+    hide:      (m) => m.hideTimeline(),
+    isVisible: (m) => m.isTimelineVisible(),
+    mount:     (m) => m.ensureMounted(),
+  },
+  contact: {
+    label: 'Contact',
+    kind: 'windowed',
+    eager: true,
+    dock: { label: 'CONTACT', order: 4 },
+    inMenu: false,
+    module: () => import('./apps/contact/index.js'),
+    show:      (m) => m.showContact(),
+    hide:      (m) => m.hideContact(),
+    isVisible: (m) => m.isContactVisible(),
+    mount:     (m) => m.ensureMounted(),
+  },
+
+  // ── Lazy windowed apps (right-click menu only) ──────────────────────
   player: {
     label: 'Player',
     kind: 'windowed',
@@ -156,17 +222,20 @@ export async function launchApp(id, ...args) {
     else entry.show(mod);
     return;
   }
-  if (entry.kind === 'wallpaper') {
+  if (entry.kind === 'wallpaper' || entry.kind === 'saver') {
     if (entry.isActive(mod)) { entry.stop(mod); return; }
-    // Mutual exclusion: stop any other active wallpaper. Only check
-    // wallpapers we've already loaded — unloaded ones can't be active.
+    // Mutual exclusion across wallpapers AND savers (only one visual
+    // at a time). Only check apps we've already loaded — unloaded ones
+    // can't be active.
     for (const [otherId, otherEntry] of Object.entries(APPS)) {
-      if (otherEntry.kind !== 'wallpaper' || otherId === id) continue;
+      if (otherEntry.kind !== 'wallpaper' && otherEntry.kind !== 'saver') continue;
+      if (otherId === id) continue;
       if (!loaded.has(otherId)) continue;
       const otherMod = loaded.get(otherId);
       if (otherEntry.isActive(otherMod)) otherEntry.stop(otherMod);
     }
     entry.start(mod, ...args);
+    return;
   }
 }
 
@@ -177,6 +246,96 @@ export function isAppActive(id) {
   const entry = APPS[id];
   const mod = loaded.get(id);
   if (entry.kind === 'windowed')  return entry.isVisible(mod);
-  if (entry.kind === 'wallpaper') return entry.isActive(mod);
+  if (entry.kind === 'wallpaper' || entry.kind === 'saver') return entry.isActive(mod);
   return false;
+}
+
+// Non-toggling start. Stops any currently-running visual of either kind
+// (mutual exclusion) before starting the requested one. Idempotent: if
+// the target is already running, this is a no-op.
+export async function startApp(id, ...args) {
+  const entry = APPS[id];
+  if (!entry) throw new Error('Unknown app: ' + id);
+  if (entry.kind !== 'wallpaper' && entry.kind !== 'saver') {
+    throw new Error('startApp only valid for wallpaper/saver: ' + id);
+  }
+  const mod = await loadApp(id);
+  if (entry.isActive(mod)) return mod;
+  for (const [otherId, otherEntry] of Object.entries(APPS)) {
+    if (otherEntry.kind !== 'wallpaper' && otherEntry.kind !== 'saver') continue;
+    if (otherId === id) continue;
+    if (!loaded.has(otherId)) continue;
+    const otherMod = loaded.get(otherId);
+    if (otherEntry.isActive(otherMod)) otherEntry.stop(otherMod);
+  }
+  entry.start(mod, ...args);
+  return mod;
+}
+
+// Non-toggling stop. No-op if the app isn't loaded or isn't active.
+export function stopApp(id) {
+  const entry = APPS[id];
+  if (!entry) return;
+  if (!loaded.has(id)) return;
+  const mod = loaded.get(id);
+  if (entry.kind === 'wallpaper' || entry.kind === 'saver') {
+    if (entry.isActive(mod)) entry.stop(mod);
+  }
+}
+
+// id of the currently-active wallpaper OR saver, or null. Used by the
+// screensaver orchestrator to honour the "saver replaces wallpaper" rule.
+export function currentVisualId() {
+  for (const [id, entry] of Object.entries(APPS)) {
+    if (entry.kind !== 'wallpaper' && entry.kind !== 'saver') continue;
+    if (!loaded.has(id)) continue;
+    if (entry.isActive(loaded.get(id))) return id;
+  }
+  return null;
+}
+
+// All ids eligible for the screensaver pool. Both wallpapers and saver-
+// only entries are pickable; only `windowed` is excluded.
+export function eligibleSaverIds() {
+  return Object.entries(APPS)
+    .filter(([, entry]) => entry.kind === 'wallpaper' || entry.kind === 'saver')
+    .map(([id]) => id);
+}
+
+// Boot helper: load + mount every entry marked `eager: true`. These are
+// the shells that own dock icons and need their windows present at boot
+// (so render.js can populate them, layoutWindows can position them).
+export async function mountEagerApps() {
+  for (const [id, entry] of Object.entries(APPS)) {
+    if (!entry.eager) continue;
+    const mod = await loadApp(id);
+    if (typeof entry.mount === 'function') entry.mount(mod);
+  }
+}
+
+// Dock helper: return the registry entries that want a dock icon, in
+// declared order. Each result has the title (for cb-window lookup), the
+// label (rendered in the icon), and a canonical dockId.
+export function dockEntries() {
+  const out = [];
+  for (const [id, entry] of Object.entries(APPS)) {
+    if (!entry.dock) continue;
+    out.push({
+      id,
+      title: entry.label,             // matches cb-window[title="..."]
+      label: entry.dock.label,        // shown on the dock icon
+      order: entry.dock.order ?? 0,
+      dockId: 'dock-' + id,
+    });
+  }
+  out.sort((a, b) => a.order - b.order);
+  return out;
+}
+
+// Right-click menu helper: registry entries minus shells (they're in the
+// dock; hiding them from the menu avoids redundancy).
+export function menuEntries() {
+  return Object.entries(APPS)
+    .filter(([, e]) => e.inMenu !== false)
+    .map(([id, e]) => ({ id, label: e.label, kind: e.kind }));
 }

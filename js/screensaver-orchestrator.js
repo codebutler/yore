@@ -28,6 +28,41 @@ const BACKDROP_FADE_MS      = 200;   // matches CSS transition
 const STORAGE_KEY           = 'cb.saver';
 // ─────────────────────────────────────────────────────────────────────
 
+// Easter-egg passwords. Match is case-insensitive. Each effect runs a
+// short ≤1.5 s animation and then dismisses. To add a new password,
+// append an entry — no other change needed.
+const PASSWORDS = {
+  swordfish:   { effect: 'flash',   duration: 250 },
+  joshua:      { effect: 'type',    text: 'SHALL WE PLAY A GAME?', duration: 1400 },
+  hunter2:     { effect: 'redact',  duration: 700 },
+  xyzzy:       { effect: 'message', text: 'Nothing happens.',       duration: 900 },
+  '0451':      { effect: 'message', text: '→ access granted',        duration: 800 },
+  codebutler:  { effect: 'flash',   duration: 350 },
+  firesheep:   { effect: 'message', text: '🐑 baa',                  duration: 800 },
+  farebot:     { effect: 'message', text: '*beep* CHARLIECARD',     duration: 800 },
+  tapchat:     { effect: 'message', text: '* you have joined #ops', duration: 900 },
+  letmein:     { effect: 'message', text: '🙄  fine.',               duration: 800 },
+};
+
+const REJECTIONS = [
+  'Nope.',
+  'Wrong.',
+  'Try again.',
+  'Cold.',
+  'Still cold.',
+  'Colder.',
+  "That's not it.",
+  "You're guessing now.",
+  "Are you Eric? You don't sound like Eric.",
+  'Look, I have all night.',
+  'This is getting embarrassing.',
+  "Have you tried 'swordfish'?",
+  'Have you tried not being wrong?',
+  'OK new strategy: press Escape.',
+  'Seriously. Escape.',
+  'Fine. Have it your way.',
+];
+
 let state = {
   timeoutSec: DEFAULT_TIMEOUT_SEC,
   enabled: {},          // { [saverId]: boolean }; filled at init from registry
@@ -44,6 +79,7 @@ let backdrop = null;
 let lock = null;              // { root, input, rejectEl } — built lazily
 let lockVisible = false;
 let lockReHideTimer = null;
+let rejectionCount = 0;
 const LOCK_REHIDE_MS = 30000; // hide lock prompt after 30 s of further idle
 
 function ensureBackdrop() {
@@ -89,15 +125,16 @@ function ensureLock() {
 
   document.body.appendChild(root);
 
-  // Capture submit; for this task, any password just dismisses.
-  // Passwords + rejection are added in the next task.
   input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      dismiss();
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const guess = input.value.trim().toLowerCase();
+    const entry = PASSWORDS[guess];
+    if (entry) {
+      runMiniEffect(entry, () => dismiss());
+    } else {
+      onRejection();
     }
-    // Escape is handled by the broker handler in `activate()`; no need
-    // to listen for it here.
   });
 
   lock = { root, input, rejectEl };
@@ -133,6 +170,83 @@ function clearLockReHide() {
 function scheduleLockReHide() {
   clearLockReHide();
   lockReHideTimer = setTimeout(hideLock, LOCK_REHIDE_MS);
+}
+
+function onRejection() {
+  if (!lock) return;
+  lock.rejectEl.textContent = REJECTIONS[rejectionCount % REJECTIONS.length];
+  rejectionCount++;
+  lock.input.value = '';
+  scheduleLockReHide();
+}
+
+// Mini-effect runners. Each variant briefly mutates the lock prompt
+// (or paints a one-shot overlay) and then calls onDone(). All run for
+// at most ~1.5 s.
+function runMiniEffect(entry, onDone) {
+  if (!lock) { onDone(); return; }
+  const { effect, text, duration } = entry;
+  // Disable further input while the effect plays.
+  lock.input.disabled = true;
+  clearLockReHide();
+
+  switch (effect) {
+    case 'flash': {
+      const flash = document.createElement('div');
+      flash.style.cssText =
+        'position:fixed;inset:0;background:#fff;z-index:10000;' +
+        'pointer-events:none;opacity:0.85;transition:opacity ' + duration + 'ms ease;';
+      document.body.appendChild(flash);
+      requestAnimationFrame(() => { flash.style.opacity = '0'; });
+      setTimeout(() => { flash.remove(); onDone(); }, duration);
+      break;
+    }
+    case 'message': {
+      lock.rejectEl.style.color = '#9f9';
+      lock.rejectEl.style.textShadow = '0 0 6px rgba(130, 255, 130, 0.5)';
+      lock.rejectEl.textContent = text;
+      setTimeout(() => {
+        lock.rejectEl.style.color = '';
+        lock.rejectEl.style.textShadow = '';
+        onDone();
+      }, duration);
+      break;
+    }
+    case 'type': {
+      lock.rejectEl.style.color = '#9cf';
+      lock.rejectEl.style.textShadow = '0 0 6px rgba(120, 200, 255, 0.5)';
+      const chars = text.split('');
+      let i = 0;
+      lock.rejectEl.textContent = '';
+      const stepMs = Math.max(20, Math.floor((duration - 200) / chars.length));
+      const id = setInterval(() => {
+        if (i >= chars.length) {
+          clearInterval(id);
+          setTimeout(() => {
+            lock.rejectEl.style.color = '';
+            lock.rejectEl.style.textShadow = '';
+            onDone();
+          }, 250);
+          return;
+        }
+        lock.rejectEl.textContent += chars[i++];
+      }, stepMs);
+      break;
+    }
+    case 'redact': {
+      // Briefly leak the password back as stars before dismissing.
+      lock.input.type = 'text';
+      lock.input.value = '*'.repeat(Math.max(7, lock.input.value.length));
+      setTimeout(() => {
+        lock.input.type = 'password';
+        onDone();
+      }, duration);
+      break;
+    }
+    default: {
+      onDone();
+    }
+  }
 }
 
 function defaultsEnabledMap() {
@@ -254,6 +368,7 @@ function dismiss() {
     try { restoreTarget.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
   }
 
+  rejectionCount = 0;
   armIdleTimer();
 }
 

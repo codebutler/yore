@@ -114,6 +114,10 @@
   background: var(--bg-window);
   border: 1px solid rgb(var(--c-accent) / 0.18);
   min-height: 32px;
+  /* Backstop: scope any position:absolute descendants (file-tile-img,
+     cb-close/cb-collapse, etc.) to the demo cell so they don't leak
+     up to the cb-window. */
+  position: relative;
 }
 .cb-bp-story-demo--col {
   flex-direction: column;
@@ -160,17 +164,28 @@
   border: 1px solid rgb(var(--c-accent) / 0.12);
   background: rgb(var(--c-accent) / 0.04);
   text-align: center;
+  /* Scope cb-icon's inner file-tile-img (position: absolute, 32×32)
+     so it doesn't escape to the cb-window. */
+  position: relative;
 }
 .cb-bp-icon-cell > .px-icon,
-.cb-bp-icon-cell > .px-mask,
-.cb-bp-icon-cell > .file-tile-img,
-.cb-bp-icon-cell > svg,
-.cb-bp-icon-cell > .px-icon-lg {
+.cb-bp-icon-cell > .px-mask {
   font-size: 22px;
   width: 22px;
   height: 22px;
   color: rgb(var(--c-fg) / 0.9);
   flex: 0 0 auto;
+}
+/* cb-icon: turn the custom-element host into a positioned 32×32 box so
+   its absolutely-positioned inner svg/span (with .file-tile-img) lays
+   itself out inside the cell rather than against the window. */
+.cb-bp-icon-cell cb-icon {
+  display: inline-block;
+  position: relative;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  color: rgb(var(--c-fg) / 0.9);
 }
 .cb-bp-icon-name {
   word-break: break-all;

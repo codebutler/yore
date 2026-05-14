@@ -239,6 +239,14 @@ export const APPS = {
     stop:  (m) => m.stopPipes(),
     isActive: (m) => m.isPipesActive(),
   },
+  'flying-toasters': {
+    label: 'Flying Toasters',
+    kind: 'saver',
+    module: () => import('./apps/flying-toasters/index.js'),
+    start: (m) => m.startFlyingToasters(),
+    stop:  (m) => m.stopFlyingToasters(),
+    isActive: (m) => m.isFlyingToastersActive(),
+  },
 };
 
 // Cache of resolved app modules. An app appears here only after its first

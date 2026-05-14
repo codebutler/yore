@@ -17,6 +17,7 @@ import { initDesktopMenu } from './desktop-menu.js';
 import { initWindowShortcuts } from './window-shortcuts.js';
 import { initScramble } from './apps/scramble/index.js';
 import { mountEagerApps, dockEntries } from './app-registry.js';
+import { initScreensaver } from './screensaver-orchestrator.js';
 
 // Mount the dock's permanent shells (About / Contact / Work / Projects /
 // Timeline) — these are eager because their dock icons need to exist at
@@ -63,6 +64,7 @@ initBackendMenu();
 initDesktopMenu();
 initWindowShortcuts();
 initScramble();
+initScreensaver();
 
 // Wrap each file-tile icon with stacked duplicates (mono + lit overlays).
 // Must run after the music grid is populated so newly-inserted tiles are

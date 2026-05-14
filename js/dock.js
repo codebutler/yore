@@ -242,32 +242,22 @@ export function restoreWindow(id) {
   }
 }
 
-// Build the dock once, with a permanent slot for every titled window in a
-// fixed order. Windows that start minimized retain their data-min-id so the
-// icon is initially visible; windows that start open get the `empty` slot.
-// 'Player' deliberately absent — the Player cluster is launched from the
-// desktop right-click toys menu and managed via show/hideWindowGroup.
-const DOCK_ORDER = ['About', 'Work', 'Projects', 'Timeline', 'Contact'];
-
-export function initDock() {
+// Build the dock from the registry. Caller passes the dock entry list
+// (we don't import app-registry here so the dock stays a foundational
+// module with no app dependencies). Each entry pairs an icon with the
+// window whose title matches entry.title.
+export function initDock(entries) {
   const dockEl = document.querySelector('cb-dock');
-  if (!dockEl) return;
-  DOCK_ORDER.forEach(title => {
-    const win = document.querySelector(`cb-window[title="${title}"]`);
-    if (!win) return;
-    const id = 'dock-' + title.toLowerCase().replace(/\s+/g, '-');
-    win.dataset.dockId = id;
-    if (win.classList.contains('minimized')) {
-      win.dataset.minId = id;
-    }
-    const label = (win.getAttribute('label') ||
-                   (win.getAttribute('title') || '').toUpperCase()).split(/\s/)[0];
+  if (!dockEl || !entries) return;
+  for (const e of entries) {
+    const win = document.querySelector(`cb-window[title="${e.title}"]`);
+    if (!win) continue;
+    win.dataset.dockId = e.dockId;
+    if (win.classList.contains('minimized')) win.dataset.minId = e.dockId;
     const icon = document.createElement('cb-dock-icon');
-    icon.dataset.target = id;
-    icon.setAttribute('label', label);
-    if (!win.classList.contains('minimized')) {
-      icon.setAttribute('empty', '');
-    }
+    icon.dataset.target = e.dockId;
+    icon.setAttribute('label', e.label);
+    if (!win.classList.contains('minimized')) icon.setAttribute('empty', '');
     dockEl.appendChild(icon);
-  });
+  }
 }

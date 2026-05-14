@@ -5,6 +5,8 @@
 // mapping, FluidSynth/SoundFont init) lives in js/backend-*.js — this
 // module is intentionally tiny.
 
+import { storage } from './app-state.js';
+
 let audioCtx = null;
 let masterGain = null;
 let analyserFFT = null;
@@ -13,11 +15,10 @@ let analyserWave = null;
 // Volume state lives here so the slider can adjust it before the AudioContext
 // has been created (no audio plays until the user actually clicks ▶, but the
 // slider is interactive immediately on page load).
-let desiredVolume = clampVol(parseFloat(localStorage.getItem('cb-volume')));
-if (!Number.isFinite(desiredVolume)) desiredVolume = 0.8;
-let muted = localStorage.getItem('cb-muted') === '1';
-
 function clampVol(v) { return Math.max(0, Math.min(1, v)); }
+let desiredVolume = clampVol(storage.getNumber('cb-volume', 0.8));
+let muted = storage.getBool('cb-muted', false);
+
 function effectiveGain() { return muted ? 0 : desiredVolume; }
 
 export function getAudioCtx() { return audioCtx; }
@@ -28,12 +29,12 @@ export function getMasterVolume() { return desiredVolume; }
 export function isMuted() { return muted; }
 export function setMasterVolume(v) {
   desiredVolume = clampVol(v);
-  localStorage.setItem('cb-volume', String(desiredVolume));
+  storage.setNumber('cb-volume', desiredVolume);
   if (masterGain) masterGain.gain.value = effectiveGain();
 }
 export function setMuted(m) {
   muted = !!m;
-  localStorage.setItem('cb-muted', muted ? '1' : '0');
+  storage.setBool('cb-muted', muted);
   if (masterGain) masterGain.gain.value = effectiveGain();
 }
 

@@ -12,6 +12,7 @@
 
 import { getAudioCtx } from '../../audio.js';
 import { loadScript } from './backend.js';
+import { storage } from '../../app-state.js';
 
 const MAIN_SF_URL = 'soundfonts/GeneralUser-GS.sf2';
 const CAT_SF_URL = 'soundfonts/Meowsic-Cat.sf2';
@@ -129,13 +130,9 @@ function findVocalChannels(midi) {
 // Persists across sessions.
 function manualOverride(file) {
   if (!file) return null;
-  try {
-    const raw = localStorage.getItem('cb-hybrid-channels:' + file);
-    if (!raw) return null;
-    const arr = JSON.parse(raw);
-    if (Array.isArray(arr) && arr.every(n => typeof n === 'number')) return new Set(arr);
-  } catch (e) {}
-  return null;
+  const arr = storage.getJson('cb-hybrid-channels:' + file, null);
+  if (!Array.isArray(arr) || !arr.every(n => typeof n === 'number')) return null;
+  return new Set(arr);
 }
 
 // Console helper so the user can fix a wrong auto-pick without UI: e.g.,
@@ -143,8 +140,8 @@ function manualOverride(file) {
 // Pass null/[] to clear the override and fall back to auto-detection.
 if (typeof window !== 'undefined') {
   window.__setCatChannels = (file, chans) => {
-    if (!chans || chans.length === 0) localStorage.removeItem('cb-hybrid-channels:' + file);
-    else localStorage.setItem('cb-hybrid-channels:' + file, JSON.stringify(chans));
+    if (!chans || chans.length === 0) storage.remove('cb-hybrid-channels:' + file);
+    else storage.setJson('cb-hybrid-channels:' + file, chans);
     console.log('[hybrid] override saved for', file, '→', chans);
   };
 }

@@ -8,14 +8,9 @@
 
 import { CELL } from '../../state.js';
 import { pushHandler } from '../../keyboard.js';
+import { getObstacleCellSet } from '../../desktop-obstacles.js';
 
 const TICK_MS = 110;
-const OBSTACLE_SELECTORS = [
-  'cb-window:not(.minimized)',
-  'cb-dock',
-  'cb-dock-icon:not([empty])',
-  '#content > h1',
-];
 
 let game = null;
 
@@ -87,23 +82,7 @@ export function stopSnake() { endGame(); }
 export function isSnakeActive() { return game !== null; }
 
 function recomputeObstacles() {
-  const set = new Set();
-  for (const sel of OBSTACLE_SELECTORS) {
-    for (const el of document.querySelectorAll(sel)) {
-      const r = el.getBoundingClientRect();
-      if (r.width === 0 || r.height === 0) continue;
-      const cx0 = Math.floor(r.left / CELL);
-      const cx1 = Math.ceil(r.right / CELL);
-      const cy0 = Math.floor(r.top / CELL);
-      const cy1 = Math.ceil(r.bottom / CELL);
-      for (let x = cx0; x < cx1; x++) {
-        for (let y = cy0; y < cy1; y++) {
-          set.add(x + ',' + y);
-        }
-      }
-    }
-  }
-  game.obstacles = set;
+  game.obstacles = getObstacleCellSet(CELL);
 }
 
 function findClearSpawn(cols, rows, cx, cy) {

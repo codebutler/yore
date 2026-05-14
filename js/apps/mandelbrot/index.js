@@ -12,12 +12,7 @@
 // (continuous escape time) softens the contour bands so they don't
 // alias at the boundary.
 
-const OBSTACLE_SELECTORS = [
-  'cb-window:not(.minimized)',
-  'cb-dock',
-  'cb-dock-icon:not([empty])',
-  '#content > h1',
-];
+import { getObstacleRects as getDesktopObstacleRects } from '../../desktop-obstacles.js';
 
 const SIM_SCALE = 4;            // px per sim cell; Mandelbrot is expensive, so 4 stays under ~80k cells
 const ALPHA_CAP = 200;          // a bit higher than Turing — Mandelbrot has large solid interior regions that need contrast to read
@@ -115,20 +110,14 @@ function allocate() {
 }
 
 function getObstacleRects() {
-  const out = [];
-  for (const sel of OBSTACLE_SELECTORS) {
-    for (const el of document.querySelectorAll(sel)) {
-      const r = el.getBoundingClientRect();
-      if (r.width <= 0 || r.height <= 0) continue;
-      out.push({
-        left:   Math.floor(r.left   / SIM_SCALE),
-        top:    Math.floor(r.top    / SIM_SCALE),
-        right:  Math.ceil (r.right  / SIM_SCALE),
-        bottom: Math.ceil (r.bottom / SIM_SCALE),
-      });
-    }
-  }
-  return out;
+  // Snap each desktop rect to the sim's coarse cell grid so the mask
+  // edges align with cell boundaries.
+  return getDesktopObstacleRects().map(r => ({
+    left:   Math.floor(r.left   / SIM_SCALE),
+    top:    Math.floor(r.top    / SIM_SCALE),
+    right:  Math.ceil (r.right  / SIM_SCALE),
+    bottom: Math.ceil (r.bottom / SIM_SCALE),
+  }));
 }
 
 function updateMask() {

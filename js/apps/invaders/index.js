@@ -4,7 +4,10 @@
 // the fleet and as cover for bullets/bombs in both directions. Esc to
 // quit; click restarts on game-over/win.
 
-const OBSTACLE_SELECTORS = ['cb-window:not(.minimized)'];
+// Invaders only treats windows as walls — the alien fleet is allowed to
+// march over the dock + watermark. So we pass a narrowed selector list
+// to the shared obstacle service.
+const INVADERS_OBSTACLES = ['cb-window:not(.minimized)'];
 const POINTER_GUARD = 'cb-window, cb-dock, cb-dock-icon, a, button, input, textarea, select, label';
 
 const PIXEL = 4;
@@ -85,6 +88,7 @@ const SPRITE_SHIP = [
 ];
 
 import { pushHandler } from '../../keyboard.js';
+import { getObstacleRects } from '../../desktop-obstacles.js';
 
 let active = false;
 let canvas = null;
@@ -219,15 +223,7 @@ function detachListeners() {
 }
 
 function getObstacles() {
-  const out = [];
-  for (const sel of OBSTACLE_SELECTORS) {
-    for (const el of document.querySelectorAll(sel)) {
-      const r = el.getBoundingClientRect();
-      if (r.width === 0 || r.height === 0) continue;
-      out.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
-    }
-  }
-  return out;
+  return getObstacleRects(INVADERS_OBSTACLES);
 }
 
 function rectsOverlap(a, b) {

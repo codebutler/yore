@@ -46,18 +46,10 @@ svg.file-tile-img {
   image-rendering: auto;
   color: rgb(40 60 120);
 }
-@media (prefers-color-scheme: dark) {
-  svg.file-tile-img { color: rgb(180 215 255); }
-}
 
 /* Mono overlay (always rendered with blueprint filter, sits behind colored) */
 .file-tile-img-mono {
   filter: url(../img/filters.svg#blueprint-light);
-}
-@media (prefers-color-scheme: dark) {
-  .file-tile-img-mono {
-    filter: url(../img/filters.svg#blueprint-dark);
-  }
 }
 /* Colored base fades out when window is inactive, revealing mono */
 .file-tile-img-wrap > img.file-tile-img,
@@ -77,9 +69,6 @@ cb-window:not(.active) .file-tile-img-wrap > svg.file-tile-img:not(.file-tile-im
   margin-top: -2px;
   color: rgb(var(--c-fg) / 0.4);
 }
-@media (prefers-color-scheme: dark) {
-  .file-tile-year { color: rgb(180 215 255 / 0.75); }
-}
 .file-tile-label {
   font-family: 'VT323', monospace;
   font-size: 16px;
@@ -87,9 +76,6 @@ cb-window:not(.active) .file-tile-img-wrap > svg.file-tile-img:not(.file-tile-im
   line-height: 1.1;
   word-break: break-word;
   color: rgb(var(--c-fg) / 0.75);
-}
-@media (prefers-color-scheme: dark) {
-  .file-tile-label { color: rgb(160 200 255 / 0.85); }
 }
 
 /* Archive toggle state */
@@ -99,3 +85,11 @@ cb-window.show-archive .grid-archive { display: flex !important; }
 .status-archive { display: none; }
 cb-window.show-archive .status-current { display: none; }
 cb-window.show-archive .status-archive { display: inline; }
+
+/* Dark-mode tweaks consolidated. */
+@media (prefers-color-scheme: dark) {
+  svg.file-tile-img    { color: rgb(var(--c-fg)); }
+  .file-tile-img-mono  { filter: url(../img/filters.svg#blueprint-dark); }
+  .file-tile-year      { color: rgb(var(--c-fg) / 0.75); }
+  .file-tile-label     { color: rgb(var(--c-fg) / 0.85); }
+}

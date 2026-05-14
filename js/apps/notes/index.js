@@ -4,6 +4,8 @@
 
 import { showWindowGroup, hideWindowGroup } from '../../dock.js';
 import { mountApp } from '../../app-mount.js';
+import { storage } from '../../app-state.js';
+import { loadTemplate } from '../../template-loader.js';
 
 const STORAGE_KEY = 'cb-notes-text';
 const SAVE_DEBOUNCE_MS = 400;
@@ -19,15 +21,14 @@ export function isNotesVisible() {
   return !!(w && !w.classList.contains('minimized'));
 }
 
-let _mounted = false;
+let mountPromise = null;
 function ensureMounted() {
-  if (_mounted) return;
-  _mounted = true;
-  initNotes();
+  if (!mountPromise) mountPromise = initNotes();
+  return mountPromise;
 }
 
-export function showNotes() {
-  ensureMounted();
+export async function showNotes() {
+  await ensureMounted();
   showWindowGroup(notesWin());
   // Defer focus until the show transition has the textarea on screen.
   setTimeout(() => { const a = notesArea(); if (a) a.focus(); }, 80);
@@ -43,7 +44,7 @@ function flushSave() {
   if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
   const a = notesArea();
   if (!a) return;
-  try { localStorage.setItem(STORAGE_KEY, a.value); } catch (e) { /* quota / private mode */ }
+  storage.set(STORAGE_KEY, a.value);
 }
 
 function scheduleSave() {
@@ -51,27 +52,15 @@ function scheduleSave() {
   saveTimer = setTimeout(flushSave, SAVE_DEBOUNCE_MS);
 }
 
-function buildBody() {
-  const root = document.createElement('div');
-  root.className = 'notes-body';
-  const area = document.createElement('textarea');
-  area.className = 'notes-text';
-  area.id = 'notes-text';
-  area.spellcheck = false;
-  area.placeholder = 'Notes…';
-  root.appendChild(area);
-  return root;
-}
-
-export function initNotes() {
-  win = mountApp({
+export async function initNotes() {
+  win = await mountApp({
     title: 'Notes',
     minimized: true,
     resizeY: true,
-    body: buildBody,
+    body: () => loadTemplate('templates/notes.html', 'tpl-notes'),
   });
   const area = notesArea();
-  try { area.value = localStorage.getItem(STORAGE_KEY) || ''; } catch (e) {}
+  area.value = storage.get(STORAGE_KEY, '');
   area.addEventListener('input', scheduleSave);
   area.addEventListener('blur', flushSave);
   // pagehide fires reliably on tab close / navigation, including on iOS

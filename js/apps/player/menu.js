@@ -4,9 +4,10 @@
 // writes localStorage and reloads the page so main.js re-reads the choice.
 
 import { wireContextMenuKeyboard } from '../../context-menu-keyboard.js';
+import { storage } from '../../app-state.js';
 
 const TAG = '[backend-menu]';
-const debug = (typeof localStorage !== 'undefined') && localStorage.getItem('cb-menu-debug') !== '0';
+const debug = storage.get('cb-menu-debug') !== '0';
 const log = (...args) => { if (debug) console.log(TAG, ...args); };
 
 const OPTIONS = [
@@ -17,8 +18,8 @@ const OPTIONS = [
 ];
 
 function currentKey() {
-  const b = localStorage.getItem('cb-backend') || 'fluidsynth';
-  const sf = localStorage.getItem('cb-soundfont') || '';
+  const b = storage.get('cb-backend', 'fluidsynth');
+  const sf = storage.get('cb-soundfont', '');
   if (b === 'hybrid') return 'hybrid';
   if (b === 'soundfont') return 'soundfont';
   if (sf.indexOf('Meowsic') >= 0) return 'fluidsynth:Meowsic-Cat';
@@ -46,9 +47,9 @@ async function applySelection(opt) {
   } catch (e) {
     console.error('[backend-menu] swap failed, falling back to reload', e);
   }
-  localStorage.setItem('cb-backend', opt.backend);
-  if (opt.sf) localStorage.setItem('cb-soundfont', opt.sf);
-  else localStorage.removeItem('cb-soundfont');
+  storage.set('cb-backend', opt.backend);
+  if (opt.sf) storage.set('cb-soundfont', opt.sf);
+  else storage.remove('cb-soundfont');
   location.reload();
 }
 

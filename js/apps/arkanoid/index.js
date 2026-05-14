@@ -7,12 +7,7 @@
 // mouse input (pointer-events: auto). Press Escape to quit, click to
 // launch or restart after a miss.
 
-const OBSTACLE_SELECTORS = [
-  'cb-window:not(.minimized)',
-  'cb-dock',
-  'cb-dock-icon:not([empty])',
-  '#content > h1',
-];
+import { getObstacleRects } from '../../desktop-obstacles.js';
 
 const BALL_R = 4;
 const PADDLE_W = 90;
@@ -133,18 +128,6 @@ function detachListeners() {
   onMove = onDown = null;
 }
 
-function getObstacles() {
-  const out = [];
-  for (const sel of OBSTACLE_SELECTORS) {
-    for (const el of document.querySelectorAll(sel)) {
-      const r = el.getBoundingClientRect();
-      if (r.width === 0 || r.height === 0) continue;
-      out.push({ el, left: r.left, top: r.top, right: r.right, bottom: r.bottom });
-    }
-  }
-  return out;
-}
-
 function nudgeCluster(el, dx, dy) {
   // Move the window — if it's a docked group member, slide the whole
   // cluster together so the trio doesn't shear apart.
@@ -245,7 +228,7 @@ function update(dt) {
     //     frame of contact with a given element, debounced via
     //     b.lastHitEl. Otherwise an engulfed ball would re-toggle every
     //     frame while it's still inside.
-    const obstacles = getObstacles();
+    const obstacles = getObstacleRects();
     let hitObs = null;
     for (let i = 0; i < obstacles.length; i++) {
       if (rectsOverlap(ballRect, obstacles[i])) { hitObs = obstacles[i]; break; }

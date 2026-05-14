@@ -6,16 +6,11 @@
 
 import { registerLayer } from '../../canvas-grid.js';
 import { pushHandler } from '../../keyboard.js';
+import { fillObstacleMask } from '../../desktop-obstacles.js';
 
 const STEP_MS = 110;            // ~9 generations/sec
 const INIT_DENSITY = 0.32;
 const CELL_ALPHA = 0.5;
-const OBSTACLE_SELECTORS = [
-  'cb-window:not(.minimized)',
-  'cb-dock',
-  'cb-dock-icon:not([empty])',
-  '#content > h1',
-];
 
 let active = false;
 let unregister = null;
@@ -66,22 +61,7 @@ function reset(c, r) {
 }
 
 function recomputeObstacles(CELL) {
-  obstacles.fill(0);
-  for (const sel of OBSTACLE_SELECTORS) {
-    for (const el of document.querySelectorAll(sel)) {
-      const r = el.getBoundingClientRect();
-      if (r.width === 0 || r.height === 0) continue;
-      const cx0 = Math.max(0, Math.floor(r.left / CELL));
-      const cx1 = Math.min(cols, Math.ceil(r.right / CELL));
-      const cy0 = Math.max(0, Math.floor(r.top / CELL));
-      const cy1 = Math.min(rows, Math.ceil(r.bottom / CELL));
-      for (let y = cy0; y < cy1; y++) {
-        for (let x = cx0; x < cx1; x++) {
-          obstacles[y * cols + x] = 1;
-        }
-      }
-    }
-  }
+  fillObstacleMask(obstacles, CELL, cols, rows);
   // Obstacle cells are always alive — they feed life into the open desktop
   // so the simulation doesn't burn itself out near window edges.
   for (let i = 0; i < obstacles.length; i++) {

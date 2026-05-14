@@ -16,13 +16,13 @@ import { initBackendMenu } from './apps/player/menu.js';
 import { initDesktopMenu } from './desktop-menu.js';
 import { initWindowShortcuts } from './window-shortcuts.js';
 import { initScramble } from './apps/scramble/index.js';
-import { initShellApps } from './shell-apps.js';
+import { mountEagerApps, dockEntries } from './app-registry.js';
 
 // Mount the dock's permanent shells (About / Contact / Work / Projects /
 // Timeline) — these are eager because their dock icons need to exist at
 // boot. Everything else (Player, Calculator, Notes, all wallpapers) is
-// in app-registry.js and lazy-imports on first launch.
-initShellApps();
+// lazy-loaded on first launch from the registry.
+await mountEagerApps();
 
 // Populate the data-driven window bodies. Their shells were just mounted
 // above; this fills them.
@@ -57,7 +57,7 @@ window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () 
 });
 
 initWindows();
-initDock();
+initDock(dockEntries());
 initTimeline();
 initBackendMenu();
 initDesktopMenu();

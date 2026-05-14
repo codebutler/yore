@@ -13,18 +13,11 @@
 // expands a usable region. ESC quits, R restarts.
 
 import { CELL } from '../../state.js';
-
-const OBSTACLE_SELECTORS = [
-  'cb-window:not(.minimized)',
-  'cb-dock',
-  'cb-dock-icon:not([empty])',
-  '#content > h1',
-];
+import { pushHandler, isTextInput } from '../../keyboard.js';
+import { getObstacleRects } from '../../desktop-obstacles.js';
 
 const GCELL = CELL * 4;          // 40px game cells — readable, matches Chomp's coarseness
 const MINE_DENSITY = 0.12;       // fraction of open cells that become mines
-
-import { pushHandler, isTextInput } from '../../keyboard.js';
 
 let active = false;
 let canvas = null;
@@ -76,19 +69,6 @@ function sizeCanvas() {
   canvas.height = window.innerHeight * dpr;
   ctx = canvas.getContext('2d');
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-}
-
-function getObstacleRects() {
-  const out = [];
-  for (const sel of OBSTACLE_SELECTORS) {
-    for (const el of document.querySelectorAll(sel)) {
-      const r = el.getBoundingClientRect();
-      if (r.width > 0 && r.height > 0) {
-        out.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
-      }
-    }
-  }
-  return out;
 }
 
 function isWallRect(col, row, obstacles) {

@@ -15,6 +15,8 @@ import { showWindowGroup, hideWindowGroup, onBeforeMinimize } from '../../dock.j
 import { createBackend } from './backend.js';
 import { isTextInput } from '../../keyboard.js';
 import { mountApp } from '../../app-mount.js';
+import { storage } from '../../app-state.js';
+import { loadTemplate } from '../../template-loader.js';
 
 // Some MIDIs are wrapped in a RIFF/RMID container. FluidSynth's SMF
 // player expects the raw 'MThd' header, so we extract the inner MIDI
@@ -52,9 +54,9 @@ const player = {
   vizMode: 'wave',
   rafId: null,
   vizSized: false,
-  shuffle: localStorage.getItem('cb-shuffle') === '1',
-  repeatMode: localStorage.getItem('cb-repeat') || 'off', // 'off' | 'all' | 'one'
-  showRemaining: localStorage.getItem('cb-show-remaining') === '1',
+  shuffle: storage.getBool('cb-shuffle'),
+  repeatMode: storage.get('cb-repeat', 'off'), // 'off' | 'all' | 'one'
+  showRemaining: storage.getBool('cb-show-remaining'),
   dragging: false,
   loadingFile: null,
 };
@@ -114,7 +116,7 @@ function ensureBackendInit() {
   backendInitPromise = (async () => {
     if (!backend) {
       const { createBackend } = await import('./backend.js');
-      const name = (typeof localStorage !== 'undefined' && localStorage.getItem('cb-backend')) || 'fluidsynth';
+      const name = storage.get('cb-backend', 'fluidsynth');
       backend = await createBackend(name);
     }
     await backend.init(getAudioCtx(), getMasterGain());
@@ -352,7 +354,7 @@ export function playerPrev() {
 
 export function setShuffle(on) {
   player.shuffle = !!on;
-  localStorage.setItem('cb-shuffle', player.shuffle ? '1' : '0');
+  storage.setBool('cb-shuffle', player.shuffle);
   updateModeButtons();
 }
 export function toggleShuffle() { setShuffle(!player.shuffle); }
@@ -361,7 +363,7 @@ export function cycleRepeat() {
   const order = ['off', 'all', 'one'];
   const idx = order.indexOf(player.repeatMode);
   player.repeatMode = order[(idx + 1) % order.length];
-  localStorage.setItem('cb-repeat', player.repeatMode);
+  storage.set('cb-repeat', player.repeatMode);
   updateModeButtons();
 }
 
@@ -428,7 +430,7 @@ function setDisplayState(state) {
 
 export function toggleTimeMode() {
   player.showRemaining = !player.showRemaining;
-  localStorage.setItem('cb-show-remaining', player.showRemaining ? '1' : '0');
+  storage.setBool('cb-show-remaining', player.showRemaining);
   const cur = backend && player.midi ? backend.getPositionSec() : 0;
   updateTimeReadout(cur);
 }
@@ -489,9 +491,9 @@ export async function swapBackend(name, soundfontUrl) {
     try { backend.stop(); } catch (e) {}
     try { backend.dispose && backend.dispose(); } catch (e) {}
   }
-  localStorage.setItem('cb-backend', name);
-  if (soundfontUrl) localStorage.setItem('cb-soundfont', soundfontUrl);
-  else localStorage.removeItem('cb-soundfont');
+  storage.set('cb-backend', name);
+  if (soundfontUrl) storage.set('cb-soundfont', soundfontUrl);
+  else storage.remove('cb-soundfont');
 
   const next = await createBackend(name);
   await next.init(getAudioCtx(), getMasterGain());
@@ -748,161 +750,28 @@ export function stopVizLoop() {
   }
 }
 
-// Body builders for the three player windows. The bodies are pure DOM
-// constructed via createElement so the player's markup lives in one place
-// (this module) instead of index.html.
-
-function buildControlsBody() {
-  const body = document.createElement('div');
-  body.className = 'player-body player-body--controls';
-
-  const display = document.createElement('div');
-  display.className = 'player-display';
-  display.id = 'player-display';
-
-  const state = document.createElement('div');
-  state.className = 'player-display-state';
-  state.id = 'player-display-state';
-  state.textContent = '▶';
-  display.appendChild(state);
-
-  const time = document.createElement('div');
-  time.className = 'player-display-time';
-  time.id = 'player-time-cur';
-  time.textContent = '0:00';
-  display.appendChild(time);
-
-  const text = document.createElement('div');
-  text.className = 'player-display-text';
-  const nowPlaying = document.createElement('div');
-  nowPlaying.className = 'player-now-playing';
-  nowPlaying.id = 'player-now-playing';
-  nowPlaying.textContent = '— No file —';
-  text.appendChild(nowPlaying);
-  const meta = document.createElement('div');
-  meta.className = 'player-display-meta';
-  const tot = document.createElement('span');
-  tot.className = 'player-display-tot';
-  tot.id = 'player-time-tot';
-  tot.textContent = '─';
-  meta.appendChild(tot);
-  text.appendChild(meta);
-  display.appendChild(text);
-  body.appendChild(display);
-
-  const volRow = document.createElement('div');
-  volRow.className = 'player-volume-row';
-  const mute = document.createElement('button');
-  mute.className = 'player-mini-btn';
-  mute.id = 'player-mute';
-  mute.title = 'Mute';
-  mute.textContent = 'VOL';
-  volRow.appendChild(mute);
-  const vol = document.createElement('input');
-  vol.className = 'player-slider';
-  vol.id = 'player-vol';
-  vol.type = 'range';
-  vol.min = '0'; vol.max = '100'; vol.value = '80';
-  vol.title = 'Volume';
-  volRow.appendChild(vol);
-  body.appendChild(volRow);
-
-  const progress = document.createElement('div');
-  progress.className = 'player-progress';
-  progress.id = 'player-progress';
-  const fill = document.createElement('div');
-  fill.className = 'player-progress-fill';
-  fill.id = 'player-progress-fill';
-  progress.appendChild(fill);
-  body.appendChild(progress);
-
-  const controls = document.createElement('div');
-  controls.className = 'player-controls';
-  const btn = (id, title, label, opts = {}) => {
-    const b = document.createElement('button');
-    b.className = 'player-btn' + (opts.extraClass ? ' ' + opts.extraClass : '');
-    b.id = id;
-    b.title = title;
-    b.textContent = label;
-    if (opts.hidden) b.style.display = 'none';
-    return b;
-  };
-  controls.appendChild(btn('player-prev', 'Previous', '|◀'));
-  controls.appendChild(btn('player-play', 'Play', '▶'));
-  controls.appendChild(btn('player-pause', 'Pause', '❚❚', { hidden: true }));
-  controls.appendChild(btn('player-stop', 'Stop', '■'));
-  controls.appendChild(btn('player-next', 'Next', '▶|'));
-  const spacer = document.createElement('span');
-  spacer.className = 'player-spacer';
-  controls.appendChild(spacer);
-  const mini = (id, title, label, extra = '') => {
-    const b = document.createElement('button');
-    b.className = 'player-mini-btn' + (extra ? ' ' + extra : '');
-    b.id = id;
-    b.title = title;
-    b.textContent = label;
-    return b;
-  };
-  controls.appendChild(mini('player-shuffle', 'Shuffle', 'SHUF', 'player-mini-btn--toggle'));
-  controls.appendChild(mini('player-repeat', 'Repeat', 'REP', 'player-mini-btn--toggle'));
-  controls.appendChild(mini('player-settings', 'MIDI backend', '⚙'));
-  body.appendChild(controls);
-
-  return body;
-}
-
-function buildVizBody() {
-  const body = document.createElement('div');
-  body.className = 'player-body player-body--viz';
-  const canvas = document.createElement('canvas');
-  canvas.id = 'player-viz';
-  canvas.className = 'player-viz';
-  canvas.width = 320;
-  canvas.height = 120;
-  body.appendChild(canvas);
-  return body;
-}
-
-function buildPlaylistBody() {
-  const body = document.createElement('div');
-  body.className = 'player-body player-body--playlist';
-  const ol = document.createElement('ol');
-  ol.className = 'player-playlist';
-  ol.id = 'player-playlist';
-  body.appendChild(ol);
-  return body;
-}
-
 // Mounts the three Player windows (controls / viz / playlist) as a single
 // group, then re-runs the desktop layout so the trio gets its hardcoded
-// position+size (windows.js skips them on boot — they don't exist yet
-// because the player is lazy).
+// position+size. Bodies are stamped from templates/player.html so the
+// markup lives in real HTML files, not in JS createElement chains.
 export async function mountPlayerWindows() {
-  mountApp({
-    title: 'Player',
-    minId: 'dock-player',
-    minimized: true,
-    noResize: true,
-    group: 'player',
-    groupLead: true,
-    body: buildControlsBody,
-  });
-  mountApp({
-    title: 'Viz',
-    minId: 'dock-viz',
-    minimized: true,
-    resizeY: true,
-    group: 'player',
-    body: buildVizBody,
-  });
-  mountApp({
-    title: 'Playlist',
-    minId: 'dock-playlist',
-    minimized: true,
-    resizeY: true,
-    group: 'player',
-    body: buildPlaylistBody,
-  });
+  await Promise.all([
+    mountApp({
+      title: 'Player', minId: 'dock-player', minimized: true,
+      noResize: true, group: 'player', groupLead: true,
+      body: () => loadTemplate('templates/player.html', 'tpl-player-controls'),
+    }),
+    mountApp({
+      title: 'Viz', minId: 'dock-viz', minimized: true,
+      resizeY: true, group: 'player',
+      body: () => loadTemplate('templates/player.html', 'tpl-player-viz'),
+    }),
+    mountApp({
+      title: 'Playlist', minId: 'dock-playlist', minimized: true,
+      resizeY: true, group: 'player',
+      body: () => loadTemplate('templates/player.html', 'tpl-player-playlist'),
+    }),
+  ]);
   const { layoutWindows } = await import('../../windows.js');
   layoutWindows();
 }

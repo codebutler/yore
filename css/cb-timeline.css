@@ -14,9 +14,6 @@
   background: rgb(var(--c-accent) / 0.2);
   transition: opacity 0.8s ease;
 }
-@media (prefers-color-scheme: dark) {
-  .timeline::before { background: rgb(120 180 255 / 0.25); }
-}
 .timeline-group {
   position: relative;
   margin-bottom: 16px;
@@ -60,9 +57,6 @@
   border-radius: 50%;
   background: rgb(var(--c-accent) / 0.5);
 }
-@media (prefers-color-scheme: dark) {
-  .timeline-item::before { background: rgb(140 195 255 / 0.65); }
-}
 .timeline-item.post::before {
   top: 14px;
 }
@@ -74,9 +68,6 @@
   left: -70px;
   top: 16px;
   color: rgb(var(--c-fg) / 0.55);
-}
-@media (prefers-color-scheme: dark) {
-  .timeline-year { color: rgb(180 215 255 / 0.85); }
 }
 
 .timeline-body {
@@ -99,9 +90,6 @@
 }
 .card-icon.mono {
   filter: url(../img/filters.svg#blueprint-light);
-}
-@media (prefers-color-scheme: dark) {
-  .card-icon.mono { filter: url(../img/filters.svg#blueprint-dark); }
 }
 .card-icon.lit {
   filter: url(../img/filters.svg#lighten);
@@ -138,16 +126,6 @@
   background: rgb(var(--c-accent) / 0.05);
 }
 .card:hover { background: rgb(var(--c-accent) / 0.05); }
-@media (prefers-color-scheme: dark) {
-  .card-title { color: rgb(200 225 255 / 0.95); }
-  .card-desc { color: rgb(200 225 255 / 0.95); }
-  .card-tag {
-    color: rgb(130 180 245 / 0.6);
-    border-color: rgb(120 180 255 / 0.25);
-    background: rgb(100 170 255 / 0.05);
-  }
-  .card:hover { background: rgb(100 170 255 / 0.04); }
-}
 
 /* Hidden-by-default items, revealed via toggle - animated */
 .timeline-item.hidden-by-default,
@@ -181,10 +159,6 @@
   color: rgb(var(--c-accent) / 0.5);
 }
 .show-more-row:hover { color: rgb(var(--c-accent) / 0.8); }
-@media (prefers-color-scheme: dark) {
-  .show-more-row { color: rgb(130 180 245 / 0.6); }
-  .show-more-row:hover { color: rgb(160 200 255 / 0.9); }
-}
 
 /* Blog posts: smaller, less prominent */
 .timeline-item.post {
@@ -228,11 +202,6 @@
   flex-shrink: 0;
   filter: url(../img/filters.svg#blueprint-light);
 }
-@media (prefers-color-scheme: dark) {
-  .card-illustration {
-    filter: url(../img/filters.svg#blueprint-dark);
-  }
-}
 .card-with-illustration {
   flex-direction: row;
   align-items: center;
@@ -246,6 +215,25 @@
   font-style: italic;
   color: rgb(var(--c-fg) / 0.35);
 }
+
+/* Dark-mode tweaks: pure-color rules already flip via the --c-* tokens
+   in tokens.css. Only rules whose dark contrast needs different alphas
+   or different filter URLs land here. */
 @media (prefers-color-scheme: dark) {
-  .card-revisit { color: rgb(150 200 255 / 0.65); }
+  .timeline::before        { background: rgb(var(--c-accent) / 0.25); }
+  .timeline-item::before   { background: rgb(var(--c-accent) / 0.65); }
+  .timeline-year           { color: rgb(var(--c-fg) / 0.85); }
+  .card-icon.mono          { filter: url(../img/filters.svg#blueprint-dark); }
+  .card-illustration       { filter: url(../img/filters.svg#blueprint-dark); }
+  .card-title              { color: rgb(var(--c-fg) / 0.95); }
+  .card-desc               { color: rgb(var(--c-fg) / 0.95); }
+  .card-tag {
+    color: rgb(var(--c-accent) / 0.6);
+    border-color: rgb(var(--c-accent) / 0.25);
+    background: rgb(var(--c-accent) / 0.05);
+  }
+  .card:hover              { background: rgb(var(--c-accent) / 0.04); }
+  .show-more-row           { color: rgb(var(--c-accent) / 0.6); }
+  .show-more-row:hover     { color: rgb(var(--c-fg) / 0.9); }
+  .card-revisit            { color: rgb(var(--c-fg) / 0.65); }
 }

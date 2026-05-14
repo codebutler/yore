@@ -9,13 +9,7 @@
 
 import { registerLayer } from '../../canvas-grid.js';
 import { pushHandler } from '../../keyboard.js';
-
-const OBSTACLE_SELECTORS = [
-  'cb-window:not(.minimized)',
-  'cb-dock',
-  'cb-dock-icon:not([empty])',
-  '#content > h1',
-];
+import { getObstacleRects } from '../../desktop-obstacles.js';
 
 const SWEEP_PERIOD_S = 4;          // seconds per full rotation
 const WAKE_ARC_RAD = Math.PI / 3;  // 60° of glowing wake behind the ray
@@ -56,18 +50,6 @@ export function stopSonar() {
 }
 
 export function isSonarActive() { return active; }
-
-function getObstacles() {
-  const out = [];
-  for (const sel of OBSTACLE_SELECTORS) {
-    for (const el of document.querySelectorAll(sel)) {
-      const r = el.getBoundingClientRect();
-      if (r.width === 0 || r.height === 0) continue;
-      out.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
-    }
-  }
-  return out;
-}
 
 // Slab test — returns the smallest positive t along the ray (ox,oy) +
 // t*(dx,dy) where it hits the rect, or Infinity if no hit. Handles the
@@ -114,7 +96,7 @@ function draw({ ctx, theme, dt: rawDt, W, H, CELL }) {
 
   // Cast the ray; closest obstacle hit stops the beam.
   let nearestT = range;
-  const obstacles = getObstacles();
+  const obstacles = getObstacleRects();
   for (let i = 0; i < obstacles.length; i++) {
     const t = raycastRect(cx, cy, dirX, dirY, obstacles[i]);
     if (t > 0 && t < nearestT) nearestT = t;

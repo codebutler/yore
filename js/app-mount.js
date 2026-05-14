@@ -25,7 +25,7 @@ function setAttr(el, name, value) {
   else el.setAttribute(name, value);
 }
 
-export function mountApp(manifest) {
+export async function mountApp(manifest) {
   const win = document.createElement('cb-window');
   setAttr(win, 'title', manifest.title);
   setAttr(win, 'label', manifest.label);
@@ -37,9 +37,12 @@ export function mountApp(manifest) {
   setAttr(win, 'group', manifest.group);
   setAttr(win, 'group-lead', manifest.groupLead);
 
-  // Append children BEFORE inserting into the DOM so cb-window's
-  // connectedCallback sees them and wraps them in a <cb-body>.
-  const bodyNode = typeof manifest.body === 'function' ? manifest.body() : manifest.body;
+  // Resolve the body before connecting to the DOM so cb-window's
+  // connectedCallback sees the children and wraps them in a <cb-body>.
+  // body can be: a Node, an array of Nodes, a function returning either,
+  // or a Promise of either (template loaders are async).
+  let bodyNode = typeof manifest.body === 'function' ? manifest.body() : manifest.body;
+  if (bodyNode && typeof bodyNode.then === 'function') bodyNode = await bodyNode;
   if (Array.isArray(bodyNode)) {
     for (const n of bodyNode) if (n) win.appendChild(n);
   } else if (bodyNode) {

@@ -17,12 +17,7 @@
 // at that resolution and let the browser interpolate the canvas upward
 // via CSS — gives a soft watercolor feel and keeps the cell budget down.
 
-const OBSTACLE_SELECTORS = [
-  'cb-window:not(.minimized)',
-  'cb-dock',
-  'cb-dock-icon:not([empty])',
-  '#content > h1',
-];
+import { getObstacleRects as getDesktopObstacleRects } from '../../desktop-obstacles.js';
 
 const SIM_SCALE = 4;            // px per sim cell — 4 keeps a 1440×900 viewport under ~80k cells
 const STEPS_PER_FRAME = 8;      // sim iterations per RAF; controls evolution speed
@@ -111,20 +106,12 @@ function allocate() {
 }
 
 function getObstacleRects() {
-  const out = [];
-  for (const sel of OBSTACLE_SELECTORS) {
-    for (const el of document.querySelectorAll(sel)) {
-      const r = el.getBoundingClientRect();
-      if (r.width <= 0 || r.height <= 0) continue;
-      out.push({
-        left:   Math.floor(r.left   / SIM_SCALE),
-        top:    Math.floor(r.top    / SIM_SCALE),
-        right:  Math.ceil (r.right  / SIM_SCALE),
-        bottom: Math.ceil (r.bottom / SIM_SCALE),
-      });
-    }
-  }
-  return out;
+  return getDesktopObstacleRects().map(r => ({
+    left:   Math.floor(r.left   / SIM_SCALE),
+    top:    Math.floor(r.top    / SIM_SCALE),
+    right:  Math.ceil (r.right  / SIM_SCALE),
+    bottom: Math.ceil (r.bottom / SIM_SCALE),
+  }));
 }
 
 function updateMask() {

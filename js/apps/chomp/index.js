@@ -6,13 +6,7 @@
 
 import { CELL } from '../../state.js';
 import { pushHandler } from '../../keyboard.js';
-
-const OBSTACLE_SELECTORS = [
-  'cb-window:not(.minimized)',
-  'cb-dock',
-  'cb-dock-icon:not([empty])',
-  '#content > h1',
-];
+import { getObstacleRects } from '../../desktop-obstacles.js';
 
 // Game grid is 4× the desktop 10px grid — coarser corridors, fewer
 // pellets, more navigable maze. Pellets render as 10×10 colored
@@ -76,18 +70,6 @@ function buildCanvas() {
   ctx.scale(dpr, dpr);
 }
 
-function getObstacleRects() {
-  const out = [];
-  for (const sel of OBSTACLE_SELECTORS) {
-    for (const el of document.querySelectorAll(sel)) {
-      const r = el.getBoundingClientRect();
-      if (r.width > 0 && r.height > 0) {
-        out.push({ el, left: r.left, top: r.top, right: r.right, bottom: r.bottom });
-      }
-    }
-  }
-  return out;
-}
 
 // A cell is a wall if its rect overlaps any obstacle rect. This is
 // stricter than testing the center — it keeps the chomper from clipping

@@ -9,9 +9,11 @@ import { loadScript } from './backend.js';
 // SoundFont can be overridden at runtime via localStorage. Read fresh on
 // each init() so a hot backend-swap picks up the new file without a full
 // module re-import.
+import { storage } from '../../app-state.js';
+
 const DEFAULT_SOUNDFONT_URL = 'soundfonts/GeneralUser-GS.sf2';
 function getSoundFontUrl() {
-  return (typeof localStorage !== 'undefined' && localStorage.getItem('cb-soundfont')) || DEFAULT_SOUNDFONT_URL;
+  return storage.get('cb-soundfont', DEFAULT_SOUNDFONT_URL);
 }
 const LIBFLUIDSYNTH_URL = 'https://unpkg.com/js-synthesizer@1.13.0/externals/libfluidsynth-2.4.6.js';
 const JS_SYNTH_URL = 'https://unpkg.com/js-synthesizer@1.13.0/dist/js-synthesizer.js';

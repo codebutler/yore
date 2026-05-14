@@ -10,6 +10,7 @@ import { showWindowGroup, hideWindowGroup } from '../../dock.js';
 import { activateWindow } from '../../windows.js';
 import { isTextInput } from '../../keyboard.js';
 import { mountApp } from '../../app-mount.js';
+import { loadTemplate } from '../../template-loader.js';
 
 const calc = {
   display: '0',     // string the display shows; also the right-hand operand being typed
@@ -31,17 +32,16 @@ export function isCalculatorVisible() {
 }
 
 // Lazy mount: the window doesn't exist until the user first shows the
-// calculator. ensureMounted() runs initCalculator on first invocation;
-// subsequent calls are no-ops.
-let _mounted = false;
+// calculator. ensureMounted() runs initCalculator on first invocation
+// and caches the promise so re-entry awaits the same load.
+let mountPromise = null;
 function ensureMounted() {
-  if (_mounted) return;
-  _mounted = true;
-  initCalculator();
+  if (!mountPromise) mountPromise = initCalculator();
+  return mountPromise;
 }
 
-export function showCalculator() {
-  ensureMounted();
+export async function showCalculator() {
+  await ensureMounted();
   showWindowGroup(calcWin());
 }
 
@@ -204,52 +204,12 @@ function onKey(e) {
   return false;
 }
 
-// Each row of the keypad. Tuple is [class-suffix, dataset-key, value, label].
-// "" class means a default key; "calc-key--op" / "--wide" / "--eq" match the
-// existing CSS modifiers.
-const KEYPAD = [
-  ['', 'action', 'clear', 'C'],   ['', 'action', 'negate', '±'],
-  ['', 'action', 'percent', '%'], ['--op', 'op', '/', '÷'],
-  ['', 'digit', '7', '7'],        ['', 'digit', '8', '8'],
-  ['', 'digit', '9', '9'],        ['--op', 'op', '*', '×'],
-  ['', 'digit', '4', '4'],        ['', 'digit', '5', '5'],
-  ['', 'digit', '6', '6'],        ['--op', 'op', '-', '−'],
-  ['', 'digit', '1', '1'],        ['', 'digit', '2', '2'],
-  ['', 'digit', '3', '3'],        ['--op', 'op', '+', '+'],
-  ['--wide', 'digit', '0', '0'],  ['', 'action', 'dot', '.'],
-  ['--eq', 'action', 'eq', '='],
-];
-
-function buildBody() {
-  const root = document.createElement('div');
-  root.className = 'calc-body';
-
-  const display = document.createElement('div');
-  display.className = 'calc-display';
-  display.id = 'calc-display';
-  display.textContent = '0';
-  root.appendChild(display);
-
-  const keys = document.createElement('div');
-  keys.className = 'calc-keys';
-  keys.id = 'calc-keys';
-  for (const [mod, kind, value, label] of KEYPAD) {
-    const btn = document.createElement('button');
-    btn.className = 'calc-key' + (mod ? ' calc-key' + mod : '');
-    btn.dataset[kind] = value;
-    btn.textContent = label;
-    keys.appendChild(btn);
-  }
-  root.appendChild(keys);
-  return root;
-}
-
-export function initCalculator() {
-  const win = mountApp({
+export async function initCalculator() {
+  const win = await mountApp({
     title: 'Calculator',
     minimized: true,
     noResize: true,
-    body: buildBody,
+    body: () => loadTemplate('templates/calculator.html', 'tpl-calculator'),
   });
 
   const keys = win.querySelector('#calc-keys');

@@ -1,7 +1,36 @@
 // Timeline filter buttons, show-more reveal of hidden items, and the
-// animated entry counter in the statusbar.
+// animated entry counter in the statusbar. Also owns the window mount
+// (toolbar + scrollable list + statusbar).
 
+import { showWindowGroup, hideWindowGroup } from '../../dock.js';
+import { mountApp } from '../../app-mount.js';
+import { loadTemplate } from '../../template-loader.js';
+
+let win = null;
 let counterAnim = null;
+
+export function isTimelineVisible() {
+  return !!(win && !win.classList.contains('minimized'));
+}
+
+let mountPromise = null;
+export function ensureMounted() {
+  if (mountPromise) return mountPromise;
+  mountPromise = mountApp({
+    title: 'Timeline',
+    body: () => loadTemplate('templates/shells.html', 'tpl-timeline'),
+  }).then(w => { win = w; });
+  return mountPromise;
+}
+
+export async function showTimeline() {
+  await ensureMounted();
+  showWindowGroup(win);
+}
+
+export function hideTimeline() {
+  if (win) hideWindowGroup(win);
+}
 
 function animateCounter(el, target) {
   if (counterAnim) clearInterval(counterAnim);

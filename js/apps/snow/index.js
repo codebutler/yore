@@ -13,6 +13,7 @@
 
 import { registerLayer } from '../../canvas-grid.js';
 import { pushHandler } from '../../keyboard.js';
+import { getObstacleRects } from '../../desktop-obstacles.js';
 
 const OBSTACLE_SELECTORS = [
   'cb-window:not(.minimized)',
@@ -83,45 +84,43 @@ function makeWindowBody(cx, cy, w, h) {
 
 function syncWindows(dt) {
   const seen = new Set();
-  for (const sel of OBSTACLE_SELECTORS) {
-    for (const el of document.querySelectorAll(sel)) {
-      const r = el.getBoundingClientRect();
-      if (r.width === 0 || r.height === 0) continue;
-      const cx = r.left + r.width / 2;
-      const cy = r.top + r.height / 2;
-      let entry = windowBodies.get(el);
-      if (!entry) {
-        const body = makeWindowBody(cx, cy, r.width, r.height);
-        Matter.Composite.add(world, body);
-        entry = {
-          body, cx, cy, prevCx: cx, prevCy: cy,
-          w: r.width, h: r.height,
-        };
-        windowBodies.set(el, entry);
+  // Snow ignores dock-icons (too small to bother snowing on top of); the
+  // rest of the desktop chrome acts as a wall.
+  for (const r of getObstacleRects(OBSTACLE_SELECTORS)) {
+    const el = r.el;
+    const w = r.right - r.left;
+    const h = r.bottom - r.top;
+    const cx = r.left + w / 2;
+    const cy = r.top + h / 2;
+    let entry = windowBodies.get(el);
+    if (!entry) {
+      const body = makeWindowBody(cx, cy, w, h);
+      Matter.Composite.add(world, body);
+      entry = { body, cx, cy, prevCx: cx, prevCy: cy, w, h };
+      windowBodies.set(el, entry);
+    } else {
+      if (entry.w !== w || entry.h !== h) {
+        Matter.Composite.remove(world, entry.body);
+        entry.body = makeWindowBody(cx, cy, w, h);
+        Matter.Composite.add(world, entry.body);
+        entry.w = w;
+        entry.h = h;
       } else {
-        if (entry.w !== r.width || entry.h !== r.height) {
-          Matter.Composite.remove(world, entry.body);
-          entry.body = makeWindowBody(cx, cy, r.width, r.height);
-          Matter.Composite.add(world, entry.body);
-          entry.w = r.width;
-          entry.h = r.height;
-        } else {
-          Matter.Body.setPosition(entry.body, { x: cx, y: cy });
-        }
-        entry.prevCx = entry.cx;
-        entry.prevCy = entry.cy;
-        entry.cx = cx;
-        entry.cy = cy;
-        // Even though the body is static (no integration), the resolver
-        // reads its velocity field to compute relative-velocity friction
-        // with contacting dynamic bodies. Matter velocity is in px/ms.
-        const dCx = cx - entry.prevCx;
-        const dCy = cy - entry.prevCy;
-        const dtMs = Math.max(1, dt * 1000);
-        Matter.Body.setVelocity(entry.body, { x: dCx / dtMs, y: dCy / dtMs });
+        Matter.Body.setPosition(entry.body, { x: cx, y: cy });
       }
-      seen.add(el);
+      entry.prevCx = entry.cx;
+      entry.prevCy = entry.cy;
+      entry.cx = cx;
+      entry.cy = cy;
+      // Even though the body is static (no integration), the resolver
+      // reads its velocity field to compute relative-velocity friction
+      // with contacting dynamic bodies. Matter velocity is in px/ms.
+      const dCx = cx - entry.prevCx;
+      const dCy = cy - entry.prevCy;
+      const dtMs = Math.max(1, dt * 1000);
+      Matter.Body.setVelocity(entry.body, { x: dCx / dtMs, y: dCy / dtMs });
     }
+    seen.add(el);
   }
   for (const [el, entry] of windowBodies) {
     if (!seen.has(el)) {

@@ -19,9 +19,16 @@ export function isNotesVisible() {
   return !!(w && !w.classList.contains('minimized'));
 }
 
+let _mounted = false;
+function ensureMounted() {
+  if (_mounted) return;
+  _mounted = true;
+  initNotes();
+}
+
 export function showNotes() {
-  const w = notesWin();
-  if (w) showWindowGroup(w);
+  ensureMounted();
+  showWindowGroup(notesWin());
   // Defer focus until the show transition has the textarea on screen.
   setTimeout(() => { const a = notesArea(); if (a) a.focus(); }, 80);
 }

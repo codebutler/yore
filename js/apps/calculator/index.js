@@ -30,9 +30,19 @@ export function isCalculatorVisible() {
   return !!(w && !w.classList.contains('minimized'));
 }
 
+// Lazy mount: the window doesn't exist until the user first shows the
+// calculator. ensureMounted() runs initCalculator on first invocation;
+// subsequent calls are no-ops.
+let _mounted = false;
+function ensureMounted() {
+  if (_mounted) return;
+  _mounted = true;
+  initCalculator();
+}
+
 export function showCalculator() {
-  const w = calcWin();
-  if (w) showWindowGroup(w);
+  ensureMounted();
+  showWindowGroup(calcWin());
 }
 
 export function hideCalculator() {

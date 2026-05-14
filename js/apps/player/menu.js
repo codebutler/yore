@@ -35,17 +35,16 @@ function closeMenu() {
 async function applySelection(opt) {
   log('applySelection', opt);
   closeMenu();
-  const swap = window.__cbSwapBackend;
-  if (typeof swap === 'function') {
-    try {
-      await swap(opt.backend, opt.sf);
-      log('swap complete');
-      return;
-    } catch (e) {
-      console.error('[backend-menu] swap failed, falling back to reload', e);
-    }
-  } else {
-    log('no live swap available — falling back to reload');
+  // The backend menu can only open from the player's own context menu, so
+  // by the time we get here the player module has already been loaded.
+  // Dynamic-import resolves from cache.
+  try {
+    const { swapBackend } = await import('./index.js');
+    await swapBackend(opt.backend, opt.sf);
+    log('swap complete');
+    return;
+  } catch (e) {
+    console.error('[backend-menu] swap failed, falling back to reload', e);
   }
   localStorage.setItem('cb-backend', opt.backend);
   if (opt.sf) localStorage.setItem('cb-soundfont', opt.sf);

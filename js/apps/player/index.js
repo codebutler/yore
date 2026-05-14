@@ -11,7 +11,7 @@ import {
   getMasterVolume, setMasterVolume, isMuted, setMuted,
 } from '../../audio.js';
 import { activateWindow } from '../../windows.js';
-import { showWindowGroup, hideWindowGroup } from '../../dock.js';
+import { showWindowGroup, hideWindowGroup, onBeforeMinimize } from '../../dock.js';
 import { createBackend } from './backend.js';
 import { isTextInput } from '../../keyboard.js';
 import { mountApp } from '../../app-mount.js';
@@ -104,10 +104,21 @@ function setNowPlaying(text) {
   }
 }
 
+// Lazy-create the backend instance + initialise it. The backend module
+// itself (FluidSynth WASM ≈ 2 MB + soundfont ≈ 25 MB) only downloads when
+// the user actually starts playback. Until then the player UI is fully
+// usable — playlist navigation, volume, mode toggles, etc.
 function ensureBackendInit() {
   if (backendInitPromise) return backendInitPromise;
   ensureAudio();
-  backendInitPromise = backend.init(getAudioCtx(), getMasterGain());
+  backendInitPromise = (async () => {
+    if (!backend) {
+      const { createBackend } = await import('./backend.js');
+      const name = (typeof localStorage !== 'undefined' && localStorage.getItem('cb-backend')) || 'fluidsynth';
+      backend = await createBackend(name);
+    }
+    await backend.init(getAudioCtx(), getMasterGain());
+  })();
   return backendInitPromise;
 }
 
@@ -178,9 +189,25 @@ export function isPlayerVisible() {
   return !!(lead && !lead.classList.contains('minimized'));
 }
 
-export function showPlayer() {
-  const lead = playerLead();
-  if (lead) showWindowGroup(lead);
+// First-time mount: build the three windows, wire UI listeners, register
+// our minimize hook. Cheap and synchronous — the heavy backend bits load
+// later, only when the user actually presses play (see ensureBackendInit).
+let _mounted = false;
+async function ensureMounted() {
+  if (_mounted) return;
+  _mounted = true;
+  await mountPlayerWindows();
+  initMusicPlayer();
+  onBeforeMinimize((win) => {
+    if (win.getAttribute('group') !== 'player') return;
+    if (isPlayerPlaying()) playerPause();
+    stopVizLoop();
+  });
+}
+
+export async function showPlayer() {
+  await ensureMounted();
+  showWindowGroup(playerLead());
 }
 
 export function hidePlayer() {
@@ -847,8 +874,10 @@ function buildPlaylistBody() {
 }
 
 // Mounts the three Player windows (controls / viz / playlist) as a single
-// group. Called by main.js before initMusicPlayer wires up listeners.
-export function mountPlayerWindows() {
+// group, then re-runs the desktop layout so the trio gets its hardcoded
+// position+size (windows.js skips them on boot — they don't exist yet
+// because the player is lazy).
+export async function mountPlayerWindows() {
   mountApp({
     title: 'Player',
     minId: 'dock-player',
@@ -874,14 +903,14 @@ export function mountPlayerWindows() {
     group: 'player',
     body: buildPlaylistBody,
   });
+  const { layoutWindows } = await import('../../windows.js');
+  layoutWindows();
 }
 
-// Right-click anywhere in the Player trio brings up a small context menu
-// for picking the MIDI backend. Selection is persisted in localStorage and
-// applied via a reload (backend init pulls in CDN scripts + the SoundFont,
-// so hot-swapping mid-session isn't worth the complexity).
-export function initMusicPlayer(backendInstance) {
-  backend = backendInstance;
+// Wire up the player's UI listeners. Called exactly once on first mount.
+// Backend doesn't need to exist yet — playerPlay lazily creates it on
+// first press.
+export function initMusicPlayer() {
   populatePlaylist();
   const viz = document.getElementById('player-viz');
   if (viz) {

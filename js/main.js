@@ -11,32 +11,21 @@ import './components/cb-dock-icon.js';
 import { renderAll } from './render.js';
 import { initWindows } from './windows.js';
 import { initDock, minimizeWindow } from './dock.js';
-import { initMusicPlayer, mountPlayerWindows, playerPlay, playerPause, playerStop, playerToggleViz, swapBackend } from './apps/player/index.js';
 import { initTimeline } from './apps/timeline/index.js';
-import { createBackend } from './apps/player/backend.js';
 import { initBackendMenu } from './apps/player/menu.js';
 import { initDesktopMenu } from './desktop-menu.js';
 import { initWindowShortcuts } from './window-shortcuts.js';
 import { initScramble } from './apps/scramble/index.js';
-import { initCalculator } from './apps/calculator/index.js';
-import { initNotes } from './apps/notes/index.js';
 import { initShellApps } from './shell-apps.js';
 
-// Backend selection: defaults to the hardcoded value below but can be
-// overridden at runtime via the Player's right-click context menu (which
-// stores the choice in localStorage and reloads).
-const BACKEND = localStorage.getItem('cb-backend') || 'fluidsynth';
-
-// Mount every app's window(s) FIRST. App modules own their own markup now —
-// nothing lives in index.html besides the desktop chrome. After this, the
-// renderers + initWindows / initDock can find the windows they expect.
+// Mount the dock's permanent shells (About / Contact / Work / Projects /
+// Timeline) — these are eager because their dock icons need to exist at
+// boot. Everything else (Player, Calculator, Notes, all wallpapers) is
+// in app-registry.js and lazy-imports on first launch.
 initShellApps();
-mountPlayerWindows();
-initCalculator();
-initNotes();
 
-// Populate the data-driven window bodies (About, Contact, Work, Projects,
-// Timeline). Their shells were just mounted above; this fills them.
+// Populate the data-driven window bodies. Their shells were just mounted
+// above; this fills them.
 renderAll();
 
 // Auto-set window title from inner card-title text for any grid-highlight
@@ -70,8 +59,6 @@ window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () 
 initWindows();
 initDock();
 initTimeline();
-const backend = await createBackend(BACKEND);
-initMusicPlayer(backend);
 initBackendMenu();
 initDesktopMenu();
 initWindowShortcuts();
@@ -97,11 +84,3 @@ document.querySelectorAll('.file-tile-img').forEach(img => {
 // cb-close needs a way to invoke the minimize animation that lives in dock.js;
 // expose via window to avoid a circular import from the component class.
 window.minimizeWindow = minimizeWindow;
-
-// Backend menu still hot-swaps via the global hook (called from menu.js).
-window.__cbSwapBackend = swapBackend;
-// Kept on the window for one-off devtools tinkering / future onclick work.
-window.playerPlay = playerPlay;
-window.playerPause = playerPause;
-window.playerStop = playerStop;
-window.playerToggleViz = playerToggleViz;

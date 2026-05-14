@@ -1,147 +1,32 @@
-// Right-click context menu on the desktop. Lists toys grouped into apps
-// (windowed, no mutual exclusion) and live wallpapers (full-desktop
-// effects/games, mutually exclusive with each other). Each item shows a
-// checkmark when active. New entries: add to APPS or WALLPAPERS below.
+// Right-click context menu on the desktop. Lists everything in
+// js/app-registry.js, grouped by kind. Apps are dynamic-imported on
+// first launch — no app code is loaded at boot beyond what main.js needs.
+// Adding a new toy is a one-line entry in app-registry.js.
 
-import { startSnake, stopSnake, isSnakeActive } from './apps/snake/index.js';
-import { startMatrix, stopMatrix, isMatrixActive } from './apps/matrix/index.js';
-import { startConway, stopConway, isConwayActive } from './apps/conway/index.js';
-import { startSnow, stopSnow, isSnowActive } from './apps/snow/index.js';
-import { startSonar, stopSonar, isSonarActive } from './apps/sonar/index.js';
-import { startArkanoid, stopArkanoid, isArkanoidActive } from './apps/arkanoid/index.js';
-import { startChomp, stopChomp, isChompActive } from './apps/chomp/index.js';
-import { startInvaders, stopInvaders, isInvadersActive } from './apps/invaders/index.js';
-import { showPlayer, hidePlayer, isPlayerVisible } from './apps/player/index.js';
-import { showCalculator, hideCalculator, isCalculatorVisible } from './apps/calculator/index.js';
-import { showNotes, hideNotes, isNotesVisible } from './apps/notes/index.js';
-import { startMines, stopMines, isMinesActive } from './apps/mines/index.js';
-import { startTuring, stopTuring, isTuringActive } from './apps/turing/index.js';
-import { startMandelbrot, stopMandelbrot, isMandelbrotActive } from './apps/mandelbrot/index.js';
+import { APPS, isAppActive, launchApp } from './app-registry.js';
 import { wireContextMenuKeyboard } from './context-menu-keyboard.js';
 
 const DESKTOP_GUARD = 'cb-window, cb-dock, cb-dock-icon, a, button, input, textarea, select, label, #content > h1';
-
-const APPS = [
-  {
-    id: 'player',
-    label: 'Player',
-    isActive: isPlayerVisible,
-    run: () => { isPlayerVisible() ? hidePlayer() : showPlayer(); },
-  },
-  {
-    id: 'calculator',
-    label: 'Calculator',
-    isActive: isCalculatorVisible,
-    run: () => { isCalculatorVisible() ? hideCalculator() : showCalculator(); },
-  },
-  {
-    id: 'notes',
-    label: 'Notes',
-    isActive: isNotesVisible,
-    run: () => { isNotesVisible() ? hideNotes() : showNotes(); },
-  },
-];
-
-// Wallpaper run methods are toggles: clicking the active one turns it
-// off. Starting one stops the others (mutual exclusion).
-const WALLPAPERS = [
-  {
-    id: 'snake',
-    label: 'Snake',
-    isActive: isSnakeActive,
-    stop: stopSnake,
-    run: (x, y) => { stopOtherWallpapers('snake'); startSnake(x, y); },
-  },
-  {
-    id: 'matrix',
-    label: 'Matrix',
-    isActive: isMatrixActive,
-    stop: stopMatrix,
-    run: () => { stopOtherWallpapers('matrix'); startMatrix(); },
-  },
-  {
-    id: 'conway',
-    label: 'Conway',
-    isActive: isConwayActive,
-    stop: stopConway,
-    run: () => { stopOtherWallpapers('conway'); startConway(); },
-  },
-  {
-    id: 'snow',
-    label: 'Snow',
-    isActive: isSnowActive,
-    stop: stopSnow,
-    run: () => { stopOtherWallpapers('snow'); startSnow(); },
-  },
-  {
-    id: 'sonar',
-    label: 'Sonar',
-    isActive: isSonarActive,
-    stop: stopSonar,
-    run: () => { stopOtherWallpapers('sonar'); startSonar(); },
-  },
-  {
-    id: 'arkanoid',
-    label: 'Arkanoid',
-    isActive: isArkanoidActive,
-    stop: stopArkanoid,
-    run: () => { stopOtherWallpapers('arkanoid'); startArkanoid(); },
-  },
-  {
-    id: 'chomp',
-    label: 'Chomp',
-    isActive: isChompActive,
-    stop: stopChomp,
-    run: () => { stopOtherWallpapers('chomp'); startChomp(); },
-  },
-  {
-    id: 'invaders',
-    label: 'Invaders',
-    isActive: isInvadersActive,
-    stop: stopInvaders,
-    run: () => { stopOtherWallpapers('invaders'); startInvaders(); },
-  },
-  {
-    id: 'mines',
-    label: 'Mines',
-    isActive: isMinesActive,
-    stop: stopMines,
-    run: () => { stopOtherWallpapers('mines'); startMines(); },
-  },
-  {
-    id: 'turing',
-    label: 'Turing',
-    isActive: isTuringActive,
-    stop: stopTuring,
-    run: () => { stopOtherWallpapers('turing'); startTuring(); },
-  },
-  {
-    id: 'mandelbrot',
-    label: 'Mandelbrot',
-    isActive: isMandelbrotActive,
-    stop: stopMandelbrot,
-    run: () => { stopOtherWallpapers('mandelbrot'); startMandelbrot(); },
-  },
-];
-
-const SECTIONS = [
-  { header: 'APPS',            items: APPS },
-  { header: 'LIVE WALLPAPERS', items: WALLPAPERS },
-];
-
-function stopOtherWallpapers(keepId) {
-  for (const w of WALLPAPERS) {
-    if (w.id !== keepId && w.isActive()) w.stop();
-  }
-}
-
-function dispatchItem(item, x, y) {
-  // Wallpapers toggle off when re-picked. Apps just run.
-  if (WALLPAPERS.includes(item) && item.isActive()) { item.stop(); return; }
-  item.run(x, y);
-}
-
 const MENU_ID = 'desktop-context-menu';
+
+const SECTION_LABELS = {
+  windowed:  'APPS',
+  wallpaper: 'LIVE WALLPAPERS',
+};
+
+function sectionsFromRegistry() {
+  // Group registry entries by kind, sorted alphabetically within each group.
+  const byKind = { windowed: [], wallpaper: [] };
+  for (const [id, entry] of Object.entries(APPS)) {
+    byKind[entry.kind]?.push({ id, label: entry.label });
+  }
+  const sections = [];
+  for (const kind of ['windowed', 'wallpaper']) {
+    byKind[kind].sort((a, b) => a.label.localeCompare(b.label));
+    sections.push({ header: SECTION_LABELS[kind], items: byKind[kind] });
+  }
+  return sections;
+}
 
 export function initDesktopMenu() {
   document.addEventListener('contextmenu', (e) => {
@@ -167,27 +52,33 @@ function openMenu(x, y) {
   menu.className = 'cb-context-menu';
 
   const kbItems = [];
-  for (const section of SECTIONS) {
+  for (const section of sectionsFromRegistry()) {
     const header = document.createElement('div');
     header.className = 'cb-context-menu-header';
     header.textContent = section.header;
     menu.appendChild(header);
 
-    const sorted = [...section.items].sort((a, b) => a.label.localeCompare(b.label));
-    for (const item of sorted) {
+    for (const item of section.items) {
       const el = document.createElement('div');
       el.className = 'cb-context-menu-item';
-      if (item.isActive()) el.classList.add('is-current');
+      if (isAppActive(item.id)) el.classList.add('is-current');
       el.textContent = item.label;
       // Fire on pointerdown to win the race with the outside-click closer.
       el.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         e.stopPropagation();
         closeMenu();
-        dispatchItem(item, x, y);
+        // launchApp handles toggle (windowed) and mutual-exclusion
+        // (wallpapers). Snake takes click coords; everything else ignores
+        // them, so we always pass them.
+        launchApp(item.id, x, y);
       });
       menu.appendChild(el);
-      kbItems.push({ el, label: item.label, activate: () => dispatchItem(item, x, y) });
+      kbItems.push({
+        el,
+        label: item.label,
+        activate: () => launchApp(item.id, x, y),
+      });
     }
   }
 

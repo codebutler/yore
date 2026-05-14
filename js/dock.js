@@ -2,11 +2,26 @@
 // <cb-window> into and out of its <cb-dock-icon>.
 
 import { activateWindow, focusPrevious, removeFromActiveStack, notifyWindowDeactivated } from './components/cb-window.js';
-import { playerPause, stopVizLoop, isPlayerPlaying } from './apps/player/index.js';
 import { clearHoverIf } from './canvas-grid.js';
 
 const FADE_MS = 150;
 const SHRINK_MS = 300;
+
+// Apps can subscribe to "I'm being minimized / hidden" so they can pause
+// audio, stop rAF loops, etc. without dock.js needing to know about them.
+// The player uses this; nothing else does yet. Lets us keep dock.js free
+// of static dependencies on app modules — the dependency now flows the
+// other direction (apps register with the dock when they boot).
+const minimizeHooks = new Set();
+export function onBeforeMinimize(fn) {
+  minimizeHooks.add(fn);
+  return () => minimizeHooks.delete(fn);
+}
+function fireBeforeMinimize(win) {
+  for (const fn of minimizeHooks) {
+    try { fn(win); } catch (e) { console.error('[dock] minimize hook threw:', e); }
+  }
+}
 
 // Elements inside the window that fade in/out during the animation. The
 // `cb-body` includes the bulk of the contents; titlebar children animate
@@ -70,13 +85,9 @@ export function minimizeWindow(winOrBtn) {
   // is launched from the desktop toys menu and has no dock entry.
   if (!icon) { hideWindowGroup(win); return; }
 
-  // Any window in the Player group, not just the lead, should stop the
-  // viz loop on minimize — otherwise rAF keeps drawing into a hidden
-  // canvas and pins CPU.
-  if (win.getAttribute('group') === 'player') {
-    if (isPlayerPlaying()) playerPause();
-    stopVizLoop();
-  }
+  // Apps that need to pause work on minimize register a hook (see
+  // onBeforeMinimize). Player uses this to stop its viz rAF + pause audio.
+  fireBeforeMinimize(win);
 
   // Briefly show the icon (no transition) so we can measure where each
   // window needs to fly to. The icon then goes back to its "morphing"
@@ -183,11 +194,7 @@ export function showWindowGroup(lead) {
 
 export function hideWindowGroup(win) {
   const members = clusterMembers(win);
-  // Same audio/viz shutdown the dock minimize path runs for the player.
-  if (win.getAttribute('group') === 'player') {
-    if (isPlayerPlaying()) playerPause();
-    stopVizLoop();
-  }
+  fireBeforeMinimize(win);
   for (const m of members) {
     if (m._hideTimer) { clearTimeout(m._hideTimer); m._hideTimer = null; }
     m.classList.remove('visible');

@@ -12,6 +12,43 @@ import { pushHandler } from '../keyboard.js';
 
 const SETTLE_MS = 200;
 
+// How much of the titlebar must remain horizontally visible so the user
+// can always grab it again. Vertically the entire titlebar must stay in
+// the viewport — there's no point keeping a window if its drag handle
+// can't be reached.
+const MIN_TITLEBAR_VIS_X = 80;
+
+// Clamp a window's { left, top } so its titlebar remains grabbable.
+// Returns the clamped pair without mutating the DOM.
+function clampWindowXY(win, left, top) {
+  const titlebar = win.querySelector('cb-titlebar');
+  const titlebarH = (titlebar && titlebar.offsetHeight) || 30;
+  const winW = win.offsetWidth || 200;
+  const minL = -(winW - MIN_TITLEBAR_VIS_X);
+  const maxL = window.innerWidth - MIN_TITLEBAR_VIS_X;
+  const minT = 0;
+  const maxT = window.innerHeight - titlebarH;
+  return {
+    left: Math.max(minL, Math.min(maxL, left)),
+    top:  Math.max(minT, Math.min(maxT, top)),
+  };
+}
+
+// On viewport resize, snap any non-minimized window whose titlebar is
+// now off-screen back into the visible area.
+function clampAllWindowsToViewport() {
+  for (const win of document.querySelectorAll('cb-window:not(.minimized)')) {
+    const L = parseFloat(win.style.left);
+    const T = parseFloat(win.style.top);
+    if (Number.isNaN(L) || Number.isNaN(T)) continue; // not yet positioned
+    const { left, top } = clampWindowXY(win, L, T);
+    if (left !== L) win.style.left = left + 'px';
+    if (top !== T)  win.style.top  = top  + 'px';
+  }
+}
+
+window.addEventListener('resize', clampAllWindowsToViewport);
+
 let topZ = 10;
 let activeStack = [];
 
@@ -305,12 +342,18 @@ class CbWindow extends HTMLElement {
         const dy = ev.clientY - startY;
         const rawL = leadStart.left + dx;
         const rawT = leadStart.top + dy;
-        const snapL = Math.round(rawL / CELL) * CELL;
-        const snapT = Math.round(rawT / CELL) * CELL;
+        // Clamp before snapping so the titlebar can't be dragged off-
+        // screen. The chain follows the lead's delta, so clamping the
+        // lead clamps the whole cluster.
+        const { left: cL, top: cT } = clampWindowXY(this, rawL, rawT);
+        const snapL = Math.round(cL / CELL) * CELL;
+        const snapT = Math.round(cT / CELL) * CELL;
         const snapDx = snapL - leadStart.left;
         const snapDy = snapT - leadStart.top;
-        const dL = rawL - snapL;
-        const dT = rawT - snapT;
+        // Sub-cell elastic — capped to [-half, half] so dragging past
+        // the clamp limit doesn't fling the visual window via transform.
+        const dL = Math.max(-half, Math.min(half, rawL - snapL));
+        const dT = Math.max(-half, Math.min(half, rawT - snapT));
         const offX = dL * Math.abs(dL) / half;
         const offY = dT * Math.abs(dT) / half;
         for (const s of starts) {

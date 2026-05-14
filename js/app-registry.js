@@ -104,6 +104,14 @@ export const APPS = {
     hide:      (m) => m.hideNotes(),
     isVisible: (m) => m.isNotesVisible(),
   },
+  'saver-config': {
+    label: 'Saver…',
+    kind: 'windowed',
+    module: () => import('./apps/saver-config/index.js'),
+    show:      (m) => m.showSaverConfig(),
+    hide:      (m) => m.hideSaverConfig(),
+    isVisible: (m) => m.isSaverConfigVisible(),
+  },
 
   // ── Wallpapers ───────────────────────────────────────────────────────
   snake: {

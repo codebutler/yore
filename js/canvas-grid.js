@@ -80,6 +80,20 @@ function draw(now) {
   const c = t();
   const oY = -(window.scrollY % CELL);
 
+  if (saverMode) {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, W, H);
+    const dt = lastDrawTime ? (now - lastDrawTime) / 1000 : 0.016;
+    lastDrawTime = now;
+    if (layers.length) {
+      for (const layer of layers) {
+        layer({ ctx, theme: c, now, dt, W, H, CELL, oY, cols, rows });
+      }
+    }
+    requestAnimationFrame(draw);
+    return;
+  }
+
   ctx.fillStyle = c.bg;
   ctx.fillRect(0, 0, W, H);
 
@@ -467,6 +481,17 @@ export function registerLayer(fn) {
   layers.push(fn);
   return () => { layers = layers.filter((l) => l !== fn); };
 }
+
+// Saver mode flips two things in draw():
+//   1. background fills solid black instead of theme.bg
+//   2. every non-saver pass (trail / hover / grid lines / pulses /
+//      crosshair / label) is skipped, leaving only registered layers
+// The CSS z-index lift of #grid above page content is handled
+// separately by the orchestrator via `body.saver-active`.
+let saverMode = false;
+export function enterSaverMode() { saverMode = true; }
+export function exitSaverMode()  { saverMode = false; }
+export function isSaverMode()    { return saverMode; }
 
 let prevCol = -1, prevRow = -1;
 

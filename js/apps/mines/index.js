@@ -336,7 +336,7 @@ function render() {
         if (cell.mine) {
           ctx.fillStyle = (idx(c, r) === state.losingIdx) ? mineHitFill : unrevealedFill;
           ctx.fillRect(x, y, GCELL, GCELL);
-          drawGlyph(x + GCELL / 2, y + GCELL / 2, '💣', textColor, 22);
+          drawPixelBomb(x + GCELL / 2, y + GCELL / 2, 22, textColor);
         } else {
           ctx.fillStyle = revealedFill;
           ctx.fillRect(x, y, GCELL, GCELL);
@@ -350,7 +350,7 @@ function render() {
         ctx.strokeStyle = unrevealedStroke;
         ctx.strokeRect(x + 0.5, y + 0.5, GCELL - 1, GCELL - 1);
         if (cell.flagged) {
-          drawGlyph(x + GCELL / 2, y + GCELL / 2, '⚑', flagColor, 22, true);
+          drawPixelFlag(x + GCELL / 2, y + GCELL / 2, 22, flagColor);
         }
       }
     }
@@ -392,6 +392,50 @@ function drawGlyph(cx, cy, text, color, sizePx, bold) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(text, cx, cy);
+}
+
+// Pixel-art bomb in Pixelarticons style. Same shape as img/icons/bomb.svg.
+// Drawn directly to canvas (vs. fetched+rasterized) because every glyph
+// in mines is recoloured per-theme and per-mine, and the SVG would have
+// to be re-rasterized for each color combination.
+function drawPixelBomb(cx, cy, size, color) {
+  ctx.fillStyle = color;
+  const s = size / 24;
+  const x0 = cx - size / 2;
+  const y0 = cy - size / 2;
+  const px = (x, y, w, h) => ctx.fillRect(x0 + x * s, y0 + y * s, w * s, h * s);
+  // Body outline (chamfered round)
+  px(8, 8, 8, 2);
+  px(8, 18, 8, 2);
+  px(6, 10, 2, 8);
+  px(16, 10, 2, 8);
+  // Body fill
+  px(8, 10, 8, 8);
+  // Fuse going up-right
+  px(13, 6, 2, 2);
+  px(14, 4, 2, 2);
+  px(16, 2, 2, 2);
+  // Spark
+  px(18, 0, 2, 2);
+}
+
+// Pixel-art flag matching img/icons/flag.svg.
+function drawPixelFlag(cx, cy, size, color) {
+  ctx.fillStyle = color;
+  const s = size / 24;
+  const x0 = cx - size / 2;
+  const y0 = cy - size / 2;
+  const px = (x, y, w, h) => ctx.fillRect(x0 + x * s, y0 + y * s, w * s, h * s);
+  // Pole
+  px(4, 2, 2, 20);
+  // Flag top edge
+  px(4, 4, 16, 2);
+  // Diagonal step + indent
+  px(16, 6, 2, 2);
+  px(14, 8, 2, 2);
+  px(16, 10, 2, 2);
+  // Bottom edge
+  px(4, 12, 16, 2);
 }
 
 function loop() {

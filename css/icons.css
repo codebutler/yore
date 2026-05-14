@@ -14,6 +14,12 @@
   flex: 0 0 auto;
 }
 
+/* Sized variant used outside text contexts (action bars, big buttons). */
+.px-icon-lg {
+  width: 22px;
+  height: 22px;
+}
+
 /* Media controls */
 .px-play          { --icon: url(../img/icons/play.svg); }
 .px-pause         { --icon: url(../img/icons/pause.svg); }
@@ -34,5 +40,27 @@
 
 /* Chat / rooms */
 .px-crown         { --icon: url(../img/icons/crown.svg); }
+.px-shield        { --icon: url(../img/icons/shield.svg); }
 .px-lock          { --icon: url(../img/icons/lock.svg); }
 .px-hash          { --icon: url(../img/icons/hash.svg); }
+
+/* DM action bar */
+.px-zap           { --icon: url(../img/icons/zap.svg); }
+.px-cancel        { --icon: url(../img/icons/cancel.svg); }
+.px-user-plus     { --icon: url(../img/icons/user-plus.svg); }
+.px-info-box      { --icon: url(../img/icons/info-box.svg); }
+.px-send          { --icon: url(../img/icons/send.svg); }
+
+/* Navigation / disclosure */
+.px-chevron-down  { --icon: url(../img/icons/chevron-down.svg); }
+.px-chevron-right { --icon: url(../img/icons/chevron-right.svg); }
+
+/* Generic icons used by cb-icon's mask path (and elsewhere) */
+.px-mail          { --icon: url(../img/icons/mail.svg); }
+.px-archive       { --icon: url(../img/icons/archive.svg); }
+.px-arrow-left    { --icon: url(../img/icons/arrow-left.svg); }
+.px-file-text     { --icon: url(../img/icons/file-text.svg); }
+.px-megaphone     { --icon: url(../img/icons/megaphone.svg); }
+.px-trophy        { --icon: url(../img/icons/trophy.svg); }
+.px-bomb          { --icon: url(../img/icons/bomb.svg); }
+.px-flag          { --icon: url(../img/icons/flag.svg); }

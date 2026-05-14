@@ -30,13 +30,25 @@ class CbIcon extends HTMLElement {
     const name = this.getAttribute('name');
     if (!name || !ICONS[name]) return;
 
+    // Entries are either a path-data string (legacy 16×16 brand glyphs)
+    // or an object { vb, path } when the icon has a different intrinsic
+    // viewBox (Pixelarticons paths are 24×24).
+    const entry = ICONS[name];
+    const isObj = typeof entry === 'object';
+    const viewBox = isObj ? entry.vb : '0 0 16 16';
+    const pathSrc = isObj ? entry.path : entry;
+
     const variant = this.getAttribute('variant') || 'tile';
     const cls = variant === 'card' ? 'card-icon mono' : 'file-tile-img';
 
     const svg = document.createElementNS(SVG_NS, 'svg');
     svg.setAttribute('class', cls);
-    svg.setAttribute('viewBox', '0 0 16 16');
-    parsePathChildren(ICONS[name], svg);
+    svg.setAttribute('viewBox', viewBox);
+    // Pixelarticons paths omit a per-path `fill` and rely on the root
+    // SVG `fill="currentColor"`. Set it here so both legacy and
+    // Pixelarticons entries paint with the surrounding text color.
+    svg.setAttribute('fill', 'currentColor');
+    parsePathChildren(pathSrc, svg);
     this.appendChild(svg);
   }
 }

@@ -40,15 +40,23 @@ const ZOOM_FACTOR = 0.25;       // each click multiplies halfW by this (zoom in)
 const HALFW_MIN = 1e-7;         // floor before float precision artifacts overwhelm the fractal
 const HALFW_MAX = 2.5;
 
+const DRAG_THRESHOLD_PX = 4;    // pointer movement below this counts as a click, above counts as a drag-pan
+
+import { pushHandler, isTextInput } from '../../keyboard.js';
+
 let active = false;
+let paused = false;
 let canvas = null;
 let ctx = null;
 let imageData = null;
 let rafId = null;
-let onKey = null;
-let onClick = null;
+let unregisterKey = null;
+let onMouseDown = null;
+let onMouseMove = null;
+let onMouseUp = null;
 let onContext = null;
 let onResize = null;
+let drag = null;                // { startX, startY, startCx, startCy, moved } while a left-button drag is in progress
 
 let cols = 0, rows = 0;
 let iterBuf = null;             // Float32Array; smooth iteration count per cell (-1 if in set)
@@ -295,51 +303,101 @@ function zoomAt(clientX, clientY, factor) {
 
 function loop() {
   if (!active) return;
+  // Mask updates always run so windows passing over the wallpaper still
+  // fade in/out cleanly. Camera + field computation stop on pause —
+  // render keeps painting the frozen field.
   updateMask();
-  advanceCamera();
-  computeField();
+  if (!paused) {
+    advanceCamera();
+    computeField();
+  }
   render();
   rafId = requestAnimationFrame(loop);
 }
 
 function attach() {
-  onKey = (e) => {
-    if (e.key === 'Escape') { e.preventDefault(); stopMandelbrot(); return; }
-    const t = e.target;
-    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
-    if (e.key === 'r' || e.key === 'R') {
-      e.preventDefault();
-      target = { ...OVERVIEW };
-    }
-  };
-  // Capture-phase so we beat the desktop context-menu handler. Clicks
-  // that land under a window pass through unchanged.
-  onClick = (e) => {
+  unregisterKey = pushHandler('mandelbrot', (e) => {
+    if (e.key === 'Escape') { stopMandelbrot(); return true; }
+    if (isTextInput(e)) return false;
+    if (e.key === ' ') { paused = !paused; return true; }
+    if (e.key === 'r' || e.key === 'R') { target = { ...OVERVIEW }; return true; }
+    return false;
+  });
+  // Mouse-event-based drag-vs-click discrimination: a release after
+  // movement > DRAG_THRESHOLD_PX is a pan; otherwise it's a zoom-in
+  // click. Mouse events (rather than pointer events) avoid quirks
+  // where preventDefault on pointerdown silently cancels the gesture
+  // in some browsers. All listeners are capture-phase so we beat the
+  // desktop context-menu handler. Mousedowns landing on a window pass
+  // through (we check the mask at start) so window dragging still works.
+  onMouseDown = (e) => {
     if (e.button !== 0) return;
     if (isMaskedAtClient(e.clientX, e.clientY)) return;
-    e.preventDefault();
-    e.stopPropagation();
-    zoomAt(e.clientX, e.clientY, ZOOM_FACTOR);
+    // Defer preventDefault until we KNOW it's a drag — otherwise we'd
+    // suppress text-selection on every click of empty desktop, which
+    // also blocks the synthetic-click path.
+    drag = {
+      startX: e.clientX, startY: e.clientY,
+      startCx: cam.cx,   startCy: cam.cy,
+      moved: false,
+    };
+  };
+  onMouseMove = (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+    if (!drag.moved && Math.abs(dx) + Math.abs(dy) > DRAG_THRESHOLD_PX) {
+      drag.moved = true;
+    }
+    if (!drag.moved) return;
+    e.preventDefault();   // suppress text-selection while panning
+    // Pixel-to-complex conversion: dragging right pulls the world right,
+    // which means the camera moves left (cx decreases). cols × SIM_SCALE
+    // ≈ viewport width; same for rows × SIM_SCALE.
+    const aspect = rows / cols;
+    const halfH = cam.halfW * aspect;
+    const dcx = -dx * (2 * cam.halfW) / (cols * SIM_SCALE);
+    const dcy = -dy * (2 * halfH)     / (rows * SIM_SCALE);
+    // Snap both cam and target during a drag so the view tracks the
+    // cursor 1:1 with no easing — it should feel like a physical map,
+    // not a chase.
+    cam.cx = target.cx = drag.startCx + dcx;
+    cam.cy = target.cy = drag.startCy + dcy;
+  };
+  onMouseUp = (e) => {
+    if (!drag) return;
+    const wasClick = !drag.moved;
+    drag = null;
+    if (wasClick) {
+      e.preventDefault();
+      e.stopPropagation();
+      zoomAt(e.clientX, e.clientY, ZOOM_FACTOR);
+    }
   };
   onContext = (e) => {
     if (isMaskedAtClient(e.clientX, e.clientY)) return;
     e.preventDefault();
     e.stopPropagation();
-    // Zoom out, but pivot around the cursor so right-click feels like
+    // Zoom out, pivoting around the cursor so right-click feels like
     // the inverse of left-click rather than a pure scale.
     zoomAt(e.clientX, e.clientY, 1 / ZOOM_FACTOR);
   };
   onResize = () => { allocate(); };
-  window.addEventListener('keydown', onKey);
-  document.addEventListener('click', onClick, true);
+  document.addEventListener('mousedown', onMouseDown, true);
+  document.addEventListener('mousemove', onMouseMove, true);
+  document.addEventListener('mouseup',   onMouseUp,   true);
   document.addEventListener('contextmenu', onContext, true);
   window.addEventListener('resize', onResize);
 }
 
 function detach() {
-  window.removeEventListener('keydown', onKey);
-  document.removeEventListener('click', onClick, true);
+  if (unregisterKey) { unregisterKey(); unregisterKey = null; }
+  document.removeEventListener('mousedown', onMouseDown, true);
+  document.removeEventListener('mousemove', onMouseMove, true);
+  document.removeEventListener('mouseup',   onMouseUp,   true);
   document.removeEventListener('contextmenu', onContext, true);
   window.removeEventListener('resize', onResize);
-  onKey = onClick = onContext = onResize = null;
+  onMouseDown = onMouseMove = onMouseUp = onContext = onResize = null;
+  drag = null;
+  paused = false;
 }

@@ -1,7 +1,9 @@
 // Saver-only visual. DVD-bouncer treatment of "/dev/codebutler" against
-// the desktop black. Registers a canvas-grid layer; positions snap to
-// the 10 px blueprint cell each frame so the motion reads as pixel art
-// rather than smooth scrolling.
+// the desktop black. Registers a canvas-grid layer. Position is rounded
+// to whole pixels each frame (sharp text, no sub-pixel blur) but NOT
+// snapped to the 10 px blueprint cell — at 80 px/s that snap caused
+// visible stutter every ~7 frames. Smooth motion wins over grid fidelity
+// here because the desktop grid is gone in saver mode anyway.
 
 import { registerLayer } from '../../canvas-grid.js';
 
@@ -45,7 +47,7 @@ export function stopBouncingLogo() {
 
 export function isBouncingLogoActive() { return active; }
 
-function draw({ ctx, dt, W, H, CELL }) {
+function draw({ ctx, dt, W, H }) {
   if (!pos) return;
 
   ctx.font = `${FONT_PX}px Workbench, "Bitcount Single Ink", "Share Tech Mono", monospace`;
@@ -65,8 +67,10 @@ function draw({ ctx, dt, W, H, CELL }) {
   if (hitH || hitV) pos.colorIdx = (pos.colorIdx + 1) % COLORS.length;
   if (hitH && hitV) flashUntil = performance.now() + FLASH_MS;
 
-  const sx = Math.round(pos.x / CELL) * CELL;
-  const sy = Math.round(pos.y / CELL) * CELL;
+  // Round to whole pixels (crisp text) but don't snap to the 10 px
+  // CELL — that snap caused visible stutter at this speed.
+  const sx = Math.round(pos.x);
+  const sy = Math.round(pos.y);
 
   const c = COLORS[pos.colorIdx];
   ctx.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`;

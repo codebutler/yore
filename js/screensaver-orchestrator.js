@@ -78,6 +78,20 @@ let state = {
 let backdrop = null;
 let lock = null;              // { root, input, rejectEl } — built lazily
 let lockVisible = false;
+
+// Listeners notified when the saver activates / dismisses. Used by the
+// chat app to flip presence to Away while the saver is running.
+const stateListeners = new Set();
+export function onScreensaverChange(fn) {
+  stateListeners.add(fn);
+  return () => stateListeners.delete(fn);
+}
+function fireScreensaverChange(active) {
+  for (const fn of stateListeners) {
+    try { fn(active); } catch (e) { console.error('[screensaver] listener:', e); }
+  }
+}
+export function isSaverActive() { return state.active; }
 let lockReHideTimer = null;
 let rejectionCount = 0;
 const LOCK_REHIDE_MS = 30000; // hide lock prompt after 30 s of further idle
@@ -322,6 +336,7 @@ async function activate(targetId, { isPreview = false } = {}) {
   ensureBackdrop();
   enterSaverMode();
   document.body.classList.add('saver-active');
+  fireScreensaverChange(true);
 
   // ESC always dismisses directly. Other keys reveal the lock prompt
   // and fall through so the first character lands in the input.
@@ -353,6 +368,7 @@ function dismiss() {
   state.activeId = null;
   state.isPreview = false;
   state.movedSincePicked = 0;
+  fireScreensaverChange(false);
 
   if (wasPreview) {
     // Reopen the saver config window. Lazy import to avoid a hard
@@ -456,5 +472,3 @@ export function previewSaver(id) {
   if (state.active) return;
   activate(id, { isPreview: true });
 }
-
-export function isSaverActive() { return state.active; }

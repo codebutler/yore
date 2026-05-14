@@ -1,0 +1,50 @@
+/* Sticky notes — yellow paper tint to read as a "Stickies" surface even
+   inside the blueprint frame. Single textarea, fills the window body. */
+
+.notes-body {
+  padding: 0;
+  width: 280px;
+  height: 320px;
+  box-sizing: border-box;
+  display: flex;
+}
+
+.notes-text {
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  outline: 0;
+  resize: none;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  font-family: 'VT323', 'Geist Mono', monospace;
+  font-size: 16px;
+  line-height: 1.35;
+  background: #fff8c4;
+  color: #4a3b00;
+  /* Faint ruled lines for the sticky-pad feel. */
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(1.35em - 1px),
+    rgba(120, 90, 0, 0.12) calc(1.35em - 1px),
+    rgba(120, 90, 0, 0.12) 1.35em
+  );
+}
+.notes-text::selection { background: rgba(120, 90, 0, 0.25); }
+
+@media (prefers-color-scheme: dark) {
+  .notes-text {
+    background: #3a3416;
+    color: #f0e29a;
+    background-image: repeating-linear-gradient(
+      to bottom,
+      transparent 0,
+      transparent calc(1.35em - 1px),
+      rgba(255, 230, 140, 0.10) calc(1.35em - 1px),
+      rgba(255, 230, 140, 0.10) 1.35em
+    );
+  }
+  .notes-text::selection { background: rgba(255, 230, 140, 0.25); }
+}

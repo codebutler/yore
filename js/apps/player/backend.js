@@ -36,5 +36,9 @@ export async function createBackend(name) {
     const { SoundfontBackend } = await import('./backend-soundfont.js');
     return new SoundfontBackend();
   }
+  if (name === 'hybrid') {
+    const { HybridBackend } = await import('./backend-hybrid.js');
+    return new HybridBackend();
+  }
   throw new Error('Unknown backend: ' + name);
 }

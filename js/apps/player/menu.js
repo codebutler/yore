@@ -3,6 +3,8 @@
 // #player-settings gear button, opens a small menu, and on selection
 // writes localStorage and reloads the page so main.js re-reads the choice.
 
+import { wireContextMenuKeyboard } from '../../context-menu-keyboard.js';
+
 const TAG = '[backend-menu]';
 const debug = (typeof localStorage !== 'undefined') && localStorage.getItem('cb-menu-debug') !== '0';
 const log = (...args) => { if (debug) console.log(TAG, ...args); };
@@ -10,18 +12,22 @@ const log = (...args) => { if (debug) console.log(TAG, ...args); };
 const OPTIONS = [
   { key: 'fluidsynth:GeneralUser-GS', backend: 'fluidsynth', sf: 'soundfonts/GeneralUser-GS.sf2', label: 'FluidSynth · GeneralUser GS' },
   { key: 'fluidsynth:Meowsic-Cat',    backend: 'fluidsynth', sf: 'soundfonts/Meowsic-Cat.sf2',    label: 'FluidSynth · Meowsic Cat 🐱' },
+  { key: 'hybrid',                    backend: 'hybrid',     sf: null,                            label: 'FluidSynth · Hybrid Cat Vocals 🐱🎤' },
   { key: 'soundfont',                 backend: 'soundfont',  sf: null,                            label: 'Soundfont · MIDI.js / FluidR3 GM' },
 ];
 
 function currentKey() {
   const b = localStorage.getItem('cb-backend') || 'fluidsynth';
   const sf = localStorage.getItem('cb-soundfont') || '';
-  if (b === 'fluidsynth' && sf.indexOf('Meowsic') >= 0) return 'fluidsynth:Meowsic-Cat';
-  if (b === 'fluidsynth') return 'fluidsynth:GeneralUser-GS';
-  return 'soundfont';
+  if (b === 'hybrid') return 'hybrid';
+  if (b === 'soundfont') return 'soundfont';
+  if (sf.indexOf('Meowsic') >= 0) return 'fluidsynth:Meowsic-Cat';
+  return 'fluidsynth:GeneralUser-GS';
 }
 
+let activeUnregister = null;
 function closeMenu() {
+  if (activeUnregister) { activeUnregister(); activeUnregister = null; }
   const m = document.getElementById('player-context-menu');
   if (m) { log('closeMenu'); m.remove(); }
 }
@@ -63,6 +69,7 @@ function openMenu(x, y) {
 
   const cur = currentKey();
   log('current key', cur);
+  const kbItems = [];
   OPTIONS.forEach((opt) => {
     const item = document.createElement('div');
     item.className = 'cb-context-menu-item' + (opt.key === cur ? ' is-current' : '');
@@ -75,9 +82,11 @@ function openMenu(x, y) {
       applySelection(opt);
     });
     menu.appendChild(item);
+    kbItems.push({ el: item, label: opt.label, activate: () => applySelection(opt) });
   });
 
   document.body.appendChild(menu);
+  activeUnregister = wireContextMenuKeyboard(menu, kbItems, closeMenu);
   log('menu mounted with', OPTIONS.length, 'items');
 
   // Close on the next pointerdown OUTSIDE the menu. Inside-the-menu

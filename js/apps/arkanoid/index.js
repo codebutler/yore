@@ -25,6 +25,8 @@ const PADDLE_MAX_ANGLE_RAD = Math.PI / 3; // ±60° on a perfect-edge hit
 const NUDGE_PX = 20;                       // how far a window slides on a ball hit (snaps to ~2 cells)
 const EDGE_MARGIN_PX = 30;                 // minimum visible chrome to keep when nudging
 
+import { pushHandler } from '../../keyboard.js';
+
 let active = false;
 let canvas = null;
 let ctx = null;
@@ -34,7 +36,8 @@ let rafId = null;
 let lastT = 0;
 let onMove = null;
 let onDown = null;
-let onKey = null;
+let unregisterKey = null;
+let paused = false;
 
 export function startArkanoid() {
   if (active) return;
@@ -114,19 +117,20 @@ function attachListeners() {
       resetGame();
     }
   };
-  onKey = (e) => {
-    if (e.key === 'Escape') { e.preventDefault(); stopArkanoid(); }
-  };
+  unregisterKey = pushHandler('arkanoid', (e) => {
+    if (e.key === 'Escape') { stopArkanoid(); return true; }
+    if (e.key === ' ' && game) { paused = !paused; return true; }
+    return false;
+  });
   window.addEventListener('mousemove', onMove);
   window.addEventListener('mousedown', onDown);
-  window.addEventListener('keydown', onKey);
 }
 
 function detachListeners() {
   window.removeEventListener('mousemove', onMove);
   window.removeEventListener('mousedown', onDown);
-  window.removeEventListener('keydown', onKey);
-  onMove = onDown = onKey = null;
+  if (unregisterKey) { unregisterKey(); unregisterKey = null; }
+  onMove = onDown = null;
 }
 
 function getObstacles() {
@@ -193,7 +197,7 @@ function reflectOffPaddle(b, paddleX) {
 }
 
 function update(dt) {
-  if (!game || game.phase !== 'play') return;
+  if (!game || game.phase !== 'play' || paused) return;
   const W = window.innerWidth;
   const H = window.innerHeight;
   const b = game.ball;

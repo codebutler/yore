@@ -7,6 +7,7 @@
 // the playfield.
 
 import { CELL } from '../../state.js';
+import { pushHandler } from '../../keyboard.js';
 
 const TICK_MS = 110;
 const OBSTACLE_SELECTORS = [
@@ -45,7 +46,7 @@ export function startSnake(clickX = null, clickY = null) {
     dead: false,
     paused: false,
     obstacles: new Set(),
-    onKey: null,
+    unregisterKey: null,
   };
   recomputeObstacles();
   // Spawn the snake's TAIL at the click position with its body extending
@@ -56,21 +57,19 @@ export function startSnake(clickX = null, clickY = null) {
   game.snake = [[tx + 3, ty], [tx + 2, ty], [tx + 1, ty], [tx, ty]];
   game.food = spawnFood();
 
-  game.onKey = (e) => {
-    if (e.key === 'Escape') { e.preventDefault(); endGame(); return; }
-    if (game.dead && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); endGame(); startSnake(); return; }
-    if (game.dead) return;
-    if (e.key === ' ') { e.preventDefault(); game.paused = !game.paused; draw(); return; }
-    if (game.paused) return;
+  game.unregisterKey = pushHandler('snake', (e) => {
+    if (e.key === 'Escape') { endGame(); return true; }
+    if (game.dead && (e.key === ' ' || e.key === 'Enter')) { endGame(); startSnake(); return true; }
+    if (game.dead) return false;
+    if (e.key === ' ') { game.paused = !game.paused; draw(); return true; }
+    if (game.paused) return false;
     const d = game.dir;
-    if (e.key === 'ArrowUp'    && d[1] === 0) game.nextDir = [0, -1];
-    else if (e.key === 'ArrowDown'  && d[1] === 0) game.nextDir = [0, 1];
-    else if (e.key === 'ArrowLeft'  && d[0] === 0) game.nextDir = [-1, 0];
-    else if (e.key === 'ArrowRight' && d[0] === 0) game.nextDir = [1, 0];
-    else return;
-    e.preventDefault();
-  };
-  window.addEventListener('keydown', game.onKey);
+    if (e.key === 'ArrowUp'    && d[1] === 0) { game.nextDir = [0, -1]; return true; }
+    if (e.key === 'ArrowDown'  && d[1] === 0) { game.nextDir = [0, 1];  return true; }
+    if (e.key === 'ArrowLeft'  && d[0] === 0) { game.nextDir = [-1, 0]; return true; }
+    if (e.key === 'ArrowRight' && d[0] === 0) { game.nextDir = [1, 0];  return true; }
+    return false;
+  });
 
   draw();
   game.tickId = setInterval(tick, TICK_MS);
@@ -79,7 +78,7 @@ export function startSnake(clickX = null, clickY = null) {
 function endGame() {
   if (!game) return;
   if (game.tickId) clearInterval(game.tickId);
-  if (game.onKey) window.removeEventListener('keydown', game.onKey);
+  if (game.unregisterKey) game.unregisterKey();
   if (game.canvas) game.canvas.remove();
   game = null;
 }

@@ -16,66 +16,8 @@
 <cb-dock></cb-dock>
 <div id="content">
   <h1 class="fade-in grid-highlight">/dev/codebutler</h1>
-
-  <cb-window title="About" label="ABOUT.md">
-    <div class="cb-body-inner" id="about-body"></div>
-  </cb-window>
-
-  <cb-window title="Contact" min-id="min-contact" minimized>
-    <div class="file-grid" id="contact-grid"></div>
-  </cb-window>
-
-  <cb-window title="Player" min-id="dock-player" minimized no-resize group="player" group-lead>
-    <div class="player-body player-body--controls">
-      <div class="player-now-playing" id="player-now-playing">— No file —</div>
-      <div class="player-progress" id="player-progress">
-        <div class="player-progress-fill" id="player-progress-fill"></div>
-      </div>
-      <div class="player-time"><span id="player-time-cur">0:00</span><span id="player-time-tot">0:00</span></div>
-      <div class="player-controls">
-        <button class="player-btn" id="player-play" onclick="playerPlay()" title="Play">▶</button>
-        <button class="player-btn" id="player-pause" onclick="playerPause()" title="Pause" style="display:none">❚❚</button>
-        <button class="player-btn" id="player-stop" onclick="playerStop()" title="Stop">■</button>
-        <button class="player-btn player-settings-btn" id="player-settings" title="MIDI backend">⚙</button>
-      </div>
-    </div>
-  </cb-window>
-
-  <cb-window title="Viz" min-id="dock-viz" minimized resize-y group="player">
-    <div class="player-body player-body--viz">
-      <canvas id="player-viz" class="player-viz" width="320" height="120"></canvas>
-    </div>
-  </cb-window>
-
-  <cb-window title="Playlist" min-id="dock-playlist" minimized resize-y group="player">
-    <div class="player-body player-body--playlist">
-      <ol class="player-playlist" id="player-playlist"></ol>
-    </div>
-  </cb-window>
-
-  <cb-window title="Work" min-id="min-work" minimized label="WORK" label-suffix=" / ARCHIVE">
-    <div class="file-grid grid-current" id="work-current"></div>
-    <div class="file-grid grid-archive" id="work-archive"></div>
-    <cb-statusbar id="work-status"></cb-statusbar>
-  </cb-window>
-
-  <cb-window title="Projects" min-id="min-projects" minimized label="PROJECTS" label-suffix=" / ARCHIVE">
-    <div class="file-grid grid-current" id="projects-current"></div>
-    <div class="file-grid grid-archive" id="projects-archive"></div>
-    <cb-statusbar id="projects-status"></cb-statusbar>
-  </cb-window>
-
-  <cb-window title="Timeline">
-    <cb-toolbar>
-      <button class="filter-btn active" data-filter="work">Worked</button>
-      <button class="filter-btn active" data-filter="project">Built</button>
-      <button class="filter-btn active" data-filter="post">Wrote</button>
-    </cb-toolbar>
-    <div class="cb-body-inner cb-scroll">
-      <div class="timeline" id="timeline-list"></div>
-    </div>
-    <cb-statusbar id="timeline-statusbar">15 entries</cb-statusbar>
-  </cb-window>
+  <!-- Every cb-window is mounted from JS now (see js/main.js → mountApp).
+       Apps own their markup top-to-bottom; nothing app-specific lives here. -->
 </div>
 <canvas id="grid"></canvas>
 <script type="module" src="js/main.js"></script>

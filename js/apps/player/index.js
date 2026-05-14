@@ -6,10 +6,15 @@
 // duration metadata and progress display) and the raw .mid ArrayBuffer
 // (which FluidSynth's internal SMF player consumes directly).
 
-import { ensureAudio, getAudioCtx, getMasterGain, getAnalyserFFT, getAnalyserWave } from '../../audio.js';
+import {
+  ensureAudio, getAudioCtx, getMasterGain, getAnalyserFFT, getAnalyserWave,
+  getMasterVolume, setMasterVolume, isMuted, setMuted,
+} from '../../audio.js';
 import { activateWindow } from '../../windows.js';
 import { showWindowGroup, hideWindowGroup } from '../../dock.js';
 import { createBackend } from './backend.js';
+import { isTextInput } from '../../keyboard.js';
+import { mountApp } from '../../app-mount.js';
 
 // Some MIDIs are wrapped in a RIFF/RMID container. FluidSynth's SMF
 // player expects the raw 'MThd' header, so we extract the inner MIDI
@@ -47,6 +52,11 @@ const player = {
   vizMode: 'wave',
   rafId: null,
   vizSized: false,
+  shuffle: localStorage.getItem('cb-shuffle') === '1',
+  repeatMode: localStorage.getItem('cb-repeat') || 'off', // 'off' | 'all' | 'one'
+  showRemaining: localStorage.getItem('cb-show-remaining') === '1',
+  dragging: false,
+  loadingFile: null,
 };
 
 function formatTime(seconds) {
@@ -123,7 +133,20 @@ export function populatePlaylist() {
     title.textContent = item.title;
     li.appendChild(title);
 
+    const status = document.createElement('span');
+    status.className = 'player-playlist-status';
+    li.appendChild(status);
+
     list.appendChild(li);
+  });
+}
+
+function setPlaylistLoading(file, on) {
+  player.loadingFile = on ? file : null;
+  const list = document.getElementById('player-playlist');
+  if (!list) return;
+  list.querySelectorAll('.player-playlist-item').forEach(el => {
+    el.classList.toggle('is-loading', on && el.dataset.file === file);
   });
 }
 
@@ -178,6 +201,7 @@ export async function openPlayer(item) {
   playerStop();
   player.currentItem = item;
   highlightPlaylistItem(item.file);
+  setPlaylistLoading(item.file, true);
   setNowPlaying(item.title);
   document.getElementById('player-time-cur').textContent = '0:00';
   document.getElementById('player-time-tot').textContent = '…';
@@ -191,6 +215,7 @@ export async function openPlayer(item) {
     player.midi = new window.Midi(buf);
     player.midiBuffer = buf;
     document.getElementById('player-time-tot').textContent = formatTime(player.midi.duration);
+    setPlaylistLoading(item.file, false);
     // Many MIDIs have several seconds of CC/program-change setup before any
     // audible note. Find the earliest note across tracks and auto-skip to a
     // quarter-second before it on first play.
@@ -203,9 +228,10 @@ export async function openPlayer(item) {
     // init and per-MIDI prep should be done (or close to it). Stash the
     // promise so playerPlay can await the same load instead of starting a
     // second concurrent one.
-    player.loadPromise = ensureBackendInit().then(() => backend.loadMidi(player.midi, buf));
+    player.loadPromise = ensureBackendInit().then(() => backend.loadMidi(player.midi, buf, item.file));
     player.loadPromise.catch(e => console.warn('backend loadMidi failed:', e));
   } catch (e) {
+    setPlaylistLoading(item.file, false);
     setNowPlaying('Failed to load: ' + item.file);
     console.error(e);
   }
@@ -224,7 +250,7 @@ export async function playerPlay() {
   try {
     await ensureBackendInit();
     if (player.loadPromise) await player.loadPromise;
-    else await backend.loadMidi(player.midi, player.midiBuffer);
+    else await backend.loadMidi(player.midi, player.midiBuffer, player.currentItem && player.currentItem.file);
   } catch (e) {
     setNowPlaying('Backend init failed');
     console.error(e);
@@ -238,6 +264,7 @@ export async function playerPlay() {
   player.playing = true;
   document.getElementById('player-play').style.display = 'none';
   document.getElementById('player-pause').style.display = '';
+  setDisplayState('playing');
   startVizLoop();
   startProgressLoop();
 }
@@ -248,6 +275,7 @@ export function playerPause() {
   player.playing = false;
   document.getElementById('player-play').style.display = '';
   document.getElementById('player-pause').style.display = 'none';
+  setDisplayState('paused');
   stopProgressLoop();
   pauseVizLoop();
 }
@@ -259,8 +287,147 @@ export function playerStop() {
   document.getElementById('player-pause').style.display = 'none';
   document.getElementById('player-progress-fill').style.width = '0%';
   document.getElementById('player-time-cur').textContent = '0:00';
+  setDisplayState('stopped');
   stopProgressLoop();
   stopVizLoop();
+}
+
+function currentIndex() {
+  if (!player.currentItem) return -1;
+  return MIDI_FILES.findIndex(f => f.file === player.currentItem.file);
+}
+
+// Pick the index of the track to move to. In shuffle mode, returns a random
+// index that isn't the current one. Otherwise steps by `direction`; wraps
+// only if `wrap` is true (used for repeat-all and explicit prev/next).
+function pickAdjacent(direction, { wrap }) {
+  const total = MIDI_FILES.length;
+  if (total === 0) return -1;
+  const cur = currentIndex();
+  if (player.shuffle && total > 1) {
+    let n; do { n = Math.floor(Math.random() * total); } while (n === cur);
+    return n;
+  }
+  if (cur < 0) return 0;
+  const next = cur + direction;
+  if (next >= 0 && next < total) return next;
+  return wrap ? (next + total) % total : -1;
+}
+
+export function playerNext() {
+  const i = pickAdjacent(1, { wrap: true });
+  if (i >= 0) openAndPlay(MIDI_FILES[i]);
+}
+export function playerPrev() {
+  const i = pickAdjacent(-1, { wrap: true });
+  if (i >= 0) openAndPlay(MIDI_FILES[i]);
+}
+
+export function setShuffle(on) {
+  player.shuffle = !!on;
+  localStorage.setItem('cb-shuffle', player.shuffle ? '1' : '0');
+  updateModeButtons();
+}
+export function toggleShuffle() { setShuffle(!player.shuffle); }
+
+export function cycleRepeat() {
+  const order = ['off', 'all', 'one'];
+  const idx = order.indexOf(player.repeatMode);
+  player.repeatMode = order[(idx + 1) % order.length];
+  localStorage.setItem('cb-repeat', player.repeatMode);
+  updateModeButtons();
+}
+
+function updateModeButtons() {
+  const sh = document.getElementById('player-shuffle');
+  if (sh) {
+    sh.classList.toggle('is-active', player.shuffle);
+    sh.title = 'Shuffle: ' + (player.shuffle ? 'on' : 'off');
+  }
+  const rp = document.getElementById('player-repeat');
+  if (rp) {
+    rp.classList.toggle('is-active', player.repeatMode !== 'off');
+    rp.textContent = player.repeatMode === 'one' ? '↻¹' : '↻';
+    rp.title = 'Repeat: ' + player.repeatMode;
+  }
+}
+
+// Called when the progress loop detects the current track is complete.
+// Branches on repeat mode:
+//   one — restart the same track from 0
+//   all — advance, wrapping at the end of the playlist
+//   off — advance only if there's a next track; otherwise stop
+function handleTrackEnd() {
+  if (player.repeatMode === 'one') {
+    playerStop();
+    playerPlay();
+    return;
+  }
+  const next = pickAdjacent(1, { wrap: player.repeatMode === 'all' });
+  if (next >= 0) openAndPlay(MIDI_FILES[next]);
+  else playerStop();
+}
+
+// Drag-aware seek used by the progress bar (drag) and keyboard arrows.
+// Updates UI immediately and tells the backend to reposition.
+function seekTo(sec) {
+  if (!player.midi || !backend) return;
+  const dur = player.midi.duration;
+  const clamped = Math.max(0, Math.min(dur, sec));
+  backend.seek(clamped);
+  document.getElementById('player-progress-fill').style.width = (dur > 0 ? (clamped / dur) * 100 : 0) + '%';
+  updateTimeReadout(clamped);
+}
+
+function updateTimeReadout(curSec) {
+  const dur = player.midi ? player.midi.duration : 0;
+  const cur = document.getElementById('player-time-cur');
+  const tot = document.getElementById('player-time-tot');
+  if (!cur || !tot) return;
+  if (player.showRemaining && dur > 0) {
+    cur.textContent = '-' + formatTime(Math.max(0, dur - curSec));
+  } else {
+    cur.textContent = formatTime(curSec);
+  }
+  tot.textContent = dur > 0 ? '/ ' + formatTime(dur) : '─';
+}
+
+function setDisplayState(state) {
+  const el = document.getElementById('player-display-state');
+  if (!el) return;
+  el.classList.remove('is-playing', 'is-paused', 'is-stopped');
+  el.classList.add('is-' + state);
+}
+
+export function toggleTimeMode() {
+  player.showRemaining = !player.showRemaining;
+  localStorage.setItem('cb-show-remaining', player.showRemaining ? '1' : '0');
+  const cur = backend && player.midi ? backend.getPositionSec() : 0;
+  updateTimeReadout(cur);
+}
+
+// Volume slider state. Slider value lives in audio.js (so the gain can be
+// applied even before any backend has loaded); the UI just reflects it.
+function syncVolumeUI() {
+  const slider = document.getElementById('player-vol');
+  const mute = document.getElementById('player-mute');
+  if (slider) slider.value = String(Math.round(getMasterVolume() * 100));
+  if (mute) {
+    const m = isMuted();
+    mute.textContent = m ? 'MUTE' : 'VOL';
+    mute.classList.toggle('is-active', m);
+    mute.title = m ? 'Unmute' : 'Mute';
+  }
+}
+
+export function adjustVolume(delta) {
+  setMasterVolume(getMasterVolume() + delta);
+  if (isMuted() && getMasterVolume() > 0) setMuted(false);
+  syncVolumeUI();
+}
+export function toggleMute() {
+  setMuted(!isMuted());
+  syncVolumeUI();
 }
 
 // Cycle: wave (line) → circle (radial, corkscrew tunnel) → bars → wave …
@@ -305,7 +472,7 @@ export async function swapBackend(name, soundfontUrl) {
   backendInitPromise = Promise.resolve();
 
   if (player.midi && player.midiBuffer) {
-    player.loadPromise = backend.loadMidi(player.midi, player.midiBuffer);
+    player.loadPromise = backend.loadMidi(player.midi, player.midiBuffer, player.currentItem && player.currentItem.file);
     await player.loadPromise;
   }
   if (wasPlaying) {
@@ -313,6 +480,7 @@ export async function swapBackend(name, soundfontUrl) {
     player.playing = true;
     document.getElementById('player-play').style.display = 'none';
     document.getElementById('player-pause').style.display = '';
+    setDisplayState('playing');
     startVizLoop();
     startProgressLoop();
   } else if (pos > 0) {
@@ -331,10 +499,14 @@ function startProgressLoop() {
     if (!player.playing || !player.midi) { progressRafId = null; return; }
     const cur = backend.getPositionSec();
     const dur = player.midi.duration;
-    if (cur >= dur) { progressRafId = null; playerStop(); return; }
-    const pct = Math.min(100, (cur / dur) * 100);
-    document.getElementById('player-progress-fill').style.width = pct + '%';
-    document.getElementById('player-time-cur').textContent = formatTime(cur);
+    if (cur >= dur) { progressRafId = null; handleTrackEnd(); return; }
+    // Don't fight the user's drag — they own the bar and time readout while
+    // their pointer is down. The seek commits on pointerup and we resume.
+    if (!player.dragging) {
+      const pct = Math.min(100, (cur / dur) * 100);
+      document.getElementById('player-progress-fill').style.width = pct + '%';
+      updateTimeReadout(cur);
+    }
     progressRafId = requestAnimationFrame(tick);
   };
   progressRafId = requestAnimationFrame(tick);
@@ -549,6 +721,161 @@ export function stopVizLoop() {
   }
 }
 
+// Body builders for the three player windows. The bodies are pure DOM
+// constructed via createElement so the player's markup lives in one place
+// (this module) instead of index.html.
+
+function buildControlsBody() {
+  const body = document.createElement('div');
+  body.className = 'player-body player-body--controls';
+
+  const display = document.createElement('div');
+  display.className = 'player-display';
+  display.id = 'player-display';
+
+  const state = document.createElement('div');
+  state.className = 'player-display-state';
+  state.id = 'player-display-state';
+  state.textContent = '▶';
+  display.appendChild(state);
+
+  const time = document.createElement('div');
+  time.className = 'player-display-time';
+  time.id = 'player-time-cur';
+  time.textContent = '0:00';
+  display.appendChild(time);
+
+  const text = document.createElement('div');
+  text.className = 'player-display-text';
+  const nowPlaying = document.createElement('div');
+  nowPlaying.className = 'player-now-playing';
+  nowPlaying.id = 'player-now-playing';
+  nowPlaying.textContent = '— No file —';
+  text.appendChild(nowPlaying);
+  const meta = document.createElement('div');
+  meta.className = 'player-display-meta';
+  const tot = document.createElement('span');
+  tot.className = 'player-display-tot';
+  tot.id = 'player-time-tot';
+  tot.textContent = '─';
+  meta.appendChild(tot);
+  text.appendChild(meta);
+  display.appendChild(text);
+  body.appendChild(display);
+
+  const volRow = document.createElement('div');
+  volRow.className = 'player-volume-row';
+  const mute = document.createElement('button');
+  mute.className = 'player-mini-btn';
+  mute.id = 'player-mute';
+  mute.title = 'Mute';
+  mute.textContent = 'VOL';
+  volRow.appendChild(mute);
+  const vol = document.createElement('input');
+  vol.className = 'player-slider';
+  vol.id = 'player-vol';
+  vol.type = 'range';
+  vol.min = '0'; vol.max = '100'; vol.value = '80';
+  vol.title = 'Volume';
+  volRow.appendChild(vol);
+  body.appendChild(volRow);
+
+  const progress = document.createElement('div');
+  progress.className = 'player-progress';
+  progress.id = 'player-progress';
+  const fill = document.createElement('div');
+  fill.className = 'player-progress-fill';
+  fill.id = 'player-progress-fill';
+  progress.appendChild(fill);
+  body.appendChild(progress);
+
+  const controls = document.createElement('div');
+  controls.className = 'player-controls';
+  const btn = (id, title, label, opts = {}) => {
+    const b = document.createElement('button');
+    b.className = 'player-btn' + (opts.extraClass ? ' ' + opts.extraClass : '');
+    b.id = id;
+    b.title = title;
+    b.textContent = label;
+    if (opts.hidden) b.style.display = 'none';
+    return b;
+  };
+  controls.appendChild(btn('player-prev', 'Previous', '|◀'));
+  controls.appendChild(btn('player-play', 'Play', '▶'));
+  controls.appendChild(btn('player-pause', 'Pause', '❚❚', { hidden: true }));
+  controls.appendChild(btn('player-stop', 'Stop', '■'));
+  controls.appendChild(btn('player-next', 'Next', '▶|'));
+  const spacer = document.createElement('span');
+  spacer.className = 'player-spacer';
+  controls.appendChild(spacer);
+  const mini = (id, title, label, extra = '') => {
+    const b = document.createElement('button');
+    b.className = 'player-mini-btn' + (extra ? ' ' + extra : '');
+    b.id = id;
+    b.title = title;
+    b.textContent = label;
+    return b;
+  };
+  controls.appendChild(mini('player-shuffle', 'Shuffle', 'SHUF', 'player-mini-btn--toggle'));
+  controls.appendChild(mini('player-repeat', 'Repeat', 'REP', 'player-mini-btn--toggle'));
+  controls.appendChild(mini('player-settings', 'MIDI backend', '⚙'));
+  body.appendChild(controls);
+
+  return body;
+}
+
+function buildVizBody() {
+  const body = document.createElement('div');
+  body.className = 'player-body player-body--viz';
+  const canvas = document.createElement('canvas');
+  canvas.id = 'player-viz';
+  canvas.className = 'player-viz';
+  canvas.width = 320;
+  canvas.height = 120;
+  body.appendChild(canvas);
+  return body;
+}
+
+function buildPlaylistBody() {
+  const body = document.createElement('div');
+  body.className = 'player-body player-body--playlist';
+  const ol = document.createElement('ol');
+  ol.className = 'player-playlist';
+  ol.id = 'player-playlist';
+  body.appendChild(ol);
+  return body;
+}
+
+// Mounts the three Player windows (controls / viz / playlist) as a single
+// group. Called by main.js before initMusicPlayer wires up listeners.
+export function mountPlayerWindows() {
+  mountApp({
+    title: 'Player',
+    minId: 'dock-player',
+    minimized: true,
+    noResize: true,
+    group: 'player',
+    groupLead: true,
+    body: buildControlsBody,
+  });
+  mountApp({
+    title: 'Viz',
+    minId: 'dock-viz',
+    minimized: true,
+    resizeY: true,
+    group: 'player',
+    body: buildVizBody,
+  });
+  mountApp({
+    title: 'Playlist',
+    minId: 'dock-playlist',
+    minimized: true,
+    resizeY: true,
+    group: 'player',
+    body: buildPlaylistBody,
+  });
+}
+
 // Right-click anywhere in the Player trio brings up a small context menu
 // for picking the MIDI backend. Selection is persisted in localStorage and
 // applied via a reload (backend init pulls in CDN scripts + the SoundFont,
@@ -564,14 +891,105 @@ export function initMusicPlayer(backendInstance) {
   }
   const progress = document.getElementById('player-progress');
   if (progress) {
-    progress.addEventListener('click', (e) => {
+    // Pointer-based scrub: pointerdown seeks immediately, pointermove
+    // scrubs while the button is held, pointerup commits and releases the
+    // capture. The dragging flag suppresses progress-loop overwrites mid-scrub.
+    const posSec = (clientX) => {
+      if (!player.midi) return 0;
+      const r = progress.getBoundingClientRect();
+      const pct = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
+      return pct * player.midi.duration;
+    };
+    progress.addEventListener('pointerdown', (e) => {
       if (!player.midi || !backend) return;
-      const rect = e.currentTarget.getBoundingClientRect();
-      const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-      const newSec = pct * player.midi.duration;
-      backend.seek(newSec);
-      document.getElementById('player-time-cur').textContent = formatTime(newSec);
-      document.getElementById('player-progress-fill').style.width = (pct * 100) + '%';
+      e.preventDefault();
+      progress.setPointerCapture(e.pointerId);
+      player.dragging = true;
+      seekTo(posSec(e.clientX));
+    });
+    progress.addEventListener('pointermove', (e) => {
+      if (!player.dragging) return;
+      seekTo(posSec(e.clientX));
+    });
+    const release = (e) => {
+      if (!player.dragging) return;
+      player.dragging = false;
+      try { progress.releasePointerCapture(e.pointerId); } catch (err) {}
+    };
+    progress.addEventListener('pointerup', release);
+    progress.addEventListener('pointercancel', release);
+  }
+
+  const timeEl = document.getElementById('player-time-cur');
+  if (timeEl) {
+    timeEl.title = 'Toggle remaining / elapsed';
+    timeEl.addEventListener('click', toggleTimeMode);
+  }
+
+  // The transport buttons used to use inline onclick="…" because the body
+  // markup lived in index.html. Now that buildControlsBody owns the markup,
+  // wire play/pause/stop here too.
+  const play = document.getElementById('player-play');
+  if (play) play.addEventListener('click', playerPlay);
+  const pause = document.getElementById('player-pause');
+  if (pause) pause.addEventListener('click', playerPause);
+  const stop = document.getElementById('player-stop');
+  if (stop) stop.addEventListener('click', playerStop);
+  const prev = document.getElementById('player-prev');
+  if (prev) prev.addEventListener('click', playerPrev);
+  const next = document.getElementById('player-next');
+  if (next) next.addEventListener('click', playerNext);
+  const shuffle = document.getElementById('player-shuffle');
+  if (shuffle) shuffle.addEventListener('click', toggleShuffle);
+  const repeat = document.getElementById('player-repeat');
+  if (repeat) repeat.addEventListener('click', cycleRepeat);
+  const mute = document.getElementById('player-mute');
+  if (mute) mute.addEventListener('click', toggleMute);
+  const vol = document.getElementById('player-vol');
+  if (vol) {
+    vol.addEventListener('input', (e) => {
+      setMasterVolume(parseInt(e.target.value, 10) / 100);
+      if (isMuted() && getMasterVolume() > 0) setMuted(false);
+      syncVolumeUI();
     });
   }
+
+  updateModeButtons();
+  syncVolumeUI();
+  setDisplayState('stopped');
+  // Player shortcuts are scoped to the player window via setKeyHandler:
+  // they only fire while a window in the player group is the active one,
+  // which is what every other app already does. No global hijacking.
+  const lead = playerLead();
+  if (lead) lead.setKeyHandler(onPlayerKey);
+}
+
+function onPlayerKey(e) {
+  if (e.metaKey || e.ctrlKey || e.altKey) return false;
+  if (isTextInput(e)) return false;
+
+  switch (e.key) {
+    case ' ':
+      if (player.playing) playerPause(); else playerPlay();
+      return true;
+    case 'ArrowLeft':
+      if (e.shiftKey) playerPrev();
+      else if (backend && player.midi) seekTo(backend.getPositionSec() - 5);
+      return true;
+    case 'ArrowRight':
+      if (e.shiftKey) playerNext();
+      else if (backend && player.midi) seekTo(backend.getPositionSec() + 5);
+      return true;
+    case 'ArrowUp':
+      adjustVolume(0.05);
+      return true;
+    case 'ArrowDown':
+      adjustVolume(-0.05);
+      return true;
+    case 'm':
+    case 'M':
+      toggleMute();
+      return true;
+  }
+  return false;
 }

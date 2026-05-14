@@ -85,7 +85,7 @@ export function layoutWindows() {
   // individually by its own titlebar.
   const playerW = 360;
   const playerY = P + 100;
-  const ctrlH = 160;     // titlebar 20 + body (now-playing + progress + time + controls + 14×2 padding + 10×3 gap)
+  const ctrlH = 140;     // titlebar 20 + body (LCD display + volume + progress + controls + 6×2 padding + 4×3 gap)
   const vizH = 150;      // smaller titlebar (14) + canvas fills the rest
   const playlistH = 260;
   set('Player',   { left: midLeft, top: playerY,                       width: playerW, height: ctrlH });

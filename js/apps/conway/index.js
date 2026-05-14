@@ -5,6 +5,7 @@
 // viewport edges. Press Escape to stop.
 
 import { registerLayer } from '../../canvas-grid.js';
+import { pushHandler } from '../../keyboard.js';
 
 const STEP_MS = 110;            // ~9 generations/sec
 const INIT_DENSITY = 0.32;
@@ -18,7 +19,8 @@ const OBSTACLE_SELECTORS = [
 
 let active = false;
 let unregister = null;
-let onKey = null;
+let unregisterKey = null;
+let paused = false;
 let cols = 0;
 let rows = 0;
 let cur = null;
@@ -32,8 +34,12 @@ export function startConway() {
   cols = rows = 0;
   cur = next = obstacles = null;
   lastStep = 0;
-  onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); stopConway(); } };
-  window.addEventListener('keydown', onKey);
+  paused = false;
+  unregisterKey = pushHandler('conway', (e) => {
+    if (e.key === 'Escape') { stopConway(); return true; }
+    if (e.key === ' ') { paused = !paused; return true; }
+    return false;
+  });
   unregister = registerLayer(draw);
 }
 
@@ -41,7 +47,7 @@ export function stopConway() {
   if (!active) return;
   active = false;
   if (unregister) { unregister(); unregister = null; }
-  if (onKey) { window.removeEventListener('keydown', onKey); onKey = null; }
+  if (unregisterKey) { unregisterKey(); unregisterKey = null; }
   cur = next = obstacles = null;
   cols = rows = 0;
 }
@@ -114,7 +120,7 @@ function draw({ ctx, theme, CELL, oY, cols: gridCols, rows: gridRows }) {
   recomputeObstacles(CELL);
 
   const now = performance.now();
-  if (!lastStep || now - lastStep >= STEP_MS) {
+  if (!paused && (!lastStep || now - lastStep >= STEP_MS)) {
     step();
     lastStep = now;
   }

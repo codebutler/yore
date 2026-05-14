@@ -8,6 +8,7 @@
 // "scope" feel.
 
 import { registerLayer } from '../../canvas-grid.js';
+import { pushHandler } from '../../keyboard.js';
 
 const OBSTACLE_SELECTORS = [
   'cb-window:not(.minimized)',
@@ -27,7 +28,8 @@ const CENTER_MARK_PX = 5;          // half-length of the + at the radar center
 
 let active = false;
 let unregister = null;
-let onKey = null;
+let unregisterKey = null;
+let paused = false;
 let angle = 0;
 let blips = [];
 
@@ -36,8 +38,12 @@ export function startSonar() {
   active = true;
   angle = 0;
   blips = [];
-  onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); stopSonar(); } };
-  window.addEventListener('keydown', onKey);
+  paused = false;
+  unregisterKey = pushHandler('sonar', (e) => {
+    if (e.key === 'Escape') { stopSonar(); return true; }
+    if (e.key === ' ') { paused = !paused; return true; }
+    return false;
+  });
   unregister = registerLayer(draw);
 }
 
@@ -45,7 +51,7 @@ export function stopSonar() {
   if (!active) return;
   active = false;
   if (unregister) { unregister(); unregister = null; }
-  if (onKey) { window.removeEventListener('keydown', onKey); onKey = null; }
+  if (unregisterKey) { unregisterKey(); unregisterKey = null; }
   blips = [];
 }
 
@@ -93,7 +99,8 @@ function raycastRect(ox, oy, dx, dy, rect) {
 
 function rgba(c, a) { return `rgba(${c[0]},${c[1]},${c[2]},${a})`; }
 
-function draw({ ctx, theme, dt, W, H, CELL }) {
+function draw({ ctx, theme, dt: rawDt, W, H, CELL }) {
+  const dt = paused ? 0 : rawDt;
   const now = performance.now();
   const cx = W / 2;
   const cy = H / 2;

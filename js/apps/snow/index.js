@@ -12,6 +12,7 @@
 // pile reads as a clean column of pixels instead of a fuzzy stack.
 
 import { registerLayer } from '../../canvas-grid.js';
+import { pushHandler } from '../../keyboard.js';
 
 const OBSTACLE_SELECTORS = [
   'cb-window:not(.minimized)',
@@ -28,7 +29,8 @@ const SPAWN_DRIFT_VX = 10;         // initial random horizontal range (px/sec)
 
 let active = false;
 let unregister = null;
-let onKey = null;
+let unregisterKey = null;
+let paused = false;
 let engine = null;
 let world = null;
 let bodies = [];
@@ -48,8 +50,12 @@ export function startSnow() {
   world = engine.world;
   bodies = [];
   windowBodies.clear();
-  onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); stopSnow(); } };
-  window.addEventListener('keydown', onKey);
+  paused = false;
+  unregisterKey = pushHandler('snow', (e) => {
+    if (e.key === 'Escape') { stopSnow(); return true; }
+    if (e.key === ' ') { paused = !paused; return true; }
+    return false;
+  });
   unregister = registerLayer(draw);
 }
 
@@ -57,7 +63,7 @@ export function stopSnow() {
   if (!active) return;
   active = false;
   if (unregister) { unregister(); unregister = null; }
-  if (onKey) { window.removeEventListener('keydown', onKey); onKey = null; }
+  if (unregisterKey) { unregisterKey(); unregisterKey = null; }
   engine = null;
   world = null;
   bodies = [];
@@ -146,7 +152,8 @@ function spawnFlake(x, y, vxPxS, vyPxS) {
 
 function rgba(c, a) { return `rgba(${c[0]},${c[1]},${c[2]},${a})`; }
 
-function draw({ ctx, theme, dt, W, H, CELL }) {
+function draw({ ctx, theme, dt: rawDt, W, H, CELL }) {
+  const dt = paused ? 0 : rawDt;
   syncWindows(dt);
 
   // Spawn at the top — probabilistic fractional rate.

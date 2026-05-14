@@ -1,7 +1,7 @@
 // Dock build + the FLIP-style minimize/restore animation that morphs a
 // <cb-window> into and out of its <cb-dock-icon>.
 
-import { activateWindow, focusPrevious, removeFromActiveStack } from './components/cb-window.js';
+import { activateWindow, focusPrevious, removeFromActiveStack, notifyWindowDeactivated } from './components/cb-window.js';
 import { playerPause, stopVizLoop, isPlayerPlaying } from './apps/player/index.js';
 import { clearHoverIf } from './canvas-grid.js';
 
@@ -52,6 +52,7 @@ function animateMinimize(win, iconRect, id, opts = {}) {
       if (opts.setMinId) win.dataset.minId = id;
       win.classList.remove('active');
       removeFromActiveStack(win);
+      notifyWindowDeactivated(win);
       if (opts.onComplete) opts.onComplete();
     }, SHRINK_MS);
   }, FADE_MS);
@@ -192,6 +193,7 @@ export function hideWindowGroup(win) {
     m.classList.remove('visible');
     m.classList.remove('active');
     removeFromActiveStack(m);
+    notifyWindowDeactivated(m);
     // Add .minimized (display:none) only AFTER the fade-out completes,
     // so the window doesn't snap away mid-transition.
     m._hideTimer = setTimeout(() => {

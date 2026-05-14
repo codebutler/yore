@@ -9,7 +9,15 @@ import { startConway, stopConway, isConwayActive } from './apps/conway/index.js'
 import { startSnow, stopSnow, isSnowActive } from './apps/snow/index.js';
 import { startSonar, stopSonar, isSonarActive } from './apps/sonar/index.js';
 import { startArkanoid, stopArkanoid, isArkanoidActive } from './apps/arkanoid/index.js';
+import { startChomp, stopChomp, isChompActive } from './apps/chomp/index.js';
+import { startInvaders, stopInvaders, isInvadersActive } from './apps/invaders/index.js';
 import { showPlayer, hidePlayer, isPlayerVisible } from './apps/player/index.js';
+import { showCalculator, hideCalculator, isCalculatorVisible } from './apps/calculator/index.js';
+import { showNotes, hideNotes, isNotesVisible } from './apps/notes/index.js';
+import { startMines, stopMines, isMinesActive } from './apps/mines/index.js';
+import { startTuring, stopTuring, isTuringActive } from './apps/turing/index.js';
+import { startMandelbrot, stopMandelbrot, isMandelbrotActive } from './apps/mandelbrot/index.js';
+import { wireContextMenuKeyboard } from './context-menu-keyboard.js';
 
 const DESKTOP_GUARD = 'cb-window, cb-dock, cb-dock-icon, a, button, input, textarea, select, label, #content > h1';
 
@@ -19,6 +27,18 @@ const APPS = [
     label: 'Player',
     isActive: isPlayerVisible,
     run: () => { isPlayerVisible() ? hidePlayer() : showPlayer(); },
+  },
+  {
+    id: 'calculator',
+    label: 'Calculator',
+    isActive: isCalculatorVisible,
+    run: () => { isCalculatorVisible() ? hideCalculator() : showCalculator(); },
+  },
+  {
+    id: 'notes',
+    label: 'Notes',
+    isActive: isNotesVisible,
+    run: () => { isNotesVisible() ? hideNotes() : showNotes(); },
   },
 ];
 
@@ -67,6 +87,41 @@ const WALLPAPERS = [
     stop: stopArkanoid,
     run: () => { stopOtherWallpapers('arkanoid'); startArkanoid(); },
   },
+  {
+    id: 'chomp',
+    label: 'Chomp',
+    isActive: isChompActive,
+    stop: stopChomp,
+    run: () => { stopOtherWallpapers('chomp'); startChomp(); },
+  },
+  {
+    id: 'invaders',
+    label: 'Invaders',
+    isActive: isInvadersActive,
+    stop: stopInvaders,
+    run: () => { stopOtherWallpapers('invaders'); startInvaders(); },
+  },
+  {
+    id: 'mines',
+    label: 'Mines',
+    isActive: isMinesActive,
+    stop: stopMines,
+    run: () => { stopOtherWallpapers('mines'); startMines(); },
+  },
+  {
+    id: 'turing',
+    label: 'Turing',
+    isActive: isTuringActive,
+    stop: stopTuring,
+    run: () => { stopOtherWallpapers('turing'); startTuring(); },
+  },
+  {
+    id: 'mandelbrot',
+    label: 'Mandelbrot',
+    isActive: isMandelbrotActive,
+    stop: stopMandelbrot,
+    run: () => { stopOtherWallpapers('mandelbrot'); startMandelbrot(); },
+  },
 ];
 
 const SECTIONS = [
@@ -96,7 +151,11 @@ export function initDesktopMenu() {
   });
 }
 
+// Holds the live unregister-keyboard fn so closeMenu() can tear it down
+// even when triggered from outside (outside-click, Escape, or item click).
+let activeUnregister = null;
 function closeMenu() {
+  if (activeUnregister) { activeUnregister(); activeUnregister = null; }
   const m = document.getElementById(MENU_ID);
   if (m) m.remove();
 }
@@ -107,13 +166,15 @@ function openMenu(x, y) {
   menu.id = MENU_ID;
   menu.className = 'cb-context-menu';
 
+  const kbItems = [];
   for (const section of SECTIONS) {
     const header = document.createElement('div');
     header.className = 'cb-context-menu-header';
     header.textContent = section.header;
     menu.appendChild(header);
 
-    for (const item of section.items) {
+    const sorted = [...section.items].sort((a, b) => a.label.localeCompare(b.label));
+    for (const item of sorted) {
       const el = document.createElement('div');
       el.className = 'cb-context-menu-item';
       if (item.isActive()) el.classList.add('is-current');
@@ -126,6 +187,7 @@ function openMenu(x, y) {
         dispatchItem(item, x, y);
       });
       menu.appendChild(el);
+      kbItems.push({ el, label: item.label, activate: () => dispatchItem(item, x, y) });
     }
   }
 
@@ -134,6 +196,8 @@ function openMenu(x, y) {
   const rect = menu.getBoundingClientRect();
   menu.style.left = Math.min(x, window.innerWidth - rect.width - 8) + 'px';
   menu.style.top  = Math.min(y, window.innerHeight - rect.height - 8) + 'px';
+
+  activeUnregister = wireContextMenuKeyboard(menu, kbItems, closeMenu);
 
   setTimeout(() => {
     function onOutside(ev) {

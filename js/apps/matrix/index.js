@@ -7,6 +7,7 @@
 // drawImage instead of fillText + shadowBlur. Press Escape to stop.
 
 import { registerLayer } from '../../canvas-grid.js';
+import { pushHandler } from '../../keyboard.js';
 
 const TRAIL_MIN = 8;
 const TRAIL_MAX = 22;
@@ -44,7 +45,8 @@ function isKatakana(ch) {
 
 let active = false;
 let unregister = null;
-let onKey = null;
+let unregisterKey = null;
+let paused = false;
 let columns = [];
 let atlas = null;
 let atlasKey = null;
@@ -53,8 +55,12 @@ export function startMatrix() {
   if (active) return;
   active = true;
   columns = [];
-  onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); stopMatrix(); } };
-  window.addEventListener('keydown', onKey);
+  paused = false;
+  unregisterKey = pushHandler('matrix', (e) => {
+    if (e.key === 'Escape') { stopMatrix(); return true; }
+    if (e.key === ' ') { paused = !paused; return true; }
+    return false;
+  });
   unregister = registerLayer(draw);
 }
 
@@ -62,7 +68,7 @@ export function stopMatrix() {
   if (!active) return;
   active = false;
   if (unregister) { unregister(); unregister = null; }
-  if (onKey) { window.removeEventListener('keydown', onKey); onKey = null; }
+  if (unregisterKey) { unregisterKey(); unregisterKey = null; }
   columns = [];
 }
 
@@ -139,7 +145,10 @@ function ensureAtlas(theme, CELL) {
   atlasKey = key;
 }
 
-function draw({ ctx, theme, dt, H, CELL, oY, cols }) {
+function draw({ ctx, theme, dt: rawDt, H, CELL, oY, cols }) {
+  // Zero dt while paused freezes positions, mutations, and new spawns but
+  // keeps painting the current frame so the rain is visibly frozen.
+  const dt = paused ? 0 : rawDt;
   ensureAtlas(theme, CELL);
   const aSize = atlas.cellSize;
   const sourceCanvas = atlas.canvas;

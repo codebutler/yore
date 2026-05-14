@@ -8,11 +8,60 @@
 // stays in dock.js because it bridges this element and <cb-dock-icon>.
 
 import { CELL, setResizingWindow } from '../state.js';
+import { pushHandler } from '../keyboard.js';
 
 const SETTLE_MS = 200;
 
 let topZ = 10;
 let activeStack = [];
+
+// Exactly one app-tier handler is on the broker stack at any time —
+// belonging to the currently-active cb-window (or its group lead). The
+// activation path pushes; minimize / removal pops. Apps set their handler
+// via win.setKeyHandler(fn) once; they never have to touch the broker or
+// check "am I visible / active" themselves.
+let activeAppHandler = null; // { win, unregister } | null
+
+function syncActiveAppHandler(win) {
+  // Group windows share focus — the group lead owns the handler so a click
+  // on a subordinate (e.g. the Player's Viz pane) still routes keys to the
+  // lead's handler.
+  const group = win && win.getAttribute && win.getAttribute('group');
+  const lead = group
+    ? document.querySelector(`cb-window[group="${group}"][group-lead]`) || win
+    : win;
+  if (activeAppHandler && activeAppHandler.win === lead) return;
+  if (activeAppHandler) { activeAppHandler.unregister(); activeAppHandler = null; }
+  const fn = lead && lead._keyHandler;
+  if (typeof fn === 'function') {
+    activeAppHandler = {
+      win: lead,
+      unregister: pushHandler('app:' + (lead.getAttribute('title') || 'window'), fn),
+    };
+  }
+}
+
+function clearAppHandlerIf(win) {
+  if (activeAppHandler && activeAppHandler.win === win) {
+    activeAppHandler.unregister();
+    activeAppHandler = null;
+  }
+}
+
+// Called by the minimize/hide path: if `win` (or any window in its group)
+// owns the live handler, drop it. Without this hook, minimizing the last
+// visible window would leave its keyHandler on the stack — the user could
+// still trigger calc-key actions with no calculator on screen.
+export function notifyWindowDeactivated(win) {
+  if (!activeAppHandler) return;
+  const lead = activeAppHandler.win;
+  const group = lead && lead.getAttribute && lead.getAttribute('group');
+  if (lead === win) clearAppHandlerIf(lead);
+  else if (group && win.getAttribute && win.getAttribute('group') === group) {
+    // A group member just hid; if the lead is also minimized, drop.
+    if (lead.classList.contains('minimized')) clearAppHandlerIf(lead);
+  }
+}
 
 function bringToFront(win) {
   // Group windows share focus: clicking any member raises the whole group
@@ -38,6 +87,7 @@ function bringToFront(win) {
     activeStack = activeStack.filter(w => w !== m);
     activeStack.push(m);
   }
+  syncActiveAppHandler(win);
 }
 
 export function focusPrevious() {
@@ -57,6 +107,10 @@ export function focusPrevious() {
 
 export function removeFromActiveStack(win) {
   activeStack = activeStack.filter(w => w !== win);
+  clearAppHandlerIf(win);
+  // If the removed window was group-leading the active handler, the lead
+  // resolves to the same group's lead — if the group itself is now gone,
+  // syncActiveAppHandler(win) above already cleared it.
 }
 
 // Re-stack every attached member of `groupName` flush against each
@@ -119,6 +173,18 @@ function collectDragChain(start) {
 export { bringToFront as activateWindow };
 
 class CbWindow extends HTMLElement {
+  // Apps declare their keyboard handler once and forget about it. The
+  // window auto-pushes the handler onto the broker stack when it becomes
+  // active and pops it when another window takes focus or this one is
+  // minimized — apps never have to check "am I active / visible?" again.
+  //
+  // The handler signature is the same as a broker handler:
+  //   (e: KeyboardEvent) => boolean   — return true to consume.
+  setKeyHandler(fn) {
+    this._keyHandler = fn;
+    if (this.classList.contains('active')) syncActiveAppHandler(this);
+  }
+
   connectedCallback() {
     if (this._built) return;
     this._built = true;

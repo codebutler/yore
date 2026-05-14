@@ -81,7 +81,7 @@ export const APPS = {
 
   // ── Lazy windowed apps (right-click menu only) ──────────────────────
   chat: {
-    label: 'AIM',
+    label: 'Buddies',
     kind: 'windowed',
     module: () => import('./apps/chat/index.js'),
     show:      (m) => m.showChat(),

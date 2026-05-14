@@ -1,0 +1,328 @@
+// Buddy List window. Three collapsible groups (Online Now, Chat Rooms,
+// Buddies). Renders from the live presence roster + curated rooms +
+// saved buddies. Right-click → context menu. Double-click → IM window.
+
+import { mountApp } from '../../app-mount.js';
+import { showWindowGroup, hideWindowGroup } from '../../dock.js';
+import { loadTemplate } from '../../template-loader.js';
+import { current as currentIdentity, setPref } from './identity.js';
+import { getRoster, getStatus, setStatus, onChange as onPresenceChange, getRecord } from './presence.js';
+import { identiconImg, identiconSvg } from './identicon.js';
+import { allBuddies, setBuddy } from './storage.js';
+import { CURATED_ROOMS } from './curated-rooms.js';
+import { warningsFor } from './storage.js';
+import * as away from './away-view.js';
+
+let win = null;
+let elements = null;
+let onSignOff = null;
+let onOpenIm = null;
+let onOpenRoom = null;
+let onOpenJoinChat = null;
+let onOpenPrefs = null;
+let onOpenGetInfo = null;
+let onWarn = null;
+let unsubPresence = null;
+
+const STATUS_COLOR = { available: 'green', away: 'yellow', idle: 'yellow', invisible: 'gray', offline: 'gray' };
+const STATUS_LABEL = { available: 'Available', away: 'Away', idle: 'Idle', invisible: 'Invisible', offline: 'Offline' };
+
+function captureElements() {
+  elements = {
+    banner:    win.querySelector('.cb-talk-buddy-list-banner'),
+    selfIcon:  win.querySelector('.cb-talk-self-icon'),
+    selfName:  win.querySelector('.cb-talk-self-name'),
+    selfStat:  win.querySelector('.cb-talk-self-status'),
+    onlineGroup: win.querySelector('[data-group="online"]'),
+    onlineList: win.querySelector('[data-group="online"] .cb-talk-group-list'),
+    onlineCount: win.querySelector('[data-group="online"] .cb-talk-group-count'),
+    roomsGroup: win.querySelector('[data-group="rooms"]'),
+    roomsList: win.querySelector('[data-group="rooms"] .cb-talk-group-list'),
+    roomsCount: win.querySelector('[data-group="rooms"] .cb-talk-group-count'),
+    buddiesGroup: win.querySelector('[data-group="buddies"]'),
+    buddiesList: win.querySelector('[data-group="buddies"] .cb-talk-group-list'),
+    buddiesCount: win.querySelector('[data-group="buddies"] .cb-talk-group-count'),
+    offlineGroup: win.querySelector('[data-group="offline"]'),
+    offlineList: win.querySelector('[data-group="offline"] .cb-talk-group-list'),
+    offlineCount: win.querySelector('[data-group="offline"] .cb-talk-group-count'),
+    btnIm:     win.querySelector('.cb-talk-bl-im'),
+    btnChat:   win.querySelector('.cb-talk-bl-chat'),
+    btnPrefs:  win.querySelector('.cb-talk-bl-prefs'),
+    btnSignoff: win.querySelector('.cb-talk-bl-signoff'),
+  };
+  win.querySelectorAll('.cb-talk-group-header').forEach(h => {
+    h.addEventListener('click', () => {
+      h.parentElement.classList.toggle('collapsed');
+    });
+  });
+}
+
+async function warnLevelFor(pubkey) {
+  const records = await warningsFor(pubkey);
+  const now = Date.now();
+  let level = 0;
+  for (const r of records) {
+    const ageHours = (now - r.ts) / 3_600_000;
+    if (ageHours >= 10) continue;
+    const decayed = 10 * Math.max(0, 1 - ageHours / 10);
+    level += decayed;
+  }
+  return Math.min(100, Math.round(level));
+}
+
+async function renderBuddyRow(target, listEl, options = {}) {
+  const li = document.createElement('li');
+  li.className = 'cb-talk-buddy-row';
+  li.dataset.pubkey = target.pubkey;
+  if (target.peerId) li.dataset.peerId = target.peerId;
+
+  const icon = identiconImg(target.pubkey, 16, target.screenName || '');
+  icon.classList.add('cb-talk-buddy-icon');
+  li.appendChild(icon);
+
+  const statusDot = document.createElement('span');
+  statusDot.className = 'cb-talk-status-dot cb-talk-status-' + (STATUS_COLOR[target.status] || 'gray');
+  li.appendChild(statusDot);
+
+  const name = document.createElement('span');
+  name.className = 'cb-talk-buddy-name';
+  name.textContent = target.screenName || '(unknown)';
+  li.appendChild(name);
+
+  const warn = await warnLevelFor(target.pubkey);
+  if (warn > 0) {
+    const badge = document.createElement('span');
+    badge.className = 'cb-talk-warn-badge';
+    badge.textContent = warn + '%';
+    li.appendChild(badge);
+    if (warn >= 60) name.classList.add('cb-talk-warned');
+  }
+
+  if (options.greyed) li.classList.add('cb-talk-offline-row');
+  if (target.awayMsg) li.title = target.awayMsg;
+
+  li.addEventListener('dblclick', () => onOpenIm && onOpenIm(target.pubkey));
+  li.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    openContextMenu(e.clientX, e.clientY, target);
+  });
+  li.addEventListener('click', () => {
+    listEl.querySelectorAll('.selected').forEach(el => el.classList.remove('selected'));
+    li.classList.add('selected');
+  });
+
+  listEl.appendChild(li);
+}
+
+function renderRoomRow(slug, info, count) {
+  const li = document.createElement('li');
+  li.className = 'cb-talk-room-row';
+  li.dataset.slug = slug;
+  const icon = document.createElement('span');
+  icon.className = 'cb-talk-room-icon px-icon ' + (info.isPrivate ? 'px-lock' : 'px-hash');
+  li.appendChild(icon);
+  const name = document.createElement('span');
+  name.className = 'cb-talk-room-name';
+  name.textContent = info.label || slug;
+  li.appendChild(name);
+  if (count) {
+    const badge = document.createElement('span');
+    badge.className = 'cb-talk-room-count';
+    badge.textContent = '(' + count + ')';
+    li.appendChild(badge);
+  }
+  li.addEventListener('dblclick', () => onOpenRoom && onOpenRoom(slug, info));
+  return li;
+}
+
+let activeMenu = null;
+function openContextMenu(x, y, target) {
+  closeContextMenu();
+  const menu = document.createElement('div');
+  menu.className = 'cb-talk-context-menu';
+  const items = [
+    { label: 'Send Instant Message', action: () => onOpenIm && onOpenIm(target.pubkey) },
+    { label: 'Get Info',              action: () => onOpenGetInfo && onOpenGetInfo(target.pubkey) },
+    { label: 'Warn',                  action: () => onWarn && onWarn(target.pubkey) },
+    { label: 'Add Buddy',             action: () => addBuddy(target) },
+    { label: 'Block',                 action: () => blockBuddy(target) },
+  ];
+  for (const it of items) {
+    const el = document.createElement('div');
+    el.className = 'cb-talk-context-item';
+    el.textContent = it.label;
+    el.addEventListener('click', () => { closeContextMenu(); it.action(); });
+    menu.appendChild(el);
+  }
+  Object.assign(menu.style, { left: x + 'px', top: y + 'px' });
+  document.body.appendChild(menu);
+  activeMenu = menu;
+  setTimeout(() => document.addEventListener('click', closeContextMenu, { once: true }), 0);
+}
+
+function closeContextMenu() {
+  if (activeMenu) { activeMenu.remove(); activeMenu = null; }
+}
+
+async function addBuddy(target) {
+  await setBuddy(target.pubkey, {
+    screenName: target.screenName,
+    addedTs: Date.now(),
+    notes: '',
+    blocked: false,
+  });
+  render();
+}
+
+async function blockBuddy(target) {
+  await setBuddy(target.pubkey, {
+    screenName: target.screenName,
+    addedTs: Date.now(),
+    notes: '',
+    blocked: true,
+  });
+  render();
+}
+
+export async function render() {
+  if (!elements) return;
+  const id = currentIdentity();
+  if (id) {
+    elements.selfName.textContent = id.screenName;
+    elements.selfStat.value = getStatus();
+    identiconSvg(id.signingPubkey, 20).then(svg => {
+      elements.selfIcon.src = 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+    });
+  }
+
+  const roster = getRoster();
+  const myPubkey = id?.signingPubkey;
+  const visible = roster.filter(r => r.pubkey !== myPubkey && r.status !== 'invisible' && r.status !== 'offline');
+
+  // Online Now
+  elements.onlineList.replaceChildren();
+  elements.onlineCount.textContent = visible.length ? `(${visible.length})` : '';
+  for (const peer of visible) await renderBuddyRow(peer, elements.onlineList);
+  elements.onlineGroup.hidden = visible.length === 0;
+
+  // Chat Rooms — curated always shown, plus any active ones from roster.rooms
+  const seenRooms = new Set();
+  elements.roomsList.replaceChildren();
+  for (const [slug, info] of Object.entries(CURATED_ROOMS)) {
+    const count = roster.filter(r => (r.rooms || []).includes(slug)).length;
+    elements.roomsList.appendChild(renderRoomRow(slug, info, count));
+    seenRooms.add(slug);
+  }
+  const activeRooms = new Map();
+  for (const r of roster) {
+    for (const slug of (r.rooms || [])) {
+      if (seenRooms.has(slug)) continue;
+      activeRooms.set(slug, (activeRooms.get(slug) || 0) + 1);
+    }
+  }
+  for (const [slug, count] of activeRooms) {
+    elements.roomsList.appendChild(renderRoomRow(slug, { label: slug, isPrivate: false }, count));
+  }
+  const joinRow = document.createElement('li');
+  joinRow.className = 'cb-talk-room-row cb-talk-room-join';
+  joinRow.textContent = '+ Join a Chat';
+  joinRow.addEventListener('click', () => onOpenJoinChat && onOpenJoinChat());
+  elements.roomsList.appendChild(joinRow);
+  elements.roomsCount.textContent = '';
+  // Rooms group is never empty (curated + the join row), so it always
+  // shows — but keep the hidden toggle wired so future curated-room
+  // removals collapse cleanly.
+  elements.roomsGroup.hidden = false;
+
+  // Buddies (saved) — split into online + offline subsections.
+  const saved = await allBuddies();
+  elements.buddiesList.replaceChildren();
+  elements.offlineList.replaceChildren();
+  let onlineCount = 0;
+  let offlineCount = 0;
+  for (const b of saved) {
+    if (b.blocked) continue;
+    const peer = visible.find(p => p.pubkey === b.pubkey);
+    if (peer) {
+      await renderBuddyRow(peer, elements.buddiesList);
+      onlineCount++;
+    } else {
+      await renderBuddyRow(
+        { pubkey: b.pubkey, screenName: b.screenName, status: 'offline' },
+        elements.offlineList,
+        { greyed: true }
+      );
+      offlineCount++;
+    }
+  }
+  elements.buddiesCount.textContent = onlineCount ? `(${onlineCount})` : '';
+  elements.offlineCount.textContent = offlineCount ? `(${offlineCount})` : '';
+  // Hide each saved-buddies group when it has no rows.
+  elements.buddiesGroup.hidden = onlineCount === 0;
+  elements.offlineGroup.hidden = offlineCount === 0;
+}
+
+export function showBanner(text, kind = 'info') {
+  if (!elements) return;
+  if (!text) { elements.banner.hidden = true; return; }
+  elements.banner.hidden = false;
+  elements.banner.textContent = text;
+  elements.banner.className = 'cb-talk-buddy-list-banner cb-talk-banner-' + kind;
+}
+
+export async function mount() {
+  if (win) return win;
+  win = await mountApp({
+    title: 'Buddy List',
+    minimized: true,
+    body: () => loadTemplate('templates/chat.html', 'tpl-talk-buddy-list'),
+  });
+  win.style.width = '240px';
+  win.style.height = '420px';
+  captureElements();
+  elements.btnSignoff.addEventListener('click', () => onSignOff && onSignOff());
+  elements.btnIm.addEventListener('click', () => {
+    const sel = win.querySelector('.cb-talk-buddy-row.selected');
+    if (sel) onOpenIm && onOpenIm(sel.dataset.pubkey);
+  });
+  elements.btnChat.addEventListener('click', () => onOpenJoinChat && onOpenJoinChat());
+  elements.btnPrefs.addEventListener('click', () => onOpenPrefs && onOpenPrefs());
+  elements.selfStat.addEventListener('change', () => {
+    const v = elements.selfStat.value;
+    if (v === 'away') {
+      // Don't flip to away yet — the dialog confirms + sets status itself.
+      // Reset the dropdown back to current value so it tracks the actual
+      // status if the user cancels the dialog.
+      elements.selfStat.value = getStatus();
+      away.open();
+    } else {
+      setStatus(v);
+    }
+  });
+  unsubPresence = onPresenceChange(render);
+  return win;
+}
+
+export async function show() {
+  await mount();
+  await render();
+  showWindowGroup(win);
+}
+
+export function hide() {
+  if (win) hideWindowGroup(win);
+}
+
+export function isVisible() {
+  return !!(win && !win.classList.contains('minimized'));
+}
+
+export function setCallbacks(cbs) {
+  if (cbs.onSignOff)      onSignOff = cbs.onSignOff;
+  if (cbs.onOpenIm)       onOpenIm = cbs.onOpenIm;
+  if (cbs.onOpenRoom)     onOpenRoom = cbs.onOpenRoom;
+  if (cbs.onOpenJoinChat) onOpenJoinChat = cbs.onOpenJoinChat;
+  if (cbs.onOpenPrefs)    onOpenPrefs = cbs.onOpenPrefs;
+  if (cbs.onOpenGetInfo)  onOpenGetInfo = cbs.onOpenGetInfo;
+  if (cbs.onWarn)         onWarn = cbs.onWarn;
+}

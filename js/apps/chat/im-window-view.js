@@ -1,0 +1,400 @@
+// 1:1 IM window. One per active conversation, keyed by buddy pubkey.
+// Renders incoming/outgoing messages with receipt state, smiley-replaced
+// inline text, typing indicator, and per-message formatting toolbar.
+
+import { mountApp } from '../../app-mount.js';
+import { showWindowGroup, hideWindowGroup } from '../../dock.js';
+import { loadTemplate } from '../../template-loader.js';
+import { current as currentIdentity } from './identity.js';
+import { getLobbyActions, sign, newMsgId } from './net.js';
+import { findPeerByPubkey, getRecord, onChange as onPresenceChange, getRoster } from './presence.js';
+import { addMessage, updateMessage, messagesFor } from './storage.js';
+import { smileyize } from './smileys.js';
+import { messageDing } from './sounds.js';
+import { identiconSvg } from './identicon.js';
+import { wireComposer } from './composer.js';
+
+const windows = new Map(); // pubkey -> { win, elements, ui state }
+
+function scope(pubkey) { return 'dm:' + pubkey; }
+
+// Map a message receipt state to the Pixelarticons glyph that represents
+// it. Returns a <span class="px-icon …">; callers replaceChildren() with
+// the result so they don't accidentally accumulate icons.
+function receiptIcon(state) {
+  const ic = document.createElement('span');
+  const cls = state === 'read'      ? 'px-check-double'
+            : state === 'delivered' ? 'px-check'
+            : state === 'pending'   ? 'px-clock'
+            : 'px-more-h';
+  ic.className = 'px-icon ' + cls;
+  return ic;
+}
+
+async function buildBody() {
+  return loadTemplate('templates/chat.html', 'tpl-talk-im');
+}
+
+function captureElements(win) {
+  return {
+    log:     win.querySelector('.cb-talk-im-log'),
+    typing:  win.querySelector('.cb-talk-im-typing'),
+    text:    win.querySelector('.cb-talk-im-textarea'),
+    send:    win.querySelector('.cb-talk-im-send'),
+    warnBtn: win.querySelector('.cb-talk-im-warn'),
+    blockBtn: win.querySelector('.cb-talk-im-block'),
+    addBuddyBtn: win.querySelector('.cb-talk-im-addbuddy'),
+    infoBtn: win.querySelector('.cb-talk-im-getinfo'),
+    avatar: win.querySelector('.cb-talk-im-avatar'),
+    avatarImg: win.querySelector('.cb-talk-im-avatar-img'),
+    smileyBtn:  win.querySelector('.cb-talk-smiley-btn'),
+    fmtBold: win.querySelector('[data-fmt="bold"]'),
+    fmtItalic: win.querySelector('[data-fmt="italic"]'),
+    fmtUnderline: win.querySelector('[data-fmt="underline"]'),
+    color: win.querySelector('.cb-talk-tool-color input'),
+  };
+}
+
+function renderText(body) {
+  // smileyize() turns shortcodes (":)", "<3", etc.) into <img> elements
+  // inside a DocumentFragment; everything else stays as text nodes.
+  const span = document.createElement('span');
+  span.appendChild(smileyize(body.text || ''));
+  if (body.style) {
+    if (body.style.bold) span.style.fontWeight = 'bold';
+    if (body.style.italic) span.style.fontStyle = 'italic';
+    if (body.style.underline) span.style.textDecoration = 'underline';
+    if (body.style.color) span.style.color = body.style.color;
+  }
+  return span;
+}
+
+function rowFor(state, fromSelf, screenName, body, ts, msgId) {
+  const row = document.createElement('div');
+  row.className = 'cb-talk-msg ' + (fromSelf ? 'cb-talk-msg-self' : 'cb-talk-msg-other');
+  if (msgId) row.dataset.msgId = msgId;
+  row.title = new Date(ts).toLocaleString();
+  const who = document.createElement('span');
+  who.className = 'cb-talk-msg-who';
+  who.textContent = screenName + ':';
+  row.appendChild(who);
+  row.appendChild(document.createTextNode(' '));
+  row.appendChild(renderText(body));
+  if (fromSelf) {
+    const receipt = document.createElement('span');
+    receipt.className = 'cb-talk-msg-receipt';
+    receipt.dataset.state = state || 'sending';
+    receipt.appendChild(receiptIcon(state));
+    row.appendChild(receipt);
+  }
+  return row;
+}
+
+async function loadHistory(state) {
+  const sc = scope(state.pubkey);
+  const msgs = await messagesFor(sc, { limit: 200 });
+  state.elements.log.replaceChildren();
+  for (const m of msgs) {
+    const fromSelf = m.direction === 'out';
+    const screenName = fromSelf ? currentIdentity().screenName : (state.screenName || '(unknown)');
+    const row = rowFor(m.state, fromSelf, screenName, m.body, m.ts, m.msgId);
+    state.elements.log.appendChild(row);
+  }
+  state.elements.log.scrollTop = state.elements.log.scrollHeight;
+}
+
+async function send(state) {
+  const text = state.elements.text.value.trim();
+  if (!text) return;
+  const id = currentIdentity();
+  const peerId = findPeerByPubkey(state.pubkey);
+  const msgId = newMsgId();
+  const ts = Date.now();
+  const style = {};
+  if (state.fmt.bold) style.bold = true;
+  if (state.fmt.italic) style.italic = true;
+  if (state.fmt.underline) style.underline = true;
+  if (state.fmt.color && state.fmt.color !== '#000000') style.color = state.fmt.color;
+  const body = { text, style: Object.keys(style).length ? style : undefined };
+  const sc = scope(state.pubkey);
+
+  const initialState = peerId ? 'sending' : 'pending';
+  await addMessage(sc, ts, {
+    msgId,
+    direction: 'out',
+    fromPubkey: id.signingPubkey,
+    body,
+    state: initialState,
+  });
+  state.elements.log.appendChild(rowFor(initialState, true, id.screenName, body, ts, msgId));
+  state.elements.log.scrollTop = state.elements.log.scrollHeight;
+  state.elements.text.value = '';
+
+  if (!peerId) {
+    // Buddy is offline. Show a clearer pending hint; message will be
+    // replayed automatically when they come online (see flushPendingFor).
+    setReceiptTooltip(state, msgId, "Pending — will deliver when this user comes back online.");
+    return;
+  }
+
+  await deliverNow({ msgId, body, ts, peerId, signingPrivateKey: id.signingPrivateKey });
+  setStuckSendHint(state, msgId);
+}
+
+async function deliverNow({ msgId, body, ts, peerId, signingPrivateKey }) {
+  const payload = { msgId, body, ts };
+  const sig = await sign(payload, signingPrivateKey);
+  const actions = getLobbyActions();
+  if (!actions) return;
+  try {
+    await actions.sendIm({ ...payload, sig }, peerId);
+  } catch (e) {
+    console.warn('[Talk] im send failed', e);
+  }
+}
+
+function setReceiptTooltip(state, msgId, text) {
+  const r = state?.elements?.log?.querySelector(`.cb-talk-msg[data-msg-id="${msgId}"] .cb-talk-msg-receipt`);
+  if (r) r.title = text;
+}
+
+function setStuckSendHint(state, msgId) {
+  setTimeout(() => {
+    const r = state?.elements?.log?.querySelector(`.cb-talk-msg[data-msg-id="${msgId}"] .cb-talk-msg-receipt`);
+    if (r && r.dataset.state === 'sending') {
+      r.title = "Couldn't connect to this user — they may be behind a firewall.";
+    }
+  }, 30_000);
+}
+
+// Re-send any messages still in 'sending'/'pending' state for the given
+// peer. Called when a buddy who was previously offline comes online.
+export async function flushPendingFor(pubkey) {
+  const peerId = findPeerByPubkey(pubkey);
+  if (!peerId) return;
+  const id = currentIdentity();
+  const sc = scope(pubkey);
+  const msgs = await messagesFor(sc, { limit: 200 });
+  const stuck = msgs.filter(m => m.direction === 'out' && (m.state === 'pending' || m.state === 'sending'));
+  if (stuck.length === 0) return;
+  console.log('[Talk] flushing', stuck.length, 'pending message(s) to', pubkey.slice(0, 12));
+  for (const m of stuck) {
+    await deliverNow({
+      msgId: m.msgId,
+      body: m.body,
+      ts: m.ts,
+      peerId,
+      signingPrivateKey: id.signingPrivateKey,
+    });
+    // Mark as 'sending' so the UI flips off "pending" — the eventual
+    // ack will move it to 'delivered'. If we never get an ack within
+    // 30s the stuck-send hint surfaces.
+    if (m.state === 'pending') {
+      await updateMessage(sc, m.ts, { state: 'sending' });
+      const win = windows.get(pubkey);
+      if (win) updateReceipt(win, true, m.msgId, 'sending');
+    }
+  }
+}
+
+// Update an outgoing row's receipt indicator in place. (rowFor renders
+// each receipt with data-state; updateReceipt mutates the same element.)
+function updateReceipt(state, fromSelf, msgId, newState) {
+  const r = state.elements.log.querySelector(`.cb-talk-msg[data-msg-id="${msgId}"] .cb-talk-msg-receipt`);
+  if (!r) return;
+  if (r.dataset.state === 'read' && newState !== 'read') return;
+  r.dataset.state = newState;
+  r.replaceChildren(receiptIcon(newState));
+  if (newState === 'sending') r.title = '';
+}
+
+function onTypingDetected(state) {
+  // TODO: implement typing-indicator broadcast (intentionally lightweight).
+  // We could send a `typing` action on a debounce. For brevity, omitted in v1.
+}
+
+function attachHandlers(state) {
+  const { elements } = state;
+  state.composer = wireComposer(elements, {
+    onSend: () => send(state),
+    onTyping: () => onTypingDetected(state),
+  });
+  // Mirror the composer's fmt state onto state.fmt so the existing
+  // send() code (which reads state.fmt.bold etc.) keeps working without
+  // a deeper refactor.
+  state.fmt = state.composer.fmt;
+  elements.send.addEventListener('click', () => send(state));
+  elements.warnBtn?.addEventListener('click', () => state.onWarn && state.onWarn(state.pubkey));
+  elements.blockBtn?.addEventListener('click', () => state.onBlock && state.onBlock(state.pubkey));
+  elements.infoBtn?.addEventListener('click', () => state.onGetInfo && state.onGetInfo(state.pubkey));
+  elements.addBuddyBtn?.addEventListener('click', () => state.onAddBuddy && state.onAddBuddy(state.pubkey));
+}
+
+let imCallbacks = { onWarn: null, onBlock: null, onGetInfo: null, onAddBuddy: null };
+export function setCallbacks(cbs) {
+  imCallbacks = { ...imCallbacks, ...cbs };
+}
+
+export async function openFor(pubkey, { focusInput = true } = {}) {
+  let state = windows.get(pubkey);
+  if (state) {
+    showWindowGroup(state.win);
+    if (focusInput) state.win.querySelector('.cb-talk-im-textarea')?.focus();
+    return state;
+  }
+  const record = getRecord(findPeerByPubkey(pubkey));
+  const screenName = record?.screenName || '(unknown)';
+  const win = await mountApp({
+    title: 'IM with ' + screenName,
+    minimized: true,
+    body: buildBody,
+  });
+  win.style.width = '440px';
+  win.style.height = '380px';
+  const elements = captureElements(win);
+  state = {
+    win,
+    elements,
+    pubkey,
+    screenName,
+    lastStatus: record?.status || 'offline',
+    fmt: { bold: false, italic: false, underline: false, color: '#000000' },
+    onWarn: imCallbacks.onWarn,
+    onBlock: imCallbacks.onBlock,
+    onGetInfo: imCallbacks.onGetInfo,
+    onAddBuddy: imCallbacks.onAddBuddy,
+  };
+  windows.set(pubkey, state);
+  elements.avatar.title = screenName;
+  identiconSvg(pubkey, 44).then(svg => {
+    elements.avatarImg.src = 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+  });
+  attachHandlers(state);
+  await loadHistory(state);
+  // Fire read receipts when window has focus + messages visible.
+  win.addEventListener('focus', () => emitReadReceipts(state));
+  showWindowGroup(win);
+  if (focusInput) setTimeout(() => elements.text.focus(), 80);
+  emitReadReceipts(state); // initial pass for already-on-screen messages
+  return state;
+}
+
+async function emitReadReceipts(state) {
+  const id = currentIdentity();
+  if (!id.prefs.sendReadReceipts) return;
+  const peerId = findPeerByPubkey(state.pubkey);
+  if (!peerId) return;
+  const rows = state.elements.log.querySelectorAll('.cb-talk-msg-other[data-msg-id]');
+  const msgIds = [];
+  for (const r of rows) {
+    if (r.dataset.readSent === '1') continue;
+    msgIds.push(r.dataset.msgId);
+    r.dataset.readSent = '1';
+  }
+  if (msgIds.length === 0) return;
+  const payload = { msgIds, ts: Date.now() };
+  const sig = await sign(payload, id.signingPrivateKey);
+  const actions = getLobbyActions();
+  await actions.sendRead({ ...payload, sig }, peerId);
+}
+
+// Called from index.js when a remote `im` arrives + verifies.
+export async function onIncoming({ pubkey, screenName, msgId, body, ts }) {
+  const sc = scope(pubkey);
+  await addMessage(sc, ts, {
+    msgId,
+    direction: 'in',
+    fromPubkey: pubkey,
+    body,
+  });
+  await messageDing();
+  // Pop the window if it doesn't exist yet, but don't steal
+  // keyboard focus from whatever the user is doing.
+  let state = windows.get(pubkey);
+  if (!state) {
+    state = await openFor(pubkey, { focusInput: false });
+    // History (including this new message we just persisted) already
+    // loaded; no need to append.
+    return;
+  }
+  const row = rowFor(null, false, screenName || state.screenName, body, ts, msgId);
+  state.elements.log.appendChild(row);
+  state.elements.log.scrollTop = state.elements.log.scrollHeight;
+  if (state.win.classList.contains('active') && !state.win.classList.contains('minimized')) {
+    emitReadReceipts(state);
+  }
+}
+
+export async function onAck(pubkey, msgId) {
+  const sc = scope(pubkey);
+  // Find the matching message in storage by msgId — we keyed by ts so scan recent.
+  const msgs = await messagesFor(sc, { limit: 50 });
+  const m = msgs.find(x => x.msgId === msgId);
+  if (!m) return;
+  await updateMessage(sc, m.ts, { state: 'delivered' });
+  const state = windows.get(pubkey);
+  if (state) updateReceipt(state, true, msgId, 'delivered');
+}
+
+export async function onRead(pubkey, msgIds) {
+  const sc = scope(pubkey);
+  const msgs = await messagesFor(sc, { limit: 200 });
+  for (const mid of msgIds) {
+    const m = msgs.find(x => x.msgId === mid);
+    if (!m) continue;
+    await updateMessage(sc, m.ts, { state: 'read' });
+    const state = windows.get(pubkey);
+    if (state) updateReceipt(state, true, mid, 'read');
+  }
+}
+
+// Hook called whenever roster changes — refresh IM-window status strips
+// and append a system message row when status flips.
+let unsubPresence = null;
+const STATUS_PHRASE = {
+  available: 'is available',
+  away: 'has gone away',
+  idle: 'is idle',
+  invisible: 'has signed off',
+  offline: 'has signed off',
+};
+export function startWatchingPresence() {
+  if (unsubPresence) return;
+  unsubPresence = onPresenceChange(() => {
+    for (const [pubkey, state] of windows) {
+      const peerId = findPeerByPubkey(pubkey);
+      const rec = peerId ? getRecord(peerId) : null;
+      const next = rec ? rec.status : 'offline';
+      const prev = state.lastStatus;
+      if (rec) state.screenName = rec.screenName;
+      if (prev !== undefined && prev !== next) {
+        const phrase = STATUS_PHRASE[next] || ('is now ' + next);
+        appendSystemRow(state, `${state.screenName} ${phrase}.`);
+      }
+      state.lastStatus = next;
+    }
+  });
+}
+
+function appendSystemRow(state, text) {
+  const row = document.createElement('div');
+  row.className = 'cb-talk-msg-system';
+  row.textContent = text;
+  state.elements.log.appendChild(row);
+  state.elements.log.scrollTop = state.elements.log.scrollHeight;
+}
+export function stopWatchingPresence() {
+  if (unsubPresence) { unsubPresence(); unsubPresence = null; }
+}
+
+export function closeAll() {
+  for (const [, s] of windows) {
+    try { hideWindowGroup(s.win); } catch {}
+    s.win.remove();
+  }
+  windows.clear();
+}
+
+export function listOpen() {
+  return [...windows.keys()];
+}

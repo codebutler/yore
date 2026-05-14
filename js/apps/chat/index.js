@@ -1,0 +1,446 @@
+// Talk chat app. Registry entry point: exports show/hide/isVisible
+// for the app-registry contract, plus wires the sign-on flow → buddy
+// list → IM / chat-room windows, and routes incoming network actions
+// to the right view modules.
+
+import * as signon from './signon-view.js';
+import * as buddyList from './buddy-list-view.js';
+import * as imView from './im-window-view.js';
+import * as roomView from './chat-room-view.js';
+import * as joinChat from './join-chat-view.js';
+import * as prefs from './prefs-view.js';
+import * as invite from './invite-view.js';
+import * as getinfo from './getinfo-view.js';
+
+import { loadOrCreate as loadIdentity, current as currentIdentity } from './identity.js';
+import {
+  getLobby, getLobbyActions, signOff as netSignOff, sign, newMsgId,
+} from './net.js';
+import {
+  start as startPresence, stop as stopPresence,
+  announceGoodbye, findPeerByPubkey, getRecord, broadcastPresence,
+} from './presence.js';
+import { verify, encryptForPeer, decryptFromPeer } from './protocol.js';
+import { issueWarn, handleIncomingWarn } from './warnings.js';
+import { doorOpen, doorSlam } from './sounds.js';
+import { isInRoom } from './rooms.js';
+import { beginAutoAway, endAutoAway, getStatus as getMyStatus } from './presence.js';
+import { onScreensaverChange } from '../../screensaver-orchestrator.js';
+import { log, dbg, warn, shortPub, installDumper } from './debug.js';
+import { getRoster as rosterDump } from './presence.js';
+import { listJoinedRooms } from './net.js';
+
+let signedOn = false;
+
+export function isChatVisible() {
+  return signon.isVisible() || buddyList.isVisible();
+}
+
+export async function ensureMounted() {
+  await signon.mount();
+}
+
+export async function showChat() {
+  await loadIdentity();
+  if (!signedOn) {
+    await signon.show();
+  } else {
+    await buddyList.show();
+  }
+}
+
+export function hideChat() {
+  if (signedOn) {
+    buddyList.hide();
+  } else {
+    signon.hide();
+  }
+}
+
+let unsubSaver = null;
+
+// Runs the moment the Trystero room exists and actions are registered.
+// Wiring recv handlers HERE — before the stabilization wait + WebRTC
+// probe — means initial presence broadcasts from already-connected peers
+// land in our roster instead of getting dropped.
+function handleActionsReady(room) {
+  startPresence(room);
+  wireLobbyHandlers();
+  imView.startWatchingPresence();
+  // Broadcast our presence as soon as recv is wired so other peers see
+  // us immediately, even before the WebRTC probe finishes locally.
+  broadcastPresence();
+}
+
+async function handleSignedOn() {
+  signedOn = true;
+  const lobby = getLobby();
+  if (!lobby) return;
+  // Defensive: if for some reason onActionsReady wasn't called (e.g.
+  // future refactor breaks it), make sure handlers + presence are wired.
+  if (!signedOnSetupDone) handleActionsReady(lobby);
+  signedOnSetupDone = false;
+  // First-run hint: print pubkey to console so the user can paste it into
+  // curated-rooms.js if they want to own the curated lobby.
+  const id = currentIdentity();
+  console.log('[Talk] your signing pubkey is:', id.signingPubkey);
+  // Re-broadcast presence now that the WebRTC channel is fully proven.
+  await broadcastPresence();
+  // Bridge the screensaver state to presence: flip to Away while a saver
+  // runs, restore on dismiss. beginAutoAway / endAutoAway are no-ops if
+  // the user has manually changed status in the meantime.
+  unsubSaver = onScreensaverChange((active) => {
+    if (active) beginAutoAway('Away from keyboard (screen saver).');
+    else endAutoAway();
+  });
+  setupPendingFlush();
+  setupDisconnectionDetection();
+  await doorOpen();
+  signon.hide();
+  await buddyList.show();
+}
+
+let signedOnSetupDone = false;
+
+async function handleSignOff({ reason } = {}) {
+  if (!signedOn) return;
+  teardownDisconnectionDetection();
+  if (unsubSaver) { unsubSaver(); unsubSaver = null; }
+  if (unsubPendingFlush) {
+    Promise.resolve(unsubPendingFlush).then(fn => fn && fn());
+    unsubPendingFlush = null;
+  }
+  // Sound is best-effort — don't let an audio failure block sign-off.
+  try { await doorSlam(); } catch (e) { console.warn('[Talk] doorSlam failed', e); }
+  try { await announceGoodbye(); } catch {}
+  await new Promise(r => setTimeout(r, 80));
+  netSignOff();
+  stopPresence();
+  imView.closeAll();
+  imView.stopWatchingPresence();
+  roomView.closeAll();
+  signedOn = false;
+  buddyList.hide();
+  setTimeout(() => {
+    signon.show().then(() => {
+      if (reason) signon.setError(reason);
+    });
+  }, 80);
+}
+
+// ── Pending message flush on buddy-online transition ────────────────────
+// We need to detect the EDGE from offline→online for each buddy, not just
+// "have we ever seen this pubkey." A buddy who was online, then went
+// offline, then comes back must trigger another flush.
+let unsubPendingFlush = null;
+const onlineNow = new Set();
+function setupPendingFlush() {
+  onlineNow.clear();
+  unsubPendingFlush = (async () => {
+    const { onChange, getRoster } = await import('./presence.js');
+    return onChange(() => {
+      const myPub = currentIdentity().signingPubkey;
+      const current = new Set(
+        getRoster().map(p => p.pubkey).filter(Boolean)
+      );
+      // Newly online → flush any pending DMs.
+      for (const pk of current) {
+        if (pk === myPub) continue;
+        if (onlineNow.has(pk)) continue;
+        onlineNow.add(pk);
+        imView.flushPendingFor(pk).catch(e =>
+          console.warn('[Talk] flushPendingFor failed', e)
+        );
+      }
+      // Newly offline → drop from set so a future return triggers flush.
+      for (const pk of onlineNow) {
+        if (!current.has(pk)) onlineNow.delete(pk);
+      }
+    });
+  })();
+}
+
+// ── Disconnection detection ─────────────────────────────────────────────
+// Trystero doesn't expose a single "transport disconnected" event we can
+// rely on. We detect it three ways:
+//   1. window 'offline' event — laptop wifi drops, etc.
+//   2. Watchdog: if we used to have peers and now there's been no peer
+//      presence traffic for 3× the heartbeat interval (~3 min), assume
+//      the WebRTC channel rotted. Heartbeats from peers should arrive
+//      every 60s; missing 3 in a row is decisive.
+//   3. Page becoming visible after being hidden for >5 min — the OS may
+//      have suspended all networking; safer to force a clean reconnect.
+let watchdogTimer = null;
+let lastInboundTs = 0;
+let unsubInbound = null;
+let everSeenPeer = false;
+let lastHiddenAt = 0;
+const WATCHDOG_INTERVAL_MS = 30_000;
+const SILENCE_THRESHOLD_MS = 3 * 60_000;
+const SUSPENSION_THRESHOLD_MS = 5 * 60_000;
+
+function noteInbound() {
+  lastInboundTs = Date.now();
+}
+
+function setupDisconnectionDetection() {
+  lastInboundTs = Date.now();
+  everSeenPeer = false;
+  window.addEventListener('offline', onBrowserOffline);
+  document.addEventListener('visibilitychange', onVisibilityChange);
+  // Watch presence: any verified inbound presence updates lastInboundTs.
+  // Also note when we first see a peer in the roster.
+  import('./presence.js').then(({ onChange, getRoster }) => {
+    unsubInbound = onChange(() => {
+      const r = getRoster();
+      if (r.length > 0) {
+        everSeenPeer = true;
+        noteInbound();
+      }
+    });
+  });
+  watchdogTimer = setInterval(tickWatchdog, WATCHDOG_INTERVAL_MS);
+}
+
+function teardownDisconnectionDetection() {
+  window.removeEventListener('offline', onBrowserOffline);
+  document.removeEventListener('visibilitychange', onVisibilityChange);
+  if (unsubInbound) { unsubInbound(); unsubInbound = null; }
+  if (watchdogTimer) { clearInterval(watchdogTimer); watchdogTimer = null; }
+}
+
+function onBrowserOffline() {
+  console.warn('[Talk] browser went offline');
+  handleSignOff({ reason: 'You went offline. Sign on again to reconnect.' });
+}
+
+function onVisibilityChange() {
+  if (document.hidden) {
+    lastHiddenAt = Date.now();
+    return;
+  }
+  // Just became visible.
+  if (lastHiddenAt && Date.now() - lastHiddenAt > SUSPENSION_THRESHOLD_MS) {
+    console.warn('[Talk] tab was hidden >5min, forcing reconnect');
+    handleSignOff({ reason: 'Connection paused while the tab was inactive. Sign on again to reconnect.' });
+  }
+  lastHiddenAt = 0;
+}
+
+function tickWatchdog() {
+  if (!everSeenPeer) return; // alone; nothing to time out on
+  const silentFor = Date.now() - lastInboundTs;
+  if (silentFor > SILENCE_THRESHOLD_MS) {
+    console.warn('[Talk] no peer traffic for', Math.round(silentFor / 1000), 'sec, forcing reconnect');
+    handleSignOff({ reason: 'Lost connection to the chat network. Sign on again to reconnect.' });
+  }
+}
+
+function wireLobbyHandlers() {
+  const actions = getLobbyActions();
+  if (!actions) return;
+
+  actions.recvIm(async (payload, peerId) => {
+    if (!payload || !payload.sig) {
+      warn('im: dropped malformed payload from', peerId);
+      return;
+    }
+    const rec = getRecord(peerId);
+    if (!rec) {
+      warn('im: no roster record for peerId', peerId, '— peer arrived before presence?');
+      return;
+    }
+    const { sig, ...inner } = payload;
+    const ok = await verify(inner, sig, rec.pubkey);
+    if (!ok) {
+      warn('im: signature FAILED from', shortPub(rec.pubkey));
+      return;
+    }
+    log('im recv:', shortPub(rec.pubkey), 'msgId=' + inner.msgId);
+    // Render + persist via im-view.
+    await imView.onIncoming({
+      pubkey: rec.pubkey,
+      screenName: rec.screenName,
+      msgId: inner.msgId,
+      body: inner.body,
+      ts: inner.ts,
+    });
+    // Auto-ack.
+    const id = currentIdentity();
+    const ackPayload = { msgId: inner.msgId, ts: Date.now() };
+    const ackSig = await sign(ackPayload, id.signingPrivateKey);
+    try { await actions.sendAck({ ...ackPayload, sig: ackSig }, peerId); } catch {}
+    // Auto-reply if away (once per away session per buddy).
+    await maybeAutoReplyAway(rec.pubkey, peerId);
+  });
+
+  actions.recvAck(async (payload, peerId) => {
+    if (!payload || !payload.sig) return;
+    const rec = getRecord(peerId);
+    if (!rec) return;
+    const { sig, ...inner } = payload;
+    const ok = await verify(inner, sig, rec.pubkey);
+    if (!ok) { warn('ack: sig FAILED from', shortPub(rec.pubkey)); return; }
+    dbg('ack recv:', shortPub(rec.pubkey), 'msgId=' + inner.msgId);
+    await imView.onAck(rec.pubkey, inner.msgId);
+  });
+
+  actions.recvRead(async (payload, peerId) => {
+    if (!payload || !payload.sig) return;
+    const rec = getRecord(peerId);
+    if (!rec) return;
+    const { sig, ...inner } = payload;
+    const ok = await verify(inner, sig, rec.pubkey);
+    if (!ok) { warn('read: sig FAILED from', shortPub(rec.pubkey)); return; }
+    dbg('read recv:', shortPub(rec.pubkey), 'count=' + (inner.msgIds || []).length);
+    await imView.onRead(rec.pubkey, inner.msgIds || []);
+  });
+
+  actions.recvInvite(async (envelope, peerId) => {
+    if (!envelope) return;
+    const rec = getRecord(peerId);
+    if (!rec || !rec.ecdhPubkey) return;
+    const id = currentIdentity();
+    let inner;
+    try {
+      inner = await decryptFromPeer(envelope, id.ecdhPrivateKey, rec.ecdhPubkey);
+    } catch (e) { return; }
+    if (!inner || !inner.roomSlug) return;
+    await invite.showInvite({
+      fromName: rec.screenName,
+      fromPubkey: rec.pubkey,
+      roomSlug: inner.roomSlug,
+      password: inner.password || null,
+    });
+  });
+
+  actions.recvWarn(async (payload) => {
+    await handleIncomingWarn(payload);
+    buddyList.render();
+  });
+}
+
+const autoRepliedThisSession = new Set();
+async function maybeAutoReplyAway(targetPubkey, peerId) {
+  // Need an away status + a non-empty away message.
+  const id = currentIdentity();
+  // Read live status from presence.
+  const myStatus = (await import('./presence.js')).getStatus();
+  const myAwayMsg = (await import('./presence.js')).getAwayMessage();
+  if (myStatus !== 'away') return;
+  if (!myAwayMsg) return;
+  if (autoRepliedThisSession.has(targetPubkey)) return;
+  autoRepliedThisSession.add(targetPubkey);
+
+  const actions = getLobbyActions();
+  const msgId = newMsgId();
+  const ts = Date.now();
+  const body = { text: '[Auto-reply] ' + myAwayMsg };
+  const payload = { msgId, body, ts };
+  const sig = await sign(payload, id.signingPrivateKey);
+  try { await actions.sendIm({ ...payload, sig }, peerId); } catch {}
+}
+
+invite.setOnAccept(async ({ roomSlug, password }) => {
+  await roomView.openFor(roomSlug, password);
+});
+
+joinChat.setOnJoin(async (slug, password) => {
+  await roomView.openFor(slug, password);
+});
+
+async function warnAction(pubkey) {
+  const rec = getRecord(findPeerByPubkey(pubkey));
+  const name = rec?.screenName || 'this user';
+  if (!confirm(`Warn ${name}? This will publicly raise their warning level by 10%.`)) return;
+  const ok = await issueWarn(pubkey);
+  if (!ok) alert("You've already warned this user recently.");
+  else buddyList.render();
+}
+
+async function blockAction(pubkey) {
+  const rec = getRecord(findPeerByPubkey(pubkey));
+  if (!confirm(`Block ${rec?.screenName || 'this user'}? Their messages will be hidden from your view.`)) return;
+  const { setBuddy } = await import('./storage.js');
+  await setBuddy(pubkey, {
+    screenName: rec?.screenName || '',
+    addedTs: Date.now(),
+    notes: '',
+    blocked: true,
+  });
+  buddyList.render();
+}
+
+buddyList.setCallbacks({
+  onSignOff: handleSignOff,
+  onOpenIm: (pubkey) => imView.openFor(pubkey),
+  onOpenRoom: (slug) => roomView.openFor(slug),
+  onOpenJoinChat: () => joinChat.open(),
+  onOpenPrefs: () => prefs.open(),
+  onOpenGetInfo: (pubkey) => getinfo.open(pubkey),
+  onWarn: warnAction,
+});
+
+async function addBuddyAction(pubkey) {
+  const rec = getRecord(findPeerByPubkey(pubkey));
+  const { setBuddy } = await import('./storage.js');
+  await setBuddy(pubkey, {
+    screenName: rec?.screenName || '',
+    addedTs: Date.now(),
+    notes: '',
+    blocked: false,
+  });
+  buddyList.render();
+}
+
+imView.setCallbacks({
+  onWarn: warnAction,
+  onBlock: blockAction,
+  onGetInfo: (pubkey) => getinfo.open(pubkey),
+  onAddBuddy: addBuddyAction,
+});
+
+roomView.setCallbacks({
+  onOpenIm: (pubkey) => imView.openFor(pubkey),
+  onOpenGetInfo: (pubkey) => getinfo.open(pubkey),
+  onSendInvite: async (recipientPubkey) => {
+    const slug = prompt('Invite to which room? (e.g. cool-lounge)', '');
+    if (!slug) return;
+    const password = isInRoom(slug) ? null : prompt('Room password (if any):', '') || null;
+    const peerId = findPeerByPubkey(recipientPubkey);
+    if (!peerId) return alert("Can't reach that user.");
+    const rec = getRecord(peerId);
+    if (!rec?.ecdhPubkey) return alert("That user is missing encryption key.");
+    const id = currentIdentity();
+    const inner = { roomSlug: slug, fromName: id.screenName, password, ts: Date.now() };
+    const envelope = await encryptForPeer(inner, id.ecdhPrivateKey, rec.ecdhPubkey);
+    const sig = await sign(envelope, id.signingPrivateKey);
+    const actions = getLobbyActions();
+    try { await actions.sendInvite({ ...envelope, sig }, peerId); } catch {}
+  },
+});
+
+signon.setOnSignedOn(handleSignedOn);
+signon.setOnActionsReady((room) => {
+  handleActionsReady(room);
+  signedOnSetupDone = true;
+});
+
+// Diagnostic dumper. Type __talkDiag() in DevTools to see live state.
+installDumper(() => ({
+  signedOn,
+  myPubkey: currentIdentity()?.signingPubkey,
+  myScreenName: currentIdentity()?.screenName,
+  myStatus: getMyStatus(),
+  rosterSize: rosterDump().length,
+  roster: rosterDump().map(r => ({
+    pubkey: shortPub(r.pubkey),
+    fullPubkey: r.pubkey,
+    screenName: r.screenName,
+    status: r.status,
+    peerId: r.peerId,
+    rooms: r.rooms,
+    ts: r.ts,
+  })),
+  joinedRooms: listJoinedRooms(),
+}));

@@ -1,0 +1,45 @@
+// "Join a Chat" dialog. Type a name and optional password to join/create
+// a room.
+
+import { mountApp } from '../../app-mount.js';
+import { showWindowGroup, hideWindowGroup } from '../../dock.js';
+import { loadTemplate } from '../../template-loader.js';
+import { slugify } from './rooms.js';
+
+let win = null;
+let onJoin = null;
+
+export function setOnJoin(fn) { onJoin = fn; }
+
+async function mount() {
+  if (win) return win;
+  win = await mountApp({
+    title: 'Join a Chat',
+    minimized: true,
+    noResize: true,
+    body: () => loadTemplate('templates/chat.html', 'tpl-talk-join-chat'),
+  });
+  const nameEl = win.querySelector('.cb-talk-join-name');
+  const pwEl = win.querySelector('.cb-talk-join-pw');
+  win.querySelector('.cb-talk-join-cancel').addEventListener('click', () => hideWindowGroup(win));
+  const go = async () => {
+    const raw = nameEl.value.trim();
+    if (!raw) return;
+    const slug = slugify(raw);
+    const password = pwEl.value || null;
+    hideWindowGroup(win);
+    nameEl.value = '';
+    pwEl.value = '';
+    onJoin && onJoin(slug, password);
+  };
+  win.querySelector('.cb-talk-join-go').addEventListener('click', go);
+  nameEl.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+  pwEl.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+  return win;
+}
+
+export async function open() {
+  await mount();
+  showWindowGroup(win);
+  setTimeout(() => win.querySelector('.cb-talk-join-name').focus(), 80);
+}

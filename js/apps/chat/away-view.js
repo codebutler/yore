@@ -1,0 +1,49 @@
+// "Edit Away Message" dialog. Opens when the user picks "Away" from the
+// Buddy List status dropdown, or when they explicitly invoke it from the
+// dropdown after already being away. Persists the latest away message
+// to prefs and sets status to away.
+
+import { mountApp } from '../../app-mount.js';
+import { showWindowGroup, hideWindowGroup } from '../../dock.js';
+import { loadTemplate } from '../../template-loader.js';
+import { current as currentIdentity, setPref } from './identity.js';
+import { setStatus } from './presence.js';
+
+let win = null;
+let textarea = null;
+
+async function mount() {
+  if (win) return win;
+  win = await mountApp({
+    title: 'Edit Away Message',
+    minimized: true,
+    noResize: true,
+    body: () => loadTemplate('templates/chat.html', 'tpl-talk-away'),
+  });
+  textarea = win.querySelector('.cb-talk-away-message');
+  win.querySelector('.cb-talk-away-cancel').addEventListener('click', () => hideWindowGroup(win));
+  win.querySelector('.cb-talk-away-go').addEventListener('click', confirmAway);
+  textarea.addEventListener('keydown', e => {
+    if (e.key === 'Escape') hideWindowGroup(win);
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); confirmAway(); }
+  });
+  return win;
+}
+
+async function confirmAway() {
+  const msg = textarea.value.trim() || 'I am away from my computer right now.';
+  await setPref('awayMessage', msg);
+  await setStatus('away', msg);
+  hideWindowGroup(win);
+}
+
+export async function open() {
+  await mount();
+  const id = currentIdentity();
+  textarea.value = id?.prefs?.awayMessage || '';
+  showWindowGroup(win);
+  setTimeout(() => {
+    textarea.focus();
+    textarea.select();
+  }, 80);
+}

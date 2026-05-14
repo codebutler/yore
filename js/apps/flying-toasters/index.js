@@ -128,35 +128,36 @@ function drawToaster(ctx, x, y, scale, flap) {
   ctx.fillStyle = '#4a4f57';
   ctx.fillRect(x + px(28 * s), y + px(14 * s), px(3 * s), px(7 * s));
 
-  // Wings on the left side. Two trapezoids; vertical offset modulated
-  // by `flap` (-1..1) so the wing tip rises/falls like a flapping bird.
-  const wingTipDy = px(4 * s * flap);
-  ctx.fillStyle = '#ffffff';
-  // Upper wing
-  ctx.beginPath();
-  ctx.moveTo(x,                    y + px(10 * s));
-  ctx.lineTo(x - px(12 * s),       y + px(8 * s) + wingTipDy);
-  ctx.lineTo(x - px(12 * s),       y + px(12 * s) + wingTipDy);
-  ctx.lineTo(x,                    y + px(14 * s));
-  ctx.closePath();
-  ctx.fill();
-  // Lower wing
-  ctx.beginPath();
-  ctx.moveTo(x,                    y + px(16 * s));
-  ctx.lineTo(x - px(10 * s),       y + px(14 * s) - wingTipDy);
-  ctx.lineTo(x - px(10 * s),       y + px(18 * s) - wingTipDy);
-  ctx.lineTo(x,                    y + px(20 * s));
-  ctx.closePath();
-  ctx.fill();
+  // Wings — one on each side, flapping synchronously like a bird.
+  // `flap` ∈ [-1, 1] modulates the wing-tip vertical offset.
+  const wingTipDy = px(5 * s * flap);
+  const wingLen   = px(12 * s);
+  const bodyMidY  = y + px(13 * s);     // wing-root center
+  const wingHalf  = px(3 * s);          // wing-root vertical half-thickness
 
-  // Wing outline (subtle).
+  ctx.fillStyle = '#ffffff';
   ctx.strokeStyle = 'rgba(0,0,0,0.25)';
   ctx.lineWidth = 1;
+
+  // Left wing
   ctx.beginPath();
-  ctx.moveTo(x,                  y + px(10 * s));
-  ctx.lineTo(x - px(12 * s),     y + px(8 * s) + wingTipDy);
-  ctx.moveTo(x,                  y + px(14 * s));
-  ctx.lineTo(x - px(12 * s),     y + px(12 * s) + wingTipDy);
+  ctx.moveTo(x,                bodyMidY - wingHalf);
+  ctx.lineTo(x - wingLen,      bodyMidY - wingHalf - px(2 * s) + wingTipDy);
+  ctx.lineTo(x - wingLen,      bodyMidY + wingHalf - px(2 * s) + wingTipDy);
+  ctx.lineTo(x,                bodyMidY + wingHalf);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Right wing (mirrored across the body)
+  const rx = x + px(32 * s);
+  ctx.beginPath();
+  ctx.moveTo(rx,               bodyMidY - wingHalf);
+  ctx.lineTo(rx + wingLen,     bodyMidY - wingHalf - px(2 * s) + wingTipDy);
+  ctx.lineTo(rx + wingLen,     bodyMidY + wingHalf - px(2 * s) + wingTipDy);
+  ctx.lineTo(rx,               bodyMidY + wingHalf);
+  ctx.closePath();
+  ctx.fill();
   ctx.stroke();
 }
 

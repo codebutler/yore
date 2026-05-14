@@ -3,18 +3,27 @@
        <span class="px-icon px-play"></span>
    To add a new icon, drop one line in the per-icon block below.
 
-   Icons come from two third-party sets (both MIT, kept in separate
-   directories under img/icons/ for clean attribution):
+   ── Conventions ──────────────────────────────────────────────────────
+   1. Icons live in img/icons/<set>/ with per-set LICENSE alongside.
+   2. Source preference: Pixelarticons FIRST. Reach for HackerNoon only
+      when Pixelarticons doesn't have the icon you need (brand glyphs,
+      B/I/U formatting, etc.). This keeps the visual language coherent.
+   3. Class naming: .px-<basename>. If the same name exists in both
+      libraries, the Pixelarticons one wins and the HackerNoon variant
+      gets a more specific suffix (-solid, -hn, etc.).
+   4. Sizing: .px-icon defaults to 1em. .px-icon-lg overrides to 22px
+      for action-bar use. .px-mask is the low-level primitive (mask +
+      currentColor only) — pair with another class for sizing.
+   5. Color: never set fill directly; rely on currentColor inherited
+      from the surrounding text context.
 
+   ── Available sets ───────────────────────────────────────────────────
    - img/icons/pixelarticons/   Pixelarticons v2.1.0 by Gerrit Halfmann
                                  (https://pixelarticons.com). 24×24,
                                  outlined pixel-art.
    - img/icons/hackernoon/      Pixel Icon Library by HackerNoon
                                  (https://pixeliconlibrary.com). 24×24,
-                                 solid + regular + brands + purcats.
-
-   px-* class names are the icon's base name from its source set. The
-   --icon URL points at whichever set the icon lives in. */
+                                 solid + regular + brands + purcats. */
 
 .px-icon {
   display: inline-block;
@@ -25,6 +34,16 @@
   mask: var(--icon) center/contain no-repeat;
   -webkit-mask: var(--icon) center/contain no-repeat;
   flex: 0 0 auto;
+}
+
+/* Lower-level mask primitive — applies the mask + currentColor tint
+   but leaves display/sizing to a partner class (e.g. file-tile-img,
+   card-icon). Used by cb-icon's URL mode so the existing size CSS for
+   tile + card icons keeps working unchanged. */
+.px-mask {
+  background-color: currentColor;
+  mask: var(--icon) center/contain no-repeat;
+  -webkit-mask: var(--icon) center/contain no-repeat;
 }
 
 /* Sized variant used outside text contexts (action bars, big buttons). */
@@ -64,9 +83,28 @@
 .px-info-box      { --icon: url(../img/icons/pixelarticons/info-box.svg); }
 .px-send          { --icon: url(../img/icons/pixelarticons/send.svg); }
 
+/* Buddy-list footer buttons */
+.px-message       { --icon: url(../img/icons/pixelarticons/message.svg); }
+.px-users         { --icon: url(../img/icons/pixelarticons/users.svg); }
+.px-logout        { --icon: url(../img/icons/pixelarticons/logout.svg); }
+
 /* Navigation / disclosure */
 .px-chevron-down  { --icon: url(../img/icons/pixelarticons/chevron-down.svg); }
 .px-chevron-right { --icon: url(../img/icons/pixelarticons/chevron-right.svg); }
+
+/* Text formatting (HackerNoon — Pixelarticons doesn't ship B/I/U) */
+.px-bold-solid       { --icon: url(../img/icons/hackernoon/solid/bold-solid.svg); }
+.px-italics-solid    { --icon: url(../img/icons/hackernoon/solid/italics-solid.svg); }
+.px-underline-solid  { --icon: url(../img/icons/hackernoon/solid/underline-solid.svg); }
+.px-strike-solid     { --icon: url(../img/icons/hackernoon/solid/strike-through-solid.svg); }
+
+/* Brand glyphs (HackerNoon — Pixelarticons doesn't ship brand logos) */
+.px-github           { --icon: url(../img/icons/hackernoon/brands/github.svg); }
+.px-linkedin         { --icon: url(../img/icons/hackernoon/brands/linkedin.svg); }
+.px-twitter          { --icon: url(../img/icons/hackernoon/brands/twitter.svg); }
+
+/* Awards / honors (HackerNoon — Pixelarticons has no star) */
+.px-star-solid       { --icon: url(../img/icons/hackernoon/solid/star-solid.svg); }
 
 /* Generic icons used by cb-icon's mask path (and elsewhere) */
 .px-mail          { --icon: url(../img/icons/pixelarticons/mail.svg); }

@@ -30,23 +30,35 @@ class CbIcon extends HTMLElement {
     const name = this.getAttribute('name');
     if (!name || !ICONS[name]) return;
 
-    // Entries are either a path-data string (legacy 16×16 brand glyphs)
-    // or an object { vb, path } when the icon has a different intrinsic
-    // viewBox (Pixelarticons paths are 24×24).
     const entry = ICONS[name];
+    const variant = this.getAttribute('variant') || 'tile';
+    const cls = variant === 'card' ? 'card-icon mono' : 'file-tile-img';
+
+    // Three entry shapes:
+    //   string            → inline path data, 16×16 viewBox (legacy)
+    //   { vb, path }      → inline path data with explicit viewBox
+    //   { mask: cls }     → render as a mask-tinted <span> whose
+    //                       --icon URL is provided by the named class
+    //                       in css/icons.css. URLs live in CSS (not JS)
+    //                       so they resolve correctly against the
+    //                       stylesheet.
+    if (typeof entry === 'object' && entry.mask) {
+      const span = document.createElement('span');
+      span.className = 'px-mask ' + cls + ' ' + entry.mask;
+      this.appendChild(span);
+      return;
+    }
+
     const isObj = typeof entry === 'object';
     const viewBox = isObj ? entry.vb : '0 0 16 16';
     const pathSrc = isObj ? entry.path : entry;
 
-    const variant = this.getAttribute('variant') || 'tile';
-    const cls = variant === 'card' ? 'card-icon mono' : 'file-tile-img';
-
     const svg = document.createElementNS(SVG_NS, 'svg');
     svg.setAttribute('class', cls);
     svg.setAttribute('viewBox', viewBox);
-    // Pixelarticons paths omit a per-path `fill` and rely on the root
-    // SVG `fill="currentColor"`. Set it here so both legacy and
-    // Pixelarticons entries paint with the surrounding text color.
+    // Inline-path entries (Pixelarticons + brand glyphs) omit per-path
+    // `fill` and rely on the root SVG `fill="currentColor"`. Set it
+    // here so they paint with the surrounding text color.
     svg.setAttribute('fill', 'currentColor');
     parsePathChildren(pathSrc, svg);
     this.appendChild(svg);

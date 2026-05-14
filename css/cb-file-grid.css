@@ -44,8 +44,10 @@ cb-window.active .file-tile:hover .file-tile-img-lit {
 }
 svg.file-tile-img {
   image-rendering: auto;
-  color: rgb(40 60 120);
 }
+/* Default tint for any vector tile icon (svg path or mask span). Plain
+   <img> tiles ignore color and continue to render their raster pixels. */
+.file-tile-img { color: rgb(40 60 120); }
 
 /* Mono overlay (always rendered with blueprint filter, sits behind colored) */
 .file-tile-img-mono {
@@ -88,7 +90,7 @@ cb-window.show-archive .status-archive { display: inline; }
 
 /* Dark-mode tweaks consolidated. */
 @media (prefers-color-scheme: dark) {
-  svg.file-tile-img    { color: rgb(var(--c-fg)); }
+  .file-tile-img       { color: rgb(var(--c-fg)); }
   .file-tile-img-mono  { filter: url(../img/filters.svg#blueprint-dark); }
   .file-tile-year      { color: rgb(var(--c-fg) / 0.75); }
   .file-tile-label     { color: rgb(var(--c-fg) / 0.85); }

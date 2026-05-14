@@ -120,6 +120,14 @@ export const APPS = {
     hide:      (m) => m.hideSaverConfig(),
     isVisible: (m) => m.isSaverConfigVisible(),
   },
+  blueprint: {
+    label: 'Blueprint',
+    kind: 'windowed',
+    module: () => import('./apps/blueprint/index.js'),
+    show:      (m) => m.showBlueprint(),
+    hide:      (m) => m.hideBlueprint(),
+    isVisible: (m) => m.isBlueprintVisible(),
+  },
 
   // ── Wallpapers ───────────────────────────────────────────────────────
   snake: {

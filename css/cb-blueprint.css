@@ -1,0 +1,190 @@
+/* Blueprint — Storybook-style catalog of every UI primitive in the
+   desktop. Two-pane layout inside one cb-window: a sticky sidebar with
+   category anchors on the left, scrolling content with stacked
+   sections on the right. */
+
+.cb-bp {
+  display: flex;
+  flex-direction: row;
+  min-height: 0;
+  font-family: 'VT323', monospace;
+  font-size: 14px;
+  color: rgb(var(--c-fg) / 0.9);
+  min-width: 700px;
+  min-height: 420px;
+}
+
+.cb-bp-nav {
+  flex: 0 0 auto;
+  width: 140px;
+  border-right: 1px solid rgb(var(--c-accent) / 0.25);
+  padding: 8px 0;
+  background: rgb(var(--c-accent) / 0.04);
+  overflow-y: auto;
+}
+.cb-bp-nav a {
+  display: block;
+  padding: 4px 12px;
+  text-decoration: none;
+  color: rgb(var(--c-fg) / 0.75);
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+.cb-bp-nav a:hover {
+  background: rgb(var(--c-accent) / 0.1);
+  color: rgb(var(--c-fg) / 1);
+}
+.cb-bp-nav a.is-active {
+  background: rgb(var(--c-accent) / 0.18);
+  color: rgb(var(--c-fg) / 1);
+  border-left: 2px solid rgb(var(--c-accent) / 0.7);
+  padding-left: 10px;
+}
+
+.cb-bp-main {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 16px 22px 60px;
+  min-width: 0;
+}
+
+.cb-bp-section {
+  margin: 0 0 28px;
+  scroll-margin-top: 8px;
+}
+.cb-bp-section > h2 {
+  font-family: 'Workbench', 'VT323', monospace;
+  font-size: 22px;
+  letter-spacing: 0.04em;
+  margin: 0 0 4px;
+  color: rgb(var(--c-fg) / 1);
+  border-top: 1px dashed rgb(var(--c-accent) / 0.3);
+  padding-top: 14px;
+}
+.cb-bp-section:first-child > h2 { border-top: none; padding-top: 0; }
+.cb-bp-section-desc {
+  font-family: 'Cairo', 'Geist Mono', sans-serif;
+  font-size: 12px;
+  line-height: 1.45;
+  color: rgb(var(--c-fg) / 0.55);
+  margin: 0 0 12px;
+  max-width: 60ch;
+}
+
+/* Each story = one variant of a primitive. Title above, optional
+   description, then the demo area with the live example(s). */
+.cb-bp-story {
+  margin: 12px 0 16px;
+  padding: 10px 12px;
+  border: 1px dashed rgb(var(--c-accent) / 0.22);
+  background: rgb(var(--c-accent) / 0.03);
+}
+.cb-bp-story-title {
+  font-family: 'Workbench', 'VT323', monospace;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgb(var(--c-fg) / 0.55);
+  margin: 0 0 4px;
+}
+.cb-bp-story-desc {
+  font-family: 'Cairo', 'Geist Mono', sans-serif;
+  font-size: 11px;
+  line-height: 1.4;
+  color: rgb(var(--c-fg) / 0.55);
+  margin: 0 0 8px;
+}
+.cb-bp-story-demo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 8px;
+  background: var(--bg-window);
+  border: 1px solid rgb(var(--c-accent) / 0.18);
+  min-height: 32px;
+}
+.cb-bp-story-demo--col {
+  flex-direction: column;
+  align-items: flex-start;
+}
+.cb-bp-story-demo--block {
+  display: block;
+}
+
+/* Each item inside a demo can optionally carry a tiny caption. */
+.cb-bp-item {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-family: 'Cairo', monospace;
+  font-size: 10px;
+  color: rgb(var(--c-fg) / 0.5);
+  letter-spacing: 0.02em;
+  max-width: 120px;
+  text-align: center;
+}
+.cb-bp-item > .cb-bp-item-label {
+  word-break: break-word;
+  line-height: 1.2;
+}
+
+/* Icon catalog grid: many small cells of icon + label. */
+.cb-bp-icon-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(86px, 1fr));
+  gap: 6px 8px;
+  width: 100%;
+}
+.cb-bp-icon-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 4px;
+  font-family: 'Cairo', monospace;
+  font-size: 10px;
+  color: rgb(var(--c-fg) / 0.55);
+  border: 1px solid rgb(var(--c-accent) / 0.12);
+  background: rgb(var(--c-accent) / 0.04);
+  text-align: center;
+}
+.cb-bp-icon-cell > .px-icon,
+.cb-bp-icon-cell > .px-mask,
+.cb-bp-icon-cell > .file-tile-img,
+.cb-bp-icon-cell > svg,
+.cb-bp-icon-cell > .px-icon-lg {
+  font-size: 22px;
+  width: 22px;
+  height: 22px;
+  color: rgb(var(--c-fg) / 0.9);
+  flex: 0 0 auto;
+}
+.cb-bp-icon-name {
+  word-break: break-all;
+  line-height: 1.1;
+}
+
+/* Code-ish inline span used to label class names in stories. */
+.cb-bp-kbd {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 11px;
+  padding: 1px 4px;
+  background: rgb(var(--c-accent) / 0.1);
+  color: rgb(var(--c-fg) / 0.8);
+  border: 1px solid rgb(var(--c-accent) / 0.2);
+  white-space: nowrap;
+}
+
+/* Sample-content placeholders inside live cb-toolbar / cb-statusbar /
+   cb-body previews so the demo has something to wrap around. */
+.cb-bp-fake-body {
+  width: 240px;
+  height: 80px;
+  padding: 8px;
+  background: rgb(var(--c-accent) / 0.04);
+  border: 1px dashed rgb(var(--c-accent) / 0.2);
+  font-size: 11px;
+  color: rgb(var(--c-fg) / 0.45);
+}

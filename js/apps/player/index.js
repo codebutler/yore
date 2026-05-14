@@ -443,7 +443,9 @@ function syncVolumeUI() {
   if (slider) slider.value = String(Math.round(getMasterVolume() * 100));
   if (mute) {
     const m = isMuted();
-    mute.textContent = m ? 'MUTE' : 'VOL';
+    const ic = document.createElement('span');
+    ic.className = 'px-icon ' + (m ? 'px-volume-x' : 'px-volume');
+    mute.replaceChildren(ic);
     mute.classList.toggle('is-active', m);
     mute.title = m ? 'Unmute' : 'Mute';
   }

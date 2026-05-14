@@ -1,0 +1,38 @@
+/* Pixelarticons mask helper. An inline icon sized to 1em that picks up
+   the surrounding text color via `currentColor`. Use:
+       <span class="px-icon px-play"></span>
+   To add a new icon, drop one line in the per-icon block below. */
+
+.px-icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.125em;
+  background-color: currentColor;
+  mask: var(--icon) center/contain no-repeat;
+  -webkit-mask: var(--icon) center/contain no-repeat;
+  flex: 0 0 auto;
+}
+
+/* Media controls */
+.px-play          { --icon: url(../img/icons/play.svg); }
+.px-pause         { --icon: url(../img/icons/pause.svg); }
+.px-stop          { --icon: url(../img/icons/stop.svg); }
+.px-prev          { --icon: url(../img/icons/prev.svg); }
+.px-next          { --icon: url(../img/icons/next.svg); }
+.px-shuffle       { --icon: url(../img/icons/shuffle.svg); }
+.px-repeat        { --icon: url(../img/icons/repeat.svg); }
+.px-volume        { --icon: url(../img/icons/volume.svg); }
+.px-volume-x      { --icon: url(../img/icons/volume-x.svg); }
+.px-settings-cog  { --icon: url(../img/icons/settings-cog.svg); }
+
+/* Status / feedback */
+.px-check         { --icon: url(../img/icons/check.svg); }
+.px-check-double  { --icon: url(../img/icons/check-double.svg); }
+.px-clock         { --icon: url(../img/icons/clock.svg); }
+.px-more-h        { --icon: url(../img/icons/more-horizontal.svg); }
+
+/* Chat / rooms */
+.px-crown         { --icon: url(../img/icons/crown.svg); }
+.px-lock          { --icon: url(../img/icons/lock.svg); }
+.px-hash          { --icon: url(../img/icons/hash.svg); }

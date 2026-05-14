@@ -207,6 +207,14 @@ export const APPS = {
     stop:  (m) => m.stopBouncingLogo(),
     isActive: (m) => m.isBouncingLogoActive(),
   },
+  starfield: {
+    label: 'Starfield',
+    kind: 'saver',
+    module: () => import('./apps/starfield/index.js'),
+    start: (m) => m.startStarfield(),
+    stop:  (m) => m.stopStarfield(),
+    isActive: (m) => m.isStarfieldActive(),
+  },
 };
 
 // Cache of resolved app modules. An app appears here only after its first

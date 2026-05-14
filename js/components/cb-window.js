@@ -519,7 +519,15 @@ class CbWindow extends HTMLElement {
     if (inner) {
       inner.style.height = innerH + 'px';
       inner.style.overflowY = 'auto';
+      return;
     }
+    // Fallback for flex-based apps (Talk's chat/IM/buddy-list windows)
+    // whose body fills its parent with `height: 100%` rather than via
+    // an inner scroll/grid element. Size the outer cb-window directly
+    // and let cb-body's `flex: 1 1 auto` carry the new height down.
+    this.style.height = h + 'px';
+    const body = this.querySelector('cb-body');
+    if (body && titlebar) body.style.height = (h - titlebar.offsetHeight) + 'px';
   }
 
   // Public API used by cb-close, cb-collapse, archive toggle ------------

@@ -306,11 +306,14 @@ export function eligibleSaverIds() {
 // the shells that own dock icons and need their windows present at boot
 // (so render.js can populate them, layoutWindows can position them).
 export async function mountEagerApps() {
+  const work = [];
   for (const [id, entry] of Object.entries(APPS)) {
     if (!entry.eager) continue;
-    const mod = await loadApp(id);
-    if (typeof entry.mount === 'function') entry.mount(mod);
+    work.push(loadApp(id).then(mod => {
+      if (typeof entry.mount === 'function') return entry.mount(mod);
+    }));
   }
+  await Promise.all(work);
 }
 
 // Dock helper: return the registry entries that want a dock icon, in

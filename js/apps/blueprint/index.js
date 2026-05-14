@@ -56,11 +56,16 @@ function buildBody() {
   root.appendChild(main);
 
   for (const story of STORIES) {
-    const link = document.createElement('a');
-    link.href = '#bp-' + story.id;
+    // <button> not <a href="#…"> — anchors leak a '#' into the URL even
+    // when our click handler preventDefaults, and cb-window's
+    // activation logic swallows the first body click when inactive
+    // (which would swallow the click handler entirely). Listening on
+    // mousedown sidesteps that swallow.
+    const link = document.createElement('button');
+    link.type = 'button';
     link.dataset.bpTarget = story.id;
     link.textContent = story.title;
-    link.addEventListener('click', (e) => {
+    link.addEventListener('mousedown', (e) => {
       e.preventDefault();
       const section = main.querySelector('#bp-' + story.id);
       if (section) section.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -97,7 +102,7 @@ function wireScrollSpy() {
   const nav = win.querySelector('.cb-bp-nav');
   if (!main || !nav) return;
   const navLinks = new Map();
-  for (const a of nav.querySelectorAll('a[data-bp-target]')) {
+  for (const a of nav.querySelectorAll('[data-bp-target]')) {
     navLinks.set(a.dataset.bpTarget, a);
   }
   const observer = new IntersectionObserver((entries) => {

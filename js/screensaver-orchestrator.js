@@ -37,9 +37,14 @@ let state = {
   isPreview: false,
   movedSincePicked: 0,  // for pointermove threshold during active mode
   keyHandlerOff: null,
+  priorFocus: null,     // element to refocus after dismiss
 };
 
 let backdrop = null;
+let lock = null;              // { root, input, rejectEl } — built lazily
+let lockVisible = false;
+let lockReHideTimer = null;
+const LOCK_REHIDE_MS = 30000; // hide lock prompt after 30 s of further idle
 
 function ensureBackdrop() {
   if (backdrop) return backdrop;
@@ -47,6 +52,87 @@ function ensureBackdrop() {
   backdrop.id = 'saver-backdrop';
   document.body.appendChild(backdrop);
   return backdrop;
+}
+
+function ensureLock() {
+  if (lock) return lock;
+  const root = document.createElement('div');
+  root.id = 'saver-lock';
+
+  const prompt = document.createElement('div');
+  prompt.className = 'saver-prompt';
+  prompt.textContent = 'eric@codebutler:~ $ unlock --password';
+  root.appendChild(prompt);
+
+  const line = document.createElement('div');
+  line.className = 'saver-line';
+  const label = document.createElement('span');
+  label.className = 'saver-label';
+  label.textContent = 'password:';
+  const input = document.createElement('input');
+  input.type = 'password';
+  input.autocomplete = 'off';
+  input.spellcheck = false;
+  input.setAttribute('aria-label', 'unlock password');
+  line.appendChild(label);
+  line.appendChild(input);
+  root.appendChild(line);
+
+  const rejectEl = document.createElement('div');
+  rejectEl.className = 'saver-reject';
+  root.appendChild(rejectEl);
+
+  const hint = document.createElement('div');
+  hint.className = 'saver-hint';
+  hint.textContent = '(press Escape to dismiss)';
+  root.appendChild(hint);
+
+  document.body.appendChild(root);
+
+  // Capture submit; for this task, any password just dismisses.
+  // Passwords + rejection are added in the next task.
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      dismiss();
+    }
+    // Escape is handled by the broker handler in `activate()`; no need
+    // to listen for it here.
+  });
+
+  lock = { root, input, rejectEl };
+  return lock;
+}
+
+function showLock() {
+  if (lockVisible) return;
+  const l = ensureLock();
+  l.rejectEl.textContent = '';
+  l.input.value = '';
+  l.input.disabled = false;
+  l.input.type = 'password';
+  l.root.classList.add('visible');
+  lockVisible = true;
+  // Defer focus so the fade-in transition starts before focus.
+  setTimeout(() => l.input.focus(), 30);
+  scheduleLockReHide();
+}
+
+function hideLock() {
+  if (!lockVisible || !lock) return;
+  lock.root.classList.remove('visible');
+  lock.input.blur();
+  lockVisible = false;
+  clearLockReHide();
+}
+
+function clearLockReHide() {
+  if (lockReHideTimer) { clearTimeout(lockReHideTimer); lockReHideTimer = null; }
+}
+
+function scheduleLockReHide() {
+  clearLockReHide();
+  lockReHideTimer = setTimeout(hideLock, LOCK_REHIDE_MS);
 }
 
 function defaultsEnabledMap() {
@@ -111,6 +197,9 @@ async function activate(targetId, { isPreview = false } = {}) {
   const cur = currentVisualId();
   if (cur && cur !== id) stopApp(cur);
 
+  state.priorFocus = (document.activeElement && document.activeElement !== document.body)
+    ? document.activeElement
+    : null;
   state.active = true;
   state.activeId = id;
   state.isPreview = isPreview;
@@ -120,14 +209,13 @@ async function activate(targetId, { isPreview = false } = {}) {
   enterSaverMode();
   document.body.classList.add('saver-active');
 
-  // ESC dismisses directly. (Other input handled by the pointer/wheel/touch
-  // listeners installed by initScreensaver; they call `dismiss()` directly.)
+  // ESC always dismisses directly. Other keys reveal the lock prompt
+  // and fall through so the first character lands in the input.
   state.keyHandlerOff = pushHandler('screensaver', (e) => {
     if (e.key === 'Escape') { dismiss(); return true; }
-    // Any other key during saver = also dismiss (the lock prompt is added
-    // in a later task; for now keys behave like any input).
-    dismiss();
-    return true;
+    if (!lockVisible) showLock();
+    else scheduleLockReHide();
+    return false;
   });
 
   try {
@@ -142,6 +230,7 @@ function dismiss() {
   if (!state.active) return;
   const wasPreview = state.isPreview;
   const id = state.activeId;
+  hideLock();
   if (state.keyHandlerOff) { state.keyHandlerOff(); state.keyHandlerOff = null; }
   if (id) stopApp(id);
   document.body.classList.remove('saver-active');
@@ -157,6 +246,12 @@ function dismiss() {
     import('./apps/saver-config/index.js')
       .then((m) => m.showSaverConfig && m.showSaverConfig())
       .catch(() => { /* config app may not be installed yet */ });
+  }
+
+  const restoreTarget = state.priorFocus;
+  state.priorFocus = null;
+  if (restoreTarget && restoreTarget.isConnected && typeof restoreTarget.focus === 'function') {
+    try { restoreTarget.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
   }
 
   armIdleTimer();
@@ -177,7 +272,8 @@ function onInput(kind, e) {
       state.movedSincePicked += Math.abs(dx) + Math.abs(dy);
       if (state.movedSincePicked < POINTERMOVE_THRESHOLD) return;
     }
-    dismiss();
+    if (!lockVisible) showLock();
+    else scheduleLockReHide();
     return;
   }
   armIdleTimer();

@@ -25,6 +25,7 @@ import { pushHandler } from './keyboard.js';
 const DEFAULT_TIMEOUT_SEC   = 120;
 const POINTERMOVE_THRESHOLD = 5;     // px cumulative before "real" input
 const BACKDROP_FADE_MS      = 200;   // matches CSS transition
+const STORAGE_KEY           = 'cb.saver';
 // ─────────────────────────────────────────────────────────────────────
 
 let state = {
@@ -63,6 +64,29 @@ function pickRandomSaver() {
   const pool = activeEligibleIds();
   if (pool.length === 0) return null;
   return pool[Math.floor(Math.random() * pool.length)];
+}
+
+function loadConfig() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null) return null;
+    return parsed;
+  } catch (e) {
+    return null;
+  }
+}
+
+function saveConfig() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      timeoutSec: state.timeoutSec,
+      enabled: state.enabled,
+    }));
+  } catch (e) {
+    // quota / private mode — non-fatal
+  }
 }
 
 function clearIdleTimer() {
@@ -185,6 +209,18 @@ function installInputListeners() {
 
 export function initScreensaver() {
   state.enabled = defaultsEnabledMap();
+  const stored = loadConfig();
+  if (stored) {
+    if (stored.timeoutSec !== undefined) state.timeoutSec = stored.timeoutSec;
+    if (stored.enabled && typeof stored.enabled === 'object') {
+      // Only adopt entries whose ids are still in the registry; unknown
+      // ids from older versions get dropped silently.
+      const known = new Set(eligibleSaverIds());
+      for (const [id, on] of Object.entries(stored.enabled)) {
+        if (known.has(id)) state.enabled[id] = !!on;
+      }
+    }
+  }
   installInputListeners();
   armIdleTimer();
 }
@@ -201,6 +237,7 @@ export function setConfig(partial) {
   if (partial.enabled) {
     for (const [id, on] of Object.entries(partial.enabled)) state.enabled[id] = on;
   }
+  saveConfig();
   armIdleTimer();
 }
 

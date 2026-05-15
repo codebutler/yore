@@ -17,11 +17,11 @@
 //   - Win: all 8 suit runs removed.
 //   - Empty column accepts any card / valid run.
 
-import { makeDecks, shuffle, SUITS, RED_SUITS } from '../engine/deck.js';
+import { makeDecks, shuffle, SUITS } from '../engine/deck.js';
 import { makePile, pushCard, topCard, relayout, relayoutAll, animateToSlot } from '../engine/pile.js';
 import { setFaceUp, CARD_W, CARD_H } from '../engine/card-el.js';
 import { makeDnd } from '../engine/dnd.js';
-import { flipCard, winWaterfall, staggerSequence } from '../engine/anim.js';
+import { flipCard, staggerSequence } from '../engine/anim.js';
 import { play as sfx } from '../engine/sfx.js';
 import { getMeta, setMeta } from '../engine/persist.js';
 

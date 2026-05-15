@@ -3,7 +3,7 @@
 // dataset carries the card identity so anim.js / dnd.js can find it by id
 // after re-renders.
 
-import { isRed, rankLabel, SUIT_NAMES } from './deck.js';
+import { isRed, rankLabel } from './deck.js';
 
 export const CARD_W = 60;
 export const CARD_H = 84;

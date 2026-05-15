@@ -10,7 +10,7 @@
 //   - Win: clear pyramid (24 stock cards may remain).
 //   - Lose: no legal pairs and stock exhausted.
 
-import { makeDeck, shuffle, rankLabel } from '../engine/deck.js';
+import { makeDeck, shuffle } from '../engine/deck.js';
 import { makeCardEl, setFaceUp, CARD_W, CARD_H } from '../engine/card-el.js';
 import { play as sfx } from '../engine/sfx.js';
 import { moveTo, winWaterfall, fadeOut, staggerSequence } from '../engine/anim.js';

@@ -18,9 +18,9 @@
 //   W hand                                    E hand
 //   S hand (face-up, draggable)               score panel
 
-import { makeDeck, shuffle, isRed, cardLabel } from '../engine/deck.js';
+import { makeDeck, shuffle } from '../engine/deck.js';
 import { makePile, pushCard, relayout, relayoutAll, animateToSlot } from '../engine/pile.js';
-import { setFaceUp, CARD_W, CARD_H } from '../engine/card-el.js';
+import { setFaceUp } from '../engine/card-el.js';
 import { moveTo } from '../engine/anim.js';
 import { play as sfx } from '../engine/sfx.js';
 
@@ -62,7 +62,6 @@ export function mount(boardEl, ctx) {
   let passBtnEl = null;
   let scoreEl = null;
   let pointerHandler = null;
-  let dragging = null;
   // Track pending timers so unmount can cancel them cleanly. Without this,
   // AI moves and trick resolution can fire after the game's been swapped
   // out, leading to stale-state writes.

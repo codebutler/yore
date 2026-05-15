@@ -16,7 +16,6 @@
 // The game is responsible for relayout() after onCommit; dnd only moves
 // the visual cards back to the source on cancel.
 
-import { CARD_W, CARD_H } from './card-el.js';
 import { pileFootprintRect } from './pile.js';
 import { shake } from './anim.js';
 import { play as sfx } from './sfx.js';

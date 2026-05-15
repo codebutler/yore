@@ -89,18 +89,26 @@ export function cardElById(root, id) {
   return root.querySelector(`.card[data-id="${id}"]`);
 }
 
+// Effective fan for a pile. When pile.maxHeight is set (Spider's tall
+// tableau columns), we compress the fan so the column still fits in the
+// board. Otherwise the natural pile.fan applies.
+function effectiveFan(pile) {
+  if (!pile.maxHeight || pile.cards.length <= 1 || pile.fan <= 0) return pile.fan;
+  const natural = (pile.cards.length - 1) * pile.fan + CARD_H;
+  if (natural <= pile.maxHeight) return pile.fan;
+  return Math.max(4, (pile.maxHeight - CARD_H) / (pile.cards.length - 1));
+}
+
 // Compute the (x,y) where a card at index i in this pile should sit on
 // the board. Useful for animating cards into place.
 export function pileSlotPos(pile, index, faceUp = true) {
   let dy = 0, dx = 0;
   if (pile.fan !== 0 || pile.fanX !== 0) {
-    // Klondike piles mix face-down (smaller fan) and face-up cards. The
-    // pile tracks per-index facing via its cards[]; if a stale call asks
-    // for an index past the end (drag preview), assume face-up.
+    const fan = effectiveFan(pile);
     for (let i = 0; i < index; i++) {
       const c = pile.cards[i];
       const up = c ? c.faceUp : true;
-      dy += up ? pile.fan : Math.min(pile.fan, DOWN_FAN);
+      dy += up ? fan : Math.min(fan, DOWN_FAN);
       dx += pile.fanX;
     }
   }

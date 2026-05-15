@@ -29,7 +29,11 @@ const GAP = 12;
 const STEP = CARD_W + GAP;
 const NCOLS = 10;
 export const MIN_W = NCOLS * CARD_W + (NCOLS - 1) * GAP;
-export const MIN_H = CARD_H + 24 + 12 * 22 + CARD_H;
+// Board height: top row + decent room for tableau fans. The piles also
+// get a maxHeight set below so very long columns compress their fan
+// rather than overflow the board.
+export const MIN_H = CARD_H + 24 + 14 * 22 + CARD_H;
+const TABLEAU_MAX_H = MIN_H - (CARD_H + 24) - 8;
 const TOP_Y = 0;
 const TABLEAU_Y = CARD_H + 24;
 
@@ -63,6 +67,7 @@ export function mount(boardEl, ctx) {
     for (let i = 0; i < NCOLS; i++) {
       const tid = 'T' + i;
       piles[tid] = makePile({ id: tid, type: 'tableau', x: i * STEP, y: TABLEAU_Y });
+      piles[tid].maxHeight = TABLEAU_MAX_H;
     }
     for (const p of Object.values(piles)) boardEl.appendChild(p.el);
   }

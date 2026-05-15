@@ -422,6 +422,44 @@ export function mount(boardEl, ctx) {
     maybeAiTurn();
   }
 
+  let matchOverEl = null;
+  function showMatchOver(ranked) {
+    if (matchOverEl) matchOverEl.remove();
+    matchOverEl = document.createElement('div');
+    matchOverEl.className = 'hearts-match-over';
+    const card = document.createElement('div');
+    card.className = 'hearts-match-card';
+    const title = document.createElement('h2');
+    title.textContent = `${ranked[0]} wins`;
+    card.appendChild(title);
+    for (let i = 0; i < ranked.length; i++) {
+      const seat = ranked[i];
+      const row = document.createElement('div');
+      row.className = 'hearts-match-row' + (i === 0 ? ' winner' : '');
+      const place = document.createElement('span');
+      place.textContent = String(i + 1) + '.';
+      const who = document.createElement('span');
+      who.textContent = seat;
+      const score = document.createElement('span');
+      score.textContent = String(players[seat].score);
+      row.appendChild(place);
+      row.appendChild(who);
+      row.appendChild(score);
+      card.appendChild(row);
+    }
+    const btn = document.createElement('button');
+    btn.className = 'hearts-match-btn';
+    btn.textContent = 'New Match';
+    btn.addEventListener('click', () => {
+      matchOverEl?.remove();
+      matchOverEl = null;
+      newGame();
+    });
+    card.appendChild(btn);
+    matchOverEl.appendChild(card);
+    boardEl.appendChild(matchOverEl);
+  }
+
   function scoreHand() {
     const got = {};
     for (const seat of SEATS) {
@@ -443,9 +481,11 @@ export function mount(boardEl, ctx) {
     // Match over?
     if (SEATS.some(s => players[s].score >= 100)) {
       phase = 'over';
-      const winnerSeat = SEATS.slice().sort((a, b) => players[a].score - players[b].score)[0];
-      if (statusEl) statusEl.textContent = `${winnerSeat} wins! (${players[winnerSeat].score})`;
+      const ranked = SEATS.slice().sort((a, b) => players[a].score - players[b].score);
+      const winnerSeat = ranked[0];
       if (winnerSeat === 'S') { sfx('win'); ctx.onWin?.(); }
+      else { ctx.onLose?.(); }
+      showMatchOver(ranked);
       updateStatus();
       return;
     }
@@ -664,6 +704,7 @@ export function mount(boardEl, ctx) {
     id, label,
     unmount() {
       clearTimers();
+      if (matchOverEl) { matchOverEl.remove(); matchOverEl = null; }
       if (pointerHandler) boardEl.removeEventListener('pointerdown', pointerHandler);
       boardEl.replaceChildren();
     },

@@ -208,9 +208,49 @@ function updateReceipt(state, fromSelf, msgId, newState) {
   if (newState === 'sending') r.title = '';
 }
 
-function onTypingDetected(state) {
-  // TODO: implement typing-indicator broadcast (intentionally lightweight).
-  // We could send a `typing` action on a debounce. For brevity, omitted in v1.
+// Throttled "typing pulse" — while the user is actively typing, send a
+// signed `typing` action no more than once per TYPING_THROTTLE_MS. The
+// recipient shows "X is typing…" and auto-hides after TYPING_VISIBLE_MS
+// of silence, so we don't need an explicit "stopped" message.
+const TYPING_THROTTLE_MS = 3000;
+async function onTypingDetected(state) {
+  const now = Date.now();
+  if (state.lastTypingSentAt && now - state.lastTypingSentAt < TYPING_THROTTLE_MS) return;
+  const peerId = findPeerByPubkey(state.pubkey);
+  if (!peerId) return;
+  state.lastTypingSentAt = now;
+  const id = currentIdentity();
+  const payload = { ts: now };
+  const sig = await sign(payload, id.signingPrivateKey);
+  const actions = getLobbyActions();
+  if (!actions) return;
+  try { await actions.sendTyping({ ...payload, sig }, peerId); }
+  catch (e) { console.warn('[Buddies] typing send failed', e); }
+}
+
+// Receiver side: show "X is typing…" with an auto-hide timer that resets
+// on every fresh pulse and fires after TYPING_VISIBLE_MS. Also cleared
+// the moment a real message arrives from the same buddy.
+const TYPING_VISIBLE_MS = 5000;
+export function onTypingPulse(pubkey, screenName) {
+  const state = windows.get(pubkey);
+  if (!state) return;
+  showTyping(state, screenName || state.screenName);
+}
+
+function showTyping(state, who) {
+  const el = state.elements.typing;
+  if (!el) return;
+  el.textContent = (who || 'Someone') + ' is typing…';
+  el.hidden = false;
+  if (state.typingHideTimer) clearTimeout(state.typingHideTimer);
+  state.typingHideTimer = setTimeout(() => hideTyping(state), TYPING_VISIBLE_MS);
+}
+
+function hideTyping(state) {
+  if (state.typingHideTimer) { clearTimeout(state.typingHideTimer); state.typingHideTimer = null; }
+  const el = state?.elements?.typing;
+  if (el) { el.hidden = true; el.textContent = ''; }
 }
 
 function attachHandlers(state) {
@@ -317,6 +357,10 @@ export async function onIncoming({ pubkey, screenName, msgId, body, ts }) {
     // loaded; no need to append.
     return;
   }
+  // A real message from this buddy supersedes any active typing
+  // indicator immediately — no point in showing "X is typing…" once
+  // their message has landed.
+  hideTyping(state);
   const row = rowFor(null, false, screenName || state.screenName, body, ts, msgId);
   state.elements.log.appendChild(row);
   state.elements.log.scrollTop = state.elements.log.scrollHeight;

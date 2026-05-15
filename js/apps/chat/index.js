@@ -318,6 +318,16 @@ function wireLobbyHandlers() {
     await handleIncomingWarn(payload);
     buddyList.render();
   });
+
+  actions.recvTyping(async (payload, peerId) => {
+    if (!payload || !payload.sig) return;
+    const rec = getRecord(peerId);
+    if (!rec) return;
+    const { sig, ...inner } = payload;
+    const ok = await verify(inner, sig, rec.pubkey);
+    if (!ok) { warn('typing: sig FAILED from', shortPub(rec.pubkey)); return; }
+    imView.onTypingPulse(rec.pubkey, rec.screenName);
+  });
 }
 
 const autoRepliedThisSession = new Set();

@@ -259,6 +259,7 @@ function setupLobbyActions(room) {
   const [sendRead, recvRead] = room.makeAction('read');
   const [sendInvite, recvInvite] = room.makeAction('invite');
   const [sendWarn, recvWarn] = room.makeAction('warn');
+  const [sendTyping, recvTyping] = room.makeAction('typing');
   return {
     sendPresence: traceSend('presence', sendPresence),
     recvPresence: traceRecv('presence', recvPresence),
@@ -272,6 +273,8 @@ function setupLobbyActions(room) {
     recvInvite:   traceRecv('invite',   recvInvite),
     sendWarn:     traceSend('warn',     sendWarn),
     recvWarn:     traceRecv('warn',     recvWarn),
+    sendTyping:   traceSend('typing',   sendTyping),
+    recvTyping:   traceRecv('typing',   recvTyping),
   };
 }
 

@@ -14,6 +14,7 @@ import {
 import { smileyize } from './smileys.js';
 import { identiconImg } from './identicon.js';
 import { wireComposer } from './composer.js';
+import { openPopover, closePopover } from './popover.js';
 
 const windows = new Map(); // slug -> { win, elements, unsub, slug }
 let onOpenIm = null;
@@ -143,33 +144,24 @@ function renderTopicAndTitle(state) {
   state.elements.topic.textContent = topic ? '"' + topic + '"' : '';
 }
 
-let activeMenu = null;
 function openMemberMenu(state, x, y, pubkey, screenName) {
-  closeMenu();
   const id = currentIdentity();
   const isSelf = pubkey === id.signingPubkey;
   const canKick = !isSelf && isOwnerOrOpOf(state.slug, id.signingPubkey);
-  const menu = document.createElement('div');
-  menu.className = 'cb-talk-context-menu';
   const items = [];
   if (!isSelf) items.push({ label: 'Send IM', action: () => onOpenIm && onOpenIm(pubkey) });
   items.push({ label: 'Get Info', action: () => onOpenGetInfo && onOpenGetInfo(pubkey) });
   if (!isSelf) items.push({ label: 'Send Chat Invitation', action: () => onSendInvite && onSendInvite(pubkey) });
   if (canKick) items.push({ label: 'Kick from room', action: () => kickFromRoom(state.slug, pubkey) });
+  const content = document.createElement('div');
   for (const it of items) {
     const el = document.createElement('div');
     el.className = 'cb-talk-context-item';
     el.textContent = it.label;
-    el.addEventListener('click', () => { closeMenu(); it.action(); });
-    menu.appendChild(el);
+    el.addEventListener('click', () => { closePopover(); it.action(); });
+    content.appendChild(el);
   }
-  Object.assign(menu.style, { left: x + 'px', top: y + 'px' });
-  document.body.appendChild(menu);
-  activeMenu = menu;
-  setTimeout(() => document.addEventListener('click', closeMenu, { once: true }), 0);
-}
-function closeMenu() {
-  if (activeMenu) { activeMenu.remove(); activeMenu = null; }
+  openPopover({ content, at: { x, y }, className: 'cb-talk-context-menu' });
 }
 
 async function loadHistory(state) {

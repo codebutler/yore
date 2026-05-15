@@ -12,6 +12,7 @@ import { allBuddies, setBuddy } from './storage.js';
 import { CURATED_ROOMS } from './curated-rooms.js';
 import { warningsFor } from './storage.js';
 import * as away from './away-view.js';
+import { openPopover, closePopover } from './popover.js';
 
 let win = null;
 let elements = null;
@@ -135,11 +136,7 @@ function renderRoomRow(slug, info, count) {
   return li;
 }
 
-let activeMenu = null;
 function openContextMenu(x, y, target) {
-  closeContextMenu();
-  const menu = document.createElement('div');
-  menu.className = 'cb-talk-context-menu';
   const items = [
     { label: 'Send Instant Message', action: () => onOpenIm && onOpenIm(target.pubkey) },
     { label: 'Get Info',              action: () => onOpenGetInfo && onOpenGetInfo(target.pubkey) },
@@ -147,21 +144,15 @@ function openContextMenu(x, y, target) {
     { label: 'Add Buddy',             action: () => addBuddy(target) },
     { label: 'Block',                 action: () => blockBuddy(target) },
   ];
+  const content = document.createElement('div');
   for (const it of items) {
     const el = document.createElement('div');
     el.className = 'cb-talk-context-item';
     el.textContent = it.label;
-    el.addEventListener('click', () => { closeContextMenu(); it.action(); });
-    menu.appendChild(el);
+    el.addEventListener('click', () => { closePopover(); it.action(); });
+    content.appendChild(el);
   }
-  Object.assign(menu.style, { left: x + 'px', top: y + 'px' });
-  document.body.appendChild(menu);
-  activeMenu = menu;
-  setTimeout(() => document.addEventListener('click', closeContextMenu, { once: true }), 0);
-}
-
-function closeContextMenu() {
-  if (activeMenu) { activeMenu.remove(); activeMenu = null; }
+  openPopover({ content, at: { x, y }, className: 'cb-talk-context-menu' });
 }
 
 async function addBuddy(target) {

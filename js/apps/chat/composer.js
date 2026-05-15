@@ -18,6 +18,7 @@
 //   });
 
 import { PICKER_EMOJI } from './smileys.js';
+import { openPopover, closePopover } from './popover.js';
 
 export function wireComposer(elements, { onSend, onTyping } = {}) {
   const fmt = { bold: false, italic: false, underline: false, color: '#000000' };
@@ -96,32 +97,20 @@ export function wireComposer(elements, { onSend, onTyping } = {}) {
 }
 
 // Smiley popover: clicking the smiley button toggles a small grid of
-// emoji images anchored just above the button. Clicking one inserts
-// its shortcode into the textarea at the current caret position and
-// closes the popover. ESC and outside-clicks dismiss.
+// emoji images anchored just above the button. Click an item to insert
+// its shortcode at the caret. Outside-click + Escape dismiss are
+// handled by the shared popover primitive.
 function wireSmileyPicker(btn, textarea) {
-  let popover = null;
-
-  function close() {
-    if (!popover) return;
-    popover.remove();
-    popover = null;
-    btn.setAttribute('aria-expanded', 'false');
-    document.removeEventListener('click', onDocClick, true);
-    document.removeEventListener('keydown', onKey, true);
-  }
-
-  function onDocClick(e) {
-    if (popover && !popover.contains(e.target) && e.target !== btn && !btn.contains(e.target)) close();
-  }
-  function onKey(e) {
-    if (e.key === 'Escape') { e.stopPropagation(); close(); }
-  }
-
-  function open() {
-    if (popover) { close(); return; }
-    popover = document.createElement('div');
-    popover.className = 'cb-talk-smiley-popover';
+  btn.addEventListener('click', (e) => {
+    e.preventDefault();
+    // Re-clicking the button while open closes it.
+    if (btn.getAttribute('aria-expanded') === 'true') {
+      closePopover();
+      return;
+    }
+    const grid = document.createElement('div');
+    // (the popover root gets the wrapper class via openPopover's
+    // `className`; we just stuff the choices inside.)
     for (const item of PICKER_EMOJI) {
       const choice = document.createElement('button');
       choice.type = 'button';
@@ -134,28 +123,18 @@ function wireSmileyPicker(btn, textarea) {
       choice.appendChild(img);
       choice.addEventListener('click', () => {
         insertAtCursor(textarea, item.code);
-        close();
+        closePopover();
       });
-      popover.appendChild(choice);
+      grid.appendChild(choice);
     }
-    // Anchor: position fixed at the button's coordinates so the popover
-    // sits above the button regardless of overflow ancestors.
-    const r = btn.getBoundingClientRect();
-    popover.style.position = 'fixed';
-    popover.style.left = Math.max(8, r.left) + 'px';
-    popover.style.bottom = (window.innerHeight - r.top + 4) + 'px';
-    document.body.appendChild(popover);
     btn.setAttribute('aria-expanded', 'true');
-    // Defer listener attach so the click that opened us doesn't close us.
-    setTimeout(() => {
-      document.addEventListener('click', onDocClick, true);
-      document.addEventListener('keydown', onKey, true);
-    }, 0);
-  }
-
-  btn.addEventListener('click', (e) => {
-    e.preventDefault();
-    open();
+    openPopover({
+      content: grid,
+      anchor: btn,
+      placement: 'above',
+      className: 'cb-talk-smiley-popover',
+      onDismiss: () => btn.setAttribute('aria-expanded', 'false'),
+    });
   });
 }
 

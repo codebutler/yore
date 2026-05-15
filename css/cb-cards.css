@@ -189,6 +189,37 @@
   pointer-events: none;
 }
 
+/* ── Stats popover ──────────────────────────────────────────────────── */
+.cards-stats-panel {
+  position: absolute;
+  top: 38px;
+  right: 8px;
+  z-index: 1000;
+  min-width: 200px;
+  padding: 8px 10px;
+  background: var(--bg-window);
+  border: 1px solid rgb(var(--c-accent) / 0.4);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.25);
+  font-family: 'VT323', monospace;
+  font-size: 15px;
+  color: rgb(var(--c-fg));
+}
+.cards-stats-title {
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: rgb(var(--c-fg) / 0.7);
+  margin-bottom: 4px;
+}
+.cards-stats-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 0;
+}
+.cards-stats-name { color: rgb(var(--c-fg) / 0.85); }
+.cards-stats-val  { color: rgb(var(--c-fg)); font-feature-settings: "tnum"; }
+
 /* ── Pyramid-specific overlay ───────────────────────────────────────── */
 .pyramid-status {
   font-family: 'VT323', monospace;

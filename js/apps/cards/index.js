@@ -15,7 +15,7 @@ import { mountApp } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { makeHistory } from './engine/history.js';
 import { isMuted, setMuted, play as sfx } from './engine/sfx.js';
-import { getMeta, setMeta, getState, setState } from './engine/persist.js';
+import { getMeta, setMeta, getState, setState, recordWin, recordLoss } from './engine/persist.js';
 
 import * as klondike from './games/klondike.js';
 import * as freecell from './games/freecell.js';
@@ -36,6 +36,8 @@ let menuEl = null;
 let undoBtn = null;
 let muteBtn = null;
 let diffBtn = null;
+let statsBtn = null;
+let statsPanel = null;
 let win = null;
 
 function cardsWin() {
@@ -66,8 +68,8 @@ function makeCtx(gameId) {
   return {
     history: makeHistory(200),
     markDirty() { saveActive(); refreshChrome(); },
-    onWin() {},
-    onLose() {},
+    onWin() { recordWin(gameId); refreshStats(); },
+    onLose() { recordLoss(gameId); refreshStats(); },
     restore: getState(gameId),
   };
 }
@@ -161,6 +163,63 @@ function onMuteClick() {
   refreshChrome();
 }
 
+const GAME_LABELS = {
+  klondike: 'Klondike',
+  freecell: 'FreeCell',
+  spider:   'Spider',
+  hearts:   'Hearts',
+  pyramid:  'Pyramid',
+};
+
+function refreshStats() {
+  if (!statsPanel || statsPanel.hidden) return;
+  renderStatsPanel();
+}
+
+function renderStatsPanel() {
+  const meta = getMeta();
+  const stats = meta.stats || {};
+  statsPanel.replaceChildren();
+  const title = document.createElement('div');
+  title.className = 'cards-stats-title';
+  title.textContent = 'Lifetime stats';
+  statsPanel.appendChild(title);
+  for (const id of GAME_ORDER) {
+    const s = stats[id] || { wins: 0, losses: 0, currentStreak: 0, bestStreak: 0 };
+    const row = document.createElement('div');
+    row.className = 'cards-stats-row';
+    const name = document.createElement('span');
+    name.className = 'cards-stats-name';
+    name.textContent = GAME_LABELS[id];
+    const val = document.createElement('span');
+    val.className = 'cards-stats-val';
+    const streak = s.currentStreak > 0 ? ` · streak ${s.currentStreak}` : '';
+    val.textContent = `${s.wins}W / ${s.losses}L${streak}`;
+    row.appendChild(name);
+    row.appendChild(val);
+    statsPanel.appendChild(row);
+  }
+}
+
+function onStatsClick(e) {
+  if (!statsPanel) return;
+  if (statsPanel.hidden) {
+    renderStatsPanel();
+    statsPanel.hidden = false;
+    // Dismiss on next outside-click
+    setTimeout(() => {
+      const off = (ev) => {
+        if (statsPanel.contains(ev.target) || statsBtn.contains(ev.target)) return;
+        statsPanel.hidden = true;
+        document.removeEventListener('pointerdown', off, true);
+      };
+      document.addEventListener('pointerdown', off, true);
+    }, 0);
+  } else {
+    statsPanel.hidden = true;
+  }
+}
+
 function onDiffClick() {
   if (activeGameId !== 'spider' || !activeHandle?.setDifficulty) return;
   const cur = activeHandle.getDifficulty();
@@ -211,13 +270,21 @@ export async function initCards() {
   undoBtn = win.querySelector('#cards-undo');
   muteBtn = win.querySelector('#cards-mute');
   diffBtn = win.querySelector('#cards-difficulty');
+  statsBtn = win.querySelector('#cards-stats');
   const newBtn = win.querySelector('#cards-new');
+
+  // Stats popover floats below the menu strip. Hidden until requested.
+  statsPanel = document.createElement('div');
+  statsPanel.className = 'cards-stats-panel';
+  statsPanel.hidden = true;
+  win.appendChild(statsPanel);
 
   menuEl.addEventListener('click', onMenuClick);
   newBtn.addEventListener('click', onNewClick);
   undoBtn.addEventListener('click', onUndoClick);
   muteBtn.addEventListener('click', onMuteClick);
   diffBtn.addEventListener('click', onDiffClick);
+  statsBtn.addEventListener('click', onStatsClick);
 
   win.setKeyHandler(onKey);
 

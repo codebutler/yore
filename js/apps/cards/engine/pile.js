@@ -15,6 +15,7 @@
 // pile.relayout() to commit positions.
 
 import { CARD_W, CARD_H, makeCardEl } from './card-el.js';
+import { moveTo } from './anim.js';
 
 export const PILE_TYPES = ['stock', 'waste', 'tableau', 'foundation', 'cell', 'pyramid', 'hand', 'trick'];
 
@@ -123,6 +124,22 @@ export function relayout(pile) {
 
 export function relayoutAll(piles) {
   for (const p of Object.values(piles)) relayout(p);
+}
+
+// Animate a single card to its current slot in `pile`. Reads the
+// element's existing style.left/top as the start position (FLIP), sets
+// the new left/top, and animates a translate to zero. Use after moving
+// a card into a new pile and BEFORE calling relayout on that pile —
+// relayout would clobber the old position needed by moveTo.
+export function animateToSlot(pile, index, ms) {
+  const card = pile.cards[index];
+  if (!card) return Promise.resolve();
+  const el = document.querySelector(`.card[data-id="${card.id}"]`);
+  if (!el) return Promise.resolve();
+  const { x, y } = pileSlotPos(pile, index, card.faceUp);
+  el.dataset.pile = pile.id;
+  el.style.zIndex = String(100 + index);
+  return moveTo(el, x, y, ms);
 }
 
 // Bounding rect of where the *next* card (index = cards.length) would

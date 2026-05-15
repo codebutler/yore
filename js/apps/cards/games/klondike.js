@@ -13,7 +13,7 @@
 //   - Empty tableau accepts only a King.
 
 import { makeDeck, shuffle, isRed, SUITS } from '../engine/deck.js';
-import { makePile, pushCard, topCard, relayout, relayoutAll } from '../engine/pile.js';
+import { makePile, pushCard, topCard, relayout, relayoutAll, animateToSlot } from '../engine/pile.js';
 import { setFaceUp, CARD_W, CARD_H } from '../engine/card-el.js';
 import { makeDnd } from '../engine/dnd.js';
 import { flipCard, winWaterfall } from '../engine/anim.js';
@@ -97,8 +97,13 @@ export function mount(boardEl, ctx) {
     relayoutAll(piles);
   }
 
-  function commitMove() {
+  // Push the current (pre-move) state to history. Call BEFORE mutating
+  // piles so undo can pop back to where we were.
+  function pushUndo() {
     ctx.history.commit(snapshot());
+  }
+
+  function afterMove() {
     ctx.markDirty?.();
     checkWin();
   }
@@ -169,49 +174,75 @@ export function mount(boardEl, ctx) {
   }
 
   function onCommit(picks, fromPile, toPile) {
+    pushUndo();
     fromPile.cards.length -= picks.length;
+    const startIdx = toPile.cards.length;
     for (const c of picks) toPile.cards.push(c);
-    relayout(fromPile);
-    relayout(toPile);
-    if (fromPile.type === 'tableau') {
-      const top = topCard(fromPile);
-      if (top && !top.faceUp) {
-        const el = boardEl.querySelector(`.card[data-id="${top.id}"]`);
-        if (el) flipCard(el, () => setFaceUp(el, top, true));
-      }
+    // Animate each picked card from its old position to its new slot.
+    // animateToSlot reads existing style.left/top as the start, so we
+    // must NOT relayout toPile before this loop runs.
+    const moves = [];
+    for (let i = 0; i < picks.length; i++) {
+      moves.push(animateToSlot(toPile, startIdx + i));
     }
-    commitMove();
+    relayout(fromPile);
+    Promise.all(moves).then(() => {
+      if (fromPile.type === 'tableau') {
+        const top = topCard(fromPile);
+        if (top && !top.faceUp) {
+          const el = boardEl.querySelector(`.card[data-id="${top.id}"]`);
+          if (el) flipCard(el, () => setFaceUp(el, top, true));
+        }
+      }
+    });
+    afterMove();
   }
 
   function onStockClick(pile) {
     if (pile.type !== 'stock') return;
+    pushUndo();
     if (pile.cards.length === 0) {
+      // Recycle waste → stock. Animate each card flipping face-down
+      // and flying back to the stock origin.
       const waste = piles.waste;
-      while (waste.cards.length) {
-        const c = waste.cards.pop();
+      const cards = waste.cards.slice().reverse(); // reverse so top of waste lands on top of stock
+      waste.cards.length = 0;
+      for (const c of cards) {
         c.faceUp = false;
         const el = boardEl.querySelector(`.card[data-id="${c.id}"]`);
         if (el) setFaceUp(el, c, false);
         pile.cards.push(c);
       }
-      relayout(pile);
+      // Animate each stock card to its slot (all stack at same spot so
+      // they collapse with a quick FLIP from the old waste positions).
+      const moves = [];
+      for (let i = 0; i < pile.cards.length; i++) moves.push(animateToSlot(pile, i));
+      Promise.all(moves);
       relayout(waste);
       sfx('deal');
-      commitMove();
+      afterMove();
       return;
     }
     const n = Math.min(3, pile.cards.length);
+    const drawn = [];
     for (let i = 0; i < n; i++) {
       const c = pile.cards.pop();
       c.faceUp = true;
       const el = boardEl.querySelector(`.card[data-id="${c.id}"]`);
       if (el) setFaceUp(el, c, true);
       piles.waste.cards.push(c);
+      drawn.push(c);
     }
     relayout(pile);
-    relayout(piles.waste);
+    // Animate each new waste card to its fan position
+    const wasteStart = piles.waste.cards.length - drawn.length;
+    const moves = [];
+    for (let i = 0; i < drawn.length; i++) {
+      moves.push(animateToSlot(piles.waste, wasteStart + i));
+    }
+    Promise.all(moves);
     sfx('flip');
-    commitMove();
+    afterMove();
   }
 
   function onTap(card, pile, idx) {

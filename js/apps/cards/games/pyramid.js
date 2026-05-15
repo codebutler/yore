@@ -13,7 +13,7 @@
 import { makeDeck, shuffle, rankLabel } from '../engine/deck.js';
 import { makeCardEl, setFaceUp, CARD_W, CARD_H } from '../engine/card-el.js';
 import { play as sfx } from '../engine/sfx.js';
-import { moveTo, winWaterfall } from '../engine/anim.js';
+import { moveTo, winWaterfall, fadeOut } from '../engine/anim.js';
 
 const ROWS = 7;
 const SPACING_X = CARD_W + 6;
@@ -208,7 +208,7 @@ export function mount(boardEl, ctx) {
     if (ref.kind === 'pyr') slots[ref.row][ref.col] = null;
     else if (ref.kind === 'waste') waste.pop();
     const el = boardEl.querySelector(`.card[data-id="${ref.card.id}"]`);
-    if (el) el.remove();
+    if (el) fadeOut(el).then(() => el.remove());
   }
 
   function isSelectable(ref) {
@@ -249,33 +249,31 @@ export function mount(boardEl, ctx) {
     relayoutAll();
   }
 
-  function commitMove() {
-    ctx.history.commit(snapshot());
-    ctx.markDirty?.();
-    checkEnd();
-  }
+  function pushUndo() { ctx.history.commit(snapshot()); }
+  function afterMove() { ctx.markDirty?.(); checkEnd(); }
 
   function tryPair(refA, refB) {
     const sum = refA.card.rank + refB.card.rank;
     if (sum !== 13) return false;
-    // K can't pair with anything (handled separately as solo remove)
     if (refA.card.rank === 13 || refB.card.rank === 13) return false;
+    pushUndo();
     removeRef(refA);
     removeRef(refB);
     selectedId = null;
     sfx('place');
     relayoutAll();
-    commitMove();
+    afterMove();
     return true;
   }
 
   function removeKing(ref) {
     if (ref.card.rank !== 13) return false;
+    pushUndo();
     removeRef(ref);
     selectedId = null;
     sfx('place');
     relayoutAll();
-    commitMove();
+    afterMove();
     return true;
   }
 
@@ -312,12 +310,13 @@ export function mount(boardEl, ctx) {
       sfx('invalid');
       return;
     }
+    pushUndo();
     const c = stock.pop();
     c.faceUp = true;
     waste.push(c);
     sfx('flip');
     relayoutAll();
-    commitMove();
+    afterMove();
   }
 
   function hasLegalMove() {

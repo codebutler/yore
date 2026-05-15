@@ -57,6 +57,22 @@ export function flipCard(el, doSwap, ms = FLIP_MS) {
   }).catch(() => { doSwap(); });
 }
 
+// Shrink + fade and resolve when the animation completes. Caller is
+// responsible for removing the element afterwards (we don't because the
+// game's logical state often controls DOM lifetime).
+export function fadeOut(el, ms = 220) {
+  if (!el) return Promise.resolve();
+  if (reduceMotion()) return Promise.resolve();
+  const a = el.animate(
+    [
+      { transform: 'scale(1)', opacity: 1 },
+      { transform: 'scale(0.6)', opacity: 0 },
+    ],
+    { duration: ms, easing: 'cubic-bezier(0.55, 0, 0.65, 1)', fill: 'forwards' }
+  );
+  return a.finished.catch(() => {});
+}
+
 // Hint/snap-back when an invalid drop is attempted. The card is already
 // at its current spot; we shake it briefly.
 export function shake(el) {

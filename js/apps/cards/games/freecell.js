@@ -16,7 +16,7 @@
 //   - Empty tableau accepts any card.
 
 import { makeDeck, shuffle, isRed, SUITS } from '../engine/deck.js';
-import { makePile, pushCard, topCard, relayout, relayoutAll } from '../engine/pile.js';
+import { makePile, pushCard, topCard, relayout, relayoutAll, animateToSlot } from '../engine/pile.js';
 import { setFaceUp, CARD_W, CARD_H } from '../engine/card-el.js';
 import { makeDnd } from '../engine/dnd.js';
 import { winWaterfall } from '../engine/anim.js';
@@ -96,11 +96,8 @@ export function mount(boardEl, ctx) {
     relayoutAll(piles);
   }
 
-  function commitMove() {
-    ctx.history.commit(snapshot());
-    ctx.markDirty?.();
-    checkWin();
-  }
+  function pushUndo() { ctx.history.commit(snapshot()); }
+  function afterMove() { ctx.markDirty?.(); checkWin(); }
 
   function isWin() {
     for (let i = 0; i < 4; i++) if (piles['F' + i].cards.length !== 13) return false;
@@ -192,11 +189,17 @@ export function mount(boardEl, ctx) {
   }
 
   function onCommit(picks, fromPile, toPile) {
+    pushUndo();
     fromPile.cards.length -= picks.length;
+    const startIdx = toPile.cards.length;
     for (const c of picks) toPile.cards.push(c);
+    const moves = [];
+    for (let i = 0; i < picks.length; i++) {
+      moves.push(animateToSlot(toPile, startIdx + i));
+    }
     relayout(fromPile);
-    relayout(toPile);
-    commitMove();
+    Promise.all(moves);
+    afterMove();
   }
 
   function autoFoundationFor(card, fromPile) {

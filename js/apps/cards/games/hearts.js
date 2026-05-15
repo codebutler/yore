@@ -19,7 +19,7 @@
 //   S hand (face-up, draggable)               score panel
 
 import { makeDeck, shuffle, isRed, cardLabel } from '../engine/deck.js';
-import { makePile, pushCard, relayout, relayoutAll } from '../engine/pile.js';
+import { makePile, pushCard, relayout, relayoutAll, animateToSlot } from '../engine/pile.js';
 import { setFaceUp, CARD_W, CARD_H } from '../engine/card-el.js';
 import { moveTo } from '../engine/anim.js';
 import { play as sfx } from '../engine/sfx.js';
@@ -254,7 +254,9 @@ export function mount(boardEl, ctx) {
       for (const c of players[seat].hand) c.faceUp = (seat === 'S');
       piles[seat].cards = players[seat].hand.slice();
     }
-    // Sync DOM: a card might have moved to a different hand's pile
+    // Sync DOM: a card might have moved to a different hand's pile.
+    // Update faceUp first (so the new owner's render matches), then
+    // animate each card to its new slot.
     for (const seat of SEATS) {
       for (const c of players[seat].hand) {
         const el = boardEl.querySelector(`.card[data-id="${c.id}"]`);
@@ -264,7 +266,17 @@ export function mount(boardEl, ctx) {
         el.classList.remove('hearts-selected');
       }
     }
-    relayoutAll(piles);
+    // animate-then-relayout: animateToSlot reads each card's existing
+    // left/top as the start, so we call it before relayoutAll would
+    // teleport the cards.
+    const animMoves = [];
+    for (const seat of SEATS) {
+      const p = piles[seat];
+      for (let i = 0; i < p.cards.length; i++) {
+        animMoves.push(animateToSlot(p, i));
+      }
+    }
+    Promise.all(animMoves);
     phase = 'play';
     leadSeat = findHolder('2♣');
     sfx('flip');

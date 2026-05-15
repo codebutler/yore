@@ -18,7 +18,7 @@
 //   - Empty column accepts any card / valid run.
 
 import { makeDecks, shuffle, SUITS, RED_SUITS } from '../engine/deck.js';
-import { makePile, pushCard, topCard, relayout, relayoutAll } from '../engine/pile.js';
+import { makePile, pushCard, topCard, relayout, relayoutAll, animateToSlot } from '../engine/pile.js';
 import { setFaceUp, CARD_W, CARD_H } from '../engine/card-el.js';
 import { makeDnd } from '../engine/dnd.js';
 import { flipCard, winWaterfall } from '../engine/anim.js';
@@ -116,8 +116,8 @@ export function mount(boardEl, ctx) {
     relayoutAll(piles);
   }
 
-  function commitMove() {
-    ctx.history.commit(snapshot());
+  function pushUndo() { ctx.history.commit(snapshot()); }
+  function afterMove() {
     ctx.markDirty?.();
     checkCompletedRuns();
     checkWin();
@@ -200,18 +200,25 @@ export function mount(boardEl, ctx) {
   }
 
   function onCommit(picks, fromPile, toPile) {
+    pushUndo();
     fromPile.cards.length -= picks.length;
+    const startIdx = toPile.cards.length;
     for (const c of picks) toPile.cards.push(c);
-    relayout(fromPile);
-    relayout(toPile);
-    if (fromPile.type === 'tableau') {
-      const top = topCard(fromPile);
-      if (top && !top.faceUp) {
-        const el = boardEl.querySelector(`.card[data-id="${top.id}"]`);
-        if (el) flipCard(el, () => setFaceUp(el, top, true));
-      }
+    const moves = [];
+    for (let i = 0; i < picks.length; i++) {
+      moves.push(animateToSlot(toPile, startIdx + i));
     }
-    commitMove();
+    relayout(fromPile);
+    Promise.all(moves).then(() => {
+      if (fromPile.type === 'tableau') {
+        const top = topCard(fromPile);
+        if (top && !top.faceUp) {
+          const el = boardEl.querySelector(`.card[data-id="${top.id}"]`);
+          if (el) flipCard(el, () => setFaceUp(el, top, true));
+        }
+      }
+    });
+    afterMove();
   }
 
   function onStockClick(pile) {
@@ -223,18 +230,23 @@ export function mount(boardEl, ctx) {
         return;
       }
     }
+    pushUndo();
+    const destSlots = [];
     for (let i = 0; i < NCOLS; i++) {
       const c = pile.cards.pop();
       if (!c) break;
       c.faceUp = true;
       const el = boardEl.querySelector(`.card[data-id="${c.id}"]`);
       if (el) setFaceUp(el, c, true);
-      piles['T' + i].cards.push(c);
+      const t = piles['T' + i];
+      t.cards.push(c);
+      destSlots.push({ pile: t, idx: t.cards.length - 1 });
     }
     relayout(pile);
-    for (let i = 0; i < NCOLS; i++) relayout(piles['T' + i]);
+    const moves = destSlots.map(d => animateToSlot(d.pile, d.idx));
+    Promise.all(moves);
     sfx('deal');
-    commitMove();
+    afterMove();
   }
 
   function onTap(card, pile, idx) {

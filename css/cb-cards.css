@@ -93,7 +93,12 @@
   font-weight: 500;
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.18);
   transition: box-shadow 0.12s ease;
+  /* Touch: suppress page scroll/zoom when interacting with cards so
+     drag is not interrupted on mobile. The board itself can still
+     scroll if it ever overflows; only cards consume the gesture. */
+  touch-action: none;
 }
+.cards-board .pile { touch-action: none; }
 .card.red    { color: #b8202a; }
 .card.black  { color: #0d0f1a; }
 .card.dragging { box-shadow: 0 6px 14px rgb(0 0 0 / 0.35); cursor: grabbing; }

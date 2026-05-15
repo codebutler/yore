@@ -55,6 +55,8 @@
 /* Media controls */
 .px-play          { --icon: url(../img/icons/pixelarticons/play.svg); }
 .px-pause         { --icon: url(../img/icons/pixelarticons/pause.svg); }
+.px-play-solid    { --icon: url(../img/icons/hackernoon/solid/play-solid.svg); }
+.px-pause-solid   { --icon: url(../img/icons/hackernoon/solid/pause-solid.svg); }
 .px-stop          { --icon: url(../img/icons/pixelarticons/stop.svg); }
 .px-prev          { --icon: url(../img/icons/pixelarticons/prev.svg); }
 .px-next          { --icon: url(../img/icons/pixelarticons/next.svg); }

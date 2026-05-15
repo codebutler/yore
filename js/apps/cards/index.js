@@ -113,21 +113,51 @@ function refreshChrome() {
 
 function loadGame(gameId) {
   if (!GAMES[gameId]) return;
-  // Tear down previous
   if (activeHandle) {
     try { activeHandle.unmount(); } catch (e) {}
     activeHandle = null;
   }
   activeGameId = gameId;
   setMeta({ lastGame: gameId });
-  // Resize board to game's preferred minimum
   const mod = GAMES[gameId];
   const min = mod.MIN_W && mod.MIN_H ? { w: mod.MIN_W, h: mod.MIN_H } : { w: 600, h: 460 };
   boardEl.style.width = min.w + 'px';
   boardEl.style.height = min.h + 'px';
   const ctx = makeCtx(gameId);
+  const wasRestored = !!ctx.restore;
   activeHandle = mod.mount(boardEl, ctx);
+  if (wasRestored) showResumeToast();
   refreshChrome();
+}
+
+let resumeToast = null;
+let resumeToastTimer = null;
+function showResumeToast() {
+  if (resumeToast) { resumeToast.remove(); resumeToast = null; }
+  if (resumeToastTimer) { clearTimeout(resumeToastTimer); resumeToastTimer = null; }
+  resumeToast = document.createElement('div');
+  resumeToast.className = 'cards-toast';
+  const txt = document.createElement('span');
+  txt.textContent = 'Resumed last game · ';
+  const btn = document.createElement('button');
+  btn.className = 'cards-toast-btn';
+  btn.textContent = 'New deal';
+  btn.addEventListener('click', () => {
+    dismissResumeToast();
+    if (activeHandle) {
+      activeHandle.newGame();
+      saveActive();
+      refreshChrome();
+    }
+  });
+  resumeToast.appendChild(txt);
+  resumeToast.appendChild(btn);
+  win.appendChild(resumeToast);
+  resumeToastTimer = setTimeout(dismissResumeToast, 5000);
+}
+function dismissResumeToast() {
+  if (resumeToastTimer) { clearTimeout(resumeToastTimer); resumeToastTimer = null; }
+  if (resumeToast) { resumeToast.remove(); resumeToast = null; }
 }
 
 function onMenuClick(e) {
@@ -135,7 +165,7 @@ function onMenuClick(e) {
   if (!btn) return;
   activateWindow(win);
   if (btn.dataset.game === activeGameId) return;
-  // Save the leaving game first
+  dismissResumeToast();
   saveActive();
   loadGame(btn.dataset.game);
 }
@@ -143,6 +173,7 @@ function onMenuClick(e) {
 function onNewClick() {
   if (!activeHandle) return;
   activateWindow(win);
+  dismissResumeToast();
   activeHandle.newGame();
   saveActive();
   refreshChrome();

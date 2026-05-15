@@ -239,6 +239,40 @@
   pointer-events: none;
 }
 
+/* ── Resume toast ───────────────────────────────────────────────────── */
+.cards-toast {
+  position: absolute;
+  top: 50px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  background: rgb(var(--c-accent) / 0.95);
+  color: var(--bg-window);
+  font-family: 'VT323', monospace;
+  font-size: 15px;
+  border-radius: 4px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.3);
+  z-index: 800;
+  animation: cards-toast-in 0.22s ease-out;
+}
+.cards-toast-btn {
+  font-family: inherit;
+  font-size: inherit;
+  color: var(--bg-window);
+  background: transparent;
+  border: 1px solid currentColor;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+.cards-toast-btn:hover { background: rgb(255 255 255 / 0.18); }
+@keyframes cards-toast-in {
+  from { opacity: 0; transform: translateX(-50%) translateY(-6px); }
+  to   { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+
 /* ── Stats popover ──────────────────────────────────────────────────── */
 .cards-stats-panel {
   position: absolute;

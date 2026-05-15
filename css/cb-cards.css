@@ -1,0 +1,198 @@
+/* Cards — Klondike, FreeCell, Spider, Hearts, Pyramid.
+   Aesthetic note: lean retro/Windows-Entertainment-Pack. Felt table is a
+   subtle green-blue tint that works in both light and dark themes (we use
+   the accent palette instead of hardcoding green). Card faces stay crisp
+   and high-contrast. */
+
+.cards-app {
+  display: flex;
+  flex-direction: column;
+  font-family: 'VT323', monospace;
+}
+
+/* ── Menu strip ─────────────────────────────────────────────────────── */
+.cards-menu {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
+  background: rgb(var(--c-accent) / 0.06);
+  flex: 0 0 auto;
+}
+.cards-menu button {
+  font-family: 'VT323', monospace;
+  font-size: 16px;
+  padding: 4px 10px;
+  border: 1px solid rgb(var(--c-accent) / 0.4);
+  background: var(--bg-button);
+  color: rgb(var(--c-fg) / 0.9);
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  line-height: 1;
+}
+.cards-menu button:hover:not(:disabled) { background: rgb(var(--c-accent) / 0.12); }
+.cards-menu button:active:not(:disabled) { background: rgb(var(--c-accent) / 0.22); }
+.cards-menu button:disabled { opacity: 0.45; cursor: default; }
+.cards-menu button.is-active {
+  background: rgb(var(--c-accent) / 0.22);
+  color: rgb(var(--c-fg));
+  font-weight: 600;
+}
+.cards-menu-spacer { flex: 1 1 auto; }
+
+/* ── Felt board ─────────────────────────────────────────────────────── */
+.cards-board {
+  position: relative;
+  flex: 0 0 auto;
+  overflow: hidden;
+  /* Subtle felt — accent-tinted gradient, not the usual casino green so it
+     stays coherent with the rest of the site's color tokens. */
+  background:
+    radial-gradient(circle at 30% 20%, rgb(var(--c-accent) / 0.08), transparent 60%),
+    radial-gradient(circle at 70% 80%, rgb(var(--c-accent) / 0.10), transparent 55%),
+    rgb(var(--c-accent) / 0.05);
+  padding: 14px;
+  box-sizing: content-box;
+}
+
+/* ── Pile slots ─────────────────────────────────────────────────────── */
+.pile {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px dashed rgb(var(--c-accent) / 0.35);
+  border-radius: 4px;
+  background: rgb(var(--c-accent) / 0.03);
+}
+.pile.pile-trick { border: none; background: transparent; }
+.pile.pile-hand { border: none; background: transparent; }
+.pile-label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'VT323', monospace;
+  font-size: 26px;
+  color: rgb(var(--c-fg) / 0.35);
+  pointer-events: none;
+}
+
+/* ── Cards ──────────────────────────────────────────────────────────── */
+.card {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid rgb(20 30 60 / 0.55);
+  border-radius: 4px;
+  background: #fdfdfb;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+  font-family: 'Geist Mono', 'VT323', monospace;
+  font-weight: 500;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.18);
+  transition: box-shadow 0.12s ease;
+}
+.card.red    { color: #b8202a; }
+.card.black  { color: #0d0f1a; }
+.card.dragging { box-shadow: 0 6px 14px rgb(0 0 0 / 0.35); cursor: grabbing; }
+.card.selected { outline: 2px solid rgb(var(--c-accent) / 1); outline-offset: 1px; }
+.card.covered { cursor: default; }
+.card.hearts-selected {
+  outline: 2px solid rgb(var(--c-accent) / 0.9);
+  outline-offset: 1px;
+  transform: translateY(-8px);
+  transition: transform 0.12s ease;
+}
+
+@media (prefers-color-scheme: dark) {
+  .card { background: #efeee8; border-color: rgb(220 230 245 / 0.4); }
+  .card.red { color: #c63a44; }
+  .card.black { color: #0d0f1a; }
+}
+
+/* Card face anatomy */
+.card-corner {
+  position: absolute;
+  font-size: 11px;
+  line-height: 1.05;
+  text-align: center;
+  white-space: pre-line;
+  font-weight: 700;
+  padding: 2px 3px 0;
+}
+.card-corner.tl { top: 0; left: 0; }
+.card-corner.br { bottom: 0; right: 0; transform: rotate(180deg); transform-origin: center; }
+.card-pip {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28px;
+  pointer-events: none;
+}
+
+/* Card back — cross-hatched diamond, Windows-Solitaire vibe */
+.card.down { background: transparent; }
+.card.down .card-back {
+  position: absolute;
+  inset: 2px;
+  background:
+    repeating-linear-gradient(45deg,
+      rgb(var(--c-accent) / 0.55) 0 4px,
+      rgb(var(--c-accent) / 0.85) 4px 8px),
+    repeating-linear-gradient(-45deg,
+      rgb(var(--c-accent) / 0.0) 0 6px,
+      rgb(var(--c-accent) / 0.18) 6px 12px),
+    rgb(var(--c-accent) / 0.6);
+  border-radius: 3px;
+}
+
+/* ── Hearts-specific overlays ───────────────────────────────────────── */
+.hearts-status {
+  position: absolute;
+  bottom: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: 'VT323', monospace;
+  font-size: 18px;
+  color: rgb(var(--c-fg) / 0.9);
+  pointer-events: none;
+}
+.hearts-pass-btn {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: 'VT323', monospace;
+  font-size: 16px;
+  padding: 4px 16px;
+  border: 1px solid rgb(var(--c-accent) / 0.6);
+  background: rgb(var(--c-accent) / 0.18);
+  color: rgb(var(--c-fg));
+  cursor: pointer;
+}
+.hearts-pass-btn:disabled { opacity: 0.45; cursor: default; }
+.hearts-score {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  font-family: 'VT323', monospace;
+  font-size: 14px;
+  color: rgb(var(--c-fg) / 0.8);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: right;
+  pointer-events: none;
+}
+
+/* ── Pyramid-specific overlay ───────────────────────────────────────── */
+.pyramid-status {
+  font-family: 'VT323', monospace;
+  font-size: 18px;
+  color: rgb(var(--c-fg) / 0.9);
+  pointer-events: none;
+}

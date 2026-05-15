@@ -1,0 +1,227 @@
+// Cards — classic computer card games (Klondike, FreeCell, Spider,
+// Hearts, Pyramid). The app is a single windowed shell with a menu strip
+// that swaps which game is currently mounted in the board area.
+//
+// Each game module exports a mount(boardEl, ctx) function returning a
+// handle with { unmount, newGame, undo, serialize, canUndo, minSize,
+// setDifficulty?, getDifficulty? }. index.js owns: menu wiring, keyboard
+// shortcuts, undo/persist/mute integration, and the difficulty selector
+// (visible only when Spider is active).
+
+import { showWindowGroup, hideWindowGroup } from '../../dock.js';
+import { activateWindow } from '../../windows.js';
+import { isTextInput } from '../../keyboard.js';
+import { mountApp } from '../../app-mount.js';
+import { loadTemplate } from '../../template-loader.js';
+import { makeHistory } from './engine/history.js';
+import { isMuted, setMuted, play as sfx } from './engine/sfx.js';
+import { getMeta, setMeta, getState, setState } from './engine/persist.js';
+
+import * as klondike from './games/klondike.js';
+import * as freecell from './games/freecell.js';
+import * as spider from './games/spider.js';
+import * as hearts from './games/hearts.js';
+import * as pyramid from './games/pyramid.js';
+
+const GAMES = {
+  klondike, freecell, spider, hearts, pyramid,
+};
+const GAME_ORDER = ['klondike', 'freecell', 'spider', 'hearts', 'pyramid'];
+
+let mountPromise = null;
+let activeGameId = null;
+let activeHandle = null;
+let boardEl = null;
+let menuEl = null;
+let undoBtn = null;
+let muteBtn = null;
+let diffBtn = null;
+let win = null;
+
+function cardsWin() {
+  return document.querySelector('cb-window[title="Cards"]');
+}
+
+export function isCardsVisible() {
+  const w = cardsWin();
+  return !!(w && !w.classList.contains('minimized'));
+}
+
+export async function showCards() {
+  await ensureMounted();
+  showWindowGroup(cardsWin());
+}
+
+export function hideCards() {
+  const w = cardsWin();
+  if (w) hideWindowGroup(w);
+}
+
+function ensureMounted() {
+  if (!mountPromise) mountPromise = initCards();
+  return mountPromise;
+}
+
+function makeCtx(gameId) {
+  return {
+    history: makeHistory(200),
+    markDirty() { saveActive(); refreshChrome(); },
+    onWin() {},
+    onLose() {},
+    restore: getState(gameId),
+  };
+}
+
+function saveActive() {
+  if (!activeHandle || !activeGameId) return;
+  try {
+    const state = activeHandle.serialize();
+    setState(activeGameId, state);
+  } catch (e) {
+    // Don't let a serialize error break play
+    console.warn('[cards] serialize failed:', e);
+  }
+}
+
+function refreshChrome() {
+  if (!undoBtn) return;
+  undoBtn.disabled = !(activeHandle && activeHandle.canUndo && activeHandle.canUndo());
+  // Spider difficulty button visibility
+  if (diffBtn) {
+    if (activeGameId === 'spider' && activeHandle?.getDifficulty) {
+      diffBtn.hidden = false;
+      const d = activeHandle.getDifficulty();
+      diffBtn.textContent = d === 1 ? '1 Suit' : d === 2 ? '2 Suit' : '4 Suit';
+    } else {
+      diffBtn.hidden = true;
+    }
+  }
+  // Mute icon
+  if (muteBtn) {
+    muteBtn.textContent = isMuted() ? '🔇' : '🔊';
+    muteBtn.setAttribute('aria-pressed', isMuted() ? 'true' : 'false');
+  }
+  // Active menu button highlight
+  if (menuEl) {
+    for (const b of menuEl.querySelectorAll('button[data-game]')) {
+      b.classList.toggle('is-active', b.dataset.game === activeGameId);
+    }
+  }
+}
+
+function loadGame(gameId) {
+  if (!GAMES[gameId]) return;
+  // Tear down previous
+  if (activeHandle) {
+    try { activeHandle.unmount(); } catch (e) {}
+    activeHandle = null;
+  }
+  activeGameId = gameId;
+  setMeta({ lastGame: gameId });
+  // Resize board to game's preferred minimum
+  const mod = GAMES[gameId];
+  const min = mod.MIN_W && mod.MIN_H ? { w: mod.MIN_W, h: mod.MIN_H } : { w: 600, h: 460 };
+  boardEl.style.width = min.w + 'px';
+  boardEl.style.height = min.h + 'px';
+  const ctx = makeCtx(gameId);
+  activeHandle = mod.mount(boardEl, ctx);
+  refreshChrome();
+}
+
+function onMenuClick(e) {
+  const btn = e.target.closest('button[data-game]');
+  if (!btn) return;
+  activateWindow(win);
+  if (btn.dataset.game === activeGameId) return;
+  // Save the leaving game first
+  saveActive();
+  loadGame(btn.dataset.game);
+}
+
+function onNewClick() {
+  if (!activeHandle) return;
+  activateWindow(win);
+  activeHandle.newGame();
+  saveActive();
+  refreshChrome();
+  sfx('deal');
+}
+
+function onUndoClick() {
+  if (!activeHandle) return;
+  activateWindow(win);
+  if (activeHandle.undo && activeHandle.undo()) {
+    saveActive();
+    refreshChrome();
+  }
+}
+
+function onMuteClick() {
+  setMuted(!isMuted());
+  refreshChrome();
+}
+
+function onDiffClick() {
+  if (activeGameId !== 'spider' || !activeHandle?.setDifficulty) return;
+  const cur = activeHandle.getDifficulty();
+  const next = cur === 1 ? 2 : cur === 2 ? 4 : 1;
+  activeHandle.setDifficulty(next);
+  saveActive();
+  refreshChrome();
+}
+
+function onKey(e) {
+  if (isTextInput(e)) return false;
+  if (e.key === 'n' || e.key === 'N') {
+    if (e.metaKey || e.ctrlKey || e.altKey) return false;
+    onNewClick();
+    return true;
+  }
+  if ((e.key === 'z' || e.key === 'Z') && (e.metaKey || e.ctrlKey)) {
+    onUndoClick();
+    return true;
+  }
+  if (e.key === 'm' || e.key === 'M') {
+    if (e.metaKey || e.ctrlKey || e.altKey) return false;
+    onMuteClick();
+    return true;
+  }
+  if (e.key >= '1' && e.key <= '5') {
+    if (e.metaKey || e.ctrlKey || e.altKey) return false;
+    const idx = parseInt(e.key, 10) - 1;
+    const id = GAME_ORDER[idx];
+    if (id && id !== activeGameId) {
+      saveActive();
+      loadGame(id);
+    }
+    return true;
+  }
+  return false;
+}
+
+export async function initCards() {
+  win = await mountApp({
+    title: 'Cards',
+    minimized: true,
+    body: () => loadTemplate('templates/cards.html', 'tpl-cards'),
+  });
+
+  boardEl = win.querySelector('#cards-board');
+  menuEl = win.querySelector('.cards-menu');
+  undoBtn = win.querySelector('#cards-undo');
+  muteBtn = win.querySelector('#cards-mute');
+  diffBtn = win.querySelector('#cards-difficulty');
+  const newBtn = win.querySelector('#cards-new');
+
+  menuEl.addEventListener('click', onMenuClick);
+  newBtn.addEventListener('click', onNewClick);
+  undoBtn.addEventListener('click', onUndoClick);
+  muteBtn.addEventListener('click', onMuteClick);
+  diffBtn.addEventListener('click', onDiffClick);
+
+  win.setKeyHandler(onKey);
+
+  // Boot the last-played game (or default to Klondike)
+  const meta = getMeta();
+  loadGame(meta.lastGame in GAMES ? meta.lastGame : 'klondike');
+}

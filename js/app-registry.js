@@ -112,6 +112,14 @@ export const APPS = {
     hide:      (m) => m.hideNotes(),
     isVisible: (m) => m.isNotesVisible(),
   },
+  cards: {
+    label: 'Cards',
+    kind: 'windowed',
+    module: () => import('./apps/cards/index.js'),
+    show:      (m) => m.showCards(),
+    hide:      (m) => m.hideCards(),
+    isVisible: (m) => m.isCardsVisible(),
+  },
   'saver-config': {
     label: 'Saver…',
     kind: 'windowed',

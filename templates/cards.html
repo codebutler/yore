@@ -1,0 +1,17 @@
+<template id="tpl-cards">
+  <div class="cards-app">
+    <nav class="cards-menu">
+      <button data-game="klondike">Klondike</button>
+      <button data-game="freecell">FreeCell</button>
+      <button data-game="spider">Spider</button>
+      <button data-game="hearts">Hearts</button>
+      <button data-game="pyramid">Pyramid</button>
+      <span class="cards-menu-spacer"></span>
+      <button id="cards-difficulty" hidden></button>
+      <button id="cards-undo" title="Undo (⌘Z)">↶</button>
+      <button id="cards-new" title="New game (N)">New</button>
+      <button id="cards-mute" title="Mute (M)" aria-pressed="false">🔊</button>
+    </nav>
+    <div id="cards-board" class="cards-board"></div>
+  </div>
+</template>

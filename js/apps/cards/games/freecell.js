@@ -1,0 +1,288 @@
+// FreeCell.
+//
+// Layout:
+//   Row 1 (y=0):     [C0] [C1] [C2] [C3]   [F0] [F1] [F2] [F3]
+//   Row 2 (y=tab):   T0   T1   T2   T3   T4   T5   T6   T7
+//
+// Rules:
+//   - 52 cards dealt face-up. Cols 0–3: 7 cards each. Cols 4–7: 6 cards.
+//   - Cells hold one card each.
+//   - Tableau builds down alternating color (red on black, black on red).
+//   - Foundations build up by suit, A→K.
+//   - Move one card at a time, but multi-card "supermoves" are allowed
+//     up to (1 + free cells) * 2^(empty columns) cards at once. The
+//     destination column itself, if empty, doesn't count toward the
+//     empty-columns multiplier.
+//   - Empty tableau accepts any card.
+
+import { makeDeck, shuffle, isRed, SUITS } from '../engine/deck.js';
+import { makePile, pushCard, topCard, relayout, relayoutAll } from '../engine/pile.js';
+import { setFaceUp, CARD_W, CARD_H } from '../engine/card-el.js';
+import { makeDnd } from '../engine/dnd.js';
+import { winWaterfall } from '../engine/anim.js';
+import { play as sfx } from '../engine/sfx.js';
+
+const GAP = 16;
+const STEP = CARD_W + GAP;
+export const MIN_W = 8 * CARD_W + 7 * GAP;   // 592
+export const MIN_H = 4 * CARD_H + 6 * GAP + 100;
+const TOP_Y = 0;
+const TABLEAU_Y = CARD_H + 24;
+
+export const id = 'freecell';
+export const label = 'FreeCell';
+
+export function mount(boardEl, ctx) {
+  let piles = {};
+  let dnd = null;
+  let won = false;
+
+  function build() {
+    boardEl.replaceChildren();
+    piles = {};
+    for (let i = 0; i < 4; i++) {
+      piles['C' + i] = makePile({
+        id: 'C' + i, type: 'cell',
+        x: i * STEP, y: TOP_Y, label: '○',
+      });
+    }
+    for (let i = 0; i < 4; i++) {
+      piles['F' + i] = makePile({
+        id: 'F' + i, type: 'foundation',
+        x: (4 + i) * STEP, y: TOP_Y, label: SUITS[i],
+      });
+    }
+    for (let i = 0; i < 8; i++) {
+      piles['T' + i] = makePile({
+        id: 'T' + i, type: 'tableau',
+        x: i * STEP, y: TABLEAU_Y,
+      });
+    }
+    for (const p of Object.values(piles)) boardEl.appendChild(p.el);
+  }
+
+  function deal() {
+    won = false;
+    const deck = shuffle(makeDeck(0));
+    for (let i = 0; i < deck.length; i++) {
+      const card = deck[i];
+      card.faceUp = true;
+      pushCard(piles['T' + (i % 8)], card, boardEl);
+    }
+    relayoutAll(piles);
+    ctx.history.clear();
+  }
+
+  function snapshot() {
+    const snap = {};
+    for (const [pid, p] of Object.entries(piles)) {
+      snap[pid] = p.cards.map(c => ({ id: c.id, suit: c.suit, rank: c.rank, faceUp: c.faceUp }));
+    }
+    return snap;
+  }
+
+  function restore(snap) {
+    for (const p of Object.values(piles)) p.cards = [];
+    for (const [pileId, list] of Object.entries(snap)) {
+      const p = piles[pileId];
+      if (!p) continue;
+      for (const c of list) {
+        const card = { id: c.id, suit: c.suit, rank: c.rank, faceUp: true };
+        p.cards.push(card);
+        const el = boardEl.querySelector(`.card[data-id="${c.id}"]`);
+        if (el) setFaceUp(el, card, true);
+      }
+    }
+    relayoutAll(piles);
+  }
+
+  function commitMove() {
+    ctx.history.commit(snapshot());
+    ctx.markDirty?.();
+    checkWin();
+  }
+
+  function isWin() {
+    for (let i = 0; i < 4; i++) if (piles['F' + i].cards.length !== 13) return false;
+    return true;
+  }
+
+  function checkWin() {
+    if (won || !isWin()) return;
+    won = true;
+    sfx('win');
+    ctx.onWin?.();
+    const els = [];
+    for (let i = 0; i < 4; i++) {
+      const p = piles['F' + i];
+      for (let j = p.cards.length - 1; j >= 0; j--) {
+        const el = boardEl.querySelector(`.card[data-id="${p.cards[j].id}"]`);
+        if (el) els.push(el);
+      }
+    }
+    winWaterfall(boardEl, els);
+  }
+
+  function emptyCells() {
+    let n = 0;
+    for (let i = 0; i < 4; i++) if (piles['C' + i].cards.length === 0) n++;
+    return n;
+  }
+
+  function emptyTableaus(excludeId = null) {
+    let n = 0;
+    for (let i = 0; i < 8; i++) {
+      const t = piles['T' + i];
+      if (t.cards.length === 0 && t.id !== excludeId) n++;
+    }
+    return n;
+  }
+
+  function maxMoveSize(destEmpty) {
+    return (1 + emptyCells()) * Math.pow(2, emptyTableaus(destEmpty ? destEmpty : null));
+  }
+
+  function canPlaceOnFoundation(card, fpile) {
+    const top = topCard(fpile);
+    if (!top) return card.rank === 1;
+    return top.suit === card.suit && top.rank === card.rank - 1;
+  }
+
+  function canPlaceOnTableau(card, tpile) {
+    const top = topCard(tpile);
+    if (!top) return true;
+    return (isRed(card) !== isRed(top)) && top.rank === card.rank + 1;
+  }
+
+  function isValidRun(cards) {
+    for (let i = 1; i < cards.length; i++) {
+      const a = cards[i - 1], b = cards[i];
+      if (isRed(a) === isRed(b)) return false;
+      if (a.rank !== b.rank + 1) return false;
+    }
+    return true;
+  }
+
+  function canDrag(card, pile, idx) {
+    if (pile.type === 'foundation') return [card];
+    if (pile.type === 'cell') return [card];
+    if (pile.type === 'tableau') {
+      const tail = pile.cards.slice(idx);
+      if (!isValidRun(tail)) return null;
+      return tail;
+    }
+    return null;
+  }
+
+  function canDrop(picks, fromPile, toPile) {
+    if (toPile.type === 'foundation') {
+      if (picks.length !== 1) return false;
+      return canPlaceOnFoundation(picks[0], toPile);
+    }
+    if (toPile.type === 'cell') {
+      if (picks.length !== 1) return false;
+      return toPile.cards.length === 0;
+    }
+    if (toPile.type === 'tableau') {
+      if (!canPlaceOnTableau(picks[0], toPile)) return false;
+      const destEmpty = toPile.cards.length === 0 ? toPile.id : null;
+      return picks.length <= maxMoveSize(destEmpty);
+    }
+    return false;
+  }
+
+  function onCommit(picks, fromPile, toPile) {
+    fromPile.cards.length -= picks.length;
+    for (const c of picks) toPile.cards.push(c);
+    relayout(fromPile);
+    relayout(toPile);
+    commitMove();
+  }
+
+  function autoFoundationFor(card, fromPile) {
+    for (let i = 0; i < 4; i++) {
+      const f = piles['F' + i];
+      if (f === fromPile) continue;
+      if (canPlaceOnFoundation(card, f)) return f;
+    }
+    return null;
+  }
+
+  function firstEmptyCell() {
+    for (let i = 0; i < 4; i++) {
+      const c = piles['C' + i];
+      if (c.cards.length === 0) return c;
+    }
+    return null;
+  }
+
+  function onTap(card, pile, idx) {
+    // Top card only — auto-place to foundation, else to an empty cell.
+    if (idx !== pile.cards.length - 1) return;
+    const f = autoFoundationFor(card, pile);
+    if (f) { onCommit([card], pile, f); return; }
+    // From tableau only, also try moving to a cell (handy quick stash).
+    if (pile.type === 'tableau') {
+      const empty = firstEmptyCell();
+      if (empty) onCommit([card], pile, empty);
+    }
+  }
+
+  function onDoubleTap(card, pile, idx) {
+    onTap(card, pile, idx);
+  }
+
+  function getPiles() { return piles; }
+
+  function undo() {
+    const snap = ctx.history.undo();
+    if (!snap) return false;
+    restore(snap);
+    won = false;
+    ctx.markDirty?.();
+    return true;
+  }
+
+  function newGame() {
+    won = false;
+    boardEl.replaceChildren();
+    build();
+    deal();
+    sfx('deal');
+    ctx.markDirty?.();
+  }
+
+  build();
+  if (ctx.restore && ctx.restore.piles) {
+    for (const [pileId, list] of Object.entries(ctx.restore.piles)) {
+      const p = piles[pileId];
+      if (!p) continue;
+      for (const c of list) {
+        const card = { id: c.id, suit: c.suit, rank: c.rank, faceUp: true };
+        pushCard(p, card, boardEl);
+        const el = boardEl.querySelector(`.card[data-id="${c.id}"]`);
+        if (el) setFaceUp(el, card, true);
+      }
+    }
+    relayoutAll(piles);
+  } else {
+    deal();
+  }
+
+  dnd = makeDnd({
+    board: boardEl,
+    getPiles, canDrag, canDrop, onCommit,
+    onTap, onDoubleTap,
+  });
+  dnd.attach();
+
+  return {
+    id, label,
+    unmount() { dnd?.detach(); boardEl.replaceChildren(); },
+    newGame,
+    undo,
+    serialize() { return { piles: snapshot() }; },
+    canUndo() { return ctx.history.canUndo(); },
+    minSize: { w: MIN_W, h: MIN_H },
+  };
+}

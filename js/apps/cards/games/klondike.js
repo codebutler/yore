@@ -124,6 +124,52 @@ export function mount(boardEl, ctx) {
   function afterMove() {
     ctx.markDirty?.();
     checkWin();
+    if (!won) maybeAutoFinish();
+  }
+
+  function isAutoFinishable() {
+    if (piles.stock.cards.length > 0) return false;
+    if (piles.waste.cards.length > 0) return false;
+    for (let i = 0; i < 7; i++) {
+      const t = piles['T' + i];
+      if (t.cards.some(c => !c.faceUp)) return false;
+    }
+    return true;
+  }
+
+  function autoStep() {
+    for (let i = 0; i < 7; i++) {
+      const t = piles['T' + i];
+      if (!t.cards.length) continue;
+      const top = t.cards[t.cards.length - 1];
+      for (let j = 0; j < 4; j++) {
+        const f = piles['F' + j];
+        if (canPlaceOnFoundation(top, f)) {
+          t.cards.pop();
+          f.cards.push(top);
+          animateToSlot(f, f.cards.length - 1);
+          relayout(t);
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  let autoTimer = null;
+  function maybeAutoFinish() {
+    if (autoTimer) return;       // already running
+    if (won) return;
+    if (!isAutoFinishable()) return;
+    const step = () => {
+      autoTimer = null;
+      if (!autoStep()) {
+        checkWin();
+        return;
+      }
+      autoTimer = setTimeout(step, 120);
+    };
+    step();
   }
 
   function isWin() {
@@ -331,6 +377,7 @@ export function mount(boardEl, ctx) {
     id, label,
     unmount() {
       if (cancelDeal) cancelDeal();
+      if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; }
       dnd?.detach();
       boardEl.replaceChildren();
     },

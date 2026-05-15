@@ -113,7 +113,82 @@ export function mount(boardEl, ctx) {
   }
 
   function pushUndo() { ctx.history.commit(snapshot()); }
-  function afterMove() { ctx.markDirty?.(); checkWin(); }
+  function afterMove() {
+    ctx.markDirty?.();
+    checkWin();
+    if (!won) maybeAutoFinish();
+  }
+
+  // Returns true if the board can drain to all foundations using only
+  // foundation moves (no cross-tableau help required). Brute-force sim.
+  function virtualCanFinish() {
+    const tabs = [];
+    for (let i = 0; i < 8; i++) tabs.push(piles['T' + i].cards.slice());
+    const cs = [];
+    for (let i = 0; i < 4; i++) cs.push(piles['C' + i].cards.slice());
+    const fs = [];
+    for (let i = 0; i < 4; i++) fs.push(piles['F' + i].cards.slice());
+    const placeOn = (f, card) => {
+      if (f.length === 0) return card.rank === 1;
+      const t = f[f.length - 1];
+      return t.suit === card.suit && t.rank === card.rank - 1;
+    };
+    let remaining = tabs.reduce((s, t) => s + t.length, 0)
+                  + cs.reduce((s, c) => s + c.length, 0);
+    while (remaining > 0) {
+      let moved = false;
+      const tryFrom = (arr) => {
+        for (const x of arr) {
+          if (!x.length) continue;
+          const top = x[x.length - 1];
+          for (const f of fs) {
+            if (placeOn(f, top)) {
+              x.pop(); f.push(top); remaining--;
+              return true;
+            }
+          }
+        }
+        return false;
+      };
+      moved = tryFrom(tabs) || tryFrom(cs);
+      if (!moved) return false;
+    }
+    return true;
+  }
+
+  function autoStep() {
+    const tryFrom = (pile) => {
+      if (!pile.cards.length) return false;
+      const top = pile.cards[pile.cards.length - 1];
+      for (let j = 0; j < 4; j++) {
+        const f = piles['F' + j];
+        if (canPlaceOnFoundation(top, f)) {
+          pile.cards.pop();
+          f.cards.push(top);
+          animateToSlot(f, f.cards.length - 1);
+          relayout(pile);
+          return true;
+        }
+      }
+      return false;
+    };
+    for (let i = 0; i < 8; i++) if (tryFrom(piles['T' + i])) return true;
+    for (let i = 0; i < 4; i++) if (tryFrom(piles['C' + i])) return true;
+    return false;
+  }
+
+  let autoTimer = null;
+  function maybeAutoFinish() {
+    if (autoTimer) return;
+    if (won) return;
+    if (!virtualCanFinish()) return;
+    const step = () => {
+      autoTimer = null;
+      if (!autoStep()) { checkWin(); return; }
+      autoTimer = setTimeout(step, 100);
+    };
+    step();
+  }
 
   function isWin() {
     for (let i = 0; i < 4; i++) if (piles['F' + i].cards.length !== 13) return false;
@@ -297,7 +372,12 @@ export function mount(boardEl, ctx) {
 
   return {
     id, label,
-    unmount() { if (cancelDeal) cancelDeal(); dnd?.detach(); boardEl.replaceChildren(); },
+    unmount() {
+      if (cancelDeal) cancelDeal();
+      if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; }
+      dnd?.detach();
+      boardEl.replaceChildren();
+    },
     newGame,
     undo,
     serialize() { return { piles: snapshot() }; },

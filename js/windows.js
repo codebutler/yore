@@ -87,10 +87,12 @@ export function layoutWindows() {
   const playerY = P + 100;
   const ctrlH = 140;     // titlebar 20 + body (LCD display + volume + progress + controls + 6×2 padding + 4×3 gap)
   const vizH = 150;      // smaller titlebar (14) + canvas fills the rest
-  const playlistH = 260;
-  set('Player',   { left: midLeft, top: playerY,                       width: playerW, height: ctrlH });
-  set('Viz',      { left: midLeft, top: playerY + ctrlH,               width: playerW, height: vizH });
-  set('Playlist', { left: midLeft, top: playerY + ctrlH + vizH,        width: playerW, height: playlistH });
+  const playlistH = 220;
+  const timelineH = 140; // per-track activity strip below the playlist
+  set('Player',   { left: midLeft, top: playerY,                                              width: playerW, height: ctrlH });
+  set('Viz',      { left: midLeft, top: playerY + ctrlH,                                      width: playerW, height: vizH });
+  set('Playlist', { left: midLeft, top: playerY + ctrlH + vizH,                               width: playerW, height: playlistH });
+  set('Timeline', { left: midLeft, top: playerY + ctrlH + vizH + playlistH,                   width: playerW, height: timelineH });
 }
 
 export function initWindows() {

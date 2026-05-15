@@ -10,6 +10,7 @@
 }
 .player-body--viz { padding: 0; gap: 0; }
 .player-body--playlist { padding: 0; gap: 0; }
+.player-body--timeline { padding: 0; gap: 0; color: rgb(var(--c-fg) / 0.85); }
 
 .player-display {
   display: flex;
@@ -150,6 +151,19 @@
   border: none;
   background: rgb(var(--c-accent) / 0.04);
   image-rendering: pixelated;
+}
+.player-timeline-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: rgb(var(--c-accent) / 0.03);
+}
+.player-timeline {
+  display: block;
+  /* width is fitted to the scroll container in JS; height is set to
+     numTracks × ROW_HEIGHT so the canvas itself drives the scroll. */
+  width: 100%;
 }
 .player-progress {
   height: 6px;

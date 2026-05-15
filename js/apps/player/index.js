@@ -15,6 +15,7 @@ import { showWindowGroup, hideWindowGroup, onBeforeMinimize } from '../../dock.j
 import { createBackend } from './backend.js';
 import { isTextInput } from '../../keyboard.js';
 import { mountApp } from '../../app-mount.js';
+import * as timeline from './timeline.js';
 import { storage } from '../../app-state.js';
 import { loadTemplate } from '../../template-loader.js';
 
@@ -245,6 +246,10 @@ export async function openPlayer(item) {
     player.midiBuffer = buf;
     document.getElementById('player-time-tot').textContent = formatTime(player.midi.duration);
     setPlaylistLoading(item.file, false);
+    // Draw the per-track activity strip — once per load. Subsequent rAF
+    // ticks just blit the cached note layer + redraw the playhead.
+    const tlCanvas = document.getElementById('player-timeline');
+    if (tlCanvas) timeline.redraw(tlCanvas, player.midi);
     // Many MIDIs have several seconds of CC/program-change setup before any
     // audible note. Find the earliest note across tracks and auto-skip to a
     // quarter-second before it on first play.
@@ -538,6 +543,8 @@ function startProgressLoop() {
       document.getElementById('player-progress-fill').style.width = pct + '%';
       updateTimeReadout(cur);
     }
+    const tlCanvas = document.getElementById('player-timeline');
+    if (tlCanvas) timeline.drawFrame(tlCanvas, cur);
     progressRafId = requestAnimationFrame(tick);
   };
   progressRafId = requestAnimationFrame(tick);
@@ -772,6 +779,11 @@ export async function mountPlayerWindows() {
       title: 'Playlist', minId: 'dock-playlist', minimized: true,
       resizeY: true, group: 'player',
       body: () => loadTemplate('templates/player.html', 'tpl-player-playlist'),
+    }),
+    mountApp({
+      title: 'Timeline', minId: 'dock-timeline', minimized: true,
+      group: 'player',
+      body: () => loadTemplate('templates/player.html', 'tpl-player-timeline'),
     }),
   ]);
   const { layoutWindows } = await import('../../windows.js');

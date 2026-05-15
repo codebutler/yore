@@ -13,7 +13,7 @@
 import { makeDeck, shuffle, rankLabel } from '../engine/deck.js';
 import { makeCardEl, setFaceUp, CARD_W, CARD_H } from '../engine/card-el.js';
 import { play as sfx } from '../engine/sfx.js';
-import { moveTo, winWaterfall, fadeOut } from '../engine/anim.js';
+import { moveTo, winWaterfall, fadeOut, staggerSequence } from '../engine/anim.js';
 
 const ROWS = 7;
 const SPACING_X = CARD_W + 6;
@@ -101,11 +101,13 @@ export function mount(boardEl, ctx) {
     relayoutAll();
   }
 
+  let cancelDeal = null;
   function deal() {
     won = false; lost = false;
     selectedId = null;
+    if (cancelDeal) cancelDeal();
     const deck = shuffle(makeDeck(0));
-    // Fill pyramid top-down so DOM order makes covered cards sit behind
+    const dealOrder = []; // { row, col } for animation
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c <= r; c++) {
         const card = deck.pop();
@@ -113,6 +115,7 @@ export function mount(boardEl, ctx) {
         slots[r][c] = card;
         const el = makeCardEl(card);
         boardEl.appendChild(el);
+        dealOrder.push({ r, c, id: card.id });
       }
     }
     while (deck.length) {
@@ -123,7 +126,30 @@ export function mount(boardEl, ctx) {
       el.dataset.pile = 'stock';
       boardEl.appendChild(el);
     }
+    // Park pyramid cards at the stock position. Use the stock element's
+    // computed offset relative to boardEl. stockEl may not yet have its
+    // final position at first paint, so fall back to a safe centered
+    // origin if the rect is zero.
     relayoutAll();
+    const boardRect = boardEl.getBoundingClientRect();
+    const stockRect = stockEl.getBoundingClientRect();
+    const sx = stockRect.width ? stockRect.left - boardRect.left : boardEl.clientWidth / 2 - 30;
+    const sy = stockRect.height ? stockRect.top - boardRect.top : PYR_H + 30;
+    for (const d of dealOrder) {
+      const el = boardEl.querySelector(`.card[data-id="${d.id}"]`);
+      if (el) { el.style.left = sx + 'px'; el.style.top = sy + 'px'; el.style.zIndex = '999'; }
+    }
+    sfx('deal');
+    cancelDeal = staggerSequence(dealOrder.length, (i) => {
+      const d = dealOrder[i];
+      const card = slots[d.r][d.c];
+      if (!card) return;
+      const el = boardEl.querySelector(`.card[data-id="${card.id}"]`);
+      if (!el) return;
+      const { x, y } = slotPos(d.r, d.c);
+      el.style.zIndex = String(100 + d.r * 10 + d.c);
+      moveTo(el, x, y);
+    });
     ctx.history.clear();
   }
 
@@ -423,6 +449,7 @@ export function mount(boardEl, ctx) {
   return {
     id, label,
     unmount() {
+      if (cancelDeal) cancelDeal();
       detachHandler();
       window.removeEventListener('resize', positionStockWaste);
       boardEl.replaceChildren();

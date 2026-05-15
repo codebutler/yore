@@ -19,7 +19,7 @@ import { makeDeck, shuffle, isRed, SUITS } from '../engine/deck.js';
 import { makePile, pushCard, topCard, relayout, relayoutAll, animateToSlot } from '../engine/pile.js';
 import { setFaceUp, CARD_W, CARD_H } from '../engine/card-el.js';
 import { makeDnd } from '../engine/dnd.js';
-import { winWaterfall } from '../engine/anim.js';
+import { winWaterfall, staggerSequence } from '../engine/anim.js';
 import { play as sfx } from '../engine/sfx.js';
 
 const GAP = 16;
@@ -61,15 +61,31 @@ export function mount(boardEl, ctx) {
     for (const p of Object.values(piles)) boardEl.appendChild(p.el);
   }
 
+  let cancelDeal = null;
   function deal() {
     won = false;
+    if (cancelDeal) cancelDeal();
     const deck = shuffle(makeDeck(0));
+    const order = [];
     for (let i = 0; i < deck.length; i++) {
       const card = deck[i];
       card.faceUp = true;
-      pushCard(piles['T' + (i % 8)], card, boardEl);
+      const t = piles['T' + (i % 8)];
+      pushCard(t, card, boardEl);
+      order.push({ pile: t, idx: t.cards.length - 1 });
     }
-    relayoutAll(piles);
+    // Cards arrive from a notional "deck" spot — pick the first cell's
+    // position as a deal origin so the animation comes from the top row.
+    const sx = piles.C0.x, sy = piles.C0.y;
+    for (const o of order) {
+      const card = o.pile.cards[o.idx];
+      const el = boardEl.querySelector(`.card[data-id="${card.id}"]`);
+      if (el) { el.style.left = sx + 'px'; el.style.top = sy + 'px'; el.style.zIndex = '999'; }
+    }
+    sfx('deal');
+    cancelDeal = staggerSequence(order.length, (i) => {
+      animateToSlot(order[i].pile, order[i].idx);
+    });
     ctx.history.clear();
   }
 
@@ -281,7 +297,7 @@ export function mount(boardEl, ctx) {
 
   return {
     id, label,
-    unmount() { dnd?.detach(); boardEl.replaceChildren(); },
+    unmount() { if (cancelDeal) cancelDeal(); dnd?.detach(); boardEl.replaceChildren(); },
     newGame,
     undo,
     serialize() { return { piles: snapshot() }; },

@@ -21,7 +21,7 @@ import { makeDecks, shuffle, SUITS, RED_SUITS } from '../engine/deck.js';
 import { makePile, pushCard, topCard, relayout, relayoutAll, animateToSlot } from '../engine/pile.js';
 import { setFaceUp, CARD_W, CARD_H } from '../engine/card-el.js';
 import { makeDnd } from '../engine/dnd.js';
-import { flipCard, winWaterfall } from '../engine/anim.js';
+import { flipCard, winWaterfall, staggerSequence } from '../engine/anim.js';
 import { play as sfx } from '../engine/sfx.js';
 import { getMeta, setMeta } from '../engine/persist.js';
 
@@ -67,19 +67,23 @@ export function mount(boardEl, ctx) {
     for (const p of Object.values(piles)) boardEl.appendChild(p.el);
   }
 
+  let cancelDeal = null;
   function deal() {
     won = false;
     completed = 0;
+    if (cancelDeal) cancelDeal();
     const deck = shuffle([
       ...makeDecks(2, suitsFor(suits)),
     ]);
     let idx = 0;
+    const order = [];
     for (let col = 0; col < NCOLS; col++) {
       const n = col < 4 ? 6 : 5;
       for (let i = 0; i < n; i++) {
         const card = deck[idx++];
         card.faceUp = (i === n - 1);
         pushCard(piles['T' + col], card, boardEl);
+        order.push({ pile: piles['T' + col], idx: piles['T' + col].cards.length - 1 });
       }
     }
     while (idx < deck.length) {
@@ -87,7 +91,18 @@ export function mount(boardEl, ctx) {
       card.faceUp = false;
       pushCard(piles.stock, card, boardEl);
     }
-    relayoutAll(piles);
+    relayout(piles.stock);
+    const sx = piles.stock.x, sy = piles.stock.y;
+    for (const o of order) {
+      const card = o.pile.cards[o.idx];
+      const el = boardEl.querySelector(`.card[data-id="${card.id}"]`);
+      if (el) { el.style.left = sx + 'px'; el.style.top = sy + 'px'; el.style.zIndex = '999'; }
+    }
+    sfx('deal');
+    // Spider has 54 cards to deal; speed up the stagger a touch.
+    cancelDeal = staggerSequence(order.length, (i) => {
+      animateToSlot(order[i].pile, order[i].idx);
+    }, 25);
     ctx.history.clear();
   }
 
@@ -308,7 +323,7 @@ export function mount(boardEl, ctx) {
 
   return {
     id, label,
-    unmount() { dnd?.detach(); boardEl.replaceChildren(); },
+    unmount() { if (cancelDeal) cancelDeal(); dnd?.detach(); boardEl.replaceChildren(); },
     newGame,
     undo,
     serialize() { return { piles: snapshot() }; },

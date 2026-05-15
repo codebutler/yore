@@ -16,7 +16,7 @@ import { makeDeck, shuffle, isRed, SUITS } from '../engine/deck.js';
 import { makePile, pushCard, topCard, relayout, relayoutAll, animateToSlot } from '../engine/pile.js';
 import { setFaceUp, CARD_W, CARD_H } from '../engine/card-el.js';
 import { makeDnd } from '../engine/dnd.js';
-import { flipCard, winWaterfall } from '../engine/anim.js';
+import { flipCard, winWaterfall, staggerSequence } from '../engine/anim.js';
 import { play as sfx } from '../engine/sfx.js';
 
 const GAP = 16;
@@ -54,15 +54,19 @@ export function mount(boardEl, ctx) {
     for (const p of Object.values(piles)) boardEl.appendChild(p.el);
   }
 
+  let cancelDeal = null;
   function deal() {
     won = false;
+    if (cancelDeal) cancelDeal();
     const deck = shuffle(makeDeck(0));
     let idx = 0;
+    const tableauOrder = []; // animated cards, in deal order
     for (let col = 0; col < 7; col++) {
       for (let row = 0; row <= col; row++) {
         const card = deck[idx++];
         card.faceUp = row === col;
         pushCard(piles['T' + col], card, boardEl);
+        tableauOrder.push({ pile: piles['T' + col], idx: piles['T' + col].cards.length - 1 });
       }
     }
     while (idx < deck.length) {
@@ -70,7 +74,21 @@ export function mount(boardEl, ctx) {
       card.faceUp = false;
       pushCard(piles.stock, card, boardEl);
     }
-    relayoutAll(piles);
+    // Stock cards land at the stock origin — no animation needed.
+    relayout(piles.stock);
+    // Tableau cards: park them at the stock origin, then stagger-animate
+    // each one to its slot.
+    const sx = piles.stock.x, sy = piles.stock.y;
+    for (const t of tableauOrder) {
+      const card = t.pile.cards[t.idx];
+      const el = boardEl.querySelector(`.card[data-id="${card.id}"]`);
+      if (el) { el.style.left = sx + 'px'; el.style.top = sy + 'px'; el.style.zIndex = '999'; }
+    }
+    sfx('deal');
+    cancelDeal = staggerSequence(tableauOrder.length, (i) => {
+      const t = tableauOrder[i];
+      animateToSlot(t.pile, t.idx);
+    });
     ctx.history.clear();
   }
 
@@ -312,6 +330,7 @@ export function mount(boardEl, ctx) {
   return {
     id, label,
     unmount() {
+      if (cancelDeal) cancelDeal();
       dnd?.detach();
       boardEl.replaceChildren();
     },

@@ -9,6 +9,24 @@ export const DEAL_DURATION_MS = 250;
 export const FLIP_MS = 180;
 export const MOVE_MS = 200;
 
+// Run `step(i)` for each i in [0, n), pausing `stagger` ms between steps.
+// Returns a cancel fn. Useful for staggered deal animations — each game
+// passes a step function that animates the i-th card to its slot.
+// Skips the wait entirely under prefers-reduced-motion.
+export function staggerSequence(n, step, stagger = DEAL_STAGGER_MS) {
+  let canceled = false;
+  const reduce = reduceMotion();
+  (async () => {
+    for (let i = 0; i < n; i++) {
+      if (canceled) return;
+      step(i);
+      if (reduce) continue;
+      await new Promise(r => setTimeout(r, stagger));
+    }
+  })();
+  return () => { canceled = true; };
+}
+
 // Animate `el` from its current screen position to (toX, toY) in its
 // parent's coordinate space. We FLIP: read old box, set the new
 // left/top, then animate the inverse transform back to zero.

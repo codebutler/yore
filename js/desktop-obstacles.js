@@ -21,7 +21,6 @@ const DEFAULT_SELECTORS = [
   'cb-window:not(.minimized)',
   'cb-taskbar',
   'cb-desktop-icon',
-  '#content > h1',
 ];
 
 export function getObstacleRects(selectors = DEFAULT_SELECTORS) {

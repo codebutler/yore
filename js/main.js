@@ -25,7 +25,6 @@ import './apps/browser/index.js';
 import { initBackendMenu } from './apps/player/menu.js';
 import { initDesktopContextMenu } from './desktop/context-menu.js';
 import { initWindowShortcuts } from './window-shortcuts.js';
-import { initScramble } from './apps/scramble/index.js';
 import { mountEagerApps } from './app-registry.js';
 import { initScreensaver } from './screensaver-orchestrator.js';
 import { init as initVFS } from './vfs/index.js';
@@ -85,7 +84,6 @@ initDesktop();
 initBackendMenu();
 initDesktopContextMenu();
 initWindowShortcuts();
-initScramble();
 initScreensaver();
 
 // Wrap each file-tile icon with stacked duplicates (mono + lit overlays).

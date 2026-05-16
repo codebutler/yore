@@ -17,6 +17,12 @@ export async function openFinder(path = '/') {
     label: pathLabel(path),
     body: () => renderFinder(path, navigate),
   });
+  // Reasonable default size — without this the window stretches to
+  // a single icon column. cb-finder-grid's auto-fill min 80px needs
+  // breathing room.
+  if (!win.style.width)  win.style.width  = '420px';
+  if (!win.style.height) win.style.height = '320px';
+  if (typeof win.applyHeight === 'function') win.applyHeight(320);
 
   // History per instance — pushed on navigate, popped on back.
   win._finderHistory = [path];
@@ -77,7 +83,7 @@ async function refresh(win, path) {
 }
 
 function pathLabel(path) {
-  if (path === '/') return 'My Computer';
+  if (path === '/') return 'PC';
   const i = path.lastIndexOf('/');
   return i < 0 ? path : (path.slice(i + 1) || '/');
 }

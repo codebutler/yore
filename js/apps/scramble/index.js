@@ -1,43 +1,29 @@
-// Click-to-scramble effect for the /dev/codebutler watermark. Each character
-// scrambles through random glyphs for a fixed duration, with start delays
-// distributed along an easeOutCubic curve so the wave packs tightly at the
-// front and trails out at the end. Per-char tick interval grows over the
-// run (slot-machine deceleration), and a brief accent-color flash marks
-// each settle so the wave reads as a moving highlight.
+// Click-to-scramble glyph effect. Wraps each character of the target
+// element's text in a span; clicking the element scrambles every char
+// through a random-glyph pool with an easeOutCubic wave + slot-machine
+// deceleration, settling each cell back to its original character with
+// a brief accent-color flash.
 //
-// Kdam Thmor Pro is proportional, so each cell is pinned to its original
-// glyph's width and given a per-cell pool of pool-glyphs that fit within
-// that width — guarantees scramble glyphs never overflow into neighbors.
+// Originally lived on the /dev/codebutler watermark; now powers the
+// start menu's vertical sidebar. The scramble target may sit inside a
+// rotated container, so width measurements use offsetWidth (layout-box
+// width, transform-invariant) rather than getBoundingClientRect.
+//
+// Per-cell pools filter glyphs by width so scramble characters never
+// overflow the original cell — required for proportional fonts; a
+// harmless no-op for monospace.
 
 const GLYPHS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/<>!@#$%^&*';
 const SCRAMBLE_MS = 600;
 const WAVE_MS = 700;
 const TICK_START_MS = 18;
 const TICK_END_MS = 70;
-const WIDTH_TOLERANCE = 0.5; // px of slack when filtering the pool
+const WIDTH_TOLERANCE = 1; // px of slack when filtering the pool
 
 const STYLE_ID = 'cb-scramble-style';
 
-export function initScramble() {
+export function setupScramble(el) {
   injectStyle();
-  document.querySelectorAll('h1.grid-highlight').forEach(setup);
-}
-
-function injectStyle() {
-  if (document.getElementById(STYLE_ID)) return;
-  const style = document.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = `
-    @keyframes cb-scramble-flash {
-      0%   { color: rgb(var(--c-accent) / 1); text-shadow: 0 0 8px rgb(var(--c-accent) / 0.6); }
-      100% { color: inherit; text-shadow: none; }
-    }
-    .cb-scramble-settle { animation: cb-scramble-flash 480ms ease-out; }
-  `;
-  document.head.appendChild(style);
-}
-
-function setup(el) {
   const text = el.textContent;
   el.textContent = '';
   const probe = document.createElement('span');
@@ -45,22 +31,23 @@ function setup(el) {
   el.appendChild(probe);
 
   // Measure each pool glyph once so we can build per-cell pools.
+  // offsetWidth (not getBoundingClientRect) — ancestor transforms
+  // distort the latter.
   const poolWidths = new Map();
   for (const ch of GLYPHS) {
     probe.textContent = ch;
-    poolWidths.set(ch, probe.getBoundingClientRect().width);
+    poolWidths.set(ch, probe.offsetWidth);
   }
 
   const spans = [...text].map((ch) => {
     probe.textContent = ch;
-    const w = probe.getBoundingClientRect().width;
+    const w = probe.offsetWidth;
     const span = document.createElement('span');
     span.textContent = ch;
     span.dataset.orig = ch;
     span.style.cssText = `display:inline-block;width:${w}px;text-align:center`;
     if (ch.trim()) {
       const pool = [...GLYPHS].filter((g) => poolWidths.get(g) <= w + WIDTH_TOLERANCE);
-      // Fall back to the original char if nothing in the pool fits this cell.
       span._pool = pool.length ? pool : [ch];
     }
     el.appendChild(span);
@@ -75,6 +62,20 @@ function setup(el) {
     running = true;
     scramble(spans).then(() => { running = false; });
   });
+}
+
+function injectStyle() {
+  if (document.getElementById(STYLE_ID)) return;
+  const style = document.createElement('style');
+  style.id = STYLE_ID;
+  style.textContent = `
+    @keyframes cb-scramble-flash {
+      0%   { color: rgb(var(--c-accent) / 1); text-shadow: 0 0 8px rgb(var(--c-accent) / 0.6); }
+      100% { color: inherit; text-shadow: none; }
+    }
+    .cb-scramble-settle { animation: cb-scramble-flash 480ms ease-out; }
+  `;
+  document.head.appendChild(style);
 }
 
 function scramble(spans) {

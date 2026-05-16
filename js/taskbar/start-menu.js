@@ -10,6 +10,7 @@ import { APPS, launchApp } from '../app-registry.js';
 import { wireContextMenuKeyboard } from '../context-menu-keyboard.js';
 import { lockScreen } from '../screensaver-orchestrator.js';
 import { onMetaTap } from '../meta-tracker.js';
+import { setupScramble } from '../apps/scramble/index.js';
 
 let menuEl = null;
 let activeUnregister = null;
@@ -49,12 +50,21 @@ async function openMenu() {
   menuEl = document.createElement('cb-start-menu');
   menuEl.className = 'cb-start-menu';
 
-  // Banner — replaces the removed h1 footer as the personal-branding
-  // surface.
-  const banner = document.createElement('div');
-  banner.className = 'cb-start-banner';
-  banner.textContent = 'eric@codebutler:~ $';
-  menuEl.appendChild(banner);
+  // Win2k-style vertical sidebar on the left. Text reads bottom-to-top
+  // (rotated -90deg). Clicking the text scrambles its glyphs — the
+  // /dev/codebutler watermark effect, repurposed.
+  const sidebar = document.createElement('div');
+  sidebar.className = 'cb-start-sidebar';
+  const sidebarText = document.createElement('span');
+  sidebarText.className = 'cb-start-sidebar-text';
+  sidebarText.textContent = '/dev/codebutler';
+  sidebar.appendChild(sidebarText);
+  menuEl.appendChild(sidebar);
+
+  // Items go in their own column so the sidebar stays a fixed strip.
+  const list = document.createElement('div');
+  list.className = 'cb-start-list';
+  menuEl.appendChild(list);
 
   const items = await buildItems('/Applications');
   // Append static items (Lock Screen) — separator before, fixed position
@@ -71,7 +81,7 @@ async function openMenu() {
     if (it.separator) {
       const sep = document.createElement('div');
       sep.className = 'cb-start-separator';
-      menuEl.appendChild(sep);
+      list.appendChild(sep);
       continue;
     }
     const row = document.createElement('div');
@@ -112,7 +122,7 @@ async function openMenu() {
         it.activate();
       });
     }
-    menuEl.appendChild(row);
+    list.appendChild(row);
     kbItems.push({ el: row, label: it.label, activate: () => {
       if (it.submenuPath || it.submenuItems) showSubmenu(row, it);
       else it.activate();
@@ -120,6 +130,7 @@ async function openMenu() {
   }
 
   document.body.appendChild(menuEl);
+  setupScramble(sidebarText);
 
   // Anchor: bottom-aligned with the start button, opens upward.
   const btnRect = startBtn.getBoundingClientRect();

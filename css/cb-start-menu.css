@@ -81,14 +81,22 @@ cb-start-menu.closing, .cb-start-menu.closing {
 }
 
 .cb-start-submenu {
-  /* Same look as the parent menu; positioned by JS. */
+  /* Mounted on document.body so position:fixed escapes the parent's
+     transform clip — JS places left/top. */
   display: block;
+  position: fixed;
   z-index: calc(var(--z-modal) + 1);
   min-width: 180px;
   max-width: 240px;
+  max-height: 70vh;
+  overflow-y: auto;
   background: var(--bg-window);
   border: 1px solid rgb(var(--c-accent) / 0.6);
   box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.2);
+  font-family: 'VT323', monospace;
+  font-size: 15px;
+  letter-spacing: 0.03em;
+  color: rgb(var(--c-fg) / 0.9);
   background-image: repeating-linear-gradient(
     0deg,
     transparent 0px, transparent 1px,

@@ -24,6 +24,7 @@ function closeMenu() {
     // Wait for the CSS close transition to finish, then yank the DOM.
     setTimeout(() => el.remove(), 200);
   }
+  removeSubmenu();
   document.querySelector('cb-start-button')?.classList.remove('open');
   document.removeEventListener('pointerdown', onOutsidePointer, true);
   activeOnClose = null;
@@ -32,6 +33,7 @@ function closeMenu() {
 function onOutsidePointer(e) {
   if (!menuEl) return;
   if (menuEl.contains(e.target)) return;
+  if (activeSubmenu && activeSubmenu.contains(e.target)) return;
   // Click on the start button itself: let its own click handler toggle.
   if (e.target.closest('cb-start-button')) return;
   closeMenu();
@@ -179,13 +181,20 @@ function hasSubItems(entry) {
   return app && typeof app.subItems === 'function';
 }
 
-// Submenu pops to the right of the parent row. Accepts either a VFS
-// path (for folders) or a `submenuItems()` getter (for registry-defined
-// app subItems like Work/Projects). One level deep — v2 can recurse.
+// Submenu pops to the right of the parent row. Appended to document.body
+// (NOT to the main menu) because the main menu is `transform`ed for the
+// slide animation, which traps `position: fixed` children — submenus
+// would render inside the parent's clip rect otherwise.
+//
+// Accepts either a VFS path (for folders) or a `submenuItems()` getter
+// (for registry-defined app subItems like Work/Projects). One level
+// deep — v2 can recurse.
+let activeSubmenu = null;
+function removeSubmenu() {
+  if (activeSubmenu) { activeSubmenu.remove(); activeSubmenu = null; }
+}
 async function showSubmenu(parentRow, spec) {
-  // Remove any existing submenu first.
-  const oldSub = menuEl.querySelector('.cb-start-submenu');
-  if (oldSub) oldSub.remove();
+  removeSubmenu();
 
   const sub = document.createElement('div');
   sub.className = 'cb-start-submenu';
@@ -219,17 +228,45 @@ async function showSubmenu(parentRow, spec) {
     });
     sub.appendChild(row);
   }
-  menuEl.appendChild(sub);
-  // Position to the right of the parent row.
+  document.body.appendChild(sub);
+  activeSubmenu = sub;
+
+  // Position to the right of the parent row, anchored to viewport.
   const parentRect = parentRow.getBoundingClientRect();
   const menuRect = menuEl.getBoundingClientRect();
-  sub.style.position = 'fixed';
-  sub.style.left = (menuRect.right) + 'px';
-  sub.style.top = parentRect.top + 'px';
+  sub.style.left = menuRect.right + 'px';
+  sub.style.top  = parentRect.top + 'px';
+  // Clamp so the submenu doesn't run off-screen on the right.
+  requestAnimationFrame(() => {
+    if (!sub.isConnected) return;
+    const subRect = sub.getBoundingClientRect();
+    if (subRect.right > window.innerWidth - 8) {
+      sub.style.left = Math.max(8, menuRect.left - subRect.width) + 'px';
+    }
+  });
 }
 
 export function initStartMenu() {
   document.addEventListener('cb-start:toggle', () => {
+    openMenu();
+  });
+  // Meta key (Cmd on macOS, Windows key on Win/Linux) toggles the menu.
+  // Only when no input is focused so we don't intercept Cmd-key chords.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Meta') return;
+    if (e.repeat) return;
+    const t = document.activeElement;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+    // Standalone Meta press: open. If chord-pressed (with another key),
+    // the keydown for the other key would have fired in addition; we
+    // can't easily distinguish here, so only act on keyup when no
+    // modifier was used. Simpler: act on keyup, not keydown.
+  });
+  document.addEventListener('keyup', (e) => {
+    if (e.key !== 'Meta') return;
+    if (e.altKey || e.ctrlKey || e.shiftKey) return;
+    const t = document.activeElement;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
     openMenu();
   });
 }

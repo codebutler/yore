@@ -22,22 +22,18 @@ import { initWindowShortcuts } from './window-shortcuts.js';
 import { mountEagerApps } from './app-registry.js';
 import { initScreensaver } from './screensaver-orchestrator.js';
 import { init as initVFS } from './vfs/index.js';
-import { add as addTray } from './taskbar/tray.js';
-import { launchApp } from './app-registry.js';
-
 // Open the VFS first. Seeds /Home/Desktop on first boot. Subsequent
 // modules (taskbar, desktop, filer) all assume the VFS is open.
 await initVFS();
 
-// Taskbar must mount before eager apps so Egg.initEgg can register its
-// tray icon during boot.
+// Taskbar must mount before eager apps so Egg can register its tray
+// icon during boot.
 initTaskbar();
 
-// Pre-register tray icons for the lazy apps that should always be one
-// click away (Player, Buddies). Click lazy-loads + launches the app.
-// Egg adds its own tray icon during initEgg (eager).
-addTray({ id: 'player', label: 'Player',  icon: 'px-music',   onClick: () => launchApp('player') });
-addTray({ id: 'chat',   label: 'Buddies', icon: 'px-users',   onClick: () => launchApp('chat') });
+// Tray icons are now registered by each app the first time it boots
+// (Player on first show, Buddies on first show, Egg eagerly). The
+// tray icon IS the "this app is running" indicator — no pre-registering
+// from the system.
 
 // Mount the eager shells (Contact / Work / Projects / Egg) — their
 // windows need to exist at boot. Everything else (Browser, Player,

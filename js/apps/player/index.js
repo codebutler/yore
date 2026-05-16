@@ -11,7 +11,7 @@ import {
   getMasterVolume, setMasterVolume, isMuted, setMuted,
 } from '../../audio.js';
 import { activateWindow } from '../../windows.js';
-import { showWindowGroup, hideWindowGroup, onBeforeClose } from '../../window-actions.js';
+import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { createBackend } from './backend.js';
 import { isTextInput } from '../../keyboard.js';
 import { mountApp } from '../../app-mount.js';
@@ -19,6 +19,9 @@ import * as timeline from './timeline.js';
 import { storage } from '../../app-state.js';
 import { loadTemplate } from '../../template-loader.js';
 import { list as vfsList } from '../../vfs/index.js';
+import { add as addTray, remove as removeTray } from '../../taskbar/tray.js';
+import { openContextMenu } from '../../context-menu.js';
+import { launchApp, quitApp } from '../../app-registry.js';
 
 // Some MIDIs are wrapped in a RIFF/RMID container. FluidSynth's SMF
 // player expects the raw 'MThd' header, so we extract the inner MIDI

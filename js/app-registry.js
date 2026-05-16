@@ -62,7 +62,7 @@ export const APPS = {
     label: 'Player',
     kind: 'app',
     category: 'multimedia',
-    icon: 'px-music',
+    icon: 'px-music-hn',
     opens: ['music'],
     module: () => import('./apps/player/index.js'),
   },
@@ -179,6 +179,60 @@ async function loadApp(id) {
   loaded.set(id, mod);
   return mod;
 }
+
+// Auto-quit: an app is "running" if it has at least one non-closed
+// window OR at least one tray icon. When both drop to zero (last
+// window closed and no tray to anchor it), call mod.quit?.() and drop
+// the module from the loaded map so the next launch starts fresh.
+//
+// Window ownership is matched via the `app` attribute (set by mountApp).
+// Tray ownership is matched via the `<cb-tray-icon data-id>` matching
+// the app id by default, or any id listed in entry.trayIds.
+function appHasLiveWindow(id) {
+  const sel = `cb-window[app="${id}"]:not([data-closed])`;
+  return !!document.querySelector(sel);
+}
+function appHasTrayIcon(id) {
+  const entry = APPS[id];
+  const ids = entry?.trayIds || [id];
+  for (const tid of ids) {
+    if (document.querySelector(`cb-tray-icon[data-id="${tid}"]`)) return true;
+  }
+  return false;
+}
+
+export function maybeQuit(id) {
+  if (!loaded.has(id)) return;
+  if (appHasLiveWindow(id)) return;
+  if (appHasTrayIcon(id)) return;
+  const mod = loaded.get(id);
+  try { mod.quit?.(); } catch (e) { console.error('[registry] quit threw:', id, e); }
+  loaded.delete(id);
+}
+
+// Force-quit, used by the tray-icon Quit menu. Calls quit() and drops
+// the module entry regardless of window/tray state. The quit() itself
+// is expected to tear down its tray icon, so a subsequent maybeQuit
+// is a no-op.
+export function quitApp(id) {
+  if (!loaded.has(id)) return;
+  const mod = loaded.get(id);
+  try { mod.quit?.(); } catch (e) { console.error('[registry] quit threw:', id, e); }
+  loaded.delete(id);
+}
+
+// Hook into window-actions so every cluster close triggers an
+// auto-quit check for the app the closed window belonged to.
+import('./window-actions.js').then(({ onWindowClosed }) => {
+  onWindowClosed((win) => {
+    const id = win.getAttribute('app');
+    if (id) {
+      // Defer until the fade transition ends so the DOM is settled
+      // when the check runs (data-closed is already on).
+      setTimeout(() => maybeQuit(id), 0);
+    }
+  });
+});
 
 // Public alias — file-opener.js shares this cache so opening a file via
 // a creator/type lookup uses the same module instance as launching the

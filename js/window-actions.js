@@ -171,16 +171,13 @@ export function showWindowGroup(lead) {
   bringToFront(lead);
 }
 
-// Hide / close a cluster. Fires onBeforeClose, fades the windows out,
-// sets data-closed so the task button disappears, and adds .minimized
-// once the fade transition completes. Apps' hide() and the X-button
-// close path both flow through here — there's no separate "minimize-
-// like-hide-but-keep-the-task-button" mode. Re-open via show(), which
-// clears data-closed via showWindowGroup. Use minimizeWindow() when
-// you want the FLIP-morph + persistent task button instead.
+// Close a window cluster: fade out, set data-closed (task button goes
+// away), add .minimized once the fade completes. This is a VISUAL
+// operation only — no app-teardown hooks fire here. App-level quit
+// (audio stop, tray removal, etc.) happens via the registry's
+// maybeQuit() check after the window is gone, or via explicit quit().
 export function hideWindowGroup(win) {
   if (!win || win.dataset.animating) return;
-  fire(beforeCloseHooks, win);
   const members = clusterMembers(win);
   for (const m of members) {
     m.dataset.closed = '1';
@@ -197,17 +194,34 @@ export function hideWindowGroup(win) {
     }, SHOW_HIDE_MS);
   }
   focusPrevious();
+  // Defer the app-level auto-quit check until the fade finishes so the
+  // app's quit() sees a settled DOM. The check runs through the
+  // registry to avoid window-actions reaching back into app land.
+  notifyWindowClosed(win);
+}
+
+// Pluggable hook so the registry can install an "after-window-closed"
+// check without window-actions depending on it directly. Called for
+// the lead of the just-closed cluster.
+let afterCloseHook = null;
+export function onWindowClosed(fn) { afterCloseHook = fn; }
+function notifyWindowClosed(win) {
+  if (afterCloseHook) {
+    try { afterCloseHook(win); } catch (e) { console.error('[window-actions] afterCloseHook threw:', e); }
+  }
 }
 
 // ── Public lifecycle ─────────────────────────────────────────────────
 
-// Close the window the X button is part of. Thin wrapper that resolves
-// a child element up to its cb-window then delegates to hideWindowGroup.
+// Close the window the X button is part of. Fires onBeforeClose hooks
+// (apps that need to react to the X specifically still can), then
+// delegates the visuals to hideWindowGroup.
 export function closeWindow(winOrChild) {
   const win = winOrChild.tagName === 'CB-WINDOW'
     ? winOrChild
     : winOrChild.closest('cb-window');
-  if (!win) return;
+  if (!win || win.dataset.animating) return;
+  fire(beforeCloseHooks, win);
   hideWindowGroup(win);
 }
 

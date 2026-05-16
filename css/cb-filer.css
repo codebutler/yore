@@ -68,11 +68,10 @@
   font-family: 'VT323', monospace;
   font-size: 13px;
   color: rgb(var(--c-fg) / 0.85);
-  border: 1px solid transparent;
 }
 .cb-filer-tile.selected {
   background: rgb(var(--c-accent) / 0.18);
-  border-color: rgb(var(--c-accent) / 0.55);
+  outline: 1px dashed rgb(var(--c-accent) / 0.55);
 }
 .cb-filer-glyph {
   position: relative;

@@ -26,7 +26,7 @@ function isInTrash(path) {
 // Entry-level writability — listing-mount-served entries (pages,
 // shortcuts, apps, music) are read-only regardless of the parent path.
 // Backend-served records (folder/doc/alias) are writable.
-const WRITABLE_TYPES = new Set(['folder', 'doc', 'alias']);
+const WRITABLE_TYPES = new Set(['folder', 'doc', 'alias', 'image']);
 function isWritableEntry(entry) {
   return !!entry && WRITABLE_TYPES.has(entry.type) && isWritablePath(entry.path);
 }

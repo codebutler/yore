@@ -105,6 +105,13 @@ export const APPS = {
     kind: 'app',
     category: 'accessory',
     icon: 'px-image',
+    opens:   ['image'],
+    creates: [{
+      label: 'Image',
+      type:  'image',
+      defaultName:   'New Image.png',
+      defaultRecord: { type: 'image', creator: 'paint', body: '' },
+    }],
     module: () => import('./apps/paint/index.js'),
   },
   clock: {

@@ -16,6 +16,7 @@ import {
   list as vfsList,
   write as vfsWrite,
   mkdir as vfsMkdir,
+  patch as vfsPatch,
 } from './vfs/index.js';
 
 async function uniqueName(parentPath, base) {
@@ -29,19 +30,27 @@ async function uniqueName(parentPath, base) {
   return `${stem} ${n}${ext}`;
 }
 
+// Create a new file from a registry `creates:` spec.
+//   parentPath  Where to put the new entry.
+//   extras      Fields merged into the new record. Used by the desktop
+//               to stamp { x, y } onto items created at the cursor.
+//
 // Returns the full path of the newly-created entry.
-export async function createFile(spec, parentPath) {
+export async function createFile(spec, parentPath, extras = {}) {
   if (typeof spec.create === 'function') {
-    return spec.create(parentPath);
+    return spec.create(parentPath, extras);
   }
   const name = await uniqueName(parentPath, spec.defaultName || 'New File');
   const path = parentPath.replace(/\/+$/, '') + '/' + name;
+  const base = spec.defaultRecord || { type: spec.type };
+  const record = { ...base, ...extras };
   if (spec.type === 'folder') {
-    // Folders go through mkdir so the VFS gets a proper folder record
-    // (no extra fields).
     await vfsMkdir(path);
+    // mkdir only writes { type:'folder' } — patch in any extras (x/y).
+    const extraKeys = Object.keys(extras);
+    if (extraKeys.length) await vfsPatch(path, extras);
   } else {
-    await vfsWrite(path, spec.defaultRecord || { type: spec.type });
+    await vfsWrite(path, record);
   }
   return path;
 }

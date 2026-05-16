@@ -50,7 +50,10 @@ export async function openFiler(path = '/') {
     // fit, so the user can't shrink the window past where they'd clip.
     minWidth:  200,
     minHeight: 180,
-    body: () => renderFiler(path, navigate),
+    // Stub body — refresh() fills it after history + nav are wired,
+    // so the initial render's `navigate` reference can't run inside
+    // mountApp before const-declared `navigate` exists (TDZ).
+    body: () => document.createElement('div'),
   });
   // Reasonable default size — without this the window stretches to
   // a single icon column. cb-filer-grid's auto-fill min 80px needs
@@ -64,7 +67,7 @@ export async function openFiler(path = '/') {
   win._filerIndex = 0;
   win._filerCurrentPath = path;
 
-  const navigate = buildNav(win);
+  await refresh(win, path);
 
   // Track navigation so the address bar + body re-render on subscribe
   // change for the current path only.

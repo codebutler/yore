@@ -7,61 +7,211 @@
 // Left mouse paints with the foreground color; right mouse paints with the
 // background — same convention as Win95 Paint. Picker swaps fg/bg the same
 // way. Undo keeps a small history of full-canvas ImageData snapshots.
+//
+// File-bound, like Notes: each opened image gets its own window keyed by
+// VFS path. The default "Paint" entry opens /Home/Documents/Paintings/
+// Scratch.png. Saves are debounced PNG data-URL writes; flushed on close
+// and pagehide so the latest pixels survive a crash/reload.
 
-import { showWindowGroup, hideWindowGroup, setWindowDirty } from '../../window-actions.js';
+import { showWindowGroup, hideWindowGroup, onBeforeClose } from '../../window-actions.js';
 import { activateWindow } from '../../windows.js';
 import { isTextInput } from '../../keyboard.js';
 import { mountApp } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
+import { read as vfsRead, write as vfsWrite } from '../../vfs/index.js';
 import {
   stampLine, strokeRect, strokeEllipse,
   floodFill as floodFillCtx, pickColorAt as pickColorAtCtx,
 } from './drawing.js';
 import { buildPalette } from './palette.js';
 
+const DEFAULT_PATH = '/Home/Documents/Paintings/Scratch.png';
+const SAVE_DEBOUNCE_MS = 600;
 const UNDO_LIMIT = 24;
+const CANVAS_W = 480;
+const CANVAS_H = 320;
 
-const state = {
-  tool: 'pencil',
-  size: 1,
-  fg: '#000000',
-  bg: '#ffffff',
-  base: null,        // committed canvas
-  baseCtx: null,
-  preview: null,     // overlay canvas for shape preview
-  previewCtx: null,
-  drawing: false,
-  button: 0,         // 0 = left (fg), 2 = right (bg)
-  startX: 0,
-  startY: 0,
-  lastX: 0,
-  lastY: 0,
-  undo: [],          // stack of ImageData snapshots
-};
+// Map<path, entry>. mountPromise resolves to the entry itself once the
+// window is built — handles the race where two near-simultaneous
+// show(path) calls land before the first one finishes mounting.
+const paintWindows = new Map();
 
-function paintWin() {
-  return document.querySelector('cb-window[title="Paint"]');
-}
-
+// Only the scratch image counts for the dock/menu toggle. File-specific
+// windows opened via Filer are independent.
 export function isVisible() {
-  const w = paintWin();
-  return !!(w && !w.classList.contains('minimized'));
+  const entry = paintWindows.get(DEFAULT_PATH);
+  return !!(entry && entry.win && !entry.win.classList.contains('minimized') && !entry.win.dataset.closed);
 }
 
-let mountPromise = null;
-function ensureMounted() {
-  if (!mountPromise) mountPromise = initPaint();
-  return mountPromise;
-}
-
-export async function show() {
-  await ensureMounted();
-  showWindowGroup(paintWin());
+export async function show(path) {
+  const target = path || DEFAULT_PATH;
+  const entry = await ensurePaintWindow(target);
+  showWindowGroup(entry.win);
 }
 
 export function hide() {
-  const w = paintWin();
-  if (w) hideWindowGroup(w);
+  const entry = paintWindows.get(DEFAULT_PATH);
+  if (entry && entry.win) {
+    flushSave(entry);
+    hideWindowGroup(entry.win);
+  }
+}
+
+// File-opener entry point. Called by file-opener.js when an `image` type
+// (or a file with creator='paint') is double-clicked.
+export function openFile(entry) {
+  if (entry?.path) show(entry.path);
+}
+
+async function ensurePaintWindow(path) {
+  const existing = paintWindows.get(path);
+  if (existing) return existing.mountPromise;
+  const entry = newEntry(path);
+  entry.mountPromise = buildPaintWindow(entry).then(() => entry);
+  paintWindows.set(path, entry);
+  return entry.mountPromise;
+}
+
+function newEntry(path) {
+  return {
+    win: null,
+    path,
+    // Canvas refs filled in by buildPaintWindow.
+    base: null, baseCtx: null,
+    preview: null, previewCtx: null,
+    // Tool/color state (per-window so two paintings can carry different
+    // tool selections without stepping on each other).
+    tool: 'pencil',
+    size: 1,
+    fg: '#000000',
+    bg: '#ffffff',
+    // Drag state.
+    drawing: false,
+    button: 0,
+    startX: 0, startY: 0,
+    lastX: 0, lastY: 0,
+    // Undo + save scheduling.
+    undo: [],
+    saveTimer: null,
+  };
+}
+
+function pathLabel(path) {
+  const base = path.slice(path.lastIndexOf('/') + 1);
+  return base.replace(/\.[^.]+$/, '') || 'Paint';
+}
+
+// ── Window build ─────────────────────────────────────────────────────
+async function buildPaintWindow(entry) {
+  entry.win = await mountApp({
+    app: 'paint',
+    title: entry.path,
+    label: pathLabel(entry.path).toUpperCase(),
+    minimized: true,
+    noResize: true,
+    body: () => loadTemplate('templates/paint.html', 'tpl-paint'),
+  });
+
+  const win = entry.win;
+  entry.base       = win.querySelector('.paint-canvas');
+  entry.baseCtx    = entry.base.getContext('2d');
+  entry.preview    = win.querySelector('.paint-preview');
+  entry.previewCtx = entry.preview.getContext('2d');
+  entry.baseCtx.imageSmoothingEnabled = false;
+  entry.previewCtx.imageSmoothingEnabled = false;
+
+  // White ground so saves/picks see solid pixels (and the eraser has
+  // something to overwrite to). Replaced by loadInto if the file
+  // already has bytes.
+  entry.baseCtx.fillStyle = entry.bg;
+  entry.baseCtx.fillRect(0, 0, entry.base.width, entry.base.height);
+
+  await loadInto(entry);
+
+  // Tool palette
+  win.querySelector('.paint-tools').addEventListener('click', (e) => {
+    const b = e.target.closest('.paint-tool');
+    if (!b) return;
+    activateWindow(win);
+    setTool(entry, b.dataset.tool);
+  });
+
+  // Brush sizes
+  win.querySelector('.paint-sizes').addEventListener('click', (e) => {
+    const b = e.target.closest('.paint-size');
+    if (!b) return;
+    activateWindow(win);
+    setSize(entry, Number(b.dataset.size));
+  });
+
+  // Color palette
+  const palette = win.querySelector('.paint-palette');
+  buildPalette(palette);
+  palette.addEventListener('mousedown', (e) => {
+    const b = e.target.closest('button[data-color]');
+    if (!b) return;
+    e.preventDefault();
+    activateWindow(win);
+    if (e.button === 2) setBg(entry, b.dataset.color);
+    else setFg(entry, b.dataset.color);
+  });
+  palette.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  // Click the swatch stack to swap fg/bg.
+  win.querySelector('.paint-current').addEventListener('click', () => {
+    const t = entry.fg;
+    setFg(entry, entry.bg);
+    setBg(entry, t);
+  });
+
+  // Canvas drawing
+  entry.base.addEventListener('pointerdown', (e) => { activateWindow(win); onPointerDown(entry, e); });
+  entry.base.addEventListener('pointermove', (e) => onPointerMove(entry, e));
+  entry.base.addEventListener('pointerup',   (e) => onPointerUp(entry, e));
+  entry.base.addEventListener('pointercancel', (e) => onPointerUp(entry, e));
+  entry.base.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  win.setKeyHandler((e) => onKey(entry, e));
+  setTool(entry, 'pencil');
+  setSize(entry, 1);
+  setStatus(entry, toolLabel(entry));
+}
+
+// ── Persistence ──────────────────────────────────────────────────────
+async function loadInto(entry) {
+  let body = '';
+  try {
+    const rec = await vfsRead(entry.path);
+    body = rec.body || '';
+  } catch (e) {
+    body = '';
+  }
+  if (!body) return;
+  // Data URL → Image → drawImage. Wait for decode so the canvas isn't
+  // blank on the first paint.
+  await new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try { entry.baseCtx.drawImage(img, 0, 0); } catch (err) { console.error('[paint] draw failed:', err); }
+      resolve();
+    };
+    img.onerror = () => resolve();
+    img.src = body;
+  });
+}
+
+function flushSave(entry) {
+  if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
+  if (!entry.base || !entry.path) return;
+  const body = entry.base.toDataURL('image/png');
+  vfsWrite(entry.path, { type: 'image', creator: 'paint', body }).catch((err) => {
+    console.error('[paint] save failed:', err);
+  });
+}
+
+function scheduleSave(entry) {
+  if (entry.saveTimer) clearTimeout(entry.saveTimer);
+  entry.saveTimer = setTimeout(() => flushSave(entry), SAVE_DEBOUNCE_MS);
 }
 
 // ── Coordinate helpers ───────────────────────────────────────────────
@@ -69,268 +219,209 @@ export function hide() {
 // CSS-to-canvas mapping is 1:1 as long as we read offsetX/offsetY. We
 // still floor to integer pixels — sub-pixel coordinates leave half-lit
 // edges that ruin the crisp-pixel look.
-function px(e) {
-  const r = state.base.getBoundingClientRect();
+function px(entry, e) {
+  const r = entry.base.getBoundingClientRect();
   return {
-    x: Math.floor((e.clientX - r.left) * state.base.width / r.width),
-    y: Math.floor((e.clientY - r.top)  * state.base.height / r.height),
+    x: Math.floor((e.clientX - r.left) * entry.base.width / r.width),
+    y: Math.floor((e.clientY - r.top)  * entry.base.height / r.height),
   };
 }
 
-function activeColor() {
-  return state.button === 2 ? state.bg : state.fg;
+function activeColor(entry) {
+  return entry.button === 2 ? entry.bg : entry.fg;
 }
 
-function setStatus(text) {
-  const s = document.getElementById('paint-status');
+function setStatus(entry, text) {
+  const s = entry.win?.querySelector('.paint-status');
   if (s) s.textContent = text;
 }
 
 // ── Undo ─────────────────────────────────────────────────────────────
-function pushUndo() {
-  const snap = state.baseCtx.getImageData(0, 0, state.base.width, state.base.height);
-  state.undo.push(snap);
-  if (state.undo.length > UNDO_LIMIT) state.undo.shift();
+function pushUndo(entry) {
+  const snap = entry.baseCtx.getImageData(0, 0, entry.base.width, entry.base.height);
+  entry.undo.push(snap);
+  if (entry.undo.length > UNDO_LIMIT) entry.undo.shift();
   // Every drawing operation calls pushUndo first, so this is the single
-  // funnel for "the canvas has been touched" — mark the window dirty
-  // so the close prompt fires.
-  setWindowDirty(paintWin(), true);
+  // funnel for "the canvas changed" — schedule a debounced save.
+  scheduleSave(entry);
 }
-function undo() {
-  if (!state.undo.length) return;
-  const snap = state.undo.pop();
-  state.baseCtx.putImageData(snap, 0, 0);
-  clearPreview();
+function undo(entry) {
+  if (!entry.undo.length) return;
+  const snap = entry.undo.pop();
+  entry.baseCtx.putImageData(snap, 0, 0);
+  clearPreview(entry);
+  scheduleSave(entry);
 }
-function clearAll() {
-  pushUndo();
-  state.baseCtx.fillStyle = state.bg;
-  state.baseCtx.fillRect(0, 0, state.base.width, state.base.height);
+function clearAll(entry) {
+  pushUndo(entry);
+  entry.baseCtx.fillStyle = entry.bg;
+  entry.baseCtx.fillRect(0, 0, entry.base.width, entry.base.height);
 }
 
 // ── Drawing primitives ───────────────────────────────────────────────
 // stampLine / strokeRect / strokeEllipse / floodFillCtx / pickColorAtCtx
-// come from drawing.js (shared with the Whiteboard app). Anything that
-// needs Paint's state (e.g. routing the fill onto the committed canvas)
-// is a thin wrapper here.
+// come from drawing.js (shared with the Whiteboard app).
 
-function clearPreview() {
-  state.previewCtx.clearRect(0, 0, state.preview.width, state.preview.height);
-}
-
-function floodFill(x, y, targetHex) {
-  floodFillCtx(state.baseCtx, x, y, targetHex);
-}
-
-function pickColorAt(x, y) {
-  return pickColorAtCtx(state.baseCtx, x, y);
+function clearPreview(entry) {
+  entry.previewCtx.clearRect(0, 0, entry.preview.width, entry.preview.height);
 }
 
 // ── Pointer handling ─────────────────────────────────────────────────
-function onPointerDown(e) {
+function onPointerDown(entry, e) {
   if (e.button !== 0 && e.button !== 2) return;
-  state.base.setPointerCapture(e.pointerId);
-  state.drawing = true;
-  state.button = e.button;
-  const { x, y } = px(e);
-  state.startX = state.lastX = x;
-  state.startY = state.lastY = y;
+  entry.base.setPointerCapture(e.pointerId);
+  entry.drawing = true;
+  entry.button = e.button;
+  const { x, y } = px(entry, e);
+  entry.startX = entry.lastX = x;
+  entry.startY = entry.lastY = y;
 
-  const color = activeColor();
+  const color = activeColor(entry);
 
-  if (state.tool === 'picker') {
-    const c = pickColorAt(x, y);
-    if (state.button === 2) setBg(c); else setFg(c);
-    state.drawing = false;
+  if (entry.tool === 'picker') {
+    const c = pickColorAtCtx(entry.baseCtx, x, y);
+    if (entry.button === 2) setBg(entry, c); else setFg(entry, c);
+    entry.drawing = false;
     return;
   }
 
-  if (state.tool === 'fill') {
-    pushUndo();
-    floodFill(x, y, color);
-    state.drawing = false;
+  if (entry.tool === 'fill') {
+    pushUndo(entry);
+    floodFillCtx(entry.baseCtx, x, y, color);
+    entry.drawing = false;
     return;
   }
 
   // Stroke tools: snapshot once at the start so the whole drag is one
   // undoable step. Pencil/brush/eraser draw onto the base immediately;
   // shape tools draw onto the preview and only commit on pointerup.
-  pushUndo();
-  if (state.tool === 'pencil' || state.tool === 'brush' || state.tool === 'eraser') {
-    const size = state.tool === 'pencil' ? 1 : state.size;
-    const c = state.tool === 'eraser' ? state.bg : color;
-    stampLine(state.baseCtx, x, y, x, y, c, size);
+  pushUndo(entry);
+  if (entry.tool === 'pencil' || entry.tool === 'brush' || entry.tool === 'eraser') {
+    const size = entry.tool === 'pencil' ? 1 : entry.size;
+    const c = entry.tool === 'eraser' ? entry.bg : color;
+    stampLine(entry.baseCtx, x, y, x, y, c, size);
   }
 }
 
-function onPointerMove(e) {
-  const { x, y } = px(e);
-  setStatus(`${toolLabel()} · ${x},${y}`);
-  if (!state.drawing) return;
+function onPointerMove(entry, e) {
+  const { x, y } = px(entry, e);
+  setStatus(entry, `${toolLabel(entry)} · ${x},${y}`);
+  if (!entry.drawing) return;
 
-  const color = activeColor();
+  const color = activeColor(entry);
 
-  if (state.tool === 'pencil' || state.tool === 'brush' || state.tool === 'eraser') {
-    const size = state.tool === 'pencil' ? 1 : state.size;
-    const c = state.tool === 'eraser' ? state.bg : color;
-    stampLine(state.baseCtx, state.lastX, state.lastY, x, y, c, size);
-    state.lastX = x;
-    state.lastY = y;
+  if (entry.tool === 'pencil' || entry.tool === 'brush' || entry.tool === 'eraser') {
+    const size = entry.tool === 'pencil' ? 1 : entry.size;
+    const c = entry.tool === 'eraser' ? entry.bg : color;
+    stampLine(entry.baseCtx, entry.lastX, entry.lastY, x, y, c, size);
+    entry.lastX = x;
+    entry.lastY = y;
     return;
   }
 
   // Shape tools — repaint the preview from scratch each frame.
-  clearPreview();
-  if (state.tool === 'line') {
-    stampLine(state.previewCtx, state.startX, state.startY, x, y, color, state.size);
-  } else if (state.tool === 'rect') {
-    strokeRect(state.previewCtx, state.startX, state.startY, x, y, color, state.size);
-  } else if (state.tool === 'ellipse') {
-    strokeEllipse(state.previewCtx, state.startX, state.startY, x, y, color, state.size);
+  clearPreview(entry);
+  if (entry.tool === 'line') {
+    stampLine(entry.previewCtx, entry.startX, entry.startY, x, y, color, entry.size);
+  } else if (entry.tool === 'rect') {
+    strokeRect(entry.previewCtx, entry.startX, entry.startY, x, y, color, entry.size);
+  } else if (entry.tool === 'ellipse') {
+    strokeEllipse(entry.previewCtx, entry.startX, entry.startY, x, y, color, entry.size);
   }
 }
 
-function onPointerUp(e) {
-  if (!state.drawing) return;
-  state.drawing = false;
-  state.base.releasePointerCapture?.(e.pointerId);
+function onPointerUp(entry, e) {
+  if (!entry.drawing) return;
+  entry.drawing = false;
+  entry.base.releasePointerCapture?.(e.pointerId);
 
   // Commit any pending shape preview to the base canvas, then wipe it.
-  if (state.tool === 'line' || state.tool === 'rect' || state.tool === 'ellipse') {
-    state.baseCtx.drawImage(state.preview, 0, 0);
-    clearPreview();
+  if (entry.tool === 'line' || entry.tool === 'rect' || entry.tool === 'ellipse') {
+    entry.baseCtx.drawImage(entry.preview, 0, 0);
+    clearPreview(entry);
+    // Shape drag mutated only the preview during move; commit means the
+    // base now differs from the last undo snapshot — schedule a save.
+    scheduleSave(entry);
   }
 }
 
 // ── UI plumbing ──────────────────────────────────────────────────────
-function setTool(tool) {
-  state.tool = tool;
-  document.querySelectorAll('.paint-tool').forEach(b => {
+function setTool(entry, tool) {
+  entry.tool = tool;
+  entry.win.querySelectorAll('.paint-tool').forEach((b) => {
     b.classList.toggle('is-active', b.dataset.tool === tool);
   });
-  const canvas = state.base;
+  const canvas = entry.base;
   if (canvas) {
     canvas.classList.remove('tool-fill', 'tool-picker', 'tool-eraser');
     if (tool === 'fill')   canvas.classList.add('tool-fill');
     if (tool === 'picker') canvas.classList.add('tool-picker');
     if (tool === 'eraser') canvas.classList.add('tool-eraser');
   }
-  setStatus(toolLabel());
+  setStatus(entry, toolLabel(entry));
 }
 
-function setSize(size) {
-  state.size = size;
-  document.querySelectorAll('.paint-size').forEach(b => {
+function setSize(entry, size) {
+  entry.size = size;
+  entry.win.querySelectorAll('.paint-size').forEach((b) => {
     b.classList.toggle('is-active', Number(b.dataset.size) === size);
   });
 }
 
-function setFg(hex) {
-  state.fg = hex;
-  const el = document.getElementById('paint-swatch-fg');
+function setFg(entry, hex) {
+  entry.fg = hex;
+  const el = entry.win?.querySelector('.paint-swatch-fg');
   if (el) el.style.background = hex;
 }
-function setBg(hex) {
-  state.bg = hex;
-  const el = document.getElementById('paint-swatch-bg');
+function setBg(entry, hex) {
+  entry.bg = hex;
+  const el = entry.win?.querySelector('.paint-swatch-bg');
   if (el) el.style.background = hex;
 }
 
-function toolLabel() {
+function toolLabel(entry) {
   return {
     pencil: 'Pencil', brush: 'Brush', eraser: 'Eraser', fill: 'Fill',
     picker: 'Pick color', line: 'Line', rect: 'Rectangle', ellipse: 'Ellipse',
-  }[state.tool] || 'Paint';
+  }[entry.tool] || 'Paint';
 }
 
-function onKey(e) {
+function onKey(entry, e) {
   if (isTextInput(e)) return false;
   if (e.metaKey || e.ctrlKey) {
-    if (e.key === 'z' || e.key === 'Z') { undo(); return true; }
+    if (e.key === 'z' || e.key === 'Z') { undo(entry); return true; }
     return false;
   }
   if (e.altKey) return false;
   switch (e.key.toLowerCase()) {
-    case 'p': setTool('pencil');  return true;
-    case 'b': setTool('brush');   return true;
-    case 'e': setTool('eraser');  return true;
-    case 'f': setTool('fill');    return true;
-    case 'k': setTool('picker');  return true;
-    case 'l': setTool('line');    return true;
-    case 'r': setTool('rect');    return true;
-    case 'o': setTool('ellipse'); return true;
+    case 'p': setTool(entry, 'pencil');  return true;
+    case 'b': setTool(entry, 'brush');   return true;
+    case 'e': setTool(entry, 'eraser');  return true;
+    case 'f': setTool(entry, 'fill');    return true;
+    case 'k': setTool(entry, 'picker');  return true;
+    case 'l': setTool(entry, 'line');    return true;
+    case 'r': setTool(entry, 'rect');    return true;
+    case 'o': setTool(entry, 'ellipse'); return true;
     case 'delete':
-    case 'backspace': clearAll(); return true;
+    case 'backspace': clearAll(entry); return true;
   }
   return false;
 }
 
-export async function initPaint() {
-  const win = await mountApp({
-    app: 'paint',
-    title: 'Paint',
-    minimized: true,
-    noResize: true,
-    body: () => loadTemplate('templates/paint.html', 'tpl-paint'),
-  });
+// Flush pending writes when a Paint window closes (X button) so the
+// latest pixels survive. Closed windows stay in the DOM (data-closed=1)
+// — reopening the same path via show(path) restores it.
+onBeforeClose((win) => {
+  for (const entry of paintWindows.values()) {
+    if (entry.win === win) { flushSave(entry); return; }
+  }
+});
 
-  state.base       = win.querySelector('#paint-canvas');
-  state.baseCtx    = state.base.getContext('2d');
-  state.preview    = win.querySelector('#paint-preview');
-  state.previewCtx = state.preview.getContext('2d');
-  state.baseCtx.imageSmoothingEnabled = false;
-  state.previewCtx.imageSmoothingEnabled = false;
+// Flush every open Paint on page hide.
+window.addEventListener('pagehide', () => {
+  for (const entry of paintWindows.values()) flushSave(entry);
+});
 
-  // Initial white fill so saves/picks see solid pixels instead of
-  // transparent ones (and so the eraser has something to overwrite to).
-  state.baseCtx.fillStyle = state.bg;
-  state.baseCtx.fillRect(0, 0, state.base.width, state.base.height);
-
-  // Tool palette
-  win.querySelector('.paint-tools').addEventListener('click', (e) => {
-    const b = e.target.closest('.paint-tool');
-    if (!b) return;
-    activateWindow(win);
-    setTool(b.dataset.tool);
-  });
-
-  // Brush sizes
-  win.querySelector('#paint-sizes').addEventListener('click', (e) => {
-    const b = e.target.closest('.paint-size');
-    if (!b) return;
-    activateWindow(win);
-    setSize(Number(b.dataset.size));
-  });
-
-  // Color palette
-  const palette = win.querySelector('#paint-palette');
-  buildPalette(palette);
-  palette.addEventListener('mousedown', (e) => {
-    const b = e.target.closest('button[data-color]');
-    if (!b) return;
-    e.preventDefault();
-    activateWindow(win);
-    if (e.button === 2) setBg(b.dataset.color);
-    else setFg(b.dataset.color);
-  });
-  palette.addEventListener('contextmenu', (e) => e.preventDefault());
-
-  // Click the swatch stack to swap fg/bg.
-  win.querySelector('.paint-current').addEventListener('click', () => {
-    const t = state.fg;
-    setFg(state.bg);
-    setBg(t);
-  });
-
-  // Canvas drawing
-  state.base.addEventListener('pointerdown', (e) => { activateWindow(win); onPointerDown(e); });
-  state.base.addEventListener('pointermove', onPointerMove);
-  state.base.addEventListener('pointerup',   onPointerUp);
-  state.base.addEventListener('pointercancel', onPointerUp);
-  state.base.addEventListener('contextmenu', (e) => e.preventDefault());
-
-  win.setKeyHandler(onKey);
-  setTool('pencil');
-  setSize(1);
-  setStatus('Pencil · 480 × 320');
-}
+// Suppress unused-export complaints — kept for parity with the original
+// single-window module surface.
+export { CANVAS_W, CANVAS_H };

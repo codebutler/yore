@@ -34,13 +34,27 @@ function wallpaperItems() {
   return out;
 }
 
+// Desktop icons anchor top-right (right offset + top offset) and snap
+// to a 40-pixel grid. Translate the cursor to that coordinate system.
+const GRID = 40;
+function snap(v) { return Math.round(v / GRID) * GRID; }
+function cursorToAnchor(cursor) {
+  return {
+    x: Math.max(0, snap(window.innerWidth  - cursor.x)),
+    y: Math.max(0, snap(cursor.y)),
+  };
+}
+
 // Pull creatable items live from the registry every open so new apps'
-// `creates:` entries appear without any wiring here.
-function newItems() {
+// `creates:` entries appear without any wiring here. Items drop on
+// the desktop at the cursor's snapped position so new things land
+// where the user right-clicked.
+function newItemsAt(cursor) {
+  const at = cursorToAnchor(cursor);
   return creatableFiles().map((spec) => ({
     label: spec.label,
     icon:  spec.icon,
-    action: () => createFile(spec, '/Home/Desktop'),
+    action: () => createFile(spec, '/Home/Desktop', { x: at.x, y: at.y }),
   }));
 }
 
@@ -48,12 +62,13 @@ export function initDesktopContextMenu() {
   document.addEventListener('contextmenu', (e) => {
     if (e.target.closest && e.target.closest(DESKTOP_GUARD)) return;
     e.preventDefault();
+    const cursor = { x: e.clientX, y: e.clientY };
     openMenu({
-      x: e.clientX,
-      y: e.clientY,
+      x: cursor.x,
+      y: cursor.y,
       items: [
         { label: 'Wallpaper', items: wallpaperItems },
-        { label: 'New',       items: newItems       },
+        { label: 'New',       items: () => newItemsAt(cursor) },
       ],
     });
   });

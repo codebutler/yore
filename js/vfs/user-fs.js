@@ -14,13 +14,14 @@
 //   path        sub-path within the userFS mount, e.g. '/Desktop/about.md'
 //   parent      sub-path of the containing folder, e.g. '/Desktop'
 //   name        last segment of path, e.g. 'about.md'
-//   type        'folder' | 'alias' | 'doc' (and future: 'image', etc.)
+//   type        'folder' | 'alias' | 'doc' | 'image'
 //   modifiedAt  ms epoch
 //
 // Type-specific payload:
 //   folder:  {}
 //   alias:   { target: '/Pages/about.md', x?, y? }   (x/y for /Desktop/*)
 //   doc:     { body: string }                                (Notes content)
+//   image:   { body: string }                       (data: URL — PNG bytes)
 //
 // EROFS is the dispatcher's concern — userFS itself is fully read/write.
 

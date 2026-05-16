@@ -506,6 +506,7 @@ export async function init() {
   await ensureFolder('/Home/Desktop');
   await ensureFolder('/Home/Documents');
   await ensureFolder('/Home/Documents/Notes');
+  await ensureFolder('/Home/Documents/Paintings');
   await ensureFolder('/Home/Trash');
   await seedDefaultDesktop();
 }

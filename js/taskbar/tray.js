@@ -21,6 +21,16 @@ function trayEl() {
   return document.querySelector('cb-tray');
 }
 
+// Toggle the .is-empty class on the container so the strip itself
+// (border-left + padding + opacity) animates away when the last icon
+// leaves and animates back when one is added.
+function syncEmptyState() {
+  const tray = trayEl();
+  if (!tray) return;
+  const hasAny = tray.querySelector('cb-tray-icon:not(.leaving)');
+  tray.classList.toggle('is-empty', !hasAny);
+}
+
 function setGlyph(node, icon) {
   // node is the inner cb-tray-glyph span. Replace its content.
   node.textContent = '';
@@ -47,6 +57,9 @@ function render(id) {
     // transitions to natural width on the next frame.
     el.classList.add('entering');
     tray.appendChild(el);
+    // Drop the is-empty class FIRST so the container re-expands in the
+    // same frame the icon starts sliding in.
+    syncEmptyState();
     requestAnimationFrame(() => el.classList.remove('entering'));
   }
   el.title = spec.label || id;
@@ -93,7 +106,10 @@ export function remove(id) {
   const el = tray.querySelector(`cb-tray-icon[data-id="${id}"]`);
   if (!el) return;
   // Leave animation: collapse width + fade, then yank from the DOM.
+  // syncEmptyState skips .leaving icons, so the strip collapse animates
+  // in parallel with the last icon's slide-out.
   el.classList.add('leaving');
+  syncEmptyState();
   setTimeout(() => el.remove(), 200);
 }
 
@@ -101,4 +117,5 @@ export function remove(id) {
 // icons registered before that point land in the DOM.
 export function flushPending() {
   for (const id of icons.keys()) render(id);
+  syncEmptyState();
 }

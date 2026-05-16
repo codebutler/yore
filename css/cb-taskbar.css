@@ -117,6 +117,21 @@ cb-tray {
   gap: 4px;
   padding: 0 8px;
   border-left: 1px solid rgb(var(--c-accent) / 0.35);
+  overflow: hidden;
+  /* When empty (.is-empty), collapse padding + border + opacity so the
+     whole strip disappears smoothly instead of leaving a vestigial gap
+     after the last icon's leave animation. */
+  transition:
+    padding-left  180ms ease-out,
+    padding-right 180ms ease-out,
+    border-left-width 180ms ease-out,
+    opacity 180ms ease-out;
+}
+cb-tray.is-empty {
+  padding-left: 0;
+  padding-right: 0;
+  border-left-width: 0;
+  opacity: 0;
 }
 
 cb-tray-icon {

@@ -17,7 +17,14 @@
 
 class Inert extends HTMLElement {}
 customElements.define('cb-taskbar', class extends Inert {});
-customElements.define('cb-tray', class extends Inert {});
+// cb-tray starts in the .is-empty state — collapsed strip with no
+// border or padding. The first icon registered via tray.add removes
+// the class and the container expands open.
+customElements.define('cb-tray', class extends HTMLElement {
+  connectedCallback() {
+    this.classList.add('is-empty');
+  }
+});
 
 class CbStartButton extends HTMLElement {
   connectedCallback() {

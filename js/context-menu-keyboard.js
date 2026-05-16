@@ -85,8 +85,11 @@ export function wireContextMenuKeyboard(menuEl, items, onClose, opts = {}) {
       return false;
     }
     if (e.key === 'Enter' || e.key === ' ') {
-      items[active].activate();
-      onClose();
+      // activate may return false to opt out of the auto-close (e.g.
+      // submenu-parent rows that want the parent to stay visible while
+      // the flyout shows).
+      const ret = items[active].activate();
+      if (ret !== false) onClose();
       return true;
     }
     if (e.key === 'Tab') {

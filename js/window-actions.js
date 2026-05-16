@@ -23,6 +23,7 @@ import {
   workingArea,
 } from './window-manager/index.js';
 import { clearHoverIf } from './canvas-grid.js';
+import { confirmDialog } from './dialog.js';
 
 const FADE_MS = 150;
 const SHRINK_MS = 300;
@@ -190,7 +191,11 @@ function clusterHasDirty(win) {
 
 function confirmDiscardChanges(win) {
   const label = win.getAttribute('label') || win.getAttribute('title') || 'this window';
-  return confirm(`"${label}" has unsaved changes. Close anyway?`);
+  return confirmDialog(`"${label}" has unsaved changes. Close anyway?`, {
+    title: 'Unsaved changes',
+    okLabel: 'Close',
+    cancelLabel: 'Cancel',
+  });
 }
 
 // Close a window cluster: fade out, set data-closed (task button goes
@@ -199,12 +204,21 @@ function confirmDiscardChanges(win) {
 // (audio stop, tray removal, etc.) happens via the registry's
 // maybeQuit() check after the window is gone, or via explicit quit().
 //
+// Synchronous public signature — when a dirty cluster needs a confirm,
+// we defer the actual hide until the dialog resolves. Callers don't
+// need to await; nothing in this function returns a meaningful value.
+//
 // `opts.skipDirtyCheck = true` bypasses the unsaved-changes prompt
 // (used by closeWindow which runs the check itself first so the
 // onBeforeClose hooks don't fire on a cancelled close).
 export function hideWindowGroup(win, opts = {}) {
   if (!win || win.dataset.animating) return;
-  if (!opts.skipDirtyCheck && clusterHasDirty(win) && !confirmDiscardChanges(win)) return;
+  if (!opts.skipDirtyCheck && clusterHasDirty(win)) {
+    confirmDiscardChanges(win).then((ok) => {
+      if (ok) hideWindowGroup(win, { skipDirtyCheck: true });
+    });
+    return;
+  }
   const members = clusterMembers(win);
   for (const m of members) {
     m.dataset.closed = '1';
@@ -242,15 +256,23 @@ function notifyWindowClosed(win) {
 
 // Close the window the X button is part of. Confirms first if the
 // cluster has unsaved changes (so onBeforeClose hooks don't fire on a
-// cancelled close), fires the hooks, then delegates visuals.
+// cancelled close), fires the hooks, then delegates visuals. The
+// dialog is async, so a dirty cluster defers the rest of the close
+// until the user responds.
 export function closeWindow(winOrChild) {
   const win = winOrChild.tagName === 'CB-WINDOW'
     ? winOrChild
     : winOrChild.closest('cb-window');
   if (!win || win.dataset.animating) return;
-  if (clusterHasDirty(win) && !confirmDiscardChanges(win)) return;
-  fire(beforeCloseHooks, win);
-  hideWindowGroup(win, { skipDirtyCheck: true });
+  const finish = () => {
+    fire(beforeCloseHooks, win);
+    hideWindowGroup(win, { skipDirtyCheck: true });
+  };
+  if (clusterHasDirty(win)) {
+    confirmDiscardChanges(win).then((ok) => { if (ok) finish(); });
+    return;
+  }
+  finish();
 }
 
 // Minimize: fires onBeforeMinimize, FLIP morphs the cluster into the

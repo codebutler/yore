@@ -178,7 +178,7 @@ cb-close, cb-minimize, cb-maximize, cb-collapse {
    hover (matching the default behavior) but inherits the red tint. */
 cb-window[data-dirty] cb-close {
   border-color: rgba(200, 60, 60, 0.7);
-  background: rgba(200, 60, 60, 0.45);
+  background: color-mix(in srgb, rgb(200, 60, 60) 28%, var(--bg-button));
 }
 cb-window[data-dirty] cb-close::before,
 cb-window[data-dirty] cb-close::after {

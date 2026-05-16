@@ -187,6 +187,12 @@ function draw(now) {
   }
   const lerpF = 1 - Math.exp(-14 * dt);
 
+  // Drop any reference to an element that's been detached from the DOM
+  // (e.g. a desktop icon that just got moved to trash + re-rendered).
+  // getBoundingClientRect on a detached node returns 0,0,0,0 — which
+  // would fling the crosshair targets to the top-left corner.
+  if (hoveredEl && !hoveredEl.isConnected) hoveredEl = null;
+
   if (hoverCol >= 0 && hoverRow >= 0) {
     const cursorX = hoverCol * CELL + CELL / 2;
     const cursorY = hoverRow * CELL + CELL / 2 + oY;

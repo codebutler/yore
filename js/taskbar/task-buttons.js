@@ -24,7 +24,7 @@ import { wireContextMenuKeyboard } from '../context-menu-keyboard.js';
 let stripEl = null;
 
 function isLead(win) {
-  // Tray-only windows (e.g. Tamagotchi) opt out of task buttons —
+  // Tray-only windows (e.g. Egg) opt out of task buttons —
   // they minimize/restore to/from their tray icon instead.
   if (win.hasAttribute('no-task-button')) return false;
   // Closed windows lose their task button entirely (re-launch via

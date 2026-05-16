@@ -4,7 +4,10 @@
 
 import { patch } from '../vfs/index.js';
 
-const GRID = 80; // snap step on the desktop; matches icon cell size
+// Snap step. Matches the seed positions (40, 120, 200, 280…) so newly
+// dragged icons line up with the default rows instead of jumping by
+// half a cell.
+const GRID = 40;
 
 function snap(v) { return Math.round(v / GRID) * GRID; }
 

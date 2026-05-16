@@ -96,7 +96,7 @@ export async function initEgg() {
   addTray({
     id: 'egg',
     label: 'Egg',
-    icon: 'px-bug',
+    icon: 'px-egg',
     onClick: async () => {
       const { minimizeWindow, restoreWindow } = await import('../../window-actions.js');
       if (!win) { showEgg(); return; }

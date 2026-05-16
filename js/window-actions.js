@@ -62,7 +62,7 @@ function targetIdFor(win) {
 }
 
 // FLIP morph target for this window. Prefers the task button; falls
-// back to the tray icon for tray-only apps (Tamagotchi).
+// back to the tray icon for tray-only apps (Egg).
 function taskButtonFor(win) {
   const id = targetIdFor(win);
   if (id) {

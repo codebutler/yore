@@ -17,7 +17,7 @@
 //                 a generic mini-window glyph in the renderer.
 //   eager       — true if the module must mount at boot (apps with windows
 //                 that need to exist before user input — currently the
-//                 portfolio shells + Tamagotchi).
+//                 portfolio shells + Egg).
 
 export const APPS = {
   // Work, Projects, and Contact used to be custom apps with their own
@@ -125,19 +125,19 @@ export const APPS = {
     hide:      (m) => m.hideFiler(),
     isVisible: (m) => m.isFilerVisible(),
   },
-  tamagotchi: {
+  egg: {
     // Eager because the pet keeps ticking in the background — the
     // window mounts at boot (minimized) so the tray icon registers and
     // the sim/alerts can run without the user opening the app first.
-    label: 'Tamagotchi',
+    label: 'Egg',
     kind: 'app',
     category: 'game',
-    icon: 'px-bug',
+    icon: 'px-egg',
     eager: true,
-    module: () => import('./apps/tamagotchi/index.js'),
-    show:      (m) => m.showTamagotchi(),
-    hide:      (m) => m.hideTamagotchi(),
-    isVisible: (m) => m.isTamagotchiVisible(),
+    module: () => import('./apps/egg/index.js'),
+    show:      (m) => m.showEgg(),
+    hide:      (m) => m.hideEgg(),
+    isVisible: (m) => m.isEggVisible(),
     mount:     (m) => m.ensureMounted(),
   },
 

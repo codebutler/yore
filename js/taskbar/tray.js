@@ -1,5 +1,5 @@
 // System tray API. Apps register icons here for ambient status / quick
-// access (Tamagotchi attention dot, Player play indicator, etc.).
+// access (Egg attention dot, Player play indicator, etc.).
 //
 //   tray.add({ id, label, icon, onClick, onContextMenu, attention })
 //   tray.update(id, { label?, icon?, attention? })

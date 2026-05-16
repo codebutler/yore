@@ -431,7 +431,7 @@ async function ensureFolder(path) {
 // (icons added/removed, anchor side flipped, etc). Mismatched stored
 // version → /Home/User/Desktop is wiped + re-seeded so users get the new
 // layout on next boot. Within a stable version, user changes survive.
-const SEED_VERSION = 6;
+const SEED_VERSION = 8;
 const SEED_VERSION_KEY = 'cb.desktop-seed-version';
 
 async function seedDefaultDesktop() {
@@ -445,11 +445,16 @@ async function seedDefaultDesktop() {
   // Top-right anchor: x = pixels from the right edge, y = pixels from
   // the top. The renderer uses `right: x; top: y` so icons stick to the
   // right edge as the viewport resizes.
+  // Trash floats at the bottom — y is computed from current viewport
+  // height so it lands near the bottom-right on first boot. Subsequent
+  // drags persist a normal y; no special anchor needed.
+  const vh = (typeof window !== 'undefined' && window.innerHeight) || 800;
+  const trashY = Math.max(360, vh - 120);
   const aliases = [
-    { name: 'PC',         target: '/',                            x: 40,  y: 40  },
-    { name: 'Eric',       target: '/Home/Eric',                   x: 40,  y: 120 },
-    { name: 'Tamagotchi', target: '/Applications/Tamagotchi.app', x: 40,  y: 200 },
-    { name: 'Trash',      target: '/Home/User/Trash',             x: 40,  y: 280 },
+    { name: 'PC',         target: '/',                            x: 40, y: 40    },
+    { name: 'Eric',       target: '/Home/Eric',                   x: 40, y: 120   },
+    { name: 'Egg',        target: '/Applications/Egg.app',        x: 40, y: 200   },
+    { name: 'Trash',      target: '/Home/User/Trash',             x: 40, y: trashY },
   ];
   for (const a of aliases) {
     await mkAlias('/Home/User/Desktop/' + a.name, a.target, { x: a.x, y: a.y });

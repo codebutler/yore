@@ -1,0 +1,167 @@
+/* Bottom taskbar — Win95 layout in the existing CRT aesthetic.
+   Start button left, task buttons center, system tray + clock right.
+   Same scanline + accent-border treatment as the rest of the chrome
+   (no gray bevels). */
+
+cb-taskbar {
+  display: flex;
+  align-items: stretch;
+  position: fixed;
+  bottom: 0; left: 0; right: 0;
+  height: 28px;
+  z-index: var(--z-taskbar);
+  background: var(--bg-window);
+  border-top: 1px solid rgb(var(--c-accent) / 0.55);
+  font-family: 'VT323', monospace;
+  font-size: 15px;
+  letter-spacing: 0.05em;
+  color: rgb(var(--c-fg) / 0.85);
+  /* Scanline texture — same trick as cb-dock-icon-window::before */
+  background-image: repeating-linear-gradient(
+    0deg,
+    transparent 0px, transparent 1px,
+    rgb(var(--c-accent) / 0.05) 1px, rgb(var(--c-accent) / 0.05) 2px
+  );
+}
+
+/* While the screensaver is active the bar must not paint over the saver
+   visual. display:none also collapses its offsetHeight so the WM's
+   strut returns 0 — working area expands automatically. */
+body.saver-active cb-taskbar { display: none; }
+
+cb-start-button {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 10px;
+  cursor: pointer;
+  border-right: 1px solid rgb(var(--c-accent) / 0.35);
+  user-select: none;
+}
+cb-start-button:hover {
+  background: rgb(var(--c-accent) / 0.08);
+}
+cb-start-button:active,
+cb-start-button.open {
+  background: rgb(var(--c-accent) / 0.18);
+}
+.cb-start-label {
+  color: rgb(var(--c-accent) / 0.95);
+  letter-spacing: 0.1em;
+  font-weight: 500;
+}
+
+.cb-tasks {
+  display: flex;
+  align-items: stretch;
+  flex: 1 1 auto;
+  min-width: 0; /* allow children to shrink with ellipsis */
+  gap: 2px;
+  padding: 2px 4px;
+  overflow: hidden;
+}
+
+cb-task-button {
+  display: inline-flex;
+  align-items: center;
+  flex: 1 1 auto;
+  min-width: 80px;
+  max-width: 160px;
+  padding: 0 8px;
+  cursor: pointer;
+  user-select: none;
+  border: 1px solid rgb(var(--c-accent) / 0.35);
+  background: transparent;
+  color: rgb(var(--c-fg) / 0.85);
+  overflow: hidden;
+  /* Same scanline as the bar — subtler */
+  background-image: repeating-linear-gradient(
+    0deg,
+    transparent 0px, transparent 1px,
+    rgb(var(--c-accent) / 0.04) 1px, rgb(var(--c-accent) / 0.04) 2px
+  );
+}
+cb-task-button .cb-task-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  width: 100%;
+}
+cb-task-button:hover {
+  background-color: rgb(var(--c-accent) / 0.08);
+}
+cb-task-button.pressed {
+  background-color: rgb(var(--c-accent) / 0.18);
+  border-color: rgb(var(--c-accent) / 0.6);
+}
+cb-task-button.min {
+  opacity: 0.7;
+}
+
+cb-tray {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  border-left: 1px solid rgb(var(--c-accent) / 0.35);
+}
+
+cb-tray-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  width: 18px; height: 18px;
+  cursor: pointer;
+  color: rgb(var(--c-fg) / 0.85);
+}
+cb-tray-icon:hover {
+  color: rgb(var(--c-accent) / 0.95);
+}
+.cb-tray-glyph {
+  display: inline-block;
+  width: 16px; height: 16px;
+}
+.cb-tray-glyph.px-icon {
+  /* Already sized by .px-icon (1em); override to 16px for the tray. */
+  width: 16px; height: 16px;
+}
+.cb-tray-dot {
+  position: absolute;
+  top: 1px; right: 1px;
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: #f44;
+  box-shadow: 0 0 4px rgba(255, 80, 80, 0.7);
+  opacity: 0;
+  pointer-events: none;
+}
+cb-tray-icon[attention] .cb-tray-dot {
+  opacity: 1;
+  animation: cb-tray-pulse 1.4s ease-in-out infinite;
+}
+@keyframes cb-tray-pulse {
+  0%, 100% { transform: scale(1);   opacity: 1;   }
+  50%      { transform: scale(1.3); opacity: 0.6; }
+}
+
+cb-clock {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border-left: 1px solid rgb(var(--c-accent) / 0.35);
+  color: rgb(var(--c-fg) / 0.85);
+  min-width: 0;
+}
+.cb-clock-time {
+  font-weight: 500;
+}
+.cb-clock-date {
+  color: rgb(var(--c-fg) / 0.55);
+}
+
+/* Mobile shrinks: hide date and tray labels under 640px. */
+@media (max-width: 640px) {
+  .cb-clock-date { display: none; }
+  cb-task-button { min-width: 50px; max-width: 100px; padding: 0 4px; }
+}

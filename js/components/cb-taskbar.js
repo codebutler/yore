@@ -1,0 +1,81 @@
+// Custom elements that make up the bottom taskbar. One file per related
+// element family (matching cb-window.js and the old cb-dock-icon.js).
+//
+//   <cb-taskbar>          structural — host. initTaskbar() stamps the
+//                         children: start button, task button strip,
+//                         tray, clock.
+//     <cb-start-button>   click → open/close <cb-start-menu>
+//     <div .cb-tasks>     container for <cb-task-button> elements
+//     <cb-tray>           container for <cb-tray-icon> elements
+//     <cb-clock>          ticks every second
+//
+//   <cb-task-button title="…" data-target="…">
+//     stamps an inner glyph + label; click → wired in task-buttons.js
+//
+//   <cb-tray-icon id="…">
+//     stamps inner glyph; attention state via attribute
+
+class Inert extends HTMLElement {}
+customElements.define('cb-taskbar', class extends Inert {});
+customElements.define('cb-tray', class extends Inert {});
+
+class CbStartButton extends HTMLElement {
+  connectedCallback() {
+    if (this._built) return;
+    this._built = true;
+    const inner = document.createElement('span');
+    inner.className = 'cb-start-label';
+    inner.textContent = 'START';
+    this.appendChild(inner);
+    // Click handler is wired in taskbar/index.js so this file stays
+    // structural (no menu dependency here).
+  }
+}
+customElements.define('cb-start-button', CbStartButton);
+
+class CbTaskButton extends HTMLElement {
+  connectedCallback() {
+    if (this._built) return;
+    this._built = true;
+    const inner = document.createElement('span');
+    inner.className = 'cb-task-label';
+    inner.textContent = this.getAttribute('label') || '';
+    this.appendChild(inner);
+  }
+  setLabel(text) {
+    const el = this.querySelector('.cb-task-label');
+    if (el) el.textContent = text;
+  }
+}
+customElements.define('cb-task-button', CbTaskButton);
+
+class CbTrayIcon extends HTMLElement {
+  connectedCallback() {
+    if (this._built) return;
+    this._built = true;
+    const inner = document.createElement('span');
+    inner.className = 'cb-tray-glyph';
+    this.appendChild(inner);
+    // Optional pulsing attention dot, hidden until attribute set.
+    const dot = document.createElement('span');
+    dot.className = 'cb-tray-dot';
+    this.appendChild(dot);
+  }
+}
+customElements.define('cb-tray-icon', CbTrayIcon);
+
+class CbClock extends HTMLElement {
+  connectedCallback() {
+    if (this._built) return;
+    this._built = true;
+    this._time = document.createElement('span');
+    this._time.className = 'cb-clock-time';
+    this._date = document.createElement('span');
+    this._date.className = 'cb-clock-date';
+    this.appendChild(this._time);
+    this.appendChild(this._date);
+  }
+  setTime(t) { if (this._time) this._time.textContent = t; }
+  setDate(d) { if (this._date) this._date.textContent = d; }
+}
+customElements.define('cb-clock', CbClock);

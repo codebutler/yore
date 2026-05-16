@@ -1,0 +1,97 @@
+// System tray API. Apps register icons here for ambient status / quick
+// access (Tamagotchi attention dot, Player play indicator, etc.).
+//
+//   tray.add({ id, label, icon, onClick, onContextMenu, attention })
+//   tray.update(id, { label?, icon?, attention? })
+//   tray.remove(id)
+//
+//   id            unique key
+//   label         tooltip + aria-label
+//   icon          Pixelarticon class (e.g. 'px-bug') OR a DOM node to
+//                 use as the glyph (e.g. a small <canvas>)
+//   attention     truthy → pulsing dot overlay
+//
+// Icons render into <cb-tray> inside the taskbar. The tray container is
+// looked up at call time so apps can register before/after the taskbar
+// mounts (the registration is buffered until the container exists).
+
+const icons = new Map();   // id → { label, icon, attention, onClick, onContextMenu }
+
+function trayEl() {
+  return document.querySelector('cb-tray');
+}
+
+function setGlyph(node, icon) {
+  // node is the inner cb-tray-glyph span. Replace its content.
+  node.textContent = '';
+  if (!icon) return;
+  if (typeof icon === 'string') {
+    // Pixelarticon class
+    node.className = 'cb-tray-glyph px-icon ' + icon;
+  } else if (icon instanceof Node) {
+    node.className = 'cb-tray-glyph';
+    node.appendChild(icon);
+  }
+}
+
+function render(id) {
+  const tray = trayEl();
+  if (!tray) return;
+  const spec = icons.get(id);
+  if (!spec) return;
+  let el = tray.querySelector(`cb-tray-icon[data-id="${id}"]`);
+  if (!el) {
+    el = document.createElement('cb-tray-icon');
+    el.dataset.id = id;
+    tray.appendChild(el);
+  }
+  el.title = spec.label || id;
+  el.setAttribute('aria-label', spec.label || id);
+  if (spec.attention) el.setAttribute('attention', '');
+  else el.removeAttribute('attention');
+
+  const glyph = el.querySelector('.cb-tray-glyph');
+  if (glyph) setGlyph(glyph, spec.icon);
+
+  if (spec.onClick && !el._clickWired) {
+    el._clickWired = true;
+    el.addEventListener('click', (e) => {
+      e.preventDefault();
+      spec.onClick(e);
+    });
+  }
+  if (spec.onContextMenu && !el._ctxWired) {
+    el._ctxWired = true;
+    el.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      spec.onContextMenu(e);
+    });
+  }
+}
+
+export function add(spec) {
+  if (!spec || !spec.id) throw new Error('tray.add: id required');
+  icons.set(spec.id, { ...spec });
+  render(spec.id);
+}
+
+export function update(id, patch) {
+  const cur = icons.get(id);
+  if (!cur) return;
+  icons.set(id, { ...cur, ...patch });
+  render(id);
+}
+
+export function remove(id) {
+  icons.delete(id);
+  const tray = trayEl();
+  if (!tray) return;
+  const el = tray.querySelector(`cb-tray-icon[data-id="${id}"]`);
+  if (el) el.remove();
+}
+
+// Called by initTaskbar after the tray container is mounted, so any
+// icons registered before that point land in the DOM.
+export function flushPending() {
+  for (const id of icons.keys()) render(id);
+}

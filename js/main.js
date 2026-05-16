@@ -8,9 +8,11 @@ import './canvas-grid.js';
 import './keyboard.js';
 import './components/cb-window.js';
 import './components/cb-dock-icon.js';
+import './components/cb-taskbar.js';
 import { renderAll } from './render.js';
 import { initWindows } from './windows.js';
 import { initDock, minimizeWindow } from './dock.js';
+import { initTaskbar } from './taskbar/index.js';
 import { initTimeline } from './apps/timeline/index.js';
 import { initBackendMenu } from './apps/player/menu.js';
 import { initDesktopMenu } from './desktop-menu.js';
@@ -23,6 +25,10 @@ import { init as initVFS } from './vfs/index.js';
 // Open the VFS first. Seeds /User/Desktop on first boot. Subsequent
 // modules (taskbar, desktop, finder) all assume the VFS is open.
 await initVFS();
+
+// Taskbar must mount before eager apps so Tamagotchi.initTamagotchi can
+// register its tray icon during boot.
+initTaskbar();
 
 // Mount the dock's permanent shells (About / Contact / Work / Projects /
 // Timeline) — these are eager because their dock icons need to exist at

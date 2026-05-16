@@ -8,6 +8,7 @@
 import { list as vfsList } from '../vfs/index.js';
 import { launchApp } from '../app-registry.js';
 import { wireContextMenuKeyboard } from '../context-menu-keyboard.js';
+import { lockScreen } from '../screensaver-orchestrator.js';
 
 let menuEl = null;
 let activeUnregister = null;
@@ -15,7 +16,13 @@ let activeOnClose = null;
 
 function closeMenu() {
   if (activeUnregister) { activeUnregister(); activeUnregister = null; }
-  if (menuEl) { menuEl.remove(); menuEl = null; }
+  if (menuEl) {
+    const el = menuEl;
+    menuEl = null;
+    el.classList.add('closing');
+    // Wait for the CSS close transition to finish, then yank the DOM.
+    setTimeout(() => el.remove(), 140);
+  }
   document.querySelector('cb-start-button')?.classList.remove('open');
   document.removeEventListener('pointerdown', onOutsidePointer, true);
   activeOnClose = null;
@@ -46,8 +53,23 @@ async function openMenu() {
   menuEl.appendChild(banner);
 
   const items = await buildItems('/Applications');
+  // Append static items (Lock Screen) — separator before, fixed position
+  // at the bottom of the menu.
+  items.push({ separator: true });
+  items.push({
+    label: 'Lock Screen',
+    icon: 'px-lock',
+    activate: () => lockScreen(),
+  });
+
   const kbItems = [];
   for (const it of items) {
+    if (it.separator) {
+      const sep = document.createElement('div');
+      sep.className = 'cb-start-separator';
+      menuEl.appendChild(sep);
+      continue;
+    }
     const row = document.createElement('div');
     row.className = 'cb-start-item';
     if (it.icon) {
@@ -90,6 +112,9 @@ async function openMenu() {
   menuEl.style.bottom = (window.innerHeight - btnRect.top) + 'px';
 
   startBtn.classList.add('open');
+  // Trigger the open animation by adding the class after mount so the
+  // transition starts from the pre-state.
+  requestAnimationFrame(() => menuEl?.classList.add('open'));
   activeUnregister = wireContextMenuKeyboard(menuEl, kbItems, closeMenu);
   activeOnClose = closeMenu;
 

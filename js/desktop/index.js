@@ -37,8 +37,10 @@ function nameOf(entry) {
 async function renderIcon(entry) {
   const icon = document.createElement('cb-desktop-icon');
   icon.dataset.path = entry.path;
-  icon.style.left = (entry.x ?? 40) + 'px';
-  icon.style.top  = (entry.y ?? 40) + 'px';
+  // Icons anchor to the top-right of the viewport. x = pixels from the
+  // right edge; y = pixels from the top.
+  icon.style.right = (entry.x ?? 40) + 'px';
+  icon.style.top   = (entry.y ?? 40) + 'px';
   icon.title = nameOf(entry);
 
   const glyphWrap = document.createElement('div');

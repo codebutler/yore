@@ -22,8 +22,8 @@ export const Z = Object.freeze({
   background:   0,   // canvas-grid
   desktop:     10,   // cb-desktop, desktop icons
   windowBase: 100,   // cb-window stack — auto-incremented from here
-  taskbar:   1000,   // cb-taskbar (above any window)
-  modal:     1500,   // start menu, context menus, toasts
+  modal:      800,   // start menu, context menus, toasts
+  taskbar:   1000,   // cb-taskbar — always above everything below
   vignette:  1800,   // #vignette overlay
   saver:     2000,   // #saver-backdrop + saver visual takeover
   lock:      2100,   // saver lock prompt

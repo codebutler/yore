@@ -25,6 +25,8 @@ import { initScramble } from './apps/scramble/index.js';
 import { mountEagerApps } from './app-registry.js';
 import { initScreensaver } from './screensaver-orchestrator.js';
 import { init as initVFS } from './vfs/index.js';
+import { add as addTray } from './taskbar/tray.js';
+import { launchApp } from './app-registry.js';
 
 // Open the VFS first. Seeds /User/Desktop on first boot. Subsequent
 // modules (taskbar, desktop, finder) all assume the VFS is open.
@@ -33,6 +35,12 @@ await initVFS();
 // Taskbar must mount before eager apps so Tamagotchi.initTamagotchi can
 // register its tray icon during boot.
 initTaskbar();
+
+// Pre-register tray icons for the lazy apps that should always be one
+// click away (Player, Buddies). Click lazy-loads + launches the app.
+// Tamagotchi adds its own tray icon during initTamagotchi (eager).
+addTray({ id: 'player', label: 'Player',  icon: 'px-music',   onClick: () => launchApp('player') });
+addTray({ id: 'chat',   label: 'Buddies', icon: 'px-message', onClick: () => launchApp('chat') });
 
 // Mount the eager shells (About / Contact / Work / Projects / Timeline +
 // Tamagotchi) — their windows need to exist at boot. Everything else

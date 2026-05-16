@@ -16,12 +16,16 @@
   --bg-button: #e4ecf5;
   --bg-scroll-track: #eaeff6;
 
-  /* Z-index layers — see js/window-manager/index.js `Z`. */
+  /* Z-index layers — see js/window-manager/index.js `Z`.
+     Taskbar sits ABOVE modals (start menu, context menus, toasts) so the
+     bar is always visible. Modals geometrically anchor above the bar so
+     this only affects unusual overlap (e.g. a wide context menu at the
+     bottom edge of the screen wouldn't paint over the taskbar). */
   --z-background:    0;
   --z-desktop:      10;
   --z-window-base: 100;
+  --z-modal:       800;
   --z-taskbar:    1000;
-  --z-modal:      1500;
   --z-vignette:   1800;
   --z-saver:      2000;
   --z-lock:       2100;

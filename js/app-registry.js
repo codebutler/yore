@@ -116,7 +116,8 @@ export const APPS = {
   },
   cards: {
     label: 'Cards',
-    kind: 'app',
+    kind: 'app',          // launch semantics: windowed
+    category: 'game',     // listing placement: /Applications/Games
     icon: 'px-trophy',
     module: () => import('./apps/cards/index.js'),
     show:      (m) => m.showCards(),
@@ -445,14 +446,40 @@ export async function mountEagerApps() {
 
 // ── VFS / launcher helpers ────────────────────────────────────────────
 
-// All apps of a given kind, in declared order. Used by the VFS listing
-// mounts to populate /Applications, /Applications/Games, /System/Wallpapers,
-// /System/Savers. Each result is `{ id, label, kind, icon }`.
+// All apps of a given kind, in declared order. Each result is
+// `{ id, label, kind, category, icon }`. Used by the VFS listing mounts
+// to populate /Applications, /Applications/Games, /System/Wallpapers,
+// /System/Savers.
+//
+// `category` defaults to `kind` but can be overridden per entry to place
+// a windowed app in the Games folder (e.g. Cards is kind:'app' for
+// launch semantics but category:'game' so it sits in /Applications/Games).
 export function appsByKind(kind) {
   const out = [];
   for (const [id, entry] of Object.entries(APPS)) {
     if (entry.kind !== kind) continue;
-    out.push({ id, label: entry.label, kind: entry.kind, icon: entry.icon });
+    out.push({
+      id, label: entry.label, kind: entry.kind,
+      category: entry.category || entry.kind,
+      icon: entry.icon,
+    });
+  }
+  return out;
+}
+
+// All apps with a given listing-category. The /Applications and
+// /Applications/Games mounts use this so entries can opt into the Games
+// folder without changing their launch kind.
+export function appsByCategory(category) {
+  const out = [];
+  for (const [id, entry] of Object.entries(APPS)) {
+    const cat = entry.category || entry.kind;
+    if (cat !== category) continue;
+    out.push({
+      id, label: entry.label, kind: entry.kind,
+      category: cat,
+      icon: entry.icon,
+    });
   }
   return out;
 }

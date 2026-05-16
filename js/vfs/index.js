@@ -16,7 +16,7 @@
 // Read-only safety: any mutation that resolves to a `list:` mount path
 // throws EROFS. Only the `fs:` backend (userFS at /User) is writable.
 
-import { appsByKind } from '../app-registry.js';
+import { appsByCategory } from '../app-registry.js';
 import { userFS } from './user-fs.js';
 import { appEntry, wpEntry, saverEntry, musicEntry } from './entries.js';
 
@@ -36,10 +36,12 @@ function musicManifest() {
 
 const MOUNTS = [
   { path: '/User',               fs:   userFS },
-  { path: '/Applications',       list: () => appsByKind('app').map(appEntry) },
-  { path: '/Applications/Games', list: () => appsByKind('game').map(appEntry) },
-  { path: '/System/Wallpapers',  list: () => appsByKind('wallpaper').map(wpEntry) },
-  { path: '/System/Savers',      list: () => appsByKind('saver').map(saverEntry) },
+  // Apps placed by `category` (defaults to `kind`). Cards is an `app`
+  // by launch kind but `category:'game'` so it lives in /Games.
+  { path: '/Applications',       list: () => appsByCategory('app').map(appEntry) },
+  { path: '/Applications/Games', list: () => appsByCategory('game').map(appEntry) },
+  { path: '/System/Wallpapers',  list: () => appsByCategory('wallpaper').map(wpEntry) },
+  { path: '/System/Savers',      list: () => appsByCategory('saver').map(saverEntry) },
   { path: '/Music',              list: async () => (await musicManifest()).map(musicEntry) },
 ];
 
@@ -361,22 +363,39 @@ async function ensureFolder(path) {
   await mkdir(path);
 }
 
+// Bump SEED_VERSION whenever the default desktop layout changes shape
+// (icons added/removed, anchor side flipped, etc). Mismatched stored
+// version → /User/Desktop is wiped + re-seeded so users get the new
+// layout on next boot. Within a stable version, user changes survive.
+const SEED_VERSION = 2;
+const SEED_VERSION_KEY = 'cb.desktop-seed-version';
+
 async function seedDefaultDesktop() {
+  const stored = parseInt(localStorage.getItem(SEED_VERSION_KEY) || '0', 10);
   const existing = await list('/User/Desktop');
-  if (existing.length > 0) return;
+  if (stored === SEED_VERSION && existing.length > 0) return;
+  // Wipe any existing entries (a re-seed reflects the new defaults).
+  for (const e of existing) {
+    try { await remove(e.path); } catch (err) { /* keep going */ }
+  }
+  // Top-right anchor: x = pixels from the right edge, y = pixels from
+  // the top. The renderer uses `right: x; top: y` so icons stick to the
+  // right edge as the viewport resizes.
   const aliases = [
-    { name: 'About',      target: '/Applications/About.app',      x: 40,  y: 40  },
-    { name: 'Work',       target: '/Applications/Work.app',       x: 40,  y: 120 },
-    { name: 'Projects',   target: '/Applications/Projects.app',   x: 40,  y: 200 },
-    { name: 'Timeline',   target: '/Applications/Timeline.app',   x: 40,  y: 280 },
-    { name: 'Contact',    target: '/Applications/Contact.app',    x: 40,  y: 360 },
-    { name: 'Tamagotchi', target: '/Applications/Tamagotchi.app', x: 40,  y: 440 },
-    { name: 'PC',         target: '/',                            x: 120, y: 40  },
-    { name: 'Trash',      target: '/User/Trash',                  x: 120, y: 120 },
+    { name: 'PC',         target: '/',                            x: 40,  y: 40  },
+    { name: 'About',      target: '/Applications/About.app',      x: 40,  y: 120 },
+    { name: 'Work',       target: '/Applications/Work.app',       x: 40,  y: 200 },
+    { name: 'Projects',   target: '/Applications/Projects.app',   x: 40,  y: 280 },
+    { name: 'Timeline',   target: '/Applications/Timeline.app',   x: 40,  y: 360 },
+    { name: 'Contact',    target: '/Applications/Contact.app',    x: 40,  y: 440 },
+    { name: 'Tamagotchi', target: '/Applications/Tamagotchi.app', x: 40,  y: 520 },
+    { name: 'Trash',      target: '/User/Trash',                  x: 40,  y: 600 },
   ];
   for (const a of aliases) {
     await mkAlias('/User/Desktop/' + a.name, a.target, { x: a.x, y: a.y });
   }
+  try { localStorage.setItem(SEED_VERSION_KEY, String(SEED_VERSION)); }
+  catch (e) { /* private mode — re-seed harmlessly each load */ }
 }
 
 export async function init() {

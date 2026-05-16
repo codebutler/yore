@@ -22,6 +22,24 @@ cb-start-menu, .cb-start-menu {
     transparent 0px, transparent 1px,
     rgb(var(--c-accent) / 0.03) 1px, rgb(var(--c-accent) / 0.03) 2px
   );
+  /* Slide up from below the taskbar. Classic Win95-ish. */
+  transform: translateY(12px);
+  opacity: 0;
+  transition: transform 120ms ease-out, opacity 120ms ease-out;
+}
+cb-start-menu.open, .cb-start-menu.open {
+  transform: translateY(0);
+  opacity: 1;
+}
+cb-start-menu.closing, .cb-start-menu.closing {
+  transform: translateY(12px);
+  opacity: 0;
+}
+
+.cb-start-separator {
+  height: 1px;
+  margin: 4px 0;
+  background: rgb(var(--c-accent) / 0.35);
 }
 
 .cb-start-banner {

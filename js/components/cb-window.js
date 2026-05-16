@@ -14,6 +14,7 @@ import {
   bringToFront,
   clampToViewport,
   focusPrevious,
+  nextWindowZ,
   notifyWindowDeactivated,
   registerWindow,
   removeFromActiveStack,
@@ -119,6 +120,11 @@ class CbWindow extends HTMLElement {
     const labelSuffix = this.getAttribute('label-suffix') || '';
 
     this.classList.add('fade-in', 'grid-highlight');
+    // Assign an initial z-index so newly-mounted windows sit above the
+    // desktop layer (z-desktop) without waiting for a click/bringToFront.
+    // Eager apps mount before any user interaction; without this they
+    // render below desktop icons until first activation.
+    if (!this.style.zIndex) this.style.zIndex = String(nextWindowZ());
     if (this.hasAttribute('minimized')) {
       this.classList.add('minimized');
       const minId = this.getAttribute('min-id');

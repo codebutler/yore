@@ -472,3 +472,11 @@ export function previewSaver(id) {
   if (state.active) return;
   activate(id, { isPreview: true });
 }
+
+// "Lock Screen" — fire the screensaver right now. Same code path as
+// idle-fire, just user-triggered. Used by the Start menu and the
+// taskbar context menu.
+export function lockScreen() {
+  if (state.active) return;
+  activate(null, { isPreview: false });
+}

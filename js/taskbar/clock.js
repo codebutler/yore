@@ -16,7 +16,8 @@ function fmtTime(d) {
 }
 
 function fmtDate(d) {
-  return MONTHS[d.getMonth()] + ' ' + d.getDate() + ' 03';
+  // Real month/day; year hard-coded to 2003 for the Y2K vibe.
+  return MONTHS[d.getMonth()] + ' ' + d.getDate() + ' 2003';
 }
 
 export function initClock() {

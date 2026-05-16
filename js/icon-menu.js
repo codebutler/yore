@@ -1,5 +1,5 @@
 // Shared context-menu builders for file/folder icons. Used by both the
-// desktop (cb-desktop-icon right-click) and Finder (tile right-click +
+// desktop (cb-desktop-icon right-click) and Filer (tile right-click +
 // empty-area right-click). Same code path both places so behavior stays
 // consistent.
 
@@ -68,7 +68,7 @@ async function newNote(parentPath) {
 }
 
 // onOpen: callback that opens the entry (caller supplies — usually
-// passes desktop's or Finder's openEntry).
+// passes desktop's or Filer's openEntry).
 export function openIconMenu(x, y, entry, { onOpen } = {}) {
   const writable = isWritablePath(entry.path);
   const items = [

@@ -923,7 +923,7 @@ function onPlayerKey(e) {
   return false;
 }
 
-// Desktop / Finder double-click on a music entry routes here.
+// Desktop / Filer double-click on a music entry routes here.
 document.addEventListener('cb-open-music', (e) => {
   const entry = e.detail;
   if (!entry || !entry.file) return;

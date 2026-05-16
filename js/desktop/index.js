@@ -6,7 +6,7 @@
 //   alias     → resolveAlias → re-dispatch on the final entry
 //   app/game  → launchApp(appId)
 //   wallpaper → setWallpaper(appId) — picks via the wallpaper module
-//   folder    → openFinder(path) — Finder app, see js/apps/finder
+//   folder    → openFiler(path) — Filer app, see js/apps/filer
 //   doc       → open Notes (TBD step 13)
 //   music     → enqueue in Player (TBD step 14)
 
@@ -159,7 +159,7 @@ async function openEntry(entry) {
 }
 
 function openFolder(path) {
-  // Finder lands in step 11. Until then, dispatch a custom event so
+  // Filer lands in step 11. Until then, dispatch a custom event so
   // late-binding wiring picks it up.
   document.dispatchEvent(new CustomEvent('cb-open-folder', { detail: { path } }));
 }

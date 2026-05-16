@@ -111,7 +111,7 @@ const MOUNTS = [
 
 // ── Subscriptions ────────────────────────────────────────────────────
 // Callers subscribe to a path prefix; mutations under that prefix call
-// the listener. Used by desktop icons (/Home/User/Desktop), Finder windows
+// the listener. Used by desktop icons (/Home/User/Desktop), Filer windows
 // (current folder), trash-icon glyph (/Home/User/Trash), etc.
 
 const subscribers = new Set();

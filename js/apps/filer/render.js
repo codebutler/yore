@@ -1,16 +1,16 @@
-// Build the finder body: address bar + icon grid + status footer.
+// Build the filer body: address bar + icon grid + status footer.
 // Async because vfs.list is async.
 
 import { list as vfsList, stat as vfsStat } from '../../vfs/index.js';
 import { openIconMenu, openFolderMenu } from '../../icon-menu.js';
 
-export async function renderFinder(path, navigate) {
+export async function renderFiler(path, navigate) {
   const root = document.createElement('div');
-  root.className = 'cb-finder';
+  root.className = 'cb-filer';
 
   // Address bar
   const addr = document.createElement('div');
-  addr.className = 'cb-finder-addr';
+  addr.className = 'cb-filer-addr';
   const upBtn = document.createElement('button');
   upBtn.textContent = '▲ Up';
   upBtn.disabled = path === '/';
@@ -20,14 +20,14 @@ export async function renderFinder(path, navigate) {
   });
   addr.appendChild(upBtn);
   const addrLabel = document.createElement('span');
-  addrLabel.className = 'cb-finder-path';
+  addrLabel.className = 'cb-filer-path';
   addrLabel.textContent = path;
   addr.appendChild(addrLabel);
   root.appendChild(addr);
 
   // Body grid
   const grid = document.createElement('div');
-  grid.className = 'cb-finder-grid';
+  grid.className = 'cb-filer-grid';
   root.appendChild(grid);
 
   let entries = [];
@@ -35,7 +35,7 @@ export async function renderFinder(path, navigate) {
     entries = await vfsList(path);
   } catch (e) {
     const err = document.createElement('div');
-    err.className = 'cb-finder-error';
+    err.className = 'cb-filer-error';
     err.textContent = 'Cannot list ' + path + ': ' + e.message;
     grid.appendChild(err);
   }
@@ -55,7 +55,7 @@ export async function renderFinder(path, navigate) {
   // Right-click on empty grid area → folder menu (New Folder / Note,
   // Refresh). Skip if it landed on a tile (tile's own handler runs).
   grid.addEventListener('contextmenu', (e) => {
-    if (e.target.closest('.cb-finder-tile')) return;
+    if (e.target.closest('.cb-filer-tile')) return;
     e.preventDefault();
     openFolderMenu(e.clientX, e.clientY, path, {
       onRefresh: () => navigate(path, { replace: true }),
@@ -64,7 +64,7 @@ export async function renderFinder(path, navigate) {
 
   // Status footer
   const status = document.createElement('div');
-  status.className = 'cb-finder-status';
+  status.className = 'cb-filer-status';
   status.textContent = entries.length + ' item' + (entries.length === 1 ? '' : 's');
   root.appendChild(status);
 
@@ -73,15 +73,15 @@ export async function renderFinder(path, navigate) {
 
 function buildTile(entry, navigate) {
   const tile = document.createElement('div');
-  tile.className = 'cb-finder-tile';
+  tile.className = 'cb-filer-tile';
   tile.dataset.path = entry.path;
 
   const glyph = document.createElement('div');
-  glyph.className = 'cb-finder-glyph';
+  glyph.className = 'cb-filer-glyph';
   // Image-URL icon (e.g. company logos in /Work) wins over class glyph.
   if (entry.iconImg) {
     const img = document.createElement('img');
-    img.className = 'cb-finder-img';
+    img.className = 'cb-filer-img';
     img.src = entry.iconImg;
     img.alt = '';
     glyph.appendChild(img);
@@ -93,20 +93,20 @@ function buildTile(entry, navigate) {
       glyph.appendChild(ico);
     } else {
       const mini = document.createElement('div');
-      mini.className = 'cb-finder-mini';
+      mini.className = 'cb-filer-mini';
       glyph.appendChild(mini);
     }
   }
   tile.appendChild(glyph);
 
   const name = document.createElement('div');
-  name.className = 'cb-finder-name';
+  name.className = 'cb-filer-name';
   name.textContent = entry.label || entry.name;
   tile.appendChild(name);
 
   tile.addEventListener('click', (e) => {
     e.stopPropagation();
-    tile.parentElement?.querySelectorAll('.cb-finder-tile.selected')
+    tile.parentElement?.querySelectorAll('.cb-filer-tile.selected')
       .forEach((el) => el.classList.remove('selected'));
     tile.classList.add('selected');
   });

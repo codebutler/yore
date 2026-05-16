@@ -24,7 +24,7 @@ export const APPS = {
   // window templates. They're now plain VFS folders (/Work, /Projects,
   // /Contact) full of .desktop-style shortcut files — see the mount
   // table in js/vfs/index.js. Desktop aliases for them point at the
-  // folder paths; double-click opens a Finder window.
+  // folder paths; double-click opens a Filer window.
 
   // ── Lazy app windows ────────────────────────────────────────────────
   browser: {
@@ -116,14 +116,14 @@ export const APPS = {
     hide:      (m) => m.hideBlueprint(),
     isVisible: (m) => m.isBlueprintVisible(),
   },
-  finder: {
-    label: 'Finder',
+  filer: {
+    label: 'Filer',
     kind: 'app',
     icon: 'px-folder',
-    module: () => import('./apps/finder/index.js'),
-    show:      (m) => m.showFinder(),
-    hide:      (m) => m.hideFinder(),
-    isVisible: (m) => m.isFinderVisible(),
+    module: () => import('./apps/filer/index.js'),
+    show:      (m) => m.showFiler(),
+    hide:      (m) => m.hideFiler(),
+    isVisible: (m) => m.isFilerVisible(),
   },
   tamagotchi: {
     // Eager because the pet keeps ticking in the background — the
@@ -471,7 +471,7 @@ export function appsByCategory(category) {
 }
 
 // Icon class hint for a registry id, or null if absent. Renderers
-// (desktop, taskbar, start menu, finder) fall back to a generic
+// (desktop, taskbar, start menu, filer) fall back to a generic
 // mini-window glyph when this returns null.
 export function iconFor(id) {
   return APPS[id]?.icon ?? null;

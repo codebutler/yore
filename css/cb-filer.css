@@ -1,7 +1,7 @@
-/* Finder window — single-pane icon grid. Uses the same flat aesthetic
+/* Filer window — single-pane icon grid. Uses the same flat aesthetic
    as the desktop icons. */
 
-.cb-finder {
+.cb-filer {
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -10,12 +10,12 @@
      absorbs the shrink. The window-level min-height keeps things
      reasonable. */
 }
-.cb-finder-addr,
-.cb-finder-status {
+.cb-filer-addr,
+.cb-filer-status {
   flex: 0 0 auto;
 }
 
-.cb-finder-addr {
+.cb-filer-addr {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -25,12 +25,12 @@
   font-family: 'VT323', monospace;
   font-size: 14px;
 }
-.cb-finder-addr button {
+.cb-filer-addr button {
   font-family: 'VT323', monospace;
   font-size: 13px;
   padding: 1px 8px;
 }
-.cb-finder-path {
+.cb-filer-path {
   flex: 1 1 auto;
   color: rgb(var(--c-fg) / 0.85);
   letter-spacing: 0.02em;
@@ -39,7 +39,7 @@
   white-space: nowrap;
 }
 
-.cb-finder-grid {
+.cb-filer-grid {
   flex: 1 1 auto;
   display: grid;
   /* Fixed-width columns with a fixed gap. Auto-fill packs as many
@@ -56,7 +56,7 @@
   background-size: 10px 10px;
 }
 
-.cb-finder-tile {
+.cb-filer-tile {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -70,11 +70,11 @@
   color: rgb(var(--c-fg) / 0.85);
   border: 1px solid transparent;
 }
-.cb-finder-tile.selected {
+.cb-filer-tile.selected {
   background: rgb(var(--c-accent) / 0.18);
   border-color: rgb(var(--c-accent) / 0.55);
 }
-.cb-finder-glyph {
+.cb-filer-glyph {
   width: 28px;
   height: 28px;
   display: flex;
@@ -82,11 +82,11 @@
   justify-content: center;
   color: rgb(var(--c-accent) / 0.85);
 }
-.cb-finder-glyph .px-icon {
+.cb-filer-glyph .px-icon {
   width: 24px;
   height: 24px;
 }
-.cb-finder-mini {
+.cb-filer-mini {
   width: 22px;
   height: 18px;
   border: 1px solid rgb(var(--c-accent) / 0.55);
@@ -95,7 +95,7 @@
 /* Image-based tile icons (company logos in /Work, /Projects) get the
    blueprint filter so they read as monochrome tinted glyphs that match
    the rest of the chrome — instead of clashing full-color logos. */
-.cb-finder-img {
+.cb-filer-img {
   width: 28px;
   height: 28px;
   object-fit: contain;
@@ -103,18 +103,18 @@
   filter: url(../img/filters.svg#blueprint-light);
 }
 @media (prefers-color-scheme: dark) {
-  .cb-finder-img {
+  .cb-filer-img {
     filter: url(../img/filters.svg#blueprint-dark);
   }
 }
-.cb-finder-name {
+.cb-filer-name {
   text-align: center;
   word-break: break-word;
   max-width: 76px;
   line-height: 1.1;
 }
 
-.cb-finder-status {
+.cb-filer-status {
   padding: 4px 8px;
   border-top: 1px solid rgb(var(--c-accent) / 0.3);
   background: rgb(var(--c-accent) / 0.04);
@@ -123,7 +123,7 @@
   color: rgb(var(--c-fg) / 0.55);
 }
 
-.cb-finder-error {
+.cb-filer-error {
   padding: 12px;
   color: #f44;
   font-family: 'VT323', monospace;

@@ -1,5 +1,5 @@
-// Finder — single-pane icon grid for browsing the VFS. Each call to
-// openFinder(path) opens a NEW window at that path, cascading per
+// Filer — single-pane icon grid for browsing the VFS. Each call to
+// openFiler(path) opens a NEW window at that path, cascading per
 // instance via app-mount's built-in cascade.
 
 import { mountApp } from '../../app-mount.js';
@@ -7,41 +7,41 @@ import { list as vfsList, stat as vfsStat, subscribe as vfsSubscribe, resolveAli
 import { launchApp } from '../../app-registry.js';
 import { activateWindow } from '../../window-manager/index.js';
 import { setWallpaper } from '../../desktop/wallpaper.js';
-import { renderFinder } from './render.js';
+import { renderFiler } from './render.js';
 
-// Open a finder window at `path`. Always creates a new instance —
-// multiple finder windows can coexist (different paths, or revisiting).
-export async function openFinder(path = '/') {
+// Open a filer window at `path`. Always creates a new instance —
+// multiple filer windows can coexist (different paths, or revisiting).
+export async function openFiler(path = '/') {
   const win = await mountApp({
-    title: 'Finder',
+    title: 'Filer',
     label: pathLabel(path),
     // Address bar + status bar + at least one icon row of grid have to
     // fit, so the user can't shrink the window past where they'd clip.
     minWidth:  200,
     minHeight: 180,
-    body: () => renderFinder(path, navigate),
+    body: () => renderFiler(path, navigate),
   });
   // Reasonable default size — without this the window stretches to
-  // a single icon column. cb-finder-grid's auto-fill min 80px needs
+  // a single icon column. cb-filer-grid's auto-fill min 80px needs
   // breathing room.
   if (!win.style.width)  win.style.width  = '420px';
   if (!win.style.height) win.style.height = '320px';
   if (typeof win.applyHeight === 'function') win.applyHeight(320);
 
   // History per instance — pushed on navigate, popped on back.
-  win._finderHistory = [path];
-  win._finderIndex = 0;
+  win._filerHistory = [path];
+  win._filerIndex = 0;
 
   function navigate(newPath, opts = {}) {
-    const idx = win._finderIndex;
-    const history = win._finderHistory;
+    const idx = win._filerIndex;
+    const history = win._filerHistory;
     if (opts.replace) {
       history[idx] = newPath;
     } else if (!opts.fromBack) {
       // Drop any forward history beyond current index.
       history.length = idx + 1;
       history.push(newPath);
-      win._finderIndex = history.length - 1;
+      win._filerIndex = history.length - 1;
     }
     refresh(win, newPath);
   }
@@ -49,7 +49,7 @@ export async function openFinder(path = '/') {
   // Track navigation so the address bar + body re-render on subscribe
   // change for the current path only.
   const unsub = vfsSubscribe('/', (evt) => {
-    const current = win._finderHistory[win._finderIndex];
+    const current = win._filerHistory[win._filerIndex];
     if (!evt.path.startsWith(current) && !current.startsWith(evt.path)) return;
     refresh(win, current);
   });
@@ -70,14 +70,14 @@ async function refresh(win, path) {
   const body = win.querySelector('cb-body');
   if (!body) return;
   while (body.firstChild) body.removeChild(body.firstChild);
-  body.appendChild(await renderFinder(path, (p, opts) => {
-    win._finderHistory[win._finderIndex] = win._finderHistory[win._finderIndex]; // no-op
+  body.appendChild(await renderFiler(path, (p, opts) => {
+    win._filerHistory[win._filerIndex] = win._filerHistory[win._filerIndex]; // no-op
     if (opts && opts.fromBack) {
-      win._finderIndex = Math.max(0, win._finderIndex - 1);
+      win._filerIndex = Math.max(0, win._filerIndex - 1);
     } else {
-      win._finderHistory.length = win._finderIndex + 1;
-      win._finderHistory.push(p);
-      win._finderIndex = win._finderHistory.length - 1;
+      win._filerHistory.length = win._filerIndex + 1;
+      win._filerHistory.push(p);
+      win._filerIndex = win._filerHistory.length - 1;
     }
     refresh(win, p);
   }));
@@ -100,7 +100,7 @@ export async function openEntry(entry) {
     if (!resolved) return; // broken alias — caller could toast
     target = resolved;
   }
-  if (target.type === 'folder') return openFinder(target.path);
+  if (target.type === 'folder') return openFiler(target.path);
   if (target.type === 'app' || target.type === 'game') {
     if (target.appId) launchApp(target.appId);
     return;
@@ -138,15 +138,15 @@ export async function openEntry(entry) {
   }
 }
 
-// Registry adapter — Finder registers as kind:'app' but skips the
+// Registry adapter — Filer registers as kind:'app' but skips the
 // usual show/hide toggle. show() opens a new instance at /.
-export function showFinder()       { return openFinder('/'); }
-export function hideFinder()       { /* no-op — multi-instance, no toggle */ }
-export function isFinderVisible()  { return false; }
+export function showFiler()       { return openFiler('/'); }
+export function hideFiler()       { /* no-op — multi-instance, no toggle */ }
+export function isFilerVisible()  { return false; }
 
-// Wire desktop double-click events to open a Finder.
+// Wire desktop double-click events to open a Filer.
 document.addEventListener('cb-open-folder', (e) => {
-  openFinder(e.detail?.path || '/');
+  openFiler(e.detail?.path || '/');
 });
 
 export { moveToTrash };

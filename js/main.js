@@ -17,9 +17,9 @@ import { initWindows } from './windows.js';
 import { initTaskbar } from './taskbar/index.js';
 import { initDesktop } from './desktop/index.js';
 // Side-effect imports: wire the cb-open-folder / cb-open-doc document
-// events so desktop double-clicks open Finder / Notes without waiting
+// events so desktop double-clicks open Filer / Notes without waiting
 // for the lazy registry load on first use.
-import './apps/finder/index.js';
+import './apps/filer/index.js';
 import './apps/notes/index.js';
 import './apps/browser/index.js';
 import { initBackendMenu } from './apps/player/menu.js';
@@ -32,7 +32,7 @@ import { add as addTray } from './taskbar/tray.js';
 import { launchApp } from './app-registry.js';
 
 // Open the VFS first. Seeds /Home/User/Desktop on first boot. Subsequent
-// modules (taskbar, desktop, finder) all assume the VFS is open.
+// modules (taskbar, desktop, filer) all assume the VFS is open.
 await initVFS();
 
 // Taskbar must mount before eager apps so Tamagotchi.initTamagotchi can

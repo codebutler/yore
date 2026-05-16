@@ -23,7 +23,7 @@ const SAVE_DEBOUNCE_MS = 400;
 const noteWindows = new Map();
 
 // Only the scratch note counts for the dock/menu toggle. File-specific
-// notes opened via Finder etc. are independent windows the toggle
+// notes opened via Filer etc. are independent windows the toggle
 // doesn't touch.
 export function isNotesVisible() {
   const entry = noteWindows.get(DEFAULT_PATH);
@@ -118,7 +118,7 @@ window.addEventListener('pagehide', () => {
   for (const entry of noteWindows.values()) flushSave(entry);
 });
 
-// Desktop / Finder double-click on a doc routes here.
+// Desktop / Filer double-click on a doc routes here.
 document.addEventListener('cb-open-doc', (e) => {
   const path = e.detail?.path;
   if (path) showNotes(path);

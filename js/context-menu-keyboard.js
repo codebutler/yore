@@ -35,7 +35,7 @@ export function wireContextMenuKeyboard(menuEl, items, onClose, opts = {}) {
 
   // Type-to-jump: typing a printable character jumps to the next item whose
   // label starts with that letter (case-insensitive), wrapping around. Matches
-  // the Finder / Winamp behaviour the user is likely expecting.
+  // the Filer / Winamp behaviour the user is likely expecting.
   function jumpToLetter(ch) {
     const lo = ch.toLowerCase();
     const n = items.length;

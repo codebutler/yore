@@ -113,7 +113,7 @@ export async function mountApp(manifest) {
 
   // Windows mount with .fade-in (opacity:0) and only become visible
   // when .visible is added. The boot path adds .visible to all eager
-  // windows after fonts load. Post-boot mounts (Finder, lazy app
+  // windows after fonts load. Post-boot mounts (Filer, lazy app
   // launches) never get that batch add — flip .visible on now if the
   // boot has already finished, otherwise leave it to the boot path.
   const contentEl = document.getElementById('content');

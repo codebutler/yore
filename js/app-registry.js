@@ -20,37 +20,11 @@
 //                 portfolio shells + Tamagotchi).
 
 export const APPS = {
-  // ── Portfolio shell apps (eager — windows exist at boot) ────────────
-  // Work and Projects used to be custom apps with show-archive toggles.
-  // They're now plain VFS folders at /Work and /Projects — see the
-  // mount table in js/vfs/index.js. Desktop aliases for Work/Projects
-  // point at those folders, double-click opens a Finder window.
-  contact: {
-    label: 'Contact',
-    kind: 'app',
-    icon: 'px-mail',
-    eager: true,
-    module: () => import('./apps/contact/index.js'),
-    show:      (m) => m.showContact(),
-    hide:      (m) => m.hideContact(),
-    isVisible: (m) => m.isContactVisible(),
-    mount:     (m) => m.ensureMounted(),
-    // External-link shortcuts. Click opens the URL in a new tab.
-    async subItems() {
-      const { contactItems } = await import('./data/contact.js');
-      const iconMap = {
-        github: 'px-github',
-        linkedin: 'px-linkedin',
-        email: 'px-mail',
-        twitter: 'px-twitter',
-      };
-      return contactItems.map((c) => ({
-        label: c.label,
-        icon: iconMap[c.icon] || 'px-mail',
-        onClick: () => { if (c.href) window.open(c.href, '_blank', 'noopener'); },
-      }));
-    },
-  },
+  // Work, Projects, and Contact used to be custom apps with their own
+  // window templates. They're now plain VFS folders (/Work, /Projects,
+  // /Contact) full of .desktop-style shortcut files — see the mount
+  // table in js/vfs/index.js. Desktop aliases for them point at the
+  // folder paths; double-click opens a Finder window.
 
   // ── Lazy app windows ────────────────────────────────────────────────
   browser: {

@@ -1,0 +1,6 @@
+[
+  { "name": "GitHub",      "icon": "px-github",   "href": "https://github.com/codebutler" },
+  { "name": "LinkedIn",    "icon": "px-linkedin", "href": "https://linkedin.com/in/codebutler" },
+  { "name": "Email",       "icon": "px-mail",     "href": "mailto:eric@codebutler.com" },
+  { "name": "@codebutler", "icon": "px-twitter",  "href": "https://x.com/codebutler" }
+]

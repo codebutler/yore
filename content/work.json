@@ -1,0 +1,6 @@
+[
+  { "name": "Basic Capital", "img": "img/basic-capital.png", "year": "2024" },
+  { "name": "Maybern",       "img": "img/maybern.png",       "year": "2022" },
+  { "name": "Level",         "img": "img/level.webp",        "year": "2018" },
+  { "name": "Uber",          "img": "img/uber.png",          "year": "2013" }
+]

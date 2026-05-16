@@ -44,23 +44,34 @@ function pagesManifest() {
 
 // ── Mount table ──────────────────────────────────────────────────────
 
-// Lazy data loaders for /Work and /Projects — keep the data files
-// pure imports so they're not pulled at boot.
-let workPromise = null;
-function workData() {
-  if (!workPromise) workPromise = import('../data/work.js');
-  return workPromise;
-}
-let projectsPromise = null;
-function projectsData() {
-  if (!projectsPromise) projectsPromise = import('../data/projects.js');
-  return projectsPromise;
+// Static JSON-backed shortcut mounts. Same pattern as /Music and
+// /Pages — fetch a manifest, map each entry through shortcutEntry.
+// One mount = one JSON file. To add/remove entries, edit the JSON
+// (no JS changes).
+//
+// JSON schema per entry: { name, img?, icon?, href?, year? }
+//   img  → iconImg (path relative to site root, blueprint-filtered)
+//   icon → icon class (e.g. 'px-github')
+//   href → target (URL opens in new tab; /Pages/foo dispatches a
+//          cb-open-page event)
+//   year → metadata, kept for future detail views
+
+const manifestCache = new Map();
+function fetchManifest(url) {
+  if (!manifestCache.has(url)) {
+    manifestCache.set(url, fetch(url)
+      .then((r) => r.ok ? r.json() : [])
+      .catch(() => []));
+  }
+  return manifestCache.get(url);
 }
 
-function shortcutsFrom(items, parentPath) {
+async function shortcutsMount(url, parentPath) {
+  const items = await fetchManifest(url);
   return items.map((row) => shortcutEntry({
-    name: row.label,
+    name: row.name,
     parentPath,
+    icon: row.icon || null,
     iconImg: row.img ? '/' + row.img : null,
     target: row.href || null,
     year: row.year,
@@ -81,10 +92,11 @@ const MOUNTS = [
   // normal folder hierarchy. Archive is a sub-mount; the dispatcher
   // auto-derives the Archive folder entry into /Work and /Projects
   // listings via mergeDerived.
-  { path: '/Work',              list: async () => shortcutsFrom((await workData()).workCurrent,  '/Work') },
-  { path: '/Work/Archive',      list: async () => shortcutsFrom((await workData()).workArchive,  '/Work/Archive') },
-  { path: '/Projects',          list: async () => shortcutsFrom((await projectsData()).projectsCurrent, '/Projects') },
-  { path: '/Projects/Archive',  list: async () => shortcutsFrom((await projectsData()).projectsArchive, '/Projects/Archive') },
+  { path: '/Work',              list: () => shortcutsMount('/content/work.json',             '/Work') },
+  { path: '/Work/Archive',      list: () => shortcutsMount('/content/work-archive.json',     '/Work/Archive') },
+  { path: '/Projects',          list: () => shortcutsMount('/content/projects.json',         '/Projects') },
+  { path: '/Projects/Archive',  list: () => shortcutsMount('/content/projects-archive.json', '/Projects/Archive') },
+  { path: '/Contact',           list: () => shortcutsMount('/content/contact.json',          '/Contact') },
 ];
 
 // ── Subscriptions ────────────────────────────────────────────────────
@@ -409,7 +421,7 @@ async function ensureFolder(path) {
 // (icons added/removed, anchor side flipped, etc). Mismatched stored
 // version → /User/Desktop is wiped + re-seeded so users get the new
 // layout on next boot. Within a stable version, user changes survive.
-const SEED_VERSION = 4;
+const SEED_VERSION = 5;
 const SEED_VERSION_KEY = 'cb.desktop-seed-version';
 
 async function seedDefaultDesktop() {
@@ -429,7 +441,7 @@ async function seedDefaultDesktop() {
     { name: 'Work',          target: '/Work',                        x: 40,  y: 200 },
     { name: 'Projects',      target: '/Projects',                    x: 40,  y: 280 },
     { name: 'timeline.html', target: '/Pages/timeline.html',         x: 40,  y: 360 },
-    { name: 'Contact',       target: '/Applications/Contact.app',    x: 40,  y: 440 },
+    { name: 'Contact',       target: '/Contact',                     x: 40,  y: 440 },
     { name: 'Tamagotchi',    target: '/Applications/Tamagotchi.app', x: 40,  y: 520 },
     { name: 'Trash',         target: '/User/Trash',                  x: 40,  y: 600 },
   ];

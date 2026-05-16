@@ -11,7 +11,7 @@
 import { showWindowGroup, hideWindowGroup, onBeforeClose } from '../../window-actions.js';
 import { mountApp } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
-import { read as vfsRead, write as vfsWrite } from '../../vfs/index.js';
+import { read as vfsRead, write as vfsWrite, subscribe as vfsSubscribe } from '../../vfs/index.js';
 
 const DEFAULT_PATH = '/Home/Documents/Notes/Scratch.txt';
 const SAVE_DEBOUNCE_MS = 400;
@@ -117,6 +117,25 @@ onBeforeClose((win) => {
 // Save every open note on page hide.
 window.addEventListener('pagehide', () => {
   for (const entry of noteWindows.values()) flushSave(entry);
+});
+
+// Follow the file when it's renamed/moved elsewhere — re-key the map
+// to the new path and update the window's title attribute + titlebar
+// label so the next save lands at the new location.
+vfsSubscribe('/', (evt) => {
+  if (evt.kind !== 'move' || !evt.from || !evt.to) return;
+  const entry = noteWindows.get(evt.from);
+  if (!entry) return;
+  noteWindows.delete(evt.from);
+  entry.path = evt.to;
+  noteWindows.set(evt.to, entry);
+  if (entry.win) {
+    entry.win.setAttribute('title', evt.to);
+    const newLabel = pathLabel(evt.to).toUpperCase();
+    entry.win.setAttribute('label', newLabel);
+    const titleEl = entry.win.querySelector('.cb-title');
+    if (titleEl?.firstChild) titleEl.firstChild.nodeValue = newLabel;
+  }
 });
 
 // File-opener entry point. Called by file-opener.js when a `doc` type

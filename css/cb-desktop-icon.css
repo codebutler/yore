@@ -38,6 +38,18 @@ cb-desktop-icon.drop-target {
   background: rgb(var(--c-accent) / 0.28);
   outline: 1px dashed rgb(var(--c-accent) / 0.8);
 }
+
+/* Drag-select marquee. Lives at document.body, position: fixed at the
+   viewport coords from clientX/Y. pointer-events:none so it doesn't
+   interfere with the underlying pointermove flow. Shared by the
+   desktop and any other icon grid that wires wireMarquee(). */
+.cb-marquee {
+  position: fixed;
+  z-index: 10000;
+  pointer-events: none;
+  border: 1px dashed rgb(var(--c-accent) / 0.7);
+  background: rgb(var(--c-accent) / 0.12);
+}
 cb-desktop-icon.selected {
   background: rgb(var(--c-accent) / 0.18);
   outline: 1px dashed rgb(var(--c-accent) / 0.55);

@@ -123,8 +123,14 @@ export async function mountApp(manifest) {
   // windows after fonts load. Post-boot mounts (Filer, lazy app
   // launches) never get that batch add — flip .visible on now if the
   // boot has already finished, otherwise leave it to the boot path.
+  // Force a reflow first so the .fade-in starting state (opacity:0,
+  // scale 0.98) is committed before .visible flips us to the end
+  // state — otherwise the synchronous class adds get coalesced and
+  // the browser skips the fade-in transition entirely. showWindowGroup
+  // does the same dance for re-shown windows.
   const contentEl = document.getElementById('content');
   if (contentEl && contentEl.classList.contains('fonts-loaded')) {
+    void win.offsetWidth;
     win.classList.add('visible');
   }
   return win;

@@ -126,10 +126,15 @@ export function subscribe(prefix, fn) {
   return () => subscribers.delete(entry);
 }
 
-function notifyChange(path) {
+// Notify subscribers of a change. `extra` (optional) is merged into the
+// event payload so callers can distinguish kinds — currently used by
+// move() to emit { kind: 'move', from, to } so editor apps can follow
+// a file when it's renamed underneath them.
+function notifyChange(path, extra) {
   for (const s of subscribers) {
     if (path.startsWith(s.prefix)) {
-      try { s.fn({ path }); } catch (e) { console.error('[vfs] subscriber:', e); }
+      try { s.fn({ path, ...(extra || {}) }); }
+      catch (e) { console.error('[vfs] subscriber:', e); }
     }
   }
 }
@@ -353,8 +358,11 @@ export async function move(srcPath, dstPath) {
   const srcSub = subPathFor(srcBackend, srcPath);
   const dstSub = subPathFor(dstBackend, dstPath);
   const result = await srcBackend.fs.move(srcSub, dstSub);
-  notifyChange(srcPath);
-  notifyChange(dstPath);
+  // Enriched move event so editor apps can follow a file they're
+  // holding open — see Notes / Filer / Properties subscribers.
+  const moveEvt = { kind: 'move', from: srcPath, to: dstPath };
+  notifyChange(srcPath, moveEvt);
+  notifyChange(dstPath, moveEvt);
   return reshape(dstBackend, [result])[0];
 }
 

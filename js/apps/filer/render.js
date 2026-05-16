@@ -5,7 +5,7 @@ import { list as vfsList, stat as vfsStat } from '../../vfs/index.js';
 import { openIconMenu, openFolderMenu } from '../../icon-menu.js';
 import { iconForType } from '../../app-registry.js';
 import { paintGlyph } from '../../icon-glyph.js';
-import { wireTileBehaviors, wireGridDeselect } from '../../icon-tile.js';
+import { wireTileBehaviors, wireGridDeselect, wireMarquee } from '../../icon-tile.js';
 
 export async function renderFiler(path, navigate) {
   const root = document.createElement('div');
@@ -71,6 +71,14 @@ export async function renderFiler(path, navigate) {
   // Click on bare grid area deselects any selected tile (matches the
   // desktop behavior).
   wireGridDeselect(grid, '.cb-filer-tile');
+
+  // Drag-to-select on the grid. Skip when the pointerdown landed on a
+  // tile (tile owns it) — the marquee starts only on the empty area.
+  wireMarquee({
+    trigger: grid,
+    getTiles: () => [...grid.querySelectorAll('.cb-filer-tile:not(.cb-filer-hide)')],
+    shouldStart: (e) => !(e.target.closest && e.target.closest('.cb-filer-tile')),
+  });
 
   // Right-click on empty grid area → folder menu (New, Refresh).
   // Skip if it landed on a tile (tile's own handler runs).

@@ -8,6 +8,8 @@ import { subscribe as vfsSubscribe, stat as vfsStat, moveToTrash } from '../../v
 import { activateWindow } from '../../window-manager/index.js';
 import { showWindowGroup } from '../../window-actions.js';
 import { openEntry as openFileEntry } from '../../file-opener.js';
+import { arrowKeyTileNav } from '../../icon-tile.js';
+import { isTextInput } from '../../keyboard.js';
 import { renderFiler } from './render.js';
 
 function normalizePath(p) {
@@ -69,6 +71,17 @@ export async function openFiler(path = '/') {
 
   await refresh(win, path);
 
+  // Arrow keys move the selection through this window's grid. The
+  // handler is set once per window; it queries the tiles fresh each
+  // invocation so it picks up post-refresh DOM.
+  const navHandler = arrowKeyTileNav({
+    getTiles: () => [...win.querySelectorAll('.cb-filer-tile:not(.cb-filer-hide)')],
+  });
+  win.setKeyHandler((e) => {
+    if (isTextInput(e)) return false;
+    return navHandler(e);
+  });
+
   // React to VFS changes that touch the visible folder OR any ancestor.
   // If the current folder has been moved/renamed/trashed/deleted out
   // from under the window, walk up to the nearest still-existing
@@ -76,6 +89,21 @@ export async function openFiler(path = '/') {
   const nav = buildNav(win);
   const unsub = vfsSubscribe('/', async (evt) => {
     const current = win._filerCurrentPath;
+    // If the current folder (or any ancestor) was renamed/moved,
+    // follow it to the new path — no need to walk up to a parent.
+    if (evt.kind === 'move' && evt.from && evt.to) {
+      if (current === evt.from || current.startsWith(evt.from + '/')) {
+        const next = evt.to + current.slice(evt.from.length);
+        // Rewrite history entries that referenced the old path so
+        // Back/Forward stay coherent.
+        win._filerHistory = win._filerHistory.map((h) =>
+          (h === evt.from || h.startsWith(evt.from + '/'))
+            ? evt.to + h.slice(evt.from.length)
+            : h);
+        nav(next, { replace: true });
+        return;
+      }
+    }
     if (!evt.path.startsWith(current) && !current.startsWith(evt.path)) return;
     const recovered = await recoverIfMissing(win, nav);
     if (!recovered) refresh(win, current);

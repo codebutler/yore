@@ -25,7 +25,8 @@ import { openEntry as openFileEntry } from '../file-opener.js';
 import { iconForType } from '../app-registry.js';
 import { paintGlyph } from '../icon-glyph.js';
 import { wireDrag } from './icon-drag.js';
-import { wireTileBehaviors, wireGridDeselect } from '../icon-tile.js';
+import { wireTileBehaviors, wireGridDeselect, wireMarquee, arrowKeyTileNav } from '../icon-tile.js';
+import { pushHandler, isTextInput } from '../keyboard.js';
 import { restoreWallpaper } from './wallpaper.js';
 import { openIconMenu } from '../icon-menu.js';
 import { openContextMenu } from '../context-menu.js';
@@ -298,6 +299,29 @@ export async function initDesktop() {
     if (!desktopEl) return;
     if (e.target.closest && e.target.closest('cb-desktop-icon')) return;
     desktopEl.querySelectorAll('cb-desktop-icon.selected').forEach((el) => el.classList.remove('selected'));
+  });
+
+  // Drag-to-select on the bare desktop. Skip if pointerdown landed on
+  // anything that owns the cursor — windows, menus, the taskbar, etc.
+  const DESKTOP_SKIP = 'cb-window, cb-taskbar, cb-start-menu, .cb-start-submenu, ' +
+    '.cb-context-menu, .cb-dialog, .cb-volume-flyout, cb-desktop-icon';
+  wireMarquee({
+    trigger: document,
+    getTiles: () => [...document.querySelectorAll('cb-desktop-icon')],
+    shouldStart: (e) => !(e.target.closest && e.target.closest(DESKTOP_SKIP)),
+  });
+
+  // Arrow keys move the selection between desktop icons — but only
+  // when no window is active (otherwise the active app owns arrows)
+  // and no text input is focused. Low-priority pushHandler so app-
+  // level handlers preempt.
+  const navHandler = arrowKeyTileNav({
+    getTiles: () => [...document.querySelectorAll('cb-desktop-icon')],
+  });
+  pushHandler('desktop-icons', (e) => {
+    if (document.querySelector('cb-window.active')) return false;
+    if (isTextInput(e)) return false;
+    return navHandler(e);
   });
   vfsSubscribe('/Home/Desktop', rerender);
   // Trash glyph + drop-target hit-testing depend on /Home/Trash contents.

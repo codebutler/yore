@@ -1,7 +1,13 @@
 // Properties window — small cb-window showing a label/value table of an
 // entry's metadata. Replaces the old browser alert.
+//
+// Self-updating: the window subscribes to VFS changes and re-renders
+// its body when its entry is moved or its underlying record changes.
+// If the entry is deleted entirely, the window closes itself.
 
 import { mountApp } from './app-mount.js';
+import { stat as vfsStat, subscribe as vfsSubscribe } from './vfs/index.js';
+import { closeWindow } from './window-actions.js';
 
 function row(label, value) {
   const r = document.createElement('div');
@@ -53,16 +59,66 @@ function buildBody(entry) {
   return root;
 }
 
+function repaint(win, entry) {
+  const body = win.querySelector('cb-body');
+  if (!body) return;
+  while (body.firstChild) body.removeChild(body.firstChild);
+  body.appendChild(buildBody(entry));
+  // Title label reflects the entry's current name.
+  const label = (entry.label || entry.name || 'Info').toUpperCase();
+  win.setAttribute('label', label);
+  const titleEl = win.querySelector('.cb-title');
+  if (titleEl?.firstChild) titleEl.firstChild.nodeValue = label;
+}
+
 export async function showProperties(entry) {
+  // Track the entry by its current path; renames remap this.
+  let currentPath = entry.path;
+  let currentEntry = entry;
+
   const win = await mountApp({
     app: 'info',
     title: 'Info',
     noMaximize: true,
     minWidth: 240,
     minHeight: 200,
-    body: () => buildBody(entry),
+    body: () => buildBody(currentEntry),
   });
   if (!win.style.width)  win.style.width  = '320px';
   if (!win.style.height) win.style.height = '240px';
   if (typeof win.applyHeight === 'function') win.applyHeight(240);
+
+  // Re-fetch + repaint when the watched entry changes underneath us.
+  async function refetchAndRepaint() {
+    const fresh = await vfsStat(currentPath).catch(() => null);
+    if (!fresh) {
+      // Entry was deleted/trashed — close the window.
+      closeWindow(win);
+      return;
+    }
+    currentEntry = fresh;
+    repaint(win, fresh);
+  }
+
+  const unsub = vfsSubscribe('/', (evt) => {
+    // Follow renames: re-key against the new path and refresh.
+    if (evt.kind === 'move' && evt.from && evt.to) {
+      if (currentPath === evt.from || currentPath.startsWith(evt.from + '/')) {
+        currentPath = evt.to + currentPath.slice(evt.from.length);
+        refetchAndRepaint();
+        return;
+      }
+    }
+    if (!evt.path.startsWith(currentPath) && !currentPath.startsWith(evt.path)) return;
+    refetchAndRepaint();
+  });
+
+  // Clean up the subscriber when the window leaves the DOM.
+  const obs = new MutationObserver(() => {
+    if (!document.body.contains(win)) {
+      unsub();
+      obs.disconnect();
+    }
+  });
+  obs.observe(document.body, { childList: true, subtree: true });
 }

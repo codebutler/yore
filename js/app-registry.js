@@ -258,6 +258,16 @@ export const APPS = {
     stop:  (m) => m.stopTuring(),
     isActive: (m) => m.isTuringActive(),
   },
+  walls: {
+    label: 'Walls',
+    kind: 'game',
+    category: 'wallpaper',
+    icon: 'px-shield',
+    module: () => import('./apps/walls/index.js'),
+    start: (m) => m.startWalls(),
+    stop:  (m) => m.stopWalls(),
+    isActive: (m) => m.isWallsActive(),
+  },
 
   // ── Wallpapers (ambient full-screen visual) ──────────────────────────
   matrix: {

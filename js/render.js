@@ -175,7 +175,7 @@ function timelineCardIcon(item) {
 
 function timelineItemEl(item) {
   const isPost = item.kind === 'post';
-  const classes = ['timeline-item', 'card'];
+  const classes = ['timeline-item'];
   if (isPost) classes.push('post');
   if (item.hidden) classes.push('hidden-by-default');
 

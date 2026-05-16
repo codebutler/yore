@@ -6,6 +6,7 @@
 import { reserveStrut } from '../window-manager/index.js';
 import { flushPending as flushTray } from './tray.js';
 import { initClock } from './clock.js';
+import { initVolume } from './volume.js';
 import { initTaskButtons } from './task-buttons.js';
 import { initStartMenu } from './start-menu.js';
 import { initTaskbarContextMenu } from './context-menu.js';
@@ -39,6 +40,7 @@ export function initTaskbar() {
 
   initTaskButtons();
   initClock();
+  initVolume();
   initStartMenu();
   initTaskbarContextMenu();
   flushTray();

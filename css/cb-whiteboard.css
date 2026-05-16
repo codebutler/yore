@@ -194,6 +194,13 @@
      the pencil and shape preview both originate from the same element. */
   z-index: 2;
 }
+.whiteboard-canvas-cursors {
+  background: transparent;
+  z-index: 3;
+  /* Cursors must NOT swallow pointer events — drawing happens on the
+     preview layer underneath. */
+  pointer-events: none;
+}
 
 .whiteboard-status {
   flex: 0 0 auto;

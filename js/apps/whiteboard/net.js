@@ -58,6 +58,7 @@ export async function joinBoard(slug) {
 
   const [sendStroke,    recvStroke]    = room.makeAction('stroke');
   const [sendPresence,  recvPresence]  = room.makeAction('presence');
+  const [sendCursor,    recvCursor]    = room.makeAction('cursor');
   const [sendBackfillReq,  recvBackfillReq]  = room.makeAction('bfReq');
   const [sendBackfillResp, recvBackfillResp] = room.makeAction('bfResp');
 
@@ -67,6 +68,7 @@ export async function joinBoard(slug) {
     actions: {
       sendStroke, recvStroke,
       sendPresence, recvPresence,
+      sendCursor, recvCursor,
       sendBackfillReq, recvBackfillReq,
       sendBackfillResp, recvBackfillResp,
     },

@@ -40,7 +40,26 @@ const state = {
   lastX: 0, lastY: 0,
   unsub: null,
   boardSlug: null,
+  // Other peers' last-seen cursor positions. Keyed by pubkey; an entry
+  // is dropped if no update arrives for CURSOR_STALE_MS so we don't
+  // leave ghosts behind when someone goes idle or disconnects.
+  cursors: new Map(), // pubkey → { x, y, name, ts }
+  lastCursorSentAt: 0,
 };
+
+// Throttle cursor pulses to one every ~50ms. Roughly 20fps — smooth
+// enough for live cursors, light enough to not flood Trystero on dense
+// pointermove streams (mice can fire hundreds per second).
+const CURSOR_THROTTLE_MS = 50;
+const CURSOR_STALE_MS = 4000;
+const CURSOR_COLORS = ['#e91e63', '#3f51b5', '#00bcd4', '#ff9800', '#9c27b0', '#4caf50', '#795548'];
+function cursorColorFor(pubkey) {
+  // Hash the pubkey down to a CURSOR_COLORS index so the same user gets
+  // the same color from session to session.
+  let h = 0;
+  for (let i = 0; i < pubkey.length; i++) h = (h * 31 + pubkey.charCodeAt(i)) | 0;
+  return CURSOR_COLORS[Math.abs(h) % CURSOR_COLORS.length];
+}
 
 let win = null;
 
@@ -59,14 +78,17 @@ function ensureMounted() {
 export async function showWhiteboard() {
   await ensureMounted();
   showWindowGroup(win);
+  startCursorLoop();
   // Auto-join the default board on first open if we're not already in one.
   if (!getCurrent()) await switchTo(DEFAULT_BOARD);
 }
 
 export async function hideWhiteboard() {
   if (win) hideWindowGroup(win);
-  // Stay joined while hidden — minimizing != leaving. Active strokes
-  // from other peers keep updating the canvas in the background.
+  // Cursors only matter while the window is visible — pause the rAF
+  // loop on hide. Strokes still arrive and paint into the base canvas
+  // in the background.
+  stopCursorLoop();
 }
 
 // ── Board switching ─────────────────────────────────────────────────
@@ -124,6 +146,17 @@ function wireBoardActions() {
     emit('members');
   });
 
+  a.recvCursor((c) => {
+    if (!c || !c.pubkey) return;
+    const me = currentIdentity();
+    if (me && c.pubkey === me.signingPubkey) return; // ignore echo
+    state.cursors.set(c.pubkey, {
+      x: c.x | 0, y: c.y | 0,
+      name: c.screenName || '',
+      ts: Date.now(),
+    });
+  });
+
   a.recvBackfillReq(async (req, peerId) => {
     // Reply with the last STROKE_BUFFER_CAP strokes we've witnessed.
     if (!board.strokes.length) return;
@@ -176,6 +209,78 @@ async function requestBackfill() {
       ts: Date.now(),
     });
   } catch (e) { console.warn('[Whiteboard] backfill req failed', e); }
+}
+
+// Send our pointer position to the room — but no more often than every
+// CURSOR_THROTTLE_MS so we don't flood Trystero with hundreds of
+// pointermoves per second.
+function maybeSendCursor(x, y) {
+  const now = Date.now();
+  if (now - state.lastCursorSentAt < CURSOR_THROTTLE_MS) return;
+  const board = getCurrent();
+  if (!board) return;
+  const id = currentIdentity();
+  if (!id) return;
+  state.lastCursorSentAt = now;
+  // Best-effort, unsigned — cursors are lossy by nature; a dropped
+  // packet just shows a slightly stale dot for one tick.
+  try {
+    board.actions.sendCursor({
+      pubkey: id.signingPubkey,
+      screenName: id.screenName,
+      x: x | 0, y: y | 0,
+    });
+  } catch (e) { /* ignore */ }
+}
+
+// rAF loop redrawing the cursor overlay layer. Owns ONLY the cursors —
+// the base + preview canvases are untouched. Stale entries (no update
+// in CURSOR_STALE_MS) drop out so a peer who disconnects doesn't leave
+// a frozen marker on the canvas.
+let cursorRafId = null;
+function startCursorLoop() {
+  if (cursorRafId) return;
+  const tick = () => {
+    cursorRafId = requestAnimationFrame(tick);
+    renderCursors();
+  };
+  cursorRafId = requestAnimationFrame(tick);
+}
+function stopCursorLoop() {
+  if (cursorRafId) cancelAnimationFrame(cursorRafId);
+  cursorRafId = null;
+}
+
+function renderCursors() {
+  const canvas = state.cursorLayer;
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const now = Date.now();
+  for (const [pubkey, c] of state.cursors) {
+    if (now - c.ts > CURSOR_STALE_MS) {
+      state.cursors.delete(pubkey);
+      continue;
+    }
+    const color = cursorColorFor(pubkey);
+    // Tiny arrow at (x,y) + name label tucked to the lower-right.
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(c.x, c.y);
+    ctx.lineTo(c.x + 10, c.y + 4);
+    ctx.lineTo(c.x + 4, c.y + 10);
+    ctx.closePath();
+    ctx.fill();
+    if (c.name) {
+      ctx.font = '11px VT323, monospace';
+      ctx.textBaseline = 'top';
+      const w = ctx.measureText(c.name).width + 6;
+      ctx.fillStyle = color;
+      ctx.fillRect(c.x + 10, c.y + 10, w, 14);
+      ctx.fillStyle = 'white';
+      ctx.fillText(c.name, c.x + 13, c.y + 12);
+    }
+  }
 }
 
 // ── Drawing — local + broadcast on commit ───────────────────────────
@@ -241,6 +346,7 @@ function onPointerDown(e) {
 function onPointerMove(e) {
   const { x, y } = px(e);
   setStatus(`${toolLabel()} · ${x},${y}`);
+  maybeSendCursor(x, y);
   if (!state.drawing || !state.draft) return;
   const draft = state.draft;
 
@@ -392,8 +498,10 @@ export async function init() {
   state.baseCtx = state.base.getContext('2d');
   state.preview = win.querySelector('#whiteboard-preview');
   state.previewCtx = state.preview.getContext('2d');
+  state.cursorLayer = win.querySelector('#whiteboard-cursors');
   state.baseCtx.imageSmoothingEnabled = false;
   state.previewCtx.imageSmoothingEnabled = false;
+  state.cursorLayer.getContext('2d').imageSmoothingEnabled = false;
   state.baseCtx.fillStyle = '#ffffff';
   state.baseCtx.fillRect(0, 0, state.base.width, state.base.height);
 

@@ -21,7 +21,7 @@ import {
   joinBoard, leaveBoard, getCurrent, onBoardEvent, emit, getMembers,
   recordStroke, STROKE_BUFFER_CAP,
 } from './net.js';
-import { loadOrCreate as loadIdentity, current as currentIdentity } from '../chat/identity.js';
+import { loadOrCreate as loadIdentity, current as currentIdentity } from '../../identity.js';
 
 const DEFAULT_BOARD = 'main';
 

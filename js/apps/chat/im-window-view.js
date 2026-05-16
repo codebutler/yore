@@ -5,7 +5,7 @@
 import { mountApp } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../dock.js';
 import { loadTemplate } from '../../template-loader.js';
-import { current as currentIdentity } from './identity.js';
+import { current as currentIdentity } from '../../identity.js';
 import { getLobbyActions, sign, newMsgId } from './net.js';
 import { findPeerByPubkey, getRecord, onChange as onPresenceChange, getRoster } from './presence.js';
 import { addMessage, updateMessage, messagesFor } from './storage.js';

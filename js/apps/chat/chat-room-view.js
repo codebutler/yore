@@ -5,7 +5,7 @@
 import { mountApp } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup, onBeforeMinimize } from '../../dock.js';
 import { loadTemplate } from '../../template-loader.js';
-import { current as currentIdentity } from './identity.js';
+import { current as currentIdentity } from '../../identity.js';
 import { messagesFor } from './storage.js';
 import {
   joinRoom, leaveRoom, onRoomEvent, roomMembers, roomTopic, roomMeta,

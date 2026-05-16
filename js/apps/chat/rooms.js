@@ -4,7 +4,7 @@
 // password (for private rooms), and an event bus for the view layer.
 
 import { joinChatRoom, leaveChatRoom, sign, verify, newMsgId, getJoinedRoom } from './net.js';
-import { current as currentIdentity } from './identity.js';
+import { current as currentIdentity } from '../../identity.js';
 import { addMessage, messagesFor, getRoomMeta, setRoomMeta } from './storage.js';
 import { passwordKey, encryptWithKey, decryptWithKey } from './protocol.js';
 import { CURATED_ROOMS, isCurated, curatedOwner } from './curated-rooms.js';

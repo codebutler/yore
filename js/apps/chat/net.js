@@ -1,7 +1,7 @@
 // Trystero wiring. Lobby room + per-chat-room joins, action setup, and
 // the sign-on connectivity pre-checks (relay subscription, WebRTC STUN).
 
-import { current as currentIdentity, loadOrCreate as loadIdentity } from './identity.js';
+import { current as currentIdentity, loadOrCreate as loadIdentity } from '../../identity.js';
 import { sign, verify, newMsgId } from './protocol.js';
 import { log, dbg, warn, payloadSize } from './debug.js';
 

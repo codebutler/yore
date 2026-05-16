@@ -5,7 +5,7 @@
 import { recordWarning, warningsFor } from './storage.js';
 import { sign, verify } from './protocol.js';
 import { getLobbyActions } from './net.js';
-import { current as currentIdentity } from './identity.js';
+import { current as currentIdentity } from '../../identity.js';
 
 const HOUR = 3_600_000;
 const DECAY_HOURS = 10;

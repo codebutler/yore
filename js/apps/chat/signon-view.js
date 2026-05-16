@@ -5,7 +5,7 @@
 import { mountApp } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../dock.js';
 import { loadTemplate } from '../../template-loader.js';
-import { loadOrCreate as loadIdentity, setScreenName } from './identity.js';
+import { loadOrCreate as loadIdentity, setScreenName } from '../../identity.js';
 import { signOn as netSignOn } from './net.js';
 
 let win = null;

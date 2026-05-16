@@ -12,7 +12,7 @@ import * as prefs from './prefs-view.js';
 import * as invite from './invite-view.js';
 import * as getinfo from './getinfo-view.js';
 
-import { loadOrCreate as loadIdentity, current as currentIdentity } from './identity.js';
+import { loadOrCreate as loadIdentity, current as currentIdentity } from '../../identity.js';
 import {
   getLobby, getLobbyActions, signOff as netSignOff, sign, newMsgId,
 } from './net.js';

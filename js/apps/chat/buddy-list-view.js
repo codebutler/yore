@@ -5,7 +5,7 @@
 import { mountApp } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../dock.js';
 import { loadTemplate } from '../../template-loader.js';
-import { current as currentIdentity, setPref } from './identity.js';
+import { current as currentIdentity, setPref } from '../../identity.js';
 import { getRoster, getStatus, setStatus, onChange as onPresenceChange, getRecord } from './presence.js';
 import { identiconImg, identiconSvg } from './identicon.js';
 import { allBuddies, setBuddy } from './storage.js';

@@ -4,7 +4,7 @@
 
 import { getLobbyActions } from './net.js';
 import { sign, verify } from './protocol.js';
-import { current as currentIdentity } from './identity.js';
+import { current as currentIdentity } from '../../identity.js';
 import { log, dbg, warn, shortPub } from './debug.js';
 import { doorOpen, doorSlam } from './sounds.js';
 

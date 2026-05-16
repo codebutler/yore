@@ -7,7 +7,7 @@ import { loadTemplate } from '../../template-loader.js';
 import {
   current as currentIdentity,
   setScreenName, setProfile, setPref,
-} from './identity.js';
+} from '../../identity.js';
 import { broadcastPresence } from './presence.js';
 
 let win = null;

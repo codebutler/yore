@@ -67,9 +67,14 @@ async function openMenu() {
   menuEl.appendChild(list);
 
   const items = await buildItems('/Applications');
-  // Append static items (Lock Screen) — separator before, fixed position
-  // at the bottom of the menu.
+  // Append static items at the bottom of the menu — Settings flyout
+  // (sourced from /System/Settings) and Lock Screen.
   items.push({ separator: true });
+  items.push({
+    label: 'Settings',
+    icon: 'px-settings-cog',
+    submenuPath: '/System/Settings',
+  });
   items.push({
     label: 'Lock Screen',
     icon: 'px-lock',

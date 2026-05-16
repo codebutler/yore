@@ -7,9 +7,11 @@ import './keyboard.js';
 import './components/cb-window.js';
 import './components/cb-taskbar.js';
 import './components/cb-start-menu.js';
+import './components/cb-desktop.js';
 import { renderAll } from './render.js';
 import { initWindows } from './windows.js';
 import { initTaskbar } from './taskbar/index.js';
+import { initDesktop } from './desktop/index.js';
 import { initTimeline } from './apps/timeline/index.js';
 import { initBackendMenu } from './apps/player/menu.js';
 import { initDesktopMenu } from './desktop-menu.js';
@@ -63,6 +65,7 @@ window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () 
 });
 
 initWindows();
+initDesktop();
 initTimeline();
 initBackendMenu();
 initDesktopMenu();

@@ -1,0 +1,98 @@
+/* Desktop icons: positioned absolutely inside <cb-desktop>, drag to
+   reposition (icon-drag.js), double-click to open. */
+
+cb-desktop {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-desktop);
+  pointer-events: none;
+}
+body.saver-active cb-desktop { display: none; }
+
+cb-desktop-icon {
+  position: absolute;
+  width: 72px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  cursor: pointer;
+  user-select: none;
+  pointer-events: auto;
+  color: rgb(var(--c-fg) / 0.85);
+  font-family: 'VT323', monospace;
+  font-size: 13px;
+  letter-spacing: 0.03em;
+}
+cb-desktop-icon.dragging {
+  opacity: 0.7;
+  cursor: grabbing;
+}
+cb-desktop-icon.selected {
+  background: rgb(var(--c-accent) / 0.18);
+  outline: 1px dashed rgb(var(--c-accent) / 0.55);
+}
+
+.cb-desktop-glyph {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  color: rgb(var(--c-accent) / 0.85);
+}
+.cb-desktop-glyph .px-icon {
+  width: 28px;
+  height: 28px;
+}
+
+/* Fallback glyph: tiny window shape (same vibe as the old dock-icon
+   mini-window). */
+.cb-desktop-mini-window {
+  width: 26px;
+  height: 20px;
+  border: 1px solid rgb(var(--c-accent) / 0.55);
+  background: var(--bg-window);
+  position: relative;
+}
+.cb-desktop-mini-window::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 4px;
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.55);
+  background: repeating-linear-gradient(
+    0deg,
+    transparent 0px, transparent 1px,
+    rgb(var(--c-accent) / 0.25) 1px, rgb(var(--c-accent) / 0.25) 2px
+  );
+}
+
+.cb-desktop-name {
+  max-width: 72px;
+  text-align: center;
+  line-height: 1.1;
+  word-break: break-word;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+/* Toast (broken alias, etc.) */
+.cb-toast {
+  position: fixed;
+  bottom: 40px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--z-modal);
+  padding: 10px 14px;
+  background: var(--bg-window);
+  border: 1px solid rgb(var(--c-accent) / 0.6);
+  color: rgb(var(--c-fg) / 0.95);
+  font-family: 'VT323', monospace;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.2);
+}

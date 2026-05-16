@@ -22,7 +22,7 @@ function getTone() {
         return mod.default || mod;
       } catch (e) { lastErr = e; }
     }
-    console.warn('[Tamagotchi] Tone.js failed to load — sounds disabled.', lastErr);
+    console.warn('[Egg] Tone.js failed to load — sounds disabled.', lastErr);
     return null;
   })();
   return TonePromise;
@@ -37,7 +37,7 @@ async function ensureStarted() {
       await Tone.start();
       started = true;
     } catch (e) {
-      console.warn('[Tamagotchi] Tone.start() failed.', e);
+      console.warn('[Egg] Tone.start() failed.', e);
       return null;
     }
   }
@@ -51,7 +51,7 @@ function allowed() {
 }
 
 function gain() {
-  // Tamagotchi sounds are bleeps, intentionally a bit quieter than the
+  // Egg sounds are bleeps, intentionally a bit quieter than the
   // music player. Scale by master volume so a global mute / drag covers us.
   return -18 + 6 * getMasterVolume();
 }

@@ -1,14 +1,14 @@
-// Tamagotchi window: mounts the LCD device, wires the A/B/C buttons +
+// Egg window: mounts the LCD device, wires the A/B/C buttons +
 // keyboard, runs a per-window rAF loop for sprite animation. The sim and
 // alerts run independently from the window — they start at eager-mount
 // time so the pet keeps decaying / beeping whether or not the window is
 // open.
 //
 // Two paths can show/hide the window:
-//   1. Start menu / desktop alias → launchApp → show/hideTamagotchi.
+//   1. Start menu / desktop alias → launchApp → show/hideEgg.
 //   2. Task button click → window-actions restore/minimize → toggles
 //      the .minimized class directly, no app code called.
-//   3. Tray icon click → showTamagotchi() (handler registered below).
+//   3. Tray icon click → showEgg() (handler registered below).
 // The MutationObserver on cb-window's class attribute covers (2) so the
 // render loop starts/stops correctly across all three paths.
 
@@ -28,25 +28,25 @@ let win = null;
 let canvas = null;
 let mountPromise = null;
 
-export function isTamagotchiVisible() {
+export function isEggVisible() {
   return !!(win && !win.classList.contains('minimized'));
 }
 
 export function ensureMounted() {
-  if (!mountPromise) mountPromise = initTamagotchi();
+  if (!mountPromise) mountPromise = initEgg();
   return mountPromise;
 }
 
-export async function showTamagotchi() {
+export async function showEgg() {
   await ensureMounted();
   showWindowGroup(win);
-  // MutationObserver in initTamagotchi will start the render loop when
-  // the .minimized class flips, but the observer hasn't fired yet — call
+  // MutationObserver in initEgg will start the render loop when the
+  // .minimized class flips, but the observer hasn't fired yet — call
   // runTickNow here so the state is fresh before the first paint.
   runTickNow();
 }
 
-export function hideTamagotchi() {
+export function hideEgg() {
   if (win) hideWindowGroup(win);
 }
 
@@ -68,15 +68,15 @@ function onKey(e) {
   return false;
 }
 
-export async function initTamagotchi() {
+export async function initEgg() {
   win = await mountApp({
-    title: 'Tamagotchi',
+    title: 'Egg',
     minimized: true,
     noResize: true,
     noMaximize: true,
     noTaskButton: true,  // tray-only — minimize FLIPs to the tray icon
-    trayId: 'tamagotchi',
-    body: () => loadTemplate('templates/tamagotchi.html', 'tpl-tamagotchi'),
+    trayId: 'egg',
+    body: () => loadTemplate('templates/egg.html', 'tpl-egg'),
   });
 
   canvas = win.querySelector('#tama-lcd');
@@ -94,22 +94,22 @@ export async function initTamagotchi() {
   // open if hidden/minimized, minimize if currently visible. Mirrors
   // task-button click semantics for an app that has no task button.
   addTray({
-    id: 'tamagotchi',
-    label: 'Tamagotchi',
+    id: 'egg',
+    label: 'Egg',
     icon: 'px-bug',
     onClick: async () => {
       const { minimizeWindow, restoreWindow } = await import('../../window-actions.js');
-      if (!win) { showTamagotchi(); return; }
+      if (!win) { showEgg(); return; }
       const minimized = win.classList.contains('minimized');
       const closed = !!win.dataset.closed;
       const active = win.classList.contains('active');
       if (closed || minimized) {
-        if (closed) showTamagotchi();
+        if (closed) showEgg();
         else restoreWindow(win);
       } else if (active) {
         minimizeWindow(win);
       } else {
-        showTamagotchi();
+        showEgg();
       }
     },
   });
@@ -126,9 +126,9 @@ export async function initTamagotchi() {
   // `minimized` class; this observer is the single source of truth that
   // converts those class changes into render-loop state.
   const obs = new MutationObserver(() => {
-    if (isTamagotchiVisible()) startRenderLoop(canvas);
+    if (isEggVisible()) startRenderLoop(canvas);
     else stopRenderLoop();
   });
   obs.observe(win, { attributes: true, attributeFilter: ['class'] });
-  if (isTamagotchiVisible()) startRenderLoop(canvas);
+  if (isEggVisible()) startRenderLoop(canvas);
 }

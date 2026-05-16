@@ -1,6 +1,6 @@
 // System-tray attention + tab-title decoration. Sits on top of state
 // changes from sim.js and gives the user signals when their pet wants
-// attention while the Tamagotchi window is closed/minimized or the tab
+// attention while the Egg window is closed/minimized or the tab
 // is unfocused.
 //
 // Three surfaces:
@@ -37,9 +37,9 @@ function applyAlerts() {
   const attention = !!(s && s.attention);
 
   // 1. Tray icon attention pulse — only when the window is not visible.
-  const tamaWin = document.querySelector('cb-window[title="Tamagotchi"]');
-  const windowVisible = tamaWin && !tamaWin.classList.contains('minimized') && !tamaWin.dataset.closed;
-  updateTray('tamagotchi', { attention: attention && !windowVisible });
+  const eggWin = document.querySelector('cb-window[title="Egg"]');
+  const windowVisible = eggWin && !eggWin.classList.contains('minimized') && !eggWin.dataset.closed;
+  updateTray('egg', { attention: attention && !windowVisible });
 
   // 2. Tab title — only when the tab is hidden.
   if (originalTitle == null) originalTitle = document.title.replace(TITLE_PREFIX, '');

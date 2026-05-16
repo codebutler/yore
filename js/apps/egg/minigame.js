@@ -1,4 +1,4 @@
-// Mini-game: classic Tamagotchi guessing game. Best of N rounds.
+// Mini-game: classic virtual-pet guessing game. Best of N rounds.
 // Each round, the pet "turns" to face left or right. The player picks a
 // direction with A (left) or C (right). Match the pet's facing to win.
 // First to (ROUNDS/2)+1 wins; winning gives happy + lowers weight.

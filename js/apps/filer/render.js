@@ -75,6 +75,9 @@ function buildTile(entry, navigate) {
   const tile = document.createElement('div');
   tile.className = 'cb-filer-tile';
   tile.dataset.path = entry.path;
+  if (entry.type === 'alias' || entry.type === 'shortcut') {
+    tile.classList.add('is-shortcut');
+  }
 
   const glyph = document.createElement('div');
   glyph.className = 'cb-filer-glyph';

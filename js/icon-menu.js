@@ -6,6 +6,7 @@
 import { openContextMenu } from './context-menu.js';
 import {
   moveToTrash as vfsMoveToTrash,
+  restoreFromTrash as vfsRestoreFromTrash,
   move as vfsMove,
   mkdir as vfsMkdir,
   write as vfsWrite,
@@ -13,6 +14,11 @@ import {
   stat as vfsStat,
 } from './vfs/index.js';
 import { showProperties } from './properties-window.js';
+
+const TRASH_PREFIX = '/Home/User/Trash/';
+function isInTrash(path) {
+  return typeof path === 'string' && path.startsWith(TRASH_PREFIX);
+}
 
 // Anything under /Home/User/** is read/write. Listing-mount entries
 // (/Applications, /System, /Music, /Work, /Contact, etc.) are
@@ -71,13 +77,17 @@ async function newNote(parentPath) {
 // passes desktop's or Filer's openEntry).
 export function openIconMenu(x, y, entry, { onOpen } = {}) {
   const writable = isWritablePath(entry.path);
+  const inTrash  = isInTrash(entry.path);
+  // Items in the trash get Restore instead of Move to Trash.
   const items = [
-    { label: 'Open',          action: () => onOpen?.(entry) },
+    { label: 'Open',     action: () => onOpen?.(entry) },
     { separator: true },
-    { label: 'Rename',        action: () => renameEntry(entry), disabled: !writable },
-    { label: 'Move to Trash', action: () => vfsMoveToTrash(entry.path), disabled: !writable },
+    { label: 'Rename',   action: () => renameEntry(entry), disabled: !writable || inTrash },
+    inTrash
+      ? { label: 'Restore',        action: () => vfsRestoreFromTrash(entry.path) }
+      : { label: 'Move to Trash',  action: () => vfsMoveToTrash(entry.path), disabled: !writable },
     { separator: true },
-    { label: 'Properties',    action: () => showProperties(entry) },
+    { label: 'Properties', action: () => showProperties(entry) },
   ];
   openContextMenu(x, y, items);
 }

@@ -43,6 +43,10 @@ async function renderIcon(entry) {
   icon.style.right = (entry.x ?? 40) + 'px';
   icon.style.top   = (entry.y ?? 40) + 'px';
   icon.title = nameOf(entry);
+  // Aliases and shortcuts get a small arrow badge in the corner.
+  if (entry.type === 'alias' || entry.type === 'shortcut') {
+    icon.classList.add('is-shortcut');
+  }
 
   const glyphWrap = document.createElement('div');
   glyphWrap.className = 'cb-desktop-glyph';

@@ -36,6 +36,7 @@ cb-desktop-icon.selected {
 }
 
 .cb-desktop-glyph {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -46,6 +47,28 @@ cb-desktop-icon.selected {
 .cb-desktop-glyph .px-icon {
   width: 28px;
   height: 28px;
+}
+
+/* Shortcut / alias arrow overlay — tiny boxed ↗ in the corner. */
+cb-desktop-icon.is-shortcut .cb-desktop-glyph::after {
+  content: '';
+  position: absolute;
+  left: -3px;
+  bottom: -3px;
+  width: 12px;
+  height: 12px;
+  background: var(--bg-window);
+  border: 1px solid rgb(var(--c-fg) / 0.7);
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' shape-rendering='crispEdges'><path d='M3 2h5v5H7V4L4 7 3 6l3-3H3z' fill='%23284870'/></svg>");
+  background-size: 10px 10px;
+  background-position: center;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+}
+@media (prefers-color-scheme: dark) {
+  cb-desktop-icon.is-shortcut .cb-desktop-glyph::after {
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' shape-rendering='crispEdges'><path d='M3 2h5v5H7V4L4 7 3 6l3-3H3z' fill='%23a0c8ff'/></svg>");
+  }
 }
 
 /* Fallback glyph: tiny window shape (same vibe as the old dock-icon

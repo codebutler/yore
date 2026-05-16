@@ -1,12 +1,15 @@
-// Tamagotchi state: shape, defaults, persistence, pub/sub.
+// Egg state: shape, defaults, persistence, pub/sub.
 //
-// One JSON blob in localStorage under cb-tama-state. Floats for the stats
-// that decay continuously (hungerF, happyF); display values are floor().
+// One JSON blob in localStorage. Floats for the stats that decay
+// continuously (hungerF, happyF); display values are floor().
 // `discipline` is hidden from the user but visible in the stats screen
 // and affects evolution branching.
 //
 // Subscribers are notified after any mutate(...) call so the render layer
 // and alerts module can react without polling.
+//
+// Storage key kept as the historical `cb-tama-state` so existing pets
+// survive the rename.
 
 import { storage } from '../../app-state.js';
 
@@ -85,7 +88,7 @@ export function subscribe(fn) {
 
 function notify() {
   for (const fn of subscribers) {
-    try { fn(current); } catch (e) { console.error('[Tamagotchi] subscriber threw:', e); }
+    try { fn(current); } catch (e) { console.error('[Egg] subscriber threw:', e); }
   }
 }
 

@@ -1,8 +1,8 @@
-/* Tamagotchi: egg-shaped LCD handheld device, fixed size.
- * The "egg" silhouette is two stacked rounded shapes: a wider top with the
+/* Egg: egg-shaped LCD handheld device, fixed size.
+ * The silhouette is two stacked rounded shapes: a wider top with the
  * LCD bezel inset, and a narrower bottom holding the three buttons. */
 
-@scope (cb-window[title="Tamagotchi"]) {
+@scope (cb-window[title="Egg"]) {
   .tama-body {
     padding: 14px 18px 18px;
     display: flex;
@@ -120,7 +120,7 @@
   }
 }
 
-/* Tray attention overlay used to live here when Tamagotchi was the
-   first app to wire up an attention dot. The dot now lives in
+/* Tray attention overlay used to live here when Egg was the first
+   app to wire up an attention dot. The dot now lives in
    cb-taskbar.css's cb-tray-icon[attention] rule; this file no longer
    owns dock-icon styling. */

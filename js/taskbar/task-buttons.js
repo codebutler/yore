@@ -24,6 +24,9 @@ import { wireContextMenuKeyboard } from '../context-menu-keyboard.js';
 let stripEl = null;
 
 function isLead(win) {
+  // Tray-only windows (e.g. Tamagotchi) opt out of task buttons —
+  // they minimize/restore to/from their tray icon instead.
+  if (win.hasAttribute('no-task-button')) return false;
   const group = win.getAttribute('group');
   return !group || win.hasAttribute('group-lead');
 }

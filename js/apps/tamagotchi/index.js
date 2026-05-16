@@ -74,6 +74,8 @@ export async function initTamagotchi() {
     minimized: true,
     noResize: true,
     noMaximize: true,
+    noTaskButton: true,  // tray-only — minimize FLIPs to the tray icon
+    trayId: 'tamagotchi',
     body: () => loadTemplate('templates/tamagotchi.html', 'tpl-tamagotchi'),
   });
 
@@ -88,13 +90,28 @@ export async function initTamagotchi() {
   // on the pet exists whether or not the user has opened the window.
   if (!hasState()) setState(newEggState(Date.now()));
 
-  // Register a persistent system-tray icon. Click brings the pet
-  // window forward (showing it if closed/minimized).
+  // Register a persistent system-tray icon. Click toggles the window —
+  // open if hidden/minimized, minimize if currently visible. Mirrors
+  // task-button click semantics for an app that has no task button.
   addTray({
     id: 'tamagotchi',
     label: 'Tamagotchi',
     icon: 'px-bug',
-    onClick: () => { showTamagotchi(); },
+    onClick: async () => {
+      const { minimizeWindow, restoreWindow } = await import('../../window-actions.js');
+      if (!win) { showTamagotchi(); return; }
+      const minimized = win.classList.contains('minimized');
+      const closed = !!win.dataset.closed;
+      const active = win.classList.contains('active');
+      if (closed || minimized) {
+        if (closed) showTamagotchi();
+        else restoreWindow(win);
+      } else if (active) {
+        minimizeWindow(win);
+      } else {
+        showTamagotchi();
+      }
+    },
   });
 
   // Bring the simulation + alerts online immediately. They run in the

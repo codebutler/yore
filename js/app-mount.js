@@ -13,6 +13,11 @@
 //   noClose       — hide the close (×) titlebar button (boolean)
 //   noMinimize    — hide the minimize (_) titlebar button (boolean)
 //   noMaximize    — hide the maximize (□) titlebar button (boolean)
+//   noTaskButton  — skip the taskbar task-button entirely (boolean).
+//                   Pair with trayId for tray-only apps whose
+//                   minimize FLIP morphs into a tray icon instead.
+//   trayId        — tray icon id this window animates toward when
+//                   minimized (used when noTaskButton is set).
 //   group         — group name (for clustered windows like the Player trio)
 //   groupLead     — mark as the lead of a group (boolean)
 //   body          — Node or () => Node — the window body. Required.
@@ -60,6 +65,8 @@ export async function mountApp(manifest) {
   setAttr(win, 'no-close', manifest.noClose);
   setAttr(win, 'no-minimize', manifest.noMinimize);
   setAttr(win, 'no-maximize', manifest.noMaximize);
+  setAttr(win, 'no-task-button', manifest.noTaskButton);
+  if (manifest.trayId) win.dataset.trayId = manifest.trayId;
   setAttr(win, 'group', manifest.group);
   setAttr(win, 'group-lead', manifest.groupLead);
 

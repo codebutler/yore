@@ -61,10 +61,18 @@ function targetIdFor(win) {
   return win.dataset.dockId || win.dataset.taskId || null;
 }
 
+// FLIP morph target for this window. Prefers the task button; falls
+// back to the tray icon for tray-only apps (Tamagotchi).
 function taskButtonFor(win) {
   const id = targetIdFor(win);
-  if (!id) return null;
-  return document.querySelector(`cb-task-button[data-target="${id}"]`);
+  if (id) {
+    const btn = document.querySelector(`cb-task-button[data-target="${id}"]`);
+    if (btn) return btn;
+  }
+  if (win.dataset.trayId) {
+    return document.querySelector(`cb-tray-icon[data-id="${win.dataset.trayId}"]`);
+  }
+  return null;
 }
 
 function getFadeEls(win) {

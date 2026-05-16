@@ -1,0 +1,120 @@
+// Build the finder body: address bar + icon grid + status footer.
+// Async because vfs.list is async.
+
+import { list as vfsList, stat as vfsStat } from '../../vfs/index.js';
+
+export async function renderFinder(path, navigate) {
+  const root = document.createElement('div');
+  root.className = 'cb-finder';
+
+  // Address bar
+  const addr = document.createElement('div');
+  addr.className = 'cb-finder-addr';
+  const upBtn = document.createElement('button');
+  upBtn.textContent = '▲ Up';
+  upBtn.disabled = path === '/';
+  upBtn.addEventListener('click', () => {
+    const parent = parentOf(path);
+    navigate(parent);
+  });
+  addr.appendChild(upBtn);
+  const addrLabel = document.createElement('span');
+  addrLabel.className = 'cb-finder-path';
+  addrLabel.textContent = path;
+  addr.appendChild(addrLabel);
+  root.appendChild(addr);
+
+  // Body grid
+  const grid = document.createElement('div');
+  grid.className = 'cb-finder-grid';
+  root.appendChild(grid);
+
+  let entries = [];
+  try {
+    entries = await vfsList(path);
+  } catch (e) {
+    const err = document.createElement('div');
+    err.className = 'cb-finder-error';
+    err.textContent = 'Cannot list ' + path + ': ' + e.message;
+    grid.appendChild(err);
+  }
+
+  // Sort: folders first, then by name.
+  entries.sort((a, b) => {
+    const af = a.type === 'folder';
+    const bf = b.type === 'folder';
+    if (af !== bf) return af ? -1 : 1;
+    return (a.label || a.name).localeCompare(b.label || b.name);
+  });
+
+  for (const entry of entries) {
+    grid.appendChild(buildTile(entry, navigate));
+  }
+
+  // Status footer
+  const status = document.createElement('div');
+  status.className = 'cb-finder-status';
+  status.textContent = entries.length + ' item' + (entries.length === 1 ? '' : 's');
+  root.appendChild(status);
+
+  return root;
+}
+
+function buildTile(entry, navigate) {
+  const tile = document.createElement('div');
+  tile.className = 'cb-finder-tile';
+  tile.dataset.path = entry.path;
+
+  const glyph = document.createElement('div');
+  glyph.className = 'cb-finder-glyph';
+  const iconClass = pickIcon(entry);
+  if (iconClass) {
+    const ico = document.createElement('span');
+    ico.className = 'px-icon ' + iconClass;
+    glyph.appendChild(ico);
+  } else {
+    const mini = document.createElement('div');
+    mini.className = 'cb-finder-mini';
+    glyph.appendChild(mini);
+  }
+  tile.appendChild(glyph);
+
+  const name = document.createElement('div');
+  name.className = 'cb-finder-name';
+  name.textContent = entry.label || entry.name;
+  tile.appendChild(name);
+
+  tile.addEventListener('click', (e) => {
+    e.stopPropagation();
+    tile.parentElement?.querySelectorAll('.cb-finder-tile.selected')
+      .forEach((el) => el.classList.remove('selected'));
+    tile.classList.add('selected');
+  });
+  tile.addEventListener('dblclick', async (e) => {
+    e.preventDefault();
+    if (entry.type === 'folder') {
+      navigate(entry.path);
+      return;
+    }
+    // Defer to the standard openEntry for non-folders. Lazy import to
+    // avoid a circular dependency with the entry-opener.
+    const { openEntry } = await import('./index.js');
+    openEntry(entry);
+  });
+
+  return tile;
+}
+
+function pickIcon(entry) {
+  if (entry.type === 'folder') return 'px-folder';
+  if (entry.icon) return entry.icon;
+  if (entry.type === 'doc') return 'px-note';
+  if (entry.type === 'music') return 'px-music';
+  return null;
+}
+
+function parentOf(path) {
+  if (path === '/') return '/';
+  const i = path.lastIndexOf('/');
+  return i <= 0 ? '/' : path.slice(0, i);
+}

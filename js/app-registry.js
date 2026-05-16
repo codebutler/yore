@@ -164,6 +164,15 @@ export const APPS = {
     hide:      (m) => m.hideBlueprint(),
     isVisible: (m) => m.isBlueprintVisible(),
   },
+  finder: {
+    label: 'Finder',
+    kind: 'app',
+    icon: 'px-folder',
+    module: () => import('./apps/finder/index.js'),
+    show:      (m) => m.showFinder(),
+    hide:      (m) => m.hideFinder(),
+    isVisible: (m) => m.isFinderVisible(),
+  },
   tamagotchi: {
     // Eager because the pet keeps ticking in the background — the window
     // mounts at boot (minimized) so the dock icon exists for attention

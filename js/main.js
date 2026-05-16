@@ -12,6 +12,10 @@ import { renderAll } from './render.js';
 import { initWindows } from './windows.js';
 import { initTaskbar } from './taskbar/index.js';
 import { initDesktop } from './desktop/index.js';
+// Side-effect import: wires the cb-open-folder document event so any
+// folder/PC double-click on the desktop opens a Finder window without
+// waiting for the lazy registry load on first launch.
+import './apps/finder/index.js';
 import { initTimeline } from './apps/timeline/index.js';
 import { initBackendMenu } from './apps/player/menu.js';
 import { initDesktopContextMenu } from './desktop/context-menu.js';

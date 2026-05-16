@@ -495,8 +495,8 @@ const STORIES = [
     title: 'Saver',
     description: 'Layout primitives used by the Saver config window. (The lock prompt + black backdrop are intentionally CRT-styled regardless of theme, so they\'re described here rather than shown live.)',
     render(section) {
-      section.appendChild(story('.saver-config-body sample', 'cb-bp-story-demo--block', (() => {
-        const body = el('div', { class: 'saver-config-body', style: 'max-width: 320px;' });
+      section.appendChild(story('.settings-screensaver-body sample', 'cb-bp-story-demo--block', (() => {
+        const body = el('div', { class: 'settings-screensaver-body', style: 'max-width: 320px;' });
         const row = el('div', { class: 'row' });
         row.appendChild(el('span', { text: 'Idle timeout' }));
         const sel = el('select');

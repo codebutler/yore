@@ -1,5 +1,5 @@
-// Start menu — reads /Applications from the VFS and renders an anchored
-// modal above the start button. Folders (e.g. /Applications/Games) become
+// Start menu — reads /Apps from the VFS and renders an anchored
+// modal above the start button. Folders (e.g. /Apps/Games) become
 // nested submenus.
 //
 // Keyboard nav uses context-menu-keyboard.js (the same helper desktop-menu
@@ -66,7 +66,7 @@ async function openMenu() {
   list.className = 'cb-start-list';
   menuEl.appendChild(list);
 
-  const items = await buildItems('/Applications');
+  const items = await buildItems('/Apps');
   // Append static items at the bottom of the menu — Settings flyout
   // (sourced from /System/Settings) and Lock Screen.
   items.push({ separator: true });

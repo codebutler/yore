@@ -12,19 +12,21 @@ import {
   write as vfsWrite,
   list as vfsList,
   stat as vfsStat,
+  isWritablePath,
 } from './vfs/index.js';
 import { showProperties } from './properties-window.js';
 
-const TRASH_PREFIX = '/Home/User/Trash/';
+const TRASH_PREFIX = '/Home/Trash/';
 function isInTrash(path) {
   return typeof path === 'string' && path.startsWith(TRASH_PREFIX);
 }
 
-// Anything under /Home/User/** is read/write. Listing-mount entries
-// (/Applications, /System, /Music, /Work, /Contact, etc.) are
-// read-only — no rename, no trash.
-function isWritablePath(path) {
-  return typeof path === 'string' && path.startsWith('/Home/User/');
+// Entry-level writability — listing-mount-served entries (pages,
+// shortcuts, apps, music) are read-only regardless of the parent path.
+// Backend-served records (folder/doc/alias) are writable.
+const WRITABLE_TYPES = new Set(['folder', 'doc', 'alias']);
+function isWritableEntry(entry) {
+  return !!entry && WRITABLE_TYPES.has(entry.type) && isWritablePath(entry.path);
 }
 
 function basename(path) {
@@ -76,7 +78,7 @@ async function newNote(parentPath) {
 // onOpen: callback that opens the entry (caller supplies — usually
 // passes desktop's or Filer's openEntry).
 export function openIconMenu(x, y, entry, { onOpen } = {}) {
-  const writable = isWritablePath(entry.path);
+  const writable = isWritableEntry(entry);
   const inTrash  = isInTrash(entry.path);
   // Items in the trash get Restore instead of Move to Trash.
   const items = [

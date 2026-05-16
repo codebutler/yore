@@ -25,7 +25,7 @@ import { init as initVFS } from './vfs/index.js';
 import { add as addTray } from './taskbar/tray.js';
 import { launchApp } from './app-registry.js';
 
-// Open the VFS first. Seeds /Home/User/Desktop on first boot. Subsequent
+// Open the VFS first. Seeds /Home/Desktop on first boot. Subsequent
 // modules (taskbar, desktop, filer) all assume the VFS is open.
 await initVFS();
 

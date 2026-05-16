@@ -84,7 +84,7 @@ export const APPS = {
   cards: {
     label: 'Cards',
     kind: 'app',          // launch semantics: windowed
-    category: 'game',     // listing placement: /Applications/Games
+    category: 'game',     // listing placement: /Apps/Games
     icon: 'px-trophy',
     module: () => import('./apps/cards/index.js'),
   },
@@ -95,12 +95,19 @@ export const APPS = {
     icon: 'px-image',
     module: () => import('./apps/paint/index.js'),
   },
-  'saver-config': {
-    label: 'Saver',
+  clock: {
+    label: 'Clock',
+    kind: 'app',
+    category: 'accessory',
+    icon: 'px-clock',
+    module: () => import('./apps/clock/index.js'),
+  },
+  'settings-screensaver': {
+    label: 'Screen Saver',
     kind: 'app',
     category: 'setting',     // lives in /System/Settings
     icon: 'px-settings-cog',
-    module: () => import('./apps/saver-config/index.js'),
+    module: () => import('./apps/settings-screensaver/index.js'),
   },
   blueprint: {
     label: 'Blueprint',
@@ -291,12 +298,12 @@ export async function mountEagerApps() {
 
 // All apps of a given kind, in declared order. Each result is
 // `{ id, label, kind, category, icon }`. Used by the VFS listing mounts
-// to populate /Applications, /Applications/Games, /System/Wallpapers,
+// to populate /Apps, /Apps/Games, /System/Wallpapers,
 // /System/Savers.
 //
 // `category` defaults to `kind` but can be overridden per entry to place
 // a windowed app in the Games folder (e.g. Cards is kind:'app' for
-// launch semantics but category:'game' so it sits in /Applications/Games).
+// launch semantics but category:'game' so it sits in /Apps/Games).
 export function appsByKind(kind) {
   const out = [];
   for (const [id, entry] of Object.entries(APPS)) {
@@ -310,8 +317,8 @@ export function appsByKind(kind) {
   return out;
 }
 
-// All apps with a given listing-category. The /Applications and
-// /Applications/Games mounts use this so entries can opt into the Games
+// All apps with a given listing-category. The /Apps and
+// /Apps/Games mounts use this so entries can opt into the Games
 // folder without changing their launch kind.
 export function appsByCategory(category) {
   const out = [];

@@ -99,7 +99,7 @@ body.saver-active #grid {
    correctly in both light and dark modes — the lock prompt above keeps
    its hard-coded CRT blue/red because it's intentionally a fake retro
    terminal regardless of theme. */
-.saver-config-body {
+.settings-screensaver-body {
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -110,14 +110,14 @@ body.saver-active #grid {
   color: rgb(var(--c-fg) / 0.9);
 }
 
-.saver-config-body .row {
+.settings-screensaver-body .row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
 
-.saver-config-body label.saver-row {
+.settings-screensaver-body label.saver-row {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -125,7 +125,7 @@ body.saver-active #grid {
   user-select: none;
 }
 
-.saver-config-body .pool {
+.settings-screensaver-body .pool {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -133,8 +133,8 @@ body.saver-active #grid {
   overflow-y: auto;
 }
 
-.saver-config-body select,
-.saver-config-body button {
+.settings-screensaver-body select,
+.settings-screensaver-body button {
   font: inherit;
   color: rgb(var(--c-fg) / 0.9);
   background: rgb(var(--c-accent) / 0.08);
@@ -143,12 +143,12 @@ body.saver-active #grid {
   cursor: pointer;
 }
 
-.saver-config-body button:hover,
-.saver-config-body select:hover {
+.settings-screensaver-body button:hover,
+.settings-screensaver-body select:hover {
   background: rgb(var(--c-accent) / 0.18);
 }
 
-.saver-config-body .empty-hint {
+.settings-screensaver-body .empty-hint {
   color: rgb(var(--c-accent) / 0.9);
   opacity: 0.85;
 }

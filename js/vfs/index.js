@@ -11,7 +11,7 @@
 // prefix and forwards every op. Listing mounts return entries at exactly
 // one path; the dispatcher rejects mutations and unions the listing
 // with auto-derived subfolders for any path that is both a mount AND
-// has sub-mounts beneath it (e.g. /Applications has /Applications/Games).
+// has sub-mounts beneath it (e.g. /Apps has /Apps/Games).
 //
 // Read-only safety: any mutation that resolves to a `list:` mount path
 // throws EROFS. Only the `fs:` backend (userFS at /User) is writable.
@@ -79,26 +79,30 @@ async function shortcutsMount(url, parentPath) {
 }
 
 const MOUNTS = [
-  // ── /Home — writable user FS + personal content ───────────────────
-  { path: '/Home/User',                  fs:   userFS },
-  // /Home/Eric is the personal home dir. Mirrors the /Home/User shape:
-  // content lives in Documents/.
-  { path: '/Home/Eric/Documents',                  list: async () => (await pagesManifest()).map((p) => pageEntry(p, '/Home/Eric/Documents')) },
-  { path: '/Home/Eric/Documents/Work',             list: () => shortcutsMount('/content/work.json',             '/Home/Eric/Documents/Work') },
-  { path: '/Home/Eric/Documents/Work/Archive',     list: () => shortcutsMount('/content/work-archive.json',     '/Home/Eric/Documents/Work/Archive') },
-  { path: '/Home/Eric/Documents/Projects',         list: () => shortcutsMount('/content/projects.json',         '/Home/Eric/Documents/Projects') },
-  { path: '/Home/Eric/Documents/Projects/Archive', list: () => shortcutsMount('/content/projects-archive.json', '/Home/Eric/Documents/Projects/Archive') },
-  { path: '/Home/Eric/Documents/Contact',          list: () => shortcutsMount('/content/contact.json',          '/Home/Eric/Documents/Contact') },
+  // ── /Home — the single user home. Backend (IDB) covers the whole
+  //     subtree; listing mounts overlay at specific points for the
+  //     read-only personal content (pages + shortcuts). The dispatcher
+  //     unions backend records with listing entries at the same path.
+  { path: '/Home',                       fs:   userFS },
+  // /Home/Documents merges writable Notes (backend folder) with
+  // read-only pages (about.md, timeline.html) and the subfolder
+  // listing mounts beneath it.
+  { path: '/Home/Documents',                  list: async () => (await pagesManifest()).map((p) => pageEntry(p, '/Home/Documents')) },
+  { path: '/Home/Documents/Work',             list: () => shortcutsMount('/content/work.json',             '/Home/Documents/Work') },
+  { path: '/Home/Documents/Work/Archive',     list: () => shortcutsMount('/content/work-archive.json',     '/Home/Documents/Work/Archive') },
+  { path: '/Home/Documents/Projects',         list: () => shortcutsMount('/content/projects.json',         '/Home/Documents/Projects') },
+  { path: '/Home/Documents/Projects/Archive', list: () => shortcutsMount('/content/projects-archive.json', '/Home/Documents/Projects/Archive') },
+  { path: '/Home/Documents/Contact',          list: () => shortcutsMount('/content/contact.json',          '/Home/Documents/Contact') },
 
-  // ── /Applications — apps split by `category` (defaults to `kind`).
+  // ── /Apps — apps split by `category` (defaults to `kind`).
   // Each category has its own folder mount. Apps default to 'app' and
-  // live at /Applications. To group, set `category` in the registry —
+  // live at /Apps. To group, set `category` in the registry —
   // see CATEGORY_PATHS in vfs/entries.js for the full list.
-  { path: '/Applications',             list: () => appsByCategory('app').map(appEntry) },
-  { path: '/Applications/Accessories', list: () => appsByCategory('accessory').map(appEntry) },
-  { path: '/Applications/Games',       list: () => appsByCategory('game').map(appEntry) },
-  { path: '/Applications/Internet',    list: () => appsByCategory('internet').map(appEntry) },
-  { path: '/Applications/Multimedia',  list: () => appsByCategory('multimedia').map(appEntry) },
+  { path: '/Apps',             list: () => appsByCategory('app').map(appEntry) },
+  { path: '/Apps/Accessories', list: () => appsByCategory('accessory').map(appEntry) },
+  { path: '/Apps/Games',       list: () => appsByCategory('game').map(appEntry) },
+  { path: '/Apps/Internet',    list: () => appsByCategory('internet').map(appEntry) },
+  { path: '/Apps/Multimedia',  list: () => appsByCategory('multimedia').map(appEntry) },
 
   // ── /System ───────────────────────────────────────────────────────
   { path: '/System/Wallpapers',  list: () => appsByCategory('wallpaper').map(wpEntry) },
@@ -111,8 +115,8 @@ const MOUNTS = [
 
 // ── Subscriptions ────────────────────────────────────────────────────
 // Callers subscribe to a path prefix; mutations under that prefix call
-// the listener. Used by desktop icons (/Home/User/Desktop), Filer windows
-// (current folder), trash-icon glyph (/Home/User/Trash), etc.
+// the listener. Used by desktop icons (/Home/Desktop), Filer windows
+// (current folder), trash-icon glyph (/Home/Trash), etc.
 
 const subscribers = new Set();
 
@@ -229,17 +233,24 @@ function subPathFor(backend, path) {
 export async function list(path) {
   path = normalize(path);
   const backend = backendFor(path);
+  const listing = listingFor(path);
+  let items = [];
+  // Backend contributions first — backend records win on name collision
+  // (a user-created note shadows a same-named listing entry).
   if (backend) {
     const sub = subPathFor(backend, path);
-    const own = reshape(backend, await backend.fs.list(sub));
-    return mergeDerived(path, own);
+    items = reshape(backend, await backend.fs.list(sub));
   }
-  const listing = listingFor(path);
+  // Overlay any listing-mount entries at this same path.
   if (listing) {
     const own = await listing.list();
-    return mergeDerived(path, own);
+    const seen = new Set(items.map((e) => e.name));
+    items = items.concat(own.filter((e) => !seen.has(e.name)));
   }
-  return derivedFolders(path);
+  // If nothing matched, treat path as an intermediate folder synthesized
+  // from sub-mount prefixes.
+  if (!backend && !listing) return derivedFolders(path);
+  return mergeDerived(path, items);
 }
 
 export async function stat(path) {
@@ -247,12 +258,15 @@ export async function stat(path) {
   if (path === '/') {
     return { type: 'folder', name: '', path: '/' };
   }
+  // Backend first; fall through to listing-mount overlays when the
+  // backend doesn't know about this path (e.g. /Home/Documents/Work
+  // exists as a listing mount even though /Home backend has no folder
+  // record for it).
   const backend = backendFor(path);
   if (backend) {
     const sub = subPathFor(backend, path);
     const rec = await backend.fs.stat(sub);
-    if (!rec) return null;
-    return reshape(backend, [rec])[0];
+    if (rec) return reshape(backend, [rec])[0];
   }
   // Exact listing mount?
   const listing = listingFor(path);
@@ -271,6 +285,14 @@ export async function stat(path) {
     return { type: 'folder', name: basename(path), path };
   }
   return null;
+}
+
+// True iff `path` can be written to (i.e. some backend mount covers it).
+// Listing-mount-only paths (and intermediate synthetic folders) return
+// false. Used by context menus to decide whether to show Rename / Move
+// to Trash / New Folder / New Note.
+export function isWritablePath(path) {
+  return !!backendFor(normalize(path));
 }
 
 export async function read(path) {
@@ -365,10 +387,10 @@ export async function resolveAlias(path, limit = 8) {
 
 // ── Trash ────────────────────────────────────────────────────────────
 // Trashing preserves the original path inside the trash entry so restore
-// works. Naming under /Home/User/Trash uses the original basename; if a
+// works. Naming under /Home/Trash uses the original basename; if a
 // collision occurs we suffix " (N)".
 
-const TRASH = '/Home/User/Trash';
+const TRASH = '/Home/Trash';
 
 async function uniqueName(parent, base) {
   let candidate = base;
@@ -411,7 +433,7 @@ export async function moveToTrash(path) {
 
 export async function restoreFromTrash(trashPath) {
   const rec = await read(trashPath);
-  const dst = rec.originalPath || ('/Home/User/Desktop/' + basename(trashPath));
+  const dst = rec.originalPath || ('/Home/Desktop/' + basename(trashPath));
   // If something already exists at the original path, restore alongside.
   let target = dst;
   if (await stat(target)) {
@@ -432,7 +454,7 @@ export async function emptyTrash() {
 }
 
 // ── Init / default seed ──────────────────────────────────────────────
-// Idempotent: ensures the user folders exist + seeds /Home/User/Desktop on
+// Idempotent: ensures the user folders exist + seeds /Home/Desktop on
 // first boot. Subsequent boots leave the desktop alone, even if the
 // registry changed (new apps surface only via the Start menu).
 
@@ -444,14 +466,14 @@ async function ensureFolder(path) {
 
 // Bump SEED_VERSION whenever the default desktop layout changes shape
 // (icons added/removed, anchor side flipped, etc). Mismatched stored
-// version → /Home/User/Desktop is wiped + re-seeded so users get the new
+// version → /Home/Desktop is wiped + re-seeded so users get the new
 // layout on next boot. Within a stable version, user changes survive.
-const SEED_VERSION = 9;
+const SEED_VERSION = 10;
 const SEED_VERSION_KEY = 'cb.desktop-seed-version';
 
 async function seedDefaultDesktop() {
   const stored = parseInt(localStorage.getItem(SEED_VERSION_KEY) || '0', 10);
-  const existing = await list('/Home/User/Desktop');
+  const existing = await list('/Home/Desktop');
   if (stored === SEED_VERSION && existing.length > 0) return;
   // Wipe any existing entries (a re-seed reflects the new defaults).
   for (const e of existing) {
@@ -463,11 +485,11 @@ async function seedDefaultDesktop() {
   // here — the desktop renderer stamps them as built-in DOM-only icons
   // (no VFS entry, can't be trashed/renamed, no shortcut overlay).
   const aliases = [
-    { name: 'Eric', target: '/Home/Eric',                x: 40, y: 120 },
-    { name: 'Egg',  target: '/Applications/Egg.app',     x: 40, y: 200 },
+    { name: 'Home', target: '/Home',            x: 40, y: 120 },
+    { name: 'Egg',  target: '/Apps/Egg.app',    x: 40, y: 200 },
   ];
   for (const a of aliases) {
-    await mkAlias('/Home/User/Desktop/' + a.name, a.target, { x: a.x, y: a.y });
+    await mkAlias('/Home/Desktop/' + a.name, a.target, { x: a.x, y: a.y });
   }
   try { localStorage.setItem(SEED_VERSION_KEY, String(SEED_VERSION)); }
   catch (e) { /* private mode — re-seed harmlessly each load */ }
@@ -475,10 +497,10 @@ async function seedDefaultDesktop() {
 
 export async function init() {
   await userFS.init();
-  await ensureFolder('/Home/User/Desktop');
-  await ensureFolder('/Home/User/Documents');
-  await ensureFolder('/Home/User/Documents/Notes');
-  await ensureFolder('/Home/User/Trash');
+  await ensureFolder('/Home/Desktop');
+  await ensureFolder('/Home/Documents');
+  await ensureFolder('/Home/Documents/Notes');
+  await ensureFolder('/Home/Trash');
   await seedDefaultDesktop();
 }
 

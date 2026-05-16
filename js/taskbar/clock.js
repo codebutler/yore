@@ -2,9 +2,11 @@
 // supplied by js/time.js (pinned to 2003 for the early-2000s retro vibe).
 //
 // Tick once per second; pause when the tab is hidden to avoid burning
-// background CPU. Resume immediately on visibility return.
+// background CPU. Resume immediately on visibility return. Clicking
+// the clock launches the Clock app.
 
 import { now } from '../time.js';
+import { launchApp } from '../app-registry.js';
 
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
@@ -24,6 +26,8 @@ function fmtDate(d) {
 export function initClock() {
   const el = document.querySelector('cb-clock');
   if (!el) return;
+  el.style.cursor = 'pointer';
+  el.addEventListener('click', () => launchApp('clock'));
   let timer = null;
   const tick = () => {
     const d = now();

@@ -51,7 +51,8 @@ export function hide() {
 
 async function init() {
   win = await mountApp({
-    title: 'Saver',
+    app: 'settings-screensaver',
+    title: 'Screen Saver',
     minimized: true,
     noResize: true,
     noMaximize: true,
@@ -61,7 +62,7 @@ async function init() {
 
 function buildBody() {
   const root = document.createElement('div');
-  root.className = 'saver-config-body';
+  root.className = 'settings-screensaver-body';
 
   // Timeout row
   const timeoutRow = document.createElement('div');

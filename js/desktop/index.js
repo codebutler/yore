@@ -1,4 +1,4 @@
-// Desktop icon renderer. Reads /Home/User/Desktop entries from the VFS,
+// Desktop icon renderer. Reads /Home/Desktop entries from the VFS,
 // stamps a <cb-desktop-icon> for each at its saved {x, y}, and re-renders
 // on any change under that prefix. Subscribes once at init.
 //
@@ -35,7 +35,7 @@ function iconGlyphClass(entry) {
   // shallowly for display purposes only (not for action — that's the
   // double-click resolver's job).
   if (entry.type === 'alias') {
-    // Best-effort: if alias.target starts with /Applications, we can
+    // Best-effort: if alias.target starts with /Apps, we can
     // infer the kind from the path. For deeper accuracy we'd need a
     // sync stat, but our renderer is async and we re-render on change.
     return entry.icon || null;
@@ -81,10 +81,10 @@ async function renderIcon(entry) {
   if (entry.type === 'alias' && entry.target === '/') {
     glyphClass = 'px-computer';
   }
-  // Trash alias to /Home/User/Trash gets the trash glyph (full/empty flips
+  // Trash alias to /Home/Trash gets the trash glyph (full/empty flips
   // when contents change — handled by re-render on subscribe).
-  if (entry.type === 'alias' && entry.target === '/Home/User/Trash') {
-    const t = await vfsList('/Home/User/Trash').catch(() => []);
+  if (entry.type === 'alias' && entry.target === '/Home/Trash') {
+    const t = await vfsList('/Home/Trash').catch(() => []);
     glyphClass = t.length > 0 ? 'px-trash-filled' : 'px-trash';
   }
 
@@ -172,7 +172,7 @@ let rerenderGen = 0;
 async function rerender() {
   if (!desktopEl) return;
   const myGen = ++rerenderGen;
-  const entries = await vfsList('/Home/User/Desktop');
+  const entries = await vfsList('/Home/Desktop');
   if (myGen !== rerenderGen) return;
   // Pre-build all icons before touching the DOM so a stale concurrent
   // call can't interleave its DOM writes between ours.
@@ -194,11 +194,11 @@ async function renderBuiltins() {
     pc:    { x: 40, y: 40 },
     trash: { x: 40, y: Math.max(360, vh - 120) },
   };
-  const trashEntries = await vfsList('/Home/User/Trash').catch(() => []);
+  const trashEntries = await vfsList('/Home/Trash').catch(() => []);
   const trashGlyph = trashEntries.length > 0 ? 'px-trash-filled' : 'px-trash';
   const specs = [
     { id: 'pc',    name: 'PC',    icon: 'px-computer', open: () => openFileEntry({ type: 'folder', path: '/' }) },
-    { id: 'trash', name: 'Trash', icon: trashGlyph,    open: () => openFileEntry({ type: 'folder', path: '/Home/User/Trash' }) },
+    { id: 'trash', name: 'Trash', icon: trashGlyph,    open: () => openFileEntry({ type: 'folder', path: '/Home/Trash' }) },
   ];
   for (const spec of specs) {
     const pos = positions[spec.id] || defaults[spec.id];
@@ -255,9 +255,9 @@ export async function initDesktop() {
   desktopEl = document.querySelector('cb-desktop');
   if (!desktopEl) return;
   await rerender();
-  vfsSubscribe('/Home/User/Desktop', rerender);
-  // Trash glyph also depends on /Home/User/Trash contents.
-  vfsSubscribe('/Home/User/Trash', rerender);
+  vfsSubscribe('/Home/Desktop', rerender);
+  // Trash glyph also depends on /Home/Trash contents.
+  vfsSubscribe('/Home/Trash', rerender);
   // Restore the user's previously-set wallpaper.
   await restoreWallpaper();
 }

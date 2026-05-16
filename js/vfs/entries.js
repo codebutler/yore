@@ -17,18 +17,18 @@ function basename(label, ext) {
 
 // Where each category's entries live in the VFS tree.
 const CATEGORY_PATHS = {
-  app:         '/Applications/',
-  accessory:   '/Applications/Accessories/',
-  game:        '/Applications/Games/',
-  internet:    '/Applications/Internet/',
-  multimedia:  '/Applications/Multimedia/',
+  app:         '/Apps/',
+  accessory:   '/Apps/Accessories/',
+  game:        '/Apps/Games/',
+  internet:    '/Apps/Internet/',
+  multimedia:  '/Apps/Multimedia/',
   setting:     '/System/Settings/',
 };
 
 export function appEntry(row) {
   // type carries launch semantics ('app' or 'game'); category controls
   // placement in the VFS tree. Cards is type:'app' (windowed) but
-  // category:'game' so it lives in /Applications/Games.
+  // category:'game' so it lives in /Apps/Games.
   const cat = row.category || row.kind;
   const name = basename(row.label, '.app');
   const base = CATEGORY_PATHS[cat] || CATEGORY_PATHS.app;
@@ -96,7 +96,7 @@ export function pageEntry(row, parentPath = '/Pages') {
 
 // Shortcut — a .desktop-style descriptor: declares an icon (either a
 // Pixelarticon class or an image URL via iconImg) and a target the
-// double-click should open (URL, /Pages path, /Applications/X.app
+// double-click should open (URL, /Pages path, /Apps/X.app
 // path, or null for inert).
 //
 // Used by /Work, /Projects, and anywhere we want a "file you can

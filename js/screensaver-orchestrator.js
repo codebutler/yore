@@ -6,7 +6,7 @@
 // is added in a later task (it sits in front of the saver visual; ESC
 // will still always dismiss directly).
 //
-// Config persistence and the saver-config window are also added later.
+// Config persistence and the settings-screensaver window are also added later.
 // For now the defaults are hard-coded module constants.
 
 import {
@@ -373,7 +373,7 @@ function dismiss() {
   if (wasPreview) {
     // Reopen the saver config window. Lazy import to avoid a hard
     // dependency before that app exists.
-    import('./apps/saver-config/index.js')
+    import('./apps/settings-screensaver/index.js')
       .then((m) => m.show && m.show())
       .catch(() => { /* config app may not be installed yet */ });
   }

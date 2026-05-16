@@ -2,7 +2,7 @@
 // a separate window per path; reopening a path that's already open
 // focuses the existing window instead of duplicating it. The default
 // "Notes" entry in the dock / start menu shows the scratch note at
-// /Home/User/Documents/Notes/Scratch.txt.
+// /Home/Documents/Notes/Scratch.txt.
 //
 // Save is debounced so we don't write on every keystroke, plus flushed
 // on blur, on the X-button close, and on pagehide so the latest text
@@ -13,7 +13,7 @@ import { mountApp } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { read as vfsRead, write as vfsWrite } from '../../vfs/index.js';
 
-const DEFAULT_PATH = '/Home/User/Documents/Notes/Scratch.txt';
+const DEFAULT_PATH = '/Home/Documents/Notes/Scratch.txt';
 const SAVE_DEBOUNCE_MS = 400;
 
 // Map<path, { win, area, saveTimer, path, mountPromise }>. mountPromise

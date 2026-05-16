@@ -128,6 +128,14 @@ export const APPS = {
     hide:      (m) => m.hidePaint(),
     isVisible: (m) => m.isPaintVisible(),
   },
+  whiteboard: {
+    label: 'Whiteboard',
+    kind: 'windowed',
+    module: () => import('./apps/whiteboard/index.js'),
+    show:      (m) => m.showWhiteboard(),
+    hide:      (m) => m.hideWhiteboard(),
+    isVisible: (m) => m.isWhiteboardVisible(),
+  },
   'saver-config': {
     label: 'Saver…',
     kind: 'windowed',

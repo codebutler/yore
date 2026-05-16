@@ -16,7 +16,11 @@ import { openContextMenu } from '../context-menu.js';
 let flyoutEl = null;
 
 function iconClass() {
-  return (isMuted() || getMasterVolume() === 0) ? 'px-volume-x' : 'px-volume';
+  const v = getMasterVolume();
+  if (isMuted() || v <= 0) return 'px-volume-x';
+  if (v <= 0.33)           return 'px-volume-1';
+  if (v <= 0.66)           return 'px-volume-2';
+  return 'px-volume-3';
 }
 
 function refreshIcon() {

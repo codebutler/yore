@@ -90,16 +90,27 @@ async function openMenu() {
       arrow.textContent = '▸';
       row.appendChild(arrow);
     }
-    row.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (it.submenuPath || it.submenuItems) {
+    const isFolder = !!(it.submenuPath || it.submenuItems);
+    if (isFolder) {
+      // Hover to open the submenu (Win95/Mac behavior). Pointerdown
+      // also opens (so click works for keyboard users).
+      row.addEventListener('pointerenter', () => showSubmenu(row, it));
+      row.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
         showSubmenu(row, it);
-      } else {
+      });
+    } else {
+      // Hovering a leaf item dismisses any open submenu so the user
+      // isn't left with a stale flyout from a different row.
+      row.addEventListener('pointerenter', removeSubmenu);
+      row.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
         closeMenu();
         it.activate();
-      }
-    });
+      });
+    }
     menuEl.appendChild(row);
     kbItems.push({ el: row, label: it.label, activate: () => {
       if (it.submenuPath || it.submenuItems) showSubmenu(row, it);

@@ -27,6 +27,9 @@ function isLead(win) {
   // Tray-only windows (e.g. Tamagotchi) opt out of task buttons —
   // they minimize/restore to/from their tray icon instead.
   if (win.hasAttribute('no-task-button')) return false;
+  // Closed windows lose their task button entirely (re-launch via
+  // Start / desktop creates a fresh button).
+  if (win.dataset.closed) return false;
   const group = win.getAttribute('group');
   return !group || win.hasAttribute('group-lead');
 }

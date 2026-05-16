@@ -65,12 +65,18 @@ export function startInlineRename(entryPath, { onCommit } = {}) {
   // wrap behavior as the label it replaces.
   input.classList.add(...label.classList);
   input.value = original;
-  // Lock the input's box to the label's exact rect so the text
-  // doesn't visibly shift when the input replaces the label.
-  // (Browser inputs have intrinsic padding/line-height that differs
-  // from a plain div.)
+  // Lock the input's box so text doesn't shift when the label flips
+  // to edit mode. Height = label's measured rect; width = the label's
+  // max-width (labels shrink to text width inside flex column tiles,
+  // so using rect.width directly would give a tiny strip). Falls back
+  // to the parent tile's content width when no max-width is set.
   const rect = label.getBoundingClientRect();
-  input.style.width      = rect.width  + 'px';
+  const computed = getComputedStyle(label);
+  const maxW = parseFloat(computed.maxWidth);
+  const w = Number.isFinite(maxW)
+    ? maxW
+    : (label.parentElement?.clientWidth || rect.width);
+  input.style.width      = w + 'px';
   input.style.height     = rect.height + 'px';
   input.style.lineHeight = rect.height + 'px';
   label.replaceWith(input);

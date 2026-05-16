@@ -512,7 +512,12 @@ export function isSaverMode()    { return saverMode; }
 
 let prevCol = -1, prevRow = -1;
 
-window.addEventListener('mousemove', (e) => {
+// Use pointermove (not mousemove) so cursor state still updates while
+// a pointer is captured during a drag — icon-drag.js calls
+// preventDefault() on pointerdown to suppress synthesized mouse
+// events, so a mousemove listener would freeze at the drag-start
+// position and the crosshair would snap back there after release.
+window.addEventListener('pointermove', (e) => {
   mouseX = e.clientX;
   mouseY = e.clientY;
   const resizing = getResizingWindow();

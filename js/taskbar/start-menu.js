@@ -269,47 +269,45 @@ export function initStartMenu() {
   document.addEventListener('cb-start:toggle', () => {
     openMenu();
   });
-  // Meta key (Cmd / Windows) opens the menu on HOLD, not tap. A quick
-  // press+release does nothing — required so Cmd+Tab and other quick
-  // chords (where macOS may intercept the second key before the
-  // browser sees it) don't fire the menu spuriously. Hold for
-  // META_HOLD_MS with no other key + no app-switch blur → opens.
-  const META_HOLD_MS = 120;
-  let metaTimer = null;
-  let metaAborted = false;
+  // Meta key (Cmd / Windows) — tap to open. Cancellation sources:
+  //   • another key fires while Meta is held → chord, disqualify
+  //   • the window blurs while Meta is held  → Cmd+Tab / app switch
+  //   • Meta is held > 500 ms                 → stuck modifier, disqualify
+  // Otherwise: Meta keyup with the armed flag still on → open menu.
+  let metaArmed = false;
+  let metaTooLongTimer = null;
 
-  function cancelMeta() {
-    if (metaTimer) { clearTimeout(metaTimer); metaTimer = null; }
-    metaAborted = false;
+  function disarmMeta() {
+    metaArmed = false;
+    if (metaTooLongTimer) { clearTimeout(metaTooLongTimer); metaTooLongTimer = null; }
   }
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Meta') {
-      if (metaTimer) return;  // already armed
-      metaAborted = false;
-      metaTimer = setTimeout(() => {
-        metaTimer = null;
-        if (metaAborted) return;
-        const t = document.activeElement;
-        if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
-        openMenu();
-      }, META_HOLD_MS);
+      if (metaArmed) return;
+      metaArmed = true;
+      metaTooLongTimer = setTimeout(disarmMeta, 500);
       return;
     }
-    // Any other key while Meta is armed: chord — disqualify.
-    if (metaTimer) metaAborted = true;
+    // Any other key while Meta is armed → chord, disqualify.
+    if (metaArmed) disarmMeta();
   }, true);
 
   document.addEventListener('keyup', (e) => {
     if (e.key !== 'Meta') return;
-    // Released before the hold timer fired → it was a tap, not a hold.
-    cancelMeta();
+    const wasArmed = metaArmed;
+    disarmMeta();
+    if (!wasArmed) return;
+    if (e.altKey || e.ctrlKey || e.shiftKey) return;
+    const t = document.activeElement;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+    openMenu();
   }, true);
 
-  // App switch (Cmd+Tab) takes focus away — defensively cancel so a
-  // stale armed timer doesn't fire on return.
-  window.addEventListener('blur', cancelMeta);
+  // App switch (Cmd+Tab) takes focus away — fires before the keyup so
+  // we can defensively disarm.
+  window.addEventListener('blur', disarmMeta);
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) cancelMeta();
+    if (document.hidden) disarmMeta();
   });
 }

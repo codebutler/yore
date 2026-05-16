@@ -14,7 +14,7 @@ let mountPromise = null;
 export function ensureMounted() {
   if (mountPromise) return mountPromise;
   mountPromise = mountApp({
-    title: 'Contact', minId: 'min-contact', minimized: true,
+    title: 'Contact', minimized: true, startClosed: true,
     body: () => loadTemplate('templates/shells.html', 'tpl-contact'),
   }).then(w => { win = w; });
   return mountPromise;

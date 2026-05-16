@@ -202,7 +202,12 @@ function hasSubItems(entry) {
 // deep — v2 can recurse.
 let activeSubmenu = null;
 function removeSubmenu() {
-  if (activeSubmenu) { activeSubmenu.remove(); activeSubmenu = null; }
+  if (!activeSubmenu) return;
+  const el = activeSubmenu;
+  activeSubmenu = null;
+  el.classList.remove('open');
+  el.classList.add('closing');
+  setTimeout(() => el.remove(), 140);
 }
 async function showSubmenu(parentRow, spec) {
   removeSubmenu();
@@ -247,9 +252,12 @@ async function showSubmenu(parentRow, spec) {
   const menuRect = menuEl.getBoundingClientRect();
   sub.style.left = menuRect.right + 'px';
   sub.style.top  = parentRect.top + 'px';
-  // Clamp so the submenu doesn't run off-screen on the right.
+  // Slide-in animation: add .open on next frame so the CSS transition
+  // runs from the initial state.
   requestAnimationFrame(() => {
     if (!sub.isConnected) return;
+    sub.classList.add('open');
+    // Clamp so the submenu doesn't run off-screen on the right.
     const subRect = sub.getBoundingClientRect();
     if (subRect.right > window.innerWidth - 8) {
       sub.style.left = Math.max(8, menuRect.left - subRect.width) + 'px';
@@ -261,23 +269,31 @@ export function initStartMenu() {
   document.addEventListener('cb-start:toggle', () => {
     openMenu();
   });
-  // Meta key (Cmd on macOS, Windows key on Win/Linux) toggles the menu.
-  // Only when no input is focused so we don't intercept Cmd-key chords.
+  // Meta key (Cmd / Windows) toggles the menu, but only when pressed
+  // alone — Cmd+Tab, Cmd+Q, etc. must not trigger it. We track whether
+  // any other key fires while Meta is held; only act on keyup if Meta
+  // stayed solo for the entire press.
+  let metaDown = false;
+  let metaSolo = false;
   document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Meta') return;
-    if (e.repeat) return;
-    const t = document.activeElement;
-    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
-    // Standalone Meta press: open. If chord-pressed (with another key),
-    // the keydown for the other key would have fired in addition; we
-    // can't easily distinguish here, so only act on keyup when no
-    // modifier was used. Simpler: act on keyup, not keydown.
-  });
+    if (e.key === 'Meta') {
+      if (!metaDown) { metaDown = true; metaSolo = true; }
+      return;
+    }
+    if (metaDown) metaSolo = false;  // chord — disqualify
+  }, true);
   document.addEventListener('keyup', (e) => {
     if (e.key !== 'Meta') return;
+    const wasSolo = metaSolo;
+    metaDown = false;
+    metaSolo = false;
+    if (!wasSolo) return;
     if (e.altKey || e.ctrlKey || e.shiftKey) return;
     const t = document.activeElement;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
     openMenu();
-  });
+  }, true);
+  // If the window loses focus while Meta is held (Cmd+Tab takes focus
+  // away), clear the flags so the keyup we won't see doesn't matter.
+  window.addEventListener('blur', () => { metaDown = false; metaSolo = false; });
 }

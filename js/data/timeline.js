@@ -12,7 +12,7 @@ export const timelineGroups = [
   {
     year: '2024',
     items: [
-      { kind: 'work', img: 'img/basic-capital.png', rounded: true, title: 'Basic Capital',
+      { kind: 'work', img: '/img/basic-capital.png', rounded: true, title: 'Basic Capital',
         desc: 'Software Engineer. New York, NY.',
         tags: [{ type: 'work', label: 'Worked' }] },
     ],
@@ -20,7 +20,7 @@ export const timelineGroups = [
   {
     year: '2022',
     items: [
-      { kind: 'work', img: 'img/maybern.png', title: 'Maybern',
+      { kind: 'work', img: '/img/maybern.png', title: 'Maybern',
         desc: 'Staff Software Engineer. Full-stack work with TypeScript, React, and Python.',
         tags: [{ type: 'work', label: 'Worked' }] },
     ],
@@ -28,7 +28,7 @@ export const timelineGroups = [
   {
     year: '2018',
     items: [
-      { kind: 'work', img: 'img/level.webp', rounded: true, title: 'Level',
+      { kind: 'work', img: '/img/level.webp', rounded: true, title: 'Level',
         desc: 'Founding engineer. Built mobile and web apps with React Native, TypeScript, and Go on Kubernetes. Managed a small cross-functional engineering team.',
         tags: [{ type: 'work', label: 'Worked' }] },
     ],
@@ -36,7 +36,7 @@ export const timelineGroups = [
   {
     year: '2017',
     items: [
-      { kind: 'project', img: 'img/retrograde.png', title: 'Retrograde',
+      { kind: 'project', img: '/img/retrograde.png', title: 'Retrograde',
         desc: 'Android TV app for playing retro video games.',
         tags: [{ type: 'project', label: 'Built' }, { type: 'oss', label: 'Open Source' }] },
       { kind: 'post', icon: 'talk', title: 'Retrograde · Droidcon San Francisco',
@@ -63,7 +63,7 @@ export const timelineGroups = [
   {
     year: '2013',
     items: [
-      { kind: 'work', img: 'img/uber.png', title: 'Uber',
+      { kind: 'work', img: '/img/uber.png', title: 'Uber',
         desc: 'Senior Software Engineer. One of the first three Android engineers, helped scale the team to over 200. Worked on a small team to rebuild the Uber Rider app, scaling from 1 million to 50 million users. Built mobile payment integrations for international markets, with a focus on India.',
         tags: [{ type: 'work', label: 'Worked' }] },
       { kind: 'post', icon: 'talk', title: 'The Secret Life of SIM Cards · Defcon 21',
@@ -85,10 +85,10 @@ export const timelineGroups = [
   {
     year: '2011',
     items: [
-      { kind: 'work', img: 'img/alaskaair.png', title: 'Übermind', hidden: true,
+      { kind: 'work', img: '/img/alaskaair.png', title: 'Übermind', hidden: true,
         desc: 'Senior Software Engineer. Led the team developing the official Alaska Airlines Android app. Delivered on time and within budget.',
         tags: [{ type: 'work', label: 'Worked' }] },
-      { kind: 'project', img: 'img/farebot.png', title: 'FareBot',
+      { kind: 'project', img: '/img/farebot.png', title: 'FareBot',
         desc: 'Android app to read contactless public transit cards via NFC. Sparked widespread discussion about transit card privacy.',
         tags: [{ type: 'project', label: 'Built' }, { type: 'oss', label: 'Open Source' }] },
     ],
@@ -96,10 +96,10 @@ export const timelineGroups = [
   {
     year: '2010',
     items: [
-      { kind: 'work', img: 'img/substantial.svg', rounded: true, title: 'Substantial', hidden: true,
+      { kind: 'work', img: '/img/substantial.svg', rounded: true, title: 'Substantial', hidden: true,
         desc: 'Software Developer. Worked on mobile and web projects for clients. Seattle, WA.',
         tags: [{ type: 'work', label: 'Worked' }] },
-      { kind: 'project', img: 'img/sheepy.png', title: 'Firesheep',
+      { kind: 'project', img: '/img/sheepy.png', title: 'Firesheep',
         desc: 'Firefox extension demonstrating HTTP session hijacking. Drove industry-wide adoption of HTTPS. Forbes 30 Under 30.',
         tags: [{ type: 'project', label: 'Built' }, { type: 'oss', label: 'Open Source' }] },
     ],

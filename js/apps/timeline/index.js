@@ -17,7 +17,7 @@ let mountPromise = null;
 export function ensureMounted() {
   if (mountPromise) return mountPromise;
   mountPromise = mountApp({
-    title: 'Timeline', minimized: true,
+    title: 'Timeline', minimized: true, startClosed: true,
     body: () => loadTemplate('templates/shells.html', 'tpl-timeline'),
   }).then(w => { win = w; });
   return mountPromise;

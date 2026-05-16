@@ -1,0 +1,52 @@
+@scope (cb-window[title="Browser"]) {
+  .browser-toolbar {
+    gap: 4px;
+    padding: 4px 6px;
+  }
+  .browser-nav {
+    font-family: 'Geist Mono', monospace;
+    font-size: 16px;
+    line-height: 18px;
+    width: 26px;
+    height: 22px;
+    border: 1px solid rgb(var(--c-accent) / 0.25);
+    background: var(--bg-window);
+    color: rgb(var(--c-fg) / 0.8);
+    cursor: pointer;
+    padding: 0;
+    border-radius: 2px;
+  }
+  .browser-nav:hover:not(:disabled) {
+    background: rgb(var(--c-accent) / 0.08);
+  }
+  .browser-nav:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+  .browser-url-form {
+    flex: 1;
+    display: flex;
+    margin: 0;
+  }
+  .browser-url {
+    flex: 1;
+    font-family: 'Geist Mono', monospace;
+    font-size: 13px;
+    padding: 2px 8px;
+    border: 1px solid rgb(var(--c-accent) / 0.3);
+    background: var(--bg-window);
+    color: rgb(var(--c-fg));
+    border-radius: 2px;
+    outline: none;
+  }
+  .browser-url:focus {
+    border-color: rgb(var(--c-accent) / 0.7);
+  }
+  .browser-frame {
+    flex: 1;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: var(--bg-window);
+  }
+}

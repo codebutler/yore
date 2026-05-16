@@ -102,7 +102,14 @@ cb-start-menu.closing, .cb-start-menu.closing {
     transparent 0px, transparent 1px,
     rgb(var(--c-accent) / 0.03) 1px, rgb(var(--c-accent) / 0.03) 2px
   );
+  /* Slide-in from the left edge of the parent menu. */
+  transform-origin: left top;
+  transform: translateX(-8px);
+  opacity: 0;
+  transition: transform 120ms ease-out, opacity 120ms ease-out;
 }
+.cb-start-submenu.open  { transform: translateX(0);    opacity: 1; }
+.cb-start-submenu.closing { transform: translateX(-6px); opacity: 0; }
 
 /* Mobile: full-screen overlay. */
 @media (max-width: 640px) {

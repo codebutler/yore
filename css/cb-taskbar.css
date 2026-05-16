@@ -73,12 +73,26 @@ cb-task-button {
   background: transparent;
   color: rgb(var(--c-fg) / 0.85);
   overflow: hidden;
+  /* Enter/leave animation — shrink to zero width + fade. */
+  transition: max-width 180ms ease-out, min-width 180ms ease-out,
+              opacity 180ms ease-out,
+              padding-left 180ms ease-out, padding-right 180ms ease-out,
+              border-width 180ms ease-out, margin-right 180ms ease-out;
   /* Same scanline as the bar — subtler */
   background-image: repeating-linear-gradient(
     0deg,
     transparent 0px, transparent 1px,
     rgb(var(--c-accent) / 0.04) 1px, rgb(var(--c-accent) / 0.04) 2px
   );
+}
+cb-task-button.entering,
+cb-task-button.leaving {
+  max-width: 0;
+  min-width: 0;
+  opacity: 0;
+  padding-left: 0;
+  padding-right: 0;
+  border-width: 0;
 }
 cb-task-button .cb-task-label {
   white-space: nowrap;

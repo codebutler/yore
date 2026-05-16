@@ -67,10 +67,15 @@ function rebuild() {
       btn = document.createElement('cb-task-button');
       btn.dataset.target = id;
       btn.setAttribute('label', titleFor(win));
+      // Enter animation: starts at zero width, transitions to natural
+      // width on the next frame. CSS owns the actual transition.
+      btn.classList.add('entering');
       stripEl.appendChild(btn);
+      requestAnimationFrame(() => btn.classList.remove('entering'));
       btn.addEventListener('click', () => clickButton(win));
       btn.addEventListener('contextmenu', (e) => {
         e.preventDefault();
+        e.stopPropagation();
         openButtonContextMenu(e.clientX, e.clientY, win);
       });
     } else {
@@ -85,7 +90,12 @@ function rebuild() {
     btn.classList.toggle('min', minimized);
   }
   for (const [id, btn] of have) {
-    if (!want.has(id)) btn.remove();
+    if (want.has(id)) continue;
+    // Leave animation: shrink to zero width + fade. CSS owns the timing.
+    if (btn._leaving) continue;
+    btn._leaving = true;
+    btn.classList.add('leaving');
+    setTimeout(() => btn.remove(), 200);
   }
 }
 

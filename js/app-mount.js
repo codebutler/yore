@@ -18,6 +18,10 @@
 //                   minimize FLIP morphs into a tray icon instead.
 //   trayId        — tray icon id this window animates toward when
 //                   minimized (used when noTaskButton is set).
+//   startClosed   — mount the window populated + hidden, with the
+//                   "closed" state set. Eager apps that need to exist
+//                   for layout but shouldn't appear in the taskbar
+//                   until the user launches them use this.
 //   group         — group name (for clustered windows like the Player trio)
 //   groupLead     — mark as the lead of a group (boolean)
 //   body          — Node or () => Node — the window body. Required.
@@ -67,6 +71,11 @@ export async function mountApp(manifest) {
   setAttr(win, 'no-maximize', manifest.noMaximize);
   setAttr(win, 'no-task-button', manifest.noTaskButton);
   if (manifest.trayId) win.dataset.trayId = manifest.trayId;
+  // startClosed: mount the window populated but hidden from the taskbar
+  // and as if the user had clicked X. Used by eager-mounted shells that
+  // need to exist for layout/render but shouldn't show up in the
+  // taskbar until the user actually launches them.
+  if (manifest.startClosed) win.dataset.closed = '1';
   setAttr(win, 'group', manifest.group);
   setAttr(win, 'group-lead', manifest.groupLead);
 
@@ -95,6 +104,16 @@ export async function mountApp(manifest) {
     const { left, top } = cascadePosition();
     win.style.left = left + 'px';
     win.style.top = top + 'px';
+  }
+
+  // Windows mount with .fade-in (opacity:0) and only become visible
+  // when .visible is added. The boot path adds .visible to all eager
+  // windows after fonts load. Post-boot mounts (Finder, lazy app
+  // launches) never get that batch add — flip .visible on now if the
+  // boot has already finished, otherwise leave it to the boot path.
+  const contentEl = document.getElementById('content');
+  if (contentEl && contentEl.classList.contains('fonts-loaded')) {
+    win.classList.add('visible');
   }
   return win;
 }

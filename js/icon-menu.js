@@ -8,13 +8,13 @@ import {
   moveToTrash as vfsMoveToTrash,
   restoreFromTrash as vfsRestoreFromTrash,
   move as vfsMove,
-  mkdir as vfsMkdir,
-  write as vfsWrite,
   list as vfsList,
   stat as vfsStat,
   isWritablePath,
 } from './vfs/index.js';
 import { showProperties } from './properties-window.js';
+import { creatableFiles } from './app-registry.js';
+import { createFile } from './file-creator.js';
 
 const TRASH_PREFIX = '/Home/Trash/';
 function isInTrash(path) {
@@ -40,18 +40,6 @@ function dirname(path) {
   return i <= 0 ? '/' : path.slice(0, i);
 }
 
-async function uniqueName(parent, base) {
-  const items = await vfsList(parent);
-  const names = new Set(items.map((e) => e.name));
-  if (!names.has(base)) return base;
-  const m = base.match(/^(.*?)(\.[^.]+)?$/);
-  const stem = m[1];
-  const ext = m[2] || '';
-  let n = 2;
-  while (names.has(`${stem} ${n}${ext}`)) n++;
-  return `${stem} ${n}${ext}`;
-}
-
 async function renameEntry(entry) {
   const oldName = entry.name;
   const next = prompt('Rename to:', oldName);
@@ -65,14 +53,14 @@ async function renameEntry(entry) {
   }
 }
 
-async function newFolder(parentPath) {
-  const name = await uniqueName(parentPath, 'New Folder');
-  await vfsMkdir(parentPath + '/' + name);
-}
-
-async function newNote(parentPath) {
-  const name = await uniqueName(parentPath, 'New Note.txt');
-  await vfsWrite(parentPath + '/' + name, { type: 'doc', body: '' });
+// Build the dynamic "New ▸" submenu items from the registry's
+// `creates:` entries — same source the desktop right-click menu uses.
+function newItemsFor(parentPath) {
+  return creatableFiles().map((spec) => ({
+    label: spec.label,
+    icon:  spec.icon,
+    action: () => createFile(spec, parentPath),
+  }));
 }
 
 // onOpen: callback that opens the entry (caller supplies — usually
@@ -98,10 +86,15 @@ export function openIconMenu(x, y, entry, { onOpen } = {}) {
 export function openFolderMenu(x, y, folderPath, { onRefresh } = {}) {
   const writable = isWritablePath(folderPath);
   const items = [
-    { label: 'New Folder', action: () => newFolder(folderPath), disabled: !writable },
-    { label: 'New Note',   action: () => newNote(folderPath),   disabled: !writable },
+    {
+      label: 'New',
+      disabled: !writable,
+      // Lazy so each open re-reads the registry — picks up any newly
+      // installed app's `creates:` without a menu rebuild here.
+      items: () => newItemsFor(folderPath),
+    },
     { separator: true },
-    { label: 'Refresh',    action: () => onRefresh?.() },
+    { label: 'Refresh', action: () => onRefresh?.() },
   ];
   openContextMenu(x, y, items);
 }

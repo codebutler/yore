@@ -2,13 +2,13 @@
    aesthetic: VT323, accent borders, scanline texture, no Win95 bevels. */
 
 cb-start-menu, .cb-start-menu {
-  display: block;
+  display: flex;
+  flex-direction: row;
   position: fixed;
   z-index: var(--z-modal);
-  min-width: 200px;
-  max-width: 280px;
+  min-width: 236px;
+  max-width: 316px;
   max-height: 70vh;
-  overflow-y: auto;
   background: var(--bg-window);
   border: 1px solid rgb(var(--c-accent) / 0.6);
   box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.2);
@@ -17,11 +17,6 @@ cb-start-menu, .cb-start-menu {
   letter-spacing: 0.03em;
   color: rgb(var(--c-fg) / 0.9);
   user-select: none;
-  background-image: repeating-linear-gradient(
-    0deg,
-    transparent 0px, transparent 1px,
-    rgb(var(--c-accent) / 0.03) 1px, rgb(var(--c-accent) / 0.03) 2px
-  );
   /* Slide up from fully behind the taskbar — no fade. The taskbar's
      higher z-index covers the menu while it travels, so the menu
      visibly emerges from above the start button. */
@@ -35,19 +30,48 @@ cb-start-menu.closing, .cb-start-menu.closing {
   transform: translateY(100%);
 }
 
+/* Win2k-style sidebar — vertical strip, brand text rotated -90° so it
+   reads bottom-to-top. The rotated span keeps its natural horizontal
+   layout box; flex centers it inside the narrow strip and the parent's
+   overflow:hidden clips the long sides of the rotated bounding box. */
+.cb-start-sidebar {
+  flex: 0 0 36px;
+  align-self: stretch;
+  background: linear-gradient(180deg,
+    rgb(var(--c-accent) / 0.95),
+    rgb(var(--c-accent) / 0.65));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.cb-start-sidebar-text {
+  transform: rotate(-90deg);
+  white-space: nowrap;
+  font-family: 'VT323', monospace;
+  font-size: 22px;
+  letter-spacing: 0.18em;
+  color: var(--bg-window);
+  padding: 0 12px;
+}
+
+.cb-start-list {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  background-image: repeating-linear-gradient(
+    0deg,
+    transparent 0px, transparent 1px,
+    rgb(var(--c-accent) / 0.03) 1px, rgb(var(--c-accent) / 0.03) 2px
+  );
+}
+
 .cb-start-separator {
   height: 1px;
   margin: 4px 0;
   background: rgb(var(--c-accent) / 0.35);
-}
-
-.cb-start-banner {
-  padding: 8px 12px;
-  border-bottom: 1px solid rgb(var(--c-accent) / 0.4);
-  color: rgb(var(--c-accent) / 0.85);
-  font-weight: 500;
-  font-size: 14px;
-  letter-spacing: 0.04em;
 }
 
 .cb-start-item {

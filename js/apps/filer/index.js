@@ -75,7 +75,7 @@ export async function openFiler(path = '/') {
   // handler is set once per window; it queries the tiles fresh each
   // invocation so it picks up post-refresh DOM.
   const navHandler = arrowKeyTileNav({
-    getTiles: () => [...win.querySelectorAll('.cb-filer-tile:not(.cb-filer-hide)')],
+    getTiles: () => [...win.querySelectorAll('.cb-filer-tile')],
   });
   win.setKeyHandler((e) => {
     if (isTextInput(e)) return false;

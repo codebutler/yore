@@ -11,24 +11,15 @@ export async function renderFiler(path, navigate) {
   const root = document.createElement('div');
   root.className = 'cb-filer';
 
-  // Toolbar: icon-only Back / Forward / Up | Search. Buttons disabled
-  // when the matching nav action isn't valid. The path label moved
-  // down to the address bar below for breathing room.
+  // Toolbar: icon-only Back / Forward / Up. Buttons disabled when the
+  // matching nav action isn't valid. The path label moved down to the
+  // address bar below for breathing room.
   const toolbar = document.createElement('div');
   toolbar.className = 'cb-filer-toolbar';
 
   toolbar.appendChild(iconBtn('px-arrow-left',  'Back',    navigate.goBack,    !navigate.canGoBack?.()));
   toolbar.appendChild(iconBtn('px-arrow-right', 'Forward', navigate.goForward, !navigate.canGoForward?.()));
   toolbar.appendChild(iconBtn('px-arrow-up',    'Up',      navigate.goUp,      !navigate.canGoUp?.()));
-
-  const sep = document.createElement('div');
-  sep.className = 'cb-filer-toolbar-sep';
-  toolbar.appendChild(sep);
-
-  // Search: clicking toggles an inline filter input that live-filters
-  // the tiles in this folder by name. Escape clears + closes it.
-  const searchBtn = iconBtn('px-search', 'Search', () => toggleSearch(root, grid), false);
-  toolbar.appendChild(searchBtn);
 
   root.appendChild(toolbar);
 
@@ -74,10 +65,15 @@ export async function renderFiler(path, navigate) {
 
   // Drag-to-select on the grid. Skip when the pointerdown landed on a
   // tile (tile owns it) — the marquee starts only on the empty area.
+  // Containment clamps the rectangle to the grid's visible bounds and
+  // scrollContainer triggers auto-scroll when the cursor reaches an
+  // edge so the user can sweep through a long folder.
   wireMarquee({
     trigger: grid,
-    getTiles: () => [...grid.querySelectorAll('.cb-filer-tile:not(.cb-filer-hide)')],
+    getTiles: () => [...grid.querySelectorAll('.cb-filer-tile')],
     shouldStart: (e) => !(e.target.closest && e.target.closest('.cb-filer-tile')),
+    containment: grid,
+    scrollContainer: grid,
   });
 
   // Right-click on empty grid area → folder menu (New, Refresh).
@@ -183,40 +179,3 @@ function iconBtn(iconClass, title, onClick, disabled) {
   return b;
 }
 
-// Inline search input — toggled by the toolbar Search button. Filters
-// the visible tiles by name as the user types; Escape clears + closes.
-function toggleSearch(root, grid) {
-  const existing = root.querySelector('.cb-filer-search');
-  if (existing) {
-    existing.remove();
-    grid.querySelectorAll('.cb-filer-tile').forEach((t) => t.classList.remove('cb-filer-hide'));
-    return;
-  }
-  const bar = document.createElement('div');
-  bar.className = 'cb-filer-search';
-  const input = document.createElement('input');
-  input.type = 'text';
-  input.placeholder = 'Search…';
-  input.className = 'cb-filer-search-input';
-  bar.appendChild(input);
-  // Insert just above the grid.
-  root.insertBefore(bar, grid);
-  input.focus();
-
-  function applyFilter() {
-    const q = input.value.trim().toLowerCase();
-    for (const tile of grid.querySelectorAll('.cb-filer-tile')) {
-      const name = (tile.querySelector('.cb-filer-name')?.textContent || '').toLowerCase();
-      tile.classList.toggle('cb-filer-hide', q !== '' && !name.includes(q));
-    }
-  }
-  input.addEventListener('input', applyFilter);
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      input.value = '';
-      applyFilter();
-      bar.remove();
-    }
-  });
-}

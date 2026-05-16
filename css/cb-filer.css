@@ -12,13 +12,11 @@
 }
 .cb-filer-toolbar,
 .cb-filer-addr,
-.cb-filer-search,
 .cb-filer-status {
   flex: 0 0 auto;
 }
 
-/* Icon-only nav toolbar: Back / Forward / Up | Search. Sits above
-   the address bar, separator divides nav from action buttons. */
+/* Icon-only nav toolbar: Back / Forward / Up. Sits above the address bar. */
 .cb-filer-toolbar {
   display: flex;
   align-items: center;
@@ -47,18 +45,12 @@
 .cb-filer-tool-btn:disabled {
   opacity: 0.35;
   cursor: default;
+  background: transparent;
 }
 .cb-filer-tool-btn .px-icon {
   width: 14px;
   height: 14px;
 }
-.cb-filer-toolbar-sep {
-  width: 1px;
-  height: 16px;
-  margin: 0 6px;
-  background: rgb(var(--c-accent) / 0.35);
-}
-
 .cb-filer-addr {
   display: flex;
   align-items: center;
@@ -76,31 +68,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* Inline search bar — toggled by the toolbar Search button. */
-.cb-filer-search {
-  display: flex;
-  align-items: center;
-  padding: 4px 6px;
-  border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
-  background: rgb(var(--c-accent) / 0.06);
-}
-.cb-filer-search-input {
-  flex: 1 1 auto;
-  font-family: 'VT323', monospace;
-  font-size: 14px;
-  padding: 2px 6px;
-  background: var(--bg-window);
-  color: rgb(var(--c-fg) / 0.95);
-  border: 1px solid rgb(var(--c-accent) / 0.5);
-}
-.cb-filer-search-input:focus {
-  outline: none;
-  border-color: rgb(var(--c-accent) / 0.9);
-}
-.cb-filer-tile.cb-filer-hide {
-  display: none;
 }
 
 .cb-filer-grid {

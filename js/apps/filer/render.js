@@ -11,9 +11,10 @@ export async function renderFiler(path, navigate) {
   const root = document.createElement('div');
   root.className = 'cb-filer';
 
-  // Toolbar: icon-only Back / Forward / Up. Buttons disabled when the
-  // matching nav action isn't valid. The path label moved down to the
-  // address bar below for breathing room.
+  // Toolbar: Back / Forward / Up + editable path. Nav buttons are
+  // disabled when their action isn't valid. The path is an <input> that
+  // looks flat until focused — Enter navigates, Escape (or blur)
+  // reverts.
   const toolbar = document.createElement('div');
   toolbar.className = 'cb-filer-toolbar';
 
@@ -21,16 +22,44 @@ export async function renderFiler(path, navigate) {
   toolbar.appendChild(iconBtn('px-arrow-right', 'Forward', navigate.goForward, !navigate.canGoForward?.()));
   toolbar.appendChild(iconBtn('px-arrow-up',    'Up',      navigate.goUp,      !navigate.canGoUp?.()));
 
-  root.appendChild(toolbar);
+  const addr = document.createElement('input');
+  addr.type = 'text';
+  addr.className = 'cb-filer-path';
+  addr.value = path;
+  addr.spellcheck = false;
+  addr.autocapitalize = 'off';
+  addr.autocomplete = 'off';
+  addr.addEventListener('focus', () => addr.select());
+  addr.addEventListener('keydown', async (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const raw = addr.value.trim();
+      if (!raw) { addr.value = path; addr.blur(); return; }
+      // Normalize before validating so trailing slashes don't trip stat.
+      const target = raw === '/' ? '/' : raw.replace(/\/+$/, '') || '/';
+      if (target === path) { addr.blur(); return; }
+      if (target !== '/') {
+        const s = await vfsStat(target).catch(() => null);
+        if (!s || s.type !== 'folder') {
+          // Bad path — flash a revert + reselect so the user can retry.
+          addr.value = path;
+          addr.select();
+          return;
+        }
+      }
+      navigate(target);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      addr.value = path;
+      addr.blur();
+    }
+  });
+  // Silent revert if the user clicks away without committing — keeps the
+  // displayed path in sync with the actual current folder.
+  addr.addEventListener('blur', () => { addr.value = path; });
+  toolbar.appendChild(addr);
 
-  // Address bar (path label only — nav moved into the toolbar above).
-  const addr = document.createElement('div');
-  addr.className = 'cb-filer-addr';
-  const addrLabel = document.createElement('span');
-  addrLabel.className = 'cb-filer-path';
-  addrLabel.textContent = path;
-  addr.appendChild(addrLabel);
-  root.appendChild(addr);
+  root.appendChild(toolbar);
 
   // Body grid
   const grid = document.createElement('div');

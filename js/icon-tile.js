@@ -7,6 +7,8 @@
 // clears `.selected` on its siblings under that container, then adds
 // it to the clicked tile.
 
+import { CELL } from './state.js';
+
 export function wireTileBehaviors(tileEl, container, { onOpen, onContextMenu, onPointerDown } = {}) {
   function select() {
     if (!container) return;
@@ -52,19 +54,57 @@ export function wireGridDeselect(container, tileSelector) {
 // `.selected` accordingly. Plain (non-modifier) drag — replaces any
 // previous selection.
 //
-//   trigger      — element to listen for pointerdown on. Use `document`
-//                  for containers that are pointer-events: none (the
-//                  desktop), the grid element otherwise.
-//   getTiles     — () => Array<Element>. Re-queried on every move so
-//                  newly rendered tiles get picked up.
-//   shouldStart  — (e) => boolean. Return false to suppress (e.g. when
-//                  the pointerdown landed on a tile / window / menu).
+//   trigger          — element to listen for pointerdown on. Use
+//                      `document` for containers that are pointer-events:
+//                      none (the desktop), the grid element otherwise.
+//   getTiles         — () => Array<Element>. Re-queried on every move
+//                      so newly rendered tiles get picked up.
+//   shouldStart      — (e) => boolean. Return false to suppress
+//                      (e.g. when the pointerdown landed on a tile /
+//                      window / menu).
+//   containment      — optional Element OR () => rect. The marquee
+//                      rect is clamped to these bounds — used by Filer
+//                      so the rubber-band stays inside the grid even
+//                      when the cursor leaves the window.
+//   scrollContainer  — optional Element. While dragging near its
+//                      edge, scroll it. The marquee re-evaluates
+//                      tile intersection after each scroll tick so
+//                      newly-revealed tiles enter the selection.
 //
-// The marquee div is appended to document.body and uses position:fixed,
-// so it's always at viewport coordinates and works regardless of the
-// trigger's positioning. Returns an unwire function.
+// The marquee div is appended to document.body at position: fixed
+// (clientX/Y coords), then snapped to the system 10px cell grid.
+// Returns an unwire function.
 const DRAG_THRESHOLD_PX = 3;
-export function wireMarquee({ trigger, getTiles, shouldStart }) {
+const AUTOSCROLL_MARGIN_PX = 28;
+const AUTOSCROLL_SPEED_PX = 10;
+
+// Snap relative to an origin so the marquee aligns with the container's
+// LOCAL grid (the filer's background grid lines are drawn from the
+// padding-box top-left, not from the viewport's 0,0). Origin defaults to
+// 0 — the system-wide viewport grid — for unbounded marquees (desktop).
+function snap(v, origin = 0) {
+  return Math.round((v - origin) / CELL) * CELL + origin;
+}
+
+function boundsOf(b) {
+  if (!b) return null;
+  if (typeof b === 'function') return b();
+  if (b.getBoundingClientRect) {
+    const r = b.getBoundingClientRect();
+    // clientWidth/Height exclude any vertical/horizontal scrollbar
+    // drawn inside the element's border box — so the marquee stops at
+    // the content edge instead of overlapping the scrollbar.
+    return {
+      left:   r.left,
+      top:    r.top,
+      right:  r.left + b.clientWidth,
+      bottom: r.top  + b.clientHeight,
+    };
+  }
+  return b;
+}
+
+export function wireMarquee({ trigger, getTiles, shouldStart, containment, scrollContainer }) {
   if (!trigger) return () => {};
   function onDown(e) {
     if (e.button !== 0) return;
@@ -73,8 +113,72 @@ export function wireMarquee({ trigger, getTiles, shouldStart }) {
     const startY = e.clientY;
     let dragging = false;
     let marquee = null;
+    let lastEv = e;
+    let scrollRaf = null;
+
+    function rect(ev) {
+      let x1 = Math.min(startX, ev.clientX);
+      let y1 = Math.min(startY, ev.clientY);
+      let x2 = Math.max(startX, ev.clientX);
+      let y2 = Math.max(startY, ev.clientY);
+      const b = boundsOf(containment);
+      if (b) {
+        x1 = Math.max(b.left, x1); y1 = Math.max(b.top, y1);
+        x2 = Math.min(b.right, x2); y2 = Math.min(b.bottom, y2);
+      }
+      // Snap relative to the container's top-left so the marquee lands
+      // on the container's local grid lines. Without a container,
+      // origin = 0 (system viewport grid).
+      const ox = b ? b.left : 0;
+      const oy = b ? b.top  : 0;
+      x1 = snap(x1, ox); y1 = snap(y1, oy);
+      x2 = snap(x2, ox); y2 = snap(y2, oy);
+      // Re-clamp post-snap. Math.round can push outward by up to half
+      // a cell — the marquee mustn't extend past the scrollbar / next
+      // sibling. The re-clamp uses the exact (possibly fractional)
+      // bound so the marquee fits snug at the container's content
+      // edge, even when clientWidth/Height isn't cell-aligned.
+      if (b) {
+        x1 = Math.max(b.left, x1); y1 = Math.max(b.top, y1);
+        x2 = Math.min(b.right, x2); y2 = Math.min(b.bottom, y2);
+      }
+      return { x1, y1, x2, y2 };
+    }
+
+    function paint() {
+      const { x1, y1, x2, y2 } = rect(lastEv);
+      const w = Math.max(0, x2 - x1);
+      const h = Math.max(0, y2 - y1);
+      marquee.style.left   = x1 + 'px';
+      marquee.style.top    = y1 + 'px';
+      marquee.style.width  = w + 'px';
+      marquee.style.height = h + 'px';
+      for (const tile of getTiles()) {
+        const r = tile.getBoundingClientRect();
+        const hit = r.left < x2 && r.right > x1 && r.top < y2 && r.bottom > y1;
+        tile.classList.toggle('selected', hit);
+      }
+    }
+
+    function autoScroll() {
+      if (!dragging) { scrollRaf = null; return; }
+      if (scrollContainer) {
+        const r = scrollContainer.getBoundingClientRect();
+        let dx = 0, dy = 0;
+        if (lastEv.clientY < r.top + AUTOSCROLL_MARGIN_PX)    dy = -AUTOSCROLL_SPEED_PX;
+        else if (lastEv.clientY > r.bottom - AUTOSCROLL_MARGIN_PX) dy =  AUTOSCROLL_SPEED_PX;
+        if (lastEv.clientX < r.left + AUTOSCROLL_MARGIN_PX)   dx = -AUTOSCROLL_SPEED_PX;
+        else if (lastEv.clientX > r.right - AUTOSCROLL_MARGIN_PX)  dx =  AUTOSCROLL_SPEED_PX;
+        if (dx || dy) {
+          scrollContainer.scrollBy(dx, dy);
+          paint(); // re-evaluate intersection with newly-visible tiles
+        }
+      }
+      scrollRaf = requestAnimationFrame(autoScroll);
+    }
 
     function onMove(ev) {
+      lastEv = ev;
       const dx = ev.clientX - startX;
       const dy = ev.clientY - startY;
       if (!dragging && Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
@@ -83,27 +187,17 @@ export function wireMarquee({ trigger, getTiles, shouldStart }) {
         marquee = document.createElement('div');
         marquee.className = 'cb-marquee';
         document.body.appendChild(marquee);
+        if (scrollContainer) scrollRaf = requestAnimationFrame(autoScroll);
       }
-      const x1 = Math.min(startX, ev.clientX);
-      const y1 = Math.min(startY, ev.clientY);
-      const w  = Math.abs(ev.clientX - startX);
-      const h  = Math.abs(ev.clientY - startY);
-      marquee.style.left   = x1 + 'px';
-      marquee.style.top    = y1 + 'px';
-      marquee.style.width  = w  + 'px';
-      marquee.style.height = h  + 'px';
-      const x2 = x1 + w, y2 = y1 + h;
-      for (const tile of getTiles()) {
-        const r = tile.getBoundingClientRect();
-        const hit = r.left < x2 && r.right > x1 && r.top < y2 && r.bottom > y1;
-        tile.classList.toggle('selected', hit);
-      }
+      paint();
     }
     function onUp() {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
+      if (scrollRaf) { cancelAnimationFrame(scrollRaf); scrollRaf = null; }
       if (marquee) { marquee.remove(); marquee = null; }
+      dragging = false;
     }
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);

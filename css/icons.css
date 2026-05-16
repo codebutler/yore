@@ -115,6 +115,8 @@
 .px-mail          { --icon: url(../img/icons/pixelarticons/mail.svg); }
 .px-archive       { --icon: url(../img/icons/pixelarticons/archive.svg); }
 .px-arrow-left    { --icon: url(../img/icons/pixelarticons/arrow-left.svg); }
+.px-arrow-right   { --icon: url(../img/icons/pixelarticons/arrow-right.svg); }
+.px-arrow-up      { --icon: url(../img/icons/pixelarticons/arrow-up.svg); }
 .px-file-text     { --icon: url(../img/icons/pixelarticons/file-text.svg); }
 .px-megaphone     { --icon: url(../img/icons/pixelarticons/megaphone.svg); }
 .px-trophy        { --icon: url(../img/icons/pixelarticons/trophy.svg); }

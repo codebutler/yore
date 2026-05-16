@@ -25,6 +25,7 @@ import { openEntry as openFileEntry } from '../file-opener.js';
 import { iconForType } from '../app-registry.js';
 import { paintGlyph } from '../icon-glyph.js';
 import { wireDrag } from './icon-drag.js';
+import { wireTileBehaviors, wireGridDeselect } from '../icon-tile.js';
 import { restoreWallpaper } from './wallpaper.js';
 import { openIconMenu } from '../icon-menu.js';
 import { openContextMenu } from '../context-menu.js';
@@ -209,23 +210,15 @@ function renderDesktopIcon(spec) {
 
   const label = document.createElement('div');
   label.className = 'cb-desktop-name';
+  label.dataset.role = 'name';
   label.textContent = spec.name;
   icon.appendChild(label);
 
-  icon.addEventListener('dblclick', (e) => {
-    e.preventDefault();
-    spec.open();
-  });
-  icon.addEventListener('click', (e) => {
-    e.stopPropagation();
-    desktopEl.querySelectorAll('cb-desktop-icon.selected')
-      .forEach((el) => el.classList.remove('selected'));
-    icon.classList.add('selected');
-  });
-  icon.addEventListener('contextmenu', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    spec.contextMenu(e.clientX, e.clientY);
+  // Shared click/dblclick/contextmenu wiring — right-click now
+  // selects the icon before opening the menu (matches Filer).
+  wireTileBehaviors(icon, desktopEl, {
+    onOpen:        () => spec.open(),
+    onContextMenu: (e) => spec.contextMenu(e.clientX, e.clientY),
   });
 
   wireDrag(icon, {
@@ -295,6 +288,9 @@ export async function initDesktop() {
   desktopEl = document.querySelector('cb-desktop');
   if (!desktopEl) return;
   await rerender();
+  // Clicks on the bare desktop deselect any selected icon (matches
+  // Filer's empty-area behavior).
+  wireGridDeselect(desktopEl, 'cb-desktop-icon');
   vfsSubscribe('/Home/Desktop', rerender);
   // Trash glyph + drop-target hit-testing depend on /Home/Trash contents.
   vfsSubscribe('/Home/Trash', rerender);

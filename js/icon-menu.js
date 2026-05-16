@@ -8,6 +8,7 @@ import {
   moveToTrash as vfsMoveToTrash,
   restoreFromTrash as vfsRestoreFromTrash,
   move as vfsMove,
+  mkAlias as vfsMkAlias,
   list as vfsList,
   stat as vfsStat,
   isWritablePath,
@@ -15,6 +16,7 @@ import {
 import { showProperties } from './properties-window.js';
 import { creatableFiles } from './app-registry.js';
 import { createFile } from './file-creator.js';
+import { startInlineRename } from './icon-tile.js';
 
 const TRASH_PREFIX = '/Home/Trash/';
 function isInTrash(path) {
@@ -40,17 +42,45 @@ function dirname(path) {
   return i <= 0 ? '/' : path.slice(0, i);
 }
 
-async function renameEntry(entry) {
-  const oldName = entry.name;
-  const next = prompt('Rename to:', oldName);
-  if (!next || next === oldName) return;
+async function uniqueName(parent, base) {
+  const items = await vfsList(parent);
+  const names = new Set(items.map((e) => e.name));
+  if (!names.has(base)) return base;
+  const m = base.match(/^(.*?)(\.[^.]+)?$/);
+  const stem = m[1];
+  const ext = m[2] || '';
+  let n = 2;
+  while (names.has(`${stem} ${n}${ext}`)) n++;
+  return `${stem} ${n}${ext}`;
+}
+
+// Create a shortcut alias to `entry`. Lands in the entry's own folder
+// when that folder is writable; otherwise lands on the desktop so the
+// shortcut is always somewhere the user can find it.
+async function makeShortcut(entry) {
   const parent = dirname(entry.path);
-  const dst = parent + '/' + next;
+  const targetDir = isWritablePath(parent) ? parent : '/Home/Desktop';
+  const baseName  = (entry.label || entry.name || 'Shortcut') + ' alias';
+  const name      = await uniqueName(targetDir, baseName);
   try {
-    await vfsMove(entry.path, dst);
-  } catch (e) {
-    console.error('[icon-menu] rename failed:', e);
+    await vfsMkAlias(targetDir + '/' + name, entry.path, {
+      icon: entry.icon || null,
+    });
+  } catch (err) {
+    console.error('[icon-menu] makeShortcut failed:', err);
   }
+}
+
+function renameEntry(entry) {
+  // Inline rename — the tile's name label flips to a text input,
+  // commit/cancel via Enter/Escape (or blur). No browser prompt.
+  const parent = dirname(entry.path);
+  startInlineRename(entry.path, {
+    onCommit: async (next) => {
+      try { await vfsMove(entry.path, parent + '/' + next); }
+      catch (err) { console.error('[icon-menu] rename failed:', err); }
+    },
+  });
 }
 
 // Build the dynamic "New ▸" submenu items from the registry's
@@ -69,10 +99,14 @@ export function openIconMenu(x, y, entry, { onOpen } = {}) {
   const writable = isWritableEntry(entry);
   const inTrash  = isInTrash(entry.path);
   // Items in the trash get Restore instead of Move to Trash.
+  // Aliases / shortcuts have nothing to alias themselves to — skip
+  // the row for them. Trash items also opt out.
+  const canMakeShortcut = entry.type !== 'alias' && entry.type !== 'shortcut' && !inTrash;
   const items = [
     { label: 'Open',     action: () => onOpen?.(entry) },
     { separator: true },
-    { label: 'Rename',   action: () => renameEntry(entry), disabled: !writable || inTrash },
+    { label: 'Rename',         action: () => renameEntry(entry), disabled: !writable || inTrash },
+    { label: 'Make Shortcut',  action: () => makeShortcut(entry), disabled: !canMakeShortcut },
     inTrash
       ? { label: 'Restore',        action: () => vfsRestoreFromTrash(entry.path) }
       : { label: 'Move to Trash',  action: () => vfsMoveToTrash(entry.path), disabled: !writable },

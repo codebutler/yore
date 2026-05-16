@@ -62,6 +62,22 @@ body:has(cb-window.active) cb-desktop-icon.selected {
   width: 28px;
   height: 28px;
 }
+/* Inline rename input — replaces the name label in-place. Inherits
+   font/size from the label classes (the renamer copies them on) so
+   the input feels like the label flipped into edit mode. */
+.cb-tile-rename {
+  font: inherit;
+  color: inherit;
+  background: var(--bg-window);
+  border: 1px solid rgb(var(--c-accent) / 0.7);
+  outline: 0;
+  padding: 0 2px;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  text-align: inherit;
+}
+
 /* Composed glyph: small "creator" app-icon badge in the bottom-right
    corner of the base file shape. The base px-icon fills the 28×28
    wrap; the overlay is half that, anchored to the corner. Mask-based

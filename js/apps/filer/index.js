@@ -64,19 +64,7 @@ export async function openFiler(path = '/') {
   win._filerIndex = 0;
   win._filerCurrentPath = path;
 
-  function navigate(newPath, opts = {}) {
-    const idx = win._filerIndex;
-    const history = win._filerHistory;
-    if (opts.replace) {
-      history[idx] = newPath;
-    } else if (!opts.fromBack) {
-      // Drop any forward history beyond current index.
-      history.length = idx + 1;
-      history.push(newPath);
-      win._filerIndex = history.length - 1;
-    }
-    refresh(win, newPath);
-  }
+  const navigate = buildNav(win);
 
   // Track navigation so the address bar + body re-render on subscribe
   // change for the current path only.
@@ -104,17 +92,7 @@ async function refresh(win, path) {
   const body = win.querySelector('cb-body');
   if (!body) return;
   while (body.firstChild) body.removeChild(body.firstChild);
-  body.appendChild(await renderFiler(path, (p, opts) => {
-    win._filerHistory[win._filerIndex] = win._filerHistory[win._filerIndex]; // no-op
-    if (opts && opts.fromBack) {
-      win._filerIndex = Math.max(0, win._filerIndex - 1);
-    } else {
-      win._filerHistory.length = win._filerIndex + 1;
-      win._filerHistory.push(p);
-      win._filerIndex = win._filerHistory.length - 1;
-    }
-    refresh(win, p);
-  }));
+  body.appendChild(await renderFiler(path, buildNav(win)));
   // Update both the displayed title text AND the `label` attribute on
   // cb-window — the taskbar's MutationObserver in window-manager watches
   // the attribute, so without this the task button stays stale.
@@ -122,6 +100,51 @@ async function refresh(win, path) {
   const title = win.querySelector('.cb-title');
   if (title) title.firstChild.nodeValue = newLabel;
   win.setAttribute('label', newLabel);
+}
+
+// Per-window nav helper: returns a `navigate(path, opts)` function with
+// goBack / goForward / goUp methods (and matching can* predicates)
+// attached so the toolbar can wire them directly without reaching into
+// _filerHistory itself.
+function buildNav(win) {
+  function navigate(newPath, opts = {}) {
+    newPath = normalizePath(newPath);
+    const history = win._filerHistory;
+    if (opts.replace) {
+      history[win._filerIndex] = newPath;
+    } else if (!opts.fromBack) {
+      // Drop any forward history beyond current index.
+      history.length = win._filerIndex + 1;
+      history.push(newPath);
+      win._filerIndex = history.length - 1;
+    }
+    refresh(win, newPath);
+  }
+  navigate.goBack = () => {
+    if (win._filerIndex <= 0) return;
+    win._filerIndex -= 1;
+    refresh(win, win._filerHistory[win._filerIndex]);
+  };
+  navigate.goForward = () => {
+    if (win._filerIndex >= win._filerHistory.length - 1) return;
+    win._filerIndex += 1;
+    refresh(win, win._filerHistory[win._filerIndex]);
+  };
+  navigate.goUp = () => {
+    const p = win._filerCurrentPath;
+    if (!p || p === '/') return;
+    navigate(parentOf(p));
+  };
+  navigate.canGoBack    = () => win._filerIndex > 0;
+  navigate.canGoForward = () => win._filerIndex < win._filerHistory.length - 1;
+  navigate.canGoUp      = () => win._filerCurrentPath && win._filerCurrentPath !== '/';
+  return navigate;
+}
+
+function parentOf(path) {
+  if (path === '/') return '/';
+  const i = path.lastIndexOf('/');
+  return i <= 0 ? '/' : path.slice(0, i);
 }
 
 function pathLabel(path) {

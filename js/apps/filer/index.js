@@ -4,7 +4,7 @@
 // and cascades it via app-mount's built-in offset.
 
 import { mountApp } from '../../app-mount.js';
-import { subscribe as vfsSubscribe, moveToTrash } from '../../vfs/index.js';
+import { subscribe as vfsSubscribe, stat as vfsStat, moveToTrash } from '../../vfs/index.js';
 import { activateWindow } from '../../window-manager/index.js';
 import { showWindowGroup } from '../../window-actions.js';
 import { openEntry as openFileEntry } from '../../file-opener.js';
@@ -69,12 +69,16 @@ export async function openFiler(path = '/') {
 
   await refresh(win, path);
 
-  // Track navigation so the address bar + body re-render on subscribe
-  // change for the current path only.
-  const unsub = vfsSubscribe('/', (evt) => {
-    const current = win._filerHistory[win._filerIndex];
+  // React to VFS changes that touch the visible folder OR any ancestor.
+  // If the current folder has been moved/renamed/trashed/deleted out
+  // from under the window, walk up to the nearest still-existing
+  // ancestor and navigate there (replace, so history doesn't grow).
+  const nav = buildNav(win);
+  const unsub = vfsSubscribe('/', async (evt) => {
+    const current = win._filerCurrentPath;
     if (!evt.path.startsWith(current) && !current.startsWith(evt.path)) return;
-    refresh(win, current);
+    const recovered = await recoverIfMissing(win, nav);
+    if (!recovered) refresh(win, current);
   });
   // Cleanup on close (window removal).
   const obs = new MutationObserver(() => {
@@ -148,6 +152,38 @@ function parentOf(path) {
   if (path === '/') return '/';
   const i = path.lastIndexOf('/');
   return i <= 0 ? '/' : path.slice(0, i);
+}
+
+// True if `path` exists and is a folder. '/' is always a folder.
+async function isExistingFolder(path) {
+  if (!path || path === '/') return true;
+  const s = await vfsStat(path).catch(() => null);
+  return !!(s && s.type === 'folder');
+}
+
+// If the window's current folder no longer exists (got moved, renamed,
+// trashed, or deleted), navigate to the nearest still-existing
+// ancestor. Returns true if it had to recover.
+async function recoverIfMissing(win, nav) {
+  const cur = win._filerCurrentPath;
+  if (await isExistingFolder(cur)) return false;
+  // Walk up until we find a real folder. '/' is always valid.
+  let p = cur;
+  while (p && p !== '/') {
+    p = parentOf(p);
+    if (await isExistingFolder(p)) break;
+  }
+  // Drop any history entry that's also missing — they'd just re-trigger
+  // recovery on Back. Cheap to filter; size is bounded by user clicks.
+  const keep = [];
+  for (const h of win._filerHistory) {
+    if (await isExistingFolder(h)) keep.push(h);
+  }
+  if (keep.length === 0) keep.push('/');
+  win._filerHistory = keep;
+  win._filerIndex = keep.length - 1;
+  nav(p, { replace: true });
+  return true;
 }
 
 function pathLabel(path) {

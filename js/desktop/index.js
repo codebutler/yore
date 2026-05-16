@@ -288,9 +288,17 @@ export async function initDesktop() {
   desktopEl = document.querySelector('cb-desktop');
   if (!desktopEl) return;
   await rerender();
-  // Clicks on the bare desktop deselect any selected icon (matches
-  // Filer's empty-area behavior).
-  wireGridDeselect(desktopEl, 'cb-desktop-icon');
+  // Clicks anywhere outside a desktop icon deselect the desktop's
+  // selection. cb-desktop itself is pointer-events: none (so the
+  // canvas grid behind it can receive crosshair/right-click events),
+  // which means wireGridDeselect on the container can't see clicks.
+  // Listen at the document level instead — any click that isn't on a
+  // cb-desktop-icon clears the selection.
+  document.addEventListener('pointerdown', (e) => {
+    if (!desktopEl) return;
+    if (e.target.closest && e.target.closest('cb-desktop-icon')) return;
+    desktopEl.querySelectorAll('cb-desktop-icon.selected').forEach((el) => el.classList.remove('selected'));
+  });
   vfsSubscribe('/Home/Desktop', rerender);
   // Trash glyph + drop-target hit-testing depend on /Home/Trash contents.
   vfsSubscribe('/Home/Trash', rerender);

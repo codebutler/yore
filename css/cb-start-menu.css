@@ -39,19 +39,25 @@ cb-start-menu.closing, .cb-start-menu.closing {
   align-self: stretch;
   background: var(--bg-window);
   border-right: 1px solid rgb(var(--c-accent) / 0.35);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  position: relative;
   overflow: hidden;
 }
 .cb-start-sidebar-text {
-  transform: rotate(-90deg);
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  /* Pivot around the unrotated bottom-left corner so the rotated text's
+     bottom edge ends up at `bottom: 12px`. translateX nudges right by
+     ~half a line-height to keep the rotated strip horizontally centered
+     in the 24px sidebar (which is otherwise off-center because the
+     rotation extends only to the LEFT of the pivot). */
+  transform-origin: left bottom;
+  transform: translateX(0.6em) rotate(-90deg);
   white-space: nowrap;
   font-family: 'VT323', monospace;
   font-size: 18px;
   letter-spacing: 0.18em;
   color: rgb(var(--c-accent) / 0.9);
-  padding: 0 12px;
 }
 
 .cb-start-list {

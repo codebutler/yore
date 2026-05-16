@@ -14,6 +14,7 @@ import { list as vfsList, resolveAlias, subscribe as vfsSubscribe, remove as vfs
 import { launchApp } from '../app-registry.js';
 import { wireDrag } from './icon-drag.js';
 import { restoreWallpaper, setWallpaper } from './wallpaper.js';
+import { openIconMenu } from '../icon-menu.js';
 
 let desktopEl = null;
 
@@ -99,6 +100,15 @@ async function renderIcon(entry) {
     e.stopPropagation();
     desktopEl.querySelectorAll('cb-desktop-icon.selected').forEach((el) => el.classList.remove('selected'));
     icon.classList.add('selected');
+  });
+
+  // Right-click → shared icon context menu (Open / Rename / Trash /
+  // Properties). Stops propagation so the bare-desktop wallpaper menu
+  // doesn't also fire.
+  icon.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    openIconMenu(e.clientX, e.clientY, entry, { onOpen: () => openEntry(entry) });
   });
 
   // Drag-to-position, persists back to the VFS.

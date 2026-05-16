@@ -2,6 +2,7 @@
 // Async because vfs.list is async.
 
 import { list as vfsList, stat as vfsStat } from '../../vfs/index.js';
+import { openIconMenu, openFolderMenu } from '../../icon-menu.js';
 
 export async function renderFinder(path, navigate) {
   const root = document.createElement('div');
@@ -50,6 +51,16 @@ export async function renderFinder(path, navigate) {
   for (const entry of entries) {
     grid.appendChild(buildTile(entry, navigate));
   }
+
+  // Right-click on empty grid area → folder menu (New Folder / Note,
+  // Refresh). Skip if it landed on a tile (tile's own handler runs).
+  grid.addEventListener('contextmenu', (e) => {
+    if (e.target.closest('.cb-finder-tile')) return;
+    e.preventDefault();
+    openFolderMenu(e.clientX, e.clientY, path, {
+      onRefresh: () => navigate(path, { replace: true }),
+    });
+  });
 
   // Status footer
   const status = document.createElement('div');
@@ -109,6 +120,18 @@ function buildTile(entry, navigate) {
     // avoid a circular dependency with the entry-opener.
     const { openEntry } = await import('./index.js');
     openEntry(entry);
+  });
+
+  // Right-click → shared icon context menu.
+  tile.addEventListener('contextmenu', async (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const onOpen = async (en) => {
+      if (en.type === 'folder') { navigate(en.path); return; }
+      const { openEntry } = await import('./index.js');
+      openEntry(en);
+    };
+    openIconMenu(e.clientX, e.clientY, entry, { onOpen });
   });
 
   return tile;

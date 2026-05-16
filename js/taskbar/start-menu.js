@@ -274,7 +274,7 @@ export function initStartMenu() {
   // chords (where macOS may intercept the second key before the
   // browser sees it) don't fire the menu spuriously. Hold for
   // META_HOLD_MS with no other key + no app-switch blur → opens.
-  const META_HOLD_MS = 250;
+  const META_HOLD_MS = 120;
   let metaTimer = null;
   let metaAborted = false;
 

@@ -15,6 +15,10 @@ export async function openFinder(path = '/') {
   const win = await mountApp({
     title: 'Finder',
     label: pathLabel(path),
+    // Address bar + status bar + at least one icon row of grid have to
+    // fit, so the user can't shrink the window past where they'd clip.
+    minWidth:  200,
+    minHeight: 180,
     body: () => renderFinder(path, navigate),
   });
   // Reasonable default size — without this the window stretches to

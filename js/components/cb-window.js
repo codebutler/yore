@@ -372,11 +372,17 @@ class CbWindow extends HTMLElement {
           s.el.style.top = (s.top + dy) + 'px';
         }
       };
+      // Per-window minimum sizes (manifest minWidth / minHeight) override
+      // the global 220×60 floor. Apps with mandatory chrome (toolbar +
+      // body + statusbar) set these so the user can't shrink past the
+      // point where chrome would clip.
+      const minW = parseInt(this.getAttribute('min-width'),  10) || 220;
+      const minH = parseInt(this.getAttribute('min-height'), 10) || 60;
       const onMove = (ev) => {
-        const rawW = yOnly ? startW : Math.max(220, startW + ev.clientX - startX);
-        const rawH = Math.max(60, startH + ev.clientY - startY);
-        const snapW = yOnly ? startW : Math.max(220, Math.round(rawW / CELL) * CELL);
-        const snapH = Math.max(60, Math.round(rawH / CELL) * CELL);
+        const rawW = yOnly ? startW : Math.max(minW, startW + ev.clientX - startX);
+        const rawH = Math.max(minH, startH + ev.clientY - startY);
+        const snapW = yOnly ? startW : Math.max(minW, Math.round(rawW / CELL) * CELL);
+        const snapH = Math.max(minH, Math.round(rawH / CELL) * CELL);
         const dW = rawW - snapW;
         const dH = rawH - snapH;
         const easedW = snapW + dW * Math.abs(dW) / half;

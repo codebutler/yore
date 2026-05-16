@@ -18,6 +18,9 @@
 //                   minimize FLIP morphs into a tray icon instead.
 //   trayId        — tray icon id this window animates toward when
 //                   minimized (used when noTaskButton is set).
+//   minWidth      — px floor for user resize (default 220).
+//   minHeight     — px floor for user resize (default 60). Apps with
+//                   mandatory chrome (toolbar + statusbar) bump this.
 //   startClosed   — mount the window populated + hidden, with the
 //                   "closed" state set. Eager apps that need to exist
 //                   for layout but shouldn't appear in the taskbar
@@ -70,6 +73,8 @@ export async function mountApp(manifest) {
   setAttr(win, 'no-minimize', manifest.noMinimize);
   setAttr(win, 'no-maximize', manifest.noMaximize);
   setAttr(win, 'no-task-button', manifest.noTaskButton);
+  setAttr(win, 'min-width',  manifest.minWidth);
+  setAttr(win, 'min-height', manifest.minHeight);
   if (manifest.trayId) win.dataset.trayId = manifest.trayId;
   // startClosed: mount the window populated but hidden from the taskbar
   // and as if the user had clicked X. Used by eager-mounted shells that

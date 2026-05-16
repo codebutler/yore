@@ -28,8 +28,6 @@ import { buildPalette } from './palette.js';
 const DEFAULT_PATH = '/Home/Documents/Paintings/Scratch.png';
 const SAVE_DEBOUNCE_MS = 600;
 const UNDO_LIMIT = 24;
-const CANVAS_W = 480;
-const CANVAS_H = 320;
 
 // Map<path, entry>. mountPromise resolves to the entry itself once the
 // window is built — handles the race where two near-simultaneous
@@ -421,7 +419,3 @@ onBeforeClose((win) => {
 window.addEventListener('pagehide', () => {
   for (const entry of paintWindows.values()) flushSave(entry);
 });
-
-// Suppress unused-export complaints — kept for parity with the original
-// single-window module surface.
-export { CANVAS_W, CANVAS_H };

@@ -283,13 +283,17 @@ function draw(now) {
         labelAlign = 'left';
       } else {
         // Default: bottom-right corner, label below + right-aligned.
-        // Flip to above if the rect hugs the bottom of the viewport
-        // (taskbar, bottom-anchored panels), or to left-aligned if it
-        // hugs the right edge. Margin = 18px (label baseline + a bit).
+        // Flip to above if the rect hugs the bottom of the working area
+        // (excludes the taskbar via reserved struts), or to left-aligned
+        // if it hugs the right edge. The "below" check uses the working
+        // area's bottom, not the viewport, so labels for bottom-anchored
+        // popups (volume flyout, etc.) sit above the taskbar instead of
+        // being clipped by it. Margin = 18px (label baseline + a bit).
+        const wa = workingArea();
         const wantBelow = rect.bottom + 16;
         const wantAbove = rect.top - 4;
-        labelTargetY = wantBelow + 4 > window.innerHeight ? wantAbove : wantBelow;
-        if (rect.right + 8 > window.innerWidth) {
+        labelTargetY = wantBelow + 4 > wa.bottom ? wantAbove : wantBelow;
+        if (rect.right + 8 > wa.right) {
           labelTargetX = rect.left;
           labelAlign = 'left';
         } else {

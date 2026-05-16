@@ -487,6 +487,7 @@ async function openSwitchDialog() {
 
 export async function init() {
   win = await mountApp({
+    app: 'whiteboard',
     title: 'Whiteboard',
     minimized: true,
     body: () => loadTemplate('templates/whiteboard.html', 'tpl-whiteboard'),

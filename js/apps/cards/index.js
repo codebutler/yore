@@ -291,6 +291,7 @@ function onKey(e) {
 
 export async function initCards() {
   win = await mountApp({
+    app: 'cards',
     title: 'Cards',
     minimized: true,
     body: () => loadTemplate('templates/cards.html', 'tpl-cards'),

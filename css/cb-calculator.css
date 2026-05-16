@@ -1,6 +1,6 @@
 /* 4-function calculator. Fixed-size window: display strip + 4×4 key grid. */
 
-@scope (cb-window[title="Calculator"]) {
+@scope (cb-window[app="calculator"]) {
   .calc-body {
     padding: 10px;
     display: flex;

@@ -263,6 +263,7 @@ function onKey(e) {
 
 export async function initPaint() {
   const win = await mountApp({
+    app: 'paint',
     title: 'Paint',
     minimized: true,
     noResize: true,

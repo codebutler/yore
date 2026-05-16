@@ -13,6 +13,7 @@ import { renderFiler } from './render.js';
 // multiple filer windows can coexist (different paths, or revisiting).
 export async function openFiler(path = '/') {
   const win = await mountApp({
+    app: 'filer',
     title: 'Filer',
     label: pathLabel(path),
     // Address bar + status bar + at least one icon row of grid have to

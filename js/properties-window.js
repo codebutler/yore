@@ -56,8 +56,7 @@ function buildBody(entry) {
 
 export async function showProperties(entry) {
   await mountApp({
-    title: 'Properties',
-    label: 'Properties — ' + (entry.label || entry.name || ''),
+    title: 'Info',
     noMaximize: true,
     minWidth: 240,
     minHeight: 220,

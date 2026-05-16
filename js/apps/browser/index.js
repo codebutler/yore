@@ -50,6 +50,7 @@ function waybackUrl(url) {
 
 async function makeBrowserInstance(initialUrl) {
   const win = await mountApp({
+    app: 'browser',
     title: 'Browser',
     body: () => loadTemplate('templates/browser.html', 'tpl-browser'),
   });

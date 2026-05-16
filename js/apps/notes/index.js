@@ -62,6 +62,7 @@ async function ensureNoteWindow(path) {
 
 async function buildNoteWindow(entry) {
   entry.win = await mountApp({
+    app: 'notes',
     title: entry.path,
     label: pathLabel(entry.path).toUpperCase(),
     minimized: true,

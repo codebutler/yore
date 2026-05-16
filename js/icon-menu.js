@@ -87,7 +87,7 @@ export function openIconMenu(x, y, entry, { onOpen } = {}) {
       ? { label: 'Restore',        action: () => vfsRestoreFromTrash(entry.path) }
       : { label: 'Move to Trash',  action: () => vfsMoveToTrash(entry.path), disabled: !writable },
     { separator: true },
-    { label: 'Properties', action: () => showProperties(entry) },
+    { label: 'Info', action: () => showProperties(entry) },
   ];
   openContextMenu(x, y, items);
 }

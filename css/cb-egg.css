@@ -2,7 +2,7 @@
  * The silhouette is two stacked rounded shapes: a wider top with the
  * LCD bezel inset, and a narrower bottom holding the three buttons. */
 
-@scope (cb-window[title="Egg"]) {
+@scope (cb-window[app="egg"]) {
   .tama-body {
     padding: 14px 18px 18px;
     display: flex;

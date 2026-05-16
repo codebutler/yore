@@ -243,7 +243,9 @@ cb-window.collapsed cb-collapse:hover::before { opacity: 1; }
 cb-window.maximized cb-resize { display: none; }
 cb-window.maximized { box-shadow: none; }
 
-/* Title text */
+/* Title text — capped so it never overlaps the absolute-positioned
+   buttons. 50px reserved on each side (clears close/min/max on the
+   left and collapse on the right with a small buffer). */
 .cb-title {
   font-family: 'VT323', monospace;
   font-size: 16px;
@@ -253,6 +255,10 @@ cb-window.maximized { box-shadow: none; }
   line-height: 18px;
   color: rgb(var(--c-fg) / 0.75);
   background: var(--bg-button);
+  max-width: calc(100% - 100px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .cb-title-suffix { display: none; }
 

@@ -8,7 +8,7 @@
    .cb-aim-actionbtn, etc.); those styles intentionally stay global so
    the catalog can show them. */
 
-@scope (cb-window[title="Blueprint"]) {
+@scope (cb-window[app="blueprint"]) {
   .cb-bp {
     display: flex;
     flex-direction: row;

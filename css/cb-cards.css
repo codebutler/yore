@@ -8,7 +8,7 @@
    .pile can't bleed out — historically .card here clashed with the
    timeline's .timeline-item.card combo and absolute-positioned every
    timeline entry. */
-@scope (cb-window[title="Cards"]) {
+@scope (cb-window[app="cards"]) {
   .cards-app {
     display: flex;
     flex-direction: column;

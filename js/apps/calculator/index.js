@@ -206,6 +206,7 @@ function onKey(e) {
 
 export async function initCalculator() {
   const win = await mountApp({
+    app: 'calculator',
     title: 'Calculator',
     minimized: true,
     noResize: true,

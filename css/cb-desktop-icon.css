@@ -34,6 +34,12 @@ cb-desktop-icon.selected {
   background: rgb(var(--c-accent) / 0.18);
   outline: 1px dashed rgb(var(--c-accent) / 0.55);
 }
+/* Unfocused: any window has focus → desktop is "not the active surface",
+   so muted gray rather than the accent color. */
+body:has(cb-window.active) cb-desktop-icon.selected {
+  background: rgb(var(--c-fg) / 0.08);
+  outline-color: rgb(var(--c-fg) / 0.35);
+}
 
 .cb-desktop-glyph {
   position: relative;

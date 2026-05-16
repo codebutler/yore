@@ -31,6 +31,7 @@ export function hideBlueprint() {
 
 async function init() {
   win = await mountApp({
+    app: 'blueprint',
     title: 'Blueprint',
     minimized: true,
     resizeY: true,

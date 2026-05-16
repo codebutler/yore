@@ -3,6 +3,12 @@
 // in index.html: apps now own their own markup top-to-bottom.
 //
 // Manifest fields mirror the old HTML attributes:
+//   app           — stable app id (e.g. 'notes', 'cards'). Set as the
+//                   `app=""` attribute on cb-window so per-app CSS can
+//                   target it via @scope (cb-window[app="<id>"])
+//                   instead of relying on title (titles can vary —
+//                   Notes uses the file path as its title, chat opens
+//                   per-room/per-buddy windows, etc.).
 //   title         — window title (required)
 //   label         — optional title-bar label override
 //   labelSuffix   — optional " / ARCHIVE"-style suffix
@@ -62,6 +68,7 @@ function cascadePosition() {
 
 export async function mountApp(manifest) {
   const win = document.createElement('cb-window');
+  setAttr(win, 'app', manifest.app);
   setAttr(win, 'title', manifest.title);
   setAttr(win, 'label', manifest.label);
   setAttr(win, 'label-suffix', manifest.labelSuffix);

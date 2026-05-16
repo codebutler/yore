@@ -70,6 +70,7 @@ function onKey(e) {
 
 export async function initEgg() {
   win = await mountApp({
+    app: 'egg',
     title: 'Egg',
     minimized: true,
     noResize: true,

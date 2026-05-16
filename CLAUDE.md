@@ -18,7 +18,7 @@ Desktop-metaphor SPA. Vanilla ES modules served as static files — no build, no
 - Windows are identified by their `title` attribute (unique per app). Multi-window apps share a `group` attribute (e.g. Player cluster: `group="player"`).
 
 ## CSS conventions
-- Per-app CSS files wrap rules in `@scope (cb-window[title="…"])` to prevent cross-app leakage.
+- Per-app CSS files wrap rules in `@scope (cb-window[app="<id>"])` to prevent cross-app leakage. The `app` attribute is set by `mountApp({ app: '<id>', ... })` and is stable (titles can vary — Notes uses file paths, Filer uses folder names).
 - **Exceptions** (kept global on purpose): `cb-chat.css` and `cb-player.css` — Blueprint's component catalog demos `.cb-aim-*` and `.player-*` classes inside the Blueprint window.
 - Global-by-design rules within an otherwise-scoped file (e.g. tamagotchi's `cb-dock-icon[attention]`, whiteboard's `.whiteboard-switch-dialog` appended to body) live outside the `@scope` block with a comment explaining why.
 - `@keyframes` must live at the top level — names are looked up globally, not within `@scope`.

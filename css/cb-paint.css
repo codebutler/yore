@@ -3,7 +3,7 @@
    strip below. Color and chrome keep the project's blue accent tokens — it
    reads as Paint without abandoning the desktop's overall look. */
 
-@scope (cb-window[title="Paint"]) {
+@scope (cb-window[app="paint"]) {
   .paint-body {
     --paint-toolbox-w: 56px;
     --paint-canvas-w: 480px;

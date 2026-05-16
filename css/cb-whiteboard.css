@@ -4,7 +4,7 @@
  * a scrollable wrap keeps the fixed 800x500 canvas usable inside a
  * smaller window. */
 
-@scope (cb-window[title="Whiteboard"]) {
+@scope (cb-window[app="whiteboard"]) {
   .whiteboard-body {
     display: flex;
     flex-direction: column;

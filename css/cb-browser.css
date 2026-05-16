@@ -1,4 +1,4 @@
-@scope (cb-window[title="Browser"]) {
+@scope (cb-window[app="browser"]) {
   .browser-body {
     width: 720px;
     height: 480px;

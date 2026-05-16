@@ -21,17 +21,6 @@
 
 export const APPS = {
   // ── Portfolio shell apps (eager — windows exist at boot) ────────────
-  about: {
-    label: 'About',
-    kind: 'app',
-    icon: 'px-user',
-    eager: true,
-    module: () => import('./apps/about/index.js'),
-    show:      (m) => m.showAbout(),
-    hide:      (m) => m.hideAbout(),
-    isVisible: (m) => m.isAboutVisible(),
-    mount:     (m) => m.ensureMounted(),
-  },
   work: {
     label: 'Work',
     kind: 'app',
@@ -70,25 +59,6 @@ export const APPS = {
       }));
     },
   },
-  timeline: {
-    label: 'Timeline',
-    kind: 'app',
-    icon: 'px-clock',
-    eager: true,
-    module: () => import('./apps/timeline/index.js'),
-    show:      (m) => m.showTimeline(),
-    hide:      (m) => m.hideTimeline(),
-    isVisible: (m) => m.isTimelineVisible(),
-    mount:     (m) => m.ensureMounted(),
-    // Years as submenu items.
-    async subItems() {
-      const { timelineGroups } = await import('./data/timeline.js');
-      const open = () => launchApp('timeline');
-      return timelineGroups.map((g) => ({
-        label: g.year, icon: 'px-clock', onClick: open,
-      }));
-    },
-  },
   contact: {
     label: 'Contact',
     kind: 'app',
@@ -117,6 +87,15 @@ export const APPS = {
   },
 
   // ── Lazy app windows ────────────────────────────────────────────────
+  browser: {
+    label: 'Browser',
+    kind: 'app',
+    icon: 'px-globe',
+    module: () => import('./apps/browser/index.js'),
+    show:      (m) => m.showBrowser(),
+    hide:      (m) => m.hideBrowser(),
+    isVisible: (m) => m.isBrowserVisible(),
+  },
   chat: {
     label: 'Buddies',
     kind: 'app',
@@ -214,10 +193,15 @@ export const APPS = {
     mount:     (m) => m.ensureMounted(),
   },
 
-  // ── Games (interactive full-screen takeover) ─────────────────────────
+  // ── Games-as-wallpapers (interactive full-screen takeover). These
+  //     live under /System/Wallpapers + the desktop wallpaper picker
+  //     because they're full-screen visuals — same launch semantics
+  //     as ambient wallpapers (start/stop, mutually exclusive). Cards
+  //     is the only "real" game (windowed) and stays under /Games.
   snake: {
     label: 'Snake',
     kind: 'game',
+    category: 'wallpaper',
     icon: 'px-gamepad',
     module: () => import('./apps/snake/index.js'),
     start: (m, x, y) => m.startSnake(x, y),
@@ -227,6 +211,7 @@ export const APPS = {
   arkanoid: {
     label: 'Arkanoid',
     kind: 'game',
+    category: 'wallpaper',
     icon: 'px-gamepad',
     module: () => import('./apps/arkanoid/index.js'),
     start: (m) => m.startArkanoid(),
@@ -236,6 +221,7 @@ export const APPS = {
   chomp: {
     label: 'Chomp',
     kind: 'game',
+    category: 'wallpaper',
     icon: 'px-gamepad',
     module: () => import('./apps/chomp/index.js'),
     start: (m) => m.startChomp(),
@@ -245,6 +231,7 @@ export const APPS = {
   invaders: {
     label: 'Invaders',
     kind: 'game',
+    category: 'wallpaper',
     icon: 'px-target',
     module: () => import('./apps/invaders/index.js'),
     start: (m) => m.startInvaders(),
@@ -254,6 +241,7 @@ export const APPS = {
   mines: {
     label: 'Mines',
     kind: 'game',
+    category: 'wallpaper',
     icon: 'px-bomb',
     module: () => import('./apps/mines/index.js'),
     start: (m) => m.startMines(),
@@ -263,6 +251,7 @@ export const APPS = {
   turing: {
     label: 'Turing',
     kind: 'game',
+    category: 'wallpaper',
     icon: 'px-square',
     module: () => import('./apps/turing/index.js'),
     start: (m) => m.startTuring(),

@@ -18,7 +18,7 @@
 
 import { appsByCategory } from '../app-registry.js';
 import { userFS } from './user-fs.js';
-import { appEntry, wpEntry, saverEntry, musicEntry } from './entries.js';
+import { appEntry, wpEntry, saverEntry, musicEntry, pageEntry } from './entries.js';
 
 // ── Music manifest (loaded once, cached) ─────────────────────────────
 
@@ -32,6 +32,16 @@ function musicManifest() {
   return musicPromise;
 }
 
+let pagesPromise = null;
+function pagesManifest() {
+  if (!pagesPromise) {
+    pagesPromise = fetch('/pages/manifest.json')
+      .then((r) => r.ok ? r.json() : [])
+      .catch(() => []);
+  }
+  return pagesPromise;
+}
+
 // ── Mount table ──────────────────────────────────────────────────────
 
 const MOUNTS = [
@@ -43,6 +53,7 @@ const MOUNTS = [
   { path: '/System/Wallpapers',  list: () => appsByCategory('wallpaper').map(wpEntry) },
   { path: '/System/Savers',      list: () => appsByCategory('saver').map(saverEntry) },
   { path: '/Music',              list: async () => (await musicManifest()).map(musicEntry) },
+  { path: '/Pages',              list: async () => (await pagesManifest()).map(pageEntry) },
 ];
 
 // ── Subscriptions ────────────────────────────────────────────────────
@@ -367,7 +378,7 @@ async function ensureFolder(path) {
 // (icons added/removed, anchor side flipped, etc). Mismatched stored
 // version → /User/Desktop is wiped + re-seeded so users get the new
 // layout on next boot. Within a stable version, user changes survive.
-const SEED_VERSION = 2;
+const SEED_VERSION = 3;
 const SEED_VERSION_KEY = 'cb.desktop-seed-version';
 
 async function seedDefaultDesktop() {
@@ -382,14 +393,14 @@ async function seedDefaultDesktop() {
   // the top. The renderer uses `right: x; top: y` so icons stick to the
   // right edge as the viewport resizes.
   const aliases = [
-    { name: 'PC',         target: '/',                            x: 40,  y: 40  },
-    { name: 'About',      target: '/Applications/About.app',      x: 40,  y: 120 },
-    { name: 'Work',       target: '/Applications/Work.app',       x: 40,  y: 200 },
-    { name: 'Projects',   target: '/Applications/Projects.app',   x: 40,  y: 280 },
-    { name: 'Timeline',   target: '/Applications/Timeline.app',   x: 40,  y: 360 },
-    { name: 'Contact',    target: '/Applications/Contact.app',    x: 40,  y: 440 },
-    { name: 'Tamagotchi', target: '/Applications/Tamagotchi.app', x: 40,  y: 520 },
-    { name: 'Trash',      target: '/User/Trash',                  x: 40,  y: 600 },
+    { name: 'PC',            target: '/',                            x: 40,  y: 40  },
+    { name: 'about.md',      target: '/Pages/about.md',              x: 40,  y: 120 },
+    { name: 'Work',          target: '/Applications/Work.app',       x: 40,  y: 200 },
+    { name: 'Projects',      target: '/Applications/Projects.app',   x: 40,  y: 280 },
+    { name: 'timeline.html', target: '/Pages/timeline.html',         x: 40,  y: 360 },
+    { name: 'Contact',       target: '/Applications/Contact.app',    x: 40,  y: 440 },
+    { name: 'Tamagotchi',    target: '/Applications/Tamagotchi.app', x: 40,  y: 520 },
+    { name: 'Trash',         target: '/User/Trash',                  x: 40,  y: 600 },
   ];
   for (const a of aliases) {
     await mkAlias('/User/Desktop/' + a.name, a.target, { x: a.x, y: a.y });

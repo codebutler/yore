@@ -11,15 +11,15 @@
 // Record shape:
 //   { path, parent, name, type, modifiedAt, ...payload }
 //
-//   path        sub-path within the userFS mount, e.g. '/Desktop/About'
+//   path        sub-path within the userFS mount, e.g. '/Desktop/about.md'
 //   parent      sub-path of the containing folder, e.g. '/Desktop'
-//   name        last segment of path, e.g. 'About'
+//   name        last segment of path, e.g. 'about.md'
 //   type        'folder' | 'alias' | 'doc' (and future: 'image', etc.)
 //   modifiedAt  ms epoch
 //
 // Type-specific payload:
 //   folder:  {}
-//   alias:   { target: '/Applications/About.app', x?, y? }   (x/y for /Desktop/*)
+//   alias:   { target: '/Pages/about.md', x?, y? }   (x/y for /Desktop/*)
 //   doc:     { body: string }                                (Notes content)
 //
 // EROFS is the dispatcher's concern — userFS itself is fully read/write.

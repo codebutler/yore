@@ -1,13 +1,14 @@
 // Browser — a windowed web browser. URL bar accepts:
-//   - http(s)://...    → iframe loads the URL directly (may be blocked by
-//                        X-Frame-Options, that's the site's call)
-//   - /Pages/foo.md    → fetched via VFS, markdown rendered to HTML, shown
-//                        via srcdoc
-//   - /Pages/foo.html  → iframe.src = the underlying static file URL so
-//                        the page's own scripts/CSS work naturally
-// Back/forward keep a stack; refresh re-navigates the current entry.
-// Listens for `cb-open-page` (dispatched by the desktop/Finder on a
-// type='page' alias double-click).
+//   - http(s)://...        → iframe loads the URL directly (may be blocked
+//                            by X-Frame-Options, that's the site's call)
+//   - file:///Pages/foo.md → fetched via VFS, markdown rendered to HTML,
+//                            shown via srcdoc
+//   - file:///Pages/foo.html → iframe.src = the underlying static file URL
+//                              so the page's own scripts/CSS work naturally
+// Bare VFS paths (e.g. /Pages/about.md) are accepted as a convenience and
+// normalized to file:// form. Back/forward keep a stack; refresh re-
+// navigates the current entry. Listens for `cb-open-page` (dispatched by
+// the desktop/Finder on a type='page' alias double-click).
 //
 // Markdown renderer is intentionally minimal — paragraphs, headings, bold,
 // links, inline images. The content rendered through it (about.md) is

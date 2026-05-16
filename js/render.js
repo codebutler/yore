@@ -5,13 +5,10 @@
 // innerHTML — and SVG icons are emitted as <cb-icon name="..."> custom
 // elements.
 
-import { aboutParagraphs } from './data/about.js';
 import { contactItems } from './data/contact.js';
 import { workCurrent, workArchive } from './data/work.js';
 import { projectsCurrent, projectsArchive } from './data/projects.js';
-import { timelineGroups } from './data/timeline.js';
 import { showArchive, hideArchive } from './windows.js';
-import { restoreWindow } from './window-actions.js';
 import './components/cb-icon.js';
 
 // Small DOM-construction helpers -------------------------------------------
@@ -39,28 +36,6 @@ function cbIcon(name, variant) {
   icon.setAttribute('name', name);
   if (variant) icon.setAttribute('variant', variant);
   return icon;
-}
-
-// About paragraphs ---------------------------------------------------------
-//
-// Paragraph bodies are HTML strings with inline links + <strong> + inline
-// company icons. Parse each through DOMParser into a fresh <p> rather than
-// touching innerHTML on the live document.
-
-function buildParagraph(htmlSource) {
-  const p = document.createElement('p');
-  const wrap = new DOMParser().parseFromString(`<p>${htmlSource}</p>`, 'text/html');
-  const src = wrap.body.firstElementChild;
-  while (src.firstChild) p.appendChild(src.firstChild);
-  return p;
-}
-
-export function renderAbout() {
-  const host = document.getElementById('about-body');
-  if (!host) return;
-  for (const paraHtml of aboutParagraphs) {
-    host.appendChild(buildParagraph(paraHtml));
-  }
 }
 
 // File-grid tile builders --------------------------------------------------
@@ -148,85 +123,11 @@ export function wireArchiveActions() {
   });
 }
 
-// "I'd love to hear from you" → opens Contact ------------------------------
-
-export function wireAboutLinks() {
-  document.querySelectorAll('a[data-restore]').forEach(a => {
-    a.addEventListener('click', (e) => {
-      e.preventDefault();
-      restoreWindow(a.dataset.restore);
-    });
-  });
-}
-
-// Timeline ------------------------------------------------------------------
-
-function timelineCardIcon(item) {
-  if (item.img) {
-    return el('img', {
-      class: item.rounded ? 'card-icon mono rounded' : 'card-icon mono',
-      src: item.img,
-      alt: '',
-    });
-  }
-  if (item.icon) return cbIcon(item.icon, 'card');
-  return null;
-}
-
-function timelineItemEl(item) {
-  const isPost = item.kind === 'post';
-  const classes = ['timeline-item'];
-  if (isPost) classes.push('post');
-  if (item.hidden) classes.push('hidden-by-default');
-
-  const a = el('a', { class: classes.join(' ') });
-  a.setAttribute('href', item.href || '#');
-  if (item.external) { a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener'); }
-
-  const body = el('div', { class: 'timeline-body' });
-
-  const header = el('div', { class: 'card-header' });
-  const icon = timelineCardIcon(item);
-  if (icon) header.appendChild(icon);
-  header.appendChild(el('span', { class: 'card-title', text: item.title }));
-  body.appendChild(header);
-
-  if (item.desc) body.appendChild(el('span', { class: 'card-desc', text: item.desc }));
-
-  for (const t of item.tags || []) {
-    const tag = el('span', { class: 'card-tag', text: t.label });
-    tag.setAttribute('data-type', t.type);
-    body.appendChild(tag);
-  }
-
-  a.appendChild(body);
-  return a;
-}
-
-export function renderTimeline() {
-  const host = document.getElementById('timeline-list');
-  if (!host) return;
-  for (const group of timelineGroups) {
-    const g = el('div', { class: 'timeline-group' });
-    g.appendChild(el('span', { class: 'timeline-year', text: group.year }));
-    for (const item of group.items) g.appendChild(timelineItemEl(item));
-    host.appendChild(g);
-  }
-  const total = timelineGroups.reduce(
-    (acc, g) => acc + g.items.filter(i => !i.hidden).length, 0
-  );
-  const status = document.getElementById('timeline-statusbar');
-  if (status) status.textContent = `${total} entries`;
-}
-
 // Orchestrator --------------------------------------------------------------
 
 export function renderAll() {
-  renderAbout();
   renderContact();
   renderWork();
   renderProjects();
-  renderTimeline();
   wireArchiveActions();
-  wireAboutLinks();
 }

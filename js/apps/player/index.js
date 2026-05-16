@@ -924,12 +924,12 @@ function onPlayerKey(e) {
 }
 
 // Desktop / Finder double-click on a music entry routes here.
-document.addEventListener("cb-open-music", (e) => {
+document.addEventListener('cb-open-music', (e) => {
   const entry = e.detail;
-  if (\!entry?.file) return;
+  if (!entry || !entry.file) return;
   const item = {
     file: entry.file,
-    title: entry.artist ? `${entry.artist} · ${entry.title}` : entry.title,
+    title: entry.artist ? entry.artist + ' · ' + entry.title : entry.title,
   };
   showPlayer().then(() => openAndPlay(item));
 });

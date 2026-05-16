@@ -3,7 +3,7 @@
 // retired in favor of this.
 
 import { wireContextMenuKeyboard } from '../context-menu-keyboard.js';
-import { appsByKind, currentVisualId } from '../app-registry.js';
+import { appsByCategory, currentVisualId } from '../app-registry.js';
 import { setWallpaper, getWallpaper } from './wallpaper.js';
 import { list as vfsList, mkdir, write as vfsWrite } from '../vfs/index.js';
 
@@ -80,7 +80,7 @@ function openMenu(x, y) {
   const noneItem = menuItem('None', () => setWallpaper(null), { current: !currentSavedWp && !currentVisual });
   menu.appendChild(noneItem);
   kbItems.push({ el: noneItem, label: 'None', activate: () => setWallpaper(null) });
-  const wallpapers = appsByKind('wallpaper').slice().sort((a, b) => a.label.localeCompare(b.label));
+  const wallpapers = appsByCategory('wallpaper').slice().sort((a, b) => a.label.localeCompare(b.label));
   for (const w of wallpapers) {
     const isCurrent = currentSavedWp === w.id || currentVisual === w.id;
     const item = menuItem(w.label, () => setWallpaper(w.id), { current: isCurrent });

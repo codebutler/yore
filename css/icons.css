@@ -122,6 +122,7 @@
 .px-user          { --icon: url(../img/icons/pixelarticons/user.svg); }
 .px-briefcase     { --icon: url(../img/icons/pixelarticons/briefcase.svg); }
 .px-folder        { --icon: url(../img/icons/pixelarticons/folder.svg); }
+.px-globe         { --icon: url(../img/icons/pixelarticons/globe.svg); }
 .px-music         { --icon: url(../img/icons/pixelarticons/music.svg); }
 .px-note          { --icon: url(../img/icons/pixelarticons/note.svg); }
 .px-calculator    { --icon: url(../img/icons/pixelarticons/calculator.svg); }

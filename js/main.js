@@ -17,7 +17,7 @@ import { initDesktop } from './desktop/index.js';
 // for the lazy registry load on first use.
 import './apps/finder/index.js';
 import './apps/notes/index.js';
-import { initTimeline } from './apps/timeline/index.js';
+import './apps/browser/index.js';
 import { initBackendMenu } from './apps/player/menu.js';
 import { initDesktopContextMenu } from './desktop/context-menu.js';
 import { initWindowShortcuts } from './window-shortcuts.js';
@@ -42,10 +42,10 @@ initTaskbar();
 addTray({ id: 'player', label: 'Player',  icon: 'px-music',   onClick: () => launchApp('player') });
 addTray({ id: 'chat',   label: 'Buddies', icon: 'px-message', onClick: () => launchApp('chat') });
 
-// Mount the eager shells (About / Contact / Work / Projects / Timeline +
-// Tamagotchi) — their windows need to exist at boot. Everything else
-// (Player, Calculator, Notes, all wallpapers/games) is lazy-loaded on
-// first launch from the registry.
+// Mount the eager shells (Contact / Work / Projects / Tamagotchi) — their
+// windows need to exist at boot. Everything else (Browser, Player,
+// Calculator, Notes, all wallpapers/games) is lazy-loaded on first launch
+// from the registry.
 await mountEagerApps();
 
 // Populate the data-driven window bodies. Their shells were just mounted
@@ -78,7 +78,6 @@ window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () 
 
 initWindows();
 initDesktop();
-initTimeline();
 initBackendMenu();
 initDesktopContextMenu();
 initWindowShortcuts();

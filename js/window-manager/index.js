@@ -333,24 +333,9 @@ export function layout() {
   const midWidth = 340;
   const sideWidth = 340;
   const midLeft = snap(leftLeft + sideWidth + gap);
-  const tlWidth = snap(Math.min(560, wa.width - sideWidth - gap - midWidth - gap - P * 2));
-  const tlLeft = snap(wa.right - tlWidth - P);
 
-  set('About', { left: leftLeft, top: wa.top + P, width: sideWidth });
   set('Work', { left: midLeft, top: wa.top + P + 20, width: midWidth });
-  set('Projects', { left: leftLeft, width: sideWidth });
-  set('Timeline', { left: tlLeft, top: wa.top + P, width: tlWidth });
-
-  // Project window stacks below the About window — height-dependent, so
-  // measure after the first layout pass settles.
-  requestAnimationFrame(() => {
-    const get = (title) => document.querySelector(`cb-window[title="${title}"]`);
-    const aboutEl = get('About');
-    const projectsEl = get('Projects');
-    if (aboutEl && projectsEl) {
-      projectsEl.style.top = snap(wa.top + P + aboutEl.offsetHeight + 30) + 'px';
-    }
-  });
+  set('Projects', { left: leftLeft, top: wa.top + P, width: sideWidth });
 
   set('Contact', { left: leftLeft + 20, top: wa.top + P + 80, width: leftWidth });
   set('Work / Archive', { left: leftLeft + 80, top: wa.top + P + 340, width: leftWidth });

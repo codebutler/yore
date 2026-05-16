@@ -5,8 +5,9 @@
 //   app/game/wallpaper/saver: appId, label, icon, kind
 //   music:                    file, title, artist, duration
 //
-// Type values mirror the registry's `kind` plus 'folder', 'alias', 'doc'
-// (those last three come from user-fs.js records).
+// Type values mirror the registry's `kind` plus 'folder', 'alias', 'doc',
+// 'page' ('page' is a static document under /Pages; folder/alias/doc come
+// from user-fs.js records).
 
 function basename(label, ext) {
   // Use the label verbatim — labels are already human-readable. The
@@ -67,5 +68,19 @@ export function musicEntry(row) {
     title: row.title,
     artist: row.artist,
     duration: row.duration ?? null,
+  };
+}
+
+// A page is a static document under /pages/ served as a real file. The
+// Browser app reads `file` (a same-origin URL) and either renders markdown
+// (.md) or loads the file directly into its iframe (.html).
+export function pageEntry(row) {
+  return {
+    type: 'page',
+    name: row.name,
+    path: '/Pages/' + row.name,
+    file: '/pages/' + row.file,
+    title: row.title || row.name,
+    icon: 'px-file-text',
   };
 }

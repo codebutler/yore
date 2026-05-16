@@ -138,6 +138,10 @@ async function openEntry(entry) {
     openDoc(target.path);
     return;
   }
+  if (target.type === 'page') {
+    openPage(target.path);
+    return;
+  }
   if (target.type === 'music') {
     openMusic(target);
     return;
@@ -151,6 +155,9 @@ function openFolder(path) {
 }
 function openDoc(path) {
   document.dispatchEvent(new CustomEvent('cb-open-doc', { detail: { path } }));
+}
+function openPage(path) {
+  document.dispatchEvent(new CustomEvent('cb-open-page', { detail: { path } }));
 }
 function openMusic(entry) {
   document.dispatchEvent(new CustomEvent('cb-open-music', { detail: entry }));

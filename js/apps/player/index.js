@@ -923,13 +923,14 @@ function onPlayerKey(e) {
   return false;
 }
 
-// Desktop / Filer double-click on a music entry routes here.
-document.addEventListener('cb-open-music', (e) => {
-  const entry = e.detail;
+// File-opener entry point. Called by the registry's openFile adapter
+// after the desktop / Filer double-click resolves a music file to the
+// Player creator/type.
+export function openMusic(entry) {
   if (!entry || !entry.file) return;
   const item = {
     file: entry.file,
     title: entry.artist ? entry.artist + ' · ' + entry.title : entry.title,
   };
-  showPlayer().then(() => openAndPlay(item));
-});
+  return showPlayer().then(() => openAndPlay(item));
+}

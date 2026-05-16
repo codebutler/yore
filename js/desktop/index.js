@@ -2,19 +2,31 @@
 // stamps a <cb-desktop-icon> for each at its saved {x, y}, and re-renders
 // on any change under that prefix. Subscribes once at init.
 //
-// Double-click resolves:
-//   alias     → resolveAlias → re-dispatch on the final entry
-//   app/game  → launchApp(appId)
-//   wallpaper → setWallpaper(appId) — picks via the wallpaper module
-//   folder    → openFiler(path) — Filer app, see js/apps/filer
-//   doc       → open Notes (TBD step 13)
-//   music     → enqueue in Player (TBD step 14)
+// Double-click goes through js/file-opener.js — see openEntry there
+// for the full resolution order (alias → launch types → shortcut →
+// creator → opens lookup).
 
-import { list as vfsList, resolveAlias, subscribe as vfsSubscribe, remove as vfsRemove } from '../vfs/index.js';
-import { launchApp } from '../app-registry.js';
-import { wireDrag } from './icon-drag.js';
-import { restoreWallpaper, setWallpaper } from './wallpaper.js';
+import { list as vfsList, resolveAlias, subscribe as vfsSubscribe, remove as vfsRemove, emptyTrash } from '../vfs/index.js';
+import { openEntry as openFileEntry } from '../file-opener.js';
+import { wireDrag, wireBuiltinDrag } from './icon-drag.js';
+import { restoreWallpaper } from './wallpaper.js';
 import { openIconMenu } from '../icon-menu.js';
+import { openContextMenu } from '../context-menu.js';
+
+// Built-in icons live in the DOM only, never in the VFS. They can't be
+// trashed/renamed and don't wear the shortcut-arrow overlay. Position
+// is persisted to localStorage instead of the VFS.
+const BUILTIN_POS_KEY = 'cb.desktop-builtin-positions';
+function loadBuiltinPositions() {
+  try { return JSON.parse(localStorage.getItem(BUILTIN_POS_KEY)) || {}; }
+  catch { return {}; }
+}
+export function saveBuiltinPosition(id, pos) {
+  const all = loadBuiltinPositions();
+  all[id] = pos;
+  try { localStorage.setItem(BUILTIN_POS_KEY, JSON.stringify(all)); }
+  catch { /* private mode */ }
+}
 
 let desktopEl = null;
 
@@ -122,59 +134,15 @@ async function renderIcon(entry) {
 }
 
 async function openEntry(entry) {
-  let target = entry;
-  if (entry.type === 'alias') {
-    const t = await resolveAlias(entry.path);
-    if (!t) {
-      showBrokenAliasToast(entry);
+  try {
+    await openFileEntry(entry);
+  } catch (err) {
+    if (err && err.code === 'EBROKENALIAS') {
+      showBrokenAliasToast(err.entry || entry);
       return;
     }
-    target = t;
+    throw err;
   }
-  if (target.type === 'app' || target.type === 'game') {
-    if (target.appId) launchApp(target.appId);
-    return;
-  }
-  if (target.type === 'wallpaper') {
-    if (target.appId) await setWallpaper(target.appId);
-    return;
-  }
-  if (target.type === 'saver') {
-    // Preview the saver immediately.
-    if (target.appId) launchApp(target.appId);
-    return;
-  }
-  if (target.type === 'folder') {
-    openFolder(target.path);
-    return;
-  }
-  if (target.type === 'doc') {
-    openDoc(target.path);
-    return;
-  }
-  if (target.type === 'page') {
-    openPage(target.path);
-    return;
-  }
-  if (target.type === 'music') {
-    openMusic(target);
-    return;
-  }
-}
-
-function openFolder(path) {
-  // Filer lands in step 11. Until then, dispatch a custom event so
-  // late-binding wiring picks it up.
-  document.dispatchEvent(new CustomEvent('cb-open-folder', { detail: { path } }));
-}
-function openDoc(path) {
-  document.dispatchEvent(new CustomEvent('cb-open-doc', { detail: { path } }));
-}
-function openPage(path) {
-  document.dispatchEvent(new CustomEvent('cb-open-page', { detail: { path } }));
-}
-function openMusic(entry) {
-  document.dispatchEvent(new CustomEvent('cb-open-music', { detail: entry }));
 }
 
 function showBrokenAliasToast(entry) {
@@ -204,6 +172,73 @@ async function rerender() {
     const icon = await renderIcon(entry);
     desktopEl.appendChild(icon);
   }
+  // Built-in icons stamp AFTER the VFS pass so they always exist.
+  await renderBuiltins();
+}
+
+async function renderBuiltins() {
+  const positions = loadBuiltinPositions();
+  const vh = window.innerHeight || 800;
+  // Defaults: PC top-right, Trash bottom-right.
+  const defaults = {
+    pc:    { x: 40, y: 40 },
+    trash: { x: 40, y: Math.max(360, vh - 120) },
+  };
+  const trashEntries = await vfsList('/Home/User/Trash').catch(() => []);
+  const trashGlyph = trashEntries.length > 0 ? 'px-trash-filled' : 'px-trash';
+  const specs = [
+    { id: 'pc',    name: 'PC',    icon: 'px-computer', open: () => openFileEntry({ type: 'folder', path: '/' }) },
+    { id: 'trash', name: 'Trash', icon: trashGlyph,    open: () => openFileEntry({ type: 'folder', path: '/Home/User/Trash' }) },
+  ];
+  for (const spec of specs) {
+    const pos = positions[spec.id] || defaults[spec.id];
+    desktopEl.appendChild(renderBuiltinIcon(spec, pos));
+  }
+}
+
+function renderBuiltinIcon(spec, pos) {
+  const icon = document.createElement('cb-desktop-icon');
+  icon.dataset.builtin = spec.id;
+  icon.classList.add('is-builtin');
+  icon.style.right = pos.x + 'px';
+  icon.style.top   = pos.y + 'px';
+  icon.title = spec.name;
+
+  const glyphWrap = document.createElement('div');
+  glyphWrap.className = 'cb-desktop-glyph';
+  const g = document.createElement('span');
+  g.className = 'px-icon ' + spec.icon;
+  glyphWrap.appendChild(g);
+  icon.appendChild(glyphWrap);
+
+  const label = document.createElement('div');
+  label.className = 'cb-desktop-name';
+  label.textContent = spec.name;
+  icon.appendChild(label);
+
+  icon.addEventListener('dblclick', (e) => {
+    e.preventDefault();
+    spec.open();
+  });
+  icon.addEventListener('click', (e) => {
+    e.stopPropagation();
+    desktopEl.querySelectorAll('cb-desktop-icon.selected').forEach((el) => el.classList.remove('selected'));
+    icon.classList.add('selected');
+  });
+  // Trim context menu — built-ins can't be renamed or trashed.
+  icon.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const items = [{ label: 'Open', action: spec.open }];
+    if (spec.id === 'trash') {
+      items.push({ separator: true });
+      items.push({ label: 'Empty Trash', action: () => emptyTrash() });
+    }
+    openIconMenu(e.clientX, e.clientY, { name: spec.name, type: 'builtin', path: null }, { items });
+  });
+
+  wireBuiltinDrag(icon, spec.id);
+  return icon;
 }
 
 export async function initDesktop() {

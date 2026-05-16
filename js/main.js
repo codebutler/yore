@@ -16,12 +16,6 @@ import { renderAll } from './render.js';
 import { initWindows } from './windows.js';
 import { initTaskbar } from './taskbar/index.js';
 import { initDesktop } from './desktop/index.js';
-// Side-effect imports: wire the cb-open-folder / cb-open-doc document
-// events so desktop double-clicks open Filer / Notes without waiting
-// for the lazy registry load on first use.
-import './apps/filer/index.js';
-import './apps/notes/index.js';
-import './apps/browser/index.js';
 import { initBackendMenu } from './apps/player/menu.js';
 import { initDesktopContextMenu } from './desktop/context-menu.js';
 import { initWindowShortcuts } from './window-shortcuts.js';

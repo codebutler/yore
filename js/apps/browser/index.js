@@ -9,9 +9,10 @@
 // Bare VFS paths (e.g. /Pages/about.md) typed in the bar are accepted as
 // a convenience and normalized to file:// for display.
 //
-// Multi-instance: opening a file (cb-open-page) always spawns a fresh
-// window. The Start menu's launch toggles a single "registry-owned"
-// window so the icon's active-state has a deterministic answer.
+// Multi-instance: opening a page (file-opener.openEntry routes here via
+// the registry's `opens: ['page']`) always spawns a fresh window. The
+// Start menu's launch toggles a single "registry-owned" window so the
+// icon's active-state has a deterministic answer.
 //
 // Markdown renderer is intentionally minimal — paragraphs, headings, bold,
 // links, inline images. about.md is a real .md file at /pages/about.md.
@@ -68,11 +69,12 @@ async function makeBrowserInstance(initialUrl) {
   let current = null; // { url } — the canonical URL string in the bar
 
   function setLabel(label) {
+    const next = label ? 'BROWSER — ' + label.toUpperCase() : 'BROWSER';
     const titleEl = win.querySelector('.cb-title');
-    if (!titleEl) return;
-    const node = titleEl.firstChild;
-    if (!node) return;
-    node.nodeValue = label ? 'BROWSER — ' + label.toUpperCase() : 'BROWSER';
+    if (titleEl?.firstChild) titleEl.firstChild.nodeValue = next;
+    // Mirror to the `label` attribute so the taskbar's title observer
+    // picks the change up.
+    win.setAttribute('label', next);
   }
 
   function updateNavButtons() {
@@ -216,11 +218,16 @@ export function hideBrowser() {
 
 // ── Multi-instance: every page double-click opens a fresh window ─────────
 
-document.addEventListener('cb-open-page', async (e) => {
-  const path = e.detail?.path;
-  if (!path) return;
-  await makeBrowserInstance(vfsToFileUrl(path));
-});
+// File-opener entry point. Called by the registry's openFile adapter
+// when a `page` type is double-clicked, or when a shortcut whose target
+// resolves to a page is followed. `entry.file` is the real on-disk URL
+// (e.g. /pages/about.md); we prefer it over the synthetic VFS path so
+// the iframe loads the actual markdown/html.
+export async function openPage(entry) {
+  const url = entry?.file || (entry?.path ? vfsToFileUrl(entry.path) : null);
+  if (!url) return;
+  await makeBrowserInstance(url);
+}
 
 // ── Minimal markdown → HTML ──────────────────────────────────────────────
 

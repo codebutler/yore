@@ -52,8 +52,8 @@ function pagesManifest() {
 // JSON schema per entry: { name, img?, icon?, href?, year? }
 //   img  → iconImg (path relative to site root, blueprint-filtered)
 //   icon → icon class (e.g. 'px-github')
-//   href → target (URL opens in new tab; /Pages/foo dispatches a
-//          cb-open-page event)
+//   href → target (URL opens in new tab; /Pages/foo is resolved by
+//          file-opener.js → opens in the Browser app)
 //   year → metadata, kept for future detail views
 
 const manifestCache = new Map();
@@ -431,7 +431,7 @@ async function ensureFolder(path) {
 // (icons added/removed, anchor side flipped, etc). Mismatched stored
 // version → /Home/User/Desktop is wiped + re-seeded so users get the new
 // layout on next boot. Within a stable version, user changes survive.
-const SEED_VERSION = 8;
+const SEED_VERSION = 9;
 const SEED_VERSION_KEY = 'cb.desktop-seed-version';
 
 async function seedDefaultDesktop() {
@@ -444,17 +444,12 @@ async function seedDefaultDesktop() {
   }
   // Top-right anchor: x = pixels from the right edge, y = pixels from
   // the top. The renderer uses `right: x; top: y` so icons stick to the
-  // right edge as the viewport resizes.
-  // Trash floats at the bottom — y is computed from current viewport
-  // height so it lands near the bottom-right on first boot. Subsequent
-  // drags persist a normal y; no special anchor needed.
-  const vh = (typeof window !== 'undefined' && window.innerHeight) || 800;
-  const trashY = Math.max(360, vh - 120);
+  // right edge as the viewport resizes. PC and Trash are NOT seeded
+  // here — the desktop renderer stamps them as built-in DOM-only icons
+  // (no VFS entry, can't be trashed/renamed, no shortcut overlay).
   const aliases = [
-    { name: 'PC',         target: '/',                            x: 40, y: 40    },
-    { name: 'Eric',       target: '/Home/Eric',                   x: 40, y: 120   },
-    { name: 'Egg',        target: '/Applications/Egg.app',        x: 40, y: 200   },
-    { name: 'Trash',      target: '/Home/User/Trash',             x: 40, y: trashY },
+    { name: 'Eric', target: '/Home/Eric',                x: 40, y: 120 },
+    { name: 'Egg',  target: '/Applications/Egg.app',     x: 40, y: 200 },
   ];
   for (const a of aliases) {
     await mkAlias('/Home/User/Desktop/' + a.name, a.target, { x: a.x, y: a.y });

@@ -41,7 +41,6 @@ function buildBody(entry) {
 
   const list = document.createElement('div');
   list.className = 'cb-props-list';
-  list.appendChild(row('Name', entry.name || ''));
   list.appendChild(row('Path', entry.path || ''));
   list.appendChild(row('Type', entry.type || ''));
   if (entry.target) list.appendChild(row('Target', entry.target));
@@ -55,11 +54,15 @@ function buildBody(entry) {
 }
 
 export async function showProperties(entry) {
-  await mountApp({
+  const win = await mountApp({
+    app: 'info',
     title: 'Info',
     noMaximize: true,
     minWidth: 240,
-    minHeight: 220,
+    minHeight: 200,
     body: () => buildBody(entry),
   });
+  if (!win.style.width)  win.style.width  = '320px';
+  if (!win.style.height) win.style.height = '240px';
+  if (typeof win.applyHeight === 'function') win.applyHeight(240);
 }

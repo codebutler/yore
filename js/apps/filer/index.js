@@ -3,10 +3,9 @@
 // instance via app-mount's built-in cascade.
 
 import { mountApp } from '../../app-mount.js';
-import { list as vfsList, stat as vfsStat, subscribe as vfsSubscribe, resolveAlias, moveToTrash } from '../../vfs/index.js';
-import { launchApp } from '../../app-registry.js';
+import { subscribe as vfsSubscribe, moveToTrash } from '../../vfs/index.js';
 import { activateWindow } from '../../window-manager/index.js';
-import { setWallpaper } from '../../desktop/wallpaper.js';
+import { openEntry as openFileEntry } from '../../file-opener.js';
 import { renderFiler } from './render.js';
 
 // Open a filer window at `path`. Always creates a new instance —
@@ -82,9 +81,13 @@ async function refresh(win, path) {
     }
     refresh(win, p);
   }));
-  // Update title to reflect new path.
+  // Update both the displayed title text AND the `label` attribute on
+  // cb-window — the taskbar's MutationObserver in window-manager watches
+  // the attribute, so without this the task button stays stale.
+  const newLabel = pathLabel(path).toUpperCase();
   const title = win.querySelector('.cb-title');
-  if (title) title.firstChild.nodeValue = pathLabel(path).toUpperCase();
+  if (title) title.firstChild.nodeValue = newLabel;
+  win.setAttribute('label', newLabel);
 }
 
 function pathLabel(path) {
@@ -94,50 +97,8 @@ function pathLabel(path) {
 }
 
 // Open an entry (called by render.js on double-click of a row).
-export async function openEntry(entry) {
-  let target = entry;
-  if (entry.type === 'alias') {
-    const resolved = await resolveAlias(entry.path);
-    if (!resolved) return; // broken alias — caller could toast
-    target = resolved;
-  }
-  if (target.type === 'folder') return openFiler(target.path);
-  if (target.type === 'app' || target.type === 'game') {
-    if (target.appId) launchApp(target.appId);
-    return;
-  }
-  if (target.type === 'wallpaper') {
-    if (target.appId) await setWallpaper(target.appId);
-    return;
-  }
-  if (target.type === 'saver' && target.appId) {
-    launchApp(target.appId);
-    return;
-  }
-  if (target.type === 'doc') {
-    document.dispatchEvent(new CustomEvent('cb-open-doc', { detail: { path: target.path } }));
-    return;
-  }
-  if (target.type === 'music') {
-    document.dispatchEvent(new CustomEvent('cb-open-music', { detail: target }));
-    return;
-  }
-  if (target.type === 'shortcut') {
-    if (!target.target) return;  // inert shortcut
-    // External URL → open in a new tab. /Pages path → cb-open-page so
-    // the Browser app handles it. /Applications/X.app → launch.
-    if (/^https?:\/\//i.test(target.target)) {
-      window.open(target.target, '_blank', 'noopener');
-    } else if (target.target.startsWith('/Pages/')) {
-      document.dispatchEvent(new CustomEvent('cb-open-page', { detail: { path: target.target } }));
-    } else {
-      // Treat as a VFS path to resolve.
-      const resolved = await import('../../vfs/index.js').then((m) => m.stat(target.target));
-      if (resolved) openEntry(resolved);
-    }
-    return;
-  }
-}
+// All dispatch logic lives in file-opener.js — Filer just forwards.
+export const openEntry = openFileEntry;
 
 // Registry adapter — Filer registers as kind:'app' but skips the
 // usual show/hide toggle. show() opens a new instance at /.
@@ -145,9 +106,10 @@ export function showFiler()       { return openFiler('/'); }
 export function hideFiler()       { /* no-op — multi-instance, no toggle */ }
 export function isFilerVisible()  { return false; }
 
-// Wire desktop double-click events to open a Filer.
-document.addEventListener('cb-open-folder', (e) => {
-  openFiler(e.detail?.path || '/');
-});
+// File-opener entry point. Called by the registry's openFile adapter
+// when a `folder` entry is double-clicked.
+export function openFolder(entry) {
+  openFiler(entry?.path || '/');
+}
 
 export { moveToTrash };

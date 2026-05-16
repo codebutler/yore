@@ -127,10 +127,11 @@ function emitChange() {
 const observers = new WeakMap();
 function observeWindowState(win) {
   const obs = new MutationObserver(emitChange);
-  // Watch class (active/minimized/maximized) AND data-closed (set by
-  // window-actions.closeWindow) so the taskbar re-renders when a window
-  // is closed even though closing doesn't touch classList.
-  obs.observe(win, { attributes: true, attributeFilter: ['class', 'data-closed'] });
+  // Watch class (active/minimized/maximized), data-closed (set by
+  // window-actions.closeWindow), and title/label (apps like Notes mutate
+  // these when the underlying doc changes — the taskbar label has to
+  // follow).
+  obs.observe(win, { attributes: true, attributeFilter: ['class', 'data-closed', 'title', 'label'] });
   observers.set(win, obs);
 }
 function stopObservingWindowState(win) {

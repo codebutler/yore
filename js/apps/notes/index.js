@@ -90,7 +90,7 @@ async function loadInto(entry) {
 function flushSave(entry) {
   if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
   if (!entry.area || !entry.path) return;
-  vfsWrite(entry.path, { type: 'doc', body: entry.area.value }).catch((err) => {
+  vfsWrite(entry.path, { type: 'doc', creator: 'notes', body: entry.area.value }).catch((err) => {
     console.error('[notes] save failed:', err);
   });
 }
@@ -119,8 +119,8 @@ window.addEventListener('pagehide', () => {
   for (const entry of noteWindows.values()) flushSave(entry);
 });
 
-// Desktop / Filer double-click on a doc routes here.
-document.addEventListener('cb-open-doc', (e) => {
-  const path = e.detail?.path;
-  if (path) showNotes(path);
-});
+// File-opener entry point. Called by the registry's openFile adapter
+// when a `doc` type (or a file with creator='notes') is double-clicked.
+export function openDoc(entry) {
+  if (entry?.path) showNotes(entry.path);
+}

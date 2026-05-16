@@ -32,6 +32,8 @@ export const APPS = {
     kind: 'app',
     category: 'internet',
     icon: 'px-globe',
+    opens: ['page'],
+    openFile: (m, entry) => m.openPage(entry),
     module: () => import('./apps/browser/index.js'),
     show:      (m) => m.showBrowser(),
     hide:      (m) => m.hideBrowser(),
@@ -52,6 +54,8 @@ export const APPS = {
     kind: 'app',
     category: 'multimedia',
     icon: 'px-music',
+    opens: ['music'],
+    openFile: (m, entry) => m.openMusic(entry),
     module: () => import('./apps/player/index.js'),
     show:      (m) => m.showPlayer(),
     hide:      (m) => m.hidePlayer(),
@@ -72,6 +76,8 @@ export const APPS = {
     kind: 'app',
     category: 'accessory',
     icon: 'px-note',
+    opens: ['doc'],
+    openFile: (m, entry) => m.openDoc(entry),
     module: () => import('./apps/notes/index.js'),
     show:      (m) => m.showNotes(),
     hide:      (m) => m.hideNotes(),
@@ -120,6 +126,8 @@ export const APPS = {
     label: 'Filer',
     kind: 'app',
     icon: 'px-folder',
+    opens: ['folder'],
+    openFile: (m, entry) => m.openFolder(entry),
     module: () => import('./apps/filer/index.js'),
     show:      (m) => m.showFiler(),
     hide:      (m) => m.hideFiler(),
@@ -321,6 +329,11 @@ async function loadApp(id) {
   loaded.set(id, mod);
   return mod;
 }
+
+// Public alias — file-opener.js shares this cache so opening a file via
+// a creator/type lookup uses the same module instance as launching the
+// app from the Start menu.
+export const loadAppModule = loadApp;
 
 // Toggle launch: show ↔ hide for app windows; start ↔ stop for visuals
 // (with mutual exclusion across game / wallpaper / saver). Args are

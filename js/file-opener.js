@@ -1,0 +1,104 @@
+// File opener — the single entry point for "the user wants to open this
+// VFS entry". Replaces the ad-hoc cb-open-doc / cb-open-page /
+// cb-open-music / cb-open-folder event dance.
+//
+// Model: classic Mac creator/type. Each VFS entry carries a `type`
+// (already canonical — 'music', 'doc', 'page', 'folder', 'shortcut',
+// 'image', etc.), and may carry an optional `creator` (the app id that
+// owns the file by default — set when the file is written).
+//
+// Resolution order in openEntry(entry):
+//   1. alias        → resolveAlias → recurse on the resolved entry
+//   2. app/game     → launchApp(entry.appId)         (launch semantics)
+//   3. wallpaper    → setWallpaper(entry.appId)
+//   4. saver        → launchApp(entry.appId)
+//   5. shortcut     → URL → new tab; VFS path → stat + recurse
+//   6. creator      → APPS[entry.creator].openFile()  (overrides type)
+//   7. opens lookup → first app whose `opens` includes entry.type
+//   8. else         → console warn (no handler)
+//
+// Apps register file-handler bindings in app-registry.js:
+//   {
+//     opens: ['music'],                       // type codes this app handles
+//     openFile: (mod, entry) => mod.openMusic(entry),
+//   }
+//
+// The opener uses the shared loadAppModule cache so opening a file
+// double-clicks the same module instance the Start menu would.
+
+import { APPS, launchApp, loadAppModule } from './app-registry.js';
+import { stat as vfsStat, resolveAlias } from './vfs/index.js';
+
+function appForType(type) {
+  for (const [id, app] of Object.entries(APPS)) {
+    if (Array.isArray(app.opens) && app.opens.includes(type)) return id;
+  }
+  return null;
+}
+
+async function openViaApp(appId, entry) {
+  const app = APPS[appId];
+  if (!app) {
+    console.warn('[file-opener] unknown creator/opener app:', appId);
+    return;
+  }
+  if (typeof app.openFile !== 'function') {
+    console.warn('[file-opener] app has no openFile:', appId);
+    return;
+  }
+  const mod = await loadAppModule(appId);
+  return app.openFile(mod, entry);
+}
+
+export async function openEntry(entry) {
+  if (!entry) return;
+
+  // 1. Aliases: resolve once and re-dispatch.
+  if (entry.type === 'alias') {
+    const resolved = await resolveAlias(entry.path);
+    if (!resolved) {
+      const err = new Error('Broken alias: ' + entry.path);
+      err.code = 'EBROKENALIAS';
+      err.entry = entry;
+      throw err;
+    }
+    return openEntry(resolved);
+  }
+
+  // 2-4. App-like entries — launch semantics, not file-open.
+  if (entry.type === 'app' || entry.type === 'game') {
+    if (entry.appId) launchApp(entry.appId);
+    return;
+  }
+  if (entry.type === 'wallpaper') {
+    if (entry.appId) {
+      const { setWallpaper } = await import('./desktop/wallpaper.js');
+      await setWallpaper(entry.appId);
+    }
+    return;
+  }
+  if (entry.type === 'saver') {
+    if (entry.appId) launchApp(entry.appId);
+    return;
+  }
+
+  // 5. Shortcuts: target may be a URL, a /Pages path, or a VFS path.
+  if (entry.type === 'shortcut') {
+    if (!entry.target) return;
+    if (/^https?:\/\//i.test(entry.target)) {
+      window.open(entry.target, '_blank', 'noopener');
+      return;
+    }
+    const resolved = await vfsStat(entry.target);
+    if (resolved) return openEntry(resolved);
+    return;
+  }
+
+  // 6-7. Creator first, then type-based lookup.
+  const appId = entry.creator || appForType(entry.type);
+  if (!appId) {
+    console.warn('[file-opener] no app handles type:', entry.type, entry);
+    return;
+  }
+  return openViaApp(appId, entry);
+}

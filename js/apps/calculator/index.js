@@ -6,7 +6,7 @@
 //
 // The window is created by initCalculator() — no HTML markup elsewhere.
 
-import { showWindowGroup, hideWindowGroup } from '../../dock.js';
+import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { activateWindow } from '../../windows.js';
 import { isTextInput } from '../../keyboard.js';
 import { mountApp } from '../../app-mount.js';
@@ -209,6 +209,7 @@ export async function initCalculator() {
     title: 'Calculator',
     minimized: true,
     noResize: true,
+    noMaximize: true,
     body: () => loadTemplate('templates/calculator.html', 'tpl-calculator'),
   });
 

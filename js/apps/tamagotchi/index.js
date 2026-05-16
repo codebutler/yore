@@ -11,7 +11,7 @@
 // The MutationObserver on cb-window's class attribute covers (2) so the
 // render loop starts/stops correctly in both paths.
 
-import { showWindowGroup, hideWindowGroup } from '../../dock.js';
+import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { activateWindow } from '../../windows.js';
 import { isTextInput } from '../../keyboard.js';
 import { mountApp } from '../../app-mount.js';
@@ -71,6 +71,7 @@ export async function initTamagotchi() {
     title: 'Tamagotchi',
     minimized: true,
     noResize: true,
+    noMaximize: true,
     body: () => loadTemplate('templates/tamagotchi.html', 'tpl-tamagotchi'),
   });
 

@@ -8,7 +8,7 @@
 // appear here without an edit.
 
 import { mountApp } from '../../app-mount.js';
-import { showWindowGroup, hideWindowGroup } from '../../dock.js';
+import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { ICONS } from '../../data/icons.js';
 
 let win = null;

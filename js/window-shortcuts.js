@@ -7,7 +7,7 @@
 
 import { pushHandler, isTextInput } from './keyboard.js';
 import { activateWindow } from './components/cb-window.js';
-import { minimizeWindow } from './dock.js';
+import { minimizeWindow } from './window-actions.js';
 
 function activeWindow() {
   return document.querySelector('cb-window.active');

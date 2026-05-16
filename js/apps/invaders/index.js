@@ -8,7 +8,7 @@
 // march over the dock + watermark. So we pass a narrowed selector list
 // to the shared obstacle service.
 const INVADERS_OBSTACLES = ['cb-window:not(.minimized)'];
-const POINTER_GUARD = 'cb-window, cb-dock, cb-dock-icon, a, button, input, textarea, select, label';
+const POINTER_GUARD = 'cb-window, cb-taskbar, cb-desktop-icon, a, button, input, textarea, select, label';
 
 const PIXEL = 4;
 const ALIEN_COUNT = 24;

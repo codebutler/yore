@@ -2,7 +2,7 @@
 // warning level.
 
 import { mountApp } from '../../app-mount.js';
-import { showWindowGroup, hideWindowGroup } from '../../dock.js';
+import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { loadTemplate } from '../../template-loader.js';
 import { identiconSvg } from './identicon.js';
 import { findPeerByPubkey, getRecord } from './presence.js';
@@ -12,6 +12,7 @@ export async function open(pubkey) {
   const win = await mountApp({
     title: 'Get Info',
     minimized: true,
+    noMaximize: true,
     noResize: true,
     body: () => loadTemplate('templates/chat.html', 'tpl-talk-getinfo'),
   });

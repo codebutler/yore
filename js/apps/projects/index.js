@@ -1,6 +1,6 @@
 // "Projects / Archive" shell — twin file-grids populated by render.js.
 
-import { showWindowGroup, hideWindowGroup } from '../../dock.js';
+import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { mountApp } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 

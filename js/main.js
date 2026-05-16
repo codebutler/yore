@@ -1,24 +1,20 @@
 // Bootstrap: imports trigger module side effects (canvas-grid attaches its
 // own listeners + starts its RAF loop; component modules self-register their
-// custom-element classes). Remaining setup runs here in dependency order:
-// content renders before listeners get attached, then the audio backend is
-// dynamically imported and handed to the music player.
+// custom-element classes). Remaining setup runs here in dependency order.
 
 import './canvas-grid.js';
 import './keyboard.js';
 import './components/cb-window.js';
-import './components/cb-dock-icon.js';
 import './components/cb-taskbar.js';
 import { renderAll } from './render.js';
 import { initWindows } from './windows.js';
-import { initDock, minimizeWindow } from './dock.js';
 import { initTaskbar } from './taskbar/index.js';
 import { initTimeline } from './apps/timeline/index.js';
 import { initBackendMenu } from './apps/player/menu.js';
 import { initDesktopMenu } from './desktop-menu.js';
 import { initWindowShortcuts } from './window-shortcuts.js';
 import { initScramble } from './apps/scramble/index.js';
-import { mountEagerApps, dockEntries } from './app-registry.js';
+import { mountEagerApps } from './app-registry.js';
 import { initScreensaver } from './screensaver-orchestrator.js';
 import { init as initVFS } from './vfs/index.js';
 
@@ -30,10 +26,10 @@ await initVFS();
 // register its tray icon during boot.
 initTaskbar();
 
-// Mount the dock's permanent shells (About / Contact / Work / Projects /
-// Timeline) — these are eager because their dock icons need to exist at
-// boot. Everything else (Player, Calculator, Notes, all wallpapers) is
-// lazy-loaded on first launch from the registry.
+// Mount the eager shells (About / Contact / Work / Projects / Timeline +
+// Tamagotchi) — their windows need to exist at boot. Everything else
+// (Player, Calculator, Notes, all wallpapers/games) is lazy-loaded on
+// first launch from the registry.
 await mountEagerApps();
 
 // Populate the data-driven window bodies. Their shells were just mounted
@@ -50,13 +46,10 @@ document.querySelectorAll('.grid-highlight').forEach(el => {
 });
 
 // Fade-in: hide content until fonts are ready, then stagger:
-// watermark → dock → windows
+// watermark → windows
 document.fonts.ready.then(() => {
   document.getElementById('content').classList.add('fonts-loaded');
   document.querySelectorAll('h1.fade-in').forEach(el => el.classList.add('visible'));
-  setTimeout(() => {
-    document.querySelector('cb-dock').classList.add('visible');
-  }, 250);
   setTimeout(() => {
     document.querySelectorAll('cb-window.fade-in').forEach(el => el.classList.add('visible'));
   }, 500);
@@ -69,7 +62,6 @@ window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () 
 });
 
 initWindows();
-initDock(dockEntries());
 initTimeline();
 initBackendMenu();
 initDesktopMenu();
@@ -93,7 +85,3 @@ document.querySelectorAll('.file-tile-img').forEach(img => {
   lit.classList.add('file-tile-img-lit');
   wrap.appendChild(lit);
 });
-
-// cb-close needs a way to invoke the minimize animation that lives in dock.js;
-// expose via window to avoid a circular import from the component class.
-window.minimizeWindow = minimizeWindow;

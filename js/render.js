@@ -11,7 +11,7 @@ import { workCurrent, workArchive } from './data/work.js';
 import { projectsCurrent, projectsArchive } from './data/projects.js';
 import { timelineGroups } from './data/timeline.js';
 import { showArchive, hideArchive } from './windows.js';
-import { restoreWindow } from './dock.js';
+import { restoreWindow } from './window-actions.js';
 import './components/cb-icon.js';
 
 // Small DOM-construction helpers -------------------------------------------

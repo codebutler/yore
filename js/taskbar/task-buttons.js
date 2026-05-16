@@ -13,6 +13,7 @@
 // the WM lifecycle ops and the FLIP morph targets these buttons).
 
 import { listWindows, onWindowsChange, bringToFront } from '../window-manager/index.js';
+import { minimizeWindow, restoreWindow } from '../window-actions.js';
 
 let stripEl = null;
 
@@ -76,21 +77,9 @@ function clickButton(win) {
   const minimized = win.classList.contains('minimized');
   const active = win.classList.contains('active');
   if (minimized) {
-    // Restore: dock.js still owns the FLIP morph for now. If the window
-    // has a min-id (dock-set), restoreWindow handles fade-in. Otherwise
-    // strip .minimized + activate directly.
-    const id = win.dataset.minId;
-    if (id && window.restoreWindow) {
-      window.restoreWindow(id);
-    } else {
-      win.classList.remove('minimized');
-      bringToFront(win);
-    }
+    restoreWindow(win);
   } else if (active) {
-    // Minimize: same path as cb-close clicks (window.minimizeWindow,
-    // set by main.js → dock.js).
-    if (window.minimizeWindow) window.minimizeWindow(win);
-    else win.classList.add('minimized');
+    minimizeWindow(win);
   } else {
     bringToFront(win);
   }

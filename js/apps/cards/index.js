@@ -8,7 +8,7 @@
 // shortcuts, undo/persist/mute integration, and the difficulty selector
 // (visible only when Spider is active).
 
-import { showWindowGroup, hideWindowGroup } from '../../dock.js';
+import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { activateWindow } from '../../windows.js';
 import { isTextInput } from '../../keyboard.js';
 import { mountApp } from '../../app-mount.js';

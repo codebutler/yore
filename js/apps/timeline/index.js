@@ -2,7 +2,7 @@
 // animated entry counter in the statusbar. Also owns the window mount
 // (toolbar + scrollable list + statusbar).
 
-import { showWindowGroup, hideWindowGroup } from '../../dock.js';
+import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { mountApp } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 

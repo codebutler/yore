@@ -2,7 +2,7 @@
 // a room.
 
 import { mountApp } from '../../app-mount.js';
-import { showWindowGroup, hideWindowGroup } from '../../dock.js';
+import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { loadTemplate } from '../../template-loader.js';
 import { slugify } from './rooms.js';
 
@@ -16,6 +16,7 @@ async function mount() {
   win = await mountApp({
     title: 'Join a Chat',
     minimized: true,
+    noMaximize: true,
     noResize: true,
     body: () => loadTemplate('templates/chat.html', 'tpl-talk-join-chat'),
   });

@@ -20,6 +20,11 @@ import {
   syncWindowKeyHandler,
   unregisterWindow,
 } from '../window-manager/index.js';
+import {
+  closeWindow,
+  minimizeWindow,
+  toggleMaximize,
+} from '../window-actions.js';
 
 const SETTLE_MS = 200;
 
@@ -125,8 +130,13 @@ class CbWindow extends HTMLElement {
     while (this.firstChild) this.removeChild(this.firstChild);
 
     // Titlebar -----------------------------------------------------------
+    // Left cluster: [× close] [_ minimize] [□ maximize]. Each honors an
+    // opt-out attribute (no-close / no-minimize / no-maximize) so apps
+    // with fixed layouts can suppress buttons that don't make sense.
     const titlebar = document.createElement('cb-titlebar');
-    titlebar.appendChild(document.createElement('cb-close'));
+    if (!this.hasAttribute('no-close'))    titlebar.appendChild(document.createElement('cb-close'));
+    if (!this.hasAttribute('no-minimize')) titlebar.appendChild(document.createElement('cb-minimize'));
+    if (!this.hasAttribute('no-maximize')) titlebar.appendChild(document.createElement('cb-maximize'));
 
     const titleSpan = document.createElement('span');
     titleSpan.className = 'cb-title';
@@ -544,31 +554,31 @@ customElements.define('cb-toolbar', class extends Inert {});
 customElements.define('cb-statusbar', class extends Inert {});
 customElements.define('cb-resize', class extends Inert {});
 
-// Click delegators: walk up to closest cb-window and call a method on it.
-class CbClose extends HTMLElement {
-  connectedCallback() {
-    if (this._wired) return;
-    this._wired = true;
-    this.addEventListener('click', () => {
-      const win = this.closest('cb-window');
-      if (win) {
-        // Dock module owns the minimize animation today; access via the
-        // global re-export wired by main.js to avoid a circular import.
-        // Will become wm.close() once the taskbar lands.
-        window.minimizeWindow?.(win);
-      }
-    });
-  }
-}
-customElements.define('cb-close', CbClose);
+// Click delegators: walk up to closest cb-window and call into the
+// window-actions module. Each stamps a glyph child once on connect.
 
-class CbCollapse extends HTMLElement {
-  connectedCallback() {
-    if (this._wired) return;
-    this._wired = true;
-    this.addEventListener('click', () => {
-      this.closest('cb-window')?.toggleCollapse();
-    });
+function delegator(tag, glyph, action) {
+  class El extends HTMLElement {
+    connectedCallback() {
+      if (this._wired) return;
+      this._wired = true;
+      if (!this.firstChild) {
+        const span = document.createElement('span');
+        span.className = 'cb-titlebar-glyph';
+        span.textContent = glyph;
+        this.appendChild(span);
+      }
+      this.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const win = this.closest('cb-window');
+        if (win) action(win, this);
+      });
+    }
   }
+  customElements.define(tag, El);
 }
-customElements.define('cb-collapse', CbCollapse);
+
+delegator('cb-close',    '×', (win) => closeWindow(win));
+delegator('cb-minimize', '_', (win) => minimizeWindow(win));
+delegator('cb-maximize', '□', (win) => toggleMaximize(win));
+delegator('cb-collapse', '∧', (win) => win.toggleCollapse());

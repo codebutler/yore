@@ -101,7 +101,7 @@ function attachListeners() {
     // Clicks on windows / dock / dock-icons go to those elements (so
     // dragging titlebars and clicking buttons still works). Launch
     // only on empty-desktop clicks.
-    if (e.target.closest && e.target.closest('cb-window, cb-dock, cb-dock-icon, a, button, input, textarea, select, label')) return;
+    if (e.target.closest && e.target.closest('cb-window, cb-taskbar, cb-desktop-icon, a, button, input, textarea, select, label')) return;
     if (game.phase === 'aim') {
       const a = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI / 3;
       const s = game.ball.speed;

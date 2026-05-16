@@ -69,14 +69,14 @@ cb-window:not(.active) .cb-title {
   background: none;
 }
 
-/* Titlebar */
+/* Titlebar — left button cluster, centered title, right collapse */
 cb-titlebar {
   display: flex;
   align-items: center;
-  justify-content: center;
   position: relative;
   height: 20px;
-  padding: 0 6px;
+  padding: 0 4px;
+  gap: 3px;
   border-bottom: 1px solid rgb(var(--c-accent) / 0.55);
   cursor: grab;
   background: repeating-linear-gradient(
@@ -88,6 +88,21 @@ cb-titlebar {
 cb-titlebar:active {
   cursor: grabbing;
 }
+cb-titlebar .cb-title {
+  flex: 1 1 auto;
+  text-align: center;
+  /* Order: left buttons get default 0, title gets 0, collapse gets 1 to
+     push it to the end. Order chosen by tag selector below. */
+}
+cb-titlebar cb-close,
+cb-titlebar cb-minimize,
+cb-titlebar cb-maximize {
+  order: 0;
+}
+cb-titlebar cb-collapse {
+  order: 2;
+  margin-left: auto;
+}
 
 /* ---- Group-clustered windows ----
    Any `cb-window[group="X"]` that doesn't carry `group-lead` is a
@@ -98,7 +113,9 @@ cb-titlebar:active {
    neighbour's bottom border. Detached members get full chrome back.
    These rules are deliberately generic — any group cluster inherits
    them without app-specific overrides. */
-cb-window[group]:not([group-lead]) cb-close { display: none; }
+cb-window[group]:not([group-lead]) cb-close,
+cb-window[group]:not([group-lead]) cb-minimize,
+cb-window[group]:not([group-lead]) cb-maximize { display: none; }
 cb-window[group]:not([group-lead]):not([data-detached]) {
   border-top-width: 0;
 }
@@ -132,68 +149,48 @@ cb-window[group]:not([group-lead]) cb-resize {
   cursor: ns-resize;
 }
 
-/* Close + collapse buttons */
-cb-close, cb-collapse {
-  display: block;
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 11px;
-  height: 11px;
-  border: 1px solid rgb(var(--c-fg) / 0.7);
+/* Titlebar buttons — flat monospace glyphs in accent color. No Mac
+   traffic-lights, no Win95 bevels. Same flat-CRT aesthetic as the rest
+   of the chrome. */
+cb-close, cb-minimize, cb-maximize, cb-collapse {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  width: 14px;
+  height: 14px;
+  border: 1px solid rgb(var(--c-fg) / 0.55);
   background: var(--bg-button);
-  color: rgb(var(--c-fg) / 0.7);
+  color: rgb(var(--c-fg) / 0.75);
+  font-family: 'VT323', monospace;
+  font-size: 13px;
+  line-height: 1;
   cursor: pointer;
+  user-select: none;
 }
-cb-close { left: 6px; }
-cb-close::after {
-  content: '';
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  top: 3px;
-  left: 2px;
-  background: currentColor;
-  box-shadow:
-    4px 0 0 currentColor,
-    1px 1px 0 currentColor,
-    3px 1px 0 currentColor,
-    2px 2px 0 currentColor;
-  opacity: 0;
-  transition: opacity 0.15s ease;
-  image-rendering: pixelated;
+cb-close:hover, cb-minimize:hover, cb-maximize:hover, cb-collapse:hover {
+  background: rgb(var(--c-accent) / 0.15);
+  color: rgb(var(--c-accent) / 0.95);
 }
-cb-close:hover::after { opacity: 1; }
+cb-close:active, cb-minimize:active, cb-maximize:active, cb-collapse:active {
+  background: rgb(var(--c-accent) / 0.55);
+  color: var(--bg-window);
+}
+.cb-titlebar-glyph {
+  display: block;
+  line-height: 14px;
+}
+/* Maximize / collapse glyph swap when their state changes. */
+cb-window.maximized cb-maximize .cb-titlebar-glyph::before { content: '❐'; }
+cb-window.maximized cb-maximize .cb-titlebar-glyph { font-size: 0; }
+cb-window.maximized cb-maximize .cb-titlebar-glyph::before { font-size: 13px; }
+cb-window.collapsed cb-collapse .cb-titlebar-glyph::before { content: '∨'; }
+cb-window.collapsed cb-collapse .cb-titlebar-glyph { font-size: 0; }
+cb-window.collapsed cb-collapse .cb-titlebar-glyph::before { font-size: 13px; }
 
-cb-collapse { right: 6px; }
-cb-collapse::after {
-  content: '';
-  position: absolute;
-  left: 2px;
-  right: 2px;
-  top: 50%;
-  height: 1px;
-  background: currentColor;
-  transform: translateY(-50%);
-  opacity: 0;
-  transition: opacity 0.15s ease;
-}
-cb-collapse:hover::after { opacity: 1; }
-cb-window.collapsed cb-collapse::after { display: none; }
-cb-window.collapsed cb-collapse::before {
-  content: '';
-  position: absolute;
-  left: 2px;
-  right: 2px;
-  top: 50%;
-  height: 1px;
-  background: transparent;
-  transform: translateY(-50%);
-  box-shadow: 0 -2px 0 currentColor, 0 2px 0 currentColor;
-  opacity: 0;
-  transition: opacity 0.15s ease;
-}
-cb-window.collapsed cb-collapse:hover::before { opacity: 1; }
+/* Maximized: resize handle disabled, edges flush. */
+cb-window.maximized cb-resize { display: none; }
+cb-window.maximized { box-shadow: none; }
 
 /* Title text */
 .cb-title {
@@ -373,7 +370,7 @@ cb-statusbar {
       rgb(var(--c-accent) / 0.18) 1px, rgb(var(--c-accent) / 0.18) 2px
     );
   }
-  cb-close, cb-collapse {
+  cb-close, cb-minimize, cb-maximize, cb-collapse {
     border-color: rgb(var(--c-fg) / 0.6);
     color: rgb(var(--c-fg) / 0.6);
   }

@@ -4,7 +4,7 @@
 // to prefs and sets status to away.
 
 import { mountApp } from '../../app-mount.js';
-import { showWindowGroup, hideWindowGroup } from '../../dock.js';
+import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { loadTemplate } from '../../template-loader.js';
 import { current as currentIdentity, setPref } from '../../identity.js';
 import { setStatus } from './presence.js';
@@ -17,6 +17,7 @@ async function mount() {
   win = await mountApp({
     title: 'Edit Away Message',
     minimized: true,
+    noMaximize: true,
     noResize: true,
     body: () => loadTemplate('templates/chat.html', 'tpl-talk-away'),
   });

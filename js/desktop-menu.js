@@ -6,7 +6,7 @@
 import { APPS, isAppActive, launchApp } from './app-registry.js';
 import { wireContextMenuKeyboard } from './context-menu-keyboard.js';
 
-const DESKTOP_GUARD = 'cb-window, cb-dock, cb-dock-icon, a, button, input, textarea, select, label, #content > h1';
+const DESKTOP_GUARD = 'cb-window, cb-taskbar, cb-desktop-icon, .cb-context-menu, a, button, input, textarea, select, label, #content > h1';
 const MENU_ID = 'desktop-context-menu';
 
 const SECTION_LABELS = {

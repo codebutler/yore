@@ -3,7 +3,7 @@
 // inline text, typing indicator, and per-message formatting toolbar.
 
 import { mountApp } from '../../app-mount.js';
-import { showWindowGroup, hideWindowGroup } from '../../dock.js';
+import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { loadTemplate } from '../../template-loader.js';
 import { current as currentIdentity } from '../../identity.js';
 import { getLobbyActions, sign, newMsgId } from './net.js';
@@ -287,6 +287,7 @@ export async function openFor(pubkey, { focusInput = true } = {}) {
   const win = await mountApp({
     title: 'IM with ' + screenName,
     minimized: true,
+    noMaximize: true,
     body: buildBody,
   });
   win.style.width = '440px';

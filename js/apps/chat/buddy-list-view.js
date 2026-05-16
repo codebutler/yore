@@ -3,7 +3,7 @@
 // saved buddies. Right-click → context menu. Double-click → IM window.
 
 import { mountApp } from '../../app-mount.js';
-import { showWindowGroup, hideWindowGroup } from '../../dock.js';
+import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { loadTemplate } from '../../template-loader.js';
 import { current as currentIdentity, setPref } from '../../identity.js';
 import { getRoster, getStatus, setStatus, onChange as onPresenceChange, getRecord } from './presence.js';
@@ -268,6 +268,7 @@ export async function mount() {
   win = await mountApp({
     title: 'Buddy List',
     minimized: true,
+    noMaximize: true,
     body: () => loadTemplate('templates/chat.html', 'tpl-talk-buddy-list'),
   });
   win.style.width = '240px';

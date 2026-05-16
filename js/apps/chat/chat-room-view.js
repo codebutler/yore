@@ -3,7 +3,7 @@
 // for IM / Get Info / Kick (owner-only).
 
 import { mountApp } from '../../app-mount.js';
-import { showWindowGroup, hideWindowGroup, onBeforeMinimize } from '../../dock.js';
+import { showWindowGroup, hideWindowGroup, onBeforeClose } from '../../window-actions.js';
 import { loadTemplate } from '../../template-loader.js';
 import { current as currentIdentity } from '../../identity.js';
 import { messagesFor } from './storage.js';
@@ -21,17 +21,16 @@ let onOpenIm = null;
 let onOpenGetInfo = null;
 let onSendInvite = null;
 
-// Closing the window's X — there's no dock icon for room windows, so the
-// default minimize behavior hides it. We override: closing a room window
-// means leaving the room (Trystero leave, presence goodbye, drop from
-// our lobby presence's rooms[]). Matches the classic "closing the chat window
-// leaves the chat" behavior.
-onBeforeMinimize((win) => {
+// Closing the window's X means leaving the room (Trystero leave, presence
+// goodbye, drop from our lobby presence's rooms[]). Matches the classic
+// "closing the chat window leaves the chat" behavior. Minimize keeps the
+// user in the room — they just hid the window.
+onBeforeClose((win) => {
   const slug = win?.dataset?.roomSlug;
   if (!slug) return;
   if (!windows.has(slug)) return;
-  // Defer to next microtask so dock.js's animation isn't disrupted by
-  // synchronous DOM removal here.
+  // Defer to next microtask so the fade isn't disrupted by synchronous
+  // DOM removal here.
   Promise.resolve().then(() => closeFor(slug));
 });
 
@@ -217,6 +216,7 @@ export async function openFor(slug, password = null) {
   const win = await mountApp({
     title: slug.startsWith('#') ? slug : '#' + slug,
     minimized: true,
+    noMaximize: true,
     body: () => loadTemplate('templates/chat.html', 'tpl-talk-room'),
   });
   win.style.width = '600px';

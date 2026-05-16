@@ -11,7 +11,7 @@ import {
   getMasterVolume, setMasterVolume, isMuted, setMuted,
 } from '../../audio.js';
 import { activateWindow } from '../../windows.js';
-import { showWindowGroup, hideWindowGroup, onBeforeMinimize } from '../../dock.js';
+import { showWindowGroup, hideWindowGroup, onBeforeClose } from '../../window-actions.js';
 import { createBackend } from './backend.js';
 import { isTextInput } from '../../keyboard.js';
 import { mountApp } from '../../app-mount.js';
@@ -201,7 +201,10 @@ async function ensureMounted() {
   _mounted = true;
   await mountPlayerWindows();
   initMusicPlayer();
-  onBeforeMinimize((win) => {
+  // Pause + stop viz on close (the user is "done"). Minimize keeps
+  // audio playing — that's the whole point of the new close-vs-minimize
+  // distinction.
+  onBeforeClose((win) => {
     if (win.getAttribute('group') !== 'player') return;
     if (isPlayerPlaying()) playerPause();
     stopVizLoop();
@@ -767,22 +770,22 @@ export async function mountPlayerWindows() {
   await Promise.all([
     mountApp({
       title: 'Player', minId: 'dock-player', minimized: true,
-      noResize: true, group: 'player', groupLead: true,
+      noResize: true, noMaximize: true, group: 'player', groupLead: true,
       body: () => loadTemplate('templates/player.html', 'tpl-player-controls'),
     }),
     mountApp({
       title: 'Viz', minId: 'dock-viz', minimized: true,
-      resizeY: true, group: 'player',
+      resizeY: true, noMaximize: true, group: 'player',
       body: () => loadTemplate('templates/player.html', 'tpl-player-viz'),
     }),
     mountApp({
       title: 'Playlist', minId: 'dock-playlist', minimized: true,
-      resizeY: true, group: 'player',
+      resizeY: true, noMaximize: true, group: 'player',
       body: () => loadTemplate('templates/player.html', 'tpl-player-playlist'),
     }),
     mountApp({
       title: 'Timeline', minId: 'dock-timeline', minimized: true,
-      group: 'player',
+      noMaximize: true, group: 'player',
       body: () => loadTemplate('templates/player.html', 'tpl-player-timeline'),
     }),
   ]);

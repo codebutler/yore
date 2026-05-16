@@ -6,10 +6,13 @@
 //   title         — window title (required)
 //   label         — optional title-bar label override
 //   labelSuffix   — optional " / ARCHIVE"-style suffix
-//   minId         — id for the matching dock icon (default: derived from title)
+//   minId         — id for the matching task button (default: derived from title)
 //   minimized     — start minimized (boolean)
 //   noResize      — suppress the resize handle (boolean)
 //   resizeY       — y-axis-only resize handle (boolean)
+//   noClose       — hide the close (×) titlebar button (boolean)
+//   noMinimize    — hide the minimize (_) titlebar button (boolean)
+//   noMaximize    — hide the maximize (□) titlebar button (boolean)
 //   group         — group name (for clustered windows like the Player trio)
 //   groupLead     — mark as the lead of a group (boolean)
 //   body          — Node or () => Node — the window body. Required.
@@ -54,6 +57,9 @@ export async function mountApp(manifest) {
   setAttr(win, 'minimized', manifest.minimized);
   setAttr(win, 'no-resize', manifest.noResize);
   setAttr(win, 'resize-y', manifest.resizeY);
+  setAttr(win, 'no-close', manifest.noClose);
+  setAttr(win, 'no-minimize', manifest.noMinimize);
+  setAttr(win, 'no-maximize', manifest.noMaximize);
   setAttr(win, 'group', manifest.group);
   setAttr(win, 'group-lead', manifest.groupLead);
 

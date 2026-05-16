@@ -1,0 +1,327 @@
+// Window lifecycle: close / minimize / restore / maximize / show / hide.
+// Owns the FLIP morph that targets <cb-task-button> in the taskbar.
+//
+// Lifted from the now-deleted js/dock.js with two changes:
+//   1. Target element selector swapped from <cb-dock-icon> to
+//      <cb-task-button> (and the inner-rect source).
+//   2. Close is now distinct from minimize: it fires onBeforeClose, sets
+//      data-closed on the window so the task button disappears, and skips
+//      the FLIP morph (just a fade hide). Minimize keeps the morph and
+//      leaves data-closed unset so the button stays.
+//
+// Hooks:
+//   onBeforeMinimize(fn) — fires when minimize() runs (Player ignores;
+//                          audio keeps playing while minimized).
+//   onBeforeClose(fn)    — fires when close() runs (Player subscribes
+//                          here to pause audio + viz rAF).
+
+import {
+  bringToFront,
+  focusPrevious,
+  notifyWindowDeactivated,
+  removeFromActiveStack,
+  workingArea,
+} from './window-manager/index.js';
+import { clearHoverIf } from './canvas-grid.js';
+
+const FADE_MS = 150;
+const SHRINK_MS = 300;
+const SHOW_HIDE_MS = 500;  // matches .fade-in transition in base.css
+
+// ── Hook registries ──────────────────────────────────────────────────
+
+const beforeMinimizeHooks = new Set();
+const beforeCloseHooks = new Set();
+
+export function onBeforeMinimize(fn) {
+  beforeMinimizeHooks.add(fn);
+  return () => beforeMinimizeHooks.delete(fn);
+}
+export function onBeforeClose(fn) {
+  beforeCloseHooks.add(fn);
+  return () => beforeCloseHooks.delete(fn);
+}
+
+function fire(hooks, win) {
+  for (const fn of hooks) {
+    try { fn(win); } catch (e) { console.error('[window-actions] hook threw:', e); }
+  }
+}
+
+// ── Helpers ──────────────────────────────────────────────────────────
+
+function clusterMembers(win) {
+  const group = win.getAttribute('group');
+  return group
+    ? [...document.querySelectorAll(`cb-window[group="${group}"]`)]
+    : [win];
+}
+
+function targetIdFor(win) {
+  return win.dataset.dockId || win.dataset.taskId || null;
+}
+
+function taskButtonFor(win) {
+  const id = targetIdFor(win);
+  if (!id) return null;
+  return document.querySelector(`cb-task-button[data-target="${id}"]`);
+}
+
+function getFadeEls(win) {
+  return win.querySelectorAll('.cb-title, cb-close, cb-minimize, cb-maximize, cb-collapse, cb-body');
+}
+
+// ── FLIP morph ───────────────────────────────────────────────────────
+
+function animateToTarget(win, targetRect, opts = {}) {
+  const winRect = win.getBoundingClientRect();
+  const dx = targetRect.left + targetRect.width / 2 - (winRect.left + winRect.width / 2);
+  const dy = targetRect.top + targetRect.height / 2 - (winRect.top + winRect.height / 2);
+  const scale = targetRect.width / winRect.width;
+
+  win.dataset.animating = '1';
+  clearHoverIf(win);
+
+  const fadeEls = getFadeEls(win);
+  fadeEls.forEach((el) => {
+    el.style.transition = `opacity ${FADE_MS}ms ease`;
+    el.style.opacity = '0';
+  });
+
+  setTimeout(() => {
+    win.style.transformOrigin = 'center';
+    win.style.transition = `transform ${SHRINK_MS}ms ease`;
+    win.offsetHeight;
+    win.style.transform = `translate(${dx}px, ${dy}px) scale(${scale})`;
+
+    setTimeout(() => {
+      win.classList.add('minimized');
+      win.style.transform = '';
+      win.style.transition = '';
+      win.style.transformOrigin = '';
+      fadeEls.forEach((el) => {
+        el.style.opacity = '';
+        el.style.transition = '';
+      });
+      delete win.dataset.animating;
+      win.classList.remove('active');
+      removeFromActiveStack(win);
+      notifyWindowDeactivated(win);
+      if (opts.onComplete) opts.onComplete();
+    }, SHRINK_MS);
+  }, FADE_MS);
+}
+
+function animateFromTarget(win, targetRect, opts = {}) {
+  const winRect = win.getBoundingClientRect();
+  const dx = targetRect.left + targetRect.width / 2 - (winRect.left + winRect.width / 2);
+  const dy = targetRect.top + targetRect.height / 2 - (winRect.top + winRect.height / 2);
+  const scale = targetRect.width / winRect.width;
+
+  const fadeEls = getFadeEls(win);
+  fadeEls.forEach((el) => {
+    el.style.transition = 'none';
+    el.style.opacity = '0';
+  });
+  win.style.transformOrigin = 'center';
+  win.style.transition = 'none';
+  win.style.transform = `translate(${dx}px, ${dy}px) scale(${scale})`;
+  win.offsetHeight;
+
+  win.style.transition = `transform ${SHRINK_MS}ms ease`;
+  win.style.transform = '';
+
+  setTimeout(() => {
+    fadeEls.forEach((el) => {
+      el.style.transition = `opacity ${FADE_MS}ms ease`;
+      el.style.opacity = '';
+    });
+    setTimeout(() => {
+      win.style.transition = '';
+      win.style.transform = '';
+      win.style.transformOrigin = '';
+      fadeEls.forEach((el) => { el.style.transition = ''; });
+      delete win.dataset.animating;
+      if (opts.onComplete) opts.onComplete();
+    }, FADE_MS);
+  }, SHRINK_MS);
+}
+
+// ── Show / hide (no animation, just fade via .visible class) ─────────
+
+export function showWindowGroup(lead) {
+  const members = clusterMembers(lead);
+  for (const m of members) {
+    if (m._hideTimer) { clearTimeout(m._hideTimer); m._hideTimer = null; }
+    delete m.dataset.closed;
+    m.classList.remove('visible');
+    m.classList.remove('minimized');
+  }
+  // Force reflow so the upcoming .visible add re-triggers the transition.
+  members.forEach((m) => void m.offsetWidth);
+  for (const m of members) m.classList.add('visible');
+  bringToFront(lead);
+}
+
+export function hideWindowGroup(win) {
+  const members = clusterMembers(win);
+  for (const m of members) {
+    if (m._hideTimer) { clearTimeout(m._hideTimer); m._hideTimer = null; }
+    m.classList.remove('visible');
+    m.classList.remove('active');
+    removeFromActiveStack(m);
+    notifyWindowDeactivated(m);
+    // Add .minimized (display:none) only AFTER the fade-out completes,
+    // so the window doesn't snap away mid-transition.
+    m._hideTimer = setTimeout(() => {
+      m.classList.add('minimized');
+      m._hideTimer = null;
+    }, SHOW_HIDE_MS);
+  }
+  focusPrevious();
+}
+
+// ── Public lifecycle ─────────────────────────────────────────────────
+
+// Close: fires onBeforeClose, hides cluster, marks data-closed so the
+// task button disappears. Re-open via the app's show() (which clears
+// data-closed via showWindowGroup).
+export function closeWindow(winOrChild) {
+  const win = winOrChild.tagName === 'CB-WINDOW'
+    ? winOrChild
+    : winOrChild.closest('cb-window');
+  if (!win || win.dataset.animating) return;
+  fire(beforeCloseHooks, win);
+  for (const m of clusterMembers(win)) m.dataset.closed = '1';
+  hideWindowGroup(win);
+}
+
+// Minimize: fires onBeforeMinimize, FLIP morphs the cluster into the
+// task button. Task button stays visible (in `.min` state) so the user
+// can click to restore.
+export function minimizeWindow(winOrChild) {
+  const win = winOrChild.tagName === 'CB-WINDOW'
+    ? winOrChild
+    : winOrChild.closest('cb-window');
+  if (!win || win.dataset.animating) return;
+
+  const button = taskButtonFor(win);
+  if (!button) {
+    // No task button (e.g. cluster non-lead): fall back to a plain hide.
+    fire(beforeMinimizeHooks, win);
+    hideWindowGroup(win);
+    return;
+  }
+
+  fire(beforeMinimizeHooks, win);
+
+  // Briefly measure the target rect; while morphing, hide the button's
+  // contents so it doesn't double-show during flight.
+  const targetRect = button.getBoundingClientRect();
+  button.setAttribute('morphing', '');
+
+  const group = win.hasAttribute('group-lead') ? win.getAttribute('group') : null;
+  const cluster = group
+    ? [...document.querySelectorAll(`cb-window[group="${group}"]`)]
+    : [win];
+
+  let pending = cluster.length;
+  for (const member of cluster) {
+    animateToTarget(member, targetRect, {
+      onComplete: () => {
+        if (--pending === 0) {
+          button.removeAttribute('morphing');
+          focusPrevious();
+        }
+      },
+    });
+  }
+}
+
+// Restore: reverse FLIP from the task button back to the window's
+// resting position.
+export function restoreWindow(winOrId) {
+  let win;
+  if (typeof winOrId === 'string') {
+    win = document.querySelector(`cb-window[data-min-id="${winOrId}"]`);
+  } else {
+    win = winOrId;
+  }
+  if (!win || win.dataset.animating) return;
+
+  const button = taskButtonFor(win);
+
+  const group = win.hasAttribute('group-lead') ? win.getAttribute('group') : null;
+  const cluster = group
+    ? [...document.querySelectorAll(`cb-window[group="${group}"]`)]
+    : [win];
+
+  for (const m of cluster) {
+    m.dataset.animating = '1';
+    delete m.dataset.closed;
+    m.classList.remove('minimized');
+  }
+  bringToFront(win);
+
+  if (!button) {
+    // No animation target; just unhide.
+    for (const m of cluster) delete m.dataset.animating;
+    return;
+  }
+
+  const targetRect = button.getBoundingClientRect();
+  button.setAttribute('morphing', '');
+
+  let pending = cluster.length;
+  for (const member of cluster) {
+    animateFromTarget(member, targetRect, {
+      onComplete: () => {
+        if (--pending === 0) button.removeAttribute('morphing');
+      },
+    });
+  }
+}
+
+// ── Maximize / restore-size ──────────────────────────────────────────
+
+export function toggleMaximize(winOrChild) {
+  const win = winOrChild.tagName === 'CB-WINDOW'
+    ? winOrChild
+    : winOrChild.closest('cb-window');
+  if (!win || win.dataset.animating) return;
+  if (win.hasAttribute('no-maximize')) return;
+  if (win.classList.contains('maximized')) unmaximizeWindow(win);
+  else maximizeWindow(win);
+}
+
+export function maximizeWindow(win) {
+  if (win.classList.contains('maximized')) return;
+  win._preMaxRect = {
+    left:   win.style.left,
+    top:    win.style.top,
+    width:  win.style.width,
+    height: win.style.height,
+  };
+  const wa = workingArea();
+  win.classList.add('maximized');
+  win.style.left = wa.left + 'px';
+  win.style.top = wa.top + 'px';
+  win.style.width = wa.width + 'px';
+  win.style.height = wa.height + 'px';
+  if (typeof win.applyHeight === 'function') win.applyHeight(wa.height);
+  bringToFront(win);
+}
+
+export function unmaximizeWindow(win) {
+  if (!win.classList.contains('maximized')) return;
+  const r = win._preMaxRect || {};
+  win.classList.remove('maximized');
+  win.style.left   = r.left   || '';
+  win.style.top    = r.top    || '';
+  win.style.width  = r.width  || '';
+  win.style.height = r.height || '';
+  if (typeof win.applyHeight === 'function' && r.height) {
+    win.applyHeight(parseFloat(r.height) || win.offsetHeight);
+  }
+  delete win._preMaxRect;
+}

@@ -2,7 +2,7 @@
 // is debounced so we don't write on every keystroke, but is also flushed on
 // blur and pagehide so the latest text survives a crash/reload.
 
-import { showWindowGroup, hideWindowGroup } from '../../dock.js';
+import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { mountApp } from '../../app-mount.js';
 import { storage } from '../../app-state.js';
 import { loadTemplate } from '../../template-loader.js';

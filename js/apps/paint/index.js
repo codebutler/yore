@@ -8,7 +8,7 @@
 // background — same convention as Win95 Paint. Picker swaps fg/bg the same
 // way. Undo keeps a small history of full-canvas ImageData snapshots.
 
-import { showWindowGroup, hideWindowGroup } from '../../dock.js';
+import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { activateWindow } from '../../windows.js';
 import { isTextInput } from '../../keyboard.js';
 import { mountApp } from '../../app-mount.js';

@@ -2,7 +2,7 @@
 // room (with optional password), Decline / Block dismiss.
 
 import { mountApp } from '../../app-mount.js';
-import { showWindowGroup, hideWindowGroup } from '../../dock.js';
+import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { loadTemplate } from '../../template-loader.js';
 import { knock } from './sounds.js';
 
@@ -13,6 +13,7 @@ export async function showInvite({ fromName, fromPubkey, roomSlug, password }) {
   const win = await mountApp({
     title: 'Chat Invitation',
     minimized: true,
+    noMaximize: true,
     noResize: true,
     body: () => loadTemplate('templates/chat.html', 'tpl-talk-invite'),
   });

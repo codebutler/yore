@@ -502,7 +502,7 @@ window.addEventListener('mousemove', (e) => {
   if (resizing) {
     hoveredEl = resizing;
   } else {
-    hoveredEl = e.target.closest('.grid-highlight, cb-dock-icon');
+    hoveredEl = e.target.closest('.grid-highlight, cb-task-button, cb-desktop-icon');
   }
   if (hoveredEl && hoveredEl.dataset.animating) hoveredEl = null;
   const scrollOY = window.scrollY % CELL;

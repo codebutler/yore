@@ -7,7 +7,7 @@
 // to localStorage — this window is just a view onto orchestrator state.
 
 import { mountApp } from '../../app-mount.js';
-import { showWindowGroup, hideWindowGroup } from '../../dock.js';
+import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { APPS, eligibleSaverIds } from '../../app-registry.js';
 import {
   getConfig,
@@ -54,6 +54,7 @@ async function init() {
     title: 'Saver',
     minimized: true,
     noResize: true,
+    noMaximize: true,
     body: buildBody,
   });
 }

@@ -19,8 +19,8 @@
 
 const DEFAULT_SELECTORS = [
   'cb-window:not(.minimized)',
-  'cb-dock',
-  'cb-dock-icon:not([empty])',
+  'cb-taskbar',
+  'cb-desktop-icon',
   '#content > h1',
 ];
 

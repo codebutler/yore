@@ -26,9 +26,6 @@ export function openWindow(targetId) {
   const win = document.querySelector(`cb-window[data-min-id="${targetId}"]`);
   if (!win) return;
   win.classList.remove('minimized');
-  delete win.dataset.minId;
-  const icon = document.querySelector(`cb-dock-icon[data-target="${targetId}"]`);
-  if (icon) icon.setAttribute('empty', '');
-  // Bring to front via the activateWindow re-export.
+  delete win.dataset.closed;
   win.activate?.();
 }

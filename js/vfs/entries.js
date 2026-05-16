@@ -17,9 +17,12 @@ function basename(label, ext) {
 
 // Where each category's entries live in the VFS tree.
 const CATEGORY_PATHS = {
-  app:     '/Applications/',
-  game:    '/Applications/Games/',
-  setting: '/System/Settings/',
+  app:         '/Applications/',
+  accessory:   '/Applications/Accessories/',
+  game:        '/Applications/Games/',
+  internet:    '/Applications/Internet/',
+  multimedia:  '/Applications/Multimedia/',
+  setting:     '/System/Settings/',
 };
 
 export function appEntry(row) {

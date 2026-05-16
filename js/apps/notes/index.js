@@ -1,70 +1,102 @@
-// Notes — one editable textarea, autosaved to the VFS. The app now
-// supports being pointed at a specific file: showNotes() opens the
-// default scratch note (/Home/User/Documents/Notes/Scratch.txt), and
-// showNotes(path) opens any other note (e.g. when the user double-
-// clicks a Note on the desktop or in Finder).
+// Notes — one editable textarea per file, autosaved to the VFS. Opens
+// a separate window per path; reopening a path that's already open
+// focuses the existing window instead of duplicating it. The default
+// "Notes" entry in the dock / start menu shows the scratch note at
+// /Home/User/Documents/Notes/Scratch.txt.
 //
 // Save is debounced so we don't write on every keystroke, plus flushed
-// on blur and pagehide so the latest text survives a crash/reload.
+// on blur, on the X-button close, and on pagehide so the latest text
+// survives a crash/reload.
 
-import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
+import { showWindowGroup, hideWindowGroup, onBeforeClose } from '../../window-actions.js';
 import { mountApp } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
-import { stat as vfsStat, read as vfsRead, write as vfsWrite } from '../../vfs/index.js';
+import { read as vfsRead, write as vfsWrite } from '../../vfs/index.js';
 
 const DEFAULT_PATH = '/Home/User/Documents/Notes/Scratch.txt';
 const SAVE_DEBOUNCE_MS = 400;
 
-let saveTimer = null;
-let win = null;
-let currentPath = DEFAULT_PATH;
+// Map<path, { win, area, saveTimer, path, mountPromise }>. mountPromise
+// resolves to the entry itself once the window is built — handles the
+// race where two near-simultaneous showNotes(path) calls land before
+// the first one finishes mounting.
+const noteWindows = new Map();
 
-function notesWin()  { return win; }
-function notesArea() { return win && win.querySelector('#notes-text'); }
-
+// Only the scratch note counts for the dock/menu toggle. File-specific
+// notes opened via Finder etc. are independent windows the toggle
+// doesn't touch.
 export function isNotesVisible() {
-  const w = notesWin();
-  return !!(w && !w.classList.contains('minimized'));
+  const entry = noteWindows.get(DEFAULT_PATH);
+  return !!(entry && entry.win && isWinVisible(entry.win));
 }
 
-let mountPromise = null;
-function ensureMounted() {
-  if (!mountPromise) mountPromise = initNotes();
-  return mountPromise;
+function isWinVisible(win) {
+  return !win.classList.contains('minimized') && !win.dataset.closed;
 }
 
 export async function showNotes(path) {
-  await ensureMounted();
-  if (path && path !== currentPath) await openPath(path);
-  else await openPath(currentPath);
-  showWindowGroup(notesWin());
-  setTimeout(() => { const a = notesArea(); if (a) a.focus(); }, 80);
+  const target = path || DEFAULT_PATH;
+  const entry = await ensureNoteWindow(target);
+  showWindowGroup(entry.win);
+  setTimeout(() => entry.area?.focus(), 80);
 }
 
 export function hideNotes() {
-  flushSave();
-  const w = notesWin();
-  if (w) hideWindowGroup(w);
+  const entry = noteWindows.get(DEFAULT_PATH);
+  if (entry && entry.win) {
+    flushSave(entry);
+    hideWindowGroup(entry.win);
+  }
 }
 
-async function openPath(path) {
-  flushSave();
-  currentPath = path;
-  const area = notesArea();
-  if (!area) return;
-  // Load existing content; create the file lazily on first save.
+async function ensureNoteWindow(path) {
+  const existing = noteWindows.get(path);
+  if (existing) return existing.mountPromise;
+  const entry = { win: null, area: null, saveTimer: null, path };
+  // Store the entry up front so a second concurrent call gets the
+  // same promise and doesn't create a duplicate window.
+  entry.mountPromise = buildNoteWindow(entry).then(() => entry);
+  noteWindows.set(path, entry);
+  return entry.mountPromise;
+}
+
+async function buildNoteWindow(entry) {
+  entry.win = await mountApp({
+    title: entry.path,
+    label: pathLabel(entry.path).toUpperCase(),
+    minimized: true,
+    resizeY: true,
+    noMaximize: true,
+    body: () => loadTemplate('templates/notes.html', 'tpl-notes'),
+  });
+  entry.area = entry.win.querySelector('#notes-text');
+  await loadInto(entry);
+  entry.area.addEventListener('input', () => scheduleSave(entry));
+  entry.area.addEventListener('blur', () => flushSave(entry));
+}
+
+async function loadInto(entry) {
   let body = '';
   try {
-    const rec = await vfsRead(path);
+    const rec = await vfsRead(entry.path);
     body = rec.body || '';
   } catch (e) {
     body = '';
   }
-  area.value = body;
-  if (win) {
-    const title = win.querySelector('.cb-title');
-    if (title) title.firstChild.nodeValue = pathLabel(path).toUpperCase();
-  }
+  if (entry.area) entry.area.value = body;
+}
+
+function flushSave(entry) {
+  if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
+  if (!entry.area || !entry.path) return;
+  vfsWrite(entry.path, { type: 'doc', body: entry.area.value }).catch((err) => {
+    console.error('[notes] save failed:', err);
+  });
+}
+
+function scheduleSave(entry) {
+  if (entry.saveTimer) clearTimeout(entry.saveTimer);
+  entry.saveTimer = setTimeout(() => flushSave(entry), SAVE_DEBOUNCE_MS);
 }
 
 function pathLabel(path) {
@@ -72,35 +104,21 @@ function pathLabel(path) {
   return base.replace(/\.txt$/i, '') || 'Notes';
 }
 
-function flushSave() {
-  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
-  const a = notesArea();
-  if (!a || !currentPath) return;
-  vfsWrite(currentPath, { type: 'doc', body: a.value }).catch((err) => {
-    console.error('[notes] save failed:', err);
-  });
-}
+// Save on close so unsaved keystrokes survive the user clicking X.
+// Closed windows stay in the DOM (data-closed=1) — reopening the same
+// path via showNotes restores it instead of building a fresh one.
+onBeforeClose((win) => {
+  for (const entry of noteWindows.values()) {
+    if (entry.win === win) { flushSave(entry); return; }
+  }
+});
 
-function scheduleSave() {
-  if (saveTimer) clearTimeout(saveTimer);
-  saveTimer = setTimeout(flushSave, SAVE_DEBOUNCE_MS);
-}
+// Save every open note on page hide.
+window.addEventListener('pagehide', () => {
+  for (const entry of noteWindows.values()) flushSave(entry);
+});
 
-export async function initNotes() {
-  win = await mountApp({
-    title: 'Notes',
-    minimized: true,
-    resizeY: true,
-    body: () => loadTemplate('templates/notes.html', 'tpl-notes'),
-  });
-  const area = notesArea();
-  await openPath(DEFAULT_PATH);
-  area.addEventListener('input', scheduleSave);
-  area.addEventListener('blur', flushSave);
-  window.addEventListener('pagehide', flushSave);
-}
-
-// Desktop / finder double-click on a doc routes here.
+// Desktop / Finder double-click on a doc routes here.
 document.addEventListener('cb-open-doc', (e) => {
   const path = e.detail?.path;
   if (path) showNotes(path);

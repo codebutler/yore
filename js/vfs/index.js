@@ -90,10 +90,15 @@ const MOUNTS = [
   { path: '/Home/Eric/Documents/Projects/Archive', list: () => shortcutsMount('/content/projects-archive.json', '/Home/Eric/Documents/Projects/Archive') },
   { path: '/Home/Eric/Documents/Contact',          list: () => shortcutsMount('/content/contact.json',          '/Home/Eric/Documents/Contact') },
 
-  // ── /Applications — kinds split by `category` (defaults to `kind`).
-  // Cards is `kind:'app'` but `category:'game'` so it lives in /Games.
-  { path: '/Applications',       list: () => appsByCategory('app').map(appEntry) },
-  { path: '/Applications/Games', list: () => appsByCategory('game').map(appEntry) },
+  // ── /Applications — apps split by `category` (defaults to `kind`).
+  // Each category has its own folder mount. Apps default to 'app' and
+  // live at /Applications. To group, set `category` in the registry —
+  // see CATEGORY_PATHS in vfs/entries.js for the full list.
+  { path: '/Applications',             list: () => appsByCategory('app').map(appEntry) },
+  { path: '/Applications/Accessories', list: () => appsByCategory('accessory').map(appEntry) },
+  { path: '/Applications/Games',       list: () => appsByCategory('game').map(appEntry) },
+  { path: '/Applications/Internet',    list: () => appsByCategory('internet').map(appEntry) },
+  { path: '/Applications/Multimedia',  list: () => appsByCategory('multimedia').map(appEntry) },
 
   // ── /System ───────────────────────────────────────────────────────
   { path: '/System/Wallpapers',  list: () => appsByCategory('wallpaper').map(wpEntry) },

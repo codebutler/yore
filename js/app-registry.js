@@ -30,6 +30,7 @@ export const APPS = {
   browser: {
     label: 'Browser',
     kind: 'app',
+    category: 'internet',
     icon: 'px-globe',
     module: () => import('./apps/browser/index.js'),
     show:      (m) => m.showBrowser(),
@@ -39,6 +40,7 @@ export const APPS = {
   chat: {
     label: 'Buddies',
     kind: 'app',
+    category: 'internet',
     icon: 'px-message',
     module: () => import('./apps/chat/index.js'),
     show:      (m) => m.showChat(),
@@ -48,6 +50,7 @@ export const APPS = {
   player: {
     label: 'Player',
     kind: 'app',
+    category: 'multimedia',
     icon: 'px-music',
     module: () => import('./apps/player/index.js'),
     show:      (m) => m.showPlayer(),
@@ -57,6 +60,7 @@ export const APPS = {
   calculator: {
     label: 'Calculator',
     kind: 'app',
+    category: 'accessory',
     icon: 'px-calculator',
     module: () => import('./apps/calculator/index.js'),
     show:      (m) => m.showCalculator(),
@@ -66,6 +70,7 @@ export const APPS = {
   notes: {
     label: 'Notes',
     kind: 'app',
+    category: 'accessory',
     icon: 'px-note',
     module: () => import('./apps/notes/index.js'),
     show:      (m) => m.showNotes(),
@@ -85,6 +90,7 @@ export const APPS = {
   paint: {
     label: 'Paint',
     kind: 'app',
+    category: 'accessory',
     icon: 'px-image',
     module: () => import('./apps/paint/index.js'),
     show:      (m) => m.showPaint(),
@@ -125,6 +131,7 @@ export const APPS = {
     // the sim/alerts can run without the user opening the app first.
     label: 'Tamagotchi',
     kind: 'app',
+    category: 'game',
     icon: 'px-bug',
     eager: true,
     module: () => import('./apps/tamagotchi/index.js'),

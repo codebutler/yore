@@ -1,6 +1,6 @@
 // Notes — one editable textarea, autosaved to the VFS. The app now
 // supports being pointed at a specific file: showNotes() opens the
-// default scratch note (/User/Documents/Notes/Scratch.txt), and
+// default scratch note (/Home/User/Documents/Notes/Scratch.txt), and
 // showNotes(path) opens any other note (e.g. when the user double-
 // clicks a Note on the desktop or in Finder).
 //
@@ -12,7 +12,7 @@ import { mountApp } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { stat as vfsStat, read as vfsRead, write as vfsWrite } from '../../vfs/index.js';
 
-const DEFAULT_PATH = '/User/Documents/Notes/Scratch.txt';
+const DEFAULT_PATH = '/Home/User/Documents/Notes/Scratch.txt';
 const SAVE_DEBOUNCE_MS = 400;
 
 let saveTimer = null;

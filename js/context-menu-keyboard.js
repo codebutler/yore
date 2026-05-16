@@ -8,13 +8,16 @@ import { pushHandler } from './keyboard.js';
 const HIGHLIGHT_CLASS = 'is-highlighted';
 
 // Wire a freshly-mounted context menu for keyboard navigation. `items` is an
-// array of { el, label, activate } — the elements live inside `menuEl`, and
-// `activate()` runs when the user hits Enter (or clicks). `onClose` is invoked
-// after Escape or any activation so the caller can tear the menu down.
+// array of { el, label, activate, expand? } — the elements live inside
+// `menuEl`. `activate()` runs on Enter / Space / click. `expand()`, when
+// provided, runs on ArrowRight (used for folders that open a submenu without
+// closing the parent). `onClose` is invoked after Escape or activation so the
+// caller can tear the menu down. `opts.onLeft`, when provided, runs on
+// ArrowLeft (used by submenus to collapse back to the parent).
 //
 // Returns an unregister function — call it from the menu's close path so the
 // broker handler doesn't outlive the menu DOM.
-export function wireContextMenuKeyboard(menuEl, items, onClose) {
+export function wireContextMenuKeyboard(menuEl, items, onClose, opts = {}) {
   if (items.length === 0) return () => {};
 
   // Start highlight on the first .is-current item if any, else the first.
@@ -71,6 +74,15 @@ export function wireContextMenuKeyboard(menuEl, items, onClose) {
       active = items.length - 1;
       applyHighlight(items, active);
       return true;
+    }
+    if (e.key === 'ArrowRight') {
+      const it = items[active];
+      if (it && it.expand) { it.expand(); return true; }
+      return false;
+    }
+    if (e.key === 'ArrowLeft') {
+      if (opts.onLeft) { opts.onLeft(); return true; }
+      return false;
     }
     if (e.key === 'Enter' || e.key === ' ') {
       items[active].activate();

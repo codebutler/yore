@@ -74,11 +74,11 @@ export function musicEntry(row) {
 // A page is a static document under /pages/ served as a real file. The
 // Browser app reads `file` (a same-origin URL) and either renders markdown
 // (.md) or loads the file directly into its iframe (.html).
-export function pageEntry(row) {
+export function pageEntry(row, parentPath = '/Pages') {
   return {
     type: 'page',
     name: row.name,
-    path: '/Pages/' + row.name,
+    path: parentPath + '/' + row.name,
     file: '/pages/' + row.file,
     title: row.title || row.name,
     icon: 'px-file-text',

@@ -123,10 +123,18 @@ async function openMenu() {
       });
     }
     list.appendChild(row);
-    kbItems.push({ el: row, label: it.label, activate: () => {
-      if (it.submenuPath || it.submenuItems) showSubmenu(row, it);
-      else it.activate();
-    }});
+    const isFolderItem = !!(it.submenuPath || it.submenuItems);
+    kbItems.push({
+      el: row,
+      label: it.label,
+      activate: () => {
+        if (isFolderItem) showSubmenu(row, it);
+        else it.activate();
+      },
+      // ArrowRight on a folder pops its submenu (without closing the
+      // parent). Leaf items have no expand.
+      expand: isFolderItem ? () => showSubmenu(row, it) : null,
+    });
   }
 
   document.body.appendChild(menuEl);
@@ -215,8 +223,10 @@ function hasSubItems(entry) {
 // (for registry-defined app subItems like Work/Projects). One level
 // deep — v2 can recurse.
 let activeSubmenu = null;
+let activeSubmenuUnregister = null;
 function removeSubmenu() {
   if (!activeSubmenu) return;
+  if (activeSubmenuUnregister) { activeSubmenuUnregister(); activeSubmenuUnregister = null; }
   const el = activeSubmenu;
   activeSubmenu = null;
   el.classList.remove('open');
@@ -238,6 +248,7 @@ async function showSubmenu(parentRow, spec) {
     items = [];
   }
 
+  const subKbItems = [];
   for (const it of items) {
     const row = document.createElement('div');
     row.className = 'cb-start-item';
@@ -257,9 +268,20 @@ async function showSubmenu(parentRow, spec) {
       it.activate?.();
     });
     sub.appendChild(row);
+    subKbItems.push({
+      el: row,
+      label: it.label,
+      // Enter/click on a submenu item closes the whole start menu and
+      // runs the action — same as the pointerdown handler above.
+      activate: () => { closeMenu(); it.activate?.(); },
+    });
   }
   document.body.appendChild(sub);
   activeSubmenu = sub;
+  // ArrowLeft collapses back to the parent menu; Escape on the submenu
+  // also closes just the submenu (parent's handler resumes via the
+  // pushHandler stack once this one unregisters).
+  activeSubmenuUnregister = wireContextMenuKeyboard(sub, subKbItems, removeSubmenu, { onLeft: removeSubmenu });
 
   // Position to the right of the parent row, anchored to viewport.
   const parentRect = parentRow.getBoundingClientRect();

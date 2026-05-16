@@ -1,0 +1,58 @@
+/* Properties window — small label/value table view. */
+
+.cb-props {
+  display: flex;
+  flex-direction: column;
+  padding: 12px;
+  gap: 12px;
+  font-family: 'VT323', monospace;
+  font-size: 14px;
+  color: rgb(var(--c-fg) / 0.9);
+}
+
+.cb-props-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.35);
+}
+.cb-props-icon {
+  width: 24px;
+  height: 24px;
+  color: rgb(var(--c-accent) / 0.9);
+}
+.cb-props-icon-img {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  filter: url(../img/filters.svg#blueprint-light);
+}
+@media (prefers-color-scheme: dark) {
+  .cb-props-icon-img { filter: url(../img/filters.svg#blueprint-dark); }
+}
+.cb-props-title {
+  font-size: 16px;
+  font-weight: 500;
+  color: rgb(var(--c-fg));
+  word-break: break-word;
+}
+
+.cb-props-list {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  column-gap: 12px;
+  row-gap: 4px;
+}
+.cb-props-row {
+  display: contents;
+}
+.cb-props-label {
+  color: rgb(var(--c-fg) / 0.55);
+  text-align: right;
+}
+.cb-props-value {
+  word-break: break-all;
+  color: rgb(var(--c-fg) / 0.9);
+}

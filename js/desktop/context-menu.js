@@ -51,16 +51,16 @@ async function uniqueName(parent, base) {
 }
 
 async function newFolder() {
-  const name = await uniqueName('/User/Desktop', 'New Folder');
-  await mkdir('/User/Desktop/' + name);
+  const name = await uniqueName('/Home/User/Desktop', 'New Folder');
+  await mkdir('/Home/User/Desktop/' + name);
   // Position near top-left for now; user can drag.
-  const path = '/User/Desktop/' + name;
+  const path = '/Home/User/Desktop/' + name;
   await vfsWrite(path, { type: 'folder', x: 40, y: 520 });
 }
 
 async function newNote() {
-  const name = await uniqueName('/User/Desktop', 'New Note.txt');
-  await vfsWrite('/User/Desktop/' + name, {
+  const name = await uniqueName('/Home/User/Desktop', 'New Note.txt');
+  await vfsWrite('/Home/User/Desktop/' + name, {
     type: 'doc', body: '', x: 40, y: 520,
   });
 }

@@ -79,30 +79,34 @@ async function shortcutsMount(url, parentPath) {
 }
 
 const MOUNTS = [
-  { path: '/User',               fs:   userFS },
-  // Apps placed by `category` (defaults to `kind`). Cards is an `app`
-  // by launch kind but `category:'game'` so it lives in /Games.
+  // ── /Home — writable user FS + personal content ───────────────────
+  { path: '/Home/User',                  fs:   userFS },
+  // /Home/Eric is the personal home dir. Mirrors the /Home/User shape:
+  // content lives in Documents/.
+  { path: '/Home/Eric/Documents',                  list: async () => (await pagesManifest()).map((p) => pageEntry(p, '/Home/Eric/Documents')) },
+  { path: '/Home/Eric/Documents/Work',             list: () => shortcutsMount('/content/work.json',             '/Home/Eric/Documents/Work') },
+  { path: '/Home/Eric/Documents/Work/Archive',     list: () => shortcutsMount('/content/work-archive.json',     '/Home/Eric/Documents/Work/Archive') },
+  { path: '/Home/Eric/Documents/Projects',         list: () => shortcutsMount('/content/projects.json',         '/Home/Eric/Documents/Projects') },
+  { path: '/Home/Eric/Documents/Projects/Archive', list: () => shortcutsMount('/content/projects-archive.json', '/Home/Eric/Documents/Projects/Archive') },
+  { path: '/Home/Eric/Documents/Contact',          list: () => shortcutsMount('/content/contact.json',          '/Home/Eric/Documents/Contact') },
+
+  // ── /Applications — kinds split by `category` (defaults to `kind`).
+  // Cards is `kind:'app'` but `category:'game'` so it lives in /Games.
   { path: '/Applications',       list: () => appsByCategory('app').map(appEntry) },
   { path: '/Applications/Games', list: () => appsByCategory('game').map(appEntry) },
+
+  // ── /System ───────────────────────────────────────────────────────
   { path: '/System/Wallpapers',  list: () => appsByCategory('wallpaper').map(wpEntry) },
   { path: '/System/Savers',      list: () => appsByCategory('saver').map(saverEntry) },
+
+  // ── /Music ────────────────────────────────────────────────────────
   { path: '/Music',              list: async () => (await musicManifest()).map(musicEntry) },
-  { path: '/Pages',              list: async () => (await pagesManifest()).map(pageEntry) },
-  // Work + Projects: shortcut files (icon + optional URL target) in a
-  // normal folder hierarchy. Archive is a sub-mount; the dispatcher
-  // auto-derives the Archive folder entry into /Work and /Projects
-  // listings via mergeDerived.
-  { path: '/Work',              list: () => shortcutsMount('/content/work.json',             '/Work') },
-  { path: '/Work/Archive',      list: () => shortcutsMount('/content/work-archive.json',     '/Work/Archive') },
-  { path: '/Projects',          list: () => shortcutsMount('/content/projects.json',         '/Projects') },
-  { path: '/Projects/Archive',  list: () => shortcutsMount('/content/projects-archive.json', '/Projects/Archive') },
-  { path: '/Contact',           list: () => shortcutsMount('/content/contact.json',          '/Contact') },
 ];
 
 // ── Subscriptions ────────────────────────────────────────────────────
 // Callers subscribe to a path prefix; mutations under that prefix call
-// the listener. Used by desktop icons (/User/Desktop), Finder windows
-// (current folder), trash-icon glyph (/User/Trash), etc.
+// the listener. Used by desktop icons (/Home/User/Desktop), Finder windows
+// (current folder), trash-icon glyph (/Home/User/Trash), etc.
 
 const subscribers = new Set();
 
@@ -355,10 +359,10 @@ export async function resolveAlias(path, limit = 8) {
 
 // ── Trash ────────────────────────────────────────────────────────────
 // Trashing preserves the original path inside the trash entry so restore
-// works. Naming under /User/Trash uses the original basename; if a
+// works. Naming under /Home/User/Trash uses the original basename; if a
 // collision occurs we suffix " (N)".
 
-const TRASH = '/User/Trash';
+const TRASH = '/Home/User/Trash';
 
 async function uniqueName(parent, base) {
   let candidate = base;
@@ -386,7 +390,7 @@ export async function moveToTrash(path) {
 
 export async function restoreFromTrash(trashPath) {
   const rec = await read(trashPath);
-  const dst = rec.originalPath || ('/User/Desktop/' + basename(trashPath));
+  const dst = rec.originalPath || ('/Home/User/Desktop/' + basename(trashPath));
   // If something already exists at the original path, restore alongside.
   let target = dst;
   if (await stat(target)) {
@@ -407,7 +411,7 @@ export async function emptyTrash() {
 }
 
 // ── Init / default seed ──────────────────────────────────────────────
-// Idempotent: ensures the user folders exist + seeds /User/Desktop on
+// Idempotent: ensures the user folders exist + seeds /Home/User/Desktop on
 // first boot. Subsequent boots leave the desktop alone, even if the
 // registry changed (new apps surface only via the Start menu).
 
@@ -419,14 +423,14 @@ async function ensureFolder(path) {
 
 // Bump SEED_VERSION whenever the default desktop layout changes shape
 // (icons added/removed, anchor side flipped, etc). Mismatched stored
-// version → /User/Desktop is wiped + re-seeded so users get the new
+// version → /Home/User/Desktop is wiped + re-seeded so users get the new
 // layout on next boot. Within a stable version, user changes survive.
-const SEED_VERSION = 5;
+const SEED_VERSION = 6;
 const SEED_VERSION_KEY = 'cb.desktop-seed-version';
 
 async function seedDefaultDesktop() {
   const stored = parseInt(localStorage.getItem(SEED_VERSION_KEY) || '0', 10);
-  const existing = await list('/User/Desktop');
+  const existing = await list('/Home/User/Desktop');
   if (stored === SEED_VERSION && existing.length > 0) return;
   // Wipe any existing entries (a re-seed reflects the new defaults).
   for (const e of existing) {
@@ -436,17 +440,13 @@ async function seedDefaultDesktop() {
   // the top. The renderer uses `right: x; top: y` so icons stick to the
   // right edge as the viewport resizes.
   const aliases = [
-    { name: 'PC',            target: '/',                            x: 40,  y: 40  },
-    { name: 'about.md',      target: '/Pages/about.md',              x: 40,  y: 120 },
-    { name: 'Work',          target: '/Work',                        x: 40,  y: 200 },
-    { name: 'Projects',      target: '/Projects',                    x: 40,  y: 280 },
-    { name: 'timeline.html', target: '/Pages/timeline.html',         x: 40,  y: 360 },
-    { name: 'Contact',       target: '/Contact',                     x: 40,  y: 440 },
-    { name: 'Tamagotchi',    target: '/Applications/Tamagotchi.app', x: 40,  y: 520 },
-    { name: 'Trash',         target: '/User/Trash',                  x: 40,  y: 600 },
+    { name: 'PC',         target: '/',                            x: 40,  y: 40  },
+    { name: 'Eric',       target: '/Home/Eric',                   x: 40,  y: 120 },
+    { name: 'Tamagotchi', target: '/Applications/Tamagotchi.app', x: 40,  y: 200 },
+    { name: 'Trash',      target: '/Home/User/Trash',             x: 40,  y: 280 },
   ];
   for (const a of aliases) {
-    await mkAlias('/User/Desktop/' + a.name, a.target, { x: a.x, y: a.y });
+    await mkAlias('/Home/User/Desktop/' + a.name, a.target, { x: a.x, y: a.y });
   }
   try { localStorage.setItem(SEED_VERSION_KEY, String(SEED_VERSION)); }
   catch (e) { /* private mode — re-seed harmlessly each load */ }
@@ -454,10 +454,10 @@ async function seedDefaultDesktop() {
 
 export async function init() {
   await userFS.init();
-  await ensureFolder('/User/Desktop');
-  await ensureFolder('/User/Documents');
-  await ensureFolder('/User/Documents/Notes');
-  await ensureFolder('/User/Trash');
+  await ensureFolder('/Home/User/Desktop');
+  await ensureFolder('/Home/User/Documents');
+  await ensureFolder('/Home/User/Documents/Notes');
+  await ensureFolder('/Home/User/Trash');
   await seedDefaultDesktop();
 }
 

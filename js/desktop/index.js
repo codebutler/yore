@@ -1,4 +1,4 @@
-// Desktop icon renderer. Reads /User/Desktop entries from the VFS,
+// Desktop icon renderer. Reads /Home/User/Desktop entries from the VFS,
 // stamps a <cb-desktop-icon> for each at its saved {x, y}, and re-renders
 // on any change under that prefix. Subscribes once at init.
 //
@@ -65,10 +65,10 @@ async function renderIcon(entry) {
   if (entry.type === 'alias' && entry.target === '/') {
     glyphClass = 'px-computer';
   }
-  // Trash alias to /User/Trash gets the trash glyph (full/empty flips
+  // Trash alias to /Home/User/Trash gets the trash glyph (full/empty flips
   // when contents change — handled by re-render on subscribe).
-  if (entry.type === 'alias' && entry.target === '/User/Trash') {
-    const t = await vfsList('/User/Trash').catch(() => []);
+  if (entry.type === 'alias' && entry.target === '/Home/User/Trash') {
+    const t = await vfsList('/Home/User/Trash').catch(() => []);
     glyphClass = t.length > 0 ? 'px-trash-filled' : 'px-trash';
   }
 
@@ -192,7 +192,7 @@ function showBrokenAliasToast(entry) {
 
 async function rerender() {
   if (!desktopEl) return;
-  const entries = await vfsList('/User/Desktop');
+  const entries = await vfsList('/Home/User/Desktop');
   // Clear current children, re-stamp. For ~10 icons this is fine; if it
   // ever grows we can diff.
   while (desktopEl.firstChild) desktopEl.removeChild(desktopEl.firstChild);
@@ -206,9 +206,9 @@ export async function initDesktop() {
   desktopEl = document.querySelector('cb-desktop');
   if (!desktopEl) return;
   await rerender();
-  vfsSubscribe('/User/Desktop', rerender);
-  // Trash glyph also depends on /User/Trash contents.
-  vfsSubscribe('/User/Trash', rerender);
+  vfsSubscribe('/Home/User/Desktop', rerender);
+  // Trash glyph also depends on /Home/User/Trash contents.
+  vfsSubscribe('/Home/User/Trash', rerender);
   // Restore the user's previously-set wallpaper.
   await restoreWallpaper();
 }

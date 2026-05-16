@@ -75,7 +75,6 @@ cb-start-menu.closing, .cb-start-menu.closing {
 
 .cb-start-separator {
   height: 1px;
-  margin: 4px 0;
   background: rgb(var(--c-accent) / 0.35);
 }
 

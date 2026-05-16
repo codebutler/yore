@@ -12,12 +12,13 @@ import {
   list as vfsList,
   stat as vfsStat,
 } from './vfs/index.js';
+import { showProperties } from './properties-window.js';
 
-// Anything under /User/** is read/write. Listing-mount entries
+// Anything under /Home/User/** is read/write. Listing-mount entries
 // (/Applications, /System, /Music, /Work, /Contact, etc.) are
 // read-only — no rename, no trash.
 function isWritablePath(path) {
-  return typeof path === 'string' && path.startsWith('/User/');
+  return typeof path === 'string' && path.startsWith('/Home/User/');
 }
 
 function basename(path) {
@@ -64,20 +65,6 @@ async function newFolder(parentPath) {
 async function newNote(parentPath) {
   const name = await uniqueName(parentPath, 'New Note.txt');
   await vfsWrite(parentPath + '/' + name, { type: 'doc', body: '' });
-}
-
-function showProperties(entry) {
-  // Cheap properties: an alert with the basics. A dedicated dialog
-  // window is a future feature.
-  const lines = [
-    `Name: ${entry.name}`,
-    `Path: ${entry.path}`,
-    `Type: ${entry.type}`,
-  ];
-  if (entry.target) lines.push(`Target: ${entry.target}`);
-  if (entry.appId)  lines.push(`App: ${entry.appId}`);
-  if (entry.year)   lines.push(`Year: ${entry.year}`);
-  alert(lines.join('\n'));
 }
 
 // onOpen: callback that opens the entry (caller supplies — usually

@@ -174,15 +174,15 @@ cb-close, cb-minimize, cb-maximize, cb-collapse {
 }
 
 /* Dirty (unsaved-changes) windows tint their close button red so the
-   warning prompt isn't a surprise. */
+   warning prompt isn't a surprise. The X glyph stays hidden until
+   hover (matching the default behavior) but inherits the red tint. */
 cb-window[data-dirty] cb-close {
-  border-color: rgb(200, 60, 60);
-  background: rgba(200, 60, 60, 0.15);
+  border-color: rgba(200, 60, 60, 0.7);
+  background: rgba(200, 60, 60, 0.45);
 }
 cb-window[data-dirty] cb-close::before,
 cb-window[data-dirty] cb-close::after {
   background: rgb(200, 60, 60);
-  opacity: 1;
 }
 
 /* Close — two 1px diagonals crossing the center. Pure CSS so it stays

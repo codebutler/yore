@@ -8,7 +8,7 @@
 // background — same convention as Win95 Paint. Picker swaps fg/bg the same
 // way. Undo keeps a small history of full-canvas ImageData snapshots.
 
-import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
+import { showWindowGroup, hideWindowGroup, setWindowDirty } from '../../window-actions.js';
 import { activateWindow } from '../../windows.js';
 import { isTextInput } from '../../keyboard.js';
 import { mountApp } from '../../app-mount.js';
@@ -91,6 +91,10 @@ function pushUndo() {
   const snap = state.baseCtx.getImageData(0, 0, state.base.width, state.base.height);
   state.undo.push(snap);
   if (state.undo.length > UNDO_LIMIT) state.undo.shift();
+  // Every drawing operation calls pushUndo first, so this is the single
+  // funnel for "the canvas has been touched" — mark the window dirty
+  // so the close prompt fires.
+  setWindowDirty(paintWin(), true);
 }
 function undo() {
   if (!state.undo.length) return;

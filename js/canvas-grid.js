@@ -275,9 +275,20 @@ function draw(now) {
         labelTargetY = rect.top - 4;
         labelAlign = 'left';
       } else {
-        labelTargetX = rect.right;
-        labelTargetY = rect.bottom + 16;
-        labelAlign = 'right';
+        // Default: bottom-right corner, label below + right-aligned.
+        // Flip to above if the rect hugs the bottom of the viewport
+        // (taskbar, bottom-anchored panels), or to left-aligned if it
+        // hugs the right edge. Margin = 18px (label baseline + a bit).
+        const wantBelow = rect.bottom + 16;
+        const wantAbove = rect.top - 4;
+        labelTargetY = wantBelow + 4 > window.innerHeight ? wantAbove : wantBelow;
+        if (rect.right + 8 > window.innerWidth) {
+          labelTargetX = rect.left;
+          labelAlign = 'left';
+        } else {
+          labelTargetX = rect.right;
+          labelAlign = 'right';
+        }
       }
     } else {
       const halfW = window.innerWidth / 2;

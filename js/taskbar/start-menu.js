@@ -269,31 +269,47 @@ export function initStartMenu() {
   document.addEventListener('cb-start:toggle', () => {
     openMenu();
   });
-  // Meta key (Cmd / Windows) toggles the menu, but only when pressed
-  // alone — Cmd+Tab, Cmd+Q, etc. must not trigger it. We track whether
-  // any other key fires while Meta is held; only act on keyup if Meta
-  // stayed solo for the entire press.
-  let metaDown = false;
-  let metaSolo = false;
+  // Meta key (Cmd / Windows) opens the menu on HOLD, not tap. A quick
+  // press+release does nothing — required so Cmd+Tab and other quick
+  // chords (where macOS may intercept the second key before the
+  // browser sees it) don't fire the menu spuriously. Hold for
+  // META_HOLD_MS with no other key + no app-switch blur → opens.
+  const META_HOLD_MS = 250;
+  let metaTimer = null;
+  let metaAborted = false;
+
+  function cancelMeta() {
+    if (metaTimer) { clearTimeout(metaTimer); metaTimer = null; }
+    metaAborted = false;
+  }
+
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Meta') {
-      if (!metaDown) { metaDown = true; metaSolo = true; }
+      if (metaTimer) return;  // already armed
+      metaAborted = false;
+      metaTimer = setTimeout(() => {
+        metaTimer = null;
+        if (metaAborted) return;
+        const t = document.activeElement;
+        if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+        openMenu();
+      }, META_HOLD_MS);
       return;
     }
-    if (metaDown) metaSolo = false;  // chord — disqualify
+    // Any other key while Meta is armed: chord — disqualify.
+    if (metaTimer) metaAborted = true;
   }, true);
+
   document.addEventListener('keyup', (e) => {
     if (e.key !== 'Meta') return;
-    const wasSolo = metaSolo;
-    metaDown = false;
-    metaSolo = false;
-    if (!wasSolo) return;
-    if (e.altKey || e.ctrlKey || e.shiftKey) return;
-    const t = document.activeElement;
-    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
-    openMenu();
+    // Released before the hold timer fired → it was a tap, not a hold.
+    cancelMeta();
   }, true);
-  // If the window loses focus while Meta is held (Cmd+Tab takes focus
-  // away), clear the flags so the keyup we won't see doesn't matter.
-  window.addEventListener('blur', () => { metaDown = false; metaSolo = false; });
+
+  // App switch (Cmd+Tab) takes focus away — defensively cancel so a
+  // stale armed timer doesn't fire on return.
+  window.addEventListener('blur', cancelMeta);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) cancelMeta();
+  });
 }

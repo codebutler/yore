@@ -1,16 +1,47 @@
-// Filer — single-pane icon grid for browsing the VFS. Each call to
-// openFiler(path) opens a NEW window at that path, cascading per
-// instance via app-mount's built-in cascade.
+// Filer — single-pane icon grid for browsing the VFS. openFiler(path)
+// reuses an existing window already showing that path (restoring it
+// if minimized, activating it either way); otherwise mounts a new one
+// and cascades it via app-mount's built-in offset.
 
 import { mountApp } from '../../app-mount.js';
 import { subscribe as vfsSubscribe, moveToTrash } from '../../vfs/index.js';
 import { activateWindow } from '../../window-manager/index.js';
+import { showWindowGroup } from '../../window-actions.js';
 import { openEntry as openFileEntry } from '../../file-opener.js';
 import { renderFiler } from './render.js';
 
-// Open a filer window at `path`. Always creates a new instance —
-// multiple filer windows can coexist (different paths, or revisiting).
+function normalizePath(p) {
+  if (!p) return '/';
+  if (p === '/') return '/';
+  return p.replace(/\/+$/, '') || '/';
+}
+
+// Find an open filer window currently displaying `path`, or null.
+// Closed windows (data-closed=1) are skipped so the next open creates
+// a fresh instance.
+function findFilerForPath(path) {
+  for (const win of document.querySelectorAll('cb-window[app="filer"]')) {
+    if (win.dataset.closed) continue;
+    if (win._filerCurrentPath === path) return win;
+  }
+  return null;
+}
+
+// Open `path` in Filer. Re-uses an existing window for the same path
+// (focuses + restores if minimized) instead of stacking duplicates.
 export async function openFiler(path = '/') {
+  path = normalizePath(path);
+
+  const existing = findFilerForPath(path);
+  if (existing) {
+    if (existing.classList.contains('minimized')) {
+      showWindowGroup(existing);
+    } else {
+      activateWindow(existing);
+    }
+    return existing;
+  }
+
   const win = await mountApp({
     app: 'filer',
     title: 'Filer',
@@ -31,6 +62,7 @@ export async function openFiler(path = '/') {
   // History per instance — pushed on navigate, popped on back.
   win._filerHistory = [path];
   win._filerIndex = 0;
+  win._filerCurrentPath = path;
 
   function navigate(newPath, opts = {}) {
     const idx = win._filerIndex;
@@ -67,6 +99,8 @@ export async function openFiler(path = '/') {
 }
 
 async function refresh(win, path) {
+  path = normalizePath(path);
+  win._filerCurrentPath = path;
   const body = win.querySelector('cb-body');
   if (!body) return;
   while (body.firstChild) body.removeChild(body.firstChild);

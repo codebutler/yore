@@ -56,6 +56,11 @@ window.addEventListener('keydown', (e) => {
   if (window.__metaDebug) console.log('[meta] keydown', e.key, { lastNonMetaAt });
 }, true);
 
+// Defer the fire decision by this many ms so a blur (which on macOS
+// can arrive ~10ms after the Cmd keyup of a Cmd+Tab) gets a chance
+// to land first and cancel the tap.
+const DEFER_MS = 80;
+
 window.addEventListener('keyup', (e) => {
   if (e.key !== 'Meta') {
     lastNonMetaAt = performance.now();
@@ -65,24 +70,37 @@ window.addEventListener('keyup', (e) => {
   // Meta keyup: decide whether to fire.
   const downAt = metaDownAt;
   metaDownAt = 0;
+  const upAt = performance.now();
   const reasons = [];
   if (downAt === 0) reasons.push('stray keyup');
-  const elapsed = downAt ? performance.now() - downAt : 0;
+  const elapsed = downAt ? upAt - downAt : 0;
   if (elapsed > MAX_HOLD_MS) reasons.push('held > ' + MAX_HOLD_MS + 'ms');
   if (lastNonMetaAt > downAt) reasons.push('non-Meta key during hold');
   if (blurAt > downAt) reasons.push('blur during hold');
   if (e.altKey || e.ctrlKey || e.shiftKey) reasons.push('modifier');
   const t = document.activeElement;
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) reasons.push('input focused');
-  if (window.__metaDebug) {
-    console.log('[meta] keyup Meta', reasons.length ? 'BLOCKED: ' + reasons.join(', ') : 'FIRE', {
-      downAt, elapsed, lastNonMetaAt, blurAt,
-    });
+  if (reasons.length) {
+    if (window.__metaDebug) console.log('[meta] keyup Meta BLOCKED:', reasons.join(', '), { downAt, elapsed, lastNonMetaAt, blurAt });
+    return;
   }
-  if (reasons.length) return;
-  for (const fn of tapListeners) {
-    try { fn(); } catch (err) { console.error('[meta-tracker] listener threw:', err); }
-  }
+  // Defer the fire. If blur (or anything else disqualifying) lands in
+  // the next DEFER_MS, the late-arriving signal will be > upAt and we
+  // bail.
+  setTimeout(() => {
+    if (blurAt >= upAt - 5) {
+      if (window.__metaDebug) console.log('[meta] deferred FIRE blocked: blur arrived late', { upAt, blurAt });
+      return;
+    }
+    if (lastNonMetaAt >= upAt - 5) {
+      if (window.__metaDebug) console.log('[meta] deferred FIRE blocked: non-Meta key arrived late', { upAt, lastNonMetaAt });
+      return;
+    }
+    if (window.__metaDebug) console.log('[meta] FIRE (deferred)', { upAt, elapsed });
+    for (const fn of tapListeners) {
+      try { fn(); } catch (err) { console.error('[meta-tracker] listener threw:', err); }
+    }
+  }, DEFER_MS);
 }, true);
 
 window.addEventListener('blur', () => {

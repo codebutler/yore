@@ -65,6 +65,14 @@ export function startInlineRename(entryPath, { onCommit } = {}) {
   // wrap behavior as the label it replaces.
   input.classList.add(...label.classList);
   input.value = original;
+  // Lock the input's box to the label's exact rect so the text
+  // doesn't visibly shift when the input replaces the label.
+  // (Browser inputs have intrinsic padding/line-height that differs
+  // from a plain div.)
+  const rect = label.getBoundingClientRect();
+  input.style.width      = rect.width  + 'px';
+  input.style.height     = rect.height + 'px';
+  input.style.lineHeight = rect.height + 'px';
   label.replaceWith(input);
   // Defer focus a tick — pointerdown that opened the menu may still
   // be settling and could blur the input.

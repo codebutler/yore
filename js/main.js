@@ -2,6 +2,10 @@
 // own listeners + starts its RAF loop; component modules self-register their
 // custom-element classes). Remaining setup runs here in dependency order.
 
+// Meta-tracker must register its window-capture key listeners BEFORE
+// the keyboard broker (which can stopImmediatePropagation chord keys).
+// Module-load order = listener-registration order on the same node.
+import './meta-tracker.js';
 import './canvas-grid.js';
 import './keyboard.js';
 import './components/cb-window.js';

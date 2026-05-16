@@ -25,8 +25,10 @@ class CbStartButton extends HTMLElement {
     this._built = true;
     const inner = document.createElement('span');
     inner.className = 'cb-start-label';
-    inner.textContent = 'START';
+    inner.textContent = '⌘';   // ⌘ — Apple command symbol
     this.appendChild(inner);
+    this.setAttribute('aria-label', 'Start menu');
+    this.setAttribute('title', 'Start menu');
     // Click handler is wired in taskbar/index.js so this file stays
     // structural (no menu dependency here).
   }

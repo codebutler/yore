@@ -46,7 +46,8 @@ cb-start-button.open {
 }
 .cb-start-label {
   color: rgb(var(--c-accent) / 0.95);
-  letter-spacing: 0.1em;
+  font-size: 17px;
+  line-height: 1;
   font-weight: 500;
 }
 

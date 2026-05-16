@@ -9,6 +9,7 @@ import { list as vfsList } from '../vfs/index.js';
 import { APPS, launchApp } from '../app-registry.js';
 import { wireContextMenuKeyboard } from '../context-menu-keyboard.js';
 import { lockScreen } from '../screensaver-orchestrator.js';
+import { onMetaTap } from '../meta-tracker.js';
 
 let menuEl = null;
 let activeUnregister = null;
@@ -269,45 +270,9 @@ export function initStartMenu() {
   document.addEventListener('cb-start:toggle', () => {
     openMenu();
   });
-  // Meta key (Cmd / Windows) — tap to open. Cancellation sources:
-  //   • another key fires while Meta is held → chord, disqualify
-  //   • the window blurs while Meta is held  → Cmd+Tab / app switch
-  //   • Meta is held > 500 ms                 → stuck modifier, disqualify
-  // Otherwise: Meta keyup with the armed flag still on → open menu.
-  let metaArmed = false;
-  let metaTooLongTimer = null;
-
-  function disarmMeta() {
-    metaArmed = false;
-    if (metaTooLongTimer) { clearTimeout(metaTooLongTimer); metaTooLongTimer = null; }
-  }
-
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Meta') {
-      if (metaArmed) return;
-      metaArmed = true;
-      metaTooLongTimer = setTimeout(disarmMeta, 500);
-      return;
-    }
-    // Any other key while Meta is armed → chord, disqualify.
-    if (metaArmed) disarmMeta();
-  }, true);
-
-  document.addEventListener('keyup', (e) => {
-    if (e.key !== 'Meta') return;
-    const wasArmed = metaArmed;
-    disarmMeta();
-    if (!wasArmed) return;
-    if (e.altKey || e.ctrlKey || e.shiftKey) return;
-    const t = document.activeElement;
-    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
-    openMenu();
-  }, true);
-
-  // App switch (Cmd+Tab) takes focus away — fires before the keyup so
-  // we can defensively disarm.
-  window.addEventListener('blur', disarmMeta);
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) disarmMeta();
-  });
+  // Meta tap (Cmd / Win) opens the menu. The tracker lives in
+  // js/meta-tracker.js so it registers BEFORE keyboard.js's broker
+  // and can see every chord key — necessary because the broker
+  // stopImmediatePropagation's any key an app consumes.
+  onMetaTap(openMenu);
 }

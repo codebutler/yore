@@ -127,9 +127,19 @@ cb-tray-icon {
   width: 18px; height: 18px;
   cursor: pointer;
   color: rgb(var(--c-fg) / 0.85);
+  overflow: hidden;
+  /* Slide-in/out on add/remove. Width collapses to 0 and the gap is
+     pulled back via negative margin so adjacent icons shift smoothly. */
+  transition: width 180ms ease-out, opacity 180ms ease-out, margin-right 180ms ease-out;
 }
 cb-tray-icon:hover {
   color: rgb(var(--c-accent) / 0.95);
+}
+cb-tray-icon.entering,
+cb-tray-icon.leaving {
+  width: 0;
+  opacity: 0;
+  margin-right: -4px;
 }
 .cb-tray-glyph {
   display: inline-block;

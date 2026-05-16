@@ -43,7 +43,11 @@ function render(id) {
   if (!el) {
     el = document.createElement('cb-tray-icon');
     el.dataset.id = id;
+    // Enter animation: starts collapsed (width 0, opacity 0) and
+    // transitions to natural width on the next frame.
+    el.classList.add('entering');
     tray.appendChild(el);
+    requestAnimationFrame(() => el.classList.remove('entering'));
   }
   el.title = spec.label || id;
   el.setAttribute('aria-label', spec.label || id);
@@ -87,7 +91,10 @@ export function remove(id) {
   const tray = trayEl();
   if (!tray) return;
   const el = tray.querySelector(`cb-tray-icon[data-id="${id}"]`);
-  if (el) el.remove();
+  if (!el) return;
+  // Leave animation: collapse width + fade, then yank from the DOM.
+  el.classList.add('leaving');
+  setTimeout(() => el.remove(), 200);
 }
 
 // Called by initTaskbar after the tray container is mounted, so any

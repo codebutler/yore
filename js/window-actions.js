@@ -171,13 +171,40 @@ export function showWindowGroup(lead) {
   bringToFront(lead);
 }
 
+// Mark a window as having unsaved changes. The close paths
+// (hideWindowGroup / closeWindow) confirm with the user before
+// proceeding when any cluster member carries data-dirty. The close
+// button picks up a red tint via CSS.
+export function setWindowDirty(winOrChild, isDirty = true) {
+  const win = !winOrChild ? null
+    : winOrChild.tagName === 'CB-WINDOW' ? winOrChild
+    : winOrChild.closest('cb-window');
+  if (!win) return;
+  if (isDirty) win.setAttribute('data-dirty', '1');
+  else win.removeAttribute('data-dirty');
+}
+
+function clusterHasDirty(win) {
+  return clusterMembers(win).some((m) => m.hasAttribute('data-dirty'));
+}
+
+function confirmDiscardChanges(win) {
+  const label = win.getAttribute('label') || win.getAttribute('title') || 'this window';
+  return confirm(`"${label}" has unsaved changes. Close anyway?`);
+}
+
 // Close a window cluster: fade out, set data-closed (task button goes
 // away), add .minimized once the fade completes. This is a VISUAL
 // operation only — no app-teardown hooks fire here. App-level quit
 // (audio stop, tray removal, etc.) happens via the registry's
 // maybeQuit() check after the window is gone, or via explicit quit().
-export function hideWindowGroup(win) {
+//
+// `opts.skipDirtyCheck = true` bypasses the unsaved-changes prompt
+// (used by closeWindow which runs the check itself first so the
+// onBeforeClose hooks don't fire on a cancelled close).
+export function hideWindowGroup(win, opts = {}) {
   if (!win || win.dataset.animating) return;
+  if (!opts.skipDirtyCheck && clusterHasDirty(win) && !confirmDiscardChanges(win)) return;
   const members = clusterMembers(win);
   for (const m of members) {
     m.dataset.closed = '1';
@@ -213,16 +240,17 @@ function notifyWindowClosed(win) {
 
 // ── Public lifecycle ─────────────────────────────────────────────────
 
-// Close the window the X button is part of. Fires onBeforeClose hooks
-// (apps that need to react to the X specifically still can), then
-// delegates the visuals to hideWindowGroup.
+// Close the window the X button is part of. Confirms first if the
+// cluster has unsaved changes (so onBeforeClose hooks don't fire on a
+// cancelled close), fires the hooks, then delegates visuals.
 export function closeWindow(winOrChild) {
   const win = winOrChild.tagName === 'CB-WINDOW'
     ? winOrChild
     : winOrChild.closest('cb-window');
   if (!win || win.dataset.animating) return;
+  if (clusterHasDirty(win) && !confirmDiscardChanges(win)) return;
   fire(beforeCloseHooks, win);
-  hideWindowGroup(win);
+  hideWindowGroup(win, { skipDirtyCheck: true });
 }
 
 // Minimize: fires onBeforeMinimize, FLIP morphs the cluster into the

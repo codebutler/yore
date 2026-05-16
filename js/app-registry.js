@@ -59,10 +59,15 @@ export const APPS = {
     module: () => import('./apps/chat/index.js'),
   },
   player: {
+    // Eager so the tray icon registers at boot — Player can be
+    // started/stopped via the tray without ever opening its window.
+    // mount() builds the windows in startClosed state (no task buttons,
+    // no flash on boot) and adds the tray icon.
     label: 'Player',
     kind: 'app',
     category: 'multimedia',
     icon: 'px-music-hn',
+    eager: true,
     opens: ['music'],
     module: () => import('./apps/player/index.js'),
   },

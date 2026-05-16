@@ -173,6 +173,18 @@ cb-close, cb-minimize, cb-maximize, cb-collapse {
   cursor: pointer;
 }
 
+/* Dirty (unsaved-changes) windows tint their close button red so the
+   warning prompt isn't a surprise. */
+cb-window[data-dirty] cb-close {
+  border-color: rgb(200, 60, 60);
+  background: rgba(200, 60, 60, 0.15);
+}
+cb-window[data-dirty] cb-close::before,
+cb-window[data-dirty] cb-close::after {
+  background: rgb(200, 60, 60);
+  opacity: 1;
+}
+
 /* Close — two 1px diagonals crossing the center. Pure CSS so it stays
    crisp at any device pixel ratio; full-strength --c-fg so the glyph
    reads independent of the border alpha. */

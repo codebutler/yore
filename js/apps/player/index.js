@@ -239,6 +239,13 @@ function ensureTrayIcon() {
   });
 }
 
+// Eager-boot hook: build the windows (startClosed → no task buttons)
+// and register the tray icon. Called by mountEagerApps at boot.
+export async function mount() {
+  await ensureMounted();
+  ensureTrayIcon();
+}
+
 export async function show() {
   await ensureMounted();
   ensureTrayIcon();
@@ -252,15 +259,15 @@ export function hide() {
 
 // Full teardown — called via the tray Quit menu or by the registry's
 // auto-quit when no windows + no tray icon remain. Stops audio, kills
-// the viz loop, hides any remaining window cluster, and removes the
-// tray icon. The module isn't truly evicted from memory (ES modules
-// don't unload) but module-level state is reset so the next launch is
-// a clean slate.
+// the viz loop, removes the cluster windows from the DOM, and drops
+// the tray icon. The module code stays cached (ES modules don't
+// unload), but _mounted resets so a fresh launch re-builds everything.
 export function quit() {
   try { if (isPlayerPlaying()) playerPause(); } catch (e) { /* ignore */ }
   stopVizLoop();
-  const lead = playerLead();
-  if (lead) hideWindowGroup(lead);
+  // Remove every window in the cluster from the DOM so the next launch
+  // doesn't get duplicates layered on top of the originals.
+  for (const w of document.querySelectorAll('cb-window[group="player"]')) w.remove();
   removeTray('player');
   _mounted = false;
 }
@@ -811,24 +818,27 @@ export function stopVizLoop() {
 // position+size. Bodies are stamped from templates/player.html so the
 // markup lives in real HTML files, not in JS createElement chains.
 export async function mountPlayerWindows() {
+  // startClosed: built + data-closed=1 so no task buttons appear at
+  // boot. show() clears data-closed via showWindowGroup when the user
+  // actually opens Player.
   await Promise.all([
     mountApp({
-      title: 'Player', minId: 'dock-player', minimized: true,
+      title: 'Player', minId: 'dock-player', minimized: true, startClosed: true,
       noResize: true, noMaximize: true, group: 'player', groupLead: true,
       body: () => loadTemplate('templates/player.html', 'tpl-player-controls'),
     }),
     mountApp({
-      title: 'Viz', minId: 'dock-viz', minimized: true,
+      title: 'Viz', minId: 'dock-viz', minimized: true, startClosed: true,
       resizeY: true, noMaximize: true, group: 'player',
       body: () => loadTemplate('templates/player.html', 'tpl-player-viz'),
     }),
     mountApp({
-      title: 'Playlist', minId: 'dock-playlist', minimized: true,
+      title: 'Playlist', minId: 'dock-playlist', minimized: true, startClosed: true,
       resizeY: true, noMaximize: true, group: 'player',
       body: () => loadTemplate('templates/player.html', 'tpl-player-playlist'),
     }),
     mountApp({
-      title: 'Timeline', minId: 'dock-timeline', minimized: true,
+      title: 'Timeline', minId: 'dock-timeline', minimized: true, startClosed: true,
       noMaximize: true, group: 'player',
       body: () => loadTemplate('templates/player.html', 'tpl-player-timeline'),
     }),

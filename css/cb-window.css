@@ -163,22 +163,24 @@ cb-close, cb-minimize, cb-maximize, cb-collapse {
   cursor: pointer;
 }
 
-/* Close — 2-pixel-thick X drawn as 2×2 rects on an 8×8 grid. Each
-   diagonal "step" is 2 wide so the line reads bold at any size.
-   shape-rendering:crispEdges + image-rendering:pixelated keep every
-   pixel sharp. Color is full-strength --c-fg so the glyph stays
-   readable independent of the button's border alpha. */
+/* Close — two 1px diagonals crossing the center. Pure CSS so it stays
+   crisp at any device pixel ratio; full-strength --c-fg so the glyph
+   reads independent of the border alpha. */
+cb-close::before,
 cb-close::after {
   content: '';
   position: absolute;
-  inset: 1px;
+  top: 50%;
+  left: 50%;
+  width: 11px;
+  height: 1px;
   background: rgb(var(--c-fg));
-  -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'><path d='M0 0h2v2H0zM2 2h2v2H2zM4 4h2v2H4zM6 6h2v2H6zM6 0h2v2H6zM4 2h2v2H4zM2 4h2v2H2zM0 6h2v2H0z' fill='black'/></svg>") center/contain no-repeat;
-          mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'><path d='M0 0h2v2H0zM2 2h2v2H2zM4 4h2v2H4zM6 6h2v2H6zM6 0h2v2H6zM4 2h2v2H4zM2 4h2v2H2zM0 6h2v2H0z' fill='black'/></svg>") center/contain no-repeat;
-  image-rendering: pixelated;
   opacity: 0;
   transition: opacity 0.15s ease;
 }
+cb-close::before { transform: translate(-50%, -50%) rotate(45deg); }
+cb-close::after  { transform: translate(-50%, -50%) rotate(-45deg); }
+cb-close:hover::before,
 cb-close:hover::after { opacity: 1; }
 
 /* Minimize — single bottom line (Win-style "_"). */
@@ -195,40 +197,16 @@ cb-minimize::after {
 }
 cb-minimize:hover::after { opacity: 1; }
 
-/* Maximize — square outline ([]). When already maximized, glyph swaps
-   to nested-squares "❐" via overlapping pseudo-elements. */
+/* Maximize — a square centered inside the button square. */
 cb-maximize::after {
   content: '';
   position: absolute;
-  left: 1px;
-  top: 1px;
-  width: 7px;
-  height: 7px;
+  inset: 1px;
   border: 1px solid currentColor;
-  border-top-width: 2px;
   opacity: 0;
   transition: opacity 0.15s ease;
 }
 cb-maximize:hover::after { opacity: 1; }
-cb-window.maximized cb-maximize::after {
-  left: 3px;
-  top: 3px;
-  width: 5px;
-  height: 5px;
-}
-cb-window.maximized cb-maximize::before {
-  content: '';
-  position: absolute;
-  left: 1px;
-  top: 1px;
-  width: 5px;
-  height: 5px;
-  border: 1px solid currentColor;
-  border-top-width: 2px;
-  opacity: 0;
-  transition: opacity 0.15s ease;
-}
-cb-window.maximized cb-maximize:hover::before { opacity: 1; }
 
 /* Collapse — single center line ("shade up"). Swaps to two-line
    "shade down" when collapsed. */

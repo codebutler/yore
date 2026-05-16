@@ -92,8 +92,9 @@ export const APPS = {
     isVisible: (m) => m.isPaintVisible(),
   },
   'saver-config': {
-    label: 'Saver…',
+    label: 'Saver',
     kind: 'app',
+    category: 'setting',     // lives in /System/Settings
     icon: 'px-settings-cog',
     module: () => import('./apps/saver-config/index.js'),
     show:      (m) => m.showSaverConfig(),

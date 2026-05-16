@@ -15,18 +15,24 @@ function basename(label, ext) {
   return label + ext;
 }
 
+// Where each category's entries live in the VFS tree.
+const CATEGORY_PATHS = {
+  app:     '/Applications/',
+  game:    '/Applications/Games/',
+  setting: '/System/Settings/',
+};
+
 export function appEntry(row) {
   // type carries launch semantics ('app' or 'game'); category controls
   // placement in the VFS tree. Cards is type:'app' (windowed) but
   // category:'game' so it lives in /Applications/Games.
   const cat = row.category || row.kind;
   const name = basename(row.label, '.app');
+  const base = CATEGORY_PATHS[cat] || CATEGORY_PATHS.app;
   return {
     type: row.kind,
     name,
-    path: cat === 'game'
-      ? '/Applications/Games/' + name
-      : '/Applications/' + name,
+    path: base + name,
     appId: row.id,
     label: row.label,
     icon: row.icon || null,

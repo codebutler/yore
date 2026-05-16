@@ -98,6 +98,7 @@ const MOUNTS = [
   // ── /System ───────────────────────────────────────────────────────
   { path: '/System/Wallpapers',  list: () => appsByCategory('wallpaper').map(wpEntry) },
   { path: '/System/Savers',      list: () => appsByCategory('saver').map(saverEntry) },
+  { path: '/System/Settings',    list: () => appsByCategory('setting').map(appEntry) },
 
   // ── /Music ────────────────────────────────────────────────────────
   { path: '/Music',              list: async () => (await musicManifest()).map(musicEntry) },

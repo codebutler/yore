@@ -136,6 +136,21 @@ export const APPS = {
     hide:      (m) => m.hideBlueprint(),
     isVisible: (m) => m.isBlueprintVisible(),
   },
+  tamagotchi: {
+    // Eager because the pet keeps ticking in the background — the window
+    // mounts at boot (minimized) so the dock icon exists for attention
+    // badges and so the sim can resume without needing the user to open
+    // the app first.
+    label: 'Tamagotchi',
+    kind: 'windowed',
+    eager: true,
+    dock: { label: 'TAMA', order: 5 },
+    module: () => import('./apps/tamagotchi/index.js'),
+    show:      (m) => m.showTamagotchi(),
+    hide:      (m) => m.hideTamagotchi(),
+    isVisible: (m) => m.isTamagotchiVisible(),
+    mount:     (m) => m.ensureMounted(),
+  },
 
   // ── Wallpapers ───────────────────────────────────────────────────────
   snake: {

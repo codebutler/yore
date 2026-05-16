@@ -1,0 +1,213 @@
+/* MS Paint, Win95-by-way-of-blueprint. Toolbox on the left (2-col tool
+   grid + 4 size pips), 480×320 canvas in the middle, color palette + status
+   strip below. Color and chrome keep the project's blue accent tokens — it
+   reads as Paint without abandoning the desktop's overall look. */
+
+.paint-body {
+  --paint-toolbox-w: 56px;
+  --paint-canvas-w: 480px;
+  --paint-canvas-h: 320px;
+  --paint-chrome: rgb(var(--c-accent) / 0.4);
+  --paint-chrome-soft: rgb(var(--c-accent) / 0.18);
+  display: grid;
+  grid-template-columns: var(--paint-toolbox-w) auto;
+  grid-template-rows: auto auto;
+  grid-template-areas:
+    "toolbox canvas"
+    "toolbox palette";
+  gap: 6px;
+  padding: 8px;
+  background: var(--bg-window);
+  box-sizing: border-box;
+}
+
+/* ── Toolbox ───────────────────────────────────────────────────────── */
+.paint-toolbox {
+  grid-area: toolbox;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: 1px solid var(--paint-chrome);
+  background: var(--bg-button);
+  padding: 4px;
+  box-sizing: border-box;
+}
+
+.paint-tools {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 2px;
+}
+
+.paint-tool {
+  appearance: none;
+  background: var(--bg-button);
+  border: 1px solid var(--paint-chrome);
+  /* Faux-3D bevel using inset shadows so it works against both light and
+     dark token backgrounds. Top-left highlight, bottom-right shadow. */
+  box-shadow:
+    inset 1px 1px 0 rgb(var(--c-accent) / 0.05),
+    inset -1px -1px 0 rgb(var(--c-accent) / 0.3);
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: rgb(var(--c-fg) / 0.85);
+}
+.paint-tool svg {
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+}
+.paint-tool:hover {
+  background: rgb(var(--c-accent) / 0.1);
+}
+.paint-tool.is-active {
+  background: rgb(var(--c-accent) / 0.22);
+  box-shadow:
+    inset 1px 1px 0 rgb(var(--c-accent) / 0.45),
+    inset -1px -1px 0 rgb(var(--c-accent) / 0.05);
+}
+
+/* ── Brush-size pips (under the tools) ──────────────────────────────── */
+.paint-sizes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-top: 1px solid var(--paint-chrome-soft);
+  padding-top: 4px;
+}
+.paint-size {
+  appearance: none;
+  background: var(--bg-window);
+  border: 1px solid var(--paint-chrome);
+  height: 14px;
+  padding: 0 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.paint-size span {
+  display: block;
+  width: 80%;
+  background: rgb(var(--c-fg) / 0.85);
+  border-radius: 1px;
+}
+.paint-size:hover { background: rgb(var(--c-accent) / 0.08); }
+.paint-size.is-active {
+  background: rgb(var(--c-accent) / 0.22);
+}
+
+/* ── Canvas ─────────────────────────────────────────────────────────── */
+.paint-canvas-wrap {
+  grid-area: canvas;
+  position: relative;
+  width: var(--paint-canvas-w);
+  height: var(--paint-canvas-h);
+  /* Beveled inset frame around the canvas — top-left dark, bottom-right
+     light = the classic "sunken" Win95 client-area look. */
+  border-top: 1px solid rgb(var(--c-accent) / 0.55);
+  border-left: 1px solid rgb(var(--c-accent) / 0.55);
+  border-right: 1px solid rgb(var(--c-accent) / 0.15);
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.15);
+  box-shadow: inset 1px 1px 0 rgb(var(--c-accent) / 0.25);
+  background: #ffffff;
+}
+.paint-canvas,
+.paint-preview {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  /* Crisp pixels — no smoothing. */
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+.paint-preview { pointer-events: none; }
+.paint-canvas { cursor: crosshair; touch-action: none; }
+.paint-canvas.tool-fill   { cursor: cell; }
+.paint-canvas.tool-picker { cursor: copy; }
+.paint-canvas.tool-eraser { cursor: not-allowed; }
+
+/* ── Palette row ────────────────────────────────────────────────────── */
+.paint-palette-row {
+  grid-area: palette;
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  border: 1px solid var(--paint-chrome);
+  background: var(--bg-button);
+  padding: 4px 6px;
+  min-height: 36px;
+  box-sizing: border-box;
+}
+
+.paint-swatches {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+/* fg/bg overlay swatch, like Win95 Paint's selected-color indicator */
+.paint-current {
+  position: relative;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+}
+.paint-swatch-bg,
+.paint-swatch-fg {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border: 1px solid rgb(0 0 0 / 0.6);
+  box-shadow: inset 1px 1px 0 rgb(255 255 255 / 0.25);
+}
+.paint-swatch-bg {
+  right: 0;
+  bottom: 0;
+  background: #ffffff;
+}
+.paint-swatch-fg {
+  left: 0;
+  top: 0;
+  background: #000000;
+  z-index: 1;
+}
+
+.paint-palette {
+  display: grid;
+  grid-template-rows: repeat(2, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: 14px;
+  gap: 2px;
+}
+.paint-palette button {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 1px solid rgb(0 0 0 / 0.55);
+  cursor: pointer;
+}
+.paint-palette button:hover {
+  outline: 1px solid rgb(var(--c-accent) / 0.6);
+  outline-offset: 1px;
+}
+
+.paint-status {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  font-family: 'VT323', monospace;
+  font-size: 14px;
+  color: rgb(var(--c-fg) / 0.8);
+  padding: 0 4px;
+}

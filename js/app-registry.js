@@ -120,6 +120,14 @@ export const APPS = {
     hide:      (m) => m.hideCards(),
     isVisible: (m) => m.isCardsVisible(),
   },
+  paint: {
+    label: 'Paint',
+    kind: 'windowed',
+    module: () => import('./apps/paint/index.js'),
+    show:      (m) => m.showPaint(),
+    hide:      (m) => m.hidePaint(),
+    isVisible: (m) => m.isPaintVisible(),
+  },
   'saver-config': {
     label: 'Saver…',
     kind: 'windowed',

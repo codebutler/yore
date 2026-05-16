@@ -163,27 +163,17 @@ cb-close, cb-minimize, cb-maximize, cb-collapse {
   cursor: pointer;
 }
 
-/* Close — pixel-art X (4 dots arranged to read as an x). */
+/* Close — crisp SVG X via mask so it tints with currentColor and
+   scales cleanly on retina. */
 cb-close::after {
   content: '';
   position: absolute;
-  width: 1px;
-  height: 1px;
-  top: 3px;
-  left: 2px;
+  inset: 1px;
   background: currentColor;
-  box-shadow:
-    4px 0 0 currentColor,
-    1px 1px 0 currentColor,
-    3px 1px 0 currentColor,
-    2px 2px 0 currentColor,
-    1px 3px 0 currentColor,
-    3px 3px 0 currentColor,
-    0px 4px 0 currentColor,
-    4px 4px 0 currentColor;
+  -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><path d='M2 2 L8 8 M8 2 L2 8' stroke='black' stroke-width='1.6' stroke-linecap='round' fill='none'/></svg>") center/contain no-repeat;
+          mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><path d='M2 2 L8 8 M8 2 L2 8' stroke='black' stroke-width='1.6' stroke-linecap='round' fill='none'/></svg>") center/contain no-repeat;
   opacity: 0;
   transition: opacity 0.15s ease;
-  image-rendering: pixelated;
 }
 cb-close:hover::after { opacity: 1; }
 

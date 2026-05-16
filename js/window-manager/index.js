@@ -334,12 +334,7 @@ export function layout() {
   const sideWidth = 340;
   const midLeft = snap(leftLeft + sideWidth + gap);
 
-  set('Work', { left: midLeft, top: wa.top + P + 20, width: midWidth });
-  set('Projects', { left: leftLeft, top: wa.top + P, width: sideWidth });
-
   set('Contact', { left: leftLeft + 20, top: wa.top + P + 80, width: leftWidth });
-  set('Work / Archive', { left: leftLeft + 80, top: wa.top + P + 340, width: leftWidth });
-  set('Projects / Archive', { left: leftLeft + 130, top: wa.top + P + 620, width: leftWidth });
 
   // Winamp-style three-window stack: Player (controls) on top, Viz in the
   // middle, Playlist on the bottom. Adjacent — no visible gap — so they

@@ -6,9 +6,6 @@
 // elements.
 
 import { contactItems } from './data/contact.js';
-import { workCurrent, workArchive } from './data/work.js';
-import { projectsCurrent, projectsArchive } from './data/projects.js';
-import { showArchive, hideArchive } from './windows.js';
 import './components/cb-icon.js';
 
 // Small DOM-construction helpers -------------------------------------------
@@ -40,23 +37,10 @@ function cbIcon(name, variant) {
 
 // File-grid tile builders --------------------------------------------------
 
-function imgTile({ img, label, year, rounded }) {
-  const a = el('a', { class: 'file-tile', href: '#' });
-  a.appendChild(el('img', {
-    class: rounded ? 'file-tile-img rounded' : 'file-tile-img',
-    src: img,
-    alt: '',
-  }));
-  a.appendChild(el('span', { class: 'file-tile-label', text: label }));
-  if (year) a.appendChild(el('span', { class: 'file-tile-year', text: year }));
-  return a;
-}
-
-function svgFileTile({ icon, label, href = '#', external = false, action = '' }) {
+function svgFileTile({ icon, label, href = '#', external = false }) {
   const a = el('a', { class: 'file-tile' });
   a.setAttribute('href', href);
   if (external) { a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener'); }
-  if (action) a.setAttribute('data-action', action);
   a.appendChild(cbIcon(icon));
   a.appendChild(el('span', { class: 'file-tile-label', text: label }));
   return a;
@@ -77,57 +61,8 @@ export function renderContact() {
   }
 }
 
-// Work / Projects (with archive toggle) ------------------------------------
-
-function renderArchivablePair(currentHostId, archiveHostId, statusHostId, current, archive) {
-  const cur = document.getElementById(currentHostId);
-  const arc = document.getElementById(archiveHostId);
-  if (cur) {
-    current.forEach(item => cur.appendChild(imgTile(item)));
-    cur.appendChild(svgFileTile({ icon: 'archive', label: 'Archive', action: 'show-archive' }));
-  }
-  if (arc) {
-    arc.appendChild(svgFileTile({ icon: 'back', label: 'Back', action: 'hide-archive' }));
-    archive.forEach(item => arc.appendChild(imgTile(item)));
-  }
-  const status = document.getElementById(statusHostId);
-  if (status) {
-    while (status.firstChild) status.removeChild(status.firstChild);
-    status.appendChild(el('span', {
-      class: 'status-current',
-      text: `${current.length} item${current.length === 1 ? '' : 's'}`,
-    }));
-    status.appendChild(el('span', {
-      class: 'status-archive',
-      text: `${archive.length} item${archive.length === 1 ? '' : 's'}`,
-    }));
-  }
-}
-
-export function renderWork() {
-  renderArchivablePair('work-current', 'work-archive', 'work-status', workCurrent, workArchive);
-}
-
-export function renderProjects() {
-  renderArchivablePair('projects-current', 'projects-archive', 'projects-status', projectsCurrent, projectsArchive);
-}
-
-// Archive show/hide action wiring ------------------------------------------
-
-export function wireArchiveActions() {
-  document.querySelectorAll('[data-action="show-archive"]').forEach(t => {
-    t.addEventListener('click', (e) => { e.preventDefault(); showArchive(t); });
-  });
-  document.querySelectorAll('[data-action="hide-archive"]').forEach(t => {
-    t.addEventListener('click', (e) => { e.preventDefault(); hideArchive(t); });
-  });
-}
-
 // Orchestrator --------------------------------------------------------------
 
 export function renderAll() {
   renderContact();
-  renderWork();
-  renderProjects();
-  wireArchiveActions();
 }

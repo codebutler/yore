@@ -1,8 +1,8 @@
 // Thin compat layer over js/window-manager. Existing callers import
-// initWindows / layoutWindows / activateWindow / openWindow / archive
-// thunks from this module; keeping it as a shim avoids touching every
-// app import site in the same change as the WM extraction. Will be
-// folded into apps' direct imports as they're refactored.
+// initWindows / layoutWindows / activateWindow / openWindow from this
+// module; keeping it as a shim avoids touching every app import site
+// in the same change as the WM extraction. Will be folded into apps'
+// direct imports as they're refactored.
 
 import { layout, init as initWM } from './window-manager/index.js';
 export {
@@ -13,13 +13,6 @@ export {
 
 export const layoutWindows = layout;
 export const initWindows = initWM;
-
-export function showArchive(btn) {
-  btn.closest('cb-window')?.toggleArchive(true);
-}
-export function hideArchive(btn) {
-  btn.closest('cb-window')?.toggleArchive(false);
-}
 
 // Open a minimized window directly (e.g. from the music tile click handler).
 export function openWindow(targetId) {

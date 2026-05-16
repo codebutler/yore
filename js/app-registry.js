@@ -21,44 +21,10 @@
 
 export const APPS = {
   // ── Portfolio shell apps (eager — windows exist at boot) ────────────
-  work: {
-    label: 'Work',
-    kind: 'app',
-    icon: 'px-briefcase',
-    eager: true,
-    module: () => import('./apps/work/index.js'),
-    show:      (m) => m.showWork(),
-    hide:      (m) => m.hideWork(),
-    isVisible: (m) => m.isWorkVisible(),
-    mount:     (m) => m.ensureMounted(),
-    // Start-menu submenu: companies (current + archive), each opens the
-    // Work window. The renderer treats subItems as a flyout.
-    async subItems() {
-      const { workCurrent, workArchive } = await import('./data/work.js');
-      const open = () => launchApp('work');
-      return [...workCurrent, ...workArchive].map((w) => ({
-        label: w.label, icon: 'px-briefcase', onClick: open,
-      }));
-    },
-  },
-  projects: {
-    label: 'Projects',
-    kind: 'app',
-    icon: 'px-folder',
-    eager: true,
-    module: () => import('./apps/projects/index.js'),
-    show:      (m) => m.showProjects(),
-    hide:      (m) => m.hideProjects(),
-    isVisible: (m) => m.isProjectsVisible(),
-    mount:     (m) => m.ensureMounted(),
-    async subItems() {
-      const { projectsCurrent, projectsArchive } = await import('./data/projects.js');
-      const open = () => launchApp('projects');
-      return [...projectsCurrent, ...projectsArchive].map((p) => ({
-        label: p.label, icon: 'px-folder', onClick: open,
-      }));
-    },
-  },
+  // Work and Projects used to be custom apps with show-archive toggles.
+  // They're now plain VFS folders at /Work and /Projects — see the
+  // mount table in js/vfs/index.js. Desktop aliases for Work/Projects
+  // point at those folders, double-click opens a Finder window.
   contact: {
     label: 'Contact',
     kind: 'app',

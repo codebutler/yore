@@ -84,3 +84,22 @@ export function pageEntry(row) {
     icon: 'px-file-text',
   };
 }
+
+// Shortcut — a .desktop-style descriptor: declares an icon (either a
+// Pixelarticon class or an image URL via iconImg) and a target the
+// double-click should open (URL, /Pages path, /Applications/X.app
+// path, or null for inert).
+//
+// Used by /Work, /Projects, and anywhere we want a "file you can
+// double-click to open something" without modeling a whole app for it.
+export function shortcutEntry({ name, parentPath, icon, iconImg, target, ...meta }) {
+  return {
+    type: 'shortcut',
+    name,
+    path: parentPath + (parentPath.endsWith('/') ? '' : '/') + name,
+    icon: icon || null,
+    iconImg: iconImg || null,
+    target: target || null,
+    ...meta,
+  };
+}

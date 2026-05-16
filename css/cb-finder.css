@@ -92,6 +92,12 @@
   border: 1px solid rgb(var(--c-accent) / 0.55);
   background: var(--bg-window);
 }
+.cb-finder-img {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  image-rendering: -webkit-optimize-contrast;
+}
 .cb-finder-name {
   text-align: center;
   word-break: break-word;

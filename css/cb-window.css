@@ -277,7 +277,6 @@ cb-window.maximized { box-shadow: none; }
   background: var(--bg-button);
 }
 .cb-title-suffix { display: none; }
-cb-window.show-archive .cb-title-suffix { display: inline; }
 
 /* Toolbar */
 cb-toolbar {

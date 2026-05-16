@@ -121,6 +121,21 @@ export async function openEntry(entry) {
     document.dispatchEvent(new CustomEvent('cb-open-music', { detail: target }));
     return;
   }
+  if (target.type === 'shortcut') {
+    if (!target.target) return;  // inert shortcut
+    // External URL → open in a new tab. /Pages path → cb-open-page so
+    // the Browser app handles it. /Applications/X.app → launch.
+    if (/^https?:\/\//i.test(target.target)) {
+      window.open(target.target, '_blank', 'noopener');
+    } else if (target.target.startsWith('/Pages/')) {
+      document.dispatchEvent(new CustomEvent('cb-open-page', { detail: { path: target.target } }));
+    } else {
+      // Treat as a VFS path to resolve.
+      const resolved = await import('../../vfs/index.js').then((m) => m.stat(target.target));
+      if (resolved) openEntry(resolved);
+    }
+    return;
+  }
 }
 
 // Registry adapter — Finder registers as kind:'app' but skips the

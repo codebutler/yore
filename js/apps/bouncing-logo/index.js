@@ -1,5 +1,5 @@
-// Saver-only visual. DVD-bouncer treatment of "/dev/codebutler" against
-// the desktop black. Registers a canvas-grid layer. Position is rounded
+// Saver-only visual. DVD-bouncer treatment of "codebutler" against the
+// desktop black. Registers a canvas-grid layer. Position is rounded
 // to whole pixels each frame (sharp text, no sub-pixel blur) but NOT
 // snapped to the 10 px blueprint cell — at 80 px/s that snap caused
 // visible stutter every ~7 frames. Smooth motion wins over grid fidelity
@@ -7,7 +7,7 @@
 
 import { registerLayer } from '../../canvas-grid.js';
 
-const TEXT = '/dev/codebutler';
+const TEXT = 'codebutler';
 const FONT_PX = 64;
 const SPEED = 80;            // px/sec on both axes
 const FLASH_MS = 220;        // corner-hit flash

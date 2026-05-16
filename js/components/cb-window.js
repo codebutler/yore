@@ -548,11 +548,6 @@ class CbWindow extends HTMLElement {
     }
   }
 
-  toggleArchive(show) {
-    const currentH = this.offsetHeight;
-    this.classList.toggle('show-archive', show);
-    this.applyHeight(currentH);
-  }
 }
 
 customElements.define('cb-window', CbWindow);

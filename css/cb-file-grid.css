@@ -80,14 +80,6 @@ cb-window:not(.active) .file-tile-img-wrap > svg.file-tile-img:not(.file-tile-im
   color: rgb(var(--c-fg) / 0.75);
 }
 
-/* Archive toggle state */
-.grid-archive { display: none !important; }
-cb-window.show-archive .grid-current { display: none !important; }
-cb-window.show-archive .grid-archive { display: flex !important; }
-.status-archive { display: none; }
-cb-window.show-archive .status-current { display: none; }
-cb-window.show-archive .status-archive { display: inline; }
-
 /* Dark-mode tweaks consolidated. */
 @media (prefers-color-scheme: dark) {
   .file-tile-img       { color: rgb(var(--c-fg)); }

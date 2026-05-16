@@ -52,7 +52,7 @@ async function openMenu() {
 
   // Win2k-style vertical sidebar on the left. Text reads bottom-to-top
   // (rotated -90deg). Clicking the text scrambles its glyphs — the
-  // /dev/codebutler watermark effect, repurposed.
+  // codebutler watermark effect, repurposed.
   const sidebar = document.createElement('div');
   sidebar.className = 'cb-start-sidebar';
   const sidebarText = document.createElement('span');

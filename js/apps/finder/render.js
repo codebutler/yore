@@ -67,15 +67,24 @@ function buildTile(entry, navigate) {
 
   const glyph = document.createElement('div');
   glyph.className = 'cb-finder-glyph';
-  const iconClass = pickIcon(entry);
-  if (iconClass) {
-    const ico = document.createElement('span');
-    ico.className = 'px-icon ' + iconClass;
-    glyph.appendChild(ico);
+  // Image-URL icon (e.g. company logos in /Work) wins over class glyph.
+  if (entry.iconImg) {
+    const img = document.createElement('img');
+    img.className = 'cb-finder-img';
+    img.src = entry.iconImg;
+    img.alt = '';
+    glyph.appendChild(img);
   } else {
-    const mini = document.createElement('div');
-    mini.className = 'cb-finder-mini';
-    glyph.appendChild(mini);
+    const iconClass = pickIcon(entry);
+    if (iconClass) {
+      const ico = document.createElement('span');
+      ico.className = 'px-icon ' + iconClass;
+      glyph.appendChild(ico);
+    } else {
+      const mini = document.createElement('div');
+      mini.className = 'cb-finder-mini';
+      glyph.appendChild(mini);
+    }
   }
   tile.appendChild(glyph);
 

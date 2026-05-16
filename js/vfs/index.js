@@ -18,7 +18,7 @@
 
 import { appsByCategory } from '../app-registry.js';
 import { userFS } from './user-fs.js';
-import { appEntry, wpEntry, saverEntry, musicEntry, pageEntry } from './entries.js';
+import { appEntry, wpEntry, saverEntry, musicEntry, pageEntry, shortcutEntry } from './entries.js';
 
 // ── Music manifest (loaded once, cached) ─────────────────────────────
 
@@ -44,6 +44,29 @@ function pagesManifest() {
 
 // ── Mount table ──────────────────────────────────────────────────────
 
+// Lazy data loaders for /Work and /Projects — keep the data files
+// pure imports so they're not pulled at boot.
+let workPromise = null;
+function workData() {
+  if (!workPromise) workPromise = import('../data/work.js');
+  return workPromise;
+}
+let projectsPromise = null;
+function projectsData() {
+  if (!projectsPromise) projectsPromise = import('../data/projects.js');
+  return projectsPromise;
+}
+
+function shortcutsFrom(items, parentPath) {
+  return items.map((row) => shortcutEntry({
+    name: row.label,
+    parentPath,
+    iconImg: row.img ? '/' + row.img : null,
+    target: row.href || null,
+    year: row.year,
+  }));
+}
+
 const MOUNTS = [
   { path: '/User',               fs:   userFS },
   // Apps placed by `category` (defaults to `kind`). Cards is an `app`
@@ -54,6 +77,14 @@ const MOUNTS = [
   { path: '/System/Savers',      list: () => appsByCategory('saver').map(saverEntry) },
   { path: '/Music',              list: async () => (await musicManifest()).map(musicEntry) },
   { path: '/Pages',              list: async () => (await pagesManifest()).map(pageEntry) },
+  // Work + Projects: shortcut files (icon + optional URL target) in a
+  // normal folder hierarchy. Archive is a sub-mount; the dispatcher
+  // auto-derives the Archive folder entry into /Work and /Projects
+  // listings via mergeDerived.
+  { path: '/Work',              list: async () => shortcutsFrom((await workData()).workCurrent,  '/Work') },
+  { path: '/Work/Archive',      list: async () => shortcutsFrom((await workData()).workArchive,  '/Work/Archive') },
+  { path: '/Projects',          list: async () => shortcutsFrom((await projectsData()).projectsCurrent, '/Projects') },
+  { path: '/Projects/Archive',  list: async () => shortcutsFrom((await projectsData()).projectsArchive, '/Projects/Archive') },
 ];
 
 // ── Subscriptions ────────────────────────────────────────────────────
@@ -378,7 +409,7 @@ async function ensureFolder(path) {
 // (icons added/removed, anchor side flipped, etc). Mismatched stored
 // version → /User/Desktop is wiped + re-seeded so users get the new
 // layout on next boot. Within a stable version, user changes survive.
-const SEED_VERSION = 3;
+const SEED_VERSION = 4;
 const SEED_VERSION_KEY = 'cb.desktop-seed-version';
 
 async function seedDefaultDesktop() {
@@ -395,8 +426,8 @@ async function seedDefaultDesktop() {
   const aliases = [
     { name: 'PC',            target: '/',                            x: 40,  y: 40  },
     { name: 'about.md',      target: '/Pages/about.md',              x: 40,  y: 120 },
-    { name: 'Work',          target: '/Applications/Work.app',       x: 40,  y: 200 },
-    { name: 'Projects',      target: '/Applications/Projects.app',   x: 40,  y: 280 },
+    { name: 'Work',          target: '/Work',                        x: 40,  y: 200 },
+    { name: 'Projects',      target: '/Projects',                    x: 40,  y: 280 },
     { name: 'timeline.html', target: '/Pages/timeline.html',         x: 40,  y: 360 },
     { name: 'Contact',       target: '/Applications/Contact.app',    x: 40,  y: 440 },
     { name: 'Tamagotchi',    target: '/Applications/Tamagotchi.app', x: 40,  y: 520 },

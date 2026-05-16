@@ -55,7 +55,7 @@ export const APPS = {
     label: 'Buddies',
     kind: 'app',
     category: 'internet',
-    icon: 'px-message',
+    icon: 'px-users',
     module: () => import('./apps/chat/index.js'),
   },
   player: {

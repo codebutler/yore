@@ -219,10 +219,15 @@ function onVisibilityChange() {
     lastHiddenAt = Date.now();
     return;
   }
-  // Just became visible.
+  // Just became visible after being hidden for a while. Re-broadcast
+  // presence so peers (who may have given up on us) re-pair, and let
+  // the silence watchdog catch a *real* dead-channel disconnect on its
+  // own 3-minute timer. The previous behavior forced a sign-off here,
+  // which was noisy — Trystero's torrent strategy re-announces on its
+  // own and usually recovers without ceremony.
   if (lastHiddenAt && Date.now() - lastHiddenAt > SUSPENSION_THRESHOLD_MS) {
-    console.warn('[Buddies] tab was hidden >5min, forcing reconnect');
-    handleSignOff({ reason: 'Connection paused while the tab was inactive. Sign on again to reconnect.' });
+    log('tab visible after >' + (SUSPENSION_THRESHOLD_MS / 60000) + 'min hidden — re-broadcasting presence');
+    broadcastPresence();
   }
   lastHiddenAt = 0;
 }

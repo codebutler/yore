@@ -3,8 +3,8 @@
 // identity; the X25519 pubkey is announced in presence so peers can
 // derive shared secrets for invite encryption.
 
-import { getIdentity, setIdentity } from './storage.js';
-import { autogenScreenName } from './names.js';
+import { getIdentity, setIdentity } from './apps/chat/storage.js';
+import { autogenScreenName } from './apps/chat/names.js';
 
 let cached = null;
 

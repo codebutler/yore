@@ -22,6 +22,8 @@ import {
   emptyTrash,
 } from '../vfs/index.js';
 import { openEntry as openFileEntry } from '../file-opener.js';
+import { iconForType } from '../app-registry.js';
+import { paintGlyph } from '../icon-glyph.js';
 import { wireDrag } from './icon-drag.js';
 import { restoreWallpaper } from './wallpaper.js';
 import { openIconMenu } from '../icon-menu.js';
@@ -42,6 +44,7 @@ function clampPosition(right, top) {
     top:   Math.max(0, Math.min(top,   Math.max(0, wa.height - ICON_H))),
   };
 }
+
 
 // ── Built-in icon positions ──────────────────────────────────────────
 // PC and Trash live in the DOM only, never in the VFS. Position lives
@@ -80,17 +83,6 @@ function nameOf(entry) {
 //   onTrash           optional — fires when dropped on the Trash icon
 //   isTrashItself     bool — if true, no trash-self hit-testing
 
-// Default glyphs by VFS type — used when an entry doesn't carry its
-// own `icon`. Without this, plain folders / notes / etc. created from
-// the desktop "New" menu render as the generic mini-window placeholder.
-const DEFAULT_GLYPH_BY_TYPE = {
-  folder:   'px-folder',
-  doc:      'px-note',
-  music:    'px-music',
-  page:     'px-file-text',
-  shortcut: 'px-folder',
-};
-
 async function vfsEntryToSpec(entry) {
   // Resolve alias once for the glyph hint (display-only — opening still
   // re-resolves at click time).
@@ -108,9 +100,10 @@ async function vfsEntryToSpec(entry) {
       isTrash = true;
     }
   }
-  // Final fallback: pick a default glyph based on the entry's type so
-  // plain folders/docs aren't stuck on the mini-window placeholder.
-  if (!glyph) glyph = DEFAULT_GLYPH_BY_TYPE[entry.type] || null;
+  // Final fallback: ask the registry which app owns this entry's type
+  // and use its fileIcon (or icon as fallback). Keeps the type→glyph
+  // mapping in one place: the registry.
+  if (!glyph) glyph = iconForType(entry.type);
   return {
     id: entry.path,
     name: nameOf(entry),
@@ -207,14 +200,10 @@ function renderDesktopIcon(spec) {
 
   const glyphWrap = document.createElement('div');
   glyphWrap.className = 'cb-desktop-glyph';
-  if (spec.glyph) {
-    const g = document.createElement('span');
-    g.className = 'px-icon ' + spec.glyph;
-    glyphWrap.appendChild(g);
-  } else {
-    const g = document.createElement('div');
-    g.className = 'cb-desktop-mini-window';
-    glyphWrap.appendChild(g);
+  if (!paintGlyph(glyphWrap, spec.glyph)) {
+    const placeholder = document.createElement('div');
+    placeholder.className = 'cb-desktop-mini-window';
+    glyphWrap.appendChild(placeholder);
   }
   icon.appendChild(glyphWrap);
 

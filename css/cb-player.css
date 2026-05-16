@@ -99,7 +99,11 @@
 }
 
 /* Generic context menu (currently used only for the Player backend
-   selector, but the styling is reusable). */
+   selector, but the styling is reusable). Opens with a brief scale +
+   fade so the menu grows from its anchor (transform-origin: top left
+   matches the menu's positioned corner — for right-/bottom-flipped
+   menus the origin is still that corner, which is the click point
+   after the flip). */
 .cb-context-menu {
   position: fixed;
   z-index: 10000;
@@ -109,7 +113,13 @@
   box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.2);
   font-family: 'VT323', monospace;
   font-size: 14px;
+  transform-origin: top left;
+  transform: scale(0.94);
+  opacity: 0;
+  transition: transform 100ms ease-out, opacity 100ms ease-out;
 }
+.cb-context-menu.open    { transform: scale(1);    opacity: 1; }
+.cb-context-menu.closing { transform: scale(0.94); opacity: 0; pointer-events: none; }
 .cb-context-menu-header {
   padding: 4px 10px;
   border-bottom: 1px solid rgb(var(--c-accent) / 0.4);

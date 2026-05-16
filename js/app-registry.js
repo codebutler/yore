@@ -47,7 +47,8 @@ export const APPS = {
     label: 'Browser',
     kind: 'app',
     category: 'internet',
-    icon: 'px-globe',
+    icon: 'px-globe',          // launcher glyph
+    fileIcon: 'px-file-text',  // page-file glyph
     opens: ['page'],
     module: () => import('./apps/browser/index.js'),
   },
@@ -128,7 +129,8 @@ export const APPS = {
     // /Apps shows "PC".
     label: 'PC',
     kind: 'app',
-    icon: 'px-computer',
+    icon: 'px-computer',      // launcher glyph (PC entry point)
+    fileIcon: 'px-folder',    // folder-entry glyph
     opens: ['folder'],
     module: () => import('./apps/filer/index.js'),
   },
@@ -403,4 +405,29 @@ export function appsByCategory(category) {
 // mini-window glyph when this returns null.
 export function iconFor(id) {
   return APPS[id]?.icon ?? null;
+}
+
+// File glyph for a VFS entry type, derived from the registry:
+//   - If the owning app declares `fileIcon`, use it as-is (single
+//     standalone glyph). Used when the file's appearance shouldn't
+//     reference the launcher icon at all (folders, pages).
+//   - Otherwise, compose a generic file-shape with the owning app's
+//     launcher `icon` overlaid in the corner — classic Mac "doc with
+//     creator badge" look.
+//   - Returns a string (single class) or { base, overlay } (composed).
+//     Renderers handle both shapes.
+//
+// Two distinct icons per app:
+//   icon      — launcher glyph (Start menu, desktop alias).
+//   fileIcon  — explicit file glyph (no composition). Set when the
+//               composed look would be redundant or wrong.
+export function iconForType(type) {
+  if (!type) return null;
+  for (const app of Object.values(APPS)) {
+    if (!Array.isArray(app.opens) || !app.opens.includes(type)) continue;
+    if (app.fileIcon) return app.fileIcon;
+    if (app.icon)     return { base: 'px-file-text', overlay: app.icon };
+    return null;
+  }
+  return null;
 }

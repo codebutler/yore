@@ -1,7 +1,11 @@
 // Volume control tray icon. Registered at boot alongside the clock so
-// the tray strip has a permanent system entry. Click → small slider
-// flyout above the icon; right-click → Mute / Unmute. State lives in
-// js/audio.js (already persisted to localStorage).
+// the tray strip has a permanent system entry. Click → small vertical
+// slider flyout above the icon; right-click → Mute / Unmute. State
+// lives in js/audio.js (already persisted to localStorage).
+//
+// The slider is a custom widget instead of <input type="range"> so it
+// can pick up the CRT chrome cleanly — accent track, accent fill from
+// the bottom, a small thumb on the current value line.
 
 import { add as addTray, update as updateTray } from './tray.js';
 import {
@@ -19,43 +23,75 @@ function refreshIcon() {
   updateTray('volume', { icon: iconClass() });
 }
 
+function makeSlider() {
+  const track = document.createElement('div');
+  track.className = 'cb-volume-track';
+  const fill = document.createElement('div');
+  fill.className = 'cb-volume-fill';
+  const thumb = document.createElement('div');
+  thumb.className = 'cb-volume-thumb';
+  track.appendChild(fill);
+  track.appendChild(thumb);
+
+  function paint() {
+    const pct = Math.round(getMasterVolume() * 100);
+    track.style.setProperty('--volume', pct + '%');
+  }
+  paint();
+
+  function setFromY(clientY) {
+    const r = track.getBoundingClientRect();
+    const fromBottom = r.bottom - clientY;
+    const v = Math.max(0, Math.min(1, fromBottom / r.height));
+    setMasterVolume(v);
+    // Coming off mute when the user drags the slider up — feels intuitive.
+    if (isMuted() && v > 0) setMuted(false);
+    paint();
+  }
+
+  // pointerdown on the track captures; subsequent move/up come back to
+  // it via setPointerCapture so the drag survives leaving the bar.
+  track.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    track.setPointerCapture(e.pointerId);
+    setFromY(e.clientY);
+    const onMove = (ev) => setFromY(ev.clientY);
+    const onUp = () => {
+      track.removeEventListener('pointermove', onMove);
+      track.removeEventListener('pointerup', onUp);
+      track.removeEventListener('pointercancel', onUp);
+    };
+    track.addEventListener('pointermove', onMove);
+    track.addEventListener('pointerup', onUp);
+    track.addEventListener('pointercancel', onUp);
+  });
+
+  return track;
+}
+
 function openFlyout(anchorEl) {
-  closeFlyout();
+  closeFlyout({ instant: true });
   flyoutEl = document.createElement('div');
   flyoutEl.className = 'cb-volume-flyout';
-
-  const slider = document.createElement('input');
-  slider.type = 'range';
-  slider.min = '0'; slider.max = '100'; slider.step = '1';
-  slider.value = String(Math.round(getMasterVolume() * 100));
-  slider.className = 'cb-volume-slider';
-  slider.addEventListener('input', () => {
-    setMasterVolume(Number(slider.value) / 100);
-    // Coming off mute when the user drags the slider — feels intuitive.
-    if (isMuted() && Number(slider.value) > 0) setMuted(false);
-  });
-  flyoutEl.appendChild(slider);
-
-  const muteBtn = document.createElement('button');
-  muteBtn.className = 'cb-volume-mute';
-  muteBtn.textContent = isMuted() ? 'Unmute' : 'Mute';
-  muteBtn.addEventListener('click', () => {
-    setMuted(!isMuted());
-    muteBtn.textContent = isMuted() ? 'Unmute' : 'Mute';
-  });
-  flyoutEl.appendChild(muteBtn);
-
+  flyoutEl.appendChild(makeSlider());
   document.body.appendChild(flyoutEl);
 
-  // Position centered above the tray icon. getBoundingClientRect after
-  // append so the size measurement reflects rendered content.
+  // Position centered above the tray icon. Use offsetWidth/Height (the
+  // layout-box size) instead of getBoundingClientRect — the flyout's
+  // initial transform: scale(0.5) would distort a getBoundingClientRect
+  // measurement and the centering math would be off by half its width.
   const a = anchorEl.getBoundingClientRect();
-  const f = flyoutEl.getBoundingClientRect();
-  let left = a.left + a.width / 2 - f.width / 2;
-  left = Math.max(8, Math.min(window.innerWidth - f.width - 8, left));
-  const top = Math.max(8, a.top - f.height - 6);
+  const fw = flyoutEl.offsetWidth;
+  const fh = flyoutEl.offsetHeight;
+  let left = a.left + a.width / 2 - fw / 2;
+  left = Math.max(8, Math.min(window.innerWidth - fw - 8, left));
+  const top = Math.max(8, a.top - fh - 6);
   flyoutEl.style.left = left + 'px';
   flyoutEl.style.top  = top  + 'px';
+
+  // Trigger the open animation on the next frame so the transition runs
+  // from the pre-mount transform/opacity state.
+  requestAnimationFrame(() => flyoutEl?.classList.add('open'));
 
   // Outside-click closes (deferred so the same pointerdown that opened
   // the flyout doesn't immediately dismiss it).
@@ -64,9 +100,15 @@ function openFlyout(anchorEl) {
   }, 0);
 }
 
-function closeFlyout() {
+function closeFlyout(opts = {}) {
   document.removeEventListener('mousedown', onOutside, true);
-  if (flyoutEl) { flyoutEl.remove(); flyoutEl = null; }
+  if (!flyoutEl) return;
+  const el = flyoutEl;
+  flyoutEl = null;
+  if (opts.instant) { el.remove(); return; }
+  el.classList.remove('open');
+  el.classList.add('closing');
+  setTimeout(() => el.remove(), 160);
 }
 
 function onOutside(e) {

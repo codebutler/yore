@@ -62,6 +62,24 @@ body:has(cb-window.active) cb-desktop-icon.selected {
   width: 28px;
   height: 28px;
 }
+/* Composed glyph: small "creator" app-icon badge in the bottom-right
+   corner of the base file shape. The base px-icon fills the 28×28
+   wrap; the overlay is half that, anchored to the corner. Mask-based
+   icons can't paint a background, so we add a tiny drop-shadow ring
+   instead for legibility against the base. */
+.cb-desktop-glyph .cb-glyph-overlay.px-icon {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 14px;
+  height: 14px;
+  color: rgb(var(--c-accent) / 1);
+  filter:
+    drop-shadow( 1px  0 0 var(--bg-window))
+    drop-shadow(-1px  0 0 var(--bg-window))
+    drop-shadow( 0  1px 0 var(--bg-window))
+    drop-shadow( 0 -1px 0 var(--bg-window));
+}
 
 /* Shortcut / alias arrow overlay — tiny boxed ↗ in the corner. */
 cb-desktop-icon.is-shortcut .cb-desktop-glyph::after {

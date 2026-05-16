@@ -45,7 +45,16 @@ function teardown(ctrl) {
     ctrl.outsideListener = null;
   }
   ctrl.parentRow?.classList.remove('is-open');
-  ctrl.el?.remove();
+  // Animate closed: flip to .closing (CSS fades + scales) then drop
+  // from the DOM after the transition. The element is detached from
+  // the stack synchronously so subsequent menu opens can't see it.
+  const el = ctrl.el;
+  ctrl.el = null;
+  if (el) {
+    el.classList.remove('open');
+    el.classList.add('closing');
+    setTimeout(() => el.remove(), 120);
+  }
   // Safe zone is global — clearing whenever a flyout closes is fine
   // because the zone is only meaningful while the most-recent flyout
   // is open.
@@ -206,6 +215,10 @@ function openMenuInternal({ x, y, items, className, attachTo, depth = 0, cursor,
     if (x + r.width  + 8 > window.innerWidth)  el.style.left = Math.max(8, x - r.width)  + 'px';
     if (y + r.height + 8 > window.innerHeight) el.style.top  = Math.max(8, y - r.height) + 'px';
   }
+
+  // Trigger the open animation on the next frame so the transition runs
+  // from the pre-mount transform/opacity state.
+  requestAnimationFrame(() => el.classList.add('open'));
 
   // Keyboard. ArrowLeft on a flyout collapses just it; on the root it
   // does nothing (the parent's handler resumes through the stack).

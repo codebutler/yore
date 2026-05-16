@@ -114,8 +114,20 @@ export function remove(id) {
 }
 
 // Called by initTaskbar after the tray container is mounted, so any
-// icons registered before that point land in the DOM.
+// icons registered before that point land in the DOM. Drops the
+// `.bootstrapping` class on cb-tray after the first paint so initial
+// renders skip the strip-expand / icon-slide animations but later
+// add/remove operations animate normally.
 export function flushPending() {
   for (const id of icons.keys()) render(id);
   syncEmptyState();
+  const tray = trayEl();
+  if (tray) {
+    // Two RAFs: layout settles after the first, styles flush after the
+    // second. Removing `.bootstrapping` then makes subsequent class
+    // toggles transition normally.
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => tray.classList.remove('bootstrapping'));
+    });
+  }
 }

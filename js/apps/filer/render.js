@@ -3,6 +3,8 @@
 
 import { list as vfsList, stat as vfsStat } from '../../vfs/index.js';
 import { openIconMenu, openFolderMenu } from '../../icon-menu.js';
+import { iconForType } from '../../app-registry.js';
+import { paintGlyph } from '../../icon-glyph.js';
 
 export async function renderFiler(path, navigate) {
   const root = document.createElement('div');
@@ -88,17 +90,10 @@ function buildTile(entry, navigate) {
     img.src = entry.iconImg;
     img.alt = '';
     glyph.appendChild(img);
-  } else {
-    const iconClass = pickIcon(entry);
-    if (iconClass) {
-      const ico = document.createElement('span');
-      ico.className = 'px-icon ' + iconClass;
-      glyph.appendChild(ico);
-    } else {
-      const mini = document.createElement('div');
-      mini.className = 'cb-filer-mini';
-      glyph.appendChild(mini);
-    }
+  } else if (!paintGlyph(glyph, pickGlyph(entry))) {
+    const mini = document.createElement('div');
+    mini.className = 'cb-filer-mini';
+    glyph.appendChild(mini);
   }
   tile.appendChild(glyph);
 
@@ -140,12 +135,13 @@ function buildTile(entry, navigate) {
   return tile;
 }
 
-function pickIcon(entry) {
-  if (entry.type === 'folder') return 'px-folder';
+// Glyph spec for an entry. Explicit entry.icon wins; otherwise the
+// registry's type→fileIcon mapping handles the default (and emits a
+// composed { base, overlay } spec when the owning app didn't set
+// fileIcon).
+function pickGlyph(entry) {
   if (entry.icon) return entry.icon;
-  if (entry.type === 'doc') return 'px-note';
-  if (entry.type === 'music') return 'px-music';
-  return null;
+  return iconForType(entry.type);
 }
 
 function parentOf(path) {

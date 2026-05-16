@@ -3,24 +3,32 @@
 // `module` is a thunk returning a dynamic import; modules cache after
 // first load so subsequent launches are a synchronous toggle.
 //
-// Three flavors:
-//   windowed  — opens a window (or window group). Toggle show/hide.
-//   wallpaper — full-screen overlay. Toggle start/stop, mutually
-//               exclusive with other wallpapers.
+// Four kinds:
+//   app       — opens a window. Toggle show/hide.
+//   game      — interactive full-screen takeover (Snake, Mines, etc.).
+//   wallpaper — ambient full-screen visual (Matrix, Conway, etc.).
+//   saver     — screensaver pool entry.
+//
+// Mutual exclusion spans game + wallpaper + saver — only one full-screen
+// visual can run at a time (they all share the grid canvas).
 //
 // Optional fields:
+//   icon        — Pixelarticon class hint (e.g. 'px-user'). Falls back to
+//                 a generic mini-window glyph in the renderer.
 //   eager       — true if the module must mount at boot (shells with
-//                 dock icons). Most apps stay lazy.
-//   dock        — { label, order } if the app should appear in the dock.
-//                 Order is integer; lower = leftmost.
-//   inMenu      — false to hide from the desktop right-click menu (used
-//                 for shells that already have dock icons).
+//                 windows that need to exist before user input).
+//   dock        — { label, order } legacy hint for the old vertical dock.
+//                 Will be removed when js/dock.js is deleted; until then
+//                 it keeps the existing top-right dock populated.
+//   inMenu      — false to hide from the legacy desktop right-click menu
+//                 (used by shells that already had dock icons).
 
 export const APPS = {
   // ── Shell apps (eager, in dock, hidden from right-click menu) ───────
   about: {
     label: 'About',
-    kind: 'windowed',
+    kind: 'app',
+    icon: 'px-user',
     eager: true,
     dock: { label: 'ABOUT', order: 0 },
     inMenu: false,
@@ -32,7 +40,8 @@ export const APPS = {
   },
   work: {
     label: 'Work',
-    kind: 'windowed',
+    kind: 'app',
+    icon: 'px-briefcase',
     eager: true,
     dock: { label: 'WORK', order: 1 },
     inMenu: false,
@@ -44,7 +53,8 @@ export const APPS = {
   },
   projects: {
     label: 'Projects',
-    kind: 'windowed',
+    kind: 'app',
+    icon: 'px-folder',
     eager: true,
     dock: { label: 'PROJECTS', order: 2 },
     inMenu: false,
@@ -56,7 +66,8 @@ export const APPS = {
   },
   timeline: {
     label: 'Timeline',
-    kind: 'windowed',
+    kind: 'app',
+    icon: 'px-clock',
     eager: true,
     dock: { label: 'TIMELINE', order: 3 },
     inMenu: false,
@@ -68,7 +79,8 @@ export const APPS = {
   },
   contact: {
     label: 'Contact',
-    kind: 'windowed',
+    kind: 'app',
+    icon: 'px-mail',
     eager: true,
     dock: { label: 'CONTACT', order: 4 },
     inMenu: false,
@@ -79,10 +91,11 @@ export const APPS = {
     mount:     (m) => m.ensureMounted(),
   },
 
-  // ── Lazy windowed apps (right-click menu only) ──────────────────────
+  // ── Lazy app windows ────────────────────────────────────────────────
   chat: {
     label: 'Buddies',
-    kind: 'windowed',
+    kind: 'app',
+    icon: 'px-message',
     module: () => import('./apps/chat/index.js'),
     show:      (m) => m.showChat(),
     hide:      (m) => m.hideChat(),
@@ -90,7 +103,8 @@ export const APPS = {
   },
   player: {
     label: 'Player',
-    kind: 'windowed',
+    kind: 'app',
+    icon: 'px-music',
     module: () => import('./apps/player/index.js'),
     show:      (m) => m.showPlayer(),
     hide:      (m) => m.hidePlayer(),
@@ -98,7 +112,8 @@ export const APPS = {
   },
   calculator: {
     label: 'Calculator',
-    kind: 'windowed',
+    kind: 'app',
+    icon: 'px-calculator',
     module: () => import('./apps/calculator/index.js'),
     show:      (m) => m.showCalculator(),
     hide:      (m) => m.hideCalculator(),
@@ -106,7 +121,8 @@ export const APPS = {
   },
   notes: {
     label: 'Notes',
-    kind: 'windowed',
+    kind: 'app',
+    icon: 'px-note',
     module: () => import('./apps/notes/index.js'),
     show:      (m) => m.showNotes(),
     hide:      (m) => m.hideNotes(),
@@ -114,7 +130,8 @@ export const APPS = {
   },
   cards: {
     label: 'Cards',
-    kind: 'windowed',
+    kind: 'app',
+    icon: 'px-trophy',
     module: () => import('./apps/cards/index.js'),
     show:      (m) => m.showCards(),
     hide:      (m) => m.hideCards(),
@@ -122,23 +139,17 @@ export const APPS = {
   },
   paint: {
     label: 'Paint',
-    kind: 'windowed',
+    kind: 'app',
+    icon: 'px-image',
     module: () => import('./apps/paint/index.js'),
     show:      (m) => m.showPaint(),
     hide:      (m) => m.hidePaint(),
     isVisible: (m) => m.isPaintVisible(),
   },
-  whiteboard: {
-    label: 'Whiteboard',
-    kind: 'windowed',
-    module: () => import('./apps/whiteboard/index.js'),
-    show:      (m) => m.showWhiteboard(),
-    hide:      (m) => m.hideWhiteboard(),
-    isVisible: (m) => m.isWhiteboardVisible(),
-  },
   'saver-config': {
     label: 'Saver…',
-    kind: 'windowed',
+    kind: 'app',
+    icon: 'px-settings-cog',
     module: () => import('./apps/saver-config/index.js'),
     show:      (m) => m.showSaverConfig(),
     hide:      (m) => m.hideSaverConfig(),
@@ -146,7 +157,8 @@ export const APPS = {
   },
   blueprint: {
     label: 'Blueprint',
-    kind: 'windowed',
+    kind: 'app',
+    icon: 'px-square',
     module: () => import('./apps/blueprint/index.js'),
     show:      (m) => m.showBlueprint(),
     hide:      (m) => m.hideBlueprint(),
@@ -158,7 +170,8 @@ export const APPS = {
     // badges and so `bootTamagotchi()` can resume sim/alerts without
     // needing the user to open the app first.
     label: 'Tamagotchi',
-    kind: 'windowed',
+    kind: 'app',
+    icon: 'px-bug',
     eager: true,
     dock: { label: 'TAMA', order: 5 },
     module: () => import('./apps/tamagotchi/index.js'),
@@ -168,18 +181,67 @@ export const APPS = {
     mount:     (m) => m.ensureMounted(),
   },
 
-  // ── Wallpapers ───────────────────────────────────────────────────────
+  // ── Games (interactive full-screen takeover) ─────────────────────────
   snake: {
     label: 'Snake',
-    kind: 'wallpaper',
+    kind: 'game',
+    icon: 'px-gamepad',
     module: () => import('./apps/snake/index.js'),
     start: (m, x, y) => m.startSnake(x, y),
     stop:  (m) => m.stopSnake(),
     isActive: (m) => m.isSnakeActive(),
   },
+  arkanoid: {
+    label: 'Arkanoid',
+    kind: 'game',
+    icon: 'px-gamepad',
+    module: () => import('./apps/arkanoid/index.js'),
+    start: (m) => m.startArkanoid(),
+    stop:  (m) => m.stopArkanoid(),
+    isActive: (m) => m.isArkanoidActive(),
+  },
+  chomp: {
+    label: 'Chomp',
+    kind: 'game',
+    icon: 'px-gamepad',
+    module: () => import('./apps/chomp/index.js'),
+    start: (m) => m.startChomp(),
+    stop:  (m) => m.stopChomp(),
+    isActive: (m) => m.isChompActive(),
+  },
+  invaders: {
+    label: 'Invaders',
+    kind: 'game',
+    icon: 'px-target',
+    module: () => import('./apps/invaders/index.js'),
+    start: (m) => m.startInvaders(),
+    stop:  (m) => m.stopInvaders(),
+    isActive: (m) => m.isInvadersActive(),
+  },
+  mines: {
+    label: 'Mines',
+    kind: 'game',
+    icon: 'px-bomb',
+    module: () => import('./apps/mines/index.js'),
+    start: (m) => m.startMines(),
+    stop:  (m) => m.stopMines(),
+    isActive: (m) => m.isMinesActive(),
+  },
+  turing: {
+    label: 'Turing',
+    kind: 'game',
+    icon: 'px-square',
+    module: () => import('./apps/turing/index.js'),
+    start: (m) => m.startTuring(),
+    stop:  (m) => m.stopTuring(),
+    isActive: (m) => m.isTuringActive(),
+  },
+
+  // ── Wallpapers (ambient full-screen visual) ──────────────────────────
   matrix: {
     label: 'Matrix',
     kind: 'wallpaper',
+    icon: 'px-square',
     module: () => import('./apps/matrix/index.js'),
     start: (m) => m.startMatrix(),
     stop:  (m) => m.stopMatrix(),
@@ -188,6 +250,7 @@ export const APPS = {
   conway: {
     label: 'Conway',
     kind: 'wallpaper',
+    icon: 'px-square',
     module: () => import('./apps/conway/index.js'),
     start: (m) => m.startConway(),
     stop:  (m) => m.stopConway(),
@@ -196,6 +259,7 @@ export const APPS = {
   snow: {
     label: 'Snow',
     kind: 'wallpaper',
+    icon: 'px-cloud',
     module: () => import('./apps/snow/index.js'),
     start: (m) => m.startSnow(),
     stop:  (m) => m.stopSnow(),
@@ -204,67 +268,27 @@ export const APPS = {
   sonar: {
     label: 'Sonar',
     kind: 'wallpaper',
+    icon: 'px-radio',
     module: () => import('./apps/sonar/index.js'),
     start: (m) => m.startSonar(),
     stop:  (m) => m.stopSonar(),
     isActive: (m) => m.isSonarActive(),
   },
-  arkanoid: {
-    label: 'Arkanoid',
-    kind: 'wallpaper',
-    module: () => import('./apps/arkanoid/index.js'),
-    start: (m) => m.startArkanoid(),
-    stop:  (m) => m.stopArkanoid(),
-    isActive: (m) => m.isArkanoidActive(),
-  },
-  chomp: {
-    label: 'Chomp',
-    kind: 'wallpaper',
-    module: () => import('./apps/chomp/index.js'),
-    start: (m) => m.startChomp(),
-    stop:  (m) => m.stopChomp(),
-    isActive: (m) => m.isChompActive(),
-  },
-  invaders: {
-    label: 'Invaders',
-    kind: 'wallpaper',
-    module: () => import('./apps/invaders/index.js'),
-    start: (m) => m.startInvaders(),
-    stop:  (m) => m.stopInvaders(),
-    isActive: (m) => m.isInvadersActive(),
-  },
-  mines: {
-    label: 'Mines',
-    kind: 'wallpaper',
-    module: () => import('./apps/mines/index.js'),
-    start: (m) => m.startMines(),
-    stop:  (m) => m.stopMines(),
-    isActive: (m) => m.isMinesActive(),
-  },
-  turing: {
-    label: 'Turing',
-    kind: 'wallpaper',
-    module: () => import('./apps/turing/index.js'),
-    start: (m) => m.startTuring(),
-    stop:  (m) => m.stopTuring(),
-    isActive: (m) => m.isTuringActive(),
-  },
   mandelbrot: {
     label: 'Mandelbrot',
     kind: 'wallpaper',
+    icon: 'px-image',
     module: () => import('./apps/mandelbrot/index.js'),
     start: (m) => m.startMandelbrot(),
     stop:  (m) => m.stopMandelbrot(),
     isActive: (m) => m.isMandelbrotActive(),
   },
 
-  // ── Saver-only visuals ───────────────────────────────────────────────
-  // kind: 'saver' is hidden from the desktop right-click menu (the menu
-  // only iterates 'windowed' and 'wallpaper' kinds). These show up only
-  // inside the Saver config window.
+  // ── Savers (screensaver pool) ────────────────────────────────────────
   'bouncing-logo': {
     label: 'Bouncing Logo',
     kind: 'saver',
+    icon: 'px-square',
     module: () => import('./apps/bouncing-logo/index.js'),
     start: (m) => m.startBouncingLogo(),
     stop:  (m) => m.stopBouncingLogo(),
@@ -273,6 +297,7 @@ export const APPS = {
   starfield: {
     label: 'Starfield',
     kind: 'saver',
+    icon: 'px-square',
     module: () => import('./apps/starfield/index.js'),
     start: (m) => m.startStarfield(),
     stop:  (m) => m.stopStarfield(),
@@ -281,6 +306,7 @@ export const APPS = {
   pipes: {
     label: 'Pipes',
     kind: 'saver',
+    icon: 'px-square',
     module: () => import('./apps/pipes/index.js'),
     start: (m) => m.startPipes(),
     stop:  (m) => m.stopPipes(),
@@ -289,12 +315,18 @@ export const APPS = {
   'flying-toasters': {
     label: 'Flying Toasters',
     kind: 'saver',
+    icon: 'px-square',
     module: () => import('./apps/flying-toasters/index.js'),
     start: (m) => m.startFlyingToasters(),
     stop:  (m) => m.stopFlyingToasters(),
     isActive: (m) => m.isFlyingToastersActive(),
   },
 };
+
+// Full-screen-visual kinds: any of these takes over the grid canvas.
+// Mutual exclusion in launchApp / startApp / currentVisualId / screensaver
+// spans this whole set — they can't coexist visually.
+const VISUAL_KINDS = new Set(['wallpaper', 'saver', 'game']);
 
 // Cache of resolved app modules. An app appears here only after its first
 // launch — `isAppActive` for an unloaded app returns false (correct: an
@@ -310,25 +342,24 @@ async function loadApp(id) {
   return mod;
 }
 
-// Toggle launch: show ↔ hide for windowed apps; start ↔ stop for
-// wallpapers (with mutual exclusion). Args are forwarded to start() so
-// e.g. snake can take the click coords.
+// Toggle launch: show ↔ hide for app windows; start ↔ stop for visuals
+// (with mutual exclusion across game / wallpaper / saver). Args are
+// forwarded to start() / show() so e.g. snake can take the click coords.
 export async function launchApp(id, ...args) {
   const entry = APPS[id];
   if (!entry) throw new Error('Unknown app: ' + id);
   const mod = await loadApp(id);
-  if (entry.kind === 'windowed') {
+  if (entry.kind === 'app') {
     if (entry.isVisible(mod)) entry.hide(mod);
-    else entry.show(mod);
+    else entry.show(mod, ...args);
     return;
   }
-  if (entry.kind === 'wallpaper' || entry.kind === 'saver') {
+  if (VISUAL_KINDS.has(entry.kind)) {
     if (entry.isActive(mod)) { entry.stop(mod); return; }
-    // Mutual exclusion across wallpapers AND savers (only one visual
-    // at a time). Only check apps we've already loaded — unloaded ones
-    // can't be active.
+    // Mutual exclusion: stop any visual that's already loaded + active.
+    // Only check apps we've already loaded — unloaded ones can't be active.
     for (const [otherId, otherEntry] of Object.entries(APPS)) {
-      if (otherEntry.kind !== 'wallpaper' && otherEntry.kind !== 'saver') continue;
+      if (!VISUAL_KINDS.has(otherEntry.kind)) continue;
       if (otherId === id) continue;
       if (!loaded.has(otherId)) continue;
       const otherMod = loaded.get(otherId);
@@ -339,30 +370,30 @@ export async function launchApp(id, ...args) {
   }
 }
 
-// Synchronous "is this app active right now" — used by the desktop menu
-// to render checkmarks. False for any app whose module hasn't loaded yet.
+// Synchronous "is this app active right now" — used by menus to render
+// checkmarks. False for any app whose module hasn't loaded yet.
 export function isAppActive(id) {
   if (!loaded.has(id)) return false;
   const entry = APPS[id];
   const mod = loaded.get(id);
-  if (entry.kind === 'windowed')  return entry.isVisible(mod);
-  if (entry.kind === 'wallpaper' || entry.kind === 'saver') return entry.isActive(mod);
+  if (entry.kind === 'app')         return entry.isVisible(mod);
+  if (VISUAL_KINDS.has(entry.kind)) return entry.isActive(mod);
   return false;
 }
 
-// Non-toggling start. Stops any currently-running visual of either kind
-// (mutual exclusion) before starting the requested one. Idempotent: if
-// the target is already running, this is a no-op.
+// Non-toggling start. Stops any currently-running visual (mutual
+// exclusion) before starting the requested one. Idempotent: if the
+// target is already running, this is a no-op.
 export async function startApp(id, ...args) {
   const entry = APPS[id];
   if (!entry) throw new Error('Unknown app: ' + id);
-  if (entry.kind !== 'wallpaper' && entry.kind !== 'saver') {
-    throw new Error('startApp only valid for wallpaper/saver: ' + id);
+  if (!VISUAL_KINDS.has(entry.kind)) {
+    throw new Error('startApp only valid for visual kinds (game/wallpaper/saver): ' + id);
   }
   const mod = await loadApp(id);
   if (entry.isActive(mod)) return mod;
   for (const [otherId, otherEntry] of Object.entries(APPS)) {
-    if (otherEntry.kind !== 'wallpaper' && otherEntry.kind !== 'saver') continue;
+    if (!VISUAL_KINDS.has(otherEntry.kind)) continue;
     if (otherId === id) continue;
     if (!loaded.has(otherId)) continue;
     const otherMod = loaded.get(otherId);
@@ -378,28 +409,27 @@ export function stopApp(id) {
   if (!entry) return;
   if (!loaded.has(id)) return;
   const mod = loaded.get(id);
-  if (entry.kind === 'wallpaper' || entry.kind === 'saver') {
+  if (VISUAL_KINDS.has(entry.kind)) {
     if (entry.isActive(mod)) entry.stop(mod);
   }
 }
 
-// id of the currently-active wallpaper OR saver, or null. Used by the
-// screensaver orchestrator to honour the "saver replaces wallpaper" rule.
+// id of the currently-active visual (game/wallpaper/saver), or null.
+// Used by the screensaver orchestrator to honour the "saver replaces
+// wallpaper / game" rule.
 export function currentVisualId() {
   for (const [id, entry] of Object.entries(APPS)) {
-    if (entry.kind !== 'wallpaper' && entry.kind !== 'saver') continue;
+    if (!VISUAL_KINDS.has(entry.kind)) continue;
     if (!loaded.has(id)) continue;
     if (entry.isActive(loaded.get(id))) return id;
   }
   return null;
 }
 
-// All ids eligible for the screensaver pool. Savers are a fully
-// distinct category from desktop toys/wallpapers — only `kind: 'saver'`
-// entries are pickable. Toys (interactive games + ambient wallpapers
-// both) stay out of the saver pool entirely. The mutual exclusion in
-// startApp/launchApp/currentVisualId still spans both kinds because
-// they share the grid canvas and can't coexist visually.
+// All ids eligible for the screensaver pool — only `kind: 'saver'`.
+// Games and wallpapers stay out of the saver rotation, but the visual
+// mutual exclusion in launchApp/startApp/currentVisualId still spans
+// all three because they share the grid canvas.
 export function eligibleSaverIds() {
   return Object.entries(APPS)
     .filter(([, entry]) => entry.kind === 'saver')
@@ -407,8 +437,8 @@ export function eligibleSaverIds() {
 }
 
 // Boot helper: load + mount every entry marked `eager: true`. These are
-// the shells that own dock icons and need their windows present at boot
-// (so render.js can populate them, layoutWindows can position them).
+// the apps with windows that need to be present at boot (so render.js
+// can populate them, layoutWindows can position them).
 export async function mountEagerApps() {
   const work = [];
   for (const [id, entry] of Object.entries(APPS)) {
@@ -420,17 +450,39 @@ export async function mountEagerApps() {
   await Promise.all(work);
 }
 
-// Dock helper: return the registry entries that want a dock icon, in
-// declared order. Each result has the title (for cb-window lookup), the
-// label (rendered in the icon), and a canonical dockId.
+// ── VFS / launcher helpers ────────────────────────────────────────────
+
+// All apps of a given kind, in declared order. Used by the VFS listing
+// mounts to populate /Applications, /Applications/Games, /System/Wallpapers,
+// /System/Savers. Each result is `{ id, label, kind, icon }`.
+export function appsByKind(kind) {
+  const out = [];
+  for (const [id, entry] of Object.entries(APPS)) {
+    if (entry.kind !== kind) continue;
+    out.push({ id, label: entry.label, kind: entry.kind, icon: entry.icon });
+  }
+  return out;
+}
+
+// Icon class hint for a registry id, or null if absent. Renderers
+// (desktop, taskbar, start menu, finder) fall back to a generic
+// mini-window glyph when this returns null.
+export function iconFor(id) {
+  return APPS[id]?.icon ?? null;
+}
+
+// ── Legacy dock + right-click menu helpers ────────────────────────────
+// Kept until js/dock.js + js/desktop-menu.js are deleted in the taskbar/
+// desktop swap. New code should not use these.
+
 export function dockEntries() {
   const out = [];
   for (const [id, entry] of Object.entries(APPS)) {
     if (!entry.dock) continue;
     out.push({
       id,
-      title: entry.label,             // matches cb-window[title="..."]
-      label: entry.dock.label,        // shown on the dock icon
+      title: entry.label,
+      label: entry.dock.label,
       order: entry.dock.order ?? 0,
       dockId: 'dock-' + id,
     });
@@ -439,8 +491,6 @@ export function dockEntries() {
   return out;
 }
 
-// Right-click menu helper: registry entries minus shells (they're in the
-// dock; hiding them from the menu avoids redundancy).
 export function menuEntries() {
   return Object.entries(APPS)
     .filter(([, e]) => e.inMenu !== false)

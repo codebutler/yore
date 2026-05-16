@@ -10,23 +10,29 @@ const DESKTOP_GUARD = 'cb-window, cb-dock, cb-dock-icon, a, button, input, texta
 const MENU_ID = 'desktop-context-menu';
 
 const SECTION_LABELS = {
-  windowed:  'APPS',
-  wallpaper: 'TOYS',
+  app:       'APPS',
+  game:      'GAMES',
+  wallpaper: 'WALLPAPERS',
 };
 
 function sectionsFromRegistry() {
   // Group registry entries by kind, sorted alphabetically within each group.
   // Skips entries marked `inMenu: false` — shells (About / Work / etc.)
   // already live in the dock and shouldn't double up here.
-  const byKind = { windowed: [], wallpaper: [] };
+  // This whole module gets rewritten in the desktop-icons step (wallpapers-
+  // only menu, apps move to the Start menu). For now it just covers the
+  // new kind names so the existing right-click flow keeps working.
+  const byKind = { app: [], game: [], wallpaper: [] };
   for (const [id, entry] of Object.entries(APPS)) {
     if (entry.inMenu === false) continue;
     byKind[entry.kind]?.push({ id, label: entry.label });
   }
   const sections = [];
-  for (const kind of ['windowed', 'wallpaper']) {
+  for (const kind of ['app', 'game', 'wallpaper']) {
     byKind[kind].sort((a, b) => a.label.localeCompare(b.label));
-    sections.push({ header: SECTION_LABELS[kind], items: byKind[kind] });
+    if (byKind[kind].length) {
+      sections.push({ header: SECTION_LABELS[kind], items: byKind[kind] });
+    }
   }
   return sections;
 }

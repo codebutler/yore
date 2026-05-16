@@ -44,7 +44,7 @@ function pagesManifest() {
 
 // ── Mount table ──────────────────────────────────────────────────────
 
-// Static JSON-backed shortcut mounts. Same pattern as /Music and
+// Static JSON-backed shortcut mounts. Same pattern as /Home/Music and
 // /Pages — fetch a manifest, map each entry through shortcutEntry.
 // One mount = one JSON file. To add/remove entries, edit the JSON
 // (no JS changes).
@@ -109,8 +109,8 @@ const MOUNTS = [
   { path: '/System/Savers',      list: () => appsByCategory('saver').map(saverEntry) },
   { path: '/System/Settings',    list: () => appsByCategory('setting').map(appEntry) },
 
-  // ── /Music ────────────────────────────────────────────────────────
-  { path: '/Music',              list: async () => (await musicManifest()).map(musicEntry) },
+  // ── /Home/Music ───────────────────────────────────────────────────
+  { path: '/Home/Music',         list: async () => (await musicManifest()).map(musicEntry) },
 ];
 
 // ── Subscriptions ────────────────────────────────────────────────────
@@ -187,16 +187,26 @@ function mountsUnder(path) {
   return out;
 }
 
+// Curated glyphs for synthetic folders that exist only as mount points
+// (no backend record carries an icon for them). Keyed by full path.
+const FOLDER_ICONS = {
+  '/Home':   'px-home',
+  '/Apps':   'px-blocks',
+  '/System': 'px-toolcase',
+};
+
 function derivedFolders(path) {
   const prefix = path === '/' ? '/' : path + '/';
   const seen = new Map();
   for (const m of mountsUnder(path)) {
     const firstSeg = m.path.slice(prefix.length).split('/')[0];
     if (!seen.has(firstSeg)) {
+      const full = prefix + firstSeg;
       seen.set(firstSeg, {
         type: 'folder',
         name: firstSeg,
-        path: prefix + firstSeg,
+        path: full,
+        ...(FOLDER_ICONS[full] ? { icon: FOLDER_ICONS[full] } : {}),
       });
     }
   }
@@ -276,7 +286,10 @@ export async function stat(path) {
   // Exact listing mount?
   const listing = listingFor(path);
   if (listing) {
-    return { type: 'folder', name: basename(path), path };
+    return {
+      type: 'folder', name: basename(path), path,
+      ...(FOLDER_ICONS[path] ? { icon: FOLDER_ICONS[path] } : {}),
+    };
   }
   // A child of a listing mount?
   const parent = dirname(path);
@@ -287,7 +300,10 @@ export async function stat(path) {
   }
   // An intermediate folder synthesized from mounts beneath it?
   if (mountsUnder(path).length > 0) {
-    return { type: 'folder', name: basename(path), path };
+    return {
+      type: 'folder', name: basename(path), path,
+      ...(FOLDER_ICONS[path] ? { icon: FOLDER_ICONS[path] } : {}),
+    };
   }
   return null;
 }
@@ -476,7 +492,7 @@ async function ensureFolder(path) {
 // (icons added/removed, anchor side flipped, etc). Mismatched stored
 // version → /Home/Desktop is wiped + re-seeded so users get the new
 // layout on next boot. Within a stable version, user changes survive.
-const SEED_VERSION = 11;
+const SEED_VERSION = 12;
 const SEED_VERSION_KEY = 'cb.desktop-seed-version';
 
 async function seedDefaultDesktop() {
@@ -499,7 +515,7 @@ async function seedDefaultDesktop() {
   // the resolved target, which is fragile (Home resolves to a folder
   // root that carries no icon; Egg's category may move under /Apps).
   const aliases = [
-    { name: 'Home', target: '/Home',                 icon: 'px-folder', x: 40, y: 120 },
+    { name: 'Home', target: '/Home',                 icon: 'px-home',   x: 40, y: 120 },
     { name: 'Egg',  target: '/Apps/Games/Egg.app',   icon: 'px-egg',    x: 40, y: 200 },
   ];
   for (const a of aliases) {

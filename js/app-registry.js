@@ -138,10 +138,15 @@ export const APPS = {
     // Registry label + icon present as "PC" (entry point to browse
     // the whole VFS). The app itself is still Filer — each opened
     // window labels its titlebar with the current folder name, not
-    // the registry label. Only the Start menu / VFS listing under
-    // /Apps shows "PC".
+    // the registry label.
+    //
+    // category:'shell' keeps PC out of every /Apps* and /System* mount
+    // (nothing lists `shell`). Launch surfaces are the desktop icon
+    // and the hard-coded Start menu entry — PC is OS chrome, not
+    // user-installed software, so it shouldn't appear browsing files.
     label: 'PC',
     kind: 'app',
+    category: 'shell',
     icon: 'px-computer',      // launcher glyph (PC entry point)
     fileIcon: 'px-folder',    // folder-entry glyph
     opens:   ['folder'],

@@ -40,7 +40,7 @@ function unwrapRiffMidi(buffer) {
   return buffer;
 }
 
-// Populated from vfs.list('/Music') at init time. The VFS reads
+// Populated from vfs.list('/Home/Music') at init time. The VFS reads
 // music/manifest.json once and shapes each entry as
 // { file, title, artist, duration? }; we transform to the Player's
 // historical { file, title: 'Artist · Title' } shape on load.
@@ -48,7 +48,7 @@ let MIDI_FILES = [];
 
 async function loadPlaylistFromVFS() {
   try {
-    const entries = await vfsList('/Music');
+    const entries = await vfsList('/Home/Music');
     MIDI_FILES = entries
       .filter((e) => e.type === 'music')
       .map((e) => ({
@@ -56,7 +56,7 @@ async function loadPlaylistFromVFS() {
         title: e.artist ? `${e.artist} · ${e.title}` : e.title,
       }));
   } catch (e) {
-    console.error('[player] failed to load /Music:', e);
+    console.error('[player] failed to load /Home/Music:', e);
     MIDI_FILES = [];
   }
 }

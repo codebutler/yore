@@ -72,7 +72,7 @@ export function musicEntry(row) {
   return {
     type: 'music',
     name: row.title + '.mid',
-    path: '/Music/' + row.title + '.mid',
+    path: '/Home/Music/' + row.title + '.mid',
     file: row.file,
     title: row.title,
     artist: row.artist,

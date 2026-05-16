@@ -68,9 +68,15 @@ async function openMenu() {
   menuEl.appendChild(list);
 
   const items = await buildItems('/Apps');
-  // Append static items at the bottom of the menu — Settings flyout
-  // (sourced from /System/Settings) and Lock Screen.
+  // Append static "shell" items at the bottom of the menu — PC (file
+  // browser launcher), Settings flyout (sourced from /System/Settings),
+  // and Lock Screen. These are OS chrome, not VFS-listed apps.
   items.push({ separator: true });
+  items.push({
+    label: 'PC',
+    icon: 'px-computer',
+    activate: () => launchApp('filer'),
+  });
   items.push({
     label: 'Settings',
     icon: 'px-settings-cog',

@@ -127,6 +127,9 @@
 .px-user          { --icon: url(../img/icons/pixelarticons/user.svg); }
 .px-briefcase     { --icon: url(../img/icons/pixelarticons/briefcase.svg); }
 .px-folder        { --icon: url(../img/icons/pixelarticons/folder.svg); }
+.px-home          { --icon: url(../img/icons/pixelarticons/home.svg); }
+.px-toolcase      { --icon: url(../img/icons/pixelarticons/tool-case-sharp.svg); }
+.px-blocks        { --icon: url(../img/icons/pixelarticons/blocks.svg); }
 .px-globe         { --icon: url(../img/icons/pixelarticons/globe.svg); }
 .px-music         { --icon: url(../img/icons/pixelarticons/music.svg); }
 .px-music-hn      { --icon: url(../img/icons/hackernoon/regular/music.svg); }

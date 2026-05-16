@@ -7,8 +7,10 @@
 
 import { list as vfsList } from '../vfs/index.js';
 import { APPS, launchApp } from '../app-registry.js';
+import { openEntry } from '../file-opener.js';
 import { wireContextMenuKeyboard } from '../context-menu-keyboard.js';
 import { beginSafeZone, endSafeZone, safeOpen, cancelPending } from '../menu-triangle.js';
+import { workingArea } from '../window-manager/index.js';
 import { lockScreen } from '../screensaver-orchestrator.js';
 import { onMetaTap } from '../meta-tracker.js';
 import { setupScramble } from '../apps/scramble/index.js';
@@ -27,7 +29,7 @@ function closeMenu() {
     // Wait for the CSS close transition to finish, then yank the DOM.
     setTimeout(() => el.remove(), 200);
   }
-  removeSubmenu();
+  removeAllSubmenus();
   document.querySelector('cb-start-button')?.classList.remove('open');
   document.removeEventListener('pointerdown', onOutsidePointer, true);
   activeOnClose = null;
@@ -36,7 +38,7 @@ function closeMenu() {
 function onOutsidePointer(e) {
   if (!menuEl) return;
   if (menuEl.contains(e.target)) return;
-  if (activeSubmenu && activeSubmenu.contains(e.target)) return;
+  if (submenuStack.some(s => s.el.contains(e.target))) return;
   // Click on the start button itself: let its own click handler toggle.
   if (e.target.closest('cb-start-button')) return;
   closeMenu();
@@ -68,14 +70,18 @@ async function openMenu() {
   menuEl.appendChild(list);
 
   const items = await buildItems('/Apps');
-  // Append static "shell" items at the bottom of the menu — PC (file
-  // browser launcher), Settings flyout (sourced from /System/Settings),
-  // and Lock Screen. These are OS chrome, not VFS-listed apps.
+  // Append static "shell" items at the bottom of the menu — PC (VFS
+  // browser; the submenu walks the whole tree and every level opens
+  // its folder in Filer on click), Settings flyout (sourced from
+  // /System/Settings), and Lock Screen. These are OS chrome, not
+  // VFS-listed apps.
   items.push({ separator: true });
   items.push({
     label: 'PC',
     icon: 'px-computer',
-    activate: () => launchApp('filer'),
+    submenuPath: '/',
+    openOnClick: true,
+    activate: () => openEntry({ type: 'folder', path: '/' }),
   });
   items.push({
     label: 'Settings',
@@ -90,72 +96,9 @@ async function openMenu() {
 
   const kbItems = [];
   for (const it of items) {
-    if (it.separator) {
-      const sep = document.createElement('div');
-      sep.className = 'cb-start-separator';
-      list.appendChild(sep);
-      continue;
-    }
-    const row = document.createElement('div');
-    row.className = 'cb-start-item';
-    if (it.icon) {
-      const ico = document.createElement('span');
-      ico.className = 'cb-start-icon px-icon ' + it.icon;
-      row.appendChild(ico);
-    }
-    const label = document.createElement('span');
-    label.className = 'cb-start-label';
-    label.textContent = it.label;
-    row.appendChild(label);
-    if (it.submenuPath || it.submenuItems) {
-      const arrow = document.createElement('span');
-      arrow.className = 'cb-start-arrow';
-      arrow.textContent = '▸';
-      row.appendChild(arrow);
-    }
-    const isFolder = !!(it.submenuPath || it.submenuItems);
-    if (isFolder) {
-      // Hover to open — gated by the shared "triangle trick" safe zone
-      // so a diagonal cursor heading for an open flyout doesn't yank
-      // away when it passes over a sibling row.
-      row.addEventListener('pointerenter', (e) => {
-        safeOpen(e.clientX, e.clientY, () => showSubmenu(row, it, { x: e.clientX, y: e.clientY }));
-      });
-      row.addEventListener('pointerleave', cancelPending);
-      row.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        cancelPending();
-        showSubmenu(row, it, { x: e.clientX, y: e.clientY });
-      });
-    } else {
-      // Hovering a leaf item dismisses any open submenu — but respect
-      // the triangle safe zone so passing over a leaf en route to the
-      // open flyout doesn't dismiss it.
-      row.addEventListener('pointerenter', (e) => {
-        safeOpen(e.clientX, e.clientY, removeSubmenu);
-      });
-      row.addEventListener('pointerleave', cancelPending);
-      row.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        closeMenu();
-        it.activate();
-      });
-    }
-    list.appendChild(row);
-    const isFolderItem = !!(it.submenuPath || it.submenuItems);
-    kbItems.push({
-      el: row,
-      label: it.label,
-      activate: () => {
-        if (isFolderItem) showSubmenu(row, it);
-        else it.activate();
-      },
-      // ArrowRight on a folder pops its submenu (without closing the
-      // parent). Leaf items have no expand.
-      expand: isFolderItem ? () => showSubmenu(row, it) : null,
-    });
+    const { el, kb } = buildRow(it);
+    list.appendChild(el);
+    if (kb) kbItems.push(kb);
   }
 
   document.body.appendChild(menuEl);
@@ -182,7 +125,10 @@ async function openMenu() {
   }, 0);
 }
 
-async function buildItems(path) {
+// `opts.openOnClick` — when true (PC subtree), folder items also carry
+// an `activate` that opens them in Filer, and file entries dispatch
+// through the file-opener instead of being inert.
+async function buildItems(path, opts = {}) {
   const entries = await vfsList(path);
   // Sort: folders first, then files; alphabetical within each group.
   // An app entry with `subItems()` defined behaves as a folder too.
@@ -195,11 +141,16 @@ async function buildItems(path) {
   const out = [];
   for (const e of entries) {
     if (e.type === 'folder') {
-      out.push({
-        label: e.name,
-        icon: 'px-folder',
+      const item = {
+        label: e.label || e.name,
+        icon: e.icon || 'px-folder',
         submenuPath: e.path,
-      });
+      };
+      if (opts.openOnClick) {
+        item.openOnClick = true;
+        item.activate = () => openEntry({ type: 'folder', path: e.path });
+      }
+      out.push(item);
       continue;
     }
     const app = e.appId ? APPS[e.appId] : null;
@@ -222,7 +173,10 @@ async function buildItems(path) {
       out.push({
         label: e.label || e.name,
         icon: e.icon,
-        activate: () => { if (e.appId) launchApp(e.appId); },
+        activate: () => {
+          if (e.appId) launchApp(e.appId);
+          else if (opts.openOnClick) openEntry(e);
+        },
       });
     }
   }
@@ -235,35 +189,124 @@ function hasSubItems(entry) {
   return app && typeof app.subItems === 'function';
 }
 
-// Submenu pops to the right of the parent row. Appended to document.body
-// (NOT to the main menu) because the main menu is `transform`ed for the
-// slide animation, which traps `position: fixed` children — submenus
-// would render inside the parent's clip rect otherwise.
-//
-// Accepts either a VFS path (for folders) or a `submenuItems()` getter
-// (for registry-defined app subItems like Work/Projects). One level
-// deep — v2 can recurse.
-let activeSubmenu = null;
-let activeSubmenuUnregister = null;
-function removeSubmenu() {
-  if (!activeSubmenu) return;
-  if (activeSubmenuUnregister) { activeSubmenuUnregister(); activeSubmenuUnregister = null; }
-  const el = activeSubmenu;
-  activeSubmenu = null;
-  endSafeZone();
-  el.classList.remove('open');
-  el.classList.add('closing');
-  setTimeout(() => el.remove(), 140);
+// Shared row builder — used by both the top-level menu and every
+// submenu so the interaction (hover-to-expand, click-to-activate,
+// arrow-key nav) stays identical at every depth.
+function buildRow(it) {
+  if (it.separator) {
+    const sep = document.createElement('div');
+    sep.className = 'cb-start-separator';
+    return { el: sep, kb: null };
+  }
+  const row = document.createElement('div');
+  row.className = 'cb-start-item';
+  if (it.icon) {
+    const ico = document.createElement('span');
+    ico.className = 'cb-start-icon px-icon ' + it.icon;
+    row.appendChild(ico);
+  }
+  const label = document.createElement('span');
+  label.className = 'cb-start-label';
+  label.textContent = it.label;
+  row.appendChild(label);
+  const isFolder = !!(it.submenuPath || it.submenuItems);
+  if (isFolder) {
+    const arrow = document.createElement('span');
+    arrow.className = 'cb-start-arrow';
+    arrow.textContent = '▸';
+    row.appendChild(arrow);
+    // Hover to open — gated by the shared "triangle trick" safe zone so
+    // a diagonal cursor heading for an open flyout doesn't yank away
+    // when it passes over a sibling row.
+    row.addEventListener('pointerenter', (e) => {
+      safeOpen(e.clientX, e.clientY, () => showSubmenu(row, it, { x: e.clientX, y: e.clientY }));
+    });
+    row.addEventListener('pointerleave', cancelPending);
+  } else {
+    // Hovering a leaf dismisses any submenu open at THIS depth or
+    // deeper — but respect the triangle safe zone so passing over a
+    // leaf en route to the open flyout doesn't dismiss it.
+    row.addEventListener('pointerenter', (e) => {
+      safeOpen(e.clientX, e.clientY, () => removeSubmenusBelowRow(row));
+    });
+    row.addEventListener('pointerleave', cancelPending);
+  }
+  row.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    cancelPending();
+    if (it.activate) {
+      closeMenu();
+      it.activate();
+    } else if (isFolder) {
+      showSubmenu(row, it, { x: e.clientX, y: e.clientY });
+    }
+  });
+  return {
+    el: row,
+    kb: {
+      el: row,
+      label: it.label,
+      activate: () => {
+        if (it.activate) { closeMenu(); it.activate(); }
+        else if (isFolder) showSubmenu(row, it);
+      },
+      // ArrowRight on a folder opens its submenu while leaving the
+      // parent visible — the stack model below handles the nesting.
+      expand: isFolder ? () => showSubmenu(row, it) : null,
+    },
+  };
 }
+
+// Submenu stack — each pop-out flyout pushes here, deeper levels sit
+// on top. Drilling into a sub-sub menu keeps the parent visible; only
+// deeper levels get closed when a leaf in the parent is hovered or
+// ArrowLeft is pressed. Appended to document.body (NOT to the main
+// menu) because the main menu is `transform`ed for the slide
+// animation, which traps `position: fixed` children — submenus would
+// render inside the parent's clip rect otherwise.
+const submenuStack = [];
+
+// Depth of the menu/submenu that contains `row`. 0 if it lives in the
+// main menu; otherwise (stack index of its containing submenu) + 1.
+function depthOfRow(row) {
+  const containingSub = row.closest('.cb-start-submenu');
+  if (!containingSub) return 0;
+  const idx = submenuStack.findIndex(s => s.el === containingSub);
+  return idx + 1;
+}
+
+function removeSubmenusFromDepth(depth) {
+  while (submenuStack.length > depth) {
+    const { el, unregister } = submenuStack.pop();
+    unregister?.();
+    el.classList.remove('open');
+    el.classList.add('closing');
+    setTimeout(() => el.remove(), 140);
+  }
+  // No live submenu anywhere → safe-zone has nothing to guard.
+  if (submenuStack.length === 0) endSafeZone();
+}
+
+function removeSubmenusBelowRow(row) {
+  removeSubmenusFromDepth(depthOfRow(row));
+}
+
+function removeAllSubmenus() {
+  removeSubmenusFromDepth(0);
+}
+
 async function showSubmenu(parentRow, spec, cursor = null) {
-  removeSubmenu();
+  const depth = depthOfRow(parentRow);
+  // Close anything at this depth or deeper before opening a sibling.
+  removeSubmenusFromDepth(depth);
 
   const sub = document.createElement('div');
   sub.className = 'cb-start-submenu';
 
   let items;
   if (spec.submenuPath) {
-    items = await buildItems(spec.submenuPath);
+    items = await buildItems(spec.submenuPath, { openOnClick: spec.openOnClick });
   } else if (spec.submenuItems) {
     items = await spec.submenuItems();
   } else {
@@ -272,43 +315,25 @@ async function showSubmenu(parentRow, spec, cursor = null) {
 
   const subKbItems = [];
   for (const it of items) {
-    const row = document.createElement('div');
-    row.className = 'cb-start-item';
-    if (it.icon) {
-      const ico = document.createElement('span');
-      ico.className = 'cb-start-icon px-icon ' + it.icon;
-      row.appendChild(ico);
-    }
-    const label = document.createElement('span');
-    label.className = 'cb-start-label';
-    label.textContent = it.label;
-    row.appendChild(label);
-    row.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      closeMenu();
-      it.activate?.();
-    });
-    sub.appendChild(row);
-    subKbItems.push({
-      el: row,
-      label: it.label,
-      // Enter/click on a submenu item closes the whole start menu and
-      // runs the action — same as the pointerdown handler above.
-      activate: () => { closeMenu(); it.activate?.(); },
-    });
+    const { el, kb } = buildRow(it);
+    sub.appendChild(el);
+    if (kb) subKbItems.push(kb);
   }
   document.body.appendChild(sub);
-  activeSubmenu = sub;
-  // ArrowLeft collapses back to the parent menu; Escape on the submenu
-  // also closes just the submenu (parent's handler resumes via the
-  // pushHandler stack once this one unregisters).
-  activeSubmenuUnregister = wireContextMenuKeyboard(sub, subKbItems, removeSubmenu, { onLeft: removeSubmenu });
 
-  // Position to the right of the parent row, anchored to viewport.
+  // ArrowLeft / Escape close just this level (and anything deeper) —
+  // the parent menu's keyboard handler resumes via the pushHandler
+  // stack once this one unregisters.
+  const closeThis = () => removeSubmenusFromDepth(depth);
+  const unregister = wireContextMenuKeyboard(sub, subKbItems, closeThis, { onLeft: closeThis });
+  submenuStack.push({ el: sub, unregister });
+
+  // Position relative to the immediate parent container (main menu or
+  // the containing submenu) — nested submenus walk out to the right.
+  const containerEl = parentRow.closest('.cb-start-submenu') || menuEl;
   const parentRect = parentRow.getBoundingClientRect();
-  const menuRect = menuEl.getBoundingClientRect();
-  sub.style.left = menuRect.right + 'px';
+  const containerRect = containerEl.getBoundingClientRect();
+  sub.style.left = containerRect.right + 'px';
   sub.style.top  = parentRect.top + 'px';
   // Slide-in animation: add .open on next frame so the CSS transition
   // runs from the initial state. Also arm the triangle safe-zone using
@@ -316,12 +341,25 @@ async function showSubmenu(parentRow, spec, cursor = null) {
   requestAnimationFrame(() => {
     if (!sub.isConnected) return;
     sub.classList.add('open');
-    let side = 'right';
+    // Clamp against the WM working area (excludes the taskbar's strut)
+    // so a long flyout doesn't render under the dock. Horizontal: flip
+    // to the left of the parent if the right edge would overflow.
+    // Vertical: slide up to fit; if even that's too tall, pin to the
+    // working area's top.
+    const wa = workingArea();
     const subRect = sub.getBoundingClientRect();
-    if (subRect.right > window.innerWidth - 8) {
-      sub.style.left = Math.max(8, menuRect.left - subRect.width) + 'px';
+    let left = subRect.left;
+    let top  = subRect.top;
+    let side = 'right';
+    if (left + subRect.width > wa.right - 8) {
+      left = Math.max(wa.left + 8, containerRect.left - subRect.width);
       side = 'left';
     }
+    if (top + subRect.height > wa.bottom - 8) {
+      top = Math.max(wa.top + 8, wa.bottom - 8 - subRect.height);
+    }
+    sub.style.left = left + 'px';
+    sub.style.top  = top  + 'px';
     if (cursor) {
       beginSafeZone({ submenuEl: sub, cursorX: cursor.x, cursorY: cursor.y, side });
     }

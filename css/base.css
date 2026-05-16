@@ -46,21 +46,9 @@ h2 {
   color: rgb(var(--c-fg) / 0.45);
 }
 
-h1 {
-  position: fixed;
-  bottom: 20px;
-  right: 30px;
-  font-family: 'Kdam Thmor Pro', sans-serif;
-  font-size: 48px;
-  font-weight: 400;
-  letter-spacing: 0.02em;
-  line-height: 1;
-  text-align: right;
-  user-select: none;
-  z-index: 0;
-  margin: 0;
-  color: rgb(var(--c-accent) / 0.4);
-}
+/* The /dev/codebutler footer h1 lived here in the pre-taskbar layout.
+   It's been replaced by the Start menu's "eric@codebutler:~ $" banner
+   as the personal-branding surface. */
 
 /* Form controls — global defaults so every app gets the same look.
    Apps can override with their own classes when they need to. We use

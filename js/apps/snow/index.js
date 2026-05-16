@@ -17,8 +17,8 @@ import { getObstacleRects } from '../../desktop-obstacles.js';
 
 const OBSTACLE_SELECTORS = [
   'cb-window:not(.minimized)',
-  'cb-dock',
-  '#content > h1',
+  'cb-taskbar',
+  'cb-desktop-icon',
 ];
 
 const SPAWN_RATE = 70;             // flakes/sec

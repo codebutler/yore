@@ -57,7 +57,6 @@ document.querySelectorAll('.grid-highlight').forEach(el => {
 // watermark → windows
 document.fonts.ready.then(() => {
   document.getElementById('content').classList.add('fonts-loaded');
-  document.querySelectorAll('h1.fade-in').forEach(el => el.classList.add('visible'));
   setTimeout(() => {
     document.querySelectorAll('cb-window.fade-in').forEach(el => el.classList.add('visible'));
   }, 500);

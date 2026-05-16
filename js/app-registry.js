@@ -1,5 +1,5 @@
 // Single source of truth for everything launchable in the app — every
-// dock icon, every right-click toy, every wallpaper. Each entry's
+// Start menu entry, every desktop alias, every wallpaper. Each entry's
 // `module` is a thunk returning a dynamic import; modules cache after
 // first load so subsequent launches are a synchronous toggle.
 //
@@ -15,23 +15,17 @@
 // Optional fields:
 //   icon        — Pixelarticon class hint (e.g. 'px-user'). Falls back to
 //                 a generic mini-window glyph in the renderer.
-//   eager       — true if the module must mount at boot (shells with
-//                 windows that need to exist before user input).
-//   dock        — { label, order } legacy hint for the old vertical dock.
-//                 Will be removed when js/dock.js is deleted; until then
-//                 it keeps the existing top-right dock populated.
-//   inMenu      — false to hide from the legacy desktop right-click menu
-//                 (used by shells that already had dock icons).
+//   eager       — true if the module must mount at boot (apps with windows
+//                 that need to exist before user input — currently the
+//                 portfolio shells + Tamagotchi).
 
 export const APPS = {
-  // ── Shell apps (eager, in dock, hidden from right-click menu) ───────
+  // ── Portfolio shell apps (eager — windows exist at boot) ────────────
   about: {
     label: 'About',
     kind: 'app',
     icon: 'px-user',
     eager: true,
-    dock: { label: 'ABOUT', order: 0 },
-    inMenu: false,
     module: () => import('./apps/about/index.js'),
     show:      (m) => m.showAbout(),
     hide:      (m) => m.hideAbout(),
@@ -43,8 +37,6 @@ export const APPS = {
     kind: 'app',
     icon: 'px-briefcase',
     eager: true,
-    dock: { label: 'WORK', order: 1 },
-    inMenu: false,
     module: () => import('./apps/work/index.js'),
     show:      (m) => m.showWork(),
     hide:      (m) => m.hideWork(),
@@ -56,8 +48,6 @@ export const APPS = {
     kind: 'app',
     icon: 'px-folder',
     eager: true,
-    dock: { label: 'PROJECTS', order: 2 },
-    inMenu: false,
     module: () => import('./apps/projects/index.js'),
     show:      (m) => m.showProjects(),
     hide:      (m) => m.hideProjects(),
@@ -69,8 +59,6 @@ export const APPS = {
     kind: 'app',
     icon: 'px-clock',
     eager: true,
-    dock: { label: 'TIMELINE', order: 3 },
-    inMenu: false,
     module: () => import('./apps/timeline/index.js'),
     show:      (m) => m.showTimeline(),
     hide:      (m) => m.hideTimeline(),
@@ -82,8 +70,6 @@ export const APPS = {
     kind: 'app',
     icon: 'px-mail',
     eager: true,
-    dock: { label: 'CONTACT', order: 4 },
-    inMenu: false,
     module: () => import('./apps/contact/index.js'),
     show:      (m) => m.showContact(),
     hide:      (m) => m.hideContact(),
@@ -174,15 +160,13 @@ export const APPS = {
     isVisible: (m) => m.isFinderVisible(),
   },
   tamagotchi: {
-    // Eager because the pet keeps ticking in the background — the window
-    // mounts at boot (minimized) so the dock icon exists for attention
-    // badges and so `bootTamagotchi()` can resume sim/alerts without
-    // needing the user to open the app first.
+    // Eager because the pet keeps ticking in the background — the
+    // window mounts at boot (minimized) so the tray icon registers and
+    // the sim/alerts can run without the user opening the app first.
     label: 'Tamagotchi',
     kind: 'app',
     icon: 'px-bug',
     eager: true,
-    dock: { label: 'TAMA', order: 5 },
     module: () => import('./apps/tamagotchi/index.js'),
     show:      (m) => m.showTamagotchi(),
     hide:      (m) => m.hideTamagotchi(),
@@ -480,28 +464,3 @@ export function iconFor(id) {
   return APPS[id]?.icon ?? null;
 }
 
-// ── Legacy dock + right-click menu helpers ────────────────────────────
-// Kept until js/dock.js + js/desktop-menu.js are deleted in the taskbar/
-// desktop swap. New code should not use these.
-
-export function dockEntries() {
-  const out = [];
-  for (const [id, entry] of Object.entries(APPS)) {
-    if (!entry.dock) continue;
-    out.push({
-      id,
-      title: entry.label,
-      label: entry.dock.label,
-      order: entry.dock.order ?? 0,
-      dockId: 'dock-' + id,
-    });
-  }
-  out.sort((a, b) => a.order - b.order);
-  return out;
-}
-
-export function menuEntries() {
-  return Object.entries(APPS)
-    .filter(([, e]) => e.inMenu !== false)
-    .map(([id, e]) => ({ id, label: e.label, kind: e.kind }));
-}

@@ -221,14 +221,20 @@ const STORIES = [
     },
   },
   {
-    id: 'dock',
-    title: 'Dock',
-    description: 'The dock at the bottom of the screen is a row of cb-dock-icons; each app gets one. Shown here are the icon states.',
+    id: 'taskbar',
+    title: 'Taskbar',
+    description: 'The bottom taskbar holds the Start button, one cb-task-button per open window, the system tray, and the clock. Shown here are the task-button states.',
     render(section) {
-      section.appendChild(story('Filled', '',
-        item((() => { const d = document.createElement('cb-dock-icon'); d.setAttribute('label', 'DEMO'); return d; })(), 'normal'),
-        item((() => { const d = document.createElement('cb-dock-icon'); d.setAttribute('label', 'EMPTY'); d.setAttribute('empty', ''); return d; })(), 'empty'),
-        item((() => { const d = document.createElement('cb-dock-icon'); d.setAttribute('label', 'MORPH'); d.setAttribute('morphing', ''); return d; })(), 'morphing'),
+      function mkBtn(label, cls) {
+        const b = document.createElement('cb-task-button');
+        b.setAttribute('label', label);
+        if (cls) b.classList.add(cls);
+        return b;
+      }
+      section.appendChild(story('States', '',
+        item(mkBtn('IDLE'), 'idle'),
+        item(mkBtn('OPEN', 'pressed'), 'pressed (visible + active)'),
+        item(mkBtn('MIN', 'min'), 'min (window minimized)'),
       ));
     },
   },

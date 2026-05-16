@@ -4,215 +4,219 @@
  * a scrollable wrap keeps the fixed 800x500 canvas usable inside a
  * smaller window. */
 
-.whiteboard-body {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  height: 100%;
-  min-width: 480px;
-  min-height: 360px;
-  background: rgb(var(--c-accent) / 0.04);
+@scope (cb-window[title="Whiteboard"]) {
+  .whiteboard-body {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    min-width: 480px;
+    min-height: 360px;
+    background: rgb(var(--c-accent) / 0.04);
+  }
+
+  .whiteboard-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 10px;
+    border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
+    background: rgb(var(--c-accent) / 0.06);
+    font-family: 'VT323', monospace;
+    font-size: 13px;
+    letter-spacing: 0.04em;
+    color: rgb(var(--c-fg) / 0.9);
+    flex: 0 0 auto;
+  }
+  .whiteboard-board-name { font-size: 14px; color: rgb(var(--c-fg) / 0.95); }
+  .whiteboard-members {
+    font-size: 11px;
+    color: rgb(var(--c-fg) / 0.55);
+    margin-left: auto;
+  }
+  .whiteboard-members-count { color: rgb(var(--c-accent) / 0.9); font-weight: 600; }
+  .whiteboard-switch {
+    font-family: 'VT323', monospace;
+    font-size: 11px;
+    padding: 2px 8px;
+    letter-spacing: 0.05em;
+  }
+
+  .whiteboard-main {
+    flex: 1 1 auto;
+    display: flex;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .whiteboard-toolbox {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 6px;
+    border-right: 1px solid rgb(var(--c-accent) / 0.3);
+    background: rgb(var(--c-accent) / 0.04);
+    width: 96px;
+    box-sizing: border-box;
+    overflow-y: auto;
+  }
+
+  /* Tools — 2-column grid of square icon buttons. */
+  .whiteboard-tools {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 2px;
+  }
+  .whiteboard-tool {
+    font-family: 'VT323', monospace;
+    font-size: 11px;
+    padding: 0;
+    width: 100%;
+    aspect-ratio: 1;
+    border: 1px solid rgb(var(--c-accent) / 0.3);
+    background: var(--bg-button);
+    color: rgb(var(--c-fg) / 0.8);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .whiteboard-tool svg {
+    width: 16px;
+    height: 16px;
+    fill: currentColor;
+  }
+  .whiteboard-tool:hover  { background: rgb(var(--c-accent) / 0.1); }
+  .whiteboard-tool.is-active {
+    background: rgb(var(--c-accent) / 0.22);
+    color: rgb(var(--c-fg) / 1);
+    border-color: rgb(var(--c-accent) / 0.6);
+  }
+
+  .whiteboard-sizes {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 2px;
+    padding-top: 4px;
+    border-top: 1px solid rgb(var(--c-accent) / 0.2);
+  }
+  .whiteboard-size {
+    font-family: 'VT323', monospace;
+    font-size: 10px;
+    padding: 4px 0;
+    border: 1px solid rgb(var(--c-accent) / 0.3);
+    background: var(--bg-button);
+    color: rgb(var(--c-fg) / 0.8);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .whiteboard-size span {
+    display: inline-block;
+    border-radius: 50%;
+    background: rgb(var(--c-fg) / 0.85);
+  }
+  .whiteboard-size.is-active {
+    background: rgb(var(--c-accent) / 0.22);
+    border-color: rgb(var(--c-accent) / 0.6);
+  }
+
+  .whiteboard-current {
+    padding: 4px 0;
+    display: flex;
+    justify-content: center;
+  }
+  .whiteboard-swatch {
+    width: 32px;
+    height: 32px;
+    border: 1px solid rgb(var(--c-accent) / 0.55);
+    background: #000000;
+  }
+
+  .whiteboard-palette {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 1px;
+    padding-top: 4px;
+    border-top: 1px solid rgb(var(--c-accent) / 0.2);
+  }
+  .whiteboard-palette button {
+    width: 100%;
+    aspect-ratio: 1;
+    padding: 0;
+    border: 1px solid rgb(0 0 0 / 0.25);
+    cursor: pointer;
+  }
+
+  .whiteboard-clear {
+    margin-top: 4px;
+    font-family: 'VT323', monospace;
+    font-size: 11px;
+    padding: 3px 0;
+  }
+
+  /* Canvas region — the canvas is a fixed 800×500 bitmap; the wrap is
+     scrollable so the canvas can exceed the window box. A sized inner
+     element gives the absolutely-positioned canvases something to scroll
+     inside. */
+  .whiteboard-canvas-wrap {
+    flex: 1 1 auto;
+    position: relative;
+    overflow: auto;
+    background:
+      repeating-conic-gradient(
+        rgb(var(--c-accent) / 0.04) 0 25%, transparent 0 50%
+      ) 0 0 / 16px 16px;
+  }
+  .whiteboard-canvas-wrap::before {
+    content: '';
+    display: block;
+    width: 800px;
+    height: 500px;
+  }
+  .whiteboard-canvas {
+    display: block;
+    position: absolute;
+    top: 0;
+    left: 0;
+    /* Render at intrinsic 800×500 — no stretching. The wrap scrolls if the
+       window is smaller. */
+    width: 800px;
+    height: 500px;
+    background: white;
+    image-rendering: pixelated;
+    touch-action: none;
+  }
+  .whiteboard-canvas-preview {
+    background: transparent;
+    /* Preview is stacked on top of base — it catches pointer events so
+       the pencil and shape preview both originate from the same element. */
+    z-index: 2;
+  }
+  .whiteboard-canvas-cursors {
+    background: transparent;
+    z-index: 3;
+    /* Cursors must NOT swallow pointer events — drawing happens on the
+       preview layer underneath. */
+    pointer-events: none;
+  }
+
+  .whiteboard-status {
+    flex: 0 0 auto;
+    padding: 2px 10px;
+    font-family: 'VT323', monospace;
+    font-size: 12px;
+    color: rgb(var(--c-fg) / 0.55);
+    border-top: 1px solid rgb(var(--c-accent) / 0.2);
+    background: rgb(var(--c-accent) / 0.04);
+  }
 }
 
-.whiteboard-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 10px;
-  border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
-  background: rgb(var(--c-accent) / 0.06);
-  font-family: 'VT323', monospace;
-  font-size: 13px;
-  letter-spacing: 0.04em;
-  color: rgb(var(--c-fg) / 0.9);
-  flex: 0 0 auto;
-}
-.whiteboard-board-name { font-size: 14px; color: rgb(var(--c-fg) / 0.95); }
-.whiteboard-members {
-  font-size: 11px;
-  color: rgb(var(--c-fg) / 0.55);
-  margin-left: auto;
-}
-.whiteboard-members-count { color: rgb(var(--c-accent) / 0.9); font-weight: 600; }
-.whiteboard-switch {
-  font-family: 'VT323', monospace;
-  font-size: 11px;
-  padding: 2px 8px;
-  letter-spacing: 0.05em;
-}
-
-.whiteboard-main {
-  flex: 1 1 auto;
-  display: flex;
-  min-height: 0;
-  overflow: hidden;
-}
-
-.whiteboard-toolbox {
-  flex: 0 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 6px;
-  border-right: 1px solid rgb(var(--c-accent) / 0.3);
-  background: rgb(var(--c-accent) / 0.04);
-  width: 96px;
-  box-sizing: border-box;
-  overflow-y: auto;
-}
-
-/* Tools — 2-column grid of square icon buttons. */
-.whiteboard-tools {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 2px;
-}
-.whiteboard-tool {
-  font-family: 'VT323', monospace;
-  font-size: 11px;
-  padding: 0;
-  width: 100%;
-  aspect-ratio: 1;
-  border: 1px solid rgb(var(--c-accent) / 0.3);
-  background: var(--bg-button);
-  color: rgb(var(--c-fg) / 0.8);
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-.whiteboard-tool svg {
-  width: 16px;
-  height: 16px;
-  fill: currentColor;
-}
-.whiteboard-tool:hover  { background: rgb(var(--c-accent) / 0.1); }
-.whiteboard-tool.is-active {
-  background: rgb(var(--c-accent) / 0.22);
-  color: rgb(var(--c-fg) / 1);
-  border-color: rgb(var(--c-accent) / 0.6);
-}
-
-.whiteboard-sizes {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 2px;
-  padding-top: 4px;
-  border-top: 1px solid rgb(var(--c-accent) / 0.2);
-}
-.whiteboard-size {
-  font-family: 'VT323', monospace;
-  font-size: 10px;
-  padding: 4px 0;
-  border: 1px solid rgb(var(--c-accent) / 0.3);
-  background: var(--bg-button);
-  color: rgb(var(--c-fg) / 0.8);
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-.whiteboard-size span {
-  display: inline-block;
-  border-radius: 50%;
-  background: rgb(var(--c-fg) / 0.85);
-}
-.whiteboard-size.is-active {
-  background: rgb(var(--c-accent) / 0.22);
-  border-color: rgb(var(--c-accent) / 0.6);
-}
-
-.whiteboard-current {
-  padding: 4px 0;
-  display: flex;
-  justify-content: center;
-}
-.whiteboard-swatch {
-  width: 32px;
-  height: 32px;
-  border: 1px solid rgb(var(--c-accent) / 0.55);
-  background: #000000;
-}
-
-.whiteboard-palette {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 1px;
-  padding-top: 4px;
-  border-top: 1px solid rgb(var(--c-accent) / 0.2);
-}
-.whiteboard-palette button {
-  width: 100%;
-  aspect-ratio: 1;
-  padding: 0;
-  border: 1px solid rgb(0 0 0 / 0.25);
-  cursor: pointer;
-}
-
-.whiteboard-clear {
-  margin-top: 4px;
-  font-family: 'VT323', monospace;
-  font-size: 11px;
-  padding: 3px 0;
-}
-
-/* Canvas region — the canvas is a fixed 800×500 bitmap; the wrap is
-   scrollable so the canvas can exceed the window box. A sized inner
-   element gives the absolutely-positioned canvases something to scroll
-   inside. */
-.whiteboard-canvas-wrap {
-  flex: 1 1 auto;
-  position: relative;
-  overflow: auto;
-  background:
-    repeating-conic-gradient(
-      rgb(var(--c-accent) / 0.04) 0 25%, transparent 0 50%
-    ) 0 0 / 16px 16px;
-}
-.whiteboard-canvas-wrap::before {
-  content: '';
-  display: block;
-  width: 800px;
-  height: 500px;
-}
-.whiteboard-canvas {
-  display: block;
-  position: absolute;
-  top: 0;
-  left: 0;
-  /* Render at intrinsic 800×500 — no stretching. The wrap scrolls if the
-     window is smaller. */
-  width: 800px;
-  height: 500px;
-  background: white;
-  image-rendering: pixelated;
-  touch-action: none;
-}
-.whiteboard-canvas-preview {
-  background: transparent;
-  /* Preview is stacked on top of base — it catches pointer events so
-     the pencil and shape preview both originate from the same element. */
-  z-index: 2;
-}
-.whiteboard-canvas-cursors {
-  background: transparent;
-  z-index: 3;
-  /* Cursors must NOT swallow pointer events — drawing happens on the
-     preview layer underneath. */
-  pointer-events: none;
-}
-
-.whiteboard-status {
-  flex: 0 0 auto;
-  padding: 2px 10px;
-  font-family: 'VT323', monospace;
-  font-size: 12px;
-  color: rgb(var(--c-fg) / 0.55);
-  border-top: 1px solid rgb(var(--c-accent) / 0.2);
-  background: rgb(var(--c-accent) / 0.04);
-}
-
-/* Switch dialog (modal-ish, no backdrop) */
+/* The Switch dialog is position: fixed and appended to <body> (not the
+   Whiteboard window), so it can't be inside an @scope (cb-window…) block
+   and still match. Keep it global — the whiteboard-* prefix is unique. */
 .whiteboard-switch-dialog {
   position: fixed;
   top: 30%;

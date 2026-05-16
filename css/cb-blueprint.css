@@ -1,216 +1,223 @@
 /* Blueprint — Storybook-style catalog of every UI primitive in the
    desktop. Two-pane layout inside one cb-window: a sticky sidebar with
    category anchors on the left, scrolling content with stacked
-   sections on the right. */
+   sections on the right.
 
-.cb-bp {
-  display: flex;
-  flex-direction: row;
-  font-family: 'VT323', monospace;
-  font-size: 14px;
-  color: rgb(var(--c-fg) / 0.9);
-  min-width: 700px;
-  /* Cap the height so the inner main pane overflows and becomes a real
-     scroll container. Without this, cb-window grows to fit all 14
-     sections (~5000 px tall) and .cb-bp-main has nothing to overflow
-     against — which also breaks scrollIntoView on the sidebar nav
-     since there's no scroll axis for the section to land on. */
-  height: clamp(360px, 70vh, 680px);
-}
+   Only the Blueprint chrome (cb-bp-*) is scoped here. Blueprint's demo
+   cells deliberately render OTHER apps' components (.player-btn,
+   .cb-aim-actionbtn, etc.); those styles intentionally stay global so
+   the catalog can show them. */
 
-.cb-bp-nav {
-  flex: 0 0 auto;
-  width: 140px;
-  border-right: 1px solid rgb(var(--c-accent) / 0.25);
-  padding: 8px 0;
-  background: rgb(var(--c-accent) / 0.04);
-  overflow-y: auto;
-  min-height: 0;
-}
-.cb-bp-nav button {
-  display: block;
-  width: 100%;
-  text-align: left;
-  padding: 4px 12px;
-  background: transparent;
-  border: none;
-  font: inherit;
-  color: rgb(var(--c-fg) / 0.75);
-  letter-spacing: 0.04em;
-  cursor: pointer;
-}
-.cb-bp-nav button:hover {
-  background: rgb(var(--c-accent) / 0.1);
-  color: rgb(var(--c-fg) / 1);
-}
-.cb-bp-nav button.is-active {
-  background: rgb(var(--c-accent) / 0.18);
-  color: rgb(var(--c-fg) / 1);
-  border-left: 2px solid rgb(var(--c-accent) / 0.7);
-  padding-left: 10px;
-}
+@scope (cb-window[title="Blueprint"]) {
+  .cb-bp {
+    display: flex;
+    flex-direction: row;
+    font-family: 'VT323', monospace;
+    font-size: 14px;
+    color: rgb(var(--c-fg) / 0.9);
+    min-width: 700px;
+    /* Cap the height so the inner main pane overflows and becomes a real
+       scroll container. Without this, cb-window grows to fit all 14
+       sections (~5000 px tall) and .cb-bp-main has nothing to overflow
+       against — which also breaks scrollIntoView on the sidebar nav
+       since there's no scroll axis for the section to land on. */
+    height: clamp(360px, 70vh, 680px);
+  }
 
-.cb-bp-main {
-  flex: 1 1 auto;
-  overflow-y: auto;
-  padding: 16px 22px 60px;
-  min-width: 0;
-  /* min-height: 0 is required for a flex child to overflow + scroll. */
-  min-height: 0;
-}
+  .cb-bp-nav {
+    flex: 0 0 auto;
+    width: 140px;
+    border-right: 1px solid rgb(var(--c-accent) / 0.25);
+    padding: 8px 0;
+    background: rgb(var(--c-accent) / 0.04);
+    overflow-y: auto;
+    min-height: 0;
+  }
+  .cb-bp-nav button {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 4px 12px;
+    background: transparent;
+    border: none;
+    font: inherit;
+    color: rgb(var(--c-fg) / 0.75);
+    letter-spacing: 0.04em;
+    cursor: pointer;
+  }
+  .cb-bp-nav button:hover {
+    background: rgb(var(--c-accent) / 0.1);
+    color: rgb(var(--c-fg) / 1);
+  }
+  .cb-bp-nav button.is-active {
+    background: rgb(var(--c-accent) / 0.18);
+    color: rgb(var(--c-fg) / 1);
+    border-left: 2px solid rgb(var(--c-accent) / 0.7);
+    padding-left: 10px;
+  }
 
-.cb-bp-section {
-  margin: 0 0 28px;
-  scroll-margin-top: 8px;
-}
-.cb-bp-section > h2 {
-  font-family: 'Workbench', 'VT323', monospace;
-  font-size: 22px;
-  letter-spacing: 0.04em;
-  margin: 0 0 4px;
-  color: rgb(var(--c-fg) / 1);
-  border-top: 1px dashed rgb(var(--c-accent) / 0.3);
-  padding-top: 14px;
-}
-.cb-bp-section:first-child > h2 { border-top: none; padding-top: 0; }
-.cb-bp-section-desc {
-  font-family: 'Cairo', 'Geist Mono', sans-serif;
-  font-size: 12px;
-  line-height: 1.45;
-  color: rgb(var(--c-fg) / 0.55);
-  margin: 0 0 12px;
-  max-width: 60ch;
-}
+  .cb-bp-main {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: 16px 22px 60px;
+    min-width: 0;
+    /* min-height: 0 is required for a flex child to overflow + scroll. */
+    min-height: 0;
+  }
 
-/* Each story = one variant of a primitive. Title above, optional
-   description, then the demo area with the live example(s). */
-.cb-bp-story {
-  margin: 12px 0 16px;
-  padding: 10px 12px;
-  border: 1px dashed rgb(var(--c-accent) / 0.22);
-  background: rgb(var(--c-accent) / 0.03);
-}
-.cb-bp-story-title {
-  font-family: 'Workbench', 'VT323', monospace;
-  font-size: 13px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: rgb(var(--c-fg) / 0.55);
-  margin: 0 0 4px;
-}
-.cb-bp-story-desc {
-  font-family: 'Cairo', 'Geist Mono', sans-serif;
-  font-size: 11px;
-  line-height: 1.4;
-  color: rgb(var(--c-fg) / 0.55);
-  margin: 0 0 8px;
-}
-.cb-bp-story-demo {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 14px;
-  padding: 8px;
-  background: var(--bg-window);
-  border: 1px solid rgb(var(--c-accent) / 0.18);
-  min-height: 32px;
-  /* Backstop: scope any position:absolute descendants (file-tile-img,
-     cb-close/cb-collapse, etc.) to the demo cell so they don't leak
-     up to the cb-window. */
-  position: relative;
-}
-.cb-bp-story-demo--col {
-  flex-direction: column;
-  align-items: flex-start;
-}
-.cb-bp-story-demo--block {
-  display: block;
-}
+  .cb-bp-section {
+    margin: 0 0 28px;
+    scroll-margin-top: 8px;
+  }
+  .cb-bp-section > h2 {
+    font-family: 'Workbench', 'VT323', monospace;
+    font-size: 22px;
+    letter-spacing: 0.04em;
+    margin: 0 0 4px;
+    color: rgb(var(--c-fg) / 1);
+    border-top: 1px dashed rgb(var(--c-accent) / 0.3);
+    padding-top: 14px;
+  }
+  .cb-bp-section:first-child > h2 { border-top: none; padding-top: 0; }
+  .cb-bp-section-desc {
+    font-family: 'Cairo', 'Geist Mono', sans-serif;
+    font-size: 12px;
+    line-height: 1.45;
+    color: rgb(var(--c-fg) / 0.55);
+    margin: 0 0 12px;
+    max-width: 60ch;
+  }
 
-/* Each item inside a demo can optionally carry a tiny caption. */
-.cb-bp-item {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  font-family: 'Cairo', monospace;
-  font-size: 10px;
-  color: rgb(var(--c-fg) / 0.5);
-  letter-spacing: 0.02em;
-  max-width: 120px;
-  text-align: center;
-}
-.cb-bp-item > .cb-bp-item-label {
-  word-break: break-word;
-  line-height: 1.2;
-}
+  /* Each story = one variant of a primitive. Title above, optional
+     description, then the demo area with the live example(s). */
+  .cb-bp-story {
+    margin: 12px 0 16px;
+    padding: 10px 12px;
+    border: 1px dashed rgb(var(--c-accent) / 0.22);
+    background: rgb(var(--c-accent) / 0.03);
+  }
+  .cb-bp-story-title {
+    font-family: 'Workbench', 'VT323', monospace;
+    font-size: 13px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: rgb(var(--c-fg) / 0.55);
+    margin: 0 0 4px;
+  }
+  .cb-bp-story-desc {
+    font-family: 'Cairo', 'Geist Mono', sans-serif;
+    font-size: 11px;
+    line-height: 1.4;
+    color: rgb(var(--c-fg) / 0.55);
+    margin: 0 0 8px;
+  }
+  .cb-bp-story-demo {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    padding: 8px;
+    background: var(--bg-window);
+    border: 1px solid rgb(var(--c-accent) / 0.18);
+    min-height: 32px;
+    /* Backstop: scope any position:absolute descendants (file-tile-img,
+       cb-close/cb-collapse, etc.) to the demo cell so they don't leak
+       up to the cb-window. */
+    position: relative;
+  }
+  .cb-bp-story-demo--col {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .cb-bp-story-demo--block {
+    display: block;
+  }
 
-/* Icon catalog grid: many small cells of icon + label. */
-.cb-bp-icon-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(86px, 1fr));
-  gap: 6px 8px;
-  width: 100%;
-}
-.cb-bp-icon-cell {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 8px 4px;
-  font-family: 'Cairo', monospace;
-  font-size: 10px;
-  color: rgb(var(--c-fg) / 0.55);
-  border: 1px solid rgb(var(--c-accent) / 0.12);
-  background: rgb(var(--c-accent) / 0.04);
-  text-align: center;
-  /* Scope cb-icon's inner file-tile-img (position: absolute, 32×32)
-     so it doesn't escape to the cb-window. */
-  position: relative;
-}
-.cb-bp-icon-cell > .px-icon,
-.cb-bp-icon-cell > .px-mask {
-  font-size: 22px;
-  width: 22px;
-  height: 22px;
-  color: rgb(var(--c-fg) / 0.9);
-  flex: 0 0 auto;
-}
-/* cb-icon: turn the custom-element host into a positioned 32×32 box so
-   its absolutely-positioned inner svg/span (with .file-tile-img) lays
-   itself out inside the cell rather than against the window. */
-.cb-bp-icon-cell cb-icon {
-  display: inline-block;
-  position: relative;
-  width: 32px;
-  height: 32px;
-  flex: 0 0 auto;
-  color: rgb(var(--c-fg) / 0.9);
-}
-.cb-bp-icon-name {
-  word-break: break-all;
-  line-height: 1.1;
-}
+  /* Each item inside a demo can optionally carry a tiny caption. */
+  .cb-bp-item {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    font-family: 'Cairo', monospace;
+    font-size: 10px;
+    color: rgb(var(--c-fg) / 0.5);
+    letter-spacing: 0.02em;
+    max-width: 120px;
+    text-align: center;
+  }
+  .cb-bp-item > .cb-bp-item-label {
+    word-break: break-word;
+    line-height: 1.2;
+  }
 
-/* Code-ish inline span used to label class names in stories. */
-.cb-bp-kbd {
-  font-family: 'Share Tech Mono', monospace;
-  font-size: 11px;
-  padding: 1px 4px;
-  background: rgb(var(--c-accent) / 0.1);
-  color: rgb(var(--c-fg) / 0.8);
-  border: 1px solid rgb(var(--c-accent) / 0.2);
-  white-space: nowrap;
-}
+  /* Icon catalog grid: many small cells of icon + label. */
+  .cb-bp-icon-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(86px, 1fr));
+    gap: 6px 8px;
+    width: 100%;
+  }
+  .cb-bp-icon-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 8px 4px;
+    font-family: 'Cairo', monospace;
+    font-size: 10px;
+    color: rgb(var(--c-fg) / 0.55);
+    border: 1px solid rgb(var(--c-accent) / 0.12);
+    background: rgb(var(--c-accent) / 0.04);
+    text-align: center;
+    /* Scope cb-icon's inner file-tile-img (position: absolute, 32×32)
+       so it doesn't escape to the cb-window. */
+    position: relative;
+  }
+  .cb-bp-icon-cell > .px-icon,
+  .cb-bp-icon-cell > .px-mask {
+    font-size: 22px;
+    width: 22px;
+    height: 22px;
+    color: rgb(var(--c-fg) / 0.9);
+    flex: 0 0 auto;
+  }
+  /* cb-icon: turn the custom-element host into a positioned 32×32 box so
+     its absolutely-positioned inner svg/span (with .file-tile-img) lays
+     itself out inside the cell rather than against the window. */
+  .cb-bp-icon-cell cb-icon {
+    display: inline-block;
+    position: relative;
+    width: 32px;
+    height: 32px;
+    flex: 0 0 auto;
+    color: rgb(var(--c-fg) / 0.9);
+  }
+  .cb-bp-icon-name {
+    word-break: break-all;
+    line-height: 1.1;
+  }
 
-/* Sample-content placeholders inside live cb-toolbar / cb-statusbar /
-   cb-body previews so the demo has something to wrap around. */
-.cb-bp-fake-body {
-  width: 240px;
-  height: 80px;
-  padding: 8px;
-  background: rgb(var(--c-accent) / 0.04);
-  border: 1px dashed rgb(var(--c-accent) / 0.2);
-  font-size: 11px;
-  color: rgb(var(--c-fg) / 0.45);
+  /* Code-ish inline span used to label class names in stories. */
+  .cb-bp-kbd {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px;
+    padding: 1px 4px;
+    background: rgb(var(--c-accent) / 0.1);
+    color: rgb(var(--c-fg) / 0.8);
+    border: 1px solid rgb(var(--c-accent) / 0.2);
+    white-space: nowrap;
+  }
+
+  /* Sample-content placeholders inside live cb-toolbar / cb-statusbar /
+     cb-body previews so the demo has something to wrap around. */
+  .cb-bp-fake-body {
+    width: 240px;
+    height: 80px;
+    padding: 8px;
+    background: rgb(var(--c-accent) / 0.04);
+    border: 1px dashed rgb(var(--c-accent) / 0.2);
+    font-size: 11px;
+    color: rgb(var(--c-fg) / 0.45);
+  }
 }

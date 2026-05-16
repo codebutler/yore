@@ -1,239 +1,245 @@
-.timeline {
-  position: relative;
-  margin-top: 16px;
-  padding-left: 70px;
-  text-align: left;
-}
-.timeline::before {
-  content: '';
-  position: absolute;
-  left: 50px;
-  top: 0;
-  bottom: 0;
-  width: 1px;
-  background: rgb(var(--c-accent) / 0.2);
-  transition: opacity 0.8s ease;
-}
-.timeline-group {
-  position: relative;
-  margin-bottom: 16px;
-  transition: max-height 0.35s ease, opacity 0.3s ease, margin-bottom 0.3s ease;
-  overflow: clip;
-  overflow-clip-margin: 80px;
-  max-height: 2000px;
-}
-.timeline-group.filtered {
-  max-height: 0;
-  opacity: 0;
-  margin-bottom: 0;
-  pointer-events: none;
-  overflow-clip-margin: 0;
-}
-.timeline-group.all-hidden .timeline-year {
-  display: none;
-}
-.timeline-item {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 14px 20px;
-  margin: 0;
-  border-radius: 0;
-  text-decoration: none;
-  border: 1px solid transparent;
-  max-height: 400px;
-  overflow: clip;
-  overflow-clip-margin: 40px;
-  transition: opacity 0.5s ease, transform 0.5s ease, background 0.2s ease, border-color 0.2s ease, max-height 0.3s ease, padding 0.3s ease;
-}
-.timeline-item::before {
-  content: '';
-  position: absolute;
-  left: -22px;
-  top: 34px;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: rgb(var(--c-accent) / 0.5);
-}
-.timeline-item.post::before {
-  top: 14px;
-}
-.timeline-year {
-  font-family: 'Workbench', monospace;
-  font-size: 16px;
-  letter-spacing: 0.05em;
-  position: absolute;
-  left: -70px;
-  top: 16px;
-  color: rgb(var(--c-fg) / 0.55);
-}
+/* All rules scoped to the Timeline window so generic class names like
+   .card-icon / .card-title don't bleed into other apps (e.g. cb-cards.css's
+   playing-card .card class). :not([group]) excludes the player's separate
+   "Timeline" panel, which shares the title attribute. */
+@scope (cb-window[title="Timeline"]:not([group])) {
+  .timeline {
+    position: relative;
+    margin-top: 16px;
+    padding-left: 70px;
+    text-align: left;
+  }
+  .timeline::before {
+    content: '';
+    position: absolute;
+    left: 50px;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: rgb(var(--c-accent) / 0.2);
+    transition: opacity 0.8s ease;
+  }
+  .timeline-group {
+    position: relative;
+    margin-bottom: 16px;
+    transition: max-height 0.35s ease, opacity 0.3s ease, margin-bottom 0.3s ease;
+    overflow: clip;
+    overflow-clip-margin: 80px;
+    max-height: 2000px;
+  }
+  .timeline-group.filtered {
+    max-height: 0;
+    opacity: 0;
+    margin-bottom: 0;
+    pointer-events: none;
+    overflow-clip-margin: 0;
+  }
+  .timeline-group.all-hidden .timeline-year {
+    display: none;
+  }
+  .timeline-item {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 20px;
+    margin: 0;
+    border-radius: 0;
+    text-decoration: none;
+    border: 1px solid transparent;
+    max-height: 400px;
+    overflow: clip;
+    overflow-clip-margin: 40px;
+    transition: opacity 0.5s ease, transform 0.5s ease, background 0.2s ease, border-color 0.2s ease, max-height 0.3s ease, padding 0.3s ease;
+  }
+  .timeline-item::before {
+    content: '';
+    position: absolute;
+    left: -22px;
+    top: 34px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: rgb(var(--c-accent) / 0.5);
+  }
+  .timeline-item.post::before {
+    top: 14px;
+  }
+  .timeline-year {
+    font-family: 'Workbench', monospace;
+    font-size: 16px;
+    letter-spacing: 0.05em;
+    position: absolute;
+    left: -70px;
+    top: 16px;
+    color: rgb(var(--c-fg) / 0.55);
+  }
 
-.timeline-body {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
+  .timeline-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
 
-.card-header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.card-icon {
-  width: 40px;
-  height: 40px;
-  border-radius: 6px;
-  flex-shrink: 0;
-  image-rendering: pixelated;
-}
-.card-icon.mono {
-  filter: url(../img/filters.svg#blueprint-light);
-}
-.card-icon.lit {
-  filter: url(../img/filters.svg#lighten);
-}
-.card-title {
-  font-family: 'Cairo', sans-serif;
-  font-size: 18px;
-  font-weight: 600;
-  color: rgb(30 50 110 / 0.7);
-}
-.card-desc {
-  font-family: 'Cairo', sans-serif;
-  font-size: 16px;
-  font-weight: 400;
-  line-height: 22px;
-  color: rgb(var(--c-fg) / 0.45);
-}
-.card-tags {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-.card-tag {
-  font-family: 'Cairo', sans-serif;
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  padding: 2px 8px;
-  border: 1px solid rgb(var(--c-accent) / 0.25);
-  border-radius: 2px;
-  display: inline-block;
-  color: rgb(var(--c-accent) / 0.5);
-  background: rgb(var(--c-accent) / 0.05);
-}
-.card:hover { background: rgb(var(--c-accent) / 0.05); }
-
-/* Hidden-by-default items, revealed via toggle - animated */
-.timeline-item.hidden-by-default,
-.timeline-item.post.hidden-by-default {
-  max-height: 0;
-  min-height: 0;
-  opacity: 0;
-  overflow: clip;
-  overflow-clip-margin: 0;
-  padding-top: 0;
-  padding-bottom: 0;
-  margin: 0;
-  border: 0;
-  transition: max-height 0.4s ease, opacity 0.3s ease, padding 0.4s ease;
-}
-.timeline.show-all .timeline-item.hidden-by-default {
-  max-height: 240px;
-  opacity: 1;
-  padding-top: 16px;
-  padding-bottom: 16px;
-}
-.show-more-row {
-  display: flex;
-  justify-content: center;
-  padding: 4px 0;
-  margin: 0;
-  font-family: 'Cairo', sans-serif;
-  font-size: 13px;
-  cursor: pointer;
-  letter-spacing: 0.05em;
-  color: rgb(var(--c-accent) / 0.5);
-}
-.show-more-row:hover { color: rgb(var(--c-accent) / 0.8); }
-
-/* Blog posts: smaller, less prominent */
-.timeline-item.post {
-  padding: 6px 20px;
-}
-.timeline-item.post .card-title {
-  font-size: 14px;
-  font-weight: 500;
-}
-.timeline-item.post .card-header { gap: 8px; }
-.timeline-item.post .card-icon { width: 20px; height: 20px; border-radius: 3px; }
-.timeline-item.post .card-desc { display: none; }
-.timeline-item.post .card-tag {
-  font-size: 10px;
-  padding: 1px 6px;
-}
-.timeline-item.post .timeline-body {
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.timeline-item.filtered {
-  max-height: 0;
-  opacity: 0;
-  overflow: clip;
-  overflow-clip-margin: 0;
-  padding-top: 0;
-  padding-bottom: 0;
-  margin: 0;
-  pointer-events: none;
-  transition: max-height 0.3s ease, opacity 0.25s ease, padding 0.3s ease, margin 0.3s ease;
-}
-.timeline-item.filtered::before { display: none; }
-
-.card-illustration {
-  width: 120px;
-  height: 120px;
-  object-fit: contain;
-  flex-shrink: 0;
-  filter: url(../img/filters.svg#blueprint-light);
-}
-.card-with-illustration {
-  flex-direction: row;
-  align-items: center;
-}
-.card-with-illustration .timeline-body {
-  flex: 1;
-}
-.card-revisit {
-  font-family: 'Cairo', sans-serif;
-  font-size: 12px;
-  font-style: italic;
-  color: rgb(var(--c-fg) / 0.35);
-}
-
-/* Dark-mode tweaks: pure-color rules already flip via the --c-* tokens
-   in tokens.css. Only rules whose dark contrast needs different alphas
-   or different filter URLs land here. */
-@media (prefers-color-scheme: dark) {
-  .timeline::before        { background: rgb(var(--c-accent) / 0.25); }
-  .timeline-item::before   { background: rgb(var(--c-accent) / 0.65); }
-  .timeline-year           { color: rgb(var(--c-fg) / 0.85); }
-  .card-icon.mono          { filter: url(../img/filters.svg#blueprint-dark); }
-  .card-illustration       { filter: url(../img/filters.svg#blueprint-dark); }
-  .card-title              { color: rgb(var(--c-fg) / 0.95); }
-  .card-desc               { color: rgb(var(--c-fg) / 0.95); }
+  .card-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .card-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 6px;
+    flex-shrink: 0;
+    image-rendering: pixelated;
+  }
+  .card-icon.mono {
+    filter: url(../img/filters.svg#blueprint-light);
+  }
+  .card-icon.lit {
+    filter: url(../img/filters.svg#lighten);
+  }
+  .card-title {
+    font-family: 'Cairo', sans-serif;
+    font-size: 18px;
+    font-weight: 600;
+    color: rgb(30 50 110 / 0.7);
+  }
+  .card-desc {
+    font-family: 'Cairo', sans-serif;
+    font-size: 16px;
+    font-weight: 400;
+    line-height: 22px;
+    color: rgb(var(--c-fg) / 0.45);
+  }
+  .card-tags {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
   .card-tag {
-    color: rgb(var(--c-accent) / 0.6);
-    border-color: rgb(var(--c-accent) / 0.25);
+    font-family: 'Cairo', sans-serif;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 2px 8px;
+    border: 1px solid rgb(var(--c-accent) / 0.25);
+    border-radius: 2px;
+    display: inline-block;
+    color: rgb(var(--c-accent) / 0.5);
     background: rgb(var(--c-accent) / 0.05);
   }
-  .card:hover              { background: rgb(var(--c-accent) / 0.04); }
-  .show-more-row           { color: rgb(var(--c-accent) / 0.6); }
-  .show-more-row:hover     { color: rgb(var(--c-fg) / 0.9); }
-  .card-revisit            { color: rgb(var(--c-fg) / 0.65); }
+  .timeline-item:hover { background: rgb(var(--c-accent) / 0.05); }
+
+  /* Hidden-by-default items, revealed via toggle - animated */
+  .timeline-item.hidden-by-default,
+  .timeline-item.post.hidden-by-default {
+    max-height: 0;
+    min-height: 0;
+    opacity: 0;
+    overflow: clip;
+    overflow-clip-margin: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    margin: 0;
+    border: 0;
+    transition: max-height 0.4s ease, opacity 0.3s ease, padding 0.4s ease;
+  }
+  .timeline.show-all .timeline-item.hidden-by-default {
+    max-height: 240px;
+    opacity: 1;
+    padding-top: 16px;
+    padding-bottom: 16px;
+  }
+  .show-more-row {
+    display: flex;
+    justify-content: center;
+    padding: 4px 0;
+    margin: 0;
+    font-family: 'Cairo', sans-serif;
+    font-size: 13px;
+    cursor: pointer;
+    letter-spacing: 0.05em;
+    color: rgb(var(--c-accent) / 0.5);
+  }
+  .show-more-row:hover { color: rgb(var(--c-accent) / 0.8); }
+
+  /* Blog posts: smaller, less prominent */
+  .timeline-item.post {
+    padding: 6px 20px;
+  }
+  .timeline-item.post .card-title {
+    font-size: 14px;
+    font-weight: 500;
+  }
+  .timeline-item.post .card-header { gap: 8px; }
+  .timeline-item.post .card-icon { width: 20px; height: 20px; border-radius: 3px; }
+  .timeline-item.post .card-desc { display: none; }
+  .timeline-item.post .card-tag {
+    font-size: 10px;
+    padding: 1px 6px;
+  }
+  .timeline-item.post .timeline-body {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .timeline-item.filtered {
+    max-height: 0;
+    opacity: 0;
+    overflow: clip;
+    overflow-clip-margin: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    margin: 0;
+    pointer-events: none;
+    transition: max-height 0.3s ease, opacity 0.25s ease, padding 0.3s ease, margin 0.3s ease;
+  }
+  .timeline-item.filtered::before { display: none; }
+
+  .card-illustration {
+    width: 120px;
+    height: 120px;
+    object-fit: contain;
+    flex-shrink: 0;
+    filter: url(../img/filters.svg#blueprint-light);
+  }
+  .card-with-illustration {
+    flex-direction: row;
+    align-items: center;
+  }
+  .card-with-illustration .timeline-body {
+    flex: 1;
+  }
+  .card-revisit {
+    font-family: 'Cairo', sans-serif;
+    font-size: 12px;
+    font-style: italic;
+    color: rgb(var(--c-fg) / 0.35);
+  }
+
+  /* Dark-mode tweaks: pure-color rules already flip via the --c-* tokens
+     in tokens.css. Only rules whose dark contrast needs different alphas
+     or different filter URLs land here. */
+  @media (prefers-color-scheme: dark) {
+    .timeline::before        { background: rgb(var(--c-accent) / 0.25); }
+    .timeline-item::before   { background: rgb(var(--c-accent) / 0.65); }
+    .timeline-year           { color: rgb(var(--c-fg) / 0.85); }
+    .card-icon.mono          { filter: url(../img/filters.svg#blueprint-dark); }
+    .card-illustration       { filter: url(../img/filters.svg#blueprint-dark); }
+    .card-title              { color: rgb(var(--c-fg) / 0.95); }
+    .card-desc               { color: rgb(var(--c-fg) / 0.95); }
+    .card-tag {
+      color: rgb(var(--c-accent) / 0.6);
+      border-color: rgb(var(--c-accent) / 0.25);
+      background: rgb(var(--c-accent) / 0.05);
+    }
+    .timeline-item:hover     { background: rgb(var(--c-accent) / 0.04); }
+    .show-more-row           { color: rgb(var(--c-accent) / 0.6); }
+    .show-more-row:hover     { color: rgb(var(--c-fg) / 0.9); }
+    .card-revisit            { color: rgb(var(--c-fg) / 0.65); }
+  }
 }

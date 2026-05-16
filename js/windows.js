@@ -44,8 +44,15 @@ export function layoutWindows() {
   const leftLeft = P;
   const rightLeft = snap(W - rightWidth - P);
 
-  function set(title, opts) {
-    const el = document.querySelector(`cb-window[title="${title}"]`);
+  // `group` scopes the lookup when a title is shared across windows (the
+  // Player cluster has its own "Timeline" panel, distinct from the dock
+  // Timeline app — both carry title="Timeline" but the player's lives
+  // inside group="player").
+  function set(title, opts, group = null) {
+    const sel = group
+      ? `cb-window[title="${title}"][group="${group}"]`
+      : `cb-window[title="${title}"]`;
+    const el = document.querySelector(sel);
     if (!el) return;
     if (opts.left != null) el.style.left = snap(opts.left) + 'px';
     if (opts.top != null) el.style.top = snap(opts.top) + 'px';
@@ -89,10 +96,10 @@ export function layoutWindows() {
   const vizH = 150;      // smaller titlebar (14) + canvas fills the rest
   const playlistH = 220;
   const timelineH = 140; // per-track activity strip below the playlist
-  set('Player',   { left: midLeft, top: playerY,                                              width: playerW, height: ctrlH });
-  set('Viz',      { left: midLeft, top: playerY + ctrlH,                                      width: playerW, height: vizH });
-  set('Playlist', { left: midLeft, top: playerY + ctrlH + vizH,                               width: playerW, height: playlistH });
-  set('Timeline', { left: midLeft, top: playerY + ctrlH + vizH + playlistH,                   width: playerW, height: timelineH });
+  set('Player',   { left: midLeft, top: playerY,                                              width: playerW, height: ctrlH },     'player');
+  set('Viz',      { left: midLeft, top: playerY + ctrlH,                                      width: playerW, height: vizH },      'player');
+  set('Playlist', { left: midLeft, top: playerY + ctrlH + vizH,                               width: playerW, height: playlistH }, 'player');
+  set('Timeline', { left: midLeft, top: playerY + ctrlH + vizH + playlistH,                   width: playerW, height: timelineH }, 'player');
 }
 
 export function initWindows() {

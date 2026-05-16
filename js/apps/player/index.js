@@ -18,6 +18,7 @@ import { mountApp } from '../../app-mount.js';
 import * as timeline from './timeline.js';
 import { storage } from '../../app-state.js';
 import { loadTemplate } from '../../template-loader.js';
+import { list as vfsList } from '../../vfs/index.js';
 
 // Some MIDIs are wrapped in a RIFF/RMID container. FluidSynth's SMF
 // player expects the raw 'MThd' header, so we extract the inner MIDI
@@ -36,14 +37,26 @@ function unwrapRiffMidi(buffer) {
   return buffer;
 }
 
-const MIDI_FILES = [
-  { file: 'bring-me-to-life.mid', title: 'Evanescence · Bring Me To Life' },
-  { file: 'everytime-we-touch.mid', title: 'Cascada · Everytime We Touch' },
-  { file: 'hanging-by-a-moment.mid', title: 'Lifehouse · Hanging By A Moment' },
-  { file: 'how-you-remind-me.mid', title: 'Nickelback · How You Remind Me' },
-  { file: 'in-the-end.mid', title: 'Linkin Park · In The End' },
-  { file: 'numb.mid', title: 'Linkin Park · Numb' },
-];
+// Populated from vfs.list('/Music') at init time. The VFS reads
+// music/manifest.json once and shapes each entry as
+// { file, title, artist, duration? }; we transform to the Player's
+// historical { file, title: 'Artist · Title' } shape on load.
+let MIDI_FILES = [];
+
+async function loadPlaylistFromVFS() {
+  try {
+    const entries = await vfsList('/Music');
+    MIDI_FILES = entries
+      .filter((e) => e.type === 'music')
+      .map((e) => ({
+        file: e.file,
+        title: e.artist ? `${e.artist} · ${e.title}` : e.title,
+      }));
+  } catch (e) {
+    console.error('[player] failed to load /Music:', e);
+    MIDI_FILES = [];
+  }
+}
 
 let backend = null;
 let backendInitPromise = null;
@@ -199,6 +212,7 @@ let _mounted = false;
 async function ensureMounted() {
   if (_mounted) return;
   _mounted = true;
+  await loadPlaylistFromVFS();
   await mountPlayerWindows();
   initMusicPlayer();
   // Pause + stop viz on close (the user is "done"). Minimize keeps
@@ -908,3 +922,14 @@ function onPlayerKey(e) {
   }
   return false;
 }
+
+// Desktop / Finder double-click on a music entry routes here.
+document.addEventListener("cb-open-music", (e) => {
+  const entry = e.detail;
+  if (\!entry?.file) return;
+  const item = {
+    file: entry.file,
+    title: entry.artist ? `${entry.artist} · ${entry.title}` : entry.title,
+  };
+  showPlayer().then(() => openAndPlay(item));
+});

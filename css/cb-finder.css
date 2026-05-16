@@ -35,9 +35,13 @@
 .cb-finder-grid {
   flex: 1 1 auto;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
-  gap: 4px;
-  padding: 8px;
+  /* Fixed-width columns with a fixed gap. Auto-fill packs as many
+     80-px tiles as fit; the row never stretches them. */
+  grid-template-columns: repeat(auto-fill, 80px);
+  gap: 8px;
+  padding: 10px;
+  align-content: start;
+  justify-content: start;
   overflow-y: auto;
   background-image:
     linear-gradient(to right, rgb(var(--c-accent) / 0.02) 1px, transparent 1px),
@@ -51,6 +55,7 @@
   align-items: center;
   gap: 2px;
   padding: 6px 4px;
+  width: 80px;
   cursor: pointer;
   user-select: none;
   font-family: 'VT323', monospace;

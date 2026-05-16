@@ -80,6 +80,17 @@ function nameOf(entry) {
 //   onTrash           optional — fires when dropped on the Trash icon
 //   isTrashItself     bool — if true, no trash-self hit-testing
 
+// Default glyphs by VFS type — used when an entry doesn't carry its
+// own `icon`. Without this, plain folders / notes / etc. created from
+// the desktop "New" menu render as the generic mini-window placeholder.
+const DEFAULT_GLYPH_BY_TYPE = {
+  folder:   'px-folder',
+  doc:      'px-note',
+  music:    'px-music',
+  page:     'px-file-text',
+  shortcut: 'px-folder',
+};
+
 async function vfsEntryToSpec(entry) {
   // Resolve alias once for the glyph hint (display-only — opening still
   // re-resolves at click time).
@@ -97,6 +108,9 @@ async function vfsEntryToSpec(entry) {
       isTrash = true;
     }
   }
+  // Final fallback: pick a default glyph based on the entry's type so
+  // plain folders/docs aren't stuck on the mini-window placeholder.
+  if (!glyph) glyph = DEFAULT_GLYPH_BY_TYPE[entry.type] || null;
   return {
     id: entry.path,
     name: nameOf(entry),

@@ -14,7 +14,7 @@
   position: fixed;
   inset: 0;
   background: #000;
-  z-index: 9997;
+  z-index: var(--z-saver);
   opacity: 0;
   transition: opacity 200ms ease;
   pointer-events: none;
@@ -26,7 +26,7 @@ body.saver-active #saver-backdrop {
 }
 
 body.saver-active #grid {
-  z-index: 9998;
+  z-index: calc(var(--z-saver) + 1);
 }
 
 #saver-lock {
@@ -34,7 +34,7 @@ body.saver-active #grid {
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  z-index: 9999;
+  z-index: var(--z-lock);
   font-family: "Share Tech Mono", "VT323", monospace;
   font-size: 18px;
   color: #4af;

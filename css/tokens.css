@@ -1,6 +1,12 @@
 /* Theme tokens.
  * Triplets are used with alpha via rgb(var(--c-X) / Y).
  * Solid backgrounds use the --bg-* tokens directly.
+ *
+ * Z-index layers — single source of truth, mirrored as the frozen `Z`
+ * object exported from js/window-manager/index.js. Don't pick raw z-index
+ * numbers anywhere else; reference these vars so the layer contract is
+ * enforced (windows always below taskbar, modals always above windows,
+ * saver always above everything, etc.).
  */
 :root {
   --c-accent: 40 70 140;
@@ -9,6 +15,16 @@
   --bg-window: #f2f6fa;
   --bg-button: #e4ecf5;
   --bg-scroll-track: #eaeff6;
+
+  /* Z-index layers — see js/window-manager/index.js `Z`. */
+  --z-background:    0;
+  --z-desktop:      10;
+  --z-window-base: 100;
+  --z-taskbar:    1000;
+  --z-modal:      1500;
+  --z-vignette:   1800;
+  --z-saver:      2000;
+  --z-lock:       2100;
 }
 @media (prefers-color-scheme: dark) {
   :root {

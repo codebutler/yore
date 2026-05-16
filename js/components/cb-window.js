@@ -1,154 +1,37 @@
 // <cb-window title="…" label="…" min-id="…" minimized no-resize label-suffix="…">
 //
-// Replaces <div class="schematic">. Stamps its own <cb-titlebar> (with
-// <cb-close>, .cb-title text + optional .cb-title-suffix, <cb-collapse>),
-// wraps the author-supplied children in <cb-body>, and (unless no-resize)
-// appends a <cb-resize> handle. Owns drag (magnetic-ease via transform),
-// resize, activation stack, and body collapse. Minimize/restore animation
-// stays in dock.js because it bridges this element and <cb-dock-icon>.
+// Stamps its own <cb-titlebar> (with <cb-close>, .cb-title text + optional
+// .cb-title-suffix, <cb-collapse>), wraps the author-supplied children in
+// <cb-body>, and (unless no-resize) appends a <cb-resize> handle. Owns the
+// per-window DOM gestures: drag, resize, activation click, collapse.
+//
+// Cross-window concerns — focus stack, z-index assignment, viewport clamp,
+// key-handler-stack bridge — all live in js/window-manager. cb-window
+// delegates to those; it just stamps DOM and forwards mouse gestures.
 
 import { CELL, setResizingWindow } from '../state.js';
-import { pushHandler } from '../keyboard.js';
+import {
+  bringToFront,
+  clampToViewport,
+  focusPrevious,
+  notifyWindowDeactivated,
+  registerWindow,
+  removeFromActiveStack,
+  syncWindowKeyHandler,
+  unregisterWindow,
+} from '../window-manager/index.js';
 
 const SETTLE_MS = 200;
 
-// How much of the titlebar must remain horizontally visible so the user
-// can always grab it again. Vertically the entire titlebar must stay in
-// the viewport — there's no point keeping a window if its drag handle
-// can't be reached.
-const MIN_TITLEBAR_VIS_X = 80;
-
-// Clamp a window's { left, top } so its titlebar remains grabbable.
-// Returns the clamped pair without mutating the DOM.
-function clampWindowXY(win, left, top) {
-  const titlebar = win.querySelector('cb-titlebar');
-  const titlebarH = (titlebar && titlebar.offsetHeight) || 30;
-  const winW = win.offsetWidth || 200;
-  const minL = -(winW - MIN_TITLEBAR_VIS_X);
-  const maxL = window.innerWidth - MIN_TITLEBAR_VIS_X;
-  const minT = 0;
-  const maxT = window.innerHeight - titlebarH;
-  return {
-    left: Math.max(minL, Math.min(maxL, left)),
-    top:  Math.max(minT, Math.min(maxT, top)),
-  };
-}
-
-// On viewport resize, snap any non-minimized window whose titlebar is
-// now off-screen back into the visible area.
-function clampAllWindowsToViewport() {
-  for (const win of document.querySelectorAll('cb-window:not(.minimized)')) {
-    const L = parseFloat(win.style.left);
-    const T = parseFloat(win.style.top);
-    if (Number.isNaN(L) || Number.isNaN(T)) continue; // not yet positioned
-    const { left, top } = clampWindowXY(win, L, T);
-    if (left !== L) win.style.left = left + 'px';
-    if (top !== T)  win.style.top  = top  + 'px';
-  }
-}
-
-window.addEventListener('resize', clampAllWindowsToViewport);
-
-let topZ = 10;
-let activeStack = [];
-
-// Exactly one app-tier handler is on the broker stack at any time —
-// belonging to the currently-active cb-window (or its group lead). The
-// activation path pushes; minimize / removal pops. Apps set their handler
-// via win.setKeyHandler(fn) once; they never have to touch the broker or
-// check "am I visible / active" themselves.
-let activeAppHandler = null; // { win, unregister } | null
-
-function syncActiveAppHandler(win) {
-  // Group windows share focus — the group lead owns the handler so a click
-  // on a subordinate (e.g. the Player's Viz pane) still routes keys to the
-  // lead's handler.
-  const group = win && win.getAttribute && win.getAttribute('group');
-  const lead = group
-    ? document.querySelector(`cb-window[group="${group}"][group-lead]`) || win
-    : win;
-  if (activeAppHandler && activeAppHandler.win === lead) return;
-  if (activeAppHandler) { activeAppHandler.unregister(); activeAppHandler = null; }
-  const fn = lead && lead._keyHandler;
-  if (typeof fn === 'function') {
-    activeAppHandler = {
-      win: lead,
-      unregister: pushHandler('app:' + (lead.getAttribute('title') || 'window'), fn),
-    };
-  }
-}
-
-function clearAppHandlerIf(win) {
-  if (activeAppHandler && activeAppHandler.win === win) {
-    activeAppHandler.unregister();
-    activeAppHandler = null;
-  }
-}
-
-// Called by the minimize/hide path: if `win` (or any window in its group)
-// owns the live handler, drop it. Without this hook, minimizing the last
-// visible window would leave its keyHandler on the stack — the user could
-// still trigger calc-key actions with no calculator on screen.
-export function notifyWindowDeactivated(win) {
-  if (!activeAppHandler) return;
-  const lead = activeAppHandler.win;
-  const group = lead && lead.getAttribute && lead.getAttribute('group');
-  if (lead === win) clearAppHandlerIf(lead);
-  else if (group && win.getAttribute && win.getAttribute('group') === group) {
-    // A group member just hid; if the lead is also minimized, drop.
-    if (lead.classList.contains('minimized')) clearAppHandlerIf(lead);
-  }
-}
-
-function bringToFront(win) {
-  // Group windows share focus: clicking any member raises the whole group
-  // and marks them all .active so the active styling reads as one cluster.
-  const group = win.getAttribute('group');
-  const groupMembers = group
-    ? [...document.querySelectorAll(`cb-window[group="${group}"]`)]
-    : [win];
-
-  document.querySelectorAll('cb-window.active').forEach(w => {
-    if (!groupMembers.includes(w)) w.classList.remove('active');
-  });
-
-  // Assign sequential z-indices within the group so any group click brings
-  // them all up. Order ascending by offsetTop so the bottom-most window
-  // ends up on top of the stack — otherwise the box-shadow of an upper
-  // docked window paints a visible strip over the next member below it.
-  groupMembers.sort((a, b) => a.offsetTop - b.offsetTop);
-  for (const m of groupMembers) {
-    topZ++;
-    m.style.zIndex = topZ;
-    m.classList.add('active');
-    activeStack = activeStack.filter(w => w !== m);
-    activeStack.push(m);
-  }
-  syncActiveAppHandler(win);
-}
-
-export function focusPrevious() {
-  for (let i = activeStack.length - 1; i >= 0; i--) {
-    const w = activeStack[i];
-    if (!w.classList.contains('minimized') && document.body.contains(w)) {
-      bringToFront(w);
-      return;
-    }
-  }
-  const visible = [...document.querySelectorAll('cb-window:not(.minimized)')];
-  if (visible.length) {
-    visible.sort((a, b) => (parseInt(b.style.zIndex) || 0) - (parseInt(a.style.zIndex) || 0));
-    bringToFront(visible[0]);
-  }
-}
-
-export function removeFromActiveStack(win) {
-  activeStack = activeStack.filter(w => w !== win);
-  clearAppHandlerIf(win);
-  // If the removed window was group-leading the active handler, the lead
-  // resolves to the same group's lead — if the group itself is now gone,
-  // syncActiveAppHandler(win) above already cleared it.
-}
+// Public re-exports kept for back-compat with current import sites
+// (dock.js, windows.js, etc.). New code should import from window-manager
+// directly.
+export {
+  bringToFront as activateWindow,
+  focusPrevious,
+  notifyWindowDeactivated,
+  removeFromActiveStack,
+};
 
 // Re-stack every attached member of `groupName` flush against each
 // other in vertical order. The lead stays first; other members are
@@ -206,9 +89,6 @@ function collectDragChain(start) {
   return chain;
 }
 
-// Public alias re-exported through windows.js for use by dock + midi-player.
-export { bringToFront as activateWindow };
-
 class CbWindow extends HTMLElement {
   // Apps declare their keyboard handler once and forget about it. The
   // window auto-pushes the handler onto the broker stack when it becomes
@@ -219,11 +99,14 @@ class CbWindow extends HTMLElement {
   //   (e: KeyboardEvent) => boolean   — return true to consume.
   setKeyHandler(fn) {
     this._keyHandler = fn;
-    if (this.classList.contains('active')) syncActiveAppHandler(this);
+    syncWindowKeyHandler(this);
   }
 
   connectedCallback() {
-    if (this._built) return;
+    if (this._built) {
+      registerWindow(this);
+      return;
+    }
     this._built = true;
 
     const label = this.getAttribute('label') ||
@@ -278,6 +161,12 @@ class CbWindow extends HTMLElement {
       if (e.target.closest('cb-close, cb-collapse')) return;
       this.toggleCollapse();
     });
+
+    registerWindow(this);
+  }
+
+  disconnectedCallback() {
+    unregisterWindow(this);
   }
 
   // Activation ----------------------------------------------------------
@@ -345,7 +234,7 @@ class CbWindow extends HTMLElement {
         // Clamp before snapping so the titlebar can't be dragged off-
         // screen. The chain follows the lead's delta, so clamping the
         // lead clamps the whole cluster.
-        const { left: cL, top: cT } = clampWindowXY(this, rawL, rawT);
+        const { left: cL, top: cT } = clampToViewport(this, rawL, rawT);
         const snapL = Math.round(cL / CELL) * CELL;
         const snapT = Math.round(cT / CELL) * CELL;
         const snapDx = snapL - leadStart.left;
@@ -663,8 +552,9 @@ class CbClose extends HTMLElement {
     this.addEventListener('click', () => {
       const win = this.closest('cb-window');
       if (win) {
-        // Dock module owns the minimize animation; access via the global
-        // re-export wired by main.js to avoid a circular import here.
+        // Dock module owns the minimize animation today; access via the
+        // global re-export wired by main.js to avoid a circular import.
+        // Will become wm.close() once the taskbar lands.
         window.minimizeWindow?.(win);
       }
     });
@@ -682,11 +572,3 @@ class CbCollapse extends HTMLElement {
   }
 }
 customElements.define('cb-collapse', CbCollapse);
-
-// Activation: clicking the desktop (anywhere outside a window/dock-icon)
-// deactivates all windows. Single document listener.
-document.addEventListener('mousedown', (e) => {
-  if (!e.target.closest('cb-window, cb-dock-icon')) {
-    document.querySelectorAll('cb-window.active').forEach(w => w.classList.remove('active'));
-  }
-});

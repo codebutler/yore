@@ -36,7 +36,7 @@ function pointInTriangle(p, a, b, c) {
   return !(hasNeg && hasPos);
 }
 
-export function beginSafeZone({ submenuEl, cursorX, cursorY, side = 'right' }) {
+export function beginSafeZone({ submenuEl, parentMenuEl, cursorX, cursorY, side = 'right' }) {
   endSafeZone();
   if (!submenuEl) return;
   const rect = submenuEl.getBoundingClientRect();
@@ -45,11 +45,16 @@ export function beginSafeZone({ submenuEl, cursorX, cursorY, side = 'right' }) {
     origin: { x: cursorX, y: cursorY },
     a:      { x: edgeX,   y: rect.top },
     b:      { x: edgeX,   y: rect.bottom },
+    parentMenuEl,
   };
+  // Mark the parent menu so CSS can suppress :hover highlights on
+  // sibling rows while the cursor sweeps toward the submenu.
+  parentMenuEl?.classList.add('safe-zone-active');
 }
 
 export function endSafeZone() {
   if (pendingTimer) { clearTimeout(pendingTimer); pendingTimer = null; }
+  active?.parentMenuEl?.classList.remove('safe-zone-active');
   active = null;
 }
 

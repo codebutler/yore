@@ -144,8 +144,13 @@ function buildRow(it, ctrl) {
       openMyChildren({ x: e.clientX, y: e.clientY });
     });
   } else {
-    // Hovering a leaf row → close any open sibling flyout.
-    el.addEventListener('pointerenter', () => closeFrom(ctrl.depth + 1));
+    // Hovering a leaf row → close any open sibling flyout, but defer
+    // through the safe zone so the cursor sweep toward an open submenu
+    // doesn't immediately preempt it.
+    el.addEventListener('pointerenter', (e) => {
+      safeOpen(e.clientX, e.clientY, () => closeFrom(ctrl.depth + 1));
+    });
+    el.addEventListener('pointerleave', cancelPending);
     el.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -207,7 +212,7 @@ function openMenuInternal({ x, y, items, className, attachTo, depth = 0, cursor,
     }
     attachTo.parentRow.classList.add('is-open');
     ctrl.parentRow = attachTo.parentRow;
-    if (cursor) beginSafeZone({ submenuEl: el, cursorX: cursor.x, cursorY: cursor.y, side });
+    if (cursor) beginSafeZone({ submenuEl: el, parentMenuEl: attachTo.parentMenu, cursorX: cursor.x, cursorY: cursor.y, side });
   } else {
     el.style.left = x + 'px';
     el.style.top  = y + 'px';

@@ -136,6 +136,14 @@
   color: rgb(var(--c-fg) / 0.85);
 }
 .cb-context-menu-item:hover { background: rgb(var(--c-accent) / 0.1); }
+/* While a submenu is open and the user is sweeping the cursor toward
+   it, suppress the :hover highlight on sibling rows so the row under
+   the cursor doesn't visually flash. The open submenu-parent row
+   (.is-open) and the keyboard-highlighted row (.is-highlighted) keep
+   their explicit states. */
+.cb-context-menu.safe-zone-active .cb-context-menu-item:not(.is-open):not(.is-highlighted):hover {
+  background: transparent;
+}
 .cb-context-menu-item.is-current { background: rgb(var(--c-accent) / 0.18); }
 .cb-context-menu-item.is-current::after {
   content: '';

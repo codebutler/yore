@@ -84,7 +84,13 @@ export const APPS = {
     kind: 'app',
     category: 'accessory',
     icon: 'px-note',
-    opens: ['doc'],
+    opens:   ['doc'],
+    creates: [{
+      label: 'Note',
+      type:  'doc',
+      defaultName:   'New Note.txt',
+      defaultRecord: { type: 'doc', creator: 'notes', body: '' },
+    }],
     module: () => import('./apps/notes/index.js'),
   },
   cards: {
@@ -131,7 +137,13 @@ export const APPS = {
     kind: 'app',
     icon: 'px-computer',      // launcher glyph (PC entry point)
     fileIcon: 'px-folder',    // folder-entry glyph
-    opens: ['folder'],
+    opens:   ['folder'],
+    creates: [{
+      label: 'Folder',
+      type:  'folder',
+      defaultName:   'New Folder',
+      defaultRecord: { type: 'folder' },
+    }],
     module: () => import('./apps/filer/index.js'),
   },
   egg: {
@@ -405,6 +417,25 @@ export function appsByCategory(category) {
 // mini-window glyph when this returns null.
 export function iconFor(id) {
   return APPS[id]?.icon ?? null;
+}
+
+// Flat list of every `creates` entry across the registry, paired with
+// the owning app id so the create-flow can stamp a creator tag onto
+// the new record. Used by the desktop "New" submenu (and Filer's
+// folder-empty-area menu, eventually) to populate items dynamically —
+// no per-call-site hard-coding of "Folder / Note".
+//
+// Result shape: [{ appId, label, type, defaultName, defaultRecord,
+//                  create? (optional async override), icon? }, ...]
+export function creatableFiles() {
+  const out = [];
+  for (const [appId, app] of Object.entries(APPS)) {
+    if (!Array.isArray(app.creates)) continue;
+    for (const spec of app.creates) {
+      out.push({ appId, icon: app.fileIcon || app.icon || null, ...spec });
+    }
+  }
+  return out;
 }
 
 // File glyph for a VFS entry type, derived from the registry:

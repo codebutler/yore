@@ -135,8 +135,9 @@
 .px-moon          { --icon: url(../img/icons/pixelarticons/moon.svg); }
 .px-power         { --icon: url(../img/icons/pixelarticons/power.svg); }
 .px-search        { --icon: url(../img/icons/pixelarticons/search.svg); }
-/* Pixelarticons doesn't ship a trash icon — use `delete` as the closest
-   substitute. Empty/full distinction is communicated via styling rather
-   than a separate glyph. */
-.px-trash         { --icon: url(../img/icons/pixelarticons/delete.svg); }
-.px-trash-filled  { --icon: url(../img/icons/pixelarticons/delete.svg); }
+.px-computer      { --icon: url(../img/icons/pixelarticons/computer.svg); }
+.px-pc-case       { --icon: url(../img/icons/pixelarticons/pc-case.svg); }
+/* Pixelarticons doesn't ship a trash icon — borrow from HackerNoon.
+   Open lid for empty, solid for filled. */
+.px-trash         { --icon: url(../img/icons/hackernoon/regular/trash.svg); }
+.px-trash-filled  { --icon: url(../img/icons/hackernoon/solid/trash-solid.svg); }

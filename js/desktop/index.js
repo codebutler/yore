@@ -60,9 +60,9 @@ async function renderIcon(entry) {
   } else {
     glyphClass = entry.icon || null;
   }
-  // PC alias to / should use a folder icon.
-  if (entry.type === 'alias' && entry.target === '/' && !glyphClass) {
-    glyphClass = 'px-folder';
+  // PC alias to / should use a computer icon, not the generic folder.
+  if (entry.type === 'alias' && entry.target === '/') {
+    glyphClass = 'px-computer';
   }
   // Trash alias to /User/Trash gets the trash glyph (full/empty flips
   // when contents change — handled by re-render on subscribe).

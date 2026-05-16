@@ -144,6 +144,16 @@
   outline: 1px solid rgb(var(--c-accent) / 0.7);
   outline-offset: -1px;
 }
+.cb-context-menu-item.is-disabled {
+  cursor: default;
+  color: rgb(var(--c-fg) / 0.35);
+  pointer-events: none;
+}
+.cb-context-menu-separator {
+  height: 1px;
+  margin: 2px 0;
+  background: rgb(var(--c-accent) / 0.35);
+}
 .player-viz {
   display: block;
   width: 100%;

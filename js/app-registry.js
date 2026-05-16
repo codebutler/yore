@@ -42,6 +42,15 @@ export const APPS = {
     hide:      (m) => m.hideWork(),
     isVisible: (m) => m.isWorkVisible(),
     mount:     (m) => m.ensureMounted(),
+    // Start-menu submenu: companies (current + archive), each opens the
+    // Work window. The renderer treats subItems as a flyout.
+    async subItems() {
+      const { workCurrent, workArchive } = await import('./data/work.js');
+      const open = () => launchApp('work');
+      return [...workCurrent, ...workArchive].map((w) => ({
+        label: w.label, icon: 'px-briefcase', onClick: open,
+      }));
+    },
   },
   projects: {
     label: 'Projects',
@@ -53,6 +62,13 @@ export const APPS = {
     hide:      (m) => m.hideProjects(),
     isVisible: (m) => m.isProjectsVisible(),
     mount:     (m) => m.ensureMounted(),
+    async subItems() {
+      const { projectsCurrent, projectsArchive } = await import('./data/projects.js');
+      const open = () => launchApp('projects');
+      return [...projectsCurrent, ...projectsArchive].map((p) => ({
+        label: p.label, icon: 'px-folder', onClick: open,
+      }));
+    },
   },
   timeline: {
     label: 'Timeline',
@@ -64,6 +80,14 @@ export const APPS = {
     hide:      (m) => m.hideTimeline(),
     isVisible: (m) => m.isTimelineVisible(),
     mount:     (m) => m.ensureMounted(),
+    // Years as submenu items.
+    async subItems() {
+      const { timelineGroups } = await import('./data/timeline.js');
+      const open = () => launchApp('timeline');
+      return timelineGroups.map((g) => ({
+        label: g.year, icon: 'px-clock', onClick: open,
+      }));
+    },
   },
   contact: {
     label: 'Contact',
@@ -75,6 +99,21 @@ export const APPS = {
     hide:      (m) => m.hideContact(),
     isVisible: (m) => m.isContactVisible(),
     mount:     (m) => m.ensureMounted(),
+    // External-link shortcuts. Click opens the URL in a new tab.
+    async subItems() {
+      const { contactItems } = await import('./data/contact.js');
+      const iconMap = {
+        github: 'px-github',
+        linkedin: 'px-linkedin',
+        email: 'px-mail',
+        twitter: 'px-twitter',
+      };
+      return contactItems.map((c) => ({
+        label: c.label,
+        icon: iconMap[c.icon] || 'px-mail',
+        onClick: () => { if (c.href) window.open(c.href, '_blank', 'noopener'); },
+      }));
+    },
   },
 
   // ── Lazy app windows ────────────────────────────────────────────────

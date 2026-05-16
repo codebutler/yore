@@ -6,7 +6,7 @@
 // uses), giving us arrows / Enter / Esc / type-to-jump for free.
 
 import { list as vfsList } from '../vfs/index.js';
-import { launchApp } from '../app-registry.js';
+import { APPS, launchApp } from '../app-registry.js';
 import { wireContextMenuKeyboard } from '../context-menu-keyboard.js';
 import { lockScreen } from '../screensaver-orchestrator.js';
 
@@ -19,9 +19,10 @@ function closeMenu() {
   if (menuEl) {
     const el = menuEl;
     menuEl = null;
+    el.classList.remove('open');
     el.classList.add('closing');
     // Wait for the CSS close transition to finish, then yank the DOM.
-    setTimeout(() => el.remove(), 140);
+    setTimeout(() => el.remove(), 200);
   }
   document.querySelector('cb-start-button')?.classList.remove('open');
   document.removeEventListener('pointerdown', onOutsidePointer, true);
@@ -81,7 +82,7 @@ async function openMenu() {
     label.className = 'cb-start-label';
     label.textContent = it.label;
     row.appendChild(label);
-    if (it.submenu) {
+    if (it.submenuPath || it.submenuItems) {
       const arrow = document.createElement('span');
       arrow.className = 'cb-start-arrow';
       arrow.textContent = '▸';
@@ -90,8 +91,8 @@ async function openMenu() {
     row.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      if (it.submenu) {
-        showSubmenu(row, it.submenu);
+      if (it.submenuPath || it.submenuItems) {
+        showSubmenu(row, it);
       } else {
         closeMenu();
         it.activate();
@@ -99,7 +100,7 @@ async function openMenu() {
     });
     menuEl.appendChild(row);
     kbItems.push({ el: row, label: it.label, activate: () => {
-      if (it.submenu) showSubmenu(row, it.submenu);
+      if (it.submenuPath || it.submenuItems) showSubmenu(row, it);
       else it.activate();
     }});
   }
@@ -128,9 +129,10 @@ async function openMenu() {
 async function buildItems(path) {
   const entries = await vfsList(path);
   // Sort: folders first, then files; alphabetical within each group.
+  // An app entry with `subItems()` defined behaves as a folder too.
   entries.sort((a, b) => {
-    const af = a.type === 'folder';
-    const bf = b.type === 'folder';
+    const af = a.type === 'folder' || hasSubItems(a);
+    const bf = b.type === 'folder' || hasSubItems(b);
     if (af !== bf) return af ? -1 : 1;
     return (a.label || a.name).localeCompare(b.label || b.name);
   });
@@ -140,7 +142,25 @@ async function buildItems(path) {
       out.push({
         label: e.name,
         icon: 'px-folder',
-        submenu: e.path,
+        submenuPath: e.path,
+      });
+      continue;
+    }
+    const app = e.appId ? APPS[e.appId] : null;
+    if (app && typeof app.subItems === 'function') {
+      // Submenu items come from the registry entry's subItems() at the
+      // moment the flyout opens (so lazy data loads on demand).
+      out.push({
+        label: e.label || e.name,
+        icon: e.icon,
+        submenuItems: async () => {
+          const items = await app.subItems();
+          return items.map((it) => ({
+            label: it.label,
+            icon: it.icon || e.icon,
+            activate: it.onClick,
+          }));
+        },
       });
     } else {
       out.push({
@@ -153,16 +173,32 @@ async function buildItems(path) {
   return out;
 }
 
-// Submenu pops to the right of the parent row. Keep it simple — replaces
-// any existing submenu; doesn't nest deeper than one level for v1.
-async function showSubmenu(parentRow, path) {
+function hasSubItems(entry) {
+  if (!entry.appId) return false;
+  const app = APPS[entry.appId];
+  return app && typeof app.subItems === 'function';
+}
+
+// Submenu pops to the right of the parent row. Accepts either a VFS
+// path (for folders) or a `submenuItems()` getter (for registry-defined
+// app subItems like Work/Projects). One level deep — v2 can recurse.
+async function showSubmenu(parentRow, spec) {
   // Remove any existing submenu first.
   const oldSub = menuEl.querySelector('.cb-start-submenu');
   if (oldSub) oldSub.remove();
 
   const sub = document.createElement('div');
   sub.className = 'cb-start-submenu';
-  const items = await buildItems(path);
+
+  let items;
+  if (spec.submenuPath) {
+    items = await buildItems(spec.submenuPath);
+  } else if (spec.submenuItems) {
+    items = await spec.submenuItems();
+  } else {
+    items = [];
+  }
+
   for (const it of items) {
     const row = document.createElement('div');
     row.className = 'cb-start-item';

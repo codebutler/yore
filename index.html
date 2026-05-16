@@ -13,12 +13,14 @@
 </head>
 <body>
 <div id="vignette"></div>
+<canvas id="grid"></canvas>
+<!-- cb-desktop must precede #content so windows (which live inside
+     #content at the same z-layer) render above desktop icons. -->
+<cb-desktop></cb-desktop>
 <div id="content">
   <!-- Every cb-window is mounted from JS now (see js/main.js → mountApp).
        Apps own their markup top-to-bottom; nothing app-specific lives here. -->
 </div>
-<canvas id="grid"></canvas>
-<cb-desktop></cb-desktop>
 <cb-taskbar></cb-taskbar>
 <script type="module" src="js/main.js"></script>
 </body>

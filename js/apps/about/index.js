@@ -14,7 +14,7 @@ let mountPromise = null;
 export function ensureMounted() {
   if (mountPromise) return mountPromise;
   mountPromise = mountApp({
-    title: 'About', label: 'ABOUT.md',
+    title: 'About', label: 'ABOUT.md', minimized: true,
     body: () => loadTemplate('templates/shells.html', 'tpl-about'),
   }).then(w => { win = w; });
   return mountPromise;

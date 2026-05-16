@@ -13,7 +13,13 @@
 // the WM lifecycle ops and the FLIP morph targets these buttons).
 
 import { listWindows, onWindowsChange, bringToFront } from '../window-manager/index.js';
-import { minimizeWindow, restoreWindow } from '../window-actions.js';
+import {
+  closeWindow,
+  minimizeWindow,
+  restoreWindow,
+  toggleMaximize,
+} from '../window-actions.js';
+import { wireContextMenuKeyboard } from '../context-menu-keyboard.js';
 
 let stripEl = null;
 
@@ -57,6 +63,10 @@ function rebuild() {
       btn.setAttribute('label', titleFor(win));
       stripEl.appendChild(btn);
       btn.addEventListener('click', () => clickButton(win));
+      btn.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        openButtonContextMenu(e.clientX, e.clientY, win);
+      });
     } else {
       btn.setLabel?.(titleFor(win));
     }
@@ -83,6 +93,84 @@ function clickButton(win) {
   } else {
     bringToFront(win);
   }
+}
+
+// Right-click on a task button — Close / Minimize / Maximize-Restore.
+// Items disabled when the matching titlebar button is opted out.
+let ctxUnregister = null;
+function closeCtx() {
+  if (ctxUnregister) { ctxUnregister(); ctxUnregister = null; }
+  document.getElementById('cb-taskbutton-ctx')?.remove();
+}
+function openButtonContextMenu(x, y, win) {
+  closeCtx();
+  const menu = document.createElement('div');
+  menu.id = 'cb-taskbutton-ctx';
+  menu.className = 'cb-context-menu';
+
+  const minimized = win.classList.contains('minimized');
+  const maximized = win.classList.contains('maximized');
+  const canMin = !win.hasAttribute('no-minimize');
+  const canMax = !win.hasAttribute('no-maximize');
+  const canClose = !win.hasAttribute('no-close');
+
+  function item(label, onClick, disabled) {
+    const el = document.createElement('div');
+    el.className = 'cb-context-menu-item';
+    if (disabled) el.classList.add('is-disabled');
+    el.textContent = label;
+    if (!disabled) {
+      el.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        closeCtx();
+        onClick();
+      });
+    }
+    return el;
+  }
+
+  const restoreLabel = maximized ? 'Restore' : 'Restore window';
+  const restoreItem = item(
+    minimized ? 'Restore' : restoreLabel,
+    () => { if (minimized) restoreWindow(win); else bringToFront(win); },
+    !minimized && !maximized && win.classList.contains('active'),
+  );
+  const minimizeItem = item('Minimize', () => minimizeWindow(win), !canMin || minimized);
+  const maximizeItem = item(maximized ? 'Unmaximize' : 'Maximize', () => toggleMaximize(win), !canMax);
+  const closeItem = item('Close', () => closeWindow(win), !canClose);
+
+  menu.appendChild(restoreItem);
+  menu.appendChild(minimizeItem);
+  menu.appendChild(maximizeItem);
+  const sep = document.createElement('div');
+  sep.className = 'cb-context-menu-separator';
+  menu.appendChild(sep);
+  menu.appendChild(closeItem);
+
+  document.body.appendChild(menu);
+  const rect = menu.getBoundingClientRect();
+  menu.style.left = Math.min(x, window.innerWidth - rect.width - 8) + 'px';
+  // Position above the click point so the menu doesn't overlap the bar.
+  menu.style.top  = Math.max(8, y - rect.height - 4) + 'px';
+
+  const kbItems = [restoreItem, minimizeItem, maximizeItem, closeItem]
+    .filter((el) => !el.classList.contains('is-disabled'))
+    .map((el) => ({
+      el,
+      label: el.textContent,
+      activate: () => el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })),
+    }));
+  ctxUnregister = wireContextMenuKeyboard(menu, kbItems, closeCtx);
+
+  setTimeout(() => {
+    function onOutside(ev) {
+      if (menu.contains(ev.target)) return;
+      closeCtx();
+      document.removeEventListener('pointerdown', onOutside, true);
+    }
+    document.addEventListener('pointerdown', onOutside, true);
+  }, 0);
 }
 
 export function initTaskButtons() {

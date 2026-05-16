@@ -84,7 +84,10 @@ cb-start-menu.closing, .cb-start-menu.closing {
   gap: 10px;
   padding: 4px 12px;
   cursor: pointer;
-  line-height: 20px;
+  /* Match the icon's 16px box so flex centers them on the same axis.
+     VT323's glyph sits high in a larger line-box, which made the text
+     read as offset upward against the icon. */
+  line-height: 16px;
 }
 .cb-start-item:hover,
 .cb-start-item.is-highlighted {

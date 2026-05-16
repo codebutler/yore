@@ -8,6 +8,7 @@
 import { list as vfsList } from '../vfs/index.js';
 import { APPS, launchApp } from '../app-registry.js';
 import { wireContextMenuKeyboard } from '../context-menu-keyboard.js';
+import { beginSafeZone, endSafeZone, safeOpen, cancelPending } from '../menu-triangle.js';
 import { lockScreen } from '../screensaver-orchestrator.js';
 import { onMetaTap } from '../meta-tracker.js';
 import { setupScramble } from '../apps/scramble/index.js';
@@ -108,18 +109,27 @@ async function openMenu() {
     }
     const isFolder = !!(it.submenuPath || it.submenuItems);
     if (isFolder) {
-      // Hover to open the submenu (Win95/Mac behavior). Pointerdown
-      // also opens (so click works for keyboard users).
-      row.addEventListener('pointerenter', () => showSubmenu(row, it));
+      // Hover to open — gated by the shared "triangle trick" safe zone
+      // so a diagonal cursor heading for an open flyout doesn't yank
+      // away when it passes over a sibling row.
+      row.addEventListener('pointerenter', (e) => {
+        safeOpen(e.clientX, e.clientY, () => showSubmenu(row, it, { x: e.clientX, y: e.clientY }));
+      });
+      row.addEventListener('pointerleave', cancelPending);
       row.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        showSubmenu(row, it);
+        cancelPending();
+        showSubmenu(row, it, { x: e.clientX, y: e.clientY });
       });
     } else {
-      // Hovering a leaf item dismisses any open submenu so the user
-      // isn't left with a stale flyout from a different row.
-      row.addEventListener('pointerenter', removeSubmenu);
+      // Hovering a leaf item dismisses any open submenu — but respect
+      // the triangle safe zone so passing over a leaf en route to the
+      // open flyout doesn't dismiss it.
+      row.addEventListener('pointerenter', (e) => {
+        safeOpen(e.clientX, e.clientY, removeSubmenu);
+      });
+      row.addEventListener('pointerleave', cancelPending);
       row.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -234,11 +244,12 @@ function removeSubmenu() {
   if (activeSubmenuUnregister) { activeSubmenuUnregister(); activeSubmenuUnregister = null; }
   const el = activeSubmenu;
   activeSubmenu = null;
+  endSafeZone();
   el.classList.remove('open');
   el.classList.add('closing');
   setTimeout(() => el.remove(), 140);
 }
-async function showSubmenu(parentRow, spec) {
+async function showSubmenu(parentRow, spec, cursor = null) {
   removeSubmenu();
 
   const sub = document.createElement('div');
@@ -294,14 +305,19 @@ async function showSubmenu(parentRow, spec) {
   sub.style.left = menuRect.right + 'px';
   sub.style.top  = parentRect.top + 'px';
   // Slide-in animation: add .open on next frame so the CSS transition
-  // runs from the initial state.
+  // runs from the initial state. Also arm the triangle safe-zone using
+  // the submenu's final clamped rect.
   requestAnimationFrame(() => {
     if (!sub.isConnected) return;
     sub.classList.add('open');
-    // Clamp so the submenu doesn't run off-screen on the right.
+    let side = 'right';
     const subRect = sub.getBoundingClientRect();
     if (subRect.right > window.innerWidth - 8) {
       sub.style.left = Math.max(8, menuRect.left - subRect.width) + 'px';
+      side = 'left';
+    }
+    if (cursor) {
+      beginSafeZone({ submenuEl: sub, cursorX: cursor.x, cursorY: cursor.y, side });
     }
   });
 }

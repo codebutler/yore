@@ -31,11 +31,26 @@ export function setMasterVolume(v) {
   desiredVolume = clampVol(v);
   storage.setNumber('cb-volume', desiredVolume);
   if (masterGain) masterGain.gain.value = effectiveGain();
+  emitAudioChange();
 }
 export function setMuted(m) {
   muted = !!m;
   storage.setBool('cb-muted', muted);
   if (masterGain) masterGain.gain.value = effectiveGain();
+  emitAudioChange();
+}
+
+// Subscribe to volume / mute changes so UI surfaces (the taskbar
+// volume tray, etc.) can re-render without polling.
+const audioListeners = new Set();
+export function onAudioChange(fn) {
+  audioListeners.add(fn);
+  return () => audioListeners.delete(fn);
+}
+function emitAudioChange() {
+  for (const fn of audioListeners) {
+    try { fn(); } catch (e) { console.error('[audio] listener threw:', e); }
+  }
 }
 
 export function ensureAudio() {

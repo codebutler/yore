@@ -1,0 +1,174 @@
+// Start menu — reads /Applications from the VFS and renders an anchored
+// modal above the start button. Folders (e.g. /Applications/Games) become
+// nested submenus.
+//
+// Keyboard nav uses context-menu-keyboard.js (the same helper desktop-menu
+// uses), giving us arrows / Enter / Esc / type-to-jump for free.
+
+import { list as vfsList } from '../vfs/index.js';
+import { launchApp } from '../app-registry.js';
+import { wireContextMenuKeyboard } from '../context-menu-keyboard.js';
+
+let menuEl = null;
+let activeUnregister = null;
+let activeOnClose = null;
+
+function closeMenu() {
+  if (activeUnregister) { activeUnregister(); activeUnregister = null; }
+  if (menuEl) { menuEl.remove(); menuEl = null; }
+  document.querySelector('cb-start-button')?.classList.remove('open');
+  document.removeEventListener('pointerdown', onOutsidePointer, true);
+  activeOnClose = null;
+}
+
+function onOutsidePointer(e) {
+  if (!menuEl) return;
+  if (menuEl.contains(e.target)) return;
+  // Click on the start button itself: let its own click handler toggle.
+  if (e.target.closest('cb-start-button')) return;
+  closeMenu();
+}
+
+async function openMenu() {
+  if (menuEl) { closeMenu(); return; }
+
+  const startBtn = document.querySelector('cb-start-button');
+  if (!startBtn) return;
+
+  menuEl = document.createElement('cb-start-menu');
+  menuEl.className = 'cb-start-menu';
+
+  // Banner — replaces the removed h1 footer as the personal-branding
+  // surface.
+  const banner = document.createElement('div');
+  banner.className = 'cb-start-banner';
+  banner.textContent = 'eric@codebutler:~ $';
+  menuEl.appendChild(banner);
+
+  const items = await buildItems('/Applications');
+  const kbItems = [];
+  for (const it of items) {
+    const row = document.createElement('div');
+    row.className = 'cb-start-item';
+    if (it.icon) {
+      const ico = document.createElement('span');
+      ico.className = 'cb-start-icon px-icon ' + it.icon;
+      row.appendChild(ico);
+    }
+    const label = document.createElement('span');
+    label.className = 'cb-start-label';
+    label.textContent = it.label;
+    row.appendChild(label);
+    if (it.submenu) {
+      const arrow = document.createElement('span');
+      arrow.className = 'cb-start-arrow';
+      arrow.textContent = '▸';
+      row.appendChild(arrow);
+    }
+    row.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (it.submenu) {
+        showSubmenu(row, it.submenu);
+      } else {
+        closeMenu();
+        it.activate();
+      }
+    });
+    menuEl.appendChild(row);
+    kbItems.push({ el: row, label: it.label, activate: () => {
+      if (it.submenu) showSubmenu(row, it.submenu);
+      else it.activate();
+    }});
+  }
+
+  document.body.appendChild(menuEl);
+
+  // Anchor: bottom-aligned with the start button, opens upward.
+  const btnRect = startBtn.getBoundingClientRect();
+  menuEl.style.left = btnRect.left + 'px';
+  menuEl.style.bottom = (window.innerHeight - btnRect.top) + 'px';
+
+  startBtn.classList.add('open');
+  activeUnregister = wireContextMenuKeyboard(menuEl, kbItems, closeMenu);
+  activeOnClose = closeMenu;
+
+  // Defer the outside-click listener so the same pointerdown that
+  // opened the menu doesn't immediately close it.
+  setTimeout(() => {
+    document.addEventListener('pointerdown', onOutsidePointer, true);
+  }, 0);
+}
+
+async function buildItems(path) {
+  const entries = await vfsList(path);
+  // Sort: folders first, then files; alphabetical within each group.
+  entries.sort((a, b) => {
+    const af = a.type === 'folder';
+    const bf = b.type === 'folder';
+    if (af !== bf) return af ? -1 : 1;
+    return (a.label || a.name).localeCompare(b.label || b.name);
+  });
+  const out = [];
+  for (const e of entries) {
+    if (e.type === 'folder') {
+      out.push({
+        label: e.name,
+        icon: 'px-folder',
+        submenu: e.path,
+      });
+    } else {
+      out.push({
+        label: e.label || e.name,
+        icon: e.icon,
+        activate: () => { if (e.appId) launchApp(e.appId); },
+      });
+    }
+  }
+  return out;
+}
+
+// Submenu pops to the right of the parent row. Keep it simple — replaces
+// any existing submenu; doesn't nest deeper than one level for v1.
+async function showSubmenu(parentRow, path) {
+  // Remove any existing submenu first.
+  const oldSub = menuEl.querySelector('.cb-start-submenu');
+  if (oldSub) oldSub.remove();
+
+  const sub = document.createElement('div');
+  sub.className = 'cb-start-submenu';
+  const items = await buildItems(path);
+  for (const it of items) {
+    const row = document.createElement('div');
+    row.className = 'cb-start-item';
+    if (it.icon) {
+      const ico = document.createElement('span');
+      ico.className = 'cb-start-icon px-icon ' + it.icon;
+      row.appendChild(ico);
+    }
+    const label = document.createElement('span');
+    label.className = 'cb-start-label';
+    label.textContent = it.label;
+    row.appendChild(label);
+    row.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      closeMenu();
+      it.activate?.();
+    });
+    sub.appendChild(row);
+  }
+  menuEl.appendChild(sub);
+  // Position to the right of the parent row.
+  const parentRect = parentRow.getBoundingClientRect();
+  const menuRect = menuEl.getBoundingClientRect();
+  sub.style.position = 'fixed';
+  sub.style.left = (menuRect.right) + 'px';
+  sub.style.top = parentRect.top + 'px';
+}
+
+export function initStartMenu() {
+  document.addEventListener('cb-start:toggle', () => {
+    openMenu();
+  });
+}

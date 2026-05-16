@@ -7,6 +7,7 @@ import { reserveStrut } from '../window-manager/index.js';
 import { flushPending as flushTray } from './tray.js';
 import { initClock } from './clock.js';
 import { initTaskButtons } from './task-buttons.js';
+import { initStartMenu } from './start-menu.js';
 
 export function initTaskbar() {
   const bar = document.querySelector('cb-taskbar');
@@ -37,5 +38,6 @@ export function initTaskbar() {
 
   initTaskButtons();
   initClock();
+  initStartMenu();
   flushTray();
 }

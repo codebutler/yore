@@ -6,6 +6,7 @@ import './canvas-grid.js';
 import './keyboard.js';
 import './components/cb-window.js';
 import './components/cb-taskbar.js';
+import './components/cb-start-menu.js';
 import { renderAll } from './render.js';
 import { initWindows } from './windows.js';
 import { initTaskbar } from './taskbar/index.js';

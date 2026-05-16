@@ -117,3 +117,26 @@
 .px-trophy        { --icon: url(../img/icons/pixelarticons/trophy.svg); }
 .px-bomb          { --icon: url(../img/icons/pixelarticons/bomb.svg); }
 .px-flag          { --icon: url(../img/icons/pixelarticons/flag.svg); }
+
+/* App / desktop / start-menu icons. */
+.px-user          { --icon: url(../img/icons/pixelarticons/user.svg); }
+.px-briefcase     { --icon: url(../img/icons/pixelarticons/briefcase.svg); }
+.px-folder        { --icon: url(../img/icons/pixelarticons/folder.svg); }
+.px-music         { --icon: url(../img/icons/pixelarticons/music.svg); }
+.px-note          { --icon: url(../img/icons/pixelarticons/note.svg); }
+.px-calculator    { --icon: url(../img/icons/pixelarticons/calculator.svg); }
+.px-image         { --icon: url(../img/icons/pixelarticons/image.svg); }
+.px-bug           { --icon: url(../img/icons/pixelarticons/bug.svg); }
+.px-gamepad       { --icon: url(../img/icons/pixelarticons/gamepad.svg); }
+.px-target        { --icon: url(../img/icons/pixelarticons/target.svg); }
+.px-cloud         { --icon: url(../img/icons/pixelarticons/cloud.svg); }
+.px-radio         { --icon: url(../img/icons/pixelarticons/radio.svg); }
+.px-square        { --icon: url(../img/icons/pixelarticons/square.svg); }
+.px-moon          { --icon: url(../img/icons/pixelarticons/moon.svg); }
+.px-power         { --icon: url(../img/icons/pixelarticons/power.svg); }
+.px-search        { --icon: url(../img/icons/pixelarticons/search.svg); }
+/* Pixelarticons doesn't ship a trash icon — use `delete` as the closest
+   substitute. Empty/full distinction is communicated via styling rather
+   than a separate glyph. */
+.px-trash         { --icon: url(../img/icons/pixelarticons/delete.svg); }
+.px-trash-filled  { --icon: url(../img/icons/pixelarticons/delete.svg); }

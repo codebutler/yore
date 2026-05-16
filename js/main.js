@@ -37,7 +37,7 @@ initTaskbar();
 // click away (Player, Buddies). Click lazy-loads + launches the app.
 // Egg adds its own tray icon during initEgg (eager).
 addTray({ id: 'player', label: 'Player',  icon: 'px-music',   onClick: () => launchApp('player') });
-addTray({ id: 'chat',   label: 'Buddies', icon: 'px-message', onClick: () => launchApp('chat') });
+addTray({ id: 'chat',   label: 'Buddies', icon: 'px-users',   onClick: () => launchApp('chat') });
 
 // Mount the eager shells (Contact / Work / Projects / Egg) — their
 // windows need to exist at boot. Everything else (Browser, Player,

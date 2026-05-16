@@ -208,14 +208,9 @@ export function isVisible() {
   return !!(lead && !lead.classList.contains('minimized'));
 }
 
-// First-time mount: build the three windows, wire UI listeners, register
-// the tray icon. Cheap and synchronous — the heavy backend bits load
-// later, only when the user actually presses play (see ensureBackendInit).
-//
-// Tray icon is the "Player is running" indicator. While it exists, the
-// app stays loaded even after every window closes — that's how playback
-// continues with no windows open. Click the icon to toggle the window;
-// right-click for Quit.
+// First-time mount: build the three windows, wire UI listeners. Cheap
+// and synchronous — the heavy backend bits load later, only when the
+// user actually presses play (see ensureBackendInit).
 let _mounted = false;
 async function ensureMounted() {
   if (_mounted) return;
@@ -223,23 +218,30 @@ async function ensureMounted() {
   await loadPlaylistFromVFS();
   await mountPlayerWindows();
   initMusicPlayer();
+}
+
+// Tray icon is the "Player is running" indicator. While it exists, the
+// app stays loaded even after every window closes — that's how playback
+// continues with no windows open. Click the icon to toggle the window;
+// right-click for Quit. Split from ensureMounted so quit() can remove
+// the tray icon and a subsequent show() re-adds it without re-mounting
+// the windows.
+function ensureTrayIcon() {
+  if (document.querySelector('cb-tray-icon[data-id="player"]')) return;
   addTray({
     id: 'player',
     label: 'Player',
-    icon: 'px-music',
+    icon: 'px-music-hn',
     onClick: () => launchApp('player'),
-    onContextMenu: (e) => openTrayQuitMenu(e, 'player'),
+    onContextMenu: (e) => openContextMenu(e.clientX, e.clientY, [
+      { label: 'Quit', action: () => quitApp('player') },
+    ]),
   });
-}
-
-function openTrayQuitMenu(e, id) {
-  openContextMenu(e.clientX, e.clientY, [
-    { label: 'Quit', action: () => quitApp(id) },
-  ]);
 }
 
 export async function show() {
   await ensureMounted();
+  ensureTrayIcon();
   showWindowGroup(playerLead());
 }
 

@@ -21,15 +21,28 @@ const BEEP_INTERVAL_MS = 45_000;
 let started = false;
 let originalTitle = null;
 let beepInterval = null;
+let unsubState = null;
 
 export function startAlerts() {
   if (started) return;
   started = true;
   originalTitle = document.title;
 
-  subscribe(applyAlerts);
+  unsubState = subscribe(applyAlerts);
   document.addEventListener('visibilitychange', applyAlerts);
   applyAlerts();
+}
+
+export function stopAlerts() {
+  if (!started) return;
+  started = false;
+  if (unsubState) { unsubState(); unsubState = null; }
+  document.removeEventListener('visibilitychange', applyAlerts);
+  if (beepInterval != null) { clearInterval(beepInterval); beepInterval = null; }
+  // Restore the tab title if we left a (!) prefix behind.
+  if (document.title.startsWith(TITLE_PREFIX)) {
+    document.title = document.title.slice(TITLE_PREFIX.length);
+  }
 }
 
 function applyAlerts() {

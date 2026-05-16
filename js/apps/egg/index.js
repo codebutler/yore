@@ -18,15 +18,18 @@ import { isTextInput } from '../../keyboard.js';
 import { mountApp } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { hasState, newEggState, setState, getState } from './state.js';
-import { ensureSimRunning, runTickNow } from './sim.js';
+import { ensureSimRunning, runTickNow, stopSim } from './sim.js';
 import { drawLCD, startRenderLoop, stopRenderLoop } from './render.js';
 import { handleButton } from './menu.js';
-import { startAlerts } from './alerts.js';
-import { add as addTray } from '../../taskbar/tray.js';
+import { startAlerts, stopAlerts } from './alerts.js';
+import { add as addTray, remove as removeTray } from '../../taskbar/tray.js';
+import { openContextMenu } from '../../context-menu.js';
+import { quitApp } from '../../app-registry.js';
 
 let win = null;
 let canvas = null;
 let mountPromise = null;
+let stateObs = null;
 
 export function isVisible() {
   return !!(win && !win.classList.contains('minimized'));
@@ -113,6 +116,9 @@ export async function initEgg() {
         show();
       }
     },
+    onContextMenu: (e) => openContextMenu(e.clientX, e.clientY, [
+      { label: 'Quit', action: () => quitApp('egg') },
+    ]),
   });
 
   // Bring the simulation + alerts online immediately. They run in the
@@ -126,10 +132,25 @@ export async function initEgg() {
   // dock-icon restore path and the menu-driven show path mutate the
   // `minimized` class; this observer is the single source of truth that
   // converts those class changes into render-loop state.
-  const obs = new MutationObserver(() => {
+  stateObs = new MutationObserver(() => {
     if (isVisible()) startRenderLoop(canvas);
     else stopRenderLoop();
   });
-  obs.observe(win, { attributes: true, attributeFilter: ['class'] });
+  stateObs.observe(win, { attributes: true, attributeFilter: ['class'] });
   if (isVisible()) startRenderLoop(canvas);
+}
+
+// Full teardown: stop the sim + alerts, drop the tray icon, disconnect
+// observers, hide the window. Pet state remains in localStorage so a
+// fresh launch picks up where this left off.
+export function quit() {
+  stopRenderLoop();
+  stopSim();
+  stopAlerts();
+  if (stateObs) { stateObs.disconnect(); stateObs = null; }
+  if (win) hideWindowGroup(win);
+  removeTray('egg');
+  win = null;
+  canvas = null;
+  mountPromise = null;
 }

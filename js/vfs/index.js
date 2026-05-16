@@ -468,7 +468,7 @@ async function ensureFolder(path) {
 // (icons added/removed, anchor side flipped, etc). Mismatched stored
 // version → /Home/Desktop is wiped + re-seeded so users get the new
 // layout on next boot. Within a stable version, user changes survive.
-const SEED_VERSION = 10;
+const SEED_VERSION = 11;
 const SEED_VERSION_KEY = 'cb.desktop-seed-version';
 
 async function seedDefaultDesktop() {
@@ -484,12 +484,15 @@ async function seedDefaultDesktop() {
   // right edge as the viewport resizes. PC and Trash are NOT seeded
   // here — the desktop renderer stamps them as built-in DOM-only icons
   // (no VFS entry, can't be trashed/renamed, no shortcut overlay).
+  // Explicit `icon` on each seed alias — they otherwise inherit from
+  // the resolved target, which is fragile (Home resolves to a folder
+  // root that carries no icon; Egg's category may move under /Apps).
   const aliases = [
-    { name: 'Home', target: '/Home',            x: 40, y: 120 },
-    { name: 'Egg',  target: '/Apps/Egg.app',    x: 40, y: 200 },
+    { name: 'Home', target: '/Home',                 icon: 'px-folder', x: 40, y: 120 },
+    { name: 'Egg',  target: '/Apps/Games/Egg.app',   icon: 'px-egg',    x: 40, y: 200 },
   ];
   for (const a of aliases) {
-    await mkAlias('/Home/Desktop/' + a.name, a.target, { x: a.x, y: a.y });
+    await mkAlias('/Home/Desktop/' + a.name, a.target, { x: a.x, y: a.y, icon: a.icon });
   }
   try { localStorage.setItem(SEED_VERSION_KEY, String(SEED_VERSION)); }
   catch (e) { /* private mode — re-seed harmlessly each load */ }

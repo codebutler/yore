@@ -50,6 +50,23 @@ cb-start-button.open {
   height: 16px;
 }
 
+cb-show-desktop {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 8px;
+  cursor: pointer;
+  border-left: 1px solid rgb(var(--c-accent) / 0.35);
+  user-select: none;
+  color: rgb(var(--c-fg) / 0.85);
+}
+cb-show-desktop:hover  { background: rgb(var(--c-accent) / 0.08); }
+cb-show-desktop:active { background: rgb(var(--c-accent) / 0.18); }
+.cb-show-desktop-glyph {
+  width: 16px;
+  height: 16px;
+}
+
 .cb-tasks {
   display: flex;
   align-items: stretch;

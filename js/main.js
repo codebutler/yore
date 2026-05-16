@@ -22,6 +22,7 @@ import { initWindowShortcuts } from './window-shortcuts.js';
 import { mountEagerApps } from './app-registry.js';
 import { initScreensaver } from './screensaver-orchestrator.js';
 import { init as initVFS } from './vfs/index.js';
+import { finishBootstrap as finishTrayBootstrap } from './taskbar/tray.js';
 // Open the VFS first. Seeds /Home/Desktop on first boot. Subsequent
 // modules (taskbar, desktop, filer) all assume the VFS is open.
 await initVFS();
@@ -40,6 +41,12 @@ initTaskbar();
 // Calculator, Notes, all wallpapers/games) is lazy-loaded on first launch
 // from the registry.
 await mountEagerApps();
+
+// Now that every eager app has had a chance to register its tray icon,
+// drop the bootstrapping flag so the next add/remove animates. Doing
+// this before the await above was racing the async eager mounts —
+// late registrations slid in.
+finishTrayBootstrap();
 
 // Populate the data-driven window bodies. Their shells were just mounted
 // above; this fills them.

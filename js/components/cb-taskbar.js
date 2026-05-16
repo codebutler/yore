@@ -47,6 +47,22 @@ class CbStartButton extends HTMLElement {
 }
 customElements.define('cb-start-button', CbStartButton);
 
+// Show Desktop — Win-style toggle that minimizes every visible window
+// (snapshotting them) and restores the same set on next click. Click
+// behavior wired in taskbar/show-desktop.js.
+class CbShowDesktop extends HTMLElement {
+  connectedCallback() {
+    if (this._built) return;
+    this._built = true;
+    const inner = document.createElement('span');
+    inner.className = 'cb-show-desktop-glyph px-icon px-grid-2x2';
+    this.appendChild(inner);
+    this.setAttribute('aria-label', 'Show desktop');
+    this.setAttribute('title', 'Show desktop');
+  }
+}
+customElements.define('cb-show-desktop', CbShowDesktop);
+
 class CbTaskButton extends HTMLElement {
   connectedCallback() {
     if (this._built) return;

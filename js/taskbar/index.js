@@ -9,6 +9,7 @@ import { initClock } from './clock.js';
 import { initVolume } from './volume.js';
 import { initTaskButtons } from './task-buttons.js';
 import { initStartMenu } from './start-menu.js';
+import { initShowDesktop } from './show-desktop.js';
 import { initTaskbarContextMenu } from './context-menu.js';
 
 export function initTaskbar() {
@@ -23,10 +24,12 @@ export function initTaskbar() {
   tasks.className = 'cb-tasks';
   const tray = document.createElement('cb-tray');
   const clock = document.createElement('cb-clock');
+  const showDesktop = document.createElement('cb-show-desktop');
   bar.appendChild(start);
   bar.appendChild(tasks);
   bar.appendChild(tray);
   bar.appendChild(clock);
+  bar.appendChild(showDesktop);
 
   // Reserve the bottom edge with the WM. Function form so display:none
   // (saver-active) collapses the strut automatically.
@@ -42,6 +45,7 @@ export function initTaskbar() {
   initClock();
   initVolume();
   initStartMenu();
+  initShowDesktop();
   initTaskbarContextMenu();
   flushTray();
 }

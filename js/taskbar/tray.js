@@ -114,20 +114,25 @@ export function remove(id) {
 }
 
 // Called by initTaskbar after the tray container is mounted, so any
-// icons registered before that point land in the DOM. Drops the
-// `.bootstrapping` class on cb-tray after the first paint so initial
-// renders skip the strip-expand / icon-slide animations but later
-// add/remove operations animate normally.
+// icons registered before that point land in the DOM. The
+// `.bootstrapping` class stays on the tray until finishBootstrap()
+// fires (main.js calls it after eager apps have all mounted their
+// icons) — that's what suppresses the strip-expand / icon-slide
+// animations on initial load.
 export function flushPending() {
   for (const id of icons.keys()) render(id);
   syncEmptyState();
+}
+
+// Drop `.bootstrapping` so subsequent add/remove operations animate
+// normally. Caller must invoke this only after every eager app has
+// had a chance to register its tray icon — otherwise the late
+// registrations slide in (the bug this exists to prevent). Two RAFs:
+// layout settles after the first, styles flush after the second.
+export function finishBootstrap() {
   const tray = trayEl();
-  if (tray) {
-    // Two RAFs: layout settles after the first, styles flush after the
-    // second. Removing `.bootstrapping` then makes subsequent class
-    // toggles transition normally.
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => tray.classList.remove('bootstrapping'));
-    });
-  }
+  if (!tray) return;
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => tray.classList.remove('bootstrapping'));
+  });
 }

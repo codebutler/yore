@@ -51,20 +51,20 @@ let columns = [];
 let atlas = null;
 let atlasKey = null;
 
-export function startMatrix() {
+export function start() {
   if (active) return;
   active = true;
   columns = [];
   paused = false;
   unregisterKey = pushHandler('matrix', (e) => {
-    if (e.key === 'Escape') { stopMatrix(); return true; }
+    if (e.key === 'Escape') { stop(); return true; }
     if (e.key === ' ') { paused = !paused; return true; }
     return false;
   });
   unregister = registerLayer(draw);
 }
 
-export function stopMatrix() {
+export function stop() {
   if (!active) return;
   active = false;
   if (unregister) { unregister(); unregister = null; }
@@ -72,7 +72,7 @@ export function stopMatrix() {
   columns = [];
 }
 
-export function isMatrixActive() { return active; }
+export function isActive() { return active; }
 
 function newStrand() {
   const depth = Math.pow(Math.random(), DEPTH_BIAS);

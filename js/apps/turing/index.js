@@ -59,7 +59,7 @@ let U2 = null;
 let V2 = null;
 let mask = null;                // Uint8Array; 1 = wall (clamped), 0 = open
 
-export function startTuring() {
+export function start() {
   if (active) return;
   active = true;
   buildCanvas();
@@ -68,7 +68,7 @@ export function startTuring() {
   rafId = requestAnimationFrame(loop);
 }
 
-export function stopTuring() {
+export function stop() {
   if (!active) return;
   active = false;
   if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
@@ -78,7 +78,7 @@ export function stopTuring() {
   U = V = U2 = V2 = mask = imageData = null;
 }
 
-export function isTuringActive() { return active; }
+export function isActive() { return active; }
 
 function buildCanvas() {
   canvas = document.createElement('canvas');
@@ -288,7 +288,7 @@ function seedAt(clientX, clientY) {
 
 function attach() {
   unregisterKey = pushHandler('turing', (e) => {
-    if (e.key === 'Escape') { stopTuring(); return true; }
+    if (e.key === 'Escape') { stop(); return true; }
     if (isTextInput(e)) return false;
     if (e.key === ' ') { paused = !paused; return true; }
     if (e.key === 'r' || e.key === 'R') { resetSim(); return true; }

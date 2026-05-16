@@ -44,7 +44,7 @@ let obstacles = null;             // Uint8Array: 1 if cell is inside a window/do
 let mouseX = 0;
 let mouseY = 0;
 
-export function startWalls() {
+export function start() {
   if (active) return;
   active = true;
   buildCanvas();
@@ -55,7 +55,7 @@ export function startWalls() {
   rafId = requestAnimationFrame(loop);
 }
 
-export function stopWalls() {
+export function stop() {
   if (!active) return;
   active = false;
   if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
@@ -67,7 +67,7 @@ export function stopWalls() {
   obstacles = null;
 }
 
-export function isWallsActive() { return active; }
+export function isActive() { return active; }
 
 function buildCanvas() {
   canvas = document.createElement('canvas');
@@ -134,7 +134,7 @@ function spawnBalls(n) {
 function attachListeners() {
   unregisterKey = pushHandler('walls', (e) => {
     if (!active) return false;
-    if (e.key === 'Escape') { stopWalls(); return true; }
+    if (e.key === 'Escape') { stop(); return true; }
     if (e.key === ' ' || e.code === 'Space') {
       if (game) game.direction = game.direction === 'v' ? 'h' : 'v';
       return true;

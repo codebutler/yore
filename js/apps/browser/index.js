@@ -202,17 +202,17 @@ function ensureSingleton() {
   return singletonPromise;
 }
 
-export function isBrowserVisible() {
+export function isVisible() {
   return !!(singleton && !singleton.win.classList.contains('minimized'));
 }
 
-export async function showBrowser(opts) {
+export async function show(opts) {
   await ensureSingleton();
   showWindowGroup(singleton.win);
   if (opts && opts.url) await singleton.navigate(opts.url);
 }
 
-export function hideBrowser() {
+export function hide() {
   if (singleton) hideWindowGroup(singleton.win);
 }
 
@@ -223,7 +223,7 @@ export function hideBrowser() {
 // resolves to a page is followed. `entry.file` is the real on-disk URL
 // (e.g. /pages/about.md); we prefer it over the synthetic VFS path so
 // the iframe loads the actual markdown/html.
-export async function openPage(entry) {
+export async function openFile(entry) {
   const url = entry?.file || (entry?.path ? vfsToFileUrl(entry.path) : null);
   if (!url) return;
   await makeBrowserInstance(url);

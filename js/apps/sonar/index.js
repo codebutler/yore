@@ -27,21 +27,21 @@ let paused = false;
 let angle = 0;
 let blips = [];
 
-export function startSonar() {
+export function start() {
   if (active) return;
   active = true;
   angle = 0;
   blips = [];
   paused = false;
   unregisterKey = pushHandler('sonar', (e) => {
-    if (e.key === 'Escape') { stopSonar(); return true; }
+    if (e.key === 'Escape') { stop(); return true; }
     if (e.key === ' ') { paused = !paused; return true; }
     return false;
   });
   unregister = registerLayer(draw);
 }
 
-export function stopSonar() {
+export function stop() {
   if (!active) return;
   active = false;
   if (unregister) { unregister(); unregister = null; }
@@ -49,7 +49,7 @@ export function stopSonar() {
   blips = [];
 }
 
-export function isSonarActive() { return active; }
+export function isActive() { return active; }
 
 // Slab test — returns the smallest positive t along the ray (ox,oy) +
 // t*(dx,dy) where it hits the rect, or Infinity if no hit. Handles the

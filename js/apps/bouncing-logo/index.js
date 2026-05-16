@@ -25,7 +25,7 @@ let unregister = null;
 let pos = null;              // { x, y, vx, vy, colorIdx }
 let flashUntil = 0;
 
-export function startBouncingLogo() {
+export function start() {
   if (active) return;
   active = true;
   pos = {
@@ -38,14 +38,14 @@ export function startBouncingLogo() {
   unregister = registerLayer(draw);
 }
 
-export function stopBouncingLogo() {
+export function stop() {
   if (!active) return;
   active = false;
   if (unregister) { unregister(); unregister = null; }
   pos = null;
 }
 
-export function isBouncingLogoActive() { return active; }
+export function isActive() { return active; }
 
 function draw({ ctx, dt, W, H }) {
   if (!pos) return;

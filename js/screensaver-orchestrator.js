@@ -374,7 +374,7 @@ function dismiss() {
     // Reopen the saver config window. Lazy import to avoid a hard
     // dependency before that app exists.
     import('./apps/saver-config/index.js')
-      .then((m) => m.showSaverConfig && m.showSaverConfig())
+      .then((m) => m.show && m.show())
       .catch(() => { /* config app may not be installed yet */ });
   }
 

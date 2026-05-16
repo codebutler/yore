@@ -26,7 +26,7 @@ function calcWin() {
   return document.querySelector('cb-window[title="Calculator"]');
 }
 
-export function isCalculatorVisible() {
+export function isVisible() {
   const w = calcWin();
   return !!(w && !w.classList.contains('minimized'));
 }
@@ -40,12 +40,12 @@ function ensureMounted() {
   return mountPromise;
 }
 
-export async function showCalculator() {
+export async function show() {
   await ensureMounted();
   showWindowGroup(calcWin());
 }
 
-export function hideCalculator() {
+export function hide() {
   const w = calcWin();
   if (w) hideWindowGroup(w);
 }

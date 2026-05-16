@@ -35,21 +35,21 @@ let active = false;
 let unregister = null;
 let state = null;
 
-export function startPipes() {
+export function start() {
   if (active) return;
   active = true;
   state = freshState();
   unregister = registerLayer(draw);
 }
 
-export function stopPipes() {
+export function stop() {
   if (!active) return;
   active = false;
   if (unregister) { unregister(); unregister = null; }
   state = null;
 }
 
-export function isPipesActive() { return active; }
+export function isActive() { return active; }
 
 function freshState() {
   return {

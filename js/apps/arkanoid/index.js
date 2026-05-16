@@ -34,7 +34,7 @@ let onDown = null;
 let unregisterKey = null;
 let paused = false;
 
-export function startArkanoid() {
+export function start() {
   if (active) return;
   active = true;
   buildCanvas();
@@ -44,7 +44,7 @@ export function startArkanoid() {
   rafId = requestAnimationFrame(loop);
 }
 
-export function stopArkanoid() {
+export function stop() {
   if (!active) return;
   active = false;
   if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
@@ -54,7 +54,7 @@ export function stopArkanoid() {
   game = null;
 }
 
-export function isArkanoidActive() { return active; }
+export function isActive() { return active; }
 
 function buildCanvas() {
   canvas = document.createElement('canvas');
@@ -113,7 +113,7 @@ function attachListeners() {
     }
   };
   unregisterKey = pushHandler('arkanoid', (e) => {
-    if (e.key === 'Escape') { stopArkanoid(); return true; }
+    if (e.key === 'Escape') { stop(); return true; }
     if (e.key === ' ' && game) { paused = !paused; return true; }
     return false;
   });

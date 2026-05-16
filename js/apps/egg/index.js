@@ -5,10 +5,10 @@
 // open.
 //
 // Two paths can show/hide the window:
-//   1. Start menu / desktop alias → launchApp → show/hideEgg.
+//   1. Start menu / desktop alias → launchApp → show/hide.
 //   2. Task button click → window-actions restore/minimize → toggles
 //      the .minimized class directly, no app code called.
-//   3. Tray icon click → showEgg() (handler registered below).
+//   3. Tray icon click → show() (handler registered below).
 // The MutationObserver on cb-window's class attribute covers (2) so the
 // render loop starts/stops correctly across all three paths.
 
@@ -28,17 +28,17 @@ let win = null;
 let canvas = null;
 let mountPromise = null;
 
-export function isEggVisible() {
+export function isVisible() {
   return !!(win && !win.classList.contains('minimized'));
 }
 
-export function ensureMounted() {
+export function mount() {
   if (!mountPromise) mountPromise = initEgg();
   return mountPromise;
 }
 
-export async function showEgg() {
-  await ensureMounted();
+export async function show() {
+  await mount();
   showWindowGroup(win);
   // MutationObserver in initEgg will start the render loop when the
   // .minimized class flips, but the observer hasn't fired yet — call
@@ -46,7 +46,7 @@ export async function showEgg() {
   runTickNow();
 }
 
-export function hideEgg() {
+export function hide() {
   if (win) hideWindowGroup(win);
 }
 
@@ -100,17 +100,17 @@ export async function initEgg() {
     icon: 'px-egg',
     onClick: async () => {
       const { minimizeWindow, restoreWindow } = await import('../../window-actions.js');
-      if (!win) { showEgg(); return; }
+      if (!win) { show(); return; }
       const minimized = win.classList.contains('minimized');
       const closed = !!win.dataset.closed;
       const active = win.classList.contains('active');
       if (closed || minimized) {
-        if (closed) showEgg();
+        if (closed) show();
         else restoreWindow(win);
       } else if (active) {
         minimizeWindow(win);
       } else {
-        showEgg();
+        show();
       }
     },
   });
@@ -127,9 +127,9 @@ export async function initEgg() {
   // `minimized` class; this observer is the single source of truth that
   // converts those class changes into render-loop state.
   const obs = new MutationObserver(() => {
-    if (isEggVisible()) startRenderLoop(canvas);
+    if (isVisible()) startRenderLoop(canvas);
     else stopRenderLoop();
   });
   obs.observe(win, { attributes: true, attributeFilter: ['class'] });
-  if (isEggVisible()) startRenderLoop(canvas);
+  if (isVisible()) startRenderLoop(canvas);
 }

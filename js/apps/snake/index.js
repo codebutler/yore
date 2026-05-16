@@ -14,7 +14,7 @@ const TICK_MS = 110;
 
 let game = null;
 
-export function startSnake(clickX = null, clickY = null) {
+export function start(clickX = null, clickY = null) {
   if (game) return;
   const canvas = document.createElement('canvas');
   canvas.id = 'snake-canvas';
@@ -54,7 +54,7 @@ export function startSnake(clickX = null, clickY = null) {
 
   game.unregisterKey = pushHandler('snake', (e) => {
     if (e.key === 'Escape') { endGame(); return true; }
-    if (game.dead && (e.key === ' ' || e.key === 'Enter')) { endGame(); startSnake(); return true; }
+    if (game.dead && (e.key === ' ' || e.key === 'Enter')) { endGame(); start(); return true; }
     if (game.dead) return false;
     if (e.key === ' ') { game.paused = !game.paused; draw(); return true; }
     if (game.paused) return false;
@@ -78,8 +78,8 @@ function endGame() {
   game = null;
 }
 
-export function stopSnake() { endGame(); }
-export function isSnakeActive() { return game !== null; }
+export function stop() { endGame(); }
+export function isActive() { return game !== null; }
 
 function recomputeObstacles() {
   game.obstacles = getObstacleCellSet(CELL);

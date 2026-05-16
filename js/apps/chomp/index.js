@@ -34,7 +34,7 @@ let onResize = null;
 let state = null;
 let paused = false;
 
-export function startChomp() {
+export function start() {
   if (active) return;
   active = true;
   buildCanvas();
@@ -44,7 +44,7 @@ export function startChomp() {
   rafId = requestAnimationFrame(loop);
 }
 
-export function stopChomp() {
+export function stop() {
   if (!active) return;
   active = false;
   if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
@@ -54,7 +54,7 @@ export function stopChomp() {
   state = null;
 }
 
-export function isChompActive() { return active; }
+export function isActive() { return active; }
 
 function buildCanvas() {
   canvas = document.createElement('canvas');
@@ -178,7 +178,7 @@ function resetGame() {
 function attach() {
   unregisterKey = pushHandler('chomp', (e) => {
     if (!state) return false;
-    if (e.key === 'Escape') { stopChomp(); return true; }
+    if (e.key === 'Escape') { stop(); return true; }
     if (state.phase !== 'playing') {
       if (e.key === ' ' || e.key === 'Enter') { resetGame(); paused = false; return true; }
       return false;

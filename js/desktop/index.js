@@ -162,17 +162,27 @@ function showBrokenAliasToast(entry) {
   setTimeout(() => toast.remove(), 5000);
 }
 
+// Rerender concurrency: two subscriptions (Desktop + Trash) can fire
+// nearly simultaneously during a moveToTrash (write→trash notify,
+// remove→desktop notify). Without coalescing, the older listing can
+// land last and overwrite the newer one, leaving a stale icon on the
+// desktop. A generation counter guarantees only the most-recent run
+// touches the DOM.
+let rerenderGen = 0;
 async function rerender() {
   if (!desktopEl) return;
+  const myGen = ++rerenderGen;
   const entries = await vfsList('/Home/User/Desktop');
-  // Clear current children, re-stamp. For ~10 icons this is fine; if it
-  // ever grows we can diff.
-  while (desktopEl.firstChild) desktopEl.removeChild(desktopEl.firstChild);
+  if (myGen !== rerenderGen) return;
+  // Pre-build all icons before touching the DOM so a stale concurrent
+  // call can't interleave its DOM writes between ours.
+  const iconNodes = [];
   for (const entry of entries) {
-    const icon = await renderIcon(entry);
-    desktopEl.appendChild(icon);
+    iconNodes.push(await renderIcon(entry));
+    if (myGen !== rerenderGen) return;
   }
-  // Built-in icons stamp AFTER the VFS pass so they always exist.
+  while (desktopEl.firstChild) desktopEl.removeChild(desktopEl.firstChild);
+  for (const node of iconNodes) desktopEl.appendChild(node);
   await renderBuiltins();
 }
 
@@ -234,7 +244,7 @@ function renderBuiltinIcon(spec, pos) {
       items.push({ separator: true });
       items.push({ label: 'Empty Trash', action: () => emptyTrash() });
     }
-    openIconMenu(e.clientX, e.clientY, { name: spec.name, type: 'builtin', path: null }, { items });
+    openContextMenu(e.clientX, e.clientY, items);
   });
 
   wireBuiltinDrag(icon, spec.id);

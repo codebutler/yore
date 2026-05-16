@@ -27,21 +27,21 @@ let active = false;
 let unregister = null;
 let state = null;
 
-export function startFlyingToasters() {
+export function start() {
   if (active) return;
   active = true;
   state = { items: [], spawnAcc: 0 };
   unregister = registerLayer(draw);
 }
 
-export function stopFlyingToasters() {
+export function stop() {
   if (!active) return;
   active = false;
   if (unregister) { unregister(); unregister = null; }
   state = null;
 }
 
-export function isFlyingToastersActive() { return active; }
+export function isActive() { return active; }
 
 function spawn(W, H) {
   // Spawn off the top/right edges so items appear to fly in from sky.

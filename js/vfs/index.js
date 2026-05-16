@@ -388,8 +388,23 @@ export async function moveToTrash(path) {
   const base = basename(path);
   const name = await uniqueName(TRASH, base);
   const dst = TRASH + '/' + name;
-  // Stash the original path so restore can put it back.
-  await write(dst, { ...rec, type: rec.type, originalPath: path });
+  // For aliases, resolve the target's icon once at trash-time and bake
+  // it into the trash record. Filer's renderer doesn't follow aliases
+  // at display time (the desktop does); without this, trashed aliases
+  // render as the generic mini-window glyph instead of their proper
+  // icon. We also drop the desktop {x, y} since they're meaningless
+  // inside the trash listing.
+  let icon = rec.icon;
+  if (!icon && rec.type === 'alias' && rec.target) {
+    try {
+      const target = await stat(rec.target);
+      icon = target?.icon || null;
+    } catch { /* keep null */ }
+  }
+  const trashRec = { ...rec, type: rec.type, icon, originalPath: path };
+  delete trashRec.x;
+  delete trashRec.y;
+  await write(dst, trashRec);
   await remove(path);
   return dst;
 }

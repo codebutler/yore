@@ -44,17 +44,17 @@ function cardsWin() {
   return document.querySelector('cb-window[title="Cards"]');
 }
 
-export function isCardsVisible() {
+export function isVisible() {
   const w = cardsWin();
   return !!(w && !w.classList.contains('minimized'));
 }
 
-export async function showCards() {
+export async function show() {
   await ensureMounted();
   showWindowGroup(cardsWin());
 }
 
-export function hideCards() {
+export function hide() {
   const w = cardsWin();
   if (w) hideWindowGroup(w);
 }

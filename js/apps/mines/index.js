@@ -30,7 +30,7 @@ let onContext = null;
 let onResize = null;
 let state = null;
 
-export function startMines() {
+export function start() {
   if (active) return;
   active = true;
   buildCanvas();
@@ -39,7 +39,7 @@ export function startMines() {
   rafId = requestAnimationFrame(loop);
 }
 
-export function stopMines() {
+export function stop() {
   if (!active) return;
   active = false;
   if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
@@ -49,7 +49,7 @@ export function stopMines() {
   state = null;
 }
 
-export function isMinesActive() { return active; }
+export function isActive() { return active; }
 
 function buildCanvas() {
   canvas = document.createElement('canvas');
@@ -236,7 +236,7 @@ function handleClick(clientX, clientY, isRight) {
 function attach() {
   unregisterKey = pushHandler('mines', (e) => {
     if (!state) return false;
-    if (e.key === 'Escape') { stopMines(); return true; }
+    if (e.key === 'Escape') { stop(); return true; }
     if ((e.key === 'r' || e.key === 'R') && !isTextInput(e)) { resetGame(); return true; }
     return false;
   });

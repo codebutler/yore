@@ -12,12 +12,28 @@
 // Mutual exclusion spans game + wallpaper + saver — only one full-screen
 // visual can run at a time (they all share the grid canvas).
 //
+// Standardized app surface (every app module exports the same names):
+//   Windowed (kind: 'app'):
+//     show(opts?)        — open the window (or new instance for filer/notes)
+//     hide()             — close the window
+//     isVisible()        — returns boolean
+//   Visual (kind: 'game' | 'wallpaper' | 'saver'):
+//     start(...args)     — begin the takeover
+//     stop()             — end the takeover
+//     isActive()         — returns boolean
+//   Optional:
+//     mount()            — eager-boot hook (for `eager: true` entries)
+//     openFile(entry)    — file-handler hook (paired with `opens: [...]`)
+//
+// Registry entries are pure metadata — no thunks. The dispatcher in
+// launchApp/startApp calls mod.show() / mod.start() / etc. directly.
+//
 // Optional fields:
 //   icon        — Pixelarticon class hint (e.g. 'px-user'). Falls back to
 //                 a generic mini-window glyph in the renderer.
-//   eager       — true if the module must mount at boot (apps with windows
-//                 that need to exist before user input — currently the
-//                 portfolio shells + Egg).
+//   eager       — true if the module must mount at boot.
+//   opens       — list of VFS entry type codes this app handles. Looked
+//                 up by file-opener.js when no creator overrides it.
 
 export const APPS = {
   // Work, Projects, and Contact used to be custom apps with their own
@@ -33,11 +49,7 @@ export const APPS = {
     category: 'internet',
     icon: 'px-globe',
     opens: ['page'],
-    openFile: (m, entry) => m.openPage(entry),
     module: () => import('./apps/browser/index.js'),
-    show:      (m) => m.showBrowser(),
-    hide:      (m) => m.hideBrowser(),
-    isVisible: (m) => m.isBrowserVisible(),
   },
   chat: {
     label: 'Buddies',
@@ -45,9 +57,6 @@ export const APPS = {
     category: 'internet',
     icon: 'px-message',
     module: () => import('./apps/chat/index.js'),
-    show:      (m) => m.showChat(),
-    hide:      (m) => m.hideChat(),
-    isVisible: (m) => m.isChatVisible(),
   },
   player: {
     label: 'Player',
@@ -55,11 +64,7 @@ export const APPS = {
     category: 'multimedia',
     icon: 'px-music',
     opens: ['music'],
-    openFile: (m, entry) => m.openMusic(entry),
     module: () => import('./apps/player/index.js'),
-    show:      (m) => m.showPlayer(),
-    hide:      (m) => m.hidePlayer(),
-    isVisible: (m) => m.isPlayerVisible(),
   },
   calculator: {
     label: 'Calculator',
@@ -67,9 +72,6 @@ export const APPS = {
     category: 'accessory',
     icon: 'px-calculator',
     module: () => import('./apps/calculator/index.js'),
-    show:      (m) => m.showCalculator(),
-    hide:      (m) => m.hideCalculator(),
-    isVisible: (m) => m.isCalculatorVisible(),
   },
   notes: {
     label: 'Notes',
@@ -77,11 +79,7 @@ export const APPS = {
     category: 'accessory',
     icon: 'px-note',
     opens: ['doc'],
-    openFile: (m, entry) => m.openDoc(entry),
     module: () => import('./apps/notes/index.js'),
-    show:      (m) => m.showNotes(),
-    hide:      (m) => m.hideNotes(),
-    isVisible: (m) => m.isNotesVisible(),
   },
   cards: {
     label: 'Cards',
@@ -89,9 +87,6 @@ export const APPS = {
     category: 'game',     // listing placement: /Applications/Games
     icon: 'px-trophy',
     module: () => import('./apps/cards/index.js'),
-    show:      (m) => m.showCards(),
-    hide:      (m) => m.hideCards(),
-    isVisible: (m) => m.isCardsVisible(),
   },
   paint: {
     label: 'Paint',
@@ -99,9 +94,6 @@ export const APPS = {
     category: 'accessory',
     icon: 'px-image',
     module: () => import('./apps/paint/index.js'),
-    show:      (m) => m.showPaint(),
-    hide:      (m) => m.hidePaint(),
-    isVisible: (m) => m.isPaintVisible(),
   },
   'saver-config': {
     label: 'Saver',
@@ -109,29 +101,19 @@ export const APPS = {
     category: 'setting',     // lives in /System/Settings
     icon: 'px-settings-cog',
     module: () => import('./apps/saver-config/index.js'),
-    show:      (m) => m.showSaverConfig(),
-    hide:      (m) => m.hideSaverConfig(),
-    isVisible: (m) => m.isSaverConfigVisible(),
   },
   blueprint: {
     label: 'Blueprint',
     kind: 'app',
     icon: 'px-square',
     module: () => import('./apps/blueprint/index.js'),
-    show:      (m) => m.showBlueprint(),
-    hide:      (m) => m.hideBlueprint(),
-    isVisible: (m) => m.isBlueprintVisible(),
   },
   filer: {
     label: 'Filer',
     kind: 'app',
     icon: 'px-folder',
     opens: ['folder'],
-    openFile: (m, entry) => m.openFolder(entry),
     module: () => import('./apps/filer/index.js'),
-    show:      (m) => m.showFiler(),
-    hide:      (m) => m.hideFiler(),
-    isVisible: (m) => m.isFilerVisible(),
   },
   egg: {
     // Eager because the pet keeps ticking in the background — the
@@ -143,10 +125,6 @@ export const APPS = {
     icon: 'px-egg',
     eager: true,
     module: () => import('./apps/egg/index.js'),
-    show:      (m) => m.showEgg(),
-    hide:      (m) => m.hideEgg(),
-    isVisible: (m) => m.isEggVisible(),
-    mount:     (m) => m.ensureMounted(),
   },
 
   // ── Games-as-wallpapers (interactive full-screen takeover). These
@@ -154,161 +132,26 @@ export const APPS = {
   //     because they're full-screen visuals — same launch semantics
   //     as ambient wallpapers (start/stop, mutually exclusive). Cards
   //     is the only "real" game (windowed) and stays under /Games.
-  snake: {
-    label: 'Snake',
-    kind: 'game',
-    category: 'wallpaper',
-    icon: 'px-gamepad',
-    module: () => import('./apps/snake/index.js'),
-    start: (m, x, y) => m.startSnake(x, y),
-    stop:  (m) => m.stopSnake(),
-    isActive: (m) => m.isSnakeActive(),
-  },
-  arkanoid: {
-    label: 'Arkanoid',
-    kind: 'game',
-    category: 'wallpaper',
-    icon: 'px-gamepad',
-    module: () => import('./apps/arkanoid/index.js'),
-    start: (m) => m.startArkanoid(),
-    stop:  (m) => m.stopArkanoid(),
-    isActive: (m) => m.isArkanoidActive(),
-  },
-  chomp: {
-    label: 'Chomp',
-    kind: 'game',
-    category: 'wallpaper',
-    icon: 'px-gamepad',
-    module: () => import('./apps/chomp/index.js'),
-    start: (m) => m.startChomp(),
-    stop:  (m) => m.stopChomp(),
-    isActive: (m) => m.isChompActive(),
-  },
-  invaders: {
-    label: 'Invaders',
-    kind: 'game',
-    category: 'wallpaper',
-    icon: 'px-target',
-    module: () => import('./apps/invaders/index.js'),
-    start: (m) => m.startInvaders(),
-    stop:  (m) => m.stopInvaders(),
-    isActive: (m) => m.isInvadersActive(),
-  },
-  mines: {
-    label: 'Mines',
-    kind: 'game',
-    category: 'wallpaper',
-    icon: 'px-bomb',
-    module: () => import('./apps/mines/index.js'),
-    start: (m) => m.startMines(),
-    stop:  (m) => m.stopMines(),
-    isActive: (m) => m.isMinesActive(),
-  },
-  turing: {
-    label: 'Turing',
-    kind: 'game',
-    category: 'wallpaper',
-    icon: 'px-square',
-    module: () => import('./apps/turing/index.js'),
-    start: (m) => m.startTuring(),
-    stop:  (m) => m.stopTuring(),
-    isActive: (m) => m.isTuringActive(),
-  },
-  walls: {
-    label: 'Walls',
-    kind: 'game',
-    category: 'wallpaper',
-    icon: 'px-shield',
-    module: () => import('./apps/walls/index.js'),
-    start: (m) => m.startWalls(),
-    stop:  (m) => m.stopWalls(),
-    isActive: (m) => m.isWallsActive(),
-  },
+  snake:    { label: 'Snake',    kind: 'game', category: 'wallpaper', icon: 'px-gamepad', module: () => import('./apps/snake/index.js') },
+  arkanoid: { label: 'Arkanoid', kind: 'game', category: 'wallpaper', icon: 'px-gamepad', module: () => import('./apps/arkanoid/index.js') },
+  chomp:    { label: 'Chomp',    kind: 'game', category: 'wallpaper', icon: 'px-gamepad', module: () => import('./apps/chomp/index.js') },
+  invaders: { label: 'Invaders', kind: 'game', category: 'wallpaper', icon: 'px-target',  module: () => import('./apps/invaders/index.js') },
+  mines:    { label: 'Mines',    kind: 'game', category: 'wallpaper', icon: 'px-bomb',    module: () => import('./apps/mines/index.js') },
+  turing:   { label: 'Turing',   kind: 'game', category: 'wallpaper', icon: 'px-square',  module: () => import('./apps/turing/index.js') },
+  walls:    { label: 'Walls',    kind: 'game', category: 'wallpaper', icon: 'px-shield',  module: () => import('./apps/walls/index.js') },
 
   // ── Wallpapers (ambient full-screen visual) ──────────────────────────
-  matrix: {
-    label: 'Matrix',
-    kind: 'wallpaper',
-    icon: 'px-square',
-    module: () => import('./apps/matrix/index.js'),
-    start: (m) => m.startMatrix(),
-    stop:  (m) => m.stopMatrix(),
-    isActive: (m) => m.isMatrixActive(),
-  },
-  conway: {
-    label: 'Conway',
-    kind: 'wallpaper',
-    icon: 'px-square',
-    module: () => import('./apps/conway/index.js'),
-    start: (m) => m.startConway(),
-    stop:  (m) => m.stopConway(),
-    isActive: (m) => m.isConwayActive(),
-  },
-  snow: {
-    label: 'Snow',
-    kind: 'wallpaper',
-    icon: 'px-cloud',
-    module: () => import('./apps/snow/index.js'),
-    start: (m) => m.startSnow(),
-    stop:  (m) => m.stopSnow(),
-    isActive: (m) => m.isSnowActive(),
-  },
-  sonar: {
-    label: 'Sonar',
-    kind: 'wallpaper',
-    icon: 'px-radio',
-    module: () => import('./apps/sonar/index.js'),
-    start: (m) => m.startSonar(),
-    stop:  (m) => m.stopSonar(),
-    isActive: (m) => m.isSonarActive(),
-  },
-  mandelbrot: {
-    label: 'Mandelbrot',
-    kind: 'wallpaper',
-    icon: 'px-image',
-    module: () => import('./apps/mandelbrot/index.js'),
-    start: (m) => m.startMandelbrot(),
-    stop:  (m) => m.stopMandelbrot(),
-    isActive: (m) => m.isMandelbrotActive(),
-  },
+  matrix:     { label: 'Matrix',     kind: 'wallpaper', icon: 'px-square', module: () => import('./apps/matrix/index.js') },
+  conway:     { label: 'Conway',     kind: 'wallpaper', icon: 'px-square', module: () => import('./apps/conway/index.js') },
+  snow:       { label: 'Snow',       kind: 'wallpaper', icon: 'px-cloud',  module: () => import('./apps/snow/index.js') },
+  sonar:      { label: 'Sonar',      kind: 'wallpaper', icon: 'px-radio',  module: () => import('./apps/sonar/index.js') },
+  mandelbrot: { label: 'Mandelbrot', kind: 'wallpaper', icon: 'px-image',  module: () => import('./apps/mandelbrot/index.js') },
 
   // ── Savers (screensaver pool) ────────────────────────────────────────
-  'bouncing-logo': {
-    label: 'Bouncing Logo',
-    kind: 'saver',
-    icon: 'px-square',
-    module: () => import('./apps/bouncing-logo/index.js'),
-    start: (m) => m.startBouncingLogo(),
-    stop:  (m) => m.stopBouncingLogo(),
-    isActive: (m) => m.isBouncingLogoActive(),
-  },
-  starfield: {
-    label: 'Starfield',
-    kind: 'saver',
-    icon: 'px-square',
-    module: () => import('./apps/starfield/index.js'),
-    start: (m) => m.startStarfield(),
-    stop:  (m) => m.stopStarfield(),
-    isActive: (m) => m.isStarfieldActive(),
-  },
-  pipes: {
-    label: 'Pipes',
-    kind: 'saver',
-    icon: 'px-square',
-    module: () => import('./apps/pipes/index.js'),
-    start: (m) => m.startPipes(),
-    stop:  (m) => m.stopPipes(),
-    isActive: (m) => m.isPipesActive(),
-  },
-  'flying-toasters': {
-    label: 'Flying Toasters',
-    kind: 'saver',
-    icon: 'px-square',
-    module: () => import('./apps/flying-toasters/index.js'),
-    start: (m) => m.startFlyingToasters(),
-    stop:  (m) => m.stopFlyingToasters(),
-    isActive: (m) => m.isFlyingToastersActive(),
-  },
+  'bouncing-logo':   { label: 'Bouncing Logo',   kind: 'saver', icon: 'px-square', module: () => import('./apps/bouncing-logo/index.js') },
+  starfield:         { label: 'Starfield',       kind: 'saver', icon: 'px-square', module: () => import('./apps/starfield/index.js') },
+  pipes:             { label: 'Pipes',           kind: 'saver', icon: 'px-square', module: () => import('./apps/pipes/index.js') },
+  'flying-toasters': { label: 'Flying Toasters', kind: 'saver', icon: 'px-square', module: () => import('./apps/flying-toasters/index.js') },
 };
 
 // Full-screen-visual kinds: any of these takes over the grid canvas.
@@ -337,18 +180,19 @@ export const loadAppModule = loadApp;
 
 // Toggle launch: show ↔ hide for app windows; start ↔ stop for visuals
 // (with mutual exclusion across game / wallpaper / saver). Args are
-// forwarded to start() / show() so e.g. snake can take the click coords.
+// forwarded to mod.start() / mod.show() so e.g. snake can take the
+// click coords.
 export async function launchApp(id, ...args) {
   const entry = APPS[id];
   if (!entry) throw new Error('Unknown app: ' + id);
   const mod = await loadApp(id);
   if (entry.kind === 'app') {
-    if (entry.isVisible(mod)) entry.hide(mod);
-    else entry.show(mod, ...args);
+    if (mod.isVisible()) mod.hide();
+    else mod.show(...args);
     return;
   }
   if (VISUAL_KINDS.has(entry.kind)) {
-    if (entry.isActive(mod)) { entry.stop(mod); return; }
+    if (mod.isActive()) { mod.stop(); return; }
     // Mutual exclusion: stop any visual that's already loaded + active.
     // Only check apps we've already loaded — unloaded ones can't be active.
     for (const [otherId, otherEntry] of Object.entries(APPS)) {
@@ -356,9 +200,9 @@ export async function launchApp(id, ...args) {
       if (otherId === id) continue;
       if (!loaded.has(otherId)) continue;
       const otherMod = loaded.get(otherId);
-      if (otherEntry.isActive(otherMod)) otherEntry.stop(otherMod);
+      if (otherMod.isActive()) otherMod.stop();
     }
-    entry.start(mod, ...args);
+    mod.start(...args);
     return;
   }
 }
@@ -369,8 +213,8 @@ export function isAppActive(id) {
   if (!loaded.has(id)) return false;
   const entry = APPS[id];
   const mod = loaded.get(id);
-  if (entry.kind === 'app')         return entry.isVisible(mod);
-  if (VISUAL_KINDS.has(entry.kind)) return entry.isActive(mod);
+  if (entry.kind === 'app')         return mod.isVisible();
+  if (VISUAL_KINDS.has(entry.kind)) return mod.isActive();
   return false;
 }
 
@@ -384,15 +228,15 @@ export async function startApp(id, ...args) {
     throw new Error('startApp only valid for visual kinds (game/wallpaper/saver): ' + id);
   }
   const mod = await loadApp(id);
-  if (entry.isActive(mod)) return mod;
+  if (mod.isActive()) return mod;
   for (const [otherId, otherEntry] of Object.entries(APPS)) {
     if (!VISUAL_KINDS.has(otherEntry.kind)) continue;
     if (otherId === id) continue;
     if (!loaded.has(otherId)) continue;
     const otherMod = loaded.get(otherId);
-    if (otherEntry.isActive(otherMod)) otherEntry.stop(otherMod);
+    if (otherMod.isActive()) otherMod.stop();
   }
-  entry.start(mod, ...args);
+  mod.start(...args);
   return mod;
 }
 
@@ -403,7 +247,7 @@ export function stopApp(id) {
   if (!loaded.has(id)) return;
   const mod = loaded.get(id);
   if (VISUAL_KINDS.has(entry.kind)) {
-    if (entry.isActive(mod)) entry.stop(mod);
+    if (mod.isActive()) mod.stop();
   }
 }
 
@@ -414,7 +258,7 @@ export function currentVisualId() {
   for (const [id, entry] of Object.entries(APPS)) {
     if (!VISUAL_KINDS.has(entry.kind)) continue;
     if (!loaded.has(id)) continue;
-    if (entry.isActive(loaded.get(id))) return id;
+    if (loaded.get(id).isActive()) return id;
   }
   return null;
 }
@@ -437,7 +281,7 @@ export async function mountEagerApps() {
   for (const [id, entry] of Object.entries(APPS)) {
     if (!entry.eager) continue;
     work.push(loadApp(id).then(mod => {
-      if (typeof entry.mount === 'function') return entry.mount(mod);
+      if (typeof mod.mount === 'function') return mod.mount();
     }));
   }
   await Promise.all(work);
@@ -489,4 +333,3 @@ export function appsByCategory(category) {
 export function iconFor(id) {
   return APPS[id]?.icon ?? null;
 }
-

@@ -29,6 +29,14 @@ cb-desktop-icon {
 cb-desktop-icon.dragging {
   opacity: 0.7;
   cursor: grabbing;
+  /* Disable hit testing on the dragged icon so elementsFromPoint sees
+     whatever is underneath (e.g. the trash drop target). The pointer
+     events still reach this element via setPointerCapture. */
+  pointer-events: none;
+}
+cb-desktop-icon.drop-target {
+  background: rgb(var(--c-accent) / 0.28);
+  outline: 1px dashed rgb(var(--c-accent) / 0.8);
 }
 cb-desktop-icon.selected {
   background: rgb(var(--c-accent) / 0.18);

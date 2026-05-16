@@ -200,7 +200,7 @@ function playerLead() {
   return document.querySelector('cb-window[group="player"][group-lead]');
 }
 
-export function isPlayerVisible() {
+export function isVisible() {
   const lead = playerLead();
   return !!(lead && !lead.classList.contains('minimized'));
 }
@@ -225,12 +225,12 @@ async function ensureMounted() {
   });
 }
 
-export async function showPlayer() {
+export async function show() {
   await ensureMounted();
   showWindowGroup(playerLead());
 }
 
-export function hidePlayer() {
+export function hide() {
   const lead = playerLead();
   if (lead) hideWindowGroup(lead);
 }
@@ -926,11 +926,11 @@ function onPlayerKey(e) {
 // File-opener entry point. Called by the registry's openFile adapter
 // after the desktop / Filer double-click resolves a music file to the
 // Player creator/type.
-export function openMusic(entry) {
+export function openFile(entry) {
   if (!entry || !entry.file) return;
   const item = {
     file: entry.file,
     title: entry.artist ? entry.artist + ' · ' + entry.title : entry.title,
   };
-  return showPlayer().then(() => openAndPlay(item));
+  return show().then(() => openAndPlay(item));
 }

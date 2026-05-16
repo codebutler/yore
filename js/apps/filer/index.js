@@ -100,15 +100,17 @@ function pathLabel(path) {
 // All dispatch logic lives in file-opener.js — Filer just forwards.
 export const openEntry = openFileEntry;
 
-// Registry adapter — Filer registers as kind:'app' but skips the
-// usual show/hide toggle. show() opens a new instance at /.
-export function showFiler()       { return openFiler('/'); }
-export function hideFiler()       { /* no-op — multi-instance, no toggle */ }
-export function isFilerVisible()  { return false; }
+// Standardized registry surface. Filer is multi-instance — show()
+// always opens a new window at /. hide() / isVisible() are no-ops
+// because the launcher's "toggle" semantics don't fit a multi-instance
+// app; closing happens per-window via the titlebar X.
+export function show()       { return openFiler('/'); }
+export function hide()       { /* no-op — multi-instance */ }
+export function isVisible()  { return false; }
 
-// File-opener entry point. Called by the registry's openFile adapter
-// when a `folder` entry is double-clicked.
-export function openFolder(entry) {
+// File-opener entry point. Called by file-opener.js when a `folder`
+// entry is double-clicked.
+export function openFile(entry) {
   openFiler(entry?.path || '/');
 }
 

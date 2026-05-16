@@ -43,7 +43,7 @@ function paintWin() {
   return document.querySelector('cb-window[title="Paint"]');
 }
 
-export function isPaintVisible() {
+export function isVisible() {
   const w = paintWin();
   return !!(w && !w.classList.contains('minimized'));
 }
@@ -54,12 +54,12 @@ function ensureMounted() {
   return mountPromise;
 }
 
-export async function showPaint() {
+export async function show() {
   await ensureMounted();
   showWindowGroup(paintWin());
 }
 
-export function hidePaint() {
+export function hide() {
   const w = paintWin();
   if (w) hideWindowGroup(w);
 }

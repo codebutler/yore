@@ -15,17 +15,17 @@ let win = null;
 let mountPromise = null;
 let demoWin = null;        // single "Preview" demo window — replaced on each click
 
-export function isBlueprintVisible() {
+export function isVisible() {
   return !!(win && !win.classList.contains('minimized'));
 }
 
-export async function showBlueprint() {
+export async function show() {
   if (!mountPromise) mountPromise = init();
   await mountPromise;
   showWindowGroup(win);
 }
 
-export function hideBlueprint() {
+export function hide() {
   if (win) hideWindowGroup(win);
 }
 

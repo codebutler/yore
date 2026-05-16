@@ -42,12 +42,12 @@ async function openViaApp(appId, entry) {
     console.warn('[file-opener] unknown creator/opener app:', appId);
     return;
   }
-  if (typeof app.openFile !== 'function') {
+  const mod = await loadAppModule(appId);
+  if (typeof mod.openFile !== 'function') {
     console.warn('[file-opener] app has no openFile:', appId);
     return;
   }
-  const mod = await loadAppModule(appId);
-  return app.openFile(mod, entry);
+  return mod.openFile(entry);
 }
 
 export async function openEntry(entry) {

@@ -61,7 +61,7 @@ let cellAlpha = null;           // Float32Array; per-cell visibility 0..1, lerps
 let cam = { ...OVERVIEW };
 let target = { ...OVERVIEW };
 
-export function startMandelbrot() {
+export function start() {
   if (active) return;
   active = true;
   buildCanvas();
@@ -72,7 +72,7 @@ export function startMandelbrot() {
   rafId = requestAnimationFrame(loop);
 }
 
-export function stopMandelbrot() {
+export function stop() {
   if (!active) return;
   active = false;
   if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
@@ -82,7 +82,7 @@ export function stopMandelbrot() {
   iterBuf = mask = cellAlpha = imageData = null;
 }
 
-export function isMandelbrotActive() { return active; }
+export function isActive() { return active; }
 
 function buildCanvas() {
   canvas = document.createElement('canvas');
@@ -306,7 +306,7 @@ function loop() {
 
 function attach() {
   unregisterKey = pushHandler('mandelbrot', (e) => {
-    if (e.key === 'Escape') { stopMandelbrot(); return true; }
+    if (e.key === 'Escape') { stop(); return true; }
     if (isTextInput(e)) return false;
     if (e.key === ' ') { paused = !paused; return true; }
     if (e.key === 'r' || e.key === 'R') { target = { ...OVERVIEW }; return true; }

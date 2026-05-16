@@ -32,15 +32,15 @@ import { listJoinedRooms } from './net.js';
 
 let signedOn = false;
 
-export function isChatVisible() {
+export function isVisible() {
   return signon.isVisible() || buddyList.isVisible();
 }
 
-export async function ensureMounted() {
+export async function mount() {
   await signon.mount();
 }
 
-export async function showChat() {
+export async function show() {
   await loadIdentity();
   if (!signedOn) {
     await signon.show();
@@ -49,7 +49,7 @@ export async function showChat() {
   }
 }
 
-export function hideChat() {
+export function hide() {
   if (signedOn) {
     buddyList.hide();
   } else {

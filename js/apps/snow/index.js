@@ -37,7 +37,7 @@ let world = null;
 let bodies = [];
 const windowBodies = new Map();    // el → { body, cx, cy, prevCx, prevCy, w, h }
 
-export function startSnow() {
+export function start() {
   if (active) return;
   if (typeof Matter === 'undefined') {
     console.warn('Snow: Matter.js global not loaded');
@@ -53,14 +53,14 @@ export function startSnow() {
   windowBodies.clear();
   paused = false;
   unregisterKey = pushHandler('snow', (e) => {
-    if (e.key === 'Escape') { stopSnow(); return true; }
+    if (e.key === 'Escape') { stop(); return true; }
     if (e.key === ' ') { paused = !paused; return true; }
     return false;
   });
   unregister = registerLayer(draw);
 }
 
-export function stopSnow() {
+export function stop() {
   if (!active) return;
   active = false;
   if (unregister) { unregister(); unregister = null; }
@@ -71,7 +71,7 @@ export function stopSnow() {
   windowBodies.clear();
 }
 
-export function isSnowActive() { return active; }
+export function isActive() { return active; }
 
 function makeWindowBody(cx, cy, w, h) {
   return Matter.Bodies.rectangle(cx, cy, w, h, {

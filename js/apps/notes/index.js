@@ -18,14 +18,14 @@ const SAVE_DEBOUNCE_MS = 400;
 
 // Map<path, { win, area, saveTimer, path, mountPromise }>. mountPromise
 // resolves to the entry itself once the window is built — handles the
-// race where two near-simultaneous showNotes(path) calls land before
-// the first one finishes mounting.
+// race where two near-simultaneous show(path) calls land before the
+// first one finishes mounting.
 const noteWindows = new Map();
 
 // Only the scratch note counts for the dock/menu toggle. File-specific
 // notes opened via Filer etc. are independent windows the toggle
 // doesn't touch.
-export function isNotesVisible() {
+export function isVisible() {
   const entry = noteWindows.get(DEFAULT_PATH);
   return !!(entry && entry.win && isWinVisible(entry.win));
 }
@@ -34,14 +34,14 @@ function isWinVisible(win) {
   return !win.classList.contains('minimized') && !win.dataset.closed;
 }
 
-export async function showNotes(path) {
+export async function show(path) {
   const target = path || DEFAULT_PATH;
   const entry = await ensureNoteWindow(target);
   showWindowGroup(entry.win);
   setTimeout(() => entry.area?.focus(), 80);
 }
 
-export function hideNotes() {
+export function hide() {
   const entry = noteWindows.get(DEFAULT_PATH);
   if (entry && entry.win) {
     flushSave(entry);
@@ -107,7 +107,7 @@ function pathLabel(path) {
 
 // Save on close so unsaved keystrokes survive the user clicking X.
 // Closed windows stay in the DOM (data-closed=1) — reopening the same
-// path via showNotes restores it instead of building a fresh one.
+// path via show(path) restores it instead of building a fresh one.
 onBeforeClose((win) => {
   for (const entry of noteWindows.values()) {
     if (entry.win === win) { flushSave(entry); return; }
@@ -119,8 +119,8 @@ window.addEventListener('pagehide', () => {
   for (const entry of noteWindows.values()) flushSave(entry);
 });
 
-// File-opener entry point. Called by the registry's openFile adapter
-// when a `doc` type (or a file with creator='notes') is double-clicked.
-export function openDoc(entry) {
-  if (entry?.path) showNotes(entry.path);
+// File-opener entry point. Called by file-opener.js when a `doc` type
+// (or a file with creator='notes') is double-clicked.
+export function openFile(entry) {
+  if (entry?.path) show(entry.path);
 }

@@ -15,21 +15,21 @@ let active = false;
 let unregister = null;
 let stars = null;
 
-export function startStarfield() {
+export function start() {
   if (active) return;
   active = true;
   stars = Array.from({ length: STAR_COUNT }, () => spawnStar(true));
   unregister = registerLayer(draw);
 }
 
-export function stopStarfield() {
+export function stop() {
   if (!active) return;
   active = false;
   if (unregister) { unregister(); unregister = null; }
   stars = null;
 }
 
-export function isStarfieldActive() { return active; }
+export function isActive() { return active; }
 
 function spawnStar(initial = false) {
   return {

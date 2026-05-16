@@ -23,7 +23,7 @@ let next = null;
 let obstacles = null;
 let lastStep = 0;
 
-export function startConway() {
+export function start() {
   if (active) return;
   active = true;
   cols = rows = 0;
@@ -31,14 +31,14 @@ export function startConway() {
   lastStep = 0;
   paused = false;
   unregisterKey = pushHandler('conway', (e) => {
-    if (e.key === 'Escape') { stopConway(); return true; }
+    if (e.key === 'Escape') { stop(); return true; }
     if (e.key === ' ') { paused = !paused; return true; }
     return false;
   });
   unregister = registerLayer(draw);
 }
 
-export function stopConway() {
+export function stop() {
   if (!active) return;
   active = false;
   if (unregister) { unregister(); unregister = null; }
@@ -47,7 +47,7 @@ export function stopConway() {
   cols = rows = 0;
 }
 
-export function isConwayActive() { return active; }
+export function isActive() { return active; }
 
 function reset(c, r) {
   cols = c;

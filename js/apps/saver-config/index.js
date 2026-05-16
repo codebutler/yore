@@ -30,7 +30,7 @@ let win = null;
 let mountPromise = null;
 let currentSelectedId = null;
 
-export function isSaverConfigVisible() {
+export function isVisible() {
   return !!(win && !win.classList.contains('minimized'));
 }
 
@@ -39,13 +39,13 @@ function ensureMounted() {
   return mountPromise;
 }
 
-export async function showSaverConfig() {
+export async function show() {
   await ensureMounted();
   refresh();
   showWindowGroup(win);
 }
 
-export function hideSaverConfig() {
+export function hide() {
   if (win) hideWindowGroup(win);
 }
 
@@ -106,7 +106,7 @@ function buildBody() {
   previewBtn.textContent = 'Preview';
   previewBtn.addEventListener('click', () => {
     if (!currentSelectedId) return;
-    hideSaverConfig();
+    hide();
     previewSaver(currentSelectedId);
   });
   previewRow.appendChild(previewBtn);

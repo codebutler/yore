@@ -101,7 +101,7 @@ let unregisterKey = null;
 let onMove = null;
 let onDown = null;
 
-export function startInvaders() {
+export function start() {
   if (active) return;
   active = true;
   buildCanvas();
@@ -111,7 +111,7 @@ export function startInvaders() {
   rafId = requestAnimationFrame(loop);
 }
 
-export function stopInvaders() {
+export function stop() {
   if (!active) return;
   active = false;
   if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
@@ -121,7 +121,7 @@ export function stopInvaders() {
   game = null;
 }
 
-export function isInvadersActive() { return active; }
+export function isActive() { return active; }
 
 function buildCanvas() {
   canvas = document.createElement('canvas');
@@ -184,7 +184,7 @@ function makeFleet() {
 function attachListeners() {
   unregisterKey = pushHandler('invaders', (e) => {
     if (!active) return false;
-    if (e.key === 'Escape') { stopInvaders(); return true; }
+    if (e.key === 'Escape') { stop(); return true; }
     return false;
   });
   onMove = (e) => {

@@ -133,6 +133,7 @@
 .px-note          { --icon: url(../img/icons/pixelarticons/note.svg); }
 .px-calculator    { --icon: url(../img/icons/pixelarticons/calculator.svg); }
 .px-image         { --icon: url(../img/icons/pixelarticons/image.svg); }
+.px-paint-brush   { --icon: url(../img/icons/hackernoon/regular/paint-brush.svg); }
 .px-bug           { --icon: url(../img/icons/pixelarticons/bug.svg); }
 /* Custom: pixelarticons doesn't ship an egg. Drawn to match the 24×24 grid. */
 .px-egg           { --icon: url(../img/icons/pixelarticons/egg.svg); }

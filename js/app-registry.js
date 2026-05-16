@@ -88,7 +88,7 @@ export const APPS = {
     creates: [{
       label: 'Note',
       type:  'doc',
-      defaultName:   'New Note.txt',
+      defaultName:   'New Note',
       defaultRecord: { type: 'doc', creator: 'notes', body: '' },
     }],
     module: () => import('./apps/notes/index.js'),
@@ -104,12 +104,12 @@ export const APPS = {
     label: 'Paint',
     kind: 'app',
     category: 'accessory',
-    icon: 'px-image',
+    icon: 'px-paint-brush',
     opens:   ['image'],
     creates: [{
       label: 'Image',
       type:  'image',
-      defaultName:   'New Image.png',
+      defaultName:   'New Image',
       defaultRecord: { type: 'image', creator: 'paint', body: '' },
     }],
     module: () => import('./apps/paint/index.js'),

@@ -1,8 +1,10 @@
-// Y2K clock. Real local HH:MM AM/PM + Mon DD with the year forced
-// to '03 (matching the early-2000s retro vibe).
+// Taskbar clock. Real local HH:MM AM/PM + Mon DD YYYY, with the year
+// supplied by js/time.js (pinned to 2003 for the early-2000s retro vibe).
 //
 // Tick once per second; pause when the tab is hidden to avoid burning
 // background CPU. Resume immediately on visibility return.
+
+import { now } from '../time.js';
 
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
@@ -16,8 +18,7 @@ function fmtTime(d) {
 }
 
 function fmtDate(d) {
-  // Real month/day; year hard-coded to 2003 for the Y2K vibe.
-  return MONTHS[d.getMonth()] + ' ' + d.getDate() + ' 2003';
+  return MONTHS[d.getMonth()] + ' ' + d.getDate() + ' ' + d.getFullYear();
 }
 
 export function initClock() {
@@ -25,7 +26,7 @@ export function initClock() {
   if (!el) return;
   let timer = null;
   const tick = () => {
-    const d = new Date();
+    const d = now();
     el.setTime?.(fmtTime(d));
     el.setDate?.(fmtDate(d));
   };

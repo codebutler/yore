@@ -1,201 +1,225 @@
 // Browser — a windowed web browser. URL bar accepts:
-//   - http(s)://...        → iframe loads the URL directly (may be blocked
-//                            by X-Frame-Options, that's the site's call)
-//   - file:///Pages/foo.md → fetched via VFS, markdown rendered to HTML,
-//                            shown via srcdoc
-//   - file:///Pages/foo.html → iframe.src = the underlying static file URL
-//                              so the page's own scripts/CSS work naturally
-// Bare VFS paths (e.g. /Pages/about.md) are accepted as a convenience and
-// normalized to file:// form. Back/forward keep a stack; refresh re-
-// navigates the current entry. Listens for `cb-open-page` (dispatched by
-// the desktop/Finder on a type='page' alias double-click).
+//   - http(s)://...           → iframe loads via the Wayback Machine at
+//                               2003-MM-DD (today's real month/day, year
+//                               forced to 2003). The URL bar shows the
+//                               original URL; the time-warp is silent.
+//   - file:///Pages/foo.md    → markdown fetched + rendered via srcdoc
+//   - file:///Pages/foo.html  → iframe.src = the underlying static URL so
+//                               the page's own scripts/CSS work naturally
+// Bare VFS paths (e.g. /Pages/about.md) typed in the bar are accepted as
+// a convenience and normalized to file:// for display.
+//
+// Multi-instance: opening a file (cb-open-page) always spawns a fresh
+// window. The Start menu's launch toggles a single "registry-owned"
+// window so the icon's active-state has a deterministic answer.
 //
 // Markdown renderer is intentionally minimal — paragraphs, headings, bold,
-// links, inline images. The content rendered through it (about.md) is
-// small and stable; if we ever need full CommonMark we can swap in a lib.
+// links, inline images. about.md is a real .md file at /pages/about.md.
 
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { mountApp } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { resolveAlias, stat as vfsStat } from '../../vfs/index.js';
+import { yyyymmdd } from '../../time.js';
 
-let win = null;
-let frame = null;
-let urlInput = null;
-let backBtn = null;
-let forwardBtn = null;
-const back = [];
-const forward = [];
-let current = null; // { url, label } where url is what the user typed/clicked
+// ── URL helpers ─────────────────────────────────────────────────────────
 
-export function isBrowserVisible() {
-  return !!(win && !win.classList.contains('minimized'));
+// VFS path → file:// URL for display.
+function vfsToFileUrl(path) {
+  return 'file://' + path;
 }
 
-let mountPromise = null;
-export function ensureMounted() {
-  if (mountPromise) return mountPromise;
-  mountPromise = mountApp({
+// file:// URL or bare /path → VFS path. Returns null for non-file URLs.
+function fileUrlToVfs(url) {
+  if (url.startsWith('file:///')) return '/' + url.slice('file:///'.length);
+  if (url.startsWith('file://'))  return url.slice('file://'.length) || '/';
+  if (url.startsWith('/'))        return url;
+  return null;
+}
+
+function isHttp(url) { return /^https?:\/\//i.test(url); }
+
+// Wayback Machine wrapper. The site reads as "browsing the 2003 web" —
+// js/time.js owns the date stamp (real month/day, year pinned to 2003).
+// Wayback redirects to the nearest snapshot if there's no exact match.
+function waybackUrl(url) {
+  return `https://web.archive.org/web/${yyyymmdd()}/${url}`;
+}
+
+// ── Per-window instance factory ─────────────────────────────────────────
+
+async function makeBrowserInstance(initialUrl) {
+  const win = await mountApp({
     title: 'Browser',
-    minimized: true,
     body: () => loadTemplate('templates/browser.html', 'tpl-browser'),
-  }).then(w => {
-    win = w;
-    frame      = w.querySelector('.browser-frame');
-    urlInput   = w.querySelector('.browser-url');
-    backBtn    = w.querySelector('.browser-nav[data-action="back"]');
-    forwardBtn = w.querySelector('.browser-nav[data-action="forward"]');
-    const reloadBtn = w.querySelector('.browser-nav[data-action="reload"]');
-    const goBtn     = w.querySelector('.browser-nav[data-action="go"]');
-    const form      = w.querySelector('.browser-url-form');
-
-    backBtn.addEventListener('click', goBack);
-    forwardBtn.addEventListener('click', goForward);
-    reloadBtn.addEventListener('click', () => { if (current) load(current.url); });
-    goBtn.addEventListener('click', (e) => { e.preventDefault(); submit(); });
-    form.addEventListener('submit', (e) => { e.preventDefault(); submit(); });
-
-    updateNavButtons();
   });
-  return mountPromise;
+
+  const frame      = win.querySelector('.browser-frame');
+  const urlInput   = win.querySelector('.browser-url');
+  const backBtn    = win.querySelector('.browser-nav[data-action="back"]');
+  const forwardBtn = win.querySelector('.browser-nav[data-action="forward"]');
+  const reloadBtn  = win.querySelector('.browser-nav[data-action="reload"]');
+  const goBtn      = win.querySelector('.browser-nav[data-action="go"]');
+  const form       = win.querySelector('.browser-url-form');
+
+  const back = [];
+  const forward = [];
+  let current = null; // { url } — the canonical URL string in the bar
+
+  function setLabel(label) {
+    const titleEl = win.querySelector('.cb-title');
+    if (!titleEl) return;
+    const node = titleEl.firstChild;
+    if (!node) return;
+    node.nodeValue = label ? 'BROWSER — ' + label.toUpperCase() : 'BROWSER';
+  }
+
+  function updateNavButtons() {
+    backBtn.disabled    = back.length === 0;
+    forwardBtn.disabled = forward.length === 0;
+  }
+
+  async function load(url) {
+    urlInput.value = url;
+
+    if (isHttp(url)) {
+      setLabel(url);
+      frame.removeAttribute('srcdoc');
+      frame.src = waybackUrl(url);
+      return;
+    }
+
+    const vfsPath = fileUrlToVfs(url);
+    if (vfsPath) {
+      let entry = null;
+      try { entry = await resolveAlias(vfsPath) ?? await vfsStat(vfsPath); }
+      catch (e) { /* fall through */ }
+      if (entry && entry.type === 'page' && entry.file) {
+        setLabel(entry.title || entry.name);
+        if (entry.file.endsWith('.md')) {
+          await loadMarkdown(entry.file);
+        } else {
+          frame.removeAttribute('srcdoc');
+          frame.src = entry.file;
+        }
+        return;
+      }
+      showNotFound(url);
+      return;
+    }
+
+    // Bare token — treat as a search-like fallback by trying https://.
+    await navigate('https://' + url);
+  }
+
+  async function loadMarkdown(fileUrl) {
+    let text;
+    try {
+      const res = await fetch(fileUrl);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      text = await res.text();
+    } catch (err) {
+      showNotFound(fileUrl);
+      return;
+    }
+    frame.removeAttribute('src');
+    frame.srcdoc = wrapMarkdownHtml(mdToHtml(text));
+  }
+
+  function showNotFound(url) {
+    setLabel('Not found');
+    frame.removeAttribute('src');
+    frame.srcdoc = notFoundDoc(url);
+  }
+
+  function setBlank() {
+    frame.removeAttribute('src');
+    frame.srcdoc = blankDoc();
+    urlInput.value = '';
+    setLabel(null);
+    current = null;
+    updateNavButtons();
+  }
+
+  async function navigate(url) {
+    // Normalize bare /paths to file:// form so the bar always shows a URL.
+    if (url.startsWith('/')) url = vfsToFileUrl(url);
+    if (current && current.url !== url) {
+      back.push(current);
+      forward.length = 0;
+    }
+    current = { url };
+    updateNavButtons();
+    await load(url);
+  }
+
+  async function goBack() {
+    if (back.length === 0) return;
+    if (current) forward.push(current);
+    current = back.pop();
+    updateNavButtons();
+    await load(current.url);
+  }
+
+  async function goForward() {
+    if (forward.length === 0) return;
+    if (current) back.push(current);
+    current = forward.pop();
+    updateNavButtons();
+    await load(current.url);
+  }
+
+  function submit() {
+    const value = urlInput.value.trim();
+    if (!value) return;
+    navigate(value);
+  }
+
+  backBtn.addEventListener('click', goBack);
+  forwardBtn.addEventListener('click', goForward);
+  reloadBtn.addEventListener('click', () => { if (current) load(current.url); });
+  goBtn.addEventListener('click', (e) => { e.preventDefault(); submit(); });
+  form.addEventListener('submit', (e) => { e.preventDefault(); submit(); });
+
+  updateNavButtons();
+  if (initialUrl) await navigate(initialUrl);
+  else setBlank();
+
+  return { win, navigate, setBlank, get current() { return current; } };
+}
+
+// ── Registry-owned singleton (Start menu launch toggles this one) ───────
+
+let singleton = null;
+let singletonPromise = null;
+
+function ensureSingleton() {
+  if (singletonPromise) return singletonPromise;
+  singletonPromise = makeBrowserInstance().then((inst) => { singleton = inst; });
+  return singletonPromise;
+}
+
+export function isBrowserVisible() {
+  return !!(singleton && !singleton.win.classList.contains('minimized'));
 }
 
 export async function showBrowser(opts) {
-  await ensureMounted();
-  showWindowGroup(win);
-  const url = opts && opts.url;
-  if (url) {
-    await navigate(url);
-  } else if (!current) {
-    setBlank();
-  }
+  await ensureSingleton();
+  showWindowGroup(singleton.win);
+  if (opts && opts.url) await singleton.navigate(opts.url);
 }
 
 export function hideBrowser() {
-  if (win) hideWindowGroup(win);
+  if (singleton) hideWindowGroup(singleton.win);
 }
 
-function setBlank() {
-  frame.removeAttribute('src');
-  frame.srcdoc = `<!doctype html><html><head><style>
-    body { font-family: 'Geist Mono', monospace; padding: 32px; color: rgb(40 60 120 / 0.6); background: #f2f6fa; }
-    @media (prefers-color-scheme: dark) {
-      body { color: rgb(180 215 255 / 0.7); background: #151e2c; }
-    }
-  </style></head><body>about:blank</body></html>`;
-  urlInput.value = '';
-  setWindowLabel(null);
-}
+// ── Multi-instance: every page double-click opens a fresh window ─────────
 
-function submit() {
-  const value = urlInput.value.trim();
-  if (!value) return;
-  navigate(value);
-}
-
-async function navigate(url) {
-  // Push current onto back stack before changing.
-  if (current && current.url !== url) {
-    back.push(current);
-    forward.length = 0;
-  }
-  current = { url, label: null };
-  updateNavButtons();
-  await load(url);
-}
-
-async function goBack() {
-  if (back.length === 0) return;
-  if (current) forward.push(current);
-  current = back.pop();
-  updateNavButtons();
-  await load(current.url);
-}
-
-async function goForward() {
-  if (forward.length === 0) return;
-  if (current) back.push(current);
-  current = forward.pop();
-  updateNavButtons();
-  await load(current.url);
-}
-
-function updateNavButtons() {
-  if (backBtn)    backBtn.disabled    = back.length === 0;
-  if (forwardBtn) forwardBtn.disabled = forward.length === 0;
-}
-
-async function load(url) {
-  urlInput.value = url;
-
-  if (/^https?:\/\//i.test(url)) {
-    setWindowLabel(url);
-    frame.removeAttribute('srcdoc');
-    frame.src = url;
-    return;
-  }
-
-  if (url.startsWith('/')) {
-    let entry = null;
-    try { entry = await resolveAlias(url) ?? await vfsStat(url); }
-    catch (e) { /* fall through to not-found */ }
-    if (entry && entry.type === 'page' && entry.file) {
-      setWindowLabel(entry.title || entry.name);
-      if (entry.file.endsWith('.md')) {
-        await loadMarkdown(entry.file);
-      } else {
-        frame.removeAttribute('srcdoc');
-        frame.src = entry.file;
-      }
-      return;
-    }
-    showNotFound(url);
-    return;
-  }
-
-  // Bare token — treat as a search-like fallback by trying https://
-  navigate('https://' + url);
-}
-
-async function loadMarkdown(fileUrl) {
-  let text;
-  try {
-    const res = await fetch(fileUrl);
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    text = await res.text();
-  } catch (err) {
-    showNotFound(fileUrl);
-    return;
-  }
-  const html = mdToHtml(text);
-  frame.removeAttribute('src');
-  frame.srcdoc = wrapMarkdownHtml(html);
-}
-
-function setWindowLabel(label) {
-  if (!win) return;
-  const titleEl = win.querySelector('.cb-title');
-  if (!titleEl) return;
-  const node = titleEl.firstChild;
-  if (!node) return;
-  node.nodeValue = label ? 'BROWSER — ' + label.toUpperCase() : 'BROWSER';
-}
-
-function showNotFound(url) {
-  setWindowLabel('Not found');
-  frame.removeAttribute('src');
-  frame.srcdoc = `<!doctype html><html><head><style>
-    body { font-family: 'Geist Mono', monospace; padding: 32px; color: rgb(40 60 120 / 0.7); background: #f2f6fa; }
-    code { background: rgb(40 70 140 / 0.08); padding: 2px 6px; border-radius: 2px; }
-    @media (prefers-color-scheme: dark) {
-      body { color: rgb(180 215 255 / 0.85); background: #151e2c; }
-      code { background: rgb(120 180 255 / 0.1); }
-    }
-  </style></head><body>
-    <h2>Not found</h2>
-    <p><code>${escapeHtml(url)}</code> could not be loaded.</p>
-  </body></html>`;
-}
+document.addEventListener('cb-open-page', async (e) => {
+  const path = e.detail?.path;
+  if (!path) return;
+  await makeBrowserInstance(vfsToFileUrl(path));
+});
 
 // ── Minimal markdown → HTML ──────────────────────────────────────────────
 
@@ -206,19 +230,13 @@ function escapeHtml(s) {
 }
 
 function inline(s) {
-  // Escape first, then re-introduce markdown structures as HTML.
   let out = escapeHtml(s);
-  // Images: ![alt](src)
   out = out.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_, alt, src) =>
     `<img src="${src}" alt="${alt}">`);
-  // Links: [text](url)
   out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, text, href) =>
     `<a href="${href}">${text}</a>`);
-  // Bold: **text**
   out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-  // Italic: *text* (single asterisks not adjacent to another *)
   out = out.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>');
-  // Inline code: `text`
   out = out.replace(/`([^`]+)`/g, '<code>$1</code>');
   return out;
 }
@@ -296,8 +314,25 @@ ${bodyHtml}
 </html>`;
 }
 
-// Desktop / Finder double-click on a page entry routes here.
-document.addEventListener('cb-open-page', (e) => {
-  const path = e.detail?.path;
-  if (path) showBrowser({ url: path });
-});
+function blankDoc() {
+  return `<!doctype html><html><head><style>
+    body { font-family: 'Geist Mono', monospace; padding: 32px; color: rgb(40 60 120 / 0.6); background: #f2f6fa; }
+    @media (prefers-color-scheme: dark) {
+      body { color: rgb(180 215 255 / 0.7); background: #151e2c; }
+    }
+  </style></head><body>about:blank</body></html>`;
+}
+
+function notFoundDoc(url) {
+  return `<!doctype html><html><head><style>
+    body { font-family: 'Geist Mono', monospace; padding: 32px; color: rgb(40 60 120 / 0.7); background: #f2f6fa; }
+    code { background: rgb(40 70 140 / 0.08); padding: 2px 6px; border-radius: 2px; }
+    @media (prefers-color-scheme: dark) {
+      body { color: rgb(180 215 255 / 0.85); background: #151e2c; }
+      code { background: rgb(120 180 255 / 0.1); }
+    }
+  </style></head><body>
+    <h2>Not found</h2>
+    <p><code>${escapeHtml(url)}</code> could not be loaded.</p>
+  </body></html>`;
+}

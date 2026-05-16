@@ -561,19 +561,15 @@ customElements.define('cb-statusbar', class extends Inert {});
 customElements.define('cb-resize', class extends Inert {});
 
 // Click delegators: walk up to closest cb-window and call into the
-// window-actions module. Each stamps a glyph child once on connect.
+// window-actions module. The button glyph is drawn entirely by CSS
+// (::after pseudo-elements in cb-window.css) — these elements are just
+// the clickable target.
 
-function delegator(tag, glyph, action) {
+function delegator(tag, action) {
   class El extends HTMLElement {
     connectedCallback() {
       if (this._wired) return;
       this._wired = true;
-      if (!this.firstChild) {
-        const span = document.createElement('span');
-        span.className = 'cb-titlebar-glyph';
-        span.textContent = glyph;
-        this.appendChild(span);
-      }
       this.addEventListener('click', (e) => {
         e.stopPropagation();
         const win = this.closest('cb-window');
@@ -584,7 +580,7 @@ function delegator(tag, glyph, action) {
   customElements.define(tag, El);
 }
 
-delegator('cb-close',    '×', (win) => closeWindow(win));
-delegator('cb-minimize', '_', (win) => minimizeWindow(win));
-delegator('cb-maximize', '□', (win) => toggleMaximize(win));
-delegator('cb-collapse', '∧', (win) => win.toggleCollapse());
+delegator('cb-close',    (win) => closeWindow(win));
+delegator('cb-minimize', (win) => minimizeWindow(win));
+delegator('cb-maximize', (win) => toggleMaximize(win));
+delegator('cb-collapse', (win) => win.toggleCollapse());

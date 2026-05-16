@@ -29,8 +29,26 @@ import { onScreensaverChange } from '../../screensaver-orchestrator.js';
 import { log, dbg, warn, shortPub, installDumper } from './debug.js';
 import { getRoster as rosterDump } from './presence.js';
 import { listJoinedRooms } from './net.js';
+import { add as addTray, remove as removeTray } from '../../taskbar/tray.js';
+import { openContextMenu } from '../../context-menu.js';
+import { launchApp, quitApp } from '../../app-registry.js';
 
 let signedOn = false;
+let _trayWired = false;
+
+function ensureTrayIcon() {
+  if (_trayWired) return;
+  _trayWired = true;
+  addTray({
+    id: 'chat',
+    label: 'Buddies',
+    icon: 'px-users',
+    onClick: () => launchApp('chat'),
+    onContextMenu: (e) => openContextMenu(e.clientX, e.clientY, [
+      { label: 'Quit', action: () => quitApp('chat') },
+    ]),
+  });
+}
 
 export function isVisible() {
   return signon.isVisible() || buddyList.isVisible();
@@ -41,6 +59,7 @@ export async function mount() {
 }
 
 export async function show() {
+  ensureTrayIcon();
   await loadIdentity();
   if (!signedOn) {
     await signon.show();
@@ -55,6 +74,20 @@ export function hide() {
   } else {
     signon.hide();
   }
+}
+
+// Full teardown. Sign off the network (if signed on), hide any open
+// view, drop the tray icon. The registry's loaded-map eviction means
+// the next launch re-imports cleanly.
+export function quit() {
+  if (signedOn) {
+    try { netSignOff(); } catch (e) { /* ignore */ }
+    signedOn = false;
+  }
+  try { buddyList.hide(); } catch (e) { /* ignore */ }
+  try { signon.hide(); } catch (e) { /* ignore */ }
+  removeTray('chat');
+  _trayWired = false;
 }
 
 let unsubSaver = null;

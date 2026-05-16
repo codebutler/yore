@@ -116,9 +116,14 @@ export const APPS = {
     module: () => import('./apps/blueprint/index.js'),
   },
   filer: {
-    label: 'Filer',
+    // Registry label + icon present as "PC" (entry point to browse
+    // the whole VFS). The app itself is still Filer — each opened
+    // window labels its titlebar with the current folder name, not
+    // the registry label. Only the Start menu / VFS listing under
+    // /Apps shows "PC".
+    label: 'PC',
     kind: 'app',
-    icon: 'px-folder',
+    icon: 'px-computer',
     opens: ['folder'],
     module: () => import('./apps/filer/index.js'),
   },

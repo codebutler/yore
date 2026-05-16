@@ -209,8 +209,13 @@ export function isVisible() {
 }
 
 // First-time mount: build the three windows, wire UI listeners, register
-// our minimize hook. Cheap and synchronous — the heavy backend bits load
+// the tray icon. Cheap and synchronous — the heavy backend bits load
 // later, only when the user actually presses play (see ensureBackendInit).
+//
+// Tray icon is the "Player is running" indicator. While it exists, the
+// app stays loaded even after every window closes — that's how playback
+// continues with no windows open. Click the icon to toggle the window;
+// right-click for Quit.
 let _mounted = false;
 async function ensureMounted() {
   if (_mounted) return;
@@ -218,14 +223,19 @@ async function ensureMounted() {
   await loadPlaylistFromVFS();
   await mountPlayerWindows();
   initMusicPlayer();
-  // Pause + stop viz on close (the user is "done"). Minimize keeps
-  // audio playing — that's the whole point of the new close-vs-minimize
-  // distinction.
-  onBeforeClose((win) => {
-    if (win.getAttribute('group') !== 'player') return;
-    if (isPlayerPlaying()) playerPause();
-    stopVizLoop();
+  addTray({
+    id: 'player',
+    label: 'Player',
+    icon: 'px-music',
+    onClick: () => launchApp('player'),
+    onContextMenu: (e) => openTrayQuitMenu(e, 'player'),
   });
+}
+
+function openTrayQuitMenu(e, id) {
+  openContextMenu(e.clientX, e.clientY, [
+    { label: 'Quit', action: () => quitApp(id) },
+  ]);
 }
 
 export async function show() {
@@ -236,6 +246,21 @@ export async function show() {
 export function hide() {
   const lead = playerLead();
   if (lead) hideWindowGroup(lead);
+}
+
+// Full teardown — called via the tray Quit menu or by the registry's
+// auto-quit when no windows + no tray icon remain. Stops audio, kills
+// the viz loop, hides any remaining window cluster, and removes the
+// tray icon. The module isn't truly evicted from memory (ES modules
+// don't unload) but module-level state is reset so the next launch is
+// a clean slate.
+export function quit() {
+  try { if (isPlayerPlaying()) playerPause(); } catch (e) { /* ignore */ }
+  stopVizLoop();
+  const lead = playerLead();
+  if (lead) hideWindowGroup(lead);
+  removeTray('player');
+  _mounted = false;
 }
 
 export async function openPlayer(item) {

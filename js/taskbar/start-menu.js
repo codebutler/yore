@@ -6,7 +6,7 @@
 // uses), giving us arrows / Enter / Esc / type-to-jump for free.
 
 import { list as vfsList } from '../vfs/index.js';
-import { APPS, launchApp } from '../app-registry.js';
+import { APPS } from '../app-registry.js';
 import { openEntry } from '../file-opener.js';
 import { wireContextMenuKeyboard } from '../context-menu-keyboard.js';
 import { beginSafeZone, endSafeZone, safeOpen, cancelPending } from '../menu-triangle.js';
@@ -170,13 +170,16 @@ async function buildItems(path, opts = {}) {
         },
       });
     } else {
+      // All file entries — apps, games, wallpapers, savers, docs,
+      // pages, music — dispatch through the file-opener so type-aware
+      // handlers (e.g. saver takeover chrome, wallpaper swap) run.
+      // launchApp(appId) would bypass those and just toggle start/stop
+      // on the raw module — which is why savers used to paint on top
+      // of the desktop from here instead of entering screensaver mode.
       out.push({
         label: e.label || e.name,
         icon: e.icon,
-        activate: () => {
-          if (e.appId) launchApp(e.appId);
-          else if (opts.openOnClick) openEntry(e);
-        },
+        activate: () => openEntry(e),
       });
     }
   }

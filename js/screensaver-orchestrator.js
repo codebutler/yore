@@ -473,6 +473,15 @@ export function previewSaver(id) {
   activate(id, { isPreview: true });
 }
 
+// Fire a specific saver as a proper takeover (backdrop + body class +
+// canvas-grid saver mode), same chrome as idle-fire and Lock Screen.
+// Used when the user double-clicks a saver entry in the VFS — without
+// this the saver paints on top of normal UI instead of replacing it.
+export function activateSaver(id) {
+  if (state.active) return;
+  activate(id, { isPreview: false });
+}
+
 // "Lock Screen" — fire the screensaver right now. Same code path as
 // idle-fire, just user-triggered. Used by the Start menu and the
 // taskbar context menu.

@@ -11,7 +11,7 @@
 //   1. alias        → resolveAlias → recurse on the resolved entry
 //   2. app/game     → launchApp(entry.appId)         (launch semantics)
 //   3. wallpaper    → setWallpaper(entry.appId)
-//   4. saver        → launchApp(entry.appId)
+//   4. saver        → activateSaver(entry.appId) — full takeover
 //   5. shortcut     → URL → new tab; VFS path → stat + recurse
 //   6. creator      → APPS[entry.creator].openFile()  (overrides type)
 //   7. opens lookup → first app whose `opens` includes entry.type
@@ -78,7 +78,10 @@ export async function openEntry(entry) {
     return;
   }
   if (entry.type === 'saver') {
-    if (entry.appId) launchApp(entry.appId);
+    if (entry.appId) {
+      const { activateSaver } = await import('./screensaver-orchestrator.js');
+      activateSaver(entry.appId);
+    }
     return;
   }
 

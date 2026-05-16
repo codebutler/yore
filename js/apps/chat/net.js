@@ -175,6 +175,40 @@ export async function signOn({ timeoutMs = 10000, onActionsReady } = {}) {
   return { room, actions: lobbyActions };
 }
 
+// Rejoin the lobby without going back through Sign On. Used by both the
+// manual "Reconnect" button and the auto-retry-when-alone backstop. The
+// onActionsReady callback re-wires presence + handlers on the new room
+// — caller is responsible for stopping any state attached to the old
+// room (heartbeat timers, watchers) before invoking this.
+export async function rejoinLobby({ onActionsReady } = {}) {
+  log('rejoin: leaving and re-joining lobby', LOBBY_ID);
+  if (lobby) { try { lobby.leave(); } catch {} }
+  lobby = null;
+  lobbyActions = null;
+  stopTrackerPoll();
+  stopPeerSetPoll();
+
+  const trystero = await getTrystero();
+  let room;
+  try {
+    room = trystero.joinRoom({ appId: APP_ID }, LOBBY_ID);
+  } catch (e) {
+    throw Object.assign(new Error('relays-unreachable'), { code: 'relays-unreachable' });
+  }
+  log('rejoin: joined lobby room', LOBBY_ID);
+  logTrackerSnapshot(trystero, 'post-rejoin');
+  startTrackerPoll(trystero);
+  startPeerSetPoll(room);
+
+  lobby = room;
+  lobbyActions = setupLobbyActions(room);
+  if (typeof onActionsReady === 'function') {
+    try { onActionsReady(room, lobbyActions); }
+    catch (e) { console.error('[Buddies] onActionsReady threw:', e); }
+  }
+  return { room, actions: lobbyActions };
+}
+
 let trackerPollTimer = null;
 function startTrackerPoll(trysteroMod) {
   stopTrackerPoll();

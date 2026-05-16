@@ -14,7 +14,7 @@ import * as getinfo from './getinfo-view.js';
 
 import { loadOrCreate as loadIdentity, current as currentIdentity } from '../../identity.js';
 import {
-  getLobby, getLobbyActions, signOff as netSignOff, sign, newMsgId,
+  getLobby, getLobbyActions, signOff as netSignOff, rejoinLobby as netRejoinLobby, sign, newMsgId,
 } from './net.js';
 import {
   start as startPresence, stop as stopPresence,
@@ -185,6 +185,9 @@ function noteInbound() {
 
 function setupDisconnectionDetection() {
   lastInboundTs = Date.now();
+  signedOnAt = Date.now();
+  lonelyRejoinAttempts = 0;
+  silenceRejoinTried = false;
   everSeenPeer = false;
   window.addEventListener('offline', onBrowserOffline);
   document.addEventListener('visibilitychange', onVisibilityChange);
@@ -233,12 +236,74 @@ function onVisibilityChange() {
 }
 
 function tickWatchdog() {
-  if (!everSeenPeer) return; // alone; nothing to time out on
+  // Have we seen anyone yet this session? If not, try a silent rejoin
+  // a few times — sometimes BitTorrent trackers don't pair the two
+  // peers up on the first announce, and a fresh announce fixes it.
+  if (!everSeenPeer) {
+    const aloneFor = Date.now() - signedOnAt;
+    if (aloneFor > ALONE_REJOIN_THRESHOLD_MS && lonelyRejoinAttempts < MAX_LONELY_REJOINS) {
+      lonelyRejoinAttempts++;
+      log('alone for', Math.round(aloneFor / 1000), 'sec — silent rejoin attempt', lonelyRejoinAttempts);
+      reconnect({ silent: true }).catch(e => console.warn('[Buddies] silent rejoin failed', e));
+    }
+    return;
+  }
+  // We've seen peers before but it's gone quiet for too long. Try one
+  // silent rejoin before escalating to a forced sign-off — usually
+  // recovers without ever showing the Sign On dialog.
   const silentFor = Date.now() - lastInboundTs;
   if (silentFor > SILENCE_THRESHOLD_MS) {
-    console.warn('[Buddies] no peer traffic for', Math.round(silentFor / 1000), 'sec, forcing reconnect');
-    handleSignOff({ reason: 'Lost connection to the chat network. Sign on again to reconnect.' });
+    if (!silenceRejoinTried) {
+      silenceRejoinTried = true;
+      log('silent for', Math.round(silentFor / 1000), 'sec — attempting silent rejoin');
+      reconnect({ silent: true })
+        .then(() => { lastInboundTs = Date.now(); })
+        .catch(() => {
+          console.warn('[Buddies] silent rejoin failed, forcing sign-off');
+          handleSignOff({ reason: 'Lost connection to the chat network. Sign on again to reconnect.' });
+        });
+    }
   }
+}
+
+// Reconnect the lobby without showing Sign On. Reuses the same handler-
+// wiring path as initial sign-on (`handleActionsReady`) so behavior on
+// the new room is identical to fresh sign-on.
+const ALONE_REJOIN_THRESHOLD_MS = 45_000;
+const MAX_LONELY_REJOINS = 3;
+let lonelyRejoinAttempts = 0;
+let silenceRejoinTried = false;
+let signedOnAt = 0;
+let reconnectInFlight = null;
+async function reconnect({ silent = false } = {}) {
+  if (!signedOn) return;
+  if (reconnectInFlight) return reconnectInFlight;
+  if (!silent) {
+    const banner = (buddyList.showBanner || (() => {}));
+    banner('Reconnecting…', 'info');
+  }
+  // Tear down any state attached to the old room before swapping it.
+  stopPresence();
+  imView.stopWatchingPresence();
+  reconnectInFlight = (async () => {
+    try {
+      await netRejoinLobby({
+        onActionsReady: (room) => {
+          startPresence(room);
+          wireLobbyHandlers();
+          imView.startWatchingPresence();
+          broadcastPresence();
+        },
+      });
+      lastInboundTs = Date.now();
+      signedOnAt = Date.now();
+      log('reconnect: completed');
+      if (!silent) (buddyList.showBanner || (() => {}))('');
+    } finally {
+      reconnectInFlight = null;
+    }
+  })();
+  return reconnectInFlight;
 }
 
 function wireLobbyHandlers() {
@@ -388,6 +453,7 @@ async function blockAction(pubkey) {
 
 buddyList.setCallbacks({
   onSignOff: handleSignOff,
+  onReconnect: () => reconnect({ silent: false }),
   onOpenIm: (pubkey) => imView.openFor(pubkey),
   onOpenRoom: (slug) => roomView.openFor(slug),
   onOpenJoinChat: () => joinChat.open(),

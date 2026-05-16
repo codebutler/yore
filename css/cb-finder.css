@@ -92,11 +92,20 @@
   border: 1px solid rgb(var(--c-accent) / 0.55);
   background: var(--bg-window);
 }
+/* Image-based tile icons (company logos in /Work, /Projects) get the
+   blueprint filter so they read as monochrome tinted glyphs that match
+   the rest of the chrome — instead of clashing full-color logos. */
 .cb-finder-img {
   width: 28px;
   height: 28px;
   object-fit: contain;
-  image-rendering: -webkit-optimize-contrast;
+  image-rendering: pixelated;
+  filter: url(../img/filters.svg#blueprint-light);
+}
+@media (prefers-color-scheme: dark) {
+  .cb-finder-img {
+    filter: url(../img/filters.svg#blueprint-dark);
+  }
 }
 .cb-finder-name {
   text-align: center;

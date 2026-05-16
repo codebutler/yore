@@ -1,0 +1,65 @@
+// Pure entry-shape mappers. Each takes one registry row or manifest row
+// and shapes it into the virtual-file payload that listing mounts return.
+//
+// All entries share { type, name, path }. Additional fields are per-type:
+//   app/game/wallpaper/saver: appId, label, icon, kind
+//   music:                    file, title, artist, duration
+//
+// Type values mirror the registry's `kind` plus 'folder', 'alias', 'doc'
+// (those last three come from user-fs.js records).
+
+function basename(label, ext) {
+  // Use the label verbatim — labels are already human-readable. The
+  // extension is the "file type" affordance (.app/.wp/.sav).
+  return label + ext;
+}
+
+export function appEntry(row) {
+  return {
+    type: row.kind,                   // 'app' or 'game'
+    name: basename(row.label, '.app'),
+    path: row.kind === 'game'
+      ? '/Applications/Games/' + basename(row.label, '.app')
+      : '/Applications/' + basename(row.label, '.app'),
+    appId: row.id,
+    label: row.label,
+    icon: row.icon || null,
+    kind: row.kind,
+  };
+}
+
+export function wpEntry(row) {
+  return {
+    type: 'wallpaper',
+    name: basename(row.label, '.wp'),
+    path: '/System/Wallpapers/' + basename(row.label, '.wp'),
+    appId: row.id,
+    label: row.label,
+    icon: row.icon || null,
+    kind: 'wallpaper',
+  };
+}
+
+export function saverEntry(row) {
+  return {
+    type: 'saver',
+    name: basename(row.label, '.sav'),
+    path: '/System/Savers/' + basename(row.label, '.sav'),
+    appId: row.id,
+    label: row.label,
+    icon: row.icon || null,
+    kind: 'saver',
+  };
+}
+
+export function musicEntry(row) {
+  return {
+    type: 'music',
+    name: row.title + '.mid',
+    path: '/Music/' + row.title + '.mid',
+    file: row.file,
+    title: row.title,
+    artist: row.artist,
+    duration: row.duration ?? null,
+  };
+}

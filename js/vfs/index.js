@@ -1,0 +1,401 @@
+// VFS facade + mount table. One mount table here; one dispatcher;
+// every op flows through this module.
+//
+// Mount entry shapes:
+//   { path, fs: { list, stat, read, write, mkdir, move, remove, patch } }
+//                                            — stateful backend (R/W).
+//   { path, list: () => entries[] }
+//                                            — synthesized listing (R/O).
+//
+// Backend mounts own their subtree; the dispatcher peels off the mount
+// prefix and forwards every op. Listing mounts return entries at exactly
+// one path; the dispatcher rejects mutations and unions the listing
+// with auto-derived subfolders for any path that is both a mount AND
+// has sub-mounts beneath it (e.g. /Applications has /Applications/Games).
+//
+// Read-only safety: any mutation that resolves to a `list:` mount path
+// throws EROFS. Only the `fs:` backend (userFS at /User) is writable.
+
+import { appsByKind } from '../app-registry.js';
+import { userFS } from './user-fs.js';
+import { appEntry, wpEntry, saverEntry, musicEntry } from './entries.js';
+
+// ── Music manifest (loaded once, cached) ─────────────────────────────
+
+let musicPromise = null;
+function musicManifest() {
+  if (!musicPromise) {
+    musicPromise = fetch('/music/manifest.json')
+      .then((r) => r.ok ? r.json() : [])
+      .catch(() => []);
+  }
+  return musicPromise;
+}
+
+// ── Mount table ──────────────────────────────────────────────────────
+
+const MOUNTS = [
+  { path: '/User',               fs:   userFS },
+  { path: '/Applications',       list: () => appsByKind('app').map(appEntry) },
+  { path: '/Applications/Games', list: () => appsByKind('game').map(appEntry) },
+  { path: '/System/Wallpapers',  list: () => appsByKind('wallpaper').map(wpEntry) },
+  { path: '/System/Savers',      list: () => appsByKind('saver').map(saverEntry) },
+  { path: '/Music',              list: async () => (await musicManifest()).map(musicEntry) },
+];
+
+// ── Subscriptions ────────────────────────────────────────────────────
+// Callers subscribe to a path prefix; mutations under that prefix call
+// the listener. Used by desktop icons (/User/Desktop), Finder windows
+// (current folder), trash-icon glyph (/User/Trash), etc.
+
+const subscribers = new Set();
+
+export function subscribe(prefix, fn) {
+  const entry = { prefix, fn };
+  subscribers.add(entry);
+  return () => subscribers.delete(entry);
+}
+
+function notifyChange(path) {
+  for (const s of subscribers) {
+    if (path.startsWith(s.prefix)) {
+      try { s.fn({ path }); } catch (e) { console.error('[vfs] subscriber:', e); }
+    }
+  }
+}
+
+// ── Path helpers ─────────────────────────────────────────────────────
+
+function normalize(path) {
+  if (!path) return '/';
+  if (path === '/') return '/';
+  return path.replace(/\/+$/, '') || '/';
+}
+
+function dirname(path) {
+  if (path === '/') return '/';
+  const i = path.lastIndexOf('/');
+  return i <= 0 ? '/' : path.slice(0, i);
+}
+
+function basename(path) {
+  if (path === '/') return '';
+  return path.slice(path.lastIndexOf('/') + 1);
+}
+
+// Backend mount that contains `path` (path is at-or-below the mount).
+function backendFor(path) {
+  for (const m of MOUNTS) {
+    if (!m.fs) continue;
+    if (path === m.path || path.startsWith(m.path + '/')) return m;
+  }
+  return null;
+}
+
+// Exact listing-mount match.
+function listingFor(path) {
+  for (const m of MOUNTS) {
+    if (m.list && m.path === path) return m;
+  }
+  return null;
+}
+
+// Mounts (of either kind) whose path starts with `prefix` but isn't
+// `prefix` itself. Used to derive synthetic subfolders.
+function mountsUnder(path) {
+  const prefix = path === '/' ? '/' : path + '/';
+  const out = [];
+  for (const m of MOUNTS) {
+    if (m.path === path) continue;
+    if (m.path.startsWith(prefix)) out.push(m);
+  }
+  return out;
+}
+
+function derivedFolders(path) {
+  const prefix = path === '/' ? '/' : path + '/';
+  const seen = new Map();
+  for (const m of mountsUnder(path)) {
+    const firstSeg = m.path.slice(prefix.length).split('/')[0];
+    if (!seen.has(firstSeg)) {
+      seen.set(firstSeg, {
+        type: 'folder',
+        name: firstSeg,
+        path: prefix + firstSeg,
+      });
+    }
+  }
+  return [...seen.values()];
+}
+
+function mergeDerived(path, ownChildren) {
+  const subs = derivedFolders(path);
+  if (subs.length === 0) return ownChildren;
+  const names = new Set(ownChildren.map((e) => e.name));
+  return [...ownChildren, ...subs.filter((s) => !names.has(s.name))];
+}
+
+function isReadOnly(path) {
+  return !backendFor(path);
+}
+
+function erofs(op, path) {
+  throw new Error('EROFS: cannot ' + op + ' ' + path + ' (read-only mount)');
+}
+
+// Re-shape userFS sub-path records into full-path VFS entries.
+function reshape(backend, records) {
+  if (!Array.isArray(records)) return records;
+  return records.map((r) => ({
+    ...r,
+    path: backend.path + (r.path === '/' ? '' : r.path),
+    parent: r.parent != null ? backend.path + (r.parent === '/' ? '' : r.parent) : undefined,
+  }));
+}
+
+function subPathFor(backend, path) {
+  const sub = path.slice(backend.path.length);
+  return sub === '' ? '/' : sub;
+}
+
+// ── Public API: read ─────────────────────────────────────────────────
+
+export async function list(path) {
+  path = normalize(path);
+  const backend = backendFor(path);
+  if (backend) {
+    const sub = subPathFor(backend, path);
+    const own = reshape(backend, await backend.fs.list(sub));
+    return mergeDerived(path, own);
+  }
+  const listing = listingFor(path);
+  if (listing) {
+    const own = await listing.list();
+    return mergeDerived(path, own);
+  }
+  return derivedFolders(path);
+}
+
+export async function stat(path) {
+  path = normalize(path);
+  if (path === '/') {
+    return { type: 'folder', name: '', path: '/' };
+  }
+  const backend = backendFor(path);
+  if (backend) {
+    const sub = subPathFor(backend, path);
+    const rec = await backend.fs.stat(sub);
+    if (!rec) return null;
+    return reshape(backend, [rec])[0];
+  }
+  // Exact listing mount?
+  const listing = listingFor(path);
+  if (listing) {
+    return { type: 'folder', name: basename(path), path };
+  }
+  // A child of a listing mount?
+  const parent = dirname(path);
+  const parentListing = listingFor(parent);
+  if (parentListing) {
+    const items = await parentListing.list();
+    return items.find((e) => e.name === basename(path)) || null;
+  }
+  // An intermediate folder synthesized from mounts beneath it?
+  if (mountsUnder(path).length > 0) {
+    return { type: 'folder', name: basename(path), path };
+  }
+  return null;
+}
+
+export async function read(path) {
+  const s = await stat(path);
+  if (!s) throw new Error('ENOENT: ' + path);
+  return s;
+}
+
+// ── Public API: write ────────────────────────────────────────────────
+
+export async function write(path, record) {
+  path = normalize(path);
+  const backend = backendFor(path);
+  if (!backend) erofs('write', path);
+  const sub = subPathFor(backend, path);
+  const result = await backend.fs.write(sub, record);
+  notifyChange(path);
+  return reshape(backend, [result])[0];
+}
+
+export async function mkdir(path) {
+  path = normalize(path);
+  const backend = backendFor(path);
+  if (!backend) erofs('mkdir', path);
+  const sub = subPathFor(backend, path);
+  const result = await backend.fs.mkdir(sub);
+  notifyChange(path);
+  return reshape(backend, [result])[0];
+}
+
+export async function patch(path, partial) {
+  path = normalize(path);
+  const backend = backendFor(path);
+  if (!backend) erofs('patch', path);
+  const sub = subPathFor(backend, path);
+  const result = await backend.fs.patch(sub, partial);
+  notifyChange(path);
+  return reshape(backend, [result])[0];
+}
+
+export async function rename(srcPath, dstPath) {
+  return move(srcPath, dstPath);
+}
+
+export async function move(srcPath, dstPath) {
+  srcPath = normalize(srcPath);
+  dstPath = normalize(dstPath);
+  const srcBackend = backendFor(srcPath);
+  const dstBackend = backendFor(dstPath);
+  if (!srcBackend) erofs('move from', srcPath);
+  if (!dstBackend) erofs('move to', dstPath);
+  if (srcBackend !== dstBackend) {
+    // Cross-mount move would require copying the payload across backends.
+    // Not needed by anything in scope (Trash + Notes live in the same
+    // backend); failing loud is better than silently doing the wrong thing.
+    throw new Error('EXDEV: cross-mount move not supported (' + srcPath + ' → ' + dstPath + ')');
+  }
+  const srcSub = subPathFor(srcBackend, srcPath);
+  const dstSub = subPathFor(dstBackend, dstPath);
+  const result = await srcBackend.fs.move(srcSub, dstSub);
+  notifyChange(srcPath);
+  notifyChange(dstPath);
+  return reshape(dstBackend, [result])[0];
+}
+
+export async function remove(path) {
+  path = normalize(path);
+  const backend = backendFor(path);
+  if (!backend) erofs('remove', path);
+  const sub = subPathFor(backend, path);
+  await backend.fs.remove(sub);
+  notifyChange(path);
+}
+
+// ── Aliases ──────────────────────────────────────────────────────────
+
+export async function mkAlias(path, target, extra = {}) {
+  path = normalize(path);
+  if (!backendFor(path)) erofs('create alias at', path);
+  return write(path, { type: 'alias', target, ...extra });
+}
+
+// Walk an alias chain. Returns the final non-alias entry, or null if
+// any link in the chain is missing.
+export async function resolveAlias(path, limit = 8) {
+  let cur = await stat(path);
+  while (cur && cur.type === 'alias' && limit-- > 0) {
+    cur = await stat(cur.target);
+  }
+  return cur;
+}
+
+// ── Trash ────────────────────────────────────────────────────────────
+// Trashing preserves the original path inside the trash entry so restore
+// works. Naming under /User/Trash uses the original basename; if a
+// collision occurs we suffix " (N)".
+
+const TRASH = '/User/Trash';
+
+async function uniqueName(parent, base) {
+  let candidate = base;
+  let n = 1;
+  while (await stat(parent + '/' + candidate)) {
+    n++;
+    candidate = base.includes('.')
+      ? base.replace(/(\.[^.]+)$/, ` (${n})$1`)
+      : base + ` (${n})`;
+  }
+  return candidate;
+}
+
+export async function moveToTrash(path) {
+  path = normalize(path);
+  const rec = await read(path);
+  const base = basename(path);
+  const name = await uniqueName(TRASH, base);
+  const dst = TRASH + '/' + name;
+  // Stash the original path so restore can put it back.
+  await write(dst, { ...rec, type: rec.type, originalPath: path });
+  await remove(path);
+  return dst;
+}
+
+export async function restoreFromTrash(trashPath) {
+  const rec = await read(trashPath);
+  const dst = rec.originalPath || ('/User/Desktop/' + basename(trashPath));
+  // If something already exists at the original path, restore alongside.
+  let target = dst;
+  if (await stat(target)) {
+    const parent = dirname(target);
+    const name = await uniqueName(parent, basename(target));
+    target = parent + '/' + name;
+  }
+  const restored = { ...rec };
+  delete restored.originalPath;
+  await write(target, restored);
+  await remove(trashPath);
+  return target;
+}
+
+export async function emptyTrash() {
+  const items = await list(TRASH);
+  for (const it of items) await remove(it.path);
+}
+
+// ── Init / default seed ──────────────────────────────────────────────
+// Idempotent: ensures the user folders exist + seeds /User/Desktop on
+// first boot. Subsequent boots leave the desktop alone, even if the
+// registry changed (new apps surface only via the Start menu).
+
+async function ensureFolder(path) {
+  const s = await stat(path);
+  if (s && s.type === 'folder') return;
+  await mkdir(path);
+}
+
+async function seedDefaultDesktop() {
+  const existing = await list('/User/Desktop');
+  if (existing.length > 0) return;
+  const aliases = [
+    { name: 'About',      target: '/Applications/About.app',      x: 40,  y: 40  },
+    { name: 'Work',       target: '/Applications/Work.app',       x: 40,  y: 120 },
+    { name: 'Projects',   target: '/Applications/Projects.app',   x: 40,  y: 200 },
+    { name: 'Timeline',   target: '/Applications/Timeline.app',   x: 40,  y: 280 },
+    { name: 'Contact',    target: '/Applications/Contact.app',    x: 40,  y: 360 },
+    { name: 'Tamagotchi', target: '/Applications/Tamagotchi.app', x: 40,  y: 440 },
+    { name: 'PC',         target: '/',                            x: 120, y: 40  },
+    { name: 'Trash',      target: '/User/Trash',                  x: 120, y: 120 },
+  ];
+  for (const a of aliases) {
+    await mkAlias('/User/Desktop/' + a.name, a.target, { x: a.x, y: a.y });
+  }
+}
+
+export async function init() {
+  await userFS.init();
+  await ensureFolder('/User/Desktop');
+  await ensureFolder('/User/Documents');
+  await ensureFolder('/User/Documents/Notes');
+  await ensureFolder('/User/Trash');
+  await seedDefaultDesktop();
+}
+
+// Convenience aggregate for callers that want the whole API as one object.
+export const vfs = {
+  init, list, stat, read,
+  write, mkdir, patch, move, rename, remove,
+  mkAlias, resolveAlias,
+  moveToTrash, restoreFromTrash, emptyTrash,
+  subscribe,
+};
+
+// Dev convenience: window.vfs in the browser console.
+if (typeof window !== 'undefined') window.vfs = vfs;

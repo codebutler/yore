@@ -18,6 +18,11 @@ import { initWindowShortcuts } from './window-shortcuts.js';
 import { initScramble } from './apps/scramble/index.js';
 import { mountEagerApps, dockEntries } from './app-registry.js';
 import { initScreensaver } from './screensaver-orchestrator.js';
+import { init as initVFS } from './vfs/index.js';
+
+// Open the VFS first. Seeds /User/Desktop on first boot. Subsequent
+// modules (taskbar, desktop, finder) all assume the VFS is open.
+await initVFS();
 
 // Mount the dock's permanent shells (About / Contact / Work / Projects /
 // Timeline) — these are eager because their dock icons need to exist at

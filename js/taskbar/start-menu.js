@@ -57,7 +57,7 @@ async function openMenu() {
   sidebar.className = 'cb-start-sidebar';
   const sidebarText = document.createElement('span');
   sidebarText.className = 'cb-start-sidebar-text';
-  sidebarText.textContent = '/dev/codebutler';
+  sidebarText.textContent = 'codebutler';
   sidebar.appendChild(sidebarText);
   menuEl.appendChild(sidebar);
 
@@ -131,6 +131,8 @@ async function openMenu() {
 
   document.body.appendChild(menuEl);
   setupScramble(sidebarText);
+  // Fire the scramble each time the menu opens — purely cosmetic.
+  sidebarText.click();
 
   // Anchor: bottom-aligned with the start button, opens upward.
   const btnRect = startBtn.getBoundingClientRect();

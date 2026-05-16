@@ -103,7 +103,7 @@
 .cb-context-menu {
   position: fixed;
   z-index: 10000;
-  min-width: 240px;
+  min-width: 120px;
   border: 1px solid rgb(var(--c-accent) / 0.55);
   background: var(--bg-window);
   box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.2);

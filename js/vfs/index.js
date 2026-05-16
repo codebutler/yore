@@ -473,9 +473,12 @@ const SEED_VERSION_KEY = 'cb.desktop-seed-version';
 
 async function seedDefaultDesktop() {
   const stored = parseInt(localStorage.getItem(SEED_VERSION_KEY) || '0', 10);
+  // Version match → user owns the desktop, even if they've emptied it.
+  // Re-seeding when the desktop is empty would resurrect icons the
+  // user deliberately moved to the trash.
+  if (stored === SEED_VERSION) return;
+  // Version mismatch (or first boot) → wipe + re-seed with new defaults.
   const existing = await list('/Home/Desktop');
-  if (stored === SEED_VERSION && existing.length > 0) return;
-  // Wipe any existing entries (a re-seed reflects the new defaults).
   for (const e of existing) {
     try { await remove(e.path); } catch (err) { /* keep going */ }
   }

@@ -34,11 +34,9 @@ import { openContextMenu } from '../../context-menu.js';
 import { launchApp, quitApp } from '../../app-registry.js';
 
 let signedOn = false;
-let _trayWired = false;
 
 function ensureTrayIcon() {
-  if (_trayWired) return;
-  _trayWired = true;
+  if (document.querySelector('cb-tray-icon[data-id="chat"]')) return;
   addTray({
     id: 'chat',
     label: 'Buddies',
@@ -87,7 +85,6 @@ export function quit() {
   try { buddyList.hide(); } catch (e) { /* ignore */ }
   try { signon.hide(); } catch (e) { /* ignore */ }
   removeTray('chat');
-  _trayWired = false;
 }
 
 let unsubSaver = null;

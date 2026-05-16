@@ -55,8 +55,15 @@ export function openContextMenu(x, y, items) {
 
   document.body.appendChild(menu);
   const rect = menu.getBoundingClientRect();
-  menu.style.left = Math.min(x, window.innerWidth - rect.width - 8) + 'px';
-  menu.style.top  = Math.min(y, window.innerHeight - rect.height - 8) + 'px';
+  // Flip the menu UPWARD if it'd otherwise overflow the bottom — e.g.
+  // tray-icon right-clicks at the bottom edge. Same idea horizontally
+  // for the right edge.
+  const flipsUp   = y + rect.height + 8 > window.innerHeight;
+  const flipsLeft = x + rect.width  + 8 > window.innerWidth;
+  const top  = flipsUp   ? Math.max(8, y - rect.height) : y;
+  const left = flipsLeft ? Math.max(8, x - rect.width)  : x;
+  menu.style.left = left + 'px';
+  menu.style.top  = top  + 'px';
 
   activeUnregister = wireContextMenuKeyboard(menu, kbItems, closeContextMenu);
 

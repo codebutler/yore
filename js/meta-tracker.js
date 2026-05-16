@@ -49,33 +49,49 @@ let blurAt = 0;
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Meta') {
     if (metaDownAt === 0) metaDownAt = performance.now();
+    if (window.__metaDebug) console.log('[meta] keydown Meta', { metaDownAt });
     return;
   }
   lastNonMetaAt = performance.now();
+  if (window.__metaDebug) console.log('[meta] keydown', e.key, { lastNonMetaAt });
 }, true);
 
 window.addEventListener('keyup', (e) => {
   if (e.key !== 'Meta') {
     lastNonMetaAt = performance.now();
+    if (window.__metaDebug) console.log('[meta] keyup', e.key, { lastNonMetaAt });
     return;
   }
   // Meta keyup: decide whether to fire.
   const downAt = metaDownAt;
   metaDownAt = 0;
-  if (downAt === 0) return;                          // stray keyup
-  const elapsed = performance.now() - downAt;
-  if (elapsed > MAX_HOLD_MS) return;                 // held too long
-  if (lastNonMetaAt > downAt) return;                // chord
-  if (blurAt > downAt) return;                       // app-switch
-  if (e.altKey || e.ctrlKey || e.shiftKey) return;
+  const reasons = [];
+  if (downAt === 0) reasons.push('stray keyup');
+  const elapsed = downAt ? performance.now() - downAt : 0;
+  if (elapsed > MAX_HOLD_MS) reasons.push('held > ' + MAX_HOLD_MS + 'ms');
+  if (lastNonMetaAt > downAt) reasons.push('non-Meta key during hold');
+  if (blurAt > downAt) reasons.push('blur during hold');
+  if (e.altKey || e.ctrlKey || e.shiftKey) reasons.push('modifier');
   const t = document.activeElement;
-  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) reasons.push('input focused');
+  if (window.__metaDebug) {
+    console.log('[meta] keyup Meta', reasons.length ? 'BLOCKED: ' + reasons.join(', ') : 'FIRE', {
+      downAt, elapsed, lastNonMetaAt, blurAt,
+    });
+  }
+  if (reasons.length) return;
   for (const fn of tapListeners) {
     try { fn(); } catch (err) { console.error('[meta-tracker] listener threw:', err); }
   }
 }, true);
 
-window.addEventListener('blur', () => { blurAt = performance.now(); });
+window.addEventListener('blur', () => {
+  blurAt = performance.now();
+  if (window.__metaDebug) console.log('[meta] blur', { blurAt });
+});
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) blurAt = performance.now();
+  if (document.hidden) {
+    blurAt = performance.now();
+    if (window.__metaDebug) console.log('[meta] visibility hidden', { blurAt });
+  }
 });

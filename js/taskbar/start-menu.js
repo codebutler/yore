@@ -270,9 +270,22 @@ export function initStartMenu() {
   document.addEventListener('cb-start:toggle', () => {
     openMenu();
   });
-  // Meta tap (Cmd / Win) opens the menu. The tracker lives in
-  // js/meta-tracker.js so it registers BEFORE keyboard.js's broker
-  // and can see every chord key — necessary because the broker
-  // stopImmediatePropagation's any key an app consumes.
+  // Meta tap (Cmd / Win) is the primary shortcut. Best-effort chord
+  // detection in js/meta-tracker.js — registers before keyboard.js's
+  // broker so it sees every chord key. Cmd+Tab on macOS is the hard
+  // case: the OS intercepts the Tab key entirely (neither keydown nor
+  // keyup reach the browser), and blur timing can race. If a tap
+  // false-fires on you, use Ctrl+Esc instead — guaranteed-correct.
   onMetaTap(openMenu);
+
+  // Ctrl+Esc — the original Win95 Start shortcut. Unambiguous, no
+  // chord-detection needed. Always works.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (!e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    const t = document.activeElement;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+    e.preventDefault();
+    openMenu();
+  });
 }

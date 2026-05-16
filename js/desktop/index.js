@@ -12,6 +12,24 @@ import { wireDrag, wireBuiltinDrag } from './icon-drag.js';
 import { restoreWallpaper } from './wallpaper.js';
 import { openIconMenu } from '../icon-menu.js';
 import { openContextMenu } from '../context-menu.js';
+import { workingArea } from '../window-manager/index.js';
+
+// Icon footprint (matches cb-desktop-icon.css). Used to clamp icon
+// positions so a shrunken viewport doesn't leave them behind the
+// taskbar or off the right edge. Approximate is fine — the clamp
+// just keeps the icon visually on-screen; the persisted {x, y}
+// remains untouched so resizing back up restores the original spot.
+const ICON_W = 80;
+const ICON_H = 80;
+
+// Clamp a (right, top) pair into the current working area.
+function clampPosition(right, top) {
+  const wa = workingArea();
+  return {
+    right: Math.max(0, Math.min(right, Math.max(0, wa.width - ICON_W))),
+    top:   Math.max(0, Math.min(top,   Math.max(0, wa.height - ICON_H))),
+  };
+}
 
 // Built-in icons live in the DOM only, never in the VFS. They can't be
 // trashed/renamed and don't wear the shortcut-arrow overlay. Position
@@ -51,9 +69,15 @@ async function renderIcon(entry) {
   const icon = document.createElement('cb-desktop-icon');
   icon.dataset.path = entry.path;
   // Icons anchor to the top-right of the viewport. x = pixels from the
-  // right edge; y = pixels from the top.
-  icon.style.right = (entry.x ?? 40) + 'px';
-  icon.style.top   = (entry.y ?? 40) + 'px';
+  // right edge; y = pixels from the top. Positions clamp to the
+  // current working area so a shrunken viewport doesn't strand them
+  // off-screen; the VFS-stored {x, y} is left alone so growing the
+  // viewport back restores the original placement.
+  {
+    const { right, top } = clampPosition(entry.x ?? 40, entry.y ?? 40);
+    icon.style.right = right + 'px';
+    icon.style.top   = top + 'px';
+  }
   icon.title = nameOf(entry);
   // Aliases and shortcuts get a small arrow badge in the corner.
   if (entry.type === 'alias' || entry.type === 'shortcut') {
@@ -210,8 +234,9 @@ function renderBuiltinIcon(spec, pos) {
   const icon = document.createElement('cb-desktop-icon');
   icon.dataset.builtin = spec.id;
   icon.classList.add('is-builtin');
-  icon.style.right = pos.x + 'px';
-  icon.style.top   = pos.y + 'px';
+  const { right, top } = clampPosition(pos.x, pos.y);
+  icon.style.right = right + 'px';
+  icon.style.top   = top + 'px';
   icon.title = spec.name;
 
   const glyphWrap = document.createElement('div');
@@ -258,6 +283,13 @@ export async function initDesktop() {
   vfsSubscribe('/Home/Desktop', rerender);
   // Trash glyph also depends on /Home/Trash contents.
   vfsSubscribe('/Home/Trash', rerender);
+  // Re-render on viewport resize so icon positions get clamped back
+  // into the visible area when the window shrinks.
+  let resizeTimer = null;
+  window.addEventListener('resize', () => {
+    if (resizeTimer) clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => { resizeTimer = null; rerender(); }, 100);
+  });
   // Restore the user's previously-set wallpaper.
   await restoreWallpaper();
 }

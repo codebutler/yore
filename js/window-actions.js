@@ -171,9 +171,19 @@ export function showWindowGroup(lead) {
   bringToFront(lead);
 }
 
+// Hide / close a cluster. Fires onBeforeClose, fades the windows out,
+// sets data-closed so the task button disappears, and adds .minimized
+// once the fade transition completes. Apps' hide() and the X-button
+// close path both flow through here — there's no separate "minimize-
+// like-hide-but-keep-the-task-button" mode. Re-open via show(), which
+// clears data-closed via showWindowGroup. Use minimizeWindow() when
+// you want the FLIP-morph + persistent task button instead.
 export function hideWindowGroup(win) {
+  if (!win || win.dataset.animating) return;
+  fire(beforeCloseHooks, win);
   const members = clusterMembers(win);
   for (const m of members) {
+    m.dataset.closed = '1';
     if (m._hideTimer) { clearTimeout(m._hideTimer); m._hideTimer = null; }
     m.classList.remove('visible');
     m.classList.remove('active');
@@ -191,16 +201,13 @@ export function hideWindowGroup(win) {
 
 // ── Public lifecycle ─────────────────────────────────────────────────
 
-// Close: fires onBeforeClose, hides cluster, marks data-closed so the
-// task button disappears. Re-open via the app's show() (which clears
-// data-closed via showWindowGroup).
+// Close the window the X button is part of. Thin wrapper that resolves
+// a child element up to its cb-window then delegates to hideWindowGroup.
 export function closeWindow(winOrChild) {
   const win = winOrChild.tagName === 'CB-WINDOW'
     ? winOrChild
     : winOrChild.closest('cb-window');
-  if (!win || win.dataset.animating) return;
-  fire(beforeCloseHooks, win);
-  for (const m of clusterMembers(win)) m.dataset.closed = '1';
+  if (!win) return;
   hideWindowGroup(win);
 }
 

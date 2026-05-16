@@ -3,7 +3,7 @@
 // so "today" in the calendar reflects whatever real-world month/day the
 // browser reports, with the year forced.
 
-import { showWindowGroup, closeWindow } from '../../window-actions.js';
+import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { mountApp } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { now } from '../../time.js';
@@ -42,11 +42,7 @@ export async function show() {
 }
 
 export function hide() {
-  // Clock is a stateless utility — toggling off from the launcher (or
-  // taskbar clock) should actually CLOSE the window so the task button
-  // goes away, not leave a stale minimized task button hanging around.
-  // showWindowGroup clears data-closed when the user re-launches.
-  if (win) closeWindow(win);
+  if (win) hideWindowGroup(win);
   stopTicking();
 }
 

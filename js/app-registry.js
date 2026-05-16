@@ -147,8 +147,8 @@ export const APPS = {
   tamagotchi: {
     // Eager because the pet keeps ticking in the background — the window
     // mounts at boot (minimized) so the dock icon exists for attention
-    // badges and so the sim can resume without needing the user to open
-    // the app first.
+    // badges and so `bootTamagotchi()` can resume sim/alerts without
+    // needing the user to open the app first.
     label: 'Tamagotchi',
     kind: 'windowed',
     eager: true,

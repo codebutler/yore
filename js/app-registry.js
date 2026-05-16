@@ -128,12 +128,6 @@ export const APPS = {
     icon: 'px-settings-cog',
     module: () => import('./apps/settings-screensaver/index.js'),
   },
-  blueprint: {
-    label: 'Blueprint',
-    kind: 'app',
-    icon: 'px-square',
-    module: () => import('./apps/blueprint/index.js'),
-  },
   filer: {
     // Registry label + icon present as "PC" (entry point to browse
     // the whole VFS). The app itself is still Filer — each opened

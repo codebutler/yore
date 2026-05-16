@@ -5,7 +5,7 @@
 // running (mutual exclusion in startApp handles that already).
 
 import { storage } from '../app-state.js';
-import { startApp, stopApp, APPS } from '../app-registry.js';
+import { startApp, stopApp, isAppActive, APPS } from '../app-registry.js';
 
 const KEY = 'cb.wallpaper';
 
@@ -28,11 +28,13 @@ export async function setWallpaper(id) {
     const cur = storage.get(KEY, null);
     if (cur) stopApp(cur);
     storage.remove(KEY);
+    stopActiveCheck();
     return;
   }
   if (!isWallpaperEligible(id)) return;
   storage.set(KEY, id);
   await startApp(id);
+  startActiveCheck();
 }
 
 // Called at boot from initDesktop(). No-op if no saved wallpaper.
@@ -44,4 +46,29 @@ export async function restoreWallpaper() {
     return;
   }
   try { await startApp(id); } catch (e) { console.error('[wallpaper] restore failed:', e); }
+  startActiveCheck();
+}
+
+// Watch the persisted wallpaper's `isAppActive` state. If it goes
+// inactive by any path the persistence layer can't see — ESC inside
+// the game, menu-toggle off, mutual-exclusion eviction by a non-
+// persisted launchApp() — clear storage so a reload doesn't bring
+// the wallpaper back. Polling at 500ms is below the noise floor of
+// the desktop's other activity; no extra rAF or event plumbing.
+let watcherInterval = null;
+
+function startActiveCheck() {
+  if (watcherInterval) return;
+  watcherInterval = setInterval(() => {
+    const id = storage.get(KEY, null);
+    if (!id) { stopActiveCheck(); return; }
+    if (!isAppActive(id)) {
+      storage.remove(KEY);
+      stopActiveCheck();
+    }
+  }, 500);
+}
+
+function stopActiveCheck() {
+  if (watcherInterval) { clearInterval(watcherInterval); watcherInterval = null; }
 }

@@ -23,9 +23,11 @@ class CbStartButton extends HTMLElement {
   connectedCallback() {
     if (this._built) return;
     this._built = true;
+    // Apple command symbol — sourced from img/icons/hackernoon/regular/
+    // command.svg via the .px-command mask class so it tints with
+    // currentColor like every other icon.
     const inner = document.createElement('span');
-    inner.className = 'cb-start-label';
-    inner.textContent = '⌘';   // ⌘ — Apple command symbol
+    inner.className = 'cb-start-label px-icon px-command';
     this.appendChild(inner);
     this.setAttribute('aria-label', 'Start menu');
     this.setAttribute('title', 'Start menu');

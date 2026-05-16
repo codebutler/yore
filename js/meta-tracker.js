@@ -26,29 +26,47 @@ export function onMetaTap(fn) {
   return () => tapListeners.delete(fn);
 }
 
-let armed = false;
-let armedAt = 0;
-const MAX_HOLD_MS = 500;
+// Implementation:
+//   Track the timestamp of the most recent NON-Meta key event of any
+//   kind (down OR up) plus the timestamp of the Meta keydown. On Meta
+//   keyup, open only if:
+//     • Meta keydown happened (i.e. not a stray keyup), and
+//     • no non-Meta key event happened between Meta keydown and Meta
+//       keyup, and
+//     • no blur/visibilitychange happened, and
+//     • Meta was held < MAX_HOLD_MS (filters long holds).
+//
+// Doing both directions on keyup catches chord keys whose keydown was
+// swallowed by macOS (Cmd+Tab) — when the Tab keyup arrives after
+// app-switch return, it counts as "non-Meta activity during hold" and
+// disqualifies the tap.
 
-function disarm() { armed = false; }
+const MAX_HOLD_MS = 500;
+let metaDownAt = 0;       // 0 = not currently held
+let lastNonMetaAt = 0;
+let blurAt = 0;
 
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Meta') {
-    if (armed) return;
-    armed = true;
-    armedAt = performance.now();
+    if (metaDownAt === 0) metaDownAt = performance.now();
     return;
   }
-  // Any other key while Meta is armed → chord, disarm.
-  if (armed) armed = false;
+  lastNonMetaAt = performance.now();
 }, true);
 
 window.addEventListener('keyup', (e) => {
-  if (e.key !== 'Meta') return;
-  const wasArmed = armed;
-  armed = false;
-  if (!wasArmed) return;
-  if (performance.now() - armedAt > MAX_HOLD_MS) return;
+  if (e.key !== 'Meta') {
+    lastNonMetaAt = performance.now();
+    return;
+  }
+  // Meta keyup: decide whether to fire.
+  const downAt = metaDownAt;
+  metaDownAt = 0;
+  if (downAt === 0) return;                          // stray keyup
+  const elapsed = performance.now() - downAt;
+  if (elapsed > MAX_HOLD_MS) return;                 // held too long
+  if (lastNonMetaAt > downAt) return;                // chord
+  if (blurAt > downAt) return;                       // app-switch
   if (e.altKey || e.ctrlKey || e.shiftKey) return;
   const t = document.activeElement;
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
@@ -57,7 +75,7 @@ window.addEventListener('keyup', (e) => {
   }
 }, true);
 
-window.addEventListener('blur', disarm);
+window.addEventListener('blur', () => { blurAt = performance.now(); });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) disarm();
+  if (document.hidden) blurAt = performance.now();
 });

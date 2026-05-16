@@ -46,9 +46,8 @@ cb-start-button.open {
 }
 .cb-start-label {
   color: rgb(var(--c-accent) / 0.95);
-  font-size: 17px;
-  line-height: 1;
-  font-weight: 500;
+  width: 16px;
+  height: 16px;
 }
 
 .cb-tasks {

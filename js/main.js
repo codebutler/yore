@@ -86,12 +86,6 @@ document.fonts.ready.then(() => {
   }, 500);
 });
 
-// Theme changes mid-session would invalidate already-cloned <img> sources for
-// the mono blueprint filter, so the simplest fix is a reload.
-window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-  location.reload();
-});
-
 initWindows();
 initDesktop();
 initDesktopContextMenu();

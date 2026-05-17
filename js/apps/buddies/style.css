@@ -60,9 +60,9 @@
   border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
   color: rgb(var(--c-accent) / 0.9);
 }
-.cb-talk-runman {
+.cb-talk-signon-icon {
   width: 96px;
-  height: 128px;
+  height: 96px;
   display: block;
 }
 .cb-talk-signon-wordmark {

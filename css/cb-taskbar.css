@@ -45,9 +45,16 @@ cb-start-button {
   cursor: pointer;
   /* Lift bg-window's lightness without mixing in white — mixing with
      white desaturated the dark-mode navy into gray. Relative color
-     syntax keeps chroma + hue, only bumps L. */
+     syntax keeps chroma + hue, only bumps L. In dark mode we also
+     bump chroma so the lifted color reads as a saturated navy
+     instead of gray (bg-window's chroma is near zero). */
   background: oklch(from var(--bg-window) calc(l + 0.12) c h);
   border-right: 1px solid rgb(var(--c-accent) / 0.35);
+}
+@media (prefers-color-scheme: dark) {
+  cb-start-button {
+    background: oklch(from var(--bg-window) calc(l + 0.12) calc(c + 0.06) h);
+  }
 }
 cb-start-button:hover {
   background: rgb(var(--c-accent) / 0.12);

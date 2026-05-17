@@ -52,11 +52,13 @@
 <template id="tpl-mail-compose">
   <div class="mail-compose-body">
     <div class="mail-compose-headers">
-      <label class="mail-compose-row">
+      <div class="mail-compose-row">
         <span class="mail-compose-label">To:</span>
-        <select class="mail-compose-to"></select>
-        <button type="button" class="mail-compose-paste-pk" title="Paste recipient pubkey">+ pubkey</button>
-      </label>
+        <button type="button" class="mail-compose-to" data-value="">
+          <span class="mail-compose-to-label">Select recipient…</span>
+          <span class="mail-compose-to-caret">▾</span>
+        </button>
+      </div>
       <label class="mail-compose-row">
         <span class="mail-compose-label">Subject:</span>
         <input class="mail-compose-subject" type="text" />

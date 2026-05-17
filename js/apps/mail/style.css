@@ -215,16 +215,39 @@
     font-size: 12px;
     font-family: inherit;
   }
-  .mail-compose-paste-pk {
-    height: 22px;
-    padding: 0 8px;
-    border: 1px solid rgb(var(--c-accent) / 0.4);
-    background: var(--bg-button);
-    color: rgb(var(--c-fg));
-    font-size: 11px;
+  .mail-compose-to {
+    text-align: left;
     cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
   }
-  .mail-compose-paste-pk:hover { background: rgb(var(--c-accent) / 0.12); }
+  .mail-compose-to:hover { background: rgb(var(--c-accent) / 0.06); }
+  .mail-compose-to-label {
+    flex: 1 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mail-compose-to[data-value=""] .mail-compose-to-label { opacity: 0.55; }
+  .mail-compose-to-caret { opacity: 0.6; flex: 0 0 auto; }
+  .mail-compose-paste-input {
+    width: 100%;
+    box-sizing: border-box;
+    height: 26px;
+    padding: 0 8px;
+    background: var(--bg-window);
+    color: rgb(var(--c-fg));
+    border: 1px solid rgb(var(--c-accent) / 0.4);
+    font-family: 'VT323', monospace;
+    font-size: 13px;
+  }
+  .mail-compose-paste-help {
+    margin-top: 6px;
+    font-size: 11px;
+    opacity: 0.65;
+  }
   .mail-compose-body-text {
     flex: 1 1 auto;
     min-height: 0;

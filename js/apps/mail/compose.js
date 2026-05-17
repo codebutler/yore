@@ -3,6 +3,8 @@ import { loadTemplate } from '../../template-loader.js';
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
 import { on as busOn, emit as busEmit } from '../../bus.js';
 import { removeById, pathFor, move as vfsMove, stat as vfsStat } from '../../vfs/index.js';
+import { openContextMenu } from '../../context-menu.js';
+import { customDialog } from '../../dialog.js';
 import {
   writeMessage,
   updateEnvelope,
@@ -61,30 +63,27 @@ async function buildComposeWindow(entry) {
   entry.win.style.width = '480px';
   entry.win.style.height = '380px';
 
-  entry.toEl = entry.win.querySelector('.mail-compose-to');
+  entry.toBtn = entry.win.querySelector('.mail-compose-to');
+  entry.toLabelEl = entry.win.querySelector('.mail-compose-to-label');
   entry.subjEl = entry.win.querySelector('.mail-compose-subject');
   entry.bodyEl = entry.win.querySelector('.mail-compose-body-text');
-  entry.pasteBtn = entry.win.querySelector('.mail-compose-paste-pk');
   entry.discardBtn = entry.win.querySelector('.mail-compose-discard');
   entry.sendBtn = entry.win.querySelector('.mail-compose-send');
   entry.statusEl = entry.win.querySelector('.mail-compose-status');
 
-  populateRecipients(entry);
-  entry.rosterUnsub = busOn(TOPIC_ROSTER, () => populateRecipients(entry));
+  entry.rosterUnsub = busOn(TOPIC_ROSTER, () => refreshToLabel(entry));
 
   entry.subjEl.value = entry.initial.subject;
   entry.bodyEl.value = entry.initial.body;
   if (entry.initial.to) {
     registerKnownPeer(entry.initial.to, entry.initial.toName || '');
-    populateRecipients(entry);
-    entry.toEl.value = entry.initial.to;
+    setRecipient(entry, entry.initial.to, entry.initial.toName || '');
   }
 
   entry.subjEl.addEventListener('input', () => scheduleAutosave(entry));
   entry.bodyEl.addEventListener('input', () => scheduleAutosave(entry));
-  entry.toEl.addEventListener('change', () => scheduleAutosave(entry));
 
-  entry.pasteBtn.addEventListener('click', () => promptForPubkey(entry));
+  entry.toBtn.addEventListener('click', () => openToPicker(entry));
   entry.discardBtn.addEventListener('click', () => discard(entry));
   entry.sendBtn.addEventListener('click', () => send(entry).catch(e => console.error('[mail] send:', e)));
 
@@ -92,47 +91,82 @@ async function buildComposeWindow(entry) {
   setTimeout(() => entry.bodyEl.focus(), 80);
 }
 
-function populateRecipients(entry) {
-  const me = currentIdentity();
-  const peers = getKnownPeers().filter(p => p.pubkey !== me.signingPubkey);
-  peers.sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
-  const prior = entry.toEl.value;
-  entry.toEl.replaceChildren();
-  const placeholder = document.createElement('option');
-  placeholder.value = '';
-  placeholder.textContent = peers.length === 0 ? '(no peers known yet)' : 'Select recipient…';
-  entry.toEl.appendChild(placeholder);
-  for (const p of peers) {
-    const opt = document.createElement('option');
-    opt.value = p.pubkey;
-    const name = p.screenName || '(unnamed)';
-    opt.textContent = `${name}  ·  ${p.pubkey.slice(0, 12)}…`;
-    entry.toEl.appendChild(opt);
-  }
-  if (prior) {
-    const exists = peers.some(p => p.pubkey === prior);
-    if (!exists) {
-      const opt = document.createElement('option');
-      opt.value = prior;
-      opt.textContent = prior.slice(0, 12) + '… (offline)';
-      entry.toEl.appendChild(opt);
-    }
-    entry.toEl.value = prior;
-  }
+function setRecipient(entry, pubkey, name) {
+  entry.toBtn.dataset.value = pubkey || '';
+  refreshToLabel(entry, name);
+  scheduleAutosave(entry);
 }
 
-function promptForPubkey(entry) {
-  const raw = prompt('Paste recipient Mail pubkey (64 hex chars):');
-  if (!raw) return;
-  const hex = raw.trim().toLowerCase();
+function refreshToLabel(entry, knownName) {
+  const pubkey = entry.toBtn.dataset.value || '';
+  if (!pubkey) {
+    entry.toLabelEl.textContent = 'Select recipient…';
+    return;
+  }
+  let name = knownName;
+  if (name === undefined) {
+    const peer = getKnownPeers().find(p => p.pubkey === pubkey);
+    name = peer?.screenName || '';
+  }
+  entry.toLabelEl.textContent = name
+    ? `${name} · ${pubkey.slice(0, 12)}…`
+    : `${pubkey.slice(0, 12)}…`;
+}
+
+function openToPicker(entry) {
+  const rect = entry.toBtn.getBoundingClientRect();
+  const me = currentIdentity();
+  const peers = getKnownPeers()
+    .filter(p => p.pubkey !== me.signingPubkey)
+    .sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
+
+  const items = [];
+  if (peers.length === 0) {
+    items.push({ header: 'No known peers yet' });
+  } else {
+    items.push({ header: 'Known peers' });
+    for (const p of peers) {
+      const name = p.screenName || '(unnamed)';
+      items.push({
+        label: `${name} · ${p.pubkey.slice(0, 12)}…`,
+        action: () => setRecipient(entry, p.pubkey, p.screenName || ''),
+      });
+    }
+  }
+  items.push({ separator: true });
+  items.push({ label: 'Paste pubkey…', action: () => promptForPubkey(entry) });
+
+  openContextMenu(rect.left, rect.bottom + 2, items);
+}
+
+async function promptForPubkey(entry) {
+  const body = document.createElement('div');
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.className = 'mail-compose-paste-input';
+  input.placeholder = '64 hex characters';
+  input.spellcheck = false;
+  body.appendChild(input);
+  const help = document.createElement('div');
+  help.className = 'mail-compose-paste-help';
+  help.textContent = 'Ask the recipient to copy their Mail address from the Mail toolbar.';
+  body.appendChild(help);
+  setTimeout(() => input.focus(), 0);
+
+  const ok = await customDialog({
+    title: 'Add recipient by pubkey',
+    body,
+    okLabel: 'Add',
+    cancelLabel: 'Cancel',
+  });
+  if (!ok) return;
+  const hex = input.value.trim().toLowerCase();
   if (!/^[0-9a-f]{64}$/.test(hex)) {
     setStatus(entry, 'invalid pubkey');
     return;
   }
   registerKnownPeer(hex, '');
-  populateRecipients(entry);
-  entry.toEl.value = hex;
-  scheduleAutosave(entry);
+  setRecipient(entry, hex, '');
 }
 
 function setStatus(entry, msg) {
@@ -155,7 +189,7 @@ async function flushDraft(entry) {
     msgId: entry.msgId,
     from: me.signingPubkey,
     fromName: me.screenName,
-    to: entry.toEl.value || '',
+    to: entry.toBtn.dataset.value || '',
     toName: '',
     subject: entry.subjEl.value || '',
     body: entry.bodyEl.value || '',
@@ -179,8 +213,7 @@ async function loadDraftInto(entry, draftId) {
   entry.bodyEl.value = env.body || '';
   if (env.to) {
     registerKnownPeer(env.to, env.toName || '');
-    populateRecipients(entry);
-    entry.toEl.value = env.to;
+    setRecipient(entry, env.to, env.toName || '');
   }
 }
 
@@ -196,7 +229,7 @@ async function discard(entry) {
 
 async function send(entry) {
   if (entry.sending) return;
-  const to = entry.toEl.value.trim();
+  const to = (entry.toBtn.dataset.value || '').trim();
   if (!/^[0-9a-f]{64}$/.test(to)) {
     setStatus(entry, 'choose or paste a recipient pubkey');
     return;

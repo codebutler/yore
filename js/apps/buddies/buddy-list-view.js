@@ -236,16 +236,8 @@ export async function render() {
   for (const [slug, count] of activeRooms) {
     elements.roomsList.appendChild(renderRoomRow(slug, { label: slug, isPrivate: false }, count));
   }
-  const joinRow = document.createElement('li');
-  joinRow.className = 'cb-talk-room-row cb-talk-room-join';
-  joinRow.textContent = '+ Join a Chat';
-  joinRow.addEventListener('click', () => onOpenJoinChat && onOpenJoinChat());
-  elements.roomsList.appendChild(joinRow);
   elements.roomsCount.textContent = '';
-  // Rooms group is never empty (curated + the join row), so it always
-  // shows — but keep the hidden toggle wired so future curated-room
-  // removals collapse cleanly.
-  elements.roomsGroup.hidden = false;
+  elements.roomsGroup.hidden = seenRooms.size === 0 && activeRooms.size === 0;
 
   // Buddies (saved) — split into online + offline subsections.
   const saved = await allBuddies();
@@ -287,7 +279,7 @@ export async function mount() {
   if (win) return win;
   win = await mountApp({
     app: 'buddies',
-    title: 'Buddy List',
+    title: 'Buddies',
     minimized: true,
     noMaximize: true,
     body: () => loadTemplate('js/apps/buddies/template.html', 'tpl-talk-buddy-list'),

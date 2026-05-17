@@ -616,22 +616,24 @@
   min-height: 320px;
 }
 .cb-talk-room-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   padding: 6px 10px;
   border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
   background: rgb(var(--c-accent) / 0.04);
 }
-.cb-talk-room-title {
-  font-family: 'VT323', monospace;
-  font-size: 16px;
-  letter-spacing: 0.05em;
-  color: rgb(var(--c-fg) / 0.95);
-}
 .cb-talk-room-topic {
+  flex: 1;
+  min-width: 0;
   font-family: 'VT323', monospace;
   font-size: 13px;
   color: rgb(var(--c-fg) / 0.55);
   font-style: italic;
   min-height: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .cb-talk-room-body { flex: 1; display: flex; min-height: 0; }
 /* min-height: 0 here is critical — without it the column's intrinsic

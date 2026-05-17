@@ -43,7 +43,6 @@ export function setCallbacks(cbs) {
 
 function captureElements(win) {
   return {
-    title:   win.querySelector('.cb-talk-room-title'),
     topic:   win.querySelector('.cb-talk-room-topic'),
     log:     win.querySelector('.cb-talk-room-log'),
     members: win.querySelector('.cb-talk-room-members-list'),
@@ -138,8 +137,7 @@ function renderMembers(state) {
   }
 }
 
-function renderTopicAndTitle(state) {
-  state.elements.title.textContent = state.slug.startsWith('#') ? state.slug : '#' + state.slug;
+function renderTopic(state) {
   const topic = roomTopic(state.slug);
   state.elements.topic.textContent = topic ? '"' + topic + '"' : '';
 }
@@ -244,9 +242,9 @@ export async function openFor(slug, password = null) {
       renderMembers(state);
     } else if (event === 'members' || event === 'meta' || event === 'kick') {
       renderMembers(state);
-      renderTopicAndTitle(state);
+      renderTopic(state);
     } else if (event === 'topic') {
-      renderTopicAndTitle(state);
+      renderTopic(state);
     } else if (event === 'history-loaded') {
       loadHistory(state);
     } else if (event === 'kicked-self') {
@@ -256,7 +254,7 @@ export async function openFor(slug, password = null) {
   });
   await loadHistory(state);
   renderMembers(state);
-  renderTopicAndTitle(state);
+  renderTopic(state);
   showWindowGroup(win);
   setTimeout(() => elements.text.focus(), 80);
   return state;

@@ -46,7 +46,7 @@
         <ul class="cb-talk-group-list"></ul>
       </div>
       <div class="cb-talk-group" data-group="rooms">
-        <div class="cb-talk-group-header"><span class="cb-talk-group-twisty px-icon px-chevron-down"></span> Chat Rooms <span class="cb-talk-group-count"></span></div>
+        <div class="cb-talk-group-header"><span class="cb-talk-group-twisty px-icon px-chevron-down"></span> Rooms <span class="cb-talk-group-count"></span></div>
         <ul class="cb-talk-group-list"></ul>
       </div>
       <div class="cb-talk-group" data-group="buddies">
@@ -123,8 +123,8 @@
 <template id="tpl-talk-room">
   <div class="cb-talk-room">
     <div class="cb-talk-room-head">
-      <div class="cb-talk-room-title"></div>
       <div class="cb-talk-room-topic"></div>
+      <button class="cb-talk-tool cb-talk-room-topic-btn" title="Set Topic">Topic</button>
     </div>
     <div class="cb-talk-room-body">
       <div class="cb-talk-room-main">
@@ -137,8 +137,6 @@
           <button class="cb-talk-tool cb-talk-smiley-btn" title="Insert emoji" aria-label="Insert emoji" aria-haspopup="true" aria-expanded="false">
             <img class="cb-talk-smiley-btn-img" src="img/emoji/smile.svg" alt="" width="16" height="16">
           </button>
-          <div class="cb-talk-toolbar-spacer"></div>
-          <button class="cb-talk-tool cb-talk-room-topic-btn" title="Set Topic">Topic</button>
         </div>
         <div class="cb-talk-room-input">
           <textarea class="cb-talk-room-textarea" rows="2"></textarea>

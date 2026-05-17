@@ -14,9 +14,9 @@ import {
   mkAlias as vfsMkAlias,
   subscribe as vfsSubscribe,
 } from '../vfs/index.js';
-import { APPS, iconFor, iconForType, loadAppModule } from '../app-registry.js';
+import { APPS, iconFor, loadAppModule } from '../app-registry.js';
 import { openEntry } from '../file-opener.js';
-import { paintGlyph } from '../icon-glyph.js';
+import { paintGlyph, resolveEntryGlyph } from '../icon-glyph.js';
 import { openContextMenu } from '../context-menu.js';
 
 const PIN_DIR = '/Home/Quick Launch';
@@ -33,7 +33,7 @@ async function resolvePin(pinEntry) {
     if (!target) return null;
     const glyph = pinEntry.icon || target.icon
       || (target.appId ? iconFor(target.appId) : null)
-      || iconForType(target.type);
+      || resolveEntryGlyph(target);
     return { entry: target, glyph, appId: target.appId || null };
   } catch {
     return null;

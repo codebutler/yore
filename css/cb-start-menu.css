@@ -107,6 +107,30 @@ cb-start-menu.closing, .cb-start-menu.closing {
   width: 16px;
   height: 16px;
   flex: 0 0 auto;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.cb-start-icon .px-icon {
+  width: 16px;
+  height: 16px;
+}
+/* Composed glyph: small creator badge bottom-right, halo'd against the
+   menu background so it stays legible at 16px. Mirrors the model used
+   by cb-filer / cb-desktop-icon. */
+.cb-start-icon .cb-glyph-overlay.px-icon {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 9px;
+  height: 9px;
+  color: rgb(var(--c-accent) / 1);
+  filter:
+    drop-shadow( 1px  0 0 var(--bg-window))
+    drop-shadow(-1px  0 0 var(--bg-window))
+    drop-shadow( 0  1px 0 var(--bg-window))
+    drop-shadow( 0 -1px 0 var(--bg-window));
 }
 .cb-start-label {
   flex: 1 1 auto;

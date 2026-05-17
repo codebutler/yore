@@ -14,7 +14,8 @@ import {
   isWritablePath,
 } from './vfs/index.js';
 import { showProperties } from './properties-window.js';
-import { creatableFiles, iconForType } from './app-registry.js';
+import { creatableFiles } from './app-registry.js';
+import { resolveEntryGlyph } from './icon-glyph.js';
 import { createFile } from './file-creator.js';
 import { startInlineRename } from './icon-tile.js';
 import { openQuickLook } from './quick-look.js';
@@ -79,10 +80,11 @@ async function makeAlias(entry) {
   try {
     // Bake the target's effective icon onto the alias so renderers
     // (Filer, Desktop) don't need to resolve the alias to find a glyph.
-    // Folders/docs/etc carry no explicit icon — fall back to the
-    // registry's type→fileIcon mapping. Same pattern as moveToTrash.
+    // Folders/docs/etc carry no explicit icon — the shared resolver
+    // falls back to the registry's type→fileIcon mapping. Same
+    // pattern as moveToTrash.
     await vfsMkAlias(targetDir + '/' + name, entry.path, {
-      icon: entry.icon || iconForType(entry.type) || null,
+      icon: resolveEntryGlyph(entry),
     });
   } catch (err) {
     console.error('[icon-menu] makeAlias failed:', err);

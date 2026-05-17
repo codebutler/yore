@@ -11,6 +11,21 @@
 // Used by the desktop icon renderer + Filer tile renderer + any future
 // surface that shows VFS-entry glyphs.
 
+import { iconForType } from './app-registry.js';
+
+// Resolve the default glyph spec for a VFS entry: an explicit
+// `entry.icon` always wins; otherwise fall back to the registry's
+// type→fileIcon mapping (which may return either a string class or a
+// composed { base, overlay } spec). Returns null when nothing applies
+// — callers can chain their own last-resort fallback.
+//
+// Renderers with alias/trash/peer-specific overrides (desktop, Quick
+// Launch) compute their own glyph first and use this only as a tail.
+export function resolveEntryGlyph(entry) {
+  if (!entry) return null;
+  return entry.icon || iconForType(entry.type) || null;
+}
+
 export function paintGlyph(container, glyph) {
   if (!glyph) return false;
   if (typeof glyph === 'string') {

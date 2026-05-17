@@ -16,8 +16,7 @@
 // has at least a glyph + name + a few properties to show.
 
 import { readById, list as vfsList, resolveAlias } from './vfs/index.js';
-import { paintGlyph } from './icon-glyph.js';
-import { iconForType } from './app-registry.js';
+import { paintGlyph, resolveEntryGlyph } from './icon-glyph.js';
 import { pushHandler } from './keyboard.js';
 
 let currentPanel = null;
@@ -140,8 +139,7 @@ function paintHeader(panel, entry) {
     img.alt = '';
     glyph.appendChild(img);
   } else {
-    const g = entry.icon || iconForType(entry.type);
-    if (!paintGlyph(glyph, g)) {
+    if (!paintGlyph(glyph, resolveEntryGlyph(entry))) {
       // Last-resort generic icon
       paintGlyph(glyph, 'px-file');
     }

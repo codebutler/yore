@@ -3,8 +3,7 @@
 
 import { list as vfsList, stat as vfsStat, isWritablePath } from '../../vfs/index.js';
 import { openIconMenu, openFolderMenu } from '../../icon-menu.js';
-import { iconForType } from '../../app-registry.js';
-import { paintGlyph } from '../../icon-glyph.js';
+import { paintGlyph, resolveEntryGlyph } from '../../icon-glyph.js';
 import { wireTileBehaviors, wireGridDeselect, wireMarquee } from '../../icon-tile.js';
 import { wireTileDrag } from './tile-drag.js';
 import { makeFolderDropTarget } from '../../drop-targets.js';
@@ -161,7 +160,7 @@ function buildTile(entry, navigate, grid) {
     img.src = entry.iconImg;
     img.alt = '';
     glyph.appendChild(img);
-  } else if (!paintGlyph(glyph, pickGlyph(entry))) {
+  } else if (!paintGlyph(glyph, resolveEntryGlyph(entry))) {
     const mini = document.createElement('div');
     mini.className = 'cb-filer-mini';
     glyph.appendChild(mini);
@@ -201,15 +200,6 @@ function buildTile(entry, navigate, grid) {
   wireTileDrag(tile, entry);
 
   return tile;
-}
-
-// Glyph spec for an entry. Explicit entry.icon wins; otherwise the
-// registry's type→fileIcon mapping handles the default (and emits a
-// composed { base, overlay } spec when the owning app didn't set
-// fileIcon).
-function pickGlyph(entry) {
-  if (entry.icon) return entry.icon;
-  return iconForType(entry.type);
 }
 
 function parentOf(path) {

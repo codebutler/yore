@@ -7,6 +7,7 @@
 
 import { list as vfsList } from '../vfs/index.js';
 import { APPS } from '../app-registry.js';
+import { paintGlyph, resolveEntryGlyph } from '../icon-glyph.js';
 import { openEntry } from '../file-opener.js';
 import { wireContextMenuKeyboard } from '../context-menu-keyboard.js';
 import { beginSafeZone, endSafeZone, safeOpen, cancelPending } from '../menu-triangle.js';
@@ -170,19 +171,23 @@ async function buildItems(path, opts = {}) {
       out.push(item);
       continue;
     }
+    // Without this, file rows in the PC subtree would render unglyphed
+    // (entry.icon is unset for plenty of file types — notes, docs,
+    // music — and would never resolve through the registry).
+    const glyph = resolveEntryGlyph(e);
     const app = e.appId ? APPS[e.appId] : null;
     if (app && typeof app.subItems === 'function') {
       // Submenu items come from the registry entry's subItems() at the
       // moment the flyout opens (so lazy data loads on demand).
       out.push({
         label: e.label || e.name,
-        icon: e.icon,
+        icon: glyph,
         vfsEntry: e,
         submenuItems: async () => {
           const items = await app.subItems();
           return items.map((it) => ({
             label: it.label,
-            icon: it.icon || e.icon,
+            icon: it.icon || glyph,
             activate: it.onClick,
           }));
         },
@@ -196,7 +201,7 @@ async function buildItems(path, opts = {}) {
       // of the desktop from here instead of entering screensaver mode.
       out.push({
         label: e.label || e.name,
-        icon: e.icon,
+        icon: glyph,
         vfsEntry: e,
         activate: () => openEntry(e),
       });
@@ -233,7 +238,8 @@ function buildRow(it) {
   row.className = 'cb-start-item';
   if (it.icon) {
     const ico = document.createElement('span');
-    ico.className = 'cb-start-icon px-icon ' + it.icon;
+    ico.className = 'cb-start-icon';
+    paintGlyph(ico, it.icon);
     row.appendChild(ico);
   }
   const label = document.createElement('span');

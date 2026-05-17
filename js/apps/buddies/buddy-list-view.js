@@ -164,6 +164,7 @@ function openContextMenu(x, y, target) {
     { label: 'Get Info',              action: () => onOpenGetInfo && onOpenGetInfo(target.pubkey) },
     { label: 'Warn',                  action: () => onWarn && onWarn(target.pubkey) },
     { label: 'Add Buddy',             action: () => addBuddy(target) },
+    { label: 'Add to Address Book',   action: () => addToAddressBook(target) },
     { label: 'Block',                 action: () => blockBuddy(target) },
   ];
   const content = document.createElement('div');
@@ -185,6 +186,20 @@ async function addBuddy(target) {
     blocked: false,
   });
   render();
+}
+
+async function addToAddressBook(target) {
+  const ab = await import('../../address-book.js');
+  await ab.load();
+  const existing = ab.findByBuddiesPubkey(target.pubkey);
+  const card = existing || await ab.upsert({
+    title: target.screenName || '(unnamed)',
+    buddiesPubkey: target.pubkey,
+    body: '',
+  });
+  const { loadAppModule } = await import('../../app-registry.js');
+  const cardsMod = await loadAppModule('cards');
+  await cardsMod.show({ focusCardId: card.id });
 }
 
 async function blockBuddy(target) {

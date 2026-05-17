@@ -177,15 +177,27 @@ export const APPS = {
   // ── Games-as-wallpapers (interactive full-screen takeover). These
   //     live under /System/Toys + the desktop wallpaper picker
   //     because they're full-screen visuals — same launch semantics
-  //     as ambient wallpapers (start/stop, mutually exclusive). Cards
-  //     is the only "real" game (windowed) and stays under /Games.
+  //     as ambient wallpapers (start/stop, mutually exclusive). Each
+  //     also has a windowed twin below ('<name>-app') that runs the
+  //     same game logic inside a cb-window.
   snake:    { label: 'Snake',    kind: 'game', category: 'wallpaper', icon: 'px-gamepad', module: () => import('./apps/snake/index.js') },
   arkanoid: { label: 'Arkanoid', kind: 'game', category: 'wallpaper', icon: 'px-gamepad', module: () => import('./apps/arkanoid/index.js') },
   chomp:    { label: 'Chomp',    kind: 'game', category: 'wallpaper', icon: 'px-gamepad', module: () => import('./apps/chomp/index.js') },
   invaders: { label: 'Invaders', kind: 'game', category: 'wallpaper', icon: 'px-target',  module: () => import('./apps/invaders/index.js') },
   mines:    { label: 'Mines',    kind: 'game', category: 'wallpaper', icon: 'px-bomb',    module: () => import('./apps/mines/index.js') },
-  turing:   { label: 'Turing',   kind: 'game', category: 'wallpaper', icon: 'px-square',  module: () => import('./apps/turing/index.js') },
   walls:    { label: 'Walls',    kind: 'game', category: 'wallpaper', icon: 'px-shield',  module: () => import('./apps/walls/index.js') },
+
+  // ── Toys-as-apps. Same game logic as the wallpaper twins above, but
+  //     mounted in a cb-window with no desktop-window obstacles — the
+  //     game plays inside its own window instead of taking over the
+  //     screen. category:'game' places them in /Apps/Games alongside
+  //     Cards and Egg.
+  'snake-app':    { label: 'Snake',    kind: 'app', category: 'game', icon: 'px-gamepad', module: () => import('./apps/snake/app.js') },
+  'arkanoid-app': { label: 'Arkanoid', kind: 'app', category: 'game', icon: 'px-gamepad', module: () => import('./apps/arkanoid/app.js') },
+  'chomp-app':    { label: 'Chomp',    kind: 'app', category: 'game', icon: 'px-gamepad', module: () => import('./apps/chomp/app.js') },
+  'invaders-app': { label: 'Invaders', kind: 'app', category: 'game', icon: 'px-target',  module: () => import('./apps/invaders/app.js') },
+  'mines-app':    { label: 'Mines',    kind: 'app', category: 'game', icon: 'px-bomb',    module: () => import('./apps/mines/app.js') },
+  'walls-app':    { label: 'Walls',    kind: 'app', category: 'game', icon: 'px-shield',  module: () => import('./apps/walls/app.js') },
 
   // ── Wallpapers (ambient full-screen visual) ──────────────────────────
   matrix:     { label: 'Matrix',     kind: 'wallpaper', icon: 'px-square', module: () => import('./apps/matrix/index.js') },
@@ -193,6 +205,7 @@ export const APPS = {
   snow:       { label: 'Snow',       kind: 'wallpaper', icon: 'px-cloud',  module: () => import('./apps/snow/index.js') },
   sonar:      { label: 'Sonar',      kind: 'wallpaper', icon: 'px-radio',  module: () => import('./apps/sonar/index.js') },
   mandelbrot: { label: 'Mandelbrot', kind: 'wallpaper', icon: 'px-image',  module: () => import('./apps/mandelbrot/index.js') },
+  turing:     { label: 'Turing',     kind: 'wallpaper', icon: 'px-square', module: () => import('./apps/turing/index.js') },
 
   // ── Savers (screensaver pool) ────────────────────────────────────────
   'bouncing-logo':   { label: 'Bouncing Logo',   kind: 'saver', icon: 'px-square', module: () => import('./apps/bouncing-logo/index.js') },

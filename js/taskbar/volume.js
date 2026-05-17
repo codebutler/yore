@@ -76,7 +76,7 @@ function makeSlider() {
 function openFlyout(anchorEl) {
   closeFlyout({ instant: true });
   flyoutEl = document.createElement('div');
-  flyoutEl.className = 'cb-volume-flyout';
+  flyoutEl.className = 'cb-popup cb-volume-flyout';
   flyoutEl.appendChild(makeSlider());
   document.body.appendChild(flyoutEl);
 

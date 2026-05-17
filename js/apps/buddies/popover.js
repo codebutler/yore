@@ -50,7 +50,9 @@ export function openPopover({ content, at, anchor, placement = 'above', classNam
   closePopover();
 
   const root = document.createElement('div');
-  if (className) root.className = className;
+  // Base class flags this element to the window manager's chrome guard so
+  // clicking it doesn't deactivate the underlying cb-window.
+  root.className = 'cb-popup' + (className ? ' ' + className : '');
   root.style.position = 'fixed';
   root.style.zIndex = '10000';
   root.appendChild(content);

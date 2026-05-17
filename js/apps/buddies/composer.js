@@ -108,9 +108,10 @@ function wireSmileyPicker(btn, textarea) {
       closePopover();
       return;
     }
-    const grid = document.createElement('div');
-    // (the popover root gets the wrapper class via openPopover's
-    // `className`; we just stuff the choices inside.)
+    // Use a fragment so the buttons become direct children of the
+    // popover root, which has the grid layout. Wrapping them in an
+    // intermediate <div> would defeat the grid.
+    const grid = document.createDocumentFragment();
     for (const item of PICKER_EMOJI) {
       const choice = document.createElement('button');
       choice.type = 'button';

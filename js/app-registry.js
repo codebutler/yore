@@ -123,7 +123,7 @@ export const APPS = {
     fileIcon: 'px-file-text',
     opens:   ['doc'],
     creates: [{
-      label: 'Write Document',
+      label: 'Document',
       type:  'doc',
       defaultName:   'New Document',
       defaultRecord: { type: 'doc', creator: 'write', body: '<p></p>' },
@@ -155,12 +155,6 @@ export const APPS = {
     icon: 'px-mail',
     fileIcon: 'px-mail',
     opens:   ['mail'],
-    creates: [{
-      label: 'Mail Message',
-      type:  'mail',
-      defaultName:   'New Message',
-      defaultRecord: { type: 'mail', creator: 'mail', body: '' },
-    }],
     module: () => import('./apps/mail/index.js'),
   },
   solitaire: {
@@ -211,12 +205,6 @@ export const APPS = {
     category: 'tool',
     icon: 'px-contact',
     opens:   ['card'],
-    creates: [{
-      label: 'Cards',
-      type:  'card',
-      defaultName:   'New Cards',
-      defaultRecord: { type: 'card', creator: 'cards', body: '{"cards":[]}' },
-    }],
     module: () => import('./apps/cards/index.js'),
   },
   monitor: {

@@ -287,17 +287,7 @@
   }
   .sheet-overlay .sheet-image-btn:hover { background: rgb(var(--c-accent) / 0.15); }
 
-  .sheet-status {
-    flex: 0 0 auto;
-    display: flex;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 3px 10px;
-    background: rgb(var(--c-accent) / 0.04);
-    border-top: 1px solid rgb(var(--c-accent) / 0.25);
-    font-size: 11px;
-    color: rgb(var(--c-fg) / 0.7);
-  }
+  .sheet-status { justify-content: space-between; gap: 12px; }
   .sheet-status .sheet-stat-path {
     overflow: hidden;
     text-overflow: ellipsis;

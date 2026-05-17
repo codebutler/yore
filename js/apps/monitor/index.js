@@ -158,7 +158,7 @@ function mountProcessesTab(host) {
   scroll.appendChild(emptyEl);
   body.appendChild(scroll);
 
-  const footer = el('div', 'mon-footer');
+  const footer = el('cb-statusbar', 'mon-footer cb-selectable');
   body.appendChild(footer);
 
   host.appendChild(body);
@@ -271,7 +271,7 @@ function mountBusTab(host) {
   body.appendChild(subBody);
 
   // Statusbar — matches the Processes tab's footer style.
-  const footer = el('div', 'mon-bus-footer');
+  const footer = el('cb-statusbar', 'mon-bus-footer cb-selectable');
   body.appendChild(footer);
 
   host.appendChild(body);

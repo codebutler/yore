@@ -152,14 +152,6 @@
   .mon-proc-body[data-empty="1"] .mon-table { display: none; }
   .mon-proc-body[data-empty="1"] .mon-empty { display: block; }
 
-  .mon-footer {
-    flex: 0 0 auto;
-    padding: 4px 10px;
-    border-top: 1px solid rgb(var(--c-accent) / 0.3);
-    background: rgb(var(--c-accent) / 0.06);
-    font-size: 14px;
-    color: rgb(var(--c-fg) / 0.75);
-  }
 
   /* ── Bus tab ────────────────────────────────────────────────────── */
   .mon-bus-body {
@@ -234,15 +226,7 @@
     display: flex;
     flex-direction: column;
   }
-  .mon-bus-footer {
-    flex: 0 0 auto;
-    padding: 4px 10px;
-    border-top: 1px solid rgb(var(--c-accent) / 0.3);
-    background: rgb(var(--c-accent) / 0.06);
-    font-size: 14px;
-    color: rgb(var(--c-fg) / 0.75);
-    font-variant-numeric: tabular-nums;
-  }
+  .mon-bus-footer { font-variant-numeric: tabular-nums; }
 
   .mon-bus-log {
     flex: 1 1 auto;

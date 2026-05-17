@@ -120,14 +120,6 @@ cb-window:not(.active) .cb-filer-tile.selected {
   line-height: 1.1;
 }
 
-.cb-filer-status {
-  padding: 4px 8px;
-  border-top: 1px solid rgb(var(--c-accent) / 0.3);
-  background: rgb(var(--c-accent) / 0.04);
-  font-family: 'VT323', monospace;
-  font-size: 13px;
-  color: rgb(var(--c-fg) / 0.55);
-}
 
 .cb-filer-error {
   padding: 12px;

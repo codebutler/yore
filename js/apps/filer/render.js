@@ -132,7 +132,7 @@ export async function renderFiler(path, navigate) {
   });
 
   // Status footer
-  const status = document.createElement('div');
+  const status = document.createElement('cb-statusbar');
   status.className = 'cb-filer-status cb-selectable';
   status.textContent = entries.length + ' item' + (entries.length === 1 ? '' : 's');
   root.appendChild(status);

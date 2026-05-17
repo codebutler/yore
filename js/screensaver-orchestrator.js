@@ -124,6 +124,10 @@ function ensureLock() {
   input.autocomplete = 'off';
   input.spellcheck = false;
   input.setAttribute('aria-label', 'unlock password');
+  input.setAttribute('data-1p-ignore', 'true');
+  input.setAttribute('data-lpignore', 'true');
+  input.setAttribute('data-bwignore', 'true');
+  input.setAttribute('data-form-type', 'other');
   line.appendChild(label);
   line.appendChild(input);
   root.appendChild(line);

@@ -9,7 +9,6 @@
     flex-direction: column;
     min-width: 640px;
     min-height: 400px;
-    background: rgb(var(--c-bg));
   }
   .chopper-toolbar { gap: 6px; }
   .chopper-funds {

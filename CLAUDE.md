@@ -37,6 +37,7 @@ Desktop-metaphor SPA. Vanilla ES modules served as static files — no build, no
 - Mount table in `js/vfs/index.js`. Only `/User` (and `<peer>/Drop Box` under `/Network`) is writable — every other path throws EROFS on mutation. Write user data under `/User/...`, not into system mounts.
 
 ## CSS conventions
+- **Use the shared theme tokens (`css/tokens.css`) for colors — never hand-roll an app palette or a per-app `@media (prefers-color-scheme: dark)` override block.** Pull from `--bg-window`, `--bg-button`, `--bg-input`, `rgb(var(--c-fg) / α)`, `rgb(var(--c-accent) / α)`. Dark mode flips automatically through the tokens; an app-local dark override is always wrong (and usually drifts into a different visual language). See `js/apps/sheet/style.css` for the canonical pattern. The only legitimate hardcoded-color exception is a print stylesheet (`@media print`) which always uses black-on-white.
 - Per-app CSS files wrap rules in `@scope (cb-window[app="<id>"])` to prevent cross-app leakage. The `app` attribute is set by `mountApp({ app: '<id>', ... })` and is stable (titles can vary — Notes uses file paths, Filer uses folder names).
 - Global-by-design rules within an otherwise-scoped file (e.g. tamagotchi's `cb-dock-icon[attention]`, paint's `.paint-share-dialog` appended to body) live outside the `@scope` block with a comment explaining why.
 - `@keyframes` must live at the top level — names are looked up globally, not within `@scope`.

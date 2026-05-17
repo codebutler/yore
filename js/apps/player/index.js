@@ -761,6 +761,10 @@ export function isPlayerPlaying() { return player.playing; }
 // and resumes playback if we were playing. Persists the choice in
 // localStorage so a future page load uses it by default.
 export async function swapBackend(name, soundfontUrl) {
+  // Cat-mode toggle can fire before the user has ever pressed Play, in
+  // which case the audio context is still null. ensureAudio() is
+  // idempotent — safe to call ahead of every backend init.
+  ensureAudio();
   const wasPlaying = player.playing;
   const pos = backend && backend.getPositionSec ? backend.getPositionSec() : 0;
   // The progress loop polls `backend.playing` and exits when the old backend

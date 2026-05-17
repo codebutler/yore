@@ -185,6 +185,13 @@ export const APPS = {
     icon: 'px-pc-case',
     module: () => import('./apps/settings-sharing/index.js'),
   },
+  registry: {
+    label: 'Registry Editor',
+    kind: 'app',
+    category: 'setting',
+    icon: 'px-pc-case',
+    module: () => import('./apps/registry/index.js'),
+  },
   filer: {
     // Registry label + icon present as "PC" (entry point to browse
     // the whole VFS). The app itself is still Filer — each opened

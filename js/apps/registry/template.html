@@ -1,0 +1,16 @@
+<template id="tpl-registry">
+  <div class="reg-root">
+    <div class="reg-toolbar">
+      <button class="reg-tool" data-action="new">New Key</button>
+      <button class="reg-tool" data-action="delete" disabled>Delete</button>
+      <button class="reg-tool" data-action="refresh">Refresh</button>
+      <span class="reg-count" id="reg-count"></span>
+    </div>
+    <div class="reg-split">
+      <div class="reg-left" id="reg-tree"></div>
+      <div class="reg-right" id="reg-detail">
+        <div class="reg-empty">Select a key to view its value.</div>
+      </div>
+    </div>
+  </div>
+</template>

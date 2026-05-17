@@ -1,0 +1,189 @@
+/* Registry Editor — two-pane localStorage browser.
+   Left: hive tree (split on '.' then ':' then '/').
+   Right: read-only pretty value or edit textarea. */
+
+@scope (cb-window[app="registry"]) {
+  .reg-root {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    width: 100%;
+    box-sizing: border-box;
+    background: var(--bg-window, transparent);
+    color: rgb(var(--c-fg) / 0.9);
+    font-family: 'VT323', monospace;
+    font-size: 14px;
+  }
+
+  .reg-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 6px;
+    border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
+    background: rgb(var(--c-accent) / 0.04);
+    flex: 0 0 auto;
+  }
+
+  .reg-tool {
+    font-family: 'VT323', monospace;
+    font-size: 13px;
+    padding: 3px 8px;
+    border: 1px solid rgb(var(--c-accent) / 0.4);
+    background: var(--bg-button);
+    color: rgb(var(--c-fg) / 0.9);
+    cursor: pointer;
+  }
+  .reg-tool:hover:not(:disabled) { background: rgb(var(--c-accent) / 0.12); }
+  .reg-tool:active:not(:disabled) { background: rgb(var(--c-accent) / 0.22); }
+  .reg-tool:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  .reg-count {
+    margin-left: auto;
+    font-size: 12px;
+    opacity: 0.6;
+    padding-right: 4px;
+  }
+
+  .reg-split {
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+  }
+
+  .reg-left {
+    flex: 0 0 220px;
+    overflow: auto;
+    border-right: 1px solid rgb(var(--c-accent) / 0.3);
+    padding: 4px 0;
+    box-sizing: border-box;
+    background: rgb(var(--c-accent) / 0.02);
+  }
+
+  .reg-right {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: auto;
+    padding: 8px 10px;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .reg-empty {
+    opacity: 0.5;
+    font-style: italic;
+    padding: 6px 2px;
+  }
+
+  /* Tree */
+  .reg-node {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .reg-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 4px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .reg-row:hover { background: rgb(var(--c-accent) / 0.08); }
+  .reg-row.selected { background: rgb(var(--c-accent) / 0.22); }
+
+  .reg-twist {
+    display: inline-block;
+    width: 10px;
+    text-align: center;
+    opacity: 0.7;
+    flex: 0 0 10px;
+  }
+
+  .reg-row.is-branch .reg-label { font-weight: 600; }
+  .reg-row.is-leaf .reg-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .reg-branch-count {
+    opacity: 0.55;
+    font-size: 12px;
+    margin-left: 2px;
+  }
+
+  .reg-children { /* indented via inline style */ }
+
+  /* Right pane */
+  .reg-keypath {
+    font-family: 'VT323', monospace;
+    font-size: 13px;
+    padding: 4px 6px;
+    border: 1px solid rgb(var(--c-accent) / 0.3);
+    background: rgb(var(--c-accent) / 0.05);
+    word-break: break-all;
+    flex: 0 0 auto;
+  }
+
+  .reg-meta {
+    font-size: 12px;
+    opacity: 0.6;
+    flex: 0 0 auto;
+  }
+
+  .reg-value {
+    font-family: 'VT323', monospace;
+    font-size: 13px;
+    margin: 0;
+    padding: 6px 8px;
+    border: 1px solid rgb(var(--c-accent) / 0.25);
+    background: rgb(var(--c-accent) / 0.03);
+    overflow: auto;
+    white-space: pre;
+    flex: 1 1 auto;
+    min-height: 60px;
+    color: rgb(var(--c-fg) / 0.9);
+  }
+
+  .reg-edit {
+    font-family: 'VT323', monospace;
+    font-size: 13px;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 6px 8px;
+    border: 1px solid rgb(var(--c-accent) / 0.4);
+    background: rgb(var(--c-accent) / 0.03);
+    color: rgb(var(--c-fg) / 0.95);
+    resize: vertical;
+    min-height: 120px;
+    flex: 1 1 auto;
+  }
+
+  .reg-actions {
+    display: flex;
+    gap: 6px;
+    flex: 0 0 auto;
+  }
+
+  .reg-branch-list {
+    font-family: 'VT323', monospace;
+    font-size: 13px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .reg-branch-list li {
+    padding: 2px 4px;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .reg-branch-list li:hover { background: rgb(var(--c-accent) / 0.1); }
+}

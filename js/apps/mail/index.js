@@ -22,7 +22,7 @@ import {
 } from './net.js';
 import { current as currentIdentity, loadOrCreate as loadIdentity } from './identity.js';
 import { openCompose } from './compose.js';
-import { updateUnread } from './tray.js';
+import { ensureTray, updateUnread } from './tray.js';
 
 let mainWin = null;
 const els = {};
@@ -38,10 +38,27 @@ export function isVisible() {
 export async function show() {
   await loadIdentity();
   if (!mainWin) await buildWindow();
+  ensureTray({ onClick: toggleFromTray });
   showWindowGroup(mainWin);
   await refreshList();
   await refreshUnread();
   startNet().catch(e => console.error('[mail] net start:', e));
+}
+
+async function toggleFromTray() {
+  if (!mainWin) { await show(); return; }
+  const { minimizeWindow, restoreWindow } = await import('../../window-actions.js');
+  const minimized = mainWin.classList.contains('minimized');
+  const closed = !!mainWin.dataset.closed;
+  const active = mainWin.classList.contains('active');
+  if (closed || minimized) {
+    if (closed) await show();
+    else restoreWindow(mainWin);
+  } else if (active) {
+    minimizeWindow(mainWin);
+  } else {
+    showWindowGroup(mainWin);
+  }
 }
 
 export function hide() {

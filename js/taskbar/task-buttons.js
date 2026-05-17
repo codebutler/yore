@@ -322,6 +322,9 @@ async function openButtonContextMenu(x, y, win) {
   menu.style.left = Math.min(x, window.innerWidth - rect.width - 8) + 'px';
   // Position above the click point so the menu doesn't overlap the bar.
   menu.style.top  = Math.max(8, y - rect.height - 4) + 'px';
+  // .cb-context-menu starts at opacity:0; add .open on the next frame so
+  // the entrance transition (scale+fade) actually runs.
+  requestAnimationFrame(() => menu.classList.add('open'));
 
   const kbItems = [restoreItem, minimizeItem, maximizeItem, closeItem]
     .filter((el) => !el.classList.contains('is-disabled'))

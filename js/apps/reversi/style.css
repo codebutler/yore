@@ -68,8 +68,6 @@
     background: var(--bg-button);
     color: rgb(var(--c-fg) / 0.9);
     cursor: pointer;
-    user-select: none;
-    -webkit-user-select: none;
   }
   .reversi-new:hover  { background: rgb(var(--c-accent) / 0.16); }
   .reversi-new:active { background: rgb(var(--c-accent) / 0.28); }

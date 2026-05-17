@@ -12,19 +12,18 @@
     font-family: 'VT323', monospace;
   }
 
-  .mail-toolbar, .mail-compose-actions {
+  .mail-toolbar { font-size: 12px; }
+  /* Compose dialog's footer button row reuses the toolbar's flex/bg
+     chrome but sits at the bottom — flip the border to the top edge. */
+  .mail-compose-actions {
     flex: 0 0 auto;
     display: flex;
     align-items: center;
     gap: 4px;
     padding: 4px 6px;
     background: rgb(var(--c-accent) / 0.04);
-    border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
-    font-size: 12px;
-  }
-  .mail-compose-actions {
-    border-bottom: none;
     border-top: 1px solid rgb(var(--c-accent) / 0.3);
+    font-size: 12px;
   }
   .mail-btn {
     height: 22px;
@@ -92,7 +91,6 @@
     padding: 4px 10px;
     cursor: pointer;
     font-size: 13px;
-    user-select: none;
   }
   .mail-folder:hover { background: rgb(var(--c-accent) / 0.08); }
   .mail-folder[data-selected="1"] {

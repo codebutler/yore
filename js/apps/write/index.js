@@ -646,7 +646,7 @@ function flushSave(entry) {
 
 function showSaveErrorToast(entry, err) {
   const toast = document.createElement('div');
-  toast.className = 'cb-toast';
+  toast.className = 'cb-toast cb-selectable';
   const msg = err && err.code === 'EROFS'
     ? `"${pathLabel(entry.path)}" is read-only — changes not saved.`
     : `Could not save "${pathLabel(entry.path)}".`;

@@ -28,6 +28,7 @@ import { initTaskbar } from './taskbar/index.js';
 import { initDesktop } from './desktop/index.js';
 import { initDesktopContextMenu } from './desktop/context-menu.js';
 import { initWindowShortcuts } from './window-shortcuts.js';
+import { initRunDialog } from './run-dialog.js';
 import { mountEagerApps } from './app-registry.js';
 import { initScreensaver } from './screensaver-orchestrator.js';
 import { initNetwork } from './network/index.js';
@@ -86,31 +87,9 @@ document.fonts.ready.then(() => {
   }, 500);
 });
 
-// Theme changes mid-session would invalidate already-cloned <img> sources for
-// the mono blueprint filter, so the simplest fix is a reload.
-window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-  location.reload();
-});
-
 initWindows();
 initDesktop();
 initDesktopContextMenu();
 initWindowShortcuts();
+initRunDialog();
 initScreensaver();
-
-// Wrap each file-tile icon with stacked duplicates (mono + lit overlays).
-// Must run after the music grid is populated so newly-inserted tiles are
-// covered as well.
-document.querySelectorAll('.file-tile-img').forEach(img => {
-  if (img.parentElement.classList.contains('file-tile-img-wrap')) return;
-  const wrap = document.createElement('div');
-  wrap.className = 'file-tile-img-wrap';
-  img.parentNode.insertBefore(wrap, img);
-  const mono = /** @type {HTMLElement} */ (img.cloneNode(true));
-  mono.classList.add('file-tile-img-mono');
-  wrap.appendChild(mono);
-  wrap.appendChild(img);
-  const lit = /** @type {HTMLElement} */ (img.cloneNode(true));
-  lit.classList.add('file-tile-img-lit');
-  wrap.appendChild(lit);
-});

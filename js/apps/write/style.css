@@ -25,23 +25,17 @@
     line-height: 1.2;
   }
 
+  /* Wrap onto a second row when the window is narrow — the only piece
+     of layout that diverges from the shared cb-toolbar baseline. */
   .write-toolbar {
-    flex: 0 0 auto;
-    display: flex;
-    align-items: center;
     flex-wrap: wrap;
     row-gap: 4px;
-    gap: 4px;
-    padding: 4px 6px;
-    background: linear-gradient(to bottom, #eaeaea, #d6d6d6);
-    border-bottom: 1px solid #999;
-    font-family: 'Geist Mono', monospace;
     font-size: 12px;
   }
   .write-toolbar .write-divider {
     width: 1px;
     align-self: stretch;
-    background: #888;
+    background: rgb(var(--c-accent) / 0.3);
     margin: 2px 2px;
   }
 
@@ -49,18 +43,18 @@
   .write-toolbar .write-btn,
   .write-toolbar input[type="color"] {
     height: 22px;
-    border: 1px solid #888;
-    background: #fff;
-    color: #1a1a1a;
+    border: 1px solid rgb(var(--c-accent) / 0.35);
+    background: var(--bg-button);
+    color: rgb(var(--c-fg) / 0.85);
     padding: 0 6px;
     font-size: 12px;
     cursor: pointer;
   }
   .write-toolbar .write-btn[data-active="true"] {
-    background: #c8d8f0;
-    border-color: #4a6fa5;
+    background: rgb(var(--c-accent) / 0.22);
+    border-color: rgb(var(--c-accent) / 0.7);
   }
-  .write-toolbar .write-btn:hover { background: #e8e8e8; }
+  .write-toolbar .write-btn:hover { background: rgb(var(--c-accent) / 0.1); }
   .write-toolbar input[type="color"] {
     width: 30px;
     padding: 1px;
@@ -85,18 +79,7 @@
   }
   .write-editor[contenteditable="false"] { background: #f5f5f0; cursor: default; }
 
-  .write-status {
-    flex: 0 0 auto;
-    display: flex;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 3px 10px;
-    background: #e6e6e6;
-    border-top: 1px solid #aaa;
-    font-family: 'Geist Mono', monospace;
-    font-size: 11px;
-    color: #555;
-  }
+  .write-status { justify-content: space-between; gap: 12px; }
   .write-status .write-count {
     display: inline-flex;
     gap: 12px;
@@ -157,7 +140,6 @@
     font-family: 'Geist Mono', monospace;
     font-size: 11px;
     color: #444;
-    user-select: none;
   }
 
   /* Highlight in the editor for find matches. The .active match is the
@@ -303,7 +285,6 @@
     .write-float-popover .write-float-btn { color: #ccc; }
     .write-float-popover .write-float-btn:hover { background: #333; color: #fff; }
     .write-float-popover .write-float-btn[data-active="true"] { background: #6aa8f5; color: #1a1a1a; }
-    .write-status { background: #222; border-top-color: #444; color: #999; }
     .write-banner {
       background-color: #2e2810;
       border-bottom-color: rgba(255, 230, 140, 0.25);

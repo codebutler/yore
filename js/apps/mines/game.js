@@ -296,7 +296,7 @@ export function createGame(host, opts = {}) {
     // the timer keeps advancing while the windowed game is open.
     if (!host.isWindowed) {
       const remaining = state.totalMines - state.flagCount;
-      const hud = `MINES · ${String(remaining).padStart(3, '0')}  ⏱ ${String(sec).padStart(3, '0')}  R restart · ESC quit`;
+      const hud = `MINES · ${String(remaining).padStart(3, '0')}  TIME ${String(sec).padStart(3, '0')}  R restart · ESC quit`;
       ctx.font = '20px "VT323", monospace';
       const padX = 12;
       const w = ctx.measureText(hud).width + padX * 2;

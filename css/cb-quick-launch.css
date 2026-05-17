@@ -12,6 +12,9 @@
     padding: 0 6px;
     border-right: 1px solid rgb(var(--c-accent) / 0.35);
     overflow: hidden;
+    /* Hold the strip's intrinsic width — only .cb-tasks shrinks when the
+       taskbar gets crowded. */
+    flex-shrink: 0;
     transition:
       padding-left  180ms ease-out,
       padding-right 180ms ease-out,

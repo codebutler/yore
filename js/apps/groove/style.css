@@ -90,7 +90,6 @@
     font-size: 14px;
     color: rgb(var(--c-accent) / 0.8);
     letter-spacing: 0.04em;
-    user-select: none;
   }
 
   .groove-cell {

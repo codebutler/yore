@@ -67,7 +67,9 @@ export function mount(boardEl, ctx) {
     stockEl.style.height = CARD_H + 'px';
     const stockLabel = document.createElement('div');
     stockLabel.className = 'pile-label';
-    stockLabel.textContent = '↻';
+    const stockIcon = document.createElement('span');
+    stockIcon.className = 'px-icon px-reload';
+    stockLabel.appendChild(stockIcon);
     stockEl.appendChild(stockLabel);
     boardEl.appendChild(stockEl);
 
@@ -79,7 +81,7 @@ export function mount(boardEl, ctx) {
     boardEl.appendChild(wasteEl);
 
     statusEl = document.createElement('div');
-    statusEl.className = 'pyramid-status';
+    statusEl.className = 'pyramid-status cb-selectable';
     boardEl.appendChild(statusEl);
 
     positionStockWaste();

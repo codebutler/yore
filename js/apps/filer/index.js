@@ -100,6 +100,12 @@ export async function openFiler(path = '/') {
   });
   win.setKeyHandler((e) => {
     if (isTextInput(e)) return false;
+    // Enter: open the selected tile (same as double-click).
+    if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+      const sel = /** @type {any} */ (win.querySelector('.cb-filer-tile.selected'));
+      if (sel?._tileOpen) { sel._tileOpen(); return true; }
+      return false;
+    }
     // Space: Quick Look for the selected tile. Falls through to nav if
     // nothing is selected (so a sweep of empty Filer doesn't trap the
     // key). Quick Look's own pushHandler owns dismissal once it's open.

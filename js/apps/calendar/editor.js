@@ -133,7 +133,9 @@ export async function open({ event, defaultDate } = {}) {
       const x = document.createElement('button');
       x.type = 'button';
       x.className = 'cal-editor-attendee-x';
-      x.textContent = '✕';
+      const xIcon = document.createElement('span');
+      xIcon.className = 'px-icon px-cancel';
+      x.appendChild(xIcon);
       x.title = 'Remove';
       x.addEventListener('click', () => {
         selectedAttendees.delete(pubkey);

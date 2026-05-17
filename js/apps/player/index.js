@@ -659,7 +659,7 @@ function updateModeButtons() {
   const rp = document.getElementById('player-repeat');
   if (rp) {
     rp.classList.toggle('is-active', player.repeatMode !== 'off');
-    rp.textContent = player.repeatMode === 'one' ? '↻¹' : '↻';
+    rp.dataset.mode = player.repeatMode;
     rp.title = 'Repeat: ' + player.repeatMode;
   }
 }

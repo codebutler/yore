@@ -40,8 +40,6 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    user-select: none;
-    -webkit-user-select: none;
   }
   .cards-list li:hover {
     background: rgb(var(--c-accent) / 0.1);

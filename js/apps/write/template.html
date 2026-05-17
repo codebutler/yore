@@ -1,7 +1,7 @@
 <template id="tpl-write">
   <div class="write-body">
     <div class="write-banner" hidden>Read only — this file lives on another machine.</div>
-    <div class="write-toolbar">
+    <cb-toolbar class="write-toolbar">
       <select class="write-block-style" title="Paragraph style">
         <option value="P">Paragraph</option>
         <option value="H1">Heading 1</option>
@@ -34,34 +34,34 @@
       <button class="write-btn" data-cmd="superscript" title="Superscript">x²</button>
       <input class="write-color" type="color" value="#000000" title="Color">
       <span class="write-divider"></span>
-      <button class="write-btn" data-cmd="justifyLeft" title="Align left">⇤</button>
-      <button class="write-btn" data-cmd="justifyCenter" title="Align center">⇔</button>
-      <button class="write-btn" data-cmd="justifyRight" title="Align right">⇥</button>
+      <button class="write-btn" data-cmd="justifyLeft" title="Align left"><span class="px-icon px-text-align-left"></span></button>
+      <button class="write-btn" data-cmd="justifyCenter" title="Align center"><span class="px-icon px-text-align-center"></span></button>
+      <button class="write-btn" data-cmd="justifyRight" title="Align right"><span class="px-icon px-text-align-right"></span></button>
       <span class="write-divider"></span>
-      <button class="write-btn" data-cmd="insertUnorderedList" title="Bulleted list">•≡</button>
-      <button class="write-btn" data-cmd="insertOrderedList" title="Numbered list">1≡</button>
-      <button class="write-btn" data-cmd="outdent" title="Decrease indent">⇤|</button>
-      <button class="write-btn" data-cmd="indent" title="Increase indent">|⇥</button>
+      <button class="write-btn" data-cmd="insertUnorderedList" title="Bulleted list"><span class="px-icon px-bulletlist"></span></button>
+      <button class="write-btn" data-cmd="insertOrderedList" title="Numbered list"><span class="px-icon px-numbered-list"></span></button>
+      <button class="write-btn" data-cmd="outdent" title="Decrease indent"><span class="px-icon px-outdent"></span></button>
+      <button class="write-btn" data-cmd="indent" title="Increase indent"><span class="px-icon px-indent"></span></button>
       <span class="write-divider"></span>
-      <button class="write-btn write-link-btn" title="Insert / edit link">🔗</button>
-      <button class="write-btn write-find-btn" title="Find &amp; replace (Ctrl/⌘+F)">🔍</button>
-      <button class="write-btn write-print-btn" title="Print (Ctrl/⌘+P)">🖨</button>
-      <button class="write-btn write-export-btn" title="Export…">⤓</button>
+      <button class="write-btn write-link-btn" title="Insert / edit link"><span class="px-icon px-link"></span></button>
+      <button class="write-btn write-find-btn" title="Find &amp; replace (Ctrl/⌘+F)"><span class="px-icon px-search"></span></button>
+      <button class="write-btn write-print-btn" title="Print (Ctrl/⌘+P)"><span class="px-icon px-printer"></span></button>
+      <button class="write-btn write-export-btn" title="Export…"><span class="px-icon px-download"></span></button>
       <span class="write-divider"></span>
-      <button class="write-btn" data-cmd="undo" title="Undo">↶</button>
-      <button class="write-btn" data-cmd="redo" title="Redo">↷</button>
+      <button class="write-btn" data-cmd="undo" title="Undo"><span class="px-icon px-undo"></span></button>
+      <button class="write-btn" data-cmd="redo" title="Redo"><span class="px-icon px-redo"></span></button>
       <span class="write-spacer"></span>
-      <button class="write-btn write-fancytext-btn" title="Insert FancyText">✨</button>
-      <button class="write-btn write-clipart-btn" title="Insert Clipart">🖼</button>
-    </div>
+      <button class="write-btn write-fancytext-btn" title="Insert FancyText"><span class="px-icon px-sparkles"></span></button>
+      <button class="write-btn write-clipart-btn" title="Insert Clipart"><span class="px-icon px-image"></span></button>
+    </cb-toolbar>
     <div class="write-editor" id="write-editor" contenteditable="true" spellcheck="false"></div>
-    <div class="write-status">
+    <cb-statusbar class="write-status cb-selectable">
       <span class="write-count">
         <span class="write-words">0 words</span>
         <span class="write-chars">0 chars</span>
         <span class="write-readtime">0 min</span>
       </span>
       <span class="write-path"></span>
-    </div>
+    </cb-statusbar>
   </div>
 </template>

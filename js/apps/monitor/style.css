@@ -21,7 +21,6 @@
     padding: 4px 6px 0;
     background: rgb(var(--c-accent) / 0.08);
     border-bottom: 1px solid rgb(var(--c-accent) / 0.4);
-    user-select: none;
   }
   .mon-tab {
     font-family: 'VT323', monospace;
@@ -59,7 +58,6 @@
     background: rgb(var(--c-accent) / 0.08);
     color: rgb(var(--c-fg) / 0.9);
     cursor: pointer;
-    user-select: none;
   }
   .mon-btn:hover  { background: rgb(var(--c-accent) / 0.22); }
   .mon-btn:active { background: rgb(var(--c-accent) / 0.34); }
@@ -109,7 +107,6 @@
     background: rgb(var(--c-accent) / 0.12);
     color: rgb(var(--c-fg) / 0.95);
     border-bottom: 1px solid rgb(var(--c-accent) / 0.4);
-    user-select: none;
   }
   .mon-col-num    { width: 70px;  text-align: right !important; }
   .mon-col-action { width: 140px; text-align: right !important; }
@@ -155,15 +152,6 @@
   .mon-proc-body[data-empty="1"] .mon-table { display: none; }
   .mon-proc-body[data-empty="1"] .mon-empty { display: block; }
 
-  .mon-footer {
-    flex: 0 0 auto;
-    padding: 4px 10px;
-    border-top: 1px solid rgb(var(--c-accent) / 0.3);
-    background: rgb(var(--c-accent) / 0.06);
-    font-size: 14px;
-    color: rgb(var(--c-fg) / 0.75);
-    user-select: none;
-  }
 
   /* ── Bus tab ────────────────────────────────────────────────────── */
   .mon-bus-body {
@@ -206,7 +194,6 @@
     gap: 2px;
     padding: 3px 6px 0;
     border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
-    user-select: none;
   }
   .mon-bus-subtab {
     font-family: 'VT323', monospace;
@@ -239,16 +226,7 @@
     display: flex;
     flex-direction: column;
   }
-  .mon-bus-footer {
-    flex: 0 0 auto;
-    padding: 4px 10px;
-    border-top: 1px solid rgb(var(--c-accent) / 0.3);
-    background: rgb(var(--c-accent) / 0.06);
-    font-size: 14px;
-    color: rgb(var(--c-fg) / 0.75);
-    user-select: none;
-    font-variant-numeric: tabular-nums;
-  }
+  .mon-bus-footer { font-variant-numeric: tabular-nums; }
 
   .mon-bus-log {
     flex: 1 1 auto;
@@ -368,7 +346,6 @@
     overflow: auto;
     border-right: 1px solid rgb(var(--c-accent) / 0.3);
     background: rgb(var(--c-accent) / 0.03);
-    user-select: none;
     padding: 4px 0;
   }
   .mon-reg-detail {

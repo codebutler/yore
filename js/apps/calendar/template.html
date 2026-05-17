@@ -1,6 +1,6 @@
 <template id="tpl-calendar">
   <div class="cal-body">
-    <div class="cal-toolbar">
+    <cb-toolbar class="cal-toolbar">
       <div class="cal-view-tabs" role="tablist">
         <button class="cal-tab" data-view="month" data-selected="1">Month</button>
         <button class="cal-tab" data-view="week">Week</button>
@@ -9,19 +9,19 @@
       </div>
       <span class="cal-spacer"></span>
       <button class="cal-btn cal-nav-today" title="Jump to today">Today</button>
-      <button class="cal-btn cal-nav-prev" title="Previous">◀</button>
+      <button class="cal-btn cal-nav-prev" title="Previous"><span class="px-icon px-chevron-left"></span></button>
       <span class="cal-title-label"></span>
-      <button class="cal-btn cal-nav-next" title="Next">▶</button>
+      <button class="cal-btn cal-nav-next" title="Next"><span class="px-icon px-chevron-right"></span></button>
       <span class="cal-spacer"></span>
       <button class="cal-btn cal-new-btn" title="New event">+ New</button>
-    </div>
+    </cb-toolbar>
     <div class="cal-split">
       <aside class="cal-sidebar">
         <div class="cal-minimonth">
           <div class="cal-mm-head">
-            <button class="cal-mm-prev" title="Previous month">◀</button>
+            <button class="cal-mm-prev" title="Previous month"><span class="px-icon px-chevron-left"></span></button>
             <span class="cal-mm-label"></span>
-            <button class="cal-mm-next" title="Next month">▶</button>
+            <button class="cal-mm-next" title="Next month"><span class="px-icon px-chevron-right"></span></button>
           </div>
           <div class="cal-mm-grid"></div>
         </div>
@@ -65,7 +65,7 @@
       <button type="button" class="cal-editor-category cal-select-btn">
         <span class="cal-select-swatch"></span>
         <span class="cal-select-label"></span>
-        <span class="cal-select-caret">▾</span>
+        <span class="cal-select-caret px-icon px-chevron-down"></span>
       </button>
     </div>
     <div class="cal-editor-row">
@@ -87,7 +87,7 @@
       <div class="cal-editor-repeat">
         <button type="button" class="cal-editor-freq cal-select-btn">
           <span class="cal-select-label"></span>
-          <span class="cal-select-caret">▾</span>
+          <span class="cal-select-caret px-icon px-chevron-down"></span>
         </button>
         <span class="cal-editor-interval-wrap" hidden>
           every

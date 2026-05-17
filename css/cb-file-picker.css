@@ -1,0 +1,107 @@
+/* File / directory picker overlay. Body-attached (lives inside the
+   cb-dialog backdrop), so no @scope — every selector is prefixed
+   with .cb-file-picker. Tone matches css/cb-dialog.css. */
+
+/* The picker needs more horizontal room than cb-dialog's default
+   440px cap allows. Widen the containing dialog only when it hosts
+   a picker, so other customDialog uses keep the default width. */
+.cb-dialog:has(.cb-file-picker) { max-width: 560px; }
+
+.cb-file-picker {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  gap: 8px;
+  font-family: 'VT323', monospace;
+  font-size: 15px;
+  color: rgb(var(--c-fg) / 0.95);
+}
+
+.cb-file-picker-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  border: 1px solid rgb(var(--c-accent) / 0.35);
+  background: rgb(var(--c-accent) / 0.06);
+}
+
+.cb-file-picker-crumb {
+  font: inherit;
+  background: transparent;
+  border: 0;
+  padding: 1px 4px;
+  color: rgb(var(--c-accent) / 0.95);
+  cursor: pointer;
+}
+.cb-file-picker-crumb:hover { text-decoration: underline; }
+.cb-file-picker-crumb[disabled] {
+  cursor: default;
+  color: rgb(var(--c-fg) / 0.95);
+  text-decoration: none;
+}
+.cb-file-picker-crumb-sep {
+  color: rgb(var(--c-fg) / 0.45);
+  padding: 0 1px;
+}
+
+.cb-file-picker-list {
+  height: 360px;
+  overflow-y: auto;
+  border: 1px solid rgb(var(--c-accent) / 0.35);
+  background: rgb(var(--c-accent) / 0.04);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.cb-file-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 6px;
+  cursor: default;
+  user-select: none;
+}
+.cb-file-picker-row[data-selectable="true"]  { cursor: pointer; }
+.cb-file-picker-row[data-selectable="false"] {
+  opacity: 0.5;
+  pointer-events: none;
+}
+.cb-file-picker-row:hover { background: rgb(var(--c-accent) / 0.10); }
+.cb-file-picker-row[data-active="true"] {
+  background: rgb(var(--c-accent) / 0.22);
+  color: rgb(var(--c-accent) / 1);
+}
+
+.cb-file-picker-row-glyph {
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.cb-file-picker-row-glyph .px-icon { font-size: 18px; }
+.cb-file-picker-row-glyph img      { width: 18px; height: 18px; object-fit: contain; }
+
+.cb-file-picker-row-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cb-file-picker-empty {
+  font-style: italic;
+  opacity: 0.6;
+  padding: 8px 6px;
+}
+
+.cb-file-picker-status {
+  font-size: 13px;
+  color: rgb(var(--c-fg) / 0.6);
+  min-height: 1.2em;
+  padding: 0 2px;
+}

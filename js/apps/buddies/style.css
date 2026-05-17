@@ -189,7 +189,6 @@
   color: rgb(var(--c-fg) / 0.7);
   background: rgb(var(--c-accent) / 0.05);
   border-bottom: 1px solid rgb(var(--c-accent) / 0.2);
-  user-select: none;
   cursor: pointer;
 }
 .cb-talk-group-twisty {
@@ -214,7 +213,6 @@
   font-size: 14px;
   color: rgb(var(--c-fg) / 0.85);
   cursor: pointer;
-  user-select: none;
 }
 /* Stack the screen name and any activity lines into a flex-column so the
    activity falls below the name. The wrapper takes the row's free space;

@@ -122,7 +122,6 @@ body.saver-active #grid {
   align-items: center;
   gap: 8px;
   cursor: pointer;
-  user-select: none;
 }
 
 .settings-screensaver-body .pool {

@@ -250,7 +250,7 @@ function setPlayIcon(playing) {
   if (!f.playBtn) return;
   f.playBtn.classList.toggle('is-playing', playing);
   const icon = f.playBtn.querySelector('.flick-play-icon');
-  if (icon) icon.textContent = playing ? '❚❚' : '▶';
+  if (icon) icon.className = 'flick-play-icon px-icon ' + (playing ? 'px-pause' : 'px-play');
 }
 
 function updateProgress() {

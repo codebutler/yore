@@ -26,7 +26,6 @@ cb-desktop-icon {
   gap: 2px;
   padding: 4px;
   cursor: pointer;
-  user-select: none;
   pointer-events: auto;
   color: rgb(var(--c-fg) / 0.85);
   font-family: 'VT323', monospace;

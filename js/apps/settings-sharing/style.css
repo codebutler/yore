@@ -15,7 +15,6 @@
     align-items: center;
     gap: 8px;
     cursor: pointer;
-    user-select: none;
   }
   .cb-sharing-enabled {
     margin: 0;
@@ -142,16 +141,7 @@
 
   .cb-sharing-add-row {
     display: flex;
+    justify-content: flex-end;
     gap: 6px;
-  }
-
-  .cb-sharing-add-select {
-    flex: 1;
-    font: inherit;
-    color: rgb(var(--c-fg) / 0.95);
-    background: rgb(var(--c-accent) / 0.06);
-    border: 1px solid rgb(var(--c-accent) / 0.35);
-    padding: 4px 6px;
-    outline: none;
   }
 }

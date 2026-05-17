@@ -140,7 +140,7 @@ function el(tag, className, text) {
 // ── Processes tab ─────────────────────────────────────────────────────
 
 function mountProcessesTab(host) {
-  const body = el('div', 'mon-proc-body');
+  const body = el('div', 'mon-proc-body cb-selectable');
 
   const scroll = el('div', 'mon-scroll');
   const table = el('table', 'mon-table');
@@ -159,7 +159,7 @@ function mountProcessesTab(host) {
   scroll.appendChild(emptyEl);
   body.appendChild(scroll);
 
-  const footer = el('div', 'mon-footer');
+  const footer = el('cb-statusbar', 'mon-footer cb-selectable');
   body.appendChild(footer);
 
   host.appendChild(body);
@@ -272,7 +272,7 @@ function mountBusTab(host) {
   body.appendChild(subBody);
 
   // Statusbar — matches the Processes tab's footer style.
-  const footer = el('div', 'mon-bus-footer');
+  const footer = el('cb-statusbar', 'mon-bus-footer cb-selectable');
   body.appendChild(footer);
 
   host.appendChild(body);
@@ -349,7 +349,7 @@ function mountBusTab(host) {
 
     sub.appendChild(toolbar);
 
-    const logList = el('div', 'mon-bus-log');
+    const logList = el('div', 'mon-bus-log cb-selectable');
     sub.appendChild(logList);
     parent.appendChild(sub);
 
@@ -620,7 +620,7 @@ function mountRegistryTab(host) {
       const row = el('div', 'mon-reg-row is-branch');
       row.style.paddingLeft = `${4 + depth * 12}px`;
       const isOpen = state.expanded.has(childPath);
-      const twist = el('span', 'mon-reg-twist', isOpen ? '▾' : '▸');
+      const twist = el('span', 'mon-reg-twist px-icon ' + (isOpen ? 'px-chevron-down' : 'px-chevron-right'));
       row.appendChild(twist);
       row.appendChild(el('span', 'mon-reg-label', name));
       row.appendChild(el('span', 'mon-reg-branch-count', `(${leafCount(child)})`));

@@ -29,6 +29,15 @@ cb-taskbar {
    strut returns 0 — working area expands automatically. */
 body.saver-active cb-taskbar { display: none; }
 
+/* Only .cb-tasks (the window list) may shrink under width pressure.
+   The start button, show-desktop, tray, and clock keep their natural
+   size — they're fixed UI affordances, not space-flexible. */
+cb-start-button,
+cb-show-desktop,
+cb-tray,
+cb-clock,
+.cb-tray-toggle { flex-shrink: 0; }
+
 cb-start-button {
   display: inline-flex;
   align-items: center;
@@ -39,7 +48,6 @@ cb-start-button {
      syntax keeps chroma + hue, only bumps L. */
   background: oklch(from var(--bg-window) calc(l + 0.12) c h);
   border-right: 1px solid rgb(var(--c-accent) / 0.35);
-  user-select: none;
 }
 cb-start-button:hover {
   background: rgb(var(--c-accent) / 0.12);
@@ -61,7 +69,6 @@ cb-show-desktop {
   padding: 0 8px;
   cursor: pointer;
   border-left: 1px solid rgb(var(--c-accent) / 0.35);
-  user-select: none;
   color: rgb(var(--c-accent) / 0.95);
 }
 cb-show-desktop:hover  { background: rgb(var(--c-accent) / 0.08); }
@@ -84,12 +91,14 @@ cb-show-desktop:active { background: rgb(var(--c-accent) / 0.18); }
 cb-task-button {
   display: inline-flex;
   align-items: center;
+  /* Shrinks aggressively (min-width:0) so a crowded taskbar squeezes the
+     buttons down rather than clipping the trailing ones — the label
+     ellipsifies first, and at the extreme only the glyph survives. */
   flex: 1 1 auto;
-  min-width: 80px;
+  min-width: 0;
   max-width: 160px;
   padding: 0 8px;
   cursor: pointer;
-  user-select: none;
   border: 1px solid rgb(var(--c-accent) / 0.35);
   background: transparent;
   color: rgb(var(--c-fg) / 0.85);
@@ -324,7 +333,11 @@ cb-clock {
   padding: 0 10px;
   border-left: 1px solid rgb(var(--c-accent) / 0.35);
   color: rgb(var(--c-fg) / 0.85);
-  min-width: 0;
+  white-space: nowrap;
+}
+.cb-clock-time,
+.cb-clock-date {
+  white-space: nowrap;
 }
 .cb-clock-time {
   font-weight: 500;
@@ -433,7 +446,6 @@ html.mobile .cb-tray-toggle {
   align-self: stretch;
   border-left: 1px solid rgb(var(--c-accent) / 0.35);
   cursor: pointer;
-  user-select: none;
   color: rgb(var(--c-accent) / 0.95);
 }
 html.mobile .cb-tray-toggle:active,
@@ -527,7 +539,6 @@ html.mobile cb-task-button.switcher.empty .cb-task-label {
   padding: 0 14px;
   cursor: pointer;
   border-bottom: 1px solid rgb(var(--c-accent) / 0.2);
-  user-select: none;
   overflow: hidden;
   transition: opacity 180ms ease-out, min-height 180ms ease-out,
               padding 180ms ease-out;

@@ -411,11 +411,11 @@ cb-window.collapsed cb-resize {
 cb-statusbar {
   display: flex;
   align-items: center;
-  height: 20px;
+  min-height: 26px;
   border-top: 1px solid rgb(var(--c-accent) / 0.3);
-  padding: 0 10px;
+  padding: 4px 10px;
   font-family: 'VT323', monospace;
-  font-size: 13px;
+  font-size: 14px;
   color: rgb(var(--c-fg) / 0.5);
   background: rgb(var(--c-accent) / 0.06);
 }

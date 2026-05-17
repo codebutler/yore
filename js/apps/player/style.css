@@ -92,7 +92,6 @@
   text-shadow: 0 0 6px rgb(var(--c-accent) / 0.45);
   flex: 0 0 auto;
   cursor: pointer;
-  user-select: none;
 }
 .player-display-meta {
   font-family: 'VT323', monospace;
@@ -239,6 +238,21 @@
   border-color: rgb(var(--c-accent) / 0.7);
   color: rgb(var(--c-fg) / 0.95);
 }
+/* Repeat-one mode: overlay a small "1" badge in the corner of the button
+   so the px-repeat icon can serve all three states (off / all / one) —
+   only the badge appears/disappears between modes. */
+#player-repeat { position: relative; }
+#player-repeat[data-mode="one"]::after {
+  content: '1';
+  position: absolute;
+  bottom: 1px;
+  right: 2px;
+  font-family: 'VT323', monospace;
+  font-size: 9px;
+  line-height: 1;
+  color: rgb(var(--c-fg) / 0.95);
+  pointer-events: none;
+}
 
 /* The compact toggle buttons (SHUF/REP/PL/VZ/SQ/mute) use the shared
    .cb-mini-btn / .cb-mini-btn--toggle classes in base.css — only the
@@ -325,8 +339,6 @@ cb-window[group="player"]:not([group-lead]) cb-close::after {
   cursor: pointer;
   color: rgb(var(--c-fg) / 0.75);
   border-bottom: 1px dashed rgb(var(--c-accent) / 0.15);
-  user-select: none;
-  -webkit-user-select: none;
 }
 .player-playlist-item:last-child { border-bottom: none; }
 .player-playlist-item:hover { background: rgb(var(--c-accent) / 0.08); }

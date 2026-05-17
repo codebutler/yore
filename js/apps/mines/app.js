@@ -46,8 +46,14 @@ export function quit() {
 }
 
 function applyState(state) {
-  if (mineCountEl) mineCountEl.textContent = '💣 ' + String(state.remaining).padStart(3, '0');
-  if (timerEl) timerEl.textContent = '⏱ ' + String(state.seconds).padStart(3, '0');
+  if (mineCountEl) {
+    const v = mineCountEl.querySelector('.mines-stat-val');
+    if (v) v.textContent = String(state.remaining).padStart(3, '0');
+  }
+  if (timerEl) {
+    const v = timerEl.querySelector('.mines-stat-val');
+    if (v) v.textContent = String(state.seconds).padStart(3, '0');
+  }
   if (stateEl) {
     stateEl.textContent =
       state.phase === 'won'  ? 'CLEARED' :
@@ -70,9 +76,21 @@ async function mountWindow() {
   toolbar.append(restartBtn);
 
   mineCountEl = document.createElement('span');
-  mineCountEl.textContent = '💣 000';
+  mineCountEl.className = 'mines-stat';
+  const mineIcon = document.createElement('span');
+  mineIcon.className = 'px-icon px-bomb';
+  const mineVal = document.createElement('span');
+  mineVal.className = 'mines-stat-val';
+  mineVal.textContent = '000';
+  mineCountEl.append(mineIcon, ' ', mineVal);
   timerEl = document.createElement('span');
-  timerEl.textContent = '⏱ 000';
+  timerEl.className = 'mines-stat';
+  const clockIcon = document.createElement('span');
+  clockIcon.className = 'px-icon px-clock';
+  const timerVal = document.createElement('span');
+  timerVal.className = 'mines-stat-val';
+  timerVal.textContent = '000';
+  timerEl.append(clockIcon, ' ', timerVal);
   stateEl = document.createElement('span');
   stateEl.textContent = '';
   const spacer = document.createElement('span');

@@ -75,9 +75,12 @@ function mountPanel(entry) {
   const row1 = el('div', { class: 'write-find-row' });
   const searchInput  = el('input', { class: 'write-find-search', type: 'search', placeholder: 'Find' });
   const countEl      = el('span',  { class: 'write-find-count' }, '0/0');
-  const prevBtn      = el('button', { class: 'write-find-prev', type: 'button', title: 'Previous (Shift+Enter)' }, '↑');
-  const nextBtn      = el('button', { class: 'write-find-next', type: 'button', title: 'Next (Enter)' }, '↓');
-  const closeBtn     = el('button', { class: 'write-find-close', type: 'button', title: 'Close (Esc)' }, '×');
+  const prevBtn      = el('button', { class: 'write-find-prev', type: 'button', title: 'Previous (Shift+Enter)' });
+  prevBtn.appendChild(el('span', { class: 'px-icon px-chevron-up' }));
+  const nextBtn      = el('button', { class: 'write-find-next', type: 'button', title: 'Next (Enter)' });
+  nextBtn.appendChild(el('span', { class: 'px-icon px-chevron-down' }));
+  const closeBtn     = el('button', { class: 'write-find-close', type: 'button', title: 'Close (Esc)' });
+  closeBtn.appendChild(el('span', { class: 'px-icon px-cancel' }));
   row1.append(searchInput, countEl, prevBtn, nextBtn, closeBtn);
 
   // Row 2: replace + actions + match-case toggle.

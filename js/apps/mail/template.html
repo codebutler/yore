@@ -1,6 +1,6 @@
 <template id="tpl-mail">
   <div class="mail-body">
-    <div class="mail-toolbar">
+    <cb-toolbar class="mail-toolbar">
       <button class="mail-btn mail-compose-btn" title="Compose new message">Compose</button>
       <button class="mail-btn mail-reply-btn" title="Reply" disabled>Reply</button>
       <button class="mail-btn mail-forward-btn" title="Forward" disabled>Forward</button>
@@ -11,7 +11,7 @@
         <span class="mail-identity-value"></span>
         <button type="button" class="mail-btn mail-identity-copy" title="Copy full pubkey">Copy</button>
       </div>
-    </div>
+    </cb-toolbar>
     <div class="mail-three-pane">
       <div class="mail-folders">
         <div class="mail-folder" data-folder="Inbox">
@@ -33,7 +33,7 @@
         <ul class="mail-list"></ul>
         <div class="mail-list-empty" hidden>No messages.</div>
       </div>
-      <div class="mail-preview">
+      <div class="mail-preview cb-selectable">
         <div class="mail-preview-empty">Select a message to preview.</div>
         <div class="mail-preview-content" hidden>
           <div class="mail-preview-headers">
@@ -56,7 +56,7 @@
         <span class="mail-compose-label">To:</span>
         <button type="button" class="mail-compose-to" data-value="">
           <span class="mail-compose-to-label">Select recipient…</span>
-          <span class="mail-compose-to-caret">▾</span>
+          <span class="mail-compose-to-caret px-icon px-chevron-down"></span>
         </button>
       </div>
       <label class="mail-compose-row">

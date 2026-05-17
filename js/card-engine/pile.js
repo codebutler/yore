@@ -42,6 +42,7 @@ export function makePile(opts) {
     onClick = null,
     onDoubleClick = null,
     label = '',
+    labelIcon = '',
   } = opts;
   const el = document.createElement('div');
   el.className = 'pile pile-' + type;
@@ -51,10 +52,16 @@ export function makePile(opts) {
   el.style.top = y + 'px';
   el.style.width = CARD_W + 'px';
   el.style.height = CARD_H + 'px';
-  if (label) {
+  if (label || labelIcon) {
     const lbl = document.createElement('div');
     lbl.className = 'pile-label';
-    lbl.textContent = label;
+    if (labelIcon) {
+      const ic = document.createElement('span');
+      ic.className = 'px-icon ' + labelIcon;
+      lbl.appendChild(ic);
+    } else {
+      lbl.textContent = label;
+    }
     el.appendChild(lbl);
   }
   return {

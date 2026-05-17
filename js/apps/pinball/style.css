@@ -16,8 +16,6 @@
     flex-direction: column;
     width: 360px;
     box-sizing: border-box;
-    user-select: none;
-    -webkit-user-select: none;
   }
 
   .pinball-hint {

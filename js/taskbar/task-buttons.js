@@ -20,7 +20,7 @@ import {
   restoreWindow,
   toggleMaximize,
 } from '../window-actions.js';
-import { wireContextMenuKeyboard } from '../context-menu-keyboard.js';
+import { openContextMenu } from '../context-menu.js';
 import { APPS, appPath } from '../app-registry.js';
 import { glyphForApp, paintGlyph } from '../icon-glyph.js';
 import { isMobile } from '../mobile.js';
@@ -235,67 +235,48 @@ function clickButton(win) {
   }
 }
 
-// Right-click on a task button — Close / Minimize / Maximize-Restore.
-// Items disabled when the matching titlebar button is opted out.
-let ctxUnregister = null;
-function closeCtx() {
-  if (ctxUnregister) { ctxUnregister(); ctxUnregister = null; }
-  document.getElementById('cb-taskbutton-ctx')?.remove();
-}
+// Right-click on a task button — Restore / Minimize / Maximize / Pin /
+// Close. Items disabled when the matching titlebar button is opted out
+// or the action would be a no-op (e.g. Restore on an already-active,
+// non-minimized, non-maximized window). Built as data and handed to the
+// shared openContextMenu helper, which owns animation, keyboard nav,
+// click-outside, and viewport clamping.
 async function openButtonContextMenu(x, y, win) {
-  closeCtx();
-  const menu = document.createElement('div');
-  menu.id = 'cb-taskbutton-ctx';
-  menu.className = 'cb-context-menu';
-
   const minimized = win.classList.contains('minimized');
   const maximized = win.classList.contains('maximized');
-  const canMin = !win.hasAttribute('no-minimize');
-  const canMax = !win.hasAttribute('no-maximize');
-  const canClose = !win.hasAttribute('no-close');
+  const active    = win.classList.contains('active');
+  const canMin    = !win.hasAttribute('no-minimize');
+  const canMax    = !win.hasAttribute('no-maximize');
+  const canClose  = !win.hasAttribute('no-close');
 
   // Pin/Unpin row — only when the window's owning app has a canonical
   // .app path under /Apps (shell apps like PC and visual kinds skip).
-  const appId = win.getAttribute('app');
+  const appId     = win.getAttribute('app');
   const pinTarget = appId ? appPath(appId) : null;
-  const pinned = pinTarget ? await isQlPinned(pinTarget) : false;
+  const pinned    = pinTarget ? await isQlPinned(pinTarget) : false;
 
-  function item(label, onClick, disabled) {
-    const el = document.createElement('div');
-    el.className = 'cb-context-menu-item';
-    if (disabled) el.classList.add('is-disabled');
-    el.textContent = label;
-    if (!disabled) {
-      el.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        closeCtx();
-        onClick();
-      });
-    }
-    return el;
-  }
-
-  const restoreLabel = maximized ? 'Restore' : 'Restore window';
-  const restoreItem = item(
-    minimized ? 'Restore' : restoreLabel,
-    () => { if (minimized) restoreWindow(win); else bringToFront(win); },
-    !minimized && !maximized && win.classList.contains('active'),
-  );
-  const minimizeItem = item('Minimize', () => minimizeWindow(win), !canMin || minimized);
-  const maximizeItem = item(maximized ? 'Unmaximize' : 'Maximize', () => toggleMaximize(win), !canMax);
-  const closeItem = item('Close', () => closeWindow(win), !canClose);
-
-  menu.appendChild(restoreItem);
-  menu.appendChild(minimizeItem);
-  menu.appendChild(maximizeItem);
+  const items = [
+    {
+      label: 'Restore',
+      action: () => { if (minimized) restoreWindow(win); else bringToFront(win); },
+      disabled: active && !minimized && !maximized,
+    },
+    {
+      label: 'Minimize',
+      action: () => minimizeWindow(win),
+      disabled: !canMin || minimized,
+    },
+    {
+      label: maximized ? 'Unmaximize' : 'Maximize',
+      action: () => toggleMaximize(win),
+      disabled: !canMax,
+    },
+  ];
   if (pinTarget) {
-    const sepPin = document.createElement('div');
-    sepPin.className = 'cb-context-menu-separator';
-    menu.appendChild(sepPin);
-    const pinItem = item(
-      pinned ? 'Unpin from Taskbar' : 'Pin to Taskbar',
-      async () => {
+    items.push({ separator: true });
+    items.push({
+      label: pinned ? 'Unpin from Taskbar' : 'Pin to Taskbar',
+      action: async () => {
         if (pinned) {
           const pinPath = await findPinByTarget(pinTarget);
           if (pinPath) unpinFromQuickLaunch(pinPath);
@@ -308,38 +289,12 @@ async function openButtonContextMenu(x, y, win) {
           });
         }
       },
-      false,
-    );
-    menu.appendChild(pinItem);
+    });
   }
-  const sep = document.createElement('div');
-  sep.className = 'cb-context-menu-separator';
-  menu.appendChild(sep);
-  menu.appendChild(closeItem);
+  items.push({ separator: true });
+  items.push({ label: 'Close', action: () => closeWindow(win), disabled: !canClose });
 
-  document.body.appendChild(menu);
-  const rect = menu.getBoundingClientRect();
-  menu.style.left = Math.min(x, window.innerWidth - rect.width - 8) + 'px';
-  // Position above the click point so the menu doesn't overlap the bar.
-  menu.style.top  = Math.max(8, y - rect.height - 4) + 'px';
-
-  const kbItems = [restoreItem, minimizeItem, maximizeItem, closeItem]
-    .filter((el) => !el.classList.contains('is-disabled'))
-    .map((el) => ({
-      el,
-      label: el.textContent,
-      activate: () => el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })),
-    }));
-  ctxUnregister = wireContextMenuKeyboard(menu, kbItems, closeCtx);
-
-  setTimeout(() => {
-    function onOutside(ev) {
-      if (menu.contains(ev.target)) return;
-      closeCtx();
-      document.removeEventListener('pointerdown', onOutside, true);
-    }
-    document.addEventListener('pointerdown', onOutside, true);
-  }, 0);
+  openContextMenu(x, y, items);
 }
 
 // ── Mobile switcher ──────────────────────────────────────────────────

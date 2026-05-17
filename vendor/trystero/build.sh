@@ -31,7 +31,7 @@ command -v tar  >/dev/null || die "tar missing"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/vendor-trystero.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
-fetch_pkg() {
+fetch_trystero_pkg() {
   local pkg="$1"
   local url="$REGISTRY/@trystero-p2p/$pkg/-/$pkg-$TRYSTERO_VERSION.tgz"
   log "fetching @trystero-p2p/$pkg@$TRYSTERO_VERSION"
@@ -42,34 +42,67 @@ fetch_pkg() {
   [[ -d "$WORK/$pkg/package/dist" ]] || die "$pkg tarball missing dist/"
 }
 
-fetch_pkg core
-fetch_pkg torrent
+# Fetch a plain (non-scoped) npm package by name + version. Used for
+# nostr's runtime dep on @noble/secp256k1. Doesn't assume a dist/
+# layout — caller picks the file(s) to vendor.
+fetch_npm_pkg() {
+  local name="$1"      # e.g. "@noble/secp256k1"
+  local version="$2"   # e.g. "3.1.0"
+  # npm tarball URLs unscope the @ but keep the slash-encoded segment.
+  local basename="${name##*/}"
+  local url="$REGISTRY/$name/-/$basename-$version.tgz"
+  log "fetching $name@$version"
+  curl -fsSL "$url" -o "$WORK/$basename.tgz" \
+    || die "failed to download $url"
+  mkdir -p "$WORK/$basename"
+  tar -xzf "$WORK/$basename.tgz" -C "$WORK/$basename"
+}
+
+fetch_trystero_pkg core
+fetch_trystero_pkg torrent
+fetch_trystero_pkg nostr
+
+# Nostr's only runtime dep beyond core: @noble/secp256k1 for relay-event
+# signing. Single 1300-line self-contained ESM file — easy to vendor.
+NOBLE_SECP256K1_VERSION="3.1.0"
+fetch_npm_pkg "@noble/secp256k1" "$NOBLE_SECP256K1_VERSION"
 
 # Clean slate, then copy dist/ for each package. We drop .map files and
 # .d.ts files — runtime doesn't need them and they triple the size.
 log "writing vendored files"
-rm -rf "$VENDOR_DIR/core" "$VENDOR_DIR/torrent"
-mkdir -p "$VENDOR_DIR/core" "$VENDOR_DIR/torrent"
+rm -rf "$VENDOR_DIR/core" "$VENDOR_DIR/torrent" "$VENDOR_DIR/nostr" "$VENDOR_DIR/noble-secp256k1"
+mkdir -p "$VENDOR_DIR/core" "$VENDOR_DIR/torrent" "$VENDOR_DIR/nostr" "$VENDOR_DIR/noble-secp256k1"
 cp "$WORK/core/package/dist/"*.mjs    "$VENDOR_DIR/core/"
 cp "$WORK/torrent/package/dist/"*.mjs "$VENDOR_DIR/torrent/"
+cp "$WORK/nostr/package/dist/"*.mjs   "$VENDOR_DIR/nostr/"
 cp "$WORK/core/package/LICENSE"    "$VENDOR_DIR/core/LICENSE"
 cp "$WORK/torrent/package/LICENSE" "$VENDOR_DIR/torrent/LICENSE"
+cp "$WORK/nostr/package/LICENSE"   "$VENDOR_DIR/nostr/LICENSE"
+# @noble/secp256k1 is a flat package — index.js is the entry, no dist/.
+cp "$WORK/secp256k1/package/index.js" "$VENDOR_DIR/noble-secp256k1/index.js"
+cp "$WORK/secp256k1/package/LICENSE"  "$VENDOR_DIR/noble-secp256k1/LICENSE"
 
-# Rewrite the one cross-package bare-specifier import. Internal core
-# imports are already relative (./utils.mjs etc.) so they need no
-# touching. We use sed -i with a BSD/GNU-portable inline pattern.
-log "rewriting cross-package import in torrent/index.mjs"
+# Rewrite cross-package bare-specifier imports. Internal core imports
+# are already relative (./utils.mjs etc.) so they need no touching. We
+# use sed -i with a BSD/GNU-portable inline pattern.
+rewrite_bare_import() {
+  local file="$1" bare="$2" relative="$3"
+  if grep -qF "\"$bare\"" "$file"; then
+    sed -i.bak "s|\"$bare\"|\"$relative\"|g" "$file"
+    rm -f "$file.bak"
+  else
+    die "$(basename "$(dirname "$file")")/$(basename "$file") no longer imports '$bare' — upstream layout changed, update this script"
+  fi
+}
+
+log "rewriting cross-package imports in torrent/index.mjs"
 TARGET="$VENDOR_DIR/torrent/index.mjs"
-# Match the literal "@trystero-p2p/core" specifier (with optional version
-# suffix if the registry ever ships a versioned form) and rewrite it to a
-# relative path pointing at the sibling core/index.mjs.
-if grep -q '"@trystero-p2p/core"' "$TARGET"; then
-  # macOS sed and GNU sed both accept this -i form when given an empty arg.
-  sed -i.bak 's|"@trystero-p2p/core"|"../core/index.mjs"|g' "$TARGET"
-  rm -f "$TARGET.bak"
-else
-  die "torrent/index.mjs no longer imports '@trystero-p2p/core' — upstream layout changed, update this script"
-fi
+rewrite_bare_import "$TARGET" "@trystero-p2p/core" "../core/index.mjs"
+
+log "rewriting cross-package imports in nostr/index.mjs"
+NOSTR_TARGET="$VENDOR_DIR/nostr/index.mjs"
+rewrite_bare_import "$NOSTR_TARGET" "@trystero-p2p/core" "../core/index.mjs"
+rewrite_bare_import "$NOSTR_TARGET" "@noble/secp256k1"  "../noble-secp256k1/index.js"
 
 # Drop trackers we know don't work for us. Match by hostname only — any
 # port/path suffix on the upstream URL is ignored, so this stays stable
@@ -130,9 +163,9 @@ for entry in "${ADDITIONAL_TRACKERS[@]}"; do
 done
 
 # Sanity-check: no bare-specifier imports should remain anywhere.
-if grep -RE 'from\s*"[^./]' "$VENDOR_DIR/core" "$VENDOR_DIR/torrent" >/dev/null; then
+if grep -RE 'from\s*"[^./]' "$VENDOR_DIR/core" "$VENDOR_DIR/torrent" "$VENDOR_DIR/nostr" "$VENDOR_DIR/noble-secp256k1" >/dev/null; then
   log "stray bare-specifier imports detected:"
-  grep -RnE 'from\s*"[^./]' "$VENDOR_DIR/core" "$VENDOR_DIR/torrent" >&2
+  grep -RnE 'from\s*"[^./]' "$VENDOR_DIR/core" "$VENDOR_DIR/torrent" "$VENDOR_DIR/nostr" "$VENDOR_DIR/noble-secp256k1" >&2
   die "vendored bundle is not self-contained"
 fi
 
@@ -141,6 +174,10 @@ log "writing SOURCE.md"
 TORRENT_SHASUM=$(curl -fsSL "$REGISTRY/@trystero-p2p/torrent/$TRYSTERO_VERSION" \
   | python3 -c 'import json,sys; print(json.load(sys.stdin)["dist"]["shasum"])')
 CORE_SHASUM=$(curl -fsSL "$REGISTRY/@trystero-p2p/core/$TRYSTERO_VERSION" \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin)["dist"]["shasum"])')
+NOSTR_SHASUM=$(curl -fsSL "$REGISTRY/@trystero-p2p/nostr/$TRYSTERO_VERSION" \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin)["dist"]["shasum"])')
+NOBLE_SHASUM=$(curl -fsSL "$REGISTRY/@noble/secp256k1/$NOBLE_SECP256K1_VERSION" \
   | python3 -c 'import json,sys; print(json.load(sys.stdin)["dist"]["shasum"])')
 
 # Render the denied-trackers list as a Markdown bullet list for SOURCE.md.
@@ -158,35 +195,41 @@ Vendored by \`vendor/trystero/build.sh\` on $(date -u +"%Y-%m-%dT%H:%M:%SZ").
 The script is the source of truth. Hand-edits are silently clobbered on
 the next re-vendor.
 
-Trystero is a WebRTC peer-to-peer matchmaking library. We use the
-\`torrent\` strategy (BitTorrent WebSocket trackers for signaling, WebRTC
-for data). Imported statically by \`js/network/index.js\` — no CDN fetch
-at runtime, no esm.sh waterfall.
+Trystero is a WebRTC peer-to-peer matchmaking library. We vendor two
+signaling strategies — \`torrent\` (BitTorrent WebSocket trackers) and
+\`nostr\` (Nostr relays) — plus shared \`core\` and nostr's \`@noble/
+secp256k1\` runtime dep. Only one strategy is imported at runtime; the
+import line in \`js/network/index.js\` picks which. Both are fully self-
+contained: no CDN fetch at runtime, no \`esm.sh\` waterfall.
 
 - Upstream: https://github.com/dmotz/trystero (this is the
   \`@trystero-p2p\` community fork on npm; the npm package itself doesn't
   link back to a repo, but it's the maintained ESM successor to the
-  original \`trystero\` package's \`trystero/torrent\` subpath.)
+  original \`trystero\` package.)
 - Version:  $TRYSTERO_VERSION
 - Tarballs:
-  - \`@trystero-p2p/torrent\` shasum $TORRENT_SHASUM
-  - \`@trystero-p2p/core\`    shasum $CORE_SHASUM
-- License:  MIT (see core/LICENSE and torrent/LICENSE)
+  - \`@trystero-p2p/torrent\`  shasum $TORRENT_SHASUM
+  - \`@trystero-p2p/nostr\`    shasum $NOSTR_SHASUM
+  - \`@trystero-p2p/core\`     shasum $CORE_SHASUM
+  - \`@noble/secp256k1@$NOBLE_SECP256K1_VERSION\` shasum $NOBLE_SHASUM
+- License:  MIT (see each subdir's LICENSE)
 
 Layout:
-- \`torrent/index.mjs\` — strategy entry point (exports \`joinRoom\`,
-  \`selfId\`, \`getRelaySockets\`, etc.). The original bare
-  \`@trystero-p2p/core\` import was rewritten at vendor time to a relative
-  \`../core/index.mjs\` so the bundle is self-contained.
-- \`core/*.mjs\` — runtime helpers reached via relative imports already
-  in the published tarball.
+- \`torrent/index.mjs\` — BitTorrent-tracker strategy entry point.
+- \`nostr/index.mjs\`   — Nostr-relay strategy entry point.
+- \`core/*.mjs\`        — runtime helpers used by both strategies.
+- \`noble-secp256k1/index.js\` — Schnorr signing for nostr's relay
+  events. Pure ESM, zero deps, single file.
 
 Patches applied at vendor time:
-1. Cross-package import in \`torrent/index.mjs\` rewritten to relative.
-2. Trackers below removed from \`defaultRelayUrls\` because their
-   WebSocket connections consistently fail. To add or remove an entry,
-   edit the \`DENIED_TRACKER_HOSTS\` array in \`build.sh\` and re-run.
-   Matching is hostname-only, so any port/path suffix is ignored.
+1. Bare-specifier cross-package imports rewritten to relative paths:
+   - \`torrent/index.mjs\`: \`@trystero-p2p/core\` → \`../core/index.mjs\`
+   - \`nostr/index.mjs\`: \`@trystero-p2p/core\` → \`../core/index.mjs\`,
+     \`@noble/secp256k1\` → \`../noble-secp256k1/index.js\`
+2. Trackers below removed from torrent's \`defaultRelayUrls\` because
+   their WebSocket connections consistently fail. To add or remove an
+   entry, edit the \`DENIED_TRACKER_HOSTS\` array in \`build.sh\` and re-
+   run. Matching is hostname-only, so any port/path suffix is ignored.
 $DENIED_MD
 Reproduce:
 \`\`\`
@@ -196,12 +239,12 @@ TRYSTERO_VERSION=$TRYSTERO_VERSION vendor/trystero/build.sh   # pin a specific v
 
 Updating: bump \`TRYSTERO_VERSION\` in \`build.sh\` (or pass it via env),
 run the script, commit the diff under \`vendor/trystero/\`. The script
-re-applies all patches automatically. If upstream renames the bare
+re-applies all patches automatically. If upstream renames a bare
 specifier or restructures \`dist/\`, \`build.sh\` will \`die\` loudly rather
 than silently producing a broken bundle.
 EOF
 
 # Size report.
 log "vendored:"
-( cd "$VENDOR_DIR" && find core torrent -name '*.mjs' -exec wc -c {} + | tail -n 20 )
+( cd "$VENDOR_DIR" && find core torrent nostr noble-secp256k1 \( -name '*.mjs' -o -name '*.js' \) -exec wc -c {} + | tail -n 30 )
 log "done"

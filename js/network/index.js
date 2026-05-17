@@ -25,7 +25,7 @@ import { loadTemplate } from '../template-loader.js';
 import { openContextMenu } from '../context-menu.js';
 import { dialHandshake, connectChime, hangupTone } from './sounds.js';
 import { property as busProperty } from '../bus.js';
-import * as trystero from '../../vendor/trystero/torrent/index.mjs';
+import * as trystero from '../../vendor/trystero/nostr/index.mjs';
 
 // ── State ───────────────────────────────────────────────────────────────
 

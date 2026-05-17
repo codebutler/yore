@@ -33,6 +33,12 @@ import {
 
 let stripEl = null;
 
+// User-defined order of task buttons by target id. Drag-reorder updates
+// this; rebuild() sorts the live wins by it. In-memory only — task
+// buttons disappear with their windows, so there's no point persisting.
+const userOrder = [];
+const REORDER_MIME = 'application/x-cb-task-reorder';
+
 function isLead(win) {
   // Tray-only windows (e.g. Egg) opt out of task buttons —
   // they minimize/restore to/from their tray icon instead.
@@ -75,9 +81,15 @@ function targetIdFor(win) {
 function rebuild() {
   if (!stripEl) return;
   if (isMobile()) return rebuildMobile();
-  const wins = listWindows().filter(isLead);
-  // Stable order: by insertion (window registry preserves insertion).
-  // Future: persist user-ordered preference here.
+  const rawWins = listWindows().filter(isLead);
+  // Compute target ids up front. targetIdFor stashes a generated id on
+  // the element, so subsequent calls are idempotent.
+  const byId = new Map();
+  for (const win of rawWins) byId.set(targetIdFor(win), win);
+  syncUserOrder(byId);
+  // Drive iteration by userOrder so user-dragged order wins. New windows
+  // were appended to userOrder by syncUserOrder, so they land at the end.
+  const wins = userOrder.map((id) => byId.get(id)).filter(Boolean);
   const have = new Map();
   for (const btn of stripEl.querySelectorAll('cb-task-button')) {
     have.set(btn.dataset.target, btn);
@@ -105,9 +117,14 @@ function rebuild() {
         e.stopPropagation();
         openButtonContextMenu(e.clientX, e.clientY, win);
       });
+      wireDragReorder(btn);
     } else {
       btn.setLabel?.(titleFor(win));
       btn.setIcon?.(glyphForWindow(win));
+      // Re-append so DOM order tracks userOrder. Leaving buttons (not in
+      // `wins`) drift to wherever the loop leaves them — they're fading
+      // out anyway.
+      stripEl.appendChild(btn);
     }
     // State classes mirror window state so CSS can style:
     //   .pressed   → window is visible+active
@@ -127,6 +144,83 @@ function rebuild() {
     btn.classList.add('leaving');
     setTimeout(() => btn.remove(), 200);
   }
+}
+
+// Reconcile userOrder with the live set of lead windows: drop ids whose
+// windows have closed, append ids for newly opened windows in their
+// natural insertion order.
+function syncUserOrder(byId) {
+  for (let i = userOrder.length - 1; i >= 0; i--) {
+    if (!byId.has(userOrder[i])) userOrder.splice(i, 1);
+  }
+  for (const id of byId.keys()) {
+    if (!userOrder.includes(id)) userOrder.push(id);
+  }
+}
+
+function clearDropIndicators() {
+  if (!stripEl) return;
+  for (const el of stripEl.querySelectorAll('cb-task-button.drop-before, cb-task-button.drop-after')) {
+    el.classList.remove('drop-before', 'drop-after');
+  }
+}
+
+// HTML5 DnD wiring. Mirrors quick-launch.js with a custom MIME type so
+// drags don't collide with the desktop / VFS drop targets. Drop position
+// is decided by which half of the target the pointer is over: left half =
+// before, right half = after. That makes the strip's far end reachable
+// (drop on the right half of the rightmost button = move to end).
+function wireDragReorder(btn) {
+  btn.draggable = true;
+  btn.addEventListener('dragstart', (ev) => {
+    ev.dataTransfer.setData(REORDER_MIME, btn.dataset.target);
+    ev.dataTransfer.effectAllowed = 'move';
+    btn.classList.add('dragging');
+  });
+  btn.addEventListener('dragend', () => {
+    btn.classList.remove('dragging');
+    clearDropIndicators();
+  });
+  btn.addEventListener('dragover', (ev) => {
+    if (!ev.dataTransfer.types.includes(REORDER_MIME)) return;
+    ev.preventDefault();
+    ev.dataTransfer.dropEffect = 'move';
+    const rect = btn.getBoundingClientRect();
+    const after = (ev.clientX - rect.left) > rect.width / 2;
+    clearDropIndicators();
+    btn.classList.toggle('drop-after', after);
+    btn.classList.toggle('drop-before', !after);
+  });
+  btn.addEventListener('dragleave', (ev) => {
+    // Only clear if leaving the button entirely, not entering a child.
+    if (btn.contains(ev.relatedTarget)) return;
+    btn.classList.remove('drop-before', 'drop-after');
+  });
+  btn.addEventListener('drop', (ev) => {
+    if (!ev.dataTransfer.types.includes(REORDER_MIME)) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    const srcId = ev.dataTransfer.getData(REORDER_MIME);
+    const after = btn.classList.contains('drop-after');
+    clearDropIndicators();
+    if (!srcId || srcId === btn.dataset.target) return;
+    reorderTask(srcId, btn.dataset.target, after);
+  });
+}
+
+function reorderTask(srcId, targetId, after) {
+  const srcIdx = userOrder.indexOf(srcId);
+  if (srcIdx < 0) return;
+  userOrder.splice(srcIdx, 1);
+  let targetIdx = userOrder.indexOf(targetId);
+  if (targetIdx < 0) {
+    // Target vanished between dragstart and drop — restore source and bail.
+    userOrder.splice(srcIdx, 0, srcId);
+    return;
+  }
+  if (after) targetIdx += 1;
+  userOrder.splice(targetIdx, 0, srcId);
+  rebuild();
 }
 
 function clickButton(win) {

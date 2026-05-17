@@ -136,6 +136,17 @@ cb-task-button.pressed {
 cb-task-button.min {
   opacity: 0.7;
 }
+/* Drag-reorder: source button dims while in flight; the hovered target
+   shows an accent-colored bar on the side the drop will land. */
+cb-task-button.dragging {
+  opacity: 0.4;
+}
+cb-task-button.drop-before {
+  box-shadow: inset 2px 0 0 0 rgb(var(--c-accent) / 0.95);
+}
+cb-task-button.drop-after {
+  box-shadow: inset -2px 0 0 0 rgb(var(--c-accent) / 0.95);
+}
 /* Attention: a window requesting attention (e.g. Buddies IM with a new
    message arriving while not focused). Pulses the button's background +
    border in the accent color so it reads as "needs attention" without

@@ -113,17 +113,34 @@ function refreshToLabel(entry, knownName) {
     : `${pubkey.slice(0, 12)}…`;
 }
 
-function openToPicker(entry) {
+async function openToPicker(entry) {
   const rect = entry.toBtn.getBoundingClientRect();
   const me = currentIdentity();
+
+  const ab = await import('../../address-book.js');
+  await ab.load();
+  const bookEntries = ab.getAll()
+    .filter(c => c.mailPubkey)
+    .sort((a, b) => (a.title || '').localeCompare(b.title || ''));
+  const bookKeys = new Set(bookEntries.map(c => c.mailPubkey.toLowerCase()));
+
   const peers = getKnownPeers()
+    .filter(p => !bookKeys.has((p.pubkey || '').toLowerCase()))
     .sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
 
   const items = [];
-  if (peers.length === 0) {
-    items.push({ header: 'No known peers yet' });
-  } else {
-    items.push({ header: 'Known peers' });
+  if (bookEntries.length > 0) {
+    items.push({ header: 'Address Book' });
+    for (const c of bookEntries) {
+      const name = c.title || '(unnamed)';
+      items.push({
+        label: `${name} · ${c.mailPubkey.slice(0, 12)}…`,
+        action: () => setRecipient(entry, c.mailPubkey, name),
+      });
+    }
+  }
+  if (peers.length > 0) {
+    items.push({ header: bookEntries.length > 0 ? 'Other peers' : 'Known peers' });
     for (const p of peers) {
       const isSelf = p.pubkey === me.signingPubkey;
       const name = p.screenName || '(unnamed)';
@@ -133,6 +150,9 @@ function openToPicker(entry) {
         action: () => setRecipient(entry, p.pubkey, p.screenName || ''),
       });
     }
+  }
+  if (bookEntries.length === 0 && peers.length === 0) {
+    items.push({ header: 'No known peers yet' });
   }
   items.push({ separator: true });
   items.push({ label: 'Paste pubkey…', action: () => promptForPubkey(entry) });

@@ -116,6 +116,7 @@ async function buildSheetWindow(entry) {
   wireOverlay(entry);
   wireToolbarShapes(entry);
   wireToolbarFormat(entry);
+  wireExport(entry);
   refreshToolbarActiveState(entry);
 
   entry.unfollow = followById(entry.id, {
@@ -681,6 +682,61 @@ function refreshToolbarActiveState(entry) {
       (cmd === 'alignRight'  && cell.align === 'right');
     btn.dataset.active = String(active);
   }
+}
+
+function wireExport(entry) {
+  const btn = entry.toolbar.querySelector('.sheet-export-btn');
+  btn?.addEventListener('click', () => exportCsv(entry));
+}
+
+// CSV export — raw values only, no formulas, no formats, no images.
+// Walks the live cells map to find the used bounding box, then emits
+// rows × cols with RFC 4180 quoting.
+function exportCsv(entry) {
+  let maxCol = 0, maxRow = 0;
+  for (const ref of Object.keys(entry.state.cells)) {
+    const p = parseRef(ref);
+    if (!p) continue;
+    if (p.col > maxCol) maxCol = p.col;
+    if (p.row > maxRow) maxRow = p.row;
+  }
+  if (maxCol === 0 || maxRow === 0) {
+    // Empty sheet — write a single blank line so the download isn't
+    // an awkward zero-byte file.
+    triggerDownload(entry, '\n');
+    return;
+  }
+  const rows = [];
+  for (let r = 1; r <= maxRow; r++) {
+    const row = [];
+    for (let c = 1; c <= maxCol; c++) {
+      const cell = entry.state.cells[cellRef(c, r)];
+      row.push(cell == null ? '' : csvField(cell.v));
+    }
+    rows.push(row.join(','));
+  }
+  triggerDownload(entry, rows.join('\n') + '\n');
+}
+
+function csvField(v) {
+  if (v == null) return '';
+  if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+  const s = String(v);
+  if (/[",\n\r]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+  return s;
+}
+
+function triggerDownload(entry, body) {
+  const name = (pathLabel(entry.path).replace(/\.xls$/i, '') || 'Sheet') + '.csv';
+  const blob = new Blob([body], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
 function wireFormulaBar(entry) {

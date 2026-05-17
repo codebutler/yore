@@ -74,7 +74,7 @@ export const APPS = {
     label: 'Cam',
     kind: 'app',
     category: 'media',
-    icon: 'px-camera',
+    icon: 'px-video',
     module: () => import('./apps/cam/index.js'),
   },
   groove: {
@@ -88,7 +88,7 @@ export const APPS = {
     label: 'Flick',
     kind: 'app',
     category: 'media',
-    icon: 'px-video',           // launcher glyph
+    icon: 'px-video-np',        // launcher glyph
     fileIcon: 'px-clapperboard', // movie-file glyph
     opens: ['movie'],
     module: () => import('./apps/flick/index.js'),
@@ -203,24 +203,24 @@ export const APPS = {
   //     as ambient wallpapers (start/stop, mutually exclusive). Each
   //     also has a windowed twin below ('<name>-app') that runs the
   //     same game logic inside a cb-window.
-  snake:    { label: 'Snake',    kind: 'game', category: 'wallpaper', icon: 'px-gamepad', module: () => import('./apps/snake/index.js') },
+  snake:    { label: 'Snake',    kind: 'game', category: 'wallpaper', icon: 'px-spiral',  module: () => import('./apps/snake/index.js') },
   arkanoid: { label: 'Arkanoid', kind: 'game', category: 'wallpaper', icon: 'px-gamepad', module: () => import('./apps/arkanoid/index.js') },
-  chomp:    { label: 'Chomp',    kind: 'game', category: 'wallpaper', icon: 'px-gamepad', module: () => import('./apps/chomp/index.js') },
-  invaders: { label: 'Invaders', kind: 'game', category: 'wallpaper', icon: 'px-target',  module: () => import('./apps/invaders/index.js') },
+  chomp:    { label: 'Chomp',    kind: 'game', category: 'wallpaper', icon: 'px-ghost',   module: () => import('./apps/chomp/index.js') },
+  invaders: { label: 'Invaders', kind: 'game', category: 'wallpaper', icon: 'px-alien',   module: () => import('./apps/invaders/index.js') },
   mines:    { label: 'Mines',    kind: 'game', category: 'wallpaper', icon: 'px-bomb',    module: () => import('./apps/mines/index.js') },
-  walls:    { label: 'Walls',    kind: 'game', category: 'wallpaper', icon: 'px-shield',  module: () => import('./apps/walls/index.js') },
+  walls:    { label: 'Walls',    kind: 'game', category: 'wallpaper', icon: 'px-volleyball',  module: () => import('./apps/walls/index.js') },
 
   // ── Toys-as-apps. Same game logic as the wallpaper twins above, but
   //     mounted in a cb-window with no desktop-window obstacles — the
   //     game plays inside its own window instead of taking over the
   //     screen. category:'game' places them in /Apps/Games alongside
   //     Cards and Egg.
-  'snake-app':    { label: 'Snake',    kind: 'app', category: 'game', icon: 'px-gamepad', module: () => import('./apps/snake/app.js') },
+  'snake-app':    { label: 'Snake',    kind: 'app', category: 'game', icon: 'px-spiral',  module: () => import('./apps/snake/app.js') },
   'arkanoid-app': { label: 'Arkanoid', kind: 'app', category: 'game', icon: 'px-gamepad', module: () => import('./apps/arkanoid/app.js') },
-  'chomp-app':    { label: 'Chomp',    kind: 'app', category: 'game', icon: 'px-gamepad', module: () => import('./apps/chomp/app.js') },
-  'invaders-app': { label: 'Invaders', kind: 'app', category: 'game', icon: 'px-target',  module: () => import('./apps/invaders/app.js') },
+  'chomp-app':    { label: 'Chomp',    kind: 'app', category: 'game', icon: 'px-ghost',   module: () => import('./apps/chomp/app.js') },
+  'invaders-app': { label: 'Invaders', kind: 'app', category: 'game', icon: 'px-alien',   module: () => import('./apps/invaders/app.js') },
   'mines-app':    { label: 'Mines',    kind: 'app', category: 'game', icon: 'px-bomb',    module: () => import('./apps/mines/app.js') },
-  'walls-app':    { label: 'Walls',    kind: 'app', category: 'game', icon: 'px-shield',  module: () => import('./apps/walls/app.js') },
+  'walls-app':    { label: 'Walls',    kind: 'app', category: 'game', icon: 'px-volleyball',  module: () => import('./apps/walls/app.js') },
 
   // ── Wallpapers (ambient full-screen visual) ──────────────────────────
   matrix:     { label: 'Matrix',     kind: 'wallpaper', icon: 'px-square', module: () => import('./apps/matrix/index.js') },

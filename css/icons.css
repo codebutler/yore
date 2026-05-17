@@ -23,7 +23,9 @@
                                  outlined pixel-art.
    - img/icons/hackernoon/      Pixel Icon Library by HackerNoon
                                  (https://pixeliconlibrary.com). 24×24,
-                                 solid + regular + brands + purcats. */
+                                 solid + regular + brands + purcats.
+   - img/icons/grid/            In-house sprites derived from the apps
+                                 themselves (e.g. Invaders' alien). */
 
 .px-icon {
   display: inline-block;
@@ -125,7 +127,7 @@
 .px-file-text     { --icon: url(../img/icons/pixelarticons/file-text.svg); }
 .px-megaphone     { --icon: url(../img/icons/pixelarticons/megaphone.svg); }
 .px-trophy        { --icon: url(../img/icons/pixelarticons/trophy.svg); }
-.px-bomb          { --icon: url(../img/icons/noun-project/bomb.svg); }
+.px-bomb          { --icon: url(../img/icons/noun-project/8-bit-bomb.svg); }
 .px-flag          { --icon: url(../img/icons/pixelarticons/flag.svg); }
 
 /* App / desktop / start-menu icons. */
@@ -147,13 +149,18 @@
 .px-image         { --icon: url(../img/icons/pixelarticons/image.svg); }
 .px-camera        { --icon: url(../img/icons/pixelarticons/camera.svg); }
 .px-video         { --icon: url(../img/icons/pixelarticons/video.svg); }
+.px-video-np      { --icon: url(../img/icons/noun-project/video.svg); }
 .px-clapperboard  { --icon: url(../img/icons/pixelarticons/clapperboard.svg); }
 .px-paint-brush   { --icon: url(../img/icons/hackernoon/regular/paint-brush.svg); }
 .px-brush         { --icon: url(../img/icons/pixelarticons/brush.svg); }
 .px-bug           { --icon: url(../img/icons/pixelarticons/bug.svg); }
 .px-egg           { --icon: url(../img/icons/noun-project/hatching-egg.svg); }
+.px-volleyball    { --icon: url(../img/icons/noun-project/volleyball.svg); }
+.px-spiral        { --icon: url(../img/icons/noun-project/spiral.svg); }
+.px-ghost         { --icon: url(../img/icons/noun-project/ghost.svg); }
 .px-gamepad       { --icon: url(../img/icons/pixelarticons/gamepad.svg); }
 .px-target        { --icon: url(../img/icons/pixelarticons/target.svg); }
+.px-alien         { --icon: url(../img/icons/grid/alien.svg); }
 .px-cloud         { --icon: url(../img/icons/pixelarticons/cloud.svg); }
 .px-radio         { --icon: url(../img/icons/pixelarticons/radio.svg); }
 .px-keyboard-music { --icon: url(../img/icons/pixelarticons/keyboard-music.svg); }

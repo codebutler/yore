@@ -152,6 +152,11 @@ export function bringToFront(win) {
     ? [...document.querySelectorAll(`cb-window[group="${group}"]`)]
     : [win];
 
+  // Idempotent class ops: the underlying `set attribute value` step runs
+  // unconditionally per the DOM spec, so classList.add/remove on a value
+  // that's already in the right state still fires our MutationObserver
+  // and emits cb.windows.changed. Skip the ones that wouldn't change
+  // anything so repeat-clicks on the same window are silent.
   document.querySelectorAll('cb-window.active').forEach(w => {
     if (!groupMembers.includes(w)) w.classList.remove('active');
   });
@@ -163,7 +168,7 @@ export function bringToFront(win) {
   groupMembers.sort((a, b) => a.offsetTop - b.offsetTop);
   for (const m of groupMembers) {
     m.style.zIndex = nextWindowZ();
-    m.classList.add('active');
+    if (!m.classList.contains('active')) m.classList.add('active');
     activeStack = activeStack.filter(w => w !== m);
     activeStack.push(m);
   }

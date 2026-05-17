@@ -351,8 +351,11 @@ async function showSubmenu(parentRow, spec, cursor = null) {
     // working area's top.
     const wa = workingArea();
     const subRect = sub.getBoundingClientRect();
-    let left = subRect.left;
-    let top  = subRect.top;
+    // Use the layout-box anchor (not subRect.left/top) — the in-flight
+    // slide-in transform offsets the rect by -8px and writing that back
+    // would bake the overlap into style.left.
+    let left = containerRect.right;
+    let top  = parentRect.top;
     let side = 'right';
     if (left + subRect.width > wa.right - 8) {
       left = Math.max(wa.left + 8, containerRect.left - subRect.width);

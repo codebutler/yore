@@ -5,6 +5,7 @@ import { wireContextMenuKeyboard } from '../context-menu-keyboard.js';
 import { listWindows } from '../window-manager/index.js';
 import { minimizeWindow } from '../window-actions.js';
 import { lockScreen } from '../screensaver-orchestrator.js';
+import { launchApp } from '../app-registry.js';
 
 const MENU_ID = 'taskbar-context-menu';
 let activeUnregister = null;
@@ -33,14 +34,6 @@ function openAt(x, y) {
     return el;
   }
 
-  function header(text) {
-    const el = document.createElement('div');
-    el.className = 'cb-context-menu-header';
-    el.textContent = text;
-    return el;
-  }
-
-  menu.appendChild(header('TASKBAR'));
   const sd = item('Show Desktop', () => {
     for (const win of listWindows()) {
       if (!win.classList.contains('minimized') && !win.dataset.closed) {
@@ -48,14 +41,30 @@ function openAt(x, y) {
       }
     }
   });
+  const tm = item('Task Manager', () => launchApp('task-manager'));
   const lk = item('Lock Screen', () => lockScreen());
   menu.appendChild(sd);
+  menu.appendChild(tm);
   menu.appendChild(lk);
 
   document.body.appendChild(menu);
   const rect = menu.getBoundingClientRect();
   menu.style.left = Math.min(x, window.innerWidth - rect.width - 8) + 'px';
-  menu.style.top  = Math.max(8, Math.min(y, window.innerHeight - rect.height - 8)) + 'px';
+  // Flip upward when the menu would overflow the bottom (the common case
+  // since the taskbar lives at the bottom). Anchor the menu's BOTTOM 4px
+  // above the cursor so the cursor lands in empty space below the menu —
+  // not directly on the bottom item, which is Lock Screen. Items fire on
+  // pointerdown, so without this offset the next tap immediately locks.
+  const fitsBelow = y + rect.height + 8 <= window.innerHeight;
+  menu.style.top = (fitsBelow
+    ? Math.max(8, y)
+    : Math.max(8, y - rect.height - 4)) + 'px';
+  // .cb-context-menu starts at opacity 0 / scale .94; .open triggers the
+  // grow-and-fade-in. Without this the menu is invisible but still
+  // pointer-active — that's the original "right-click locks the screen"
+  // bug: the user couldn't see the menu but their click landed on the
+  // Lock Screen row directly under the cursor.
+  requestAnimationFrame(() => menu.classList.add('open'));
 
   activeUnregister = wireContextMenuKeyboard(menu, [
     { el: sd, label: 'Show Desktop', activate: () => {
@@ -65,6 +74,7 @@ function openAt(x, y) {
         }
       }
     }},
+    { el: tm, label: 'Task Manager', activate: () => launchApp('task-manager') },
     { el: lk, label: 'Lock Screen', activate: () => lockScreen() },
   ], close);
 

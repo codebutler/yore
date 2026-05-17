@@ -1,8 +1,8 @@
 // Blue Screen of Death for uncaught exceptions. Hooks the global `error`
 // and `unhandledrejection` events. First fault wins — subsequent faults are
 // swallowed so a recursive blow-up doesn't strobe the screen. Dismiss with
-// any key; dismissal reloads the page (classic NT behavior). Mouse clicks
-// don't dismiss so the stack trace stays selectable for copying.
+// ESC; dismissal reloads the page (classic NT behavior). Other keys and
+// mouse clicks don't dismiss so the stack trace stays selectable for copying.
 //
 // The screen is intentionally outside the theme — solid NT blue regardless
 // of light/dark mode. Sits above everything (saver + lock included) at a
@@ -40,10 +40,6 @@ function bsod({ name, message, stack, source }) {
   if (shown) return;
   shown = true;
 
-  const code = `0x${(Math.floor(Math.random() * 0xFFFFFFFF))
-    .toString(16).toUpperCase().padStart(8, '0')}`;
-  const param = (Math.random() * 0xFFFF | 0).toString(16).toUpperCase().padStart(4, '0');
-
   const root = el('div');
   root.id = 'bsod';
   root.tabIndex = -1;
@@ -57,46 +53,24 @@ function bsod({ name, message, stack, source }) {
 
   inner.appendChild(el('p', 'bsod-stop', name.toUpperCase()));
 
-  inner.appendChild(el('p', null,
-    "If this is the first time you've seen this Stop error screen, " +
-    'restart your computer. If this screen appears again, follow ' +
-    'these steps:'));
-
-  inner.appendChild(el('p', 'bsod-steps',
-`Check to make sure any new hardware or software is properly installed.
-If this is a new installation, ask your hardware or software manufacturer
-for any updates you might need.
-
-If problems continue, disable or remove any newly installed hardware
-or software. Disable BIOS memory options such as caching or shadowing.
-If you need to use Safe Mode to remove or disable components, restart
-your computer, press F8 to select Advanced Startup Options, and then
-select Safe Mode.`));
-
-  inner.appendChild(el('p', null, 'Technical information:'));
-
-  const stopLines = [
-    `*** STOP: ${code} (0x${param}, 0x0000, 0x0000, 0x0000)`,
-    `*** ${message}`,
-  ];
+  const stopLines = [`*** ${message}`];
   if (source) stopLines.push(`*** ${source}`);
   inner.appendChild(el('p', 'bsod-stop', stopLines.join('\n')));
 
   if (stack) inner.appendChild(el('pre', 'bsod-stack', stack));
 
-  inner.appendChild(el('p', 'bsod-prompt', 'Press any key to continue _'));
+  inner.appendChild(el('p', 'bsod-prompt', 'Press ESC to continue _'));
 
   root.appendChild(inner);
   document.body.appendChild(root);
   root.focus();
 
-  const dismiss = () => {
+  root.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
     root.remove();
     shown = false;
     location.reload();
-  };
-
-  root.addEventListener('keydown', dismiss);
+  });
 }
 
 window.addEventListener('error', (e) => {

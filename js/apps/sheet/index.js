@@ -113,6 +113,8 @@ async function buildSheetWindow(entry) {
   updateStatus(entry);
   wireGrid(entry);
   wireFormulaBar(entry);
+  wireOverlay(entry);
+  wireToolbarShapes(entry);
 
   entry.unfollow = followById(entry.id, {
     onPath: (newPath) => {
@@ -372,7 +374,13 @@ function handleGridKey(entry, e) {
     case 'Delete':
     case 'Backspace':
       e.preventDefault();
-      if (entry.writable !== false) setCellValue(entry, col, row, '');
+      if (entry.writable === false) return;
+      // If an overlay image is selected, delete it; otherwise blank the
+      // active cell.
+      import('./overlay.js').then((overlay) => {
+        if (overlay.hasSelectedImage(entry)) overlay.deleteSelectedImage(entry);
+        else setCellValue(entry, col, row, '');
+      });
       return;
   }
   // Printable single character — start editing with that character.
@@ -567,6 +575,30 @@ function startRowResize(entry, row, downEvent) {
   };
   document.addEventListener('pointermove', move);
   document.addEventListener('pointerup', up);
+}
+
+async function wireOverlay(entry) {
+  const overlay = await import('./overlay.js');
+  overlay.mountOverlay(entry);
+  // Clicks inside the overlay are handled by overlay.js (per-image
+  // pointerdown). Clicks elsewhere in the grid drop the selection.
+  entry.grid.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.sheet-image')) return;
+    overlay.clearOverlaySelection(entry);
+  });
+}
+
+function wireToolbarShapes(entry) {
+  const clipart = entry.toolbar.querySelector('.sheet-clipart-btn');
+  clipart?.addEventListener('click', async () => {
+    const { insertClipart } = await import('./overlay.js');
+    insertClipart(entry);
+  });
+  const fancy = entry.toolbar.querySelector('.sheet-fancytext-btn');
+  fancy?.addEventListener('click', async () => {
+    const { insertFancyText } = await import('./overlay.js');
+    insertFancyText(entry);
+  });
 }
 
 function wireFormulaBar(entry) {

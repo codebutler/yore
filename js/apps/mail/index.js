@@ -96,6 +96,7 @@ async function buildWindow() {
   els.replyBtn.addEventListener('click', () => onReply());
   els.forwardBtn.addEventListener('click', () => onForward());
   els.deleteBtn.addEventListener('click', () => onDelete());
+  els.previewFrom.addEventListener('click', () => onFromClick().catch(e => console.error('[mail] from click:', e)));
 
   for (const f of els.folders) {
     f.addEventListener('click', () => selectFolder(f.dataset.folder));
@@ -201,6 +202,9 @@ function showPreview(env) {
   els.previewEmpty.hidden = true;
   els.previewContent.hidden = false;
   els.previewFrom.textContent = (env.fromName || '') + ' <' + shortPub(env.from) + '>';
+  els.previewFrom.dataset.pubkey = env.from || '';
+  els.previewFrom.dataset.fromName = env.fromName || '';
+  els.previewFrom.classList.toggle('mail-preview-from-link', !!env.from);
   els.previewTo.textContent = (env.toName || '') + ' <' + shortPub(env.to) + '>';
   els.previewSubject.textContent = env.subject || '(no subject)';
   els.previewTime.textContent = new Date(env.sentAt).toLocaleString();
@@ -208,6 +212,49 @@ function showPreview(env) {
   els.replyBtn.disabled = false;
   els.forwardBtn.disabled = false;
   els.deleteBtn.disabled = false;
+}
+
+async function onFromClick() {
+  const pubkey = els.previewFrom.dataset.pubkey || '';
+  if (!/^[0-9a-f]{64}$/.test(pubkey)) return;
+  const fromName = els.previewFrom.dataset.fromName || '';
+  const ab = await import('../../address-book.js');
+  await ab.load();
+  const existing = ab.findByMailPubkey(pubkey);
+  const { loadAppModule } = await import('../../app-registry.js');
+  const cardsMod = await loadAppModule('cards');
+  if (existing) {
+    await cardsMod.show({ focusCardId: existing.id });
+    return;
+  }
+  const { customDialog } = await import('../../dialog.js');
+  const body = document.createElement('div');
+  const intro = document.createElement('div');
+  intro.textContent = `Save ${fromName || shortPub(pubkey)} to Address Book?`;
+  body.appendChild(intro);
+  const nameRow = document.createElement('div');
+  nameRow.style.marginTop = '8px';
+  const lbl = document.createElement('label');
+  lbl.textContent = 'Name: ';
+  const nameInput = document.createElement('input');
+  nameInput.type = 'text';
+  nameInput.value = fromName || '';
+  nameInput.className = 'mail-compose-paste-name';
+  nameInput.spellcheck = false;
+  nameRow.appendChild(lbl);
+  nameRow.appendChild(nameInput);
+  body.appendChild(nameRow);
+  setTimeout(() => nameInput.focus(), 0);
+  const ok = await customDialog({
+    title: 'New card',
+    body,
+    okLabel: 'Open Card',
+    cancelLabel: 'Cancel',
+  });
+  if (!ok) return;
+  const title = nameInput.value.trim() || fromName || '(unnamed)';
+  const card = await ab.upsert({ title, mailPubkey: pubkey });
+  await cardsMod.show({ focusCardId: card.id });
 }
 
 function clearPreview() {

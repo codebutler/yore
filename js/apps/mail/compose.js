@@ -172,6 +172,25 @@ async function promptForPubkey(entry) {
   help.className = 'mail-compose-paste-help';
   help.textContent = 'Ask the recipient to copy their Mail address from the Mail toolbar.';
   body.appendChild(help);
+
+  const saveRow = document.createElement('div');
+  saveRow.className = 'mail-compose-paste-save';
+  const cb = document.createElement('input');
+  cb.type = 'checkbox';
+  cb.id = 'mail-compose-paste-save';
+  const cbLabel = document.createElement('label');
+  cbLabel.htmlFor = cb.id;
+  cbLabel.textContent = ' Save to Address Book as: ';
+  const nameInput = document.createElement('input');
+  nameInput.type = 'text';
+  nameInput.className = 'mail-compose-paste-name';
+  nameInput.placeholder = 'Name';
+  nameInput.spellcheck = false;
+  saveRow.appendChild(cb);
+  saveRow.appendChild(cbLabel);
+  saveRow.appendChild(nameInput);
+  body.appendChild(saveRow);
+
   setTimeout(() => input.focus(), 0);
 
   const ok = await customDialog({
@@ -187,7 +206,19 @@ async function promptForPubkey(entry) {
     return;
   }
   registerKnownPeer(hex, '');
-  setRecipient(entry, hex, '');
+  let name = '';
+  if (cb.checked && nameInput.value.trim()) {
+    name = nameInput.value.trim();
+    try {
+      const ab = await import('../../address-book.js');
+      const existing = (await ab.load(), ab.findByMailPubkey(hex));
+      if (existing) await ab.upsert({ id: existing.id, title: name });
+      else          await ab.upsert({ title: name, mailPubkey: hex });
+    } catch (e) {
+      console.warn('[mail] save to address book:', e);
+    }
+  }
+  setRecipient(entry, hex, name);
 }
 
 function setStatus(entry, msg) {

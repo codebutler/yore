@@ -91,7 +91,7 @@ cb-start-menu.closing, .cb-start-menu.closing {
 }
 .cb-start-item:hover,
 .cb-start-item.is-highlighted {
-  background: rgb(var(--c-accent) / 0.18);
+  background: rgb(var(--c-accent) / 0.10);
 }
 .cb-start-empty {
   cursor: default;

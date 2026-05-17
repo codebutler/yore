@@ -14,10 +14,9 @@ import {
   mkAlias as vfsMkAlias,
   subscribe as vfsSubscribe,
 } from '../vfs/index.js';
-import { launchApp, APPS, iconFor, iconForType } from '../app-registry.js';
+import { APPS, iconFor, iconForType, loadAppModule } from '../app-registry.js';
 import { openEntry } from '../file-opener.js';
 import { paintGlyph } from '../icon-glyph.js';
-import { onWindowsChange } from '../window-manager/index.js';
 import { openContextMenu } from '../context-menu.js';
 
 const PIN_DIR = '/Home/Quick Launch';
@@ -91,7 +90,6 @@ async function rebuild() {
       stripEl.appendChild(el);
     }
     el.dataset.tooltip = tooltipFor(pin);
-    el.dataset.appId = r?.appId || '';
     el.classList.toggle('is-broken', !r);
 
     const glyphHost = el.querySelector('.cb-ql-glyph');
@@ -113,7 +111,6 @@ async function rebuild() {
     el.classList.add('leaving');
     setTimeout(() => el.remove(), 200);
   }
-  updatePressedState();
 }
 
 function wireIcon(el) {
@@ -125,8 +122,12 @@ function wireIcon(el) {
     if (!pin) return;
     const r = await resolvePin(pin);
     if (!r) return;  // broken — silent for now
+    // Quick Launch is a pure launcher — show only, never toggle. Clicking
+    // a pinned app whose window is already open is a no-op (or a focus,
+    // depending on the app's show() impl), never a close.
     if (r.appId && APPS[r.appId]) {
-      launchApp(r.appId);
+      const mod = await loadAppModule(r.appId);
+      mod.show?.();
       return;
     }
     openEntry(r.entry);
@@ -204,18 +205,6 @@ async function reorder(srcPath, beforePath) {
     return;
   }
   await vfsPatch(srcPath, { ordinal: newOrd });
-}
-
-// Pressed state: pin is "pressed" while its app is loaded AND has a
-// visible, active window. Mirrors cb-task-button.pressed semantics.
-function updatePressedState() {
-  if (!stripEl) return;
-  for (const el of stripEl.querySelectorAll('cb-quick-launch-icon')) {
-    const appId = el.dataset.appId;
-    if (!appId) { el.classList.remove('pressed'); continue; }
-    const win = document.querySelector(`cb-window[app="${appId}"]:not([data-closed]):not(.minimized).active`);
-    el.classList.toggle('pressed', !!win);
-  }
 }
 
 // ── Public API ───────────────────────────────────────────────────────
@@ -297,5 +286,4 @@ export function initQuickLaunch() {
     });
   });
   vfsSubscribe(PIN_DIR, rebuild);
-  onWindowsChange(updatePressedState);
 }

@@ -48,9 +48,6 @@
     color: rgb(var(--c-accent) / 0.95);
     background: rgb(var(--c-accent) / 0.08);
   }
-  cb-quick-launch-icon.pressed {
-    background: rgb(var(--c-accent) / 0.18);
-  }
   cb-quick-launch-icon.dragging { opacity: 0.4; }
   cb-quick-launch-icon.is-broken { opacity: 0.5; }
   /* Enter/leave: shrink to zero width + fade. Negative margin-right

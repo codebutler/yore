@@ -224,6 +224,32 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
   image-rendering: pixelated;
 }
 
+/* Small bordered toggle button — Winamp's SHUF/REP/EQ/PL aesthetic. Used
+   wherever an app needs a compact "on/off" control with a clear active
+   state. Pair the base class with --toggle when the button represents
+   a sticky on/off (sets opacity 0.55 when inactive). Toggle .is-active
+   from JS to flip to the active look. Icon-only variants work: drop a
+   .px-icon span inside and the button sizes to the icon. */
+.cb-mini-btn {
+  font-family: 'VT323', monospace;
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  padding: 2px 6px;
+  border: 1px solid rgb(var(--c-accent) / 0.4);
+  background: var(--bg-window);
+  color: rgb(var(--c-fg) / 0.7);
+  cursor: pointer;
+  min-width: 0;
+  line-height: 1;
+}
+.cb-mini-btn:hover { background: rgb(var(--c-accent) / 0.1); }
+.cb-mini-btn--toggle { opacity: 0.55; }
+.cb-mini-btn--toggle.is-active {
+  opacity: 1;
+  background: rgb(var(--c-accent) / 0.18);
+  border-color: rgb(var(--c-accent) / 0.7);
+}
+
 /* Dark-mode tweaks consolidated. Rules using --c-accent / --c-fg already
    flip via tokens.css; only the alpha-tweaked and filter-swap cases
    live here. */

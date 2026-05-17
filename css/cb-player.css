@@ -203,26 +203,9 @@
 }
 .player-btn:hover { background: rgb(var(--c-accent) / 0.1); }
 
-/* Tiny labels á la Winamp's SHUF/REP/EQ/PL etc. */
-.player-mini-btn {
-  font-family: 'VT323', monospace;
-  font-size: 11px;
-  letter-spacing: 0.05em;
-  padding: 2px 6px;
-  border: 1px solid rgb(var(--c-accent) / 0.4);
-  background: var(--bg-window);
-  color: rgb(var(--c-fg) / 0.7);
-  cursor: pointer;
-  min-width: 0;
-  line-height: 1;
-}
-.player-mini-btn:hover { background: rgb(var(--c-accent) / 0.1); }
-.player-mini-btn--toggle { opacity: 0.55; }
-.player-mini-btn--toggle.is-active {
-  opacity: 1;
-  background: rgb(var(--c-accent) / 0.18);
-  border-color: rgb(var(--c-accent) / 0.7);
-}
+/* The compact toggle buttons (SHUF/REP/PL/VZ/SQ/mute) use the shared
+   .cb-mini-btn / .cb-mini-btn--toggle classes in base.css — only the
+   .player-mute-btn.is-active style is player-specific and stays below. */
 
 /* Volume slider is now inline with the transport row — no longer its own
    dedicated row. Mute toggle sits left of the slider, slider is sized to
@@ -369,11 +352,9 @@ cb-window[group="player"]:not([group-lead]) cb-close::after {
     border-color: rgb(120 180 255 / 0.4);
     background: rgb(100 170 255 / 0.03);
   }
-  .player-btn,
-  .player-mini-btn {
+  .player-btn {
     color: rgb(200 225 255 / 0.95);
     border-color: rgb(120 180 255 / 0.4);
   }
-  .player-btn:hover,
-  .player-mini-btn:hover { background: rgb(100 170 255 / 0.1); }
+  .player-btn:hover { background: rgb(100 170 255 / 0.1); }
 }

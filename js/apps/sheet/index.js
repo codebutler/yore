@@ -12,6 +12,7 @@ import { mountApp } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { stat as vfsStat, readById, writeById, write as vfsWrite, mkdir as vfsMkdir, isWritablePath } from '../../vfs/index.js';
 import { followById } from '../../follow-by-id.js';
+import { recalc } from './formula.js';
 
 const DEFAULT_PATH = '/Home/Documents/Sheet/Untitled.xls';
 const SAVE_DEBOUNCE_MS = 400;
@@ -146,6 +147,10 @@ async function loadInto(entry) {
     console.error('[sheet] body parse failed:', err);
     entry.state = emptyBody();
   }
+  // Refresh computed values from formula sources. Stored `v` survives
+  // for peers that can't recalc, but local opens always recompute.
+  try { recalc(entry.state); }
+  catch (err) { console.error('[sheet] recalc on load failed:', err); }
 }
 
 function normalizeState(s) {
@@ -444,9 +449,12 @@ function cancelEdit(entry) {
   entry.grid.focus();
 }
 
-// Persist a raw value into the cell. Numeric-looking strings become
-// numbers; everything else is stored as a string. Task #3 extends this
-// to recognise `=…` formula sources.
+// Persist a value into a cell. Three cases:
+//   1. Empty → delete the entry.
+//   2. Source starts with '='  → store as formula (`f`), then recalc
+//      the whole sheet (cheap for our grid size, simpler than tracking
+//      reverse dependencies).
+//   3. Otherwise → numeric strings become numbers, rest stay strings.
 function setCellValue(entry, col, row, rawText) {
   const ref = cellRef(col, row);
   const text = rawText == null ? '' : String(rawText);
@@ -454,18 +462,34 @@ function setCellValue(entry, col, row, rawText) {
   const existing = entry.state.cells[ref];
   if (trimmed === '') {
     if (existing) delete entry.state.cells[ref];
+  } else if (trimmed.startsWith('=')) {
+    entry.state.cells[ref] = { ...(existing || {}), f: trimmed, v: 0 };
   } else {
     const numeric = /^-?\d+(\.\d+)?(e[+-]?\d+)?$/i.test(trimmed);
     const v = numeric ? Number(trimmed) : trimmed;
-    entry.state.cells[ref] = { ...(existing || {}), v };
+    const next = { ...(existing || {}), v };
+    delete next.f;
+    entry.state.cells[ref] = next;
   }
-  paintCell(entry, cellTd(entry, col, row), col, row);
+  try { recalc(entry.state); }
+  catch (err) { console.error('[sheet] recalc failed:', err); }
+  repaintAllCells(entry);
   if (entry.formulaInput && entry.active.col === col && entry.active.row === row) {
     const cur = entry.state.cells[ref];
     entry.formulaInput.value = cur?.f != null ? cur.f : (cur?.v == null ? '' : String(cur.v));
   }
   scheduleSave(entry);
   updateStatus(entry);
+}
+
+// After a recalc, every formula cell may have changed — repaint the
+// whole grid. Cheap at the current grid size (~2.6k cells).
+function repaintAllCells(entry) {
+  const tbody = entry.grid.querySelector('tbody');
+  if (!tbody) return;
+  for (const td of tbody.querySelectorAll('td.sheet-cell')) {
+    paintCell(entry, td, +td.dataset.col, +td.dataset.row);
+  }
 }
 
 function wireFormulaBar(entry) {

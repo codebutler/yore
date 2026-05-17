@@ -73,7 +73,7 @@ async function build() {
 
   const win = g.win;
   g.grid     = win.querySelector('.groove-grid');
-  g.playBtn  = win.querySelector('[data-act="play"]');
+  g.playBtn  = win.querySelector('cb-tool-button[act="play"]');
   g.bpmInput = win.querySelector('.groove-bpm input');
   g.readout  = win.querySelector('.groove-step-readout');
 
@@ -81,11 +81,9 @@ async function build() {
 
   buildGrid();
 
-  win.querySelector('.groove-toolbar').addEventListener('click', (e) => {
-    const b = e.target.closest('.groove-btn');
-    if (!b) return;
-    if (b.dataset.act === 'play')  togglePlay();
-    if (b.dataset.act === 'clear') clearPattern();
+  win.querySelector('.groove-toolbar').addEventListener('toolbar-action', (e) => {
+    if (e.detail.act === 'play')  togglePlay();
+    if (e.detail.act === 'clear') clearPattern();
   });
   g.bpmInput.addEventListener('input', () => {
     const v = clampBpm(Number(g.bpmInput.value));

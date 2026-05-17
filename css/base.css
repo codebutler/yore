@@ -314,9 +314,14 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
   flex: 0 0 auto;
   min-width: 0;
 }
-.cb-toolbar-btn:hover:not(:disabled) { background: rgb(var(--c-accent) / 0.12); }
-.cb-toolbar-btn:active:not(:disabled) { background: rgb(var(--c-accent) / 0.2); }
-.cb-toolbar-btn:disabled { opacity: 0.4; cursor: default; }
+.cb-toolbar-btn:hover:not(:disabled):not([disabled]) { background: rgb(var(--c-accent) / 0.12); }
+.cb-toolbar-btn:active:not(:disabled):not([disabled]) { background: rgb(var(--c-accent) / 0.2); }
+/* `:disabled` only matches real form elements; `[disabled]` covers custom
+   elements like <cb-tool-button>. Pointer-events:none keeps clicks from
+   reaching the host (the JS handler short-circuits, but this matches the
+   visual affordance). */
+.cb-toolbar-btn:disabled,
+.cb-toolbar-btn[disabled] { opacity: 0.4; cursor: default; pointer-events: none; }
 .cb-toolbar-btn--icon {
   width: 24px;
   height: 22px;
@@ -324,11 +329,25 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
   border-color: transparent;
   background: transparent;
 }
-.cb-toolbar-btn--icon:hover:not(:disabled) {
+.cb-toolbar-btn--icon:hover:not(:disabled):not([disabled]) {
   border-color: rgb(var(--c-accent) / 0.55);
   color: rgb(var(--c-accent) / 1);
 }
 .cb-toolbar-btn--icon .px-icon { width: 14px; height: 14px; }
+
+/* <cb-menu-button> — toolbar button that opens a popup menu. Auto-appends
+   a ▾ caret unless `no-caret` is set. Light-DOM <cb-menu-item> and
+   <cb-menu-separator> children describe the menu and are not rendered
+   themselves. */
+cb-menu-button:not([no-caret])::after {
+  content: '▾';
+  margin-left: 4px;
+  font-size: 11px;
+  line-height: 1;
+  opacity: 0.7;
+}
+cb-menu-button > cb-menu-item,
+cb-menu-button > cb-menu-separator { display: none; }
 
 /* Flex spacer. `<div class="spacer">` (or any element) pushes following
    siblings to the end of a flex container. Replaces every per-app

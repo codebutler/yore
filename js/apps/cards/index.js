@@ -109,14 +109,12 @@ async function buildWindow() {
 // ─────────────────────────────────────────────────────────────────────
 
 function wireToolbar(entry) {
-  entry.els.toolbar.addEventListener('click', (e) => {
-    const b = e.target.closest('button.cards-btn');
-    if (!b) return;
-    const action = b.dataset.action;
-    if (action === 'prev')   navigate(entry, -1);
-    else if (action === 'next')   navigate(entry, +1);
-    else if (action === 'add')    addCard(entry);
-    else if (action === 'delete') deleteCard(entry);
+  entry.els.toolbar.addEventListener('toolbar-action', (e) => {
+    const act = e.detail.act;
+    if (act === 'prev')   navigate(entry, -1);
+    else if (act === 'next')   navigate(entry, +1);
+    else if (act === 'add')    addCard(entry);
+    else if (act === 'delete') deleteCard(entry);
   });
 
   entry.els.jumpInput.addEventListener('input', () => {

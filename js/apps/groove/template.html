@@ -1,14 +1,14 @@
 <template id="tpl-groove">
   <div class="groove-body">
     <cb-toolbar class="groove-toolbar">
-      <button class="cb-toolbar-btn groove-play" data-act="play" title="Play/Stop">
+      <cb-tool-button act="play" class="groove-play" title="Play/Stop">
         <span class="groove-play-icon">▶</span>
-      </button>
+      </cb-tool-button>
       <label class="groove-bpm" title="Beats per minute">
         <span>BPM</span>
         <input type="number" min="40" max="240" step="1" value="120">
       </label>
-      <button class="cb-toolbar-btn" data-act="clear" title="Clear all steps">CLEAR</button>
+      <cb-tool-button act="clear" title="Clear all steps">CLEAR</cb-tool-button>
       <div class="spacer"></div>
       <div class="groove-step-readout" aria-live="off">1/16</div>
     </cb-toolbar>

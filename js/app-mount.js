@@ -53,6 +53,7 @@
 // .setKeyHandler(...) or to query for inner elements.
 
 import './components/cb-window.js';
+import './components/cb-toolbar.js';
 import { CELL } from './state.js';
 import { isMobile } from './mobile.js';
 import { maximizeWindow } from './window-actions.js';

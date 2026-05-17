@@ -82,10 +82,10 @@ async function makeBrowserInstance(initialUrl) {
 
   const frame      = win.querySelector('.browser-frame');
   const urlInput   = win.querySelector('.browser-url');
-  const backBtn    = win.querySelector('.browser-nav[data-action="back"]');
-  const forwardBtn = win.querySelector('.browser-nav[data-action="forward"]');
-  const reloadBtn  = win.querySelector('.browser-nav[data-action="reload"]');
-  const goBtn      = win.querySelector('.browser-nav[data-action="go"]');
+  const backBtn    = win.querySelector('cb-tool-button[act="back"]');
+  const forwardBtn = win.querySelector('cb-tool-button[act="forward"]');
+  const reloadBtn  = win.querySelector('cb-tool-button[act="reload"]');
+  const goBtn      = win.querySelector('cb-tool-button[act="go"]');
   const form       = win.querySelector('.browser-url-form');
 
   const back = [];
@@ -105,8 +105,10 @@ async function makeBrowserInstance(initialUrl) {
   }
 
   function updateNavButtons() {
-    backBtn.disabled    = back.length === 0;
-    forwardBtn.disabled = forward.length === 0;
+    // cb-tool-button isn't a form element, so .disabled doesn't reflect
+    // to the attribute or trigger :disabled styling. Use the attribute.
+    backBtn.toggleAttribute('disabled', back.length === 0);
+    forwardBtn.toggleAttribute('disabled', forward.length === 0);
   }
 
   async function load(url) {
@@ -225,10 +227,14 @@ async function makeBrowserInstance(initialUrl) {
     updateNavButtons();
   });
 
-  backBtn.addEventListener('click', goBack);
-  forwardBtn.addEventListener('click', goForward);
-  reloadBtn.addEventListener('click', () => { if (current) load(current.url); });
-  goBtn.addEventListener('click', (e) => { e.preventDefault(); submit(); });
+  win.querySelector('.browser-toolbar').addEventListener('toolbar-action', (e) => {
+    switch (e.detail.act) {
+      case 'back':    goBack(); break;
+      case 'forward': goForward(); break;
+      case 'reload':  if (current) load(current.url); break;
+      case 'go':      submit(); break;
+    }
+  });
   form.addEventListener('submit', (e) => { e.preventDefault(); submit(); });
 
   updateNavButtons();

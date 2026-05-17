@@ -1,11 +1,10 @@
 <template id="tpl-cam">
   <div class="cam-body">
     <cb-toolbar class="cam-toolbar">
-      <button class="cb-toolbar-btn cam-filter" data-act="open-filter" title="Filter">
+      <cb-menu-button class="cam-filter" title="Filter">
         <span class="cam-filter-label">ASCII</span>
-        <span class="cam-filter-caret">▾</span>
-      </button>
-      <button class="cb-toolbar-btn" data-act="snapshot" title="Save snapshot to Desktop">SNAP</button>
+      </cb-menu-button>
+      <cb-tool-button act="snapshot" title="Save snapshot to Desktop">SNAP</cb-tool-button>
       <div class="spacer"></div>
       <label class="cam-density" title="Detail">
         <span>DETAIL</span>

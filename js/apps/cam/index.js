@@ -16,7 +16,6 @@ import { loadTemplate } from '../../template-loader.js';
 import { write as vfsWrite, stat as vfsStat } from '../../vfs/index.js';
 import { FILTERS, applyNoBg } from './filters.js';
 import * as seg from './segmenter.js';
-import { openMenu, closeAllMenus } from '../../menu.js';
 
 const SNAP_DIR = '/Home/Desktop';
 const FRAME_INTERVAL_MS = 1000 / 18;
@@ -83,12 +82,26 @@ async function build() {
   const samplerCanvas = document.createElement('canvas');
   cam.sampler = { canvas: samplerCanvas, ctx: samplerCanvas.getContext('2d', { willReadFrequently: true }) };
 
-  win.querySelector('.cam-toolbar').addEventListener('click', (e) => {
-    const b = e.target.closest('.cam-btn');
-    if (!b) return;
-    if (b.dataset.act === 'open-filter') openFilterMenu();
-    if (b.dataset.act === 'snapshot') snapshot();
+  win.querySelector('.cam-toolbar').addEventListener('toolbar-action', (e) => {
+    if (e.detail.act === 'snapshot') snapshot();
   });
+
+  cam.filterBtn.items = () => {
+    const items = FILTERS.map((f, i) => ({
+      label: f.label,
+      indicator: 'radio',
+      current: i === cam.filterIdx,
+      action: () => selectFilter(i),
+    }));
+    items.push({ separator: true });
+    items.push({
+      label: 'NO BG',
+      indicator: 'check',
+      current: cam.noBg,
+      action: () => toggleNoBg(),
+    });
+    return items;
+  };
 
   const range = win.querySelector('.cam-density input[type="range"]');
   range.addEventListener('input', () => {
@@ -215,34 +228,6 @@ function selectFilter(idx) {
   // Force an immediate redraw so the user sees the change before the
   // next tick.
   if (cam.stream && cam.video.videoWidth) tick();
-}
-
-function openFilterMenu() {
-  const btn = cam.filterBtn;
-  if (!btn) return;
-  // Toggle: a second click on the trigger closes the open menu.
-  if (btn.getAttribute('aria-expanded') === 'true') { closeAllMenus(); return; }
-  const r = btn.getBoundingClientRect();
-  btn.setAttribute('aria-expanded', 'true');
-  const items = FILTERS.map((f, i) => ({
-    label: f.label,
-    indicator: 'radio',
-    current: i === cam.filterIdx,
-    action: () => selectFilter(i),
-  }));
-  items.push({ separator: true });
-  items.push({
-    label: 'NO BG',
-    indicator: 'check',
-    current: cam.noBg,
-    action: () => toggleNoBg(),
-  });
-  openMenu({
-    x: r.left,
-    y: r.bottom,
-    items,
-    onClose: () => btn.removeAttribute('aria-expanded'),
-  });
 }
 
 function toggleNoBg() {

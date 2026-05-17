@@ -4,6 +4,7 @@ document.adoptedStyleSheets.push(styles);
 import { mountApp } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
+import { launchApp } from '../../app-registry.js';
 import { on as busOn } from '../../bus.js';
 import { moveToTrash, pathFor } from '../../vfs/index.js';
 import {
@@ -35,27 +36,11 @@ export function isVisible() {
 export async function show() {
   await loadIdentity();
   if (!mainWin) await buildWindow();
-  ensureTray({ onClick: toggleFromTray });
+  ensureTray({ onClick: () => launchApp('mail') });
   showWindowGroup(mainWin);
   await refreshList();
   await refreshUnread();
   startNet().catch(e => console.error('[mail] net start:', e));
-}
-
-async function toggleFromTray() {
-  if (!mainWin) { await show(); return; }
-  const { minimizeWindow, restoreWindow } = await import('../../window-actions.js');
-  const minimized = mainWin.classList.contains('minimized');
-  const closed = !!mainWin.dataset.closed;
-  const active = mainWin.classList.contains('active');
-  if (closed || minimized) {
-    if (closed) await show();
-    else restoreWindow(mainWin);
-  } else if (active) {
-    minimizeWindow(mainWin);
-  } else {
-    showWindowGroup(mainWin);
-  }
 }
 
 export function hide() {

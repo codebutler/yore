@@ -187,19 +187,15 @@ export const APPS = {
     //   }],
     module: () => import('./apps/cards/index.js'),
   },
-  'task-manager': {
-    label: 'Task Manager',
+  monitor: {
+    // Combined Task Manager + Bus Monitor + Registry Editor. Three tabs:
+    // Processes (Quit / Kill), Bus (event log + property browser),
+    // Registry (localStorage editor).
+    label: 'Monitor',
     kind: 'app',
     category: 'tool',
     icon: 'px-list-box',
-    module: () => import('./apps/task-manager/index.js'),
-  },
-  'bus-monitor': {
-    label: 'Bus Monitor',
-    kind: 'app',
-    category: 'tool',
-    icon: 'px-radio',
-    module: () => import('./apps/bus-monitor/index.js'),
+    module: () => import('./apps/monitor/index.js'),
   },
   'settings-screensaver': {
     label: 'Screen Saver',
@@ -214,13 +210,6 @@ export const APPS = {
     category: 'setting',
     icon: 'px-pc-case',
     module: () => import('./apps/settings-sharing/index.js'),
-  },
-  registry: {
-    label: 'Registry Editor',
-    kind: 'app',
-    category: 'setting',
-    icon: 'px-pc-case',
-    module: () => import('./apps/registry/index.js'),
   },
   filer: {
     // Registry label + icon present as "PC" (entry point to browse

@@ -14,7 +14,7 @@ import {
   mkAlias as vfsMkAlias,
   subscribe as vfsSubscribe,
 } from '../vfs/index.js';
-import { APPS, loadAppModule } from '../app-registry.js';
+import { APPS, loadAppModule, launchApp } from '../app-registry.js';
 import { openEntry } from '../file-opener.js';
 import { paintGlyph, glyphForEntry, glyphForApp } from '../icon-glyph.js';
 import { openContextMenu } from '../context-menu.js';

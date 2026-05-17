@@ -1,0 +1,836 @@
+// Monitor — the consolidated successor to Task Manager + Bus Monitor +
+// Registry Editor. Three tabs in a single window:
+//
+//   Processes — every running app + service, with Quit (cooperative) and
+//               Kill (forceful) buttons. List is derived from the
+//               registry's process records (TOPIC_PROCESSES_CHANGED) +
+//               active services (TOPIC_SERVICES_CHANGED), not from a
+//               polling tick.
+//   Bus       — D-Bus's dbus-monitor for our in-process bus. Live event
+//               log + property browser.
+//   Registry  — localStorage browser/editor.
+//
+// All resources (intervals, listeners, bus subs, observers) are acquired
+// through the proc.* helpers so killApp('monitor') tears them down even
+// when the cooperative quit() never runs. Tab controllers (mount/unmount)
+// gate work to the active tab so background tabs don't churn.
+
+import styles from './style.css' with { type: 'css' };
+document.adoptedStyleSheets.push(styles);
+
+import { mountApp } from '../../app-mount.js';
+import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
+import {
+  listRunningProcesses,
+  listActiveServices,
+  quitApp,
+  killApp,
+  getProc,
+  TOPIC_PROCESSES_CHANGED,
+  TOPIC_SERVICES_CHANGED,
+} from '../../app-registry.js';
+import { onAny, snapshotProperties, debug as busDebug } from '../../bus.js';
+
+const TITLE = 'Monitor';
+const APP_ID = 'monitor';
+const proc = getProc(APP_ID);
+
+let win = null;
+let mountPromise = null;
+let activeTab = 'processes';
+let tabBody = null;
+let tabButtons = null;
+let tabController = null;   // { unmount() } for the live tab
+
+function findWin() {
+  return document.querySelector(`cb-window[title="${TITLE}"]`);
+}
+
+export function isVisible() {
+  const w = win || findWin();
+  return !!(w && !w.classList.contains('minimized') && !w.dataset.closed);
+}
+
+export async function show() {
+  if (!mountPromise) mountPromise = init();
+  await mountPromise;
+  showWindowGroup(win);
+  switchTab(activeTab);
+}
+
+export function hide() {
+  if (win) hideWindowGroup(win);
+  if (tabController) { tabController.unmount(); tabController = null; }
+}
+
+// Cooperative quit. The registry's proc.* tracking means kill catches
+// everything anyway; this just hides the window and lets the auto-evict
+// path drop the record.
+export function quit() {
+  if (tabController) { tabController.unmount(); tabController = null; }
+  if (win) hideWindowGroup(win);
+}
+
+async function init() {
+  win = await mountApp({
+    app: APP_ID,
+    title: TITLE,
+    minimized: true,
+    minWidth: 560,
+    minHeight: 360,
+    body: buildBody,
+  });
+  if (!win.style.width)  win.style.width  = '720px';
+  if (!win.style.height) win.style.height = '480px';
+}
+
+function buildBody() {
+  const root = document.createElement('div');
+  root.className = 'mon-body';
+
+  // Tab bar.
+  const tabs = document.createElement('div');
+  tabs.className = 'mon-tabs';
+  tabButtons = {};
+  for (const [id, label] of [
+    ['processes', 'Processes'],
+    ['bus',       'Bus'],
+    ['registry',  'Registry'],
+  ]) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'mon-tab';
+    b.dataset.tab = id;
+    b.textContent = label;
+    b.addEventListener('click', () => switchTab(id));
+    tabs.appendChild(b);
+    tabButtons[id] = b;
+  }
+  root.appendChild(tabs);
+
+  // Tab body — the active controller owns this element's children.
+  tabBody = document.createElement('div');
+  tabBody.className = 'mon-tab-body';
+  root.appendChild(tabBody);
+
+  return root;
+}
+
+function switchTab(id) {
+  activeTab = id;
+  if (!tabBody || !tabButtons) return;
+  for (const [tid, btn] of Object.entries(tabButtons)) {
+    btn.classList.toggle('is-active', tid === id);
+  }
+  if (tabController) { tabController.unmount(); tabController = null; }
+  while (tabBody.firstChild) tabBody.removeChild(tabBody.firstChild);
+  if (id === 'processes') tabController = mountProcessesTab(tabBody);
+  else if (id === 'bus')  tabController = mountBusTab(tabBody);
+  else if (id === 'registry') tabController = mountRegistryTab(tabBody);
+}
+
+function el(tag, className, text) {
+  const e = document.createElement(tag);
+  if (className) e.className = className;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+// ── Processes tab ─────────────────────────────────────────────────────
+
+function mountProcessesTab(host) {
+  const body = el('div', 'mon-proc-body');
+
+  const scroll = el('div', 'mon-scroll');
+  const table = el('table', 'mon-table');
+  const thead = el('thead');
+  const headRow = el('tr');
+  headRow.appendChild(el('th', 'mon-col-app', 'App'));
+  headRow.appendChild(el('th', 'mon-col-num', 'Windows'));
+  headRow.appendChild(el('th', 'mon-col-num', 'Tray'));
+  headRow.appendChild(el('th', 'mon-col-action', 'Actions'));
+  thead.appendChild(headRow);
+  table.appendChild(thead);
+  const rowsEl = el('tbody', 'mon-rows');
+  table.appendChild(rowsEl);
+  scroll.appendChild(table);
+  const emptyEl = el('div', 'mon-empty', 'Nothing running.');
+  scroll.appendChild(emptyEl);
+  body.appendChild(scroll);
+
+  const footer = el('div', 'mon-footer');
+  body.appendChild(footer);
+
+  host.appendChild(body);
+
+  function render() {
+    const apps = listRunningProcesses();
+    const services = listActiveServices();
+    while (rowsEl.firstChild) rowsEl.removeChild(rowsEl.firstChild);
+    for (const app of apps)     rowsEl.appendChild(buildProcRow(app));
+    for (const svc of services) rowsEl.appendChild(buildServiceRow(svc));
+    const total = apps.length + services.length;
+    body.dataset.empty = total === 0 ? '1' : '0';
+    const appStr = `${apps.length} process${apps.length === 1 ? '' : 'es'}`;
+    const svcStr = services.length ? `, ${services.length} service${services.length === 1 ? '' : 's'}` : '';
+    footer.textContent = `${appStr}${svcStr} running.`;
+  }
+
+  // Live updates via the bus. Belt-and-braces 1s tick handles state that
+  // doesn't emit (e.g. a window getting closed by a non-bus path).
+  const unsubProc = proc.onBus(TOPIC_PROCESSES_CHANGED, render);
+  const unsubSvc  = proc.onBus(TOPIC_SERVICES_CHANGED, render);
+  const tick = proc.setInterval(render, 1000);
+  render();
+
+  return {
+    unmount() {
+      try { unsubProc(); } catch {}
+      try { unsubSvc();  } catch {}
+      proc.clearInterval(tick);
+      while (host.firstChild) host.removeChild(host.firstChild);
+    },
+  };
+}
+
+function buildProcRow(app) {
+  const tr = el('tr');
+  tr.dataset.id = app.id;
+  if (app.isVisual) tr.dataset.kind = 'visual';
+
+  const labelTd = el('td', 'mon-cell-app');
+  if (app.icon) labelTd.appendChild(el('span', 'mon-icon px-icon ' + app.icon));
+  labelTd.appendChild(document.createTextNode(app.label));
+  if (app.isVisual) labelTd.appendChild(el('span', 'mon-kind-tag', app.kind));
+  tr.appendChild(labelTd);
+
+  tr.appendChild(el('td', 'mon-cell-num', app.isVisual ? '—' : String(app.windowCount)));
+  tr.appendChild(el('td', 'mon-cell-num', app.isVisual ? '—' : (app.hasTray ? 'yes' : '—')));
+
+  const actTd = el('td', 'mon-cell-action');
+  actTd.appendChild(makeActionBtn('Quit', 'mon-btn-quit', () => quitApp(app.id)));
+  actTd.appendChild(makeActionBtn('Kill', 'mon-btn-kill', () => killApp(app.id)));
+  tr.appendChild(actTd);
+
+  return tr;
+}
+
+function buildServiceRow(svc) {
+  const tr = el('tr');
+  tr.dataset.id = 'service:' + svc.id;
+  tr.dataset.kind = 'service';
+
+  const labelTd = el('td', 'mon-cell-app');
+  labelTd.appendChild(document.createTextNode(svc.label));
+  labelTd.appendChild(el('span', 'mon-kind-tag', 'service'));
+  tr.appendChild(labelTd);
+
+  tr.appendChild(el('td', 'mon-cell-num', '—'));
+  tr.appendChild(el('td', 'mon-cell-num', '—'));
+
+  const actTd = el('td', 'mon-cell-action');
+  if (typeof svc.quit === 'function') {
+    actTd.appendChild(makeActionBtn('Stop', 'mon-btn-quit', () => {
+      try { svc.quit(); }
+      catch (e) { console.error('[monitor] service quit threw:', svc.id, e); }
+    }));
+  }
+  tr.appendChild(actTd);
+  return tr;
+}
+
+function makeActionBtn(label, cls, onClick) {
+  const b = el('button', 'mon-btn ' + cls, label);
+  b.type = 'button';
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+// ── Bus tab ───────────────────────────────────────────────────────────
+
+const LOG_CAP = 500;
+
+function mountBusTab(host) {
+  const body = el('div', 'mon-bus-body');
+
+  const toolbar = el('div', 'mon-bus-toolbar');
+  const pauseBtn = el('button', 'mon-btn', 'Pause');
+  pauseBtn.type = 'button';
+  toolbar.appendChild(pauseBtn);
+  const clearBtn = el('button', 'mon-btn', 'Clear');
+  clearBtn.type = 'button';
+  toolbar.appendChild(clearBtn);
+  const filter = document.createElement('input');
+  filter.type = 'text';
+  filter.className = 'mon-bus-filter';
+  filter.placeholder = 'filter topic…';
+  filter.spellcheck = false;
+  toolbar.appendChild(filter);
+  const counts = el('div', 'mon-bus-counts');
+  toolbar.appendChild(counts);
+  body.appendChild(toolbar);
+
+  const panes = el('div', 'mon-bus-panes');
+  const logPane = el('div', 'mon-bus-pane mon-bus-pane-log');
+  logPane.appendChild(el('div', 'mon-bus-pane-header', 'Events'));
+  const logList = el('div', 'mon-bus-log');
+  logPane.appendChild(logList);
+  panes.appendChild(logPane);
+  const propsPane = el('div', 'mon-bus-pane mon-bus-pane-props');
+  propsPane.appendChild(el('div', 'mon-bus-pane-header', 'Properties'));
+  const propsList = el('div', 'mon-bus-props');
+  propsPane.appendChild(propsList);
+  panes.appendChild(propsPane);
+  body.appendChild(panes);
+  host.appendChild(body);
+
+  // Tab-local state. The log is appended-to incrementally instead of
+  // rebuilt on every event — otherwise high-traffic topics like
+  // cb.windows.changed (fires on every focus / minimize / class flip)
+  // blow away the user's click-to-expand on existing rows. Full
+  // rebuilds only happen on filter change or Clear.
+  const log = [];
+  let paused = false;
+  let filterText = '';
+  let propsScheduled = false;
+  let countsScheduled = false;
+  let propsDirty = true;
+
+  pauseBtn.addEventListener('click', () => {
+    paused = !paused;
+    pauseBtn.textContent = paused ? 'Resume' : 'Pause';
+    pauseBtn.classList.toggle('is-active', paused);
+  });
+  clearBtn.addEventListener('click', () => {
+    log.length = 0;
+    rebuildLog();
+    scheduleCounts();
+  });
+  filter.addEventListener('input', () => {
+    filterText = filter.value.trim().toLowerCase();
+    rebuildLog();
+    scheduleCounts();
+  });
+
+  function rowMatchesFilter(evt) {
+    return !filterText || evt.topic.toLowerCase().includes(filterText);
+  }
+
+  // Full rebuild — only called on filter change or Clear. Loses any
+  // expanded rows, which is the right tradeoff for those explicit
+  // user actions.
+  function rebuildLog() {
+    const atBottom = logList.scrollHeight - logList.scrollTop - logList.clientHeight < 24;
+    while (logList.firstChild) logList.removeChild(logList.firstChild);
+    for (const evt of log) {
+      if (rowMatchesFilter(evt)) logList.appendChild(buildLogRow(evt));
+    }
+    if (atBottom) logList.scrollTop = logList.scrollHeight;
+  }
+
+  // Incremental append for a single new event. Preserves expanded state
+  // on all existing rows. Trims the DOM from the top when we overflow
+  // the cap so the log doesn't grow unbounded.
+  function appendLogRow(evt) {
+    if (!rowMatchesFilter(evt)) return;
+    const atBottom = logList.scrollHeight - logList.scrollTop - logList.clientHeight < 24;
+    logList.appendChild(buildLogRow(evt));
+    // Trim oldest visible rows to keep DOM size proportional to log cap.
+    while (logList.childElementCount > LOG_CAP) {
+      logList.removeChild(logList.firstChild);
+    }
+    if (atBottom) logList.scrollTop = logList.scrollHeight;
+  }
+
+  function scheduleProps() {
+    if (propsScheduled) return;
+    propsScheduled = true;
+    proc.rAF(() => {
+      propsScheduled = false;
+      if (propsDirty) { renderProps(); propsDirty = false; }
+    });
+  }
+
+  function scheduleCounts() {
+    if (countsScheduled) return;
+    countsScheduled = true;
+    proc.rAF(() => {
+      countsScheduled = false;
+      renderCounts();
+    });
+  }
+
+  function renderProps() {
+    const snap = snapshotProperties();
+    const topics = Object.keys(snap).sort();
+    // Track existing rows by topic so we can update values in place
+    // without losing expanded state. Detail panes refresh on next click.
+    const existing = new Map();
+    for (const row of propsList.children) {
+      if (row.dataset.topic) existing.set(row.dataset.topic, row);
+    }
+    if (topics.length === 0) {
+      while (propsList.firstChild) propsList.removeChild(propsList.firstChild);
+      propsList.appendChild(el('div', 'mon-bus-prop-empty', '(no properties registered)'));
+      return;
+    }
+    // Remove the empty placeholder if present.
+    const empty = propsList.querySelector('.mon-bus-prop-empty');
+    if (empty) empty.remove();
+    // Add or update rows, in sorted order. Track which we touched so
+    // stale topics (rare — properties don't deregister) can be removed.
+    let cursor = 0;
+    const touched = new Set();
+    for (const topic of topics) {
+      touched.add(topic);
+      let row = existing.get(topic);
+      if (!row) {
+        row = buildPropRow(topic, snap[topic]);
+        // Insert at the cursor position so the list stays sorted.
+        const ref = propsList.children[cursor] || null;
+        propsList.insertBefore(row, ref);
+      } else {
+        // Update the value text in place; leave detail pane alone.
+        const valEl = row.querySelector('.mon-bus-prop-value');
+        if (valEl) valEl.textContent = previewPayload(snap[topic]);
+      }
+      cursor++;
+    }
+    for (const [topic, row] of existing) {
+      if (!touched.has(topic)) row.remove();
+    }
+  }
+
+  function renderCounts() {
+    const d = busDebug();
+    const visible = filterText
+      ? log.filter((e) => e.topic.toLowerCase().includes(filterText)).length
+      : log.length;
+    counts.textContent = `${visible}/${log.length} events · ${d.signals.length} signals · ${d.properties.length} properties`;
+  }
+
+  const unsubAny = onAny((topic, payload, kind) => {
+    if (paused) return;
+    const evt = { ts: performance.now(), topic, payload, kind };
+    log.push(evt);
+    if (log.length > LOG_CAP) log.shift();
+    appendLogRow(evt);
+    if (kind === 'property') { propsDirty = true; scheduleProps(); }
+    scheduleCounts();
+  });
+  // onAny is its own surface (not bus.on), so register the disposer as
+  // a teardown so kill can call it.
+  const disposeTeardown = proc.registerTeardown(() => { try { unsubAny(); } catch {} });
+
+  // Initial paint — log is empty on first mount, but properties already
+  // have current values and counts need their initial numbers.
+  renderProps();
+  propsDirty = false;
+  renderCounts();
+
+  return {
+    unmount() {
+      try { unsubAny(); } catch {}
+      disposeTeardown();
+      while (host.firstChild) host.removeChild(host.firstChild);
+    },
+  };
+}
+
+function buildLogRow(evt) {
+  const row = el('div', 'mon-bus-row mon-bus-row-' + evt.kind);
+  row.appendChild(el('span', 'mon-bus-ts', formatTs(evt.ts)));
+  row.appendChild(el('span', 'mon-bus-kind', evt.kind === 'property' ? 'prop' : 'sig '));
+  row.appendChild(el('span', 'mon-bus-topic', evt.topic));
+  row.appendChild(el('span', 'mon-bus-preview', previewPayload(evt.payload)));
+  row.addEventListener('click', () => {
+    const wasOpen = row.classList.toggle('is-open');
+    let detail = row.querySelector('.mon-bus-detail');
+    if (wasOpen && !detail) {
+      detail = el('pre', 'mon-bus-detail', formatPayload(evt.payload));
+      row.appendChild(detail);
+    }
+  });
+  return row;
+}
+
+function buildPropRow(topic, value) {
+  const row = el('div', 'mon-bus-prop-row');
+  row.dataset.topic = topic;
+  row.appendChild(el('div', 'mon-bus-prop-topic', topic));
+  row.appendChild(el('div', 'mon-bus-prop-value', previewPayload(value)));
+  row.addEventListener('click', () => {
+    const wasOpen = row.classList.toggle('is-open');
+    let detail = row.querySelector('.mon-bus-prop-detail');
+    if (wasOpen && !detail) {
+      detail = el('pre', 'mon-bus-prop-detail', formatPayload(value));
+      row.appendChild(detail);
+    } else if (!wasOpen && detail) {
+      detail.remove();
+    }
+  });
+  return row;
+}
+
+function formatTs(ms) {
+  return (Math.floor(ms) / 1000).toFixed(2).padStart(8, ' ');
+}
+
+function previewPayload(payload) {
+  if (payload === undefined) return '';
+  if (payload === null) return 'null';
+  if (typeof payload === 'string') return JSON.stringify(payload);
+  if (typeof payload === 'number' || typeof payload === 'boolean') return String(payload);
+  if (payload instanceof HTMLElement) {
+    const tag = payload.tagName.toLowerCase();
+    const id = payload.getAttribute('app') || payload.getAttribute('title') || '';
+    return `<${tag}${id ? ' ' + id : ''}>`;
+  }
+  try {
+    const s = JSON.stringify(payload);
+    return s && s.length > 120 ? s.slice(0, 117) + '…' : s;
+  } catch { return '[unserializable]'; }
+}
+
+function formatPayload(payload) {
+  if (payload === undefined) return '(no payload)';
+  if (payload instanceof HTMLElement) return payload.outerHTML.slice(0, 400);
+  try { return JSON.stringify(payload, null, 2); }
+  catch { return String(payload); }
+}
+
+// ── Registry tab ──────────────────────────────────────────────────────
+
+const REG_LARGE_THRESHOLD = 50 * 1024;
+
+function mountRegistryTab(host) {
+  // Tab-local state, re-created per mount so switching tabs resets the
+  // selection (which is fine for an inspector).
+  const state = {
+    selectionKind: null,
+    selectionKey: null,
+    selectionPath: null,
+    expanded: new Set(),
+    editing: false,
+    tree: null,
+  };
+
+  const body = el('div', 'mon-reg-body');
+
+  const toolbar = el('div', 'mon-reg-toolbar');
+  for (const [action, label] of [['new', 'New Key'], ['delete', 'Delete'], ['refresh', 'Refresh']]) {
+    const b = el('button', 'mon-btn', label);
+    b.type = 'button';
+    b.dataset.action = action;
+    toolbar.appendChild(b);
+  }
+  const countEl = el('div', 'mon-reg-count');
+  toolbar.appendChild(countEl);
+  body.appendChild(toolbar);
+  const delBtn = toolbar.querySelector('[data-action="delete"]');
+
+  const panes = el('div', 'mon-reg-panes');
+  const treePane = el('div', 'mon-reg-tree');
+  panes.appendChild(treePane);
+  const detailPane = el('div', 'mon-reg-detail');
+  panes.appendChild(detailPane);
+  body.appendChild(panes);
+
+  host.appendChild(body);
+
+  function readKeys() {
+    const keys = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k != null) keys.push(k);
+    }
+    return keys.sort();
+  }
+  function pickSep(s) {
+    if (s.includes('.')) return '.';
+    if (s.includes(':')) return ':';
+    if (s.includes('/')) return '/';
+    return null;
+  }
+  function buildTree(items) {
+    const node = { branches: new Map(), leaves: [] };
+    const groups = new Map();
+    for (const it of items) {
+      const sep = pickSep(it.remainder);
+      if (!sep) { node.leaves.push(it.fullKey); continue; }
+      const idx = it.remainder.indexOf(sep);
+      const head = it.remainder.slice(0, idx);
+      const tail = it.remainder.slice(idx + 1);
+      if (!groups.has(head)) groups.set(head, []);
+      groups.get(head).push({ fullKey: it.fullKey, remainder: tail });
+    }
+    for (const name of [...groups.keys()].sort()) {
+      node.branches.set(name, buildTree(groups.get(name)));
+    }
+    node.leaves.sort();
+    return node;
+  }
+  function leafCount(node) {
+    let n = node.leaves.length;
+    for (const b of node.branches.values()) n += leafCount(b);
+    return n;
+  }
+  function leavesUnder(root, branchPath) {
+    const out = [];
+    if (!branchPath) { collectLeaves(root, out); return out.sort(); }
+    const segs = branchPath.split('|');
+    let cur = root;
+    for (const s of segs) { cur = cur?.branches.get(s); if (!cur) return []; }
+    collectLeaves(cur, out);
+    return out.sort();
+  }
+  function collectLeaves(node, out) {
+    for (const l of node.leaves) out.push(l);
+    for (const b of node.branches.values()) collectLeaves(b, out);
+  }
+
+  function renderTree() {
+    while (treePane.firstChild) treePane.removeChild(treePane.firstChild);
+    const keys = readKeys();
+    state.tree = buildTree(keys.map(k => ({ fullKey: k, remainder: k })));
+    countEl.textContent = `${keys.length} key${keys.length === 1 ? '' : 's'}`;
+    renderNode(treePane, state.tree, '', 0);
+    delBtn.disabled = state.selectionKind !== 'leaf';
+  }
+
+  function renderNode(container, node, pathId, depth) {
+    for (const [name, child] of node.branches) {
+      const childPath = pathId ? `${pathId}|${name}` : name;
+      const row = el('div', 'mon-reg-row is-branch');
+      row.style.paddingLeft = `${4 + depth * 12}px`;
+      const isOpen = state.expanded.has(childPath);
+      const twist = el('span', 'mon-reg-twist', isOpen ? '▾' : '▸');
+      row.appendChild(twist);
+      row.appendChild(el('span', 'mon-reg-label', name));
+      row.appendChild(el('span', 'mon-reg-branch-count', `(${leafCount(child)})`));
+      if (state.selectionKind === 'branch' && state.selectionPath === childPath) {
+        row.classList.add('selected');
+      }
+      row.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (e.target === twist) {
+          toggleExpanded(childPath);
+        } else {
+          selectBranch(childPath);
+          if (!state.expanded.has(childPath)) toggleExpanded(childPath);
+        }
+      });
+      container.appendChild(row);
+      if (isOpen) {
+        const kids = el('div', 'mon-reg-children');
+        container.appendChild(kids);
+        renderNode(kids, child, childPath, depth + 1);
+      }
+    }
+    for (const leafKey of node.leaves) {
+      const row = el('div', 'mon-reg-row is-leaf');
+      row.style.paddingLeft = `${4 + depth * 12 + 14}px`;
+      const label = el('span', 'mon-reg-label', displayLeafLabel(leafKey, pathId));
+      label.title = leafKey;
+      row.appendChild(label);
+      if (state.selectionKind === 'leaf' && state.selectionKey === leafKey) {
+        row.classList.add('selected');
+      }
+      row.addEventListener('click', (e) => {
+        e.stopPropagation();
+        selectLeaf(leafKey);
+      });
+      container.appendChild(row);
+    }
+  }
+
+  function displayLeafLabel(fullKey, branchPathId) {
+    if (!branchPathId) return fullKey;
+    const segs = branchPathId.split('|');
+    let s = fullKey;
+    for (const seg of segs) {
+      const idx = s.indexOf(seg);
+      if (idx !== 0) break;
+      s = s.slice(seg.length);
+      if (s[0] === '.' || s[0] === ':' || s[0] === '/') s = s.slice(1);
+    }
+    return s || fullKey;
+  }
+
+  function toggleExpanded(path) {
+    if (state.expanded.has(path)) state.expanded.delete(path);
+    else state.expanded.add(path);
+    renderTree();
+  }
+  function selectLeaf(key) {
+    state.selectionKind = 'leaf';
+    state.selectionKey = key;
+    state.selectionPath = null;
+    state.editing = false;
+    renderTree();
+    renderDetail();
+  }
+  function selectBranch(path) {
+    state.selectionKind = 'branch';
+    state.selectionPath = path;
+    state.selectionKey = null;
+    state.editing = false;
+    renderTree();
+    renderDetail();
+  }
+
+  function tryParseJson(s) {
+    if (typeof s !== 'string') return undefined;
+    const t = s.trim();
+    if (!t) return undefined;
+    const first = t[0];
+    if (first !== '{' && first !== '[' && first !== '"' &&
+        !(t === 'true' || t === 'false' || t === 'null') &&
+        !/^-?\d/.test(t)) return undefined;
+    try { return JSON.parse(t); } catch { return undefined; }
+  }
+
+  function renderDetail() {
+    while (detailPane.firstChild) detailPane.removeChild(detailPane.firstChild);
+    if (state.selectionKind === 'branch') return renderBranchDetail();
+    if (state.selectionKind === 'leaf')   return renderLeafDetail();
+    detailPane.appendChild(el('div', 'mon-reg-empty', 'Select a key to view its value.'));
+  }
+  function renderBranchDetail() {
+    detailPane.appendChild(el('div', 'mon-reg-keypath', state.selectionPath.split('|').join(' › ')));
+    const leaves = leavesUnder(state.tree, state.selectionPath);
+    detailPane.appendChild(el('div', 'mon-reg-meta',
+      `${leaves.length} key${leaves.length === 1 ? '' : 's'} under this branch`));
+    const list = el('ul', 'mon-reg-branch-list');
+    for (const k of leaves) {
+      const li = el('li', null, k);
+      li.title = k;
+      li.addEventListener('click', () => selectLeaf(k));
+      list.appendChild(li);
+    }
+    detailPane.appendChild(list);
+  }
+  function renderLeafDetail() {
+    const key = state.selectionKey;
+    const raw = localStorage.getItem(key);
+    detailPane.appendChild(el('div', 'mon-reg-keypath', key));
+    if (raw == null) {
+      detailPane.appendChild(el('div', 'mon-reg-meta', '(key no longer exists)'));
+      return;
+    }
+    detailPane.appendChild(el('div', 'mon-reg-meta', `${raw.length.toLocaleString()} chars`));
+
+    if (state.editing) {
+      const ta = document.createElement('textarea');
+      ta.className = 'mon-reg-edit';
+      ta.value = raw;
+      ta.spellcheck = false;
+      detailPane.appendChild(ta);
+      const actions = el('div', 'mon-reg-actions');
+      const save = el('button', 'mon-btn', 'Save');
+      save.type = 'button';
+      save.addEventListener('click', () => {
+        try { localStorage.setItem(key, ta.value); }
+        catch (err) { window.alert(`Failed to save: ${err.message}`); return; }
+        state.editing = false;
+        refresh();
+      });
+      actions.appendChild(save);
+      const cancel = el('button', 'mon-btn', 'Cancel');
+      cancel.type = 'button';
+      cancel.addEventListener('click', () => { state.editing = false; renderDetail(); });
+      actions.appendChild(cancel);
+      detailPane.appendChild(actions);
+      proc.setTimeout(() => ta.focus(), 0);
+      return;
+    }
+
+    const pre = el('pre', 'mon-reg-value');
+    if (raw.length > REG_LARGE_THRESHOLD) {
+      pre.textContent = `(large value — ${raw.length.toLocaleString()} chars; click Edit to inspect)`;
+    } else {
+      const parsed = tryParseJson(raw);
+      pre.textContent = parsed !== undefined ? JSON.stringify(parsed, null, 2) : raw;
+    }
+    detailPane.appendChild(pre);
+    const actions = el('div', 'mon-reg-actions');
+    const edit = el('button', 'mon-btn', 'Edit');
+    edit.type = 'button';
+    edit.addEventListener('click', () => { state.editing = true; renderDetail(); });
+    actions.appendChild(edit);
+    detailPane.appendChild(actions);
+  }
+
+  function refresh() {
+    if (state.selectionKind === 'leaf' &&
+        localStorage.getItem(state.selectionKey) == null) {
+      state.selectionKind = null;
+      state.selectionKey = null;
+      state.editing = false;
+    }
+    renderTree();
+    renderDetail();
+  }
+
+  function onNewKey() {
+    const k = window.prompt('New key (full path):');
+    if (k == null) return;
+    const trimmed = k.trim();
+    if (!trimmed) return;
+    if (localStorage.getItem(trimmed) != null &&
+        !window.confirm(`Key "${trimmed}" already exists. Overwrite with empty value?`)) return;
+    try { localStorage.setItem(trimmed, ''); }
+    catch (err) { window.alert(`Failed to create key: ${err.message}`); return; }
+    expandAncestorsFor(trimmed);
+    selectLeaf(trimmed);
+    refresh();
+  }
+  function expandAncestorsFor(key) {
+    let remainder = key;
+    let pathId = '';
+    while (true) {
+      const sep = pickSep(remainder);
+      if (!sep) break;
+      const idx = remainder.indexOf(sep);
+      const head = remainder.slice(0, idx);
+      pathId = pathId ? `${pathId}|${head}` : head;
+      state.expanded.add(pathId);
+      remainder = remainder.slice(idx + 1);
+    }
+  }
+  function onDelete() {
+    if (state.selectionKind !== 'leaf') return;
+    const key = state.selectionKey;
+    if (!window.confirm(`Delete key "${key}"?\n\nThis cannot be undone.`)) return;
+    try { localStorage.removeItem(key); }
+    catch (err) { window.alert(`Failed to delete: ${err.message}`); return; }
+    state.selectionKind = null;
+    state.selectionKey = null;
+    state.editing = false;
+    refresh();
+  }
+
+  toolbar.addEventListener('click', (e) => {
+    const b = e.target.closest('.mon-btn');
+    if (!b) return;
+    switch (b.dataset.action) {
+      case 'new':     onNewKey(); break;
+      case 'delete':  onDelete(); break;
+      case 'refresh': refresh(); break;
+    }
+  });
+
+  const storageDispose = proc.addListener(window, 'storage', () => {
+    if (state.editing) { renderTree(); return; }
+    refresh();
+  });
+
+  refresh();
+
+  return {
+    unmount() {
+      try { storageDispose(); } catch {}
+      while (host.firstChild) host.removeChild(host.firstChild);
+    },
+  };
+}

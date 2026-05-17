@@ -19,20 +19,26 @@
 const SCRIPT_URL = 'vendor/doom/doom.js';
 const WAD_URL    = 'vendor/doom/doom1.wad';
 
-// Default chocolate-doom args:
+// Base chocolate-doom args. Netplay callers append
+//   -server -wss <stub-url>      (host / chocolate-doom server, UID=1)
+//   -connect 1 -wss <stub-url>   (client, connects to server UID=1)
+// via bootEngine({ extraArgs: [...] }). The -wss URL doesn't matter —
+// our polyfill in net.js intercepts WebSocket construction and routes
+// packets over Trystero — but chocolate-doom needs *some* string so
+// M_CheckParmWithArgs("-wss", 1) succeeds.
+//
 //   -iwad doom1.wad   : the shareware WAD we preload into emscripten's FS
 //   -window           : windowed mode (browser builds ignore -fullscreen
 //                       anyway, but spell it out for intent)
 //   -nogui            : skip the launcher dialog
 //   -nomusic          : until we wire an audio policy that's
 //                       deterministic for netplay
-//   -2                : 2x scaling factor → SDL window 640×400. Without
-//                       this, chocolate-doom asks SDL to pick a window
-//                       size based on detected screen dimensions; in
-//                       wasm that detection returns something arbitrary
-//                       and DOOM ends up rendering at a resolution that
-//                       doesn't match our canvas.
-const DEFAULT_ARGS = ['-iwad', 'doom1.wad', '-window', '-nogui', '-nomusic', '-2'];
+//   -2                : 2x scaling factor → SDL window 640×400 (combined
+//                       with aspect_ratio_correct=1 in default.cfg →
+//                       640×480 4:3). Without this, chocolate-doom asks
+//                       SDL to pick a window size from detected screen
+//                       dimensions; in wasm that returns junk.
+const BASE_ARGS = ['-iwad', 'doom1.wad', '-window', '-nogui', '-nomusic', '-2'];
 
 let engineHandle = null;        // resolved after first bootEngine()
 let bootPromise  = null;        // in-flight boot, dedup'd across callers
@@ -82,7 +88,7 @@ function suspendAudio(m) {
   }
 }
 
-export async function bootEngine({ canvas, stage } = {}) {
+export async function bootEngine({ canvas, stage, extraArgs = [] } = {}) {
   if (engineHandle) return engineHandle;
   if (bootPromise)  return bootPromise;
   if (!canvas) throw new Error('bootEngine: canvas is required');
@@ -118,9 +124,10 @@ export async function bootEngine({ canvas, stage } = {}) {
       setTimeout(() => reject(new Error('doom: wasm runtime never initialized')), 30_000);
     });
 
+    const args = [...BASE_ARGS, ...extraArgs];
     const Module = {
       canvas,
-      arguments: DEFAULT_ARGS,
+      arguments: args,
       // The emscripten glue is hardcoded to fetch `websockets-doom.wasm`
       // (its build-time output name). build.sh renames the artifact to
       // doom.wasm; this locateFile callback rewrites the path so the

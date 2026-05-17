@@ -1,12 +1,19 @@
-// DOOM — chocolate-doom (cloudflare/doom-wasm) running in a cb-window,
-// with a Trystero-based lobby strip for peer discovery and (eventually)
-// lockstep deathmatch. This module owns the window lifecycle; the engine
-// wrapper (./engine.js) owns the wasm; ./net.js owns the Trystero rooms;
-// ./lobby-view.js owns the UI strip below the canvas.
+// DOOM — chocolate-doom (cloudflare/doom-wasm) running in a cb-window.
+// engine.js owns the wasm; net.js owns Trystero + the WebSocket
+// polyfill; this module owns the window lifecycle and decides what mode
+// the engine boots in.
 //
-// Today this is Phase A scaffolding — the window mounts and shows a
-// placeholder until the wasm artifacts land under vendor/doom/. See
-// vendor/doom/README.md for what to drop in.
+// Three boot modes:
+//   - 'sp'   (single-player; default if show() runs without a netplay call)
+//   - 'host' (via hostMatch(): launches -server -wss <stub>, this peer
+//             is both the chocolate-doom server (UID=1) and the
+//             Trystero "router" peer that dispatches packets to clients)
+//   - 'join' (via joinMatch(): launches -connect 1 -wss <stub>, this
+//             peer's polyfill forwards everything to the router peer)
+//
+// The wasm can only boot ONCE per page load — the wasm runtime isn't
+// re-instantiable in-place (see engine.js comments). So whichever mode
+// fires first wins; subsequent calls warn and no-op.
 
 import styles from './style.css' with { type: 'css' };
 document.adoptedStyleSheets.push(styles);
@@ -30,9 +37,19 @@ function ensureMounted() {
   return mountPromise;
 }
 
+// Mode lock — first caller wins. null until something boots.
+let bootMode = null;        // 'sp' | 'host' | 'join'
+let bootStarted = false;
+
 export async function show() {
   await ensureMounted();
   showWindowGroup(doomWin());
+  // Default: if nothing else has claimed the engine, start single-player.
+  if (!bootStarted) {
+    bootEngineWhenReady('sp').catch((err) => {
+      console.warn('[doom] engine boot failed:', err);
+    });
+  }
   // If the user previously closed DOOM, the engine kept ticking in the
   // background with audio suspended. Resume audio now that they want it
   // back. No-op if the engine never booted or audio is already running.
@@ -64,6 +81,47 @@ export async function quit() {
   }
 }
 
+// ── Netplay entry points (Phase D's lobby UI calls these) ─────────────
+
+export async function hostMatch(matchId = randomMatchId()) {
+  if (bootStarted) {
+    console.warn('[doom] hostMatch: engine already booted as', bootMode);
+    return null;
+  }
+  const net = await import('./net.js');
+  const m = await net.hostMatch(matchId);
+  await ensureMounted();
+  showWindowGroup(doomWin());
+  await bootEngineWhenReady('host');
+  return m;
+}
+
+export async function joinMatch(matchId, routerPubkey) {
+  if (bootStarted) {
+    console.warn('[doom] joinMatch: engine already booted as', bootMode);
+    return null;
+  }
+  if (!matchId) throw new Error('joinMatch: matchId required');
+  const net = await import('./net.js');
+  const m = await net.joinMatch(matchId, routerPubkey);
+  await ensureMounted();
+  showWindowGroup(doomWin());
+  await bootEngineWhenReady('join');
+  return m;
+}
+
+function randomMatchId() {
+  return Math.random().toString(36).slice(2, 10);
+}
+
+// Dev hooks — Phase D's lobby UI will call hostMatch/joinMatch via the
+// module export. Exposing on window too so they can be triggered from
+// devtools for testing without UI.
+if (typeof window !== 'undefined') {
+  window.doomHost = (matchId) => hostMatch(matchId);
+  window.doomJoin = (matchId, routerPubkey) => joinMatch(matchId, routerPubkey);
+}
+
 async function mount() {
   const win = await mountApp({
     app: 'doom',
@@ -82,33 +140,38 @@ async function mount() {
   // Content area lands at exactly 640×480 with zero slack.
   win.style.width = '642px';
   win.style.height = '502px';
-
-  // Try to boot the engine. If artifacts aren't vendored yet, leave the
-  // placeholder up — no error toast, the placeholder text explains.
-  bootEngineWhenReady(win).catch((err) => {
-    console.warn('[doom] engine boot failed:', err);
-  });
-
+  // Note: bootEngineWhenReady is NOT called here. show() picks the
+  // boot mode (single-player by default, or whatever hostMatch /
+  // joinMatch claimed first).
   return win;
 }
 
-async function bootEngineWhenReady(win) {
-  // Probe the vendor directory before importing the engine module so a
-  // missing wasm doesn't show up as a hard import error — the placeholder
-  // is the user-facing signal.
-  let probe;
-  try {
-    probe = await fetch('vendor/doom/doom.wasm', { method: 'HEAD' });
-  } catch {
-    return; // network failure → keep placeholder
-  }
-  if (!probe.ok) return;
+async function bootEngineWhenReady(mode) {
+  if (bootStarted) return;
+  bootStarted = true;
+  bootMode = mode;
 
-  const stage  = win.querySelector('.doom-stage');
-  const canvas = win.querySelector('.doom-canvas');
-  if (!stage || !canvas) return;
+  await ensureMounted();
+  const win    = doomWin();
+  const stage  = win?.querySelector('.doom-stage');
+  const canvas = win?.querySelector('.doom-canvas');
+  if (!stage || !canvas) { bootStarted = false; bootMode = null; return; }
+
+  // Probe the vendor dir before importing engine.js so a missing wasm
+  // doesn't show up as a hard import error — the placeholder is the
+  // user-facing signal.
+  let probe;
+  try { probe = await fetch('vendor/doom/doom.wasm', { method: 'HEAD' }); }
+  catch { bootStarted = false; bootMode = null; return; }
+  if (!probe.ok) { bootStarted = false; bootMode = null; return; }
+
+  // Mode → chocolate-doom args. The -wss URL is a stub; net.js' polyfill
+  // intercepts WebSocket construction so the actual URL is meaningless.
+  let extraArgs = [];
+  if (mode === 'host') extraArgs = ['-server', '-wss', 'ws://router/'];
+  if (mode === 'join') extraArgs = ['-connect', '1', '-wss', 'ws://router/'];
 
   const { bootEngine } = await import('./engine.js');
-  await bootEngine({ canvas, stage });
+  await bootEngine({ canvas, stage, extraArgs });
   stage.setAttribute('data-engine', 'ready');
 }

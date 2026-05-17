@@ -27,6 +27,13 @@ import { current as currentIdentity } from '../../identity.js';
 const APP_ID            = 'cb-doom';
 const LOBBY_ROOM        = 'cb-doom-lobby';
 const MATCH_ROOM_PREFIX = 'cb-doom-match-';
+// Stub URL chocolate-doom is launched with (see index.js -wss flag).
+// The polyfill ONLY intercepts WebSocket constructions to this exact
+// URL; anything else (e.g. Trystero's BitTorrent tracker connections)
+// passes through to the real WebSocket. Without this gate, Trystero
+// itself can't talk to its trackers because our polyfill swallows the
+// JSON announces it tries to send.
+const DOOM_WSS_URL = 'ws://router/';
 
 // ── State ──────────────────────────────────────────────────────────────
 
@@ -37,6 +44,20 @@ let installed = false;
 // ── WebSocket polyfill ─────────────────────────────────────────────────
 
 const realWebSocket = globalThis.WebSocket;
+
+// Constructor proxy: chocolate-doom URLs go to our shim; everything
+// else (Trystero trackers, anything the app does) falls through to the
+// browser's native WebSocket. installPolyfill() swaps globalThis.WebSocket
+// for this proxy.
+function WebSocketProxy(url, protocols) {
+  if (url === DOOM_WSS_URL) return new DoomWebSocket(url, protocols);
+  return new realWebSocket(url, protocols);
+}
+WebSocketProxy.prototype  = realWebSocket.prototype;
+WebSocketProxy.CONNECTING = realWebSocket.CONNECTING;
+WebSocketProxy.OPEN       = realWebSocket.OPEN;
+WebSocketProxy.CLOSING    = realWebSocket.CLOSING;
+WebSocketProxy.CLOSED     = realWebSocket.CLOSED;
 
 class DoomWebSocket extends EventTarget {
   constructor(url, protocols) {
@@ -107,8 +128,8 @@ DoomWebSocket.CLOSED     = 3;
 export function installPolyfill() {
   if (installed) return;
   installed = true;
-  globalThis.WebSocket = DoomWebSocket;
-  console.log('[doom-net] WebSocket polyfill installed');
+  globalThis.WebSocket = WebSocketProxy;
+  console.log('[doom-net] WebSocket polyfill installed (gated to', DOOM_WSS_URL + ')');
 }
 
 export function uninstallPolyfill() {

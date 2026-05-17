@@ -41,7 +41,7 @@ function openAt(x, y) {
       }
     }
   });
-  const tm = item('Task Manager', () => launchApp('task-manager'));
+  const tm = item('Monitor', () => launchApp('monitor'));
   const lk = item('Lock Screen', () => lockScreen());
   menu.appendChild(sd);
   menu.appendChild(tm);
@@ -74,7 +74,7 @@ function openAt(x, y) {
         }
       }
     }},
-    { el: tm, label: 'Task Manager', activate: () => launchApp('task-manager') },
+    { el: tm, label: 'Monitor', activate: () => launchApp('monitor') },
     { el: lk, label: 'Lock Screen', activate: () => lockScreen() },
   ], close);
 

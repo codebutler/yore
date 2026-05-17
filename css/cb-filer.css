@@ -155,29 +155,6 @@ cb-window:not(.active) .cb-filer-tile.selected {
     drop-shadow( 0 -1px 0 var(--bg-window));
 }
 
-/* Alias arrow overlay — matches the desktop badge. The 7×7 viewBox
-   leaves exactly 1 unit padding around the 5×5 arrow path so the glyph
-   reads as centered in the box. */
-.cb-filer-tile.is-alias .cb-filer-glyph::after {
-  content: '';
-  position: absolute;
-  left: -2px;
-  bottom: -2px;
-  width: 9px;
-  height: 9px;
-  background: var(--bg-window);
-  border: 1px solid rgb(var(--c-fg) / 0.7);
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 7' shape-rendering='crispEdges'><path d='M1 1h5v5H5V3L2 6 1 5l3-3H1z' fill='%23284870'/></svg>");
-  background-size: 7px 7px;
-  background-position: center;
-  background-repeat: no-repeat;
-  image-rendering: pixelated;
-}
-@media (prefers-color-scheme: dark) {
-  .cb-filer-tile.is-alias .cb-filer-glyph::after {
-    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 7' shape-rendering='crispEdges'><path d='M1 1h5v5H5V3L2 6 1 5l3-3H1z' fill='%23a0c8ff'/></svg>");
-  }
-}
 .cb-filer-mini {
   width: 22px;
   height: 18px;

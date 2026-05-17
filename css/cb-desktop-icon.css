@@ -125,28 +125,6 @@ body:has(cb-window.active) cb-desktop-icon.selected {
     drop-shadow( 0 -1px 0 var(--bg-window));
 }
 
-/* Alias arrow overlay — tiny boxed ↗ in the corner. */
-cb-desktop-icon.is-alias .cb-desktop-glyph::after {
-  content: '';
-  position: absolute;
-  left: -2px;
-  bottom: -2px;
-  width: 10px;
-  height: 10px;
-  background: var(--bg-window);
-  border: 1px solid rgb(var(--c-fg) / 0.7);
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'><path d='M1 1h5v5H5V3L2 6 1 5l3-3H1z' fill='%23284870'/></svg>");
-  background-size: 8px 8px;
-  background-position: center;
-  background-repeat: no-repeat;
-  image-rendering: pixelated;
-}
-@media (prefers-color-scheme: dark) {
-  cb-desktop-icon.is-alias .cb-desktop-glyph::after {
-    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'><path d='M1 1h5v5H5V3L2 6 1 5l3-3H1z' fill='%23a0c8ff'/></svg>");
-  }
-}
-
 /* Fallback glyph: tiny window shape (same vibe as the old dock-icon
    mini-window). */
 .cb-desktop-mini-window {

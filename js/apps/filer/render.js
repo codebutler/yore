@@ -140,9 +140,6 @@ function buildTile(entry, navigate, grid) {
   const tile = document.createElement('div');
   tile.className = 'cb-filer-tile';
   tile.dataset.path = entry.path;
-  if (entry.type === 'alias' || entry.type === 'shortcut') {
-    tile.classList.add('is-alias');
-  }
   // Mark folder tiles as valid drop destinations when writes are
   // allowed there. The shared drag layer (drop-targets.js) picks these
   // up by attribute, so the same attribute works for desktop icon drags
@@ -153,6 +150,9 @@ function buildTile(entry, navigate, grid) {
 
   const glyph = document.createElement('div');
   glyph.className = 'cb-filer-glyph';
+  if (entry.type === 'alias' || entry.type === 'shortcut') {
+    glyph.classList.add('cb-alias-glyph');
+  }
   if (!paintGlyph(glyph, resolveEntryGlyph(entry))) {
     const mini = document.createElement('div');
     mini.className = 'cb-filer-mini';

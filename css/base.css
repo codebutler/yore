@@ -203,6 +203,27 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
   filter: url(../img/filters.svg#blueprint-light);
 }
 
+/* Alias/shortcut badge — small ↗ arrow in a bordered box pinned to the
+   glyph's lower-left corner. Surface-agnostic: any glyph element with
+   .cb-alias-glyph picks it up (Filer tiles, desktop icons, etc.).
+   Renderers add the class when the entry is an alias or shortcut. */
+.cb-alias-glyph { position: relative; }
+.cb-alias-glyph::after {
+  content: '';
+  position: absolute;
+  left: -2px;
+  bottom: -2px;
+  width: 9px;
+  height: 9px;
+  background: var(--bg-window);
+  border: 1px solid rgb(var(--c-fg) / 0.7);
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 7' shape-rendering='crispEdges'><path d='M1 1h5v5H5V3L2 6 1 5l3-3H1z' fill='%23284870'/></svg>");
+  background-size: 7px 7px;
+  background-position: center;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+}
+
 /* Dark-mode tweaks consolidated. Rules using --c-accent / --c-fg already
    flip via tokens.css; only the alpha-tweaked and filter-swap cases
    live here. */
@@ -218,4 +239,7 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
   #content ::selection    { background: rgb(var(--c-accent) / 0.25); }
   .inline-co-icon         { filter: url(../img/filters.svg#blueprint-dark); }
   .cb-blueprint-img       { filter: url(../img/filters.svg#blueprint-dark); }
+  .cb-alias-glyph::after {
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 7' shape-rendering='crispEdges'><path d='M1 1h5v5H5V3L2 6 1 5l3-3H1z' fill='%23a0c8ff'/></svg>");
+  }
 }

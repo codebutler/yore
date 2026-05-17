@@ -264,8 +264,6 @@ function renderDesktopIcon(spec) {
   } else {
     icon.dataset.path = spec.id;
   }
-  if (spec.isAlias) icon.classList.add('is-alias');
-
   const { right, top } = clampPosition(spec.position.x, spec.position.y);
   icon.style.right = right + 'px';
   icon.style.top   = top + 'px';
@@ -273,6 +271,7 @@ function renderDesktopIcon(spec) {
 
   const glyphWrap = document.createElement('div');
   glyphWrap.className = 'cb-desktop-glyph';
+  if (spec.isAlias) glyphWrap.classList.add('cb-alias-glyph');
   if (!paintGlyph(glyphWrap, spec.glyph)) {
     const placeholder = document.createElement('div');
     placeholder.className = 'cb-desktop-mini-window';

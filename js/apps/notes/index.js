@@ -96,7 +96,6 @@ async function buildNoteWindow(entry) {
     title: 'note:' + entry.id,
     label: pathLabel(entry.path).toUpperCase(),
     minimized: true,
-    resizeY: true,
     noMaximize: true,
     body: () => loadTemplate('js/apps/notes/template.html', 'tpl-notes'),
   });

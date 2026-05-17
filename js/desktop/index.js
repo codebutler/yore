@@ -194,7 +194,8 @@ async function trashSpec() {
   const vh = window.innerHeight || 800;
   const pos = positions.trash || { x: 40, y: Math.max(360, vh - 120) };
   const items = await vfsList('/Home/Trash').catch(() => []);
-  const glyph = items.length > 0 ? 'px-trash-filled' : 'px-trash';
+  const isEmpty = items.length === 0;
+  const glyph = isEmpty ? 'px-trash' : 'px-trash-filled';
   return {
     id: 'trash',
     name: 'Trash',
@@ -207,7 +208,7 @@ async function trashSpec() {
       openContextMenu(cx, cy, [
         { label: 'Open',        action: () => openFileEntry({ type: 'folder', path: '/Home/Trash' }) },
         { separator: true },
-        { label: 'Empty Trash', action: () => emptyTrash() },
+        { label: 'Empty Trash', action: () => emptyTrash(), disabled: isEmpty },
       ]),
     persistPosition: ({ x, y }) => saveBuiltinPosition('trash', { x, y }),
     onAcceptDrop: (srcPath) => vfsMoveToTrash(srcPath).catch((err) => {

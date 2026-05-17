@@ -16,7 +16,7 @@ document.adoptedStyleSheets.push(styles);
 import { mountApp } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { loadTemplate } from '../../template-loader.js';
-import { createGame, WORLD_H } from './game.js';
+import { createGame, WORLD_H, WORLD_W } from './game.js';
 import { renderFrame, readTheme } from './render.js';
 import { attachInput } from './input.js';
 
@@ -81,9 +81,11 @@ async function init() {
   game = createGame({ difficulty: 'armor-alley' });
   theme = readTheme(win);
 
-  // Park the camera at the left edge so the player chopper is visible
-  // at start. Task 5 will swap this for a camera-follow.
-  camera = { x: 0, y: 0, w: 640, h: WORLD_H };
+  // Initial camera; sizeCanvas() above has already set camera.w/h, but
+  // re-initialize x/y here so a fresh game starts at the left edge.
+  // updateCamera() will pan it to follow the player chopper each frame.
+  camera.x = 0;
+  camera.y = 0;
 
   input = attachInput(win, canvas, {
     getCamera: () => camera,
@@ -122,6 +124,7 @@ function startLoop() {
       });
     }
     game.tick(dt);
+    updateCamera();
     renderFrame(ctx, game, camera, theme);
   };
   rafId = requestAnimationFrame(tick);
@@ -129,4 +132,15 @@ function startLoop() {
 
 function stopLoop() {
   if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+}
+
+// Center the camera on the player helicopter, clamped so we never
+// scroll past the world edges. Runs after game.tick() so the camera
+// tracks the post-integration position.
+function updateCamera() {
+  const heli = game.state.helicopters.find(h => h.side === 'player');
+  if (!heli) return;
+  let cx = heli.x - camera.w / 2;
+  cx = Math.max(0, Math.min(WORLD_W - camera.w, cx));
+  camera.x = cx;
 }

@@ -196,6 +196,13 @@ export const APPS = {
     icon: 'px-egg',
     module: () => import('./apps/egg/index.js'),
   },
+  reversi: {
+    label: 'Reversi',
+    kind: 'app',
+    category: 'game',
+    icon: 'px-target',
+    module: () => import('./apps/reversi/index.js'),
+  },
 
   // ── Games-as-wallpapers (interactive full-screen takeover). These
   //     live under /System/Toys + the desktop wallpaper picker

@@ -3,11 +3,11 @@
 //                               2003-MM-DD (today's real month/day, year
 //                               forced to 2003). The URL bar shows the
 //                               original URL; the time-warp is silent.
-//   - file:///Pages/foo.md    → markdown fetched + rendered via srcdoc
-//   - file:///Pages/foo.html  → iframe.src = the underlying static URL so
-//                               the page's own scripts/CSS work naturally
-// Bare VFS paths (e.g. /Pages/about.md) typed in the bar are accepted as
-// a convenience and normalized to file:// for display.
+//   - file:///Home/Documents/foo.md   → markdown fetched + rendered via srcdoc
+//   - file:///Home/Documents/foo.html → iframe.src = the underlying static URL
+//                                       so the page's own scripts/CSS work naturally
+// Bare VFS paths (e.g. /Home/Documents/about.md) typed in the bar are accepted
+// as a convenience and normalized to file:// for display.
 //
 // Multi-instance: opening a page (file-opener.openEntry routes here via
 // the registry's `opens: ['page']`) always spawns a fresh window. The
@@ -220,11 +220,11 @@ export function hide() {
 
 // File-opener entry point. Called by the registry's openFile adapter
 // when a `page` type is double-clicked, or when a shortcut whose target
-// resolves to a page is followed. `entry.file` is the real on-disk URL
-// (e.g. /pages/about.md); we prefer it over the synthetic VFS path so
-// the iframe loads the actual markdown/html.
+// resolves to a page is followed. Navigate to the VFS path (so the URL
+// bar shows the user-facing location); load() then resolves the entry
+// and fetches the underlying `entry.file` for the iframe.
 export async function openFile(entry) {
-  const url = entry?.file || (entry?.path ? vfsToFileUrl(entry.path) : null);
+  const url = entry?.path ? vfsToFileUrl(entry.path) : entry?.file;
   if (!url) return;
   await makeBrowserInstance(url);
 }

@@ -1,4 +1,5 @@
-// Synthesized sound effects for cards. Web Audio synthesis, no samples.
+// Synthesized sound effects shared by Solitaire + Hearts. Web Audio
+// synthesis, no samples.
 // Lazy-creates its own AudioContext on first play (must happen inside a
 // user gesture, which clicking/dragging a card always is).
 //
@@ -12,7 +13,7 @@
 // Master mute lives in localStorage as cb-cards-muted. App's "mute"
 // toggle just calls setMuted(); state survives reloads.
 
-import { storage } from '../../../app-state.js';
+import { storage } from '../app-state.js';
 
 let ctx = null;
 let master = null;

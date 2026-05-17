@@ -114,12 +114,19 @@ export const APPS = {
     }],
     module: () => import('./apps/notes/index.js'),
   },
-  cards: {
-    label: 'Cards',
+  solitaire: {
+    label: 'Solitaire',
     kind: 'app',          // launch semantics: windowed
     category: 'game',     // listing placement: /Apps/Games
     icon: 'px-spade',
-    module: () => import('./apps/cards/index.js'),
+    module: () => import('./apps/solitaire/index.js'),
+  },
+  hearts: {
+    label: 'Hearts',
+    kind: 'app',
+    category: 'game',
+    icon: 'px-heart',
+    module: () => import('./apps/hearts/index.js'),
   },
   paint: {
     label: 'Paint',
@@ -149,20 +156,20 @@ export const APPS = {
     icon: 'px-clock',
     module: () => import('./apps/clock/index.js'),
   },
-  cardfile: {
-    label: 'Cardfile',
+  cards: {
+    label: 'Cards',
     kind: 'app',
     category: 'tool',
     icon: 'px-archive',
     // TODO: VFS wiring — when the 'card' record type lands, add:
     //   opens:   ['card'],
     //   creates: [{
-    //     label: 'Cardfile',
+    //     label: 'Cards',
     //     type:  'card',
     //     defaultName:   'New Cards',
-    //     defaultRecord: { type: 'card', creator: 'cardfile', cards: [] },
+    //     defaultRecord: { type: 'card', creator: 'cards', cards: [] },
     //   }],
-    module: () => import('./apps/cardfile/index.js'),
+    module: () => import('./apps/cards/index.js'),
   },
   'task-manager': {
     label: 'Task Manager',

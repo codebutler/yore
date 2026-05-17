@@ -17,13 +17,13 @@
 //   - Win: all 8 suit runs removed.
 //   - Empty column accepts any card / valid run.
 
-import { makeDecks, shuffle, SUITS } from '../engine/deck.js';
-import { makePile, pushCard, topCard, relayout, relayoutAll, animateToSlot } from '../engine/pile.js';
-import { setFaceUp, CARD_W, CARD_H } from '../engine/card-el.js';
-import { makeDnd } from '../engine/dnd.js';
-import { flipCard, staggerSequence } from '../engine/anim.js';
-import { play as sfx } from '../engine/sfx.js';
-import { getMeta, setMeta } from '../engine/persist.js';
+import { makeDecks, shuffle, SUITS } from '../../../card-engine/deck.js';
+import { makePile, pushCard, topCard, relayout, relayoutAll, animateToSlot } from '../../../card-engine/pile.js';
+import { setFaceUp, CARD_W, CARD_H } from '../../../card-engine/card-el.js';
+import { makeDnd } from '../../../card-engine/dnd.js';
+import { flipCard, staggerSequence } from '../../../card-engine/anim.js';
+import { play as sfx } from '../../../card-engine/sfx.js';
+import { getMeta, setMeta } from '../../../card-engine/persist.js';
 
 const GAP = 12;
 const STEP = CARD_W + GAP;

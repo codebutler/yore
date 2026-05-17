@@ -1,0 +1,17 @@
+<template id="tpl-solitaire">
+  <div class="solitaire-app">
+    <nav class="solitaire-menu">
+      <button data-game="klondike">Klondike</button>
+      <button data-game="freecell">FreeCell</button>
+      <button data-game="spider">Spider</button>
+      <button data-game="pyramid">Pyramid</button>
+      <span class="solitaire-menu-spacer"></span>
+      <button id="solitaire-difficulty" hidden></button>
+      <button id="solitaire-stats" title="Stats">⌗</button>
+      <button id="solitaire-undo" title="Undo (⌘Z)">↶</button>
+      <button id="solitaire-new" title="New game (N)">New</button>
+      <button id="solitaire-mute" title="Mute (M)" aria-pressed="false">🔊</button>
+    </nav>
+    <div id="solitaire-board" class="solitaire-board"></div>
+  </div>
+</template>

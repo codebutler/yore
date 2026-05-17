@@ -18,11 +18,11 @@
 //   W hand                                    E hand
 //   S hand (face-up, draggable)               score panel
 
-import { makeDeck, shuffle } from '../engine/deck.js';
-import { makePile, pushCard, relayout, relayoutAll, animateToSlot } from '../engine/pile.js';
-import { setFaceUp } from '../engine/card-el.js';
-import { moveTo } from '../engine/anim.js';
-import { play as sfx } from '../engine/sfx.js';
+import { makeDeck, shuffle } from '../../card-engine/deck.js';
+import { makePile, pushCard, relayout, relayoutAll, animateToSlot } from '../../card-engine/pile.js';
+import { setFaceUp } from '../../card-engine/card-el.js';
+import { moveTo } from '../../card-engine/anim.js';
+import { play as sfx } from '../../card-engine/sfx.js';
 
 export const MIN_W = 720;
 export const MIN_H = 500;

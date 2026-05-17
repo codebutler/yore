@@ -15,12 +15,12 @@
 //     empty-columns multiplier.
 //   - Empty tableau accepts any card.
 
-import { makeDeck, shuffle, isRed, SUITS } from '../engine/deck.js';
-import { makePile, pushCard, topCard, relayout, relayoutAll, animateToSlot } from '../engine/pile.js';
-import { setFaceUp, CARD_W, CARD_H } from '../engine/card-el.js';
-import { makeDnd } from '../engine/dnd.js';
-import { winWaterfall, staggerSequence } from '../engine/anim.js';
-import { play as sfx } from '../engine/sfx.js';
+import { makeDeck, shuffle, isRed, SUITS } from '../../../card-engine/deck.js';
+import { makePile, pushCard, topCard, relayout, relayoutAll, animateToSlot } from '../../../card-engine/pile.js';
+import { setFaceUp, CARD_W, CARD_H } from '../../../card-engine/card-el.js';
+import { makeDnd } from '../../../card-engine/dnd.js';
+import { winWaterfall, staggerSequence } from '../../../card-engine/anim.js';
+import { play as sfx } from '../../../card-engine/sfx.js';
 
 const GAP = 16;
 const STEP = CARD_W + GAP;

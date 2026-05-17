@@ -1,18 +1,24 @@
 <template id="tpl-cards">
-  <div class="cards-app">
-    <nav class="cards-menu">
-      <button data-game="klondike">Klondike</button>
-      <button data-game="freecell">FreeCell</button>
-      <button data-game="spider">Spider</button>
-      <button data-game="hearts">Hearts</button>
-      <button data-game="pyramid">Pyramid</button>
-      <span class="cards-menu-spacer"></span>
-      <button id="cards-difficulty" hidden></button>
-      <button id="cards-stats" title="Stats">⌗</button>
-      <button id="cards-undo" title="Undo (⌘Z)">↶</button>
-      <button id="cards-new" title="New game (N)">New</button>
-      <button id="cards-mute" title="Mute (M)" aria-pressed="false">🔊</button>
-    </nav>
-    <div id="cards-board" class="cards-board"></div>
+  <div class="cards-body">
+    <div class="cards-toolbar">
+      <button class="cards-btn" data-action="prev" title="Previous card">◀</button>
+      <button class="cards-btn" data-action="next" title="Next card">▶</button>
+      <input class="cards-jump" type="text" maxlength="1"
+             placeholder="Jump to letter…" spellcheck="false" autocomplete="off" />
+      <span class="cards-spacer"></span>
+      <button class="cards-btn" data-action="add">Add Card</button>
+      <button class="cards-btn" data-action="delete">Delete Card</button>
+    </div>
+    <div class="cards-split">
+      <ul class="cards-list" tabindex="-1"></ul>
+      <div class="cards-editor">
+        <div class="cards-card">
+          <input class="cards-title" type="text" spellcheck="false"
+                 placeholder="Title" />
+          <textarea class="cards-text" spellcheck="false"
+                    placeholder="Body…"></textarea>
+        </div>
+      </div>
+    </div>
   </div>
 </template>

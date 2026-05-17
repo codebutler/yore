@@ -1,11 +1,12 @@
-// Persistence layer for the Cards app. Two keys in localStorage:
+// Shared persistence for card games (Solitaire + Hearts). Two keys:
 //   cb-cards-meta  — { lastGame, muted, spiderSuits, stats: { [gameId]: { wins, losses, currentStreak, bestStreak } } }
 //   cb-cards-state — { [gameId]: serializedState }
 //
 // Each game decides how to serialize/restore its state. Persist is dumb
-// JSON storage.
+// JSON storage. Keys kept as `cb-cards-*` so stats from the pre-split
+// Cards app survive the rename.
 
-import { storage } from '../../../app-state.js';
+import { storage } from '../app-state.js';
 
 const META_KEY = 'cb-cards-meta';
 const STATE_KEY = 'cb-cards-state';

@@ -79,7 +79,6 @@ export function getTrystero() {
 let trysteroProxy = null;
 const trackedRooms = new Set();
 let peerStatsTimer = null;
-const peerStatsListeners = new Set();
 
 function makeTrysteroProxy(m) {
   // Don't deep-proxy — just replace joinRoom so users get the
@@ -216,15 +215,9 @@ function approxByteSize(v) {
 }
 function resetCounters() { txBytes = rxBytes = txMsgs = rxMsgs = 0; }
 
-export function onPeerStatsChange(fn) {
-  peerStatsListeners.add(fn);
-  if (!peerStatsTimer) startPeerStatsPolling();
-  return () => peerStatsListeners.delete(fn);
-}
-
 function notifyPeerStats() {
   // Coalesce sync bursts (multiple rooms reporting at once) into a
-  // single microtask emit so listeners only re-render once.
+  // single microtask emit so subscribers only re-render once.
   if (notifyPeerStats._queued) return;
   notifyPeerStats._queued = true;
   queueMicrotask(() => {
@@ -235,11 +228,6 @@ function notifyPeerStats() {
     // property's Object.is dedupe never blocks the emit (we tolerate
     // a notify on every poll).
     peerStatsProp.set(stats);
-    // Direct listener set still supported for code that already wired
-    // through onPeerStatsChange — kept for backwards compat.
-    for (const fn of peerStatsListeners) {
-      try { fn(stats); } catch (e) { console.error('[network] peerStats listener:', e); }
-    }
     updateTrayForState();
     updateModalForState();
   });

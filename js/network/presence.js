@@ -5,15 +5,18 @@
 // dance in one place so apps just provide their payload + recv handler.
 //
 // Usage:
-//   const stop = installPresenceProtocol(room, {
+//   const presence = installPresenceProtocol(room, {
 //     action: 'presence',     // optional, defaults shown
 //     heartbeatMs: 15_000,    // periodic re-announce to catch missed joins
 //     retryDelays: [100, 1500, 5000], // post-join retry schedule (ms)
 //     build:  async () => ({ name, status, ts: Date.now() }),
 //     recv:   (payload, peerId) => updateRoster(payload, peerId),
 //   });
+//   // Force an immediate re-announce (e.g. after the user changes a
+//   // shared field like their screen name — don't wait for heartbeat):
+//   presence.announce();
 //   // …later, when leaving the room:
-//   stop();
+//   presence.stop();
 //
 // Flow on peer-join: SINGLE targeted send to that peer (fast path),
 // followed by N broadcast retries (safety net). Receiver should dedupe
@@ -53,6 +56,10 @@ export function installPresenceProtocol(room, opts) {
     }
   }
 
+  // recv is optional — apps that already wire their own action recv
+  // handler (e.g. Buddies' chat rooms wiring recvPresence via a central
+  // wireActions function) just pass build/no-recv and continue handling
+  // incoming presence on their own dispatcher.
   if (typeof recv === 'function') recvPresence(recv);
 
   room.onPeerJoin((peerId) => {
@@ -77,11 +84,17 @@ export function installPresenceProtocol(room, opts) {
   // Heartbeat as backstop. Cheap relative to gameplay traffic.
   heartbeatTimer = setInterval(() => announce(), heartbeatMs);
 
-  return function stop() {
-    if (stopped) return;
-    stopped = true;
-    if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
-    for (const t of retryTimers) clearTimeout(t);
-    retryTimers.clear();
+  return {
+    // Force an immediate broadcast (or targeted send if a peerId is
+    // passed). Useful for "I changed my screen name, push it now"
+    // flows that shouldn't wait for the heartbeat.
+    announce(target) { return announce(target); },
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
+      for (const t of retryTimers) clearTimeout(t);
+      retryTimers.clear();
+    },
   };
 }

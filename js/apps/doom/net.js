@@ -22,6 +22,7 @@
 // doom server. UID 0 = broadcast.
 
 import { ensureOnline, getTrystero } from '../../network/index.js';
+import { installPresenceProtocol } from '../../network/presence.js';
 import { current as currentIdentity } from '../../identity.js';
 import { syncBuddiesRoom } from './buddies-bridge.js';
 
@@ -295,33 +296,35 @@ export async function leaveMatch() {
   match = null;
 }
 
-// Periodic match-announce broadcast while we're the host. The Join
-// peer's lobby polling reads the matches map populated by these
-// announces. Re-broadcast every 3 seconds so a peer who arrives late
-// still sees us within ~3s.
-let announceTimer = null;
+// Host-side match-announce broadcast. The Join peer's lobby polling
+// reads the matches map populated by these announces. Driven by the
+// shared presence protocol — targeted hello on each peer-join,
+// retries, plus heartbeat — installed only while we're hosting.
+let matchAnnouncer = null;
 function startAnnouncingMatch(matchId) {
   stopAnnouncingMatch();
-  const announce = () => {
-    if (!lobby || !match) return;
-    const id = currentIdentity();
-    try {
-      lobby.actions.sendMatchAnnounce({
+  if (!lobby) return;
+  matchAnnouncer = installPresenceProtocol(lobby.room, {
+    action: 'match',
+    // 3s heartbeat matches the cadence the lobby-side scan poll uses
+    // for the matches list (every 500ms). 3s is plenty fresh.
+    heartbeatMs: 3000,
+    build: () => {
+      if (!match) return null;
+      const id = currentIdentity();
+      return {
         matchId,
         hostPubkey: id?.signingPubkey || null,
         label: (id?.screenName ? id.screenName + "'s game" : 'DOOM match'),
         currentPlayers: 1,
         maxPlayers: 4,
         ts: Date.now(),
-      });
-    } catch (e) { console.warn('[doom-net] matchAnnounce failed:', e); }
-  };
-  announce();
-  announceTimer = setInterval(announce, 3000);
+      };
+    },
+  });
 }
 function stopAnnouncingMatch() {
-  if (announceTimer) clearInterval(announceTimer);
-  announceTimer = null;
+  if (matchAnnouncer) { matchAnnouncer.stop(); matchAnnouncer = null; }
 }
 
 export function getMatch() { return match; }
@@ -335,46 +338,51 @@ export async function joinLobby() {
   const trystero = getTrystero();
   const room = trystero.joinRoom({ appId: APP_ID }, LOBBY_ROOM);
 
-  const [sendPresence,     recvPresence]     = room.makeAction('presence');
-  const [sendMatchAnnounce, recvMatchAnnounce] = room.makeAction('match');
+  // 'match' action: recv only here; the host installs its own sender
+  // via startAnnouncingMatch when entering host mode.
+  const [, recvMatchAnnounce] = room.makeAction('match');
 
   lobby = {
     room,
-    actions: { sendPresence, sendMatchAnnounce },
     peers: new Map(),
     matches: new Map(),
+    presence: null,  // set below
   };
 
-  recvPresence((payload, peerId) => {
-    if (!payload || typeof payload !== 'object') return;
-    lobby.peers.set(peerId, { ...payload, peerId });
-  });
   recvMatchAnnounce((payload, peerId) => {
     if (!payload || typeof payload !== 'object' || !payload.matchId) return;
     lobby.matches.set(payload.matchId, { ...payload, hostPeerId: peerId });
   });
-  room.onPeerJoin(() => broadcastPresence());
+
+  // Shared presence protocol owns the 'presence' action + the targeted-
+  // on-join / retry / heartbeat cadence. recv is wired here.
+  lobby.presence = installPresenceProtocol(room, {
+    action: 'presence',
+    build: () => {
+      const id = currentIdentity();
+      if (!id) return null;
+      return {
+        pubkey: id.signingPubkey,
+        screenName: id.screenName,
+        inMatch: match != null,
+        ts: Date.now(),
+      };
+    },
+    recv: (payload, peerId) => {
+      if (!payload || typeof payload !== 'object') return;
+      lobby.peers.set(peerId, { ...payload, peerId });
+    },
+  });
+
   room.onPeerLeave((id) => lobby.peers.delete(id));
 
-  await broadcastPresence();
   syncBuddiesRoom('in-lobby');
   return lobby;
 }
 
-async function broadcastPresence() {
-  if (!lobby) return;
-  const id = currentIdentity();
-  if (!id) return;
-  lobby.actions.sendPresence({
-    pubkey: id.signingPubkey,
-    screenName: id.screenName,
-    inMatch: match != null,
-    ts: Date.now(),
-  });
-}
-
 export async function leaveLobby() {
   if (!lobby) return;
+  if (lobby.presence) { lobby.presence.stop(); lobby.presence = null; }
   try { lobby.room.leave(); } catch {}
   lobby = null;
   syncBuddiesRoom('idle');

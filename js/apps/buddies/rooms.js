@@ -10,6 +10,7 @@ import { passwordKey, encryptWithKey, decryptWithKey } from './protocol.js';
 import { CURATED_ROOMS, isCurated, curatedOwner } from './curated-rooms.js';
 import { setRoomList } from './presence.js';
 import { messageDing } from './sounds.js';
+import { installPresenceProtocol } from '../../network/presence.js';
 
 const rooms = new Map(); // slug -> RoomState
 
@@ -109,8 +110,24 @@ export async function joinRoom(slug, password = null) {
   await wireActions(state);
   setRoomList([...rooms.keys()]);
 
-  // Announce our presence in the room.
-  await broadcastRoomPresence(state);
+  // Install the shared presence protocol: targeted hello on each
+  // peer-join (so freshly-joined peers see us within ms), retry
+  // broadcasts as a safety net, and a heartbeat backstop. recv is
+  // wired by wireActions above through entry.actions.recvPresence,
+  // so we just provide build.
+  state.presence = installPresenceProtocol(state.entry.room, {
+    action: 'presence',
+    build: async () => {
+      const id = currentIdentity();
+      const payload = {
+        pubkey: id.signingPubkey,
+        screenName: id.screenName,
+        ts: Date.now(),
+      };
+      const sig = await sign(payload, id.signingPrivateKey);
+      return { ...payload, sig };
+    },
+  });
 
   // Request backfill from anyone already in the room.
   await requestBackfill(state);
@@ -127,8 +144,11 @@ export async function joinRoom(slug, password = null) {
 export async function leaveRoom(slug) {
   const state = rooms.get(slug);
   if (!state) return;
-  // Goodbye presence (best-effort).
+  // Goodbye presence (best-effort) — the leaving=true variant carries
+  // an extra `leaving` field that the helper's build() doesn't produce,
+  // so we send it directly through the entry actions one more time.
   await broadcastRoomPresence(state, true);
+  if (state.presence) { state.presence.stop(); state.presence = null; }
   leaveChatRoom(slug);
   rooms.delete(slug);
   setRoomList([...rooms.keys()]);
@@ -368,7 +388,8 @@ async function wireActions(state) {
   a.recvRoomMeta((p) => handleRoomMeta(state, p));
   state.entry.room.onPeerJoin((peerId) => {
     console.log('[Buddies] room', state.slug, 'peer joined:', peerId);
-    broadcastRoomPresence(state);
+    // Targeted hello + retries + heartbeat all handled by the presence
+    // protocol installed in joinRoom — no manual rebroadcast needed.
   });
   state.entry.room.onPeerLeave((peerId) => {
     console.log('[Buddies] room', state.slug, 'peer left:', peerId);

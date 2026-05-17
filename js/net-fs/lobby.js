@@ -8,6 +8,7 @@
 // host.js and client.js can use them without re-entering Trystero.
 
 import { getTrystero, noteActivity } from '../network/index.js';
+import { installPresenceProtocol } from '../network/presence.js';
 import { getIdentity } from './identity.js';
 import { emit as busEmit } from '../bus.js';
 import {
@@ -22,9 +23,8 @@ export const TOPIC_ROSTER_CHANGED = 'cb.netfs.roster-changed';
 
 let room = null;
 let actions = null;
-let heartbeatTimer = null;
 let staleSweepTimer = null;
-let sendHelloFn = null;
+let presence = null;         // installPresenceProtocol's handle ({ announce, stop })
 let identity = null;
 
 // peerId → { hostname, pubkey, peerId, ts }
@@ -58,11 +58,8 @@ export async function start() {
   const trystero = getTrystero();
   room = trystero.joinRoom({ appId: APP_ID }, ROOM);
 
-  const [sendHello, recvHello] = room.makeAction(ACT_HELLO);
   const [sendReq,   recvReq]   = room.makeAction(ACT_REQ);
   const [sendResp,  recvResp]  = room.makeAction(ACT_RESP);
-  sendHelloFn = sendHello;
-
   actions = {
     sendReq:  wrapSend(sendReq),
     recvReq,
@@ -70,15 +67,22 @@ export async function start() {
     recvResp,
   };
 
-  recvHello((payload, peerId) => {
-    noteActivity('rx');
-    handleHello(payload, peerId);
-  });
-
-  room.onPeerJoin((peerId) => {
-    // New peer in the room — say hi so they get our hostname even if
-    // they joined after our last heartbeat.
-    broadcastHello();
+  // Hello broadcast + heartbeat + on-join retries are all handled by
+  // the shared presence protocol. We just supply the payload builder
+  // and the recv handler.
+  presence = installPresenceProtocol(room, {
+    action: ACT_HELLO,
+    heartbeatMs: HEARTBEAT_MS,
+    build: () => ({
+      v: PROTOCOL_VERSION,
+      hostname: identity.hostname,
+      pubkey: identity.pubkey,
+      ts: Date.now(),
+    }),
+    recv: (payload, peerId) => {
+      noteActivity('rx');
+      handleHello(payload, peerId);
+    },
   });
 
   room.onPeerLeave((peerId) => {
@@ -88,39 +92,27 @@ export async function start() {
     notify();
   });
 
-  // Initial hello + periodic heartbeat. Heartbeat keeps long-lived
-  // sessions visible even if their PeerJoin event arrives before the
-  // other side has finished initial actions setup.
-  broadcastHello();
-  heartbeatTimer = setInterval(broadcastHello, HEARTBEAT_MS);
   // Sweep stale roster entries (no hello in STALE_MS) — guards against
   // peers that disappear without a clean leave.
   staleSweepTimer = setInterval(sweepStale, STALE_MS / 2);
 }
 
-// Module-scoped so external callers (e.g. the Sharing settings window
-// after a hostname change) can trigger an immediate re-announce without
-// waiting for the next heartbeat. No-op when offline.
-export function broadcastHello() {
-  if (!room || !sendHelloFn || !identity) return;
-  const payload = {
-    v: PROTOCOL_VERSION,
-    hostname: identity.hostname,
-    pubkey: identity.pubkey,
-    ts: Date.now(),
-  };
-  try { sendHelloFn(payload); }
-  catch (e) { console.warn('[net-fs] hello broadcast failed:', e); }
-  noteActivity('tx');
+// External callers (e.g. the Sharing settings window after a hostname
+// change) trigger an immediate re-announce so peers see the new value
+// without waiting for the next heartbeat. The presence protocol re-
+// runs our build() callback each time, so this picks up whatever
+// identity holds right now.
+export async function broadcastHello() {
+  identity = await getIdentity();  // refresh in case hostname changed
+  presence?.announce();
 }
 
 export function stop() {
-  if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
+  if (presence) { presence.stop(); presence = null; }
   if (staleSweepTimer) { clearInterval(staleSweepTimer); staleSweepTimer = null; }
   if (room) { try { room.leave(); } catch {} }
   room = null;
   actions = null;
-  sendHelloFn = null;
   identity = null;
   roster.clear();
   byPubkey.clear();

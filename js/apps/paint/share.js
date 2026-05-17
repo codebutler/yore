@@ -11,6 +11,7 @@
 
 import { log, warn } from '../buddies/debug.js';
 import { ensureOnline, getTrystero, networkState } from '../../network/index.js';
+import { installPresenceProtocol } from '../../network/presence.js';
 import { loadOrCreate as loadIdentity, current as currentIdentity } from '../../identity.js';
 import { applyStroke, newStrokeId } from './strokes.js';
 
@@ -130,16 +131,28 @@ export async function startSharing(entry, slug, hooks) {
     entry.share.hooks.onHistoryLoaded?.();
   });
 
-  // Re-announce on every peer join so the joiner sees us in their member
-  // list without waiting for our heartbeat.
-  room.onPeerJoin(() => broadcastPresence());
+  // Install shared presence protocol: targeted hello on each peer-join
+  // + retry broadcasts + heartbeat. recv is handled by the recvPresence
+  // wired above through the action returned by makeAction earlier.
+  board.presence = installPresenceProtocol(room, {
+    action: 'presence',
+    build: () => {
+      const id = currentIdentity();
+      if (!id) return null;
+      return {
+        pubkey: id.signingPubkey,
+        screenName: id.screenName,
+        ts: Date.now(),
+      };
+    },
+  });
+
   room.onPeerLeave((peerId) => {
     if (board.members.delete(peerId)) {
       entry.share.hooks.onMembersChange?.(memberCount());
     }
   });
 
-  await broadcastPresence();
   await requestBackfill();
   entry.share.hooks.onStart?.(slug);
   entry.share.hooks.onMembersChange?.(memberCount());
@@ -156,6 +169,7 @@ export async function stopSharing(entry) {
 
 async function leaveBoard() {
   if (!board) return;
+  if (board.presence) { board.presence.stop(); board.presence = null; }
   try { board.room.leave(); } catch {}
   board = null;
 }
@@ -172,19 +186,6 @@ function memberCount() {
   const byPubkey = new Set();
   for (const m of board.members.values()) byPubkey.add(m.pubkey);
   return byPubkey.size + 1;
-}
-
-async function broadcastPresence() {
-  if (!board) return;
-  const id = currentIdentity();
-  if (!id) return;
-  try {
-    await board.actions.sendPresence({
-      pubkey: id.signingPubkey,
-      screenName: id.screenName,
-      ts: Date.now(),
-    });
-  } catch (e) { warn('[Paint/share] presence send failed', e); }
 }
 
 async function requestBackfill() {

@@ -91,8 +91,11 @@ cb-show-desktop:active { background: rgb(var(--c-accent) / 0.18); }
 cb-task-button {
   display: inline-flex;
   align-items: center;
+  /* Shrinks aggressively (min-width:0) so a crowded taskbar squeezes the
+     buttons down rather than clipping the trailing ones — the label
+     ellipsifies first, and at the extreme only the glyph survives. */
   flex: 1 1 auto;
-  min-width: 80px;
+  min-width: 0;
   max-width: 160px;
   padding: 0 8px;
   cursor: pointer;

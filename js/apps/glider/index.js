@@ -66,6 +66,9 @@ function ensureMounted() {
 export async function show() {
   await ensureMounted();
   showWindowGroup(win);
+  if (!game || game.phase === 'won' || game.phase === 'lost') {
+    startNewGame();
+  }
   if (rafId === null) {
     document.addEventListener('keyup', onDocumentKeyUp, true);
     lastT = performance.now();
@@ -96,9 +99,48 @@ function loop(now) {
   syncHud();
 }
 
-function onPhaseChange(_phase) {
-  // Overlay + new-game wiring lands in step 7. For now: noop — the host
-  // still ticks the loop so the dying animation can play.
+function onPhaseChange(phase) {
+  if (phase === 'won') {
+    showOverlay('YOU MADE IT!', `Score: ${game.score} · Click for new game`);
+  } else if (phase === 'lost') {
+    showOverlay('GAME OVER', `Score: ${game.score} · Click to play again`);
+  }
+}
+
+function startNewGame() {
+  game = createGame();
+  setOverlay(null);
+  syncHud();
+}
+
+function setOverlay(content) {
+  if (!overlayEl) return;
+  overlayEl.replaceChildren();
+  if (!content) {
+    overlayEl.classList.remove('is-visible');
+    return;
+  }
+  overlayEl.append(content);
+  overlayEl.classList.add('is-visible');
+}
+
+// Build the overlay content as DOM nodes (not innerHTML) so the template
+// is statically authored without going through the parser.
+function showOverlay(title, sub) {
+  const frag = document.createDocumentFragment();
+  const t = document.createElement('div');
+  t.className = 'glider-overlay-title';
+  t.textContent = title;
+  const s = document.createElement('div');
+  s.className = 'glider-overlay-sub';
+  s.textContent = sub;
+  frag.append(t, s);
+  setOverlay(frag);
+}
+
+function onOverlayClick() {
+  if (!game) return;
+  if (game.phase === 'won' || game.phase === 'lost') startNewGame();
 }
 
 function syncHud() {
@@ -154,6 +196,8 @@ async function init() {
   livesEl   = win.querySelector('#glider-lives');
   scoreEl   = win.querySelector('#glider-score');
 
+  overlayEl.addEventListener('click', onOverlayClick);
+  win.querySelector('[data-act="new-game"]')?.addEventListener('click', () => startNewGame());
   win.setKeyHandler(onKeyDown);
 
   return win;

@@ -18,6 +18,7 @@ import { setupScramble } from '../apps/scramble/index.js';
 let menuEl = null;
 let activeUnregister = null;
 let activeOnClose = null;
+let scrambledThisSession = false;
 
 function closeMenu() {
   if (activeUnregister) { activeUnregister(); activeUnregister = null; }
@@ -103,8 +104,12 @@ async function openMenu() {
 
   document.body.appendChild(menuEl);
   setupScramble(sidebarText);
-  // Fire the scramble each time the menu opens — purely cosmetic.
-  sidebarText.click();
+  // Auto-fire once per session — purely cosmetic intro. Manual clicks
+  // on the sidebar still scramble afterward.
+  if (!scrambledThisSession) {
+    scrambledThisSession = true;
+    sidebarText.click();
+  }
 
   // Anchor: bottom-aligned with the start button, opens upward.
   const btnRect = startBtn.getBoundingClientRect();

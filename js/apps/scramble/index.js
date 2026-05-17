@@ -89,6 +89,11 @@ function scramble(spans) {
       if (!orig.trim()) { done(); return; }
       const pool = span._pool;
 
+      // Pre-scramble so the very first frame already shows a random
+      // glyph; otherwise cells sit on the original char during their
+      // wave delay (up to WAVE_MS for the last cell).
+      span.textContent = pool[(Math.random() * pool.length) | 0];
+
       const t = n === 1 ? 0 : i / (n - 1);
       const eased = 1 - Math.pow(1 - t, 3); // easeOutCubic
       const delay = eased * WAVE_MS;

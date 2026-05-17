@@ -39,9 +39,7 @@
 }
 
 /* Lower-level mask primitive — applies the mask + currentColor tint
-   but leaves display/sizing to a partner class (e.g. file-tile-img,
-   card-icon). Used by cb-icon's URL mode so the existing size CSS for
-   tile + card icons keeps working unchanged. */
+   but leaves display/sizing to a partner class (e.g. card-icon). */
 .px-mask {
   background-color: currentColor;
   mask: var(--icon) center/contain no-repeat;
@@ -120,7 +118,7 @@
 /* Awards / honors (HackerNoon — Pixelarticons has no star) */
 .px-star-solid       { --icon: url(../img/icons/hackernoon/solid/star-solid.svg); }
 
-/* Generic icons used by cb-icon's mask path (and elsewhere) */
+/* Generic px-* mask icons used via paintGlyph + app registry entries. */
 .px-mail          { --icon: url(../img/icons/pixelarticons/mail.svg); }
 .px-archive       { --icon: url(../img/icons/pixelarticons/archive.svg); }
 .px-contact       { --icon: url(../img/icons/pixelarticons/contact.svg); }

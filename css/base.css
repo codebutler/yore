@@ -1,11 +1,6 @@
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html, body { width: 100%; height: 100%; overflow: hidden; }
 
-/* Custom elements default to inline; cb-icon is a layout-transparent
- * wrapper around an <svg>, so let its child participate in the parent's
- * layout directly. */
-cb-icon { display: contents; }
-
 canvas#grid { position: fixed; top: 0; left: 0; z-index: var(--z-background); cursor: crosshair; }
 
 #content {

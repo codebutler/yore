@@ -91,20 +91,3 @@ initDesktop();
 initDesktopContextMenu();
 initWindowShortcuts();
 initScreensaver();
-
-// Wrap each file-tile icon with stacked duplicates (mono + lit overlays).
-// Must run after the music grid is populated so newly-inserted tiles are
-// covered as well.
-document.querySelectorAll('.file-tile-img').forEach(img => {
-  if (img.parentElement.classList.contains('file-tile-img-wrap')) return;
-  const wrap = document.createElement('div');
-  wrap.className = 'file-tile-img-wrap';
-  img.parentNode.insertBefore(wrap, img);
-  const mono = /** @type {HTMLElement} */ (img.cloneNode(true));
-  mono.classList.add('file-tile-img-mono');
-  wrap.appendChild(mono);
-  wrap.appendChild(img);
-  const lit = /** @type {HTMLElement} */ (img.cloneNode(true));
-  lit.classList.add('file-tile-img-lit');
-  wrap.appendChild(lit);
-});

@@ -1,7 +1,6 @@
-// Cards — Windows 1.0 Cardfile-style rolodex. A single in-memory deck per window
-// for now; the seed data + load/save calls are isolated in a "VFS adapter"
-// section at the bottom of this file so wiring up real per-file persistence
-// later is a localized change (one read, one write, one followById).
+// Cards — Windows 1.0 Cardfile-style rolodex. Backed by js/address-book.js,
+// which persists the deck to /Home/Cards/Address Book and exposes lookup
+// helpers other apps (Buddies, Mail) can lazy-import.
 //
 // UI: toolbar (prev/next/jump-to-letter/add/delete) + left card list +
 // right "paper card" editor (title input + body textarea). Edits debounce
@@ -20,6 +19,11 @@ import { on as busOn } from '../../bus.js';
 import { mountApp } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { isTextInput } from '../../keyboard.js';
+import {
+  load as loadAddressBook,
+  save as saveAddressBook,
+  TOPIC_ADDRESS_BOOK_CHANGED,
+} from '../../address-book.js';
 
 const TITLE = 'Cards';
 const SAVE_DEBOUNCE_MS = 250;
@@ -37,11 +41,13 @@ export function isVisible() {
   return !!(w && !w.classList.contains('minimized'));
 }
 
-export async function show() {
+export async function show(opts = {}) {
   const entry = await ensureMounted();
   showWindowGroup(entry.win);
-  // Focus the title input so the user can immediately start editing the
-  // current card.
+  if (opts.focusCardId) {
+    const hit = entry.deck.find(c => c.id === opts.focusCardId);
+    if (hit) selectCard(entry, hit.id);
+  }
   setTimeout(() => entry.els.titleInput?.focus(), 80);
 }
 
@@ -90,8 +96,7 @@ async function buildWindow() {
   };
   decks.set('default', entry);
 
-  // Load initial deck through the VFS adapter (currently the in-memory seed).
-  entry.deck = await vfsLoadDeck();
+  entry.deck = await loadAddressBook();
   if (entry.deck.length === 0) entry.deck = [makeBlankCard()];
   entry.activeId = sortedDeck(entry.deck)[0]?.id ?? null;
 
@@ -99,6 +104,18 @@ async function buildWindow() {
   wireEditor(entry);
   wireList(entry);
   win.setKeyHandler((e) => onKey(entry, e));
+
+  // Refresh from the address book when another app mutates it. The bus
+  // emit happens *after* persist(), so reloading is the simplest path.
+  entry.unsubAddressBook = busOn(TOPIC_ADDRESS_BOOK_CHANGED, async () => {
+    if (entry.suppressNextRefresh) { entry.suppressNextRefresh = false; return; }
+    const next = await loadAddressBook();
+    entry.deck = next.length ? next : [makeBlankCard()];
+    if (!entry.deck.find(c => c.id === entry.activeId)) {
+      entry.activeId = sortedDeck(entry.deck)[0]?.id ?? null;
+    }
+    render(entry);
+  });
 
   render(entry);
   return entry;
@@ -335,7 +352,12 @@ function scheduleSave(entry) {
 
 function flushSave(entry) {
   if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
-  vfsSaveDeck(entry.deck).catch(err => console.error('[cards] save failed:', err));
+  // We emit TOPIC_ADDRESS_BOOK_CHANGED on save; suppress our own re-load.
+  entry.suppressNextRefresh = true;
+  saveAddressBook(entry.deck).catch(err => {
+    entry.suppressNextRefresh = false;
+    console.error('[cards] save failed:', err);
+  });
 }
 
 // Flush on window close so an in-flight debounce doesn't lose keystrokes
@@ -347,59 +369,3 @@ busOn(TOPIC_BEFORE_CLOSE, (win) => {
   }
 });
 
-// ═════════════════════════════════════════════════════════════════════
-// VFS adapter — TODO: real integration
-// ═════════════════════════════════════════════════════════════════════
-//
-// Today this app runs against an in-memory seed deck. The eventual VFS
-// shape (mirrors how notes/index.js handles 'doc' files) will be:
-//
-//   - show(path)            opens (or focuses) the deck at `path`. Resolve
-//                           path → inode id via vfsStat; create lazily
-//                           with vfsWrite if missing (default record:
-//                           { type: 'card', creator: 'cards', cards: [] }).
-//                           Key `decks` by inode id, not path, so renames
-//                           "just work" via followById (see notes for the
-//                           pattern).
-//   - openFile(entry)       file-handler hook from file-opener.js.
-//   - vfsLoadDeck(id)       readById(id) → record.cards || []
-//   - vfsSaveDeck(id, deck) writeById(id, { type: 'card',
-//                                            creator: 'cards',
-//                                            cards: deck })
-//   - followById(id, {…})   onPath → relabel titlebar; onGone → close.
-//
-// Registry-side: opens: ['card'], creates: [{ label: 'Cards',
-// type: 'card', defaultName: 'New Cards', defaultRecord: {
-// type: 'card', creator: 'cards', cards: [] } }]. See app-registry.js
-// notes entry for the canonical shape.
-//
-// Until then, vfsLoadDeck() returns the seed and vfsSaveDeck() is a no-op.
-
-async function vfsLoadDeck(/* id */) {
-  // TODO: VFS integration — replace with `readById(id)` once decks are files.
-  return seedDeck();
-}
-
-async function vfsSaveDeck(/** @type {any} */ _deck, /** @type {any} */ _id) {
-  // TODO: VFS integration — replace with `writeById(id, { type:'card', … })`.
-  // Intentional no-op for now.
-}
-
-function seedDeck() {
-  // Six rolodex-style entries so first launch has something to play with.
-  // Phone-numbers and addresses are obviously fake.
-  return [
-    { id: makeId(), title: 'Ada Lovelace',
-      body: '+44 20 7946 0958\nAnalytical Engine consultancy\n10 St James\'s Square, London' },
-    { id: makeId(), title: 'Grace Hopper',
-      body: '(202) 555-0144\nCOBOL · Compilers\nDC office — back wall, by the nanosecond' },
-    { id: makeId(), title: 'Hedy Lamarr',
-      body: '(310) 555-0173\nFrequency-hopping spread spectrum\nLeave message w/ studio' },
-    { id: makeId(), title: 'Margaret Hamilton',
-      body: '(617) 555-0102\nMIT Instrumentation Lab\nAsk re: priority displays + the LM' },
-    { id: makeId(), title: 'Radia Perlman',
-      body: '(781) 555-0119\nSpanning Tree / network protocols\nBest reached by email' },
-    { id: makeId(), title: 'Shafi Goldwasser',
-      body: '(617) 555-0167\nCryptography · zero-knowledge\nMIT CSAIL — Stata Center' },
-  ];
-}

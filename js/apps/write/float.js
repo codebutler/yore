@@ -25,8 +25,7 @@ export function showFloatPopover(entry, element) {
 export function hideFloatPopover(entry) {
   const state = popovers.get(entry);
   if (!state) return;
-  state.popover.hidden = true;
-  state.target = null;
+  dismiss(state);
 }
 
 function ensurePopover(entry) {
@@ -91,12 +90,30 @@ function ensurePopover(entry) {
     if (state.popover.hidden) return;
     if (state.popover.contains(e.target)) return;
     if (entry.editor.contains(e.target)) return;
-    state.popover.hidden = true;
-    state.target?.classList.remove('selected');
-    state.target = null;
+    dismiss(state);
+  });
+
+  // Any keydown in the editor implies the user moved the caret or
+  // started typing — either way the image is no longer the focus,
+  // so drop the selection + hide. Pure modifier presses (Shift on its
+  // own, Ctrl/Cmd/Alt for a pending shortcut) don't qualify; wait
+  // for the next key. Backspace/Delete on a selected image is
+  // handled by the editor's own keydown in index.js — that runs
+  // first and removes the element, so dismiss() here is a no-op
+  // cleanup.
+  entry.editor.addEventListener('keydown', (e) => {
+    if (state.popover.hidden) return;
+    if (e.key === 'Shift' || e.key === 'Control' || e.key === 'Meta' || e.key === 'Alt') return;
+    dismiss(state);
   });
 
   return state;
+}
+
+function dismiss(state) {
+  state.popover.hidden = true;
+  state.target?.classList.remove('selected');
+  state.target = null;
 }
 
 function applyFloat(el, mode) {

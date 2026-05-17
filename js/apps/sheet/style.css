@@ -113,6 +113,10 @@
     border-collapse: separate;
     border-spacing: 0;
     table-layout: fixed;
+    /* table-layout: fixed only takes effect when width is not auto;
+       max-content sums the <col> widths so column resizing actually
+       changes the rendered width instead of squishing to fit. */
+    width: max-content;
     font-size: 12px;
     color: rgb(var(--c-fg));
     background: var(--bg-window);

@@ -5,7 +5,9 @@
 // If the drag ends on the bare desktop (no target consumed it), the
 // icon's position is updated to follow the cursor — converted to the
 // top-right anchor model the desktop uses (x = distance from the right
-// edge, y = distance from the top, both snapped to GRID).
+// edge, y = distance from the top, both snapped to GRID). When the
+// drag started on a multi-selection, every selected icon shifts by
+// the same delta the source icon moved.
 //
 // Drop-target wiring (Trash, folder icons/tiles) lives in
 // js/drop-targets.js and is applied separately by the renderer.
@@ -14,6 +16,16 @@ import { makeDraggable } from '../drop-targets.js';
 
 const GRID = 40;
 function snap(v) { return Math.round(v / GRID) * GRID; }
+
+function desktopOf(iconEl) {
+  return iconEl.parentElement;
+}
+
+function selectedIcons(iconEl) {
+  const desktop = desktopOf(iconEl);
+  if (!desktop) return [];
+  return [...desktop.querySelectorAll('cb-desktop-icon.selected')];
+}
 
 // Wire a desktop icon as a drag SOURCE.
 //   srcPath        VFS path stamped into the DataTransfer for file
@@ -26,18 +38,62 @@ function snap(v) { return Math.round(v / GRID) * GRID; }
 //                  persists the new {x,y} to the VFS or localStorage.
 export function wireDesktopIconDrag(iconEl, { srcPath, onReposition }) {
   if (!onReposition) return;
-  // Capture the grab offset at dragstart so dragend can place the icon
-  // where the cursor is *relative to the original click point*, not
-  // snapped to the cursor's top-left corner.
+  // Stash the persist callback on the element so multi-drag can look
+  // it up for every selected sibling without each sibling needing to
+  // know about every other. Refreshed on each render.
+  iconEl._persistPosition = onReposition;
+  // Capture the grab offset + per-icon starting positions at dragstart
+  // so dragend can place the icons where the cursor is *relative to the
+  // original click point*, applying one delta to the whole selection.
   let grabOffsetX = 0;
   let grabOffsetY = 0;
+  let multiStart = null;  // null = single drag; otherwise snapshot of selected
   iconEl.addEventListener('dragstart', (ev) => {
     const r = iconEl.getBoundingClientRect();
     grabOffsetX = ev.clientX - r.left;
     grabOffsetY = ev.clientY - r.top;
+    // Multi-reposition only when this icon is part of an active
+    // multi-selection. Built-ins ride along too — they don't carry a
+    // path but they do reposition.
+    multiStart = null;
+    if (iconEl.classList.contains('selected')) {
+      const all = selectedIcons(iconEl);
+      if (all.length > 1) {
+        multiStart = all.map((el) => ({
+          el,
+          persist: el._persistPosition,
+          startRight: parseFloat(el.style.right) || 0,
+          startTop:   parseFloat(el.style.top)   || 0,
+        }));
+      }
+    }
   });
   makeDraggable(iconEl, srcPath, {
+    // Only file-bearing icons (non-builtins) can contribute paths to
+    // a multi-drag. Built-ins still trigger multi-reposition via
+    // multiStart, but they leave no payload behind for folder/trash
+    // drop targets to consume.
+    getDragPaths: srcPath ? () => {
+      if (!iconEl.classList.contains('selected')) return [srcPath];
+      const paths = selectedIcons(iconEl)
+        .map((el) => el.dataset.path)
+        .filter(Boolean);
+      return paths.length > 1 ? paths : [srcPath];
+    } : null,
+    onDragStart: () => {
+      if (!multiStart) return;
+      // Dim every selected icon so the user sees the whole group is
+      // in flight, not just the one the OS renders as the drag image.
+      for (const m of multiStart) m.el.classList.add('dragging');
+    },
     onDragEnd: ({ uncaught, clientX, clientY }) => {
+      const snapshot = multiStart;
+      multiStart = null;
+      // Always clear the dragging class — we may have added it to
+      // siblings that the source's own dragend wouldn't normally touch.
+      if (snapshot) {
+        for (const m of snapshot) m.el.classList.remove('dragging');
+      }
       // A folder or trash consumed the drop — the file moved away.
       if (!uncaught) return;
       // dragend with (0,0) means the OS cancelled the drag (Esc, etc.).
@@ -45,9 +101,21 @@ export function wireDesktopIconDrag(iconEl, { srcPath, onReposition }) {
       const r = iconEl.getBoundingClientRect();
       const newRight = Math.max(0, snap(window.innerWidth - clientX + grabOffsetX - r.width));
       const newTop   = Math.max(0, snap(clientY - grabOffsetY));
-      iconEl.style.right = newRight + 'px';
-      iconEl.style.top   = newTop + 'px';
-      onReposition({ x: newRight, y: newTop });
+      if (snapshot) {
+        const deltaRight = newRight - (parseFloat(iconEl.style.right) || 0);
+        const deltaTop   = newTop   - (parseFloat(iconEl.style.top)   || 0);
+        for (const m of snapshot) {
+          const nr = Math.max(0, m.startRight + deltaRight);
+          const nt = Math.max(0, m.startTop   + deltaTop);
+          m.el.style.right = nr + 'px';
+          m.el.style.top   = nt + 'px';
+          if (m.persist) m.persist({ x: nr, y: nt });
+        }
+      } else {
+        iconEl.style.right = newRight + 'px';
+        iconEl.style.top   = newTop + 'px';
+        onReposition({ x: newRight, y: newTop });
+      }
     },
   });
 }

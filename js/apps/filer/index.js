@@ -171,12 +171,22 @@ export async function openFiler(path = '/') {
 
 async function refresh(win, path, idOverride, onIdChange) {
   path = normalizePath(path);
+  // Snapshot the current selection so refreshes triggered by an
+  // in-folder change (rename, drop) don't drop the multi-select.
+  // Restored by path after rerender; entries that no longer live in
+  // this folder naturally fall out of the set.
+  const selectedPaths = new Set(
+    [...win.querySelectorAll('.cb-filer-tile.selected')].map((el) => el.dataset.path),
+  );
   win._filerCurrentPath = path;
   if (idOverride) win._filerCurrentId = idOverride;
   const body = win.querySelector('cb-body');
   if (!body) return;
   while (body.firstChild) body.removeChild(body.firstChild);
   body.appendChild(await renderFiler(path, buildNav(win)));
+  for (const tile of body.querySelectorAll('.cb-filer-tile')) {
+    if (selectedPaths.has(tile.dataset.path)) tile.classList.add('selected');
+  }
   const newLabel = pathLabel(path).toUpperCase();
   const title = win.querySelector('.cb-title');
   if (title) title.firstChild.nodeValue = newLabel;

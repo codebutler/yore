@@ -27,7 +27,7 @@ import { openEntry as openFileEntry } from '../file-opener.js';
 import { isGameActive } from '../app-registry.js';
 import { paintGlyph, glyphForEntry, glyphForPath } from '../icon-glyph.js';
 import { wireDesktopIconDrag } from './icon-drag.js';
-import { makeFolderDropTarget, DRAG_TYPE } from '../drop-targets.js';
+import { makeFolderDropTarget, DRAG_TYPE, readDragPaths } from '../drop-targets.js';
 import { wireTileBehaviors, wireGridDeselect, wireMarquee, arrowKeyTileNav } from '../icon-tile.js';
 import { pushHandler, isTextInput } from '../keyboard.js';
 import { restoreWallpaper } from './wallpaper.js';
@@ -301,13 +301,17 @@ function renderDesktopIcon(spec) {
   // Target side: dropping ON this icon, when it's a folder.
   if (spec.folderDropPath) {
     icon.dataset.folderDropPath = spec.folderDropPath;
-    makeFolderDropTarget(icon, (srcPath) => dropOnFolder(srcPath, spec.folderDropPath), {
-      accept: (sp) => sp !== spec.id,
+    makeFolderDropTarget(icon, async (srcPaths) => {
+      for (const sp of srcPaths) await dropOnFolder(sp, spec.folderDropPath);
+    }, {
+      accept: (sps) => sps.every((sp) => sp !== spec.id),
     });
   }
   // Target side: Trash. Receives any dropped file and moves it to trash.
   if (spec.isTrashItself && spec.onAcceptDrop) {
-    makeFolderDropTarget(icon, (srcPath) => spec.onAcceptDrop(srcPath), { dropEffect: 'move' });
+    makeFolderDropTarget(icon, async (srcPaths) => {
+      for (const sp of srcPaths) await spec.onAcceptDrop(sp);
+    }, { dropEffect: 'move' });
   }
   return icon;
 }
@@ -380,6 +384,13 @@ let rerenderGen = 0;
 async function rerender() {
   if (!desktopEl) return;
   const myGen = ++rerenderGen;
+  // Snapshot the current selection so a rerender triggered by a move /
+  // reposition doesn't drop the user's multi-select. Restored by id
+  // after re-mounting; icons that no longer exist (moved to trash etc.)
+  // naturally fall out of the set.
+  const selectedIds = new Set(
+    [...desktopEl.querySelectorAll('cb-desktop-icon.selected')].map((el) => el.dataset.id),
+  );
   const entries = await vfsList('/Home/Desktop');
   if (myGen !== rerenderGen) return;
 
@@ -419,7 +430,10 @@ async function rerender() {
 
   const nodes = specs.map(renderDesktopIcon);
   while (desktopEl.firstChild) desktopEl.removeChild(desktopEl.firstChild);
-  for (const node of nodes) desktopEl.appendChild(node);
+  for (const node of nodes) {
+    if (selectedIds.has(node.dataset.id)) node.classList.add('selected');
+    desktopEl.appendChild(node);
+  }
 }
 
 export async function initDesktop() {
@@ -510,10 +524,10 @@ export async function initDesktop() {
   });
   document.addEventListener('drop', (ev) => {
     if (!ev.dataTransfer || !ev.dataTransfer.types.includes(DRAG_TYPE)) return;
-    const srcPath = ev.dataTransfer.getData(DRAG_TYPE);
-    if (!srcPath) return;
-    const parent = srcPath.slice(0, srcPath.lastIndexOf('/'));
-    if (parent === '/Home/Desktop') return;   // same folder → reposition path runs
+    const srcPaths = readDragPaths(ev.dataTransfer)
+      .filter((p) => p.slice(0, p.lastIndexOf('/')) !== '/Home/Desktop');
+    // Nothing to move (all sources already on desktop) → reposition path runs.
+    if (!srcPaths.length) return;
     // Don't move file if the cursor is over a window (user probably
     // didn't intend a desktop drop). Only act when the cursor is on
     // bare desktop.
@@ -523,15 +537,22 @@ export async function initDesktop() {
     ev.stopPropagation();
     const GRID = 40;
     const snapV = (v) => Math.round(v / GRID) * GRID;
-    const x = Math.max(0, snapV(window.innerWidth - ev.clientX - ICON_W / 2));
-    const y = Math.max(0, snapV(ev.clientY - ICON_H / 2));
-    const name = srcPath.slice(srcPath.lastIndexOf('/') + 1);
-    const dst = '/Home/Desktop/' + name;
+    const baseX = Math.max(0, snapV(window.innerWidth - ev.clientX - ICON_W / 2));
+    const baseY = Math.max(0, snapV(ev.clientY - ICON_H / 2));
+    // Stack multi-drops vertically from the cursor so they don't pile
+    // onto a single cell. Single-path drops land exactly at the cursor.
     (async () => {
-      const moved = await dropOnFolder(srcPath, '/Home/Desktop');
-      if (moved) {
-        try { await vfsPatch(dst, { x, y }); }
-        catch (err) { console.warn('[desktop] drop position patch failed:', err); }
+      for (let i = 0; i < srcPaths.length; i++) {
+        const srcPath = srcPaths[i];
+        const name = srcPath.slice(srcPath.lastIndexOf('/') + 1);
+        const dst = '/Home/Desktop/' + name;
+        const x = baseX;
+        const y = baseY + i * GRID;
+        const moved = await dropOnFolder(srcPath, '/Home/Desktop');
+        if (moved) {
+          try { await vfsPatch(dst, { x, y }); }
+          catch (err) { console.warn('[desktop] drop position patch failed:', err); }
+        }
       }
     })();
   });

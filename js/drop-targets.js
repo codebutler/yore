@@ -5,12 +5,13 @@
 // element delivery — we don't need to track pointer events or build
 // ghost clones ourselves.
 //
-// One MIME type carries the source path inside this app; the same
+// One MIME type carries the source path(s) inside this app; the same
 // channel is used whether the source is a desktop icon or a Filer tile,
 // and whether the target is a folder tile or the Trash.
 
-// File drag — carries the source VFS path. Folder & trash drop targets
-// listen for this type specifically.
+// File drag — carries one source VFS path per line. Multi-select drags
+// emit multiple lines; single drags emit one. Receivers should use
+// readDragPaths() to parse.
 export const DRAG_TYPE = 'application/x-grid-path';
 // Reposition-only drag — used for built-in desktop icons (PC, Network,
 // Trash) so they can be repositioned without folder/trash drop targets
@@ -79,7 +80,12 @@ if (typeof document !== 'undefined') installSuppressors();
 // only drag (used for built-in icons like PC / Trash / Network) — no
 // drop target will accept it, but the document-level suppressor still
 // preventDefaults so the snapback animation doesn't play.
-export function makeDraggable(el, srcPath, { onDragEnd = null } = {}) {
+//
+// `getDragPaths()` (optional) returns the full list of paths to carry
+// when the drag starts on a multi-selection. The default ([srcPath])
+// matches legacy single-drag behavior. `onDragStart({ paths })` runs
+// after the DataTransfer is populated, so callers can dim siblings.
+export function makeDraggable(el, srcPath, { onDragStart = null, onDragEnd = null, getDragPaths = null } = {}) {
   el.draggable = true;
   el.addEventListener('dragstart', (ev) => {
     // Reset the uncaught flag so a leftover from a previous drag (e.g.
@@ -87,16 +93,20 @@ export function makeDraggable(el, srcPath, { onDragEnd = null } = {}) {
     // drag's dragend reading.
     lastDropWasUncaught = false;
     el.classList.add('dragging');
+    let paths = [];
     if (srcPath) {
+      paths = getDragPaths ? (getDragPaths() || []) : [];
+      if (!paths.length) paths = [srcPath];
       ev.dataTransfer.effectAllowed = 'copyMove';
-      ev.dataTransfer.setData(DRAG_TYPE, srcPath);
+      ev.dataTransfer.setData(DRAG_TYPE, paths.join('\n'));
       // The string fallback lets other surfaces (e.g. browser address
       // bar) see something legible if they accept text drops.
-      ev.dataTransfer.setData('text/plain', srcPath);
+      ev.dataTransfer.setData('text/plain', paths.join('\n'));
     } else {
       ev.dataTransfer.effectAllowed = 'move';
       ev.dataTransfer.setData(DRAG_TYPE_ICON, '1');
     }
+    if (onDragStart) onDragStart({ paths });
   });
   el.addEventListener('dragend', (ev) => {
     el.classList.remove('dragging');
@@ -107,9 +117,20 @@ export function makeDraggable(el, srcPath, { onDragEnd = null } = {}) {
   });
 }
 
+// Parse the multi-path payload written by makeDraggable. Returns an
+// array (possibly empty). Always use this rather than getData(DRAG_TYPE)
+// directly so legacy single-path callers handle multi transparently.
+export function readDragPaths(dt) {
+  if (!dt) return [];
+  const data = dt.getData(DRAG_TYPE);
+  if (!data) return [];
+  return data.split('\n').filter(Boolean);
+}
+
 // Wire `el` as a folder drop target. On a valid app-drag-over, prevent
 // default (required to allow drop) and add a highlight class. On drop,
-// call `onDrop(srcPath)`.
+// call `onDrop(srcPaths)` with an array of source paths (a single-drag
+// passes a one-element array).
 //
 // The `accept` predicate (optional) lets the target reject specific
 // source paths (e.g. dropping a folder onto itself).
@@ -130,11 +151,11 @@ export function makeFolderDropTarget(el, onDrop, { accept = null, dropEffect = '
   });
   el.addEventListener('drop', (ev) => {
     el.classList.remove('drop-target');
-    const srcPath = ev.dataTransfer.getData(DRAG_TYPE);
-    if (!srcPath) return;
-    if (accept && !accept(srcPath)) return;
+    const paths = readDragPaths(ev.dataTransfer);
+    if (!paths.length) return;
+    if (accept && !accept(paths)) return;
     ev.preventDefault();
     ev.stopPropagation();
-    onDrop(srcPath);
+    onDrop(paths);
   });
 }

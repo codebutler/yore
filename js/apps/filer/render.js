@@ -74,7 +74,9 @@ export async function renderFiler(path, navigate) {
   // and self-drop guards.
   if (isWritablePath(path)) {
     grid.dataset.folderDropPath = path;
-    makeFolderDropTarget(grid, (srcPath) => dropOnFolder(srcPath, path));
+    makeFolderDropTarget(grid, async (srcPaths) => {
+      for (const sp of srcPaths) await dropOnFolder(sp, path);
+    });
   }
 
   let entries = [];

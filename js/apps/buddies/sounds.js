@@ -63,14 +63,38 @@ export async function doorOpen() {
   if (!Tone) return;
   try {
     const now = Tone.now();
-    const synth = new Tone.PolySynth(Tone.Synth, {
-      oscillator: { type: 'triangle' },
-      envelope: { attack: 0.01, decay: 0.18, sustain: 0, release: 0.35 },
-    }).toDestination();
-    synth.volume.value = -10;
-    synth.triggerAttackRelease('E5', 0.25, now);
-    synth.triggerAttackRelease('B5', 0.3, now + 0.07);
-    setTimeout(() => synth.dispose(), 800);
+    // Wooden hinge creak. The defining feature of a creak is rapid
+    // amplitude stutter (stick-slip friction in a dry hinge) layered
+    // on a rising pitched tone — not a smooth sweep. Signal chain:
+    //   sawtooth → resonant lowpass (wood timbre)
+    //            → stutter gain (square LFO at 18Hz chops it on/off)
+    //            → env gain (master fade in/out).
+    const osc = new Tone.Oscillator({ type: 'sawtooth', frequency: 240 });
+    const filter = new Tone.Filter({ frequency: 800, type: 'lowpass', Q: 8 });
+    const stutter = new Tone.Gain(0);
+    const env = new Tone.Gain(0);
+    const lfo = new Tone.LFO({ type: 'square', frequency: 18, min: 0.08, max: 1 });
+    osc.chain(filter, stutter, env, Tone.Destination);
+    lfo.connect(stutter.gain);
+
+    osc.frequency.setValueAtTime(240, now);
+    osc.frequency.exponentialRampToValueAtTime(380, now + 0.35);
+    filter.frequency.setValueAtTime(800, now);
+    filter.frequency.linearRampToValueAtTime(2200, now + 0.4);
+    env.gain.setValueAtTime(0, now);
+    env.gain.linearRampToValueAtTime(0.22, now + 0.03);
+    env.gain.setValueAtTime(0.22, now + 0.32);
+    env.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+
+    osc.start(now);
+    lfo.start(now);
+    osc.stop(now + 0.5);
+    lfo.stop(now + 0.5);
+
+    setTimeout(() => {
+      osc.dispose(); filter.dispose();
+      stutter.dispose(); env.dispose(); lfo.dispose();
+    }, 800);
   } catch (e) { console.warn('[Buddies] doorOpen failed', e); }
 }
 
@@ -80,16 +104,46 @@ export async function doorSlam() {
   if (!Tone) return;
   try {
     const now = Tone.now();
-    const noise = new Tone.Noise('brown');
-    const filter = new Tone.Filter({ frequency: 200, type: 'lowpass', Q: 4 });
-    const gain = new Tone.Gain(0);
-    noise.chain(filter, gain, Tone.Destination);
-    gain.gain.setValueAtTime(0, now);
-    gain.gain.linearRampToValueAtTime(0.4, now + 0.005);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
-    noise.start(now);
-    noise.stop(now + 0.2);
-    setTimeout(() => { noise.dispose(); filter.dispose(); gain.dispose(); }, 400);
+    // Three layers physically model a wooden door slamming shut:
+    //   1. Click   — HP-filtered noise transient = wood-on-wood impact.
+    //   2. Body    — bandpassed noise around 600Hz = panel/frame ring.
+    //   3. Thunk   — MembraneSynth at A2 = struck-panel body, the
+    //                synth's pitch-decay envelope is exactly what a
+    //                drumhead / wood panel does when struck.
+    const click = new Tone.Noise('white');
+    const clickHP = new Tone.Filter({ frequency: 3000, type: 'highpass', Q: 0.7 });
+    const clickGain = new Tone.Gain(0);
+    click.chain(clickHP, clickGain, Tone.Destination);
+    clickGain.gain.setValueAtTime(0, now);
+    clickGain.gain.linearRampToValueAtTime(0.55, now + 0.001);
+    clickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+    click.start(now);
+    click.stop(now + 0.05);
+
+    const body = new Tone.Noise('white');
+    const bodyBP = new Tone.Filter({ frequency: 600, type: 'bandpass', Q: 3.5 });
+    const bodyGain = new Tone.Gain(0);
+    body.chain(bodyBP, bodyGain, Tone.Destination);
+    bodyGain.gain.setValueAtTime(0, now);
+    bodyGain.gain.linearRampToValueAtTime(0.55, now + 0.003);
+    bodyGain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    body.start(now);
+    body.stop(now + 0.2);
+
+    const drum = new Tone.MembraneSynth({
+      pitchDecay: 0.045,
+      octaves: 3.5,
+      oscillator: { type: 'sine' },
+      envelope: { attack: 0.001, decay: 0.3, sustain: 0, release: 0.1 },
+    }).toDestination();
+    drum.volume.value = -2;
+    drum.triggerAttackRelease('A2', 0.2, now);
+
+    setTimeout(() => {
+      click.dispose(); clickHP.dispose(); clickGain.dispose();
+      body.dispose(); bodyBP.dispose(); bodyGain.dispose();
+      drum.dispose();
+    }, 600);
   } catch (e) { console.warn('[Buddies] doorSlam failed', e); }
 }
 

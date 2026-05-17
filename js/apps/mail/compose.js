@@ -117,7 +117,6 @@ function openToPicker(entry) {
   const rect = entry.toBtn.getBoundingClientRect();
   const me = currentIdentity();
   const peers = getKnownPeers()
-    .filter(p => p.pubkey !== me.signingPubkey)
     .sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
 
   const items = [];
@@ -126,9 +125,11 @@ function openToPicker(entry) {
   } else {
     items.push({ header: 'Known peers' });
     for (const p of peers) {
+      const isSelf = p.pubkey === me.signingPubkey;
       const name = p.screenName || '(unnamed)';
+      const suffix = isSelf ? ' — yourself' : '';
       items.push({
-        label: `${name} · ${p.pubkey.slice(0, 12)}…`,
+        label: `${name} · ${p.pubkey.slice(0, 12)}…${suffix}`,
         action: () => setRecipient(entry, p.pubkey, p.screenName || ''),
       });
     }

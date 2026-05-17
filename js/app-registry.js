@@ -119,7 +119,7 @@ export const APPS = {
     label: 'Write',
     kind: 'app',
     category: 'work',
-    icon: 'px-pencil',
+    icon: 'px-pen-square',
     fileIcon: 'px-file-text',
     opens:   ['doc'],
     creates: [{

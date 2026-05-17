@@ -17,6 +17,7 @@ import { showProperties } from './properties-window.js';
 import { creatableFiles } from './app-registry.js';
 import { createFile } from './file-creator.js';
 import { startInlineRename } from './icon-tile.js';
+import { openQuickLook } from './quick-look.js';
 
 const TRASH_PREFIX = '/Home/Trash/';
 function isInTrash(path) {
@@ -111,7 +112,8 @@ export function openIconMenu(x, y, entry, { onOpen } = {}) {
   // the row for them. Trash items also opt out.
   const canMakeShortcut = entry.type !== 'alias' && entry.type !== 'shortcut' && !inTrash;
   const items = [
-    { label: 'Open',     action: () => onOpen?.(entry) },
+    { label: 'Open',       action: () => onOpen?.(entry) },
+    { label: 'Quick Look', action: () => openQuickLook(entry) },
     { separator: true },
     { label: 'Rename',         action: () => renameEntry(entry), disabled: !writable || inTrash },
     { label: 'Make Shortcut',  action: () => makeShortcut(entry), disabled: !canMakeShortcut },

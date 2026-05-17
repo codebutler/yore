@@ -14,6 +14,7 @@
 
 import {
   list as vfsList,
+  stat as vfsStat,
   patch as vfsPatch,
   resolveAlias,
   subscribe as vfsSubscribe,
@@ -34,6 +35,7 @@ import { openIconMenu } from '../icon-menu.js';
 import { openContextMenu } from '../context-menu.js';
 import { workingArea } from '../window-manager/index.js';
 import { dropOnFolder } from '../drop-action.js';
+import { openQuickLook, closeQuickLook, isQuickLookOpen } from '../quick-look.js';
 
 // Icon footprint (matches cb-desktop-icon.css). Used to clamp positions
 // so a shrunken viewport doesn't strand icons off-screen. Approximate
@@ -296,6 +298,34 @@ async function openEntry(entry) {
   }
 }
 
+// Resolve a desktop-icon element to a VFS entry (or a synthetic one for
+// the three built-ins) and hand it off to Quick Look. Built-ins are
+// rendered as folder previews because their double-click action is to
+// open a Filer at the corresponding path.
+async function openQuickLookForIcon(iconEl) {
+  const builtin = iconEl.dataset.builtin;
+  if (builtin === 'pc') {
+    openQuickLook({ type: 'folder', name: 'PC', label: 'PC', path: '/', icon: 'px-computer' });
+    return;
+  }
+  if (builtin === 'trash') {
+    openQuickLook({ type: 'folder', name: 'Trash', label: 'Trash', path: '/Home/Trash', icon: 'px-trash' });
+    return;
+  }
+  if (builtin === 'network') {
+    openQuickLook({ type: 'folder', name: 'Network', label: 'Network', path: '/Network', icon: 'px-globe' });
+    return;
+  }
+  const path = iconEl.dataset.path;
+  if (!path) return;
+  try {
+    const entry = await vfsStat(path);
+    if (entry) openQuickLook(entry);
+  } catch (err) {
+    console.warn('[desktop] quick-look stat failed:', err);
+  }
+}
+
 function showBrokenAliasToast(entry) {
   const toast = document.createElement('div');
   toast.className = 'cb-toast';
@@ -392,7 +422,24 @@ export async function initDesktop() {
     if (document.querySelector('cb-window.active')) return false;
     if (isGameActive()) return false;
     if (isTextInput(e)) return false;
-    return navHandler(e);
+    // Space: Quick Look the selected desktop icon. Built-ins (PC/Trash/
+    // Network) get a synthetic folder/info entry; VFS icons resolve via
+    // stat. If the panel is already open, Space dismisses (Quick Look's
+    // own handler runs higher in the stack, but this guards against
+    // races where focus skips it).
+    if ((e.key === ' ' || e.code === 'Space') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+      if (isQuickLookOpen()) { closeQuickLook(); return true; }
+      const sel = document.querySelector('cb-desktop-icon.selected');
+      if (!sel) return false;
+      openQuickLookForIcon(sel);
+      return true;
+    }
+    const consumed = navHandler(e);
+    if (consumed && isQuickLookOpen()) {
+      const sel = document.querySelector('cb-desktop-icon.selected');
+      if (sel) openQuickLookForIcon(sel);
+    }
+    return consumed;
   });
   // The bare desktop accepts file drops: anything dragged onto empty
   // desktop area moves into /Home/Desktop and lands at the drop spot.

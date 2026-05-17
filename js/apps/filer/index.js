@@ -24,6 +24,7 @@ import { openEntry as openFileEntry } from '../../file-opener.js';
 import { arrowKeyTileNav } from '../../icon-tile.js';
 import { isTextInput } from '../../keyboard.js';
 import { followById } from '../../follow-by-id.js';
+import { openQuickLook, closeQuickLook, isQuickLookOpen } from '../../quick-look.js';
 import { renderFiler } from './render.js';
 
 function normalizePath(p) {
@@ -93,7 +94,28 @@ export async function openFiler(path = '/') {
   });
   win.setKeyHandler((e) => {
     if (isTextInput(e)) return false;
-    return navHandler(e);
+    // Space: Quick Look for the selected tile. Falls through to nav if
+    // nothing is selected (so a sweep of empty Filer doesn't trap the
+    // key). Quick Look's own pushHandler owns dismissal once it's open.
+    if ((e.key === ' ' || e.code === 'Space') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+      if (isQuickLookOpen()) { closeQuickLook(); return true; }
+      const selected = win.querySelector('.cb-filer-tile.selected');
+      if (!selected) return false;
+      const path = selected.dataset.path;
+      if (!path) return false;
+      vfsStat(path).then((entry) => { if (entry) openQuickLook(entry); }).catch(() => {});
+      return true;
+    }
+    const consumed = navHandler(e);
+    // When Quick Look is up, arrow keys move the underlying selection
+    // AND re-target the preview — matches macOS Quick Look's "browse
+    // through files" behavior.
+    if (consumed && isQuickLookOpen()) {
+      const sel = win.querySelector('.cb-filer-tile.selected');
+      const p = sel?.dataset.path;
+      if (p) vfsStat(p).then((entry) => { if (entry) openQuickLook(entry); }).catch(() => {});
+    }
+    return consumed;
   });
 
   const nav = buildNav(win);

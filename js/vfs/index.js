@@ -629,7 +629,7 @@ export async function resolveAlias(path, limit = 8) {
 
 const TRASH = '/Home/Trash';
 
-async function uniqueName(parent, base) {
+export async function uniqueName(parent, base) {
   let candidate = base;
   let n = 1;
   while (await stat(parent + '/' + candidate)) {

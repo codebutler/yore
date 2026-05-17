@@ -14,6 +14,8 @@ import {
   move as vfsMove,
   copy as vfsCopy,
   isWritablePath,
+  stat as vfsStat,
+  uniqueName,
 } from './vfs/index.js';
 
 function basename(path) {
@@ -37,19 +39,30 @@ export async function dropOnFolder(srcPath, targetFolderPath) {
   if (dirname(srcPath) === targetFolderPath) return false;
   // Reject dropping a folder onto itself or a descendant.
   if (srcPath === targetFolderPath || targetFolderPath.startsWith(srcPath + '/')) return false;
-  const dst = targetFolderPath === '/' ? '/' + name : targetFolderPath + '/' + name;
+  let dst = targetFolderPath === '/' ? '/' + name : targetFolderPath + '/' + name;
   if (dst === srcPath) return false;
   if (!isWritablePath(targetFolderPath)) {
     showDropToast(`Can't drop into "${basename(targetFolderPath)}" — read only.`);
     return false;
   }
+  // Avoid clobber: if a file with the same name already lives in the
+  // destination, suffix with " (N)" — same convention as Trash. The VFS
+  // backend's move/write both silently overwrite on name collision, so
+  // collision-avoidance is the caller's job (see userFS.move comment).
+  let finalName = name;
+  if (await vfsStat(dst)) {
+    finalName = await uniqueName(targetFolderPath, name);
+    dst = targetFolderPath === '/' ? '/' + finalName : targetFolderPath + '/' + finalName;
+  }
   try {
     await vfsMove(srcPath, dst);
+    if (finalName !== name) showDropToast(`Renamed to "${finalName}" — "${name}" already exists.`);
     return true;
   } catch (err) {
     if (err && (err.code === 'EXDEV' || err.code === 'EROFS')) {
       try {
         await vfsCopy(srcPath, dst);
+        if (finalName !== name) showDropToast(`Copied as "${finalName}" — "${name}" already exists.`);
         return true;
       } catch (copyErr) {
         showDropToast(`Couldn't copy "${name}": ${describe(copyErr)}`);

@@ -87,6 +87,9 @@ cb-start-menu.closing, .cb-start-menu.closing {
      VT323's glyph sits high in a larger line-box, which made the text
      read as offset upward against the icon. */
   line-height: 16px;
+  /* Single source of truth for label + icon color (px-icon paints with
+     currentColor). Same tone as cb-context-menu-item. */
+  color: rgb(var(--c-fg) / 0.85);
 }
 .cb-start-item:hover,
 .cb-start-item.is-highlighted {
@@ -135,8 +138,11 @@ cb-start-menu.closing, .cb-start-menu.closing {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  /* Match cb-context-menu-item so the start menu reads the same as
-     every other popup menu in the OS. */
+  /* The bare `.cb-start-label` rule in cb-taskbar.css paints the start
+     BUTTON's command glyph with c-accent. Menu items reuse the same
+     class name, so without this more-specific override the labels here
+     would render in accent instead of c-fg. Keep this rule in lockstep
+     with `.cb-start-item`'s color (icon inherits via currentColor). */
   color: rgb(var(--c-fg) / 0.85);
 }
 .cb-start-arrow {

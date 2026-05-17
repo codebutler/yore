@@ -64,7 +64,7 @@ cb-start-button.open {
   background: rgb(var(--c-accent) / 0.18);
 }
 .cb-start-label {
-  color: rgb(var(--c-accent) / 0.95);
+  color: rgb(var(--c-fg) / 0.85);
   width: 16px;
   height: 16px;
 }

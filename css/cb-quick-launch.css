@@ -69,6 +69,11 @@
     justify-content: center;
     width: 16px;
     height: 16px;
+    /* cb-quick-look.css owns a bare `.cb-ql-glyph { color: c-accent }`
+       rule (different feature, same abbreviation) that leaks into the
+       taskbar. Force inherit so the icon picks up cb-quick-launch-icon's
+       c-fg / 0.85 — matching the start menu items. */
+    color: inherit;
   }
   /* The .px-icon child paintGlyph stamps inside .cb-ql-glyph defaults to
      1em (= taskbar font-size, 15px). Force 16px so the glyph fills the

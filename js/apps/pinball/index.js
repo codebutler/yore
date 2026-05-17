@@ -110,9 +110,11 @@ function buildPlayfield() {
 
   // Plunger lane divider with a gap near the top so the ball can exit
   walls.push(seg(PLUNGER_LANE_X, PF_H, PLUNGER_LANE_X, PLUNGER_GAP_TOP));
-  // Curved-ish top guide funneling the plunger output back into play
-  walls.push(seg(PLUNGER_LANE_X, PLUNGER_GAP_TOP, PLUNGER_LANE_X - 50, 90));
-  walls.push(seg(PLUNGER_LANE_X - 50, 90, PLUNGER_LANE_X - 130, 60));
+  // Angled deflector across the top of the plunger lane — turns the
+  // straight-up plunger shot into a down-left trajectory through the
+  // gap and into the playfield. Goes from the right outer wall down-
+  // right, up-left, ending past the divider so the ball clears it.
+  walls.push(seg(PF_W, 100, PLUNGER_LANE_X - 30, 50));
 
   // Side gutters — angled walls below the slingshots
   walls.push(seg(0, 470, 40, 590));

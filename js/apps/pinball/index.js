@@ -41,8 +41,8 @@ const PLUNGER_GAP_TOP = 130;                  // gap-top in the lane divider
 
 const GRAVITY = 0.30;          // px/frame^2 (at 60fps)
 const SUB_STEPS = 6;
-const MAX_BALL_SPEED = 14;
-const AIR_DRAG = 0.999;        // per sub-step velocity multiplier (very light)
+const MAX_BALL_SPEED = 22;     // px/frame — also the plunger ceiling
+const AIR_DRAG = 0.9998;       // per sub-step (was clamping too hard before)
 
 const FLIPPER_LEN = 60;
 const FLIPPER_THICKNESS = 12;
@@ -56,7 +56,7 @@ const FLIPPER_REST_R = 0.35;   // restitution when flipper is inactive
 const WALL_R = 0.60;           // wall restitution
 const BUMPER_R = 1.10;         // bumper restitution (slight gain)
 const SLING_R = 1.05;
-const PLUNGER_MIN_V = 10;
+const PLUNGER_MIN_V = 14;
 const PLUNGER_MAX_V = 22;
 const PLUNGER_CHARGE_MS = 600;
 

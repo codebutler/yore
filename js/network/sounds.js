@@ -112,27 +112,53 @@ export async function modemScreech() {
   const Tone = await ensureStarted();
   if (!Tone) return;
   try {
-    const now = Tone.now();
-    // V.32-ish two-tone alternating carrier.
-    const synthA = new Tone.Oscillator({ frequency: 1080, type: 'sine' }).toDestination();
-    const synthB = new Tone.Oscillator({ frequency: 1750, type: 'sine' }).toDestination();
-    synthA.volume.value = -18;
-    synthB.volume.value = -18;
-    synthA.start(now).stop(now + 0.4);
-    synthB.start(now + 0.4).stop(now + 0.9);
+    // Schedule slightly in the future so the audio engine has time to
+    // queue the start cleanly. Without this, Tone.now() can land just
+    // behind the next audio-block boundary and the first cycles of the
+    // 1080Hz sine get clipped.
+    const t0 = Tone.now() + 0.05;
+    const LEVEL = 0.125; // ~-18 dBFS
+    const SWAP_FADE = 0.015; // crossfade carrier A→B to hide the discontinuity
+    const END_FADE = 0.02;
+
+    // Two-tone alternating carrier. Each oscillator gets its own gain
+    // so we can ramp the edges (attack on A, A→B crossfade, decay on B)
+    // without click artifacts from abrupt start/stop on the sines.
+    const synthA = new Tone.Oscillator({ frequency: 1080, type: 'sine' });
+    const synthB = new Tone.Oscillator({ frequency: 1750, type: 'sine' });
+    const gainA = new Tone.Gain(0).toDestination();
+    const gainB = new Tone.Gain(0).toDestination();
+    synthA.connect(gainA);
+    synthB.connect(gainB);
+
+    // A: attack at t0, sustain, fade out into the swap.
+    gainA.gain.setValueAtTime(0, t0);
+    gainA.gain.linearRampToValueAtTime(LEVEL, t0 + END_FADE);
+    gainA.gain.setValueAtTime(LEVEL, t0 + 0.4 - SWAP_FADE);
+    gainA.gain.linearRampToValueAtTime(0, t0 + 0.4 + SWAP_FADE);
+    // B: fade in at the swap, sustain, fade out at the end.
+    gainB.gain.setValueAtTime(0, t0 + 0.4 - SWAP_FADE);
+    gainB.gain.linearRampToValueAtTime(LEVEL, t0 + 0.4 + SWAP_FADE);
+    gainB.gain.setValueAtTime(LEVEL, t0 + 0.9 - END_FADE);
+    gainB.gain.linearRampToValueAtTime(0, t0 + 0.9);
+    synthA.start(t0).stop(t0 + 0.4 + SWAP_FADE + 0.01);
+    synthB.start(t0 + 0.4 - SWAP_FADE).stop(t0 + 0.9 + 0.01);
+
     // Static burst on top — the iconic shhhhh.
     const noise = new Tone.Noise('pink');
     const noiseFilter = new Tone.Filter({ frequency: 1500, type: 'bandpass', Q: 1.5 });
     const noiseGain = new Tone.Gain(0);
     noise.chain(noiseFilter, noiseGain, Tone.Destination);
-    noiseGain.gain.setValueAtTime(0, now);
-    noiseGain.gain.linearRampToValueAtTime(0.18, now + 0.05);
-    noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 1.1);
-    noise.start(now).stop(now + 1.1);
+    noiseGain.gain.setValueAtTime(0, t0);
+    noiseGain.gain.linearRampToValueAtTime(0.18, t0 + 0.05);
+    noiseGain.gain.exponentialRampToValueAtTime(0.001, t0 + 1.1);
+    noise.start(t0).stop(t0 + 1.1);
+
     setTimeout(() => {
       synthA.dispose(); synthB.dispose();
+      gainA.dispose(); gainB.dispose();
       noise.dispose(); noiseFilter.dispose(); noiseGain.dispose();
-    }, 1400);
+    }, 1500);
   } catch (e) { console.warn('[network-sounds] modemScreech failed', e); }
 }
 

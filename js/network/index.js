@@ -423,6 +423,12 @@ function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 async function runConnect() {
   cancelRequested = false;
 
+  // showModal() is fire-and-forgotten by the caller, so the modal's DOM
+  // may not exist yet when we set the first status. Wait for it before
+  // touching modalEls — otherwise setStatus silently no-ops and Phase 1
+  // appears blank until the next setStatus fires ~1s later.
+  await ensureModal();
+
   // Real WebRTC probe runs in parallel with the scripted audio timeline
   // below. Probe callbacks just log — the visible phase transitions are
   // anchored to the audio, not to ICE milestones, so the dialog doesn't
@@ -439,9 +445,10 @@ async function runConnect() {
     },
   });
 
-  // Phase 1: DTMF dial of 867-5309 plays while "Opening WebRTC stack…"
-  // is on screen.
-  setStatus('Opening WebRTC stack…');
+  // Phase 1: DTMF dial of 867-5309 plays while "Dialing…" is on screen.
+  // Real work behind this label: initializing the WebRTC peer + kicking
+  // off ICE candidate gathering (running in parallel above).
+  setStatus('Dialing…');
   setProgress(0.1);
   dialTones();
   await sleep(DIAL_DURATION_MS);
@@ -451,11 +458,12 @@ async function runConnect() {
   await sleep(DIAL_BEAT_MS);
   if (cancelRequested) return cancelledConnect();
 
-  // Phase 2: modem screech plays while "Gathering local interfaces…"
-  // is on screen. Holds at least for the screech audio; if the real
-  // WebRTC probe hasn't finished by then, we wait silently on this
+  // Phase 2: modem screech plays while "Connecting…" is on screen.
+  // Real work behind this label: gathering host + STUN-derived srflx
+  // ICE candidates. Holds at least for the screech audio; if the real
+  // WebRTC probe hasn't finished by then we wait silently on this
   // status until it does (no truncation of real work).
-  setStatus('Gathering local interfaces…');
+  setStatus('Connecting…');
   setProgress(0.4);
   modemScreech();
   await sleep(HANDSHAKE_DURATION_MS);

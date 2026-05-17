@@ -7,9 +7,14 @@
 // deleted the window closes itself.
 
 import { mountApp } from './app-mount.js';
-import { statById } from './vfs/index.js';
+import { statById, restoreFromTrash } from './vfs/index.js';
 import { closeWindow } from './window-actions.js';
 import { followById } from './follow-by-id.js';
+
+const TRASH_PREFIX = '/Home/Trash/';
+function isInTrash(path) {
+  return typeof path === 'string' && path.startsWith(TRASH_PREFIX);
+}
 
 function row(label, value) {
   const r = document.createElement('div');
@@ -25,7 +30,7 @@ function row(label, value) {
   return r;
 }
 
-function buildBody(entry) {
+function buildBody(entry, { onRestore } = {}) {
   const root = document.createElement('div');
   root.className = 'cb-props';
   const head = document.createElement('div');
@@ -46,9 +51,15 @@ function buildBody(entry) {
   head.appendChild(title);
   root.appendChild(head);
 
+  const inTrash = isInTrash(entry.path);
+
   const list = document.createElement('div');
   list.className = 'cb-props-list';
-  list.appendChild(row('Path', entry.path || ''));
+  if (inTrash && entry.originalPath) {
+    list.appendChild(row('Original Path', entry.originalPath));
+  } else {
+    list.appendChild(row('Path', entry.path || ''));
+  }
   list.appendChild(row('Type', entry.type || ''));
   if (entry.target) list.appendChild(row('Target', entry.target));
   if (entry.appId)  list.appendChild(row('App',    entry.appId));
@@ -57,14 +68,26 @@ function buildBody(entry) {
     list.appendChild(row('Modified', new Date(entry.modifiedAt).toLocaleString()));
   }
   root.appendChild(list);
+
+  if (inTrash) {
+    const actions = document.createElement('div');
+    actions.className = 'cb-props-actions';
+    const btn = document.createElement('button');
+    btn.className = 'cb-props-button';
+    btn.textContent = 'Restore';
+    btn.addEventListener('click', () => onRestore?.());
+    actions.appendChild(btn);
+    root.appendChild(actions);
+  }
+
   return root;
 }
 
-function repaint(win, entry) {
+function repaint(win, entry, opts) {
   const body = win.querySelector('cb-body');
   if (!body) return;
   while (body.firstChild) body.removeChild(body.firstChild);
-  body.appendChild(buildBody(entry));
+  body.appendChild(buildBody(entry, opts));
   const label = (entry.label || entry.name || 'Info').toUpperCase();
   win.setAttribute('label', label);
   const titleEl = win.querySelector('.cb-title');
@@ -73,6 +96,10 @@ function repaint(win, entry) {
 
 export async function showProperties(entry) {
   let currentEntry = entry;
+  const onRestore = async () => {
+    try { await restoreFromTrash(currentEntry.path); }
+    catch (err) { console.error('[properties] restore failed:', err); }
+  };
   const win = await mountApp({
     title: 'Info',
     // Utility window: no minimize, no maximize, no task button (it
@@ -84,7 +111,7 @@ export async function showProperties(entry) {
     noTaskButton: true,
     minWidth: 240,
     minHeight: 200,
-    body: () => buildBody(currentEntry),
+    body: () => buildBody(currentEntry, { onRestore }),
   });
   if (!win.style.width)  win.style.width  = '320px';
   if (!win.style.height) win.style.height = '240px';
@@ -100,7 +127,7 @@ export async function showProperties(entry) {
     onChange: (fresh) => {
       if (!fresh) return;
       currentEntry = fresh;
-      repaint(win, fresh);
+      repaint(win, fresh, { onRestore });
     },
     onGone: () => closeWindow(win),
   });

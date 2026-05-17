@@ -111,7 +111,7 @@
 .px-twitter          { --icon: url(../img/icons/hackernoon/brands/twitter.svg); }
 
 /* Apple command symbol (used by Start button) — HackerNoon. */
-.px-command          { --icon: url(../img/icons/hackernoon/regular/command.svg); }
+.px-command          { --icon: url(../img/icons/hackernoon/solid/command-solid.svg); }
 
 /* Awards / honors (HackerNoon — Pixelarticons has no star) */
 .px-star-solid       { --icon: url(../img/icons/hackernoon/solid/star-solid.svg); }

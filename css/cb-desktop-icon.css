@@ -6,7 +6,14 @@ cb-desktop {
   position: fixed;
   inset: 0;
   z-index: var(--z-desktop);
-  pointer-events: none;
+  /* Receive pointerdown so the rubber-band marquee can be scoped here
+     rather than at the document level (where it would fight every other
+     chrome surface). Windows / taskbar / menus stack above us via
+     z-index so they still get their own clicks. cursor: crosshair
+     keeps the canvas#grid look across the empty desktop area now that
+     cb-desktop covers (and so wins cursor for) the same pixels. */
+  pointer-events: auto;
+  cursor: crosshair;
 }
 body.saver-active cb-desktop { display: none; }
 
@@ -39,13 +46,16 @@ cb-desktop-icon.drop-target {
   outline: 1px dashed rgb(var(--c-accent) / 0.8);
 }
 
-/* Drag-select marquee. Lives at document.body, position: fixed at the
-   viewport coords from clientX/Y. pointer-events:none so it doesn't
-   interfere with the underlying pointermove flow. Shared by the
-   desktop and any other icon grid that wires wireMarquee(). */
+/* Drag-select marquee. position: fixed at viewport coords from
+   clientX/Y. pointer-events:none so it doesn't interfere with the
+   underlying pointermove flow. Shared by the desktop and any other
+   icon grid that wires wireMarquee(). Stacking is the caller's
+   problem — pick an appendTo whose stacking context confines the
+   marquee correctly (e.g. cb-desktop for the desktop, so the marquee
+   can't paint over windows inside the sibling #content layer). */
 .cb-marquee {
   position: fixed;
-  z-index: 10000;
+  z-index: 1;
   pointer-events: none;
   border: 1px dashed rgb(var(--c-accent) / 0.7);
   background: rgb(var(--c-accent) / 0.12);

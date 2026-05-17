@@ -182,6 +182,40 @@ async function trashSpec() {
   };
 }
 
+async function networkSpec() {
+  const positions = loadBuiltinPositions();
+  // Default: just below PC (which is at y=40), above the Home alias.
+  const pos = positions.network || { x: 40, y: 120 };
+  // Lazily ask the network service to come online when the user opens
+  // /Network — without this they'd see an empty folder and have no way
+  // to know they need to dial via the tray.
+  const openNetwork = async () => {
+    try {
+      const m = await import('../net-fs/bootstrap.js');
+      m.ensureNetworkForBrowse();
+    } catch (e) {
+      console.warn('[desktop] net-fs ensure failed:', e);
+    }
+    openFileEntry({ type: 'folder', path: '/Network' });
+  };
+  return {
+    id: 'network',
+    name: 'Network',
+    glyph: 'px-globe',
+    isShortcut: false,
+    isBuiltin: true,
+    position: pos,
+    open: openNetwork,
+    contextMenu: (cx, cy) =>
+      openContextMenu(cx, cy, [
+        { label: 'Open', action: openNetwork },
+      ]),
+    persistPosition: ({ x, y }) => saveBuiltinPosition('network', { x, y }),
+    onTrash: null,
+    isTrashItself: false,
+  };
+}
+
 // ── Shared renderer ──────────────────────────────────────────────────
 
 function renderDesktopIcon(spec) {
@@ -272,6 +306,7 @@ async function rerender() {
   // Build all specs (built-ins + VFS entries) before touching the DOM.
   const specs = [];
   specs.push(await pcSpec());
+  specs.push(await networkSpec());
   specs.push(await trashSpec());
   for (const entry of entries) {
     const spec = await vfsEntryToSpec(entry);
@@ -288,27 +323,42 @@ async function rerender() {
 export async function initDesktop() {
   desktopEl = document.querySelector('cb-desktop');
   if (!desktopEl) return;
+  // Kick the net-fs subsystem in the background. It waits for the
+  // network to be online before doing anything, so this is cheap and
+  // safe — once the user dials (via Buddies / the tray icon / the
+  // Network desktop icon below), the cb-netfs lobby joins and peers
+  // populate /Network.
+  import('../net-fs/bootstrap.js')
+    .then((m) => m.start())
+    .catch((e) => console.warn('[desktop] net-fs bootstrap failed:', e));
   await rerender();
   // Clicks anywhere outside a desktop icon deselect the desktop's
-  // selection. cb-desktop itself is pointer-events: none (so the
-  // canvas grid behind it can receive crosshair/right-click events),
-  // which means wireGridDeselect on the container can't see clicks.
-  // Listen at the document level instead — any click that isn't on a
-  // cb-desktop-icon clears the selection.
+  // selection. Document-level so clicking into a window also clears
+  // (cb-desktop only sees its own empty area now).
   document.addEventListener('pointerdown', (e) => {
     if (!desktopEl) return;
     if (e.target.closest && e.target.closest('cb-desktop-icon')) return;
     desktopEl.querySelectorAll('cb-desktop-icon.selected').forEach((el) => el.classList.remove('selected'));
   });
 
-  // Drag-to-select on the bare desktop. Skip if pointerdown landed on
-  // anything that owns the cursor — windows, menus, the taskbar, etc.
-  const DESKTOP_SKIP = 'cb-window, cb-taskbar, cb-start-menu, .cb-start-submenu, ' +
-    '.cb-context-menu, .cb-dialog, .cb-volume-flyout, cb-desktop-icon';
+  // Drag-to-select on the bare desktop. Scoped to cb-desktop (which is
+  // pointer-events:auto) so windows / taskbar / menus naturally own
+  // their own pointerdowns by stacking above us — no chrome denylist
+  // needed. Only desktop icons need to be skipped because they bubble
+  // up to this same listener.
+  //
+  // appendTo: desktopEl traps the marquee div inside cb-desktop's
+  // stacking context (root z=10). Windows live inside #content's
+  // separate stacking context (also root z=10, later in DOM), so
+  // anything in cb-desktop paints UNDER all windows regardless of
+  // the marquee's local z-index. Appending to document.body would
+  // put the marquee in the root context where any z-index > 10
+  // paints over #content as a whole — i.e. over every window.
   wireMarquee({
-    trigger: document,
-    getTiles: () => [...document.querySelectorAll('cb-desktop-icon')],
-    shouldStart: (e) => !(e.target.closest && e.target.closest(DESKTOP_SKIP)),
+    trigger: desktopEl,
+    appendTo: desktopEl,
+    getTiles: () => [...desktopEl.querySelectorAll('cb-desktop-icon')],
+    shouldStart: (e) => !(e.target.closest && e.target.closest('cb-desktop-icon')),
   });
 
   // Arrow keys move the selection between desktop icons — but only

@@ -70,10 +70,16 @@ export function wireGridDeselect(container, tileSelector) {
 //                      edge, scroll it. The marquee re-evaluates
 //                      tile intersection after each scroll tick so
 //                      newly-revealed tiles enter the selection.
+//   appendTo         — optional Element. Where to mount the marquee
+//                      div. Defaults to document.body. Pass a host
+//                      that creates a stacking context (cb-desktop,
+//                      a filer panel, …) when you need the marquee
+//                      trapped in that context so it can't paint
+//                      over sibling stacking-context layers above it
+//                      (e.g. windows inside #content).
 //
-// The marquee div is appended to document.body at position: fixed
-// (clientX/Y coords), then snapped to the system 10px cell grid.
-// Returns an unwire function.
+// The marquee div is position: fixed (clientX/Y coords), snapped to
+// the system 10px cell grid. Returns an unwire function.
 const DRAG_THRESHOLD_PX = 3;
 const AUTOSCROLL_MARGIN_PX = 28;
 const AUTOSCROLL_SPEED_PX = 10;
@@ -104,7 +110,7 @@ function boundsOf(b) {
   return b;
 }
 
-export function wireMarquee({ trigger, getTiles, shouldStart, containment, scrollContainer }) {
+export function wireMarquee({ trigger, getTiles, shouldStart, containment, scrollContainer, appendTo }) {
   if (!trigger) return () => {};
   function onDown(e) {
     if (e.button !== 0) return;
@@ -186,7 +192,7 @@ export function wireMarquee({ trigger, getTiles, shouldStart, containment, scrol
         dragging = true;
         marquee = document.createElement('div');
         marquee.className = 'cb-marquee';
-        document.body.appendChild(marquee);
+        (appendTo || document.body).appendChild(marquee);
         if (scrollContainer) scrollRaf = requestAnimationFrame(autoScroll);
       }
       paint();

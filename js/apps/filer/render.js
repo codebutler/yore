@@ -99,6 +99,7 @@ export async function renderFiler(path, navigate) {
   // edge so the user can sweep through a long folder.
   wireMarquee({
     trigger: grid,
+    appendTo: grid,
     getTiles: () => [...grid.querySelectorAll('.cb-filer-tile')],
     shouldStart: (e) => !(e.target.closest && e.target.closest('.cb-filer-tile')),
     containment: grid,

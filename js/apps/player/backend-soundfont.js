@@ -201,6 +201,15 @@ export class SoundfontBackend {
     return this.pausedAt;
   }
 
+  // Notes are scheduled per-event at audioCtx.currentTime, so there's no
+  // synth-side batch buffer here — only the OS output buffer separates a
+  // scheduled sample from a heard one.
+  getLatencySec() {
+    const ac = getAudioCtx();
+    if (!ac) return 0;
+    return ac.outputLatency || ac.baseLatency || 0;
+  }
+
   setChannelMuted(channel, muted) {
     if (channel < 0 || channel > 15) return;
     if (muted) {

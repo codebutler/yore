@@ -43,7 +43,7 @@ export {
 // Allow other modules (e.g. window-actions' show/hide helpers) to
 // re-apply the cluster layout when a docked subordinate becomes
 // visible again, so a re-reveal doesn't show it at a stale position.
-export { reflowCluster, restoreClusterDocks };
+export { reflowCluster, restoreClusterDocks, saveClusterOpenState, restoreClusterOpenState };
 
 // Per-cluster dock topology persistence. After a drag re-attach we
 // snapshot every subordinate's {dockTo, dockSide} keyed by title; on
@@ -79,6 +79,41 @@ function restoreClusterDocks(groupName) {
     if (!byTitle.has(entry.dockTo)) continue;
     el.dataset.dockTo = entry.dockTo;
     el.dataset.dockSide = entry.dockSide;
+  }
+}
+
+// Per-cluster open/closed persistence: which subordinate panels the
+// user has explicitly hidden (via panel × or toggle button). Mirrors
+// the dock-topology persistence above. Restore overrides the mount-time
+// `userClosed` default so a panel the user opened last session comes
+// back open on next launch.
+const OPEN_KEY = (group) => `cb-open:${group}`;
+function saveClusterOpenState(groupName) {
+  if (!groupName) return;
+  const members = document.querySelectorAll(`cb-window[group="${groupName}"]`);
+  const snapshot = {};
+  for (const m of members) {
+    const title = m.getAttribute('title');
+    if (!title || m.hasAttribute('group-lead')) continue;
+    snapshot[title] = m.dataset.userClosed ? 1 : 0;
+  }
+  storage.setJson(OPEN_KEY(groupName), snapshot);
+}
+function restoreClusterOpenState(groupName) {
+  if (!groupName) return;
+  const snapshot = storage.getJson(OPEN_KEY(groupName), null);
+  if (!snapshot) return;
+  const members = [...document.querySelectorAll(`cb-window[group="${groupName}"]`)];
+  const byTitle = new Map(members.map((m) => [m.getAttribute('title'), m]));
+  for (const [title, closed] of Object.entries(snapshot)) {
+    const el = byTitle.get(title);
+    if (!el || el.hasAttribute('group-lead')) continue;
+    if (closed) {
+      el.dataset.userClosed = '1';
+      el.dataset.closed = '1';
+    } else {
+      delete el.dataset.userClosed;
+    }
   }
 }
 

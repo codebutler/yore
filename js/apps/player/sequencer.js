@@ -1,7 +1,7 @@
 // Per-track activity sequencer for the music player. Renders one row
 // per non-empty MIDI track at a real px-per-second scale so timing reads
 // musically, then auto-scrolls horizontally during playback so the
-// playhead stays fixed at PLAYHEAD_FRAC of the scroll pane's width.
+// playhead stays centered in the scroll viewport (PLAYHEAD_FRAC).
 //
 // Two-pane layout inside the panel body:
 //
@@ -18,7 +18,7 @@
 // the scroll pane; tick() just snaps scrollLeft each frame.
 
 const PX_PER_SEC     = 60;
-const PLAYHEAD_FRAC  = 0.30;
+const PLAYHEAD_FRAC  = 0.50;
 const ROW_HEIGHT     = 20;
 const LABEL_WIDTH    = 90;
 const ROW_GAP        = 2;

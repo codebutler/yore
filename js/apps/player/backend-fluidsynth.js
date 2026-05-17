@@ -134,6 +134,18 @@ export class FluidSynthBackend {
     return this.pausedAt;
   }
 
+  // Delay from synth scheduling to user hearing — used by the sequencer
+  // playhead to track the audio rather than the schedule clock. The
+  // 8192-frame batch passed to createAudioNode is the synth's own
+  // produce-ahead queue; the OS output buffer is reported by the audio
+  // context as outputLatency.
+  getLatencySec() {
+    const ac = getAudioCtx();
+    if (!ac) return 0;
+    return (ac.outputLatency || ac.baseLatency || 0) + 8192 / ac.sampleRate;
+  }
+
+
   // Per-channel mute via CC7 (channel volume). Best-effort: a song that
   // explicitly emits CC7 events can override this, but most don't.
   // Sending allNotesOff alongside silences anything currently sustaining.

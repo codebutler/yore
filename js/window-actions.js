@@ -23,6 +23,7 @@ import {
   workingArea,
 } from './window-manager/index.js';
 import { clearHoverIf } from './canvas-grid.js';
+import { saveClusterOpenState } from './components/cb-window.js';
 import { confirmDialog } from './dialog.js';
 
 const FADE_MS = 150;
@@ -301,6 +302,7 @@ export function hideSingleWindow(win) {
     win.classList.add('minimized');
     win._hideTimer = null;
   }, FADE_MS);
+  if (win.getAttribute('group')) saveClusterOpenState(win.getAttribute('group'));
 }
 
 // Reverse of hideSingleWindow: bring a single member back to visible
@@ -323,6 +325,7 @@ export function showSingleWindow(win) {
   if (groupName && win.dataset.dockTo) {
     import('./components/cb-window.js').then((m) => m.reflowCluster && m.reflowCluster(groupName));
   }
+  if (groupName) saveClusterOpenState(groupName);
 }
 
 // Minimize: fires onBeforeMinimize, FLIP morphs the cluster into the

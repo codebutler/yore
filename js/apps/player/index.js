@@ -813,8 +813,15 @@ function startProgressLoop() {
       document.getElementById('player-progress-fill').style.width = pct + '%';
       updateTimeReadout(cur);
     }
+    // Compensate for audio latency so the playhead lines up with what the
+    // user hears, not what the synth has scheduled. getPositionSec runs
+    // ahead of audio by the OS buffer + the synth's own batch buffer; each
+    // backend reports its own total via getLatencySec.
     const seqRoot = document.getElementById('player-sequencer');
-    if (seqRoot) sequencer.tick(seqRoot, cur);
+    if (seqRoot) {
+      const lat = backend.getLatencySec ? backend.getLatencySec() : 0;
+      sequencer.tick(seqRoot, Math.max(0, cur - lat));
+    }
     refreshTrayPlayingState();
     updateTrayEqBars();
     progressRafId = requestAnimationFrame(tick);
@@ -1070,10 +1077,12 @@ export async function mountPlayerWindows() {
       body: () => loadTemplate('templates/player.html', 'tpl-player-sequencer'),
     }),
   ]);
-  // Apply persisted dock topology before laying out so subordinates land
-  // where the user last left them, not at their mount-time defaults.
-  const { restoreClusterDocks } = await import('../../components/cb-window.js');
+  // Apply persisted dock topology + open/closed state before laying out so
+  // subordinates land where the user last left them, with the panels they
+  // had open last session reopened (overriding the userClosed defaults).
+  const { restoreClusterDocks, restoreClusterOpenState } = await import('../../components/cb-window.js');
   restoreClusterDocks('player');
+  restoreClusterOpenState('player');
   const { layoutWindows } = await import('../../windows.js');
   layoutWindows();
 }

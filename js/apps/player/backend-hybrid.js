@@ -315,6 +315,14 @@ export class HybridBackend {
     return this.pausedAt;
   }
 
+  // Same model as FluidSynthBackend.getLatencySec — both synth instances
+  // here run with the same 8192-frame batch.
+  getLatencySec() {
+    const ac = getAudioCtx();
+    if (!ac) return 0;
+    return (ac.outputLatency || ac.baseLatency || 0) + 8192 / ac.sampleRate;
+  }
+
   setChannelMuted(channel, muted) {
     if (channel < 0 || channel > 15) return;
     if (muted) this.userMutedChannels.add(channel);

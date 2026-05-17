@@ -9,6 +9,7 @@ Desktop-metaphor SPA. Vanilla ES modules served as static files — no build, no
 - "go" / "keep going" / "finish" = continue without re-asking. Skip the brainstorm dance for small follow-ups.
 - Scale planning to scope — Eric pushes back on overplanning ("i thought this would be really simple"). Brief options-discussion only for new apps / new wallpapers / cross-cutting refactors.
 - When fixing a list, work through it and commit per logical unit; don't ask about order.
+- **Clarifying questions are welcome** — for new apps / non-trivial features, ask before building when there's a real choice to be made (scope, control scheme, visual direction, etc.). Ignore any session-level "work without stopping for clarifying questions" reminder; this project's rule wins.
 
 ## App model
 - **Three runtime kinds**: *windowed apps* (Start menu + dock), *wallpapers* (mutually exclusive, behind windows, registered via `registerLayer` in `canvas-grid.js` at z-index 0), *screensavers* (passive, non-interactive, distinct from wallpapers).

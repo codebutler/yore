@@ -1,4 +1,4 @@
-# grid
+# PC
 
 Entirely vibe-coded with [Claude Code](https://claude.com/claude-code).
 

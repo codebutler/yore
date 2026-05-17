@@ -74,7 +74,8 @@
   }
 
   .cb-sharing-save,
-  .cb-sharing-add-btn {
+  .cb-sharing-add-btn,
+  .cb-sharing-shuffle {
     font: inherit;
     color: rgb(var(--c-fg) / 0.9);
     background: rgb(var(--c-accent) / 0.08);
@@ -83,12 +84,26 @@
     cursor: pointer;
   }
   .cb-sharing-save:hover,
-  .cb-sharing-add-btn:hover {
+  .cb-sharing-add-btn:hover,
+  .cb-sharing-shuffle:hover {
     background: rgb(var(--c-accent) / 0.18);
   }
   .cb-sharing-add-btn:disabled {
     opacity: 0.45;
     cursor: not-allowed;
+  }
+
+  .cb-sharing-shuffle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    padding: 0;
+    aspect-ratio: 1 / 1;
+  }
+  .cb-sharing-shuffle .px-icon {
+    width: 16px;
+    height: 16px;
   }
 
   .cb-sharing-folders {

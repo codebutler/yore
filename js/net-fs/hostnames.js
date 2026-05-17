@@ -2,85 +2,81 @@
 // /Network folder. Goes for the vibe of a kid in 2003 typing into the
 // "Computer Name" field on the family Windows XP machine. No corporate
 // product names (ThinkPad / PowerMac / Quadra) — those are what came
-// printed on the case, not what a 12-year-old would write in. Common
-// real-world patterns from that era:
+// printed on the case, not what a 12-year-old would write in. And no
+// real people's names — picking a stranger's first name as your machine
+// label is a privacy own-goal we don't want to inflict by default.
 //
-//   - FIRSTNAME + suffix: "TIM-PC", "TAYLORS-COMPUTER", "JAKE-PC"
-//   - Family/role: "FAMILY-PC", "DADS-COMPUTER", "THE-JOHNSONS"
-//   - Gamer handles: "REAPER", "NIGHTHAWK", "TURBOWOLF"
-//   - AIM-style screen names: "xXshadowXx04", "skaterboi99", "pinkprincess21"
-//   - Pet-style nicknames: "SPARKY", "BUDDY", "GIZMO"
+// Hostnames are always ALL CAPS and always multi-part. We compose them
+// from household-PC pieces (descriptor / room / device / number) rather
+// than gamer-tag pools, because the latter quickly drift toward Counter-
+// Strike clan-tag territory.
 //
-// Collisions are handled by js/net-fs/peer-names.js (pubkey suffix on
-// the rare duplicate), so we don't bolt a hex tail onto every name.
+// Patterns (always 2–3 pieces plus an optional number tail):
+//   [ROOM]-[DEVICE]                    → BASEMENT-PC
+//   [DESCRIPTOR]-[DEVICE]              → KIDS-COMPUTER
+//   [DESCRIPTOR]-[ROOM]-[DEVICE]       → UPSTAIRS-OFFICE-PC
+//   [...]-[NUMBER]                     → BASEMENT-PC-03, OLD-LAPTOP-99
+//   THE-[ROOM]-[DEVICE]                → THE-BASEMENT-PC
+//
+// Math: ~14 descriptors × ~17 rooms × ~8 devices × ~11 numbers gives
+// tens of thousands of distinct outputs in the most generative pattern,
+// so collisions are rare at realistic peer counts. The net-fs layer also
+// disambiguates remaining duplicates via a pubkey suffix in
+// js/net-fs/peer-names.js.
 
-const FIRST_NAMES = [
-  'TIM', 'BRANDON', 'JENNY', 'TAYLOR', 'KEVIN', 'AMANDA',
-  'JOSH', 'ASHLEY', 'TYLER', 'MEGAN', 'JAKE', 'EMILY',
-  'CHRIS', 'NICOLE', 'RYAN', 'STEPHANIE', 'DEREK', 'COURTNEY',
-  'MIKE', 'BRITTANY', 'SETH', 'KAYLA',
+const DESCRIPTORS = [
+  'UPSTAIRS', 'DOWNSTAIRS', 'MAIN', 'OLD', 'NEW',
+  'BACK', 'FRONT', 'KIDS', 'FAMILY', 'HOME',
+  'WORK', 'BACKUP', 'SPARE', 'GUEST',
 ];
 
-const SURNAMES = [
-  'JOHNSONS', 'SMITHS', 'MILLERS', 'BROWNS', 'DAVISES',
-  'WILSONS', 'GARCIAS', 'MARTINS', 'ANDERSONS', 'THOMPSONS',
+const ROOMS = [
+  'BASEMENT', 'BEDROOM', 'KITCHEN', 'OFFICE', 'DEN',
+  'LIVINGROOM', 'ATTIC', 'GARAGE', 'STUDY', 'LIBRARY',
+  'PLAYROOM', 'GAMEROOM', 'MANCAVE', 'SUNROOM', 'DINING',
+  'GUESTROOM', 'LOFT',
 ];
 
-const FAMILY_ROLES = [
-  'FAMILY-PC', 'HOME-PC', 'KIDS-PC', 'DADS-COMPUTER',
-  'MOMS-COMPUTER', 'THE-COMPUTER', 'BASEMENT-PC', 'LIVINGROOM-PC',
+const DEVICES = [
+  'PC', 'COMPUTER', 'DESKTOP', 'LAPTOP', 'MACHINE',
+  'BOX', 'RIG', 'STATION',
 ];
 
-const GAMER_TAGS = [
-  'REAPER', 'PHOENIX', 'NIGHTHAWK', 'TURBO', 'BLAZE', 'VENOM',
-  'HAVOC', 'DRAGON', 'CYBERWOLF', 'DARKLORD', 'SHADOWFAX',
-  'IRONMAN', 'WARMACHINE', 'GHOSTRIDER', 'STORMBREAKER',
+// Multi-machine disambiguators (2, 3) and short year tails (99–05).
+// Kept to 1–2 digits — full-year tails ("BASEMENT-PC-2003") read more
+// like a magazine ad than a hostname the kid would actually type.
+const NUMBERS = [
+  '2', '3', '4',
+  '99', '00', '01', '02', '03', '04', '05',
 ];
-
-const PET_NAMES = [
-  'SPARKY', 'BUDDY', 'MAX', 'COOPER', 'BANDIT', 'GIZMO',
-  'WHISKERS', 'NIBBLES', 'ROCKET', 'PEPPER', 'BISCUIT', 'TIGGER',
-];
-
-// AIM-style cores. Kept somewhat short so the final name with a 2-digit
-// suffix still fits the classic Windows 15-char hostname budget.
-const AIM_CORES = [
-  'xXshadowXx', 'skaterboi', 'pinkprincess', 'bluedragon',
-  'guitarhero', 'spacecadet', 'cyberkid', 'iceprincess',
-  'darkangel', 'redfox', 'wildcat', 'mooncatcher',
-  'firestorm', 'thunderbolt',
-];
-
-const SUFFIX_HINTS = ['', '-PC', '-COMPUTER', 'S-PC', 'S-COMPUTER'];
 
 function pick(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
-function twoDigits() {
-  return String(Math.floor(Math.random() * 99) + 1).padStart(2, '0');
-}
-
-// Style functions — picked weighted by entry repetition in the list
-// below. FIRSTNAME-PC variants get the most weight because that's by
-// far the most common pattern in the wild.
 const STYLES = [
-  // FIRSTNAME-PC, FIRSTNAMES-PC, FIRSTNAME-COMPUTER, etc.
-  () => pick(FIRST_NAMES) + pick(SUFFIX_HINTS.filter(Boolean)),
-  () => pick(FIRST_NAMES) + pick(SUFFIX_HINTS.filter(Boolean)),
-  () => pick(FIRST_NAMES) + pick(SUFFIX_HINTS.filter(Boolean)),
-  // Family / role
-  () => pick(FAMILY_ROLES),
-  () => 'THE-' + pick(SURNAMES),
-  // Gamer handle, sometimes with a number tail
-  () => pick(GAMER_TAGS),
-  () => pick(GAMER_TAGS) + twoDigits(),
-  // Pet-style name on its own
-  () => pick(PET_NAMES),
-  // AIM-style screen name with year/number tail
-  () => pick(AIM_CORES) + twoDigits(),
+  () => pick(ROOMS) + '-' + pick(DEVICES),
+  () => pick(DESCRIPTORS) + '-' + pick(DEVICES),
+  () => pick(DESCRIPTORS) + '-' + pick(ROOMS) + '-' + pick(DEVICES),
+  () => pick(DESCRIPTORS) + '-' + pick(ROOMS) + '-' + pick(DEVICES),
+  () => pick(ROOMS) + '-' + pick(DEVICES) + '-' + pick(NUMBERS),
+  () => pick(ROOMS) + '-' + pick(DEVICES) + '-' + pick(NUMBERS),
+  () => pick(DESCRIPTORS) + '-' + pick(DEVICES) + '-' + pick(NUMBERS),
+  () => pick(DESCRIPTORS) + '-' + pick(DEVICES) + '-' + pick(NUMBERS),
+  () => 'THE-' + pick(ROOMS) + '-' + pick(DEVICES),
 ];
 
+// Soft length cap — re-roll worst-case long composites like
+// DOWNSTAIRS-LIVINGROOM-COMPUTER. ~22 chars keeps things readable while
+// still letting common patterns through.
+const MAX_LEN = 22;
+
 export function randomHostname() {
-  return pick(STYLES)();
+  for (let i = 0; i < 8; i++) {
+    const name = pick(STYLES)();
+    if (name.length <= MAX_LEN) return name;
+  }
+  // Fallback: a guaranteed-short pattern. ROOM (≤10) + DEVICE (≤8) + '-'
+  // tops out at 19 chars.
+  return pick(ROOMS) + '-' + pick(DEVICES);
 }

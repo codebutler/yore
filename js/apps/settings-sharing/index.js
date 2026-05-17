@@ -15,6 +15,7 @@ import {
   getSharedPaths, setSharedPaths,
   getSharingEnabled, setSharingEnabled,
 } from '../../net-fs/identity.js';
+import { randomHostname } from '../../net-fs/hostnames.js';
 import { broadcastHello, isStarted } from '../../net-fs/lobby.js';
 import { invalidate as vfsInvalidate } from '../../vfs/index.js';
 import { pickPath } from '../../file-picker.js';
@@ -59,6 +60,7 @@ async function init() {
   });
   els.enabledToggle.addEventListener('change', onToggleEnabled);
   els.saveHostBtn.addEventListener('click', saveHostname);
+  els.shuffleHostBtn.addEventListener('click', shuffleHostname);
   els.hostnameInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); saveHostname(); }
     else if (e.key === 'Escape') { e.preventDefault(); hide(); }
@@ -107,12 +109,19 @@ function buildBody() {
   hostnameInput.maxLength = 64;
   hostnameInput.spellcheck = false;
   hostnameInput.autocomplete = 'off';
+  const shuffleHostBtn = document.createElement('button');
+  shuffleHostBtn.type = 'button';
+  shuffleHostBtn.className = 'cb-sharing-shuffle';
+  shuffleHostBtn.dataset.tooltip = 'Generate a new name';
+  const shuffleIcon = document.createElement('span');
+  shuffleIcon.className = 'px-icon px-reload';
+  shuffleHostBtn.appendChild(shuffleIcon);
   const saveHostBtn = document.createElement('button');
   saveHostBtn.className = 'cb-sharing-save';
   saveHostBtn.textContent = 'Save';
   const hostInputRow = document.createElement('div');
   hostInputRow.className = 'cb-sharing-host-input-row';
-  hostInputRow.append(hostnameInput, saveHostBtn);
+  hostInputRow.append(hostnameInput, shuffleHostBtn, saveHostBtn);
   hostRow.append(hostLabel, hostInputRow);
   gated.appendChild(hostRow);
 
@@ -142,7 +151,7 @@ function buildBody() {
 
   els = {
     enabledToggle, gated,
-    hostnameInput, saveHostBtn,
+    hostnameInput, shuffleHostBtn, saveHostBtn,
     sharedList, addBtn,
     status,
   };
@@ -201,6 +210,13 @@ async function onToggleEnabled() {
   await setSharingEnabled(next);
   applyEnabledState(next);
   setStatus(next ? 'Sharing on.' : 'Sharing off.');
+}
+
+function shuffleHostname() {
+  els.hostnameInput.value = randomHostname();
+  els.hostnameInput.focus();
+  els.hostnameInput.select();
+  setStatus('');
 }
 
 async function saveHostname() {

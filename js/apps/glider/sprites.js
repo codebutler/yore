@@ -106,6 +106,43 @@ export const SPLASH = [
   ],
 ];
 
+// Pickups — all 8x8 so they share the collection grid. Battery grants
+// a life, balloon grants temporary anti-gravity, rubber band is pure
+// score (in the original it was ammo for a non-existent shooting
+// mechanic; here it's just a collectible).
+export const BATTERY = [
+  [0,0,1,1,1,1,0,0],
+  [0,1,1,1,1,1,1,0],
+  [1,1,1,0,0,1,1,1],
+  [1,1,1,0,0,1,1,1],
+  [1,1,1,1,1,1,1,1],
+  [1,1,0,1,1,0,1,1],
+  [1,1,1,1,1,1,1,1],
+  [0,1,1,1,1,1,1,0],
+];
+
+export const BALLOON = [
+  [0,0,1,1,1,1,0,0],
+  [0,1,1,1,1,1,1,0],
+  [1,1,1,1,1,1,1,1],
+  [1,1,1,1,1,1,1,1],
+  [0,1,1,1,1,1,1,0],
+  [0,0,1,1,1,1,0,0],
+  [0,0,0,1,1,0,0,0],
+  [0,0,0,1,1,0,0,0],
+];
+
+export const RUBBERBAND = [
+  [0,1,1,1,1,1,1,0],
+  [1,1,0,0,0,0,1,1],
+  [1,0,0,0,0,0,0,1],
+  [1,0,0,0,0,0,0,1],
+  [1,0,0,0,0,0,0,1],
+  [1,0,0,0,0,0,0,1],
+  [1,1,0,0,0,0,1,1],
+  [0,1,1,1,1,1,1,0],
+];
+
 // Wind-up clock — 12x10, brass key on top, walks left/right along the
 // floor between configured limits. Continuous hitbox while on screen.
 export const CLOCK = [

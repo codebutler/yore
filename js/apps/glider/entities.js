@@ -78,6 +78,15 @@ export function clockHitbox(h) {
   return { x: h.x, y: h.y - 10, w: 12, h: 10 };
 }
 
+// ── Pickups ────────────────────────────────────────────────────────
+
+// Pickup: { kind:'battery'|'balloon'|'rubberband', x, y, taken:false }.
+// 8x8 hitbox. `taken` flips on collect and is reset on respawn so a run
+// of the same room is repeatable per life.
+export function pickupHitbox(p) {
+  return { x: p.x, y: p.y, w: 8, h: 8 };
+}
+
 // ── Vents ──────────────────────────────────────────────────────────
 
 // Vent: { kind:'vent', x, y, w, strength?, side? } — usually y=floor with

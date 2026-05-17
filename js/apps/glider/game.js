@@ -12,6 +12,7 @@ import {
   OUTLET, SPARK_TIP,
   DRIP_HEAD, DROPLET, SPLASH,
   CLOCK,
+  BATTERY, BALLOON, RUBBERBAND,
 } from './sprites.js';
 import {
   ventHitbox, rectsOverlap,
@@ -19,6 +20,7 @@ import {
   tickOutlet, outletSparkHitbox, OUTLET_SPARK_LEN,
   tickDrip, dripHitbox,
   tickClock, clockHitbox,
+  pickupHitbox,
 } from './entities.js';
 
 // ── Tuning ─────────────────────────────────────────────────────────
@@ -30,6 +32,9 @@ export const DRAG           = 0.985;
 export const WALL_BOUNCE    = 0.35;
 export const VENT_LIFT      = 0.35;        // ~3x gravity — overpowers it while overlapping
 export const DEATH_MS       = 600;         // brief death-flop before respawn
+export const BALLOON_LIFT   = 0.12;         // exactly cancels gravity while active
+export const BALLOON_MS     = 4000;         // anti-gravity duration on pickup
+export const MAX_LIVES      = 5;            // battery hard-cap
 
 // Playfield-fixed values shared with the rendered chrome. Will move into
 // a per-room descriptor when room data arrives.
@@ -58,6 +63,11 @@ export function createGame() {
       // Wind-up clock walking under the candles.
       { kind: 'clock',  x: 120, y: FLOOR_Y, minX: 80, maxX: 160, dir: +1 },
     ],
+    pickups: [
+      { kind: 'rubberband', x: 220, y: 240, taken: false },
+      { kind: 'battery',    x: 420, y: 100, taken: false },
+      { kind: 'balloon',    x: 320, y: 60,  taken: false },
+    ],
   };
   return {
     plane:  { x: room.spawn.x, y: room.spawn.y, vx: 0, vy: 0, facing: +1 },
@@ -66,6 +76,7 @@ export function createGame() {
     score:  0,
     phase:  'playing',           // 'playing' | 'dying' | 'won' | 'lost'
     deathT: 0,
+    balloonUntil: 0,
     nowMs:  0,
   };
 }
@@ -101,8 +112,12 @@ export function stepGame(g, dtMs, input, onPhaseChange) {
   if (p.vx >  MAX_VX) p.vx =  MAX_VX;
   if (p.vx < -MAX_VX) p.vx = -MAX_VX;
 
-  // Gravity + horizontal drag.
-  p.vy += GRAVITY;
+  // Gravity (cancelled while a balloon is active) + horizontal drag.
+  if (g.nowMs < g.balloonUntil) {
+    p.vy += GRAVITY - BALLOON_LIFT;     // == 0; plane drifts neutrally
+  } else {
+    p.vy += GRAVITY;
+  }
   p.vx *= DRAG;
 
   // Vent lift — applied while the plane bbox overlaps any vent column.
@@ -129,9 +144,29 @@ export function stepGame(g, dtMs, input, onPhaseChange) {
     p.vx *= 0.92;                 // floor friction so the plane settles
   }
 
-  // Hazard collision — single death per frame.
+  // Pickups (before hazards so a battery picked up on the same frame as
+  // a death doesn't get burned).
   const planeBox = { x: p.x, y: p.y, w: PLANE_W, h: PLANE_H };
+  checkPickups(g, planeBox);
+
+  // Hazard collision — single death per frame.
   if (checkHazardCollision(g, planeBox)) triggerDeath(g);
+}
+
+function checkPickups(g, pb) {
+  for (const p of (g.room.pickups || [])) {
+    if (p.taken) continue;
+    if (!rectsOverlap(pb, pickupHitbox(p))) continue;
+    p.taken = true;
+    if (p.kind === 'rubberband') {
+      g.score += 100;
+    } else if (p.kind === 'battery') {
+      g.score += 500;
+      if (g.lives < MAX_LIVES) g.lives += 1;
+    } else if (p.kind === 'balloon') {
+      g.balloonUntil = g.nowMs + BALLOON_MS;
+    }
+  }
 }
 
 function tickRoomHazards(room, now) {
@@ -174,12 +209,16 @@ function respawnAfterDeath(g, onPhaseChange) {
     if (onPhaseChange) onPhaseChange('lost');
     return;
   }
+  // Pickups reset per life — matches the original Glider's behaviour;
+  // keeps every room playable repeatedly through the run.
+  for (const p of (g.room.pickups || [])) p.taken = false;
   const sp = g.room.spawn || { x: 60, y: 180 };
   g.plane.x = sp.x;
   g.plane.y = sp.y;
   g.plane.vx = 0;
   g.plane.vy = 0;
   g.plane.facing = +1;
+  g.balloonUntil = 0;
   g.phase = 'playing';
 }
 
@@ -214,9 +253,17 @@ export function renderGame(g, ctx, W, H, dark) {
   ctx.fillRect(WALL_W, CEIL_Y + 18, W - WALL_W * 2, 1);
 
   for (const v of (g.room?.vents || []))   drawVent(ctx, v, fg);
+  for (const p of (g.room?.pickups || [])) drawPickup(ctx, p, fg);
   for (const h of (g.room?.hazards || [])) drawHazard(ctx, h, fg);
 
-  drawPlane(ctx, g.plane, fg);
+  drawPlane(ctx, g.plane, fg, g.nowMs < g.balloonUntil);
+}
+
+function drawPickup(ctx, p, fg) {
+  if (p.taken) return;
+  if      (p.kind === 'battery')    drawSprite(ctx, BATTERY,    p.x, p.y, fg);
+  else if (p.kind === 'balloon')    drawSprite(ctx, BALLOON,    p.x, p.y, fg);
+  else if (p.kind === 'rubberband') drawSprite(ctx, RUBBERBAND, p.x, p.y, fg);
 }
 
 function drawHazard(ctx, h, fg) {
@@ -316,7 +363,7 @@ function ensureDither(ctx, fg, bg, dark) {
   ditherDark = dark;
 }
 
-function drawPlane(ctx, p, color) {
+function drawPlane(ctx, p, color, balloonActive) {
   ctx.fillStyle = color;
   const flipped = p.facing < 0;
   for (let r = 0; r < PLANE.length; r++) {
@@ -326,5 +373,10 @@ function drawPlane(ctx, p, color) {
       const dx = flipped ? (row.length - 1 - c) : c;
       ctx.fillRect(Math.floor(p.x + dx), Math.floor(p.y + r), 1, 1);
     }
+  }
+  // Small floating dot above the plane while a balloon is carrying it
+  // — gives the player visual feedback for the anti-gravity window.
+  if (balloonActive) {
+    ctx.fillRect(Math.floor(p.x + PLANE_W / 2), Math.floor(p.y - 4), 2, 2);
   }
 }

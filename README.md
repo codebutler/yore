@@ -19,8 +19,8 @@ bundled:
   <https://thenounproject.com/icon/ghost-154297/>
 - **Video** by Ján Slobodník — `img/icons/noun-project/video.svg`
   <https://thenounproject.com/icon/video-801801/>
-- **Hatching Pixel Dinosaur Egg** by Raúl Inc — `img/icons/noun-project/hatching-egg.svg`
-  <https://thenounproject.com/icon/hatching-pixel-dinosaur-egg-5728532/>
+- **Pixel Pet** by Raúl Inc — `img/icons/noun-project/pixel-pet.svg`
+  <https://thenounproject.com/icon/pixel-pet-3907584/>
 - **Pencil** by Lisa Krymova — `img/icons/noun-project/pencil.svg`
   <https://thenounproject.com/icon/pencil-645340/>
 - **8 Bit Bomb** by NHA — `img/icons/noun-project/8-bit-bomb.svg`

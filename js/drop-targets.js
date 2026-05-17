@@ -25,7 +25,7 @@ function isGridDrag(dt) {
 // Set by document-level dragover/drop handlers (installed below) so the
 // SOURCE can tell whether the drop landed on a "real" drop target
 // (folder / trash → flag stays false because those handlers
-// stopPropagation) or on bare body (→ flag flips to true). Without
+// stopPropagation) or on bare desktop (→ flag flips to true). Without
 // this, dataTransfer.dropEffect alone is ambiguous: the document-level
 // handlers exist purely to suppress the browser's snapback animation
 // of the drag image, and they accept every drop with `dropEffect`
@@ -36,6 +36,13 @@ export function consumeUncaughtDropFlag() {
   lastDropWasUncaught = false;
   return wasUncaught;
 }
+
+// Anything in this list is chrome (window/taskbar/menu/etc.), not bare
+// desktop. A drop that lands on chrome shouldn't reposition the source
+// icon — the user dragged into UI that didn't accept the drag, so the
+// drag is effectively cancelled. (Mirrors the chrome guards used in
+// window-manager and desktop file-drop handling.)
+const NON_DESKTOP_GUARD = 'cb-window, cb-taskbar, cb-start-menu, cb-start-button, cb-task-button, cb-tray, cb-tray-icon, .cb-context-menu, .cb-popup';
 
 // Install the suppression handlers once at module load. Without them
 // the browser plays a "snap back to source" animation on every drop
@@ -49,8 +56,13 @@ function installSuppressors() {
   document.addEventListener('drop', (ev) => {
     if (!isGridDrag(ev.dataTransfer)) return;
     // Folder/trash drop handlers stopPropagation, so we only see drops
-    // on bare body here. Flag it so the source's dragend can reposition.
+    // that nothing claimed. Flag for the source's dragend — but only
+    // when the drop actually landed on bare desktop. Drops on chrome
+    // (windows, taskbar, etc.) leave the flag false so the source
+    // stays put instead of teleporting under the window.
     ev.preventDefault();
+    const target = ev.target;
+    if (target && target.closest && target.closest(NON_DESKTOP_GUARD)) return;
     lastDropWasUncaught = true;
   });
 }

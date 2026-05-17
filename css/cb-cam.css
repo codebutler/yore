@@ -112,7 +112,7 @@
       repeating-linear-gradient(0deg, #111 0 2px, #1a1a1a 2px 4px),
       #000;
     color: #888;
-    font: 700 14px var(--font-mono, 'Geist Mono', monospace);
+    font: 700 14px monospace;
     letter-spacing: 0.15em;
     pointer-events: none;
   }

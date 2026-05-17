@@ -61,7 +61,7 @@ function renderAscii(out, sampler, video, detail) {
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, out.canvas.width, out.canvas.height);
   ctx.fillStyle = '#b6ffb6';
-  ctx.font = `${fontPx}px "Geist Mono", "Share Tech Mono", monospace`;
+  ctx.font = `${fontPx}px monospace`;
   ctx.textBaseline = 'top';
 
   const last = ASCII_RAMP.length - 1;

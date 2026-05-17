@@ -80,6 +80,26 @@ export function musicEntry(row) {
   };
 }
 
+// ASCII cinema — Flick reads `format` to pick the parser (currently
+// only Simon Jansen's "asciimation" frame-stream is wired up, but
+// .cast/.ttyrec can slot in later). `creator: 'flick'` so even if
+// another app ever opens the 'movie' type, double-click stays here.
+export function movieEntry(row) {
+  // No explicit `icon` — let icon-glyph fall through to the registry's
+  // type→fileIcon mapping so Flick's `fileIcon: 'px-clapperboard'` wins.
+  // Hardcoding here would shadow that and force Flick's launcher icon.
+  return {
+    type: 'movie',
+    creator: 'flick',
+    name: row.title,
+    path: '/Home/Movies/' + row.title,
+    file: row.file,
+    title: row.title,
+    credit: row.credit ?? null,
+    format: row.format || 'asciimation',
+  };
+}
+
 // A page is a static document under /pages/ served as a real file. The
 // Browser app reads `file` (a same-origin URL) and either renders markdown
 // (.md) or loads the file directly into its iframe (.html).

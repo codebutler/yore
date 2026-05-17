@@ -19,7 +19,7 @@
 import { appsByCategory } from '../app-registry.js';
 import { userFS } from './user-fs.js';
 import { netFS } from '../net-fs/index.js';
-import { appEntry, wpEntry, saverEntry, musicEntry, pageEntry, shortcutEntry } from './entries.js';
+import { appEntry, wpEntry, saverEntry, musicEntry, movieEntry, pageEntry, shortcutEntry } from './entries.js';
 
 // Synthesize a stable id for listing-mount entries that aren't backed
 // by IDB. These ids don't persist anywhere — they're computed once per
@@ -48,6 +48,16 @@ function pagesManifest() {
       .catch(() => []);
   }
   return pagesPromise;
+}
+
+let moviesPromise = null;
+function moviesManifest() {
+  if (!moviesPromise) {
+    moviesPromise = fetch('movies/manifest.json')
+      .then((r) => r.ok ? r.json() : [])
+      .catch(() => []);
+  }
+  return moviesPromise;
 }
 
 // ── Mount table ──────────────────────────────────────────────────────
@@ -119,6 +129,9 @@ const MOUNTS = [
 
   // ── /Home/Music ───────────────────────────────────────────────────
   { path: '/Home/Music',         list: async () => (await musicManifest()).map(musicEntry) },
+
+  // ── /Home/Movies ──────────────────────────────────────────────────
+  { path: '/Home/Movies',        list: async () => (await moviesManifest()).map(movieEntry) },
 
   // ── /Network — remote peers' filesystems via P2P (js/net-fs/). The
   //     backend's policy declares only `<peer>/Drop Box` as writable;

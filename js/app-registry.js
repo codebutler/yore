@@ -84,6 +84,15 @@ export const APPS = {
     icon: 'px-keyboard-music',
     module: () => import('./apps/groove/index.js'),
   },
+  flick: {
+    label: 'Flick',
+    kind: 'app',
+    category: 'media',
+    icon: 'px-video',           // launcher glyph
+    fileIcon: 'px-clapperboard', // movie-file glyph
+    opens: ['movie'],
+    module: () => import('./apps/flick/index.js'),
+  },
   calculator: {
     label: 'Calc',
     kind: 'app',

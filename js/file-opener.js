@@ -28,6 +28,7 @@
 
 import { APPS, launchApp, loadAppModule } from './app-registry.js';
 import { stat as vfsStat, resolveAlias } from './vfs/index.js';
+import { alertDialog } from './dialog.js';
 
 function appForType(type) {
   for (const [id, app] of Object.entries(APPS)) {
@@ -36,15 +37,30 @@ function appForType(type) {
   return null;
 }
 
+function entryName(entry) {
+  return entry?.label || entry?.name || entry?.path || 'this file';
+}
+
+function showOpenError(message, entry) {
+  console.warn('[file-opener]', message, entry);
+  alertDialog(message, { title: 'Can’t open' });
+}
+
 async function openViaApp(appId, entry) {
   const app = APPS[appId];
   if (!app) {
-    console.warn('[file-opener] unknown creator/opener app:', appId);
+    showOpenError(
+      `Can’t open “${entryName(entry)}” — the “${appId}” app isn’t installed.`,
+      entry,
+    );
     return;
   }
   const mod = await loadAppModule(appId);
   if (typeof mod.openFile !== 'function') {
-    console.warn('[file-opener] app has no openFile:', appId);
+    showOpenError(
+      `Can’t open “${entryName(entry)}” — “${app.label || appId}” doesn’t know how to open files.`,
+      entry,
+    );
     return;
   }
   return mod.openFile(entry);
@@ -100,7 +116,10 @@ export async function openEntry(entry) {
   // 6-7. Creator first, then type-based lookup.
   const appId = entry.creator || appForType(entry.type);
   if (!appId) {
-    console.warn('[file-opener] no app handles type:', entry.type, entry);
+    showOpenError(
+      `Can’t open “${entryName(entry)}” — no app handles files of type “${entry.type}”.`,
+      entry,
+    );
     return;
   }
   return openViaApp(appId, entry);

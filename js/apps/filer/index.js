@@ -10,6 +10,9 @@
 // (walk up to a surviving ancestor) only kicks in when the folder is
 // actually deleted.
 
+import styles from './style.css' with { type: 'css' };
+document.adoptedStyleSheets.push(styles);
+
 import { mountApp } from '../../app-mount.js';
 import {
   subscribe as vfsSubscribe,

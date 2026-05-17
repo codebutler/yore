@@ -22,7 +22,7 @@ async function mount() {
     noMaximize: true,
     noTaskButton: true,
     noResize: true,
-    body: () => loadTemplate('templates/chat.html', 'tpl-talk-prefs'),
+    body: () => loadTemplate('js/apps/buddies/template.html', 'tpl-talk-prefs'),
   });
   win.querySelector('.cb-talk-prefs-cancel').addEventListener('click', () => hideWindowGroup(win));
   win.querySelector('.cb-talk-prefs-save').addEventListener('click', save);

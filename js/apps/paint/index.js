@@ -13,6 +13,9 @@
 // Scratch.png. Saves are debounced PNG data-URL writes; flushed on close
 // and pagehide so the latest pixels survive a crash/reload.
 
+import styles from './style.css' with { type: 'css' };
+document.adoptedStyleSheets.push(styles);
+
 import { showWindowGroup, hideWindowGroup, onBeforeClose } from '../../window-actions.js';
 import { activateWindow } from '../../windows.js';
 import { isTextInput } from '../../keyboard.js';
@@ -107,7 +110,7 @@ async function buildPaintWindow(entry) {
     label: pathLabel(entry.path).toUpperCase(),
     minimized: true,
     noResize: true,
-    body: () => loadTemplate('templates/paint.html', 'tpl-paint'),
+    body: () => loadTemplate('js/apps/paint/template.html', 'tpl-paint'),
   });
 
   const win = entry.win;

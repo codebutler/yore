@@ -18,7 +18,7 @@ async function mount() {
     minimized: true,
     noMaximize: true,
     noResize: true,
-    body: () => loadTemplate('templates/chat.html', 'tpl-talk-join-chat'),
+    body: () => loadTemplate('js/apps/buddies/template.html', 'tpl-talk-join-chat'),
   });
   const nameEl = win.querySelector('.cb-talk-join-name');
   const pwEl = win.querySelector('.cb-talk-join-pw');

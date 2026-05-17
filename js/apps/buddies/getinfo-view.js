@@ -14,7 +14,7 @@ export async function open(pubkey) {
     minimized: true,
     noMaximize: true,
     noResize: true,
-    body: () => loadTemplate('templates/chat.html', 'tpl-talk-getinfo'),
+    body: () => loadTemplate('js/apps/buddies/template.html', 'tpl-talk-getinfo'),
   });
   const icon = win.querySelector('.cb-talk-getinfo-icon');
   identiconSvg(pubkey, 48).then(svg => {

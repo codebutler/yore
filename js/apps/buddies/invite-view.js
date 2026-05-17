@@ -15,7 +15,7 @@ export async function showInvite({ fromName, fromPubkey, roomSlug, password }) {
     minimized: true,
     noMaximize: true,
     noResize: true,
-    body: () => loadTemplate('templates/chat.html', 'tpl-talk-invite'),
+    body: () => loadTemplate('js/apps/buddies/template.html', 'tpl-talk-invite'),
   });
   win.querySelector('.cb-talk-invite-from').textContent = fromName;
   win.querySelector('.cb-talk-invite-room').textContent = roomSlug.startsWith('#') ? roomSlug : '#' + roomSlug;

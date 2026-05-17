@@ -9,6 +9,9 @@
 // flow that mirrors the apply path peers will use to render the
 // stroke remotely.
 
+import styles from './style.css' with { type: 'css' };
+document.adoptedStyleSheets.push(styles);
+
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { activateWindow } from '../../windows.js';
 import { isTextInput } from '../../keyboard.js';
@@ -22,7 +25,7 @@ import {
   recordStroke, STROKE_BUFFER_CAP,
 } from './net.js';
 import { loadOrCreate as loadIdentity, current as currentIdentity } from '../../identity.js';
-import { onChange as onNetworkChange } from '../../network.js';
+import { onChange as onNetworkChange } from '../../network/index.js';
 
 const DEFAULT_BOARD = 'main';
 
@@ -467,7 +470,7 @@ function onKey(e) {
 }
 
 async function openSwitchDialog() {
-  const frag = await loadTemplate('templates/whiteboard.html', 'tpl-whiteboard-switch');
+  const frag = await loadTemplate('js/apps/whiteboard/template.html', 'tpl-whiteboard-switch');
   const root = frag.querySelector('.whiteboard-switch-dialog');
   document.body.appendChild(root);
   const input = root.querySelector('.whiteboard-switch-name');
@@ -491,7 +494,7 @@ export async function init() {
     app: 'whiteboard',
     title: 'Whiteboard',
     minimized: true,
-    body: () => loadTemplate('templates/whiteboard.html', 'tpl-whiteboard'),
+    body: () => loadTemplate('js/apps/whiteboard/template.html', 'tpl-whiteboard'),
   });
   win.style.width = '900px';
   win.style.height = '640px';

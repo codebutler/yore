@@ -13,7 +13,7 @@
 // + `fromName` for display only.
 
 import { log, warn } from '../buddies/debug.js';
-import { ensureOnline, getTrystero } from '../../network.js';
+import { ensureOnline, getTrystero } from '../../network/index.js';
 
 const APP_ID = 'cb-board';
 const ROOM_PREFIX = 'cb-board-';

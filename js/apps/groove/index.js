@@ -8,6 +8,9 @@
 // shipping the drums first so the foundation (transport, scheduler, grid
 // UI, voice library) is exercised before layering more on.
 
+import styles from './style.css' with { type: 'css' };
+document.adoptedStyleSheets.push(styles);
+
 import { showWindowGroup, hideWindowGroup, onBeforeClose } from '../../window-actions.js';
 import { mountApp } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
@@ -64,7 +67,7 @@ async function build() {
     title: 'Groove',
     label: 'GROOVE',
     minimized: true,
-    body: () => loadTemplate('templates/groove.html', 'tpl-groove'),
+    body: () => loadTemplate('js/apps/groove/template.html', 'tpl-groove'),
   });
 
   const win = g.win;

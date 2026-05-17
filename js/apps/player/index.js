@@ -6,6 +6,9 @@
 // duration metadata and progress display) and the raw .mid ArrayBuffer
 // (which FluidSynth's internal SMF player consumes directly).
 
+import styles from './style.css' with { type: 'css' };
+document.adoptedStyleSheets.push(styles);
+
 import {
   ensureAudio, getAudioCtx, getMasterGain, getAnalyserFFT, getAnalyserWave,
   getMasterVolume, setMasterVolume, isMuted, setMuted,
@@ -1028,7 +1031,7 @@ export function stopVizLoop() {
 
 // Mounts the three Player windows (controls / viz / playlist) as a single
 // group, then re-runs the desktop layout so the trio gets its hardcoded
-// position+size. Bodies are stamped from templates/player.html so the
+// position+size. Bodies are stamped from js/apps/player/template.html so the
 // markup lives in real HTML files, not in JS createElement chains.
 export async function mountPlayerWindows() {
   // startClosed: built + data-closed=1 so no task buttons appear at
@@ -1038,7 +1041,7 @@ export async function mountPlayerWindows() {
     mountApp({
       title: 'Player', minId: 'dock-player', minimized: true, startClosed: true,
       noResize: true, noMaximize: true, group: 'player', groupLead: true,
-      body: () => loadTemplate('templates/player.html', 'tpl-player-controls'),
+      body: () => loadTemplate('js/apps/player/template.html', 'tpl-player-controls'),
     }),
     // Default cluster topology:
     //   Viz docks bottom of Player.
@@ -1050,19 +1053,19 @@ export async function mountPlayerWindows() {
       title: 'Viz', minId: 'dock-viz', minimized: true, startClosed: true,
       resizeY: true, noMaximize: true, group: 'player',
       dockTo: 'Player', dockSide: 'bottom',
-      body: () => loadTemplate('templates/player.html', 'tpl-player-viz'),
+      body: () => loadTemplate('js/apps/player/template.html', 'tpl-player-viz'),
     }),
     mountApp({
       title: 'Playlist', minId: 'dock-playlist', minimized: true, startClosed: true,
       resizeY: true, noMaximize: true, group: 'player',
       dockTo: 'Player', dockSide: 'right',
-      body: () => loadTemplate('templates/player.html', 'tpl-player-playlist'),
+      body: () => loadTemplate('js/apps/player/template.html', 'tpl-player-playlist'),
     }),
     mountApp({
       title: 'Sequencer', minId: 'dock-sequencer', minimized: true, startClosed: true,
       resizeY: true, noMaximize: true, group: 'player',
       dockTo: 'Viz', dockSide: 'bottom', userClosed: true,
-      body: () => loadTemplate('templates/player.html', 'tpl-player-sequencer'),
+      body: () => loadTemplate('js/apps/player/template.html', 'tpl-player-sequencer'),
     }),
   ]);
   // Apply persisted dock topology + open/closed state before laying out so

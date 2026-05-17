@@ -12,6 +12,9 @@
 // The MutationObserver on cb-window's class attribute covers (2) so the
 // render loop starts/stops correctly across all three paths.
 
+import styles from './style.css' with { type: 'css' };
+document.adoptedStyleSheets.push(styles);
+
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { activateWindow } from '../../windows.js';
 import { isTextInput } from '../../keyboard.js';
@@ -80,7 +83,7 @@ export async function initEgg() {
     noMaximize: true,
     noTaskButton: true,  // tray-only — minimize FLIPs to the tray icon
     trayId: 'egg',
-    body: () => loadTemplate('templates/egg.html', 'tpl-egg'),
+    body: () => loadTemplate('js/apps/egg/template.html', 'tpl-egg'),
   });
 
   canvas = win.querySelector('#tama-lcd');

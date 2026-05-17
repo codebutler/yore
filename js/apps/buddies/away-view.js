@@ -19,7 +19,7 @@ async function mount() {
     minimized: true,
     noMaximize: true,
     noResize: true,
-    body: () => loadTemplate('templates/chat.html', 'tpl-talk-away'),
+    body: () => loadTemplate('js/apps/buddies/template.html', 'tpl-talk-away'),
   });
   textarea = win.querySelector('.cb-talk-away-message');
   win.querySelector('.cb-talk-away-cancel').addEventListener('click', () => hideWindowGroup(win));

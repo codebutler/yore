@@ -6,7 +6,7 @@ import { mountApp } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { loadTemplate } from '../../template-loader.js';
 import { loadOrCreate as loadIdentity, setScreenName } from '../../identity.js';
-import { ensureOnline } from '../../network.js';
+import { ensureOnline } from '../../network/index.js';
 import { joinLobby } from './net.js';
 
 let win = null;
@@ -111,7 +111,7 @@ export async function mount() {
     minimized: true,
     noMaximize: true,
     noResize: true,
-    body: () => loadTemplate('templates/chat.html', 'tpl-talk-signon'),
+    body: () => loadTemplate('js/apps/buddies/template.html', 'tpl-talk-signon'),
   });
   captureElements();
   const id = await loadIdentity();

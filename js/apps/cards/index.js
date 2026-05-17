@@ -8,6 +8,9 @@
 // shortcuts, undo/persist/mute integration, and the difficulty selector
 // (visible only when Spider is active).
 
+import styles from './style.css' with { type: 'css' };
+document.adoptedStyleSheets.push(styles);
+
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { activateWindow } from '../../windows.js';
 import { isTextInput } from '../../keyboard.js';
@@ -294,7 +297,7 @@ export async function initCards() {
     app: 'cards',
     title: 'Cards',
     minimized: true,
-    body: () => loadTemplate('templates/cards.html', 'tpl-cards'),
+    body: () => loadTemplate('js/apps/cards/template.html', 'tpl-cards'),
   });
 
   boardEl = win.querySelector('#cards-board');

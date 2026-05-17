@@ -3,6 +3,9 @@
 // list → IM / chat-room windows, and routes incoming network actions
 // to the right view modules.
 
+import styles from './style.css' with { type: 'css' };
+document.adoptedStyleSheets.push(styles);
+
 import * as signon from './signon-view.js';
 import * as buddyList from './buddy-list-view.js';
 import * as imView from './im-window-view.js';
@@ -13,7 +16,7 @@ import * as invite from './invite-view.js';
 import * as getinfo from './getinfo-view.js';
 
 import { loadOrCreate as loadIdentity, current as currentIdentity } from '../../identity.js';
-import { ensureOnline, onChange as onNetworkChange } from '../../network.js';
+import { ensureOnline, onChange as onNetworkChange } from '../../network/index.js';
 import {
   getLobby, getLobbyActions, signOff as netSignOff, rejoinLobby as netRejoinLobby, sign, newMsgId,
 } from './net.js';

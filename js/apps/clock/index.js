@@ -3,6 +3,9 @@
 // so "today" in the calendar reflects whatever real-world month/day the
 // browser reports, with the year forced.
 
+import styles from './style.css' with { type: 'css' };
+document.adoptedStyleSheets.push(styles);
+
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { mountApp } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
@@ -56,7 +59,7 @@ async function init() {
     utility: true,
     minWidth: 240,
     minHeight: 340,
-    body: () => loadTemplate('templates/clock.html', 'tpl-clock'),
+    body: () => loadTemplate('js/apps/clock/template.html', 'tpl-clock'),
   });
   if (!win.style.width)  win.style.width  = '240px';
   if (!win.style.height) win.style.height = '420px';

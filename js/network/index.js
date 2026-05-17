@@ -15,12 +15,15 @@
 // Modeled on screensaver-orchestrator.js: singleton service initialized
 // once from main.js, exports a small public API, manages its own state.
 
-import { add as addTray, update as updateTray } from './taskbar/tray.js';
-import { mountApp } from './app-mount.js';
-import { showWindowGroup, hideWindowGroup } from './window-actions.js';
-import { loadTemplate } from './template-loader.js';
-import { openContextMenu } from './context-menu.js';
-import { dialHandshake, connectChime, hangupTone } from './network-sounds.js';
+import styles from './style.css' with { type: 'css' };
+document.adoptedStyleSheets.push(styles);
+
+import { add as addTray, update as updateTray } from '../taskbar/tray.js';
+import { mountApp } from '../app-mount.js';
+import { showWindowGroup, hideWindowGroup } from '../window-actions.js';
+import { loadTemplate } from '../template-loader.js';
+import { openContextMenu } from '../context-menu.js';
+import { dialHandshake, connectChime, hangupTone } from './sounds.js';
 
 // ── State ───────────────────────────────────────────────────────────────
 
@@ -401,7 +404,7 @@ async function ensureModal() {
     noMaximize: true,
     noTaskButton: true,
     noResize: true,
-    body: () => loadTemplate('templates/network.html', 'tpl-network-dialup'),
+    body: () => loadTemplate('js/network/template.html', 'tpl-network-dialup'),
   });
   modalEls = {
     status:   modalWin.querySelector('.cb-network-status'),

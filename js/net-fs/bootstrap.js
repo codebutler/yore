@@ -7,7 +7,7 @@
 // Filer — see ensureNetworkForBrowse() below for the lazy-dial helper
 // that the netFS backend can call when /Network is first navigated.
 
-import { getState, onChange as onNetworkChange, ensureOnline } from '../network.js';
+import { getState, onChange as onNetworkChange, ensureOnline } from '../network/index.js';
 import { invalidate as vfsInvalidate } from '../vfs/index.js';
 import * as lobby from './lobby.js';
 import * as host from './host.js';

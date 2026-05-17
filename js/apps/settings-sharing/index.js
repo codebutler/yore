@@ -4,6 +4,9 @@
 // connected peers pick up the new name immediately (instead of waiting
 // for the next heartbeat).
 
+import styles from './style.css' with { type: 'css' };
+document.adoptedStyleSheets.push(styles);
+
 import { mountApp } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { getIdentity, setHostname } from '../../net-fs/identity.js';

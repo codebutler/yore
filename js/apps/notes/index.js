@@ -12,6 +12,9 @@
 // Save is debounced, plus flushed on blur, on the X-button close,
 // and on pagehide.
 
+import styles from './style.css' with { type: 'css' };
+document.adoptedStyleSheets.push(styles);
+
 import { showWindowGroup, hideWindowGroup, onBeforeClose } from '../../window-actions.js';
 import { mountApp } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
@@ -95,7 +98,7 @@ async function buildNoteWindow(entry) {
     minimized: true,
     resizeY: true,
     noMaximize: true,
-    body: () => loadTemplate('templates/notes.html', 'tpl-notes'),
+    body: () => loadTemplate('js/apps/notes/template.html', 'tpl-notes'),
   });
   entry.area = entry.win.querySelector('#notes-text');
   entry.banner = entry.win.querySelector('.notes-banner');

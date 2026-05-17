@@ -32,7 +32,7 @@ function receiptIcon(state) {
 }
 
 async function buildBody() {
-  return loadTemplate('templates/chat.html', 'tpl-talk-im');
+  return loadTemplate('js/apps/buddies/template.html', 'tpl-talk-im');
 }
 
 function captureElements(win) {

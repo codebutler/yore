@@ -7,6 +7,9 @@
 // the existing window rather than spawning a duplicate — same pattern
 // as Player's main window.
 
+import styles from './style.css' with { type: 'css' };
+document.adoptedStyleSheets.push(styles);
+
 import { showWindowGroup, hideWindowGroup, onBeforeClose } from '../../window-actions.js';
 import { mountApp } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
@@ -81,7 +84,7 @@ async function build() {
     title: 'Flick',
     label: 'FLICK',
     minimized: true,
-    body: () => loadTemplate('templates/flick.html', 'tpl-flick'),
+    body: () => loadTemplate('js/apps/flick/template.html', 'tpl-flick'),
   });
 
   const win = f.win;

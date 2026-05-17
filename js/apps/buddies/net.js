@@ -4,7 +4,7 @@
 // and then call network.getTrystero() to join rooms.
 
 import { current as currentIdentity, loadOrCreate as loadIdentity } from '../../identity.js';
-import { ensureOnline, getTrystero, noteActivity } from '../../network.js';
+import { ensureOnline, getTrystero, noteActivity } from '../../network/index.js';
 import { sign, verify, newMsgId } from './protocol.js';
 import { log, dbg, warn, payloadSize } from './debug.js';
 

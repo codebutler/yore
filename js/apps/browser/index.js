@@ -17,6 +17,9 @@
 // Markdown renderer is intentionally minimal — paragraphs, headings, bold,
 // links, inline images. about.md is a real .md file at /pages/about.md.
 
+import styles from './style.css' with { type: 'css' };
+document.adoptedStyleSheets.push(styles);
+
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { mountApp } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
@@ -68,7 +71,7 @@ async function makeBrowserInstance(initialUrl) {
   const win = await mountApp({
     app: 'browser',
     title: 'Browser',
-    body: () => loadTemplate('templates/browser.html', 'tpl-browser'),
+    body: () => loadTemplate('js/apps/browser/template.html', 'tpl-browser'),
   });
 
   const frame      = win.querySelector('.browser-frame');

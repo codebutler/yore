@@ -7,7 +7,7 @@
 // Exposes the {sendReq, recvReq, sendResp, recvResp} action handles so
 // host.js and client.js can use them without re-entering Trystero.
 
-import { getTrystero, noteActivity } from '../network.js';
+import { getTrystero, noteActivity } from '../network/index.js';
 import { getIdentity } from './identity.js';
 import {
   ROOM, APP_ID,

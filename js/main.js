@@ -20,7 +20,7 @@ import { initDesktopContextMenu } from './desktop/context-menu.js';
 import { initWindowShortcuts } from './window-shortcuts.js';
 import { mountEagerApps } from './app-registry.js';
 import { initScreensaver } from './screensaver-orchestrator.js';
-import { initNetwork } from './network.js';
+import { initNetwork } from './network/index.js';
 import { init as initVFS } from './vfs/index.js';
 import { finishBootstrap as finishTrayBootstrap } from './taskbar/tray.js';
 // Open the VFS first. Seeds /Home/Desktop on first boot. Subsequent

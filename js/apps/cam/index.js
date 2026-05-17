@@ -6,6 +6,9 @@
 // browser prompt fires) and released whenever the window goes
 // minimized/closed — keeps the hardware indicator honest.
 
+import styles from './style.css' with { type: 'css' };
+document.adoptedStyleSheets.push(styles);
+
 import { showWindowGroup, hideWindowGroup, onBeforeClose } from '../../window-actions.js';
 import { mountApp } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
@@ -64,7 +67,7 @@ async function build() {
     label: 'CAM',
     minimized: true,
     noMaximize: true,
-    body: () => loadTemplate('templates/cam.html', 'tpl-cam'),
+    body: () => loadTemplate('js/apps/cam/template.html', 'tpl-cam'),
   });
 
   const win = cam.win;

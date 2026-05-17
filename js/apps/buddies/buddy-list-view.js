@@ -288,7 +288,7 @@ export async function mount() {
     title: 'Buddy List',
     minimized: true,
     noMaximize: true,
-    body: () => loadTemplate('templates/chat.html', 'tpl-talk-buddy-list'),
+    body: () => loadTemplate('js/apps/buddies/template.html', 'tpl-talk-buddy-list'),
   });
   win.style.width = '240px';
   win.style.height = '420px';

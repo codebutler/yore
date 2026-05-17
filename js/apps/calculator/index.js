@@ -6,6 +6,9 @@
 //
 // The window is created by initCalculator() — no HTML markup elsewhere.
 
+import styles from './style.css' with { type: 'css' };
+document.adoptedStyleSheets.push(styles);
+
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { activateWindow } from '../../windows.js';
 import { isTextInput } from '../../keyboard.js';
@@ -211,7 +214,7 @@ export async function initCalculator() {
     minimized: true,
     noResize: true,
     noMaximize: true,
-    body: () => loadTemplate('templates/calculator.html', 'tpl-calculator'),
+    body: () => loadTemplate('js/apps/calculator/template.html', 'tpl-calculator'),
   });
 
   const keys = win.querySelector('#calc-keys');

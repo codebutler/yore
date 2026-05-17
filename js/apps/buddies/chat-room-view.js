@@ -217,7 +217,7 @@ export async function openFor(slug, password = null) {
     title: slug.startsWith('#') ? slug : '#' + slug,
     minimized: true,
     noMaximize: true,
-    body: () => loadTemplate('templates/chat.html', 'tpl-talk-room'),
+    body: () => loadTemplate('js/apps/buddies/template.html', 'tpl-talk-room'),
   });
   win.style.width = '600px';
   win.style.height = '420px';

@@ -46,9 +46,9 @@
   mask: var(--ps-icon, none) center/contain no-repeat;
   -webkit-mask: var(--ps-icon, none) center/contain no-repeat;
 }
-.player-display-state.is-paused  { --ps-icon: url(../img/icons/pixelarticons/pause.svg); }
-.player-display-state.is-stopped { --ps-icon: url(../img/icons/pixelarticons/stop.svg); }
-.player-display-state.is-playing { --ps-icon: url(../img/icons/pixelarticons/play.svg); }
+.player-display-state.is-paused  { --ps-icon: url(../../../img/icons/pixelarticons/pause.svg); }
+.player-display-state.is-stopped { --ps-icon: url(../../../img/icons/pixelarticons/stop.svg); }
+.player-display-state.is-playing { --ps-icon: url(../../../img/icons/pixelarticons/play.svg); }
 .player-display-time {
   font-family: 'Bitcount Single Ink', 'VT323', monospace;
   font-size: 26px;
@@ -329,8 +329,8 @@ cb-window[group="player"]:not([group-lead]) cb-close::after {
   height: 1em;
   vertical-align: -0.125em;
   background-color: currentColor;
-  mask: url(../img/icons/pixelarticons/more-horizontal.svg) center/contain no-repeat;
-  -webkit-mask: url(../img/icons/pixelarticons/more-horizontal.svg) center/contain no-repeat;
+  mask: url(../../../img/icons/pixelarticons/more-horizontal.svg) center/contain no-repeat;
+  -webkit-mask: url(../../../img/icons/pixelarticons/more-horizontal.svg) center/contain no-repeat;
   animation: player-loading-pulse 0.9s ease-in-out infinite;
 }
 @keyframes player-loading-pulse {

@@ -3,6 +3,9 @@
 // fixed playfield doesn't translate to a fullscreen-with-window-obstacles
 // mode the way Snake/Arkanoid/Mines do.
 
+import styles from './style.css' with { type: 'css' };
+document.adoptedStyleSheets.push(styles);
+
 import { mountApp } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { makeWindowedHost } from '../_toy-shell.js';

@@ -1,9 +1,10 @@
-// Template loader. App body markup lives in `templates/*.html` files
-// instead of being built up via createElement chains in JS — easier to
-// edit, syntax-highlight, and reason about. Each .html file holds one or
-// more <template id="tpl-*"> blocks.
+// Template loader. App body markup lives in per-app `template.html` files
+// (co-located with the app's JS under js/apps/<name>/) instead of being
+// built up via createElement chains in JS — easier to edit,
+// syntax-highlight, and reason about. Each .html file holds one or more
+// <template id="tpl-*"> blocks.
 //
-//   const node = await loadTemplate('templates/calculator.html', 'tpl-calculator');
+//   const node = await loadTemplate('js/apps/calculator/template.html', 'tpl-calculator');
 //   win.appendChild(node);   // node is a fresh DocumentFragment clone
 //
 // Files are fetched once and cached as parsed Documents so subsequent

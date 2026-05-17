@@ -6,7 +6,8 @@
 // drag / wall bounce) and basic plane render. Rooms, hazards, pickups,
 // transitions get layered on in subsequent commits.
 
-import { PLANE, PLANE_W, PLANE_H } from './sprites.js';
+import { PLANE, PLANE_W, PLANE_H, VENT } from './sprites.js';
+import { ventHitbox, rectsOverlap } from './entities.js';
 
 // ── Tuning ─────────────────────────────────────────────────────────
 
@@ -15,6 +16,7 @@ export const THRUST         = 0.18;
 export const MAX_VX         = 3.5;
 export const DRAG           = 0.985;
 export const WALL_BOUNCE    = 0.35;
+export const VENT_LIFT      = 0.35;        // ~3x gravity — overpowers it while overlapping
 
 // Playfield-fixed values shared with the rendered chrome. Will move into
 // a per-room descriptor when room data arrives.
@@ -28,7 +30,14 @@ export function createGame() {
   return {
     plane: { x: 60, y: 180, vx: 0, vy: 0, facing: +1 },
     // Placeholder room — replaced by the real ROOMS table in step 10.
-    room: { id: 'kitchen', label: 'Kitchen' },
+    // One floor vent on the right so vent lift is visible immediately.
+    room: {
+      id: 'kitchen',
+      label: 'Kitchen',
+      vents: [
+        { kind: 'vent', x: 460, y: FLOOR_Y - 4, w: 28 },
+      ],
+    },
     nowMs: 0,
   };
 }
@@ -50,6 +59,16 @@ export function stepGame(g, dtMs, input) {
   // Gravity + horizontal drag.
   p.vy += GRAVITY;
   p.vx *= DRAG;
+
+  // Vent lift — applied while the plane bbox overlaps any vent column.
+  const pb = { x: p.x, y: p.y, w: PLANE_W, h: PLANE_H };
+  for (const v of (g.room?.vents || [])) {
+    if (!rectsOverlap(pb, ventHitbox(v))) continue;
+    const strength = v.strength != null ? v.strength : VENT_LIFT;
+    if      (v.side === 'right') p.vx += strength;
+    else if (v.side === 'left')  p.vx -= strength;
+    else                          p.vy -= strength;
+  }
 
   // Integrate.
   p.x += p.vx;
@@ -96,7 +115,50 @@ export function renderGame(g, ctx, W, H, dark) {
   // gives the room a hand-drawn Mac feel without extra sprites.
   ctx.fillRect(WALL_W, CEIL_Y + 18, W - WALL_W * 2, 1);
 
+  for (const v of (g.room?.vents || [])) drawVent(ctx, v, fg);
+
   drawPlane(ctx, g.plane, fg);
+}
+
+function drawVent(ctx, v, color) {
+  if (v.side === 'left' || v.side === 'right') {
+    // Wall-mounted vent — column of horizontal slats.
+    ctx.fillStyle = color;
+    for (let i = 0; i < v.w; i += 2) {
+      ctx.fillRect(Math.floor(v.x), Math.floor(v.y + i), 4, 1);
+    }
+    return;
+  }
+  // Floor vent — tile the VENT sprite across the configured width.
+  const tileW = VENT[0].length;
+  const tiles = Math.max(1, Math.ceil(v.w / tileW));
+  for (let i = 0; i < tiles; i++) {
+    drawSprite(ctx, VENT, v.x + i * tileW, v.y, color);
+  }
+  // Upward chevrons above the grille animate to read as airflow. Three
+  // arrows with one suppressed per frame for a rolling effect.
+  ctx.fillStyle = color;
+  const cx = v.x + v.w / 2;
+  const phase = Math.floor(performance.now() / 200) % 3;
+  for (let k = 0; k < 3; k++) {
+    if (k === phase) continue;
+    const yC = v.y - 6 - k * 5;
+    ctx.fillRect(Math.floor(cx - 2), Math.floor(yC), 1, 1);
+    ctx.fillRect(Math.floor(cx - 1), Math.floor(yC + 1), 1, 1);
+    ctx.fillRect(Math.floor(cx),     Math.floor(yC + 2), 1, 1);
+    ctx.fillRect(Math.floor(cx + 1), Math.floor(yC + 1), 1, 1);
+    ctx.fillRect(Math.floor(cx + 2), Math.floor(yC), 1, 1);
+  }
+}
+
+function drawSprite(ctx, grid, x, y, color) {
+  ctx.fillStyle = color;
+  for (let r = 0; r < grid.length; r++) {
+    const row = grid[r];
+    for (let c = 0; c < row.length; c++) {
+      if (row[c]) ctx.fillRect(Math.floor(x + c), Math.floor(y + r), 1, 1);
+    }
+  }
 }
 
 function ensureDither(ctx, fg, bg, dark) {

@@ -19,3 +19,12 @@ export const PLANE = [
   [0,1,1,1,1,1,1,1,1,1,1],
   [0,0,0,0,0,0,0,0,0,0,1],
 ];
+
+// Vent grille — 14x4 strip of slats. Drawn on the floor (or ceiling);
+// lift is applied while the plane bbox overlaps the vent column.
+export const VENT = [
+  [1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+  [1,0,1,0,1,0,1,0,1,0,1,0,1,1],
+  [1,0,1,0,1,0,1,0,1,0,1,0,1,1],
+  [1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+];

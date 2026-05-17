@@ -1,0 +1,14 @@
+<template id="tpl-doom">
+  <!-- Pure game window: canvas + a placeholder while artifacts are
+       missing. The peer-discovery / match-controls UI lives in its own
+       cb-window (group: 'doom'), built in Phase D. -->
+  <div class="doom-stage">
+    <canvas class="doom-canvas" id="doom-canvas" width="640" height="480"
+            tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+    <div class="doom-placeholder" data-state="empty">
+      <div class="doom-placeholder-title">DOOM</div>
+      <div class="doom-placeholder-line">Engine artifacts not vendored.</div>
+      <div class="doom-placeholder-line doom-placeholder-hint">See <code>vendor/doom/README.md</code></div>
+    </div>
+  </div>
+</template>

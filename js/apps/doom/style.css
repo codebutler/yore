@@ -1,0 +1,81 @@
+/* DOOM — vendored chocolate-doom (cloudflare/doom-wasm) rendered into a
+   <canvas>. The lobby / peer list is its own cb-window (group 'doom'),
+   built in Phase D — this file only styles the game window. */
+
+@scope (cb-window[app="doom"]) {
+  cb-body { padding: 0; }
+
+  /* Stage centers a pixel-perfect 640×480 canvas. We do NOT let CSS
+     scale the canvas at all — DOOM is launched with -2 and aspect-
+     correction on, so SDL creates a 640×480 window; the canvas
+     attributes are 640×480, and pinning the CSS display to match
+     means the WebGL buffer renders 1:1. !important beats SDL2's
+     inline style.width/height writes. */
+  .doom-stage {
+    position: relative;
+    overflow: hidden;
+    background: #000;
+    /* Pin to canvas dimensions exactly. cb-window's content area is
+       sized in index.js (640×480 + titlebar + 1px borders) to host
+       this with no slack — no letterboxing anywhere. */
+    width: 640px;
+    height: 480px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .doom-canvas {
+    display: block;
+    width: 640px !important;
+    height: 480px !important;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    background: #000;
+    outline: 0;
+  }
+  /* While the engine isn't vendored, hide the canvas and show a centered
+     message instead. The mount code flips data-state on the placeholder
+     once bootEngine succeeds. */
+  .doom-stage[data-engine="ready"] .doom-placeholder { display: none; }
+  .doom-stage:not([data-engine="ready"]) .doom-canvas { visibility: hidden; }
+
+  .doom-placeholder {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    text-align: center;
+    padding: 24px;
+    background:
+      radial-gradient(ellipse at center, rgb(80 8 8 / 0.45), rgb(0 0 0 / 0.85) 60%),
+      #050000;
+    color: #eee;
+    font-family: 'VT323', monospace;
+  }
+  .doom-placeholder-title {
+    font-family: 'Workbench', monospace;
+    font-size: 42px;
+    letter-spacing: 0.18em;
+    color: #d83b2c;
+    text-shadow: 0 2px 0 rgb(0 0 0 / 0.7);
+  }
+  .doom-placeholder-line {
+    font-size: 16px;
+    color: #eee;
+    opacity: 0.85;
+  }
+  .doom-placeholder-line.doom-placeholder-hint {
+    opacity: 0.6;
+    font-size: 14px;
+  }
+  .doom-placeholder code {
+    font-family: 'Geist Mono', monospace;
+    font-size: 12px;
+    padding: 1px 4px;
+    background: rgb(255 255 255 / 0.08);
+    border-radius: 2px;
+  }
+}

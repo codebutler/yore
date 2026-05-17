@@ -275,6 +275,19 @@ export const APPS = {
     module: () => import('./apps/pinball/index.js'),
   },
 
+  // DOOM (chocolate-doom wasm vendored under vendor/doom/). Single
+  // windowed app — no wallpaper twin; the engine takes too much canvas
+  // real estate to read at desktop scale. P2P deathmatch will plug into
+  // the existing Trystero stack via a WebSocket polyfill (see
+  // js/apps/doom/net.js once it lands).
+  doom: {
+    label: 'DOOM',
+    kind: 'app',
+    category: 'game',
+    icon: 'px-target',
+    module: () => import('./apps/doom/index.js'),
+  },
+
   // ── Wallpapers (ambient full-screen visual) ──────────────────────────
   matrix:     { label: 'Matrix',     kind: 'wallpaper', icon: 'px-square', module: () => import('./apps/matrix/index.js') },
   conway:     { label: 'Conway',     kind: 'wallpaper', icon: 'px-square', module: () => import('./apps/conway/index.js') },

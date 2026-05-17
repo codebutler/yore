@@ -1,0 +1,142 @@
+#!/usr/bin/env bash
+# Build cloudflare/doom-wasm (chocolate-doom via emscripten) and drop
+# the artifacts into this directory. Designed to run inside the sibling
+# .devcontainer (emscripten/emsdk + autotools); outside the container,
+# install emscripten 3.1.74 + autoconf/automake yourself.
+#
+# Usage:
+#   ./build.sh                                  # default build
+#   DOOM_WASM_REF=<sha>     ./build.sh
+#   DOOM1_WAD_URL=<url>     ./build.sh
+#   DOOM1_WAD=/path/to/wad  ./build.sh
+#
+# DOOM1.WAD is the shareware Episode 1 WAD — id Software freely
+# redistributable since 1993. The script looks for it in this order:
+#   1. $DOOM1_WAD (explicit path you point at)
+#   2. doom1.wad already next to this script
+#   3. Fetched from $DOOM1_WAD_URL (defaults to an Internet Archive copy)
+
+set -euo pipefail
+
+# This script lives in the same directory as the artifacts it produces.
+VENDOR_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$VENDOR_DIR"
+
+DOOM_WASM_REPO="${DOOM_WASM_REPO:-https://github.com/cloudflare/doom-wasm.git}"
+DOOM_WASM_REF="${DOOM_WASM_REF:-main}"
+# Shareware DOOM1.WAD is freely redistributable. We default to the copy
+# vendored in diekmann/wasm-fizzbuzz (educational wasm-DOOM repo, stable
+# raw URL). If this 404s in the future, override DOOM1_WAD_URL or drop
+# a local copy and pass it via DOOM1_WAD=...
+DOOM1_WAD_URL="${DOOM1_WAD_URL:-https://github.com/diekmann/wasm-fizzbuzz/raw/main/doom/linuxdoom-1.10/doom1.wad}"
+
+log() { printf '\033[1;36m[build-doom-wasm]\033[0m %s\n' "$*"; }
+die() { printf '\033[1;31m[build-doom-wasm]\033[0m %s\n' "$*" >&2; exit 1; }
+
+command -v emcc >/dev/null || die "emcc not on PATH — run inside the .devcontainer or install emscripten."
+command -v autoreconf >/dev/null || die "autoreconf missing — install autoconf/automake/libtool."
+
+# ── Step 1: source the WAD ──────────────────────────────────────────────
+WAD_SRC=""
+if [[ -n "${DOOM1_WAD:-}" ]]; then
+  [[ -f "$DOOM1_WAD" ]] || die "DOOM1_WAD=$DOOM1_WAD does not exist"
+  WAD_SRC="$DOOM1_WAD"
+  log "using WAD from \$DOOM1_WAD: $WAD_SRC"
+elif [[ -f "$VENDOR_DIR/doom1.wad" ]]; then
+  WAD_SRC="$VENDOR_DIR/doom1.wad"
+  log "using existing $VENDOR_DIR/doom1.wad"
+else
+  WAD_SRC="$VENDOR_DIR/doom1.wad"
+  log "fetching DOOM1.WAD from $DOOM1_WAD_URL"
+  curl -fL --retry 3 -o "$WAD_SRC" "$DOOM1_WAD_URL" \
+    || die "failed to fetch DOOM1.WAD — set DOOM1_WAD_URL or drop the file at $VENDOR_DIR/doom1.wad"
+fi
+
+# Sanity-check: shareware WAD is ~4 MB and starts with the magic bytes
+# "IWAD". Bail loudly on a bogus file rather than feeding it to the build.
+WAD_HEAD=$(head -c 4 "$WAD_SRC")
+[[ "$WAD_HEAD" == "IWAD" ]] || die "WAD at $WAD_SRC doesn't start with 'IWAD' — wrong file?"
+WAD_BYTES=$(wc -c <"$WAD_SRC" | tr -d ' ')
+(( WAD_BYTES > 1000000 )) || die "WAD at $WAD_SRC is suspiciously small ($WAD_BYTES bytes)"
+log "WAD ok ($WAD_BYTES bytes)"
+
+# ── Step 2: clone or refresh the upstream ───────────────────────────────
+BUILD_DIR="${TMPDIR:-/tmp}/grid-doom-wasm-build"
+if [[ -d "$BUILD_DIR/.git" ]]; then
+  log "refreshing existing clone at $BUILD_DIR"
+  git -C "$BUILD_DIR" fetch --quiet origin
+  git -C "$BUILD_DIR" reset --hard --quiet "origin/${DOOM_WASM_REF}" 2>/dev/null \
+    || git -C "$BUILD_DIR" checkout --quiet "$DOOM_WASM_REF"
+else
+  log "cloning $DOOM_WASM_REPO to $BUILD_DIR"
+  rm -rf "$BUILD_DIR"
+  git clone --quiet "$DOOM_WASM_REPO" "$BUILD_DIR"
+  git -C "$BUILD_DIR" checkout --quiet "$DOOM_WASM_REF" 2>/dev/null || true
+fi
+BUILD_SHA=$(git -C "$BUILD_DIR" rev-parse HEAD)
+log "building from $BUILD_SHA"
+
+cp "$WAD_SRC" "$BUILD_DIR/src/doom1.wad"
+
+# ── Step 2b: patch configure.ac ─────────────────────────────────────────
+# Upstream ships with -s SAFE_HEAP=1 and -s STACK_OVERFLOW_CHECK=1, which
+# are emscripten *debug* flags. Chocolate-doom's source has long-standing
+# unaligned pointer reads (typical pre-2000 C); the wasm runtime executes
+# them fine, but SAFE_HEAP's load-time alignment check aborts. Flip both
+# off so the vendored build actually runs. Idempotent.
+log "patching configure.ac to disable SAFE_HEAP + STACK_OVERFLOW_CHECK"
+sed -i \
+    -e 's/-s SAFE_HEAP=1/-s SAFE_HEAP=0/' \
+    -e 's/-s STACK_OVERFLOW_CHECK=1/-s STACK_OVERFLOW_CHECK=0/' \
+    "$BUILD_DIR/configure.ac"
+
+# ── Step 3: build ───────────────────────────────────────────────────────
+log "running upstream build (this can take a couple of minutes the first time)"
+( cd "$BUILD_DIR" && ./scripts/clean.sh 2>/dev/null || true )
+( cd "$BUILD_DIR" && ./scripts/build.sh )
+
+# ── Step 4: vendor the artifacts ────────────────────────────────────────
+# Upstream emits websockets-doom.{js,wasm} plus the preloaded data file.
+# We rename to drop the `websockets-` prefix so engine.js stays agnostic
+# to which port we're running.
+SRC="$BUILD_DIR/src"
+[[ -f "$SRC/websockets-doom.js"   ]] || die "build produced no websockets-doom.js — check upstream build log"
+[[ -f "$SRC/websockets-doom.wasm" ]] || die "build produced no websockets-doom.wasm — check upstream build log"
+
+cp "$SRC/websockets-doom.js"   "$VENDOR_DIR/doom.js"
+cp "$SRC/websockets-doom.wasm" "$VENDOR_DIR/doom.wasm"
+# Some emscripten builds emit a separate .data file for preloaded FS
+# contents. Copy it if it exists; engine.js loads the WAD itself, so
+# this is informational.
+[[ -f "$SRC/websockets-doom.data" ]] && cp "$SRC/websockets-doom.data" "$VENDOR_DIR/doom.data"
+# WAD copy: skip if $WAD_SRC already points at the final destination
+# (i.e. we sourced it from $VENDOR_DIR/doom1.wad). Otherwise normalize.
+if [[ "$WAD_SRC" != "$VENDOR_DIR/doom1.wad" ]]; then
+  cp "$WAD_SRC" "$VENDOR_DIR/doom1.wad"
+fi
+
+# Record provenance so re-syncs are reproducible. Anyone vendoring a new
+# binary should commit this file alongside.
+cat > "$VENDOR_DIR/SOURCE.md" <<EOF
+# Vendored binaries — provenance
+
+Built by \`vendor/doom/build.sh\` on $(date -u +"%Y-%m-%dT%H:%M:%SZ").
+
+- Upstream: $DOOM_WASM_REPO
+- Commit:   $BUILD_SHA
+- Ref:      $DOOM_WASM_REF
+- Builder:  $(emcc --version | head -n1)
+
+Artifacts:
+- doom.js      ($(wc -c <"$VENDOR_DIR/doom.js"   | tr -d ' ') bytes)
+- doom.wasm    ($(wc -c <"$VENDOR_DIR/doom.wasm" | tr -d ' ') bytes)
+- doom1.wad    ($(wc -c <"$VENDOR_DIR/doom1.wad" | tr -d ' ') bytes)
+
+Reproduce:
+\`\`\`
+DOOM_WASM_REF=$BUILD_SHA vendor/doom/build.sh
+\`\`\`
+EOF
+
+log "vendored to $VENDOR_DIR"
+log "done — reload the dev server and open DOOM"

@@ -170,6 +170,9 @@ export function bringToFront(win) {
   for (const m of groupMembers) {
     m.style.zIndex = nextWindowZ();
     if (!m.classList.contains('active')) m.classList.add('active');
+    // Activating a window dismisses any pending attention pulse — by
+    // definition the user is now looking at it.
+    if (m.hasAttribute('attention')) m.removeAttribute('attention');
     activeStack = activeStack.filter(w => w !== m);
     activeStack.push(m);
   }

@@ -48,11 +48,16 @@ function titleFor(win) {
   return win.getAttribute('label') || win.getAttribute('title') || 'Window';
 }
 
-// Glyph for a task button. Per-window `icon` attribute overrides the
-// app's launcher icon — Filer sets it when navigating between root
-// (computer) and subfolders (folder/etc.); apps that change visual
-// identity over their lifetime can use the same hook.
+// Glyph for a task button. Precedence:
+//   1. `data-icon-img` — raster URL for a per-window full-color glyph
+//      (Buddies sets it to the buddy's identicon SVG data URI so each
+//      IM window's task button carries the buddy's avatar).
+//   2. `icon` attribute — px-* class override (Filer uses this when
+//      navigating between root/folders; apps with shifting identity
+//      over their lifetime use the same hook).
+//   3. App-registry launcher glyph for the owning app id.
 function glyphForWindow(win) {
+  if (win.dataset.iconImg) return { avatarImg: win.dataset.iconImg };
   return win.getAttribute('icon') || glyphForApp(win.getAttribute('app'));
 }
 
@@ -105,12 +110,14 @@ function rebuild() {
       btn.setIcon?.(glyphForWindow(win));
     }
     // State classes mirror window state so CSS can style:
-    //   .pressed  → window is visible+active
-    //   .min      → window is minimized
+    //   .pressed   → window is visible+active
+    //   .min       → window is minimized
+    //   .attention → window has requested attention (pulse animation)
     const minimized = win.classList.contains('minimized');
     const active = win.classList.contains('active');
     btn.classList.toggle('pressed', !minimized && active);
     btn.classList.toggle('min', minimized);
+    btn.classList.toggle('attention', win.hasAttribute('attention'));
   }
   for (const [id, btn] of have) {
     if (want.has(id)) continue;
@@ -397,7 +404,7 @@ export function initTaskButtons() {
   obs.observe(document.body, {
     subtree: true,
     attributes: true,
-    attributeFilter: ['label', 'icon'],
+    attributeFilter: ['label', 'icon', 'data-icon-img', 'attention'],
   });
   rebuild();
 }

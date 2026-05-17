@@ -136,6 +136,18 @@ cb-task-button.pressed {
 cb-task-button.min {
   opacity: 0.7;
 }
+/* Attention: a window requesting attention (e.g. Buddies IM with a new
+   message arriving while not focused). Pulses the button's background +
+   border in the accent color so it reads as "needs attention" without
+   stealing focus. Cleared when the window is activated. */
+cb-task-button.attention {
+  animation: cb-task-attention 1.4s ease-in-out infinite;
+  border-color: rgb(var(--c-accent) / 0.85);
+}
+@keyframes cb-task-attention {
+  0%, 100% { background-color: rgb(var(--c-accent) / 0.10); }
+  50%      { background-color: rgb(var(--c-accent) / 0.40); }
+}
 
 cb-tray {
   display: inline-flex;
@@ -251,10 +263,12 @@ cb-tray-icon[playing] .cb-tray-eq i:nth-child(3) { transform: scaleY(calc(var(--
   cb-tray-icon[playing] .cb-tray-eq i { transform: scaleY(0.6); }
 }
 
-/* Custom hover tooltip for tray icons (we suppress the native title-attr
-   tooltip to control timing + styling). Single shared element appended
-   to <body>; JS positions it above the hovered icon. */
-.cb-tray-tooltip {
+/* Shared custom hover tooltip — used by any element carrying
+   `data-tooltip`. Managed by js/tooltip.js; single shared element
+   appended to <body>; JS positions it above (or below, if clipped) the
+   hovered target. Replaces native title-attr tooltips where opted in
+   so we control timing + styling. */
+.cb-tooltip {
   position: fixed;
   z-index: 1100;                /* above taskbar (1000), below modals/saver */
   padding: 3px 8px;
@@ -274,7 +288,7 @@ cb-tray-icon[playing] .cb-tray-eq i:nth-child(3) { transform: scaleY(calc(var(--
   transform: translateY(2px);
   transition: opacity 90ms ease-out, transform 90ms ease-out;
 }
-.cb-tray-tooltip.open {
+.cb-tooltip.open {
   opacity: 1;
   transform: translateY(0);
 }
@@ -282,7 +296,7 @@ cb-tray-icon[playing] .cb-tray-eq i:nth-child(3) { transform: scaleY(calc(var(--
    AND off-screen so the unpositioned first frame doesn't flash in the
    corner. opacity-suppress preserves the .open class's fade-in once
    measuring is done and the class is removed. */
-.cb-tray-tooltip.measuring {
+.cb-tooltip.measuring {
   left: -10000px !important;
   top: -10000px !important;
   opacity: 0 !important;

@@ -15,6 +15,8 @@
 //   <cb-tray-icon id="…">
 //     stamps inner glyph; attention state via attribute
 
+import { paintGlyph } from '../icon-glyph.js';
+
 class Inert extends HTMLElement {}
 customElements.define('cb-taskbar', class extends Inert {});
 // cb-tray starts in the .is-empty state — collapsed strip with no
@@ -40,7 +42,7 @@ class CbStartButton extends HTMLElement {
     inner.className = 'cb-start-label px-icon px-command';
     this.appendChild(inner);
     this.setAttribute('aria-label', 'Start menu');
-    this.setAttribute('title', 'Start menu');
+    this.dataset.tooltip = 'Start menu';
     // Click handler is wired in taskbar/index.js so this file stays
     // structural (no menu dependency here).
   }
@@ -58,7 +60,7 @@ class CbShowDesktop extends HTMLElement {
     inner.className = 'cb-show-desktop-glyph px-icon px-grid-2x2';
     this.appendChild(inner);
     this.setAttribute('aria-label', 'Show desktop');
-    this.setAttribute('title', 'Show desktop');
+    this.dataset.tooltip = 'Show desktop';
   }
 }
 customElements.define('cb-show-desktop', CbShowDesktop);
@@ -93,14 +95,22 @@ class CbTaskButton extends HTMLElement {
     const el = this.querySelector('.cb-task-label');
     if (el) el.textContent = text;
   }
-  // Set the px-* mask class (e.g. 'px-paint-brush'). Empty string or
-  // null removes any prior icon — the slot collapses but still occupies
-  // its reserved width for layout stability.
+  // Accepts any spec paintGlyph understands: a px-* class string,
+  // a { base, overlay? } composed spec, a { img } blueprint raster, or
+  // an { avatarImg } full-color raster (Buddies identicons). Null/empty
+  // clears the slot — it still occupies its reserved width for layout
+  // stability.
   setIcon(glyph) {
     const el = this.querySelector('.cb-task-glyph');
     if (!el) return;
     el.className = 'cb-task-glyph';
-    if (glyph) el.classList.add('px-icon', glyph);
+    el.replaceChildren();
+    if (!glyph) return;
+    if (typeof glyph === 'string') {
+      el.classList.add('px-icon', glyph);
+      return;
+    }
+    paintGlyph(el, glyph);
   }
 }
 customElements.define('cb-task-button', CbTaskButton);

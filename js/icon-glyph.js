@@ -11,6 +11,10 @@
 //                          shared filter in base.css tints it to match
 //                          the chrome — renderers never apply that
 //                          filter themselves.
+//   - { avatarImg }      → raster <img> rendered as-is, no tint filter.
+//                          For full-color portraits / identicons that
+//                          need to keep their own colors (e.g. Buddies
+//                          IM-window icons).
 //   - null               → caller's fallback runs instead
 //
 // Three resolver entry points cover every input shape:
@@ -80,6 +84,14 @@ export function paintGlyph(container, glyph) {
     const im = document.createElement('img');
     im.className = 'cb-blueprint-img';
     im.src = glyph.img;
+    im.alt = '';
+    container.appendChild(im);
+    return true;
+  }
+  if (glyph.avatarImg) {
+    const im = document.createElement('img');
+    im.className = 'cb-avatar-img';
+    im.src = glyph.avatarImg;
     im.alt = '';
     container.appendChild(im);
     return true;

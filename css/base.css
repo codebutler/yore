@@ -203,6 +203,16 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
   filter: url(../img/filters.svg#blueprint-light);
 }
 
+/* Full-color glyph counterpart to .cb-blueprint-img — used by paintGlyph
+   for { avatarImg } specs (Buddies identicons in taskbar buttons, etc.).
+   Sizing matches its parent slot; no tint filter is applied. */
+.cb-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
 /* Alias/shortcut badge — small ↗ arrow in a bordered box pinned to the
    glyph's lower-left corner. Surface-agnostic: any glyph element with
    .cb-alias-glyph picks it up (Filer tiles, desktop icons, etc.).

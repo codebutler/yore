@@ -168,6 +168,22 @@ export function showWindowGroup(lead) {
   bringToFront(lead);
 }
 
+// Mark a window as requesting attention. The taskbar button pulses
+// (cb-task-button.attention in cb-taskbar.css) until the window is
+// activated, at which point the attribute is cleared by bringToFront in
+// window-manager. Use for events that should surface non-intrusively
+// (e.g. Buddies: incoming IM while the window isn't focused).
+export function requestAttention(winOrChild) {
+  const win = !winOrChild ? null
+    : winOrChild.tagName === 'CB-WINDOW' ? winOrChild
+    : winOrChild.closest('cb-window');
+  if (!win) return;
+  // If the window is already active and visible, the user is looking at
+  // it — no point pulsing the taskbar button.
+  if (win.classList.contains('active') && !win.classList.contains('minimized')) return;
+  win.setAttribute('attention', '');
+}
+
 // Mark a window as having unsaved changes. The close paths
 // (hideWindowGroup / closeWindow) confirm with the user before
 // proceeding when any cluster member carries data-dirty. The close

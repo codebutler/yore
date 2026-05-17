@@ -12,7 +12,6 @@ import './components/cb-window.js';
 import './components/cb-taskbar.js';
 import './components/cb-start-menu.js';
 import './components/cb-desktop.js';
-import { renderAll } from './render.js';
 import { initWindows } from './windows.js';
 import { initTaskbar } from './taskbar/index.js';
 import { initDesktop } from './desktop/index.js';
@@ -53,10 +52,6 @@ await mountEagerApps();
 // this before the await above was racing the async eager mounts —
 // late registrations slid in.
 finishTrayBootstrap();
-
-// Populate the data-driven window bodies. Their shells were just mounted
-// above; this fills them.
-renderAll();
 
 // Auto-set window title from inner card-title text for any grid-highlight
 // element that doesn't already have one. Used by the canvas-grid hover label.

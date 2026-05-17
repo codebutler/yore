@@ -6,12 +6,8 @@
 // New code should import from ./menu.js directly — that's where
 // submenu support, the triangle trick, and lazy items live.
 
-import { openMenu, closeAllMenus } from './menu.js';
+import { openMenu } from './menu.js';
 
 export function openContextMenu(x, y, items) {
   return openMenu({ x, y, items });
-}
-
-export function closeContextMenu() {
-  closeAllMenus();
 }

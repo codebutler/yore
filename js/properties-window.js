@@ -76,7 +76,12 @@ export async function showProperties(entry) {
   const win = await mountApp({
     app: 'info',
     title: 'Info',
+    // Utility window: no minimize, no maximize, no task button (it
+    // lives only on the desktop). cb-window.css already styles
+    // cb-window[app="info"] with a compact titlebar.
+    noMinimize: true,
     noMaximize: true,
+    noTaskButton: true,
     minWidth: 240,
     minHeight: 200,
     body: () => buildBody(currentEntry),

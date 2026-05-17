@@ -47,6 +47,11 @@
 //   userClosed    — start hidden, surviving cluster show/restore (i.e.
 //                   the panel is "off by default", revealable via an
 //                   explicit toggle but not by the lead being shown).
+//   onClose       — optional (win) => void override for the X button.
+//                   When set, replaces the default hide flow — closeWindow
+//                   still runs the dirty-check + TOPIC_BEFORE_CLOSE emit,
+//                   then calls this instead of hideWindowGroup. Use for
+//                   apps where × means "quit" rather than "hide" (Player).
 //   body          — Node or () => Node — the window body. Required.
 //
 // Returns the mounted cb-window element. Apps typically capture it to call
@@ -113,6 +118,7 @@ export async function mountApp(manifest) {
   if (manifest.dockTo) win.dataset.dockTo = manifest.dockTo;
   if (manifest.dockSide) win.dataset.dockSide = manifest.dockSide;
   if (manifest.userClosed) win.dataset.userClosed = '1';
+  if (typeof manifest.onClose === 'function') win._closeAction = manifest.onClose;
 
   // Resolve the body before connecting to the DOM so cb-window's
   // connectedCallback sees the children and wraps them in a <cb-body>.

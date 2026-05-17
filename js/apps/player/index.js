@@ -1064,6 +1064,9 @@ export async function mountPlayerWindows() {
       app: 'player',
       title: 'Player', minId: 'dock-player', minimized: true, startClosed: true,
       noResize: true, noMaximize: true, group: 'player', groupLead: true,
+      // × on the lead = full quit (stops audio, drops tray). Hide-to-tray
+      // is the tray-icon toggle path — see ensureTrayIcon's onClick.
+      onClose: () => quitApp('player'),
       body: () => loadTemplate('js/apps/player/template.html', 'tpl-player-controls'),
     }),
     // Default cluster topology:

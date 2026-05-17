@@ -7,6 +7,7 @@ import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { loadTemplate } from '../../template-loader.js';
 import { loadOrCreate as loadIdentity, setScreenName } from '../../identity.js';
 import { ensureOnline } from '../../network/index.js';
+import { quitApp } from '../../app-registry.js';
 import { joinLobby } from './net.js';
 
 let win = null;
@@ -111,6 +112,10 @@ export async function mount() {
     minimized: true,
     noMaximize: true,
     noResize: true,
+    // × on the sign-on screen = full quit. The user isn't connected yet,
+    // so there's nothing to "hide to" — the only sensible non-sign-on
+    // state at this point is "Buddies is closed".
+    onClose: () => quitApp('buddies'),
     body: () => loadTemplate('js/apps/buddies/template.html', 'tpl-talk-signon'),
   });
   captureElements();

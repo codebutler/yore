@@ -263,6 +263,10 @@ export function closeWindow(winOrChild) {
   const isSubordinate = win.hasAttribute('group') && !win.hasAttribute('group-lead');
   const finish = () => {
     busEmit(TOPIC_BEFORE_CLOSE, win);
+    // Apps can opt out of the default hide flow by setting _closeAction
+    // at mount time (mountApp's onClose option). Used by Player where ×
+    // means "quit", not "hide to tray".
+    if (typeof win._closeAction === 'function') { win._closeAction(win); return; }
     if (isSubordinate) hideSingleWindow(win);
     else hideWindowGroup(win, { skipDirtyCheck: true });
   };

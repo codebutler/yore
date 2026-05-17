@@ -19,6 +19,22 @@ export function candleFlameHitbox(h) {
   return { x: h.x - 2, y: h.y - 11, w: 5, h: 4 };
 }
 
+// Electric outlet: { kind:'outlet', x, y, dir: -1|+1 } — mounted on a
+// wall. 2s cycle: 1.5s idle, 0.5s spark. The spark hitbox extends
+// 80px horizontally toward `dir` during the active window.
+export const OUTLET_SPARK_LEN = 80;
+export function tickOutlet(h, now) {
+  const t = (now % 2000) / 2000;
+  h._active = t > 0.75;
+  h._sparkFrame = Math.floor(now / 60) & 1;
+}
+export function outletSparkHitbox(h) {
+  if (!h._active) return null;
+  const w = OUTLET_SPARK_LEN;
+  const x = h.dir > 0 ? h.x + 8 : h.x - w;
+  return { x, y: h.y + 3, w, h: 4 };
+}
+
 // ── Vents ──────────────────────────────────────────────────────────
 
 // Vent: { kind:'vent', x, y, w, strength?, side? } — usually y=floor with

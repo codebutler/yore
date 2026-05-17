@@ -56,3 +56,25 @@ export const CANDLE_FLAME = [
     [0,0,1,0,0],
   ],
 ];
+
+// Wall outlet — 8x10 plate with two sockets. Mounted on the side walls;
+// sparks shoot horizontally on a 2-second cycle.
+export const OUTLET = [
+  [1,1,1,1,1,1,1,1],
+  [1,0,0,0,0,0,0,1],
+  [1,0,1,1,0,1,1,1],
+  [1,0,1,1,0,1,1,1],
+  [1,0,0,0,0,0,0,1],
+  [1,0,1,1,0,1,1,1],
+  [1,0,1,1,0,1,1,1],
+  [1,0,0,0,0,0,0,1],
+  [1,0,0,0,0,0,0,1],
+  [1,1,1,1,1,1,1,1],
+];
+
+// Spark tip — fuzz at the end of the bolt during the active window.
+export const SPARK_TIP = [
+  [0,1,0],
+  [1,1,1],
+  [0,1,0],
+];

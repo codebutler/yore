@@ -6,10 +6,15 @@
 // drag / wall bounce) and basic plane render. Rooms, hazards, pickups,
 // transitions get layered on in subsequent commits.
 
-import { PLANE, PLANE_W, PLANE_H, VENT, CANDLE_BODY, CANDLE_FLAME } from './sprites.js';
+import {
+  PLANE, PLANE_W, PLANE_H,
+  VENT, CANDLE_BODY, CANDLE_FLAME,
+  OUTLET, SPARK_TIP,
+} from './sprites.js';
 import {
   ventHitbox, rectsOverlap,
   tickCandle, candleFlameHitbox,
+  tickOutlet, outletSparkHitbox, OUTLET_SPARK_LEN,
 } from './entities.js';
 
 // ── Tuning ─────────────────────────────────────────────────────────
@@ -41,6 +46,8 @@ export function createGame() {
     hazards: [
       { kind: 'candle', x: 180, y: FLOOR_Y },
       { kind: 'candle', x: 260, y: FLOOR_Y },
+      // Outlet on the right wall — sparks left toward the playfield.
+      { kind: 'outlet', x: 500, y: 140, dir: -1 },
     ],
   };
   return {
@@ -121,13 +128,18 @@ export function stepGame(g, dtMs, input, onPhaseChange) {
 function tickRoomHazards(room, now) {
   if (!room) return;
   for (const h of (room.hazards || [])) {
-    if (h.kind === 'candle') tickCandle(h, now);
+    if      (h.kind === 'candle') tickCandle(h, now);
+    else if (h.kind === 'outlet') tickOutlet(h, now);
   }
 }
 
 function checkHazardCollision(g, pb) {
   for (const h of (g.room.hazards || [])) {
     if (h.kind === 'candle' && rectsOverlap(pb, candleFlameHitbox(h))) return true;
+    if (h.kind === 'outlet') {
+      const sb = outletSparkHitbox(h);
+      if (sb && rectsOverlap(pb, sb)) return true;
+    }
   }
   return false;
 }
@@ -196,6 +208,24 @@ function drawHazard(ctx, h, fg) {
     drawSprite(ctx, CANDLE_BODY, h.x - 2, h.y - 7, fg);
     const flame = CANDLE_FLAME[h._frame || 0];
     drawSprite(ctx, flame, h.x - 2, h.y - 11, fg);
+  } else if (h.kind === 'outlet') {
+    // Plate sits centered on the wall mount point (y - 5 raises it so
+    // the centerline of the 10px plate aligns with `y`).
+    drawSprite(ctx, OUTLET, h.x, h.y - 5, fg);
+    if (h._active) {
+      // Crackle bolt — alternating-row dots out to `OUTLET_SPARK_LEN`,
+      // with a sparkly tip glyph at the far end.
+      const yC = h.y + 4;
+      const len = OUTLET_SPARK_LEN;
+      const startX = h.dir > 0 ? h.x + 8 : h.x - len;
+      ctx.fillStyle = fg;
+      for (let i = 0; i < len; i += 2) {
+        const offY = ((h._sparkFrame || 0) + i) & 1 ? -1 : 1;
+        ctx.fillRect(Math.floor(startX + i), Math.floor(yC + offY), 1, 1);
+      }
+      const tipX = h.dir > 0 ? startX + len - 3 : startX;
+      drawSprite(ctx, SPARK_TIP, tipX, yC - 1, fg);
+    }
   }
 }
 

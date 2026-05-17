@@ -95,7 +95,7 @@ export const APPS = {
     label: 'Cards',
     kind: 'app',          // launch semantics: windowed
     category: 'game',     // listing placement: /Apps/Games
-    icon: 'px-trophy',
+    icon: 'px-spade',
     module: () => import('./apps/cards/index.js'),
   },
   paint: {
@@ -116,7 +116,7 @@ export const APPS = {
     label: 'Whiteboard',
     kind: 'app',
     category: 'internet',
-    icon: 'px-brush',
+    icon: 'px-pencil',
     module: () => import('./apps/whiteboard/index.js'),
   },
   clock: {

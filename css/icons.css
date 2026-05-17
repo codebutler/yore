@@ -138,14 +138,15 @@
 .px-music         { --icon: url(../img/icons/pixelarticons/music.svg); }
 .px-music-hn      { --icon: url(../img/icons/hackernoon/regular/music.svg); }
 .px-cat           { --icon: url(../img/icons/noun-project/cat.svg); }
+.px-spade         { --icon: url(../img/icons/noun-project/spade.svg); }
+.px-pencil        { --icon: url(../img/icons/noun-project/pencil.svg); }
 .px-note          { --icon: url(../img/icons/pixelarticons/note.svg); }
 .px-calculator    { --icon: url(../img/icons/pixelarticons/calculator.svg); }
 .px-image         { --icon: url(../img/icons/pixelarticons/image.svg); }
 .px-paint-brush   { --icon: url(../img/icons/hackernoon/regular/paint-brush.svg); }
 .px-brush         { --icon: url(../img/icons/pixelarticons/brush.svg); }
 .px-bug           { --icon: url(../img/icons/pixelarticons/bug.svg); }
-/* Custom: pixelarticons doesn't ship an egg. Drawn to match the 24×24 grid. */
-.px-egg           { --icon: url(../img/icons/pixelarticons/egg.svg); }
+.px-egg           { --icon: url(../img/icons/noun-project/hatching-egg.svg); }
 .px-gamepad       { --icon: url(../img/icons/pixelarticons/gamepad.svg); }
 .px-target        { --icon: url(../img/icons/pixelarticons/target.svg); }
 .px-cloud         { --icon: url(../img/icons/pixelarticons/cloud.svg); }

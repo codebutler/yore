@@ -3,7 +3,8 @@
 // content surface is a <table> grid + an absolutely-positioned overlay
 // for clipart/FancyText shapes that float on top of cells.
 
-import styles from './style.css' with { type: 'css' };
+import { importCss } from '../../css-import.js';
+const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';

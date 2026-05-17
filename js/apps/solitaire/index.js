@@ -9,7 +9,8 @@
 // shortcuts, undo/persist/mute integration, and the difficulty selector
 // (visible only when Spider is active).
 
-import styles from './style.css' with { type: 'css' };
+import { importCss } from '../../css-import.js';
+const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';

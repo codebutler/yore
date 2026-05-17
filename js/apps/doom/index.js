@@ -12,7 +12,8 @@
 // Join Game (or enters the join sub-screen, which begins scanning).
 // Single-player never touches the network.
 
-import styles from './style.css' with { type: 'css' };
+import { importCss } from '../../css-import.js';
+const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';

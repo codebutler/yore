@@ -13,7 +13,8 @@
 // Scratch.png. Saves are debounced PNG data-URL writes; flushed on close
 // and pagehide so the latest pixels survive a crash/reload.
 
-import styles from './style.css' with { type: 'css' };
+import { importCss } from '../../css-import.js';
+const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
 import { showWindowGroup, hideWindowGroup, closeWindow, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';

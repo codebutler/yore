@@ -17,7 +17,8 @@
 // Markdown renderer is intentionally minimal — paragraphs, headings, bold,
 // links, inline images. about.md is a real .md file at /pages/about.md.
 
-import styles from './style.css' with { type: 'css' };
+import { importCss } from '../../css-import.js';
+const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';

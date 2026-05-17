@@ -21,7 +21,8 @@
 //   Left / Right arrow — flippers (hold)
 //   Space              — hold to charge plunger, release to launch
 
-import styles from './style.css' with { type: 'css' };
+import { importCss } from '../../css-import.js';
+const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
 import { mountApp } from '../../app-mount.js';

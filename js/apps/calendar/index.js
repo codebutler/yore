@@ -4,7 +4,8 @@
 // later phases (see docs/superpowers/specs/* or the elephant-lobster
 // plan).
 
-import styles from './style.css' with { type: 'css' };
+import { importCss } from '../../css-import.js';
+const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
 import { mountApp } from '../../app-mount.js';

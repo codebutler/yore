@@ -12,7 +12,8 @@
 // The MutationObserver on cb-window's class attribute covers (2) so the
 // render loop starts/stops correctly across all three paths.
 
-import styles from './style.css' with { type: 'css' };
+import { importCss } from '../../css-import.js';
+const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';

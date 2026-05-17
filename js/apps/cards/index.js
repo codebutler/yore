@@ -11,7 +11,8 @@
 // is focused and the user isn't typing into an input. The cb-window
 // dispatcher only delivers keys to us when we're the active window.
 
-import styles from './style.css' with { type: 'css' };
+import { importCss } from '../../css-import.js';
+const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';

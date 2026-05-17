@@ -15,7 +15,8 @@
 // when the cooperative quit() never runs. Tab controllers (mount/unmount)
 // gate work to the active tab so background tabs don't churn.
 
-import styles from './style.css' with { type: 'css' };
+import { importCss } from '../../css-import.js';
+const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
 import { mountApp } from '../../app-mount.js';

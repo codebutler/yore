@@ -3,13 +3,6 @@
 // runtime. Picked up automatically because js/types/ falls under the
 // `include` glob in jsconfig.json.
 
-// CSS modules imported with the `with { type: 'css' }` attribute.
-// Resolve as a CSSStyleSheet ready to push onto adoptedStyleSheets.
-declare module '*.css' {
-  const sheet: CSSStyleSheet;
-  export default sheet;
-}
-
 // Globals exposed via <script> tags in index.html (per CLAUDE.md:
 // third-party JS goes in as a script global, not esm.run).
 declare const Matter: any;

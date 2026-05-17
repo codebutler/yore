@@ -2,7 +2,8 @@
 // game module formerly bundled into the multi-game Cards app). The game
 // itself owns its own status/score/pass UI inside the board.
 
-import styles from './style.css' with { type: 'css' };
+import { importCss } from '../../css-import.js';
+const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';

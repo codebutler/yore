@@ -15,7 +15,8 @@
 // Modeled on screensaver-orchestrator.js: singleton service initialized
 // once from main.js, exports a small public API, manages its own state.
 
-import styles from './style.css' with { type: 'css' };
+import { importCss } from '../css-import.js';
+const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
 import { add as addTray, update as updateTray } from '../taskbar/tray.js';

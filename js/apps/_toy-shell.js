@@ -54,7 +54,8 @@ import {
   fillObstacleMask,
 } from '../desktop-obstacles.js';
 import { getProc } from '../app-registry.js';
-import shellCss from './_toy-shell.css' with { type: 'css' };
+import { importCss } from '../css-import.js';
+const shellCss = await importCss(import.meta.url, './_toy-shell.css');
 
 let cssInstalled = false;
 function ensureShellCss() {

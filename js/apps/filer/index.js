@@ -10,7 +10,8 @@
 // (walk up to a surviving ancestor) only kicks in when the folder is
 // actually deleted.
 
-import styles from './style.css' with { type: 'css' };
+import { importCss } from '../../css-import.js';
+const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
 import { mountApp } from '../../app-mount.js';

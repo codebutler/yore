@@ -3,7 +3,8 @@
 // list → IM / chat-room windows, and routes incoming network actions
 // to the right view modules.
 
-import styles from './style.css' with { type: 'css' };
+import { importCss } from '../../css-import.js';
+const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
 import * as signon from './signon-view.js';

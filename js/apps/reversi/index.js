@@ -6,7 +6,8 @@
 // Board representation: a flat Int8Array of length 64. 0 = empty, 1 = black,
 // 2 = white. Index = row * 8 + col.
 
-import styles from './style.css' with { type: 'css' };
+import { importCss } from '../../css-import.js';
+const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';

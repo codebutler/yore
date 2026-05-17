@@ -4,7 +4,8 @@
 // hello re-broadcast on hostname save so connected peers pick up the new
 // name immediately.
 
-import styles from './style.css' with { type: 'css' };
+import { importCss } from '../../css-import.js';
+const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
 import { mountApp } from '../../app-mount.js';

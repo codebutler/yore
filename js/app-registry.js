@@ -149,6 +149,21 @@ export const APPS = {
     icon: 'px-clock',
     module: () => import('./apps/clock/index.js'),
   },
+  cardfile: {
+    label: 'Cardfile',
+    kind: 'app',
+    category: 'tool',
+    icon: 'px-archive',
+    // TODO: VFS wiring — when the 'card' record type lands, add:
+    //   opens:   ['card'],
+    //   creates: [{
+    //     label: 'Cardfile',
+    //     type:  'card',
+    //     defaultName:   'New Cards',
+    //     defaultRecord: { type: 'card', creator: 'cardfile', cards: [] },
+    //   }],
+    module: () => import('./apps/cardfile/index.js'),
+  },
   'settings-screensaver': {
     label: 'Screen Saver',
     kind: 'app',

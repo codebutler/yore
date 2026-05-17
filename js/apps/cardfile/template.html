@@ -1,0 +1,24 @@
+<template id="tpl-cardfile">
+  <div class="cardfile-body">
+    <div class="cardfile-toolbar">
+      <button class="cardfile-btn" data-action="prev" title="Previous card">◀</button>
+      <button class="cardfile-btn" data-action="next" title="Next card">▶</button>
+      <input class="cardfile-jump" type="text" maxlength="1"
+             placeholder="Jump to letter…" spellcheck="false" autocomplete="off" />
+      <span class="cardfile-spacer"></span>
+      <button class="cardfile-btn" data-action="add">Add Card</button>
+      <button class="cardfile-btn" data-action="delete">Delete Card</button>
+    </div>
+    <div class="cardfile-split">
+      <ul class="cardfile-list" tabindex="-1"></ul>
+      <div class="cardfile-editor">
+        <div class="cardfile-card">
+          <input class="cardfile-title" type="text" spellcheck="false"
+                 placeholder="Title" />
+          <textarea class="cardfile-text" spellcheck="false"
+                    placeholder="Body…"></textarea>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>

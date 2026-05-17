@@ -14,6 +14,7 @@
 
   --bg-window: #f2f6fa;
   --bg-button: #e4ecf5;
+  --bg-input:  #ffffff;       /* form fields — pops against bg-window */
   --bg-scroll-track: #eaeff6;
 
   /* Z-index layers — see js/window-manager/index.js `Z`.
@@ -37,6 +38,7 @@
 
     --bg-window: #151e2c;
     --bg-button: #070e1a;
+    --bg-input:  #0c1422;       /* form fields — pops against bg-window */
     --bg-scroll-track: #172232;
   }
 }

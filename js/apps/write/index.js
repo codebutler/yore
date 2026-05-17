@@ -14,11 +14,13 @@ import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../wind
 import { on as busOn } from '../../bus.js';
 import { mountApp } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
-import { stat as vfsStat, readById, writeById, write as vfsWrite, mkdir as vfsMkdir, isWritablePath } from '../../vfs/index.js';
+import { stat as vfsStat, readById, writeById, isWritablePath } from '../../vfs/index.js';
 import { followById } from '../../follow-by-id.js';
 import { customDialog } from '../../dialog.js';
+import { openStartDialog } from '../../start-dialog.js';
+import { APPS } from '../../app-registry.js';
 
-const DEFAULT_PATH = '/Home/Documents/Write/Untitled';
+const WRITE_FOLDER = '/Home/Documents/Write';
 const SAVE_DEBOUNCE_MS = 400;
 
 // Map<id, { win, editor, status, banner, saveTimer, id, path, writable, mountPromise }>.
@@ -36,24 +38,25 @@ export function isVisible() {
   return false;
 }
 
-// show(path) — open or focus the doc at `path`. Called by launchApp with
-// no args from the Start menu / dock; in that case we open the default
-// Untitled scratch doc, matching the Notes scratch-note pattern.
-// Lazy-creates the entry if it's missing AND writable.
+// show(path) — open or focus the doc at `path`. Called by launchApp
+// with no args from the Start menu / dock; in that case we open the
+// start dialog so the user picks a recent file or creates a new one,
+// rather than landing in a single perma-"Untitled".
 export async function show(path) {
-  const target = path || DEFAULT_PATH;
-  let entryStat = await vfsStat(target).catch(() => null);
+  if (!path) {
+    const picked = await openStartDialog({
+      appLabel: 'Write',
+      folderPath: WRITE_FOLDER,
+      fileType: 'doc',
+      createSpec: APPS.write.creates[0],
+    });
+    if (!picked) return;
+    path = picked;
+  }
+  const entryStat = await vfsStat(path).catch(() => null);
   if (!entryStat) {
-    if (!isWritablePath(target)) {
-      console.warn('[write] cannot open missing read-only file:', target);
-      return;
-    }
-    // userFS won't auto-create parents on write — ensure the folder
-    // chain exists for the default scratch path (and for any nested
-    // location the user gave us).
-    await ensureParentFolders(target).catch(() => null);
-    const created = await vfsWrite(target, { type: 'doc', creator: 'write', body: '<p></p>' });
-    entryStat = created;
+    console.warn('[write] cannot open missing file:', path);
+    return;
   }
   const id = entryStat.id;
   const doc = await ensureWriteWindow(id, entryStat.path);
@@ -712,19 +715,6 @@ function pathLabel(path) {
 
 // Walk from /Home down to the parent of `path`, mkdir-ing each segment.
 // mkdir is idempotent in userFS so existing folders are no-ops.
-async function ensureParentFolders(path) {
-  const parts = path.split('/').slice(1, -1);  // drop leading '' and the file name
-  let cur = '';
-  for (const seg of parts) {
-    cur += '/' + seg;
-    if (cur === '/Home') continue;  // always present
-    try { await vfsMkdir(cur); } catch (err) {
-      // mkdir on an existing folder throws on some backends — ignore.
-      if (err?.code !== 'EEXIST' && err?.code !== 'EISDIR') throw err;
-    }
-  }
-}
-
 busOn(TOPIC_BEFORE_CLOSE, (win) => {
   for (const entry of writeWindows.values()) {
     if (entry.win === win) { flushSave(entry); return; }

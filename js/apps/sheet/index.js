@@ -11,11 +11,13 @@ import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../wind
 import { on as busOn } from '../../bus.js';
 import { mountApp } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
-import { stat as vfsStat, readById, writeById, write as vfsWrite, mkdir as vfsMkdir, isWritablePath } from '../../vfs/index.js';
+import { stat as vfsStat, readById, writeById, isWritablePath } from '../../vfs/index.js';
 import { followById } from '../../follow-by-id.js';
 import { recalc } from './formula.js';
+import { openStartDialog } from '../../start-dialog.js';
+import { APPS } from '../../app-registry.js';
 
-const DEFAULT_PATH = '/Home/Documents/Sheet/Untitled';
+const SHEET_FOLDER = '/Home/Documents/Sheet';
 const SAVE_DEBOUNCE_MS = 400;
 
 const DEFAULT_COLS = 26;
@@ -38,20 +40,20 @@ export function isVisible() {
 }
 
 export async function show(path) {
-  const target = path || DEFAULT_PATH;
-  let entryStat = await vfsStat(target).catch(() => null);
-  if (!entryStat) {
-    if (!isWritablePath(target)) {
-      console.warn('[sheet] cannot open missing read-only file:', target);
-      return;
-    }
-    await ensureParentFolders(target).catch(() => null);
-    const created = await vfsWrite(target, {
-      type: 'sheet',
-      creator: 'sheet',
-      body: emptyBodyJson(),
+  if (!path) {
+    const picked = await openStartDialog({
+      appLabel: 'Sheet',
+      folderPath: SHEET_FOLDER,
+      fileType: 'sheet',
+      createSpec: APPS.sheet.creates[0],
     });
-    entryStat = created;
+    if (!picked) return;
+    path = picked;
+  }
+  const entryStat = await vfsStat(path).catch(() => null);
+  if (!entryStat) {
+    console.warn('[sheet] cannot open missing file:', path);
+    return;
   }
   const id = entryStat.id;
   const doc = await ensureSheetWindow(id, entryStat.path);
@@ -1086,18 +1088,6 @@ function pathLabel(path) {
   if (!path) return 'Sheet';
   const base = path.slice(path.lastIndexOf('/') + 1);
   return base || 'Sheet';
-}
-
-async function ensureParentFolders(path) {
-  const parts = path.split('/').slice(1, -1);
-  let cur = '';
-  for (const seg of parts) {
-    cur += '/' + seg;
-    if (cur === '/Home') continue;
-    try { await vfsMkdir(cur); } catch (err) {
-      if (err?.code !== 'EEXIST' && err?.code !== 'EISDIR') throw err;
-    }
-  }
 }
 
 busOn(TOPIC_BEFORE_CLOSE, (win) => {

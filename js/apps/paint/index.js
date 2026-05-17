@@ -30,6 +30,8 @@ import {
 } from './drawing.js';
 import { buildPalette } from './palette.js';
 import { newStrokeId } from './strokes.js';
+import { openStartDialog } from '../../start-dialog.js';
+import { APPS } from '../../app-registry.js';
 
 // Sharing module is lazy — the network stack stays offline until the
 // user actually clicks Share. Cached after the first import.
@@ -39,7 +41,7 @@ async function shareModule() {
   return _share;
 }
 
-const DEFAULT_PATH = '/Home/Documents/Paintings/Scratch';
+const PAINT_FOLDER = '/Home/Documents/Paintings';
 const SAVE_DEBOUNCE_MS = 600;
 const UNDO_LIMIT = 24;
 
@@ -48,24 +50,38 @@ const UNDO_LIMIT = 24;
 // show(path) calls land before the first one finishes mounting.
 const paintWindows = new Map();
 
-// Only the scratch image counts for the dock/menu toggle. File-specific
-// windows opened via Filer are independent.
+function isWinVisible(win) {
+  return !win.classList.contains('minimized') && !win.dataset.closed;
+}
+
 export function isVisible() {
-  const entry = paintWindows.get(DEFAULT_PATH);
-  return !!(entry && entry.win && !entry.win.classList.contains('minimized') && !entry.win.dataset.closed);
+  for (const entry of paintWindows.values()) {
+    if (entry.win && isWinVisible(entry.win)) return true;
+  }
+  return false;
 }
 
 export async function show(path) {
-  const target = path || DEFAULT_PATH;
-  const entry = await ensurePaintWindow(target);
+  if (!path) {
+    const picked = await openStartDialog({
+      appLabel: 'Paint',
+      folderPath: PAINT_FOLDER,
+      fileType: 'image',
+      createSpec: APPS.paint.creates[0],
+    });
+    if (!picked) return;
+    path = picked;
+  }
+  const entry = await ensurePaintWindow(path);
   showWindowGroup(entry.win);
 }
 
 export function hide() {
-  const entry = paintWindows.get(DEFAULT_PATH);
-  if (entry && entry.win) {
-    flushSave(entry);
-    hideWindowGroup(entry.win);
+  for (const entry of paintWindows.values()) {
+    if (entry.win && isWinVisible(entry.win)) {
+      flushSave(entry);
+      hideWindowGroup(entry.win);
+    }
   }
 }
 

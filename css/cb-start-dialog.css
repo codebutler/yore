@@ -1,0 +1,101 @@
+/* Start dialog — body-attached modal that lists recent files + actions
+   when a document-style app launches with no path. Lives inside the
+   shared cb-dialog backdrop, so this file only styles the body and
+   widens the dialog. Token-only colors per CLAUDE.md. */
+
+.cb-dialog.cb-start-dialog {
+  max-width: 480px;
+  width: min(480px, 92vw);
+}
+
+.cb-start-dialog .cb-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cb-start-heading {
+  font-family: 'Geist Mono', monospace;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: rgb(var(--c-fg) / 0.6);
+}
+
+.cb-start-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid rgb(var(--c-accent) / 0.35);
+  background: rgb(var(--c-accent) / 0.04);
+}
+
+.cb-start-empty {
+  padding: 16px 8px;
+  text-align: center;
+  font-size: 12px;
+  color: rgb(var(--c-fg) / 0.55);
+}
+
+.cb-start-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 0;
+  background: transparent;
+  color: rgb(var(--c-fg));
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+}
+.cb-start-row:hover { background: rgb(var(--c-accent) / 0.1); }
+.cb-start-row:focus-visible {
+  outline: 1px solid rgb(var(--c-accent) / 0.6);
+  outline-offset: -1px;
+}
+
+.cb-start-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cb-start-when {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: rgb(var(--c-fg) / 0.55);
+}
+
+.cb-start-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.cb-start-action {
+  flex: 1 1 0;
+  padding: 8px 12px;
+  border: 1px solid rgb(var(--c-accent) / 0.35);
+  background: var(--bg-button);
+  color: rgb(var(--c-fg));
+  cursor: pointer;
+  font: inherit;
+}
+.cb-start-action:hover {
+  background: rgb(var(--c-accent) / 0.1);
+  border-color: rgb(var(--c-accent) / 0.6);
+}
+.cb-start-action.primary {
+  background: rgb(var(--c-accent) / 0.18);
+  border-color: rgb(var(--c-accent) / 0.6);
+}
+.cb-start-action.primary:hover {
+  background: rgb(var(--c-accent) / 0.28);
+}

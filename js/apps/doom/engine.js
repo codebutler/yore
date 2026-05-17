@@ -42,50 +42,68 @@ const BASE_ARGS = ['-iwad', 'doom1.wad', '-window', '-nogui', '-nomusic', '-2'];
 
 let engineHandle = null;        // resolved after first bootEngine()
 let bootPromise  = null;        // in-flight boot, dedup'd across callers
+let loadedScript = null;        // <script> tag we injected; nullable after teardown
 
 export function getEngine() { return engineHandle; }
 
-// Silence DOOM when the cb-window is closed. Called from index.js' quit
-// (which the registry's maybeQuit fires when the last window goes away).
+// Fully tear down the wasm so a subsequent bootEngine() starts fresh
+// (mode picker re-shows, etc.). Called from index.js' quit when the
+// last DOOM window closes.
 //
-// We CAN'T actually stop the wasm runtime: this build's exported runtime
-// methods are limited to ['FS','ccall'] (see configure.ac:118 upstream),
-// so pauseMainLoop / cancelMainLoop / forceExit are all out of reach.
-// We also can't `delete window.Module` to make a fresh boot — doom.js
-// declares `var Module` at script top-level, so the global IS the wasm's
-// only handle to its own runtime; deleting it crashes the next tick with
-// "Module is not defined" out of exitRuntime → callRuntimeCallbacks.
+// emscripten's Browser module attaches Module.pauseMainLoop /
+// resumeMainLoop unconditionally — *not* via EXPORTED_RUNTIME_METHODS
+// (see doom.js:9120-9121). So we CAN halt the rAF tick. The previous
+// concern was that `delete window.Module` made "Module is not defined"
+// fire from a pending callback — pausing the main loop first eliminates
+// that pending callback, so the delete is safe.
 //
-// Practical fix: suspend the SDL2 AudioContext. The game keeps ticking
-// invisibly in the background until the page reloads, but it's silent
-// and the canvas is hidden along with the cb-window. Re-opening DOOM
-// resumes the audio.
+// Steps:
+//   1. Pause main loop (stops the tick → stops game state + render).
+//   2. Close the AudioContext (kills sound — main loop alone won't
+//      because the ScriptProcessorNode pulls samples independently).
+//   3. Detach the canvas listeners SDL2 added (no public API; we use a
+//      crude DOM swap: clone the canvas to drop everything).
+//   4. Remove the injected <script> tag.
+//   5. Drop window.Module + clear module-local state.
 export function shutdownEngine() {
   if (!engineHandle) return;
-  suspendAudio(engineHandle.module);
+  const m = engineHandle.module;
+
+  try { m.pauseMainLoop?.(); } catch (e) { console.warn('[doom] pauseMainLoop:', e); }
+
+  const ac = audioContextOf(m);
+  if (ac) {
+    try { ac.close(); } catch {}
+  }
+
+  // SDL2's input listeners are attached to canvas + window. Replacing
+  // the canvas with a clone drops the canvas-side ones; the window-side
+  // ones leak but they fire on bookkeeping that's about to be gone
+  // anyway (the wasm Instance becomes unreachable).
+  if (engineHandle.canvas?.parentNode) {
+    const clone = engineHandle.canvas.cloneNode(false);
+    engineHandle.canvas.parentNode.replaceChild(clone, engineHandle.canvas);
+  }
+
+  if (loadedScript?.parentNode) loadedScript.parentNode.removeChild(loadedScript);
+  loadedScript = null;
+
+  if (window.Module === m) {
+    try { delete window.Module; } catch { window.Module = undefined; }
+  }
+  engineHandle = null;
+  bootPromise  = null;
 }
 
-// Mirror — called from index.js show() when the window is re-opened
-// after a previous shutdown, so the audio comes back.
-export function resumeEngine() {
-  if (!engineHandle) return;
-  const ac = audioContextOf(engineHandle.module);
-  if (ac?.state === 'suspended') {
-    try { ac.resume(); } catch {}
-  }
-}
+// resumeEngine is no longer needed — every show() that needs the engine
+// boots a fresh one via bootEngine. Kept as a no-op shim because index.js
+// still imports it; removing the import is a separate cleanup.
+export function resumeEngine() { /* no-op after full teardown semantics */ }
 
 function audioContextOf(m) {
   // SDL2's emscripten port stashes the AudioContext at Module.SDL2.audioContext.
   // Some versions use Module.audioContext directly. Check both.
   return m?.SDL2?.audioContext || m?.audioContext || null;
-}
-
-function suspendAudio(m) {
-  const ac = audioContextOf(m);
-  if (ac && typeof ac.suspend === 'function') {
-    try { ac.suspend(); } catch {}
-  }
 }
 
 export async function bootEngine({ canvas, stage, extraArgs = [] } = {}) {
@@ -144,6 +162,18 @@ export async function bootEngine({ canvas, stage, extraArgs = [] } = {}) {
         // pixel aspect (CRTs stretched 320×200 to fill a 4:3 tube).
         const cfg = 'aspect_ratio_correct      1\n';
         Module.FS.createDataFile('/', 'default.cfg', cfg, true, true);
+        // Force chocolate-doom's textscreen (the netplay waiting-for-
+        // players dialog) to use the 8×16 "normal" font. Without this
+        // it autodetects high-DPI from window dimensions × DPR and
+        // picks the 16×32 "large" font, which renders an 80×25 char
+        // grid at 1280×800 logical pixels — way bigger than our 640×480
+        // canvas, so the dialog gets clipped + appears zoomed in.
+        // `normal` keeps the textscreen at 640×400 with a tiny vertical
+        // letterbox. doom.js is a top-level script, so its `var ENV`
+        // declaration lands on globalThis — we can mutate it here.
+        if (typeof globalThis.ENV === 'object') {
+          globalThis.ENV.TEXTSCREEN_FONT = 'normal';
+        }
       },
       // Fires after wasm instantiates but BEFORE the runtime auto-calls
       // main (see doom.js:9770-9771). Our resolve() unblocks bootEngine;
@@ -181,11 +211,24 @@ export async function bootEngine({ canvas, stage, extraArgs = [] } = {}) {
       },
     };
 
-    // Canvas needs focus for SDL2 to receive keys. Mouse-click into the
-    // canvas already focuses it (tabindex=-1 in the template); set
-    // initial focus here so keyboard-only users can start playing
-    // immediately on window open.
+    // Canvas needs focus for SDL2's emscripten key handling to fire.
+    // Initial focus + a focus-grabbing handler on ANY pointer activity
+    // inside the cb-window. Without that second piece, clicks on the
+    // window chrome (titlebar, body padding around the canvas) pull
+    // focus off the canvas and arrows/letters mysteriously stop
+    // working until the user clicks back on the canvas itself.
     canvas.focus();
+    const win = canvas.closest('cb-window');
+    if (win) {
+      const refocus = (e) => {
+        if (canvas.isConnected && document.activeElement !== canvas) {
+          canvas.focus({ preventScroll: true });
+        }
+      };
+      win.addEventListener('pointerdown', refocus, true);
+      win.addEventListener('mousedown',  refocus, true);
+      win.addEventListener('focusin',    refocus, true);
+    }
     return engineHandle;
   })().catch((err) => {
     bootPromise = null; // allow retry after failure
@@ -204,10 +247,15 @@ async function fetchWad() {
 function loadClassicScript(url) {
   return new Promise((resolve, reject) => {
     const s = document.createElement('script');
-    s.src = url;
+    // Bust the per-session module cache so a re-load (after shutdown +
+    // re-launch) actually re-executes doom.js with a fresh closure
+    // instead of pulling the parsed-and-cached version. The dev-server
+    // already sends no-store, but classic <script> caching is messier.
+    s.src = url + '?t=' + Date.now();
     s.async = true;
     s.onload  = () => resolve();
     s.onerror = () => reject(new Error('doom: script load failed (' + url + ')'));
     document.head.appendChild(s);
+    loadedScript = s; // remembered so shutdownEngine() can detach it
   });
 }

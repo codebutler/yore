@@ -23,6 +23,7 @@
 
 import { ensureOnline, getTrystero } from '../../network/index.js';
 import { current as currentIdentity } from '../../identity.js';
+import { syncBuddiesRoom } from './buddies-bridge.js';
 
 const APP_ID            = 'cb-doom';
 const LOBBY_ROOM        = 'cb-doom-lobby';
@@ -205,12 +206,14 @@ function deliverLocal(envelope) {
 export async function hostMatch(matchId) {
   installPolyfill();
   await beginMatch(matchId, /* asRouter */ true);
+  syncBuddiesRoom('in-match');
   return match;
 }
 
 export async function joinMatch(matchId, routerPubkey) {
   installPolyfill();
   await beginMatch(matchId, /* asRouter */ false, routerPubkey);
+  syncBuddiesRoom('in-match');
   return match;
 }
 
@@ -319,6 +322,7 @@ export async function joinLobby() {
   room.onPeerLeave((id) => lobby.peers.delete(id));
 
   await broadcastPresence();
+  syncBuddiesRoom('in-lobby');
   return lobby;
 }
 
@@ -338,6 +342,7 @@ export async function leaveLobby() {
   if (!lobby) return;
   try { lobby.room.leave(); } catch {}
   lobby = null;
+  syncBuddiesRoom('idle');
 }
 
 export function getLobby() { return lobby; }

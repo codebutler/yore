@@ -1,6 +1,9 @@
-// IndexedDB wrapper for the chat app. Stores identity (keypairs, screen
-// name, prefs), buddies, messages, roomMeta, and witnessed warnings.
-// No external dependency — small inlined helpers around the native API.
+// IndexedDB wrapper for the chat app. Stores buddies, messages,
+// roomMeta, and witnessed warnings. The legacy `identity` object store
+// is preserved here for backwards compatibility (existing installs
+// keep their keypair record there until js/identity-storage.js
+// migrates it on first read into the new cb-identity DB). No external
+// dependency — small inlined helpers around the native API.
 
 const DB_NAME = 'cb-chat';
 const DB_VERSION = 1;
@@ -48,14 +51,6 @@ function reqP(req) {
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
-}
-
-export async function getIdentity() {
-  return reqP((await tx('identity')).get('me'));
-}
-
-export async function setIdentity(rec) {
-  return reqP((await tx('identity', 'readwrite')).put(rec, 'me'));
 }
 
 export async function getBuddy(pubkey) {

@@ -9,6 +9,7 @@ import { loadOrCreate as loadIdentity, setScreenName } from '../../identity.js';
 import { ensureOnline } from '../../network/index.js';
 import { quitApp } from '../../app-registry.js';
 import { joinLobby } from './net.js';
+import { autogenScreenName } from './names.js';
 
 let win = null;
 let onSignedOn = null;
@@ -121,7 +122,10 @@ export async function mount() {
   });
   captureElements();
   const id = await loadIdentity();
-  elements.name.value = id.screenName;
+  // Identity creates new records with screenName: null — fill a default
+  // here (Buddies owns the autogen) so the user sees a name pre-filled
+  // even on first sign-on. They can edit it before clicking Sign On.
+  elements.name.value = id.screenName || autogenScreenName();
   elements.go.addEventListener('click', doSignOn);
   elements.name.addEventListener('keydown', e => { if (e.key === 'Enter') doSignOn(); });
   return win;

@@ -2,9 +2,15 @@
 // IndexedDB across sessions. The Ed25519 pubkey is the stable user
 // identity; the X25519 pubkey is announced in presence so peers can
 // derive shared secrets for invite encryption.
+//
+// The `screenName` field on the record is a generic display name used
+// by every app that needs one (Buddies, Mail, Paint, DOOM). Identity
+// creates new records with screenName: null; the first app that needs
+// it (in practice Buddies' sign-on flow) fills it in via setScreenName.
+// Keeping autogen out of this layer prevents identity from reaching
+// into app code for a default value.
 
-import { getIdentity, setIdentity } from './apps/buddies/storage.js';
-import { autogenScreenName } from './apps/buddies/names.js';
+import { getIdentity, setIdentity } from './identity-storage.js';
 
 let cached = null;
 
@@ -65,7 +71,7 @@ export async function loadOrCreate() {
     const kp = await generateKeypair();
     rec = {
       ...kp,
-      screenName: autogenScreenName(),
+      screenName: null,
       profile: '',
       prefs: { ...DEFAULT_PREFS },
       createdTs: Date.now(),

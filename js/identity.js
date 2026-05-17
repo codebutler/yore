@@ -54,6 +54,7 @@ async function generateKeypair() {
 const DEFAULT_PREFS = {
   soundsEnabled: true,
   sendReadReceipts: true,
+  shareActivity: true,
   awayMessage: 'I am away from my computer right now.',
 };
 

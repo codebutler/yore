@@ -21,6 +21,7 @@ import { list as vfsList } from '../../vfs/index.js';
 import { add as addTray, remove as removeTray, update as updateTray } from '../../taskbar/tray.js';
 import { openContextMenu } from '../../context-menu.js';
 import { launchApp, quitApp } from '../../app-registry.js';
+import { setMusic, clearMusic } from '../../activity.js';
 
 // Some MIDIs are wrapped in a RIFF/RMID container. FluidSynth's SMF
 // player expects the raw 'MThd' header, so we extract the inner MIDI
@@ -80,6 +81,14 @@ const player = {
 function formatTime(seconds) {
   const s = Math.max(0, Math.floor(seconds));
   return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+
+// Publish to the activity broker — Buddies presence picks this up and
+// folds it into the next presence broadcast. Only the actively-playing
+// state counts as "now playing"; pause/stop clear it.
+function publishActivity() {
+  if (player.playing && player.currentItem) setMusic({ title: player.currentItem.title });
+  else clearMusic();
 }
 
 // The now-playing readout never wraps. If the text overflows, scroll it
@@ -500,6 +509,7 @@ export async function playerPlay() {
   startVizLoop();
   startProgressLoop();
   refreshTrayPlayingState();
+  publishActivity();
 }
 
 export function playerPause() {
@@ -512,6 +522,7 @@ export function playerPause() {
   stopProgressLoop();
   pauseVizLoop();
   refreshTrayPlayingState();
+  publishActivity();
 }
 
 export function playerStop() {
@@ -525,6 +536,7 @@ export function playerStop() {
   stopProgressLoop();
   stopVizLoop();
   refreshTrayPlayingState();
+  publishActivity();
 }
 
 function currentIndex() {
@@ -776,6 +788,7 @@ export async function swapBackend(name, soundfontUrl) {
     setDisplayState('playing');
     startVizLoop();
     startProgressLoop();
+    publishActivity();
   } else if (pos > 0) {
     // Seed the new backend with the old position so the next Play resumes
     // there instead of from the start. backend.seek puts the position into

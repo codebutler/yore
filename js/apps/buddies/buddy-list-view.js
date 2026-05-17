@@ -85,10 +85,31 @@ async function renderBuddyRow(target, listEl, options = {}) {
   statusDot.className = 'cb-talk-status-dot cb-talk-status-' + (STATUS_COLOR[target.status] || 'gray');
   li.appendChild(statusDot);
 
+  const textWrap = document.createElement('div');
+  textWrap.className = 'cb-talk-buddy-text';
   const name = document.createElement('span');
   name.className = 'cb-talk-buddy-name';
   name.textContent = target.screenName || '(unknown)';
-  li.appendChild(name);
+  textWrap.appendChild(name);
+  if (target.nowPlaying) {
+    const a = document.createElement('span');
+    a.className = 'cb-talk-buddy-activity';
+    const ic = document.createElement('span');
+    ic.className = 'px-icon px-music';
+    a.appendChild(ic);
+    a.appendChild(document.createTextNode(' ' + target.nowPlaying));
+    textWrap.appendChild(a);
+  }
+  if (target.playingGame) {
+    const a = document.createElement('span');
+    a.className = 'cb-talk-buddy-activity';
+    const ic = document.createElement('span');
+    ic.className = 'px-icon px-gamepad';
+    a.appendChild(ic);
+    a.appendChild(document.createTextNode(' ' + target.playingGame));
+    textWrap.appendChild(a);
+  }
+  li.appendChild(textWrap);
 
   const warn = await warnLevelFor(target.pubkey);
   if (warn > 0) {

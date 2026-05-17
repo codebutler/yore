@@ -35,6 +35,7 @@ function refresh() {
   win.querySelector('.cb-talk-prefs-profile').value = id.profile || '';
   win.querySelector('.cb-talk-prefs-sounds').checked = id.prefs.soundsEnabled !== false;
   win.querySelector('.cb-talk-prefs-receipts').checked = id.prefs.sendReadReceipts !== false;
+  win.querySelector('.cb-talk-prefs-activity').checked = id.prefs.shareActivity !== false;
 }
 
 async function save() {
@@ -42,10 +43,12 @@ async function save() {
   const profile = win.querySelector('.cb-talk-prefs-profile').value;
   const sounds = win.querySelector('.cb-talk-prefs-sounds').checked;
   const receipts = win.querySelector('.cb-talk-prefs-receipts').checked;
+  const activity = win.querySelector('.cb-talk-prefs-activity').checked;
   if (name) await setScreenName(name);
   await setProfile(profile);
   await setPref('soundsEnabled', sounds);
   await setPref('sendReadReceipts', receipts);
+  await setPref('shareActivity', activity);
   hideWindowGroup(win);
   await broadcastPresence();
 }

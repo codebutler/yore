@@ -7,9 +7,18 @@ import { sign, verify } from './protocol.js';
 import { current as currentIdentity } from '../../identity.js';
 import { log, dbg, warn, shortPub } from './debug.js';
 import { doorOpen, doorSlam } from './sounds.js';
+import { subscribe as subscribeActivity, getActivity } from '../../activity.js';
 
-// peerId → { pubkey, ecdhPubkey, screenName, status, awayMsg, profile, rooms, lastTs }
+// peerId → { pubkey, ecdhPubkey, screenName, status, awayMsg, profile, rooms,
+//             nowPlaying, playingGame, lastTs }
 const roster = new Map();
+// Cap-length for activity strings on receive so a hostile/buggy peer can't
+// blow up the buddy-row layout with a runaway label.
+const ACTIVITY_MAX = 80;
+function trimActivity(s) {
+  if (typeof s !== 'string') return '';
+  return s.length > ACTIVITY_MAX ? s.slice(0, ACTIVITY_MAX) : s;
+}
 // Door-sound gating: suppress for a short window right after sign-on so
 // a roster bootstrap doesn't fire a flurry of overlapping door creaks.
 // Also throttle subsequent doors so bursts (e.g. one user briefly
@@ -31,6 +40,11 @@ const listeners = new Set();
 let myStatus = 'available';
 let myAwayMsg = '';
 let myRooms = [];
+let myNowPlaying = '';
+let myPlayingGame = '';
+let unsubActivity = null;
+const ACTIVITY_DEBOUNCE_MS = 500;
+let pendingActivityRebroadcast = null;
 // When the screensaver flips us to Away, remember what we were before so
 // we can flip back on dismiss. Cleared if the user manually picks a
 // status while the auto-away is in effect.
@@ -126,6 +140,10 @@ export async function broadcastPresence() {
   if (!actions) { dbg('broadcastPresence: no lobby actions yet'); return; }
   const id = currentIdentity();
   if (!id) { dbg('broadcastPresence: no identity yet'); return; }
+  // shareActivity defaults to true — pre-existing identities won't have
+  // this pref recorded yet, so treat anything other than an explicit
+  // `false` as opted-in.
+  const shareActivity = id.prefs?.shareActivity !== false;
   const payload = {
     pubkey: id.signingPubkey,
     ecdhPubkey: id.ecdhPubkey,
@@ -134,6 +152,8 @@ export async function broadcastPresence() {
     awayMsg: myStatus === 'away' ? myAwayMsg : '',
     profile: id.profile || '',
     rooms: myRooms,
+    nowPlaying: shareActivity ? myNowPlaying : '',
+    playingGame: shareActivity ? myPlayingGame : '',
     ts: Date.now(),
   };
   const sig = await sign(payload, id.signingPrivateKey);
@@ -171,6 +191,8 @@ async function handleIncomingPresence(payload, peerId) {
     awayMsg: inner.awayMsg,
     profile: inner.profile,
     rooms: inner.rooms || [],
+    nowPlaying: trimActivity(inner.nowPlaying),
+    playingGame: trimActivity(inner.playingGame),
     ts: inner.ts,
   });
   pubkeyIndex.set(inner.pubkey, peerId);
@@ -232,6 +254,26 @@ export function start(room) {
     }
   }, 30_000);
 
+  // Seed from whatever the activity broker already knows (Player may
+  // have started a track before sign-on), then subscribe to changes.
+  const seed = getActivity();
+  myNowPlaying = seed.music?.title || '';
+  myPlayingGame = seed.game?.label || '';
+  unsubActivity = subscribeActivity(({ music, game }) => {
+    const nextNow = music?.title || '';
+    const nextGame = game?.label || '';
+    if (nextNow === myNowPlaying && nextGame === myPlayingGame) return;
+    myNowPlaying = nextNow;
+    myPlayingGame = nextGame;
+    // Debounce — pause→play and rapid window-focus changes can fire several
+    // emits in a row; collapse them into a single broadcast.
+    if (pendingActivityRebroadcast) return;
+    pendingActivityRebroadcast = setTimeout(() => {
+      pendingActivityRebroadcast = null;
+      broadcastPresence();
+    }, ACTIVITY_DEBOUNCE_MS);
+  });
+
   document.addEventListener('mousemove', noteActivity, { passive: true });
   document.addEventListener('keydown', noteActivity, { passive: true });
 }
@@ -240,6 +282,8 @@ export function stop() {
   if (heartbeatTimer) clearInterval(heartbeatTimer);
   if (idleTimer) clearInterval(idleTimer);
   if (pendingRebroadcast) { clearTimeout(pendingRebroadcast); pendingRebroadcast = null; }
+  if (pendingActivityRebroadcast) { clearTimeout(pendingActivityRebroadcast); pendingActivityRebroadcast = null; }
+  if (unsubActivity) { unsubActivity(); unsubActivity = null; }
   heartbeatTimer = null;
   idleTimer = null;
   // Door-sound state — reset so the next sign-on session starts fresh.
@@ -252,6 +296,8 @@ export function stop() {
   myStatus = 'available';
   myAwayMsg = '';
   myRooms = [];
+  myNowPlaying = '';
+  myPlayingGame = '';
   notify();
 }
 

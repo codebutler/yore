@@ -204,6 +204,32 @@
   cursor: pointer;
   user-select: none;
 }
+/* Stack the screen name and any activity lines into a flex-column so the
+   activity falls below the name. The wrapper takes the row's free space;
+   min-width:0 lets the children's text-overflow ellipses actually kick in
+   (a flex item's intrinsic min-width is its content otherwise). */
+.cb-talk-buddy-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+.cb-talk-buddy-activity {
+  font-size: 11px;
+  color: rgb(var(--c-fg) / 0.55);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.cb-talk-buddy-activity .px-icon {
+  color: rgb(var(--c-accent) / 0.7);
+  font-size: 10px;
+}
 .cb-talk-buddy-row:hover, .cb-talk-room-row:hover {
   background: rgb(var(--c-accent) / 0.1);
 }
@@ -230,7 +256,6 @@
   background: rgb(var(--c-fg) / 0.25);
 }
 .cb-talk-buddy-name {
-  flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

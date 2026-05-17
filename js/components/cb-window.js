@@ -16,6 +16,7 @@ import {
   focusPrevious,
   nextWindowZ,
   notifyWindowDeactivated,
+  registerReflowCluster,
   registerWindow,
   removeFromActiveStack,
   syncWindowKeyHandler,
@@ -26,6 +27,7 @@ import {
   minimizeWindow,
   toggleMaximize,
 } from '../window-actions.js';
+import { storage } from '../app-state.js';
 
 const SETTLE_MS = 200;
 
@@ -41,7 +43,46 @@ export {
 // Allow other modules (e.g. window-actions' show/hide helpers) to
 // re-apply the cluster layout when a docked subordinate becomes
 // visible again, so a re-reveal doesn't show it at a stale position.
-export { reflowCluster };
+export { reflowCluster, restoreClusterDocks };
+
+// Per-cluster dock topology persistence. After a drag re-attach we
+// snapshot every subordinate's {dockTo, dockSide} keyed by title; on
+// app mount the cluster owner calls restoreClusterDocks(group) to
+// apply it before layout runs. Entries whose dock-to references a
+// missing title are skipped so renames don't orphan windows.
+const DOCKS_KEY = (group) => `cb-docks:${group}`;
+function saveClusterDocks(groupName) {
+  if (!groupName) return;
+  const members = document.querySelectorAll(`cb-window[group="${groupName}"]`);
+  const snapshot = {};
+  for (const m of members) {
+    const title = m.getAttribute('title');
+    if (!title) continue;
+    if (m.hasAttribute('group-lead')) continue;
+    if (!m.dataset.dockTo) continue;
+    snapshot[title] = {
+      dockTo: m.dataset.dockTo,
+      dockSide: m.dataset.dockSide || 'bottom',
+    };
+  }
+  storage.setJson(DOCKS_KEY(groupName), snapshot);
+}
+function restoreClusterDocks(groupName) {
+  if (!groupName) return;
+  const snapshot = storage.getJson(DOCKS_KEY(groupName), null);
+  if (!snapshot) return;
+  const members = [...document.querySelectorAll(`cb-window[group="${groupName}"]`)];
+  const byTitle = new Map(members.map((m) => [m.getAttribute('title'), m]));
+  for (const [title, entry] of Object.entries(snapshot)) {
+    const el = byTitle.get(title);
+    if (!el || el.hasAttribute('group-lead')) continue;
+    if (!byTitle.has(entry.dockTo)) continue;
+    el.dataset.dockTo = entry.dockTo;
+    el.dataset.dockSide = entry.dockSide;
+  }
+}
+
+registerReflowCluster(reflowCluster);
 
 // ── Cluster docking ──────────────────────────────────────────────────
 // Clusters used to be strict vertical stacks: every subordinate sat
@@ -122,26 +163,36 @@ function ensureDefaultDocks(groupName) {
   }
 }
 
-// Place a single docked member relative to its parent.
+// Read measured size, falling back to inline style when the element is
+// display:none (e.g. a minimized cluster being laid out before its
+// first reveal — offsetWidth/Height are 0 in that state, which would
+// collapse the dock topology onto the lead).
+function dockSize(el) {
+  return {
+    w: el.offsetWidth || parseFloat(el.style.width) || 0,
+    h: el.offsetHeight || parseFloat(el.style.height) || 0,
+  };
+}
+
 function placeDocked(child, parent) {
   const pL = parseFloat(parent.style.left) || 0;
   const pT = parseFloat(parent.style.top) || 0;
-  const pW = parent.offsetWidth;
-  const pH = parent.offsetHeight;
+  const p = dockSize(parent);
+  const c = dockSize(child);
   const side = child.dataset.dockSide || 'bottom';
   if (side === 'bottom') {
     child.style.left = pL + 'px';
-    child.style.top = (pT + pH) + 'px';
-    child.style.width = pW + 'px';
+    child.style.top = (pT + p.h) + 'px';
+    child.style.width = p.w + 'px';
   } else if (side === 'top') {
     child.style.left = pL + 'px';
-    child.style.top = (pT - child.offsetHeight) + 'px';
-    child.style.width = pW + 'px';
+    child.style.top = (pT - c.h) + 'px';
+    child.style.width = p.w + 'px';
   } else if (side === 'right') {
-    child.style.left = (pL + pW) + 'px';
+    child.style.left = (pL + p.w) + 'px';
     child.style.top = pT + 'px';
   } else if (side === 'left') {
-    child.style.left = (pL - child.offsetWidth) + 'px';
+    child.style.left = (pL - c.w) + 'px';
     child.style.top = pT + 'px';
   }
 }
@@ -413,6 +464,7 @@ class CbWindow extends HTMLElement {
             this.dataset.dockSide = hit.side;
             for (const m of members) delete m.dataset.detached;
             reflowCluster(g);
+            saveClusterDocks(g);
           }
         }
       };

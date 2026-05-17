@@ -376,6 +376,10 @@ export async function show() {
   await ensureMounted();
   ensureTrayIcon();
   showWindowGroup(playerLead());
+  // showWindowGroup flips which subordinates are visible; the toggle
+  // buttons in the main controls reflect that visibility, so sync them
+  // now that the cluster's open state has changed.
+  refreshPanelToggleButtons();
   refreshTrayPlayingState();
 }
 
@@ -1048,6 +1052,10 @@ export async function mountPlayerWindows() {
       body: () => loadTemplate('templates/player.html', 'tpl-player-sequencer'),
     }),
   ]);
+  // Apply persisted dock topology before laying out so subordinates land
+  // where the user last left them, not at their mount-time defaults.
+  const { restoreClusterDocks } = await import('../../components/cb-window.js');
+  restoreClusterDocks('player');
   const { layoutWindows } = await import('../../windows.js');
   layoutWindows();
 }

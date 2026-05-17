@@ -39,6 +39,13 @@ export function nextWindowZ() {
   return nextWin;
 }
 
+// reflowCluster lives in cb-window.js but layout() needs to call it
+// after positioning a cluster's lead. cb-window.js registers the function
+// here at module load — keeps the dependency one-way (cb-window already
+// imports from window-manager) without a circular static import.
+let _reflowCluster = null;
+export function registerReflowCluster(fn) { _reflowCluster = fn; }
+
 // ── Struts / working area ──────────────────────────────────────────────
 // Chrome elements (taskbar, future menubar/sidebar) register the edges
 // they occupy. workingArea() returns the rect windows are allowed in.
@@ -331,6 +338,19 @@ export function layout() {
     if (opts.height != null) el.style.height = snap(opts.height) + 'px';
   }
 
+  // Seed a size only when none is set yet. Used for cluster subordinates
+  // so a browser-resize layout pass doesn't overwrite the user's manual
+  // resize or redock — initial values are still seeded on first layout.
+  function seedSize(title, opts, group = null) {
+    const sel = group
+      ? `cb-window[title="${title}"][group="${group}"]`
+      : `cb-window[title="${title}"]`;
+    const el = document.querySelector(sel);
+    if (!el) return;
+    if (opts.width != null && !el.style.width) el.style.width = snap(opts.width) + 'px';
+    if (opts.height != null && !el.style.height) el.style.height = snap(opts.height) + 'px';
+  }
+
   const midWidth = 340;
   const sideWidth = 340;
   const midLeft = snap(leftLeft + sideWidth + gap);
@@ -348,10 +368,14 @@ export function layout() {
   const ctrlH = 140;
   const vizH = 150;
   const sequencerH = 140;
-  set('Player',    { left: midLeft, top: playerY,                              width: playerW,   height: ctrlH },           'player');
-  set('Viz',       { left: midLeft, top: playerY + ctrlH,                      width: playerW,   height: vizH },            'player');
-  set('Playlist',  { left: midLeft + playerW, top: playerY,                    width: playlistW, height: ctrlH + vizH },    'player');
-  set('Sequencer', { left: midLeft, top: playerY + ctrlH + vizH,               width: playerW,   height: sequencerH },      'player');
+  // Lead (Player) gets its hardcoded position. Subordinates only have
+  // a default size seeded — reflowCluster then positions them from
+  // their current dock-to/dock-side, so user redocks survive a resize.
+  set('Player', { left: midLeft, top: playerY, width: playerW, height: ctrlH }, 'player');
+  seedSize('Viz',       { width: playerW,   height: vizH },         'player');
+  seedSize('Playlist',  { width: playlistW, height: ctrlH + vizH }, 'player');
+  seedSize('Sequencer', { width: playerW,   height: sequencerH },   'player');
+  _reflowCluster?.('player');
 }
 
 // ── Init ───────────────────────────────────────────────────────────────

@@ -364,9 +364,6 @@ async function showSubmenu(parentRow, spec, cursor = null) {
   // Close anything at this depth or deeper before opening a sibling.
   removeSubmenusFromDepth(depth);
 
-  const sub = document.createElement('div');
-  sub.className = 'cb-start-submenu';
-
   let items;
   if (spec.submenuPath) {
     items = await buildItems(spec.submenuPath, { openOnClick: spec.openOnClick });
@@ -375,6 +372,14 @@ async function showSubmenu(parentRow, spec, cursor = null) {
   } else {
     items = [];
   }
+  // The menu may have closed while buildItems was awaiting VFS I/O — or
+  // this call may be the late-firing tail of safeOpen's triangle-trick
+  // timer. Either way, parentRow is now detached and menuEl is null;
+  // continuing would null-deref containerEl below.
+  if (!menuEl || !parentRow.isConnected) return;
+
+  const sub = document.createElement('div');
+  sub.className = 'cb-start-submenu';
 
   const subKbItems = [];
   if (items.length === 0) {

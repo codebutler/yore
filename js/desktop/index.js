@@ -511,6 +511,12 @@ export async function initDesktop() {
     if (document.querySelector('cb-window.active')) return false;
     if (isGameActive()) return false;
     if (isTextInput(e)) return false;
+    // Enter: open the selected desktop icon (same as double-click).
+    if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+      const sel = /** @type {any} */ (document.querySelector('cb-desktop-icon.selected'));
+      if (sel?._tileOpen) { sel._tileOpen(); return true; }
+      return false;
+    }
     // Space: Quick Look the selected desktop icon. Built-ins (PC/Trash/
     // Network) get a synthetic folder/info entry; VFS icons resolve via
     // stat. If the panel is already open, Space dismisses (Quick Look's

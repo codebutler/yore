@@ -36,6 +36,9 @@ export function wireTileBehaviors(tileEl, container, { onOpen, onContextMenu, on
     select();
     onOpen?.(e);
   });
+  // Stashed so keyboard handlers (Enter on the selected tile) can
+  // trigger the same open path without resynthesizing a dblclick event.
+  tileEl._tileOpen = onOpen;
   tileEl.addEventListener('contextmenu', (e) => {
     e.preventDefault();
     e.stopPropagation();

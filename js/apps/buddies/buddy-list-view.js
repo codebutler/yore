@@ -265,7 +265,30 @@ function renderSelfSharing(id) {
   }
 }
 
-export async function render() {
+// Coalesce concurrent render() calls. renderImpl() yields on awaits
+// (warnLevelFor, allBuddies), and renderBuddyRow appendChilds AFTER its
+// await — so two overlapping renders both append, producing duplicates.
+// activityProp.on(render) in mount() fires render() synchronously during
+// subscription, which then races show()'s `await render()` on every signon.
+let renderInflight = null;
+let renderDirty = false;
+
+export function render() {
+  if (renderInflight) { renderDirty = true; return renderInflight; }
+  renderInflight = (async () => {
+    try {
+      do {
+        renderDirty = false;
+        await renderImpl();
+      } while (renderDirty);
+    } finally {
+      renderInflight = null;
+    }
+  })();
+  return renderInflight;
+}
+
+async function renderImpl() {
   if (!elements) return;
   const id = currentIdentity();
   if (id) {

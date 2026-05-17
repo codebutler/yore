@@ -68,6 +68,14 @@ cb-window:not(.active) cb-titlebar {
 cb-window:not(.active) .cb-title {
   background: none;
 }
+/* Buttons in inactive windows are inert. cb-window's pointerdown still
+   activates the window (hit-testing falls through), but suppressing
+   pointer events on the button stops :active/:hover from flashing
+   while the click is being swallowed for activation — otherwise the
+   button looks like it was pressed even though no action fired. */
+cb-window:not(.active) :is(button, [role="button"]) {
+  pointer-events: none;
+}
 
 /* Titlebar — absolute-positioned button clusters on left + right, title
    flex-centered in between. Matches the original aesthetic now that

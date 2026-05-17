@@ -34,10 +34,10 @@ cb-start-button {
   align-items: center;
   padding: 0 16px;
   cursor: pointer;
-  /* Lighten relative to the taskbar's bg-window in both themes —
-     mixing with white reads as a raised surface in light mode and
-     as a lifted shelf in dark mode. */
-  background: color-mix(in oklab, var(--bg-window), white 35%);
+  /* Lift bg-window's lightness without mixing in white — mixing with
+     white desaturated the dark-mode navy into gray. Relative color
+     syntax keeps chroma + hue, only bumps L. */
+  background: oklch(from var(--bg-window) calc(l + 0.12) c h);
   border-right: 1px solid rgb(var(--c-accent) / 0.35);
   user-select: none;
 }

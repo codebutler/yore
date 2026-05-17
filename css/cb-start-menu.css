@@ -94,6 +94,15 @@ cb-start-menu.closing, .cb-start-menu.closing {
   background: rgb(var(--c-accent) / 0.18);
   color: rgb(var(--c-accent) / 1);
 }
+.cb-start-empty {
+  cursor: default;
+  opacity: 0.5;
+  font-style: italic;
+}
+.cb-start-empty:hover {
+  background: none;
+  color: inherit;
+}
 .cb-start-icon {
   width: 16px;
   height: 16px;

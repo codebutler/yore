@@ -317,10 +317,20 @@ async function showSubmenu(parentRow, spec, cursor = null) {
   }
 
   const subKbItems = [];
-  for (const it of items) {
-    const { el, kb } = buildRow(it);
-    sub.appendChild(el);
-    if (kb) subKbItems.push(kb);
+  if (items.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'cb-start-item cb-start-empty';
+    const label = document.createElement('span');
+    label.className = 'cb-start-label';
+    label.textContent = '(empty)';
+    empty.appendChild(label);
+    sub.appendChild(empty);
+  } else {
+    for (const it of items) {
+      const { el, kb } = buildRow(it);
+      sub.appendChild(el);
+      if (kb) subKbItems.push(kb);
+    }
   }
   document.body.appendChild(sub);
 

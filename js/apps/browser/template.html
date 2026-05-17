@@ -1,8 +1,8 @@
 <template id="tpl-browser">
   <div class="browser-body">
     <cb-toolbar class="browser-toolbar">
-      <button class="cb-toolbar-btn cb-toolbar-btn--icon browser-nav" data-action="back" title="Back">‹</button>
-      <button class="cb-toolbar-btn cb-toolbar-btn--icon browser-nav" data-action="forward" title="Forward">›</button>
+      <button class="cb-toolbar-btn cb-toolbar-btn--icon browser-nav" data-action="back" title="Back" aria-label="Back"><span class="px-icon px-arrow-left"></span></button>
+      <button class="cb-toolbar-btn cb-toolbar-btn--icon browser-nav" data-action="forward" title="Forward" aria-label="Forward"><span class="px-icon px-arrow-right"></span></button>
       <button class="cb-toolbar-btn cb-toolbar-btn--icon browser-nav" data-action="reload" title="Reload">⟳</button>
       <form class="browser-url-form">
         <input class="cb-input-flat browser-url" type="text" spellcheck="false" autocomplete="off" placeholder="Enter URL or VFS path">

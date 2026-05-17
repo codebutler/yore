@@ -1,0 +1,198 @@
+/* Write — rich-text word processor with WordArt. Scoped on the stable
+   `app` attribute (titles vary per file path). */
+
+@scope (cb-window[app="write"]) {
+  .write-body {
+    width: 100%;
+    height: 100%;
+    min-width: 480px;
+    min-height: 360px;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    background: #fafaf6;
+    color: #1a1a1a;
+  }
+
+  .write-banner {
+    flex: 0 0 auto;
+    padding: 4px 10px;
+    background-color: #efe5a0;
+    border-bottom: 1px solid rgba(120, 90, 0, 0.3);
+    color: #4a3b00;
+    font-family: 'VT323', monospace;
+    font-size: 13px;
+    line-height: 1.2;
+  }
+
+  .write-toolbar {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 6px;
+    background: linear-gradient(to bottom, #eaeaea, #d6d6d6);
+    border-bottom: 1px solid #999;
+    font-family: 'Geist Mono', monospace;
+    font-size: 12px;
+  }
+
+  .write-toolbar select,
+  .write-toolbar .write-btn,
+  .write-toolbar input[type="color"] {
+    height: 22px;
+    border: 1px solid #888;
+    background: #fff;
+    color: #1a1a1a;
+    padding: 0 6px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .write-toolbar .write-btn[data-active="true"] {
+    background: #c8d8f0;
+    border-color: #4a6fa5;
+  }
+  .write-toolbar .write-btn:hover { background: #e8e8e8; }
+  .write-toolbar input[type="color"] {
+    width: 30px;
+    padding: 1px;
+  }
+  .write-toolbar .write-spacer { flex: 1 1 auto; }
+
+  .write-editor {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: 16px 20px;
+    font-family: 'Times New Roman', Times, serif;
+    font-size: 14px;
+    line-height: 1.5;
+    background: #fff;
+    color: #1a1a1a;
+    outline: 0;
+  }
+  .write-editor:empty::before {
+    content: 'Start typing…';
+    color: #999;
+    pointer-events: none;
+  }
+  .write-editor[contenteditable="false"] { background: #f5f5f0; cursor: default; }
+
+  .write-status {
+    flex: 0 0 auto;
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 3px 10px;
+    background: #e6e6e6;
+    border-top: 1px solid #aaa;
+    font-family: 'Geist Mono', monospace;
+    font-size: 11px;
+    color: #555;
+  }
+
+  /* WordArt selected state inside the editor — outline + draws attention
+     without modifying layout. Backspace/Delete on a selected WordArt
+     removes it (handled in index.js). */
+  svg.wordart {
+    margin: 0 2px;
+    max-width: 100%;
+  }
+  svg.wordart.selected {
+    outline: 2px dashed #4a90e2;
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    .write-body { background: #2a2a28; color: #e8e8e0; }
+    .write-toolbar {
+      background: linear-gradient(to bottom, #3a3a38, #2c2c2a);
+      border-bottom-color: #555;
+    }
+    .write-toolbar select, .write-toolbar .write-btn, .write-toolbar input[type="color"] {
+      background: #1e1e1c; color: #e8e8e0; border-color: #555;
+    }
+    .write-toolbar .write-btn:hover { background: #333; }
+    .write-toolbar .write-btn[data-active="true"] { background: #2a3f5a; border-color: #6a90c5; }
+    .write-editor { background: #1e1e1c; color: #e8e8e0; }
+    .write-editor[contenteditable="false"] { background: #25252a; }
+    .write-status { background: #222; border-top-color: #444; color: #999; }
+    .write-banner {
+      background-color: #2e2810;
+      border-bottom-color: rgba(255, 230, 140, 0.25);
+      color: #f0e29a;
+    }
+  }
+}
+
+/* WordArt picker dialog — rendered inside .cb-dialog appended to <body>,
+   so these rules MUST live outside the @scope block. The base
+   .cb-dialog has max-width: 440px which is too narrow for the 6-column
+   tile grid; widen it when the picker is the dialog body. */
+.cb-dialog:has(.wa-picker) {
+  max-width: min(640px, 92vw);
+  width: min(640px, 92vw);
+}
+.wa-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  box-sizing: border-box;
+}
+.wa-picker .wa-label {
+  font-family: 'Geist Mono', monospace;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #555;
+}
+.wa-picker .wa-text {
+  padding: 6px 8px;
+  font-size: 14px;
+  font-family: inherit;
+  border: 1px solid #888;
+  background: #fff;
+  color: #1a1a1a;
+}
+.wa-picker .wa-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+  background: #888;
+  border: 1px solid #555;
+  padding: 4px;
+}
+.wa-picker .wa-tile {
+  height: 56px;
+  padding: 4px;
+  background: #fff;
+  border: 1px solid #aaa;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.wa-picker .wa-tile:hover { background: #f0f6ff; border-color: #4a90e2; }
+.wa-picker .wa-tile[data-active="true"] {
+  background: #d0e3ff;
+  border: 2px solid #4a90e2;
+  padding: 3px;
+}
+.wa-picker .wa-tile svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  /* SVG's default preserveAspectRatio="xMidYMid meet" letterboxes the
+     content inside the tile box without stretching. */
+}
+
+@media (prefers-color-scheme: dark) {
+  .wa-picker .wa-label { color: #aaa; }
+  .wa-picker .wa-text { background: #1e1e1c; color: #e8e8e0; border-color: #555; }
+  .wa-picker .wa-grid { background: #333; border-color: #555; }
+  .wa-picker .wa-tile { background: #1e1e1c; border-color: #555; }
+  .wa-picker .wa-tile:hover { background: #2a3f5a; border-color: #6a90c5; }
+  .wa-picker .wa-tile[data-active="true"] { background: #2a3f5a; border-color: #6a90c5; }
+}

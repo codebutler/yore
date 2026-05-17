@@ -4,16 +4,20 @@
 // Lifted from the now-deleted js/dock.js with two changes:
 //   1. Target element selector swapped from <cb-dock-icon> to
 //      <cb-task-button> (and the inner-rect source).
-//   2. Close is now distinct from minimize: it fires onBeforeClose, sets
-//      data-closed on the window so the task button disappears, and skips
-//      the FLIP morph (just a fade hide). Minimize keeps the morph and
-//      leaves data-closed unset so the button stays.
+//   2. Close is now distinct from minimize: it emits cb.window.before-close,
+//      sets data-closed on the window so the task button disappears, and
+//      skips the FLIP morph (just a fade hide). Minimize keeps the morph
+//      and leaves data-closed unset so the button stays.
 //
-// Hooks:
-//   onBeforeMinimize(fn) — fires when minimize() runs (Player ignores;
-//                          audio keeps playing while minimized).
-//   onBeforeClose(fn)    — fires when close() runs (Player subscribes
-//                          here to pause audio + viz rAF).
+// Bus signals emitted from this module (subscribers receive the cb-window):
+//   cb.window.before-minimize — minimize() about to run (Player ignores;
+//                               audio keeps playing while minimized).
+//   cb.window.before-close    — close() about to run (Player subscribes
+//                               to pause audio + viz rAF; Notes/Paint/etc.
+//                               flush unsaved state).
+//   cb.window.closed          — fired after the close animation kicks off;
+//                               app-registry uses it for the auto-quit
+//                               check on the last-window-of-an-app case.
 
 import {
   bringToFront,
@@ -25,30 +29,17 @@ import {
 import { clearHoverIf } from './canvas-grid.js';
 import { saveClusterOpenState } from './components/cb-window.js';
 import { confirmDialog } from './dialog.js';
+import { isMobile } from './mobile.js';
+import { emit as busEmit } from './bus.js';
 
 const FADE_MS = 150;
 const SHRINK_MS = 300;
 const SHOW_HIDE_MS = 500;  // matches .fade-in transition in base.css
 
-// ── Hook registries ──────────────────────────────────────────────────
-
-const beforeMinimizeHooks = new Set();
-const beforeCloseHooks = new Set();
-
-export function onBeforeMinimize(fn) {
-  beforeMinimizeHooks.add(fn);
-  return () => beforeMinimizeHooks.delete(fn);
-}
-export function onBeforeClose(fn) {
-  beforeCloseHooks.add(fn);
-  return () => beforeCloseHooks.delete(fn);
-}
-
-function fire(hooks, win) {
-  for (const fn of hooks) {
-    try { fn(win); } catch (e) { console.error('[window-actions] hook threw:', e); }
-  }
-}
+// Bus topics. Subscribers receive the cb-window element as the payload.
+export const TOPIC_BEFORE_MINIMIZE = 'cb.window.before-minimize';
+export const TOPIC_BEFORE_CLOSE    = 'cb.window.before-close';
+export const TOPIC_WINDOW_CLOSED   = 'cb.window.closed';
 
 // ── Helpers ──────────────────────────────────────────────────────────
 
@@ -246,15 +237,11 @@ export function hideWindowGroup(win, opts = {}) {
   notifyWindowClosed(win);
 }
 
-// Pluggable hook so the registry can install an "after-window-closed"
-// check without window-actions depending on it directly. Called for
-// the lead of the just-closed cluster.
-let afterCloseHook = null;
-export function onWindowClosed(fn) { afterCloseHook = fn; }
+// "After-window-closed" hook — broadcast over the bus so the registry
+// can install an auto-quit check without window-actions reaching back
+// into app land. Called for the lead of the just-closed cluster.
 function notifyWindowClosed(win) {
-  if (afterCloseHook) {
-    try { afterCloseHook(win); } catch (e) { console.error('[window-actions] afterCloseHook threw:', e); }
-  }
+  busEmit(TOPIC_WINDOW_CLOSED, win);
 }
 
 // ── Public lifecycle ─────────────────────────────────────────────────
@@ -275,7 +262,7 @@ export function closeWindow(winOrChild) {
   // restore cycles so the panel stays hidden until explicitly reopened.
   const isSubordinate = win.hasAttribute('group') && !win.hasAttribute('group-lead');
   const finish = () => {
-    fire(beforeCloseHooks, win);
+    busEmit(TOPIC_BEFORE_CLOSE, win);
     if (isSubordinate) hideSingleWindow(win);
     else hideWindowGroup(win, { skipDirtyCheck: true });
   };
@@ -339,13 +326,35 @@ export function minimizeWindow(winOrChild) {
 
   const button = taskButtonFor(win);
   if (!button) {
-    // No task button (e.g. cluster non-lead): fall back to a plain hide.
-    fire(beforeMinimizeHooks, win);
+    // Mobile: there's no per-window task button (the bar shows a single
+    // switcher), so we have nothing to FLIP-morph to. Just add
+    // .minimized — the window hides and the switcher drawer keeps
+    // listing it for restore. Don't fall through to hideWindowGroup;
+    // that clears .visible/dataset.closed, and restoreWindow doesn't
+    // re-add .visible, leaving the window opacity 0 after restore.
+    if (isMobile()) {
+      busEmit(TOPIC_BEFORE_MINIMIZE, win);
+      const groupName = win.hasAttribute('group-lead') ? win.getAttribute('group') : null;
+      const members = groupName
+        ? [...document.querySelectorAll(`cb-window[group="${groupName}"]`)]
+        : [win];
+      for (const m of members) {
+        if (m.dataset.userClosed) continue;
+        m.classList.add('minimized');
+        m.classList.remove('active');
+        removeFromActiveStack(m);
+        notifyWindowDeactivated(m);
+      }
+      focusPrevious();
+      return;
+    }
+    // Desktop fallback for cluster non-leads: plain hide.
+    busEmit(TOPIC_BEFORE_MINIMIZE, win);
     hideWindowGroup(win);
     return;
   }
 
-  fire(beforeMinimizeHooks, win);
+  busEmit(TOPIC_BEFORE_MINIMIZE, win);
 
   // Briefly measure the target rect; while morphing, hide the button's
   // contents so it doesn't double-show during flight.
@@ -450,7 +459,13 @@ export function maximizeWindow(win) {
   win.style.top = wa.top + 'px';
   win.style.width = wa.width + 'px';
   win.style.height = wa.height + 'px';
-  if (typeof win.applyHeight === 'function') win.applyHeight(wa.height);
+  // On mobile we hide chrome and rely on cb-body's flex: 1 1 auto to fill
+  // the window. applyHeight forces explicit pixel heights on inner
+  // scroll/grid elements based on chrome offsets — but the cb-toolbar /
+  // cb-statusbar selectors don't match per-app toolbars (e.g.
+  // .cb-filer-toolbar), so the math undershoots and the grid renders
+  // half-size. Skip it; flex layout sizes correctly without help.
+  if (!isMobile() && typeof win.applyHeight === 'function') win.applyHeight(wa.height);
   bringToFront(win);
 }
 

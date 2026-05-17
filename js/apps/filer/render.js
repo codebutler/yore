@@ -1,7 +1,7 @@
 // Build the filer body: address bar + icon grid + status footer.
 // Async because vfs.list is async.
 
-import { list as vfsList, stat as vfsStat, isWritablePath } from '../../vfs/index.js';
+import { list as vfsList, stat as vfsStat, isWritablePath, isSharedPath } from '../../vfs/index.js';
 import { openIconMenu, openFolderMenu } from '../../icon-menu.js';
 import { paintGlyph, glyphForEntry } from '../../icon-glyph.js';
 import { wireTileBehaviors, wireGridDeselect, wireMarquee } from '../../icon-tile.js';
@@ -16,8 +16,9 @@ export async function renderFiler(path, navigate) {
   // Toolbar: Back / Forward / Up + editable path. Nav buttons are
   // disabled when their action isn't valid. The path is an <input> that
   // looks flat until focused — Enter navigates, Escape (or blur)
-  // reverts.
-  const toolbar = document.createElement('div');
+  // reverts. Built on <cb-toolbar> so mobile touch-target sizing applies
+  // automatically.
+  const toolbar = document.createElement('cb-toolbar');
   toolbar.className = 'cb-filer-toolbar';
 
   toolbar.appendChild(iconBtn('px-arrow-left',  'Back',    navigate.goBack,    !navigate.canGoBack?.()));
@@ -26,7 +27,7 @@ export async function renderFiler(path, navigate) {
 
   const addr = document.createElement('input');
   addr.type = 'text';
-  addr.className = 'cb-filer-path';
+  addr.className = 'cb-input-flat cb-filer-path';
   addr.value = path;
   addr.spellcheck = false;
   addr.autocapitalize = 'off';
@@ -154,6 +155,8 @@ function buildTile(entry, navigate, grid) {
   glyph.className = 'cb-filer-glyph';
   if (entry.type === 'alias' || entry.type === 'shortcut') {
     glyph.classList.add('cb-alias-glyph');
+  } else if (entry.type === 'folder' && isSharedPath(entry.path)) {
+    glyph.classList.add('cb-shared-glyph');
   }
   if (!paintGlyph(glyph, glyphForEntry(entry))) {
     const mini = document.createElement('div');
@@ -205,7 +208,7 @@ function parentOf(path) {
 
 function iconBtn(iconClass, title, onClick, disabled) {
   const b = document.createElement('button');
-  b.className = 'cb-filer-tool-btn';
+  b.className = 'cb-toolbar-btn cb-toolbar-btn--icon';
   b.type = 'button';
   b.title = title;
   b.setAttribute('aria-label', title);

@@ -6,7 +6,8 @@ import { mountApp } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { loadTemplate } from '../../template-loader.js';
 import { current as currentIdentity, setPref } from '../../identity.js';
-import { getRoster, getStatus, setStatus, onChange as onPresenceChange, getRecord } from './presence.js';
+import { getRoster, getStatus, setStatus, getRecord, TOPIC_PRESENCE_CHANGED } from './presence.js';
+import { on as busOn } from '../../bus.js';
 import { identiconImg, identiconSvg } from './identicon.js';
 import { allBuddies, setBuddy } from './storage.js';
 import { CURATED_ROOMS } from './curated-rooms.js';
@@ -312,7 +313,7 @@ export async function mount() {
       setStatus(v);
     }
   });
-  unsubPresence = onPresenceChange(render);
+  unsubPresence = busOn(TOPIC_PRESENCE_CHANGED, render);
   return win;
 }
 

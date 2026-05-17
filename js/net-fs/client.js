@@ -137,14 +137,14 @@ export async function write(pubkey, remotePath, record) {
     payload: record,
   });
   if (!resp.ok) throw makeErr(resp.error, remotePath);
-  // The Drop Box on the peer is opaque to us anyway, so don't bother
-  // updating any caches.
+  // Bust the parent listing so the new file shows up on the next refresh.
+  const parent = remotePath.slice(0, remotePath.lastIndexOf('/')) || '/';
+  invalidate(pubkey, parent);
   return resp.data;
 }
 
 // Bust local caches so the next call refetches. Used after a successful
-// write — though for Drop Box uploads we don't see the result anyway,
-// this is a safety hatch for future writable paths.
+// write so the new file becomes visible on the next list/stat.
 export function invalidate(pubkey, remotePath) {
   const key = pubkey + '|' + remotePath;
   listCache.delete(key);

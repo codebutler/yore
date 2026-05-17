@@ -6,6 +6,9 @@
 // module is intentionally tiny.
 
 import { storage } from './app-state.js';
+import { property as busProperty } from './bus.js';
+
+export const TOPIC_AUDIO = 'cb.audio';
 
 let audioCtx = null;
 let masterGain = null;
@@ -19,6 +22,10 @@ function clampVol(v) { return Math.max(0, Math.min(1, v)); }
 let desiredVolume = clampVol(storage.getNumber('cb-volume', 0.8));
 let muted = storage.getBool('cb-muted', false);
 
+// Bus property mirroring volume + mute state. Subscribers receive the
+// full snapshot { volume, muted } on each change.
+export const audioProp = busProperty(TOPIC_AUDIO, { volume: desiredVolume, muted });
+
 function effectiveGain() { return muted ? 0 : desiredVolume; }
 
 export function getAudioCtx() { return audioCtx; }
@@ -31,26 +38,13 @@ export function setMasterVolume(v) {
   desiredVolume = clampVol(v);
   storage.setNumber('cb-volume', desiredVolume);
   if (masterGain) masterGain.gain.value = effectiveGain();
-  emitAudioChange();
+  audioProp.set({ volume: desiredVolume, muted });
 }
 export function setMuted(m) {
   muted = !!m;
   storage.setBool('cb-muted', muted);
   if (masterGain) masterGain.gain.value = effectiveGain();
-  emitAudioChange();
-}
-
-// Subscribe to volume / mute changes so UI surfaces (the taskbar
-// volume tray, etc.) can re-render without polling.
-const audioListeners = new Set();
-export function onAudioChange(fn) {
-  audioListeners.add(fn);
-  return () => audioListeners.delete(fn);
-}
-function emitAudioChange() {
-  for (const fn of audioListeners) {
-    try { fn(); } catch (e) { console.error('[audio] listener threw:', e); }
-  }
+  audioProp.set({ volume: desiredVolume, muted });
 }
 
 export function ensureAudio() {

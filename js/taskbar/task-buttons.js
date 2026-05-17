@@ -12,7 +12,8 @@
 // today (those still belong to dock.js until step 7 swaps them out for
 // the WM lifecycle ops and the FLIP morph targets these buttons).
 
-import { listWindows, onWindowsChange, bringToFront } from '../window-manager/index.js';
+import { listWindows, bringToFront, TOPIC_WINDOWS_CHANGED } from '../window-manager/index.js';
+import { on as busOn } from '../bus.js';
 import {
   closeWindow,
   minimizeWindow,
@@ -21,7 +22,8 @@ import {
 } from '../window-actions.js';
 import { wireContextMenuKeyboard } from '../context-menu-keyboard.js';
 import { APPS, appPath } from '../app-registry.js';
-import { glyphForApp } from '../icon-glyph.js';
+import { glyphForApp, paintGlyph } from '../icon-glyph.js';
+import { isMobile } from '../mobile.js';
 import {
   isPinned as isQlPinned,
   pinToQuickLaunch,
@@ -67,6 +69,7 @@ function targetIdFor(win) {
 
 function rebuild() {
   if (!stripEl) return;
+  if (isMobile()) return rebuildMobile();
   const wins = listWindows().filter(isLead);
   // Stable order: by insertion (window registry preserves insertion).
   // Future: persist user-ordered preference here.
@@ -238,10 +241,149 @@ async function openButtonContextMenu(x, y, win) {
   }, 0);
 }
 
+// ── Mobile switcher ──────────────────────────────────────────────────
+//
+// On mobile the per-window task buttons collapse into one "switcher"
+// button reflecting the active window. Tapping it drops a drawer down
+// from the bar that lists every open lead window with a tap-to-activate
+// row + per-row close. There's no per-window-button enter/leave
+// animation here — the drawer rebuilds wholesale on every change.
+
+let switcherBtn = null;
+let drawerEl = null;
+let drawerOpen = false;
+let drawerOutsideHandler = null;
+
+function activeWindow(wins) {
+  return wins.find((w) => w.classList.contains('active') && !w.classList.contains('minimized'))
+      || wins.find((w) => !w.classList.contains('minimized'))
+      || wins[0]
+      || null;
+}
+
+function rebuildMobile() {
+  const wins = listWindows().filter(isLead);
+  ensureSwitcherButton();
+  paintSwitcher(activeWindow(wins));
+  if (drawerOpen) renderDrawerRows(wins);
+}
+
+function ensureSwitcherButton() {
+  if (switcherBtn && switcherBtn.isConnected) return;
+  stripEl.replaceChildren();
+  switcherBtn = document.createElement('cb-task-button');
+  switcherBtn.classList.add('switcher');
+  switcherBtn.addEventListener('click', toggleDrawer);
+  stripEl.appendChild(switcherBtn);
+}
+
+function paintSwitcher(win) {
+  if (!switcherBtn) return;
+  if (win) {
+    switcherBtn.setLabel?.(titleFor(win));
+    switcherBtn.setIcon?.(glyphForWindow(win));
+    switcherBtn.classList.remove('empty');
+  } else {
+    switcherBtn.setLabel?.('—');
+    switcherBtn.setIcon?.(null);
+    switcherBtn.classList.add('empty');
+  }
+  switcherBtn.classList.toggle('pressed', drawerOpen);
+}
+
+function toggleDrawer() {
+  if (drawerOpen) closeDrawer();
+  else openDrawer();
+}
+
+function openDrawer() {
+  if (drawerOpen) return;
+  if (!drawerEl) {
+    drawerEl = document.createElement('div');
+    drawerEl.className = 'cb-switcher-drawer';
+    document.querySelector('cb-taskbar')?.appendChild(drawerEl);
+  }
+  drawerOpen = true;
+  renderDrawerRows(listWindows().filter(isLead));
+  drawerEl.classList.add('open');
+  switcherBtn?.classList.add('pressed');
+  // Close on any outside tap. Capture phase so listeners inside the
+  // drawer can stopPropagation if they need to.
+  drawerOutsideHandler = (e) => {
+    if (drawerEl?.contains(e.target)) return;
+    if (switcherBtn?.contains(e.target)) return;
+    closeDrawer();
+  };
+  setTimeout(() => document.addEventListener('pointerdown', drawerOutsideHandler, true), 0);
+}
+
+function closeDrawer() {
+  if (!drawerOpen) return;
+  drawerOpen = false;
+  drawerEl?.classList.remove('open');
+  switcherBtn?.classList.remove('pressed');
+  if (drawerOutsideHandler) {
+    document.removeEventListener('pointerdown', drawerOutsideHandler, true);
+    drawerOutsideHandler = null;
+  }
+}
+
+function renderDrawerRows(wins) {
+  if (!drawerEl) return;
+  // Closing the last window from inside the drawer should dismiss the
+  // popup rather than leaving an "empty" panel hanging open.
+  if (!wins.length && drawerOpen) {
+    closeDrawer();
+    return;
+  }
+  drawerEl.replaceChildren();
+  if (!wins.length) {
+    const empty = document.createElement('div');
+    empty.className = 'cb-switcher-empty';
+    empty.textContent = 'No open windows';
+    drawerEl.appendChild(empty);
+    return;
+  }
+  for (const win of wins) {
+    const row = document.createElement('div');
+    row.className = 'cb-switcher-row';
+    const minimized = win.classList.contains('minimized');
+    if (win.classList.contains('active') && !minimized) row.classList.add('active');
+    if (minimized) row.classList.add('min');
+    const glyph = document.createElement('span');
+    glyph.className = 'cb-switcher-glyph';
+    paintGlyph(glyph, glyphForWindow(win));
+    const label = document.createElement('span');
+    label.className = 'cb-switcher-label';
+    label.textContent = titleFor(win);
+    const close = document.createElement('button');
+    close.className = 'cb-switcher-close';
+    close.type = 'button';
+    close.setAttribute('aria-label', 'Close ' + titleFor(win));
+    close.addEventListener('click', (e) => {
+      e.stopPropagation();
+      // Fade + collapse the row before closing the underlying window so
+      // the drawer doesn't snap. The next onWindowsChange rebuild
+      // refreshes the drawer with the row already gone.
+      row.classList.add('leaving');
+      setTimeout(() => closeWindow(win), 180);
+    });
+    row.addEventListener('click', () => {
+      if (win.classList.contains('minimized')) restoreWindow(win);
+      else bringToFront(win);
+      closeDrawer();
+    });
+    row.appendChild(glyph);
+    row.appendChild(label);
+    row.appendChild(close);
+    drawerEl.appendChild(row);
+  }
+}
+
 export function initTaskButtons() {
   stripEl = document.querySelector('.cb-tasks');
   if (!stripEl) return;
-  onWindowsChange(rebuild);
+  busOn(TOPIC_WINDOWS_CHANGED, rebuild);
   // Live attribute changes (Filer setting `label` / `icon` per folder,
   // Notes retitling on rename, etc.) don't go through onWindowsChange,
   // so observe label/icon attribute mutations across the tree and

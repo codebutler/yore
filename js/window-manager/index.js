@@ -13,6 +13,11 @@
 
 import { CELL } from '../state.js';
 import { pushHandler } from '../keyboard.js';
+import { emit as busEmit } from '../bus.js';
+
+// Bus topic for window register/unregister/class-change events.
+// Subscribers re-derive state from listWindows() / classList.
+export const TOPIC_WINDOWS_CHANGED = 'cb.windows.changed';
 
 // ── Z-index layers ─────────────────────────────────────────────────────
 // Single source of truth, mirrored as CSS vars in tokens.css. Adding a
@@ -84,14 +89,13 @@ function onChrome() {
 // ── Window registry ────────────────────────────────────────────────────
 // Source of truth for "which windows currently exist". cb-window's
 // connectedCallback registers; disconnectedCallback unregisters. The
-// taskbar's task-button strip subscribes via onWindowsChange — it does NOT
+// taskbar's task-button strip subscribes via cb.windows.changed — it does NOT
 // query the DOM directly. State derived per window: { visible, minimized,
 // active, lead?, group?, title }. Listeners fire on register/unregister
 // and on any classList change that affects visibility/activation
 // (mutation-observed on each registered element).
 
 const windows = new Set();
-const changeListeners = new Set();
 
 export function registerWindow(win) {
   if (windows.has(win)) return;
@@ -113,18 +117,8 @@ export function listWindows() {
   return [...windows];
 }
 
-// Subscribe to any window add / remove / visibility / activation change.
-// Returns an unregister function. The taskbar uses this as its single
-// data source.
-export function onWindowsChange(fn) {
-  changeListeners.add(fn);
-  return () => changeListeners.delete(fn);
-}
-
 function emitChange() {
-  for (const fn of changeListeners) {
-    try { fn(); } catch (e) { console.error('[wm] windows-change listener:', e); }
-  }
+  busEmit(TOPIC_WINDOWS_CHANGED);
 }
 
 // MutationObserver per registered window watches for class changes that
@@ -332,6 +326,10 @@ export function layout() {
       : `cb-window[title="${title}"]`;
     const el = document.querySelector(sel);
     if (!el) return;
+    // Maximized windows own their rect through reapplyMaximized; the
+    // initial-layout pass must not stomp on it (e.g. Player opens
+    // maximized on mobile and would jump to its hardcoded midLeft/topY).
+    if (el.classList.contains('maximized')) return;
     if (opts.left != null) el.style.left = snap(opts.left) + 'px';
     if (opts.top != null) el.style.top = snap(opts.top) + 'px';
     if (opts.width != null) el.style.width = snap(opts.width) + 'px';
@@ -390,7 +388,7 @@ export function init() {
 // Clicking the desktop (anywhere outside a window or chrome) removes
 // .active from all windows. Carve-out grows as new chrome surfaces appear.
 const CHROME_GUARD = 'cb-window, cb-taskbar, cb-start-menu, cb-start-button, cb-task-button, cb-tray, cb-tray-icon, cb-desktop-icon, .cb-context-menu, .cb-popup';
-document.addEventListener('mousedown', (e) => {
+document.addEventListener('pointerdown', (e) => {
   if (e.target.closest(CHROME_GUARD)) return;
   document.querySelectorAll('cb-window.active').forEach(w => w.classList.remove('active'));
 });

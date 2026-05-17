@@ -16,21 +16,22 @@ import * as invite from './invite-view.js';
 import * as getinfo from './getinfo-view.js';
 
 import { loadOrCreate as loadIdentity, current as currentIdentity } from '../../identity.js';
-import { ensureOnline, onChange as onNetworkChange } from '../../network/index.js';
+import { ensureOnline, networkState } from '../../network/index.js';
 import {
   getLobby, getLobbyActions, signOff as netSignOff, rejoinLobby as netRejoinLobby, sign, newMsgId,
 } from './net.js';
 import {
   start as startPresence, stop as stopPresence,
   announceGoodbye, findPeerByPubkey, getRecord, broadcastPresence,
-  onChange as onPresenceChange,
+  TOPIC_PRESENCE_CHANGED,
 } from './presence.js';
+import { on as busOn } from '../../bus.js';
 import { verify, encryptForPeer, decryptFromPeer } from './protocol.js';
 import { issueWarn, handleIncomingWarn } from './warnings.js';
 import { doorOpen, doorSlam } from './sounds.js';
 import { isInRoom } from './rooms.js';
 import { beginAutoAway, endAutoAway, getStatus as getMyStatus } from './presence.js';
-import { onScreensaverChange } from '../../screensaver-orchestrator.js';
+import { screensaverActive } from '../../screensaver-orchestrator.js';
 import { log, dbg, warn, shortPub, installDumper } from './debug.js';
 import { getRoster as rosterDump } from './presence.js';
 import { listJoinedRooms } from './net.js';
@@ -70,7 +71,7 @@ function ensureTrayIcon() {
       { label: 'Quit', action: () => quitApp('buddies') },
     ]),
   });
-  if (!unsubTrayPresence) unsubTrayPresence = onPresenceChange(refreshTrayLabel);
+  if (!unsubTrayPresence) unsubTrayPresence = busOn(TOPIC_PRESENCE_CHANGED, refreshTrayLabel);
 }
 
 export function isVisible() {
@@ -146,7 +147,8 @@ async function handleSignedOn() {
   // Bridge the screensaver state to presence: flip to Away while a saver
   // runs, restore on dismiss. beginAutoAway / endAutoAway are no-ops if
   // the user has manually changed status in the meantime.
-  unsubSaver = onScreensaverChange((active) => {
+  unsubSaver = screensaverActive.on((active, prev) => {
+    if (prev === undefined) return;
     if (active) beginAutoAway('Away from keyboard (screen saver).');
     else endAutoAway();
   });
@@ -573,7 +575,8 @@ signon.setOnActionsReady((room) => {
 // down the session and surface the sign-on view with a banner. Going
 // the other way (offline → online) doesn't auto-sign back on — the
 // user has to click Sign On again, which is symmetric with dial-up.
-onNetworkChange((next, prev) => {
+networkState.on((next, prev) => {
+  if (prev === undefined) return;
   if (prev === 'online' && next !== 'online' && signedOn) {
     handleSignOff({ reason: 'Network disconnected. Sign on again to reconnect.' });
   }

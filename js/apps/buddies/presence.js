@@ -7,7 +7,10 @@ import { sign, verify } from './protocol.js';
 import { current as currentIdentity } from '../../identity.js';
 import { log, dbg, warn, shortPub } from './debug.js';
 import { doorOpen, doorSlam } from './sounds.js';
-import { subscribe as subscribeActivity, getActivity } from '../../activity.js';
+import { activityProp } from '../../activity.js';
+import { emit as busEmit } from '../../bus.js';
+
+export const TOPIC_PRESENCE_CHANGED = 'cb.buddies.presence.changed';
 
 // peerId → { pubkey, ecdhPubkey, screenName, status, awayMsg, profile, rooms,
 //             nowPlaying, playingGame, lastTs }
@@ -36,7 +39,6 @@ function maybePlayDoor(fn) {
 }
 // pubkey → peerId (for resolving outgoing IMs to a peer-id)
 const pubkeyIndex = new Map();
-const listeners = new Set();
 let myStatus = 'available';
 let myAwayMsg = '';
 let myRooms = [];
@@ -57,15 +59,8 @@ const IDLE_MS = 5 * 60_000;
 let lastActivityTs = Date.now();
 let idleTimer = null;
 
-export function onChange(fn) {
-  listeners.add(fn);
-  return () => listeners.delete(fn);
-}
-
 function notify() {
-  for (const fn of listeners) {
-    try { fn(); } catch (e) { console.error('[presence] listener threw:', e); }
-  }
+  busEmit(TOPIC_PRESENCE_CHANGED);
 }
 
 export function getRoster() {
@@ -254,12 +249,10 @@ export function start(room) {
     }
   }, 30_000);
 
-  // Seed from whatever the activity broker already knows (Player may
-  // have started a track before sign-on), then subscribe to changes.
-  const seed = getActivity();
-  myNowPlaying = seed.music?.title || '';
-  myPlayingGame = seed.game?.label || '';
-  unsubActivity = subscribeActivity(({ music, game }) => {
+  // Subscribe to activity. property.on fires immediately with the
+  // current value so this also covers the seed case (Player may have
+  // started a track before sign-on).
+  unsubActivity = activityProp.on(({ music, game }) => {
     const nextNow = music?.title || '';
     const nextGame = game?.label || '';
     if (nextNow === myNowPlaying && nextGame === myPlayingGame) return;

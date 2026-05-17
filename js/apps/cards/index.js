@@ -15,7 +15,8 @@
 import styles from './style.css' with { type: 'css' };
 document.adoptedStyleSheets.push(styles);
 
-import { showWindowGroup, hideWindowGroup, onBeforeClose } from '../../window-actions.js';
+import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
+import { on as busOn } from '../../bus.js';
 import { mountApp } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { isTextInput } from '../../keyboard.js';
@@ -259,7 +260,7 @@ function renderList(entry) {
   while (list.firstChild) list.removeChild(list.firstChild);
   if (sorted.length === 0) {
     const li = document.createElement('li');
-    li.className = 'cards-empty';
+    li.className = 'empty-state cards-empty';
     li.textContent = '(no cards)';
     list.appendChild(li);
     return;
@@ -342,7 +343,7 @@ function flushSave(entry) {
 // Flush on window close so an in-flight debounce doesn't lose keystrokes
 // when the swap to real persistence happens. Harmless for the in-memory
 // seed.
-onBeforeClose((win) => {
+busOn(TOPIC_BEFORE_CLOSE, (win) => {
   for (const entry of decks.values()) {
     if (entry.win === win) { flushSave(entry); return; }
   }

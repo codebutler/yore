@@ -23,15 +23,12 @@
 // frame so a blur (which on macOS arrives ~10ms after the Cmd keyup
 // of a Cmd+Tab) gets a chance to land and cancel the tap.
 
+import { emit as busEmit } from './bus.js';
+
 const MAX_HOLD_MS = 500;
 const DEFER_MS = 80;
 
-const tapListeners = new Set();
-
-export function onMetaTap(fn) {
-  tapListeners.add(fn);
-  return () => tapListeners.delete(fn);
-}
+export const TOPIC_META_TAP = 'cb.meta.tap';
 
 let metaDownAt = 0;       // 0 = not currently held
 let lastNonMetaAt = 0;
@@ -65,9 +62,7 @@ window.addEventListener('keyup', (e) => {
   setTimeout(() => {
     if (blurAt >= upAt - 5) return;
     if (lastNonMetaAt >= upAt - 5) return;
-    for (const fn of tapListeners) {
-      try { fn(); } catch (err) { console.error('[meta-tracker] listener threw:', err); }
-    }
+    busEmit(TOPIC_META_TAP);
   }, DEFER_MS);
 }, true);
 

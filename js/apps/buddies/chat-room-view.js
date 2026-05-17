@@ -3,7 +3,8 @@
 // for IM / Get Info / Kick (owner-only).
 
 import { mountApp } from '../../app-mount.js';
-import { showWindowGroup, hideWindowGroup, onBeforeClose } from '../../window-actions.js';
+import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
+import { on as busOn } from '../../bus.js';
 import { loadTemplate } from '../../template-loader.js';
 import { current as currentIdentity } from '../../identity.js';
 import { messagesFor } from './storage.js';
@@ -25,7 +26,7 @@ let onSendInvite = null;
 // goodbye, drop from our lobby presence's rooms[]). Matches the classic
 // "closing the chat window leaves the chat" behavior. Minimize keeps the
 // user in the room — they just hid the window.
-onBeforeClose((win) => {
+busOn(TOPIC_BEFORE_CLOSE, (win) => {
   const slug = win?.dataset?.roomSlug;
   if (!slug) return;
   if (!windows.has(slug)) return;

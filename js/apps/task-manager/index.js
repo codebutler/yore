@@ -14,7 +14,8 @@ document.adoptedStyleSheets.push(styles);
 import { mountApp } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { loadTemplate } from '../../template-loader.js';
-import { listLoadedApps, quitApp } from '../../app-registry.js';
+import { listLoadedApps, listActiveServices, quitApp, TOPIC_SERVICES_CHANGED } from '../../app-registry.js';
+import { on as busOn } from '../../bus.js';
 
 const TITLE = 'Task Manager';
 const TICK_MS = 1000;
@@ -26,6 +27,7 @@ let countEl = null;
 let mountPromise = null;
 let tickInterval = null;
 let visibilityObs = null;
+let unsubServices = null;
 
 function findWin() {
   return document.querySelector(`cb-window[title="${TITLE}"]`);
@@ -53,12 +55,18 @@ export function hide() {
   stopTicking();
 }
 
-// quit() runs side-effect cleanup only; the window itself stays in
-// DOM (hideWindowGroup just sets data-closed) and is reused on next
-// show via the cached mountPromise. Matches the calculator pattern.
+// Full teardown — also reached from the in-app Quit button (which calls
+// quitApp('task-manager') while the window is still visible). Hide the
+// window and drop the cached mountPromise so the next launch rebuilds
+// from scratch.
 export function quit() {
   stopTicking();
   if (visibilityObs) { visibilityObs.disconnect(); visibilityObs = null; }
+  if (unsubServices) { unsubServices(); unsubServices = null; }
+  if (win) hideWindowGroup(win);
+  win = null;
+  bodyEl = rowsEl = countEl = null;
+  mountPromise = null;
 }
 
 function startTicking() {
@@ -79,6 +87,7 @@ function stopTicking() {
 function render() {
   if (!rowsEl || !countEl || !bodyEl) return;
   const apps = listLoadedApps();
+  const services = listActiveServices();
 
   // Rebuild the rows. The list is short (a dozen apps at most) so a full
   // teardown is simpler and avoids stale event handlers on Quit buttons
@@ -86,47 +95,104 @@ function render() {
   while (rowsEl.firstChild) rowsEl.removeChild(rowsEl.firstChild);
 
   for (const app of apps) {
-    const tr = document.createElement('tr');
-    tr.dataset.id = app.id;
+    rowsEl.appendChild(buildAppRow(app));
+  }
+  for (const svc of services) {
+    rowsEl.appendChild(buildServiceRow(svc));
+  }
 
-    const labelTd = document.createElement('td');
-    labelTd.className = 'tm-cell-app';
-    labelTd.textContent = app.label;
-    tr.appendChild(labelTd);
+  const total = apps.length + services.length;
+  bodyEl.dataset.empty = total === 0 ? '1' : '0';
+  const appStr = `${apps.length} app${apps.length === 1 ? '' : 's'}`;
+  const svcStr = services.length ? `, ${services.length} service${services.length === 1 ? '' : 's'}` : '';
+  countEl.textContent = `${appStr}${svcStr} running.`;
+}
 
-    const winTd = document.createElement('td');
-    winTd.className = 'tm-cell-num';
-    winTd.textContent = String(app.windowCount);
-    tr.appendChild(winTd);
+function buildAppRow(app) {
+  const tr = document.createElement('tr');
+  tr.dataset.id = app.id;
 
-    const trayTd = document.createElement('td');
-    trayTd.className = 'tm-cell-num';
-    trayTd.textContent = app.hasTray ? 'yes' : '—';
-    tr.appendChild(trayTd);
+  const labelTd = document.createElement('td');
+  labelTd.className = 'tm-cell-app';
+  if (app.icon) {
+    const ico = document.createElement('span');
+    ico.className = 'tm-icon px-icon ' + app.icon;
+    labelTd.appendChild(ico);
+  }
+  labelTd.appendChild(document.createTextNode(app.label));
+  tr.appendChild(labelTd);
 
-    const actTd = document.createElement('td');
-    actTd.className = 'tm-cell-action';
+  const winTd = document.createElement('td');
+  winTd.className = 'tm-cell-num';
+  winTd.textContent = String(app.windowCount);
+  tr.appendChild(winTd);
+
+  const trayTd = document.createElement('td');
+  trayTd.className = 'tm-cell-num';
+  trayTd.textContent = app.hasTray ? 'yes' : '—';
+  tr.appendChild(trayTd);
+
+  const actTd = document.createElement('td');
+  actTd.className = 'tm-cell-action';
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'tm-quit';
+  btn.textContent = 'Quit';
+  btn.addEventListener('click', () => {
+    // quitApp() calls the module's quit() and drops it from the
+    // loaded map. Re-render immediately so the row disappears
+    // without waiting for the next tick.
+    quitApp(app.id);
+    // Defer the rerender a microtask so any DOM teardown the
+    // quit() did (e.g. removing its cb-window) has settled.
+    Promise.resolve().then(render);
+  });
+  actTd.appendChild(btn);
+  tr.appendChild(actTd);
+
+  return tr;
+}
+
+// System services have no window/tray columns to populate; render them
+// with the same row shape so columns line up. Label gets a "service"
+// suffix so they read distinct from app rows.
+function buildServiceRow(svc) {
+  const tr = document.createElement('tr');
+  tr.dataset.id = 'service:' + svc.id;
+  tr.dataset.kind = 'service';
+
+  const labelTd = document.createElement('td');
+  labelTd.className = 'tm-cell-app';
+  labelTd.textContent = svc.label + ' (service)';
+  tr.appendChild(labelTd);
+
+  const winTd = document.createElement('td');
+  winTd.className = 'tm-cell-num';
+  winTd.textContent = '—';
+  tr.appendChild(winTd);
+
+  const trayTd = document.createElement('td');
+  trayTd.className = 'tm-cell-num';
+  trayTd.textContent = '—';
+  tr.appendChild(trayTd);
+
+  const actTd = document.createElement('td');
+  actTd.className = 'tm-cell-action';
+  if (typeof svc.quit === 'function') {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'tm-quit';
-    btn.textContent = 'Quit';
+    btn.textContent = 'Stop';
     btn.addEventListener('click', () => {
-      // quitApp() calls the module's quit() and drops it from the
-      // loaded map. Re-render immediately so the row disappears
-      // without waiting for the next tick.
-      quitApp(app.id);
-      // Defer the rerender a microtask so any DOM teardown the
-      // quit() did (e.g. removing its cb-window) has settled.
+      try { svc.quit(); }
+      catch (e) { console.error('[task-manager] service quit threw:', svc.id, e); }
       Promise.resolve().then(render);
     });
     actTd.appendChild(btn);
-    tr.appendChild(actTd);
-
-    rowsEl.appendChild(tr);
   }
+  tr.appendChild(actTd);
 
-  bodyEl.dataset.empty = apps.length === 0 ? '1' : '0';
-  countEl.textContent = `${apps.length} app${apps.length === 1 ? '' : 's'} running.`;
+  return tr;
 }
 
 async function init() {
@@ -155,6 +221,12 @@ async function init() {
     else stopTicking();
   });
   visibilityObs.observe(win, { attributes: true, attributeFilter: ['class', 'data-closed'] });
+
+  // Services that flip active/inactive push an event so the row appears
+  // or disappears immediately instead of waiting for the next 1s tick.
+  unsubServices = busOn(TOPIC_SERVICES_CHANGED, () => {
+    if (isVisible()) render();
+  });
 
   render();
 }

@@ -105,14 +105,30 @@ export const APPS = {
     kind: 'app',
     category: 'tool',
     icon: 'px-note',
-    opens:   ['doc'],
+    eager: true,                 // mount() runs the doc→note migration + seeds the welcome note
+    opens:   ['note'],
     creates: [{
       label: 'Note',
-      type:  'doc',
+      type:  'note',
       defaultName:   'New Note',
-      defaultRecord: { type: 'doc', creator: 'notes', body: '' },
+      defaultRecord: { type: 'note', creator: 'notes', body: '' },
     }],
     module: () => import('./apps/notes/index.js'),
+  },
+  write: {
+    label: 'Write',
+    kind: 'app',
+    category: 'work',
+    icon: 'px-pencil',
+    fileIcon: 'px-file-text',
+    opens:   ['doc'],
+    creates: [{
+      label: 'Write Document',
+      type:  'doc',
+      defaultName:   'New Document',
+      defaultRecord: { type: 'doc', creator: 'write', body: '<p></p>' },
+    }],
+    module: () => import('./apps/write/index.js'),
   },
   solitaire: {
     label: 'Solitaire',

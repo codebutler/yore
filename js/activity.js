@@ -5,37 +5,28 @@
 // Decoupled both ways: Player never imports Buddies, Buddies never
 // imports Player. No persistence — activity is ephemeral session state.
 
-import { onWindowsChange } from './window-manager/index.js';
+import { TOPIC_WINDOWS_CHANGED } from './window-manager/index.js';
 import { APPS } from './app-registry.js';
+import { on as busOn, property as busProperty } from './bus.js';
 
-let music = null;     // { title: 'Artist · Title' } | null
-let game = null;      // { id, label } | null
-const listeners = new Set();
+// Bus property holding the current activity snapshot. Subscribers get
+// the full { music, game } object on each change.
+export const TOPIC_ACTIVITY = 'cb.activity';
+export const activityProp = busProperty(TOPIC_ACTIVITY, { music: null, game: null });
 
 export function setMusic(track) {
-  music = track || null;
-  emit();
+  const cur = activityProp.get();
+  activityProp.set({ ...cur, music: track || null });
 }
 
 export function clearMusic() {
-  if (music === null) return;
-  music = null;
-  emit();
+  const cur = activityProp.get();
+  if (cur.music === null) return;
+  activityProp.set({ ...cur, music: null });
 }
 
 export function getActivity() {
-  return { music, game };
-}
-
-export function subscribe(fn) {
-  listeners.add(fn);
-  return () => listeners.delete(fn);
-}
-
-function emit() {
-  for (const fn of listeners) {
-    try { fn(getActivity()); } catch (e) { console.error('[activity] listener:', e); }
-  }
+  return activityProp.get();
 }
 
 // Game detection: any non-minimized window whose app entry sits in the
@@ -61,9 +52,9 @@ function gamesEqual(a, b) {
   return a.id === b.id;
 }
 
-onWindowsChange(() => {
+busOn(TOPIC_WINDOWS_CHANGED, () => {
+  const cur = activityProp.get();
   const next = detectGame();
-  if (gamesEqual(next, game)) return;
-  game = next;
-  emit();
+  if (gamesEqual(next, cur.game)) return;
+  activityProp.set({ ...cur, game: next });
 });

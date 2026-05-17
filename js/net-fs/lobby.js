@@ -9,12 +9,16 @@
 
 import { getTrystero, noteActivity } from '../network/index.js';
 import { getIdentity } from './identity.js';
+import { emit as busEmit } from '../bus.js';
 import {
   ROOM, APP_ID,
   ACT_HELLO, ACT_REQ, ACT_RESP,
   HEARTBEAT_MS, STALE_MS,
   PROTOCOL_VERSION,
 } from './protocol.js';
+
+// Bus topic for roster changes. Subscribers re-query getRoster().
+export const TOPIC_ROSTER_CHANGED = 'cb.netfs.roster-changed';
 
 let room = null;
 let actions = null;
@@ -27,17 +31,9 @@ let identity = null;
 const roster = new Map();
 // pubkey → peerId (most-recent connection wins on multi-tab)
 const byPubkey = new Map();
-const listeners = new Set();
 
 function notify() {
-  for (const fn of listeners) {
-    try { fn(); } catch (e) { console.error('[net-fs] listener:', e); }
-  }
-}
-
-export function onChange(fn) {
-  listeners.add(fn);
-  return () => listeners.delete(fn);
+  busEmit(TOPIC_ROSTER_CHANGED);
 }
 
 export function getRoster() {

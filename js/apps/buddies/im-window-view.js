@@ -7,7 +7,8 @@ import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { loadTemplate } from '../../template-loader.js';
 import { current as currentIdentity } from '../../identity.js';
 import { getLobbyActions, sign, newMsgId } from './net.js';
-import { findPeerByPubkey, getRecord, onChange as onPresenceChange, getRoster } from './presence.js';
+import { findPeerByPubkey, getRecord, getRoster, TOPIC_PRESENCE_CHANGED } from './presence.js';
+import { on as busOn } from '../../bus.js';
 import { addMessage, updateMessage, messagesFor } from './storage.js';
 import { smileyize } from './smileys.js';
 import { messageDing } from './sounds.js';
@@ -405,7 +406,7 @@ const STATUS_PHRASE = {
 };
 export function startWatchingPresence() {
   if (unsubPresence) return;
-  unsubPresence = onPresenceChange(() => {
+  unsubPresence = busOn(TOPIC_PRESENCE_CHANGED, () => {
     for (const [pubkey, state] of windows) {
       const peerId = findPeerByPubkey(pubkey);
       const rec = peerId ? getRecord(peerId) : null;

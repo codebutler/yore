@@ -224,6 +224,43 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
   image-rendering: pixelated;
 }
 
+/* Shared-folder badge — a "share" symbol in a bordered box pinned to
+   the glyph's lower-left corner. Same box shape as alias so the visual
+   hierarchy stays consistent; the symbol distinguishes the meaning.
+   Renderers add .cb-shared-glyph when the entry's path is one of the
+   configured shared roots (see vfs.isSharedPath).
+
+   Two pseudo-elements: ::before draws the bordered box, ::after masks
+   the SVG into a themed color block so the symbol picks up dark-mode
+   tokens without a separate asset. */
+.cb-shared-glyph { position: relative; }
+.cb-shared-glyph::before {
+  content: '';
+  position: absolute;
+  left: -2px;
+  bottom: -2px;
+  width: 9px;
+  height: 9px;
+  background: var(--bg-window);
+  border: 1px solid rgb(var(--c-fg) / 0.7);
+}
+.cb-shared-glyph::after {
+  content: '';
+  position: absolute;
+  /* ::before is rendered with content-box + 1px border, so its visual
+     size is 11×11 (9 content + 2 border) anchored at (-2, -2). To center
+     the 7×7 symbol inside it, sit 2px inside each edge — i.e. at (0, 0)
+     relative to the parent. Matches how the alias glyph's bg image
+     centers inside its same-sized box. */
+  left: 0;
+  bottom: 0;
+  width: 7px;
+  height: 7px;
+  background-color: #284870;
+  -webkit-mask: url("../img/icons/hackernoon/solid/share-solid.svg") center/contain no-repeat;
+  mask: url("../img/icons/hackernoon/solid/share-solid.svg") center/contain no-repeat;
+}
+
 /* Small bordered toggle button — Winamp's SHUF/REP/EQ/PL aesthetic. Used
    wherever an app needs a compact "on/off" control with a clear active
    state. Pair the base class with --toggle when the button represents
@@ -250,6 +287,88 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
   border-color: rgb(var(--c-accent) / 0.7);
 }
 
+/* ── Shared chrome utilities ──────────────────────────────────────────
+   Patterns repeated across apps. Use these in app templates to avoid
+   re-declaring the same flex / hover / focus rules per app stylesheet. */
+
+/* Toolbar button. Default is a bordered chrome-style button matching
+   the project's accent vocabulary; the `--icon` modifier drops the
+   border for borderless icon nav buttons (Filer back/forward, Browser
+   navigation). Apps may add a per-app modifier class for accent
+   color tweaks. */
+.cb-toolbar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 3px 10px;
+  font-family: 'VT323', monospace;
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  border: 1px solid rgb(var(--c-accent) / 0.4);
+  background: var(--bg-button);
+  color: rgb(var(--c-fg) / 0.9);
+  cursor: pointer;
+  user-select: none;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+.cb-toolbar-btn:hover:not(:disabled) { background: rgb(var(--c-accent) / 0.12); }
+.cb-toolbar-btn:active:not(:disabled) { background: rgb(var(--c-accent) / 0.2); }
+.cb-toolbar-btn:disabled { opacity: 0.4; cursor: default; }
+.cb-toolbar-btn--icon {
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+}
+.cb-toolbar-btn--icon:hover:not(:disabled) {
+  border-color: rgb(var(--c-accent) / 0.55);
+  color: rgb(var(--c-accent) / 1);
+}
+.cb-toolbar-btn--icon .px-icon { width: 14px; height: 14px; }
+
+/* Flex spacer. `<div class="spacer">` (or any element) pushes following
+   siblings to the end of a flex container. Replaces every per-app
+   .X-spacer that's just `flex: 1`. */
+.spacer { flex: 1 1 auto; }
+
+/* Flat-until-focus input. Looks like a label at rest, picks up
+   chrome on hover/focus. Used by editable address bars (Filer path,
+   Browser URL, Cards jump-to-letter). */
+.cb-input-flat {
+  font-family: 'VT323', monospace;
+  font-size: 14px;
+  letter-spacing: 0.02em;
+  color: rgb(var(--c-fg) / 0.85);
+  background: transparent;
+  border: 1px solid transparent;
+  padding: 2px 6px;
+  outline: none;
+  min-width: 0;
+}
+.cb-input-flat:hover {
+  background: rgb(var(--c-accent) / 0.06);
+  border-color: rgb(var(--c-accent) / 0.25);
+}
+.cb-input-flat:focus {
+  background: var(--bg-window);
+  border-color: rgb(var(--c-accent) / 0.55);
+  color: rgb(var(--c-fg));
+}
+
+/* Empty-state placeholder text. Used in lists / trees / grids that
+   have no content to show ("No items", "Select a key", etc.). */
+.empty-state {
+  font-style: italic;
+  color: rgb(var(--c-fg) / 0.55);
+  text-align: center;
+  padding: 18px 14px;
+  pointer-events: none;
+}
+
 /* Dark-mode tweaks consolidated. Rules using --c-accent / --c-fg already
    flip via tokens.css; only the alpha-tweaked and filter-swap cases
    live here. */
@@ -267,5 +386,8 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
   .cb-blueprint-img       { filter: url(../img/filters.svg#blueprint-dark); }
   .cb-alias-glyph::after {
     background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 7' shape-rendering='crispEdges'><path d='M1 1h5v5H5V3L2 6 1 5l3-3H1z' fill='%23a0c8ff'/></svg>");
+  }
+  .cb-shared-glyph::after {
+    background-color: #a0c8ff;
   }
 }

@@ -1,11 +1,13 @@
 // netFS — VFS backend that serves remote peers' filesystems under
 // /Network. Routes sub-paths to a peer (resolved by hostname) via
-// js/net-fs/client.js. Read-only everywhere except `<peer>/Drop Box/`.
+// js/net-fs/client.js. The peer host only exposes folders it shares,
+// so every folder visible under `<peer>/` is a shared folder; files
+// inside those folders are writable.
 //
 // Sub-path convention (relative to the /Network mount):
 //   '/'                              → list of peers (one folder per peer)
-//   '/<hostname>'                    → that peer's /Home (top-level)
-//   '/<hostname>/Documents/foo.md'   → remote-relative '/Documents/foo.md'
+//   '/<hostname>'                    → that peer's shared-folder list
+//   '/<hostname>/Shared/foo.md'      → remote-relative '/Shared/foo.md'
 //
 // Stable inode ids — survive peer hostname renames:
 //   'netfs:'                         → /Network itself
@@ -15,7 +17,6 @@
 import * as client from './client.js';
 import { getRoster } from './lobby.js';
 import { buildNameIndex } from './peer-names.js';
-import { DROP_BOX } from './protocol.js';
 
 // ── Path helpers ─────────────────────────────────────────────────────
 
@@ -92,11 +93,14 @@ export const netFS = {
   ownsId(id) { return typeof id === 'string' && id.startsWith('netfs:'); },
 
   isWritablePath(sub) {
-    // Only `/<hostname>/Drop Box[/...]` is writable. Everything else
-    // under /Network is read-only.
+    // Any file path at least one segment deep inside a peer's shared
+    // folder. The peer host enforces the actual per-folder policy (a
+    // non-shared folder simply doesn't appear in listings, so the
+    // client can only construct a writable path that IS shared).
     const { hostname, remote } = splitPeerPath(sub);
     if (!hostname) return false;
-    return remote === DROP_BOX || remote.startsWith(DROP_BOX + '/');
+    const segs = remote.split('/').filter(Boolean);
+    return segs.length >= 2;
   },
 
   async list(sub) {
@@ -163,8 +167,7 @@ export const netFS = {
     };
     if (typeof record?.creator === 'string') payload.creator = record.creator;
     await client.write(peer.pubkey, remote, payload);
-    // Synthesize the new entry locally — host responds with just the
-    // path, and Drop Box is opaque to us anyway.
+    // Synthesize the new entry locally — the host only echoes the path.
     return {
       id: idFor(peer.pubkey, remote),
       name: remote.slice(remote.lastIndexOf('/') + 1),

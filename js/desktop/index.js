@@ -22,6 +22,7 @@ import {
   moveToTrash as vfsMoveToTrash,
   emptyTrash,
   isWritablePath,
+  isSharedPath,
 } from '../vfs/index.js';
 import { openEntry as openFileEntry } from '../file-opener.js';
 import { isGameActive } from '../app-registry.js';
@@ -156,6 +157,7 @@ async function vfsEntryToSpec(entry) {
     name: nameOf(entry),
     glyph,
     isAlias: entry.type === 'alias' || entry.type === 'shortcut',
+    isShared: entry.type === 'folder' && isSharedPath(entry.path),
     isBuiltin: false,
     position: { x: entry.x ?? 40, y: entry.y ?? 40 },
     folderDropPath,
@@ -281,6 +283,7 @@ function renderDesktopIcon(spec) {
   const glyphWrap = document.createElement('div');
   glyphWrap.className = 'cb-desktop-glyph';
   if (spec.isAlias) glyphWrap.classList.add('cb-alias-glyph');
+  else if (spec.isShared) glyphWrap.classList.add('cb-shared-glyph');
   if (!paintGlyph(glyphWrap, spec.glyph)) {
     const placeholder = document.createElement('div');
     placeholder.className = 'cb-desktop-mini-window';

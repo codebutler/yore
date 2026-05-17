@@ -2,17 +2,39 @@
   .settings-sharing-body {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 10px;
     padding: 14px 16px;
     font-family: "Share Tech Mono", "VT323", monospace;
     font-size: 13px;
-    width: 240px;
+    width: 280px;
     color: rgb(var(--c-fg) / 0.9);
+  }
+
+  .cb-sharing-enabled-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .cb-sharing-enabled {
+    margin: 0;
+    cursor: pointer;
   }
 
   .cb-sharing-blurb {
     opacity: 0.75;
     line-height: 1.4;
+  }
+
+  .cb-sharing-gated {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    transition: opacity 120ms ease;
+  }
+  .cb-sharing-gated.is-disabled {
+    opacity: 0.45;
   }
 
   .cb-sharing-row {
@@ -26,7 +48,13 @@
     font-size: 12px;
   }
 
+  .cb-sharing-host-input-row {
+    display: flex;
+    gap: 6px;
+  }
+
   .cb-sharing-hostname {
+    flex: 1;
     font: inherit;
     color: rgb(var(--c-fg) / 0.95);
     background: rgb(var(--c-accent) / 0.06);
@@ -46,22 +74,84 @@
     min-height: 1.2em;
   }
 
-  .cb-sharing-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-  }
-
-  .cb-sharing-actions button {
+  .cb-sharing-save,
+  .cb-sharing-add-btn {
     font: inherit;
     color: rgb(var(--c-fg) / 0.9);
     background: rgb(var(--c-accent) / 0.08);
     border: 1px solid rgb(var(--c-accent) / 0.35);
-    padding: 4px 14px;
+    padding: 4px 12px;
     cursor: pointer;
   }
-
-  .cb-sharing-actions button:hover {
+  .cb-sharing-save:hover,
+  .cb-sharing-add-btn:hover {
     background: rgb(var(--c-accent) / 0.18);
+  }
+  .cb-sharing-add-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .cb-sharing-folders {
+    list-style: none;
+    margin: 0;
+    padding: 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-height: 120px;
+    overflow-y: auto;
+    border: 1px solid rgb(var(--c-accent) / 0.25);
+    background: rgb(var(--c-accent) / 0.04);
+  }
+
+  .cb-sharing-folder-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 4px;
+  }
+  .cb-sharing-folder-row:hover {
+    background: rgb(var(--c-accent) / 0.08);
+  }
+
+  .cb-sharing-folder-name {
+    flex: 1;
+    color: rgb(var(--c-fg) / 0.95);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .cb-sharing-folder-rm {
+    font: inherit;
+    line-height: 1;
+    color: rgb(var(--c-fg) / 0.7);
+    background: transparent;
+    border: 1px solid transparent;
+    padding: 0 5px;
+    cursor: pointer;
+  }
+  .cb-sharing-folder-rm:hover {
+    color: rgb(var(--c-accent) / 1);
+    border-color: rgb(var(--c-accent) / 0.5);
+    background: rgb(var(--c-accent) / 0.1);
+  }
+
+  /* .empty-state in base.css owns the placeholder styling. */
+
+  .cb-sharing-add-row {
+    display: flex;
+    gap: 6px;
+  }
+
+  .cb-sharing-add-select {
+    flex: 1;
+    font: inherit;
+    color: rgb(var(--c-fg) / 0.95);
+    background: rgb(var(--c-accent) / 0.06);
+    border: 1px solid rgb(var(--c-accent) / 0.35);
+    padding: 4px 6px;
+    outline: none;
   }
 }

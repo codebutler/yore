@@ -25,7 +25,7 @@ import {
   recordStroke, STROKE_BUFFER_CAP,
 } from './net.js';
 import { loadOrCreate as loadIdentity, current as currentIdentity } from '../../identity.js';
-import { onChange as onNetworkChange } from '../../network/index.js';
+import { networkState } from '../../network/index.js';
 
 const DEFAULT_BOARD = 'main';
 
@@ -562,7 +562,8 @@ export async function init() {
 // future feature), bail from the current board so we don't keep firing
 // strokes into a dead Trystero room. Re-opening the whiteboard or
 // switching boards will redial via ensureOnline() inside joinBoard().
-onNetworkChange((next, prev) => {
+networkState.on((next, prev) => {
+  if (prev === undefined) return;
   if (prev === 'online' && next !== 'online' && getCurrent()) {
     leaveBoard();
     setStatus('Network disconnected');

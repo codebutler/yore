@@ -16,7 +16,8 @@
 import styles from './style.css' with { type: 'css' };
 document.adoptedStyleSheets.push(styles);
 
-import { showWindowGroup, hideWindowGroup, onBeforeClose } from '../../window-actions.js';
+import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
+import { on as busOn } from '../../bus.js';
 import { activateWindow } from '../../windows.js';
 import { isTextInput } from '../../keyboard.js';
 import { mountApp } from '../../app-mount.js';
@@ -442,7 +443,7 @@ function onKey(entry, e) {
 // Flush pending writes when a Paint window closes (X button) so the
 // latest pixels survive. Closed windows stay in the DOM (data-closed=1)
 // — reopening the same path via show(path) restores it.
-onBeforeClose((win) => {
+busOn(TOPIC_BEFORE_CLOSE, (win) => {
   for (const entry of paintWindows.values()) {
     if (entry.win === win) { flushSave(entry); return; }
   }

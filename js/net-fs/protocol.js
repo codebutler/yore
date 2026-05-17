@@ -31,10 +31,11 @@ export const REQ_TIMEOUT_MS = 8000;
 export const HEARTBEAT_MS = 60 * 1000;
 export const STALE_MS = 5 * 60 * 1000;      // drop a roster entry after no hello
 
-// The single network-exposed folder, relative to a host's /Home. Writes
-// from other peers may only land under this prefix; reads of this prefix
-// return empty (write-only, like Mac OS Classic's Drop Box).
-export const DROP_BOX = '/Drop Box';
+// Default shared folder for new identities, relative to a host's /Home.
+// The actual shared-folder set is stored per-identity (see identity.js)
+// and may include more than just this one; this constant only seeds the
+// default for a fresh install.
+export const DEFAULT_SHARED = '/Shared';
 
 // Short correlation ids. 8 hex chars = 4 bytes — plenty for request
 // in-flight uniqueness given our pending map is at most a few entries.

@@ -13,7 +13,8 @@ import {
   ensureAudio, getAudioCtx, getMasterGain, getAnalyserFFT, getAnalyserWave,
   getMasterVolume, setMasterVolume, isMuted, setMuted,
 } from '../../audio.js';
-import { showWindowGroup, hideWindowGroup, hideSingleWindow, showSingleWindow, onBeforeClose } from '../../window-actions.js';
+import { showWindowGroup, hideWindowGroup, hideSingleWindow, showSingleWindow, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
+import { on as busOn } from '../../bus.js';
 import { createBackend } from './backend.js';
 import { isTextInput } from '../../keyboard.js';
 import { mountApp } from '../../app-mount.js';
@@ -1170,7 +1171,7 @@ export function initMusicPlayer() {
   // Subordinate panels can be closed via their own × — refresh the
   // panel-toggle buttons so they reflect the new visibility. queueMicrotask
   // defers until after closeWindow's hideSingleWindow has run.
-  onBeforeClose((closedWin) => {
+  busOn(TOPIC_BEFORE_CLOSE, (closedWin) => {
     if (closedWin && closedWin.getAttribute('group') === 'player') {
       queueMicrotask(refreshPanelToggleButtons);
     }

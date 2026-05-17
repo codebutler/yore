@@ -13,7 +13,9 @@ import { wireContextMenuKeyboard } from '../context-menu-keyboard.js';
 import { beginSafeZone, endSafeZone, safeOpen, cancelPending } from '../menu-triangle.js';
 import { workingArea } from '../window-manager/index.js';
 import { lockScreen } from '../screensaver-orchestrator.js';
-import { onMetaTap } from '../meta-tracker.js';
+import { TOPIC_META_TAP } from '../meta-tracker.js';
+import { on as busOn } from '../bus.js';
+import { isMobile } from '../mobile.js';
 import { setupScramble } from '../apps/scramble/index.js';
 import { openContextMenu } from '../context-menu.js';
 import {
@@ -123,10 +125,16 @@ async function openMenu() {
     sidebarText.click();
   }
 
-  // Anchor: bottom-aligned with the start button, opens upward.
+  // Anchor: desktop opens upward (bottom-aligned with the start button);
+  // mobile drops downward from under the bar.
   const btnRect = startBtn.getBoundingClientRect();
   menuEl.style.left = btnRect.left + 'px';
-  menuEl.style.bottom = (window.innerHeight - btnRect.top) + 'px';
+  if (isMobile()) {
+    menuEl.style.top = btnRect.bottom + 'px';
+    menuEl.style.bottom = 'auto';
+  } else {
+    menuEl.style.bottom = (window.innerHeight - btnRect.top) + 'px';
+  }
 
   startBtn.classList.add('open');
   // Trigger the open animation by adding the class after mount so the
@@ -381,6 +389,24 @@ async function showSubmenu(parentRow, spec, cursor = null) {
   const sub = document.createElement('div');
   sub.className = 'cb-start-submenu';
 
+  // Mobile: prepend a "back" row so the user can drill back up. On
+  // desktop the parent submenu stays visible alongside, so this row
+  // would be redundant.
+  if (isMobile()) {
+    const back = document.createElement('div');
+    back.className = 'cb-start-back';
+    // Use just the label text — parentRow.textContent would include the
+    // "▸" folder-arrow glyph that buildRow appends.
+    const parentLabel = parentRow.querySelector('.cb-start-label')?.textContent
+      || parentRow.textContent || 'Back';
+    back.textContent = parentLabel;
+    back.addEventListener('click', (e) => {
+      e.stopPropagation();
+      removeSubmenusFromDepth(depth);
+    });
+    sub.appendChild(back);
+  }
+
   const subKbItems = [];
   if (items.length === 0) {
     const empty = document.createElement('div');
@@ -457,7 +483,7 @@ export function initStartMenu() {
   // case: the OS intercepts the Tab key entirely (neither keydown nor
   // keyup reach the browser), and blur timing can race. If a tap
   // false-fires on you, use Ctrl+Esc instead — guaranteed-correct.
-  onMetaTap(openMenu);
+  busOn(TOPIC_META_TAP, openMenu);
 
   // Ctrl+Esc — the original Win95 Start shortcut. Unambiguous, no
   // chord-detection needed. Always works.

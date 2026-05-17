@@ -1,15 +1,15 @@
 // Net-fs host. Receives `nfsReq` from peers, queries the local VFS
 // under /Home, sends `nfsResp` back. Enforces the security policy:
 //
-// • list/stat/read: anywhere under /Home — EXCEPT /Home/Drop Box,
-//   which is opaque to remote viewers (returns empty list / ENOENT).
-//   /Home/Trash is also hidden (it's owner-private).
-// • write: ONLY under /Home/Drop Box/<filename>, new files only,
-//   ≤ MAX_BYTES, basename sanitized.
+// • Only paths under one of the configured shared folders are visible.
+//   The root listing returns the shared folders themselves; non-shared
+//   paths are ENOENT to peers.
+// • Writes are accepted only one segment deep inside a shared folder
+//   (no subfolders, no overwrite), sanitized basename, ≤ MAX_BYTES.
 //
 // All paths in the wire protocol are remote-relative — the host's
-// /Home is the peer-visible root. So `/Documents` over the wire maps
-// to the host's `/Home/Documents` locally.
+// /Home is the peer-visible root. So `/Shared` over the wire maps to
+// the host's `/Home/Shared` locally.
 
 import {
   list as vfsList,
@@ -19,15 +19,14 @@ import {
 } from '../vfs/index.js';
 import {
   KIND_LIST, KIND_STAT, KIND_READ, KIND_WRITE,
-  MAX_BYTES, DROP_BOX, PROTOCOL_VERSION,
+  MAX_BYTES, PROTOCOL_VERSION,
 } from './protocol.js';
 import { getActions } from './lobby.js';
+import { getSharedPaths, getSharingEnabled } from './identity.js';
 
 const HOME = '/Home';
-const HIDDEN_PREFIXES = ['/Trash'];   // remote-relative
 
 let started = false;
-let unsubReq = null;
 
 export function start() {
   if (started) return;
@@ -56,14 +55,21 @@ async function handleRequest(payload, peerId) {
     if (!payload || payload.v !== PROTOCOL_VERSION) {
       return respond({ ok: false, error: 'EPROTO' });
     }
+    if (!(await getSharingEnabled())) {
+      // Service disabled — every request is denied. We still respond so
+      // the peer's UI sees a definitive error instead of timing out.
+      return respond({ ok: false, error: 'EOFFLINE' });
+    }
     const remotePath = normalizeRemote(payload.path);
     if (remotePath == null) return respond({ ok: false, error: 'EINVAL' });
 
+    const shared = await getSharedPaths();
+
     switch (payload.kind) {
-      case KIND_LIST:  return respond(await doList(remotePath));
-      case KIND_STAT:  return respond(await doStat(remotePath));
-      case KIND_READ:  return respond(await doRead(remotePath));
-      case KIND_WRITE: return respond(await doWrite(remotePath, payload.payload));
+      case KIND_LIST:  return respond(await doList(remotePath, shared));
+      case KIND_STAT:  return respond(await doStat(remotePath, shared));
+      case KIND_READ:  return respond(await doRead(remotePath, shared));
+      case KIND_WRITE: return respond(await doWrite(remotePath, payload.payload, shared));
       default:         return respond({ ok: false, error: 'EINVAL' });
     }
   } catch (e) {
@@ -89,25 +95,21 @@ function toLocal(remotePath) {
   return remotePath === '/' ? HOME : HOME + remotePath;
 }
 
-function isHidden(remotePath) {
-  for (const pfx of HIDDEN_PREFIXES) {
-    if (remotePath === pfx || remotePath.startsWith(pfx + '/')) return true;
+// At-or-under one of the shared roots.
+function isVisible(remotePath, shared) {
+  for (const sp of shared) {
+    if (remotePath === sp || remotePath.startsWith(sp + '/')) return true;
   }
   return false;
 }
 
-function isDropBox(remotePath) {
-  return remotePath === DROP_BOX;
-}
-function isInsideDropBox(remotePath) {
-  // Strictly deeper than Drop Box itself. Drop Box (the folder) IS
-  // listable so peers can see they have a destination to drop into;
-  // its contents are not.
-  return remotePath.startsWith(DROP_BOX + '/');
-}
-
-function dropBoxFolderEntry() {
-  return { name: 'Drop Box', type: 'folder', path: DROP_BOX, modifiedAt: 0 };
+// Inside a shared root (strictly deeper than the shared folder itself).
+// Returns the matching shared root, or null.
+function sharedParentOf(remotePath, shared) {
+  for (const sp of shared) {
+    if (remotePath.startsWith(sp + '/')) return sp;
+  }
+  return null;
 }
 
 function sanitizeEntry(e, prefixLen) {
@@ -121,32 +123,36 @@ function sanitizeEntry(e, prefixLen) {
   };
   if (e.icon) out.icon = e.icon;
   if (e.creator) out.creator = e.creator;
-  // For aliases, drop the target — it's a local path that has no meaning
-  // off-host. Display as a folder-ish entry instead.
   return out;
 }
 
-async function doList(remotePath) {
-  if (isHidden(remotePath)) return { ok: false, error: 'ENOENT' };
-  // Drop Box contents are opaque to the network — pretend it's empty
-  // even though there may be files in it locally.
-  if (isDropBox(remotePath) || isInsideDropBox(remotePath)) return { ok: true, data: [] };
+async function doList(remotePath, shared) {
+  // Root: synthesize a listing from the shared roots themselves.
+  if (remotePath === '/') {
+    const out = [];
+    for (const sp of shared) {
+      try {
+        const s = await vfsStat(toLocal(sp));
+        if (s && s.type === 'folder') out.push(sanitizeEntry(s, HOME.length));
+      } catch { /* skip missing */ }
+    }
+    return { ok: true, data: out };
+  }
+  if (!isVisible(remotePath, shared)) return { ok: false, error: 'ENOENT' };
   let entries;
   try {
     entries = await vfsList(toLocal(remotePath));
   } catch (e) {
     return { ok: false, error: 'ENOENT' };
   }
-  // Hide /Home/Trash entirely. Drop Box stays in the listing (so peers
-  // see they have a destination); contents are gated by isDropBox above.
-  const filtered = entries.filter((e) => !isHidden(e.path.slice(HOME.length)));
-  return { ok: true, data: filtered.map((e) => sanitizeEntry(e, HOME.length)) };
+  return { ok: true, data: entries.map((e) => sanitizeEntry(e, HOME.length)) };
 }
 
-async function doStat(remotePath) {
-  if (isHidden(remotePath)) return { ok: false, error: 'ENOENT' };
-  if (isDropBox(remotePath)) return { ok: true, data: dropBoxFolderEntry() };
-  if (isInsideDropBox(remotePath)) return { ok: false, error: 'ENOENT' };
+async function doStat(remotePath, shared) {
+  if (remotePath === '/') {
+    return { ok: true, data: { name: '', type: 'folder', path: '/', modifiedAt: 0 } };
+  }
+  if (!isVisible(remotePath, shared)) return { ok: false, error: 'ENOENT' };
   let s;
   try { s = await vfsStat(toLocal(remotePath)); }
   catch { return { ok: false, error: 'ENOENT' }; }
@@ -154,12 +160,8 @@ async function doStat(remotePath) {
   return { ok: true, data: sanitizeEntry(s, HOME.length) };
 }
 
-async function doRead(remotePath) {
-  if (isHidden(remotePath) || isInsideDropBox(remotePath)) {
-    return { ok: false, error: 'ENOENT' };
-  }
-  // Reading the Drop Box folder itself — return the folder entry (no body).
-  if (isDropBox(remotePath)) return { ok: true, data: dropBoxFolderEntry() };
+async function doRead(remotePath, shared) {
+  if (!isVisible(remotePath, shared)) return { ok: false, error: 'ENOENT' };
   let s;
   try { s = await vfsStat(toLocal(remotePath)); }
   catch { return { ok: false, error: 'ENOENT' }; }
@@ -183,14 +185,12 @@ async function doRead(remotePath) {
   };
 }
 
-async function doWrite(remotePath, recordPayload) {
-  // Writes are scoped to /Drop Box/<filename>. No subfolders, no
+async function doWrite(remotePath, recordPayload, shared) {
+  // Writes are scoped to <sharedRoot>/<filename>. No subfolders, no
   // overwrite, sanitized basename.
-  if (!isInsideDropBox(remotePath) || remotePath === DROP_BOX) {
-    return { ok: false, error: 'EROFS' };
-  }
-  // Must be exactly one segment past Drop Box.
-  const rel = remotePath.slice(DROP_BOX.length + 1); // after "/Drop Box/"
+  const parent = sharedParentOf(remotePath, shared);
+  if (!parent) return { ok: false, error: 'EROFS' };
+  const rel = remotePath.slice(parent.length + 1);
   if (!rel || rel.includes('/')) return { ok: false, error: 'EROFS' };
   if (rel === '..' || rel === '.') return { ok: false, error: 'EINVAL' };
 

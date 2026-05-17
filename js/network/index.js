@@ -24,10 +24,20 @@ import { showWindowGroup, hideWindowGroup } from '../window-actions.js';
 import { loadTemplate } from '../template-loader.js';
 import { openContextMenu } from '../context-menu.js';
 import { dialHandshake, connectChime, hangupTone } from './sounds.js';
+import { property as busProperty } from '../bus.js';
 
 // ── State ───────────────────────────────────────────────────────────────
 
-let state = 'offline'; // 'offline' | 'connecting' | 'online' | 'error'
+// Connection state lives on the bus as a property. Subscribers use
+// stateProp.on((next, prev) => …) and call stateProp.get() to read.
+// Local code in this module keeps a `state` mirror so existing comparison
+// sites (`if (state === 'online')`) read naturally — the mirror is kept
+// in lockstep by setState.
+export const TOPIC_NETWORK_STATE = 'cb.network.state';
+export const networkState = busProperty(TOPIC_NETWORK_STATE, 'offline');
+const stateProp = networkState; // local alias — keeps the diff small below
+let state = stateProp.get();
+
 let lastError = null;
 let connectPromise = null; // in-flight Promise resolved on 'online' / rejected on 'error' or cancel
 let connectResolve = null;
@@ -35,23 +45,13 @@ let connectReject = null;
 
 let trysteroMod = null;
 
-const stateListeners = new Set();
-
-export function onChange(fn) {
-  stateListeners.add(fn);
-  return () => stateListeners.delete(fn);
-}
-
 function setState(next, { error = null } = {}) {
   if (state === next) return;
-  const prev = state;
   state = next;
   lastError = error;
+  stateProp.set(next);  // fires subscribers with (next, prev)
   updateTrayForState();
   updateModalForState();
-  for (const fn of stateListeners) {
-    try { fn(state, prev); } catch (e) { console.error('[network] listener:', e); }
-  }
 }
 
 export function getState() { return state; }

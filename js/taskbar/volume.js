@@ -9,7 +9,7 @@
 
 import { add as addTray, update as updateTray } from './tray.js';
 import {
-  getMasterVolume, setMasterVolume, isMuted, setMuted, onAudioChange,
+  getMasterVolume, setMasterVolume, isMuted, setMuted, audioProp,
 } from '../audio.js';
 import { openContextMenu } from '../context-menu.js';
 
@@ -100,12 +100,12 @@ function openFlyout(anchorEl) {
   // Outside-click closes (deferred so the same pointerdown that opened
   // the flyout doesn't immediately dismiss it).
   setTimeout(() => {
-    document.addEventListener('mousedown', onOutside, true);
+    document.addEventListener('pointerdown', onOutside, true);
   }, 0);
 }
 
 function closeFlyout(opts = {}) {
-  document.removeEventListener('mousedown', onOutside, true);
+  document.removeEventListener('pointerdown', onOutside, true);
   if (!flyoutEl) return;
   const el = flyoutEl;
   flyoutEl = null;
@@ -141,5 +141,5 @@ export function initVolume() {
       ]);
     },
   });
-  onAudioChange(refreshIcon);
+  audioProp.on(refreshIcon);
 }

@@ -20,6 +20,12 @@ import {
   exitSaverMode,
 } from './canvas-grid.js';
 import { pushHandler } from './keyboard.js';
+import { property as busProperty } from './bus.js';
+
+// Bus property mirroring the active flag. Subscribers fire with
+// (next, prev) — initial call carries (false, undefined).
+export const TOPIC_SCREENSAVER_ACTIVE = 'cb.screensaver.active';
+export const screensaverActive = busProperty(TOPIC_SCREENSAVER_ACTIVE, false);
 
 // ── Tunables ─────────────────────────────────────────────────────────
 const DEFAULT_TIMEOUT_SEC   = 120;
@@ -79,18 +85,6 @@ let backdrop = null;
 let lock = null;              // { root, input, rejectEl } — built lazily
 let lockVisible = false;
 
-// Listeners notified when the saver activates / dismisses. Used by the
-// chat app to flip presence to Away while the saver is running.
-const stateListeners = new Set();
-export function onScreensaverChange(fn) {
-  stateListeners.add(fn);
-  return () => stateListeners.delete(fn);
-}
-function fireScreensaverChange(active) {
-  for (const fn of stateListeners) {
-    try { fn(active); } catch (e) { console.error('[screensaver] listener:', e); }
-  }
-}
 export function isSaverActive() { return state.active; }
 let lockReHideTimer = null;
 let rejectionCount = 0;
@@ -340,7 +334,7 @@ async function activate(targetId, { isPreview = false } = {}) {
   ensureBackdrop();
   enterSaverMode();
   document.body.classList.add('saver-active');
-  fireScreensaverChange(true);
+  screensaverActive.set(true);
 
   // ESC always dismisses directly. Other keys reveal the lock prompt
   // and fall through so the first character lands in the input.
@@ -372,7 +366,7 @@ function dismiss() {
   state.activeId = null;
   state.isPreview = false;
   state.movedSincePicked = 0;
-  fireScreensaverChange(false);
+  screensaverActive.set(false);
 
   if (wasPreview) {
     // Reopen the saver config window. Lazy import to avoid a hard

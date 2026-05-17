@@ -11,7 +11,8 @@
 import styles from './style.css' with { type: 'css' };
 document.adoptedStyleSheets.push(styles);
 
-import { showWindowGroup, hideWindowGroup, onBeforeClose } from '../../window-actions.js';
+import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
+import { on as busOn } from '../../bus.js';
 import { mountApp } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { ensureAudio, getAudioCtx, getMasterGain } from '../../audio.js';
@@ -277,7 +278,7 @@ function clampBpm(v) {
 
 // ── Lifecycle ──────────────────────────────────────────────────────
 
-onBeforeClose((win) => {
+busOn(TOPIC_BEFORE_CLOSE, (win) => {
   if (g?.win === win) stop();
 });
 

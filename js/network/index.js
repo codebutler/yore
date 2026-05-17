@@ -28,7 +28,7 @@ import {
   dialTones, modemScreech, connectChime, hangupTone,
   DIAL_DURATION_MS, DIAL_BEAT_MS, HANDSHAKE_DURATION_MS,
 } from './sounds.js';
-import { property as busProperty } from '../bus.js';
+import { property as busProperty, emit as busEmit } from '../bus.js';
 import * as trystero from '../../vendor/trystero/nostr/index.mjs';
 
 // ── State ───────────────────────────────────────────────────────────────
@@ -81,7 +81,7 @@ export function getTrystero() {
 // be in multiple rooms with us). The tray icon + modal read from here.
 
 let trysteroProxy = null;
-const trackedRooms = new Set();
+const trackedRooms = new Map();   // room -> { roomId, joinedAt }
 let peerStatsTimer = null;
 
 function makeTrysteroProxy(m) {
@@ -127,8 +127,11 @@ function withTurnConfig(args) {
 }
 
 function instrumentedJoinRoom(...args) {
+  // Trystero signature: joinRoom(config, roomId, ...). Stash roomId so
+  // the Monitor's Network tab can label connections + messages.
+  const roomId = typeof args[1] === 'string' ? args[1] : '(unknown)';
   const room = trysteroMod.joinRoom(...withTurnConfig(args));
-  trackedRooms.add(room);
+  trackedRooms.set(room, { roomId, joinedAt: Date.now() });
 
   // Trystero's room.onPeerJoin / onPeerLeave are single-handler setters:
   // each call replaces the previous handler (see vendor/trystero/core/
@@ -173,15 +176,28 @@ function instrumentedJoinRoom(...args) {
   const realMakeAction = room.makeAction?.bind(room);
   if (realMakeAction) {
     room.makeAction = (...mkArgs) => {
+      const actionName = typeof mkArgs[0] === 'string' ? mkArgs[0] : '(unnamed)';
       const [send, recv] = realMakeAction(...mkArgs);
       const wrappedSend = (data, target, meta) => {
         txMsgs += 1;
-        txBytes += approxByteSize(data);
+        const size = approxByteSize(data);
+        txBytes += size;
+        recordMessage({
+          direction: 'tx', action: actionName, roomId,
+          peerId: null, target: target ?? null,
+          size, payload: data, meta: meta ?? null,
+        });
         return send(data, target, meta);
       };
       const wrappedRecv = (handler) => recv((data, peerId, metadata) => {
         rxMsgs += 1;
-        rxBytes += approxByteSize(data);
+        const size = approxByteSize(data);
+        rxBytes += size;
+        recordMessage({
+          direction: 'rx', action: actionName, roomId,
+          peerId, target: null,
+          size, payload: data, meta: metadata ?? null,
+        });
         return handler(data, peerId, metadata);
       });
       return [wrappedSend, wrappedRecv];
@@ -212,7 +228,7 @@ function instrumentedJoinRoom(...args) {
 export function getPeerStats() {
   const peers = new Set();
   let roomCount = 0;
-  for (const room of trackedRooms) {
+  for (const room of trackedRooms.keys()) {
     roomCount++;
     try {
       const ids = Object.keys(room.getPeers?.() || {});
@@ -223,6 +239,18 @@ export function getPeerStats() {
     peerCount: peers.size, roomCount,
     txBytes, rxBytes, txMsgs, rxMsgs,
   };
+}
+
+// Snapshot of every room currently joined, with its peer list. Used by
+// the Monitor's Network tab. Each entry: { roomId, joinedAt, peers: [] }.
+export function getConnections() {
+  const out = [];
+  for (const [room, meta] of trackedRooms) {
+    let peers = [];
+    try { peers = Object.keys(room.getPeers?.() || {}); } catch {}
+    out.push({ roomId: meta.roomId, joinedAt: meta.joinedAt, peers });
+  }
+  return out;
 }
 
 // TX/RX counters across all tracked rooms. Bytes are approximate
@@ -244,6 +272,29 @@ function approxByteSize(v) {
   return 0;
 }
 function resetCounters() { txBytes = rxBytes = txMsgs = rxMsgs = 0; }
+
+// ── Message log ────────────────────────────────────────────────────────
+// In-memory ring buffer of TX/RX envelopes for the Monitor's Network
+// tab. Each entry holds a reference to the original payload so a
+// row-detail view can show the full data. The log is also re-emitted as
+// a bus signal so consumers can subscribe live. Capped at MSG_LOG_CAP;
+// preserved across reconnects so a user can inspect what happened
+// right before a disconnect.
+export const TOPIC_NETWORK_MESSAGE = 'cb.network.message';
+const MSG_LOG_CAP = 500;
+const messageLog = [];
+let messageSeq = 0;
+
+function recordMessage(envelope) {
+  envelope.id = ++messageSeq;
+  envelope.ts = performance.now();
+  messageLog.push(envelope);
+  if (messageLog.length > MSG_LOG_CAP) messageLog.shift();
+  busEmit(TOPIC_NETWORK_MESSAGE, envelope);
+}
+
+export function getMessageLog() { return messageLog.slice(); }
+export function clearMessageLog() { messageLog.length = 0; }
 
 function notifyPeerStats() {
   // Coalesce sync bursts (multiple rooms reporting at once) into a

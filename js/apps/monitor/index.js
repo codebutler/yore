@@ -31,6 +31,13 @@ import {
   TOPIC_SERVICES_CHANGED,
 } from '../../app-registry.js';
 import { onAny, snapshotProperties, debug as busDebug } from '../../bus.js';
+import {
+  peerStatsProp,
+  getConnections,
+  getMessageLog,
+  clearMessageLog,
+  TOPIC_NETWORK_MESSAGE,
+} from '../../network/index.js';
 
 const TITLE = 'Monitor';
 const APP_ID = 'monitor';
@@ -96,6 +103,7 @@ function buildBody() {
   for (const [id, label] of [
     ['processes', 'Processes'],
     ['bus',       'Bus'],
+    ['network',   'Network'],
     ['registry',  'Registry'],
   ]) {
     const b = document.createElement('button');
@@ -126,7 +134,8 @@ function switchTab(id) {
   if (tabController) { tabController.unmount(); tabController = null; }
   while (tabBody.firstChild) tabBody.removeChild(tabBody.firstChild);
   if (id === 'processes') tabController = mountProcessesTab(tabBody);
-  else if (id === 'bus')  tabController = mountBusTab(tabBody);
+  else if (id === 'bus')      tabController = mountBusTab(tabBody);
+  else if (id === 'network')  tabController = mountNetworkTab(tabBody);
   else if (id === 'registry') tabController = mountRegistryTab(tabBody);
 }
 
@@ -513,6 +522,328 @@ function formatPayload(payload) {
   if (payload instanceof HTMLElement) return payload.outerHTML.slice(0, 400);
   try { return JSON.stringify(payload, null, 2); }
   catch { return String(payload); }
+}
+
+// ── Network tab ───────────────────────────────────────────────────────
+// Two sub-tabs: Status (aggregate counters, rooms+peers, per-action
+// breakdown) and Messages (live TX/RX log). Mirrors the Bus tab's
+// structure — a single sub-tab subscription keeps the log filling even
+// when the user is on the other sub-tab.
+
+const NET_LOG_CAP = 500;
+
+function mountNetworkTab(host) {
+  const body = el('div', 'mon-net-body');
+
+  // Sub-tab bar (reuse Bus subtab CSS).
+  const subTabs = el('div', 'mon-bus-subtabs');
+  const subButtons = {};
+  for (const [id, label] of [
+    ['status',   'Status'],
+    ['messages', 'Messages'],
+  ]) {
+    const b = el('button', 'mon-bus-subtab', label);
+    b.type = 'button';
+    b.dataset.sub = id;
+    b.addEventListener('click', () => switchSub(id));
+    subTabs.appendChild(b);
+    subButtons[id] = b;
+  }
+  body.appendChild(subTabs);
+
+  const subBody = el('div', 'mon-bus-subbody');
+  body.appendChild(subBody);
+
+  const footer = el('cb-statusbar', 'mon-bus-footer cb-selectable');
+  body.appendChild(footer);
+
+  host.appendChild(body);
+
+  // Shared state across sub-tab switches. Seeded with whatever is in the
+  // network module's ring buffer at mount time so a returning user sees
+  // history.
+  const log = getMessageLog();
+  let paused = false;
+  let filterText = '';
+  let activeSub = 'status';
+  let subEl = null;
+
+  function rowMatchesFilter(evt) {
+    if (!filterText) return true;
+    const f = filterText;
+    if (evt.action && evt.action.toLowerCase().includes(f)) return true;
+    if (evt.roomId && evt.roomId.toLowerCase().includes(f)) return true;
+    if (evt.peerId && String(evt.peerId).toLowerCase().includes(f)) return true;
+    if (evt.direction === f) return true;
+    return false;
+  }
+
+  function renderFooter() {
+    const stats = peerStatsProp.get();
+    const visible = filterText ? log.filter(rowMatchesFilter).length : log.length;
+    footer.textContent =
+      `${stats.peerCount} peer${stats.peerCount === 1 ? '' : 's'} · ` +
+      `${stats.roomCount} room${stats.roomCount === 1 ? '' : 's'} · ` +
+      `${visible}/${log.length} messages · ` +
+      `tx ${stats.txMsgs} · rx ${stats.rxMsgs}`;
+  }
+
+  function switchSub(id) {
+    activeSub = id;
+    for (const [sid, btn] of Object.entries(subButtons)) {
+      btn.classList.toggle('is-active', sid === id);
+    }
+    if (subEl?.unmount) subEl.unmount();
+    while (subBody.firstChild) subBody.removeChild(subBody.firstChild);
+    if (id === 'status')        subEl = mountStatusSub(subBody);
+    else                        subEl = mountMessagesSub(subBody);
+    renderFooter();
+  }
+
+  // ── Status sub-tab ─────────────────────────────────────────────
+  // Three stacked sections: summary counters, connected rooms+peers,
+  // per-action breakdown. refresh() rebuilds each section in place.
+  function mountStatusSub(parent) {
+    const sub = el('div', 'mon-net-status-sub');
+
+    const summary = el('div', 'mon-net-stats-summary');
+    sub.appendChild(summary);
+
+    sub.appendChild(el('div', 'mon-net-stats-title', 'Connections'));
+    const list = el('div', 'mon-net-conns');
+    sub.appendChild(list);
+
+    sub.appendChild(el('div', 'mon-net-stats-title', 'Per-action breakdown'));
+    const breakdown = el('div', 'mon-net-stats-table');
+    sub.appendChild(breakdown);
+
+    parent.appendChild(sub);
+
+    function renderSummary() {
+      const stats = peerStatsProp.get();
+      while (summary.firstChild) summary.removeChild(summary.firstChild);
+      for (const [k, v] of [
+        ['Peers',    String(stats.peerCount)],
+        ['Rooms',    String(stats.roomCount)],
+        ['TX msgs',  String(stats.txMsgs)],
+        ['RX msgs',  String(stats.rxMsgs)],
+        ['TX bytes', formatBytes(stats.txBytes)],
+        ['RX bytes', formatBytes(stats.rxBytes)],
+      ]) {
+        const cell = el('div', 'mon-net-stats-cell');
+        cell.appendChild(el('div', 'mon-net-stats-k', k));
+        cell.appendChild(el('div', 'mon-net-stats-v', v));
+        summary.appendChild(cell);
+      }
+    }
+
+    function renderConns() {
+      const conns = getConnections();
+      while (list.firstChild) list.removeChild(list.firstChild);
+      if (conns.length === 0) {
+        list.appendChild(el('div', 'mon-net-empty', 'No rooms joined.'));
+        return;
+      }
+      for (const c of conns) {
+        const card = el('div', 'mon-net-conn');
+        const head = el('div', 'mon-net-conn-head');
+        head.appendChild(el('span', 'mon-net-conn-room', c.roomId));
+        head.appendChild(el('span', 'mon-net-conn-meta',
+          `${c.peers.length} peer${c.peers.length === 1 ? '' : 's'} · joined ${formatAgo(c.joinedAt)}`));
+        card.appendChild(head);
+        if (c.peers.length > 0) {
+          const peerList = el('div', 'mon-net-peers');
+          for (const p of c.peers) {
+            peerList.appendChild(el('div', 'mon-net-peer cb-selectable', p));
+          }
+          card.appendChild(peerList);
+        }
+        list.appendChild(card);
+      }
+    }
+
+    function renderBreakdown() {
+      const byAction = new Map();
+      for (const m of log) {
+        const k = m.action || '(none)';
+        let r = byAction.get(k);
+        if (!r) { r = { action: k, tx: 0, rx: 0, txBytes: 0, rxBytes: 0 }; byAction.set(k, r); }
+        if (m.direction === 'tx') { r.tx++; r.txBytes += m.size; }
+        else                       { r.rx++; r.rxBytes += m.size; }
+      }
+      while (breakdown.firstChild) breakdown.removeChild(breakdown.firstChild);
+      const head = el('div', 'mon-net-stats-row mon-net-stats-head');
+      head.appendChild(el('div', 'mon-net-stats-action', 'action'));
+      head.appendChild(el('div', 'mon-net-stats-n', 'tx'));
+      head.appendChild(el('div', 'mon-net-stats-n', 'rx'));
+      head.appendChild(el('div', 'mon-net-stats-n', 'tx bytes'));
+      head.appendChild(el('div', 'mon-net-stats-n', 'rx bytes'));
+      breakdown.appendChild(head);
+      const rows = [...byAction.values()].sort((a, b) => (b.tx + b.rx) - (a.tx + a.rx));
+      if (rows.length === 0) {
+        breakdown.appendChild(el('div', 'mon-net-empty', '(no messages yet)'));
+        return;
+      }
+      for (const r of rows) {
+        const row = el('div', 'mon-net-stats-row');
+        row.appendChild(el('div', 'mon-net-stats-action', r.action));
+        row.appendChild(el('div', 'mon-net-stats-n', String(r.tx)));
+        row.appendChild(el('div', 'mon-net-stats-n', String(r.rx)));
+        row.appendChild(el('div', 'mon-net-stats-n', formatBytes(r.txBytes)));
+        row.appendChild(el('div', 'mon-net-stats-n', formatBytes(r.rxBytes)));
+        breakdown.appendChild(row);
+      }
+    }
+
+    function refresh() { renderSummary(); renderConns(); renderBreakdown(); }
+    refresh();
+    return { refresh, unmount() {} };
+  }
+
+  // ── Messages sub-tab ───────────────────────────────────────────
+  function mountMessagesSub(parent) {
+    const sub = el('div', 'mon-events-sub');
+
+    const toolbar = el('div', 'mon-bus-toolbar');
+    const pauseBtn = el('button', 'mon-btn', paused ? 'Resume' : 'Pause');
+    pauseBtn.type = 'button';
+    if (paused) pauseBtn.classList.add('is-active');
+    pauseBtn.addEventListener('click', () => {
+      paused = !paused;
+      pauseBtn.textContent = paused ? 'Resume' : 'Pause';
+      pauseBtn.classList.toggle('is-active', paused);
+    });
+    toolbar.appendChild(pauseBtn);
+
+    const clearBtn = el('button', 'mon-btn', 'Clear');
+    clearBtn.type = 'button';
+    clearBtn.addEventListener('click', () => {
+      log.length = 0;
+      clearMessageLog();
+      rebuild();
+      renderFooter();
+    });
+    toolbar.appendChild(clearBtn);
+
+    const filterInput = document.createElement('input');
+    filterInput.type = 'text';
+    filterInput.className = 'mon-bus-filter';
+    filterInput.placeholder = 'filter action / room / peer / tx|rx…';
+    filterInput.spellcheck = false;
+    filterInput.value = filterText;
+    filterInput.addEventListener('input', () => {
+      filterText = filterInput.value.trim().toLowerCase();
+      rebuild();
+      renderFooter();
+    });
+    toolbar.appendChild(filterInput);
+
+    sub.appendChild(toolbar);
+
+    const logList = el('div', 'mon-net-log cb-selectable');
+    sub.appendChild(logList);
+    parent.appendChild(sub);
+
+    function rebuild() {
+      const atBottom = logList.scrollHeight - logList.scrollTop - logList.clientHeight < 24;
+      while (logList.firstChild) logList.removeChild(logList.firstChild);
+      for (const evt of log) {
+        if (rowMatchesFilter(evt)) logList.appendChild(buildNetLogRow(evt));
+      }
+      if (atBottom) logList.scrollTop = logList.scrollHeight;
+    }
+
+    function append(evt) {
+      if (!rowMatchesFilter(evt)) return;
+      const atBottom = logList.scrollHeight - logList.scrollTop - logList.clientHeight < 24;
+      logList.appendChild(buildNetLogRow(evt));
+      while (logList.childElementCount > NET_LOG_CAP) {
+        logList.removeChild(logList.firstChild);
+      }
+      if (atBottom) logList.scrollTop = logList.scrollHeight;
+    }
+
+    rebuild();
+    return { append, unmount() {} };
+  }
+
+  // Tab-wide subscriptions — keep the log + footer in sync even while
+  // the user is on a sub-tab that doesn't display them. Status refreshes
+  // on both message arrivals (for per-action breakdown) and peer-stat
+  // changes (for summary cells + connections list).
+  const unsubMsg = proc.onBus(TOPIC_NETWORK_MESSAGE, (envelope) => {
+    if (paused) return;
+    log.push(envelope);
+    if (log.length > NET_LOG_CAP) log.shift();
+    if (activeSub === 'messages' && subEl?.append) subEl.append(envelope);
+    if (activeSub === 'status'   && subEl?.refresh) subEl.refresh();
+    renderFooter();
+  });
+  const unsubStats = peerStatsProp.on(() => {
+    if (activeSub === 'status' && subEl?.refresh) subEl.refresh();
+    renderFooter();
+  });
+  // 1s tick to refresh the "joined Ns ago" labels + catch any peer state
+  // that changed without a peerStats notification.
+  const tick = proc.setInterval(() => {
+    if (activeSub === 'status' && subEl?.refresh) subEl.refresh();
+  }, 1000);
+
+  switchSub('status');
+
+  return {
+    unmount() {
+      try { unsubMsg(); } catch {}
+      try { unsubStats(); } catch {}
+      proc.clearInterval(tick);
+      if (subEl?.unmount) subEl.unmount();
+      while (host.firstChild) host.removeChild(host.firstChild);
+    },
+  };
+}
+
+function buildNetLogRow(evt) {
+  const row = el('div', 'mon-net-row mon-net-row-' + evt.direction);
+  row.appendChild(el('span', 'mon-net-ts', formatTs(evt.ts)));
+  row.appendChild(el('span', 'mon-net-dir', evt.direction === 'tx' ? '→' : '←'));
+  row.appendChild(el('span', 'mon-net-action', evt.action));
+  const who = evt.direction === 'tx'
+    ? (evt.target ? 'to ' + shortPeer(evt.target) : '(broadcast)')
+    : 'from ' + shortPeer(evt.peerId);
+  row.appendChild(el('span', 'mon-net-who', who));
+  row.appendChild(el('span', 'mon-net-size', formatBytes(evt.size)));
+  row.appendChild(el('span', 'mon-net-room', evt.roomId || ''));
+  row.appendChild(el('span', 'mon-net-preview', previewPayload(evt.payload)));
+  row.addEventListener('click', () => {
+    const wasOpen = row.classList.toggle('is-open');
+    let detail = row.querySelector('.mon-net-detail');
+    if (wasOpen && !detail) {
+      detail = el('pre', 'mon-net-detail', formatPayload(evt.payload));
+      row.appendChild(detail);
+    }
+  });
+  return row;
+}
+
+function shortPeer(p) {
+  if (p == null) return '?';
+  if (Array.isArray(p)) return p.map(shortPeer).join(', ');
+  const s = String(p);
+  return s.length > 10 ? s.slice(0, 6) + '…' + s.slice(-2) : s;
+}
+
+function formatBytes(n) {
+  if (!n) return '0 B';
+  if (n < 1024) return n + ' B';
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+  return (n / (1024 * 1024)).toFixed(1) + ' MB';
+}
+
+function formatAgo(ts) {
+  const dt = Date.now() - ts;
+  if (dt < 60_000) return Math.floor(dt / 1000) + 's ago';
+  if (dt < 3_600_000) return Math.floor(dt / 60_000) + 'm ago';
+  return Math.floor(dt / 3_600_000) + 'h ago';
 }
 
 // ── Registry tab ──────────────────────────────────────────────────────

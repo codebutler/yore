@@ -253,185 +253,200 @@ const LOG_CAP = 500;
 function mountBusTab(host) {
   const body = el('div', 'mon-bus-body');
 
-  const toolbar = el('div', 'mon-bus-toolbar');
-  const pauseBtn = el('button', 'mon-btn', 'Pause');
-  pauseBtn.type = 'button';
-  toolbar.appendChild(pauseBtn);
-  const clearBtn = el('button', 'mon-btn', 'Clear');
-  clearBtn.type = 'button';
-  toolbar.appendChild(clearBtn);
-  const filter = document.createElement('input');
-  filter.type = 'text';
-  filter.className = 'mon-bus-filter';
-  filter.placeholder = 'filter topic…';
-  filter.spellcheck = false;
-  toolbar.appendChild(filter);
-  const counts = el('div', 'mon-bus-counts');
-  toolbar.appendChild(counts);
-  body.appendChild(toolbar);
+  // Nested sub-tab bar (Events / Properties). Each sub-tab gets its own
+  // toolbar (Events has pause/clear/filter; Properties is just a list).
+  const subTabs = el('div', 'mon-bus-subtabs');
+  const subButtons = {};
+  for (const [id, label] of [['events', 'Events'], ['properties', 'Properties']]) {
+    const b = el('button', 'mon-bus-subtab', label);
+    b.type = 'button';
+    b.dataset.sub = id;
+    b.addEventListener('click', () => switchSub(id));
+    subTabs.appendChild(b);
+    subButtons[id] = b;
+  }
+  body.appendChild(subTabs);
 
-  const panes = el('div', 'mon-bus-panes');
-  const logPane = el('div', 'mon-bus-pane mon-bus-pane-log');
-  logPane.appendChild(el('div', 'mon-bus-pane-header', 'Events'));
-  const logList = el('div', 'mon-bus-log');
-  logPane.appendChild(logList);
-  panes.appendChild(logPane);
-  const propsPane = el('div', 'mon-bus-pane mon-bus-pane-props');
-  propsPane.appendChild(el('div', 'mon-bus-pane-header', 'Properties'));
-  const propsList = el('div', 'mon-bus-props');
-  propsPane.appendChild(propsList);
-  panes.appendChild(propsPane);
-  body.appendChild(panes);
+  const subBody = el('div', 'mon-bus-subbody');
+  body.appendChild(subBody);
+
+  // Statusbar — matches the Processes tab's footer style.
+  const footer = el('div', 'mon-bus-footer');
+  body.appendChild(footer);
+
   host.appendChild(body);
 
-  // Tab-local state. The log is appended-to incrementally instead of
-  // rebuilt on every event — otherwise high-traffic topics like
-  // cb.windows.changed (fires on every focus / minimize / class flip)
-  // blow away the user's click-to-expand on existing rows. Full
-  // rebuilds only happen on filter change or Clear.
+  // Shared Bus-tab state — log keeps filling while you're on Properties,
+  // filter + pause survive sub-tab switches.
   const log = [];
   let paused = false;
   let filterText = '';
-  let propsScheduled = false;
-  let countsScheduled = false;
-  let propsDirty = true;
-
-  pauseBtn.addEventListener('click', () => {
-    paused = !paused;
-    pauseBtn.textContent = paused ? 'Resume' : 'Pause';
-    pauseBtn.classList.toggle('is-active', paused);
-  });
-  clearBtn.addEventListener('click', () => {
-    log.length = 0;
-    rebuildLog();
-    scheduleCounts();
-  });
-  filter.addEventListener('input', () => {
-    filterText = filter.value.trim().toLowerCase();
-    rebuildLog();
-    scheduleCounts();
-  });
+  let activeSub = 'events';
+  let subEl = null;   // { append?, refresh?, unmount } for the active sub-tab
 
   function rowMatchesFilter(evt) {
     return !filterText || evt.topic.toLowerCase().includes(filterText);
   }
 
-  // Full rebuild — only called on filter change or Clear. Loses any
-  // expanded rows, which is the right tradeoff for those explicit
-  // user actions.
-  function rebuildLog() {
-    const atBottom = logList.scrollHeight - logList.scrollTop - logList.clientHeight < 24;
-    while (logList.firstChild) logList.removeChild(logList.firstChild);
-    for (const evt of log) {
-      if (rowMatchesFilter(evt)) logList.appendChild(buildLogRow(evt));
-    }
-    if (atBottom) logList.scrollTop = logList.scrollHeight;
-  }
-
-  // Incremental append for a single new event. Preserves expanded state
-  // on all existing rows. Trims the DOM from the top when we overflow
-  // the cap so the log doesn't grow unbounded.
-  function appendLogRow(evt) {
-    if (!rowMatchesFilter(evt)) return;
-    const atBottom = logList.scrollHeight - logList.scrollTop - logList.clientHeight < 24;
-    logList.appendChild(buildLogRow(evt));
-    // Trim oldest visible rows to keep DOM size proportional to log cap.
-    while (logList.childElementCount > LOG_CAP) {
-      logList.removeChild(logList.firstChild);
-    }
-    if (atBottom) logList.scrollTop = logList.scrollHeight;
-  }
-
-  function scheduleProps() {
-    if (propsScheduled) return;
-    propsScheduled = true;
-    proc.rAF(() => {
-      propsScheduled = false;
-      if (propsDirty) { renderProps(); propsDirty = false; }
-    });
-  }
-
-  function scheduleCounts() {
-    if (countsScheduled) return;
-    countsScheduled = true;
-    proc.rAF(() => {
-      countsScheduled = false;
-      renderCounts();
-    });
-  }
-
-  function renderProps() {
-    const snap = snapshotProperties();
-    const topics = Object.keys(snap).sort();
-    // Track existing rows by topic so we can update values in place
-    // without losing expanded state. Detail panes refresh on next click.
-    const existing = new Map();
-    for (const row of propsList.children) {
-      if (row.dataset.topic) existing.set(row.dataset.topic, row);
-    }
-    if (topics.length === 0) {
-      while (propsList.firstChild) propsList.removeChild(propsList.firstChild);
-      propsList.appendChild(el('div', 'mon-bus-prop-empty', '(no properties registered)'));
-      return;
-    }
-    // Remove the empty placeholder if present.
-    const empty = propsList.querySelector('.mon-bus-prop-empty');
-    if (empty) empty.remove();
-    // Add or update rows, in sorted order. Track which we touched so
-    // stale topics (rare — properties don't deregister) can be removed.
-    let cursor = 0;
-    const touched = new Set();
-    for (const topic of topics) {
-      touched.add(topic);
-      let row = existing.get(topic);
-      if (!row) {
-        row = buildPropRow(topic, snap[topic]);
-        // Insert at the cursor position so the list stays sorted.
-        const ref = propsList.children[cursor] || null;
-        propsList.insertBefore(row, ref);
-      } else {
-        // Update the value text in place; leave detail pane alone.
-        const valEl = row.querySelector('.mon-bus-prop-value');
-        if (valEl) valEl.textContent = previewPayload(snap[topic]);
-      }
-      cursor++;
-    }
-    for (const [topic, row] of existing) {
-      if (!touched.has(topic)) row.remove();
-    }
-  }
-
-  function renderCounts() {
+  function renderFooter() {
     const d = busDebug();
     const visible = filterText
       ? log.filter((e) => e.topic.toLowerCase().includes(filterText)).length
       : log.length;
-    counts.textContent = `${visible}/${log.length} events · ${d.signals.length} signals · ${d.properties.length} properties`;
+    footer.textContent =
+      `${visible}/${log.length} events · ${d.signals.length} signals · ${d.properties.length} properties`;
   }
 
+  function switchSub(id) {
+    activeSub = id;
+    for (const [sid, btn] of Object.entries(subButtons)) {
+      btn.classList.toggle('is-active', sid === id);
+    }
+    if (subEl?.unmount) subEl.unmount();
+    while (subBody.firstChild) subBody.removeChild(subBody.firstChild);
+    if (id === 'events') subEl = mountEventsSub(subBody);
+    else                 subEl = mountPropertiesSub(subBody);
+    renderFooter();
+  }
+
+  // ── Events sub-tab ─────────────────────────────────────────────
+  function mountEventsSub(parent) {
+    const sub = el('div', 'mon-events-sub');
+
+    const toolbar = el('div', 'mon-bus-toolbar');
+    const pauseBtn = el('button', 'mon-btn', paused ? 'Resume' : 'Pause');
+    pauseBtn.type = 'button';
+    if (paused) pauseBtn.classList.add('is-active');
+    pauseBtn.addEventListener('click', () => {
+      paused = !paused;
+      pauseBtn.textContent = paused ? 'Resume' : 'Pause';
+      pauseBtn.classList.toggle('is-active', paused);
+    });
+    toolbar.appendChild(pauseBtn);
+
+    const clearBtn = el('button', 'mon-btn', 'Clear');
+    clearBtn.type = 'button';
+    clearBtn.addEventListener('click', () => {
+      log.length = 0;
+      rebuild();
+      renderFooter();
+    });
+    toolbar.appendChild(clearBtn);
+
+    const filterInput = document.createElement('input');
+    filterInput.type = 'text';
+    filterInput.className = 'mon-bus-filter';
+    filterInput.placeholder = 'filter topic…';
+    filterInput.spellcheck = false;
+    filterInput.value = filterText;
+    filterInput.addEventListener('input', () => {
+      filterText = filterInput.value.trim().toLowerCase();
+      rebuild();
+      renderFooter();
+    });
+    toolbar.appendChild(filterInput);
+
+    sub.appendChild(toolbar);
+
+    const logList = el('div', 'mon-bus-log');
+    sub.appendChild(logList);
+    parent.appendChild(sub);
+
+    // Full rebuild — on Clear, filter change, or initial mount when
+    // switching back into Events with a populated buffer.
+    function rebuild() {
+      const atBottom = logList.scrollHeight - logList.scrollTop - logList.clientHeight < 24;
+      while (logList.firstChild) logList.removeChild(logList.firstChild);
+      for (const evt of log) {
+        if (rowMatchesFilter(evt)) logList.appendChild(buildLogRow(evt));
+      }
+      if (atBottom) logList.scrollTop = logList.scrollHeight;
+    }
+
+    // Incremental append on a single new event. Preserves expanded state
+    // on every existing row — critical because high-traffic topics like
+    // cb.windows.changed would otherwise blow away the user's click.
+    function append(evt) {
+      if (!rowMatchesFilter(evt)) return;
+      const atBottom = logList.scrollHeight - logList.scrollTop - logList.clientHeight < 24;
+      logList.appendChild(buildLogRow(evt));
+      while (logList.childElementCount > LOG_CAP) {
+        logList.removeChild(logList.firstChild);
+      }
+      if (atBottom) logList.scrollTop = logList.scrollHeight;
+    }
+
+    rebuild();
+    return { append, unmount() {} };
+  }
+
+  // ── Properties sub-tab ─────────────────────────────────────────
+  function mountPropertiesSub(parent) {
+    const sub = el('div', 'mon-props-sub');
+    const propsList = el('div', 'mon-bus-props');
+    sub.appendChild(propsList);
+    parent.appendChild(sub);
+
+    function refresh() {
+      const snap = snapshotProperties();
+      const topics = Object.keys(snap).sort();
+      // Update rows in place by data-topic so expanded detail panes
+      // survive a value change.
+      const existing = new Map();
+      for (const row of propsList.children) {
+        if (row.dataset.topic) existing.set(row.dataset.topic, row);
+      }
+      if (topics.length === 0) {
+        while (propsList.firstChild) propsList.removeChild(propsList.firstChild);
+        propsList.appendChild(el('div', 'mon-bus-prop-empty', '(no properties registered)'));
+        return;
+      }
+      const empty = propsList.querySelector('.mon-bus-prop-empty');
+      if (empty) empty.remove();
+      let cursor = 0;
+      const touched = new Set();
+      for (const topic of topics) {
+        touched.add(topic);
+        let row = existing.get(topic);
+        if (!row) {
+          row = buildPropRow(topic, snap[topic]);
+          const ref = propsList.children[cursor] || null;
+          propsList.insertBefore(row, ref);
+        } else {
+          const valEl = row.querySelector('.mon-bus-prop-value');
+          if (valEl) valEl.textContent = previewPayload(snap[topic]);
+        }
+        cursor++;
+      }
+      for (const [topic, row] of existing) {
+        if (!touched.has(topic)) row.remove();
+      }
+    }
+
+    refresh();
+    return { refresh, unmount() {} };
+  }
+
+  // Single onAny subscription owned by the Bus tab — keeps the buffer
+  // filling even while the user is on Properties.
   const unsubAny = onAny((topic, payload, kind) => {
     if (paused) return;
     const evt = { ts: performance.now(), topic, payload, kind };
     log.push(evt);
     if (log.length > LOG_CAP) log.shift();
-    appendLogRow(evt);
-    if (kind === 'property') { propsDirty = true; scheduleProps(); }
-    scheduleCounts();
+    if (activeSub === 'events'     && subEl?.append)  subEl.append(evt);
+    if (activeSub === 'properties' && kind === 'property' && subEl?.refresh) subEl.refresh();
+    renderFooter();
   });
-  // onAny is its own surface (not bus.on), so register the disposer as
-  // a teardown so kill can call it.
   const disposeTeardown = proc.registerTeardown(() => { try { unsubAny(); } catch {} });
 
-  // Initial paint — log is empty on first mount, but properties already
-  // have current values and counts need their initial numbers.
-  renderProps();
-  propsDirty = false;
-  renderCounts();
+  switchSub('events');
 
   return {
     unmount() {
       try { unsubAny(); } catch {}
       disposeTeardown();
+      if (subEl?.unmount) subEl.unmount();
       while (host.firstChild) host.removeChild(host.firstChild);
     },
   };

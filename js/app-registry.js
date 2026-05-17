@@ -231,6 +231,14 @@ export const APPS = {
   'tetris-app':   { label: 'Tetris',   kind: 'app', category: 'game', icon: 'px-blocks',  module: () => import('./apps/tetris/app.js') },
   'asteroids-app': { label: 'Asteroids', kind: 'app', category: 'game', icon: 'px-asteroid', module: () => import('./apps/asteroids/app.js') },
 
+  pinball: {
+    label: 'Pinball',
+    kind: 'app',
+    category: 'game',
+    icon: 'px-zap',
+    module: () => import('./apps/pinball/index.js'),
+  },
+
   // ── Wallpapers (ambient full-screen visual) ──────────────────────────
   matrix:     { label: 'Matrix',     kind: 'wallpaper', icon: 'px-square', module: () => import('./apps/matrix/index.js') },
   conway:     { label: 'Conway',     kind: 'wallpaper', icon: 'px-square', module: () => import('./apps/conway/index.js') },

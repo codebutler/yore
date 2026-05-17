@@ -396,7 +396,10 @@ async function ensureModal() {
     app: 'network',
     title: 'Network',
     minimized: true,
+    utility: true,
+    noMinimize: true,
     noMaximize: true,
+    noTaskButton: true,
     noResize: true,
     body: () => loadTemplate('templates/network.html', 'tpl-network-dialup'),
   });

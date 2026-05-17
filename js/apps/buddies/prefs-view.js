@@ -15,9 +15,9 @@ let win = null;
 async function mount() {
   if (win) return win;
   win = await mountApp({
-    app: 'buddies-prefs',
     title: 'Buddies Preferences',
     minimized: true,
+    utility: true,
     noMinimize: true,
     noMaximize: true,
     noTaskButton: true,

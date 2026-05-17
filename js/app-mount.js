@@ -22,6 +22,11 @@
 //   noTaskButton  — skip the taskbar task-button entirely (boolean).
 //                   Pair with trayId for tray-only apps whose
 //                   minimize FLIP morphs into a tray icon instead.
+//   utility       — mark as a utility window (boolean). Renders with a
+//                   compact titlebar via the `utility` attribute, used
+//                   by short-lived dialogs (Info, Preferences,
+//                   connection prompts) where the full chrome reads as
+//                   too heavy.
 //   trayId        — tray icon id this window animates toward when
 //                   minimized (used when noTaskButton is set).
 //   minWidth      — px floor for user resize (default 220).
@@ -89,6 +94,7 @@ export async function mountApp(manifest) {
   setAttr(win, 'no-minimize', manifest.noMinimize);
   setAttr(win, 'no-maximize', manifest.noMaximize);
   setAttr(win, 'no-task-button', manifest.noTaskButton);
+  setAttr(win, 'utility', manifest.utility);
   setAttr(win, 'min-width',  manifest.minWidth);
   setAttr(win, 'min-height', manifest.minHeight);
   if (manifest.trayId) win.dataset.trayId = manifest.trayId;

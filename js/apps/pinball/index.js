@@ -1,23 +1,25 @@
-// Space-Cadet-style pinball. Fixed 360x600 playfield, 2D-canvas rendering
-// on top of a Matter.js physics world.
+// Custom-physics pinball — no Matter.js. The previous Matter-based
+// build was fighting constraint instability and tunneling; this is a
+// hand-rolled arcade engine that's deterministic, easy to tune, and
+// matches the toy aesthetic of the other grid games.
 //
-// Design notes:
-// - Matter.js is loaded as a script-global (`window.Matter`) in index.html
-//   per CLAUDE.md — never import it as an ES module. Guard for absence
-//   with a clear console error so a missing script tag is obvious.
-// - We roll our own renderer on a 2D context (no Matter.Render). This keeps
-//   the look consistent with the rest of grid (VT323/Bitcount, themed via
-//   --c-accent / --c-fg) and gives us a single paint surface for the
-//   bumper-flash + game-over overlay.
-// - Matter.Engine.update is driven from the same rAF that paints, with a
-//   fixed sub-step of 1000/120 ms to keep bumper bounces stable at higher
-//   speeds. The runloop pauses entirely when the window is minimized
-//   (via MutationObserver on `class`).
+// World model:
+//   - one circular ball (position + velocity, gravity adds to vy each frame)
+//   - static walls: line segments, reflect velocity along the contact normal
+//   - static bumpers: circles with high restitution + score on hit
+//   - static slingshots: short segments above the flippers with extra kick
+//   - two flippers: line segments rotating around a fixed pivot. Holding the
+//     arrow rotates the flipper toward FLIPPER_UP_ANGLE; releasing tweens it
+//     back to FLIPPER_REST. On contact while active, the ball gets a
+//     directional impulse scaled by contact distance from the pivot.
+//
+// Physics is sub-stepped 6x per frame so the ball can't tunnel through
+// walls/flippers at high speed. After each sub-step the ball speed is
+// clamped to MAX_BALL_SPEED.
 //
 // Controls:
-//   left arrow   hold to swing left flipper up
-//   right arrow  hold to swing right flipper up
-//   Space        hold to compress plunger, release to launch the ball
+//   Left / Right arrow — flippers (hold)
+//   Space              — hold to charge plunger, release to launch
 
 import styles from './style.css' with { type: 'css' };
 document.adoptedStyleSheets.push(styles);
@@ -29,757 +31,533 @@ import { isTextInput } from '../../keyboard.js';
 
 const TITLE = 'Pinball';
 
-const PF_W = 360;   // playfield width
-const PF_H = 600;   // playfield height
-const WALL_T = 16;  // wall thickness (kept off-canvas)
-const PLUNGER_LANE_W = 28; // right-side chute
-const PLUNGER_LANE_X = PF_W - PLUNGER_LANE_W / 2;
-const BALL_R = 9;
+// ── Geometry / tuning ──────────────────────────────────────────────
+const PF_W = 360;
+const PF_H = 600;
+const BALL_R = 8;
+const PLUNGER_LANE_W = 30;
+const PLUNGER_LANE_X = PF_W - PLUNGER_LANE_W; // left edge of plunger lane
+const PLUNGER_GAP_TOP = 130;                  // gap-top in the lane divider
 
-// Lazy/once-only state.
+const GRAVITY = 0.30;          // px/frame^2 (at 60fps)
+const SUB_STEPS = 6;
+const MAX_BALL_SPEED = 14;
+const AIR_DRAG = 0.999;        // per sub-step velocity multiplier (very light)
+
+const FLIPPER_LEN = 60;
+const FLIPPER_THICKNESS = 12;
+const FLIPPER_REST = 0.28;     // rad below horizontal (positive = down)
+const FLIPPER_UP_ANGLE = -0.45;
+const FLIPPER_UP_SPEED = 0.32; // rad per 1/60s when going up
+const FLIPPER_DOWN_SPEED = 0.18;
+const FLIPPER_KICK_BASE = 4.5;
+const FLIPPER_KICK_TIP = 8.5;  // additional kick when contact is near the tip
+const FLIPPER_REST_R = 0.35;   // restitution when flipper is inactive
+const WALL_R = 0.60;           // wall restitution
+const BUMPER_R = 1.10;         // bumper restitution (slight gain)
+const SLING_R = 1.05;
+const PLUNGER_MIN_V = 10;
+const PLUNGER_MAX_V = 22;
+const PLUNGER_CHARGE_MS = 600;
+
+const LEFT_PIVOT  = { x: 95,                 y: 540 };
+const RIGHT_PIVOT = { x: PLUNGER_LANE_X - 95, y: 540 };
+
+// ── Mutable state ──────────────────────────────────────────────────
 let win = null;
 let mountPromise = null;
-
-// Runtime state (re-created on each show()).
-let engine = null;
-let world = null;
-let rafId = null;
-let lastT = 0;
-let destroyed = false;
-let visibilityObserver = null;
-
-let ctx = null;
 let canvas = null;
-let overlayEl = null;
+let ctx = null;
 let scoreEl = null;
 let ballsEl = null;
+let overlayEl = null;
+let rafId = null;
+let lastT = 0;
+let palette = null;
 
-// Game state.
 const state = {
+  phase: 'ready', // 'ready' | 'plunger' | 'play' | 'gameover'
   score: 0,
   ball: 1,
   ballsTotal: 3,
-  phase: 'ready',  // 'ready' | 'plunger' | 'play' | 'gameover'
-  plungerHoldT: 0,
-  ballBody: null,
-  bumpers: [],     // [{ body, flashUntil }]
-  slings: [],      // [{ body, flashUntil }]
-  leftFlipper: null,
-  rightFlipper: null,
+  charge: 0,
+  chargeT: 0,
+  spaceHeld: false,
   leftActive: false,
   rightActive: false,
-  spacePressed: false,
-  gate: null,
+  leftAngle: FLIPPER_REST,
+  rightAngle: FLIPPER_REST,
+  bx: 0, by: 0, vx: 0, vy: 0,
   stuckMs: 0,
+  // flash entries: { x, y, r, until } — drawn as a brief ring around the
+  // hit object so the player sees what they bounced off
+  flashes: [],
 };
 
-// --------------- Matter helpers ---------------
+const walls = [];
+const bumpers = [];
+const slings = [];
 
-function getMatter() {
-  if (typeof window.Matter === 'undefined') {
-    throw new Error(
-      'Pinball: window.Matter is not loaded. Make sure the matter.min.js ' +
-      '<script> tag is present in index.html and has finished loading ' +
-      'before pinball is launched.',
-    );
-  }
-  return window.Matter;
+function buildPlayfield() {
+  walls.length = 0;
+  bumpers.length = 0;
+  slings.length = 0;
+
+  // Outer walls (no bottom — drain is open)
+  walls.push(seg(0, 0, PF_W, 0));
+  walls.push(seg(0, 0, 0, PF_H));
+  walls.push(seg(PF_W, 0, PF_W, PF_H));
+
+  // Plunger lane divider with a gap near the top so the ball can exit
+  walls.push(seg(PLUNGER_LANE_X, PF_H, PLUNGER_LANE_X, PLUNGER_GAP_TOP));
+  // Curved-ish top guide funneling the plunger output back into play
+  walls.push(seg(PLUNGER_LANE_X, PLUNGER_GAP_TOP, PLUNGER_LANE_X - 50, 90));
+  walls.push(seg(PLUNGER_LANE_X - 50, 90, PLUNGER_LANE_X - 130, 60));
+
+  // Side gutters — angled walls below the slingshots
+  walls.push(seg(0, 470, 40, 590));
+  walls.push(seg(PLUNGER_LANE_X, 470, PLUNGER_LANE_X - 40, 590));
+
+  // Bumpers (3, classic triangle)
+  bumpers.push({ x: 90,                  y: 210, r: 20 });
+  bumpers.push({ x: PLUNGER_LANE_X - 90, y: 210, r: 20 });
+  bumpers.push({ x: PLUNGER_LANE_X / 2,  y: 140, r: 22 });
+
+  // Slingshots — short segments angled inward, above + outside the flippers
+  slings.push(seg(35, 470, 90, 500));
+  slings.push(seg(PLUNGER_LANE_X - 35, 470, PLUNGER_LANE_X - 90, 500));
 }
 
-function makeWall(x, y, w, h, opts = {}) {
-  const { Bodies } = getMatter();
-  return Bodies.rectangle(x, y, w, h, {
-    isStatic: true,
-    friction: 0.0,
-    restitution: 0.2,
-    label: 'wall',
-    ...opts,
-  });
+function seg(ax, ay, bx, by) { return { ax, ay, bx, by }; }
+
+// ── Geometry helpers ───────────────────────────────────────────────
+
+// Closest point on segment AB to point P, returned with the squared
+// distance and the contact normal direction (unit vector from contact
+// point toward P). Returns null if P is more than `r` away.
+function circleSegment(px, py, r, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay;
+  const len2 = dx * dx + dy * dy || 1e-6;
+  let t = ((px - ax) * dx + (py - ay) * dy) / len2;
+  if (t < 0) t = 0;
+  else if (t > 1) t = 1;
+  const cx = ax + t * dx;
+  const cy = ay + t * dy;
+  const ndx = px - cx, ndy = py - cy;
+  const d2 = ndx * ndx + ndy * ndy;
+  if (d2 > r * r) return null;
+  const d = Math.sqrt(d2) || 1e-6;
+  return { nx: ndx / d, ny: ndy / d, depth: r - d, cx, cy };
 }
 
-function makeBumper(x, y, r) {
-  const { Bodies } = getMatter();
-  return Bodies.circle(x, y, r, {
-    isStatic: true,
-    restitution: 1.1,
-    friction: 0.02,
-    label: 'bumper',
-  });
+function circleCircle(px, py, r, cx, cy, cr) {
+  const dx = px - cx, dy = py - cy;
+  const d2 = dx * dx + dy * dy;
+  const total = r + cr;
+  if (d2 > total * total) return null;
+  const d = Math.sqrt(d2) || 1e-6;
+  return { nx: dx / d, ny: dy / d, depth: total - d };
 }
 
-function makeSling(verts) {
-  const { Bodies } = getMatter();
-  return Bodies.fromVertices(
-    verts.reduce((a, v) => a + v.x, 0) / verts.length,
-    verts.reduce((a, v) => a + v.y, 0) / verts.length,
-    [verts],
-    { isStatic: true, restitution: 1.05, friction: 0.02, label: 'sling' },
-  );
-}
-
-// Flipper: rectangle pinned at one end via a constraint. We drive it with
-// Body.setAngularVelocity directly (classic Matter.js pinball pattern):
-// while the key is held we slam it up to the swing angle at high angular
-// velocity; on release a soft return is applied until it reaches rest.
-const FLIPPER_W = 64;
-const FLIPPER_H = 12;
-// Rest angle is fairly steep (~38 deg below horizontal) so the resting
-// tip-to-tip gap is small (~20-24 px clearance for the 18 px ball),
-// preventing the cheap-drain bug while still allowing real drains on
-// mistimed flips.
-const FLIPPER_REST  = 0.66;          // ~38 deg downward from horizontal
-const FLIPPER_SWING = -0.17;         // ~10 deg above horizontal (left)
-// Note: rightFlipper restAngle/swingAngle are mirrored in makeFlipper().
-// Tuning: at our 1000/120 ms sub-step the flipper rotates by AV rad
-// per sub-step. The swing arc is ~0.83 rad (FLIPPER_REST + |FLIPPER_SWING|),
-// so AV=0.35 gives roughly 2-3 sub-steps of swing — fast enough to feel
-// snappy, slow enough that Matter's contact resolution still sees the
-// flipper face hit the ball rather than tunneling past it.
-const FLIPPER_UP_AV   = 0.35;
-const FLIPPER_DOWN_AV = 0.18;
-
-function makeFlipper(pivotX, pivotY, side) {
-  const { Bodies, Body, Constraint, Composite } = getMatter();
-  const W = FLIPPER_W;
-  const H = FLIPPER_H;
-  const dir = side === 'left' ? 1 : -1;
-  // Pivot is at one short end; the body centre is offset along its long
-  // axis so the long end swings inward toward the centre of the playfield.
-  const cx = pivotX + dir * (W / 2 - H / 2);
-  const cy = pivotY;
-  const body = Bodies.rectangle(cx, cy, W, H, {
-    density: 0.01,            // heavier so it transfers energy to the ball
-    friction: 0.05,
-    frictionAir: 0,
-    restitution: 0.2,
-    label: 'flipper',
-    chamfer: { radius: H / 2 },
-  });
-  const restAngle  = side === 'left' ?  FLIPPER_REST  : -FLIPPER_REST;
-  const swingAngle = side === 'left' ? -FLIPPER_SWING :  FLIPPER_SWING;
-  Body.setAngle(body, restAngle);
-  const pivot = Constraint.create({
-    pointA: { x: pivotX, y: pivotY },
-    bodyB: body,
-    pointB: { x: -dir * (W / 2 - H / 2), y: 0 },
-    length: 0,
-    stiffness: 1,
-    damping: 0.1,
-  });
-  Composite.add(world, [body, pivot]);
-  return { body, side, restAngle, swingAngle, pivot };
-}
-
-// --------------- Build & reset ---------------
-
-// Pivot positions for the two flippers. With FLIPPER_W=64 and H=12, the
-// reachable tip-to-pivot distance along the long axis is ~58px. At rest
-// each flipper is angled down at FLIPPER_REST (~38 deg) so the tip ends
-// up roughly cos(38)*58 = ~46px inward and ~35px below the pivot. With
-// pivots at x=100 / x=232 the resting tip-to-tip surface gap is ~40px
-// (= ~22px clearance for the 18px ball) — narrow enough that the ball
-// doesn't auto-drain but a real bad shot can still drain.
-const LEFT_PIVOT_X  = 100;
-const RIGHT_PIVOT_X = PF_W - PLUNGER_LANE_W - 100;
-const FLIPPER_Y     = PF_H - 70;
-
-function buildWorld() {
-  const { Engine, Bodies, Composite, Events } = getMatter();
-  engine = Engine.create({
-    gravity: { x: 0, y: 1, scale: 0.0018 }, // pinball wants weighty fall
-    enableSleeping: false,
-  });
-  world = engine.world;
-
-  // Outer playfield walls. Sit just outside the canvas so the wall edge
-  // aligns with the canvas edge.
-  const off = WALL_T / 2;
-  Composite.add(world, [
-    makeWall(PF_W / 2, -off, PF_W + WALL_T * 2, WALL_T),                 // top
-    makeWall(-off, PF_H / 2, WALL_T, PF_H + WALL_T * 2),                 // left
-    makeWall(PF_W + off, PF_H / 2, WALL_T, PF_H + WALL_T * 2),           // right
-  ]);
-
-  // Side tapers feeding the ball toward the flippers. Each is angled
-  // inward so a ball rolling down the side gets nudged toward the
-  // outer edge of its flipper.
-  Composite.add(world, [
-    // Left inner taper.
-    Bodies.rectangle(6, 470, 14, 220, {
-      isStatic: true, angle: -0.18, label: 'wall', restitution: 0.2,
-    }),
-    // Right inner taper - stops before the plunger lane.
-    Bodies.rectangle(PF_W - PLUNGER_LANE_W - 6, 470, 14, 220, {
-      isStatic: true, angle: 0.18, label: 'wall', restitution: 0.2,
-    }),
-  ]);
-
-  // Plunger lane divider. The top end is shortened so the ball can pop
-  // over into the playfield at the top of its plunger arc.
-  const laneDividerH = PF_H - 100;
-  Composite.add(world, [
-    Bodies.rectangle(
-      PF_W - PLUNGER_LANE_W,
-      PF_H - laneDividerH / 2,
-      4,
-      laneDividerH,
-      { isStatic: true, label: 'wall', restitution: 0.2 },
-    ),
-  ]);
-
-  // Top funnel guide. Tilted so a ball coming up the plunger lane is
-  // deflected leftward into the playfield. Long enough that its right
-  // end overlaps the plunger-lane divider top, so there's no dead
-  // corner between guide and right wall where the ball could wedge.
-  Composite.add(world, [
-    Bodies.rectangle(PF_W - 90, 70, 180, 8, {
-      isStatic: true, angle: 0.38, label: 'wall', restitution: 0.5,
-    }),
-  ]);
-
-  // One-way gate cosmetic body at top of plunger lane. We keep it as a
-  // sensor so it never traps the ball; the geometry alone funnels the
-  // ball out of the lane.
-  const gate = Bodies.rectangle(
-    PF_W - PLUNGER_LANE_W - 2,
-    PF_H - laneDividerH,
-    20,
-    6,
-    { isStatic: true, isSensor: true, label: 'gate', angle: -0.3 },
-  );
-  Composite.add(world, gate);
-  state.gate = gate;
-
-  // Bumpers.
-  state.bumpers = [
-    { body: makeBumper(110, 200, 18), flashUntil: 0 },
-    { body: makeBumper(200, 150, 18), flashUntil: 0 },
-    { body: makeBumper(155, 270, 18), flashUntil: 0 },
-  ];
-  Composite.add(world, state.bumpers.map(b => b.body));
-
-  // Slingshots: triangles above the flippers. Their lower edges sit just
-  // above the resting flipper tips and angle inward to funnel the ball
-  // onto the flipper rather than past it into the drain gap.
-  const leftSling = makeSling([
-    { x: 18,  y: 440 },
-    { x: 78,  y: 470 },
-    { x: 22,  y: 540 },
-  ]);
-  const rightSlingX0 = PF_W - PLUNGER_LANE_W - 18;
-  const rightSling = makeSling([
-    { x: rightSlingX0,       y: 440 },
-    { x: rightSlingX0 - 60,  y: 470 },
-    { x: rightSlingX0 - 4,   y: 540 },
-  ]);
-  state.slings = [
-    { body: leftSling,  flashUntil: 0 },
-    { body: rightSling, flashUntil: 0 },
-  ];
-  Composite.add(world, [leftSling, rightSling]);
-
-  // Flippers.
-  state.leftFlipper  = makeFlipper(LEFT_PIVOT_X,  FLIPPER_Y, 'left');
-  state.rightFlipper = makeFlipper(RIGHT_PIVOT_X, FLIPPER_Y, 'right');
-
-  // Collision -> score + flash.
-  Events.on(engine, 'collisionStart', (evt) => {
-    for (const pair of evt.pairs) {
-      const a = pair.bodyA, b = pair.bodyB;
-      const ballBody = state.ballBody;
-      if (!ballBody) continue;
-      let other = null;
-      if (a === ballBody) other = b;
-      else if (b === ballBody) other = a;
-      if (!other) continue;
-
-      if (other.label === 'bumper') {
-        const entry = state.bumpers.find(x => x.body === other);
-        if (entry) entry.flashUntil = performance.now() + 140;
-        addScore(100);
-      } else if (other.label === 'sling') {
-        const entry = state.slings.find(x => x.body === other);
-        if (entry) entry.flashUntil = performance.now() + 140;
-        addScore(50);
-      }
-    }
-  });
-
-  spawnBall();
-}
-
-function spawnBall() {
-  const { Bodies, Body, Composite } = getMatter();
-  if (state.ballBody) {
-    Composite.remove(world, state.ballBody);
-    state.ballBody = null;
-  }
-  const body = Bodies.circle(
-    PLUNGER_LANE_X,
-    PF_H - 30,
-    BALL_R,
-    {
-      density: 0.0025,
-      friction: 0.005,
-      frictionAir: 0.005,
-      restitution: 0.55,
-      label: 'ball',
-      slop: 0.02,
-    },
-  );
-  Body.setVelocity(body, { x: 0, y: 0 });
-  Composite.add(world, body);
-  state.ballBody = body;
-  state.phase = 'plunger';
-  state.stuckMs = 0;
-}
-
-function tearDownWorld() {
-  const M = window.Matter;
-  if (M && engine) {
-    M.World.clear(engine.world, false);
-    M.Engine.clear(engine);
-  }
-  engine = null;
-  world = null;
-  state.ballBody = null;
-  state.bumpers = [];
-  state.slings = [];
-  state.leftFlipper = null;
-  state.rightFlipper = null;
-  state.gate = null;
-}
-
-// --------------- Game flow ---------------
-
-function addScore(n) {
-  state.score += n;
-  if (scoreEl) scoreEl.textContent = String(state.score);
-}
-
-function updateBallCounter() {
-  if (ballsEl) ballsEl.textContent = `${state.ball} / ${state.ballsTotal}`;
-}
-
-function startNewGame() {
-  state.score = 0;
-  state.ball = 1;
-  state.phase = 'ready';
-  state.plungerHoldT = 0;
-  if (scoreEl) scoreEl.textContent = '0';
-  updateBallCounter();
-  hideOverlay();
-  if (engine) tearDownWorld();
-  buildWorld();
-}
-
-function loseBall() {
-  if (state.ball >= state.ballsTotal) {
-    state.phase = 'gameover';
-    showOverlay('GAME OVER', 'Click to play again');
-    return;
-  }
-  state.ball++;
-  updateBallCounter();
-  spawnBall();
-}
-
-function showOverlay(title, sub) {
-  if (!overlayEl) return;
-  const t = document.createElement('div');
-  t.className = 'pinball-overlay-title';
-  t.textContent = title;
-  const children = [t];
-  if (sub) {
-    const s = document.createElement('div');
-    s.className = 'pinball-overlay-sub';
-    s.textContent = sub;
-    children.push(s);
-  }
-  overlayEl.replaceChildren(...children);
-  overlayEl.classList.add('is-visible');
-}
-
-function hideOverlay() {
-  if (!overlayEl) return;
-  overlayEl.classList.remove('is-visible');
-}
-
-// --------------- Per-frame ---------------
-
-const FIXED_STEP_MS = 1000 / 120;
-const MAX_BALL_SPEED = 22;          // px/tick — prevents tunneling
-const STUCK_THRESHOLD_MS = 3000;    // ms below speed threshold => nudge
-const STUCK_SPEED = 0.5;            // px/tick
-
-function step(dtMs) {
-  const M = getMatter();
-  const { Body } = M;
-
-  // Drive flippers directly via angular velocity. On press, slam upward
-  // at high AV; on release, return toward rest at a calmer AV. We clamp
-  // at the target angle each tick so the flipper can't punch through.
-  driveFlipper(state.leftFlipper,  state.leftActive);
-  driveFlipper(state.rightFlipper, state.rightActive);
-
-  // Plunger phase: keep the ball pinned at the bottom of the plunger
-  // lane until the player releases space. This means an idle "ball
-  // sitting in the plunger" never drains on its own, and the launch
-  // impulse always starts from the same predictable position.
-  if (state.phase === 'plunger' && state.ballBody) {
-    if (state.spacePressed) {
-      state.plungerHoldT = Math.min(1500, state.plungerHoldT + dtMs);
-    }
-    Body.setVelocity(state.ballBody, { x: 0, y: 0 });
-    Body.setPosition(state.ballBody, {
-      x: PLUNGER_LANE_X,
-      y: PF_H - 30,
-    });
-  }
-
-  M.Engine.update(engine, dtMs);
-
-  // Clamp ball speed after the physics step so a hot bumper/sling combo
-  // can't tunnel a ball through a wall or flipper.
-  if (state.ballBody) {
-    const v = state.ballBody.velocity;
-    const sp = Math.hypot(v.x, v.y);
-    if (sp > MAX_BALL_SPEED) {
-      const k = MAX_BALL_SPEED / sp;
-      Body.setVelocity(state.ballBody, { x: v.x * k, y: v.y * k });
-    }
-  }
-
-  // Drain detection.
-  if (state.ballBody && state.phase !== 'gameover') {
-    if (state.ballBody.position.y > PF_H + 40) {
-      loseBall();
-      return;
-    }
-  }
-
-  // Stuck-ball detection: if the ball sits below threshold speed during
-  // play for STUCK_THRESHOLD_MS, give it a nudge so it can't dead-rest.
-  if (state.ballBody && state.phase === 'play') {
-    const v = state.ballBody.velocity;
-    const sp = Math.hypot(v.x, v.y);
-    if (sp < STUCK_SPEED) {
-      state.stuckMs += dtMs;
-      if (state.stuckMs > STUCK_THRESHOLD_MS) {
-        // Small upward+sideways kick. Direction biased away from
-        // whichever side wall the ball is closest to.
-        const nudgeX = state.ballBody.position.x < PF_W / 2 ? 2 : -2;
-        Body.setVelocity(state.ballBody, { x: nudgeX, y: -6 });
-        state.stuckMs = 0;
-      }
-    } else {
-      state.stuckMs = 0;
-    }
-  }
-}
-
-function driveFlipper(flipper, active) {
-  if (!flipper) return;
-  const { Body } = getMatter();
-  const body = flipper.body;
-  if (active) {
-    // Going from rest -> swing. "Up" depends on the side because the
-    // swing angle for a left flipper is more negative than its rest.
-    const dir = flipper.swingAngle < flipper.restAngle ? -1 : 1;
-    // Clamp once we hit the swing angle so we don't overshoot/jitter.
-    const past =
-      (dir < 0 && body.angle <= flipper.swingAngle) ||
-      (dir > 0 && body.angle >= flipper.swingAngle);
-    if (past) {
-      Body.setAngularVelocity(body, 0);
-      Body.setAngle(body, flipper.swingAngle);
-    } else {
-      Body.setAngularVelocity(body, dir * FLIPPER_UP_AV);
-    }
-  } else {
-    // Return to rest.
-    const dir = flipper.restAngle < body.angle ? -1 : 1;
-    const past =
-      (dir < 0 && body.angle <= flipper.restAngle) ||
-      (dir > 0 && body.angle >= flipper.restAngle);
-    if (past) {
-      Body.setAngularVelocity(body, 0);
-      Body.setAngle(body, flipper.restAngle);
-    } else {
-      Body.setAngularVelocity(body, dir * FLIPPER_DOWN_AV);
-    }
-  }
-}
-
-// --------------- Render ---------------
-
-function colorVar(name, alpha = 1) {
-  const v = getComputedStyle(win).getPropertyValue(name).trim();
-  if (!v) return `rgba(60,60,60,${alpha})`;
-  return `rgb(${v} / ${alpha})`;
-}
-
-function render() {
-  if (!ctx) return;
-  const accent = colorVar('--c-accent', 1);
-  const accentSoft = colorVar('--c-accent', 0.5);
-  const fg = colorVar('--c-fg', 0.9);
-  const fgSoft = colorVar('--c-fg', 0.4);
-
-  ctx.clearRect(0, 0, PF_W, PF_H);
-
-  // Plunger lane visual. The divider line only runs over the physical
-  // wall body (y=100 down to the bottom).
-  ctx.fillStyle = colorVar('--c-accent', 0.06);
-  ctx.fillRect(PF_W - PLUNGER_LANE_W, 0, PLUNGER_LANE_W, PF_H);
-  ctx.strokeStyle = colorVar('--c-accent', 0.4);
-  ctx.beginPath();
-  ctx.moveTo(PF_W - PLUNGER_LANE_W, 100);
-  ctx.lineTo(PF_W - PLUNGER_LANE_W, PF_H);
-  ctx.stroke();
-
-  // Plunger charge indicator at bottom of lane.
-  const plungerFill = state.spacePressed
-    ? Math.min(1, state.plungerHoldT / 600)
-    : 0;
-  const lx = PF_W - PLUNGER_LANE_W + 4;
-  const lw = PLUNGER_LANE_W - 8;
-  const lh = 60;
-  const ly = PF_H - lh - 8;
-  ctx.strokeStyle = accentSoft;
-  ctx.strokeRect(lx + 0.5, ly + 0.5, lw, lh);
-  if (plungerFill > 0) {
-    ctx.fillStyle = accent;
-    const fh = lh * plungerFill;
-    ctx.fillRect(lx, ly + (lh - fh), lw, fh);
-  }
-
-  // Draw bodies. Walk allBodies and pick rendering by label.
-  const { Composite } = getMatter();
-  const bodies = Composite.allBodies(world);
-  const now = performance.now();
-  for (const body of bodies) {
-    drawBody(body, now, { accent, fg, fgSoft });
-  }
-
-  // Title strip.
-  ctx.fillStyle = colorVar('--c-fg', 0.5);
-  ctx.font = '14px "VT323", monospace';
-  ctx.textAlign = 'left';
-  ctx.fillText('SPACE  CADET', 14, 22);
-
-  if (state.phase === 'ready') {
-    ctx.fillStyle = colorVar('--c-fg', 0.85);
-    ctx.font = '22px "VT323", monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('Hold SPACE to launch', PF_W / 2, PF_H / 2);
-  } else if (state.phase === 'plunger') {
-    ctx.fillStyle = colorVar('--c-fg', 0.55);
-    ctx.font = '14px "VT323", monospace';
-    ctx.textAlign = 'right';
-    ctx.fillText('SPACE', PF_W - 6, PF_H - 78);
-  }
-}
-
-function drawBody(body, now, palette) {
-  if (body.label === 'ball') {
-    ctx.fillStyle = palette.fg;
-    ctx.beginPath();
-    ctx.arc(body.position.x, body.position.y, BALL_R, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.5)';
-    ctx.beginPath();
-    ctx.arc(body.position.x - 3, body.position.y - 3, BALL_R / 3, 0, Math.PI * 2);
-    ctx.fill();
-    return;
-  }
-  if (body.label === 'gate') return;
-
-  if (body.label === 'bumper') {
-    const entry = state.bumpers.find(x => x.body === body);
-    const flash = entry && now < entry.flashUntil;
-    const r = body.circleRadius || 18;
-    ctx.fillStyle = flash ? palette.accent : colorVar('--c-accent', 0.45);
-    ctx.beginPath();
-    ctx.arc(body.position.x, body.position.y, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = palette.accent;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(body.position.x, body.position.y, r - 1, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.lineWidth = 1;
-    ctx.fillStyle = palette.fg;
-    ctx.beginPath();
-    ctx.arc(body.position.x, body.position.y, r / 3, 0, Math.PI * 2);
-    ctx.fill();
-    return;
-  }
-
-  if (body.label === 'sling') {
-    const entry = state.slings.find(x => x.body === body);
-    const flash = entry && now < entry.flashUntil;
-    drawPolyBody(body, flash ? palette.accent : colorVar('--c-accent', 0.4), palette.accent);
-    return;
-  }
-
-  if (body.label === 'flipper') {
-    drawPolyBody(body, palette.accent, palette.accent);
-    return;
-  }
-
-  if (body.label === 'wall') {
-    drawPolyBody(body, colorVar('--c-fg', 0.18), colorVar('--c-fg', 0.4));
-    return;
-  }
-
-  drawPolyBody(body, palette.fgSoft, palette.fgSoft);
-}
-
-function drawPolyBody(body, fill, stroke) {
-  // Compound bodies (fromVertices) have parts[0] as the union; sub-parts
-  // start at parts[1]. Draw each sub.
-  const parts = body.parts.length > 1 ? body.parts.slice(1) : body.parts;
-  ctx.fillStyle = fill;
-  ctx.strokeStyle = stroke;
-  for (const p of parts) {
-    const v = p.vertices;
-    if (!v || v.length === 0) continue;
-    ctx.beginPath();
-    ctx.moveTo(v[0].x, v[0].y);
-    for (let i = 1; i < v.length; i++) ctx.lineTo(v[i].x, v[i].y);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-  }
-}
-
-// --------------- Loop ---------------
-
-function loop(now) {
-  if (destroyed) return;
-  rafId = requestAnimationFrame(loop);
-  if (!isVisible()) {
-    lastT = now;
-    return;
-  }
-  const dtMs = Math.min(50, now - lastT);
-  lastT = now;
-  // Sub-step the physics so high-speed bumper hits don't tunnel.
-  let remaining = dtMs;
-  while (remaining > 0) {
-    const slice = Math.min(remaining, FIXED_STEP_MS);
-    step(slice);
-    remaining -= slice;
-  }
-  render();
-}
-
-// --------------- Input ---------------
-
-function onKeyDown(e) {
-  if (isTextInput(e)) return false;
-  if (e.metaKey || e.ctrlKey || e.altKey) return false;
-
-  if (e.key === 'ArrowLeft')  { state.leftActive = true; return true; }
-  if (e.key === 'ArrowRight') { state.rightActive = true; return true; }
-  if (e.key === ' ') {
-    state.spacePressed = true;
-    if (state.phase === 'ready') state.phase = 'plunger';
+// Resolve a ball-vs-static collision: push the ball out along the
+// contact normal and reflect the inward velocity component with the
+// given restitution. Returns true if a reflection actually happened.
+function resolve(hit, restitution) {
+  state.bx += hit.nx * (hit.depth + 0.01);
+  state.by += hit.ny * (hit.depth + 0.01);
+  const vDotN = state.vx * hit.nx + state.vy * hit.ny;
+  if (vDotN < 0) {
+    const k = (1 + restitution);
+    state.vx -= k * vDotN * hit.nx;
+    state.vy -= k * vDotN * hit.ny;
     return true;
   }
   return false;
 }
 
-// cb-window's setKeyHandler only fires keydown, but flipper-release and
-// plunger-release need keyup. Attach a sibling keyup at document level,
-// gated on this window being open.
-function onDocumentKeyUp(e) {
-  if (!win || win.classList.contains('minimized')) return;
-  if (e.key === 'ArrowLeft')  { state.leftActive = false; }
-  else if (e.key === 'ArrowRight') { state.rightActive = false; }
-  else if (e.key === ' ') {
-    if (state.spacePressed && state.phase === 'plunger' && state.ballBody) {
-      releasePlunger();
-    }
-    state.spacePressed = false;
+// Flipper-tip world coordinate given pivot, current angle, and which
+// side. Left flipper's tip extends toward +x when angle is 0; right
+// flipper's tip extends toward -x.
+function flipperTip(pivot, angle, leftSide) {
+  const dx = (leftSide ? 1 : -1) * Math.cos(angle) * FLIPPER_LEN;
+  const dy = Math.sin(angle) * FLIPPER_LEN;
+  return { x: pivot.x + dx, y: pivot.y + dy };
+}
+
+// Collide ball vs flipper. The flipper is treated as a thick line
+// segment (capsule), so we widen the collision radius by half the
+// flipper thickness. If `active` and we're swinging up, we also apply
+// a directional impulse scaled by contact distance from pivot.
+function collideFlipper(pivot, angle, leftSide, active) {
+  const tip = flipperTip(pivot, angle, leftSide);
+  const hit = circleSegment(
+    state.bx, state.by, BALL_R + FLIPPER_THICKNESS / 2,
+    pivot.x, pivot.y, tip.x, tip.y,
+  );
+  if (!hit) return false;
+  const restitution = active ? 0.50 : FLIPPER_REST_R;
+  const hitOcc = resolve(hit, restitution);
+  if (active && hitOcc) {
+    // Distance from pivot to contact point (along the flipper)
+    const dx = hit.cx - pivot.x, dy = hit.cy - pivot.y;
+    const d = Math.hypot(dx, dy);
+    const t = Math.min(1, d / FLIPPER_LEN);
+    const kick = FLIPPER_KICK_BASE + FLIPPER_KICK_TIP * t;
+    // Push the ball upward and slightly toward center
+    state.vy -= kick;
+    state.vx += (leftSide ? 1 : -1) * kick * 0.25;
+  }
+  return true;
+}
+
+// ── Game flow ──────────────────────────────────────────────────────
+
+function startNewGame() {
+  state.score = 0;
+  state.ball = 1;
+  setOverlay(null);
+  spawnBall();
+  updateScore();
+}
+
+function spawnBall() {
+  state.bx = PLUNGER_LANE_X + PLUNGER_LANE_W / 2;
+  state.by = PF_H - 30;
+  state.vx = 0;
+  state.vy = 0;
+  state.phase = 'plunger';
+  state.charge = 0;
+  state.chargeT = 0;
+  state.stuckMs = 0;
+}
+
+function loseBall() {
+  if (state.ball >= state.ballsTotal) {
+    state.phase = 'gameover';
+    setOverlay(`<div class="pinball-overlay-title">GAME OVER</div><div class="pinball-overlay-sub">Click to play again</div>`);
+    return;
+  }
+  state.ball++;
+  updateScore();
+  spawnBall();
+}
+
+function addScore(n) { state.score += n; updateScore(); }
+
+function flashAt(x, y, r) {
+  state.flashes.push({ x, y, r, until: performance.now() + 140 });
+}
+
+function setOverlay(html) {
+  if (!overlayEl) return;
+  if (!html) {
+    overlayEl.classList.remove('is-visible');
+    overlayEl.innerHTML = '';
+  } else {
+    overlayEl.innerHTML = html;
+    overlayEl.classList.add('is-visible');
   }
 }
 
-function releasePlunger() {
-  if (!state.ballBody) return;
-  const { Body } = getMatter();
-  // Charge ramps 0->1 over ~600ms. Even a tap gets a kick (the
-  // baseline) so the launch never feels like a no-op. The peak stays
-  // at -MAX_BALL_SPEED so it can't tunnel through the funnel guide.
-  const power = Math.min(1, state.plungerHoldT / 600);
-  const minV = 8;
-  const launchV = -(minV + (MAX_BALL_SPEED - minV) * power);
-  Body.setVelocity(state.ballBody, { x: 0, y: launchV });
-  state.plungerHoldT = 0;
-  state.phase = 'play';
-  state.stuckMs = 0;
+function updateScore() {
+  if (scoreEl) scoreEl.textContent = String(state.score);
+  if (ballsEl) ballsEl.textContent = `${state.ball} / ${state.ballsTotal}`;
+}
+
+// ── Physics step ───────────────────────────────────────────────────
+
+function step(dtMs) {
+  // Cap dt so a long tab-pause doesn't catapult the ball.
+  if (dtMs > 50) dtMs = 50;
+
+  // Animate flipper angles toward target.
+  tweenFlipper('left',  state.leftActive,  dtMs);
+  tweenFlipper('right', state.rightActive, dtMs);
+
+  if (state.phase === 'gameover') return;
+
+  // Plunger phase: ball is pinned in the lane. Charging shifts the
+  // visual position down a bit so the user sees the "compress".
+  if (state.phase === 'plunger') {
+    if (state.spaceHeld) {
+      state.chargeT = Math.min(PLUNGER_CHARGE_MS, state.chargeT + dtMs);
+      state.charge = state.chargeT / PLUNGER_CHARGE_MS;
+    }
+    state.bx = PLUNGER_LANE_X + PLUNGER_LANE_W / 2;
+    state.by = PF_H - 30 + state.charge * 8;
+    return;
+  }
+
+  // Play phase: sub-stepped integration + collision resolution.
+  const sub = SUB_STEPS;
+  for (let s = 0; s < sub; s++) {
+    state.vy += GRAVITY / sub;
+    state.vx *= AIR_DRAG;
+    state.vy *= AIR_DRAG;
+
+    // Clamp speed before integrating so we never travel more than ~2px
+    // per sub-step at MAX_BALL_SPEED. (14/6 ≈ 2.3px.)
+    const sp = Math.hypot(state.vx, state.vy);
+    if (sp > MAX_BALL_SPEED) {
+      const k = MAX_BALL_SPEED / sp;
+      state.vx *= k;
+      state.vy *= k;
+    }
+
+    // Velocity is in px/frame; advance by v/sub each sub-step so the
+    // total per-frame motion stays right at any sub-step count.
+    state.bx += state.vx / sub;
+    state.by += state.vy / sub;
+
+    // Static walls
+    for (const w of walls) {
+      const hit = circleSegment(state.bx, state.by, BALL_R, w.ax, w.ay, w.bx, w.by);
+      if (hit) resolve(hit, WALL_R);
+    }
+
+    // Bumpers (score + flash on hit; only count once per sub-step)
+    for (const b of bumpers) {
+      const hit = circleCircle(state.bx, state.by, BALL_R, b.x, b.y, b.r);
+      if (hit) {
+        const reflected = resolve(hit, BUMPER_R);
+        if (reflected) {
+          addScore(100);
+          flashAt(b.x, b.y, b.r);
+        }
+      }
+    }
+
+    // Slingshots
+    for (const s2 of slings) {
+      const hit = circleSegment(state.bx, state.by, BALL_R, s2.ax, s2.ay, s2.bx, s2.by);
+      if (hit) {
+        const reflected = resolve(hit, SLING_R);
+        if (reflected) {
+          addScore(25);
+          flashAt(hit.cx, hit.cy, 6);
+        }
+      }
+    }
+
+    // Flippers (active state captured per sub-step from key state)
+    collideFlipper(LEFT_PIVOT,  state.leftAngle,  true,  state.leftActive);
+    collideFlipper(RIGHT_PIVOT, state.rightAngle, false, state.rightActive);
+  }
+
+  // Drain
+  if (state.by > PF_H + 40) {
+    loseBall();
+    return;
+  }
+
+  // Stuck-ball nudge
+  if (Math.abs(state.vx) < 0.4 && Math.abs(state.vy) < 0.4) {
+    state.stuckMs += dtMs;
+    if (state.stuckMs > 2500) {
+      state.vx = state.bx < PF_W / 2 ? 2.5 : -2.5;
+      state.vy = -5;
+      state.stuckMs = 0;
+    }
+  } else {
+    state.stuckMs = 0;
+  }
+}
+
+function tweenFlipper(side, active, dtMs) {
+  const key = side === 'left' ? 'leftAngle' : 'rightAngle';
+  const target = active ? FLIPPER_UP_ANGLE : FLIPPER_REST;
+  const speed = active ? FLIPPER_UP_SPEED : FLIPPER_DOWN_SPEED;
+  const cur = state[key];
+  const diff = target - cur;
+  const step = speed * (dtMs / 16.6667);
+  if (Math.abs(diff) < step) {
+    state[key] = target;
+  } else {
+    state[key] = cur + Math.sign(diff) * step;
+  }
+}
+
+// ── Render ─────────────────────────────────────────────────────────
+
+function readPalette() {
+  if (!win) return null;
+  const cs = getComputedStyle(win);
+  const accent = cs.getPropertyValue('--c-accent').trim() || '180 180 200';
+  const fg     = cs.getPropertyValue('--c-fg').trim()     || '230 230 230';
+  return {
+    accent: `rgb(${accent})`,
+    accentDim: `rgb(${accent} / 0.35)`,
+    accentSoft: `rgb(${accent} / 0.18)`,
+    fg: `rgb(${fg})`,
+    fgDim: `rgb(${fg} / 0.55)`,
+    fgSoft: `rgb(${fg} / 0.25)`,
+  };
+}
+
+function render() {
+  if (!ctx) return;
+  if (!palette) palette = readPalette();
+  const p = palette;
+
+  ctx.clearRect(0, 0, PF_W, PF_H);
+
+  // Plunger-lane background tint
+  ctx.fillStyle = p.accentSoft;
+  ctx.fillRect(PLUNGER_LANE_X, 0, PLUNGER_LANE_W, PF_H);
+
+  // Walls
+  ctx.strokeStyle = p.accent;
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  for (const w of walls) {
+    ctx.beginPath();
+    ctx.moveTo(w.ax, w.ay);
+    ctx.lineTo(w.bx, w.by);
+    ctx.stroke();
+  }
+
+  // Slings
+  ctx.strokeStyle = p.fg;
+  ctx.lineWidth = 6;
+  for (const s of slings) {
+    ctx.beginPath();
+    ctx.moveTo(s.ax, s.ay);
+    ctx.lineTo(s.bx, s.by);
+    ctx.stroke();
+  }
+
+  // Bumpers
+  for (const b of bumpers) {
+    ctx.fillStyle = p.accentSoft;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = p.accent;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  // Flash rings (transient)
+  const now = performance.now();
+  state.flashes = state.flashes.filter(f => f.until > now);
+  for (const f of state.flashes) {
+    const t = (f.until - now) / 140;
+    ctx.strokeStyle = p.fg;
+    ctx.lineWidth = 2;
+    ctx.globalAlpha = t;
+    ctx.beginPath();
+    ctx.arc(f.x, f.y, f.r + (1 - t) * 10, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  // Flippers
+  drawFlipper(LEFT_PIVOT,  state.leftAngle,  true);
+  drawFlipper(RIGHT_PIVOT, state.rightAngle, false);
+
+  // Ball
+  ctx.fillStyle = p.fg;
+  ctx.beginPath();
+  ctx.arc(state.bx, state.by, BALL_R, 0, Math.PI * 2);
+  ctx.fill();
+  // Ball highlight
+  ctx.fillStyle = p.accentSoft;
+  ctx.beginPath();
+  ctx.arc(state.bx - 2, state.by - 2, BALL_R * 0.45, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Plunger indicator
+  if (state.phase === 'plunger') {
+    const x = PLUNGER_LANE_X + PLUNGER_LANE_W / 2;
+    ctx.strokeStyle = p.fgDim;
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(x, PF_H - 6);
+    ctx.lineTo(x, PF_H - 6 - 30 * (1 - state.charge));
+    ctx.stroke();
+  }
+}
+
+function drawFlipper(pivot, angle, leftSide) {
+  const tip = flipperTip(pivot, angle, leftSide);
+  ctx.strokeStyle = palette.fg;
+  ctx.lineWidth = FLIPPER_THICKNESS;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(pivot.x, pivot.y);
+  ctx.lineTo(tip.x, tip.y);
+  ctx.stroke();
+  // Pivot dot
+  ctx.fillStyle = palette.accent;
+  ctx.beginPath();
+  ctx.arc(pivot.x, pivot.y, 3, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+// ── Input ──────────────────────────────────────────────────────────
+
+function onKeyDown(e) {
+  if (isTextInput(e)) return false;
+  if (e.metaKey || e.ctrlKey || e.altKey) return false;
+  const k = e.key;
+  if (k === 'ArrowLeft')  { state.leftActive  = true; return true; }
+  if (k === 'ArrowRight') { state.rightActive = true; return true; }
+  if (k === ' ' || k === 'Spacebar') {
+    if (state.phase === 'gameover') {
+      startNewGame();
+      return true;
+    }
+    state.spaceHeld = true;
+    return true;
+  }
+  return false;
+}
+
+function onDocumentKeyUp(e) {
+  if (!win || win.classList.contains('minimized')) return;
+  const k = e.key;
+  if (k === 'ArrowLeft')  state.leftActive  = false;
+  if (k === 'ArrowRight') state.rightActive = false;
+  if (k === ' ' || k === 'Spacebar') {
+    state.spaceHeld = false;
+    if (state.phase === 'plunger') {
+      const power = state.charge;
+      const v = PLUNGER_MIN_V + (PLUNGER_MAX_V - PLUNGER_MIN_V) * power;
+      state.vy = -v;
+      state.vx = 0;
+      state.phase = 'play';
+      state.charge = 0;
+      state.chargeT = 0;
+    }
+  }
 }
 
 function onOverlayClick() {
   if (state.phase === 'gameover') startNewGame();
 }
 
-// --------------- Window plumbing ---------------
+// ── Lifecycle ──────────────────────────────────────────────────────
 
 function findWin() { return document.querySelector(`cb-window[title="${TITLE}"]`); }
 
 export function isVisible() {
   const w = win || findWin();
-  return !!(w && !w.classList.contains('minimized'));
+  return !!(w && !w.classList.contains('minimized') && !w.dataset.closed);
 }
 
 function ensureMounted() {
-  if (!mountPromise) mountPromise = mountWindow();
+  if (!mountPromise) mountPromise = init();
   return mountPromise;
-}
-
-async function mountWindow() {
-  win = await mountApp({
-    app: 'pinball',
-    title: TITLE,
-    minimized: true,
-    noResize: true,
-    noMaximize: true,
-    minWidth: 360,
-    minHeight: 640,
-    body: () => loadTemplate('js/apps/pinball/template.html', 'tpl-pinball'),
-  });
-
-  canvas    = win.querySelector('#pinball-canvas');
-  ctx       = canvas.getContext('2d');
-  overlayEl = win.querySelector('#pinball-overlay');
-  scoreEl   = win.querySelector('#pinball-score');
-  ballsEl   = win.querySelector('#pinball-balls');
-
-  overlayEl.addEventListener('click', onOverlayClick);
-  win.setKeyHandler(onKeyDown);
-
-  return win;
 }
 
 export async function show() {
   await ensureMounted();
   showWindowGroup(win);
-  if (!engine) {
+  if (state.phase === 'ready' || state.phase === 'gameover') {
     startNewGame();
   }
   if (rafId === null) {
-    destroyed = false;
     document.addEventListener('keyup', onDocumentKeyUp, true);
-    if (!visibilityObserver) {
-      visibilityObserver = new MutationObserver(() => {
-        // Reset lastT when the minimized state flips so we don't burn a
-        // huge dt on the next visible frame.
-        lastT = performance.now();
-      });
-      visibilityObserver.observe(win, { attributes: true, attributeFilter: ['class'] });
-    }
     lastT = performance.now();
     rafId = requestAnimationFrame(loop);
   }
@@ -790,20 +568,51 @@ export function hide() {
 }
 
 // Side-effect teardown. The cb-window stays in DOM (hideWindowGroup
-// just toggles data-closed) so we keep `win`, `mountPromise`, and
-// the cached element refs — show() restarts the raf loop and
-// rebuilds the world from those existing DOM nodes.
+// just toggles data-closed) so we keep `win` and `mountPromise` — on
+// next show() we restart the raf loop and the existing playfield.
 export function quit() {
-  destroyed = true;
   if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
   document.removeEventListener('keyup', onDocumentKeyUp, true);
-  if (visibilityObserver) { visibilityObserver.disconnect(); visibilityObserver = null; }
-  tearDownWorld();
   state.leftActive = false;
   state.rightActive = false;
-  state.spacePressed = false;
-  state.plungerHoldT = 0;
+  state.spaceHeld = false;
   state.phase = 'ready';
-  state.score = 0;
-  state.ball = 1;
+}
+
+function loop(now) {
+  rafId = requestAnimationFrame(loop);
+  if (!win || win.classList.contains('minimized')) {
+    lastT = now;
+    return;
+  }
+  const dt = now - lastT;
+  lastT = now;
+  step(dt);
+  render();
+}
+
+async function init() {
+  win = await mountApp({
+    app: 'pinball',
+    title: TITLE,
+    minimized: true,
+    noResize: true,
+    noMaximize: true,
+    minWidth: PF_W,
+    minHeight: PF_H + 60,
+    body: () => loadTemplate('js/apps/pinball/template.html', 'tpl-pinball'),
+  });
+
+  canvas    = win.querySelector('#pinball-canvas');
+  ctx       = canvas.getContext('2d');
+  scoreEl   = win.querySelector('#pinball-score');
+  ballsEl   = win.querySelector('#pinball-balls');
+  overlayEl = win.querySelector('#pinball-overlay');
+
+  overlayEl.addEventListener('click', onOverlayClick);
+  win.setKeyHandler(onKeyDown);
+
+  buildPlayfield();
+  palette = readPalette();
+  return win;
 }

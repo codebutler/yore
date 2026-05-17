@@ -65,6 +65,19 @@ export function dripHitbox(h) {
   return { x: h.x - 1, y: h._dropY, w: 3, h: 4 };
 }
 
+// Wind-up clock: { kind:'clock', x, y, minX, maxX, dir:-1|+1 }. Walks
+// along the floor at 1 px/frame between x-limits, bouncing off them.
+// The body is always lethal — most dangerous hazard since it moves into
+// the player's path actively.
+export function tickClock(h /*, now*/) {
+  h.x += h.dir;
+  if (h.x <= h.minX) { h.x = h.minX; h.dir = +1; }
+  else if (h.x >= h.maxX) { h.x = h.maxX; h.dir = -1; }
+}
+export function clockHitbox(h) {
+  return { x: h.x, y: h.y - 10, w: 12, h: 10 };
+}
+
 // ── Vents ──────────────────────────────────────────────────────────
 
 // Vent: { kind:'vent', x, y, w, strength?, side? } — usually y=floor with

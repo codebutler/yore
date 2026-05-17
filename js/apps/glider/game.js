@@ -11,12 +11,14 @@ import {
   VENT, CANDLE_BODY, CANDLE_FLAME,
   OUTLET, SPARK_TIP,
   DRIP_HEAD, DROPLET, SPLASH,
+  CLOCK,
 } from './sprites.js';
 import {
   ventHitbox, rectsOverlap,
   tickCandle, candleFlameHitbox,
   tickOutlet, outletSparkHitbox, OUTLET_SPARK_LEN,
   tickDrip, dripHitbox,
+  tickClock, clockHitbox,
 } from './entities.js';
 
 // ── Tuning ─────────────────────────────────────────────────────────
@@ -53,6 +55,8 @@ export function createGame() {
       // Ceiling drip near the middle — staggered phase so the next one
       // we add elsewhere won't sync.
       { kind: 'drip',   x: 340, y: CEIL_Y, _phase: 0 },
+      // Wind-up clock walking under the candles.
+      { kind: 'clock',  x: 120, y: FLOOR_Y, minX: 80, maxX: 160, dir: +1 },
     ],
   };
   return {
@@ -136,6 +140,7 @@ function tickRoomHazards(room, now) {
     if      (h.kind === 'candle') tickCandle(h, now);
     else if (h.kind === 'outlet') tickOutlet(h, now);
     else if (h.kind === 'drip')   tickDrip(h, now, FLOOR_Y);
+    else if (h.kind === 'clock')  tickClock(h, now);
   }
 }
 
@@ -150,6 +155,7 @@ function checkHazardCollision(g, pb) {
       const db = dripHitbox(h);
       if (db && rectsOverlap(pb, db)) return true;
     }
+    if (h.kind === 'clock' && rectsOverlap(pb, clockHitbox(h))) return true;
   }
   return false;
 }
@@ -218,6 +224,8 @@ function drawHazard(ctx, h, fg) {
     drawSprite(ctx, CANDLE_BODY, h.x - 2, h.y - 7, fg);
     const flame = CANDLE_FLAME[h._frame || 0];
     drawSprite(ctx, flame, h.x - 2, h.y - 11, fg);
+  } else if (h.kind === 'clock') {
+    drawSprite(ctx, CLOCK, h.x, h.y - 10, fg);
   } else if (h.kind === 'drip') {
     drawSprite(ctx, DRIP_HEAD, h.x - 2, h.y, fg);
     if (h._dropY != null) {

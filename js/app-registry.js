@@ -221,6 +221,7 @@ export const APPS = {
   'invaders-app': { label: 'Invaders', kind: 'app', category: 'game', icon: 'px-alien',   module: () => import('./apps/invaders/app.js') },
   'mines-app':    { label: 'Mines',    kind: 'app', category: 'game', icon: 'px-bomb',    module: () => import('./apps/mines/app.js') },
   'walls-app':    { label: 'Walls',    kind: 'app', category: 'game', icon: 'px-volleyball',  module: () => import('./apps/walls/app.js') },
+  'asteroids-app': { label: 'Asteroids', kind: 'app', category: 'game', icon: 'px-asteroid', module: () => import('./apps/asteroids/app.js') },
 
   // ── Wallpapers (ambient full-screen visual) ──────────────────────────
   matrix:     { label: 'Matrix',     kind: 'wallpaper', icon: 'px-square', module: () => import('./apps/matrix/index.js') },

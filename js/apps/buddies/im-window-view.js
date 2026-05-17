@@ -3,7 +3,7 @@
 // inline text, typing indicator, and per-message formatting toolbar.
 
 import { mountApp } from '../../app-mount.js';
-import { showWindowGroup, hideWindowGroup, requestAttention } from '../../window-actions.js';
+import { showWindowGroup, hideWindowGroup, requestAttention, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
 import { loadTemplate } from '../../template-loader.js';
 import { current as currentIdentity } from '../../identity.js';
 import { getLobbyActions, sign, newMsgId } from './net.js';
@@ -16,6 +16,20 @@ import { identiconSvg } from './identicon.js';
 import { wireComposer } from './composer.js';
 
 const windows = new Map(); // pubkey -> { win, elements, ui state }
+
+// Closing the IM window (× button) means "I'm done with this conversation
+// for now" — drop our state + DOM so a future incoming message creates a
+// fresh window. Without this the Map keeps a stale state pointing at a
+// hidden cb-window, onIncoming takes the "window already exists" branch,
+// and the message appends to nothing the user can see. Matches the
+// chat-room-view close pattern.
+busOn(TOPIC_BEFORE_CLOSE, (win) => {
+  const pubkey = win?.dataset?.pubkey;
+  if (!pubkey || !windows.has(pubkey)) return;
+  // Defer to next microtask so the cb-window close animation isn't
+  // disrupted by synchronous DOM removal in our cleanup.
+  Promise.resolve().then(() => closeFor(pubkey));
+});
 
 function scope(pubkey) { return 'dm:' + pubkey; }
 
@@ -276,11 +290,11 @@ export function setCallbacks(cbs) {
   imCallbacks = { ...imCallbacks, ...cbs };
 }
 
-export async function openFor(pubkey, { focusInput = true } = {}) {
+export async function openFor(pubkey, { focusInput = true, bringToFront = true } = {}) {
   let state = windows.get(pubkey);
   if (state) {
-    showWindowGroup(state.win);
-    if (focusInput) state.win.querySelector('.cb-talk-im-textarea')?.focus();
+    showWindowGroup(state.win, { bringToFront });
+    if (focusInput && bringToFront) state.win.querySelector('.cb-talk-im-textarea')?.focus();
     return state;
   }
   const record = getRecord(findPeerByPubkey(pubkey));
@@ -294,6 +308,9 @@ export async function openFor(pubkey, { focusInput = true } = {}) {
   });
   win.style.width = '440px';
   win.style.height = '380px';
+  // Tag the window so the TOPIC_BEFORE_CLOSE listener at the top of this
+  // file can identify which Map entry to drop when the user clicks ×.
+  win.dataset.pubkey = pubkey;
   const elements = captureElements(win);
   state = {
     win,
@@ -323,10 +340,22 @@ export async function openFor(pubkey, { focusInput = true } = {}) {
   await loadHistory(state);
   // Fire read receipts when window has focus + messages visible.
   win.addEventListener('focus', () => emitReadReceipts(state));
-  showWindowGroup(win);
-  if (focusInput) setTimeout(() => elements.text.focus(), 80);
+  showWindowGroup(win, { bringToFront });
+  if (focusInput && bringToFront) setTimeout(() => elements.text.focus(), 80);
   emitReadReceipts(state); // initial pass for already-on-screen messages
   return state;
+}
+
+// Drop a closed IM window's state + DOM. Called by the TOPIC_BEFORE_CLOSE
+// listener at the top of this file when the user clicks × on an IM
+// window. Future incoming messages from this buddy will create a fresh
+// window via openFor.
+function closeFor(pubkey) {
+  const state = windows.get(pubkey);
+  if (!state) return;
+  windows.delete(pubkey);
+  try { hideWindowGroup(state.win); } catch {}
+  state.win.remove();
 }
 
 async function emitReadReceipts(state) {
@@ -362,10 +391,14 @@ export async function onIncoming({ pubkey, screenName, msgId, body, ts }) {
   // keyboard focus from whatever the user is doing.
   let state = windows.get(pubkey);
   if (!state) {
-    state = await openFor(pubkey, { focusInput: false });
+    // Pop the window in the background — visible but NOT brought to
+    // front — so it doesn't steal focus from whatever the user is
+    // doing. The pulsing taskbar button (requestAttention below) is
+    // the active signal; the window just being there is the passive
+    // one.
+    state = await openFor(pubkey, { focusInput: false, bringToFront: false });
     // History (including this new message we just persisted) already
-    // loaded; no need to append. Pulse the taskbar button so the user
-    // notices a buddy started a new conversation.
+    // loaded; no need to append.
     requestAttention(state.win);
     return;
   }

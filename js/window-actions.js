@@ -150,7 +150,12 @@ function animateFromTarget(win, targetRect, opts = {}) {
 
 // ── Show / hide (no animation, just fade via .visible class) ─────────
 
-export function showWindowGroup(lead) {
+// Show a window cluster. `bringToFront` defaults to true (matches every
+// existing caller — most "show" gestures want focus). Pass `false` for
+// background-notification flows (e.g. an incoming IM auto-opens its
+// window without stealing focus from whatever the user is doing; the
+// taskbar button pulses via requestAttention instead).
+export function showWindowGroup(lead, { bringToFront: doBringToFront = true } = {}) {
   const members = clusterMembers(lead);
   for (const m of members) {
     // Subordinate panels the user explicitly closed (via their own X)
@@ -165,7 +170,7 @@ export function showWindowGroup(lead) {
   // Force reflow so the upcoming .visible add re-triggers the transition.
   members.forEach((m) => { if (!m.dataset.userClosed) void m.offsetWidth; });
   for (const m of members) { if (!m.dataset.userClosed) m.classList.add('visible'); }
-  bringToFront(lead);
+  if (doBringToFront) bringToFront(lead);
 }
 
 // Mark a window as requesting attention. The taskbar button pulses

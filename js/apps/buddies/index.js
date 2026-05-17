@@ -20,6 +20,7 @@ import {
 import {
   start as startPresence, stop as stopPresence,
   announceGoodbye, findPeerByPubkey, getRecord, broadcastPresence,
+  onChange as onPresenceChange,
 } from './presence.js';
 import { verify, encryptForPeer, decryptFromPeer } from './protocol.js';
 import { issueWarn, handleIncomingWarn } from './warnings.js';
@@ -30,23 +31,43 @@ import { onScreensaverChange } from '../../screensaver-orchestrator.js';
 import { log, dbg, warn, shortPub, installDumper } from './debug.js';
 import { getRoster as rosterDump } from './presence.js';
 import { listJoinedRooms } from './net.js';
-import { add as addTray, remove as removeTray } from '../../taskbar/tray.js';
+import { add as addTray, remove as removeTray, update as updateTray } from '../../taskbar/tray.js';
 import { openContextMenu } from '../../context-menu.js';
 import { launchApp, quitApp } from '../../app-registry.js';
 
 let signedOn = false;
 
+const STATUS_LABEL = {
+  available: 'Available',
+  away:      'Away',
+  idle:      'Idle',
+  invisible: 'Invisible',
+  offline:   'Offline',
+};
+
+function trayLabel() {
+  if (!signedOn) return 'Buddies — Offline';
+  return 'Buddies — ' + (STATUS_LABEL[getMyStatus()] || 'Available');
+}
+
+function refreshTrayLabel() {
+  if (!document.querySelector('cb-tray-icon[data-id="buddies"]')) return;
+  updateTray('buddies', { label: trayLabel() });
+}
+
+let unsubTrayPresence = null;
 function ensureTrayIcon() {
   if (document.querySelector('cb-tray-icon[data-id="buddies"]')) return;
   addTray({
     id: 'buddies',
-    label: 'Buddies',
+    label: trayLabel(),
     icon: 'px-users',
     onClick: () => launchApp('buddies'),
     onContextMenu: (e) => openContextMenu(e.clientX, e.clientY, [
       { label: 'Quit', action: () => quitApp('buddies') },
     ]),
   });
+  if (!unsubTrayPresence) unsubTrayPresence = onPresenceChange(refreshTrayLabel);
 }
 
 export function isVisible() {
@@ -85,6 +106,7 @@ export function quit() {
   }
   try { buddyList.hide(); } catch (e) { /* ignore */ }
   try { signon.hide(); } catch (e) { /* ignore */ }
+  if (unsubTrayPresence) { unsubTrayPresence(); unsubTrayPresence = null; }
   removeTray('buddies');
 }
 
@@ -105,6 +127,7 @@ function handleActionsReady(room) {
 
 async function handleSignedOn() {
   signedOn = true;
+  refreshTrayLabel();
   const lobby = getLobby();
   if (!lobby) return;
   // Defensive: if for some reason onActionsReady wasn't called (e.g.
@@ -151,6 +174,7 @@ async function handleSignOff({ reason } = {}) {
   imView.stopWatchingPresence();
   roomView.closeAll();
   signedOn = false;
+  refreshTrayLabel();
   buddyList.hide();
   setTimeout(() => {
     signon.show().then(() => {

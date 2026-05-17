@@ -327,8 +327,12 @@ function wireGrid(entry) {
   // Grid must be focusable to receive keydown when no cell is being
   // edited. Editing puts focus on the contenteditable span instead.
   entry.grid.setAttribute('tabindex', '0');
+  wireResize(entry);
 
   entry.grid.addEventListener('click', (e) => {
+    // Resize handles consume their own clicks; ignore them here.
+    if (e.target.classList.contains('sheet-resize-col') ||
+        e.target.classList.contains('sheet-resize-row')) return;
     const td = e.target.closest('td.sheet-cell');
     if (!td) return;
     const col = +td.dataset.col;
@@ -490,6 +494,79 @@ function repaintAllCells(entry) {
   for (const td of tbody.querySelectorAll('td.sheet-cell')) {
     paintCell(entry, td, +td.dataset.col, +td.dataset.row);
   }
+}
+
+// ── Column/row resize ─────────────────────────────────────────────────
+//
+// Drag the small grip on a header's right (or bottom) edge to change
+// the column's width (or row's height). Persists into state.cols /
+// state.rows; defaults stay implicit. Min sizes prevent the column
+// from collapsing past the grip itself.
+
+const MIN_COL_WIDTH = 28;
+const MIN_ROW_HEIGHT = 16;
+
+function wireResize(entry) {
+  entry.grid.addEventListener('pointerdown', (e) => {
+    if (entry.writable === false) return;
+    if (e.target.classList.contains('sheet-resize-col')) {
+      e.preventDefault();
+      startColResize(entry, +e.target.dataset.col, e);
+    } else if (e.target.classList.contains('sheet-resize-row')) {
+      e.preventDefault();
+      startRowResize(entry, +e.target.dataset.row, e);
+    }
+  });
+}
+
+function startColResize(entry, col, downEvent) {
+  const letter = colLetter(col);
+  const startX = downEvent.clientX;
+  const startW = colWidth(entry, col);
+  const colEl = entry.grid.querySelector(`colgroup col[data-col="${col}"]`);
+  if (!colEl) return;
+  document.body.style.cursor = 'col-resize';
+  const move = (e) => {
+    const w = Math.max(MIN_COL_WIDTH, startW + (e.clientX - startX));
+    colEl.style.width = w + 'px';
+  };
+  const up = (e) => {
+    document.removeEventListener('pointermove', move);
+    document.removeEventListener('pointerup', up);
+    document.body.style.cursor = '';
+    const finalW = Math.max(MIN_COL_WIDTH, startW + (e.clientX - startX));
+    if (finalW === DEFAULT_COL_WIDTH) delete entry.state.cols[letter];
+    else entry.state.cols[letter] = finalW;
+    scheduleSave(entry);
+    entry.onColResize?.(col);
+  };
+  document.addEventListener('pointermove', move);
+  document.addEventListener('pointerup', up);
+}
+
+function startRowResize(entry, row, downEvent) {
+  const key = String(row);
+  const startY = downEvent.clientY;
+  const startH = rowHeight(entry, row);
+  const tr = entry.grid.querySelector(`tbody tr[data-row="${row}"]`);
+  if (!tr) return;
+  document.body.style.cursor = 'row-resize';
+  const move = (e) => {
+    const h = Math.max(MIN_ROW_HEIGHT, startH + (e.clientY - startY));
+    tr.style.height = h + 'px';
+  };
+  const up = (e) => {
+    document.removeEventListener('pointermove', move);
+    document.removeEventListener('pointerup', up);
+    document.body.style.cursor = '';
+    const finalH = Math.max(MIN_ROW_HEIGHT, startH + (e.clientY - startY));
+    if (finalH === DEFAULT_ROW_HEIGHT) delete entry.state.rows[key];
+    else entry.state.rows[key] = finalH;
+    scheduleSave(entry);
+    entry.onRowResize?.(row);
+  };
+  document.addEventListener('pointermove', move);
+  document.addEventListener('pointerup', up);
 }
 
 function wireFormulaBar(entry) {

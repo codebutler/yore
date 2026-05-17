@@ -337,21 +337,21 @@ export function layout() {
 
   set('Contact', { left: leftLeft + 20, top: wa.top + P + 80, width: leftWidth });
 
-  // Winamp-style three-window stack: Player (controls) on top, Viz in the
-  // middle, Playlist on the bottom. Adjacent — no visible gap — so they
-  // read as docked together. The Player has `group-lead` in HTML, so
-  // dragging its titlebar carries the trio. Each can still be dragged
-  // individually by its own titlebar.
+  // Default player cluster layout:
+  //   Player (controls) at top-left; Viz docked below it. Playlist sits
+  //   to the right of Player, spanning Player + Viz vertically so its
+  //   bottom edge lines up with Viz's. Timeline mounts hidden — it has
+  //   a position prepped (below Viz) for when the TL toggle reveals it.
   const playerW = 360;
+  const playlistW = 320;
   const playerY = wa.top + P + 100;
   const ctrlH = 140;
   const vizH = 150;
-  const playlistH = 220;
   const timelineH = 140;
-  set('Player',   { left: midLeft, top: playerY,                                              width: playerW, height: ctrlH },     'player');
-  set('Viz',      { left: midLeft, top: playerY + ctrlH,                                      width: playerW, height: vizH },      'player');
-  set('Playlist', { left: midLeft, top: playerY + ctrlH + vizH,                               width: playerW, height: playlistH }, 'player');
-  set('Timeline', { left: midLeft, top: playerY + ctrlH + vizH + playlistH,                   width: playerW, height: timelineH }, 'player');
+  set('Player',   { left: midLeft, top: playerY,                              width: playerW,   height: ctrlH },           'player');
+  set('Viz',      { left: midLeft, top: playerY + ctrlH,                      width: playerW,   height: vizH },            'player');
+  set('Playlist', { left: midLeft + playerW, top: playerY,                    width: playlistW, height: ctrlH + vizH },    'player');
+  set('Timeline', { left: midLeft, top: playerY + ctrlH + vizH,               width: playerW,   height: timelineH },       'player');
 }
 
 // ── Init ───────────────────────────────────────────────────────────────

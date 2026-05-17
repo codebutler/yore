@@ -38,6 +38,10 @@ export {
   notifyWindowDeactivated,
   removeFromActiveStack,
 };
+// Allow other modules (e.g. window-actions' show/hide helpers) to
+// re-apply the cluster layout when a docked subordinate becomes
+// visible again, so a re-reveal doesn't show it at a stale position.
+export { reflowCluster };
 
 // ── Cluster docking ──────────────────────────────────────────────────
 // Clusters used to be strict vertical stacks: every subordinate sat

@@ -957,19 +957,28 @@ export async function mountPlayerWindows() {
       noResize: true, noMaximize: true, group: 'player', groupLead: true,
       body: () => loadTemplate('templates/player.html', 'tpl-player-controls'),
     }),
+    // Default cluster topology:
+    //   Viz docks bottom of Player.
+    //   Playlist docks right of Player and is sized to span Player + Viz
+    //     vertically (height set by layoutWindows).
+    //   Timeline is hidden by default (userClosed) — the TL toggle in
+    //     the main controls reveals it below Viz when the user wants it.
     mountApp({
       title: 'Viz', minId: 'dock-viz', minimized: true, startClosed: true,
       resizeY: true, noMaximize: true, group: 'player',
+      dockTo: 'Player', dockSide: 'bottom',
       body: () => loadTemplate('templates/player.html', 'tpl-player-viz'),
     }),
     mountApp({
       title: 'Playlist', minId: 'dock-playlist', minimized: true, startClosed: true,
       resizeY: true, noMaximize: true, group: 'player',
+      dockTo: 'Player', dockSide: 'right',
       body: () => loadTemplate('templates/player.html', 'tpl-player-playlist'),
     }),
     mountApp({
       title: 'Timeline', minId: 'dock-timeline', minimized: true, startClosed: true,
       resizeY: true, noMaximize: true, group: 'player',
+      dockTo: 'Viz', dockSide: 'bottom', userClosed: true,
       body: () => loadTemplate('templates/player.html', 'tpl-player-timeline'),
     }),
   ]);

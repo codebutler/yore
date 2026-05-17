@@ -315,6 +315,14 @@ export function showSingleWindow(win) {
   void win.offsetWidth;
   win.classList.add('visible');
   bringToFront(win);
+  // If we belong to a docked cluster, re-snap to our dock position so
+  // a fresh reveal lands flush against our parent instead of at a
+  // stale layout location (or wherever the window happened to be
+  // before its first layout pass).
+  const groupName = win.getAttribute('group');
+  if (groupName && win.dataset.dockTo) {
+    import('./components/cb-window.js').then((m) => m.reflowCluster && m.reflowCluster(groupName));
+  }
 }
 
 // Minimize: fires onBeforeMinimize, FLIP morphs the cluster into the

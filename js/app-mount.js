@@ -33,6 +33,15 @@
 //                   until the user launches them use this.
 //   group         — group name (for clustered windows like the Player trio)
 //   groupLead     — mark as the lead of a group (boolean)
+//   dockTo        — title of the cluster member this window docks against
+//                   (sets data-dock-to so the dock topology knows the
+//                    parent; subordinates without it get assigned a
+//                    bottom-chain default on first interaction).
+//   dockSide      — top | bottom | left | right — which edge of dockTo we
+//                   sit against. Default: bottom.
+//   userClosed    — start hidden, surviving cluster show/restore (i.e.
+//                   the panel is "off by default", revealable via an
+//                   explicit toggle but not by the lead being shown).
 //   body          — Node or () => Node — the window body. Required.
 //
 // Returns the mounted cb-window element. Apps typically capture it to call
@@ -90,6 +99,9 @@ export async function mountApp(manifest) {
   if (manifest.startClosed) win.dataset.closed = '1';
   setAttr(win, 'group', manifest.group);
   setAttr(win, 'group-lead', manifest.groupLead);
+  if (manifest.dockTo) win.dataset.dockTo = manifest.dockTo;
+  if (manifest.dockSide) win.dataset.dockSide = manifest.dockSide;
+  if (manifest.userClosed) win.dataset.userClosed = '1';
 
   // Resolve the body before connecting to the DOM so cb-window's
   // connectedCallback sees the children and wraps them in a <cb-body>.

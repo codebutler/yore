@@ -31,8 +31,7 @@ Desktop-metaphor SPA. Vanilla ES modules served as static files — no build, no
 - Canvas effects pull colors from a `theme` object (`theme.fill`, `theme.crosshair`, etc.) so they flip with light/dark mode.
 
 ## Dev loop
-- `python3 -m http.server <port>` then point Playwright at it.
-- ES modules cache hard — `?bust=` on the page URL does **not** bust module imports. Restart the server on a fresh port to force-reload.
+- `python3 dev-server.py <port>` then point Playwright at it. Sends `Cache-Control: no-store` on every response so a normal browser reload picks up edited ES modules — do **not** use stock `python3 -m http.server`, which lets the browser cache modules indefinitely.
 - Third-party JS goes in as a `<script>` global in `index.html` (e.g. Matter.js via unpkg) — **not** `esm.run` dynamic import. The latter has bitten the project before.
 
 ## Naming

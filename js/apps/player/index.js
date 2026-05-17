@@ -270,6 +270,12 @@ function refreshTrayPlayingState() {
   updateTray('player', { playing: shouldShow });
 }
 
+// Tray tooltip reflects the loaded track, so hovering the icon while
+// windows are hidden tells you what's playing without bringing them up.
+function refreshTrayLabel() {
+  updateTray('player', { label: player.currentItem ? player.currentItem.title : 'Player' });
+}
+
 // Real spectrum-driven EQ: sample 3 log-spaced bands from the FFT
 // analyser each frame, instant-attack + exponential release, and write
 // to CSS custom properties the tray bars read via transform: scaleY().
@@ -343,6 +349,7 @@ export async function openPlayer(item) {
 
   playerStop();
   player.currentItem = item;
+  refreshTrayLabel();
   highlightPlaylistItem(item.file);
   setPlaylistLoading(item.file, true);
   setNowPlaying(item.title);

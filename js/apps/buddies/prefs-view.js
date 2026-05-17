@@ -15,9 +15,12 @@ let win = null;
 async function mount() {
   if (win) return win;
   win = await mountApp({
+    app: 'buddies-prefs',
     title: 'Buddies Preferences',
     minimized: true,
+    noMinimize: true,
     noMaximize: true,
+    noTaskButton: true,
     noResize: true,
     body: () => loadTemplate('templates/chat.html', 'tpl-talk-prefs'),
   });

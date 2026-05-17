@@ -17,7 +17,6 @@ import { openPopover, closePopover } from './popover.js';
 let win = null;
 let elements = null;
 let onSignOff = null;
-let onReconnect = null;
 let onOpenIm = null;
 let onOpenRoom = null;
 let onOpenJoinChat = null;
@@ -50,7 +49,6 @@ function captureElements() {
     btnIm:     win.querySelector('.cb-talk-bl-im'),
     btnChat:   win.querySelector('.cb-talk-bl-chat'),
     btnPrefs:  win.querySelector('.cb-talk-bl-prefs'),
-    btnReconnect: win.querySelector('.cb-talk-bl-reconnect'),
     btnSignoff: win.querySelector('.cb-talk-bl-signoff'),
   };
   win.querySelectorAll('.cb-talk-group-header').forEach(h => {
@@ -281,7 +279,6 @@ export async function mount() {
   });
   elements.btnChat.addEventListener('click', () => onOpenJoinChat && onOpenJoinChat());
   elements.btnPrefs.addEventListener('click', () => onOpenPrefs && onOpenPrefs());
-  elements.btnReconnect?.addEventListener('click', () => onReconnect && onReconnect());
   elements.selfStat.addEventListener('change', () => {
     const v = elements.selfStat.value;
     if (v === 'away') {
@@ -314,7 +311,6 @@ export function isVisible() {
 
 export function setCallbacks(cbs) {
   if (cbs.onSignOff)      onSignOff = cbs.onSignOff;
-  if (cbs.onReconnect)    onReconnect = cbs.onReconnect;
   if (cbs.onOpenIm)       onOpenIm = cbs.onOpenIm;
   if (cbs.onOpenRoom)     onOpenRoom = cbs.onOpenRoom;
   if (cbs.onOpenJoinChat) onOpenJoinChat = cbs.onOpenJoinChat;

@@ -488,7 +488,6 @@ async function blockAction(pubkey) {
 
 buddyList.setCallbacks({
   onSignOff: handleSignOff,
-  onReconnect: () => reconnect({ silent: false }),
   onOpenIm: (pubkey) => imView.openFor(pubkey),
   onOpenRoom: (slug) => roomView.openFor(slug),
   onOpenJoinChat: () => joinChat.open(),

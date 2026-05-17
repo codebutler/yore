@@ -672,7 +672,7 @@
   padding-bottom: 6px;
   border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
 }
-.cb-talk-join label, .cb-talk-prefs label {
+.cb-talk-join label, .cb-talk-prefs label:not(.cb-talk-checkbox) {
   display: flex;
   flex-direction: column;
   gap: 3px;

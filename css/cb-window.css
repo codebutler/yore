@@ -106,8 +106,10 @@ cb-titlebar cb-collapse { right: 6px; }
 /* Compact titlebar — used by Info / Properties and other utility
    windows where the full-size chrome reads as too heavy. Buttons stay
    the same pixel size and centre via translateY in the shorter bar. */
-cb-window[app="info"] cb-titlebar { height: 16px; }
-cb-window[app="info"] .cb-title {
+cb-window[app="info"] cb-titlebar,
+cb-window[app="buddies-prefs"] cb-titlebar { height: 16px; }
+cb-window[app="info"] .cb-title,
+cb-window[app="buddies-prefs"] .cb-title {
   font-size: 12px;
   height: 14px;
   line-height: 14px;

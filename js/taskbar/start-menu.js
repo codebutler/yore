@@ -16,7 +16,7 @@ import { lockScreen } from '../screensaver-orchestrator.js';
 import { TOPIC_META_TAP } from '../meta-tracker.js';
 import { on as busOn } from '../bus.js';
 import { isMobile } from '../mobile.js';
-import { setupScramble } from '../apps/scramble/index.js';
+import { setupScramble } from './scramble.js';
 import { openContextMenu } from '../context-menu.js';
 import {
   isPinned as isQlPinned,

@@ -1,7 +1,8 @@
-// MIDI backend selector context menu. Imported by main.js; listens for
-// right-click anywhere in the Player trio OR a click on the
-// #player-settings gear button, opens a small menu, and on selection
-// writes localStorage and reloads the page so main.js re-reads the choice.
+// MIDI backend selector context menu. Wired up by the player's
+// ensureMounted() on first launch — listens for right-click anywhere
+// in the Player trio OR a click on the #player-settings gear button,
+// opens a small menu, and on selection writes localStorage and reloads
+// the page so main.js re-reads the choice.
 
 import { wireContextMenuKeyboard } from '../../context-menu-keyboard.js';
 import { storage } from '../../app-state.js';

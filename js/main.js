@@ -26,7 +26,6 @@ import './components/cb-desktop.js';
 import { initWindows } from './windows.js';
 import { initTaskbar } from './taskbar/index.js';
 import { initDesktop } from './desktop/index.js';
-import { initBackendMenu } from './apps/player/menu.js';
 import { initDesktopContextMenu } from './desktop/context-menu.js';
 import { initWindowShortcuts } from './window-shortcuts.js';
 import { mountEagerApps } from './app-registry.js';
@@ -95,7 +94,6 @@ window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () 
 
 initWindows();
 initDesktop();
-initBackendMenu();
 initDesktopContextMenu();
 initWindowShortcuts();
 initScreensaver();

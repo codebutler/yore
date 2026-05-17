@@ -29,6 +29,7 @@ import { launchApp, quitApp } from '../../app-registry.js';
 import { setMusic, clearMusic } from '../../activity.js';
 import { createSeekBar } from '../../components/seek-bar.js';
 import { loadMidiFile, startPlaybackLoop } from '../../midi-playback.js';
+import { initBackendMenu } from './menu.js';
 
 // Track-progress scrubber. Singleton — stamped into #player-progress
 // when controls init runs. Values are in milliseconds for precision
@@ -282,6 +283,13 @@ async function ensureMounted() {
   await loadPlaylistFromVFS();
   await mountPlayerWindows();
   initMusicPlayer();
+  // Backend-selector context menu (right-click anywhere in the player
+  // cluster, or the gear button). Lives at the document level so it
+  // doesn't need re-attaching when individual player windows come and
+  // go — but only attached on first mount so the listeners aren't
+  // paying for cb-window queries on every contextmenu before the
+  // player has ever been launched.
+  initBackendMenu();
 }
 
 // Tray icon is the "Player is running" indicator. While it exists, the

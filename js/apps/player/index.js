@@ -458,7 +458,7 @@ export async function openPlayer(item) {
     // promise so playerPlay can await the same load instead of starting a
     // second concurrent one.
     player.loadPromise = ensureBackendInit().then(() => backend.loadMidi(player.midi, player.midiBuffer, item.file));
-    player.loadPromise.catch(e => console.warn('backend loadMidi failed:', e));
+    player.loadPromise.then(syncSequencerCatChannels).catch(e => console.warn('backend loadMidi failed:', e));
   } catch (e) {
     setPlaylistLoading(item.file, false);
     setNowPlaying('Failed to load: ' + item.file);
@@ -629,6 +629,16 @@ function refreshCatToggleButton() {
   if (btn) btn.classList.toggle('is-active', isCatMode());
 }
 
+// Pushes the current backend's cat-routed channel set into the sequencer
+// so rows whose track.channel is in the set show the cat-mode indicator.
+// Non-hybrid backends don't expose getCatChannels — sequencer clears.
+function syncSequencerCatChannels() {
+  const seqRoot = document.getElementById('player-sequencer');
+  if (!seqRoot) return;
+  const chans = backend?.getCatChannels ? backend.getCatChannels() : [];
+  sequencer.setCatChannels(seqRoot, chans);
+}
+
 function updateModeButtons() {
   const sh = document.getElementById('player-shuffle');
   if (sh) {
@@ -751,6 +761,11 @@ export function isPlayerPlaying() { return player.playing; }
 export async function swapBackend(name, soundfontUrl) {
   const wasPlaying = player.playing;
   const pos = backend && backend.getPositionSec ? backend.getPositionSec() : 0;
+  // The progress loop polls `backend.playing` and exits when the old backend
+  // is stopped below — but its handle is still held in `progressLoop`, which
+  // would block the post-swap startProgressLoop() guard from starting a fresh
+  // loop against the new backend.
+  stopProgressLoop();
   if (backend) {
     try { backend.stop(); } catch (e) {}
     try { backend.dispose && backend.dispose(); } catch (e) {}
@@ -768,6 +783,7 @@ export async function swapBackend(name, soundfontUrl) {
     player.loadPromise = backend.loadMidi(player.midi, player.midiBuffer, player.currentItem && player.currentItem.file);
     await player.loadPromise;
   }
+  syncSequencerCatChannels();
   if (wasPlaying) {
     await backend.play(pos);
     player.playing = true;
@@ -1039,6 +1055,7 @@ export async function mountPlayerWindows() {
   // actually opens Player.
   await Promise.all([
     mountApp({
+      app: 'player',
       title: 'Player', minId: 'dock-player', minimized: true, startClosed: true,
       noResize: true, noMaximize: true, group: 'player', groupLead: true,
       body: () => loadTemplate('js/apps/player/template.html', 'tpl-player-controls'),
@@ -1050,18 +1067,21 @@ export async function mountPlayerWindows() {
     //   Sequencer is hidden by default (userClosed) — the SQ toggle in
     //     the main controls reveals it below Viz when the user wants it.
     mountApp({
+      app: 'player',
       title: 'Viz', minId: 'dock-viz', minimized: true, startClosed: true,
       resizeY: true, noMaximize: true, group: 'player',
       dockTo: 'Player', dockSide: 'bottom',
       body: () => loadTemplate('js/apps/player/template.html', 'tpl-player-viz'),
     }),
     mountApp({
+      app: 'player',
       title: 'Playlist', minId: 'dock-playlist', minimized: true, startClosed: true,
       resizeY: true, noMaximize: true, group: 'player',
       dockTo: 'Player', dockSide: 'right',
       body: () => loadTemplate('js/apps/player/template.html', 'tpl-player-playlist'),
     }),
     mountApp({
+      app: 'player',
       title: 'Sequencer', minId: 'dock-sequencer', minimized: true, startClosed: true,
       resizeY: true, noMaximize: true, group: 'player',
       dockTo: 'Viz', dockSide: 'bottom', userClosed: true,

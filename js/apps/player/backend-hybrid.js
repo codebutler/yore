@@ -323,6 +323,10 @@ export class HybridBackend {
     return (ac.outputLatency || ac.baseLatency || 0) + 8192 / ac.sampleRate;
   }
 
+  getCatChannels() {
+    return [...this.vocalChannels];
+  }
+
   setChannelMuted(channel, muted) {
     if (channel < 0 || channel > 15) return;
     if (muted) this.userMutedChannels.add(channel);

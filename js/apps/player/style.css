@@ -153,6 +153,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.seq-track-cat { display: none; }
+.seq-track-label.has-cat .seq-track-cat { display: inline-block; }
 .player-sequencer-scroll {
   flex: 1 1 auto;
   min-width: 0;

@@ -91,7 +91,35 @@ function buildLabels(labelsEl, tracks, ctx) {
     name.textContent = trackName(t, i);
     row.appendChild(name);
 
+    // Cat-mode indicator: shown when this track's channel is currently
+    // being re-routed through the cat synth. Hidden by default; the
+    // .has-cat class on the row makes it visible.
+    const cat = document.createElement('span');
+    cat.className = 'seq-track-cat px-icon px-cat';
+    cat.title = 'Cat mode: this track is replaced with cat sounds';
+    row.appendChild(cat);
+
+    const isCat = typeof t.channel === 'number' && ctx.catChannels.has(t.channel);
+    row.classList.toggle('has-cat', isCat);
+
     inner.appendChild(row);
+  });
+}
+
+// Public: update which channels are routed through the cat synth and
+// repaint the per-row indicator. Called by the player after backend
+// loadMidi resolves and after a backend swap.
+export function setCatChannels(root, channels) {
+  const ctx = state.get(root);
+  if (!ctx) return;
+  ctx.catChannels = new Set(channels || []);
+  const rows = ctx.labelsInner?.querySelectorAll('.seq-track-label');
+  if (!rows) return;
+  ctx.tracks.forEach((t, i) => {
+    const row = rows[i];
+    if (!row) return;
+    const isCat = typeof t.channel === 'number' && ctx.catChannels.has(t.channel);
+    row.classList.toggle('has-cat', isCat);
   });
 }
 
@@ -160,6 +188,7 @@ export function init(root, midi, { onMuteToggle } = {}) {
     canvas: els.canvas,
     playhead: els.playhead,
     muted: new Set(),
+    catChannels: new Set(),
     onMuteToggle,
     cssW: 0,
   };

@@ -24,6 +24,7 @@ import {
   unpinFromQuickLaunch,
   findPinByTarget,
 } from './quick-launch.js';
+import { openRunDialog } from '../run-dialog.js';
 
 let menuEl = null;
 let activeUnregister = null;
@@ -102,6 +103,11 @@ async function openMenu() {
     label: 'Settings',
     icon: 'px-settings-cog',
     submenuPath: '/System/Settings',
+  });
+  items.push({
+    label: 'Run…',
+    icon: 'px-command',
+    activate: () => openRunDialog(),
   });
   items.push({
     label: 'Lock Screen',

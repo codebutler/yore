@@ -69,7 +69,8 @@ function saveState() {
 
 function refreshChrome() {
   if (muteBtn) {
-    muteBtn.textContent = isMuted() ? '🔇' : '🔊';
+    const ic = muteBtn.querySelector('.px-icon');
+    if (ic) ic.className = 'px-icon ' + (isMuted() ? 'px-volume-x' : 'px-volume-2');
     muteBtn.setAttribute('aria-pressed', isMuted() ? 'true' : 'false');
   }
 }

@@ -67,7 +67,9 @@ export function mount(boardEl, ctx) {
     stockEl.style.height = CARD_H + 'px';
     const stockLabel = document.createElement('div');
     stockLabel.className = 'pile-label';
-    stockLabel.textContent = '↻';
+    const stockIcon = document.createElement('span');
+    stockIcon.className = 'px-icon px-reload';
+    stockLabel.appendChild(stockIcon);
     stockEl.appendChild(stockLabel);
     boardEl.appendChild(stockEl);
 

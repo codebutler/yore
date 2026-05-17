@@ -37,7 +37,7 @@ export function mount(boardEl, ctx) {
   function build() {
     boardEl.replaceChildren();
     piles = {};
-    piles.stock = makePile({ id: 'stock', type: 'stock', x: 0, y: TOP_Y, label: '↻' });
+    piles.stock = makePile({ id: 'stock', type: 'stock', x: 0, y: TOP_Y, labelIcon: 'px-reload' });
     piles.waste = makePile({ id: 'waste', type: 'waste', x: STEP, y: TOP_Y, fanX: 14 });
     for (let i = 0; i < 4; i++) {
       const fid = 'F' + i;

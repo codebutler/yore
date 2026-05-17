@@ -176,7 +176,7 @@ function start() {
   g.currentStep = 0;
   g.nextNoteTime = ctx.currentTime + 0.05;
   g.playBtn.classList.add('is-playing');
-  g.playBtn.querySelector('.groove-play-icon').textContent = '■';
+  g.playBtn.querySelector('.groove-play-icon').className = 'groove-play-icon px-icon px-stop';
   g.schedTimer = setInterval(scheduler, LOOKAHEAD_MS);
   startPlayheadLoop();
 }
@@ -186,7 +186,7 @@ function stop() {
   if (g.schedTimer) { clearInterval(g.schedTimer); g.schedTimer = null; }
   if (g.uiTimer) { cancelAnimationFrame(g.uiTimer); g.uiTimer = null; }
   g.playBtn.classList.remove('is-playing');
-  g.playBtn.querySelector('.groove-play-icon').textContent = '▶';
+  g.playBtn.querySelector('.groove-play-icon').className = 'groove-play-icon px-icon px-play';
   // Clear playhead highlight.
   for (const row of g.cells) for (const c of row) c.classList.remove('is-current');
   if (g.readout) g.readout.textContent = '1/16';

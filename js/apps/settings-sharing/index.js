@@ -179,7 +179,9 @@ async function renderFolders() {
       const rm = document.createElement('button');
       rm.className = 'cb-sharing-folder-rm';
       rm.type = 'button';
-      rm.textContent = '×';
+      const rmIcon = document.createElement('span');
+      rmIcon.className = 'px-icon px-cancel';
+      rm.appendChild(rmIcon);
       rm.title = 'Stop sharing';
       rm.addEventListener('click', () => removeFolder(p));
       li.append(name, rm);

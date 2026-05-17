@@ -58,11 +58,11 @@ export function mount(boardEl, ctx) {
     piles = {};
     piles.stock = makePile({
       id: 'stock', type: 'stock',
-      x: (NCOLS - 1) * STEP, y: TOP_Y, label: '↻',
+      x: (NCOLS - 1) * STEP, y: TOP_Y, labelIcon: 'px-reload',
     });
     piles.done = makePile({
       id: 'done', type: 'foundation',
-      x: 0, y: TOP_Y, label: '✓',
+      x: 0, y: TOP_Y, labelIcon: 'px-check',
     });
     for (let i = 0; i < NCOLS; i++) {
       const tid = 'T' + i;

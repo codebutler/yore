@@ -619,7 +619,7 @@ function mountRegistryTab(host) {
       const row = el('div', 'mon-reg-row is-branch');
       row.style.paddingLeft = `${4 + depth * 12}px`;
       const isOpen = state.expanded.has(childPath);
-      const twist = el('span', 'mon-reg-twist', isOpen ? '▾' : '▸');
+      const twist = el('span', 'mon-reg-twist px-icon ' + (isOpen ? 'px-chevron-down' : 'px-chevron-right'));
       row.appendChild(twist);
       row.appendChild(el('span', 'mon-reg-label', name));
       row.appendChild(el('span', 'mon-reg-branch-count', `(${leafCount(child)})`));

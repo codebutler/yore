@@ -36,18 +36,24 @@ function ensurePopover(entry) {
   popover.className = 'write-float-popover';
   popover.hidden = true;
 
-  const mk = (key, label, title) => {
+  const mk = (key, label, title, iconClass) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'write-float-btn';
     b.dataset.float = key;
     b.title = title;
-    b.textContent = label;
+    if (iconClass) {
+      const ic = document.createElement('span');
+      ic.className = 'px-icon ' + iconClass;
+      b.appendChild(ic);
+    } else {
+      b.textContent = label;
+    }
     return b;
   };
-  const leftBtn  = mk(FLOAT_LEFT,  '⇐', 'Float left');
+  const leftBtn  = mk(FLOAT_LEFT,  null, 'Float left',  'px-chevron-left');
   const noneBtn  = mk(FLOAT_NONE,  '·',  'Inline (no float)');
-  const rightBtn = mk(FLOAT_RIGHT, '⇒', 'Float right');
+  const rightBtn = mk(FLOAT_RIGHT, null, 'Float right', 'px-chevron-right');
   popover.append(leftBtn, noneBtn, rightBtn);
 
   // Anchor inside .write-body so positioning is relative to a known

@@ -122,6 +122,7 @@
 /* Generic icons used by cb-icon's mask path (and elsewhere) */
 .px-mail          { --icon: url(../img/icons/pixelarticons/mail.svg); }
 .px-archive       { --icon: url(../img/icons/pixelarticons/archive.svg); }
+.px-contact       { --icon: url(../img/icons/pixelarticons/contact.svg); }
 .px-arrow-left    { --icon: url(../img/icons/pixelarticons/arrow-left.svg); }
 .px-arrow-right   { --icon: url(../img/icons/pixelarticons/arrow-right.svg); }
 .px-arrow-up      { --icon: url(../img/icons/pixelarticons/arrow-up.svg); }

@@ -202,7 +202,7 @@ export const APPS = {
     label: 'Cards',
     kind: 'app',
     category: 'tool',
-    icon: 'px-archive',
+    icon: 'px-contact',
     opens:   ['card'],
     creates: [{
       label: 'Cards',

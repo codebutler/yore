@@ -1,0 +1,19 @@
+@scope (cb-window[app="tetris-app"]) {
+  /* Music toggle pinned to the top-right of the canvas body, over the
+     side panel. Uses the shared .cb-mini-btn--toggle styling from
+     base.css; this rule only handles placement + sizing for the
+     icon-only variant. */
+  .tetris-music-btn {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    z-index: 2;
+    width: 22px;
+    height: 18px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .tetris-music-btn .px-icon { font-size: 12px; }
+}

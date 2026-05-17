@@ -2,7 +2,11 @@
 // audio files. Best-effort: if Tone fails to load, sounds silently
 // no-op (never block the connection state machine).
 //
-// dialHandshake — V.32-ish two-tone screech + noise burst during connecting
+// dialTones     — DTMF dial of 867-5309 (~1.1s). Triggered by the
+//                 network state machine when "Opening WebRTC stack…"
+//                 appears.
+// modemScreech  — V.32-ish two-tone carrier + pink-noise burst (~1.1s).
+//                 Triggered when "Gathering local interfaces…" appears.
 // connectChime  — short rising arpeggio when online
 // hangupTone    — DTMF-ish low blip on disconnect
 
@@ -46,12 +50,70 @@ async function ensureStarted() {
   return Tone;
 }
 
-export async function dialHandshake() {
+// DTMF (touch-tone) frequency pairs — Bell System standard. Each digit
+// is the sum of one low-row and one high-row pure sine.
+const DTMF_TONES = {
+  '0': [941, 1336],
+  '3': [697, 1477],
+  '5': [770, 1336],
+  '6': [770, 1477],
+  '7': [852, 1209],
+  '8': [852, 1336],
+  '9': [852, 1477],
+};
+
+// Audio segment durations exported so the network state machine can
+// pace its dialog against them. The state machine fires dialTones()
+// and modemScreech() separately on phase transitions and uses these
+// constants to floor the corresponding phases.
+// 7 digits × 160ms (100ms tone + 60ms gap) = 1120ms.
+export const DIAL_DURATION_MS = 1120;
+export const DIAL_BEAT_MS = 450;
+export const HANDSHAKE_DURATION_MS = 1100;
+
+export async function dialTones() {
   const Tone = await ensureStarted();
   if (!Tone) return;
   try {
     const now = Tone.now();
-    // Two-tone alternating carrier (rough V.32 handshake feel).
+    const nodes = [];
+
+    // Dial 867-5309. 100ms tone + 60ms gap per digit — snappy but
+    // clearly resolvable as individual tones.
+    const DIGIT = 0.10;
+    const GAP = 0.06;
+    const sequence = '8675309';
+    let t = now;
+    for (const d of sequence) {
+      const [low, high] = DTMF_TONES[d];
+      const lowOsc = new Tone.Oscillator({ frequency: low, type: 'sine' });
+      const highOsc = new Tone.Oscillator({ frequency: high, type: 'sine' });
+      const gain = new Tone.Gain(0).toDestination();
+      lowOsc.connect(gain);
+      highOsc.connect(gain);
+      // 5ms ramps on each edge prevent click artifacts when starting
+      // and stopping pure sines mid-cycle.
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(0.18, t + 0.005);
+      gain.gain.setValueAtTime(0.18, t + DIGIT - 0.005);
+      gain.gain.linearRampToValueAtTime(0, t + DIGIT);
+      lowOsc.start(t).stop(t + DIGIT + 0.02);
+      highOsc.start(t).stop(t + DIGIT + 0.02);
+      nodes.push(lowOsc, highOsc, gain);
+      t += DIGIT + GAP;
+    }
+
+    const totalSec = t - now + 0.1;
+    setTimeout(() => { for (const n of nodes) n.dispose(); }, totalSec * 1000 + 200);
+  } catch (e) { console.warn('[network-sounds] dialTones failed', e); }
+}
+
+export async function modemScreech() {
+  const Tone = await ensureStarted();
+  if (!Tone) return;
+  try {
+    const now = Tone.now();
+    // V.32-ish two-tone alternating carrier.
     const synthA = new Tone.Oscillator({ frequency: 1080, type: 'sine' }).toDestination();
     const synthB = new Tone.Oscillator({ frequency: 1750, type: 'sine' }).toDestination();
     synthA.volume.value = -18;
@@ -71,7 +133,7 @@ export async function dialHandshake() {
       synthA.dispose(); synthB.dispose();
       noise.dispose(); noiseFilter.dispose(); noiseGain.dispose();
     }, 1400);
-  } catch (e) { console.warn('[network-sounds] dialHandshake failed', e); }
+  } catch (e) { console.warn('[network-sounds] modemScreech failed', e); }
 }
 
 export async function connectChime() {

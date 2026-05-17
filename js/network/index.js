@@ -23,7 +23,10 @@ import { mountApp } from '../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../window-actions.js';
 import { loadTemplate } from '../template-loader.js';
 import { openContextMenu } from '../context-menu.js';
-import { dialHandshake, connectChime, hangupTone } from './sounds.js';
+import {
+  dialTones, modemScreech, connectChime, hangupTone,
+  DIAL_DURATION_MS, DIAL_BEAT_MS, HANDSHAKE_DURATION_MS,
+} from './sounds.js';
 import { property as busProperty } from '../bus.js';
 import * as trystero from '../../vendor/trystero/nostr/index.mjs';
 
@@ -406,78 +409,74 @@ async function probeRelays(trystero, { timeoutMs = 4000, onProgress } = {}) {
 
 let cancelRequested = false;
 
-// Minimum time each status is visible so the user can read it. Real
-// signals usually arrive faster than this, so each phase is the max of
-// (real-time, this floor). No more 7-second dial-up theatre — the bar
-// climbs as actual milestones fire.
+// "Connected!" is held this long after the chime so the user has time
+// to see success before the modal auto-closes. Per-phase floors are no
+// longer needed — the connect sequence is now paced by the audio
+// timeline in runConnect (see DIAL_DURATION_MS / DIAL_BEAT_MS /
+// HANDSHAKE_DURATION_MS in ./sounds.js).
 const PHASE_FLOOR_MS = {
-  step:      250,  // every status holds at least this long
-  connected: 1100, // longer hold so the connect chime lands cleanly
+  connected: 1100,
 };
 
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
-// Runs `work` and a min-duration timer in parallel; resolves when both are done.
-async function withFloor(ms, work) {
-  const [result] = await Promise.all([work, sleep(ms)]);
-  return result;
-}
 
 async function runConnect() {
   cancelRequested = false;
 
-  // Audio plays in parallel with the real work. Handshake sound covers
-  // ~1.5-2s overlapping the probes; chime fires on transition to online.
-  dialHandshake();
-
-  setStatus('Opening WebRTC stack…');
-  setProgress(0.1);
-
-  // Real signals from probeWebrtc:
-  //   onHost  — first host ICE candidate (local interface up)
-  //   onSrflx — first server-reflexive candidate (STUN reachable +
-  //             we have a public address). Without srflx, P2P fails.
-  let sawHost = false;
-  let sawSrflx = false;
+  // Real WebRTC probe runs in parallel with the scripted audio timeline
+  // below. Probe callbacks just log — the visible phase transitions are
+  // anchored to the audio, not to ICE milestones, so the dialog doesn't
+  // flash through phases faster than the user can read them.
   const webrtcPromise = probeWebrtc({
     onHost: () => {
-      sawHost = true;
       if (cancelRequested) return;
-      setStatus('Gathering local interfaces…');
-      setProgress(0.3);
+      console.log('[network] WebRTC: local host candidate up');
     },
     onSrflx: (cand) => {
-      sawSrflx = true;
       if (cancelRequested) return;
       const m = / typ srflx raddr ([^ ]+)/.exec(cand);
       console.log('[network] STUN-derived endpoint', m?.[0]?.trim() || '(parsed)');
-      setStatus('Discovering external IP…');
-      setProgress(0.5);
     },
   });
 
-  const webrtcOk = await withFloor(PHASE_FLOOR_MS.step, webrtcPromise);
+  // Phase 1: DTMF dial of 867-5309 plays while "Opening WebRTC stack…"
+  // is on screen.
+  setStatus('Opening WebRTC stack…');
+  setProgress(0.1);
+  dialTones();
+  await sleep(DIAL_DURATION_MS);
+  if (cancelRequested) return cancelledConnect();
+
+  // Beat of silence between dialing and the handshake screech.
+  await sleep(DIAL_BEAT_MS);
+  if (cancelRequested) return cancelledConnect();
+
+  // Phase 2: modem screech plays while "Gathering local interfaces…"
+  // is on screen. Holds at least for the screech audio; if the real
+  // WebRTC probe hasn't finished by then, we wait silently on this
+  // status until it does (no truncation of real work).
+  setStatus('Gathering local interfaces…');
+  setProgress(0.4);
+  modemScreech();
+  await sleep(HANDSHAKE_DURATION_MS);
+  if (cancelRequested) return cancelledConnect();
+
+  const webrtcOk = await webrtcPromise;
   if (cancelRequested) return cancelledConnect();
   if (!webrtcOk) {
     return failConnect('webrtc-blocked', 'WebRTC is blocked. P2P requires UDP traffic, which appears blocked on this network.');
   }
 
-  // If both milestones fired so fast the status didn't render, force a
-  // visible "Negotiating" beat so the user sees we made it past WebRTC.
-  if (!sawHost || !sawSrflx) {
-    setStatus('Negotiating WebRTC…');
-    setProgress(0.55);
-    await sleep(PHASE_FLOOR_MS.step);
-  }
-
+  // Phase 3: relays — silent, real probe drives status + progress.
   setStatus('Reaching relays…');
   setProgress(0.7);
-  const relaysOk = await withFloor(PHASE_FLOOR_MS.step, probeRelays(trystero, {
+  const relaysOk = await probeRelays(trystero, {
     onProgress: ({ openCount, total }) => {
       if (cancelRequested) return;
       setStatus(`Reaching relays (${openCount}/${total})…`);
       setProgress(0.7 + 0.25 * (total ? openCount / total : 0));
     },
-  }));
+  });
   if (cancelRequested) return cancelledConnect();
   if (!relaysOk) {
     return failConnect('relays-unreachable', 'Could not reach any signaling relay. The network is unreachable from here.');

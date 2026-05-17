@@ -1,6 +1,22 @@
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html, body { width: 100%; height: 100%; overflow: hidden; }
 
+/* Desktop-OS selection model: chrome is unselectable by default so
+   click-drag on buttons / titlebars / icons doesn't paint a text
+   selection. Form controls + contenteditable opt back in so typing
+   feels normal. Display text that the user might want to copy
+   (chat messages, identity strings, status bars) opts in via
+   .cb-selectable. */
+* { -webkit-user-select: none; user-select: none; }
+input, textarea, select, [contenteditable], [contenteditable=""], [contenteditable="true"] {
+  -webkit-user-select: auto;
+  user-select: auto;
+}
+.cb-selectable, .cb-selectable * {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
 canvas#grid { position: fixed; top: 0; left: 0; z-index: var(--z-background); cursor: crosshair; }
 
 #content {
@@ -320,7 +336,6 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
   background: var(--bg-button);
   color: rgb(var(--c-fg) / 0.9);
   cursor: pointer;
-  user-select: none;
   flex: 0 0 auto;
   min-width: 0;
 }
@@ -409,7 +424,6 @@ cb-menu-button > cb-menu-separator { display: none; }
   gap: 8px;
   padding: 4px 10px;
   cursor: pointer;
-  user-select: none;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

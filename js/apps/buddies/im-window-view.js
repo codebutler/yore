@@ -9,11 +9,12 @@ import { current as currentIdentity } from '../../identity.js';
 import { getLobbyActions, sign, newMsgId } from './net.js';
 import { findPeerByPubkey, getRecord, getRoster, TOPIC_PRESENCE_CHANGED } from './presence.js';
 import { on as busOn } from '../../bus.js';
-import { addMessage, updateMessage, messagesFor } from './storage.js';
+import { addMessage, updateMessage, messagesFor, getBuddy, setBuddy, removeBuddy } from './storage.js';
 import { smileyize } from './smileys.js';
 import { messageDing } from './sounds.js';
 import { identiconSvg } from './identicon.js';
 import { wireComposer } from './composer.js';
+import * as buddyList from './buddy-list-view.js';
 
 const windows = new Map(); // pubkey -> { win, elements, ui state }
 
@@ -282,10 +283,49 @@ function attachHandlers(state) {
   elements.warnBtn?.addEventListener('click', () => state.onWarn && state.onWarn(state.pubkey));
   elements.blockBtn?.addEventListener('click', () => state.onBlock && state.onBlock(state.pubkey));
   elements.infoBtn?.addEventListener('click', () => state.onGetInfo && state.onGetInfo(state.pubkey));
-  elements.addBuddyBtn?.addEventListener('click', () => state.onAddBuddy && state.onAddBuddy(state.pubkey));
+  elements.addBuddyBtn?.addEventListener('click', () => toggleBuddy(state));
 }
 
-let imCallbacks = { onWarn: null, onBlock: null, onGetInfo: null, onAddBuddy: null };
+// Flip the action button between Add Buddy and Remove Buddy based on
+// the current saved-buddy state. Called on window open and after each
+// toggle. A blocked record is treated as not-a-buddy here — block /
+// unblock is a separate action (the Block button next to it).
+async function refreshBuddyButton(state) {
+  const btn = state.elements.addBuddyBtn;
+  if (!btn) return;
+  const existing = await getBuddy(state.pubkey);
+  const isBuddy = !!(existing && !existing.blocked);
+  const icon = btn.querySelector('.px-icon');
+  const label = btn.querySelector('span:not(.px-icon)');
+  if (icon) {
+    icon.classList.toggle('px-user-plus', !isBuddy);
+    icon.classList.toggle('px-user-x', isBuddy);
+  }
+  if (label) label.textContent = isBuddy ? 'Remove Buddy' : 'Add Buddy';
+  btn.title = isBuddy ? 'Remove from buddy list' : 'Add to buddy list';
+}
+
+async function toggleBuddy(state) {
+  const existing = await getBuddy(state.pubkey);
+  if (existing && !existing.blocked) {
+    await removeBuddy(state.pubkey);
+  } else {
+    await setBuddy(state.pubkey, {
+      screenName: state.screenName,
+      addedTs: Date.now(),
+      notes: '',
+      blocked: false,
+    });
+  }
+  await refreshBuddyButton(state);
+  // Buddy list view shows the saved-buddies section — keep it in sync
+  // with the change we just made. Best-effort: if the list isn't
+  // mounted yet (rare; user toggling from an IM before opening the
+  // buddy list), render() no-ops.
+  buddyList.render();
+}
+
+let imCallbacks = { onWarn: null, onBlock: null, onGetInfo: null };
 export function setCallbacks(cbs) {
   imCallbacks = { ...imCallbacks, ...cbs };
 }
@@ -322,7 +362,6 @@ export async function openFor(pubkey, { focusInput = true, bringToFront = true }
     onWarn: imCallbacks.onWarn,
     onBlock: imCallbacks.onBlock,
     onGetInfo: imCallbacks.onGetInfo,
-    onAddBuddy: imCallbacks.onAddBuddy,
   };
   windows.set(pubkey, state);
   elements.avatar.title = screenName;
@@ -337,6 +376,7 @@ export async function openFor(pubkey, { focusInput = true, bringToFront = true }
     win.dataset.iconImg = 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
   });
   attachHandlers(state);
+  refreshBuddyButton(state);
   await loadHistory(state);
   // Fire read receipts when window has focus + messages visible.
   win.addEventListener('focus', () => emitReadReceipts(state));

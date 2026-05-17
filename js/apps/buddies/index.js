@@ -525,23 +525,10 @@ buddyList.setCallbacks({
   onWarn: warnAction,
 });
 
-async function addBuddyAction(pubkey) {
-  const rec = getRecord(findPeerByPubkey(pubkey));
-  const { setBuddy } = await import('./storage.js');
-  await setBuddy(pubkey, {
-    screenName: rec?.screenName || '',
-    addedTs: Date.now(),
-    notes: '',
-    blocked: false,
-  });
-  buddyList.render();
-}
-
 imView.setCallbacks({
   onWarn: warnAction,
   onBlock: blockAction,
   onGetInfo: (pubkey) => getinfo.open(pubkey),
-  onAddBuddy: addBuddyAction,
 });
 
 roomView.setCallbacks({

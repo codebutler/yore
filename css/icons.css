@@ -87,6 +87,7 @@
 .px-zap           { --icon: url(../img/icons/pixelarticons/zap.svg); }
 .px-cancel        { --icon: url(../img/icons/pixelarticons/cancel.svg); }
 .px-user-plus     { --icon: url(../img/icons/pixelarticons/user-plus.svg); }
+.px-user-x        { --icon: url(../img/icons/pixelarticons/user-x.svg); }
 .px-info-box      { --icon: url(../img/icons/pixelarticons/info-box.svg); }
 .px-send          { --icon: url(../img/icons/pixelarticons/send.svg); }
 

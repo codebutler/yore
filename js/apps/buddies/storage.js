@@ -61,6 +61,10 @@ export async function setBuddy(pubkey, rec) {
   return reqP((await tx('buddies', 'readwrite')).put(rec, pubkey));
 }
 
+export async function removeBuddy(pubkey) {
+  return reqP((await tx('buddies', 'readwrite')).delete(pubkey));
+}
+
 export async function allBuddies() {
   const store = await tx('buddies');
   return new Promise((resolve, reject) => {

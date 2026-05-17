@@ -9,7 +9,7 @@ import { current as currentIdentity, setPref } from '../../identity.js';
 import { getRoster, getStatus, setStatus, getRecord, TOPIC_PRESENCE_CHANGED } from './presence.js';
 import { on as busOn } from '../../bus.js';
 import { identiconImg, identiconSvg } from './identicon.js';
-import { allBuddies, setBuddy } from './storage.js';
+import { allBuddies, getBuddy, setBuddy, removeBuddy } from './storage.js';
 import { CURATED_ROOMS } from './curated-rooms.js';
 import { warningsFor } from './storage.js';
 import * as away from './away-view.js';
@@ -158,12 +158,19 @@ function renderRoomRow(slug, info, count) {
   return li;
 }
 
-function openContextMenu(x, y, target) {
+async function openContextMenu(x, y, target) {
+  // Toggle the add/remove item based on the current saved-buddy state.
+  // A blocked record is still "saved" but we treat it as not-a-buddy
+  // for this menu — the Block / Unblock toggle is a separate flow.
+  const existing = await getBuddy(target.pubkey);
+  const isBuddy = !!(existing && !existing.blocked);
   const items = [
     { label: 'Send Instant Message', action: () => onOpenIm && onOpenIm(target.pubkey) },
     { label: 'Get Info',              action: () => onOpenGetInfo && onOpenGetInfo(target.pubkey) },
     { label: 'Warn',                  action: () => onWarn && onWarn(target.pubkey) },
-    { label: 'Add Buddy',             action: () => addBuddy(target) },
+    isBuddy
+      ? { label: 'Remove Buddy',      action: () => removeBuddyAction(target) }
+      : { label: 'Add Buddy',         action: () => addBuddy(target) },
     { label: 'Block',                 action: () => blockBuddy(target) },
   ];
   const content = document.createElement('div');
@@ -184,6 +191,11 @@ async function addBuddy(target) {
     notes: '',
     blocked: false,
   });
+  render();
+}
+
+async function removeBuddyAction(target) {
+  await removeBuddy(target.pubkey);
   render();
 }
 

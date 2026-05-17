@@ -6,8 +6,11 @@
 // drag / wall bounce) and basic plane render. Rooms, hazards, pickups,
 // transitions get layered on in subsequent commits.
 
-import { PLANE, PLANE_W, PLANE_H, VENT } from './sprites.js';
-import { ventHitbox, rectsOverlap } from './entities.js';
+import { PLANE, PLANE_W, PLANE_H, VENT, CANDLE_BODY, CANDLE_FLAME } from './sprites.js';
+import {
+  ventHitbox, rectsOverlap,
+  tickCandle, candleFlameHitbox,
+} from './entities.js';
 
 // ── Tuning ─────────────────────────────────────────────────────────
 
@@ -17,6 +20,7 @@ export const MAX_VX         = 3.5;
 export const DRAG           = 0.985;
 export const WALL_BOUNCE    = 0.35;
 export const VENT_LIFT      = 0.35;        // ~3x gravity — overpowers it while overlapping
+export const DEATH_MS       = 600;         // brief death-flop before respawn
 
 // Playfield-fixed values shared with the rendered chrome. Will move into
 // a per-room descriptor when room data arrives.
@@ -27,27 +31,52 @@ export const WALL_W  = 4;
 // ── State factory ──────────────────────────────────────────────────
 
 export function createGame() {
+  const room = {
+    id: 'kitchen',
+    label: 'Kitchen',
+    spawn: { x: 40, y: 200 },
+    vents: [
+      { kind: 'vent', x: 460, y: FLOOR_Y - 4, w: 28 },
+    ],
+    hazards: [
+      { kind: 'candle', x: 180, y: FLOOR_Y },
+      { kind: 'candle', x: 260, y: FLOOR_Y },
+    ],
+  };
   return {
-    plane: { x: 60, y: 180, vx: 0, vy: 0, facing: +1 },
-    // Placeholder room — replaced by the real ROOMS table in step 10.
-    // One floor vent on the right so vent lift is visible immediately.
-    room: {
-      id: 'kitchen',
-      label: 'Kitchen',
-      vents: [
-        { kind: 'vent', x: 460, y: FLOOR_Y - 4, w: 28 },
-      ],
-    },
-    nowMs: 0,
+    plane:  { x: room.spawn.x, y: room.spawn.y, vx: 0, vy: 0, facing: +1 },
+    room,
+    lives:  3,
+    score:  0,
+    phase:  'playing',           // 'playing' | 'dying' | 'won' | 'lost'
+    deathT: 0,
+    nowMs:  0,
   };
 }
 
 // ── Step ───────────────────────────────────────────────────────────
 
-export function stepGame(g, dtMs, input) {
+export function stepGame(g, dtMs, input, onPhaseChange) {
   if (dtMs > 50) dtMs = 50;     // tab-switch guard
   g.nowMs += dtMs;
   const p = g.plane;
+
+  // Hazards always tick so flames keep flickering through the death
+  // animation, the overlay, etc.
+  tickRoomHazards(g.room, g.nowMs);
+
+  if (g.phase === 'dying') {
+    g.deathT += dtMs;
+    // Plane flops downward — readable death animation.
+    p.vy += GRAVITY * 0.5;
+    p.vx *= 0.92;
+    p.x  += p.vx;
+    p.y  += p.vy;
+    if (g.deathT >= DEATH_MS) respawnAfterDeath(g, onPhaseChange);
+    return;
+  }
+
+  if (g.phase !== 'playing') return;
 
   // Thrust — absolute axis. Facing flip is cosmetic (see index.js Space
   // handler), so left/right always pushes the same way.
@@ -83,6 +112,47 @@ export function stepGame(g, dtMs, input) {
     if (p.vy > 0) p.vy = -p.vy * WALL_BOUNCE * 0.7;
     p.vx *= 0.92;                 // floor friction so the plane settles
   }
+
+  // Hazard collision — single death per frame.
+  const planeBox = { x: p.x, y: p.y, w: PLANE_W, h: PLANE_H };
+  if (checkHazardCollision(g, planeBox)) triggerDeath(g);
+}
+
+function tickRoomHazards(room, now) {
+  if (!room) return;
+  for (const h of (room.hazards || [])) {
+    if (h.kind === 'candle') tickCandle(h, now);
+  }
+}
+
+function checkHazardCollision(g, pb) {
+  for (const h of (g.room.hazards || [])) {
+    if (h.kind === 'candle' && rectsOverlap(pb, candleFlameHitbox(h))) return true;
+  }
+  return false;
+}
+
+function triggerDeath(g) {
+  g.phase = 'dying';
+  g.deathT = 0;
+  g.plane.vx *= 0.3;
+  g.plane.vy = -1.5;
+}
+
+function respawnAfterDeath(g, onPhaseChange) {
+  g.lives -= 1;
+  if (g.lives <= 0) {
+    g.phase = 'lost';
+    if (onPhaseChange) onPhaseChange('lost');
+    return;
+  }
+  const sp = g.room.spawn || { x: 60, y: 180 };
+  g.plane.x = sp.x;
+  g.plane.y = sp.y;
+  g.plane.vx = 0;
+  g.plane.vy = 0;
+  g.plane.facing = +1;
+  g.phase = 'playing';
 }
 
 // ── Render ─────────────────────────────────────────────────────────
@@ -115,9 +185,18 @@ export function renderGame(g, ctx, W, H, dark) {
   // gives the room a hand-drawn Mac feel without extra sprites.
   ctx.fillRect(WALL_W, CEIL_Y + 18, W - WALL_W * 2, 1);
 
-  for (const v of (g.room?.vents || [])) drawVent(ctx, v, fg);
+  for (const v of (g.room?.vents || []))   drawVent(ctx, v, fg);
+  for (const h of (g.room?.hazards || [])) drawHazard(ctx, h, fg);
 
   drawPlane(ctx, g.plane, fg);
+}
+
+function drawHazard(ctx, h, fg) {
+  if (h.kind === 'candle') {
+    drawSprite(ctx, CANDLE_BODY, h.x - 2, h.y - 7, fg);
+    const flame = CANDLE_FLAME[h._frame || 0];
+    drawSprite(ctx, flame, h.x - 2, h.y - 11, fg);
+  }
 }
 
 function drawVent(ctx, v, color) {

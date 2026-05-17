@@ -28,3 +28,31 @@ export const VENT = [
   [1,0,1,0,1,0,1,0,1,0,1,0,1,1],
   [1,1,1,1,1,1,1,1,1,1,1,1,1,1],
 ];
+
+// Candle body — 5px wide tapered wax column, 7 tall.
+export const CANDLE_BODY = [
+  [0,1,1,1,0],
+  [0,1,1,1,0],
+  [0,1,1,1,0],
+  [0,1,1,1,0],
+  [0,1,1,1,0],
+  [1,1,1,1,1],
+  [1,1,1,1,1],
+];
+
+// Flame frames — two-tick flicker, 5x4 each. The flame is the dangerous
+// hitbox; the body underneath is decorative wax.
+export const CANDLE_FLAME = [
+  [
+    [0,0,1,0,0],
+    [0,1,1,1,0],
+    [0,1,1,1,0],
+    [0,0,1,0,0],
+  ],
+  [
+    [0,1,0,0,0],
+    [0,1,1,1,0],
+    [0,1,1,1,0],
+    [0,0,1,0,0],
+  ],
+];

@@ -91,9 +91,14 @@ function loop(now) {
   }
   const dt = now - lastT;
   lastT = now;
-  stepGame(game, dt, input);
+  stepGame(game, dt, input, onPhaseChange);
   renderGame(game, ctx, W, H, isDarkMode());
   syncHud();
+}
+
+function onPhaseChange(_phase) {
+  // Overlay + new-game wiring lands in step 7. For now: noop — the host
+  // still ticks the loop so the dying animation can play.
 }
 
 function syncHud() {

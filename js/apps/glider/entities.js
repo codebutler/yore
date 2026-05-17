@@ -6,6 +6,19 @@
 // Hitboxes returned by *Hitbox() are AABBs the collision step intersects
 // with the plane bbox.
 
+// ── Hazards ────────────────────────────────────────────────────────
+
+// Candle: { kind:'candle', x, y } — y is the floor-line where the wax
+// base sits; sprite extends upward. Flame hitbox sits above the body
+// and flickers every ~120ms. Hitting the flame costs a life.
+export function tickCandle(h, now) {
+  h._frame = Math.floor(now / 120) & 1;
+}
+export function candleFlameHitbox(h) {
+  // Flame is 5x4 at the top of the 5x7 body.
+  return { x: h.x - 2, y: h.y - 11, w: 5, h: 4 };
+}
+
 // ── Vents ──────────────────────────────────────────────────────────
 
 // Vent: { kind:'vent', x, y, w, strength?, side? } — usually y=floor with

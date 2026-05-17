@@ -1,0 +1,105 @@
+/* Dial-up modal + tray-icon glyph styles for the system Network service. */
+
+@scope (cb-window[app="network"]) {
+  .cb-network-dialup {
+    width: 260px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .cb-network-logo {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 18px 12px 14px;
+    background: rgb(var(--c-accent) / 0.06);
+    border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
+    color: rgb(var(--c-accent) / 0.9);
+  }
+
+  .cb-network-modem {
+    font-size: 48px;
+  }
+
+  .cb-network-wordmark {
+    margin-top: 10px;
+    font-family: 'VT323', monospace;
+    font-size: 14px;
+    letter-spacing: 0.08em;
+    color: rgb(var(--c-fg) / 0.75);
+  }
+
+  .cb-network-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 14px 4px;
+    min-height: 70px;
+  }
+
+  .cb-network-status {
+    font-family: 'VT323', monospace;
+    font-size: 13px;
+    color: rgb(var(--c-accent) / 0.9);
+    font-style: italic;
+    min-height: 17px;
+  }
+
+  .cb-network-progress {
+    height: 6px;
+    background: rgb(var(--c-accent) / 0.06);
+    border: 1px solid rgb(var(--c-accent) / 0.3);
+    overflow: hidden;
+    position: relative;
+  }
+  .cb-network-progress-bar {
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 0%;
+    background: rgb(var(--c-accent) / 0.5);
+    transition: width 0.25s linear;
+  }
+
+  .cb-network-error {
+    font-family: 'VT323', monospace;
+    font-size: 13px;
+    color: rgb(var(--c-fg) / 0.9);
+    background: rgb(var(--c-accent) / 0.06);
+    border: 1px solid rgb(var(--c-accent) / 0.3);
+    padding: 5px 7px;
+  }
+
+  .cb-network-actions {
+    padding: 10px 14px 14px;
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+}
+
+/* Tray-icon color per state (set via the icon class assigned in tray.update).
+   Defaults to the accent color; we tint by state via a custom data attr we
+   set alongside the icon class so the tray icon's existing chrome stays
+   intact. */
+cb-tray-icon[data-id="network"] .cb-tray-glyph.px-cellular-signal-2 {
+  color: rgb(220 180 40);
+}
+cb-tray-icon[data-id="network"] .cb-tray-glyph.px-cellular-signal-0 {
+  color: rgb(220 80 80);
+}
+
+/* XP-style TX/RX activity flash. Pop to bright white, fall back to the
+   state's resting color. Re-add of the class restarts the animation. */
+@keyframes cb-network-activity {
+  0%   { color: rgb(255 255 255); filter: brightness(1.6); }
+  100% { /* lands back on the resting color via cascade */ }
+}
+cb-tray-icon[data-id="network"] .cb-tray-glyph.is-active {
+  animation: cb-network-activity 220ms ease-out;
+}
+
+/* Blink the connecting attention dot a bit slower than the default
+   tray attention pulse so it reads as "modem syncing" rather than
+   "needs attention". The .attention pulse is defined globally on cb-tray-icon. */

@@ -22,6 +22,7 @@ import {
   recordStroke, STROKE_BUFFER_CAP,
 } from './net.js';
 import { loadOrCreate as loadIdentity, current as currentIdentity } from '../../identity.js';
+import { onChange as onNetworkChange } from '../../network.js';
 
 const DEFAULT_BOARD = 'main';
 
@@ -65,7 +66,7 @@ let win = null;
 
 function whiteboardWin() { return win; }
 
-export function isWhiteboardVisible() {
+export function isVisible() {
   return !!(win && !win.classList.contains('minimized'));
 }
 
@@ -75,7 +76,7 @@ function ensureMounted() {
   return mountPromise;
 }
 
-export async function showWhiteboard() {
+export async function show() {
   await ensureMounted();
   showWindowGroup(win);
   startCursorLoop();
@@ -83,7 +84,7 @@ export async function showWhiteboard() {
   if (!getCurrent()) await switchTo(DEFAULT_BOARD);
 }
 
-export async function hideWhiteboard() {
+export async function hide() {
   if (win) hideWindowGroup(win);
   // Cursors only matter while the window is visible — pause the rAF
   // loop on hide. Strokes still arrive and paint into the base canvas
@@ -553,3 +554,14 @@ export async function init() {
   syncFgSwatch();
   setStatus('Pencil · 800 × 500');
 }
+
+// If the network service drops out from under us (tray Disconnect, or a
+// future feature), bail from the current board so we don't keep firing
+// strokes into a dead Trystero room. Re-opening the whiteboard or
+// switching boards will redial via ensureOnline() inside joinBoard().
+onNetworkChange((next, prev) => {
+  if (prev === 'online' && next !== 'online' && getCurrent()) {
+    leaveBoard();
+    setStatus('Network disconnected');
+  }
+});

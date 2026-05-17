@@ -13,6 +13,7 @@ import * as invite from './invite-view.js';
 import * as getinfo from './getinfo-view.js';
 
 import { loadOrCreate as loadIdentity, current as currentIdentity } from '../../identity.js';
+import { ensureOnline, onChange as onNetworkChange } from '../../network.js';
 import {
   getLobby, getLobbyActions, signOff as netSignOff, rejoinLobby as netRejoinLobby, sign, newMsgId,
 } from './net.js';
@@ -36,14 +37,14 @@ import { launchApp, quitApp } from '../../app-registry.js';
 let signedOn = false;
 
 function ensureTrayIcon() {
-  if (document.querySelector('cb-tray-icon[data-id="chat"]')) return;
+  if (document.querySelector('cb-tray-icon[data-id="buddies"]')) return;
   addTray({
-    id: 'chat',
+    id: 'buddies',
     label: 'Buddies',
     icon: 'px-users',
-    onClick: () => launchApp('chat'),
+    onClick: () => launchApp('buddies'),
     onContextMenu: (e) => openContextMenu(e.clientX, e.clientY, [
-      { label: 'Quit', action: () => quitApp('chat') },
+      { label: 'Quit', action: () => quitApp('buddies') },
     ]),
   });
 }
@@ -84,7 +85,7 @@ export function quit() {
   }
   try { buddyList.hide(); } catch (e) { /* ignore */ }
   try { signon.hide(); } catch (e) { /* ignore */ }
-  removeTray('chat');
+  removeTray('buddies');
 }
 
 let unsubSaver = null;
@@ -317,6 +318,10 @@ async function reconnect({ silent = false } = {}) {
   imView.stopWatchingPresence();
   reconnectInFlight = (async () => {
     try {
+      // No-op if the network is already up; otherwise dials before
+      // attempting to rejoin the lobby. Lets reconnect survive a
+      // network disconnect that happened underneath us.
+      await ensureOnline();
       await netRejoinLobby({
         onActionsReady: (room) => {
           startPresence(room);
@@ -535,6 +540,17 @@ signon.setOnSignedOn(handleSignedOn);
 signon.setOnActionsReady((room) => {
   handleActionsReady(room);
   signedOnSetupDone = true;
+});
+
+// If the network service disconnects out from under us (user clicked
+// Disconnect in the tray, or a future feature dropped the link), tear
+// down the session and surface the sign-on view with a banner. Going
+// the other way (offline → online) doesn't auto-sign back on — the
+// user has to click Sign On again, which is symmetric with dial-up.
+onNetworkChange((next, prev) => {
+  if (prev === 'online' && next !== 'online' && signedOn) {
+    handleSignOff({ reason: 'Network disconnected. Sign on again to reconnect.' });
+  }
 });
 
 // Diagnostic dumper. Type __talkDiag() in DevTools to see live state.

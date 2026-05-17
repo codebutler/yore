@@ -21,6 +21,7 @@ import { initDesktopContextMenu } from './desktop/context-menu.js';
 import { initWindowShortcuts } from './window-shortcuts.js';
 import { mountEagerApps } from './app-registry.js';
 import { initScreensaver } from './screensaver-orchestrator.js';
+import { initNetwork } from './network.js';
 import { init as initVFS } from './vfs/index.js';
 import { finishBootstrap as finishTrayBootstrap } from './taskbar/tray.js';
 // Open the VFS first. Seeds /Home/Desktop on first boot. Subsequent
@@ -30,6 +31,11 @@ await initVFS();
 // Taskbar must mount before eager apps so Egg can register its tray
 // icon during boot.
 initTaskbar();
+
+// Network service: registers its own (always-present) tray icon so the
+// dial-up status is visible from boot. Must run after initTaskbar() so
+// the tray container exists.
+initNetwork();
 
 // Tray icons are now registered by each app the first time it boots
 // (Player on first show, Buddies on first show, Egg eagerly). The

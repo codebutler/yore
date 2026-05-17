@@ -1,45 +1,22 @@
 // Trystero wiring for the Whiteboard app. One Trystero room per
-// whiteboard slug (default `main`); within the room three actions:
+// whiteboard slug (default `main`); within the room these actions:
 //   - stroke    (broadcast)      every completed stroke
 //   - presence  (broadcast)      who's in the room, for the member list
+//   - cursor    (broadcast)      live cursor position
 //   - bfReq     (broadcast)      "I just joined, anyone got history?"
 //   - bfResp    (targeted)       reply with a stroke buffer
 //
-// We deliberately reuse the same `@trystero-p2p/torrent` strategy as the
-// chat app; multiple Trystero rooms can coexist on the same trackers.
-// Stroke envelopes are NOT signed (matches the "trust within a room"
-// model we agreed on for v1) — they do carry `fromPubkey` + `fromName`
-// for display only.
+// Trystero itself comes from the shared js/network.js service — multiple
+// rooms (Buddies lobby, chat rooms, whiteboard rooms) coexist on the
+// same trackers. Stroke envelopes are NOT signed (matches the "trust
+// within a room" model agreed on for v1) — they do carry `fromPubkey`
+// + `fromName` for display only.
 
-import { log, dbg, warn } from '../chat/debug.js';
+import { log, warn } from '../buddies/debug.js';
+import { ensureOnline, getTrystero } from '../../network.js';
 
 const APP_ID = 'cb-board';
 const ROOM_PREFIX = 'cb-board-';
-
-let TrysteroPromise = null;
-function getTrystero() {
-  if (TrysteroPromise) return TrysteroPromise;
-  const candidates = [
-    'https://esm.sh/@trystero-p2p/torrent',
-    'https://cdn.jsdelivr.net/npm/@trystero-p2p/torrent/+esm',
-  ];
-  TrysteroPromise = (async () => {
-    let lastErr;
-    for (const url of candidates) {
-      try {
-        const m = await import(/* @vite-ignore */ url);
-        if (typeof m.joinRoom !== 'function') throw new Error('module loaded but no joinRoom');
-        log('[Whiteboard] loaded trystero from', url);
-        return m;
-      } catch (e) {
-        lastErr = e;
-        warn('[Whiteboard] failed to load trystero from', url, e);
-      }
-    }
-    throw lastErr || new Error('all-cdns-failed');
-  })();
-  return TrysteroPromise;
-}
 
 // Single active board at a time — the app's UI is built around one
 // canvas. Switching boards means leaving the current room and joining
@@ -52,7 +29,8 @@ export async function joinBoard(slug) {
   if (current && current.slug === slug) return current;
   if (current) await leaveBoard();
 
-  const trystero = await getTrystero();
+  await ensureOnline();
+  const trystero = getTrystero();
   const room = trystero.joinRoom({ appId: APP_ID }, ROOM_PREFIX + slug);
   log('[Whiteboard] joined room', slug);
 

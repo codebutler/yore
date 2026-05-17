@@ -6,7 +6,8 @@ import { mountApp } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { loadTemplate } from '../../template-loader.js';
 import { loadOrCreate as loadIdentity, setScreenName } from '../../identity.js';
-import { signOn as netSignOn } from './net.js';
+import { ensureOnline } from '../../network.js';
+import { joinLobby } from './net.js';
 
 let win = null;
 let onSignedOn = null;
@@ -43,11 +44,26 @@ function setBusy(busy) {
 }
 
 const ERROR_MESSAGES = {
-  'trystero-load-failed': 'Could not connect — chat library failed to load.',
-  'storage-unavailable':  'Could not connect — local storage unavailable (private browsing?).',
-  'relays-unreachable':   'Could not connect to Talk. The chat network is unreachable.',
-  'webrtc-blocked':       'WebRTC is blocked on your network. Chat requires UDP traffic, which appears to be blocked here.',
+  'network-unavailable': 'Network is offline — could not sign on.',
+  'storage-unavailable': 'Could not sign on — local storage unavailable (private browsing?).',
+  'relays-unreachable':  'Could not reach the Buddies lobby.',
+  'cancelled':           'Sign-on cancelled.',
 };
+
+// Discrete sign-on phase beats so it feels like the old AIM ceremony —
+// each line lingers a moment instead of all flashing past at once.
+const SIGNON_PHASE_FLOOR_MS = {
+  contacting: 800,
+  authing:    900,
+  buddyList:  700,
+  done:       400,
+};
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+async function withFloor(ms, work) {
+  const [result] = await Promise.all([work, sleep(ms)]);
+  return result;
+}
 
 async function doSignOn() {
   const name = elements.name.value.trim();
@@ -59,17 +75,32 @@ async function doSignOn() {
 
   setError('');
   setBusy(true);
-  setStatus('Connecting to the chat network…');
+  setStatus('Signing on…');
 
   try {
-    await netSignOn({ onActionsReady });
+    // The network service shows its own dial-up modal while connecting,
+    // then resolves. After that the lobby-join itself is fast (no probe)
+    // — the staged status messages + floor delays give the sign-on the
+    // old AIM cadence instead of flashing past in 20ms.
+    await ensureOnline();
+
+    setStatus('Contacting BuddiesNet…');
+    await sleep(SIGNON_PHASE_FLOOR_MS.contacting);
+
+    setStatus('Authenticating ' + name + '…');
+    await withFloor(SIGNON_PHASE_FLOOR_MS.authing, joinLobby({ onActionsReady }));
+
+    setStatus('Loading buddy list…');
+    await sleep(SIGNON_PHASE_FLOOR_MS.buddyList);
+
     setStatus('Signed on.');
+    await sleep(SIGNON_PHASE_FLOOR_MS.done);
     setBusy(false);
     if (onSignedOn) onSignedOn();
   } catch (e) {
     setBusy(false);
     setStatus('');
-    setError(ERROR_MESSAGES[e.code] || 'Could not connect.');
+    setError(ERROR_MESSAGES[e.code] || 'Could not sign on.');
   }
 }
 

@@ -52,23 +52,21 @@ export const APPS = {
     opens: ['page'],
     module: () => import('./apps/browser/index.js'),
   },
-  chat: {
+  buddies: {
     label: 'Buddies',
     kind: 'app',
     category: 'internet',
     icon: 'px-users',
-    module: () => import('./apps/chat/index.js'),
+    module: () => import('./apps/buddies/index.js'),
   },
   player: {
-    // Eager so the tray icon registers at boot — Player can be
-    // started/stopped via the tray without ever opening its window.
-    // mount() builds the windows in startClosed state (no task buttons,
-    // no flash on boot) and adds the tray icon.
+    // Lazy: tray icon + windows are created on first launch. The startClosed
+    // window scaffolding in mount() is still used when the user opens it,
+    // it just doesn't run at boot anymore.
     label: 'Player',
     kind: 'app',
     category: 'multimedia',
     icon: 'px-music-hn',
-    eager: true,
     opens: ['music'],
     module: () => import('./apps/player/index.js'),
   },
@@ -114,6 +112,13 @@ export const APPS = {
     }],
     module: () => import('./apps/paint/index.js'),
   },
+  whiteboard: {
+    label: 'Whiteboard',
+    kind: 'app',
+    category: 'internet',
+    icon: 'px-brush',
+    module: () => import('./apps/whiteboard/index.js'),
+  },
   clock: {
     label: 'Clock',
     kind: 'app',
@@ -153,14 +158,12 @@ export const APPS = {
     module: () => import('./apps/filer/index.js'),
   },
   egg: {
-    // Eager because the pet keeps ticking in the background — the
-    // window mounts at boot (minimized) so the tray icon registers and
-    // the sim/alerts can run without the user opening the app first.
+    // Lazy: window + tray icon are created on first launch. The pet sim
+    // only ticks while the app is loaded; it no longer runs from boot.
     label: 'Egg',
     kind: 'app',
     category: 'game',
     icon: 'px-egg',
-    eager: true,
     module: () => import('./apps/egg/index.js'),
   },
 

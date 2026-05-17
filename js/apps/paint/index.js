@@ -126,9 +126,15 @@ async function buildPaintWindow(entry) {
     title: entry.path,
     label: pathLabel(entry.path).toUpperCase(),
     minimized: true,
-    noResize: true,
+    minWidth: 360,
+    minHeight: 260,
     body: () => loadTemplate('js/apps/paint/template.html', 'tpl-paint'),
   });
+  // Default size that fits the 56px toolbox + 480×320 canvas + palette row
+  // with a little breathing room. Without this the window collapses to the
+  // body's intrinsic width (the canvas wrap has min-width:0 in the grid).
+  if (!entry.win.style.width)  entry.win.style.width  = '580px';
+  if (!entry.win.style.height) entry.win.style.height = '440px';
 
   const win = entry.win;
   entry.base       = win.querySelector('.paint-canvas');
@@ -199,6 +205,10 @@ async function buildPaintWindow(entry) {
     onShareClick(entry);
   });
 
+  wireResizeHandles(entry);
+  wireHandleProximity(entry);
+  positionHandles(entry);
+
   win.setKeyHandler((e) => onKey(entry, e));
   setTool(entry, 'pencil');
   setSize(entry, 1);
@@ -238,10 +248,11 @@ async function loadInto(entry) {
   });
 }
 
-// Set the base + preview canvases to the given pixel dimensions and
-// stretch the wrap to match, so CSS display size and canvas intrinsic
-// size stay 1:1 (the offsetX/offsetY mapping depends on it). Clears the
-// undo stack — the prior snapshots are stale at the new size.
+// Set the base + preview canvases to the given pixel dimensions. The wrap
+// stays at its grid-cell size — when the cell is smaller than the canvas
+// the wrap's overflow:auto scrolls; when larger, empty paper shows around
+// the canvas. Clears the undo stack — the prior snapshots are stale at
+// the new size.
 function resizeCanvas(entry, w, h) {
   if (entry.base.width !== w)  entry.base.width  = w;
   if (entry.base.height !== h) entry.base.height = h;
@@ -249,12 +260,143 @@ function resizeCanvas(entry, w, h) {
   if (entry.preview.height !== h) entry.preview.height = h;
   entry.baseCtx.imageSmoothingEnabled = false;
   entry.previewCtx.imageSmoothingEnabled = false;
-  const wrap = entry.win?.querySelector('.paint-canvas-wrap');
-  if (wrap) {
-    wrap.style.width  = w + 'px';
-    wrap.style.height = h + 'px';
-  }
   entry.undo.length = 0;
+  positionHandles(entry);
+}
+
+// Resize the canvas while preserving existing pixels — new area is
+// painted with the current background color (MS Paint convention), and
+// pixels beyond the new dims are cropped. Pushes an undo snapshot first
+// so the user can revert.
+function preserveResize(entry, w, h) {
+  pushUndo(entry);
+  // Stash the existing pixels at their current dims; setting canvas.width
+  // clears the bitmap, so we have to capture first and re-stamp after.
+  const oldW = entry.base.width;
+  const oldH = entry.base.height;
+  const stash = entry.baseCtx.getImageData(0, 0, oldW, oldH);
+  resizeCanvas(entry, w, h);
+  // Paint the whole new surface with bg first so any newly-revealed
+  // area (when growing) isn't transparent.
+  entry.baseCtx.fillStyle = entry.bg;
+  entry.baseCtx.fillRect(0, 0, w, h);
+  entry.baseCtx.putImageData(stash, 0, 0);
+  scheduleSave(entry);
+}
+
+// Inset constant — matches the canvas's CSS top:1px / left:1px so the
+// handles and outline preview align with the actual canvas edges.
+const CANVAS_INSET = 1;
+const HANDLE_HALF  = 4;  // half of handle box (7px + 1px border) ~ 4
+
+function positionHandles(entry) {
+  if (!entry.win) return;
+  const w = entry.base.width;
+  const h = entry.base.height;
+  const handles = entry.win.querySelectorAll('.paint-handle');
+  for (const handle of handles) {
+    const edge = handle.dataset.edge;
+    if (edge === 'right') {
+      handle.style.left = (CANVAS_INSET + w - HANDLE_HALF) + 'px';
+      handle.style.top  = (CANVAS_INSET + Math.round(h / 2) - HANDLE_HALF) + 'px';
+    } else if (edge === 'bottom') {
+      handle.style.left = (CANVAS_INSET + Math.round(w / 2) - HANDLE_HALF) + 'px';
+      handle.style.top  = (CANVAS_INSET + h - HANDLE_HALF) + 'px';
+    } else if (edge === 'corner') {
+      handle.style.left = (CANVAS_INSET + w - HANDLE_HALF) + 'px';
+      handle.style.top  = (CANVAS_INSET + h - HANDLE_HALF) + 'px';
+    }
+  }
+}
+
+function showResizeOutline(entry, w, h) {
+  const o = entry.win?.querySelector('.paint-resize-outline');
+  if (!o) return;
+  o.hidden = false;
+  o.style.width  = w + 'px';
+  o.style.height = h + 'px';
+}
+function hideResizeOutline(entry) {
+  const o = entry.win?.querySelector('.paint-resize-outline');
+  if (o) o.hidden = true;
+}
+
+const MIN_CANVAS_DIM = 8;
+const MAX_CANVAS_DIM = 4000;
+function clampDim(v) {
+  return Math.max(MIN_CANVAS_DIM, Math.min(MAX_CANVAS_DIM, Math.round(v)));
+}
+
+// Show handles only when the pointer comes within HANDLE_NEAR_PX of one
+// of them. Without this they'd appear whenever the user hovers anywhere
+// inside the canvas wrap — distracting while drawing in open paper away
+// from the edges.
+const HANDLE_NEAR_PX = 28;
+function wireHandleProximity(entry) {
+  const wrap = entry.win.querySelector('.paint-canvas-wrap');
+  if (!wrap) return;
+  const handles = [...entry.win.querySelectorAll('.paint-handle')];
+  const update = (cx, cy) => {
+    for (const h of handles) {
+      const r = h.getBoundingClientRect();
+      const hx = r.left + r.width / 2;
+      const hy = r.top + r.height / 2;
+      const dx = cx - hx;
+      const dy = cy - hy;
+      h.classList.toggle('is-near', (dx * dx + dy * dy) < HANDLE_NEAR_PX * HANDLE_NEAR_PX);
+    }
+  };
+  wrap.addEventListener('pointermove', (e) => {
+    if (wrap.classList.contains('is-resizing')) return;
+    update(e.clientX, e.clientY);
+  });
+  wrap.addEventListener('pointerleave', () => {
+    if (wrap.classList.contains('is-resizing')) return;
+    for (const h of handles) h.classList.remove('is-near');
+  });
+}
+
+function wireResizeHandles(entry) {
+  for (const handle of entry.win.querySelectorAll('.paint-handle')) {
+    const edge = handle.dataset.edge;
+    handle.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      activateWindow(entry.win);
+      handle.setPointerCapture(e.pointerId);
+      const wrap = entry.win.querySelector('.paint-canvas-wrap');
+      wrap?.classList.add('is-resizing');
+      const startW = entry.base.width;
+      const startH = entry.base.height;
+      const startX = e.clientX;
+      const startY = e.clientY;
+      let newW = startW;
+      let newH = startH;
+      showResizeOutline(entry, newW, newH);
+
+      const onMove = (ev) => {
+        const dx = ev.clientX - startX;
+        const dy = ev.clientY - startY;
+        if (edge === 'right' || edge === 'corner')  newW = clampDim(startW + dx);
+        if (edge === 'bottom' || edge === 'corner') newH = clampDim(startH + dy);
+        showResizeOutline(entry, newW, newH);
+        setCoords(entry, newW, newH);
+      };
+      const onUp = (ev) => {
+        handle.removeEventListener('pointermove', onMove);
+        handle.removeEventListener('pointerup', onUp);
+        handle.removeEventListener('pointercancel', onUp);
+        handle.releasePointerCapture?.(ev.pointerId);
+        wrap?.classList.remove('is-resizing');
+        hideResizeOutline(entry);
+        if (newW !== startW || newH !== startH) {
+          preserveResize(entry, newW, newH);
+        }
+      };
+      handle.addEventListener('pointermove', onMove);
+      handle.addEventListener('pointerup', onUp);
+      handle.addEventListener('pointercancel', onUp);
+    });
+  }
 }
 
 function flushSave(entry) {
@@ -297,6 +439,10 @@ function activeColor(entry) {
 function setStatus(entry, text) {
   const s = entry.win?.querySelector('.paint-status');
   if (s) s.textContent = text;
+}
+function setCoords(entry, x, y) {
+  const c = entry.win?.querySelector('.paint-coords');
+  if (c) c.textContent = `${x}, ${y}`;
 }
 
 // ── Undo ─────────────────────────────────────────────────────────────
@@ -400,7 +546,7 @@ function onPointerDown(entry, e) {
 
 function onPointerMove(entry, e) {
   const { x, y } = px(entry, e);
-  setStatus(entry, `${toolLabel(entry)} · ${x},${y}`);
+  setCoords(entry, x, y);
 
   // Throttled cursor pulse — always while sharing, even if we're not
   // mid-stroke, so peers can see us hovering.

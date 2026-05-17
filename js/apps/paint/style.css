@@ -10,19 +10,28 @@
     --paint-canvas-h: 320px;
     --paint-chrome: rgb(var(--c-accent) / 0.4);
     --paint-chrome-soft: rgb(var(--c-accent) / 0.18);
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-window);
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
+  }
+
+  /* Toolbox + canvas + palette grid. Sits above the statusbar so the
+     statusbar can run flush from edge to edge (Win95 convention). */
+  .paint-workspace {
+    flex: 1 1 auto;
+    min-height: 0;
     display: grid;
     grid-template-columns: var(--paint-toolbox-w) minmax(0, 1fr);
-    /* Canvas row grows to fill; palette row is its natural height. */
     grid-template-rows: minmax(0, 1fr) auto;
     grid-template-areas:
       "toolbox canvas"
       "toolbox palette";
     gap: 6px;
     padding: 8px;
-    background: var(--bg-window);
     box-sizing: border-box;
-    width: 100%;
-    height: 100%;
   }
 
   /* ── Toolbox ───────────────────────────────────────────────────────── */
@@ -118,6 +127,7 @@
     height: 100%;
     min-width: 0;
     min-height: 0;
+    box-sizing: border-box;
     overflow: auto;
     /* Beveled inset frame around the canvas — top-left dark, bottom-right
        light = the classic "sunken" Win95 client-area look. */
@@ -134,8 +144,10 @@
   .paint-canvas,
   .paint-preview {
     position: absolute;
-    top: 0;
-    left: 0;
+    /* Inset 1px so the canvas doesn't paint over the wrap's top/left
+       bevel border. */
+    top: 1px;
+    left: 1px;
     /* Display size = intrinsic canvas dimensions. Don't stretch via
        width/height: 100% — that would shrink large images down to the
        wrap's CSS box and break 1:1 pointer mapping. */
@@ -155,13 +167,57 @@
      pass straight through so drawing still targets the base canvas. */
   .paint-cursors {
     position: absolute;
-    top: 0;
-    left: 0;
+    top: 1px;
+    left: 1px;
     display: block;
     image-rendering: pixelated;
     image-rendering: crisp-edges;
     pointer-events: none;
   }
+
+  /* Canvas resize handles — small filled squares straddling the canvas's
+     right edge, bottom edge, and bottom-right corner. Positioned by JS
+     (positionHandles) since they track the canvas's intrinsic dims.
+     Hidden until the pointer enters the canvas wrap (and during an
+     active drag, kept visible via .is-resizing on the wrap). */
+  .paint-handle {
+    position: absolute;
+    width: 7px;
+    height: 7px;
+    background: rgb(var(--c-fg) / 0.85);
+    border: 1px solid var(--bg-window);
+    box-sizing: content-box;
+    z-index: 5;
+    touch-action: none;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 80ms linear;
+  }
+  /* `is-near` is set by a pointermove listener on the wrap when the
+     pointer comes within HANDLE_NEAR_PX of a handle's center — so the
+     handles only appear when the user is actually reaching for them,
+     not whenever they hover the canvas. */
+  .paint-handle.is-near,
+  .paint-canvas-wrap.is-resizing .paint-handle {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .paint-handle[data-edge="right"]  { cursor: ew-resize; }
+  .paint-handle[data-edge="bottom"] { cursor: ns-resize; }
+  .paint-handle[data-edge="corner"] { cursor: nwse-resize; }
+
+  /* Dashed outline shown during a handle drag — previews the new canvas
+     size before commit so the user can see what they'll get. */
+  .paint-resize-outline {
+    position: absolute;
+    top: 1px;
+    left: 1px;
+    border: 1px dashed rgb(var(--c-accent));
+    box-sizing: border-box;
+    pointer-events: none;
+    z-index: 4;
+  }
+  .paint-resize-outline[hidden] { display: none; }
 
   /* ── Palette row ────────────────────────────────────────────────────── */
   .paint-palette-row {
@@ -230,33 +286,38 @@
     outline-offset: 1px;
   }
 
-  .paint-status {
-    flex: 1 1 auto;
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    font-family: 'VT323', monospace;
-    font-size: 14px;
-    color: rgb(var(--c-fg) / 0.8);
-    padding: 0 4px;
+  /* Statusbar — tool name, coords, optional share info. The cb-statusbar
+     element brings its own border, padding, and font; we only style the
+     spans inside. */
+  .paint-statusbar {
+    gap: 10px;
   }
+  .paint-status {
+    color: rgb(var(--c-fg) / 0.85);
+    min-width: 60px;
+  }
+  .paint-coords {
+    color: rgb(var(--c-fg) / 0.55);
+    font-variant-numeric: tabular-nums;
+    min-width: 70px;
+  }
+  .paint-spacer { flex: 1 1 auto; }
 
   .paint-share-info {
     display: flex;
     align-items: center;
-    gap: 8px;
-    font-family: 'VT323', monospace;
-    font-size: 13px;
-    color: rgb(var(--c-fg) / 0.85);
-    padding: 0 6px;
+    gap: 6px;
   }
+  /* Honor the [hidden] attribute — the default display:flex on the
+     selector above would otherwise override the user-agent rule. */
+  .paint-share-info[hidden] { display: none; }
   .paint-share-board {
     color: rgb(var(--c-accent) / 0.95);
     font-weight: 600;
   }
   .paint-share-members {
     color: rgb(var(--c-fg) / 0.55);
-    font-size: 11px;
+    font-size: 12px;
   }
 
   .paint-share {
@@ -272,6 +333,8 @@
     cursor: pointer;
     color: rgb(var(--c-fg) / 0.9);
     flex: 0 0 auto;
+    margin-left: auto;
+    align-self: center;
   }
   .paint-share:hover { background: rgb(var(--c-accent) / 0.1); }
   .paint-share.is-active {

@@ -15,6 +15,10 @@
     width: 180px;
     height: 180px;
     display: block;
+    /* Backing store is smaller than display size + nearest-neighbor
+       upscale → crunchy pixel edges instead of canvas anti-aliasing. */
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
   }
 
   .clock-digital {

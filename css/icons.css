@@ -96,6 +96,8 @@
 /* Navigation / disclosure */
 .px-chevron-down  { --icon: url(../img/icons/pixelarticons/chevron-down.svg); }
 .px-chevron-right { --icon: url(../img/icons/pixelarticons/chevron-right.svg); }
+.px-chevron-left-2  { --icon: url(../img/icons/pixelarticons/chevron-left-2.svg); }
+.px-chevron-right-2 { --icon: url(../img/icons/pixelarticons/chevron-right-2.svg); }
 
 /* Text formatting (HackerNoon — Pixelarticons doesn't ship B/I/U) */
 .px-bold-solid       { --icon: url(../img/icons/hackernoon/solid/bold-solid.svg); }

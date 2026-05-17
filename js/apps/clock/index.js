@@ -51,7 +51,9 @@ async function init() {
     app: 'clock',
     title: 'Clock',
     minimized: true,
+    noMinimize: true,
     noMaximize: true,
+    utility: true,
     minWidth: 240,
     minHeight: 340,
     body: () => loadTemplate('templates/clock.html', 'tpl-clock'),
@@ -135,68 +137,65 @@ function drawFace(d) {
   const H = canvas.height;
   const cx = W / 2;
   const cy = H / 2;
-  const r = Math.min(cx, cy) - 4;
+  const r = Math.min(cx, cy) - 3;
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, W, H);
+  ctx.lineCap = 'butt';
 
-  const accent = isDark ? 'rgba(220,240,255,0.9)' : 'rgba(20,50,120,0.9)';
-  const dim    = isDark ? 'rgba(220,240,255,0.5)' : 'rgba(20,50,120,0.5)';
+  const ink    = isDark ? 'rgba(230,240,255,0.95)' : 'rgba(20,40,90,0.95)';
+  const second = isDark ? 'rgba(255,120,120,0.95)' : 'rgba(170,30,30,0.95)';
 
   // Outer circle.
-  ctx.strokeStyle = accent;
+  ctx.strokeStyle = ink;
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.arc(cx, cy, r, 0, Math.PI * 2);
   ctx.stroke();
 
-  // Hour ticks.
+  // 12 hour ticks.
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2 - Math.PI / 2;
-    const r1 = r - (i % 3 === 0 ? 10 : 6);
-    const r2 = r - 2;
-    ctx.strokeStyle = i % 3 === 0 ? accent : dim;
-    ctx.lineWidth = i % 3 === 0 ? 2 : 1;
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
-    ctx.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2);
+    ctx.moveTo(cx + Math.cos(a) * (r - 6), cy + Math.sin(a) * (r - 6));
+    ctx.lineTo(cx + Math.cos(a) * (r - 2), cy + Math.sin(a) * (r - 2));
     ctx.stroke();
   }
 
   const h = d.getHours() % 12;
   const m = d.getMinutes();
   const s = d.getSeconds();
-  const hourA   = ((h + m / 60) / 12) * Math.PI * 2 - Math.PI / 2;
-  const minA    = ((m + s / 60) / 60) * Math.PI * 2 - Math.PI / 2;
-  const secA    = (s / 60) * Math.PI * 2 - Math.PI / 2;
+  const hourA = ((h + m / 60) / 12) * Math.PI * 2 - Math.PI / 2;
+  const minA  = ((m + s / 60) / 60) * Math.PI * 2 - Math.PI / 2;
+  const secA  = (s / 60) * Math.PI * 2 - Math.PI / 2;
 
   // Hour hand.
-  ctx.strokeStyle = accent;
-  ctx.lineWidth = 4;
-  ctx.lineCap = 'round';
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.moveTo(cx, cy);
   ctx.lineTo(cx + Math.cos(hourA) * (r * 0.5), cy + Math.sin(hourA) * (r * 0.5));
   ctx.stroke();
 
   // Minute hand.
-  ctx.lineWidth = 2.5;
+  ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(cx, cy);
-  ctx.lineTo(cx + Math.cos(minA) * (r * 0.75), cy + Math.sin(minA) * (r * 0.75));
+  ctx.lineTo(cx + Math.cos(minA) * (r * 0.78), cy + Math.sin(minA) * (r * 0.78));
   ctx.stroke();
 
   // Second hand.
-  ctx.strokeStyle = isDark ? 'rgba(255,140,140,0.9)' : 'rgba(180,40,40,0.9)';
-  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = second;
+  ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(cx - Math.cos(secA) * 8, cy - Math.sin(secA) * 8);
+  ctx.moveTo(cx, cy);
   ctx.lineTo(cx + Math.cos(secA) * (r * 0.85), cy + Math.sin(secA) * (r * 0.85));
   ctx.stroke();
 
   // Center hub.
-  ctx.fillStyle = accent;
+  ctx.fillStyle = ink;
   ctx.beginPath();
-  ctx.arc(cx, cy, 3, 0, Math.PI * 2);
+  ctx.arc(cx, cy, 2, 0, Math.PI * 2);
   ctx.fill();
 }
 

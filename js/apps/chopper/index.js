@@ -16,6 +16,8 @@ document.adoptedStyleSheets.push(styles);
 import { mountApp } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { loadTemplate } from '../../template-loader.js';
+import { createGame, WORLD_H } from './game.js';
+import { renderFrame, readTheme } from './render.js';
 
 const TITLE = 'Chopper';
 
@@ -23,6 +25,11 @@ let win = null;
 let mountPromise = null;
 let canvas = null;
 let ctx = null;
+let game = null;
+let rafId = null;
+let lastT = 0;
+let camera = { x: 0, y: 0, w: 640, h: WORLD_H };
+let theme = null;
 
 function findWin() { return document.querySelector(`cb-window[title="${TITLE}"]`); }
 
@@ -41,8 +48,7 @@ export function hide() {
 }
 
 export function quit() {
-  // Future: cancel RAF, tear down audio context, leave Trystero rooms.
-  // Skeleton has nothing to tear down yet.
+  stopLoop();
 }
 
 function ensureMounted() {
@@ -64,19 +70,46 @@ async function init() {
 
   canvas = win.querySelector('.chopper-canvas');
   ctx    = canvas.getContext('2d');
+  sizeCanvas();
 
-  // Placeholder render so the canvas isn't blank at first open.
-  drawPlaceholder();
+  const ro = new ResizeObserver(sizeCanvas);
+  ro.observe(canvas);
+
+  game = createGame({ difficulty: 'armor-alley' });
+  theme = readTheme(win);
+
+  // Park the camera at the left edge so the player chopper is visible
+  // at start. Task 5 will swap this for a camera-follow.
+  camera = { x: 0, y: 0, w: 640, h: WORLD_H };
+
+  startLoop();
   return win;
 }
 
-function drawPlaceholder() {
-  if (!ctx) return;
-  const cs = getComputedStyle(win);
-  const fg = cs.getPropertyValue('--c-fg').trim() || '230 230 230';
-  ctx.fillStyle = `rgb(${fg} / 0.4)`;
-  ctx.font = "16px 'VT323', monospace";
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('CHOPPER — coming online…', canvas.width / 2, canvas.height / 2);
+function sizeCanvas() {
+  const r = canvas.getBoundingClientRect();
+  // Use CSS pixels for the canvas backing store; the world→screen
+  // transform in render.js scales world coords to whatever size we set.
+  canvas.width  = Math.max(1, Math.round(r.width));
+  canvas.height = Math.max(1, Math.round(r.height));
+  camera.w = canvas.width;
+  camera.h = canvas.height * (WORLD_H / 360);
+}
+
+function startLoop() {
+  if (rafId !== null) return;
+  lastT = performance.now();
+  const tick = (now) => {
+    rafId = requestAnimationFrame(tick);
+    if (!win || win.classList.contains('minimized')) { lastT = now; return; }
+    const dt = Math.min(50, now - lastT);
+    lastT = now;
+    game.tick(dt);
+    renderFrame(ctx, game, camera, theme);
+  };
+  rafId = requestAnimationFrame(tick);
+}
+
+function stopLoop() {
+  if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
 }

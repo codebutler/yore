@@ -1,0 +1,109 @@
+// Chopper rendering. One frame == one call to renderFrame(ctx, game,
+// camera, theme). Camera is { x, y, w, h } in world coords; we
+// translate the ctx so all draws can use world coordinates directly.
+// Theme is the result of readTheme(win) (cached at frame granularity
+// by the caller so we don't hit getComputedStyle 100 times).
+
+import {
+  WORLD_W, GROUND_LINE, BASE_WIDTH,
+} from './game.js';
+
+export function readTheme(win) {
+  const cs = getComputedStyle(win);
+  const fg     = cs.getPropertyValue('--c-fg').trim()     || '230 230 230';
+  const accent = cs.getPropertyValue('--c-accent').trim() || '180 180 200';
+  return {
+    fg, accent,
+    fgFull:    `rgb(${fg})`,
+    fgDim:     `rgb(${fg} / 0.55)`,
+    fgSoft:    `rgb(${fg} / 0.18)`,
+    fgGround:  `rgb(${fg} / 0.22)`,
+    accentFull: `rgb(${accent})`,
+    accentDim:  `rgb(${accent} / 0.55)`,
+    accentSoft: `rgb(${accent} / 0.18)`,
+  };
+}
+
+export function renderFrame(ctx, game, camera, theme) {
+  const { canvas } = ctx;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // World→screen transform: world coords are (cameraX..cameraX+camera.w).
+  // We scale to fit the canvas width.
+  const sx = canvas.width / camera.w;
+  const sy = canvas.height / camera.h;
+  ctx.save();
+  ctx.scale(sx, sy);
+  ctx.translate(-camera.x, 0);
+
+  drawGround(ctx, theme);
+  drawBunkers(ctx, game.state.bunkers, theme);
+  drawBases(ctx, game.state.bases, theme);
+  drawTurrets(ctx, game.state.turrets, theme);
+
+  ctx.restore();
+}
+
+function drawGround(ctx, theme) {
+  ctx.fillStyle = theme.fgGround;
+  ctx.fillRect(0, GROUND_LINE, WORLD_W, 360 - GROUND_LINE);
+  // Ground line
+  ctx.strokeStyle = theme.fgDim;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, GROUND_LINE);
+  ctx.lineTo(WORLD_W, GROUND_LINE);
+  ctx.stroke();
+}
+
+function drawBunkers(ctx, bunkers, theme) {
+  for (const b of bunkers) {
+    const w = b.super ? 80 : 40;
+    const h = b.super ? 36 : 22;
+    const x = b.x - w / 2;
+    const y = GROUND_LINE - h;
+    ctx.fillStyle =
+      b.owner === 'player' ? theme.fgFull :
+      b.owner === 'enemy'  ? theme.accentFull :
+      theme.fgDim;
+    ctx.fillRect(x, y, w, h);
+    // Slit window
+    ctx.fillStyle = `rgb(0 0 0 / 0.5)`;
+    ctx.fillRect(x + w * 0.2, y + h * 0.3, w * 0.6, 3);
+  }
+}
+
+function drawBases(ctx, bases, theme) {
+  for (const base of bases) {
+    const x = base.x - BASE_WIDTH / 2;
+    const y = GROUND_LINE - 60;
+    ctx.fillStyle = base.side === 'player' ? theme.fgFull : theme.accentFull;
+    ctx.fillRect(x, y, BASE_WIDTH, 60);
+    // Landing pad (top, flat 60-px segment in the center)
+    ctx.fillStyle = theme.fgDim;
+    ctx.fillRect(base.x - 30, y - 4, 60, 4);
+    // Antenna
+    ctx.strokeStyle = theme.fgDim;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(base.x, y - 4);
+    ctx.lineTo(base.x, y - 30);
+    ctx.stroke();
+  }
+}
+
+function drawTurrets(ctx, turrets, theme) {
+  for (const t of turrets) {
+    if (!t.alive) continue;
+    const y = GROUND_LINE - 12;
+    ctx.fillStyle = theme.accentFull;
+    ctx.fillRect(t.x - 6, y, 12, 12);
+    // Barrel pointing straight up for now (Task 16 makes it track)
+    ctx.strokeStyle = theme.accentFull;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(t.x, y);
+    ctx.lineTo(t.x, y - 10);
+    ctx.stroke();
+  }
+}

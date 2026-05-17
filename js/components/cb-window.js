@@ -466,10 +466,11 @@ class CbWindow extends HTMLElement {
         const snapT = Math.round(cT / CELL) * CELL;
         const snapDx = snapL - leadStart.left;
         const snapDy = snapT - leadStart.top;
-        // Sub-cell elastic — capped to [-half, half] so dragging past
-        // the clamp limit doesn't fling the visual window via transform.
-        const dL = Math.max(-half, Math.min(half, rawL - snapL));
-        const dT = Math.max(-half, Math.min(half, rawT - snapT));
+        // Sub-cell elastic — sourced from the clamped position so the
+        // window stops cleanly at the edge instead of continuing to
+        // jiggle by a few pixels (which read as a "weird resize").
+        const dL = Math.max(-half, Math.min(half, cL - snapL));
+        const dT = Math.max(-half, Math.min(half, cT - snapT));
         const offX = dL * Math.abs(dL) / half;
         const offY = dT * Math.abs(dT) / half;
         for (const s of starts) {

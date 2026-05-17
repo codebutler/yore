@@ -258,21 +258,21 @@ export function syncWindowKeyHandler(win) {
 }
 
 // ── Geometry: clamp ────────────────────────────────────────────────────
-// How much of the titlebar must remain horizontally visible so the user
-// can always grab it again. Vertically the entire titlebar must stay in
-// the working area — there's no point keeping a window if its drag handle
-// can't be reached.
-const MIN_TITLEBAR_VIS_X = 80;
+// Minimum titlebar slice that must remain inside the working area so the
+// user can always grab the window back. ~50px horizontally fits the
+// close/min/max cluster (or the lone collapse button on the other side);
+// ~14px vertically covers the 11px centered glyphs. Top edge stays
+// hard-pinned at wa.top so the titlebar never hides above the menubar.
+const MIN_TITLEBAR_VIS_X = 50;
+const MIN_TITLEBAR_VIS_Y = 14;
 
 export function clampToViewport(win, left, top) {
-  const titlebar = win.querySelector('cb-titlebar');
-  const titlebarH = (titlebar && titlebar.offsetHeight) || 30;
   const winW = win.offsetWidth || 200;
   const wa = workingArea();
   const minL = wa.left - (winW - MIN_TITLEBAR_VIS_X);
   const maxL = wa.right - MIN_TITLEBAR_VIS_X;
   const minT = wa.top;
-  const maxT = wa.bottom - titlebarH;
+  const maxT = wa.bottom - MIN_TITLEBAR_VIS_Y;
   return {
     left: Math.max(minL, Math.min(maxL, left)),
     top:  Math.max(minT, Math.min(maxT, top)),

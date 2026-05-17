@@ -20,7 +20,7 @@
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { mountApp } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
-import { resolveAlias, stat as vfsStat } from '../../vfs/index.js';
+import { resolveAlias, stat as vfsStat, list as vfsList } from '../../vfs/index.js';
 import { yyyymmdd } from '../../time.js';
 
 // ── URL helpers ─────────────────────────────────────────────────────────
@@ -39,6 +39,20 @@ function fileUrlToVfs(url) {
 }
 
 function isHttp(url) { return /^https?:\/\//i.test(url); }
+
+// Reverse-map an iframe location (e.g. http://host/pages/about.md) back to
+// its file:///Home/Documents/... form when a VFS page points at it. If no
+// match, return the URL unchanged.
+async function displayUrlFor(raw) {
+  let pathname;
+  try { pathname = new URL(raw).pathname; } catch { return raw; }
+  try {
+    const entries = await vfsList('/Home/Documents');
+    const hit = entries.find((e) => e.type === 'page' && e.file === pathname);
+    if (hit) return vfsToFileUrl(hit.path);
+  } catch { /* ignore */ }
+  return raw;
+}
 
 // Wayback Machine wrapper. The site reads as "browsing the 2003 web" —
 // js/time.js owns the date stamp (real month/day, year pinned to 2003).
@@ -67,6 +81,9 @@ async function makeBrowserInstance(initialUrl) {
   const back = [];
   const forward = [];
   let current = null; // { url } — the canonical URL string in the bar
+  // Set just before any programmatic load() so the resulting iframe
+  // `load` event is recognized as ours, not a user link-click.
+  let pendingLoad = false;
 
   function setLabel(label) {
     const next = label ? 'BROWSER — ' + label.toUpperCase() : 'BROWSER';
@@ -84,6 +101,7 @@ async function makeBrowserInstance(initialUrl) {
 
   async function load(url) {
     urlInput.value = url;
+    pendingLoad = true;
 
     if (isHttp(url)) {
       setLabel(url);
@@ -177,6 +195,25 @@ async function makeBrowserInstance(initialUrl) {
     if (!value) return;
     navigate(value);
   }
+
+  // Sync the URL bar + history when the user clicks a link inside the iframe.
+  // Only works for same-origin pages; cross-origin (Wayback) throws on
+  // contentWindow access and is silently skipped.
+  frame.addEventListener('load', async () => {
+    if (pendingLoad) { pendingLoad = false; return; }
+    let raw;
+    try { raw = frame.contentWindow.location.href; }
+    catch { return; }
+    if (!raw || raw === 'about:blank' || raw === 'about:srcdoc') return;
+    const display = await displayUrlFor(raw);
+    if (current && current.url === display) return;
+    if (current) back.push(current);
+    forward.length = 0;
+    current = { url: display };
+    urlInput.value = display;
+    setLabel(display);
+    updateNavButtons();
+  });
 
   backBtn.addEventListener('click', goBack);
   forwardBtn.addEventListener('click', goForward);

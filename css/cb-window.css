@@ -125,7 +125,16 @@ cb-window[app="info"] .cb-title {
 cb-window[group]:not([group-lead]) cb-close,
 cb-window[group]:not([group-lead]) cb-minimize,
 cb-window[group]:not([group-lead]) cb-maximize { display: none; }
-cb-window[group]:not([group-lead]):not([data-detached]) {
+/* Hide the border on whichever edge is shared with the dock parent so
+   adjacent windows don't draw a double line. `data-dock-side` is set
+   by the docking system on attach. Legacy fallback below covers
+   clusters that haven't been laid out by reflowCluster yet (which
+   would be bottom-docked by default). */
+cb-window[data-dock-side="bottom"]:not([data-detached]) { border-top-width: 0; }
+cb-window[data-dock-side="top"]:not([data-detached]) { border-bottom-width: 0; }
+cb-window[data-dock-side="right"]:not([data-detached]) { border-left-width: 0; }
+cb-window[data-dock-side="left"]:not([data-detached]) { border-right-width: 0; }
+cb-window[group]:not([group-lead]):not([data-detached]):not([data-dock-side]) {
   border-top-width: 0;
 }
 cb-window[group]:not([group-lead]) cb-titlebar {

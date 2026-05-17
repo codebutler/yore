@@ -58,7 +58,12 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
     bombs:    [],
     missiles: [],
     explosions: [],
-    helicopters: [],   // populated when Task 3 lands
+    helicopters: [
+      { side: 'player', x: PLAYER_BASE_X, y: GROUND_LINE - 64, vx: 0, vy: 0, facing: 1,
+        hp: 25, alive: true, fuel: 1, ammo: { gun: 64, bomb: 4, missile: 2 } },
+      { side: 'enemy',  x: ENEMY_BASE_X,  y: GROUND_LINE - 64, vx: 0, vy: 0, facing: -1,
+        hp: 25, alive: true, fuel: 1, ammo: { gun: 64, bomb: 4, missile: 2 } },
+    ],
     funds: { player: 24, enemy: 24 },
     alerts: [],
   };

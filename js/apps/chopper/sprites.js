@@ -1,0 +1,70 @@
+// Hand-pixeled 1-bit sprites. Each sprite is { w, h, pixels } where
+// pixels is a w*h Uint8Array, 1 = filled, 0 = transparent. drawSprite
+// renders into a 2D context with the given color, one fillRect per
+// filled pixel (small bitmaps, fine on modern GPUs).
+
+function bitmap(w, h, rows) {
+  // rows is an array of strings of length w, '#' = filled, ' ' = empty.
+  const pixels = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const r = rows[y];
+    for (let x = 0; x < w; x++) {
+      pixels[y * w + x] = (r && r[x] && r[x] !== ' ' && r[x] !== '.') ? 1 : 0;
+    }
+  }
+  return { w, h, pixels };
+}
+
+// Helicopter body — 36×18, facing right. Cockpit bulge front, tail
+// stretches back, skids underneath.
+export const HELICOPTER_RIGHT = bitmap(36, 18, [
+  '....................................',
+  '...........#####....................',
+  '..........#######...................',
+  '.........#########......##..........',
+  '........###########..####...........',
+  '......################..............',
+  '.....###################............',
+  '......##################............',
+  '.......################.............',
+  '.......###..############............',
+  '.....###....############............',
+  '....###.....############............',
+  '.....##......##########.............',
+  '..............########..............',
+  '.....#####......#####...............',
+  '....#######....########.............',
+  '......##........##......##..........',
+  '....................................',
+]);
+
+// Mirror for left-facing.
+export const HELICOPTER_LEFT = (() => {
+  const s = HELICOPTER_RIGHT;
+  const pixels = new Uint8Array(s.w * s.h);
+  for (let y = 0; y < s.h; y++) {
+    for (let x = 0; x < s.w; x++) {
+      pixels[y * s.w + (s.w - 1 - x)] = s.pixels[y * s.w + x];
+    }
+  }
+  return { w: s.w, h: s.h, pixels };
+})();
+
+export function drawSprite(ctx, sprite, x, y, color) {
+  ctx.fillStyle = color;
+  const { w, h, pixels } = sprite;
+  for (let py = 0; py < h; py++) {
+    for (let px = 0; px < w; px++) {
+      if (pixels[py * w + px]) ctx.fillRect(x + px, y + py, 1, 1);
+    }
+  }
+}
+
+// Rotor disc — drawn as an ellipse rather than a bitmap so it can
+// animate by oscillating its squash factor each frame.
+export function drawRotor(ctx, cx, cy, halfW, halfH, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, halfW, halfH, 0, 0, Math.PI * 2);
+  ctx.fill();
+}

@@ -7,6 +7,7 @@
 import {
   WORLD_W, GROUND_LINE, BASE_WIDTH,
 } from './game.js';
+import { HELICOPTER_RIGHT, HELICOPTER_LEFT, drawSprite, drawRotor } from './sprites.js';
 
 export function readTheme(win) {
   const cs = getComputedStyle(win);
@@ -40,8 +41,21 @@ export function renderFrame(ctx, game, camera, theme) {
   drawBunkers(ctx, game.state.bunkers, theme);
   drawBases(ctx, game.state.bases, theme);
   drawTurrets(ctx, game.state.turrets, theme);
+  drawHelicopters(ctx, game.state.helicopters, theme, game.state.tMs);
 
   ctx.restore();
+}
+
+function drawHelicopters(ctx, helis, theme, tMs) {
+  for (const h of helis) {
+    if (!h.alive) continue;
+    const sprite = h.facing >= 0 ? HELICOPTER_RIGHT : HELICOPTER_LEFT;
+    const color  = h.side === 'player' ? theme.fgFull : theme.accentFull;
+    drawSprite(ctx, sprite, h.x - sprite.w / 2, h.y - sprite.h / 2, color);
+    // Rotor disc oscillates 10 → 18 px wide for a propeller blur.
+    const wobble = 14 + 4 * Math.sin(tMs / 30);
+    drawRotor(ctx, h.x, h.y - 9, wobble, 1.5, `rgb(${h.side === 'player' ? theme.fg : theme.accent} / 0.55)`);
+  }
 }
 
 function drawGround(ctx, theme) {

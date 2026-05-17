@@ -40,8 +40,10 @@ let rafId = null;
 let lastT = 0;
 
 // Game state — owned by ./game.js. We hold a reference so input handlers
-// can flip plane.facing without going through a setter.
-let game = createGame();
+// can flip plane.facing without going through a setter. Initialised on
+// first show() so the app doesn't allocate (or deep-clone the rooms
+// table) until the user actually launches it.
+let game = null;
 
 // Input flags read by the physics step. Kept on the host side so quit()
 // can zero them without touching game internals.
@@ -100,6 +102,7 @@ function loop(now) {
   }
   const dt = now - lastT;
   lastT = now;
+  if (!game) return;
   if (!paused) stepGame(game, dt, input, onPhaseChange, playFx);
   renderGame(game, ctx, W, H, isDarkMode());
   syncHud();
@@ -166,6 +169,7 @@ function isDarkMode() {
 function onKeyDown(e) {
   if (isTextInput(e)) return false;
   if (e.metaKey || e.ctrlKey || e.altKey) return false;
+  if (!game) return false;
   const k = e.key;
   if (k === 'ArrowLeft')  { input.leftHeld  = true; game.plane.facing = -1; return true; }
   if (k === 'ArrowRight') { input.rightHeld = true; game.plane.facing = +1; return true; }

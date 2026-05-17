@@ -100,6 +100,13 @@ export function hide() {
   if (w) hideWindowGroup(w);
 }
 
+// Clear the pending AI move when the app is torn down so a queued
+// timeout doesn't fire against a closed window.
+export function quit() {
+  if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
+  state.thinking = false;
+}
+
 function opponent(p) {
   return p === BLACK ? WHITE : BLACK;
 }

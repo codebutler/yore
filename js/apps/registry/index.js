@@ -60,12 +60,6 @@ export function hide() {
   if (w) hideWindowGroup(w);
 }
 
-export function quit() {
-  window.removeEventListener('storage', onStorageEvent);
-  state.win = null;
-  mountPromise = null;
-}
-
 // Build the hierarchical tree from localStorage keys.
 // Splits each key on '.' first; for keys with no '.', they sit at root.
 // Branches recurse, splitting their remainder on ':' then '/'.

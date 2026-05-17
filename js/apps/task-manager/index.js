@@ -25,6 +25,7 @@ let rowsEl = null;
 let countEl = null;
 let mountPromise = null;
 let tickInterval = null;
+let visibilityObs = null;
 
 function findWin() {
   return document.querySelector(`cb-window[title="${TITLE}"]`);
@@ -52,13 +53,12 @@ export function hide() {
   stopTicking();
 }
 
+// quit() runs side-effect cleanup only; the window itself stays in
+// DOM (hideWindowGroup just sets data-closed) and is reused on next
+// show via the cached mountPromise. Matches the calculator pattern.
 export function quit() {
   stopTicking();
-  win = null;
-  bodyEl = null;
-  rowsEl = null;
-  countEl = null;
-  mountPromise = null;
+  if (visibilityObs) { visibilityObs.disconnect(); visibilityObs = null; }
 }
 
 function startTicking() {
@@ -149,13 +149,12 @@ async function init() {
   countEl = win.querySelector('.tm-count');
 
   // Pause ticking when the window is minimized/closed; resume on show.
-  // Watches the same attribute pair (class for minimized, data-closed
-  // for closed) the Clock app uses.
-  const obs = new MutationObserver(() => {
+  // Stored at module scope so quit() can disconnect it.
+  visibilityObs = new MutationObserver(() => {
     if (isVisible()) startTicking();
     else stopTicking();
   });
-  obs.observe(win, { attributes: true, attributeFilter: ['class', 'data-closed'] });
+  visibilityObs.observe(win, { attributes: true, attributeFilter: ['class', 'data-closed'] });
 
   render();
 }

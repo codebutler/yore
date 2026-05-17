@@ -106,7 +106,7 @@ async function openMenu() {
   });
   items.push({
     label: 'Run…',
-    icon: 'px-command',
+    icon: 'px-terminal',
     activate: () => openRunDialog(),
   });
   items.push({

@@ -9,15 +9,12 @@ import { moveToTrash, pathFor } from '../../vfs/index.js';
 import {
   listFolder,
   markRead,
-  envelopeFromRecord,
 } from './store.js';
 import {
   start as startNet,
   registerKnownPeer,
-  getKnownPeers,
   TOPIC_RECEIVED,
   TOPIC_SENT,
-  TOPIC_ROSTER,
   TOPIC_OUTBOX,
 } from './net.js';
 import { current as currentIdentity, loadOrCreate as loadIdentity } from './identity.js';
@@ -127,7 +124,6 @@ async function buildWindow() {
   busOn(TOPIC_OUTBOX, async () => {
     if (isVisible() && currentFolder === 'Outbox') await refreshList();
   });
-  busOn(TOPIC_ROSTER, () => {});
 }
 
 function highlightFolder() {
@@ -308,5 +304,3 @@ function relTime(ts) {
   if (days < 7) return days + 'd ago';
   return new Date(ts).toLocaleDateString();
 }
-
-export { getKnownPeers };

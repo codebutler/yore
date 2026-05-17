@@ -2,7 +2,7 @@ import { ensureOnline, getTrystero } from '../../network/index.js';
 import { installPresenceProtocol } from '../../network/presence.js';
 import { emit as busEmit } from '../../bus.js';
 import { current as currentIdentity, loadOrCreate as loadIdentity } from './identity.js';
-import { signEnvelope, verifyEnvelope } from './protocol.js';
+import { verifyEnvelope } from './protocol.js';
 import {
   ensureAllFolders,
   writeMessage,
@@ -33,16 +33,8 @@ const pendingAcks = new Map();  // msgId → { timer, outboxId }
 function notifyRoster() { busEmit(TOPIC_ROSTER); }
 function notifyOutbox() { busEmit(TOPIC_OUTBOX); }
 
-export function getRoster() {
-  return [...roster.values()];
-}
-
 export function getKnownPeers() {
   return [...knownPeers.entries()].map(([pubkey, rec]) => ({ pubkey, ...rec }));
-}
-
-export function isOnline() {
-  return !!room;
 }
 
 export async function start() {
@@ -164,37 +156,6 @@ async function handleAck(payload, peerId) {
   notifyOutbox();
 }
 
-export async function queueAndSend({ to, toName, subject, body }) {
-  await loadIdentity();
-  const me = currentIdentity();
-  const envelope = {
-    v: 1,
-    msgId: cryptoMsgId(),
-    from: me.signingPubkey,
-    fromName: me.screenName,
-    to,
-    toName: toName || '',
-    subject: subject || '',
-    body: body || '',
-    sentAt: Date.now(),
-    attempts: 0,
-    lastAttemptAt: 0,
-  };
-  envelope.sig = await signEnvelope(envelope, me.signingPrivateKey);
-  const { id } = await writeMessage('Outbox', envelope);
-  notifyOutbox();
-  attemptDelivery(id, envelope).catch(e => console.error('[mail] attemptDelivery:', e));
-  return { id, envelope };
-}
-
-function cryptoMsgId() {
-  const b = crypto.getRandomValues(new Uint8Array(16));
-  b[6] = (b[6] & 0x0f) | 0x40;
-  b[8] = (b[8] & 0x3f) | 0x80;
-  const h = Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
-  return `${h.substr(0,8)}-${h.substr(8,4)}-${h.substr(12,4)}-${h.substr(16,4)}-${h.substr(20,12)}`;
-}
-
 async function attemptDelivery(outboxId, envelope) {
   if (!actions) return;
   if (pendingAcks.has(envelope.msgId)) return;
@@ -247,6 +208,3 @@ export function registerKnownPeer(pubkey, screenName) {
   notifyRoster();
 }
 
-export function resolvePeerId(pubkey) {
-  return pubkeyIndex.get(pubkey) || null;
-}

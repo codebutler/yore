@@ -1,8 +1,8 @@
 import { mountApp } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
-import { on as busOn } from '../../bus.js';
-import { removeById, pathFor, move as vfsMove } from '../../vfs/index.js';
+import { on as busOn, emit as busEmit } from '../../bus.js';
+import { removeById, pathFor, move as vfsMove, stat as vfsStat } from '../../vfs/index.js';
 import {
   writeMessage,
   updateEnvelope,
@@ -12,10 +12,10 @@ import { current as currentIdentity, loadOrCreate as loadIdentity } from './iden
 import { signEnvelope, newMsgId } from './protocol.js';
 import {
   getKnownPeers,
-  resolvePeerId,
   registerKnownPeer,
   retryAllPending,
   TOPIC_ROSTER,
+  TOPIC_OUTBOX,
 } from './net.js';
 
 const AUTOSAVE_MS = 400;
@@ -233,12 +233,12 @@ async function send(entry) {
   }
   entry.sent = true;
   setStatus(entry, 'queued');
+  busEmit(TOPIC_OUTBOX);
   retryAllPending().catch(e => console.error('[mail] kick retry:', e));
   cleanup(entry);
 }
 
 async function uniqueOutboxPath(name) {
-  const { stat: vfsStat } = await import('../../vfs/index.js');
   const base = '/Home/Mail/Outbox/' + name;
   const hit = await vfsStat(base).catch(() => null);
   if (!hit) return base;

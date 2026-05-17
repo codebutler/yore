@@ -106,13 +106,4 @@ export function current() {
   return cached;
 }
 
-export async function setScreenName(name) {
-  if (!cached) await loadOrCreate();
-  cached.screenName = name;
-  const store = await tx('readwrite');
-  const rec = await reqP(store.get(KEY));
-  rec.screenName = name;
-  await reqP(store.put(rec, KEY));
-}
-
 export { bytesToHex, hexToBytes };

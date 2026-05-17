@@ -50,17 +50,3 @@ export function newMsgId() {
   const h = bytesToHex(b);
   return `${h.substr(0,8)}-${h.substr(8,4)}-${h.substr(12,4)}-${h.substr(16,4)}-${h.substr(20,12)}`;
 }
-
-export function buildEnvelope({ from, fromName, to, toName, subject, body, sentAt }) {
-  return {
-    v: 1,
-    msgId: newMsgId(),
-    from,
-    fromName: fromName || '',
-    to,
-    toName: toName || '',
-    subject: subject || '',
-    body: body || '',
-    sentAt: sentAt ?? Date.now(),
-  };
-}

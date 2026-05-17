@@ -4,7 +4,6 @@ import {
   write as vfsWrite,
   readById,
   writeById,
-  patchById,
   removeById,
   move as vfsMove,
   mkdir as vfsMkdir,
@@ -135,8 +134,5 @@ export async function findInboxMsgIds() {
 }
 
 export async function findOutboxEnvelopes() {
-  const items = await listFolder('Outbox');
-  return items;
+  return listFolder('Outbox');
 }
-
-export function rootPath() { return ROOT; }

@@ -15,11 +15,14 @@ import {
   getSharingEnabled, setSharingEnabled,
 } from '../../net-fs/identity.js';
 import { broadcastHello, isStarted } from '../../net-fs/lobby.js';
-import { list as vfsList, invalidate as vfsInvalidate } from '../../vfs/index.js';
+import { invalidate as vfsInvalidate } from '../../vfs/index.js';
+import { pickPath } from '../../file-picker.js';
 
-// Top-level /Home folders that should NOT appear in the "add shared
-// folder" picker — system or owner-private slots.
-const RESERVED_FOLDERS = new Set(['Trash', 'Quick Launch', 'Desktop']);
+// Post-pick guard: the picker shows everything, so we refuse these
+// system / owner-private slots after the user picks. Keep paths
+// fully qualified so a deep-nested look-alike (e.g. /Work/Desktop)
+// wouldn't accidentally match.
+const RESERVED = new Set(['/Home/Trash', '/Home/Quick Launch', '/Home/Desktop']);
 
 let win = null;
 let mountPromise = null;
@@ -122,12 +125,10 @@ function buildBody() {
   sharedList.className = 'cb-sharing-folders cb-selectable';
   const addRow = document.createElement('div');
   addRow.className = 'cb-sharing-add-row';
-  const addSelect = document.createElement('select');
-  addSelect.className = 'cb-sharing-add-select';
   const addBtn = document.createElement('button');
   addBtn.className = 'cb-sharing-add-btn';
-  addBtn.textContent = 'Add';
-  addRow.append(addSelect, addBtn);
+  addBtn.textContent = 'Add Folder…';
+  addRow.append(addBtn);
   sharedSection.append(sharedLabel, sharedList, addRow);
   gated.appendChild(sharedSection);
 
@@ -141,7 +142,7 @@ function buildBody() {
   els = {
     enabledToggle, gated,
     hostnameInput, saveHostBtn,
-    sharedList, addSelect, addBtn,
+    sharedList, addBtn,
     status,
   };
   return root;
@@ -188,33 +189,6 @@ async function renderFolders() {
       els.sharedList.appendChild(li);
     }
   }
-
-  // Picker: top-level /Home folders not already shared, not reserved.
-  const home = await vfsList('/Home').catch(() => []);
-  const shared = new Set(paths);
-  const candidates = home
-    .filter((e) => e.type === 'folder' && !RESERVED_FOLDERS.has(e.name))
-    .filter((e) => !shared.has('/' + e.name))
-    .map((e) => '/' + e.name)
-    .sort();
-  clearChildren(els.addSelect);
-  if (candidates.length === 0) {
-    const opt = document.createElement('option');
-    opt.value = '';
-    opt.textContent = '(no folders to add)';
-    els.addSelect.appendChild(opt);
-    els.addSelect.disabled = true;
-    els.addBtn.disabled = true;
-  } else {
-    els.addSelect.disabled = false;
-    els.addBtn.disabled = false;
-    for (const c of candidates) {
-      const opt = document.createElement('option');
-      opt.value = c;
-      opt.textContent = c;
-      els.addSelect.appendChild(opt);
-    }
-  }
 }
 
 function applyEnabledState(enabled) {
@@ -247,11 +221,17 @@ async function saveHostname() {
 }
 
 async function onAddFolder() {
-  const next = els.addSelect.value;
-  if (!next) return;
+  const picked = await pickPath({
+    title: 'Add Shared Folder',
+    mode: 'directory',
+    startPath: '/Home',
+    okLabel: 'Share',
+  });
+  if (!picked) return;
+  if (RESERVED.has(picked)) { setStatus("Can't share " + picked + '.'); return; }
   const current = await getSharedPaths();
-  if (current.includes(next)) return;
-  await setSharedPaths([...current, next]);
+  if (current.includes(picked)) { setStatus('Already shared.'); return; }
+  await setSharedPaths([...current, picked]);
   if (isStarted()) broadcastHello();
   // Desktop subscribers listen on /Home/Desktop; bump both so the
   // shared-folder overlay glyph re-renders alongside Filer.
@@ -259,7 +239,7 @@ async function onAddFolder() {
   vfsInvalidate('/Home/Desktop');
   vfsInvalidate('/Network');
   await renderFolders();
-  setStatus('Added ' + next + '.');
+  setStatus('Added ' + picked + '.');
 }
 
 async function removeFolder(path) {

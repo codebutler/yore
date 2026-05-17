@@ -83,5 +83,5 @@ async function mountWindow() {
 
   restartBtn.addEventListener('click', () => game?.restart());
 
-  host = makeWindowedHost({ id: 'invaders-app', root: area, win, pointerEvents: 'auto' });
+  host = makeWindowedHost({ root: area, win, pointerEvents: 'auto' });
 }

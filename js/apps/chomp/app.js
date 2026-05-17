@@ -89,5 +89,5 @@ async function mountWindow() {
   restartBtn.addEventListener('click', () => game?.restart());
   pauseBtn.addEventListener('click', () => game?.togglePause());
 
-  host = makeWindowedHost({ id: 'chomp-app', root: area, win, pointerEvents: 'none' });
+  host = makeWindowedHost({ root: area, win, pointerEvents: 'none' });
 }

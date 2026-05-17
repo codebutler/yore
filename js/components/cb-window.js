@@ -54,7 +54,7 @@ export { reflowCluster, restoreClusterDocks, saveClusterOpenState, restoreCluste
 const DOCKS_KEY = (group) => `cb-docks:${group}`;
 function saveClusterDocks(groupName) {
   if (!groupName) return;
-  const members = document.querySelectorAll(`cb-window[group="${groupName}"]`);
+  const members = /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll(`cb-window[group="${groupName}"]`));
   const snapshot = {};
   for (const m of members) {
     const title = m.getAttribute('title');
@@ -72,7 +72,7 @@ function restoreClusterDocks(groupName) {
   if (!groupName) return;
   const snapshot = storage.getJson(DOCKS_KEY(groupName), null);
   if (!snapshot) return;
-  const members = [...document.querySelectorAll(`cb-window[group="${groupName}"]`)];
+  const members = /** @type {HTMLElement[]} */ ([...document.querySelectorAll(`cb-window[group="${groupName}"]`)]);
   const byTitle = new Map(members.map((m) => [m.getAttribute('title'), m]));
   for (const [title, entry] of Object.entries(snapshot)) {
     const el = byTitle.get(title);
@@ -91,7 +91,7 @@ function restoreClusterDocks(groupName) {
 const OPEN_KEY = (group) => `cb-open:${group}`;
 function saveClusterOpenState(groupName) {
   if (!groupName) return;
-  const members = document.querySelectorAll(`cb-window[group="${groupName}"]`);
+  const members = /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll(`cb-window[group="${groupName}"]`));
   const snapshot = {};
   for (const m of members) {
     const title = m.getAttribute('title');
@@ -104,7 +104,7 @@ function restoreClusterOpenState(groupName) {
   if (!groupName) return;
   const snapshot = storage.getJson(OPEN_KEY(groupName), null);
   if (!snapshot) return;
-  const members = [...document.querySelectorAll(`cb-window[group="${groupName}"]`)];
+  const members = /** @type {HTMLElement[]} */ ([...document.querySelectorAll(`cb-window[group="${groupName}"]`)]);
   const byTitle = new Map(members.map((m) => [m.getAttribute('title'), m]));
   for (const [title, closed] of Object.entries(snapshot)) {
     const el = byTitle.get(title);
@@ -147,12 +147,12 @@ function isDescendantOf(candidate, ancestor) {
   const group = ancestor.getAttribute('group');
   if (!group) return false;
   const ancestorTitle = dockTitle(ancestor);
-  let cur = candidate;
+  let cur = /** @type {HTMLElement | null} */ (candidate);
   const seen = new Set();
   while (cur && cur.dataset.dockTo && !seen.has(cur)) {
     if (cur.dataset.dockTo === ancestorTitle) return true;
     seen.add(cur);
-    cur = document.querySelector(`cb-window[group="${group}"][title="${cur.dataset.dockTo}"]`);
+    cur = /** @type {HTMLElement | null} */ (document.querySelector(`cb-window[group="${group}"][title="${cur.dataset.dockTo}"]`));
   }
   return false;
 }
@@ -164,7 +164,7 @@ function isDescendantOf(candidate, ancestor) {
 function collectDockSubtree(node) {
   const group = node.getAttribute('group');
   if (!group) return [node];
-  const all = [...document.querySelectorAll(`cb-window[group="${group}"]`)];
+  const all = /** @type {HTMLElement[]} */ ([...document.querySelectorAll(`cb-window[group="${group}"]`)]);
   const out = [node];
   for (let i = 0; i < out.length; i++) {
     const cur = out[i];
@@ -183,7 +183,7 @@ function collectDockSubtree(node) {
 // are left alone — the user pulled them out of the cluster on purpose
 // and we shouldn't auto-tether them on the next layout pass.
 function ensureDefaultDocks(groupName) {
-  const all = [...document.querySelectorAll(`cb-window[group="${groupName}"]`)];
+  const all = /** @type {HTMLElement[]} */ ([...document.querySelectorAll(`cb-window[group="${groupName}"]`)]);
   const lead = all.find((m) => m.hasAttribute('group-lead'));
   if (!lead) return;
   const missing = all.filter((m) =>
@@ -239,7 +239,7 @@ function placeDocked(child, parent) {
 function reflowCluster(groupName) {
   if (!groupName) return;
   ensureDefaultDocks(groupName);
-  const members = [...document.querySelectorAll(`cb-window[group="${groupName}"]:not([data-detached])`)];
+  const members = /** @type {HTMLElement[]} */ ([...document.querySelectorAll(`cb-window[group="${groupName}"]:not([data-detached])`)]);
   if (!members.length) return;
   const lead = members.find((m) => m.hasAttribute('group-lead'));
   if (!lead) return;
@@ -266,7 +266,7 @@ function reflowCluster(groupName) {
 function findDockTarget(dragged) {
   const groupName = dragged.getAttribute('group');
   if (!groupName) return null;
-  const candidates = [...document.querySelectorAll(`cb-window[group="${groupName}"]`)]
+  const candidates = /** @type {HTMLElement[]} */ ([...document.querySelectorAll(`cb-window[group="${groupName}"]`)])
     .filter((c) => c !== dragged && !c.dataset.detached);
   const threshold = CELL * 2;
   const minOverlap = CELL * 3;
@@ -374,7 +374,7 @@ class CbWindow extends HTMLElement {
     this._wireActivation();
     this._wireDrag(titlebar);
     titlebar.addEventListener('dblclick', (e) => {
-      if (e.target.closest('cb-close, cb-collapse')) return;
+      if (/** @type {HTMLElement} */ (e.target).closest('cb-close, cb-collapse')) return;
       this.toggleCollapse();
     });
 
@@ -391,7 +391,7 @@ class CbWindow extends HTMLElement {
     this.addEventListener('pointerdown', (e) => {
       const wasInactive = !this.classList.contains('active');
       bringToFront(this);
-      if (wasInactive && !e.target.closest('cb-titlebar')) {
+      if (wasInactive && !(/** @type {HTMLElement} */ (e.target)).closest('cb-titlebar')) {
         this.__swallowClick = true;
       }
     });
@@ -415,7 +415,7 @@ class CbWindow extends HTMLElement {
       // (popover dialogs) remain draggable so they can be repositioned.
       if (isMobile() && !this.hasAttribute('utility')) return;
       if (e.button !== 0 && e.button !== -1) return;
-      if (e.target.closest('cb-close, cb-minimize, cb-maximize, cb-collapse')) return;
+      if (/** @type {HTMLElement} */ (e.target).closest('cb-close, cb-minimize, cb-maximize, cb-collapse')) return;
       e.preventDefault();
       const startX = e.clientX;
       const startY = e.clientY;
@@ -541,8 +541,8 @@ class CbWindow extends HTMLElement {
       let pendingW = startW, pendingH = startH;
       const groupName = this.getAttribute('group');
 
-      const titlebar = this.querySelector('cb-titlebar');
-      const body = this.querySelector('cb-body');
+      const titlebar = /** @type {HTMLElement | null} */ (this.querySelector('cb-titlebar'));
+      const body = /** @type {HTMLElement | null} */ (this.querySelector('cb-body'));
       const setHeight = (h) => {
         if (yOnly) {
           // resize-y windows have no inner scroll target — drive the outer
@@ -607,22 +607,22 @@ class CbWindow extends HTMLElement {
     // Registry, Clock) call applyHeight directly after mountApp; on
     // mobile those calls would shrink the body to ~half height.
     if (isMobile() && !this.hasAttribute('utility')) return;
-    const scroll = this.querySelector('.cb-scroll');
-    const titlebar = this.querySelector('cb-titlebar');
-    const toolbar = this.querySelector('cb-toolbar');
-    const statusbar = this.querySelector('cb-statusbar');
+    const scroll = /** @type {HTMLElement | null} */ (this.querySelector('.cb-scroll'));
+    const titlebar = /** @type {HTMLElement | null} */ (this.querySelector('cb-titlebar'));
+    const toolbar = /** @type {HTMLElement | null} */ (this.querySelector('cb-toolbar'));
+    const statusbar = /** @type {HTMLElement | null} */ (this.querySelector('cb-statusbar'));
     const chrome = (titlebar?.offsetHeight || 0) + (toolbar?.offsetHeight || 0) + (statusbar?.offsetHeight || 0) + 2;
     const innerH = Math.max(80, h - chrome);
     if (scroll) {
       scroll.style.height = innerH + 'px';
       return;
     }
-    const grids = this.querySelectorAll('.file-grid');
+    const grids = /** @type {NodeListOf<HTMLElement>} */ (this.querySelectorAll('.file-grid'));
     if (grids.length) {
       grids.forEach(g => g.style.height = innerH + 'px');
       return;
     }
-    const inner = this.querySelector('.cb-body-inner');
+    const inner = /** @type {HTMLElement | null} */ (this.querySelector('.cb-body-inner'));
     if (inner) {
       inner.style.height = innerH + 'px';
       inner.style.overflowY = 'auto';
@@ -633,7 +633,7 @@ class CbWindow extends HTMLElement {
     // an inner scroll/grid element. Size the outer cb-window directly
     // and let cb-body's `flex: 1 1 auto` carry the new height down.
     this.style.height = h + 'px';
-    const body = this.querySelector('cb-body');
+    const body = /** @type {HTMLElement | null} */ (this.querySelector('cb-body'));
     if (body && titlebar) body.style.height = (h - titlebar.offsetHeight) + 'px';
   }
 
@@ -642,8 +642,8 @@ class CbWindow extends HTMLElement {
   activate() { bringToFront(this); }
 
   toggleCollapse() {
-    const body = this.querySelector('cb-body');
-    const titlebar = this.querySelector('cb-titlebar');
+    const body = /** @type {HTMLElement} */ (this.querySelector('cb-body'));
+    const titlebar = /** @type {HTMLElement | null} */ (this.querySelector('cb-titlebar'));
     const isCollapsed = this.classList.contains('collapsed');
     setResizingWindow(this);
     const clearFlag = () => setResizingWindow(null);
@@ -661,9 +661,9 @@ class CbWindow extends HTMLElement {
     const group = this.getAttribute('group');
     const myBottom = this.offsetTop + this.offsetHeight;
     const below = group
-      ? [...document.querySelectorAll(`cb-window[group="${group}"]:not([data-detached])`)]
+      ? /** @type {HTMLElement[]} */ ([...document.querySelectorAll(`cb-window[group="${group}"]:not([data-detached])`)])
           .filter(m => m !== this && m.offsetTop >= myBottom - 1)
-      : [];
+      : /** @type {HTMLElement[]} */ ([]);
     const shiftMembers = (dy) => {
       below.forEach(m => {
         const top0 = parseFloat(m.style.top) || 0;

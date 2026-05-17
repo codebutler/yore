@@ -174,7 +174,7 @@ function renderCanvas(ctx) {
 // Public: (re)build labels + canvas for a fresh MIDI. Call once per
 // load. onMuteToggle(trackIdx, channel, muted) fires when a label dot
 // is clicked — caller wires it to backend.setChannelMuted.
-export function init(root, midi, { onMuteToggle } = {}) {
+export function init(root, midi, { onMuteToggle } = /** @type {{ onMuteToggle?: (trackIdx: number, channel: number, muted: boolean) => void }} */ ({})) {
   if (!root || !midi) return;
   const els = findEls(root);
   if (!els.labels || !els.scroll || !els.canvas) return;

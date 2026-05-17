@@ -87,6 +87,7 @@ async function build() {
   });
 
   cam.filterBtn.items = () => {
+    /** @type {Array<any>} */
     const items = FILTERS.map((f, i) => ({
       label: f.label,
       indicator: 'radio',

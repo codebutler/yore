@@ -48,7 +48,7 @@ export function setupScramble(el) {
     span.style.cssText = `display:inline-block;width:${w}px;text-align:center`;
     if (ch.trim()) {
       const pool = [...GLYPHS].filter((g) => poolWidths.get(g) <= w + WIDTH_TOLERANCE);
-      span._pool = pool.length ? pool : [ch];
+      /** @type {any} */ (span)._pool = pool.length ? pool : [ch];
     }
     el.appendChild(span);
     return span;

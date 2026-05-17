@@ -59,6 +59,7 @@ const WEIGHTS = (() => {
   return w;
 })();
 
+/** @type {{ board: Int8Array, turn: number, gameOver: boolean, thinking: boolean }} */
 const state = {
   board: new Int8Array(64),
   turn: BLACK,          // whose turn it is right now
@@ -251,7 +252,7 @@ function onCellClick(e) {
   applyMove(state.board, { idx, r, c, flips }, HUMAN);
   advanceTurn();
   render();
-  if (!state.gameOver && state.turn === AI) scheduleAI();
+  if (!state.gameOver && /** @type {number} */ (state.turn) === AI) scheduleAI();
 }
 
 function onNewClick() {

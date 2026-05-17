@@ -605,7 +605,7 @@ async function init() {
     body: () => loadTemplate('js/apps/pinball/template.html', 'tpl-pinball'),
   });
 
-  canvas    = win.querySelector('#pinball-canvas');
+  canvas    = /** @type {HTMLCanvasElement} */ (win.querySelector('#pinball-canvas'));
   ctx       = canvas.getContext('2d');
   scoreEl   = win.querySelector('#pinball-score');
   ballsEl   = win.querySelector('#pinball-balls');

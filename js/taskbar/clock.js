@@ -24,7 +24,7 @@ function fmtDate(d) {
 }
 
 export function initClock() {
-  const el = document.querySelector('cb-clock');
+  const el = /** @type {HTMLElement & { setTime?: (s: string) => void, setDate?: (s: string) => void }} */ (document.querySelector('cb-clock'));
   if (!el) return;
   el.style.cursor = 'pointer';
   el.addEventListener('click', () => launchApp('clock'));

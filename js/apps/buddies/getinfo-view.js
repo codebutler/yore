@@ -10,13 +10,14 @@ import { warnLevel } from './warnings.js';
 
 export async function open(pubkey) {
   const win = await mountApp({
+    app: 'buddies',
     title: 'Get Info',
     minimized: true,
     noMaximize: true,
     noResize: true,
     body: () => loadTemplate('js/apps/buddies/template.html', 'tpl-talk-getinfo'),
   });
-  const icon = win.querySelector('.cb-talk-getinfo-icon');
+  const icon = /** @type {HTMLImageElement} */ (win.querySelector('.cb-talk-getinfo-icon'));
   identiconSvg(pubkey, 48).then(svg => {
     icon.src = 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
   });

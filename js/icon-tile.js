@@ -10,6 +10,11 @@
 import { CELL } from './state.js';
 import { isMobile } from './mobile.js';
 
+/**
+ * @param {*} tileEl
+ * @param {*} container
+ * @param {{ onOpen?: any, onContextMenu?: any, onPointerDown?: any }} [opts]
+ */
 export function wireTileBehaviors(tileEl, container, { onOpen, onContextMenu, onPointerDown } = {}) {
   function select() {
     if (!container) return;
@@ -114,6 +119,9 @@ function boundsOf(b) {
   return b;
 }
 
+/**
+ * @param {{ trigger: any, getTiles: any, shouldStart?: any, containment?: any, scrollContainer?: any, appendTo?: any }} opts
+ */
 export function wireMarquee({ trigger, getTiles, shouldStart, containment, scrollContainer, appendTo }) {
   if (!trigger) return () => {};
   function onDown(e) {
@@ -292,6 +300,10 @@ function nearestInDirection(current, tiles, dir) {
 // data-path on the tile root; each tile renderer also tags its label
 // element with data-role="name" so this helper finds it regardless of
 // surface-specific class names (.cb-desktop-name vs .cb-filer-name).
+/**
+ * @param {string} entryPath
+ * @param {{ onCommit?: any }} [opts]
+ */
 export function startInlineRename(entryPath, { onCommit } = {}) {
   const tile = document.querySelector(`[data-path="${cssEscape(entryPath)}"]`);
   if (!tile) return;

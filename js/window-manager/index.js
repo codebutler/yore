@@ -184,7 +184,7 @@ export function focusPrevious() {
       return;
     }
   }
-  const visible = [...document.querySelectorAll('cb-window:not(.minimized)')];
+  const visible = /** @type {HTMLElement[]} */ ([...document.querySelectorAll('cb-window:not(.minimized)')]);
   if (visible.length) {
     visible.sort((a, b) => (parseInt(b.style.zIndex) || 0) - (parseInt(a.style.zIndex) || 0));
     bringToFront(visible[0]);
@@ -277,7 +277,7 @@ export function clampToViewport(win, left, top) {
 }
 
 function clampAllWindows() {
-  for (const win of document.querySelectorAll('cb-window:not(.minimized)')) {
+  for (const win of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('cb-window:not(.minimized)'))) {
     if (win.classList.contains('maximized')) continue;
     const L = parseFloat(win.style.left);
     const T = parseFloat(win.style.top);
@@ -290,7 +290,7 @@ function clampAllWindows() {
 
 function reapplyMaximized() {
   const wa = workingArea();
-  for (const win of document.querySelectorAll('cb-window.maximized:not(.minimized)')) {
+  for (const win of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('cb-window.maximized:not(.minimized)'))) {
     win.style.left = wa.left + 'px';
     win.style.top = wa.top + 'px';
     win.style.width = wa.width + 'px';
@@ -320,7 +320,7 @@ export function setWindowGeom(title, opts, group = null) {
   const sel = group
     ? `cb-window[title="${title}"][group="${group}"]`
     : `cb-window[title="${title}"]`;
-  const el = document.querySelector(sel);
+  const el = /** @type {HTMLElement | null} */ (document.querySelector(sel));
   if (!el) return;
   // Maximized windows own their rect through reapplyMaximized; the
   // initial-layout pass must not stomp on it (e.g. Player opens
@@ -339,7 +339,7 @@ export function seedWindowSize(title, opts, group = null) {
   const sel = group
     ? `cb-window[title="${title}"][group="${group}"]`
     : `cb-window[title="${title}"]`;
-  const el = document.querySelector(sel);
+  const el = /** @type {HTMLElement | null} */ (document.querySelector(sel));
   if (!el) return;
   if (opts.width != null && !el.style.width) el.style.width = snap(opts.width) + 'px';
   if (opts.height != null && !el.style.height) el.style.height = snap(opts.height) + 'px';
@@ -380,6 +380,6 @@ export function init() {
 // .active from all windows. Carve-out grows as new chrome surfaces appear.
 const CHROME_GUARD = 'cb-window, cb-taskbar, cb-start-menu, cb-start-button, cb-task-button, cb-tray, cb-tray-icon, cb-desktop-icon, .cb-context-menu, .cb-popup';
 document.addEventListener('pointerdown', (e) => {
-  if (e.target.closest(CHROME_GUARD)) return;
+  if (/** @type {HTMLElement} */ (e.target).closest(CHROME_GUARD)) return;
   document.querySelectorAll('cb-window.active').forEach(w => w.classList.remove('active'));
 });

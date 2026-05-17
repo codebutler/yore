@@ -108,7 +108,8 @@ function openMenu(x, y) {
 export function initBackendMenu() {
   // Trigger 1: right-click anywhere in the Player trio.
   document.addEventListener('contextmenu', (e) => {
-    const win = e.target && e.target.closest ? e.target.closest('cb-window[group="player"]') : null;
+    const target = /** @type {HTMLElement} */ (e.target);
+    const win = target && target.closest ? target.closest('cb-window[group="player"]') : null;
     if (!win) return;
     log('contextmenu on group=player', win.getAttribute('title'));
     e.preventDefault();
@@ -117,7 +118,8 @@ export function initBackendMenu() {
 
   // Trigger 2: click on the gear button in the Player controls.
   document.addEventListener('click', (e) => {
-    const btn = e.target && e.target.closest ? e.target.closest('#player-settings') : null;
+    const target = /** @type {HTMLElement} */ (e.target);
+    const btn = target && target.closest ? target.closest('#player-settings') : null;
     if (!btn) return;
     log('gear button click');
     e.preventDefault();

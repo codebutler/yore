@@ -98,7 +98,7 @@ function renameEntry(entry) {
   // Properties window holding this id stays attached.
   startInlineRename(entry.path, {
     onCommit: async (next) => {
-      try { await vfsRenameById(entry.id, { name: next }); }
+      try { await vfsRenameById(entry.id, { name: next, parentId: undefined }); }
       catch (err) { console.error('[icon-menu] rename failed:', err); }
     },
   });
@@ -129,6 +129,12 @@ function pinTargetFor(entry) {
 
 // onOpen: callback that opens the entry (caller supplies — usually
 // passes desktop's or Filer's openEntry).
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {*} entry
+ * @param {{ onOpen?: any }} [opts]
+ */
 export async function openIconMenu(x, y, entry, { onOpen } = {}) {
   const writable = isWritableEntry(entry);
   const inTrash  = isInTrash(entry.path);
@@ -172,6 +178,12 @@ export async function openIconMenu(x, y, entry, { onOpen } = {}) {
 }
 
 // Right-click on the empty area of a folder.
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {string} folderPath
+ * @param {{ onRefresh?: any }} [opts]
+ */
 export function openFolderMenu(x, y, folderPath, { onRefresh } = {}) {
   const writable = isWritablePath(folderPath);
   const items = [

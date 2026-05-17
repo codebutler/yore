@@ -380,7 +380,7 @@ async function vfsLoadDeck(/* id */) {
   return seedDeck();
 }
 
-async function vfsSaveDeck(/* deck, id */) {
+async function vfsSaveDeck(/** @type {any} */ _deck, /** @type {any} */ _id) {
   // TODO: VFS integration — replace with `writeById(id, { type:'card', … })`.
   // Intentional no-op for now.
 }

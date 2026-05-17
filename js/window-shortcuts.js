@@ -69,6 +69,7 @@ export function initWindowShortcuts() {
 const HELP_ID = 'kb-help-overlay';
 let helpUnregister = null;
 
+/** @type {Array<[string, Array<[string, string]>]>} */
 const HELP_SECTIONS = [
   ['PLAYER', [
     ['Space', 'Play / Pause'],

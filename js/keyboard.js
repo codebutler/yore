@@ -64,5 +64,5 @@ window.addEventListener('keydown', (e) => {
 // Debug hook — `window.__kbStack()` in DevTools lists currently-active
 // handlers from top (first to receive) to bottom.
 if (typeof window !== 'undefined') {
-  window.__kbStack = () => stack.map(s => s.name).reverse();
+  /** @type {any} */ (window).__kbStack = () => stack.map(s => s.name).reverse();
 }

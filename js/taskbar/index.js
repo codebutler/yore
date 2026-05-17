@@ -15,7 +15,7 @@ import { initTaskbarContextMenu } from './context-menu.js';
 import { initQuickLaunch } from './quick-launch.js';
 
 export function initTaskbar() {
-  const bar = document.querySelector('cb-taskbar');
+  const bar = /** @type {HTMLElement} */ (document.querySelector('cb-taskbar'));
   if (!bar) return;
 
   // Stamp child layout. Manual rather than a template so the slots stay

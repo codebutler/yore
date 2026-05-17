@@ -14,14 +14,15 @@ export function setOnJoin(fn) { onJoin = fn; }
 async function mount() {
   if (win) return win;
   win = await mountApp({
+    app: 'buddies',
     title: 'Join a Chat',
     minimized: true,
     noMaximize: true,
     noResize: true,
     body: () => loadTemplate('js/apps/buddies/template.html', 'tpl-talk-join-chat'),
   });
-  const nameEl = win.querySelector('.cb-talk-join-name');
-  const pwEl = win.querySelector('.cb-talk-join-pw');
+  const nameEl = /** @type {HTMLInputElement} */ (win.querySelector('.cb-talk-join-name'));
+  const pwEl = /** @type {HTMLInputElement} */ (win.querySelector('.cb-talk-join-pw'));
   win.querySelector('.cb-talk-join-cancel').addEventListener('click', () => hideWindowGroup(win));
   const go = async () => {
     const raw = nameEl.value.trim();
@@ -34,8 +35,8 @@ async function mount() {
     onJoin && onJoin(slug, password);
   };
   win.querySelector('.cb-talk-join-go').addEventListener('click', go);
-  nameEl.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
-  pwEl.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+  nameEl.addEventListener('keydown', /** @param {KeyboardEvent} e */ e => { if (e.key === 'Enter') go(); });
+  pwEl.addEventListener('keydown', /** @param {KeyboardEvent} e */ e => { if (e.key === 'Enter') go(); });
   return win;
 }
 

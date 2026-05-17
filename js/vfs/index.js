@@ -609,6 +609,10 @@ export async function removeById(id) {
 
 // Rename or move within the same backend by id. `name` (and optionally
 // `parentId`) override the existing values. Id stays the same.
+/**
+ * @param {any} id
+ * @param {{ name?: any, parentId?: any }} [opts]
+ */
 export async function renameById(id, { name, parentId } = {}) {
   if (isListingId(id)) erofs('renameById', id);
   const backend = backendForId(id);

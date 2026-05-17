@@ -108,6 +108,7 @@ async function doSignOn() {
 export async function mount() {
   if (win) return win;
   win = await mountApp({
+    app: 'buddies',
     title: 'Sign On',
     minimized: true,
     noMaximize: true,

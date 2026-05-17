@@ -73,7 +73,7 @@ export async function openEntry(entry) {
   if (entry.type === 'alias') {
     const resolved = await resolveAlias(entry.path);
     if (!resolved) {
-      const err = new Error('Broken alias: ' + entry.path);
+      const err = /** @type {Error & { entry?: any }} */ (new Error('Broken alias: ' + entry.path));
       err.code = 'EBROKENALIAS';
       err.entry = entry;
       throw err;

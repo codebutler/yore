@@ -176,6 +176,9 @@ function buildRow(it, ctrl) {
   return { el, kb };
 }
 
+/**
+ * @param {{ x?: any, y?: any, items: any, className?: any, attachTo?: any, depth?: number, cursor?: any, onClose?: any }} opts
+ */
 function openMenuInternal({ x, y, items, className, attachTo, depth = 0, cursor, onClose }) {
   // Close any flyouts at this depth or deeper before adding ours.
   closeFrom(depth);
@@ -254,6 +257,9 @@ function openMenuInternal({ x, y, items, className, attachTo, depth = 0, cursor,
   return ctrl;
 }
 
+/**
+ * @param {{ x: any, y: any, items: any, className?: any, onClose?: any }} opts
+ */
 export function openMenu({ x, y, items, className, onClose }) {
   return openMenuInternal({ x, y, items, className, onClose });
 }

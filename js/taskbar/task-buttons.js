@@ -390,7 +390,8 @@ export function initTaskButtons() {
   // resync the strip when they fire on any cb-window.
   const obs = new MutationObserver((records) => {
     for (const r of records) {
-      if (r.target?.tagName === 'CB-WINDOW') { rebuild(); return; }
+      const t = /** @type {Element | null} */ (r.target);
+      if (t?.tagName === 'CB-WINDOW') { rebuild(); return; }
     }
   });
   obs.observe(document.body, {

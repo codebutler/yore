@@ -15,6 +15,7 @@ let textarea = null;
 async function mount() {
   if (win) return win;
   win = await mountApp({
+    app: 'buddies',
     title: 'Edit Away Message',
     minimized: true,
     noMaximize: true,
@@ -24,7 +25,7 @@ async function mount() {
   textarea = win.querySelector('.cb-talk-away-message');
   win.querySelector('.cb-talk-away-cancel').addEventListener('click', () => hideWindowGroup(win));
   win.querySelector('.cb-talk-away-go').addEventListener('click', confirmAway);
-  textarea.addEventListener('keydown', e => {
+  textarea.addEventListener('keydown', /** @param {KeyboardEvent} e */ e => {
     if (e.key === 'Escape') hideWindowGroup(win);
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); confirmAway(); }
   });

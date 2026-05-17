@@ -266,6 +266,9 @@ async function networkSpec() {
 
 // ── Shared renderer ──────────────────────────────────────────────────
 
+/**
+ * @param {*} spec
+ */
 function renderDesktopIcon(spec) {
   const icon = document.createElement('cb-desktop-icon');
   icon.dataset.id = spec.id;
@@ -435,6 +438,7 @@ async function rerender() {
     });
   }
 
+  /** @type {any[]} */
   const specs = [...builtinSpecs];
   for (const entry of entries) {
     const spec = await vfsEntryToSpec(entry);
@@ -467,7 +471,8 @@ export async function initDesktop() {
   // (cb-desktop only sees its own empty area now).
   document.addEventListener('pointerdown', (e) => {
     if (!desktopEl) return;
-    if (e.target.closest && e.target.closest('cb-desktop-icon')) return;
+    const tgt = /** @type {HTMLElement} */ (e.target);
+    if (tgt.closest && tgt.closest('cb-desktop-icon')) return;
     desktopEl.querySelectorAll('cb-desktop-icon.selected').forEach((el) => el.classList.remove('selected'));
   });
 
@@ -488,7 +493,10 @@ export async function initDesktop() {
     trigger: desktopEl,
     appendTo: desktopEl,
     getTiles: () => [...desktopEl.querySelectorAll('cb-desktop-icon')],
-    shouldStart: (e) => !(e.target.closest && e.target.closest('cb-desktop-icon')),
+    shouldStart: (e) => {
+      const tgt = /** @type {HTMLElement} */ (e.target);
+      return !(tgt.closest && tgt.closest('cb-desktop-icon'));
+    },
   });
 
   // Arrow keys move the selection between desktop icons — but only
@@ -545,7 +553,7 @@ export async function initDesktop() {
     // Don't move file if the cursor is over a window (user probably
     // didn't intend a desktop drop). Only act when the cursor is on
     // bare desktop.
-    const target = ev.target;
+    const target = /** @type {HTMLElement} */ (ev.target);
     if (target.closest && target.closest('cb-window, cb-taskbar, cb-start-menu, .cb-context-menu')) return;
     ev.preventDefault();
     ev.stopPropagation();

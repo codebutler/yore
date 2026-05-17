@@ -103,7 +103,7 @@ async function buildWriteWindow(entry) {
     updateStatus(entry);
   });
   entry.editor.addEventListener('blur', () => flushSave(entry));
-  entry.unfollow = followById(entry.id, {
+  entry.unfollow = followById(entry.id, /** @type {any} */ ({
     onPath: (newPath) => {
       entry.path = newPath;
       updateTitle(entry);
@@ -115,7 +115,7 @@ async function buildWriteWindow(entry) {
       writeWindows.delete(entry.id);
       entry.unfollow?.();
     },
-  });
+  }));
 }
 
 // Toolbar uses document.execCommand — deprecated but still universally
@@ -383,7 +383,7 @@ async function openLinkDialog(entry) {
     remove.textContent = 'Remove link';
     remove.addEventListener('click', () => {
       removeRequested = true;
-      document.querySelector('.cb-dialog .cb-dialog-btn.primary')?.click();
+      /** @type {HTMLElement | null} */ (document.querySelector('.cb-dialog .cb-dialog-btn.primary'))?.click();
     });
     wrap.appendChild(remove);
   }

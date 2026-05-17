@@ -91,6 +91,9 @@ function cascadePosition() {
 }
 
 export async function mountApp(manifest) {
+  if (!manifest.app) {
+    throw new Error('mountApp: `app` is required (drives taskbar icon, CSS @scope, and process registration)');
+  }
   const win = document.createElement('cb-window');
   setAttr(win, 'app', manifest.app);
   setAttr(win, 'title', manifest.title);

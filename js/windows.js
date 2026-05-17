@@ -16,7 +16,7 @@ export const initWindows = initWM;
 
 // Open a minimized window directly (e.g. from the music tile click handler).
 export function openWindow(targetId) {
-  const win = document.querySelector(`cb-window[data-min-id="${targetId}"]`);
+  const win = /** @type {HTMLElement & { activate?: () => void } | null} */ (document.querySelector(`cb-window[data-min-id="${targetId}"]`));
   if (!win) return;
   win.classList.remove('minimized');
   delete win.dataset.closed;

@@ -70,7 +70,8 @@ finishTrayBootstrap();
 
 // Auto-set window title from inner card-title text for any grid-highlight
 // element that doesn't already have one. Used by the canvas-grid hover label.
-document.querySelectorAll('.grid-highlight').forEach(el => {
+document.querySelectorAll('.grid-highlight').forEach(elem => {
+  const el = /** @type {HTMLElement} */ (elem);
   if (!el.title) {
     const t = el.querySelector('.card-title');
     if (t) el.title = t.textContent;
@@ -107,11 +108,11 @@ document.querySelectorAll('.file-tile-img').forEach(img => {
   const wrap = document.createElement('div');
   wrap.className = 'file-tile-img-wrap';
   img.parentNode.insertBefore(wrap, img);
-  const mono = img.cloneNode(true);
+  const mono = /** @type {HTMLElement} */ (img.cloneNode(true));
   mono.classList.add('file-tile-img-mono');
   wrap.appendChild(mono);
   wrap.appendChild(img);
-  const lit = img.cloneNode(true);
+  const lit = /** @type {HTMLElement} */ (img.cloneNode(true));
   lit.classList.add('file-tile-img-lit');
   wrap.appendChild(lit);
 });

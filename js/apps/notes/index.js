@@ -157,7 +157,7 @@ async function buildNoteWindow(entry) {
   entry.area.addEventListener('input', () => scheduleSave(entry));
   entry.area.addEventListener('blur', () => flushSave(entry));
   // Follow the file: rename → titlebar label updates; remove → close.
-  entry.unfollow = followById(entry.id, {
+  entry.unfollow = followById(entry.id, /** @type {any} */ ({
     onPath: (newPath) => {
       entry.path = newPath;
       updateTitle(entry);
@@ -169,7 +169,7 @@ async function buildNoteWindow(entry) {
       noteWindows.delete(entry.id);
       entry.unfollow?.();
     },
-  });
+  }));
 }
 
 // Sync the textarea's readonly state + banner visibility to the path's

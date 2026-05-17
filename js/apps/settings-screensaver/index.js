@@ -74,7 +74,7 @@ function buildBody() {
   for (const [val, label] of TIMEOUT_OPTIONS) {
     const opt = document.createElement('option');
     opt.value = val == null ? 'null' : String(val);
-    opt.textContent = label;
+    opt.textContent = String(label);
     tSel.appendChild(opt);
   }
   tSel.addEventListener('change', () => {

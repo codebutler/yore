@@ -129,7 +129,7 @@ DoomWebSocket.CLOSED     = 3;
 export function installPolyfill() {
   if (installed) return;
   installed = true;
-  globalThis.WebSocket = WebSocketProxy;
+  globalThis.WebSocket = /** @type {any} */ (WebSocketProxy);
   console.log('[doom-net] WebSocket polyfill installed (gated to', DOOM_WSS_URL + ')');
 }
 

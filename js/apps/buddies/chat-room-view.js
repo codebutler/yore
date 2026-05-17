@@ -215,6 +215,7 @@ export async function openFor(slug, password = null) {
     return s;
   }
   const win = await mountApp({
+    app: 'buddies',
     title: slug.startsWith('#') ? slug : '#' + slug,
     minimized: true,
     noMaximize: true,

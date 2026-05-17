@@ -60,7 +60,7 @@ function render() {
   // Toggle pressed-style on the active operator key so the user sees what's
   // queued. There's no pending op once = has been pressed.
   const ops = document.querySelectorAll('#calc-keys .calc-key[data-op]');
-  ops.forEach(b => {
+  ops.forEach((/** @type {HTMLElement} */ b) => {
     const isActive = !calc.justEvaluated && b.dataset.op === calc.op && !calc.freshOperand === false;
     b.classList.toggle('is-pending', isActive);
   });
@@ -219,16 +219,17 @@ export async function initCalculator() {
 
   const keys = win.querySelector('#calc-keys');
   keys.addEventListener('click', (e) => {
-    const b = e.target.closest('.calc-key');
+    const b = /** @type {HTMLElement} */ (e.target).closest('.calc-key');
     if (!b) return;
     activateWindow(win);
-    if (b.dataset.digit) inputDigit(b.dataset.digit);
-    else if (b.dataset.op) inputOp(b.dataset.op);
-    else if (b.dataset.action === 'dot') inputDot();
-    else if (b.dataset.action === 'eq') inputEquals();
-    else if (b.dataset.action === 'clear') inputClear();
-    else if (b.dataset.action === 'negate') inputNegate();
-    else if (b.dataset.action === 'percent') inputPercent();
+    const bEl = /** @type {HTMLElement} */ (b);
+    if (bEl.dataset.digit) inputDigit(bEl.dataset.digit);
+    else if (bEl.dataset.op) inputOp(bEl.dataset.op);
+    else if (bEl.dataset.action === 'dot') inputDot();
+    else if (bEl.dataset.action === 'eq') inputEquals();
+    else if (bEl.dataset.action === 'clear') inputClear();
+    else if (bEl.dataset.action === 'negate') inputNegate();
+    else if (bEl.dataset.action === 'percent') inputPercent();
   });
   win.setKeyHandler(onKey);
   render();

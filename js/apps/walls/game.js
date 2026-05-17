@@ -458,7 +458,7 @@ export function createGame(host, opts = {}) {
       ctx.font = '64px "VT323", monospace';
       ctx.fillText('LEVEL ' + game.level + ' CLEARED', W / 2, H / 2 - 30);
       ctx.font = '28px "VT323", monospace';
-      ctx.fillText(pct + '% captured  ·  Score ' + game.score, W / 2, H / 2 + 16);
+      ctx.fillText(Math.floor(game.coverage * 100) + '% captured  ·  Score ' + game.score, W / 2, H / 2 + 16);
       ctx.font = '20px "VT323", monospace';
       ctx.fillText('Click for next level  ·  ESC to quit', W / 2, H / 2 + 56);
     }

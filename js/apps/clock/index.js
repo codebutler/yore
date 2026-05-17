@@ -71,7 +71,7 @@ async function init() {
   calTitleEl  = win.querySelector('.clock-cal-title');
   calGridEl   = win.querySelector('.clock-cal-grid');
 
-  win.querySelectorAll('.clock-cal-nav').forEach((btn) => {
+  win.querySelectorAll('.clock-cal-nav').forEach((/** @type {HTMLElement} */ btn) => {
     btn.addEventListener('click', () => {
       const dir = parseInt(btn.dataset.dir, 10) || 0;
       viewMonth += dir;
@@ -226,7 +226,7 @@ function renderCalendar() {
   for (let i = firstDow - 1; i >= 0; i--) {
     const el = document.createElement('div');
     el.className = 'clock-cal-cell is-other';
-    el.textContent = daysInPrev - i;
+    el.textContent = String(daysInPrev - i);
     calGridEl.appendChild(el);
   }
   // Current month.
@@ -234,7 +234,7 @@ function renderCalendar() {
     const el = document.createElement('div');
     el.className = 'clock-cal-cell';
     if (isCurrentMonth && d === todayDate) el.classList.add('is-today');
-    el.textContent = d;
+    el.textContent = String(d);
     calGridEl.appendChild(el);
   }
   // Trailing days from next month to round out the last week.
@@ -243,7 +243,7 @@ function renderCalendar() {
   for (let d = 1; d <= trailing; d++) {
     const el = document.createElement('div');
     el.className = 'clock-cal-cell is-other';
-    el.textContent = d;
+    el.textContent = String(d);
     calGridEl.appendChild(el);
   }
 }

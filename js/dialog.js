@@ -29,6 +29,9 @@ function teardown(result, resolve) {
   resolve(result);
 }
 
+/**
+ * @param {{ title?: any, message?: any, body?: any, okLabel?: any, cancelLabel?: any, mode?: any }} opts
+ */
 function openDialog({ title, message, body: bodyNode, okLabel, cancelLabel, mode }) {
   // Cancel any previous dialog so we never stack.
   if (activeReject) activeReject();
@@ -114,6 +117,9 @@ export function confirmDialog(message, opts = {}) {
 // instead of plain text. Returns true on OK, false on Cancel/Escape/
 // backdrop. Use for pickers, forms, anything that needs richer markup
 // than a text message.
+/**
+ * @param {{ title?: any, body?: any, okLabel?: any, cancelLabel?: any }} [opts]
+ */
 export function customDialog({ title, body, okLabel, cancelLabel } = {}) {
   return openDialog({ title, body, okLabel, cancelLabel, mode: 'custom' });
 }

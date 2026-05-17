@@ -29,16 +29,16 @@ async function exportPkcs8(key) {
 }
 
 async function generateKeypair() {
-  const signing = await crypto.subtle.generateKey(
+  const signing = /** @type {CryptoKeyPair} */ (await crypto.subtle.generateKey(
     { name: 'Ed25519' },
     true,
     ['sign', 'verify']
-  );
-  const ecdh = await crypto.subtle.generateKey(
+  ));
+  const ecdh = /** @type {CryptoKeyPair} */ (await crypto.subtle.generateKey(
     { name: 'X25519' },
     true,
     ['deriveBits']
-  );
+  ));
   const signingPub = await exportRaw(signing.publicKey);
   const signingPriv = await exportPkcs8(signing.privateKey);
   const ecdhPub = await exportRaw(ecdh.publicKey);

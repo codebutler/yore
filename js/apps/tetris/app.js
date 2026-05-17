@@ -131,5 +131,5 @@ async function mountWindow() {
   musicSyncId = setInterval(syncMusicBtn, 500);
   syncMusicBtn();
 
-  host = makeWindowedHost({ id: 'tetris-app', root: area, win, pointerEvents: 'auto' });
+  host = makeWindowedHost({ root: area, win, pointerEvents: 'auto' });
 }

@@ -11,6 +11,7 @@ export function setOnAccept(fn) { onAccept = fn; }
 
 export async function showInvite({ fromName, fromPubkey, roomSlug, password }) {
   const win = await mountApp({
+    app: 'buddies',
     title: 'Chat Invitation',
     minimized: true,
     noMaximize: true,

@@ -387,7 +387,8 @@ function ensurePopover(entry, el) {
     entry.imagePopover = { el: pop, target: null };
 
     pop.addEventListener('pointerdown', (e) => {
-      const btn = e.target.closest('button[data-action]');
+      const evtTarget = /** @type {HTMLElement} */ (e.target);
+      const btn = /** @type {HTMLElement | null} */ (evtTarget.closest('button[data-action]'));
       if (!btn) return;
       e.preventDefault();
       e.stopPropagation();

@@ -20,6 +20,10 @@
 
 import { subscribe as vfsSubscribe, statById } from './vfs/index.js';
 
+/**
+ * @param {*} id
+ * @param {{ onPath?: any, onGone?: any, onChange?: any }} [callbacks]
+ */
 export function followById(id, { onPath, onGone, onChange } = {}) {
   if (!id) return () => {};
   return vfsSubscribe('/', async (evt) => {

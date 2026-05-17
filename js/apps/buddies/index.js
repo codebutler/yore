@@ -161,7 +161,7 @@ async function handleSignedOn() {
 
 let signedOnSetupDone = false;
 
-async function handleSignOff({ reason } = {}) {
+async function handleSignOff({ reason = '' } = {}) {
   if (!signedOn) return;
   teardownDisconnectionDetection();
   if (unsubSaver) { unsubSaver(); unsubSaver = null; }

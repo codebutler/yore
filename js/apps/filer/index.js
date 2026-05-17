@@ -41,7 +41,8 @@ function normalizePath(p) {
 // or null. Closed (data-closed=1) windows are skipped so the next
 // open creates a fresh instance.
 function findFilerForId(id) {
-  for (const win of document.querySelectorAll('cb-window[app="filer"]')) {
+  for (const el of document.querySelectorAll('cb-window[app="filer"]')) {
+    const win = /** @type {HTMLElement} */ (el);
     if (win.dataset.closed) continue;
     if (win._filerCurrentId === id) return win;
   }
@@ -103,7 +104,7 @@ export async function openFiler(path = '/') {
     // key). Quick Look's own pushHandler owns dismissal once it's open.
     if ((e.key === ' ' || e.code === 'Space') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
       if (isQuickLookOpen()) { closeQuickLook(); return true; }
-      const selected = win.querySelector('.cb-filer-tile.selected');
+      const selected = /** @type {HTMLElement | null} */ (win.querySelector('.cb-filer-tile.selected'));
       if (!selected) return false;
       const path = selected.dataset.path;
       if (!path) return false;
@@ -115,7 +116,7 @@ export async function openFiler(path = '/') {
     // AND re-target the preview — matches macOS Quick Look's "browse
     // through files" behavior.
     if (consumed && isQuickLookOpen()) {
-      const sel = win.querySelector('.cb-filer-tile.selected');
+      const sel = /** @type {HTMLElement | null} */ (win.querySelector('.cb-filer-tile.selected'));
       const p = sel?.dataset.path;
       if (p) vfsStat(p).then((entry) => { if (entry) openQuickLook(entry); }).catch(() => {});
     }
@@ -126,22 +127,22 @@ export async function openFiler(path = '/') {
 
   // Follow the current folder by id — renames / moves update the
   // path automatically; remove closes / walks-up via recovery.
-  let unfollow = followById(win._filerCurrentId, {
+  let unfollow = followById(win._filerCurrentId, /** @type {any} */ ({
     onPath: (newPath) => {
       win._filerCurrentPath = newPath;
       refresh(win, newPath);
     },
     onGone: () => recoverFromGone(win, nav),
-  });
+  }));
   // Re-bind followById when the current id changes (navigate to a new
   // folder). buildNav doesn't know about followById; we hook the
   // refresh path here via a wrapper.
   const origRefresh = win._filerRefresh = (path, id) => refresh(win, path, id, (newId) => {
     unfollow?.();
-    unfollow = followById(newId, {
+    unfollow = followById(newId, /** @type {any} */ ({
       onPath: (np) => { win._filerCurrentPath = np; refresh(win, np); },
       onGone: () => recoverFromGone(win, nav),
-    });
+    }));
   });
 
   // Also subscribe to broad VFS changes for child updates (a file

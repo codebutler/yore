@@ -123,7 +123,8 @@ export async function renderFiler(path, navigate) {
   // Right-click on empty grid area → folder menu (New, Refresh).
   // Skip if it landed on a tile (tile's own handler runs).
   grid.addEventListener('contextmenu', (e) => {
-    if (e.target.closest('.cb-filer-tile')) return;
+    const target = /** @type {HTMLElement} */ (e.target);
+    if (target.closest('.cb-filer-tile')) return;
     e.preventDefault();
     openFolderMenu(e.clientX, e.clientY, path, {
       onRefresh: () => navigate(path, { replace: true }),
@@ -182,7 +183,7 @@ function buildTile(entry, navigate, grid) {
   };
   // Shared selection + dblclick-open + contextmenu wiring. Container
   // is the grid we'll be appended to.
-  wireTileBehaviors(tile, grid, {
+  wireTileBehaviors(tile, grid, /** @type {any} */ ({
     onOpen:        openThisEntry,
     onContextMenu: (e) => openIconMenu(e.clientX, e.clientY, entry, {
       onOpen: async (en) => {
@@ -191,7 +192,7 @@ function buildTile(entry, navigate, grid) {
         openEntry(en);
       },
     }),
-  });
+  }));
 
   // HTML5 drag-and-drop. Every tile is a drag source; folder tiles
   // (when writable) are also drop targets.

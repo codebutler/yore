@@ -139,7 +139,7 @@ function manualOverride(file) {
 // __setCatChannels('numb.mid', [7])  routes channel 7 to the cat synth.
 // Pass null/[] to clear the override and fall back to auto-detection.
 if (typeof window !== 'undefined') {
-  window.__setCatChannels = (file, chans) => {
+  /** @type {any} */ (window).__setCatChannels = (file, chans) => {
     if (!chans || chans.length === 0) storage.remove('cb-hybrid-channels:' + file);
     else storage.setJson('cb-hybrid-channels:' + file, chans);
     console.log('[hybrid] override saved for', file, '→', chans);

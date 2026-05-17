@@ -288,7 +288,7 @@ async function renderPage(entry) {
   } else {
     const frame = document.createElement('iframe');
     frame.className = 'cb-ql-frame';
-    frame.sandbox = 'allow-same-origin';
+    frame.setAttribute('sandbox', 'allow-same-origin');
     frame.src = entry.file;
     wrap.appendChild(frame);
   }

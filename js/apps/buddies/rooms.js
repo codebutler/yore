@@ -402,6 +402,7 @@ export async function sendChatMessage(slug, text, style = {}) {
   };
   const sig = await sign(inner, id.signingPrivateKey);
   inner.sig = sig;
+  /** @type {any} */
   let payload = inner;
   if (state.password) {
     const key = await passwordKey(state.password, state.slug);

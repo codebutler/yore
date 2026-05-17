@@ -124,7 +124,7 @@ async function buildSheetWindow(entry) {
   wireExport(entry);
   refreshToolbarActiveState(entry);
 
-  entry.unfollow = followById(entry.id, {
+  entry.unfollow = followById(entry.id, /** @type {any} */ ({
     onPath: (newPath) => {
       entry.path = newPath;
       updateTitle(entry);
@@ -136,7 +136,7 @@ async function buildSheetWindow(entry) {
       sheetWindows.delete(entry.id);
       entry.unfollow?.();
     },
-  });
+  }));
 }
 
 function emptyBody() {
@@ -415,7 +415,7 @@ function startFill(entry, sourceTd, e) {
   let lastCol = srcCol, lastRow = srcRow;
   const move = (mv) => {
     const t = document.elementFromPoint(mv.clientX, mv.clientY);
-    const otd = t && t.closest && t.closest('td.sheet-cell');
+    const otd = /** @type {HTMLElement | null} */ (t && t.closest && t.closest('td.sheet-cell'));
     if (!otd) return;
     const c = +otd.dataset.col, r = +otd.dataset.row;
     if (c === lastCol && r === lastRow) return;
@@ -569,7 +569,7 @@ function wireGrid(entry) {
     let dragged = false;
     const move = (mv) => {
       const t = document.elementFromPoint(mv.clientX, mv.clientY);
-      const otd = t && t.closest && t.closest('td.sheet-cell');
+      const otd = /** @type {HTMLElement | null} */ (t && t.closest && t.closest('td.sheet-cell'));
       if (!otd || otd === entry.grid) return;
       const oc = +otd.dataset.col, or = +otd.dataset.row;
       if (oc === startCol && or === startRow) return;

@@ -99,14 +99,15 @@ export async function openClipartPicker() {
     tile.addEventListener('click', () => selectTile(item.id));
     tile.addEventListener('dblclick', () => {
       selectTile(item.id);
-      document.querySelector('.cb-dialog .cb-dialog-btn.primary')?.click();
+      /** @type {HTMLElement | null} */ (document.querySelector('.cb-dialog .cb-dialog-btn.primary'))?.click();
     });
     return tile;
   }
 
   function selectTile(id) {
     selectedId = id;
-    for (const t of grid.querySelectorAll('.cp-tile')) {
+    for (const el of grid.querySelectorAll('.cp-tile')) {
+      const t = /** @type {HTMLElement} */ (el);
       t.dataset.active = String(t.dataset.id === id);
     }
   }

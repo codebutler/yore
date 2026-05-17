@@ -64,7 +64,8 @@ function ensurePopover(entry) {
   // Button clicks: pointerdown so the editor doesn't lose its selection
   // before we read state.target.
   popover.addEventListener('pointerdown', (e) => {
-    const btn = e.target.closest('button[data-float]');
+    const target = /** @type {HTMLElement} */ (e.target);
+    const btn = /** @type {HTMLElement | null} */ (target.closest('button[data-float]'));
     if (!btn || !state.target) return;
     e.preventDefault();
     applyFloat(state.target, btn.dataset.float);
@@ -88,8 +89,9 @@ function ensurePopover(entry) {
   // the popover itself are exempt.
   document.addEventListener('mousedown', (e) => {
     if (state.popover.hidden) return;
-    if (state.popover.contains(e.target)) return;
-    if (entry.editor.contains(e.target)) return;
+    const target = /** @type {Node} */ (e.target);
+    if (state.popover.contains(target)) return;
+    if (entry.editor.contains(target)) return;
     dismiss(state);
   });
 

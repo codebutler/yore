@@ -286,6 +286,7 @@ export async function openFor(pubkey, { focusInput = true } = {}) {
   const record = getRecord(findPeerByPubkey(pubkey));
   const screenName = record?.screenName || '(unknown)';
   const win = await mountApp({
+    app: 'buddies',
     title: 'IM with ' + screenName,
     minimized: true,
     noMaximize: true,

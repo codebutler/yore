@@ -31,6 +31,10 @@ function row(label, value) {
   return r;
 }
 
+/**
+ * @param {*} entry
+ * @param {{ onRestore?: any }} [opts]
+ */
 function buildBody(entry, { onRestore } = {}) {
   const root = document.createElement('div');
   root.className = 'cb-props';
@@ -96,6 +100,7 @@ export async function showProperties(entry) {
     catch (err) { console.error('[properties] restore failed:', err); }
   };
   const win = await mountApp({
+    app: 'properties',
     title: 'Info',
     // Utility window: no minimize, no maximize, no task button (it
     // lives only on the desktop). The `utility` flag also opts into

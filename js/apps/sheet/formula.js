@@ -66,7 +66,7 @@ function parse(src) {
   function expr() { return compare(); }
   function compare() {
     let left = additive();
-    while (peek() && peek().kind === 'op' && /^(=|<|>|<=|>=|<>)$/.test(peek().value)) {
+    while (peek() && peek().kind === 'op' && /^(=|<|>|<=|>=|<>)$/.test(/** @type {string} */ (peek().value))) {
       const op = eat('op').value;
       const right = additive();
       left = { kind: 'op', op, left, right };

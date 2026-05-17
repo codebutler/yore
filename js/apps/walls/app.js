@@ -94,5 +94,5 @@ async function mountWindow() {
   restartBtn.addEventListener('click', () => game?.restart());
   dirBtn.addEventListener('click', () => game?.toggleDirection());
 
-  host = makeWindowedHost({ id: 'walls-app', root: area, win, pointerEvents: 'auto' });
+  host = makeWindowedHost({ root: area, win, pointerEvents: 'auto' });
 }

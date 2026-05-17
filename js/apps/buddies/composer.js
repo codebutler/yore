@@ -20,7 +20,7 @@
 import { PICKER_EMOJI } from './smileys.js';
 import { openPopover, closePopover } from './popover.js';
 
-export function wireComposer(elements, { onSend, onTyping } = {}) {
+export function wireComposer(elements, { onSend = null, onTyping = null } = {}) {
   const fmt = { bold: false, italic: false, underline: false, color: '#000000' };
 
   function applyPreview() {

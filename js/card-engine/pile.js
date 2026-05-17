@@ -120,7 +120,7 @@ export function pileSlotPos(pile, index, faceUp = true) {
 export function relayout(pile) {
   for (let i = 0; i < pile.cards.length; i++) {
     const card = pile.cards[i];
-    const el = document.querySelector(`.card[data-id="${card.id}"]`);
+    const el = /** @type {HTMLElement | null} */ (document.querySelector(`.card[data-id="${card.id}"]`));
     if (!el) continue;
     const { x, y } = pileSlotPos(pile, i, card.faceUp);
     el.style.left = x + 'px';
@@ -142,7 +142,7 @@ export function relayoutAll(piles) {
 export function animateToSlot(pile, index, ms) {
   const card = pile.cards[index];
   if (!card) return Promise.resolve();
-  const el = document.querySelector(`.card[data-id="${card.id}"]`);
+  const el = /** @type {HTMLElement | null} */ (document.querySelector(`.card[data-id="${card.id}"]`));
   if (!el) return Promise.resolve();
   const { x, y } = pileSlotPos(pile, index, card.faceUp);
   el.dataset.pile = pile.id;

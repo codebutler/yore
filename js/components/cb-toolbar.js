@@ -46,7 +46,7 @@ class CbToolbar extends HTMLElement {
     if (this._init) return;
     this._init = true;
     this.addEventListener('click', (e) => {
-      const btn = e.target.closest('cb-tool-button');
+      const btn = /** @type {HTMLElement} */ (e.target).closest('cb-tool-button');
       if (!btn || !this.contains(btn)) return;
       if (btn.hasAttribute('disabled')) return;
       const act = btn.getAttribute('act');
@@ -101,6 +101,8 @@ customElements.define('cb-menu-item', CbMenuItem);
 customElements.define('cb-menu-separator', CbMenuSeparator);
 
 class CbMenuButton extends HTMLElement {
+  /** @type {any} */
+  items;
   connectedCallback() {
     if (this._init) return;
     this._init = true;
@@ -126,6 +128,7 @@ class CbMenuButton extends HTMLElement {
       x: r.left,
       y: r.bottom,
       items,
+      className: undefined,
       onClose: () => this.removeAttribute('aria-expanded'),
     });
   }

@@ -87,5 +87,5 @@ async function mountWindow() {
   restartBtn.addEventListener('click', () => game?.restart());
   pauseBtn.addEventListener('click', () => game?.togglePause());
 
-  host = makeWindowedHost({ id: 'arkanoid-app', root: area, win, pointerEvents: 'auto' });
+  host = makeWindowedHost({ root: area, win, pointerEvents: 'auto' });
 }

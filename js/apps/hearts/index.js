@@ -103,7 +103,7 @@ async function init() {
     body: () => loadTemplate('js/apps/hearts/template.html', 'tpl-hearts'),
   });
 
-  boardEl = win.querySelector('#hearts-board');
+  boardEl = /** @type {HTMLElement} */ (win.querySelector('#hearts-board'));
   newBtn  = win.querySelector('#hearts-new');
   muteBtn = win.querySelector('#hearts-mute');
 

@@ -160,7 +160,7 @@ function highlightMatches(root, q, caseSensitive, state) {
     if (cursor < node.nodeValue.length) pieces.push(document.createTextNode(node.nodeValue.slice(cursor)));
     const frag = document.createDocumentFragment();
     for (const p of pieces) frag.appendChild(p);
-    node.replaceWith(frag);
+    /** @type {Text} */ (node).replaceWith(frag);
   }
 }
 

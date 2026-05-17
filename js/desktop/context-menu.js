@@ -64,7 +64,8 @@ function newItems() {
 
 export function initDesktopContextMenu() {
   document.addEventListener('contextmenu', (e) => {
-    if (e.target.closest && e.target.closest(DESKTOP_GUARD)) return;
+    const tgt = /** @type {HTMLElement} */ (e.target);
+    if (tgt.closest && tgt.closest(DESKTOP_GUARD)) return;
     e.preventDefault();
     openMenu({
       x: e.clientX,

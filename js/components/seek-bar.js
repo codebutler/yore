@@ -17,7 +17,7 @@
 // seconds. setMax(0) disables interaction; we keep no-op clicks silent
 // rather than letting them fire onScrub with NaN.
 
-export function createSeekBar({ onScrubStart, onScrub, onScrubEnd, ariaLabel = 'Seek' } = {}) {
+export function createSeekBar({ onScrubStart, onScrub, onScrubEnd, ariaLabel = 'Seek' } = /** @type {{ onScrubStart?: () => void, onScrub?: (v: number) => void, onScrubEnd?: (v: number) => void, ariaLabel?: string }} */ ({})) {
   const root = document.createElement('div');
   root.className = 'cb-seek';
   root.setAttribute('role', 'slider');

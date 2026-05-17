@@ -73,6 +73,7 @@ function installLoop() {
     backend,
     midi,
     // No per-frame work to do — Tetris doesn't surface a position UI.
+    onTick: undefined,
     onEnd: () => {
       if (!wantPlaying) return;
       backend.play(skipToSec)

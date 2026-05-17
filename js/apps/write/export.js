@@ -22,7 +22,7 @@ export async function openExportDialog(entry) {
   htmlBtn.textContent = 'HTML (.html)';
   htmlBtn.addEventListener('click', () => {
     downloadAsHtml(entry);
-    document.querySelector('.cb-dialog .cb-dialog-btn:not(.primary)')?.click();
+    /** @type {HTMLElement | null} */ (document.querySelector('.cb-dialog .cb-dialog-btn:not(.primary)'))?.click();
   });
 
   const mdBtn = document.createElement('button');
@@ -31,7 +31,7 @@ export async function openExportDialog(entry) {
   mdBtn.textContent = 'Markdown (.md)';
   mdBtn.addEventListener('click', () => {
     downloadAsMarkdown(entry);
-    document.querySelector('.cb-dialog .cb-dialog-btn:not(.primary)')?.click();
+    /** @type {HTMLElement | null} */ (document.querySelector('.cb-dialog .cb-dialog-btn:not(.primary)'))?.click();
   });
 
   wrap.append(htmlBtn, mdBtn);

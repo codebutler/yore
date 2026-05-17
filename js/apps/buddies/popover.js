@@ -45,7 +45,7 @@ function onKey(e) {
 //
 // Returns { close } so callers can dismiss programmatically (e.g. after
 // the user picks an item).
-export function openPopover({ content, at, anchor, placement = 'above', className, onDismiss } = {}) {
+export function openPopover({ content = null, at = null, anchor = null, placement = 'above', className = '', onDismiss = null } = {}) {
   if (!content) throw new Error('openPopover: content required');
   closePopover();
 

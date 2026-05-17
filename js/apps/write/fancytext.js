@@ -312,7 +312,7 @@ export async function openFancyTextPicker({ initialText = '', initialStyle = nul
     tile.addEventListener('dblclick', () => {
       selectTile(style.id);
       // Programmatically click the dialog's OK button.
-      const ok = document.querySelector('.cb-dialog .cb-dialog-btn.primary');
+      const ok = /** @type {HTMLElement | null} */ (document.querySelector('.cb-dialog .cb-dialog-btn.primary'));
       ok?.click();
     });
     grid.appendChild(tile);

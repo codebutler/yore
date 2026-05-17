@@ -5,7 +5,7 @@
 import { CELL, getResizingWindow } from './state.js';
 import { workingArea } from './window-manager/index.js';
 
-const canvas = document.getElementById('grid');
+const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('grid'));
 const ctx = canvas.getContext('2d');
 
 const TRAIL_LIFE = 150;
@@ -537,7 +537,7 @@ window.addEventListener('pointermove', (e) => {
   } else if (resizing) {
     hoveredEl = resizing;
   } else {
-    hoveredEl = e.target.closest(
+    hoveredEl = /** @type {HTMLElement} */ (e.target).closest(
       '.grid-highlight, cb-task-button, cb-desktop-icon, ' +
       'cb-start-menu, .cb-start-submenu, cb-taskbar, ' +
       '.cb-context-menu, .cb-volume-flyout, .cb-dialog',

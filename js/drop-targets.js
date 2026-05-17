@@ -62,7 +62,7 @@ function installSuppressors() {
     // (windows, taskbar, etc.) leave the flag false so the source
     // stays put instead of teleporting under the window.
     ev.preventDefault();
-    const target = ev.target;
+    const target = /** @type {HTMLElement} */ (ev.target);
     if (target && target.closest && target.closest(NON_DESKTOP_GUARD)) return;
     lastDropWasUncaught = true;
   });

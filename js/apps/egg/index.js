@@ -88,7 +88,7 @@ export async function initEgg() {
 
   canvas = win.querySelector('#tama-lcd');
 
-  win.querySelectorAll('.tama-btn').forEach(btn => {
+  win.querySelectorAll('.tama-btn').forEach((/** @type {HTMLElement} */ btn) => {
     btn.addEventListener('click', () => onButton(btn.dataset.btn));
   });
   win.setKeyHandler(onKey);

@@ -163,6 +163,7 @@ async function buildItems(path, opts = {}) {
     if (af !== bf) return af ? -1 : 1;
     return (a.label || a.name).localeCompare(b.label || b.name);
   });
+  /** @type {any[]} */
   const out = [];
   for (const e of entries) {
     if (e.type === 'folder') {
@@ -468,7 +469,7 @@ async function showSubmenu(parentRow, spec, cursor = null) {
     sub.style.left = left + 'px';
     sub.style.top  = top  + 'px';
     if (cursor) {
-      beginSafeZone({ submenuEl: sub, cursorX: cursor.x, cursorY: cursor.y, side });
+      beginSafeZone({ submenuEl: sub, parentMenuEl: undefined, cursorX: cursor.x, cursorY: cursor.y, side });
     }
   });
 }
@@ -490,7 +491,7 @@ export function initStartMenu() {
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
     if (!e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
-    const t = document.activeElement;
+    const t = /** @type {HTMLElement | null} */ (document.activeElement);
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
     e.preventDefault();
     openMenu();

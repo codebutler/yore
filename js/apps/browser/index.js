@@ -80,8 +80,8 @@ async function makeBrowserInstance(initialUrl) {
   if (!win.style.width)  win.style.width  = '720px';
   if (!win.style.height) win.style.height = '480px';
 
-  const frame      = win.querySelector('.browser-frame');
-  const urlInput   = win.querySelector('.browser-url');
+  const frame      = /** @type {HTMLIFrameElement} */ (win.querySelector('.browser-frame'));
+  const urlInput   = /** @type {HTMLInputElement} */ (win.querySelector('.browser-url'));
   const backBtn    = win.querySelector('cb-tool-button[act="back"]');
   const forwardBtn = win.querySelector('cb-tool-button[act="forward"]');
   const reloadBtn  = win.querySelector('cb-tool-button[act="reload"]');
@@ -227,7 +227,7 @@ async function makeBrowserInstance(initialUrl) {
     updateNavButtons();
   });
 
-  win.querySelector('.browser-toolbar').addEventListener('toolbar-action', (e) => {
+  win.querySelector('.browser-toolbar').addEventListener('toolbar-action', (/** @type {CustomEvent} */ e) => {
     switch (e.detail.act) {
       case 'back':    goBack(); break;
       case 'forward': goForward(); break;

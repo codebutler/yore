@@ -21,7 +21,7 @@ const joinedRooms = new Map(); // slug -> { room, actions, listeners }
 // have us do it). The onActionsReady callback fires AS SOON AS the room
 // is joined and actions are registered, so recv handlers land before
 // any presence broadcasts can be missed.
-export async function joinLobby({ onActionsReady, ensureNetwork = false } = {}) {
+export async function joinLobby({ onActionsReady = null, ensureNetwork = false } = {}) {
   if (ensureNetwork) {
     try { await ensureOnline(); }
     catch (e) {
@@ -60,7 +60,7 @@ export async function joinLobby({ onActionsReady, ensureNetwork = false } = {}) 
 // for stopping any state attached to the old room (heartbeat timers,
 // watchers) before invoking this. Assumes the network is still online —
 // if not, the caller should ensureOnline() first.
-export async function rejoinLobby({ onActionsReady } = {}) {
+export async function rejoinLobby({ onActionsReady = null } = {}) {
   log('rejoin: leaving and re-joining lobby', LOBBY_ID);
   if (lobby) { try { lobby.leave(); } catch {} }
   lobby = null;
@@ -171,7 +171,7 @@ function traceSend(name, sendFn) {
     } else {
       dbg('→ send', name, '(broadcast,', size + 'b)');
     }
-    noteActivity('tx');
+    noteActivity();
     return sendFn(payload, target);
   };
 }
@@ -184,7 +184,7 @@ function traceRecv(name, recvFn) {
     return recvFn((payload, peerId, metadata) => {
       const size = payloadSize(payload);
       dbg('← recv', name, 'from', peerId, '(' + size + 'b)');
-      noteActivity('rx');
+      noteActivity();
       return handler(payload, peerId, metadata);
     });
   };

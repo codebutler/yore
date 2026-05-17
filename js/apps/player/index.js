@@ -117,7 +117,7 @@ function setNowPlaying(text) {
     el.classList.add('is-overflowing');
     const charCount = (text + NOW_PLAYING_SEPARATOR).length;
     el.style.setProperty('--scroll-distance', unitW + 'px');
-    el.style.setProperty('--scroll-steps', charCount);
+    el.style.setProperty('--scroll-steps', String(charCount));
     el.style.setProperty('--scroll-duration', (charCount * STEP_MS / 1000) + 's');
   };
   if (document.fonts && document.fonts.ready) {
@@ -239,7 +239,7 @@ function setPlaylistLoading(file, on) {
   player.loadingFile = on ? file : null;
   const list = document.getElementById('player-playlist');
   if (!list) return;
-  list.querySelectorAll('.player-playlist-item').forEach(el => {
+  list.querySelectorAll('.player-playlist-item').forEach((/** @type {HTMLElement} */ el) => {
     el.classList.toggle('is-loading', on && el.dataset.file === file);
   });
 }
@@ -258,7 +258,7 @@ async function openAndPlay(item) {
 function highlightPlaylistItem(file) {
   const list = document.getElementById('player-playlist');
   if (!list) return;
-  list.querySelectorAll('.player-playlist-item').forEach(el => {
+  list.querySelectorAll('.player-playlist-item').forEach((/** @type {HTMLElement} */ el) => {
     el.classList.toggle('is-current', el.dataset.file === file);
   });
 }
@@ -332,7 +332,7 @@ function buildTrayMenu() {
 // hasn't changed so the DOM update only fires on transitions.
 let lastTrayPlaying = null;
 function refreshTrayPlayingState() {
-  const lead = playerLead();
+  const lead = /** @type {HTMLElement} */ (playerLead());
   const isHidden = !lead || !!lead.dataset.closed;
   const shouldShow = !!(player.playing && isHidden);
   if (shouldShow === lastTrayPlaying) return;
@@ -356,7 +356,7 @@ function updateTrayEqBars() {
   if (!lastTrayPlaying) return;
   const analyser = getAnalyserFFT();
   if (!analyser) return;
-  const el = document.querySelector('cb-tray-icon[data-id="player"]');
+  const el = /** @type {HTMLElement} */ (document.querySelector('cb-tray-icon[data-id="player"]'));
   if (!el) return;
   if (!trayEqBuf || trayEqBuf.length !== analyser.frequencyBinCount) {
     trayEqBuf = new Uint8Array(analyser.frequencyBinCount);
@@ -589,7 +589,7 @@ function panelWin(title) {
 }
 
 function togglePanel(title) {
-  const win = panelWin(title);
+  const win = /** @type {HTMLElement} */ (panelWin(title));
   if (!win) return;
   const isHidden = win.classList.contains('minimized') || win.dataset.closed;
   if (isHidden) showSingleWindow(win);
@@ -600,7 +600,7 @@ function togglePanel(title) {
 function refreshPanelToggleButtons() {
   for (const { btnId, title } of PANEL_TOGGLES) {
     const btn = document.getElementById(btnId);
-    const win = panelWin(title);
+    const win = /** @type {HTMLElement} */ (panelWin(title));
     if (!btn || !win) continue;
     const isOpen = !win.classList.contains('minimized') && !win.dataset.closed;
     btn.classList.toggle('is-active', isOpen);
@@ -712,7 +712,7 @@ export function toggleTimeMode() {
 // Volume slider state. Slider value lives in audio.js (so the gain can be
 // applied even before any backend has loaded); the UI just reflects it.
 function syncVolumeUI() {
-  const slider = document.getElementById('player-vol');
+  const slider = /** @type {HTMLInputElement} */ (document.getElementById('player-vol'));
   const mute = document.getElementById('player-mute');
   if (slider) slider.value = String(Math.round(getMasterVolume() * 100));
   if (mute) {
@@ -742,7 +742,7 @@ export function playerToggleViz() {
   player.vizMode = VIZ_CYCLE[(idx + 1) % VIZ_CYCLE.length];
   // Wipe both canvas and feedback buffer so the mode swap doesn't carry
   // over ghost frames from the prior mode.
-  const canvas = document.getElementById('player-viz');
+  const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('player-viz'));
   if (canvas) canvas.getContext('2d').clearRect(0, 0, canvas.clientWidth, canvas.clientHeight);
   if (player.vizBuffer) {
     player.vizBuffer.getContext('2d').clearRect(0, 0, player.vizBuffer.width, player.vizBuffer.height);
@@ -847,7 +847,7 @@ function stopProgressLoop() {
 }
 
 function ensureVizCanvas() {
-  const canvas = document.getElementById('player-viz');
+  const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('player-viz'));
   if (!canvas || canvas.clientWidth === 0) return;
   const dpr = window.devicePixelRatio || 1;
   const wantW = canvas.clientWidth * dpr;
@@ -878,7 +878,7 @@ const VIZ_FADE = 0.95;     // per-frame alpha (closer to 1.0 = longer trails)
 const VIZ_ROTATE = 0.012;  // per-frame radians; corkscrews the trails
 
 function vizDraw() {
-  const canvas = document.getElementById('player-viz');
+  const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('player-viz'));
   const analyserFFT = getAnalyserFFT();
   const analyserWave = getAnalyserWave();
   if (!canvas || !analyserFFT) return;
@@ -1044,7 +1044,7 @@ function pauseVizLoop() {
 // feedback buffer. Used on stop / track change.
 export function stopVizLoop() {
   pauseVizLoop();
-  const canvas = document.getElementById('player-viz');
+  const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('player-viz'));
   if (canvas) canvas.getContext('2d').clearRect(0, 0, canvas.clientWidth, canvas.clientHeight);
   if (player.vizBuffer) {
     player.vizBuffer.getContext('2d').clearRect(0, 0, player.vizBuffer.width, player.vizBuffer.height);
@@ -1143,13 +1143,13 @@ export function initMusicPlayer() {
     // Hand the scrub UI off to the shared SeekBar component. setValue
     // is a no-op while the user is dragging, so the playback loop can
     // call it every frame without fighting the cursor.
-    trackSeek = createSeekBar({
+    trackSeek = createSeekBar(/** @type {any} */ ({
       ariaLabel: 'Track position',
       onScrub: (ms) => {
         if (!player.midi || !backend) return;
         seekTo(ms * SEC_PER_MS);
       },
-    });
+    }));
     progress.appendChild(trackSeek.el);
   }
 
@@ -1187,7 +1187,7 @@ export function initMusicPlayer() {
   const vol = document.getElementById('player-vol');
   if (vol) {
     vol.addEventListener('input', (e) => {
-      setMasterVolume(parseInt(e.target.value, 10) / 100);
+      setMasterVolume(parseInt(/** @type {HTMLInputElement} */ (e.target).value, 10) / 100);
       if (isMuted() && getMasterVolume() > 0) setMuted(false);
       syncVolumeUI();
     });
@@ -1209,7 +1209,7 @@ export function initMusicPlayer() {
   // Player shortcuts are scoped to the player window via setKeyHandler:
   // they only fire while a window in the player group is the active one,
   // which is what every other app already does. No global hijacking.
-  const lead = playerLead();
+  const lead = /** @type {any} */ (playerLead());
   if (lead) lead.setKeyHandler(onPlayerKey);
 }
 

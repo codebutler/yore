@@ -409,6 +409,10 @@ export const userFS = {
   // Rename within the same parent OR move to a new parent — both
   // expressible as { parentId?, name? }. Defaults preserve the current
   // value.
+  /**
+   * @param {any} id
+   * @param {{ parentId?: any, name?: any }} [opts]
+   */
   async renameById(id, { parentId, name } = {}) {
     return tx('readwrite', async (store) => {
       const rec = await reqAsync(store.get(id));

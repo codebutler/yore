@@ -53,9 +53,9 @@ function render(id) {
   if (!tray) return;
   const spec = icons.get(id);
   if (!spec) return;
-  let el = tray.querySelector(`cb-tray-icon[data-id="${id}"]`);
+  let el = /** @type {HTMLElement & { _clickWired?: boolean, _ctxWired?: boolean }} */ (tray.querySelector(`cb-tray-icon[data-id="${id}"]`));
   if (!el) {
-    el = document.createElement('cb-tray-icon');
+    el = /** @type {HTMLElement & { _clickWired?: boolean, _ctxWired?: boolean }} */ (document.createElement('cb-tray-icon'));
     el.dataset.id = id;
     // Enter animation: starts collapsed (width 0, opacity 0) and
     // transitions to natural width on the next frame.
@@ -209,8 +209,9 @@ function installTooltipManager() {
   if (tooltipInstalled) return;
   tooltipInstalled = true;
   document.addEventListener('pointerover', (e) => {
-    const t = e.target && e.target.closest
-      ? e.target.closest('cb-tray-icon[data-tooltip], cb-quick-launch-icon[data-tooltip]')
+    const tgt = /** @type {HTMLElement | null} */ (e.target);
+    const t = tgt && tgt.closest
+      ? tgt.closest('cb-tray-icon[data-tooltip], cb-quick-launch-icon[data-tooltip]')
       : null;
     if (!t) return;
     if (t === currentTooltipTarget) return;
@@ -219,13 +220,14 @@ function installTooltipManager() {
     tooltipShowTimer = setTimeout(() => placeTooltip(t), TOOLTIP_DELAY_MS);
   });
   document.addEventListener('pointerout', (e) => {
-    const t = e.target && e.target.closest
-      ? e.target.closest('cb-tray-icon[data-tooltip], cb-quick-launch-icon[data-tooltip]')
+    const tgt = /** @type {HTMLElement | null} */ (e.target);
+    const t = tgt && tgt.closest
+      ? tgt.closest('cb-tray-icon[data-tooltip], cb-quick-launch-icon[data-tooltip]')
       : null;
     if (!t || t !== currentTooltipTarget) return;
     // Suppress flicker when the pointer crosses between children of the
     // same tray icon (relatedTarget stays inside).
-    if (e.relatedTarget && t.contains(e.relatedTarget)) return;
+    if (e.relatedTarget && t.contains(/** @type {Node} */ (e.relatedTarget))) return;
     hideTooltipNow();
   });
   // Any click that dismisses the icon (drag, menu open, app launch) should

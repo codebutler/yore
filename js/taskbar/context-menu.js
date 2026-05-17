@@ -91,10 +91,12 @@ function openAt(x, y) {
 export function initTaskbarContextMenu() {
   const bar = document.querySelector('cb-taskbar');
   if (!bar) return;
-  bar.addEventListener('contextmenu', (e) => {
+  bar.addEventListener('contextmenu', (ev) => {
+    const e = /** @type {MouseEvent} */ (ev);
+    const tgt = /** @type {HTMLElement} */ (e.target);
     // Don't intercept right-click on tray icons (they have their own
     // onContextMenu hook).
-    if (e.target.closest('cb-tray-icon')) return;
+    if (tgt.closest('cb-tray-icon')) return;
     e.preventDefault();
     openAt(e.clientX, e.clientY);
   });

@@ -286,6 +286,7 @@ export function showBanner(text, kind = 'info') {
 export async function mount() {
   if (win) return win;
   win = await mountApp({
+    app: 'buddies',
     title: 'Buddy List',
     minimized: true,
     noMaximize: true,

@@ -148,6 +148,21 @@ export const APPS = {
     }],
     module: () => import('./apps/sheet/index.js'),
   },
+  mail: {
+    label: 'Mail',
+    kind: 'app',
+    category: 'internet',
+    icon: 'px-mail',
+    fileIcon: 'px-mail',
+    opens:   ['mail'],
+    creates: [{
+      label: 'Mail Message',
+      type:  'mail',
+      defaultName:   'New Message',
+      defaultRecord: { type: 'mail', creator: 'mail', body: '' },
+    }],
+    module: () => import('./apps/mail/index.js'),
+  },
   solitaire: {
     label: 'Solitaire',
     kind: 'app',          // launch semantics: windowed

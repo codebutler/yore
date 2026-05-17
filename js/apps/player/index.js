@@ -457,7 +457,7 @@ export async function openPlayer(item) {
     // init and per-MIDI prep should be done (or close to it). Stash the
     // promise so playerPlay can await the same load instead of starting a
     // second concurrent one.
-    player.loadPromise = ensureBackendInit().then(() => backend.loadMidi(player.midi, buf, item.file));
+    player.loadPromise = ensureBackendInit().then(() => backend.loadMidi(player.midi, player.midiBuffer, item.file));
     player.loadPromise.catch(e => console.warn('backend loadMidi failed:', e));
   } catch (e) {
     setPlaylistLoading(item.file, false);

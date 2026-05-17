@@ -135,15 +135,9 @@ cb-start-menu.closing, .cb-start-menu.closing {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  /* Neutral charcoal — menu item labels stay readable as text instead
-     of inheriting the chrome's c-fg navy, which made the menu look
-     like a wall of blue link-text. Icons still inherit c-fg so they
-     keep the chrome accent. Scoped to .cb-start-item so the start
-     BUTTON's own .cb-start-label (on the taskbar) keeps its color. */
-  color: rgb(50 52 58);
-}
-@media (prefers-color-scheme: dark) {
-  .cb-start-item .cb-start-label { color: rgb(218 220 225); }
+  /* Match cb-context-menu-item so the start menu reads the same as
+     every other popup menu in the OS. */
+  color: rgb(var(--c-fg) / 0.85);
 }
 .cb-start-arrow {
   flex: 0 0 auto;

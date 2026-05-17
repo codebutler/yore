@@ -260,7 +260,7 @@ async function snapshot() {
   // tick() runs at 18fps, so we may be up to ~55ms stale otherwise.
   tick();
   const stamp = timestampName();
-  const filePath = await uniquePath(`${SNAP_DIR}/Snap-${stamp}.jpg`);
+  const filePath = await uniquePath(`${SNAP_DIR}/Snap-${stamp}`);
   const body = cam.canvas.toDataURL('image/jpeg', 0.9);
   await vfsWrite(filePath, { type: 'image', creator: 'paint', body });
   setStatus(`SAVED ${pathBase(filePath)}`);

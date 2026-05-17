@@ -38,7 +38,7 @@ async function shareModule() {
   return _share;
 }
 
-const DEFAULT_PATH = '/Home/Documents/Paintings/Scratch.png';
+const DEFAULT_PATH = '/Home/Documents/Paintings/Scratch';
 const SAVE_DEBOUNCE_MS = 600;
 const UNDO_LIMIT = 24;
 

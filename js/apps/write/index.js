@@ -17,7 +17,7 @@ import { stat as vfsStat, readById, writeById, write as vfsWrite, mkdir as vfsMk
 import { followById } from '../../follow-by-id.js';
 import { customDialog } from '../../dialog.js';
 
-const DEFAULT_PATH = '/Home/Documents/Write/Untitled.doc';
+const DEFAULT_PATH = '/Home/Documents/Write/Untitled';
 const SAVE_DEBOUNCE_MS = 400;
 
 // Map<id, { win, editor, status, banner, saveTimer, id, path, writable, mountPromise }>.

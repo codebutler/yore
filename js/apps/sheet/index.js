@@ -14,7 +14,7 @@ import { stat as vfsStat, readById, writeById, write as vfsWrite, mkdir as vfsMk
 import { followById } from '../../follow-by-id.js';
 import { recalc } from './formula.js';
 
-const DEFAULT_PATH = '/Home/Documents/Sheet/Untitled.xls';
+const DEFAULT_PATH = '/Home/Documents/Sheet/Untitled';
 const SAVE_DEBOUNCE_MS = 400;
 
 const DEFAULT_COLS = 26;
@@ -46,7 +46,7 @@ export async function show(path) {
     }
     await ensureParentFolders(target).catch(() => null);
     const created = await vfsWrite(target, {
-      type: 'xls',
+      type: 'sheet',
       creator: 'sheet',
       body: emptyBodyJson(),
     });
@@ -977,7 +977,7 @@ function csvField(v) {
 }
 
 function triggerDownload(entry, body) {
-  const name = (pathLabel(entry.path).replace(/\.xls$/i, '') || 'Sheet') + '.csv';
+  const name = (pathLabel(entry.path) || 'Sheet') + '.csv';
   const blob = new Blob([body], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -1050,7 +1050,7 @@ function flushSave(entry) {
   if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
   if (!entry.id) return;
   if (entry.writable === false) return;
-  writeById(entry.id, { type: 'xls', creator: 'sheet', body: serializeBody(entry) })
+  writeById(entry.id, { type: 'sheet', creator: 'sheet', body: serializeBody(entry) })
     .then(() => {
       entry.dirty = false;
       updateTitle(entry);

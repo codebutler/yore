@@ -135,13 +135,13 @@ export const APPS = {
     kind: 'app',
     category: 'work',
     icon: 'px-grid-2x2',
-    opens:   ['xls'],
+    opens:   ['sheet'],
     creates: [{
       label: 'Sheet',
-      type:  'xls',
+      type:  'sheet',
       defaultName:   'New Sheet',
       defaultRecord: {
-        type: 'xls',
+        type: 'sheet',
         creator: 'sheet',
         body: '{"version":1,"cells":{},"cols":{},"rows":{},"images":[]}',
       },

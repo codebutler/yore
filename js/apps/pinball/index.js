@@ -612,6 +612,7 @@ async function init() {
   overlayEl = win.querySelector('#pinball-overlay');
 
   overlayEl.addEventListener('click', onOverlayClick);
+  win.querySelector('[data-act="new-game"]')?.addEventListener('click', () => startNewGame());
   win.setKeyHandler(onKeyDown);
 
   buildPlayfield();

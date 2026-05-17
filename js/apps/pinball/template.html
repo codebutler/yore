@@ -1,22 +1,20 @@
 <template id="tpl-pinball">
   <div class="pinball-body">
-    <div class="pinball-scoreboard">
-      <div class="pinball-score-block">
-        <div class="pinball-label">SCORE</div>
-        <div class="pinball-score" id="pinball-score">0</div>
-      </div>
-      <div class="pinball-score-block pinball-score-block--right">
-        <div class="pinball-label">BALL</div>
-        <div class="pinball-balls" id="pinball-balls">1 / 3</div>
-      </div>
-    </div>
+    <cb-toolbar class="pinball-toolbar">
+      <button class="cb-toolbar-btn" data-act="new-game">New Game</button>
+      <span class="spacer"></span>
+      <span class="pinball-hint">&larr; &rarr; flip · SPACE plunger</span>
+    </cb-toolbar>
     <div class="pinball-stage">
       <canvas class="pinball-canvas" id="pinball-canvas" width="360" height="600"></canvas>
       <div class="pinball-overlay" id="pinball-overlay"></div>
     </div>
-    <div class="pinball-hint">
-      <span>&larr; &rarr; flip</span>
-      <span>SPACE plunger</span>
-    </div>
+    <cb-statusbar class="pinball-statusbar">
+      <span class="pinball-label">SCORE</span>
+      <span class="pinball-score" id="pinball-score">0</span>
+      <span class="spacer"></span>
+      <span class="pinball-label">BALL</span>
+      <span class="pinball-balls" id="pinball-balls">1 / 3</span>
+    </cb-statusbar>
   </div>
 </template>

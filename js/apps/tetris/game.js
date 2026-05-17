@@ -110,7 +110,8 @@ function dropIntervalMs(level) {
   return Math.max(50, 800 - (level - 1) * 60);
 }
 
-export function createGame(host) {
+export function createGame(host, opts = {}) {
+  const onState = opts.onState || null;
   let board = new Uint8Array(COLS * ROWS);
   let bag = [];
   let queue = [];      // upcoming piece names, refilled from bag
@@ -127,6 +128,11 @@ export function createGame(host) {
   let lastT = 0;
   let rafId = null;
   let destroyed = false;
+
+  function publishState() {
+    if (!onState) return;
+    onState({ score, lines, level, phase });
+  }
 
   function ensureQueue() {
     while (queue.length < 5) {
@@ -155,6 +161,7 @@ export function createGame(host) {
     if (collides(piece.name, piece.rot, piece.x, piece.y)) {
       current = piece;
       phase = 'gameover';
+      publishState();
       return;
     }
     current = piece;
@@ -179,6 +186,7 @@ export function createGame(host) {
     level = 1;
     phase = 'play';
     nextPiece();
+    publishState();
   }
 
   function lockPiece() {
@@ -189,6 +197,7 @@ export function createGame(host) {
       const by = current.y + cy;
       if (by < 0) {
         phase = 'gameover';
+        publishState();
         return;
       }
       board[by * COLS + bx] = id;
@@ -220,6 +229,7 @@ export function createGame(host) {
       score += LINE_SCORES[cleared] * level;
       lines += cleared;
       level = Math.floor(lines / 10) + 1;
+      publishState();
     }
   }
 
@@ -266,6 +276,7 @@ export function createGame(host) {
       dropped++;
     }
     score += dropped * 2;
+    publishState();
     lockPiece();
   }
 
@@ -273,6 +284,7 @@ export function createGame(host) {
     if (!collides(current.name, current.rot, current.x, current.y + 1)) {
       current.y++;
       score += 1;
+      publishState();
       fallAccumMs = 0;
     }
   }
@@ -485,31 +497,9 @@ export function createGame(host) {
       }
     });
 
-    // Stats.
-    const statsY = (previewBoxH + labelGap) * 2 + 16;
-    ctx.fillStyle = panelBg;
-    ctx.fillRect(panelX, statsY, PANEL_W, PLAYFIELD_H - statsY);
-    ctx.strokeStyle = panelBorder;
-    ctx.lineWidth = 1 / scale;
-    ctx.strokeRect(panelX + 0.5, statsY + 0.5, PANEL_W - 1, PLAYFIELD_H - statsY - 1);
-
-    ctx.fillStyle = muted;
-    ctx.font = `12px "VT323", monospace`;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    let ty = statsY + 8;
-    function statLine(label, value) {
-      ctx.fillStyle = muted;
-      ctx.fillText(label, panelX + 8, ty);
-      ctx.fillStyle = text;
-      ctx.font = `20px "VT323", monospace`;
-      ctx.fillText(String(value), panelX + 8, ty + 13);
-      ctx.font = `12px "VT323", monospace`;
-      ty += 40;
-    }
-    statLine('SCORE', score);
-    statLine('LINES', lines);
-    statLine('LEVEL', level);
+    // SCORE / LINES / LEVEL used to live here as a third panel section.
+    // They now ride in the surrounding cb-statusbar so the side panel
+    // only carries piece previews — which are play-area data, not chrome.
 
     ctx.restore();
 
@@ -547,6 +537,7 @@ export function createGame(host) {
     if (e.key === 'p' || e.key === 'P') {
       if (phase === 'play') phase = 'paused';
       else if (phase === 'paused') phase = 'play';
+      publishState();
       return true;
     }
     if (phase !== 'play') return false;
@@ -577,31 +568,6 @@ export function createGame(host) {
   host.onResize(() => { /* layout is recomputed every render */ });
   host.registerKeyHandler('tetris', onKey);
 
-  // Music toggle button — overlay DOM element so it gets the standard
-  // .cb-mini-btn--toggle styling (matches Player's SHUF/REP/etc.) instead
-  // of being canvas-drawn. Positioned top-right of the window body.
-  const root = host.canvas.parentNode;
-  const musicBtn = document.createElement('button');
-  musicBtn.type = 'button';
-  musicBtn.className = 'cb-mini-btn cb-mini-btn--toggle tetris-music-btn';
-  musicBtn.title = 'Music (M)';
-  const musicIcon = document.createElement('span');
-  musicIcon.className = 'px-icon px-music';
-  musicBtn.appendChild(musicIcon);
-  musicBtn.addEventListener('click', () => {
-    music.toggle();
-    syncMusicBtn();
-  });
-  root.appendChild(musicBtn);
-  function syncMusicBtn() {
-    musicBtn.classList.toggle('is-active', music.isOn());
-  }
-  // Re-sync once per second so M-key toggles + external player state
-  // changes also reflect on the button. Cheap enough that polling beats
-  // wiring change events.
-  const btnSync = setInterval(syncMusicBtn, 500);
-  syncMusicBtn();
-
   lastT = performance.now();
   rafId = requestAnimationFrame(loop);
 
@@ -610,9 +576,14 @@ export function createGame(host) {
       if (destroyed) return;
       destroyed = true;
       if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
-      clearInterval(btnSync);
-      if (musicBtn.parentNode) musicBtn.parentNode.removeChild(musicBtn);
       music.dispose();
+    },
+    restart() { reset(); },
+    togglePause() {
+      if (phase === 'gameover') { reset(); return; }
+      if (phase === 'play') phase = 'paused';
+      else if (phase === 'paused') phase = 'play';
+      publishState();
     },
   };
 }

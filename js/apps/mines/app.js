@@ -2,7 +2,7 @@
 
 import { mountApp } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
-import { makeWindowedHost } from '../_toy-shell.js';
+import { buildToyShell, makeWindowedHost } from '../_toy-shell.js';
 import { createGame } from './game.js';
 
 const TITLE = 'Mines';
@@ -10,6 +10,9 @@ const TITLE = 'Mines';
 let win = null;
 let host = null;
 let game = null;
+let mineCountEl = null;
+let timerEl = null;
+let stateEl = null;
 let mountPromise = null;
 
 function findWin() { return document.querySelector(`cb-window[title="${TITLE}"]`); }
@@ -23,7 +26,7 @@ export async function show() {
   await ensureMounted();
   showWindowGroup(win);
   if (!game) {
-    game = createGame(host);
+    game = createGame(host, { onState: applyState });
     host.requestQuit = () => hide();
   }
 }
@@ -36,7 +39,21 @@ export function quit() {
   if (game) { game.destroy(); game = null; }
   if (host) { host.teardown(); host = null; }
   win = null;
+  mineCountEl = null;
+  timerEl = null;
+  stateEl = null;
   mountPromise = null;
+}
+
+function applyState(state) {
+  if (mineCountEl) mineCountEl.textContent = '💣 ' + String(state.remaining).padStart(3, '0');
+  if (timerEl) timerEl.textContent = '⏱ ' + String(state.seconds).padStart(3, '0');
+  if (stateEl) {
+    stateEl.textContent =
+      state.phase === 'won'  ? 'CLEARED' :
+      state.phase === 'lost' ? 'BOOM'    :
+      '';
+  }
 }
 
 function ensureMounted() {
@@ -45,21 +62,36 @@ function ensureMounted() {
 }
 
 async function mountWindow() {
-  const root = document.createElement('div');
-  root.style.cssText =
-    'position:relative;width:100%;height:100%;overflow:hidden;background:transparent;';
+  const { wrapper, toolbar, area, statusbar } = buildToyShell();
+
+  const restartBtn = document.createElement('button');
+  restartBtn.className = 'cb-toolbar-btn';
+  restartBtn.textContent = 'New Game';
+  toolbar.append(restartBtn);
+
+  mineCountEl = document.createElement('span');
+  mineCountEl.textContent = '💣 000';
+  timerEl = document.createElement('span');
+  timerEl.textContent = '⏱ 000';
+  stateEl = document.createElement('span');
+  stateEl.textContent = '';
+  const spacer = document.createElement('span');
+  spacer.className = 'spacer';
+  statusbar.append(mineCountEl, timerEl, spacer, stateEl);
 
   win = await mountApp({
     app: 'mines-app',
     title: TITLE,
     minimized: true,
-    minWidth: 320,
-    minHeight: 240,
-    body: root,
+    minWidth: 360,
+    minHeight: 320,
+    body: wrapper,
   });
   // 40px game cells — 640×480 gives 16×12 = 192 cells (~23 mines).
   if (!win.style.width)  win.style.width  = '640px';
   if (!win.style.height) win.style.height = '480px';
 
-  host = makeWindowedHost({ id: 'mines-app', root, win, pointerEvents: 'auto' });
+  restartBtn.addEventListener('click', () => game?.restart());
+
+  host = makeWindowedHost({ id: 'mines-app', root: area, win, pointerEvents: 'auto' });
 }

@@ -60,7 +60,8 @@ function makeAsteroidShape(rng = Math.random) {
   return pts;
 }
 
-export function createGame(host) {
+export function createGame(host, opts = {}) {
+  const onState = opts.onState || null;
   // ── World state ─────────────────────────────────────────────────────
   let W = host.getWidth();
   let H = host.getHeight();
@@ -77,6 +78,11 @@ export function createGame(host) {
   let level = 1;
   let nextExtraLife = EXTRA_LIFE_EVERY;
   let phase = 'play';       // 'play' | 'paused' | 'gameover' | 'dying' | 'respawn'
+
+  function publishState() {
+    if (!onState) return;
+    onState({ score, lives, level, phase });
+  }
   let phaseTimerMs = 0;
   let ufoSpawnTimerMs = rand(UFO_SPAWN_MIN_MS, UFO_SPAWN_MAX_MS);
 
@@ -168,6 +174,7 @@ export function createGame(host) {
     phase = 'play';
     phaseTimerMs = 0;
     startLevel();
+    publishState();
   }
 
   // ── Scoring ─────────────────────────────────────────────────────────
@@ -177,6 +184,7 @@ export function createGame(host) {
       lives += 1;
       nextExtraLife += EXTRA_LIFE_EVERY;
     }
+    publishState();
   }
 
   // ── Particle explosions ─────────────────────────────────────────────
@@ -228,6 +236,7 @@ export function createGame(host) {
     phase = 'dying';
     phaseTimerMs = SHIP_DEATH_MS;
     lives -= 1;
+    publishState();
   }
 
   // ── UFO ─────────────────────────────────────────────────────────────
@@ -283,6 +292,7 @@ export function createGame(host) {
           phase = 'play';
           resetShip();
         }
+        publishState();
       }
     }
 
@@ -456,6 +466,7 @@ export function createGame(host) {
       // Brief pause for the wave-clear feel — reuse phaseTimer.
       phase = 'respawn';
       phaseTimerMs = 900;
+      publishState();
     }
     if (phase === 'respawn') {
       phaseTimerMs -= dtMs;
@@ -670,41 +681,43 @@ export function createGame(host) {
   }
 
   function drawHud(ctx, fg, dim) {
-    ctx.fillStyle = fg;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.font = `26px "VT323", monospace`;
-    ctx.fillText(String(score).padStart(5, '0'), 14, 10);
+    // Score / lives glyphs / level / hint strip live in cb-statusbar in
+    // app mode. Asteroids is app-only, so this function is a no-op now —
+    // kept as a stub in case a wallpaper twin lands later.
+    if (!host.isWindowed) {
+      ctx.fillStyle = fg;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.font = `26px "VT323", monospace`;
+      ctx.fillText(String(score).padStart(5, '0'), 14, 10);
 
-    // Lives — small ship glyphs.
-    ctx.strokeStyle = fg;
-    ctx.lineWidth = 1.5;
-    for (let i = 0; i < lives; i++) {
-      ctx.save();
-      ctx.translate(20 + i * 16, 46);
-      ctx.rotate(-Math.PI / 2);
-      const r = 7;
-      ctx.beginPath();
-      ctx.moveTo(r, 0);
-      ctx.lineTo(-r * 0.8, r * 0.7);
-      ctx.lineTo(-r * 0.5, 0);
-      ctx.lineTo(-r * 0.8, -r * 0.7);
-      ctx.closePath();
-      ctx.stroke();
-      ctx.restore();
+      ctx.strokeStyle = fg;
+      ctx.lineWidth = 1.5;
+      for (let i = 0; i < lives; i++) {
+        ctx.save();
+        ctx.translate(20 + i * 16, 46);
+        ctx.rotate(-Math.PI / 2);
+        const r = 7;
+        ctx.beginPath();
+        ctx.moveTo(r, 0);
+        ctx.lineTo(-r * 0.8, r * 0.7);
+        ctx.lineTo(-r * 0.5, 0);
+        ctx.lineTo(-r * 0.8, -r * 0.7);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.fillStyle = dim;
+      ctx.font = `16px "VT323", monospace`;
+      ctx.textAlign = 'right';
+      ctx.fillText('LEVEL ' + level, W - 14, 14);
+
+      ctx.fillStyle = dim;
+      ctx.font = `12px "VT323", monospace`;
+      ctx.textAlign = 'left';
+      ctx.fillText('← →  rotate    ↑/W  thrust    SPACE  fire    SHIFT  hyperspace    P  pause', 12, H - 18);
     }
-
-    // Level (top-right).
-    ctx.fillStyle = dim;
-    ctx.font = `16px "VT323", monospace`;
-    ctx.textAlign = 'right';
-    ctx.fillText('LEVEL ' + level, W - 14, 14);
-
-    // Hint strip (bottom-left).
-    ctx.fillStyle = dim;
-    ctx.font = `12px "VT323", monospace`;
-    ctx.textAlign = 'left';
-    ctx.fillText('← →  rotate    ↑/W  thrust    SPACE  fire    SHIFT  hyperspace    P  pause', 12, H - 18);
   }
 
   // ── Input ───────────────────────────────────────────────────────────
@@ -724,6 +737,7 @@ export function createGame(host) {
     if (e.key === 'p' || e.key === 'P') {
       if (phase === 'play') phase = 'paused';
       else if (phase === 'paused') phase = 'play';
+      publishState();
       return true;
     }
     if (e.key === 'r' || e.key === 'R') {
@@ -784,6 +798,13 @@ export function createGame(host) {
       if (destroyed) return;
       destroyed = true;
       if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+    },
+    restart() { fullReset(); },
+    togglePause() {
+      if (phase === 'gameover') { fullReset(); return; }
+      if (phase === 'play') phase = 'paused';
+      else if (phase === 'paused') phase = 'play';
+      publishState();
     },
   };
 }

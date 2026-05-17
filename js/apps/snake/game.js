@@ -9,7 +9,7 @@ import { CELL } from '../../state.js';
 
 const TICK_MS = 110;
 
-export function createGame(host, { clickX = null, clickY = null } = {}) {
+export function createGame(host, { clickX = null, clickY = null, onState = null } = {}) {
   let dead = false;
   let paused = false;
   let score = 0;
@@ -20,6 +20,11 @@ export function createGame(host, { clickX = null, clickY = null } = {}) {
   let obstacles = new Set();
   let tickId = null;
   let destroyed = false;
+
+  function publishState() {
+    if (!onState) return;
+    onState({ score, paused, dead });
+  }
 
   function cols() { return Math.floor(host.getWidth() / CELL); }
   function rows() { return Math.floor(host.getHeight() / CELL); }
@@ -81,7 +86,7 @@ export function createGame(host, { clickX = null, clickY = null } = {}) {
     clickX = clickY = null;
   }
 
-  function die() { dead = true; draw(true); }
+  function die() { dead = true; publishState(); draw(true); }
 
   function tick() {
     if (destroyed || dead || paused) return;
@@ -96,6 +101,7 @@ export function createGame(host, { clickX = null, clickY = null } = {}) {
     if (head[0] === food[0] && head[1] === food[1]) {
       score++;
       food = spawnFood();
+      publishState();
     } else {
       snake.pop();
     }
@@ -125,15 +131,19 @@ export function createGame(host, { clickX = null, clickY = null } = {}) {
       ctx.fillRect(s[0] * CELL + 1, s[1] * CELL + 1, CELL - 2, CELL - 2);
     });
 
-    ctx.fillStyle = dark ? 'rgba(20, 30, 50, 0.85)' : 'rgba(242, 246, 250, 0.9)';
-    ctx.fillRect(20, 20, 180, 36);
-    ctx.strokeStyle = dark ? 'rgba(140, 195, 255, 0.6)' : 'rgba(40, 70, 140, 0.55)';
-    ctx.strokeRect(20.5, 20.5, 180, 36);
-    ctx.fillStyle = dark ? 'rgba(200, 225, 255, 0.95)' : 'rgba(40, 60, 120, 0.9)';
-    ctx.font = '20px "VT323", monospace';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('SNAKE · SCORE ' + score, 32, 38);
+    // Score panel is only drawn in wallpaper mode — windowed mode shows
+    // it in the surrounding cb-statusbar instead (see app.js).
+    if (!host.isWindowed) {
+      ctx.fillStyle = dark ? 'rgba(20, 30, 50, 0.85)' : 'rgba(242, 246, 250, 0.9)';
+      ctx.fillRect(20, 20, 180, 36);
+      ctx.strokeStyle = dark ? 'rgba(140, 195, 255, 0.6)' : 'rgba(40, 70, 140, 0.55)';
+      ctx.strokeRect(20.5, 20.5, 180, 36);
+      ctx.fillStyle = dark ? 'rgba(200, 225, 255, 0.95)' : 'rgba(40, 60, 120, 0.9)';
+      ctx.font = '20px "VT323", monospace';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('SNAKE · SCORE ' + score, 32, 38);
+    }
 
     if (showDead) {
       ctx.fillStyle = dark ? 'rgba(0, 0, 0, 0.55)' : 'rgba(255, 255, 255, 0.55)';
@@ -160,9 +170,9 @@ export function createGame(host, { clickX = null, clickY = null } = {}) {
 
   host.registerKeyHandler('snake', (e) => {
     if (e.key === 'Escape') { host.requestQuit?.(); return true; }
-    if (dead && (e.key === ' ' || e.key === 'Enter')) { reset(); draw(); return true; }
+    if (dead && (e.key === ' ' || e.key === 'Enter')) { reset(); publishState(); draw(); return true; }
     if (dead) return false;
-    if (e.key === ' ') { paused = !paused; draw(); return true; }
+    if (e.key === ' ') { paused = !paused; publishState(); draw(); return true; }
     if (paused) return false;
     const d = dir;
     if (e.key === 'ArrowUp'    && d[1] === 0) { nextDir = [0, -1]; return true; }
@@ -175,6 +185,7 @@ export function createGame(host, { clickX = null, clickY = null } = {}) {
   host.onResize(() => { if (!destroyed) reset(); });
 
   reset();
+  publishState();
   draw();
   tickId = setInterval(tick, TICK_MS);
 
@@ -183,6 +194,13 @@ export function createGame(host, { clickX = null, clickY = null } = {}) {
       if (destroyed) return;
       destroyed = true;
       if (tickId) { clearInterval(tickId); tickId = null; }
+    },
+    restart() { reset(); publishState(); draw(); },
+    togglePause() {
+      if (dead) { reset(); publishState(); draw(); return; }
+      paused = !paused;
+      publishState();
+      draw();
     },
   };
 }

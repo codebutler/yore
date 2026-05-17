@@ -1,8 +1,9 @@
-/* Space-Cadet-style pinball. Fixed-size playfield (360x600) plus a thin
-   scoreboard strip up top and a hint strip down below. Window chrome is
-   fixed via mountApp({ noResize, noMaximize }). All rendering goes to a
-   single 2D canvas; bumper flash + game-over overlay are drawn on the
-   same canvas so we keep one paint surface. */
+/* Space-Cadet-style pinball. Fixed-size playfield (360x600) sandwiched
+   between a cb-toolbar (New Game + control hint) and a cb-statusbar
+   (SCORE + BALL). Window chrome is fixed via mountApp({ noResize,
+   noMaximize }). All rendering goes to a single 2D canvas; bumper flash
+   + game-over overlay are drawn on the same canvas so we keep one paint
+   surface. */
 
 @keyframes pinball-overlay-pulse {
   0%, 100% { opacity: 0.85; }
@@ -15,31 +16,23 @@
     flex-direction: column;
     width: 360px;
     box-sizing: border-box;
-    background: rgb(var(--c-accent) / 0.04);
     user-select: none;
     -webkit-user-select: none;
   }
 
-  .pinball-scoreboard {
-    display: flex;
-    align-items: stretch;
-    justify-content: space-between;
-    padding: 6px 10px;
-    gap: 12px;
-    border-bottom: 1px solid rgb(var(--c-accent) / 0.35);
-    background: rgb(var(--c-accent) / 0.08);
+  .pinball-hint {
+    font-family: 'VT323', monospace;
+    font-size: 12px;
+    color: rgb(var(--c-fg) / 0.55);
   }
 
-  .pinball-score-block {
-    display: flex;
-    flex-direction: column;
-    line-height: 1;
+  .pinball-statusbar {
+    gap: 6px;
   }
-  .pinball-score-block--right { text-align: right; }
 
   .pinball-label {
     font-family: 'VT323', monospace;
-    font-size: 12px;
+    font-size: 11px;
     letter-spacing: 0.15em;
     color: rgb(var(--c-fg) / 0.55);
     text-transform: uppercase;
@@ -48,10 +41,9 @@
   .pinball-score,
   .pinball-balls {
     font-family: 'Bitcount Single Ink', 'VT323', monospace;
-    font-size: 26px;
+    font-size: 15px;
     color: rgb(var(--c-fg) / 0.95);
     line-height: 1.05;
-    min-width: 0;
   }
 
   .pinball-stage {
@@ -97,16 +89,5 @@
   .pinball-overlay .pinball-overlay-sub {
     font-size: 18px;
     color: rgb(var(--c-fg) / 0.7);
-  }
-
-  .pinball-hint {
-    display: flex;
-    justify-content: space-between;
-    padding: 4px 10px 6px;
-    font-family: 'VT323', monospace;
-    font-size: 13px;
-    color: rgb(var(--c-fg) / 0.55);
-    border-top: 1px solid rgb(var(--c-accent) / 0.25);
-    background: rgb(var(--c-accent) / 0.04);
   }
 }

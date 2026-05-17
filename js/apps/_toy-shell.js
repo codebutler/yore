@@ -14,6 +14,12 @@
 // agnostic.
 //
 // Host shape:
+//   isWindowed          — true in app mode, false in wallpaper mode. Games
+//                         check this to skip drawing on-canvas score panels
+//                         when the surrounding cb-window provides a real
+//                         toolbar/statusbar instead. Game-over/pause
+//                         modals stay on-canvas in both modes — they're a
+//                         play-area concern, not chrome.
 //   canvas              — HTMLCanvasElement, sized + DPR-scaled, ready to draw on
 //   ctx                 — 2d context (transform already accounts for DPR)
 //   getWidth()          — playfield width in CSS px
@@ -48,6 +54,35 @@ import {
   fillObstacleMask,
 } from '../desktop-obstacles.js';
 import { getProc } from '../app-registry.js';
+import shellCss from './_toy-shell.css' with { type: 'css' };
+
+let cssInstalled = false;
+function ensureShellCss() {
+  if (cssInstalled) return;
+  document.adoptedStyleSheets.push(shellCss);
+  cssInstalled = true;
+}
+
+// Builds the windowed-game DOM scaffold: a flex column wrapper containing
+// cb-toolbar, .toy-area (the canvas host), and cb-statusbar. Callers
+// populate the toolbar/statusbar with per-game widgets and pass
+// `area` into makeWindowedHost as the canvas root.
+//
+// Returns { wrapper, toolbar, area, statusbar } — wrapper goes into
+// mountApp({ body }), area goes into makeWindowedHost({ root: area, ... }).
+export function buildToyShell() {
+  ensureShellCss();
+  const wrapper = document.createElement('div');
+  wrapper.className = 'toy-shell';
+  const toolbar = document.createElement('cb-toolbar');
+  toolbar.className = 'toy-toolbar';
+  const area = document.createElement('div');
+  area.className = 'toy-area';
+  const statusbar = document.createElement('cb-statusbar');
+  statusbar.className = 'toy-statusbar';
+  wrapper.append(toolbar, area, statusbar);
+  return { wrapper, toolbar, area, statusbar };
+}
 
 function isDark() {
   return window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -88,6 +123,7 @@ export function makeWallpaperHost({ id, pointerEvents = 'none' }) {
 
   const host = {
     canvas,
+    isWindowed: false,
     get ctx() { return ctx; },
     getWidth() { return window.innerWidth; },
     getHeight() { return window.innerHeight; },
@@ -163,6 +199,7 @@ export function makeWindowedHost({ root, win, pointerEvents = 'auto' }) {
 
   const host = {
     canvas,
+    isWindowed: true,
     get ctx() { return ctx; },
     getWidth() { return widthCss; },
     getHeight() { return heightCss; },

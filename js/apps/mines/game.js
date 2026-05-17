@@ -12,10 +12,22 @@ import { isTextInput } from '../../keyboard.js';
 const GCELL = CELL * 4;
 const MINE_DENSITY = 0.12;
 
-export function createGame(host) {
+export function createGame(host, opts = {}) {
+  const onState = opts.onState || null;
   let state = null;
   let rafId = null;
   let destroyed = false;
+  let lastPublishedSec = -1;
+
+  function publishState() {
+    if (!onState) return;
+    lastPublishedSec = elapsedSec();
+    onState({
+      remaining: state ? state.totalMines - state.flagCount : 0,
+      seconds: lastPublishedSec,
+      phase: state?.phase ?? 'fresh',
+    });
+  }
 
   function isWallRect(col, row, obstacles) {
     const x1 = col * GCELL;
@@ -116,6 +128,7 @@ export function createGame(host) {
         state.losingIdx = idx(cc, rr);
         state.endedAt = performance.now();
         for (const m of state.cells) if (m.mine) m.revealed = true;
+        publishState();
         return;
       }
       state.revealedCount++;
@@ -154,6 +167,7 @@ export function createGame(host) {
       if (cell.revealed) return true;
       cell.flagged = !cell.flagged;
       state.flagCount += cell.flagged ? 1 : -1;
+      publishState();
       return true;
     }
     if (cell.flagged) return true;
@@ -169,6 +183,7 @@ export function createGame(host) {
       state.endedAt = performance.now();
       for (const m of state.cells) if (m.mine && !m.flagged) { m.flagged = true; state.flagCount++; }
     }
+    publishState();
     return true;
   }
 
@@ -275,20 +290,28 @@ export function createGame(host) {
       }
     }
 
-    const remaining = state.totalMines - state.flagCount;
     const sec = elapsedSec();
-    const hud = `MINES · ${String(remaining).padStart(3, '0')}  ⏱ ${String(sec).padStart(3, '0')}  R restart · ESC quit`;
-    ctx.font = '20px "VT323", monospace';
-    const padX = 12;
-    const w = ctx.measureText(hud).width + padX * 2;
-    ctx.fillStyle = panelBg;
-    ctx.fillRect(20, 20, w, 36);
-    ctx.strokeStyle = panelBorder;
-    ctx.strokeRect(20.5, 20.5, w, 36);
-    ctx.fillStyle = textColor;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(hud, 20 + padX, 38);
+    // HUD: wallpaper mode only — windowed mode uses cb-statusbar. The
+    // statusbar gets a periodic tick via publishState() in the loop so
+    // the timer keeps advancing while the windowed game is open.
+    if (!host.isWindowed) {
+      const remaining = state.totalMines - state.flagCount;
+      const hud = `MINES · ${String(remaining).padStart(3, '0')}  ⏱ ${String(sec).padStart(3, '0')}  R restart · ESC quit`;
+      ctx.font = '20px "VT323", monospace';
+      const padX = 12;
+      const w = ctx.measureText(hud).width + padX * 2;
+      ctx.fillStyle = panelBg;
+      ctx.fillRect(20, 20, w, 36);
+      ctx.strokeStyle = panelBorder;
+      ctx.strokeRect(20.5, 20.5, w, 36);
+      ctx.fillStyle = textColor;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(hud, 20 + padX, 38);
+    } else if (sec !== lastPublishedSec) {
+      // Timer ticked while playing — push to the statusbar.
+      publishState();
+    }
 
     if (state.phase === 'won' || state.phase === 'lost') {
       ctx.fillStyle = dark ? 'rgba(0, 0, 0, 0.55)' : 'rgba(255, 255, 255, 0.55)';
@@ -313,7 +336,7 @@ export function createGame(host) {
   host.registerKeyHandler('mines', (e) => {
     if (!state) return false;
     if (e.key === 'Escape') { host.requestQuit?.(); return true; }
-    if ((e.key === 'r' || e.key === 'R') && !isTextInput(e)) { resetGame(); return true; }
+    if ((e.key === 'r' || e.key === 'R') && !isTextInput(e)) { resetGame(); publishState(); return true; }
     return false;
   });
   // Capture-phase so wallpaper mode preempts the desktop context menu
@@ -332,9 +355,10 @@ export function createGame(host) {
       e.stopPropagation();
     }
   }, true);
-  host.onResize(() => { if (!destroyed) resetGame(); });
+  host.onResize(() => { if (!destroyed) { resetGame(); publishState(); } });
 
   resetGame();
+  publishState();
   rafId = requestAnimationFrame(loop);
 
   return {
@@ -344,5 +368,6 @@ export function createGame(host) {
       if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
       state = null;
     },
+    restart() { resetGame(); publishState(); },
   };
 }

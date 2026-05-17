@@ -29,11 +29,21 @@ const BRICK_COLORS_DARK  = ['#ef5350', '#ffa726', '#ffee58', '#66bb6a', '#42a5f5
 
 export function createGame(host, opts = {}) {
   const generateBricks = opts.bricks === true;
+  const onState = opts.onState || null;
   let paused = false;
   let game = null;
   let rafId = null;
   let lastT = 0;
   let destroyed = false;
+
+  function publishState() {
+    if (!onState) return;
+    onState({
+      score: game?.score ?? 0,
+      paused,
+      phase: game?.phase ?? 'aim',
+    });
+  }
 
   function buildBricks() {
     if (!generateBricks) return [];
@@ -106,8 +116,10 @@ export function createGame(host, opts = {}) {
       game.ball.vx = Math.cos(a) * s;
       game.ball.vy = Math.sin(a) * s;
       game.phase = 'play';
+      publishState();
     } else if (game.phase === 'gameover') {
       resetGame();
+      publishState();
     }
   }
 
@@ -167,6 +179,7 @@ export function createGame(host, opts = {}) {
     if (ny - BALL_R > H) {
       b.x = nx; b.y = ny;
       game.phase = 'gameover';
+      publishState();
       return;
     }
 
@@ -181,7 +194,7 @@ export function createGame(host, opts = {}) {
     if (b.vy > 0 && rectsOverlap(ballRect, paddleRect)) {
       ny = paddleY - BALL_R - 1;
       reflectOffPaddle(b, game.paddleX);
-      game.score++;
+      game.score++; publishState();
     } else {
       // Synthetic brick grid (windowed app mode). Empty in wallpaper mode.
       let hitBrickIdx = -1;
@@ -200,7 +213,7 @@ export function createGame(host, opts = {}) {
         else if (min === oT) { ny = r.top - BALL_R;    if (b.vy > 0) b.vy = -b.vy; }
         else                 { ny = r.bottom + BALL_R; if (b.vy < 0) b.vy = -b.vy; }
         game.bricks.splice(hitBrickIdx, 1);
-        game.score++;
+        game.score++; publishState();
         b.speed = Math.min(b.speed * SPEED_GAIN_PER_BOUNCE, MAX_SPEED_PX_S);
         const sp = Math.hypot(b.vx, b.vy);
         if (sp > 0) { b.vx = (b.vx / sp) * b.speed; b.vy = (b.vy / sp) * b.speed; }
@@ -224,7 +237,7 @@ export function createGame(host, opts = {}) {
         const now = performance.now();
         if (r.el !== b.lastHitEl || now - (b.lastHitT || 0) > 200) {
           hitObstacle(r.el, b);
-          game.score++;
+          game.score++; publishState();
           b.lastHitT = now;
         }
         b.lastHitEl = r.el;
@@ -271,15 +284,18 @@ export function createGame(host, opts = {}) {
     ctx.arc(game.ball.x, game.ball.y, BALL_R, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = panelBg;
-    ctx.fillRect(20, 20, 240, 36);
-    ctx.strokeStyle = panelBorder;
-    ctx.strokeRect(20.5, 20.5, 240, 36);
-    ctx.fillStyle = text;
-    ctx.font = '20px "VT323", monospace';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('ARKANOID · SCORE ' + game.score, 32, 38);
+    // Score panel: wallpaper mode only — windowed mode uses cb-statusbar.
+    if (!host.isWindowed) {
+      ctx.fillStyle = panelBg;
+      ctx.fillRect(20, 20, 240, 36);
+      ctx.strokeStyle = panelBorder;
+      ctx.strokeRect(20.5, 20.5, 240, 36);
+      ctx.fillStyle = text;
+      ctx.font = '20px "VT323", monospace';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('ARKANOID · SCORE ' + game.score, 32, 38);
+    }
 
     if (game.phase === 'gameover') {
       ctx.fillStyle = dark ? 'rgba(0, 0, 0, 0.55)' : 'rgba(255, 255, 255, 0.55)';
@@ -310,10 +326,11 @@ export function createGame(host, opts = {}) {
   }
 
   resetGame();
-  host.onResize(() => { if (!destroyed) resetGame(); });
+  publishState();
+  host.onResize(() => { if (!destroyed) { resetGame(); publishState(); } });
   host.registerKeyHandler('arkanoid', (e) => {
     if (e.key === 'Escape') { host.requestQuit?.(); return true; }
-    if (e.key === ' ' && game) { paused = !paused; return true; }
+    if (e.key === ' ' && game) { paused = !paused; publishState(); return true; }
     return false;
   });
   host.addPointerListener('mousemove', onMove);
@@ -328,6 +345,13 @@ export function createGame(host, opts = {}) {
       destroyed = true;
       if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
       game = null;
+    },
+    restart() { resetGame(); publishState(); },
+    togglePause() {
+      if (!game) return;
+      if (game.phase === 'gameover') { resetGame(); publishState(); return; }
+      paused = !paused;
+      publishState();
     },
   };
 }

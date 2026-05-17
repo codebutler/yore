@@ -61,11 +61,21 @@ const SPRITE_SHIP = [
   '....X....', '....X....', '..XXXXX..', 'XXXXXXXXX', 'XXXXXXXXX',
 ];
 
-export function createGame(host) {
+export function createGame(host, opts = {}) {
+  const onState = opts.onState || null;
   let game = null;
   let rafId = null;
   let lastT = 0;
   let destroyed = false;
+
+  function publishState() {
+    if (!onState) return;
+    onState({
+      score: game?.score ?? 0,
+      lives: game?.player?.lives ?? 0,
+      phase: game?.phase ?? 'play',
+    });
+  }
 
   function getObstacles() { return host.getObstacleRects(INVADERS_OBSTACLES); }
 
@@ -161,7 +171,7 @@ export function createGame(host) {
         a.x = nx;
       }
       a.frame ^= 1;
-      if (a.y + ALIEN_H >= playerY) { game.phase = 'gameover'; return; }
+      if (a.y + ALIEN_H >= playerY) { game.phase = 'gameover'; publishState(); return; }
     }
 
     if (alive.length > 0 &&
@@ -190,7 +200,7 @@ export function createGame(host) {
         const ar = { left: a.x, right: a.x + ALIEN_W, top: a.y, bottom: a.y + ALIEN_H };
         if (rectsOverlap(br, ar)) {
           a.alive = false;
-          game.score += a.type === 0 ? 30 : 10;
+          game.score += a.type === 0 ? 30 : 10; publishState();
           game.explosions.push({ x: a.x + ALIEN_W / 2, y: a.y + ALIEN_H / 2, t: now });
           game.bullets.splice(i, 1);
           break;
@@ -217,12 +227,13 @@ export function createGame(host) {
         game.player.lives--;
         game.explosions.push({ x: game.player.x + PLAYER_W / 2, y: playerY + PLAYER_H / 2, t: now });
         if (game.player.lives <= 0) game.phase = 'gameover';
+        publishState();
       }
     }
 
     game.explosions = game.explosions.filter(e => now - e.t < EXPLOSION_LIFE_MS);
 
-    if (alive.length === 0) game.phase = 'won';
+    if (alive.length === 0) { game.phase = 'won'; publishState(); }
   }
 
   function drawSprite(sprite, x, y, scale) {
@@ -279,19 +290,23 @@ export function createGame(host) {
       }
     }
 
-    ctx.fillStyle = panelBg;
-    ctx.fillRect(20, 20, 280, 36);
-    ctx.strokeStyle = panelBorder;
-    ctx.strokeRect(20.5, 20.5, 280, 36);
-    ctx.fillStyle = text;
-    ctx.font = '20px "VT323", monospace';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('INVADERS · SCORE ' + game.score, 32, 38);
+    // Score panel + lives glyphs: wallpaper mode only — windowed mode
+    // shows them in cb-statusbar.
+    if (!host.isWindowed) {
+      ctx.fillStyle = panelBg;
+      ctx.fillRect(20, 20, 280, 36);
+      ctx.strokeStyle = panelBorder;
+      ctx.strokeRect(20.5, 20.5, 280, 36);
+      ctx.fillStyle = text;
+      ctx.font = '20px "VT323", monospace';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('INVADERS · SCORE ' + game.score, 32, 38);
 
-    ctx.fillStyle = accentDim;
-    for (let i = 0; i < game.player.lives; i++) {
-      drawSprite(SPRITE_SHIP, W - 36 - i * 26, 28, 2);
+      ctx.fillStyle = accentDim;
+      for (let i = 0; i < game.player.lives; i++) {
+        drawSprite(SPRITE_SHIP, W - 36 - i * 26, 28, 2);
+      }
     }
 
     if (game.phase === 'gameover' || game.phase === 'won') {
@@ -350,9 +365,10 @@ export function createGame(host) {
   });
   host.addPointerListener('mousemove', onMove);
   host.addPointerListener('mousedown', onDown);
-  host.onResize(() => { if (!destroyed) resetGame(); });
+  host.onResize(() => { if (!destroyed) { resetGame(); publishState(); } });
 
   resetGame();
+  publishState();
   lastT = performance.now();
   rafId = requestAnimationFrame(loop);
 
@@ -363,5 +379,6 @@ export function createGame(host) {
       if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
       game = null;
     },
+    restart() { resetGame(); publishState(); },
   };
 }

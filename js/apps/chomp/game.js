@@ -21,12 +21,23 @@ const N_GHOSTS = 2;
 const ALIGN_TOL = 3;
 const GHOST_SAFE_DIST_CELLS = 6;
 
-export function createGame(host) {
+export function createGame(host, opts = {}) {
+  const onState = opts.onState || null;
   let state = null;
   let paused = false;
   let rafId = null;
   let lastT = 0;
   let destroyed = false;
+
+  function publishState() {
+    if (!onState) return;
+    onState({
+      score: state?.score ?? 0,
+      total: state?.totalPellets ?? 0,
+      paused,
+      phase: state?.phase ?? 'playing',
+    });
+  }
 
   function isWallCell(col, row, obstacles) {
     const x1 = col * GCELL;
@@ -331,7 +342,8 @@ export function createGame(host) {
     if (state.pellets.has(k)) {
       state.pellets.delete(k);
       state.score++;
-      if (state.pellets.size === 0) { state.phase = 'won'; return; }
+      if (state.pellets.size === 0) { state.phase = 'won'; publishState(); return; }
+      publishState();
     }
 
     for (let i = 0; i < state.ghosts.length; i++) {
@@ -339,6 +351,7 @@ export function createGame(host) {
       updateGhost(g, dt);
       if (Math.hypot(g.x - p.x, g.y - p.y) < COLLISION_DIST) {
         state.phase = 'gameover';
+        publishState();
         return;
       }
     }
@@ -383,15 +396,18 @@ export function createGame(host) {
       ctx.fill();
     }
 
-    ctx.fillStyle = panelBg;
-    ctx.fillRect(20, 20, 260, 36);
-    ctx.strokeStyle = panelBorder;
-    ctx.strokeRect(20.5, 20.5, 260, 36);
-    ctx.fillStyle = textColor;
-    ctx.font = '20px "VT323", monospace';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('CHOMP · ' + state.score + ' / ' + state.totalPellets, 32, 38);
+    // Score panel: wallpaper mode only — windowed mode uses cb-statusbar.
+    if (!host.isWindowed) {
+      ctx.fillStyle = panelBg;
+      ctx.fillRect(20, 20, 260, 36);
+      ctx.strokeStyle = panelBorder;
+      ctx.strokeRect(20.5, 20.5, 260, 36);
+      ctx.fillStyle = textColor;
+      ctx.font = '20px "VT323", monospace';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('CHOMP · ' + state.score + ' / ' + state.totalPellets, 32, 38);
+    }
 
     if (state.phase === 'gameover' || state.phase === 'won') {
       ctx.fillStyle = dark ? 'rgba(0, 0, 0, 0.55)' : 'rgba(255, 255, 255, 0.55)';
@@ -429,10 +445,10 @@ export function createGame(host) {
     if (!state) return false;
     if (e.key === 'Escape') { host.requestQuit?.(); return true; }
     if (state.phase !== 'playing') {
-      if (e.key === ' ' || e.key === 'Enter') { resetGame(); paused = false; return true; }
+      if (e.key === ' ' || e.key === 'Enter') { resetGame(); paused = false; publishState(); return true; }
       return false;
     }
-    if (e.key === ' ') { paused = !paused; return true; }
+    if (e.key === ' ') { paused = !paused; publishState(); return true; }
     if (paused) return false;
     let dx = 0, dy = 0;
     if (e.key === 'ArrowUp') dy = -1;
@@ -444,9 +460,10 @@ export function createGame(host) {
     state.chomper.queuedDirY = dy;
     return true;
   });
-  host.onResize(() => { if (!destroyed) resetGame(); });
+  host.onResize(() => { if (!destroyed) { resetGame(); publishState(); } });
 
   resetGame();
+  publishState();
   lastT = performance.now();
   rafId = requestAnimationFrame(loop);
 
@@ -456,6 +473,13 @@ export function createGame(host) {
       destroyed = true;
       if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
       state = null;
+    },
+    restart() { resetGame(); paused = false; publishState(); },
+    togglePause() {
+      if (!state) return;
+      if (state.phase !== 'playing') { resetGame(); paused = false; publishState(); return; }
+      paused = !paused;
+      publishState();
     },
   };
 }

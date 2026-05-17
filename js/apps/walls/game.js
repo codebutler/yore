@@ -22,7 +22,8 @@ const CELL_OPEN = 0;
 const CELL_WALL = 2;
 const CELL_CAPTURED = 3;
 
-export function createGame(host) {
+export function createGame(host, opts = {}) {
+  const onState = opts.onState || null;
   let game = null;
   let rafId = null;
   let lastT = 0;
@@ -32,6 +33,19 @@ export function createGame(host) {
   let obstacles = null;
   let mouseX = 0;
   let mouseY = 0;
+
+  function publishState() {
+    if (!onState || !game) return;
+    onState({
+      level: game.level,
+      coveragePct: Math.floor(game.coverage * 100),
+      targetPct: Math.floor(TARGET_PCT * 100),
+      lives: game.lives,
+      score: game.score,
+      direction: game.direction,
+      phase: game.phase,
+    });
+  }
 
   function resizeGrid() {
     cols = Math.ceil(host.getWidth() / CELL);
@@ -203,11 +217,15 @@ export function createGame(host) {
     game.wall = null;
     floodCapture();
     const cov = computeCoverage();
+    const coverageChanged = game.coverage !== cov;
     game.coverage = cov;
     if (cov >= TARGET_PCT) {
       game.phase = 'levelclear';
       game.levelClearT = performance.now();
       game.score += Math.floor(cov * 100) * 10 * game.level;
+      publishState();
+    } else if (coverageChanged) {
+      publishState();
     }
   }
 
@@ -291,6 +309,7 @@ export function createGame(host) {
         game.wall = null;
         game.lives--;
         if (game.lives <= 0) game.phase = 'gameover';
+        publishState();
         return;
       }
     }
@@ -402,18 +421,23 @@ export function createGame(host) {
       ctx.stroke();
     }
 
-    const pct = Math.floor(game.coverage * 100);
-    const dirGlyph = game.direction === 'v' ? '↕' : '↔';
-    const hudText = `WALLS · LV ${game.level} · ${pct}%/${Math.floor(TARGET_PCT * 100)}% · LIVES ${game.lives} · DIR ${dirGlyph} (space)`;
-    ctx.fillStyle = panelBg;
-    ctx.fillRect(20, 20, 460, 36);
-    ctx.strokeStyle = panelBorder;
-    ctx.strokeRect(20.5, 20.5, 460, 36);
-    ctx.fillStyle = text;
-    ctx.font = '20px "VT323", monospace';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(hudText, 32, 38);
+    // HUD panel: wallpaper mode only. Windowed mode uses cb-statusbar
+    // populated via publishState() — the coverage % is pushed when it
+    // actually changes (see update()), not every frame.
+    if (!host.isWindowed) {
+      const pct = Math.floor(game.coverage * 100);
+      const dirGlyph = game.direction === 'v' ? '↕' : '↔';
+      const hudText = `WALLS · LV ${game.level} · ${pct}%/${Math.floor(TARGET_PCT * 100)}% · LIVES ${game.lives} · DIR ${dirGlyph} (space)`;
+      ctx.fillStyle = panelBg;
+      ctx.fillRect(20, 20, 460, 36);
+      ctx.strokeStyle = panelBorder;
+      ctx.strokeRect(20.5, 20.5, 460, 36);
+      ctx.fillStyle = text;
+      ctx.font = '20px "VT323", monospace';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(hudText, 32, 38);
+    }
 
     if (game.phase === 'gameover') {
       ctx.fillStyle = dark ? 'rgba(0, 0, 0, 0.55)' : 'rgba(255, 255, 255, 0.55)';
@@ -457,7 +481,7 @@ export function createGame(host) {
   host.registerKeyHandler('walls', (e) => {
     if (e.key === 'Escape') { host.requestQuit?.(); return true; }
     if (e.key === ' ' || e.code === 'Space') {
-      if (game) game.direction = game.direction === 'v' ? 'h' : 'v';
+      if (game) { game.direction = game.direction === 'v' ? 'h' : 'v'; publishState(); }
       return true;
     }
     return false;
@@ -478,15 +502,18 @@ export function createGame(host) {
       startWall(p.x, p.y);
     } else if (game.phase === 'gameover') {
       resetGame();
+      publishState();
     } else if (game.phase === 'levelclear') {
       game.lives += LIFE_BONUS_PER_LEVEL;
       startLevel(game.level + 1);
+      publishState();
     }
   });
-  host.onResize(() => { if (!destroyed) { resizeGrid(); resetGame(); } });
+  host.onResize(() => { if (!destroyed) { resizeGrid(); resetGame(); publishState(); } });
 
   resizeGrid();
   resetGame();
+  publishState();
   lastT = performance.now();
   rafId = requestAnimationFrame(loop);
 
@@ -497,6 +524,12 @@ export function createGame(host) {
       if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
       game = null;
       permanent = obstacles = null;
+    },
+    restart() { resetGame(); publishState(); },
+    toggleDirection() {
+      if (!game) return;
+      game.direction = game.direction === 'v' ? 'h' : 'v';
+      publishState();
     },
   };
 }

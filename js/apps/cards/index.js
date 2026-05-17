@@ -24,6 +24,7 @@ import {
   save as saveAddressBook,
   TOPIC_ADDRESS_BOOK_CHANGED,
 } from '../../address-book.js';
+import { loadAppModule } from '../../app-registry.js';
 
 const TITLE = 'Cards';
 const SAVE_DEBOUNCE_MS = 250;
@@ -176,6 +177,49 @@ function wireEditor(entry) {
 
   wirePubkeyInput(entry, buddiesInput, 'buddiesPubkey');
   wirePubkeyInput(entry, mailInput,    'mailPubkey');
+  wireActions(entry);
+}
+
+function wireActions(entry) {
+  const { btnMail, btnChat, btnCopyB, btnCopyM } = entry.els;
+  btnMail.addEventListener('click', () => sendMailAction(entry));
+  btnChat.addEventListener('click', () => openChatAction(entry));
+  btnCopyB.addEventListener('click', () => copyAction(entry, btnCopyB, 'buddiesPubkey'));
+  btnCopyM.addEventListener('click', () => copyAction(entry, btnCopyM, 'mailPubkey'));
+}
+
+async function sendMailAction(entry) {
+  const card = activeCard(entry);
+  if (!card?.mailPubkey) return;
+  flushSave(entry);
+  const mod = await loadAppModule('mail');
+  if (!mod.isVisible()) await mod.show();
+  const { openCompose } = await import('../mail/compose.js');
+  await openCompose({ to: card.mailPubkey, toName: card.title || '' });
+}
+
+async function openChatAction(entry) {
+  const card = activeCard(entry);
+  if (!card?.buddiesPubkey) return;
+  flushSave(entry);
+  const mod = await loadAppModule('buddies');
+  if (!mod.isVisible()) await mod.show();
+  if (typeof mod.openIm === 'function') mod.openIm(card.buddiesPubkey);
+}
+
+async function copyAction(entry, btn, field) {
+  const card = activeCard(entry);
+  const pk = card?.[field];
+  if (!pk) return;
+  try { await navigator.clipboard.writeText(pk); }
+  catch (e) { console.warn('[cards] clipboard:', e); return; }
+  const orig = btn.textContent;
+  btn.textContent = 'Copied!';
+  btn.disabled = true;
+  setTimeout(() => {
+    btn.textContent = orig;
+    refreshActionButtons(entry);
+  }, 1200);
 }
 
 function normalizePubkey(raw) {

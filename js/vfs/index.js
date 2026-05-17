@@ -608,9 +608,14 @@ export async function emptyTrash() {
 // first boot. Subsequent boots leave the desktop alone, even if the
 // registry changed (new apps surface only via the Start menu).
 
+// Always go through mkdir (which routes to the backend's idempotent
+// mkdir) rather than gating on stat(). stat() merges in listing-mount
+// overlays — /Home/Documents has a pages-manifest listing mount, so
+// stat would report it as a folder on a fresh IDB even though the
+// backend has no record. ensureFolder would skip mkdir, then the next
+// ensureFolder('/Home/Documents/Notes') would ENOENT on the missing
+// parent in the backend.
 async function ensureFolder(path) {
-  const s = await stat(path);
-  if (s && s.type === 'folder') return;
   await mkdir(path);
 }
 

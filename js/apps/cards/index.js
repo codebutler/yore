@@ -26,6 +26,48 @@ import {
 } from '../../address-book.js';
 import { loadAppModule } from '../../app-registry.js';
 
+// Buddies' presence module is the source of "this pubkey is online right
+// now." We import the module lazily (the topic name is a string we don't
+// need the symbol for) and subscribe to TOPIC_PRESENCE_CHANGED via the
+// bus. Cards still works if Buddies hasn't been loaded — the set stays
+// empty and dots all read grey.
+const TOPIC_PRESENCE_CHANGED = 'cb.buddies.presence.changed';
+let onlinePubkeys = new Set();
+
+async function refreshOnlineRoster() {
+  try {
+    const presence = await import('../buddies/presence.js');
+    const next = new Set();
+    for (const p of presence.getRoster()) {
+      if (!p.pubkey) continue;
+      if (p.status && p.status !== 'available' && p.status !== 'away' && p.status !== 'idle') continue;
+      next.add(p.pubkey.toLowerCase());
+    }
+    onlinePubkeys = next;
+  } catch {
+    onlinePubkeys = new Set();
+  }
+  for (const entry of decks.values()) renderOnlineState(entry);
+}
+
+busOn(TOPIC_PRESENCE_CHANGED, () => { refreshOnlineRoster(); });
+
+function isOnline(pubkey) {
+  return !!pubkey && onlinePubkeys.has(pubkey.toLowerCase());
+}
+
+function renderOnlineState(entry) {
+  const card = activeCard(entry);
+  entry.els.onlineDot.dataset.online = isOnline(card?.buddiesPubkey) ? '1' : '0';
+  entry.els.onlineDot.title = isOnline(card?.buddiesPubkey) ? 'online' : 'offline';
+  for (const li of entry.els.list.querySelectorAll('li[data-id]')) {
+    const c = entry.deck.find(x => x.id === li.dataset.id);
+    const dot = li.querySelector('.cards-list-dot');
+    if (!dot) continue;
+    dot.dataset.online = isOnline(c?.buddiesPubkey) ? '1' : '0';
+  }
+}
+
 const TITLE = 'Cards';
 const SAVE_DEBOUNCE_MS = 250;
 
@@ -126,6 +168,10 @@ async function buildWindow() {
   });
 
   render(entry);
+  // Best-effort initial roster pull — if Buddies is already loaded, we
+  // get the green dots on first paint; if not, we'll repaint when the
+  // first TOPIC_PRESENCE_CHANGED fires.
+  refreshOnlineRoster();
   return entry;
 }
 
@@ -389,7 +435,13 @@ function renderList(entry) {
   for (const card of sorted) {
     const li = document.createElement('li');
     li.dataset.id = card.id;
-    li.textContent = (card.title || '').trim() || '(untitled)';
+    if (card.buddiesPubkey) {
+      const dot = document.createElement('span');
+      dot.className = 'cards-list-dot';
+      dot.dataset.online = isOnline(card.buddiesPubkey) ? '1' : '0';
+      li.appendChild(dot);
+    }
+    li.appendChild(document.createTextNode((card.title || '').trim() || '(untitled)'));
     if (card.id === entry.activeId) li.classList.add('is-active');
     list.appendChild(li);
   }
@@ -435,6 +487,8 @@ function renderEditor(entry) {
   buddiesInput.classList.remove('invalid');
   mailInput.classList.remove('invalid');
   onlineDot.dataset.tracked = card.buddiesPubkey ? '1' : '0';
+  onlineDot.dataset.online  = isOnline(card.buddiesPubkey) ? '1' : '0';
+  onlineDot.title = isOnline(card.buddiesPubkey) ? 'online' : 'offline';
   refreshActionButtons(entry);
 }
 

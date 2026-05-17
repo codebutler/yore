@@ -33,10 +33,14 @@ import { mountEagerApps } from './app-registry.js';
 import { initScreensaver } from './screensaver-orchestrator.js';
 import { initNetwork } from './network/index.js';
 import { init as initVFS } from './vfs/index.js';
+import { seedSystemDefaults } from './system-defaults.js';
 import { finishBootstrap as finishTrayBootstrap } from './taskbar/tray.js';
-// Open the VFS first. Seeds /Home/Desktop on first boot. Subsequent
-// modules (taskbar, desktop, filer) all assume the VFS is open.
+// Open the VFS first. Subsequent modules (taskbar, desktop, filer)
+// all assume the VFS is open. Then seed the first-boot defaults
+// (desktop icons + Quick Launch pins) — app-owned content (e.g. the
+// Notes scratch welcome body) is seeded lazily by the owning app.
 await initVFS();
+await seedSystemDefaults();
 
 // Taskbar must mount before eager apps so Egg can register its tray
 // icon during boot.

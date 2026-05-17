@@ -742,89 +742,6 @@ async function ensureFolder(path) {
   await mkdir(path);
 }
 
-// Bump SEED_VERSION whenever the default desktop layout changes shape
-// (icons added/removed, anchor side flipped, etc). Mismatched stored
-// version → /Home/Desktop is wiped + re-seeded so users get the new
-// layout on next boot. Within a stable version, user changes survive.
-const SEED_VERSION = 18;
-const SEED_VERSION_KEY = 'cb.desktop-seed-version';
-const QUICKLAUNCH_SEED_VERSION = 7;
-const QUICKLAUNCH_SEED_VERSION_KEY = 'cb.quicklaunch-seed-version';
-const NOTES_SCRATCH_SEED_VERSION = 1;
-const NOTES_SCRATCH_SEED_VERSION_KEY = 'cb.notes-scratch-seed-version';
-
-// First-boot welcome text for /Home/Documents/Notes/Scratch. Bumping
-// NOTES_SCRATCH_SEED_VERSION re-seeds only if the file has never been
-// created — existing user content is never clobbered.
-const DEFAULT_SCRATCH_BODY = `hi!
-
-scratch pad — type whatever. autosaves as you go.
-
-a few things to try:
-  · right-click the desktop → new folder / new note
-  · space on a desktop icon = quick look
-  · drag files into Drop Box to share over the network
-  · taskbar bottom-left has Quick Launch — one-click to your pinned apps
-
-clear this whenever. it won't come back unless you delete the file itself.
-`;
-
-async function seedDefaultDesktop() {
-  const stored = parseInt(localStorage.getItem(SEED_VERSION_KEY) || '0', 10);
-  // Version match → user owns the desktop, even if they've emptied it.
-  // Re-seeding when the desktop is empty would resurrect icons the
-  // user deliberately moved to the trash.
-  if (stored === SEED_VERSION) return;
-  // Version mismatch (or first boot) → wipe + re-seed with new defaults.
-  const existing = await list('/Home/Desktop');
-  for (const e of existing) {
-    try { await remove(e.path); } catch (err) { /* keep going */ }
-  }
-  // Top-right anchor: x = pixels from the right edge, y = pixels from
-  // the top. The renderer uses `right: x; top: y` so icons stick to the
-  // right edge as the viewport resizes. PC and Trash are NOT seeded
-  // here — the desktop renderer stamps them as built-in DOM-only icons
-  // (no VFS entry, can't be trashed/renamed, no shortcut overlay).
-  // Explicit `icon` on each seed alias — they otherwise inherit from
-  // the resolved target, which is fragile (Home resolves to a folder
-  // root that carries no icon; Egg's category may move under /Apps).
-  const aliases = [
-    // y stack on the left edge: PC (built-in, y=40), Network (built-in,
-    // y=120), Home (y=200), Player (y=280), Buddies (y=360), Trash
-    // (built-in, anchored bottom).
-    { name: 'Home',    target: '/Home',                          icon: 'px-home',     x: 40, y: 200 },
-    { name: 'Player',  target: '/Apps/Media/Player.app',         icon: 'px-music-hn', x: 40, y: 280 },
-    { name: 'Buddies', target: '/Apps/Internet/Buddies.app',     icon: 'px-users',    x: 40, y: 360 },
-  ];
-  for (const a of aliases) {
-    await mkAlias('/Home/Desktop/' + a.name, a.target, { x: a.x, y: a.y, icon: a.icon });
-  }
-  try { localStorage.setItem(SEED_VERSION_KEY, String(SEED_VERSION)); }
-  catch (e) { /* private mode — re-seed harmlessly each load */ }
-}
-
-// Win98-style Quick Launch strip lives in /Home/Quick Launch. Pins are
-// regular aliases; the renderer (js/taskbar/quick-launch.js) sorts by
-// the `ordinal` field. Same version-bump model as the desktop seed.
-async function seedDefaultQuickLaunch() {
-  const stored = parseInt(localStorage.getItem(QUICKLAUNCH_SEED_VERSION_KEY) || '0', 10);
-  if (stored === QUICKLAUNCH_SEED_VERSION) return;
-  const existing = await list('/Home/Quick Launch');
-  for (const e of existing) {
-    try { await remove(e.path); } catch (err) { /* keep going */ }
-  }
-  const pins = [
-    { name: 'Browser',    target: '/Apps/Internet/Browser.app',       icon: 'px-globe',      ordinal: 100 },
-    { name: 'Notes',      target: '/Apps/Tools/Notes.app',            icon: 'px-note',       ordinal: 200 },
-    { name: 'Calc',       target: '/Apps/Tools/Calc.app',             icon: 'px-calculator', ordinal: 300 },
-  ];
-  for (const p of pins) {
-    await mkAlias('/Home/Quick Launch/' + p.name, p.target, { ordinal: p.ordinal, icon: p.icon });
-  }
-  try { localStorage.setItem(QUICKLAUNCH_SEED_VERSION_KEY, String(QUICKLAUNCH_SEED_VERSION)); }
-  catch (e) { /* private mode */ }
-}
-
 export async function init() {
   await userFS.init();
   await ensureFolder('/Home/Desktop');
@@ -834,37 +751,6 @@ export async function init() {
   await ensureFolder('/Home/Drop Box');
   await ensureFolder('/Home/Quick Launch');
   await ensureFolder('/Home/Trash');
-  await seedDefaultDesktop();
-  await seedDefaultQuickLaunch();
-  await seedDefaultNote();
-}
-
-// /Home/Documents/Notes/Scratch is the always-there "open Notes" target
-// (the dock + Start-menu Notes entry both default here). Seed it with a
-// welcome body on first boot. We seed when the file is missing OR
-// already empty — empty is the lazy-create shape from prior Notes show()
-// calls, so a user who's only opened Notes (never typed) still gets the
-// welcome. Any non-empty body is preserved as user content.
-async function seedDefaultNote() {
-  const stored = parseInt(localStorage.getItem(NOTES_SCRATCH_SEED_VERSION_KEY) || '0', 10);
-  if (stored === NOTES_SCRATCH_SEED_VERSION) return;
-  const existing = await stat('/Home/Documents/Notes/Scratch').catch(() => null);
-  let body = '';
-  if (existing) {
-    try {
-      const rec = await readById(existing.id);
-      body = rec?.body || '';
-    } catch { /* unreadable — treat as empty */ }
-  }
-  if (!existing || !body) {
-    await write('/Home/Documents/Notes/Scratch', {
-      type: 'doc',
-      creator: 'notes',
-      body: DEFAULT_SCRATCH_BODY,
-    });
-  }
-  try { localStorage.setItem(NOTES_SCRATCH_SEED_VERSION_KEY, String(NOTES_SCRATCH_SEED_VERSION)); }
-  catch (e) { /* private mode */ }
 }
 
 // Convenience aggregate for callers that want the whole API as one object.

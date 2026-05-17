@@ -25,6 +25,45 @@ import { on as busOn } from '../../bus.js';
 const DEFAULT_PATH = '/Home/Documents/Notes/Scratch';
 const SAVE_DEBOUNCE_MS = 400;
 
+// First-open welcome content for the scratch note. Bumping the version
+// re-seeds on next open, but only if the file is missing or empty —
+// existing user content is never clobbered.
+const SCRATCH_SEED_VERSION = 1;
+const SCRATCH_SEED_VERSION_KEY = 'cb.notes-scratch-seed-version';
+const DEFAULT_SCRATCH_BODY = `hi!
+
+scratch pad — type whatever. autosaves as you go.
+
+a few things to try:
+  · right-click the desktop → new folder / new note
+  · space on a desktop icon = quick look
+  · drag files into Drop Box to share over the network
+  · taskbar bottom-left has Quick Launch — one-click to your pinned apps
+
+clear this whenever. it won't come back unless you delete the file itself.
+`;
+
+// Seed the scratch note's welcome body. Runs on first show(DEFAULT_PATH)
+// per browser. Idempotent + version-gated — seed when missing OR empty
+// (empty is the bare-create shape from a prior open-without-typing).
+async function ensureScratchSeeded() {
+  const stored = parseInt(localStorage.getItem(SCRATCH_SEED_VERSION_KEY) || '0', 10);
+  if (stored === SCRATCH_SEED_VERSION) return;
+  const existing = await vfsStat(DEFAULT_PATH).catch(() => null);
+  let body = '';
+  if (existing) {
+    try {
+      const rec = await readById(existing.id);
+      body = rec?.body || '';
+    } catch { /* unreadable — treat as empty */ }
+  }
+  if (!existing || !body) {
+    await vfsWrite(DEFAULT_PATH, { type: 'doc', creator: 'notes', body: DEFAULT_SCRATCH_BODY });
+  }
+  try { localStorage.setItem(SCRATCH_SEED_VERSION_KEY, String(SCRATCH_SEED_VERSION)); }
+  catch { /* private mode */ }
+}
+
 // Map<id, { win, area, saveTimer, id, path, mountPromise }>. id is the
 // stable inode (survives renames); path is the latest known path
 // (display only, updated via followById).
@@ -49,6 +88,9 @@ export function isVisible() {
 // to an inode once; from then on everything is id-keyed.
 export async function show(path) {
   const target = path || DEFAULT_PATH;
+  // Scratch gets a welcome body on first ever open; ensureScratchSeeded
+  // is a no-op after the seed-version has been stored.
+  if (target === DEFAULT_PATH) await ensureScratchSeeded();
   // Resolve path → id (creating the file lazily for the scratch note
   // if it's missing). This sometimes races a freshly-mkdir'd parent
   // folder — fall back to write() which auto-creates if missing.

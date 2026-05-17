@@ -83,15 +83,15 @@ export function musicEntry(row) {
 
 // ASCII cinema — Flick reads `format` to pick the parser (currently
 // only Simon Jansen's "asciimation" frame-stream is wired up, but
-// .cast/.ttyrec can slot in later). `creator: 'flick'` so even if
-// another app ever opens the 'movie' type, double-click stays here.
+// .cast/.ttyrec can slot in later). The movie→Flick binding lives in
+// the registry (`opens: ['movie']`) — file-opener falls back to that
+// when an entry has no explicit creator.
 export function movieEntry(row) {
   // No explicit `icon` — let icon-glyph fall through to the registry's
   // type→fileIcon mapping so Flick's `fileIcon: 'px-clapperboard'` wins.
   // Hardcoding here would shadow that and force Flick's launcher icon.
   return {
     type: 'movie',
-    creator: 'flick',
     name: row.title,
     path: '/Home/Movies/' + row.title,
     file: row.file,

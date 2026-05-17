@@ -92,7 +92,6 @@
     padding: 4px 10px;
     cursor: pointer;
     font-size: 13px;
-    user-select: none;
   }
   .mail-folder:hover { background: rgb(var(--c-accent) / 0.08); }
   .mail-folder[data-selected="1"] {

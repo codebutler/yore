@@ -139,7 +139,7 @@ function el(tag, className, text) {
 // ── Processes tab ─────────────────────────────────────────────────────
 
 function mountProcessesTab(host) {
-  const body = el('div', 'mon-proc-body');
+  const body = el('div', 'mon-proc-body cb-selectable');
 
   const scroll = el('div', 'mon-scroll');
   const table = el('table', 'mon-table');
@@ -348,7 +348,7 @@ function mountBusTab(host) {
 
     sub.appendChild(toolbar);
 
-    const logList = el('div', 'mon-bus-log');
+    const logList = el('div', 'mon-bus-log cb-selectable');
     sub.appendChild(logList);
     parent.appendChild(sub);
 

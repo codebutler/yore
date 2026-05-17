@@ -119,7 +119,7 @@ function buildBody() {
   sharedLabel.className = 'cb-sharing-label';
   sharedLabel.textContent = 'Shared Folders';
   const sharedList = document.createElement('ul');
-  sharedList.className = 'cb-sharing-folders';
+  sharedList.className = 'cb-sharing-folders cb-selectable';
   const addRow = document.createElement('div');
   addRow.className = 'cb-sharing-add-row';
   const addSelect = document.createElement('select');

@@ -78,7 +78,7 @@
 
 <template id="tpl-talk-im">
   <div class="cb-talk-im">
-    <div class="cb-talk-im-log"></div>
+    <div class="cb-talk-im-log cb-selectable"></div>
     <div class="cb-talk-im-typing" hidden></div>
     <div class="cb-talk-im-toolbar">
       <button class="cb-talk-tool" data-fmt="bold"      title="Bold"     aria-label="Bold"><span class="px-icon px-bold-solid"></span></button>
@@ -124,12 +124,12 @@
 <template id="tpl-talk-room">
   <div class="cb-talk-room">
     <div class="cb-talk-room-head">
-      <div class="cb-talk-room-topic"></div>
+      <div class="cb-talk-room-topic cb-selectable"></div>
       <button class="cb-talk-tool cb-talk-room-topic-btn" title="Set Topic">Topic</button>
     </div>
     <div class="cb-talk-room-body">
       <div class="cb-talk-room-main">
-        <div class="cb-talk-room-log"></div>
+        <div class="cb-talk-room-log cb-selectable"></div>
         <div class="cb-talk-room-toolbar">
           <button class="cb-talk-tool" data-fmt="bold"      title="Bold"      aria-label="Bold"><span class="px-icon px-bold-solid"></span></button>
           <button class="cb-talk-tool" data-fmt="italic"    title="Italic"    aria-label="Italic"><span class="px-icon px-italics-solid"></span></button>
@@ -173,7 +173,7 @@
 <template id="tpl-talk-invite">
   <div class="cb-talk-invite">
     <div class="cb-talk-invite-title">Chat Invitation</div>
-    <div class="cb-talk-invite-body">
+    <div class="cb-talk-invite-body cb-selectable">
       <strong class="cb-talk-invite-from"></strong> has invited you to join
       <strong class="cb-talk-invite-room"></strong>.
     </div>
@@ -230,7 +230,7 @@
 </template>
 
 <template id="tpl-talk-getinfo">
-  <div class="cb-talk-getinfo">
+  <div class="cb-talk-getinfo cb-selectable">
     <div class="cb-talk-getinfo-head">
       <img class="cb-talk-getinfo-icon cb-talk-identicon" alt="" width="48" height="48">
       <div>

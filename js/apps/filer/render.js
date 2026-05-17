@@ -85,7 +85,7 @@ export async function renderFiler(path, navigate) {
     entries = await vfsList(path);
   } catch (e) {
     const err = document.createElement('div');
-    err.className = 'cb-filer-error';
+    err.className = 'cb-filer-error cb-selectable';
     err.textContent = 'Cannot list ' + path + ': ' + e.message;
     grid.appendChild(err);
   }
@@ -133,7 +133,7 @@ export async function renderFiler(path, navigate) {
 
   // Status footer
   const status = document.createElement('div');
-  status.className = 'cb-filer-status';
+  status.className = 'cb-filer-status cb-selectable';
   status.textContent = entries.length + ' item' + (entries.length === 1 ? '' : 's');
   root.appendChild(status);
 
@@ -167,7 +167,7 @@ function buildTile(entry, navigate, grid) {
   tile.appendChild(glyph);
 
   const name = document.createElement('div');
-  name.className = 'cb-filer-name';
+  name.className = 'cb-filer-name cb-selectable';
   name.dataset.role = 'name';
   name.textContent = entry.label || entry.name;
   tile.appendChild(name);

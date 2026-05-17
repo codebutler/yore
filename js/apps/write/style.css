@@ -157,7 +157,6 @@
     font-family: 'Geist Mono', monospace;
     font-size: 11px;
     color: #444;
-    user-select: none;
   }
 
   /* Highlight in the editor for find matches. The .active match is the

@@ -81,7 +81,7 @@ export function mount(boardEl, ctx) {
     boardEl.appendChild(wasteEl);
 
     statusEl = document.createElement('div');
-    statusEl.className = 'pyramid-status';
+    statusEl.className = 'pyramid-status cb-selectable';
     boardEl.appendChild(statusEl);
 
     positionStockWaste();

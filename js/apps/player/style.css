@@ -92,7 +92,6 @@
   text-shadow: 0 0 6px rgb(var(--c-accent) / 0.45);
   flex: 0 0 auto;
   cursor: pointer;
-  user-select: none;
 }
 .player-display-meta {
   font-family: 'VT323', monospace;
@@ -340,8 +339,6 @@ cb-window[group="player"]:not([group-lead]) cb-close::after {
   cursor: pointer;
   color: rgb(var(--c-fg) / 0.75);
   border-bottom: 1px dashed rgb(var(--c-accent) / 0.15);
-  user-select: none;
-  -webkit-user-select: none;
 }
 .player-playlist-item:last-child { border-bottom: none; }
 .player-playlist-item:hover { background: rgb(var(--c-accent) / 0.08); }

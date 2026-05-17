@@ -55,7 +55,7 @@ function openDialog({ title, message, body: bodyNode, okLabel, cancelLabel, mode
     box.appendChild(tb);
 
     const body = document.createElement('div');
-    body.className = 'cb-dialog-body';
+    body.className = 'cb-dialog-body cb-selectable';
     if (bodyNode) body.appendChild(bodyNode);
     else          body.textContent = message || '';
     box.appendChild(body);

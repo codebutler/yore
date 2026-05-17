@@ -54,7 +54,6 @@
   padding: 6px 4px;
   width: 80px;
   cursor: pointer;
-  user-select: none;
   font-family: 'VT323', monospace;
   font-size: 13px;
   color: rgb(var(--c-fg) / 0.85);

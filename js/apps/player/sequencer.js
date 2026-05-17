@@ -56,6 +56,13 @@ function findEls(root) {
 
 function buildLabels(labelsEl, tracks, ctx) {
   while (labelsEl.firstChild) labelsEl.removeChild(labelsEl.firstChild);
+  // Rows live inside an inner wrapper so we can translateY it in lockstep
+  // with the scroll pane's vertical scroll (labelsEl itself has overflow:
+  // hidden so it can't scroll natively).
+  const inner = document.createElement('div');
+  inner.className = 'seq-labels-inner';
+  ctx.labelsInner = inner;
+  labelsEl.appendChild(inner);
   tracks.forEach((t, i) => {
     const row = document.createElement('div');
     row.className = 'seq-track-label';
@@ -84,7 +91,7 @@ function buildLabels(labelsEl, tracks, ctx) {
     name.textContent = trackName(t, i);
     row.appendChild(name);
 
-    labelsEl.appendChild(row);
+    inner.appendChild(row);
   });
 }
 
@@ -160,6 +167,17 @@ export function init(root, midi, { onMuteToggle } = {}) {
   buildLabels(els.labels, tracks, ctx);
   renderCanvas(ctx);
   els.scroll.scrollLeft = 0;
+  els.scroll.scrollTop = 0;
+  // Mirror the scroll pane's vertical scroll onto the labels column.
+  // Bound once per root — re-init for a new MIDI rebuilds the inner
+  // wrapper but the listener resolves ctx fresh via the WeakMap.
+  if (!els.scroll.dataset.labelsSyncBound) {
+    els.scroll.dataset.labelsSyncBound = '1';
+    els.scroll.addEventListener('scroll', () => {
+      const c = state.get(root);
+      if (c?.labelsInner) c.labelsInner.style.transform = `translateY(${-els.scroll.scrollTop}px)`;
+    });
+  }
   positionPlayhead(ctx);
 }
 

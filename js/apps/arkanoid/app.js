@@ -1,5 +1,5 @@
 // Arkanoid windowed entry. No desktop windows to use as bricks — the
-// game is just paddle + ball + four walls inside the cb-window.
+// game generates its own brick grid inside the cb-window.
 
 import { mountApp } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
@@ -24,7 +24,7 @@ export async function show() {
   await ensureMounted();
   showWindowGroup(win);
   if (!game) {
-    game = createGame(host);
+    game = createGame(host, { bricks: true });
     host.requestQuit = () => hide();
   }
 }

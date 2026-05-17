@@ -1,11 +1,11 @@
 // Arkanoid / Breakout. Paddle follows pointer position, ball bounces
-// off the playfield edges, paddle, and host-provided obstacles.
+// off the playfield edges, paddle, and bricks.
 //
 // Host wiring lets the same logic run as a desktop wallpaper (where the
-// obstacles are visible cb-windows, dock, etc — those become bricks and
-// also get nudged on hit) or as a windowed app (where the obstacle list
-// is empty and there are no bricks; the game is just "keep the ball
-// alive bouncing between the walls and your paddle").
+// "bricks" are real cb-windows, dock, etc — those get nudged + collapsed
+// on hit) or as a windowed app (where a synthetic brick grid is
+// generated to fill the playfield; bricks disappear on hit and the grid
+// refills when cleared). Opt into the synthetic grid with { bricks: true }.
 
 const BALL_R = 4;
 const PADDLE_W = 90;
@@ -18,12 +18,44 @@ const PADDLE_MAX_ANGLE_RAD = Math.PI / 3;
 const NUDGE_PX = 20;
 const EDGE_MARGIN_PX = 30;
 
-export function createGame(host) {
+const BRICK_ROWS = 5;
+const BRICK_COLS = 10;
+const BRICK_H = 16;
+const BRICK_GAP = 4;
+const BRICK_TOP_PX = 70;
+const BRICK_SIDE_PAD = 24;
+const BRICK_COLORS_LIGHT = ['#e53935', '#fb8c00', '#fdd835', '#43a047', '#1e88e5'];
+const BRICK_COLORS_DARK  = ['#ef5350', '#ffa726', '#ffee58', '#66bb6a', '#42a5f5'];
+
+export function createGame(host, opts = {}) {
+  const generateBricks = opts.bricks === true;
   let paused = false;
   let game = null;
   let rafId = null;
   let lastT = 0;
   let destroyed = false;
+
+  function buildBricks() {
+    if (!generateBricks) return [];
+    const W = host.getWidth();
+    const usableW = W - 2 * BRICK_SIDE_PAD;
+    if (usableW < BRICK_COLS * 8) return [];
+    const brickW = (usableW - (BRICK_COLS - 1) * BRICK_GAP) / BRICK_COLS;
+    const bricks = [];
+    for (let r = 0; r < BRICK_ROWS; r++) {
+      const top = BRICK_TOP_PX + r * (BRICK_H + BRICK_GAP);
+      for (let c = 0; c < BRICK_COLS; c++) {
+        const left = BRICK_SIDE_PAD + c * (brickW + BRICK_GAP);
+        bricks.push({
+          left, top,
+          right: left + brickW,
+          bottom: top + BRICK_H,
+          row: r,
+        });
+      }
+    }
+    return bricks;
+  }
 
   function resetGame() {
     const W = host.getWidth();
@@ -37,6 +69,7 @@ export function createGame(host) {
         vx: 0, vy: 0, speed: INITIAL_SPEED_PX_S,
       },
       score: 0,
+      bricks: buildBricks(),
     };
   }
 
@@ -150,8 +183,32 @@ export function createGame(host) {
       reflectOffPaddle(b, game.paddleX);
       game.score++;
     } else {
-      // Brick (window) collisions. The windowed host returns an empty
-      // array here so this whole block becomes a no-op in app mode.
+      // Synthetic brick grid (windowed app mode). Empty in wallpaper mode.
+      let hitBrickIdx = -1;
+      for (let i = 0; i < game.bricks.length; i++) {
+        if (rectsOverlap(ballRect, game.bricks[i])) { hitBrickIdx = i; break; }
+      }
+      if (hitBrickIdx >= 0) {
+        const r = game.bricks[hitBrickIdx];
+        const oL = ballRect.right - r.left;
+        const oR = r.right - ballRect.left;
+        const oT = ballRect.bottom - r.top;
+        const oB = r.bottom - ballRect.top;
+        const min = Math.min(oL, oR, oT, oB);
+        if (min === oL)      { nx = r.left - BALL_R;   if (b.vx > 0) b.vx = -b.vx; }
+        else if (min === oR) { nx = r.right + BALL_R;  if (b.vx < 0) b.vx = -b.vx; }
+        else if (min === oT) { ny = r.top - BALL_R;    if (b.vy > 0) b.vy = -b.vy; }
+        else                 { ny = r.bottom + BALL_R; if (b.vy < 0) b.vy = -b.vy; }
+        game.bricks.splice(hitBrickIdx, 1);
+        game.score++;
+        b.speed = Math.min(b.speed * SPEED_GAIN_PER_BOUNCE, MAX_SPEED_PX_S);
+        const sp = Math.hypot(b.vx, b.vy);
+        if (sp > 0) { b.vx = (b.vx / sp) * b.speed; b.vy = (b.vy / sp) * b.speed; }
+        if (game.bricks.length === 0) game.bricks = buildBricks();
+        b.x = nx; b.y = ny;
+        return;
+      }
+      // Desktop-window obstacles (wallpaper mode). Empty in app mode.
       const obstacles = host.getObstacleRects();
       let hitObs = null;
       for (let i = 0; i < obstacles.length; i++) {
@@ -197,6 +254,14 @@ export function createGame(host) {
     const text = dark ? 'rgba(200, 225, 255, 0.95)' : 'rgba(40, 60, 120, 0.9)';
 
     ctx.clearRect(0, 0, W, H);
+
+    if (game.bricks.length > 0) {
+      const palette = dark ? BRICK_COLORS_DARK : BRICK_COLORS_LIGHT;
+      for (const br of game.bricks) {
+        ctx.fillStyle = palette[br.row % palette.length];
+        ctx.fillRect(br.left, br.top, br.right - br.left, br.bottom - br.top);
+      }
+    }
 
     const paddleY = H - PADDLE_BOTTOM_PX - PADDLE_H;
     ctx.fillStyle = accent;

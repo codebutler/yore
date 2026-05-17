@@ -10,7 +10,7 @@
 //
 // One popover per Sheet window, lazy-created on first selection.
 
-import { scheduleSave, colLetter, DEFAULT_COLS, DEFAULT_ROWS, DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from './index.js';
+import { scheduleSave, recordHistory, colLetter, DEFAULT_COLS, DEFAULT_ROWS, DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from './index.js';
 
 const HEADER_COL_WIDTH = 36;
 const HEADER_ROW_HEIGHT = 22;   // matches DEFAULT_ROW_HEIGHT for the header
@@ -193,6 +193,7 @@ export async function insertClipart(entry) {
   const { openClipartPicker } = await import('../write/clipart.js');
   const result = await openClipartPicker();
   if (!result) return;
+  recordHistory(entry);
   const anchor = { col: entry.active.col, row: entry.active.row, dx: 4, dy: 4 };
   const record = {
     id: 'img_' + (++nextId).toString(36),
@@ -215,6 +216,7 @@ export async function insertFancyText(entry) {
   const { openFancyTextPicker } = await import('../write/fancytext.js');
   const result = await openFancyTextPicker({ initialText: '', initialStyle: null });
   if (!result) return;
+  recordHistory(entry);
   const anchor = { col: entry.active.col, row: entry.active.row, dx: 4, dy: 4 };
   const record = {
     id: 'img_' + (++nextId).toString(36),
@@ -242,12 +244,16 @@ function onImagePointerDown(entry, record, el, e) {
   const startX = e.clientX, startY = e.clientY;
   const startLeft = el.offsetLeft, startTop = el.offsetTop;
   let moved = false;
+  let recorded = false;
   el.classList.add('dragging');
 
   const move = (mv) => {
     const dx = mv.clientX - startX;
     const dy = mv.clientY - startY;
-    if (!moved && Math.abs(dx) + Math.abs(dy) > 2) moved = true;
+    if (!moved && Math.abs(dx) + Math.abs(dy) > 2) {
+      moved = true;
+      if (!recorded) { recordHistory(entry); recorded = true; }
+    }
     el.style.left = (startLeft + dx) + 'px';
     el.style.top  = (startTop  + dy) + 'px';
     positionPopover(entry, el);
@@ -310,8 +316,10 @@ function onResizeHandlePointerDown(entry, el, corner, e) {
   const startW = el.offsetWidth, startH = el.offsetHeight;
   const startLeft = el.offsetLeft, startTop = el.offsetTop;
   const minW = 20, minH = 20;
+  let recorded = false;
 
   const move = (mv) => {
+    if (!recorded) { recordHistory(entry); recorded = true; }
     const dx = mv.clientX - startX;
     const dy = mv.clientY - startY;
     let left = startLeft, top = startTop, w = startW, h = startH;
@@ -429,6 +437,7 @@ async function editImage(entry, el) {
     initialStyle: rec.styleId || null,
   });
   if (!result) return;
+  recordHistory(entry);
   rec.text = result.text;
   rec.styleId = result.styleId;
   remountImage(entry, rec);
@@ -436,6 +445,7 @@ async function editImage(entry, el) {
 }
 
 export function deleteImage(entry, el) {
+  recordHistory(entry);
   const id = el.dataset.id;
   entry.state.images = entry.state.images.filter((im) => im.id !== id);
   entry.images.delete(id);

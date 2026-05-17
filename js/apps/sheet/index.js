@@ -330,11 +330,15 @@ function setActive(entry, col, row) {
   const prev = entry.active;
   if (prev) {
     const prevTd = cellTd(entry, prev.col, prev.row);
-    prevTd?.classList.remove('active');
+    if (prevTd) {
+      prevTd.classList.remove('active');
+      prevTd.querySelector('.sheet-fill-handle')?.remove();
+    }
   }
   entry.active = { col, row };
   const td = cellTd(entry, col, row);
   td?.classList.add('active');
+  if (td) ensureFillHandle(entry, td);
   if (entry.cellRefEl) entry.cellRefEl.textContent = cellRef(col, row);
   if (entry.formulaInput) {
     const cell = entry.state.cells[cellRef(col, row)];
@@ -342,6 +346,189 @@ function setActive(entry, col, row) {
   }
   td?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   if (entry.toolbar) refreshToolbarActiveState(entry);
+}
+
+// ── Multi-cell selection ──────────────────────────────────────────────
+//
+// entry.selection is null when only one cell is selected (the active
+// cell). Otherwise it's a { startCol, startRow, endCol, endRow } rect;
+// the active cell stays at (startCol, startRow). Range-aware ops
+// (format / style buttons, Delete, fill-handle) iterate the cells
+// inside the rect; everything else (edit, navigation) acts on `active`
+// only.
+
+function clearSelection(entry) {
+  if (!entry.selection) return;
+  for (const td of entry.grid.querySelectorAll('td.sheet-cell.in-range')) {
+    td.classList.remove('in-range');
+  }
+  entry.selection = null;
+}
+
+function setSelection(entry, c0, r0, c1, r1) {
+  // Highlight every cell in the rectangle. Active stays where it was.
+  clearSelection(entry);
+  if (c0 === c1 && r0 === r1) return;
+  entry.selection = { startCol: c0, startRow: r0, endCol: c1, endRow: r1 };
+  const cc0 = Math.min(c0, c1), cc1 = Math.max(c0, c1);
+  const rr0 = Math.min(r0, r1), rr1 = Math.max(r0, r1);
+  for (let r = rr0; r <= rr1; r++) {
+    for (let c = cc0; c <= cc1; c++) {
+      cellTd(entry, c, r)?.classList.add('in-range');
+    }
+  }
+}
+
+function selectionRange(entry) {
+  if (!entry.selection) return null;
+  const { startCol, startRow, endCol, endRow } = entry.selection;
+  return {
+    c0: Math.min(startCol, endCol),
+    c1: Math.max(startCol, endCol),
+    r0: Math.min(startRow, endRow),
+    r1: Math.max(startRow, endRow),
+  };
+}
+
+// Fill-handle — small square at the bottom-right of the active cell.
+// Drag down/right to copy the active cell's value into the swept
+// range. v1 is "smear": no pattern detection, no formula translation.
+function ensureFillHandle(entry, td) {
+  if (entry.writable === false) return;
+  let h = td.querySelector('.sheet-fill-handle');
+  if (h) return;
+  h = document.createElement('div');
+  h.className = 'sheet-fill-handle';
+  td.appendChild(h);
+  h.addEventListener('pointerdown', (e) => startFill(entry, td, e));
+}
+
+function startFill(entry, sourceTd, e) {
+  e.preventDefault();
+  e.stopPropagation();
+  const srcCol = +sourceTd.dataset.col, srcRow = +sourceTd.dataset.row;
+  let lastCol = srcCol, lastRow = srcRow;
+  const move = (mv) => {
+    const t = document.elementFromPoint(mv.clientX, mv.clientY);
+    const otd = t && t.closest && t.closest('td.sheet-cell');
+    if (!otd) return;
+    const c = +otd.dataset.col, r = +otd.dataset.row;
+    if (c === lastCol && r === lastRow) return;
+    lastCol = c; lastRow = r;
+    // Constrain to a single axis — whichever direction moved further
+    // from the source. Matches typical spreadsheet fill behaviour.
+    let endCol = srcCol, endRow = srcRow;
+    if (Math.abs(c - srcCol) >= Math.abs(r - srcRow)) endCol = c;
+    else endRow = r;
+    setSelection(entry, srcCol, srcRow, endCol, endRow);
+  };
+  const up = () => {
+    document.removeEventListener('pointermove', move);
+    document.removeEventListener('pointerup', up);
+    commitFill(entry, srcCol, srcRow);
+  };
+  document.addEventListener('pointermove', move);
+  document.addEventListener('pointerup', up);
+}
+
+function commitFill(entry, srcCol, srcRow) {
+  const range = selectionRange(entry);
+  if (!range) return;
+  const sourceCell = entry.state.cells[cellRef(srcCol, srcRow)];
+  recordHistory(entry);
+  for (let r = range.r0; r <= range.r1; r++) {
+    for (let c = range.c0; c <= range.c1; c++) {
+      if (c === srcCol && r === srcRow) continue;
+      const ref = cellRef(c, r);
+      if (sourceCell == null) delete entry.state.cells[ref];
+      else entry.state.cells[ref] = { ...sourceCell };
+    }
+  }
+  try { recalc(entry.state); } catch {}
+  repaintAllCells(entry);
+  scheduleSave(entry);
+  updateStatus(entry);
+}
+
+function clearSelectionCells(entry) {
+  if (entry.writable === false) return;
+  let changed = false;
+  recordHistory(entry);
+  for (const { col, row } of iterSelection(entry)) {
+    const ref = cellRef(col, row);
+    if (entry.state.cells[ref]) {
+      delete entry.state.cells[ref];
+      changed = true;
+    }
+  }
+  if (!changed) {
+    // Pop the no-op history entry to keep the stack clean.
+    entry.undoStack?.pop();
+    return;
+  }
+  try { recalc(entry.state); } catch {}
+  repaintAllCells(entry);
+  if (entry.formulaInput) entry.formulaInput.value = '';
+  scheduleSave(entry);
+  updateStatus(entry);
+}
+
+function* iterSelection(entry) {
+  const r = selectionRange(entry);
+  if (!r) {
+    yield { col: entry.active.col, row: entry.active.row };
+    return;
+  }
+  for (let rr = r.r0; rr <= r.r1; rr++) {
+    for (let cc = r.c0; cc <= r.c1; cc++) yield { col: cc, row: rr };
+  }
+}
+
+// ── Undo / Redo ────────────────────────────────────────────────────────
+//
+// Per-window history: snapshot the serialized body BEFORE every
+// user-initiated mutation; cap depth at 50. Any new mutation clears
+// the redo stack — standard editor semantics.
+
+const UNDO_MAX = 50;
+
+function recordHistory(entry) {
+  if (!entry.undoStack) entry.undoStack = [];
+  if (!entry.redoStack) entry.redoStack = [];
+  entry.undoStack.push(serializeBody(entry));
+  if (entry.undoStack.length > UNDO_MAX) entry.undoStack.shift();
+  entry.redoStack.length = 0;
+}
+
+function undo(entry) {
+  if (!entry.undoStack?.length) return;
+  if (!entry.redoStack) entry.redoStack = [];
+  entry.redoStack.push(serializeBody(entry));
+  const prev = entry.undoStack.pop();
+  restoreFromSnapshot(entry, prev);
+}
+
+function redo(entry) {
+  if (!entry.redoStack?.length) return;
+  if (!entry.undoStack) entry.undoStack = [];
+  entry.undoStack.push(serializeBody(entry));
+  const next = entry.redoStack.pop();
+  restoreFromSnapshot(entry, next);
+}
+
+function restoreFromSnapshot(entry, snapshot) {
+  try {
+    entry.state = normalizeState(JSON.parse(snapshot));
+    recalc(entry.state);
+  } catch (err) {
+    console.error('[sheet] restore failed:', err);
+    return;
+  }
+  renderGrid(entry);
+  setActive(entry, entry.active.col, entry.active.row);
+  import('./overlay.js').then((o) => o.renderAll(entry));
+  scheduleSave(entry);
+  updateStatus(entry);
 }
 
 // ── Cell editing + keyboard nav ───────────────────────────────────────
@@ -352,17 +539,44 @@ function wireGrid(entry) {
   entry.grid.setAttribute('tabindex', '0');
   wireResize(entry);
 
-  entry.grid.addEventListener('click', (e) => {
-    // Resize handles consume their own clicks; ignore them here.
+  // Cell click / drag-select. Resize handles consume their own
+  // pointerdown via the wireResize path above; we treat anything not
+  // a handle as a cell selection start.
+  entry.grid.addEventListener('pointerdown', (e) => {
     if (e.target.classList.contains('sheet-resize-col') ||
         e.target.classList.contains('sheet-resize-row')) return;
     const td = e.target.closest('td.sheet-cell');
     if (!td) return;
+    if (entry.editingTd && entry.editingTd !== td) commitEdit(entry, 0, 0);
     const col = +td.dataset.col;
     const row = +td.dataset.row;
-    if (entry.editingTd && entry.editingTd !== td) commitEdit(entry, 0, 0);
+    if (e.shiftKey && entry.active) {
+      // Extend selection from current active to clicked cell.
+      setSelection(entry, entry.active.col, entry.active.row, col, row);
+      entry.grid.focus();
+      return;
+    }
+    clearSelection(entry);
     setActive(entry, col, row);
     entry.grid.focus();
+    // Drag to extend.
+    const startCol = col, startRow = row;
+    let dragged = false;
+    const move = (mv) => {
+      const t = document.elementFromPoint(mv.clientX, mv.clientY);
+      const otd = t && t.closest && t.closest('td.sheet-cell');
+      if (!otd || otd === entry.grid) return;
+      const oc = +otd.dataset.col, or = +otd.dataset.row;
+      if (oc === startCol && or === startRow) return;
+      dragged = true;
+      setSelection(entry, startCol, startRow, oc, or);
+    };
+    const up = () => {
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', up);
+    };
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', up);
   });
 
   entry.grid.addEventListener('dblclick', (e) => {
@@ -371,7 +585,20 @@ function wireGrid(entry) {
     enterEdit(entry, +td.dataset.col, +td.dataset.row);
   });
 
-  entry.grid.addEventListener('keydown', (e) => handleGridKey(entry, e));
+  entry.grid.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && (e.key === 'z' || e.key === 'Z')) {
+      e.preventDefault();
+      if (e.shiftKey) redo(entry);
+      else undo(entry);
+      return;
+    }
+    if ((e.metaKey || e.ctrlKey) && (e.key === 'y' || e.key === 'Y')) {
+      e.preventDefault();
+      redo(entry);
+      return;
+    }
+    handleGridKey(entry, e);
+  });
 }
 
 function handleGridKey(entry, e) {
@@ -382,11 +609,24 @@ function handleGridKey(entry, e) {
     return;  // arrows + typing belong to the contenteditable span
   }
   const { col, row } = entry.active;
+  // Shift+arrows extend the selection from the active cell instead of
+  // moving the active cell itself.
+  if (e.shiftKey && /^Arrow/.test(e.key)) {
+    e.preventDefault();
+    const sel = entry.selection || { startCol: col, startRow: row, endCol: col, endRow: row };
+    let { endCol, endRow } = sel;
+    if (e.key === 'ArrowLeft')  endCol = Math.max(1, endCol - 1);
+    if (e.key === 'ArrowRight') endCol = Math.min(DEFAULT_COLS, endCol + 1);
+    if (e.key === 'ArrowUp')    endRow = Math.max(1, endRow - 1);
+    if (e.key === 'ArrowDown')  endRow = Math.min(DEFAULT_ROWS, endRow + 1);
+    setSelection(entry, sel.startCol || col, sel.startRow || row, endCol, endRow);
+    return;
+  }
   switch (e.key) {
-    case 'ArrowLeft':  e.preventDefault(); setActive(entry, col - 1, row); return;
-    case 'ArrowRight': e.preventDefault(); setActive(entry, col + 1, row); return;
-    case 'ArrowUp':    e.preventDefault(); setActive(entry, col, row - 1); return;
-    case 'ArrowDown':  e.preventDefault(); setActive(entry, col, row + 1); return;
+    case 'ArrowLeft':  e.preventDefault(); clearSelection(entry); setActive(entry, col - 1, row); return;
+    case 'ArrowRight': e.preventDefault(); clearSelection(entry); setActive(entry, col + 1, row); return;
+    case 'ArrowUp':    e.preventDefault(); clearSelection(entry); setActive(entry, col, row - 1); return;
+    case 'ArrowDown':  e.preventDefault(); clearSelection(entry); setActive(entry, col, row + 1); return;
     case 'Tab':        e.preventDefault(); setActive(entry, col + (e.shiftKey ? -1 : 1), row); return;
     case 'Home':       e.preventDefault(); setActive(entry, 1, row);              return;
     case 'End':        e.preventDefault(); setActive(entry, DEFAULT_COLS, row);   return;
@@ -396,11 +636,9 @@ function handleGridKey(entry, e) {
     case 'Backspace':
       e.preventDefault();
       if (entry.writable === false) return;
-      // If an overlay image is selected, delete it; otherwise blank the
-      // active cell.
       import('./overlay.js').then((overlay) => {
         if (overlay.hasSelectedImage(entry)) overlay.deleteSelectedImage(entry);
-        else setCellValue(entry, col, row, '');
+        else clearSelectionCells(entry);
       });
       return;
   }
@@ -493,6 +731,10 @@ function setCellValue(entry, col, row, rawText) {
   const text = rawText == null ? '' : String(rawText);
   const trimmed = text.trim();
   const existing = entry.state.cells[ref];
+  const sameAsBefore =
+    (trimmed === '' && !existing) ||
+    (existing && (existing.f === trimmed || (existing.f == null && String(existing.v ?? '') === trimmed)));
+  if (!sameAsBefore) recordHistory(entry);
   if (trimmed === '') {
     if (existing) delete entry.state.cells[ref];
   } else if (trimmed.startsWith('=')) {
@@ -564,6 +806,7 @@ function startColResize(entry, col, downEvent) {
     document.removeEventListener('pointerup', up);
     document.body.style.cursor = '';
     const finalW = Math.max(MIN_COL_WIDTH, startW + (e.clientX - startX));
+    if (finalW !== startW) recordHistory(entry);
     if (finalW === DEFAULT_COL_WIDTH) delete entry.state.cols[letter];
     else entry.state.cols[letter] = finalW;
     scheduleSave(entry);
@@ -589,6 +832,7 @@ function startRowResize(entry, row, downEvent) {
     document.removeEventListener('pointerup', up);
     document.body.style.cursor = '';
     const finalH = Math.max(MIN_ROW_HEIGHT, startH + (e.clientY - startY));
+    if (finalH !== startH) recordHistory(entry);
     if (finalH === DEFAULT_ROW_HEIGHT) delete entry.state.rows[key];
     else entry.state.rows[key] = finalH;
     scheduleSave(entry);
@@ -653,15 +897,16 @@ function wireToolbarFormat(entry) {
 // meaningful field is empty so we don't accumulate { } husks.
 function applyCellMutation(entry, fn) {
   if (entry.writable === false) return;
-  const { col, row } = entry.active;
-  const ref = cellRef(col, row);
-  const cell = entry.state.cells[ref] || {};
-  fn(cell);
-  // Normalize: strip undefined keys.
-  for (const k of Object.keys(cell)) if (cell[k] === undefined) delete cell[k];
-  if (Object.keys(cell).length === 0) delete entry.state.cells[ref];
-  else entry.state.cells[ref] = cell;
-  paintCell(entry, cellTd(entry, col, row), col, row);
+  recordHistory(entry);
+  for (const { col, row } of iterSelection(entry)) {
+    const ref = cellRef(col, row);
+    const cell = entry.state.cells[ref] || {};
+    fn(cell);
+    for (const k of Object.keys(cell)) if (cell[k] === undefined) delete cell[k];
+    if (Object.keys(cell).length === 0) delete entry.state.cells[ref];
+    else entry.state.cells[ref] = cell;
+    paintCell(entry, cellTd(entry, col, row), col, row);
+  }
   refreshToolbarActiveState(entry);
   scheduleSave(entry);
 }
@@ -870,6 +1115,7 @@ export {
   rowHeight,
   updateStatus,
   updateTitle,
+  recordHistory,
   DEFAULT_COLS,
   DEFAULT_ROWS,
   DEFAULT_COL_WIDTH,

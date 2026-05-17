@@ -188,6 +188,25 @@
     z-index: 1;
     background: #f4f9ff;
   }
+  .sheet-grid td.sheet-cell.in-range {
+    background: #e0eafd;
+  }
+  .sheet-grid td.sheet-cell.in-range.active {
+    background: #f4f9ff;
+  }
+  .sheet-grid td.sheet-cell.active .sheet-fill-handle {
+    position: absolute;
+    right: -4px;
+    bottom: -4px;
+    width: 8px;
+    height: 8px;
+    background: #4a90e2;
+    border: 1px solid #fff;
+    cursor: crosshair;
+    z-index: 2;
+  }
+  /* TD needs a positioning context for the handle. */
+  .sheet-grid td.sheet-cell.active { position: relative; }
   .sheet-grid td.sheet-cell.editing {
     outline: 2px solid #4a90e2;
     outline-offset: -2px;
@@ -338,6 +357,8 @@
     .sheet-grid tbody th { background: linear-gradient(to right, #3a3a38, #2c2c2a); }
     .sheet-grid td.sheet-cell { background: #1e1e1c; }
     .sheet-grid td.sheet-cell.active { background: #1e2a3a; }
+    .sheet-grid td.sheet-cell.in-range { background: #1e2638; }
+    .sheet-grid td.sheet-cell.in-range.active { background: #1e2a3a; }
     .sheet-grid td.sheet-cell.editing { background: #1e1e1c; }
     .sheet-grid td.sheet-cell.error .sheet-cell-text { color: #ff8a8a; }
     .sheet-status { background: #222; border-top-color: #444; color: #999; }

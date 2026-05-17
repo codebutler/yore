@@ -23,6 +23,7 @@ import { openContextMenu } from '../../context-menu.js';
 import { launchApp, quitApp } from '../../app-registry.js';
 import { setMusic, clearMusic } from '../../activity.js';
 import { createSeekBar } from '../../components/seek-bar.js';
+import { loadMidiFile, startPlaybackLoop } from '../../midi-playback.js';
 
 // Track-progress scrubber. Singleton — stamped into #player-progress
 // when controls init runs. Values are in milliseconds for precision
@@ -30,23 +31,6 @@ import { createSeekBar } from '../../components/seek-bar.js';
 let trackSeek = null;
 const SEC_PER_MS = 1 / 1000;
 const secondsToMs = (s) => Math.round(s * 1000);
-
-// Some MIDIs are wrapped in a RIFF/RMID container. FluidSynth's SMF
-// player expects the raw 'MThd' header, so we extract the inner MIDI
-// bytes before handing the buffer to either backend or the parser.
-function unwrapRiffMidi(buffer) {
-  const view = new DataView(buffer);
-  if (view.byteLength < 20) return buffer;
-  if (view.getUint32(0, false) !== 0x52494646 /* 'RIFF' */) return buffer;
-  let i = 12; // skip 'RIFF' + size + 'RMID'
-  while (i + 8 < view.byteLength) {
-    const tag = String.fromCharCode(view.getUint8(i), view.getUint8(i + 1), view.getUint8(i + 2), view.getUint8(i + 3));
-    const size = view.getUint32(i + 4, true);
-    if (tag === 'data') return buffer.slice(i + 8, i + 8 + size);
-    i += 8 + size;
-  }
-  return buffer;
-}
 
 // Populated from vfs.list('/Home/Music') at init time. The VFS reads
 // music/manifest.json once and shapes each entry as
@@ -442,13 +426,13 @@ export async function openPlayer(item) {
   document.getElementById('player-time-tot').textContent = '…';
 
   try {
-    // Fetch the raw .mid once. @tonejs/midi can parse a buffer in-place, and
-    // FluidSynth's SMF player needs the same bytes — one HTTP request suffices.
-    const resp = await fetch('music/' + item.file);
-    if (!resp.ok) throw new Error('MIDI fetch failed: ' + resp.status);
-    const buf = unwrapRiffMidi(await resp.arrayBuffer());
-    player.midi = new window.Midi(buf);
-    player.midiBuffer = buf;
+    // Fetch + unwrap RIFF + parse — one HTTP request suffices because
+    // @tonejs/midi parses the buffer in-place and FluidSynth's SMF player
+    // can consume the same bytes.
+    const loaded = await loadMidiFile('music/' + item.file);
+    player.midi = loaded.midi;
+    player.midiBuffer = loaded.buffer;
+    player.skipToSec = loaded.skipToSec;
     document.getElementById('player-time-tot').textContent = formatTime(player.midi.duration);
     trackSeek?.setMax(secondsToMs(player.midi.duration));
     trackSeek?.setValue(0);
@@ -466,14 +450,6 @@ export async function openPlayer(item) {
         },
       });
     }
-    // Many MIDIs have several seconds of CC/program-change setup before any
-    // audible note. Find the earliest note across tracks and auto-skip to a
-    // quarter-second before it on first play.
-    let firstNote = Infinity;
-    for (const t of player.midi.tracks) {
-      if (t.notes.length && t.notes[0].time < firstNote) firstNote = t.notes[0].time;
-    }
-    player.skipToSec = firstNote === Infinity ? 0 : Math.max(0, firstNote - 0.25);
     // Kick the backend off in parallel — by the time the user clicks ▶,
     // init and per-MIDI prep should be done (or close to it). Stash the
     // promise so playerPlay can await the same load instead of starting a
@@ -807,39 +783,42 @@ export async function swapBackend(name, soundfontUrl) {
   }
 }
 
-let progressRafId = null;
+// startPlaybackLoop (in midi-playback.js) handles the rAF poll and
+// end-of-track detection; this wrapper just installs the per-frame UI
+// updates (seekbar, time readout, sequencer playhead, tray) and the
+// repeat-mode branch on track end.
+let progressLoop = null;
 function startProgressLoop() {
-  if (progressRafId) return;
-  const tick = () => {
-    if (!player.playing || !player.midi) { progressRafId = null; return; }
-    const cur = backend.getPositionSec();
-    const dur = player.midi.duration;
-    if (cur >= dur) { progressRafId = null; handleTrackEnd(); return; }
-    // setValue is a no-op while the user is scrubbing, so we don't need
-    // a parallel `dragging` flag — the SeekBar component owns that state.
-    // Time readout stays in sync for the same reason.
-    if (!trackSeek || !trackSeek.isScrubbing()) {
-      trackSeek?.setValue(secondsToMs(cur));
-      updateTimeReadout(cur);
-    }
-    // Compensate for audio latency so the playhead lines up with what the
-    // user hears, not what the synth has scheduled. getPositionSec runs
-    // ahead of audio by the OS buffer + the synth's own batch buffer; each
-    // backend reports its own total via getLatencySec.
-    const seqRoot = document.getElementById('player-sequencer');
-    if (seqRoot) {
-      const lat = backend.getLatencySec ? backend.getLatencySec() : 0;
-      sequencer.tick(seqRoot, Math.max(0, cur - lat));
-    }
-    refreshTrayPlayingState();
-    updateTrayEqBars();
-    progressRafId = requestAnimationFrame(tick);
-  };
-  progressRafId = requestAnimationFrame(tick);
+  if (progressLoop) return;
+  progressLoop = startPlaybackLoop({
+    backend,
+    midi: player.midi,
+    onTick: (cur) => {
+      // setValue is a no-op while the user is scrubbing, so we don't need
+      // a parallel `dragging` flag — the SeekBar component owns that state.
+      // Time readout stays in sync for the same reason.
+      if (!trackSeek || !trackSeek.isScrubbing()) {
+        trackSeek?.setValue(secondsToMs(cur));
+        updateTimeReadout(cur);
+      }
+      // Compensate for audio latency so the playhead lines up with what
+      // the user hears, not what the synth has scheduled. getPositionSec
+      // runs ahead of audio by the OS buffer + the synth's own batch
+      // buffer; each backend reports its own total via getLatencySec.
+      const seqRoot = document.getElementById('player-sequencer');
+      if (seqRoot) {
+        const lat = backend.getLatencySec ? backend.getLatencySec() : 0;
+        sequencer.tick(seqRoot, Math.max(0, cur - lat));
+      }
+      refreshTrayPlayingState();
+      updateTrayEqBars();
+    },
+    onEnd: () => { progressLoop = null; handleTrackEnd(); },
+  });
 }
 function stopProgressLoop() {
-  if (progressRafId) cancelAnimationFrame(progressRafId);
-  progressRafId = null;
+  progressLoop?.stop();
+  progressLoop = null;
 }
 
 function ensureVizCanvas() {

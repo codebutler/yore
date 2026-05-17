@@ -49,6 +49,10 @@ const input = {
   rightHeld: false,
 };
 
+// Pause is a host-side concept (the step is simply skipped) so the
+// physics module stays oblivious. Set via Escape.
+let paused = false;
+
 // ── Lifecycle ──────────────────────────────────────────────────────
 
 function findWin() { return document.querySelector(`cb-window[title="${TITLE}"]`); }
@@ -84,6 +88,7 @@ export function quit() {
   if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
   document.removeEventListener('keyup', onDocumentKeyUp, true);
   input.leftHeld = input.rightHeld = false;
+  paused = false;
 }
 
 function loop(now) {
@@ -94,7 +99,7 @@ function loop(now) {
   }
   const dt = now - lastT;
   lastT = now;
-  stepGame(game, dt, input, onPhaseChange);
+  if (!paused) stepGame(game, dt, input, onPhaseChange);
   renderGame(game, ctx, W, H, isDarkMode());
   syncHud();
 }
@@ -109,6 +114,7 @@ function onPhaseChange(phase) {
 
 function startNewGame() {
   game = createGame();
+  paused = false;
   setOverlay(null);
   syncHud();
 }
@@ -141,6 +147,7 @@ function showOverlay(title, sub) {
 function onOverlayClick() {
   if (!game) return;
   if (game.phase === 'won' || game.phase === 'lost') startNewGame();
+  else if (paused) { paused = false; setOverlay(null); }
 }
 
 function syncHud() {
@@ -162,7 +169,17 @@ function onKeyDown(e) {
   if (k === 'ArrowLeft')  { input.leftHeld  = true; game.plane.facing = -1; return true; }
   if (k === 'ArrowRight') { input.rightHeld = true; game.plane.facing = +1; return true; }
   if (k === ' ' || k === 'Spacebar') {
-    game.plane.facing = -game.plane.facing;
+    if (game.phase === 'playing') game.plane.facing = -game.plane.facing;
+    return true;
+  }
+  if (k === 'Escape') {
+    if (game.phase === 'won' || game.phase === 'lost') {
+      startNewGame();
+    } else {
+      paused = !paused;
+      if (paused) showOverlay('PAUSED', 'Esc to resume');
+      else        setOverlay(null);
+    }
     return true;
   }
   return false;

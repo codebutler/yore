@@ -145,7 +145,17 @@ export function stepGame(g, dtMs, input, onPhaseChange) {
   checkPickups(g, planeBox);
 
   // Hazard collision — single death per frame.
-  if (checkHazardCollision(g, planeBox)) triggerDeath(g);
+  if (checkHazardCollision(g, planeBox)) { triggerDeath(g); return; }
+
+  // Win check — touching down in the goal room ends the run. Requires
+  // the plane to be near the floor with a small vertical velocity so
+  // momentum from a vent ride doesn't trigger a flyby win.
+  if (g.room?.goal) {
+    if (p.y >= FLOOR_Y - PLANE_H - 2 && Math.abs(p.vy) < 2) {
+      g.phase = 'won';
+      if (onPhaseChange) onPhaseChange('won');
+    }
+  }
 }
 
 function checkPickups(g, pb) {

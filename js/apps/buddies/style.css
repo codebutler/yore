@@ -580,6 +580,15 @@
   min-width: 54px;
   line-height: 1;
 }
+/* Buddy-list footer buttons are icon-only — square them. The IM window
+   uses the same class but keeps its labels, so we scope this override. */
+.cb-talk-buddy-list-foot .cb-talk-actionbtn {
+  width: 32px;
+  height: 32px;
+  min-width: 0;
+  padding: 0;
+  justify-content: center;
+}
 .cb-talk-actionbtn svg { display: block; }
 .cb-talk-actionbtn:hover {
   background: rgb(var(--c-accent) / 0.08);

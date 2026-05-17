@@ -34,17 +34,35 @@
 }
 .cb-dialog-backdrop.open .cb-dialog { transform: scale(1); }
 
+/* Dialog titlebar — striped band with a solid-color title chip centered
+   on top. Mirrors cb-window's titlebar so dialogs and windows share the
+   same chrome vocabulary. */
 .cb-dialog-titlebar {
-  padding: 4px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  padding: 0 6px;
   border-bottom: 1px solid rgb(var(--c-accent) / 0.55);
   background: repeating-linear-gradient(
     0deg,
     transparent 0px, transparent 1px,
     rgb(var(--c-accent) / 0.25) 1px, rgb(var(--c-accent) / 0.25) 2px
   );
+}
+.cb-dialog-titlebar .cb-title {
+  font-family: 'VT323', monospace;
   font-size: 14px;
   letter-spacing: 0.05em;
+  padding: 0 10px;
+  height: 18px;
+  line-height: 18px;
   color: rgb(var(--c-fg) / 0.85);
+  background: var(--bg-button);
+  max-width: calc(100% - 24px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .cb-dialog-body {

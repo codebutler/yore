@@ -51,7 +51,10 @@ function openDialog({ title, message, body: bodyNode, okLabel, cancelLabel, mode
     const tb = document.createElement('div');
     tb.className = 'cb-dialog-titlebar';
     const defaultTitle = mode === 'confirm' ? 'Confirm' : mode === 'custom' ? '' : 'Alert';
-    tb.textContent = (title || defaultTitle).toUpperCase();
+    const tbTitle = document.createElement('span');
+    tbTitle.className = 'cb-title';
+    tbTitle.textContent = (title || defaultTitle).toUpperCase();
+    tb.appendChild(tbTitle);
     box.appendChild(tb);
 
     const body = document.createElement('div');

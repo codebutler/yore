@@ -173,7 +173,10 @@ export function openRunDialog() {
 
   const tb = document.createElement('div');
   tb.className = 'cb-dialog-titlebar';
-  tb.textContent = 'RUN';
+  const tbTitle = document.createElement('span');
+  tbTitle.className = 'cb-title';
+  tbTitle.textContent = 'RUN';
+  tb.appendChild(tbTitle);
   box.appendChild(tb);
 
   const body = document.createElement('div');

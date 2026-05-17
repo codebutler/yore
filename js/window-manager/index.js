@@ -50,6 +50,7 @@ export function nextWindowZ() {
 // imports from window-manager) without a circular static import.
 let _reflowCluster = null;
 export function registerReflowCluster(fn) { _reflowCluster = fn; }
+export function reflowCluster(group) { _reflowCluster?.(group); }
 
 // ── Struts / working area ──────────────────────────────────────────────
 // Chrome elements (taskbar, future menubar/sidebar) register the edges
@@ -304,81 +305,66 @@ window.addEventListener('resize', () => {
 });
 
 // ── Geometry: initial layout ───────────────────────────────────────────
-// Replaces js/windows.js layoutWindows. Reads workingArea() — taskbar
-// height comes from the taskbar's registered strut, no hard-coded reserves.
+// Apps register their own layout callbacks via onLayout(). The WM owns
+// the trigger (boot + viewport resize) and the primitives (workingArea,
+// snap, setWindowGeom, seedWindowSize) — it has no knowledge of which
+// apps exist or where they should sit.
 
-const snap = v => Math.round(v / CELL) * CELL;
+export const snap = v => Math.round(v / CELL) * CELL;
+
+// `group` scopes the lookup when a title is shared across windows (the
+// Player cluster has its own "Timeline" desktop app distinct from the
+// dock Timeline app — both carry title="Timeline" but the player's
+// lives inside group="player").
+export function setWindowGeom(title, opts, group = null) {
+  const sel = group
+    ? `cb-window[title="${title}"][group="${group}"]`
+    : `cb-window[title="${title}"]`;
+  const el = document.querySelector(sel);
+  if (!el) return;
+  // Maximized windows own their rect through reapplyMaximized; the
+  // initial-layout pass must not stomp on it (e.g. Player opens
+  // maximized on mobile and would jump to its hardcoded coords).
+  if (el.classList.contains('maximized')) return;
+  if (opts.left != null) el.style.left = snap(opts.left) + 'px';
+  if (opts.top != null) el.style.top = snap(opts.top) + 'px';
+  if (opts.width != null) el.style.width = snap(opts.width) + 'px';
+  if (opts.height != null) el.style.height = snap(opts.height) + 'px';
+}
+
+// Seed a size only when none is set yet. Used for cluster subordinates
+// so a browser-resize layout pass doesn't overwrite the user's manual
+// resize or redock — initial values are still seeded on first layout.
+export function seedWindowSize(title, opts, group = null) {
+  const sel = group
+    ? `cb-window[title="${title}"][group="${group}"]`
+    : `cb-window[title="${title}"]`;
+  const el = document.querySelector(sel);
+  if (!el) return;
+  if (opts.width != null && !el.style.width) el.style.width = snap(opts.width) + 'px';
+  if (opts.height != null && !el.style.height) el.style.height = snap(opts.height) + 'px';
+}
+
+const layoutSubscribers = new Set();
+// Apps register a fn that runs on every layout pass (boot + viewport
+// resize). Receives { wa, snap } so apps don't have to re-import them.
+// Returns an unsubscribe handle. Late-registering apps are invoked
+// immediately so they land on the right rect without waiting for a
+// viewport change.
+export function onLayout(fn) {
+  layoutSubscribers.add(fn);
+  if (initialLayoutDone) runLayoutFor(fn);
+  return () => layoutSubscribers.delete(fn);
+}
+
+let initialLayoutDone = false;
+function runLayoutFor(fn) {
+  fn({ wa: workingArea(), snap });
+}
 
 export function layout() {
-  const wa = workingArea();
-  const P = 30;
-  const gap = 20;
-
-  const availW = wa.width - P * 2;
-  const leftWidth = 360;
-  let rightWidth = snap(Math.min(560, availW - leftWidth - gap));
-  if (rightWidth < 320) rightWidth = 320;
-
-  const leftLeft = wa.left + P;
-
-  // `group` scopes the lookup when a title is shared across windows (the
-  // Player cluster has its own "Timeline" desktop app distinct from the
-  // dock Timeline app — both carry title="Timeline" but the player's
-  // lives inside group="player").
-  function set(title, opts, group = null) {
-    const sel = group
-      ? `cb-window[title="${title}"][group="${group}"]`
-      : `cb-window[title="${title}"]`;
-    const el = document.querySelector(sel);
-    if (!el) return;
-    // Maximized windows own their rect through reapplyMaximized; the
-    // initial-layout pass must not stomp on it (e.g. Player opens
-    // maximized on mobile and would jump to its hardcoded midLeft/topY).
-    if (el.classList.contains('maximized')) return;
-    if (opts.left != null) el.style.left = snap(opts.left) + 'px';
-    if (opts.top != null) el.style.top = snap(opts.top) + 'px';
-    if (opts.width != null) el.style.width = snap(opts.width) + 'px';
-    if (opts.height != null) el.style.height = snap(opts.height) + 'px';
-  }
-
-  // Seed a size only when none is set yet. Used for cluster subordinates
-  // so a browser-resize layout pass doesn't overwrite the user's manual
-  // resize or redock — initial values are still seeded on first layout.
-  function seedSize(title, opts, group = null) {
-    const sel = group
-      ? `cb-window[title="${title}"][group="${group}"]`
-      : `cb-window[title="${title}"]`;
-    const el = document.querySelector(sel);
-    if (!el) return;
-    if (opts.width != null && !el.style.width) el.style.width = snap(opts.width) + 'px';
-    if (opts.height != null && !el.style.height) el.style.height = snap(opts.height) + 'px';
-  }
-
-  const midWidth = 340;
-  const sideWidth = 340;
-  const midLeft = snap(leftLeft + sideWidth + gap);
-
-  set('Contact', { left: leftLeft + 20, top: wa.top + P + 80, width: leftWidth });
-
-  // Default player cluster layout:
-  //   Player (controls) at top-left; Viz docked below it. Playlist sits
-  //   to the right of Player, spanning Player + Viz vertically so its
-  //   bottom edge lines up with Viz's. Sequencer mounts hidden — it has
-  //   a position prepped (below Viz) for when the SQ toggle reveals it.
-  const playerW = 360;
-  const playlistW = 320;
-  const playerY = wa.top + P + 100;
-  const ctrlH = 140;
-  const vizH = 150;
-  const sequencerH = 140;
-  // Lead (Player) gets its hardcoded position. Subordinates only have
-  // a default size seeded — reflowCluster then positions them from
-  // their current dock-to/dock-side, so user redocks survive a resize.
-  set('Player', { left: midLeft, top: playerY, width: playerW, height: ctrlH }, 'player');
-  seedSize('Viz',       { width: playerW,   height: vizH },         'player');
-  seedSize('Playlist',  { width: playlistW, height: ctrlH + vizH }, 'player');
-  seedSize('Sequencer', { width: playerW,   height: sequencerH },   'player');
-  _reflowCluster?.('player');
+  initialLayoutDone = true;
+  for (const fn of layoutSubscribers) runLayoutFor(fn);
 }
 
 // ── Init ───────────────────────────────────────────────────────────────

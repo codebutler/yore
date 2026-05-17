@@ -18,6 +18,7 @@ import { on as busOn } from '../../bus.js';
 import { createBackend } from './backend.js';
 import { isTextInput } from '../../keyboard.js';
 import { mountApp } from '../../app-mount.js';
+import { onLayout, setWindowGeom, seedWindowSize, reflowCluster } from '../../window-manager/index.js';
 import * as sequencer from './sequencer.js';
 import { storage } from '../../app-state.js';
 import { loadTemplate } from '../../template-loader.js';
@@ -1064,7 +1065,7 @@ export async function mountPlayerWindows() {
     // Default cluster topology:
     //   Viz docks bottom of Player.
     //   Playlist docks right of Player and is sized to span Player + Viz
-    //     vertically (height set by layoutWindows).
+    //     vertically (height seeded in the onLayout callback below).
     //   Sequencer is hidden by default (userClosed) — the SQ toggle in
     //     the main controls reveals it below Viz when the user wants it.
     mountApp({
@@ -1095,8 +1096,28 @@ export async function mountPlayerWindows() {
   const { restoreClusterDocks, restoreClusterOpenState } = await import('../../components/cb-window.js');
   restoreClusterDocks('player');
   restoreClusterOpenState('player');
-  const { layoutWindows } = await import('../../windows.js');
-  layoutWindows();
+  // Subscribe to layout passes — fires immediately on register (if the
+  // initial pass has already run), and re-fires on viewport resize.
+  // Subordinates seed sizes only; reflowCluster then positions them
+  // from their dock-to / dock-side, so user redocks survive a viewport
+  // resize.
+  onLayout(({ wa, snap }) => {
+    const P = 30;
+    const gap = 20;
+    const sideWidth = 340;
+    const midLeft = snap(wa.left + P + sideWidth + gap);
+    const playerW = 360;
+    const playlistW = 320;
+    const playerY = wa.top + P + 100;
+    const ctrlH = 125;
+    const vizH = 150;
+    const sequencerH = 140;
+    setWindowGeom('Player', { left: midLeft, top: playerY, width: playerW, height: ctrlH }, 'player');
+    seedWindowSize('Viz',       { width: playerW,   height: vizH },         'player');
+    seedWindowSize('Playlist',  { width: playlistW, height: ctrlH + vizH }, 'player');
+    seedWindowSize('Sequencer', { width: playerW,   height: sequencerH },   'player');
+    reflowCluster('player');
+  });
 }
 
 // Wire up the player's UI listeners. Called exactly once on first mount.

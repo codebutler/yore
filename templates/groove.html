@@ -1,0 +1,17 @@
+<template id="tpl-groove">
+  <div class="groove-body">
+    <div class="groove-toolbar">
+      <button class="groove-btn groove-play" data-act="play" title="Play/Stop">
+        <span class="groove-play-icon">▶</span>
+      </button>
+      <label class="groove-bpm" title="Beats per minute">
+        <span>BPM</span>
+        <input type="number" min="40" max="240" step="1" value="120">
+      </label>
+      <button class="groove-btn" data-act="clear" title="Clear all steps">CLEAR</button>
+      <div class="groove-spacer"></div>
+      <div class="groove-step-readout" aria-live="off">1/16</div>
+    </div>
+    <div class="groove-grid" role="grid" aria-label="Step grid"></div>
+  </div>
+</template>

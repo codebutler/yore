@@ -145,6 +145,8 @@
 .px-note          { --icon: url(../img/icons/pixelarticons/note.svg); }
 .px-calculator    { --icon: url(../img/icons/pixelarticons/calculator.svg); }
 .px-image         { --icon: url(../img/icons/pixelarticons/image.svg); }
+.px-camera        { --icon: url(../img/icons/pixelarticons/camera.svg); }
+.px-video         { --icon: url(../img/icons/pixelarticons/video.svg); }
 .px-paint-brush   { --icon: url(../img/icons/hackernoon/regular/paint-brush.svg); }
 .px-brush         { --icon: url(../img/icons/pixelarticons/brush.svg); }
 .px-bug           { --icon: url(../img/icons/pixelarticons/bug.svg); }

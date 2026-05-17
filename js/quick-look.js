@@ -133,16 +133,9 @@ function paintHeader(panel, entry) {
   const sub = panel.querySelector('.cb-ql-sub');
   const glyph = panel.querySelector('.cb-ql-glyph');
   while (glyph.firstChild) glyph.removeChild(glyph.firstChild);
-  if (entry.iconImg) {
-    const img = document.createElement('img');
-    img.src = entry.iconImg;
-    img.alt = '';
-    glyph.appendChild(img);
-  } else {
-    if (!paintGlyph(glyph, resolveEntryGlyph(entry))) {
-      // Last-resort generic icon
-      paintGlyph(glyph, 'px-file');
-    }
+  if (!paintGlyph(glyph, resolveEntryGlyph(entry))) {
+    // Last-resort generic icon
+    paintGlyph(glyph, 'px-file');
   }
   title.textContent = entry.label || entry.name || '';
   sub.textContent = subtitleFor(entry);

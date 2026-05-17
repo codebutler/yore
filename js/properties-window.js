@@ -10,6 +10,7 @@ import { mountApp } from './app-mount.js';
 import { statById, restoreFromTrash } from './vfs/index.js';
 import { closeWindow } from './window-actions.js';
 import { followById } from './follow-by-id.js';
+import { paintGlyph, resolveEntryGlyph } from './icon-glyph.js';
 
 const TRASH_PREFIX = '/Home/Trash/';
 function isInTrash(path) {
@@ -35,16 +36,10 @@ function buildBody(entry, { onRestore } = {}) {
   root.className = 'cb-props';
   const head = document.createElement('div');
   head.className = 'cb-props-head';
-  if (entry.iconImg) {
-    const img = document.createElement('img');
-    img.src = entry.iconImg;
-    img.className = 'cb-props-icon-img';
-    head.appendChild(img);
-  } else if (entry.icon) {
-    const span = document.createElement('span');
-    span.className = 'cb-props-icon px-icon ' + entry.icon;
-    head.appendChild(span);
-  }
+  const iconBox = document.createElement('div');
+  iconBox.className = 'cb-props-icon';
+  paintGlyph(iconBox, resolveEntryGlyph(entry));
+  head.appendChild(iconBox);
   const title = document.createElement('div');
   title.className = 'cb-props-title';
   title.textContent = entry.label || entry.name || '';

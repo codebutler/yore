@@ -90,6 +90,11 @@ function buildRow(it, ctrl) {
   el.className = 'cb-context-menu-item';
   if (it.disabled) el.classList.add('is-disabled');
   if (it.current)  el.classList.add('is-current');
+  // Opt-in right-aligned indicators. `indicator: 'radio'` for mutually-
+  // exclusive picks, `'check'` for independent toggles. `current` still
+  // marks the on state; the class drives the visual.
+  if (it.indicator === 'radio') el.classList.add('has-radio');
+  if (it.indicator === 'check') el.classList.add('has-check');
   const hasSub = !!it.items;
   if (hasSub) el.classList.add('has-submenu');
 

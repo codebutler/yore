@@ -65,11 +65,6 @@
   flex-shrink: 0;
 }
 .cb-ql-glyph .px-icon { width: 28px; height: 28px; }
-.cb-ql-glyph img {
-  width: 28px; height: 28px;
-  object-fit: contain;
-  image-rendering: pixelated;
-}
 /* Composed glyph overlay — same model as cb-filer / cb-desktop-icon. */
 .cb-ql-glyph .cb-glyph-overlay.px-icon {
   position: absolute;

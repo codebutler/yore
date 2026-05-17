@@ -409,9 +409,13 @@ cb-statusbar {
 }
 
 /* Webkit scrollbar styling — applied universally so every scrollable
-   element on the page (timeline, playlist, etc.) gets the same look. */
+   element on the page (timeline, playlist, Paint's large-image wrap,
+   etc.) gets the same look. The track + chevron buttons sit on the
+   vertical bar; horizontal bars are button-less (the chevron geometry
+   doesn't translate cleanly to a tiny horizontal stub). */
 ::-webkit-scrollbar {
   width: 16px;
+  height: 16px;
 }
 ::-webkit-scrollbar-button:start:increment,
 ::-webkit-scrollbar-button:end:decrement,
@@ -433,7 +437,13 @@ cb-statusbar {
 }
 ::-webkit-scrollbar-track {
   background: var(--bg-scroll-track);
+}
+::-webkit-scrollbar-track:vertical   { border-left: 1px solid rgb(var(--c-accent) / 0.3); }
+::-webkit-scrollbar-track:horizontal { border-top:  1px solid rgb(var(--c-accent) / 0.3); }
+::-webkit-scrollbar-corner {
+  background: var(--bg-scroll-track);
   border-left: 1px solid rgb(var(--c-accent) / 0.3);
+  border-top:  1px solid rgb(var(--c-accent) / 0.3);
 }
 ::-webkit-scrollbar-thumb {
   background: rgb(var(--c-accent) / 0.25);

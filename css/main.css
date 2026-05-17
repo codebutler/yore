@@ -1,12 +1,15 @@
 @import "tokens.css";
 @import "base.css";
 @import "cb-window.css";
+@import "cb-menu.css";
 @import "cb-file-grid.css";
 @import "cb-browser.css";
 @import "cb-player.css";
 @import "cb-calculator.css";
 @import "cb-paint.css";
 @import "cb-notes.css";
+@import "cb-cam.css";
+@import "cb-groove.css";
 @import "cb-cards.css";
 @import "cb-chat.css";
 @import "cb-kb-help.css";

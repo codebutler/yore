@@ -185,17 +185,46 @@ async function loadInto(entry) {
     body = '';
   }
   if (!body) return;
-  // Data URL → Image → drawImage. Wait for decode so the canvas isn't
-  // blank on the first paint.
+  // Data URL → Image → drawImage. Resize the canvas to match the source
+  // before drawing so larger files (Cam snapshots, imports) aren't cut
+  // off at the legacy 480×320 default. Wait for decode so the canvas
+  // isn't blank on the first paint.
   await new Promise((resolve) => {
     const img = new Image();
     img.onload = () => {
-      try { entry.baseCtx.drawImage(img, 0, 0); } catch (err) { console.error('[paint] draw failed:', err); }
+      try {
+        resizeCanvas(entry, img.naturalWidth, img.naturalHeight);
+        // Setting width/height on a canvas clears it — repaint the
+        // background swatch first so any transparency in the source
+        // doesn't bleed through to a black void.
+        entry.baseCtx.fillStyle = entry.bg;
+        entry.baseCtx.fillRect(0, 0, entry.base.width, entry.base.height);
+        entry.baseCtx.drawImage(img, 0, 0);
+      } catch (err) { console.error('[paint] draw failed:', err); }
       resolve();
     };
     img.onerror = () => resolve();
     img.src = body;
   });
+}
+
+// Set the base + preview canvases to the given pixel dimensions and
+// stretch the wrap to match, so CSS display size and canvas intrinsic
+// size stay 1:1 (the offsetX/offsetY mapping depends on it). Clears the
+// undo stack — the prior snapshots are stale at the new size.
+function resizeCanvas(entry, w, h) {
+  if (entry.base.width !== w)  entry.base.width  = w;
+  if (entry.base.height !== h) entry.base.height = h;
+  if (entry.preview.width !== w)  entry.preview.width  = w;
+  if (entry.preview.height !== h) entry.preview.height = h;
+  entry.baseCtx.imageSmoothingEnabled = false;
+  entry.previewCtx.imageSmoothingEnabled = false;
+  const wrap = entry.win?.querySelector('.paint-canvas-wrap');
+  if (wrap) {
+    wrap.style.width  = w + 'px';
+    wrap.style.height = h + 'px';
+  }
+  entry.undo.length = 0;
 }
 
 function flushSave(entry) {
@@ -214,10 +243,10 @@ function scheduleSave(entry) {
 }
 
 // ── Coordinate helpers ───────────────────────────────────────────────
-// The canvas is fixed at its intrinsic 480×320 pixel size visually, so
-// CSS-to-canvas mapping is 1:1 as long as we read offsetX/offsetY. We
-// still floor to integer pixels — sub-pixel coordinates leave half-lit
-// edges that ruin the crisp-pixel look.
+// Canvas dimensions adapt to whatever file is loaded (default 480×320,
+// but Cam snapshots and imports can be anything). The rect/intrinsic
+// ratio handles either case; we still floor to integer pixels so the
+// crisp-pixel look isn't ruined by half-lit edges.
 function px(entry, e) {
   const r = entry.base.getBoundingClientRect();
   return {

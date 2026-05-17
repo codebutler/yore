@@ -107,8 +107,17 @@
   .paint-canvas-wrap {
     grid-area: canvas;
     position: relative;
+    /* Default-size scratch images stay 480×320 from these CSS vars;
+       loadInto() overrides via inline width/height when opening a file
+       with different dimensions (Cam snapshots, imports, etc.). The
+       max-* clamps keep the window from growing past the viewport for
+       very large images — overflow: auto then scrolls inside the wrap
+       instead of clipping. */
     width: var(--paint-canvas-w);
     height: var(--paint-canvas-h);
+    max-width: 80vw;
+    max-height: 60vh;
+    overflow: auto;
     /* Beveled inset frame around the canvas — top-left dark, bottom-right
        light = the classic "sunken" Win95 client-area look. */
     border-top: 1px solid rgb(var(--c-accent) / 0.55);
@@ -116,14 +125,19 @@
     border-right: 1px solid rgb(var(--c-accent) / 0.15);
     border-bottom: 1px solid rgb(var(--c-accent) / 0.15);
     box-shadow: inset 1px 1px 0 rgb(var(--c-accent) / 0.25);
-    background: #ffffff;
+    /* Window bg, not white — the canvas itself paints its own paper.
+       Putting white here made scrollbar gutters and any padding outside
+       the canvas read as "broken white frame". */
+    background: var(--bg-window);
   }
   .paint-canvas,
   .paint-preview {
     position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
+    top: 0;
+    left: 0;
+    /* Display size = intrinsic canvas dimensions. Don't stretch via
+       width/height: 100% — that would shrink large images down to the
+       wrap's CSS box and break 1:1 pointer mapping. */
     display: block;
     /* Crisp pixels — no smoothing. */
     image-rendering: pixelated;

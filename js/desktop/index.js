@@ -44,12 +44,41 @@ import { openQuickLook, closeQuickLook, isQuickLookOpen } from '../quick-look.js
 const ICON_W = 80;
 const ICON_H = 80;
 
+// Auto-placement grid for newly-arrived files. {x, y} are right/top
+// offsets from the working area's right/top edges (icons stack from
+// the right). The grid is column-major from the top-right corner —
+// fill column 0 top-to-bottom, then column 1, etc.
+const SLOT_W = 96;
+const SLOT_H = 96;
+const SLOT_ORIGIN_X = 40;
+const SLOT_ORIGIN_Y = 40;
+
 function clampPosition(right, top) {
   const wa = workingArea();
   return {
     right: Math.max(0, Math.min(right, Math.max(0, wa.width - ICON_W))),
     top:   Math.max(0, Math.min(top,   Math.max(0, wa.height - ICON_H))),
   };
+}
+
+function posToSlotKey(pos) {
+  const col = Math.max(0, Math.round((pos.x - SLOT_ORIGIN_X) / SLOT_W));
+  const row = Math.max(0, Math.round((pos.y - SLOT_ORIGIN_Y) / SLOT_H));
+  return col + ',' + row;
+}
+
+function findFreeSlot(occupied) {
+  const wa = workingArea();
+  const maxCols = Math.max(1, Math.floor((wa.width  - SLOT_ORIGIN_X) / SLOT_W));
+  const maxRows = Math.max(1, Math.floor((wa.height - SLOT_ORIGIN_Y) / SLOT_H));
+  for (let col = 0; col < maxCols; col++) {
+    for (let row = 0; row < maxRows; row++) {
+      if (!occupied.has(col + ',' + row)) {
+        return { x: SLOT_ORIGIN_X + col * SLOT_W, y: SLOT_ORIGIN_Y + row * SLOT_H };
+      }
+    }
+  }
+  return { x: SLOT_ORIGIN_X, y: SLOT_ORIGIN_Y }; // overflow — accept overlap
 }
 
 
@@ -346,6 +375,10 @@ function showBrokenAliasToast(entry) {
 // simultaneously during a moveToTrash (write→trash notify, remove→desktop
 // notify). A generation counter guarantees only the most-recent run
 // touches the DOM.
+// Paths we've already auto-placed this session — prevents racing rerenders
+// from re-assigning a position before the first patch has persisted.
+const autoPlaced = new Set();
+
 let rerenderGen = 0;
 async function rerender() {
   if (!desktopEl) return;
@@ -354,10 +387,33 @@ async function rerender() {
   if (myGen !== rerenderGen) return;
 
   // Build all specs (built-ins + VFS entries) before touching the DOM.
-  const specs = [];
-  specs.push(await pcSpec());
-  specs.push(await networkSpec());
-  specs.push(await trashSpec());
+  const builtinSpecs = [await pcSpec(), await networkSpec(), await trashSpec()];
+
+  // Seed occupied slots with built-in icons + entries that already
+  // carry x/y — so the next free slot avoids whatever's there.
+  const occupied = new Set();
+  for (const s of builtinSpecs) occupied.add(posToSlotKey(s.position));
+  for (const e of entries) {
+    if (e.x != null && e.y != null) occupied.add(posToSlotKey({ x: e.x, y: e.y }));
+  }
+
+  // Place any entry that landed without coordinates (Cam snapshots,
+  // future drag-from-Filer flows, etc.) so a fresh file doesn't pile
+  // on top of PC.
+  for (const e of entries) {
+    if (e.x != null && e.y != null) continue;
+    if (autoPlaced.has(e.path)) continue;
+    const pos = findFreeSlot(occupied);
+    occupied.add(posToSlotKey(pos));
+    autoPlaced.add(e.path);
+    e.x = pos.x;
+    e.y = pos.y;
+    vfsPatch(e.path, { x: pos.x, y: pos.y }).catch((err) => {
+      console.error('[desktop] auto-place patch failed:', err);
+    });
+  }
+
+  const specs = [...builtinSpecs];
   for (const entry of entries) {
     const spec = await vfsEntryToSpec(entry);
     specs.push(spec);

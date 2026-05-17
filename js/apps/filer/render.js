@@ -153,14 +153,7 @@ function buildTile(entry, navigate, grid) {
 
   const glyph = document.createElement('div');
   glyph.className = 'cb-filer-glyph';
-  // Image-URL icon (e.g. company logos in /Work) wins over class glyph.
-  if (entry.iconImg) {
-    const img = document.createElement('img');
-    img.className = 'cb-filer-img';
-    img.src = entry.iconImg;
-    img.alt = '';
-    glyph.appendChild(img);
-  } else if (!paintGlyph(glyph, resolveEntryGlyph(entry))) {
+  if (!paintGlyph(glyph, resolveEntryGlyph(entry))) {
     const mini = document.createElement('div');
     mini.className = 'cb-filer-mini';
     glyph.appendChild(mini);

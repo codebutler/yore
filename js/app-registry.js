@@ -65,7 +65,7 @@ export const APPS = {
     // it just doesn't run at boot anymore.
     label: 'Player',
     kind: 'app',
-    category: 'multimedia',
+    category: 'media',
     icon: 'px-music-hn',
     opens: ['music'],
     module: () => import('./apps/player/index.js'),
@@ -73,21 +73,28 @@ export const APPS = {
   cam: {
     label: 'Cam',
     kind: 'app',
-    category: 'multimedia',
+    category: 'media',
     icon: 'px-camera',
     module: () => import('./apps/cam/index.js'),
+  },
+  groove: {
+    label: 'Groove',
+    kind: 'app',
+    category: 'media',
+    icon: 'px-radio',
+    module: () => import('./apps/groove/index.js'),
   },
   calculator: {
     label: 'Calc',
     kind: 'app',
-    category: 'accessory',
+    category: 'tool',
     icon: 'px-calculator',
     module: () => import('./apps/calculator/index.js'),
   },
   notes: {
     label: 'Notes',
     kind: 'app',
-    category: 'accessory',
+    category: 'tool',
     icon: 'px-note',
     opens:   ['doc'],
     creates: [{
@@ -108,7 +115,7 @@ export const APPS = {
   paint: {
     label: 'Paint',
     kind: 'app',
-    category: 'accessory',
+    category: 'tool',
     icon: 'px-paint-brush',
     opens:   ['image'],
     creates: [{
@@ -129,7 +136,7 @@ export const APPS = {
   clock: {
     label: 'Clock',
     kind: 'app',
-    category: 'accessory',
+    category: 'tool',
     icon: 'px-clock',
     module: () => import('./apps/clock/index.js'),
   },
@@ -464,15 +471,15 @@ export function iconFor(id) {
 }
 
 // Canonical VFS .app path for a registry id (e.g. 'notes' →
-// '/Apps/Accessories/Notes.app'). Mirrors the mapping appEntry in
+// '/Apps/Tools/Notes.app'). Mirrors the mapping appEntry in
 // vfs/entries.js uses to populate /Apps. Returns null for shells like
 // Filer that don't surface under /Apps at all.
 const CATEGORY_PATHS = {
   app:         '/Apps/',
-  accessory:   '/Apps/Accessories/',
+  tool:        '/Apps/Tools/',
   game:        '/Apps/Games/',
   internet:    '/Apps/Internet/',
-  multimedia:  '/Apps/Multimedia/',
+  media:       '/Apps/Media/',
   setting:     '/System/Settings/',
 };
 export function appPath(id) {

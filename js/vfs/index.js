@@ -107,10 +107,10 @@ const MOUNTS = [
   // live at /Apps. To group, set `category` in the registry —
   // see CATEGORY_PATHS in vfs/entries.js for the full list.
   { path: '/Apps',             list: () => appsByCategory('app').map(appEntry) },
-  { path: '/Apps/Accessories', list: () => appsByCategory('accessory').map(appEntry) },
+  { path: '/Apps/Tools',       list: () => appsByCategory('tool').map(appEntry) },
   { path: '/Apps/Games',       list: () => appsByCategory('game').map(appEntry) },
   { path: '/Apps/Internet',    list: () => appsByCategory('internet').map(appEntry) },
-  { path: '/Apps/Multimedia',  list: () => appsByCategory('multimedia').map(appEntry) },
+  { path: '/Apps/Media',       list: () => appsByCategory('media').map(appEntry) },
 
   // ── /System ───────────────────────────────────────────────────────
   { path: '/System/Toys',        list: () => appsByCategory('wallpaper').map(wpEntry) },
@@ -210,10 +210,14 @@ function mountsUnder(path) {
 // Curated glyphs for synthetic folders that exist only as mount points
 // (no backend record carries an icon for them). Keyed by full path.
 const FOLDER_ICONS = {
-  '/Home':    'px-home',
-  '/Apps':    'px-blocks',
-  '/System':  'px-toolcase',
-  '/Network': 'px-globe',
+  '/Home':           'px-home',
+  '/Apps':           'px-blocks',
+  '/Apps/Games':     'px-gamepad',
+  '/Apps/Internet':  'px-cloud',
+  '/Apps/Media':     'px-music',
+  '/Apps/Tools':     'px-briefcase',
+  '/System':         'px-toolcase',
+  '/Network':        'px-globe',
 };
 
 function derivedFolders(path) {
@@ -712,9 +716,9 @@ async function ensureFolder(path) {
 // (icons added/removed, anchor side flipped, etc). Mismatched stored
 // version → /Home/Desktop is wiped + re-seeded so users get the new
 // layout on next boot. Within a stable version, user changes survive.
-const SEED_VERSION = 17;
+const SEED_VERSION = 18;
 const SEED_VERSION_KEY = 'cb.desktop-seed-version';
-const QUICKLAUNCH_SEED_VERSION = 6;
+const QUICKLAUNCH_SEED_VERSION = 7;
 const QUICKLAUNCH_SEED_VERSION_KEY = 'cb.quicklaunch-seed-version';
 const NOTES_SCRATCH_SEED_VERSION = 1;
 const NOTES_SCRATCH_SEED_VERSION_KEY = 'cb.notes-scratch-seed-version';
@@ -759,7 +763,7 @@ async function seedDefaultDesktop() {
     // y=120), Home (y=200), Player (y=280), Buddies (y=360), Trash
     // (built-in, anchored bottom).
     { name: 'Home',    target: '/Home',                          icon: 'px-home',     x: 40, y: 200 },
-    { name: 'Player',  target: '/Apps/Multimedia/Player.app',    icon: 'px-music-hn', x: 40, y: 280 },
+    { name: 'Player',  target: '/Apps/Media/Player.app',         icon: 'px-music-hn', x: 40, y: 280 },
     { name: 'Buddies', target: '/Apps/Internet/Buddies.app',     icon: 'px-users',    x: 40, y: 360 },
   ];
   for (const a of aliases) {
@@ -781,8 +785,8 @@ async function seedDefaultQuickLaunch() {
   }
   const pins = [
     { name: 'Browser',    target: '/Apps/Internet/Browser.app',       icon: 'px-globe',      ordinal: 100 },
-    { name: 'Notes',      target: '/Apps/Accessories/Notes.app',      icon: 'px-note',       ordinal: 200 },
-    { name: 'Calc', target: '/Apps/Accessories/Calc.app', icon: 'px-calculator', ordinal: 300 },
+    { name: 'Notes',      target: '/Apps/Tools/Notes.app',            icon: 'px-note',       ordinal: 200 },
+    { name: 'Calc',       target: '/Apps/Tools/Calc.app',             icon: 'px-calculator', ordinal: 300 },
   ];
   for (const p of pins) {
     await mkAlias('/Home/Quick Launch/' + p.name, p.target, { ordinal: p.ordinal, icon: p.icon });

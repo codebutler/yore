@@ -86,7 +86,8 @@ async function buildWindow() {
   els.replyBtn = mainWin.querySelector('.mail-reply-btn');
   els.forwardBtn = mainWin.querySelector('.mail-forward-btn');
   els.deleteBtn = mainWin.querySelector('.mail-delete-btn');
-  els.idLabel = mainWin.querySelector('.mail-id');
+  els.idValue = mainWin.querySelector('.mail-identity-value');
+  els.idCopy = mainWin.querySelector('.mail-identity-copy');
   els.folders = mainWin.querySelectorAll('.mail-folder');
   els.list = mainWin.querySelector('.mail-list');
   els.listEmpty = mainWin.querySelector('.mail-list-empty');
@@ -99,7 +100,10 @@ async function buildWindow() {
   els.previewBody = mainWin.querySelector('.mail-preview-body');
 
   const me = currentIdentity();
-  els.idLabel.textContent = `${me.screenName} · ${me.signingPubkey.slice(0, 12)}…`;
+  els.idValue.textContent = me.signingPubkey;
+  els.idValue.title = me.screenName ? `${me.screenName} — click to copy` : 'Click to copy';
+  els.idValue.addEventListener('click', () => copyAddress(me.signingPubkey));
+  els.idCopy.addEventListener('click', () => copyAddress(me.signingPubkey));
 
   els.composeBtn.addEventListener('click', () => {
     openCompose().catch(e => console.error('[mail] compose:', e));
@@ -284,6 +288,21 @@ async function refreshUnread() {
     updateUnread(count);
   } catch (e) {
     console.error('[mail] refreshUnread:', e);
+  }
+}
+
+async function copyAddress(pubkey) {
+  try {
+    await navigator.clipboard.writeText(pubkey);
+    const orig = els.idCopy.textContent;
+    els.idCopy.textContent = 'Copied!';
+    els.idCopy.disabled = true;
+    setTimeout(() => {
+      els.idCopy.textContent = orig;
+      els.idCopy.disabled = false;
+    }, 1200);
+  } catch (e) {
+    console.error('[mail] copy:', e);
   }
 }
 

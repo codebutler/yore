@@ -38,11 +38,24 @@
   .mail-btn:hover:not(:disabled) { background: rgb(var(--c-accent) / 0.12); }
   .mail-btn:disabled { opacity: 0.4; cursor: default; }
   .mail-spacer { flex: 1 1 auto; }
-  .mail-id {
-    font-family: 'VT323', monospace;
-    font-size: 11px;
-    opacity: 0.7;
+  .mail-identity {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
   }
+  .mail-identity-label { opacity: 0.6; }
+  .mail-identity-value {
+    font-family: 'VT323', monospace;
+    font-size: 13px;
+    padding: 2px 6px;
+    background: rgb(var(--c-accent) / 0.10);
+    border: 1px solid rgb(var(--c-accent) / 0.25);
+    cursor: pointer;
+    user-select: all;
+  }
+  .mail-identity-value:hover { background: rgb(var(--c-accent) / 0.18); }
+  .mail-identity-copy { height: 22px; padding: 0 8px; font-size: 11px; }
 
   .mail-three-pane {
     flex: 1 1 auto;

@@ -1,6 +1,5 @@
 // Win95 Paint 28-color palette + the helper that stamps it into a
-// container element. Shared between Paint and Whiteboard so both apps
-// expose the same color swatches.
+// container element.
 //
 // Each entry is a [dark, light] pair so the palette renders as two
 // stacked rows (dark on top, light below) — matches the visual ordering

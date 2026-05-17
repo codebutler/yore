@@ -10,7 +10,7 @@
 // to access the shared module for joinRoom().
 //
 // State transitions fire onChange() listeners so apps can react to
-// disconnects (Buddies signs off, Whiteboard leaves the board).
+// disconnects (Buddies signs off, Paint share leaves the board).
 //
 // Modeled on screensaver-orchestrator.js: singleton service initialized
 // once from main.js, exports a small public API, manages its own state.
@@ -327,12 +327,12 @@ export async function disconnect() {
 // pulses, broadcast storms) doesn't strobe.
 let lastFlashTs = 0;
 const FLASH_THROTTLE_MS = 100;
-export function noteActivity(/* direction */) {
+export function noteActivity(/** @type {string} */ _direction) {
   if (state !== 'online') return;
   const now = Date.now();
   if (now - lastFlashTs < FLASH_THROTTLE_MS) return;
   lastFlashTs = now;
-  const glyph = document.querySelector(`cb-tray-icon[data-id="${TRAY_ID}"] .cb-tray-glyph`);
+  const glyph = /** @type {HTMLElement | null} */ (document.querySelector(`cb-tray-icon[data-id="${TRAY_ID}"] .cb-tray-glyph`));
   if (!glyph) return;
   glyph.classList.remove('is-active');
   // Force a reflow so re-adding the class restarts the animation

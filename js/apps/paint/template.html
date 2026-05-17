@@ -54,6 +54,9 @@
     <div class="paint-canvas-wrap">
       <canvas class="paint-canvas" width="480" height="320"></canvas>
       <canvas class="paint-preview" width="480" height="320"></canvas>
+      <!-- Cursor overlay for shared sessions. Hidden until Share is on;
+           kept in the DOM so its size/position track the canvas layer. -->
+      <canvas class="paint-cursors" width="480" height="320" hidden></canvas>
     </div>
 
     <div class="paint-palette-row">
@@ -65,6 +68,28 @@
         <div class="paint-palette"></div>
       </div>
       <div class="paint-status">Pencil · 480 × 320</div>
+      <div class="paint-share-info" hidden>
+        <span class="paint-share-board">#main</span>
+        <span class="paint-share-members">1 here</span>
+      </div>
+      <button class="paint-share" title="Share this canvas with peers">Share…</button>
+    </div>
+  </div>
+</template>
+
+<template id="tpl-paint-share">
+  <div class="paint-share-body">
+    <div class="paint-share-hint">
+      Joining a board replaces the current canvas with everyone's shared work.
+      Auto-save pauses while sharing.
+    </div>
+    <label class="paint-share-field">
+      <span>Board name</span>
+      <input type="text" class="paint-share-name" placeholder="main" autocomplete="off">
+    </label>
+    <div class="paint-share-actions">
+      <button class="paint-share-cancel">Cancel</button>
+      <button class="paint-share-go">Share</button>
     </div>
   </div>
 </template>

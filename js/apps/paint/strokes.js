@@ -1,7 +1,8 @@
 // Stroke envelope shape + an `applyStroke()` that replays a stroke onto
-// a canvas using the Paint primitives. Used both locally (when the user
-// finishes a stroke we commit it via the same path peers will apply it)
-// and remotely (when a stroke arrives via Trystero).
+// a canvas using the Paint primitives. Used by Paint's share mode: when
+// a local stroke completes we record it via the same path peers will
+// apply it on receive, so what the artist sees is exactly what arrives
+// for everyone else.
 //
 // Wire format:
 //   { strokeId, fromPubkey, fromName, ts, tool, color, size, ...op }
@@ -10,8 +11,9 @@
 //     pencil/brush/eraser → { points: [{x,y}, ...] }
 //     line/rect/ellipse   → { start: {x,y}, end: {x,y} }
 //     fill                → { point: {x,y} }
+//     clear               → no op fields
 
-import { stampLine, strokeRect, strokeEllipse, floodFill } from '../paint/drawing.js';
+import { stampLine, strokeRect, strokeEllipse, floodFill } from './drawing.js';
 
 const ERASER_COLOR = '#ffffff';
 
@@ -25,7 +27,6 @@ export function applyStroke(stroke, baseCtx) {
     case 'eraser': {
       const pts = stroke.points || [];
       if (pts.length === 0) return;
-      // A single-point stroke (tap) still needs a stamp at the tap.
       if (pts.length === 1) {
         stampLine(baseCtx, pts[0].x, pts[0].y, pts[0].x, pts[0].y, color, size);
         return;
@@ -55,21 +56,6 @@ export function applyStroke(stroke, baseCtx) {
   }
 }
 
-// Mirror of applyStroke used for the in-progress preview while the user
-// is dragging a shape tool. Doesn't touch the base canvas — just paints
-// a single rubber-band preview each pointermove.
-export function previewShape(previewCtx, tool, start, end, color, size) {
-  previewCtx.clearRect(0, 0, previewCtx.canvas.width, previewCtx.canvas.height);
-  if (tool === 'line') {
-    stampLine(previewCtx, start.x, start.y, end.x, end.y, color, size);
-  } else if (tool === 'rect') {
-    strokeRect(previewCtx, start.x, start.y, end.x, end.y, color, size);
-  } else if (tool === 'ellipse') {
-    strokeEllipse(previewCtx, start.x, start.y, end.x, end.y, color, size);
-  }
-}
-
-// Stroke-id generator. Same v4 UUID-ish shape used by the chat app.
 export function newStrokeId() {
   const b = crypto.getRandomValues(new Uint8Array(16));
   b[6] = (b[6] & 0x0f) | 0x40;

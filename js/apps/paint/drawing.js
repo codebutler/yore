@@ -1,8 +1,9 @@
-// Pure pixel-art drawing primitives shared by the Paint app and the
-// Whiteboard app. Every function takes a CanvasRenderingContext2D and
-// is stateless — no module-level state, no DOM lookups. This lets the
-// Whiteboard run a second instance of the same primitives without
-// stepping on Paint's singleton.
+// Pure pixel-art drawing primitives used by the Paint app — local
+// strokes draw straight onto the canvas, and `strokes.js` calls these
+// same functions to replay peer strokes in shared mode. Every function
+// takes a CanvasRenderingContext2D and is stateless (no module-level
+// state, no DOM lookups) so peer-replay paths don't collide with
+// whatever the local user is doing.
 //
 // Conventions:
 //   - All coordinates are integer pixels.

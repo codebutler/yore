@@ -176,13 +176,6 @@ export const APPS = {
     }],
     module: () => import('./apps/paint/index.js'),
   },
-  whiteboard: {
-    label: 'Whiteboard',
-    kind: 'app',
-    category: 'internet',
-    icon: 'px-pencil',
-    module: () => import('./apps/whiteboard/index.js'),
-  },
   clock: {
     label: 'Clock',
     kind: 'app',

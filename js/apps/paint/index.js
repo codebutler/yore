@@ -16,7 +16,7 @@
 import styles from './style.css' with { type: 'css' };
 document.adoptedStyleSheets.push(styles);
 
-import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
+import { showWindowGroup, hideWindowGroup, closeWindow, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
 import { on as busOn } from '../../bus.js';
 import { activateWindow } from '../../windows.js';
 import { isTextInput } from '../../keyboard.js';
@@ -28,6 +28,15 @@ import {
   floodFill as floodFillCtx, pickColorAt as pickColorAtCtx,
 } from './drawing.js';
 import { buildPalette } from './palette.js';
+import { newStrokeId } from './strokes.js';
+
+// Sharing module is lazy — the network stack stays offline until the
+// user actually clicks Share. Cached after the first import.
+let _share = null;
+async function shareModule() {
+  if (!_share) _share = await import('./share.js');
+  return _share;
+}
 
 const DEFAULT_PATH = '/Home/Documents/Paintings/Scratch.png';
 const SAVE_DEBOUNCE_MS = 600;
@@ -81,6 +90,7 @@ function newEntry(path) {
     // Canvas refs filled in by buildPaintWindow.
     base: null, baseCtx: null,
     preview: null, previewCtx: null,
+    cursors: null,
     // Tool/color state (per-window so two paintings can carry different
     // tool selections without stepping on each other).
     tool: 'pencil',
@@ -92,9 +102,14 @@ function newEntry(path) {
     button: 0,
     startX: 0, startY: 0,
     lastX: 0, lastY: 0,
+    // Stroke envelope being assembled while pointer is down (shared mode
+    // only). Populated by onPointerDown, broadcast on pointerup.
+    draft: null,
     // Undo + save scheduling.
     undo: [],
     saveTimer: null,
+    // Set by share.js when this entry is the active shared canvas.
+    share: null,
   };
 }
 
@@ -119,6 +134,7 @@ async function buildPaintWindow(entry) {
   entry.baseCtx    = entry.base.getContext('2d');
   entry.preview    = win.querySelector('.paint-preview');
   entry.previewCtx = entry.preview.getContext('2d');
+  entry.cursors    = win.querySelector('.paint-cursors');
   entry.baseCtx.imageSmoothingEnabled = false;
   entry.previewCtx.imageSmoothingEnabled = false;
 
@@ -172,6 +188,15 @@ async function buildPaintWindow(entry) {
   entry.base.addEventListener('pointerup',   (e) => onPointerUp(entry, e));
   entry.base.addEventListener('pointercancel', (e) => onPointerUp(entry, e));
   entry.base.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  // Share button — wired to the dialog/start/stop flow in ./share.js.
+  // The button toggles label between "Share…" and "Leave" based on the
+  // entry's current sharing state; the actual networking is lazy-loaded
+  // only on first click so Paint stays offline by default.
+  win.querySelector('.paint-share').addEventListener('click', () => {
+    activateWindow(win);
+    onShareClick(entry);
+  });
 
   win.setKeyHandler((e) => onKey(entry, e));
   setTool(entry, 'pencil');
@@ -235,6 +260,10 @@ function flushSave(entry) {
   if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
   if (!entry.base || !entry.path) return;
   if (!isWritablePath(entry.path)) return;
+  // While the canvas is shared the bits don't belong to one file — peers'
+  // strokes would overwrite the user's local image. Saves resume once
+  // they Leave the board.
+  if (entry.share) return;
   const body = entry.base.toDataURL('image/png');
   vfsWrite(entry.path, { type: 'image', creator: 'paint', body }).catch((err) => {
     console.error('[paint] save failed:', err);
@@ -242,6 +271,7 @@ function flushSave(entry) {
 }
 
 function scheduleSave(entry) {
+  if (entry.share) return;
   if (entry.saveTimer) clearTimeout(entry.saveTimer);
   entry.saveTimer = setTimeout(() => flushSave(entry), SAVE_DEBOUNCE_MS);
 }
@@ -288,17 +318,28 @@ function clearAll(entry) {
   pushUndo(entry);
   entry.baseCtx.fillStyle = entry.bg;
   entry.baseCtx.fillRect(0, 0, entry.base.width, entry.base.height);
+  if (entry.share && _share) {
+    _share.broadcastStroke(entry, {
+      strokeId: newStrokeId(), tool: 'clear', color: '#ffffff', size: 1,
+    });
+  }
 }
 
 // ── Drawing primitives ───────────────────────────────────────────────
 // stampLine / strokeRect / strokeEllipse / floodFillCtx / pickColorAtCtx
-// come from drawing.js (shared with the Whiteboard app).
+// come from drawing.js. They're also called from strokes.js when
+// replaying peer strokes in shared mode.
 
 function clearPreview(entry) {
   entry.previewCtx.clearRect(0, 0, entry.preview.width, entry.preview.height);
 }
 
 // ── Pointer handling ─────────────────────────────────────────────────
+function startDraft(entry, tool, color, size) {
+  if (!entry.share) return null;
+  return { strokeId: newStrokeId(), tool, color, size };
+}
+
 function onPointerDown(entry, e) {
   if (e.button !== 0 && e.button !== 2) return;
   entry.base.setPointerCapture(e.pointerId);
@@ -321,6 +362,11 @@ function onPointerDown(entry, e) {
     pushUndo(entry);
     floodFillCtx(entry.baseCtx, x, y, color);
     entry.drawing = false;
+    if (entry.share) {
+      // Fill is one-shot — broadcast a single-point envelope so peers
+      // replay the same flood from the same seed pixel.
+      broadcastDraft(entry, { tool: 'fill', color, size: 1, point: { x, y } });
+    }
     return;
   }
 
@@ -332,12 +378,33 @@ function onPointerDown(entry, e) {
     const size = entry.tool === 'pencil' ? 1 : entry.size;
     const c = entry.tool === 'eraser' ? entry.bg : color;
     stampLine(entry.baseCtx, x, y, x, y, c, size);
+    if (entry.share) {
+      // Eraser is wire-coded as a tool with color=white (applyStroke
+      // honors that). entry.bg is forced white at the start of sharing
+      // so the local and remote pixels stay in lockstep.
+      entry.draft = startDraft(entry, entry.tool, entry.tool === 'eraser' ? '#ffffff' : color, size);
+      entry.draft.points = [{ x, y }];
+    }
+    return;
+  }
+
+  if (entry.tool === 'line' || entry.tool === 'rect' || entry.tool === 'ellipse') {
+    if (entry.share) {
+      entry.draft = startDraft(entry, entry.tool, color, entry.size);
+      entry.draft.start = { x, y };
+      entry.draft.end = { x, y };
+    }
   }
 }
 
 function onPointerMove(entry, e) {
   const { x, y } = px(entry, e);
   setStatus(entry, `${toolLabel(entry)} · ${x},${y}`);
+
+  // Throttled cursor pulse — always while sharing, even if we're not
+  // mid-stroke, so peers can see us hovering.
+  if (entry.share && _share) _share.broadcastCursor(entry, x, y);
+
   if (!entry.drawing) return;
 
   const color = activeColor(entry);
@@ -346,6 +413,7 @@ function onPointerMove(entry, e) {
     const size = entry.tool === 'pencil' ? 1 : entry.size;
     const c = entry.tool === 'eraser' ? entry.bg : color;
     stampLine(entry.baseCtx, entry.lastX, entry.lastY, x, y, c, size);
+    if (entry.draft) entry.draft.points.push({ x, y });
     entry.lastX = x;
     entry.lastY = y;
     return;
@@ -360,6 +428,7 @@ function onPointerMove(entry, e) {
   } else if (entry.tool === 'ellipse') {
     strokeEllipse(entry.previewCtx, entry.startX, entry.startY, x, y, color, entry.size);
   }
+  if (entry.draft) entry.draft.end = { x, y };
 }
 
 function onPointerUp(entry, e) {
@@ -375,6 +444,16 @@ function onPointerUp(entry, e) {
     // base now differs from the last undo snapshot — schedule a save.
     scheduleSave(entry);
   }
+
+  if (entry.draft) {
+    broadcastDraft(entry, entry.draft);
+    entry.draft = null;
+  }
+}
+
+function broadcastDraft(entry, draft) {
+  if (!entry.share || !_share) return;
+  _share.broadcastStroke(entry, draft);
 }
 
 // ── UI plumbing ──────────────────────────────────────────────────────
@@ -440,12 +519,139 @@ function onKey(entry, e) {
   return false;
 }
 
+// ── Sharing ──────────────────────────────────────────────────────────
+// Default board name. Stored across opens of the same window so the
+// dialog repopulates with whatever you last typed.
+const DEFAULT_SHARE_SLUG = 'main';
+let lastShareSlug = DEFAULT_SHARE_SLUG;
+
+async function onShareClick(entry) {
+  if (entry.share) {
+    const mod = await shareModule();
+    await mod.stopSharing(entry);
+    return;
+  }
+  openShareDialog(entry);
+}
+
+async function openShareDialog(entry) {
+  // Utility window — same chrome convention as buddies prefs and the
+  // properties panel: no minimize/maximize/task button so it acts like
+  // a modal helper, not a regular app window.
+  const dlg = await mountApp({
+    app: 'paint',
+    title: 'Share Canvas',
+    utility: true,
+    noMinimize: true,
+    noMaximize: true,
+    noTaskButton: true,
+    noResize: true,
+    minWidth: 280,
+    body: () => loadTemplate('js/apps/paint/template.html', 'tpl-paint-share'),
+  });
+  if (!dlg.style.width) dlg.style.width = '320px';
+
+  const input = dlg.querySelector('.paint-share-name');
+  input.value = lastShareSlug;
+  const close = () => closeWindow(dlg);
+
+  dlg.querySelector('.paint-share-cancel').addEventListener('click', close);
+  dlg.querySelector('.paint-share-go').addEventListener('click', async () => {
+    // Slug shape mirrors Whiteboard's old convention: lowercase, hyphen-
+    // separated, alphanumerics only — it goes straight into a Trystero
+    // room name so anything exotic could land us in an unintended room.
+    const v = input.value.trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
+    close();
+    if (!v) return;
+    lastShareSlug = v;
+    await beginSharing(entry, v);
+  });
+  dlg.setKeyHandler?.((e) => {
+    if (e.key === 'Enter')  { dlg.querySelector('.paint-share-go').click(); return true; }
+    if (e.key === 'Escape') { close(); return true; }
+    return false;
+  });
+  setTimeout(() => input.focus(), 50);
+}
+
+async function beginSharing(entry, slug) {
+  // Flush any pending writes so the local file holds the pre-share
+  // canvas — joining replaces the in-memory bitmap, but the file is
+  // still there to reopen after Leave.
+  flushSave(entry);
+
+  // Normalize to a known canvas size so peers paint at the same coords.
+  // The dimensions match the legacy Whiteboard board and keep a fresh
+  // surface for everyone — easier than negotiating dims at join time.
+  resizeCanvas(entry, 800, 500);
+  entry.baseCtx.fillStyle = '#ffffff';
+  entry.baseCtx.fillRect(0, 0, entry.base.width, entry.base.height);
+  clearPreview(entry);
+  // Force bg to white so the local eraser matches the shared wire color
+  // (applyStroke hardcodes white for the 'eraser' tool).
+  setBg(entry, '#ffffff');
+
+  // Cursor overlay tracks the base dims and stays on top until Leave.
+  entry.cursors.width = entry.base.width;
+  entry.cursors.height = entry.base.height;
+  entry.cursors.style.width = entry.base.width + 'px';
+  entry.cursors.style.height = entry.base.height + 'px';
+  entry.cursors.hidden = false;
+
+  const mod = await shareModule();
+  await mod.startSharing(entry, slug, {
+    onStart: (s) => {
+      setShareBtnState(entry, true);
+      setShareInfo(entry, s, 1);
+      mod.startCursorLoop(entry, entry.cursors);
+    },
+    onStop: () => {
+      setShareBtnState(entry, false);
+      setShareInfo(entry, null, 0);
+      mod.stopCursorLoop(entry, entry.cursors);
+      entry.cursors.hidden = true;
+      // Resume saves now that the canvas is local again.
+      scheduleSave(entry);
+    },
+    onMembersChange: (count) => setShareInfo(entry, slug, count),
+    onRemoteStroke: () => {
+      // Peer pixels landed — keep the undo stack stable (don't snapshot
+      // remote work) but make sure we don't immediately overwrite the
+      // local file with shared state. flushSave is already gated on
+      // entry.share so nothing to do here.
+    },
+  });
+}
+
+function setShareBtnState(entry, on) {
+  const btn = entry.win?.querySelector('.paint-share');
+  if (!btn) return;
+  btn.classList.toggle('is-active', on);
+  btn.textContent = on ? 'Leave' : 'Share…';
+}
+
+function setShareInfo(entry, slug, count) {
+  const info = entry.win?.querySelector('.paint-share-info');
+  if (!info) return;
+  if (!slug) { info.hidden = true; return; }
+  info.hidden = false;
+  const boardEl = info.querySelector('.paint-share-board');
+  const memEl = info.querySelector('.paint-share-members');
+  if (boardEl) boardEl.textContent = '#' + slug;
+  if (memEl) memEl.textContent = `${count} here`;
+}
+
 // Flush pending writes when a Paint window closes (X button) so the
 // latest pixels survive. Closed windows stay in the DOM (data-closed=1)
-// — reopening the same path via show(path) restores it.
+// — reopening the same path via show(path) restores it. Sharing entries
+// also leave their board so we don't keep firing strokes after close.
 busOn(TOPIC_BEFORE_CLOSE, (win) => {
   for (const entry of paintWindows.values()) {
-    if (entry.win === win) { flushSave(entry); return; }
+    if (entry.win === win) {
+      if (entry.share && _share) _share.stopSharing(entry);
+      flushSave(entry);
+      return;
+    }
   }
 });
 

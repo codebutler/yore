@@ -150,6 +150,19 @@
   .paint-canvas.tool-picker { cursor: copy; }
   .paint-canvas.tool-eraser { cursor: not-allowed; }
 
+  /* Cursor overlay (shared mode). Stacked above base + preview so peer
+     arrows are visible over in-progress shape previews; pointer events
+     pass straight through so drawing still targets the base canvas. */
+  .paint-cursors {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: block;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    pointer-events: none;
+  }
+
   /* ── Palette row ────────────────────────────────────────────────────── */
   .paint-palette-row {
     grid-area: palette;
@@ -227,4 +240,89 @@
     color: rgb(var(--c-fg) / 0.8);
     padding: 0 4px;
   }
+
+  .paint-share-info {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: 'VT323', monospace;
+    font-size: 13px;
+    color: rgb(var(--c-fg) / 0.85);
+    padding: 0 6px;
+  }
+  .paint-share-board {
+    color: rgb(var(--c-accent) / 0.95);
+    font-weight: 600;
+  }
+  .paint-share-members {
+    color: rgb(var(--c-fg) / 0.55);
+    font-size: 11px;
+  }
+
+  .paint-share {
+    appearance: none;
+    background: var(--bg-button);
+    border: 1px solid var(--paint-chrome);
+    box-shadow:
+      inset 1px 1px 0 rgb(var(--c-accent) / 0.05),
+      inset -1px -1px 0 rgb(var(--c-accent) / 0.3);
+    font-family: 'VT323', monospace;
+    font-size: 13px;
+    padding: 2px 10px;
+    cursor: pointer;
+    color: rgb(var(--c-fg) / 0.9);
+    flex: 0 0 auto;
+  }
+  .paint-share:hover { background: rgb(var(--c-accent) / 0.1); }
+  .paint-share.is-active {
+    background: rgb(var(--c-accent) / 0.22);
+    box-shadow:
+      inset 1px 1px 0 rgb(var(--c-accent) / 0.45),
+      inset -1px -1px 0 rgb(var(--c-accent) / 0.05);
+  }
+
+  /* Share dialog — a utility window mounted with app="paint", so its
+     body sits inside the same @scope as the main Paint window and styles
+     don't need a separate global block. */
+  .paint-share-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 10px 12px;
+    font-family: 'VT323', monospace;
+  }
+  .paint-share-hint {
+    font-size: 12px;
+    color: rgb(var(--c-fg) / 0.65);
+    line-height: 1.35;
+  }
+  .paint-share-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12px;
+  }
+  .paint-share-field input {
+    font-family: 'VT323', monospace;
+    font-size: 14px;
+    padding: 3px 6px;
+    background: var(--bg-button);
+    border: 1px solid rgb(var(--c-accent) / 0.4);
+    color: rgb(var(--c-fg) / 0.9);
+  }
+  .paint-share-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+  .paint-share-actions button {
+    font-family: 'VT323', monospace;
+    font-size: 13px;
+    padding: 2px 12px;
+    background: var(--bg-button);
+    border: 1px solid var(--paint-chrome);
+    cursor: pointer;
+    color: rgb(var(--c-fg) / 0.9);
+  }
+  .paint-share-actions button:hover { background: rgb(var(--c-accent) / 0.1); }
 }

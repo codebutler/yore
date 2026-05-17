@@ -18,6 +18,7 @@
 // mounts (the registration is buffered until the container exists).
 
 import { registerTrayIcon, unregisterTrayIcon } from '../app-registry.js';
+import { refreshIfShowing as refreshTooltipIfShowing } from '../tooltip.js';
 
 const icons = new Map();   // id → { label, icon, attention, onClick, onContextMenu }
 
@@ -67,17 +68,15 @@ function render(id) {
     syncEmptyState();
     requestAnimationFrame(() => el.classList.remove('entering'));
   }
-  // data-tooltip drives the custom hover tooltip (see installTooltipManager).
-  // We deliberately do NOT set the `title` attribute — the browser's native
-  // tooltip would race with ours.
+  // data-tooltip drives the custom hover tooltip (see js/tooltip.js).
+  // We deliberately do NOT set the `title` attribute — the browser's
+  // native tooltip would race with ours.
   el.dataset.tooltip = spec.label || id;
   el.setAttribute('aria-label', spec.label || id);
-  // If the tooltip is already visible for this icon, refresh its text in
-  // place so updates (e.g. Player's now-playing change) don't wait for a
-  // re-hover.
-  if (currentTooltipTarget === el && tooltipEl && tooltipEl.classList.contains('open')) {
-    tooltipEl.textContent = el.dataset.tooltip;
-  }
+  // If the tooltip is already visible for this icon, refresh its text
+  // in place so updates (e.g. Player's now-playing change) don't wait
+  // for a re-hover.
+  refreshTooltipIfShowing(el);
   if (spec.attention) el.setAttribute('attention', '');
   else el.removeAttribute('attention');
   if (spec.playing) el.setAttribute('playing', '');
@@ -157,82 +156,3 @@ export function finishBootstrap() {
   });
 }
 
-// ── Custom hover tooltip ───────────────────────────────────────────────
-// Replaces the native browser tooltip (which we suppress by not setting
-// `title`). Single shared <div> appended to <body>, positioned above the
-// hovered tray icon after a small delay. Hides instantly on leave.
-
-let tooltipEl = null;
-let tooltipShowTimer = 0;
-let currentTooltipTarget = null;
-const TOOLTIP_DELAY_MS = 350;
-const TOOLTIP_GAP_PX = 6;
-
-function ensureTooltipEl() {
-  if (tooltipEl) return tooltipEl;
-  tooltipEl = document.createElement('div');
-  tooltipEl.className = 'cb-tray-tooltip';
-  document.body.appendChild(tooltipEl);
-  return tooltipEl;
-}
-
-function placeTooltip(target) {
-  if (!target.isConnected) return hideTooltipNow();
-  const el = ensureTooltipEl();
-  const text = target.dataset.tooltip;
-  if (!text) return hideTooltipNow();
-  el.textContent = text;
-  // Measure invisibly, then snap to position above the target, horizontally
-  // centered and clamped to the viewport so long now-playing titles don't
-  // run off the right edge near the system tray.
-  el.classList.add('measuring');
-  el.classList.add('open');
-  const r = target.getBoundingClientRect();
-  const tw = el.offsetWidth;
-  const th = el.offsetHeight;
-  let left = r.left + r.width / 2 - tw / 2;
-  left = Math.max(4, Math.min(window.innerWidth - tw - 4, left));
-  const top = r.top - th - TOOLTIP_GAP_PX;
-  el.style.left = left + 'px';
-  el.style.top = top + 'px';
-  el.classList.remove('measuring');
-}
-
-function hideTooltipNow() {
-  if (tooltipShowTimer) { clearTimeout(tooltipShowTimer); tooltipShowTimer = 0; }
-  if (tooltipEl) tooltipEl.classList.remove('open');
-  currentTooltipTarget = null;
-}
-
-let tooltipInstalled = false;
-function installTooltipManager() {
-  if (tooltipInstalled) return;
-  tooltipInstalled = true;
-  document.addEventListener('pointerover', (e) => {
-    const tgt = /** @type {HTMLElement | null} */ (e.target);
-    const t = tgt && tgt.closest
-      ? tgt.closest('cb-tray-icon[data-tooltip], cb-quick-launch-icon[data-tooltip]')
-      : null;
-    if (!t) return;
-    if (t === currentTooltipTarget) return;
-    hideTooltipNow();
-    currentTooltipTarget = t;
-    tooltipShowTimer = setTimeout(() => placeTooltip(t), TOOLTIP_DELAY_MS);
-  });
-  document.addEventListener('pointerout', (e) => {
-    const tgt = /** @type {HTMLElement | null} */ (e.target);
-    const t = tgt && tgt.closest
-      ? tgt.closest('cb-tray-icon[data-tooltip], cb-quick-launch-icon[data-tooltip]')
-      : null;
-    if (!t || t !== currentTooltipTarget) return;
-    // Suppress flicker when the pointer crosses between children of the
-    // same tray icon (relatedTarget stays inside).
-    if (e.relatedTarget && t.contains(/** @type {Node} */ (e.relatedTarget))) return;
-    hideTooltipNow();
-  });
-  // Any click that dismisses the icon (drag, menu open, app launch) should
-  // also drop the tooltip.
-  document.addEventListener('pointerdown', hideTooltipNow, true);
-}
-
-installTooltipManager();

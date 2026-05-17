@@ -7,9 +7,8 @@
 //   1. ?mobile=1 query param (manual override, e.g. for testing on a
 //      desktop browser without touch emulation).
 //   2. localStorage.mobileMode === '1' (sticky toggle for the same).
-//   3. (pointer: coarse) — touch devices.
-//   4. (max-width: 800px) — narrow viewports as a fallback for desktop
-//      browsers that resize to phone widths without enabling touch.
+//   3. (pointer: coarse) — touch devices. Viewport width is intentionally
+//      not consulted: a narrow desktop window is still a desktop.
 
 function detect() {
   if (typeof matchMedia !== 'function') return false;
@@ -21,9 +20,7 @@ function detect() {
   try {
     if (localStorage.getItem('mobileMode') === '1') return true;
   } catch {}
-  if (matchMedia('(pointer: coarse)').matches) return true;
-  if (matchMedia('(max-width: 800px)').matches) return true;
-  return false;
+  return matchMedia('(pointer: coarse)').matches;
 }
 
 if (detect()) document.documentElement.classList.add('mobile');

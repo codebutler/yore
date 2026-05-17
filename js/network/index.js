@@ -5,7 +5,7 @@
 //
 // The dial-up metaphor: any app that wants the network awaits
 // ensureOnline(). If we're offline, the modal opens and runs the
-// connect sequence (WebRTC probe → tracker probe). Once online, all
+// connect sequence (WebRTC probe → relay probe). Once online, all
 // pending ensureOnline() calls resolve and apps can call getTrystero()
 // to access the shared module for joinRoom().
 //
@@ -339,26 +339,26 @@ async function probeWebrtc({ timeoutMs = 5000, attempts = 2, onHost, onSrflx } =
   return false;
 }
 
-// Tracker reachability probe. Joins a throwaway room with our own
-// internal appId + random slug to trigger Trystero's tracker handshakes
-// (sockets only open on first joinRoom), then waits for at least one
-// socket to reach OPEN state. Leaves the room as soon as we've seen
-// reachability — no peers, just trackers. Random unguessable slug means
-// the probe room is effectively private.
-async function probeTrackers(trystero, { timeoutMs = 4000, onProgress } = {}) {
+// Signaling-relay reachability probe. Joins a throwaway room with our
+// own internal appId + random slug to trigger Trystero's relay socket
+// handshakes (sockets only open on first joinRoom), then waits for at
+// least one socket to reach OPEN state. Leaves the room as soon as
+// we've seen reachability — no peers, just relays. Random unguessable
+// slug means the probe room is effectively private.
+async function probeRelays(trystero, { timeoutMs = 4000, onProgress } = {}) {
   if (typeof trystero.getRelaySockets !== 'function') return true; // can't introspect — assume ok
   const slug = 'probe-' + Math.random().toString(36).slice(2, 12);
   let probeRoom;
   try {
     probeRoom = trystero.joinRoom({ appId: 'cb-net-probe' }, slug);
   } catch (e) {
-    console.warn('[network] tracker probe joinRoom threw:', e);
+    console.warn('[network] relay probe joinRoom threw:', e);
     return false;
   }
-  // Trystero opens N tracker sockets on first joinRoom. We poll their
+  // Trystero opens N relay sockets on first joinRoom. We poll their
   // readyState and fire onProgress({ openCount, total }) each time
   // another one reaches OPEN — runConnect uses that to drive a
-  // "Tracker N/M reachable" status. We resolve true as soon as the
+  // "Relay N/M reachable" status. We resolve true as soon as the
   // first socket opens; remaining ones may still be in flight after
   // we return (they'll keep negotiating for app rooms).
   try {
@@ -375,10 +375,10 @@ async function probeTrackers(trystero, { timeoutMs = 4000, onProgress } = {}) {
       }
       if (openCount > 0 && !firstSeen) {
         firstSeen = true;
-        console.log('[network] first tracker reachable after', Date.now() - start, 'ms');
+        console.log('[network] first relay reachable after', Date.now() - start, 'ms');
         // Don't return immediately — let onProgress fire a couple more
         // times so the user sees "2/4, 3/4" climbing. Cap at 1.5 s of
-        // post-first-open wait so we don't drag if remaining trackers
+        // post-first-open wait so we don't drag if remaining relays
         // are slow.
         const postFirstStart = Date.now();
         while (Date.now() - postFirstStart < 1500 && Date.now() - start < timeoutMs) {
@@ -395,7 +395,7 @@ async function probeTrackers(trystero, { timeoutMs = 4000, onProgress } = {}) {
       }
       await new Promise(r => setTimeout(r, 100));
     }
-    console.warn('[network] no tracker reached OPEN within', timeoutMs, 'ms');
+    console.warn('[network] no relay reached OPEN within', timeoutMs, 'ms');
     return false;
   } finally {
     try { probeRoom.leave(); } catch {}
@@ -469,18 +469,18 @@ async function runConnect() {
     await sleep(PHASE_FLOOR_MS.step);
   }
 
-  setStatus('Reaching trackers…');
+  setStatus('Reaching relays…');
   setProgress(0.7);
-  const trackerOk = await withFloor(PHASE_FLOOR_MS.step, probeTrackers(trystero, {
+  const relaysOk = await withFloor(PHASE_FLOOR_MS.step, probeRelays(trystero, {
     onProgress: ({ openCount, total }) => {
       if (cancelRequested) return;
-      setStatus(`Reaching trackers (${openCount}/${total})…`);
+      setStatus(`Reaching relays (${openCount}/${total})…`);
       setProgress(0.7 + 0.25 * (total ? openCount / total : 0));
     },
   }));
   if (cancelRequested) return cancelledConnect();
-  if (!trackerOk) {
-    return failConnect('trackers-unreachable', 'Could not reach any P2P tracker. The network is unreachable from here.');
+  if (!relaysOk) {
+    return failConnect('relays-unreachable', 'Could not reach any signaling relay. The network is unreachable from here.');
   }
 
   trysteroMod = trystero;
@@ -678,7 +678,7 @@ async function ensureModal() {
     stats:    modalWin.querySelector('.cb-network-stats'),
     statPeers:    modalWin.querySelector('.cb-network-stat-peers'),
     statRooms:    modalWin.querySelector('.cb-network-stat-rooms'),
-    statTrackers: modalWin.querySelector('.cb-network-stat-trackers'),
+    statRelays:   modalWin.querySelector('.cb-network-stat-relays'),
     statTx:       modalWin.querySelector('.cb-network-stat-tx'),
     statRx:       modalWin.querySelector('.cb-network-stat-rx'),
   };
@@ -776,7 +776,7 @@ function updateModalForState() {
     modalEls.stats.hidden = state !== 'online';
     if (state === 'online') {
       const { peerCount, roomCount, txBytes, rxBytes, txMsgs, rxMsgs } = getPeerStats();
-      const trackerCount = (() => {
+      const relayCount = (() => {
         try {
           const sockets = trysteroMod?.getRelaySockets?.() || {};
           return Object.values(sockets).filter((s) => s && s.readyState === 1).length;
@@ -784,7 +784,7 @@ function updateModalForState() {
       })();
       modalEls.statPeers.textContent    = String(peerCount);
       modalEls.statRooms.textContent    = String(roomCount);
-      modalEls.statTrackers.textContent = String(trackerCount);
+      modalEls.statRelays.textContent   = String(relayCount);
       modalEls.statTx.textContent       = String(txMsgs);
       modalEls.statRx.textContent       = String(rxMsgs);
     }

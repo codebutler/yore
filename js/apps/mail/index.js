@@ -28,6 +28,18 @@ let currentFolder = 'Inbox';
 let currentList = [];
 let selectedId = null;
 
+// Preview-renderer registry. Other apps (e.g. Calendar) can register a
+// renderer for a specific envelope `kind` to inject custom UI into the
+// preview pane — Accept/Decline buttons on an invite, for instance.
+// Mail itself stays kind-agnostic; if no renderer is registered for an
+// envelope's kind, it falls through to the default plain-text body.
+const previewRenderers = new Map();
+
+export function registerPreviewRenderer(kind, fn) {
+  if (typeof kind !== 'string' || typeof fn !== 'function') return;
+  previewRenderers.set(kind, fn);
+}
+
 export function isVisible() {
   if (!mainWin) return false;
   return !mainWin.classList.contains('minimized') && !mainWin.dataset.closed;
@@ -208,7 +220,19 @@ function showPreview(env) {
   els.previewTo.textContent = (env.toName || '') + ' <' + shortPub(env.to) + '>';
   els.previewSubject.textContent = env.subject || '(no subject)';
   els.previewTime.textContent = new Date(env.sentAt).toLocaleString();
-  els.previewBody.textContent = env.body || '';
+  // Custom-kind renderer (e.g. calendar-invite). The renderer owns the
+  // body's DOM — Mail just hands over the container and the envelope.
+  const renderer = env.kind ? previewRenderers.get(env.kind) : null;
+  els.previewBody.replaceChildren();
+  if (renderer) {
+    try { renderer(env, els.previewBody); }
+    catch (e) {
+      console.error('[mail] preview renderer threw:', e);
+      els.previewBody.textContent = env.body || '';
+    }
+  } else {
+    els.previewBody.textContent = env.body || '';
+  }
   els.replyBtn.disabled = false;
   els.forwardBtn.disabled = false;
   els.deleteBtn.disabled = false;

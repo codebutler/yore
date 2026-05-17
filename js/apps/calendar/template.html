@@ -1,0 +1,127 @@
+<template id="tpl-calendar">
+  <div class="cal-body">
+    <div class="cal-toolbar">
+      <div class="cal-view-tabs" role="tablist">
+        <button class="cal-tab" data-view="month" data-selected="1">Month</button>
+        <button class="cal-tab" data-view="week">Week</button>
+        <button class="cal-tab" data-view="day">Day</button>
+        <button class="cal-tab" data-view="agenda">Agenda</button>
+      </div>
+      <span class="cal-spacer"></span>
+      <button class="cal-btn cal-nav-today" title="Jump to today">Today</button>
+      <button class="cal-btn cal-nav-prev" title="Previous">◀</button>
+      <span class="cal-title-label"></span>
+      <button class="cal-btn cal-nav-next" title="Next">▶</button>
+      <span class="cal-spacer"></span>
+      <button class="cal-btn cal-new-btn" title="New event">+ New</button>
+    </div>
+    <div class="cal-split">
+      <aside class="cal-sidebar">
+        <div class="cal-minimonth">
+          <div class="cal-mm-head">
+            <button class="cal-mm-prev" title="Previous month">◀</button>
+            <span class="cal-mm-label"></span>
+            <button class="cal-mm-next" title="Next month">▶</button>
+          </div>
+          <div class="cal-mm-grid"></div>
+        </div>
+        <div class="cal-sidebar-section">
+          <div class="cal-sidebar-heading">Categories</div>
+          <ul class="cal-cat-list"></ul>
+        </div>
+      </aside>
+      <main class="cal-main">
+        <div class="cal-view-host"></div>
+      </main>
+    </div>
+  </div>
+</template>
+
+<template id="tpl-calendar-editor">
+  <div class="cal-editor-body">
+    <div class="cal-editor-row">
+      <span class="cal-editor-label">Title</span>
+      <input type="text" class="cal-editor-title" maxlength="120" placeholder="(no title)" />
+    </div>
+    <div class="cal-editor-row">
+      <span class="cal-editor-label">When</span>
+      <div class="cal-editor-when">
+        <input type="date" class="cal-editor-start-date" />
+        <input type="time" class="cal-editor-start-time" />
+        <span class="cal-editor-dash">→</span>
+        <input type="date" class="cal-editor-end-date" />
+        <input type="time" class="cal-editor-end-time" />
+      </div>
+    </div>
+    <div class="cal-editor-row">
+      <span class="cal-editor-label"></span>
+      <label class="cal-editor-checkbox">
+        <input type="checkbox" class="cal-editor-allday" />
+        <span>All-day</span>
+      </label>
+    </div>
+    <div class="cal-editor-row">
+      <span class="cal-editor-label">Category</span>
+      <button type="button" class="cal-editor-category cal-select-btn">
+        <span class="cal-select-swatch"></span>
+        <span class="cal-select-label"></span>
+        <span class="cal-select-caret">▾</span>
+      </button>
+    </div>
+    <div class="cal-editor-row">
+      <span class="cal-editor-label">Location</span>
+      <input type="text" class="cal-editor-location" maxlength="200" />
+    </div>
+    <div class="cal-editor-row">
+      <span class="cal-editor-label">Invite</span>
+      <div class="cal-editor-attendees">
+        <div class="cal-editor-attendee-chips"></div>
+        <details class="cal-editor-attendee-picker">
+          <summary class="cal-btn">+ Add buddy</summary>
+          <div class="cal-editor-attendee-list"></div>
+        </details>
+      </div>
+    </div>
+    <div class="cal-editor-row">
+      <span class="cal-editor-label">Repeats</span>
+      <div class="cal-editor-repeat">
+        <button type="button" class="cal-editor-freq cal-select-btn">
+          <span class="cal-select-label"></span>
+          <span class="cal-select-caret">▾</span>
+        </button>
+        <span class="cal-editor-interval-wrap" hidden>
+          every
+          <input type="number" class="cal-editor-interval" min="1" max="99" value="1" />
+          <span class="cal-editor-interval-unit"></span>
+        </span>
+      </div>
+    </div>
+    <div class="cal-editor-row cal-editor-row-byday" hidden>
+      <span class="cal-editor-label">On</span>
+      <div class="cal-editor-byday"></div>
+    </div>
+    <div class="cal-editor-row cal-editor-row-rend" hidden>
+      <span class="cal-editor-label">Ends</span>
+      <div class="cal-editor-rend">
+        <label class="cal-editor-checkbox"><input type="radio" name="rend" value="never" checked /><span>Never</span></label>
+        <label class="cal-editor-checkbox"><input type="radio" name="rend" value="on" /><span>On</span>
+          <input type="date" class="cal-editor-until" />
+        </label>
+        <label class="cal-editor-checkbox"><input type="radio" name="rend" value="after" /><span>After</span>
+          <input type="number" class="cal-editor-count" min="1" max="999" value="10" />
+          <span>occurrences</span>
+        </label>
+      </div>
+    </div>
+    <div class="cal-editor-row cal-editor-row-notes">
+      <span class="cal-editor-label">Notes</span>
+      <textarea class="cal-editor-notes" rows="5" spellcheck="false"></textarea>
+    </div>
+    <div class="cal-editor-actions">
+      <button class="cal-btn cal-editor-delete" title="Delete">Delete</button>
+      <span class="cal-spacer"></span>
+      <button class="cal-btn cal-editor-cancel">Cancel</button>
+      <button class="cal-btn cal-editor-save">Save</button>
+    </div>
+  </div>
+</template>

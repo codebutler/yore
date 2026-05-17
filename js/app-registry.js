@@ -198,6 +198,13 @@ export const APPS = {
     icon: 'px-clock',
     module: () => import('./apps/clock/index.js'),
   },
+  calendar: {
+    label: 'Calendar',
+    kind: 'app',
+    category: 'tool',
+    icon: 'px-calendar-2',
+    module: () => import('./apps/calendar/index.js'),
+  },
   cards: {
     label: 'Cards',
     kind: 'app',

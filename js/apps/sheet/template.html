@@ -1,7 +1,7 @@
 <template id="tpl-sheet">
   <div class="sheet-body">
     <div class="sheet-banner" hidden>Read only — this file lives on another machine.</div>
-    <div class="sheet-toolbar">
+    <cb-toolbar class="sheet-toolbar">
       <span class="sheet-cellref cb-selectable"></span>
       <span class="sheet-divider"></span>
       <button class="sheet-btn" data-cmd="bold" title="Bold"><b>B</b></button>
@@ -24,7 +24,7 @@
       <button class="sheet-btn sheet-clipart-btn" title="Insert Clipart"><span class="px-icon px-image"></span></button>
       <span class="sheet-spacer"></span>
       <button class="sheet-btn sheet-export-btn" title="Export CSV"><span class="px-icon px-download"></span> CSV</button>
-    </div>
+    </cb-toolbar>
     <div class="sheet-formula-bar">
       <span class="sheet-formula-label">fx</span>
       <input class="sheet-formula-input" type="text" placeholder="" />

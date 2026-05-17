@@ -1,6 +1,6 @@
 <template id="tpl-calendar">
   <div class="cal-body">
-    <div class="cal-toolbar">
+    <cb-toolbar class="cal-toolbar">
       <div class="cal-view-tabs" role="tablist">
         <button class="cal-tab" data-view="month" data-selected="1">Month</button>
         <button class="cal-tab" data-view="week">Week</button>
@@ -14,7 +14,7 @@
       <button class="cal-btn cal-nav-next" title="Next"><span class="px-icon px-chevron-right"></span></button>
       <span class="cal-spacer"></span>
       <button class="cal-btn cal-new-btn" title="New event">+ New</button>
-    </div>
+    </cb-toolbar>
     <div class="cal-split">
       <aside class="cal-sidebar">
         <div class="cal-minimonth">

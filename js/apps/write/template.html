@@ -1,7 +1,7 @@
 <template id="tpl-write">
   <div class="write-body">
     <div class="write-banner" hidden>Read only — this file lives on another machine.</div>
-    <div class="write-toolbar">
+    <cb-toolbar class="write-toolbar">
       <select class="write-block-style" title="Paragraph style">
         <option value="P">Paragraph</option>
         <option value="H1">Heading 1</option>
@@ -53,7 +53,7 @@
       <span class="write-spacer"></span>
       <button class="write-btn write-fancytext-btn" title="Insert FancyText"><span class="px-icon px-sparkles"></span></button>
       <button class="write-btn write-clipart-btn" title="Insert Clipart"><span class="px-icon px-image"></span></button>
-    </div>
+    </cb-toolbar>
     <div class="write-editor" id="write-editor" contenteditable="true" spellcheck="false"></div>
     <cb-statusbar class="write-status cb-selectable">
       <span class="write-count">

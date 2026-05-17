@@ -13,16 +13,7 @@
   }
 
   /* Toolbar — view tabs on the left, today/prev/next/title in the middle, + new on the right. */
-  .cal-toolbar {
-    flex: 0 0 auto;
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    padding: 4px 6px;
-    background: rgb(var(--c-accent) / 0.04);
-    border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
-    font-size: 13px;
-  }
+  .cal-toolbar { font-size: 13px; }
   .cal-spacer { flex: 1 1 auto; }
 
   /* Compact toolbar/action button. Project button defaults (base.css)

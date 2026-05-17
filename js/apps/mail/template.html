@@ -1,6 +1,6 @@
 <template id="tpl-mail">
   <div class="mail-body">
-    <div class="mail-toolbar">
+    <cb-toolbar class="mail-toolbar">
       <button class="mail-btn mail-compose-btn" title="Compose new message">Compose</button>
       <button class="mail-btn mail-reply-btn" title="Reply" disabled>Reply</button>
       <button class="mail-btn mail-forward-btn" title="Forward" disabled>Forward</button>
@@ -11,7 +11,7 @@
         <span class="mail-identity-value"></span>
         <button type="button" class="mail-btn mail-identity-copy" title="Copy full pubkey">Copy</button>
       </div>
-    </div>
+    </cb-toolbar>
     <div class="mail-three-pane">
       <div class="mail-folders">
         <div class="mail-folder" data-folder="Inbox">

@@ -78,3 +78,30 @@ export const SPARK_TIP = [
   [1,1,1],
   [0,1,0],
 ];
+
+// Ceiling drip head — small spout mounted on the ceiling band.
+export const DRIP_HEAD = [
+  [0,1,1,1,0],
+  [1,1,1,1,1],
+  [0,1,1,1,0],
+];
+
+// Falling droplet — 3x4 teardrop.
+export const DROPLET = [
+  [0,1,0],
+  [1,1,1],
+  [1,1,1],
+  [0,1,0],
+];
+
+// Splash burst frames (2) — drawn when a droplet hits the floor.
+export const SPLASH = [
+  [
+    [1,0,1,0,1],
+    [0,1,1,1,0],
+  ],
+  [
+    [0,1,0,1,0],
+    [1,1,1,1,1],
+  ],
+];

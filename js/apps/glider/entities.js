@@ -35,6 +35,36 @@ export function outletSparkHitbox(h) {
   return { x, y: h.y + 3, w, h: 4 };
 }
 
+// Ceiling drip: { kind:'drip', x, y, _phase? } — emits a falling droplet
+// every 3s. The droplet lives on the entity (one at a time): when it
+// hits the floor we pop a brief splash + reset. _phase offsets the cycle
+// per drip so rooms with multiple drips can stagger them.
+export const DRIP_PERIOD_MS = 3000;
+export const DROP_SPEED     = 3;     // px/frame fall — heavier than the plane
+
+export function tickDrip(h, now, floorY) {
+  if (h._dropY == null) {
+    const phase = ((now - (h._phase || 0)) % DRIP_PERIOD_MS + DRIP_PERIOD_MS) % DRIP_PERIOD_MS;
+    if (phase < 16) {
+      h._dropY = h.y + 3;
+      h._splashUntil = 0;
+    }
+  } else {
+    h._dropY += DROP_SPEED;
+    if (h._dropY > floorY - 2) {
+      h._splashUntil = now + 220;
+      h._dropY = null;
+    }
+  }
+  h._splashFrame = Math.floor(now / 70) & 1;
+  h._splashing = h._splashUntil > now;
+}
+
+export function dripHitbox(h) {
+  if (h._dropY == null) return null;
+  return { x: h.x - 1, y: h._dropY, w: 3, h: 4 };
+}
+
 // ── Vents ──────────────────────────────────────────────────────────
 
 // Vent: { kind:'vent', x, y, w, strength?, side? } — usually y=floor with

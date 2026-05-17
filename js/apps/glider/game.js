@@ -10,11 +10,13 @@ import {
   PLANE, PLANE_W, PLANE_H,
   VENT, CANDLE_BODY, CANDLE_FLAME,
   OUTLET, SPARK_TIP,
+  DRIP_HEAD, DROPLET, SPLASH,
 } from './sprites.js';
 import {
   ventHitbox, rectsOverlap,
   tickCandle, candleFlameHitbox,
   tickOutlet, outletSparkHitbox, OUTLET_SPARK_LEN,
+  tickDrip, dripHitbox,
 } from './entities.js';
 
 // ── Tuning ─────────────────────────────────────────────────────────
@@ -48,6 +50,9 @@ export function createGame() {
       { kind: 'candle', x: 260, y: FLOOR_Y },
       // Outlet on the right wall — sparks left toward the playfield.
       { kind: 'outlet', x: 500, y: 140, dir: -1 },
+      // Ceiling drip near the middle — staggered phase so the next one
+      // we add elsewhere won't sync.
+      { kind: 'drip',   x: 340, y: CEIL_Y, _phase: 0 },
     ],
   };
   return {
@@ -130,6 +135,7 @@ function tickRoomHazards(room, now) {
   for (const h of (room.hazards || [])) {
     if      (h.kind === 'candle') tickCandle(h, now);
     else if (h.kind === 'outlet') tickOutlet(h, now);
+    else if (h.kind === 'drip')   tickDrip(h, now, FLOOR_Y);
   }
 }
 
@@ -139,6 +145,10 @@ function checkHazardCollision(g, pb) {
     if (h.kind === 'outlet') {
       const sb = outletSparkHitbox(h);
       if (sb && rectsOverlap(pb, sb)) return true;
+    }
+    if (h.kind === 'drip') {
+      const db = dripHitbox(h);
+      if (db && rectsOverlap(pb, db)) return true;
     }
   }
   return false;
@@ -208,6 +218,16 @@ function drawHazard(ctx, h, fg) {
     drawSprite(ctx, CANDLE_BODY, h.x - 2, h.y - 7, fg);
     const flame = CANDLE_FLAME[h._frame || 0];
     drawSprite(ctx, flame, h.x - 2, h.y - 11, fg);
+  } else if (h.kind === 'drip') {
+    drawSprite(ctx, DRIP_HEAD, h.x - 2, h.y, fg);
+    if (h._dropY != null) {
+      drawSprite(ctx, DROPLET, h.x - 1, h._dropY, fg);
+    } else if (h._splashing) {
+      // Splash burst sits just above the floor line; on a 1-bit screen
+      // bleeding into the floor band is fine.
+      const sp = SPLASH[h._splashFrame || 0];
+      drawSprite(ctx, sp, h.x - 2, FLOOR_Y - 2, fg);
+    }
   } else if (h.kind === 'outlet') {
     // Plate sits centered on the wall mount point (y - 5 raises it so
     // the centerline of the 10px plate aligns with `y`).

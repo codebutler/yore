@@ -95,6 +95,11 @@ async function buildSheetWindow(entry) {
     minimized: true,
     body: () => loadTemplate('js/apps/sheet/template.html', 'tpl-sheet'),
   });
+  // Explicit initial size — without this the table's intrinsic width
+  // (26 cols × default 80 px = >2000 px) inflates the window past the
+  // viewport and makes dragging feel like resize.
+  entry.win.style.width  = '720px';
+  entry.win.style.height = '460px';
   entry.banner         = entry.win.querySelector('.sheet-banner');
   entry.toolbar        = entry.win.querySelector('.sheet-toolbar');
   entry.formulaInput   = entry.win.querySelector('.sheet-formula-input');

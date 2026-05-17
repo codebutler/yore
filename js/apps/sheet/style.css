@@ -1,27 +1,28 @@
-/* Sheet — spreadsheet app for the Work category. Scoped on the stable
-   `app` attribute (titles vary per file path). */
+/* Sheet — spreadsheet app. Scoped on the stable `app` attribute
+   (titles vary per file path). Uses the project's --c-accent /
+   --bg-window / --bg-button tokens (css/tokens.css) so the chrome
+   matches cb-window and adopts dark mode without separate overrides. */
 
 @scope (cb-window[app="sheet"]) {
   .sheet-body {
     width: 100%;
     height: 100%;
-    min-width: 520px;
-    min-height: 360px;
+    min-width: 0;
+    min-height: 0;
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
-    background: #fafaf6;
-    color: #1a1a1a;
+    background: var(--bg-window);
+    color: rgb(var(--c-fg));
   }
 
   .sheet-banner {
     flex: 0 0 auto;
     padding: 4px 10px;
-    background-color: #efe5a0;
-    border-bottom: 1px solid rgba(120, 90, 0, 0.3);
-    color: #4a3b00;
-    font-family: 'VT323', monospace;
-    font-size: 13px;
+    background: rgb(var(--c-accent) / 0.08);
+    border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
+    color: rgb(var(--c-fg));
+    font-size: 12px;
   }
 
   .sheet-toolbar {
@@ -32,15 +33,14 @@
     row-gap: 4px;
     gap: 4px;
     padding: 4px 6px;
-    background: linear-gradient(to bottom, #eaeaea, #d6d6d6);
-    border-bottom: 1px solid #999;
-    font-family: 'Geist Mono', monospace;
+    background: rgb(var(--c-accent) / 0.04);
+    border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
     font-size: 12px;
   }
   .sheet-toolbar .sheet-divider {
     width: 1px;
     align-self: stretch;
-    background: #888;
+    background: rgb(var(--c-accent) / 0.25);
     margin: 2px 2px;
   }
   .sheet-toolbar .sheet-cellref {
@@ -48,27 +48,25 @@
     padding: 0 6px;
     height: 22px;
     line-height: 22px;
-    background: #fff;
-    border: 1px solid #888;
-    font-family: 'Geist Mono', monospace;
+    background: var(--bg-window);
+    border: 1px solid rgb(var(--c-accent) / 0.4);
     font-size: 12px;
-    color: #1a1a1a;
     text-align: center;
   }
   .sheet-toolbar .sheet-btn {
     height: 22px;
     min-width: 22px;
-    border: 1px solid #888;
-    background: #fff;
-    color: #1a1a1a;
+    border: 1px solid rgb(var(--c-accent) / 0.4);
+    background: var(--bg-button);
+    color: rgb(var(--c-fg));
     padding: 0 6px;
     font-size: 12px;
     cursor: pointer;
   }
-  .sheet-toolbar .sheet-btn:hover { background: #e8e8e8; }
+  .sheet-toolbar .sheet-btn:hover { background: rgb(var(--c-accent) / 0.12); }
   .sheet-toolbar .sheet-btn[data-active="true"] {
-    background: #c8d8f0;
-    border-color: #4a6fa5;
+    background: rgb(var(--c-accent) / 0.18);
+    border-color: rgb(var(--c-accent) / 0.6);
   }
   .sheet-toolbar .sheet-spacer { flex: 1 1 auto; }
 
@@ -76,38 +74,38 @@
     flex: 0 0 auto;
     display: flex;
     align-items: stretch;
-    gap: 0;
-    background: #f0eee4;
-    border-bottom: 1px solid #b4b4a8;
+    background: var(--bg-window);
+    border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
   }
   .sheet-formula-bar .sheet-formula-label {
     width: 36px;
     text-align: center;
     line-height: 22px;
-    font-family: 'Geist Mono', monospace;
     font-size: 12px;
     font-style: italic;
-    color: #555;
-    border-right: 1px solid #b4b4a8;
-    background: #e6e2d0;
+    color: rgb(var(--c-fg) / 0.7);
+    border-right: 1px solid rgb(var(--c-accent) / 0.25);
+    background: rgb(var(--c-accent) / 0.04);
   }
   .sheet-formula-bar .sheet-formula-input {
     flex: 1 1 auto;
+    min-width: 0;
     height: 22px;
     border: 0;
     padding: 0 6px;
     background: transparent;
-    color: #1a1a1a;
-    font-family: 'Geist Mono', monospace;
+    color: rgb(var(--c-fg));
     font-size: 12px;
     outline: none;
   }
 
-  /* Grid wrapper provides the scroll region. The grid-scroller is the
-     overlay's positioned ancestor — same scroll-origin as the table, so
-     absolute-positioned images move with the cells. */
+  /* Grid wrapper provides the scroll region. min-width:0 / min-height:0
+     break the default flex `min-content` rule so the table's intrinsic
+     width can't inflate the parent past the cb-window's bounds. */
   .sheet-grid-wrap {
     flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
     overflow: hidden;
     position: relative;
   }
@@ -121,15 +119,14 @@
     border-collapse: separate;
     border-spacing: 0;
     table-layout: fixed;
-    font-family: 'Geist Mono', monospace;
     font-size: 12px;
-    color: #1a1a1a;
-    background: #fff;
+    color: rgb(var(--c-fg));
+    background: var(--bg-window);
   }
   .sheet-grid th,
   .sheet-grid td {
-    border-right: 1px solid #d8d8d0;
-    border-bottom: 1px solid #d8d8d0;
+    border-right: 1px solid rgb(var(--c-accent) / 0.15);
+    border-bottom: 1px solid rgb(var(--c-accent) / 0.15);
     padding: 0;
     min-width: 24px;
     height: 22px;
@@ -138,26 +135,26 @@
     white-space: nowrap;
   }
   .sheet-grid thead th {
-    background: linear-gradient(to bottom, #eaeaea, #d6d6d6);
-    color: #444;
+    background: rgb(var(--c-accent) / 0.08);
+    color: rgb(var(--c-fg));
     font-weight: 600;
     text-align: center;
     position: sticky;
     top: 0;
     z-index: 2;
-    border-right: 1px solid #999;
-    border-bottom: 1px solid #999;
+    border-right: 1px solid rgb(var(--c-accent) / 0.3);
+    border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
     user-select: none;
   }
   .sheet-grid tbody th {
-    background: linear-gradient(to right, #eaeaea, #d6d6d6);
-    color: #444;
+    background: rgb(var(--c-accent) / 0.08);
+    color: rgb(var(--c-fg));
     font-weight: 600;
     text-align: center;
     position: sticky;
     left: 0;
     z-index: 1;
-    border-right: 1px solid #999;
+    border-right: 1px solid rgb(var(--c-accent) / 0.3);
     user-select: none;
     width: 36px;
     min-width: 36px;
@@ -170,7 +167,7 @@
   }
   .sheet-grid td.sheet-cell {
     cursor: cell;
-    background: #fff;
+    background: var(--bg-window);
   }
   .sheet-grid td.sheet-cell .sheet-cell-text {
     display: block;
@@ -183,16 +180,16 @@
     white-space: nowrap;
   }
   .sheet-grid td.sheet-cell.active {
-    outline: 2px solid #4a90e2;
+    outline: 2px solid rgb(var(--c-accent));
     outline-offset: -2px;
+    position: relative;
     z-index: 1;
-    background: #f4f9ff;
   }
   .sheet-grid td.sheet-cell.in-range {
-    background: #e0eafd;
+    background: rgb(var(--c-accent) / 0.12);
   }
   .sheet-grid td.sheet-cell.in-range.active {
-    background: #f4f9ff;
+    background: var(--bg-window);
   }
   .sheet-grid td.sheet-cell.active .sheet-fill-handle {
     position: absolute;
@@ -200,29 +197,22 @@
     bottom: -4px;
     width: 8px;
     height: 8px;
-    background: #4a90e2;
-    border: 1px solid #fff;
+    background: rgb(var(--c-accent));
+    border: 1px solid var(--bg-window);
     cursor: crosshair;
     z-index: 2;
   }
-  /* TD needs a positioning context for the handle. */
-  .sheet-grid td.sheet-cell.active { position: relative; }
   .sheet-grid td.sheet-cell.editing {
-    outline: 2px solid #4a90e2;
+    outline: 2px solid rgb(var(--c-accent));
     outline-offset: -2px;
-    background: #fff;
-  }
-  .sheet-grid td.sheet-cell.editing .sheet-cell-text {
-    outline: none;
+    background: var(--bg-window);
   }
   .sheet-grid td.sheet-cell[data-align="center"] .sheet-cell-text { text-align: center; }
   .sheet-grid td.sheet-cell[data-align="right"]  .sheet-cell-text { text-align: right; }
   .sheet-grid td.sheet-cell[data-bold="1"]   .sheet-cell-text { font-weight: 700; }
   .sheet-grid td.sheet-cell[data-italic="1"] .sheet-cell-text { font-style: italic; }
-  .sheet-grid td.sheet-cell.error .sheet-cell-text { color: #c91a1a; }
+  .sheet-grid td.sheet-cell.error .sheet-cell-text { color: rgb(200, 60, 60); }
 
-  /* Resize handle: invisible 4px strip on the right edge of column
-     headers (and bottom edge of row headers). Cursor cues the drag. */
   .sheet-grid thead th .sheet-resize-col {
     position: absolute;
     top: 0;
@@ -232,9 +222,6 @@
     cursor: col-resize;
     user-select: none;
   }
-  .sheet-grid thead th { position: sticky; }
-  .sheet-grid tbody th { position: sticky; }
-  .sheet-grid thead th, .sheet-grid tbody th { position: -webkit-sticky; position: sticky; }
   .sheet-grid tbody th .sheet-resize-row {
     position: absolute;
     left: 0;
@@ -244,18 +231,12 @@
     cursor: row-resize;
     user-select: none;
   }
-  .sheet-grid thead th, .sheet-grid tbody th { /* needed for absolute handle */ }
-  /* The handle needs the th to be a positioning context. position:sticky
-     is positioned but absolute children resolve to nearest containing
-     block, which for sticky elements is themselves. Verified. */
 
-  /* Image overlay — sits inside .sheet-grid-scroller so it shares the
-     scroll origin with the table. */
   .sheet-overlay {
     position: absolute;
     top: 0;
     left: 0;
-    pointer-events: none;  /* Children re-enable as needed. */
+    pointer-events: none;
     z-index: 4;
   }
   .sheet-overlay .sheet-image {
@@ -267,7 +248,7 @@
   }
   .sheet-overlay .sheet-image.dragging { cursor: grabbing; }
   .sheet-overlay .sheet-image.selected {
-    outline: 2px dashed #4a90e2;
+    outline: 2px dashed rgb(var(--c-accent));
     outline-offset: 2px;
   }
   .sheet-overlay .sheet-image > img,
@@ -281,8 +262,8 @@
     position: absolute;
     width: 8px;
     height: 8px;
-    background: #fff;
-    border: 1px solid #4a90e2;
+    background: var(--bg-window);
+    border: 1px solid rgb(var(--c-accent));
     pointer-events: auto;
   }
   .sheet-overlay .sheet-handle.nw { top: -5px; left: -5px;     cursor: nwse-resize; }
@@ -295,23 +276,21 @@
     display: flex;
     gap: 2px;
     padding: 2px;
-    background: #2a2a2a;
-    border-radius: 4px;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+    background: var(--bg-window);
+    border: 1px solid rgb(var(--c-accent) / 0.5);
     z-index: 5;
     pointer-events: auto;
   }
   .sheet-overlay .sheet-image-btn {
-    border: none;
-    background: transparent;
-    color: #ddd;
+    border: 1px solid rgb(var(--c-accent) / 0.4);
+    background: var(--bg-button);
+    color: rgb(var(--c-fg));
     width: 26px;
-    height: 24px;
-    font-size: 14px;
+    height: 22px;
+    font-size: 12px;
     cursor: pointer;
-    border-radius: 3px;
   }
-  .sheet-overlay .sheet-image-btn:hover { background: #444; color: #fff; }
+  .sheet-overlay .sheet-image-btn:hover { background: rgb(var(--c-accent) / 0.15); }
 
   .sheet-status {
     flex: 0 0 auto;
@@ -319,53 +298,14 @@
     justify-content: space-between;
     gap: 12px;
     padding: 3px 10px;
-    background: #e6e6e6;
-    border-top: 1px solid #aaa;
-    font-family: 'Geist Mono', monospace;
+    background: rgb(var(--c-accent) / 0.04);
+    border-top: 1px solid rgb(var(--c-accent) / 0.25);
     font-size: 11px;
-    color: #555;
+    color: rgb(var(--c-fg) / 0.7);
   }
   .sheet-status .sheet-stat-path {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  @media (prefers-color-scheme: dark) {
-    .sheet-body { background: #2a2a28; color: #e8e8e0; }
-    .sheet-toolbar {
-      background: linear-gradient(to bottom, #3a3a38, #2c2c2a);
-      border-bottom-color: #555;
-    }
-    .sheet-toolbar .sheet-btn,
-    .sheet-toolbar .sheet-cellref {
-      background: #1e1e1c; color: #e8e8e0; border-color: #555;
-    }
-    .sheet-toolbar .sheet-btn:hover { background: #333; }
-    .sheet-toolbar .sheet-btn[data-active="true"] { background: #2a3f5a; border-color: #6a90c5; }
-    .sheet-toolbar .sheet-divider { background: #555; }
-    .sheet-formula-bar { background: #2a2a26; border-bottom-color: #555; }
-    .sheet-formula-bar .sheet-formula-label { background: #1e1e1c; color: #aaa; border-right-color: #555; }
-    .sheet-formula-bar .sheet-formula-input { color: #e8e8e0; }
-    .sheet-grid { background: #1e1e1c; color: #e8e8e0; }
-    .sheet-grid th, .sheet-grid td { border-color: #3a3a36; }
-    .sheet-grid thead th, .sheet-grid tbody th {
-      background: linear-gradient(to bottom, #3a3a38, #2c2c2a);
-      color: #ccc;
-      border-color: #555;
-    }
-    .sheet-grid tbody th { background: linear-gradient(to right, #3a3a38, #2c2c2a); }
-    .sheet-grid td.sheet-cell { background: #1e1e1c; }
-    .sheet-grid td.sheet-cell.active { background: #1e2a3a; }
-    .sheet-grid td.sheet-cell.in-range { background: #1e2638; }
-    .sheet-grid td.sheet-cell.in-range.active { background: #1e2a3a; }
-    .sheet-grid td.sheet-cell.editing { background: #1e1e1c; }
-    .sheet-grid td.sheet-cell.error .sheet-cell-text { color: #ff8a8a; }
-    .sheet-status { background: #222; border-top-color: #444; color: #999; }
-    .sheet-banner {
-      background-color: #2e2810;
-      border-bottom-color: rgba(255, 230, 140, 0.25);
-      color: #f0e29a;
-    }
   }
 }

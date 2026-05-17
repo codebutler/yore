@@ -36,6 +36,13 @@ export const TURRET_XS = {
   'net-battle':  [950, 1700, 2400, 2900, 3300, 4100],
 };
 
+// Helicopter flight tuning.
+// MAX_HELI_V* are in px / ms (so 240/1000 == 240 px/s).
+// HELI_ACCEL is in px / ms² (so 600/1e6 == 600 px/s²).
+const MAX_HELI_VX = 240 / 1000;
+const MAX_HELI_VY = 180 / 1000;
+const HELI_ACCEL  = 600 / 1_000_000;
+
 export function createGame({ difficulty = 'armor-alley' } = {}) {
   const state = {
     tick: 0,
@@ -68,14 +75,51 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
     alerts: [],
   };
 
-  function tick(_dtMs) {
-    // No-op for now. Task 11+ will fill this in.
+  function tick(dtMs) {
+    if (state.over) return;
     state.tick++;
-    state.tMs += _dtMs;
+    state.tMs += dtMs;
+    integrateHelicopters(dtMs);
   }
 
-  function input(_side, _partial) {
-    // Wired in Task 4.
+  // Merge a partial input (e.g. { aimX, aimY, firing }) into the
+  // helicopter for the matching side. The integrator reads the latest
+  // values each frame, so callers can call this every frame or only
+  // when something changes.
+  function input(side, partial) {
+    const heli = state.helicopters.find(h => h.side === side);
+    if (!heli) return;
+    heli._input = { ...(heli._input || {}), ...partial };
+  }
+
+  function integrateHelicopters(dtMs) {
+    for (const h of state.helicopters) {
+      if (!h.alive) continue;
+      const inp = h._input;
+      if (!inp || inp.aimX == null) continue;
+      const dx = inp.aimX - h.x;
+      const dy = inp.aimY - h.y;
+      // Accelerate toward target proportional to distance (capped at ±1),
+      // then clamp to max speed and apply light drag.
+      const accelX = Math.max(-1, Math.min(1, dx / 60));
+      const accelY = Math.max(-1, Math.min(1, dy / 60));
+      h.vx += accelX * HELI_ACCEL * dtMs * dtMs;
+      h.vy += accelY * HELI_ACCEL * dtMs * dtMs;
+      if (Math.abs(h.vx) > MAX_HELI_VX) h.vx = Math.sign(h.vx) * MAX_HELI_VX;
+      if (Math.abs(h.vy) > MAX_HELI_VY) h.vy = Math.sign(h.vy) * MAX_HELI_VY;
+      h.vx *= 0.985; h.vy *= 0.985;
+      h.x += h.vx * dtMs;
+      h.y += h.vy * dtMs;
+      // World bounds + ground.
+      if (h.x < 20) { h.x = 20; h.vx = 0; }
+      if (h.x > WORLD_W - 20) { h.x = WORLD_W - 20; h.vx = 0; }
+      if (h.y < 12) { h.y = 12; h.vy = 0; }
+      if (h.y > GROUND_LINE - 12) { h.y = GROUND_LINE - 12; h.vy = 0; }
+      // Facing follows horizontal velocity; ignore tiny jitter so a hover
+      // doesn't flip the sprite.
+      if (h.vx > 0.005) h.facing = 1;
+      else if (h.vx < -0.005) h.facing = -1;
+    }
   }
 
   return { state, tick, input };

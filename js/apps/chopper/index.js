@@ -18,6 +18,7 @@ import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { loadTemplate } from '../../template-loader.js';
 import { createGame, WORLD_H } from './game.js';
 import { renderFrame, readTheme } from './render.js';
+import { attachInput } from './input.js';
 
 const TITLE = 'Chopper';
 
@@ -30,6 +31,7 @@ let rafId = null;
 let lastT = 0;
 let camera = { x: 0, y: 0, w: 640, h: WORLD_H };
 let theme = null;
+let input = null;
 
 function findWin() { return document.querySelector(`cb-window[title="${TITLE}"]`); }
 
@@ -49,6 +51,7 @@ export function hide() {
 
 export function quit() {
   stopLoop();
+  if (input) { input.teardown(); input = null; }
 }
 
 function ensureMounted() {
@@ -82,6 +85,11 @@ async function init() {
   // at start. Task 5 will swap this for a camera-follow.
   camera = { x: 0, y: 0, w: 640, h: WORLD_H };
 
+  input = attachInput(win, canvas, {
+    getCamera: () => camera,
+    getCanvasSize: () => ({ cw: canvas.width, ch: canvas.height }),
+  });
+
   startLoop();
   return win;
 }
@@ -104,6 +112,15 @@ function startLoop() {
     if (!win || win.classList.contains('minimized')) { lastT = now; return; }
     const dt = Math.min(50, now - lastT);
     lastT = now;
+    if (input) {
+      input.updateWorldAim();
+      game.input('player', {
+        aimX: input.state.aimX,
+        aimY: input.state.aimY,
+        firing: input.state.firing,
+        bombing: input.state.bombing,
+      });
+    }
     game.tick(dt);
     renderFrame(ctx, game, camera, theme);
   };

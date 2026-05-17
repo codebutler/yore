@@ -492,7 +492,7 @@ async function ensureFolder(path) {
 // (icons added/removed, anchor side flipped, etc). Mismatched stored
 // version → /Home/Desktop is wiped + re-seeded so users get the new
 // layout on next boot. Within a stable version, user changes survive.
-const SEED_VERSION = 12;
+const SEED_VERSION = 13;
 const SEED_VERSION_KEY = 'cb.desktop-seed-version';
 
 async function seedDefaultDesktop() {
@@ -516,7 +516,6 @@ async function seedDefaultDesktop() {
   // root that carries no icon; Egg's category may move under /Apps).
   const aliases = [
     { name: 'Home', target: '/Home',                 icon: 'px-home',   x: 40, y: 120 },
-    { name: 'Egg',  target: '/Apps/Games/Egg.app',   icon: 'px-egg',    x: 40, y: 200 },
   ];
   for (const a of aliases) {
     await mkAlias('/Home/Desktop/' + a.name, a.target, { x: a.x, y: a.y, icon: a.icon });

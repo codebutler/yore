@@ -22,6 +22,7 @@ import {
   tickClock, clockHitbox,
   pickupHitbox,
 } from './entities.js';
+import { ROOMS, START_ROOM_ID, spawnFor } from './rooms.js';
 
 // ── Tuning ─────────────────────────────────────────────────────────
 
@@ -35,6 +36,7 @@ export const DEATH_MS       = 600;         // brief death-flop before respawn
 export const BALLOON_LIFT   = 0.12;         // exactly cancels gravity while active
 export const BALLOON_MS     = 4000;         // anti-gravity duration on pickup
 export const MAX_LIVES      = 5;            // battery hard-cap
+export const TRANSITION_MS  = 200;          // room cross-fade duration
 
 // Playfield-fixed values shared with the rendered chrome. Will move into
 // a per-room descriptor when room data arrives.
@@ -45,40 +47,33 @@ export const WALL_W  = 4;
 // ── State factory ──────────────────────────────────────────────────
 
 export function createGame() {
-  const room = {
-    id: 'kitchen',
-    label: 'Kitchen',
-    spawn: { x: 40, y: 200 },
-    vents: [
-      { kind: 'vent', x: 460, y: FLOOR_Y - 4, w: 28 },
-    ],
-    hazards: [
-      { kind: 'candle', x: 180, y: FLOOR_Y },
-      { kind: 'candle', x: 260, y: FLOOR_Y },
-      // Outlet on the right wall — sparks left toward the playfield.
-      { kind: 'outlet', x: 500, y: 140, dir: -1 },
-      // Ceiling drip near the middle — staggered phase so the next one
-      // we add elsewhere won't sync.
-      { kind: 'drip',   x: 340, y: CEIL_Y, _phase: 0 },
-      // Wind-up clock walking under the candles.
-      { kind: 'clock',  x: 120, y: FLOOR_Y, minX: 80, maxX: 160, dir: +1 },
-    ],
-    pickups: [
-      { kind: 'rubberband', x: 220, y: 240, taken: false },
-      { kind: 'battery',    x: 420, y: 100, taken: false },
-      { kind: 'balloon',    x: 320, y: 60,  taken: false },
-    ],
-  };
-  return {
-    plane:  { x: room.spawn.x, y: room.spawn.y, vx: 0, vy: 0, facing: +1 },
+  // Deep-clone the rooms table so mutable runtime state (taken pickups,
+  // clock positions, drip phases) doesn't leak between games.
+  const rooms = cloneRooms(ROOMS);
+  const room = rooms[START_ROOM_ID];
+  const sp = spawnFor(room);
+  const g = {
+    rooms,
+    roomId: START_ROOM_ID,
     room,
+    plane:  { x: sp.x, y: sp.y, vx: 0, vy: 0, facing: +1 },
     lives:  3,
     score:  0,
-    phase:  'playing',           // 'playing' | 'dying' | 'won' | 'lost'
+    phase:  'playing',           // 'playing' | 'dying' | 'transitioning' | 'won' | 'lost'
     deathT: 0,
+    transT: 0,
+    transTo: null,
+    transEntrySide: null,
     balloonUntil: 0,
     nowMs:  0,
   };
+  return g;
+}
+
+function cloneRooms(src) {
+  // Rooms only contain plain JSON-y data — strings, numbers, booleans,
+  // arrays of literal objects. JSON round-trip is the simplest safe clone.
+  return JSON.parse(JSON.stringify(src));
 }
 
 // ── Step ───────────────────────────────────────────────────────────
@@ -100,6 +95,12 @@ export function stepGame(g, dtMs, input, onPhaseChange) {
     p.x  += p.vx;
     p.y  += p.vy;
     if (g.deathT >= DEATH_MS) respawnAfterDeath(g, onPhaseChange);
+    return;
+  }
+
+  if (g.phase === 'transitioning') {
+    g.transT += dtMs;
+    if (g.transT >= TRANSITION_MS) finishTransition(g);
     return;
   }
 
@@ -134,15 +135,9 @@ export function stepGame(g, dtMs, input, onPhaseChange) {
   p.x += p.vx;
   p.y += p.vy;
 
-  // Bounds — full room is solid; transitions arrive in step 10.
-  if (p.x < WALL_W)               { p.x = WALL_W;               p.vx = -p.vx * WALL_BOUNCE; }
-  if (p.x + PLANE_W > 512 - WALL_W) { p.x = 512 - WALL_W - PLANE_W; p.vx = -p.vx * WALL_BOUNCE; }
-  if (p.y < CEIL_Y)               { p.y = CEIL_Y;               p.vy = -p.vy * WALL_BOUNCE; }
-  if (p.y + PLANE_H > FLOOR_Y)    {
-    p.y = FLOOR_Y - PLANE_H;
-    if (p.vy > 0) p.vy = -p.vy * WALL_BOUNCE * 0.7;
-    p.vx *= 0.92;                 // floor friction so the plane settles
-  }
+  // Bounds — exits trigger transitions; missing exits bounce.
+  resolveBoundsOrTransition(g);
+  if (g.phase !== 'playing') return;
 
   // Pickups (before hazards so a battery picked up on the same frame as
   // a death doesn't get burned).
@@ -168,6 +163,80 @@ function checkPickups(g, pb) {
     }
   }
 }
+
+function resolveBoundsOrTransition(g) {
+  const p = g.plane;
+  const exits = g.room?.exits || {};
+
+  if (p.x < WALL_W) {
+    if (exits.left) { beginTransition(g, exits.left, 'right'); return; }
+    p.x = WALL_W; p.vx = -p.vx * WALL_BOUNCE;
+  } else if (p.x + PLANE_W > 512 - WALL_W) {
+    if (exits.right) { beginTransition(g, exits.right, 'left'); return; }
+    p.x = 512 - WALL_W - PLANE_W; p.vx = -p.vx * WALL_BOUNCE;
+  }
+
+  if (p.y < CEIL_Y) {
+    if (exits.up) { beginTransition(g, exits.up, 'down'); return; }
+    p.y = CEIL_Y; p.vy = -p.vy * WALL_BOUNCE;
+  }
+
+  if (p.y + PLANE_H > FLOOR_Y) {
+    if (exits.down) { beginTransition(g, exits.down, 'up'); return; }
+    p.y = FLOOR_Y - PLANE_H;
+    if (p.vy > 0) p.vy = -p.vy * WALL_BOUNCE * 0.7;
+    p.vx *= 0.92;
+  }
+}
+
+function beginTransition(g, toId, entrySide) {
+  if (!g.rooms[toId]) return;
+  g.phase = 'transitioning';
+  g.transT = 0;
+  g.transTo = toId;
+  g.transEntrySide = entrySide;
+}
+
+function finishTransition(g) {
+  const toId = g.transTo;
+  const entrySide = g.transEntrySide;
+  const incoming = { x: g.plane.x, y: g.plane.y, vx: g.plane.vx, vy: g.plane.vy };
+  g.roomId = toId;
+  g.room = g.rooms[toId];
+  // Plane enters from the opposite side at preserved perpendicular y/x.
+  switch (entrySide) {
+    case 'left':
+      g.plane.x = WALL_W + 2;
+      g.plane.y = clampY(incoming.y);
+      g.plane.vx = Math.max(0.5, incoming.vx);
+      g.plane.vy = incoming.vy * 0.5;
+      break;
+    case 'right':
+      g.plane.x = 512 - WALL_W - PLANE_W - 2;
+      g.plane.y = clampY(incoming.y);
+      g.plane.vx = Math.min(-0.5, incoming.vx);
+      g.plane.vy = incoming.vy * 0.5;
+      break;
+    case 'down':
+      g.plane.x = clampX(incoming.x);
+      g.plane.y = FLOOR_Y - PLANE_H - 2;
+      g.plane.vx = incoming.vx * 0.7;
+      g.plane.vy = Math.min(-1.5, incoming.vy);
+      break;
+    case 'up':
+      g.plane.x = clampX(incoming.x);
+      g.plane.y = CEIL_Y + 2;
+      g.plane.vx = incoming.vx * 0.7;
+      g.plane.vy = Math.max(1, incoming.vy);
+      break;
+  }
+  g.phase = 'playing';
+  g.transTo = null;
+  g.transEntrySide = null;
+}
+
+function clampX(x) { return Math.max(WALL_W + 2, Math.min(512 - WALL_W - PLANE_W - 2, x)); }
+function clampY(y) { return Math.max(CEIL_Y + 2, Math.min(FLOOR_Y - PLANE_H - 2, y)); }
 
 function tickRoomHazards(room, now) {
   if (!room) return;
@@ -257,6 +326,17 @@ export function renderGame(g, ctx, W, H, dark) {
   for (const h of (g.room?.hazards || [])) drawHazard(ctx, h, fg);
 
   drawPlane(ctx, g.plane, fg, g.nowMs < g.balloonUntil);
+
+  // Room transition cross-fade — solid bg overlay that peaks at the
+  // midpoint so the swap from old → new room reads as a flash.
+  if (g.phase === 'transitioning') {
+    const t = Math.min(1, g.transT / TRANSITION_MS);
+    const alpha = (t < 0.5 ? t * 2 : (1 - t) * 2);
+    ctx.fillStyle = bg;
+    ctx.globalAlpha = alpha;
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalAlpha = 1;
+  }
 }
 
 function drawPickup(ctx, p, fg) {

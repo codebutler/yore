@@ -76,7 +76,7 @@ cb-show-desktop {
   padding: 0 8px;
   cursor: pointer;
   border-left: 1px solid rgb(var(--c-accent) / 0.35);
-  color: rgb(var(--c-accent) / 0.95);
+  color: rgb(var(--c-fg) / 0.85);
 }
 cb-show-desktop:hover  { background: rgb(var(--c-accent) / 0.08); }
 cb-show-desktop:active { background: rgb(var(--c-accent) / 0.18); }

@@ -115,6 +115,8 @@ async function buildSheetWindow(entry) {
   wireFormulaBar(entry);
   wireOverlay(entry);
   wireToolbarShapes(entry);
+  wireToolbarFormat(entry);
+  refreshToolbarActiveState(entry);
 
   entry.unfollow = followById(entry.id, {
     onPath: (newPath) => {
@@ -289,13 +291,30 @@ function paintCell(entry, td, col, row) {
     td.classList.remove('error');
     return;
   }
-  const display = cell.v == null ? '' : String(cell.v);
-  span.textContent = display;
+  span.textContent = formatValue(cell);
   td.dataset.bold   = cell.bold   ? '1' : '';
   td.dataset.italic = cell.italic ? '1' : '';
   if (cell.align) td.dataset.align = cell.align;
   else delete td.dataset.align;
   td.classList.toggle('error', typeof cell.v === 'string' && cell.v.startsWith('#'));
+}
+
+// Render `cell.v` for display. Errors and explicit strings pass
+// through unchanged; numeric values respect cell.fmt.
+function formatValue(cell) {
+  if (cell.v == null) return '';
+  if (typeof cell.v === 'string') return cell.v;     // including '#...' errors
+  if (typeof cell.v === 'boolean') return cell.v ? 'TRUE' : 'FALSE';
+  if (typeof cell.v !== 'number' || !Number.isFinite(cell.v)) return String(cell.v);
+  switch (cell.fmt) {
+    case 'currency':
+      return '$' + cell.v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    case 'percent':
+      return (cell.v * 100).toLocaleString(undefined, { maximumFractionDigits: 2 }) + '%';
+    case 'number':
+      return cell.v.toLocaleString(undefined, { maximumFractionDigits: 10 });
+  }
+  return String(cell.v);
 }
 
 function cellTd(entry, col, row) {
@@ -321,6 +340,7 @@ function setActive(entry, col, row) {
     entry.formulaInput.value = cell?.f != null ? cell.f : (cell?.v == null ? '' : String(cell.v));
   }
   td?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  if (entry.toolbar) refreshToolbarActiveState(entry);
 }
 
 // ── Cell editing + keyboard nav ───────────────────────────────────────
@@ -599,6 +619,68 @@ function wireToolbarShapes(entry) {
     const { insertFancyText } = await import('./overlay.js');
     insertFancyText(entry);
   });
+}
+
+// Number format + style toolbar buttons. Each acts on the active cell.
+// Re-clicking the active format/style toggles it off.
+function wireToolbarFormat(entry) {
+  for (const btn of entry.toolbar.querySelectorAll('.sheet-btn[data-fmt]')) {
+    btn.addEventListener('click', () => {
+      const fmt = btn.dataset.fmt;
+      applyCellMutation(entry, (cell) => {
+        cell.fmt = cell.fmt === fmt ? undefined : fmt;
+      });
+    });
+  }
+  const styleMap = {
+    bold:        (c) => { c.bold   = !c.bold;   },
+    italic:      (c) => { c.italic = !c.italic; },
+    alignLeft:   (c) => { c.align  = c.align === 'left'   ? undefined : 'left';   },
+    alignCenter: (c) => { c.align  = c.align === 'center' ? undefined : 'center'; },
+    alignRight:  (c) => { c.align  = c.align === 'right'  ? undefined : 'right';  },
+  };
+  for (const btn of entry.toolbar.querySelectorAll('.sheet-btn[data-cmd]')) {
+    const cmd = btn.dataset.cmd;
+    const fn = styleMap[cmd];
+    if (!fn) continue;
+    btn.addEventListener('click', () => applyCellMutation(entry, fn));
+  }
+}
+
+// Apply a mutation to the active cell (creating it if missing), then
+// repaint + refresh + save. Drops the cell record entirely if every
+// meaningful field is empty so we don't accumulate { } husks.
+function applyCellMutation(entry, fn) {
+  if (entry.writable === false) return;
+  const { col, row } = entry.active;
+  const ref = cellRef(col, row);
+  const cell = entry.state.cells[ref] || {};
+  fn(cell);
+  // Normalize: strip undefined keys.
+  for (const k of Object.keys(cell)) if (cell[k] === undefined) delete cell[k];
+  if (Object.keys(cell).length === 0) delete entry.state.cells[ref];
+  else entry.state.cells[ref] = cell;
+  paintCell(entry, cellTd(entry, col, row), col, row);
+  refreshToolbarActiveState(entry);
+  scheduleSave(entry);
+}
+
+function refreshToolbarActiveState(entry) {
+  const { col, row } = entry.active;
+  const cell = entry.state.cells[cellRef(col, row)] || {};
+  for (const btn of entry.toolbar.querySelectorAll('.sheet-btn[data-fmt]')) {
+    btn.dataset.active = String(btn.dataset.fmt === cell.fmt);
+  }
+  for (const btn of entry.toolbar.querySelectorAll('.sheet-btn[data-cmd]')) {
+    const cmd = btn.dataset.cmd;
+    const active =
+      (cmd === 'bold'        && !!cell.bold)   ||
+      (cmd === 'italic'      && !!cell.italic) ||
+      (cmd === 'alignLeft'   && cell.align === 'left')   ||
+      (cmd === 'alignCenter' && cell.align === 'center') ||
+      (cmd === 'alignRight'  && cell.align === 'right');
+    btn.dataset.active = String(active);
+  }
 }
 
 function wireFormulaBar(entry) {

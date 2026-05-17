@@ -3,7 +3,7 @@
 // for IM / Get Info / Kick (owner-only).
 
 import { mountApp } from '../../app-mount.js';
-import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
+import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE, requestAttention } from '../../window-actions.js';
 import { on as busOn } from '../../bus.js';
 import { loadTemplate } from '../../template-loader.js';
 import { current as currentIdentity } from '../../identity.js';
@@ -16,6 +16,7 @@ import { smileyize } from './smileys.js';
 import { identiconImg } from './identicon.js';
 import { wireComposer } from './composer.js';
 import { openPopover, closePopover } from './popover.js';
+import { renderMentions, containsMentionOf, getMentionContext, commitMention } from './mentions.js';
 
 const windows = new Map(); // slug -> { win, elements, unsub, slug }
 let onOpenIm = null;
@@ -68,6 +69,11 @@ function appendSystem(state, text) {
 function appendLine(state, { fromPubkey, screenName, body, ts, fromSelf }) {
   const row = document.createElement('div');
   row.className = 'cb-talk-room-msg ' + (fromSelf ? 'cb-talk-msg-self' : 'cb-talk-msg-other');
+  const mySelf = currentIdentity().screenName;
+  // Tag the whole row when someone else @-mentions me — used by CSS to
+  // give the message a subtle highlight band so I can spot it scrolling.
+  const mentionsMe = !fromSelf && containsMentionOf(body.text, mySelf);
+  if (mentionsMe) row.classList.add('cb-talk-msg-mentions-self');
   if (fromPubkey) {
     const avatar = identiconImg(fromPubkey, 16, screenName || '');
     avatar.classList.add('cb-talk-msg-avatar');
@@ -82,7 +88,10 @@ function appendLine(state, { fromPubkey, screenName, body, ts, fromSelf }) {
   });
   row.appendChild(who);
   const tx = document.createElement('span');
-  tx.appendChild(smileyize(body.text || ''));
+  tx.appendChild(renderMentions(body.text || '', {
+    selfScreenName: mySelf,
+    inner: (s) => smileyize(s),
+  }));
   if (body.style) {
     if (body.style.bold) tx.style.fontWeight = 'bold';
     if (body.style.italic) tx.style.fontStyle = 'italic';
@@ -96,6 +105,9 @@ function appendLine(state, { fromPubkey, screenName, body, ts, fromSelf }) {
   row.appendChild(tsEl);
   state.elements.log.appendChild(row);
   state.elements.log.scrollTop = state.elements.log.scrollHeight;
+  // Surface attention if I was @-mentioned and the window isn't focused.
+  // requestAttention is a no-op if the window is already active + visible.
+  if (mentionsMe) requestAttention(state.win);
 }
 
 function renderMembers(state) {
@@ -179,6 +191,11 @@ async function loadHistory(state) {
 }
 
 function attachHandlers(state) {
+  // Wire @-mention autocomplete BEFORE wireComposer so our keydown
+  // handler is registered first and can intercept Enter/Tab/Arrows
+  // while the autocomplete popover is open (composer's Enter-to-send
+  // listener would otherwise win).
+  wireMentionAutocomplete(state);
   state.composer = wireComposer(state.elements, {
     onSend: () => doSend(state),
   });
@@ -192,6 +209,131 @@ function attachHandlers(state) {
     const current = roomTopic(state.slug) || '';
     const next = prompt('Set room topic:', current);
     if (next !== null) await setTopic(state.slug, next);
+  });
+}
+
+// Pop up a member-name autocomplete when the user types `@` and is
+// still composing the name. Closes when they leave mention context
+// (whitespace, punctuation, backspace past the `@`). Arrow keys
+// navigate, Enter/Tab commit, Escape dismisses.
+function wireMentionAutocomplete(state) {
+  const textarea = state.elements.text;
+  if (!textarea) return;
+
+  // Local closure state. `menu` is null when no popover is open.
+  let menu = null;          // { close, list, items, ctxStart }
+  let activeIndex = 0;
+  let candidates = [];      // [{ pubkey, screenName }]
+
+  function memberList() {
+    const me = currentIdentity();
+    const out = [];
+    const seen = new Set();
+    // Include me first so I can self-mention if needed (some apps hide
+    // self — we leave it visible; cheap to filter out later).
+    out.push({ pubkey: me.signingPubkey, screenName: me.screenName });
+    seen.add(me.signingPubkey);
+    for (const m of roomMembers(state.slug)) {
+      if (!m.pubkey || seen.has(m.pubkey)) continue;
+      seen.add(m.pubkey);
+      out.push({ pubkey: m.pubkey, screenName: m.screenName });
+    }
+    return out;
+  }
+
+  function filterCandidates(query) {
+    const q = (query || '').toLowerCase();
+    const all = memberList();
+    if (!q) return all.slice(0, 8);
+    return all.filter((m) => (m.screenName || '').toLowerCase().startsWith(q)).slice(0, 8);
+  }
+
+  function renderList() {
+    if (!menu) return;
+    menu.list.replaceChildren();
+    menu.items = [];
+    candidates.forEach((c, i) => {
+      const li = document.createElement('li');
+      li.className = 'cb-talk-mention-item' + (i === activeIndex ? ' active' : '');
+      const avatar = identiconImg(c.pubkey, 16, c.screenName || '');
+      li.appendChild(avatar);
+      const name = document.createElement('span');
+      name.textContent = c.screenName || '(unknown)';
+      li.appendChild(name);
+      li.addEventListener('mousedown', (e) => {
+        // Prevent textarea blur (which would race the close handler).
+        e.preventDefault();
+        pickCandidate(i);
+      });
+      menu.list.appendChild(li);
+      menu.items.push(li);
+    });
+  }
+
+  function ensureOpen(ctxStart) {
+    if (menu) { menu.ctxStart = ctxStart; renderList(); return; }
+    const list = document.createElement('ul');
+    list.className = 'cb-talk-mention-menu';
+    const handle = openPopover({
+      content: list,
+      anchor: textarea,
+      placement: 'above',
+      className: 'cb-talk-mention-popover',
+      onDismiss: () => { menu = null; },
+    });
+    menu = { close: handle.close, list, items: [], ctxStart };
+    renderList();
+  }
+
+  function pickCandidate(i) {
+    const c = candidates[i];
+    if (!c || !menu) return;
+    const start = menu.ctxStart;
+    menu.close();
+    menu = null;
+    commitMention(textarea, start, c.screenName);
+  }
+
+  function refresh() {
+    const ctx = getMentionContext(textarea);
+    if (!ctx) {
+      if (menu) { menu.close(); menu = null; }
+      return;
+    }
+    candidates = filterCandidates(ctx.query);
+    if (!candidates.length) {
+      if (menu) { menu.close(); menu = null; }
+      return;
+    }
+    if (activeIndex >= candidates.length) activeIndex = 0;
+    ensureOpen(ctx.start);
+  }
+
+  textarea.addEventListener('input', () => { activeIndex = 0; refresh(); });
+  // Caret may move via click/arrow without `input` firing — re-check.
+  textarea.addEventListener('keyup', (e) => {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') refresh();
+  });
+  textarea.addEventListener('blur', () => { if (menu) { menu.close(); menu = null; } });
+
+  // Capture-phase keydown so we run before composer's Enter handler.
+  textarea.addEventListener('keydown', (e) => {
+    if (!menu) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      activeIndex = (activeIndex + 1) % candidates.length;
+      renderList();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      activeIndex = (activeIndex - 1 + candidates.length) % candidates.length;
+      renderList();
+    } else if (e.key === 'Enter' || e.key === 'Tab') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      pickCandidate(activeIndex);
+    } else if (e.key === 'Escape') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      menu.close(); menu = null;
+    }
   });
 }
 

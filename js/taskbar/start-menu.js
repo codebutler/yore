@@ -14,6 +14,13 @@ import { workingArea } from '../window-manager/index.js';
 import { lockScreen } from '../screensaver-orchestrator.js';
 import { onMetaTap } from '../meta-tracker.js';
 import { setupScramble } from '../apps/scramble/index.js';
+import { openContextMenu } from '../context-menu.js';
+import {
+  isPinned as isQlPinned,
+  pinToQuickLaunch,
+  unpinFromQuickLaunch,
+  findPinByTarget,
+} from './quick-launch.js';
 
 let menuEl = null;
 let activeUnregister = null;
@@ -42,6 +49,10 @@ function onOutsidePointer(e) {
   if (submenuStack.some(s => s.el.contains(e.target))) return;
   // Click on the start button itself: let its own click handler toggle.
   if (e.target.closest('cb-start-button')) return;
+  // The Pin/Unpin context menu overlays the start menu — clicking on
+  // it should dismiss only the context menu (its own handler), not the
+  // parent start menu underneath.
+  if (e.target.closest('.cb-context-menu')) return;
   closeMenu();
 }
 
@@ -150,6 +161,7 @@ async function buildItems(path, opts = {}) {
         label: e.label || e.name,
         icon: e.icon || 'px-folder',
         submenuPath: e.path,
+        vfsEntry: e,
       };
       if (opts.openOnClick) {
         item.openOnClick = true;
@@ -165,6 +177,7 @@ async function buildItems(path, opts = {}) {
       out.push({
         label: e.label || e.name,
         icon: e.icon,
+        vfsEntry: e,
         submenuItems: async () => {
           const items = await app.subItems();
           return items.map((it) => ({
@@ -184,11 +197,21 @@ async function buildItems(path, opts = {}) {
       out.push({
         label: e.label || e.name,
         icon: e.icon,
+        vfsEntry: e,
         activate: () => openEntry(e),
       });
     }
   }
   return out;
+}
+
+// Types we expose a Quick Launch pin action for in the start menu.
+// Matches the PINNABLE_TYPES set in icon-menu.js.
+const PINNABLE_TYPES = new Set(['folder', 'alias', 'shortcut', 'app', 'game', 'wallpaper', 'saver', 'page']);
+function pinTargetForEntry(e) {
+  if (!e) return null;
+  if (!PINNABLE_TYPES.has(e.type)) return null;
+  return e.type === 'alias' ? (e.target || e.path) : e.path;
 }
 
 function hasSubItems(entry) {
@@ -240,6 +263,9 @@ function buildRow(it) {
     row.addEventListener('pointerleave', cancelPending);
   }
   row.addEventListener('pointerdown', (e) => {
+    // Right-click is reserved for the Pin/Unpin context menu below; it
+    // must not also activate the row or close the start menu.
+    if (e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
     cancelPending();
@@ -250,6 +276,29 @@ function buildRow(it) {
       showSubmenu(row, it, { x: e.clientX, y: e.clientY });
     }
   });
+  // Right-click on a row that maps to a VFS entry → tiny Pin/Unpin
+  // flyout overlaid on the start menu. The start menu stays open; the
+  // outside-click handler exempts cb-context-menu so clicks on the
+  // overlay don't dismiss the parent.
+  const pinTarget = pinTargetForEntry(it.vfsEntry);
+  if (pinTarget) {
+    row.addEventListener('contextmenu', async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const pinned = await isQlPinned(pinTarget);
+      const action = pinned
+        ? { label: 'Unpin from Taskbar', action: async () => {
+            const pinPath = await findPinByTarget(pinTarget);
+            if (pinPath) unpinFromQuickLaunch(pinPath);
+          }}
+        : { label: 'Pin to Taskbar', action: () => pinToQuickLaunch({
+            name: it.vfsEntry.label || it.vfsEntry.name,
+            target: pinTarget,
+            icon: it.vfsEntry.icon || null,
+          })};
+      openContextMenu(e.clientX, e.clientY, [action]);
+    });
+  }
   return {
     el: row,
     kb: {

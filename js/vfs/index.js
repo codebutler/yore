@@ -712,8 +712,10 @@ async function ensureFolder(path) {
 // (icons added/removed, anchor side flipped, etc). Mismatched stored
 // version → /Home/Desktop is wiped + re-seeded so users get the new
 // layout on next boot. Within a stable version, user changes survive.
-const SEED_VERSION = 15;
+const SEED_VERSION = 16;
 const SEED_VERSION_KEY = 'cb.desktop-seed-version';
+const QUICKLAUNCH_SEED_VERSION = 3;
+const QUICKLAUNCH_SEED_VERSION_KEY = 'cb.quicklaunch-seed-version';
 
 async function seedDefaultDesktop() {
   const stored = parseInt(localStorage.getItem(SEED_VERSION_KEY) || '0', 10);
@@ -736,17 +738,42 @@ async function seedDefaultDesktop() {
   // root that carries no icon; Egg's category may move under /Apps).
   const aliases = [
     // y stack on the left edge: PC (built-in, y=40), Network (built-in,
-    // y=120), Home (y=200), Player (y=280), Buddies (y=360), Trash
-    // (built-in, anchored bottom).
-    { name: 'Home',    target: '/Home',                          icon: 'px-home',     x: 40, y: 200 },
-    { name: 'Player',  target: '/Apps/Multimedia/Player.app',    icon: 'px-music-hn', x: 40, y: 280 },
-    { name: 'Buddies', target: '/Apps/Internet/Buddies.app',     icon: 'px-users',    x: 40, y: 360 },
+    // y=120), Home (y=200), Notes (y=280), Trash (built-in, anchored
+    // bottom). The desktop is intentionally sparse — it reads as "your
+    // files" rather than an app drawer. Player/Buddies/Browser live in
+    // Quick Launch where they're one click while windows cover the
+    // desktop; new apps surface only via the Start menu.
+    { name: 'Home',  target: '/Home',                       icon: 'px-home', x: 40, y: 200 },
+    { name: 'Notes', target: '/Apps/Accessories/Notes.app', icon: 'px-note', x: 40, y: 280 },
   ];
   for (const a of aliases) {
     await mkAlias('/Home/Desktop/' + a.name, a.target, { x: a.x, y: a.y, icon: a.icon });
   }
   try { localStorage.setItem(SEED_VERSION_KEY, String(SEED_VERSION)); }
   catch (e) { /* private mode — re-seed harmlessly each load */ }
+}
+
+// Win98-style Quick Launch strip lives in /Home/Quick Launch. Pins are
+// regular aliases; the renderer (js/taskbar/quick-launch.js) sorts by
+// the `ordinal` field. Same version-bump model as the desktop seed.
+async function seedDefaultQuickLaunch() {
+  const stored = parseInt(localStorage.getItem(QUICKLAUNCH_SEED_VERSION_KEY) || '0', 10);
+  if (stored === QUICKLAUNCH_SEED_VERSION) return;
+  const existing = await list('/Home/Quick Launch');
+  for (const e of existing) {
+    try { await remove(e.path); } catch (err) { /* keep going */ }
+  }
+  const pins = [
+    { name: 'Browser',    target: '/Apps/Internet/Browser.app',       icon: 'px-globe',      ordinal: 100 },
+    { name: 'Player',     target: '/Apps/Multimedia/Player.app',      icon: 'px-music-hn',   ordinal: 200 },
+    { name: 'Buddies',    target: '/Apps/Internet/Buddies.app',       icon: 'px-users',      ordinal: 300 },
+    { name: 'Calculator', target: '/Apps/Accessories/Calculator.app', icon: 'px-calculator', ordinal: 400 },
+  ];
+  for (const p of pins) {
+    await mkAlias('/Home/Quick Launch/' + p.name, p.target, { ordinal: p.ordinal, icon: p.icon });
+  }
+  try { localStorage.setItem(QUICKLAUNCH_SEED_VERSION_KEY, String(QUICKLAUNCH_SEED_VERSION)); }
+  catch (e) { /* private mode */ }
 }
 
 export async function init() {
@@ -756,8 +783,10 @@ export async function init() {
   await ensureFolder('/Home/Documents/Notes');
   await ensureFolder('/Home/Documents/Paintings');
   await ensureFolder('/Home/Drop Box');
+  await ensureFolder('/Home/Quick Launch');
   await ensureFolder('/Home/Trash');
   await seedDefaultDesktop();
+  await seedDefaultQuickLaunch();
 }
 
 // Convenience aggregate for callers that want the whole API as one object.

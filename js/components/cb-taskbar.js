@@ -63,6 +63,20 @@ class CbShowDesktop extends HTMLElement {
 }
 customElements.define('cb-show-desktop', CbShowDesktop);
 
+// Pinned-app icon in the Quick Launch strip (lives between the start
+// button and the task buttons). Glyph-only (no label) like a tray icon;
+// click handler + tooltip wired in taskbar/quick-launch.js.
+class CbQuickLaunchIcon extends HTMLElement {
+  connectedCallback() {
+    if (this._built) return;
+    this._built = true;
+    const inner = document.createElement('span');
+    inner.className = 'cb-ql-glyph';
+    this.appendChild(inner);
+  }
+}
+customElements.define('cb-quick-launch-icon', CbQuickLaunchIcon);
+
 class CbTaskButton extends HTMLElement {
   connectedCallback() {
     if (this._built) return;

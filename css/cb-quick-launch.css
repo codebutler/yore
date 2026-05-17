@@ -1,0 +1,89 @@
+/* Quick Launch — Win98-style pinned-app strip between the start
+   button and the task buttons. CRT aesthetic matching the rest of the
+   taskbar (no gray bevels). Owned by js/taskbar/quick-launch.js.
+   Sized to match <cb-tray-icon> so both icon strips share the same
+   visual weight inside the 28px bar. */
+
+@scope (cb-taskbar) {
+  .cb-quick-launch {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 0 6px;
+    border-right: 1px solid rgb(var(--c-accent) / 0.35);
+    overflow: hidden;
+    transition:
+      padding-left  180ms ease-out,
+      padding-right 180ms ease-out,
+      border-right-width 180ms ease-out,
+      opacity 180ms ease-out;
+  }
+  .cb-quick-launch.is-empty {
+    padding-left: 0;
+    padding-right: 0;
+    border-right-width: 0;
+    opacity: 0;
+  }
+  .cb-quick-launch.bootstrapping,
+  .cb-quick-launch.bootstrapping * {
+    transition: none !important;
+  }
+
+  cb-quick-launch-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    cursor: pointer;
+    color: rgb(var(--c-fg) / 0.85);
+    box-sizing: border-box;
+    overflow: hidden;
+    /* Width + opacity + margin animate together so neighbors slide in
+       to fill the gap when a pin is added or removed. Same vocabulary
+       as cb-tray-icon. */
+    transition: width 180ms ease-out, opacity 180ms ease-out, margin-right 180ms ease-out;
+  }
+  cb-quick-launch-icon:hover {
+    color: rgb(var(--c-accent) / 0.95);
+    background: rgb(var(--c-accent) / 0.08);
+  }
+  cb-quick-launch-icon.pressed {
+    background: rgb(var(--c-accent) / 0.18);
+  }
+  cb-quick-launch-icon.dragging { opacity: 0.4; }
+  cb-quick-launch-icon.is-broken { opacity: 0.5; }
+  /* Enter/leave: shrink to zero width + fade. Negative margin-right
+     swallows the strip's `gap` so the surrounding icons close ranks
+     smoothly instead of leaving a vestigial gap. */
+  cb-quick-launch-icon.entering,
+  cb-quick-launch-icon.leaving {
+    width: 0;
+    opacity: 0;
+    margin-right: -2px;
+  }
+
+  .cb-ql-glyph {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+  }
+  /* The .px-icon child paintGlyph stamps inside .cb-ql-glyph defaults to
+     1em (= taskbar font-size, 15px). Force 16px so the glyph fills the
+     box predictably regardless of inherited font-size. */
+  .cb-ql-glyph > .px-icon {
+    width: 16px;
+    height: 16px;
+  }
+  .cb-ql-broken {
+    width: 12px;
+    height: 12px;
+    border: 1px dashed rgb(var(--c-fg) / 0.45);
+  }
+}
+
+@media (max-width: 640px) {
+  cb-taskbar .cb-quick-launch { max-width: 84px; }
+}

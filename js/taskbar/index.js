@@ -11,6 +11,7 @@ import { initTaskButtons } from './task-buttons.js';
 import { initStartMenu } from './start-menu.js';
 import { initShowDesktop } from './show-desktop.js';
 import { initTaskbarContextMenu } from './context-menu.js';
+import { initQuickLaunch } from './quick-launch.js';
 
 export function initTaskbar() {
   const bar = document.querySelector('cb-taskbar');
@@ -20,12 +21,17 @@ export function initTaskbar() {
   // in a known order and CSS can target by tag selectors.
   while (bar.firstChild) bar.removeChild(bar.firstChild);
   const start = document.createElement('cb-start-button');
+  // Quick Launch strip — Win98-style pinned-app launchers between the
+  // start button and the task buttons. quick-launch.js owns the icons.
+  const quickLaunch = document.createElement('div');
+  quickLaunch.className = 'cb-quick-launch';
   const tasks = document.createElement('div');
   tasks.className = 'cb-tasks';
   const tray = document.createElement('cb-tray');
   const clock = document.createElement('cb-clock');
   const showDesktop = document.createElement('cb-show-desktop');
   bar.appendChild(start);
+  bar.appendChild(quickLaunch);
   bar.appendChild(tasks);
   bar.appendChild(tray);
   bar.appendChild(clock);
@@ -42,6 +48,7 @@ export function initTaskbar() {
   });
 
   initTaskButtons();
+  initQuickLaunch();
   initClock();
   initVolume();
   initStartMenu();

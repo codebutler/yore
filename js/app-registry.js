@@ -443,6 +443,27 @@ export function iconFor(id) {
   return APPS[id]?.icon ?? null;
 }
 
+// Canonical VFS .app path for a registry id (e.g. 'notes' →
+// '/Apps/Accessories/Notes.app'). Mirrors the mapping appEntry in
+// vfs/entries.js uses to populate /Apps. Returns null for shells like
+// Filer that don't surface under /Apps at all.
+const CATEGORY_PATHS = {
+  app:         '/Apps/',
+  accessory:   '/Apps/Accessories/',
+  game:        '/Apps/Games/',
+  internet:    '/Apps/Internet/',
+  multimedia:  '/Apps/Multimedia/',
+  setting:     '/System/Settings/',
+};
+export function appPath(id) {
+  const entry = APPS[id];
+  if (!entry) return null;
+  const cat = entry.category || entry.kind;
+  const base = CATEGORY_PATHS[cat];
+  if (!base) return null;   // 'shell' (Filer/PC), wallpaper, saver — not under /Apps
+  return base + entry.label + '.app';
+}
+
 // Flat list of every `creates` entry across the registry, paired with
 // the owning app id so the create-flow can stamp a creator tag onto
 // the new record. Used by the desktop "New" submenu (and Filer's

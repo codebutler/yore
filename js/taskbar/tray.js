@@ -203,7 +203,7 @@ function installTooltipManager() {
   tooltipInstalled = true;
   document.addEventListener('pointerover', (e) => {
     const t = e.target && e.target.closest
-      ? e.target.closest('cb-tray-icon[data-tooltip]')
+      ? e.target.closest('cb-tray-icon[data-tooltip], cb-quick-launch-icon[data-tooltip]')
       : null;
     if (!t) return;
     if (t === currentTooltipTarget) return;
@@ -213,7 +213,7 @@ function installTooltipManager() {
   });
   document.addEventListener('pointerout', (e) => {
     const t = e.target && e.target.closest
-      ? e.target.closest('cb-tray-icon[data-tooltip]')
+      ? e.target.closest('cb-tray-icon[data-tooltip], cb-quick-launch-icon[data-tooltip]')
       : null;
     if (!t || t !== currentTooltipTarget) return;
     // Suppress flicker when the pointer crosses between children of the

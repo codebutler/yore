@@ -20,6 +20,13 @@ import {
   toggleMaximize,
 } from '../window-actions.js';
 import { wireContextMenuKeyboard } from '../context-menu-keyboard.js';
+import { APPS, appPath } from '../app-registry.js';
+import {
+  isPinned as isQlPinned,
+  pinToQuickLaunch,
+  unpinFromQuickLaunch,
+  findPinByTarget,
+} from './quick-launch.js';
 
 let stripEl = null;
 
@@ -118,7 +125,7 @@ function closeCtx() {
   if (ctxUnregister) { ctxUnregister(); ctxUnregister = null; }
   document.getElementById('cb-taskbutton-ctx')?.remove();
 }
-function openButtonContextMenu(x, y, win) {
+async function openButtonContextMenu(x, y, win) {
   closeCtx();
   const menu = document.createElement('div');
   menu.id = 'cb-taskbutton-ctx';
@@ -129,6 +136,12 @@ function openButtonContextMenu(x, y, win) {
   const canMin = !win.hasAttribute('no-minimize');
   const canMax = !win.hasAttribute('no-maximize');
   const canClose = !win.hasAttribute('no-close');
+
+  // Pin/Unpin row — only when the window's owning app has a canonical
+  // .app path under /Apps (shell apps like PC and visual kinds skip).
+  const appId = win.getAttribute('app');
+  const pinTarget = appId ? appPath(appId) : null;
+  const pinned = pinTarget ? await isQlPinned(pinTarget) : false;
 
   function item(label, onClick, disabled) {
     const el = document.createElement('div');
@@ -159,6 +172,29 @@ function openButtonContextMenu(x, y, win) {
   menu.appendChild(restoreItem);
   menu.appendChild(minimizeItem);
   menu.appendChild(maximizeItem);
+  if (pinTarget) {
+    const sepPin = document.createElement('div');
+    sepPin.className = 'cb-context-menu-separator';
+    menu.appendChild(sepPin);
+    const pinItem = item(
+      pinned ? 'Unpin from Taskbar' : 'Pin to Taskbar',
+      async () => {
+        if (pinned) {
+          const pinPath = await findPinByTarget(pinTarget);
+          if (pinPath) unpinFromQuickLaunch(pinPath);
+        } else {
+          const entry = APPS[appId];
+          pinToQuickLaunch({
+            name: entry?.label || appId,
+            target: pinTarget,
+            icon: entry?.icon || null,
+          });
+        }
+      },
+      false,
+    );
+    menu.appendChild(pinItem);
+  }
   const sep = document.createElement('div');
   sep.className = 'cb-context-menu-separator';
   menu.appendChild(sep);

@@ -18,6 +18,12 @@ import { creatableFiles, iconForType } from './app-registry.js';
 import { createFile } from './file-creator.js';
 import { startInlineRename } from './icon-tile.js';
 import { openQuickLook } from './quick-look.js';
+import {
+  isPinned as isQlPinned,
+  pinToQuickLaunch,
+  unpinFromQuickLaunch,
+  findPinByTarget,
+} from './taskbar/quick-launch.js';
 
 const TRASH_PREFIX = '/Home/Trash/';
 function isInTrash(path) {
@@ -106,21 +112,54 @@ function newItemsFor(parentPath) {
   }));
 }
 
+// Types whose entries are launchable and worth a Quick Launch pin.
+// Plain documents/images are out of scope for v1.
+const PINNABLE_TYPES = new Set(['folder', 'alias', 'shortcut', 'app', 'game', 'wallpaper', 'saver', 'page']);
+
+// What an icon menu's "Pin" item would actually pin. For aliases we
+// pin the underlying target so pinning a desktop alias and pinning
+// the app itself end up at the same place in /Home/Quick Launch.
+function pinTargetFor(entry) {
+  if (!entry) return null;
+  if (entry.type === 'alias') return entry.target || entry.path;
+  return entry.path;
+}
+
 // onOpen: callback that opens the entry (caller supplies — usually
 // passes desktop's or Filer's openEntry).
-export function openIconMenu(x, y, entry, { onOpen } = {}) {
+export async function openIconMenu(x, y, entry, { onOpen } = {}) {
   const writable = isWritableEntry(entry);
   const inTrash  = isInTrash(entry.path);
   // Items in the trash get Restore instead of Move to Trash.
   // Aliases / manifest shortcuts have nothing to alias themselves to —
   // skip the row for them. Trash items also opt out.
   const canMakeAlias = entry.type !== 'alias' && entry.type !== 'shortcut' && !inTrash;
+
+  // Pin / Unpin row. Async-pre-compute pinned state so the label is
+  // accurate at menu-open time. Skipped for trashed items and types
+  // we don't pin in v1.
+  const pinTarget = !inTrash && PINNABLE_TYPES.has(entry.type) ? pinTargetFor(entry) : null;
+  const alreadyPinned = pinTarget ? await isQlPinned(pinTarget) : false;
+  const pinItem = pinTarget
+    ? (alreadyPinned
+        ? { label: 'Unpin from Taskbar', action: async () => {
+            const pinPath = await findPinByTarget(pinTarget);
+            if (pinPath) unpinFromQuickLaunch(pinPath);
+          }}
+        : { label: 'Pin to Taskbar', action: () => pinToQuickLaunch({
+            name: entry.label || entry.name,
+            target: pinTarget,
+            icon: entry.icon || null,
+          })})
+    : null;
+
   const items = [
     { label: 'Open',       action: () => onOpen?.(entry) },
     { label: 'Quick Look', action: () => openQuickLook(entry) },
     { separator: true },
     { label: 'Rename',         action: () => renameEntry(entry), disabled: !writable || inTrash },
     { label: 'Make Alias',     action: () => makeAlias(entry), disabled: !canMakeAlias },
+    ...(pinItem ? [pinItem] : []),
     inTrash
       ? { label: 'Restore',        action: () => vfsRestoreFromTrash(entry.path) }
       : { label: 'Move to Trash',  action: () => vfsMoveToTrash(entry.path), disabled: !writable },

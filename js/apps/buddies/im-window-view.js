@@ -3,7 +3,7 @@
 // inline text, typing indicator, and per-message formatting toolbar.
 
 import { mountApp } from '../../app-mount.js';
-import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
+import { showWindowGroup, hideWindowGroup, requestAttention } from '../../window-actions.js';
 import { loadTemplate } from '../../template-loader.js';
 import { current as currentIdentity } from '../../identity.js';
 import { getLobbyActions, sign, newMsgId } from './net.js';
@@ -287,7 +287,7 @@ export async function openFor(pubkey, { focusInput = true } = {}) {
   const screenName = record?.screenName || '(unknown)';
   const win = await mountApp({
     app: 'buddies',
-    title: 'IM with ' + screenName,
+    title: screenName,
     minimized: true,
     noMaximize: true,
     body: buildBody,
@@ -309,8 +309,15 @@ export async function openFor(pubkey, { focusInput = true } = {}) {
   };
   windows.set(pubkey, state);
   elements.avatar.title = screenName;
+  // The identicon doubles as the window/taskbar icon. Both the body avatar
+  // and the title-bar/task-button icon read the same data URL — the latter
+  // via win.dataset.iconImg, which task-buttons.js picks up.
   identiconSvg(pubkey, 44).then(svg => {
-    elements.avatarImg.src = 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+    const url = 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+    elements.avatarImg.src = url;
+  });
+  identiconSvg(pubkey, 16).then(svg => {
+    win.dataset.iconImg = 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
   });
   attachHandlers(state);
   await loadHistory(state);
@@ -357,7 +364,9 @@ export async function onIncoming({ pubkey, screenName, msgId, body, ts }) {
   if (!state) {
     state = await openFor(pubkey, { focusInput: false });
     // History (including this new message we just persisted) already
-    // loaded; no need to append.
+    // loaded; no need to append. Pulse the taskbar button so the user
+    // notices a buddy started a new conversation.
+    requestAttention(state.win);
     return;
   }
   // A real message from this buddy supersedes any active typing
@@ -369,6 +378,11 @@ export async function onIncoming({ pubkey, screenName, msgId, body, ts }) {
   state.elements.log.scrollTop = state.elements.log.scrollHeight;
   if (state.win.classList.contains('active') && !state.win.classList.contains('minimized')) {
     emitReadReceipts(state);
+  } else {
+    // Window isn't focused — pulse the taskbar button until the user
+    // brings the conversation forward. Presence-change rows don't go
+    // through this path, so status flips stay silent.
+    requestAttention(state.win);
   }
 }
 
@@ -413,7 +427,10 @@ export function startWatchingPresence() {
       const rec = peerId ? getRecord(peerId) : null;
       const next = rec ? rec.status : 'offline';
       const prev = state.lastStatus;
-      if (rec) state.screenName = rec.screenName;
+      if (rec && rec.screenName && rec.screenName !== state.screenName) {
+        state.screenName = rec.screenName;
+        renameWindow(state.win, rec.screenName);
+      }
       if (prev !== undefined && prev !== next) {
         const phrase = STATUS_PHRASE[next] || ('is now ' + next);
         appendSystemRow(state, `${state.screenName} ${phrase}.`);
@@ -421,6 +438,15 @@ export function startWatchingPresence() {
       state.lastStatus = next;
     }
   });
+}
+
+// Update the window's title attribute *and* the live title-bar text so a
+// rename propagates to both the taskbar (via window-manager's mutation
+// observer) and the visible chrome.
+function renameWindow(win, screenName) {
+  win.setAttribute('title', screenName);
+  const titleEl = win.querySelector('.cb-title');
+  if (titleEl?.firstChild) titleEl.firstChild.nodeValue = screenName.toUpperCase();
 }
 
 function appendSystemRow(state, text) {

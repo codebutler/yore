@@ -167,6 +167,7 @@ export class HybridBackend {
     this.playStartTime = 0;
     this.pausedAt = 0;
     this.vocalChannels = new Set();
+    this.userMutedChannels = new Set();
   }
 
   async init(audioCtx, destination) {
@@ -206,6 +207,7 @@ export class HybridBackend {
   // CC7 so each channel is audible on exactly one synth.
   async loadMidi(midi, midiArrayBuffer, file) {
     this.currentMidi = midi;
+    this.userMutedChannels.clear();
     if (!this.main || !this.cat) return;
     // Honour an explicit per-song override if the user has set one via
     // window.__setCatChannels; otherwise auto-detect.
@@ -234,12 +236,16 @@ export class HybridBackend {
 
   // CC7 (channel volume) acts as a per-channel gate: 127 = pass, 0 = mute.
   // Re-applied after pause/seek because some synth states reset CCs.
+  // User-muted channels force CC7=0 on both synths regardless of routing.
   _applyChannelRouting() {
     if (!this.main || !this.cat) return;
     for (let c = 0; c < 16; c++) {
+      const isMuted = this.userMutedChannels.has(c);
       const isVocal = this.vocalChannels.has(c);
-      try { this.main.synth.midiControl(c, 7, isVocal ? 0 : 127); } catch (e) {}
-      try { this.cat.synth.midiControl(c, 7, isVocal ? 127 : 0); } catch (e) {}
+      const mainVol = isMuted ? 0 : (isVocal ? 0 : 127);
+      const catVol  = isMuted ? 0 : (isVocal ? 127 : 0);
+      try { this.main.synth.midiControl(c, 7, mainVol); } catch (e) {}
+      try { this.cat.synth.midiControl(c, 7, catVol); } catch (e) {}
     }
   }
 
@@ -307,5 +313,16 @@ export class HybridBackend {
   getPositionSec() {
     if (this.playing) return Math.max(0, getAudioCtx().currentTime - this.playStartTime);
     return this.pausedAt;
+  }
+
+  setChannelMuted(channel, muted) {
+    if (channel < 0 || channel > 15) return;
+    if (muted) this.userMutedChannels.add(channel);
+    else this.userMutedChannels.delete(channel);
+    this._applyChannelRouting();
+    if (muted && this.main && this.cat) {
+      try { this.main.synth.midiAllNotesOff(channel); } catch (e) {}
+      try { this.cat.synth.midiAllNotesOff(channel); } catch (e) {}
+    }
   }
 }

@@ -59,6 +59,7 @@ export class SoundfontBackend {
     this.pausedAt = 0;
     this.trackCursors = [];
     this.tickTimerId = null;
+    this.mutedChannels = new Set();
   }
 
   async init(audioCtx, destination) {
@@ -91,6 +92,7 @@ export class SoundfontBackend {
 
   async loadMidi(midi, _midiArrayBuffer) {
     this.currentMidi = midi;
+    this.mutedChannels.clear();
     const names = new Set();
     midi.tracks.forEach(track => {
       if (track.notes.length === 0 || track.instrument.percussion) return;
@@ -129,6 +131,14 @@ export class SoundfontBackend {
     const horizon = (audioCtx.currentTime - this.startTime) + SCHEDULE_AHEAD;
     this.currentMidi.tracks.forEach((track, i) => {
       if (track.notes.length === 0) return;
+      if (typeof track.channel === 'number' && this.mutedChannels.has(track.channel)) {
+        // Advance cursor past any notes inside the schedule horizon so we
+        // don't dump a backlog the moment the channel is unmuted.
+        let cursor = this.trackCursors[i];
+        while (cursor < track.notes.length && track.notes[cursor].time <= horizon) cursor++;
+        this.trackCursors[i] = cursor;
+        return;
+      }
       const isDrum = track.instrument.percussion;
       const inst = isDrum ? null : this.instruments.get(this._trackInstrumentName(track));
       if (!isDrum && !inst) return;
@@ -189,6 +199,19 @@ export class SoundfontBackend {
       return Math.max(0, audioCtx.currentTime - this.startTime);
     }
     return this.pausedAt;
+  }
+
+  setChannelMuted(channel, muted) {
+    if (channel < 0 || channel > 15) return;
+    if (muted) {
+      this.mutedChannels.add(channel);
+      // Stop any in-flight notes for that channel. soundfont-player's API
+      // doesn't expose per-channel stops, so silence everything — the next
+      // tick re-schedules unmuted channels from their cursor positions.
+      this._silence();
+    } else {
+      this.mutedChannels.delete(channel);
+    }
   }
 
   _silence() {

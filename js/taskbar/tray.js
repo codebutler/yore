@@ -1,15 +1,17 @@
 // System tray API. Apps register icons here for ambient status / quick
 // access (Egg attention dot, Player play indicator, etc.).
 //
-//   tray.add({ id, label, icon, onClick, onContextMenu, attention })
-//   tray.update(id, { label?, icon?, attention? })
+//   tray.add({ id, label, icon, onClick, onContextMenu, attention, playing })
+//   tray.update(id, { label?, icon?, attention?, playing? })
 //   tray.remove(id)
 //
 //   id            unique key
 //   label         tooltip + aria-label
 //   icon          Pixelarticon class (e.g. 'px-bug') OR a DOM node to
 //                 use as the glyph (e.g. a small <canvas>)
-//   attention     truthy → pulsing dot overlay
+//   attention     truthy → pulsing red dot overlay
+//   playing       truthy → animated EQ-bars overlay (Player uses this
+//                 to signal background playback while windows are hidden)
 //
 // Icons render into <cb-tray> inside the taskbar. The tray container is
 // looked up at call time so apps can register before/after the taskbar
@@ -66,6 +68,8 @@ function render(id) {
   el.setAttribute('aria-label', spec.label || id);
   if (spec.attention) el.setAttribute('attention', '');
   else el.removeAttribute('attention');
+  if (spec.playing) el.setAttribute('playing', '');
+  else el.removeAttribute('playing');
 
   const glyph = el.querySelector('.cb-tray-glyph');
   if (glyph) setGlyph(glyph, spec.icon);

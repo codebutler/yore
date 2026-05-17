@@ -86,6 +86,9 @@ function openMenu(x, y) {
   });
 
   document.body.appendChild(menu);
+  // .cb-context-menu starts at opacity 0 with a transition; .open is the
+  // visible state. Without it the menu is in the DOM but invisible.
+  requestAnimationFrame(() => menu.classList.add('open'));
   activeUnregister = wireContextMenuKeyboard(menu, kbItems, closeMenu);
   log('menu mounted with', OPTIONS.length, 'items');
 

@@ -133,4 +133,15 @@ export class FluidSynthBackend {
     if (this.playing) return Math.max(0, getAudioCtx().currentTime - this.playStartTime);
     return this.pausedAt;
   }
+
+  // Per-channel mute via CC7 (channel volume). Best-effort: a song that
+  // explicitly emits CC7 events can override this, but most don't.
+  // Sending allNotesOff alongside silences anything currently sustaining.
+  setChannelMuted(channel, muted) {
+    if (!this.synth || channel < 0 || channel > 15) return;
+    try { this.synth.midiControl(channel, 7, muted ? 0 : 127); } catch (e) {}
+    if (muted) {
+      try { this.synth.midiAllNotesOff(channel); } catch (e) {}
+    }
+  }
 }

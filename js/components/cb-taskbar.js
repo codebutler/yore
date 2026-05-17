@@ -90,6 +90,14 @@ class CbTrayIcon extends HTMLElement {
     const dot = document.createElement('span');
     dot.className = 'cb-tray-dot';
     this.appendChild(dot);
+    // Optional Winamp-style EQ bars overlay (bottom-right corner), shown
+    // while [playing]. Three independently-animated vertical bars.
+    const eq = document.createElement('span');
+    eq.className = 'cb-tray-eq';
+    eq.appendChild(document.createElement('i'));
+    eq.appendChild(document.createElement('i'));
+    eq.appendChild(document.createElement('i'));
+    this.appendChild(eq);
   }
 }
 customElements.define('cb-tray-icon', CbTrayIcon);

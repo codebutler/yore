@@ -10,7 +10,6 @@ import {
   ensureAudio, getAudioCtx, getMasterGain, getAnalyserFFT, getAnalyserWave,
   getMasterVolume, setMasterVolume, isMuted, setMuted,
 } from '../../audio.js';
-import { activateWindow } from '../../windows.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { createBackend } from './backend.js';
 import { isTextInput } from '../../keyboard.js';
@@ -19,7 +18,7 @@ import * as timeline from './timeline.js';
 import { storage } from '../../app-state.js';
 import { loadTemplate } from '../../template-loader.js';
 import { list as vfsList } from '../../vfs/index.js';
-import { add as addTray, remove as removeTray } from '../../taskbar/tray.js';
+import { add as addTray, remove as removeTray, update as updateTray } from '../../taskbar/tray.js';
 import { openContextMenu } from '../../context-menu.js';
 import { launchApp, quitApp } from '../../app-registry.js';
 
@@ -233,10 +232,71 @@ function ensureTrayIcon() {
     label: 'Player',
     icon: 'px-music-hn',
     onClick: () => launchApp('player'),
-    onContextMenu: (e) => openContextMenu(e.clientX, e.clientY, [
-      { label: 'Quit', action: () => quitApp('player') },
-    ]),
+    onContextMenu: (e) => openContextMenu(e.clientX, e.clientY, buildTrayMenu()),
   });
+}
+
+function buildTrayMenu() {
+  const hasTrack = !!player.currentItem;
+  const items = [];
+  if (hasTrack) {
+    items.push({ header: player.currentItem.title });
+  } else {
+    items.push({ header: 'NO TRACK LOADED' });
+  }
+  if (player.playing) {
+    items.push({ label: 'Pause', icon: 'px-pause-solid', action: () => playerPause() });
+  } else {
+    items.push({ label: 'Play', icon: 'px-play-solid', action: () => playerPlay(), disabled: !player.midi });
+  }
+  items.push({ label: 'Stop', icon: 'px-stop', action: () => playerStop(), disabled: !player.midi });
+  items.push({ separator: true });
+  items.push({ label: 'Previous', icon: 'px-prev', action: () => playerPrev() });
+  items.push({ label: 'Next', icon: 'px-next', action: () => playerNext() });
+  items.push({ separator: true });
+  items.push({ label: 'Show Player', action: () => launchApp('player'), disabled: isVisible() });
+  items.push({ label: 'Quit', action: () => quitApp('player') });
+  return items;
+}
+
+// "Playing AND windows hidden" → animated EQ bars on the tray icon.
+// Cheap to call on every progress tick; we no-op when the boolean
+// hasn't changed so the DOM update only fires on transitions.
+let lastTrayPlaying = null;
+function refreshTrayPlayingState() {
+  const shouldShow = !!(player.playing && !isVisible());
+  if (shouldShow === lastTrayPlaying) return;
+  lastTrayPlaying = shouldShow;
+  updateTray('player', { playing: shouldShow });
+}
+
+// Real spectrum-driven EQ: sample 3 log-spaced bands from the FFT
+// analyser each frame, instant-attack + exponential release, and write
+// to CSS custom properties the tray bars read via transform: scaleY().
+// Skipped when the bars aren't visible to avoid pointless DOM writes.
+const trayEqDecay = [0, 0, 0];
+let trayEqBuf = null;
+function updateTrayEqBars() {
+  if (!lastTrayPlaying) return;
+  const analyser = getAnalyserFFT();
+  if (!analyser) return;
+  const el = document.querySelector('cb-tray-icon[data-id="player"]');
+  if (!el) return;
+  if (!trayEqBuf || trayEqBuf.length !== analyser.frequencyBinCount) {
+    trayEqBuf = new Uint8Array(analyser.frequencyBinCount);
+  }
+  analyser.getByteFrequencyData(trayEqBuf);
+  // Skip bin 0 (DC). Bands are rough lows / mids / highs at fftSize=128.
+  const peak = (lo, hi) => {
+    let m = 0;
+    for (let i = lo; i <= hi && i < trayEqBuf.length; i++) if (trayEqBuf[i] > m) m = trayEqBuf[i];
+    return m / 255;
+  };
+  const bands = [peak(1, 4), peak(5, 15), peak(16, 40)];
+  for (let i = 0; i < 3; i++) {
+    trayEqDecay[i] = Math.max(bands[i], trayEqDecay[i] * 0.86);
+    el.style.setProperty('--eq-' + (i + 1), trayEqDecay[i].toFixed(3));
+  }
 }
 
 // Eager-boot hook: build the windows (startClosed → no task buttons)
@@ -250,11 +310,13 @@ export async function show() {
   await ensureMounted();
   ensureTrayIcon();
   showWindowGroup(playerLead());
+  refreshTrayPlayingState();
 }
 
 export function hide() {
   const lead = playerLead();
   if (lead) hideWindowGroup(lead);
+  refreshTrayPlayingState();
 }
 
 // Full teardown — called via the tray Quit menu or by the registry's
@@ -273,13 +335,10 @@ export function quit() {
 }
 
 export async function openPlayer(item) {
-  const playerWin = playerLead();
-  if (playerWin && playerWin.classList.contains('minimized')) {
-    showWindowGroup(playerWin);
-  } else if (playerWin) {
-    activateWindow(playerWin);
-  }
-
+  // Intentionally does NOT show/activate the window. Tray-menu Next/Prev
+  // and the rAF auto-advance both go through here, and surfacing the
+  // window from background-playback would be jarring. The explicit
+  // "bring it forward" paths (show(), openFile()) handle that themselves.
   if (player.currentItem && player.currentItem.file === item.file) return;
 
   playerStop();
@@ -303,7 +362,10 @@ export async function openPlayer(item) {
     // Draw the per-track activity strip — once per load. Subsequent rAF
     // ticks just blit the cached note layer + redraw the playhead.
     const tlCanvas = document.getElementById('player-timeline');
-    if (tlCanvas) timeline.redraw(tlCanvas, player.midi);
+    if (tlCanvas) {
+      timeline.resetMutes(tlCanvas);
+      timeline.redraw(tlCanvas, player.midi);
+    }
     // Many MIDIs have several seconds of CC/program-change setup before any
     // audible note. Find the earliest note across tracks and auto-skip to a
     // quarter-second before it on first play.
@@ -332,7 +394,7 @@ export async function playerPlay() {
   if (audioCtx.state === 'suspended') await audioCtx.resume();
 
   const originalTitle = document.getElementById('player-now-playing').textContent;
-  if (!backendInitPromise || !backend.isReady(player.midi)) {
+  if (!backendInitPromise || !backend || !backend.isReady(player.midi)) {
     setNowPlaying('Loading…');
   }
   try {
@@ -355,6 +417,7 @@ export async function playerPlay() {
   setDisplayState('playing');
   startVizLoop();
   startProgressLoop();
+  refreshTrayPlayingState();
 }
 
 export function playerPause() {
@@ -366,6 +429,7 @@ export function playerPause() {
   setDisplayState('paused');
   stopProgressLoop();
   pauseVizLoop();
+  refreshTrayPlayingState();
 }
 
 export function playerStop() {
@@ -378,6 +442,7 @@ export function playerStop() {
   setDisplayState('stopped');
   stopProgressLoop();
   stopVizLoop();
+  refreshTrayPlayingState();
 }
 
 function currentIndex() {
@@ -599,6 +664,8 @@ function startProgressLoop() {
     }
     const tlCanvas = document.getElementById('player-timeline');
     if (tlCanvas) timeline.drawFrame(tlCanvas, cur);
+    refreshTrayPlayingState();
+    updateTrayEqBars();
     progressRafId = requestAnimationFrame(tick);
   };
   progressRafId = requestAnimationFrame(tick);
@@ -839,7 +906,7 @@ export async function mountPlayerWindows() {
     }),
     mountApp({
       title: 'Timeline', minId: 'dock-timeline', minimized: true, startClosed: true,
-      noMaximize: true, group: 'player',
+      resizeY: true, noMaximize: true, group: 'player',
       body: () => loadTemplate('templates/player.html', 'tpl-player-timeline'),
     }),
   ]);
@@ -857,6 +924,26 @@ export function initMusicPlayer() {
     viz.style.cursor = 'pointer';
     viz.title = 'Toggle visualization';
     viz.addEventListener('click', playerToggleViz);
+  }
+  const tl = document.getElementById('player-timeline');
+  if (tl) {
+    tl.style.cursor = 'pointer';
+    tl.addEventListener('click', (e) => {
+      if (!player.midi) return;
+      const r = tl.getBoundingClientRect();
+      const hit = timeline.hitTest(tl, player.midi, e.clientX - r.left, e.clientY - r.top);
+      if (!hit) return;
+      if (hit.kind === 'seek') {
+        seekTo(hit.sec);
+      } else if (hit.kind === 'toggle') {
+        const nowMuted = !hit.muted;
+        timeline.setTrackMuted(tl, hit.trackIndex, nowMuted);
+        timeline.drawFrame(tl, backend && player.midi ? backend.getPositionSec() : 0);
+        if (backend && backend.setChannelMuted && hit.channel >= 0) {
+          try { backend.setChannelMuted(hit.channel, nowMuted); } catch (err) { /* best-effort */ }
+        }
+      }
+    });
   }
   const progress = document.getElementById('player-progress');
   if (progress) {

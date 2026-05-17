@@ -8,6 +8,7 @@ import { loadTemplate } from '../../template-loader.js';
 import { current as currentIdentity, setPref } from '../../identity.js';
 import { getRoster, getStatus, setStatus, getRecord, TOPIC_PRESENCE_CHANGED } from './presence.js';
 import { on as busOn } from '../../bus.js';
+import { activityProp } from '../../activity.js';
 import { identiconImg, identiconSvg } from './identicon.js';
 import { allBuddies, getBuddy, setBuddy, removeBuddy } from './storage.js';
 import { CURATED_ROOMS } from './curated-rooms.js';
@@ -25,6 +26,7 @@ let onOpenPrefs = null;
 let onOpenGetInfo = null;
 let onWarn = null;
 let unsubPresence = null;
+let unsubActivity = null;
 
 const STATUS_COLOR = { available: 'green', away: 'yellow', idle: 'yellow', invisible: 'gray', offline: 'gray' };
 const STATUS_LABEL = { available: 'Available', away: 'Away', idle: 'Idle', invisible: 'Invisible', offline: 'Offline' };
@@ -35,6 +37,7 @@ function captureElements() {
     selfIcon:  win.querySelector('.cb-talk-self-icon'),
     selfName:  win.querySelector('.cb-talk-self-name'),
     selfStat:  win.querySelector('.cb-talk-self-status'),
+    selfShare: win.querySelector('.cb-talk-self-sharing'),
     onlineGroup: win.querySelector('[data-group="online"]'),
     onlineList: win.querySelector('[data-group="online"] .cb-talk-group-list'),
     onlineCount: win.querySelector('[data-group="online"] .cb-talk-group-count'),
@@ -224,6 +227,44 @@ async function blockBuddy(target) {
   render();
 }
 
+// Self-row "Sharing:" line. Mirrors what presence actually broadcasts to
+// other peers (gated on the shareActivity pref) so it's visible to the
+// user that this is being sent out, not just a local "now playing" badge.
+function renderSelfSharing(id) {
+  const slot = elements.selfShare;
+  if (!slot) return;
+  slot.replaceChildren();
+  const shareActivity = id?.prefs?.shareActivity !== false;
+  const { music, game } = activityProp.get();
+  const musicTitle = shareActivity && music?.title ? music.title : '';
+  const gameLabel  = shareActivity && game?.label  ? game.label  : '';
+  if (!musicTitle && !gameLabel) {
+    slot.hidden = true;
+    slot.title = '';
+    return;
+  }
+  slot.hidden = false;
+  slot.title = 'Visible to other Buddies';
+  if (musicTitle) {
+    const item = document.createElement('span');
+    item.className = 'cb-talk-buddy-activity';
+    const ic = document.createElement('span');
+    ic.className = 'px-icon px-music';
+    item.appendChild(ic);
+    item.appendChild(document.createTextNode(' ' + musicTitle));
+    slot.appendChild(item);
+  }
+  if (gameLabel) {
+    const item = document.createElement('span');
+    item.className = 'cb-talk-buddy-activity';
+    const ic = document.createElement('span');
+    ic.className = 'px-icon px-gamepad';
+    item.appendChild(ic);
+    item.appendChild(document.createTextNode(' ' + gameLabel));
+    slot.appendChild(item);
+  }
+}
+
 export async function render() {
   if (!elements) return;
   const id = currentIdentity();
@@ -234,6 +275,8 @@ export async function render() {
       elements.selfIcon.src = 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
     });
   }
+
+  renderSelfSharing(id);
 
   const roster = getRoster();
   const myPubkey = id?.signingPubkey;
@@ -334,6 +377,10 @@ export async function mount() {
     }
   });
   unsubPresence = busOn(TOPIC_PRESENCE_CHANGED, render);
+  // Activity is a separate bus from presence — presence rebroadcasts on
+  // activity change but doesn't fire TOPIC_PRESENCE_CHANGED, so the self
+  // sharing row needs its own subscription to stay live.
+  unsubActivity = activityProp.on(render);
   return win;
 }
 

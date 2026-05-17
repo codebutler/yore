@@ -9,6 +9,7 @@
     flex-direction: column;
     background: var(--bg-window);
     color: rgb(var(--c-fg));
+    font-family: 'VT323', monospace;
   }
 
   .mail-toolbar, .mail-compose-actions {
@@ -38,7 +39,7 @@
   .mail-btn:disabled { opacity: 0.4; cursor: default; }
   .mail-spacer { flex: 1 1 auto; }
   .mail-id {
-    font-family: var(--ff-mono, ui-monospace, monospace);
+    font-family: 'VT323', monospace;
     font-size: 11px;
     opacity: 0.7;
   }
@@ -166,7 +167,7 @@
   }
   .mail-preview-body {
     white-space: pre-wrap;
-    font-family: var(--ff-mono, ui-monospace, monospace);
+    font-family: 'VT323', monospace;
     font-size: 13px;
     line-height: 1.45;
     word-wrap: break-word;
@@ -220,7 +221,7 @@
     background: var(--bg-window);
     color: rgb(var(--c-fg));
     padding: 8px 10px;
-    font-family: var(--ff-mono, ui-monospace, monospace);
+    font-family: 'VT323', monospace;
     font-size: 13px;
     line-height: 1.45;
     resize: none;

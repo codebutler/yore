@@ -10,7 +10,7 @@ import {
   ensureAudio, getAudioCtx, getMasterGain, getAnalyserFFT, getAnalyserWave,
   getMasterVolume, setMasterVolume, isMuted, setMuted,
 } from '../../audio.js';
-import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
+import { showWindowGroup, hideWindowGroup, hideSingleWindow, showSingleWindow, onBeforeClose } from '../../window-actions.js';
 import { createBackend } from './backend.js';
 import { isTextInput } from '../../keyboard.js';
 import { mountApp } from '../../app-mount.js';
@@ -230,7 +230,7 @@ function ensureTrayIcon() {
   addTray({
     id: 'player',
     label: 'Player',
-    icon: 'px-music-hn',
+    icon: 'px-music',
     onClick: () => launchApp('player'),
     onContextMenu: (e) => openContextMenu(e.clientX, e.clientY, buildTrayMenu()),
   });
@@ -496,6 +496,38 @@ export function cycleRepeat() {
   player.repeatMode = order[(idx + 1) % order.length];
   storage.set('cb-repeat', player.repeatMode);
   updateModeButtons();
+}
+
+// Panel toggles in the main Player controls (Winamp's EQ/PL pattern):
+// each button shows/hides one of the cluster subordinates and lights up
+// while that panel is open. Title strings match the mountApp manifests.
+const PANEL_TOGGLES = [
+  { btnId: 'player-toggle-viz',      title: 'Viz' },
+  { btnId: 'player-toggle-playlist', title: 'Playlist' },
+  { btnId: 'player-toggle-timeline', title: 'Timeline' },
+];
+
+function panelWin(title) {
+  return document.querySelector(`cb-window[title="${title}"][group="player"]`);
+}
+
+function togglePanel(title) {
+  const win = panelWin(title);
+  if (!win) return;
+  const isHidden = win.classList.contains('minimized') || win.dataset.closed;
+  if (isHidden) showSingleWindow(win);
+  else hideSingleWindow(win);
+  refreshPanelToggleButtons();
+}
+
+function refreshPanelToggleButtons() {
+  for (const { btnId, title } of PANEL_TOGGLES) {
+    const btn = document.getElementById(btnId);
+    const win = panelWin(title);
+    if (!btn || !win) continue;
+    const isOpen = !win.classList.contains('minimized') && !win.dataset.closed;
+    btn.classList.toggle('is-active', isOpen);
+  }
 }
 
 function updateModeButtons() {
@@ -1006,6 +1038,10 @@ export function initMusicPlayer() {
   if (shuffle) shuffle.addEventListener('click', toggleShuffle);
   const repeat = document.getElementById('player-repeat');
   if (repeat) repeat.addEventListener('click', cycleRepeat);
+  for (const { btnId, title } of PANEL_TOGGLES) {
+    const btn = document.getElementById(btnId);
+    if (btn) btn.addEventListener('click', () => togglePanel(title));
+  }
   const mute = document.getElementById('player-mute');
   if (mute) mute.addEventListener('click', toggleMute);
   const vol = document.getElementById('player-vol');
@@ -1018,6 +1054,15 @@ export function initMusicPlayer() {
   }
 
   updateModeButtons();
+  refreshPanelToggleButtons();
+  // Subordinate panels can be closed via their own × — refresh the
+  // panel-toggle buttons so they reflect the new visibility. queueMicrotask
+  // defers until after closeWindow's hideSingleWindow has run.
+  onBeforeClose((closedWin) => {
+    if (closedWin && closedWin.getAttribute('group') === 'player') {
+      queueMicrotask(refreshPanelToggleButtons);
+    }
+  });
   syncVolumeUI();
   setDisplayState('stopped');
   // Player shortcuts are scoped to the player window via setKeyHandler:

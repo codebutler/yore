@@ -240,6 +240,9 @@
   align-items: center;
   flex-wrap: wrap;
 }
+/* Secondary control row (panel toggles + shuffle/repeat/settings).
+   Visually subordinate to the transport row — slightly smaller gap. */
+.player-controls--secondary { gap: 3px; }
 .player-spacer { flex: 1 1 12px; min-width: 12px; }
 
 .player-btn {
@@ -276,18 +279,31 @@
   border-color: rgb(var(--c-accent) / 0.7);
 }
 
-/* Volume slider row: tiny "VOL" toggles mute, slider takes the rest. */
-.player-volume-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.player-volume-row .player-mini-btn { min-width: 36px; text-align: center; }
-.player-volume-row .player-mini-btn.is-active {
+/* Volume slider is now inline with the transport row — no longer its own
+   dedicated row. Mute toggle sits left of the slider, slider is sized to
+   a fixed compact width so it doesn't dominate the row. */
+.player-mute-btn.is-active {
   opacity: 1;
   background: rgb(var(--c-accent) / 0.25);
   border-color: rgb(var(--c-accent) / 0.7);
   color: rgb(var(--c-fg) / 0.95);
+}
+.player-slider--compact { flex: 0 1 90px; min-width: 60px; }
+
+/* Player cluster: subordinate panels (Viz/Playlist/Timeline) get their
+   own close button so the user can dismiss panels individually. The
+   global cb-window rule hides chrome on non-lead group members; this
+   re-enables ONLY the close. Minimize/maximize stay hidden — the
+   cluster minimizes as a unit. Size matches the cb-collapse on the
+   small subordinate titlebar (8×8). */
+cb-window[group="player"]:not([group-lead]) cb-close {
+  display: block;
+  width: 8px;
+  height: 8px;
+}
+cb-window[group="player"]:not([group-lead]) cb-close::before,
+cb-window[group="player"]:not([group-lead]) cb-close::after {
+  width: 8px;
 }
 
 .player-slider {

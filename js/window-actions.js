@@ -161,14 +161,18 @@ function animateFromTarget(win, targetRect, opts = {}) {
 export function showWindowGroup(lead) {
   const members = clusterMembers(lead);
   for (const m of members) {
+    // Subordinate panels the user explicitly closed (via their own X)
+    // stay hidden when the cluster is re-shown — toggling them back is
+    // a deliberate action via the lead window's panel-toggle controls.
+    if (m.dataset.userClosed) continue;
     if (m._hideTimer) { clearTimeout(m._hideTimer); m._hideTimer = null; }
     delete m.dataset.closed;
     m.classList.remove('visible');
     m.classList.remove('minimized');
   }
   // Force reflow so the upcoming .visible add re-triggers the transition.
-  members.forEach((m) => void m.offsetWidth);
-  for (const m of members) m.classList.add('visible');
+  members.forEach((m) => { if (!m.dataset.userClosed) void m.offsetWidth; });
+  for (const m of members) { if (!m.dataset.userClosed) m.classList.add('visible'); }
   bringToFront(lead);
 }
 
@@ -264,15 +268,53 @@ export function closeWindow(winOrChild) {
     ? winOrChild
     : winOrChild.closest('cb-window');
   if (!win || win.dataset.animating) return;
+  // Closing a non-lead group member dismisses just THAT panel (e.g.
+  // hiding the Player's Timeline without tearing down the whole cluster).
+  // The data-user-closed flag survives subsequent cluster minimize /
+  // restore cycles so the panel stays hidden until explicitly reopened.
+  const isSubordinate = win.hasAttribute('group') && !win.hasAttribute('group-lead');
   const finish = () => {
     fire(beforeCloseHooks, win);
-    hideWindowGroup(win, { skipDirtyCheck: true });
+    if (isSubordinate) hideSingleWindow(win);
+    else hideWindowGroup(win, { skipDirtyCheck: true });
   };
   if (clusterHasDirty(win)) {
     confirmDiscardChanges(win).then((ok) => { if (ok) finish(); });
     return;
   }
   finish();
+}
+
+// Hide a single window without touching the rest of its cluster. Sets
+// `data-user-closed` so re-show paths (showWindowGroup, restoreWindow)
+// know to skip it.
+export function hideSingleWindow(win) {
+  if (!win) return;
+  win.dataset.userClosed = '1';
+  win.dataset.closed = '1';
+  if (win._hideTimer) { clearTimeout(win._hideTimer); win._hideTimer = null; }
+  win.classList.remove('visible');
+  win.classList.remove('active');
+  removeFromActiveStack(win);
+  notifyWindowDeactivated(win);
+  win._hideTimer = setTimeout(() => {
+    win.classList.add('minimized');
+    win._hideTimer = null;
+  }, FADE_MS);
+}
+
+// Reverse of hideSingleWindow: bring a single member back to visible
+// without disturbing the rest of the cluster.
+export function showSingleWindow(win) {
+  if (!win) return;
+  if (win._hideTimer) { clearTimeout(win._hideTimer); win._hideTimer = null; }
+  delete win.dataset.userClosed;
+  delete win.dataset.closed;
+  win.classList.remove('visible');
+  win.classList.remove('minimized');
+  void win.offsetWidth;
+  win.classList.add('visible');
+  bringToFront(win);
 }
 
 // Minimize: fires onBeforeMinimize, FLIP morphs the cluster into the
@@ -304,8 +346,15 @@ export function minimizeWindow(winOrChild) {
     ? [...document.querySelectorAll(`cb-window[group="${group}"]`)]
     : [win];
 
-  let pending = cluster.length;
-  for (const member of cluster) {
+  // Skip subordinate panels the user already individually closed —
+  // they're already display:none, so animating them is wasted work.
+  const animMembers = cluster.filter((m) => !m.dataset.userClosed);
+  let pending = animMembers.length || 1;
+  if (!animMembers.length) {
+    button.removeAttribute('morphing');
+    focusPrevious();
+  }
+  for (const member of animMembers) {
     animateToTarget(member, targetRect, {
       onComplete: () => {
         if (--pending === 0) {
@@ -336,6 +385,7 @@ export function restoreWindow(winOrId) {
     : [win];
 
   for (const m of cluster) {
+    if (m.dataset.userClosed) continue;     // stay hidden across restore
     m.dataset.animating = '1';
     delete m.dataset.closed;
     m.classList.remove('minimized');
@@ -351,8 +401,10 @@ export function restoreWindow(winOrId) {
   const targetRect = button.getBoundingClientRect();
   button.setAttribute('morphing', '');
 
-  let pending = cluster.length;
-  for (const member of cluster) {
+  const animMembers = cluster.filter((m) => !m.dataset.userClosed);
+  let pending = animMembers.length || 1;
+  if (!animMembers.length) button.removeAttribute('morphing');
+  for (const member of animMembers) {
     animateFromTarget(member, targetRect, {
       onComplete: () => {
         if (--pending === 0) button.removeAttribute('morphing');

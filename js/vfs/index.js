@@ -20,6 +20,13 @@ import { appsByCategory } from '../app-registry.js';
 import { userFS } from './user-fs.js';
 import { appEntry, wpEntry, saverEntry, musicEntry, pageEntry, shortcutEntry } from './entries.js';
 
+// Synthesize a stable id for listing-mount entries that aren't backed
+// by IDB. These ids don't persist anywhere — they're computed once per
+// listing call so apps that expect every entry to have an `id` can
+// trust the field exists, while still routing id-keyed ops only to
+// backend-served entries (via the 'listing:' prefix guard).
+function listingId(path) { return 'listing:' + path; }
+
 // ── Music manifest (loaded once, cached) ─────────────────────────────
 
 let musicPromise = null;
@@ -127,9 +134,9 @@ export function subscribe(prefix, fn) {
 }
 
 // Notify subscribers of a change. `extra` (optional) is merged into the
-// event payload so callers can distinguish kinds — currently used by
-// move() to emit { kind: 'move', from, to } so editor apps can follow
-// a file when it's renamed underneath them.
+// event payload so callers can distinguish kinds. Modern subscribers
+// look at `id` (the inode) for rename-tolerant tracking; `kind: 'move'`
+// events carry both fromId/toId (same inode) for legacy bandaid code.
 function notifyChange(path, extra) {
   for (const s of subscribers) {
     if (path.startsWith(s.prefix)) {
@@ -228,7 +235,10 @@ function erofs(op, path) {
   throw new Error('EROFS: cannot ' + op + ' ' + path + ' (read-only mount)');
 }
 
-// Re-shape userFS sub-path records into full-path VFS entries.
+// Re-shape userFS sub-path records into full-path VFS entries. Backend
+// records already carry their persistent `id`; listing-mount entries
+// get a synthesized id stamped onto them in their respective mount
+// list fns. The dispatcher never invents ids.
 function reshape(backend, records) {
   if (!Array.isArray(records)) return records;
   return records.map((r) => ({
@@ -236,6 +246,10 @@ function reshape(backend, records) {
     path: backend.path + (r.path === '/' ? '' : r.path),
     parent: r.parent != null ? backend.path + (r.parent === '/' ? '' : r.parent) : undefined,
   }));
+}
+
+function withListingId(e) {
+  return e && !e.id ? { ...e, id: listingId(e.path) } : e;
 }
 
 function subPathFor(backend, path) {
@@ -264,14 +278,14 @@ export async function list(path) {
   }
   // If nothing matched, treat path as an intermediate folder synthesized
   // from sub-mount prefixes.
-  if (!backend && !listing) return derivedFolders(path);
-  return mergeDerived(path, items);
+  if (!backend && !listing) return derivedFolders(path).map(withListingId);
+  return mergeDerived(path, items).map(withListingId);
 }
 
 export async function stat(path) {
   path = normalize(path);
   if (path === '/') {
-    return { type: 'folder', name: '', path: '/' };
+    return { id: listingId('/'), type: 'folder', name: '', path: '/' };
   }
   // Backend first; fall through to listing-mount overlays when the
   // backend doesn't know about this path (e.g. /Home/Documents/Work
@@ -286,24 +300,25 @@ export async function stat(path) {
   // Exact listing mount?
   const listing = listingFor(path);
   if (listing) {
-    return {
+    return withListingId({
       type: 'folder', name: basename(path), path,
       ...(FOLDER_ICONS[path] ? { icon: FOLDER_ICONS[path] } : {}),
-    };
+    });
   }
   // A child of a listing mount?
   const parent = dirname(path);
   const parentListing = listingFor(parent);
   if (parentListing) {
     const items = await parentListing.list();
-    return items.find((e) => e.name === basename(path)) || null;
+    const hit = items.find((e) => e.name === basename(path));
+    return hit ? withListingId(hit) : null;
   }
   // An intermediate folder synthesized from mounts beneath it?
   if (mountsUnder(path).length > 0) {
-    return {
+    return withListingId({
       type: 'folder', name: basename(path), path,
       ...(FOLDER_ICONS[path] ? { icon: FOLDER_ICONS[path] } : {}),
-    };
+    });
   }
   return null;
 }
@@ -330,8 +345,9 @@ export async function write(path, record) {
   if (!backend) erofs('write', path);
   const sub = subPathFor(backend, path);
   const result = await backend.fs.write(sub, record);
-  notifyChange(path);
-  return reshape(backend, [result])[0];
+  const entry = reshape(backend, [result])[0];
+  notifyChange(path, { id: entry.id });
+  return entry;
 }
 
 export async function mkdir(path) {
@@ -340,8 +356,9 @@ export async function mkdir(path) {
   if (!backend) erofs('mkdir', path);
   const sub = subPathFor(backend, path);
   const result = await backend.fs.mkdir(sub);
-  notifyChange(path);
-  return reshape(backend, [result])[0];
+  const entry = reshape(backend, [result])[0];
+  notifyChange(path, { id: entry.id });
+  return entry;
 }
 
 export async function patch(path, partial) {
@@ -350,8 +367,9 @@ export async function patch(path, partial) {
   if (!backend) erofs('patch', path);
   const sub = subPathFor(backend, path);
   const result = await backend.fs.patch(sub, partial);
-  notifyChange(path);
-  return reshape(backend, [result])[0];
+  const entry = reshape(backend, [result])[0];
+  notifyChange(path, { id: entry.id });
+  return entry;
 }
 
 export async function rename(srcPath, dstPath) {
@@ -374,12 +392,17 @@ export async function move(srcPath, dstPath) {
   const srcSub = subPathFor(srcBackend, srcPath);
   const dstSub = subPathFor(dstBackend, dstPath);
   const result = await srcBackend.fs.move(srcSub, dstSub);
-  // Enriched move event so editor apps can follow a file they're
-  // holding open — see Notes / Filer / Properties subscribers.
-  const moveEvt = { kind: 'move', from: srcPath, to: dstPath };
+  const entry = reshape(dstBackend, [result])[0];
+  // Enriched move event so editor apps can follow the file. id is the
+  // *same* inode on both sides (the whole point of the inode model);
+  // fromId/toId are aliases for legacy bandaid handlers.
+  const moveEvt = {
+    kind: 'move', from: srcPath, to: dstPath,
+    id: entry.id, fromId: entry.id, toId: entry.id,
+  };
   notifyChange(srcPath, moveEvt);
   notifyChange(dstPath, moveEvt);
-  return reshape(dstBackend, [result])[0];
+  return entry;
 }
 
 export async function remove(path) {
@@ -387,8 +410,109 @@ export async function remove(path) {
   const backend = backendFor(path);
   if (!backend) erofs('remove', path);
   const sub = subPathFor(backend, path);
+  // Capture id before delete so subscribers can identify the gone record.
+  const rec = await backend.fs.stat(sub);
+  const id = rec?.id;
   await backend.fs.remove(sub);
-  notifyChange(path);
+  notifyChange(path, { kind: 'remove', id });
+}
+
+// ── Id-keyed facade ──────────────────────────────────────────────────
+// Routes id-keyed ops to the right backend. Today only one backend
+// exists (userFS, mounted at /Home), so we forward straight there.
+// `listing:`-prefixed ids belong to read-only listing mounts and are
+// not valid for write operations — those throw EROFS-equivalent.
+//
+// pathFor(id) returns the current full path (mount prefix + sub-path)
+// for an id, or null if the id is gone.
+
+function isListingId(id) { return typeof id === 'string' && id.startsWith('listing:'); }
+
+// userFS is the only backend mount right now. If more land, find the
+// owning backend by walking MOUNTS until a backend.fs claims the id.
+function backendForId(id) {
+  if (isListingId(id)) return null;
+  return MOUNTS.find((m) => m.fs)?.fs ? MOUNTS.find((m) => m.fs) : null;
+}
+
+export async function statById(id) {
+  if (isListingId(id)) {
+    const path = id.slice('listing:'.length);
+    return stat(path);
+  }
+  const backend = backendForId(id);
+  if (!backend) return null;
+  const rec = await backend.fs.statById(id);
+  return rec ? reshape(backend, [rec])[0] : null;
+}
+
+export async function readById(id) {
+  const r = await statById(id);
+  if (!r) throw new Error('ENOENT: id ' + id);
+  return r;
+}
+
+export async function writeById(id, record) {
+  if (isListingId(id)) erofs('writeById', id);
+  const backend = backendForId(id);
+  if (!backend) throw new Error('ENOENT: id ' + id);
+  const result = await backend.fs.writeById(id, record);
+  const entry = reshape(backend, [result])[0];
+  notifyChange(entry.path, { id });
+  return entry;
+}
+
+export async function patchById(id, partial) {
+  if (isListingId(id)) erofs('patchById', id);
+  const backend = backendForId(id);
+  if (!backend) throw new Error('ENOENT: id ' + id);
+  const result = await backend.fs.patchById(id, partial);
+  const entry = reshape(backend, [result])[0];
+  notifyChange(entry.path, { id });
+  return entry;
+}
+
+export async function removeById(id) {
+  if (isListingId(id)) erofs('removeById', id);
+  const backend = backendForId(id);
+  if (!backend) return;
+  // Capture path before delete so subscribers know what's gone.
+  const rec = await backend.fs.statById(id);
+  if (!rec) return;
+  const path = backend.path + (rec.path === '/' ? '' : rec.path);
+  await backend.fs.removeById(id);
+  notifyChange(path, { kind: 'remove', id });
+}
+
+// Rename or move within the same backend by id. `name` (and optionally
+// `parentId`) override the existing values. Id stays the same.
+export async function renameById(id, { name, parentId } = {}) {
+  if (isListingId(id)) erofs('renameById', id);
+  const backend = backendForId(id);
+  if (!backend) throw new Error('ENOENT: id ' + id);
+  const before = await backend.fs.statById(id);
+  if (!before) throw new Error('ENOENT: id ' + id);
+  const beforePath = backend.path + (before.path === '/' ? '' : before.path);
+  const after = await backend.fs.renameById(id, { name, parentId });
+  const entry = reshape(backend, [after])[0];
+  const moveEvt = {
+    kind: 'move', from: beforePath, to: entry.path,
+    id, fromId: id, toId: id,
+  };
+  notifyChange(beforePath, moveEvt);
+  notifyChange(entry.path, moveEvt);
+  return entry;
+}
+
+// Path lookup for a held id. Returns the full path (with mount prefix)
+// or null if the id is gone.
+export async function pathFor(id) {
+  if (isListingId(id)) return id.slice('listing:'.length);
+  const backend = backendForId(id);
+  if (!backend) return null;
+  const sub = await backend.fs.pathFor(id);
+  if (sub == null) return null;
+  return backend.path + (sub === '/' ? '' : sub);
 }
 
 // ── Aliases ──────────────────────────────────────────────────────────
@@ -447,11 +571,13 @@ export async function moveToTrash(path) {
       icon = target?.icon || null;
     } catch { /* keep null */ }
   }
-  const trashRec = { ...rec, type: rec.type, icon, originalPath: path };
-  delete trashRec.x;
-  delete trashRec.y;
-  await write(dst, trashRec);
-  await remove(path);
+  // Trash is just a move under the hood, so route through move() —
+  // gets us the kind:'move' subscribe event with the file's stable
+  // id for free. Patch the icon (computed above) + originalPath after
+  // the move lands. x/y are harmless on the trash record (Filer
+  // ignores them in flow layout) so we don't bother stripping them.
+  await move(path, dst);
+  await patch(dst, { icon, originalPath: path });
   return dst;
 }
 
@@ -541,6 +667,8 @@ export const vfs = {
   mkAlias, resolveAlias,
   moveToTrash, restoreFromTrash, emptyTrash,
   subscribe,
+  // Id-keyed: editors hold these across renames.
+  statById, readById, writeById, patchById, removeById, renameById, pathFor,
 };
 
 // Dev convenience: window.vfs in the browser console.

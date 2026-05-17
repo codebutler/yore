@@ -320,11 +320,16 @@ function buildTrayMenu() {
 }
 
 // "Playing AND windows hidden" → animated EQ bars on the tray icon.
+// Hidden means closed via X / Hide menu (data-closed) — NOT merely
+// minimized to the taskbar, since a task button is already signalling
+// the running player in that case.
 // Cheap to call on every progress tick; we no-op when the boolean
 // hasn't changed so the DOM update only fires on transitions.
 let lastTrayPlaying = null;
 function refreshTrayPlayingState() {
-  const shouldShow = !!(player.playing && !isVisible());
+  const lead = playerLead();
+  const isHidden = !lead || !!lead.dataset.closed;
+  const shouldShow = !!(player.playing && isHidden);
   if (shouldShow === lastTrayPlaying) return;
   lastTrayPlaying = shouldShow;
   updateTray('player', { playing: shouldShow });

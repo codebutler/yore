@@ -10,6 +10,25 @@
     height: 320px;
     box-sizing: border-box;
     display: flex;
+    flex-direction: column;
+  }
+
+  .notes-banner {
+    flex: 0 0 auto;
+    padding: 4px 10px;
+    background-color: #efe5a0;
+    border-bottom: 1px solid rgba(120, 90, 0, 0.3);
+    color: #4a3b00;
+    font-family: 'VT323', monospace;
+    font-size: 13px;
+    line-height: 1.2;
+  }
+  @media (prefers-color-scheme: dark) {
+    .notes-banner {
+      background-color: #2e2810;
+      border-bottom-color: rgba(255, 230, 140, 0.25);
+      color: #f0e29a;
+    }
   }
 
   .notes-text {

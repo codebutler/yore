@@ -15,7 +15,7 @@
 import { showWindowGroup, hideWindowGroup, onBeforeClose } from '../../window-actions.js';
 import { mountApp } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
-import { stat as vfsStat, readById, writeById, write as vfsWrite } from '../../vfs/index.js';
+import { stat as vfsStat, readById, writeById, write as vfsWrite, isWritablePath } from '../../vfs/index.js';
 import { followById } from '../../follow-by-id.js';
 
 const DEFAULT_PATH = '/Home/Documents/Notes/Scratch';
@@ -50,7 +50,12 @@ export async function show(path) {
   // folder — fall back to write() which auto-creates if missing.
   let entryStat = await vfsStat(target).catch(() => null);
   if (!entryStat) {
-    // Create an empty doc at target so we have an id to track.
+    if (!isWritablePath(target)) {
+      // Read-only target that doesn't exist (e.g. a stale /Network alias).
+      // Nothing to display.
+      console.warn('[notes] cannot open missing read-only file:', target);
+      return;
+    }
     const created = await vfsWrite(target, { type: 'doc', creator: 'notes', body: '' });
     entryStat = created;
   }
@@ -93,6 +98,8 @@ async function buildNoteWindow(entry) {
     body: () => loadTemplate('templates/notes.html', 'tpl-notes'),
   });
   entry.area = entry.win.querySelector('#notes-text');
+  entry.banner = entry.win.querySelector('.notes-banner');
+  applyWritability(entry);
   await loadInto(entry);
   entry.area.addEventListener('input', () => scheduleSave(entry));
   entry.area.addEventListener('blur', () => flushSave(entry));
@@ -101,6 +108,7 @@ async function buildNoteWindow(entry) {
     onPath: (newPath) => {
       entry.path = newPath;
       updateTitle(entry);
+      applyWritability(entry);
     },
     onGone: () => {
       // File deleted underneath us — close the window quietly.
@@ -109,6 +117,17 @@ async function buildNoteWindow(entry) {
       entry.unfollow?.();
     },
   });
+}
+
+// Sync the textarea's readonly state + banner visibility to the path's
+// current writability. Called at mount and on rename (a file moving into
+// or out of a read-only mount).
+function applyWritability(entry) {
+  if (!entry.area) return;
+  const writable = isWritablePath(entry.path);
+  entry.writable = writable;
+  entry.area.readOnly = !writable;
+  if (entry.banner) entry.banner.hidden = writable;
 }
 
 function updateTitle(entry) {
@@ -133,8 +152,23 @@ async function loadInto(entry) {
 function flushSave(entry) {
   if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
   if (!entry.area || !entry.id) return;
+  if (entry.writable === false) return;
   writeById(entry.id, { type: 'doc', creator: 'notes', body: entry.area.value })
-    .catch((err) => { console.error('[notes] save failed:', err); });
+    .catch((err) => {
+      console.error('[notes] save failed:', err);
+      showSaveErrorToast(entry, err);
+    });
+}
+
+function showSaveErrorToast(entry, err) {
+  const toast = document.createElement('div');
+  toast.className = 'cb-toast';
+  const msg = err && err.code === 'EROFS'
+    ? `"${pathLabel(entry.path)}" is read-only — changes not saved.`
+    : `Could not save "${pathLabel(entry.path)}".`;
+  toast.textContent = msg;
+  document.body.appendChild(toast);
+  setTimeout(() => toast.remove(), 5000);
 }
 
 function scheduleSave(entry) {

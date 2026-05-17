@@ -1,0 +1,128 @@
+// HTML5 drag-and-drop helpers shared by the desktop and Filer.
+//
+// The browser renders the drag image at the OS layer (always above
+// every DOM element, including windows), and natively handles cross-
+// element delivery — we don't need to track pointer events or build
+// ghost clones ourselves.
+//
+// One MIME type carries the source path inside this app; the same
+// channel is used whether the source is a desktop icon or a Filer tile,
+// and whether the target is a folder tile or the Trash.
+
+// File drag — carries the source VFS path. Folder & trash drop targets
+// listen for this type specifically.
+export const DRAG_TYPE = 'application/x-grid-path';
+// Reposition-only drag — used for built-in desktop icons (PC, Network,
+// Trash) so they can be repositioned without folder/trash drop targets
+// trying to consume them as files. Carries no payload.
+export const DRAG_TYPE_ICON = 'application/x-grid-icon';
+
+function isGridDrag(dt) {
+  if (!dt || !dt.types) return false;
+  return dt.types.includes(DRAG_TYPE) || dt.types.includes(DRAG_TYPE_ICON);
+}
+
+// Set by document-level dragover/drop handlers (installed below) so the
+// SOURCE can tell whether the drop landed on a "real" drop target
+// (folder / trash → flag stays false because those handlers
+// stopPropagation) or on bare body (→ flag flips to true). Without
+// this, dataTransfer.dropEffect alone is ambiguous: the document-level
+// handlers exist purely to suppress the browser's snapback animation
+// of the drag image, and they accept every drop with `dropEffect`
+// matching whatever was on dragover.
+let lastDropWasUncaught = false;
+export function consumeUncaughtDropFlag() {
+  const wasUncaught = lastDropWasUncaught;
+  lastDropWasUncaught = false;
+  return wasUncaught;
+}
+
+// Install the suppression handlers once at module load. Without them
+// the browser plays a "snap back to source" animation on every drop
+// that isn't preventDefault'd somewhere, which manifests as the icon
+// flying back to its old spot before our dragend handler runs.
+function installSuppressors() {
+  document.addEventListener('dragover', (ev) => {
+    if (!isGridDrag(ev.dataTransfer)) return;
+    ev.preventDefault();
+  });
+  document.addEventListener('drop', (ev) => {
+    if (!isGridDrag(ev.dataTransfer)) return;
+    // Folder/trash drop handlers stopPropagation, so we only see drops
+    // on bare body here. Flag it so the source's dragend can reposition.
+    ev.preventDefault();
+    lastDropWasUncaught = true;
+  });
+}
+if (typeof document !== 'undefined') installSuppressors();
+
+// Wire `el` as a drag source. The `dragging` class is added for the
+// duration so CSS can dim the source. onDragEnd fires with
+// `{ uncaught, clientX, clientY }` — `uncaught` is true iff the drop
+// landed on bare body (no folder/trash consumed it), which is the
+// signal that the source should reposition.
+//
+// If `srcPath` is provided, this is a FILE drag and folder/trash drop
+// targets will accept it. If `srcPath` is null, this is a reposition-
+// only drag (used for built-in icons like PC / Trash / Network) — no
+// drop target will accept it, but the document-level suppressor still
+// preventDefaults so the snapback animation doesn't play.
+export function makeDraggable(el, srcPath, { onDragEnd = null } = {}) {
+  el.draggable = true;
+  el.addEventListener('dragstart', (ev) => {
+    // Reset the uncaught flag so a leftover from a previous drag (e.g.
+    // a Filer-tile drag with no onDragEnd) doesn't bleed into this
+    // drag's dragend reading.
+    lastDropWasUncaught = false;
+    el.classList.add('dragging');
+    if (srcPath) {
+      ev.dataTransfer.effectAllowed = 'copyMove';
+      ev.dataTransfer.setData(DRAG_TYPE, srcPath);
+      // The string fallback lets other surfaces (e.g. browser address
+      // bar) see something legible if they accept text drops.
+      ev.dataTransfer.setData('text/plain', srcPath);
+    } else {
+      ev.dataTransfer.effectAllowed = 'move';
+      ev.dataTransfer.setData(DRAG_TYPE_ICON, '1');
+    }
+  });
+  el.addEventListener('dragend', (ev) => {
+    el.classList.remove('dragging');
+    if (onDragEnd) {
+      const uncaught = consumeUncaughtDropFlag();
+      onDragEnd({ uncaught, clientX: ev.clientX, clientY: ev.clientY });
+    }
+  });
+}
+
+// Wire `el` as a folder drop target. On a valid app-drag-over, prevent
+// default (required to allow drop) and add a highlight class. On drop,
+// call `onDrop(srcPath)`.
+//
+// The `accept` predicate (optional) lets the target reject specific
+// source paths (e.g. dropping a folder onto itself).
+export function makeFolderDropTarget(el, onDrop, { accept = null, dropEffect = 'copy' } = {}) {
+  el.addEventListener('dragover', (ev) => {
+    const types = ev.dataTransfer && ev.dataTransfer.types;
+    if (!types || !types.includes(DRAG_TYPE)) return;
+    ev.preventDefault();
+    ev.dataTransfer.dropEffect = dropEffect;
+    el.classList.add('drop-target');
+  });
+  el.addEventListener('dragleave', (ev) => {
+    // dragleave fires when leaving a child too — only clear when the
+    // pointer actually leaves the target. relatedTarget is the element
+    // we're entering; if it's still inside `el`, ignore.
+    if (ev.relatedTarget && el.contains(ev.relatedTarget)) return;
+    el.classList.remove('drop-target');
+  });
+  el.addEventListener('drop', (ev) => {
+    el.classList.remove('drop-target');
+    const srcPath = ev.dataTransfer.getData(DRAG_TYPE);
+    if (!srcPath) return;
+    if (accept && !accept(srcPath)) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    onDrop(srcPath);
+  });
+}

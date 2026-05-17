@@ -110,6 +110,17 @@
   background: rgb(var(--c-accent) / 0.18);
   outline: 1px dashed rgb(var(--c-accent) / 0.55);
 }
+/* Hovered while another tile is being dragged toward this folder. */
+.cb-filer-tile.drop-target {
+  background: rgb(var(--c-accent) / 0.28);
+  outline: 1px solid rgb(var(--c-accent) / 0.85);
+}
+/* Source while being dragged — the browser draws the moving drag image
+   itself; this just dims the original so it's obvious which tile is in
+   flight. */
+.cb-filer-tile.dragging {
+  opacity: 0.5;
+}
 /* Unfocused window: muted gray selection, matching the desktop's
    inactive treatment. */
 cb-window:not(.active) .cb-filer-tile.selected {

@@ -34,12 +34,12 @@ cb-desktop-icon {
   letter-spacing: 0.03em;
 }
 cb-desktop-icon.dragging {
-  opacity: 0.7;
-  cursor: grabbing;
-  /* Disable hit testing on the dragged icon so elementsFromPoint sees
-     whatever is underneath (e.g. the trash drop target). The pointer
-     events still reach this element via setPointerCapture. */
-  pointer-events: none;
+  /* Source dims while the OS-rendered drag image follows the cursor.
+     No pointer-events: none — HTML5 DnD doesn't need it (the drag is
+     tracked at the OS level, not via DOM pointer events), and toggling
+     pointer-events on the source can cause some browsers to cancel
+     the in-flight drag. */
+  opacity: 0.5;
 }
 cb-desktop-icon.drop-target {
   background: rgb(var(--c-accent) / 0.28);

@@ -20,17 +20,20 @@ import {
   remove as vfsRemove,
   moveToTrash as vfsMoveToTrash,
   emptyTrash,
+  isWritablePath,
 } from '../vfs/index.js';
 import { openEntry as openFileEntry } from '../file-opener.js';
 import { iconForType } from '../app-registry.js';
 import { paintGlyph } from '../icon-glyph.js';
-import { wireDrag } from './icon-drag.js';
+import { wireDesktopIconDrag } from './icon-drag.js';
+import { makeFolderDropTarget, DRAG_TYPE } from '../drop-targets.js';
 import { wireTileBehaviors, wireGridDeselect, wireMarquee, arrowKeyTileNav } from '../icon-tile.js';
 import { pushHandler, isTextInput } from '../keyboard.js';
 import { restoreWallpaper } from './wallpaper.js';
 import { openIconMenu } from '../icon-menu.js';
 import { openContextMenu } from '../context-menu.js';
 import { workingArea } from '../window-manager/index.js';
+import { dropOnFolder } from '../drop-action.js';
 
 // Icon footprint (matches cb-desktop-icon.css). Used to clamp positions
 // so a shrunken viewport doesn't strand icons off-screen. Approximate
@@ -90,10 +93,11 @@ async function vfsEntryToSpec(entry) {
   // re-resolves at click time).
   let glyph = entry.icon || null;
   let isTrash = false;
+  let resolvedTarget = null;
   if (entry.type === 'alias') {
     try {
-      const target = await resolveAlias(entry.path);
-      if (target) glyph = entry.icon || target.icon || null;
+      resolvedTarget = await resolveAlias(entry.path);
+      if (resolvedTarget) glyph = entry.icon || resolvedTarget.icon || null;
     } catch { /* broken alias — fall through with no glyph */ }
     if (entry.target === '/') glyph = 'px-computer';
     if (entry.target === '/Home/Trash') {
@@ -106,6 +110,17 @@ async function vfsEntryToSpec(entry) {
   // and use its fileIcon (or icon as fallback). Keeps the type→glyph
   // mapping in one place: the registry.
   if (!glyph) glyph = iconForType(entry.type);
+  // Folder drop target: a desktop icon can accept dropped files when it
+  // represents a folder, the underlying folder is writable, and it's not
+  // the Trash (Trash has its own onTrash path with distinct semantics).
+  let folderDropPath = null;
+  if (!isTrash) {
+    if (entry.type === 'folder' && isWritablePath(entry.path)) {
+      folderDropPath = entry.path;
+    } else if (entry.type === 'alias' && resolvedTarget?.type === 'folder' && isWritablePath(resolvedTarget.path)) {
+      folderDropPath = resolvedTarget.path;
+    }
+  }
   return {
     id: entry.path,
     name: nameOf(entry),
@@ -113,26 +128,15 @@ async function vfsEntryToSpec(entry) {
     isShortcut: entry.type === 'alias' || entry.type === 'shortcut',
     isBuiltin: false,
     position: { x: entry.x ?? 40, y: entry.y ?? 40 },
+    folderDropPath,
     open: () => openEntry(entry),
     contextMenu: (cx, cy) =>
       openIconMenu(cx, cy, entry, { onOpen: () => openEntry(entry) }),
     persistPosition: ({ x, y }) => vfsPatch(entry.path, { x, y }).catch((err) => {
       console.error('[desktop] persist position failed:', err);
     }),
-    onTrash: null,  // VFS alias to Trash can't trash itself; non-trash entries
-                    //   get an onTrash below (after we know whether this is
-                    //   the trash alias).
     isTrashItself: isTrash,
   };
-}
-
-function vfsEntryAddTrashHandler(spec, entry) {
-  // VFS aliases that aren't the trash itself can be moved to the trash
-  // via drag. (Aliases TO the trash are useless to move to the trash.)
-  if (spec.isTrashItself) return;
-  spec.onTrash = () => vfsMoveToTrash(entry.path).catch((err) => {
-    console.error('[desktop] moveToTrash failed:', err);
-  });
 }
 
 async function pcSpec() {
@@ -177,7 +181,9 @@ async function trashSpec() {
         { label: 'Empty Trash', action: () => emptyTrash() },
       ]),
     persistPosition: ({ x, y }) => saveBuiltinPosition('trash', { x, y }),
-    onTrash: null,
+    onAcceptDrop: (srcPath) => vfsMoveToTrash(srcPath).catch((err) => {
+      console.error('[desktop] moveToTrash failed:', err);
+    }),
     isTrashItself: true,
   };
 }
@@ -256,11 +262,25 @@ function renderDesktopIcon(spec) {
     onContextMenu: (e) => spec.contextMenu(e.clientX, e.clientY),
   });
 
-  wireDrag(icon, {
-    onDrop: spec.persistPosition,
-    onTrash: spec.onTrash,
-    isTrashItself: spec.isTrashItself,
+  // Source side: dragging the icon. Built-ins (PC / Trash / Network)
+  // don't get source wiring — they aren't files. Repositioning happens
+  // on dragend if no drop target consumed the drag.
+  wireDesktopIconDrag(icon, {
+    srcPath: spec.isBuiltin ? null : spec.id,
+    onReposition: spec.persistPosition,
   });
+
+  // Target side: dropping ON this icon, when it's a folder.
+  if (spec.folderDropPath) {
+    icon.dataset.folderDropPath = spec.folderDropPath;
+    makeFolderDropTarget(icon, (srcPath) => dropOnFolder(srcPath, spec.folderDropPath), {
+      accept: (sp) => sp !== spec.id,
+    });
+  }
+  // Target side: Trash. Receives any dropped file and moves it to trash.
+  if (spec.isTrashItself && spec.onAcceptDrop) {
+    makeFolderDropTarget(icon, (srcPath) => spec.onAcceptDrop(srcPath), { dropEffect: 'move' });
+  }
   return icon;
 }
 
@@ -310,7 +330,6 @@ async function rerender() {
   specs.push(await trashSpec());
   for (const entry of entries) {
     const spec = await vfsEntryToSpec(entry);
-    vfsEntryAddTrashHandler(spec, entry);
     specs.push(spec);
     if (myGen !== rerenderGen) return;
   }
@@ -373,6 +392,48 @@ export async function initDesktop() {
     if (isTextInput(e)) return false;
     return navHandler(e);
   });
+  // The bare desktop accepts file drops: anything dragged onto empty
+  // desktop area moves into /Home/Desktop and lands at the drop spot.
+  // Desktop icons being repositioned (source already in /Home/Desktop)
+  // are handled by the source's dragend handler — skip here.
+  //
+  // Listening on document because cb-desktop is pointer-events: none
+  // (so the canvas behind it can receive clicks). Folder/Filer-grid
+  // drop targets call stopPropagation, so our handler only fires when
+  // the cursor was on bare desktop area.
+  document.addEventListener('dragover', (ev) => {
+    if (!ev.dataTransfer || !ev.dataTransfer.types.includes(DRAG_TYPE)) return;
+    ev.preventDefault();
+    ev.dataTransfer.dropEffect = 'move';
+  });
+  document.addEventListener('drop', (ev) => {
+    if (!ev.dataTransfer || !ev.dataTransfer.types.includes(DRAG_TYPE)) return;
+    const srcPath = ev.dataTransfer.getData(DRAG_TYPE);
+    if (!srcPath) return;
+    const parent = srcPath.slice(0, srcPath.lastIndexOf('/'));
+    if (parent === '/Home/Desktop') return;   // same folder → reposition path runs
+    // Don't move file if the cursor is over a window (user probably
+    // didn't intend a desktop drop). Only act when the cursor is on
+    // bare desktop.
+    const target = ev.target;
+    if (target.closest && target.closest('cb-window, cb-taskbar, cb-start-menu, .cb-context-menu')) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    const GRID = 40;
+    const snapV = (v) => Math.round(v / GRID) * GRID;
+    const x = Math.max(0, snapV(window.innerWidth - ev.clientX - ICON_W / 2));
+    const y = Math.max(0, snapV(ev.clientY - ICON_H / 2));
+    const name = srcPath.slice(srcPath.lastIndexOf('/') + 1);
+    const dst = '/Home/Desktop/' + name;
+    (async () => {
+      const moved = await dropOnFolder(srcPath, '/Home/Desktop');
+      if (moved) {
+        try { await vfsPatch(dst, { x, y }); }
+        catch (err) { console.warn('[desktop] drop position patch failed:', err); }
+      }
+    })();
+  });
+
   vfsSubscribe('/Home/Desktop', rerender);
   // Trash glyph + drop-target hit-testing depend on /Home/Trash contents.
   vfsSubscribe('/Home/Trash', rerender);

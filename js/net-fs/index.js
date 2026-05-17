@@ -1,0 +1,239 @@
+// netFS — VFS backend that serves remote peers' filesystems under
+// /Network. Routes sub-paths to a peer (resolved by hostname) via
+// js/net-fs/client.js. Read-only everywhere except `<peer>/Drop Box/`.
+//
+// Sub-path convention (relative to the /Network mount):
+//   '/'                              → list of peers (one folder per peer)
+//   '/<hostname>'                    → that peer's /Home (top-level)
+//   '/<hostname>/Documents/foo.md'   → remote-relative '/Documents/foo.md'
+//
+// Stable inode ids — survive peer hostname renames:
+//   'netfs:'                         → /Network itself
+//   'netfs:<pubkey>:/'               → /Network/<hostname>
+//   'netfs:<pubkey>:<remotePath>'    → file/folder inside that peer
+
+import * as client from './client.js';
+import { getRoster } from './lobby.js';
+import { buildNameIndex } from './peer-names.js';
+import { DROP_BOX } from './protocol.js';
+
+// ── Path helpers ─────────────────────────────────────────────────────
+
+function splitSegments(sub) {
+  if (!sub || sub === '/') return [];
+  return sub.replace(/^\/+/, '').split('/');
+}
+
+// '/Alice/Documents/foo' → { hostname: 'Alice', remote: '/Documents/foo' }
+// '/Alice'              → { hostname: 'Alice', remote: '/' }
+// '/'                   → { hostname: null,    remote: '/' }
+function splitPeerPath(sub) {
+  const segs = splitSegments(sub);
+  if (segs.length === 0) return { hostname: null, remote: '/' };
+  return {
+    hostname: segs[0],
+    remote: '/' + segs.slice(1).join('/'),
+  };
+}
+
+function resolveHostname(hostname) {
+  const idx = buildNameIndex(getRoster());
+  return idx.get(hostname) || null;   // { hostname, pubkey, peerId } or null
+}
+
+function idFor(pubkey, remotePath) {
+  if (!pubkey) return 'netfs:';
+  return 'netfs:' + pubkey + ':' + (remotePath || '/');
+}
+
+// 'netfs:<pubkey>:<remotePath>' → { pubkey, remotePath }
+// 'netfs:'                       → { pubkey: null, remotePath: '/' }
+function parseId(id) {
+  if (id === 'netfs:' || id === 'netfs') return { pubkey: null, remotePath: '/' };
+  const rest = id.slice('netfs:'.length);
+  const colon = rest.indexOf(':');
+  if (colon < 0) return null;
+  return {
+    pubkey: rest.slice(0, colon),
+    remotePath: rest.slice(colon + 1) || '/',
+  };
+}
+
+// Shape a remote entry as it'd look at sub-path `<hostname>/<remotePath>`.
+// Strips host-supplied id; we stamp our own.
+function shapeRemoteEntry(remoteEntry, pubkey, hostname) {
+  const remotePath = remoteEntry.path && remoteEntry.path !== '/' ? remoteEntry.path : '/' + remoteEntry.name;
+  const localSub = '/' + hostname + (remotePath === '/' ? '' : remotePath);
+  return {
+    ...remoteEntry,
+    id: idFor(pubkey, remotePath),
+    path: localSub,
+  };
+}
+
+function peerFolderEntry({ hostname, pubkey }) {
+  return {
+    id: idFor(pubkey, '/'),
+    name: hostname,
+    type: 'folder',
+    path: '/' + hostname,
+    icon: 'px-computer',
+  };
+}
+
+function rootEntry() {
+  return { id: 'netfs:', name: 'Network', type: 'folder', path: '/', icon: 'px-globe' };
+}
+
+// ── Backend interface ────────────────────────────────────────────────
+
+export const netFS = {
+  // Stable-id ownership: any inode minted by us starts with 'netfs:'.
+  ownsId(id) { return typeof id === 'string' && id.startsWith('netfs:'); },
+
+  isWritablePath(sub) {
+    // Only `/<hostname>/Drop Box[/...]` is writable. Everything else
+    // under /Network is read-only.
+    const { hostname, remote } = splitPeerPath(sub);
+    if (!hostname) return false;
+    return remote === DROP_BOX || remote.startsWith(DROP_BOX + '/');
+  },
+
+  async list(sub) {
+    const { hostname, remote } = splitPeerPath(sub);
+    if (!hostname) {
+      // /Network root — one folder per online peer.
+      const idx = buildNameIndex(getRoster());
+      return [...idx.entries()].map(([name, peer]) => ({
+        ...peerFolderEntry({ hostname: name, pubkey: peer.pubkey }),
+      }));
+    }
+    const peer = resolveHostname(hostname);
+    if (!peer) return [];
+    let entries;
+    try { entries = await client.list(peer.pubkey, remote); }
+    catch { return []; }
+    return entries.map((e) => shapeRemoteEntry(e, peer.pubkey, hostname));
+  },
+
+  async stat(sub) {
+    const { hostname, remote } = splitPeerPath(sub);
+    if (!hostname) return rootEntry();
+    const peer = resolveHostname(hostname);
+    if (!peer) return null;
+    if (remote === '/') return peerFolderEntry({ hostname, pubkey: peer.pubkey });
+    // For file/folder entries inside a peer: fetch with body via client.read
+    // so that consumers calling vfs.read(path) get the body the same way
+    // they would for a local userFS file.
+    let rec;
+    try { rec = await client.read(peer.pubkey, remote); }
+    catch (e) {
+      if (e.code === 'ENOENT') return null;
+      throw e;
+    }
+    if (!rec) return null;
+    return shapeRemoteEntry(rec, peer.pubkey, hostname);
+  },
+
+  async read(sub) {
+    const r = await this.stat(sub);
+    if (!r) {
+      const err = new Error('ENOENT: ' + sub);
+      err.code = 'ENOENT';
+      throw err;
+    }
+    return r;
+  },
+
+  async write(sub, record) {
+    const { hostname, remote } = splitPeerPath(sub);
+    if (!hostname) throwErofs(sub);
+    if (!this.isWritablePath(sub)) throwErofs(sub);
+    const peer = resolveHostname(hostname);
+    if (!peer) {
+      const err = new Error('EOFFLINE: peer not online');
+      err.code = 'EOFFLINE';
+      throw err;
+    }
+    // The host only accepts `body` (+ optional type/creator). Strip
+    // anything else to keep the wire payload predictable.
+    const payload = {
+      type: record?.type || 'doc',
+      body: record?.body,
+    };
+    if (typeof record?.creator === 'string') payload.creator = record.creator;
+    await client.write(peer.pubkey, remote, payload);
+    // Synthesize the new entry locally — host responds with just the
+    // path, and Drop Box is opaque to us anyway.
+    return {
+      id: idFor(peer.pubkey, remote),
+      name: remote.slice(remote.lastIndexOf('/') + 1),
+      type: payload.type,
+      path: '/' + hostname + remote,
+      modifiedAt: Date.now(),
+    };
+  },
+
+  async mkdir(sub) {
+    // No remote mkdir in v1.
+    throwErofs(sub);
+  },
+
+  async patch(sub) {
+    throwErofs(sub);
+  },
+
+  async move(srcSub) {
+    throwErofs(srcSub);
+  },
+
+  async remove(sub) {
+    throwErofs(sub);
+  },
+
+  // ── Id-keyed ──────────────────────────────────────────────────────
+
+  async statById(id) {
+    const parsed = parseId(id);
+    if (!parsed) return null;
+    if (parsed.pubkey == null) return rootEntry();
+    // Find the peer by pubkey, then fall through to a path-based stat
+    // using the current hostname.
+    const peer = getRoster().find((p) => p.pubkey === parsed.pubkey);
+    if (!peer) return null;
+    if (parsed.remotePath === '/') {
+      return peerFolderEntry({ hostname: peer.hostname, pubkey: peer.pubkey });
+    }
+    return this.stat('/' + peer.hostname + parsed.remotePath);
+  },
+
+  async readById(id) {
+    const r = await this.statById(id);
+    if (!r) {
+      const err = new Error('ENOENT: id ' + id);
+      err.code = 'ENOENT';
+      throw err;
+    }
+    return r;
+  },
+
+  async writeById(id) { throwErofs('id ' + id); },
+  async patchById(id) { throwErofs('id ' + id); },
+  async removeById(id) { throwErofs('id ' + id); },
+  async renameById(id) { throwErofs('id ' + id); },
+
+  async pathFor(id) {
+    const parsed = parseId(id);
+    if (!parsed) return null;
+    if (parsed.pubkey == null) return '/';
+    const peer = getRoster().find((p) => p.pubkey === parsed.pubkey);
+    if (!peer) return null;
+    return '/' + peer.hostname + (parsed.remotePath === '/' ? '' : parsed.remotePath);
+  },
+};
+
+function throwErofs(sub) {
+  const err = new Error('EROFS: ' + sub);
+  err.code = 'EROFS';
+  throw err;
+}

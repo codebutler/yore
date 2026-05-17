@@ -1,11 +1,14 @@
 // Build the filer body: address bar + icon grid + status footer.
 // Async because vfs.list is async.
 
-import { list as vfsList, stat as vfsStat } from '../../vfs/index.js';
+import { list as vfsList, stat as vfsStat, isWritablePath } from '../../vfs/index.js';
 import { openIconMenu, openFolderMenu } from '../../icon-menu.js';
 import { iconForType } from '../../app-registry.js';
 import { paintGlyph } from '../../icon-glyph.js';
 import { wireTileBehaviors, wireGridDeselect, wireMarquee } from '../../icon-tile.js';
+import { wireTileDrag } from './tile-drag.js';
+import { makeFolderDropTarget } from '../../drop-targets.js';
+import { dropOnFolder } from '../../drop-action.js';
 
 export async function renderFiler(path, navigate) {
   const root = document.createElement('div');
@@ -65,6 +68,15 @@ export async function renderFiler(path, navigate) {
   const grid = document.createElement('div');
   grid.className = 'cb-filer-grid';
   root.appendChild(grid);
+
+  // The grid itself accepts drops — dropping anywhere on bare grid
+  // area lands in the current folder. Tile drops stopPropagation so
+  // their inner-folder handling wins. dropOnFolder handles same-folder
+  // and self-drop guards.
+  if (isWritablePath(path)) {
+    grid.dataset.folderDropPath = path;
+    makeFolderDropTarget(grid, (srcPath) => dropOnFolder(srcPath, path));
+  }
 
   let entries = [];
   try {
@@ -132,6 +144,13 @@ function buildTile(entry, navigate, grid) {
   if (entry.type === 'alias' || entry.type === 'shortcut') {
     tile.classList.add('is-shortcut');
   }
+  // Mark folder tiles as valid drop destinations when writes are
+  // allowed there. The shared drag layer (drop-targets.js) picks these
+  // up by attribute, so the same attribute works for desktop icon drags
+  // and Filer tile drags.
+  if (entry.type === 'folder' && isWritablePath(entry.path)) {
+    tile.dataset.folderDropPath = entry.path;
+  }
 
   const glyph = document.createElement('div');
   glyph.className = 'cb-filer-glyph';
@@ -176,6 +195,10 @@ function buildTile(entry, navigate, grid) {
       },
     }),
   });
+
+  // HTML5 drag-and-drop. Every tile is a drag source; folder tiles
+  // (when writable) are also drop targets.
+  wireTileDrag(tile, entry);
 
   return tile;
 }

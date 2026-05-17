@@ -18,6 +18,7 @@
 
 import { appsByCategory } from '../app-registry.js';
 import { userFS } from './user-fs.js';
+import { netFS } from '../net-fs/index.js';
 import { appEntry, wpEntry, saverEntry, musicEntry, pageEntry, shortcutEntry } from './entries.js';
 
 // Synthesize a stable id for listing-mount entries that aren't backed
@@ -118,6 +119,11 @@ const MOUNTS = [
 
   // ── /Home/Music ───────────────────────────────────────────────────
   { path: '/Home/Music',         list: async () => (await musicManifest()).map(musicEntry) },
+
+  // ── /Network — remote peers' filesystems via P2P (js/net-fs/). The
+  //     backend's policy declares only `<peer>/Drop Box` as writable;
+  //     everything else under /Network is read-only.
+  { path: '/Network',            fs:   netFS },
 ];
 
 // ── Subscriptions ────────────────────────────────────────────────────
@@ -131,6 +137,13 @@ export function subscribe(prefix, fn) {
   const entry = { prefix, fn };
   subscribers.add(entry);
   return () => subscribers.delete(entry);
+}
+
+// External hook for backend-driven changes (e.g. netFS's peer roster
+// gaining/losing entries → /Network's listing changes without any
+// userFS write). Calls every subscriber whose prefix matches.
+export function invalidate(path, extra) {
+  notifyChange(path, extra);
 }
 
 // Notify subscribers of a change. `extra` (optional) is merged into the
@@ -197,9 +210,10 @@ function mountsUnder(path) {
 // Curated glyphs for synthetic folders that exist only as mount points
 // (no backend record carries an icon for them). Keyed by full path.
 const FOLDER_ICONS = {
-  '/Home':   'px-home',
-  '/Apps':   'px-blocks',
-  '/System': 'px-toolcase',
+  '/Home':    'px-home',
+  '/Apps':    'px-blocks',
+  '/System':  'px-toolcase',
+  '/Network': 'px-globe',
 };
 
 function derivedFolders(path) {
@@ -232,24 +246,59 @@ function isReadOnly(path) {
 }
 
 function erofs(op, path) {
-  throw new Error('EROFS: cannot ' + op + ' ' + path + ' (read-only mount)');
+  const err = new Error('EROFS: cannot ' + op + ' ' + path + ' (read-only mount)');
+  err.code = 'EROFS';
+  throw err;
+}
+
+// Resolve a path to its writable backend, or throw EROFS. The shared
+// gate for write/mkdir/patch/remove/move — short-circuits before we hit
+// the backend so error reporting is uniform.
+function writableBackend(op, path) {
+  const backend = backendFor(path);
+  if (!backend) erofs(op, path);
+  const sub = subPathFor(backend, path);
+  if (typeof backend.fs.isWritablePath === 'function' && !backend.fs.isWritablePath(sub)) {
+    erofs(op, path);
+  }
+  return backend;
 }
 
 // Re-shape userFS sub-path records into full-path VFS entries. Backend
 // records already carry their persistent `id`; listing-mount entries
 // get a synthesized id stamped onto them in their respective mount
 // list fns. The dispatcher never invents ids.
+//
+// `writable` is stamped per entry: true by default for backend-owned
+// records, false for listing-mount records. A backend may declare
+// finer-grained policy by implementing `isWritablePath(subPath)` —
+// netFS uses this to mark `/Network/<peer>/Drop Box` writable while
+// everything else under `/Network` is read-only.
 function reshape(backend, records) {
   if (!Array.isArray(records)) return records;
-  return records.map((r) => ({
-    ...r,
-    path: backend.path + (r.path === '/' ? '' : r.path),
-    parent: r.parent != null ? backend.path + (r.parent === '/' ? '' : r.parent) : undefined,
-  }));
+  const checker = backend.fs && typeof backend.fs.isWritablePath === 'function'
+    ? backend.fs.isWritablePath
+    : null;
+  return records.map((r) => {
+    const sub = r.path;
+    const writable = checker ? !!checker(sub) : true;
+    return {
+      ...r,
+      path: backend.path + (r.path === '/' ? '' : r.path),
+      parent: r.parent != null ? backend.path + (r.parent === '/' ? '' : r.parent) : undefined,
+      writable,
+    };
+  });
 }
 
+// Listing-mount and synthetic entries never carry a persistent id —
+// stamp one. They're also read-only by definition (a listing mount has
+// no write methods); set writable:false unless an upstream caller
+// already provided it.
 function withListingId(e) {
-  return e && !e.id ? { ...e, id: listingId(e.path) } : e;
+  if (!e) return e;
+  const next = e.id ? e : { ...e, id: listingId(e.path) };
+  return next.writable === undefined ? { ...next, writable: false } : next;
 }
 
 function subPathFor(backend, path) {
@@ -285,7 +334,7 @@ export async function list(path) {
 export async function stat(path) {
   path = normalize(path);
   if (path === '/') {
-    return { id: listingId('/'), type: 'folder', name: '', path: '/' };
+    return { id: listingId('/'), type: 'folder', name: '', path: '/', writable: false };
   }
   // Backend first; fall through to listing-mount overlays when the
   // backend doesn't know about this path (e.g. /Home/Documents/Work
@@ -327,8 +376,17 @@ export async function stat(path) {
 // Listing-mount-only paths (and intermediate synthetic folders) return
 // false. Used by context menus to decide whether to show Rename / Move
 // to Trash / New Folder / New Note.
+//
+// A backend can declare finer-grained policy via `isWritablePath(subPath)`
+// — netFS declares only `/<peer>/Drop Box` paths writable, for example.
 export function isWritablePath(path) {
-  return !!backendFor(normalize(path));
+  const p = normalize(path);
+  const backend = backendFor(p);
+  if (!backend) return false;
+  if (typeof backend.fs.isWritablePath === 'function') {
+    return !!backend.fs.isWritablePath(subPathFor(backend, p));
+  }
+  return true;
 }
 
 export async function read(path) {
@@ -341,8 +399,7 @@ export async function read(path) {
 
 export async function write(path, record) {
   path = normalize(path);
-  const backend = backendFor(path);
-  if (!backend) erofs('write', path);
+  const backend = writableBackend('write', path);
   const sub = subPathFor(backend, path);
   const result = await backend.fs.write(sub, record);
   const entry = reshape(backend, [result])[0];
@@ -352,8 +409,7 @@ export async function write(path, record) {
 
 export async function mkdir(path) {
   path = normalize(path);
-  const backend = backendFor(path);
-  if (!backend) erofs('mkdir', path);
+  const backend = writableBackend('mkdir', path);
   const sub = subPathFor(backend, path);
   const result = await backend.fs.mkdir(sub);
   const entry = reshape(backend, [result])[0];
@@ -363,8 +419,7 @@ export async function mkdir(path) {
 
 export async function patch(path, partial) {
   path = normalize(path);
-  const backend = backendFor(path);
-  if (!backend) erofs('patch', path);
+  const backend = writableBackend('patch', path);
   const sub = subPathFor(backend, path);
   const result = await backend.fs.patch(sub, partial);
   const entry = reshape(backend, [result])[0];
@@ -376,13 +431,39 @@ export async function rename(srcPath, dstPath) {
   return move(srcPath, dstPath);
 }
 
+// Copy a single file from src to dst. Unlike move, copy works across
+// mount boundaries — e.g. dragging a local file into /Network/<peer>/Drop
+// Box. Source need not be writable (read-only mounts are valid sources);
+// destination must be writable.
+export async function copy(srcPath, dstPath) {
+  srcPath = normalize(srcPath);
+  dstPath = normalize(dstPath);
+  const rec = await stat(srcPath);
+  if (!rec) {
+    const err = new Error('ENOENT: ' + srcPath);
+    err.code = 'ENOENT';
+    throw err;
+  }
+  if (rec.type === 'folder') {
+    // Folder copy would require recursion. Not in scope yet.
+    const err = new Error('EISDIR: cannot copy folders');
+    err.code = 'EISDIR';
+    throw err;
+  }
+  // Strip dispatcher-stamped + inode-specific fields. Keep the actual
+  // payload (body, type, creator, icon, etc.).
+  const payload = { ...rec };
+  for (const k of ['id', 'path', 'parent', 'parentId', 'writable', 'modifiedAt', 'name']) {
+    delete payload[k];
+  }
+  return write(dstPath, payload);
+}
+
 export async function move(srcPath, dstPath) {
   srcPath = normalize(srcPath);
   dstPath = normalize(dstPath);
-  const srcBackend = backendFor(srcPath);
-  const dstBackend = backendFor(dstPath);
-  if (!srcBackend) erofs('move from', srcPath);
-  if (!dstBackend) erofs('move to', dstPath);
+  const srcBackend = writableBackend('move from', srcPath);
+  const dstBackend = writableBackend('move to', dstPath);
   if (srcBackend !== dstBackend) {
     // Cross-mount move would require copying the payload across backends.
     // Not needed by anything in scope (Trash + Notes live in the same
@@ -407,8 +488,7 @@ export async function move(srcPath, dstPath) {
 
 export async function remove(path) {
   path = normalize(path);
-  const backend = backendFor(path);
-  if (!backend) erofs('remove', path);
+  const backend = writableBackend('remove', path);
   const sub = subPathFor(backend, path);
   // Capture id before delete so subscribers can identify the gone record.
   const rec = await backend.fs.stat(sub);
@@ -428,11 +508,20 @@ export async function remove(path) {
 
 function isListingId(id) { return typeof id === 'string' && id.startsWith('listing:'); }
 
-// userFS is the only backend mount right now. If more land, find the
-// owning backend by walking MOUNTS until a backend.fs claims the id.
+// Find the backend that owns an id. Backends with an `ownsId(id)` method
+// (e.g. netFS — ids prefixed `netfs:`) get first pick; a single backend
+// without `ownsId` (userFS, whose ids are bare UUIDs) is the fallback.
 function backendForId(id) {
   if (isListingId(id)) return null;
-  return MOUNTS.find((m) => m.fs)?.fs ? MOUNTS.find((m) => m.fs) : null;
+  for (const m of MOUNTS) {
+    if (!m.fs) continue;
+    if (typeof m.fs.ownsId === 'function' && m.fs.ownsId(id)) return m;
+  }
+  for (const m of MOUNTS) {
+    if (!m.fs) continue;
+    if (typeof m.fs.ownsId !== 'function') return m;
+  }
+  return null;
 }
 
 export async function statById(id) {
@@ -623,7 +712,7 @@ async function ensureFolder(path) {
 // (icons added/removed, anchor side flipped, etc). Mismatched stored
 // version → /Home/Desktop is wiped + re-seeded so users get the new
 // layout on next boot. Within a stable version, user changes survive.
-const SEED_VERSION = 13;
+const SEED_VERSION = 14;
 const SEED_VERSION_KEY = 'cb.desktop-seed-version';
 
 async function seedDefaultDesktop() {
@@ -646,7 +735,9 @@ async function seedDefaultDesktop() {
   // the resolved target, which is fragile (Home resolves to a folder
   // root that carries no icon; Egg's category may move under /Apps).
   const aliases = [
-    { name: 'Home', target: '/Home',                 icon: 'px-home',   x: 40, y: 120 },
+    // y stack on the left edge: PC (built-in, y=40), Network (built-in,
+    // y=120), Home (this alias, y=200), Trash (built-in, anchored bottom).
+    { name: 'Home', target: '/Home',                 icon: 'px-home',   x: 40, y: 200 },
   ];
   for (const a of aliases) {
     await mkAlias('/Home/Desktop/' + a.name, a.target, { x: a.x, y: a.y, icon: a.icon });
@@ -661,17 +752,18 @@ export async function init() {
   await ensureFolder('/Home/Documents');
   await ensureFolder('/Home/Documents/Notes');
   await ensureFolder('/Home/Documents/Paintings');
+  await ensureFolder('/Home/Drop Box');
   await ensureFolder('/Home/Trash');
   await seedDefaultDesktop();
 }
 
 // Convenience aggregate for callers that want the whole API as one object.
 export const vfs = {
-  init, list, stat, read,
-  write, mkdir, patch, move, rename, remove,
+  init, list, stat, read, isWritablePath,
+  write, mkdir, patch, move, rename, remove, copy,
   mkAlias, resolveAlias,
   moveToTrash, restoreFromTrash, emptyTrash,
-  subscribe,
+  subscribe, invalidate,
   // Id-keyed: editors hold these across renames.
   statById, readById, writeById, patchById, removeById, renameById, pathFor,
 };

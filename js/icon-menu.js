@@ -24,11 +24,18 @@ function isInTrash(path) {
 }
 
 // Entry-level writability — listing-mount-served entries (pages,
-// shortcuts, apps, music) are read-only regardless of the parent path.
-// Backend-served records (folder/doc/alias) are writable.
+// shortcuts, apps, music) and remote netFS entries (anything not in a
+// peer's Drop Box) are read-only. The dispatcher now stamps a
+// `writable` boolean on every entry; honor it when set, and fall back
+// to type + path checks for callers that synthesize entry objects by
+// hand.
 const WRITABLE_TYPES = new Set(['folder', 'doc', 'alias', 'image']);
 function isWritableEntry(entry) {
-  return !!entry && WRITABLE_TYPES.has(entry.type) && isWritablePath(entry.path);
+  if (!entry) return false;
+  if (!WRITABLE_TYPES.has(entry.type)) return false;
+  if (entry.writable === false) return false;
+  if (entry.writable === true) return true;
+  return isWritablePath(entry.path);
 }
 
 function basename(path) {

@@ -18,7 +18,7 @@ import { activateWindow } from '../../windows.js';
 import { isTextInput } from '../../keyboard.js';
 import { mountApp } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
-import { read as vfsRead, write as vfsWrite } from '../../vfs/index.js';
+import { read as vfsRead, write as vfsWrite, isWritablePath } from '../../vfs/index.js';
 import {
   stampLine, strokeRect, strokeEllipse,
   floodFill as floodFillCtx, pickColorAt as pickColorAtCtx,
@@ -201,6 +201,7 @@ async function loadInto(entry) {
 function flushSave(entry) {
   if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
   if (!entry.base || !entry.path) return;
+  if (!isWritablePath(entry.path)) return;
   const body = entry.base.toDataURL('image/png');
   vfsWrite(entry.path, { type: 'image', creator: 'paint', body }).catch((err) => {
     console.error('[paint] save failed:', err);

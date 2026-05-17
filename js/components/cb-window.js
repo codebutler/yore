@@ -39,60 +39,169 @@ export {
   removeFromActiveStack,
 };
 
-// Re-stack every attached member of `groupName` flush against each
-// other in vertical order. The lead stays first; other members are
-// sorted by their current `top` so dragging a subordinate above another
-// reorders them within the cluster.
-function reflowAttached(groupName) {
-  if (!groupName) return;
-  const members = [...document.querySelectorAll(`cb-window[group="${groupName}"]:not([data-detached])`)];
-  if (members.length === 0) return;
-  const lead = members.find(m => m.hasAttribute('group-lead'));
+// ── Cluster docking ──────────────────────────────────────────────────
+// Clusters used to be strict vertical stacks: every subordinate sat
+// directly below the previous one and inherited the lead's width. The
+// new model is a tree: each subordinate stores a parent member
+// (data-dock-to = parent's title) and which edge of that parent it sits
+// against (data-dock-side = top|bottom|left|right). The lead is the
+// tree root and stays wherever the user dragged it.
+//
+// Legacy clusters that mount without dock-to/dock-side keep working —
+// ensureDefaultDocks fills them in as a bottom-chain (lead → next-by-y
+// → next-by-y → …), matching the old reflowAttached behavior. New code
+// (e.g. Player's Playlist dropped to the right of the main window) sets
+// dock-side explicitly via the drag re-attach detector.
+//
+// Width/height inheritance: vertical docks (top/bottom) inherit the
+// parent's width so the subtree reads as a single column; horizontal
+// docks (left/right) keep their own width and don't inherit height
+// either — the docked panel just snaps its top edge to the parent.
+
+function dockTitle(m) { return m.getAttribute('title'); }
+
+// Cycle guard for re-attach: a window can't re-dock onto one of its own
+// descendants without creating an infinite layout loop.
+function isDescendantOf(candidate, ancestor) {
+  const group = ancestor.getAttribute('group');
+  if (!group) return false;
+  const ancestorTitle = dockTitle(ancestor);
+  let cur = candidate;
+  const seen = new Set();
+  while (cur && cur.dataset.dockTo && !seen.has(cur)) {
+    if (cur.dataset.dockTo === ancestorTitle) return true;
+    seen.add(cur);
+    cur = document.querySelector(`cb-window[group="${group}"][title="${cur.dataset.dockTo}"]`);
+  }
+  return false;
+}
+
+// Subtree walk: node + every cluster member whose dock-to chain
+// transitively roots at node. Replaces collectDragChain — for the lead
+// this returns the whole cluster, for a non-lead member it returns the
+// member + anything that hangs off it.
+function collectDockSubtree(node) {
+  const group = node.getAttribute('group');
+  if (!group) return [node];
+  const all = [...document.querySelectorAll(`cb-window[group="${group}"]`)];
+  const out = [node];
+  for (let i = 0; i < out.length; i++) {
+    const cur = out[i];
+    const curTitle = dockTitle(cur);
+    for (const m of all) {
+      if (out.includes(m)) continue;
+      if (m.dataset.dockTo === curTitle) out.push(m);
+    }
+  }
+  return out;
+}
+
+// Legacy fallback: any subordinate without dock-to gets one assigned
+// as bottom-of-previous (sorted by current y). Idempotent — call as
+// often as needed; only fills in the missing fields. Detached members
+// are left alone — the user pulled them out of the cluster on purpose
+// and we shouldn't auto-tether them on the next layout pass.
+function ensureDefaultDocks(groupName) {
+  const all = [...document.querySelectorAll(`cb-window[group="${groupName}"]`)];
+  const lead = all.find((m) => m.hasAttribute('group-lead'));
   if (!lead) return;
-  members.sort((a, b) => {
-    if (a === lead) return -1;
-    if (b === lead) return 1;
-    return (parseFloat(a.style.top) || 0) - (parseFloat(b.style.top) || 0);
-  });
-  const x = parseFloat(lead.style.left) || 0;
-  let y = parseFloat(lead.style.top) || 0;
-  for (const m of members) {
-    m.style.left = x + 'px';
-    m.style.top = y + 'px';
-    m.style.width = lead.style.width;
-    y += m.offsetHeight;
+  const missing = all.filter((m) =>
+    m !== lead && !m.dataset.dockTo && !m.dataset.detached
+  );
+  if (!missing.length) return;
+  missing.sort((a, b) => (parseFloat(a.style.top) || 0) - (parseFloat(b.style.top) || 0));
+  let prev = lead;
+  for (const m of missing) {
+    m.dataset.dockTo = dockTitle(prev);
+    m.dataset.dockSide = 'bottom';
+    prev = m;
   }
 }
 
-// Walk down from `start` collecting same-group windows whose top edge
-// touches `start`'s bottom edge with any horizontal overlap. Used both
-// for picking up a drag and for figuring out which detached cluster is
-// re-attaching on drop. "Touching" allows a 2-cell vertical gap to forgive
-// near-misses, and any horizontal overlap (not perfect alignment).
-function collectDragChain(start) {
-  const g = start.getAttribute('group');
-  if (!g) return [start];
-  const all = [...document.querySelectorAll(`cb-window[group="${g}"]`)];
-  const tol = CELL * 2;
-  const chain = [start];
-  while (true) {
-    const last = chain[chain.length - 1];
-    const lastL = parseFloat(last.style.left) || 0;
-    const lastR = lastL + last.offsetWidth;
-    const lastB = (parseFloat(last.style.top) || 0) + last.offsetHeight;
-    const next = all.find(c => {
-      if (chain.includes(c)) return false;
-      const cT = parseFloat(c.style.top) || 0;
-      if (Math.abs(cT - lastB) > tol) return false;
-      const cL = parseFloat(c.style.left) || 0;
-      const cR = cL + c.offsetWidth;
-      // Any horizontal overlap = attached
-      return cR > lastL && cL < lastR;
-    });
-    if (!next) break;
-    chain.push(next);
+// Place a single docked member relative to its parent.
+function placeDocked(child, parent) {
+  const pL = parseFloat(parent.style.left) || 0;
+  const pT = parseFloat(parent.style.top) || 0;
+  const pW = parent.offsetWidth;
+  const pH = parent.offsetHeight;
+  const side = child.dataset.dockSide || 'bottom';
+  if (side === 'bottom') {
+    child.style.left = pL + 'px';
+    child.style.top = (pT + pH) + 'px';
+    child.style.width = pW + 'px';
+  } else if (side === 'top') {
+    child.style.left = pL + 'px';
+    child.style.top = (pT - child.offsetHeight) + 'px';
+    child.style.width = pW + 'px';
+  } else if (side === 'right') {
+    child.style.left = (pL + pW) + 'px';
+    child.style.top = pT + 'px';
+  } else if (side === 'left') {
+    child.style.left = (pL - child.offsetWidth) + 'px';
+    child.style.top = pT + 'px';
   }
-  return chain;
+}
+
+// BFS the dock tree from the lead and re-place every member relative
+// to its parent. Detached members (currently being dragged) are skipped
+// so the in-flight subtree doesn't get yanked underneath the pointer.
+function reflowCluster(groupName) {
+  if (!groupName) return;
+  ensureDefaultDocks(groupName);
+  const members = [...document.querySelectorAll(`cb-window[group="${groupName}"]:not([data-detached])`)];
+  if (!members.length) return;
+  const lead = members.find((m) => m.hasAttribute('group-lead'));
+  if (!lead) return;
+  const placed = new Set([lead]);
+  const queue = [lead];
+  while (queue.length) {
+    const parent = queue.shift();
+    const parentTitle = dockTitle(parent);
+    for (const m of members) {
+      if (placed.has(m)) continue;
+      if (m.dataset.dockTo !== parentTitle) continue;
+      placeDocked(m, parent);
+      placed.add(m);
+      queue.push(m);
+    }
+  }
+}
+
+// Look for an edge of an undocked cluster member that the dropped chain
+// head can snap to. Returns { target, side } or null. Side is the side
+// of `target` the dropped window is on (so 'right' means dropped sits
+// to the right of target). Minimum perpendicular overlap prevents
+// barely-touching corners from registering as a dock.
+function findDockTarget(dragged) {
+  const groupName = dragged.getAttribute('group');
+  if (!groupName) return null;
+  const candidates = [...document.querySelectorAll(`cb-window[group="${groupName}"]`)]
+    .filter((c) => c !== dragged && !c.dataset.detached);
+  const threshold = CELL * 2;
+  const minOverlap = CELL * 3;
+  const myL = parseFloat(dragged.style.left) || 0;
+  const myT = parseFloat(dragged.style.top) || 0;
+  const myR = myL + dragged.offsetWidth;
+  const myB = myT + dragged.offsetHeight;
+  let best = null;
+  for (const c of candidates) {
+    if (isDescendantOf(c, dragged)) continue;
+    const cL = parseFloat(c.style.left) || 0;
+    const cT = parseFloat(c.style.top) || 0;
+    const cR = cL + c.offsetWidth;
+    const cB = cT + c.offsetHeight;
+    const hOverlap = Math.min(myR, cR) - Math.max(myL, cL);
+    const vOverlap = Math.min(myB, cB) - Math.max(myT, cT);
+    const tryEdge = (cond, distance, side) => {
+      if (!cond) return;
+      if (!best || distance < best.dist) best = { target: c, side, dist: distance };
+    };
+    tryEdge(hOverlap >= minOverlap && Math.abs(myT - cB) <= threshold, Math.abs(myT - cB), 'bottom');
+    tryEdge(hOverlap >= minOverlap && Math.abs(myB - cT) <= threshold, Math.abs(myB - cT), 'top');
+    tryEdge(vOverlap >= minOverlap && Math.abs(myL - cR) <= threshold, Math.abs(myL - cR), 'right');
+    tryEdge(vOverlap >= minOverlap && Math.abs(myR - cL) <= threshold, Math.abs(myR - cL), 'left');
+  }
+  return best;
 }
 
 class CbWindow extends HTMLElement {
@@ -208,17 +317,21 @@ class CbWindow extends HTMLElement {
 
   _wireDrag(titlebar) {
     titlebar.addEventListener('mousedown', (e) => {
-      if (e.target.closest('cb-close, cb-collapse')) return;
+      if (e.target.closest('cb-close, cb-minimize, cb-maximize, cb-collapse')) return;
       e.preventDefault();
       const startX = e.clientX;
       const startY = e.clientY;
-      // Drag chain: this window plus any same-group windows positionally
-      // attached directly below it (recursively). For the lead this is the
-      // whole attached cluster; for a non-lead member it's just this
-      // window and whatever is hanging off its bottom. Dragging a non-lead
-      // chain detaches every window in the chain so they break off as a
-      // sub-cluster.
-      const members = collectDragChain(this);
+      // Drag chain: this window plus its dock subtree (every cluster
+      // member that transitively docks to this one). For the lead the
+      // subtree is the whole cluster; for a subordinate it's just this
+      // window and its docked descendants. ensureDefaultDocks fills in
+      // dock-to on freshly-mounted clusters that haven't been laid out
+      // yet, so dragging the lead carries its legacy bottom-chain too.
+      // Dragging a subordinate marks the subtree detached so
+      // reflowCluster ignores it until re-attach.
+      const _dragGroup = this.getAttribute('group');
+      if (_dragGroup) ensureDefaultDocks(_dragGroup);
+      const members = collectDockSubtree(this);
       if (!this.hasAttribute('group-lead') && this.hasAttribute('group')) {
         for (const m of members) {
           if (!m.hasAttribute('group-lead')) m.dataset.detached = '1';
@@ -283,41 +396,20 @@ class CbWindow extends HTMLElement {
         setResizingWindow(null);
         document.removeEventListener('mousemove', onMove);
         document.removeEventListener('mouseup', onUp);
-        // Re-attach: if the dragged chain's head landed flush against the
-        // bottom of an attached same-group window, snap the head + shift
-        // every other member by the same delta, and clear data-detached
-        // across the whole chain.
+        // Re-attach: ask the dock-finder which existing cluster member
+        // edge the dropped head landed flush against. On a hit we set
+        // dock-to/dock-side on the head only — its descendants keep
+        // pointing at it, so the whole subtree slots back in. reflowCluster
+        // then snaps everything to the parent's edge.
         if (this.dataset.detached && this.hasAttribute('group')) {
           const g = this.getAttribute('group');
-          const myL = parseFloat(this.style.left) || 0;
-          const myT = parseFloat(this.style.top) || 0;
-          const myR = myL + this.offsetWidth;
-          const myB = myT + this.offsetHeight;
-          const threshold = CELL * 2;
-          const candidates = [...document.querySelectorAll(`cb-window[group="${g}"]`)]
-            .filter(c => c !== this && !c.dataset.detached);
-          let reattached = false;
-          for (const c of candidates) {
-            const cL = parseFloat(c.style.left) || 0;
-            const cR = cL + c.offsetWidth;
-            const cT = parseFloat(c.style.top) || 0;
-            const cB = cT + c.offsetHeight;
-            const overlaps = myR > cL && myL < cR;
-            // Reattach if my top edge nearly touches c's bottom (drop below
-            // c) or my bottom edge nearly touches c's top (drop above c).
-            if (overlaps && (Math.abs(myT - cB) <= threshold || Math.abs(myB - cT) <= threshold)) {
-              for (const m of members) {
-                m.style.width = c.style.width;
-                delete m.dataset.detached;
-              }
-              reattached = true;
-              break;
-            }
+          const hit = findDockTarget(this);
+          if (hit) {
+            this.dataset.dockTo = dockTitle(hit.target);
+            this.dataset.dockSide = hit.side;
+            for (const m of members) delete m.dataset.detached;
+            reflowCluster(g);
           }
-          // After reattach, sort and stack the whole cluster flush so the
-          // dropped window slots into the right slot — and the lead always
-          // stays first.
-          if (reattached) reflowAttached(g);
         }
       };
       document.addEventListener('mousemove', onMove);
@@ -342,15 +434,7 @@ class CbWindow extends HTMLElement {
       setResizingWindow(this);
       const half = CELL / 2;
       let pendingW = startW, pendingH = startH;
-
-      // Attached windows below us (in the same group, chained by
-      // edge-touching). They shift by the same dy as our bottom edge so
-      // the cluster stays flush during the resize.
-      const chainBelow = collectDragChain(this).filter(w => w !== this);
-      const belowStarts = chainBelow.map(w => ({
-        el: w,
-        top: parseFloat(w.style.top) || 0,
-      }));
+      const groupName = this.getAttribute('group');
 
       const titlebar = this.querySelector('cb-titlebar');
       const body = this.querySelector('cb-body');
@@ -365,11 +449,6 @@ class CbWindow extends HTMLElement {
           }
         } else {
           this.applyHeight(h);
-        }
-      };
-      const shiftBelow = (dy) => {
-        for (const s of belowStarts) {
-          s.el.style.top = (s.top + dy) + 'px';
         }
       };
       // Per-window minimum sizes (manifest minWidth / minHeight) override
@@ -391,13 +470,16 @@ class CbWindow extends HTMLElement {
         pendingH = snapH;
         if (!yOnly) this.style.width = easedW + 'px';
         setHeight(easedH);
-        shiftBelow(easedH - startH);
+        // Re-layout the cluster from the lead so descendants of the
+        // resized window follow its new bounds (bottom-docked panels
+        // slide with height, right-docked panels slide with width, etc.).
+        if (groupName) reflowCluster(groupName);
       };
       const onUp = () => {
         this.classList.add('settling');
         if (!yOnly) this.style.width = pendingW + 'px';
         setHeight(pendingH);
-        shiftBelow(pendingH - startH);
+        if (groupName) reflowCluster(groupName);
         setTimeout(() => this.classList.remove('settling'), SETTLE_MS);
         setResizingWindow(null);
         document.removeEventListener('mousemove', onMove);

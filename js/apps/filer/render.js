@@ -142,7 +142,7 @@ function buildTile(entry, navigate, grid) {
   tile.className = 'cb-filer-tile';
   tile.dataset.path = entry.path;
   if (entry.type === 'alias' || entry.type === 'shortcut') {
-    tile.classList.add('is-shortcut');
+    tile.classList.add('is-alias');
   }
   // Mark folder tiles as valid drop destinations when writes are
   // allowed there. The shared drag layer (drop-targets.js) picks these

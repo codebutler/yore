@@ -81,7 +81,7 @@ function nameOf(entry) {
 //   id                stable selector value (path for VFS, 'pc'/'trash' for builtins)
 //   name              user-visible label
 //   glyph             Pixelarticon class or null (null → mini-window fallback)
-//   isShortcut        true → arrow-overlay badge
+//   isAlias        true → arrow-overlay badge
 //   isBuiltin        true → 'is-builtin' class + dataset.builtin
 //   position          { x, y } as stored (pre-clamp)
 //   open()            double-click handler
@@ -127,7 +127,7 @@ async function vfsEntryToSpec(entry) {
     id: entry.path,
     name: nameOf(entry),
     glyph,
-    isShortcut: entry.type === 'alias' || entry.type === 'shortcut',
+    isAlias: entry.type === 'alias' || entry.type === 'shortcut',
     isBuiltin: false,
     position: { x: entry.x ?? 40, y: entry.y ?? 40 },
     folderDropPath,
@@ -148,7 +148,7 @@ async function pcSpec() {
     id: 'pc',
     name: 'PC',
     glyph: 'px-computer',
-    isShortcut: false,
+    isAlias: false,
     isBuiltin: true,
     position: pos,
     open: () => openFileEntry({ type: 'folder', path: '/' }),
@@ -172,7 +172,7 @@ async function trashSpec() {
     id: 'trash',
     name: 'Trash',
     glyph,
-    isShortcut: false,
+    isAlias: false,
     isBuiltin: true,
     position: pos,
     open: () => openFileEntry({ type: 'folder', path: '/Home/Trash' }),
@@ -210,7 +210,7 @@ async function networkSpec() {
     id: 'network',
     name: 'Network',
     glyph: 'px-globe',
-    isShortcut: false,
+    isAlias: false,
     isBuiltin: true,
     position: pos,
     open: openNetwork,
@@ -235,7 +235,7 @@ function renderDesktopIcon(spec) {
   } else {
     icon.dataset.path = spec.id;
   }
-  if (spec.isShortcut) icon.classList.add('is-shortcut');
+  if (spec.isAlias) icon.classList.add('is-alias');
 
   const { right, top } = clampPosition(spec.position.x, spec.position.y);
   icon.style.right = right + 'px';

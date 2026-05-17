@@ -14,7 +14,7 @@ import {
   isWritablePath,
 } from './vfs/index.js';
 import { showProperties } from './properties-window.js';
-import { creatableFiles } from './app-registry.js';
+import { creatableFiles, iconForType } from './app-registry.js';
 import { createFile } from './file-creator.js';
 import { startInlineRename } from './icon-tile.js';
 import { openQuickLook } from './quick-look.js';
@@ -62,20 +62,24 @@ async function uniqueName(parent, base) {
   return `${stem} ${n}${ext}`;
 }
 
-// Create a shortcut alias to `entry`. Lands in the entry's own folder
-// when that folder is writable; otherwise lands on the desktop so the
-// shortcut is always somewhere the user can find it.
-async function makeShortcut(entry) {
+// Create an alias to `entry`. Lands in the entry's own folder when that
+// folder is writable; otherwise lands on the desktop so the alias is
+// always somewhere the user can find it.
+async function makeAlias(entry) {
   const parent = dirname(entry.path);
   const targetDir = isWritablePath(parent) ? parent : '/Home/Desktop';
-  const baseName  = (entry.label || entry.name || 'Shortcut') + ' alias';
+  const baseName  = (entry.label || entry.name || 'Item') + ' alias';
   const name      = await uniqueName(targetDir, baseName);
   try {
+    // Bake the target's effective icon onto the alias so renderers
+    // (Filer, Desktop) don't need to resolve the alias to find a glyph.
+    // Folders/docs/etc carry no explicit icon — fall back to the
+    // registry's type→fileIcon mapping. Same pattern as moveToTrash.
     await vfsMkAlias(targetDir + '/' + name, entry.path, {
-      icon: entry.icon || null,
+      icon: entry.icon || iconForType(entry.type) || null,
     });
   } catch (err) {
-    console.error('[icon-menu] makeShortcut failed:', err);
+    console.error('[icon-menu] makeAlias failed:', err);
   }
 }
 
@@ -108,15 +112,15 @@ export function openIconMenu(x, y, entry, { onOpen } = {}) {
   const writable = isWritableEntry(entry);
   const inTrash  = isInTrash(entry.path);
   // Items in the trash get Restore instead of Move to Trash.
-  // Aliases / shortcuts have nothing to alias themselves to — skip
-  // the row for them. Trash items also opt out.
-  const canMakeShortcut = entry.type !== 'alias' && entry.type !== 'shortcut' && !inTrash;
+  // Aliases / manifest shortcuts have nothing to alias themselves to —
+  // skip the row for them. Trash items also opt out.
+  const canMakeAlias = entry.type !== 'alias' && entry.type !== 'shortcut' && !inTrash;
   const items = [
     { label: 'Open',       action: () => onOpen?.(entry) },
     { label: 'Quick Look', action: () => openQuickLook(entry) },
     { separator: true },
     { label: 'Rename',         action: () => renameEntry(entry), disabled: !writable || inTrash },
-    { label: 'Make Shortcut',  action: () => makeShortcut(entry), disabled: !canMakeShortcut },
+    { label: 'Make Alias',     action: () => makeAlias(entry), disabled: !canMakeAlias },
     inTrash
       ? { label: 'Restore',        action: () => vfsRestoreFromTrash(entry.path) }
       : { label: 'Move to Trash',  action: () => vfsMoveToTrash(entry.path), disabled: !writable },

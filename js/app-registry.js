@@ -319,6 +319,14 @@ export const APPS = {
     module: () => import('./apps/pinball/index.js'),
   },
 
+  chopper: {
+    label: 'Chopper',
+    kind: 'app',
+    category: 'game',
+    icon: 'px-gamepad',
+    module: () => import('./apps/chopper/index.js'),
+  },
+
   // DOOM (chocolate-doom wasm vendored under vendor/doom/). Single
   // windowed app — no wallpaper twin; the engine takes too much canvas
   // real estate to read at desktop scale. P2P deathmatch will plug into

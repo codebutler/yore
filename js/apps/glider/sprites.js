@@ -1,0 +1,21 @@
+// 1-bit sprite definitions for Glider. Each sprite is a 2D array of 0/1
+// rows; 1 = filled pixel in the foreground colour. The render pipeline
+// in game.js walks each row and emits one ctx.fillRect per filled pixel
+// — cheap on a 512x342 canvas, trivially invertible under dark mode.
+//
+// Sprites land in this file as they're needed by the build steps: the
+// plane sprite comes in with manual movement, hazards arrive later
+// alongside their collision logic.
+
+export const PLANE_W = 11;
+export const PLANE_H = 5;
+
+// Plane sprite — paper airplane chevron facing right by default. When
+// plane.facing === -1 the renderer mirrors it horizontally.
+export const PLANE = [
+  [0,0,0,0,0,0,0,0,0,0,1],
+  [0,1,1,1,1,1,1,1,1,1,1],
+  [1,1,1,1,1,1,1,1,1,1,1],
+  [0,1,1,1,1,1,1,1,1,1,1],
+  [0,0,0,0,0,0,0,0,0,0,1],
+];

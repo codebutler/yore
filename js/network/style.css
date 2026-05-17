@@ -70,6 +70,33 @@
     padding: 5px 7px;
   }
 
+  /* Stats grid shown when connected — peers, rooms, trackers. Each
+     row is a label / value pair from <dl><dt>...<dd>. */
+  .cb-network-stats {
+    margin: 0;
+    padding: 8px 10px;
+    background: rgb(var(--c-accent) / 0.04);
+    border: 1px solid rgb(var(--c-accent) / 0.2);
+    font-family: 'Geist Mono', monospace;
+    font-size: 12px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 2px 12px;
+    color: rgb(var(--c-fg) / 0.85);
+  }
+  /* Class specificity beats the browser default [hidden]{display:none},
+     so we need to restore the hidden semantics ourselves. */
+  .cb-network-stats[hidden] { display: none; }
+  .cb-network-stats dt {
+    letter-spacing: 0.08em;
+    opacity: 0.7;
+  }
+  .cb-network-stats dd {
+    margin: 0;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
   .cb-network-actions {
     padding: 10px 14px 14px;
     display: flex;
@@ -79,22 +106,13 @@
   }
 }
 
-/* Tray-icon color per state (set via the icon class assigned in tray.update).
-   Defaults to the accent color; we tint by state via a custom data attr we
-   set alongside the icon class so the tray icon's existing chrome stays
-   intact. */
-cb-tray-icon[data-id="network"] .cb-tray-glyph.px-cellular-signal-2 {
-  color: rgb(220 180 40);
-}
-cb-tray-icon[data-id="network"] .cb-tray-glyph.px-cellular-signal-0 {
-  color: rgb(220 80 80);
-}
-
-/* XP-style TX/RX activity flash. Pop to bright white, fall back to the
-   state's resting color. Re-add of the class restarts the animation. */
+/* XP-style TX/RX activity flash — brief brightness pop so traffic is
+   visible in the tray. Re-add of the class restarts the animation.
+   No per-state color tinting; the icon shape (signal-0 / signal-2 /
+   signal-3) is the state indicator. */
 @keyframes cb-network-activity {
-  0%   { color: rgb(255 255 255); filter: brightness(1.6); }
-  100% { /* lands back on the resting color via cascade */ }
+  0%   { filter: brightness(1.8); }
+  100% { filter: brightness(1); }
 }
 cb-tray-icon[data-id="network"] .cb-tray-glyph.is-active {
   animation: cb-network-activity 220ms ease-out;

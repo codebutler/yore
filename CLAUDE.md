@@ -34,5 +34,10 @@ Desktop-metaphor SPA. Vanilla ES modules served as static files — no build, no
 - `python3 dev-server.py <port>` then point Playwright at it. Sends `Cache-Control: no-store` on every response so a normal browser reload picks up edited ES modules — do **not** use stock `python3 -m http.server`, which lets the browser cache modules indefinitely.
 - Third-party JS goes in as a `<script>` global in `index.html` (e.g. Matter.js via unpkg) — **not** `esm.run` dynamic import. The latter has bitten the project before.
 
+## Vendored third-party code
+- `vendor/<name>/` holds checked-in third-party artifacts (currently `doom/`, `clipart/`, `trystero/`). Each has a `SOURCE.md` documenting provenance and a `build.sh` (or `build.py`) that reproduces it. **Don't hand-edit files under `vendor/<name>/` — re-run the build script.** Hand-edits are silently clobbered on the next re-vendor.
+- Trystero (`@trystero-p2p/torrent` + `@trystero-p2p/core`) is vendored at `vendor/trystero/` and imported **statically** by `js/network/index.js`. Do not reintroduce CDN imports (`esm.sh`, `jsdelivr`) for it — that path was deliberately removed. Tracker URLs known to fail are filtered in `vendor/trystero/build.sh` via the `DENIED_TRACKER_HOSTS` array; add/remove entries there and re-run, not by patching the bundle.
+- TURN servers for WebRTC fallback are configured in `js/network/index.js` (`TURN_SERVERS` const) and injected into every `joinRoom` call via the network module's joinRoom proxy. Apps that pass their own `turnConfig` to `joinRoom` win; otherwise the public free Metered openrelay is used. Don't add TURN config in individual apps — let the central proxy handle it.
+
 ## Naming
 - Network-visible identifiers (chat topics, peer IDs, p2p room names) use **"cb"**, not "codebutler".

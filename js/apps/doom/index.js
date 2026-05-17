@@ -18,6 +18,7 @@ document.adoptedStyleSheets.push(styles);
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { mountApp } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
+import * as net from './net.js';
 
 function doomWin() {
   return document.querySelector('cb-window[app="doom"]');
@@ -67,12 +68,9 @@ export async function quit() {
   } catch (e) {
     console.warn('[doom] quit teardown failed:', e);
   }
-  try {
-    const net = await import('./net.js');
-    await net.leaveLobby?.();
-    await net.leaveMatch?.();
-    net.uninstallPolyfill?.();
-  } catch { /* net.js was never loaded — fine */ }
+  await net.leaveLobby?.();
+  await net.leaveMatch?.();
+  net.uninstallPolyfill?.();
   // Physically evict any leftover doom cb-windows. The registry parks
   // closed windows in DOM as zombies (data-closed=1); without this the
   // next launch's show() would find a zombie and un-close it instead
@@ -92,7 +90,6 @@ export async function hostMatch(matchId = randomMatchId()) {
     console.warn('[doom] hostMatch: engine already booted as', bootMode);
     return null;
   }
-  const net = await import('./net.js');
   const m = await net.hostMatch(matchId);
   await ensureMounted();
   showWindowGroup(doomWin());
@@ -106,7 +103,6 @@ export async function joinMatch(matchId, routerPubkey) {
     return null;
   }
   if (!matchId) throw new Error('joinMatch: matchId required');
-  const net = await import('./net.js');
   const m = await net.joinMatch(matchId, routerPubkey);
   await ensureMounted();
   showWindowGroup(doomWin());
@@ -130,6 +126,80 @@ function randomMatchId() {
 if (typeof window !== 'undefined') {
   window.doomHost = (matchId) => hostMatch(matchId);
   window.doomJoin = (matchId, routerPubkey) => joinMatch(matchId, routerPubkey);
+
+  // Render-bug testing harness. Resets DOOM state then re-boots with a
+  // named config. Compare:
+  //
+  //   await doomTry('sp')                    // single-player, default
+  //   await doomTry('sp-software')           // single-player, SDL software renderer
+  //   await doomTry('sp-integer')            // single-player, SDL_RenderSetIntegerScale on
+  //   await doomTry('mp-host')               // multiplayer host, -server -wss
+  //   await doomTry('mp-host-software')      // ditto + software renderer
+  //   await doomTry('mp-host-integer')       // ditto + integer scaling
+  //   await doomTry('mp-host-no-aspect')     // ditto without aspect_ratio_correct
+  //   await doomTry('solo-net')              // -solo-net flag, no real netcode
+  //
+  // After each call, watch the wasm console output (Module.print logs
+  // go through console.log with "[doom]" prefix) and the rendered
+  // canvas. To restart, call `await doomTry(...)` again — quit fully
+  // tears down so the next boot is fresh.
+  window.doomTry = async (name) => {
+    const recipes = {
+      'sp':                  { args: [],                                   cfg: 'aspect_ratio_correct  1\n' },
+      'sp-software':         { args: [],                                   cfg: 'aspect_ratio_correct  1\nforce_software_renderer 1\n' },
+      'sp-integer':          { args: [],                                   cfg: 'aspect_ratio_correct  1\ninteger_scaling 1\n' },
+      'sp-no-aspect':        { args: [],                                   cfg: '' },
+      'sp-screenblocks-11':  { args: [],                                   cfg: 'aspect_ratio_correct  1\nscreenblocks 11\n' },
+      // Exact upstream match — no -2, no aspect_ratio_correct, no
+      // canvas attrs. Resizes the cb-window + canvas to 800×600 like
+      // the cloudflare demo. If THIS works cleanly and the others
+      // don't, the bug is layout-sensitive (OOB landing in different
+      // memory depending on texture sizes).
+      'sp-upstream':         { args: ['MATCH_UPSTREAM_CANVAS'],            cfg: '' },
+      'mp-host':             { args: ['-server', '-wss', 'ws://router/'],  cfg: 'aspect_ratio_correct  1\n' },
+      'mp-host-software':    { args: ['-server', '-wss', 'ws://router/'],  cfg: 'aspect_ratio_correct  1\nforce_software_renderer 1\n' },
+      'mp-host-integer':     { args: ['-server', '-wss', 'ws://router/'],  cfg: 'aspect_ratio_correct  1\ninteger_scaling 1\n' },
+      'mp-host-no-aspect':   { args: ['-server', '-wss', 'ws://router/'],  cfg: '' },
+      'solo-net':            { args: ['-solo-net'],                        cfg: 'aspect_ratio_correct  1\n' },
+    };
+    const r = recipes[name];
+    if (!r) {
+      console.warn('[doomTry] unknown recipe:', name, '— pick one of:', Object.keys(recipes));
+      return;
+    }
+    // Tear down anything live first so we boot fresh.
+    await quit();
+    window.DOOM_CFG_OVERRIDE = r.cfg;
+    // Re-mount + boot directly, skipping the picker.
+    await ensureMounted();
+    showWindowGroup(doomWin());
+    const stage  = /** @type {HTMLElement | null} */ (doomWin()?.querySelector('.doom-stage'));
+    const canvas = /** @type {HTMLCanvasElement | null} */ (doomWin()?.querySelector('.doom-canvas'));
+    if (!stage || !canvas) return;
+    // Special-case the upstream recipe: resize the window and canvas to
+    // 800×600 (matching cloudflare's demo), strip the canvas attrs so
+    // SDL can re-size the backing buffer freely.
+    let extraArgs = r.args;
+    if (extraArgs.includes('MATCH_UPSTREAM_CANVAS')) {
+      extraArgs = extraArgs.filter(a => a !== 'MATCH_UPSTREAM_CANVAS');
+      const win = /** @type {HTMLElement} */ (doomWin());
+      win.style.width  = '802px';
+      win.style.height = '622px';
+      stage.style.width  = '800px';
+      stage.style.height = '600px';
+      canvas.removeAttribute('width');
+      canvas.removeAttribute('height');
+      canvas.style.setProperty('width',  '800px', 'important');
+      canvas.style.setProperty('height', '600px', 'important');
+    }
+    const { bootEngine } = await import('./engine.js');
+    bootStarted = true;
+    bootMode    = 'try:' + name;
+    await bootEngine({ canvas, stage, extraArgs });
+    stage.setAttribute('data-engine', 'ready');
+    canvas.focus();
+    console.log('[doomTry] booted recipe:', name);
+  };
 }
 
 // ── Mount + picker state machine ───────────────────────────────────────
@@ -150,9 +220,10 @@ async function mount() {
   win.style.height = '502px';
 
   win.addEventListener('click', (e) => {
-    const btn = e.target.closest('.doom-btn');
+    const target = /** @type {HTMLElement} */ (e.target);
+    const btn = /** @type {HTMLButtonElement | null} */ (target.closest('.doom-btn'));
     if (btn && !btn.disabled) return onPickerButton(win, btn.dataset.action);
-    const matchLi = e.target.closest('.doom-modes-matches li:not(.doom-modes-empty)');
+    const matchLi = /** @type {HTMLElement | null} */ (target.closest('.doom-modes-matches li:not(.doom-modes-empty)'));
     if (matchLi) return onJoinPick(win, matchLi);
   });
   return win;
@@ -165,7 +236,18 @@ function setModesState(win, modesState) {
 async function onPickerButton(win, action) {
   switch (action) {
     case 'sp':         return singlePlayer();
-    case 'mp-menu':    return setModesState(win, 'mp');
+    case 'mp-menu': {
+      setModesState(win, 'mp');
+      // Pre-warm the lobby connection as soon as the user opts into
+      // MP. Trystero needs ~15s/peer for tracker handshakes + WebRTC;
+      // doing it now instead of waiting for Host/Join click means the
+      // first matchAnnounce can land on the other side immediately.
+      // Soft-fired: failures log but don't block the UI.
+      net.joinLobby?.()?.catch((err) => {
+        console.warn('[doom] lobby pre-warm failed:', err);
+      });
+      return;
+    }
     case 'back-root':  return setModesState(win, 'root');
     case 'host':       return hostMatch();
     case 'join-menu': {
@@ -202,7 +284,6 @@ async function startJoinScan(win) {
 
   let lobbyState;
   try {
-    const net = await import('./net.js');
     lobbyState = await net.joinLobby();
   } catch (err) {
     status.textContent = 'Offline (' + (err?.code || err?.message || 'error') + ')';
@@ -262,8 +343,8 @@ async function bootEngineWhenReady(mode) {
 
   await ensureMounted();
   const win    = doomWin();
-  const stage  = win?.querySelector('.doom-stage');
-  const canvas = win?.querySelector('.doom-canvas');
+  const stage  = /** @type {HTMLElement | null} */ (win?.querySelector('.doom-stage'));
+  const canvas = /** @type {HTMLCanvasElement | null} */ (win?.querySelector('.doom-canvas'));
   if (!stage || !canvas) { bootStarted = false; bootMode = null; return; }
 
   let probe;

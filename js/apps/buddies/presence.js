@@ -52,8 +52,13 @@ let pendingActivityRebroadcast = null;
 // status while the auto-away is in effect.
 let autoAwayPriorStatus = null;
 let heartbeatTimer = null;
-const HEARTBEAT_MS = 60_000;
-const REBROADCAST_DEBOUNCE_MS = 2_000;
+const HEARTBEAT_MS = 15_000;
+// Multi-shot retry schedule (ms after peer-join) for re-announcing
+// presence to a freshly-joined peer. The Trystero data channel can
+// take a moment to settle after onPeerJoin fires, and individual
+// packets can drop, so we send three times. The other peer's presence
+// handler dedupes by pubkey+ts, so dupes are harmless.
+const REBROADCAST_DELAYS_MS = [100, 1500, 5000];
 let pendingRebroadcast = null;
 const IDLE_MS = 5 * 60_000;
 let lastActivityTs = Date.now();
@@ -130,7 +135,9 @@ export function setRoomList(rooms) {
   broadcastPresence();
 }
 
-export async function broadcastPresence() {
+// Send our presence to everyone (target=undefined, default) or to a
+// specific peer (used for the immediate per-peer-join targeted hello).
+export async function broadcastPresence(targetPeerId) {
   const actions = getLobbyActions();
   if (!actions) { dbg('broadcastPresence: no lobby actions yet'); return; }
   const id = currentIdentity();
@@ -152,8 +159,9 @@ export async function broadcastPresence() {
     ts: Date.now(),
   };
   const sig = await sign(payload, id.signingPrivateKey);
-  dbg('broadcastPresence: status=' + myStatus, 'rooms=', myRooms);
-  actions.sendPresence({ ...payload, sig });
+  dbg('broadcastPresence:', targetPeerId ? 'to ' + targetPeerId : 'broadcast',
+      'status=' + myStatus, 'rooms=', myRooms);
+  actions.sendPresence({ ...payload, sig }, targetPeerId);
 }
 
 async function handleIncomingPresence(payload, peerId) {
@@ -207,15 +215,28 @@ async function handleIncomingPresence(payload, peerId) {
 
 function handlePeerJoin(peerId) {
   log('lobby peer joined: peerId=' + peerId, '(WebRTC channel open)');
-  // Re-announce so the new peer immediately sees us. Debounce so a burst
-  // of joins (typical at sign-on time) collapses into one publish per
-  // 2s window.
+  // Fast path: immediately send our presence DIRECTLY to the new peer.
+  // Targeted sends bypass the broadcast fanout and reach exactly one
+  // peer, with no debounce. This is the primary delivery — the rest
+  // of the retries below are safety nets for the rare case where the
+  // data channel isn't fully settled at onPeerJoin time and the first
+  // packet drops.
+  broadcastPresence(peerId).catch((e) => warn('targeted presence threw', e));
+
+  // Retry safety net: a few broadcasts at increasing delays. Receiver
+  // dedupes by ts so dupes are harmless. Single-fire guard so a burst
+  // of joins (typical at sign-on) doesn't schedule N parallel bursts.
   if (pendingRebroadcast) return;
-  pendingRebroadcast = setTimeout(() => {
+  pendingRebroadcast = [];
+  for (const delay of REBROADCAST_DELAYS_MS) {
+    pendingRebroadcast.push(setTimeout(() => {
+      dbg('rebroadcasting presence after peer-join (+' + delay + 'ms)');
+      broadcastPresence();
+    }, delay));
+  }
+  pendingRebroadcast.push(setTimeout(() => {
     pendingRebroadcast = null;
-    dbg('rebroadcasting presence after peer-join burst');
-    broadcastPresence();
-  }, REBROADCAST_DEBOUNCE_MS);
+  }, REBROADCAST_DELAYS_MS[REBROADCAST_DELAYS_MS.length - 1] + 100));
 }
 
 function handlePeerLeave(peerId) {
@@ -274,7 +295,10 @@ export function start(room) {
 export function stop() {
   if (heartbeatTimer) clearInterval(heartbeatTimer);
   if (idleTimer) clearInterval(idleTimer);
-  if (pendingRebroadcast) { clearTimeout(pendingRebroadcast); pendingRebroadcast = null; }
+  if (pendingRebroadcast) {
+    for (const t of pendingRebroadcast) clearTimeout(t);
+    pendingRebroadcast = null;
+  }
   if (pendingActivityRebroadcast) { clearTimeout(pendingActivityRebroadcast); pendingActivityRebroadcast = null; }
   if (unsubActivity) { unsubActivity(); unsubActivity = null; }
   heartbeatTimer = null;

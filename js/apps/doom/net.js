@@ -206,6 +206,11 @@ function deliverLocal(envelope) {
 export async function hostMatch(matchId) {
   installPolyfill();
   await beginMatch(matchId, /* asRouter */ true);
+  // Hosts must also join cb-doom-lobby and broadcast a matchAnnounce
+  // so Join peers' scan can see the match. Without this, the lobby
+  // matches map stays empty even though the match room exists.
+  await joinLobby();
+  startAnnouncingMatch(matchId);
   syncBuddiesRoom('in-match');
   return match;
 }
@@ -284,9 +289,39 @@ async function beginMatch(matchId, asRouter, routerPubkey = null) {
 
 export async function leaveMatch() {
   if (!match) return;
+  stopAnnouncingMatch();
   try { match.room.leave(); } catch {}
   if (match.localWs) match.localWs.close(1000, 'match ended');
   match = null;
+}
+
+// Periodic match-announce broadcast while we're the host. The Join
+// peer's lobby polling reads the matches map populated by these
+// announces. Re-broadcast every 3 seconds so a peer who arrives late
+// still sees us within ~3s.
+let announceTimer = null;
+function startAnnouncingMatch(matchId) {
+  stopAnnouncingMatch();
+  const announce = () => {
+    if (!lobby || !match) return;
+    const id = currentIdentity();
+    try {
+      lobby.actions.sendMatchAnnounce({
+        matchId,
+        hostPubkey: id?.signingPubkey || null,
+        label: (id?.screenName ? id.screenName + "'s game" : 'DOOM match'),
+        currentPlayers: 1,
+        maxPlayers: 4,
+        ts: Date.now(),
+      });
+    } catch (e) { console.warn('[doom-net] matchAnnounce failed:', e); }
+  };
+  announce();
+  announceTimer = setInterval(announce, 3000);
+}
+function stopAnnouncingMatch() {
+  if (announceTimer) clearInterval(announceTimer);
+  announceTimer = null;
 }
 
 export function getMatch() { return match; }

@@ -60,35 +60,43 @@ WAD_BYTES=$(wc -c <"$WAD_SRC" | tr -d ' ')
 (( WAD_BYTES > 1000000 )) || die "WAD at $WAD_SRC is suspiciously small ($WAD_BYTES bytes)"
 log "WAD ok ($WAD_BYTES bytes)"
 
-# ── Step 2: clone or refresh the upstream ───────────────────────────────
-BUILD_DIR="${TMPDIR:-/tmp}/grid-doom-wasm-build"
-if [[ -d "$BUILD_DIR/.git" ]]; then
-  log "refreshing existing clone at $BUILD_DIR"
-  git -C "$BUILD_DIR" fetch --quiet origin
-  git -C "$BUILD_DIR" reset --hard --quiet "origin/${DOOM_WASM_REF}" 2>/dev/null \
-    || git -C "$BUILD_DIR" checkout --quiet "$DOOM_WASM_REF"
+# ── Step 2: source the upstream ─────────────────────────────────────────
+# If DOOM_WASM_SRC points at an existing source tree (typical for local
+# patching), use it directly — DO NOT clone or reset. Otherwise clone
+# from $DOOM_WASM_REPO into a tmp build dir.
+if [[ -n "${DOOM_WASM_SRC:-}" ]]; then
+  [[ -d "$DOOM_WASM_SRC" ]] || die "DOOM_WASM_SRC=$DOOM_WASM_SRC does not exist"
+  # When the script runs inside the build container the host path is
+  # bind-mounted, so we accept either /workspace/... or a host-style
+  # path mapped via the docker -v. The caller is responsible for
+  # mounting it correctly.
+  BUILD_DIR="$DOOM_WASM_SRC"
+  log "using local source tree at $BUILD_DIR"
 else
-  log "cloning $DOOM_WASM_REPO to $BUILD_DIR"
-  rm -rf "$BUILD_DIR"
-  git clone --quiet "$DOOM_WASM_REPO" "$BUILD_DIR"
-  git -C "$BUILD_DIR" checkout --quiet "$DOOM_WASM_REF" 2>/dev/null || true
+  BUILD_DIR="${TMPDIR:-/tmp}/grid-doom-wasm-build"
+  if [[ -d "$BUILD_DIR/.git" ]]; then
+    log "refreshing existing clone at $BUILD_DIR"
+    git -C "$BUILD_DIR" fetch --quiet origin
+    git -C "$BUILD_DIR" reset --hard --quiet "origin/${DOOM_WASM_REF}" 2>/dev/null \
+      || git -C "$BUILD_DIR" checkout --quiet "$DOOM_WASM_REF"
+  else
+    log "cloning $DOOM_WASM_REPO to $BUILD_DIR"
+    rm -rf "$BUILD_DIR"
+    git clone --quiet "$DOOM_WASM_REPO" "$BUILD_DIR"
+    git -C "$BUILD_DIR" checkout --quiet "$DOOM_WASM_REF" 2>/dev/null || true
+  fi
 fi
-BUILD_SHA=$(git -C "$BUILD_DIR" rev-parse HEAD)
+BUILD_SHA=$(git -C "$BUILD_DIR" rev-parse HEAD 2>/dev/null || echo "local-uncommitted")
 log "building from $BUILD_SHA"
 
 cp "$WAD_SRC" "$BUILD_DIR/src/doom1.wad"
 
-# ── Step 2b: patch configure.ac ─────────────────────────────────────────
-# Upstream ships with -s SAFE_HEAP=1 and -s STACK_OVERFLOW_CHECK=1, which
-# are emscripten *debug* flags. Chocolate-doom's source has long-standing
-# unaligned pointer reads (typical pre-2000 C); the wasm runtime executes
-# them fine, but SAFE_HEAP's load-time alignment check aborts. Flip both
-# off so the vendored build actually runs. Idempotent.
-log "patching configure.ac to disable SAFE_HEAP + STACK_OVERFLOW_CHECK"
-sed -i \
-    -e 's/-s SAFE_HEAP=1/-s SAFE_HEAP=0/' \
-    -e 's/-s STACK_OVERFLOW_CHECK=1/-s STACK_OVERFLOW_CHECK=0/' \
-    "$BUILD_DIR/configure.ac"
+# ── Step 2b: configure.ac is owned by the source tree ──────────────────
+# When using DOOM_WASM_SRC (local clone), the source tree carries our
+# patches verbatim — don't touch configure.ac here. When cloning fresh
+# upstream, also leave it alone: upstream's defaults are correct now
+# that our doomtype.h patch (typedef int boolean) prevents the
+# alignment fault that originally drove us to disable SAFE_HEAP.
 
 # ── Step 3: build ───────────────────────────────────────────────────────
 log "running upstream build (this can take a couple of minutes the first time)"

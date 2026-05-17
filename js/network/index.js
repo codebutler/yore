@@ -5,7 +5,7 @@
 //
 // The dial-up metaphor: any app that wants the network awaits
 // ensureOnline(). If we're offline, the modal opens and runs the
-// connect sequence (Trystero load → WebRTC probe). Once online, all
+// connect sequence (WebRTC probe → tracker probe). Once online, all
 // pending ensureOnline() calls resolve and apps can call getTrystero()
 // to access the shared module for joinRoom().
 //
@@ -25,6 +25,7 @@ import { loadTemplate } from '../template-loader.js';
 import { openContextMenu } from '../context-menu.js';
 import { dialHandshake, connectChime, hangupTone } from './sounds.js';
 import { property as busProperty } from '../bus.js';
+import * as trystero from '../../vendor/trystero/torrent/index.mjs';
 
 // ── State ───────────────────────────────────────────────────────────────
 
@@ -37,6 +38,14 @@ export const TOPIC_NETWORK_STATE = 'cb.network.state';
 export const networkState = busProperty(TOPIC_NETWORK_STATE, 'offline');
 const stateProp = networkState; // local alias — keeps the diff small below
 let state = stateProp.get();
+
+// Aggregate per-tick stats (peer count, room count, TX/RX message
+// counters) published on the bus so any module can observe without
+// having to ping the network module directly.
+export const TOPIC_NETWORK_PEER_STATS = 'cb.network.peer-stats';
+export const peerStatsProp = busProperty(TOPIC_NETWORK_PEER_STATS, {
+  peerCount: 0, roomCount: 0, txBytes: 0, rxBytes: 0, txMsgs: 0, rxMsgs: 0,
+});
 
 let lastError = null;
 let connectPromise = null; // in-flight Promise resolved on 'online' / rejected on 'error' or cancel
@@ -58,38 +67,202 @@ export function getState() { return state; }
 
 export function getTrystero() {
   if (!trysteroMod) throw new Error('network: not online — call ensureOnline() first');
-  return trysteroMod;
+  return trysteroProxy ||= makeTrysteroProxy(trysteroMod);
 }
 
-// ── Trystero CDN loader (moved from js/apps/buddies/net.js) ─────────────
-// `@trystero-p2p/torrent` is the maintained successor to the deprecated
-// `trystero/torrent` subpath. BitTorrent WebSocket trackers for
-// signaling, WebRTC for data.
-let trysteroLoadPromise = null;
-function loadTrystero() {
-  if (trysteroLoadPromise) return trysteroLoadPromise;
-  const candidates = [
-    'https://esm.sh/@trystero-p2p/torrent',
-    'https://cdn.jsdelivr.net/npm/@trystero-p2p/torrent/+esm',
-  ];
-  trysteroLoadPromise = (async () => {
-    let lastErr;
-    for (const url of candidates) {
-      try {
-        const m = await import(/* @vite-ignore */ url);
-        if (typeof m.joinRoom !== 'function') {
-          throw new Error('module loaded but no joinRoom export');
-        }
-        console.log('[network] loaded trystero from', url);
-        return m;
-      } catch (e) {
-        console.warn('[network] failed to load trystero from', url, e);
-        lastErr = e;
-      }
+// ── Room + peer tracking ───────────────────────────────────────────────
+// We wrap trystero.joinRoom so every room any app creates registers with
+// us. Onpeer-join / onpeer-leave hooks update a central peer-count
+// (de-duplicated by peerId across all rooms, since one remote peer may
+// be in multiple rooms with us). The tray icon + modal read from here.
+
+let trysteroProxy = null;
+const trackedRooms = new Set();
+let peerStatsTimer = null;
+const peerStatsListeners = new Set();
+
+function makeTrysteroProxy(m) {
+  // Don't deep-proxy — just replace joinRoom so users get the
+  // instrumented rooms, everything else passes straight through.
+  return new Proxy(m, {
+    get(t, k) {
+      if (k === 'joinRoom') return instrumentedJoinRoom;
+      return t[k];
+    },
+  });
+}
+
+// Free public TURN — Metered's "openrelayproject" credentials are
+// intentionally public, published on metered.ca, and documented for
+// open use. TURN relays WebRTC data when STUN-only ICE can't punch
+// through (symmetric NAT, strict firewalls). Listed on multiple
+// ports/transports because real-world networks vary in what they let
+// out:
+//   - UDP 80         — fastest when allowed
+//   - TCP 80         — fallback when UDP is blocked
+//   - TCP 443        — fallback when only web ports are open
+//   - TLS 443        — last resort, gets through corporate MITM proxies
+// For higher SLA / volume, swap to Cloudflare TURN (free tier exists
+// but needs account-scoped, time-limited credentials fetched at runtime
+// — not a drop-in replacement).
+const TURN_SERVERS = [
+  { urls: 'turn:openrelay.metered.ca:80',                 username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:openrelay.metered.ca:80?transport=tcp',   username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:openrelay.metered.ca:443?transport=tcp',  username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turns:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' },
+];
+
+// Trystero's joinRoom is (config, roomId, ...). Inject our TURN servers
+// into config.turnConfig unless the caller already set one — apps that
+// want their own TURN setup win.
+function withTurnConfig(args) {
+  const [config, ...rest] = args;
+  if (config && typeof config === 'object' && config.turnConfig == null) {
+    return [{ ...config, turnConfig: TURN_SERVERS }, ...rest];
+  }
+  return args;
+}
+
+function instrumentedJoinRoom(...args) {
+  const room = trysteroMod.joinRoom(...withTurnConfig(args));
+  trackedRooms.add(room);
+  // Hook peer events to push stats updates. Trystero allows multiple
+  // onPeerJoin / onPeerLeave handlers (each call appends), so this
+  // doesn't clobber app-side hooks.
+  try { room.onPeerJoin(() => notifyPeerStats()); } catch {}
+  try { room.onPeerLeave(() => notifyPeerStats()); } catch {}
+
+  // Wrap makeAction so every send/recv on this room increments the
+  // TX/RX byte counters. Each makeAction returns [send, recv] — we
+  // wrap send to count outbound bytes immediately, and wrap the recv
+  // handler-setter so when the app passes its handler we wrap THAT
+  // and count inbound bytes when the handler fires.
+  const realMakeAction = room.makeAction?.bind(room);
+  if (realMakeAction) {
+    room.makeAction = (...mkArgs) => {
+      const [send, recv] = realMakeAction(...mkArgs);
+      const wrappedSend = (data, target, meta) => {
+        txMsgs += 1;
+        txBytes += approxByteSize(data);
+        return send(data, target, meta);
+      };
+      const wrappedRecv = (handler) => recv((data, peerId, metadata) => {
+        rxMsgs += 1;
+        rxBytes += approxByteSize(data);
+        return handler(data, peerId, metadata);
+      });
+      return [wrappedSend, wrappedRecv];
+    };
+  }
+
+  // When the app calls room.leave(), drop our tracking.
+  const realLeave = room.leave?.bind(room);
+  if (realLeave) {
+    room.leave = (...lvArgs) => {
+      trackedRooms.delete(room);
+      const r = realLeave(...lvArgs);
+      notifyPeerStats();
+      return r;
+    };
+  }
+  // First announce-then-render — joinRoom doesn't fire onPeerJoin
+  // for peers already in the room, but getPeers reflects them once
+  // discovered. The poller below picks those up.
+  notifyPeerStats();
+  // Start the polling fallback unconditionally on first room join. The
+  // on-event hooks above can be overridden by the app's own onPeerJoin
+  // call (Trystero replaces vs. appends inconsistently across versions),
+  // so polling guarantees the tray + modal stay in sync.
+  startPeerStatsPolling();
+  return room;
+}
+
+// Aggregate live peer count across every tracked room. De-duplicate by
+// peerId since one peer often sits in multiple rooms (Buddies lobby +
+// DOOM lobby etc.).
+export function getPeerStats() {
+  const peers = new Set();
+  let roomCount = 0;
+  for (const room of trackedRooms) {
+    roomCount++;
+    try {
+      const ids = Object.keys(room.getPeers?.() || {});
+      for (const id of ids) peers.add(id);
+    } catch { /* ignore */ }
+  }
+  return {
+    peerCount: peers.size, roomCount,
+    txBytes, rxBytes, txMsgs, rxMsgs,
+  };
+}
+
+// TX/RX counters across all tracked rooms. Bytes are approximate
+// (size of the JS value handed to send/recv — Trystero further
+// serialises before WebRTC framing, so the wire count is a bit
+// higher, but this is the right relative signal). Reset on disconnect.
+let txBytes = 0;
+let rxBytes = 0;
+let txMsgs  = 0;
+let rxMsgs  = 0;
+function approxByteSize(v) {
+  if (v == null) return 0;
+  if (typeof v === 'string') return v.length;
+  if (v instanceof ArrayBuffer) return v.byteLength;
+  if (ArrayBuffer.isView(v)) return v.byteLength;
+  if (typeof v === 'object') {
+    try { return JSON.stringify(v).length; } catch { return 0; }
+  }
+  return 0;
+}
+function resetCounters() { txBytes = rxBytes = txMsgs = rxMsgs = 0; }
+
+export function onPeerStatsChange(fn) {
+  peerStatsListeners.add(fn);
+  if (!peerStatsTimer) startPeerStatsPolling();
+  return () => peerStatsListeners.delete(fn);
+}
+
+function notifyPeerStats() {
+  // Coalesce sync bursts (multiple rooms reporting at once) into a
+  // single microtask emit so listeners only re-render once.
+  if (notifyPeerStats._queued) return;
+  notifyPeerStats._queued = true;
+  queueMicrotask(() => {
+    notifyPeerStats._queued = false;
+    const stats = getPeerStats();
+    // Publish to the bus so any module can subscribe via
+    // peerStatsProp.on(...). Object identity changes every tick so
+    // property's Object.is dedupe never blocks the emit (we tolerate
+    // a notify on every poll).
+    peerStatsProp.set(stats);
+    // Direct listener set still supported for code that already wired
+    // through onPeerStatsChange — kept for backwards compat.
+    for (const fn of peerStatsListeners) {
+      try { fn(stats); } catch (e) { console.error('[network] peerStats listener:', e); }
     }
-    throw lastErr || new Error('all-cdns-failed');
-  })();
-  return trysteroLoadPromise;
+    updateTrayForState();
+    updateModalForState();
+  });
+}
+
+// Poll getPeers() at 1Hz. The event hooks fire instantly when they
+// work, but the app's own onPeerJoin call may replace ours (Trystero
+// API replaces vs. appends inconsistently), and there's also a pre-
+// event window where peers exist in getPeers() but the event hasn't
+// fired yet. Polling guarantees correctness — once a second is plenty
+// for UI feedback and cheap (just an object-key count over a handful
+// of rooms).
+function startPeerStatsPolling() {
+  if (peerStatsTimer) return;
+  let lastKey = '';
+  peerStatsTimer = setInterval(() => {
+    const stats = getPeerStats();
+    const key = stats.peerCount + ':' + stats.roomCount;
+    if (key !== lastKey) {
+      lastKey = key;
+      notifyPeerStats();
+    }
+  }, 3000);
 }
 
 // ── WebRTC probe (moved from js/apps/buddies/net.js) ────────────────────
@@ -101,7 +274,7 @@ const STUN_URLS = [
   'stun:global.stun.twilio.com:3478',
 ];
 
-function probeOnce(timeoutMs) {
+function probeOnce(timeoutMs, { onHost, onSrflx } = {}) {
   return new Promise((resolve) => {
     let pc;
     try {
@@ -111,6 +284,7 @@ function probeOnce(timeoutMs) {
       return;
     }
     let done = false;
+    let sawHost = false;
     const candidates = [];
     const finish = (ok, reason) => {
       if (done) return;
@@ -123,7 +297,18 @@ function probeOnce(timeoutMs) {
       if (!c) return;
       const s = c.candidate || '';
       candidates.push(s);
-      if (s.includes(' typ srflx ')) finish(true, 'srflx-seen');
+      // Host candidate fires within ms of setLocalDescription — first
+      // real signal that the WebRTC stack works locally. srflx is the
+      // STUN-derived public address; getting one proves the network
+      // path to a STUN server is open (the actual "WebRTC works" bar).
+      if (!sawHost && s.includes(' typ host ')) {
+        sawHost = true;
+        try { onHost?.(); } catch {}
+      }
+      if (s.includes(' typ srflx ')) {
+        try { onSrflx?.(s); } catch {}
+        finish(true, 'srflx-seen');
+      }
     };
     pc.createDataChannel('probe');
     pc.createOffer().then(o => pc.setLocalDescription(o))
@@ -132,9 +317,9 @@ function probeOnce(timeoutMs) {
   });
 }
 
-async function probeWebrtc({ timeoutMs = 5000, attempts = 2 } = {}) {
+async function probeWebrtc({ timeoutMs = 5000, attempts = 2, onHost, onSrflx } = {}) {
   for (let i = 0; i < attempts; i++) {
-    const result = await probeOnce(timeoutMs);
+    const result = await probeOnce(timeoutMs, { onHost, onSrflx });
     console.log('[network] WebRTC probe attempt', i + 1, '→', result.ok ? 'ok' : 'failed', '·', result.reason, '·', (result.candidates || []).length, 'candidates');
     if (result.ok) return true;
     if (i < attempts - 1) await new Promise(r => setTimeout(r, 400));
@@ -148,7 +333,7 @@ async function probeWebrtc({ timeoutMs = 5000, attempts = 2 } = {}) {
 // socket to reach OPEN state. Leaves the room as soon as we've seen
 // reachability — no peers, just trackers. Random unguessable slug means
 // the probe room is effectively private.
-async function probeTrackers(trystero, { timeoutMs = 4000 } = {}) {
+async function probeTrackers(trystero, { timeoutMs = 4000, onProgress } = {}) {
   if (typeof trystero.getRelaySockets !== 'function') return true; // can't introspect — assume ok
   const slug = 'probe-' + Math.random().toString(36).slice(2, 12);
   let probeRoom;
@@ -158,15 +343,43 @@ async function probeTrackers(trystero, { timeoutMs = 4000 } = {}) {
     console.warn('[network] tracker probe joinRoom threw:', e);
     return false;
   }
+  // Trystero opens N tracker sockets on first joinRoom. We poll their
+  // readyState and fire onProgress({ openCount, total }) each time
+  // another one reaches OPEN — runConnect uses that to drive a
+  // "Tracker N/M reachable" status. We resolve true as soon as the
+  // first socket opens; remaining ones may still be in flight after
+  // we return (they'll keep negotiating for app rooms).
   try {
     const start = Date.now();
+    let lastOpen = -1;
+    let firstSeen = false;
     while (Date.now() - start < timeoutMs) {
       const sockets = trystero.getRelaySockets() || {};
-      for (const ws of Object.values(sockets)) {
-        if (ws && ws.readyState === 1) {
-          console.log('[network] tracker reachable after', Date.now() - start, 'ms');
-          return true;
+      const all = Object.values(sockets);
+      const openCount = all.filter((ws) => ws && ws.readyState === 1).length;
+      if (openCount !== lastOpen && all.length > 0) {
+        lastOpen = openCount;
+        try { onProgress?.({ openCount, total: all.length }); } catch {}
+      }
+      if (openCount > 0 && !firstSeen) {
+        firstSeen = true;
+        console.log('[network] first tracker reachable after', Date.now() - start, 'ms');
+        // Don't return immediately — let onProgress fire a couple more
+        // times so the user sees "2/4, 3/4" climbing. Cap at 1.5 s of
+        // post-first-open wait so we don't drag if remaining trackers
+        // are slow.
+        const postFirstStart = Date.now();
+        while (Date.now() - postFirstStart < 1500 && Date.now() - start < timeoutMs) {
+          const now = trystero.getRelaySockets() || {};
+          const oc = Object.values(now).filter((ws) => ws && ws.readyState === 1).length;
+          if (oc !== lastOpen) {
+            lastOpen = oc;
+            try { onProgress?.({ openCount: oc, total: Object.values(now).length }); } catch {}
+          }
+          if (oc === Object.values(now).length) break; // all open
+          await new Promise(r => setTimeout(r, 100));
         }
+        return true;
       }
       await new Promise(r => setTimeout(r, 100));
     }
@@ -181,18 +394,13 @@ async function probeTrackers(trystero, { timeoutMs = 4000 } = {}) {
 
 let cancelRequested = false;
 
-// Each phase awaits BOTH its real work AND a floor delay, so the
-// dial-up never blows past in 200ms even when the network is fast.
-// The goal is the old-school dial-up feel: discrete, slightly-suspenseful
-// beats with the modem squealing in the background.
+// Minimum time each status is visible so the user can read it. Real
+// signals usually arrive faster than this, so each phase is the max of
+// (real-time, this floor). No more 7-second dial-up theatre — the bar
+// climbs as actual milestones fire.
 const PHASE_FLOOR_MS = {
-  init:      900,
-  dial:     1800,  // covers the bulk of the handshake sound
-  relay:    1200,
-  probe:    1100,
-  trackers: 1100,
-  verify:    600,
-  connected: 1100, // pause on "Connected!" so the chime lands
+  step:      250,  // every status holds at least this long
+  connected: 1100, // longer hold so the connect chime lands cleanly
 };
 
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
@@ -205,47 +413,63 @@ async function withFloor(ms, work) {
 async function runConnect() {
   cancelRequested = false;
 
-  setStatus('Initializing modem…');
-  setProgress(0.05);
-  await sleep(PHASE_FLOOR_MS.init);
-  if (cancelRequested) return cancelledConnect();
-
-  setStatus('Dialing…');
-  setProgress(0.2);
+  // Audio plays in parallel with the real work. Handshake sound covers
+  // ~1.5-2s overlapping the probes; chime fires on transition to online.
   dialHandshake();
-  let trystero;
-  try {
-    trystero = await withFloor(PHASE_FLOOR_MS.dial, loadTrystero());
-  } catch (e) {
-    return failConnect('trystero-load-failed', 'Could not load the chat library.');
-  }
-  if (cancelRequested) return cancelledConnect();
 
-  setStatus('Negotiating with relay…');
-  setProgress(0.5);
-  await sleep(PHASE_FLOOR_MS.relay);
-  if (cancelRequested) return cancelledConnect();
+  setStatus('Opening WebRTC stack…');
+  setProgress(0.1);
 
-  setStatus('Probing WebRTC…');
-  setProgress(0.65);
-  const webrtcOk = await withFloor(PHASE_FLOOR_MS.probe, probeWebrtc());
+  // Real signals from probeWebrtc:
+  //   onHost  — first host ICE candidate (local interface up)
+  //   onSrflx — first server-reflexive candidate (STUN reachable +
+  //             we have a public address). Without srflx, P2P fails.
+  let sawHost = false;
+  let sawSrflx = false;
+  const webrtcPromise = probeWebrtc({
+    onHost: () => {
+      sawHost = true;
+      if (cancelRequested) return;
+      setStatus('Gathering local interfaces…');
+      setProgress(0.3);
+    },
+    onSrflx: (cand) => {
+      sawSrflx = true;
+      if (cancelRequested) return;
+      const m = / typ srflx raddr ([^ ]+)/.exec(cand);
+      console.log('[network] STUN-derived endpoint', m?.[0]?.trim() || '(parsed)');
+      setStatus('Discovering external IP…');
+      setProgress(0.5);
+    },
+  });
+
+  const webrtcOk = await withFloor(PHASE_FLOOR_MS.step, webrtcPromise);
   if (cancelRequested) return cancelledConnect();
   if (!webrtcOk) {
-    return failConnect('webrtc-blocked', 'WebRTC is blocked. Chat requires UDP traffic, which appears blocked on this network.');
+    return failConnect('webrtc-blocked', 'WebRTC is blocked. P2P requires UDP traffic, which appears blocked on this network.');
+  }
+
+  // If both milestones fired so fast the status didn't render, force a
+  // visible "Negotiating" beat so the user sees we made it past WebRTC.
+  if (!sawHost || !sawSrflx) {
+    setStatus('Negotiating WebRTC…');
+    setProgress(0.55);
+    await sleep(PHASE_FLOOR_MS.step);
   }
 
   setStatus('Reaching trackers…');
-  setProgress(0.85);
-  const trackerOk = await withFloor(PHASE_FLOOR_MS.trackers, probeTrackers(trystero));
+  setProgress(0.7);
+  const trackerOk = await withFloor(PHASE_FLOOR_MS.step, probeTrackers(trystero, {
+    onProgress: ({ openCount, total }) => {
+      if (cancelRequested) return;
+      setStatus(`Reaching trackers (${openCount}/${total})…`);
+      setProgress(0.7 + 0.25 * (total ? openCount / total : 0));
+    },
+  }));
   if (cancelRequested) return cancelledConnect();
   if (!trackerOk) {
-    return failConnect('trackers-unreachable', 'Could not reach any chat tracker. The network is unreachable from here.');
+    return failConnect('trackers-unreachable', 'Could not reach any P2P tracker. The network is unreachable from here.');
   }
-
-  setStatus('Verifying connection…');
-  setProgress(0.95);
-  await sleep(PHASE_FLOOR_MS.verify);
-  if (cancelRequested) return cancelledConnect();
 
   trysteroMod = trystero;
   setStatus('Connected!');
@@ -259,8 +483,11 @@ async function runConnect() {
   if (resolve) resolve();
 
   // Hold on "Connected!" so the chime lands and the user sees success.
+  // Only auto-close if the modal was auto-opened (by an app's
+  // ensureOnline call). If the user explicitly clicked the tray or
+  // "Status…", keep it visible so they can read the stats.
   setTimeout(() => {
-    if (state === 'online') hideModal();
+    if (state === 'online' && !userOpenedModal) hideModal();
   }, PHASE_FLOOR_MS.connected);
 }
 
@@ -280,7 +507,6 @@ function failConnect(code, message) {
 }
 
 function cancelledConnect() {
-  trysteroLoadPromise = null; // allow a fresh attempt
   // Keep the modal open. setState('offline') flips the buttons back to
   // Connect so the user can immediately re-dial; closing the modal out
   // from under them after they click Cancel feels jumpy.
@@ -317,7 +543,6 @@ export async function disconnect() {
   }
   hangupTone();
   trysteroMod = null;
-  trysteroLoadPromise = null;
   setState('offline');
 }
 
@@ -345,23 +570,40 @@ export function noteActivity(/** @type {string} */ _direction) {
 
 const TRAY_ID = 'network';
 const GLYPH_PER_STATE = {
-  offline:    { icon: 'px-modem',             attention: false },
-  connecting: { icon: 'px-modem',             attention: false },
-  online:     { icon: 'px-cellular-signal-3', attention: false },
+  offline:    { icon: 'px-modem', attention: false },
+  connecting: { icon: 'px-modem', attention: false },
+  // online uses signal-strength based on peer count — see below.
 };
 const LABEL_PER_STATE = {
   offline:    'Network — offline',
   connecting: 'Network — connecting…',
-  online:     'Network — online',
 };
 
+// Map peer count → cellular-signal glyph.
+//   0 peers : signal-0 (relay-reachable, nobody else around)
+//   1 peer  : signal-2 (paired)
+//   2+ peers: signal-3 (full)
+function signalIconForPeers(peers) {
+  if (peers >= 2) return 'px-cellular-signal-3';
+  if (peers >= 1) return 'px-cellular-signal-2';
+  return 'px-cellular-signal-0';
+}
+
 function updateTrayForState() {
-  const cfg = GLYPH_PER_STATE[state];
-  updateTray(TRAY_ID, {
-    icon: cfg.icon,
-    attention: cfg.attention,
-    label: LABEL_PER_STATE[state],
-  });
+  let icon, label, attention = false;
+  if (state === 'online') {
+    const { peerCount } = getPeerStats();
+    icon = signalIconForPeers(peerCount);
+    label = peerCount === 0
+      ? 'Network — online (no peers found yet)'
+      : `Network — online (${peerCount} peer${peerCount === 1 ? '' : 's'})`;
+  } else {
+    const cfg = GLYPH_PER_STATE[state] || GLYPH_PER_STATE.offline;
+    icon = cfg.icon;
+    attention = cfg.attention;
+    label = LABEL_PER_STATE[state];
+  }
+  updateTray(TRAY_ID, { icon, attention, label });
 }
 
 function trayClick() {
@@ -371,6 +613,7 @@ function trayClick() {
   if (modalWin && !modalWin.classList.contains('minimized')) {
     hideModal();
   } else {
+    userOpenedModal = true;  // user-initiated → keep open after connect
     showModal();
   }
 }
@@ -384,7 +627,7 @@ function trayContext(e) {
   } else {
     items.push({ label: 'Connect…', action: () => ensureOnline().catch(() => {}) });
   }
-  items.push({ label: 'Status…', action: () => showModal() });
+  items.push({ label: 'Status…', action: () => { userOpenedModal = true; showModal(); } });
   openContextMenu(e.clientX, e.clientY, items);
 }
 
@@ -392,6 +635,11 @@ function trayContext(e) {
 
 let modalWin = null;
 let modalEls = null;
+// True when the user explicitly opened the modal (tray click or
+// "Status…" from the context menu). Suppresses the auto-close that
+// fires when ensureOnline()'s auto-opened dialog reaches "Connected!"
+// — only auto-close dialogs that the user didn't ask for.
+let userOpenedModal = false;
 
 async function ensureModal() {
   if (modalWin) return modalWin;
@@ -408,12 +656,19 @@ async function ensureModal() {
   });
   modalEls = {
     status:   modalWin.querySelector('.cb-network-status'),
+    progressWrap: modalWin.querySelector('.cb-network-progress'),
     progress: modalWin.querySelector('.cb-network-progress-bar'),
     error:    modalWin.querySelector('.cb-network-error'),
     connect:  modalWin.querySelector('.cb-network-connect'),
     cancel:   modalWin.querySelector('.cb-network-cancel'),
     retry:    modalWin.querySelector('.cb-network-retry'),
     disconnect: modalWin.querySelector('.cb-network-disconnect'),
+    stats:    modalWin.querySelector('.cb-network-stats'),
+    statPeers:    modalWin.querySelector('.cb-network-stat-peers'),
+    statRooms:    modalWin.querySelector('.cb-network-stat-rooms'),
+    statTrackers: modalWin.querySelector('.cb-network-stat-trackers'),
+    statTx:       modalWin.querySelector('.cb-network-stat-tx'),
+    statRx:       modalWin.querySelector('.cb-network-stat-rx'),
   };
   modalEls.connect.addEventListener('click', () => ensureOnline().catch(() => {}));
   modalEls.retry.addEventListener('click',   () => ensureOnline().catch(() => {}));
@@ -440,6 +695,7 @@ async function showModal() {
 
 function hideModal() {
   if (modalWin) hideWindowGroup(modalWin);
+  userOpenedModal = false;  // re-arm; next showModal decides afresh
 }
 
 // Snap to viewport center. Run while the window is still minimized so
@@ -497,6 +753,30 @@ function updateModalForState() {
     modalEls.error.hidden = true;
   }
   // connecting state: status/progress are driven by runConnect()
+
+  // Progress bar: only meaningful while the dial-up is in flight.
+  // Hidden when offline (not yet dialed / disconnected) and when
+  // online (the stats panel takes over).
+  if (modalEls.progressWrap) modalEls.progressWrap.hidden = state !== 'connecting';
+
+  // Stats panel: only visible while online.
+  if (modalEls.stats) {
+    modalEls.stats.hidden = state !== 'online';
+    if (state === 'online') {
+      const { peerCount, roomCount, txBytes, rxBytes, txMsgs, rxMsgs } = getPeerStats();
+      const trackerCount = (() => {
+        try {
+          const sockets = trysteroMod?.getRelaySockets?.() || {};
+          return Object.values(sockets).filter((s) => s && s.readyState === 1).length;
+        } catch { return 0; }
+      })();
+      modalEls.statPeers.textContent    = String(peerCount);
+      modalEls.statRooms.textContent    = String(roomCount);
+      modalEls.statTrackers.textContent = String(trackerCount);
+      modalEls.statTx.textContent       = String(txMsgs);
+      modalEls.statRx.textContent       = String(rxMsgs);
+    }
+  }
 }
 
 // ── Boot ────────────────────────────────────────────────────────────────

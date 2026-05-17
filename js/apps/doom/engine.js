@@ -106,7 +106,7 @@ function audioContextOf(m) {
   return m?.SDL2?.audioContext || m?.audioContext || null;
 }
 
-export async function bootEngine({ canvas, stage, extraArgs = [] } = {}) {
+export async function bootEngine({ canvas = null, stage = null, extraArgs = [] } = {}) {
   if (engineHandle) return engineHandle;
   if (bootPromise)  return bootPromise;
   if (!canvas) throw new Error('bootEngine: canvas is required');
@@ -156,11 +156,30 @@ export async function bootEngine({ canvas, stage, extraArgs = [] } = {}) {
       },
       preRun: () => {
         Module.FS.createDataFile('/', 'doom1.wad', wadBytes, true, false);
-        // Pre-seed default.cfg with aspect_ratio_correct=1. With that
-        // on, `-2` makes chocolate-doom build a 640×480 (4:3) SDL
-        // window instead of 640×400 (8:5). Matches the original DOOM
-        // pixel aspect (CRTs stretched 320×200 to fill a 4:3 tube).
-        const cfg = 'aspect_ratio_correct      1\n';
+        // default.cfg pre-seed:
+        //   aspect_ratio_correct=1 — with `-2`, builds a 640×480 (4:3)
+        //     SDL window instead of 640×400 (8:5). Matches the
+        //     original DOOM pixel aspect (CRTs stretched 320×200 to
+        //     fill 4:3).
+        //
+        // NOTES on things that don't work / didn't fix bugs:
+        //   integer_scaling=1 — forces nearest at the final blit, but
+        //     breaks chocolate-doom's upscale chain: SDL_RenderSet-
+        //     IntegerScale does a 1:1 copy of the intermediate texture
+        //     (1280×800), showing only its top-left ¼ in the canvas.
+        //   force_software_renderer=1 — bypasses SDL's WebGL path but
+        //     doesn't fix the MP rendering bug below, so leave WebGL.
+        //   screenblocks=11 — full-screen 3D viewport. Doesn't fix MP.
+        //
+        // KNOWN BUG: 3D viewport sometimes renders mostly black with
+        // one tiny fragment visible while the HUD renders fine.
+        // Suspected to be chocolate-doom net-init state. Use the
+        // window.doomTry(...) harness defined below to compare configs.
+        //
+        // Override default.cfg from window.DOOM_CFG_OVERRIDE if set,
+        // so the test harness can swap configs without code edits.
+        const cfg = (typeof window !== 'undefined' && window.DOOM_CFG_OVERRIDE)
+          || 'aspect_ratio_correct      1\n';
         Module.FS.createDataFile('/', 'default.cfg', cfg, true, true);
         // Force chocolate-doom's textscreen (the netplay waiting-for-
         // players dialog) to use the 8×16 "normal" font. Without this

@@ -1,0 +1,67 @@
+@scope (cb-window[app="settings-sharing"]) {
+  .settings-sharing-body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 14px 16px;
+    font-family: "Share Tech Mono", "VT323", monospace;
+    font-size: 13px;
+    width: 240px;
+    color: rgb(var(--c-fg) / 0.9);
+  }
+
+  .cb-sharing-blurb {
+    opacity: 0.75;
+    line-height: 1.4;
+  }
+
+  .cb-sharing-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .cb-sharing-label {
+    opacity: 0.7;
+    font-size: 12px;
+  }
+
+  .cb-sharing-hostname {
+    font: inherit;
+    color: rgb(var(--c-fg) / 0.95);
+    background: rgb(var(--c-accent) / 0.06);
+    border: 1px solid rgb(var(--c-accent) / 0.35);
+    padding: 5px 8px;
+    outline: none;
+  }
+
+  .cb-sharing-hostname:focus {
+    border-color: rgb(var(--c-accent) / 0.7);
+    background: rgb(var(--c-accent) / 0.12);
+  }
+
+  .cb-sharing-status {
+    color: rgb(var(--c-accent) / 0.95);
+    font-size: 12px;
+    min-height: 1.2em;
+  }
+
+  .cb-sharing-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .cb-sharing-actions button {
+    font: inherit;
+    color: rgb(var(--c-fg) / 0.9);
+    background: rgb(var(--c-accent) / 0.08);
+    border: 1px solid rgb(var(--c-accent) / 0.35);
+    padding: 4px 14px;
+    cursor: pointer;
+  }
+
+  .cb-sharing-actions button:hover {
+    background: rgb(var(--c-accent) / 0.18);
+  }
+}

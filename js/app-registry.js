@@ -133,6 +133,13 @@ export const APPS = {
     icon: 'px-settings-cog',
     module: () => import('./apps/settings-screensaver/index.js'),
   },
+  'settings-sharing': {
+    label: 'Sharing',
+    kind: 'app',
+    category: 'setting',
+    icon: 'px-pc-case',
+    module: () => import('./apps/settings-sharing/index.js'),
+  },
   filer: {
     // Registry label + icon present as "PC" (entry point to browse
     // the whole VFS). The app itself is still Filer — each opened

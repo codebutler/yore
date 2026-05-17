@@ -66,7 +66,15 @@ export async function show(path) {
   if (target === DEFAULT_PATH) scratchId = id;
   const noteEntry = await ensureNoteWindow(id, entryStat.path);
   showWindowGroup(noteEntry.win);
-  setTimeout(() => noteEntry.area?.focus(), 80);
+  setTimeout(() => {
+    const area = noteEntry.area;
+    if (!area) return;
+    area.focus();
+    // focus() scrolls the caret into view, which puts us at the bottom
+    // for any note that overflows; reset to top on launch.
+    area.setSelectionRange(0, 0);
+    area.scrollTop = 0;
+  }, 80);
 }
 
 export function hide() {

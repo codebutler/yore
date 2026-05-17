@@ -7,7 +7,7 @@
 
 import { list as vfsList } from '../vfs/index.js';
 import { APPS } from '../app-registry.js';
-import { paintGlyph, resolveEntryGlyph } from '../icon-glyph.js';
+import { paintGlyph, glyphForEntry } from '../icon-glyph.js';
 import { openEntry } from '../file-opener.js';
 import { wireContextMenuKeyboard } from '../context-menu-keyboard.js';
 import { beginSafeZone, endSafeZone, safeOpen, cancelPending } from '../menu-triangle.js';
@@ -174,7 +174,7 @@ async function buildItems(path, opts = {}) {
     // Without this, file rows in the PC subtree would render unglyphed
     // (entry.icon is unset for plenty of file types — notes, docs,
     // music — and would never resolve through the registry).
-    const glyph = resolveEntryGlyph(e);
+    const glyph = glyphForEntry(e);
     const app = e.appId ? APPS[e.appId] : null;
     if (app && typeof app.subItems === 'function') {
       // Submenu items come from the registry entry's subItems() at the

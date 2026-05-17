@@ -472,13 +472,6 @@ export function appsByCategory(category) {
   return out;
 }
 
-// Icon class hint for a registry id, or null if absent. Renderers
-// (desktop, taskbar, start menu, filer) fall back to a generic
-// mini-window glyph when this returns null.
-export function iconFor(id) {
-  return APPS[id]?.icon ?? null;
-}
-
 // Canonical VFS .app path for a registry id (e.g. 'notes' →
 // '/Apps/Tools/Notes.app'). Mirrors the mapping appEntry in
 // vfs/entries.js uses to populate /Apps. Returns null for shells like

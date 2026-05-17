@@ -10,7 +10,7 @@ import { mountApp } from './app-mount.js';
 import { statById, restoreFromTrash } from './vfs/index.js';
 import { closeWindow } from './window-actions.js';
 import { followById } from './follow-by-id.js';
-import { paintGlyph, resolveEntryGlyph } from './icon-glyph.js';
+import { paintGlyph, glyphForEntry } from './icon-glyph.js';
 
 const TRASH_PREFIX = '/Home/Trash/';
 function isInTrash(path) {
@@ -38,7 +38,7 @@ function buildBody(entry, { onRestore } = {}) {
   head.className = 'cb-props-head';
   const iconBox = document.createElement('div');
   iconBox.className = 'cb-props-icon';
-  paintGlyph(iconBox, resolveEntryGlyph(entry));
+  paintGlyph(iconBox, glyphForEntry(entry));
   head.appendChild(iconBox);
   const title = document.createElement('div');
   title.className = 'cb-props-title';

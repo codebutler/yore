@@ -24,8 +24,8 @@ import {
   isWritablePath,
 } from '../vfs/index.js';
 import { openEntry as openFileEntry } from '../file-opener.js';
-import { iconForType, isGameActive } from '../app-registry.js';
-import { paintGlyph } from '../icon-glyph.js';
+import { isGameActive } from '../app-registry.js';
+import { paintGlyph, glyphForEntry, glyphForPath } from '../icon-glyph.js';
 import { wireDesktopIconDrag } from './icon-drag.js';
 import { makeFolderDropTarget, DRAG_TYPE } from '../drop-targets.js';
 import { wireTileBehaviors, wireGridDeselect, wireMarquee, arrowKeyTileNav } from '../icon-tile.js';
@@ -120,27 +120,25 @@ function nameOf(entry) {
 //   isTrashItself     bool — if true, no trash-self hit-testing
 
 async function vfsEntryToSpec(entry) {
-  // Resolve alias once for the glyph hint (display-only — opening still
-  // re-resolves at click time).
-  let glyph = entry.icon || null;
+  // Aliases: chase the chain so the desktop tile shows the target's
+  // glyph (Filer pin → folder, app pin → launcher icon, etc.). The
+  // Trash gets a content-aware override since the icon flips when
+  // there's something inside.
+  let glyph = null;
   let isTrash = false;
   let resolvedTarget = null;
   if (entry.type === 'alias') {
-    try {
-      resolvedTarget = await resolveAlias(entry.path);
-      if (resolvedTarget) glyph = entry.icon || resolvedTarget.icon || null;
-    } catch { /* broken alias — fall through with no glyph */ }
-    if (entry.target === '/') glyph = 'px-computer';
+    resolvedTarget = await resolveAlias(entry.path).catch(() => null);
     if (entry.target === '/Home/Trash') {
       const items = await vfsList('/Home/Trash').catch(() => []);
       glyph = items.length > 0 ? 'px-trash-filled' : 'px-trash';
       isTrash = true;
+    } else {
+      glyph = entry.icon || await glyphForPath(entry.target);
     }
+  } else {
+    glyph = glyphForEntry(entry);
   }
-  // Final fallback: ask the registry which app owns this entry's type
-  // and use its fileIcon (or icon as fallback). Keeps the type→glyph
-  // mapping in one place: the registry.
-  if (!glyph) glyph = iconForType(entry.type);
   // Folder drop target: a desktop icon can accept dropped files when it
   // represents a folder, the underlying folder is writable, and it's not
   // the Trash (Trash has its own onTrash path with distinct semantics).

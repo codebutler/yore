@@ -19,6 +19,8 @@ bundled:
   <https://thenounproject.com/icon/hatching-pixel-dinosaur-egg-5728532/>
 - **Pencil** by Lisa Krymova — `img/icons/noun-project/pencil.svg`
   <https://thenounproject.com/icon/pencil-645340/>
+- **Bomb** by Fachrizy — `img/icons/noun-project/bomb.svg`
+  <https://thenounproject.com/icon/bomb-6740214/>
 
 Original SVGs included embedded attribution text; we strip that for use
 as monochrome CSS-mask icons and credit the creators here instead.

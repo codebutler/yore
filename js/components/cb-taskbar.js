@@ -81,6 +81,9 @@ class CbTaskButton extends HTMLElement {
   connectedCallback() {
     if (this._built) return;
     this._built = true;
+    const glyph = document.createElement('span');
+    glyph.className = 'cb-task-glyph';
+    this.appendChild(glyph);
     const inner = document.createElement('span');
     inner.className = 'cb-task-label';
     inner.textContent = this.getAttribute('label') || '';
@@ -89,6 +92,15 @@ class CbTaskButton extends HTMLElement {
   setLabel(text) {
     const el = this.querySelector('.cb-task-label');
     if (el) el.textContent = text;
+  }
+  // Set the px-* mask class (e.g. 'px-paint-brush'). Empty string or
+  // null removes any prior icon — the slot collapses but still occupies
+  // its reserved width for layout stability.
+  setIcon(glyph) {
+    const el = this.querySelector('.cb-task-glyph');
+    if (!el) return;
+    el.className = 'cb-task-glyph';
+    if (glyph) el.classList.add('px-icon', glyph);
   }
 }
 customElements.define('cb-task-button', CbTaskButton);

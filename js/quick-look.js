@@ -16,7 +16,7 @@
 // has at least a glyph + name + a few properties to show.
 
 import { readById, list as vfsList, resolveAlias } from './vfs/index.js';
-import { paintGlyph, resolveEntryGlyph } from './icon-glyph.js';
+import { paintGlyph, glyphForEntry } from './icon-glyph.js';
 import { pushHandler } from './keyboard.js';
 
 let currentPanel = null;
@@ -133,7 +133,7 @@ function paintHeader(panel, entry) {
   const sub = panel.querySelector('.cb-ql-sub');
   const glyph = panel.querySelector('.cb-ql-glyph');
   while (glyph.firstChild) glyph.removeChild(glyph.firstChild);
-  if (!paintGlyph(glyph, resolveEntryGlyph(entry))) {
+  if (!paintGlyph(glyph, glyphForEntry(entry))) {
     // Last-resort generic icon
     paintGlyph(glyph, 'px-file');
   }

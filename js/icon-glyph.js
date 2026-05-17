@@ -1,4 +1,6 @@
-// Shared glyph painter. Renders an icon spec into a container.
+// Icon glyph resolution + painting. Single source of truth for "what
+// icon does X look like" across the desktop, taskbar, Filer, Quick
+// Launch, start menu, properties, and quick look.
 //
 // A glyph spec is either:
 //   - string             → single px-icon class (e.g. 'px-folder')
@@ -9,29 +11,62 @@
 //                          shared filter in base.css tints it to match
 //                          the chrome — renderers never apply that
 //                          filter themselves.
-//   - null / undefined   → caller's fallback runs instead
+//   - null               → caller's fallback runs instead
 //
-// Returns true if it stamped something, false if nothing to stamp.
+// Three resolver entry points cover every input shape:
 //
-// Used by the desktop icon renderer + Filer tile renderer + any future
-// surface that shows VFS-entry glyphs.
+//   glyphForEntry(entry)    sync — in-hand VFS entry. Most common.
+//                           Aliases are NOT chased; pass entry.target
+//                           to glyphForPath if you want the target's
+//                           glyph instead.
+//   glyphForApp(appId)      sync — registry app id → launcher glyph.
+//   glyphForPath(path)      async — stats the VFS path, chases alias
+//                           chains, returns the resolved entry's glyph.
+//                           Use when you have a path string but no
+//                           entry in hand (Filer titlebar, etc.).
+//
+// paintGlyph(container, spec) stamps the spec into a DOM container.
 
-import { iconForType } from './app-registry.js';
+import { APPS, iconForType } from './app-registry.js';
+import { stat as vfsStat, resolveAlias } from './vfs/index.js';
 
-// Resolve the default glyph spec for a VFS entry. Precedence:
+// ── Resolvers ─────────────────────────────────────────────────────────
+
+// Cascade for a VFS entry:
 //   1. entry.iconImg → { img } (shortcut-style raster logos)
 //   2. entry.icon    → class string or composed spec set by the entry
-//   3. registry's    → type→fileIcon mapping
+//   3. registry's    → type → fileIcon mapping
 // Returns null when nothing applies — callers can chain their own
 // last-resort fallback.
-//
-// Renderers with alias/trash/peer-specific overrides (desktop, Quick
-// Launch) compute their own glyph first and use this only as a tail.
-export function resolveEntryGlyph(entry) {
+export function glyphForEntry(entry) {
   if (!entry) return null;
   if (entry.iconImg) return { img: entry.iconImg };
   return entry.icon || iconForType(entry.type) || null;
 }
+
+// Launcher glyph for a registry app id. Returns null for unknown ids
+// or apps that don't declare an icon.
+export function glyphForApp(appId) {
+  if (!appId) return null;
+  return APPS[appId]?.icon || null;
+}
+
+// Async glyph for a VFS path. Stats the path, follows alias chains,
+// then returns the resolved entry's glyph. Falls back to the alias
+// entry's own icon if the chain is broken. Returns null when the path
+// doesn't resolve at all.
+export async function glyphForPath(path) {
+  const entry = await vfsStat(path).catch(() => null);
+  if (!entry) return null;
+  if (entry.type === 'alias') {
+    const target = await resolveAlias(path).catch(() => null);
+    if (target) return glyphForEntry(target);
+    return entry.icon || null;
+  }
+  return glyphForEntry(entry);
+}
+
+// ── Painter ───────────────────────────────────────────────────────────
 
 export function paintGlyph(container, glyph) {
   if (!glyph) return false;
@@ -61,3 +96,4 @@ export function paintGlyph(container, glyph) {
   }
   return true;
 }
+

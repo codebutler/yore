@@ -15,7 +15,7 @@ import {
 } from './vfs/index.js';
 import { showProperties } from './properties-window.js';
 import { creatableFiles } from './app-registry.js';
-import { resolveEntryGlyph } from './icon-glyph.js';
+import { glyphForEntry } from './icon-glyph.js';
 import { createFile } from './file-creator.js';
 import { startInlineRename } from './icon-tile.js';
 import { openQuickLook } from './quick-look.js';
@@ -84,7 +84,7 @@ async function makeAlias(entry) {
     // falls back to the registry's type→fileIcon mapping. Same
     // pattern as moveToTrash.
     await vfsMkAlias(targetDir + '/' + name, entry.path, {
-      icon: resolveEntryGlyph(entry),
+      icon: glyphForEntry(entry),
     });
   } catch (err) {
     console.error('[icon-menu] makeAlias failed:', err);

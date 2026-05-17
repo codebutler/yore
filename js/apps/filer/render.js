@@ -3,7 +3,7 @@
 
 import { list as vfsList, stat as vfsStat, isWritablePath } from '../../vfs/index.js';
 import { openIconMenu, openFolderMenu } from '../../icon-menu.js';
-import { paintGlyph, resolveEntryGlyph } from '../../icon-glyph.js';
+import { paintGlyph, glyphForEntry } from '../../icon-glyph.js';
 import { wireTileBehaviors, wireGridDeselect, wireMarquee } from '../../icon-tile.js';
 import { wireTileDrag } from './tile-drag.js';
 import { makeFolderDropTarget } from '../../drop-targets.js';
@@ -153,7 +153,7 @@ function buildTile(entry, navigate, grid) {
   if (entry.type === 'alias' || entry.type === 'shortcut') {
     glyph.classList.add('cb-alias-glyph');
   }
-  if (!paintGlyph(glyph, resolveEntryGlyph(entry))) {
+  if (!paintGlyph(glyph, glyphForEntry(entry))) {
     const mini = document.createElement('div');
     mini.className = 'cb-filer-mini';
     glyph.appendChild(mini);

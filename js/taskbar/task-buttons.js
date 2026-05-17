@@ -21,6 +21,7 @@ import {
 } from '../window-actions.js';
 import { wireContextMenuKeyboard } from '../context-menu-keyboard.js';
 import { APPS, appPath } from '../app-registry.js';
+import { glyphForApp } from '../icon-glyph.js';
 import {
   isPinned as isQlPinned,
   pinToQuickLaunch,
@@ -43,6 +44,14 @@ function isLead(win) {
 
 function titleFor(win) {
   return win.getAttribute('label') || win.getAttribute('title') || 'Window';
+}
+
+// Glyph for a task button. Per-window `icon` attribute overrides the
+// app's launcher icon — Filer sets it when navigating between root
+// (computer) and subfolders (folder/etc.); apps that change visual
+// identity over their lifetime can use the same hook.
+function glyphForWindow(win) {
+  return win.getAttribute('icon') || glyphForApp(win.getAttribute('app'));
 }
 
 function targetIdFor(win) {
@@ -78,6 +87,9 @@ function rebuild() {
       // width on the next frame. CSS owns the actual transition.
       btn.classList.add('entering');
       stripEl.appendChild(btn);
+      // setIcon needs the inner glyph span — connectedCallback has run
+      // synchronously by this point because we appended above.
+      btn.setIcon?.(glyphForWindow(win));
       requestAnimationFrame(() => btn.classList.remove('entering'));
       btn.addEventListener('click', () => clickButton(win));
       btn.addEventListener('contextmenu', (e) => {
@@ -87,6 +99,7 @@ function rebuild() {
       });
     } else {
       btn.setLabel?.(titleFor(win));
+      btn.setIcon?.(glyphForWindow(win));
     }
     // State classes mirror window state so CSS can style:
     //   .pressed  → window is visible+active
@@ -229,5 +242,19 @@ export function initTaskButtons() {
   stripEl = document.querySelector('.cb-tasks');
   if (!stripEl) return;
   onWindowsChange(rebuild);
+  // Live attribute changes (Filer setting `label` / `icon` per folder,
+  // Notes retitling on rename, etc.) don't go through onWindowsChange,
+  // so observe label/icon attribute mutations across the tree and
+  // resync the strip when they fire on any cb-window.
+  const obs = new MutationObserver((records) => {
+    for (const r of records) {
+      if (r.target?.tagName === 'CB-WINDOW') { rebuild(); return; }
+    }
+  });
+  obs.observe(document.body, {
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['label', 'icon'],
+  });
   rebuild();
 }

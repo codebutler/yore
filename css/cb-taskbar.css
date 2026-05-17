@@ -112,11 +112,19 @@ cb-task-button.leaving {
   padding-right: 0;
   border-width: 0;
 }
+cb-task-button .cb-task-glyph {
+  width: 14px;
+  height: 14px;
+  margin-right: 6px;
+  flex: 0 0 auto;
+  color: rgb(var(--c-accent) / 0.95);
+}
 cb-task-button .cb-task-label {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 cb-task-button:hover {
   background-color: rgb(var(--c-accent) / 0.08);

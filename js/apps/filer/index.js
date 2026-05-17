@@ -26,6 +26,7 @@ import { isTextInput } from '../../keyboard.js';
 import { followById } from '../../follow-by-id.js';
 import { openQuickLook, closeQuickLook, isQuickLookOpen } from '../../quick-look.js';
 import { renderFiler } from './render.js';
+import { glyphForPath } from '../../icon-glyph.js';
 
 function normalizePath(p) {
   if (!p) return '/';
@@ -177,6 +178,19 @@ async function refresh(win, path, idOverride, onIdChange) {
   const title = win.querySelector('.cb-title');
   if (title) title.firstChild.nodeValue = newLabel;
   win.setAttribute('label', newLabel);
+  // Taskbar reflects the current view, not just the launcher. The root
+  // gets the computer glyph (no entry exists for '/' itself); every
+  // other path goes through the shared resolver so curated synthetic
+  // folders (/Apps/Games → px-gamepad, /Network → px-globe, etc.) come
+  // through as-is.
+  const winIcon = path === '/'
+    ? 'px-computer'
+    : (await glyphForPath(path)) || 'px-folder';
+  // glyphForPath returns string|object|null; for the taskbar attribute
+  // we only set a string (composed specs don't round-trip through an
+  // HTML attribute). Default to the folder glyph for anything that
+  // resolves to a composed spec or to nothing at all.
+  win.setAttribute('icon', typeof winIcon === 'string' ? winIcon : 'px-folder');
   if (onIdChange) onIdChange(win._filerCurrentId);
 }
 

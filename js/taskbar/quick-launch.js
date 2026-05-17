@@ -14,9 +14,9 @@ import {
   mkAlias as vfsMkAlias,
   subscribe as vfsSubscribe,
 } from '../vfs/index.js';
-import { APPS, iconFor, loadAppModule } from '../app-registry.js';
+import { APPS, loadAppModule } from '../app-registry.js';
 import { openEntry } from '../file-opener.js';
-import { paintGlyph, resolveEntryGlyph } from '../icon-glyph.js';
+import { paintGlyph, glyphForEntry, glyphForApp } from '../icon-glyph.js';
 import { openContextMenu } from '../context-menu.js';
 
 const PIN_DIR = '/Home/Quick Launch';
@@ -31,9 +31,12 @@ async function resolvePin(pinEntry) {
   try {
     const target = await resolveAlias(pinEntry.path);
     if (!target) return null;
-    const glyph = pinEntry.icon || target.icon
-      || (target.appId ? iconFor(target.appId) : null)
-      || resolveEntryGlyph(target);
+    // Pin can override the inherited icon explicitly; otherwise prefer
+    // the target's own icon, then its launcher icon (apps), then the
+    // shared cascade. Same precedence the desktop uses for aliases.
+    const glyph = pinEntry.icon
+      || glyphForApp(target.appId)
+      || glyphForEntry(target);
     return { entry: target, glyph, appId: target.appId || null };
   } catch {
     return null;

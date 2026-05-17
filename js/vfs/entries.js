@@ -48,7 +48,7 @@ export function wpEntry(row) {
   return {
     type: 'wallpaper',
     name: basename(row.label, '.wp'),
-    path: '/System/Wallpapers/' + basename(row.label, '.wp'),
+    path: '/System/Toys/' + basename(row.label, '.wp'),
     appId: row.id,
     label: row.label,
     icon: row.icon || null,

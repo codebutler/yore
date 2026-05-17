@@ -105,7 +105,7 @@ const MOUNTS = [
   { path: '/Apps/Multimedia',  list: () => appsByCategory('multimedia').map(appEntry) },
 
   // ── /System ───────────────────────────────────────────────────────
-  { path: '/System/Wallpapers',  list: () => appsByCategory('wallpaper').map(wpEntry) },
+  { path: '/System/Toys',        list: () => appsByCategory('wallpaper').map(wpEntry) },
   { path: '/System/Savers',      list: () => appsByCategory('saver').map(saverEntry) },
   { path: '/System/Settings',    list: () => appsByCategory('setting').map(appEntry) },
 

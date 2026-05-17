@@ -1,6 +1,6 @@
 // Desktop right-click menu. Two top-level rows with flyout submenus:
-//   Wallpaper ▸ None, <all wallpaper apps>
-//   New       ▸ <every app's `creates:` entries>
+//   Toys ▸ None, <all wallpaper apps>
+//   New  ▸ <every app's `creates:` entries>
 // All menu mechanics (submenus, triangle trick, keyboard nav, click
 // outside, viewport clamping) live in js/menu.js. The "New" submenu
 // is registry-driven — adding a new createable type means adding a
@@ -70,8 +70,8 @@ export function initDesktopContextMenu() {
       x: e.clientX,
       y: e.clientY,
       items: [
-        { label: 'Wallpaper', items: wallpaperItems },
-        { label: 'New',       items: newItems       },
+        { label: 'Toys', items: wallpaperItems },
+        { label: 'New',  items: newItems       },
       ],
     });
   });

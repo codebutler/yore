@@ -168,7 +168,7 @@ export const APPS = {
   },
 
   // ── Games-as-wallpapers (interactive full-screen takeover). These
-  //     live under /System/Wallpapers + the desktop wallpaper picker
+  //     live under /System/Toys + the desktop wallpaper picker
   //     because they're full-screen visuals — same launch semantics
   //     as ambient wallpapers (start/stop, mutually exclusive). Cards
   //     is the only "real" game (windowed) and stays under /Games.
@@ -385,7 +385,7 @@ export async function mountEagerApps() {
 
 // All apps of a given kind, in declared order. Each result is
 // `{ id, label, kind, category, icon }`. Used by the VFS listing mounts
-// to populate /Apps, /Apps/Games, /System/Wallpapers,
+// to populate /Apps, /Apps/Games, /System/Toys,
 // /System/Savers.
 //
 // `category` defaults to `kind` but can be overridden per entry to place

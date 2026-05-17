@@ -13,10 +13,29 @@
       <ul class="cb-split-left cards-list" tabindex="-1"></ul>
       <div class="cb-split-right cards-editor">
         <div class="cards-card">
-          <input class="cards-title" type="text" spellcheck="false"
-                 placeholder="Title" />
+          <div class="cards-title-row">
+            <span class="cards-online-dot" data-online="0" title="offline"></span>
+            <input class="cards-title" type="text" spellcheck="false"
+                   placeholder="Title" />
+          </div>
+          <div class="cards-link-row">
+            <label class="cards-link-label">Buddies</label>
+            <input class="cards-link cards-link-buddies" type="text" spellcheck="false"
+                   autocomplete="off" placeholder="64 hex characters" />
+          </div>
+          <div class="cards-link-row">
+            <label class="cards-link-label">Mail</label>
+            <input class="cards-link cards-link-mail" type="text" spellcheck="false"
+                   autocomplete="off" placeholder="64 hex characters" />
+          </div>
           <textarea class="cards-text" spellcheck="false"
-                    placeholder="Body…"></textarea>
+                    placeholder="Notes…"></textarea>
+          <div class="cards-actions">
+            <button class="cards-action cards-action-mail"    type="button" disabled>Send Mail</button>
+            <button class="cards-action cards-action-chat"    type="button" disabled>Open Chat</button>
+            <button class="cards-action cards-action-copy-b"  type="button" disabled>Copy Buddies</button>
+            <button class="cards-action cards-action-copy-m"  type="button" disabled>Copy Mail</button>
+          </div>
         </div>
       </div>
     </div>

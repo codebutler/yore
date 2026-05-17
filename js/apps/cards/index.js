@@ -92,6 +92,13 @@ async function buildWindow() {
       textArea:    win.querySelector('.cards-text'),
       jumpInput:   win.querySelector('.cards-jump'),
       toolbar:     win.querySelector('.cards-toolbar'),
+      buddiesInput: win.querySelector('.cards-link-buddies'),
+      mailInput:    win.querySelector('.cards-link-mail'),
+      onlineDot:    win.querySelector('.cards-online-dot'),
+      btnMail:      win.querySelector('.cards-action-mail'),
+      btnChat:      win.querySelector('.cards-action-chat'),
+      btnCopyB:     win.querySelector('.cards-action-copy-b'),
+      btnCopyM:     win.querySelector('.cards-action-copy-m'),
     },
   };
   decks.set('default', entry);
@@ -149,12 +156,12 @@ function wireToolbar(entry) {
 }
 
 function wireEditor(entry) {
-  const { titleInput, textArea } = entry.els;
+  const { titleInput, textArea, buddiesInput, mailInput } = entry.els;
   titleInput.addEventListener('input', () => {
     const card = activeCard(entry);
     if (!card) return;
     card.title = titleInput.value;
-    renderList(entry); // keep left pane in sync as the user types
+    renderList(entry);
     scheduleSave(entry);
   });
   titleInput.addEventListener('blur', () => flushSave(entry));
@@ -166,6 +173,61 @@ function wireEditor(entry) {
     scheduleSave(entry);
   });
   textArea.addEventListener('blur', () => flushSave(entry));
+
+  wirePubkeyInput(entry, buddiesInput, 'buddiesPubkey');
+  wirePubkeyInput(entry, mailInput,    'mailPubkey');
+}
+
+function normalizePubkey(raw) {
+  return (raw || '').trim().toLowerCase().replace(/\s+/g, '');
+}
+
+function isValidPubkey(hex) {
+  return /^[0-9a-f]{64}$/.test(hex);
+}
+
+function wirePubkeyInput(entry, input, field) {
+  input.addEventListener('input', () => {
+    const card = activeCard(entry);
+    if (!card) return;
+    const norm = normalizePubkey(input.value);
+    if (!norm) {
+      delete card[field];
+      input.classList.remove('invalid');
+    } else if (isValidPubkey(norm)) {
+      card[field] = norm;
+      input.classList.remove('invalid');
+    } else {
+      input.classList.add('invalid');
+    }
+    refreshActionButtons(entry);
+    scheduleSave(entry);
+  });
+  input.addEventListener('blur', () => {
+    const card = activeCard(entry);
+    if (!card) return flushSave(entry);
+    const norm = normalizePubkey(input.value);
+    input.value = norm;
+    if (!norm) {
+      delete card[field];
+      input.classList.remove('invalid');
+    } else if (isValidPubkey(norm)) {
+      card[field] = norm;
+      input.classList.remove('invalid');
+    }
+    refreshActionButtons(entry);
+    flushSave(entry);
+  });
+}
+
+function refreshActionButtons(entry) {
+  const card = activeCard(entry);
+  const hasB = !!card?.buddiesPubkey;
+  const hasM = !!card?.mailPubkey;
+  entry.els.btnMail.disabled   = !hasM;
+  entry.els.btnChat.disabled   = !hasB;
+  entry.els.btnCopyB.disabled  = !hasB;
+  entry.els.btnCopyM.disabled  = !hasM;
 }
 
 function wireList(entry) {
@@ -294,16 +356,24 @@ function renderList(entry) {
 
 function renderEditor(entry) {
   const card = activeCard(entry);
-  const { titleInput, textArea } = entry.els;
+  const { titleInput, textArea, buddiesInput, mailInput, onlineDot } = entry.els;
   if (!card) {
     titleInput.value = '';
     textArea.value  = '';
+    buddiesInput.value = '';
+    mailInput.value    = '';
     titleInput.disabled = true;
     textArea.disabled   = true;
+    buddiesInput.disabled = true;
+    mailInput.disabled    = true;
+    onlineDot.dataset.tracked = '0';
+    refreshActionButtons(entry);
     return;
   }
   titleInput.disabled = false;
   textArea.disabled   = false;
+  buddiesInput.disabled = false;
+  mailInput.disabled    = false;
   // Only write back if it changed, so we don't blow away the user's
   // selection/caret while they're typing.
   if (document.activeElement !== titleInput && titleInput.value !== card.title) {
@@ -312,6 +382,16 @@ function renderEditor(entry) {
   if (document.activeElement !== textArea && textArea.value !== card.body) {
     textArea.value = card.body || '';
   }
+  if (document.activeElement !== buddiesInput && buddiesInput.value !== (card.buddiesPubkey || '')) {
+    buddiesInput.value = card.buddiesPubkey || '';
+  }
+  if (document.activeElement !== mailInput && mailInput.value !== (card.mailPubkey || '')) {
+    mailInput.value = card.mailPubkey || '';
+  }
+  buddiesInput.classList.remove('invalid');
+  mailInput.classList.remove('invalid');
+  onlineDot.dataset.tracked = card.buddiesPubkey ? '1' : '0';
+  refreshActionButtons(entry);
 }
 
 // ─────────────────────────────────────────────────────────────────────

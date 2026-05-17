@@ -22,6 +22,14 @@ import { add as addTray, remove as removeTray, update as updateTray } from '../.
 import { openContextMenu } from '../../context-menu.js';
 import { launchApp, quitApp } from '../../app-registry.js';
 import { setMusic, clearMusic } from '../../activity.js';
+import { createSeekBar } from '../../components/seek-bar.js';
+
+// Track-progress scrubber. Singleton — stamped into #player-progress
+// when controls init runs. Values are in milliseconds for precision
+// (the component is integer-valued internally).
+let trackSeek = null;
+const SEC_PER_MS = 1 / 1000;
+const secondsToMs = (s) => Math.round(s * 1000);
 
 // Some MIDIs are wrapped in a RIFF/RMID container. FluidSynth's SMF
 // player expects the raw 'MThd' header, so we extract the inner MIDI
@@ -74,7 +82,6 @@ const player = {
   shuffle: storage.getBool('cb-shuffle'),
   repeatMode: storage.get('cb-repeat', 'off'), // 'off' | 'all' | 'one'
   showRemaining: storage.getBool('cb-show-remaining'),
-  dragging: false,
   loadingFile: null,
 };
 
@@ -443,6 +450,8 @@ export async function openPlayer(item) {
     player.midi = new window.Midi(buf);
     player.midiBuffer = buf;
     document.getElementById('player-time-tot').textContent = formatTime(player.midi.duration);
+    trackSeek?.setMax(secondsToMs(player.midi.duration));
+    trackSeek?.setValue(0);
     setPlaylistLoading(item.file, false);
     // Build the Sequencer panel (labels + scrolling note canvas) for
     // this MIDI. tick() in the progress loop only updates scrollLeft.
@@ -530,7 +539,7 @@ export function playerStop() {
   player.playing = false;
   document.getElementById('player-play').style.display = '';
   document.getElementById('player-pause').style.display = 'none';
-  document.getElementById('player-progress-fill').style.width = '0%';
+  trackSeek?.setValue(0);
   document.getElementById('player-time-cur').textContent = '0:00';
   setDisplayState('stopped');
   stopProgressLoop();
@@ -678,7 +687,7 @@ function seekTo(sec) {
   const dur = player.midi.duration;
   const clamped = Math.max(0, Math.min(dur, sec));
   backend.seek(clamped);
-  document.getElementById('player-progress-fill').style.width = (dur > 0 ? (clamped / dur) * 100 : 0) + '%';
+  trackSeek?.setValue(secondsToMs(clamped));
   updateTimeReadout(clamped);
 }
 
@@ -806,11 +815,11 @@ function startProgressLoop() {
     const cur = backend.getPositionSec();
     const dur = player.midi.duration;
     if (cur >= dur) { progressRafId = null; handleTrackEnd(); return; }
-    // Don't fight the user's drag — they own the bar and time readout while
-    // their pointer is down. The seek commits on pointerup and we resume.
-    if (!player.dragging) {
-      const pct = Math.min(100, (cur / dur) * 100);
-      document.getElementById('player-progress-fill').style.width = pct + '%';
+    // setValue is a no-op while the user is scrubbing, so we don't need
+    // a parallel `dragging` flag — the SeekBar component owns that state.
+    // Time readout stays in sync for the same reason.
+    if (!trackSeek || !trackSeek.isScrubbing()) {
+      trackSeek?.setValue(secondsToMs(cur));
       updateTimeReadout(cur);
     }
     // Compensate for audio latency so the playhead lines up with what the
@@ -1100,33 +1109,17 @@ export function initMusicPlayer() {
   }
   const progress = document.getElementById('player-progress');
   if (progress) {
-    // Pointer-based scrub: pointerdown seeks immediately, pointermove
-    // scrubs while the button is held, pointerup commits and releases the
-    // capture. The dragging flag suppresses progress-loop overwrites mid-scrub.
-    const posSec = (clientX) => {
-      if (!player.midi) return 0;
-      const r = progress.getBoundingClientRect();
-      const pct = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
-      return pct * player.midi.duration;
-    };
-    progress.addEventListener('pointerdown', (e) => {
-      if (!player.midi || !backend) return;
-      e.preventDefault();
-      progress.setPointerCapture(e.pointerId);
-      player.dragging = true;
-      seekTo(posSec(e.clientX));
+    // Hand the scrub UI off to the shared SeekBar component. setValue
+    // is a no-op while the user is dragging, so the playback loop can
+    // call it every frame without fighting the cursor.
+    trackSeek = createSeekBar({
+      ariaLabel: 'Track position',
+      onScrub: (ms) => {
+        if (!player.midi || !backend) return;
+        seekTo(ms * SEC_PER_MS);
+      },
     });
-    progress.addEventListener('pointermove', (e) => {
-      if (!player.dragging) return;
-      seekTo(posSec(e.clientX));
-    });
-    const release = (e) => {
-      if (!player.dragging) return;
-      player.dragging = false;
-      try { progress.releasePointerCapture(e.pointerId); } catch (err) {}
-    };
-    progress.addEventListener('pointerup', release);
-    progress.addEventListener('pointercancel', release);
+    progress.appendChild(trackSeek.el);
   }
 
   const timeEl = document.getElementById('player-time-cur');

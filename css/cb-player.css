@@ -176,21 +176,9 @@
   pointer-events: none;
   /* left is set in JS so it tracks panel-resize. */
 }
-.player-progress {
-  height: 12px;
-  border: 1px solid rgb(var(--c-accent) / 0.4);
-  background: rgb(var(--c-accent) / 0.04);
-  position: relative;
-  cursor: pointer;
-}
-.player-progress-fill {
-  position: absolute;
-  top: 0;
-  left: 0;
-  bottom: 0;
-  width: 0%;
-  background: rgb(var(--c-accent) / 0.45);
-}
+/* #player-progress is just a slot — the SeekBar component (cb-seek)
+   stamps the track + fill at init time. Sized to fill the player row. */
+.player-progress { display: block; }
 .player-controls {
   display: flex;
   gap: 4px;
@@ -381,11 +369,6 @@ cb-window[group="player"]:not([group-lead]) cb-close::after {
     border-color: rgb(120 180 255 / 0.4);
     background: rgb(100 170 255 / 0.03);
   }
-  .player-progress {
-    border-color: rgb(120 180 255 / 0.4);
-    background: rgb(100 170 255 / 0.03);
-  }
-  .player-progress-fill { background: rgb(140 195 255 / 0.55); }
   .player-btn,
   .player-mini-btn {
     color: rgb(200 225 255 / 0.95);

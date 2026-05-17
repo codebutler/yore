@@ -14,7 +14,7 @@ import { showWindowGroup, hideWindowGroup, hideSingleWindow, showSingleWindow, o
 import { createBackend } from './backend.js';
 import { isTextInput } from '../../keyboard.js';
 import { mountApp } from '../../app-mount.js';
-import * as timeline from './timeline.js';
+import * as sequencer from './sequencer.js';
 import { storage } from '../../app-state.js';
 import { loadTemplate } from '../../template-loader.js';
 import { list as vfsList } from '../../vfs/index.js';
@@ -150,7 +150,11 @@ export function populatePlaylist() {
     const li = document.createElement('li');
     li.className = 'player-playlist-item';
     li.dataset.file = item.file;
-    li.addEventListener('click', () => openAndPlay(item));
+    li.addEventListener('click', () => {
+      if (li._suppressClick) { li._suppressClick = false; return; }
+      openAndPlay(item);
+    });
+    attachReorderHandlers(li, list);
 
     const num = document.createElement('span');
     num.className = 'player-playlist-num';
@@ -167,6 +171,62 @@ export function populatePlaylist() {
     li.appendChild(status);
 
     list.appendChild(li);
+  });
+}
+
+// Winamp-style drag-to-reorder: no native drag image, the row stays in
+// place visually while neighbours swap past it as the cursor crosses
+// their midlines. Each swap is a pairwise DOM/array swap, so a fast
+// drag past multiple rows produces a clean splice/insert overall.
+function attachReorderHandlers(li, list) {
+  li.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    const startY = e.clientY;
+    let dragging = false;
+
+    const onMove = (ev) => {
+      if (!dragging) {
+        if (Math.abs(ev.clientY - startY) < 4) return;
+        dragging = true;
+        li.classList.add('is-dragging');
+        document.body.style.cursor = 'grabbing';
+      }
+      const under = document.elementFromPoint(ev.clientX, ev.clientY)
+        ?.closest('.player-playlist-item');
+      if (!under || under === li || under.parentNode !== list) return;
+      const liIdx = [...list.children].indexOf(li);
+      const underIdx = [...list.children].indexOf(under);
+      if (liIdx < underIdx) list.insertBefore(li, under.nextSibling);
+      else                  list.insertBefore(li, under);
+      syncPlaylistOrderFromDom(list);
+    };
+
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      if (!dragging) return;
+      li.classList.remove('is-dragging');
+      document.body.style.cursor = '';
+      // pointerup is followed by a click on the same element; swallow it
+      // so the dragged row doesn't start playing on release.
+      li._suppressClick = true;
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  });
+}
+
+function syncPlaylistOrderFromDom(list) {
+  const byFile = new Map(MIDI_FILES.map((f) => [f.file, f]));
+  MIDI_FILES = [...list.children]
+    .map((el) => byFile.get(el.dataset.file))
+    .filter(Boolean);
+  list.querySelectorAll('.player-playlist-item').forEach((el, i) => {
+    const num = el.querySelector('.player-playlist-num');
+    if (num) num.textContent = String(i + 1).padStart(2, '0');
   });
 }
 
@@ -366,12 +426,18 @@ export async function openPlayer(item) {
     player.midiBuffer = buf;
     document.getElementById('player-time-tot').textContent = formatTime(player.midi.duration);
     setPlaylistLoading(item.file, false);
-    // Draw the per-track activity strip — once per load. Subsequent rAF
-    // ticks just blit the cached note layer + redraw the playhead.
-    const tlCanvas = document.getElementById('player-timeline');
-    if (tlCanvas) {
-      timeline.resetMutes(tlCanvas);
-      timeline.redraw(tlCanvas, player.midi);
+    // Build the Sequencer panel (labels + scrolling note canvas) for
+    // this MIDI. tick() in the progress loop only updates scrollLeft.
+    const seqRoot = document.getElementById('player-sequencer');
+    if (seqRoot) {
+      sequencer.resetMutes(seqRoot);
+      sequencer.init(seqRoot, player.midi, {
+        onMuteToggle: (trackIdx, channel, muted) => {
+          if (backend && backend.setChannelMuted && channel >= 0) {
+            try { backend.setChannelMuted(channel, muted); } catch (err) { /* best-effort */ }
+          }
+        },
+      });
     }
     // Many MIDIs have several seconds of CC/program-change setup before any
     // audible note. Find the earliest note across tracks and auto-skip to a
@@ -504,7 +570,7 @@ export function cycleRepeat() {
 const PANEL_TOGGLES = [
   { btnId: 'player-toggle-viz',      title: 'Viz' },
   { btnId: 'player-toggle-playlist', title: 'Playlist' },
-  { btnId: 'player-toggle-timeline', title: 'Timeline' },
+  { btnId: 'player-toggle-sequencer', title: 'Sequencer' },
 ];
 
 function panelWin(title) {
@@ -725,8 +791,8 @@ function startProgressLoop() {
       document.getElementById('player-progress-fill').style.width = pct + '%';
       updateTimeReadout(cur);
     }
-    const tlCanvas = document.getElementById('player-timeline');
-    if (tlCanvas) timeline.drawFrame(tlCanvas, cur);
+    const seqRoot = document.getElementById('player-sequencer');
+    if (seqRoot) sequencer.tick(seqRoot, cur);
     refreshTrayPlayingState();
     updateTrayEqBars();
     progressRafId = requestAnimationFrame(tick);
@@ -961,7 +1027,7 @@ export async function mountPlayerWindows() {
     //   Viz docks bottom of Player.
     //   Playlist docks right of Player and is sized to span Player + Viz
     //     vertically (height set by layoutWindows).
-    //   Timeline is hidden by default (userClosed) — the TL toggle in
+    //   Sequencer is hidden by default (userClosed) — the SQ toggle in
     //     the main controls reveals it below Viz when the user wants it.
     mountApp({
       title: 'Viz', minId: 'dock-viz', minimized: true, startClosed: true,
@@ -976,10 +1042,10 @@ export async function mountPlayerWindows() {
       body: () => loadTemplate('templates/player.html', 'tpl-player-playlist'),
     }),
     mountApp({
-      title: 'Timeline', minId: 'dock-timeline', minimized: true, startClosed: true,
+      title: 'Sequencer', minId: 'dock-sequencer', minimized: true, startClosed: true,
       resizeY: true, noMaximize: true, group: 'player',
       dockTo: 'Viz', dockSide: 'bottom', userClosed: true,
-      body: () => loadTemplate('templates/player.html', 'tpl-player-timeline'),
+      body: () => loadTemplate('templates/player.html', 'tpl-player-sequencer'),
     }),
   ]);
   const { layoutWindows } = await import('../../windows.js');
@@ -996,26 +1062,6 @@ export function initMusicPlayer() {
     viz.style.cursor = 'pointer';
     viz.title = 'Toggle visualization';
     viz.addEventListener('click', playerToggleViz);
-  }
-  const tl = document.getElementById('player-timeline');
-  if (tl) {
-    tl.style.cursor = 'pointer';
-    tl.addEventListener('click', (e) => {
-      if (!player.midi) return;
-      const r = tl.getBoundingClientRect();
-      const hit = timeline.hitTest(tl, player.midi, e.clientX - r.left, e.clientY - r.top);
-      if (!hit) return;
-      if (hit.kind === 'seek') {
-        seekTo(hit.sec);
-      } else if (hit.kind === 'toggle') {
-        const nowMuted = !hit.muted;
-        timeline.setTrackMuted(tl, hit.trackIndex, nowMuted);
-        timeline.drawFrame(tl, backend && player.midi ? backend.getPositionSec() : 0);
-        if (backend && backend.setChannelMuted && hit.channel >= 0) {
-          try { backend.setChannelMuted(hit.channel, nowMuted); } catch (err) { /* best-effort */ }
-        }
-      }
-    });
   }
   const progress = document.getElementById('player-progress');
   if (progress) {

@@ -10,7 +10,13 @@
 }
 .player-body--viz { padding: 0; gap: 0; }
 .player-body--playlist { padding: 0; gap: 0; }
-.player-body--timeline { padding: 0; gap: 0; color: rgb(var(--c-fg) / 0.85); }
+.player-body--sequencer {
+  padding: 0;
+  gap: 0;
+  color: rgb(var(--c-fg) / 0.85);
+  flex-direction: row;
+  position: relative;
+}
 
 .player-display {
   display: flex;
@@ -206,18 +212,69 @@
   background: rgb(var(--c-accent) / 0.04);
   image-rendering: pixelated;
 }
-.player-timeline-scroll {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  background: rgb(var(--c-accent) / 0.03);
+/* Two-pane sequencer: fixed labels on the left, horizontally-scrolling
+   note canvas on the right, fixed playhead overlay on top. The
+   playhead's left coord is set from JS so it tracks panel resizes. */
+.player-sequencer-labels {
+  flex: 0 0 auto;
+  width: 90px;
+  overflow: hidden;
+  border-right: 1px solid rgb(var(--c-accent) / 0.25);
+  background: rgb(var(--c-accent) / 0.06);
+  font-family: 'VT323', monospace;
+  font-size: 12px;
 }
-.player-timeline {
+.seq-track-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+  box-sizing: border-box;
+  color: rgb(var(--c-fg) / 0.85);
+}
+.seq-track-label.is-muted { color: rgb(var(--c-fg) / 0.45); }
+.seq-track-dot {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--seq-track-color, rgb(var(--c-accent)));
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+.seq-track-label.is-muted .seq-track-dot {
+  background: transparent;
+  border-color: var(--seq-track-color, rgb(var(--c-accent)));
+}
+.seq-track-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.player-sequencer-scroll {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: auto;
+  background: rgb(var(--c-accent) / 0.03);
+  scrollbar-width: none;
+}
+.player-sequencer-scroll::-webkit-scrollbar { display: none; }
+.player-sequencer-canvas {
   display: block;
-  /* width is fitted to the scroll container in JS; height is set to
-     numTracks × ROW_HEIGHT so the canvas itself drives the scroll. */
-  width: 100%;
+  /* width + height are sized in JS (duration × PX_PER_SEC, tracks ×
+     ROW_HEIGHT) so the canvas itself drives the scroll. */
+}
+.player-sequencer-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(220, 60, 60, 0.95);
+  pointer-events: none;
+  /* left is set in JS so it tracks panel-resize. */
 }
 .player-progress {
   height: 12px;
@@ -357,12 +414,24 @@ cb-window[group="player"]:not([group-lead]) cb-close::after {
   cursor: pointer;
   color: rgb(var(--c-fg) / 0.75);
   border-bottom: 1px dashed rgb(var(--c-accent) / 0.15);
+  user-select: none;
+  -webkit-user-select: none;
 }
 .player-playlist-item:last-child { border-bottom: none; }
 .player-playlist-item:hover { background: rgb(var(--c-accent) / 0.08); }
 .player-playlist-item.is-current {
   background: rgb(var(--c-accent) / 0.18);
   color: rgb(var(--c-fg) / 1);
+}
+/* While dragging, the row stays put in DOM but neighbours swap past it.
+   pointer-events:none keeps the row itself out of elementFromPoint hits
+   during the drag (a hit on the dragged row would always come back as
+   "same row," blocking swaps). */
+.player-playlist-item.is-dragging {
+  pointer-events: none;
+  background: rgb(var(--c-accent) / 0.28);
+  outline: 1px solid rgb(var(--c-accent) / 0.7);
+  outline-offset: -1px;
 }
 .player-playlist-num {
   color: rgb(var(--c-fg) / 0.45);

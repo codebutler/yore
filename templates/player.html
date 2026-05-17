@@ -26,7 +26,7 @@
     <div class="player-controls player-controls--secondary">
       <button class="player-mini-btn player-mini-btn--toggle" id="player-toggle-viz"      title="Toggle Visualizer">VZ</button>
       <button class="player-mini-btn player-mini-btn--toggle" id="player-toggle-playlist" title="Toggle Playlist">PL</button>
-      <button class="player-mini-btn player-mini-btn--toggle" id="player-toggle-timeline" title="Toggle Timeline">TL</button>
+      <button class="player-mini-btn player-mini-btn--toggle" id="player-toggle-sequencer" title="Toggle Sequencer">SQ</button>
       <span class="player-spacer"></span>
       <button class="player-mini-btn player-mini-btn--toggle" id="player-shuffle"  title="Shuffle"><span class="px-icon px-shuffle"></span></button>
       <button class="player-mini-btn player-mini-btn--toggle" id="player-repeat"   title="Repeat"><span class="px-icon px-repeat"></span></button>
@@ -47,10 +47,12 @@
   </div>
 </template>
 
-<template id="tpl-player-timeline">
-  <div class="player-body player-body--timeline">
-    <div class="player-timeline-scroll">
-      <canvas id="player-timeline" class="player-timeline"></canvas>
+<template id="tpl-player-sequencer">
+  <div class="player-body player-body--sequencer" id="player-sequencer">
+    <div class="player-sequencer-labels"></div>
+    <div class="player-sequencer-scroll">
+      <canvas class="player-sequencer-canvas"></canvas>
     </div>
+    <div class="player-sequencer-playhead"></div>
   </div>
 </template>

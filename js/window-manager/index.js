@@ -316,9 +316,9 @@ export function layout() {
   const leftLeft = wa.left + P;
 
   // `group` scopes the lookup when a title is shared across windows (the
-  // Player cluster has its own "Timeline" panel, distinct from the dock
-  // Timeline app — both carry title="Timeline" but the player's lives
-  // inside group="player").
+  // Player cluster has its own "Timeline" desktop app distinct from the
+  // dock Timeline app — both carry title="Timeline" but the player's
+  // lives inside group="player").
   function set(title, opts, group = null) {
     const sel = group
       ? `cb-window[title="${title}"][group="${group}"]`
@@ -340,18 +340,18 @@ export function layout() {
   // Default player cluster layout:
   //   Player (controls) at top-left; Viz docked below it. Playlist sits
   //   to the right of Player, spanning Player + Viz vertically so its
-  //   bottom edge lines up with Viz's. Timeline mounts hidden — it has
-  //   a position prepped (below Viz) for when the TL toggle reveals it.
+  //   bottom edge lines up with Viz's. Sequencer mounts hidden — it has
+  //   a position prepped (below Viz) for when the SQ toggle reveals it.
   const playerW = 360;
   const playlistW = 320;
   const playerY = wa.top + P + 100;
   const ctrlH = 140;
   const vizH = 150;
-  const timelineH = 140;
-  set('Player',   { left: midLeft, top: playerY,                              width: playerW,   height: ctrlH },           'player');
-  set('Viz',      { left: midLeft, top: playerY + ctrlH,                      width: playerW,   height: vizH },            'player');
-  set('Playlist', { left: midLeft + playerW, top: playerY,                    width: playlistW, height: ctrlH + vizH },    'player');
-  set('Timeline', { left: midLeft, top: playerY + ctrlH + vizH,               width: playerW,   height: timelineH },       'player');
+  const sequencerH = 140;
+  set('Player',    { left: midLeft, top: playerY,                              width: playerW,   height: ctrlH },           'player');
+  set('Viz',       { left: midLeft, top: playerY + ctrlH,                      width: playerW,   height: vizH },            'player');
+  set('Playlist',  { left: midLeft + playerW, top: playerY,                    width: playlistW, height: ctrlH + vizH },    'player');
+  set('Sequencer', { left: midLeft, top: playerY + ctrlH + vizH,               width: playerW,   height: sequencerH },      'player');
 }
 
 // ── Init ───────────────────────────────────────────────────────────────

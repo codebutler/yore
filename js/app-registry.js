@@ -366,6 +366,18 @@ export function quitApp(id) {
   loaded.delete(id);
 }
 
+// Stop a loaded visual and drop it from the loaded map. Visuals have no
+// windows or tray, so the maybeQuit() auto-clean path never fires for
+// them — this is the equivalent cleanup hook, keeping the
+// loaded ⇔ running invariant true for the saver/wallpaper/game kinds.
+function unloadVisual(id) {
+  if (!loaded.has(id)) return;
+  const mod = loaded.get(id);
+  try { if (mod.isActive()) mod.stop(); }
+  catch (e) { console.error('[registry] stop threw:', id, e); }
+  loaded.delete(id);
+}
+
 // Hook into window-actions so every cluster close triggers an
 // auto-quit check for the app the closed window belonged to.
 import('./window-actions.js').then(({ onWindowClosed }) => {
@@ -398,15 +410,14 @@ export async function launchApp(id, ...args) {
     return;
   }
   if (VISUAL_KINDS.has(entry.kind)) {
-    if (mod.isActive()) { mod.stop(); return; }
+    if (mod.isActive()) { unloadVisual(id); return; }
     // Mutual exclusion: stop any visual that's already loaded + active.
     // Only check apps we've already loaded — unloaded ones can't be active.
     for (const [otherId, otherEntry] of Object.entries(APPS)) {
       if (!VISUAL_KINDS.has(otherEntry.kind)) continue;
       if (otherId === id) continue;
       if (!loaded.has(otherId)) continue;
-      const otherMod = loaded.get(otherId);
-      if (otherMod.isActive()) otherMod.stop();
+      unloadVisual(otherId);
     }
     mod.start(...args);
     return;
@@ -439,8 +450,7 @@ export async function startApp(id, ...args) {
     if (!VISUAL_KINDS.has(otherEntry.kind)) continue;
     if (otherId === id) continue;
     if (!loaded.has(otherId)) continue;
-    const otherMod = loaded.get(otherId);
-    if (otherMod.isActive()) otherMod.stop();
+    unloadVisual(otherId);
   }
   mod.start(...args);
   return mod;
@@ -451,10 +461,7 @@ export function stopApp(id) {
   const entry = APPS[id];
   if (!entry) return;
   if (!loaded.has(id)) return;
-  const mod = loaded.get(id);
-  if (VISUAL_KINDS.has(entry.kind)) {
-    if (mod.isActive()) mod.stop();
-  }
+  if (VISUAL_KINDS.has(entry.kind)) unloadVisual(id);
 }
 
 // id of the currently-active visual (game/wallpaper/saver), or null.

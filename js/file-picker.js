@@ -126,10 +126,14 @@ export async function pickPath({
 
     let acc = '';
     segments.forEach((seg, i) => {
-      const sep = document.createElement('span');
-      sep.className = 'cb-file-picker-crumb-sep';
-      sep.textContent = '/';
-      crumbs.appendChild(sep);
+      // No separator before the first segment — the root "/" button
+      // already supplies that slash.
+      if (i > 0) {
+        const sep = document.createElement('span');
+        sep.className = 'cb-file-picker-crumb-sep';
+        sep.textContent = '/';
+        crumbs.appendChild(sep);
+      }
 
       acc = acc === '' ? '/' + seg : acc + '/' + seg;
       const btn = document.createElement('button');

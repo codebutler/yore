@@ -2,10 +2,15 @@
    cb-dialog backdrop), so no @scope — every selector is prefixed
    with .cb-file-picker. Tone matches css/cb-dialog.css. */
 
+/* The picker needs more horizontal room than cb-dialog's default
+   440px cap allows. Widen the containing dialog only when it hosts
+   a picker, so other customDialog uses keep the default width. */
+.cb-dialog:has(.cb-file-picker) { max-width: 560px; }
+
 .cb-file-picker {
   display: flex;
   flex-direction: column;
-  width: 480px;
+  width: 100%;
   gap: 8px;
   font-family: 'VT323', monospace;
   font-size: 15px;

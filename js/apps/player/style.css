@@ -18,20 +18,54 @@
   position: relative;
 }
 
+/* Winamp-style display grid:
+     col 1 = time box (top) + volume control (bottom, no border)
+     col 2 = track-name box, spans both rows to fill remaining width.
+   Time box is sized to its contents; track box takes the rest. */
+.player-display-grid {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  gap: 3px 6px;
+  min-width: 0;
+}
+.player-display--time  { grid-column: 1; grid-row: 1 / span 2; }
+.player-display--track { grid-column: 2; grid-row: 1; }
+.player-display-vol    { grid-column: 2; grid-row: 2; }
+
 .player-display {
   display: flex;
-  align-items: stretch;
-  gap: 8px;
-  padding: 5px 8px;
+  gap: 4px;
+  padding: 5px 5px;
   border: 1px solid rgb(var(--c-accent) / 0.4);
   background: rgb(var(--c-accent) / 0.06);
+  min-width: 0;
+  box-sizing: border-box;
+}
+.player-display--time {
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 0;
+  padding: 5px 10px;
+  min-width: 88px;
+}
+.player-display--time .player-display-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.player-display--track { align-items: center; }
+.player-display-vol {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   min-width: 0;
 }
 .player-display-state {
   font-family: 'VT323', monospace;
-  font-size: 14px;
+  font-size: 12px;
   line-height: 1;
-  align-self: flex-start;
   color: rgb(var(--c-accent) / 0.9);
   opacity: 0.45;
 }
@@ -51,24 +85,14 @@
 .player-display-state.is-playing { --ps-icon: url(../../../img/icons/pixelarticons/play.svg); }
 .player-display-time {
   font-family: 'Bitcount Single Ink', 'VT323', monospace;
-  font-size: 26px;
+  font-size: 20px;
   line-height: 1;
   letter-spacing: 0.04em;
   color: rgb(var(--c-accent) / 1);
   text-shadow: 0 0 6px rgb(var(--c-accent) / 0.45);
   flex: 0 0 auto;
-  align-self: center;
   cursor: pointer;
   user-select: none;
-  min-width: 70px;
-}
-.player-display-text {
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  justify-content: center;
 }
 .player-display-meta {
   font-family: 'VT323', monospace;
@@ -84,6 +108,8 @@
   color: rgb(var(--c-fg) / 0.85);
   overflow: hidden;
   white-space: nowrap;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 .player-now-playing-text {
   display: inline-block;
@@ -204,6 +230,15 @@
   line-height: 1;
 }
 .player-btn:hover { background: rgb(var(--c-accent) / 0.1); }
+/* Shuffle/repeat live on the transport row but read as toggle state, not
+   momentary actions — dim when inactive, fill when on. */
+.player-btn--toggle { opacity: 0.55; }
+.player-btn--toggle.is-active {
+  opacity: 1;
+  background: rgb(var(--c-accent) / 0.22);
+  border-color: rgb(var(--c-accent) / 0.7);
+  color: rgb(var(--c-fg) / 0.95);
+}
 
 /* The compact toggle buttons (SHUF/REP/PL/VZ/SQ/mute) use the shared
    .cb-mini-btn / .cb-mini-btn--toggle classes in base.css — only the
@@ -218,7 +253,6 @@
   border-color: rgb(var(--c-accent) / 0.7);
   color: rgb(var(--c-fg) / 0.95);
 }
-.player-slider--compact { flex: 0 1 90px; min-width: 60px; }
 
 /* Player cluster: subordinate panels (Viz/Playlist/Timeline) get their
    own close button so the user can dismiss panels individually. The
@@ -263,6 +297,10 @@ cb-window[group="player"]:not([group-lead]) cb-close::after {
   cursor: pointer;
   border-radius: 0;
 }
+/* Compact volume slider: fixed width that wins over the base
+   `.player-slider { flex: 1 1 auto }` above. Lives below the base rule
+   so the order-based specificity tie resolves in its favour. */
+.player-slider--compact { flex: 0 1 100px; min-width: 80px; }
 .player-viz-toggle {
   margin-left: auto;
   font-size: 12px;

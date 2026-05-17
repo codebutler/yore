@@ -19,21 +19,16 @@
   .cards-jump { width: 110px; font-size: 15px; }
 
   /* ── Split ───────────────────────────────────────────────────────── */
-  .cards-split {
-    display: flex;
-    flex: 1 1 auto;
-    min-height: 0;
-  }
+  /* Layout (flex column + overflow + border + accent background) comes
+     from .cb-split / .cb-split-left / .cb-split-right in base.css. We
+     override only the left-pane width and the list's font/padding. */
+  .cards-split { --cb-split-left-w: 180px; }
 
   /* ── List pane ───────────────────────────────────────────────────── */
   .cards-list {
-    flex: 0 0 180px;
     margin: 0;
     padding: 4px 0;
     list-style: none;
-    overflow-y: auto;
-    border-right: 1px solid rgb(var(--c-accent) / 0.25);
-    background: rgb(var(--c-accent) / 0.03);
     font-family: 'VT323', monospace;
     font-size: 16px;
   }
@@ -60,12 +55,9 @@
   .cards-list .cards-empty:hover { background: transparent; }
 
   /* ── Editor pane ─────────────────────────────────────────────────── */
+  /* Layout (flex 1, overflow, min-width) comes from .cb-split-right. */
   .cards-editor {
-    flex: 1 1 auto;
-    min-width: 0;
     padding: 14px;
-    box-sizing: border-box;
-    overflow: auto;
     background: rgb(var(--c-bg) / 0.4);
   }
 

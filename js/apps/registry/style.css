@@ -25,28 +25,12 @@
     padding-right: 4px;
   }
 
-  .reg-split {
-    display: flex;
-    flex: 1 1 auto;
-    min-height: 0;
-    min-width: 0;
-  }
-
-  .reg-left {
-    flex: 0 0 220px;
-    overflow: auto;
-    border-right: 1px solid rgb(var(--c-accent) / 0.3);
-    padding: 4px 0;
-    box-sizing: border-box;
-    background: rgb(var(--c-accent) / 0.02);
-  }
-
+  /* Layout (flex + overflow + border + accent background) comes from
+     .cb-split / .cb-split-left / .cb-split-right in base.css. */
+  .reg-split { --cb-split-left-w: 220px; }
+  .reg-left { padding: 4px 0; }
   .reg-right {
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow: auto;
     padding: 8px 10px;
-    box-sizing: border-box;
     display: flex;
     flex-direction: column;
     gap: 8px;

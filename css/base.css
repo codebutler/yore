@@ -401,6 +401,32 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
   accent-color: rgb(var(--c-accent) / 0.9);
 }
 
+/* Two-pane split layout. Used by Cards (list + editor), Registry (tree
+   + detail), and any future app with a fixed-width left rail + flex
+   right body. The left pane's width is controlled via the
+   `--cb-split-left-w` custom property — apps override per-cb-window.
+   A resizable variant could later layer a JS drag handler on top. */
+.cb-split {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+.cb-split-left {
+  flex: 0 0 var(--cb-split-left-w, 200px);
+  min-width: 0;
+  overflow: auto;
+  border-right: 1px solid rgb(var(--c-accent) / 0.25);
+  background: rgb(var(--c-accent) / 0.03);
+  box-sizing: border-box;
+}
+.cb-split-right {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: auto;
+  box-sizing: border-box;
+}
+
 /* Dark-mode tweaks consolidated. Rules using --c-accent / --c-fg already
    flip via tokens.css; only the alpha-tweaked and filter-swap cases
    live here. */

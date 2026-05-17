@@ -16,7 +16,6 @@ cb-start-menu, .cb-start-menu {
   font-size: 15px;
   letter-spacing: 0.03em;
   color: rgb(var(--c-fg) / 0.9);
-  user-select: none;
   /* Slide up from fully behind the taskbar — no fade. The taskbar's
      higher z-index covers the menu while it travels, so the menu
      visibly emerges from above the start button. */
@@ -279,7 +278,6 @@ html.mobile .cb-start-label {
   );
   color: rgb(var(--c-accent) / 0.95);
   cursor: pointer;
-  user-select: none;
   font-weight: 500;
   letter-spacing: 0.04em;
 }

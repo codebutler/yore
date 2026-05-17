@@ -319,6 +319,18 @@ export const APPS = {
     module: () => import('./apps/pinball/index.js'),
   },
 
+  // Glider — paper-airplane house traversal. Single canvas-only windowed
+  // game (Pattern A — see js/apps/pinball/index.js). 1-bit faithful to
+  // the original 1988 Mac release; no wallpaper twin since the
+  // room-traversal metaphor doesn't fit the desktop overlay.
+  glider: {
+    label: 'Glider',
+    kind: 'app',
+    category: 'game',
+    icon: 'px-home',
+    module: () => import('./apps/glider/index.js'),
+  },
+
   // DOOM (chocolate-doom wasm vendored under vendor/doom/). Single
   // windowed app — no wallpaper twin; the engine takes too much canvas
   // real estate to read at desktop scale. P2P deathmatch will plug into

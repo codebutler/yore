@@ -199,8 +199,9 @@ const joinRoom = (config, roomId, callbacks) => joinRoomStrategy({
 }, roomId, callbacks);
 const getRelaySockets = relayManager.getSockets;
 const defaultRelayUrls = [
-	"tracker.webtorrent.dev",
 	"tracker.openwebtorrent.com",
+	"tracker.novage.com.ua",
+	"peertube.cpy.re/tracker/socket",
 ].map((url) => "wss://" + url);
 //#endregion
 export { defaultRelayUrls, getRelaySockets, joinRoom, pauseRelayReconnection, resumeRelayReconnection, selfId };

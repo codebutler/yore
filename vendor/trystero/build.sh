@@ -76,10 +76,15 @@ fi
 # across upstream URL tweaks. Removed entries are deleted from the
 # `defaultRelayUrls` array literal in torrent/index.mjs.
 #   - tracker.btorrent.xyz: WebSocket connect consistently fails.
-#   - tracker.files.fm:   same.
+#   - tracker.files.fm:     same.
+#   - tracker.webtorrent.dev: was alive at vendor time, currently
+#     unreachable (timeouts). Public WSS-tracker availability is
+#     volatile — re-probe with tracker-check.html and toggle entries
+#     here as needed.
 DENIED_TRACKER_HOSTS=(
   "tracker.btorrent.xyz"
   "tracker.files.fm"
+  "tracker.webtorrent.dev"
 )
 for host in "${DENIED_TRACKER_HOSTS[@]}"; do
   # Match the opening quote + hostname; no closing quote so we also catch
@@ -96,6 +101,33 @@ for host in "${DENIED_TRACKER_HOSTS[@]}"; do
 done
 # After deletions, the array can end with a dangling comma — JS tolerates
 # trailing commas in array literals, so we leave it alone.
+
+# Add extra trackers that aren't in trystero's default list but probe as
+# alive (see tracker-check.html). Each entry is inserted as a new array
+# element before the closing `].map(...)` line. Public WSS trackers are
+# scarce — every working one increases peer-discovery reliability.
+#   - tracker.novage.com.ua: Novage's WebTorrent tracker, currently up.
+#   - peertube.cpy.re/tracker/socket: PeerTube's tracker, currently up.
+#     (Note: peertube trackers are usually private:true and only respond
+#     to their own instance's video hashes — cpy.re happens to be public
+#     enough to swarm with us. Other peertube instances will 403.)
+ADDITIONAL_TRACKERS=(
+  "tracker.novage.com.ua"
+  "peertube.cpy.re/tracker/socket"
+)
+for entry in "${ADDITIONAL_TRACKERS[@]}"; do
+  if grep -qF "\"$entry\"" "$TARGET"; then
+    log "tracker already present (skip): $entry"
+  else
+    # Insert before the `].map((url) =>` line (the array's closing
+    # bracket). Use a tab indent to match the upstream style. The address
+    # `/\].map((url) =>/i\` would also work but sed's `i\` syntax is
+    # cranky across BSD/GNU — pipe through a single substitution instead.
+    sed -i.bak "s|^].map((url) =>|	\"$entry\",\n].map((url) =>|" "$TARGET"
+    rm -f "$TARGET.bak"
+    log "added tracker: $entry"
+  fi
+done
 
 # Sanity-check: no bare-specifier imports should remain anywhere.
 if grep -RE 'from\s*"[^./]' "$VENDOR_DIR/core" "$VENDOR_DIR/torrent" >/dev/null; then

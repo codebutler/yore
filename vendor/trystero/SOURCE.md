@@ -1,6 +1,6 @@
 # Vendored Trystero — provenance
 
-Vendored by `vendor/trystero/build.sh` on 2026-05-17T18:20:19Z.
+Vendored by `vendor/trystero/build.sh` on 2026-05-17T19:05:32Z.
 
 **Do not hand-edit files in this directory — re-run `build.sh` instead.**
 The script is the source of truth. Hand-edits are silently clobbered on
@@ -37,6 +37,7 @@ Patches applied at vendor time:
    Matching is hostname-only, so any port/path suffix is ignored.
   - `tracker.btorrent.xyz`
   - `tracker.files.fm`
+  - `tracker.webtorrent.dev`
 
 Reproduce:
 ```

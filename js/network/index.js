@@ -125,11 +125,41 @@ function withTurnConfig(args) {
 function instrumentedJoinRoom(...args) {
   const room = trysteroMod.joinRoom(...withTurnConfig(args));
   trackedRooms.add(room);
-  // Hook peer events to push stats updates. Trystero allows multiple
-  // onPeerJoin / onPeerLeave handlers (each call appends), so this
-  // doesn't clobber app-side hooks.
-  try { room.onPeerJoin(() => notifyPeerStats()); } catch {}
-  try { room.onPeerLeave(() => notifyPeerStats()); } catch {}
+
+  // Trystero's room.onPeerJoin / onPeerLeave are single-handler setters:
+  // each call replaces the previous handler (see vendor/trystero/core/
+  // room.mjs — `listeners.onPeerJoin = f`). If the network module and
+  // an app both wanted to react to peer events, whichever called last
+  // would win. We fix that here: install ONE real handler that fans
+  // out to a subscriber set, then override room.onPeerJoin/onPeerLeave
+  // so additional callers append to the set instead of clobbering.
+  // Matches trystero's own quirk of firing onPeerJoin immediately for
+  // already-active peers when a new subscriber registers.
+  const joinSubs = new Set();
+  const leaveSubs = new Set();
+  const realOnPeerJoin = room.onPeerJoin.bind(room);
+  const realOnPeerLeave = room.onPeerLeave.bind(room);
+  realOnPeerJoin((peerId) => {
+    notifyPeerStats();
+    for (const fn of joinSubs) {
+      try { fn(peerId); } catch (e) { console.error('[network] onPeerJoin sub threw:', e); }
+    }
+  });
+  realOnPeerLeave((peerId) => {
+    notifyPeerStats();
+    for (const fn of leaveSubs) {
+      try { fn(peerId); } catch (e) { console.error('[network] onPeerLeave sub threw:', e); }
+    }
+  });
+  room.onPeerJoin = (fn) => {
+    joinSubs.add(fn);
+    try {
+      for (const peerId of Object.keys(room.getPeers?.() || {})) {
+        try { fn(peerId); } catch (e) { console.error('[network] onPeerJoin replay threw:', e); }
+      }
+    } catch {}
+  };
+  room.onPeerLeave = (fn) => { leaveSubs.add(fn); };
 
   // Wrap makeAction so every send/recv on this room increments the
   // TX/RX byte counters. Each makeAction returns [send, recv] — we
@@ -164,14 +194,10 @@ function instrumentedJoinRoom(...args) {
       return r;
     };
   }
-  // First announce-then-render — joinRoom doesn't fire onPeerJoin
-  // for peers already in the room, but getPeers reflects them once
-  // discovered. The poller below picks those up.
   notifyPeerStats();
-  // Start the polling fallback unconditionally on first room join. The
-  // on-event hooks above can be overridden by the app's own onPeerJoin
-  // call (Trystero replaces vs. appends inconsistently across versions),
-  // so polling guarantees the tray + modal stay in sync.
+  // Polling fallback covers the pre-event window where peers exist in
+  // getPeers() but onPeerJoin hasn't fired yet. With the fan-out wrapper
+  // above, events are reliable; polling just catches the early race.
   startPeerStatsPolling();
   return room;
 }
@@ -233,13 +259,11 @@ function notifyPeerStats() {
   });
 }
 
-// Poll getPeers() at 1Hz. The event hooks fire instantly when they
-// work, but the app's own onPeerJoin call may replace ours (Trystero
-// API replaces vs. appends inconsistently), and there's also a pre-
-// event window where peers exist in getPeers() but the event hasn't
-// fired yet. Polling guarantees correctness — once a second is plenty
-// for UI feedback and cheap (just an object-key count over a handful
-// of rooms).
+// Poll getPeers() periodically as a safety net for the pre-event
+// window where peers exist in getPeers() but onPeerJoin hasn't fired
+// yet. The fan-out wrapper in instrumentedJoinRoom guarantees app
+// handlers can't clobber the stats handler, so this is purely a race
+// catcher — cheap (object-key count over a handful of rooms).
 function startPeerStatsPolling() {
   if (peerStatsTimer) return;
   let lastKey = '';

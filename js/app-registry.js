@@ -203,14 +203,13 @@ export const APPS = {
     kind: 'app',
     category: 'tool',
     icon: 'px-archive',
-    // TODO: VFS wiring — when the 'card' record type lands, add:
-    //   opens:   ['card'],
-    //   creates: [{
-    //     label: 'Cards',
-    //     type:  'card',
-    //     defaultName:   'New Cards',
-    //     defaultRecord: { type: 'card', creator: 'cards', cards: [] },
-    //   }],
+    opens:   ['card'],
+    creates: [{
+      label: 'Cards',
+      type:  'card',
+      defaultName:   'New Cards',
+      defaultRecord: { type: 'card', creator: 'cards', body: '{"cards":[]}' },
+    }],
     module: () => import('./apps/cards/index.js'),
   },
   monitor: {

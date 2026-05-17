@@ -1,7 +1,6 @@
-// Cards — Windows 1.0 Cardfile-style rolodex. A single in-memory deck per window
-// for now; the seed data + load/save calls are isolated in a "VFS adapter"
-// section at the bottom of this file so wiring up real per-file persistence
-// later is a localized change (one read, one write, one followById).
+// Cards — Windows 1.0 Cardfile-style rolodex. Backed by js/address-book.js,
+// which persists the deck to /Home/Cards/Address Book and exposes lookup
+// helpers other apps (Buddies, Mail) can lazy-import.
 //
 // UI: toolbar (prev/next/jump-to-letter/add/delete) + left card list +
 // right "paper card" editor (title input + body textarea). Edits debounce
@@ -20,6 +19,54 @@ import { on as busOn } from '../../bus.js';
 import { mountApp } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { isTextInput } from '../../keyboard.js';
+import {
+  load as loadAddressBook,
+  save as saveAddressBook,
+  TOPIC_ADDRESS_BOOK_CHANGED,
+} from '../../address-book.js';
+import { loadAppModule } from '../../app-registry.js';
+
+// Buddies' presence module is the source of "this pubkey is online right
+// now." We import the module lazily (the topic name is a string we don't
+// need the symbol for) and subscribe to TOPIC_PRESENCE_CHANGED via the
+// bus. Cards still works if Buddies hasn't been loaded — the set stays
+// empty and dots all read grey.
+const TOPIC_PRESENCE_CHANGED = 'cb.buddies.presence.changed';
+let onlinePubkeys = new Set();
+
+async function refreshOnlineRoster() {
+  try {
+    const presence = await import('../buddies/presence.js');
+    const next = new Set();
+    for (const p of presence.getRoster()) {
+      if (!p.pubkey) continue;
+      if (p.status && p.status !== 'available' && p.status !== 'away' && p.status !== 'idle') continue;
+      next.add(p.pubkey.toLowerCase());
+    }
+    onlinePubkeys = next;
+  } catch {
+    onlinePubkeys = new Set();
+  }
+  for (const entry of decks.values()) renderOnlineState(entry);
+}
+
+busOn(TOPIC_PRESENCE_CHANGED, () => { refreshOnlineRoster(); });
+
+function isOnline(pubkey) {
+  return !!pubkey && onlinePubkeys.has(pubkey.toLowerCase());
+}
+
+function renderOnlineState(entry) {
+  const card = activeCard(entry);
+  entry.els.onlineDot.dataset.online = isOnline(card?.buddiesPubkey) ? '1' : '0';
+  entry.els.onlineDot.title = isOnline(card?.buddiesPubkey) ? 'online' : 'offline';
+  for (const li of entry.els.list.querySelectorAll('li[data-id]')) {
+    const c = entry.deck.find(x => x.id === li.dataset.id);
+    const dot = li.querySelector('.cards-list-dot');
+    if (!dot) continue;
+    dot.dataset.online = isOnline(c?.buddiesPubkey) ? '1' : '0';
+  }
+}
 
 const TITLE = 'Cards';
 const SAVE_DEBOUNCE_MS = 250;
@@ -37,11 +84,13 @@ export function isVisible() {
   return !!(w && !w.classList.contains('minimized'));
 }
 
-export async function show() {
+export async function show(opts = {}) {
   const entry = await ensureMounted();
   showWindowGroup(entry.win);
-  // Focus the title input so the user can immediately start editing the
-  // current card.
+  if (opts.focusCardId) {
+    const hit = entry.deck.find(c => c.id === opts.focusCardId);
+    if (hit) selectCard(entry, hit.id);
+  }
   setTimeout(() => entry.els.titleInput?.focus(), 80);
 }
 
@@ -86,12 +135,18 @@ async function buildWindow() {
       textArea:    win.querySelector('.cards-text'),
       jumpInput:   win.querySelector('.cards-jump'),
       toolbar:     win.querySelector('.cards-toolbar'),
+      buddiesInput: win.querySelector('.cards-link-buddies'),
+      mailInput:    win.querySelector('.cards-link-mail'),
+      onlineDot:    win.querySelector('.cards-online-dot'),
+      btnMail:      win.querySelector('.cards-action-mail'),
+      btnChat:      win.querySelector('.cards-action-chat'),
+      btnCopyB:     win.querySelector('.cards-action-copy-b'),
+      btnCopyM:     win.querySelector('.cards-action-copy-m'),
     },
   };
   decks.set('default', entry);
 
-  // Load initial deck through the VFS adapter (currently the in-memory seed).
-  entry.deck = await vfsLoadDeck();
+  entry.deck = await loadAddressBook();
   if (entry.deck.length === 0) entry.deck = [makeBlankCard()];
   entry.activeId = sortedDeck(entry.deck)[0]?.id ?? null;
 
@@ -100,7 +155,23 @@ async function buildWindow() {
   wireList(entry);
   win.setKeyHandler((e) => onKey(entry, e));
 
+  // Refresh from the address book when another app mutates it. The bus
+  // emit happens *after* persist(), so reloading is the simplest path.
+  entry.unsubAddressBook = busOn(TOPIC_ADDRESS_BOOK_CHANGED, async () => {
+    if (entry.suppressNextRefresh) { entry.suppressNextRefresh = false; return; }
+    const next = await loadAddressBook();
+    entry.deck = next.length ? next : [makeBlankCard()];
+    if (!entry.deck.find(c => c.id === entry.activeId)) {
+      entry.activeId = sortedDeck(entry.deck)[0]?.id ?? null;
+    }
+    render(entry);
+  });
+
   render(entry);
+  // Best-effort initial roster pull — if Buddies is already loaded, we
+  // get the green dots on first paint; if not, we'll repaint when the
+  // first TOPIC_PRESENCE_CHANGED fires.
+  refreshOnlineRoster();
   return entry;
 }
 
@@ -132,12 +203,12 @@ function wireToolbar(entry) {
 }
 
 function wireEditor(entry) {
-  const { titleInput, textArea } = entry.els;
+  const { titleInput, textArea, buddiesInput, mailInput } = entry.els;
   titleInput.addEventListener('input', () => {
     const card = activeCard(entry);
     if (!card) return;
     card.title = titleInput.value;
-    renderList(entry); // keep left pane in sync as the user types
+    renderList(entry);
     scheduleSave(entry);
   });
   titleInput.addEventListener('blur', () => flushSave(entry));
@@ -149,6 +220,104 @@ function wireEditor(entry) {
     scheduleSave(entry);
   });
   textArea.addEventListener('blur', () => flushSave(entry));
+
+  wirePubkeyInput(entry, buddiesInput, 'buddiesPubkey');
+  wirePubkeyInput(entry, mailInput,    'mailPubkey');
+  wireActions(entry);
+}
+
+function wireActions(entry) {
+  const { btnMail, btnChat, btnCopyB, btnCopyM } = entry.els;
+  btnMail.addEventListener('click', () => sendMailAction(entry));
+  btnChat.addEventListener('click', () => openChatAction(entry));
+  btnCopyB.addEventListener('click', () => copyAction(entry, btnCopyB, 'buddiesPubkey'));
+  btnCopyM.addEventListener('click', () => copyAction(entry, btnCopyM, 'mailPubkey'));
+}
+
+async function sendMailAction(entry) {
+  const card = activeCard(entry);
+  if (!card?.mailPubkey) return;
+  flushSave(entry);
+  const mod = await loadAppModule('mail');
+  if (!mod.isVisible()) await mod.show();
+  const { openCompose } = await import('../mail/compose.js');
+  await openCompose({ to: card.mailPubkey, toName: card.title || '' });
+}
+
+async function openChatAction(entry) {
+  const card = activeCard(entry);
+  if (!card?.buddiesPubkey) return;
+  flushSave(entry);
+  const mod = await loadAppModule('buddies');
+  if (!mod.isVisible()) await mod.show();
+  if (typeof mod.openIm === 'function') mod.openIm(card.buddiesPubkey);
+}
+
+async function copyAction(entry, btn, field) {
+  const card = activeCard(entry);
+  const pk = card?.[field];
+  if (!pk) return;
+  try { await navigator.clipboard.writeText(pk); }
+  catch (e) { console.warn('[cards] clipboard:', e); return; }
+  const orig = btn.textContent;
+  btn.textContent = 'Copied!';
+  btn.disabled = true;
+  setTimeout(() => {
+    btn.textContent = orig;
+    refreshActionButtons(entry);
+  }, 1200);
+}
+
+function normalizePubkey(raw) {
+  return (raw || '').trim().toLowerCase().replace(/\s+/g, '');
+}
+
+function isValidPubkey(hex) {
+  return /^[0-9a-f]{64}$/.test(hex);
+}
+
+function wirePubkeyInput(entry, input, field) {
+  input.addEventListener('input', () => {
+    const card = activeCard(entry);
+    if (!card) return;
+    const norm = normalizePubkey(input.value);
+    if (!norm) {
+      delete card[field];
+      input.classList.remove('invalid');
+    } else if (isValidPubkey(norm)) {
+      card[field] = norm;
+      input.classList.remove('invalid');
+    } else {
+      input.classList.add('invalid');
+    }
+    refreshActionButtons(entry);
+    scheduleSave(entry);
+  });
+  input.addEventListener('blur', () => {
+    const card = activeCard(entry);
+    if (!card) return flushSave(entry);
+    const norm = normalizePubkey(input.value);
+    input.value = norm;
+    if (!norm) {
+      delete card[field];
+      input.classList.remove('invalid');
+    } else if (isValidPubkey(norm)) {
+      card[field] = norm;
+      input.classList.remove('invalid');
+    }
+    refreshActionButtons(entry);
+    flushSave(entry);
+  });
+}
+
+function refreshActionButtons(entry) {
+  const card = activeCard(entry);
+  const hasB = !!card?.buddiesPubkey;
+  const hasM = !!card?.mailPubkey;
+  entry.els.btnMail.disabled   = !hasM;
+  entry.els.btnChat.disabled   = !hasB;
+  entry.els.btnCopyB.disabled  = !hasB;
+  entry.els.btnCopyM.disabled  = !hasM;
 }
 
 function wireList(entry) {
@@ -266,7 +435,13 @@ function renderList(entry) {
   for (const card of sorted) {
     const li = document.createElement('li');
     li.dataset.id = card.id;
-    li.textContent = (card.title || '').trim() || '(untitled)';
+    if (card.buddiesPubkey) {
+      const dot = document.createElement('span');
+      dot.className = 'cards-list-dot';
+      dot.dataset.online = isOnline(card.buddiesPubkey) ? '1' : '0';
+      li.appendChild(dot);
+    }
+    li.appendChild(document.createTextNode((card.title || '').trim() || '(untitled)'));
     if (card.id === entry.activeId) li.classList.add('is-active');
     list.appendChild(li);
   }
@@ -277,16 +452,24 @@ function renderList(entry) {
 
 function renderEditor(entry) {
   const card = activeCard(entry);
-  const { titleInput, textArea } = entry.els;
+  const { titleInput, textArea, buddiesInput, mailInput, onlineDot } = entry.els;
   if (!card) {
     titleInput.value = '';
     textArea.value  = '';
+    buddiesInput.value = '';
+    mailInput.value    = '';
     titleInput.disabled = true;
     textArea.disabled   = true;
+    buddiesInput.disabled = true;
+    mailInput.disabled    = true;
+    onlineDot.dataset.tracked = '0';
+    refreshActionButtons(entry);
     return;
   }
   titleInput.disabled = false;
   textArea.disabled   = false;
+  buddiesInput.disabled = false;
+  mailInput.disabled    = false;
   // Only write back if it changed, so we don't blow away the user's
   // selection/caret while they're typing.
   if (document.activeElement !== titleInput && titleInput.value !== card.title) {
@@ -295,6 +478,18 @@ function renderEditor(entry) {
   if (document.activeElement !== textArea && textArea.value !== card.body) {
     textArea.value = card.body || '';
   }
+  if (document.activeElement !== buddiesInput && buddiesInput.value !== (card.buddiesPubkey || '')) {
+    buddiesInput.value = card.buddiesPubkey || '';
+  }
+  if (document.activeElement !== mailInput && mailInput.value !== (card.mailPubkey || '')) {
+    mailInput.value = card.mailPubkey || '';
+  }
+  buddiesInput.classList.remove('invalid');
+  mailInput.classList.remove('invalid');
+  onlineDot.dataset.tracked = card.buddiesPubkey ? '1' : '0';
+  onlineDot.dataset.online  = isOnline(card.buddiesPubkey) ? '1' : '0';
+  onlineDot.title = isOnline(card.buddiesPubkey) ? 'online' : 'offline';
+  refreshActionButtons(entry);
 }
 
 // ─────────────────────────────────────────────────────────────────────
@@ -335,7 +530,12 @@ function scheduleSave(entry) {
 
 function flushSave(entry) {
   if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
-  vfsSaveDeck(entry.deck).catch(err => console.error('[cards] save failed:', err));
+  // We emit TOPIC_ADDRESS_BOOK_CHANGED on save; suppress our own re-load.
+  entry.suppressNextRefresh = true;
+  saveAddressBook(entry.deck).catch(err => {
+    entry.suppressNextRefresh = false;
+    console.error('[cards] save failed:', err);
+  });
 }
 
 // Flush on window close so an in-flight debounce doesn't lose keystrokes
@@ -347,59 +547,3 @@ busOn(TOPIC_BEFORE_CLOSE, (win) => {
   }
 });
 
-// ═════════════════════════════════════════════════════════════════════
-// VFS adapter — TODO: real integration
-// ═════════════════════════════════════════════════════════════════════
-//
-// Today this app runs against an in-memory seed deck. The eventual VFS
-// shape (mirrors how notes/index.js handles 'doc' files) will be:
-//
-//   - show(path)            opens (or focuses) the deck at `path`. Resolve
-//                           path → inode id via vfsStat; create lazily
-//                           with vfsWrite if missing (default record:
-//                           { type: 'card', creator: 'cards', cards: [] }).
-//                           Key `decks` by inode id, not path, so renames
-//                           "just work" via followById (see notes for the
-//                           pattern).
-//   - openFile(entry)       file-handler hook from file-opener.js.
-//   - vfsLoadDeck(id)       readById(id) → record.cards || []
-//   - vfsSaveDeck(id, deck) writeById(id, { type: 'card',
-//                                            creator: 'cards',
-//                                            cards: deck })
-//   - followById(id, {…})   onPath → relabel titlebar; onGone → close.
-//
-// Registry-side: opens: ['card'], creates: [{ label: 'Cards',
-// type: 'card', defaultName: 'New Cards', defaultRecord: {
-// type: 'card', creator: 'cards', cards: [] } }]. See app-registry.js
-// notes entry for the canonical shape.
-//
-// Until then, vfsLoadDeck() returns the seed and vfsSaveDeck() is a no-op.
-
-async function vfsLoadDeck(/* id */) {
-  // TODO: VFS integration — replace with `readById(id)` once decks are files.
-  return seedDeck();
-}
-
-async function vfsSaveDeck(/** @type {any} */ _deck, /** @type {any} */ _id) {
-  // TODO: VFS integration — replace with `writeById(id, { type:'card', … })`.
-  // Intentional no-op for now.
-}
-
-function seedDeck() {
-  // Six rolodex-style entries so first launch has something to play with.
-  // Phone-numbers and addresses are obviously fake.
-  return [
-    { id: makeId(), title: 'Ada Lovelace',
-      body: '+44 20 7946 0958\nAnalytical Engine consultancy\n10 St James\'s Square, London' },
-    { id: makeId(), title: 'Grace Hopper',
-      body: '(202) 555-0144\nCOBOL · Compilers\nDC office — back wall, by the nanosecond' },
-    { id: makeId(), title: 'Hedy Lamarr',
-      body: '(310) 555-0173\nFrequency-hopping spread spectrum\nLeave message w/ studio' },
-    { id: makeId(), title: 'Margaret Hamilton',
-      body: '(617) 555-0102\nMIT Instrumentation Lab\nAsk re: priority displays + the LM' },
-    { id: makeId(), title: 'Radia Perlman',
-      body: '(781) 555-0119\nSpanning Tree / network protocols\nBest reached by email' },
-    { id: makeId(), title: 'Shafi Goldwasser',
-      body: '(617) 555-0167\nCryptography · zero-knowledge\nMIT CSAIL — Stata Center' },
-  ];
-}

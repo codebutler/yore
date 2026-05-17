@@ -183,6 +183,15 @@
     font-size: 12px;
     line-height: 1.5;
   }
+  .mail-preview-from-link {
+    cursor: pointer;
+    text-decoration: underline;
+    text-decoration-style: dotted;
+    text-underline-offset: 2px;
+  }
+  .mail-preview-from-link:hover {
+    color: rgb(var(--c-accent));
+  }
   .mail-preview-time {
     font-size: 11px;
     opacity: 0.65;
@@ -262,6 +271,25 @@
     margin-top: 6px;
     font-size: 11px;
     opacity: 0.65;
+  }
+  .mail-compose-paste-save {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 10px;
+    font-family: 'VT323', monospace;
+    font-size: 13px;
+  }
+  .mail-compose-paste-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 22px;
+    padding: 0 6px;
+    background: var(--bg-window);
+    color: rgb(var(--c-fg));
+    border: 1px solid rgb(var(--c-accent) / 0.4);
+    font-family: 'VT323', monospace;
+    font-size: 13px;
   }
   .mail-compose-body-text {
     flex: 1 1 auto;

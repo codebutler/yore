@@ -78,6 +78,11 @@ export function isVisible() {
   return signon.isVisible() || buddyList.isVisible();
 }
 
+export function openIm(pubkey) {
+  if (!pubkey) return;
+  imView.openFor(pubkey);
+}
+
 export async function mount() {
   await signon.mount();
 }

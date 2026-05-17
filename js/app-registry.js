@@ -81,7 +81,7 @@ export const APPS = {
     label: 'Groove',
     kind: 'app',
     category: 'media',
-    icon: 'px-radio',
+    icon: 'px-keyboard-music',
     module: () => import('./apps/groove/index.js'),
   },
   calculator: {

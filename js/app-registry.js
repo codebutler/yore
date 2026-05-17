@@ -364,6 +364,14 @@ export function currentVisualId() {
   return null;
 }
 
+// True when a `kind: 'game'` toy is the active full-screen visual. Used
+// by the desktop's arrow-key icon nav to step aside — while Snake is
+// running, arrows steer the snake, not the icon selection.
+export function isGameActive() {
+  const id = currentVisualId();
+  return id != null && APPS[id].kind === 'game';
+}
+
 // All ids eligible for the screensaver pool — only `kind: 'saver'`.
 // Games and wallpapers stay out of the saver rotation, but the visual
 // mutual exclusion in launchApp/startApp/currentVisualId still spans

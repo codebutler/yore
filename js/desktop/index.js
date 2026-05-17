@@ -23,7 +23,7 @@ import {
   isWritablePath,
 } from '../vfs/index.js';
 import { openEntry as openFileEntry } from '../file-opener.js';
-import { iconForType } from '../app-registry.js';
+import { iconForType, isGameActive } from '../app-registry.js';
 import { paintGlyph } from '../icon-glyph.js';
 import { wireDesktopIconDrag } from './icon-drag.js';
 import { makeFolderDropTarget, DRAG_TYPE } from '../drop-targets.js';
@@ -381,7 +381,8 @@ export async function initDesktop() {
   });
 
   // Arrow keys move the selection between desktop icons — but only
-  // when no window is active (otherwise the active app owns arrows)
+  // when no window is active (otherwise the active app owns arrows),
+  // no game toy is running (Snake/Chomp/etc. own arrows full-screen),
   // and no text input is focused. Low-priority pushHandler so app-
   // level handlers preempt.
   const navHandler = arrowKeyTileNav({
@@ -389,6 +390,7 @@ export async function initDesktop() {
   });
   pushHandler('desktop-icons', (e) => {
     if (document.querySelector('cb-window.active')) return false;
+    if (isGameActive()) return false;
     if (isTextInput(e)) return false;
     return navHandler(e);
   });

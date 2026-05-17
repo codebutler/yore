@@ -1,7 +1,7 @@
 // Task buttons. One button per "open" cb-window — specifically: any
 // registered window that is either solo (no group) or is its group's
-// lead. Subscribes to wm.onWindowsChange and re-renders the strip on
-// any add/remove/visibility/activation change.
+// lead. Subscribes to TOPIC_WINDOWS_CHANGED and re-renders the strip
+// on any add/remove/visibility/activation change.
 //
 // Click behavior (Windows convention):
 //   visible + active  → minimize
@@ -363,7 +363,7 @@ function renderDrawerRows(wins) {
     close.addEventListener('click', (e) => {
       e.stopPropagation();
       // Fade + collapse the row before closing the underlying window so
-      // the drawer doesn't snap. The next onWindowsChange rebuild
+      // the drawer doesn't snap. The next TOPIC_WINDOWS_CHANGED rebuild
       // refreshes the drawer with the row already gone.
       row.classList.add('leaving');
       setTimeout(() => closeWindow(win), 180);
@@ -385,7 +385,7 @@ export function initTaskButtons() {
   if (!stripEl) return;
   busOn(TOPIC_WINDOWS_CHANGED, rebuild);
   // Live attribute changes (Filer setting `label` / `icon` per folder,
-  // Notes retitling on rename, etc.) don't go through onWindowsChange,
+  // Notes retitling on rename, etc.) don't go through TOPIC_WINDOWS_CHANGED,
   // so observe label/icon attribute mutations across the tree and
   // resync the strip when they fire on any cb-window.
   const obs = new MutationObserver((records) => {

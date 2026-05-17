@@ -1,0 +1,334 @@
+// P2P bridge for chocolate-doom's net_websockets transport. The vendored
+// wasm (cloudflare/doom-wasm) expects a doom-workers relay that routes
+// packets between players by 32-bit UID. We don't run that relay — we
+// have Trystero. So:
+//
+//   1. Install a `globalThis.WebSocket` polyfill BEFORE bootEngine loads
+//      doom.js. emscripten_websocket_new() ultimately calls
+//      `new WebSocket(url, protocols)` from JS; our shim catches that.
+//   2. Per match, one peer is elected "router" (lowest pubkey wins).
+//      The router maintains a `UID → Trystero peerId` table and does
+//      the dispatch doom-workers would normally do.
+//   3. All peers (router included) install the same polyfill; the
+//      router's WebSocket loops packets through the in-memory routing
+//      function; client peers' WebSocket bridges to Trystero, sending
+//      everything to the router for forwarding.
+//
+// Wire format (from cloudflare/doom-wasm src/net_websockets.c):
+//   Outbound from wasm:   [4-byte to-ip][4-byte from-ip][N-byte payload]
+//   Inbound to wasm:      [4-byte from-ip][N-byte payload]
+// "to" is stripped by the relay before delivery — the client only sees
+// who the packet's from and what it contains. UID 1 = the chocolate-
+// doom server. UID 0 = broadcast.
+
+import { ensureOnline, getTrystero } from '../../network/index.js';
+import { current as currentIdentity } from '../../identity.js';
+
+const APP_ID            = 'cb-doom';
+const LOBBY_ROOM        = 'cb-doom-lobby';
+const MATCH_ROOM_PREFIX = 'cb-doom-match-';
+
+// ── State ──────────────────────────────────────────────────────────────
+
+let lobby    = null; // { room, actions, peers: Map<peerId,{pubkey,screenName,ts}>, listeners }
+let match    = null; // { room, actions, role, uidMap, localWs, ... }
+let installed = false;
+
+// ── WebSocket polyfill ─────────────────────────────────────────────────
+
+const realWebSocket = globalThis.WebSocket;
+
+class DoomWebSocket extends EventTarget {
+  constructor(url, protocols) {
+    super();
+    this.url = url;
+    this.protocol = '';
+    this.binaryType = 'arraybuffer';
+    this.bufferedAmount = 0;
+    this.extensions = '';
+    this.readyState = DoomWebSocket.CONNECTING;
+
+    // chocolate-doom's net_websockets.c spins on `readyState === 0` for
+    // up to 6 seconds. We have to flip to OPEN promptly. Doing it in a
+    // microtask matches real WebSocket behavior (which is also async
+    // open) so any synchronous code immediately after `new WebSocket()`
+    // doesn't race with our event.
+    queueMicrotask(() => {
+      if (match) match.localWs = this;
+      this.readyState = DoomWebSocket.OPEN;
+      this._fire('open', {});
+    });
+  }
+
+  send(data) {
+    if (this.readyState !== DoomWebSocket.OPEN) {
+      console.warn('[doom-ws] send() before OPEN; dropping');
+      return;
+    }
+    // chocolate-doom only ever sends binary frames. Coerce to Uint8Array.
+    let bytes;
+    if (data instanceof Uint8Array) bytes = data;
+    else if (data instanceof ArrayBuffer) bytes = new Uint8Array(data);
+    else if (ArrayBuffer.isView(data)) bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+    else { console.warn('[doom-ws] send() with non-binary data; dropping'); return; }
+
+    if (!match) return; // no active match; packets evaporate
+    routeOutbound(bytes);
+  }
+
+  close(code, reason) {
+    if (this.readyState === DoomWebSocket.CLOSED) return;
+    this.readyState = DoomWebSocket.CLOSED;
+    this._fire('close', { code: code ?? 1000, reason: reason ?? '', wasClean: true });
+  }
+
+  // Internal: deliver a `[from-ip][payload]` envelope to chocolate-doom.
+  _deliver(bytes) {
+    if (this.readyState !== DoomWebSocket.OPEN) return;
+    const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+    this._fire('message', { data: buffer });
+  }
+
+  _fire(type, init) {
+    let ev;
+    if (type === 'message')      ev = new MessageEvent('message', init);
+    else if (type === 'close')   ev = new CloseEvent('close', init);
+    else                         ev = new Event(type);
+    this.dispatchEvent(ev);
+    const handler = this['on' + type];
+    if (typeof handler === 'function') handler.call(this, ev);
+  }
+}
+DoomWebSocket.CONNECTING = 0;
+DoomWebSocket.OPEN       = 1;
+DoomWebSocket.CLOSING    = 2;
+DoomWebSocket.CLOSED     = 3;
+
+export function installPolyfill() {
+  if (installed) return;
+  installed = true;
+  globalThis.WebSocket = DoomWebSocket;
+  console.log('[doom-net] WebSocket polyfill installed');
+}
+
+export function uninstallPolyfill() {
+  if (!installed) return;
+  installed = false;
+  globalThis.WebSocket = realWebSocket;
+}
+
+// ── Routing logic ──────────────────────────────────────────────────────
+
+// Outbound from the local wasm. Either we ARE the router (loop through
+// our dispatch fn) or we forward the raw `[to][from][payload]` envelope
+// to the router peer over Trystero.
+function routeOutbound(bytes) {
+  if (!match || bytes.length < 8) return;
+  const toIp   = readU32LE(bytes, 0);
+  const fromIp = readU32LE(bytes, 4);
+  const payload = bytes.subarray(8);
+
+  // Remember our local UID — needed so the router can treat our wasm's
+  // packets-to-self correctly when we're the router-and-server.
+  if (fromIp !== 0 && match.localUid == null) match.localUid = fromIp;
+
+  if (match.role === 'router') {
+    routerDispatch(toIp, fromIp, payload);
+  } else {
+    if (match.routerPeerId) {
+      match.actions.sendPacket(bytes, match.routerPeerId);
+    } else {
+      console.warn('[doom-net] no router peer yet; dropping outbound packet');
+    }
+  }
+}
+
+// Router-side dispatch: decide who gets a packet and in what shape.
+function routerDispatch(toIp, fromIp, payload) {
+  if (!match) return;
+  const envelope = new Uint8Array(4 + payload.length);
+  writeU32LE(envelope, 0, fromIp);
+  envelope.set(payload, 4);
+
+  if (toIp === 0) {
+    // Broadcast — local wasm + every Trystero peer.
+    deliverLocal(envelope);
+    match.actions.sendPacket(envelope);
+    return;
+  }
+
+  // UID 1 is always the chocolate-doom server, which lives on the router
+  // peer. Local UID matches when the wasm sends to itself (rare). Either
+  // way: deliver locally.
+  if (toIp === 1 || toIp === match.localUid) {
+    deliverLocal(envelope);
+    return;
+  }
+
+  const peerId = match.uidMap.get(toIp);
+  if (peerId) {
+    match.actions.sendPacket(envelope, peerId);
+  } else {
+    // Don't know this UID yet — drop. chocolate-doom has retry logic
+    // for connect handshakes so this is recoverable.
+    if (match.debug) console.log('[doom-net] router drop, unknown UID', toIp);
+  }
+}
+
+function deliverLocal(envelope) {
+  if (match?.localWs) match.localWs._deliver(envelope);
+}
+
+// ── Trystero match session ─────────────────────────────────────────────
+
+export async function hostMatch(matchId) {
+  installPolyfill();
+  await beginMatch(matchId, /* asRouter */ true);
+  return match;
+}
+
+export async function joinMatch(matchId, routerPubkey) {
+  installPolyfill();
+  await beginMatch(matchId, /* asRouter */ false, routerPubkey);
+  return match;
+}
+
+async function beginMatch(matchId, asRouter, routerPubkey = null) {
+  if (match) await leaveMatch();
+
+  await ensureOnline();
+  const trystero = getTrystero();
+  const room = trystero.joinRoom({ appId: APP_ID }, MATCH_ROOM_PREFIX + matchId);
+
+  const [sendPacket, recvPacket] = room.makeAction('p');
+
+  match = {
+    matchId,
+    room,
+    actions: { sendPacket },
+    role: asRouter ? 'router' : 'client',
+    routerPubkey,        // who we expect to be the router (clients only)
+    routerPeerId: null,  // Trystero peerId of router (clients only)
+    uidMap: new Map(),   // UID → Trystero peerId. UID 1 lives on router.
+    localUid: asRouter ? 1 : null,
+    localWs: null,
+    debug: false,
+  };
+
+  recvPacket((bytes, peerId) => {
+    const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    if (asRouter) {
+      // Incoming `[to][from][payload]` envelope from a client.
+      if (data.length < 8) return;
+      const toIp   = readU32LE(data, 0);
+      const fromIp = readU32LE(data, 4);
+      const payload = data.subarray(8);
+      if (fromIp !== 0) match.uidMap.set(fromIp, peerId);
+      routerDispatch(toIp, fromIp, payload);
+    } else {
+      // We're a client. Bytes are already `[from][payload]` — only the
+      // router talks to us, so peerId === routerPeerId. Hand to wasm.
+      deliverLocal(data);
+    }
+  });
+
+  // Track who's in the room. For clients, the router is whichever peer's
+  // pubkey matches routerPubkey (announced ahead of time via the lobby).
+  // For routers, every peer is a client to learn UIDs for.
+  room.onPeerJoin((id) => {
+    console.log('[doom-net] peer joined match:', id);
+    if (!asRouter && !match.routerPeerId) {
+      // Simplification for first cut: assume the first peer we see IS
+      // the router. Phase D will improve this by passing pubkey + doing
+      // the proper election.
+      match.routerPeerId = id;
+    }
+  });
+  room.onPeerLeave((id) => {
+    console.log('[doom-net] peer left match:', id);
+    if (!asRouter && id === match.routerPeerId) {
+      console.warn('[doom-net] router peer left; match is dead');
+    }
+    for (const [uid, mappedPeer] of match.uidMap) {
+      if (mappedPeer === id) match.uidMap.delete(uid);
+    }
+  });
+
+  console.log('[doom-net] match started as', match.role, 'in room', MATCH_ROOM_PREFIX + matchId);
+  return match;
+}
+
+export async function leaveMatch() {
+  if (!match) return;
+  try { match.room.leave(); } catch {}
+  if (match.localWs) match.localWs.close(1000, 'match ended');
+  match = null;
+}
+
+export function getMatch() { return match; }
+export function isInMatch() { return match != null; }
+
+// ── Lobby (peer discovery — Phase D will build the UI on top) ─────────
+
+export async function joinLobby() {
+  if (lobby) return lobby;
+  await ensureOnline();
+  const trystero = getTrystero();
+  const room = trystero.joinRoom({ appId: APP_ID }, LOBBY_ROOM);
+
+  const [sendPresence,     recvPresence]     = room.makeAction('presence');
+  const [sendMatchAnnounce, recvMatchAnnounce] = room.makeAction('match');
+
+  lobby = {
+    room,
+    actions: { sendPresence, sendMatchAnnounce },
+    peers: new Map(),
+    matches: new Map(),
+  };
+
+  recvPresence((payload, peerId) => {
+    if (!payload || typeof payload !== 'object') return;
+    lobby.peers.set(peerId, { ...payload, peerId });
+  });
+  recvMatchAnnounce((payload, peerId) => {
+    if (!payload || typeof payload !== 'object' || !payload.matchId) return;
+    lobby.matches.set(payload.matchId, { ...payload, hostPeerId: peerId });
+  });
+  room.onPeerJoin(() => broadcastPresence());
+  room.onPeerLeave((id) => lobby.peers.delete(id));
+
+  await broadcastPresence();
+  return lobby;
+}
+
+async function broadcastPresence() {
+  if (!lobby) return;
+  const id = currentIdentity();
+  if (!id) return;
+  lobby.actions.sendPresence({
+    pubkey: id.signingPubkey,
+    screenName: id.screenName,
+    inMatch: match != null,
+    ts: Date.now(),
+  });
+}
+
+export async function leaveLobby() {
+  if (!lobby) return;
+  try { lobby.room.leave(); } catch {}
+  lobby = null;
+}
+
+export function getLobby() { return lobby; }
+
+// ── Helpers ────────────────────────────────────────────────────────────
+
+function readU32LE(bytes, offset) {
+  return (bytes[offset] | (bytes[offset+1] << 8) | (bytes[offset+2] << 16) | (bytes[offset+3] << 24)) >>> 0;
+}
+function writeU32LE(bytes, offset, value) {
+  bytes[offset]   = value         & 0xff;
+  bytes[offset+1] = (value >>>  8) & 0xff;
+  bytes[offset+2] = (value >>> 16) & 0xff;
+  bytes[offset+3] = (value >>> 24) & 0xff;
+}

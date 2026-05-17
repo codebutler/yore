@@ -14,7 +14,7 @@ document.adoptedStyleSheets.push(styles);
 import { mountApp } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { loadTemplate } from '../../template-loader.js';
-import { listLoadedApps, listActiveServices, quitApp, TOPIC_SERVICES_CHANGED } from '../../app-registry.js';
+import { listRunningProcesses, listActiveServices, quitApp, TOPIC_SERVICES_CHANGED } from '../../app-registry.js';
 import { on as busOn } from '../../bus.js';
 
 const TITLE = 'Task Manager';
@@ -86,7 +86,7 @@ function stopTicking() {
 
 function render() {
   if (!rowsEl || !countEl || !bodyEl) return;
-  const apps = listLoadedApps();
+  const apps = listRunningProcesses();
   const services = listActiveServices();
 
   // Rebuild the rows. The list is short (a dozen apps at most) so a full

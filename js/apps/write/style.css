@@ -1,4 +1,4 @@
-/* Write — rich-text word processor with WordArt. Scoped on the stable
+/* Write — rich-text word processor with FancyText. Scoped on the stable
    `app` attribute (titles vary per file path). */
 
 @scope (cb-window[app="write"]) {
@@ -90,14 +90,14 @@
     color: #555;
   }
 
-  /* WordArt selected state inside the editor — outline + draws attention
-     without modifying layout. Backspace/Delete on a selected WordArt
+  /* FancyText selected state inside the editor — outline + draws attention
+     without modifying layout. Backspace/Delete on a selected FancyText
      removes it (handled in index.js). */
-  svg.wordart {
+  svg.fancytext {
     margin: 0 2px;
     max-width: 100%;
   }
-  svg.wordart.selected {
+  svg.fancytext.selected {
     outline: 2px dashed #4a90e2;
     outline-offset: 2px;
     border-radius: 2px;
@@ -125,29 +125,29 @@
   }
 }
 
-/* WordArt picker dialog — rendered inside .cb-dialog appended to <body>,
+/* FancyText picker dialog — rendered inside .cb-dialog appended to <body>,
    so these rules MUST live outside the @scope block. The base
    .cb-dialog has max-width: 440px which is too narrow for the 6-column
    tile grid; widen it when the picker is the dialog body. */
-.cb-dialog:has(.wa-picker) {
+.cb-dialog:has(.ft-picker) {
   max-width: min(640px, 92vw);
   width: min(640px, 92vw);
 }
-.wa-picker {
+.ft-picker {
   display: flex;
   flex-direction: column;
   gap: 8px;
   width: 100%;
   box-sizing: border-box;
 }
-.wa-picker .wa-label {
+.ft-picker .ft-label {
   font-family: 'Geist Mono', monospace;
   font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: #555;
 }
-.wa-picker .wa-text {
+.ft-picker .ft-text {
   padding: 6px 8px;
   font-size: 14px;
   font-family: inherit;
@@ -155,7 +155,7 @@
   background: #fff;
   color: #1a1a1a;
 }
-.wa-picker .wa-grid {
+.ft-picker .ft-grid {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
   gap: 4px;
@@ -163,7 +163,7 @@
   border: 1px solid #555;
   padding: 4px;
 }
-.wa-picker .wa-tile {
+.ft-picker .ft-tile {
   height: 56px;
   padding: 4px;
   background: #fff;
@@ -174,13 +174,13 @@
   justify-content: center;
   overflow: hidden;
 }
-.wa-picker .wa-tile:hover { background: #f0f6ff; border-color: #4a90e2; }
-.wa-picker .wa-tile[data-active="true"] {
+.ft-picker .ft-tile:hover { background: #f0f6ff; border-color: #4a90e2; }
+.ft-picker .ft-tile[data-active="true"] {
   background: #d0e3ff;
   border: 2px solid #4a90e2;
   padding: 3px;
 }
-.wa-picker .wa-tile svg {
+.ft-picker .ft-tile svg {
   display: block;
   width: 100%;
   height: 100%;
@@ -189,10 +189,10 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  .wa-picker .wa-label { color: #aaa; }
-  .wa-picker .wa-text { background: #1e1e1c; color: #e8e8e0; border-color: #555; }
-  .wa-picker .wa-grid { background: #333; border-color: #555; }
-  .wa-picker .wa-tile { background: #1e1e1c; border-color: #555; }
-  .wa-picker .wa-tile:hover { background: #2a3f5a; border-color: #6a90c5; }
-  .wa-picker .wa-tile[data-active="true"] { background: #2a3f5a; border-color: #6a90c5; }
+  .ft-picker .ft-label { color: #aaa; }
+  .ft-picker .ft-text { background: #1e1e1c; color: #e8e8e0; border-color: #555; }
+  .ft-picker .ft-grid { background: #333; border-color: #555; }
+  .ft-picker .ft-tile { background: #1e1e1c; border-color: #555; }
+  .ft-picker .ft-tile:hover { background: #2a3f5a; border-color: #6a90c5; }
+  .ft-picker .ft-tile[data-active="true"] { background: #2a3f5a; border-color: #6a90c5; }
 }

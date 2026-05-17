@@ -191,8 +191,15 @@ export const APPS = {
     label: 'Task Manager',
     kind: 'app',
     category: 'tool',
-    icon: 'px-toolcase',
+    icon: 'px-list-box',
     module: () => import('./apps/task-manager/index.js'),
+  },
+  'bus-monitor': {
+    label: 'Bus Monitor',
+    kind: 'app',
+    category: 'tool',
+    icon: 'px-radio',
+    module: () => import('./apps/bus-monitor/index.js'),
   },
   'settings-screensaver': {
     label: 'Screen Saver',
@@ -324,108 +331,343 @@ export const APPS = {
 // spans this whole set — they can't coexist visually.
 const VISUAL_KINDS = new Set(['wallpaper', 'saver', 'game']);
 
-// Cache of resolved app modules. An app appears here only after its first
-// launch — `isAppActive` for an unloaded app returns false (correct: an
-// app you've never opened can't be active).
-const loaded = new Map();
+// ── Process records ──────────────────────────────────────────────────
+//
+// Every running app gets a ProcessRecord owned by this module. The record
+// is the authoritative roster of resources the app holds: windows, tray
+// icons, intervals, timeouts, RAFs, listeners, observers, bus subs,
+// custom teardowns. Apps acquire resources through the `proc.*` helpers
+// returned by getProc(id) so the registry can guarantee clean teardown
+// on kill, even if the module's quit() is missing, broken, or no-ops.
+
+import { emit as busEmit, on as busOn } from './bus.js';
+import { TOPIC_WINDOW_CLOSED } from './window-actions.js';
+
+export const TOPIC_PROCESSES_CHANGED = 'cb.processes.changed';
+export const TOPIC_SERVICES_CHANGED  = 'cb.services.changed';
+
+class ProcessRecord {
+  constructor(id, entry) {
+    this.id        = id;
+    this.entry     = entry;
+    this.module    = null;
+    this.windows   = new Set();
+    this.tray      = new Set();
+    this.intervals = new Set();
+    this.timeouts  = new Set();
+    this.rafIds    = new Set();
+    this.listeners = new Set();
+    this.observers = new Set();
+    this.unsubs    = new Set();
+    this.teardowns = new Set();
+  }
+  hasLiveWindow() {
+    for (const w of this.windows) if (!w.dataset.closed) return true;
+    return false;
+  }
+  isAlive() {
+    if (this.hasLiveWindow())                          return true;
+    if (this.tray.size)                                return true;
+    if (this.intervals.size || this.timeouts.size)     return true;
+    if (this.rafIds.size   || this.listeners.size)     return true;
+    if (this.observers.size || this.unsubs.size)       return true;
+    if (this.teardowns.size)                           return true;
+    if (VISUAL_KINDS.has(this.entry?.kind) && this.module) {
+      try { return !!this.module.isActive?.(); } catch { return false; }
+    }
+    return false;
+  }
+}
+
+const processes = new Map();
+
+function ensureRecord(id) {
+  let rec = processes.get(id);
+  if (!rec) {
+    rec = new ProcessRecord(id, APPS[id]);
+    processes.set(id, rec);
+  }
+  return rec;
+}
+
+function notifyProcessesChanged() {
+  busEmit(TOPIC_PROCESSES_CHANGED);
+}
+
+// Per-app handle. Apps stash this at module scope and use it for every
+// resource acquisition. Each helper auto-records against the owning
+// record so killApp(id) can walk and tear down even when the module's
+// own quit() is missing, broken, or no-ops.
+export function getProc(id) {
+  const rec = ensureRecord(id);
+  return {
+    id,
+    record: rec,
+
+    setInterval(fn, ms) {
+      const tid = setInterval(fn, ms);
+      rec.intervals.add(tid);
+      return tid;
+    },
+    clearInterval(tid) {
+      clearInterval(tid);
+      rec.intervals.delete(tid);
+    },
+
+    setTimeout(fn, ms) {
+      const tid = setTimeout(() => { rec.timeouts.delete(tid); fn(); }, ms);
+      rec.timeouts.add(tid);
+      return tid;
+    },
+    clearTimeout(tid) {
+      clearTimeout(tid);
+      rec.timeouts.delete(tid);
+    },
+
+    rAF(fn) {
+      const rid = requestAnimationFrame((t) => {
+        rec.rafIds.delete(rid);
+        fn(t);
+      });
+      rec.rafIds.add(rid);
+      return rid;
+    },
+    cancelRAF(rid) {
+      cancelAnimationFrame(rid);
+      rec.rafIds.delete(rid);
+    },
+
+    addListener(target, type, handler, opts) {
+      target.addEventListener(type, handler, opts);
+      const entry = { target, type, handler, opts };
+      rec.listeners.add(entry);
+      return () => {
+        target.removeEventListener(type, handler, opts);
+        rec.listeners.delete(entry);
+      };
+    },
+
+    // Register a pre-constructed observer (MutationObserver, ResizeObserver,
+    // IntersectionObserver) so kill() can disconnect it. App still calls
+    // observer.observe(target, opts) — wrapping that would hide the
+    // target-list, which apps sometimes need.
+    observe(observer) {
+      rec.observers.add(observer);
+      return observer;
+    },
+
+    onBus(topic, fn) {
+      const unsub = busOn(topic, fn);
+      const wrapped = () => { try { unsub(); } catch {} rec.unsubs.delete(wrapped); };
+      rec.unsubs.add(wrapped);
+      return wrapped;
+    },
+
+    registerTeardown(fn) {
+      rec.teardowns.add(fn);
+      return () => rec.teardowns.delete(fn);
+    },
+  };
+}
+
+// Registry-internal hooks for window + tray auto-registration. Imported
+// by app-mount.js and taskbar/tray.js, not by app code.
+export function registerWindow(id, winEl) {
+  if (!id || !winEl) return;
+  ensureRecord(id).windows.add(winEl);
+  notifyProcessesChanged();
+}
+export function unregisterWindow(id, winEl) {
+  const rec = processes.get(id);
+  if (!rec) return;
+  rec.windows.delete(winEl);
+  notifyProcessesChanged();
+}
+export function registerTrayIcon(trayId, trayEl) {
+  const ownerId = trayOwnerFor(trayId);
+  if (!ownerId || !trayEl) return;
+  ensureRecord(ownerId).tray.add(trayEl);
+  notifyProcessesChanged();
+}
+export function unregisterTrayIcon(trayId, trayEl) {
+  const ownerId = trayOwnerFor(trayId);
+  const rec = ownerId && processes.get(ownerId);
+  if (!rec) return;
+  rec.tray.delete(trayEl);
+  notifyProcessesChanged();
+}
+
+function trayOwnerFor(trayId) {
+  if (APPS[trayId]) return trayId;
+  for (const [appId, entry] of Object.entries(APPS)) {
+    if (Array.isArray(entry.trayIds) && entry.trayIds.includes(trayId)) {
+      return appId;
+    }
+  }
+  return null;
+}
+
+function moduleFor(id) { return processes.get(id)?.module || null; }
+function isLoaded(id)  { return !!moduleFor(id); }
 
 async function loadApp(id) {
-  if (loaded.has(id)) return loaded.get(id);
+  const existing = moduleFor(id);
+  if (existing) return existing;
   const entry = APPS[id];
   if (!entry) throw new Error('Unknown app: ' + id);
   const mod = await entry.module();
-  loaded.set(id, mod);
+  ensureRecord(id).module = mod;
+  notifyProcessesChanged();
   return mod;
 }
 
-// Auto-quit: an app is "running" if it has at least one non-closed
-// window OR at least one tray icon. When both drop to zero (last
-// window closed and no tray to anchor it), call mod.quit?.() and drop
-// the module from the loaded map so the next launch starts fresh.
-//
-// Window ownership is matched via the `app` attribute (set by mountApp).
-// Tray ownership is matched via the `<cb-tray-icon data-id>` matching
-// the app id by default, or any id listed in entry.trayIds.
-function appHasLiveWindow(id) {
-  const sel = `cb-window[app="${id}"]:not([data-closed])`;
-  return !!document.querySelector(sel);
-}
-function appHasTrayIcon(id) {
-  const entry = APPS[id];
-  const ids = entry?.trayIds || [id];
-  for (const tid of ids) {
-    if (document.querySelector(`cb-tray-icon[data-id="${tid}"]`)) return true;
-  }
-  return false;
+// ── Quit / Kill ──────────────────────────────────────────────────────
+
+// Cooperative shutdown. Calls mod.quit() (best-effort), then in the
+// next microtask checks the record: if the module released everything
+// it held, drop the record. Otherwise leave it — the Monitor keeps
+// showing the row, the user can retry Quit or escalate to Kill.
+export function quitApp(id) {
+  const rec = processes.get(id);
+  if (!rec) return;
+  try { rec.module?.quit?.(); }
+  catch (e) { console.error('[registry] quit threw:', id, e); }
+  Promise.resolve().then(() => {
+    const cur = processes.get(id);
+    if (cur && !cur.isAlive()) processes.delete(id);
+    notifyProcessesChanged();
+  });
 }
 
-// Snapshot of every app whose module is currently loaded. Task Manager
-// uses this to render a row per running app. `windowCount` is a live
-// DOM query — reflects actual cb-window count, not the app's internal
-// idea of "open". Sorted by label for stable display.
-export function listLoadedApps() {
+// Auto-quit hook: after a window cluster closes, check whether the
+// owning record has any footprint left. If not, drop the record (and
+// give the module one last quit() call). Triggered by the bus signal
+// window-actions emits after hideWindowGroup completes.
+export function maybeQuit(id) {
+  const rec = processes.get(id);
+  if (!rec) return;
+  if (rec.isAlive()) return;
+  try { rec.module?.quit?.(); }
+  catch (e) { console.error('[registry] quit threw:', id, e); }
+  processes.delete(id);
+  notifyProcessesChanged();
+}
+
+// Forceful shutdown. Best-effort mod.quit() to give the module a chance
+// to flush state, then walk the record and tear down every tracked
+// resource ourselves. Drop the record regardless of what the module did.
+export function killApp(id) {
+  const rec = processes.get(id);
+  if (!rec) return;
+  try { rec.module?.quit?.(); }
+  catch (e) { console.error('[registry] quit (during kill) threw:', id, e); }
+
+  for (const winEl of rec.windows)   { try { winEl.remove();   } catch {} }
+  for (const trayEl of rec.tray)     { try { trayEl.remove();  } catch {} }
+  for (const tid of rec.intervals)   { try { clearInterval(tid); } catch {} }
+  for (const tid of rec.timeouts)    { try { clearTimeout(tid);  } catch {} }
+  for (const rid of rec.rafIds)      { try { cancelAnimationFrame(rid); } catch {} }
+  for (const l of rec.listeners) {
+    try { l.target.removeEventListener(l.type, l.handler, l.opts); } catch {}
+  }
+  for (const obs of rec.observers)   { try { obs.disconnect(); } catch {} }
+  for (const fn of rec.unsubs)       { try { fn(); } catch (e) { console.error('[registry] unsub threw:', id, e); } }
+  for (const fn of rec.teardowns)    { try { fn(); } catch (e) { console.error('[registry] teardown threw:', id, e); } }
+
+  if (VISUAL_KINDS.has(rec.entry?.kind)) {
+    try { rec.module?.stop?.(); }
+    catch (e) { console.error('[registry] stop threw:', id, e); }
+  }
+  processes.delete(id);
+  notifyProcessesChanged();
+}
+
+// Cooperative stop for a visual. Visuals have no module-level quit()
+// and own no DOM/tray footprint, so the quit/maybeQuit flow doesn't
+// fit. Used by launchApp's toggle and the mutual-exclusion sweep when
+// another visual takes over the grid canvas. Also clears any resources
+// the visual registered through proc.* so an uncooperative stop() can't
+// leak.
+function unloadVisual(id) {
+  const rec = processes.get(id);
+  if (!rec) return;
+  try { if (rec.module?.isActive?.()) rec.module.stop(); }
+  catch (e) { console.error('[registry] stop threw:', id, e); }
+  for (const rid of rec.rafIds)    { try { cancelAnimationFrame(rid); } catch {} }
+  for (const tid of rec.intervals) { try { clearInterval(tid); } catch {} }
+  for (const tid of rec.timeouts)  { try { clearTimeout(tid);  } catch {} }
+  for (const l of rec.listeners) {
+    try { l.target.removeEventListener(l.type, l.handler, l.opts); } catch {}
+  }
+  for (const obs of rec.observers) { try { obs.disconnect(); } catch {} }
+  for (const fn of rec.unsubs)    { try { fn(); } catch {} }
+  for (const fn of rec.teardowns) { try { fn(); } catch {} }
+  processes.delete(id);
+  notifyProcessesChanged();
+}
+
+// Auto-quit on last-window-closed. The bus signal fires after a cluster
+// hide completes; defer one tick so data-closed is set on every member
+// before maybeQuit re-checks isAlive().
+busOn(TOPIC_WINDOW_CLOSED, (win) => {
+  const id = win.getAttribute('app');
+  if (id) setTimeout(() => maybeQuit(id), 0);
+});
+
+// ── Process + service listings ───────────────────────────────────────
+
+// Rows for the Monitor app's Processes tab. Sorted by label.
+export function listRunningProcesses() {
   const out = [];
-  for (const id of loaded.keys()) {
-    const entry = APPS[id];
-    if (!entry) continue;
-    const windowCount = document.querySelectorAll(
-      `cb-window[app="${id}"]:not([data-closed])`
-    ).length;
+  for (const [id, rec] of processes) {
+    if (!rec.isAlive()) continue;
+    const entry = rec.entry || {};
     out.push({
       id,
-      label: entry.label,
-      windowCount,
-      hasTray: appHasTrayIcon(id),
+      label: entry.label || id,
+      icon: entry.icon || null,
+      kind: entry.kind || 'app',
+      isVisual: VISUAL_KINDS.has(entry.kind),
+      windowCount: [...rec.windows].filter((w) => !w.dataset.closed).length,
+      hasTray: rec.tray.size > 0,
     });
   }
   out.sort((a, b) => a.label.localeCompare(b.label));
   return out;
 }
 
-export function maybeQuit(id) {
-  if (!loaded.has(id)) return;
-  if (appHasLiveWindow(id)) return;
-  if (appHasTrayIcon(id)) return;
-  const mod = loaded.get(id);
-  try { mod.quit?.(); } catch (e) { console.error('[registry] quit threw:', id, e); }
-  loaded.delete(id);
+// ── Services ─────────────────────────────────────────────────────────
+// Background subsystems with no window or tray (e.g. the net-fs lobby).
+// The Monitor surfaces them in a distinct section. Each spec is
+// { label, isActive(), quit() }. Listeners subscribe to
+// TOPIC_SERVICES_CHANGED for live updates without polling.
+
+const services = new Map();
+
+export function registerService(id, spec) {
+  if (!id || typeof spec?.isActive !== 'function') return;
+  services.set(id, spec);
+  notifyServicesChanged();
 }
 
-// Force-quit, used by the tray-icon Quit menu. Calls quit() and drops
-// the module entry regardless of window/tray state. The quit() itself
-// is expected to tear down its tray icon, so a subsequent maybeQuit
-// is a no-op.
-export function quitApp(id) {
-  if (!loaded.has(id)) return;
-  const mod = loaded.get(id);
-  try { mod.quit?.(); } catch (e) { console.error('[registry] quit threw:', id, e); }
-  loaded.delete(id);
-}
-
-// Stop a loaded visual and drop it from the loaded map. Visuals have no
-// windows or tray, so the maybeQuit() auto-clean path never fires for
-// them — this is the equivalent cleanup hook, keeping the
-// loaded ⇔ running invariant true for the saver/wallpaper/game kinds.
-function unloadVisual(id) {
-  if (!loaded.has(id)) return;
-  const mod = loaded.get(id);
-  try { if (mod.isActive()) mod.stop(); }
-  catch (e) { console.error('[registry] stop threw:', id, e); }
-  loaded.delete(id);
-}
-
-// Hook into window-actions so every cluster close triggers an
-// auto-quit check for the app the closed window belonged to.
-import('./window-actions.js').then(({ onWindowClosed }) => {
-  onWindowClosed((win) => {
-    const id = win.getAttribute('app');
-    if (id) {
-      // Defer until the fade transition ends so the DOM is settled
-      // when the check runs (data-closed is already on).
-      setTimeout(() => maybeQuit(id), 0);
+export function listActiveServices() {
+  const out = [];
+  for (const [id, spec] of services) {
+    try {
+      if (!spec.isActive()) continue;
+    } catch (e) {
+      console.warn('[registry] service isActive threw:', id, e);
+      continue;
     }
-  });
-});
+    out.push({ id, label: spec.label || id, quit: spec.quit });
+  }
+  out.sort((a, b) => a.label.localeCompare(b.label));
+  return out;
+}
+
+export function notifyServicesChanged() {
+  busEmit(TOPIC_SERVICES_CHANGED);
+}
 
 // Public alias — file-opener.js shares this cache so opening a file via
 // a creator/type lookup uses the same module instance as launching the
@@ -452,7 +694,7 @@ export async function launchApp(id, ...args) {
     for (const [otherId, otherEntry] of Object.entries(APPS)) {
       if (!VISUAL_KINDS.has(otherEntry.kind)) continue;
       if (otherId === id) continue;
-      if (!loaded.has(otherId)) continue;
+      if (!isLoaded(otherId)) continue;
       unloadVisual(otherId);
     }
     mod.start(...args);
@@ -463,9 +705,9 @@ export async function launchApp(id, ...args) {
 // Synchronous "is this app active right now" — used by menus to render
 // checkmarks. False for any app whose module hasn't loaded yet.
 export function isAppActive(id) {
-  if (!loaded.has(id)) return false;
+  const mod = moduleFor(id);
+  if (!mod) return false;
   const entry = APPS[id];
-  const mod = loaded.get(id);
   if (entry.kind === 'app')         return mod.isVisible();
   if (VISUAL_KINDS.has(entry.kind)) return mod.isActive();
   return false;
@@ -485,7 +727,7 @@ export async function startApp(id, ...args) {
   for (const [otherId, otherEntry] of Object.entries(APPS)) {
     if (!VISUAL_KINDS.has(otherEntry.kind)) continue;
     if (otherId === id) continue;
-    if (!loaded.has(otherId)) continue;
+    if (!isLoaded(otherId)) continue;
     unloadVisual(otherId);
   }
   mod.start(...args);
@@ -496,7 +738,7 @@ export async function startApp(id, ...args) {
 export function stopApp(id) {
   const entry = APPS[id];
   if (!entry) return;
-  if (!loaded.has(id)) return;
+  if (!isLoaded(id)) return;
   if (VISUAL_KINDS.has(entry.kind)) unloadVisual(id);
 }
 
@@ -506,8 +748,8 @@ export function stopApp(id) {
 export function currentVisualId() {
   for (const [id, entry] of Object.entries(APPS)) {
     if (!VISUAL_KINDS.has(entry.kind)) continue;
-    if (!loaded.has(id)) continue;
-    if (loaded.get(id).isActive()) return id;
+    const mod = moduleFor(id);
+    if (mod && mod.isActive()) return id;
   }
   return null;
 }
@@ -594,6 +836,7 @@ const CATEGORY_PATHS = {
   game:        '/Apps/Games/',
   internet:    '/Apps/Internet/',
   media:       '/Apps/Media/',
+  work:        '/Apps/Work/',
   setting:     '/System/Settings/',
 };
 export function appPath(id) {

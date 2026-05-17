@@ -197,8 +197,8 @@ const onlineNow = new Set();
 function setupPendingFlush() {
   onlineNow.clear();
   unsubPendingFlush = (async () => {
-    const { onChange, getRoster } = await import('./presence.js');
-    return onChange(() => {
+    const { getRoster } = await import('./presence.js');
+    return busOn(TOPIC_PRESENCE_CHANGED, () => {
       const myPub = currentIdentity().signingPubkey;
       const current = new Set(
         getRoster().map(p => p.pubkey).filter(Boolean)
@@ -253,8 +253,8 @@ function setupDisconnectionDetection() {
   document.addEventListener('visibilitychange', onVisibilityChange);
   // Watch presence: any verified inbound presence updates lastInboundTs.
   // Also note when we first see a peer in the roster.
-  import('./presence.js').then(({ onChange, getRoster }) => {
-    unsubInbound = onChange(() => {
+  import('./presence.js').then(({ getRoster }) => {
+    unsubInbound = busOn(TOPIC_PRESENCE_CHANGED, () => {
       const r = getRoster();
       if (r.length > 0) {
         everSeenPeer = true;

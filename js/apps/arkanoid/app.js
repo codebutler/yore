@@ -61,5 +61,5 @@ async function mountWindow() {
   if (!win.style.width)  win.style.width  = '640px';
   if (!win.style.height) win.style.height = '480px';
 
-  host = makeWindowedHost({ root, win, pointerEvents: 'auto' });
+  host = makeWindowedHost({ id: 'arkanoid-app', root, win, pointerEvents: 'auto' });
 }

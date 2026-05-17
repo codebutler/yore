@@ -78,5 +78,5 @@ async function mountWindow() {
   if (!win.style.width)  win.style.width  = '420px';
   if (!win.style.height) win.style.height = '520px';
 
-  host = makeWindowedHost({ root, win, pointerEvents: 'auto' });
+  host = makeWindowedHost({ id: 'tetris-app', root, win, pointerEvents: 'auto' });
 }

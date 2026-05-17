@@ -222,8 +222,8 @@ export async function openFor(slug, password = null) {
   });
   win.style.width = '600px';
   win.style.height = '420px';
-  // Tag the window so the global onBeforeMinimize hook can identify it
-  // and translate close → leaveRoom.
+  // Tag the window so the global TOPIC_BEFORE_MINIMIZE listener can identify
+  // it and translate close → leaveRoom.
   win.dataset.roomSlug = slug;
   const elements = captureElements(win);
   const state = { win, elements, slug, unsub: null };

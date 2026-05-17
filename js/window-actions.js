@@ -206,7 +206,7 @@ function confirmDiscardChanges(win) {
 //
 // `opts.skipDirtyCheck = true` bypasses the unsaved-changes prompt
 // (used by closeWindow which runs the check itself first so the
-// onBeforeClose hooks don't fire on a cancelled close).
+// TOPIC_BEFORE_CLOSE listeners don't fire on a cancelled close).
 export function hideWindowGroup(win, opts = {}) {
   if (!win || win.dataset.animating) return;
   if (!opts.skipDirtyCheck && clusterHasDirty(win)) {
@@ -247,8 +247,8 @@ function notifyWindowClosed(win) {
 // ── Public lifecycle ─────────────────────────────────────────────────
 
 // Close the window the X button is part of. Confirms first if the
-// cluster has unsaved changes (so onBeforeClose hooks don't fire on a
-// cancelled close), fires the hooks, then delegates visuals. The
+// cluster has unsaved changes (so TOPIC_BEFORE_CLOSE listeners don't fire on
+// a cancelled close), fires the topic, then delegates visuals. The
 // dialog is async, so a dirty cluster defers the rest of the close
 // until the user responds.
 export function closeWindow(winOrChild) {
@@ -315,7 +315,7 @@ export function showSingleWindow(win) {
   if (groupName) saveClusterOpenState(groupName);
 }
 
-// Minimize: fires onBeforeMinimize, FLIP morphs the cluster into the
+// Minimize: emits TOPIC_BEFORE_MINIMIZE, FLIP morphs the cluster into the
 // task button. Task button stays visible (in `.min` state) so the user
 // can click to restore.
 export function minimizeWindow(winOrChild) {

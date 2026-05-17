@@ -2,7 +2,7 @@
 // keyed by VFS inode id (survives renames via followById). Saves are
 // debounced like Notes; HTML body is stored verbatim in the VFS entry.
 //
-// Toolbar wiring and WordArt insertion land in later steps; this file
+// Toolbar wiring and FancyText insertion land in later steps; this file
 // is the scaffolding that boots a window, loads body content, and
 // honors the read-only banner.
 
@@ -151,17 +151,17 @@ function wireToolbar(entry) {
     document.execCommand('foreColor', false, color.value);
   });
 
-  const waBtn = tb.querySelector('.write-wordart-btn');
-  waBtn?.addEventListener('click', async () => {
+  const ftBtn = tb.querySelector('.write-fancytext-btn');
+  ftBtn?.addEventListener('click', async () => {
     // Save the current Range before the dialog steals focus.
     const sel = window.getSelection();
     const savedRange = sel && sel.rangeCount > 0 && editor.contains(sel.anchorNode)
       ? sel.getRangeAt(0).cloneRange()
       : null;
-    const { openWordArtPicker, renderWordArt } = await import('./wordart.js');
-    const result = await openWordArtPicker({ initialText: '', initialStyle: null });
+    const { openFancyTextPicker, renderFancyText } = await import('./fancytext.js');
+    const result = await openFancyTextPicker({ initialText: '', initialStyle: null });
     if (!result) { editor.focus(); return; }
-    const svg = renderWordArt(result.text, result.styleId);
+    const svg = renderFancyText(result.text, result.styleId);
     if (!svg) return;
     editor.focus();
     insertNodeAtRange(editor, svg, savedRange);
@@ -177,26 +177,26 @@ function wireToolbar(entry) {
     refreshActiveState(entry);
   });
 
-  // WordArt interactions inside the editor.
+  // FancyText interactions inside the editor.
   editor.addEventListener('click', (e) => {
-    const wa = e.target.closest('svg.wordart');
-    clearWordArtSelection(editor);
-    if (wa) wa.classList.add('selected');
+    const ft = e.target.closest('svg.fancytext');
+    clearFancyTextSelection(editor);
+    if (ft) ft.classList.add('selected');
   });
 
   editor.addEventListener('dblclick', async (e) => {
-    const wa = e.target.closest('svg.wordart');
-    if (!wa) return;
+    const ft = e.target.closest('svg.fancytext');
+    if (!ft) return;
     e.preventDefault();
-    const { openWordArtPicker, renderWordArt } = await import('./wordart.js');
-    const result = await openWordArtPicker({
-      initialText: wa.getAttribute('data-text') || '',
-      initialStyle: Number(wa.getAttribute('data-style')) || null,
+    const { openFancyTextPicker, renderFancyText } = await import('./fancytext.js');
+    const result = await openFancyTextPicker({
+      initialText: ft.getAttribute('data-text') || '',
+      initialStyle: Number(ft.getAttribute('data-style')) || null,
     });
     if (!result) { editor.focus(); return; }
-    const replacement = renderWordArt(result.text, result.styleId);
+    const replacement = renderFancyText(result.text, result.styleId);
     if (!replacement) return;
-    wa.replaceWith(replacement);
+    ft.replaceWith(replacement);
     replacement.classList.add('selected');
     scheduleSave(entry);
     updateStatus(entry);
@@ -204,7 +204,7 @@ function wireToolbar(entry) {
 
   editor.addEventListener('keydown', (e) => {
     if (e.key !== 'Backspace' && e.key !== 'Delete') return;
-    const sel = editor.querySelector('svg.wordart.selected');
+    const sel = editor.querySelector('svg.fancytext.selected');
     if (!sel) return;
     e.preventDefault();
     sel.remove();
@@ -213,8 +213,8 @@ function wireToolbar(entry) {
   });
 }
 
-function clearWordArtSelection(editor) {
-  for (const el of editor.querySelectorAll('svg.wordart.selected')) {
+function clearFancyTextSelection(editor) {
+  for (const el of editor.querySelectorAll('svg.fancytext.selected')) {
     el.classList.remove('selected');
   }
 }

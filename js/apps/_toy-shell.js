@@ -47,6 +47,7 @@ import {
   getObstacleCellSet,
   fillObstacleMask,
 } from '../desktop-obstacles.js';
+import { getProc } from '../app-registry.js';
 
 function isDark() {
   return window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -58,6 +59,7 @@ function isDark() {
 // games that need raw mouse input (Arkanoid) listen at the window level
 // and filter targets themselves.
 export function makeWallpaperHost({ id, pointerEvents = 'none' }) {
+  const proc = getProc(id);
   const canvas = document.createElement('canvas');
   canvas.id = id + '-canvas';
   canvas.style.cssText =
@@ -75,11 +77,14 @@ export function makeWallpaperHost({ id, pointerEvents = 'none' }) {
   }
   sizeCanvas();
 
+  // Each listener goes through proc.* so killApp(id) catches it even
+  // when host.teardown() never runs. Cooperative path: stop() →
+  // teardown() → cleanups fire (each cleanup also unregisters from the
+  // record). Both paths are idempotent.
   const cleanups = [];
   const resizeCbs = [];
   const onResize = () => { sizeCanvas(); for (const fn of resizeCbs) fn(); };
-  window.addEventListener('resize', onResize);
-  cleanups.push(() => window.removeEventListener('resize', onResize));
+  cleanups.push(proc.addListener(window, 'resize', onResize));
 
   const host = {
     canvas,
@@ -99,8 +104,7 @@ export function makeWallpaperHost({ id, pointerEvents = 'none' }) {
     },
     addPointerListener(type, fn, opts) {
       const target = (type === 'click' || type === 'contextmenu') ? document : window;
-      target.addEventListener(type, fn, opts);
-      const off = () => target.removeEventListener(type, fn, opts);
+      const off = proc.addListener(target, type, fn, opts);
       cleanups.push(off);
       return off;
     },

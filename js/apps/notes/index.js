@@ -15,11 +15,12 @@
 import styles from './style.css' with { type: 'css' };
 document.adoptedStyleSheets.push(styles);
 
-import { showWindowGroup, hideWindowGroup, onBeforeClose } from '../../window-actions.js';
+import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
 import { mountApp } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { stat as vfsStat, readById, writeById, write as vfsWrite, isWritablePath } from '../../vfs/index.js';
 import { followById } from '../../follow-by-id.js';
+import { on as busOn } from '../../bus.js';
 
 const DEFAULT_PATH = '/Home/Documents/Notes/Scratch';
 const SAVE_DEBOUNCE_MS = 400;
@@ -193,7 +194,7 @@ function pathLabel(path) {
 }
 
 // Save on close so unsaved keystrokes survive the user clicking X.
-onBeforeClose((win) => {
+busOn(TOPIC_BEFORE_CLOSE, (win) => {
   for (const entry of noteWindows.values()) {
     if (entry.win === win) { flushSave(entry); return; }
   }

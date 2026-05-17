@@ -1,7 +1,7 @@
-// WordArt — picker dialog + 30-style SVG renderer for the Write app.
+// FancyText — picker dialog + 30-style SVG renderer for the Write app.
 //
 // Each preset is a recipe that turns plain text into a self-contained
-// <svg> element. The SVG has class="wordart" plus data-style and
+// <svg> element. The SVG has class="fancytext" plus data-style and
 // data-text so it round-trips through the VFS verbatim and can be
 // re-rendered (or re-edited) later from just those two attributes.
 //
@@ -15,7 +15,7 @@
 import { customDialog } from '../../dialog.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const DEFAULT_TEXT = 'WordArt';
+const DEFAULT_TEXT = 'FancyText';
 
 // Per-style render returns the SVG element. The renderer estimates a
 // reasonable width from the text length and the chosen font, so longer
@@ -74,7 +74,7 @@ function solid(text, fill, stroke) {
 // ── Family 2: Gradient fills ─────────────────────────────────────────
 
 let gradSeq = 0;
-function nextGradId() { return 'wa-g-' + (++gradSeq) + '-' + Math.random().toString(36).slice(2, 6); }
+function nextGradId() { return 'ft-g-' + (++gradSeq) + '-' + Math.random().toString(36).slice(2, 6); }
 
 function linearGradient(id, stops, dir = 'vertical') {
   const g = svgEl('linearGradient', { id, ...(
@@ -178,7 +178,7 @@ function extrude3d(text, fill, sideColor, depth = 6) {
 // ── Family 5: Curved / warped via textPath ───────────────────────────
 
 let pathSeq = 0;
-function nextPathId() { return 'wa-p-' + (++pathSeq) + '-' + Math.random().toString(36).slice(2, 6); }
+function nextPathId() { return 'ft-p-' + (++pathSeq) + '-' + Math.random().toString(36).slice(2, 6); }
 
 function curvedText(text, pathD, viewBoxW, viewBoxH, fill, stroke, fontSize = 42) {
   const family = 'Impact, Haettenschweiler, sans-serif';
@@ -215,7 +215,7 @@ const buttonPath   = (w) => `M 20 ${80} Q ${w/2} ${20}, ${w-20} ${80}`;
 
 // ── 30 styles ────────────────────────────────────────────────────────
 
-export const WORDART_STYLES = [
+export const FANCY_TEXT_STYLES = [
   // 1–6 solid + thin outline
   { id:  1, family: 'solid',    name: 'Solid Red',     render: (t) => solid(t, '#cc1f1f', '#3a0000') },
   { id:  2, family: 'solid',    name: 'Solid Blue',    render: (t) => solid(t, '#1f5ecc', '#001a3a') },
@@ -238,8 +238,8 @@ export const WORDART_STYLES = [
   { id: 15, family: 'shadow',   name: 'Black + White Outline', render: (t) => outlineShadow(t, '#111111', '#ffffff', '#888888') },
   { id: 16, family: 'shadow',   name: 'Yellow Marquee',render: (t) => outlineShadow(t, '#ffe600', '#222222', '#000000') },
   { id: 17, family: 'shadow',   name: 'Silver Plate',  render: (t) => {
-      const svg = outlineShadow(t, 'url(#wa-silver)', '#333', '#222');
-      const id = 'wa-silver-' + Math.random().toString(36).slice(2, 6);
+      const svg = outlineShadow(t, 'url(#ft-silver)', '#333', '#222');
+      const id = 'ft-silver-' + Math.random().toString(36).slice(2, 6);
       const defs = svg.querySelector('defs') || svg.insertBefore(svgEl('defs'), svg.firstChild);
       defs.appendChild(linearGradient(id, [['0%','#f0f0f0'],['50%','#a8a8a8'],['100%','#f0f0f0']], 'vertical'));
       const front = svg.querySelectorAll('text')[1];
@@ -267,11 +267,11 @@ export const WORDART_STYLES = [
 
 // ── Public render ────────────────────────────────────────────────────
 
-export function renderWordArt(text, styleId) {
-  const style = WORDART_STYLES.find((s) => s.id === Number(styleId));
+export function renderFancyText(text, styleId) {
+  const style = FANCY_TEXT_STYLES.find((s) => s.id === Number(styleId));
   if (!style) return null;
   const svg = style.render(text || DEFAULT_TEXT);
-  svg.classList.add('wordart');
+  svg.classList.add('fancytext');
   svg.setAttribute('data-style', String(style.id));
   svg.setAttribute('data-text', text || DEFAULT_TEXT);
   return svg;
@@ -279,33 +279,33 @@ export function renderWordArt(text, styleId) {
 
 // ── Picker dialog ────────────────────────────────────────────────────
 
-export async function openWordArtPicker({ initialText = '', initialStyle = null } = {}) {
+export async function openFancyTextPicker({ initialText = '', initialStyle = null } = {}) {
   const wrap = document.createElement('div');
-  wrap.className = 'wa-picker';
+  wrap.className = 'ft-picker';
 
   const label = document.createElement('label');
-  label.className = 'wa-label';
+  label.className = 'ft-label';
   label.textContent = 'Your Text';
   wrap.appendChild(label);
 
   const input = document.createElement('input');
-  input.className = 'wa-text';
+  input.className = 'ft-text';
   input.type = 'text';
   input.value = initialText || '';
   input.placeholder = DEFAULT_TEXT;
   wrap.appendChild(input);
 
   const grid = document.createElement('div');
-  grid.className = 'wa-grid';
+  grid.className = 'ft-grid';
   wrap.appendChild(grid);
 
-  let selectedId = Number(initialStyle) || WORDART_STYLES[0].id;
+  let selectedId = Number(initialStyle) || FANCY_TEXT_STYLES[0].id;
   const tiles = new Map();
 
   function buildTile(style) {
     const tile = document.createElement('button');
     tile.type = 'button';
-    tile.className = 'wa-tile';
+    tile.className = 'ft-tile';
     tile.dataset.style = String(style.id);
     tile.title = style.name;
     tile.addEventListener('click', () => selectTile(style.id));
@@ -323,7 +323,7 @@ export async function openWordArtPicker({ initialText = '', initialStyle = null 
   function renderTile(id) {
     const tile = tiles.get(id);
     if (!tile) return;
-    const style = WORDART_STYLES.find((s) => s.id === id);
+    const style = FANCY_TEXT_STYLES.find((s) => s.id === id);
     if (!style) return;
     while (tile.firstChild) tile.removeChild(tile.firstChild);
     const svg = style.render(input.value || DEFAULT_TEXT);
@@ -343,13 +343,13 @@ export async function openWordArtPicker({ initialText = '', initialStyle = null 
     }
   }
 
-  for (const style of WORDART_STYLES) buildTile(style);
+  for (const style of FANCY_TEXT_STYLES) buildTile(style);
 
   input.addEventListener('input', () => {
     for (const id of tiles.keys()) renderTile(id);
   });
 
-  const ok = await customDialog({ title: 'Insert WordArt', body: wrap });
+  const ok = await customDialog({ title: 'Insert FancyText', body: wrap });
   if (!ok) return null;
   return { text: input.value || DEFAULT_TEXT, styleId: selectedId };
 }

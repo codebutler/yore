@@ -17,6 +17,8 @@
 // looked up at call time so apps can register before/after the taskbar
 // mounts (the registration is buffered until the container exists).
 
+import { registerTrayIcon, unregisterTrayIcon } from '../app-registry.js';
+
 const icons = new Map();   // id → { label, icon, attention, onClick, onContextMenu }
 
 function trayEl() {
@@ -59,6 +61,7 @@ function render(id) {
     // transitions to natural width on the next frame.
     el.classList.add('entering');
     tray.appendChild(el);
+    registerTrayIcon(id, el);
     // Drop the is-empty class FIRST so the container re-expands in the
     // same frame the icon starts sliding in.
     syncEmptyState();
@@ -118,6 +121,10 @@ export function remove(id) {
   if (!tray) return;
   const el = tray.querySelector(`cb-tray-icon[data-id="${id}"]`);
   if (!el) return;
+  // Unregister from the owning process record immediately — the icon
+  // is logically gone now even though its DOM lingers for the
+  // collapse-and-fade animation.
+  unregisterTrayIcon(id, el);
   // Leave animation: collapse width + fade, then yank from the DOM.
   // syncEmptyState skips .leaving icons, so the strip collapse animates
   // in parallel with the last icon's slide-out.

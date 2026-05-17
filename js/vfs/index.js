@@ -20,6 +20,7 @@ import { appsByCategory } from '../app-registry.js';
 import { userFS } from './user-fs.js';
 import { netFS } from '../net-fs/index.js';
 import { appEntry, wpEntry, saverEntry, musicEntry, movieEntry, pageEntry, shortcutEntry } from './entries.js';
+import { getSharedPathsSync } from '../net-fs/identity.js';
 
 // Synthesize a stable id for listing-mount entries that aren't backed
 // by IDB. These ids don't persist anywhere — they're computed once per
@@ -121,6 +122,7 @@ const MOUNTS = [
   { path: '/Apps/Games',       list: () => appsByCategory('game').map(appEntry) },
   { path: '/Apps/Internet',    list: () => appsByCategory('internet').map(appEntry) },
   { path: '/Apps/Media',       list: () => appsByCategory('media').map(appEntry) },
+  { path: '/Apps/Work',        list: () => appsByCategory('work').map(appEntry) },
 
   // ── /System ───────────────────────────────────────────────────────
   { path: '/System/Toys',        list: () => appsByCategory('wallpaper').map(wpEntry) },
@@ -228,7 +230,8 @@ const FOLDER_ICONS = {
   '/Apps/Games':     'px-gamepad',
   '/Apps/Internet':  'px-cloud',
   '/Apps/Media':     'px-music',
-  '/Apps/Tools':     'px-briefcase',
+  '/Apps/Tools':     'px-toolcase',
+  '/Apps/Work':      'px-briefcase',
   '/System':         'px-toolcase',
   '/Network':        'px-globe',
 };
@@ -404,6 +407,20 @@ export function isWritablePath(path) {
     return !!backend.fs.isWritablePath(subPathFor(backend, p));
   }
   return true;
+}
+
+// True iff `path` is one of the locally-shared folders the user exposes
+// to peers over net-fs. Shared paths are stored as /Home-relative strings
+// (e.g. '/Shared', '/Photos'); a VFS folder path matches if it equals
+// '/Home<shared>'. Used by desktop + filer to overlay the "shared"
+// glyph treatment. Sync — uses the bus property's cached value.
+export function isSharedPath(path) {
+  if (!path) return false;
+  const p = normalize(path);
+  for (const rel of getSharedPathsSync()) {
+    if (p === '/Home' + rel) return true;
+  }
+  return false;
 }
 
 export async function read(path) {

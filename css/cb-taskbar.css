@@ -324,7 +324,12 @@ cb-clock {
   padding: 0 10px;
   border-left: 1px solid rgb(var(--c-accent) / 0.35);
   color: rgb(var(--c-fg) / 0.85);
-  min-width: 0;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.cb-clock-time,
+.cb-clock-date {
+  white-space: nowrap;
 }
 .cb-clock-time {
   font-weight: 500;

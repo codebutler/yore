@@ -21,6 +21,7 @@ import { loadTemplate } from '../../template-loader.js';
 import { isTextInput } from '../../keyboard.js';
 
 import { createGame, stepGame, renderGame } from './game.js';
+import { play as playFx } from './sounds.js';
 
 const TITLE = 'Glider';
 const W = 512;
@@ -99,7 +100,7 @@ function loop(now) {
   }
   const dt = now - lastT;
   lastT = now;
-  if (!paused) stepGame(game, dt, input, onPhaseChange);
+  if (!paused) stepGame(game, dt, input, onPhaseChange, playFx);
   renderGame(game, ctx, W, H, isDarkMode());
   syncHud();
 }

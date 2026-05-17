@@ -78,7 +78,10 @@ function cloneRooms(src) {
 
 // ── Step ───────────────────────────────────────────────────────────
 
-export function stepGame(g, dtMs, input, onPhaseChange) {
+// Optional fx callback — accepts ('vent'|'pickup'|'balloon'|'hit'|
+// 'transition'|'win'|'lose'). game.js never imports the audio module
+// directly so it stays testable + reusable.
+export function stepGame(g, dtMs, input, onPhaseChange, fx) {
   if (dtMs > 50) dtMs = 50;     // tab-switch guard
   g.nowMs += dtMs;
   const p = g.plane;
@@ -94,7 +97,7 @@ export function stepGame(g, dtMs, input, onPhaseChange) {
     p.vx *= 0.92;
     p.x  += p.vx;
     p.y  += p.vy;
-    if (g.deathT >= DEATH_MS) respawnAfterDeath(g, onPhaseChange);
+    if (g.deathT >= DEATH_MS) respawnAfterDeath(g, onPhaseChange, fx);
     return;
   }
 
@@ -122,13 +125,21 @@ export function stepGame(g, dtMs, input, onPhaseChange) {
   p.vx *= DRAG;
 
   // Vent lift — applied while the plane bbox overlaps any vent column.
+  // Whoosh fx fires once per overlap window (250ms re-arm) so it doesn't
+  // machine-gun while the plane sits over the grille.
   const pb = { x: p.x, y: p.y, w: PLANE_W, h: PLANE_H };
+  let onVent = false;
   for (const v of (g.room?.vents || [])) {
     if (!rectsOverlap(pb, ventHitbox(v))) continue;
+    onVent = true;
     const strength = v.strength != null ? v.strength : VENT_LIFT;
     if      (v.side === 'right') p.vx += strength;
     else if (v.side === 'left')  p.vx -= strength;
     else                          p.vy -= strength;
+  }
+  if (onVent && fx && g.nowMs - (g._ventFxAt || 0) > 250) {
+    fx('vent');
+    g._ventFxAt = g.nowMs;
   }
 
   // Integrate.
@@ -136,16 +147,22 @@ export function stepGame(g, dtMs, input, onPhaseChange) {
   p.y += p.vy;
 
   // Bounds — exits trigger transitions; missing exits bounce.
+  const prevPhase = g.phase;
   resolveBoundsOrTransition(g);
+  if (g.phase === 'transitioning' && prevPhase === 'playing' && fx) fx('transition');
   if (g.phase !== 'playing') return;
 
   // Pickups (before hazards so a battery picked up on the same frame as
   // a death doesn't get burned).
   const planeBox = { x: p.x, y: p.y, w: PLANE_W, h: PLANE_H };
-  checkPickups(g, planeBox);
+  checkPickups(g, planeBox, fx);
 
   // Hazard collision — single death per frame.
-  if (checkHazardCollision(g, planeBox)) { triggerDeath(g); return; }
+  if (checkHazardCollision(g, planeBox)) {
+    if (fx) fx('hit');
+    triggerDeath(g);
+    return;
+  }
 
   // Win check — touching down in the goal room ends the run. Requires
   // the plane to be near the floor with a small vertical velocity so
@@ -153,23 +170,27 @@ export function stepGame(g, dtMs, input, onPhaseChange) {
   if (g.room?.goal) {
     if (p.y >= FLOOR_Y - PLANE_H - 2 && Math.abs(p.vy) < 2) {
       g.phase = 'won';
+      if (fx) fx('win');
       if (onPhaseChange) onPhaseChange('won');
     }
   }
 }
 
-function checkPickups(g, pb) {
+function checkPickups(g, pb, fx) {
   for (const p of (g.room.pickups || [])) {
     if (p.taken) continue;
     if (!rectsOverlap(pb, pickupHitbox(p))) continue;
     p.taken = true;
     if (p.kind === 'rubberband') {
       g.score += 100;
+      if (fx) fx('pickup');
     } else if (p.kind === 'battery') {
       g.score += 500;
       if (g.lives < MAX_LIVES) g.lives += 1;
+      if (fx) fx('pickup');
     } else if (p.kind === 'balloon') {
       g.balloonUntil = g.nowMs + BALLOON_MS;
+      if (fx) fx('balloon');
     }
   }
 }
@@ -281,10 +302,11 @@ function triggerDeath(g) {
   g.plane.vy = -1.5;
 }
 
-function respawnAfterDeath(g, onPhaseChange) {
+function respawnAfterDeath(g, onPhaseChange, fx) {
   g.lives -= 1;
   if (g.lives <= 0) {
     g.phase = 'lost';
+    if (fx) fx('lose');
     if (onPhaseChange) onPhaseChange('lost');
     return;
   }

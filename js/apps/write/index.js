@@ -15,6 +15,7 @@ import { mountApp } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { stat as vfsStat, readById, writeById, write as vfsWrite, mkdir as vfsMkdir, isWritablePath } from '../../vfs/index.js';
 import { followById } from '../../follow-by-id.js';
+import { customDialog } from '../../dialog.js';
 
 const DEFAULT_PATH = '/Home/Documents/Write/Untitled.doc';
 const SAVE_DEBOUNCE_MS = 400;
@@ -94,6 +95,10 @@ async function buildWriteWindow(entry) {
   updateStatus(entry);
   wireToolbar(entry);
   entry.editor.addEventListener('input', () => {
+    if (!entry.dirty) {
+      entry.dirty = true;
+      updateTitle(entry);
+    }
     scheduleSave(entry);
     updateStatus(entry);
   });
@@ -133,6 +138,14 @@ function wireToolbar(entry) {
     });
   }
 
+  const blockStyle = tb.querySelector('.write-block-style');
+  blockStyle?.addEventListener('change', () => {
+    editor.focus();
+    // formatBlock takes either '<H1>' or 'H1' depending on the browser —
+    // angle-bracketed form works in every engine we care about.
+    document.execCommand('formatBlock', false, '<' + blockStyle.value + '>');
+  });
+
   const fontFamily = tb.querySelector('.write-font-family');
   fontFamily?.addEventListener('change', () => {
     editor.focus();
@@ -169,6 +182,66 @@ function wireToolbar(entry) {
     updateStatus(entry);
   });
 
+  const linkBtn = tb.querySelector('.write-link-btn');
+  linkBtn?.addEventListener('click', () => openLinkDialog(entry));
+
+  const findBtn = tb.querySelector('.write-find-btn');
+  findBtn?.addEventListener('click', async () => {
+    const { openFind } = await import('./find.js');
+    openFind(entry);
+  });
+
+  const printBtn = tb.querySelector('.write-print-btn');
+  printBtn?.addEventListener('click', () => printEntry(entry));
+
+  const exportBtn = tb.querySelector('.write-export-btn');
+  exportBtn?.addEventListener('click', async () => {
+    const { openExportDialog } = await import('./export.js');
+    openExportDialog(entry);
+  });
+
+  // Cmd/Ctrl+F (and Cmd/Ctrl+H for replace) toggles the find panel.
+  // Listen on the editor + the panel area so the shortcut works
+  // whether focus is in the editor body or the find inputs.
+  entry.editor.addEventListener('keydown', async (e) => {
+    if (!(e.metaKey || e.ctrlKey)) return;
+    if (e.key === 'f' || e.key === 'F') {
+      e.preventDefault();
+      const { openFind } = await import('./find.js');
+      openFind(entry);
+    } else if (e.key === 'h' || e.key === 'H') {
+      e.preventDefault();
+      const { openFind } = await import('./find.js');
+      openFind(entry, { focusReplace: true });
+    }
+  });
+
+  // Provide a save hook the find module can call after replacements.
+  entry.scheduleSaveOnFind = () => {
+    scheduleSave(entry);
+    updateStatus(entry);
+  };
+
+  const cpBtn = tb.querySelector('.write-clipart-btn');
+  cpBtn?.addEventListener('click', async () => {
+    const sel = window.getSelection();
+    const savedRange = sel && sel.rangeCount > 0 && editor.contains(sel.anchorNode)
+      ? sel.getRangeAt(0).cloneRange()
+      : null;
+    const { openClipartPicker } = await import('./clipart.js');
+    const result = await openClipartPicker();
+    if (!result) { editor.focus(); return; }
+    const img = document.createElement('img');
+    img.src = result.dataUrl;
+    img.alt = result.title;
+    img.className = 'clipart';
+    img.setAttribute('data-clipart-id', result.id);
+    editor.focus();
+    insertNodeAtRange(editor, img, savedRange);
+    scheduleSave(entry);
+    updateStatus(entry);
+  });
+
   document.addEventListener('selectionchange', () => {
     if (!editor.isConnected) return;
     const sel = window.getSelection();
@@ -177,12 +250,62 @@ function wireToolbar(entry) {
     refreshActiveState(entry);
   });
 
-  // FancyText interactions inside the editor.
-  editor.addEventListener('click', (e) => {
-    const ft = e.target.closest('svg.fancytext');
-    clearFancyTextSelection(editor);
-    if (ft) ft.classList.add('selected');
+  // Sanitize on paste so a rich Word/web paste can't smuggle in
+  // scripts, on* handlers, raw <img> from the open internet, or
+  // javascript: URLs. Plain-text paste (Ctrl/Shift+V) bypasses this
+  // path and inserts text only.
+  editor.addEventListener('paste', (e) => {
+    if (entry.writable === false) return;
+    const cd = e.clipboardData;
+    if (!cd) return;
+    if (e.shiftKey) {
+      e.preventDefault();
+      const text = cd.getData('text/plain');
+      if (text) document.execCommand('insertText', false, text);
+      scheduleSave(entry);
+      updateStatus(entry);
+      return;
+    }
+    const html = cd.getData('text/html');
+    if (!html) return;  // let plain-text paste flow through natively
+    e.preventDefault();
+    const frag = sanitizeFragment(html);
+    if (!frag.firstChild) return;
+    const sel = window.getSelection();
+    if (sel.rangeCount === 0) {
+      editor.appendChild(frag);
+    } else {
+      const r = sel.getRangeAt(0);
+      r.deleteContents();
+      r.insertNode(frag);
+      r.collapse(false);
+    }
+    scheduleSave(entry);
+    updateStatus(entry);
   });
+
+  // Inline-image selection + float popover. Clicking a FancyText or
+  // clipart element marks it selected and pops up the float toolbar;
+  // clicking anywhere else clears the selection and hides the popover.
+  editor.addEventListener('click', async (e) => {
+    const floatable = e.target.closest('svg.fancytext, img.clipart');
+    clearImageSelection(editor);
+    if (floatable) {
+      floatable.classList.add('selected');
+      const { showFloatPopover } = await import('./float.js');
+      showFloatPopover(entry, floatable);
+    } else {
+      const { hideFloatPopover } = await import('./float.js');
+      hideFloatPopover(entry);
+    }
+  });
+
+  // Float popover commits via inline style on the target element;
+  // schedule a save so the change persists.
+  entry.scheduleSaveOnFloat = () => {
+    scheduleSave(entry);
+    updateStatus(entry);
+  };
 
   editor.addEventListener('dblclick', async (e) => {
     const ft = e.target.closest('svg.fancytext');
@@ -204,17 +327,154 @@ function wireToolbar(entry) {
 
   editor.addEventListener('keydown', (e) => {
     if (e.key !== 'Backspace' && e.key !== 'Delete') return;
-    const sel = editor.querySelector('svg.fancytext.selected');
+    const sel = editor.querySelector('svg.fancytext.selected, img.clipart.selected');
     if (!sel) return;
     e.preventDefault();
     sel.remove();
     scheduleSave(entry);
     updateStatus(entry);
+    import('./float.js').then(({ hideFloatPopover }) => hideFloatPopover(entry));
   });
 }
 
-function clearFancyTextSelection(editor) {
-  for (const el of editor.querySelectorAll('svg.fancytext.selected')) {
+// Link dialog. Three flows in one entry point:
+//   1. Cursor is inside an existing <a>      → edit (pre-fill, allow remove).
+//   2. Selection has text, no link           → wrap selection with createLink.
+//   3. Empty selection, no link              → insert "<a>text</a>" at cursor.
+async function openLinkDialog(entry) {
+  const editor = entry.editor;
+  const sel = window.getSelection();
+  const savedRange = sel && sel.rangeCount > 0 && editor.contains(sel.anchorNode)
+    ? sel.getRangeAt(0).cloneRange()
+    : null;
+
+  const anchor = savedRange ? findAncestorAnchor(savedRange.startContainer, editor) : null;
+  const selectionText = savedRange ? savedRange.toString() : '';
+
+  const wrap = document.createElement('div');
+  wrap.className = 'write-link-dialog';
+
+  const textLabel = document.createElement('label');
+  textLabel.textContent = 'Text';
+  textLabel.className = 'write-link-label';
+  const textInput = document.createElement('input');
+  textInput.type = 'text';
+  textInput.className = 'write-link-input';
+  textInput.value = anchor ? anchor.textContent : selectionText;
+  textInput.placeholder = 'Link text';
+
+  const urlLabel = document.createElement('label');
+  urlLabel.textContent = 'URL';
+  urlLabel.className = 'write-link-label';
+  const urlInput = document.createElement('input');
+  urlInput.type = 'url';
+  urlInput.className = 'write-link-input';
+  urlInput.value = anchor?.getAttribute('href') || '';
+  urlInput.placeholder = 'https://…';
+
+  wrap.append(textLabel, textInput, urlLabel, urlInput);
+
+  // Remove-link affordance only makes sense when editing an existing link.
+  let removeRequested = false;
+  if (anchor) {
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'write-link-remove';
+    remove.textContent = 'Remove link';
+    remove.addEventListener('click', () => {
+      removeRequested = true;
+      document.querySelector('.cb-dialog .cb-dialog-btn.primary')?.click();
+    });
+    wrap.appendChild(remove);
+  }
+
+  const ok = await customDialog({ title: anchor ? 'Edit Link' : 'Insert Link', body: wrap });
+  if (!ok) { editor.focus(); return; }
+
+  if (anchor && removeRequested) {
+    // Replace the <a> with its own text content.
+    const text = document.createTextNode(anchor.textContent);
+    anchor.replaceWith(text);
+    scheduleSave(entry);
+    return;
+  }
+
+  const url = sanitizeLinkUrl(urlInput.value);
+  if (!url) { editor.focus(); return; }
+  const text = (textInput.value || url).trim();
+
+  editor.focus();
+  restoreRange(savedRange);
+
+  if (anchor) {
+    anchor.setAttribute('href', url);
+    anchor.setAttribute('target', '_blank');
+    anchor.setAttribute('rel', 'noopener noreferrer');
+    if (text && text !== anchor.textContent) anchor.textContent = text;
+  } else {
+    const a = document.createElement('a');
+    a.href = url;
+    a.setAttribute('target', '_blank');
+    a.setAttribute('rel', 'noopener noreferrer');
+    a.textContent = text;
+    insertNodeAtRange(editor, a, savedRange);
+  }
+  scheduleSave(entry);
+  updateStatus(entry);
+}
+
+function findAncestorAnchor(node, editor) {
+  let cur = node;
+  while (cur && cur !== editor) {
+    if (cur.nodeType === 1 && cur.tagName === 'A') return cur;
+    cur = cur.parentNode;
+  }
+  return null;
+}
+
+function restoreRange(range) {
+  if (!range) return;
+  const sel = window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(range);
+}
+
+// Allowlist of safe link protocols. Anything else (javascript:, data:,
+// vbscript:, file:) is rejected at insert time AND at sanitize time
+// (see setEditorContent below). Relative paths and fragment links
+// pass through.
+function sanitizeLinkUrl(raw) {
+  const url = (raw || '').trim();
+  if (!url) return null;
+  if (/^(#|\/|\.{0,2}\/)/.test(url)) return url;  // relative / fragment
+  if (/^(https?|mailto|tel):/i.test(url)) return url;
+  return null;
+}
+
+// Mark the window as the print target, fire the browser dialog, and
+// drop the marker once printing finishes (or the dialog is dismissed).
+// The print stylesheet in style.css uses .printing to hide every other
+// window + the desktop chrome so the editor body is the only thing on
+// the printed pages.
+function printEntry(entry) {
+  if (!entry.win) return;
+  entry.win.classList.add('printing');
+  document.documentElement.classList.add('write-printing');
+  const cleanup = () => {
+    entry.win.classList.remove('printing');
+    document.documentElement.classList.remove('write-printing');
+    window.removeEventListener('afterprint', cleanup);
+  };
+  window.addEventListener('afterprint', cleanup);
+  try { window.print(); }
+  catch (err) { console.error('[write] print failed:', err); cleanup(); }
+  // Safari does not always fire afterprint when the dialog is cancelled;
+  // double-cleanup on next tick covers that case.
+  setTimeout(cleanup, 0);
+}
+
+function clearImageSelection(editor) {
+  for (const el of editor.querySelectorAll('svg.fancytext.selected, img.clipart.selected')) {
     el.classList.remove('selected');
   }
 }
@@ -261,6 +521,18 @@ function refreshActiveState(entry) {
     try { btn.dataset.active = String(!!document.queryCommandState(cmd)); }
     catch { /* unsupported command — leave alone */ }
   }
+  const blockStyle = tb.querySelector('.write-block-style');
+  if (blockStyle) {
+    let cur = '';
+    try { cur = (document.queryCommandValue('formatBlock') || '').toUpperCase(); }
+    catch { /* swallow */ }
+    // Browsers return either 'h1' or '<h1>' — normalize both. Empty
+    // string (or 'div') means "no block style applied" → Paragraph.
+    cur = cur.replace(/[<>]/g, '');
+    if (!cur || cur === 'DIV') cur = 'P';
+    const opt = blockStyle.querySelector(`option[value="${cur}"]`);
+    if (opt) blockStyle.value = cur;
+  }
 }
 
 function applyWritability(entry) {
@@ -278,7 +550,8 @@ function applyWritability(entry) {
 
 function updateTitle(entry) {
   if (!entry.win) return;
-  const newLabel = pathLabel(entry.path).toUpperCase();
+  const base = pathLabel(entry.path).toUpperCase();
+  const newLabel = entry.dirty ? '• ' + base : base;
   entry.win.setAttribute('label', newLabel);
   const titleEl = entry.win.querySelector('.cb-title');
   if (titleEl?.firstChild) titleEl.firstChild.nodeValue = newLabel;
@@ -299,14 +572,43 @@ async function loadInto(entry) {
 // vetted children into the editor with appendChild. Docs round-trip
 // through the VFS and could arrive from a peer, so this guards against
 // `<script>`, inline event handlers, and `javascript:` URLs.
+//
+// <img> elements are only kept if their src is a bundled SVG data: URL
+// or a /vendor/clipart/ path — the editor never inserts arbitrary
+// remote images, so anything else came from a hostile paste/peer.
 function setEditorContent(editor, html) {
   while (editor.firstChild) editor.removeChild(editor.firstChild);
   if (!html) return;
   const doc = new DOMParser().parseFromString(html, 'text/html');
-  for (const node of doc.querySelectorAll('script, iframe, object, embed, link, meta, style')) {
+  sanitizeBody(doc.body);
+  for (const node of [...doc.body.childNodes]) editor.appendChild(node);
+}
+
+// Parse `html`, sanitize, and return a DocumentFragment of the result.
+// Used by the paste handler so external markup goes through the same
+// rules as VFS-round-tripped markup.
+function sanitizeFragment(html) {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  sanitizeBody(doc.body);
+  const frag = document.createDocumentFragment();
+  for (const node of [...doc.body.childNodes]) frag.appendChild(node);
+  return frag;
+}
+
+// Mutates `body` in place: removes script-like nodes, strips disallowed
+// <img> and <a href>, drops on* event-handler attributes, and rejects
+// javascript: URLs. Shared by setEditorContent and sanitizeFragment.
+function sanitizeBody(body) {
+  for (const node of body.querySelectorAll('script, iframe, object, embed, link, meta, style')) {
     node.remove();
   }
-  for (const el of doc.querySelectorAll('*')) {
+  for (const img of body.querySelectorAll('img')) {
+    if (!isAllowedClipartSrc(img.getAttribute('src'))) img.remove();
+  }
+  for (const a of body.querySelectorAll('a[href]')) {
+    if (!sanitizeLinkUrl(a.getAttribute('href'))) a.removeAttribute('href');
+  }
+  for (const el of body.querySelectorAll('*')) {
     for (const attr of [...el.attributes]) {
       const name = attr.name.toLowerCase();
       if (name.startsWith('on')) { el.removeAttribute(attr.name); continue; }
@@ -315,19 +617,62 @@ function setEditorContent(editor, html) {
       }
     }
   }
-  for (const node of [...doc.body.childNodes]) editor.appendChild(node);
+}
+
+function isAllowedClipartSrc(src) {
+  if (!src) return false;
+  if (src.startsWith('/vendor/clipart/')) return true;
+  return /^data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+$/.test(src);
 }
 
 function flushSave(entry) {
   if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
   if (!entry.editor || !entry.id) return;
   if (entry.writable === false) return;
-  // editor.innerHTML reads, not assigns — safe.
-  writeById(entry.id, { type: 'doc', creator: 'write', body: entry.editor.innerHTML })
-    .catch((err) => console.error('[write] save failed:', err));
+  // editor.innerHTML reads, not assigns — safe. Find highlights are
+  // presentation-only and stripped through a clone so the live panel
+  // isn't disturbed mid-search.
+  writeById(entry.id, { type: 'doc', creator: 'write', body: serializeBody(entry.editor) })
+    .then(() => {
+      entry.dirty = false;
+      updateTitle(entry);
+    })
+    .catch((err) => {
+      console.error('[write] save failed:', err);
+      showSaveErrorToast(entry, err);
+    });
+}
+
+function showSaveErrorToast(entry, err) {
+  const toast = document.createElement('div');
+  toast.className = 'cb-toast';
+  const msg = err && err.code === 'EROFS'
+    ? `"${pathLabel(entry.path)}" is read-only — changes not saved.`
+    : `Could not save "${pathLabel(entry.path)}".`;
+  toast.textContent = msg;
+  document.body.appendChild(toast);
+  setTimeout(() => toast.remove(), 5000);
+}
+
+// Read the editor body for persistence. Strips the find panel's
+// presentation-only highlight spans via a cloned subtree so the live
+// editor (and an open find panel's match list) isn't mutated.
+function serializeBody(editor) {
+  if (!editor.querySelector('span.write-find-hit')) return editor.innerHTML;
+  const clone = editor.cloneNode(true);
+  for (const span of clone.querySelectorAll('span.write-find-hit')) {
+    const parent = span.parentNode;
+    while (span.firstChild) parent.insertBefore(span.firstChild, span);
+    parent.removeChild(span);
+  }
+  return clone.innerHTML;
 }
 
 function scheduleSave(entry) {
+  if (!entry.dirty) {
+    entry.dirty = true;
+    updateTitle(entry);
+  }
   if (entry.saveTimer) clearTimeout(entry.saveTimer);
   entry.saveTimer = setTimeout(() => flushSave(entry), SAVE_DEBOUNCE_MS);
 }
@@ -335,16 +680,27 @@ function scheduleSave(entry) {
 function updateStatus(entry) {
   if (!entry.status) return;
   const wordsEl = entry.status.querySelector('.write-words');
+  const charsEl = entry.status.querySelector('.write-chars');
+  const readEl  = entry.status.querySelector('.write-readtime');
   const pathEl  = entry.status.querySelector('.write-path');
-  if (wordsEl) wordsEl.textContent = countWords(entry.editor) + ' words';
+  const { words, chars } = countDoc(entry.editor);
+  if (wordsEl) wordsEl.textContent = words + (words === 1 ? ' word'  : ' words');
+  if (charsEl) charsEl.textContent = chars + (chars === 1 ? ' char'  : ' chars');
+  // Reading time at ~225 wpm. Floor < 1 min reads as "<1 min" so a
+  // sub-minute doc doesn't disappear into "0 min".
+  if (readEl) {
+    const mins = words / 225;
+    readEl.textContent = mins < 1 ? '<1 min' : Math.round(mins) + ' min';
+  }
   if (pathEl)  pathEl.textContent  = entry.path || '';
 }
 
-function countWords(editor) {
-  if (!editor) return 0;
+function countDoc(editor) {
+  if (!editor) return { words: 0, chars: 0 };
   const text = (editor.innerText || '').trim();
-  if (!text) return 0;
-  return text.split(/\s+/).filter(Boolean).length;
+  if (!text) return { words: 0, chars: 0 };
+  const words = text.split(/\s+/).filter(Boolean).length;
+  return { words, chars: text.length };
 }
 
 function pathLabel(path) {

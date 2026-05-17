@@ -2,6 +2,14 @@
   <div class="write-body">
     <div class="write-banner" hidden>Read only — this file lives on another machine.</div>
     <div class="write-toolbar">
+      <select class="write-block-style" title="Paragraph style">
+        <option value="P">Paragraph</option>
+        <option value="H1">Heading 1</option>
+        <option value="H2">Heading 2</option>
+        <option value="H3">Heading 3</option>
+        <option value="BLOCKQUOTE">Quote</option>
+        <option value="PRE">Code</option>
+      </select>
       <select class="write-font-family" title="Font">
         <option value="Times New Roman">Times New Roman</option>
         <option value="Arial">Arial</option>
@@ -21,16 +29,38 @@
       <button class="write-btn" data-cmd="bold" title="Bold"><b>B</b></button>
       <button class="write-btn" data-cmd="italic" title="Italic"><i>I</i></button>
       <button class="write-btn" data-cmd="underline" title="Underline"><u>U</u></button>
+      <button class="write-btn" data-cmd="strikeThrough" title="Strikethrough"><s>S</s></button>
+      <button class="write-btn" data-cmd="subscript" title="Subscript">x₂</button>
+      <button class="write-btn" data-cmd="superscript" title="Superscript">x²</button>
       <input class="write-color" type="color" value="#000000" title="Color">
+      <span class="write-divider"></span>
       <button class="write-btn" data-cmd="justifyLeft" title="Align left">⇤</button>
       <button class="write-btn" data-cmd="justifyCenter" title="Align center">⇔</button>
       <button class="write-btn" data-cmd="justifyRight" title="Align right">⇥</button>
+      <span class="write-divider"></span>
+      <button class="write-btn" data-cmd="insertUnorderedList" title="Bulleted list">•≡</button>
+      <button class="write-btn" data-cmd="insertOrderedList" title="Numbered list">1≡</button>
+      <button class="write-btn" data-cmd="outdent" title="Decrease indent">⇤|</button>
+      <button class="write-btn" data-cmd="indent" title="Increase indent">|⇥</button>
+      <span class="write-divider"></span>
+      <button class="write-btn write-link-btn" title="Insert / edit link">🔗</button>
+      <button class="write-btn write-find-btn" title="Find &amp; replace (Ctrl/⌘+F)">🔍</button>
+      <button class="write-btn write-print-btn" title="Print (Ctrl/⌘+P)">🖨</button>
+      <button class="write-btn write-export-btn" title="Export…">⤓</button>
+      <span class="write-divider"></span>
+      <button class="write-btn" data-cmd="undo" title="Undo">↶</button>
+      <button class="write-btn" data-cmd="redo" title="Redo">↷</button>
       <span class="write-spacer"></span>
-      <button class="write-btn write-fancytext-btn" title="Insert FancyText">✨ FancyText</button>
+      <button class="write-btn write-fancytext-btn" title="Insert FancyText">✨</button>
+      <button class="write-btn write-clipart-btn" title="Insert Clipart">🖼</button>
     </div>
     <div class="write-editor" id="write-editor" contenteditable="true" spellcheck="false"></div>
     <div class="write-status">
-      <span class="write-words">0 words</span>
+      <span class="write-count">
+        <span class="write-words">0 words</span>
+        <span class="write-chars">0 chars</span>
+        <span class="write-readtime">0 min</span>
+      </span>
       <span class="write-path"></span>
     </div>
   </div>

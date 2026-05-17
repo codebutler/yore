@@ -526,7 +526,15 @@ window.addEventListener('pointermove', (e) => {
   mouseX = e.clientX;
   mouseY = e.clientY;
   const resizing = getResizingWindow();
-  if (resizing) {
+  // An in-progress desktop marquee acts as the hovered "window" so the
+  // crosshair frames the selection rectangle. The marquee div is
+  // pointer-events: none so e.target never lands on it — look it up
+  // directly. Scoped to cb-desktop to avoid Filer's in-window marquee
+  // fighting with its containing window's own crosshair frame.
+  const desktopMarquee = document.querySelector('cb-desktop > .cb-marquee');
+  if (desktopMarquee) {
+    hoveredEl = desktopMarquee;
+  } else if (resizing) {
     hoveredEl = resizing;
   } else {
     hoveredEl = e.target.closest(

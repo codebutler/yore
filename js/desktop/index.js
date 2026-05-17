@@ -33,6 +33,7 @@ import { pushHandler, isTextInput } from '../keyboard.js';
 import { restoreWallpaper } from './wallpaper.js';
 import { openIconMenu } from '../icon-menu.js';
 import { openContextMenu } from '../context-menu.js';
+import { alertDialog } from '../dialog.js';
 import { workingArea } from '../window-manager/index.js';
 import { dropOnFolder } from '../drop-action.js';
 import { openQuickLook, closeQuickLook, isQuickLookOpen } from '../quick-look.js';
@@ -168,6 +169,13 @@ async function vfsEntryToSpec(entry) {
   };
 }
 
+function showAboutPC() {
+  alertDialog(
+    'PC\n\n© 2026 Eric Butler',
+    { title: 'About PC' },
+  );
+}
+
 async function pcSpec() {
   const positions = loadBuiltinPositions();
   const pos = positions.pc || { x: 40, y: 40 };
@@ -181,7 +189,9 @@ async function pcSpec() {
     open: () => openFileEntry({ type: 'folder', path: '/' }),
     contextMenu: (cx, cy) =>
       openContextMenu(cx, cy, [
-        { label: 'Open', action: () => openFileEntry({ type: 'folder', path: '/' }) },
+        { label: 'Open',  action: () => openFileEntry({ type: 'folder', path: '/' }) },
+        { separator: true },
+        { label: 'About', action: () => showAboutPC() },
       ]),
     persistPosition: ({ x, y }) => saveBuiltinPosition('pc', { x, y }),
     onTrash: null,

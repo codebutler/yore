@@ -1,13 +1,14 @@
-// Saver-only visual. DVD-bouncer treatment of "codebutler" against the
-// desktop black. Registers a canvas-grid layer. Position is rounded
-// to whole pixels each frame (sharp text, no sub-pixel blur) but NOT
-// snapped to the 10 px blueprint cell — at 80 px/s that snap caused
-// visible stutter every ~7 frames. Smooth motion wins over grid fidelity
-// here because the desktop grid is gone in saver mode anyway.
+// Saver-only visual. DVD-bouncer treatment of this machine's net-fs
+// hostname against the desktop black. Registers a canvas-grid layer.
+// Position is rounded to whole pixels each frame (sharp text, no
+// sub-pixel blur) but NOT snapped to the 10 px blueprint cell — at
+// 80 px/s that snap caused visible stutter every ~7 frames. Smooth
+// motion wins over grid fidelity here because the desktop grid is
+// gone in saver mode anyway.
 
 import { registerLayer } from '../../canvas-grid.js';
+import { getIdentity } from '../../net-fs/identity.js';
 
-const TEXT = 'codebutler';
 const FONT_PX = 64;
 const SPEED = 80;            // px/sec on both axes
 const FLASH_MS = 220;        // corner-hit flash
@@ -24,6 +25,9 @@ let active = false;
 let unregister = null;
 let pos = null;              // { x, y, vx, vy, colorIdx }
 let flashUntil = 0;
+// Held by reference so a hostname change via Sharing settings (which
+// mutates the cached identity record in place) is visible mid-bounce.
+let identity = null;
 
 export function start() {
   if (active) return;
@@ -35,6 +39,7 @@ export function start() {
     colorIdx: 0,
   };
   flashUntil = 0;
+  getIdentity().then((id) => { identity = id; }).catch(() => {});
   unregister = registerLayer(draw);
 }
 
@@ -48,12 +53,13 @@ export function stop() {
 export function isActive() { return active; }
 
 function draw({ ctx, dt, W, H }) {
-  if (!pos) return;
+  if (!pos || !identity) return;
+  const text = identity.hostname;
 
   ctx.font = `${FONT_PX}px Workbench, "Bitcount Single Ink", "Share Tech Mono", monospace`;
   ctx.textBaseline = 'top';
   ctx.textAlign = 'left';
-  const w = ctx.measureText(TEXT).width;
+  const w = ctx.measureText(text).width;
   const h = FONT_PX * 1.2;
 
   pos.x += pos.vx * dt;
@@ -76,7 +82,7 @@ function draw({ ctx, dt, W, H }) {
   ctx.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`;
   ctx.shadowColor = ctx.fillStyle;
   ctx.shadowBlur = 12;
-  ctx.fillText(TEXT, sx, sy);
+  ctx.fillText(text, sx, sy);
   ctx.shadowBlur = 0;
 
   const now = performance.now();

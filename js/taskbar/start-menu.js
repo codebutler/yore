@@ -16,7 +16,7 @@ import { lockScreen } from '../screensaver-orchestrator.js';
 import { TOPIC_META_TAP } from '../meta-tracker.js';
 import { on as busOn } from '../bus.js';
 import { isMobile } from '../mobile.js';
-import { setupScramble } from './scramble.js';
+import { getIdentity } from '../net-fs/identity.js';
 import { openContextMenu } from '../context-menu.js';
 import {
   isPinned as isQlPinned,
@@ -29,7 +29,6 @@ import { openRunDialog } from '../run-dialog.js';
 let menuEl = null;
 let activeUnregister = null;
 let activeOnClose = null;
-let scrambledThisSession = false;
 
 function closeMenu() {
   if (activeUnregister) { activeUnregister(); activeUnregister = null; }
@@ -69,14 +68,15 @@ async function openMenu() {
   menuEl = document.createElement('cb-start-menu');
   menuEl.className = 'cb-start-menu';
 
-  // Win2k-style vertical sidebar on the left. Text reads bottom-to-top
-  // (rotated -90deg). Clicking the text scrambles its glyphs — the
-  // codebutler watermark effect, repurposed.
+  // Win2k-style vertical sidebar on the left — the machine's net-fs
+  // hostname reads bottom-to-top, like the OS-version watermark on a
+  // Win2k Start menu.
   const sidebar = document.createElement('div');
   sidebar.className = 'cb-start-sidebar';
   const sidebarText = document.createElement('span');
   sidebarText.className = 'cb-start-sidebar-text';
-  sidebarText.textContent = 'codebutler';
+  const id = await getIdentity();
+  sidebarText.textContent = id.hostname;
   sidebar.appendChild(sidebarText);
   menuEl.appendChild(sidebar);
 
@@ -123,13 +123,6 @@ async function openMenu() {
   }
 
   document.body.appendChild(menuEl);
-  setupScramble(sidebarText);
-  // Auto-fire once per session — purely cosmetic intro. Manual clicks
-  // on the sidebar still scramble afterward.
-  if (!scrambledThisSession) {
-    scrambledThisSession = true;
-    sidebarText.click();
-  }
 
   // Anchor: desktop opens upward (bottom-aligned with the start button);
   // mobile drops downward from under the bar.

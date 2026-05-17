@@ -220,7 +220,7 @@
   width: 100%;
 }
 .player-progress {
-  height: 6px;
+  height: 12px;
   border: 1px solid rgb(var(--c-accent) / 0.4);
   background: rgb(var(--c-accent) / 0.04);
   position: relative;

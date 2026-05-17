@@ -530,6 +530,30 @@ function refreshPanelToggleButtons() {
   }
 }
 
+// Cat-vocals toggle: a one-click switch between the default
+// FluidSynth + GeneralUser-GS soundfont and the Hybrid backend
+// (vocal channels routed through Meowsic-Cat). Power users can still
+// reach the full backend menu via right-click on the cluster.
+function isCatMode() {
+  return storage.get('cb-backend', 'fluidsynth') === 'hybrid';
+}
+async function toggleCatVocals() {
+  const turningOn = !isCatMode();
+  const btn = document.getElementById('player-cat-toggle');
+  if (btn) btn.classList.toggle('is-active', turningOn);
+  try {
+    if (turningOn) await swapBackend('hybrid', null);
+    else await swapBackend('fluidsynth', 'soundfonts/GeneralUser-GS.sf2');
+  } catch (e) {
+    console.error('[player] cat toggle failed:', e);
+    refreshCatToggleButton();
+  }
+}
+function refreshCatToggleButton() {
+  const btn = document.getElementById('player-cat-toggle');
+  if (btn) btn.classList.toggle('is-active', isCatMode());
+}
+
 function updateModeButtons() {
   const sh = document.getElementById('player-shuffle');
   if (sh) {
@@ -1038,6 +1062,8 @@ export function initMusicPlayer() {
   if (shuffle) shuffle.addEventListener('click', toggleShuffle);
   const repeat = document.getElementById('player-repeat');
   if (repeat) repeat.addEventListener('click', cycleRepeat);
+  const catToggle = document.getElementById('player-cat-toggle');
+  if (catToggle) catToggle.addEventListener('click', toggleCatVocals);
   for (const { btnId, title } of PANEL_TOGGLES) {
     const btn = document.getElementById(btnId);
     if (btn) btn.addEventListener('click', () => togglePanel(title));
@@ -1054,6 +1080,7 @@ export function initMusicPlayer() {
   }
 
   updateModeButtons();
+  refreshCatToggleButton();
   refreshPanelToggleButtons();
   // Subordinate panels can be closed via their own × — refresh the
   // panel-toggle buttons so they reflect the new visibility. queueMicrotask

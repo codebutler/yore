@@ -1,13 +1,15 @@
 // Properties window — small cb-window showing a label/value table of an
 // entry's metadata. Replaces the old browser alert.
 //
-// Self-updating: the window subscribes to VFS changes and re-renders
-// its body when its entry is moved or its underlying record changes.
-// If the entry is deleted entirely, the window closes itself.
+// Self-updating via followById: the window remembers the entry's
+// inode id (not its path). When the file is renamed/moved/modified
+// the helper fires and we re-fetch + repaint. When the file is
+// deleted the window closes itself.
 
 import { mountApp } from './app-mount.js';
-import { stat as vfsStat, subscribe as vfsSubscribe } from './vfs/index.js';
+import { statById } from './vfs/index.js';
 import { closeWindow } from './window-actions.js';
+import { followById } from './follow-by-id.js';
 
 function row(label, value) {
   const r = document.createElement('div');
@@ -26,7 +28,6 @@ function row(label, value) {
 function buildBody(entry) {
   const root = document.createElement('div');
   root.className = 'cb-props';
-  // Icon strip at top (mini glyph).
   const head = document.createElement('div');
   head.className = 'cb-props-head';
   if (entry.iconImg) {
@@ -64,7 +65,6 @@ function repaint(win, entry) {
   if (!body) return;
   while (body.firstChild) body.removeChild(body.firstChild);
   body.appendChild(buildBody(entry));
-  // Title label reflects the entry's current name.
   const label = (entry.label || entry.name || 'Info').toUpperCase();
   win.setAttribute('label', label);
   const titleEl = win.querySelector('.cb-title');
@@ -72,10 +72,7 @@ function repaint(win, entry) {
 }
 
 export async function showProperties(entry) {
-  // Track the entry by its current path; renames remap this.
-  let currentPath = entry.path;
   let currentEntry = entry;
-
   const win = await mountApp({
     app: 'info',
     title: 'Info',
@@ -88,35 +85,25 @@ export async function showProperties(entry) {
   if (!win.style.height) win.style.height = '240px';
   if (typeof win.applyHeight === 'function') win.applyHeight(240);
 
-  // Re-fetch + repaint when the watched entry changes underneath us.
-  async function refetchAndRepaint() {
-    const fresh = await vfsStat(currentPath).catch(() => null);
-    if (!fresh) {
-      // Entry was deleted/trashed — close the window.
-      closeWindow(win);
-      return;
-    }
-    currentEntry = fresh;
-    repaint(win, fresh);
+  // Listing-mount entries (synthesized 'listing:' ids) don't change
+  // underneath us — no need to subscribe.
+  if (!entry.id || (typeof entry.id === 'string' && entry.id.startsWith('listing:'))) {
+    return;
   }
 
-  const unsub = vfsSubscribe('/', (evt) => {
-    // Follow renames: re-key against the new path and refresh.
-    if (evt.kind === 'move' && evt.from && evt.to) {
-      if (currentPath === evt.from || currentPath.startsWith(evt.from + '/')) {
-        currentPath = evt.to + currentPath.slice(evt.from.length);
-        refetchAndRepaint();
-        return;
-      }
-    }
-    if (!evt.path.startsWith(currentPath) && !currentPath.startsWith(evt.path)) return;
-    refetchAndRepaint();
+  const unfollow = followById(entry.id, {
+    onChange: (fresh) => {
+      if (!fresh) return;
+      currentEntry = fresh;
+      repaint(win, fresh);
+    },
+    onGone: () => closeWindow(win),
   });
 
-  // Clean up the subscriber when the window leaves the DOM.
+  // Drop the subscription when the window leaves the DOM.
   const obs = new MutationObserver(() => {
     if (!document.body.contains(win)) {
-      unsub();
+      unfollow();
       obs.disconnect();
     }
   });

@@ -1,69 +1,91 @@
 // Notes — one editable textarea per file, autosaved to the VFS. Opens
-// a separate window per path; reopening a path that's already open
+// a separate window per file; reopening a file that's already open
 // focuses the existing window instead of duplicating it. The default
 // "Notes" entry in the dock / start menu shows the scratch note at
-// /Home/Documents/Notes/Scratch.txt.
+// /Home/Documents/Notes/Scratch.
 //
-// Save is debounced so we don't write on every keystroke, plus flushed
-// on blur, on the X-button close, and on pagehide so the latest text
-// survives a crash/reload.
+// Files are tracked by their VFS inode id, not by path. Saves go
+// through writeById, so renaming / moving the file underneath an open
+// editor just keeps working — followById updates the window's
+// titlebar to reflect the new path.
+//
+// Save is debounced, plus flushed on blur, on the X-button close,
+// and on pagehide.
 
 import { showWindowGroup, hideWindowGroup, onBeforeClose } from '../../window-actions.js';
 import { mountApp } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
-import { read as vfsRead, write as vfsWrite, subscribe as vfsSubscribe } from '../../vfs/index.js';
+import { stat as vfsStat, readById, writeById, write as vfsWrite } from '../../vfs/index.js';
+import { followById } from '../../follow-by-id.js';
 
-const DEFAULT_PATH = '/Home/Documents/Notes/Scratch.txt';
+const DEFAULT_PATH = '/Home/Documents/Notes/Scratch';
 const SAVE_DEBOUNCE_MS = 400;
 
-// Map<path, { win, area, saveTimer, path, mountPromise }>. mountPromise
-// resolves to the entry itself once the window is built — handles the
-// race where two near-simultaneous show(path) calls land before the
-// first one finishes mounting.
+// Map<id, { win, area, saveTimer, id, path, mountPromise }>. id is the
+// stable inode (survives renames); path is the latest known path
+// (display only, updated via followById).
 const noteWindows = new Map();
 
-// Only the scratch note counts for the dock/menu toggle. File-specific
-// notes opened via Filer etc. are independent windows the toggle
-// doesn't touch.
-export function isVisible() {
-  const entry = noteWindows.get(DEFAULT_PATH);
-  return !!(entry && entry.win && isWinVisible(entry.win));
-}
+// The scratch note is special — kept open by id once we've seen it,
+// so the dock/menu toggle and isVisible() can answer without scanning
+// for a path that might have moved.
+let scratchId = null;
 
 function isWinVisible(win) {
   return !win.classList.contains('minimized') && !win.dataset.closed;
 }
 
+export function isVisible() {
+  if (!scratchId) return false;
+  const entry = noteWindows.get(scratchId);
+  return !!(entry && entry.win && isWinVisible(entry.win));
+}
+
+// show(path) — opens (or focuses) the note at `path`. Path is resolved
+// to an inode once; from then on everything is id-keyed.
 export async function show(path) {
   const target = path || DEFAULT_PATH;
-  const entry = await ensureNoteWindow(target);
-  showWindowGroup(entry.win);
-  setTimeout(() => entry.area?.focus(), 80);
+  // Resolve path → id (creating the file lazily for the scratch note
+  // if it's missing). This sometimes races a freshly-mkdir'd parent
+  // folder — fall back to write() which auto-creates if missing.
+  let entryStat = await vfsStat(target).catch(() => null);
+  if (!entryStat) {
+    // Create an empty doc at target so we have an id to track.
+    const created = await vfsWrite(target, { type: 'doc', creator: 'notes', body: '' });
+    entryStat = created;
+  }
+  const id = entryStat.id;
+  if (target === DEFAULT_PATH) scratchId = id;
+  const noteEntry = await ensureNoteWindow(id, entryStat.path);
+  showWindowGroup(noteEntry.win);
+  setTimeout(() => noteEntry.area?.focus(), 80);
 }
 
 export function hide() {
-  const entry = noteWindows.get(DEFAULT_PATH);
+  if (!scratchId) return;
+  const entry = noteWindows.get(scratchId);
   if (entry && entry.win) {
     flushSave(entry);
     hideWindowGroup(entry.win);
   }
 }
 
-async function ensureNoteWindow(path) {
-  const existing = noteWindows.get(path);
+async function ensureNoteWindow(id, path) {
+  const existing = noteWindows.get(id);
   if (existing) return existing.mountPromise;
-  const entry = { win: null, area: null, saveTimer: null, path };
-  // Store the entry up front so a second concurrent call gets the
-  // same promise and doesn't create a duplicate window.
+  const entry = { win: null, area: null, saveTimer: null, id, path };
   entry.mountPromise = buildNoteWindow(entry).then(() => entry);
-  noteWindows.set(path, entry);
+  noteWindows.set(id, entry);
   return entry.mountPromise;
 }
 
 async function buildNoteWindow(entry) {
   entry.win = await mountApp({
     app: 'notes',
-    title: entry.path,
+    // Use the id as the underlying title so cb-window's queries by
+    // title can find this exact window; label is the user-facing name
+    // and updates on rename.
+    title: 'note:' + entry.id,
     label: pathLabel(entry.path).toUpperCase(),
     minimized: true,
     resizeY: true,
@@ -74,14 +96,35 @@ async function buildNoteWindow(entry) {
   await loadInto(entry);
   entry.area.addEventListener('input', () => scheduleSave(entry));
   entry.area.addEventListener('blur', () => flushSave(entry));
+  // Follow the file: rename → titlebar label updates; remove → close.
+  entry.unfollow = followById(entry.id, {
+    onPath: (newPath) => {
+      entry.path = newPath;
+      updateTitle(entry);
+    },
+    onGone: () => {
+      // File deleted underneath us — close the window quietly.
+      hideWindowGroup(entry.win);
+      noteWindows.delete(entry.id);
+      entry.unfollow?.();
+    },
+  });
+}
+
+function updateTitle(entry) {
+  if (!entry.win) return;
+  const newLabel = pathLabel(entry.path).toUpperCase();
+  entry.win.setAttribute('label', newLabel);
+  const titleEl = entry.win.querySelector('.cb-title');
+  if (titleEl?.firstChild) titleEl.firstChild.nodeValue = newLabel;
 }
 
 async function loadInto(entry) {
   let body = '';
   try {
-    const rec = await vfsRead(entry.path);
+    const rec = await readById(entry.id);
     body = rec.body || '';
-  } catch (e) {
+  } catch {
     body = '';
   }
   if (entry.area) entry.area.value = body;
@@ -89,10 +132,9 @@ async function loadInto(entry) {
 
 function flushSave(entry) {
   if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
-  if (!entry.area || !entry.path) return;
-  vfsWrite(entry.path, { type: 'doc', creator: 'notes', body: entry.area.value }).catch((err) => {
-    console.error('[notes] save failed:', err);
-  });
+  if (!entry.area || !entry.id) return;
+  writeById(entry.id, { type: 'doc', creator: 'notes', body: entry.area.value })
+    .catch((err) => { console.error('[notes] save failed:', err); });
 }
 
 function scheduleSave(entry) {
@@ -101,13 +143,12 @@ function scheduleSave(entry) {
 }
 
 function pathLabel(path) {
+  if (!path) return 'Notes';
   const base = path.slice(path.lastIndexOf('/') + 1);
-  return base.replace(/\.txt$/i, '') || 'Notes';
+  return base || 'Notes';
 }
 
 // Save on close so unsaved keystrokes survive the user clicking X.
-// Closed windows stay in the DOM (data-closed=1) — reopening the same
-// path via show(path) restores it instead of building a fresh one.
 onBeforeClose((win) => {
   for (const entry of noteWindows.values()) {
     if (entry.win === win) { flushSave(entry); return; }
@@ -119,27 +160,9 @@ window.addEventListener('pagehide', () => {
   for (const entry of noteWindows.values()) flushSave(entry);
 });
 
-// Follow the file when it's renamed/moved elsewhere — re-key the map
-// to the new path and update the window's title attribute + titlebar
-// label so the next save lands at the new location.
-vfsSubscribe('/', (evt) => {
-  if (evt.kind !== 'move' || !evt.from || !evt.to) return;
-  const entry = noteWindows.get(evt.from);
-  if (!entry) return;
-  noteWindows.delete(evt.from);
-  entry.path = evt.to;
-  noteWindows.set(evt.to, entry);
-  if (entry.win) {
-    entry.win.setAttribute('title', evt.to);
-    const newLabel = pathLabel(evt.to).toUpperCase();
-    entry.win.setAttribute('label', newLabel);
-    const titleEl = entry.win.querySelector('.cb-title');
-    if (titleEl?.firstChild) titleEl.firstChild.nodeValue = newLabel;
-  }
-});
-
 // File-opener entry point. Called by file-opener.js when a `doc` type
-// (or a file with creator='notes') is double-clicked.
+// (or a file with creator='notes') is double-clicked. Entry carries
+// the id from the VFS list/stat call that sourced it.
 export function openFile(entry) {
   if (entry?.path) show(entry.path);
 }

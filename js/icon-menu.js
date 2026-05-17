@@ -7,7 +7,7 @@ import { openContextMenu } from './context-menu.js';
 import {
   moveToTrash as vfsMoveToTrash,
   restoreFromTrash as vfsRestoreFromTrash,
-  move as vfsMove,
+  renameById as vfsRenameById,
   mkAlias as vfsMkAlias,
   list as vfsList,
   stat as vfsStat,
@@ -73,11 +73,12 @@ async function makeShortcut(entry) {
 
 function renameEntry(entry) {
   // Inline rename — the tile's name label flips to a text input,
-  // commit/cancel via Enter/Escape (or blur). No browser prompt.
-  const parent = dirname(entry.path);
+  // commit/cancel via Enter/Escape (or blur). Renames by inode id
+  // (id stays the same; only `name` changes), so any open editor /
+  // Properties window holding this id stays attached.
   startInlineRename(entry.path, {
     onCommit: async (next) => {
-      try { await vfsMove(entry.path, parent + '/' + next); }
+      try { await vfsRenameById(entry.id, { name: next }); }
       catch (err) { console.error('[icon-menu] rename failed:', err); }
     },
   });

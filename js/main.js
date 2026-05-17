@@ -2,6 +2,11 @@
 // own listeners + starts its RAF loop; component modules self-register their
 // custom-element classes). Remaining setup runs here in dependency order.
 
+// Global crash screen — registers window 'error' + 'unhandledrejection'
+// handlers. Loaded first so it covers faults thrown during the rest of
+// the bootstrap sequence.
+import './bsod.js';
+
 // Meta-tracker must register its window-capture key listeners BEFORE
 // the keyboard broker (which can stopImmediatePropagation chord keys).
 // Module-load order = listener-registration order on the same node.

@@ -27,6 +27,8 @@ export const WALL_W  = 4;
 export function createGame() {
   return {
     plane: { x: 60, y: 180, vx: 0, vy: 0, facing: +1 },
+    // Placeholder room — replaced by the real ROOMS table in step 10.
+    room: { id: 'kitchen', label: 'Kitchen' },
     nowMs: 0,
   };
 }
@@ -66,20 +68,53 @@ export function stepGame(g, dtMs, input) {
 
 // ── Render ─────────────────────────────────────────────────────────
 
+// Cached dither pattern. Rebuilt when the palette flips (dark mode).
+let ditherPattern = null;
+let ditherDark = null;
+
 export function renderGame(g, ctx, W, H, dark) {
   const fg = dark ? '#fff' : '#000';
   const bg = dark ? '#000' : '#fff';
 
+  // Background fill — wallpaper texture across the interior, solid bg
+  // under the chrome bands so dithering doesn't show through gaps.
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
 
+  ensureDither(ctx, fg, bg, dark);
+  ctx.fillStyle = ditherPattern;
+  ctx.fillRect(WALL_W, CEIL_Y, W - WALL_W * 2, FLOOR_Y - CEIL_Y);
+
+  // Solid chrome bands: ceiling, floor, side walls.
   ctx.fillStyle = fg;
-  ctx.fillRect(0, 0, W, CEIL_Y);              // ceiling
-  ctx.fillRect(0, FLOOR_Y, W, H - FLOOR_Y);   // floor
-  ctx.fillRect(0, 0, WALL_W, H);              // left
-  ctx.fillRect(W - WALL_W, 0, WALL_W, H);     // right
+  ctx.fillRect(0, 0, W, CEIL_Y);
+  ctx.fillRect(0, FLOOR_Y, W, H - FLOOR_Y);
+  ctx.fillRect(0, 0, WALL_W, H);
+  ctx.fillRect(W - WALL_W, 0, WALL_W, H);
+
+  // Wainscoting line — thin highlight a few px below the ceiling band,
+  // gives the room a hand-drawn Mac feel without extra sprites.
+  ctx.fillRect(WALL_W, CEIL_Y + 18, W - WALL_W * 2, 1);
 
   drawPlane(ctx, g.plane, fg);
+}
+
+function ensureDither(ctx, fg, bg, dark) {
+  if (ditherPattern && ditherDark === dark) return;
+  const off = document.createElement('canvas');
+  off.width = 8; off.height = 8;
+  const oc = off.getContext('2d');
+  oc.fillStyle = bg;
+  oc.fillRect(0, 0, 8, 8);
+  oc.fillStyle = fg;
+  // 50% checker — faithful System 7 wallpaper texture at 1x.
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 8; x++) {
+      if ((x + y) & 1) oc.fillRect(x, y, 1, 1);
+    }
+  }
+  ditherPattern = ctx.createPattern(off, 'repeat');
+  ditherDark = dark;
 }
 
 function drawPlane(ctx, p, color) {

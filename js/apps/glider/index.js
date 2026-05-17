@@ -32,6 +32,9 @@ let mountPromise = null;
 let canvas = null;
 let ctx = null;
 let overlayEl = null;
+let roomEl = null;
+let livesEl = null;
+let scoreEl = null;
 let rafId = null;
 let lastT = 0;
 
@@ -90,6 +93,13 @@ function loop(now) {
   lastT = now;
   stepGame(game, dt, input);
   renderGame(game, ctx, W, H, isDarkMode());
+  syncHud();
+}
+
+function syncHud() {
+  if (roomEl)  roomEl.textContent  = game.room?.label || '—';
+  if (livesEl) livesEl.textContent = String(game.lives ?? 3);
+  if (scoreEl) scoreEl.textContent = String(game.score ?? 0);
 }
 
 function isDarkMode() {
@@ -135,6 +145,9 @@ async function init() {
   ctx       = canvas.getContext('2d');
   if (ctx) ctx.imageSmoothingEnabled = false;
   overlayEl = win.querySelector('#glider-overlay');
+  roomEl    = win.querySelector('#glider-room');
+  livesEl   = win.querySelector('#glider-lives');
+  scoreEl   = win.querySelector('#glider-score');
 
   win.setKeyHandler(onKeyDown);
 

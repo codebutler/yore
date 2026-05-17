@@ -73,6 +73,12 @@ async function makeBrowserInstance(initialUrl) {
     title: 'Browser',
     body: () => loadTemplate('js/apps/browser/template.html', 'tpl-browser'),
   });
+  // Default window size — driven on the cb-window itself rather than
+  // hardcoded on .browser-body, so the body can scale with later resize
+  // (manual on desktop, maximize on mobile). Guards mirror Filer: when
+  // mobile already maximized the window, leave its rect alone.
+  if (!win.style.width)  win.style.width  = '720px';
+  if (!win.style.height) win.style.height = '480px';
 
   const frame      = win.querySelector('.browser-frame');
   const urlInput   = win.querySelector('.browser-url');

@@ -1,11 +1,12 @@
-// System alert / confirm dialogs. Drop-in replacement for window.alert
-// and window.confirm with the same return contract (alert resolves to
-// void; confirm resolves to boolean), styled to match the rest of the
-// chrome. Enter accepts, Escape cancels (or accepts for alert), click
-// on the backdrop cancels.
+// System alert / confirm / custom dialogs. Drop-in replacements for
+// window.alert and window.confirm with the same return contract (alert
+// resolves to void; confirm resolves to boolean), styled to match the
+// rest of the chrome. Enter accepts, Escape cancels (or accepts for
+// alert), click on the backdrop cancels.
 //
 //   await alertDialog('Disk full', { title: 'Error' });
 //   const ok = await confirmDialog('Discard changes?');
+//   const ok = await customDialog({ title: 'Pick one', body: someNode });
 //
 // Built on top of one shared mount point — only one dialog can be open
 // at a time. A second open() resolves the previous one as cancelled.
@@ -28,13 +29,13 @@ function teardown(result, resolve) {
   resolve(result);
 }
 
-function openDialog({ title, message, okLabel, cancelLabel, mode }) {
+function openDialog({ title, message, body: bodyNode, okLabel, cancelLabel, mode }) {
   // Cancel any previous dialog so we never stack.
   if (activeReject) activeReject();
 
   return new Promise((resolve) => {
-    const cancelValue = mode === 'confirm' ? false : undefined;
-    const okValue     = mode === 'confirm' ? true  : undefined;
+    const cancelValue = (mode === 'confirm' || mode === 'custom') ? false : undefined;
+    const okValue     = (mode === 'confirm' || mode === 'custom') ? true  : undefined;
 
     const root = document.createElement('div');
     root.className = 'cb-dialog-backdrop';
@@ -46,17 +47,19 @@ function openDialog({ title, message, okLabel, cancelLabel, mode }) {
 
     const tb = document.createElement('div');
     tb.className = 'cb-dialog-titlebar';
-    tb.textContent = (title || (mode === 'confirm' ? 'Confirm' : 'Alert')).toUpperCase();
+    const defaultTitle = mode === 'confirm' ? 'Confirm' : mode === 'custom' ? '' : 'Alert';
+    tb.textContent = (title || defaultTitle).toUpperCase();
     box.appendChild(tb);
 
     const body = document.createElement('div');
     body.className = 'cb-dialog-body';
-    body.textContent = message || '';
+    if (bodyNode) body.appendChild(bodyNode);
+    else          body.textContent = message || '';
     box.appendChild(body);
 
     const btns = document.createElement('div');
     btns.className = 'cb-dialog-buttons';
-    if (mode === 'confirm') {
+    if (mode === 'confirm' || mode === 'custom') {
       const cancel = document.createElement('button');
       cancel.className = 'cb-dialog-btn';
       cancel.textContent = cancelLabel || 'Cancel';
@@ -105,4 +108,12 @@ export function alertDialog(message, opts = {}) {
 
 export function confirmDialog(message, opts = {}) {
   return openDialog({ ...opts, message, mode: 'confirm' });
+}
+
+// customDialog — like confirmDialog but accepts a DOM Node as the body
+// instead of plain text. Returns true on OK, false on Cancel/Escape/
+// backdrop. Use for pickers, forms, anything that needs richer markup
+// than a text message.
+export function customDialog({ title, body, okLabel, cancelLabel } = {}) {
+  return openDialog({ title, body, okLabel, cancelLabel, mode: 'custom' });
 }

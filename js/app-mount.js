@@ -54,6 +54,10 @@
 
 import './components/cb-window.js';
 import { CELL } from './state.js';
+import { isMobile } from './mobile.js';
+import { maximizeWindow } from './window-actions.js';
+import { workingArea } from './window-manager/index.js';
+import { registerWindow } from './app-registry.js';
 
 function setAttr(el, name, value) {
   if (value == null || value === false || value === '') return;
@@ -125,6 +129,13 @@ export async function mountApp(manifest) {
   if (!host) throw new Error('mountApp: #content not found');
   host.appendChild(win);
 
+  // Register this window with the owning process record so killApp()
+  // can forcibly remove it. Windows are never removed from the DOM in
+  // normal flow (close just sets data-closed) — the only path that
+  // actually el.remove()s a cb-window is the kill walk, which also
+  // clears the entry from the record.
+  if (manifest.app) registerWindow(manifest.app, win);
+
   // Initial placement fallback. layoutWindows() positions a few known
   // titles by name on load + resize, but lazy-mounted windows (Calculator,
   // Notes, Talk's various windows, etc.) aren't in that list. Without a
@@ -150,6 +161,26 @@ export async function mountApp(manifest) {
   if (contentEl && contentEl.classList.contains('fonts-loaded')) {
     void win.offsetWidth;
     win.classList.add('visible');
+  }
+  // Mobile: every app window opens maximized, regardless of noMaximize /
+  // noResize. CE-style chrome assumes apps fill the screen — opting out
+  // would leave a free-floating window on a touch device. Utility
+  // windows (Properties, Preferences, dialogs) stay popover-sized but
+  // are centered in the working area instead of inheriting a cascade
+  // position that may push them off-screen on a narrow viewport.
+  if (isMobile()) {
+    if (manifest.utility) {
+      requestAnimationFrame(() => {
+        const wa = workingArea();
+        const rect = win.getBoundingClientRect();
+        const left = Math.max(wa.left, wa.left + (wa.width - rect.width) / 2);
+        const top  = Math.max(wa.top,  wa.top  + (wa.height - rect.height) / 2);
+        win.style.left = Math.round(left) + 'px';
+        win.style.top  = Math.round(top) + 'px';
+      });
+    } else {
+      maximizeWindow(win);
+    }
   }
   return win;
 }

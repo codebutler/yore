@@ -81,6 +81,9 @@ cb-titlebar {
   padding: 0 6px;
   border-bottom: 1px solid rgb(var(--c-accent) / 0.55);
   cursor: grab;
+  /* Don't let the browser turn a titlebar drag into native panning/zoom
+     on touch — the drag handler owns the gesture. */
+  touch-action: none;
   background: repeating-linear-gradient(
     0deg,
     transparent 0px, transparent 1px,
@@ -307,15 +310,22 @@ cb-window.maximized { box-shadow: none; }
 }
 .cb-title-suffix { display: none; }
 
-/* Toolbar */
+/* Toolbar — the shared chrome strip every app's toolbar should use.
+   Apps wrap their toolbar buttons in `<cb-toolbar class="<app>-toolbar">`
+   so the descendant selectors below give them touch-target sizing,
+   consistent padding, etc. for free on mobile. Per-app CSS adds visual
+   tweaks (gap, custom button borders) without re-declaring layout. */
 cb-toolbar {
   display: flex;
   align-items: center;
-  height: 30px;
-  gap: 1px;
-  padding: 0 6px;
+  flex: 0 0 auto;
+  min-height: 30px;
+  gap: 4px;
+  padding: 4px 6px;
   border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
   background: rgb(var(--c-accent) / 0.04);
+  box-sizing: border-box;
+  min-width: 0;
 }
 .filter-btn {
   font-family: 'VT323', monospace;
@@ -380,6 +390,7 @@ cb-resize {
   height: 10px;
   cursor: nwse-resize;
   z-index: 10;
+  touch-action: none;
   background-repeat: no-repeat;
   background-position: center;
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><path stroke='%23284870' stroke-opacity='0.6' stroke-width='1' fill='none' d='M2 9 L9 2 M5 9 L9 5 M8 9 L9 8'/></svg>");
@@ -528,4 +539,72 @@ cb-statusbar {
     border-top-color: rgb(var(--c-accent) / 0.35);
   }
   ::-webkit-scrollbar-button:vertical:hover { background-color: rgb(var(--c-accent) / 0.15); }
+}
+
+/* ── Mobile (Windows CE) ────────────────────────────────────────────
+   Strip chrome from main app windows: no titlebar, no resize handle,
+   no soft shadow (windows fill the working area edge-to-edge). Utility
+   windows (Properties, Preferences, dialogs) keep their compact
+   chrome so they remain dismissable as popovers. Non-lead cluster
+   members (Viz, Playlist, Sequencer behind Player) hide entirely so
+   the mobile experience shows only the lead full-screen — their state
+   stays alive in the DOM and is reachable from the lead's own UI. */
+html.mobile cb-window:not([utility]) > cb-titlebar { display: none; }
+html.mobile cb-window:not([utility]) > cb-resize   { display: none; }
+html.mobile cb-window:not([utility]) {
+  border-width: 0;
+  box-shadow: none;
+}
+html.mobile cb-window:not([utility]) > cb-body::after { display: none; }
+html.mobile cb-window[group]:not([group-lead]) { display: none !important; }
+/* cb-body becomes a flex column so the app body fills the maximized
+   window without depending on applyHeight (which doesn't know about
+   per-app toolbar classes like .cb-filer-toolbar). cb-toolbar and
+   cb-statusbar keep their natural size; everything else stretches. */
+html.mobile cb-window:not([utility]) > cb-body {
+  display: flex;
+  flex-direction: column;
+}
+html.mobile cb-window:not([utility]) > cb-body > * {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+html.mobile cb-window:not([utility]) > cb-body > cb-toolbar,
+html.mobile cb-window:not([utility]) > cb-body > cb-statusbar {
+  flex: 0 0 auto;
+}
+/* .cb-scroll defaults to calc(100vh - 260px), assuming desktop chrome
+   offsets. Flex layout sizes it directly on mobile — clear the calc. */
+html.mobile cb-window:not([utility]) .cb-scroll {
+  height: auto;
+}
+
+/* Mobile toolbar sizing — applies to every <cb-toolbar> across the app
+   (Filer, Browser, Cards, Cam, Groove, Registry, …). Apps keep their own
+   button visual styles; this just enforces touch target geometry. */
+html.mobile cb-toolbar {
+  min-height: 44px;
+  padding: 4px 8px;
+  gap: 6px;
+}
+html.mobile cb-toolbar button,
+html.mobile cb-toolbar select {
+  min-height: 36px;
+  min-width: 36px;
+  font-size: 16px;
+}
+html.mobile cb-toolbar .filter-btn {
+  font-size: 17px;
+  padding: 8px 14px;
+  line-height: 20px;
+}
+html.mobile cb-toolbar .px-icon {
+  width: 20px;
+  height: 20px;
+}
+html.mobile cb-toolbar input[type="text"],
+html.mobile cb-toolbar input:not([type]) {
+  font-size: 16px;
+  min-height: 36px;
+  padding: 6px 10px;
 }

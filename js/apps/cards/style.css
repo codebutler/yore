@@ -12,52 +12,11 @@
   }
 
   /* ── Toolbar ─────────────────────────────────────────────────────── */
-  .cards-toolbar {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 8px;
-    border-bottom: 1px solid rgb(var(--c-accent) / 0.25);
-    background: rgb(var(--c-accent) / 0.04);
-    flex: 0 0 auto;
-  }
-
-  .cards-btn {
-    font-family: 'VT323', monospace;
-    font-size: 15px;
-    padding: 4px 10px;
-    border: 1px solid rgb(var(--c-accent) / 0.4);
-    background: var(--bg-button);
-    color: rgb(var(--c-fg) / 0.9);
-    cursor: pointer;
-    user-select: none;
-    -webkit-user-select: none;
-    line-height: 1.1;
-  }
-  .cards-btn:hover  { background: rgb(var(--c-accent) / 0.12); }
-  .cards-btn:active { background: rgb(var(--c-accent) / 0.2); }
-  .cards-btn:disabled {
-    opacity: 0.4;
-    cursor: default;
-  }
-
-  .cards-jump {
-    font-family: 'VT323', monospace;
-    font-size: 15px;
-    width: 110px;
-    padding: 3px 6px;
-    border: 1px solid rgb(var(--c-accent) / 0.4);
-    background: rgb(var(--c-bg) / 0.6);
-    color: rgb(var(--c-fg) / 0.9);
-    box-sizing: border-box;
-  }
-  .cards-jump:focus {
-    outline: none;
-    border-color: rgb(var(--c-accent) / 0.8);
-    background: rgb(var(--c-bg) / 0.9);
-  }
-
-  .cards-spacer { flex: 1; }
+  /* Container layout is from <cb-toolbar>; buttons use .cb-toolbar-btn;
+     input uses .cb-input-flat. This rule just sets app-specific overrides. */
+  .cards-toolbar { gap: 6px; padding: 6px 8px; }
+  /* Jump-to-letter input — narrower than the default cb-input-flat. */
+  .cards-jump { width: 110px; font-size: 15px; }
 
   /* ── Split ───────────────────────────────────────────────────────── */
   .cards-split {
@@ -96,12 +55,8 @@
     background: rgb(var(--c-accent) / 0.28);
     color: rgb(var(--c-fg) / 1);
   }
-  .cards-list .cards-empty {
-    padding: 8px 10px;
-    color: rgb(var(--c-fg) / 0.5);
-    font-style: italic;
-    cursor: default;
-  }
+  /* .empty-state in base.css owns the placeholder styling. Cards's only
+     override is the hover transparency (list rows have a hover bg). */
   .cards-list .cards-empty:hover { background: transparent; }
 
   /* ── Editor pane ─────────────────────────────────────────────────── */

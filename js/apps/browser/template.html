@@ -1,13 +1,13 @@
 <template id="tpl-browser">
   <div class="browser-body">
     <cb-toolbar class="browser-toolbar">
-      <button class="browser-nav" data-action="back" title="Back">‹</button>
-      <button class="browser-nav" data-action="forward" title="Forward">›</button>
-      <button class="browser-nav" data-action="reload" title="Reload">⟳</button>
+      <button class="cb-toolbar-btn cb-toolbar-btn--icon browser-nav" data-action="back" title="Back">‹</button>
+      <button class="cb-toolbar-btn cb-toolbar-btn--icon browser-nav" data-action="forward" title="Forward">›</button>
+      <button class="cb-toolbar-btn cb-toolbar-btn--icon browser-nav" data-action="reload" title="Reload">⟳</button>
       <form class="browser-url-form">
-        <input class="browser-url" type="text" spellcheck="false" autocomplete="off" placeholder="Enter URL or VFS path">
+        <input class="cb-input-flat browser-url" type="text" spellcheck="false" autocomplete="off" placeholder="Enter URL or VFS path">
       </form>
-      <button class="browser-nav" data-action="go" title="Go">→</button>
+      <button class="cb-toolbar-btn cb-toolbar-btn--icon browser-nav" data-action="go" title="Go">→</button>
     </cb-toolbar>
     <iframe class="browser-frame" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-popups allow-forms allow-popups-to-escape-sandbox"></iframe>
   </div>

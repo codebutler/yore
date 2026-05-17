@@ -8,6 +8,7 @@
 // it to the clicked tile.
 
 import { CELL } from './state.js';
+import { isMobile } from './mobile.js';
 
 export function wireTileBehaviors(tileEl, container, { onOpen, onContextMenu, onPointerDown } = {}) {
   function select() {
@@ -21,6 +22,9 @@ export function wireTileBehaviors(tileEl, container, { onOpen, onContextMenu, on
   tileEl.addEventListener('click', (e) => {
     e.stopPropagation();
     select();
+    // Mobile: single tap opens. No double-click on touch. (long-press.js
+    // synthesizes contextmenu, so right-click parity is preserved.)
+    if (isMobile()) onOpen?.(e);
   });
   tileEl.addEventListener('dblclick', (e) => {
     e.preventDefault();

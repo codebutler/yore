@@ -84,3 +84,7 @@
 @media (max-width: 640px) {
   cb-taskbar .cb-quick-launch { max-width: 84px; }
 }
+
+/* Mobile: quick-launch is redundant with the Start menu on a narrow
+   touch chrome — collapse it entirely. */
+html.mobile cb-taskbar .cb-quick-launch { display: none; }

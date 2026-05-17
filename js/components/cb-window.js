@@ -28,6 +28,7 @@ import {
   toggleMaximize,
 } from '../window-actions.js';
 import { storage } from '../app-state.js';
+import { isMobile } from '../mobile.js';
 
 const SETTLE_MS = 200;
 
@@ -387,7 +388,7 @@ class CbWindow extends HTMLElement {
   // Activation ----------------------------------------------------------
 
   _wireActivation() {
-    this.addEventListener('mousedown', (e) => {
+    this.addEventListener('pointerdown', (e) => {
       const wasInactive = !this.classList.contains('active');
       bringToFront(this);
       if (wasInactive && !e.target.closest('cb-titlebar')) {
@@ -406,7 +407,14 @@ class CbWindow extends HTMLElement {
   // Drag ----------------------------------------------------------------
 
   _wireDrag(titlebar) {
-    titlebar.addEventListener('mousedown', (e) => {
+    // Pointer events instead of mouse events so touch drags utility windows
+    // on mobile. Mouse input dispatches the same pointer events on
+    // desktop, so behavior is unchanged there.
+    titlebar.addEventListener('pointerdown', (e) => {
+      // Mobile: app windows are locked to maximized; only utility windows
+      // (popover dialogs) remain draggable so they can be repositioned.
+      if (isMobile() && !this.hasAttribute('utility')) return;
+      if (e.button !== 0 && e.button !== -1) return;
       if (e.target.closest('cb-close, cb-minimize, cb-maximize, cb-collapse')) return;
       e.preventDefault();
       const startX = e.clientX;
@@ -484,8 +492,9 @@ class CbWindow extends HTMLElement {
           }
         }, SETTLE_MS);
         setResizingWindow(null);
-        document.removeEventListener('mousemove', onMove);
-        document.removeEventListener('mouseup', onUp);
+        document.removeEventListener('pointermove', onMove);
+        document.removeEventListener('pointerup', onUp);
+        document.removeEventListener('pointercancel', onUp);
         // Re-attach: ask the dock-finder which existing cluster member
         // edge the dropped head landed flush against. On a hit we set
         // dock-to/dock-side on the head only — its descendants keep
@@ -503,15 +512,20 @@ class CbWindow extends HTMLElement {
           }
         }
       };
-      document.addEventListener('mousemove', onMove);
-      document.addEventListener('mouseup', onUp);
+      document.addEventListener('pointermove', onMove);
+      document.addEventListener('pointerup', onUp);
+      document.addEventListener('pointercancel', onUp);
     });
   }
 
   // Resize --------------------------------------------------------------
 
   _wireResize(handle) {
-    handle.addEventListener('mousedown', (e) => {
+    handle.addEventListener('pointerdown', (e) => {
+      // Mobile: app windows are locked to maximized — no manual resize.
+      // Utility windows keep their handle so popover dialogs can grow.
+      if (isMobile() && !this.hasAttribute('utility')) return;
+      if (e.button !== 0 && e.button !== -1) return;
       // Don't allow resizing a collapsed window: the dragged height would
       // be stored as the new "restored" height, breaking the next expand.
       if (this.classList.contains('collapsed')) return;
@@ -573,17 +587,26 @@ class CbWindow extends HTMLElement {
         if (groupName) reflowCluster(groupName);
         setTimeout(() => this.classList.remove('settling'), SETTLE_MS);
         setResizingWindow(null);
-        document.removeEventListener('mousemove', onMove);
-        document.removeEventListener('mouseup', onUp);
+        document.removeEventListener('pointermove', onMove);
+        document.removeEventListener('pointerup', onUp);
+        document.removeEventListener('pointercancel', onUp);
       };
-      document.addEventListener('mousemove', onMove);
-      document.addEventListener('mouseup', onUp);
+      document.addEventListener('pointermove', onMove);
+      document.addEventListener('pointerup', onUp);
+      document.addEventListener('pointercancel', onUp);
     });
   }
 
   // Inner content height ------------------------------------------------
 
   applyHeight(h) {
+    // Mobile non-utility windows fill the screen via flex layout on
+    // cb-body — applyHeight's chrome math doesn't know about per-app
+    // toolbar classes (.cb-filer-toolbar etc.) and would set an inner
+    // grid height that conflicts with the maximize. Apps (Filer,
+    // Registry, Clock) call applyHeight directly after mountApp; on
+    // mobile those calls would shrink the body to ~half height.
+    if (isMobile() && !this.hasAttribute('utility')) return;
     const scroll = this.querySelector('.cb-scroll');
     const titlebar = this.querySelector('cb-titlebar');
     const toolbar = this.querySelector('cb-toolbar');

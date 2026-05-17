@@ -7,6 +7,11 @@
 // the bootstrap sequence.
 import './bsod.js';
 
+// Mobile gate. Sets html.mobile from (pointer: coarse) on import — must
+// run before any consumer reads the class. long-press.js is gated by it.
+import './mobile.js';
+import './long-press.js';
+
 // Meta-tracker must register its window-capture key listeners BEFORE
 // the keyboard broker (which can stopImmediatePropagation chord keys).
 // Module-load order = listener-registration order on the same node.

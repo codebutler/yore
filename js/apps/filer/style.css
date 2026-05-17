@@ -15,65 +15,18 @@
   flex: 0 0 auto;
 }
 
-/* Nav toolbar: Back / Forward / Up + editable path input on the same row. */
+/* Nav toolbar: Back / Forward / Up + editable path input on the same row.
+   Container layout comes from <cb-toolbar>; buttons use .cb-toolbar-btn
+   --icon variant; path input uses .cb-input-flat. */
 .cb-filer-toolbar {
-  display: flex;
-  align-items: center;
   gap: 2px;
   padding: 3px 6px;
-  border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
-  background: rgb(var(--c-accent) / 0.04);
 }
-.cb-filer-tool-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 20px;
-  padding: 0;
-  background: transparent;
-  border: 1px solid transparent;
-  color: rgb(var(--c-fg) / 0.85);
-  cursor: pointer;
-}
-.cb-filer-tool-btn:hover:not(:disabled) {
-  background: rgb(var(--c-accent) / 0.12);
-  border-color: rgb(var(--c-accent) / 0.55);
-  color: rgb(var(--c-accent) / 1);
-}
-.cb-filer-tool-btn:disabled {
-  opacity: 0.35;
-  cursor: default;
-  background: transparent;
-}
-.cb-filer-tool-btn .px-icon {
-  width: 14px;
-  height: 14px;
-}
-/* Editable path input — sits inline at the right end of the toolbar.
-   Reads as a flat label until focused; chrome appears on hover/focus so
-   the affordance is discoverable without being noisy at rest. */
+/* Path input gets flex:1 + a small inset; everything else comes from
+   .cb-input-flat in base.css. */
 .cb-filer-path {
   flex: 1 1 auto;
-  min-width: 0;
   margin-left: 6px;
-  padding: 2px 6px;
-  font-family: 'VT323', monospace;
-  font-size: 14px;
-  letter-spacing: 0.02em;
-  color: rgb(var(--c-fg) / 0.85);
-  background: transparent;
-  border: 1px solid transparent;
-  outline: none;
-}
-.cb-filer-path:hover {
-  background: rgb(var(--c-accent) / 0.06);
-  border-color: rgb(var(--c-accent) / 0.25);
-}
-.cb-filer-path:focus {
-  background: var(--bg-window);
-  border-color: rgb(var(--c-accent) / 0.55);
-  color: rgb(var(--c-fg));
 }
 
 .cb-filer-grid {

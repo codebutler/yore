@@ -369,6 +369,38 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
   pointer-events: none;
 }
 
+/* List row — single-line item with hover + selected states. Cards's
+   sidebar, Registry's tree rows, Player's playlist, Task Manager's
+   process rows all reinvent this. Apps that opt in use:
+     <div class="cb-list-item"> or class="cb-list-item selected"
+   plus their own per-app modifier class for sizing / icons. */
+.cb-list-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: rgb(var(--c-fg) / 0.85);
+}
+.cb-list-item:hover { background: rgb(var(--c-accent) / 0.08); }
+.cb-list-item.selected,
+.cb-list-item.is-active {
+  background: rgb(var(--c-accent) / 0.2);
+  color: rgb(var(--c-fg));
+}
+
+/* Range slider — tints the native control with the accent color via
+   CSS `accent-color`. Player has a heavier appearance:none custom
+   variant for its scrubber; that stays where it is. New range inputs
+   should add `.cb-slider`. */
+.cb-slider {
+  accent-color: rgb(var(--c-accent) / 0.9);
+}
+
 /* Dark-mode tweaks consolidated. Rules using --c-accent / --c-fg already
    flip via tokens.css; only the alpha-tweaked and filter-swap cases
    live here. */

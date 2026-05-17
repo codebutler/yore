@@ -1,14 +1,14 @@
 <template id="tpl-cards">
   <div class="cards-body">
-    <div class="cards-toolbar">
-      <button class="cards-btn" data-action="prev" title="Previous card">◀</button>
-      <button class="cards-btn" data-action="next" title="Next card">▶</button>
-      <input class="cards-jump" type="text" maxlength="1"
+    <cb-toolbar class="cards-toolbar">
+      <button class="cb-toolbar-btn" data-action="prev" title="Previous card">◀</button>
+      <button class="cb-toolbar-btn" data-action="next" title="Next card">▶</button>
+      <input class="cb-input-flat cards-jump" type="text" maxlength="1"
              placeholder="Jump to letter…" spellcheck="false" autocomplete="off" />
-      <span class="cards-spacer"></span>
-      <button class="cards-btn" data-action="add">Add Card</button>
-      <button class="cards-btn" data-action="delete">Delete Card</button>
-    </div>
+      <span class="spacer"></span>
+      <button class="cb-toolbar-btn" data-action="add">Add Card</button>
+      <button class="cb-toolbar-btn" data-action="delete">Delete Card</button>
+    </cb-toolbar>
     <div class="cards-split">
       <ul class="cards-list" tabindex="-1"></ul>
       <div class="cards-editor">

@@ -361,3 +361,221 @@ cb-clock {
   box-sizing: content-box;
   pointer-events: none;
 }
+
+/* ── Mobile (Windows CE) ────────────────────────────────────────────
+   Taskbar flips to the top edge, all targets grow for touch, the per-
+   window task buttons collapse into a single switcher button + drawer.
+   Every rule below is additive — desktop layout is untouched when
+   `html.mobile` is absent. */
+
+html.mobile cb-taskbar {
+  top: 0;
+  bottom: auto;
+  height: calc(40px + env(safe-area-inset-top));
+  padding-top: env(safe-area-inset-top);
+  border-top: 0;
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.55);
+  font-size: 18px;
+}
+html.mobile cb-start-button { padding: 0 14px; }
+html.mobile .cb-start-label,
+html.mobile .cb-show-desktop-glyph,
+html.mobile .cb-tray-glyph,
+html.mobile .cb-tray-glyph.px-icon { width: 22px; height: 22px; }
+html.mobile cb-tray-icon { width: 28px; height: 28px; }
+/* Stack time over date on mobile so both fit in the taller bar. */
+html.mobile cb-clock {
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 0;
+  padding: 0 12px;
+  line-height: 1.05;
+}
+html.mobile .cb-clock-time { font-size: 16px; }
+html.mobile .cb-clock-date { font-size: 11px; display: inline; }
+/* Tray collapses behind a chevron toggle. The strip itself becomes a
+   popover positioned under the bar; the toggle button sits in its slot. */
+.cb-tray-toggle { display: none; }
+html.mobile .cb-tray-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  align-self: stretch;
+  border-left: 1px solid rgb(var(--c-accent) / 0.35);
+  cursor: pointer;
+  user-select: none;
+  color: rgb(var(--c-accent) / 0.95);
+}
+html.mobile .cb-tray-toggle:active,
+html.mobile .cb-tray-toggle.open {
+  background: rgb(var(--c-accent) / 0.18);
+}
+/* CSS-drawn chevron: a square rotated 45° with two visible borders.
+   `.open` flips it from ▼ to ▲. */
+html.mobile .cb-tray-toggle::before {
+  content: '';
+  display: block;
+  width: 9px;
+  height: 9px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform 140ms ease-out;
+}
+html.mobile .cb-tray-toggle.open::before {
+  transform: translateY(2px) rotate(-135deg);
+}
+/* Hide the inline tray on mobile; surface it only as a popover. The
+   `.is-empty` rule still applies but is overridden by the popover
+   styling when open. */
+html.mobile cb-tray {
+  display: none;
+  position: absolute;
+  top: 100%;
+  /* JS sets `right` on open so the popover lines up under the chevron. */
+  flex-direction: row;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--bg-window);
+  border: 1px solid rgb(var(--c-accent) / 0.55);
+  box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.2);
+  background-image: repeating-linear-gradient(
+    0deg,
+    transparent 0px, transparent 1px,
+    rgb(var(--c-accent) / 0.05) 1px, rgb(var(--c-accent) / 0.05) 2px
+  );
+  max-width: none;
+  overflow: visible;
+  z-index: 2;
+}
+html.mobile cb-tray.mobile-open { display: inline-flex; }
+html.mobile cb-tray cb-tray-icon { width: 32px; height: 32px; }
+html.mobile cb-tray cb-tray-icon .cb-tray-glyph,
+html.mobile cb-tray cb-tray-icon .cb-tray-glyph.px-icon { width: 22px; height: 22px; }
+
+/* Switcher button — fills the .cb-tasks slot, shows the active window
+   icon + title. Pressed state mirrors drawer open. */
+html.mobile cb-task-button.switcher {
+  min-width: 0;
+  max-width: none;
+  flex: 1 1 auto;
+  height: 100%;
+  padding: 0 12px;
+}
+html.mobile cb-task-button.switcher.empty .cb-task-label {
+  color: rgb(var(--c-fg) / 0.45);
+}
+
+/* Drawer — drops from under the bar, scanline + accent border to match
+   the rest of the chrome. Rows ≥44px tall for touch. */
+.cb-switcher-drawer {
+  display: none;
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  max-height: 70vh;
+  overflow-y: auto;
+  background: var(--bg-window);
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.55);
+  border-left: 1px solid rgb(var(--c-accent) / 0.55);
+  border-right: 1px solid rgb(var(--c-accent) / 0.55);
+  box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.2);
+  background-image: repeating-linear-gradient(
+    0deg,
+    transparent 0px, transparent 1px,
+    rgb(var(--c-accent) / 0.05) 1px, rgb(var(--c-accent) / 0.05) 2px
+  );
+  z-index: 1;
+}
+.cb-switcher-drawer.open { display: block; }
+.cb-switcher-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 14px;
+  cursor: pointer;
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.2);
+  user-select: none;
+  overflow: hidden;
+  transition: opacity 180ms ease-out, min-height 180ms ease-out,
+              padding 180ms ease-out;
+}
+.cb-switcher-row.leaving {
+  opacity: 0;
+  min-height: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  border-bottom-width: 0;
+}
+.cb-switcher-row:last-child { border-bottom: 0; }
+.cb-switcher-row.active {
+  background: rgb(var(--c-accent) / 0.12);
+}
+.cb-switcher-row.min .cb-switcher-glyph,
+.cb-switcher-row.min .cb-switcher-label {
+  opacity: 0.55;
+}
+.cb-switcher-row:active {
+  background: rgb(var(--c-accent) / 0.18);
+}
+.cb-switcher-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  color: rgb(var(--c-accent) / 0.95);
+  flex: 0 0 auto;
+}
+.cb-switcher-glyph .px-icon { width: 18px; height: 18px; }
+.cb-switcher-label {
+  flex: 1 1 auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: rgb(var(--c-fg) / 0.9);
+}
+/* Same diagonal-cross treatment as cb-close in the titlebar — drawn from
+   pseudo-element bars rather than glyph text so it stays crisp + theme-
+   aware. The button itself is the touch target; the bars are decorative. */
+.cb-switcher-close {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid rgb(var(--c-accent) / 0.35);
+  background: var(--bg-button);
+  color: rgb(var(--c-fg) / 0.85);
+  cursor: pointer;
+  flex: 0 0 auto;
+  font-size: 0;
+}
+.cb-switcher-close::before,
+.cb-switcher-close::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 14px;
+  height: 1.5px;
+  background: currentColor;
+}
+.cb-switcher-close::before { transform: translate(-50%, -50%) rotate(45deg); }
+.cb-switcher-close::after  { transform: translate(-50%, -50%) rotate(-45deg); }
+.cb-switcher-close:active {
+  background: rgb(var(--c-accent) / 0.18);
+  color: rgb(var(--c-accent) / 0.95);
+}
+.cb-switcher-empty {
+  padding: 18px 14px;
+  text-align: center;
+  color: rgb(var(--c-fg) / 0.55);
+  font-style: italic;
+}

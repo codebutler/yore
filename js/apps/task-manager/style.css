@@ -63,6 +63,13 @@
     vertical-align: middle;
   }
 
+  .tm-icon {
+    font-size: 18px;
+    margin-right: 8px;
+    vertical-align: -0.2em;
+    color: rgb(var(--c-fg) / 0.85);
+  }
+
   .tm-table tbody td.tm-cell-num {
     text-align: right;
     font-variant-numeric: tabular-nums;
@@ -91,15 +98,9 @@
     background: rgb(var(--c-accent) / 0.34);
   }
 
-  .tm-empty {
-    display: none;
-    padding: 18px 12px;
-    text-align: center;
-    color: rgb(var(--c-fg) / 0.6);
-    font-size: 16px;
-  }
-
-  /* When tbody has no rows we hide the table and show the empty notice. */
+  /* .empty-state in base.css owns the placeholder text styling.
+     This app toggles visibility via the data-empty hook below. */
+  .tm-empty { display: none; }
   .tm-body[data-empty="1"] .tm-table { display: none; }
   .tm-body[data-empty="1"] .tm-empty { display: block; }
 

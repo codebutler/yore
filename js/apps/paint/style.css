@@ -11,8 +11,9 @@
     --paint-chrome: rgb(var(--c-accent) / 0.4);
     --paint-chrome-soft: rgb(var(--c-accent) / 0.18);
     display: grid;
-    grid-template-columns: var(--paint-toolbox-w) auto;
-    grid-template-rows: auto auto;
+    grid-template-columns: var(--paint-toolbox-w) minmax(0, 1fr);
+    /* Canvas row grows to fill; palette row is its natural height. */
+    grid-template-rows: minmax(0, 1fr) auto;
     grid-template-areas:
       "toolbox canvas"
       "toolbox palette";
@@ -20,6 +21,8 @@
     padding: 8px;
     background: var(--bg-window);
     box-sizing: border-box;
+    width: 100%;
+    height: 100%;
   }
 
   /* ── Toolbox ───────────────────────────────────────────────────────── */
@@ -107,16 +110,14 @@
   .paint-canvas-wrap {
     grid-area: canvas;
     position: relative;
-    /* Default-size scratch images stay 480×320 from these CSS vars;
-       loadInto() overrides via inline width/height when opening a file
-       with different dimensions (Cam snapshots, imports, etc.). The
-       max-* clamps keep the window from growing past the viewport for
-       very large images — overflow: auto then scrolls inside the wrap
-       instead of clipping. */
-    width: var(--paint-canvas-w);
-    height: var(--paint-canvas-h);
-    max-width: 80vw;
-    max-height: 60vh;
+    /* Fill the canvas grid cell at whatever size the window grants us —
+       small windows scroll the bitmap, large windows show empty paper
+       around it. The bitmap dimensions live inline on .paint-canvas
+       itself (set by loadInto() per-file). */
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
     overflow: auto;
     /* Beveled inset frame around the canvas — top-left dark, bottom-right
        light = the classic "sunken" Win95 client-area look. */

@@ -330,7 +330,7 @@ function renderDetail() {
   }
 
   const empty = document.createElement('div');
-  empty.className = 'reg-empty';
+  empty.className = 'empty-state reg-empty';
   empty.textContent = 'Select a key to view its value.';
   pane.appendChild(empty);
   updateToolbarState();

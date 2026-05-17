@@ -1,11 +1,11 @@
 <template id="tpl-registry">
   <div class="reg-root">
-    <div class="reg-toolbar">
-      <button class="reg-tool" data-action="new">New Key</button>
-      <button class="reg-tool" data-action="delete" disabled>Delete</button>
-      <button class="reg-tool" data-action="refresh">Refresh</button>
+    <cb-toolbar class="reg-toolbar">
+      <button class="cb-toolbar-btn" data-action="new">New Key</button>
+      <button class="cb-toolbar-btn" data-action="delete" disabled>Delete</button>
+      <button class="cb-toolbar-btn" data-action="refresh">Refresh</button>
       <span class="reg-count" id="reg-count"></span>
-    </div>
+    </cb-toolbar>
     <div class="reg-split">
       <div class="reg-left" id="reg-tree"></div>
       <div class="reg-right" id="reg-detail">

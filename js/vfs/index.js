@@ -33,7 +33,7 @@ function listingId(path) { return 'listing:' + path; }
 let musicPromise = null;
 function musicManifest() {
   if (!musicPromise) {
-    musicPromise = fetch('/music/manifest.json')
+    musicPromise = fetch('music/manifest.json')
       .then((r) => r.ok ? r.json() : [])
       .catch(() => []);
   }
@@ -43,7 +43,7 @@ function musicManifest() {
 let pagesPromise = null;
 function pagesManifest() {
   if (!pagesPromise) {
-    pagesPromise = fetch('/pages/manifest.json')
+    pagesPromise = fetch('pages/manifest.json')
       .then((r) => r.ok ? r.json() : [])
       .catch(() => []);
   }
@@ -80,7 +80,7 @@ async function shortcutsMount(url, parentPath) {
     name: row.name,
     parentPath,
     icon: row.icon || null,
-    iconImg: row.img ? '/' + row.img : null,
+    iconImg: row.img || null,
     target: row.href || null,
     year: row.year,
   }));
@@ -96,11 +96,11 @@ const MOUNTS = [
   // read-only pages (about.md, timeline.html) and the subfolder
   // listing mounts beneath it.
   { path: '/Home/Documents',                  list: async () => (await pagesManifest()).map((p) => pageEntry(p, '/Home/Documents')) },
-  { path: '/Home/Documents/Work',             list: () => shortcutsMount('/content/work.json',             '/Home/Documents/Work') },
-  { path: '/Home/Documents/Work/Archive',     list: () => shortcutsMount('/content/work-archive.json',     '/Home/Documents/Work/Archive') },
-  { path: '/Home/Documents/Projects',         list: () => shortcutsMount('/content/projects.json',         '/Home/Documents/Projects') },
-  { path: '/Home/Documents/Projects/Archive', list: () => shortcutsMount('/content/projects-archive.json', '/Home/Documents/Projects/Archive') },
-  { path: '/Home/Documents/Contact',          list: () => shortcutsMount('/content/contact.json',          '/Home/Documents/Contact') },
+  { path: '/Home/Documents/Work',             list: () => shortcutsMount('content/work.json',             '/Home/Documents/Work') },
+  { path: '/Home/Documents/Work/Archive',     list: () => shortcutsMount('content/work-archive.json',     '/Home/Documents/Work/Archive') },
+  { path: '/Home/Documents/Projects',         list: () => shortcutsMount('content/projects.json',         '/Home/Documents/Projects') },
+  { path: '/Home/Documents/Projects/Archive', list: () => shortcutsMount('content/projects-archive.json', '/Home/Documents/Projects/Archive') },
+  { path: '/Home/Documents/Contact',          list: () => shortcutsMount('content/contact.json',          '/Home/Documents/Contact') },
 
   // ── /Apps — apps split by `category` (defaults to `kind`).
   // Each category has its own folder mount. Apps default to 'app' and

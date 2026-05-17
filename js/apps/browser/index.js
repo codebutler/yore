@@ -48,7 +48,8 @@ async function displayUrlFor(raw) {
   try { pathname = new URL(raw).pathname; } catch { return raw; }
   try {
     const entries = await vfsList('/Home/Documents');
-    const hit = entries.find((e) => e.type === 'page' && e.file === pathname);
+    const hit = entries.find((e) => e.type === 'page' && e.file &&
+      new URL(e.file, document.baseURI).pathname === pathname);
     if (hit) return vfsToFileUrl(hit.path);
   } catch { /* ignore */ }
   return raw;
@@ -318,7 +319,7 @@ function wrapMarkdownHtml(bodyHtml) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600&family=Workbench&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/tokens.css">
+<link rel="stylesheet" href="css/tokens.css">
 <style>
   html, body { margin: 0; padding: 0; }
   body {

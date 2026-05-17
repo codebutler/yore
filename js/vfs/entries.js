@@ -88,7 +88,7 @@ export function pageEntry(row, parentPath = '/Pages') {
     type: 'page',
     name: row.name,
     path: parentPath + '/' + row.name,
-    file: '/pages/' + row.file,
+    file: 'pages/' + row.file,
     title: row.title || row.name,
     icon: 'px-file-text',
   };

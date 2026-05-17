@@ -3,11 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <title>Timeline</title>
+<base href="../">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Workbench&family=Cairo:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/tokens.css">
-<link rel="stylesheet" href="timeline.css">
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="pages/timeline.css">
 </head>
 <body>
 <header class="toolbar">
@@ -21,7 +22,7 @@
 <footer id="timeline-statusbar">0 entries</footer>
 
 <script type="module">
-import { timelineGroups } from '/js/data/timeline.js';
+import { timelineGroups } from './js/data/timeline.js';
 
 function el(tag, props = {}, children = []) {
   const e = document.createElement(tag);

@@ -130,6 +130,24 @@ export const APPS = {
     }],
     module: () => import('./apps/write/index.js'),
   },
+  sheet: {
+    label: 'Sheet',
+    kind: 'app',
+    category: 'work',
+    icon: 'px-grid-2x2',
+    opens:   ['xls'],
+    creates: [{
+      label: 'Sheet',
+      type:  'xls',
+      defaultName:   'New Sheet',
+      defaultRecord: {
+        type: 'xls',
+        creator: 'sheet',
+        body: '{"version":1,"cells":{},"cols":{},"rows":{},"images":[]}',
+      },
+    }],
+    module: () => import('./apps/sheet/index.js'),
+  },
   solitaire: {
     label: 'Solitaire',
     kind: 'app',          // launch semantics: windowed
@@ -296,7 +314,7 @@ export const APPS = {
     label: 'DOOM',
     kind: 'app',
     category: 'game',
-    icon: 'px-target',
+    icon: 'px-gun',
     module: () => import('./apps/doom/index.js'),
   },
 

@@ -1,0 +1,43 @@
+<template id="tpl-sheet">
+  <div class="sheet-body">
+    <div class="sheet-banner" hidden>Read only — this file lives on another machine.</div>
+    <div class="sheet-toolbar">
+      <span class="sheet-cellref"></span>
+      <span class="sheet-divider"></span>
+      <button class="sheet-btn" data-cmd="bold" title="Bold"><b>B</b></button>
+      <button class="sheet-btn" data-cmd="italic" title="Italic"><i>I</i></button>
+      <span class="sheet-divider"></span>
+      <button class="sheet-btn" data-cmd="alignLeft" title="Align left">⇤</button>
+      <button class="sheet-btn" data-cmd="alignCenter" title="Align center">⇔</button>
+      <button class="sheet-btn" data-cmd="alignRight" title="Align right">⇥</button>
+      <span class="sheet-divider"></span>
+      <button class="sheet-btn" data-fmt="number" title="Number">#</button>
+      <button class="sheet-btn" data-fmt="currency" title="Currency">$</button>
+      <button class="sheet-btn" data-fmt="percent" title="Percent">%</button>
+      <span class="sheet-divider"></span>
+      <button class="sheet-btn sheet-insert-row" title="Insert row">⇩</button>
+      <button class="sheet-btn sheet-insert-col" title="Insert column">⇨</button>
+      <button class="sheet-btn sheet-delete-row" title="Delete row">⤓</button>
+      <button class="sheet-btn sheet-delete-col" title="Delete column">⤒</button>
+      <span class="sheet-divider"></span>
+      <button class="sheet-btn sheet-fancytext-btn" title="Insert FancyText">✨</button>
+      <button class="sheet-btn sheet-clipart-btn" title="Insert Clipart">🖼</button>
+      <span class="sheet-spacer"></span>
+      <button class="sheet-btn sheet-export-btn" title="Export CSV">⤓CSV</button>
+    </div>
+    <div class="sheet-formula-bar">
+      <span class="sheet-formula-label">fx</span>
+      <input class="sheet-formula-input" type="text" placeholder="" />
+    </div>
+    <div class="sheet-grid-wrap">
+      <div class="sheet-grid-scroller">
+        <table class="sheet-grid"><thead></thead><tbody></tbody></table>
+        <div class="sheet-overlay"></div>
+      </div>
+    </div>
+    <div class="sheet-status">
+      <span class="sheet-stat-summary"></span>
+      <span class="sheet-stat-path"></span>
+    </div>
+  </div>
+</template>

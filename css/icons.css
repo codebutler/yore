@@ -164,6 +164,7 @@
 .px-target        { --icon: url(../img/icons/pixelarticons/target.svg); }
 .px-alien         { --icon: url(../img/icons/grid/alien.svg); }
 .px-asteroid      { --icon: url(../img/icons/grid/asteroid.svg); }
+.px-gun           { --icon: url(../img/icons/noun-project/gun.svg); }
 .px-cloud         { --icon: url(../img/icons/pixelarticons/cloud.svg); }
 .px-radio         { --icon: url(../img/icons/pixelarticons/radio.svg); }
 .px-keyboard-music { --icon: url(../img/icons/pixelarticons/keyboard-music.svg); }

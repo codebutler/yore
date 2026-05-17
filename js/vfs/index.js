@@ -714,7 +714,7 @@ async function ensureFolder(path) {
 // layout on next boot. Within a stable version, user changes survive.
 const SEED_VERSION = 17;
 const SEED_VERSION_KEY = 'cb.desktop-seed-version';
-const QUICKLAUNCH_SEED_VERSION = 5;
+const QUICKLAUNCH_SEED_VERSION = 6;
 const QUICKLAUNCH_SEED_VERSION_KEY = 'cb.quicklaunch-seed-version';
 const NOTES_SCRATCH_SEED_VERSION = 1;
 const NOTES_SCRATCH_SEED_VERSION_KEY = 'cb.notes-scratch-seed-version';
@@ -782,7 +782,7 @@ async function seedDefaultQuickLaunch() {
   const pins = [
     { name: 'Browser',    target: '/Apps/Internet/Browser.app',       icon: 'px-globe',      ordinal: 100 },
     { name: 'Notes',      target: '/Apps/Accessories/Notes.app',      icon: 'px-note',       ordinal: 200 },
-    { name: 'Calculator', target: '/Apps/Accessories/Calculator.app', icon: 'px-calculator', ordinal: 300 },
+    { name: 'Calc', target: '/Apps/Accessories/Calc.app', icon: 'px-calculator', ordinal: 300 },
   ];
   for (const p of pins) {
     await mkAlias('/Home/Quick Launch/' + p.name, p.target, { ordinal: p.ordinal, icon: p.icon });

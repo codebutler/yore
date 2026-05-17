@@ -70,8 +70,15 @@ export const APPS = {
     opens: ['music'],
     module: () => import('./apps/player/index.js'),
   },
+  cam: {
+    label: 'Cam',
+    kind: 'app',
+    category: 'multimedia',
+    icon: 'px-camera',
+    module: () => import('./apps/cam/index.js'),
+  },
   calculator: {
-    label: 'Calculator',
+    label: 'Calc',
     kind: 'app',
     category: 'accessory',
     icon: 'px-calculator',

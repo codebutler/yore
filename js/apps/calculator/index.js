@@ -23,7 +23,7 @@ const calc = {
 const MAX_DIGITS = 12;
 
 function calcWin() {
-  return document.querySelector('cb-window[title="Calculator"]');
+  return document.querySelector('cb-window[title="Calc"]');
 }
 
 export function isVisible() {
@@ -207,7 +207,7 @@ function onKey(e) {
 export async function initCalculator() {
   const win = await mountApp({
     app: 'calculator',
-    title: 'Calculator',
+    title: 'Calc',
     minimized: true,
     noResize: true,
     noMaximize: true,

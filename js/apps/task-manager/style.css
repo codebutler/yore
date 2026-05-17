@@ -1,0 +1,115 @@
+/* Task Manager — running-apps table with per-row Quit. Sticky header,
+   monospace UI, theme-aware colors. */
+
+@scope (cb-window[app="task-manager"]) {
+  .tm-body {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
+    font-family: 'VT323', monospace;
+    color: rgb(var(--c-fg) / 0.9);
+  }
+
+  .tm-scroll {
+    flex: 1 1 auto;
+    overflow: auto;
+    position: relative;
+    min-height: 0;
+  }
+
+  .tm-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 16px;
+  }
+
+  .tm-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    text-align: left;
+    font-weight: 600;
+    padding: 6px 10px;
+    background: rgb(var(--c-accent) / 0.12);
+    color: rgb(var(--c-fg) / 0.95);
+    border-bottom: 1px solid rgb(var(--c-accent) / 0.4);
+    user-select: none;
+  }
+
+  .tm-col-num {
+    width: 70px;
+    text-align: right !important;
+  }
+
+  .tm-col-action {
+    width: 80px;
+    text-align: right !important;
+  }
+
+  .tm-table tbody tr {
+    border-bottom: 1px solid rgb(var(--c-accent) / 0.12);
+  }
+  .tm-table tbody tr:nth-child(odd) {
+    background: rgb(var(--c-accent) / 0.04);
+  }
+  .tm-table tbody tr:hover {
+    background: rgb(var(--c-accent) / 0.1);
+  }
+
+  .tm-table tbody td {
+    padding: 4px 10px;
+    vertical-align: middle;
+  }
+
+  .tm-table tbody td.tm-cell-num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    color: rgb(var(--c-fg) / 0.75);
+  }
+
+  .tm-table tbody td.tm-cell-action {
+    text-align: right;
+  }
+
+  .tm-quit {
+    font-family: 'VT323', monospace;
+    font-size: 14px;
+    padding: 2px 10px;
+    border: 1px solid rgb(var(--c-accent) / 0.5);
+    background: rgb(var(--c-accent) / 0.08);
+    color: rgb(var(--c-fg) / 0.9);
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .tm-quit:hover {
+    background: rgb(var(--c-accent) / 0.22);
+  }
+  .tm-quit:active {
+    background: rgb(var(--c-accent) / 0.34);
+  }
+
+  .tm-empty {
+    display: none;
+    padding: 18px 12px;
+    text-align: center;
+    color: rgb(var(--c-fg) / 0.6);
+    font-size: 16px;
+  }
+
+  /* When tbody has no rows we hide the table and show the empty notice. */
+  .tm-body[data-empty="1"] .tm-table { display: none; }
+  .tm-body[data-empty="1"] .tm-empty { display: block; }
+
+  .tm-footer {
+    flex: 0 0 auto;
+    padding: 4px 10px;
+    border-top: 1px solid rgb(var(--c-accent) / 0.3);
+    background: rgb(var(--c-accent) / 0.06);
+    font-size: 14px;
+    color: rgb(var(--c-fg) / 0.75);
+    user-select: none;
+  }
+}

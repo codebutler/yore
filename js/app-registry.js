@@ -164,6 +164,13 @@ export const APPS = {
     //   }],
     module: () => import('./apps/cardfile/index.js'),
   },
+  'task-manager': {
+    label: 'Task Manager',
+    kind: 'app',
+    category: 'tool',
+    icon: 'px-toolcase',
+    module: () => import('./apps/task-manager/index.js'),
+  },
   'settings-screensaver': {
     label: 'Screen Saver',
     kind: 'app',
@@ -307,6 +314,29 @@ function appHasTrayIcon(id) {
     if (document.querySelector(`cb-tray-icon[data-id="${tid}"]`)) return true;
   }
   return false;
+}
+
+// Snapshot of every app whose module is currently loaded. Task Manager
+// uses this to render a row per running app. `windowCount` is a live
+// DOM query — reflects actual cb-window count, not the app's internal
+// idea of "open". Sorted by label for stable display.
+export function listLoadedApps() {
+  const out = [];
+  for (const id of loaded.keys()) {
+    const entry = APPS[id];
+    if (!entry) continue;
+    const windowCount = document.querySelectorAll(
+      `cb-window[app="${id}"]:not([data-closed])`
+    ).length;
+    out.push({
+      id,
+      label: entry.label,
+      windowCount,
+      hasTray: appHasTrayIcon(id),
+    });
+  }
+  out.sort((a, b) => a.label.localeCompare(b.label));
+  return out;
 }
 
 export function maybeQuit(id) {

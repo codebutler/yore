@@ -20,6 +20,7 @@ import { createGame, WORLD_H, WORLD_W } from './game.js';
 import { renderFrame, readTheme, renderRadar } from './render.js';
 import { attachInput } from './input.js';
 import { createAlerts } from './alerts.js';
+import * as sound from './sound.js';
 
 const TITLE = 'Chopper';
 
@@ -65,6 +66,7 @@ export function hide() {
 
 export function quit() {
   stopLoop();
+  sound.stopRotor();
   if (input) { input.teardown(); input = null; }
 }
 
@@ -99,7 +101,8 @@ async function init() {
   }
   cacheStatusEls();
   alertBarEl = win.querySelector('.chopper-alert-bar');
-  alerts = createAlerts(alertBarEl);
+  alerts = createAlerts(alertBarEl, { onPush: () => sound.pip() });
+  wireMuteButton();
   sizeCanvas();
   sizeRadar();
 
@@ -149,6 +152,24 @@ function sizeRadar() {
   const r = radarCanvas.getBoundingClientRect();
   radarCanvas.width  = Math.max(1, Math.round(r.width));
   radarCanvas.height = 28;
+}
+
+// Wire the toolbar mute button: glyph + click handler. The icon set
+// (pixelarticons) ships volume-2 (sound) and volume-x (muted) — we
+// swap the span class on each toggle. Per project convention we
+// never use a unicode glyph for UI; this stays an SVG icon font.
+function wireMuteButton() {
+  const btn = win.querySelector('.chopper-mute');
+  if (!btn) return;
+  const render = () => {
+    const cls = sound.isMuted() ? 'px-volume-x' : 'px-volume-2';
+    btn.innerHTML = `<span class="px-icon ${cls}"></span>`;
+  };
+  render();
+  btn.addEventListener('click', () => {
+    sound.setMuted(!sound.isMuted());
+    render();
+  });
 }
 
 // Stash statusbar element refs once. The template never re-renders these
@@ -216,6 +237,24 @@ function startLoop() {
       game.state.alerts.length = 0;
     }
     alerts.tick(now);
+    // Rotor sound tracks the player chopper's life + speed; stops on
+    // death and on quit().
+    const myHeli = game.state.helicopters.find(h => h.side === 'player');
+    if (myHeli?.alive) {
+      sound.startRotor();
+      sound.setRotorIntensity(Math.min(1, Math.hypot(myHeli.vx, myHeli.vy) * 4));
+    } else {
+      sound.stopRotor();
+    }
+    // Drain one-shot sfx events from the sim. Guard each lookup so a
+    // typo in game.js doesn't throw inside the RAF loop.
+    if (game.state.sfx && game.state.sfx.length) {
+      for (const k of game.state.sfx) {
+        const fn = sound[k];
+        if (typeof fn === 'function') fn();
+      }
+      game.state.sfx.length = 0;
+    }
     // Game-over overlay: only mutate DOM / attach a listener on the
     // transition into the gameover state (not every frame).
     if (game.state.over && overlayEl && !overlayEl.classList.contains('is-visible')) {

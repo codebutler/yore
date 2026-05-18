@@ -149,7 +149,16 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
       enemy:  STARTING_FUNDS[difficulty] ?? 32,
     },
     alerts: [],
+    // One-shot sound effect queue. Drained by the host each frame —
+    // each entry is the name of a function on the sound module
+    // (e.g. 'gun', 'bomb', 'explosion').
+    sfx: [],
   };
+
+  // Push a one-shot sound name into the per-frame queue. Helper exists
+  // so the call sites read tersely; the queue is plain state because
+  // the simulation is host-agnostic (no DOM / Web Audio imports here).
+  function pushSound(kind) { state.sfx.push(kind); }
 
   function tick(dtMs) {
     if (state.over) return;
@@ -288,6 +297,7 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
         });
         h.ammo.gun--;
         h._gunCooldown = GUN_INTERVAL_MS;
+        if (h.side === 'player') pushSound('gun');
       }
     }
   }
@@ -474,6 +484,7 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
         // engineer flip == "Bunker captured"; an enemy engineer flip ==
         // "Bunker lost" (it just became hostile to us).
         state.alerts.push(u.side === 'player' ? 'Bunker captured' : 'Bunker lost');
+        if (u.side === 'player') pushSound('engineerClaim');
       }
     }
   }
@@ -540,6 +551,7 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
         });
         h.ammo.bomb--;
         h._bombCooldown = BOMB_DROP_COOLDOWN_MS;
+        if (h.side === 'player') pushSound('bomb');
       }
     }
   }
@@ -597,6 +609,7 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
       if (base.side === fromSide) continue;
       if (Math.abs(base.x - x) < BASE_WIDTH / 2 + 20 && y > GROUND_LINE - 80) {
         base.hp = Math.max(0, base.hp - damage);
+        pushSound('baseHit');
       }
     }
   }
@@ -628,6 +641,8 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
       side, x: h.x, y: h.y, angle, target: best.ref, t: 0,
     });
     h.ammo.missile--;
+    pushSound('missileLock');
+    pushSound('missileFire');
   }
 
   function integrateMissiles(dtMs) {
@@ -666,6 +681,7 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
 
   function spawnExplosion(x, y, r) {
     state.explosions.push({ x, y, r, t: 0 });
+    pushSound('explosion');
   }
 
   function integrateExplosions(dtMs) {

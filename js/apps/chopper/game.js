@@ -86,13 +86,9 @@ const REBUILD_DELAY_KILLED = 12000;
 // Explosion lifetime in ms (ring expands + particles fly outward, fading out).
 const EXPLOSION_TTL_MS = 280;
 
-// Ground-unit spawn cadence (stub; Task 22 replaces with the AI commander).
-const SPAWN_INTERVAL_MS = 4000;
-let _spawnCooldown = SPAWN_INTERVAL_MS;
-
 // Passive funds income: every FUND_INCOME_INTERVAL_MS each side gains +1.
-// Kept module-level (parallel to _spawnCooldown) so a fresh createGame()
-// inherits the running cooldown, which is fine for a single-session app.
+// Kept module-level so a fresh createGame() inherits the running
+// cooldown, which is fine for a single-session app.
 const FUND_INCOME_INTERVAL_MS = 4000;
 let _incomeCooldown = FUND_INCOME_INTERVAL_MS;
 
@@ -169,7 +165,6 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
     maybeFireGun(dtMs);
     maybeDropBomb(dtMs);
     integrateUnits(dtMs);
-    autoSpawn(dtMs);
     integrateBunkerCapture(dtMs);
     integrateBunkerOccupancy();
     integrateTurrets(dtMs);
@@ -453,19 +448,6 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
       vx: dir * (700 / 1000), vy: 0, travelled: 0,
       damage: weapon.damage,
     });
-  }
-
-  function autoSpawn(dtMs) {
-    _spawnCooldown -= dtMs;
-    if (_spawnCooldown > 0) return;
-    _spawnCooldown = SPAWN_INTERVAL_MS;
-    // Stub auto-spawn: alternate between sides + units. Task 22 makes the
-    // enemy spawn smart; player auto-spawn is the "free convoy" the spec
-    // describes (income gives the player time to also queue manually).
-    const bag = ['infantry', 'tank', 'infantry', 'engineer', 'missile-launcher'];
-    const kind = bag[(state.tick / 100 | 0) % bag.length];
-    spawnUnit('player', kind);
-    spawnUnit('enemy',  kind);
   }
 
   function integrateBunkerCapture(dtMs) {

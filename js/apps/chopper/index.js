@@ -17,6 +17,7 @@ import { mountApp } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { loadTemplate } from '../../template-loader.js';
 import { createGame, WORLD_H, WORLD_W } from './game.js';
+import { createAI } from './ai.js';
 import { renderFrame, readTheme, renderRadar } from './render.js';
 import { attachInput } from './input.js';
 import { createAlerts } from './alerts.js';
@@ -29,6 +30,7 @@ let mountPromise = null;
 let canvas = null;
 let ctx = null;
 let game = null;
+let ai = null;
 let rafId = null;
 let lastT = 0;
 let camera = { x: 0, y: 0, w: 640, h: WORLD_H };
@@ -111,6 +113,7 @@ async function init() {
   ro.observe(radarCanvas);
 
   game = createGame({ difficulty: 'armor-alley' });
+  ai   = createAI(game, 'armor-alley');
   theme = readTheme(win);
 
   // Initial camera; sizeCanvas() above has already set camera.w/h, but
@@ -225,6 +228,9 @@ function startLoop() {
         bombing: input.state.bombing,
       });
     }
+    // AI runs BEFORE game.tick so its inputs (enemy heli aim/fire,
+    // queued orders) land before the integrator reads them this frame.
+    ai.tick(dt);
     game.tick(dt);
     updateCamera();
     renderFrame(ctx, game, camera, theme);
@@ -301,4 +307,5 @@ function showGameOverOverlay(won) {
 function restart() {
   overlayEl.classList.remove('is-visible');
   game = createGame({ difficulty: 'armor-alley' });
+  ai   = createAI(game, 'armor-alley');
 }

@@ -98,6 +98,7 @@ async function init() {
   input = attachInput(win, canvas, {
     getCamera: () => camera,
     getCanvasSize: () => ({ cw: canvas.width, ch: canvas.height }),
+    onMissileLaunch: () => game.launchSmartMissile('player'),
   });
 
   startLoop();

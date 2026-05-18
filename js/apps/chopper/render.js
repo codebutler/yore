@@ -47,6 +47,7 @@ export function renderFrame(ctx, game, camera, theme) {
   drawHelicopters(ctx, game.state.helicopters, theme, game.state.tMs);
   drawBullets(ctx, game.state.bullets, theme);
   drawBombs(ctx, game.state.bombs, theme);
+  drawMissiles(ctx, game.state.missiles, theme);
   drawExplosions(ctx, game.state.explosions, theme);
 
   ctx.restore();
@@ -63,6 +64,20 @@ function drawBombs(ctx, bombs, theme) {
   for (const b of bombs) {
     ctx.fillStyle = theme.fgFull;
     ctx.fillRect(b.x - 2, b.y - 4, 4, 8);
+  }
+}
+
+function drawMissiles(ctx, missiles, theme) {
+  for (const m of missiles) {
+    ctx.save();
+    ctx.translate(m.x, m.y);
+    ctx.rotate(m.angle);
+    ctx.fillStyle = m.side === 'player' ? theme.fgFull : theme.accentFull;
+    ctx.fillRect(-5, -2, 10, 4);
+    // Tail
+    ctx.fillStyle = `rgb(${m.side === 'player' ? theme.fg : theme.accent} / 0.4)`;
+    ctx.fillRect(-10, -1, 5, 2);
+    ctx.restore();
   }
 }
 

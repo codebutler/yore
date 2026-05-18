@@ -43,6 +43,13 @@ export const TURRET_HP_MAX = 20;
 const TURRET_RANGE = 220;
 const TURRET_COOLDOWN_MS = 350;
 
+// Smart-missile tuning.
+// MISSILE_SPEED in px/ms; MISSILE_TURN in rad/ms.
+const MISSILE_SPEED      = 320 / 1000;
+const MISSILE_TURN       = 0.005;
+const MISSILE_LOCK_RANGE = 1200;
+const MISSILE_LIFETIME   = 4000;
+
 // Helicopter flight tuning.
 // MAX_HELI_V* are in px / ms (so 240/1000 == 240 px/s).
 // HELI_ACCEL is in px / ms² (so 600/1e6 == 600 px/s²).
@@ -117,6 +124,7 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
     integrateTurrets(dtMs);
     integrateBullets(dtMs);
     integrateBombs(dtMs);
+    integrateMissiles(dtMs);
     integrateExplosions(dtMs);
     // Win/lose detection — once a base hits 0 HP, the game is over.
     if (!state.over) {
@@ -468,6 +476,69 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
     }
   }
 
+  // Smart missile: M key. Fires from the active helicopter of `side`
+  // toward the nearest opposing helicopter or unit within
+  // MISSILE_LOCK_RANGE. No-op when out of ammo or with no lockable
+  // target (ammo is preserved for a viable shot).
+  function launchSmartMissile(side) {
+    const h = state.helicopters.find(x => x.side === side && x.alive);
+    if (!h || h.ammo.missile <= 0) return;
+    const enemies = [
+      ...state.helicopters
+        .filter(x => x.side !== side && x.alive)
+        .map(x => ({ x: x.x, y: x.y, ref: x, kind: 'heli' })),
+      ...state.units
+        .filter(u => u.side !== side)
+        .map(u => ({ x: u.x, y: GROUND_LINE - 8, ref: u, kind: 'unit' })),
+    ];
+    let best = null, bestD = MISSILE_LOCK_RANGE;
+    for (const e of enemies) {
+      const d = Math.hypot(e.x - h.x, e.y - h.y);
+      if (d < bestD) { best = e; bestD = d; }
+    }
+    if (!best) return;
+    const dx = best.x - h.x, dy = best.y - h.y;
+    const angle = Math.atan2(dy, dx);
+    state.missiles.push({
+      side, x: h.x, y: h.y, angle, target: best.ref, t: 0,
+    });
+    h.ammo.missile--;
+  }
+
+  function integrateMissiles(dtMs) {
+    const survivors = [];
+    for (const m of state.missiles) {
+      m.t += dtMs;
+      const target = m.target;
+      const tx = target.x;
+      const ty = target.y != null ? target.y : (GROUND_LINE - 8);
+      // Steer toward target, clamped to MISSILE_TURN rad/ms.
+      const desired = Math.atan2(ty - m.y, tx - m.x);
+      let diff = desired - m.angle;
+      while (diff >  Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      const turn = Math.max(-MISSILE_TURN * dtMs, Math.min(MISSILE_TURN * dtMs, diff));
+      m.angle += turn;
+      m.x += Math.cos(m.angle) * MISSILE_SPEED * dtMs;
+      m.y += Math.sin(m.angle) * MISSILE_SPEED * dtMs;
+      // Hit? (Skip the hit test if target is already dead.)
+      const dead = !target || target.hp <= 0 || target.alive === false;
+      const hit = !dead && Math.hypot(tx - m.x, ty - m.y) < 14;
+      if (hit) {
+        spawnExplosion(m.x, m.y, 26);
+        applyExplosionDamage(m.x, m.y, m.side, 20, 26);
+        continue;
+      }
+      if (dead || m.t > MISSILE_LIFETIME || m.x < 0 || m.x > WORLD_W || m.y < 0 || m.y > GROUND_LINE) {
+        spawnExplosion(m.x, m.y, 18);
+        continue;
+      }
+      survivors.push(m);
+    }
+    state.missiles = survivors;
+    cullDead();
+  }
+
   function spawnExplosion(x, y, r) {
     state.explosions.push({ x, y, r, t: 0 });
   }
@@ -477,5 +548,5 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
     state.explosions = state.explosions.filter(e => e.t < EXPLOSION_TTL_MS);
   }
 
-  return { state, tick, input };
+  return { state, tick, input, launchSmartMissile };
 }

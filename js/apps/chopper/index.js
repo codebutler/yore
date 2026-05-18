@@ -35,6 +35,13 @@ let input = null;
 let radarCanvas = null;
 let radarCtx = null;
 let overlayEl = null;
+// Statusbar element refs — cached once after the template mounts so we
+// don't querySelector on every frame.
+let hpBarFill = null;
+let fuelBarFill = null;
+let ammoEl = null;
+let baseHpEl = null;
+let fundsEl = null;
 
 function findWin() { return document.querySelector(`cb-window[title="${TITLE}"]`); }
 
@@ -79,6 +86,7 @@ async function init() {
   radarCanvas = win.querySelector('.chopper-radar-canvas');
   radarCtx    = radarCanvas.getContext('2d');
   overlayEl   = win.querySelector('.chopper-overlay');
+  cacheStatusEls();
   sizeCanvas();
   sizeRadar();
 
@@ -122,6 +130,30 @@ function sizeRadar() {
   radarCanvas.height = 28;
 }
 
+// Stash statusbar element refs once. The template never re-renders these
+// across hide/show, so a single cache lives for the window's lifetime.
+function cacheStatusEls() {
+  hpBarFill   = win.querySelector('.chopper-bar-fill[data-bar="hp"]');
+  fuelBarFill = win.querySelector('.chopper-bar-fill[data-bar="fuel"]');
+  ammoEl      = win.querySelector('.chopper-stat-val[data-stat="ammo"]');
+  baseHpEl    = win.querySelector('.chopper-stat-val[data-stat="base-hp"]');
+  fundsEl     = win.querySelector('.chopper-funds-val');
+}
+
+// Push current game state into the statusbar each frame. Bails out
+// silently if the player heli has been deleted (multiplayer edge case
+// before Task 27 wiring lands) — bars hold their last value.
+function updateStatusbar() {
+  const h = game.state.helicopters.find(x => x.side === 'player');
+  if (!h) return;
+  hpBarFill.style.width   = (Math.max(0, h.hp / 25) * 100) + '%';
+  fuelBarFill.style.width = (Math.max(0, h.fuel) * 100) + '%';
+  ammoEl.textContent = `${Math.floor(h.ammo.gun)} / ${Math.floor(h.ammo.bomb)} / ${Math.floor(h.ammo.missile)}`;
+  const myBase = game.state.bases.find(b => b.side === 'player');
+  baseHpEl.textContent = String(Math.max(0, Math.floor(myBase?.hp ?? 0)));
+  fundsEl.textContent  = String(game.state.funds.player);
+}
+
 function startLoop() {
   if (rafId !== null) return;
   lastT = performance.now();
@@ -143,6 +175,7 @@ function startLoop() {
     updateCamera();
     renderFrame(ctx, game, camera, theme);
     renderRadar(radarCtx, game, camera, theme);
+    updateStatusbar();
     // Game-over overlay: only mutate DOM / attach a listener on the
     // transition into the gameover state (not every frame).
     if (game.state.over && overlayEl && !overlayEl.classList.contains('is-visible')) {

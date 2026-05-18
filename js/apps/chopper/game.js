@@ -68,6 +68,14 @@ const BULLET_RANGE    = 320;
 const BOMB_GRAVITY         = 600 / 1_000_000;
 const BOMB_DROP_COOLDOWN_MS = 220;
 
+// Fuel + refuel tuning.
+// Fuel is normalized 0..1; FUEL_DURATION_MS is how long a full tank
+// lasts when airborne. Landing pad refuels + rearms + repairs over
+// REFUEL_TIME_MS.
+const FUEL_DURATION_MS = 60_000;
+const REFUEL_TIME_MS   = 4000;
+const FUEL_MAX         = 1;
+
 // Explosion lifetime in ms (ring expands + particles fly outward, fading out).
 const EXPLOSION_TTL_MS = 280;
 
@@ -115,6 +123,7 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
     state.tick++;
     state.tMs += dtMs;
     integrateHelicopters(dtMs);
+    integrateFuel(dtMs);
     maybeFireGun(dtMs);
     maybeDropBomb(dtMs);
     integrateUnits(dtMs);
@@ -171,6 +180,40 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
       if (h.vx > 0.005) h.facing = 1;
       else if (h.vx < -0.005) h.facing = -1;
     }
+  }
+
+  // Fuel + landing-pad refuel/rearm/repair. Airborne helicopters drain
+  // fuel over FUEL_DURATION_MS; a chopper hovering low + slow over its
+  // own base's landing pad regains fuel, ammo, and HP over REFUEL_TIME_MS.
+  // Empty tank == crash (hp set to 0; cullDead handles the explosion).
+  function integrateFuel(dtMs) {
+    for (const h of state.helicopters) {
+      if (!h.alive) continue;
+      const base = state.bases.find(b => b.side === h.side);
+      const landed = isLandedOnPad(h, base);
+      if (landed) {
+        h.fuel = Math.min(FUEL_MAX, h.fuel + dtMs / REFUEL_TIME_MS);
+        h.ammo.gun     = Math.min(64, h.ammo.gun     + dtMs / REFUEL_TIME_MS * 64);
+        h.ammo.bomb    = Math.min(4,  h.ammo.bomb    + dtMs / REFUEL_TIME_MS * 4);
+        h.ammo.missile = Math.min(2,  h.ammo.missile + dtMs / REFUEL_TIME_MS * 2);
+        h.hp = Math.min(25, h.hp + dtMs / REFUEL_TIME_MS * 25);
+      } else {
+        h.fuel = Math.max(0, h.fuel - dtMs / FUEL_DURATION_MS);
+      }
+      if (h.fuel <= 0 && h.alive) {
+        h.hp = 0;  // out of fuel = crash
+      }
+    }
+  }
+
+  // Landed-on-pad check used by integrateFuel. Hovers within the pad
+  // window at the pad-top y position, moving slowly vertically.
+  function isLandedOnPad(h, base) {
+    if (!base) return false;
+    const padY = GROUND_LINE - 60 - 4;
+    const onPad = Math.abs(h.x - base.x) < LANDING_PAD_WIDTH / 2
+      && h.y >= padY - 8 && h.y <= padY + 6;
+    return onPad && Math.abs(h.vy) < 0.05;
   }
 
   function maybeFireGun(dtMs) {

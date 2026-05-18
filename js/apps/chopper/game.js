@@ -54,6 +54,9 @@ const BULLET_RANGE    = 320;
 const BOMB_GRAVITY         = 600 / 1_000_000;
 const BOMB_DROP_COOLDOWN_MS = 220;
 
+// Explosion lifetime in ms (ring expands + particles fly outward, fading out).
+const EXPLOSION_TTL_MS = 280;
+
 export function createGame({ difficulty = 'armor-alley' } = {}) {
   const state = {
     tick: 0,
@@ -95,6 +98,7 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
     maybeDropBomb(dtMs);
     integrateBullets(dtMs);
     integrateBombs(dtMs);
+    integrateExplosions(dtMs);
   }
 
   // Merge a partial input (e.g. { aimX, aimY, firing }) into the
@@ -182,13 +186,27 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
   }
 
   function integrateBombs(dtMs) {
+    const survivors = [];
     for (const b of state.bombs) {
       b.vy += BOMB_GRAVITY * dtMs;
       b.x += b.vx * dtMs;
       b.y += b.vy * dtMs;
+      if (b.y >= GROUND_LINE) {
+        spawnExplosion(b.x, GROUND_LINE - 2, 20);
+      } else {
+        survivors.push(b);
+      }
     }
-    // Cull on ground impact (Task 9 turns this into an explosion).
-    state.bombs = state.bombs.filter(b => b.y < GROUND_LINE);
+    state.bombs = survivors;
+  }
+
+  function spawnExplosion(x, y, r) {
+    state.explosions.push({ x, y, r, t: 0 });
+  }
+
+  function integrateExplosions(dtMs) {
+    for (const e of state.explosions) e.t += dtMs;
+    state.explosions = state.explosions.filter(e => e.t < EXPLOSION_TTL_MS);
   }
 
   return { state, tick, input };

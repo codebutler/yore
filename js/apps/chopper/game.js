@@ -49,6 +49,11 @@ const GUN_INTERVAL_MS = 80;
 const BULLET_SPEED    = 600 / 1000;
 const BULLET_RANGE    = 320;
 
+// Bomb tuning.
+// BOMB_GRAVITY is in px / ms² (so 600/1e6 == 600 px/s²).
+const BOMB_GRAVITY         = 600 / 1_000_000;
+const BOMB_DROP_COOLDOWN_MS = 220;
+
 export function createGame({ difficulty = 'armor-alley' } = {}) {
   const state = {
     tick: 0,
@@ -87,7 +92,9 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
     state.tMs += dtMs;
     integrateHelicopters(dtMs);
     maybeFireGun(dtMs);
+    maybeDropBomb(dtMs);
     integrateBullets(dtMs);
+    integrateBombs(dtMs);
   }
 
   // Merge a partial input (e.g. { aimX, aimY, firing }) into the
@@ -156,6 +163,32 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
       b.travelled < BULLET_RANGE
       && b.x >= 0 && b.x <= WORLD_W
       && b.y >= 0 && b.y <= GROUND_LINE);
+  }
+
+  function maybeDropBomb(dtMs) {
+    for (const h of state.helicopters) {
+      if (!h.alive) continue;
+      const inp = h._input;
+      h._bombCooldown = Math.max(0, (h._bombCooldown || 0) - dtMs);
+      if (inp?.bombing && h._bombCooldown === 0 && h.ammo.bomb > 0) {
+        state.bombs.push({
+          side: h.side, x: h.x, y: h.y + 8,
+          vx: h.vx * 0.5, vy: 0,
+        });
+        h.ammo.bomb--;
+        h._bombCooldown = BOMB_DROP_COOLDOWN_MS;
+      }
+    }
+  }
+
+  function integrateBombs(dtMs) {
+    for (const b of state.bombs) {
+      b.vy += BOMB_GRAVITY * dtMs;
+      b.x += b.vx * dtMs;
+      b.y += b.vy * dtMs;
+    }
+    // Cull on ground impact (Task 9 turns this into an explosion).
+    state.bombs = state.bombs.filter(b => b.y < GROUND_LINE);
   }
 
   return { state, tick, input };

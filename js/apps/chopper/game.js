@@ -101,6 +101,66 @@ const STARTING_FUNDS = {
 // Engineer bunker-capture timer.
 const CAPTURE_TIME_MS = 8000;
 
+// ── Multiplayer snapshot ─────────────────────────────────────────────────
+//
+// serialize(state) → minimal POJO the host broadcasts at 20 Hz. We quantize
+// positions and HP to integers, keep velocities at 2 decimals, and strip
+// every underscore-prefixed private field (cooldowns, _input, _heliRef,
+// _target, etc.) so the snapshot stays small and free of circular refs.
+//
+// hydrate(snap) reshapes the snapshot into a state-shaped object the
+// renderer can read. The only thing the renderer needs that gets dropped
+// in serialize is turret._target (used to rotate the barrel) — we rebuild
+// a stub from t._targetX / t._targetY.
+
+export function serialize(state) {
+  const stripUnit = (u) => ({ side: u.side, kind: u.kind, x: u.x | 0, hp: u.hp | 0 });
+  const stripHeli = (h) => ({
+    side: h.side, x: h.x | 0, y: h.y | 0,
+    vx: +h.vx.toFixed(2), vy: +h.vy.toFixed(2),
+    facing: h.facing, hp: h.hp | 0, alive: h.alive,
+    fuel: +h.fuel.toFixed(2),
+    ammo: { gun: h.ammo.gun | 0, bomb: h.ammo.bomb | 0, missile: h.ammo.missile | 0 },
+  });
+  return {
+    tick: state.tick, tMs: state.tMs | 0, over: state.over,
+    difficulty: state.difficulty, funds: { ...state.funds },
+    bases: state.bases.map(b => ({ side: b.side, x: b.x, hp: b.hp | 0 })),
+    bunkers: state.bunkers.map(b => ({
+      x: b.x, hp: b.hp | 0, owner: b.owner,
+      capacity: b.capacity, occupants: b.occupants, super: !!b.super,
+    })),
+    turrets: state.turrets.map(t => ({
+      x: t.x, hp: t.hp | 0, alive: t.alive,
+      _targetX: t._target ? t._target.x | 0 : null,
+      _targetY: t._target ? t._target.y | 0 : null,
+    })),
+    units: state.units.map(stripUnit),
+    helicopters: state.helicopters.map(stripHeli),
+    bullets: state.bullets.map(b => ({ side: b.side, x: b.x | 0, y: b.y | 0 })),
+    bombs:   state.bombs.map(b => ({ x: b.x | 0, y: b.y | 0 })),
+    missiles: state.missiles.map(m => ({
+      side: m.side, x: m.x | 0, y: m.y | 0, angle: +m.angle.toFixed(2),
+    })),
+    parachutes: (state.parachutes || []).map(p => ({
+      side: p.side, x: p.x | 0, y: p.y | 0, alive: p.alive,
+    })),
+    explosions: state.explosions.map(e => ({ x: e.x | 0, y: e.y | 0, r: e.r, t: e.t | 0 })),
+    alerts: state.alerts.slice(),
+    sfx: state.sfx.slice(),
+  };
+}
+
+export function hydrate(snapshot) {
+  // Rebuild stub _target objects on turrets so render.js's barrel-rotation
+  // code can read t._target.{x,y} on the joiner side. (No _target = barrel
+  // points straight up by default.)
+  for (const t of snapshot.turrets) {
+    if (t._targetX != null) t._target = { x: t._targetX, y: t._targetY };
+  }
+  return snapshot;
+}
+
 // Enemy-spawn alert strings — pushed into state.alerts when an enemy
 // ground unit of the matching kind appears. Player-side spawns stay
 // silent (the order panel is the player's UI feedback).
@@ -755,5 +815,17 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
     return true;
   }
 
-  return { state, tick, input, launchSmartMissile, queueOrder };
+  // Multiplayer snapshot bridge. Host calls serialize() each broadcast
+  // tick; joiner calls applySnapshot() on every received state packet.
+  // applySnapshot keeps the same `state` object reference (assigns into
+  // it) so the renderer's `game.state.*` reads stay live.
+  function applySnapshot(snap) {
+    Object.assign(state, hydrate(snap));
+  }
+
+  return {
+    state, tick, input, launchSmartMissile, queueOrder,
+    serialize: () => serialize(state),
+    applySnapshot,
+  };
 }

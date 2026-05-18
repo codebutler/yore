@@ -39,7 +39,11 @@ export function readTheme(win) {
   };
 }
 
-export function renderFrame(ctx, game, camera, theme) {
+// `viewSide` is the side this peer identifies as. In single-player the
+// player is always 'player'. In a Net Battle the joiner's helicopter is
+// the host's 'enemy' — passing viewSide='enemy' flips the color mapping
+// so the joiner sees themselves as --c-fg on the left of the radar.
+export function renderFrame(ctx, game, camera, theme, viewSide = 'player') {
   const { canvas } = ctx;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
@@ -63,23 +67,32 @@ export function renderFrame(ctx, game, camera, theme) {
   ctx.translate(-camera.x, 0);
 
   drawGround(ctx, theme);
-  drawBunkers(ctx, game.state.bunkers, theme);
-  drawBases(ctx, game.state.bases, theme);
+  drawBunkers(ctx, game.state.bunkers, theme, viewSide);
+  drawBases(ctx, game.state.bases, theme, viewSide);
   drawTurrets(ctx, game.state.turrets, theme);
-  drawUnits(ctx, game.state.units, theme);
-  drawHelicopters(ctx, game.state.helicopters, theme, game.state.tMs);
-  drawParachutes(ctx, game.state.parachutes, theme);
-  drawBullets(ctx, game.state.bullets, theme);
+  drawUnits(ctx, game.state.units, theme, viewSide);
+  drawHelicopters(ctx, game.state.helicopters, theme, game.state.tMs, viewSide);
+  drawParachutes(ctx, game.state.parachutes, theme, viewSide);
+  drawBullets(ctx, game.state.bullets, theme, viewSide);
   drawBombs(ctx, game.state.bombs, theme);
-  drawMissiles(ctx, game.state.missiles, theme);
+  drawMissiles(ctx, game.state.missiles, theme, viewSide);
   drawExplosions(ctx, game.state.explosions, theme);
 
   ctx.restore();
 }
 
-function drawBullets(ctx, bullets, theme) {
+// Should this unit render in the local peer's "own" color? When viewSide
+// is 'enemy' (a joiner peering at host-owned state), the 'enemy' side IS
+// the local peer; otherwise 'player' is local. The result drives every
+// fg-vs-accent color decision in this module.
+function isMyColor(unitSide, viewSide) {
+  if (viewSide === 'enemy') return unitSide === 'enemy';
+  return unitSide === 'player';
+}
+
+function drawBullets(ctx, bullets, theme, viewSide) {
   for (const b of bullets) {
-    ctx.fillStyle = b.side === 'player' ? theme.fgFull : theme.accentFull;
+    ctx.fillStyle = isMyColor(b.side, viewSide) ? theme.fgFull : theme.accentFull;
     ctx.fillRect(b.x - 2, b.y - 1, 4, 2);
   }
 }
@@ -91,15 +104,16 @@ function drawBombs(ctx, bombs, theme) {
   }
 }
 
-function drawMissiles(ctx, missiles, theme) {
+function drawMissiles(ctx, missiles, theme, viewSide) {
   for (const m of missiles) {
     ctx.save();
     ctx.translate(m.x, m.y);
     ctx.rotate(m.angle);
-    ctx.fillStyle = m.side === 'player' ? theme.fgFull : theme.accentFull;
+    const mine = isMyColor(m.side, viewSide);
+    ctx.fillStyle = mine ? theme.fgFull : theme.accentFull;
     ctx.fillRect(-5, -2, 10, 4);
     // Tail
-    ctx.fillStyle = `rgb(${m.side === 'player' ? theme.fg : theme.accent} / 0.4)`;
+    ctx.fillStyle = `rgb(${mine ? theme.fg : theme.accent} / 0.4)`;
     ctx.fillRect(-10, -1, 5, 2);
     ctx.restore();
   }
@@ -125,15 +139,16 @@ function drawExplosions(ctx, explosions, theme) {
   }
 }
 
-function drawHelicopters(ctx, helis, theme, tMs) {
+function drawHelicopters(ctx, helis, theme, tMs, viewSide) {
   for (const h of helis) {
     if (!h.alive) continue;
     const sprite = h.facing >= 0 ? HELICOPTER_RIGHT : HELICOPTER_LEFT;
-    const color  = h.side === 'player' ? theme.fgFull : theme.accentFull;
+    const mine   = isMyColor(h.side, viewSide);
+    const color  = mine ? theme.fgFull : theme.accentFull;
     drawSprite(ctx, sprite, h.x - sprite.w / 2, h.y - sprite.h / 2, color);
     // Rotor disc oscillates 10 → 18 px wide for a propeller blur.
     const wobble = 14 + 4 * Math.sin(tMs / 30);
-    drawRotor(ctx, h.x, h.y - 9, wobble, 1.5, `rgb(${h.side === 'player' ? theme.fg : theme.accent} / 0.55)`);
+    drawRotor(ctx, h.x, h.y - 9, wobble, 1.5, `rgb(${mine ? theme.fg : theme.accent} / 0.55)`);
     // HP bar — only shown when damaged.
     if (h.hp < 25) drawHpBar(ctx, h.x, h.y - 18, 28, h.hp / 25, theme);
   }
@@ -141,9 +156,9 @@ function drawHelicopters(ctx, helis, theme, tMs) {
 
 // Parachuting pilots — tinted by side, anchored so (p.x, p.y) is the
 // canopy's top-center / pilot's foot point.
-function drawParachutes(ctx, parachutes, theme) {
+function drawParachutes(ctx, parachutes, theme, viewSide) {
   for (const p of parachutes || []) {
-    const color = p.side === 'player' ? theme.fgFull : theme.accentFull;
+    const color = isMyColor(p.side, viewSide) ? theme.fgFull : theme.accentFull;
     drawSprite(ctx, PARACHUTE, p.x - 8, p.y - 14, color);
   }
 }
@@ -169,16 +184,15 @@ function drawGround(ctx, theme) {
   ctx.stroke();
 }
 
-function drawBunkers(ctx, bunkers, theme) {
+function drawBunkers(ctx, bunkers, theme, viewSide) {
   for (const b of bunkers) {
     const w = b.super ? 80 : 40;
     const h = b.super ? 36 : 22;
     const x = b.x - w / 2;
     const y = GROUND_LINE - h;
     ctx.fillStyle =
-      b.owner === 'player' ? theme.fgFull :
-      b.owner === 'enemy'  ? theme.accentFull :
-      theme.fgDim;
+      b.owner === 'neutral' ? theme.fgDim :
+      isMyColor(b.owner, viewSide) ? theme.fgFull : theme.accentFull;
     ctx.fillRect(x, y, w, h);
     // Slit window
     ctx.fillStyle = `rgb(0 0 0 / 0.5)`;
@@ -189,11 +203,11 @@ function drawBunkers(ctx, bunkers, theme) {
   }
 }
 
-function drawBases(ctx, bases, theme) {
+function drawBases(ctx, bases, theme, viewSide) {
   for (const base of bases) {
     const x = base.x - BASE_WIDTH / 2;
     const y = GROUND_LINE - 60;
-    ctx.fillStyle = base.side === 'player' ? theme.fgFull : theme.accentFull;
+    ctx.fillStyle = isMyColor(base.side, viewSide) ? theme.fgFull : theme.accentFull;
     ctx.fillRect(x, y, BASE_WIDTH, 60);
     // Landing pad (top, flat 60-px segment in the center)
     ctx.fillStyle = theme.fgDim;
@@ -233,10 +247,10 @@ function drawTurrets(ctx, turrets, theme) {
   }
 }
 
-function drawUnits(ctx, units, theme) {
+function drawUnits(ctx, units, theme, viewSide) {
   for (const u of units) {
     const def = UNITS[u.kind];
-    const color = u.side === 'player' ? theme.fgFull : theme.accentFull;
+    const color = isMyColor(u.side, viewSide) ? theme.fgFull : theme.accentFull;
     const y = GROUND_LINE - def.height;
     switch (u.kind) {
       case 'infantry':
@@ -259,6 +273,10 @@ function drawUnits(ctx, units, theme) {
         ctx.fillRect(u.x - 12, y + 6, 24, 6);   // treads
         ctx.fillRect(u.x - 8, y + 2, 16, 6);    // body
         ctx.fillRect(u.x - 2, y - 2, 4, 6);     // turret
+        // Tank barrel points in the side's marching direction, which is
+        // a sim-side fact (player marches +x, enemy marches -x). This is
+        // independent of viewSide — the joiner's tanks still march left
+        // in world space.
         ctx.fillRect(u.x + (u.side === 'player' ? 2 : -10), y, 8, 2); // barrel
         break;
       case 'missile-launcher':
@@ -274,7 +292,7 @@ function drawUnits(ctx, units, theme) {
 // Mini-radar: a top strip that maps the whole WORLD_W into the radar
 // canvas width. Shows bases, bunkers, units, helicopter blips, and the
 // current camera viewport rectangle.
-export function renderRadar(ctx, game, camera, theme) {
+export function renderRadar(ctx, game, camera, theme, viewSide = 'player') {
   const { width: W, height: H } = ctx.canvas;
   ctx.clearRect(0, 0, W, H);
   // Ground line (full width)
@@ -285,28 +303,27 @@ export function renderRadar(ctx, game, camera, theme) {
     const x = (b.x / WORLD_W) * W;
     const w = b.super ? 4 : 2;
     ctx.fillStyle =
-      b.owner === 'player' ? theme.fgFull :
-      b.owner === 'enemy'  ? theme.accentFull :
-      theme.fgDim;
+      b.owner === 'neutral' ? theme.fgDim :
+      isMyColor(b.owner, viewSide) ? theme.fgFull : theme.accentFull;
     ctx.fillRect(x - w / 2, H - 12, w, 8);
   }
   // Bases
   for (const base of game.state.bases) {
     const x = (base.x / WORLD_W) * W;
-    ctx.fillStyle = base.side === 'player' ? theme.fgFull : theme.accentFull;
+    ctx.fillStyle = isMyColor(base.side, viewSide) ? theme.fgFull : theme.accentFull;
     ctx.fillRect(x - 4, H - 14, 8, 12);
   }
   // Units (Task 10 will populate game.state.units; harmless when empty)
   for (const u of game.state.units) {
     const x = (u.x / WORLD_W) * W;
-    ctx.fillStyle = u.side === 'player' ? theme.fgFull : theme.accentFull;
+    ctx.fillStyle = isMyColor(u.side, viewSide) ? theme.fgFull : theme.accentFull;
     ctx.fillRect(x - 1, H - 8, 2, 2);
   }
   // Helicopter blips
   for (const h of game.state.helicopters) {
     if (!h.alive) continue;
     const x = (h.x / WORLD_W) * W;
-    ctx.fillStyle = h.side === 'player' ? theme.fgFull : theme.accentFull;
+    ctx.fillStyle = isMyColor(h.side, viewSide) ? theme.fgFull : theme.accentFull;
     ctx.fillRect(x - 2, 2, 4, 4);
   }
   // Camera viewport rectangle

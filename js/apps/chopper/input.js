@@ -18,6 +18,7 @@ export function attachInput(win, canvas, {
   onPauseToggle,
   onMissileLaunch,
   onOrderToggle,
+  onOrderUnit,
   getCamera,
   getCanvasSize,
 } = {}) {
@@ -97,6 +98,17 @@ export function attachInput(win, canvas, {
       e.preventDefault();
       state.orderPanelOpen = !state.orderPanelOpen;
       onOrderToggle?.(state.orderPanelOpen);
+      return true;
+    }
+    // Order-panel hotkeys: 1–6 queue a unit (or fire a smart missile)
+    // only while the panel is open, so the digits don't collide with
+    // future weapon-cycle bindings.
+    if (state.orderPanelOpen && k >= '1' && k <= '6') {
+      const map = {
+        '1': 'infantry', '2': 'engineer', '3': 'missile-van',
+        '4': 'tank',     '5': 'missile-launcher', '6': 'smart-missile',
+      };
+      onOrderUnit?.(map[k]);
       return true;
     }
     if (k === 'p') {

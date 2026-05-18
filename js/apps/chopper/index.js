@@ -35,6 +35,7 @@ let input = null;
 let radarCanvas = null;
 let radarCtx = null;
 let overlayEl = null;
+let orderPanelEl = null;
 // Statusbar element refs — cached once after the template mounts so we
 // don't querySelector on every frame.
 let hpBarFill = null;
@@ -86,6 +87,13 @@ async function init() {
   radarCanvas = win.querySelector('.chopper-radar-canvas');
   radarCtx    = radarCanvas.getContext('2d');
   overlayEl   = win.querySelector('.chopper-overlay');
+  orderPanelEl = win.querySelector('.chopper-order-panel');
+  for (const btn of orderPanelEl.querySelectorAll('.chopper-order-row')) {
+    btn.addEventListener('click', () => {
+      game.queueOrder('player', btn.dataset.unit);
+      refreshOrderPanel();
+    });
+  }
   cacheStatusEls();
   sizeCanvas();
   sizeRadar();
@@ -107,6 +115,14 @@ async function init() {
     getCamera: () => camera,
     getCanvasSize: () => ({ cw: canvas.width, ch: canvas.height }),
     onMissileLaunch: () => game.launchSmartMissile('player'),
+    onOrderToggle: (open) => {
+      orderPanelEl.hidden = !open;
+      if (open) refreshOrderPanel();
+    },
+    onOrderUnit: (id) => {
+      game.queueOrder('player', id);
+      refreshOrderPanel();
+    },
   });
 
   startLoop();
@@ -152,6 +168,18 @@ function updateStatusbar() {
   const myBase = game.state.bases.find(b => b.side === 'player');
   baseHpEl.textContent = String(Math.max(0, Math.floor(myBase?.hp ?? 0)));
   fundsEl.textContent  = String(game.state.funds.player);
+  refreshOrderPanel();
+}
+
+// Disable order-panel buttons the player can't afford. Costs live in
+// the markup (.cost span) so this stays in sync with template.html
+// without re-importing UNITS here.
+function refreshOrderPanel() {
+  if (!orderPanelEl) return;
+  for (const btn of orderPanelEl.querySelectorAll('.chopper-order-row')) {
+    const cost = +btn.querySelector('.cost').textContent;
+    btn.disabled = game.state.funds.player < cost;
+  }
 }
 
 function startLoop() {

@@ -105,4 +105,51 @@
   .chopper-overlay.is-visible { display: flex; }
   .chopper-overlay-title { font-size: 56px; letter-spacing: 0.06em; }
   .chopper-overlay-sub { font-size: 18px; color: rgb(var(--c-fg) / 0.7); }
+
+  /* Order panel — Tab toggles visibility from input.js. Buttons go
+     disabled when funds < cost (updated every statusbar refresh). */
+  .chopper-order-panel {
+    position: absolute;
+    top: 12px; right: 12px;
+    width: 220px;
+    padding: 8px 10px;
+    background: rgb(var(--c-bg) / 0.88);
+    border: 1px solid rgb(var(--c-fg) / 0.3);
+    font-family: 'VT323', monospace;
+    color: rgb(var(--c-fg) / 0.95);
+    z-index: 4;
+  }
+  .chopper-order-title {
+    font-size: 14px;
+    letter-spacing: 0.18em;
+    text-align: center;
+    border-bottom: 1px solid rgb(var(--c-fg) / 0.18);
+    padding-bottom: 4px;
+    margin-bottom: 6px;
+  }
+  .chopper-order-list { display: flex; flex-direction: column; gap: 2px; }
+  .chopper-order-row {
+    display: grid;
+    grid-template-columns: 22px 1fr 28px;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    background: transparent;
+    border: 1px solid rgb(var(--c-fg) / 0.2);
+    color: inherit;
+    font-family: inherit;
+    font-size: 13px;
+    cursor: pointer;
+    text-align: left;
+  }
+  .chopper-order-row:hover:not([disabled]) { background: rgb(var(--c-accent) / 0.16); }
+  .chopper-order-row[disabled] { opacity: 0.4; cursor: default; }
+  .chopper-order-row .hk  { color: rgb(var(--c-accent) / 0.9); }
+  .chopper-order-row .cost { text-align: right; color: rgb(var(--c-fg) / 0.7); }
+  .chopper-order-hint {
+    margin-top: 6px;
+    font-size: 11px;
+    text-align: center;
+    color: rgb(var(--c-fg) / 0.45);
+  }
 }

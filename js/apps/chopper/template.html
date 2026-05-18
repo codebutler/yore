@@ -11,7 +11,30 @@
     <div class="chopper-radar"><canvas class="chopper-radar-canvas" width="640" height="28"></canvas></div>
     <div class="chopper-stage">
       <canvas class="chopper-canvas" width="640" height="360"></canvas>
-      <div class="chopper-order-panel" hidden></div>
+      <div class="chopper-order-panel" hidden>
+        <div class="chopper-order-title">ORDER UNITS</div>
+        <div class="chopper-order-list">
+          <button class="chopper-order-row" data-unit="infantry">
+            <span class="hk">1</span><span class="lbl">Infantry</span><span class="cost">5</span>
+          </button>
+          <button class="chopper-order-row" data-unit="engineer">
+            <span class="hk">2</span><span class="lbl">Engineer</span><span class="cost">5</span>
+          </button>
+          <button class="chopper-order-row" data-unit="missile-van">
+            <span class="hk">3</span><span class="lbl">Van (radar)</span><span class="cost">8</span>
+          </button>
+          <button class="chopper-order-row" data-unit="tank">
+            <span class="hk">4</span><span class="lbl">Tank</span><span class="cost">4</span>
+          </button>
+          <button class="chopper-order-row" data-unit="missile-launcher">
+            <span class="hk">5</span><span class="lbl">Missile Launcher</span><span class="cost">3</span>
+          </button>
+          <button class="chopper-order-row" data-unit="smart-missile">
+            <span class="hk">6</span><span class="lbl">Smart Missile</span><span class="cost">8</span>
+          </button>
+        </div>
+        <div class="chopper-order-hint">Tab to close</div>
+      </div>
       <div class="chopper-pause-menu" hidden></div>
       <div class="chopper-lobby" hidden></div>
       <div class="chopper-overlay"></div>

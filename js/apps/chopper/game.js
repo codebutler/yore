@@ -706,5 +706,28 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
     }
   }
 
-  return { state, tick, input, launchSmartMissile };
+  // Manually order a unit for `side`, charging UNITS[kind].cost against
+  // state.funds[side]. Returns true on success, false (no charge) when
+  // the side can't afford it or the kind is unknown. Smart-missile is a
+  // special case — instead of spawning a ground unit, it triggers an
+  // immediate launchSmartMissile from the side's helicopter.
+  //
+  // NOTE: launchSmartMissile gates on h.ammo.missile > 0, so ordering a
+  // smart missile while the chopper's missile stock is empty silently
+  // succeeds at the funds layer but no missile flies. Tracked as a
+  // follow-up — leaving as-is to match the plan exactly.
+  function queueOrder(side, kind) {
+    const def = UNITS[kind];
+    if (!def) return false;
+    if (state.funds[side] < def.cost) return false;
+    state.funds[side] -= def.cost;
+    if (kind === 'smart-missile') {
+      launchSmartMissile(side);
+      return true;
+    }
+    spawnUnit(side, kind);
+    return true;
+  }
+
+  return { state, tick, input, launchSmartMissile, queueOrder };
 }

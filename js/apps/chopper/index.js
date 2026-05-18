@@ -14,6 +14,7 @@ const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
 import { mountApp } from '../../app-mount.js';
+import { getProc } from '../../app-registry.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { loadTemplate } from '../../template-loader.js';
 import { createGame, WORLD_H, WORLD_W } from './game.js';
@@ -30,6 +31,12 @@ import {
 } from './net.js';
 
 const TITLE = 'Chopper';
+
+// Process record — the registry tracks RAFs, observers, and teardowns
+// so `killApp('chopper')` can clean up even if quit() is bypassed.
+// ensureRecord() is idempotent, so grabbing this at module scope is
+// safe (subsequent imports return the same record).
+const proc = getProc('chopper');
 
 let win = null;
 let mountPromise = null;
@@ -155,6 +162,7 @@ async function init() {
   sizeRadar();
 
   const ro = new ResizeObserver(() => { sizeCanvas(); sizeRadar(); });
+  proc.observe(ro);
   ro.observe(canvas);
   ro.observe(radarCanvas);
 
@@ -189,6 +197,14 @@ async function init() {
   // Open the menu the first time the window mounts. The user picks a
   // difficulty (or Resume on subsequent opens) before the sim runs.
   openMenu(true);
+
+  // Belt-and-suspenders teardowns for `killApp('chopper')`. quit()
+  // still runs first on a normal close; these only fire if quit was
+  // skipped or threw. Each guards against re-entry so a partial
+  // teardown is safe to call after quit().
+  proc.registerTeardown(() => sound.stopRotor());
+  proc.registerTeardown(() => { if (mp) { leaveMatch(); leaveLobby(); } });
+  proc.registerTeardown(() => { if (input) { input.teardown(); input = null; } });
 
   startLoop();
   return win;
@@ -393,7 +409,7 @@ function startLoop() {
   if (rafId !== null) return;
   lastT = performance.now();
   const tick = (now) => {
-    rafId = requestAnimationFrame(tick);
+    rafId = proc.rAF(tick);
     if (!win || win.classList.contains('minimized')) { lastT = now; return; }
     const dt = Math.min(50, now - lastT);
     lastT = now;
@@ -498,11 +514,11 @@ function startLoop() {
       refreshRematchVoteUI();
     }
   };
-  rafId = requestAnimationFrame(tick);
+  rafId = proc.rAF(tick);
 }
 
 function stopLoop() {
-  if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+  if (rafId !== null) { proc.cancelRAF(rafId); rafId = null; }
 }
 
 // Center the camera on the local peer's helicopter, clamped so we never

@@ -84,4 +84,25 @@
     background: rgb(var(--c-fg) / 0.85);
     transition: width 120ms linear;
   }
+  /* End-of-game overlay. Sits above the canvas (z-index 5) but below
+     the pause menu (z-index 6, added in Task 23). display flips from
+     none → flex via .is-visible. */
+  .chopper-overlay {
+    position: absolute;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 12px;
+    background: rgb(var(--c-bg) / 0.65);
+    backdrop-filter: blur(2px);
+    font-family: 'VT323', monospace;
+    color: rgb(var(--c-fg) / 0.95);
+    cursor: pointer;
+    z-index: 5;
+  }
+  .chopper-overlay.is-visible { display: flex; }
+  .chopper-overlay-title { font-size: 56px; letter-spacing: 0.06em; }
+  .chopper-overlay-sub { font-size: 18px; color: rgb(var(--c-fg) / 0.7); }
 }

@@ -34,6 +34,7 @@ let theme = null;
 let input = null;
 let radarCanvas = null;
 let radarCtx = null;
+let overlayEl = null;
 
 function findWin() { return document.querySelector(`cb-window[title="${TITLE}"]`); }
 
@@ -77,6 +78,7 @@ async function init() {
   ctx    = canvas.getContext('2d');
   radarCanvas = win.querySelector('.chopper-radar-canvas');
   radarCtx    = radarCanvas.getContext('2d');
+  overlayEl   = win.querySelector('.chopper-overlay');
   sizeCanvas();
   sizeRadar();
 
@@ -140,6 +142,11 @@ function startLoop() {
     updateCamera();
     renderFrame(ctx, game, camera, theme);
     renderRadar(radarCtx, game, camera, theme);
+    // Game-over overlay: only mutate DOM / attach a listener on the
+    // transition into the gameover state (not every frame).
+    if (game.state.over && overlayEl && !overlayEl.classList.contains('is-visible')) {
+      showGameOverOverlay(game.state.over === 'player');
+    }
   };
   rafId = requestAnimationFrame(tick);
 }
@@ -157,4 +164,28 @@ function updateCamera() {
   let cx = heli.x - camera.w / 2;
   cx = Math.max(0, Math.min(WORLD_W - camera.w, cx));
   camera.x = cx;
+}
+
+// Populate the overlay (using safe DOM APIs, not innerHTML), show
+// it, and attach a one-shot click handler that restarts the match.
+function showGameOverOverlay(won) {
+  overlayEl.textContent = '';
+  const title = document.createElement('div');
+  title.className = 'chopper-overlay-title';
+  title.textContent = won ? 'VICTORY' : 'DEFEAT';
+  const sub = document.createElement('div');
+  sub.className = 'chopper-overlay-sub';
+  sub.textContent = 'Click to play again';
+  overlayEl.appendChild(title);
+  overlayEl.appendChild(sub);
+  overlayEl.classList.add('is-visible');
+  overlayEl.addEventListener('click', restart, { once: true });
+}
+
+// Throw away the finished match and start a new one. The RAF loop
+// keeps the same `game` binding via the module-level `let`, so we
+// just reassign and the next frame picks up the new state.
+function restart() {
+  overlayEl.classList.remove('is-visible');
+  game = createGame({ difficulty: 'armor-alley' });
 }

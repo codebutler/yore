@@ -6,6 +6,7 @@
 
 import {
   WORLD_W, GROUND_LINE, BASE_WIDTH,
+  BASE_HP_MAX, BUNKER_HP_MAX, SUPER_BUNKER_HP_MAX,
 } from './game.js';
 import { UNITS } from './units.js';
 import { HELICOPTER_RIGHT, HELICOPTER_LEFT, drawSprite, drawRotor } from './sprites.js';
@@ -94,7 +95,18 @@ function drawHelicopters(ctx, helis, theme, tMs) {
     // Rotor disc oscillates 10 → 18 px wide for a propeller blur.
     const wobble = 14 + 4 * Math.sin(tMs / 30);
     drawRotor(ctx, h.x, h.y - 9, wobble, 1.5, `rgb(${h.side === 'player' ? theme.fg : theme.accent} / 0.55)`);
+    // HP bar — only shown when damaged.
+    if (h.hp < 25) drawHpBar(ctx, h.x, h.y - 18, 28, h.hp / 25, theme);
   }
+}
+
+// Small fixed-width HP bar for any entity. Color flips from theme.fg
+// (healthy) to theme.accent (warning) below 40%.
+function drawHpBar(ctx, cx, topY, w, frac, theme) {
+  ctx.fillStyle = theme.fgSoft;
+  ctx.fillRect(cx - w / 2, topY, w, 3);
+  ctx.fillStyle = frac > 0.4 ? theme.fgFull : theme.accentFull;
+  ctx.fillRect(cx - w / 2, topY, w * frac, 3);
 }
 
 function drawGround(ctx, theme) {
@@ -123,6 +135,9 @@ function drawBunkers(ctx, bunkers, theme) {
     // Slit window
     ctx.fillStyle = `rgb(0 0 0 / 0.5)`;
     ctx.fillRect(x + w * 0.2, y + h * 0.3, w * 0.6, 3);
+    // HP bar — shown when damaged.
+    const maxHp = b.super ? SUPER_BUNKER_HP_MAX : BUNKER_HP_MAX;
+    if (b.hp < maxHp) drawHpBar(ctx, b.x, y - 6, b.super ? 60 : 30, b.hp / maxHp, theme);
   }
 }
 
@@ -142,6 +157,8 @@ function drawBases(ctx, bases, theme) {
     ctx.moveTo(base.x, y - 4);
     ctx.lineTo(base.x, y - 30);
     ctx.stroke();
+    // HP bar — shown when damaged.
+    if (base.hp < BASE_HP_MAX) drawHpBar(ctx, base.x, y - 38, 80, base.hp / BASE_HP_MAX, theme);
   }
 }
 

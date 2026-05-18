@@ -112,6 +112,11 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
     integrateBullets(dtMs);
     integrateBombs(dtMs);
     integrateExplosions(dtMs);
+    // Win/lose detection — once a base hits 0 HP, the game is over.
+    if (!state.over) {
+      if (state.bases.find(b => b.side === 'enemy')?.hp <= 0)  state.over = 'player';
+      if (state.bases.find(b => b.side === 'player')?.hp <= 0) state.over = 'enemy';
+    }
   }
 
   // Merge a partial input (e.g. { aimX, aimY, firing }) into the
@@ -177,23 +182,74 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
       b.y += b.vy * dtMs;
       b.travelled += Math.abs(b.vx) * dtMs;
       if (b.x < 0 || b.x > WORLD_W || b.y < 0 || b.y > GROUND_LINE) continue;
+      // Heli machine-gun bullets have no .damage and a short range;
+      // unit weapons set .damage and travel further.
       if (b.travelled > BULLET_RANGE && !b.damage) continue;
       if (b.travelled > 1200 && b.damage) continue;
-      // Hit detection vs ground units (Task 13 expands this to all targets)
-      let hit = false;
-      for (const u of state.units) {
-        if (u.side === b.side) continue;
-        if (Math.abs(u.x - b.x) < 8 && Math.abs(b.y - (GROUND_LINE - 8)) < 12) {
-          u.hp -= b.damage || 1;
-          hit = true;
-          break;
-        }
-      }
-      if (!hit) survivors.push(b);
+      if (tryHit(b)) continue;
+      survivors.push(b);
     }
     state.bullets = survivors;
-    // Cull dead units
+    cullDead();
+  }
+
+  // Check whether a bullet hits something this frame. Returns true if
+  // so (caller drops the bullet). Order: units → bunkers → bases →
+  // helicopters. Turrets are added in Task 14.
+  function tryHit(b) {
+    const damage = b.damage || 1;
+    // Units
+    for (const u of state.units) {
+      if (u.side === b.side) continue;
+      if (Math.abs(u.x - b.x) < 10 && b.y > GROUND_LINE - 16) {
+        u.hp -= damage;
+        return true;
+      }
+    }
+    // Bunkers — captured/neutralized at 0 HP, not destroyed.
+    for (const bunker of state.bunkers) {
+      if (bunker.owner === b.side) continue;
+      const w = bunker.super ? 80 : 40;
+      if (Math.abs(bunker.x - b.x) < w / 2 && b.y > GROUND_LINE - 36) {
+        bunker.hp -= damage;
+        if (bunker.hp <= 0) {
+          bunker.hp = bunker.super ? SUPER_BUNKER_HP_MAX : BUNKER_HP_MAX;
+          bunker.owner = 'neutral';
+          bunker.occupants = 0;
+        }
+        return true;
+      }
+    }
+    // Bases
+    for (const base of state.bases) {
+      if (base.side === b.side) continue;
+      if (Math.abs(base.x - b.x) < BASE_WIDTH / 2 && b.y > GROUND_LINE - 60) {
+        base.hp = Math.max(0, base.hp - damage);
+        return true;
+      }
+    }
+    // Helicopters
+    for (const h of state.helicopters) {
+      if (h.side === b.side || !h.alive) continue;
+      if (Math.abs(h.x - b.x) < 18 && Math.abs(h.y - b.y) < 9) {
+        h.hp -= damage;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // Filter dead units out of state.units; mark dead helicopters with
+  // an explosion. Choppers keep their slot in state.helicopters so
+  // respawn logic (Task 17) can restore them.
+  function cullDead() {
     state.units = state.units.filter(u => u.hp > 0);
+    for (const h of state.helicopters) {
+      if (h.alive && h.hp <= 0) {
+        h.alive = false;
+        spawnExplosion(h.x, h.y, 30);
+      }
+    }
   }
 
   function spawnUnit(side, kind) {
@@ -309,13 +365,51 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
       b.vy += BOMB_GRAVITY * dtMs;
       b.x += b.vx * dtMs;
       b.y += b.vy * dtMs;
-      if (b.y >= GROUND_LINE) {
-        spawnExplosion(b.x, GROUND_LINE - 2, 20);
+      if (b.y >= GROUND_LINE || bombHitsThing(b)) {
+        spawnExplosion(b.x, Math.min(b.y, GROUND_LINE - 2), 28);
+        applyExplosionDamage(b.x, b.y, b.side, 25, 22);
       } else {
         survivors.push(b);
       }
     }
     state.bombs = survivors;
+    cullDead();
+  }
+
+  // Detect mid-air direct hits on things below the bomb (units for
+  // now; Task 14 adds turrets). The ground impact is handled by the
+  // y >= GROUND_LINE check in integrateBombs.
+  function bombHitsThing(b) {
+    for (const u of state.units) {
+      if (Math.abs(u.x - b.x) < 8 && b.y > GROUND_LINE - 16) return true;
+    }
+    return false;
+  }
+
+  // Binary AOE damage — full damage to anything within `radius` of
+  // the explosion center; nothing outside. (No falloff yet.)
+  function applyExplosionDamage(x, y, fromSide, damage, radius) {
+    for (const u of state.units) {
+      if (u.side === fromSide) continue;
+      if (Math.hypot(u.x - x, (GROUND_LINE - 8) - y) < radius) u.hp -= damage;
+    }
+    for (const bunker of state.bunkers) {
+      if (bunker.owner === fromSide) continue;
+      if (Math.abs(bunker.x - x) < radius && y > GROUND_LINE - 50) {
+        bunker.hp -= damage;
+        if (bunker.hp <= 0) {
+          bunker.hp = bunker.super ? SUPER_BUNKER_HP_MAX : BUNKER_HP_MAX;
+          bunker.owner = 'neutral';
+          bunker.occupants = 0;
+        }
+      }
+    }
+    for (const base of state.bases) {
+      if (base.side === fromSide) continue;
+      if (Math.abs(base.x - x) < BASE_WIDTH / 2 + 20 && y > GROUND_LINE - 80) {
+        base.hp = Math.max(0, base.hp - damage);
+      }
+    }
   }
 
   function spawnExplosion(x, y, r) {

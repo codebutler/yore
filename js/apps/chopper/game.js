@@ -38,6 +38,11 @@ export const TURRET_XS = {
   'net-battle':  [950, 1700, 2400, 2900, 3300, 4100],
 };
 
+// AA turret tuning.
+export const TURRET_HP_MAX = 20;
+const TURRET_RANGE = 220;
+const TURRET_COOLDOWN_MS = 350;
+
 // Helicopter flight tuning.
 // MAX_HELI_V* are in px / ms (so 240/1000 == 240 px/s).
 // HELI_ACCEL is in px / ms² (so 600/1e6 == 600 px/s²).
@@ -82,7 +87,7 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
       x: SUPER_BUNKER_X, hp: SUPER_BUNKER_HP_MAX, owner: 'neutral',
       capacity: SUPER_BUNKER_CAPACITY, occupants: 0, super: true,
     }]),
-    turrets: (TURRET_XS[difficulty] || []).map((x) => ({ x, hp: 20, alive: true })),
+    turrets: (TURRET_XS[difficulty] || []).map((x) => ({ x, hp: TURRET_HP_MAX, alive: true })),
     units:    [],
     bullets:  [],
     bombs:    [],
@@ -109,6 +114,7 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
     autoSpawn(dtMs);
     integrateBunkerCapture(dtMs);
     integrateBunkerOccupancy();
+    integrateTurrets(dtMs);
     integrateBullets(dtMs);
     integrateBombs(dtMs);
     integrateExplosions(dtMs);
@@ -217,6 +223,14 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
           bunker.owner = 'neutral';
           bunker.occupants = 0;
         }
+        return true;
+      }
+    }
+    // Turrets — neutralized at 0 HP, explode on death.
+    for (const t of state.turrets) {
+      if (!t.alive) continue;
+      if (Math.abs(t.x - b.x) < 8 && b.y > GROUND_LINE - 20) {
+        t.hp -= damage;
         return true;
       }
     }
@@ -343,6 +357,44 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
     }
   }
 
+  // AA turrets: target the player chopper in range, fire heat-seeking
+  // pellets on cooldown. Single-player only — multiplayer rebalance lands
+  // in Task 28+.
+  function integrateTurrets(dtMs) {
+    for (const t of state.turrets) {
+      if (!t.alive) continue;
+      if (t.hp <= 0) {
+        t.alive = false;
+        spawnExplosion(t.x, GROUND_LINE - 6, 24);
+        continue;
+      }
+      // Target: nearest player helicopter in range. (Turrets are enemy-
+      // aligned in single-player; skip enemy choppers entirely.)
+      let best = null, bestD = Infinity;
+      for (const h of state.helicopters) {
+        if (!h.alive || h.side === 'enemy') continue;
+        const dx = h.x - t.x;
+        const dy = h.y - (GROUND_LINE - 12);
+        const d = Math.hypot(dx, dy);
+        if (d <= TURRET_RANGE && d < bestD) { best = h; bestD = d; }
+      }
+      t._target = best;
+      t._cooldown = Math.max(0, (t._cooldown || 0) - dtMs);
+      if (best && t._cooldown === 0) {
+        const dx = best.x - t.x;
+        const dy = best.y - (GROUND_LINE - 12);
+        const len = Math.hypot(dx, dy) || 1;
+        const speed = 500 / 1000;
+        state.bullets.push({
+          side: 'enemy', x: t.x, y: GROUND_LINE - 12,
+          vx: (dx / len) * speed, vy: (dy / len) * speed,
+          travelled: 0, damage: 2,
+        });
+        t._cooldown = TURRET_COOLDOWN_MS;
+      }
+    }
+  }
+
   function maybeDropBomb(dtMs) {
     for (const h of state.helicopters) {
       if (!h.alive) continue;
@@ -403,6 +455,10 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
           bunker.occupants = 0;
         }
       }
+    }
+    for (const t of state.turrets) {
+      if (!t.alive) continue;
+      if (Math.abs(t.x - x) < radius && y > GROUND_LINE - 30) t.hp -= damage;
     }
     for (const base of state.bases) {
       if (base.side === fromSide) continue;

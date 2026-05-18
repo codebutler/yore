@@ -6,7 +6,7 @@
 
 import {
   WORLD_W, GROUND_LINE, BASE_WIDTH,
-  BASE_HP_MAX, BUNKER_HP_MAX, SUPER_BUNKER_HP_MAX,
+  BASE_HP_MAX, BUNKER_HP_MAX, SUPER_BUNKER_HP_MAX, TURRET_HP_MAX,
 } from './game.js';
 import { UNITS } from './units.js';
 import { HELICOPTER_RIGHT, HELICOPTER_LEFT, drawSprite, drawRotor } from './sprites.js';
@@ -165,16 +165,23 @@ function drawBases(ctx, bases, theme) {
 function drawTurrets(ctx, turrets, theme) {
   for (const t of turrets) {
     if (!t.alive) continue;
-    const y = GROUND_LINE - 12;
+    const baseY = GROUND_LINE - 12;
     ctx.fillStyle = theme.accentFull;
-    ctx.fillRect(t.x - 6, y, 12, 12);
-    // Barrel pointing straight up for now (Task 16 makes it track)
-    ctx.strokeStyle = theme.accentFull;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(t.x, y);
-    ctx.lineTo(t.x, y - 10);
-    ctx.stroke();
+    ctx.fillRect(t.x - 6, baseY, 12, 12);
+    // Aim barrel at _target if any, else straight up.
+    let angle = -Math.PI / 2;
+    if (t._target) {
+      const dx = t._target.x - t.x;
+      const dy = t._target.y - baseY;
+      angle = Math.atan2(dy, dx);
+    }
+    ctx.save();
+    ctx.translate(t.x, baseY);
+    ctx.rotate(angle);
+    ctx.fillRect(0, -1, 14, 2);
+    ctx.restore();
+    // HP bar when damaged.
+    if (t.hp < TURRET_HP_MAX) drawHpBar(ctx, t.x, baseY - 6, 18, t.hp / TURRET_HP_MAX, theme);
   }
 }
 

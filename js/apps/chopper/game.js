@@ -76,6 +76,13 @@ const FUEL_DURATION_MS = 60_000;
 const REFUEL_TIME_MS   = 4000;
 const FUEL_MAX         = 1;
 
+// Parachute + heli respawn tuning.
+// PARACHUTE_FALL in px/ms. After a landing (alive) or mid-air death
+// (KIA), the chopper rebuilds at the base — KIA takes longer.
+const PARACHUTE_FALL       = 30 / 1000;
+const REBUILD_DELAY_NORMAL = 5000;
+const REBUILD_DELAY_KILLED = 12000;
+
 // Explosion lifetime in ms (ring expands + particles fly outward, fading out).
 const EXPLOSION_TTL_MS = 280;
 
@@ -108,6 +115,7 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
     bombs:    [],
     missiles: [],
     explosions: [],
+    parachutes: [],
     helicopters: [
       { side: 'player', x: PLAYER_BASE_X, y: GROUND_LINE - 64, vx: 0, vy: 0, facing: 1,
         hp: 25, alive: true, fuel: 1, ammo: { gun: 64, bomb: 4, missile: 2 } },
@@ -135,6 +143,8 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
     integrateBombs(dtMs);
     integrateMissiles(dtMs);
     integrateExplosions(dtMs);
+    integrateParachutes(dtMs);
+    integrateHelicopterRebuild();
     // Win/lose detection — once a base hits 0 HP, the game is over.
     if (!state.over) {
       if (state.bases.find(b => b.side === 'enemy')?.hp <= 0)  state.over = 'player';
@@ -313,6 +323,14 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
       if (h.alive && h.hp <= 0) {
         h.alive = false;
         spawnExplosion(h.x, h.y, 30);
+        // Pilot bails out — parachute drifts down from the death point.
+        // The _heliRef back-link lets the parachute schedule rebuild on
+        // the right chopper. (Task 27 serializer skips _-prefixed fields,
+        // so this circular ref doesn't break multiplayer snapshots.)
+        state.parachutes.push({
+          side: h.side, x: h.x, y: h.y, vx: h.vx * 0.5,
+          alive: true, _heliRef: h,
+        });
       }
     }
   }
@@ -589,6 +607,59 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
   function integrateExplosions(dtMs) {
     for (const e of state.explosions) e.t += dtMs;
     state.explosions = state.explosions.filter(e => e.t < EXPLOSION_TTL_MS);
+  }
+
+  // Pilot parachutes drift down after a heli explodes. Enemy infantry
+  // nearby can pick them off mid-fall (small per-frame chance). Landing
+  // safely schedules a quick rebuild; getting shot schedules a longer one.
+  function integrateParachutes(dtMs) {
+    const survivors = [];
+    for (const p of state.parachutes || []) {
+      p.y += PARACHUTE_FALL * dtMs;
+      p.x += p.vx * dtMs;
+      p.vx *= 0.98;
+      // Enemy infantry within 80 px on the ground can ping the pilot.
+      const enemyInfantryNearby = state.units.some(u =>
+        u.side !== p.side && u.kind === 'infantry'
+        && Math.abs(u.x - p.x) < 80
+        && p.y > GROUND_LINE - 80
+      );
+      if (enemyInfantryNearby && Math.random() < 0.02) p.alive = false;
+      if (!p.alive) {
+        // KIA — longer rebuild delay, drop the parachute from sim.
+        if (!p._heliRef._rebuildAt) {
+          p._heliRef._rebuildAt = state.tMs + REBUILD_DELAY_KILLED;
+        }
+        continue;
+      }
+      if (p.y >= GROUND_LINE - 4) {
+        // Touchdown — shorter rebuild, drop the parachute from sim.
+        p._heliRef._rebuildAt = state.tMs + REBUILD_DELAY_NORMAL;
+        continue;
+      }
+      survivors.push(p);
+    }
+    state.parachutes = survivors;
+  }
+
+  // Respawn dead helicopters once their rebuild timer elapses. Clears
+  // _rebuildAt so the death branch in cullDead can re-fire on the next
+  // death.
+  function integrateHelicopterRebuild() {
+    for (const h of state.helicopters) {
+      if (h.alive) continue;
+      if (h._rebuildAt && state.tMs >= h._rebuildAt) {
+        const base = state.bases.find(b => b.side === h.side);
+        if (!base) continue;
+        h.x = base.x;
+        h.y = GROUND_LINE - 60 - 12;
+        h.vx = 0; h.vy = 0;
+        h.hp = 25; h.fuel = 1;
+        h.ammo = { gun: 64, bomb: 4, missile: 2 };
+        h.alive = true;
+        h._rebuildAt = null;
+      }
+    }
   }
 
   return { state, tick, input, launchSmartMissile };

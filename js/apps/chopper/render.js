@@ -9,7 +9,7 @@ import {
   BASE_HP_MAX, BUNKER_HP_MAX, SUPER_BUNKER_HP_MAX, TURRET_HP_MAX,
 } from './game.js';
 import { UNITS } from './units.js';
-import { HELICOPTER_RIGHT, HELICOPTER_LEFT, drawSprite, drawRotor } from './sprites.js';
+import { HELICOPTER_RIGHT, HELICOPTER_LEFT, PARACHUTE, drawSprite, drawRotor } from './sprites.js';
 
 export function readTheme(win) {
   const cs = getComputedStyle(win);
@@ -45,6 +45,7 @@ export function renderFrame(ctx, game, camera, theme) {
   drawTurrets(ctx, game.state.turrets, theme);
   drawUnits(ctx, game.state.units, theme);
   drawHelicopters(ctx, game.state.helicopters, theme, game.state.tMs);
+  drawParachutes(ctx, game.state.parachutes, theme);
   drawBullets(ctx, game.state.bullets, theme);
   drawBombs(ctx, game.state.bombs, theme);
   drawMissiles(ctx, game.state.missiles, theme);
@@ -112,6 +113,15 @@ function drawHelicopters(ctx, helis, theme, tMs) {
     drawRotor(ctx, h.x, h.y - 9, wobble, 1.5, `rgb(${h.side === 'player' ? theme.fg : theme.accent} / 0.55)`);
     // HP bar — only shown when damaged.
     if (h.hp < 25) drawHpBar(ctx, h.x, h.y - 18, 28, h.hp / 25, theme);
+  }
+}
+
+// Parachuting pilots — tinted by side, anchored so (p.x, p.y) is the
+// canopy's top-center / pilot's foot point.
+function drawParachutes(ctx, parachutes, theme) {
+  for (const p of parachutes || []) {
+    const color = p.side === 'player' ? theme.fgFull : theme.accentFull;
+    drawSprite(ctx, PARACHUTE, p.x - 8, p.y - 14, color);
   }
 }
 

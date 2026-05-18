@@ -50,6 +50,25 @@ export const HELICOPTER_LEFT = (() => {
   return { w: s.w, h: s.h, pixels };
 })();
 
+// Parachute — 16×14, canopy on top, suspension lines, pilot legs
+// dangling below. Drawn so (x, y) anchors the top-left.
+export const PARACHUTE = bitmap(16, 14, [
+  '.....######.....',
+  '...##########...',
+  '..############..',
+  '.##############.',
+  '.#.#.#.#.#.#.#.#',
+  '.##############.',
+  '..#..........#..',
+  '...##........##.',
+  '....##......##..',
+  '.....##....##...',
+  '......##..##....',
+  '.......####.....',
+  '.......####.....',
+  '.......####.....',
+]);
+
 export function drawSprite(ctx, sprite, x, y, color) {
   ctx.fillStyle = color;
   const { w, h, pixels } = sprite;

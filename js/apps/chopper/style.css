@@ -152,4 +152,46 @@
     text-align: center;
     color: rgb(var(--c-fg) / 0.45);
   }
+
+  /* Pause / New Game menu. Sits above the canvas + end-of-game overlay
+     (z-index 5). Opened at boot (title "CHOPPER"), on P/Escape (title
+     "PAUSED"), and via the toolbar New Game button. */
+  .chopper-pause-menu {
+    position: absolute;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: rgb(var(--c-bg) / 0.7);
+    z-index: 6;
+    font-family: 'VT323', monospace;
+  }
+  .chopper-pause-menu.is-visible { display: flex; }
+  .chopper-menu-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 16px 20px;
+    background: rgb(var(--c-bg) / 0.95);
+    border: 1px solid rgb(var(--c-fg) / 0.3);
+    min-width: 260px;
+  }
+  .chopper-menu-title {
+    font-size: 22px;
+    letter-spacing: 0.06em;
+    text-align: center;
+    margin-bottom: 6px;
+    color: rgb(var(--c-accent) / 0.95);
+  }
+  .chopper-menu-btn {
+    font-family: inherit;
+    font-size: 14px;
+    padding: 6px 10px;
+    background: transparent;
+    border: 1px solid rgb(var(--c-fg) / 0.25);
+    color: rgb(var(--c-fg) / 0.95);
+    cursor: pointer;
+    text-align: left;
+  }
+  .chopper-menu-btn:hover { background: rgb(var(--c-accent) / 0.15); }
 }

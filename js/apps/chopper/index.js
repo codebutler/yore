@@ -49,6 +49,11 @@ let baseHpEl = null;
 let fundsEl = null;
 let alertBarEl = null;
 let alerts = null;
+let menuEl = null;
+let paused = false;
+// Last-selected difficulty drives restart() from the game-over overlay.
+// Updated whenever the user picks a New Game option from the menu.
+let currentDifficulty = 'armor-alley';
 
 function findWin() { return document.querySelector(`cb-window[title="${TITLE}"]`); }
 
@@ -105,6 +110,7 @@ async function init() {
   alertBarEl = win.querySelector('.chopper-alert-bar');
   alerts = createAlerts(alertBarEl, { onPush: () => sound.pip() });
   wireMuteButton();
+  wireMenu();
   sizeCanvas();
   sizeRadar();
 
@@ -112,8 +118,8 @@ async function init() {
   ro.observe(canvas);
   ro.observe(radarCanvas);
 
-  game = createGame({ difficulty: 'armor-alley' });
-  ai   = createAI(game, 'armor-alley');
+  game = createGame({ difficulty: currentDifficulty });
+  ai   = createAI(game, currentDifficulty);
   theme = readTheme(win);
 
   // Initial camera; sizeCanvas() above has already set camera.w/h, but
@@ -134,10 +140,79 @@ async function init() {
       game.queueOrder('player', id);
       refreshOrderPanel();
     },
+    // P-key (and Escape in future) toggles the pause menu. Routed
+    // through the same togglePause() that the toolbar Pause button
+    // calls, so the two paths stay in sync.
+    onPauseToggle: () => togglePause(),
   });
+
+  // Open the menu the first time the window mounts. The user picks a
+  // difficulty (or Resume on subsequent opens) before the sim runs.
+  openMenu(true);
 
   startLoop();
   return win;
+}
+
+// Install the pause-menu click listener exactly once. Subsequent
+// open/close calls only flip visibility — no extra listeners.
+function wireMenu() {
+  menuEl = win.querySelector('.chopper-pause-menu');
+  menuEl.addEventListener('click', (e) => {
+    const act = e.target.closest('button')?.dataset.act;
+    if (!act) return;
+    if (act === 'resume') { closeMenu(); return; }
+    if (act === 'quit')   { closeMenu(); hide(); return; }
+    if (act.startsWith('new-')) {
+      const diff = act.slice(4);
+      if (diff === 'net-battle') {
+        // Task 25/26 wires this up to the Trystero lobby. Until then,
+        // stub the title and stay paused.
+        menuEl.querySelector('.chopper-menu-title').textContent = 'NET BATTLE — coming online…';
+        return;
+      }
+      closeMenu();
+      currentDifficulty = diff;
+      // Clear any lingering game-over overlay from the previous match
+      // so the new game's frames render unobscured.
+      if (overlayEl) overlayEl.classList.remove('is-visible');
+      game = createGame({ difficulty: diff });
+      ai   = createAI(game, diff);
+    }
+  });
+
+  // Toolbar New Game button always reopens the menu (initial=true so
+  // Resume is hidden — picking a difficulty starts a fresh match).
+  const newBtn = win.querySelector('[data-act="new-game"]');
+  if (newBtn) newBtn.addEventListener('click', () => openMenu(true));
+
+  // Toolbar Pause button mirrors P-key + Escape behavior.
+  const pauseBtn = win.querySelector('[data-act="pause"]');
+  if (pauseBtn) {
+    pauseBtn.hidden = false;
+    pauseBtn.addEventListener('click', () => togglePause());
+  }
+}
+
+function openMenu(initial = false) {
+  if (!menuEl) return;
+  menuEl.querySelector('.chopper-menu-title').textContent = initial ? 'CHOPPER' : 'PAUSED';
+  menuEl.querySelector('[data-act="resume"]').hidden = initial;
+  menuEl.classList.add('is-visible');
+  menuEl.hidden = false;
+  paused = true;
+}
+
+function closeMenu() {
+  if (!menuEl) return;
+  menuEl.classList.remove('is-visible');
+  menuEl.hidden = true;
+  paused = false;
+}
+
+function togglePause() {
+  if (paused) closeMenu();
+  else openMenu(false);
 }
 
 function sizeCanvas() {
@@ -230,8 +305,12 @@ function startLoop() {
     }
     // AI runs BEFORE game.tick so its inputs (enemy heli aim/fire,
     // queued orders) land before the integrator reads them this frame.
-    ai.tick(dt);
-    game.tick(dt);
+    // Pause gates BOTH; the player's own input still flows above so
+    // aim updates while paused (cosmetic).
+    if (!paused) {
+      ai.tick(dt);
+      game.tick(dt);
+    }
     updateCamera();
     renderFrame(ctx, game, camera, theme);
     renderRadar(radarCtx, game, camera, theme);
@@ -306,6 +385,6 @@ function showGameOverOverlay(won) {
 // just reassign and the next frame picks up the new state.
 function restart() {
   overlayEl.classList.remove('is-visible');
-  game = createGame({ difficulty: 'armor-alley' });
-  ai   = createAI(game, 'armor-alley');
+  game = createGame({ difficulty: currentDifficulty });
+  ai   = createAI(game, currentDifficulty);
 }

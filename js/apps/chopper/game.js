@@ -134,12 +134,20 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
     missiles: [],
     explosions: [],
     parachutes: [],
-    helicopters: [
-      { side: 'player', x: PLAYER_BASE_X, y: GROUND_LINE - 64, vx: 0, vy: 0, facing: 1,
-        hp: 25, alive: true, fuel: 1, ammo: { gun: 64, bomb: 4, missile: 2 } },
-      { side: 'enemy',  x: ENEMY_BASE_X,  y: GROUND_LINE - 64, vx: 0, vy: 0, facing: -1,
-        hp: 25, alive: true, fuel: 1, ammo: { gun: 64, bomb: 4, missile: 2 } },
-    ],
+    // Tutorial difficulty: no enemy helicopter so the player can fly +
+    // shoot ground targets unmolested. Other difficulties seed both
+    // sides; ai.js drives the enemy chopper.
+    helicopters: difficulty === 'tutorial'
+      ? [
+          { side: 'player', x: PLAYER_BASE_X, y: GROUND_LINE - 64, vx: 0, vy: 0, facing: 1,
+            hp: 25, alive: true, fuel: 1, ammo: { gun: 64, bomb: 4, missile: 2 } },
+        ]
+      : [
+          { side: 'player', x: PLAYER_BASE_X, y: GROUND_LINE - 64, vx: 0, vy: 0, facing: 1,
+            hp: 25, alive: true, fuel: 1, ammo: { gun: 64, bomb: 4, missile: 2 } },
+          { side: 'enemy',  x: ENEMY_BASE_X,  y: GROUND_LINE - 64, vx: 0, vy: 0, facing: -1,
+            hp: 25, alive: true, fuel: 1, ammo: { gun: 64, bomb: 4, missile: 2 } },
+        ],
     funds: {
       player: STARTING_FUNDS[difficulty] ?? 32,
       enemy:  STARTING_FUNDS[difficulty] ?? 32,

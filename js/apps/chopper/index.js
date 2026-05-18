@@ -79,6 +79,18 @@ let mpPeerLeftOff = null; // unsubscribe from onPeerLeft
 const STATE_HZ = 20;
 let lastStateSentMs = 0;
 
+// Countdown gate: game.tick is skipped until performance.now() reaches
+// this timestamp. Set by runCountdown() at the start of every match
+// (host + joiner each run their own 3·2·1·GO! lead-in; the clocks
+// don't need to be synced for a 3-second cosmetic intro).
+let gameStartAt = 0;
+
+// Rematch vote-watch timeout (Net Battle). Cleared on EXIT or when both
+// peers vote. After 10s with mismatched votes, the timeout clears the
+// watcher but the EXIT button still works.
+let rematchTimeoutId = null;
+let rematchWatchId = null;
+
 function findWin() { return document.querySelector(`cb-window[title="${TITLE}"]`); }
 
 export function isVisible() {
@@ -282,8 +294,24 @@ function closeMenu() {
 }
 
 function togglePause() {
+  // Pause is single-player only. In Net Battle the sim is host-
+  // authoritative and runs on the host's wall clock — pausing one peer
+  // would desync them, so we short-circuit here. The toolbar Pause
+  // button is also hidden via setPauseButtonVisibility() whenever a
+  // match starts/ends. Escape still releases pointer lock (input.js
+  // handles that path on its own).
+  if (mp) return;
   if (paused) closeMenu();
   else openMenu(false);
+}
+
+// Show/hide the toolbar Pause button based on MP state. Called from
+// startMatchGame, endMatch, and init so the button never lingers
+// visible during a match.
+function setPauseButtonVisibility() {
+  if (!win) return;
+  const pauseBtn = win.querySelector('[data-act="pause"]');
+  if (pauseBtn) pauseBtn.hidden = !!mp;
 }
 
 function sizeCanvas() {
@@ -381,13 +409,18 @@ function startLoop() {
         bombing: input.state.bombing,
       };
     }
+    // Countdown gate: in the first ~3.2s of every match the sim is
+    // frozen on both peers (host doesn't tick, joiner doesn't send
+    // input). Renderer + camera still run so the player sees the
+    // 3·2·1·GO! overlay on top of a static battlefield.
+    const counting = now < gameStartAt;
     if (mp) {
       // ── Multiplayer ────────────────────────────────────────────
       if (mp.role === 'host') {
         // Host: own input drives 'player'; joiner input arrives via
         // onInput → game.input('enemy', …) outside this loop.
-        if (inputPacket) game.input('player', inputPacket);
-        if (!paused) {
+        if (inputPacket && !counting) game.input('player', inputPacket);
+        if (!counting) {
           game.tick(dt);
           // Broadcast at STATE_HZ (every 50ms at 20 Hz).
           lastStateSentMs += dt;
@@ -400,7 +433,7 @@ function startLoop() {
         // Joiner: send input to the host; never tick the sim locally.
         // The most recent snapshot (already applied via onState) is
         // what drives the renderer.
-        if (inputPacket) sendInput(inputPacket);
+        if (inputPacket && !counting) sendInput(inputPacket);
       }
     } else {
       // ── Single-player ──────────────────────────────────────────
@@ -451,8 +484,18 @@ function startLoop() {
     // Game-over overlay: only mutate DOM / attach a listener on the
     // transition into the gameover state (not every frame). "Won?"
     // is local: in MP, viewSide matches the winning side iff WE won.
+    // In MP the overlay is the REMATCH/EXIT panel; in SP it's the
+    // click-to-play-again screen.
     if (game.state.over && overlayEl && !overlayEl.classList.contains('is-visible')) {
-      showGameOverOverlay(game.state.over === viewSide);
+      const won = game.state.over === viewSide;
+      if (mp) showMpGameOverOverlay(won);
+      else    showGameOverOverlay(won);
+    }
+    // While the MP game-over panel is up, re-render the vote status
+    // line every frame so the joiner's snapshot-driven host vote
+    // updates land without extra plumbing.
+    if (mp && game.state.over && overlayEl.classList.contains('is-visible')) {
+      refreshRematchVoteUI();
     }
   };
   rafId = requestAnimationFrame(tick);
@@ -511,8 +554,20 @@ function restart() {
 // fresh game in net-battle difficulty, wires the transport listeners,
 // and disables the AI (multiplayer has two human pilots — no bot).
 // Caller is responsible for closing the lobby / pause menu first.
+// REMATCH from the game-over overlay re-enters this function so the
+// existing listeners (if any) are torn down first via endMatch().
 async function startMatchGame(role) {
+  // Drop any prior MP listeners — REMATCH calls this fresh and the
+  // previous match's onInput/onState/onPeerLeft must NOT survive into
+  // the new game. Net transport (room) stays open; only the per-game
+  // listeners get unwound.
+  if (mpInputOff)    { mpInputOff();    mpInputOff = null; }
+  if (mpStateOff)    { mpStateOff();    mpStateOff = null; }
+  if (mpPeerLeftOff) { mpPeerLeftOff(); mpPeerLeftOff = null; }
+  clearRematchTimers();
+
   mp = { role };
+  setPauseButtonVisibility();
   // Clear any prior overlay (e.g. previous game's VICTORY screen).
   if (overlayEl) overlayEl.classList.remove('is-visible');
   currentDifficulty = 'net-battle';
@@ -524,8 +579,18 @@ async function startMatchGame(role) {
   if (role === 'host') {
     // The joiner controls the 'enemy' side (their helicopter is the
     // chopper that starts at ENEMY_BASE_X). Their input packets arrive
-    // here and get merged into that side's heli each frame.
-    mpInputOff = onInput((p) => game.input('enemy', p));
+    // here and get merged into that side's heli each frame. We piggy-
+    // back the joiner's rematch vote on the same channel — a packet
+    // with `rematch: true` updates the host's vote state instead of
+    // being fed into the sim.
+    mpInputOff = onInput((p) => {
+      if (!game) return;
+      if (p && p.rematch === true) {
+        game.state.joinerRematchVote = true;
+      } else {
+        game.input('enemy', p);
+      }
+    });
   } else {
     // Joiner: every received snapshot is applied verbatim. We never
     // call game.tick on the joiner — the host owns the simulation.
@@ -540,6 +605,161 @@ async function startMatchGame(role) {
     game.state.over = myView;
     game.state.alerts.push('Opponent disconnected');
   });
+  // 3·2·1·GO! lead-in. runCountdown sets `gameStartAt` so the RAF
+  // loop's tick gate flips on its own once the timer expires.
+  runCountdown();
+}
+
+// Render a 3·2·1·GO! sequence on the existing .chopper-overlay node
+// and set `gameStartAt` so the sim stays paused for the full 3.2 s.
+// Each digit dwells ~800 ms; GO! lasts 800 ms then the overlay clears.
+function runCountdown() {
+  gameStartAt = performance.now() + 3200;
+  if (!overlayEl) return;
+  const STEP_MS = 800;
+  const steps = ['3', '2', '1', 'GO!'];
+  overlayEl.classList.add('is-countdown');
+  const showStep = (i) => {
+    if (i >= steps.length) {
+      overlayEl.classList.remove('is-visible');
+      overlayEl.classList.remove('is-countdown');
+      overlayEl.textContent = '';
+      return;
+    }
+    overlayEl.textContent = '';
+    const el = document.createElement('div');
+    el.className = 'chopper-overlay-count';
+    el.textContent = steps[i];
+    overlayEl.appendChild(el);
+    overlayEl.classList.add('is-visible');
+    setTimeout(() => showStep(i + 1), STEP_MS);
+  };
+  showStep(0);
+}
+
+// Net Battle game-over overlay: VICTORY/DEFEAT title + REMATCH/EXIT
+// buttons + a small vote-status line. Vote tracking piggybacks on the
+// existing state snapshot (host) and input channel (joiner). After 10s
+// without a matching pair the watcher is dropped but EXIT still works.
+function showMpGameOverOverlay(won) {
+  if (!overlayEl) return;
+  overlayEl.textContent = '';
+  overlayEl.classList.remove('is-countdown');
+  const title = document.createElement('div');
+  title.className = 'chopper-overlay-title';
+  title.textContent = won ? 'VICTORY' : 'DEFEAT';
+  const actions = document.createElement('div');
+  actions.className = 'chopper-overlay-actions';
+  const rematchBtn = document.createElement('button');
+  rematchBtn.className = 'chopper-overlay-btn';
+  rematchBtn.dataset.role = 'rematch';
+  rematchBtn.textContent = 'REMATCH';
+  rematchBtn.addEventListener('click', onClickRematch);
+  const exitBtn = document.createElement('button');
+  exitBtn.className = 'chopper-overlay-btn';
+  exitBtn.dataset.role = 'exit';
+  exitBtn.textContent = 'EXIT';
+  exitBtn.addEventListener('click', onClickExitMatch);
+  actions.appendChild(rematchBtn);
+  actions.appendChild(exitBtn);
+  const voteLine = document.createElement('div');
+  voteLine.className = 'chopper-overlay-vote';
+  overlayEl.appendChild(title);
+  overlayEl.appendChild(actions);
+  overlayEl.appendChild(voteLine);
+  overlayEl.classList.add('is-visible');
+  // Start the 10s vote window. After it expires, drop the watcher but
+  // leave EXIT clickable. The watcher itself runs on the RAF loop via
+  // refreshRematchVoteUI — this timeout just disables auto-restart.
+  rematchTimeoutId = setTimeout(() => {
+    rematchTimeoutId = null;
+    if (rematchWatchId) { clearInterval(rematchWatchId); rematchWatchId = null; }
+    const vl = overlayEl.querySelector('.chopper-overlay-vote');
+    if (vl) vl.textContent = 'Rematch window closed.';
+  }, 10000);
+  // Vote-watch interval. The host is authoritative — it owns the
+  // restart action. The joiner just mirrors: once it sees the host has
+  // cleared `state.over` (host restarted the game), the joiner clears
+  // its own overlay + listeners and runs its local countdown.
+  rematchWatchId = setInterval(() => {
+    if (!game || !mp) return;
+    if (mp.role === 'host') {
+      if (game.state.hostRematchVote && game.state.joinerRematchVote) {
+        // Both voted within the 10s window — restart. The new snapshot
+        // (with over=null) will reach the joiner within ~50ms; the
+        // joiner side of this same interval picks it up on its next
+        // tick and follows.
+        clearRematchTimers();
+        startMatchGame('host');
+      }
+    } else {
+      // Joiner: the moment the host restarts, the snapshot's `over`
+      // field becomes null. That's our signal to flip into a fresh
+      // match locally — overlay clears, countdown runs, and the
+      // already-attached onState listener keeps feeding us snapshots.
+      if (!game.state.over) {
+        clearRematchTimers();
+        if (overlayEl) overlayEl.classList.remove('is-visible');
+        runCountdown();
+      }
+    }
+  }, 100);
+}
+
+function clearRematchTimers() {
+  if (rematchTimeoutId) { clearTimeout(rematchTimeoutId); rematchTimeoutId = null; }
+  if (rematchWatchId)   { clearInterval(rematchWatchId);  rematchWatchId   = null; }
+}
+
+// Sync the REMATCH button + vote-status text to the current vote flags
+// in game.state. Called every frame while the MP game-over panel is up.
+function refreshRematchVoteUI() {
+  if (!overlayEl || !game || !mp) return;
+  const myVote     = mp.role === 'host' ? !!game.state.hostRematchVote : !!game.state.joinerRematchVote;
+  const otherVote  = mp.role === 'host' ? !!game.state.joinerRematchVote : !!game.state.hostRematchVote;
+  const btn = overlayEl.querySelector('[data-role="rematch"]');
+  if (btn) {
+    btn.dataset.voted = myVote ? 'true' : 'false';
+    btn.disabled = myVote;
+  }
+  const vl = overlayEl.querySelector('.chopper-overlay-vote');
+  if (!vl) return;
+  // Only overwrite the line while the rematch window is still open;
+  // the 10s-timeout handler writes its own "window closed" string and
+  // we don't want to stomp on it.
+  if (!rematchTimeoutId && !rematchWatchId) return;
+  if (myVote && otherVote)       vl.textContent = 'Restarting…';
+  else if (myVote)               vl.textContent = 'Waiting for opponent…';
+  else if (otherVote)            vl.textContent = 'Opponent wants a rematch.';
+  else                           vl.textContent = '';
+}
+
+// REMATCH button: vote locally. Host writes its vote into state
+// directly; joiner sends a sentinel via the input channel so the host
+// can update *its* state.joinerRematchVote (which will then echo back
+// on the next snapshot).
+function onClickRematch() {
+  if (!game || !mp) return;
+  if (mp.role === 'host') {
+    game.state.hostRematchVote = true;
+  } else {
+    game.state.joinerRematchVote = true; // local prediction for UI
+    sendInput({ rematch: true });
+  }
+}
+
+// EXIT button: leave the match cleanly. The peer sees onPeerLeft and
+// gets a forfeit, but they've already finished this game so nothing
+// "wins" — we just clear the overlay and drop back to the menu.
+function onClickExitMatch() {
+  clearRematchTimers();
+  if (overlayEl) overlayEl.classList.remove('is-visible');
+  endMatch();
+  // Restore a single-player game behind the menu (mirrors restart()).
+  currentDifficulty = 'armor-alley';
+  game = createGame({ difficulty: currentDifficulty });
+  ai   = createAI(game, currentDifficulty);
+  openMenu(true);
 }
 
 // Tear down multiplayer state (called when leaving a match cleanly —
@@ -549,6 +769,8 @@ function endMatch() {
   if (mpInputOff)    { mpInputOff();    mpInputOff = null; }
   if (mpStateOff)    { mpStateOff();    mpStateOff = null; }
   if (mpPeerLeftOff) { mpPeerLeftOff(); mpPeerLeftOff = null; }
+  clearRematchTimers();
   leaveMatch();
   mp = null;
+  setPauseButtonVisibility();
 }

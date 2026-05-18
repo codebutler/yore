@@ -124,6 +124,13 @@ export function serialize(state) {
   });
   return {
     tick: state.tick, tMs: state.tMs | 0, over: state.over,
+    // Rematch votes ride along on every host snapshot so the joiner
+    // sees them land within one frame. Joiner→host vote arrives via
+    // the input channel (sendInput({ rematch: true })) and is stored
+    // on the host's state in index.js, then echoed back on the next
+    // snapshot via this field.
+    hostRematchVote: !!state.hostRematchVote,
+    joinerRematchVote: !!state.joinerRematchVote,
     difficulty: state.difficulty, funds: { ...state.funds },
     bases: state.bases.map(b => ({ side: b.side, x: b.x, hp: b.hp | 0 })),
     bunkers: state.bunkers.map(b => ({
@@ -217,6 +224,11 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
     // each entry is the name of a function on the sound module
     // (e.g. 'gun', 'bomb', 'explosion').
     sfx: [],
+    // Rematch vote tracking (Net Battle game-over screen). Both flags
+    // live on the host's state; the host echoes them on every snapshot
+    // so the joiner can render the right vote state for both players.
+    hostRematchVote: false,
+    joinerRematchVote: false,
   };
 
   // Push a one-shot sound name into the per-frame queue. Helper exists

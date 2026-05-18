@@ -105,6 +105,38 @@
   .chopper-overlay.is-visible { display: flex; }
   .chopper-overlay-title { font-size: 56px; letter-spacing: 0.06em; }
   .chopper-overlay-sub { font-size: 18px; color: rgb(var(--c-fg) / 0.7); }
+  /* Countdown digit — same overlay node, but a much chunkier glyph
+     for the 3·2·1·GO! lead-in. Non-interactive (the overlay's pointer
+     events are off while counting down so clicks pass through to the
+     canvas to grab pointer lock). */
+  .chopper-overlay.is-countdown { cursor: default; pointer-events: none; }
+  .chopper-overlay-count { font-size: 120px; letter-spacing: 0.04em; line-height: 1; }
+  /* Rematch row — REMATCH + EXIT side-by-side under the VICTORY/DEFEAT
+     title in MP. Buttons echo the pause-menu style so the cluster looks
+     intentional. */
+  .chopper-overlay-actions { display: flex; gap: 12px; margin-top: 8px; }
+  .chopper-overlay-btn {
+    appearance: none;
+    background: rgb(var(--c-bg) / 0.7);
+    color: rgb(var(--c-fg) / 0.95);
+    border: 1px solid rgb(var(--c-fg) / 0.4);
+    padding: 6px 18px;
+    font-family: 'VT323', monospace;
+    font-size: 22px;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+  }
+  .chopper-overlay-btn:hover { background: rgb(var(--c-fg) / 0.15); }
+  .chopper-overlay-btn[data-voted="true"] {
+    border-color: rgb(var(--c-fg) / 0.85);
+    color: rgb(var(--c-fg) / 0.6);
+  }
+  .chopper-overlay-vote {
+    font-size: 16px;
+    color: rgb(var(--c-fg) / 0.7);
+    margin-top: 4px;
+    min-height: 1.2em;
+  }
 
   /* Order panel — Tab toggles visibility from input.js. Buttons go
      disabled when funds < cost (updated every statusbar refresh). */

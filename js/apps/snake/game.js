@@ -1,4 +1,4 @@
-// Snake — pure game logic. Built on top of a host (see _toy-shell.js):
+// Snake — pure game logic. Built on top of a host (see lib/toy-shell.js):
 // the host owns the canvas, dimensions, obstacle source, and key
 // registration. The wallpaper wrapper passes a host that draws fullscreen
 // over the desktop and treats visible windows as obstacles; the windowed

@@ -1,7 +1,7 @@
 // Chomp wallpaper entry. Fullscreen takeover; visible windows form the
 // maze walls and dragging them mid-game reshapes the playfield.
 
-import { makeWallpaperHost } from '../_toy-shell.js';
+import { makeWallpaperHost } from '../lib/toy-shell.js';
 import { createGame } from './game.js';
 
 let host = null;

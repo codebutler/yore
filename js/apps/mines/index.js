@@ -2,7 +2,7 @@
 // minefield. Right-click to flag; capture-phase listeners preempt the
 // desktop's context menu.
 
-import { makeWallpaperHost } from '../_toy-shell.js';
+import { makeWallpaperHost } from '../lib/toy-shell.js';
 import { createGame } from './game.js';
 
 let host = null;

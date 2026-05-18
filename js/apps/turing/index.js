@@ -1,7 +1,7 @@
 // Turing wallpaper entry. Reaction-diffusion patterns flow around
 // visible windows. Click open desktop to seed; 1-5 to switch preset.
 
-import { makeWallpaperHost } from '../_toy-shell.js';
+import { makeWallpaperHost } from '../lib/toy-shell.js';
 import { createGame } from './game.js';
 
 let host = null;

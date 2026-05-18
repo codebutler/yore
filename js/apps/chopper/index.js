@@ -17,7 +17,7 @@ import { mountApp } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { loadTemplate } from '../../template-loader.js';
 import { createGame, WORLD_H, WORLD_W } from './game.js';
-import { renderFrame, readTheme } from './render.js';
+import { renderFrame, readTheme, renderRadar } from './render.js';
 import { attachInput } from './input.js';
 
 const TITLE = 'Chopper';
@@ -32,6 +32,8 @@ let lastT = 0;
 let camera = { x: 0, y: 0, w: 640, h: WORLD_H };
 let theme = null;
 let input = null;
+let radarCanvas = null;
+let radarCtx = null;
 
 function findWin() { return document.querySelector(`cb-window[title="${TITLE}"]`); }
 
@@ -73,10 +75,14 @@ async function init() {
 
   canvas = win.querySelector('.chopper-canvas');
   ctx    = canvas.getContext('2d');
+  radarCanvas = win.querySelector('.chopper-radar-canvas');
+  radarCtx    = radarCanvas.getContext('2d');
   sizeCanvas();
+  sizeRadar();
 
-  const ro = new ResizeObserver(sizeCanvas);
+  const ro = new ResizeObserver(() => { sizeCanvas(); sizeRadar(); });
   ro.observe(canvas);
+  ro.observe(radarCanvas);
 
   game = createGame({ difficulty: 'armor-alley' });
   theme = readTheme(win);
@@ -106,6 +112,13 @@ function sizeCanvas() {
   camera.h = canvas.height * (WORLD_H / 360);
 }
 
+function sizeRadar() {
+  if (!radarCanvas) return;
+  const r = radarCanvas.getBoundingClientRect();
+  radarCanvas.width  = Math.max(1, Math.round(r.width));
+  radarCanvas.height = 28;
+}
+
 function startLoop() {
   if (rafId !== null) return;
   lastT = performance.now();
@@ -126,6 +139,7 @@ function startLoop() {
     game.tick(dt);
     updateCamera();
     renderFrame(ctx, game, camera, theme);
+    renderRadar(radarCtx, game, camera, theme);
   };
   rafId = requestAnimationFrame(tick);
 }

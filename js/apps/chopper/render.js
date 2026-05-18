@@ -121,3 +121,49 @@ function drawTurrets(ctx, turrets, theme) {
     ctx.stroke();
   }
 }
+
+// Mini-radar: a top strip that maps the whole WORLD_W into the radar
+// canvas width. Shows bases, bunkers, units, helicopter blips, and the
+// current camera viewport rectangle.
+export function renderRadar(ctx, game, camera, theme) {
+  const { width: W, height: H } = ctx.canvas;
+  ctx.clearRect(0, 0, W, H);
+  // Ground line (full width)
+  ctx.fillStyle = theme.fgSoft;
+  ctx.fillRect(0, H - 4, W, 4);
+  // Bunkers
+  for (const b of game.state.bunkers) {
+    const x = (b.x / WORLD_W) * W;
+    const w = b.super ? 4 : 2;
+    ctx.fillStyle =
+      b.owner === 'player' ? theme.fgFull :
+      b.owner === 'enemy'  ? theme.accentFull :
+      theme.fgDim;
+    ctx.fillRect(x - w / 2, H - 12, w, 8);
+  }
+  // Bases
+  for (const base of game.state.bases) {
+    const x = (base.x / WORLD_W) * W;
+    ctx.fillStyle = base.side === 'player' ? theme.fgFull : theme.accentFull;
+    ctx.fillRect(x - 4, H - 14, 8, 12);
+  }
+  // Units (Task 10 will populate game.state.units; harmless when empty)
+  for (const u of game.state.units) {
+    const x = (u.x / WORLD_W) * W;
+    ctx.fillStyle = u.side === 'player' ? theme.fgFull : theme.accentFull;
+    ctx.fillRect(x - 1, H - 8, 2, 2);
+  }
+  // Helicopter blips
+  for (const h of game.state.helicopters) {
+    if (!h.alive) continue;
+    const x = (h.x / WORLD_W) * W;
+    ctx.fillStyle = h.side === 'player' ? theme.fgFull : theme.accentFull;
+    ctx.fillRect(x - 2, 2, 4, 4);
+  }
+  // Camera viewport rectangle
+  const vpX = (camera.x / WORLD_W) * W;
+  const vpW = (camera.w / WORLD_W) * W;
+  ctx.strokeStyle = theme.fgDim;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(vpX, 1, vpW, H - 2);
+}

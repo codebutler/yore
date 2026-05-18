@@ -7,6 +7,7 @@
 import {
   WORLD_W, GROUND_LINE, BASE_WIDTH,
 } from './game.js';
+import { UNITS } from './units.js';
 import { HELICOPTER_RIGHT, HELICOPTER_LEFT, drawSprite, drawRotor } from './sprites.js';
 
 export function readTheme(win) {
@@ -41,6 +42,7 @@ export function renderFrame(ctx, game, camera, theme) {
   drawBunkers(ctx, game.state.bunkers, theme);
   drawBases(ctx, game.state.bases, theme);
   drawTurrets(ctx, game.state.turrets, theme);
+  drawUnits(ctx, game.state.units, theme);
   drawHelicopters(ctx, game.state.helicopters, theme, game.state.tMs);
   drawBullets(ctx, game.state.bullets, theme);
   drawBombs(ctx, game.state.bombs, theme);
@@ -156,6 +158,44 @@ function drawTurrets(ctx, turrets, theme) {
     ctx.moveTo(t.x, y);
     ctx.lineTo(t.x, y - 10);
     ctx.stroke();
+  }
+}
+
+function drawUnits(ctx, units, theme) {
+  for (const u of units) {
+    const def = UNITS[u.kind];
+    const color = u.side === 'player' ? theme.fgFull : theme.accentFull;
+    const y = GROUND_LINE - def.height;
+    switch (u.kind) {
+      case 'infantry':
+      case 'engineer':
+        ctx.fillStyle = color;
+        ctx.fillRect(u.x - 3, y, 6, def.height);
+        if (u.kind === 'engineer') {
+          ctx.fillStyle = theme.fgFull;
+          ctx.fillRect(u.x - 1, y + 4, 2, 6);
+          ctx.fillRect(u.x - 3, y + 6, 6, 2);
+        }
+        break;
+      case 'missile-van':
+        ctx.fillStyle = color;
+        ctx.fillRect(u.x - 11, y + 2, 22, 10);
+        ctx.fillRect(u.x - 9, y, 12, 4);  // cab
+        break;
+      case 'tank':
+        ctx.fillStyle = color;
+        ctx.fillRect(u.x - 12, y + 6, 24, 6);   // treads
+        ctx.fillRect(u.x - 8, y + 2, 16, 6);    // body
+        ctx.fillRect(u.x - 2, y - 2, 4, 6);     // turret
+        ctx.fillRect(u.x + (u.side === 'player' ? 2 : -10), y, 8, 2); // barrel
+        break;
+      case 'missile-launcher':
+        ctx.fillStyle = color;
+        ctx.fillRect(u.x - 9, y + 8, 18, 4);    // base
+        ctx.fillRect(u.x - 1, y, 2, 12);        // mast
+        ctx.fillRect(u.x - 6, y - 2, 12, 4);    // tube
+        break;
+    }
   }
 }
 

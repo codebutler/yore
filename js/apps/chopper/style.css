@@ -194,4 +194,74 @@
     text-align: left;
   }
   .chopper-menu-btn:hover { background: rgb(var(--c-accent) / 0.15); }
+
+  /* Net Battle lobby. Same overlay treatment as the pause menu but a
+     higher z-index so it stacks above it (lobby is opened by closing the
+     menu, so they shouldn't both be visible — but if a future flow keeps
+     the menu open, the lobby wins). Polled at 500ms from lobby.js. */
+  .chopper-lobby {
+    position: absolute;
+    inset: 0;
+    display: none;
+    background: rgb(var(--c-bg) / 0.85);
+    align-items: center;
+    justify-content: center;
+    z-index: 7;
+    font-family: 'VT323', monospace;
+  }
+  .chopper-lobby.is-visible { display: flex; }
+  .chopper-lobby-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 16px 20px;
+    background: rgb(var(--c-bg) / 0.95);
+    border: 1px solid rgb(var(--c-fg) / 0.3);
+    min-width: 420px;
+  }
+  .chopper-lobby-title {
+    font-size: 22px;
+    letter-spacing: 0.06em;
+    text-align: center;
+    color: rgb(var(--c-accent) / 0.95);
+  }
+  .chopper-lobby-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .chopper-lobby-col-title {
+    font-size: 11px;
+    letter-spacing: 0.18em;
+    color: rgb(var(--c-fg) / 0.6);
+    margin-bottom: 4px;
+  }
+  .chopper-lobby-peers,
+  .chopper-lobby-matches {
+    list-style: none;
+    margin: 0; padding: 0;
+    height: 120px;
+    overflow-y: auto;
+    border: 1px solid rgb(var(--c-fg) / 0.15);
+  }
+  .chopper-lobby-peers li,
+  .chopper-lobby-matches li {
+    padding: 4px 6px;
+    font-size: 13px;
+    border-bottom: 1px solid rgb(var(--c-fg) / 0.08);
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .chopper-lobby-matches li button {
+    background: transparent;
+    border: 1px solid rgb(var(--c-accent) / 0.5);
+    color: rgb(var(--c-accent) / 0.95);
+    font-family: inherit;
+    font-size: 12px;
+    padding: 2px 6px;
+    cursor: pointer;
+  }
+  .chopper-lobby-actions { display: flex; gap: 6px; justify-content: center; }
+  .chopper-lobby-status {
+    font-size: 12px;
+    text-align: center;
+    color: rgb(var(--c-fg) / 0.6);
+  }
 }

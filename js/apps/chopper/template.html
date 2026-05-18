@@ -45,7 +45,26 @@
           <button class="chopper-menu-btn" data-act="quit">Close Window</button>
         </div>
       </div>
-      <div class="chopper-lobby" hidden></div>
+      <div class="chopper-lobby" hidden>
+        <div class="chopper-lobby-card">
+          <div class="chopper-lobby-title">NET BATTLE LOBBY</div>
+          <div class="chopper-lobby-cols">
+            <div class="chopper-lobby-col">
+              <div class="chopper-lobby-col-title">PLAYERS ONLINE</div>
+              <ul class="chopper-lobby-peers"></ul>
+            </div>
+            <div class="chopper-lobby-col">
+              <div class="chopper-lobby-col-title">OPEN MATCHES</div>
+              <ul class="chopper-lobby-matches"></ul>
+            </div>
+          </div>
+          <div class="chopper-lobby-actions">
+            <button class="chopper-menu-btn" data-act="host">Host a match</button>
+            <button class="chopper-menu-btn" data-act="leave">Back to menu</button>
+          </div>
+          <div class="chopper-lobby-status"></div>
+        </div>
+      </div>
       <div class="chopper-overlay"></div>
     </div>
     <cb-statusbar class="chopper-statusbar cb-selectable">

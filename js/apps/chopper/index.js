@@ -22,6 +22,8 @@ import { renderFrame, readTheme, renderRadar } from './render.js';
 import { attachInput } from './input.js';
 import { createAlerts } from './alerts.js';
 import * as sound from './sound.js';
+import { openLobby } from './lobby.js';
+import { hostMatch, joinMatch, leaveLobby } from './net.js';
 
 const TITLE = 'Chopper';
 
@@ -50,6 +52,7 @@ let fundsEl = null;
 let alertBarEl = null;
 let alerts = null;
 let menuEl = null;
+let lobbyEl = null;
 let paused = false;
 // Last-selected difficulty drives restart() from the game-over overlay.
 // Updated whenever the user picks a New Game option from the menu.
@@ -109,6 +112,7 @@ async function init() {
   cacheStatusEls();
   alertBarEl = win.querySelector('.chopper-alert-bar');
   alerts = createAlerts(alertBarEl, { onPush: () => sound.pip() });
+  lobbyEl = win.querySelector('.chopper-lobby');
   wireMuteButton();
   wireMenu();
   sizeCanvas();
@@ -158,7 +162,10 @@ async function init() {
 // open/close calls only flip visibility — no extra listeners.
 function wireMenu() {
   menuEl = win.querySelector('.chopper-pause-menu');
-  menuEl.addEventListener('click', (e) => {
+  // Async handler: Net Battle awaits the lobby Promise. Other branches
+  // are synchronous but inherit the async wrapper so we don't need two
+  // separate listeners.
+  menuEl.addEventListener('click', async (e) => {
     const act = e.target.closest('button')?.dataset.act;
     if (!act) return;
     if (act === 'resume') { closeMenu(); return; }
@@ -166,9 +173,41 @@ function wireMenu() {
     if (act.startsWith('new-')) {
       const diff = act.slice(4);
       if (diff === 'net-battle') {
-        // Task 25/26 wires this up to the Trystero lobby. Until then,
-        // stub the title and stay paused.
-        menuEl.querySelector('.chopper-menu-title').textContent = 'NET BATTLE — coming online…';
+        // Hide the menu while the lobby is up; the full match-start
+        // flow (countdown, host vs joiner role wiring, snapshot sync)
+        // lands in Task 27. For now we only get as far as "we're in the
+        // match room — waiting for the other peer".
+        closeMenu();
+        const statusEl = lobbyEl.querySelector('.chopper-lobby-status');
+        const result = await openLobby(lobbyEl, statusEl);
+        if (result.kind === 'cancel') {
+          leaveLobby();
+          openMenu(true);
+          return;
+        }
+        if (result.kind === 'host') {
+          const m = await hostMatch();
+          // No pause menu, no lobby — just the world canvas with a
+          // status message superimposed via the pause-menu title until
+          // Task 27 ships proper "waiting for opponent" UI.
+          menuEl.querySelector('.chopper-menu-title').textContent =
+            `Hosting ${m.matchId} — waiting for opponent…`;
+          menuEl.querySelector('[data-act="resume"]').hidden = true;
+          menuEl.classList.add('is-visible');
+          menuEl.hidden = false;
+          paused = true;
+          return;
+        }
+        if (result.kind === 'join') {
+          await joinMatch(result.matchId);
+          menuEl.querySelector('.chopper-menu-title').textContent =
+            'Joining match — waiting for host…';
+          menuEl.querySelector('[data-act="resume"]').hidden = true;
+          menuEl.classList.add('is-visible');
+          menuEl.hidden = false;
+          paused = true;
+          return;
+        }
         return;
       }
       closeMenu();

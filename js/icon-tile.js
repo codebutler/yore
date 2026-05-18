@@ -170,8 +170,15 @@ export function wireMarquee({ trigger, getTiles, shouldStart, containment, scrol
       const { x1, y1, x2, y2 } = rect(lastEv);
       const w = Math.max(0, x2 - x1);
       const h = Math.max(0, y2 - y1);
-      marquee.style.left   = x1 + 'px';
-      marquee.style.top    = y1 + 'px';
+      // Convert from viewport coords to coords relative to the marquee's
+      // offsetParent (its appendTo container). Avoids the silent-failure
+      // case where position:fixed got captured by some ancestor's
+      // containing block (transform/filter/contain) and painted the
+      // box in the wrong place.
+      const host = marquee.offsetParent || document.body;
+      const hostRect = host.getBoundingClientRect();
+      marquee.style.left   = (x1 - hostRect.left + host.scrollLeft) + 'px';
+      marquee.style.top    = (y1 - hostRect.top  + host.scrollTop)  + 'px';
       marquee.style.width  = w + 'px';
       marquee.style.height = h + 'px';
       for (const tile of getTiles()) {

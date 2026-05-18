@@ -202,7 +202,7 @@ async function refresh(win, path, idOverride, onIdChange) {
   // Taskbar reflects the current view, not just the launcher. The root
   // gets the computer glyph (no entry exists for '/' itself); every
   // other path goes through the shared resolver so curated synthetic
-  // folders (/Apps/Games → px-gamepad, /Network → px-globe, etc.) come
+  // folders (/Apps/Games → px-gamepad, /Network → px-server, etc.) come
   // through as-is.
   const winIcon = path === '/'
     ? 'px-computer'

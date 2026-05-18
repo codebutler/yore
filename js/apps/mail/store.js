@@ -10,7 +10,7 @@ import {
   pathFor,
 } from '../../vfs/index.js';
 
-const ROOT = '/Home/Mail';
+const ROOT = '/Home/Library/Mail';
 export const FOLDERS = ['Inbox', 'Outbox', 'Sent', 'Drafts'];
 
 function folderPath(folder) {

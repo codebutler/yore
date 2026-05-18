@@ -142,7 +142,10 @@
 .px-list-box      { --icon: url(../img/icons/pixelarticons/list-box-sharp.svg); }
 .px-blocks        { --icon: url(../img/icons/pixelarticons/blocks.svg); }
 .px-grid-2x2      { --icon: url(../img/icons/pixelarticons/grid-2x2-2.svg); }
+.px-library       { --icon: url(../img/icons/pixelarticons/library.svg); }
 .px-globe         { --icon: url(../img/icons/pixelarticons/globe.svg); }
+.px-external-link { --icon: url(../img/icons/pixelarticons/external-link.svg); }
+.px-server        { --icon: url(../img/icons/pixelarticons/server.svg); }
 .px-music         { --icon: url(../img/icons/pixelarticons/music.svg); }
 .px-music-hn      { --icon: url(../img/icons/hackernoon/regular/music.svg); }
 .px-cat           { --icon: url(../img/icons/noun-project/cat.svg); }

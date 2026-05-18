@@ -136,8 +136,11 @@ const MOUNTS = [
   { path: '/Home/Movies',        list: async () => (await moviesManifest()).map(movieEntry) },
 
   // ── /Network — remote peers' filesystems via P2P (js/net-fs/). The
-  //     backend's policy declares only `<peer>/Drop Box` as writable;
-  //     everything else under /Network is read-only.
+  //     backend's policy makes every shared folder (per the peer's own
+  //     sharedPaths config, default `/Shared`) writable at one segment
+  //     deep — i.e. you can drop a file into `/Network/<peer>/Shared/`
+  //     but you can't create subfolders or overwrite. Everything else
+  //     under /Network is read-only.
   { path: '/Network',            fs:   netFS },
 ];
 
@@ -226,6 +229,8 @@ function mountsUnder(path) {
 // (no backend record carries an icon for them). Keyed by full path.
 const FOLDER_ICONS = {
   '/Home':           'px-home',
+  '/Home/Library':   'px-library',
+  '/Home/Trash':     'px-trash',
   '/Apps':           'px-blocks',
   '/Apps/Games':     'px-gamepad',
   '/Apps/Internet':  'px-cloud',
@@ -233,7 +238,7 @@ const FOLDER_ICONS = {
   '/Apps/Tools':     'px-toolcase',
   '/Apps/Work':      'px-briefcase',
   '/System':         'px-toolcase',
-  '/Network':        'px-globe',
+  '/Network':        'px-server',
 };
 
 function derivedFolders(path) {
@@ -292,8 +297,9 @@ function writableBackend(op, path) {
 // `writable` is stamped per entry: true by default for backend-owned
 // records, false for listing-mount records. A backend may declare
 // finer-grained policy by implementing `isWritablePath(subPath)` —
-// netFS uses this to mark `/Network/<peer>/Drop Box` writable while
-// everything else under `/Network` is read-only.
+// netFS uses this to mark one-segment-deep files inside any peer's
+// shared folder (e.g. `/Network/<peer>/Shared/foo.txt`) as writable
+// while everything else under `/Network` is read-only.
 function reshape(backend, records) {
   if (!Array.isArray(records)) return records;
   const checker = backend.fs && typeof backend.fs.isWritablePath === 'function'
@@ -302,11 +308,18 @@ function reshape(backend, records) {
   return records.map((r) => {
     const sub = r.path;
     const writable = checker ? !!checker(sub) : true;
+    const fullPath = backend.path + (r.path === '/' ? '' : r.path);
+    // Curated FOLDER_ICONS overlay also applies to backend-stored
+    // folders (e.g. /Home/Library, /Home/Trash) — those records don't
+    // carry an icon in IDB, so the well-known path map is the only
+    // source. Don't override an icon the record already declares.
+    const folderIcon = r.type === 'folder' && !r.icon && FOLDER_ICONS[fullPath];
     return {
       ...r,
-      path: backend.path + (r.path === '/' ? '' : r.path),
+      path: fullPath,
       parent: r.parent != null ? backend.path + (r.parent === '/' ? '' : r.parent) : undefined,
       writable,
+      ...(folderIcon ? { icon: folderIcon } : {}),
     };
   });
 }
@@ -392,13 +405,25 @@ export async function stat(path) {
   return null;
 }
 
+// System-managed subtrees the user must not edit directly through the
+// shell (Filer/Desktop). Apps internal to grid (Mail, Calendar, Cards,
+// the Trash machinery) write here via the raw VFS API — that path is
+// unaffected. Only the user-facing surfaces (context menus, drag-drop)
+// consult isUserReadOnly() and refuse the action.
+const USER_READONLY_PREFIXES = ['/Home/Library', '/Home/Trash'];
+export function isUserReadOnly(path) {
+  if (typeof path !== 'string') return false;
+  return USER_READONLY_PREFIXES.some((p) => path === p || path.startsWith(p + '/'));
+}
+
 // True iff `path` can be written to (i.e. some backend mount covers it).
 // Listing-mount-only paths (and intermediate synthetic folders) return
 // false. Used by context menus to decide whether to show Rename / Move
 // to Trash / New Folder / New Note.
 //
 // A backend can declare finer-grained policy via `isWritablePath(subPath)`
-// — netFS declares only `/<peer>/Drop Box` paths writable, for example.
+// — netFS declares only one-segment-deep files inside a peer's shared
+// folder writable, for example.
 export function isWritablePath(path) {
   const p = normalize(path);
   const backend = backendFor(p);
@@ -752,9 +777,44 @@ export async function init() {
   await ensureFolder('/Home/Documents');
   await ensureFolder('/Home/Documents/Notes');
   await ensureFolder('/Home/Documents/Paintings');
-  await ensureFolder('/Home/Drop Box');
-  await ensureFolder('/Home/Quick Launch');
+  await ensureFolder('/Home/Shared');
   await ensureFolder('/Home/Trash');
+  // /Home/Library — system-owned subfolders for apps that persist data
+  // the user doesn't edit directly (Mail/Calendar/Cards), plus the
+  // taskbar's pinned-app list. Lives under /Home so it shares the
+  // userFS backend; conventionally hidden from PC's top-level view.
+  await ensureFolder('/Home/Library');
+  // Migrate legacy top-level system folders into /Home/Library. This
+  // runs before the per-folder ensure calls below so the data hops
+  // into place first; the ensure calls then no-op against the
+  // already-moved folders. Skipped if the destination already exists
+  // (e.g. a second boot after migration).
+  for (const [legacy, modern] of [
+    ['/Home/Mail',         '/Home/Library/Mail'],
+    ['/Home/Calendar',     '/Home/Library/Calendar'],
+    ['/Home/Cards',        '/Home/Library/Cards'],
+    ['/Home/Quick Launch', '/Home/Library/Launcher'],
+  ]) {
+    try {
+      const src = await stat(legacy);
+      if (!src) continue;
+      const dst = await stat(modern);
+      if (dst) continue;
+      await move(legacy, modern);
+    } catch (err) {
+      console.warn('[vfs] /Home/Library migration failed:', legacy, '→', modern, err);
+    }
+  }
+  await ensureFolder('/Home/Library/Launcher');
+  // One-time cleanup: the original net-fs model exposed a single hard-
+  // coded `/Home/Drop Box` as the writable inbox. The current model
+  // (per-host sharedPaths, default `/Shared`) has replaced it. If the
+  // legacy folder exists and is empty, drop it. Non-empty Drop Boxes
+  // are left alone so the user can rescue anything inside.
+  try {
+    const items = await list('/Home/Drop Box');
+    if (items.length === 0) await remove('/Home/Drop Box');
+  } catch { /* never existed — fine */ }
 }
 
 // Convenience aggregate for callers that want the whole API as one object.

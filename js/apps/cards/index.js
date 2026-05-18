@@ -1,5 +1,5 @@
 // Cards — Windows 1.0 Cardfile-style rolodex. Backed by js/address-book.js,
-// which persists the deck to /Home/Cards/Address Book and exposes lookup
+// which persists the deck to /Home/Library/Cards/Address Book and exposes lookup
 // helpers other apps (Buddies, Mail) can lazy-import.
 //
 // UI: toolbar (prev/next/jump-to-letter/add/delete) + left card list +

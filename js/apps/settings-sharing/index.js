@@ -24,7 +24,17 @@ import { pickPath } from '../../file-picker.js';
 // system / owner-private slots after the user picks. Keep paths
 // fully qualified so a deep-nested look-alike (e.g. /Work/Desktop)
 // wouldn't accidentally match.
-const RESERVED = new Set(['/Home/Trash', '/Home/Quick Launch', '/Home/Desktop']);
+const RESERVED = new Set(['/Home/Trash', '/Home/Desktop']);
+// Prefix-blocked subtrees: any path inside these can't be shared
+// either. /Home/Library holds Mail/Calendar/Cards data + the
+// taskbar's Launcher pins — sharing those leaks private state and
+// (for Launcher) confuses what "shared" even means.
+const RESERVED_PREFIXES = ['/Home/Library'];
+
+function isReserved(path) {
+  if (RESERVED.has(path)) return true;
+  return RESERVED_PREFIXES.some((p) => path === p || path.startsWith(p + '/'));
+}
 
 let win = null;
 let mountPromise = null;
@@ -245,7 +255,7 @@ async function onAddFolder() {
     okLabel: 'Share',
   });
   if (!picked) return;
-  if (RESERVED.has(picked)) { setStatus("Can't share " + picked + '.'); return; }
+  if (isReserved(picked)) { setStatus("Can't share " + picked + '.'); return; }
   const current = await getSharedPaths();
   if (current.includes(picked)) { setStatus('Already shared.'); return; }
   await setSharedPaths([...current, picked]);

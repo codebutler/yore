@@ -1,7 +1,7 @@
 // Quick Launch strip — Win98-style pinned-app launchers between the
 // start button and the task buttons.
 //
-// Pins live in /Home/Quick Launch as regular alias entries; their
+// Pins live in /Home/Library/Launcher as regular alias entries; their
 // `ordinal` field is the left-to-right sort key (gap = 100). Same VFS
 // subscription / re-render model as js/desktop/index.js.
 
@@ -19,7 +19,7 @@ import { openEntry } from '../file-opener.js';
 import { paintGlyph, glyphForEntry, glyphForApp } from '../icon-glyph.js';
 import { openContextMenu } from '../context-menu.js';
 
-const PIN_DIR = '/Home/Quick Launch';
+const PIN_DIR = '/Home/Library/Launcher';
 const REORDER_MIME = 'application/x-cb-ql-reorder';
 
 let stripEl = null;
@@ -251,13 +251,13 @@ export async function pinToQuickLaunch(spec) {
   }
 }
 
-// Remove a pin by its alias path inside /Home/Quick Launch.
+// Remove a pin by its alias path inside /Home/Library/Launcher.
 export async function unpinFromQuickLaunch(pinPath) {
   try { await vfsRemove(pinPath); }
   catch (err) { console.error('[quick-launch] unpin failed:', err); }
 }
 
-// Find the pin path (inside /Home/Quick Launch) that resolves to the
+// Find the pin path (inside /Home/Library/Launcher) that resolves to the
 // given target, or null. Used by Unpin actions invoked from places
 // that don't already know the pin's own path (desktop / start menu).
 export async function findPinByTarget(targetPath) {

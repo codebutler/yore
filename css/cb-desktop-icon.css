@@ -19,7 +19,7 @@ body.saver-active cb-desktop { display: none; }
 
 cb-desktop-icon {
   position: absolute;
-  width: 72px;
+  width: 88px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -45,15 +45,18 @@ cb-desktop-icon.drop-target {
   outline: 1px dashed rgb(var(--c-accent) / 0.8);
 }
 
-/* Drag-select marquee. position: fixed at viewport coords from
-   clientX/Y. pointer-events:none so it doesn't interfere with the
-   underlying pointermove flow. Shared by the desktop and any other
-   icon grid that wires wireMarquee(). Stacking is the caller's
-   problem — pick an appendTo whose stacking context confines the
-   marquee correctly (e.g. cb-desktop for the desktop, so the marquee
-   can't paint over windows inside the sibling #content layer). */
+/* Drag-select marquee. position: absolute relative to its appendTo
+   container — the painter (icon-tile.js) converts viewport clientX/Y
+   into container-local coords. pointer-events:none so it doesn't
+   interfere with the underlying pointermove flow. Shared by the
+   desktop and any other icon grid that wires wireMarquee(). Stacking
+   is the caller's problem — pick an appendTo whose stacking context
+   confines the marquee correctly (e.g. cb-desktop for the desktop, so
+   the marquee can't paint over windows inside the sibling #content
+   layer). The appendTo MUST be a positioning context (non-static
+   position) so the marquee uses it as offsetParent. */
 .cb-marquee {
-  position: fixed;
+  position: absolute;
   z-index: 1;
   pointer-events: none;
   border: 1px dashed rgb(var(--c-accent) / 0.7);
@@ -147,7 +150,7 @@ body:has(cb-window.active) cb-desktop-icon.selected {
 }
 
 .cb-desktop-name {
-  max-width: 72px;
+  max-width: 88px;
   text-align: center;
   line-height: 1.1;
   word-break: break-word;

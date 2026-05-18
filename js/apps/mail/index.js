@@ -62,7 +62,7 @@ export function hide() {
 
 export function openFile(entry) {
   if (!entry?.path) { show(); return; }
-  if (entry.path.startsWith('/Home/Mail/Drafts/')) {
+  if (entry.path.startsWith('/Home/Library/Mail/Drafts/')) {
     openCompose({ draftId: entry.id }).catch(e => console.error('[mail] open draft:', e));
     return;
   }

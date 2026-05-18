@@ -1,4 +1,4 @@
-// Event store. One JSON-encoded record per event under /Home/Calendar/.
+// Event store. One JSON-encoded record per event under /Home/Library/Calendar/.
 // Pattern mirrors Mail's envelope store: write() a typed record whose
 // body is the canonical event JSON; list+readById to load; writeById
 // to mutate. The VFS inode is the operational handle (survives renames
@@ -21,7 +21,7 @@ import {
 } from '../../vfs/index.js';
 import { emit as busEmit, on as busOn } from '../../bus.js';
 
-const ROOT = '/Home/Calendar';
+const ROOT = '/Home/Library/Calendar';
 export const TOPIC_EVENTS_CHANGED = 'cb.calendar.events.changed';
 
 // id → { id, inodeId, event }
@@ -144,7 +144,7 @@ export function watchVfs() {
   if (watchInstalled) return;
   watchInstalled = true;
   vfsSubscribe(ROOT, async (evt) => {
-    // Reload on any mutation under /Home/Calendar. Cheap — the folder
+    // Reload on any mutation under /Home/Library/Calendar. Cheap — the folder
     // typically holds tens of files, not thousands. If the event count
     // ever spikes, swap this for a per-id reconciliation.
     if (!evt?.path?.startsWith(ROOT)) return;

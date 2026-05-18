@@ -8,26 +8,35 @@
 // new defaults are written. Within a stable version, user changes
 // survive (a deliberately emptied desktop stays empty).
 
-import { list, remove, mkAlias } from './vfs/index.js';
+import { list, stat, remove, write, patch, mkAlias } from './vfs/index.js';
+import { getIdentity, getSharedPaths, setSharedPaths } from './net-fs/identity.js';
+import { DEFAULT_SHARED } from './net-fs/protocol.js';
 
 // Bump when the default desktop layout changes shape (icons added,
 // removed, repositioned).
-const DESKTOP_SEED_VERSION = 18;
+const DESKTOP_SEED_VERSION = 20;
 const DESKTOP_SEED_VERSION_KEY = 'cb.desktop-seed-version';
 const QUICKLAUNCH_SEED_VERSION = 7;
 const QUICKLAUNCH_SEED_VERSION_KEY = 'cb.quicklaunch-seed-version';
+const SHARED_SEED_VERSION = 1;
+const SHARED_SEED_VERSION_KEY = 'cb.shared-seed-version';
 
 // Left-edge column on the desktop: y stack PC (built-in, y=40),
 // Network (built-in, y=120), Home (y=200), Player (y=280), Buddies
-// (y=360), Trash (built-in, anchored bottom). PC and Trash are NOT
-// seeded — the desktop renderer stamps them as built-in DOM-only icons.
-// Explicit `icon` on each seed alias so they don't inherit from the
-// resolved target (fragile: Home resolves to a folder root with no
-// icon; an app's category may move under /Apps).
-const DESKTOP_ALIASES = [
-  { name: 'Home',    target: '/Home',                      icon: 'px-home',     x: 40, y: 200 },
-  { name: 'Player',  target: '/Apps/Media/Player.app',     icon: 'px-music-hn', x: 40, y: 280 },
-  { name: 'Buddies', target: '/Apps/Internet/Buddies.app', icon: 'px-users',    x: 40, y: 360 },
+// (y=360), codebutler.com (y=440), Trash (built-in, anchored bottom).
+// PC and Trash are NOT seeded — the desktop renderer stamps them as
+// built-in DOM-only icons. Explicit `icon` on each entry so they
+// don't inherit from the resolved target (fragile: Home resolves to
+// a folder root with no icon; an app's category may move under /Apps).
+//
+// `kind: 'shortcut'` writes a .desktop-style record whose URL target
+// pops out into the user's real browser via file-opener (not the
+// internal Browser app).
+const DESKTOP_ITEMS = [
+  { kind: 'alias',    name: 'Home',           target: '/Home',                      icon: 'px-home',          x: 40, y: 200 },
+  { kind: 'alias',    name: 'Player',         target: '/Apps/Media/Player.app',     icon: 'px-music-hn',      x: 40, y: 280 },
+  { kind: 'alias',    name: 'Buddies',        target: '/Apps/Internet/Buddies.app', icon: 'px-users',         x: 40, y: 360 },
+  { kind: 'shortcut', name: 'codebutler.com', target: 'https://codebutler.com',     icon: 'px-globe',         x: 40, y: 440 },
 ];
 
 // Win98-style strip at the taskbar's bottom-left. Pins are regular
@@ -38,13 +47,10 @@ const QUICKLAUNCH_PINS = [
   { name: 'Calc',    target: '/Apps/Tools/Calc.app',       icon: 'px-calculator', ordinal: 300 },
 ];
 
-async function reseedFolder(folder, seeds, decorate) {
+async function wipeFolder(folder) {
   const existing = await list(folder);
   for (const e of existing) {
     try { await remove(e.path); } catch { /* keep going */ }
-  }
-  for (const s of seeds) {
-    await mkAlias(folder + '/' + s.name, s.target, decorate(s));
   }
 }
 
@@ -54,7 +60,16 @@ async function seedDesktop() {
   // Re-seeding when the desktop is empty would resurrect icons the
   // user deliberately moved to the trash.
   if (stored === DESKTOP_SEED_VERSION) return;
-  await reseedFolder('/Home/Desktop', DESKTOP_ALIASES, s => ({ x: s.x, y: s.y, icon: s.icon }));
+  await wipeFolder('/Home/Desktop');
+  for (const item of DESKTOP_ITEMS) {
+    const path = '/Home/Desktop/' + item.name;
+    const meta = { x: item.x, y: item.y, icon: item.icon };
+    if (item.kind === 'shortcut') {
+      await write(path, { type: 'shortcut', target: item.target, ...meta });
+    } else {
+      await mkAlias(path, item.target, meta);
+    }
+  }
   try { localStorage.setItem(DESKTOP_SEED_VERSION_KEY, String(DESKTOP_SEED_VERSION)); }
   catch { /* private mode — re-seed harmlessly each load */ }
 }
@@ -62,8 +77,97 @@ async function seedDesktop() {
 async function seedQuickLaunch() {
   const stored = parseInt(localStorage.getItem(QUICKLAUNCH_SEED_VERSION_KEY) || '0', 10);
   if (stored === QUICKLAUNCH_SEED_VERSION) return;
-  await reseedFolder('/Home/Quick Launch', QUICKLAUNCH_PINS, p => ({ ordinal: p.ordinal, icon: p.icon }));
+  await wipeFolder('/Home/Library/Launcher');
+  for (const p of QUICKLAUNCH_PINS) {
+    await mkAlias('/Home/Library/Launcher/' + p.name, p.target, { ordinal: p.ordinal, icon: p.icon });
+  }
   try { localStorage.setItem(QUICKLAUNCH_SEED_VERSION_KEY, String(QUICKLAUNCH_SEED_VERSION)); }
+  catch { /* private mode */ }
+}
+
+// Reconcile seeded entries on every boot: if a seed item still exists
+// at its seed path, patch icon/target to match the current seed (so an
+// icon swap in DESKTOP_ITEMS propagates without a version bump and
+// without wiping user-repositioned icons). Entries the user deleted or
+// renamed don't exist at the seed path — those are left alone, so
+// "moved to Trash" isn't resurrected. Position (x/y) is never touched.
+async function reconcileDesktop() {
+  for (const item of DESKTOP_ITEMS) {
+    const path = '/Home/Desktop/' + item.name;
+    const entry = await stat(path).catch(() => null);
+    if (!entry) continue;
+    const expectedType = item.kind === 'shortcut' ? 'shortcut' : 'alias';
+    if (entry.type !== expectedType) continue;
+    const patches = {};
+    if (entry.icon !== item.icon) patches.icon = item.icon;
+    if (entry.target !== item.target) patches.target = item.target;
+    if (Object.keys(patches).length === 0) continue;
+    try { await patch(path, patches); }
+    catch (err) { console.warn('[system-defaults] reconcile failed:', path, err); }
+  }
+}
+
+// One-time seed for /Home/Shared. Drops a markdown welcome that
+// doubles as a "the P2P share works" proof: peers browsing this host
+// over /Network/<hostname>/Shared see a tangible file that names the
+// host they're connected to. Type 'page' with an inline `body` —
+// Browser renders it (no static URL to fetch), and net-fs/host.js
+// passes the body through on read. Frozen at seed time; if the user
+// later renames their host the file keeps the original hostname (it's
+// a snapshot, not a live identity card).
+async function seedShared() {
+  const stored = parseInt(localStorage.getItem(SHARED_SEED_VERSION_KEY) || '0', 10);
+  if (stored === SHARED_SEED_VERSION) return;
+  let identity;
+  try { identity = await getIdentity(); }
+  catch (err) {
+    console.warn('[system-defaults] shared seed deferred — no identity:', err);
+    return;
+  }
+  // Ensure the remote-relative default share is present on the identity
+  // record. Fresh installs get it from the identity default; existing
+  // users whose record was created before this seed (or who emptied
+  // their share list) get it added back here. Users who explicitly want
+  // to stop sharing can remove it again via the Sharing settings.
+  try {
+    const current = await getSharedPaths();
+    if (!current.includes(DEFAULT_SHARED)) {
+      await setSharedPaths([...current, DEFAULT_SHARED]);
+    }
+  } catch (err) {
+    console.warn('[system-defaults] sharedPaths ensure failed:', err);
+  }
+  const hostname = identity.hostname || 'unknown';
+  const peerId = (identity.pubkey || '').slice(0, 8);
+  const createdIso = new Date().toISOString();
+  const title = 'Hello from ' + hostname;
+  const path = '/Home/Shared/' + title + '.md';
+  const body =
+`# ${title}
+
+If you're a peer reading this from \`/Network/${hostname}/Shared\`,
+the P2P filesystem is working. Welcome!
+
+Locally, \`/Home/Shared\` is where files live that you want other
+peers to be able to see. Anything you drop here shows up to them
+under \`/Network/<your hostname>/Shared\`.
+
+- **Host:** ${hostname}
+- **Peer ID:** ${peerId}
+- **Created:** ${createdIso}
+`;
+  try {
+    await write(path, {
+      type: 'page',
+      icon: 'px-file-text',
+      title,
+      body,
+    });
+  } catch (err) {
+    console.warn('[system-defaults] shared seed write failed:', err);
+    return;
+  }
+  try { localStorage.setItem(SHARED_SEED_VERSION_KEY, String(SHARED_SEED_VERSION)); }
   catch { /* private mode */ }
 }
 
@@ -72,4 +176,6 @@ async function seedQuickLaunch() {
 export async function seedSystemDefaults() {
   await seedDesktop();
   await seedQuickLaunch();
+  await seedShared();
+  await reconcileDesktop();
 }

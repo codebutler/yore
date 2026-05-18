@@ -128,9 +128,14 @@ async function makeBrowserInstance(initialUrl) {
       let entry = null;
       try { entry = await resolveAlias(vfsPath) ?? await vfsStat(vfsPath); }
       catch (e) { /* fall through */ }
-      if (entry && entry.type === 'page' && entry.file) {
+      if (entry && entry.type === 'page' && (entry.body || entry.file)) {
         setLabel(entry.title || entry.name);
-        if (entry.file.endsWith('.md')) {
+        // Inline body wins over file URL — used by seeded/dynamic content
+        // (e.g. /Home/Shared welcome) and by markdown read back from a
+        // peer's VFS over net-fs (no same-origin URL to fetch).
+        if (typeof entry.body === 'string') {
+          renderMarkdown(entry.body);
+        } else if (entry.file.endsWith('.md')) {
           await loadMarkdown(entry.file);
         } else {
           frame.removeAttribute('srcdoc');
@@ -146,6 +151,11 @@ async function makeBrowserInstance(initialUrl) {
     await navigate('https://' + url);
   }
 
+  function renderMarkdown(text) {
+    frame.removeAttribute('src');
+    frame.srcdoc = wrapMarkdownHtml(mdToHtml(text));
+  }
+
   async function loadMarkdown(fileUrl) {
     let text;
     try {
@@ -156,8 +166,7 @@ async function makeBrowserInstance(initialUrl) {
       showNotFound(fileUrl);
       return;
     }
-    frame.removeAttribute('src');
-    frame.srcdoc = wrapMarkdownHtml(mdToHtml(text));
+    renderMarkdown(text);
   }
 
   function showNotFound(url) {
@@ -307,23 +316,40 @@ function mdToHtml(md) {
   const lines = md.replace(/\r\n?/g, '\n').split('\n');
   const out = [];
   let para = [];
+  let list = null;        // { tag: 'ul'|'ol', items: string[] }
   const flushPara = () => {
     if (para.length === 0) return;
     out.push('<p>' + inline(para.join(' ')) + '</p>');
     para = [];
   };
+  const flushList = () => {
+    if (!list) return;
+    out.push(`<${list.tag}>${list.items.map((i) => `<li>${inline(i)}</li>`).join('')}</${list.tag}>`);
+    list = null;
+  };
   for (const line of lines) {
-    if (line.trim() === '') { flushPara(); continue; }
+    if (line.trim() === '') { flushPara(); flushList(); continue; }
     const h = line.match(/^(#{1,6})\s+(.*)$/);
     if (h) {
-      flushPara();
+      flushPara(); flushList();
       const level = h[1].length;
       out.push(`<h${level}>${inline(h[2])}</h${level}>`);
       continue;
     }
+    const ul = line.match(/^\s*[-*]\s+(.*)$/);
+    const ol = !ul && line.match(/^\s*\d+\.\s+(.*)$/);
+    if (ul || ol) {
+      flushPara();
+      const tag = ul ? 'ul' : 'ol';
+      if (!list || list.tag !== tag) { flushList(); list = { tag, items: [] }; }
+      list.items.push((ul || ol)[1]);
+      continue;
+    }
+    flushList();
     para.push(line.trim());
   }
   flushPara();
+  flushList();
   return out.join('\n');
 }
 
@@ -357,6 +383,8 @@ function wrapMarkdownHtml(bodyHtml) {
   h2 { font-size: 22px; }
   h3 { font-size: 18px; }
   p { margin: 0 0 14px; }
+  ul, ol { margin: 0 0 14px; padding-left: 28px; }
+  li { margin: 0 0 4px; }
   a { color: rgb(var(--c-accent)); }
   strong { color: rgb(var(--c-fg)); font-weight: 600; }
   img { vertical-align: -3px; height: 1.1em; width: auto; margin: 0 2px; }

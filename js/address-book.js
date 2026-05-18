@@ -1,15 +1,15 @@
 // Address Book — canonical "people directory" data layer. Cards UI consumes
 // this, but Buddies and Mail also lazy-import it for read-only lookups to
 // route an incoming pubkey to a human-friendly card. Storage is a single
-// VFS file at /Home/Cards/Address Book.
+// VFS file at /Home/Library/Cards/Address Book.
 
 import { stat as vfsStat, readById, writeById, write as vfsWrite, mkdir as vfsMkdir } from './vfs/index.js';
 import { emit as busEmit } from './bus.js';
 
 export const TOPIC_ADDRESS_BOOK_CHANGED = 'cb.address-book.changed';
 
-const FOLDER_PATH = '/Home/Cards';
-const FILE_PATH   = '/Home/Cards/Address Book';
+const FOLDER_PATH = '/Home/Library/Cards';
+const FILE_PATH   = '/Home/Library/Cards/Address Book';
 
 let loadPromise = null;
 let inodeId = null;

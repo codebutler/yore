@@ -34,7 +34,7 @@ Desktop-metaphor SPA. Vanilla ES modules served as static files — no build, no
 - Registry entries set `icon: 'px-foo'` (pixelarticon class hint, see `app-registry.js` header comment).
 
 ## VFS
-- Mount table in `js/vfs/index.js`. Only `/User` (and `<peer>/Drop Box` under `/Network`) is writable — every other path throws EROFS on mutation. Write user data under `/User/...`, not into system mounts.
+- Mount table in `js/vfs/index.js`. Only `/User` (and one-segment-deep files inside a peer's shared folder under `/Network/<peer>/<shared>/…`, default share is `/Shared`) is writable — every other path throws EROFS on mutation. Write user data under `/User/...`, not into system mounts.
 
 ## CSS conventions
 - **Use the shared theme tokens (`css/tokens.css`) for colors — never hand-roll an app palette or a per-app `@media (prefers-color-scheme: dark)` override block.** Pull from `--bg-window`, `--bg-button`, `--bg-input`, `rgb(var(--c-fg) / α)`, `rgb(var(--c-accent) / α)`. Dark mode flips automatically through the tokens; an app-local dark override is always wrong (and usually drifts into a different visual language). See `js/apps/sheet/style.css` for the canonical pattern. The only legitimate hardcoded-color exception is a print stylesheet (`@media print`) which always uses black-on-white.

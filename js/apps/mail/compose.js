@@ -324,7 +324,7 @@ async function send(entry) {
 }
 
 async function uniqueOutboxPath(name) {
-  const base = '/Home/Mail/Outbox/' + name;
+  const base = '/Home/Library/Mail/Outbox/' + name;
   const hit = await vfsStat(base).catch(() => null);
   if (!hit) return base;
   for (let i = 2; i < 1000; i++) {

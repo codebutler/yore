@@ -12,6 +12,7 @@ import {
   list as vfsList,
   stat as vfsStat,
   isWritablePath,
+  isUserReadOnly,
 } from './vfs/index.js';
 import { showProperties } from './properties-window.js';
 import { creatableFiles } from './app-registry.js';
@@ -41,6 +42,10 @@ const WRITABLE_TYPES = new Set(['folder', 'note', 'doc', 'alias', 'image']);
 function isWritableEntry(entry) {
   if (!entry) return false;
   if (!WRITABLE_TYPES.has(entry.type)) return false;
+  // System subtrees (/Home/Library, /Home/Trash and below) are read-
+  // only from the shell — even if the backend would accept the write,
+  // the user can't rename them, move them, or trash them.
+  if (isUserReadOnly(entry.path)) return false;
   if (entry.writable === false) return false;
   if (entry.writable === true) return true;
   return isWritablePath(entry.path);
@@ -120,7 +125,7 @@ const PINNABLE_TYPES = new Set(['folder', 'alias', 'shortcut', 'app', 'game', 'w
 
 // What an icon menu's "Pin" item would actually pin. For aliases we
 // pin the underlying target so pinning a desktop alias and pinning
-// the app itself end up at the same place in /Home/Quick Launch.
+// the app itself end up at the same place in /Home/Library/Launcher.
 function pinTargetFor(entry) {
   if (!entry) return null;
   if (entry.type === 'alias') return entry.target || entry.path;
@@ -185,7 +190,7 @@ export async function openIconMenu(x, y, entry, { onOpen } = {}) {
  * @param {{ onRefresh?: any }} [opts]
  */
 export function openFolderMenu(x, y, folderPath, { onRefresh } = {}) {
-  const writable = isWritablePath(folderPath);
+  const writable = isWritablePath(folderPath) && !isUserReadOnly(folderPath);
   const items = [
     {
       label: 'New',

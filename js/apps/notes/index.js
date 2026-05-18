@@ -38,7 +38,7 @@ scratch pad — type whatever. autosaves as you go.
 a few things to try:
   · right-click the desktop → new folder / new note
   · space on a desktop icon = quick look
-  · drag files into Drop Box to share over the network
+  · drag files into Shared to share over the network
   · taskbar bottom-left has Quick Launch — one-click to your pinned apps
 
 clear this whenever. it won't come back unless you delete the file itself.

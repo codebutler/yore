@@ -1,7 +1,7 @@
 // Build the filer body: address bar + icon grid + status footer.
 // Async because vfs.list is async.
 
-import { list as vfsList, stat as vfsStat, isWritablePath, isSharedPath } from '../../vfs/index.js';
+import { list as vfsList, stat as vfsStat, isWritablePath, isSharedPath, isUserReadOnly } from '../../vfs/index.js';
 import { openIconMenu, openFolderMenu } from '../../icon-menu.js';
 import { paintGlyph, glyphForEntry } from '../../icon-glyph.js';
 import { wireTileBehaviors, wireGridDeselect, wireMarquee } from '../../icon-tile.js';
@@ -73,7 +73,7 @@ export async function renderFiler(path, navigate) {
   // area lands in the current folder. Tile drops stopPropagation so
   // their inner-folder handling wins. dropOnFolder handles same-folder
   // and self-drop guards.
-  if (isWritablePath(path)) {
+  if (isWritablePath(path) && !isUserReadOnly(path)) {
     grid.dataset.folderDropPath = path;
     makeFolderDropTarget(grid, async (srcPaths) => {
       for (const sp of srcPaths) await dropOnFolder(sp, path);
@@ -148,7 +148,7 @@ function buildTile(entry, navigate, grid) {
   // allowed there. The shared drag layer (drop-targets.js) picks these
   // up by attribute, so the same attribute works for desktop icon drags
   // and Filer tile drags.
-  if (entry.type === 'folder' && isWritablePath(entry.path)) {
+  if (entry.type === 'folder' && isWritablePath(entry.path) && !isUserReadOnly(entry.path)) {
     tile.dataset.folderDropPath = entry.path;
   }
 

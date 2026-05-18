@@ -23,6 +23,7 @@ import {
   emptyTrash,
   isWritablePath,
   isSharedPath,
+  isUserReadOnly,
 } from '../vfs/index.js';
 import { openEntry as openFileEntry } from '../file-opener.js';
 import { isGameActive } from '../app-registry.js';
@@ -146,9 +147,9 @@ async function vfsEntryToSpec(entry) {
   // the Trash (Trash has its own onTrash path with distinct semantics).
   let folderDropPath = null;
   if (!isTrash) {
-    if (entry.type === 'folder' && isWritablePath(entry.path)) {
+    if (entry.type === 'folder' && isWritablePath(entry.path) && !isUserReadOnly(entry.path)) {
       folderDropPath = entry.path;
-    } else if (entry.type === 'alias' && resolvedTarget?.type === 'folder' && isWritablePath(resolvedTarget.path)) {
+    } else if (entry.type === 'alias' && resolvedTarget?.type === 'folder' && isWritablePath(resolvedTarget.path) && !isUserReadOnly(resolvedTarget.path)) {
       folderDropPath = resolvedTarget.path;
     }
   }
@@ -249,7 +250,7 @@ async function networkSpec() {
   return {
     id: 'network',
     name: 'Network',
-    glyph: 'px-globe',
+    glyph: 'px-server',
     isAlias: false,
     isBuiltin: true,
     position: pos,
@@ -360,7 +361,7 @@ async function openQuickLookForIcon(iconEl) {
     return;
   }
   if (builtin === 'network') {
-    openQuickLook({ type: 'folder', name: 'Network', label: 'Network', path: '/Network', icon: 'px-globe' });
+    openQuickLook({ type: 'folder', name: 'Network', label: 'Network', path: '/Network', icon: 'px-server' });
     return;
   }
   const path = iconEl.dataset.path;

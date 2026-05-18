@@ -31,6 +31,9 @@
 
 .cb-filer-grid {
   flex: 1 1 auto;
+  /* Positioning context for the absolute-positioned drag-select marquee
+     (see .cb-marquee in cb-desktop-icon.css). */
+  position: relative;
   display: grid;
   /* Fixed-width columns with a fixed gap. Auto-fill packs as many
      80-px tiles as fit; the row never stretches them. */

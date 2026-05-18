@@ -83,7 +83,7 @@ function peerFolderEntry({ hostname, pubkey }) {
 }
 
 function rootEntry() {
-  return { id: 'netfs:', name: 'Network', type: 'folder', path: '/', icon: 'px-globe' };
+  return { id: 'netfs:', name: 'Network', type: 'folder', path: '/', icon: 'px-server' };
 }
 
 // ── Backend interface ────────────────────────────────────────────────

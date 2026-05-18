@@ -105,6 +105,16 @@ const STARTING_FUNDS = {
 // Engineer bunker-capture timer.
 const CAPTURE_TIME_MS = 8000;
 
+// Enemy-spawn alert strings — pushed into state.alerts when an enemy
+// ground unit of the matching kind appears. Player-side spawns stay
+// silent (the order panel is the player's UI feedback).
+const ALERT_FOR_ENEMY = {
+  tank: 'Tank coming up',
+  'missile-launcher': 'Missile launcher coming up',
+  'missile-van': 'Van coming up',
+  engineer: 'Engineer coming up',
+};
+
 export function createGame({ difficulty = 'armor-alley' } = {}) {
   const state = {
     tick: 0,
@@ -168,6 +178,9 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
       if (enemyBase && enemyBase.hp <= 0) { state.over = 'player'; awardKill('player', 20); }
       const myBase = state.bases.find(b => b.side === 'player');
       if (myBase && myBase.hp <= 0)       { state.over = 'enemy';  awardKill('enemy',  20); }
+      if (state.over) {
+        state.alerts.push(state.over === 'player' ? 'Victory' : 'Defeat');
+      }
     }
   }
 
@@ -384,6 +397,9 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
     const x = side === 'player' ? PLAYER_BASE_X + BASE_WIDTH / 2 + 8 : ENEMY_BASE_X - BASE_WIDTH / 2 - 8;
     const u = { side, kind, x, hp: def.hp, _fireCooldown: 0, _captureProgress: 0 };
     state.units.push(u);
+    if (side === 'enemy' && ALERT_FOR_ENEMY[kind]) {
+      state.alerts.push(ALERT_FOR_ENEMY[kind]);
+    }
     return u;
   }
 
@@ -454,6 +470,10 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
         bunker.occupants = 0;
         u._captureProgress = 0;
         awardKill(u.side, 5);
+        // Alerts are written from the PLAYER's perspective: a player
+        // engineer flip == "Bunker captured"; an enemy engineer flip ==
+        // "Bunker lost" (it just became hostile to us).
+        state.alerts.push(u.side === 'player' ? 'Bunker captured' : 'Bunker lost');
       }
     }
   }

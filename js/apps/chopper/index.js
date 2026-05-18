@@ -19,6 +19,7 @@ import { loadTemplate } from '../../template-loader.js';
 import { createGame, WORLD_H, WORLD_W } from './game.js';
 import { renderFrame, readTheme, renderRadar } from './render.js';
 import { attachInput } from './input.js';
+import { createAlerts } from './alerts.js';
 
 const TITLE = 'Chopper';
 
@@ -43,6 +44,8 @@ let fuelBarFill = null;
 let ammoEl = null;
 let baseHpEl = null;
 let fundsEl = null;
+let alertBarEl = null;
+let alerts = null;
 
 function findWin() { return document.querySelector(`cb-window[title="${TITLE}"]`); }
 
@@ -95,6 +98,8 @@ async function init() {
     });
   }
   cacheStatusEls();
+  alertBarEl = win.querySelector('.chopper-alert-bar');
+  alerts = createAlerts(alertBarEl);
   sizeCanvas();
   sizeRadar();
 
@@ -204,6 +209,13 @@ function startLoop() {
     renderFrame(ctx, game, camera, theme);
     renderRadar(radarCtx, game, camera, theme);
     updateStatusbar();
+    // Drain new alert tags emitted by the simulation into the bar,
+    // then advance the typewriter by this frame's delta.
+    if (game.state.alerts && game.state.alerts.length) {
+      for (const a of game.state.alerts) alerts.push(a);
+      game.state.alerts.length = 0;
+    }
+    alerts.tick(now);
     // Game-over overlay: only mutate DOM / attach a listener on the
     // transition into the gameover state (not every frame).
     if (game.state.over && overlayEl && !overlayEl.classList.contains('is-visible')) {

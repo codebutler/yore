@@ -11,6 +11,18 @@ import {
 import { UNITS } from './units.js';
 import { HELICOPTER_RIGHT, HELICOPTER_LEFT, PARACHUTE, drawSprite, drawRotor } from './sprites.js';
 
+// Day/night cycle period. 4 minutes is long enough that a single match
+// usually sees one full transition; the player notices the color drift
+// without it being distracting. Tutorial difficulty pins night to 0.
+const DAY_NIGHT_PERIOD_MS = 240_000;
+
+// Phase 0 = noon, 0.5 = midnight, 1 = noon again. Returns a 0..1 night
+// factor: 0 = full sun, 1 = deep night. Cosine gives a smooth ease.
+function dayNightFactor(tMs) {
+  const phase = (tMs % DAY_NIGHT_PERIOD_MS) / DAY_NIGHT_PERIOD_MS;
+  return 0.5 - 0.5 * Math.cos(phase * Math.PI * 2);
+}
+
 export function readTheme(win) {
   const cs = getComputedStyle(win);
   const fg     = cs.getPropertyValue('--c-fg').trim()     || '230 230 230';
@@ -30,6 +42,17 @@ export function readTheme(win) {
 export function renderFrame(ctx, game, camera, theme) {
   const { canvas } = ctx;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // Backdrop layers in SCREEN space (identity transform), so the
+  // gradient fills the visible canvas and parallax can multiply
+  // camera.x by an arbitrary factor without the world transform
+  // re-applying it. These run before the world transform below.
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  drawSky(ctx, theme, game.state.tMs, game.state.difficulty);
+  drawRidges(ctx, camera.x * 0.4, theme);
+  drawClouds(ctx, camera.x * 0.6, theme, game.state.tMs);
+  ctx.restore();
 
   // World→screen transform: world coords are (cameraX..cameraX+camera.w).
   // We scale to fit the canvas width.
@@ -292,4 +315,61 @@ export function renderRadar(ctx, game, camera, theme) {
   ctx.strokeStyle = theme.fgDim;
   ctx.lineWidth = 1;
   ctx.strokeRect(vpX, 1, vpW, H - 2);
+}
+
+// Sky gradient. Drawn in SCREEN space (caller resets transform).
+// Tutorial keeps the sky bright — no night dimming — so new players
+// always have full visibility. The gradient covers only the upper 70%
+// of the canvas; the lower ground band is drawn by drawGround() later
+// under the world transform.
+function drawSky(ctx, theme, tMs, difficulty) {
+  const { canvas } = ctx;
+  const night = difficulty === 'tutorial' ? 0 : dayNightFactor(tMs);
+  const g = ctx.createLinearGradient(0, 0, 0, canvas.height * 0.7);
+  g.addColorStop(0, `rgb(${theme.accent} / ${0.08 * (1 - night) + 0.02})`);
+  g.addColorStop(1, `rgb(${theme.fg} / ${0.04 + 0.10 * night})`);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+}
+
+// Distant ridges drawn in SCREEN space. `offset` is camera.x * 0.4 so
+// they scroll at 40% of foreground speed — classic parallax. The wave
+// uses sin(worldX * k) so a continuous worldX produces a stable
+// silhouette regardless of where the camera is.
+function drawRidges(ctx, offset, theme) {
+  const { canvas } = ctx;
+  const yScale = canvas.height / 360;
+  ctx.fillStyle = `rgb(${theme.fg} / 0.12)`;
+  ctx.beginPath();
+  ctx.moveTo(0, GROUND_LINE * yScale);
+  const step = 30;
+  for (let x = 0; x <= canvas.width + step; x += step) {
+    const worldX = x + offset;
+    const y = (GROUND_LINE - 40 + Math.sin(worldX * 0.012) * 18) * yScale;
+    ctx.lineTo(x, y);
+  }
+  ctx.lineTo(canvas.width, canvas.height);
+  ctx.lineTo(0, canvas.height);
+  ctx.closePath();
+  ctx.fill();
+}
+
+// Drifting clouds drawn in SCREEN space. Each cloud sweeps across the
+// canvas at 60% of foreground parallax plus an absolute drift driven
+// by tMs. The modulo wraps the world so the clouds never bunch up at
+// the far edges of the level.
+function drawClouds(ctx, offset, theme, tMs) {
+  const { canvas } = ctx;
+  ctx.fillStyle = `rgb(${theme.fg} / 0.10)`;
+  const span = canvas.width + 200;
+  for (let i = 0; i < 6; i++) {
+    // Distribute clouds across one viewport-span plus a 100-px gutter,
+    // then shift -100 so a fraction always peeks in from either edge.
+    let baseX = (i * 800 - (offset % 800) + tMs * 0.005) % span - 100;
+    if (baseX < -100) baseX += span;
+    const baseY = 30 + 12 * i;
+    ctx.beginPath();
+    ctx.ellipse(baseX, baseY, 60, 16, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
 }

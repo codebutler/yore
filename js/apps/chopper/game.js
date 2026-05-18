@@ -11,6 +11,8 @@
 //   +x = right (toward enemy base from player's perspective)
 //   +y = down (toward ground)
 
+import { UNITS } from './units.js';
+
 export const WORLD_W = 5000;
 export const WORLD_H = 360;
 export const SKY_TOP = 0;
@@ -57,6 +59,10 @@ const BOMB_DROP_COOLDOWN_MS = 220;
 // Explosion lifetime in ms (ring expands + particles fly outward, fading out).
 const EXPLOSION_TTL_MS = 280;
 
+// Ground-unit spawn cadence (stub; Task 22 replaces with the AI commander).
+const SPAWN_INTERVAL_MS = 4000;
+let _spawnCooldown = SPAWN_INTERVAL_MS;
+
 export function createGame({ difficulty = 'armor-alley' } = {}) {
   const state = {
     tick: 0,
@@ -96,6 +102,8 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
     integrateHelicopters(dtMs);
     maybeFireGun(dtMs);
     maybeDropBomb(dtMs);
+    integrateUnits(dtMs);
+    autoSpawn(dtMs);
     integrateBullets(dtMs);
     integrateBombs(dtMs);
     integrateExplosions(dtMs);
@@ -158,15 +166,93 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
   }
 
   function integrateBullets(dtMs) {
+    const survivors = [];
     for (const b of state.bullets) {
       b.x += b.vx * dtMs;
       b.y += b.vy * dtMs;
-      b.travelled += Math.hypot(b.vx, b.vy) * dtMs;
+      b.travelled += Math.abs(b.vx) * dtMs;
+      if (b.x < 0 || b.x > WORLD_W || b.y < 0 || b.y > GROUND_LINE) continue;
+      if (b.travelled > BULLET_RANGE && !b.damage) continue;
+      if (b.travelled > 1200 && b.damage) continue;
+      // Hit detection vs ground units (Task 13 expands this to all targets)
+      let hit = false;
+      for (const u of state.units) {
+        if (u.side === b.side) continue;
+        if (Math.abs(u.x - b.x) < 8 && Math.abs(b.y - (GROUND_LINE - 8)) < 12) {
+          u.hp -= b.damage || 1;
+          hit = true;
+          break;
+        }
+      }
+      if (!hit) survivors.push(b);
     }
-    state.bullets = state.bullets.filter(b =>
-      b.travelled < BULLET_RANGE
-      && b.x >= 0 && b.x <= WORLD_W
-      && b.y >= 0 && b.y <= GROUND_LINE);
+    state.bullets = survivors;
+    // Cull dead units
+    state.units = state.units.filter(u => u.hp > 0);
+  }
+
+  function spawnUnit(side, kind) {
+    const def = UNITS[kind];
+    if (!def) return null;
+    const x = side === 'player' ? PLAYER_BASE_X + BASE_WIDTH / 2 + 8 : ENEMY_BASE_X - BASE_WIDTH / 2 - 8;
+    const u = { side, kind, x, hp: def.hp, _fireCooldown: 0, _captureProgress: 0 };
+    state.units.push(u);
+    return u;
+  }
+
+  function integrateUnits(dtMs) {
+    const dir = (u) => u.side === 'player' ? 1 : -1;
+    for (const u of state.units) {
+      const def = UNITS[u.kind];
+      // Find the nearest enemy in front (for stop-on-contact)
+      const nearestEnemy = findNearestEnemy(u);
+      const stopRange = def.weapon ? def.weapon.range * 0.9 : 18;
+      const advance = !nearestEnemy || Math.abs(nearestEnemy.x - u.x) > stopRange;
+      if (advance) u.x += dir(u) * def.speed * dtMs;
+
+      // Weapon
+      if (def.weapon && nearestEnemy) {
+        u._fireCooldown = Math.max(0, u._fireCooldown - dtMs);
+        const dist = Math.abs(nearestEnemy.x - u.x);
+        if (u._fireCooldown === 0 && dist <= def.weapon.range) {
+          u._fireCooldown = def.weapon.cooldown;
+          fireUnitWeapon(u, nearestEnemy, def.weapon);
+        }
+      }
+    }
+  }
+
+  function findNearestEnemy(u) {
+    let best = null, bestD = Infinity;
+    for (const o of state.units) {
+      if (o.side === u.side) continue;
+      const d = Math.abs(o.x - u.x);
+      if (d < bestD) { best = o; bestD = d; }
+    }
+    return best;
+  }
+
+  function fireUnitWeapon(u, target, weapon) {
+    // Spawn a bullet that travels horizontally toward the target.
+    const dir = target.x > u.x ? 1 : -1;
+    state.bullets.push({
+      side: u.side, x: u.x + dir * 8, y: GROUND_LINE - 8,
+      vx: dir * (700 / 1000), vy: 0, travelled: 0,
+      damage: weapon.damage,
+    });
+  }
+
+  function autoSpawn(dtMs) {
+    _spawnCooldown -= dtMs;
+    if (_spawnCooldown > 0) return;
+    _spawnCooldown = SPAWN_INTERVAL_MS;
+    // Stub auto-spawn: alternate between sides + units. Task 22 makes the
+    // enemy spawn smart; player auto-spawn is the "free convoy" the spec
+    // describes (income gives the player time to also queue manually).
+    const bag = ['infantry', 'tank', 'infantry', 'engineer', 'missile-launcher'];
+    const kind = bag[(state.tick / 100 | 0) % bag.length];
+    spawnUnit('player', kind);
+    spawnUnit('enemy',  kind);
   }
 
   function maybeDropBomb(dtMs) {

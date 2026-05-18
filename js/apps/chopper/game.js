@@ -90,6 +90,18 @@ const EXPLOSION_TTL_MS = 280;
 const SPAWN_INTERVAL_MS = 4000;
 let _spawnCooldown = SPAWN_INTERVAL_MS;
 
+// Passive funds income: every FUND_INCOME_INTERVAL_MS each side gains +1.
+// Kept module-level (parallel to _spawnCooldown) so a fresh createGame()
+// inherits the running cooldown, which is fine for a single-session app.
+const FUND_INCOME_INTERVAL_MS = 4000;
+let _incomeCooldown = FUND_INCOME_INTERVAL_MS;
+
+// Starting funds per difficulty. Tutorial gets a head start; net-battle
+// starts lean so the early game depends on the auto-spawn convoy.
+const STARTING_FUNDS = {
+  tutorial: 50, 'armor-alley': 32, 'net-battle': 20,
+};
+
 // Engineer bunker-capture timer.
 const CAPTURE_TIME_MS = 8000;
 
@@ -122,7 +134,10 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
       { side: 'enemy',  x: ENEMY_BASE_X,  y: GROUND_LINE - 64, vx: 0, vy: 0, facing: -1,
         hp: 25, alive: true, fuel: 1, ammo: { gun: 64, bomb: 4, missile: 2 } },
     ],
-    funds: { player: 24, enemy: 24 },
+    funds: {
+      player: STARTING_FUNDS[difficulty] ?? 32,
+      enemy:  STARTING_FUNDS[difficulty] ?? 32,
+    },
     alerts: [],
   };
 
@@ -145,11 +160,33 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
     integrateExplosions(dtMs);
     integrateParachutes(dtMs);
     integrateHelicopterRebuild();
+    integrateIncome(dtMs);
     // Win/lose detection — once a base hits 0 HP, the game is over.
+    // Base destruction pays out a +20 victory bonus to the winning side.
     if (!state.over) {
-      if (state.bases.find(b => b.side === 'enemy')?.hp <= 0)  state.over = 'player';
-      if (state.bases.find(b => b.side === 'player')?.hp <= 0) state.over = 'enemy';
+      const enemyBase = state.bases.find(b => b.side === 'enemy');
+      if (enemyBase && enemyBase.hp <= 0) { state.over = 'player'; awardKill('player', 20); }
+      const myBase = state.bases.find(b => b.side === 'player');
+      if (myBase && myBase.hp <= 0)       { state.over = 'enemy';  awardKill('enemy',  20); }
     }
+  }
+
+  // Passive income tick — each side gains +1 funds every
+  // FUND_INCOME_INTERVAL_MS regardless of who's winning. The auto-spawn
+  // convoy is "free"; funds let the player order extra units on top.
+  function integrateIncome(dtMs) {
+    _incomeCooldown -= dtMs;
+    if (_incomeCooldown <= 0) {
+      _incomeCooldown = FUND_INCOME_INTERVAL_MS;
+      state.funds.player++;
+      state.funds.enemy++;
+    }
+  }
+
+  // Credit `side` with `amount` funds. No-op if the side isn't tracked
+  // (defensive guard in case state.funds is ever swapped out).
+  function awardKill(side, amount) {
+    if (state.funds[side] != null) state.funds[side] += amount;
   }
 
   // Merge a partial input (e.g. { aimX, aimY, firing }) into the
@@ -317,10 +354,16 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
   // Filter dead units out of state.units; mark dead helicopters with
   // an explosion. Choppers keep their slot in state.helicopters so
   // respawn logic (Task 17) can restore them.
+  // Each unit kill pays the opposing side +1; each heli kill pays +5.
+  // The transition gate (alive && hp <= 0) makes the heli bonus fire
+  // exactly once per death.
   function cullDead() {
+    const dead = state.units.filter(u => u.hp <= 0);
+    for (const d of dead) awardKill(d.side === 'player' ? 'enemy' : 'player', 1);
     state.units = state.units.filter(u => u.hp > 0);
     for (const h of state.helicopters) {
       if (h.alive && h.hp <= 0) {
+        awardKill(h.side === 'player' ? 'enemy' : 'player', 5);
         h.alive = false;
         spawnExplosion(h.x, h.y, 30);
         // Pilot bails out — parachute drifts down from the death point.
@@ -410,6 +453,7 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
         bunker.owner = u.side;
         bunker.occupants = 0;
         u._captureProgress = 0;
+        awardKill(u.side, 5);
       }
     }
   }

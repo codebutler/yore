@@ -63,6 +63,9 @@ const EXPLOSION_TTL_MS = 280;
 const SPAWN_INTERVAL_MS = 4000;
 let _spawnCooldown = SPAWN_INTERVAL_MS;
 
+// Engineer bunker-capture timer.
+const CAPTURE_TIME_MS = 8000;
+
 export function createGame({ difficulty = 'armor-alley' } = {}) {
   const state = {
     tick: 0,
@@ -104,6 +107,8 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
     maybeDropBomb(dtMs);
     integrateUnits(dtMs);
     autoSpawn(dtMs);
+    integrateBunkerCapture(dtMs);
+    integrateBunkerOccupancy();
     integrateBullets(dtMs);
     integrateBombs(dtMs);
     integrateExplosions(dtMs);
@@ -253,6 +258,33 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
     const kind = bag[(state.tick / 100 | 0) % bag.length];
     spawnUnit('player', kind);
     spawnUnit('enemy',  kind);
+  }
+
+  function integrateBunkerCapture(dtMs) {
+    for (const u of state.units) {
+      if (u.kind !== 'engineer') continue;
+      const bunker = state.bunkers.find(b => Math.abs(b.x - u.x) < 24);
+      if (!bunker) { u._captureProgress = 0; continue; }
+      if (bunker.owner === u.side) continue;  // already friendly
+      u._captureProgress = (u._captureProgress || 0) + dtMs;
+      if (u._captureProgress >= CAPTURE_TIME_MS) {
+        bunker.owner = u.side;
+        bunker.occupants = 0;
+        u._captureProgress = 0;
+      }
+    }
+  }
+
+  // Infantry auto-enters friendly bunkers
+  function integrateBunkerOccupancy() {
+    for (const u of state.units) {
+      if (u.kind !== 'infantry') continue;
+      const bunker = state.bunkers.find(b => Math.abs(b.x - u.x) < 12);
+      if (bunker && bunker.owner === u.side && bunker.occupants < bunker.capacity) {
+        bunker.occupants++;
+        u.hp = 0;  // consumed into the bunker
+      }
+    }
   }
 
   function maybeDropBomb(dtMs) {

@@ -146,6 +146,24 @@ function el(tag, className, text) {
   return e;
 }
 
+function iconBtn(iconClass, tooltip, onClick) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'mon-iconbtn';
+  btn.dataset.tooltip = tooltip;
+  const ic = document.createElement('span');
+  ic.className = 'px-icon ' + iconClass;
+  btn.appendChild(ic);
+  if (onClick) btn.addEventListener('click', onClick);
+  return btn;
+}
+
+function setBtnIcon(btn, iconClass, tooltip) {
+  const ic = btn.querySelector('.px-icon');
+  if (ic) ic.className = 'px-icon ' + iconClass;
+  if (tooltip != null) btn.dataset.tooltip = tooltip;
+}
+
 // ── Processes tab ─────────────────────────────────────────────────────
 
 function mountProcessesTab(host) {
@@ -324,19 +342,19 @@ function mountBusTab(host) {
     const sub = el('div', 'mon-events-sub');
 
     const toolbar = el('div', 'mon-bus-toolbar');
-    const pauseBtn = el('button', 'mon-btn', paused ? 'Resume' : 'Pause');
-    pauseBtn.type = 'button';
+    const pauseBtn = iconBtn(
+      paused ? 'px-play' : 'px-pause',
+      paused ? 'Resume' : 'Pause',
+      () => {
+        paused = !paused;
+        setBtnIcon(pauseBtn, paused ? 'px-play' : 'px-pause', paused ? 'Resume' : 'Pause');
+        pauseBtn.classList.toggle('is-active', paused);
+      },
+    );
     if (paused) pauseBtn.classList.add('is-active');
-    pauseBtn.addEventListener('click', () => {
-      paused = !paused;
-      pauseBtn.textContent = paused ? 'Resume' : 'Pause';
-      pauseBtn.classList.toggle('is-active', paused);
-    });
     toolbar.appendChild(pauseBtn);
 
-    const clearBtn = el('button', 'mon-btn', 'Clear');
-    clearBtn.type = 'button';
-    clearBtn.addEventListener('click', () => {
+    const clearBtn = iconBtn('px-trash', 'Clear', () => {
       log.length = 0;
       rebuild();
       renderFooter();
@@ -701,26 +719,31 @@ function mountNetworkTab(host) {
   }
 
   // ── Messages sub-tab ───────────────────────────────────────────
+  // Master-detail: log list on the left, JSON of the selected message
+  // pinned on the right. Selection survives rebuilds + new arrivals so
+  // you can keep watching one envelope while traffic flows in.
   function mountMessagesSub(parent) {
     const sub = el('div', 'mon-events-sub');
 
     const toolbar = el('div', 'mon-bus-toolbar');
-    const pauseBtn = el('button', 'mon-btn', paused ? 'Resume' : 'Pause');
-    pauseBtn.type = 'button';
+    const pauseBtn = iconBtn(
+      paused ? 'px-play' : 'px-pause',
+      paused ? 'Resume' : 'Pause',
+      () => {
+        paused = !paused;
+        setBtnIcon(pauseBtn, paused ? 'px-play' : 'px-pause', paused ? 'Resume' : 'Pause');
+        pauseBtn.classList.toggle('is-active', paused);
+      },
+    );
     if (paused) pauseBtn.classList.add('is-active');
-    pauseBtn.addEventListener('click', () => {
-      paused = !paused;
-      pauseBtn.textContent = paused ? 'Resume' : 'Pause';
-      pauseBtn.classList.toggle('is-active', paused);
-    });
     toolbar.appendChild(pauseBtn);
 
-    const clearBtn = el('button', 'mon-btn', 'Clear');
-    clearBtn.type = 'button';
-    clearBtn.addEventListener('click', () => {
+    const clearBtn = iconBtn('px-trash', 'Clear', () => {
       log.length = 0;
       clearMessageLog();
+      selectedId = null;
       rebuild();
+      renderDetail();
       renderFooter();
     });
     toolbar.appendChild(clearBtn);
@@ -740,23 +763,57 @@ function mountNetworkTab(host) {
 
     sub.appendChild(toolbar);
 
+    const split = el('div', 'mon-net-messages-split');
     const logList = el('div', 'mon-net-log cb-selectable');
-    sub.appendChild(logList);
+    const detailPanel = el('pre', 'mon-net-detail-panel cb-selectable');
+    split.appendChild(logList);
+    split.appendChild(detailPanel);
+    sub.appendChild(split);
     parent.appendChild(sub);
+
+    let selectedId = null;
+
+    function selectEnvelope(envelope) {
+      selectedId = envelope?.id ?? null;
+      for (const r of logList.children) {
+        r.classList.toggle('is-selected', Number(r.dataset.envId) === selectedId);
+      }
+      renderDetail();
+    }
+
+    function renderDetail() {
+      const evt = selectedId == null
+        ? null
+        : log.find((e) => e.id === selectedId);
+      if (!evt) {
+        detailPanel.textContent = '(select a message)';
+        detailPanel.classList.add('is-empty');
+        return;
+      }
+      detailPanel.classList.remove('is-empty');
+      detailPanel.textContent = formatPayload(evt.payload);
+    }
+
+    function makeRow(evt) {
+      const row = buildNetLogRow(evt, selectEnvelope);
+      if (evt.id === selectedId) row.classList.add('is-selected');
+      return row;
+    }
 
     function rebuild() {
       const atBottom = logList.scrollHeight - logList.scrollTop - logList.clientHeight < 24;
       while (logList.firstChild) logList.removeChild(logList.firstChild);
       for (const evt of log) {
-        if (rowMatchesFilter(evt)) logList.appendChild(buildNetLogRow(evt));
+        if (rowMatchesFilter(evt)) logList.appendChild(makeRow(evt));
       }
       if (atBottom) logList.scrollTop = logList.scrollHeight;
+      renderDetail();
     }
 
     function append(evt) {
       if (!rowMatchesFilter(evt)) return;
       const atBottom = logList.scrollHeight - logList.scrollTop - logList.clientHeight < 24;
-      logList.appendChild(buildNetLogRow(evt));
+      logList.appendChild(makeRow(evt));
       while (logList.childElementCount > NET_LOG_CAP) {
         logList.removeChild(logList.firstChild);
       }
@@ -802,8 +859,9 @@ function mountNetworkTab(host) {
   };
 }
 
-function buildNetLogRow(evt) {
+function buildNetLogRow(evt, onSelect) {
   const row = el('div', 'mon-net-row mon-net-row-' + evt.direction);
+  if (evt.id != null) row.dataset.envId = String(evt.id);
   row.appendChild(el('span', 'mon-net-ts', formatTs(evt.ts)));
   row.appendChild(el('span', 'mon-net-dir', evt.direction === 'tx' ? '→' : '←'));
   row.appendChild(el('span', 'mon-net-action', evt.action));
@@ -813,15 +871,7 @@ function buildNetLogRow(evt) {
   row.appendChild(el('span', 'mon-net-who', who));
   row.appendChild(el('span', 'mon-net-size', formatBytes(evt.size)));
   row.appendChild(el('span', 'mon-net-room', evt.roomId || ''));
-  row.appendChild(el('span', 'mon-net-preview', previewPayload(evt.payload)));
-  row.addEventListener('click', () => {
-    const wasOpen = row.classList.toggle('is-open');
-    let detail = row.querySelector('.mon-net-detail');
-    if (wasOpen && !detail) {
-      detail = el('pre', 'mon-net-detail', formatPayload(evt.payload));
-      row.appendChild(detail);
-    }
-  });
+  row.addEventListener('click', () => onSelect?.(evt));
   return row;
 }
 

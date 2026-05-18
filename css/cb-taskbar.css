@@ -4,30 +4,36 @@
    (no gray bevels). */
 
 cb-taskbar {
-  display: flex;
-  align-items: stretch;
-  position: fixed;
-  bottom: 0; left: 0; right: 0;
-  height: 28px;
-  z-index: var(--z-taskbar);
-  background: var(--bg-window);
-  border-top: 1px solid rgb(var(--c-accent) / 0.55);
-  font-family: 'VT323', monospace;
-  font-size: 15px;
-  letter-spacing: 0.05em;
-  color: rgb(var(--c-fg) / 0.85);
-  /* Scanline texture — same trick as cb-dock-icon-window::before */
-  background-image: repeating-linear-gradient(
-    0deg,
-    transparent 0px, transparent 1px,
-    rgb(var(--c-accent) / 0.05) 1px, rgb(var(--c-accent) / 0.05) 2px
-  );
+    display: flex;
+    align-items: stretch;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 28px;
+    z-index: var(--z-taskbar);
+    background: var(--bg-window);
+    border-top: 1px solid rgb(var(--c-accent) / 0.55);
+    font-family: "VT323", monospace;
+    font-size: 15px;
+    letter-spacing: 0.05em;
+    color: rgb(var(--c-fg) / 0.85);
+    /* Scanline texture — same trick as cb-dock-icon-window::before */
+    background-image: repeating-linear-gradient(
+        0deg,
+        transparent 0px,
+        transparent 1px,
+        rgb(var(--c-accent) / 0.05) 1px,
+        rgb(var(--c-accent) / 0.05) 2px
+    );
 }
 
 /* While the screensaver is active the bar must not paint over the saver
    visual. display:none also collapses its offsetHeight so the WM's
    strut returns 0 — working area expands automatically. */
-body.saver-active cb-taskbar { display: none; }
+body.saver-active cb-taskbar {
+    display: none;
+}
 
 /* Only .cb-tasks (the window list) may shrink under width pressure.
    The start button, show-desktop, tray, and clock keep their natural
@@ -36,261 +42,309 @@ cb-start-button,
 cb-show-desktop,
 cb-tray,
 cb-clock,
-.cb-tray-toggle { flex-shrink: 0; }
+.cb-tray-toggle {
+    flex-shrink: 0;
+}
 
 cb-start-button {
-  display: inline-flex;
-  align-items: center;
-  padding: 0 16px;
-  cursor: pointer;
-  /* Lift bg-window's lightness without mixing in white — mixing with
+    display: inline-flex;
+    align-items: center;
+    padding: 0 28px;
+    cursor: pointer;
+    /* Lift bg-window's lightness without mixing in white — mixing with
      white desaturated the dark-mode navy into gray. Relative color
      syntax keeps chroma + hue, only bumps L. In dark mode we also
      bump chroma so the lifted color reads as a saturated navy
      instead of gray (bg-window's chroma is near zero). */
-  background: oklch(from var(--bg-window) calc(l + 0.12) c h);
-  border-right: 1px solid rgb(var(--c-accent) / 0.35);
+    background: oklch(from var(--bg-window) calc(l + 0.12) c h);
+    border-right: 1px solid rgb(var(--c-accent) / 0.35);
 }
 @media (prefers-color-scheme: dark) {
-  cb-start-button {
-    background: oklch(from var(--bg-window) calc(l + 0.12) calc(c + 0.06) h);
-  }
+    cb-start-button {
+        background: oklch(
+            from var(--bg-window) calc(l + 0.12) calc(c + 0.06) h
+        );
+    }
 }
 cb-start-button:hover {
-  background: rgb(var(--c-accent) / 0.12);
+    background: rgb(var(--c-accent) / 0.12);
 }
 cb-start-button:active,
 cb-start-button.open {
-  background: rgb(var(--c-accent) / 0.18);
+    background: rgb(var(--c-accent) / 0.18);
 }
 .cb-start-label {
-  color: rgb(var(--c-fg) / 0.85);
-  width: 16px;
-  height: 16px;
+    color: rgb(var(--c-fg) / 0.85);
+    width: 16px;
+    height: 16px;
 }
 
 cb-show-desktop {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 8px;
-  cursor: pointer;
-  border-left: 1px solid rgb(var(--c-accent) / 0.35);
-  color: rgb(var(--c-fg) / 0.85);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 8px;
+    cursor: pointer;
+    border-left: 1px solid rgb(var(--c-accent) / 0.35);
+    color: rgb(var(--c-fg) / 0.85);
 }
-cb-show-desktop:hover  { background: rgb(var(--c-accent) / 0.08); }
-cb-show-desktop:active { background: rgb(var(--c-accent) / 0.18); }
+cb-show-desktop:hover {
+    background: rgb(var(--c-accent) / 0.08);
+}
+cb-show-desktop:active {
+    background: rgb(var(--c-accent) / 0.18);
+}
 .cb-show-desktop-glyph {
-  width: 16px;
-  height: 16px;
+    width: 16px;
+    height: 16px;
 }
 
 .cb-tasks {
-  display: flex;
-  align-items: stretch;
-  flex: 1 1 auto;
-  min-width: 0; /* allow children to shrink with ellipsis */
-  gap: 2px;
-  padding: 2px 4px;
-  overflow: hidden;
+    display: flex;
+    align-items: stretch;
+    flex: 1 1 auto;
+    min-width: 0; /* allow children to shrink with ellipsis */
+    gap: 2px;
+    padding: 2px;
+    overflow: hidden;
 }
 
 cb-task-button {
-  display: inline-flex;
-  align-items: center;
-  /* Shrinks aggressively (min-width:0) so a crowded taskbar squeezes the
+    display: inline-flex;
+    align-items: center;
+    /* Shrinks aggressively (min-width:0) so a crowded taskbar squeezes the
      buttons down rather than clipping the trailing ones — the label
      ellipsifies first, and at the extreme only the glyph survives. */
-  flex: 1 1 auto;
-  min-width: 0;
-  max-width: 160px;
-  padding: 0 8px;
-  cursor: pointer;
-  border: 1px solid rgb(var(--c-accent) / 0.35);
-  background: transparent;
-  color: rgb(var(--c-fg) / 0.85);
-  overflow: hidden;
-  /* Enter/leave animation — shrink to zero width + fade. */
-  transition: max-width 180ms ease-out, min-width 180ms ease-out,
-              opacity 180ms ease-out,
-              padding-left 180ms ease-out, padding-right 180ms ease-out,
-              border-width 180ms ease-out, margin-right 180ms ease-out;
-  /* Same scanline as the bar — subtler */
-  background-image: repeating-linear-gradient(
-    0deg,
-    transparent 0px, transparent 1px,
-    rgb(var(--c-accent) / 0.04) 1px, rgb(var(--c-accent) / 0.04) 2px
-  );
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 160px;
+    padding: 0 8px;
+    cursor: pointer;
+    border: 1px solid rgb(var(--c-accent) / 0.35);
+    background: transparent;
+    color: rgb(var(--c-fg) / 0.85);
+    overflow: hidden;
+    /* Enter/leave animation — shrink to zero width + fade. */
+    transition:
+        max-width 180ms ease-out,
+        min-width 180ms ease-out,
+        opacity 180ms ease-out,
+        padding-left 180ms ease-out,
+        padding-right 180ms ease-out,
+        border-width 180ms ease-out,
+        margin-right 180ms ease-out;
+    /* Same scanline as the bar — subtler */
+    background-image: repeating-linear-gradient(
+        0deg,
+        transparent 0px,
+        transparent 1px,
+        rgb(var(--c-accent) / 0.04) 1px,
+        rgb(var(--c-accent) / 0.04) 2px
+    );
 }
 cb-task-button.entering,
 cb-task-button.leaving {
-  max-width: 0;
-  min-width: 0;
-  opacity: 0;
-  padding-left: 0;
-  padding-right: 0;
-  border-width: 0;
+    max-width: 0;
+    min-width: 0;
+    opacity: 0;
+    padding-left: 0;
+    padding-right: 0;
+    border-width: 0;
 }
 cb-task-button .cb-task-glyph {
-  width: 14px;
-  height: 14px;
-  margin-right: 6px;
-  flex: 0 0 auto;
-  color: rgb(var(--c-accent) / 0.95);
+    width: 14px;
+    height: 14px;
+    margin-right: 6px;
+    flex: 0 0 auto;
+    color: rgb(var(--c-accent) / 0.95);
 }
 cb-task-button .cb-task-label {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  flex: 1 1 auto;
-  min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex: 1 1 auto;
+    min-width: 0;
 }
 cb-task-button:hover {
-  background-color: rgb(var(--c-accent) / 0.08);
+    background-color: rgb(var(--c-accent) / 0.08);
 }
 cb-task-button.pressed {
-  background-color: rgb(var(--c-accent) / 0.18);
-  border-color: rgb(var(--c-accent) / 0.6);
+    background-color: rgb(var(--c-accent) / 0.18);
+    border-color: rgb(var(--c-accent) / 0.6);
 }
 cb-task-button.min {
-  opacity: 0.7;
+    opacity: 0.7;
 }
 /* Drag-reorder: source button dims while in flight; the hovered target
    shows an accent-colored bar on the side the drop will land. */
 cb-task-button.dragging {
-  opacity: 0.4;
+    opacity: 0.4;
 }
 cb-task-button.drop-before {
-  box-shadow: inset 2px 0 0 0 rgb(var(--c-accent) / 0.95);
+    box-shadow: inset 2px 0 0 0 rgb(var(--c-accent) / 0.95);
 }
 cb-task-button.drop-after {
-  box-shadow: inset -2px 0 0 0 rgb(var(--c-accent) / 0.95);
+    box-shadow: inset -2px 0 0 0 rgb(var(--c-accent) / 0.95);
 }
 /* Attention: a window requesting attention (e.g. Buddies IM with a new
    message arriving while not focused). Pulses the button's background +
    border in the accent color so it reads as "needs attention" without
    stealing focus. Cleared when the window is activated. */
 cb-task-button.attention {
-  animation: cb-task-attention 1.4s ease-in-out infinite;
-  border-color: rgb(var(--c-accent) / 0.85);
+    animation: cb-task-attention 1.4s ease-in-out infinite;
+    border-color: rgb(var(--c-accent) / 0.85);
 }
 @keyframes cb-task-attention {
-  0%, 100% { background-color: rgb(var(--c-accent) / 0.10); }
-  50%      { background-color: rgb(var(--c-accent) / 0.40); }
+    0%,
+    100% {
+        background-color: rgb(var(--c-accent) / 0.1);
+    }
+    50% {
+        background-color: rgb(var(--c-accent) / 0.4);
+    }
 }
 
 cb-tray {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0 8px;
-  border-left: 1px solid rgb(var(--c-accent) / 0.35);
-  overflow: hidden;
-  /* When empty (.is-empty), collapse padding + border + opacity so the
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 8px;
+    border-left: 1px solid rgb(var(--c-accent) / 0.35);
+    overflow: hidden;
+    /* When empty (.is-empty), collapse padding + border + opacity so the
      whole strip disappears smoothly instead of leaving a vestigial gap
      after the last icon's leave animation. */
-  transition:
-    padding-left  180ms ease-out,
-    padding-right 180ms ease-out,
-    border-left-width 180ms ease-out,
-    opacity 180ms ease-out;
+    transition:
+        padding-left 180ms ease-out,
+        padding-right 180ms ease-out,
+        border-left-width 180ms ease-out,
+        opacity 180ms ease-out;
 }
 cb-tray.is-empty {
-  padding-left: 0;
-  padding-right: 0;
-  border-left-width: 0;
-  opacity: 0;
+    padding-left: 0;
+    padding-right: 0;
+    border-left-width: 0;
+    opacity: 0;
 }
 /* Suppress transitions during initial boot so the tray + the icons
    that register synchronously at startup land in their final state
    without animating. Cleared after flushPending paints the first frame. */
 cb-tray.bootstrapping,
 cb-tray.bootstrapping * {
-  transition: none !important;
+    transition: none !important;
 }
 
 cb-tray-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  position: relative;
-  width: 18px; height: 18px;
-  cursor: pointer;
-  color: rgb(var(--c-fg) / 0.85);
-  overflow: hidden;
-  /* Slide-in/out on add/remove. Width collapses to 0 and the gap is
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    width: 18px;
+    height: 18px;
+    cursor: pointer;
+    color: rgb(var(--c-fg) / 0.85);
+    overflow: hidden;
+    /* Slide-in/out on add/remove. Width collapses to 0 and the gap is
      pulled back via negative margin so adjacent icons shift smoothly. */
-  transition: width 180ms ease-out, opacity 180ms ease-out, margin-right 180ms ease-out;
+    transition:
+        width 180ms ease-out,
+        opacity 180ms ease-out,
+        margin-right 180ms ease-out;
 }
 cb-tray-icon:hover {
-  color: rgb(var(--c-accent) / 0.95);
+    color: rgb(var(--c-accent) / 0.95);
 }
 cb-tray-icon.entering,
 cb-tray-icon.leaving {
-  width: 0;
-  opacity: 0;
-  margin-right: -4px;
+    width: 0;
+    opacity: 0;
+    margin-right: -4px;
 }
 .cb-tray-glyph {
-  display: inline-block;
-  width: 16px; height: 16px;
+    display: inline-block;
+    width: 16px;
+    height: 16px;
 }
 .cb-tray-glyph.px-icon {
-  /* Already sized by .px-icon (1em); override to 16px for the tray. */
-  width: 16px; height: 16px;
+    /* Already sized by .px-icon (1em); override to 16px for the tray. */
+    width: 16px;
+    height: 16px;
 }
 .cb-tray-dot {
-  position: absolute;
-  top: 1px; right: 1px;
-  width: 6px; height: 6px;
-  border-radius: 50%;
-  background: #f44;
-  box-shadow: 0 0 4px rgba(255, 80, 80, 0.7);
-  opacity: 0;
-  pointer-events: none;
+    position: absolute;
+    top: 1px;
+    right: 1px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #f44;
+    box-shadow: 0 0 4px rgba(255, 80, 80, 0.7);
+    opacity: 0;
+    pointer-events: none;
 }
 cb-tray-icon[attention] .cb-tray-dot {
-  opacity: 1;
-  animation: cb-tray-pulse 1.4s ease-in-out infinite;
+    opacity: 1;
+    animation: cb-tray-pulse 1.4s ease-in-out infinite;
 }
 @keyframes cb-tray-pulse {
-  0%, 100% { transform: scale(1);   opacity: 1;   }
-  50%      { transform: scale(1.3); opacity: 0.6; }
+    0%,
+    100% {
+        transform: scale(1);
+        opacity: 1;
+    }
+    50% {
+        transform: scale(1.3);
+        opacity: 0.6;
+    }
 }
 
 /* Winamp-style EQ bars that REPLACE the tray glyph while [playing] is
    set (e.g. Player reporting background playback). Three bars driven
    by the FFT analyser via --eq-1/--eq-2/--eq-3 CSS vars. */
 .cb-tray-eq {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  gap: 2px;
-  padding: 2px 1px;
-  box-sizing: border-box;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 120ms ease-out;
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 2px;
+    padding: 2px 1px;
+    box-sizing: border-box;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 120ms ease-out;
 }
-cb-tray-icon[playing] .cb-tray-glyph { opacity: 0; }
-cb-tray-icon[playing] .cb-tray-eq { opacity: 1; }
-.cb-tray-glyph { transition: opacity 120ms ease-out; }
+cb-tray-icon[playing] .cb-tray-glyph {
+    opacity: 0;
+}
+cb-tray-icon[playing] .cb-tray-eq {
+    opacity: 1;
+}
+.cb-tray-glyph {
+    transition: opacity 120ms ease-out;
+}
 .cb-tray-eq i {
-  width: 4px;
-  height: 100%;
-  background: rgb(var(--c-accent) / 0.95);
-  transform-origin: bottom;
-  /* --eq-N is updated each rAF tick from the FFT analyser by the Player.
+    width: 4px;
+    height: 100%;
+    background: rgb(var(--c-accent) / 0.95);
+    transform-origin: bottom;
+    /* --eq-N is updated each rAF tick from the FFT analyser by the Player.
      Clamp visible range so even silence shows a stub instead of vanishing. */
-  transform: scaleY(0.15);
+    transform: scaleY(0.15);
 }
-cb-tray-icon[playing] .cb-tray-eq i:nth-child(1) { transform: scaleY(calc(var(--eq-1, 0.2) * 0.85 + 0.15)); }
-cb-tray-icon[playing] .cb-tray-eq i:nth-child(2) { transform: scaleY(calc(var(--eq-2, 0.2) * 0.85 + 0.15)); }
-cb-tray-icon[playing] .cb-tray-eq i:nth-child(3) { transform: scaleY(calc(var(--eq-3, 0.2) * 0.85 + 0.15)); }
+cb-tray-icon[playing] .cb-tray-eq i:nth-child(1) {
+    transform: scaleY(calc(var(--eq-1, 0.2) * 0.85 + 0.15));
+}
+cb-tray-icon[playing] .cb-tray-eq i:nth-child(2) {
+    transform: scaleY(calc(var(--eq-2, 0.2) * 0.85 + 0.15));
+}
+cb-tray-icon[playing] .cb-tray-eq i:nth-child(3) {
+    transform: scaleY(calc(var(--eq-3, 0.2) * 0.85 + 0.15));
+}
 @media (prefers-reduced-motion: reduce) {
-  cb-tray-icon[playing] .cb-tray-eq i { transform: scaleY(0.6); }
+    cb-tray-icon[playing] .cb-tray-eq i {
+        transform: scaleY(0.6);
+    }
 }
 
 /* Shared custom hover tooltip — used by any element carrying
@@ -299,115 +353,135 @@ cb-tray-icon[playing] .cb-tray-eq i:nth-child(3) { transform: scaleY(calc(var(--
    hovered target. Replaces native title-attr tooltips where opted in
    so we control timing + styling. */
 .cb-tooltip {
-  position: fixed;
-  z-index: 1100;                /* above taskbar (1000), below modals/saver */
-  padding: 3px 8px;
-  border: 1px solid rgb(var(--c-accent) / 0.6);
-  background: var(--bg-window);
-  box-shadow: 1px 1px 0 rgb(var(--c-accent) / 0.25);
-  font-family: 'VT323', monospace;
-  font-size: 12px;
-  letter-spacing: 0.02em;
-  color: rgb(var(--c-fg) / 0.95);
-  max-width: 280px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  pointer-events: none;
-  opacity: 0;
-  transform: translateY(2px);
-  transition: opacity 90ms ease-out, transform 90ms ease-out;
+    position: fixed;
+    z-index: 1100; /* above taskbar (1000), below modals/saver */
+    padding: 3px 8px;
+    border: 1px solid rgb(var(--c-accent) / 0.6);
+    background: var(--bg-window);
+    box-shadow: 1px 1px 0 rgb(var(--c-accent) / 0.25);
+    font-family: "VT323", monospace;
+    font-size: 12px;
+    letter-spacing: 0.02em;
+    color: rgb(var(--c-fg) / 0.95);
+    max-width: 280px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    pointer-events: none;
+    opacity: 0;
+    transform: translateY(2px);
+    transition:
+        opacity 90ms ease-out,
+        transform 90ms ease-out;
 }
 .cb-tooltip.open {
-  opacity: 1;
-  transform: translateY(0);
+    opacity: 1;
+    transform: translateY(0);
 }
 /* While measuring (before final placement), keep the element invisible
    AND off-screen so the unpositioned first frame doesn't flash in the
    corner. opacity-suppress preserves the .open class's fade-in once
    measuring is done and the class is removed. */
 .cb-tooltip.measuring {
-  left: -10000px !important;
-  top: -10000px !important;
-  opacity: 0 !important;
-  transition: none;
+    left: -10000px !important;
+    top: -10000px !important;
+    opacity: 0 !important;
+    transition: none;
 }
 
 cb-clock {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 10px;
-  border-left: 1px solid rgb(var(--c-accent) / 0.35);
-  color: rgb(var(--c-fg) / 0.85);
-  white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 10px;
+    border-left: 1px solid rgb(var(--c-accent) / 0.35);
+    color: rgb(var(--c-fg) / 0.85);
+    white-space: nowrap;
 }
 .cb-clock-time,
 .cb-clock-date {
-  white-space: nowrap;
+    white-space: nowrap;
 }
 .cb-clock-time {
-  font-weight: 500;
+    font-weight: 500;
 }
 .cb-clock-date {
-  color: rgb(var(--c-fg) / 0.55);
+    color: rgb(var(--c-fg) / 0.55);
 }
 
 /* Mobile shrinks: hide date and tray labels under 640px. */
 @media (max-width: 640px) {
-  .cb-clock-date { display: none; }
-  cb-task-button { min-width: 50px; max-width: 100px; padding: 0 4px; }
+    .cb-clock-date {
+        display: none;
+    }
+    cb-task-button {
+        min-width: 50px;
+        max-width: 100px;
+        padding: 0 4px;
+    }
 }
 
 /* Volume flyout — popped above the volume tray icon on click. CRT
    chrome to match the dialog / start-menu vocabulary. Vertical custom
    slider widget: track + fill-from-bottom + thumb on the value line. */
 .cb-volume-flyout {
-  position: fixed;
-  z-index: 10000;
-  padding: 10px 14px;
-  background: var(--bg-window);
-  border: 1px solid rgb(var(--c-accent) / 0.6);
-  box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.2);
-  background-image: repeating-linear-gradient(
-    0deg,
-    transparent 0px, transparent 1px,
-    rgb(var(--c-accent) / 0.03) 1px, rgb(var(--c-accent) / 0.03) 2px
-  );
-  transform-origin: bottom center;
-  transform: scale(0.5);
-  opacity: 0;
-  transition: transform 140ms ease-out, opacity 140ms ease-out;
+    position: fixed;
+    z-index: 10000;
+    padding: 10px 14px;
+    background: var(--bg-window);
+    border: 1px solid rgb(var(--c-accent) / 0.6);
+    box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.2);
+    background-image: repeating-linear-gradient(
+        0deg,
+        transparent 0px,
+        transparent 1px,
+        rgb(var(--c-accent) / 0.03) 1px,
+        rgb(var(--c-accent) / 0.03) 2px
+    );
+    transform-origin: bottom center;
+    transform: scale(0.5);
+    opacity: 0;
+    transition:
+        transform 140ms ease-out,
+        opacity 140ms ease-out;
 }
-.cb-volume-flyout.open    { transform: scale(1);   opacity: 1; }
-.cb-volume-flyout.closing { transform: scale(0.5); opacity: 0; }
+.cb-volume-flyout.open {
+    transform: scale(1);
+    opacity: 1;
+}
+.cb-volume-flyout.closing {
+    transform: scale(0.5);
+    opacity: 0;
+}
 .cb-volume-track {
-  position: relative;
-  width: 12px;
-  height: 120px;
-  background: rgb(var(--c-accent) / 0.06);
-  border: 1px solid rgb(var(--c-accent) / 0.55);
-  cursor: pointer;
-  touch-action: none;
+    position: relative;
+    width: 12px;
+    height: 120px;
+    background: rgb(var(--c-accent) / 0.06);
+    border: 1px solid rgb(var(--c-accent) / 0.55);
+    cursor: pointer;
+    touch-action: none;
 }
 .cb-volume-fill {
-  position: absolute;
-  left: 0; right: 0; bottom: 0;
-  height: var(--volume, 0%);
-  background: rgb(var(--c-accent) / 0.45);
-  pointer-events: none;
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: var(--volume, 0%);
+    background: rgb(var(--c-accent) / 0.45);
+    pointer-events: none;
 }
 .cb-volume-thumb {
-  position: absolute;
-  left: -3px;
-  right: -3px;
-  height: 4px;
-  bottom: var(--volume, 0%);
-  transform: translateY(50%);
-  background: rgb(var(--c-accent) / 0.95);
-  border: 1px solid rgb(var(--c-fg) / 0.6);
-  box-sizing: content-box;
-  pointer-events: none;
+    position: absolute;
+    left: -3px;
+    right: -3px;
+    height: 4px;
+    bottom: var(--volume, 0%);
+    transform: translateY(50%);
+    background: rgb(var(--c-accent) / 0.95);
+    border: 1px solid rgb(var(--c-fg) / 0.6);
+    box-sizing: content-box;
+    pointer-events: none;
 }
 
 /* ── Mobile (Windows CE) ────────────────────────────────────────────
@@ -417,211 +491,251 @@ cb-clock {
    `html.mobile` is absent. */
 
 html.mobile cb-taskbar {
-  top: 0;
-  bottom: auto;
-  height: calc(40px + env(safe-area-inset-top));
-  padding-top: env(safe-area-inset-top);
-  border-top: 0;
-  border-bottom: 1px solid rgb(var(--c-accent) / 0.55);
-  font-size: 18px;
+    top: 0;
+    bottom: auto;
+    height: calc(40px + env(safe-area-inset-top));
+    padding-top: env(safe-area-inset-top);
+    border-top: 0;
+    border-bottom: 1px solid rgb(var(--c-accent) / 0.55);
+    font-size: 18px;
 }
-html.mobile cb-start-button { padding: 0 14px; }
+html.mobile cb-start-button {
+    padding: 0 14px;
+}
 html.mobile .cb-start-label,
 html.mobile .cb-show-desktop-glyph,
 html.mobile .cb-tray-glyph,
-html.mobile .cb-tray-glyph.px-icon { width: 22px; height: 22px; }
-html.mobile cb-tray-icon { width: 28px; height: 28px; }
+html.mobile .cb-tray-glyph.px-icon {
+    width: 22px;
+    height: 22px;
+}
+html.mobile cb-tray-icon {
+    width: 28px;
+    height: 28px;
+}
 /* Stack time over date on mobile so both fit in the taller bar. */
 html.mobile cb-clock {
-  flex-direction: column;
-  align-items: flex-end;
-  justify-content: center;
-  gap: 0;
-  padding: 0 12px;
-  line-height: 1.05;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 0;
+    padding: 0 12px;
+    line-height: 1.05;
 }
-html.mobile .cb-clock-time { font-size: 16px; }
-html.mobile .cb-clock-date { font-size: 11px; display: inline; }
+html.mobile .cb-clock-time {
+    font-size: 16px;
+}
+html.mobile .cb-clock-date {
+    font-size: 11px;
+    display: inline;
+}
 /* Tray collapses behind a chevron toggle. The strip itself becomes a
    popover positioned under the bar; the toggle button sits in its slot. */
-.cb-tray-toggle { display: none; }
+.cb-tray-toggle {
+    display: none;
+}
 html.mobile .cb-tray-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  align-self: stretch;
-  border-left: 1px solid rgb(var(--c-accent) / 0.35);
-  cursor: pointer;
-  color: rgb(var(--c-accent) / 0.95);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    align-self: stretch;
+    border-left: 1px solid rgb(var(--c-accent) / 0.35);
+    cursor: pointer;
+    color: rgb(var(--c-accent) / 0.95);
 }
 html.mobile .cb-tray-toggle:active,
 html.mobile .cb-tray-toggle.open {
-  background: rgb(var(--c-accent) / 0.18);
+    background: rgb(var(--c-accent) / 0.18);
 }
 /* CSS-drawn chevron: a square rotated 45° with two visible borders.
    `.open` flips it from ▼ to ▲. */
 html.mobile .cb-tray-toggle::before {
-  content: '';
-  display: block;
-  width: 9px;
-  height: 9px;
-  border-right: 2px solid currentColor;
-  border-bottom: 2px solid currentColor;
-  transform: translateY(-2px) rotate(45deg);
-  transition: transform 140ms ease-out;
+    content: "";
+    display: block;
+    width: 9px;
+    height: 9px;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: translateY(-2px) rotate(45deg);
+    transition: transform 140ms ease-out;
 }
 html.mobile .cb-tray-toggle.open::before {
-  transform: translateY(2px) rotate(-135deg);
+    transform: translateY(2px) rotate(-135deg);
 }
 /* Hide the inline tray on mobile; surface it only as a popover. The
    `.is-empty` rule still applies but is overridden by the popover
    styling when open. */
 html.mobile cb-tray {
-  display: none;
-  position: absolute;
-  top: 100%;
-  /* JS sets `right` on open so the popover lines up under the chevron. */
-  flex-direction: row;
-  gap: 8px;
-  padding: 10px 12px;
-  background: var(--bg-window);
-  border: 1px solid rgb(var(--c-accent) / 0.55);
-  box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.2);
-  background-image: repeating-linear-gradient(
-    0deg,
-    transparent 0px, transparent 1px,
-    rgb(var(--c-accent) / 0.05) 1px, rgb(var(--c-accent) / 0.05) 2px
-  );
-  max-width: none;
-  overflow: visible;
-  z-index: 2;
+    display: none;
+    position: absolute;
+    top: 100%;
+    /* JS sets `right` on open so the popover lines up under the chevron. */
+    flex-direction: row;
+    gap: 8px;
+    padding: 10px 12px;
+    background: var(--bg-window);
+    border: 1px solid rgb(var(--c-accent) / 0.55);
+    box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.2);
+    background-image: repeating-linear-gradient(
+        0deg,
+        transparent 0px,
+        transparent 1px,
+        rgb(var(--c-accent) / 0.05) 1px,
+        rgb(var(--c-accent) / 0.05) 2px
+    );
+    max-width: none;
+    overflow: visible;
+    z-index: 2;
 }
-html.mobile cb-tray.mobile-open { display: inline-flex; }
-html.mobile cb-tray cb-tray-icon { width: 32px; height: 32px; }
+html.mobile cb-tray.mobile-open {
+    display: inline-flex;
+}
+html.mobile cb-tray cb-tray-icon {
+    width: 32px;
+    height: 32px;
+}
 html.mobile cb-tray cb-tray-icon .cb-tray-glyph,
-html.mobile cb-tray cb-tray-icon .cb-tray-glyph.px-icon { width: 22px; height: 22px; }
+html.mobile cb-tray cb-tray-icon .cb-tray-glyph.px-icon {
+    width: 22px;
+    height: 22px;
+}
 
 /* Switcher button — fills the .cb-tasks slot, shows the active window
    icon + title. Pressed state mirrors drawer open. */
 html.mobile cb-task-button.switcher {
-  min-width: 0;
-  max-width: none;
-  flex: 1 1 auto;
-  height: 100%;
-  padding: 0 12px;
+    min-width: 0;
+    max-width: none;
+    flex: 1 1 auto;
+    height: 100%;
+    padding: 0 12px;
 }
 html.mobile cb-task-button.switcher.empty .cb-task-label {
-  color: rgb(var(--c-fg) / 0.45);
+    color: rgb(var(--c-fg) / 0.45);
 }
 
 /* Drawer — drops from under the bar, scanline + accent border to match
    the rest of the chrome. Rows ≥44px tall for touch. */
 .cb-switcher-drawer {
-  display: none;
-  position: absolute;
-  top: 100%;
-  left: 0;
-  right: 0;
-  max-height: 70vh;
-  overflow-y: auto;
-  background: var(--bg-window);
-  border-bottom: 1px solid rgb(var(--c-accent) / 0.55);
-  border-left: 1px solid rgb(var(--c-accent) / 0.55);
-  border-right: 1px solid rgb(var(--c-accent) / 0.55);
-  box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.2);
-  background-image: repeating-linear-gradient(
-    0deg,
-    transparent 0px, transparent 1px,
-    rgb(var(--c-accent) / 0.05) 1px, rgb(var(--c-accent) / 0.05) 2px
-  );
-  z-index: 1;
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    max-height: 70vh;
+    overflow-y: auto;
+    background: var(--bg-window);
+    border-bottom: 1px solid rgb(var(--c-accent) / 0.55);
+    border-left: 1px solid rgb(var(--c-accent) / 0.55);
+    border-right: 1px solid rgb(var(--c-accent) / 0.55);
+    box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.2);
+    background-image: repeating-linear-gradient(
+        0deg,
+        transparent 0px,
+        transparent 1px,
+        rgb(var(--c-accent) / 0.05) 1px,
+        rgb(var(--c-accent) / 0.05) 2px
+    );
+    z-index: 1;
 }
-.cb-switcher-drawer.open { display: block; }
+.cb-switcher-drawer.open {
+    display: block;
+}
 .cb-switcher-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  padding: 0 14px;
-  cursor: pointer;
-  border-bottom: 1px solid rgb(var(--c-accent) / 0.2);
-  overflow: hidden;
-  transition: opacity 180ms ease-out, min-height 180ms ease-out,
-              padding 180ms ease-out;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 0 14px;
+    cursor: pointer;
+    border-bottom: 1px solid rgb(var(--c-accent) / 0.2);
+    overflow: hidden;
+    transition:
+        opacity 180ms ease-out,
+        min-height 180ms ease-out,
+        padding 180ms ease-out;
 }
 .cb-switcher-row.leaving {
-  opacity: 0;
-  min-height: 0;
-  padding-top: 0;
-  padding-bottom: 0;
-  border-bottom-width: 0;
+    opacity: 0;
+    min-height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    border-bottom-width: 0;
 }
-.cb-switcher-row:last-child { border-bottom: 0; }
+.cb-switcher-row:last-child {
+    border-bottom: 0;
+}
 .cb-switcher-row.active {
-  background: rgb(var(--c-accent) / 0.12);
+    background: rgb(var(--c-accent) / 0.12);
 }
 .cb-switcher-row.min .cb-switcher-glyph,
 .cb-switcher-row.min .cb-switcher-label {
-  opacity: 0.55;
+    opacity: 0.55;
 }
 .cb-switcher-row:active {
-  background: rgb(var(--c-accent) / 0.18);
+    background: rgb(var(--c-accent) / 0.18);
 }
 .cb-switcher-glyph {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  color: rgb(var(--c-accent) / 0.95);
-  flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    color: rgb(var(--c-accent) / 0.95);
+    flex: 0 0 auto;
 }
-.cb-switcher-glyph .px-icon { width: 18px; height: 18px; }
+.cb-switcher-glyph .px-icon {
+    width: 18px;
+    height: 18px;
+}
 .cb-switcher-label {
-  flex: 1 1 auto;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: rgb(var(--c-fg) / 0.9);
+    flex: 1 1 auto;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: rgb(var(--c-fg) / 0.9);
 }
 /* Same diagonal-cross treatment as cb-close in the titlebar — drawn from
    pseudo-element bars rather than glyph text so it stays crisp + theme-
    aware. The button itself is the touch target; the bars are decorative. */
 .cb-switcher-close {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  border: 1px solid rgb(var(--c-accent) / 0.35);
-  background: var(--bg-button);
-  color: rgb(var(--c-fg) / 0.85);
-  cursor: pointer;
-  flex: 0 0 auto;
-  font-size: 0;
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 1px solid rgb(var(--c-accent) / 0.35);
+    background: var(--bg-button);
+    color: rgb(var(--c-fg) / 0.85);
+    cursor: pointer;
+    flex: 0 0 auto;
+    font-size: 0;
 }
 .cb-switcher-close::before,
 .cb-switcher-close::after {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 14px;
-  height: 1.5px;
-  background: currentColor;
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 14px;
+    height: 1.5px;
+    background: currentColor;
 }
-.cb-switcher-close::before { transform: translate(-50%, -50%) rotate(45deg); }
-.cb-switcher-close::after  { transform: translate(-50%, -50%) rotate(-45deg); }
+.cb-switcher-close::before {
+    transform: translate(-50%, -50%) rotate(45deg);
+}
+.cb-switcher-close::after {
+    transform: translate(-50%, -50%) rotate(-45deg);
+}
 .cb-switcher-close:active {
-  background: rgb(var(--c-accent) / 0.18);
-  color: rgb(var(--c-accent) / 0.95);
+    background: rgb(var(--c-accent) / 0.18);
+    color: rgb(var(--c-accent) / 0.95);
 }
 .cb-switcher-empty {
-  padding: 18px 14px;
-  text-align: center;
-  color: rgb(var(--c-fg) / 0.55);
-  font-style: italic;
+    padding: 18px 14px;
+    text-align: center;
+    color: rgb(var(--c-fg) / 0.55);
+    font-style: italic;
 }

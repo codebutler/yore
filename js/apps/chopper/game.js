@@ -43,6 +43,12 @@ const MAX_HELI_VX = 240 / 1000;
 const MAX_HELI_VY = 180 / 1000;
 const HELI_ACCEL  = 600 / 1_000_000;
 
+// Machine gun tuning.
+// BULLET_SPEED is in px / ms (so 600/1000 == 600 px/s).
+const GUN_INTERVAL_MS = 80;
+const BULLET_SPEED    = 600 / 1000;
+const BULLET_RANGE    = 320;
+
 export function createGame({ difficulty = 'armor-alley' } = {}) {
   const state = {
     tick: 0,
@@ -80,6 +86,8 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
     state.tick++;
     state.tMs += dtMs;
     integrateHelicopters(dtMs);
+    maybeFireGun(dtMs);
+    integrateBullets(dtMs);
   }
 
   // Merge a partial input (e.g. { aimX, aimY, firing }) into the
@@ -120,6 +128,34 @@ export function createGame({ difficulty = 'armor-alley' } = {}) {
       if (h.vx > 0.005) h.facing = 1;
       else if (h.vx < -0.005) h.facing = -1;
     }
+  }
+
+  function maybeFireGun(dtMs) {
+    for (const h of state.helicopters) {
+      if (!h.alive) continue;
+      const inp = h._input;
+      h._gunCooldown = Math.max(0, (h._gunCooldown || 0) - dtMs);
+      if (inp?.firing && h._gunCooldown === 0 && h.ammo.gun > 0) {
+        const vx = h.facing * BULLET_SPEED;
+        state.bullets.push({
+          side: h.side, x: h.x + h.facing * 18, y: h.y, vx, vy: 0, travelled: 0,
+        });
+        h.ammo.gun--;
+        h._gunCooldown = GUN_INTERVAL_MS;
+      }
+    }
+  }
+
+  function integrateBullets(dtMs) {
+    for (const b of state.bullets) {
+      b.x += b.vx * dtMs;
+      b.y += b.vy * dtMs;
+      b.travelled += Math.hypot(b.vx, b.vy) * dtMs;
+    }
+    state.bullets = state.bullets.filter(b =>
+      b.travelled < BULLET_RANGE
+      && b.x >= 0 && b.x <= WORLD_W
+      && b.y >= 0 && b.y <= GROUND_LINE);
   }
 
   return { state, tick, input };

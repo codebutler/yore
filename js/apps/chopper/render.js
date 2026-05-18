@@ -42,8 +42,16 @@ export function renderFrame(ctx, game, camera, theme) {
   drawBases(ctx, game.state.bases, theme);
   drawTurrets(ctx, game.state.turrets, theme);
   drawHelicopters(ctx, game.state.helicopters, theme, game.state.tMs);
+  drawBullets(ctx, game.state.bullets, theme);
 
   ctx.restore();
+}
+
+function drawBullets(ctx, bullets, theme) {
+  for (const b of bullets) {
+    ctx.fillStyle = b.side === 'player' ? theme.fgFull : theme.accentFull;
+    ctx.fillRect(b.x - 2, b.y - 1, 4, 2);
+  }
 }
 
 function drawHelicopters(ctx, helis, theme, tMs) {

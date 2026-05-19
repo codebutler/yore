@@ -74,6 +74,8 @@
 .px-check-double  { --icon: url(../img/icons/pixelarticons/check-double.svg); }
 .px-clock         { --icon: url(../img/icons/pixelarticons/clock.svg); }
 .px-calendar-2    { --icon: url(../img/icons/pixelarticons/calendar-2.svg); }
+.px-calendar      { --icon: url(../img/icons/pixelarticons/calendar.svg); }
+.px-calendar-weeks { --icon: url(../img/icons/pixelarticons/calendar-weeks.svg); }
 .px-more-h        { --icon: url(../img/icons/pixelarticons/more-horizontal.svg); }
 
 /* Chat / rooms */

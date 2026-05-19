@@ -5,12 +5,6 @@
       <button class="mail-btn mail-reply-btn" title="Reply" aria-label="Reply" disabled><span class="px-icon px-undo"></span></button>
       <button class="mail-btn mail-forward-btn" title="Forward" aria-label="Forward" disabled><span class="px-icon px-forward"></span></button>
       <button class="mail-btn mail-delete-btn" title="Delete" aria-label="Delete" disabled><span class="px-icon px-delete"></span></button>
-      <span class="mail-spacer"></span>
-      <div class="mail-identity" title="Your Mail address — share this so others can write to you">
-        <span class="mail-identity-label">Your address:</span>
-        <span class="mail-identity-value"></span>
-        <button type="button" class="mail-btn mail-identity-copy" title="Copy full pubkey" aria-label="Copy address"><span class="px-icon px-copy"></span></button>
-      </div>
     </cb-toolbar>
     <div class="mail-three-pane">
       <div class="mail-folders">
@@ -47,6 +41,13 @@
         </div>
       </div>
     </div>
+    <cb-statusbar class="mail-statusbar">
+      <div class="mail-identity" title="Your Mail address — share this so others can write to you">
+        <span class="mail-identity-label">Your address:</span>
+        <span class="mail-identity-value"></span>
+        <button type="button" class="mail-btn mail-identity-copy" title="Copy full pubkey" aria-label="Copy address"><span class="px-icon px-copy"></span></button>
+      </div>
+    </cb-statusbar>
   </div>
 </template>
 <template id="tpl-mail-compose">

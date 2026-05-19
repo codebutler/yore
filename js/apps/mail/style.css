@@ -66,9 +66,14 @@
   .mail-identity-value:hover { background: rgb(var(--c-accent) / 0.18); }
   .mail-identity-copy {
     height: 22px;
+    min-height: 0;
     padding: 0 8px;
     font-size: 11px;
     flex: 0 0 auto;
+    line-height: 1;
+  }
+  .mail-statusbar {
+    gap: 8px;
   }
 
   .mail-three-pane {

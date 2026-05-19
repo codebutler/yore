@@ -1,6 +1,6 @@
-// MIDI backend selector context menu. Wired up by the player's
+// MIDI backend selector context menu. Wired up by Amp's
 // ensureMounted() on first launch — listens for right-click anywhere
-// in the Player trio OR a click on the #player-settings gear button,
+// in the Amp cluster OR a click on the #amp-settings gear button,
 // opens a small menu, and on selection writes localStorage and reloads
 // the page so main.js re-reads the choice.
 
@@ -30,15 +30,15 @@ function currentKey() {
 let activeUnregister = null;
 function closeMenu() {
   if (activeUnregister) { activeUnregister(); activeUnregister = null; }
-  const m = document.getElementById('player-context-menu');
+  const m = document.getElementById('amp-context-menu');
   if (m) { log('closeMenu'); m.remove(); }
 }
 
 async function applySelection(opt) {
   log('applySelection', opt);
   closeMenu();
-  // The backend menu can only open from the player's own context menu, so
-  // by the time we get here the player module has already been loaded.
+  // The backend menu can only open from Amp's own context menu, so
+  // by the time we get here the Amp module has already been loaded.
   // Dynamic-import resolves from cache.
   try {
     const { swapBackend } = await import('./index.js');
@@ -58,7 +58,7 @@ function openMenu(x, y) {
   log('openMenu at', x, y);
   closeMenu();
   const menu = document.createElement('div');
-  menu.id = 'player-context-menu';
+  menu.id = 'amp-context-menu';
   menu.className = 'cb-context-menu';
   menu.style.left = Math.min(x, window.innerWidth - 260) + 'px';
   menu.style.top  = Math.min(y, window.innerHeight - 140) + 'px';
@@ -107,20 +107,20 @@ function openMenu(x, y) {
 }
 
 export function initBackendMenu() {
-  // Trigger 1: right-click anywhere in the Player trio.
+  // Trigger 1: right-click anywhere in the Amp cluster.
   document.addEventListener('contextmenu', (e) => {
     const target = /** @type {HTMLElement} */ (e.target);
-    const win = target && target.closest ? target.closest('cb-window[group="player"]') : null;
+    const win = target && target.closest ? target.closest('cb-window[group="amp"]') : null;
     if (!win) return;
-    log('contextmenu on group=player', win.getAttribute('title'));
+    log('contextmenu on group=amp', win.getAttribute('title'));
     e.preventDefault();
     openMenu(e.clientX, e.clientY);
   });
 
-  // Trigger 2: click on the gear button in the Player controls.
+  // Trigger 2: click on the gear button in the Amp controls.
   document.addEventListener('click', (e) => {
     const target = /** @type {HTMLElement} */ (e.target);
-    const btn = target && target.closest ? target.closest('#player-settings') : null;
+    const btn = target && target.closest ? target.closest('#amp-settings') : null;
     if (!btn) return;
     log('gear button click');
     e.preventDefault();

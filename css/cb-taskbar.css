@@ -300,7 +300,7 @@ cb-tray-icon[attention] .cb-tray-dot {
 }
 
 /* Winamp-style EQ bars that REPLACE the tray glyph while [playing] is
-   set (e.g. Player reporting background playback). Three bars driven
+   set (e.g. Amp reporting background playback). Three bars driven
    by the FFT analyser via --eq-1/--eq-2/--eq-3 CSS vars. */
 .cb-tray-eq {
     position: absolute;
@@ -329,7 +329,7 @@ cb-tray-icon[playing] .cb-tray-eq {
     height: 100%;
     background: rgb(var(--c-accent) / 0.95);
     transform-origin: bottom;
-    /* --eq-N is updated each rAF tick from the FFT analyser by the Player.
+    /* --eq-N is updated each rAF tick from the FFT analyser by Amp.
      Clamp visible range so even silence shows a stub instead of vanishing. */
     transform: scaleY(0.15);
 }

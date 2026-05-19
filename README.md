@@ -35,7 +35,7 @@ elements, none of them browser-native.
 **Apps** (open in windows):
 
 - *Internet* — Browser, Buddies (chat + presence), Mail
-- *Media* — Player, Cam, Groove, Flick
+- *Media* — Amp, Cam, Groove, Flick
 - *Work* — Write, Sheet, Notes, Paint
 - *Tools* — Calc, Clock, Calendar, Cards, Monitor, PC (Filer)
 - *Games* — Solitaire, Hearts, Reversi, Pinball, DOOM, Egg

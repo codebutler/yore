@@ -59,16 +59,16 @@ export const APPS = {
     icon: 'px-users',
     module: () => import('./apps/buddies/index.js'),
   },
-  player: {
+  amp: {
     // Lazy: tray icon + windows are created on first launch. The startClosed
     // window scaffolding in mount() is still used when the user opens it,
     // it just doesn't run at boot anymore.
-    label: 'Player',
+    label: 'Amp',
     kind: 'app',
     category: 'media',
-    icon: 'px-music-hn',
+    icon: 'px-audio-waveform',
     opens: ['music'],
-    module: () => import('./apps/player/index.js'),
+    module: () => import('./apps/amp/index.js'),
   },
   cam: {
     label: 'Cam',

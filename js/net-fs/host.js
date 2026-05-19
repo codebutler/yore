@@ -178,7 +178,7 @@ async function doRead(remotePath, shared) {
     data: {
       ...sanitizeEntry(s, HOME.length),
       body: body ?? null,
-      // Pass through fields apps rely on (Player reads `file` URL paths).
+      // Pass through fields apps rely on (Amp reads `file` URL paths).
       ...(s.file ? { file: s.file } : {}),
       ...(s.target ? { target: s.target } : {}),
     },

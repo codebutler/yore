@@ -1,9 +1,9 @@
 // Local "what is this user doing right now" broker. Apps publish their
-// activity (Player → music; the game observer here → game window open),
+// activity (Amp → music; the game observer here → game window open),
 // Buddies presence subscribes and folds it into its broadcast payload.
 //
-// Decoupled both ways: Player never imports Buddies, Buddies never
-// imports Player. No persistence — activity is ephemeral session state.
+// Decoupled both ways: Amp never imports Buddies, Buddies never
+// imports Amp. No persistence — activity is ephemeral session state.
 
 import { TOPIC_WINDOWS_CHANGED } from './window-manager/index.js';
 import { APPS } from './app-registry.js';

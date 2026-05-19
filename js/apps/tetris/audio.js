@@ -1,8 +1,8 @@
 // Looping playback of the Tetris Theme A MIDI for the Tetris window.
 //
-// Uses Player's FluidSynthBackend class for synthesis (same engine =
+// Uses Amp's FluidSynthBackend class for synthesis (same engine =
 // same sound), but on an independent instance so Tetris's music can't
-// fight whatever the user has going in Player. The shared midi-load
+// fight whatever the user has going in Amp. The shared midi-load
 // helpers handle RIFF unwrap, parsing, and the skip-to-first-note
 // offset that keeps the theme from feeling like it stalls before
 // starting.
@@ -17,7 +17,7 @@
 // trigger.
 
 import { ensureAudio, getAudioCtx, getMasterGain } from '../../audio.js';
-import { FluidSynthBackend } from '../player/backend-fluidsynth.js';
+import { FluidSynthBackend } from '../amp/backend-fluidsynth.js';
 import { loadMidiFile, startPlaybackLoop } from '../../midi-playback.js';
 
 const MIDI_URL = '/music/tetris-theme-a.mid';

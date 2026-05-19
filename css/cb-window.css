@@ -564,7 +564,7 @@ cb-statusbar {
    no soft shadow (windows fill the working area edge-to-edge). Utility
    windows (Properties, Preferences, dialogs) keep their compact
    chrome so they remain dismissable as popovers. Non-lead cluster
-   members (Viz, Playlist, Sequencer behind Player) hide entirely so
+   members (Viz, Playlist, Sequencer behind Amp) hide entirely so
    the mobile experience shows only the lead full-screen — their state
    stays alive in the DOM and is reachable from the lead's own UI. */
 /* Utility windows opt into the same mobile chrome as regular apps —
@@ -580,19 +580,19 @@ html.mobile cb-window {
 }
 html.mobile cb-window > cb-body::after { display: none; }
 /* Hide non-lead cluster members on mobile so each cluster shows only
-   its lead. Player is exempt — its onLayout pass stacks all members
+   its lead. Amp is exempt — its onLayout pass stacks all members
    vertically into the working area, so they need to remain in flow.
-   Excluding player here (rather than over-overriding with `display:
+   Excluding amp here (rather than over-overriding with `display:
    revert`) keeps cb-window.minimized's `display:none` working: a higher-
    specificity revert beats `.minimized`, so show-desktop / minimize
    silently leave the panels onscreen. */
-html.mobile cb-window[group]:not([group-lead]):not([group="player"]) {
+html.mobile cb-window[group]:not([group-lead]):not([group="amp"]) {
   display: none !important;
 }
-/* Visible separator between stacked Player cluster members on mobile —
+/* Visible separator between stacked Amp cluster members on mobile —
    chrome is hidden so without this each member's bounds blur into the
    next, and the empty Viz panel reads as "Viz isn't showing up". */
-html.mobile cb-window[group="player"]:not([group-lead]) {
+html.mobile cb-window[group="amp"]:not([group-lead]) {
   border-top: 1px solid rgb(var(--c-accent) / 0.35) !important;
   border-bottom-width: 0;
 }

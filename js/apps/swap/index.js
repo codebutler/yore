@@ -21,6 +21,9 @@ import { alertDialog, confirmDialog } from '../../dialog.js';
 
 import * as settings from './settings.js';
 import * as library from './library.js';
+import * as net from './net.js';
+import * as peerState from './peer-state.js';
+import { current as currentIdentity } from '../../identity.js';
 
 // ── State ──────────────────────────────────────────────────────────
 
@@ -28,7 +31,18 @@ let win = null;
 let mountPromise = null;
 let activeTab = 'search';
 let libraryReady = false;
+let netReady = false;
+let bootstrapPromise = null;
 let unsubLibrary = null;
+let unsubPeerState = null;
+
+// Active search state — latest reqId wins, prior hits are discarded.
+const searchState = {
+  reqId: null,
+  rows: [],            // [{ fromPubkey, screenName, peerId, file }]
+  byKey: new Map(),    // key (hash || name|size) → group { primary file, peers: Set<pubkey> }
+  selected: new Set(), // keys
+};
 
 function swapWin() {
   return document.querySelector('cb-window[app="swap"]');
@@ -50,6 +64,7 @@ export async function show() {
   await ensureMounted();
   showWindowGroup(swapWin());
   if (!libraryReady) bootstrapLibrary();
+  if (!netReady) bootstrap();
 }
 
 export function hide() {
@@ -58,8 +73,13 @@ export function hide() {
 }
 
 export function quit() {
-  if (unsubLibrary) { unsubLibrary(); unsubLibrary = null; }
+  if (unsubLibrary)   { unsubLibrary();   unsubLibrary = null; }
+  if (unsubPeerState) { unsubPeerState(); unsubPeerState = null; }
+  try { net.stop(); } catch {}
+  netReady = false;
+  bootstrapPromise = null;
   library.reset();
+  peerState.reset();
   libraryReady = false;
   const w = swapWin();
   if (w) w.remove();
@@ -72,9 +92,39 @@ function bootstrapLibrary() {
   libraryReady = true;
   unsubLibrary = library.subscribe(() => {
     if (win) renderLibrary(win);
+    // Library count changed — let peers know.
+    if (netReady) try { net.announceLibrary(); } catch {}
   });
   library.installWatchers();
   library.scan();
+}
+
+function bootstrap() {
+  if (bootstrapPromise) return bootstrapPromise;
+  bootstrapPromise = (async () => {
+    try {
+      await net.start({
+        // Transfer + lobby handlers land in later commits — wire as
+        // no-ops for now so net.start() can complete.
+        onXfReq:    () => {},
+        onXfChunk:  () => {},
+        onXfErr:    () => {},
+        onXfQueued: () => {},
+        onChat:     () => {},
+      });
+      netReady = true;
+      // Re-render any peer-dependent UI when roster changes.
+      unsubPeerState = peerState.subscribe(() => {
+        if (!win) return;
+        renderHotList(win);
+        renderLobbyMembers(win);
+      });
+    } catch (e) {
+      console.warn('[swap] bootstrap failed', e);
+      bootstrapPromise = null;
+    }
+  })();
+  return bootstrapPromise;
 }
 
 // ── Mount ──────────────────────────────────────────────────────────
@@ -116,24 +166,127 @@ function switchTab(root, name) {
   });
 }
 
-// ── Search tab (stub — wired up in a later commit) ─────────────────
+// ── Search tab ─────────────────────────────────────────────────────
 
 function initSearch(root) {
-  const input = root.querySelector('.swap-q');
-  const go    = root.querySelector('.swap-go');
-  const cancel= root.querySelector('.swap-cancel');
-  const get   = root.querySelector('.swap-get');
+  const input  = root.querySelector('.swap-q');
+  const kind   = root.querySelector('.swap-kind');
+  const go     = root.querySelector('.swap-go');
+  const cancel = root.querySelector('.swap-cancel');
+  const get    = root.querySelector('.swap-get');
 
-  // Stub: actual search dispatch lands once net.js is wired.
-  go.addEventListener('click', () => {
-    if (!input.value.trim()) return;
-    // TODO: net.search()
+  function runSearch() {
+    const q = input.value.trim();
+    if (!q) return;
+    if (!netReady) { bootstrap().then(runSearch); return; }
+    // Drop any previous active search.
+    if (searchState.reqId) net.cancelSearch(searchState.reqId);
+    searchState.rows = [];
+    searchState.byKey.clear();
+    searchState.selected.clear();
+    renderResults(root);
+    cancel.disabled = false;
+    get.disabled = true;
+
+    const reqId = net.search(q, kind.value || null, (payload, peerId) => {
+      // Stale-hit guard.
+      if (payload.reqId !== searchState.reqId) return;
+      const peer = {
+        fromPubkey: payload.fromPubkey,
+        screenName: payload.screenName,
+        peerId,
+      };
+      for (const file of payload.files || []) {
+        const key = file.hash || `${file.name}|${file.size}`;
+        const existing = searchState.byKey.get(key);
+        if (existing) {
+          existing.peers.set(peer.fromPubkey, peer);
+        } else {
+          searchState.byKey.set(key, {
+            key, file, peers: new Map([[peer.fromPubkey, peer]]),
+          });
+        }
+      }
+      renderResults(root);
+      // Lazy ping each new peer once.
+      for (const file of payload.files || []) void file; // suppress lint
+      void peer; // peer ping is fired below per group
+    });
+    searchState.reqId = reqId;
+  }
+
+  go.addEventListener('click', runSearch);
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') runSearch(); });
+  kind.addEventListener('change', () => { if (searchState.reqId) runSearch(); });
+
+  cancel.addEventListener('click', () => {
+    if (searchState.reqId) net.cancelSearch(searchState.reqId);
+    searchState.reqId = null;
+    cancel.disabled = true;
   });
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') go.click();
+
+  get.addEventListener('click', () => {
+    // Transfer module not wired yet — placeholder.
+    // TODO: for each selected key, transfer.download(...) and switch tab.
   });
-  cancel.addEventListener('click', () => { /* TODO */ });
-  get.addEventListener('click', () => { /* TODO */ });
+}
+
+const pingedPeers = new Set();
+
+function renderResults(root) {
+  const tbody = root.querySelector('.swap-rows');
+  const countEl = root.querySelector('.swap-result-count');
+  tbody.innerHTML = '';
+
+  const groups = [...searchState.byKey.values()];
+  groups.sort((a, b) => a.file.name.localeCompare(b.file.name));
+
+  for (const g of groups) {
+    const tr = document.createElement('tr');
+    tr.dataset.key = g.key;
+    if (g.peers.size > 1) tr.classList.add('grouped');
+    if (searchState.selected.has(g.key)) tr.classList.add('selected');
+
+    // Pick a single peer to display (lowest ping or first).
+    const peers = [...g.peers.values()];
+    const primary = peers[0];
+
+    const tdName = document.createElement('td'); tdName.className = 'swap-c-name';
+    tdName.textContent = g.file.name;
+    const tdSize = document.createElement('td'); tdSize.className = 'swap-c-size';
+    tdSize.textContent = fmtBytes(g.file.size || 0);
+    const tdType = document.createElement('td'); tdType.className = 'swap-c-type';
+    tdType.textContent = g.file.ext || g.file.kind || '';
+    const tdSrc  = document.createElement('td'); tdSrc.className = 'swap-c-src';
+    tdSrc.textContent = String(g.peers.size);
+    const tdUser = document.createElement('td'); tdUser.className = 'swap-c-user';
+    tdUser.textContent = primary?.screenName || '?';
+    const tdPing = document.createElement('td'); tdPing.className = 'swap-c-ping';
+    const rtt = peerState.get(primary?.peerId)?.lastPing;
+    tdPing.textContent = rtt ? Math.round(rtt) + ' ms' : '—';
+
+    tr.appendChild(tdName); tr.appendChild(tdSize); tr.appendChild(tdType);
+    tr.appendChild(tdSrc);  tr.appendChild(tdUser); tr.appendChild(tdPing);
+    tr.addEventListener('click', (e) => {
+      if (!(e.ctrlKey || e.metaKey || e.shiftKey)) searchState.selected.clear();
+      if (searchState.selected.has(g.key)) searchState.selected.delete(g.key);
+      else searchState.selected.add(g.key);
+      renderResults(root);
+    });
+    tbody.appendChild(tr);
+
+    // Lazy ping for the primary peer.
+    if (primary?.peerId && !pingedPeers.has(primary.peerId)) {
+      pingedPeers.add(primary.peerId);
+      net.ping(primary.peerId).then(() => {
+        // setPing already triggered notify; just refresh the result rows.
+        renderResults(root);
+      });
+    }
+  }
+
+  countEl.textContent = `${groups.length} result${groups.length === 1 ? '' : 's'}`;
+  root.querySelector('.swap-get').disabled = searchState.selected.size === 0;
 }
 
 // ── Hot List tab ───────────────────────────────────────────────────
@@ -282,6 +435,26 @@ function renderTransfers(root) {
 }
 
 // ── Lobby tab ──────────────────────────────────────────────────────
+
+function renderLobbyMembers(root) {
+  const ul = root.querySelector('.swap-lobby-members');
+  if (!ul) return;
+  ul.innerHTML = '';
+  const me = currentIdentity();
+  if (me) {
+    const li = document.createElement('li'); li.className = 'self';
+    li.textContent = me.screenName || 'me';
+    ul.appendChild(li);
+  }
+  const seen = new Set(me?.signingPubkey ? [me.signingPubkey] : []);
+  for (const p of peerState.all()) {
+    if (seen.has(p.pubkey)) continue;
+    seen.add(p.pubkey);
+    const li = document.createElement('li');
+    li.textContent = p.screenName || 'anon';
+    ul.appendChild(li);
+  }
+}
 
 function initLobby(root) {
   const ta = root.querySelector('.swap-lobby-text');

@@ -96,3 +96,30 @@
     outline: 1px dashed rgb(var(--c-accent) / 0.6);
   }
 }
+
+/* Mobile: fill the maximized window. Face + digital + calendar grid all
+   scale up so the screen doesn't read as half-empty. */
+html.mobile cb-window[app="clock"] .clock-body {
+  width: 100%;
+  height: 100%;
+  justify-content: space-around;
+  padding: 24px 20px calc(24px + env(safe-area-inset-bottom));
+  gap: 18px;
+}
+html.mobile cb-window[app="clock"] .clock-face {
+  width: min(78vw, 320px);
+  height: min(78vw, 320px);
+}
+html.mobile cb-window[app="clock"] .clock-time { font-size: 32px; }
+html.mobile cb-window[app="clock"] .clock-date { font-size: 18px; }
+html.mobile cb-window[app="clock"] .clock-cal {
+  width: 100%;
+  max-width: 460px;
+}
+html.mobile cb-window[app="clock"] .clock-cal-dow {
+  font-size: 14px;
+}
+html.mobile cb-window[app="clock"] .clock-cal-cell {
+  font-size: 16px;
+  padding: 8px 0;
+}

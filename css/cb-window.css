@@ -315,6 +315,10 @@ cb-window.maximized { box-shadow: none; }
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  /* Titles in JS are stored in natural case ("New message", "Sign On");
+     CSS uppercases them for the OS-9 chrome aesthetic so the strings
+     don't have to be shouted in source. */
+  text-transform: uppercase;
 }
 .cb-title-suffix { display: none; }
 
@@ -334,7 +338,13 @@ cb-toolbar {
   background: rgb(var(--c-accent) / 0.04);
   box-sizing: border-box;
   min-width: 0;
+  /* Default to clipping toolbar overflow — apps with toolbars wider than
+     their windows (Calendar, Mail compose) used to bleed buttons out the
+     right edge. Apps that want a scrolling toolbar can opt in with
+     overflow-x: auto via their per-app stylesheet. */
+  overflow: hidden;
 }
+html.mobile cb-toolbar { flex-wrap: wrap; row-gap: 6px; }
 .filter-btn {
   font-family: 'VT323', monospace;
   font-size: 14px;
@@ -557,33 +567,54 @@ cb-statusbar {
    members (Viz, Playlist, Sequencer behind Player) hide entirely so
    the mobile experience shows only the lead full-screen — their state
    stays alive in the DOM and is reachable from the lead's own UI. */
-html.mobile cb-window:not([utility]) > cb-titlebar { display: none; }
-html.mobile cb-window:not([utility]) > cb-resize   { display: none; }
-html.mobile cb-window:not([utility]) {
+/* Utility windows opt into the same mobile chrome as regular apps —
+   maximized to the viewport, no titlebar/border/shadow — so a dialog
+   doesn't read as a tiny popover on a phone. They rely on in-content
+   buttons (Cancel/OK/Close) for dismissal since they aren't tracked by
+   the switcher. */
+html.mobile cb-window > cb-titlebar { display: none; }
+html.mobile cb-window > cb-resize   { display: none; }
+html.mobile cb-window {
   border-width: 0;
   box-shadow: none;
 }
-html.mobile cb-window:not([utility]) > cb-body::after { display: none; }
-html.mobile cb-window[group]:not([group-lead]) { display: none !important; }
+html.mobile cb-window > cb-body::after { display: none; }
+/* Hide non-lead cluster members on mobile so each cluster shows only
+   its lead. Player is exempt — its onLayout pass stacks all members
+   vertically into the working area, so they need to remain in flow.
+   Excluding player here (rather than over-overriding with `display:
+   revert`) keeps cb-window.minimized's `display:none` working: a higher-
+   specificity revert beats `.minimized`, so show-desktop / minimize
+   silently leave the panels onscreen. */
+html.mobile cb-window[group]:not([group-lead]):not([group="player"]) {
+  display: none !important;
+}
+/* Visible separator between stacked Player cluster members on mobile —
+   chrome is hidden so without this each member's bounds blur into the
+   next, and the empty Viz panel reads as "Viz isn't showing up". */
+html.mobile cb-window[group="player"]:not([group-lead]) {
+  border-top: 1px solid rgb(var(--c-accent) / 0.35) !important;
+  border-bottom-width: 0;
+}
 /* cb-body becomes a flex column so the app body fills the maximized
    window without depending on applyHeight (which doesn't know about
    per-app toolbar classes like .cb-filer-toolbar). cb-toolbar and
    cb-statusbar keep their natural size; everything else stretches. */
-html.mobile cb-window:not([utility]) > cb-body {
+html.mobile cb-window > cb-body {
   display: flex;
   flex-direction: column;
 }
-html.mobile cb-window:not([utility]) > cb-body > * {
+html.mobile cb-window > cb-body > * {
   flex: 1 1 auto;
   min-height: 0;
 }
-html.mobile cb-window:not([utility]) > cb-body > cb-toolbar,
-html.mobile cb-window:not([utility]) > cb-body > cb-statusbar {
+html.mobile cb-window > cb-body > cb-toolbar,
+html.mobile cb-window > cb-body > cb-statusbar {
   flex: 0 0 auto;
 }
 /* .cb-scroll defaults to calc(100vh - 260px), assuming desktop chrome
    offsets. Flex layout sizes it directly on mobile — clear the calc. */
-html.mobile cb-window:not([utility]) .cb-scroll {
+html.mobile cb-window .cb-scroll {
   height: auto;
 }
 

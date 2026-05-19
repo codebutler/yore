@@ -725,6 +725,10 @@ async function ensureModal() {
     noResize: true,
     body: () => loadTemplate('js/network/template.html', 'tpl-network-dialup'),
   });
+  // 'network' isn't in the app registry (it's a system service), so
+  // glyphForApp returns null. Pin the modem glyph directly on the window
+  // so the switcher's icon slot resolves it via win.getAttribute('icon').
+  modalWin.setAttribute('icon', 'px-modem');
   modalEls = {
     status:   modalWin.querySelector('.cb-network-status'),
     progressWrap: modalWin.querySelector('.cb-network-progress'),

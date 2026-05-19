@@ -67,7 +67,7 @@ async function build() {
   g.win = await mountApp({
     app: 'groove',
     title: 'Groove',
-    label: 'GROOVE',
+    label: 'Groove',
     minimized: true,
     body: () => loadTemplate('js/apps/groove/template.html', 'tpl-groove'),
   });

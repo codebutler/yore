@@ -120,6 +120,11 @@ function wireIcon(el) {
   el.addEventListener('click', async (ev) => {
     ev.preventDefault();
     ev.stopPropagation();
+    // If the icon was clicked while hosted inside the Start menu (mobile),
+    // dismiss the menu so the launched window has the foreground.
+    if (el.closest('cb-start-menu, .cb-start-menu')?.classList.contains('open')) {
+      document.dispatchEvent(new CustomEvent('cb-start:close'));
+    }
     const pinPath = el.dataset.pinPath;
     const pin = await vfsStat(pinPath);
     if (!pin) return;

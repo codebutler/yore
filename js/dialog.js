@@ -53,8 +53,18 @@ function openDialog({ title, message, body: bodyNode, okLabel, cancelLabel, mode
     const defaultTitle = mode === 'confirm' ? 'Confirm' : mode === 'custom' ? '' : 'Alert';
     const tbTitle = document.createElement('span');
     tbTitle.className = 'cb-title';
-    tbTitle.textContent = (title || defaultTitle).toUpperCase();
+    // Casing kept natural in source — CSS uppercases for chrome.
+    tbTitle.textContent = title || defaultTitle;
     tb.appendChild(tbTitle);
+    // Close X is appended unconditionally; CSS hides it off-mobile, where
+    // Esc / backdrop click already dismiss. On mobile (fullscreen
+    // dialogs) the X is the primary dismissal.
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'cb-dialog-close';
+    closeBtn.setAttribute('aria-label', 'Close');
+    closeBtn.addEventListener('click', () => teardown(cancelValue, resolve));
+    tb.appendChild(closeBtn);
     box.appendChild(tb);
 
     const body = document.createElement('div');

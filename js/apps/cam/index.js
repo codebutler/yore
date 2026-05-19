@@ -65,7 +65,7 @@ async function build() {
   cam.win = await mountApp({
     app: 'cam',
     title: 'Cam',
-    label: 'CAM',
+    label: 'Cam',
     minimized: true,
     noMaximize: true,
     body: () => loadTemplate('js/apps/cam/template.html', 'tpl-cam'),

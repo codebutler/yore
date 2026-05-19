@@ -4,6 +4,7 @@
 
 import { mountApp } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
+import { isMobile } from '../../mobile.js';
 import { loadTemplate } from '../../template-loader.js';
 import { current as currentIdentity, setPref } from '../../identity.js';
 import { getRoster, getStatus, setStatus, getRecord, TOPIC_PRESENCE_CHANGED } from './presence.js';
@@ -375,10 +376,18 @@ export async function mount() {
     title: 'Buddies',
     minimized: true,
     noMaximize: true,
+    // cb-window measures the body's intrinsic min-content size on
+    // resize start — no hand-picked pixel floor required.
+    minWidth: 'content',
+    minHeight: 'content',
     body: () => loadTemplate('js/apps/buddies/template.html', 'tpl-talk-buddy-list'),
   });
-  win.style.width = '240px';
-  win.style.height = '420px';
+  // Desktop wants the compact AIM-style buddy list. On mobile we leave
+  // the auto-maximize from app-mount intact so the list fills the screen.
+  if (!isMobile()) {
+    win.style.width = '240px';
+    win.style.height = '420px';
+  }
   captureElements();
   elements.btnSignoff.addEventListener('click', () => onSignOff && onSignOff());
   elements.btnIm.addEventListener('click', () => {

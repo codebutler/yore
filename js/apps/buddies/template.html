@@ -121,6 +121,9 @@
   <div class="cb-talk-room">
     <div class="cb-talk-room-head">
       <div class="cb-talk-room-topic cb-selectable"></div>
+      <button class="cb-talk-tool cb-talk-room-members-btn" title="Members" aria-label="Show members">
+        <span class="px-icon px-users"></span>
+      </button>
       <button class="cb-talk-tool cb-talk-room-topic-btn" title="Set Topic">Topic</button>
     </div>
     <div class="cb-talk-room-body">
@@ -141,7 +144,12 @@
         </div>
       </div>
       <div class="cb-talk-room-members">
-        <div class="cb-talk-room-members-head">In Room</div>
+        <div class="cb-talk-room-members-head">
+          <span>In Room</span>
+          <button class="cb-talk-room-members-close" title="Close" aria-label="Close member list">
+            <span class="px-icon px-cancel"></span>
+          </button>
+        </div>
         <ul class="cb-talk-room-members-list"></ul>
       </div>
     </div>

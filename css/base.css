@@ -492,3 +492,36 @@ cb-menu-button > cb-menu-separator { display: none; }
     background-color: #a0c8ff;
   }
 }
+
+/* ── Mobile defaults ─────────────────────────────────────────────────
+   Inputs/textareas/buttons are sized for a fingertip by default — the
+   buddies sign-on input + button were the reference. Apps that want
+   the desktop compact look on mobile can still override per-scope, but
+   most should just inherit these. */
+html.mobile input[type="text"],
+html.mobile input[type="password"],
+html.mobile input[type="email"],
+html.mobile input[type="search"],
+html.mobile input[type="number"],
+html.mobile input[type="tel"],
+html.mobile input[type="url"],
+html.mobile input[type="date"],
+html.mobile input[type="time"],
+html.mobile input[type="datetime-local"],
+html.mobile input[type="month"],
+html.mobile input[type="week"],
+html.mobile textarea,
+html.mobile select {
+  font-size: 18px;
+  padding: 10px 12px;
+  min-height: 44px;
+}
+html.mobile textarea {
+  min-height: 88px;
+}
+html.mobile button {
+  font-size: 16px;
+  padding: 10px 18px;
+  min-height: 44px;
+  line-height: 1;
+}

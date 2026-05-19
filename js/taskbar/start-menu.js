@@ -34,6 +34,13 @@ function closeMenu() {
   if (activeUnregister) { activeUnregister(); activeUnregister = null; }
   if (menuEl) {
     const el = menuEl;
+    // Restore the borrowed Quick Launch strip to the taskbar before the
+    // menu DOM is removed (or all the pin icons would vanish along with
+    // it). Same parent + same slot it came from.
+    if (el._qlEl && el._qlOriginalParent) {
+      el._qlEl.classList.remove('in-start-menu');
+      el._qlOriginalParent.insertBefore(el._qlEl, el._qlOriginalNext);
+    }
     menuEl = null;
     el.classList.remove('open');
     el.classList.add('closing');
@@ -84,6 +91,25 @@ async function openMenu() {
   const list = document.createElement('div');
   list.className = 'cb-start-list';
   menuEl.appendChild(list);
+
+  // Mobile: surface the Quick Launch strip at the top of the menu — the
+  // taskbar's inline strip is hidden on phones to save horizontal space.
+  // We host the existing .cb-quick-launch element (rather than cloning)
+  // so its rebuilder, drag-reorder, and tooltips continue to operate on
+  // the same DOM. closeMenu restores it to the taskbar.
+  if (isMobile()) {
+    const ql = document.querySelector('cb-taskbar .cb-quick-launch');
+    if (ql && ql.children.length) {
+      // Stash the original parent + next sibling so we can restore order
+      // on close. cb-taskbar appends in a known order; we slot it back at
+      // the same spot when the menu dismisses.
+      menuEl._qlOriginalParent = ql.parentNode;
+      menuEl._qlOriginalNext = ql.nextSibling;
+      menuEl._qlEl = ql;
+      ql.classList.add('in-start-menu');
+      list.appendChild(ql);
+    }
+  }
 
   const items = await buildItems('/Apps');
   // Append static "shell" items at the bottom of the menu — PC (VFS
@@ -262,12 +288,17 @@ function buildRow(it) {
     row.appendChild(arrow);
     // Hover to open — gated by the shared "triangle trick" safe zone so
     // a diagonal cursor heading for an open flyout doesn't yank away
-    // when it passes over a sibling row.
-    row.addEventListener('pointerenter', (e) => {
-      safeOpen(e.clientX, e.clientY, () => showSubmenu(row, it, { x: e.clientX, y: e.clientY }));
-    });
-    row.addEventListener('pointerleave', cancelPending);
-  } else {
+    // when it passes over a sibling row. Skipped on mobile: touch fires
+    // pointerenter on tap-down and pointerleave on scroll, which makes
+    // submenus open or vanish from incidental finger drift. Mobile uses
+    // pointerdown-only — see the activate handler below.
+    if (!isMobile()) {
+      row.addEventListener('pointerenter', (e) => {
+        safeOpen(e.clientX, e.clientY, () => showSubmenu(row, it, { x: e.clientX, y: e.clientY }));
+      });
+      row.addEventListener('pointerleave', cancelPending);
+    }
+  } else if (!isMobile()) {
     // Hovering a leaf dismisses any submenu open at THIS depth or
     // deeper — but respect the triangle safe zone so passing over a
     // leaf en route to the open flyout doesn't dismiss it.
@@ -477,6 +508,10 @@ export function initStartMenu() {
   document.addEventListener('cb-start:toggle', () => {
     openMenu();
   });
+  // Quick Launch icons hosted inside the menu dispatch this on click so
+  // the launched window comes to the foreground without the menu in the
+  // way. Safe to call when the menu isn't open (closeMenu is a no-op).
+  document.addEventListener('cb-start:close', () => closeMenu());
   // Meta tap (Cmd / Win) is the primary shortcut. Best-effort chord
   // detection in js/meta-tracker.js — registers before keyboard.js's
   // broker so it sees every chord key. Cmd+Tab on macOS is the hard

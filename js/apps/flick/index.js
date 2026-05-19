@@ -84,7 +84,7 @@ async function build() {
   f.win = await mountApp({
     app: 'flick',
     title: 'Flick',
-    label: 'FLICK',
+    label: 'Flick',
     minimized: true,
     body: () => loadTemplate('js/apps/flick/template.html', 'tpl-flick'),
   });
@@ -178,7 +178,7 @@ async function loadMovie({ file, title, format }) {
 
 function setWindowTitle(title) {
   if (!f.win) return;
-  const label = (title || 'Flick').toUpperCase();
+  const label = title || 'Flick';
   f.win.setAttribute('label', label);
   const el = f.win.querySelector('.cb-title');
   if (el?.firstChild) el.firstChild.nodeValue = label;

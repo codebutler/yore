@@ -107,3 +107,92 @@
 .cb-dialog-btn.primary:hover {
   background: rgb(var(--c-accent) / 0.28);
 }
+
+/* Mobile: dialogs become full-screen windows — phone-sized screens have
+   no room for a centered popover that's smaller than the viewport. The
+   backdrop becomes part of the dialog frame; the dialog itself spans
+   edge-to-edge with the buttons pinned to the bottom. */
+html.mobile .cb-dialog-backdrop {
+  background: var(--bg-window);
+  /* Disable flex centering — the dialog now matches the backdrop's full
+     rect via position: fixed + inset: 0. Centering with a same-size
+     child can shove the dialog off-screen when min-content > viewport. */
+  display: block;
+}
+html.mobile .cb-dialog {
+  position: fixed;
+  inset: 0;
+  width: auto;
+  max-width: none;
+  height: auto;
+  display: flex;
+  flex-direction: column;
+  border-width: 0;
+  box-shadow: none;
+}
+html.mobile .cb-dialog-titlebar {
+  position: relative;
+  height: 44px;
+  padding: 0 8px;
+  flex: 0 0 auto;
+}
+html.mobile .cb-dialog-titlebar .cb-title {
+  font-size: 16px;
+  height: auto;
+  line-height: 1.2;
+  padding: 4px 12px;
+}
+/* CSS-drawn close X — same vocabulary as the switcher close. Built from
+   pseudo-elements on a button injected by JS for parity with the desktop
+   chrome (where Esc/click-backdrop dismisses; on mobile the X is the
+   primary dismissal). */
+html.mobile .cb-dialog-close {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  width: 36px;
+  height: 36px;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid rgb(var(--c-accent) / 0.35);
+  background: var(--bg-button);
+  color: rgb(var(--c-fg) / 0.85);
+  cursor: pointer;
+  font-size: 0;
+  line-height: 1;
+}
+html.mobile .cb-dialog-close::before,
+html.mobile .cb-dialog-close::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 14px;
+  height: 1.5px;
+  background: currentColor;
+}
+html.mobile .cb-dialog-close::before { transform: translate(-50%, -50%) rotate(45deg); }
+html.mobile .cb-dialog-close::after  { transform: translate(-50%, -50%) rotate(-45deg); }
+html.mobile .cb-dialog-body {
+  flex: 1 1 auto;
+  padding: 20px 20px;
+  font-size: 17px;
+  overflow-y: auto;
+}
+html.mobile .cb-dialog-buttons {
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  gap: 10px;
+  justify-content: stretch;
+}
+html.mobile .cb-dialog-btn {
+  flex: 1 1 auto;
+  font-size: 16px;
+  padding: 12px 18px;
+  min-height: 48px;
+  min-width: 0;
+}
+/* Desktop dismisses dialogs via Esc / backdrop click, so hide the X
+   there. The mobile rule above wins via higher specificity. */
+.cb-dialog-close { display: none; }
+html.mobile .cb-dialog-close { display: inline-flex; }

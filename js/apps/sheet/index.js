@@ -10,6 +10,7 @@ document.adoptedStyleSheets.push(styles);
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
 import { on as busOn } from '../../bus.js';
 import { mountApp } from '../../app-mount.js';
+import { isMobile } from '../../mobile.js';
 import { loadTemplate } from '../../template-loader.js';
 import { stat as vfsStat, readById, writeById, write as vfsWrite, mkdir as vfsMkdir, isWritablePath } from '../../vfs/index.js';
 import { followById } from '../../follow-by-id.js';
@@ -92,15 +93,18 @@ async function buildSheetWindow(entry) {
   entry.win = await mountApp({
     app: 'sheet',
     title: 'sheet:' + entry.id,
-    label: pathLabel(entry.path).toUpperCase(),
+    label: pathLabel(entry.path),
     minimized: true,
     body: () => loadTemplate('js/apps/sheet/template.html', 'tpl-sheet'),
   });
   // Explicit initial size — without this the table's intrinsic width
   // (26 cols × default 80 px = >2000 px) inflates the window past the
-  // viewport and makes dragging feel like resize.
-  entry.win.style.width  = '720px';
-  entry.win.style.height = '460px';
+  // viewport and makes dragging feel like resize. On mobile the
+  // auto-maximize from app-mount fills the viewport instead.
+  if (!isMobile()) {
+    entry.win.style.width  = '720px';
+    entry.win.style.height = '460px';
+  }
   entry.banner         = entry.win.querySelector('.sheet-banner');
   entry.toolbar        = entry.win.querySelector('.sheet-toolbar');
   entry.formulaInput   = entry.win.querySelector('.sheet-formula-input');

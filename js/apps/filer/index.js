@@ -195,7 +195,7 @@ async function refresh(win, path, idOverride, onIdChange) {
   for (const tile of body.querySelectorAll('.cb-filer-tile')) {
     if (selectedPaths.has(tile.dataset.path)) tile.classList.add('selected');
   }
-  const newLabel = pathLabel(path).toUpperCase();
+  const newLabel = pathLabel(path);
   const title = win.querySelector('.cb-title');
   if (title) title.firstChild.nodeValue = newLabel;
   win.setAttribute('label', newLabel);

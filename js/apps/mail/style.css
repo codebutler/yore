@@ -309,3 +309,48 @@
     opacity: 0.65;
   }
 }
+
+/* Mobile: three-pane grid collapses to a vertical stack. Folders shrink
+   to a horizontal scrollable row at the top, then list and preview each
+   take half the remaining height. Outside @scope so html.mobile reaches in. */
+html.mobile cb-window[app="mail"] .mail-three-pane {
+  grid-template-columns: 1fr;
+  grid-template-rows: auto 1fr 1fr;
+}
+html.mobile cb-window[app="mail"] .mail-folders {
+  display: flex;
+  flex-direction: row;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-right: 0;
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
+  padding: 0;
+}
+html.mobile cb-window[app="mail"] .mail-folder {
+  flex: 0 0 auto;
+  padding: 10px 14px;
+  font-size: 14px;
+  min-height: 44px;
+}
+html.mobile cb-window[app="mail"] .mail-list-pane {
+  border-right: 0;
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
+}
+html.mobile cb-window[app="mail"] .mail-list-item {
+  padding: 12px 14px;
+  font-size: 14px;
+  min-height: 44px;
+}
+html.mobile cb-window[app="mail"] .mail-list-from { font-size: 15px; }
+html.mobile cb-window[app="mail"] .mail-list-subject { font-size: 14px; }
+html.mobile cb-window[app="mail"] .mail-preview { padding: 12px 16px; }
+html.mobile cb-window[app="mail"] .mail-preview-headers { font-size: 14px; }
+html.mobile cb-window[app="mail"] .mail-toolbar .mail-btn {
+  height: 36px;
+  padding: 0 12px;
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}

@@ -19,7 +19,9 @@ import { on as busOn } from '../../bus.js';
 import { createBackend } from './backend.js';
 import { isTextInput } from '../../keyboard.js';
 import { mountApp } from '../../app-mount.js';
-import { onLayout, setWindowGeom, seedWindowSize, reflowCluster } from '../../window-manager/index.js';
+import { isMobile } from '../../mobile.js';
+import { unmaximizeWindow } from '../../window-actions.js';
+import { onLayout, setWindowGeom, seedWindowSize, reflowCluster, TOPIC_WINDOWS_CHANGED } from '../../window-manager/index.js';
 import * as sequencer from './sequencer.js';
 import { storage } from '../../app-state.js';
 import { loadTemplate } from '../../template-loader.js';
@@ -1117,7 +1119,54 @@ export async function mountPlayerWindows() {
   // Subordinates seed sizes only; reflowCluster then positions them
   // from their dock-to / dock-side, so user redocks survive a viewport
   // resize.
+  // Mobile stacker — Player controls fixed on top, the visible
+  // subordinates (Viz / Playlist / Sequencer) split the remaining
+  // vertical space evenly. Members the user has closed (data-closed) or
+  // minimized are skipped so closing one expands the others to fill.
+  function layoutMobile(wa) {
+    for (const w of document.querySelectorAll('cb-window[group="player"].maximized')) {
+      unmaximizeWindow(/** @type {HTMLElement} */ (w));
+    }
+    const ctrlH = 132;
+    const isOpen = (title) => {
+      const el = document.querySelector(`cb-window[group="player"][title="${title}"]`);
+      if (!el) return false;
+      return el.dataset.closed !== '1' && !el.classList.contains('minimized');
+    };
+    const subs = ['Viz', 'Playlist', 'Sequencer'].filter(isOpen);
+    const free = Math.max(0, wa.height - ctrlH);
+    const each = subs.length ? Math.floor(free / subs.length) : 0;
+    const x = wa.left;
+    const w = wa.width;
+    let y = wa.top;
+    setWindowGeom('Player', { left: x, top: y, width: w, height: ctrlH }, 'player');
+    y += ctrlH;
+    for (let i = 0; i < subs.length; i++) {
+      // Last child absorbs the rounding remainder so the stack ends flush
+      // with the working-area bottom instead of leaving a 1–2px sliver.
+      const h = i === subs.length - 1 ? wa.height - (y - wa.top) : each;
+      setWindowGeom(subs[i], { left: x, top: y, width: w, height: h }, 'player');
+      y += h;
+    }
+  }
+
+  let mobileLastWA = null;
+  // Re-run the stack any time a cluster member shows or hides so the
+  // visible subs reflow into the freed space (or back out of it). The
+  // observer in window-manager already fires this topic on
+  // class/data-closed changes.
+  if (isMobile()) {
+    busOn(TOPIC_WINDOWS_CHANGED, () => {
+      if (mobileLastWA) layoutMobile(mobileLastWA);
+    });
+  }
+
   onLayout(({ wa, snap }) => {
+    if (isMobile()) {
+      mobileLastWA = wa;
+      layoutMobile(wa);
+      return;
+    }
     const P = 30;
     const gap = 20;
     const sideWidth = 340;

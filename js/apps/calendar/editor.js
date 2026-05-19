@@ -8,6 +8,7 @@
 // recurring users want.
 
 import { mountApp } from '../../app-mount.js';
+import { isMobile } from '../../mobile.js';
 import { loadTemplate } from '../../template-loader.js';
 import { showWindowGroup, closeWindow } from '../../window-actions.js';
 import { openContextMenu } from '../../context-menu.js';
@@ -46,8 +47,15 @@ export async function open({ event, defaultDate } = {}) {
     minHeight: 420,
     body: () => loadTemplate('js/apps/calendar/template.html', 'tpl-calendar-editor'),
   });
-  win.style.width = '520px';
-  win.style.height = '620px';
+  if (!isMobile()) {
+    win.style.width = '520px';
+    win.style.height = '620px';
+  } else {
+    // On mobile let the utility window claim the viewport's working area
+    // (centered by app-mount). 520px would clip off a phone's narrow side.
+    win.style.width = 'min(96vw, 520px)';
+    win.style.height = 'min(92vh, 620px)';
+  }
 
   const els = {
     title:        win.querySelector('.cal-editor-title'),

@@ -188,6 +188,9 @@
 .px-sparkles      { --icon: url(../img/icons/pixelarticons/sparkles.svg); }
 .px-undo          { --icon: url(../img/icons/pixelarticons/undo.svg); }
 .px-redo          { --icon: url(../img/icons/pixelarticons/redo.svg); }
+.px-forward       { --icon: url(../img/icons/pixelarticons/forward.svg); }
+.px-delete        { --icon: url(../img/icons/pixelarticons/delete.svg); }
+.px-copy          { --icon: url(../img/icons/pixelarticons/copy.svg); }
 .px-reload        { --icon: url(../img/icons/pixelarticons/reload.svg); }
 .px-download      { --icon: url(../img/icons/pixelarticons/download.svg); }
 .px-arrow-down    { --icon: url(../img/icons/pixelarticons/arrow-down.svg); }

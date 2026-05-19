@@ -24,6 +24,10 @@
 //   Optional:
 //     mount()            — eager-boot hook (for `eager: true` entries)
 //     openFile(entry)    — file-handler hook (paired with `opens: [...]`)
+//     openUrl(url, p)    — URL-handler hook (paired with `scheme: '...'`).
+//                          Called for cold launch AND while already
+//                          running; the app shows/focuses its own window.
+//                          See js/url-schemes.js for dispatcher + parsing.
 //
 // Registry entries are pure metadata — no thunks. The dispatcher in
 // launchApp/startApp calls mod.show() / mod.start() / etc. directly.
@@ -34,6 +38,9 @@
 //   eager       — true if the module must mount at boot.
 //   opens       — list of VFS entry type codes this app handles. Looked
 //                 up by file-opener.js when no creator overrides it.
+//   scheme      — string (or array via `schemes`) of URL-scheme names
+//                 this app claims (e.g. 'buddies' for `buddies:xyz`).
+//                 Resolved by js/url-schemes.js → mod.openUrl().
 
 export const APPS = {
   // Work, Projects, and Contact used to be custom apps with their own

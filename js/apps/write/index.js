@@ -17,6 +17,7 @@ import { loadTemplate } from '../../template-loader.js';
 import { stat as vfsStat, readById, writeById, write as vfsWrite, mkdir as vfsMkdir, isWritablePath } from '../../vfs/index.js';
 import { followById } from '../../follow-by-id.js';
 import { customDialog } from '../../dialog.js';
+import { parseSchemeUrl, hasScheme, dispatchUrl } from '../../url-schemes.js';
 
 const DEFAULT_PATH = '/Home/Documents/Write/Untitled';
 const SAVE_DEBOUNCE_MS = 400;
@@ -289,6 +290,18 @@ function wireToolbar(entry) {
   // clipart element marks it selected and pops up the float toolbar;
   // clicking anywhere else clears the selection and hides the popover.
   editor.addEventListener('click', async (e) => {
+    // Anchors with a registered custom scheme — browsers won't follow
+    // `buddies:xyz` natively, so route through the in-app dispatcher.
+    const anchor = e.target.closest('a[href]');
+    if (anchor) {
+      const href = anchor.getAttribute('href');
+      const parsedScheme = parseSchemeUrl(href);
+      if (parsedScheme && hasScheme(parsedScheme.scheme)) {
+        e.preventDefault();
+        await dispatchUrl(href);
+        return;
+      }
+    }
     const floatable = e.target.closest('svg.fancytext, img.clipart');
     clearImageSelection(editor);
     if (floatable) {
@@ -443,12 +456,15 @@ function restoreRange(range) {
 // Allowlist of safe link protocols. Anything else (javascript:, data:,
 // vbscript:, file:) is rejected at insert time AND at sanitize time
 // (see setEditorContent below). Relative paths and fragment links
-// pass through.
+// pass through. Registered custom schemes (see js/url-schemes.js) are
+// also allowed — clicks on them are dispatched via dispatchUrl().
 function sanitizeLinkUrl(raw) {
   const url = (raw || '').trim();
   if (!url) return null;
   if (/^(#|\/|\.{0,2}\/)/.test(url)) return url;  // relative / fragment
   if (/^(https?|mailto|tel):/i.test(url)) return url;
+  const parsed = parseSchemeUrl(url);
+  if (parsed && hasScheme(parsed.scheme)) return url;
   return null;
 }
 

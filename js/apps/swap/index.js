@@ -23,6 +23,7 @@ import * as settings from './settings.js';
 import * as library from './library.js';
 import * as net from './net.js';
 import * as peerState from './peer-state.js';
+import * as transfer from './transfer.js';
 import { current as currentIdentity } from '../../identity.js';
 
 // ── State ──────────────────────────────────────────────────────────
@@ -104,15 +105,15 @@ function bootstrap() {
   bootstrapPromise = (async () => {
     try {
       await net.start({
-        // Transfer + lobby handlers land in later commits — wire as
-        // no-ops for now so net.start() can complete.
-        onXfReq:    () => {},
-        onXfChunk:  () => {},
-        onXfErr:    () => {},
-        onXfQueued: () => {},
+        onXfReq:    transfer.handleIncomingRequest,
+        onXfChunk:  transfer.handleIncomingChunk,
+        onXfErr:    transfer.handleIncomingError,
+        onXfQueued: transfer.handleIncomingQueued,
         onChat:     () => {},
       });
       netReady = true;
+      // Surface any incomplete downloads from a prior session as 'paused' rows.
+      await transfer.restoreFromIdb();
       // Re-render any peer-dependent UI when roster changes.
       unsubPeerState = peerState.subscribe(() => {
         if (!win) return;
@@ -226,8 +227,28 @@ function initSearch(root) {
   });
 
   get.addEventListener('click', () => {
-    // Transfer module not wired yet — placeholder.
-    // TODO: for each selected key, transfer.download(...) and switch tab.
+    const keys = [...searchState.selected];
+    let kicked = 0;
+    for (const key of keys) {
+      const g = searchState.byKey.get(key);
+      if (!g) continue;
+      // Pick the lowest-ping peer for this file.
+      const peers = [...g.peers.values()];
+      peers.sort((a, b) => (peerState.get(a.peerId)?.lastPing ?? 99999)
+                         - (peerState.get(b.peerId)?.lastPing ?? 99999));
+      const peer = peers[0];
+      if (!peer) continue;
+      transfer.download({
+        peerPubkey: peer.fromPubkey,
+        peerScreenName: peer.screenName,
+        path: g.file.path,
+        name: g.file.name,
+        size: g.file.size,
+        hash: g.file.hash || null,
+      });
+      kicked++;
+    }
+    if (kicked > 0) switchTab(root, 'transfer');
   });
 }
 
@@ -418,20 +439,114 @@ function renderLibrary(root) {
 
 function initTransfer(root) {
   const clear = root.querySelector('.swap-xf-clear');
-  clear.addEventListener('click', () => { /* TODO: transfer.clearCompleted() */ });
-  renderTransfers(root);
+  clear.addEventListener('click', () => transfer.clearCompleted());
+  transfer.subscribe((snap) => renderTransfers(root, snap));
 }
 
-function renderTransfers(root) {
-  // Empty state shows by default via the CSS `:has` rule.
-  const downloads = root.querySelector('.swap-downloads');
-  const uploads   = root.querySelector('.swap-uploads');
-  if (!downloads.childElementCount) {
-    // intentionally empty — TODO: render from transfer.subscribe()
+function fmtSpeed(rec) {
+  const bps = transfer.speedBps(rec);
+  if (!bps) return '';
+  return fmtBytes(bps) + '/s';
+}
+
+function statusText(rec) {
+  switch (rec.status) {
+    case 'queued':       return rec.queuePos ? `Queued #${rec.queuePos}` : 'Queued';
+    case 'transferring': return 'Transferring';
+    case 'paused':       return 'Paused';
+    case 'complete':     return 'Complete';
+    case 'cancelled':    return 'Cancelled';
+    case 'failed':       return 'Failed' + (rec.errorCode ? ` (${rec.errorCode})` : '');
+    default:             return rec.status || '';
   }
-  if (!uploads.childElementCount) {
-    // intentionally empty
+}
+
+function renderTransfers(root, snap) {
+  if (!snap) return;
+  const dlBody = root.querySelector('.swap-downloads');
+  const upBody = root.querySelector('.swap-uploads');
+  dlBody.innerHTML = '';
+  upBody.innerHTML = '';
+
+  for (const dl of snap.downloads) {
+    const tr = document.createElement('tr');
+    tr.className = dl.status;
+    const pct = dl.bytesTotal ? Math.min(1, dl.bytesSent / dl.bytesTotal) : 0;
+    appendCells(tr, [
+      dl.name,
+      dl.peerScreenName || 'anon',
+      progressCell(pct),
+      fmtSpeed(dl),
+      statusText(dl),
+      transferActionsCell(dl, 'download'),
+    ]);
+    dlBody.appendChild(tr);
   }
+  for (const up of snap.uploads) {
+    const tr = document.createElement('tr');
+    tr.className = up.status;
+    const pct = up.bytesTotal ? Math.min(1, up.bytesSent / up.bytesTotal) : 0;
+    appendCells(tr, [
+      up.name,
+      up.peerScreenName || 'anon',
+      progressCell(pct),
+      fmtSpeed(up),
+      statusText(up),
+      transferActionsCell(up, 'upload'),
+    ]);
+    upBody.appendChild(tr);
+  }
+}
+
+function appendCells(tr, cells) {
+  for (const c of cells) {
+    const td = document.createElement('td');
+    if (c instanceof Node) td.appendChild(c);
+    else td.textContent = c == null ? '' : String(c);
+    tr.appendChild(td);
+  }
+}
+
+function progressCell(pct) {
+  const p = document.createElement('progress');
+  p.max = 1; p.value = pct;
+  return p;
+}
+
+function transferActionsCell(rec, direction) {
+  const wrap = document.createElement('span');
+  if (rec.status === 'paused' && direction === 'download') {
+    const r = document.createElement('button');
+    r.className = 'cancel'; r.textContent = 'Resume';
+    r.addEventListener('click', () => transfer.resumeDownload(rec.reqId));
+    wrap.appendChild(r);
+  }
+  if (rec.status === 'transferring' || rec.status === 'queued') {
+    const c = document.createElement('button');
+    c.className = 'cancel'; c.textContent = 'Cancel';
+    c.addEventListener('click', () => {
+      if (direction === 'upload') transfer.cancelUpload(rec.reqId);
+      else transfer.cancelDownload(rec.reqId);
+    });
+    wrap.appendChild(c);
+  }
+  if (rec.status === 'complete' && direction === 'download' && rec.savePath) {
+    const o = document.createElement('button');
+    o.className = 'cancel'; o.textContent = 'Open';
+    o.addEventListener('click', () => openSavedFile(rec.savePath));
+    wrap.appendChild(o);
+  }
+  return wrap;
+}
+
+async function openSavedFile(savePath) {
+  try {
+    const { stat } = await import('../../vfs/index.js');
+    const entry = await stat(savePath);
+    if (!entry) return;
+    const { openEntry } = await import('../../file-opener.js');
+    await openEntry(entry);
+  } catch (e) { console.warn('[swap] openSavedFile failed', e); }
 }
 
 // ── Lobby tab ──────────────────────────────────────────────────────

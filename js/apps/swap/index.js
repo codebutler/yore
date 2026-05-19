@@ -20,12 +20,15 @@ import { pickPath } from '../../file-picker.js';
 import { alertDialog, confirmDialog } from '../../dialog.js';
 
 import * as settings from './settings.js';
+import * as library from './library.js';
 
 // ── State ──────────────────────────────────────────────────────────
 
 let win = null;
 let mountPromise = null;
 let activeTab = 'search';
+let libraryReady = false;
+let unsubLibrary = null;
 
 function swapWin() {
   return document.querySelector('cb-window[app="swap"]');
@@ -46,6 +49,7 @@ function ensureMounted() {
 export async function show() {
   await ensureMounted();
   showWindowGroup(swapWin());
+  if (!libraryReady) bootstrapLibrary();
 }
 
 export function hide() {
@@ -54,10 +58,23 @@ export function hide() {
 }
 
 export function quit() {
+  if (unsubLibrary) { unsubLibrary(); unsubLibrary = null; }
+  library.reset();
+  libraryReady = false;
   const w = swapWin();
   if (w) w.remove();
   win = null;
   mountPromise = null;
+}
+
+function bootstrapLibrary() {
+  if (libraryReady) return;
+  libraryReady = true;
+  unsubLibrary = library.subscribe(() => {
+    if (win) renderLibrary(win);
+  });
+  library.installWatchers();
+  library.scan();
 }
 
 // ── Mount ──────────────────────────────────────────────────────────
@@ -172,37 +189,71 @@ function initLibrary(root) {
     const roots = settings.getShareRoots();
     if (roots.includes(path)) return;
     settings.setShareRoots([...roots, path]);
+    library.installWatchers();
+    library.scan({ roots: [path] });
     renderLibrary(root);
-    // TODO: library.scan() once library.js is wired
   });
 
-  rescanBtn.addEventListener('click', () => {
-    // TODO: library.scan()
-  });
+  rescanBtn.addEventListener('click', () => { library.scan(); });
 
   renderLibrary(root);
 }
 
+function fmtBytes(n) {
+  if (!n) return '0 B';
+  const u = ['B','KB','MB','GB'];
+  let i = 0; let v = n;
+  while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
+  return v.toFixed(v >= 10 ? 0 : 1) + ' ' + u[i];
+}
+
 function renderLibrary(root) {
+  // Stats row.
+  root.querySelector('.swap-lib-count').textContent = String(library.size());
+  root.querySelector('.swap-lib-bytes').textContent = fmtBytes(library.totalBytes());
+  const cat = library.getCatalog();
+  const tagged = cat.filter((r) => r.indexState === 'done').length;
+  root.querySelector('.swap-lib-tagged').textContent = String(tagged);
+  root.querySelector('.swap-lib-tagged-total').textContent = String(cat.length);
+  const prog = root.querySelector('.swap-lib-progress');
+  prog.max = Math.max(1, cat.length);
+  prog.value = tagged;
+
+  const kinds = library.kindBreakdown();
+  const parts = [];
+  for (const [k, n] of Object.entries(kinds)) {
+    if (n > 0) parts.push(`${k}: ${n}`);
+  }
+  root.querySelector('.swap-lib-kinds').textContent = parts.length ? parts.join(' · ') : '';
+
+  const ts = library.lastScan();
+  root.querySelector('.swap-lib-when').textContent =
+    ts ? new Date(ts).toLocaleTimeString() : 'never';
+  root.querySelector('.swap-lib-scanning').hidden = !library.isScanning();
+
+  // Per-root rows.
   const tbody = root.querySelector('.swap-roots-rows');
   const roots = settings.getShareRoots();
+  const counts = library.rootCounts();
   tbody.innerHTML = '';
   for (const r of roots) {
     const tr = document.createElement('tr');
     const tdPath = document.createElement('td'); tdPath.textContent = r;
-    const tdCount = document.createElement('td'); tdCount.className = 'count'; tdCount.textContent = '—';
+    const tdCount = document.createElement('td'); tdCount.className = 'count';
+    tdCount.textContent = String(counts.get(r) || 0);
     const tdAct = document.createElement('td'); tdAct.className = 'act';
     const rm = document.createElement('button'); rm.className = 'remove-root'; rm.textContent = 'Remove';
     rm.addEventListener('click', async () => {
-      if (roots.length <= 1) {
+      if (settings.getShareRoots().length <= 1) {
         await alertDialog('You must share at least one folder.', { title: 'Swap' });
         return;
       }
       const ok = await confirmDialog(`Remove ${r} from your shared folders?`, { title: 'Stop sharing?' });
       if (!ok) return;
       settings.setShareRoots(settings.getShareRoots().filter((x) => x !== r));
+      library.dropRoot(r);
+      library.installWatchers();
       renderLibrary(root);
-      // TODO: library.drop(r)
     });
     tdAct.appendChild(rm);
     tr.appendChild(tdPath); tr.appendChild(tdCount); tr.appendChild(tdAct);

@@ -4,6 +4,7 @@
 
 import { mountApp } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup, requestAttention, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
+import { isMobile } from '../../mobile.js';
 import { loadTemplate } from '../../template-loader.js';
 import { current as currentIdentity } from '../../identity.js';
 import { getLobbyActions, sign, newMsgId } from './net.js';
@@ -344,10 +345,19 @@ export async function openFor(pubkey, { focusInput = true, bringToFront = true }
     title: screenName,
     minimized: true,
     noMaximize: true,
+    // Floor is the content's natural min size — cb-window measures
+    // the body at `min-content` on resize start, so we don't have to
+    // hand-pick pixels that track with content changes.
+    minWidth: 'content',
+    minHeight: 'content',
     body: buildBody,
   });
-  win.style.width = '440px';
-  win.style.height = '380px';
+  // Desktop opens at 440×380; mobile auto-maximize from app-mount fills
+  // the viewport, so don't clobber its dimensions there.
+  if (!isMobile()) {
+    win.style.width = '440px';
+    win.style.height = '380px';
+  }
   // Tag the window so the TOPIC_BEFORE_CLOSE listener at the top of this
   // file can identify which Map entry to drop when the user clicks ×.
   win.dataset.pubkey = pubkey;

@@ -32,6 +32,34 @@ import { isMobile } from '../mobile.js';
 
 const SETTLE_MS = 200;
 
+// Measure the smallest size the window can take without clipping its
+// content. Used by the resize handler when a window declares
+// min-width="content" or min-height="content" instead of a pixel value.
+// Briefly swaps the window + body to `width/height: min-content` so the
+// browser resolves the natural minimum, then restores. The measurement
+// is synchronous (no layout flush between read and restore) so it never
+// paints the intermediate state.
+function measureContentMin(win, body, titlebar) {
+  if (!body) return { w: 220, h: 60 };
+  const prev = {
+    bodyW: body.style.width,
+    bodyH: body.style.height,
+    winW:  win.style.width,
+    winH:  win.style.height,
+  };
+  body.style.width  = 'min-content';
+  body.style.height = 'min-content';
+  win.style.width   = 'min-content';
+  win.style.height  = 'min-content';
+  const w = win.offsetWidth;
+  const h = win.offsetHeight;
+  body.style.width  = prev.bodyW;
+  body.style.height = prev.bodyH;
+  win.style.width   = prev.winW;
+  win.style.height  = prev.winH;
+  return { w, h };
+}
+
 // Public re-exports kept for back-compat with current import sites
 // (dock.js, windows.js, etc.). New code should import from window-manager
 // directly.
@@ -315,8 +343,9 @@ class CbWindow extends HTMLElement {
     }
     this._built = true;
 
-    const label = this.getAttribute('label') ||
-                  (this.getAttribute('title') || '').toUpperCase();
+    // CSS uppercases .cb-title for the OS-9 chrome look — we store the
+    // string in natural case so the underlying state isn't shouted.
+    const label = this.getAttribute('label') || this.getAttribute('title') || '';
     const labelSuffix = this.getAttribute('label-suffix') || '';
 
     this.classList.add('fade-in', 'grid-highlight');
@@ -561,8 +590,20 @@ class CbWindow extends HTMLElement {
       // the global 220×60 floor. Apps with mandatory chrome (toolbar +
       // body + statusbar) set these so the user can't shrink past the
       // point where chrome would clip.
-      const minW = parseInt(this.getAttribute('min-width'),  10) || 220;
-      const minH = parseInt(this.getAttribute('min-height'), 10) || 60;
+      //
+      // A sentinel value of "content" measures the body's intrinsic
+      // min-content size and uses that as the floor, so apps don't have
+      // to hand-tune pixel values — the window can shrink as small as
+      // its content lets it, but no smaller.
+      const minWAttr = this.getAttribute('min-width');
+      const minHAttr = this.getAttribute('min-height');
+      let minW = parseInt(minWAttr, 10) || 220;
+      let minH = parseInt(minHAttr, 10) || 60;
+      if (minWAttr === 'content' || minHAttr === 'content') {
+        const m = measureContentMin(this, body, titlebar);
+        if (minWAttr === 'content') minW = m.w;
+        if (minHAttr === 'content') minH = m.h;
+      }
       const onMove = (ev) => {
         const rawW = yOnly ? startW : Math.max(minW, startW + ev.clientX - startX);
         const rawH = Math.max(minH, startH + ev.clientY - startY);
@@ -601,13 +642,14 @@ class CbWindow extends HTMLElement {
   // Inner content height ------------------------------------------------
 
   applyHeight(h) {
-    // Mobile non-utility windows fill the screen via flex layout on
-    // cb-body — applyHeight's chrome math doesn't know about per-app
-    // toolbar classes (.cb-filer-toolbar etc.) and would set an inner
-    // grid height that conflicts with the maximize. Apps (Filer,
-    // Registry, Clock) call applyHeight directly after mountApp; on
-    // mobile those calls would shrink the body to ~half height.
-    if (isMobile() && !this.hasAttribute('utility')) return;
+    // Mobile windows fill the screen via flex layout on cb-body —
+    // applyHeight's chrome math doesn't know about per-app toolbar
+    // classes (.cb-filer-toolbar etc.) and would set an inner grid
+    // height that conflicts with the maximize. Apps (Filer, Registry,
+    // Clock) call applyHeight directly after mountApp; on mobile those
+    // calls would shrink the body to ~half height. Utility windows are
+    // also maximized on mobile, so they get the same bypass.
+    if (isMobile()) return;
     const scroll = /** @type {HTMLElement | null} */ (this.querySelector('.cb-scroll'));
     const titlebar = /** @type {HTMLElement | null} */ (this.querySelector('cb-titlebar'));
     const toolbar = /** @type {HTMLElement | null} */ (this.querySelector('cb-toolbar'));

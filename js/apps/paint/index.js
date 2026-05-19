@@ -124,7 +124,7 @@ async function buildPaintWindow(entry) {
   entry.win = await mountApp({
     app: 'paint',
     title: entry.path,
-    label: pathLabel(entry.path).toUpperCase(),
+    label: pathLabel(entry.path),
     minimized: true,
     minWidth: 360,
     minHeight: 260,

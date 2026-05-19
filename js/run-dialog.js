@@ -175,8 +175,15 @@ export function openRunDialog() {
   tb.className = 'cb-dialog-titlebar';
   const tbTitle = document.createElement('span');
   tbTitle.className = 'cb-title';
-  tbTitle.textContent = 'RUN';
+  // Casing kept natural in source — CSS uppercases for chrome.
+  tbTitle.textContent = 'Run';
   tb.appendChild(tbTitle);
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'cb-dialog-close';
+  closeBtn.setAttribute('aria-label', 'Close');
+  closeBtn.addEventListener('click', () => close());
+  tb.appendChild(closeBtn);
   box.appendChild(tb);
 
   const body = document.createElement('div');

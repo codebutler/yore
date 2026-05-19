@@ -110,6 +110,39 @@
    visible in the tray. Re-add of the class restarts the animation.
    No per-state color tinting; the icon shape (signal-0 / signal-2 /
    signal-3) is the state indicator. */
+/* Mobile: the dial-up window is maximized to fill the viewport, but the
+   inner card stays at 260px and floats top-left. Stretch it, grow the
+   logo hero, let the body claim the middle, and pin the actions to the
+   bottom so the layout feels intentional rather than top-clustered. */
+html.mobile cb-window[app="network"] .cb-network-dialup {
+  width: 100%;
+  height: 100%;
+}
+html.mobile cb-window[app="network"] .cb-network-logo {
+  flex: 0 0 auto;
+  padding: 36px 20px 28px;
+}
+html.mobile cb-window[app="network"] .cb-network-modem {
+  font-size: 96px;
+}
+html.mobile cb-window[app="network"] .cb-network-body {
+  flex: 1 1 auto;
+  padding: 20px 24px;
+  gap: 16px;
+  font-size: 16px;
+}
+html.mobile cb-window[app="network"] .cb-network-status { font-size: 16px; }
+html.mobile cb-window[app="network"] .cb-network-actions {
+  padding: 14px 24px calc(14px + env(safe-area-inset-bottom));
+  gap: 10px;
+  justify-content: stretch;
+}
+html.mobile cb-window[app="network"] .cb-network-actions > button {
+  flex: 1 1 auto;
+  min-height: 48px;
+  font-size: 15px;
+}
+
 @keyframes cb-network-activity {
   0%   { filter: brightness(1.8); }
   100% { filter: brightness(1); }

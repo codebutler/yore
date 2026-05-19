@@ -3,6 +3,7 @@ const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
 import { mountApp } from '../../app-mount.js';
+import { isMobile } from '../../mobile.js';
 import { loadTemplate } from '../../template-loader.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { launchApp } from '../../app-registry.js';
@@ -73,12 +74,14 @@ async function buildWindow() {
   mainWin = await mountApp({
     app: 'mail',
     title: 'Mail',
-    label: 'MAIL',
+    label: 'Mail',
     minimized: true,
     body: () => loadTemplate('js/apps/mail/template.html', 'tpl-mail'),
   });
-  mainWin.style.width = '720px';
-  mainWin.style.height = '440px';
+  if (!isMobile()) {
+    mainWin.style.width = '720px';
+    mainWin.style.height = '440px';
+  }
 
   els.composeBtn = mainWin.querySelector('.mail-compose-btn');
   els.replyBtn = mainWin.querySelector('.mail-reply-btn');

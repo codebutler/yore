@@ -83,7 +83,7 @@ async function buildWriteWindow(entry) {
   entry.win = await mountApp({
     app: 'write',
     title: 'write:' + entry.id,
-    label: pathLabel(entry.path).toUpperCase(),
+    label: pathLabel(entry.path),
     minimized: true,
     body: () => loadTemplate('js/apps/write/template.html', 'tpl-write'),
   });
@@ -551,7 +551,7 @@ function applyWritability(entry) {
 
 function updateTitle(entry) {
   if (!entry.win) return;
-  const base = pathLabel(entry.path).toUpperCase();
+  const base = pathLabel(entry.path);
   const newLabel = entry.dirty ? '• ' + base : base;
   entry.win.setAttribute('label', newLabel);
   const titleEl = entry.win.querySelector('.cb-title');

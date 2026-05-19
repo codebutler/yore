@@ -9,6 +9,7 @@ const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
 import { mountApp } from '../../app-mount.js';
+import { isMobile } from '../../mobile.js';
 import { loadTemplate } from '../../template-loader.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { now } from '../../time.js';
@@ -66,14 +67,16 @@ async function buildWindow() {
   mainWin = await mountApp({
     app: 'calendar',
     title: 'Calendar',
-    label: 'CALENDAR',
+    label: 'Calendar',
     minimized: true,
     minWidth: 640,
     minHeight: 420,
     body: () => loadTemplate('js/apps/calendar/template.html', 'tpl-calendar'),
   });
-  mainWin.style.width = '820px';
-  mainWin.style.height = '540px';
+  if (!isMobile()) {
+    mainWin.style.width = '820px';
+    mainWin.style.height = '540px';
+  }
 
   els.tabs       = mainWin.querySelectorAll('.cal-tab');
   els.titleLabel = mainWin.querySelector('.cal-title-label');
@@ -91,8 +94,8 @@ async function buildWindow() {
     sidebar?.setBrowsing(focusDate);
     renderCurrentView();
   });
-  els.prevBtn.addEventListener('click', () => navigate(-1));
-  els.nextBtn.addEventListener('click', () => navigate(+1));
+  els.prevBtn?.addEventListener('click', () => navigate(-1));
+  els.nextBtn?.addEventListener('click', () => navigate(+1));
   els.newBtn.addEventListener('click', () => {
     openEditor({ defaultDate: focusDate }).catch((e) => console.error('[calendar] open editor:', e));
   });
@@ -161,7 +164,7 @@ function navigate(dir) {
 
 function renderCurrentView() {
   if (!els.viewHost) return;
-  els.titleLabel.textContent = headerFor(currentViewName, focusDate);
+  if (els.titleLabel) els.titleLabel.textContent = headerFor(currentViewName, focusDate);
   const view = VIEWS[currentViewName] || monthView;
   const events = filteredEvents();
   view.render(els.viewHost, {

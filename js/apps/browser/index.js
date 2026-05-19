@@ -97,7 +97,7 @@ async function makeBrowserInstance(initialUrl) {
   let pendingLoad = false;
 
   function setLabel(label) {
-    const next = label ? 'BROWSER — ' + label.toUpperCase() : 'BROWSER';
+    const next = label ? 'Browser — ' + label : 'Browser';
     const titleEl = win.querySelector('.cb-title');
     if (titleEl?.firstChild) titleEl.firstChild.nodeValue = next;
     // Mirror to the `label` attribute so the taskbar's title observer

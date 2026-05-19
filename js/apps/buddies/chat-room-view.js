@@ -4,6 +4,7 @@
 
 import { mountApp } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE, requestAttention } from '../../window-actions.js';
+import { isMobile } from '../../mobile.js';
 import { on as busOn } from '../../bus.js';
 import { loadTemplate } from '../../template-loader.js';
 import { current as currentIdentity } from '../../identity.js';
@@ -44,9 +45,13 @@ export function setCallbacks(cbs) {
 
 function captureElements(win) {
   return {
+    root:    win.querySelector('.cb-talk-room'),
     topic:   win.querySelector('.cb-talk-room-topic'),
     log:     win.querySelector('.cb-talk-room-log'),
     members: win.querySelector('.cb-talk-room-members-list'),
+    membersPanel: win.querySelector('.cb-talk-room-members'),
+    membersBtn:   win.querySelector('.cb-talk-room-members-btn'),
+    membersClose: win.querySelector('.cb-talk-room-members-close'),
     text:    win.querySelector('.cb-talk-room-textarea'),
     send:    win.querySelector('.cb-talk-room-send'),
     topicBtn: win.querySelector('.cb-talk-room-topic-btn'),
@@ -210,6 +215,19 @@ function attachHandlers(state) {
     const next = prompt('Set room topic:', current);
     if (next !== null) await setTopic(state.slug, next);
   });
+  // Mobile-only Members drawer toggle. The button is hidden on desktop
+  // via CSS; the open class flips the side panel into a slide-in overlay.
+  const { membersBtn, membersClose, root } = state.elements;
+  if (membersBtn && root) {
+    membersBtn.addEventListener('click', () => {
+      root.classList.toggle('cb-show-members');
+    });
+  }
+  if (membersClose && root) {
+    membersClose.addEventListener('click', () => {
+      root.classList.remove('cb-show-members');
+    });
+  }
 }
 
 // Pop up a member-name autocomplete when the user types `@` and is
@@ -359,10 +377,18 @@ export async function openFor(slug, password = null) {
     title: slug.startsWith('#') ? slug : '#' + slug,
     minimized: true,
     noMaximize: true,
+    // cb-window measures the body's intrinsic min-content size on
+    // resize start — no hand-picked pixel floor required.
+    minWidth: 'content',
+    minHeight: 'content',
     body: () => loadTemplate('js/apps/buddies/template.html', 'tpl-talk-room'),
   });
-  win.style.width = '600px';
-  win.style.height = '420px';
+  // Desktop opens at a comfortable 600×420; on mobile the auto-maximize
+  // from app-mount fills the viewport and we shouldn't clobber it.
+  if (!isMobile()) {
+    win.style.width = '600px';
+    win.style.height = '420px';
+  }
   // Tag the window so the global TOPIC_BEFORE_MINIMIZE listener can identify
   // it and translate close → leaveRoom.
   win.dataset.roomSlug = slug;

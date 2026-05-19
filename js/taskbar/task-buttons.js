@@ -40,9 +40,17 @@ const userOrder = [];
 const REORDER_MIME = 'application/x-cb-task-reorder';
 
 function isLead(win) {
-  // Tray-only windows (e.g. Egg) opt out of task buttons —
-  // they minimize/restore to/from their tray icon instead.
-  if (win.hasAttribute('no-task-button')) return false;
+  // Tray-only windows (e.g. Egg) opt out of task buttons on desktop —
+  // they minimize/restore to/from their tray icon instead. On mobile the
+  // switcher is the only path to bring a hidden window back, so include
+  // them anyway so utility dialogs and tray-backed apps stay reachable —
+  // but only while they're actually visible. Once a utility minimizes
+  // itself (e.g. Network's dial-up auto-hides after Connected), it's not
+  // something the user is meant to dig back up from the switcher.
+  if (win.hasAttribute('no-task-button')) {
+    if (!isMobile()) return false;
+    if (win.classList.contains('minimized')) return false;
+  }
   // Closed windows lose their task button entirely (re-launch via
   // Start / desktop creates a fresh button).
   if (win.dataset.closed) return false;
@@ -311,16 +319,22 @@ let drawerOpen = false;
 let drawerOutsideHandler = null;
 
 function activeWindow(wins) {
+  // Only return a window that's actually onscreen — when everything is
+  // minimized (e.g. just after Show Desktop), the switcher should fall to
+  // its empty state and hide, not paint the last visible window's label.
   return wins.find((w) => w.classList.contains('active') && !w.classList.contains('minimized'))
       || wins.find((w) => !w.classList.contains('minimized'))
-      || wins[0]
       || null;
 }
+
+// Track which window the inline X currently targets so its click handler
+// closes that specific lead even after a presence change.
+let switcherActiveWin = null;
 
 function rebuildMobile() {
   const wins = listWindows().filter(isLead);
   ensureSwitcherButton();
-  paintSwitcher(activeWindow(wins));
+  paintSwitcher(activeWindow(wins), wins.length);
   if (drawerOpen) renderDrawerRows(wins);
 }
 
@@ -331,14 +345,35 @@ function ensureSwitcherButton() {
   switcherBtn.classList.add('switcher');
   switcherBtn.addEventListener('click', toggleDrawer);
   stripEl.appendChild(switcherBtn);
+  // Inline close-X for the currently-shown lead window. Sits at the
+  // trailing edge of the switcher tab; tap closes that window without
+  // opening the drawer. Hidden via CSS when the switcher is .empty.
+  const close = document.createElement('button');
+  close.className = 'cb-switcher-close';
+  close.type = 'button';
+  close.setAttribute('aria-label', 'Close window');
+  close.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (switcherActiveWin) closeWindow(switcherActiveWin);
+  });
+  switcherBtn.appendChild(close);
 }
 
-function paintSwitcher(win) {
+function paintSwitcher(win, totalWins) {
   if (!switcherBtn) return;
+  switcherActiveWin = win || null;
+  switcherBtn.classList.remove('empty', 'all-min');
   if (win) {
     switcherBtn.setLabel?.(titleFor(win));
     switcherBtn.setIcon?.(glyphForWindow(win));
-    switcherBtn.classList.remove('empty');
+  } else if (totalWins > 0) {
+    // Windows are open but all minimized (typical after Show Desktop) —
+    // keep the switcher live so the user can pop the drawer and restore,
+    // but drop to a generic label so we don't lie about which window is
+    // active. Count surfaces how much state is hiding under the tap.
+    switcherBtn.setLabel?.(totalWins === 1 ? '1 window' : totalWins + ' windows');
+    switcherBtn.setIcon?.(null);
+    switcherBtn.classList.add('all-min');
   } else {
     switcherBtn.setLabel?.('—');
     switcherBtn.setIcon?.(null);
@@ -393,6 +428,26 @@ function renderDrawerRows(wins) {
     return;
   }
   drawerEl.replaceChildren();
+  // "Show desktop" action row — taskbar's button is hidden on mobile, so
+  // we surface its toggle here. Routes through the real cb-show-desktop
+  // element's click handler to reuse the snapshot/restore logic instead
+  // of duplicating it.
+  if (wins.length) {
+    const sd = document.createElement('div');
+    sd.className = 'cb-switcher-row cb-switcher-row-action';
+    const sdGlyph = document.createElement('span');
+    sdGlyph.className = 'cb-switcher-glyph px-icon px-grid-2x2';
+    const sdLabel = document.createElement('span');
+    sdLabel.className = 'cb-switcher-label';
+    sdLabel.textContent = 'Show desktop';
+    sd.appendChild(sdGlyph);
+    sd.appendChild(sdLabel);
+    sd.addEventListener('click', () => {
+      document.querySelector('cb-show-desktop')?.click();
+      closeDrawer();
+    });
+    drawerEl.appendChild(sd);
+  }
   if (!wins.length) {
     const empty = document.createElement('div');
     empty.className = 'cb-switcher-empty';

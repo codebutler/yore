@@ -137,6 +137,15 @@
   background: rgb(var(--c-accent) / 0.04);
   image-rendering: pixelated;
 }
+/* On mobile the cluster is stacked vertically with no chrome between
+   panels — without a stronger backing the canvas reads as a blank gap
+   when no audio is playing. */
+html.mobile cb-window[app="player"] .player-viz {
+  background: rgb(var(--c-accent) / 0.18);
+}
+html.mobile cb-window[app="player"][title="Viz"] {
+  border-top-color: rgb(var(--c-accent) / 0.55) !important;
+}
 /* Two-pane sequencer: fixed labels on the left, horizontally-scrolling
    note canvas on the right, fixed playhead overlay on top. The
    playhead's left coord is set from JS so it tracks panel resizes. */

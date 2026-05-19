@@ -146,7 +146,7 @@ async function buildNoteWindow(entry) {
     // title can find this exact window; label is the user-facing name
     // and updates on rename.
     title: 'note:' + entry.id,
-    label: pathLabel(entry.path).toUpperCase(),
+    label: pathLabel(entry.path),
     minimized: true,
     noMaximize: true,
     body: () => loadTemplate('js/apps/notes/template.html', 'tpl-notes'),
@@ -186,7 +186,7 @@ function applyWritability(entry) {
 
 function updateTitle(entry) {
   if (!entry.win) return;
-  const newLabel = pathLabel(entry.path).toUpperCase();
+  const newLabel = pathLabel(entry.path);
   entry.win.setAttribute('label', newLabel);
   const titleEl = entry.win.querySelector('.cb-title');
   if (titleEl?.firstChild) titleEl.firstChild.nodeValue = newLabel;

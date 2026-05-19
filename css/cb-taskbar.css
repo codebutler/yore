@@ -164,6 +164,7 @@ cb-task-button .cb-task-label {
     text-overflow: ellipsis;
     flex: 1 1 auto;
     min-width: 0;
+    text-transform: uppercase;
 }
 cb-task-button:hover {
     background-color: rgb(var(--c-accent) / 0.08);
@@ -529,68 +530,13 @@ html.mobile .cb-clock-date {
     font-size: 11px;
     display: inline;
 }
-/* Tray collapses behind a chevron toggle. The strip itself becomes a
-   popover positioned under the bar; the toggle button sits in its slot. */
+/* The chevron toggle is desktop-hidden by default; on mobile we now
+   render the tray inline next to the clock instead of behind a popover,
+   so the toggle stays hidden on mobile too. */
 .cb-tray-toggle {
     display: none;
 }
-html.mobile .cb-tray-toggle {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 40px;
-    align-self: stretch;
-    border-left: 1px solid rgb(var(--c-accent) / 0.35);
-    cursor: pointer;
-    color: rgb(var(--c-accent) / 0.95);
-}
-html.mobile .cb-tray-toggle:active,
-html.mobile .cb-tray-toggle.open {
-    background: rgb(var(--c-accent) / 0.18);
-}
-/* CSS-drawn chevron: a square rotated 45° with two visible borders.
-   `.open` flips it from ▼ to ▲. */
-html.mobile .cb-tray-toggle::before {
-    content: "";
-    display: block;
-    width: 9px;
-    height: 9px;
-    border-right: 2px solid currentColor;
-    border-bottom: 2px solid currentColor;
-    transform: translateY(-2px) rotate(45deg);
-    transition: transform 140ms ease-out;
-}
-html.mobile .cb-tray-toggle.open::before {
-    transform: translateY(2px) rotate(-135deg);
-}
-/* Hide the inline tray on mobile; surface it only as a popover. The
-   `.is-empty` rule still applies but is overridden by the popover
-   styling when open. */
-html.mobile cb-tray {
-    display: none;
-    position: absolute;
-    top: 100%;
-    /* JS sets `right` on open so the popover lines up under the chevron. */
-    flex-direction: row;
-    gap: 8px;
-    padding: 10px 12px;
-    background: var(--bg-window);
-    border: 1px solid rgb(var(--c-accent) / 0.55);
-    box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.2);
-    background-image: repeating-linear-gradient(
-        0deg,
-        transparent 0px,
-        transparent 1px,
-        rgb(var(--c-accent) / 0.05) 1px,
-        rgb(var(--c-accent) / 0.05) 2px
-    );
-    max-width: none;
-    overflow: visible;
-    z-index: 2;
-}
-html.mobile cb-tray.mobile-open {
-    display: inline-flex;
-}
+/* Inline tray on mobile — same layout as desktop, sized up for touch. */
 html.mobile cb-tray cb-tray-icon {
     width: 32px;
     height: 32px;
@@ -600,6 +546,9 @@ html.mobile cb-tray cb-tray-icon .cb-tray-glyph.px-icon {
     width: 22px;
     height: 22px;
 }
+/* Show-desktop button is hidden on mobile — surfaced as a row inside
+   the switcher drawer instead. */
+html.mobile cb-show-desktop { display: none; }
 
 /* Switcher button — fills the .cb-tasks slot, shows the active window
    icon + title. Pressed state mirrors drawer open. */
@@ -608,14 +557,66 @@ html.mobile cb-task-button.switcher {
     max-width: none;
     flex: 1 1 auto;
     height: 100%;
-    padding: 0 12px;
+    padding: 0 0 0 12px;
+    border: 0;
+    background: transparent;
+    gap: 6px;
 }
-html.mobile cb-task-button.switcher.empty .cb-task-label {
-    color: rgb(var(--c-fg) / 0.45);
+html.mobile cb-task-button.switcher.empty {
+    display: none;
+}
+/* `all-min` = windows are open but all minimized. Keep the switcher
+   tappable (so the drawer can restore them) but drop the close-X since
+   there's no single window to act on, and collapse the icon slot so the
+   label sits at the natural inset rather than next to an empty box. */
+html.mobile cb-task-button.switcher.all-min .cb-switcher-close,
+html.mobile cb-task-button.switcher.all-min .cb-task-glyph {
+    display: none;
+}
+html.mobile cb-task-button.switcher.all-min .cb-task-label {
+    color: rgb(var(--c-fg) / 0.6);
+}
+/* Close-active-window button embedded in the switcher tab. Tap to close
+   whatever window the switcher label currently names — distinct from the
+   drawer-row close (the latter is per-listed-window). */
+html.mobile cb-task-button.switcher .cb-switcher-close {
+    position: relative;
+    width: 32px;
+    height: 32px;
+    min-height: 0;
+    padding: 0;
+    margin-left: auto;
+    border: 1px solid rgb(var(--c-accent) / 0.35);
+    background: var(--bg-button);
+    color: rgb(var(--c-fg) / 0.85);
+    cursor: pointer;
+    flex: 0 0 auto;
+    font-size: 0;
+    line-height: 1;
+}
+html.mobile cb-task-button.switcher .cb-switcher-close::before,
+html.mobile cb-task-button.switcher .cb-switcher-close::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 12px;
+    height: 1.5px;
+    background: currentColor;
+}
+html.mobile cb-task-button.switcher .cb-switcher-close::before {
+    transform: translate(-50%, -50%) rotate(45deg);
+}
+html.mobile cb-task-button.switcher .cb-switcher-close::after {
+    transform: translate(-50%, -50%) rotate(-45deg);
+}
+html.mobile cb-task-button.switcher .cb-switcher-close:active {
+    background: rgb(var(--c-accent) / 0.18);
 }
 
 /* Drawer — drops from under the bar, scanline + accent border to match
-   the rest of the chrome. Rows ≥44px tall for touch. */
+   the rest of the chrome. Rows ≥44px tall for touch. Desktop keeps the
+   max-height-70vh drop; mobile breaks out to full screen (rule below). */
 .cb-switcher-drawer {
     display: none;
     position: absolute;
@@ -705,6 +706,7 @@ html.mobile cb-task-button.switcher.empty .cb-task-label {
     justify-content: center;
     width: 36px;
     height: 36px;
+    min-height: 0;
     padding: 0;
     border: 1px solid rgb(var(--c-accent) / 0.35);
     background: var(--bg-button);
@@ -712,6 +714,7 @@ html.mobile cb-task-button.switcher.empty .cb-task-label {
     cursor: pointer;
     flex: 0 0 auto;
     font-size: 0;
+    line-height: 1;
 }
 .cb-switcher-close::before,
 .cb-switcher-close::after {
@@ -738,4 +741,24 @@ html.mobile cb-task-button.switcher.empty .cb-task-label {
     text-align: center;
     color: rgb(var(--c-fg) / 0.55);
     font-style: italic;
+}
+
+/* Mobile: drawer fills the viewport below the taskbar — it's the
+   primary navigation surface, so a 70vh drop felt half-committed. The
+   taskbar is position:fixed at the top, so the drawer becomes
+   position:fixed too and anchors to the bar's bottom edge. */
+html.mobile .cb-switcher-drawer {
+    position: fixed;
+    top: calc(40px + env(safe-area-inset-top));
+    left: 0;
+    right: 0;
+    bottom: 0;
+    max-height: none;
+    border-left-width: 0;
+    border-right-width: 0;
+}
+html.mobile .cb-switcher-row {
+    min-height: 56px;
+    padding: 0 18px;
+    font-size: 16px;
 }

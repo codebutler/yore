@@ -172,25 +172,12 @@ export async function mountApp(manifest) {
     void win.offsetWidth;
     win.classList.add('visible');
   }
-  // Mobile: every app window opens maximized, regardless of noMaximize /
-  // noResize. CE-style chrome assumes apps fill the screen — opting out
-  // would leave a free-floating window on a touch device. Utility
-  // windows (Properties, Preferences, dialogs) stay popover-sized but
-  // are centered in the working area instead of inheriting a cascade
-  // position that may push them off-screen on a narrow viewport.
+  // Mobile: every window opens maximized — regular apps and utility
+  // dialogs alike. CE-style chrome assumes the foreground window owns
+  // the screen, and floating utility popovers on a phone read as broken
+  // (small, off-center, no way to dismiss without precision tapping).
   if (isMobile()) {
-    if (manifest.utility) {
-      requestAnimationFrame(() => {
-        const wa = workingArea();
-        const rect = win.getBoundingClientRect();
-        const left = Math.max(wa.left, wa.left + (wa.width - rect.width) / 2);
-        const top  = Math.max(wa.top,  wa.top  + (wa.height - rect.height) / 2);
-        win.style.left = Math.round(left) + 'px';
-        win.style.top  = Math.round(top) + 'px';
-      });
-    } else {
-      maximizeWindow(win);
-    }
+    maximizeWindow(win);
   }
   return win;
 }

@@ -194,6 +194,12 @@ function initSearch(root) {
   function runSearch() {
     const q = input.value.trim();
     if (!q) return;
+    // swap://<pubkey>/<urlencoded-path> → direct download.
+    if (q.startsWith('swap://')) {
+      handleSwapUrl(q);
+      input.value = '';
+      return;
+    }
     if (!netReady) { bootstrap().then(runSearch); return; }
     // Drop any previous active search.
     if (searchState.reqId) net.cancelSearch(searchState.reqId);
@@ -271,8 +277,38 @@ const pingedPeers = new Set();
 
 function renderResults(root) {
   const tbody = root.querySelector('.swap-rows');
+  const thead = root.querySelector('.swap-list thead tr');
+  const table = root.querySelector('.swap-list');
   const countEl = root.querySelector('.swap-result-count');
+  const kind = root.querySelector('.swap-kind').value || '';
   tbody.innerHTML = '';
+
+  // Update column headers to match the active kind filter.
+  table.classList.toggle('cols-audio', kind === 'audio');
+  if (kind === 'audio') {
+    thead.innerHTML = '';
+    appendHeaders(thead, [
+      ['Title',   'swap-c-title'],
+      ['Artist',  'swap-c-artist'],
+      ['Album',   'swap-c-album'],
+      ['Time',    'swap-c-time'],
+      ['Bitrate', 'swap-c-bitrate'],
+      ['Size',    'swap-c-size'],
+      ['Sources', 'swap-c-src'],
+      ['User',    'swap-c-user'],
+      ['Ping',    'swap-c-ping'],
+    ]);
+  } else {
+    thead.innerHTML = '';
+    appendHeaders(thead, [
+      ['File Name', 'swap-c-name'],
+      ['Size',      'swap-c-size'],
+      ['Type',      'swap-c-type'],
+      ['Sources',   'swap-c-src'],
+      ['User',      'swap-c-user'],
+      ['Ping',      'swap-c-ping'],
+    ]);
+  }
 
   const groups = [...searchState.byKey.values()];
   groups.sort((a, b) => a.file.name.localeCompare(b.file.name));
@@ -283,31 +319,35 @@ function renderResults(root) {
     if (g.peers.size > 1) tr.classList.add('grouped');
     if (searchState.selected.has(g.key)) tr.classList.add('selected');
 
-    // Pick a single peer to display (lowest ping or first).
     const peers = [...g.peers.values()];
+    peers.sort((a, b) => (peerState.get(a.peerId)?.lastPing ?? 99999)
+                       - (peerState.get(b.peerId)?.lastPing ?? 99999));
     const primary = peers[0];
-
-    const tdName = document.createElement('td'); tdName.className = 'swap-c-name';
-    tdName.textContent = g.file.name;
-    const tdSize = document.createElement('td'); tdSize.className = 'swap-c-size';
-    tdSize.textContent = fmtBytes(g.file.size || 0);
-    const tdType = document.createElement('td'); tdType.className = 'swap-c-type';
-    tdType.textContent = g.file.ext || g.file.kind || '';
-    const tdSrc  = document.createElement('td'); tdSrc.className = 'swap-c-src';
-    tdSrc.textContent = String(g.peers.size);
-    const tdUser = document.createElement('td'); tdUser.className = 'swap-c-user';
-    tdUser.textContent = primary?.screenName || '?';
-    tdUser.title = 'Right-click for actions';
-    tdUser.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-      openPeerMenu(e, primary?.fromPubkey, primary?.screenName, g);
-    });
-    const tdPing = document.createElement('td'); tdPing.className = 'swap-c-ping';
     const rtt = peerState.get(primary?.peerId)?.lastPing;
-    tdPing.textContent = rtt ? Math.round(rtt) + ' ms' : '—';
 
-    tr.appendChild(tdName); tr.appendChild(tdSize); tr.appendChild(tdType);
-    tr.appendChild(tdSrc);  tr.appendChild(tdUser); tr.appendChild(tdPing);
+    if (kind === 'audio') {
+      const m = g.file.meta || {};
+      tdAppend(tr, m.title  || g.file.name.replace(/\.[^.]+$/, ''), 'swap-c-title');
+      tdAppend(tr, m.artist || '',                                    'swap-c-artist');
+      tdAppend(tr, m.album  || '',                                    'swap-c-album');
+      tdAppend(tr, m.durationSec ? fmtTime(m.durationSec) : '',      'swap-c-time');
+      tdAppend(tr, m.bitrateKbps ? m.bitrateKbps + 'k' : '',         'swap-c-bitrate');
+      tdAppend(tr, fmtBytes(g.file.size || 0),                       'swap-c-size');
+      tdAppend(tr, String(g.peers.size),                              'swap-c-src');
+      tdAppendUser(tr, primary, g);
+      tdAppend(tr, rtt ? Math.round(rtt) + ' ms' : '—',              'swap-c-ping');
+    } else {
+      tdAppend(tr, g.file.name,                                       'swap-c-name');
+      tdAppend(tr, fmtBytes(g.file.size || 0),                        'swap-c-size');
+      const typeText = g.file.kind === 'image' && g.file.meta?.width
+        ? `${g.file.meta.width}×${g.file.meta.height}`
+        : (g.file.ext || g.file.kind || '');
+      tdAppend(tr, typeText,                                           'swap-c-type');
+      tdAppend(tr, String(g.peers.size),                              'swap-c-src');
+      tdAppendUser(tr, primary, g);
+      tdAppend(tr, rtt ? Math.round(rtt) + ' ms' : '—',              'swap-c-ping');
+    }
+
     tr.addEventListener('click', (e) => {
       if (!(e.ctrlKey || e.metaKey || e.shiftKey)) searchState.selected.clear();
       if (searchState.selected.has(g.key)) searchState.selected.delete(g.key);
@@ -316,18 +356,46 @@ function renderResults(root) {
     });
     tbody.appendChild(tr);
 
-    // Lazy ping for the primary peer.
     if (primary?.peerId && !pingedPeers.has(primary.peerId)) {
       pingedPeers.add(primary.peerId);
-      net.ping(primary.peerId).then(() => {
-        // setPing already triggered notify; just refresh the result rows.
-        renderResults(root);
-      });
+      net.ping(primary.peerId).then(() => renderResults(root));
     }
   }
 
   countEl.textContent = `${groups.length} result${groups.length === 1 ? '' : 's'}`;
   root.querySelector('.swap-get').disabled = searchState.selected.size === 0;
+}
+
+function appendHeaders(thead, cols) {
+  for (const [label, cls] of cols) {
+    const th = document.createElement('th');
+    th.className = cls; th.textContent = label;
+    thead.appendChild(th);
+  }
+}
+function tdAppend(tr, text, cls) {
+  const td = document.createElement('td');
+  td.className = cls;
+  td.textContent = text;
+  tr.appendChild(td);
+}
+function tdAppendUser(tr, primary, group) {
+  const td = document.createElement('td');
+  td.className = 'swap-c-user';
+  td.textContent = primary?.screenName || '?';
+  td.title = 'Right-click for actions';
+  td.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    openPeerMenu(e, primary?.fromPubkey, primary?.screenName, group);
+  });
+  tr.appendChild(td);
+}
+function fmtTime(sec) {
+  if (!sec || !isFinite(sec)) return '';
+  const s = Math.round(sec);
+  const m = Math.floor(s / 60);
+  const r = (s % 60).toString().padStart(2, '0');
+  return m + ':' + r;
 }
 
 // ── Hot List tab ───────────────────────────────────────────────────
@@ -589,7 +657,41 @@ function openPeerMenu(ev, pubkey, screenName, group) {
     { type: 'separator' },
     { label: 'Add to Hot List', action: () => addToHotList(pubkey, screenName) },
   ];
+  if (group?.file?.path) {
+    items.push({ type: 'separator' });
+    items.push({
+      label: 'Copy Swap Link',
+      action: () => copySwapLink(pubkey, group.file.path),
+    });
+  }
   openMenu({ x: ev.clientX, y: ev.clientY, items });
+}
+
+function copySwapLink(pubkey, path) {
+  const url = 'swap://' + pubkey + '/' + encodeURIComponent(path);
+  try { navigator.clipboard?.writeText(url); } catch {}
+}
+
+function handleSwapUrl(url) {
+  // swap://<pubkey>/<urlencoded-path>
+  const m = /^swap:\/\/([0-9a-fA-F]+)\/(.+)$/.exec(url);
+  if (!m) { alertDialog('Not a valid swap:// URL.', { title: 'Swap' }); return; }
+  const [, pubkey, encPath] = m;
+  const path = decodeURIComponent(encPath);
+  const peer = peerState.entryForPubkey(pubkey);
+  if (!peer) {
+    alertDialog('That peer is not currently online.', { title: 'Swap' });
+    return;
+  }
+  transfer.download({
+    peerPubkey: pubkey,
+    peerScreenName: peer.screenName,
+    path,
+    name: path.split('/').pop() || 'file',
+    size: 0,
+    hash: null,
+  });
+  if (win) switchTab(win, 'transfer');
 }
 
 function addToHotList(pubkey, screenName) {

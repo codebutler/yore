@@ -8,13 +8,17 @@
 // code path that touches a peer-supplied path (xfReq handler, lsReq
 // handler, resume on the uploader side).
 
-import { list as vfsList, stat as vfsStat, subscribe as vfsSubscribe } from '../../vfs/index.js';
+import { list as vfsList, read as vfsRead, subscribe as vfsSubscribe } from '../../vfs/index.js';
 import * as settings from './settings.js';
+import { sniffMagic } from './magic.js';
+import { extractMeta } from './meta.js';
+import { MAX_FILE_BYTES } from './protocol.js';
 
 const MAX_DEPTH        = 4;
 const MAX_FILES        = 5_000;
 const SCAN_YIELD_EVERY = 50;
 const WATCH_DEBOUNCE_MS = 250;
+const HASH_CONCURRENCY = 2;
 const IGNORE_PREFIXES  = ['.'];
 const IGNORE_NAMES     = new Set(['.DS_Store', 'Thumbs.db']);
 
@@ -137,13 +141,11 @@ export async function scan({ roots } = {}) {
     if (myToken !== scanToken) return;
 
     if (fullScan) {
-      // Replace whole catalog.
       const next = new Map();
       for (const [id, row] of collected) next.set(id, mergeFromPrev(id, row));
       catalogById = next;
       catalog = [...next.values()];
     } else {
-      // Merge: drop existing rows from these roots; insert collected.
       const next = new Map(catalogById);
       for (const [id, row] of [...next]) {
         if (walkRoots.includes(row.root)) next.delete(id);
@@ -158,6 +160,7 @@ export async function scan({ roots } = {}) {
     progress = { seen: 0, root: null };
     notify();
   }
+  scheduleIndexing(myToken);
 }
 
 function mergeFromPrev(id, row) {
@@ -228,6 +231,88 @@ async function walk(root, path, depth, into, token) {
       notify();
     }
   }
+}
+
+// ── Indexing (sniff + meta + hash; single read) ────────────────────
+
+function scheduleIndexing(scanTokenAtStart) {
+  const queue = catalog.filter((r) => r.indexState === 'pending' && !r.oversize);
+  if (!queue.length) return;
+  let active = 0;
+  const idle = (cb) => (typeof requestIdleCallback === 'function'
+    ? requestIdleCallback(cb, { timeout: 500 })
+    : setTimeout(cb, 0));
+
+  const next = () => {
+    if (scanTokenAtStart !== scanToken) return;
+    while (active < HASH_CONCURRENCY && queue.length) {
+      const row = queue.shift();
+      active++;
+      idle(() => indexOne(row).finally(() => { active--; next(); }));
+    }
+  };
+  next();
+}
+
+async function indexOne(row) {
+  row.indexState = 'indexing';
+  notify();
+  try {
+    const rec = await vfsRead(row.path);
+    if (!rec) { row.indexState = 'failed'; return; }
+    const bytes = await materializeBytesForIndex(rec);
+    if (!bytes) { row.indexState = 'skipped'; return; }
+    if (bytes.byteLength > MAX_FILE_BYTES) { row.oversize = true; row.indexState = 'skipped'; return; }
+    row.size = bytes.byteLength;
+
+    // (1) Magic-byte classification — overrides the extension hint.
+    const sniff = sniffMagic(bytes);
+    if (sniff) { row.kind = sniff.kind; row.mime = sniff.mime; }
+
+    // (2) Metadata extraction (kind-aware).
+    row.meta = await extractMeta(row, bytes);
+
+    // (3) Hash.
+    const buf = await crypto.subtle.digest('SHA-256', bytes);
+    row.hash = bytesToHex(new Uint8Array(buf));
+    row.indexState = 'done';
+  } catch (e) {
+    console.warn('[swap/library] index failed for', row.path, e);
+    row.indexState = 'failed';
+  }
+  notify();
+}
+
+async function materializeBytesForIndex(rec) {
+  if (rec.body instanceof ArrayBuffer) return new Uint8Array(rec.body);
+  if (ArrayBuffer.isView(rec.body))    return new Uint8Array(rec.body.buffer, rec.body.byteOffset, rec.body.byteLength);
+  if (typeof rec.body === 'string' && rec.body.startsWith('data:')) {
+    const comma = rec.body.indexOf(',');
+    if (comma < 0) return null;
+    const head = rec.body.slice(5, comma);
+    const isB64 = /;base64/i.test(head);
+    const body = rec.body.slice(comma + 1);
+    if (isB64) {
+      const bin = atob(body);
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    }
+    return new TextEncoder().encode(decodeURIComponent(body));
+  }
+  if (typeof rec.body === 'string') return new TextEncoder().encode(rec.body);
+  if (typeof rec.file === 'string') {
+    try {
+      const resp = await fetch(rec.file);
+      if (!resp.ok) return null;
+      return new Uint8Array(await resp.arrayBuffer());
+    } catch { return null; }
+  }
+  return null;
+}
+
+function bytesToHex(u8) {
+  return Array.from(u8, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 function guessSize(entry) {

@@ -284,7 +284,9 @@ function formatTime(ms) {
 // explicit width, the pre would shrink to its widest per-frame line and
 // "centered" content would jitter horizontally between shots.
 function fitFont() {
-  if (!f.stage || !f.screen) return;
+  // The ResizeObserver keeps firing after the window's been torn down
+  // (f reset to null by quit()), so guard the singleton too.
+  if (!f || !f.stage || !f.screen) return;
   const box = f.stage.getBoundingClientRect();
   if (!box.width || !box.height) return;
   // Monospace cell is roughly 0.6em × 1.0em. Reserve a small margin.

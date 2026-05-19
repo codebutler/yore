@@ -18,12 +18,16 @@ import { mountApp } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { pickPath } from '../../file-picker.js';
 import { alertDialog, confirmDialog } from '../../dialog.js';
+import { openMenu } from '../../menu.js';
 
 import * as settings from './settings.js';
 import * as library from './library.js';
 import * as net from './net.js';
 import * as peerState from './peer-state.js';
 import * as transfer from './transfer.js';
+import * as lobby from './lobby.js';
+import * as wishlist from './wishlist.js';
+import * as browse from './browse.js';
 import { current as currentIdentity } from '../../identity.js';
 
 // ── State ──────────────────────────────────────────────────────────
@@ -76,7 +80,10 @@ export function hide() {
 export function quit() {
   if (unsubLibrary)   { unsubLibrary();   unsubLibrary = null; }
   if (unsubPeerState) { unsubPeerState(); unsubPeerState = null; }
+  try { wishlist.stop(); } catch {}
+  try { transfer.cancelAll(); } catch {}
   try { net.stop(); } catch {}
+  lobby.reset();
   netReady = false;
   bootstrapPromise = null;
   library.reset();
@@ -109,16 +116,24 @@ function bootstrap() {
         onXfChunk:  transfer.handleIncomingChunk,
         onXfErr:    transfer.handleIncomingError,
         onXfQueued: transfer.handleIncomingQueued,
-        onChat:     () => {},
+        onChat:     lobby.handleIncoming,
       });
       netReady = true;
+      wishlist.start();
       // Surface any incomplete downloads from a prior session as 'paused' rows.
       await transfer.restoreFromIdb();
       // Re-render any peer-dependent UI when roster changes.
+      let lastPeerCount = -1;
       unsubPeerState = peerState.subscribe(() => {
         if (!win) return;
         renderHotList(win);
         renderLobbyMembers(win);
+        // New peer joined → rerun wishlist queries (their files might match).
+        const n = peerState.all().length;
+        if (n > lastPeerCount) {
+          lastPeerCount = n;
+          if (n > 0) wishlist.onPeerJoin();
+        }
       });
     } catch (e) {
       console.warn('[swap] bootstrap failed', e);
@@ -282,6 +297,11 @@ function renderResults(root) {
     tdSrc.textContent = String(g.peers.size);
     const tdUser = document.createElement('td'); tdUser.className = 'swap-c-user';
     tdUser.textContent = primary?.screenName || '?';
+    tdUser.title = 'Right-click for actions';
+    tdUser.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      openPeerMenu(e, primary?.fromPubkey, primary?.screenName, g);
+    });
     const tdPing = document.createElement('td'); tdPing.className = 'swap-c-ping';
     const rtt = peerState.get(primary?.peerId)?.lastPing;
     tdPing.textContent = rtt ? Math.round(rtt) + ' ms' : '—';
@@ -324,10 +344,15 @@ function renderHotList(root) {
 
   list.innerHTML = '';
   for (const b of buddies) {
+    const live = peerState.entryForPubkey(b.pubkey);
     const li = document.createElement('li');
+    if (live) li.classList.add('online');
     const dot = document.createElement('span'); dot.className = 'dot';
-    const name = document.createElement('span'); name.className = 'name'; name.textContent = b.screenName || 'anon';
-    const lib = document.createElement('span'); lib.className = 'libcount'; lib.textContent = '';
+    dot.title = live ? 'Online' : 'Offline';
+    const name = document.createElement('span'); name.className = 'name';
+    name.textContent = live?.screenName || b.screenName || 'anon';
+    const lib = document.createElement('span'); lib.className = 'libcount';
+    lib.textContent = live ? `${live.libCount || 0} files` : 'offline';
     const rm = document.createElement('button'); rm.className = 'remove'; rm.textContent = '×';
     rm.title = 'Remove from Hot List';
     rm.addEventListener('click', () => {
@@ -336,6 +361,11 @@ function renderHotList(root) {
       renderHotList(root);
     });
     li.appendChild(dot); li.appendChild(name); li.appendChild(lib); li.appendChild(rm);
+    li.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      openPeerMenu(e, b.pubkey, b.screenName, null);
+    });
+    li.addEventListener('dblclick', () => browse.openFor(b.pubkey));
     list.appendChild(li);
   }
   countEl.textContent = `${buddies.length} ${buddies.length === 1 ? 'buddy' : 'buddies'}`;
@@ -551,6 +581,33 @@ async function openSavedFile(savePath) {
 
 // ── Lobby tab ──────────────────────────────────────────────────────
 
+function openPeerMenu(ev, pubkey, screenName, group) {
+  if (!pubkey) return;
+  const items = [
+    { label: 'Browse Files', action: () => browse.openFor(pubkey) },
+    { label: 'Message in Buddies', action: () => openImInBuddies(pubkey) },
+    { type: 'separator' },
+    { label: 'Add to Hot List', action: () => addToHotList(pubkey, screenName) },
+  ];
+  openMenu({ x: ev.clientX, y: ev.clientY, items });
+}
+
+function addToHotList(pubkey, screenName) {
+  const list = settings.getHotList();
+  if (list.some((b) => b.pubkey === pubkey)) return;
+  list.push({ pubkey, screenName: screenName || 'anon' });
+  settings.setHotList(list);
+  if (win) renderHotList(win);
+}
+
+async function openImInBuddies(pubkey) {
+  try {
+    const buddies = await import('../buddies/index.js');
+    if (typeof buddies.openIm === 'function') buddies.openIm(pubkey);
+    else if (typeof buddies.show === 'function') await buddies.show();
+  } catch (e) { console.warn('[swap] could not open Buddies IM', e); }
+}
+
 function renderLobbyMembers(root) {
   const ul = root.querySelector('.swap-lobby-members');
   if (!ul) return;
@@ -573,22 +630,44 @@ function renderLobbyMembers(root) {
 
 function initLobby(root) {
   const ta = root.querySelector('.swap-lobby-text');
-  const send = root.querySelector('.swap-lobby-send');
+  const sendBtn = root.querySelector('.swap-lobby-send');
 
   function doSend() {
     const text = ta.value.trim();
     if (!text) return;
     ta.value = '';
-    // TODO: lobby.send(text)
+    if (!netReady) return;
+    net.sendChat(text);
+    lobby.appendLocal(text);
   }
 
-  send.addEventListener('click', doSend);
+  sendBtn.addEventListener('click', doSend);
   ta.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       doSend();
     }
   });
+
+  lobby.subscribe(() => renderLobbyScrollback(root));
+  renderLobbyMembers(root);
+}
+
+function renderLobbyScrollback(root) {
+  const sb = root.querySelector('.swap-lobby-scrollback');
+  if (!sb) return;
+  const wasNearBottom = sb.scrollHeight - sb.scrollTop - sb.clientHeight < 32;
+  sb.innerHTML = '';
+  for (const line of lobby.getScrollback()) {
+    const div = document.createElement('div');
+    div.className = 'line' + (line.kind === 'self' ? ' self' : '');
+    const who = document.createElement('span');
+    who.className = 'who'; who.textContent = line.screenName || 'anon';
+    const body = document.createElement('span'); body.textContent = line.body;
+    div.appendChild(who); div.appendChild(body);
+    sb.appendChild(div);
+  }
+  if (wasNearBottom) sb.scrollTop = sb.scrollHeight;
 }
 
 // ── Wishlist drawer ────────────────────────────────────────────────
@@ -601,15 +680,12 @@ function initWishlist(root) {
   addBtn.addEventListener('click', () => {
     const q = qInput.value.trim();
     if (!q) return;
-    const list = settings.getWishlist();
-    const id = Math.random().toString(36).slice(2, 10);
-    list.push({ id, query: q, kind: kSel.value || null, hits: 0 });
-    settings.setWishlist(list);
+    wishlist.add(q, kSel.value || null);
     qInput.value = '';
-    renderWishlist(root);
   });
   qInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') addBtn.click(); });
 
+  wishlist.subscribe(() => renderWishlist(root));
   renderWishlist(root);
 }
 
@@ -618,11 +694,9 @@ function renderWishlist(root) {
   const countEl = root.querySelector('.swap-wish-count');
   const items = settings.getWishlist();
   list.innerHTML = '';
-  let totalHits = 0;
   for (const w of items) {
     const li = document.createElement('li');
     if (w.hits > 0) li.classList.add('has-hits');
-    totalHits += w.hits || 0;
 
     const text = document.createElement('span');
     text.className = 'wish-text';
@@ -633,10 +707,7 @@ function renderWishlist(root) {
       const k = root.querySelector('.swap-kind');
       q.value = w.query;
       k.value = w.kind || '';
-      // Reset hit counter on view.
-      const cur = settings.getWishlist().map((x) => x.id === w.id ? { ...x, hits: 0 } : x);
-      settings.setWishlist(cur);
-      renderWishlist(root);
+      wishlist.clearHits(w.id);
       root.querySelector('.swap-go').click();
     });
     li.appendChild(text);
@@ -652,10 +723,7 @@ function renderWishlist(root) {
     rm.className = 'wish-remove';
     rm.textContent = '×';
     rm.title = 'Remove';
-    rm.addEventListener('click', () => {
-      settings.setWishlist(settings.getWishlist().filter((x) => x.id !== w.id));
-      renderWishlist(root);
-    });
+    rm.addEventListener('click', () => wishlist.remove(w.id));
     li.appendChild(rm);
     list.appendChild(li);
   }

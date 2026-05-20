@@ -72,6 +72,16 @@ export async function show() {
   if (!netReady) bootstrap();
 }
 
+// URL-scheme entry: swap://<pubkey>/<urlencoded-path>. Routed here by
+// js/url-schemes.js for any `swap:` URL opened from Run, Browser, or
+// another app. We surface the window, kick the bootstrap, then hand off
+// to the existing search-box handler so the user lands on the Transfer
+// tab with the queued download.
+export async function openUrl(url) {
+  await show();
+  handleSwapUrl(typeof url === 'string' ? url : String(url));
+}
+
 export function hide() {
   const w = swapWin();
   if (w) hideWindowGroup(w);

@@ -213,7 +213,7 @@ let activeAppHandler = null;
 
 function syncActiveAppHandler(win) {
   // Group windows share focus — the group lead owns the handler so a click
-  // on a subordinate (e.g. the Player's Viz pane) still routes keys to the
+  // on a subordinate (e.g. Amp's Viz pane) still routes keys to the
   // lead's handler.
   const group = win && win.getAttribute && win.getAttribute('group');
   const lead = group
@@ -316,9 +316,9 @@ window.addEventListener('resize', () => {
 export const snap = v => Math.round(v / CELL) * CELL;
 
 // `group` scopes the lookup when a title is shared across windows (the
-// Player cluster has its own "Timeline" desktop app distinct from the
-// dock Timeline app — both carry title="Timeline" but the player's
-// lives inside group="player").
+// Amp cluster has its own "Timeline" desktop app distinct from the
+// dock Timeline app — both carry title="Timeline" but Amp's
+// lives inside group="amp").
 export function setWindowGeom(title, opts, group = null) {
   const sel = group
     ? `cb-window[title="${title}"][group="${group}"]`
@@ -326,7 +326,7 @@ export function setWindowGeom(title, opts, group = null) {
   const el = /** @type {HTMLElement | null} */ (document.querySelector(sel));
   if (!el) return;
   // Maximized windows own their rect through reapplyMaximized; the
-  // initial-layout pass must not stomp on it (e.g. Player opens
+  // initial-layout pass must not stomp on it (e.g. Amp opens
   // maximized on mobile and would jump to its hardcoded coords).
   if (el.classList.contains('maximized')) return;
   if (opts.left != null) el.style.left = snap(opts.left) + 'px';

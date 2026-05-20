@@ -1,7 +1,7 @@
-// Shared MIDI playback helpers. Used by both the Player app and the
+// Shared MIDI playback helpers. Used by both the Amp app and the
 // Tetris in-window music.
 //
-// Three pieces every consumer needs and Player had inlined:
+// Three pieces every consumer needs and Amp had inlined:
 //   1. Unwrap RIFF/RMID containers — FluidSynth's SMF reader expects the
 //      raw 'MThd' header.
 //   2. Compute a "skip to first audible note" offset — many MIDIs have
@@ -9,7 +9,7 @@
 //      actually plays. Without skipping, playback feels broken.
 //   3. End-of-track detection via a requestAnimationFrame poll (NOT
 //      setTimeout — that drifts and fires unreliably when the tab is
-//      backgrounded). Player branches on repeat mode; Tetris always
+//      backgrounded). Amp branches on repeat mode; Tetris always
 //      restarts the same track.
 //
 // The global `Midi` parser from @tonejs/midi is loaded via <script> in

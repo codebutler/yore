@@ -271,7 +271,7 @@ export function start(room) {
   }, 30_000);
 
   // Subscribe to activity. property.on fires immediately with the
-  // current value so this also covers the seed case (Player may have
+  // current value so this also covers the seed case (Amp may have
   // started a track before sign-on).
   unsubActivity = activityProp.on(({ music, game }) => {
     const nextNow = music?.title || '';

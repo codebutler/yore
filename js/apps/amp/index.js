@@ -34,7 +34,7 @@ import { createSeekBar } from '../../components/seek-bar.js';
 import { loadMidiFile, startPlaybackLoop } from '../../midi-playback.js';
 import { initBackendMenu } from './menu.js';
 
-// Track-progress scrubber. Singleton — stamped into #player-progress
+// Track-progress scrubber. Singleton — stamped into #amp-progress
 // when controls init runs. Values are in milliseconds for precision
 // (the component is integer-valued internally).
 let trackSeek = null;
@@ -43,7 +43,7 @@ const secondsToMs = (s) => Math.round(s * 1000);
 
 // Populated from vfs.list('/Home/Music') at init time. The VFS reads
 // music/manifest.json once and shapes each entry as
-// { file, title, artist, duration? }; we transform to the Player's
+// { file, title, artist, duration? }; we transform to Amp's
 // historical { file, title: 'Artist · Title' } shape on load.
 let MIDI_FILES = [];
 
@@ -57,7 +57,7 @@ async function loadPlaylistFromVFS() {
         title: e.artist ? `${e.artist} · ${e.title}` : e.title,
       }));
   } catch (e) {
-    console.error('[player] failed to load /Home/Music:', e);
+    console.error('[amp] failed to load /Home/Music:', e);
     MIDI_FILES = [];
   }
 }
@@ -99,11 +99,11 @@ const NOW_PLAYING_SEPARATOR = '   •   ';
 const STEP_MS = 350;
 
 function setNowPlaying(text) {
-  const el = document.getElementById('player-now-playing');
+  const el = document.getElementById('amp-now-playing');
   if (!el) return;
   while (el.firstChild) el.removeChild(el.firstChild);
   const span = document.createElement('span');
-  span.className = 'player-now-playing-text';
+  span.className = 'amp-now-playing-text';
   span.textContent = text;
   el.appendChild(span);
   // Defer measurement until fonts are ready — measuring with the fallback
@@ -133,7 +133,7 @@ function setNowPlaying(text) {
 
 // Lazy-create the backend instance + initialise it. The backend module
 // itself (FluidSynth WASM ≈ 2 MB + soundfont ≈ 25 MB) only downloads when
-// the user actually starts playback. Until then the player UI is fully
+// the user actually starts playback. Until then the Amp UI is fully
 // usable — playlist navigation, volume, mode toggles, etc.
 function ensureBackendInit() {
   if (backendInitPromise) return backendInitPromise;
@@ -149,15 +149,15 @@ function ensureBackendInit() {
   return backendInitPromise;
 }
 
-// Winamp-style playlist inside the Player window. Each row is the song
+// Winamp-style playlist inside Amp window. Each row is the song
 // title; the current track gets `.is-current`.
 export function populatePlaylist() {
-  const list = document.getElementById('player-playlist');
+  const list = document.getElementById('amp-playlist');
   if (!list) return;
   while (list.firstChild) list.removeChild(list.firstChild);
   MIDI_FILES.forEach((item, i) => {
     const li = document.createElement('li');
-    li.className = 'player-playlist-item';
+    li.className = 'amp-playlist-item';
     li.dataset.file = item.file;
     li.addEventListener('click', () => {
       if (li._suppressClick) { li._suppressClick = false; return; }
@@ -166,17 +166,17 @@ export function populatePlaylist() {
     attachReorderHandlers(li, list);
 
     const num = document.createElement('span');
-    num.className = 'player-playlist-num';
+    num.className = 'amp-playlist-num';
     num.textContent = String(i + 1).padStart(2, '0');
     li.appendChild(num);
 
     const title = document.createElement('span');
-    title.className = 'player-playlist-title';
+    title.className = 'amp-playlist-title';
     title.textContent = item.title;
     li.appendChild(title);
 
     const status = document.createElement('span');
-    status.className = 'player-playlist-status';
+    status.className = 'amp-playlist-status';
     li.appendChild(status);
 
     list.appendChild(li);
@@ -201,7 +201,7 @@ function attachReorderHandlers(li, list) {
         document.body.style.cursor = 'grabbing';
       }
       const under = document.elementFromPoint(ev.clientX, ev.clientY)
-        ?.closest('.player-playlist-item');
+        ?.closest('.amp-playlist-item');
       if (!under || under === li || under.parentNode !== list) return;
       const liIdx = [...list.children].indexOf(li);
       const underIdx = [...list.children].indexOf(under);
@@ -233,17 +233,17 @@ function syncPlaylistOrderFromDom(list) {
   MIDI_FILES = [...list.children]
     .map((el) => byFile.get(el.dataset.file))
     .filter(Boolean);
-  list.querySelectorAll('.player-playlist-item').forEach((el, i) => {
-    const num = el.querySelector('.player-playlist-num');
+  list.querySelectorAll('.amp-playlist-item').forEach((el, i) => {
+    const num = el.querySelector('.amp-playlist-num');
     if (num) num.textContent = String(i + 1).padStart(2, '0');
   });
 }
 
 function setPlaylistLoading(file, on) {
   player.loadingFile = on ? file : null;
-  const list = document.getElementById('player-playlist');
+  const list = document.getElementById('amp-playlist');
   if (!list) return;
-  list.querySelectorAll('.player-playlist-item').forEach((/** @type {HTMLElement} */ el) => {
+  list.querySelectorAll('.amp-playlist-item').forEach((/** @type {HTMLElement} */ el) => {
     el.classList.toggle('is-loading', on && el.dataset.file === file);
   });
 }
@@ -260,15 +260,15 @@ async function openAndPlay(item) {
 }
 
 function highlightPlaylistItem(file) {
-  const list = document.getElementById('player-playlist');
+  const list = document.getElementById('amp-playlist');
   if (!list) return;
-  list.querySelectorAll('.player-playlist-item').forEach((/** @type {HTMLElement} */ el) => {
+  list.querySelectorAll('.amp-playlist-item').forEach((/** @type {HTMLElement} */ el) => {
     el.classList.toggle('is-current', el.dataset.file === file);
   });
 }
 
 function playerLead() {
-  return document.querySelector('cb-window[group="player"][group-lead]');
+  return document.querySelector('cb-window[group="amp"][group-lead]');
 }
 
 export function isVisible() {
@@ -286,28 +286,28 @@ async function ensureMounted() {
   await loadPlaylistFromVFS();
   await mountPlayerWindows();
   initMusicPlayer();
-  // Backend-selector context menu (right-click anywhere in the player
+  // Backend-selector context menu (right-click anywhere in the Amp
   // cluster, or the gear button). Lives at the document level so it
-  // doesn't need re-attaching when individual player windows come and
+  // doesn't need re-attaching when individual Amp windows come and
   // go — but only attached on first mount so the listeners aren't
   // paying for cb-window queries on every contextmenu before the
-  // player has ever been launched.
+  // app has ever been launched.
   initBackendMenu();
 }
 
-// Tray icon is the "Player is running" indicator. While it exists, the
+// Tray icon is the "Amp is running" indicator. While it exists, the
 // app stays loaded even after every window closes — that's how playback
 // continues with no windows open. Click the icon to toggle the window;
 // right-click for Quit. Split from ensureMounted so quit() can remove
 // the tray icon and a subsequent show() re-adds it without re-mounting
 // the windows.
 function ensureTrayIcon() {
-  if (document.querySelector('cb-tray-icon[data-id="player"]')) return;
+  if (document.querySelector('cb-tray-icon[data-id="amp"]')) return;
   addTray({
-    id: 'player',
-    label: 'Player',
-    icon: 'px-music',
-    onClick: () => launchApp('player'),
+    id: 'amp',
+    label: 'Amp',
+    icon: 'px-audio-waveform',
+    onClick: () => launchApp('amp'),
     onContextMenu: (e) => openContextMenu(e.clientX, e.clientY, buildTrayMenu()),
   });
 }
@@ -330,15 +330,15 @@ function buildTrayMenu() {
   items.push({ label: 'Previous', icon: 'px-prev', action: () => playerPrev() });
   items.push({ label: 'Next', icon: 'px-next', action: () => playerNext() });
   items.push({ separator: true });
-  items.push({ label: 'Show Player', action: () => launchApp('player'), disabled: isVisible() });
-  items.push({ label: 'Quit', action: () => quitApp('player') });
+  items.push({ label: 'Show Amp', action: () => launchApp('amp'), disabled: isVisible() });
+  items.push({ label: 'Quit', action: () => quitApp('amp') });
   return items;
 }
 
 // "Playing AND windows hidden" → animated EQ bars on the tray icon.
 // Hidden means closed via X / Hide menu (data-closed) — NOT merely
 // minimized to the taskbar, since a task button is already signalling
-// the running player in that case.
+// the running Amp in that case.
 // Cheap to call on every progress tick; we no-op when the boolean
 // hasn't changed so the DOM update only fires on transitions.
 let lastTrayPlaying = null;
@@ -348,13 +348,13 @@ function refreshTrayPlayingState() {
   const shouldShow = !!(player.playing && isHidden);
   if (shouldShow === lastTrayPlaying) return;
   lastTrayPlaying = shouldShow;
-  updateTray('player', { playing: shouldShow });
+  updateTray('amp', { playing: shouldShow });
 }
 
 // Tray tooltip reflects the loaded track, so hovering the icon while
 // windows are hidden tells you what's playing without bringing them up.
 function refreshTrayLabel() {
-  updateTray('player', { label: player.currentItem ? player.currentItem.title : 'Player' });
+  updateTray('amp', { label: player.currentItem ? player.currentItem.title : 'Amp' });
 }
 
 // Real spectrum-driven EQ: sample 3 log-spaced bands from the FFT
@@ -367,7 +367,7 @@ function updateTrayEqBars() {
   if (!lastTrayPlaying) return;
   const analyser = getAnalyserFFT();
   if (!analyser) return;
-  const el = /** @type {HTMLElement} */ (document.querySelector('cb-tray-icon[data-id="player"]'));
+  const el = /** @type {HTMLElement} */ (document.querySelector('cb-tray-icon[data-id="amp"]'));
   if (!el) return;
   if (!trayEqBuf || trayEqBuf.length !== analyser.frequencyBinCount) {
     trayEqBuf = new Uint8Array(analyser.frequencyBinCount);
@@ -420,8 +420,8 @@ export function quit() {
   stopVizLoop();
   // Remove every window in the cluster from the DOM so the next launch
   // doesn't get duplicates layered on top of the originals.
-  for (const w of document.querySelectorAll('cb-window[group="player"]')) w.remove();
-  removeTray('player');
+  for (const w of document.querySelectorAll('cb-window[group="amp"]')) w.remove();
+  removeTray('amp');
   _mounted = false;
 }
 
@@ -438,8 +438,8 @@ export async function openPlayer(item) {
   highlightPlaylistItem(item.file);
   setPlaylistLoading(item.file, true);
   setNowPlaying(item.title);
-  document.getElementById('player-time-cur').textContent = '0:00';
-  document.getElementById('player-time-tot').textContent = '…';
+  document.getElementById('amp-time-cur').textContent = '0:00';
+  document.getElementById('amp-time-tot').textContent = '…';
 
   try {
     // Fetch + unwrap RIFF + parse — one HTTP request suffices because
@@ -449,13 +449,13 @@ export async function openPlayer(item) {
     player.midi = loaded.midi;
     player.midiBuffer = loaded.buffer;
     player.skipToSec = loaded.skipToSec;
-    document.getElementById('player-time-tot').textContent = formatTime(player.midi.duration);
+    document.getElementById('amp-time-tot').textContent = formatTime(player.midi.duration);
     trackSeek?.setMax(secondsToMs(player.midi.duration));
     trackSeek?.setValue(0);
     setPlaylistLoading(item.file, false);
     // Build the Sequencer panel (labels + scrolling note canvas) for
     // this MIDI. tick() in the progress loop only updates scrollLeft.
-    const seqRoot = document.getElementById('player-sequencer');
+    const seqRoot = document.getElementById('amp-sequencer');
     if (seqRoot) {
       sequencer.resetMutes(seqRoot);
       sequencer.init(seqRoot, player.midi, {
@@ -485,7 +485,7 @@ export async function playerPlay() {
   const audioCtx = getAudioCtx();
   if (audioCtx.state === 'suspended') await audioCtx.resume();
 
-  const originalTitle = document.getElementById('player-now-playing').textContent;
+  const originalTitle = document.getElementById('amp-now-playing').textContent;
   if (!backendInitPromise || !backend || !backend.isReady(player.midi)) {
     setNowPlaying('Loading…');
   }
@@ -504,8 +504,8 @@ export async function playerPlay() {
   if (startPos < 0.01 && player.skipToSec > 0) startPos = player.skipToSec;
   await backend.play(startPos);
   player.playing = true;
-  document.getElementById('player-play').style.display = 'none';
-  document.getElementById('player-pause').style.display = '';
+  document.getElementById('amp-play').style.display = 'none';
+  document.getElementById('amp-pause').style.display = '';
   setDisplayState('playing');
   startVizLoop();
   startProgressLoop();
@@ -517,8 +517,8 @@ export function playerPause() {
   if (!player.playing) return;
   if (backend) backend.pause();
   player.playing = false;
-  document.getElementById('player-play').style.display = '';
-  document.getElementById('player-pause').style.display = 'none';
+  document.getElementById('amp-play').style.display = '';
+  document.getElementById('amp-pause').style.display = 'none';
   setDisplayState('paused');
   stopProgressLoop();
   pauseVizLoop();
@@ -529,10 +529,10 @@ export function playerPause() {
 export function playerStop() {
   if (backend) backend.stop();
   player.playing = false;
-  document.getElementById('player-play').style.display = '';
-  document.getElementById('player-pause').style.display = 'none';
+  document.getElementById('amp-play').style.display = '';
+  document.getElementById('amp-pause').style.display = 'none';
   trackSeek?.setValue(0);
-  document.getElementById('player-time-cur').textContent = '0:00';
+  document.getElementById('amp-time-cur').textContent = '0:00';
   setDisplayState('stopped');
   stopProgressLoop();
   stopVizLoop();
@@ -586,17 +586,17 @@ export function cycleRepeat() {
   updateModeButtons();
 }
 
-// Panel toggles in the main Player controls (Winamp's EQ/PL pattern):
+// Panel toggles in the main Amp controls (Winamp's EQ/PL pattern):
 // each button shows/hides one of the cluster subordinates and lights up
 // while that panel is open. Title strings match the mountApp manifests.
 const PANEL_TOGGLES = [
-  { btnId: 'player-toggle-viz',      title: 'Viz' },
-  { btnId: 'player-toggle-playlist', title: 'Playlist' },
-  { btnId: 'player-toggle-sequencer', title: 'Sequencer' },
+  { btnId: 'amp-toggle-viz',      title: 'Viz' },
+  { btnId: 'amp-toggle-playlist', title: 'Playlist' },
+  { btnId: 'amp-toggle-sequencer', title: 'Sequencer' },
 ];
 
 function panelWin(title) {
-  return document.querySelector(`cb-window[title="${title}"][group="player"]`);
+  return document.querySelector(`cb-window[title="${title}"][group="amp"]`);
 }
 
 function togglePanel(title) {
@@ -627,18 +627,18 @@ function isCatMode() {
 }
 async function toggleCatVocals() {
   const turningOn = !isCatMode();
-  const btn = document.getElementById('player-cat-toggle');
+  const btn = document.getElementById('amp-cat-toggle');
   if (btn) btn.classList.toggle('is-active', turningOn);
   try {
     if (turningOn) await swapBackend('hybrid', null);
     else await swapBackend('fluidsynth', 'soundfonts/GeneralUser-GS.sf2');
   } catch (e) {
-    console.error('[player] cat toggle failed:', e);
+    console.error('[amp] cat toggle failed:', e);
     refreshCatToggleButton();
   }
 }
 function refreshCatToggleButton() {
-  const btn = document.getElementById('player-cat-toggle');
+  const btn = document.getElementById('amp-cat-toggle');
   if (btn) btn.classList.toggle('is-active', isCatMode());
 }
 
@@ -646,19 +646,19 @@ function refreshCatToggleButton() {
 // so rows whose track.channel is in the set show the cat-mode indicator.
 // Non-hybrid backends don't expose getCatChannels — sequencer clears.
 function syncSequencerCatChannels() {
-  const seqRoot = document.getElementById('player-sequencer');
+  const seqRoot = document.getElementById('amp-sequencer');
   if (!seqRoot) return;
   const chans = backend?.getCatChannels ? backend.getCatChannels() : [];
   sequencer.setCatChannels(seqRoot, chans);
 }
 
 function updateModeButtons() {
-  const sh = document.getElementById('player-shuffle');
+  const sh = document.getElementById('amp-shuffle');
   if (sh) {
     sh.classList.toggle('is-active', player.shuffle);
     sh.title = 'Shuffle: ' + (player.shuffle ? 'on' : 'off');
   }
-  const rp = document.getElementById('player-repeat');
+  const rp = document.getElementById('amp-repeat');
   if (rp) {
     rp.classList.toggle('is-active', player.repeatMode !== 'off');
     rp.dataset.mode = player.repeatMode;
@@ -695,8 +695,8 @@ function seekTo(sec) {
 
 function updateTimeReadout(curSec) {
   const dur = player.midi ? player.midi.duration : 0;
-  const cur = document.getElementById('player-time-cur');
-  const tot = document.getElementById('player-time-tot');
+  const cur = document.getElementById('amp-time-cur');
+  const tot = document.getElementById('amp-time-tot');
   if (!cur || !tot) return;
   if (player.showRemaining && dur > 0) {
     cur.textContent = '-' + formatTime(Math.max(0, dur - curSec));
@@ -707,7 +707,7 @@ function updateTimeReadout(curSec) {
 }
 
 function setDisplayState(state) {
-  const el = document.getElementById('player-display-state');
+  const el = document.getElementById('amp-display-state');
   if (!el) return;
   el.classList.remove('is-playing', 'is-paused', 'is-stopped');
   el.classList.add('is-' + state);
@@ -723,8 +723,8 @@ export function toggleTimeMode() {
 // Volume slider state. Slider value lives in audio.js (so the gain can be
 // applied even before any backend has loaded); the UI just reflects it.
 function syncVolumeUI() {
-  const slider = /** @type {HTMLInputElement} */ (document.getElementById('player-vol'));
-  const mute = document.getElementById('player-mute');
+  const slider = /** @type {HTMLInputElement} */ (document.getElementById('amp-vol'));
+  const mute = document.getElementById('amp-mute');
   if (slider) slider.value = String(Math.round(getMasterVolume() * 100));
   if (mute) {
     const m = isMuted();
@@ -753,7 +753,7 @@ export function playerToggleViz() {
   player.vizMode = VIZ_CYCLE[(idx + 1) % VIZ_CYCLE.length];
   // Wipe both canvas and feedback buffer so the mode swap doesn't carry
   // over ghost frames from the prior mode.
-  const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('player-viz'));
+  const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('amp-viz'));
   if (canvas) canvas.getContext('2d').clearRect(0, 0, canvas.clientWidth, canvas.clientHeight);
   if (player.vizBuffer) {
     player.vizBuffer.getContext('2d').clearRect(0, 0, player.vizBuffer.width, player.vizBuffer.height);
@@ -804,8 +804,8 @@ export async function swapBackend(name, soundfontUrl) {
   if (wasPlaying) {
     await backend.play(pos);
     player.playing = true;
-    document.getElementById('player-play').style.display = 'none';
-    document.getElementById('player-pause').style.display = '';
+    document.getElementById('amp-play').style.display = 'none';
+    document.getElementById('amp-pause').style.display = '';
     setDisplayState('playing');
     startVizLoop();
     startProgressLoop();
@@ -841,7 +841,7 @@ function startProgressLoop() {
       // the user hears, not what the synth has scheduled. getPositionSec
       // runs ahead of audio by the OS buffer + the synth's own batch
       // buffer; each backend reports its own total via getLatencySec.
-      const seqRoot = document.getElementById('player-sequencer');
+      const seqRoot = document.getElementById('amp-sequencer');
       if (seqRoot) {
         const lat = backend.getLatencySec ? backend.getLatencySec() : 0;
         sequencer.tick(seqRoot, Math.max(0, cur - lat));
@@ -858,7 +858,7 @@ function stopProgressLoop() {
 }
 
 function ensureVizCanvas() {
-  const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('player-viz'));
+  const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('amp-viz'));
   if (!canvas || canvas.clientWidth === 0) return;
   const dpr = window.devicePixelRatio || 1;
   const wantW = canvas.clientWidth * dpr;
@@ -889,7 +889,7 @@ const VIZ_FADE = 0.95;     // per-frame alpha (closer to 1.0 = longer trails)
 const VIZ_ROTATE = 0.012;  // per-frame radians; corkscrews the trails
 
 function vizDraw() {
-  const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('player-viz'));
+  const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('amp-viz'));
   const analyserFFT = getAnalyserFFT();
   const analyserWave = getAnalyserWave();
   if (!canvas || !analyserFFT) return;
@@ -1055,81 +1055,81 @@ function pauseVizLoop() {
 // feedback buffer. Used on stop / track change.
 export function stopVizLoop() {
   pauseVizLoop();
-  const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('player-viz'));
+  const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('amp-viz'));
   if (canvas) canvas.getContext('2d').clearRect(0, 0, canvas.clientWidth, canvas.clientHeight);
   if (player.vizBuffer) {
     player.vizBuffer.getContext('2d').clearRect(0, 0, player.vizBuffer.width, player.vizBuffer.height);
   }
 }
 
-// Mounts the three Player windows (controls / viz / playlist) as a single
+// Mounts the three Amp windows (controls / viz / playlist) as a single
 // group, then re-runs the desktop layout so the trio gets its hardcoded
-// position+size. Bodies are stamped from js/apps/player/template.html so the
+// position+size. Bodies are stamped from js/apps/amp/template.html so the
 // markup lives in real HTML files, not in JS createElement chains.
 export async function mountPlayerWindows() {
   // startClosed: built + data-closed=1 so no task buttons appear at
   // boot. show() clears data-closed via showWindowGroup when the user
-  // actually opens Player.
+  // actually opens Amp.
   await Promise.all([
     mountApp({
-      app: 'player',
-      title: 'Player', minId: 'dock-player', minimized: true, startClosed: true,
-      noResize: true, noMaximize: true, group: 'player', groupLead: true,
+      app: 'amp',
+      title: 'Amp', minId: 'dock-amp', minimized: true, startClosed: true,
+      noResize: true, noMaximize: true, group: 'amp', groupLead: true,
       // × on the lead = full quit (stops audio, drops tray). Hide-to-tray
       // is the tray-icon toggle path — see ensureTrayIcon's onClick.
-      onClose: () => quitApp('player'),
-      body: () => loadTemplate('js/apps/player/template.html', 'tpl-player-controls'),
+      onClose: () => quitApp('amp'),
+      body: () => loadTemplate('js/apps/amp/template.html', 'tpl-amp-controls'),
     }),
     // Default cluster topology:
-    //   Viz docks bottom of Player.
-    //   Playlist docks right of Player and is sized to span Player + Viz
+    //   Viz docks bottom of Amp.
+    //   Playlist docks right of Amp and is sized to span Amp + Viz
     //     vertically (height seeded in the onLayout callback below).
     //   Sequencer is hidden by default (userClosed) — the SQ toggle in
     //     the main controls reveals it below Viz when the user wants it.
     mountApp({
-      app: 'player',
+      app: 'amp',
       title: 'Viz', minId: 'dock-viz', minimized: true, startClosed: true,
-      resizeY: true, noMaximize: true, group: 'player',
-      dockTo: 'Player', dockSide: 'bottom',
-      body: () => loadTemplate('js/apps/player/template.html', 'tpl-player-viz'),
+      resizeY: true, noMaximize: true, group: 'amp',
+      dockTo: 'Amp', dockSide: 'bottom',
+      body: () => loadTemplate('js/apps/amp/template.html', 'tpl-amp-viz'),
     }),
     mountApp({
-      app: 'player',
+      app: 'amp',
       title: 'Playlist', minId: 'dock-playlist', minimized: true, startClosed: true,
-      resizeY: true, noMaximize: true, group: 'player',
-      dockTo: 'Player', dockSide: 'right',
-      body: () => loadTemplate('js/apps/player/template.html', 'tpl-player-playlist'),
+      resizeY: true, noMaximize: true, group: 'amp',
+      dockTo: 'Amp', dockSide: 'right',
+      body: () => loadTemplate('js/apps/amp/template.html', 'tpl-amp-playlist'),
     }),
     mountApp({
-      app: 'player',
+      app: 'amp',
       title: 'Sequencer', minId: 'dock-sequencer', minimized: true, startClosed: true,
-      resizeY: true, noMaximize: true, group: 'player',
+      resizeY: true, noMaximize: true, group: 'amp',
       dockTo: 'Viz', dockSide: 'bottom', userClosed: true,
-      body: () => loadTemplate('js/apps/player/template.html', 'tpl-player-sequencer'),
+      body: () => loadTemplate('js/apps/amp/template.html', 'tpl-amp-sequencer'),
     }),
   ]);
   // Apply persisted dock topology + open/closed state before laying out so
   // subordinates land where the user last left them, with the panels they
   // had open last session reopened (overriding the userClosed defaults).
   const { restoreClusterDocks, restoreClusterOpenState } = await import('../../components/cb-window.js');
-  restoreClusterDocks('player');
-  restoreClusterOpenState('player');
+  restoreClusterDocks('amp');
+  restoreClusterOpenState('amp');
   // Subscribe to layout passes — fires immediately on register (if the
   // initial pass has already run), and re-fires on viewport resize.
   // Subordinates seed sizes only; reflowCluster then positions them
   // from their dock-to / dock-side, so user redocks survive a viewport
   // resize.
-  // Mobile stacker — Player controls fixed on top, the visible
+  // Mobile stacker — Amp controls fixed on top, the visible
   // subordinates (Viz / Playlist / Sequencer) split the remaining
   // vertical space evenly. Members the user has closed (data-closed) or
   // minimized are skipped so closing one expands the others to fill.
   function layoutMobile(wa) {
-    for (const w of document.querySelectorAll('cb-window[group="player"].maximized')) {
+    for (const w of document.querySelectorAll('cb-window[group="amp"].maximized')) {
       unmaximizeWindow(/** @type {HTMLElement} */ (w));
     }
     const ctrlH = 132;
     const isOpen = (title) => {
-      const el = document.querySelector(`cb-window[group="player"][title="${title}"]`);
+      const el = document.querySelector(`cb-window[group="amp"][title="${title}"]`);
       if (!el) return false;
       return el.dataset.closed !== '1' && !el.classList.contains('minimized');
     };
@@ -1139,13 +1139,13 @@ export async function mountPlayerWindows() {
     const x = wa.left;
     const w = wa.width;
     let y = wa.top;
-    setWindowGeom('Player', { left: x, top: y, width: w, height: ctrlH }, 'player');
+    setWindowGeom('Amp', { left: x, top: y, width: w, height: ctrlH }, 'amp');
     y += ctrlH;
     for (let i = 0; i < subs.length; i++) {
       // Last child absorbs the rounding remainder so the stack ends flush
       // with the working-area bottom instead of leaving a 1–2px sliver.
       const h = i === subs.length - 1 ? wa.height - (y - wa.top) : each;
-      setWindowGeom(subs[i], { left: x, top: y, width: w, height: h }, 'player');
+      setWindowGeom(subs[i], { left: x, top: y, width: w, height: h }, 'amp');
       y += h;
     }
   }
@@ -1177,26 +1177,26 @@ export async function mountPlayerWindows() {
     const ctrlH = 125;
     const vizH = 150;
     const sequencerH = 140;
-    setWindowGeom('Player', { left: midLeft, top: playerY, width: playerW, height: ctrlH }, 'player');
-    seedWindowSize('Viz',       { width: playerW,   height: vizH },         'player');
-    seedWindowSize('Playlist',  { width: playlistW, height: ctrlH + vizH }, 'player');
-    seedWindowSize('Sequencer', { width: playerW,   height: sequencerH },   'player');
-    reflowCluster('player');
+    setWindowGeom('Amp', { left: midLeft, top: playerY, width: playerW, height: ctrlH }, 'amp');
+    seedWindowSize('Viz',       { width: playerW,   height: vizH },         'amp');
+    seedWindowSize('Playlist',  { width: playlistW, height: ctrlH + vizH }, 'amp');
+    seedWindowSize('Sequencer', { width: playerW,   height: sequencerH },   'amp');
+    reflowCluster('amp');
   });
 }
 
-// Wire up the player's UI listeners. Called exactly once on first mount.
+// Wire up Amp's UI listeners. Called exactly once on first mount.
 // Backend doesn't need to exist yet — playerPlay lazily creates it on
 // first press.
 export function initMusicPlayer() {
   populatePlaylist();
-  const viz = document.getElementById('player-viz');
+  const viz = document.getElementById('amp-viz');
   if (viz) {
     viz.style.cursor = 'pointer';
     viz.title = 'Toggle visualization';
     viz.addEventListener('click', playerToggleViz);
   }
-  const progress = document.getElementById('player-progress');
+  const progress = document.getElementById('amp-progress');
   if (progress) {
     // Hand the scrub UI off to the shared SeekBar component. setValue
     // is a no-op while the user is dragging, so the playback loop can
@@ -1211,7 +1211,7 @@ export function initMusicPlayer() {
     progress.appendChild(trackSeek.el);
   }
 
-  const timeEl = document.getElementById('player-time-cur');
+  const timeEl = document.getElementById('amp-time-cur');
   if (timeEl) {
     timeEl.title = 'Toggle remaining / elapsed';
     timeEl.addEventListener('click', toggleTimeMode);
@@ -1220,29 +1220,29 @@ export function initMusicPlayer() {
   // The transport buttons used to use inline onclick="…" because the body
   // markup lived in index.html. Now that buildControlsBody owns the markup,
   // wire play/pause/stop here too.
-  const play = document.getElementById('player-play');
+  const play = document.getElementById('amp-play');
   if (play) play.addEventListener('click', playerPlay);
-  const pause = document.getElementById('player-pause');
+  const pause = document.getElementById('amp-pause');
   if (pause) pause.addEventListener('click', playerPause);
-  const stop = document.getElementById('player-stop');
+  const stop = document.getElementById('amp-stop');
   if (stop) stop.addEventListener('click', playerStop);
-  const prev = document.getElementById('player-prev');
+  const prev = document.getElementById('amp-prev');
   if (prev) prev.addEventListener('click', playerPrev);
-  const next = document.getElementById('player-next');
+  const next = document.getElementById('amp-next');
   if (next) next.addEventListener('click', playerNext);
-  const shuffle = document.getElementById('player-shuffle');
+  const shuffle = document.getElementById('amp-shuffle');
   if (shuffle) shuffle.addEventListener('click', toggleShuffle);
-  const repeat = document.getElementById('player-repeat');
+  const repeat = document.getElementById('amp-repeat');
   if (repeat) repeat.addEventListener('click', cycleRepeat);
-  const catToggle = document.getElementById('player-cat-toggle');
+  const catToggle = document.getElementById('amp-cat-toggle');
   if (catToggle) catToggle.addEventListener('click', toggleCatVocals);
   for (const { btnId, title } of PANEL_TOGGLES) {
     const btn = document.getElementById(btnId);
     if (btn) btn.addEventListener('click', () => togglePanel(title));
   }
-  const mute = document.getElementById('player-mute');
+  const mute = document.getElementById('amp-mute');
   if (mute) mute.addEventListener('click', toggleMute);
-  const vol = document.getElementById('player-vol');
+  const vol = document.getElementById('amp-vol');
   if (vol) {
     vol.addEventListener('input', (e) => {
       setMasterVolume(parseInt(/** @type {HTMLInputElement} */ (e.target).value, 10) / 100);
@@ -1258,14 +1258,14 @@ export function initMusicPlayer() {
   // panel-toggle buttons so they reflect the new visibility. queueMicrotask
   // defers until after closeWindow's hideSingleWindow has run.
   busOn(TOPIC_BEFORE_CLOSE, (closedWin) => {
-    if (closedWin && closedWin.getAttribute('group') === 'player') {
+    if (closedWin && closedWin.getAttribute('group') === 'amp') {
       queueMicrotask(refreshPanelToggleButtons);
     }
   });
   syncVolumeUI();
   setDisplayState('stopped');
-  // Player shortcuts are scoped to the player window via setKeyHandler:
-  // they only fire while a window in the player group is the active one,
+  // Amp shortcuts are scoped to the Amp window via setKeyHandler:
+  // they only fire while a window in the amp group is the active one,
   // which is what every other app already does. No global hijacking.
   const lead = /** @type {any} */ (playerLead());
   if (lead) lead.setKeyHandler(onPlayerKey);
@@ -1303,7 +1303,7 @@ function onPlayerKey(e) {
 
 // File-opener entry point. Called by the registry's openFile adapter
 // after the desktop / Filer double-click resolves a music file to the
-// Player creator/type.
+// Amp creator/type.
 export function openFile(entry) {
   if (!entry || !entry.file) return;
   const item = {

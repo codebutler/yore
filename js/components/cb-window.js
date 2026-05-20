@@ -159,7 +159,7 @@ registerReflowCluster(reflowCluster);
 // Legacy clusters that mount without dock-to/dock-side keep working —
 // ensureDefaultDocks fills them in as a bottom-chain (lead → next-by-y
 // → next-by-y → …), matching the old reflowAttached behavior. New code
-// (e.g. Player's Playlist dropped to the right of the main window) sets
+// (e.g. Amp's Playlist dropped to the right of the main window) sets
 // dock-side explicitly via the drag re-attach detector.
 //
 // Width/height inheritance: vertical docks (top/bottom) inherit the
@@ -718,7 +718,7 @@ class CbWindow extends HTMLElement {
       below.forEach(m => { m.style.transition = ''; });
     };
     // Outer window height tracks the body. If the window had an explicit
-    // height set (Player trio + resized windows), we mirror the body
+    // height set (Amp cluster + resized windows), we mirror the body
     // collapse on the cb-window itself so the outer box shrinks.
     const hadHeight = !!this.style.height;
     const fullOuterH = this.offsetHeight;

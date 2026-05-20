@@ -149,7 +149,7 @@
 .px-external-link { --icon: url(../img/icons/pixelarticons/external-link.svg); }
 .px-server        { --icon: url(../img/icons/pixelarticons/server.svg); }
 .px-music         { --icon: url(../img/icons/pixelarticons/music.svg); }
-.px-music-hn      { --icon: url(../img/icons/hackernoon/regular/music.svg); }
+.px-audio-waveform { --icon: url(../img/icons/pixelarticons/audio-waveform.svg); }
 .px-cat           { --icon: url(../img/icons/noun-project/cat.svg); }
 .px-spade         { --icon: url(../img/icons/noun-project/spade.svg); }
 .px-heart         { --icon: url(../img/icons/pixelarticons/heart.svg); }

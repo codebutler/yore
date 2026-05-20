@@ -414,7 +414,7 @@ cb-menu-button > cb-menu-separator { display: none; }
 }
 
 /* List row — single-line item with hover + selected states. Cards's
-   sidebar, Registry's tree rows, Player's playlist, Task Manager's
+   sidebar, Registry's tree rows, Amp's playlist, Task Manager's
    process rows all reinvent this. Apps that opt in use:
      <div class="cb-list-item"> or class="cb-list-item selected"
    plus their own per-app modifier class for sizing / icons. */
@@ -437,7 +437,7 @@ cb-menu-button > cb-menu-separator { display: none; }
 }
 
 /* Range slider — tints the native control with the accent color via
-   CSS `accent-color`. Player has a heavier appearance:none custom
+   CSS `accent-color`. Amp has a heavier appearance:none custom
    variant for its scrubber; that stays where it is. New range inputs
    should add `.cb-slider`. */
 .cb-slider {

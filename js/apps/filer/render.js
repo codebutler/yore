@@ -8,6 +8,7 @@ import { wireTileBehaviors, wireGridDeselect, wireMarquee } from '../../icon-til
 import { wireTileDrag } from './tile-drag.js';
 import { makeFolderDropTarget } from '../../drop-targets.js';
 import { dropOnFolder } from '../../drop-action.js';
+import { extractDropFiles, importDropFilesInto } from '../../external-drop.js';
 
 export async function renderFiler(path, navigate) {
   const root = document.createElement('div');
@@ -77,6 +78,11 @@ export async function renderFiler(path, navigate) {
     grid.dataset.folderDropPath = path;
     makeFolderDropTarget(grid, async (srcPaths) => {
       for (const sp of srcPaths) await dropOnFolder(sp, path);
+    }, {
+      onExternalDrop: async (dt) => {
+        const files = await extractDropFiles(dt);
+        if (files.length) await importDropFilesInto(files, path);
+      },
     });
   }
 

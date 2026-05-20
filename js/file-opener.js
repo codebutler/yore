@@ -13,9 +13,10 @@
 //   3. wallpaper    → setWallpaper(entry.appId)
 //   4. saver        → activateSaver(entry.appId) — full takeover
 //   5. shortcut     → URL → new tab; VFS path → stat + recurse
-//   6. creator      → APPS[entry.creator].openFile()  (overrides type)
-//   7. opens lookup → first app whose `opens` includes entry.type
-//   8. else         → console warn (no handler)
+//   6. blob         → open via object URL (browser picks inline or DL)
+//   7. creator      → APPS[entry.creator].openFile()  (overrides type)
+//   8. opens lookup → first app whose `opens` includes entry.type
+//   9. else         → console warn (no handler)
 //
 // Apps register file-handler bindings in app-registry.js:
 //   {
@@ -113,7 +114,36 @@ export async function openEntry(entry) {
     return;
   }
 
-  // 6-7. Creator first, then type-based lookup.
+  // 6. Blobs (files dragged in from the OS). No app handles them
+  // structurally — hand the freshest bytes to the browser and let it
+  // decide between inline preview and Save As.
+  if (entry.type === 'blob') {
+    const { readBlobEntry } = await import('./external-drop.js');
+    const data = await readBlobEntry(entry).catch((err) => {
+      showOpenError(`Can’t open “${entryName(entry)}” — ${err?.message || 'read failed'}.`, entry);
+      return null;
+    });
+    if (!data) return;
+    const url = URL.createObjectURL(data);
+    // Same-tab navigation would lose the desktop. Open a new tab and
+    // let the browser pick inline vs download based on MIME.
+    const w = window.open(url, '_blank', 'noopener');
+    if (!w) {
+      // Popup blocked — fall back to a synthetic download link click.
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = entry.origName || entry.name || 'file';
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+    // Revoke after a beat so the new tab has time to consume the URL.
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    return;
+  }
+
+  // 7-8. Creator first, then type-based lookup.
   const appId = entry.creator || appForType(entry.type);
   if (!appId) {
     showOpenError(

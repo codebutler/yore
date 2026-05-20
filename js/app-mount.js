@@ -36,7 +36,7 @@
 //                   "closed" state set. Eager apps that need to exist
 //                   for layout but shouldn't appear in the taskbar
 //                   until the user launches them use this.
-//   group         — group name (for clustered windows like the Player trio)
+//   group         — group name (for clustered windows like the Amp cluster)
 //   groupLead     — mark as the lead of a group (boolean)
 //   dockTo        — title of the cluster member this window docks against
 //                   (sets data-dock-to so the dock topology knows the
@@ -51,7 +51,7 @@
 //                   When set, replaces the default hide flow — closeWindow
 //                   still runs the dirty-check + TOPIC_BEFORE_CLOSE emit,
 //                   then calls this instead of hideWindowGroup. Use for
-//                   apps where × means "quit" rather than "hide" (Player).
+//                   apps where × means "quit" rather than "hide" (Amp).
 //   body          — Node or () => Node — the window body. Required.
 //
 // Returns the mounted cb-window element. Apps typically capture it to call

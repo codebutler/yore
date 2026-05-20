@@ -24,6 +24,9 @@
 //   alias:   { target: '/Pages/about.md', x?, y? }   (x/y for /Desktop/*)
 //   doc:     { body: string }                        (Notes content)
 //   image:   { body: string }                        (data: URL — PNG bytes)
+//   blob:    { mime, size, blob: Blob,               (OS file dragged in;
+//              handle?: FileSystemFileHandle,         see js/external-drop.js)
+//              origName, icon }
 //
 // EROFS is the dispatcher's concern — userFS itself is fully read/write.
 //

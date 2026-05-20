@@ -387,7 +387,7 @@ function buildRecord(ext, dataUrl, dl) {
   const kind = library.kindForExt(ext);
   if (kind === 'audio') {
     return {
-      type: 'music', creator: 'player',
+      type: 'music', creator: 'amp',
       file: dataUrl, body: dataUrl,
       title: dl.name.replace(/\.[^.]+$/, ''),
       artist: dl.peerScreenName,

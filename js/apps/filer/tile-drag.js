@@ -11,6 +11,7 @@
 
 import { makeDraggable, makeFolderDropTarget } from '../../drop-targets.js';
 import { dropOnFolder } from '../../drop-action.js';
+import { extractDropFiles, importDropFilesInto } from '../../external-drop.js';
 import { isUserReadOnly } from '../../vfs/index.js';
 
 function gridOf(tile) {
@@ -70,6 +71,10 @@ export function wireTileDrag(tileEl, entry) {
       // dropped onto its own tile). Per-source descendant guards live
       // in dropOnFolder.
       accept: (sps) => sps.every((sp) => sp !== entry.path),
+      onExternalDrop: async (dt) => {
+        const files = await extractDropFiles(dt);
+        if (files.length) await importDropFilesInto(files, targetPath);
+      },
     });
   }
 }

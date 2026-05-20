@@ -1,4 +1,4 @@
-// Keyboard wiring shared by desktop-menu.js and player/menu.js. Tracks the
+// Keyboard wiring shared by desktop-menu.js and amp/menu.js. Tracks the
 // currently-highlighted item, syncs hover to keyboard nav, and consumes
 // Escape / Arrow / Enter / Tab / first-letter via the global broker so the
 // active game doesn't also see them.

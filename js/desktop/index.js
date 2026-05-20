@@ -38,6 +38,7 @@ import { openContextMenu } from '../context-menu.js';
 import { alertDialog } from '../dialog.js';
 import { workingArea } from '../window-manager/index.js';
 import { dropOnFolder } from '../drop-action.js';
+import { dataTransferHasFiles, extractDropFiles, importDropFilesInto } from '../external-drop.js';
 import { openQuickLook, closeQuickLook, isQuickLookOpen } from '../quick-look.js';
 
 // Icon footprint (matches cb-desktop-icon.css). Used to clamp positions
@@ -323,6 +324,10 @@ function renderDesktopIcon(spec) {
       for (const sp of srcPaths) await dropOnFolder(sp, spec.folderDropPath);
     }, {
       accept: (sps) => sps.every((sp) => sp !== spec.id),
+      onExternalDrop: async (dt) => {
+        const files = await extractDropFiles(dt);
+        if (files.length) await importDropFilesInto(files, spec.folderDropPath);
+      },
     });
   }
   // Target side: Trash. Receives any dropped file and moves it to trash.
@@ -547,41 +552,67 @@ export async function initDesktop() {
   // drop targets call stopPropagation, so our handler only fires when
   // the cursor was on bare desktop area.
   document.addEventListener('dragover', (ev) => {
-    if (!ev.dataTransfer || !ev.dataTransfer.types.includes(DRAG_TYPE)) return;
+    if (!ev.dataTransfer) return;
+    const internal = ev.dataTransfer.types.includes(DRAG_TYPE);
+    const external = dataTransferHasFiles(ev.dataTransfer);
+    if (!internal && !external) return;
     ev.preventDefault();
-    ev.dataTransfer.dropEffect = 'move';
+    ev.dataTransfer.dropEffect = internal ? 'move' : 'copy';
   });
-  document.addEventListener('drop', (ev) => {
-    if (!ev.dataTransfer || !ev.dataTransfer.types.includes(DRAG_TYPE)) return;
-    const srcPaths = readDragPaths(ev.dataTransfer)
-      .filter((p) => p.slice(0, p.lastIndexOf('/')) !== '/Home/Desktop');
-    // Nothing to move (all sources already on desktop) → reposition path runs.
-    if (!srcPaths.length) return;
-    // Don't move file if the cursor is over a window (user probably
-    // didn't intend a desktop drop). Only act when the cursor is on
-    // bare desktop.
+  const GRID = 40;
+  const snapV = (v) => Math.round(v / GRID) * GRID;
+  const dropPosBase = (ev) => ({
+    x: Math.max(0, snapV(window.innerWidth - ev.clientX - ICON_W / 2)),
+    y: Math.max(0, snapV(ev.clientY - ICON_H / 2)),
+  });
+  const isOverChrome = (ev) => {
     const target = /** @type {HTMLElement} */ (ev.target);
-    if (target.closest && target.closest('cb-window, cb-taskbar, cb-start-menu, .cb-context-menu')) return;
+    return !!(target.closest && target.closest('cb-window, cb-taskbar, cb-start-menu, .cb-context-menu'));
+  };
+  document.addEventListener('drop', (ev) => {
+    if (!ev.dataTransfer) return;
+    const internal = ev.dataTransfer.types.includes(DRAG_TYPE);
+    const external = dataTransferHasFiles(ev.dataTransfer);
+    if (!internal && !external) return;
+    // Don't act if the cursor is over a window — user probably didn't
+    // intend a desktop drop.
+    if (isOverChrome(ev)) return;
+    if (internal) {
+      const srcPaths = readDragPaths(ev.dataTransfer)
+        .filter((p) => p.slice(0, p.lastIndexOf('/')) !== '/Home/Desktop');
+      // Nothing to move (all sources already on desktop) → reposition path runs.
+      if (!srcPaths.length) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const { x: baseX, y: baseY } = dropPosBase(ev);
+      // Stack multi-drops vertically from the cursor so they don't pile
+      // onto a single cell. Single-path drops land exactly at the cursor.
+      (async () => {
+        for (let i = 0; i < srcPaths.length; i++) {
+          const srcPath = srcPaths[i];
+          const name = srcPath.slice(srcPath.lastIndexOf('/') + 1);
+          const dst = '/Home/Desktop/' + name;
+          const moved = await dropOnFolder(srcPath, '/Home/Desktop');
+          if (moved) {
+            try { await vfsPatch(dst, { x: baseX, y: baseY + i * GRID }); }
+            catch (err) { console.warn('[desktop] drop position patch failed:', err); }
+          }
+        }
+      })();
+      return;
+    }
+    // External OS file drop. Import as blob records under /Home/Desktop
+    // and position each at the drop spot (stacked vertically for multi).
     ev.preventDefault();
     ev.stopPropagation();
-    const GRID = 40;
-    const snapV = (v) => Math.round(v / GRID) * GRID;
-    const baseX = Math.max(0, snapV(window.innerWidth - ev.clientX - ICON_W / 2));
-    const baseY = Math.max(0, snapV(ev.clientY - ICON_H / 2));
-    // Stack multi-drops vertically from the cursor so they don't pile
-    // onto a single cell. Single-path drops land exactly at the cursor.
+    const { x: baseX, y: baseY } = dropPosBase(ev);
     (async () => {
-      for (let i = 0; i < srcPaths.length; i++) {
-        const srcPath = srcPaths[i];
-        const name = srcPath.slice(srcPath.lastIndexOf('/') + 1);
-        const dst = '/Home/Desktop/' + name;
-        const x = baseX;
-        const y = baseY + i * GRID;
-        const moved = await dropOnFolder(srcPath, '/Home/Desktop');
-        if (moved) {
-          try { await vfsPatch(dst, { x, y }); }
-          catch (err) { console.warn('[desktop] drop position patch failed:', err); }
-        }
+      const files = await extractDropFiles(ev.dataTransfer);
+      if (!files.length) return;
+      const dstPaths = await importDropFilesInto(files, '/Home/Desktop');
+      for (let i = 0; i < dstPaths.length; i++) {
+        try { await vfsPatch(dstPaths[i], { x: baseX, y: baseY + i * GRID }); }
+        catch (err) { console.warn('[desktop] external drop position patch failed:', err); }
       }
     })();
   });

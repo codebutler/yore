@@ -10,6 +10,7 @@ import { APPS, launchApp, loadAppModule } from './app-registry.js';
 import { stat as vfsStat, list as vfsList } from './vfs/index.js';
 import { openEntry } from './file-opener.js';
 import { paintGlyph, glyphForEntry } from './icon-glyph.js';
+import { parseSchemeUrl, hasScheme, dispatchUrl } from './url-schemes.js';
 
 const MAX_SUGGESTIONS = 8;
 
@@ -114,7 +115,13 @@ async function dispatch(raw) {
     return true;
   }
 
-  // 2. VFS path.
+  // 2. Registered custom scheme (e.g. buddies:xyz) → owning app's openUrl.
+  const parsed = parseSchemeUrl(value);
+  if (parsed && hasScheme(parsed.scheme)) {
+    return dispatchUrl(value);
+  }
+
+  // 3. VFS path.
   if (value.startsWith('/')) {
     let entry;
     try { entry = await vfsStat(value); }
@@ -124,7 +131,7 @@ async function dispatch(raw) {
     return true;
   }
 
-  // 3. App id or label, exact case-insensitive match.
+  // 4. App id or label, exact case-insensitive match.
   const needle = value.toLowerCase();
   for (const [id, entry] of Object.entries(APPS)) {
     if (entry.kind !== 'app') continue;
@@ -134,7 +141,7 @@ async function dispatch(raw) {
     }
   }
 
-  // 4. Fallback: treat as a bare URL token. Mirrors Browser's own URL bar.
+  // 5. Fallback: treat as a bare URL token. Mirrors Browser's own URL bar.
   const mod = await loadAppModule('browser');
   await mod.show({ url: 'https://' + value });
   return true;
@@ -331,8 +338,13 @@ export function openRunDialog() {
     const raw = input.value;
     const q = raw.trim();
     let next = [];
+    const schemeMatch = parseSchemeUrl(q);
     if (q.startsWith('/')) {
       next = await matchPath(q);
+    } else if (schemeMatch && hasScheme(schemeMatch.scheme)) {
+      // Suppress app suggestions — Enter would otherwise launch the app
+      // by name and drop the URL payload.
+      next = [];
     } else if (!/^https?:\/\//i.test(q)) {
       next = matchApps(q);
     }

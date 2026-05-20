@@ -1,4 +1,4 @@
-.player-body {
+.amp-body {
   padding: 6px;
   display: flex;
   flex-direction: column;
@@ -8,9 +8,9 @@
   box-sizing: border-box;
   overflow: hidden;
 }
-.player-body--viz { padding: 0; gap: 0; }
-.player-body--playlist { padding: 0; gap: 0; }
-.player-body--sequencer {
+.amp-body--viz { padding: 0; gap: 0; }
+.amp-body--playlist { padding: 0; gap: 0; }
+.amp-body--sequencer {
   padding: 0;
   gap: 0;
   color: rgb(var(--c-fg) / 0.85);
@@ -22,18 +22,18 @@
      col 1 = time box (top) + volume control (bottom, no border)
      col 2 = track-name box, spans both rows to fill remaining width.
    Time box is sized to its contents; track box takes the rest. */
-.player-display-grid {
+.amp-display-grid {
   display: grid;
   grid-template-columns: auto 1fr;
   grid-template-rows: auto auto;
   gap: 3px 6px;
   min-width: 0;
 }
-.player-display--time  { grid-column: 1; grid-row: 1 / span 2; }
-.player-display--track { grid-column: 2; grid-row: 1; }
-.player-display-vol    { grid-column: 2; grid-row: 2; }
+.amp-display--time  { grid-column: 1; grid-row: 1 / span 2; }
+.amp-display--track { grid-column: 2; grid-row: 1; }
+.amp-display-vol    { grid-column: 2; grid-row: 2; }
 
-.player-display {
+.amp-display {
   display: flex;
   gap: 4px;
   padding: 5px 5px;
@@ -42,7 +42,7 @@
   min-width: 0;
   box-sizing: border-box;
 }
-.player-display--time {
+.amp-display--time {
   flex-direction: column;
   align-items: flex-end;
   justify-content: center;
@@ -50,27 +50,27 @@
   padding: 5px 10px;
   min-width: 88px;
 }
-.player-display--time .player-display-meta {
+.amp-display--time .amp-display-meta {
   display: flex;
   align-items: center;
   gap: 4px;
 }
-.player-display--track { align-items: center; }
-.player-display-vol {
+.amp-display--track { align-items: center; }
+.amp-display-vol {
   display: flex;
   align-items: center;
   gap: 4px;
   min-width: 0;
 }
-.player-display-state {
+.amp-display-state {
   font-family: 'VT323', monospace;
   font-size: 12px;
   line-height: 1;
   color: rgb(var(--c-accent) / 0.9);
   opacity: 0.45;
 }
-.player-display-state.is-playing { opacity: 1; }
-.player-display-state::before {
+.amp-display-state.is-playing { opacity: 1; }
+.amp-display-state::before {
   content: '';
   display: inline-block;
   width: 1em;
@@ -80,10 +80,10 @@
   mask: var(--ps-icon, none) center/contain no-repeat;
   -webkit-mask: var(--ps-icon, none) center/contain no-repeat;
 }
-.player-display-state.is-paused  { --ps-icon: url(../../../img/icons/pixelarticons/pause.svg); }
-.player-display-state.is-stopped { --ps-icon: url(../../../img/icons/pixelarticons/stop.svg); }
-.player-display-state.is-playing { --ps-icon: url(../../../img/icons/pixelarticons/play.svg); }
-.player-display-time {
+.amp-display-state.is-paused  { --ps-icon: url(../../../img/icons/pixelarticons/pause.svg); }
+.amp-display-state.is-stopped { --ps-icon: url(../../../img/icons/pixelarticons/stop.svg); }
+.amp-display-state.is-playing { --ps-icon: url(../../../img/icons/pixelarticons/play.svg); }
+.amp-display-time {
   font-family: 'Bitcount Single Ink', 'VT323', monospace;
   font-size: 20px;
   line-height: 1;
@@ -93,13 +93,13 @@
   flex: 0 0 auto;
   cursor: pointer;
 }
-.player-display-meta {
+.amp-display-meta {
   font-family: 'VT323', monospace;
   font-size: 12px;
   color: rgb(var(--c-fg) / 0.55);
   letter-spacing: 0.05em;
 }
-.player-now-playing {
+.amp-now-playing {
   font-family: 'Bitcount Single Ink', 'VT323', monospace;
   font-size: 16px;
   line-height: 1.1;
@@ -110,26 +110,26 @@
   flex: 1 1 auto;
   min-width: 0;
 }
-.player-now-playing-text {
+.amp-now-playing-text {
   display: inline-block;
   will-change: transform;
 }
-.player-now-playing.is-overflowing {
+.amp-now-playing.is-overflowing {
   text-align: left;
 }
-.player-now-playing.is-overflowing .player-now-playing-text {
+.amp-now-playing.is-overflowing .amp-now-playing-text {
   /* Step animation: each character-width step happens instantly, then
      holds for the rest of its interval. Wraps seamlessly because the
      text is duplicated with a separator and we translate by exactly one
      copy + separator unit. */
-  animation: player-now-playing-ticker var(--scroll-duration, 12s) steps(var(--scroll-steps, 30)) infinite;
+  animation: amp-now-playing-ticker var(--scroll-duration, 12s) steps(var(--scroll-steps, 30)) infinite;
 }
-@keyframes player-now-playing-ticker {
+@keyframes amp-now-playing-ticker {
   from { transform: translateX(0); }
   to   { transform: translateX(calc(-1 * var(--scroll-distance, 0px))); }
 }
 
-.player-viz {
+.amp-viz {
   display: block;
   width: 100%;
   height: 100%;
@@ -140,16 +140,16 @@
 /* On mobile the cluster is stacked vertically with no chrome between
    panels — without a stronger backing the canvas reads as a blank gap
    when no audio is playing. */
-html.mobile cb-window[app="player"] .player-viz {
+html.mobile cb-window[app="amp"] .amp-viz {
   background: rgb(var(--c-accent) / 0.18);
 }
-html.mobile cb-window[app="player"][title="Viz"] {
+html.mobile cb-window[app="amp"][title="Viz"] {
   border-top-color: rgb(var(--c-accent) / 0.55) !important;
 }
 /* Two-pane sequencer: fixed labels on the left, horizontally-scrolling
    note canvas on the right, fixed playhead overlay on top. The
    playhead's left coord is set from JS so it tracks panel resizes. */
-.player-sequencer-labels {
+.amp-sequencer-labels {
   flex: 0 0 auto;
   width: 90px;
   overflow: hidden;
@@ -189,7 +189,7 @@ html.mobile cb-window[app="player"][title="Viz"] {
 }
 .seq-track-cat { display: none; }
 .seq-track-label.has-cat .seq-track-cat { display: inline-block; }
-.player-sequencer-scroll {
+.amp-sequencer-scroll {
   flex: 1 1 auto;
   min-width: 0;
   overflow-x: auto;
@@ -197,13 +197,13 @@ html.mobile cb-window[app="player"][title="Viz"] {
   background: rgb(var(--c-accent) / 0.03);
   scrollbar-width: none;
 }
-.player-sequencer-scroll::-webkit-scrollbar { display: none; }
-.player-sequencer-canvas {
+.amp-sequencer-scroll::-webkit-scrollbar { display: none; }
+.amp-sequencer-canvas {
   display: block;
   /* width + height are sized in JS (duration × PX_PER_SEC, tracks ×
      ROW_HEIGHT) so the canvas itself drives the scroll. */
 }
-.player-sequencer-playhead {
+.amp-sequencer-playhead {
   position: absolute;
   top: 0;
   bottom: 0;
@@ -212,10 +212,10 @@ html.mobile cb-window[app="player"][title="Viz"] {
   pointer-events: none;
   /* left is set in JS so it tracks panel-resize. */
 }
-/* #player-progress is just a slot — the SeekBar component (cb-seek)
-   stamps the track + fill at init time. Sized to fill the player row. */
-.player-progress { display: block; }
-.player-controls {
+/* #amp-progress is just a slot — the SeekBar component (cb-seek)
+   stamps the track + fill at init time. Sized to fill the Amp row. */
+.amp-progress { display: block; }
+.amp-controls {
   display: flex;
   gap: 4px;
   align-items: center;
@@ -223,10 +223,10 @@ html.mobile cb-window[app="player"][title="Viz"] {
 }
 /* Secondary control row (panel toggles + shuffle/repeat/settings).
    Visually subordinate to the transport row — slightly smaller gap. */
-.player-controls--secondary { gap: 3px; }
-.player-spacer { flex: 1 1 12px; min-width: 12px; }
+.amp-controls--secondary { gap: 3px; }
+.amp-spacer { flex: 1 1 12px; min-width: 12px; }
 
-.player-btn {
+.amp-btn {
   font-family: 'VT323', monospace;
   font-size: 15px;
   padding: 3px 8px;
@@ -237,11 +237,11 @@ html.mobile cb-window[app="player"][title="Viz"] {
   min-width: 32px;
   line-height: 1;
 }
-.player-btn:hover { background: rgb(var(--c-accent) / 0.1); }
+.amp-btn:hover { background: rgb(var(--c-accent) / 0.1); }
 /* Shuffle/repeat live on the transport row but read as toggle state, not
    momentary actions — dim when inactive, fill when on. */
-.player-btn--toggle { opacity: 0.55; }
-.player-btn--toggle.is-active {
+.amp-btn--toggle { opacity: 0.55; }
+.amp-btn--toggle.is-active {
   opacity: 1;
   background: rgb(var(--c-accent) / 0.22);
   border-color: rgb(var(--c-accent) / 0.7);
@@ -250,8 +250,8 @@ html.mobile cb-window[app="player"][title="Viz"] {
 /* Repeat-one mode: overlay a small "1" badge in the corner of the button
    so the px-repeat icon can serve all three states (off / all / one) —
    only the badge appears/disappears between modes. */
-#player-repeat { position: relative; }
-#player-repeat[data-mode="one"]::after {
+#amp-repeat { position: relative; }
+#amp-repeat[data-mode="one"]::after {
   content: '1';
   position: absolute;
   bottom: 1px;
@@ -265,35 +265,35 @@ html.mobile cb-window[app="player"][title="Viz"] {
 
 /* The compact toggle buttons (SHUF/REP/PL/VZ/SQ/mute) use the shared
    .cb-mini-btn / .cb-mini-btn--toggle classes in base.css — only the
-   .player-mute-btn.is-active style is player-specific and stays below. */
+   .amp-mute-btn.is-active style is amp-specific and stays below. */
 
 /* Volume slider is now inline with the transport row — no longer its own
    dedicated row. Mute toggle sits left of the slider, slider is sized to
    a fixed compact width so it doesn't dominate the row. */
-.player-mute-btn.is-active {
+.amp-mute-btn.is-active {
   opacity: 1;
   background: rgb(var(--c-accent) / 0.25);
   border-color: rgb(var(--c-accent) / 0.7);
   color: rgb(var(--c-fg) / 0.95);
 }
 
-/* Player cluster: subordinate panels (Viz/Playlist/Timeline) get their
+/* Amp cluster: subordinate panels (Viz/Playlist/Timeline) get their
    own close button so the user can dismiss panels individually. The
    global cb-window rule hides chrome on non-lead group members; this
    re-enables ONLY the close. Minimize/maximize stay hidden — the
    cluster minimizes as a unit. Size matches the cb-collapse on the
    small subordinate titlebar (8×8). */
-cb-window[group="player"]:not([group-lead]) cb-close {
+cb-window[group="amp"]:not([group-lead]) cb-close {
   display: block;
   width: 8px;
   height: 8px;
 }
-cb-window[group="player"]:not([group-lead]) cb-close::before,
-cb-window[group="player"]:not([group-lead]) cb-close::after {
+cb-window[group="amp"]:not([group-lead]) cb-close::before,
+cb-window[group="amp"]:not([group-lead]) cb-close::after {
   width: 8px;
 }
 
-.player-slider {
+.amp-slider {
   flex: 1 1 auto;
   margin: 0;
   -webkit-appearance: none;
@@ -303,7 +303,7 @@ cb-window[group="player"]:not([group-lead]) cb-close::after {
   border: 1px solid rgb(var(--c-accent) / 0.4);
   cursor: pointer;
 }
-.player-slider::-webkit-slider-thumb {
+.amp-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
   width: 10px;
@@ -312,7 +312,7 @@ cb-window[group="player"]:not([group-lead]) cb-close::after {
   border: 1px solid rgb(var(--c-fg) / 0.4);
   cursor: pointer;
 }
-.player-slider::-moz-range-thumb {
+.amp-slider::-moz-range-thumb {
   width: 10px;
   height: 14px;
   background: rgb(var(--c-accent) / 0.85);
@@ -321,14 +321,14 @@ cb-window[group="player"]:not([group-lead]) cb-close::after {
   border-radius: 0;
 }
 /* Compact volume slider: fixed width that wins over the base
-   `.player-slider { flex: 1 1 auto }` above. Lives below the base rule
+   `.amp-slider { flex: 1 1 auto }` above. Lives below the base rule
    so the order-based specificity tie resolves in its favour. */
-.player-slider--compact { flex: 0 1 100px; min-width: 80px; }
-.player-viz-toggle {
+.amp-slider--compact { flex: 0 1 100px; min-width: 80px; }
+.amp-viz-toggle {
   margin-left: auto;
   font-size: 12px;
 }
-.player-playlist {
+.amp-playlist {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -340,7 +340,7 @@ cb-window[group="player"]:not([group-lead]) cb-close::after {
   height: 100%;
   min-height: 0;
 }
-.player-playlist-item {
+.amp-playlist-item {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -349,9 +349,9 @@ cb-window[group="player"]:not([group-lead]) cb-close::after {
   color: rgb(var(--c-fg) / 0.75);
   border-bottom: 1px dashed rgb(var(--c-accent) / 0.15);
 }
-.player-playlist-item:last-child { border-bottom: none; }
-.player-playlist-item:hover { background: rgb(var(--c-accent) / 0.08); }
-.player-playlist-item.is-current {
+.amp-playlist-item:last-child { border-bottom: none; }
+.amp-playlist-item:hover { background: rgb(var(--c-accent) / 0.08); }
+.amp-playlist-item.is-current {
   background: rgb(var(--c-accent) / 0.18);
   color: rgb(var(--c-fg) / 1);
 }
@@ -359,31 +359,31 @@ cb-window[group="player"]:not([group-lead]) cb-close::after {
    pointer-events:none keeps the row itself out of elementFromPoint hits
    during the drag (a hit on the dragged row would always come back as
    "same row," blocking swaps). */
-.player-playlist-item.is-dragging {
+.amp-playlist-item.is-dragging {
   pointer-events: none;
   background: rgb(var(--c-accent) / 0.28);
   outline: 1px solid rgb(var(--c-accent) / 0.7);
   outline-offset: -1px;
 }
-.player-playlist-num {
+.amp-playlist-num {
   color: rgb(var(--c-fg) / 0.45);
   min-width: 22px;
   text-align: right;
 }
-.player-playlist-title {
+.amp-playlist-title {
   flex: 1 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.player-playlist-status {
+.amp-playlist-status {
   flex: 0 0 auto;
   min-width: 12px;
   text-align: right;
   color: rgb(var(--c-fg) / 0.55);
   font-size: 12px;
 }
-.player-playlist-item.is-loading .player-playlist-status::before {
+.amp-playlist-item.is-loading .amp-playlist-status::before {
   content: '';
   display: inline-block;
   width: 1em;
@@ -392,30 +392,30 @@ cb-window[group="player"]:not([group-lead]) cb-close::after {
   background-color: currentColor;
   mask: url(../../../img/icons/pixelarticons/more-horizontal.svg) center/contain no-repeat;
   -webkit-mask: url(../../../img/icons/pixelarticons/more-horizontal.svg) center/contain no-repeat;
-  animation: player-loading-pulse 0.9s ease-in-out infinite;
+  animation: amp-loading-pulse 0.9s ease-in-out infinite;
 }
-@keyframes player-loading-pulse {
+@keyframes amp-loading-pulse {
   0%, 100% { opacity: 0.25; }
   50%      { opacity: 1; }
 }
 @media (prefers-color-scheme: dark) {
-  .player-display {
+  .amp-display {
     border-color: rgb(120 180 255 / 0.4);
     background: rgb(100 170 255 / 0.06);
   }
-  .player-display-time {
+  .amp-display-time {
     color: rgb(160 215 255 / 1);
     text-shadow: 0 0 8px rgb(120 180 255 / 0.55);
   }
-  .player-display-meta { color: rgb(180 215 255 / 0.6); }
-  .player-now-playing { color: rgb(200 225 255 / 0.95); }
-  .player-viz {
+  .amp-display-meta { color: rgb(180 215 255 / 0.6); }
+  .amp-now-playing { color: rgb(200 225 255 / 0.95); }
+  .amp-viz {
     border-color: rgb(120 180 255 / 0.4);
     background: rgb(100 170 255 / 0.03);
   }
-  .player-btn {
+  .amp-btn {
     color: rgb(200 225 255 / 0.95);
     border-color: rgb(120 180 255 / 0.4);
   }
-  .player-btn:hover { background: rgb(100 170 255 / 0.1); }
+  .amp-btn:hover { background: rgb(100 170 255 / 0.1); }
 }

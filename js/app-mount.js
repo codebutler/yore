@@ -59,6 +59,7 @@
 
 import './components/cb-window.js';
 import './components/cb-toolbar.js';
+import './components/cb-select.js';
 import { CELL } from './state.js';
 import { isMobile } from './mobile.js';
 import { maximizeWindow } from './window-actions.js';
@@ -180,4 +181,18 @@ export async function mountApp(manifest) {
     maximizeWindow(win);
   }
   return win;
+}
+
+// Set (or clear) a custom raster icon for a window. Used by apps whose
+// individual windows need per-window glyphs that aren't the app's
+// launcher icon — Buddies IM windows use the buddy's identicon so each
+// task button carries the buddy's avatar.
+//
+// Task-buttons (and any future window-list renderer) read this via a
+// MutationObserver on the `data-icon-img` attribute, so the taskbar
+// refreshes on every change. Pass null/undefined to clear.
+export function setWindowIcon(win, imageUrl) {
+  if (!win) return;
+  if (imageUrl) win.dataset.iconImg = imageUrl;
+  else delete win.dataset.iconImg;
 }

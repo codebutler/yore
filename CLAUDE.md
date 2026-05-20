@@ -1,4 +1,4 @@
-# grid
+# pc
 
 Desktop-metaphor SPA. Vanilla ES modules served as static files — no build, no test framework. Verification is visual via Playwright.
 
@@ -14,27 +14,51 @@ Desktop-metaphor SPA. Vanilla ES modules served as static files — no build, no
 ## App model
 - **Three runtime kinds**: *windowed apps* (Start menu + dock), *wallpapers* (mutually exclusive, behind windows, registered via `registerLayer` in `canvas-grid.js` at z-index 0), *screensavers* (passive, non-interactive, distinct from wallpapers).
 - **Registration is lazy** — `app-registry.js` entries are `() => import(...)` thunks; code fetches on first launch. Don't eagerly import app modules.
-- **Never put app code in `index.html`.** Apps live in `js/apps/<name>/`, templates in `templates/<name>.html` (fetched at runtime). Dock/menu/taskbar UI iterates the registry — never hard-code app lists.
+- **Never put app code in `index.html`.** Apps live in `js/apps/<name>/`, with `template.html` (fetched at runtime via `loadTemplate`) and `style.css` (loaded via `importCss`) co-located. Dock/menu/taskbar UI iterates the registry — never hard-code app lists.
 - Every app is a cb-window mounted via `mountApp()` in `js/app-mount.js` and registered in `js/app-registry.js`.
-- App lives under `js/apps/<name>/`, template in `templates/<name>.html`, styles in `css/cb-<name>.css`.
+- App lives under `js/apps/<name>/` with its own `index.js`, `template.html`, and `style.css`. System chrome CSS (cb-window, cb-menu, cb-dialog, etc.) lives in `css/`.
 - Windows are identified by their `title` attribute (unique per app). Multi-window apps share a `group` attribute (e.g. Amp cluster: `group="amp"`).
 - **Apps are *running* or not.** Tray icons, services, and audio are owned by the running app — not by the system. When the last window of an app closes, `maybeQuit(id)` drops the record unless something is still tracked (tray icon, service). Audio/timers must stop on `quit()`, not on `hide()`.
 - Standard module surface is documented at the top of `app-registry.js` — `show/hide/isVisible` (windowed) or `start/stop/isActive` (visual), plus optional `mount`, `openFile`, `quit`.
 
 ## UI primitives — never use browser-native
-- Dialogs: `alertDialog`, `confirmDialog`, `customDialog` from `js/dialog.js`. Never `window.alert/confirm/prompt`.
-- Tooltips: `installTooltipManager()` from `js/tooltip.js` (delegated by `data-tooltip` attr). Never the native `title=""` attribute.
-- Context menus: `openMenu({x,y,items})` from `js/menu.js`. Never the browser default.
-- File pickers: `js/file-picker.js`. Run dialog: `js/run-dialog.js`.
+When a custom helper exists, use it. Browser-native chrome breaks the desktop illusion.
+
+### Helpers (use these instead of browser primitives)
+- Dialogs: `alertDialog`/`confirmDialog`/`customDialog` from `js/dialog.js`. Never `window.alert/confirm/prompt`.
+- Tooltips: `installTooltipManager()` (`data-tooltip` attr) from `js/tooltip.js`. Never native `title=""`.
+- Menus: `openMenu({x,y,items})` from `js/menu.js` (`openContextMenu(x,y,items)` is a shim). Never the browser context menu default.
+- File pickers: `pickPath()` from `js/file-picker.js`. Run dialog: `js/run-dialog.js`.
+- Icons: `paintGlyph(container, spec)` from `js/icon-glyph.js`; classes in `css/icons.css`. Never emoji.
+- Tray: `add`/`update`/`remove` from `js/taskbar/tray.js`.
+- Progress bars: native `<progress>` (styled globally in `css/base.css`) is fine.
+
+### Custom elements (use the helper, not the tag directly)
+- Windows: `cb-window`/`cb-titlebar`/`cb-body`/`cb-statusbar`/`cb-resize` — always mount via `mountApp({...})` from `js/app-mount.js`, never construct `<cb-window>` directly.
+- Toolbars + menus: `cb-toolbar`/`cb-tool-button`/`cb-menu-button`/`cb-menu-item`/`cb-menu-separator` (`js/components/cb-toolbar.js`).
+- Taskbar: `cb-taskbar`/`cb-tray`/`cb-tray-icon`/`cb-task-button`/`cb-start-button`/`cb-show-desktop`/`cb-quick-launch-icon`/`cb-clock` (`js/components/cb-taskbar.js`).
+- Desktop: `cb-desktop`/`cb-desktop-icon` (`js/components/cb-desktop.js`).
+- Start menu: `cb-start-menu` (`js/components/cb-start-menu.js`; populated by `js/taskbar/start-menu.js`).
+- Seek bar: `createSeekBar(...)` from `js/components/seek-bar.js`.
+
+### Known gaps — no custom helper yet
+When you hit one, build the helper rather than papering over with native:
+- `<select>` — used in write/swap/buddies. Build `cb-select` (button + `openMenu`).
+- `<input type="checkbox">`, `<input type="radio">`, `<input type="color">`, `<input type="range">`, `<input type="date">`, `<details>` — tolerable today; flag when you hit a styling/UX need.
+
+### Cross-module DOM rule
+Apps must not `document.querySelector` into system-owned DOM (`cb-tray-icon`, `cb-task-button`, other apps' `cb-window`s, `cb-dock`, `cb-desktop-icon`). The owning module exposes a query/mutation helper — if it doesn't, add one there rather than reading the DOM from app code. The taskbar's selector shape is not API.
 
 ## Icons
-- Primary set: `img/icons/pixelarticons/` (retro pixel style — matches the OS aesthetic).
-- Secondary: `img/icons/hackernoon/`, `img/icons/noun-project/` (kept in separate folders so attribution stays clean).
+- Primary set: `img/icons/pixelarticons/` (retro pixel style — matches the OS aesthetic; Pixelarticons v2.1.0). `img/icons/pixelarticons/v1/` holds four upstream icons (pause/prev/next/volume-x) backported from v1.8.2 — same author, dropped from v2.
+- Secondary: `img/icons/hackernoon/`, `img/icons/noun-project/`, `img/icons/dotto/` (kept in separate folders so attribution stays clean — `noun-project/` requires per-icon attribution in `README.md`; `dotto/` is CC BY-SA 4.0 and viral, so anything that uses it must keep the attribution + license intact).
+- `img/icons/pc/` is for sprites we draw ourselves (favicons, app sprites, gaps in upstream). **New custom icons go here, never inside a vendored set folder.**
 - **Never use emoji characters in UI** — always SVG. New tray/menu/dialog glyphs come from the icon set, not unicode.
-- Registry entries set `icon: 'px-foo'` (pixelarticon class hint, see `app-registry.js` header comment).
+- Registry entries set `icon: 'px-foo'` (px-class hint, see `app-registry.js` header comment). All px- classes are defined once in `css/icons.css`.
 
 ## VFS
-- Mount table in `js/vfs/index.js`. Only `/User` (and one-segment-deep files inside a peer's shared folder under `/Network/<peer>/<shared>/…`, default share is `/Shared`) is writable — every other path throws EROFS on mutation. Write user data under `/User/...`, not into system mounts.
+- Mount table in `js/vfs/index.js`. Only `/Home` (and one-segment-deep files inside a peer's shared folder under `/Network/<peer>/<shared>/…`, default share is `/Shared`) is writable — every other path throws EROFS on mutation. Write user data under `/Home/...`, not into system mounts.
+- **Storage abstraction**: apps don't reach into record fields directly. To read a record's bytes, call `vfs.readBlob(path)` (returns a `Blob` whatever the backing — static `file:`, IDB `blob:`, or inline `body:`). For a URL usable as `<img/audio/video>` `src=`, call `vfs.readURL(path)` — the VFS owns the object-URL lifecycle (timed revoke). The full list of writable record types — `folder`, `alias`, `note`, `image`, `music`, `movie`, `file` — and how each one stores its bytes is documented at the top of `js/vfs/user-fs.js`.
 
 ## CSS conventions
 - **Use the shared theme tokens (`css/tokens.css`) for colors — never hand-roll an app palette or a per-app `@media (prefers-color-scheme: dark)` override block.** Pull from `--bg-window`, `--bg-button`, `--bg-input`, `rgb(var(--c-fg) / α)`, `rgb(var(--c-accent) / α)`. Dark mode flips automatically through the tokens; an app-local dark override is always wrong (and usually drifts into a different visual language). See `js/apps/sheet/style.css` for the canonical pattern. The only legitimate hardcoded-color exception is a print stylesheet (`@media print`) which always uses black-on-white.

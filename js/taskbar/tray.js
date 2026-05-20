@@ -4,6 +4,15 @@
 //   tray.add({ id, label, icon, onClick, onContextMenu, attention, playing })
 //   tray.update(id, { label?, icon?, attention?, playing? })
 //   tray.remove(id)
+//   tray.has(id) — query whether an icon is currently registered
+//   tray.setStyleVars(id, { '--foo': '1.0', … }) — push CSS custom
+//                 properties to the icon element (for realtime visual
+//                 effects like Amp's EQ bars)
+//
+// `add` is idempotent — calling it on an existing id overwrites the spec
+// and re-renders without duplicating the icon. Callers that just need
+// "register if absent" should call add() directly; reach for has() only
+// when the registration decision depends on prior state.
 //
 //   id            unique key
 //   label         tooltip + aria-label
@@ -105,6 +114,26 @@ export function add(spec) {
   if (!spec || !spec.id) throw new Error('tray.add: id required');
   icons.set(spec.id, { ...spec });
   render(spec.id);
+}
+
+export function has(id) {
+  return icons.has(id);
+}
+
+// Set CSS custom properties on a tray icon's DOM element. Used by apps
+// that drive realtime visual effects on their tray icon (Amp's EQ bars
+// read `--eq-1`/`--eq-2`/`--eq-3` from CSS, fed from FFT analyser
+// readings each frame). Pass an object of `{ '--prop-name': value }`.
+// No-ops when the icon isn't registered or hasn't rendered yet, so
+// callers can fire-and-forget on every animation tick.
+export function setStyleVars(id, vars) {
+  const tray = trayEl();
+  if (!tray) return;
+  const el = /** @type {HTMLElement | null} */ (tray.querySelector(`cb-tray-icon[data-id="${id}"]`));
+  if (!el) return;
+  for (const prop in vars) {
+    el.style.setProperty(prop, vars[prop]);
+  }
 }
 
 export function update(id, patch) {

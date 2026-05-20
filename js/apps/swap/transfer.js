@@ -191,9 +191,8 @@ async function streamUpload(reqId, peerId, path, offset, length, expectedHash) {
     const slice = range.subarray(sliceStart, Math.min(sliceStart + CHUNK_SIZE, range.byteLength));
     const done = (seq === total - 1);
     try {
-      net.send.xfChunk({
+      net.send.xfChunk(slice, {
         v: PROTOCOL_VERSION, reqId, seq, total, done,
-        bytes: slice,
       }, peerId);
     } catch (e) {
       up.status = 'failed';
@@ -259,14 +258,19 @@ function armTimer(dl) {
   dl.timer = setTimeout(() => failDownload(dl.reqId, 'ETIMEDOUT'), XF_CHUNK_TIMEOUT_MS);
 }
 
-export function handleIncomingChunk(payload) {
-  const dl = downloads.get(payload?.reqId);
+// Trystero delivers (payload, peerId, meta) where payload is the binary
+// chunk bytes and meta carries the JSON framing. Older callers passed
+// a single object — accept both for backward compat with any in-flight
+// senders mid-upgrade.
+export function handleIncomingChunk(payload, _peerId, meta) {
+  const framing = meta ?? payload ?? {};
+  const dl = downloads.get(framing.reqId);
   if (!dl || dl.status !== 'transferring') return;
-  const seq   = payload.seq | 0;
-  const total = payload.total | 0;
-  const data  = payload.bytes instanceof Uint8Array
-    ? payload.bytes
-    : (payload.bytes instanceof ArrayBuffer ? new Uint8Array(payload.bytes) : null);
+  const seq   = framing.seq   | 0;
+  const total = framing.total | 0;
+  const data  = payload instanceof Uint8Array
+    ? payload
+    : (payload instanceof ArrayBuffer ? new Uint8Array(payload) : null);
   if (!data) return;
 
   dl.total = total;
@@ -282,11 +286,11 @@ export function handleIncomingChunk(payload) {
 
   // Persist a snapshot every 8 chunks (or on done) so a crash mid-stream
   // still leaves a resumable record.
-  if (payload.done || (dl.received & 7) === 0) {
+  if (framing.done || (dl.received & 7) === 0) {
     void persistPartial(dl);
   }
 
-  if (payload.done && dl.received >= dl.total) {
+  if (framing.done && dl.received >= dl.total) {
     finishDownload(dl).catch((e) => {
       console.warn('[swap/transfer] finish failed', e);
       dl.status = 'failed';

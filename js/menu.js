@@ -106,6 +106,9 @@ function buildRow(it, ctrl) {
   const labelEl = document.createElement('span');
   labelEl.className = 'cb-context-menu-label';
   labelEl.textContent = it.label;
+  // Optional inline CSS for the label, e.g. cb-select's font-family
+  // picker uses this so each option previews in its own typeface.
+  if (it.labelStyle) labelEl.setAttribute('style', it.labelStyle);
   el.appendChild(labelEl);
   if (hasSub) {
     const arrow = document.createElement('span');

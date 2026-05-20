@@ -75,13 +75,6 @@
     padding: 3px 6px;
     font: inherit;
   }
-  .swap-kind, .swap-wish-kind {
-    background: var(--bg-input);
-    color: rgb(var(--c-fg));
-    border: 1px solid rgb(var(--c-fg) / 0.4);
-    padding: 2px 4px;
-    font: inherit;
-  }
   .swap-go, .swap-cancel, .swap-get, .swap-add-root, .swap-lib-rescan,
   .swap-wish-add, .swap-lobby-send, .swap-xf-clear {
     appearance: none;

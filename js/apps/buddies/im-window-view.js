@@ -2,7 +2,7 @@
 // Renders incoming/outgoing messages with receipt state, smiley-replaced
 // inline text, typing indicator, and per-message formatting toolbar.
 
-import { mountApp } from '../../app-mount.js';
+import { mountApp, setWindowIcon } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup, requestAttention, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
 import { isMobile } from '../../mobile.js';
 import { loadTemplate } from '../../template-loader.js';
@@ -375,15 +375,15 @@ export async function openFor(pubkey, { focusInput = true, bringToFront = true }
   };
   windows.set(pubkey, state);
   elements.avatar.title = screenName;
-  // The identicon doubles as the window/taskbar icon. Both the body avatar
-  // and the title-bar/task-button icon read the same data URL — the latter
-  // via win.dataset.iconImg, which task-buttons.js picks up.
+  // The identicon doubles as the window/taskbar icon. The body avatar
+  // gets the 44px URL; the title-bar/task-button icon goes through
+  // setWindowIcon() so task-buttons.js picks it up.
   identiconSvg(pubkey, 44).then(svg => {
     const url = 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
     elements.avatarImg.src = url;
   });
   identiconSvg(pubkey, 16).then(svg => {
-    win.dataset.iconImg = 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+    setWindowIcon(win, 'data:image/svg+xml;utf8,' + encodeURIComponent(svg));
   });
   attachHandlers(state);
   refreshBuddyButton(state);

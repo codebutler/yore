@@ -559,11 +559,13 @@ export async function initDesktop() {
     ev.preventDefault();
     ev.dataTransfer.dropEffect = internal ? 'move' : 'copy';
   });
-  const GRID = 40;
-  const snapV = (v) => Math.round(v / GRID) * GRID;
+  // Multi-drop stacks vertically from the cursor; single drops land
+  // exactly under the cursor (no grid snap — the dropped position is
+  // honored verbatim, same as the user sees while dragging).
+  const STACK_STEP = 40;
   const dropPosBase = (ev) => ({
-    x: Math.max(0, snapV(window.innerWidth - ev.clientX - ICON_W / 2)),
-    y: Math.max(0, snapV(ev.clientY - ICON_H / 2)),
+    x: Math.max(0, window.innerWidth - ev.clientX - ICON_W / 2),
+    y: Math.max(0, ev.clientY - ICON_H / 2),
   });
   const isOverChrome = (ev) => {
     const target = /** @type {HTMLElement} */ (ev.target);
@@ -594,7 +596,7 @@ export async function initDesktop() {
           const dst = '/Home/Desktop/' + name;
           const moved = await dropOnFolder(srcPath, '/Home/Desktop');
           if (moved) {
-            try { await vfsPatch(dst, { x: baseX, y: baseY + i * GRID }); }
+            try { await vfsPatch(dst, { x: baseX, y: baseY + i * STACK_STEP }); }
             catch (err) { console.warn('[desktop] drop position patch failed:', err); }
           }
         }
@@ -611,7 +613,7 @@ export async function initDesktop() {
       if (!files.length) return;
       const dstPaths = await importDropFilesInto(files, '/Home/Desktop');
       for (let i = 0; i < dstPaths.length; i++) {
-        try { await vfsPatch(dstPaths[i], { x: baseX, y: baseY + i * GRID }); }
+        try { await vfsPatch(dstPaths[i], { x: baseX, y: baseY + i * STACK_STEP }); }
         catch (err) { console.warn('[desktop] external drop position patch failed:', err); }
       }
     })();

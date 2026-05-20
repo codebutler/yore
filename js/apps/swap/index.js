@@ -15,10 +15,14 @@ document.adoptedStyleSheets.push(styles);
 
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { mountApp } from '../../app-mount.js';
+import { isMobile } from '../../mobile.js';
 import { loadTemplate } from '../../template-loader.js';
 import { pickPath } from '../../file-picker.js';
 import { alertDialog, confirmDialog } from '../../dialog.js';
 import { openMenu } from '../../menu.js';
+import { add as addTray, remove as removeTray } from '../../taskbar/tray.js';
+import { launchApp, quitApp } from '../../app-registry.js';
+import { openContextMenu } from '../../context-menu.js';
 
 import * as settings from './settings.js';
 import * as library from './library.js';
@@ -53,6 +57,19 @@ function swapWin() {
   return document.querySelector('cb-window[app="swap"]');
 }
 
+function ensureTrayIcon() {
+  // tray.add is idempotent — overwrites + re-renders without dupes.
+  addTray({
+    id: 'swap',
+    label: 'Swap',
+    icon: 'px-lime',
+    onClick: () => launchApp('swap'),
+    onContextMenu: (e) => openContextMenu(e.clientX, e.clientY, [
+      { label: 'Quit', action: () => quitApp('swap') },
+    ]),
+  });
+}
+
 // ── Standard surface ───────────────────────────────────────────────
 
 export function isVisible() {
@@ -67,6 +84,7 @@ function ensureMounted() {
 
 export async function show() {
   await ensureMounted();
+  ensureTrayIcon();
   showWindowGroup(swapWin());
   if (!libraryReady) bootstrapLibrary();
   if (!netReady) bootstrap();
@@ -93,6 +111,7 @@ export function quit() {
   if (w) w.remove();
   win = null;
   mountPromise = null;
+  removeTray('swap');
 }
 
 function bootstrapLibrary() {
@@ -153,6 +172,10 @@ export async function mount() {
     minHeight: 380,
     body: () => loadTemplate('js/apps/swap/template.html', 'tpl-swap-main'),
   });
+  if (!isMobile()) {
+    win.style.width = '760px';
+    win.style.height = '520px';
+  }
   initTabs(win);
   initSearch(win);
   initHotList(win);

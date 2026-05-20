@@ -545,6 +545,121 @@ export async function move(srcPath, dstPath) {
   return entry;
 }
 
+// ── Storage-agnostic content read ────────────────────────────────────
+// Records back their bytes in different ways depending on history and
+// kind: static-asset (`file:` field, fetched from the dev server),
+// IDB-blob (`blob:` field, set by OS drag-import), or inline (`body:`
+// field — text for notes, base64 data URL for paint images).
+//
+// readBlob() / readURL() let callers stay storage-agnostic — Amp doesn't
+// care whether a song came from /music/foo.mid or got dropped in as an
+// mp3. The dispatch is centralized here so apps never reach into
+// record fields directly.
+
+function bodyToBlob(record) {
+  const body = record.body || '';
+  if (typeof body !== 'string') return new Blob([]);
+  if (body.startsWith('data:')) {
+    // Parse "data:<mime>[;base64],<payload>" — base64 path covers
+    // images (Paint stores PNG as data URL); plain payload covers
+    // anything else we choose to inline later.
+    const comma = body.indexOf(',');
+    if (comma < 0) return new Blob([]);
+    const header = body.slice(5, comma);
+    const payload = body.slice(comma + 1);
+    const semi = header.lastIndexOf(';');
+    const isB64 = semi >= 0 && header.slice(semi + 1) === 'base64';
+    const mime = (isB64 ? header.slice(0, semi) : header) || 'application/octet-stream';
+    if (isB64) {
+      const bin = atob(payload);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new Blob([bytes], { type: mime });
+    }
+    return new Blob([decodeURIComponent(payload)], { type: mime });
+  }
+  // Plain-text body (notes) — pick the record's mime if it carries one,
+  // otherwise default to text/plain.
+  return new Blob([body], { type: record.mime || 'text/plain' });
+}
+
+// Try to read fresh bytes from a FileSystemFileHandle (Chromium drag-
+// import path). Returns null on any failure so callers fall back to
+// the IDB Blob snapshot.
+async function tryHandleRead(handle) {
+  if (!handle || typeof handle.queryPermission !== 'function') return null;
+  try {
+    let state = await handle.queryPermission({ mode: 'read' });
+    if (state === 'prompt' && typeof handle.requestPermission === 'function') {
+      state = await handle.requestPermission({ mode: 'read' });
+    }
+    if (state !== 'granted') return null;
+    return await handle.getFile();
+  } catch (err) {
+    console.warn('[vfs] live handle read failed, using snapshot:', err);
+    return null;
+  }
+}
+
+// Return the bytes of `path` as a Blob, regardless of how the record
+// stores them. Throws ENOENT if the path doesn't resolve.
+export async function readBlob(path) {
+  const rec = await read(path);
+  if (rec.handle) {
+    const live = await tryHandleRead(rec.handle);
+    if (live) return live;
+  }
+  if (rec.blob instanceof Blob) return rec.blob;
+  if (rec.file) {
+    const res = await fetch(rec.file);
+    if (!res.ok) throw new Error('fetch ' + rec.file + ' → HTTP ' + res.status);
+    return res.blob();
+  }
+  return bodyToBlob(rec);
+}
+
+// Cache of live object URLs we've minted for blob-backed records, so
+// repeated readURL(path) calls reuse the same URL until it's revoked.
+// Keyed by record id (which survives renames). The TTL keeps memory
+// from drifting upward when callers forget to revoke — 5 minutes is
+// long enough for a song to play through and short enough that no
+// reasonable workflow holds an URL longer.
+const URL_TTL_MS = 5 * 60 * 1000;
+const liveUrls = new Map(); // id → { url, timer }
+
+function scheduleRevoke(id) {
+  const entry = liveUrls.get(id);
+  if (!entry) return;
+  if (entry.timer) clearTimeout(entry.timer);
+  entry.timer = setTimeout(() => {
+    URL.revokeObjectURL(entry.url);
+    liveUrls.delete(id);
+  }, URL_TTL_MS);
+}
+
+// Return a URL usable as src= for a media element / iframe / img.
+// File-backed records return their static path verbatim (cheap, no
+// memory cost); blob- and body-backed records return a managed
+// object URL whose lifetime is bounded by URL_TTL_MS. Callers
+// don't need to revoke — re-call readURL() to keep the URL alive.
+export async function readURL(path) {
+  const rec = await read(path);
+  if (rec.file) return rec.file;
+  // Inline data URLs (Paint) are themselves a valid src — return as-is.
+  if (typeof rec.body === 'string' && rec.body.startsWith('data:')) return rec.body;
+  const id = rec.id || path;
+  const cached = liveUrls.get(id);
+  if (cached) {
+    scheduleRevoke(id);
+    return cached.url;
+  }
+  const blob = rec.blob instanceof Blob ? rec.blob : bodyToBlob(rec);
+  const url = URL.createObjectURL(blob);
+  liveUrls.set(id, { url, timer: null });
+  scheduleRevoke(id);
+  return url;
+}
+
 export async function remove(path) {
   path = normalize(path);
   const backend = writableBackend('remove', path);

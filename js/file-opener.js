@@ -13,7 +13,7 @@
 //   3. wallpaper    → setWallpaper(entry.appId)
 //   4. saver        → activateSaver(entry.appId) — full takeover
 //   5. shortcut     → URL → new tab; VFS path → stat + recurse
-//   6. blob         → open via object URL (browser picks inline or DL)
+//   6. file         → open via object URL (browser picks inline or DL)
 //   7. creator      → APPS[entry.creator].openFile()  (overrides type)
 //   8. opens lookup → first app whose `opens` includes entry.type
 //   9. else         → console warn (no handler)
@@ -114,19 +114,18 @@ export async function openEntry(entry) {
     return;
   }
 
-  // 6. Blobs (files dragged in from the OS). No app handles them
-  // structurally — hand the freshest bytes to the browser and let it
-  // decide between inline preview and Save As.
-  if (entry.type === 'blob') {
-    const { readBlobEntry } = await import('./external-drop.js');
-    const data = await readBlobEntry(entry).catch((err) => {
+  // 6. Generic file (catch-all for OS-dragged PDFs / archives /
+  // unknown). No app handles them structurally — go through vfs.readURL
+  // and hand the browser an object URL in a new tab. Audio/video have
+  // their own types (`music`/`movie`) and route through the regular
+  // creator/opens lookup below.
+  if (entry.type === 'file') {
+    const { readURL } = await import('./vfs/index.js');
+    const url = await readURL(entry.path).catch((err) => {
       showOpenError(`Can’t open “${entryName(entry)}” — ${err?.message || 'read failed'}.`, entry);
       return null;
     });
-    if (!data) return;
-    const url = URL.createObjectURL(data);
-    // Same-tab navigation would lose the desktop. Open a new tab and
-    // let the browser pick inline vs download based on MIME.
+    if (!url) return;
     const w = window.open(url, '_blank', 'noopener');
     if (!w) {
       // Popup blocked — fall back to a synthetic download link click.
@@ -138,8 +137,6 @@ export async function openEntry(entry) {
       a.click();
       a.remove();
     }
-    // Revoke after a beat so the new tab has time to consume the URL.
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
     return;
   }
 

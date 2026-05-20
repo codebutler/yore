@@ -50,6 +50,16 @@
     font-size: 12px;
     cursor: pointer;
   }
+  /* cb-select shares the toolbar baseline but keeps its global
+     right-padding for the chevron room. */
+  .write-toolbar cb-select {
+    height: 22px;
+    background: var(--bg-button);
+    color: rgb(var(--c-fg) / 0.85);
+    font-size: 12px;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
   .write-toolbar .write-btn[data-active="true"] {
     background: rgb(var(--c-accent) / 0.22);
     border-color: rgb(var(--c-accent) / 0.7);

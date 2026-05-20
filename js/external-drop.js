@@ -1,19 +1,25 @@
-// External file drag-and-drop import. Brings files from the OS into
-// userFS as `blob`-type records.
+// External file drag-and-drop import. Brings OS-dragged files into
+// userFS as proper typed records (note / image / music / movie / file),
+// classified by magic-byte sniff so the extension is never the source
+// of truth.
 //
-// Hybrid persistence: we always keep a snapshot Blob (works in every
-// browser), and additionally store the FileSystemFileHandle when the
-// browser exposes one (Chromium today, via
-// DataTransferItem.getAsFileSystemHandle()). The handle survives an
-// IDB round-trip because handles are structured-cloneable, but reads
-// through it require a fresh permission grant in each session — that's
-// why the snapshot is the always-on fallback.
+// Storage backing varies by type — apps don't see it, they go through
+// vfs.readURL/readBlob:
+//   text   → type='note',  body: string                (editable in Notes)
+//   image  → type='image', body: data URL              (editable in Paint)
+//   audio  → type='music', blob: Blob + handle?        (played by Amp)
+//   video  → type='movie', blob: Blob + handle?        (played by Flick)
+//   other  → type='file',  blob: Blob + handle?        (object URL in new tab)
 //
-// Directories are skipped for now — only files land. (The handle for a
-// directory would be a FileSystemDirectoryHandle; recursing into one
+// FileSystemFileHandle (Chromium-only) is preserved on blob-backed
+// records so a future refresh can pick up changes to the OS file with
+// permission. The Blob snapshot is the always-on fallback.
+//
+// Directories are skipped — only files land. (DirectoryHandle recursion
 // would be a larger feature.)
 
 import { write as vfsWrite, uniqueName } from './vfs/index.js';
+import { sniffMagic } from './magic.js';
 
 // True iff a DataTransfer is carrying OS files (the "Files" type is
 // stamped by the browser for cross-origin file drags).
@@ -28,97 +34,212 @@ export function dataTransferHasFiles(dt) {
 // Returns [{ file: File, handle: FileSystemFileHandle|null }, ...].
 export async function extractDropFiles(dataTransfer) {
   if (!dataTransfer) return [];
-  const out = [];
   const items = dataTransfer.items;
+  // DataTransferItem references are only valid during the synchronous
+  // portion of the drop event handler. After the first `await`, items
+  // are detached and item.getAsFile() returns null. So pull the File
+  // and kick off the getAsFileSystemHandle() promise synchronously
+  // first, then await the handles afterwards.
   if (items && items.length) {
+    const pending = [];
     for (const item of items) {
       if (item.kind !== 'file') continue;
-      let handle = null;
-      try {
-        if (typeof item.getAsFileSystemHandle === 'function') {
-          handle = await item.getAsFileSystemHandle();
-          if (handle && handle.kind !== 'file') continue;
-        }
-      } catch { handle = null; }
       const file = item.getAsFile();
       if (!file) continue;
+      let handleP = null;
+      try {
+        if (typeof item.getAsFileSystemHandle === 'function') {
+          handleP = item.getAsFileSystemHandle();
+        }
+      } catch { handleP = null; }
+      pending.push({ file, handleP });
+    }
+    const out = [];
+    for (const { file, handleP } of pending) {
+      let handle = null;
+      if (handleP) {
+        try {
+          const h = await handleP;
+          if (h && h.kind === 'file') handle = h;
+        } catch { handle = null; }
+      }
       out.push({ file, handle });
     }
     return out;
   }
   // Fallback for legacy DataTransfer.files (no handles available here).
+  const out = [];
   if (dataTransfer.files) {
     for (const file of dataTransfer.files) out.push({ file, handle: null });
   }
   return out;
 }
 
-// Map a MIME type to one of our pixelarticon glyph classes. Falls back
-// to a generic file glyph. The result is stamped into entry.icon at
-// import time so glyphForEntry returns the right thing everywhere.
-const MIME_ICON_RULES = [
-  [/^image\//,                                'px-image'],
-  [/^audio\//,                                'px-volume-1'],
-  [/^video\//,                                'px-video'],
-  [/^application\/pdf$/,                      'px-file-text'],
-  [/^application\/(zip|x-tar|x-7z|x-rar|gzip)/, 'px-archive'],
-  [/^text\//,                                 'px-file-text'],
-  [/^application\/(json|javascript|xml|x-sh|x-yaml)/, 'px-file-text'],
-];
-function iconForMime(mime) {
-  if (mime) {
-    for (const [re, ic] of MIME_ICON_RULES) if (re.test(mime)) return ic;
-  }
-  return 'px-file-text';
+// Map a magic-sniffed kind to a pixelarticon glyph class — used as a
+// fallback for the catch-all `file` type where there's no per-type
+// curated glyph. Image/audio/video/note get their glyphs from
+// icon-glyph.js based on `type`.
+const KIND_ICONS = {
+  audio:   'px-volume-1',
+  video:   'px-video',
+  image:   'px-image',
+  doc:     'px-file-text',
+  archive: 'px-archive',
+};
+function iconForKindMime(kind, mime) {
+  if (kind && KIND_ICONS[kind]) return KIND_ICONS[kind];
+  if (mime === 'application/pdf') return 'px-file-text';
+  return 'px-file';
 }
 
-// Write the extracted files into destFolder as blob records. Returns
-// the absolute paths of the successful writes (in input order — gaps
-// for failures, so callers shouldn't index-align with `extracted`).
+// Drop the trailing extension off a filename so the entry name reads
+// the way other VFS entries do. Leading dots stay (".env" → ".env"),
+// and an extensionless name is returned unchanged.
+function stripExt(name) {
+  if (!name) return 'untitled';
+  const dot = name.lastIndexOf('.');
+  if (dot <= 0) return name;
+  return name.slice(0, dot);
+}
+
+// Read the first `n` bytes of a Blob/File as a Uint8Array — enough to
+// run sniffMagic. Returns null on read failure or empty file.
+async function readMagicBytes(file, n = 64) {
+  try {
+    const slice = file.slice(0, Math.min(n, file.size));
+    const buf = await slice.arrayBuffer();
+    return new Uint8Array(buf);
+  } catch {
+    return null;
+  }
+}
+
+function readAsDataURL(blob) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(r.error || new Error('FileReader failed'));
+    r.readAsDataURL(blob);
+  });
+}
+
+// Paint's <img>.src path can decode any of these. SVG is handled by
+// the text route (kept inline as a Note) since Paint doesn't render
+// vector content onto its canvas.
+const PAINT_MIMES = new Set([
+  'image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/bmp',
+]);
+
+function makeBlob(file, mime) {
+  // Slice clones the bytes into a detached Blob — clipping the
+  // lifetime to userFS instead of keeping the DataTransferItem alive.
+  return file.slice(0, file.size, mime);
+}
+
+// Decide what record to write for one dropped File. Magic bytes drive
+// routing; the result is a proper-type record (never `blob`).
+async function recordForFile(file) {
+  const sample = await readMagicBytes(file);
+  const sniff = sample ? sniffMagic(sample) : null;
+  // Sniff is authoritative over the browser-supplied MIME.
+  const mime = sniff?.mime || file.type || 'application/octet-stream';
+  const kind = sniff?.kind || null;
+  const baseName = file.name || 'untitled';
+  const title = stripExt(baseName);
+
+  // Text → Notes (editable).
+  if (kind === 'doc' && (mime.startsWith('text/') || mime === 'image/svg+xml')) {
+    const body = await file.text().catch(() => null);
+    if (body != null) {
+      return {
+        nameHint: title,
+        record: { type: 'note', kind, mime, creator: 'notes', body, origName: baseName },
+      };
+    }
+  }
+
+  // Raster image → Paint (editable). Data URL keeps Paint's loader path
+  // (single <img>.src ingest) unchanged.
+  if (kind === 'image' && PAINT_MIMES.has(mime)) {
+    const body = await readAsDataURL(file).catch(() => null);
+    if (typeof body === 'string' && body.startsWith('data:')) {
+      return {
+        nameHint: title,
+        record: { type: 'image', kind, mime, creator: 'paint', body, origName: baseName },
+      };
+    }
+  }
+
+  // Audio → Amp (play via <audio> after vfs.readURL).
+  if (kind === 'audio') {
+    return {
+      nameHint: title,
+      record: {
+        type: 'music', kind, mime, creator: 'amp',
+        blob: makeBlob(file, mime),
+        size: file.size,
+        title,
+        origName: baseName,
+      },
+    };
+  }
+
+  // Video → Flick (play via <video> after vfs.readURL).
+  if (kind === 'video') {
+    return {
+      nameHint: title,
+      record: {
+        type: 'movie', kind, mime, creator: 'flick',
+        blob: makeBlob(file, mime),
+        size: file.size,
+        title,
+        origName: baseName,
+      },
+    };
+  }
+
+  // Catch-all for PDF / archive / unknown. file-opener opens via
+  // object URL in a new tab so the browser can pick inline vs Save As.
+  return {
+    nameHint: title,
+    record: {
+      type: 'file', kind, mime,
+      blob: makeBlob(file, mime),
+      size: file.size,
+      origName: baseName,
+      icon: iconForKindMime(kind, mime),
+    },
+  };
+}
+
+// Write the extracted files into destFolder as the appropriate record
+// type (note / image / music / movie / file). Returns the absolute
+// paths of the successful writes (in input order — gaps for failures,
+// so callers shouldn't index-align with `extracted`).
 export async function importDropFilesInto(extracted, destFolder) {
   const paths = [];
   for (const { file, handle } of extracted) {
-    const baseName = file.name || (handle && handle.name) || 'untitled';
-    const finalName = await uniqueName(destFolder, baseName);
+    let built;
+    try {
+      built = await recordForFile(file);
+    } catch (err) {
+      console.warn('[external-drop] classify failed for', file?.name, err);
+      continue;
+    }
+    const { nameHint, record } = built;
+    const finalName = await uniqueName(destFolder, nameHint);
     const dst = destFolder === '/' ? '/' + finalName : destFolder + '/' + finalName;
-    const mime = file.type || 'application/octet-stream';
-    // Slice produces a detached Blob — clipping the lifetime to userFS
-    // rather than keeping the underlying DataTransferItem alive.
-    const blob = file.slice(0, file.size, mime);
-    const record = {
-      type: 'blob',
-      mime,
-      size: file.size,
-      blob,
-      origName: baseName,
-      icon: iconForMime(mime),
-    };
-    if (handle) record.handle = handle;
+    // Handle only helps blob-backed records; text/image converted to
+    // editable native records no longer reference the live OS file.
+    if (handle && (record.type === 'music' || record.type === 'movie' || record.type === 'file')) {
+      record.handle = handle;
+    }
     try {
       await vfsWrite(dst, record);
       paths.push(dst);
     } catch (err) {
-      console.warn('[external-drop] failed to import', baseName, err);
+      console.warn('[external-drop] failed to import', nameHint, err);
     }
   }
   return paths;
-}
-
-// Read the freshest bytes available for a blob entry. Prefers the live
-// FileSystemFileHandle (with permission), falls back to the stored
-// snapshot Blob. Returns a Blob/File either way.
-export async function readBlobEntry(entry) {
-  if (!entry || entry.type !== 'blob') throw new Error('not a blob entry');
-  if (entry.handle && typeof entry.handle.queryPermission === 'function') {
-    try {
-      let state = await entry.handle.queryPermission({ mode: 'read' });
-      if (state === 'prompt' && typeof entry.handle.requestPermission === 'function') {
-        state = await entry.handle.requestPermission({ mode: 'read' });
-      }
-      if (state === 'granted') return await entry.handle.getFile();
-    } catch (err) {
-      console.warn('[external-drop] live handle read failed, using snapshot:', err);
-    }
-  }
-  return entry.blob;
 }

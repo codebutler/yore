@@ -22,11 +22,20 @@
 // Type-specific payload:
 //   folder:  {}
 //   alias:   { target: '/Pages/about.md', x?, y? }   (x/y for /Desktop/*)
-//   doc:     { body: string }                        (Notes content)
+//   note:    { body: string }                        (Notes content)
 //   image:   { body: string }                        (data: URL — PNG bytes)
-//   blob:    { mime, size, blob: Blob,               (OS file dragged in;
-//              handle?: FileSystemFileHandle,         see js/external-drop.js)
-//              origName, icon }
+//   music:   { file: 'music/x.mid' }                 (seeded MIDI — fetched), OR
+//            { blob: Blob, mime, size, kind:'audio', (OS-dragged mp3/wav/…)
+//              title, origName, handle? }
+//   movie:   { file: 'movies/x' }                    (seeded asciimation), OR
+//            { blob: Blob, mime, size, kind:'video', (OS-dragged mp4/webm/…)
+//              title, origName, handle? }
+//   file:    { blob: Blob, mime, size, kind?,        (catch-all for OS drops
+//              origName, icon, handle? }              that don't fit a real
+//                                                     editor — PDF, .zip, etc.)
+//
+// Apps don't reach into these fields directly — vfs.readBlob() /
+// vfs.readURL() abstract over file:/ blob:/ body: backing.
 //
 // EROFS is the dispatcher's concern — userFS itself is fully read/write.
 //

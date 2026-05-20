@@ -75,7 +75,7 @@ export const APPS = {
     label: 'Swap',
     kind: 'app',
     category: 'internet',
-    icon: 'px-radio-on',
+    icon: 'px-lime',
     module: () => import('./apps/swap/index.js'),
   },
   amp: {

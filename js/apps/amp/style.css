@@ -80,8 +80,8 @@
   mask: var(--ps-icon, none) center/contain no-repeat;
   -webkit-mask: var(--ps-icon, none) center/contain no-repeat;
 }
-.amp-display-state.is-paused  { --ps-icon: url(../../../img/icons/pixelarticons/pause.svg); }
-.amp-display-state.is-stopped { --ps-icon: url(../../../img/icons/pixelarticons/stop.svg); }
+.amp-display-state.is-paused  { --ps-icon: url(../../../img/icons/pixelarticons/v1/pause.svg); }
+.amp-display-state.is-stopped { --ps-icon: url(../../../img/icons/pc/stop.svg); }
 .amp-display-state.is-playing { --ps-icon: url(../../../img/icons/pixelarticons/play.svg); }
 .amp-display-time {
   font-family: 'Bitcount Single Ink', 'VT323', monospace;

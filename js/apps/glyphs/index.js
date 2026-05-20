@@ -73,18 +73,50 @@ export function isVisible() {
 }
 
 function ensureMounted() {
+  // DOM-aware: if a previous quit() (or maybeQuit's window sweep)
+  // removed the cb-window, mountPromise points at a stale, fulfilled
+  // promise — reset it and re-init from scratch.
+  if (mountPromise && !glyphsWin()) mountPromise = null;
   if (!mountPromise) mountPromise = init();
   return mountPromise;
 }
 
 export async function show() {
   await ensureMounted();
-  showWindowGroup(glyphsWin());
+  const win = glyphsWin();
+  // If hide() cleared the grid for memory reasons, repopulate it now
+  // — the tab/search/selection state still lives in `state`, so the
+  // user sees the same view they left.
+  if (win && !win.querySelector('.glyphs-tile') && !win.querySelector('.glyphs-empty')) {
+    renderGrid(win);
+  }
+  showWindowGroup(win);
 }
 
 export function hide() {
   const w = glyphsWin();
-  if (w) hideWindowGroup(w);
+  if (!w) return;
+  // Wipe the grid so the browser can drop the cached SVG mask
+  // bitmaps for whatever the user scrolled past. show() re-renders
+  // from the manifest with lazy hydration so most tiles never refetch.
+  if (tileObserver) { tileObserver.disconnect(); tileObserver = null; }
+  const grid = w.querySelector('#glyphs-grid');
+  if (grid) while (grid.firstChild) grid.removeChild(grid.firstChild);
+  hideWindowGroup(w);
+}
+
+// Full teardown. Called by the registry's maybeQuit when the last
+// window closes and there's no tray icon to keep the app alive.
+// Resets module-level singletons so the next launch reinits cleanly.
+// (Window removal is handled by the registry sweep.)
+export function quit() {
+  if (tileObserver) { tileObserver.disconnect(); tileObserver = null; }
+  mountPromise = null;
+  manifest = null;
+  dottoMap = null;
+  dottoFileToEmoji = null;
+  nounAttribution = null;
+  state.selection = null;
 }
 
 async function init() {
@@ -161,9 +193,17 @@ function wireEvents(win) {
   });
 
   const search = /** @type {HTMLInputElement} */ (win.querySelector('#glyphs-search'));
+  // Debounce — rebuilding 2000+ tiles per keystroke is what makes
+  // typing into the filter feel like quicksand. 120ms is the typical
+  // typeahead sweet spot (slower than perception, faster than annoying).
+  let searchTimer = null;
   search.addEventListener('input', () => {
-    state.search = search.value.trim().toLowerCase();
-    renderGrid(win);
+    if (searchTimer) clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      searchTimer = null;
+      state.search = search.value.trim().toLowerCase();
+      renderGrid(win);
+    }, 120);
   });
 
   const grid = win.querySelector('#glyphs-grid');
@@ -274,11 +314,25 @@ function renderGrid(win) {
     );
     if (!stillVisible) state.selection = null;
   }
+  // (Re)build the intersection observer to lazy-load tile resources as
+  // they enter the viewport. Tiles never seen by the user never fetch.
+  resetTileObserver(grid);
   renderStatusbar(win, filtered.length, pairs.length, isAll);
 }
 
 // Tiles show only the image — no per-tile name. Selection state is
 // indicated by the `.is-selected` class; statusbar carries the details.
+//
+// Lazy resource hookup: we DO NOT set `--icon` (mask URL) or `<img src>`
+// until the tile enters the viewport. `content-visibility: auto` skips
+// off-screen layout/paint, but it does NOT skip style resolution — the
+// browser fetches and decodes every `mask: url(...)` immediately,
+// holding the bitmap in its image cache long after the tile (or the
+// whole app window) is gone. With 1700+ mono tiles in the "All" tab
+// that adds up to a heavy persistent cache footprint. Wiring the
+// resources via tileObserver means tiles that scroll past the viewport
+// only ever fetch their resource on demand, and the unscrolled ones
+// never fetch at all.
 function buildTile(set, file) {
   const tile = document.createElement('div');
   tile.className = 'glyphs-tile';
@@ -287,15 +341,17 @@ function buildTile(set, file) {
   }
   tile.dataset.setId = set.id;
   tile.dataset.file = file;
-  const url = `${ICONS_ROOT}${set.dir}/${file}`;
+  // Stash the URL on dataset; the observer reads it when the tile
+  // enters viewport.
+  tile.dataset.iconUrl = `${ICONS_ROOT}${set.dir}/${file}`;
+  tile.dataset.mono = set.mono ? '1' : '0';
 
   const glyph = document.createElement('div');
   glyph.className = 'glyphs-tile-glyph' + (set.mono ? ' mono' : '');
-  if (set.mono) {
-    glyph.style.setProperty('--icon', `url(${encodeURI(url)})`);
-  } else {
+  if (!set.mono) {
+    // Color sets render as <img>; create the element empty (no src) so
+    // it doesn't fetch until hydrated.
     const img = document.createElement('img');
-    img.src = url;
     img.alt = '';
     img.loading = 'lazy';
     glyph.appendChild(img);
@@ -303,6 +359,64 @@ function buildTile(set, file) {
   tile.appendChild(glyph);
 
   return tile;
+}
+
+// Hydrate / dehydrate a tile based on viewport visibility.
+// Hydrating sets the mask URL (mono) or `<img src>` (color). Dehydrating
+// clears them — without this, scrolling through the library
+// accumulates every icon the user has passed in the browser's image
+// cache (a pool that's separate from the JS heap and only evicted under
+// memory pressure). Bi-directional hookup keeps the working set bounded
+// to roughly "what's currently visible + a small buffer."
+function hydrateTile(tile) {
+  if (tile.dataset.hydrated === '1') return;
+  tile.dataset.hydrated = '1';
+  const url = tile.dataset.iconUrl;
+  if (!url) return;
+  const glyph = tile.firstElementChild;
+  if (!glyph) return;
+  if (tile.dataset.mono === '1') {
+    glyph.style.setProperty('--icon', `url(${encodeURI(url)})`);
+  } else {
+    const img = glyph.querySelector('img');
+    if (img) img.src = url;
+  }
+}
+
+function dehydrateTile(tile) {
+  if (tile.dataset.hydrated !== '1') return;
+  tile.dataset.hydrated = '0';
+  const glyph = tile.firstElementChild;
+  if (!glyph) return;
+  if (tile.dataset.mono === '1') {
+    // Removing the custom property drops the only reference to the SVG
+    // mask URL; the browser is then free to evict the decoded bitmap.
+    glyph.style.removeProperty('--icon');
+  } else {
+    const img = glyph.querySelector('img');
+    // Setting src to '' on an HTMLImageElement is the conventional way
+    // to detach from the resource — beats removeAttribute which has
+    // odd cross-browser side-effects on the layout box.
+    if (img) img.removeAttribute('src');
+  }
+}
+
+// One observer per grid render. rootMargin gives us a buffer above
+// and below so scroll never reveals empty tiles — the buffer
+// hydrates ahead of the user, and dehydrate happens as items pass
+// the same boundary going the other way.
+let tileObserver = null;
+function resetTileObserver(grid) {
+  if (tileObserver) { tileObserver.disconnect(); tileObserver = null; }
+  tileObserver = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (entry.isIntersecting) hydrateTile(entry.target);
+      else                      dehydrateTile(entry.target);
+    }
+  }, { root: grid, rootMargin: '200px 0px' });
+  for (const tile of grid.querySelectorAll('.glyphs-tile')) {
+    tileObserver.observe(tile);
+  }
 }
 
 function selectTile(win, tile) {

@@ -19,6 +19,7 @@ Desktop-metaphor SPA. Vanilla ES modules served as static files — no build, no
 - App lives under `js/apps/<name>/` with its own `index.js`, `template.html`, and `style.css`. System chrome CSS (cb-window, cb-menu, cb-dialog, etc.) lives in `css/`.
 - Windows are identified by their `title` attribute (unique per app). Multi-window apps share a `group` attribute (e.g. Amp cluster: `group="amp"`).
 - **Apps are *running* or not.** Tray icons, services, and audio are owned by the running app — not by the system. When the last window of an app closes, `maybeQuit(id)` drops the record unless something is still tracked (tray icon, service). Audio/timers must stop on `quit()`, not on `hide()`.
+- **`quit()` is required for apps with module-level state.** If your app caches anything at module scope across `show`/`hide` cycles (`let mountPromise`, `let win`, loaded data), export `quit()` that resets it. Reason: `maybeQuit` removes the app's cb-windows (so closing the last window actually frees the DOM + image memory), but it can't reach into module variables — without `quit()`, the next launch finds `mountPromise` already fulfilled but the window gone, and silently no-ops. Look at `js/apps/swap/index.js` `quit()` or `js/apps/glyphs/index.js` `quit()` for the canonical pattern.
 - Standard module surface is documented at the top of `app-registry.js` — `show/hide/isVisible` (windowed) or `start/stop/isActive` (visual), plus optional `mount`, `openFile`, `quit`.
 
 ## UI primitives — never use browser-native

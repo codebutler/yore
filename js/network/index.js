@@ -20,7 +20,7 @@ const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
 import { add as addTray, update as updateTray } from '../taskbar/tray.js';
-import { mountApp } from '../app-mount.js';
+import { mountWindow } from '../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../window-actions.js';
 import { loadTemplate } from '../template-loader.js';
 import { openContextMenu } from '../context-menu.js';
@@ -714,7 +714,7 @@ let userOpenedModal = false;
 
 async function ensureModal() {
   if (modalWin) return modalWin;
-  modalWin = await mountApp({
+  modalWin = await mountWindow({
     app: 'network',
     title: 'Network',
     minimized: true,
@@ -723,6 +723,7 @@ async function ensureModal() {
     noMaximize: true,
     noTaskButton: true,
     noResize: true,
+    center: true,
     body: () => loadTemplate('js/network/template.html', 'tpl-network-dialup'),
   });
   // 'network' isn't in the app registry (it's a system service), so
@@ -753,42 +754,15 @@ async function ensureModal() {
   return modalWin;
 }
 
-let hasCentered = false;
 async function showModal() {
   await ensureModal();
   updateModalForState();
   showWindowGroup(modalWin);
-  if (!hasCentered) {
-    hasCentered = true;
-    // Defer one frame so showWindowGroup's layout has settled and
-    // getBoundingClientRect returns the real dimensions. After this
-    // first center the window stays wherever the user / window
-    // manager put it — opening it again won't recenter.
-    requestAnimationFrame(centerModal);
-  }
 }
 
 function hideModal() {
   if (modalWin) hideWindowGroup(modalWin);
   userOpenedModal = false;  // re-arm; next showModal decides afresh
-}
-
-// Snap to viewport center. Run while the window is still minimized so
-// the user doesn't see a frame at the cascade position before it
-// re-centers. The window has fixed size (noResize) so its rect is
-// stable after mount; measure once and place.
-function centerModal() {
-  if (!modalWin) return;
-  const r = modalWin.getBoundingClientRect();
-  // Fall back to a reasonable size if measurement returns 0 (window
-  // still minimized + display:none). The template body is ~260px wide;
-  // height settles around 280px.
-  const w = r.width  || 260;
-  const h = r.height || 280;
-  const left = Math.max(0, Math.round((window.innerWidth  - w) / 2));
-  const top  = Math.max(0, Math.round((window.innerHeight - h) / 2));
-  modalWin.style.left = left + 'px';
-  modalWin.style.top  = top + 'px';
 }
 
 function setStatus(text) {

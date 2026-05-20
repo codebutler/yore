@@ -1,4 +1,4 @@
-// mountApp(manifest) — creates a <cb-window> from JS and inserts it into
+// mountWindow(manifest) — creates a <cb-window> from JS and inserts it into
 // the desktop. Replaces the per-app <cb-window> blocks that used to live
 // in index.html: apps now own their own markup top-to-bottom.
 //
@@ -32,6 +32,21 @@
 //   minWidth      — px floor for user resize (default 220).
 //   minHeight     — px floor for user resize (default 60). Apps with
 //                   mandatory chrome (toolbar + statusbar) bump this.
+//   width, height — initial pixel dimensions. Apps must provide one
+//                   (or both) — without an explicit width, the
+//                   absolute-positioned cb-window gets sized by
+//                   (viewport - left), which makes the window
+//                   visually shrink when dragged near the right edge.
+//                   Fallback DEFAULT_WIDTH/DEFAULT_HEIGHT kick in if
+//                   neither is set, with a warn so the author sees
+//                   they're using the default. Skipped on mobile (auto-
+//                   maximize wins) and on noResize windows (fixed-size
+//                   dialogs that shrink-to-fit their body content —
+//                   sign-on, dial-up, prefs, etc.).
+//   center        — center the window on the viewport instead of
+//                   cascading from the top-left. Measured after body
+//                   insertion so shrink-to-fit dialogs land centered
+//                   based on their actual rendered size.
 //   startClosed   — mount the window populated + hidden, with the
 //                   "closed" state set. Eager apps that need to exist
 //                   for layout but shouldn't appear in the taskbar
@@ -82,6 +97,15 @@ const CASCADE_STEP = 30;
 const CASCADE_WRAP = 8;
 const CASCADE_BASE_X = 120;
 const CASCADE_BASE_Y = 80;
+
+// Fallback dimensions for windows that don't supply width/height. Apps
+// SHOULD provide explicit sizes — a `position: absolute` cb-window with
+// no width gets sized to `viewport - left` and visibly shrinks when
+// dragged near the right edge. These defaults catch the case anyway so
+// the bug never reaches the user; a console warn surfaces it to the
+// author. Picked to roughly match a typical app footprint.
+const DEFAULT_WIDTH = 600;
+const DEFAULT_HEIGHT = 420;
 function snap(v) { return Math.round(v / CELL) * CELL; }
 function cascadePosition() {
   const i = cascadeIdx++ % CASCADE_WRAP;
@@ -91,9 +115,9 @@ function cascadePosition() {
   };
 }
 
-export async function mountApp(manifest) {
+export async function mountWindow(manifest) {
   if (!manifest.app) {
-    throw new Error('mountApp: `app` is required (drives taskbar icon, CSS @scope, and process registration)');
+    throw new Error('mountWindow: `app` is required (drives taskbar icon, CSS @scope, and process registration)');
   }
   const win = document.createElement('cb-window');
   setAttr(win, 'app', manifest.app);
@@ -111,6 +135,31 @@ export async function mountApp(manifest) {
   setAttr(win, 'utility', manifest.utility);
   setAttr(win, 'min-width',  manifest.minWidth);
   setAttr(win, 'min-height', manifest.minHeight);
+  // Initial dimensions. Manifest fields are the preferred path — when
+  // present we set inline style immediately. Without them, defer the
+  // fallback to a microtask so legacy callers that set style.width
+  // post-mount (the older `if (!win.style.width) ...` pattern) get
+  // a chance to apply their own dimensions before we step in. Microtasks
+  // flush before the next paint, so the window still has real dimensions
+  // by the time it's first rendered with opacity 1.
+  //
+  // Skipped when:
+  //   - isMobile(): the window will be auto-maximized below.
+  //   - noResize:   the window is a fixed-size dialog (sign-on, dial-up,
+  //                 prefs, etc.) that intentionally shrink-to-fits its
+  //                 body content. Forcing 600x420 on these stretches
+  //                 them past their compact card form.
+  if (manifest.width  != null) win.style.width  = manifest.width  + 'px';
+  if (manifest.height != null) win.style.height = manifest.height + 'px';
+  if (manifest.width == null && manifest.height == null && !isMobile() && !manifest.noResize) {
+    queueMicrotask(() => {
+      if (!win.style.width && !win.style.height) {
+        win.style.width  = DEFAULT_WIDTH  + 'px';
+        win.style.height = DEFAULT_HEIGHT + 'px';
+        console.warn(`[mountWindow] "${manifest.app}/${manifest.title}" has no width/height — using ${DEFAULT_WIDTH}x${DEFAULT_HEIGHT} fallback. Pass {width, height} to the manifest.`);
+      }
+    });
+  }
   if (manifest.trayId) win.dataset.trayId = manifest.trayId;
   // startClosed: mount the window populated but hidden from the taskbar
   // and as if the user had clicked X. Used by eager-mounted shells that
@@ -137,7 +186,7 @@ export async function mountApp(manifest) {
   }
 
   const host = document.getElementById('content');
-  if (!host) throw new Error('mountApp: #content not found');
+  if (!host) throw new Error('mountWindow: #content not found');
   host.appendChild(win);
 
   // Register this window with the owning process record so killApp()
@@ -153,9 +202,27 @@ export async function mountApp(manifest) {
   // fallback they all stack at the top-left corner. Apply a cascade so
   // each successive new window lands offset from the last.
   if (!win.style.left && !win.style.top) {
-    const { left, top } = cascadePosition();
-    win.style.left = left + 'px';
-    win.style.top = top + 'px';
+    if (manifest.center) {
+      // Centering needs the window's measured dimensions, which for
+      // shrink-to-fit windows (no width/height in manifest) depend on
+      // the body content already being in the DOM. Defer to a microtask
+      // so the body fragment inserted below has been laid out. Seed
+      // with a cascade position so the fade-in starts from a sensible
+      // spot if measurement somehow returns 0.
+      const seed = cascadePosition();
+      win.style.left = seed.left + 'px';
+      win.style.top = seed.top + 'px';
+      queueMicrotask(() => {
+        const w = win.offsetWidth, h = win.offsetHeight;
+        if (!w || !h) return;
+        win.style.left = snap(Math.max(0, (window.innerWidth  - w) / 2)) + 'px';
+        win.style.top  = snap(Math.max(0, (window.innerHeight - h) / 2)) + 'px';
+      });
+    } else {
+      const { left, top } = cascadePosition();
+      win.style.left = left + 'px';
+      win.style.top = top + 'px';
+    }
   }
 
   // Windows mount with .fade-in (opacity:0) and only become visible

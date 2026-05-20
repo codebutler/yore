@@ -584,12 +584,25 @@ export function quitApp(id) {
 // owning record has any footprint left. If not, drop the record (and
 // give the module one last quit() call). Triggered by the bus signal
 // window-actions emits after hideWindowGroup completes.
+//
+// Apps with module-level state (a cached `mountPromise`, a cached `win`
+// ref) MUST export a `quit()` that resets that state — otherwise the
+// next launch thinks it's already mounted but finds the DOM gone.
+// Apps that don't define `quit()` still get their cb-windows removed
+// here as a safety net, so the DOM doesn't leak; the module-state
+// staleness is on the app to fix.
 export function maybeQuit(id) {
   const rec = processes.get(id);
   if (!rec) return;
   if (rec.isAlive()) return;
   try { rec.module?.quit?.(); }
   catch (e) { console.error('[registry] quit threw:', id, e); }
+  // Sweep any cb-windows the module didn't remove itself. hideWindowGroup
+  // only marks them data-closed=1; without this they'd persist in the
+  // DOM until reload even though the app's "process" is gone.
+  for (const w of rec.windows) {
+    try { w.remove(); } catch {}
+  }
   processes.delete(id);
   notifyProcessesChanged();
 }

@@ -306,7 +306,7 @@ function ensureTrayIcon() {
   addTray({
     id: 'amp',
     label: 'Amp',
-    icon: 'px-music',
+    icon: 'px-audio-waveform',
     onClick: () => launchApp('amp'),
     onContextMenu: (e) => openContextMenu(e.clientX, e.clientY, buildTrayMenu()),
   });

@@ -1,4 +1,4 @@
-// Shared seek-bar component. Same pattern Player has used for its track
+// Shared seek-bar component. Same pattern Amp has used for its track
 // progress bar — a thin track with a pointer-driven fill, pointer-capture
 // scrubbing, and three lifecycle callbacks so the host can pause/preview/
 // commit how it likes.

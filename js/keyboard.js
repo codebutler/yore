@@ -3,7 +3,7 @@
 // return true to consume the event (preventDefault + stop further handlers).
 //
 // Why a broker:
-//   Every game, menu, and the player used to register their own keydown
+//   Every game, menu, and Amp used to register their own keydown
 //   listener on `window`, then guess at coordination ("if snake is active,
 //   don't handle space"). That doesn't scale — every new component had to
 //   know about every other component. With the broker, opening a transient

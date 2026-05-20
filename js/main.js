@@ -52,12 +52,12 @@ initTaskbar();
 initNetwork();
 
 // Tray icons are now registered by each app the first time it boots
-// (Player on first show, Buddies on first show, Egg eagerly). The
+// (Amp on first show, Buddies on first show, Egg eagerly). The
 // tray icon IS the "this app is running" indicator — no pre-registering
 // from the system.
 
 // Mount the eager shells (Contact / Work / Projects / Egg) — their
-// windows need to exist at boot. Everything else (Browser, Player,
+// windows need to exist at boot. Everything else (Browser, Amp,
 // Calculator, Notes, all wallpapers/games) is lazy-loaded on first launch
 // from the registry.
 await mountEagerApps();

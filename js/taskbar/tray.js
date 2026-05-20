@@ -1,5 +1,5 @@
 // System tray API. Apps register icons here for ambient status / quick
-// access (Egg attention dot, Player play indicator, etc.).
+// access (Egg attention dot, Amp play indicator, etc.).
 //
 //   tray.add({ id, label, icon, onClick, onContextMenu, attention, playing })
 //   tray.update(id, { label?, icon?, attention?, playing? })
@@ -10,7 +10,7 @@
 //   icon          Pixelarticon class (e.g. 'px-bug') OR a DOM node to
 //                 use as the glyph (e.g. a small <canvas>)
 //   attention     truthy → pulsing red dot overlay
-//   playing       truthy → animated EQ-bars overlay (Player uses this
+//   playing       truthy → animated EQ-bars overlay (Amp uses this
 //                 to signal background playback while windows are hidden)
 //
 // Icons render into <cb-tray> inside the taskbar. The tray container is
@@ -74,7 +74,7 @@ function render(id) {
   el.dataset.tooltip = spec.label || id;
   el.setAttribute('aria-label', spec.label || id);
   // If the tooltip is already visible for this icon, refresh its text
-  // in place so updates (e.g. Player's now-playing change) don't wait
+  // in place so updates (e.g. Amp's now-playing change) don't wait
   // for a re-hover.
   refreshTooltipIfShowing(el);
   if (spec.attention) el.setAttribute('attention', '');

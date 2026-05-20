@@ -1,4 +1,4 @@
-// Per-track activity sequencer for the music player. Renders one row
+// Per-track activity sequencer for Amp. Renders one row
 // per non-empty MIDI track at a real px-per-second scale so timing reads
 // musically, then auto-scrolls horizontally during playback so the
 // playhead stays centered in the scroll viewport (PLAYHEAD_FRAC).
@@ -47,10 +47,10 @@ const state = new WeakMap();
 
 function findEls(root) {
   return {
-    labels:   root.querySelector('.player-sequencer-labels'),
-    scroll:   root.querySelector('.player-sequencer-scroll'),
-    canvas:   root.querySelector('.player-sequencer-canvas'),
-    playhead: root.querySelector('.player-sequencer-playhead'),
+    labels:   root.querySelector('.amp-sequencer-labels'),
+    scroll:   root.querySelector('.amp-sequencer-scroll'),
+    canvas:   root.querySelector('.amp-sequencer-canvas'),
+    playhead: root.querySelector('.amp-sequencer-playhead'),
   };
 }
 
@@ -107,7 +107,7 @@ function buildLabels(labelsEl, tracks, ctx) {
 }
 
 // Public: update which channels are routed through the cat synth and
-// repaint the per-row indicator. Called by the player after backend
+// repaint the per-row indicator. Called by Amp after backend
 // loadMidi resolves and after a backend swap.
 export function setCatChannels(root, channels) {
   const ctx = state.get(root);

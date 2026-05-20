@@ -17,7 +17,7 @@ Desktop-metaphor SPA. Vanilla ES modules served as static files — no build, no
 - **Never put app code in `index.html`.** Apps live in `js/apps/<name>/`, templates in `templates/<name>.html` (fetched at runtime). Dock/menu/taskbar UI iterates the registry — never hard-code app lists.
 - Every app is a cb-window mounted via `mountApp()` in `js/app-mount.js` and registered in `js/app-registry.js`.
 - App lives under `js/apps/<name>/`, template in `templates/<name>.html`, styles in `css/cb-<name>.css`.
-- Windows are identified by their `title` attribute (unique per app). Multi-window apps share a `group` attribute (e.g. Player cluster: `group="player"`).
+- Windows are identified by their `title` attribute (unique per app). Multi-window apps share a `group` attribute (e.g. Amp cluster: `group="amp"`).
 - **Apps are *running* or not.** Tray icons, services, and audio are owned by the running app — not by the system. When the last window of an app closes, `maybeQuit(id)` drops the record unless something is still tracked (tray icon, service). Audio/timers must stop on `quit()`, not on `hide()`.
 - Standard module surface is documented at the top of `app-registry.js` — `show/hide/isVisible` (windowed) or `start/stop/isActive` (visual), plus optional `mount`, `openFile`, `quit`.
 

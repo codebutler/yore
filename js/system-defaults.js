@@ -14,7 +14,7 @@ import { DEFAULT_SHARED } from './net-fs/protocol.js';
 
 // Bump when the default desktop layout changes shape (icons added,
 // removed, repositioned).
-const DESKTOP_SEED_VERSION = 20;
+const DESKTOP_SEED_VERSION = 21;
 const DESKTOP_SEED_VERSION_KEY = 'cb.desktop-seed-version';
 const QUICKLAUNCH_SEED_VERSION = 7;
 const QUICKLAUNCH_SEED_VERSION_KEY = 'cb.quicklaunch-seed-version';
@@ -22,7 +22,7 @@ const SHARED_SEED_VERSION = 1;
 const SHARED_SEED_VERSION_KEY = 'cb.shared-seed-version';
 
 // Left-edge column on the desktop: y stack PC (built-in, y=40),
-// Network (built-in, y=120), Home (y=200), Player (y=280), Buddies
+// Network (built-in, y=120), Home (y=200), Amp (y=280), Buddies
 // (y=360), codebutler.com (y=440), Trash (built-in, anchored bottom).
 // PC and Trash are NOT seeded — the desktop renderer stamps them as
 // built-in DOM-only icons. Explicit `icon` on each entry so they
@@ -34,7 +34,7 @@ const SHARED_SEED_VERSION_KEY = 'cb.shared-seed-version';
 // internal Browser app).
 const DESKTOP_ITEMS = [
   { kind: 'alias',    name: 'Home',           target: '/Home',                      icon: 'px-home',          x: 40, y: 200 },
-  { kind: 'alias',    name: 'Player',         target: '/Apps/Media/Player.app',     icon: 'px-music-hn',      x: 40, y: 280 },
+  { kind: 'alias',    name: 'Amp',            target: '/Apps/Media/Amp.app',        icon: 'px-audio-waveform', x: 40, y: 280 },
   { kind: 'alias',    name: 'Buddies',        target: '/Apps/Internet/Buddies.app', icon: 'px-users',         x: 40, y: 360 },
   { kind: 'shortcut', name: 'codebutler.com', target: 'https://codebutler.com',     icon: 'px-globe',         x: 40, y: 440 },
 ];

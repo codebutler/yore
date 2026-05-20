@@ -57,7 +57,7 @@ function hideNow() {
 
 // If the tooltip is currently showing for `target`, refresh its text
 // in-place from target.dataset.tooltip. Used by sources whose label
-// changes live (e.g. Player's now-playing title) so updates don't wait
+// changes live (e.g. Amp's now-playing title) so updates don't wait
 // for a re-hover.
 export function refreshIfShowing(target) {
   if (currentTarget !== target || !tooltipEl) return;

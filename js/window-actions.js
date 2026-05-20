@@ -10,9 +10,9 @@
 //      and leaves data-closed unset so the button stays.
 //
 // Bus signals emitted from this module (subscribers receive the cb-window):
-//   cb.window.before-minimize — minimize() about to run (Player ignores;
+//   cb.window.before-minimize — minimize() about to run (Amp ignores;
 //                               audio keeps playing while minimized).
-//   cb.window.before-close    — close() about to run (Player subscribes
+//   cb.window.before-close    — close() about to run (Amp subscribes
 //                               to pause audio + viz rAF; Notes/Paint/etc.
 //                               flush unsaved state).
 //   cb.window.closed          — fired after the close animation kicks off;
@@ -278,14 +278,14 @@ export function closeWindow(winOrChild) {
     : winOrChild.closest('cb-window');
   if (!win || win.dataset.animating) return;
   // Closing a non-lead group member dismisses just THAT panel (e.g.
-  // hiding the Player's Timeline without tearing down the whole cluster).
+  // hiding Amp's Timeline without tearing down the whole cluster).
   // The data-user-closed flag survives subsequent cluster minimize /
   // restore cycles so the panel stays hidden until explicitly reopened.
   const isSubordinate = win.hasAttribute('group') && !win.hasAttribute('group-lead');
   const finish = () => {
     busEmit(TOPIC_BEFORE_CLOSE, win);
     // Apps can opt out of the default hide flow by setting _closeAction
-    // at mount time (mountApp's onClose option). Used by Player where ×
+    // at mount time (mountApp's onClose option). Used by Amp where ×
     // means "quit", not "hide to tray".
     if (typeof win._closeAction === 'function') { win._closeAction(win); return; }
     if (isSubordinate) hideSingleWindow(win);

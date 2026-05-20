@@ -134,10 +134,19 @@ export function readDragPaths(dt) {
 //
 // The `accept` predicate (optional) lets the target reject specific
 // source paths (e.g. dropping a folder onto itself).
-export function makeFolderDropTarget(el, onDrop, { accept = null, dropEffect = 'copy' } = {}) {
+//
+// `onExternalDrop` (optional) opts the target in to OS file drags
+// (DataTransfer.types includes 'Files'). It receives the raw
+// DataTransfer so the handler can do async work like
+// getAsFileSystemHandle. When omitted, external drags are ignored —
+// e.g. Trash doesn't want OS files dropped onto it.
+export function makeFolderDropTarget(el, onDrop, { accept = null, dropEffect = 'copy', onExternalDrop = null } = {}) {
   el.addEventListener('dragover', (ev) => {
     const types = ev.dataTransfer && ev.dataTransfer.types;
-    if (!types || !types.includes(DRAG_TYPE)) return;
+    if (!types) return;
+    const internal = types.includes(DRAG_TYPE);
+    const external = onExternalDrop && types.includes('Files');
+    if (!internal && !external) return;
     ev.preventDefault();
     ev.dataTransfer.dropEffect = dropEffect;
     el.classList.add('drop-target');
@@ -151,11 +160,20 @@ export function makeFolderDropTarget(el, onDrop, { accept = null, dropEffect = '
   });
   el.addEventListener('drop', (ev) => {
     el.classList.remove('drop-target');
-    const paths = readDragPaths(ev.dataTransfer);
-    if (!paths.length) return;
-    if (accept && !accept(paths)) return;
-    ev.preventDefault();
-    ev.stopPropagation();
-    onDrop(paths);
+    const types = ev.dataTransfer ? [...ev.dataTransfer.types] : [];
+    if (types.includes(DRAG_TYPE)) {
+      const paths = readDragPaths(ev.dataTransfer);
+      if (!paths.length) return;
+      if (accept && !accept(paths)) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      onDrop(paths);
+      return;
+    }
+    if (onExternalDrop && types.includes('Files')) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      onExternalDrop(ev.dataTransfer);
+    }
   });
 }

@@ -1,0 +1,134 @@
+// Custom URL-scheme dispatcher. Every app in the registry implicitly
+// claims a scheme matching its id (so `notes:foo`, `paint:foo`,
+// `mail:foo` all route to their respective apps for free). An app
+// entry can also declare `scheme: 'name'` (or `schemes: [...]`) to
+// claim additional / friendlier names — e.g. `snake-app` claims
+// `scheme: 'snake'` to take the short name from its wallpaper twin.
+//
+// Apps that want to consume the URL payload export an `openUrl(url,
+// parsed)` hook. Apps that don't get a default fall-through: the
+// dispatcher just launches them (mod.show() for windowed apps,
+// startApp() for visuals), so `cam:` opens Cam, `matrix:` activates
+// the Matrix wallpaper, etc. No per-app code required.
+//
+// Scheme → app id is a flat global namespace. Explicit declarations
+// win over implicit (id-based) claims; explicit collisions log a
+// warning and the first declaration wins.
+//
+// Standard schemes (http(s), mailto, tel, file, javascript, data) are
+// NOT special-cased here: apps may claim them. That's an in-tree
+// decision, since it lets e.g. a Mail app intercept `mailto:` links
+// from Write naturally.
+//
+// openUrl(url, parsed):
+//   url    — a URL object if the input parsed (covers both opaque
+//            `buddies:xyz` and authority `buddies://host/p` forms), or
+//            the raw string if URL() rejected it.
+//   parsed — { scheme, url, rest } where `rest` is everything after
+//            the leading `scheme:`. Useful for apps that want a quick
+//            payload string without URL-parsing it.
+//
+// Apps are responsible for showing/focusing their own window inside
+// openUrl. The module is loaded before openUrl is called, so an app
+// that isn't running yet still receives the URL on its first launch.
+
+import { APPS, loadAppModule, startApp } from './app-registry.js';
+import { alertDialog } from './dialog.js';
+
+const VISUAL_KINDS = new Set(['game', 'wallpaper', 'saver']);
+
+// RFC 3986 scheme grammar.
+const SCHEME_RE = /^([a-z][a-z0-9+.\-]*):/i;
+
+export function parseSchemeUrl(raw) {
+  if (typeof raw !== 'string') return null;
+  const m = SCHEME_RE.exec(raw);
+  if (!m) return null;
+  const scheme = m[1].toLowerCase();
+  const rest = raw.slice(m[0].length);
+  let url = null;
+  try { url = new URL(raw); } catch {}
+  return { scheme, url, rest };
+}
+
+// Two-pass build:
+//   1. Explicit declarations from `scheme` / `schemes` registry fields.
+//      Cross-app explicit collisions warn; first wins.
+//   2. Implicit `scheme = id` claims fill the remaining slots. An id
+//      whose name was already taken by an explicit declaration loses
+//      silently — that's the whole point of letting `snake-app` claim
+//      `snake:` from the wallpaper twin.
+function schemeIndex() {
+  const idx = new Map();
+  const explicit = new Set();
+  for (const [id, entry] of Object.entries(APPS)) {
+    const decls = [].concat(entry.scheme || [], entry.schemes || []);
+    for (const s of decls) {
+      if (typeof s !== 'string' || !s) continue;
+      const k = s.toLowerCase();
+      const prior = idx.get(k);
+      if (prior && prior !== id) {
+        console.warn(`[url-schemes] "${k}:" claimed by both "${prior}" and "${id}"; "${prior}" wins`);
+        continue;
+      }
+      idx.set(k, id);
+      explicit.add(k);
+    }
+  }
+  for (const id of Object.keys(APPS)) {
+    const k = id.toLowerCase();
+    if (explicit.has(k)) continue;
+    if (idx.has(k)) continue;
+    idx.set(k, id);
+  }
+  return idx;
+}
+
+export function appForScheme(scheme) {
+  if (!scheme) return null;
+  return schemeIndex().get(scheme.toLowerCase()) || null;
+}
+
+export function hasScheme(scheme) {
+  if (!scheme) return false;
+  return schemeIndex().has(scheme.toLowerCase());
+}
+
+export function listSchemes() {
+  return [...schemeIndex().keys()];
+}
+
+// Route a `scheme:rest` string to its owning app. Returns true on a
+// successful dispatch; false when nothing matched (callers can fall
+// through to other dispatch chains, like Run's path/app/browser fallback).
+// Surfaces a user-visible alert when the input parsed as a scheme URL
+// but no app claims it.
+export async function dispatchUrl(raw) {
+  const parsed = parseSchemeUrl(raw);
+  if (!parsed) return false;
+  const appId = appForScheme(parsed.scheme);
+  if (!appId) {
+    alertDialog(`No app handles “${parsed.scheme}:” URLs.`, { title: 'Can’t open' });
+    return false;
+  }
+  const mod = await loadAppModule(appId);
+  if (typeof mod.openUrl === 'function') {
+    await mod.openUrl(parsed.url || raw, parsed);
+    return true;
+  }
+  // Default: launch the app. Apps that need to consume the payload
+  // export openUrl explicitly; this covers the "just open the app"
+  // case so every registry entry participates for free.
+  const entry = APPS[appId];
+  if (entry?.kind === 'app' && typeof mod.show === 'function') {
+    mod.show();
+    return true;
+  }
+  if (entry && VISUAL_KINDS.has(entry.kind)) {
+    await startApp(appId);
+    return true;
+  }
+  console.warn(`[url-schemes] "${parsed.scheme}:" → "${appId}" has no openUrl and no launch surface`);
+  return false;
+}
+

@@ -210,12 +210,8 @@ html:not(.mobile) .cb-talk-signon-actions .cb-talk-signon-go {
   letter-spacing: 0.03em;
 }
 .cb-talk-self-status {
-  font-family: 'VT323', monospace;
   font-size: 12px;
   background: var(--bg-button);
-  border: 1px solid rgb(var(--c-accent) / 0.3);
-  color: rgb(var(--c-fg) / 0.8);
-  padding: 1px 2px;
 }
 .cb-talk-self-sharing {
   display: flex;
@@ -375,7 +371,7 @@ html.mobile .cb-talk-self-icon {
 html.mobile .cb-talk-self-name { font-size: 18px; }
 html.mobile .cb-talk-self-status {
   font-size: 16px;
-  padding: 6px 8px;
+  padding: 6px 26px 6px 8px;
   min-height: 36px;
 }
 html.mobile .cb-talk-self-sharing .cb-talk-buddy-activity { font-size: 14px; }

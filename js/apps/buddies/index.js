@@ -56,13 +56,13 @@ function trayLabel() {
 }
 
 function refreshTrayLabel() {
-  if (!document.querySelector('cb-tray-icon[data-id="buddies"]')) return;
+  // tray.update silently no-ops when the id isn't registered.
   updateTray('buddies', { label: trayLabel() });
 }
 
 let unsubTrayPresence = null;
 function ensureTrayIcon() {
-  if (document.querySelector('cb-tray-icon[data-id="buddies"]')) return;
+  // tray.add is idempotent.
   addTray({
     id: 'buddies',
     label: trayLabel(),

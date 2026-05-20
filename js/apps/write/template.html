@@ -2,30 +2,30 @@
   <div class="write-body">
     <div class="write-banner" hidden>Read only — this file lives on another machine.</div>
     <cb-toolbar class="write-toolbar">
-      <select class="write-block-style" title="Paragraph style">
+      <cb-select class="write-block-style" data-tooltip="Paragraph style">
         <option value="P">Paragraph</option>
         <option value="H1">Heading 1</option>
         <option value="H2">Heading 2</option>
         <option value="H3">Heading 3</option>
         <option value="BLOCKQUOTE">Quote</option>
         <option value="PRE">Code</option>
-      </select>
-      <select class="write-font-family" title="Font">
-        <option value="Times New Roman">Times New Roman</option>
-        <option value="Arial">Arial</option>
-        <option value="Courier New">Courier New</option>
-        <option value="Comic Sans MS">Comic Sans MS</option>
-        <option value="Impact">Impact</option>
-        <option value="Georgia">Georgia</option>
-      </select>
-      <select class="write-font-size" title="Size">
+      </cb-select>
+      <cb-select class="write-font-family" data-tooltip="Font">
+        <option value="Times New Roman" style="font-family: 'Times New Roman', serif;">Times New Roman</option>
+        <option value="Arial" style="font-family: Arial, sans-serif;">Arial</option>
+        <option value="Courier New" style="font-family: 'Courier New', monospace;">Courier New</option>
+        <option value="Comic Sans MS" style="font-family: 'Comic Sans MS', cursive;">Comic Sans MS</option>
+        <option value="Impact" style="font-family: Impact, sans-serif;">Impact</option>
+        <option value="Georgia" style="font-family: Georgia, serif;">Georgia</option>
+      </cb-select>
+      <cb-select class="write-font-size" data-tooltip="Size">
         <option value="2">8</option>
         <option value="3" selected>12</option>
         <option value="4">14</option>
         <option value="5">18</option>
         <option value="6">24</option>
         <option value="7">36</option>
-      </select>
+      </cb-select>
       <button class="write-btn" data-cmd="bold" title="Bold"><b>B</b></button>
       <button class="write-btn" data-cmd="italic" title="Italic"><i>I</i></button>
       <button class="write-btn" data-cmd="underline" title="Underline"><u>U</u></button>

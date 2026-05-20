@@ -7,6 +7,8 @@
 // generated to fill the playfield; bricks disappear on hit and the grid
 // refills when cleared). Opt into the synthetic grid with { bricks: true }.
 
+import { getWindowsInGroup } from '../../window-manager/index.js';
+
 const BALL_R = 4;
 const PADDLE_W = 90;
 const PADDLE_H = 8;
@@ -125,9 +127,7 @@ export function createGame(host, opts = {}) {
 
   function nudgeCluster(el, dx, dy) {
     const group = el.getAttribute('group');
-    const members = group
-      ? [...document.querySelectorAll(`cb-window[group="${group}"]:not([data-detached])`)]
-      : [el];
+    const members = group ? getWindowsInGroup(group) : [el];
     const W = window.innerWidth;
     const H = window.innerHeight;
     for (const m of members) {

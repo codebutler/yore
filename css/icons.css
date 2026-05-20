@@ -21,11 +21,16 @@
    - img/icons/pixelarticons/   Pixelarticons v2.1.0 by Gerrit Halfmann
                                  (https://pixelarticons.com). 24×24,
                                  outlined pixel-art.
+   - img/icons/pixelarticons/v1/  Backports from Pixelarticons v1.8.2 —
+                                 same author, dropped from v2 (media
+                                 transport: pause/prev/next/volume-x).
    - img/icons/hackernoon/      Pixel Icon Library by HackerNoon
                                  (https://pixeliconlibrary.com). 24×24,
                                  solid + regular + brands + purcats.
-   - img/icons/grid/            In-house sprites derived from the apps
-                                 themselves (e.g. Invaders' alien). */
+   - img/icons/pc/              In-house sprites — anything we draw
+                                 ourselves. Any new custom icon belongs
+                                 here, never inside one of the vendored
+                                 set folders. */
 
 .px-icon {
   display: inline-block;
@@ -54,19 +59,19 @@
 
 /* Media controls */
 .px-play          { --icon: url(../img/icons/pixelarticons/play.svg); }
-.px-pause         { --icon: url(../img/icons/pixelarticons/pause.svg); }
+.px-pause         { --icon: url(../img/icons/pixelarticons/v1/pause.svg); }
 .px-play-solid    { --icon: url(../img/icons/hackernoon/solid/play-solid.svg); }
 .px-pause-solid   { --icon: url(../img/icons/hackernoon/solid/pause-solid.svg); }
-.px-stop          { --icon: url(../img/icons/pixelarticons/stop.svg); }
-.px-prev          { --icon: url(../img/icons/pixelarticons/prev.svg); }
-.px-next          { --icon: url(../img/icons/pixelarticons/next.svg); }
+.px-stop          { --icon: url(../img/icons/pc/stop.svg); }
+.px-prev          { --icon: url(../img/icons/pixelarticons/v1/prev.svg); }
+.px-next          { --icon: url(../img/icons/pixelarticons/v1/next.svg); }
 .px-shuffle       { --icon: url(../img/icons/pixelarticons/shuffle.svg); }
 .px-repeat        { --icon: url(../img/icons/pixelarticons/repeat.svg); }
 .px-volume        { --icon: url(../img/icons/pixelarticons/volume.svg); }
 .px-volume-1      { --icon: url(../img/icons/pixelarticons/volume-1.svg); }
 .px-volume-2      { --icon: url(../img/icons/pixelarticons/volume-2.svg); }
 .px-volume-3      { --icon: url(../img/icons/pixelarticons/volume-3.svg); }
-.px-volume-x      { --icon: url(../img/icons/pixelarticons/volume-x.svg); }
+.px-volume-x      { --icon: url(../img/icons/pixelarticons/v1/volume-x.svg); }
 .px-settings-cog  { --icon: url(../img/icons/pixelarticons/settings-2.svg); }
 
 /* Status / feedback */
@@ -171,11 +176,13 @@
 .px-ghost         { --icon: url(../img/icons/noun-project/ghost.svg); }
 .px-gamepad       { --icon: url(../img/icons/pixelarticons/gamepad.svg); }
 .px-target        { --icon: url(../img/icons/pixelarticons/target.svg); }
-.px-alien         { --icon: url(../img/icons/grid/alien.svg); }
-.px-asteroid      { --icon: url(../img/icons/grid/asteroid.svg); }
+.px-alien         { --icon: url(../img/icons/pc/alien.svg); }
+.px-asteroid      { --icon: url(../img/icons/pc/asteroid.svg); }
+.px-lime          { --icon: url(../img/icons/pc/lime.svg); }
 .px-gun           { --icon: url(../img/icons/noun-project/gun.svg); }
 .px-cloud         { --icon: url(../img/icons/pixelarticons/cloud.svg); }
 .px-radio         { --icon: url(../img/icons/pixelarticons/radio.svg); }
+.px-radio-on      { --icon: url(../img/icons/pc/radio-on.svg); }
 .px-keyboard-music { --icon: url(../img/icons/pixelarticons/keyboard-music.svg); }
 .px-square        { --icon: url(../img/icons/pixelarticons/square.svg); }
 .px-moon          { --icon: url(../img/icons/pixelarticons/moon.svg); }

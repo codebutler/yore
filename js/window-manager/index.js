@@ -335,6 +335,23 @@ export function setWindowGeom(title, opts, group = null) {
   if (opts.height != null) el.style.height = snap(opts.height) + 'px';
 }
 
+// Return every cb-window in a cluster. Apps that operate on the whole
+// group (Arkanoid bouncing a ball across cluster members, Amp's group
+// focus + z-stack rules) should call this instead of querying the DOM
+// directly — the `group=` attribute is implementation detail of the
+// cluster API.
+//
+// By default detached members are excluded (a window that's been
+// dragged out of its dock keeps the group attribute but carries
+// `data-detached`). Pass `{ includeDetached: true }` to opt in.
+export function getWindowsInGroup(groupId, { includeDetached = false } = {}) {
+  if (!groupId) return [];
+  const sel = includeDetached
+    ? `cb-window[group="${groupId}"]`
+    : `cb-window[group="${groupId}"]:not([data-detached])`;
+  return [...document.querySelectorAll(sel)];
+}
+
 // Seed a size only when none is set yet. Used for cluster subordinates
 // so a browser-resize layout pass doesn't overwrite the user's manual
 // resize or redock — initial values are still seeded on first layout.

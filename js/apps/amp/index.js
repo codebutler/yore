@@ -26,7 +26,7 @@ import * as sequencer from './sequencer.js';
 import { storage } from '../../app-state.js';
 import { loadTemplate } from '../../template-loader.js';
 import { list as vfsList } from '../../vfs/index.js';
-import { add as addTray, remove as removeTray, update as updateTray } from '../../taskbar/tray.js';
+import { add as addTray, remove as removeTray, update as updateTray, setStyleVars as setTrayStyleVars } from '../../taskbar/tray.js';
 import { openContextMenu } from '../../context-menu.js';
 import { launchApp, quitApp } from '../../app-registry.js';
 import { setMusic, clearMusic } from '../../activity.js';
@@ -67,6 +67,11 @@ let backendInitPromise = null;
 
 const player = {
   midi: null,
+  // Set when Amp is playing an OS-dragged audio file (kind='audio')
+  // instead of a MIDI track. The transport functions (play/pause/seek)
+  // branch on whether this is non-null — MIDI flow uses the backend +
+  // player.midi; audio flow drives this HTMLAudioElement directly.
+  audioEl: null,
   currentItem: null,
   playing: false,
   vizMode: 'wave',
@@ -77,6 +82,8 @@ const player = {
   showRemaining: storage.getBool('cb-show-remaining'),
   loadingFile: null,
 };
+
+const isAudioMode = () => !!player.audioEl;
 
 function formatTime(seconds) {
   const s = Math.max(0, Math.floor(seconds));
@@ -302,7 +309,7 @@ async function ensureMounted() {
 // the tray icon and a subsequent show() re-adds it without re-mounting
 // the windows.
 function ensureTrayIcon() {
-  if (document.querySelector('cb-tray-icon[data-id="amp"]')) return;
+  // tray.add is idempotent.
   addTray({
     id: 'amp',
     label: 'Amp',
@@ -367,8 +374,6 @@ function updateTrayEqBars() {
   if (!lastTrayPlaying) return;
   const analyser = getAnalyserFFT();
   if (!analyser) return;
-  const el = /** @type {HTMLElement} */ (document.querySelector('cb-tray-icon[data-id="amp"]'));
-  if (!el) return;
   if (!trayEqBuf || trayEqBuf.length !== analyser.frequencyBinCount) {
     trayEqBuf = new Uint8Array(analyser.frequencyBinCount);
   }
@@ -380,10 +385,12 @@ function updateTrayEqBars() {
     return m / 255;
   };
   const bands = [peak(1, 4), peak(5, 15), peak(16, 40)];
+  const vars = {};
   for (let i = 0; i < 3; i++) {
     trayEqDecay[i] = Math.max(bands[i], trayEqDecay[i] * 0.86);
-    el.style.setProperty('--eq-' + (i + 1), trayEqDecay[i].toFixed(3));
+    vars['--eq-' + (i + 1)] = trayEqDecay[i].toFixed(3);
   }
+  setTrayStyleVars('amp', vars);
 }
 
 // Eager-boot hook: build the windows (startClosed → no task buttons)
@@ -433,6 +440,12 @@ export async function openPlayer(item) {
   if (player.currentItem && player.currentItem.file === item.file) return;
 
   playerStop();
+  // Switching from a dropped audio track back to a MIDI playlist item
+  // — drop the audio element so the MIDI pipeline takes over.
+  if (isAudioMode()) {
+    try { player.audioEl.src = ''; } catch { /* best-effort */ }
+    player.audioEl = null;
+  }
   player.currentItem = item;
   refreshTrayLabel();
   highlightPlaylistItem(item.file);
@@ -480,6 +493,18 @@ export async function openPlayer(item) {
 }
 
 export async function playerPlay() {
+  if (isAudioMode()) {
+    if (player.playing) return;
+    try { await player.audioEl.play(); }
+    catch (e) { console.warn('[amp] audio play failed:', e); return; }
+    player.playing = true;
+    document.getElementById('amp-play').style.display = 'none';
+    document.getElementById('amp-pause').style.display = '';
+    setDisplayState('playing');
+    refreshTrayPlayingState();
+    publishActivity();
+    return;
+  }
   if (!player.midi || player.playing) return;
   ensureAudio();
   const audioCtx = getAudioCtx();
@@ -515,27 +540,35 @@ export async function playerPlay() {
 
 export function playerPause() {
   if (!player.playing) return;
-  if (backend) backend.pause();
+  if (isAudioMode()) player.audioEl.pause();
+  else if (backend) backend.pause();
   player.playing = false;
   document.getElementById('amp-play').style.display = '';
   document.getElementById('amp-pause').style.display = 'none';
   setDisplayState('paused');
-  stopProgressLoop();
-  pauseVizLoop();
+  if (!isAudioMode()) {
+    stopProgressLoop();
+    pauseVizLoop();
+  }
   refreshTrayPlayingState();
   publishActivity();
 }
 
 export function playerStop() {
-  if (backend) backend.stop();
+  if (isAudioMode()) {
+    player.audioEl.pause();
+    player.audioEl.currentTime = 0;
+  } else if (backend) backend.stop();
   player.playing = false;
   document.getElementById('amp-play').style.display = '';
   document.getElementById('amp-pause').style.display = 'none';
   trackSeek?.setValue(0);
   document.getElementById('amp-time-cur').textContent = '0:00';
   setDisplayState('stopped');
-  stopProgressLoop();
-  stopVizLoop();
+  if (!isAudioMode()) {
+    stopProgressLoop();
+    stopVizLoop();
+  }
   refreshTrayPlayingState();
   publishActivity();
 }
@@ -563,10 +596,14 @@ function pickAdjacent(direction, { wrap }) {
 }
 
 export function playerNext() {
+  // Prev/Next walk the MIDI playlist — no-op when an audio blob is
+  // active (no playlist concept for OS-dragged tracks).
+  if (isAudioMode()) return;
   const i = pickAdjacent(1, { wrap: true });
   if (i >= 0) openAndPlay(MIDI_FILES[i]);
 }
 export function playerPrev() {
+  if (isAudioMode()) return;
   const i = pickAdjacent(-1, { wrap: true });
   if (i >= 0) openAndPlay(MIDI_FILES[i]);
 }
@@ -683,8 +720,17 @@ function handleTrackEnd() {
 }
 
 // Drag-aware seek used by the progress bar (drag) and keyboard arrows.
-// Updates UI immediately and tells the backend to reposition.
+// Updates UI immediately and tells the active backend (audio el or
+// MIDI backend) to reposition.
 function seekTo(sec) {
+  if (isAudioMode()) {
+    const dur = player.audioEl.duration || 0;
+    const clamped = Math.max(0, Math.min(dur, sec));
+    player.audioEl.currentTime = clamped;
+    trackSeek?.setValue(secondsToMs(clamped));
+    updateTimeReadout(clamped);
+    return;
+  }
   if (!player.midi || !backend) return;
   const dur = player.midi.duration;
   const clamped = Math.max(0, Math.min(dur, sec));
@@ -694,7 +740,9 @@ function seekTo(sec) {
 }
 
 function updateTimeReadout(curSec) {
-  const dur = player.midi ? player.midi.duration : 0;
+  const dur = isAudioMode()
+    ? (player.audioEl.duration || 0)
+    : (player.midi ? player.midi.duration : 0);
   const cur = document.getElementById('amp-time-cur');
   const tot = document.getElementById('amp-time-tot');
   if (!cur || !tot) return;
@@ -716,7 +764,9 @@ function setDisplayState(state) {
 export function toggleTimeMode() {
   player.showRemaining = !player.showRemaining;
   storage.setBool('cb-show-remaining', player.showRemaining);
-  const cur = backend && player.midi ? backend.getPositionSec() : 0;
+  const cur = isAudioMode()
+    ? player.audioEl.currentTime
+    : (backend && player.midi ? backend.getPositionSec() : 0);
   updateTimeReadout(cur);
 }
 
@@ -1281,10 +1331,12 @@ function onPlayerKey(e) {
       return true;
     case 'ArrowLeft':
       if (e.shiftKey) playerPrev();
+      else if (isAudioMode()) seekTo(player.audioEl.currentTime - 5);
       else if (backend && player.midi) seekTo(backend.getPositionSec() - 5);
       return true;
     case 'ArrowRight':
       if (e.shiftKey) playerNext();
+      else if (isAudioMode()) seekTo(player.audioEl.currentTime + 5);
       else if (backend && player.midi) seekTo(backend.getPositionSec() + 5);
       return true;
     case 'ArrowUp':
@@ -1303,12 +1355,80 @@ function onPlayerKey(e) {
 
 // File-opener entry point. Called by the registry's openFile adapter
 // after the desktop / Filer double-click resolves a music file to the
-// Amp creator/type.
-export function openFile(entry) {
-  if (!entry || !entry.file) return;
+// Amp creator/type. Two paths:
+//   • Native MIDI (record carries `file:` for fetch, no kind) → the
+//     FluidSynth pipeline.
+//   • OS-dragged audio (kind='audio') → an <audio> element driven by
+//     the same transport UI. MIDI state is torn down on switch.
+export async function openFile(entry) {
+  if (!entry) return;
+  if (entry.kind === 'audio') return openAudioEntry(entry);
+  if (!entry.file) return;
   const item = {
     file: entry.file,
     title: entry.artist ? entry.artist + ' · ' + entry.title : entry.title,
   };
   return show().then(() => openAndPlay(item));
+}
+
+// Bring up the Amp window and start playing an audio blob entry
+// (mp3/wav/flac/ogg/m4a/opus). Reuses the existing transport UI by
+// flipping the player into "audio mode" — playerPlay/Pause/Stop/seekTo
+// dispatch to player.audioEl instead of the MIDI backend.
+async function openAudioEntry(entry) {
+  await show();
+  // Stop any MIDI playback before swapping pipelines. playerStop also
+  // tears down the progress + viz loops.
+  playerStop();
+  if (backend) {
+    try { backend.stop && backend.stop(); } catch { /* best-effort */ }
+  }
+  player.midi = null;
+  player.midiBuffer = null;
+  player.skipToSec = 0;
+  // Clear the sequencer canvas — it's MIDI-only and would otherwise
+  // keep displaying the last track's notes.
+  const seqRoot = document.getElementById('amp-sequencer');
+  if (seqRoot) sequencer.resetMutes(seqRoot);
+
+  if (!player.audioEl) player.audioEl = createAudioElement();
+  const { readURL } = await import('../../vfs/index.js');
+  let url;
+  try { url = await readURL(entry.path); }
+  catch (e) { console.error('[amp] readURL failed:', e); return; }
+  player.audioEl.src = url;
+  player.currentItem = {
+    file: entry.path,
+    title: entry.title || entry.name || entry.origName || 'Audio',
+  };
+  setNowPlaying(player.currentItem.title);
+  refreshTrayLabel();
+  await playerPlay();
+}
+
+// Build the singleton <audio> element wired to update the transport UI.
+// Kept off-DOM — its only job is to be a programmatic playback handle.
+function createAudioElement() {
+  const el = new Audio();
+  el.preload = 'metadata';
+  el.addEventListener('loadedmetadata', () => {
+    const dur = el.duration || 0;
+    trackSeek?.setMax(secondsToMs(dur));
+    trackSeek?.setValue(0);
+    updateTimeReadout(0);
+  });
+  el.addEventListener('timeupdate', () => {
+    if (!trackSeek || trackSeek.isScrubbing()) return;
+    trackSeek.setValue(secondsToMs(el.currentTime));
+    updateTimeReadout(el.currentTime);
+  });
+  el.addEventListener('ended', () => {
+    player.playing = false;
+    document.getElementById('amp-play').style.display = '';
+    document.getElementById('amp-pause').style.display = 'none';
+    setDisplayState('stopped');
+    refreshTrayPlayingState();
+    publishActivity();
+  });
+  return el;
 }

@@ -129,7 +129,12 @@ as monochrome CSS-mask icons and credit the creators here instead.
 ### Other bundled assets
 
 - **Pixelarticons** (MIT) — primary icon set, `img/icons/pixelarticons/`
+  (v2.1.0 at the root; v1.8.2 backports in `pixelarticons/v1/`)
 - **Hackernoon icons** — `img/icons/hackernoon/`
+- **Dotto Emoji** by Meritite Union (CC BY-SA 4.0) — `img/icons/dotto/`
+  16×16 pixel-art emoji set. <https://github.com/meritite-union/dotto-emoji>
+  Redistributed under the same CC BY-SA 4.0 license; see
+  `img/icons/dotto/LICENSE`.
 - **DOOM shareware WAD** — `vendor/doom/`, see `vendor/doom/SOURCE.md`
 - **Trystero** (MIT) — `vendor/trystero/`, see `vendor/trystero/SOURCE.md`
 - **Clipart** — `vendor/clipart/`, see `vendor/clipart/SOURCE.md`

@@ -60,7 +60,12 @@ export async function start(handlers = {}) {
   const [sndSrch]         = makeAction(ACT_SEARCH, handleSearchQuery);
   const [sndHit]          = makeAction(ACT_HIT, handleHit);
   const [sndXfReq]        = makeAction(ACT_XF_REQ, (p, peerId) => onXfReq(p, peerId));
-  const [sndXfChunk]      = makeAction(ACT_XF_CHK, (p, peerId) => onXfChunk(p, peerId));
+  // xfChunk is wire-binary: the chunk bytes are the payload, framing
+  // (reqId/seq/total/done/v) rides in Trystero's metadata channel.
+  // We can't pack a Uint8Array inside a JSON object — Trystero
+  // would stringify it into {"0":1,…} and the receiver could no longer
+  // reconstruct the bytes.
+  const [sndXfChunk]      = makeAction(ACT_XF_CHK, (bytes, peerId, meta) => onXfChunk(bytes, peerId, meta));
   const [sndXfErr]        = makeAction(ACT_XF_ERR, (p, peerId) => onXfErr(p, peerId));
   const [sndXfQueued]     = makeAction(ACT_XF_Q,   (p, peerId) => onXfQueued(p, peerId));
   const [sndLsReq]        = makeAction(ACT_LS_REQ, handleLsReq);
@@ -73,7 +78,7 @@ export async function start(handlers = {}) {
     srch:     (p)         => sndSrch(p),
     hit:      (p, peerId) => sndHit(p, peerId),
     xfReq:    (p, peerId) => sndXfReq(p, peerId),
-    xfChunk:  (p, peerId) => sndXfChunk(p, peerId),
+    xfChunk:  (bytes, meta, peerId) => sndXfChunk(bytes, peerId, meta),
     xfErr:    (p, peerId) => sndXfErr(p, peerId),
     xfQueued: (p, peerId) => sndXfQueued(p, peerId),
     lsReq:    (p, peerId) => sndLsReq(p, peerId),

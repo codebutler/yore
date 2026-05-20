@@ -559,7 +559,7 @@ function applyWritability(entry) {
   entry.editor.setAttribute('contenteditable', writable ? 'true' : 'false');
   if (entry.banner) entry.banner.hidden = writable;
   if (entry.toolbar) {
-    for (const el of entry.toolbar.querySelectorAll('button, select, input')) {
+    for (const el of entry.toolbar.querySelectorAll('button, select, cb-select, input')) {
       el.disabled = !writable;
     }
   }

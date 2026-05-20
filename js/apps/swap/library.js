@@ -10,7 +10,7 @@
 
 import { list as vfsList, read as vfsRead, subscribe as vfsSubscribe } from '../../vfs/index.js';
 import * as settings from './settings.js';
-import { sniffMagic } from './magic.js';
+import { sniffMagic } from '../../magic.js';
 import { extractMeta } from './meta.js';
 import { MAX_FILE_BYTES } from './protocol.js';
 

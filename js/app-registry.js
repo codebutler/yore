@@ -39,8 +39,13 @@
 //   opens       — list of VFS entry type codes this app handles. Looked
 //                 up by file-opener.js when no creator overrides it.
 //   scheme      — string (or array via `schemes`) of URL-scheme names
-//                 this app claims (e.g. 'buddies' for `buddies:xyz`).
-//                 Resolved by js/url-schemes.js → mod.openUrl().
+//                 this app additionally claims (e.g. snake-app claims
+//                 'snake' to take the short name from its wallpaper
+//                 twin). Every app already implicitly claims its id as
+//                 a scheme, so most entries don't need to declare this.
+//                 Resolved by js/url-schemes.js → mod.openUrl() if the
+//                 app exports one, otherwise the dispatcher just
+//                 launches the app.
 
 export const APPS = {
   // Work, Projects, and Contact used to be custom apps with their own
@@ -297,14 +302,17 @@ export const APPS = {
   //     game plays inside its own window instead of taking over the
   //     screen. category:'game' places them in /Apps/Games alongside
   //     Cards and Egg.
-  'snake-app':    { label: 'Snake',    kind: 'app', category: 'game', icon: 'px-spiral',  module: () => import('./apps/snake/app.js') },
-  'arkanoid-app': { label: 'Arkanoid', kind: 'app', category: 'game', icon: 'px-gamepad', module: () => import('./apps/arkanoid/app.js') },
-  'chomp-app':    { label: 'Chomp',    kind: 'app', category: 'game', icon: 'px-ghost',   module: () => import('./apps/chomp/app.js') },
-  'invaders-app': { label: 'Invaders', kind: 'app', category: 'game', icon: 'px-alien',   module: () => import('./apps/invaders/app.js') },
-  'mines-app':    { label: 'Mines',    kind: 'app', category: 'game', icon: 'px-bomb',    module: () => import('./apps/mines/app.js') },
-  'walls-app':    { label: 'Walls',    kind: 'app', category: 'game', icon: 'px-volleyball',  module: () => import('./apps/walls/app.js') },
-  'tetris-app':   { label: 'Tetris',   kind: 'app', category: 'game', icon: 'px-blocks',  module: () => import('./apps/tetris/app.js') },
-  'asteroids-app': { label: 'Asteroids', kind: 'app', category: 'game', icon: 'px-asteroid', module: () => import('./apps/asteroids/app.js') },
+  // scheme: 'snake' etc. — claim the short URL-scheme name from the
+  // kind:'game' wallpaper twin so `snake:` opens the windowed app, not
+  // the takeover. See js/url-schemes.js for the precedence rule.
+  'snake-app':    { label: 'Snake',    kind: 'app', category: 'game', icon: 'px-spiral',  scheme: 'snake',    module: () => import('./apps/snake/app.js') },
+  'arkanoid-app': { label: 'Arkanoid', kind: 'app', category: 'game', icon: 'px-gamepad', scheme: 'arkanoid', module: () => import('./apps/arkanoid/app.js') },
+  'chomp-app':    { label: 'Chomp',    kind: 'app', category: 'game', icon: 'px-ghost',   scheme: 'chomp',    module: () => import('./apps/chomp/app.js') },
+  'invaders-app': { label: 'Invaders', kind: 'app', category: 'game', icon: 'px-alien',   scheme: 'invaders', module: () => import('./apps/invaders/app.js') },
+  'mines-app':    { label: 'Mines',    kind: 'app', category: 'game', icon: 'px-bomb',    scheme: 'mines',    module: () => import('./apps/mines/app.js') },
+  'walls-app':    { label: 'Walls',    kind: 'app', category: 'game', icon: 'px-volleyball', scheme: 'walls', module: () => import('./apps/walls/app.js') },
+  'tetris-app':   { label: 'Tetris',   kind: 'app', category: 'game', icon: 'px-blocks',  scheme: 'tetris',   module: () => import('./apps/tetris/app.js') },
+  'asteroids-app': { label: 'Asteroids', kind: 'app', category: 'game', icon: 'px-asteroid', scheme: 'asteroids', module: () => import('./apps/asteroids/app.js') },
 
   pinball: {
     label: 'Pinball',

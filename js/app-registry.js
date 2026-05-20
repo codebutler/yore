@@ -71,6 +71,13 @@ export const APPS = {
     icon: 'px-users',
     module: () => import('./apps/buddies/index.js'),
   },
+  swap: {
+    label: 'Swap',
+    kind: 'app',
+    category: 'internet',
+    icon: 'px-radio-on',
+    module: () => import('./apps/swap/index.js'),
+  },
   amp: {
     // Lazy: tray icon + windows are created on first launch. The startClosed
     // window scaffolding in mount() is still used when the user opens it,

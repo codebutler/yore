@@ -2,11 +2,11 @@ import { importCss } from '../../css-import.js';
 const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { isMobile } from '../../mobile.js';
 import { loadTemplate } from '../../template-loader.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
-import { launchApp } from '../../app-registry.js';
+import { toggleAppVisibility } from '../../app-registry.js';
 import { on as busOn } from '../../bus.js';
 import { moveToTrash, pathFor } from '../../vfs/index.js';
 import {
@@ -50,7 +50,7 @@ export function isVisible() {
 export async function show() {
   await loadIdentity();
   if (!mainWin) await buildWindow();
-  ensureTray({ onClick: () => launchApp('mail') });
+  ensureTray({ onClick: () => toggleAppVisibility('mail') });
   showWindowGroup(mainWin);
   await refreshList();
   await refreshUnread();
@@ -71,7 +71,7 @@ export function openFile(entry) {
 }
 
 async function buildWindow() {
-  mainWin = await mountApp({
+  mainWin = await mountWindow({
     app: 'mail',
     title: 'Mail',
     label: 'Mail',

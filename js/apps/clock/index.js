@@ -8,7 +8,7 @@ const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { now } from '../../time.js';
 
@@ -51,7 +51,7 @@ export function hide() {
 }
 
 async function init() {
-  win = await mountApp({
+  win = await mountWindow({
     app: 'clock',
     title: 'Clock',
     minimized: true,
@@ -60,10 +60,10 @@ async function init() {
     utility: true,
     minWidth: 240,
     minHeight: 340,
+    width: 240,
+    height: 420,
     body: () => loadTemplate('js/apps/clock/template.html', 'tpl-clock'),
   });
-  if (!win.style.width)  win.style.width  = '240px';
-  if (!win.style.height) win.style.height = '420px';
   if (typeof win.applyHeight === 'function') win.applyHeight(420);
 
   canvas      = win.querySelector('.clock-face');

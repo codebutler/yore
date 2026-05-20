@@ -47,20 +47,12 @@
     font-size: 14px;
     text-align: center;
   }
+  /* Toolbar buttons inherit the shared cb-toolbar > button rules in
+     base.css (flex centering, border, hover, [data-active]). */
   .sheet-toolbar .sheet-btn {
     height: 22px;
     min-width: 22px;
-    border: 1px solid rgb(var(--c-accent) / 0.4);
-    background: var(--bg-button);
-    color: rgb(var(--c-fg));
-    padding: 0 6px;
     font-size: 12px;
-    cursor: pointer;
-  }
-  .sheet-toolbar .sheet-btn:hover { background: rgb(var(--c-accent) / 0.12); }
-  .sheet-toolbar .sheet-btn[data-active="true"] {
-    background: rgb(var(--c-accent) / 0.18);
-    border-color: rgb(var(--c-accent) / 0.6);
   }
   .sheet-toolbar .sheet-spacer { flex: 1 1 auto; }
 

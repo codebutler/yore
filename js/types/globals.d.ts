@@ -51,7 +51,7 @@ interface HTMLElement {
   _suppressClick?: boolean;
 
   // cb-window onClose override (apps where × means "quit" rather than
-  // "hide", like Player). Set by mountApp from the manifest's onClose
+  // "hide", like Player). Set by mountWindow from the manifest's onClose
   // field; consumed by closeWindow in window-actions.js.
   _closeAction?: (win: HTMLElement) => void;
 }

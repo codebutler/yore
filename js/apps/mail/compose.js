@@ -1,4 +1,4 @@
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { isMobile } from '../../mobile.js';
 import { loadTemplate } from '../../template-loader.js';
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
@@ -54,7 +54,7 @@ export async function openCompose({ to, toName, subject, body, draftId } = {}) {
 }
 
 async function buildComposeWindow(entry) {
-  entry.win = await mountApp({
+  entry.win = await mountWindow({
     app: 'mail',
     title: 'mail:' + entry.sessionId,
     label: 'New Message',

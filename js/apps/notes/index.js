@@ -17,7 +17,7 @@ const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { stat as vfsStat, readById, writeById, write as vfsWrite, isWritablePath } from '../../vfs/index.js';
 import { followById } from '../../follow-by-id.js';
@@ -140,7 +140,7 @@ async function ensureNoteWindow(id, path) {
 }
 
 async function buildNoteWindow(entry) {
-  entry.win = await mountApp({
+  entry.win = await mountWindow({
     app: 'notes',
     // Use the id as the underlying title so cb-window's queries by
     // title can find this exact window; label is the user-facing name

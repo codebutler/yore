@@ -236,6 +236,16 @@ export const APPS = {
     icon: 'px-list-box',
     module: () => import('./apps/monitor/index.js'),
   },
+  glyphs: {
+    // Character Map–style browser for every icon in img/icons/ (all
+    // four vendored sets + pc/ + dotto). Click a tile to copy the
+    // identifier (emoji char for dotto, filename for others).
+    label: 'Glyphs',
+    kind: 'app',
+    category: 'tool',
+    icon: 'px-icons',
+    module: () => import('./apps/glyphs/index.js'),
+  },
   'settings-screensaver': {
     label: 'Screen Saver',
     kind: 'app',
@@ -705,11 +715,41 @@ export function notifyServicesChanged() {
 // app from the Start menu.
 export const loadAppModule = loadApp;
 
-// Toggle launch: show ↔ hide for app windows; start ↔ stop for visuals
-// (with mutual exclusion across game / wallpaper / saver). Args are
-// forwarded to mod.start() / mod.show() so e.g. snake can take the
-// click coords.
-export async function launchApp(id, ...args) {
+// Focus-or-launch — show the app's window (or activate a visual) and
+// never hide/stop it as a side-effect. Used by entrypoints whose
+// semantics are "open this app", not "toggle": Start menu, Run dialog,
+// Quick Launch, file-opener (double-click), taskbar right-click "Open".
+// Tray icons use `toggleAppVisibility` instead (clicking a tray icon
+// for an open app should hide it, since the tray entry persists).
+export async function openApp(id, ...args) {
+  const entry = APPS[id];
+  if (!entry) throw new Error('Unknown app: ' + id);
+  const mod = await loadApp(id);
+  if (entry.kind === 'app') {
+    mod.show(...args);
+    return;
+  }
+  if (VISUAL_KINDS.has(entry.kind)) {
+    // Already active → no-op (Start-menu "Wallpaper > X" shouldn't
+    // turn off the wallpaper).
+    if (mod.isActive()) return;
+    for (const [otherId, otherEntry] of Object.entries(APPS)) {
+      if (!VISUAL_KINDS.has(otherEntry.kind)) continue;
+      if (otherId === id) continue;
+      if (!isLoaded(otherId)) continue;
+      unloadVisual(otherId);
+    }
+    mod.start(...args);
+  }
+}
+
+// Toggle visibility: show ↔ hide for app windows; start ↔ stop for
+// visuals (with mutual exclusion across game / wallpaper / saver).
+// Args forwarded to mod.start() / mod.show(). Use for tray icon
+// onClick — launchers (Start menu, Run dialog, file open, Quick
+// Launch) must call openApp instead so they never accidentally close
+// an already-running app.
+export async function toggleAppVisibility(id, ...args) {
   const entry = APPS[id];
   if (!entry) throw new Error('Unknown app: ' + id);
   const mod = await loadApp(id);

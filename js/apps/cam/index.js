@@ -12,7 +12,7 @@ document.adoptedStyleSheets.push(styles);
 
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
 import { on as busOn } from '../../bus.js';
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { write as vfsWrite, stat as vfsStat } from '../../vfs/index.js';
 import { FILTERS, applyNoBg } from './filters.js';
@@ -62,7 +62,7 @@ async function ensureWindow() {
 }
 
 async function build() {
-  cam.win = await mountApp({
+  cam.win = await mountWindow({
     app: 'cam',
     title: 'Cam',
     label: 'Cam',

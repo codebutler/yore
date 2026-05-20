@@ -1,7 +1,7 @@
 // Invite popups. We show one window per pending invite; Accept joins the
 // room (with optional password), Decline / Block dismiss.
 
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { loadTemplate } from '../../template-loader.js';
 import { knock } from './sounds.js';
@@ -10,7 +10,7 @@ let onAccept = null;
 export function setOnAccept(fn) { onAccept = fn; }
 
 export async function showInvite({ fromName, fromPubkey, roomSlug, password }) {
-  const win = await mountApp({
+  const win = await mountWindow({
     app: 'buddies',
     title: 'Chat Invitation',
     minimized: true,

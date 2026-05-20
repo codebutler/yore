@@ -2,7 +2,7 @@
 // Renders incoming/outgoing messages with receipt state, smiley-replaced
 // inline text, typing indicator, and per-message formatting toolbar.
 
-import { mountApp, setWindowIcon } from '../../app-mount.js';
+import { mountWindow, setWindowIcon } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup, requestAttention, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
 import { isMobile } from '../../mobile.js';
 import { loadTemplate } from '../../template-loader.js';
@@ -340,7 +340,7 @@ export async function openFor(pubkey, { focusInput = true, bringToFront = true }
   }
   const record = getRecord(findPeerByPubkey(pubkey));
   const screenName = record?.screenName || '(unknown)';
-  const win = await mountApp({
+  const win = await mountWindow({
     app: 'buddies',
     title: screenName,
     minimized: true,

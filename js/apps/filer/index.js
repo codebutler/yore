@@ -14,7 +14,7 @@ import { importCss } from '../../css-import.js';
 const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import {
   subscribe as vfsSubscribe,
   stat as vfsStat,
@@ -71,7 +71,7 @@ export async function openFiler(path = '/') {
     return existing;
   }
 
-  const win = await mountApp({
+  const win = await mountWindow({
     app: 'filer',
     title: 'Filer',
     label: pathLabel(start.path),
@@ -80,10 +80,10 @@ export async function openFiler(path = '/') {
     minWidth:  200,
     minHeight: 180,
     // Stub body — refresh() fills it after history + nav are wired.
+    width: 420,
+    height: 320,
     body: () => document.createElement('div'),
   });
-  if (!win.style.width)  win.style.width  = '420px';
-  if (!win.style.height) win.style.height = '320px';
   if (typeof win.applyHeight === 'function') win.applyHeight(320);
 
   // History tracks inode ids; the current path is derived for display.

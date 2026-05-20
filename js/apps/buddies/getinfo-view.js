@@ -1,7 +1,7 @@
 // Get Info popup: shows a buddy's identicon, status, profile, and current
 // warning level.
 
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { loadTemplate } from '../../template-loader.js';
 import { identiconSvg } from './identicon.js';
@@ -9,7 +9,7 @@ import { findPeerByPubkey, getRecord } from './presence.js';
 import { warnLevel } from './warnings.js';
 
 export async function open(pubkey) {
-  const win = await mountApp({
+  const win = await mountWindow({
     app: 'buddies',
     title: 'Get Info',
     minimized: true,

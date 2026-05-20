@@ -646,7 +646,7 @@ class CbWindow extends HTMLElement {
     // applyHeight's chrome math doesn't know about per-app toolbar
     // classes (.cb-filer-toolbar etc.) and would set an inner grid
     // height that conflicts with the maximize. Apps (Filer, Registry,
-    // Clock) call applyHeight directly after mountApp; on mobile those
+    // Clock) call applyHeight directly after mountWindow; on mobile those
     // calls would shrink the body to ~half height. Utility windows are
     // also maximized on mobile, so they get the same bypass.
     if (isMobile()) return;

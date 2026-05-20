@@ -14,14 +14,14 @@ const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { isMobile } from '../../mobile.js';
 import { loadTemplate } from '../../template-loader.js';
 import { pickPath } from '../../file-picker.js';
 import { alertDialog, confirmDialog } from '../../dialog.js';
 import { openMenu } from '../../menu.js';
 import { add as addTray, remove as removeTray } from '../../taskbar/tray.js';
-import { launchApp, quitApp } from '../../app-registry.js';
+import { toggleAppVisibility, quitApp } from '../../app-registry.js';
 import { openContextMenu } from '../../context-menu.js';
 
 import * as settings from './settings.js';
@@ -63,7 +63,7 @@ function ensureTrayIcon() {
     id: 'swap',
     label: 'Swap',
     icon: 'px-lime',
-    onClick: () => launchApp('swap'),
+    onClick: () => toggleAppVisibility('swap'),
     onContextMenu: (e) => openContextMenu(e.clientX, e.clientY, [
       { label: 'Quit', action: () => quitApp('swap') },
     ]),
@@ -165,7 +165,7 @@ function bootstrap() {
 // ── Mount ──────────────────────────────────────────────────────────
 
 export async function mount() {
-  win = await mountApp({
+  win = await mountWindow({
     app: 'swap',
     title: 'Swap',
     minWidth: 580,

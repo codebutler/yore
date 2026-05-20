@@ -18,7 +18,7 @@ import { showWindowGroup, hideWindowGroup, hideSingleWindow, showSingleWindow, T
 import { on as busOn } from '../../bus.js';
 import { createBackend } from './backend.js';
 import { isTextInput } from '../../keyboard.js';
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { isMobile } from '../../mobile.js';
 import { unmaximizeWindow } from '../../window-actions.js';
 import { onLayout, setWindowGeom, seedWindowSize, reflowCluster, TOPIC_WINDOWS_CHANGED } from '../../window-manager/index.js';
@@ -28,7 +28,7 @@ import { loadTemplate } from '../../template-loader.js';
 import { list as vfsList } from '../../vfs/index.js';
 import { add as addTray, remove as removeTray, update as updateTray, setStyleVars as setTrayStyleVars } from '../../taskbar/tray.js';
 import { openContextMenu } from '../../context-menu.js';
-import { launchApp, quitApp } from '../../app-registry.js';
+import { openApp, toggleAppVisibility, quitApp } from '../../app-registry.js';
 import { setMusic, clearMusic } from '../../activity.js';
 import { createSeekBar } from '../../components/seek-bar.js';
 import { loadMidiFile, startPlaybackLoop } from '../../midi-playback.js';
@@ -314,7 +314,7 @@ function ensureTrayIcon() {
     id: 'amp',
     label: 'Amp',
     icon: 'px-audio-waveform',
-    onClick: () => launchApp('amp'),
+    onClick: () => toggleAppVisibility('amp'),
     onContextMenu: (e) => openContextMenu(e.clientX, e.clientY, buildTrayMenu()),
   });
 }
@@ -337,7 +337,7 @@ function buildTrayMenu() {
   items.push({ label: 'Previous', icon: 'px-prev', action: () => playerPrev() });
   items.push({ label: 'Next', icon: 'px-next', action: () => playerNext() });
   items.push({ separator: true });
-  items.push({ label: 'Show Amp', action: () => launchApp('amp'), disabled: isVisible() });
+  items.push({ label: 'Show Amp', action: () => openApp('amp'), disabled: isVisible() });
   items.push({ label: 'Quit', action: () => quitApp('amp') });
   return items;
 }
@@ -625,7 +625,7 @@ export function cycleRepeat() {
 
 // Panel toggles in the main Amp controls (Winamp's EQ/PL pattern):
 // each button shows/hides one of the cluster subordinates and lights up
-// while that panel is open. Title strings match the mountApp manifests.
+// while that panel is open. Title strings match the mountWindow manifests.
 const PANEL_TOGGLES = [
   { btnId: 'amp-toggle-viz',      title: 'Viz' },
   { btnId: 'amp-toggle-playlist', title: 'Playlist' },
@@ -1121,7 +1121,7 @@ export async function mountPlayerWindows() {
   // boot. show() clears data-closed via showWindowGroup when the user
   // actually opens Amp.
   await Promise.all([
-    mountApp({
+    mountWindow({
       app: 'amp',
       title: 'Amp', minId: 'dock-amp', minimized: true, startClosed: true,
       noResize: true, noMaximize: true, group: 'amp', groupLead: true,
@@ -1136,21 +1136,21 @@ export async function mountPlayerWindows() {
     //     vertically (height seeded in the onLayout callback below).
     //   Sequencer is hidden by default (userClosed) — the SQ toggle in
     //     the main controls reveals it below Viz when the user wants it.
-    mountApp({
+    mountWindow({
       app: 'amp',
       title: 'Viz', minId: 'dock-viz', minimized: true, startClosed: true,
       resizeY: true, noMaximize: true, group: 'amp',
       dockTo: 'Amp', dockSide: 'bottom',
       body: () => loadTemplate('js/apps/amp/template.html', 'tpl-amp-viz'),
     }),
-    mountApp({
+    mountWindow({
       app: 'amp',
       title: 'Playlist', minId: 'dock-playlist', minimized: true, startClosed: true,
       resizeY: true, noMaximize: true, group: 'amp',
       dockTo: 'Amp', dockSide: 'right',
       body: () => loadTemplate('js/apps/amp/template.html', 'tpl-amp-playlist'),
     }),
-    mountApp({
+    mountWindow({
       app: 'amp',
       title: 'Sequencer', minId: 'dock-sequencer', minimized: true, startClosed: true,
       resizeY: true, noMaximize: true, group: 'amp',

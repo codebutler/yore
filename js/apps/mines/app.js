@@ -1,6 +1,6 @@
 // Mines windowed entry. Solid minefield filling the window.
 
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { buildToyShell, makeWindowedHost } from '../lib/toy-shell.js';
 import { createGame } from './game.js';
@@ -97,17 +97,17 @@ async function mountWindow() {
   spacer.className = 'spacer';
   statusbar.append(mineCountEl, timerEl, spacer, stateEl);
 
-  win = await mountApp({
+  win = await mountWindow({
     app: 'mines-app',
     title: TITLE,
     minimized: true,
     minWidth: 360,
     minHeight: 320,
+    width: 640,
+    height: 480,
     body: wrapper,
   });
   // 40px game cells — 640×480 gives 16×12 = 192 cells (~23 mines).
-  if (!win.style.width)  win.style.width  = '640px';
-  if (!win.style.height) win.style.height = '480px';
 
   restartBtn.addEventListener('click', () => game?.restart());
 

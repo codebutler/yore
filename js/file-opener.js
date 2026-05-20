@@ -9,7 +9,7 @@
 //
 // Resolution order in openEntry(entry):
 //   1. alias        → resolveAlias → recurse on the resolved entry
-//   2. app/game     → launchApp(entry.appId)         (launch semantics)
+//   2. app/game     → openApp(entry.appId)         (launch semantics)
 //   3. wallpaper    → setWallpaper(entry.appId)
 //   4. saver        → activateSaver(entry.appId) — full takeover
 //   5. shortcut     → URL → new tab; VFS path → stat + recurse
@@ -27,7 +27,7 @@
 // The opener uses the shared loadAppModule cache so opening a file
 // double-clicks the same module instance the Start menu would.
 
-import { APPS, launchApp, loadAppModule } from './app-registry.js';
+import { APPS, openApp, loadAppModule } from './app-registry.js';
 import { stat as vfsStat, resolveAlias } from './vfs/index.js';
 import { alertDialog } from './dialog.js';
 
@@ -84,7 +84,7 @@ export async function openEntry(entry) {
 
   // 2-4. App-like entries — launch semantics, not file-open.
   if (entry.type === 'app' || entry.type === 'game') {
-    if (entry.appId) launchApp(entry.appId);
+    if (entry.appId) openApp(entry.appId);
     return;
   }
   if (entry.type === 'wallpaper') {

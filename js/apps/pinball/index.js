@@ -25,7 +25,7 @@ import { importCss } from '../../css-import.js';
 const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { loadTemplate } from '../../template-loader.js';
 import { isTextInput } from '../../keyboard.js';
@@ -595,7 +595,7 @@ function loop(now) {
 }
 
 async function init() {
-  win = await mountApp({
+  win = await mountWindow({
     app: 'pinball',
     title: TITLE,
     minimized: true,

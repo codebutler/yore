@@ -39,32 +39,20 @@
     margin: 2px 2px;
   }
 
+  /* Toolbar <button>s inherit shared cb-toolbar > button rules
+     (flex centering, border, hover, [data-active]) from base.css. */
   .write-toolbar select,
   .write-toolbar .write-btn,
   .write-toolbar input[type="color"] {
     height: 22px;
-    border: 1px solid rgb(var(--c-accent) / 0.35);
-    background: var(--bg-button);
-    color: rgb(var(--c-fg) / 0.85);
-    padding: 0 6px;
     font-size: 12px;
-    cursor: pointer;
   }
-  /* cb-select shares the toolbar baseline but keeps its global
-     right-padding for the chevron room. */
   .write-toolbar cb-select {
     height: 22px;
-    background: var(--bg-button);
-    color: rgb(var(--c-fg) / 0.85);
     font-size: 12px;
     padding-top: 0;
     padding-bottom: 0;
   }
-  .write-toolbar .write-btn[data-active="true"] {
-    background: rgb(var(--c-accent) / 0.22);
-    border-color: rgb(var(--c-accent) / 0.7);
-  }
-  .write-toolbar .write-btn:hover { background: rgb(var(--c-accent) / 0.1); }
   .write-toolbar input[type="color"] {
     width: 30px;
     padding: 1px;

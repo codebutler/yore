@@ -22,7 +22,7 @@ const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { resolveAlias, stat as vfsStat, list as vfsList } from '../../vfs/index.js';
 import { yyyymmdd } from '../../time.js';
@@ -69,17 +69,17 @@ function waybackUrl(url) {
 // ── Per-window instance factory ─────────────────────────────────────────
 
 async function makeBrowserInstance(initialUrl) {
-  const win = await mountApp({
+  const win = await mountWindow({
     app: 'browser',
     title: 'Browser',
+    width: 720,
+    height: 480,
     body: () => loadTemplate('js/apps/browser/template.html', 'tpl-browser'),
   });
   // Default window size — driven on the cb-window itself rather than
   // hardcoded on .browser-body, so the body can scale with later resize
   // (manual on desktop, maximize on mobile). Guards mirror Filer: when
   // mobile already maximized the window, leave its rect alone.
-  if (!win.style.width)  win.style.width  = '720px';
-  if (!win.style.height) win.style.height = '480px';
 
   const frame      = /** @type {HTMLIFrameElement} */ (win.querySelector('.browser-frame'));
   const urlInput   = /** @type {HTMLInputElement} */ (win.querySelector('.browser-url'));

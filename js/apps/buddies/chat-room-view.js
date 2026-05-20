@@ -2,7 +2,7 @@
 // live member list on the right. Topic in the header. Right-click member
 // for IM / Get Info / Kick (owner-only).
 
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE, requestAttention } from '../../window-actions.js';
 import { isMobile } from '../../mobile.js';
 import { on as busOn } from '../../bus.js';
@@ -372,7 +372,7 @@ export async function openFor(slug, password = null) {
     showWindowGroup(s.win);
     return s;
   }
-  const win = await mountApp({
+  const win = await mountWindow({
     app: 'buddies',
     title: slug.startsWith('#') ? slug : '#' + slug,
     minimized: true,

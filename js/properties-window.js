@@ -6,7 +6,7 @@
 // the helper fires and we re-fetch + repaint. When the file is
 // deleted the window closes itself.
 
-import { mountApp } from './app-mount.js';
+import { mountWindow } from './app-mount.js';
 import { statById, restoreFromTrash } from './vfs/index.js';
 import { closeWindow } from './window-actions.js';
 import { followById } from './follow-by-id.js';
@@ -99,7 +99,7 @@ export async function showProperties(entry) {
     try { await restoreFromTrash(currentEntry.path); }
     catch (err) { console.error('[properties] restore failed:', err); }
   };
-  const win = await mountApp({
+  const win = await mountWindow({
     app: 'properties',
     title: 'Info',
     // Utility window: no minimize, no maximize, no task button (it

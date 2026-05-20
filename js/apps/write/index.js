@@ -12,7 +12,7 @@ document.adoptedStyleSheets.push(styles);
 
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
 import { on as busOn } from '../../bus.js';
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { stat as vfsStat, readById, writeById, write as vfsWrite, mkdir as vfsMkdir, isWritablePath } from '../../vfs/index.js';
 import { followById } from '../../follow-by-id.js';
@@ -81,7 +81,7 @@ async function ensureWriteWindow(id, path) {
 }
 
 async function buildWriteWindow(entry) {
-  entry.win = await mountApp({
+  entry.win = await mountWindow({
     app: 'write',
     title: 'write:' + entry.id,
     label: pathLabel(entry.path),
@@ -91,7 +91,11 @@ async function buildWriteWindow(entry) {
   entry.editor   = entry.win.querySelector('#write-editor');
   entry.banner   = entry.win.querySelector('.write-banner');
   entry.status   = entry.win.querySelector('.write-status');
-  entry.toolbar  = entry.win.querySelector('.write-toolbar');
+  // The toolbar split into two cb-toolbars (text format + paragraph/doc),
+  // so scope toolbar queries to the wrapping .write-body. All toolbar
+  // classes are unique within the body so the single-element querySelector
+  // calls still resolve correctly.
+  entry.toolbar  = entry.win.querySelector('.write-body');
   applyWritability(entry);
   await loadInto(entry);
   updateStatus(entry);

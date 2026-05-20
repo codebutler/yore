@@ -13,7 +13,7 @@ document.adoptedStyleSheets.push(styles);
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { activateWindow } from '../../windows.js';
 import { isTextInput } from '../../keyboard.js';
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 
 const calc = {
@@ -209,7 +209,7 @@ function onKey(e) {
 }
 
 export async function initCalculator() {
-  const win = await mountApp({
+  const win = await mountWindow({
     app: 'calculator',
     title: 'Calc',
     minimized: true,

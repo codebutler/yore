@@ -8,7 +8,7 @@ import { importCss } from '../../css-import.js';
 const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import {
   getIdentity, setHostname,
@@ -58,7 +58,7 @@ export function hide() {
 }
 
 async function init() {
-  win = await mountApp({
+  win = await mountWindow({
     app: 'settings-sharing',
     title: 'Sharing',
     minimized: true,

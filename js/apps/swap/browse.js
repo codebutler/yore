@@ -2,7 +2,7 @@
 // of a peer's shared folders. Click a folder to navigate; click a file
 // to queue a download.
 
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { showWindowGroup } from '../../window-actions.js';
 
@@ -23,7 +23,7 @@ export async function openFor(pubkey) {
   }
   const peer = peerState.entryForPubkey(pubkey);
   if (!peer) return;
-  const win = await mountApp({
+  const win = await mountWindow({
     app: 'swap',
     title: 'Files of ' + (peer.screenName || 'anon'),
     minWidth: 420,

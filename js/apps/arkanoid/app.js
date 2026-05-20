@@ -1,7 +1,7 @@
 // Arkanoid windowed entry. No desktop windows to use as bricks — the
 // game generates its own brick grid inside the cb-window.
 
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { buildToyShell, makeWindowedHost } from '../lib/toy-shell.js';
 import { createGame } from './game.js';
@@ -73,16 +73,16 @@ async function mountWindow() {
   scoreEl.textContent = 'SCORE 0';
   statusbar.appendChild(scoreEl);
 
-  win = await mountApp({
+  win = await mountWindow({
     app: 'arkanoid-app',
     title: TITLE,
     minimized: true,
     minWidth: 360,
     minHeight: 320,
+    width: 640,
+    height: 480,
     body: wrapper,
   });
-  if (!win.style.width)  win.style.width  = '640px';
-  if (!win.style.height) win.style.height = '480px';
 
   restartBtn.addEventListener('click', () => game?.restart());
   pauseBtn.addEventListener('click', () => game?.togglePause());

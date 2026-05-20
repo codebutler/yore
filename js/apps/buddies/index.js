@@ -38,7 +38,7 @@ import { getRoster as rosterDump } from './presence.js';
 import { listJoinedRooms } from './net.js';
 import { add as addTray, remove as removeTray, update as updateTray } from '../../taskbar/tray.js';
 import { openContextMenu } from '../../context-menu.js';
-import { launchApp, quitApp } from '../../app-registry.js';
+import { toggleAppVisibility, quitApp } from '../../app-registry.js';
 
 let signedOn = false;
 
@@ -67,7 +67,7 @@ function ensureTrayIcon() {
     id: 'buddies',
     label: trayLabel(),
     icon: 'px-users',
-    onClick: () => launchApp('buddies'),
+    onClick: () => toggleAppVisibility('buddies'),
     onContextMenu: (e) => openContextMenu(e.clientX, e.clientY, [
       { label: 'Quit', action: () => quitApp('buddies') },
     ]),

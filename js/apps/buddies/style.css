@@ -177,7 +177,7 @@ html:not(.mobile) .cb-talk-signon-actions .cb-talk-signon-go {
   flex-direction: column;
   width: 100%;
   height: 100%;
-  /* Min sizes enforced by cb-window via mountApp's minWidth/minHeight —
+  /* Min sizes enforced by cb-window via mountWindow's minWidth/minHeight —
      keeping them here too caused the inner column to overflow the body
      when the user dragged the resize grip to the floor. */
 }
@@ -436,7 +436,7 @@ html.mobile .cb-talk-buddy-list-foot .cb-talk-actionbtn .px-icon {
   flex-direction: column;
   height: 100%;
   width: 100%;
-  /* Min sizes live on the cb-window (via mountApp's minWidth/minHeight),
+  /* Min sizes live on the cb-window (via mountWindow's minWidth/minHeight),
      not here — the inner min-height: 300px would expand past the body's
      height when the user pulls the resize grip to its floor, clipping
      the action bar at the bottom. */
@@ -856,7 +856,7 @@ html.mobile .cb-talk-im-send .px-icon {
   flex-direction: column;
   height: 100%;
   width: 100%;
-  /* Min sizes enforced at the cb-window level (mountApp's minWidth/minHeight)
+  /* Min sizes enforced at the cb-window level (mountWindow's minWidth/minHeight)
      so the inner content can't expand past the body and clip the input row. */
 }
 .cb-talk-room-head {

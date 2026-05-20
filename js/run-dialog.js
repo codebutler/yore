@@ -6,7 +6,7 @@
 // Triggers: F2 (global, no modifier), and the Start menu's "Run…" entry.
 
 import { pushHandler, isTextInput } from './keyboard.js';
-import { APPS, launchApp, loadAppModule } from './app-registry.js';
+import { APPS, openApp, loadAppModule } from './app-registry.js';
 import { stat as vfsStat, list as vfsList } from './vfs/index.js';
 import { openEntry } from './file-opener.js';
 import { paintGlyph, glyphForEntry } from './icon-glyph.js';
@@ -136,7 +136,7 @@ async function dispatch(raw) {
   for (const [id, entry] of Object.entries(APPS)) {
     if (entry.kind !== 'app') continue;
     if (id.toLowerCase() === needle || (entry.label || '').toLowerCase() === needle) {
-      await launchApp(id);
+      await openApp(id);
       return true;
     }
   }
@@ -156,7 +156,7 @@ async function activate(state) {
     if (selected.kind === 'path') {
       await openEntry(selected.entry);
     } else {
-      await launchApp(selected.id);
+      await openApp(selected.id);
     }
     return;
   }

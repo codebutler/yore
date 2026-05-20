@@ -285,7 +285,7 @@ export function closeWindow(winOrChild) {
   const finish = () => {
     busEmit(TOPIC_BEFORE_CLOSE, win);
     // Apps can opt out of the default hide flow by setting _closeAction
-    // at mount time (mountApp's onClose option). Used by Amp where ×
+    // at mount time (mountWindow's onClose option). Used by Amp where ×
     // means "quit", not "hide to tray".
     if (typeof win._closeAction === 'function') { win._closeAction(win); return; }
     if (isSubordinate) hideSingleWindow(win);

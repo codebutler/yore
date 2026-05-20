@@ -454,8 +454,10 @@ function draw(now) {
       }
     }
 
-    // Animate label position (snap during resize)
-    if (getResizingWindow()) {
+    // Animate label position (snap during resize, and on bare desktop where
+    // the cursor itself is the target — lerping there just makes the label
+    // trail behind a fast-moving cursor).
+    if (getResizingWindow() || !hoveredEl) {
       labelX = labelTargetX;
       labelY = labelTargetY;
     } else {

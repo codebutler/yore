@@ -6,7 +6,7 @@
 // (`getConfig` / `setConfig` / `previewSaver`), which owns persistence
 // to localStorage — this window is just a view onto orchestrator state.
 
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { APPS, eligibleSaverIds } from '../../app-registry.js';
 import {
@@ -50,7 +50,7 @@ export function hide() {
 }
 
 async function init() {
-  win = await mountApp({
+  win = await mountWindow({
     app: 'settings-screensaver',
     title: 'Screen Saver',
     minimized: true,

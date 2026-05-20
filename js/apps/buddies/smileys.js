@@ -4,31 +4,34 @@
 // is purely a render concern, so users can still copy the underlying
 // characters and the wire format stays text.
 
+// Paths resolve into img/icons/dotto/, the vendored Dotto Emoji set.
+// Filenames match CLDR short names (see img/icons/dotto/emoji-map.json
+// for the full char→file lookup).
+const DOTTO = 'img/icons/dotto/';
+
 const SHORTCODE_TO_IMG = {
-  ':-)': 'img/emoji/smiley.svg',     ':)': 'img/emoji/smiley.svg',
-  ':-(': 'img/emoji/frowny.svg',     ':(': 'img/emoji/frowny.svg',
-  ':-D': 'img/emoji/big-smile.svg',  ':D': 'img/emoji/big-smile.svg',
-  ':-P': 'img/emoji/tongue.svg',     ':P': 'img/emoji/tongue.svg', ':p': 'img/emoji/tongue.svg',
-  ';-)': 'img/emoji/wink.svg',       ';)': 'img/emoji/wink.svg',
-  '<3':  'img/emoji/heart.svg',
-  'B-)': 'img/emoji/sunglasses.svg', 'B)': 'img/emoji/sunglasses.svg',
+  ':-)': DOTTO + 'slightly_smiling_face.svg',     ':)': DOTTO + 'slightly_smiling_face.svg',
+  ':-(': DOTTO + 'slightly_frowning_face.svg',    ':(': DOTTO + 'slightly_frowning_face.svg',
+  ':-D': DOTTO + 'grinning_face_with_smiling_eyes.svg', ':D': DOTTO + 'grinning_face_with_smiling_eyes.svg',
+  ':-P': DOTTO + 'face_with_tongue.svg',          ':P': DOTTO + 'face_with_tongue.svg', ':p': DOTTO + 'face_with_tongue.svg',
+  ';-)': DOTTO + 'winking_face.svg',              ';)': DOTTO + 'winking_face.svg',
+  '<3':  DOTTO + 'orange_heart.svg',
+  'B-)': DOTTO + 'smiling_face_with_sunglasses.svg', 'B)': DOTTO + 'smiling_face_with_sunglasses.svg',
 };
 
-// The 8 emoji shown in the picker (the 7 expressive ones plus the
-// default "smile" used as the picker's button icon). Canonical shortcode
-// + path, used by the composer to render the popover grid and to seed
-// what gets inserted into the input on click.
+// The 7 expressive emoji shown in the picker (plus the default "smile"
+// used as the picker's button icon, exported separately).
 export const PICKER_EMOJI = [
-  { code: ':)', src: 'img/emoji/smiley.svg',     label: 'Smile'      },
-  { code: ':(', src: 'img/emoji/frowny.svg',     label: 'Frown'      },
-  { code: ':D', src: 'img/emoji/big-smile.svg',  label: 'Big smile'  },
-  { code: ':P', src: 'img/emoji/tongue.svg',     label: 'Tongue out' },
-  { code: ';)', src: 'img/emoji/wink.svg',       label: 'Wink'       },
-  { code: '<3', src: 'img/emoji/heart.svg',      label: 'Heart'      },
-  { code: 'B)', src: 'img/emoji/sunglasses.svg', label: 'Sunglasses' },
+  { code: ':)', src: DOTTO + 'slightly_smiling_face.svg',         label: 'Smile'      },
+  { code: ':(', src: DOTTO + 'slightly_frowning_face.svg',        label: 'Frown'      },
+  { code: ':D', src: DOTTO + 'grinning_face_with_smiling_eyes.svg', label: 'Big smile'  },
+  { code: ':P', src: DOTTO + 'face_with_tongue.svg',              label: 'Tongue out' },
+  { code: ';)', src: DOTTO + 'winking_face.svg',                  label: 'Wink'       },
+  { code: '<3', src: DOTTO + 'orange_heart.svg',                     label: 'Heart'      },
+  { code: 'B)', src: DOTTO + 'smiling_face_with_sunglasses.svg',  label: 'Sunglasses' },
 ];
 
-export const DEFAULT_SMILEY_SRC = 'img/emoji/smile.svg';
+export const DEFAULT_SMILEY_SRC = DOTTO + 'smiling_face_with_smiling_eyes.svg';
 
 const sorted = Object.keys(SHORTCODE_TO_IMG).sort((a, b) => b.length - a.length);
 function escapeRegex(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }

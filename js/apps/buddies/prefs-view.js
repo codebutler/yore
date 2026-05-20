@@ -1,7 +1,7 @@
 // Preferences dialog. Screen name, profile, away message, sounds on/off,
 // read receipts on/off.
 
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { loadTemplate } from '../../template-loader.js';
 import {
@@ -14,7 +14,7 @@ let win = null;
 
 async function mount() {
   if (win) return win;
-  win = await mountApp({
+  win = await mountWindow({
     app: 'buddies',
     title: 'Buddies Preferences',
     minimized: true,

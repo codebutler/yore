@@ -79,7 +79,7 @@ import { CELL } from './state.js';
 import { isMobile } from './mobile.js';
 import { maximizeWindow } from './window-actions.js';
 import { workingArea } from './window-manager/index.js';
-import { registerWindow } from './app-registry.js';
+import { APPS, registerWindow } from './app-registry.js';
 
 function setAttr(el, name, value) {
   if (value == null || value === false || value === '') return;
@@ -190,11 +190,18 @@ export async function mountWindow(manifest) {
   host.appendChild(win);
 
   // Register this window with the owning process record so killApp()
-  // can forcibly remove it. Windows are never removed from the DOM in
-  // normal flow (close just sets data-closed) — the only path that
-  // actually el.remove()s a cb-window is the kill walk, which also
-  // clears the entry from the record.
-  if (manifest.app) registerWindow(manifest.app, win);
+  // can forcibly remove it, and so the registry's auto-quit sweep
+  // (maybeQuit on cluster-closed) can tear it down when no other
+  // resources keep the app alive.
+  //
+  // Gated on APPS membership: system-service windows (Network's
+  // dial-up modal, etc.) use `app: '<svc-id>'` for CSS @scope and the
+  // titlebar attribute but aren't real app processes — they have no
+  // entry, no quit(), and their tray icons aren't tracked by
+  // registerTrayIcon (trayOwnerFor returns null for non-APPS).
+  // Registering them anyway makes maybeQuit see an "alive=false"
+  // record on first hide and yank the window mid-fade.
+  if (manifest.app && APPS[manifest.app]) registerWindow(manifest.app, win);
 
   // Initial placement fallback. layoutWindows() positions a few known
   // titles by name on load + resize, but lazy-mounted windows (Calculator,
@@ -203,21 +210,25 @@ export async function mountWindow(manifest) {
   // each successive new window lands offset from the last.
   if (!win.style.left && !win.style.top) {
     if (manifest.center) {
-      // Centering needs the window's measured dimensions, which for
-      // shrink-to-fit windows (no width/height in manifest) depend on
-      // the body content already being in the DOM. Defer to a microtask
-      // so the body fragment inserted below has been laid out. Seed
-      // with a cascade position so the fade-in starts from a sensible
-      // spot if measurement somehow returns 0.
+      // Centering needs the window's measured dimensions. Most center-
+      // true windows mount minimized (sign-on, dial-up dialogs), so
+      // they're display:none at mount and offsetWidth = 0. Wait for
+      // the first non-zero size via ResizeObserver — fires once after
+      // layout / before paint when the window first becomes visible,
+      // so the user never sees the seed position. Disconnect on the
+      // first successful center; subsequent shows keep wherever the
+      // user has dragged it.
       const seed = cascadePosition();
       win.style.left = seed.left + 'px';
       win.style.top = seed.top + 'px';
-      queueMicrotask(() => {
+      const ro = new ResizeObserver(() => {
         const w = win.offsetWidth, h = win.offsetHeight;
         if (!w || !h) return;
         win.style.left = snap(Math.max(0, (window.innerWidth  - w) / 2)) + 'px';
         win.style.top  = snap(Math.max(0, (window.innerHeight - h) / 2)) + 'px';
+        ro.disconnect();
       });
+      ro.observe(win);
     } else {
       const { left, top } = cascadePosition();
       win.style.left = left + 'px';

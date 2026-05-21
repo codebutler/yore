@@ -147,13 +147,16 @@ async function recordForFile(file) {
   const baseName = file.name || 'untitled';
   const title = stripExt(baseName);
 
-  // Text → Notes (editable).
+  // Text → Text app (editable). Plain-text files (and SVG, treated as
+  // editable XML) become `txt` records that open in the plaintext
+  // editor — Stickies is reserved for records the user creates as
+  // sticky notes through its own UI.
   if (kind === 'doc' && (mime.startsWith('text/') || mime === 'image/svg+xml')) {
     const body = await file.text().catch(() => null);
     if (body != null) {
       return {
         nameHint: title,
-        record: { type: 'note', kind, mime, creator: 'notes', body, origName: baseName },
+        record: { type: 'txt', kind, mime, creator: 'text', body, origName: baseName },
       };
     }
   }

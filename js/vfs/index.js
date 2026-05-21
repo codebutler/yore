@@ -880,7 +880,7 @@ export async function emptyTrash() {
 // overlays — /Home/Documents has a pages-manifest listing mount, so
 // stat would report it as a folder on a fresh IDB even though the
 // backend has no record. ensureFolder would skip mkdir, then the next
-// ensureFolder('/Home/Documents/Notes') would ENOENT on the missing
+// ensureFolder('/Home/Documents/Paintings') would ENOENT on the missing
 // parent in the backend.
 async function ensureFolder(path) {
   await mkdir(path);
@@ -890,7 +890,6 @@ export async function init() {
   await userFS.init();
   await ensureFolder('/Home/Desktop');
   await ensureFolder('/Home/Documents');
-  await ensureFolder('/Home/Documents/Notes');
   await ensureFolder('/Home/Documents/Paintings');
   await ensureFolder('/Home/Shared');
   await ensureFolder('/Home/Trash');
@@ -921,6 +920,7 @@ export async function init() {
     }
   }
   await ensureFolder('/Home/Library/Launcher');
+  await ensureFolder('/Home/Library/Stickies');
   // One-time cleanup: the original net-fs model exposed a single hard-
   // coded `/Home/Drop Box` as the writable inbox. The current model
   // (per-host sharedPaths, default `/Shared`) has replaced it. If the

@@ -162,6 +162,60 @@ for entry in "${ADDITIONAL_TRACKERS[@]}"; do
   fi
 done
 
+# Patch TypeScript inference quirks. `jsconfig.json` in the parent project
+# runs `tsc` over everything reachable by static import, including these
+# vendored bundles. Upstream ships these as plain JS so TS infers some
+# types too narrowly (noOp's `() => void`, the frozen secp256k1 constants
+# as bigint literals, V8-only `Error.captureStackTrace`, etc.). Each sed
+# below adds a JSDoc cast or widens a signature — runtime behavior is
+# unchanged. Add new patches here when re-vendoring surfaces new errors.
+log "patching type-inference quirks"
+
+# Helper: assert literal substring present, then sed-replace it. Uses a
+# `~` delimiter so JSDoc forward slashes don't need escaping; literal `~`
+# in patterns would, but our JSDoc casts don't contain any.
+patch_line() {
+  local file="$1" pattern="$2" replacement="$3"
+  grep -qF "$pattern" "$file" || die "patch target missing in $file: $pattern"
+  sed -i.bak "s~$(printf '%s' "$pattern" | sed 's~[][\\/.*^$~]~\\&~g')~$replacement~" "$file"
+  rm -f "$file.bak"
+}
+
+# `noOp = () => {}` is assigned to every listener slot; callers pass args.
+# Widen the signature so TS doesn't reject the call sites.
+patch_line "$VENDOR_DIR/core/utils.mjs" \
+  "const noOp = () => {};" \
+  "const noOp = (...args) => {};"
+
+# Default-arg `= {}` makes TS infer the options bag as `{}` and reject
+# the other destructured fields. Cast to `any`.
+patch_line "$VENDOR_DIR/core/room.mjs" \
+  "handshakeTimeoutMs = defaultHandshakeTimeoutMs } = {})" \
+  "handshakeTimeoutMs = defaultHandshakeTimeoutMs } = /** @type {{ onPeerHandshake?: Function, onHandshakeError?: Function, handshakeTimeoutMs?: number }} */ ({}))"
+
+# `Object.freeze(...)` narrows each property to its bigint literal type;
+# downstream `M(a, N)`-style calls then mismatch. Widen to plain `bigint`.
+patch_line "$VENDOR_DIR/noble-secp256k1/index.js" \
+  "const { p: P, n: N, Gx, Gy, b: _b } = secp256k1_CURVE;" \
+  "const { p: P, n: N, Gx, Gy, b: _b } = /** @type {{ p: bigint, n: bigint, h: bigint, a: bigint, b: bigint, Gx: bigint, Gy: bigint }} */ (secp256k1_CURVE);"
+
+# `Error.captureStackTrace` is V8-only — not in TS's lib.es types.
+patch_line "$VENDOR_DIR/noble-secp256k1/index.js" \
+  "const { captureStackTrace } = Error;" \
+  "const { captureStackTrace } = /** @type {{ captureStackTrace?: (target: object, ctor?: Function) => void }} */ (Error);"
+
+# `.BYTES_PER_ELEMENT` is on TypedArray instances, not the ArrayBufferView
+# union TS picks for the parameter.
+patch_line "$VENDOR_DIR/noble-secp256k1/index.js" \
+  "        a.BYTES_PER_ELEMENT === 1);" \
+  "        /** @type {Uint8Array} */ (a).BYTES_PER_ELEMENT === 1);"
+
+# `for (let d = this; ...; d = d.double())` — `d.double()` returns `Point`
+# but TS infers `d` as `this`. Anchor the binding to `Point` explicitly.
+patch_line "$VENDOR_DIR/noble-secp256k1/index.js" \
+  "for (let d = this; n > 0n; d = d.double(), n >>= 1n) {" \
+  "for (let d = /** @type {Point} */ (this); n > 0n; d = d.double(), n >>= 1n) {"
+
 # Sanity-check: no bare-specifier imports should remain anywhere.
 if grep -RE 'from\s*"[^./]' "$VENDOR_DIR/core" "$VENDOR_DIR/torrent" "$VENDOR_DIR/nostr" "$VENDOR_DIR/noble-secp256k1" >/dev/null; then
   log "stray bare-specifier imports detected:"

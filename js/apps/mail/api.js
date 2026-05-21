@@ -23,6 +23,7 @@ import { retryAllPending, TOPIC_OUTBOX } from './net.js';
 
 // sendEnvelope({ to, subject, body, kind?, extras? })
 // → { id, msgId } once queued. Does NOT wait for delivery.
+/** @param {{ to: string, subject?: string, body?: string, kind?: string, extras?: object }} envelope */
 export async function sendEnvelope({ to, subject = '', body = '', kind, extras }) {
   if (typeof to !== 'string' || !/^[0-9a-f]{64}$/i.test(to)) {
     throw new Error('sendEnvelope: `to` must be a 64-char hex pubkey');

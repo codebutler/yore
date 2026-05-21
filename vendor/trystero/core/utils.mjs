@@ -8,7 +8,7 @@ const selfId = genId(20);
 const all = Promise.all.bind(Promise);
 const isBrowser = typeof window !== "undefined";
 const { entries, fromEntries, keys, values } = Object;
-const noOp = () => {};
+const noOp = (...args) => {};
 const candidateType = "candidate";
 const resetTimer = (timer) => {
 	if (timer !== null) clearTimeout(timer);

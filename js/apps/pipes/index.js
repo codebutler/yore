@@ -31,25 +31,11 @@ const DIRS = [
   { dx:  0, dy: -1 },
 ];
 
-let active = false;
-let unregister = null;
-let state = null;
+function key(x, y) { return x * 100000 + y; }
 
-export function start() {
-  if (active) return;
-  active = true;
-  state = freshState();
-  unregister = registerLayer(draw);
+function pickColor() {
+  return COLORS[Math.floor(Math.random() * COLORS.length)];
 }
-
-export function stop() {
-  if (!active) return;
-  active = false;
-  if (unregister) { unregister(); unregister = null; }
-  state = null;
-}
-
-export function isActive() { return active; }
 
 function freshState() {
   return {
@@ -59,12 +45,6 @@ function freshState() {
     lastStep: 0,
     cols: 0, rows: 0,
   };
-}
-
-function key(x, y) { return x * 100000 + y; }
-
-function pickColor() {
-  return COLORS[Math.floor(Math.random() * COLORS.length)];
 }
 
 function spawnPipe(s) {
@@ -123,52 +103,76 @@ function step(s) {
   }
 }
 
-function draw({ ctx, W, H, CELL }) {
-  if (!state) return;
-  const s = state;
-  const cols = Math.floor(W / CELL);
-  const rows = Math.floor(H / CELL);
-  if (cols !== s.cols || rows !== s.rows) {
-    // Viewport changed — restart cleanly rather than risking stale cells.
-    s.occupied.clear();
-    s.segments.length = 0;
-    s.pipes.length = 0;
-    s.cols = cols;
-    s.rows = rows;
+export function create() {
+  let active = false;
+  let unregister = null;
+  let state = null;
+
+  function start() {
+    if (active) return;
+    active = true;
+    state = freshState();
+    unregister = registerLayer(draw);
   }
 
-  const now = performance.now();
-  if (now - s.lastStep > 1000 / STEP_HZ) {
-    step(s);
-    s.lastStep = now;
+  function stop() {
+    if (!active) return;
+    active = false;
+    if (unregister) { unregister(); unregister = null; }
+    state = null;
   }
 
-  // Render. Batch by color so we only call stroke() once per color
-  // regardless of segment count — keeps perf flat as the field fills.
-  const byColor = new Map();
-  for (const seg of s.segments) {
-    const k = seg.color[0] * 65536 + seg.color[1] * 256 + seg.color[2];
-    let bucket = byColor.get(k);
-    if (!bucket) { bucket = { color: seg.color, segs: [] }; byColor.set(k, bucket); }
-    bucket.segs.push(seg);
-  }
+  function isActive() { return active; }
 
-  ctx.lineWidth = CELL * PIPE_WIDTH_RATIO;
-  ctx.lineCap = 'butt';
-  for (const { color, segs } of byColor.values()) {
-    ctx.strokeStyle = `rgb(${color[0]},${color[1]},${color[2]})`;
-    ctx.shadowColor = ctx.strokeStyle;
-    ctx.shadowBlur = 6;
-    ctx.beginPath();
-    for (const seg of segs) {
-      const cx1 = seg.x1 * CELL + CELL / 2;
-      const cy1 = seg.y1 * CELL + CELL / 2;
-      const cx2 = seg.x2 * CELL + CELL / 2;
-      const cy2 = seg.y2 * CELL + CELL / 2;
-      ctx.moveTo(cx1, cy1);
-      ctx.lineTo(cx2, cy2);
+  function draw({ ctx, W, H, CELL }) {
+    if (!state) return;
+    const s = state;
+    const cols = Math.floor(W / CELL);
+    const rows = Math.floor(H / CELL);
+    if (cols !== s.cols || rows !== s.rows) {
+      // Viewport changed — restart cleanly rather than risking stale cells.
+      s.occupied.clear();
+      s.segments.length = 0;
+      s.pipes.length = 0;
+      s.cols = cols;
+      s.rows = rows;
     }
-    ctx.stroke();
+
+    const now = performance.now();
+    if (now - s.lastStep > 1000 / STEP_HZ) {
+      step(s);
+      s.lastStep = now;
+    }
+
+    // Render. Batch by color so we only call stroke() once per color
+    // regardless of segment count — keeps perf flat as the field fills.
+    const byColor = new Map();
+    for (const seg of s.segments) {
+      const k = seg.color[0] * 65536 + seg.color[1] * 256 + seg.color[2];
+      let bucket = byColor.get(k);
+      if (!bucket) { bucket = { color: seg.color, segs: [] }; byColor.set(k, bucket); }
+      bucket.segs.push(seg);
+    }
+
+    ctx.lineWidth = CELL * PIPE_WIDTH_RATIO;
+    ctx.lineCap = 'butt';
+    for (const { color, segs } of byColor.values()) {
+      ctx.strokeStyle = `rgb(${color[0]},${color[1]},${color[2]})`;
+      ctx.shadowColor = ctx.strokeStyle;
+      ctx.shadowBlur = 6;
+      ctx.beginPath();
+      for (const seg of segs) {
+        const cx1 = seg.x1 * CELL + CELL / 2;
+        const cy1 = seg.y1 * CELL + CELL / 2;
+        const cx2 = seg.x2 * CELL + CELL / 2;
+        const cy2 = seg.y2 * CELL + CELL / 2;
+        ctx.moveTo(cx1, cy1);
+        ctx.lineTo(cx2, cy2);
+      }
+      ctx.stroke();
+    }
+    ctx.shadowBlur = 0;
   }
-  ctx.shadowBlur = 0;
+
+  return { start, stop, isActive };
 }

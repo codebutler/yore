@@ -1,0 +1,75 @@
+/* Stickies — yellow paper aesthetic. The hardcoded yellow palette is
+   deliberate: stickies are physical-object metaphors, not part of the
+   theme system. Dark mode uses a deeper paper-yellow rather than
+   inverting to blueprint chrome so the metaphor reads in both modes. */
+
+@scope (cb-window[app="stickies"]) {
+  .sticky-body {
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .sticky-banner {
+    flex: 0 0 auto;
+    padding: 4px 10px;
+    background-color: #efe5a0;
+    border-bottom: 1px solid rgba(120, 90, 0, 0.3);
+    color: #4a3b00;
+    font-family: 'VT323', monospace;
+    font-size: 13px;
+    line-height: 1.2;
+  }
+
+  .sticky-area {
+    --sticky-pad-y: 10px;
+    --sticky-line-height: 1.5em;
+    flex: 1 1 auto;
+    width: 100%;
+    border: 0;
+    outline: 0;
+    resize: none;
+    box-sizing: border-box;
+    padding: var(--sticky-pad-y) 12px;
+    font-family: 'Comic Neue', cursive;
+    font-size: 16px;
+    line-height: var(--sticky-line-height);
+    background-color: #fff8c4;
+    color: #4a3b00;
+    /* Faint ruled lines, offset to align with the first text row. */
+    background-image: repeating-linear-gradient(
+      to bottom,
+      transparent 0,
+      transparent calc(var(--sticky-line-height) - 1px),
+      rgba(120, 90, 0, 0.12) calc(var(--sticky-line-height) - 1px),
+      rgba(120, 90, 0, 0.12) var(--sticky-line-height)
+    );
+    background-position: 0 var(--sticky-pad-y);
+    background-repeat: repeat;
+    background-attachment: local;
+  }
+  .sticky-area:focus { outline: 0; }
+  .sticky-area::selection { background: rgba(120, 90, 0, 0.25); }
+
+  @media (prefers-color-scheme: dark) {
+    .sticky-banner {
+      background-color: #2e2810;
+      border-bottom-color: rgba(255, 230, 140, 0.25);
+      color: #f0e29a;
+    }
+    .sticky-area {
+      background-color: #3a3416;
+      color: #f0e29a;
+      background-image: repeating-linear-gradient(
+        to bottom,
+        transparent 0,
+        transparent calc(var(--sticky-line-height) - 1px),
+        rgba(255, 230, 140, 0.10) calc(var(--sticky-line-height) - 1px),
+        rgba(255, 230, 140, 0.10) var(--sticky-line-height)
+      );
+    }
+    .sticky-area::selection { background: rgba(255, 230, 140, 0.25); }
+  }
+}

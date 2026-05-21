@@ -9,7 +9,7 @@ document.adoptedStyleSheets.push(styles);
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { activateWindow } from '../../windows.js';
 import { isTextInput } from '../../keyboard.js';
-import { mountWindow } from '../../app-mount.js';
+import { mountWindow, getSingletonWindow } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { makeHistory } from '../../card-engine/history.js';
 import { isMuted, setMuted, play as sfx } from '../../card-engine/sfx.js';
@@ -17,106 +17,103 @@ import { getState, setState, recordWin, recordLoss } from '../../card-engine/per
 
 import * as hearts from './hearts.js';
 
-const TITLE = 'Hearts';
 const GAME_ID = 'hearts';
 
-let mountPromise = null;
-let handle = null;
-let win = null;
-let boardEl = null;
-let newBtn = null;
-let muteBtn = null;
+export function create() {
+  let handle = null;
+  let win = null;
+  let boardEl = null;
+  let newBtn = null;
+  let muteBtn = null;
 
-function findWin() { return document.querySelector(`cb-window[title="${TITLE}"]`); }
-
-export function isVisible() {
-  const w = findWin();
-  return !!(w && !w.classList.contains('minimized'));
-}
-
-export async function show() {
-  await ensureMounted();
-  showWindowGroup(findWin());
-}
-
-export function hide() {
-  const w = findWin();
-  if (w) hideWindowGroup(w);
-}
-
-function ensureMounted() {
-  if (!mountPromise) mountPromise = init();
-  return mountPromise;
-}
-
-function makeCtx() {
-  return {
-    history: makeHistory(200),
-    markDirty() { saveState(); },
-    onWin()  { recordWin(GAME_ID); },
-    onLose() { recordLoss(GAME_ID); },
-    restore: getState(GAME_ID),
-  };
-}
-
-function saveState() {
-  if (!handle) return;
-  try {
-    setState(GAME_ID, handle.serialize());
-  } catch (e) {
-    console.warn('[hearts] serialize failed:', e);
+  function isVisible() {
+    const w = getSingletonWindow('hearts');
+    return !!(w && !w.classList.contains('minimized'));
   }
-}
 
-function refreshChrome() {
-  if (muteBtn) {
-    const ic = muteBtn.querySelector('.px-icon');
-    if (ic) ic.className = 'px-icon ' + (isMuted() ? 'px-volume-x' : 'px-volume-2');
-    muteBtn.setAttribute('aria-pressed', isMuted() ? 'true' : 'false');
+  async function show() {
+    const w = await mountWindow({
+      app: 'hearts',
+      title: 'Hearts',
+      singleton: true,
+      minimized: true,
+      body: () => loadTemplate('js/apps/hearts/template.html', 'tpl-hearts'),
+      setup: wireUp,
+    });
+    showWindowGroup(w);
   }
-}
 
-function onNewClick() {
-  if (!handle) return;
-  activateWindow(win);
-  handle.newGame();
-  saveState();
-  sfx('deal');
-}
+  function hide() {
+    const w = getSingletonWindow('hearts');
+    if (w) hideWindowGroup(w);
+  }
 
-function onMuteClick() {
-  setMuted(!isMuted());
-  refreshChrome();
-}
+  function quit() {
+    try { handle?.unmount?.(); } catch {}
+  }
 
-function onKey(e) {
-  if (isTextInput(e)) return false;
-  if (e.metaKey || e.ctrlKey || e.altKey) return false;
-  if (e.key === 'n' || e.key === 'N') { onNewClick(); return true; }
-  if (e.key === 'm' || e.key === 'M') { onMuteClick(); return true; }
-  return false;
-}
+  function makeCtx() {
+    return {
+      history: makeHistory(200),
+      markDirty() { saveState(); },
+      onWin()  { recordWin(GAME_ID); },
+      onLose() { recordLoss(GAME_ID); },
+      restore: getState(GAME_ID),
+    };
+  }
 
-async function init() {
-  win = await mountWindow({
-    app: 'hearts',
-    title: TITLE,
-    minimized: true,
-    body: () => loadTemplate('js/apps/hearts/template.html', 'tpl-hearts'),
-  });
+  function saveState() {
+    if (!handle) return;
+    try { setState(GAME_ID, handle.serialize()); }
+    catch (e) { console.warn('[hearts] serialize failed:', e); }
+  }
 
-  boardEl = /** @type {HTMLElement} */ (win.querySelector('#hearts-board'));
-  newBtn  = win.querySelector('#hearts-new');
-  muteBtn = win.querySelector('#hearts-mute');
+  function refreshChrome() {
+    if (muteBtn) {
+      const ic = muteBtn.querySelector('.px-icon');
+      if (ic) ic.className = 'px-icon ' + (isMuted() ? 'px-volume-x' : 'px-volume-2');
+      muteBtn.setAttribute('aria-pressed', isMuted() ? 'true' : 'false');
+    }
+  }
 
-  const min = hearts.MIN_W && hearts.MIN_H ? { w: hearts.MIN_W, h: hearts.MIN_H } : { w: 720, h: 500 };
-  boardEl.style.width  = min.w + 'px';
-  boardEl.style.height = min.h + 'px';
+  function onNewClick() {
+    if (!handle) return;
+    activateWindow(win);
+    handle.newGame();
+    saveState();
+    sfx('deal');
+  }
 
-  newBtn.addEventListener('click', onNewClick);
-  muteBtn.addEventListener('click', onMuteClick);
-  win.setKeyHandler(onKey);
+  function onMuteClick() {
+    setMuted(!isMuted());
+    refreshChrome();
+  }
 
-  handle = hearts.mount(boardEl, makeCtx());
-  refreshChrome();
+  function onKey(e) {
+    if (isTextInput(e)) return false;
+    if (e.metaKey || e.ctrlKey || e.altKey) return false;
+    if (e.key === 'n' || e.key === 'N') { onNewClick(); return true; }
+    if (e.key === 'm' || e.key === 'M') { onMuteClick(); return true; }
+    return false;
+  }
+
+  function wireUp(mountedWin) {
+    win = mountedWin;
+    boardEl = /** @type {HTMLElement} */ (win.querySelector('#hearts-board'));
+    newBtn  = win.querySelector('#hearts-new');
+    muteBtn = win.querySelector('#hearts-mute');
+
+    const min = hearts.MIN_W && hearts.MIN_H ? { w: hearts.MIN_W, h: hearts.MIN_H } : { w: 720, h: 500 };
+    boardEl.style.width  = min.w + 'px';
+    boardEl.style.height = min.h + 'px';
+
+    newBtn.addEventListener('click', onNewClick);
+    muteBtn.addEventListener('click', onMuteClick);
+    win.setKeyHandler(onKey);
+
+    handle = hearts.mount(boardEl, makeCtx());
+    refreshChrome();
+  }
+
+  return { show, hide, isVisible, quit };
 }

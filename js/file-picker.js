@@ -52,6 +52,7 @@ function hintForMode(mode) {
   return 'Select an item…';
 }
 
+/** @param {{ title?: string, mode?: string, startPath?: string, okLabel?: string }} [opts] */
 export async function pickPath({
   title,
   mode = 'any',
@@ -59,6 +60,7 @@ export async function pickPath({
   okLabel = 'Choose',
 } = {}) {
   let currentPath = startPath || '/';
+  /** @type {{ name: string, type: string } | null} */
   let selectedEntry = null;
 
   const wrap = document.createElement('div');

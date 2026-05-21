@@ -23,6 +23,7 @@ document.adoptedStyleSheets.push(styles);
 
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { mountWindow } from '../../app-mount.js';
+import { appWindows } from '../../app-registry.js';
 import { loadTemplate } from '../../template-loader.js';
 import { resolveAlias, stat as vfsStat, list as vfsList } from '../../vfs/index.js';
 import { yyyymmdd } from '../../time.js';
@@ -67,6 +68,10 @@ function waybackUrl(url) {
 }
 
 // ── Per-window instance factory ─────────────────────────────────────────
+//
+// Surf is multi-window: every Start-menu launch and every openFile call
+// gets a fresh window (no caching). Each window owns its own back/forward
+// history via closures stashed on `win._surfInstance`.
 
 async function makeBrowserInstance(initialUrl) {
   const win = await mountWindow({
@@ -75,12 +80,17 @@ async function makeBrowserInstance(initialUrl) {
     width: 720,
     height: 480,
     body: () => loadTemplate('js/apps/surf/template.html', 'tpl-surf'),
+    setup: (mountedWin) => {
+      mountedWin._surfInstance = wireUpInstance(mountedWin);
+      mountedWin._surfInstance.setBlank();
+    },
   });
-  // Default window size — driven on the cb-window itself rather than
-  // hardcoded on .browser-body, so the body can scale with later resize
-  // (manual on desktop, maximize on mobile). Guards mirror Filer: when
-  // mobile already maximized the window, leave its rect alone.
+  const inst = win._surfInstance;
+  if (initialUrl) await inst.navigate(initialUrl);
+  return inst;
+}
 
+function wireUpInstance(win) {
   const frame      = /** @type {HTMLIFrameElement} */ (win.querySelector('.browser-frame'));
   const urlInput   = /** @type {HTMLInputElement} */ (win.querySelector('.browser-url'));
   const backBtn    = win.querySelector('cb-tool-button[act="back"]');
@@ -95,6 +105,26 @@ async function makeBrowserInstance(initialUrl) {
   // Set just before any programmatic load() so the resulting iframe
   // `load` event is recognized as ours, not a user link-click.
   let pendingLoad = false;
+
+  // Real web pages need both flags so cookies/storage work on the loaded
+  // origin and the page's own scripts run. Chrome warns that this combo
+  // lets the iframe escape its sandbox — only relevant for same-origin
+  // content, which the Wayback proxy is not.
+  const SRC_SANDBOX = 'allow-scripts allow-same-origin allow-popups allow-forms allow-popups-to-escape-sandbox';
+  // srcdoc content is same-origin with us, so we deliberately drop
+  // allow-same-origin (and scripts — our generated HTML has none).
+  const SRCDOC_SANDBOX = '';
+
+  function setSrc(url) {
+    frame.setAttribute('sandbox', SRC_SANDBOX);
+    frame.removeAttribute('srcdoc');
+    frame.src = url;
+  }
+  function setSrcdoc(html) {
+    frame.setAttribute('sandbox', SRCDOC_SANDBOX);
+    frame.removeAttribute('src');
+    frame.srcdoc = html;
+  }
 
   function setLabel(label) {
     const next = label ? 'Surf — ' + label : 'Surf';
@@ -118,8 +148,7 @@ async function makeBrowserInstance(initialUrl) {
 
     if (isHttp(url)) {
       setLabel(url);
-      frame.removeAttribute('srcdoc');
-      frame.src = waybackUrl(url);
+      setSrc(waybackUrl(url));
       return;
     }
 
@@ -138,8 +167,7 @@ async function makeBrowserInstance(initialUrl) {
         } else if (entry.file.endsWith('.md')) {
           await loadMarkdown(entry.file);
         } else {
-          frame.removeAttribute('srcdoc');
-          frame.src = entry.file;
+          setSrc(entry.file);
         }
         return;
       }
@@ -152,8 +180,7 @@ async function makeBrowserInstance(initialUrl) {
   }
 
   function renderMarkdown(text) {
-    frame.removeAttribute('src');
-    frame.srcdoc = wrapMarkdownHtml(mdToHtml(text));
+    setSrcdoc(wrapMarkdownHtml(mdToHtml(text)));
   }
 
   async function loadMarkdown(fileUrl) {
@@ -171,13 +198,11 @@ async function makeBrowserInstance(initialUrl) {
 
   function showNotFound(url) {
     setLabel('Not found');
-    frame.removeAttribute('src');
-    frame.srcdoc = notFoundDoc(url);
+    setSrcdoc(notFoundDoc(url));
   }
 
   function setBlank() {
-    frame.removeAttribute('src');
-    frame.srcdoc = blankDoc();
+    setSrcdoc(blankDoc());
     urlInput.value = '';
     setLabel(null);
     current = null;
@@ -248,48 +273,50 @@ async function makeBrowserInstance(initialUrl) {
   form.addEventListener('submit', (e) => { e.preventDefault(); submit(); });
 
   updateNavButtons();
-  if (initialUrl) await navigate(initialUrl);
-  else setBlank();
 
   return { win, navigate, setBlank, get current() { return current; } };
 }
 
-// ── Registry-owned singleton (Start menu launch toggles this one) ───────
+// ── Public surface ──────────────────────────────────────────────────────
+//
+// Surf opens a fresh window on every launch — Start menu, taskbar,
+// openFile, all create a new browser instance. The registry tracks the
+// live windows via appWindows('surf'); isVisible reports true when any
+// of them is not minimized + not closed. Quitting the app sweeps every
+// open Surf window via maybeQuit's resource cleanup.
 
-let singleton = null;
-let singletonPromise = null;
+export function create() {
+  function isVisible() {
+    return appWindows('surf').some((w) => !w.classList.contains('minimized'));
+  }
 
-function ensureSingleton() {
-  if (singletonPromise) return singletonPromise;
-  singletonPromise = makeBrowserInstance().then((inst) => { singleton = inst; });
-  return singletonPromise;
-}
+  async function show(opts) {
+    const inst = await makeBrowserInstance(opts?.url);
+    showWindowGroup(inst.win);
+  }
 
-export function isVisible() {
-  return !!(singleton && !singleton.win.classList.contains('minimized'));
-}
+  // The taskbar "hide" for a multi-instance app like Surf is per-window
+  // (driven by the individual task buttons). The aggregate hide() called
+  // when the Start-menu icon toggles off minimizes every visible window
+  // so re-launching them via the icon makes a fresh one rather than
+  // un-minimizing them.
+  function hide() {
+    for (const w of appWindows('surf')) {
+      if (!w.classList.contains('minimized')) hideWindowGroup(w);
+    }
+  }
 
-export async function show(opts) {
-  await ensureSingleton();
-  showWindowGroup(singleton.win);
-  if (opts && opts.url) await singleton.navigate(opts.url);
-}
+  // File-opener entry point. Called by the registry's openFile adapter
+  // when a `page` type is double-clicked, or when a shortcut whose target
+  // resolves to a page is followed. Same fresh-window path as Start-menu
+  // launch, just with an initial URL.
+  async function openFile(entry) {
+    const url = entry?.path ? vfsToFileUrl(entry.path) : entry?.file;
+    if (!url) return;
+    await makeBrowserInstance(url);
+  }
 
-export function hide() {
-  if (singleton) hideWindowGroup(singleton.win);
-}
-
-// ── Multi-instance: every page double-click opens a fresh window ─────────
-
-// File-opener entry point. Called by the registry's openFile adapter
-// when a `page` type is double-clicked, or when a shortcut whose target
-// resolves to a page is followed. Navigate to the VFS path (so the URL
-// bar shows the user-facing location); load() then resolves the entry
-// and fetches the underlying `entry.file` for the iframe.
-export async function openFile(entry) {
-  const url = entry?.path ? vfsToFileUrl(entry.path) : entry?.file;
-  if (!url) return;
-  await makeBrowserInstance(url);
+  return { show, hide, isVisible, openFile };
 }
 
 // ── Minimal markdown → HTML ──────────────────────────────────────────────

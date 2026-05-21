@@ -26,7 +26,8 @@ let counter = 0;
 // open({ event?, defaultDate? }) — event omitted = new event flow.
 // defaultDate (Date) is used to pre-fill the date picker on a new event,
 // usually from a click in the month grid.
-export async function open({ event, defaultDate } = {}) {
+export async function open(opts) {
+  const { event, defaultDate } = opts || {};
   const isNew = !event;
   // If we were passed an expanded instance, resolve back to the parent
   // record. Saves on the editor mutate the parent series.

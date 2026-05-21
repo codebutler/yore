@@ -33,7 +33,7 @@ let activeOnClose = null;
 function closeMenu() {
   if (activeUnregister) { activeUnregister(); activeUnregister = null; }
   if (menuEl) {
-    const el = menuEl;
+    const el = /** @type {HTMLElement & { _qlOriginalParent?: Node|null, _qlOriginalNext?: Node|null, _qlEl?: Element }} */ (menuEl);
     // Restore the borrowed Quick Launch strip to the taskbar before the
     // menu DOM is removed (or all the pin icons would vanish along with
     // it). Same parent + same slot it came from.
@@ -103,9 +103,10 @@ async function openMenu() {
       // Stash the original parent + next sibling so we can restore order
       // on close. cb-taskbar appends in a known order; we slot it back at
       // the same spot when the menu dismisses.
-      menuEl._qlOriginalParent = ql.parentNode;
-      menuEl._qlOriginalNext = ql.nextSibling;
-      menuEl._qlEl = ql;
+      const stash = /** @type {HTMLElement & { _qlOriginalParent?: Node|null, _qlOriginalNext?: Node|null, _qlEl?: Element }} */ (menuEl);
+      stash._qlOriginalParent = ql.parentNode;
+      stash._qlOriginalNext = ql.nextSibling;
+      stash._qlEl = ql;
       ql.classList.add('in-start-menu');
       list.appendChild(ql);
     }
@@ -136,7 +137,7 @@ async function openMenu() {
     activate: () => openRunDialog(),
   });
   items.push({
-    label: 'Lock Screen',
+    label: 'Lock',
     icon: 'px-lock',
     activate: () => lockScreen(),
   });

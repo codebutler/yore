@@ -23,26 +23,6 @@ const TOAST_RATIO   = 0.30;    // fraction of items that are lone toast
 const SPRITE_W = 44;
 const SPRITE_H = 30;
 
-let active = false;
-let unregister = null;
-let state = null;
-
-export function start() {
-  if (active) return;
-  active = true;
-  state = { items: [], spawnAcc: 0 };
-  unregister = registerLayer(draw);
-}
-
-export function stop() {
-  if (!active) return;
-  active = false;
-  if (unregister) { unregister(); unregister = null; }
-  state = null;
-}
-
-export function isActive() { return active; }
-
 function spawn(W, H) {
   // Spawn off the top/right edges so items appear to fly in from sky.
   const fromTop = Math.random() < 0.5;
@@ -63,38 +43,6 @@ function spawn(W, H) {
     wingPhase: Math.random() * Math.PI * 2,
     wingHz: WING_HZ * (0.85 + Math.random() * 0.3),
   };
-}
-
-function draw({ ctx, dt, W, H }) {
-  if (!state) return;
-  const s = state;
-
-  // Spawn (probabilistic).
-  s.spawnAcc += SPAWN_RATE_HZ * dt;
-  while (s.spawnAcc >= 1 && s.items.length < MAX_ITEMS) {
-    s.spawnAcc -= 1;
-    s.items.push(spawn(W, H));
-  }
-  if (s.spawnAcc > 2) s.spawnAcc = 2;   // cap so a paused tab doesn't burst
-
-  // Update + render. Walk backwards so we can splice off-screen items.
-  for (let i = s.items.length - 1; i >= 0; i--) {
-    const it = s.items[i];
-    it.x += DIR_X * SPEED * dt;
-    it.y += DIR_Y * SPEED * dt;
-    it.wingPhase += it.wingHz * dt;
-
-    const w = SPRITE_W * it.scale;
-    const h = SPRITE_H * it.scale;
-    if (it.x + w * 2 < 0 || it.y - h > H + 60) {
-      s.items.splice(i, 1);
-      continue;
-    }
-
-    const flap = Math.sin(it.wingPhase);
-    if (it.kind === 'toaster') drawToaster(ctx, it.x, it.y, it.scale, flap);
-    else                       drawToast(ctx, it.x, it.y, it.scale, flap);
-  }
 }
 
 // ── Sprites ──────────────────────────────────────────────────────────
@@ -194,4 +142,60 @@ function drawToast(ctx, x, y, scale, flap) {
   ctx.moveTo(x,                  y + px(14 * s));
   ctx.lineTo(x - px(14 * s),     y + px(12 * s) + wingTipDy);
   ctx.stroke();
+}
+
+export function create() {
+  let active = false;
+  let unregister = null;
+  let state = null;
+
+  function start() {
+    if (active) return;
+    active = true;
+    state = { items: [], spawnAcc: 0 };
+    unregister = registerLayer(draw);
+  }
+
+  function stop() {
+    if (!active) return;
+    active = false;
+    if (unregister) { unregister(); unregister = null; }
+    state = null;
+  }
+
+  function isActive() { return active; }
+
+  function draw({ ctx, dt, W, H }) {
+    if (!state) return;
+    const s = state;
+
+    // Spawn (probabilistic).
+    s.spawnAcc += SPAWN_RATE_HZ * dt;
+    while (s.spawnAcc >= 1 && s.items.length < MAX_ITEMS) {
+      s.spawnAcc -= 1;
+      s.items.push(spawn(W, H));
+    }
+    if (s.spawnAcc > 2) s.spawnAcc = 2;   // cap so a paused tab doesn't burst
+
+    // Update + render. Walk backwards so we can splice off-screen items.
+    for (let i = s.items.length - 1; i >= 0; i--) {
+      const it = s.items[i];
+      it.x += DIR_X * SPEED * dt;
+      it.y += DIR_Y * SPEED * dt;
+      it.wingPhase += it.wingHz * dt;
+
+      const w = SPRITE_W * it.scale;
+      const h = SPRITE_H * it.scale;
+      if (it.x + w * 2 < 0 || it.y - h > H + 60) {
+        s.items.splice(i, 1);
+        continue;
+      }
+
+      const flap = Math.sin(it.wingPhase);
+      if (it.kind === 'toaster') drawToaster(ctx, it.x, it.y, it.scale, flap);
+      else                       drawToast(ctx, it.x, it.y, it.scale, flap);
+    }
+  }
+
+  return { start, stop, isActive };
 }

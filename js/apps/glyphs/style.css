@@ -133,8 +133,12 @@
 
   /* Status text uses the shared cb-statusbar component (see
      css/cb-window.css). Only override what's unique to this app — the
-     tabular-nums treatment for the numeric counts. */
+     tabular-nums treatment for the numeric counts, and matching the
+     upstream-source link color to the surrounding text (the accent-
+     colored default would highlight the set label out of place when
+     every line begins with it). */
   .glyphs-statusbar { font-variant-numeric: tabular-nums; }
+  cb-statusbar a { color: inherit; }
 
   .glyphs-empty {
     grid-column: 1 / -1;

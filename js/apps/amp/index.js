@@ -1179,7 +1179,7 @@ export async function mountPlayerWindows() {
     }
     const ctrlH = 132;
     const isOpen = (title) => {
-      const el = document.querySelector(`cb-window[group="amp"][title="${title}"]`);
+      const el = /** @type {HTMLElement|null} */ (document.querySelector(`cb-window[group="amp"][title="${title}"]`));
       if (!el) return false;
       return el.dataset.closed !== '1' && !el.classList.contains('minimized');
     };

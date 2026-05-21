@@ -26,6 +26,7 @@ export const TOPIC_WINDOWS_CHANGED = 'cb.windows.changed';
 export const Z = Object.freeze({
   background:   0,   // canvas-grid
   desktop:     10,   // cb-desktop, desktop icons
+  sticky:      50,   // cb-window[sticky] stack — own counter, capped <100
   windowBase: 100,   // cb-window stack — auto-incremented from here
   modal:      800,   // start menu, context menus, toasts
   taskbar:   1000,   // cb-taskbar — always above everything below
@@ -42,6 +43,17 @@ export function nextWindowZ() {
   // a window into the taskbar's range.
   if (nextWin >= Z.taskbar) nextWin = Z.windowBase;
   return nextWin;
+}
+
+// Sticky windows raise relative to each other but never above the normal
+// window band. The counter wraps inside [sticky, windowBase) so an
+// endless stack of focus events can't push a sticky into the real window
+// layer where it would visually escape its z-class.
+let nextSticky = Z.sticky;
+function nextStickyZ() {
+  nextSticky++;
+  if (nextSticky >= Z.windowBase) nextSticky = Z.sticky + 1;
+  return nextSticky;
 }
 
 // reflowCluster lives in cb-window.js but layout() needs to call it
@@ -168,7 +180,7 @@ export function bringToFront(win) {
   // docked window paints a visible strip over the next member below it.
   groupMembers.sort((a, b) => a.offsetTop - b.offsetTop);
   for (const m of groupMembers) {
-    m.style.zIndex = nextWindowZ();
+    m.style.zIndex = m.hasAttribute('sticky') ? nextStickyZ() : nextWindowZ();
     if (!m.classList.contains('active')) m.classList.add('active');
     // Activating a window dismisses any pending attention pulse — by
     // definition the user is now looking at it.

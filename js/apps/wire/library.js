@@ -117,6 +117,7 @@ export function isPathShared(path) {
 // scan({ roots? }) — full or partial rescan. Cancellable: a later call
 // supersedes an in-flight one. When called with a subset of roots, only
 // those roots are re-walked; rows belonging to other roots are kept.
+/** @param {{ roots?: string[] }} [opts] */
 export async function scan({ roots } = {}) {
   const myToken = ++scanToken;
   const fullScan = !roots;

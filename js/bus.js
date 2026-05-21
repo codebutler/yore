@@ -24,7 +24,7 @@
 //   cb.window.before-close     (signal)
 //
 // onAny(fn) + snapshotProperties() + debug() are the introspection
-// surface used by the Bus Monitor app and window.cbBus in DevTools.
+// surface used by the Internals app's Bus tab and window.cbBus in DevTools.
 
 const signalHandlers = new Map();   // topic → Set<fn>
 const propertyCells  = new Map();   // topic → { value, handlers: Set<fn> }
@@ -86,8 +86,9 @@ export function property(topic, initial) {
 // ── Introspection ────────────────────────────────────────────────────
 
 // Wildcard observer. Fires on every signal emit + every property set,
-// with (topic, payload, kind: 'signal' | 'property'). Used by Bus
-// Monitor to show a live event log without subscribing to each topic.
+// with (topic, payload, kind: 'signal' | 'property'). Used by the
+// Internals Bus tab to show a live event log without subscribing to
+// each topic.
 export function onAny(fn) {
   anyHandlers.add(fn);
   return () => anyHandlers.delete(fn);

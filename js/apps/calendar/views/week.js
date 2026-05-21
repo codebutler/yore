@@ -104,7 +104,7 @@ export function renderTimeline(host, { focusDate, events: rawEvents, onCreate, o
     col.className = 'cal-tl-col';
     if (sameDay(day, today)) col.dataset.today = '1';
     col.addEventListener('click', (e) => {
-      if (e.target.closest('.cal-tl-event')) return;
+      if (/** @type {Element} */ (e.target).closest('.cal-tl-event')) return;
       const rect = col.getBoundingClientRect();
       const y = e.clientY - rect.top;
       const hour = Math.max(0, Math.min(23, Math.floor(y / HOUR_PX)));
@@ -113,7 +113,7 @@ export function renderTimeline(host, { focusDate, events: rawEvents, onCreate, o
       onCreate(when);
     });
     col.addEventListener('contextmenu', (e) => {
-      if (e.target.closest('.cal-tl-event')) return;
+      if (/** @type {Element} */ (e.target).closest('.cal-tl-event')) return;
       e.preventDefault();
       const rect = col.getBoundingClientRect();
       const y = e.clientY - rect.top;

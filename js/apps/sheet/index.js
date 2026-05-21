@@ -9,7 +9,7 @@ document.adoptedStyleSheets.push(styles);
 
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
 import { on as busOn } from '../../bus.js';
-import { mountWindow } from '../../app-mount.js';
+import { mountWindow, getAllInstanceWindows } from '../../app-mount.js';
 import { isMobile } from '../../mobile.js';
 import { loadTemplate } from '../../template-loader.js';
 import { stat as vfsStat, readById, writeById, write as vfsWrite, mkdir as vfsMkdir, isWritablePath } from '../../vfs/index.js';
@@ -25,78 +25,102 @@ const DEFAULT_COL_WIDTH  = 80;
 const DEFAULT_ROW_HEIGHT = 22;
 const HEADER_COL_WIDTH   = 36;
 
-const sheetWindows = new Map();
+// Per-window state lives on `win._instance`. Framework caches by
+// (app, instanceKey=id).
 
+function liveSheets() { return getAllInstanceWindows('sheet'); }
 function isWinVisible(win) {
   return !win.classList.contains('minimized') && !win.dataset.closed;
 }
 
-export function isVisible() {
-  for (const entry of sheetWindows.values()) {
-    if (entry.win && isWinVisible(entry.win)) return true;
-  }
-  return false;
-}
-
-export async function show(path) {
-  const target = path || DEFAULT_PATH;
-  let entryStat = await vfsStat(target).catch(() => null);
-  if (!entryStat) {
-    if (!isWritablePath(target)) {
-      console.warn('[sheet] cannot open missing read-only file:', target);
-      return;
-    }
-    await ensureParentFolders(target).catch(() => null);
-    const created = await vfsWrite(target, {
-      type: 'sheet',
-      creator: 'sheet',
-      body: emptyBodyJson(),
-    });
-    entryStat = created;
-  }
-  const id = entryStat.id;
-  const doc = await ensureSheetWindow(id, entryStat.path);
-  showWindowGroup(doc.win);
-}
-
-export function hide() {
-  for (const entry of sheetWindows.values()) {
-    if (entry.win && isWinVisible(entry.win)) {
-      flushSave(entry);
-      hideWindowGroup(entry.win);
-    }
-  }
-}
-
-export function openFile(entry) {
-  if (entry?.path) show(entry.path);
-}
-
-async function ensureSheetWindow(id, path) {
-  const existing = sheetWindows.get(id);
-  if (existing) return existing.mountPromise;
-  const entry = {
-    id, path,
-    win: null, banner: null, toolbar: null, formulaInput: null, cellRefEl: null,
-    grid: null, scroller: null, overlay: null,
-    status: null, statusPath: null, statusSummary: null,
-    saveTimer: null, dirty: false, writable: true,
-    state: emptyBody(),
-    active: { col: 1, row: 1 },
+export function create() {
+  let beforeCloseUnsub = null;
+  const onPageHide = () => {
+    for (const win of liveSheets()) flushSave(win._instance);
   };
-  entry.mountPromise = buildSheetWindow(entry).then(() => entry);
-  sheetWindows.set(id, entry);
-  return entry.mountPromise;
+
+  function isVisible() {
+    return liveSheets().some(isWinVisible);
+  }
+
+  function bindLifecycleListeners() {
+    if (beforeCloseUnsub) return;
+    beforeCloseUnsub = busOn(TOPIC_BEFORE_CLOSE, (win) => {
+      const entry = win._instance;
+      if (!entry || win.getAttribute('app') !== 'sheet') return;
+      flushSave(entry);
+      entry.unfollow?.();
+      if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
+    });
+    window.addEventListener('pagehide', onPageHide);
+  }
+
+  async function show(path) {
+    bindLifecycleListeners();
+    const target = path || DEFAULT_PATH;
+    let entryStat = await vfsStat(target).catch(() => null);
+    if (!entryStat) {
+      if (!isWritablePath(target)) {
+        console.warn('[sheet] cannot open missing read-only file:', target);
+        return;
+      }
+      await ensureParentFolders(target).catch(() => null);
+      const created = await vfsWrite(target, {
+        type: 'sheet',
+        creator: 'sheet',
+        body: emptyBodyJson(),
+      });
+      entryStat = created;
+    }
+    const id = entryStat.id;
+    const win = await mountWindow({
+      app: 'sheet',
+      instanceKey: id,
+      title: 'sheet:' + id,
+      label: pathLabel(entryStat.path),
+      minimized: true,
+      body: () => loadTemplate('js/apps/sheet/template.html', 'tpl-sheet'),
+      setup: (mountedWin) => {
+        const entry = {
+          id, path: entryStat.path,
+          win: mountedWin, banner: null, toolbar: null, formulaInput: null, cellRefEl: null,
+          grid: null, scroller: null, overlay: null,
+          status: null, statusPath: null, statusSummary: null,
+          saveTimer: null, dirty: false, writable: true,
+          state: emptyBody(),
+          active: { col: 1, row: 1 },
+        };
+        mountedWin._instance = entry;
+        entry.ready = wireSheetWindow(entry);
+      },
+    });
+    await win._instance.ready;
+    showWindowGroup(win);
+  }
+
+  function hide() {
+    for (const win of liveSheets()) {
+      if (isWinVisible(win)) {
+        flushSave(win._instance);
+        hideWindowGroup(win);
+      }
+    }
+  }
+
+  function openFile(entry) {
+    if (entry?.path) show(entry.path);
+  }
+
+  function quit() {
+    try { beforeCloseUnsub?.(); } catch {}
+    beforeCloseUnsub = null;
+    window.removeEventListener('pagehide', onPageHide);
+  }
+
+  return { show, hide, isVisible, openFile, quit };
 }
 
-async function buildSheetWindow(entry) {
-  entry.win = await mountWindow({
-    app: 'sheet',
-    title: 'sheet:' + entry.id,
-    label: pathLabel(entry.path),
-    minimized: true,
-    body: () => loadTemplate('js/apps/sheet/template.html', 'tpl-sheet'),
-  });
+async function wireSheetWindow(entry) {
   // Explicit initial size — without this the table's intrinsic width
   // (26 cols × default 80 px = >2000 px) inflates the window past the
   // viewport and makes dragging feel like resize. On mobile the
@@ -138,7 +162,6 @@ async function buildSheetWindow(entry) {
     },
     onGone: () => {
       hideWindowGroup(entry.win);
-      sheetWindows.delete(entry.id);
       entry.unfollow?.();
     },
   }));
@@ -1105,17 +1128,18 @@ async function ensureParentFolders(path) {
 }
 
 busOn(TOPIC_BEFORE_CLOSE, (win) => {
-  for (const entry of sheetWindows.values()) {
-    if (entry.win === win) { flushSave(entry); return; }
-  }
+  const entry = win._instance;
+  if (!entry || win.getAttribute('app') !== 'sheet') return;
+  flushSave(entry);
+  entry.unfollow?.();
+  if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
 });
 
 window.addEventListener('pagehide', () => {
-  for (const entry of sheetWindows.values()) flushSave(entry);
+  for (const win of liveSheets()) flushSave(win._instance);
 });
 
 export {
-  sheetWindows,
   scheduleSave,
   paintCell,
   renderGrid,

@@ -169,7 +169,8 @@ async function loadMovie({ file, title, format }) {
 
 // Swap the active backend (disposing the previous one) and load the
 // next track. Both asciimation and video paths converge here.
-async function openWithBackend({ kind, title, file, path }) {
+async function openWithBackend(opts) {
+  const { kind, title, file, path } = opts;
   f.backend?.dispose();
   f.backend = null;
 

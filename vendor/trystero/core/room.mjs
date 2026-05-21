@@ -60,7 +60,7 @@ const waitForBufferedAmountLow = (channel, timeoutMs = backpressureWaitTimeoutMs
 		if (channel.bufferedAmount <= channel.bufferedAmountLowThreshold) finish(true);
 	});
 };
-var room_default = (onPeer, onPeerLeave, onSelfLeave, { onPeerHandshake, onHandshakeError, handshakeTimeoutMs = defaultHandshakeTimeoutMs } = {}) => {
+var room_default = (onPeer, onPeerLeave, onSelfLeave, { onPeerHandshake, onHandshakeError, handshakeTimeoutMs = defaultHandshakeTimeoutMs } = /** @type {{ onPeerHandshake?: Function, onHandshakeError?: Function, handshakeTimeoutMs?: number }} */ ({})) => {
 	const peerMap = {};
 	const activePeerMap = {};
 	const peerStates = {};

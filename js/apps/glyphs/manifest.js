@@ -1,0 +1,10 @@
+// Character Map–style browser for every icon in img/icons/ (all
+// four vendored sets + pc/ + dotto). Click a tile to copy the
+// identifier (emoji char for dotto, filename for others).
+export const manifest = {
+  label: 'Glyphs',
+  kind: 'app',
+  category: 'tool',
+  icon: 'px-icons',
+  module: () => import('./index.js'),
+};

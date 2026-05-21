@@ -24,6 +24,7 @@
      bottom edge of the screen wouldn't paint over the taskbar). */
   --z-background:    0;
   --z-desktop:      10;
+  --z-sticky:       50;
   --z-window-base: 100;
   --z-modal:       800;
   --z-taskbar:    1000;

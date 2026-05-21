@@ -15,6 +15,7 @@ import { now } from '../../time.js';
 let registered = false;
 let dailyTimer = null;
 
+/** @param {{ onClick?: () => void }} [opts] */
 export function ensureTray({ onClick } = {}) {
   if (registered) return;
   registered = true;

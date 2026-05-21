@@ -79,8 +79,9 @@ function renderInternal(host, days, events, focusDate, onCreate, onEdit) {
     cell.appendChild(list);
 
     cell.addEventListener('click', (e) => {
-      if (e.target.closest('.cal-month-chip')) return;
-      if (e.target.closest('.cal-month-more')) return;
+      const t = /** @type {Element} */ (e.target);
+      if (t.closest('.cal-month-chip')) return;
+      if (t.closest('.cal-month-more')) return;
       onCreate(new Date(day));
     });
     cell.addEventListener('contextmenu', (e) => {

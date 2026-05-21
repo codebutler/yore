@@ -138,6 +138,13 @@ cb-window[utility] cb-minimize { left: 14px; }
 cb-window[utility] cb-maximize { left: 24px; }
 cb-window[utility] cb-collapse { right: 4px; }
 
+/* ---- Sticky windows ----
+   Stickies float on a layer between the desktop and normal windows.
+   bringToFront uses a separate counter clamped to [--z-sticky, 99] so
+   focusing a sticky raises it above other stickies but never above a
+   normal window. */
+cb-window[sticky] { z-index: var(--z-sticky); }
+
 /* ---- Group-clustered windows ----
    Any `cb-window[group="X"]` that doesn't carry `group-lead` is a
    subordinate of its cluster: the lead owns the dock icon and chrome,

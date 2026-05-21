@@ -41,8 +41,8 @@ function openAt(x, y) {
       }
     }
   });
-  const tm = item('Monitor', () => openApp('monitor'));
-  const lk = item('Lock Screen', () => lockScreen());
+  const tm = item('Internals', () => openApp('internals'));
+  const lk = item('Lock', () => lockScreen());
   menu.appendChild(sd);
   menu.appendChild(tm);
   menu.appendChild(lk);
@@ -74,8 +74,8 @@ function openAt(x, y) {
         }
       }
     }},
-    { el: tm, label: 'Monitor', activate: () => openApp('monitor') },
-    { el: lk, label: 'Lock Screen', activate: () => lockScreen() },
+    { el: tm, label: 'Internals', activate: () => openApp('internals') },
+    { el: lk, label: 'Lock', activate: () => lockScreen() },
   ], close);
 
   setTimeout(() => {

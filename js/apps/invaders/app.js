@@ -1,87 +1,91 @@
 // Invaders windowed entry. No walls; bullets and bombs travel freely
 // between the player and the alien fleet.
 
-import { mountWindow } from '../../app-mount.js';
+import { mountWindow, getSingletonWindow } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { buildToyShell, makeWindowedHost } from '../lib/toy-shell.js';
 import { createGame } from './game.js';
 
 const TITLE = 'Invaders';
+const APP_ID = 'invaders-app';
 
-let win = null;
-let host = null;
-let game = null;
-let scoreEl = null;
-let livesEl = null;
-let mountPromise = null;
+export function create() {
+  let win = null;
+  let host = null;
+  let game = null;
+  let scoreEl = null;
+  let livesEl = null;
+  let mountPromise = null;
 
-function findWin() { return document.querySelector(`cb-window[title="${TITLE}"]`); }
-
-export function isVisible() {
-  const w = findWin();
-  return !!(w && !w.classList.contains('minimized'));
-}
-
-export async function show() {
-  await ensureMounted();
-  showWindowGroup(win);
-  if (!game) {
-    game = createGame(host, { onState: applyState });
-    host.requestQuit = () => hide();
+  function isVisible() {
+    const w = getSingletonWindow(APP_ID);
+    return !!(w && !w.classList.contains('minimized'));
   }
-}
 
-export function hide() {
-  if (win) hideWindowGroup(win);
-}
+  async function show() {
+    await ensureMounted();
+    showWindowGroup(win);
+    if (!game) {
+      game = createGame(host, { onState: applyState });
+      host.requestQuit = () => hide();
+    }
+  }
 
-export function quit() {
-  if (game) { game.destroy(); game = null; }
-  if (host) { host.teardown(); host = null; }
-  win = null;
-  scoreEl = null;
-  livesEl = null;
-  mountPromise = null;
-}
+  function hide() {
+    if (win) hideWindowGroup(win);
+  }
 
-function applyState(state) {
-  if (scoreEl) scoreEl.textContent = 'SCORE ' + state.score;
-  if (livesEl) livesEl.textContent = 'LIVES ' + state.lives;
-}
+  function quit() {
+    if (game) { game.destroy(); game = null; }
+    if (host) { host.teardown(); host = null; }
+    win = null;
+    scoreEl = null;
+    livesEl = null;
+    mountPromise = null;
+  }
 
-function ensureMounted() {
-  if (!mountPromise) mountPromise = mountWindow();
-  return mountPromise;
-}
+  function applyState(state) {
+    if (scoreEl) scoreEl.textContent = 'SCORE ' + state.score;
+    if (livesEl) livesEl.textContent = 'LIVES ' + state.lives;
+  }
 
-async function mountWindow() {
-  const { wrapper, toolbar, area, statusbar } = buildToyShell();
+  function ensureMounted() {
+    if (!mountPromise) mountPromise = buildWindow();
+    return mountPromise;
+  }
 
-  const restartBtn = document.createElement('button');
-  restartBtn.className = 'cb-toolbar-btn';
-  restartBtn.textContent = 'New Game';
-  toolbar.append(restartBtn);
+  async function buildWindow() {
+    const { wrapper, toolbar, area, statusbar } = buildToyShell();
 
-  scoreEl = document.createElement('span');
-  scoreEl.textContent = 'SCORE 0';
-  livesEl = document.createElement('span');
-  livesEl.textContent = 'LIVES 3';
-  const spacer = document.createElement('span');
-  spacer.className = 'spacer';
-  statusbar.append(scoreEl, spacer, livesEl);
+    const restartBtn = document.createElement('button');
+    restartBtn.className = 'cb-toolbar-btn';
+    restartBtn.textContent = 'New Game';
+    toolbar.append(restartBtn);
 
-  win = await mountWindow({
-    app: 'invaders-app',
-    title: TITLE,
-    minimized: true,
-    minWidth: 360,
-    minHeight: 360,
-    width: 640,
-    height: 480,
-    body: wrapper,
-  });
+    scoreEl = document.createElement('span');
+    scoreEl.textContent = 'SCORE 0';
+    livesEl = document.createElement('span');
+    livesEl.textContent = 'LIVES 3';
+    const spacer = document.createElement('span');
+    spacer.className = 'spacer';
+    statusbar.append(scoreEl, spacer, livesEl);
 
-  restartBtn.addEventListener('click', () => game?.restart());
+    win = await mountWindow({
+      app: APP_ID,
+      title: TITLE,
+      singleton: true,
+      minimized: true,
+      minWidth: 360,
+      minHeight: 360,
+      width: 640,
+      height: 480,
+      body: wrapper,
+    });
 
-  host = makeWindowedHost({ root: area, win, pointerEvents: 'auto' });
+    restartBtn.addEventListener('click', () => game?.restart());
+
+    host = makeWindowedHost({ root: area, win, pointerEvents: 'auto' });
+  }
+
+  return { show, hide, isVisible, quit };
 }

@@ -1,0 +1,21 @@
+// Arkanoid ships as a twin pair sharing this directory:
+//   wallpaperManifest — kind:'game', full-screen takeover (index.js).
+//   appManifest       — kind:'app',  windowed (app.js). Claims the
+//                       short URL scheme `arkanoid:` for the windowed
+//                       app. See js/url-schemes.js.
+export const wallpaperManifest = {
+  label: 'Arkanoid',
+  kind: 'game',
+  category: 'wallpaper',
+  icon: 'px-gamepad',
+  module: () => import('./index.js'),
+};
+
+export const appManifest = {
+  label: 'Arkanoid',
+  kind: 'app',
+  category: 'game',
+  icon: 'px-gamepad',
+  scheme: 'arkanoid',
+  module: () => import('./app.js'),
+};

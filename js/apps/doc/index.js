@@ -12,7 +12,7 @@ document.adoptedStyleSheets.push(styles);
 
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
 import { on as busOn } from '../../bus.js';
-import { mountWindow } from '../../app-mount.js';
+import { mountWindow, getAllInstanceWindows } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { stat as vfsStat, readById, writeById, write as vfsWrite, mkdir as vfsMkdir, isWritablePath } from '../../vfs/index.js';
 import { followById } from '../../follow-by-id.js';
@@ -22,72 +22,96 @@ import { parseSchemeUrl, hasScheme, dispatchUrl } from '../../url-schemes.js';
 const DEFAULT_PATH = '/Home/Documents/Write/Untitled';
 const SAVE_DEBOUNCE_MS = 400;
 
-// Map<id, { win, editor, status, banner, saveTimer, id, path, writable, mountPromise }>.
-// id is the stable inode; path is display-only and updated via followById.
-const writeWindows = new Map();
+// Per-window state lives on `win._instance`. The framework caches each
+// cb-window by (app, instanceKey) — instanceKey is the stable inode.
+// path is display-only and updated via followById.
 
+function liveDocs() { return getAllInstanceWindows('doc'); }
 function isWinVisible(win) {
   return !win.classList.contains('minimized') && !win.dataset.closed;
 }
 
-export function isVisible() {
-  for (const entry of writeWindows.values()) {
-    if (entry.win && isWinVisible(entry.win)) return true;
-  }
-  return false;
-}
+export function create() {
+  let beforeCloseUnsub = null;
+  const onPageHide = () => {
+    for (const win of liveDocs()) flushSave(win._instance);
+  };
 
-// show(path) — open or focus the doc at `path`. Called by launchApp with
-// no args from the Start menu / dock; in that case we open the default
-// Untitled scratch doc, matching the Notes scratch-note pattern.
-// Lazy-creates the entry if it's missing AND writable.
-export async function show(path) {
-  const target = path || DEFAULT_PATH;
-  let entryStat = await vfsStat(target).catch(() => null);
-  if (!entryStat) {
-    if (!isWritablePath(target)) {
-      console.warn('[doc] cannot open missing read-only file:', target);
-      return;
-    }
-    // userFS won't auto-create parents on write — ensure the folder
-    // chain exists for the default scratch path (and for any nested
-    // location the user gave us).
-    await ensureParentFolders(target).catch(() => null);
-    const created = await vfsWrite(target, { type: 'doc', creator: 'doc', body: '<p></p>' });
-    entryStat = created;
+  function isVisible() {
+    return liveDocs().some(isWinVisible);
   }
-  const id = entryStat.id;
-  const doc = await ensureWriteWindow(id, entryStat.path);
-  showWindowGroup(doc.win);
-  setTimeout(() => doc.editor?.focus(), 80);
-}
 
-export function hide() {
-  for (const entry of writeWindows.values()) {
-    if (entry.win && isWinVisible(entry.win)) {
+  function bindLifecycleListeners() {
+    if (beforeCloseUnsub) return;
+    beforeCloseUnsub = busOn(TOPIC_BEFORE_CLOSE, (win) => {
+      const entry = win._instance;
+      if (!entry || win.getAttribute('app') !== 'doc') return;
       flushSave(entry);
-      hideWindowGroup(entry.win);
+      entry.unfollow?.();
+      if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
+    });
+    window.addEventListener('pagehide', onPageHide);
+  }
+
+  // show(path) — open or focus the doc at `path`. Called by launchApp with
+  // no args from the Start menu / dock; in that case we open the default
+  // Untitled scratch doc, matching the Notes scratch-note pattern.
+  // Lazy-creates the entry if it's missing AND writable.
+  async function show(path) {
+    bindLifecycleListeners();
+    const target = path || DEFAULT_PATH;
+    let entryStat = await vfsStat(target).catch(() => null);
+    if (!entryStat) {
+      if (!isWritablePath(target)) {
+        console.warn('[doc] cannot open missing read-only file:', target);
+        return;
+      }
+      await ensureParentFolders(target).catch(() => null);
+      const created = await vfsWrite(target, { type: 'doc', creator: 'doc', body: '<p></p>' });
+      entryStat = created;
+    }
+    const id = entryStat.id;
+    const win = await mountWindow({
+      app: 'doc',
+      instanceKey: id,
+      title: 'doc:' + id,
+      label: pathLabel(entryStat.path),
+      minimized: true,
+      body: () => loadTemplate('js/apps/doc/template.html', 'tpl-doc'),
+      setup: (mountedWin) => {
+        const entry = { win: mountedWin, editor: null, status: null, banner: null, saveTimer: null, id, path: entryStat.path };
+        mountedWin._instance = entry;
+        wireDocWindow(entry);
+      },
+    });
+    await win._instance.ready;
+    showWindowGroup(win);
+    setTimeout(() => win._instance.editor?.focus(), 80);
+  }
+
+  function hide() {
+    for (const win of liveDocs()) {
+      if (isWinVisible(win)) {
+        flushSave(win._instance);
+        hideWindowGroup(win);
+      }
     }
   }
+
+  function openFile(entry) {
+    if (entry?.path) show(entry.path);
+  }
+
+  function quit() {
+    try { beforeCloseUnsub?.(); } catch {}
+    beforeCloseUnsub = null;
+    window.removeEventListener('pagehide', onPageHide);
+  }
+
+  return { show, hide, isVisible, openFile, quit };
 }
 
-async function ensureWriteWindow(id, path) {
-  const existing = writeWindows.get(id);
-  if (existing) return existing.mountPromise;
-  const entry = { win: null, editor: null, status: null, banner: null, saveTimer: null, id, path };
-  entry.mountPromise = buildWriteWindow(entry).then(() => entry);
-  writeWindows.set(id, entry);
-  return entry.mountPromise;
-}
-
-async function buildWriteWindow(entry) {
-  entry.win = await mountWindow({
-    app: 'doc',
-    title: 'doc:' + entry.id,
-    label: pathLabel(entry.path),
-    minimized: true,
-    body: () => loadTemplate('js/apps/doc/template.html', 'tpl-doc'),
-  });
+function wireDocWindow(entry) {
   entry.editor   = entry.win.querySelector('#write-editor');
   entry.banner   = entry.win.querySelector('.write-banner');
   entry.status   = entry.win.querySelector('.write-status');
@@ -97,8 +121,7 @@ async function buildWriteWindow(entry) {
   // calls still resolve correctly.
   entry.toolbar  = entry.win.querySelector('.write-body');
   applyWritability(entry);
-  await loadInto(entry);
-  updateStatus(entry);
+  entry.ready = loadInto(entry).then(() => updateStatus(entry));
   wireToolbar(entry);
   entry.editor.addEventListener('input', () => {
     if (!entry.dirty) {
@@ -118,7 +141,6 @@ async function buildWriteWindow(entry) {
     },
     onGone: () => {
       hideWindowGroup(entry.win);
-      writeWindows.delete(entry.id);
       entry.unfollow?.();
     },
   }));
@@ -746,13 +768,15 @@ async function ensureParentFolders(path) {
 }
 
 busOn(TOPIC_BEFORE_CLOSE, (win) => {
-  for (const entry of writeWindows.values()) {
-    if (entry.win === win) { flushSave(entry); return; }
-  }
+  const entry = win._instance;
+  if (!entry || win.getAttribute('app') !== 'doc') return;
+  flushSave(entry);
+  entry.unfollow?.();
+  if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
 });
 
 window.addEventListener('pagehide', () => {
-  for (const entry of writeWindows.values()) flushSave(entry);
+  for (const win of liveDocs()) flushSave(win._instance);
 });
 
 // File-opener entry point. Called by file-opener.js when a `doc` type

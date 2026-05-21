@@ -40,7 +40,7 @@
 import { openMenu, closeAllMenus } from '../menu.js';
 
 class CbSelect extends HTMLElement {
-  /** @type {Array<{value: string, label: string}>} */
+  /** @type {Array<{value: string, label: string, style?: string}>} */
   _options = [];
   _value = '';
   _connected = false;

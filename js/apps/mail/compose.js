@@ -26,6 +26,7 @@ const composeWindows = new Map();   // sessionId → entry
 
 let counter = 0;
 
+/** @param {{ to?: string, toName?: string, subject?: string, body?: string, draftId?: string }} [opts] */
 export async function openCompose({ to, toName, subject, body, draftId } = {}) {
   await loadIdentity();
   if (draftId) {

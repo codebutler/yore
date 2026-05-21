@@ -43,177 +43,181 @@ function isKatakana(ch) {
   return code >= 0xFF66 && code <= 0xFF9D;
 }
 
-let active = false;
-let unregister = null;
-let unregisterKey = null;
-let paused = false;
-let columns = [];
-let atlas = null;
-let atlasKey = null;
-
-export function start() {
-  if (active) return;
-  active = true;
-  columns = [];
-  paused = false;
-  unregisterKey = pushHandler('matrix', (e) => {
-    if (e.key === 'Escape') { stop(); return true; }
-    if (e.key === ' ') { paused = !paused; return true; }
-    return false;
-  });
-  unregister = registerLayer(draw);
-}
-
-export function stop() {
-  if (!active) return;
-  active = false;
-  if (unregister) { unregister(); unregister = null; }
-  if (unregisterKey) { unregisterKey(); unregisterKey = null; }
-  columns = [];
-}
-
-export function isActive() { return active; }
-
-function newStrand() {
-  const depth = Math.pow(Math.random(), DEPTH_BIAS);
-  const scale = SCALE_MIN + (SCALE_MAX - SCALE_MIN) * depth;
-  return {
-    pos: -Math.random() * 40,
-    speed: SPEED_MIN + Math.random() * (SPEED_MAX - SPEED_MIN),
-    trail: (TRAIL_MIN + Math.random() * (TRAIL_MAX - TRAIL_MIN)) | 0,
-    lastHead: -Infinity,
-    chars: [],
-    scale,
-    depth,
-    alphaMul: FAR_ALPHA + (1 - FAR_ALPHA) * depth,
-  };
-}
-function newColumn() {
-  return { strands: [newStrand()] };
-}
-
 function rgb(c) { return `rgb(${c[0]},${c[1]},${c[2]})`; }
 
-// Build a glyph atlas at the maximum scale. Each cell holds one POOL char
-// with its glow already painted; smaller strands sample the same cell and
-// drawImage scales it down. Built lazily on first draw so we have the
-// current theme's accent color available.
-function buildAtlas(CELL, color) {
-  const fontSize = Math.ceil((CELL + 2) * SCALE_MAX);
-  const cellSize = fontSize + ATLAS_PADDING * 2;
-  const canvas = document.createElement('canvas');
-  canvas.width = cellSize * CHARS.length;
-  canvas.height = cellSize;
-  const c = canvas.getContext('2d');
-  c.font = `${fontSize}px "Share Tech Mono", "VT323", monospace`;
-  c.textBaseline = 'middle';
-  c.textAlign = 'center';
-  c.fillStyle = rgb(color);
+export function create() {
+  let active = false;
+  let unregister = null;
+  let unregisterKey = null;
+  let paused = false;
+  let columns = [];
+  let atlas = null;
+  let atlasKey = null;
 
-  // Katakana glyphs render mirrored — the canonical "Matrix font" detail.
-  // Digits / Z / punctuation stay un-flipped so they remain readable.
-  const drawGlyph = (i) => {
-    const ch = CHARS[i];
-    const cx = i * cellSize + cellSize / 2;
-    const cy = cellSize / 2;
-    if (isKatakana(ch)) {
-      c.save();
-      c.translate(cx, cy);
-      c.scale(-1, 1);
-      c.fillText(ch, 0, 0);
-      c.restore();
-    } else {
-      c.fillText(ch, cx, cy);
-    }
-  };
-
-  // Two-pass bake: soft halo first (shadowBlur), then sharp core on top.
-  c.shadowColor = rgb(color);
-  c.shadowBlur = ATLAS_GLOW_BLUR;
-  for (let i = 0; i < CHARS.length; i++) drawGlyph(i);
-  c.shadowBlur = 0;
-  for (let i = 0; i < CHARS.length; i++) drawGlyph(i);
-
-  return { canvas, cellSize, fontSize };
-}
-
-function ensureAtlas(theme, CELL) {
-  // Atlas is keyed by accent color + cell size so a theme change rebuilds it.
-  const key = theme.crosshair.join(',') + ':' + CELL;
-  if (atlas && atlasKey === key) return;
-  atlas = buildAtlas(CELL, theme.crosshair);
-  atlasKey = key;
-}
-
-function draw({ ctx, theme, dt: rawDt, H, CELL, oY, cols }) {
-  // Zero dt while paused freezes positions, mutations, and new spawns but
-  // keeps painting the current frame so the rain is visibly frozen.
-  const dt = paused ? 0 : rawDt;
-  ensureAtlas(theme, CELL);
-  const aSize = atlas.cellSize;
-  const sourceCanvas = atlas.canvas;
-
-  while (columns.length < cols) columns.push(newColumn());
-  if (columns.length > cols) columns.length = cols;
-
-  for (let i = 0; i < cols; i++) {
-    const col = columns[i];
-
-    if (col.strands.length < MAX_STRANDS_PER_COL && Math.random() < SPAWN_RATE * dt) {
-      col.strands.push(newStrand());
-    }
-    if (col.strands.length === 0 && Math.random() < COLD_RESPAWN_PROB) {
-      col.strands.push(newStrand());
-    }
-
-    col.strands.sort((a, b) => a.depth - b.depth);
-
-    for (let si = col.strands.length - 1; si >= 0; si--) {
-      const s = col.strands[si];
-      s.pos += s.speed * dt;
-      const cellPx = s.scale * CELL;
-      const headRow = Math.floor(s.pos);
-      if (headRow !== s.lastHead && headRow >= 0) {
-        s.chars[headRow] = PICK_POOL[(Math.random() * PICK_POOL.length) | 0];
-        s.lastHead = headRow;
-      }
-
-      const destSize = aSize * (s.scale / SCALE_MAX);
-      const xCenter = i * CELL + CELL / 2;
-      const destX = xCenter - destSize / 2;
-
-      for (let t = 0; t < s.trail; t++) {
-        const r = headRow - t;
-        if (r < 0) continue;
-        // Anchor every cell to its integer row — the head jumps cell-to-cell
-        // at `speed` jumps/sec. Using `s.pos` here made trail chars drift
-        // sub-pixel and snap upward at each row crossing, which read as the
-        // glyphs cycling upward instead of the rain falling.
-        const rowYTop = r * cellPx + oY;
-        if (rowYTop > H || rowYTop < -cellPx) continue;
-        // Mutations only happen near the leading edge — once a char drifts
-        // deeper into the trail it locks in for the rest of its life.
-        if (t > 0 && t <= MUTATE_DEPTH && s.chars[r] && Math.random() < MUTATE_RATE * dt) {
-          s.chars[r] = PICK_POOL[(Math.random() * PICK_POOL.length) | 0];
-        }
-        const ch = s.chars[r];
-        if (!ch) continue;
-        const idx = CHAR_INDEX.get(ch);
-        if (idx === undefined) continue;
-        const alpha = t === 0
-          ? HEAD_ALPHA * s.alphaMul
-          : TRAIL_MAX_ALPHA * (1 - t / s.trail) * s.alphaMul;
-        // Center the (padded) atlas cell on the row's vertical midpoint so
-        // the glyph + its baked glow halo sit visually inside the row.
-        const destY = rowYTop + cellPx / 2 - destSize / 2;
-        ctx.globalAlpha = alpha;
-        ctx.drawImage(sourceCanvas, idx * aSize, 0, aSize, aSize, destX, destY, destSize, destSize);
-      }
-      if ((s.pos - s.trail) * cellPx > H) {
-        col.strands.splice(si, 1);
-      }
-    }
+  function start() {
+    if (active) return;
+    active = true;
+    columns = [];
+    paused = false;
+    unregisterKey = pushHandler('matrix', (e) => {
+      if (e.key === 'Escape') { stop(); return true; }
+      if (e.key === ' ') { paused = !paused; return true; }
+      return false;
+    });
+    unregister = registerLayer(draw);
   }
-  // Restore alpha so the crosshair / label layers paint at full opacity.
-  ctx.globalAlpha = 1;
+
+  function stop() {
+    if (!active) return;
+    active = false;
+    if (unregister) { unregister(); unregister = null; }
+    if (unregisterKey) { unregisterKey(); unregisterKey = null; }
+    columns = [];
+  }
+
+  function isActive() { return active; }
+
+  function newStrand() {
+    const depth = Math.pow(Math.random(), DEPTH_BIAS);
+    const scale = SCALE_MIN + (SCALE_MAX - SCALE_MIN) * depth;
+    return {
+      pos: -Math.random() * 40,
+      speed: SPEED_MIN + Math.random() * (SPEED_MAX - SPEED_MIN),
+      trail: (TRAIL_MIN + Math.random() * (TRAIL_MAX - TRAIL_MIN)) | 0,
+      lastHead: -Infinity,
+      chars: [],
+      scale,
+      depth,
+      alphaMul: FAR_ALPHA + (1 - FAR_ALPHA) * depth,
+    };
+  }
+  function newColumn() {
+    return { strands: [newStrand()] };
+  }
+
+  // Build a glyph atlas at the maximum scale. Each cell holds one POOL char
+  // with its glow already painted; smaller strands sample the same cell and
+  // drawImage scales it down. Built lazily on first draw so we have the
+  // current theme's accent color available.
+  function buildAtlas(CELL, color) {
+    const fontSize = Math.ceil((CELL + 2) * SCALE_MAX);
+    const cellSize = fontSize + ATLAS_PADDING * 2;
+    const canvas = document.createElement('canvas');
+    canvas.width = cellSize * CHARS.length;
+    canvas.height = cellSize;
+    const c = canvas.getContext('2d');
+    c.font = `${fontSize}px "Share Tech Mono", "VT323", monospace`;
+    c.textBaseline = 'middle';
+    c.textAlign = 'center';
+    c.fillStyle = rgb(color);
+
+    // Katakana glyphs render mirrored — the canonical "Matrix font" detail.
+    // Digits / Z / punctuation stay un-flipped so they remain readable.
+    const drawGlyph = (i) => {
+      const ch = CHARS[i];
+      const cx = i * cellSize + cellSize / 2;
+      const cy = cellSize / 2;
+      if (isKatakana(ch)) {
+        c.save();
+        c.translate(cx, cy);
+        c.scale(-1, 1);
+        c.fillText(ch, 0, 0);
+        c.restore();
+      } else {
+        c.fillText(ch, cx, cy);
+      }
+    };
+
+    // Two-pass bake: soft halo first (shadowBlur), then sharp core on top.
+    c.shadowColor = rgb(color);
+    c.shadowBlur = ATLAS_GLOW_BLUR;
+    for (let i = 0; i < CHARS.length; i++) drawGlyph(i);
+    c.shadowBlur = 0;
+    for (let i = 0; i < CHARS.length; i++) drawGlyph(i);
+
+    return { canvas, cellSize, fontSize };
+  }
+
+  function ensureAtlas(theme, CELL) {
+    // Atlas is keyed by accent color + cell size so a theme change rebuilds it.
+    const key = theme.crosshair.join(',') + ':' + CELL;
+    if (atlas && atlasKey === key) return;
+    atlas = buildAtlas(CELL, theme.crosshair);
+    atlasKey = key;
+  }
+
+  function draw({ ctx, theme, dt: rawDt, H, CELL, oY, cols }) {
+    // Zero dt while paused freezes positions, mutations, and new spawns but
+    // keeps painting the current frame so the rain is visibly frozen.
+    const dt = paused ? 0 : rawDt;
+    ensureAtlas(theme, CELL);
+    const aSize = atlas.cellSize;
+    const sourceCanvas = atlas.canvas;
+
+    while (columns.length < cols) columns.push(newColumn());
+    if (columns.length > cols) columns.length = cols;
+
+    for (let i = 0; i < cols; i++) {
+      const col = columns[i];
+
+      if (col.strands.length < MAX_STRANDS_PER_COL && Math.random() < SPAWN_RATE * dt) {
+        col.strands.push(newStrand());
+      }
+      if (col.strands.length === 0 && Math.random() < COLD_RESPAWN_PROB) {
+        col.strands.push(newStrand());
+      }
+
+      col.strands.sort((a, b) => a.depth - b.depth);
+
+      for (let si = col.strands.length - 1; si >= 0; si--) {
+        const s = col.strands[si];
+        s.pos += s.speed * dt;
+        const cellPx = s.scale * CELL;
+        const headRow = Math.floor(s.pos);
+        if (headRow !== s.lastHead && headRow >= 0) {
+          s.chars[headRow] = PICK_POOL[(Math.random() * PICK_POOL.length) | 0];
+          s.lastHead = headRow;
+        }
+
+        const destSize = aSize * (s.scale / SCALE_MAX);
+        const xCenter = i * CELL + CELL / 2;
+        const destX = xCenter - destSize / 2;
+
+        for (let t = 0; t < s.trail; t++) {
+          const r = headRow - t;
+          if (r < 0) continue;
+          // Anchor every cell to its integer row — the head jumps cell-to-cell
+          // at `speed` jumps/sec. Using `s.pos` here made trail chars drift
+          // sub-pixel and snap upward at each row crossing, which read as the
+          // glyphs cycling upward instead of the rain falling.
+          const rowYTop = r * cellPx + oY;
+          if (rowYTop > H || rowYTop < -cellPx) continue;
+          // Mutations only happen near the leading edge — once a char drifts
+          // deeper into the trail it locks in for the rest of its life.
+          if (t > 0 && t <= MUTATE_DEPTH && s.chars[r] && Math.random() < MUTATE_RATE * dt) {
+            s.chars[r] = PICK_POOL[(Math.random() * PICK_POOL.length) | 0];
+          }
+          const ch = s.chars[r];
+          if (!ch) continue;
+          const idx = CHAR_INDEX.get(ch);
+          if (idx === undefined) continue;
+          const alpha = t === 0
+            ? HEAD_ALPHA * s.alphaMul
+            : TRAIL_MAX_ALPHA * (1 - t / s.trail) * s.alphaMul;
+          // Center the (padded) atlas cell on the row's vertical midpoint so
+          // the glyph + its baked glow halo sit visually inside the row.
+          const destY = rowYTop + cellPx / 2 - destSize / 2;
+          ctx.globalAlpha = alpha;
+          ctx.drawImage(sourceCanvas, idx * aSize, 0, aSize, aSize, destX, destY, destSize, destSize);
+        }
+        if ((s.pos - s.trail) * cellPx > H) {
+          col.strands.splice(si, 1);
+        }
+      }
+    }
+    // Restore alpha so the crosshair / label layers paint at full opacity.
+    ctx.globalAlpha = 1;
+  }
+
+  return { start, stop, isActive };
 }

@@ -15,6 +15,7 @@ const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
 import { mountWindow } from '../../app-mount.js';
+import { appWindows } from '../../app-registry.js';
 import {
   subscribe as vfsSubscribe,
   stat as vfsStat,
@@ -39,12 +40,10 @@ function normalizePath(p) {
 }
 
 // Find an open filer window currently displaying the inode at `id`,
-// or null. Closed (data-closed=1) windows are skipped so the next
+// or null. Closed windows are filtered by appWindows() so the next
 // open creates a fresh instance.
 function findFilerForId(id) {
-  for (const el of document.querySelectorAll('cb-window[app="filer"]')) {
-    const win = /** @type {HTMLElement} */ (el);
-    if (win.dataset.closed) continue;
+  for (const win of appWindows('filer')) {
     if (win._filerCurrentId === id) return win;
   }
   return null;

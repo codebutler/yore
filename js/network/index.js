@@ -128,7 +128,7 @@ function withTurnConfig(args) {
 
 function instrumentedJoinRoom(...args) {
   // Trystero signature: joinRoom(config, roomId, ...). Stash roomId so
-  // the Monitor's Network tab can label connections + messages.
+  // the Internals app's Network tab can label connections + messages.
   const roomId = typeof args[1] === 'string' ? args[1] : '(unknown)';
   const room = trysteroMod.joinRoom(...withTurnConfig(args));
   trackedRooms.set(room, { roomId, joinedAt: Date.now() });
@@ -242,7 +242,7 @@ export function getPeerStats() {
 }
 
 // Snapshot of every room currently joined, with its peer list. Used by
-// the Monitor's Network tab. Each entry: { roomId, joinedAt, peers: [] }.
+// the Internals app's Network tab. Each entry: { roomId, joinedAt, peers: [] }.
 export function getConnections() {
   const out = [];
   for (const [room, meta] of trackedRooms) {
@@ -274,7 +274,7 @@ function approxByteSize(v) {
 function resetCounters() { txBytes = rxBytes = txMsgs = rxMsgs = 0; }
 
 // ── Message log ────────────────────────────────────────────────────────
-// In-memory ring buffer of TX/RX envelopes for the Monitor's Network
+// In-memory ring buffer of TX/RX envelopes for the Internals app's Network
 // tab. Each entry holds a reference to the original payload so a
 // row-detail view can show the full data. The log is also re-emitted as
 // a bus signal so consumers can subscribe live. Capped at MSG_LOG_CAP;
@@ -296,13 +296,14 @@ function recordMessage(envelope) {
 export function getMessageLog() { return messageLog.slice(); }
 export function clearMessageLog() { messageLog.length = 0; }
 
+let notifyPeerStatsQueued = false;
 function notifyPeerStats() {
   // Coalesce sync bursts (multiple rooms reporting at once) into a
   // single microtask emit so subscribers only re-render once.
-  if (notifyPeerStats._queued) return;
-  notifyPeerStats._queued = true;
+  if (notifyPeerStatsQueued) return;
+  notifyPeerStatsQueued = true;
   queueMicrotask(() => {
-    notifyPeerStats._queued = false;
+    notifyPeerStatsQueued = false;
     const stats = getPeerStats();
     // Publish to the bus so any module can subscribe via
     // peerStatsProp.on(...). Object identity changes every tick so
@@ -341,7 +342,8 @@ const STUN_URLS = [
   'stun:global.stun.twilio.com:3478',
 ];
 
-function probeOnce(timeoutMs, { onHost, onSrflx } = {}) {
+function probeOnce(timeoutMs, opts) {
+  const { onHost, onSrflx } = /** @type {{ onHost?: () => void, onSrflx?: (s: string) => void }} */ (opts || {});
   return new Promise((resolve) => {
     let pc;
     try {
@@ -384,7 +386,8 @@ function probeOnce(timeoutMs, { onHost, onSrflx } = {}) {
   });
 }
 
-async function probeWebrtc({ timeoutMs = 5000, attempts = 2, onHost, onSrflx } = {}) {
+async function probeWebrtc(opts) {
+  const { timeoutMs = 5000, attempts = 2, onHost, onSrflx } = /** @type {{ timeoutMs?: number, attempts?: number, onHost?: () => void, onSrflx?: (s: string) => void }} */ (opts || {});
   for (let i = 0; i < attempts; i++) {
     const result = await probeOnce(timeoutMs, { onHost, onSrflx });
     console.log('[network] WebRTC probe attempt', i + 1, '→', result.ok ? 'ok' : 'failed', '·', result.reason, '·', (result.candidates || []).length, 'candidates');
@@ -400,7 +403,8 @@ async function probeWebrtc({ timeoutMs = 5000, attempts = 2, onHost, onSrflx } =
 // least one socket to reach OPEN state. Leaves the room as soon as
 // we've seen reachability — no peers, just relays. Random unguessable
 // slug means the probe room is effectively private.
-async function probeRelays(trystero, { timeoutMs = 4000, onProgress } = {}) {
+async function probeRelays(trystero, opts) {
+  const { timeoutMs = 4000, onProgress } = /** @type {{ timeoutMs?: number, onProgress?: (p: { openCount: number, total: number }) => void }} */ (opts || {});
   if (typeof trystero.getRelaySockets !== 'function') return true; // can't introspect — assume ok
   const slug = 'probe-' + Math.random().toString(36).slice(2, 12);
   let probeRoom;
@@ -623,7 +627,8 @@ export async function disconnect() {
 // pulses, broadcast storms) doesn't strobe.
 let lastFlashTs = 0;
 const FLASH_THROTTLE_MS = 100;
-export function noteActivity(/** @type {string} */ _direction) {
+/** @param {string} [_direction] */
+export function noteActivity(_direction) {
   if (state !== 'online') return;
   const now = Date.now();
   if (now - lastFlashTs < FLASH_THROTTLE_MS) return;

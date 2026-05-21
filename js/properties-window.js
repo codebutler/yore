@@ -17,6 +17,42 @@ function isInTrash(path) {
   return typeof path === 'string' && path.startsWith(TRASH_PREFIX);
 }
 
+// Record fields skipped from the auto-Metadata section. Identity,
+// type/creator routing, the body bytes, and anything already surfaced
+// in the core File section above. Anything not in here gets a row —
+// so when a new app hangs a custom xattr on its records (Stickies'
+// x/y/w/h/color, etc.) it shows up in Info without changes here.
+const SYSTEM_FIELDS = new Set([
+  'id', 'parentId', 'children',
+  'name', 'label',
+  'type', 'creator', 'kind',
+  'body', 'blob', 'file', 'mime', 'size',
+  'path', 'target', 'appId', 'year', 'modifiedAt', 'originalPath',
+  'trashed', 'trashedAt',
+  'origName', 'handle', 'icon',
+  'writable',  // synthesized by the VFS reshape, not an xattr
+]);
+
+function titleCase(key) {
+  // camelCase / snake_case / kebab-case → "Title Case". Single-letter
+  // keys (x, y, w, h) become "X", "Y", "W", "H".
+  const spaced = String(key)
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[_-]+/g, ' ');
+  return spaced.replace(/\b\w/g, c => c.toUpperCase());
+}
+
+function formatValue(v) {
+  if (v == null) return '';
+  if (typeof v === 'boolean') return v ? 'Yes' : 'No';
+  if (typeof v === 'number') return String(v);
+  if (typeof v === 'string') return v;
+  // Objects / arrays — pretty print. Won't render giant blobs because
+  // the deny-list above already drops body / blob / file.
+  try { return JSON.stringify(v, null, 2); }
+  catch { return String(v); }
+}
+
 function row(label, value) {
   const r = document.createElement('div');
   r.className = 'cb-props-row';
@@ -29,6 +65,13 @@ function row(label, value) {
   r.appendChild(l);
   r.appendChild(v);
   return r;
+}
+
+function sectionHeading(text) {
+  const h = document.createElement('div');
+  h.className = 'cb-props-section';
+  h.textContent = text;
+  return h;
 }
 
 /**
@@ -67,6 +110,27 @@ function buildBody(entry, { onRestore } = {}) {
     list.appendChild(row('Modified', new Date(entry.modifiedAt).toLocaleString()));
   }
   root.appendChild(list);
+
+  // Auto-metadata: every own field on the record that isn't already
+  // shown in the File section above and isn't system bookkeeping. Drives
+  // Stickies' x/y/w/h/color rows for free — and any future app's
+  // record-level xattrs. Re-renders on followById fires from
+  // showProperties below, so dragging a sticky updates its open Info
+  // window live.
+  const metaRows = [];
+  for (const key of Object.keys(entry)) {
+    if (SYSTEM_FIELDS.has(key)) continue;
+    const value = entry[key];
+    if (value === undefined) continue;
+    metaRows.push(row(titleCase(key), formatValue(value)));
+  }
+  if (metaRows.length) {
+    root.appendChild(sectionHeading('Metadata'));
+    const meta = document.createElement('div');
+    meta.className = 'cb-props-list';
+    for (const r of metaRows) meta.appendChild(r);
+    root.appendChild(meta);
+  }
 
   if (inTrash) {
     const actions = document.createElement('div');

@@ -1,0 +1,21 @@
+// Mines ships as a twin pair sharing this directory:
+//   wallpaperManifest — kind:'game', full-screen takeover (index.js).
+//   appManifest       — kind:'app',  windowed (app.js). Claims the
+//                       short URL scheme `mines:` for the windowed
+//                       app. See js/url-schemes.js.
+export const wallpaperManifest = {
+  label: 'Mines',
+  kind: 'game',
+  category: 'wallpaper',
+  icon: 'px-bomb',
+  module: () => import('./index.js'),
+};
+
+export const appManifest = {
+  label: 'Mines',
+  kind: 'app',
+  category: 'game',
+  icon: 'px-bomb',
+  scheme: 'mines',
+  module: () => import('./app.js'),
+};

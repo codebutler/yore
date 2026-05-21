@@ -22,6 +22,11 @@
 //   noTaskButton  — skip the taskbar task-button entirely (boolean).
 //                   Pair with trayId for tray-only apps whose
 //                   minimize FLIP morphs into a tray icon instead.
+//   sticky        — mark as a sticky-note-layer window (boolean). Pinned
+//                   to the z-band between desktop and normal windows so
+//                   focused stickies stay below any visible app window.
+//                   Pair with `noTaskButton: true` for the canonical
+//                   Stickies app behavior.
 //   utility       — mark as a utility window (boolean). Renders with a
 //                   compact titlebar via the `utility` attribute, used
 //                   by short-lived dialogs (Info, Preferences,
@@ -67,7 +72,45 @@
 //                   still runs the dirty-check + TOPIC_BEFORE_CLOSE emit,
 //                   then calls this instead of hideWindowGroup. Use for
 //                   apps where × means "quit" rather than "hide" (Amp).
+//
+// Three caching modes — pick exactly one (or none):
+//
+//   singleton     — boolean. One cached cb-window per `app` id.
+//                   Subsequent calls short-circuit and return the
+//                   cached window (skipping body + setup) as long as
+//                   it's still in the DOM. When the registry's
+//                   maybeQuit sweep removes the window, the next call
+//                   sees isConnected=false and re-mounts cleanly. This
+//                   is what makes single-window apps "just work"
+//                   without per-app mountPromise/quit boilerplate.
+//                   Use for Calc, Clock, Mail, Calendar, etc.
+//   instanceKey   — string|number. Multi-window equivalent of
+//                   `singleton`: cache per (app, instanceKey). Pass a
+//                   stable identifier (file inode for paint/doc/notes,
+//                   peer pubkey for IM windows, etc.). Calling
+//                   mountWindow again with the same key returns the
+//                   existing cb-window. Attach per-window state to
+//                   win._instance in the setup callback so it's
+//                   accessible on cache hits. Use for apps where a
+//                   stable identity (file, peer) maps to a window.
+//   (neither)     — Fresh cb-window every call. No caching, no
+//                   deduplication. Use for apps where each Start-menu
+//                   / taskbar launch should open a new window (Filer
+//                   browsing a folder, Surf's openFile, future
+//                   text-editor "New" actions). The registry still
+//                   tracks the window in its process record; query
+//                   them via `appWindows(id)` from app-registry.js for
+//                   "broadcast to all open instances" flows.
+//
+// `singleton` and `instanceKey` share one underlying cache; passing
+// `instanceKey` wins if both are set.
 //   body          — Node or () => Node — the window body. Required.
+//   setup         — optional async (win) => void. Runs once per actual
+//                   mount, after the window is in the DOM. Use for
+//                   event-listener wiring + initial render. With
+//                   `singleton: true`, the cache short-circuit skips
+//                   setup on subsequent shows — re-mounts (after a
+//                   maybeQuit sweep) re-run setup on the fresh window.
 //
 // Returns the mounted cb-window element. Apps typically capture it to call
 // .setKeyHandler(...) or to query for inner elements.
@@ -115,10 +158,78 @@ function cascadePosition() {
   };
 }
 
+// Window cache, keyed by `${app}:${instanceKey}` or just `${app}` for
+// singletons. Holds either the live cb-window or a pending mount
+// Promise (so two concurrent mountWindow calls for the same key share
+// one mount). Stale entries (cb-window removed from the DOM by
+// maybeQuit's sweep) are detected via isConnected and rebuilt on
+// the next call.
+const cachedWindows = new Map();
+
+function cacheKey(manifest) {
+  if (manifest.instanceKey != null) return `${manifest.app}:${manifest.instanceKey}`;
+  if (manifest.singleton) return manifest.app;
+  return null;
+}
+
+// Look up a previously-mounted cb-window by app id and (optional)
+// instanceKey, without mounting. Returns null when no entry exists,
+// the mount is still pending, or the window has been removed from the
+// DOM. Use this when you need to check for an existing instance
+// (e.g. focus-vs-reopen flows) without triggering a fresh mount.
+export function getInstanceWindow(appId, instanceKey) {
+  const key = instanceKey != null ? `${appId}:${instanceKey}` : appId;
+  const entry = cachedWindows.get(key);
+  if (!entry || typeof entry.then === 'function') return null;
+  return entry.isConnected ? entry : null;
+}
+
+// Back-compat alias for surf — same as getInstanceWindow without a key.
+export function getSingletonWindow(appId) {
+  return getInstanceWindow(appId);
+}
+
+// All live cb-windows for an app, across every instanceKey. Skips
+// pending mounts and detached entries. Used by apps that need to walk
+// every open instance (e.g. flushing all paint canvases on pagehide).
+export function getAllInstanceWindows(appId) {
+  const out = [];
+  const prefix = appId + ':';
+  for (const [key, entry] of cachedWindows) {
+    if (key !== appId && !key.startsWith(prefix)) continue;
+    if (!entry || typeof entry.then === 'function') continue;
+    if (entry.isConnected) out.push(entry);
+  }
+  return out;
+}
+
 export async function mountWindow(manifest) {
   if (!manifest.app) {
     throw new Error('mountWindow: `app` is required (drives taskbar icon, CSS @scope, and process registration)');
   }
+  const key = cacheKey(manifest);
+  if (key) {
+    const cached = cachedWindows.get(key);
+    if (cached) {
+      const resolved = await cached;
+      if (resolved && resolved.isConnected) return resolved;
+      cachedWindows.delete(key);
+    }
+    const promise = doMountWindow(manifest);
+    cachedWindows.set(key, promise);
+    try {
+      const built = await promise;
+      cachedWindows.set(key, built);
+      return built;
+    } catch (e) {
+      cachedWindows.delete(key);
+      throw e;
+    }
+  }
+  return doMountWindow(manifest);
+}
+
+async function doMountWindow(manifest) {
   const win = document.createElement('cb-window');
   setAttr(win, 'app', manifest.app);
   setAttr(win, 'title', manifest.title);
@@ -133,6 +244,7 @@ export async function mountWindow(manifest) {
   setAttr(win, 'no-maximize', manifest.noMaximize);
   setAttr(win, 'no-task-button', manifest.noTaskButton);
   setAttr(win, 'utility', manifest.utility);
+  setAttr(win, 'sticky', manifest.sticky);
   setAttr(win, 'min-width',  manifest.minWidth);
   setAttr(win, 'min-height', manifest.minHeight);
   // Initial dimensions. Manifest fields are the preferred path — when
@@ -257,6 +369,9 @@ export async function mountWindow(manifest) {
   // (small, off-center, no way to dismiss without precision tapping).
   if (isMobile()) {
     maximizeWindow(win);
+  }
+  if (typeof manifest.setup === 'function') {
+    await manifest.setup(win);
   }
   return win;
 }

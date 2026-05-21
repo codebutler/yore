@@ -26,7 +26,7 @@ const secp256k1_CURVE = Object.freeze({
     Gx: 0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798n,
     Gy: 0x483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8n,
 });
-const { p: P, n: N, Gx, Gy, b: _b } = secp256k1_CURVE;
+const { p: P, n: N, Gx, Gy, b: _b } = /** @type {{ p: bigint, n: bigint, h: bigint, a: bigint, b: bigint, Gx: bigint, Gy: bigint }} */ (secp256k1_CURVE);
 // 32-byte field / scalar width, and the SHA-256 / HMAC-DRBG output width used
 // by the RFC6979 paths here.
 const L = 32;
@@ -44,7 +44,7 @@ const lengths = {
 // ----------
 const err = (message = '', E = Error) => {
     const e = new E(message);
-    const { captureStackTrace } = Error;
+    const { captureStackTrace } = /** @type {{ captureStackTrace?: (target: object, ctor?: Function) => void }} */ (Error);
     if (typeof captureStackTrace === 'function')
         captureStackTrace(e, err);
     throw e;
@@ -55,7 +55,7 @@ const err = (message = '', E = Error) => {
 const isBytes = (a) => a instanceof Uint8Array ||
     (ArrayBuffer.isView(a) &&
         a.constructor.name === 'Uint8Array' &&
-        a.BYTES_PER_ELEMENT === 1);
+        /** @type {Uint8Array} */ (a).BYTES_PER_ELEMENT === 1);
 /** Asserts something is Bytes. */
 const abytes = (value, length, title = '') => {
     const bytes = isBytes(value);
@@ -392,7 +392,7 @@ class Point {
         // init result point & fake point
         let p = I;
         let f = G;
-        for (let d = this; n > 0n; d = d.double(), n >>= 1n) {
+        for (let d = /** @type {Point} */ (this); n > 0n; d = d.double(), n >>= 1n) {
             // if bit is present, add to point
             // if not present, add to fake, for timing safety
             if (n & 1n)

@@ -30,7 +30,17 @@ const CURSOR_COLORS = ['#e91e63', '#3f51b5', '#00bcd4', '#ff9800', '#9c27b0', '#
 // At most one Paint window can be sharing at a time. Tracks the entry
 // (Paint window state object) that currently owns the board.
 let sharedEntry = null;
-let board = null; // { slug, room, actions, members, strokes }
+/**
+ * @type {{
+ *   slug: string,
+ *   room: object,
+ *   actions: { sendStroke: Function, sendPresence: Function, sendCursor: Function, sendBackfillReq: Function, sendBackfillResp: Function },
+ *   members: Map<string, { pubkey: string, screenName: string, ts: number }>,
+ *   strokes: Array<{ strokeId: string, [k: string]: unknown }>,
+ *   presence: { stop: () => void } | null,
+ * } | null}
+ */
+let board = null;
 
 export function isSharing(entry) {
   return sharedEntry === entry && board !== null;
@@ -69,6 +79,7 @@ export async function startSharing(entry, slug, hooks) {
     },
     members: new Map(),  // peerId → { pubkey, screenName, ts }
     strokes: [],         // rolling stroke buffer for backfilling new joiners
+    presence: null,
   };
   sharedEntry = entry;
   entry.share = {

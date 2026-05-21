@@ -51,7 +51,7 @@ function clusterMembers(win) {
 }
 
 function targetIdFor(win) {
-  return win.dataset.dockId || win.dataset.taskId || null;
+  return win.dataset.taskId || null;
 }
 
 // FLIP morph target for this window. Prefers the task button; falls
@@ -252,10 +252,11 @@ export function hideWindowGroup(win, opts = {}) {
     }, SHOW_HIDE_MS);
   }
   focusPrevious();
-  // Defer the app-level auto-quit check until the fade finishes so the
-  // app's quit() sees a settled DOM. The check runs through the
-  // registry to avoid window-actions reaching back into app land.
-  notifyWindowClosed(win);
+  // Defer the auto-quit emit until the fade finishes. Otherwise the
+  // registry's listener (which does w.remove() if the app's footprint
+  // is empty) yanks the cb-window mid-fade — user sees the window
+  // pop instead of fade out.
+  setTimeout(() => notifyWindowClosed(win), SHOW_HIDE_MS);
 }
 
 // "After-window-closed" hook — broadcast over the bus so the registry

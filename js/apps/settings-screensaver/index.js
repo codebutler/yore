@@ -26,147 +26,148 @@ const TIMEOUT_OPTIONS = [
   [null, 'Never'],
 ];
 
-let win = null;
-let mountPromise = null;
-let currentSelectedId = null;
+export function create() {
+  let win = null;
+  let currentSelectedId = null;
 
-export function isVisible() {
-  return !!(win && !win.classList.contains('minimized'));
-}
-
-function ensureMounted() {
-  if (!mountPromise) mountPromise = init();
-  return mountPromise;
-}
-
-export async function show() {
-  await ensureMounted();
-  refresh();
-  showWindowGroup(win);
-}
-
-export function hide() {
-  if (win) hideWindowGroup(win);
-}
-
-async function init() {
-  win = await mountWindow({
-    app: 'settings-screensaver',
-    title: 'Screen Saver',
-    minimized: true,
-    noResize: true,
-    noMaximize: true,
-    body: buildBody,
-  });
-}
-
-function buildBody() {
-  const root = document.createElement('div');
-  root.className = 'settings-screensaver-body';
-
-  // Timeout row
-  const timeoutRow = document.createElement('div');
-  timeoutRow.className = 'row';
-  const tLabel = document.createElement('span');
-  tLabel.textContent = 'Idle timeout';
-  const tSel = document.createElement('select');
-  tSel.id = 'saver-timeout-sel';
-  for (const [val, label] of TIMEOUT_OPTIONS) {
-    const opt = document.createElement('option');
-    opt.value = val == null ? 'null' : String(val);
-    opt.textContent = String(label);
-    tSel.appendChild(opt);
+  function isVisible() {
+    return !!(win && win.isConnected && !win.classList.contains('minimized'));
   }
-  tSel.addEventListener('change', () => {
-    const raw = tSel.value;
-    setConfig({ timeoutSec: raw === 'null' ? null : Number(raw) });
-  });
-  timeoutRow.appendChild(tLabel);
-  timeoutRow.appendChild(tSel);
-  root.appendChild(timeoutRow);
 
-  // Pool list (populated by refresh())
-  const pool = document.createElement('div');
-  pool.className = 'pool';
-  pool.id = 'saver-pool';
-  root.appendChild(pool);
-
-  // Empty-pool hint
-  const emptyHint = document.createElement('div');
-  emptyHint.className = 'empty-hint';
-  emptyHint.id = 'saver-empty-hint';
-  emptyHint.textContent = 'Enable at least one saver.';
-  emptyHint.style.display = 'none';
-  root.appendChild(emptyHint);
-
-  // Preview button row
-  const previewRow = document.createElement('div');
-  previewRow.className = 'row';
-  const previewBtn = document.createElement('button');
-  previewBtn.id = 'saver-preview-btn';
-  previewBtn.textContent = 'Preview';
-  previewBtn.addEventListener('click', () => {
-    if (!currentSelectedId) return;
-    hide();
-    previewSaver(currentSelectedId);
-  });
-  previewRow.appendChild(previewBtn);
-  root.appendChild(previewRow);
-
-  return root;
-}
-
-function refresh() {
-  if (!win) return;
-  const cfg = getConfig();
-
-  const tSel = win.querySelector('#saver-timeout-sel');
-  tSel.value = cfg.timeoutSec == null ? 'null' : String(cfg.timeoutSec);
-
-  const pool = win.querySelector('#saver-pool');
-  while (pool.firstChild) pool.removeChild(pool.firstChild);
-
-  const ids = eligibleSaverIds();
-  ids.sort((a, b) => APPS[a].label.localeCompare(APPS[b].label));
-  let firstEnabled = null;
-  for (const id of ids) {
-    const label = document.createElement('label');
-    label.className = 'saver-row';
-    const cb = document.createElement('input');
-    cb.type = 'checkbox';
-    cb.checked = cfg.enabled[id] !== false;
-    cb.addEventListener('change', () => {
-      setConfig({ enabled: { [id]: cb.checked } });
-      updateEmptyHint();
+  async function show() {
+    await mountWindow({
+      app: 'settings-screensaver',
+      title: 'Screen Saver',
+      singleton: true,
+      minimized: true,
+      noResize: true,
+      noMaximize: true,
+      body: buildBody,
+      setup: (w) => { win = w; },
     });
-    const radio = document.createElement('input');
-    radio.type = 'radio';
-    radio.name = 'saver-preview-sel';
-    radio.value = id;
-    radio.addEventListener('change', () => {
-      if (radio.checked) currentSelectedId = id;
-    });
-    const text = document.createElement('span');
-    text.textContent = APPS[id].label;
-    label.appendChild(cb);
-    label.appendChild(radio);
-    label.appendChild(text);
-    pool.appendChild(label);
-
-    if (cb.checked && firstEnabled == null) firstEnabled = { id, radio };
+    refresh();
+    showWindowGroup(win);
   }
-  if (firstEnabled) {
-    firstEnabled.radio.checked = true;
-    currentSelectedId = firstEnabled.id;
-  } else {
+
+  function hide() {
+    if (win) hideWindowGroup(win);
+  }
+
+  function quit() {
+    win = null;
     currentSelectedId = null;
   }
-  updateEmptyHint();
-}
 
-function updateEmptyHint() {
-  if (!win) return;
-  const cfg = getConfig();
-  const anyOn = Object.values(cfg.enabled).some(Boolean);
-  win.querySelector('#saver-empty-hint').style.display = anyOn ? 'none' : '';
+  function buildBody() {
+    const root = document.createElement('div');
+    root.className = 'settings-screensaver-body';
+
+    // Timeout row
+    const timeoutRow = document.createElement('div');
+    timeoutRow.className = 'row';
+    const tLabel = document.createElement('span');
+    tLabel.textContent = 'Idle timeout';
+    const tSel = document.createElement('select');
+    tSel.id = 'saver-timeout-sel';
+    for (const [val, label] of TIMEOUT_OPTIONS) {
+      const opt = document.createElement('option');
+      opt.value = val == null ? 'null' : String(val);
+      opt.textContent = String(label);
+      tSel.appendChild(opt);
+    }
+    tSel.addEventListener('change', () => {
+      const raw = tSel.value;
+      setConfig({ timeoutSec: raw === 'null' ? null : Number(raw) });
+    });
+    timeoutRow.appendChild(tLabel);
+    timeoutRow.appendChild(tSel);
+    root.appendChild(timeoutRow);
+
+    // Pool list (populated by refresh())
+    const pool = document.createElement('div');
+    pool.className = 'pool';
+    pool.id = 'saver-pool';
+    root.appendChild(pool);
+
+    // Empty-pool hint
+    const emptyHint = document.createElement('div');
+    emptyHint.className = 'empty-hint';
+    emptyHint.id = 'saver-empty-hint';
+    emptyHint.textContent = 'Enable at least one saver.';
+    emptyHint.style.display = 'none';
+    root.appendChild(emptyHint);
+
+    // Preview button row
+    const previewRow = document.createElement('div');
+    previewRow.className = 'row';
+    const previewBtn = document.createElement('button');
+    previewBtn.id = 'saver-preview-btn';
+    previewBtn.textContent = 'Preview';
+    previewBtn.addEventListener('click', () => {
+      if (!currentSelectedId) return;
+      hide();
+      previewSaver(currentSelectedId);
+    });
+    previewRow.appendChild(previewBtn);
+    root.appendChild(previewRow);
+
+    return root;
+  }
+
+  function refresh() {
+    if (!win) return;
+    const cfg = getConfig();
+
+    const tSel = win.querySelector('#saver-timeout-sel');
+    tSel.value = cfg.timeoutSec == null ? 'null' : String(cfg.timeoutSec);
+
+    const pool = win.querySelector('#saver-pool');
+    while (pool.firstChild) pool.removeChild(pool.firstChild);
+
+    const ids = eligibleSaverIds();
+    ids.sort((a, b) => APPS[a].label.localeCompare(APPS[b].label));
+    let firstEnabled = null;
+    for (const id of ids) {
+      const label = document.createElement('label');
+      label.className = 'saver-row';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = cfg.enabled[id] !== false;
+      cb.addEventListener('change', () => {
+        setConfig({ enabled: { [id]: cb.checked } });
+        updateEmptyHint();
+      });
+      const radio = document.createElement('input');
+      radio.type = 'radio';
+      radio.name = 'saver-preview-sel';
+      radio.value = id;
+      radio.addEventListener('change', () => {
+        if (radio.checked) currentSelectedId = id;
+      });
+      const text = document.createElement('span');
+      text.textContent = APPS[id].label;
+      label.appendChild(cb);
+      label.appendChild(radio);
+      label.appendChild(text);
+      pool.appendChild(label);
+
+      if (cb.checked && firstEnabled == null) firstEnabled = { id, radio };
+    }
+    if (firstEnabled) {
+      firstEnabled.radio.checked = true;
+      currentSelectedId = firstEnabled.id;
+    } else {
+      currentSelectedId = null;
+    }
+    updateEmptyHint();
+  }
+
+  function updateEmptyHint() {
+    if (!win) return;
+    const cfg = getConfig();
+    const anyOn = Object.values(cfg.enabled).some(Boolean);
+    win.querySelector('#saver-empty-hint').style.display = anyOn ? 'none' : '';
+  }
+
+  return { show, hide, isVisible, quit };
 }

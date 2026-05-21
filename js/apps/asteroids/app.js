@@ -5,102 +5,106 @@
 // Mirrors the tetris app shape: mount once, keep host/game across show/hide,
 // drop everything on quit.
 
-import { mountWindow } from '../../app-mount.js';
+import { mountWindow, getSingletonWindow } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { buildToyShell, makeWindowedHost } from '../lib/toy-shell.js';
 import { createGame } from './game.js';
 
 const TITLE = 'Asteroids';
+const APP_ID = 'asteroids-app';
 
-let win = null;
-let host = null;
-let game = null;
-let scoreEl = null;
-let livesEl = null;
-let levelEl = null;
-let pauseBtn = null;
-let mountPromise = null;
+export function create() {
+  let win = null;
+  let host = null;
+  let game = null;
+  let scoreEl = null;
+  let livesEl = null;
+  let levelEl = null;
+  let pauseBtn = null;
+  let mountPromise = null;
 
-function findWin() { return document.querySelector(`cb-window[title="${TITLE}"]`); }
-
-export function isVisible() {
-  const w = findWin();
-  return !!(w && !w.classList.contains('minimized'));
-}
-
-export async function show() {
-  await ensureMounted();
-  showWindowGroup(win);
-  if (!game) {
-    game = createGame(host, { onState: applyState });
-    host.requestQuit = () => hide();
+  function isVisible() {
+    const w = getSingletonWindow(APP_ID);
+    return !!(w && !w.classList.contains('minimized'));
   }
-}
 
-export function hide() {
-  if (win) hideWindowGroup(win);
-}
-
-export function quit() {
-  if (game) { game.destroy(); game = null; }
-  if (host) { host.teardown(); host = null; }
-  win = null;
-  scoreEl = livesEl = levelEl = pauseBtn = null;
-  mountPromise = null;
-}
-
-function applyState(state) {
-  if (scoreEl) scoreEl.textContent = 'SCORE ' + String(state.score).padStart(5, '0');
-  if (livesEl) livesEl.textContent = 'LIVES ' + state.lives;
-  if (levelEl) levelEl.textContent = 'LEVEL ' + state.level;
-  if (pauseBtn) {
-    pauseBtn.textContent =
-      state.phase === 'gameover' ? 'New Game' :
-      state.phase === 'paused'   ? 'Resume'   :
-      'Pause';
+  async function show() {
+    await ensureMounted();
+    showWindowGroup(win);
+    if (!game) {
+      game = createGame(host, { onState: applyState });
+      host.requestQuit = () => hide();
+    }
   }
-}
 
-function ensureMounted() {
-  if (!mountPromise) mountPromise = mountWindow();
-  return mountPromise;
-}
+  function hide() {
+    if (win) hideWindowGroup(win);
+  }
 
-async function mountWindow() {
-  const { wrapper, toolbar, area, statusbar } = buildToyShell();
+  function quit() {
+    if (game) { game.destroy(); game = null; }
+    if (host) { host.teardown(); host = null; }
+    win = null;
+    scoreEl = livesEl = levelEl = pauseBtn = null;
+    mountPromise = null;
+  }
 
-  const restartBtn = document.createElement('button');
-  restartBtn.className = 'cb-toolbar-btn';
-  restartBtn.textContent = 'New Game';
-  pauseBtn = document.createElement('button');
-  pauseBtn.className = 'cb-toolbar-btn';
-  pauseBtn.textContent = 'Pause';
-  pauseBtn.title = 'Pause (P)';
-  toolbar.append(restartBtn, pauseBtn);
+  function applyState(state) {
+    if (scoreEl) scoreEl.textContent = 'SCORE ' + String(state.score).padStart(5, '0');
+    if (livesEl) livesEl.textContent = 'LIVES ' + state.lives;
+    if (levelEl) levelEl.textContent = 'LEVEL ' + state.level;
+    if (pauseBtn) {
+      pauseBtn.textContent =
+        state.phase === 'gameover' ? 'New Game' :
+        state.phase === 'paused'   ? 'Resume'   :
+        'Pause';
+    }
+  }
 
-  scoreEl = document.createElement('span');
-  scoreEl.textContent = 'SCORE 00000';
-  livesEl = document.createElement('span');
-  livesEl.textContent = 'LIVES 3';
-  levelEl = document.createElement('span');
-  levelEl.textContent = 'LEVEL 1';
-  const spacer = document.createElement('span');
-  spacer.className = 'spacer';
-  statusbar.append(scoreEl, livesEl, spacer, levelEl);
+  function ensureMounted() {
+    if (!mountPromise) mountPromise = buildWindow();
+    return mountPromise;
+  }
 
-  win = await mountWindow({
-    app: 'asteroids-app',
-    title: TITLE,
-    minimized: true,
-    minWidth: 380,
-    minHeight: 360,
-    width: 640,
-    height: 480,
-    body: wrapper,
-  });
+  async function buildWindow() {
+    const { wrapper, toolbar, area, statusbar } = buildToyShell();
 
-  restartBtn.addEventListener('click', () => game?.restart());
-  pauseBtn.addEventListener('click', () => game?.togglePause());
+    const restartBtn = document.createElement('button');
+    restartBtn.className = 'cb-toolbar-btn';
+    restartBtn.textContent = 'New Game';
+    pauseBtn = document.createElement('button');
+    pauseBtn.className = 'cb-toolbar-btn';
+    pauseBtn.textContent = 'Pause';
+    pauseBtn.title = 'Pause (P)';
+    toolbar.append(restartBtn, pauseBtn);
 
-  host = makeWindowedHost({ root: area, win, pointerEvents: 'auto' });
+    scoreEl = document.createElement('span');
+    scoreEl.textContent = 'SCORE 00000';
+    livesEl = document.createElement('span');
+    livesEl.textContent = 'LIVES 3';
+    levelEl = document.createElement('span');
+    levelEl.textContent = 'LEVEL 1';
+    const spacer = document.createElement('span');
+    spacer.className = 'spacer';
+    statusbar.append(scoreEl, livesEl, spacer, levelEl);
+
+    win = await mountWindow({
+      app: APP_ID,
+      title: TITLE,
+      singleton: true,
+      minimized: true,
+      minWidth: 380,
+      minHeight: 360,
+      width: 640,
+      height: 480,
+      body: wrapper,
+    });
+
+    restartBtn.addEventListener('click', () => game?.restart());
+    pauseBtn.addEventListener('click', () => game?.togglePause());
+
+    host = makeWindowedHost({ root: area, win, pointerEvents: 'auto' });
+  }
+
+  return { show, hide, isVisible, quit };
 }

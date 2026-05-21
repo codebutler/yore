@@ -371,8 +371,8 @@ function dismiss() {
   if (wasPreview) {
     // Reopen the saver config window. Lazy import to avoid a hard
     // dependency before that app exists.
-    import('./apps/settings-screensaver/index.js')
-      .then((m) => m.show && m.show())
+    import('./app-registry.js')
+      .then((m) => m.openApp('settings-screensaver'))
       .catch(() => { /* config app may not be installed yet */ });
   }
 

@@ -1,0 +1,21 @@
+// Invaders ships as a twin pair sharing this directory:
+//   wallpaperManifest — kind:'game', full-screen takeover (index.js).
+//   appManifest       — kind:'app',  windowed (app.js). Claims the
+//                       short URL scheme `invaders:` for the windowed
+//                       app. See js/url-schemes.js.
+export const wallpaperManifest = {
+  label: 'Invaders',
+  kind: 'game',
+  category: 'wallpaper',
+  icon: 'px-alien',
+  module: () => import('./index.js'),
+};
+
+export const appManifest = {
+  label: 'Invaders',
+  kind: 'app',
+  category: 'game',
+  icon: 'px-alien',
+  scheme: 'invaders',
+  module: () => import('./app.js'),
+};

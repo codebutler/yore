@@ -789,18 +789,30 @@ function setShareInfo(entry, slug, count) {
 }
 
 // Flush pending writes when a Paint window closes (X button) so the
-// latest pixels survive. Closed windows stay in the DOM (data-closed=1)
-// — reopening the same path via show(path) restores it. Sharing entries
-// also leave their board so we don't keep firing strokes after close.
+// latest pixels survive, then drop the entry — registry's maybeQuit
+// sweep removes the cb-window, so a cached entry pointing at the
+// detached element would silently no-op next time the user re-opened
+// the same path.
 busOn(TOPIC_BEFORE_CLOSE, (win) => {
-  for (const entry of paintWindows.values()) {
+  for (const [key, entry] of paintWindows) {
     if (entry.win === win) {
       if (entry.share && _share) _share.stopSharing(entry);
       flushSave(entry);
+      paintWindows.delete(key);
       return;
     }
   }
 });
+
+// Last-window quit cleanup. maybeQuit fires when no Paint windows
+// remain alive, so all entries are stale — drop them and any timers.
+export function quit() {
+  for (const entry of paintWindows.values()) {
+    if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
+    if (entry.share && _share) { try { _share.stopSharing(entry); } catch {} }
+  }
+  paintWindows.clear();
+}
 
 // Flush every open Paint on page hide.
 window.addEventListener('pagehide', () => {

@@ -36,7 +36,7 @@ const SETS = [
   { id: 'hackernoon-regular', label: 'HackerNoon Reg.',  dir: 'hackernoon/regular', mono: true  },
   { id: 'hackernoon-solid',   label: 'HackerNoon Solid', dir: 'hackernoon/solid',   mono: true  },
   { id: 'hackernoon-brands',  label: 'HackerNoon Brands',dir: 'hackernoon/brands',  mono: true  },
-  { id: 'hackernoon-purcats', label: 'HackerNoon Purcats',dir:'hackernoon/purcats', mono: false },
+  { id: 'hackernoon-purcats', label: 'HackerNoon Purcats',dir:'hackernoon/purcats', mono: true  },
   { id: 'noun-project',       label: 'Noun Project',     dir: 'noun-project',       mono: true  },
   { id: 'pc',                 label: 'Custom',           dir: 'pc',                 mono: true  },
   { id: 'dotto',              label: 'Dotto Emoji',      dir: 'dotto',              mono: false },

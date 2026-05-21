@@ -17,7 +17,7 @@ const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { stat as vfsStat, readById, writeById, write as vfsWrite, isWritablePath } from '../../vfs/index.js';
 import { followById } from '../../follow-by-id.js';
@@ -59,7 +59,7 @@ async function ensureScratchSeeded() {
     } catch { /* unreadable — treat as empty */ }
   }
   if (!existing || !body) {
-    await vfsWrite(DEFAULT_PATH, { type: 'doc', creator: 'notes', body: DEFAULT_SCRATCH_BODY });
+    await vfsWrite(DEFAULT_PATH, { type: 'note', creator: 'notes', body: DEFAULT_SCRATCH_BODY });
   }
   try { localStorage.setItem(SCRATCH_SEED_VERSION_KEY, String(SCRATCH_SEED_VERSION)); }
   catch { /* private mode */ }
@@ -103,7 +103,7 @@ export async function show(path) {
       console.warn('[notes] cannot open missing read-only file:', target);
       return;
     }
-    const created = await vfsWrite(target, { type: 'doc', creator: 'notes', body: '' });
+    const created = await vfsWrite(target, { type: 'note', creator: 'notes', body: '' });
     entryStat = created;
   }
   const id = entryStat.id;
@@ -140,7 +140,7 @@ async function ensureNoteWindow(id, path) {
 }
 
 async function buildNoteWindow(entry) {
-  entry.win = await mountApp({
+  entry.win = await mountWindow({
     app: 'notes',
     // Use the id as the underlying title so cb-window's queries by
     // title can find this exact window; label is the user-facing name
@@ -207,7 +207,7 @@ function flushSave(entry) {
   if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
   if (!entry.area || !entry.id) return;
   if (entry.writable === false) return;
-  writeById(entry.id, { type: 'doc', creator: 'notes', body: entry.area.value })
+  writeById(entry.id, { type: 'note', creator: 'notes', body: entry.area.value })
     .catch((err) => {
       console.error('[notes] save failed:', err);
       showSaveErrorToast(entry, err);

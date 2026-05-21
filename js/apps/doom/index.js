@@ -17,7 +17,7 @@ const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { isMobile } from '../../mobile.js';
 import { loadTemplate } from '../../template-loader.js';
 import * as net from './net.js';
@@ -207,7 +207,7 @@ if (typeof window !== 'undefined') {
 // ── Mount + picker state machine ───────────────────────────────────────
 
 async function mount() {
-  const win = await mountApp({
+  const win = await mountWindow({
     app: 'doom',
     title: 'DOOM',
     minWidth: 420,

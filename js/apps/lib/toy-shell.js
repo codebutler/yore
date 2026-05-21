@@ -70,7 +70,7 @@ function ensureShellCss() {
 // `area` into makeWindowedHost as the canvas root.
 //
 // Returns { wrapper, toolbar, area, statusbar } — wrapper goes into
-// mountApp({ body }), area goes into makeWindowedHost({ root: area, ... }).
+// mountWindow({ body }), area goes into makeWindowedHost({ root: area, ... }).
 export function buildToyShell() {
   ensureShellCss();
   const wrapper = document.createElement('div');

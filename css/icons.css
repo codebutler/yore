@@ -108,6 +108,8 @@
 .px-chevron-left  { --icon: url(../img/icons/pixelarticons/chevron-left.svg); }
 .px-chevron-left-2  { --icon: url(../img/icons/pixelarticons/chevron-left-2.svg); }
 .px-chevron-right-2 { --icon: url(../img/icons/pixelarticons/chevron-right-2.svg); }
+.px-enter-key     { --icon: url(../img/icons/pixelarticons/corner-down-left.svg); }
+.px-icons         { --icon: url(../img/icons/pixelarticons/icons.svg); }
 
 /* Text formatting (HackerNoon — Pixelarticons doesn't ship B/I/U) */
 .px-bold-solid       { --icon: url(../img/icons/hackernoon/solid/bold-solid.svg); }
@@ -214,6 +216,18 @@
 .px-outdent       { --icon: url(../img/icons/hackernoon/regular/outdent.svg); }
 .px-bulletlist    { --icon: url(../img/icons/pixelarticons/bulletlist.svg); }
 .px-numbered-list { --icon: url(../img/icons/hackernoon/regular/numbered-list.svg); }
+
+/* Spreadsheet — row/col ops + number format. Pixelarticons v1 has the
+   table-aware add-row/add-col we want; v2 dropped them. delete-row /
+   delete-col are hand-drawn (pc/) by stripping the `+` glyph off the
+   v1 add-row / add-col paths and replacing it with a `−`. */
+.px-add-row       { --icon: url(../img/icons/pixelarticons/v1/add-row.svg); }
+.px-add-col       { --icon: url(../img/icons/pixelarticons/v1/add-col.svg); }
+.px-delete-row    { --icon: url(../img/icons/pc/delete-row.svg); }
+.px-delete-col    { --icon: url(../img/icons/pc/delete-col.svg); }
+.px-delete        { --icon: url(../img/icons/pixelarticons/delete.svg); }
+.px-dollar        { --icon: url(../img/icons/pixelarticons/v1/dollar.svg); }
+.px-percent       { --icon: url(../img/icons/pixelarticons/v1/percent.svg); }
 .px-computer      { --icon: url(../img/icons/pixelarticons/computer.svg); }
 .px-pc-case       { --icon: url(../img/icons/pixelarticons/pc-case.svg); }
 /* Pixelarticons doesn't ship a trash icon — borrow from HackerNoon.

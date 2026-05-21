@@ -1,7 +1,7 @@
 // Chomp windowed entry. No walls (empty obstacle set in app mode), so
 // the whole window is one open arena.
 
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { buildToyShell, makeWindowedHost } from '../lib/toy-shell.js';
 import { createGame } from './game.js';
@@ -74,17 +74,17 @@ async function mountWindow() {
   scoreEl.textContent = '0 / 0';
   statusbar.appendChild(scoreEl);
 
-  win = await mountApp({
+  win = await mountWindow({
     app: 'chomp-app',
     title: TITLE,
     minimized: true,
     minWidth: 320,
     minHeight: 280,
+    width: 640,
+    height: 480,
     body: wrapper,
   });
   // Game cells are 40px — 640×480 gives a 16×12 playfield.
-  if (!win.style.width)  win.style.width  = '640px';
-  if (!win.style.height) win.style.height = '480px';
 
   restartBtn.addEventListener('click', () => game?.restart());
   pauseBtn.addEventListener('click', () => game?.togglePause());

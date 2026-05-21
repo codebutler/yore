@@ -12,7 +12,7 @@ document.adoptedStyleSheets.push(styles);
 
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { activateWindow } from '../../windows.js';
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 
 const EMPTY = 0;
@@ -298,7 +298,7 @@ function render() {
 }
 
 export async function initReversi() {
-  win = await mountApp({
+  win = await mountWindow({
     app: 'reversi',
     title: 'Reversi',
     minimized: true,

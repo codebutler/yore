@@ -14,7 +14,7 @@ import {
   mkAlias as vfsMkAlias,
   subscribe as vfsSubscribe,
 } from '../vfs/index.js';
-import { APPS, loadAppModule, launchApp } from '../app-registry.js';
+import { APPS, loadAppModule, openApp } from '../app-registry.js';
 import { openEntry } from '../file-opener.js';
 import { paintGlyph, glyphForEntry, glyphForApp } from '../icon-glyph.js';
 import { openContextMenu } from '../context-menu.js';
@@ -151,7 +151,7 @@ function wireIcon(el) {
     const items = [];
     if (r) {
       items.push({ label: 'Open', action: () => {
-        if (r.appId && APPS[r.appId]) launchApp(r.appId);
+        if (r.appId && APPS[r.appId]) openApp(r.appId);
         else openEntry(r.entry);
       }});
       items.push({ separator: true });

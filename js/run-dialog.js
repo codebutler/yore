@@ -6,7 +6,7 @@
 // Triggers: F2 (global, no modifier), and the Start menu's "Run…" entry.
 
 import { pushHandler, isTextInput } from './keyboard.js';
-import { APPS, launchApp, loadAppModule } from './app-registry.js';
+import { APPS, openApp, loadAppModule } from './app-registry.js';
 import { stat as vfsStat, list as vfsList } from './vfs/index.js';
 import { openEntry } from './file-opener.js';
 import { paintGlyph, glyphForEntry } from './icon-glyph.js';
@@ -108,9 +108,9 @@ async function dispatch(raw) {
   const value = raw.trim();
   if (!value) return false;
 
-  // 1. http(s) URL → Browser app, always navigate (don't toggle).
+  // 1. http(s) URL → Surf app, always navigate (don't toggle).
   if (/^https?:\/\//i.test(value)) {
-    const mod = await loadAppModule('browser');
+    const mod = await loadAppModule('surf');
     await mod.show({ url: value });
     return true;
   }
@@ -136,13 +136,13 @@ async function dispatch(raw) {
   for (const [id, entry] of Object.entries(APPS)) {
     if (entry.kind !== 'app') continue;
     if (id.toLowerCase() === needle || (entry.label || '').toLowerCase() === needle) {
-      await launchApp(id);
+      await openApp(id);
       return true;
     }
   }
 
-  // 5. Fallback: treat as a bare URL token. Mirrors Browser's own URL bar.
-  const mod = await loadAppModule('browser');
+  // 5. Fallback: treat as a bare URL token. Mirrors Surf's own URL bar.
+  const mod = await loadAppModule('surf');
   await mod.show({ url: 'https://' + value });
   return true;
 }
@@ -156,7 +156,7 @@ async function activate(state) {
     if (selected.kind === 'path') {
       await openEntry(selected.entry);
     } else {
-      await launchApp(selected.id);
+      await openApp(selected.id);
     }
     return;
   }

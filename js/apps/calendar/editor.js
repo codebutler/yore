@@ -7,7 +7,7 @@
 // because skipping a single occurrence (via exdate) is the common case
 // recurring users want.
 
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { isMobile } from '../../mobile.js';
 import { loadTemplate } from '../../template-loader.js';
 import { showWindowGroup, closeWindow } from '../../window-actions.js';
@@ -36,7 +36,7 @@ export async function open({ event, defaultDate } = {}) {
   const instanceOriginalStart = event?.originalStart;
 
   const winTitle = 'calendar-editor:' + (++counter) + ':' + (seed.id || 'new');
-  const win = await mountApp({
+  const win = await mountWindow({
     app: 'calendar',
     title: winTitle,
     label: isNew ? 'NEW EVENT' : 'EDIT EVENT',

@@ -17,7 +17,7 @@ document.adoptedStyleSheets.push(styles);
 
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
 import { on as busOn } from '../../bus.js';
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { isTextInput } from '../../keyboard.js';
 import {
@@ -110,20 +110,20 @@ function ensureMounted() {
 }
 
 async function buildWindow() {
-  const win = await mountApp({
+  const win = await mountWindow({
     app: 'cards',
     title: TITLE,
     minimized: true,
     minWidth: 480,
     minHeight: 320,
+    width: 640,
+    height: 420,
     body: () => loadTemplate('js/apps/cards/template.html', 'tpl-cards'),
   });
 
   // Match snake's pattern: only set initial size if a prior layout pass
   // hasn't already pinned one. 640×420 leaves room for the 180px list +
   // a comfortable editor without dominating the desktop.
-  if (!win.style.width)  win.style.width  = '640px';
-  if (!win.style.height) win.style.height = '420px';
 
   const entry = {
     win,

@@ -1,5 +1,20 @@
 * { margin: 0; padding: 0; box-sizing: border-box; }
-html, body { width: 100%; height: 100%; overflow: hidden; }
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  /* Default UI typeface for everything in the desktop chrome. Form
+     controls, buttons, etc. already declare 'VT323' explicitly; this
+     baseline catches any app content that doesn't set its own font
+     (e.g. Glyphs tile names, status bars) so apps don't fall through
+     to the browser default. Apps that want a different typeface (Notes
+     editor, Write's contenteditable, narrative #content paragraphs)
+     override locally. */
+  font-family: 'VT323', monospace;
+  font-size: 14px;
+  letter-spacing: 0.03em;
+  color: rgb(var(--c-fg) / 0.9);
+}
 
 /* Desktop-OS selection model: chrome is unselectable by default so
    click-drag on buttons / titlebars / icons doesn't paint a text
@@ -167,7 +182,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; background: var(--bg-butto
 /* Flat retro progress bar — accent-tinted track and value. Mirrors the
    network module's div-based bar but works on real <progress> elements
    so a11y semantics stay intact. Apps can override width/height locally
-   (the swap library tagged-bar is 140×8, transfer rows are 100%×8). */
+   (the wire library tagged-bar is 140×8, transfer rows are 100%×8). */
 progress {
   appearance: none;
   -webkit-appearance: none;
@@ -393,8 +408,14 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
    the project's accent vocabulary; the `--icon` modifier drops the
    border for borderless icon nav buttons (Filer back/forward, Browser
    navigation). Apps may add a per-app modifier class for accent
-   color tweaks. */
-.cb-toolbar-btn {
+   color tweaks.
+   The selector also catches plain <button> children of <cb-toolbar>
+   so apps don't have to remember to add the class (sheet, write, etc.
+   were independently re-implementing this — Eric called it out as a
+   gap). Inline-flex + center keeps icon-only buttons visually balanced
+   instead of relying on each .px-icon's vertical-align baseline. */
+.cb-toolbar-btn,
+cb-toolbar > button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -411,14 +432,25 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
   flex: 0 0 auto;
   min-width: 0;
 }
-.cb-toolbar-btn:hover:not(:disabled):not([disabled]) { background: rgb(var(--c-accent) / 0.12); }
-.cb-toolbar-btn:active:not(:disabled):not([disabled]) { background: rgb(var(--c-accent) / 0.2); }
+.cb-toolbar-btn:hover:not(:disabled):not([disabled]),
+cb-toolbar > button:hover:not(:disabled) { background: rgb(var(--c-accent) / 0.12); }
+.cb-toolbar-btn:active:not(:disabled):not([disabled]),
+cb-toolbar > button:active:not(:disabled) { background: rgb(var(--c-accent) / 0.2); }
+/* Active toolstate (Bold/Italic pressed-down look while the selection
+   matches the format). Sheet and Write both use the same convention,
+   so promote it to the shared rule. */
+.cb-toolbar-btn[data-active="true"],
+cb-toolbar > button[data-active="true"] {
+  background: rgb(var(--c-accent) / 0.22);
+  border-color: rgb(var(--c-accent) / 0.7);
+}
 /* `:disabled` only matches real form elements; `[disabled]` covers custom
    elements like <cb-tool-button>. Pointer-events:none keeps clicks from
    reaching the host (the JS handler short-circuits, but this matches the
    visual affordance). */
 .cb-toolbar-btn:disabled,
-.cb-toolbar-btn[disabled] { opacity: 0.4; cursor: default; pointer-events: none; }
+.cb-toolbar-btn[disabled],
+cb-toolbar > button:disabled { opacity: 0.4; cursor: default; pointer-events: none; }
 .cb-toolbar-btn--icon {
   width: 24px;
   height: 22px;
@@ -430,7 +462,8 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
   border-color: rgb(var(--c-accent) / 0.55);
   color: rgb(var(--c-accent) / 1);
 }
-.cb-toolbar-btn--icon .px-icon { width: 14px; height: 14px; }
+.cb-toolbar-btn--icon .px-icon,
+cb-toolbar > button .px-icon { width: 14px; height: 14px; }
 
 /* <cb-menu-button> — toolbar button that opens a popup menu. Auto-appends
    a ▾ caret unless `no-caret` is set. Light-DOM <cb-menu-item> and

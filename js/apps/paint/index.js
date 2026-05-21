@@ -21,7 +21,7 @@ import { showWindowGroup, hideWindowGroup, closeWindow, TOPIC_BEFORE_CLOSE } fro
 import { on as busOn } from '../../bus.js';
 import { activateWindow } from '../../windows.js';
 import { isTextInput } from '../../keyboard.js';
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { read as vfsRead, write as vfsWrite, isWritablePath } from '../../vfs/index.js';
 import {
@@ -121,20 +121,20 @@ function pathLabel(path) {
 
 // ── Window build ─────────────────────────────────────────────────────
 async function buildPaintWindow(entry) {
-  entry.win = await mountApp({
+  entry.win = await mountWindow({
     app: 'paint',
     title: entry.path,
     label: pathLabel(entry.path),
     minimized: true,
     minWidth: 360,
     minHeight: 260,
+    width: 580,
+    height: 440,
     body: () => loadTemplate('js/apps/paint/template.html', 'tpl-paint'),
   });
   // Default size that fits the 56px toolbox + 480×320 canvas + palette row
   // with a little breathing room. Without this the window collapses to the
   // body's intrinsic width (the canvas wrap has min-width:0 in the grid).
-  if (!entry.win.style.width)  entry.win.style.width  = '580px';
-  if (!entry.win.style.height) entry.win.style.height = '440px';
 
   const win = entry.win;
   entry.base       = win.querySelector('.paint-canvas');
@@ -685,7 +685,7 @@ async function openShareDialog(entry) {
   // Utility window — same chrome convention as buddies prefs and the
   // properties panel: no minimize/maximize/task button so it acts like
   // a modal helper, not a regular app window.
-  const dlg = await mountApp({
+  const dlg = await mountWindow({
     app: 'paint',
     title: 'Share Canvas',
     utility: true,

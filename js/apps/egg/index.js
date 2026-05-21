@@ -19,7 +19,7 @@ document.adoptedStyleSheets.push(styles);
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { activateWindow } from '../../windows.js';
 import { isTextInput } from '../../keyboard.js';
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { hasState, newEggState, setState, getState } from './state.js';
 import { ensureSimRunning, runTickNow, stopSim } from './sim.js';
@@ -76,7 +76,7 @@ function onKey(e) {
 }
 
 export async function initEgg() {
-  win = await mountApp({
+  win = await mountWindow({
     app: 'egg',
     title: 'Egg',
     minimized: true,

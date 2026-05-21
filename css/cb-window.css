@@ -428,7 +428,27 @@ cb-statusbar {
   font-size: 14px;
   color: rgb(var(--c-fg) / 0.5);
   background: rgb(var(--c-accent) / 0.06);
+  /* Status text must never wrap — a status bar that grows another row
+     pushes the rest of the chrome around and reads as broken. Truncate
+     overflow with an ellipsis instead. Flex children with their own
+     min-width:0 still get the same treatment via inheritance. */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
+/* Direct flex children need their own min-width:0 + overflow rule for
+   ellipsis to apply inside the flex item. */
+cb-statusbar > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+cb-statusbar a {
+  color: rgb(var(--c-accent) / 0.85);
+  text-decoration: underline;
+}
+cb-statusbar a:hover { color: rgb(var(--c-accent)); }
 
 /* Scrollable inner body */
 .cb-scroll {

@@ -22,7 +22,7 @@ document.adoptedStyleSheets.push(styles);
 
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
 import { on as busOn } from '../../bus.js';
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { FRAME_ROWS } from './asciimation.js';
 import { createAsciimationBackend } from './asciimation-backend.js';
@@ -105,7 +105,7 @@ async function ensureWindow() {
 }
 
 async function build() {
-  f.win = await mountApp({
+  f.win = await mountWindow({
     app: 'flick',
     title: 'Flick',
     label: 'Flick',

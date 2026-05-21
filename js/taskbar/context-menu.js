@@ -5,7 +5,7 @@ import { wireContextMenuKeyboard } from '../context-menu-keyboard.js';
 import { listWindows } from '../window-manager/index.js';
 import { minimizeWindow } from '../window-actions.js';
 import { lockScreen } from '../screensaver-orchestrator.js';
-import { launchApp } from '../app-registry.js';
+import { openApp } from '../app-registry.js';
 
 const MENU_ID = 'taskbar-context-menu';
 let activeUnregister = null;
@@ -41,7 +41,7 @@ function openAt(x, y) {
       }
     }
   });
-  const tm = item('Monitor', () => launchApp('monitor'));
+  const tm = item('Monitor', () => openApp('monitor'));
   const lk = item('Lock Screen', () => lockScreen());
   menu.appendChild(sd);
   menu.appendChild(tm);
@@ -74,7 +74,7 @@ function openAt(x, y) {
         }
       }
     }},
-    { el: tm, label: 'Monitor', activate: () => launchApp('monitor') },
+    { el: tm, label: 'Monitor', activate: () => openApp('monitor') },
     { el: lk, label: 'Lock Screen', activate: () => lockScreen() },
   ], close);
 

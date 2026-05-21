@@ -9,7 +9,7 @@ document.adoptedStyleSheets.push(styles);
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { activateWindow } from '../../windows.js';
 import { isTextInput } from '../../keyboard.js';
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { makeHistory } from '../../card-engine/history.js';
 import { isMuted, setMuted, play as sfx } from '../../card-engine/sfx.js';
@@ -98,7 +98,7 @@ function onKey(e) {
 }
 
 async function init() {
-  win = await mountApp({
+  win = await mountWindow({
     app: 'hearts',
     title: TITLE,
     minimized: true,

@@ -6,7 +6,7 @@
 // the clock launches the Clock app.
 
 import { now } from '../time.js';
-import { launchApp } from '../app-registry.js';
+import { openApp } from '../app-registry.js';
 
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
@@ -27,7 +27,7 @@ export function initClock() {
   const el = /** @type {HTMLElement & { setTime?: (s: string) => void, setDate?: (s: string) => void }} */ (document.querySelector('cb-clock'));
   if (!el) return;
   el.style.cursor = 'pointer';
-  el.addEventListener('click', () => launchApp('clock'));
+  el.addEventListener('click', () => openApp('clock'));
   let timer = null;
   const tick = () => {
     const d = now();

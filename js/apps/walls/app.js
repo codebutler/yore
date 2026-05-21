@@ -2,7 +2,7 @@
 // of the cb-window with no external obstacles, just locked-walls and
 // captured territory.
 
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { buildToyShell, makeWindowedHost } from '../lib/toy-shell.js';
 import { createGame } from './game.js';
@@ -80,16 +80,16 @@ async function mountWindow() {
   spacer.className = 'spacer';
   statusbar.append(levelEl, coverageEl, spacer, livesEl);
 
-  win = await mountApp({
+  win = await mountWindow({
     app: 'walls-app',
     title: TITLE,
     minimized: true,
     minWidth: 360,
     minHeight: 320,
+    width: 640,
+    height: 480,
     body: wrapper,
   });
-  if (!win.style.width)  win.style.width  = '640px';
-  if (!win.style.height) win.style.height = '480px';
 
   restartBtn.addEventListener('click', () => game?.restart());
   dirBtn.addEventListener('click', () => game?.toggleDirection());

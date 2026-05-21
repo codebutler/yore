@@ -8,7 +8,7 @@ import { importCss } from '../../css-import.js';
 const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { isMobile } from '../../mobile.js';
 import { loadTemplate } from '../../template-loader.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
@@ -20,7 +20,7 @@ import { open as openEditor } from './editor.js';
 import { installRsvpListener, INVITE_KIND } from './invites.js';
 import { renderInviteCard } from './invite-card.js';
 import { ensureTray } from './tray.js';
-import { launchApp } from '../../app-registry.js';
+import { toggleAppVisibility } from '../../app-registry.js';
 import * as monthView from './views/month.js';
 import * as weekView from './views/week.js';
 import * as dayView from './views/day.js';
@@ -53,7 +53,7 @@ export function isVisible() {
 
 export async function show() {
   if (!mainWin) await buildWindow();
-  ensureTray({ onClick: () => launchApp('calendar') });
+  ensureTray({ onClick: () => toggleAppVisibility('calendar') });
   showWindowGroup(mainWin);
   await loadAll();
   renderCurrentView();
@@ -64,7 +64,7 @@ export function hide() {
 }
 
 async function buildWindow() {
-  mainWin = await mountApp({
+  mainWin = await mountWindow({
     app: 'calendar',
     title: 'Calendar',
     label: 'Calendar',

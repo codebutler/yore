@@ -1,7 +1,7 @@
 // "Join a Chat" dialog. Type a name and optional password to join/create
 // a room.
 
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { loadTemplate } from '../../template-loader.js';
 import { slugify } from './rooms.js';
@@ -13,7 +13,7 @@ export function setOnJoin(fn) { onJoin = fn; }
 
 async function mount() {
   if (win) return win;
-  win = await mountApp({
+  win = await mountWindow({
     app: 'buddies',
     title: 'Join a Chat',
     minimized: true,

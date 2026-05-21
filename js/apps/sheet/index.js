@@ -9,7 +9,7 @@ document.adoptedStyleSheets.push(styles);
 
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
 import { on as busOn } from '../../bus.js';
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { isMobile } from '../../mobile.js';
 import { loadTemplate } from '../../template-loader.js';
 import { stat as vfsStat, readById, writeById, write as vfsWrite, mkdir as vfsMkdir, isWritablePath } from '../../vfs/index.js';
@@ -90,7 +90,7 @@ async function ensureSheetWindow(id, path) {
 }
 
 async function buildSheetWindow(entry) {
-  entry.win = await mountApp({
+  entry.win = await mountWindow({
     app: 'sheet',
     title: 'sheet:' + entry.id,
     label: pathLabel(entry.path),

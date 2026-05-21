@@ -2,7 +2,7 @@
 // Buddies). Renders from the live presence roster + curated rooms +
 // saved buddies. Right-click → context menu. Double-click → IM window.
 
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { isMobile } from '../../mobile.js';
 import { loadTemplate } from '../../template-loader.js';
@@ -371,7 +371,7 @@ export function showBanner(text, kind = 'info') {
 
 export async function mount() {
   if (win) return win;
-  win = await mountApp({
+  win = await mountWindow({
     app: 'buddies',
     title: 'Buddies',
     minimized: true,

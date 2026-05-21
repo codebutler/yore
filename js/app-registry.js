@@ -55,14 +55,14 @@ export const APPS = {
   // folder paths; double-click opens a Filer window.
 
   // ── Lazy app windows ────────────────────────────────────────────────
-  browser: {
-    label: 'Browser',
+  surf: {
+    label: 'Surf',
     kind: 'app',
     category: 'internet',
     icon: 'px-globe',          // launcher glyph
     fileIcon: 'px-file-text',  // page-file glyph
     opens: ['page'],
-    module: () => import('./apps/browser/index.js'),
+    module: () => import('./apps/surf/index.js'),
   },
   buddies: {
     label: 'Buddies',
@@ -71,12 +71,12 @@ export const APPS = {
     icon: 'px-users',
     module: () => import('./apps/buddies/index.js'),
   },
-  swap: {
-    label: 'Swap',
+  wire: {
+    label: 'Wire',
     kind: 'app',
     category: 'internet',
     icon: 'px-lime',
-    module: () => import('./apps/swap/index.js'),
+    module: () => import('./apps/wire/index.js'),
   },
   amp: {
     // Lazy: tray icon + windows are created on first launch. The startClosed
@@ -112,12 +112,12 @@ export const APPS = {
     opens: ['movie'],
     module: () => import('./apps/flick/index.js'),
   },
-  calculator: {
+  calc: {
     label: 'Calc',
     kind: 'app',
     category: 'tool',
     icon: 'px-calculator',
-    module: () => import('./apps/calculator/index.js'),
+    module: () => import('./apps/calc/index.js'),
   },
   notes: {
     label: 'Notes',
@@ -134,8 +134,8 @@ export const APPS = {
     }],
     module: () => import('./apps/notes/index.js'),
   },
-  write: {
-    label: 'Write',
+  doc: {
+    label: 'Doc',
     kind: 'app',
     category: 'work',
     icon: 'px-pen-square',
@@ -145,9 +145,9 @@ export const APPS = {
       label: 'Document',
       type:  'doc',
       defaultName:   'New Document',
-      defaultRecord: { type: 'doc', creator: 'write', body: '<p></p>' },
+      defaultRecord: { type: 'doc', creator: 'doc', body: '<p></p>' },
     }],
-    module: () => import('./apps/write/index.js'),
+    module: () => import('./apps/doc/index.js'),
   },
   sheet: {
     label: 'Sheet',
@@ -235,6 +235,16 @@ export const APPS = {
     category: 'tool',
     icon: 'px-list-box',
     module: () => import('./apps/monitor/index.js'),
+  },
+  glyphs: {
+    // Character Map–style browser for every icon in img/icons/ (all
+    // four vendored sets + pc/ + dotto). Click a tile to copy the
+    // identifier (emoji char for dotto, filename for others).
+    label: 'Glyphs',
+    kind: 'app',
+    category: 'tool',
+    icon: 'px-icons',
+    module: () => import('./apps/glyphs/index.js'),
   },
   'settings-screensaver': {
     label: 'Screen Saver',
@@ -574,12 +584,25 @@ export function quitApp(id) {
 // owning record has any footprint left. If not, drop the record (and
 // give the module one last quit() call). Triggered by the bus signal
 // window-actions emits after hideWindowGroup completes.
+//
+// Apps with module-level state (a cached `mountPromise`, a cached `win`
+// ref) MUST export a `quit()` that resets that state — otherwise the
+// next launch thinks it's already mounted but finds the DOM gone.
+// Apps that don't define `quit()` still get their cb-windows removed
+// here as a safety net, so the DOM doesn't leak; the module-state
+// staleness is on the app to fix.
 export function maybeQuit(id) {
   const rec = processes.get(id);
   if (!rec) return;
   if (rec.isAlive()) return;
   try { rec.module?.quit?.(); }
   catch (e) { console.error('[registry] quit threw:', id, e); }
+  // Sweep any cb-windows the module didn't remove itself. hideWindowGroup
+  // only marks them data-closed=1; without this they'd persist in the
+  // DOM until reload even though the app's "process" is gone.
+  for (const w of rec.windows) {
+    try { w.remove(); } catch {}
+  }
   processes.delete(id);
   notifyProcessesChanged();
 }
@@ -705,11 +728,41 @@ export function notifyServicesChanged() {
 // app from the Start menu.
 export const loadAppModule = loadApp;
 
-// Toggle launch: show ↔ hide for app windows; start ↔ stop for visuals
-// (with mutual exclusion across game / wallpaper / saver). Args are
-// forwarded to mod.start() / mod.show() so e.g. snake can take the
-// click coords.
-export async function launchApp(id, ...args) {
+// Focus-or-launch — show the app's window (or activate a visual) and
+// never hide/stop it as a side-effect. Used by entrypoints whose
+// semantics are "open this app", not "toggle": Start menu, Run dialog,
+// Quick Launch, file-opener (double-click), taskbar right-click "Open".
+// Tray icons use `toggleAppVisibility` instead (clicking a tray icon
+// for an open app should hide it, since the tray entry persists).
+export async function openApp(id, ...args) {
+  const entry = APPS[id];
+  if (!entry) throw new Error('Unknown app: ' + id);
+  const mod = await loadApp(id);
+  if (entry.kind === 'app') {
+    mod.show(...args);
+    return;
+  }
+  if (VISUAL_KINDS.has(entry.kind)) {
+    // Already active → no-op (Start-menu "Wallpaper > X" shouldn't
+    // turn off the wallpaper).
+    if (mod.isActive()) return;
+    for (const [otherId, otherEntry] of Object.entries(APPS)) {
+      if (!VISUAL_KINDS.has(otherEntry.kind)) continue;
+      if (otherId === id) continue;
+      if (!isLoaded(otherId)) continue;
+      unloadVisual(otherId);
+    }
+    mod.start(...args);
+  }
+}
+
+// Toggle visibility: show ↔ hide for app windows; start ↔ stop for
+// visuals (with mutual exclusion across game / wallpaper / saver).
+// Args forwarded to mod.start() / mod.show(). Use for tray icon
+// onClick — launchers (Start menu, Run dialog, file open, Quick
+// Launch) must call openApp instead so they never accidentally close
+// an already-running app.
+export async function toggleAppVisibility(id, ...args) {
   const entry = APPS[id];
   if (!entry) throw new Error('Unknown app: ' + id);
   const mod = await loadApp(id);

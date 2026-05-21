@@ -15,10 +15,11 @@ Desktop-metaphor SPA. Vanilla ES modules served as static files — no build, no
 - **Three runtime kinds**: *windowed apps* (Start menu + dock), *wallpapers* (mutually exclusive, behind windows, registered via `registerLayer` in `canvas-grid.js` at z-index 0), *screensavers* (passive, non-interactive, distinct from wallpapers).
 - **Registration is lazy** — `app-registry.js` entries are `() => import(...)` thunks; code fetches on first launch. Don't eagerly import app modules.
 - **Never put app code in `index.html`.** Apps live in `js/apps/<name>/`, with `template.html` (fetched at runtime via `loadTemplate`) and `style.css` (loaded via `importCss`) co-located. Dock/menu/taskbar UI iterates the registry — never hard-code app lists.
-- Every app is a cb-window mounted via `mountApp()` in `js/app-mount.js` and registered in `js/app-registry.js`.
+- Every app is a cb-window mounted via `mountWindow()` in `js/app-mount.js` and registered in `js/app-registry.js`.
 - App lives under `js/apps/<name>/` with its own `index.js`, `template.html`, and `style.css`. System chrome CSS (cb-window, cb-menu, cb-dialog, etc.) lives in `css/`.
 - Windows are identified by their `title` attribute (unique per app). Multi-window apps share a `group` attribute (e.g. Amp cluster: `group="amp"`).
 - **Apps are *running* or not.** Tray icons, services, and audio are owned by the running app — not by the system. When the last window of an app closes, `maybeQuit(id)` drops the record unless something is still tracked (tray icon, service). Audio/timers must stop on `quit()`, not on `hide()`.
+- **`quit()` is required for apps with module-level state.** If your app caches anything at module scope across `show`/`hide` cycles (`let mountPromise`, `let win`, loaded data), export `quit()` that resets it. Reason: `maybeQuit` removes the app's cb-windows (so closing the last window actually frees the DOM + image memory), but it can't reach into module variables — without `quit()`, the next launch finds `mountPromise` already fulfilled but the window gone, and silently no-ops. Look at `js/apps/swap/index.js` `quit()` or `js/apps/glyphs/index.js` `quit()` for the canonical pattern.
 - Standard module surface is documented at the top of `app-registry.js` — `show/hide/isVisible` (windowed) or `start/stop/isActive` (visual), plus optional `mount`, `openFile`, `quit`.
 
 ## UI primitives — never use browser-native
@@ -34,8 +35,9 @@ When a custom helper exists, use it. Browser-native chrome breaks the desktop il
 - Progress bars: native `<progress>` (styled globally in `css/base.css`) is fine.
 
 ### Custom elements (use the helper, not the tag directly)
-- Windows: `cb-window`/`cb-titlebar`/`cb-body`/`cb-statusbar`/`cb-resize` — always mount via `mountApp({...})` from `js/app-mount.js`, never construct `<cb-window>` directly.
-- Toolbars + menus: `cb-toolbar`/`cb-tool-button`/`cb-menu-button`/`cb-menu-item`/`cb-menu-separator` (`js/components/cb-toolbar.js`).
+- Windows: `cb-window`/`cb-titlebar`/`cb-body`/`cb-resize` — always mount via `mountWindow({...})` from `js/app-mount.js`, never construct `<cb-window>` directly. Each call mounts ONE window owned by `manifest.app`; multi-window apps (Amp cluster, Buddies IM windows, Filer folders) call `mountWindow` once per window. **Pass `width` + `height`** in the manifest — without explicit dimensions, the `position: absolute` cb-window gets sized to `viewport - left` and visibly shrinks when dragged near the right edge. `mountWindow` falls back to 600×420 with a console warn if you forget.
+- Status bars: **`<cb-statusbar>`** is the OS-standard footer for any app window (filer, write, paint, monitor all use it). Apps must use this — never a `<div class="<app>-statusbar">` with their own height/padding/font rules. The styling (26px min-height, 4px 10px padding, VT323/14, dim foreground, accent-tinted background, top border) lives once in `css/cb-window.css`. Add `.cb-selectable` if the content should be copyable. Override only what's truly app-specific (e.g. `font-variant-numeric: tabular-nums` for counts) — height/padding/font come from the component.
+- Toolbars + menus: `cb-toolbar`/`cb-tool-button`/`cb-menu-button`/`cb-menu-item`/`cb-menu-separator` (`js/components/cb-toolbar.js`). Plain `<button>` inside `<cb-toolbar>` auto-picks up the shared button styling (flex centering, border, hover, `[data-active]`) — don't re-declare it per app.
 - Taskbar: `cb-taskbar`/`cb-tray`/`cb-tray-icon`/`cb-task-button`/`cb-start-button`/`cb-show-desktop`/`cb-quick-launch-icon`/`cb-clock` (`js/components/cb-taskbar.js`).
 - Desktop: `cb-desktop`/`cb-desktop-icon` (`js/components/cb-desktop.js`).
 - Start menu: `cb-start-menu` (`js/components/cb-start-menu.js`; populated by `js/taskbar/start-menu.js`).
@@ -51,9 +53,20 @@ Apps must not `document.querySelector` into system-owned DOM (`cb-tray-icon`, `c
 
 ## Icons
 - Primary set: `img/icons/pixelarticons/` (retro pixel style — matches the OS aesthetic; Pixelarticons v2.1.0). `img/icons/pixelarticons/v1/` holds four upstream icons (pause/prev/next/volume-x) backported from v1.8.2 — same author, dropped from v2.
-- Secondary: `img/icons/hackernoon/`, `img/icons/noun-project/`, `img/icons/dotto/` (kept in separate folders so attribution stays clean — `noun-project/` requires per-icon attribution in `README.md`; `dotto/` is CC BY-SA 4.0 and viral, so anything that uses it must keep the attribution + license intact).
+- Secondary: `img/icons/hackernoon/`, `img/icons/noun-project/`, `img/icons/dotto/` (kept in separate folders so attribution stays clean). `dotto/` is CC BY-SA 4.0 and viral, so anything that uses it must keep the attribution + license intact.
+- **Adding a Noun Project icon** (CC BY 3.0 — attribution required wherever the icon appears):
+  1. Download the SVG from Noun Project. Keep the original filename (`noun-<slug>-<id>.svg`) handy — the `<id>` is the icon's permanent ID.
+  2. Move it to `img/icons/noun-project/<slug>.svg` (drop the `noun-` prefix and the `-<id>` suffix). The original `<text>` element inside has the embedded creator credit — strip it so the mask renders cleanly.
+  3. Add an entry to `img/icons/noun-project/attribution.json`:
+     ```json
+     "<slug>.svg": { "name": "<Display Name>", "creator": "<Creator>", "url": "https://thenounproject.com/icon/<slug>-<id>/" }
+     ```
+     The `name` + `creator` are visible in the embedded credit text on the original SVG. The `url` is `thenounproject.com/icon/<slug>-<id>/` — same `<id>` as the filename.
+  4. Register a `px-<slug>` class in `css/icons.css` (same pattern as the other entries).
+  5. The Glyphs app reads `attribution.json` and surfaces the credit in its statusbar (formatted per Noun Project's spec: `"<Name>" icon by <Creator> from Noun Project CC BY 3.0`, with "Noun Project" hyperlinked to the icon page). Missing entries show as `(attribution missing)` — the JSON is the only place the credit needs to live; do NOT also paste the line into the README.
 - `img/icons/pc/` is for sprites we draw ourselves (favicons, app sprites, gaps in upstream). **New custom icons go here, never inside a vendored set folder.**
-- **Never use emoji characters in UI** — always SVG. New tray/menu/dialog glyphs come from the icon set, not unicode.
+- **Glyphs are SVG only — never text characters or emoji.** Forbidden: `<b>B</b>` for Bold, `#` for Number, `$` for Currency, `%` for Percent, `+Row` / `−Col` labels, unicode emoji. Every toolbar button / tray icon / menu item / dialog glyph uses `<span class="px-icon px-foo"></span>` (or `paintGlyph` from JS). If the glyph you need isn't in any registered set, add it to `pc/` and register a `px-` class in `css/icons.css` — don't fall back to a character.
+- **One icon, one meaning per toolbar.** The same `px-` class must not appear twice in the same toolbar (e.g. don't use `px-delete` for both "Delete row" and "Delete col" — users can't tell the buttons apart at a glance). If two related actions need distinct buttons and no clean glyph differentiates them, draw one in `pc/`.
 - Registry entries set `icon: 'px-foo'` (px-class hint, see `app-registry.js` header comment). All px- classes are defined once in `css/icons.css`.
 
 ## VFS
@@ -62,7 +75,8 @@ Apps must not `document.querySelector` into system-owned DOM (`cb-tray-icon`, `c
 
 ## CSS conventions
 - **Use the shared theme tokens (`css/tokens.css`) for colors — never hand-roll an app palette or a per-app `@media (prefers-color-scheme: dark)` override block.** Pull from `--bg-window`, `--bg-button`, `--bg-input`, `rgb(var(--c-fg) / α)`, `rgb(var(--c-accent) / α)`. Dark mode flips automatically through the tokens; an app-local dark override is always wrong (and usually drifts into a different visual language). See `js/apps/sheet/style.css` for the canonical pattern. The only legitimate hardcoded-color exception is a print stylesheet (`@media print`) which always uses black-on-white.
-- Per-app CSS files wrap rules in `@scope (cb-window[app="<id>"])` to prevent cross-app leakage. The `app` attribute is set by `mountApp({ app: '<id>', ... })` and is stable (titles can vary — Notes uses file paths, Filer uses folder names).
+- **Default UI typeface is `'VT323', monospace`, declared on `html, body` in `css/base.css`.** App content (tab labels, status bars, list rows, etc.) inherits it — apps don't need to re-declare it. Only override when you specifically want a different look (Notes editor's serif body text, Write's contenteditable, narrative `#content` paragraphs in Cairo). If a label in an app shows up in Times New Roman / browser default, that's a missing inheritance — fix the app, don't paper over with a per-app font-family. Same principle as colors.
+- Per-app CSS files wrap rules in `@scope (cb-window[app="<id>"])` to prevent cross-app leakage. The `app` attribute is set by `mountWindow({ app: '<id>', ... })` and is stable (titles can vary — Notes uses file paths, Filer uses folder names).
 - Global-by-design rules within an otherwise-scoped file (e.g. tamagotchi's `cb-dock-icon[attention]`, paint's `.paint-share-dialog` appended to body) live outside the `@scope` block with a comment explaining why.
 - `@keyframes` must live at the top level — names are looked up globally, not within `@scope`.
 - Document-level keyboard/pointer handlers must respect window focus priority (e.g. Escape closes a context menu without also cancelling the active game).

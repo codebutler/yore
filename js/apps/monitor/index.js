@@ -19,7 +19,7 @@ import { importCss } from '../../css-import.js';
 const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import {
   listRunningProcesses,
@@ -80,16 +80,16 @@ export function quit() {
 }
 
 async function init() {
-  win = await mountApp({
+  win = await mountWindow({
     app: APP_ID,
     title: TITLE,
     minimized: true,
     minWidth: 560,
     minHeight: 360,
+    width: 720,
+    height: 480,
     body: buildBody,
   });
-  if (!win.style.width)  win.style.width  = '720px';
-  if (!win.style.height) win.style.height = '480px';
 }
 
 function buildBody() {

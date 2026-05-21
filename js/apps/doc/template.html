@@ -1,0 +1,70 @@
+<template id="tpl-doc">
+  <div class="write-body">
+    <div class="write-banner" hidden>Read only — this file lives on another machine.</div>
+    <cb-toolbar class="write-toolbar">
+      <cb-select class="write-block-style" data-tooltip="Paragraph style">
+        <option value="P">Paragraph</option>
+        <option value="H1">Heading 1</option>
+        <option value="H2">Heading 2</option>
+        <option value="H3">Heading 3</option>
+        <option value="BLOCKQUOTE">Quote</option>
+        <option value="PRE">Code</option>
+      </cb-select>
+      <cb-select class="write-font-family" data-tooltip="Font">
+        <option value="Times New Roman" style="font-family: 'Times New Roman', serif;">Times New Roman</option>
+        <option value="Arial" style="font-family: Arial, sans-serif;">Arial</option>
+        <option value="Courier New" style="font-family: 'Courier New', monospace;">Courier New</option>
+        <option value="Comic Sans MS" style="font-family: 'Comic Sans MS', cursive;">Comic Sans MS</option>
+        <option value="Impact" style="font-family: Impact, sans-serif;">Impact</option>
+        <option value="Georgia" style="font-family: Georgia, serif;">Georgia</option>
+      </cb-select>
+      <cb-select class="write-font-size" data-tooltip="Size">
+        <option value="2">8</option>
+        <option value="3" selected>12</option>
+        <option value="4">14</option>
+        <option value="5">18</option>
+        <option value="6">24</option>
+        <option value="7">36</option>
+      </cb-select>
+      <span class="write-divider"></span>
+      <button class="write-btn" data-cmd="bold" data-tooltip="Bold"><span class="px-icon px-bold-solid"></span></button>
+      <button class="write-btn" data-cmd="italic" data-tooltip="Italic"><span class="px-icon px-italics-solid"></span></button>
+      <button class="write-btn" data-cmd="underline" data-tooltip="Underline"><span class="px-icon px-underline-solid"></span></button>
+      <button class="write-btn" data-cmd="strikeThrough" data-tooltip="Strikethrough"><span class="px-icon px-strike-solid"></span></button>
+      <button class="write-btn" data-cmd="subscript" data-tooltip="Subscript"><span class="px-icon px-chevron-down"></span></button>
+      <button class="write-btn" data-cmd="superscript" data-tooltip="Superscript"><span class="px-icon px-chevron-up"></span></button>
+      <span class="write-divider"></span>
+      <input class="write-color" type="color" value="#000000" data-tooltip="Color">
+    </cb-toolbar>
+    <cb-toolbar class="write-toolbar write-toolbar-2">
+      <button class="write-btn" data-cmd="justifyLeft" data-tooltip="Align left"><span class="px-icon px-text-align-left"></span></button>
+      <button class="write-btn" data-cmd="justifyCenter" data-tooltip="Align center"><span class="px-icon px-text-align-center"></span></button>
+      <button class="write-btn" data-cmd="justifyRight" data-tooltip="Align right"><span class="px-icon px-text-align-right"></span></button>
+      <span class="write-divider"></span>
+      <button class="write-btn" data-cmd="insertUnorderedList" data-tooltip="Bulleted list"><span class="px-icon px-bulletlist"></span></button>
+      <button class="write-btn" data-cmd="insertOrderedList" data-tooltip="Numbered list"><span class="px-icon px-numbered-list"></span></button>
+      <button class="write-btn" data-cmd="outdent" data-tooltip="Decrease indent"><span class="px-icon px-outdent"></span></button>
+      <button class="write-btn" data-cmd="indent" data-tooltip="Increase indent"><span class="px-icon px-indent"></span></button>
+      <span class="write-divider"></span>
+      <button class="write-btn write-link-btn" data-tooltip="Insert / edit link"><span class="px-icon px-link"></span></button>
+      <button class="write-btn write-fancytext-btn" data-tooltip="Insert FancyText"><span class="px-icon px-sparkles"></span></button>
+      <button class="write-btn write-clipart-btn" data-tooltip="Insert Clipart"><span class="px-icon px-image"></span></button>
+      <span class="write-divider"></span>
+      <button class="write-btn" data-cmd="undo" data-tooltip="Undo"><span class="px-icon px-undo"></span></button>
+      <button class="write-btn" data-cmd="redo" data-tooltip="Redo"><span class="px-icon px-redo"></span></button>
+      <span class="write-spacer"></span>
+      <button class="write-btn write-find-btn" data-tooltip="Find &amp; replace (Ctrl/⌘+F)"><span class="px-icon px-search"></span></button>
+      <button class="write-btn write-print-btn" data-tooltip="Print (Ctrl/⌘+P)"><span class="px-icon px-printer"></span></button>
+      <button class="write-btn write-export-btn" data-tooltip="Export…"><span class="px-icon px-download"></span></button>
+    </cb-toolbar>
+    <div class="write-editor" id="write-editor" contenteditable="true" spellcheck="false"></div>
+    <cb-statusbar class="write-status cb-selectable">
+      <span class="write-count">
+        <span class="write-words">0 words</span>
+        <span class="write-chars">0 chars</span>
+        <span class="write-readtime">0 min</span>
+      </span>
+      <span class="write-path"></span>
+    </cb-statusbar>
+  </div>
+</template>

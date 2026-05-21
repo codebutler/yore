@@ -4,7 +4,7 @@
 // Snake/Arkanoid/Mines do. SCORE/LINES/LEVEL live in cb-statusbar;
 // piece previews stay on the canvas side panel.
 
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { buildToyShell, makeWindowedHost } from '../lib/toy-shell.js';
 import { createGame } from './game.js';
@@ -106,17 +106,17 @@ async function mountWindow() {
   levelEl.textContent = 'LEVEL 1';
   statusbar.append(scoreEl, linesEl, levelEl);
 
-  win = await mountApp({
+  win = await mountWindow({
     app: 'tetris-app',
     title: TITLE,
     minimized: true,
     minWidth: 320,
     minHeight: 460,
+    width: 420,
+    height: 560,
     body: wrapper,
   });
   // 10x20 playfield at ~22px cells + ~140px side panel + window chrome.
-  if (!win.style.width)  win.style.width  = '420px';
-  if (!win.style.height) win.style.height = '560px';
 
   restartBtn.addEventListener('click', () => game?.restart());
   pauseBtn.addEventListener('click', () => game?.togglePause());

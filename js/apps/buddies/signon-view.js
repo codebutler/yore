@@ -2,7 +2,7 @@
 // while we run the multi-step connect, error banner on failure with a
 // retry path.
 
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { loadTemplate } from '../../template-loader.js';
 import { loadOrCreate as loadIdentity, setScreenName } from '../../identity.js';
@@ -108,12 +108,13 @@ async function doSignOn() {
 
 export async function mount() {
   if (win) return win;
-  win = await mountApp({
+  win = await mountWindow({
     app: 'buddies',
     title: 'Sign On',
     minimized: true,
     noMaximize: true,
     noResize: true,
+    center: true,
     // × on the sign-on screen = full quit. The user isn't connected yet,
     // so there's nothing to "hide to" — the only sensible non-sign-on
     // state at this point is "Buddies is closed".

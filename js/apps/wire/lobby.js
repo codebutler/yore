@@ -1,5 +1,5 @@
-// Public lobby chat for Swap. Separate from Buddies (per design): one
-// shared text channel for everyone currently in the cb-swap room.
+// Public lobby chat for Wire. Separate from Buddies (per design): one
+// shared text channel for everyone currently in the cb-wire room.
 // In-memory scrollback only, capped at 500 lines, not persisted.
 
 const SCROLLBACK_CAP = 500;
@@ -16,7 +16,7 @@ export function subscribe(fn) {
 }
 
 function notify() {
-  for (const fn of subs) try { fn(scrollback); } catch (e) { console.warn('[swap/lobby]', e); }
+  for (const fn of subs) try { fn(scrollback); } catch (e) { console.warn('[wire/lobby]', e); }
 }
 
 export function handleIncoming(payload, peerId) {

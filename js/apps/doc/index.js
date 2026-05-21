@@ -46,14 +46,14 @@ export async function show(path) {
   let entryStat = await vfsStat(target).catch(() => null);
   if (!entryStat) {
     if (!isWritablePath(target)) {
-      console.warn('[write] cannot open missing read-only file:', target);
+      console.warn('[doc] cannot open missing read-only file:', target);
       return;
     }
     // userFS won't auto-create parents on write — ensure the folder
     // chain exists for the default scratch path (and for any nested
     // location the user gave us).
     await ensureParentFolders(target).catch(() => null);
-    const created = await vfsWrite(target, { type: 'doc', creator: 'write', body: '<p></p>' });
+    const created = await vfsWrite(target, { type: 'doc', creator: 'doc', body: '<p></p>' });
     entryStat = created;
   }
   const id = entryStat.id;
@@ -82,11 +82,11 @@ async function ensureWriteWindow(id, path) {
 
 async function buildWriteWindow(entry) {
   entry.win = await mountWindow({
-    app: 'write',
-    title: 'write:' + entry.id,
+    app: 'doc',
+    title: 'doc:' + entry.id,
     label: pathLabel(entry.path),
     minimized: true,
-    body: () => loadTemplate('js/apps/write/template.html', 'tpl-write'),
+    body: () => loadTemplate('js/apps/doc/template.html', 'tpl-doc'),
   });
   entry.editor   = entry.win.querySelector('#write-editor');
   entry.banner   = entry.win.querySelector('.write-banner');
@@ -488,7 +488,7 @@ function printEntry(entry) {
   };
   window.addEventListener('afterprint', cleanup);
   try { window.print(); }
-  catch (err) { console.error('[write] print failed:', err); cleanup(); }
+  catch (err) { console.error('[doc] print failed:', err); cleanup(); }
   // Safari does not always fire afterprint when the dialog is cancelled;
   // double-cleanup on next tick covers that case.
   setTimeout(cleanup, 0);
@@ -653,13 +653,13 @@ function flushSave(entry) {
   // editor.innerHTML reads, not assigns — safe. Find highlights are
   // presentation-only and stripped through a clone so the live panel
   // isn't disturbed mid-search.
-  writeById(entry.id, { type: 'doc', creator: 'write', body: serializeBody(entry.editor) })
+  writeById(entry.id, { type: 'doc', creator: 'doc', body: serializeBody(entry.editor) })
     .then(() => {
       entry.dirty = false;
       updateTitle(entry);
     })
     .catch((err) => {
-      console.error('[write] save failed:', err);
+      console.error('[doc] save failed:', err);
       showSaveErrorToast(entry, err);
     });
 }
@@ -725,9 +725,9 @@ function countDoc(editor) {
 }
 
 function pathLabel(path) {
-  if (!path) return 'Write';
+  if (!path) return 'Doc';
   const base = path.slice(path.lastIndexOf('/') + 1);
-  return base || 'Write';
+  return base || 'Doc';
 }
 
 // Walk from /Home down to the parent of `path`, mkdir-ing each segment.
@@ -756,7 +756,7 @@ window.addEventListener('pagehide', () => {
 });
 
 // File-opener entry point. Called by file-opener.js when a `doc` type
-// (or a file with creator='write') is double-clicked.
+// (or a file with creator='doc') is double-clicked.
 export function openFile(entry) {
   if (entry?.path) show(entry.path);
 }

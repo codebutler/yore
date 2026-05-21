@@ -1,4 +1,4 @@
-// Live roster of Swap peers in the cb-swap room. Indexed two ways:
+// Live roster of Wire peers in the cb-wire room. Indexed two ways:
 // peerId (Trystero's transient connection id) and pubkey (identity).
 // Both keys are needed: incoming actions arrive tagged with peerId,
 // but the user-facing UI references long-lived pubkeys (hot list,
@@ -58,7 +58,7 @@ export function subscribe(fn) {
 
 function notify() {
   for (const fn of subs) {
-    try { fn(); } catch (e) { console.warn('[swap/peer-state] sub failed', e); }
+    try { fn(); } catch (e) { console.warn('[wire/peer-state] sub failed', e); }
   }
 }
 

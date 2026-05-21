@@ -1,4 +1,4 @@
-// Chunked file transfer for Swap. Both directions:
+// Chunked file transfer for Wire. Both directions:
 //   - Outgoing: handleIncomingRequest reads + slices + streams xfChunk
 //     messages with per-peer upload-slot queueing.
 //   - Incoming: download() initiates a request; chunks accumulate, are
@@ -42,7 +42,7 @@ const subs = new Set();
 //   timer, samples, expectedSize }
 
 function notify() {
-  for (const fn of subs) try { fn(snapshot()); } catch (e) { console.warn('[swap/transfer] sub', e); }
+  for (const fn of subs) try { fn(snapshot()); } catch (e) { console.warn('[wire/transfer] sub', e); }
 }
 
 export function subscribe(fn) {
@@ -292,7 +292,7 @@ export function handleIncomingChunk(payload, _peerId, meta) {
 
   if (framing.done && dl.received >= dl.total) {
     finishDownload(dl).catch((e) => {
-      console.warn('[swap/transfer] finish failed', e);
+      console.warn('[wire/transfer] finish failed', e);
       dl.status = 'failed';
       notify();
     });
@@ -470,7 +470,7 @@ async function persistPartial(dl) {
       updatedAt: Date.now(),
     });
   } catch (e) {
-    console.warn('[swap/transfer] persist failed', e);
+    console.warn('[wire/transfer] persist failed', e);
   }
 }
 

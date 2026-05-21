@@ -1,10 +1,10 @@
-// Persisted Swap settings — share roots, hot list, wishlist. Tiny
+// Persisted Wire settings — share roots, hot list, wishlist. Tiny
 // localStorage wrappers; the IDB-backed partial-download state lives
 // separately in partials-db.js.
 
-const KEY_ROOTS    = 'cb:swap:shareRoots';
-const KEY_HOT      = 'cb:swap:hotlist';
-const KEY_WISHLIST = 'cb:swap:wishlist';
+const KEY_ROOTS    = 'cb:wire:shareRoots';
+const KEY_HOT      = 'cb:wire:hotlist';
+const KEY_WISHLIST = 'cb:wire:wishlist';
 
 function read(key, fallback) {
   try {

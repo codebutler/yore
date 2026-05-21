@@ -4,7 +4,7 @@
 // syntax-highlight, and reason about. Each .html file holds one or more
 // <template id="tpl-*"> blocks.
 //
-//   const node = await loadTemplate('js/apps/calculator/template.html', 'tpl-calculator');
+//   const node = await loadTemplate('js/apps/calc/template.html', 'tpl-calc');
 //   win.appendChild(node);   // node is a fresh DocumentFragment clone
 //
 // Files are fetched once and cached as parsed Documents so subsequent

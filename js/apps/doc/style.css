@@ -3,7 +3,7 @@
    --c-accent / --c-fg / --bg-* tokens (css/tokens.css) so the chrome
    matches cb-window and adopts dark mode without separate overrides. */
 
-@scope (cb-window[app="write"]) {
+@scope (cb-window[app="doc"]) {
   .write-body {
     width: 100%;
     height: 100%;

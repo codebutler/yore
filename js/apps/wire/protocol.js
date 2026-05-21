@@ -1,10 +1,10 @@
-// Wire protocol constants for Swap. Single Trystero room (`cb-swap`)
+// Wire protocol constants for the Wire app. Single Trystero room (`cb-wire`)
 // with the actions enumerated below. Names must fit Trystero's 12-byte
 // limit. Payload shapes are documented in
 // /root/.claude/plans/let-s-create-a-napster-like-modular-origami.md.
 
-export const ROOM   = 'cb-swap';
-export const APP_ID = 'cb-swap';
+export const ROOM   = 'cb-wire';
+export const APP_ID = 'cb-wire';
 
 export const PROTOCOL_VERSION = 1;
 

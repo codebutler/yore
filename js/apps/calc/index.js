@@ -210,12 +210,12 @@ function onKey(e) {
 
 export async function initCalculator() {
   const win = await mountWindow({
-    app: 'calculator',
+    app: 'calc',
     title: 'Calc',
     minimized: true,
     noResize: true,
     noMaximize: true,
-    body: () => loadTemplate('js/apps/calculator/template.html', 'tpl-calculator'),
+    body: () => loadTemplate('js/apps/calc/template.html', 'tpl-calc'),
   });
 
   const keys = win.querySelector('#calc-keys');

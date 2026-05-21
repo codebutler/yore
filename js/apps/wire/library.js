@@ -1,4 +1,4 @@
-// Local file catalog for Swap. Walks each configured share root, classifies
+// Local file catalog for Wire. Walks each configured share root, classifies
 // every file by extension into kind buckets (audio/image/video/doc/archive/
 // other), and answers searches in memory. Magic-byte sniffing and ID3-style
 // metadata extraction layer on top in the indexing pass (added in a later
@@ -57,7 +57,7 @@ const subs = new Set();
 
 function notify() {
   for (const fn of subs) {
-    try { fn(); } catch (e) { console.warn('[swap/library] sub failed', e); }
+    try { fn(); } catch (e) { console.warn('[wire/library] sub failed', e); }
   }
 }
 
@@ -187,7 +187,7 @@ async function walk(root, path, depth, into, token) {
 
   let entries;
   try { entries = await vfsList(path); }
-  catch (e) { console.warn('[swap/library] list failed for', path, e); return; }
+  catch (e) { console.warn('[wire/library] list failed for', path, e); return; }
 
   for (const e of entries) {
     if (token !== scanToken) return;
@@ -222,7 +222,7 @@ async function walk(root, path, depth, into, token) {
     progress.seen = into.size;
 
     if (into.size >= MAX_FILES) {
-      console.warn('[swap/library] reached MAX_FILES =', MAX_FILES);
+      console.warn('[wire/library] reached MAX_FILES =', MAX_FILES);
       return;
     }
     if ((into.size % SCAN_YIELD_EVERY) === 0) {
@@ -277,7 +277,7 @@ async function indexOne(row) {
     row.hash = bytesToHex(new Uint8Array(buf));
     row.indexState = 'done';
   } catch (e) {
-    console.warn('[swap/library] index failed for', row.path, e);
+    console.warn('[wire/library] index failed for', row.path, e);
     row.indexState = 'failed';
   }
   notify();

@@ -1,13 +1,13 @@
-// Minimal IDB wrapper for Swap's partial-download state. One database
-// (`swap`), one object store (`swap_partials`), keyed by `reqId`. Each
+// Minimal IDB wrapper for Wire's partial-download state. One database
+// (`wire`), one object store (`wire_partials`), keyed by `reqId`. Each
 // row stores enough state to resume an interrupted download from its
 // current byte offset: peer pubkey, source path, expected hash, file
 // size, the bytes received so far (as a Blob), and the natural file
 // name + intended save path.
 
-const DB_NAME = 'swap';
+const DB_NAME = 'wire';
 const DB_VERSION = 1;
-const STORE = 'swap_partials';
+const STORE = 'wire_partials';
 
 let dbPromise = null;
 

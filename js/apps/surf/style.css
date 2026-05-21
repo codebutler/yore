@@ -1,4 +1,4 @@
-@scope (cb-window[app="browser"]) {
+@scope (cb-window[app="surf"]) {
   .browser-body {
     /* Fill whatever size the window grants us. The cb-window's own
        dimensions (set inline post-mount for the default 720×480, or by

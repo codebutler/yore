@@ -24,11 +24,11 @@ export async function openFor(pubkey) {
   const peer = peerState.entryForPubkey(pubkey);
   if (!peer) return;
   const win = await mountWindow({
-    app: 'swap',
+    app: 'wire',
     title: 'Files of ' + (peer.screenName || 'anon'),
     minWidth: 420,
     minHeight: 300,
-    body: () => loadTemplate('js/apps/swap/template.html', 'tpl-swap-browse'),
+    body: () => loadTemplate('js/apps/wire/template.html', 'tpl-wire-browse'),
   });
   openWindows.set(pubkey, win);
   // Cleanup map entry when the window is closed.

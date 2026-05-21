@@ -1,4 +1,4 @@
-// Trystero transport for Swap. Owns the cb-swap room lifecycle, action
+// Trystero transport for Wire. Owns the cb-wire room lifecycle, action
 // wiring, presence broadcast (hello), search broadcast + result
 // correlation, RTT pings. Feature modules (library, transfer, lobby,
 // wishlist) plug in via callbacks passed to start().
@@ -153,7 +153,7 @@ export function search(query, kind, onHit) {
       fromPubkey: id?.signingPubkey,
       ts: Date.now(),
     });
-  } catch (e) { console.warn('[swap/net] search send failed', e); }
+  } catch (e) { console.warn('[wire/net] search send failed', e); }
   return reqId;
 }
 
@@ -181,14 +181,14 @@ function handleSearchQuery(payload, peerId) {
       screenName: id?.screenName || 'anon',
       files,
     }, peerId);
-  } catch (e) { console.warn('[swap/net] hit send failed', e); }
+  } catch (e) { console.warn('[wire/net] hit send failed', e); }
 }
 
 function handleHit(payload, peerId) {
   const entry = pendingSearches.get(payload?.reqId);
   if (!entry) return;       // late or cancelled
   try { entry.onHit(payload, peerId); }
-  catch (e) { console.warn('[swap/net] onHit handler threw', e); }
+  catch (e) { console.warn('[wire/net] onHit handler threw', e); }
 }
 
 // ── Browse (lsReq/lsResp) ──────────────────────────────────────────
@@ -222,7 +222,7 @@ async function handleLsReq(payload, peerId) {
   }
   try {
     send.lsResp({ v: PROTOCOL_VERSION, reqId: payload.reqId, path: payload.path, entries }, peerId);
-  } catch (e) { console.warn('[swap/net] lsResp send failed', e); }
+  } catch (e) { console.warn('[wire/net] lsResp send failed', e); }
   onLsReq(payload, peerId);
 }
 
@@ -287,5 +287,5 @@ export function sendChat(body) {
       body: String(body || '').slice(0, 1000),
       ts: Date.now(),
     });
-  } catch (e) { console.warn('[swap/net] chat send failed', e); }
+  } catch (e) { console.warn('[wire/net] chat send failed', e); }
 }

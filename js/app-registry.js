@@ -55,14 +55,14 @@ export const APPS = {
   // folder paths; double-click opens a Filer window.
 
   // ── Lazy app windows ────────────────────────────────────────────────
-  browser: {
-    label: 'Browser',
+  surf: {
+    label: 'Surf',
     kind: 'app',
     category: 'internet',
     icon: 'px-globe',          // launcher glyph
     fileIcon: 'px-file-text',  // page-file glyph
     opens: ['page'],
-    module: () => import('./apps/browser/index.js'),
+    module: () => import('./apps/surf/index.js'),
   },
   buddies: {
     label: 'Buddies',
@@ -71,12 +71,12 @@ export const APPS = {
     icon: 'px-users',
     module: () => import('./apps/buddies/index.js'),
   },
-  swap: {
-    label: 'Swap',
+  wire: {
+    label: 'Wire',
     kind: 'app',
     category: 'internet',
     icon: 'px-lime',
-    module: () => import('./apps/swap/index.js'),
+    module: () => import('./apps/wire/index.js'),
   },
   amp: {
     // Lazy: tray icon + windows are created on first launch. The startClosed
@@ -112,12 +112,12 @@ export const APPS = {
     opens: ['movie'],
     module: () => import('./apps/flick/index.js'),
   },
-  calculator: {
+  calc: {
     label: 'Calc',
     kind: 'app',
     category: 'tool',
     icon: 'px-calculator',
-    module: () => import('./apps/calculator/index.js'),
+    module: () => import('./apps/calc/index.js'),
   },
   notes: {
     label: 'Notes',
@@ -134,8 +134,8 @@ export const APPS = {
     }],
     module: () => import('./apps/notes/index.js'),
   },
-  write: {
-    label: 'Write',
+  doc: {
+    label: 'Doc',
     kind: 'app',
     category: 'work',
     icon: 'px-pen-square',
@@ -145,9 +145,9 @@ export const APPS = {
       label: 'Document',
       type:  'doc',
       defaultName:   'New Document',
-      defaultRecord: { type: 'doc', creator: 'write', body: '<p></p>' },
+      defaultRecord: { type: 'doc', creator: 'doc', body: '<p></p>' },
     }],
-    module: () => import('./apps/write/index.js'),
+    module: () => import('./apps/doc/index.js'),
   },
   sheet: {
     label: 'Sheet',

@@ -53,19 +53,19 @@ const searchState = {
   selected: new Set(), // keys
 };
 
-function swapWin() {
-  return document.querySelector('cb-window[app="swap"]');
+function wireWin() {
+  return document.querySelector('cb-window[app="wire"]');
 }
 
 function ensureTrayIcon() {
   // tray.add is idempotent — overwrites + re-renders without dupes.
   addTray({
-    id: 'swap',
-    label: 'Swap',
+    id: 'wire',
+    label: 'Wire',
     icon: 'px-lime',
-    onClick: () => toggleAppVisibility('swap'),
+    onClick: () => toggleAppVisibility('wire'),
     onContextMenu: (e) => openContextMenu(e.clientX, e.clientY, [
-      { label: 'Quit', action: () => quitApp('swap') },
+      { label: 'Quit', action: () => quitApp('wire') },
     ]),
   });
 }
@@ -73,7 +73,7 @@ function ensureTrayIcon() {
 // ── Standard surface ───────────────────────────────────────────────
 
 export function isVisible() {
-  const w = swapWin();
+  const w = wireWin();
   return !!(w && !w.dataset.closed && !w.classList.contains('minimized'));
 }
 
@@ -85,13 +85,13 @@ function ensureMounted() {
 export async function show() {
   await ensureMounted();
   ensureTrayIcon();
-  showWindowGroup(swapWin());
+  showWindowGroup(wireWin());
   if (!libraryReady) bootstrapLibrary();
   if (!netReady) bootstrap();
 }
 
 export function hide() {
-  const w = swapWin();
+  const w = wireWin();
   if (w) hideWindowGroup(w);
 }
 
@@ -107,11 +107,11 @@ export function quit() {
   library.reset();
   peerState.reset();
   libraryReady = false;
-  const w = swapWin();
+  const w = wireWin();
   if (w) w.remove();
   win = null;
   mountPromise = null;
-  removeTray('swap');
+  removeTray('wire');
 }
 
 function bootstrapLibrary() {
@@ -155,7 +155,7 @@ function bootstrap() {
         }
       });
     } catch (e) {
-      console.warn('[swap] bootstrap failed', e);
+      console.warn('[wire] bootstrap failed', e);
       bootstrapPromise = null;
     }
   })();
@@ -166,11 +166,11 @@ function bootstrap() {
 
 export async function mount() {
   win = await mountWindow({
-    app: 'swap',
-    title: 'Swap',
+    app: 'wire',
+    title: 'Wire',
     minWidth: 580,
     minHeight: 380,
-    body: () => loadTemplate('js/apps/swap/template.html', 'tpl-swap-main'),
+    body: () => loadTemplate('js/apps/wire/template.html', 'tpl-wire-main'),
   });
   if (!isMobile()) {
     win.style.width = '760px';
@@ -217,9 +217,9 @@ function initSearch(root) {
   function runSearch() {
     const q = input.value.trim();
     if (!q) return;
-    // swap://<pubkey>/<urlencoded-path> → direct download.
-    if (q.startsWith('swap://')) {
-      handleSwapUrl(q);
+    // wire://<pubkey>/<urlencoded-path> → direct download.
+    if (q.startsWith('wire://')) {
+      handleWireUrl(q);
       input.value = '';
       return;
     }
@@ -478,7 +478,7 @@ function initLibrary(root) {
     });
     if (!path) return;
     if (!path.startsWith('/Home/')) {
-      await alertDialog('Shared folders must live under /Home.', { title: 'Swap' });
+      await alertDialog('Shared folders must live under /Home.', { title: 'Wire' });
       return;
     }
     const roots = settings.getShareRoots();
@@ -540,7 +540,7 @@ function renderLibrary(root) {
     const rm = document.createElement('button'); rm.className = 'remove-root'; rm.textContent = 'Remove';
     rm.addEventListener('click', async () => {
       if (settings.getShareRoots().length <= 1) {
-        await alertDialog('You must share at least one folder.', { title: 'Swap' });
+        await alertDialog('You must share at least one folder.', { title: 'Wire' });
         return;
       }
       const ok = await confirmDialog(`Remove ${r} from your shared folders?`, { title: 'Stop sharing?' });
@@ -667,7 +667,7 @@ async function openSavedFile(savePath) {
     if (!entry) return;
     const { openEntry } = await import('../../file-opener.js');
     await openEntry(entry);
-  } catch (e) { console.warn('[swap] openSavedFile failed', e); }
+  } catch (e) { console.warn('[wire] openSavedFile failed', e); }
 }
 
 // ── Lobby tab ──────────────────────────────────────────────────────
@@ -683,27 +683,27 @@ function openPeerMenu(ev, pubkey, screenName, group) {
   if (group?.file?.path) {
     items.push({ type: 'separator' });
     items.push({
-      label: 'Copy Swap Link',
-      action: () => copySwapLink(pubkey, group.file.path),
+      label: 'Copy Wire Link',
+      action: () => copyWireLink(pubkey, group.file.path),
     });
   }
   openMenu({ x: ev.clientX, y: ev.clientY, items });
 }
 
-function copySwapLink(pubkey, path) {
-  const url = 'swap://' + pubkey + '/' + encodeURIComponent(path);
+function copyWireLink(pubkey, path) {
+  const url = 'wire://' + pubkey + '/' + encodeURIComponent(path);
   try { navigator.clipboard?.writeText(url); } catch {}
 }
 
-function handleSwapUrl(url) {
-  // swap://<pubkey>/<urlencoded-path>
-  const m = /^swap:\/\/([0-9a-fA-F]+)\/(.+)$/.exec(url);
-  if (!m) { alertDialog('Not a valid swap:// URL.', { title: 'Swap' }); return; }
+function handleWireUrl(url) {
+  // wire://<pubkey>/<urlencoded-path>
+  const m = /^wire:\/\/([0-9a-fA-F]+)\/(.+)$/.exec(url);
+  if (!m) { alertDialog('Not a valid wire:// URL.', { title: 'Wire' }); return; }
   const [, pubkey, encPath] = m;
   const path = decodeURIComponent(encPath);
   const peer = peerState.entryForPubkey(pubkey);
   if (!peer) {
-    alertDialog('That peer is not currently online.', { title: 'Swap' });
+    alertDialog('That peer is not currently online.', { title: 'Wire' });
     return;
   }
   transfer.download({
@@ -730,7 +730,7 @@ async function openImInBuddies(pubkey) {
     const buddies = await import('../buddies/index.js');
     if (typeof buddies.openIm === 'function') buddies.openIm(pubkey);
     else if (typeof buddies.show === 'function') await buddies.show();
-  } catch (e) { console.warn('[swap] could not open Buddies IM', e); }
+  } catch (e) { console.warn('[wire] could not open Buddies IM', e); }
 }
 
 function renderLobbyMembers(root) {

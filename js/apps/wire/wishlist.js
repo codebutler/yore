@@ -16,7 +16,7 @@ export function subscribe(fn) {
   subs.add(fn);
   return () => subs.delete(fn);
 }
-function notify() { for (const fn of subs) try { fn(); } catch (e) { console.warn('[swap/wishlist]', e); } }
+function notify() { for (const fn of subs) try { fn(); } catch (e) { console.warn('[wire/wishlist]', e); } }
 
 export function start() {
   if (started) return;

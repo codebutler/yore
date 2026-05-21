@@ -70,11 +70,11 @@ function waybackUrl(url) {
 
 async function makeBrowserInstance(initialUrl) {
   const win = await mountWindow({
-    app: 'browser',
-    title: 'Browser',
+    app: 'surf',
+    title: 'Surf',
     width: 720,
     height: 480,
-    body: () => loadTemplate('js/apps/browser/template.html', 'tpl-browser'),
+    body: () => loadTemplate('js/apps/surf/template.html', 'tpl-surf'),
   });
   // Default window size — driven on the cb-window itself rather than
   // hardcoded on .browser-body, so the body can scale with later resize
@@ -97,7 +97,7 @@ async function makeBrowserInstance(initialUrl) {
   let pendingLoad = false;
 
   function setLabel(label) {
-    const next = label ? 'Browser — ' + label : 'Browser';
+    const next = label ? 'Surf — ' + label : 'Surf';
     const titleEl = win.querySelector('.cb-title');
     if (titleEl?.firstChild) titleEl.firstChild.nodeValue = next;
     // Mirror to the `label` attribute so the taskbar's title observer

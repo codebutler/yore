@@ -1,4 +1,4 @@
-// Metadata extractors for Swap's library indexer. Hand-rolled binary
+// Metadata extractors for Wire's library indexer. Hand-rolled binary
 // parsers for the common container formats. Each parser is bounded —
 // it never reads past the input array and tolerates corrupt headers
 // (returns null on failure). Every entry-point is wrapped in try/catch
@@ -25,7 +25,7 @@ export async function extractMeta(row, bytes) {
         return null;
     }
   } catch (e) {
-    console.warn('[swap/meta] extract failed for', row.path, e);
+    console.warn('[wire/meta] extract failed for', row.path, e);
     return null;
   }
 }

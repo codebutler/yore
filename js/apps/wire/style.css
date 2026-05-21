@@ -1,8 +1,8 @@
-/* Swap — P2P file sharing. 1999 Napster-style chrome rendered with the
- * project's theme tokens so it flips with light/dark mode automatically.
- * No hand-rolled colors. */
+/* Wire — P2P file sharing. 1999 Napster/LimeWire-style chrome rendered
+ * with the project's theme tokens so it flips with light/dark mode
+ * automatically. No hand-rolled colors. */
 
-@scope (cb-window[app="swap"]) {
+@scope (cb-window[app="wire"]) {
   :scope {
     font-family: 'VT323', monospace;
     font-size: 16px;

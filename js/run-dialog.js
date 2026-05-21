@@ -108,9 +108,9 @@ async function dispatch(raw) {
   const value = raw.trim();
   if (!value) return false;
 
-  // 1. http(s) URL → Browser app, always navigate (don't toggle).
+  // 1. http(s) URL → Surf app, always navigate (don't toggle).
   if (/^https?:\/\//i.test(value)) {
-    const mod = await loadAppModule('browser');
+    const mod = await loadAppModule('surf');
     await mod.show({ url: value });
     return true;
   }
@@ -141,8 +141,8 @@ async function dispatch(raw) {
     }
   }
 
-  // 5. Fallback: treat as a bare URL token. Mirrors Browser's own URL bar.
-  const mod = await loadAppModule('browser');
+  // 5. Fallback: treat as a bare URL token. Mirrors Surf's own URL bar.
+  const mod = await loadAppModule('surf');
   await mod.show({ url: 'https://' + value });
   return true;
 }

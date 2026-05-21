@@ -182,7 +182,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; background: var(--bg-butto
 /* Flat retro progress bar — accent-tinted track and value. Mirrors the
    network module's div-based bar but works on real <progress> elements
    so a11y semantics stay intact. Apps can override width/height locally
-   (the swap library tagged-bar is 140×8, transfer rows are 100%×8). */
+   (the wire library tagged-bar is 140×8, transfer rows are 100%×8). */
 progress {
   appearance: none;
   -webkit-appearance: none;

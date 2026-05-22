@@ -133,6 +133,50 @@ export async function findInboxMsgIds() {
   return set;
 }
 
+// Seed a welcome message in the Inbox on first launch. Guarded by a
+// localStorage flag so deleting the message doesn't resurrect it. The
+// envelope has no real `from` pubkey — fromName "PC" carries the
+// display label, and the preview pane's "click to add to contacts"
+// affordance is suppressed because env.from is null.
+const SEED_FLAG_KEY = 'mail.seeded';
+
+export async function seedDefaultsIfNeeded(identity) {
+  try { if (localStorage.getItem(SEED_FLAG_KEY)) return; }
+  catch { return; }
+  try { localStorage.setItem(SEED_FLAG_KEY, String(Date.now())); }
+  catch {}
+  const envelope = {
+    msgId: 'pc-welcome-' + Date.now(),
+    from: null,
+    fromName: 'PC',
+    to: identity?.signingPubkey || null,
+    toName: identity?.screenName || '',
+    subject: 'Welcome to PC Mail',
+    sentAt: Date.now() - 60_000,
+    readAt: null,
+    body: [
+      'Hello, and welcome to PC.',
+      '',
+      'This is a peer-to-peer mail client — no servers, no accounts.',
+      'Your address is the long key shown in the status bar below.',
+      'Share it with friends and they can write to you directly.',
+      '',
+      'Some things to try:',
+      '  · Click the compose button to write someone a message',
+      '  · Drag the dividers between panes to resize them',
+      '  · Click a column header to sort the message list',
+      '  · Right-click your address to copy it',
+      '',
+      'Your messages live in /Home/Library/Mail/ in the file system.',
+      'You can drag them around in Filer just like any other file.',
+      '',
+      '— PC',
+    ].join('\n'),
+  };
+  try { await writeMessage('Inbox', envelope); }
+  catch (e) { console.error('[mail] seed default failed:', e); }
+}
+
 export async function findOutboxEnvelopes() {
   return listFolder('Outbox');
 }

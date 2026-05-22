@@ -12,6 +12,8 @@ import { moveToTrash, pathFor } from '../../vfs/index.js';
 import {
   listFolder,
   markRead,
+  ensureAllFolders,
+  seedDefaultsIfNeeded,
 } from './store.js';
 import {
   start as startNet,
@@ -51,7 +53,11 @@ export function create() {
   }
 
   async function show() {
-    await loadIdentity();
+    const me = await loadIdentity();
+    // Seed the welcome message in the Inbox on first launch. Idempotent
+    // — guarded by localStorage so deleting it doesn't resurrect it.
+    await ensureAllFolders();
+    await seedDefaultsIfNeeded(me);
     const w = await mountWindow({
       app: 'mail',
       singleton: true,

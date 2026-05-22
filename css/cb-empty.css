@@ -10,7 +10,6 @@ cb-empty {
   font-size: 13px;
   pointer-events: none;
 }
-cb-empty[hidden] { display: none; }
 
 /* Overlay variant — sit on top of a sibling (typically a cb-table or
    a list) and center the message inside the available space. Parent
@@ -25,3 +24,7 @@ cb-empty[data-overlay] {
   justify-content: center;
   padding: 0;
 }
+
+/* `hidden` rule sits last on purpose — equal specificity to
+   `[data-overlay]`, so source order decides the winner. */
+cb-empty[hidden] { display: none; }

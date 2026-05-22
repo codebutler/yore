@@ -179,21 +179,24 @@ export async function openFiler(path = '/') {
 async function refresh(win, path, idOverride, onIdChange) {
   path = normalizePath(path);
   // Snapshot the current selection so refreshes triggered by an
-  // in-folder change (rename, drop) don't drop the multi-select.
-  // Restored by path after rerender; entries that no longer live in
-  // this folder naturally fall out of the set.
+  // in-folder change (rename, drop) — and view-mode toggles — don't
+  // drop selection. Restored by path after rerender; entries that no
+  // longer live in this folder naturally fall out of the set.
+  // Sources: icon-mode tiles (.cb-filer-tile.selected) and list-mode
+  // cb-table (single selected path stashed on the element).
   const selectedPaths = new Set(
     [...win.querySelectorAll('.cb-filer-tile.selected')].map((el) => el.dataset.path),
   );
+  const listTable = /** @type {any} */ (win.querySelector('.cb-filer-list-wrap > cb-table'));
+  if (listTable && listTable._filerSelectedPaths) {
+    for (const p of listTable._filerSelectedPaths) selectedPaths.add(p);
+  }
   win._filerCurrentPath = path;
   if (idOverride) win._filerCurrentId = idOverride;
   const body = win.querySelector('cb-body');
   if (!body) return;
   while (body.firstChild) body.removeChild(body.firstChild);
-  body.appendChild(await renderFiler(path, buildNav(win)));
-  for (const tile of body.querySelectorAll('.cb-filer-tile')) {
-    if (selectedPaths.has(tile.dataset.path)) tile.classList.add('selected');
-  }
+  body.appendChild(await renderFiler(path, buildNav(win), { selectedPaths }));
   const newLabel = pathLabel(path);
   const title = win.querySelector('.cb-title');
   if (title) title.firstChild.nodeValue = newLabel;

@@ -9,11 +9,11 @@ cb-desktop {
   /* Receive pointerdown so the rubber-band marquee can be scoped here
      rather than at the document level (where it would fight every other
      chrome surface). Windows / taskbar / menus stack above us via
-     z-index so they still get their own clicks. cursor: crosshair
-     keeps the canvas#grid look across the empty desktop area now that
-     cb-desktop covers (and so wins cursor for) the same pixels. */
+     z-index so they still get their own clicks. Cursor stays the
+     default arrow at rest — wireMarquee toggles body.cb-marquee-active
+     during a drag-select, which swaps the cursor to crosshair globally
+     (see css/cursors.css). */
   pointer-events: auto;
-  cursor: var(--cursor-crosshair);
 }
 body.saver-active cb-desktop { display: none; }
 

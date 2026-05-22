@@ -22,7 +22,13 @@ function setViewMode(mode) {
   try { localStorage.setItem(VIEW_KEY, mode); } catch {}
 }
 
-export async function renderFiler(path, navigate) {
+/**
+ * @param {string} path
+ * @param {any} navigate
+ * @param {{ selectedPaths?: Set<string> }} [opts]
+ */
+export async function renderFiler(path, navigate, opts = {}) {
+  const selectedPaths = opts.selectedPaths || new Set();
   const root = document.createElement('div');
   root.className = 'cb-filer';
 
@@ -110,9 +116,9 @@ export async function renderFiler(path, navigate) {
   // folder + right-click handling at the outer level.
   let body;
   if (mode === 'list') {
-    body = buildListBody(path, entries, listErr, navigate);
+    body = buildListBody(path, entries, listErr, navigate, selectedPaths);
   } else {
-    body = buildIconBody(path, entries, listErr, navigate);
+    body = buildIconBody(path, entries, listErr, navigate, selectedPaths);
   }
   root.appendChild(body);
 
@@ -125,7 +131,7 @@ export async function renderFiler(path, navigate) {
   return root;
 }
 
-function buildIconBody(path, entries, listErr, navigate) {
+function buildIconBody(path, entries, listErr, navigate, selectedPaths) {
   const grid = document.createElement('div');
   grid.className = 'cb-filer-grid';
 
@@ -153,7 +159,9 @@ function buildIconBody(path, entries, listErr, navigate) {
   }
 
   for (const entry of entries) {
-    grid.appendChild(buildTile(entry, navigate, grid));
+    const tile = buildTile(entry, navigate, grid);
+    if (selectedPaths && selectedPaths.has(entry.path)) tile.classList.add('selected');
+    grid.appendChild(tile);
   }
 
   wireGridDeselect(grid, '.cb-filer-tile');
@@ -178,7 +186,7 @@ function buildIconBody(path, entries, listErr, navigate) {
   return grid;
 }
 
-function buildListBody(path, entries, listErr, navigate) {
+function buildListBody(path, entries, listErr, navigate, selectedPaths) {
   const wrap = document.createElement('div');
   wrap.className = 'cb-filer-list-wrap';
 
@@ -231,15 +239,56 @@ function buildListBody(path, entries, listErr, navigate) {
       cell: (r) => r.modifiedAt ? new Date(r.modifiedAt).toLocaleString() : '—' },
   ];
   table.data = entries;
-  table.addEventListener('row-click', async (e) => {
-    const entry = e.detail.row;
+
+  // Single-click selects, double-click activates — OS-list semantics
+  // rather than hyperlink-style "click to open". Multi-select via
+  // Meta/Ctrl (toggle) and Shift (range from anchor). Selection
+  // survives refresh + view-mode toggle via win._filerSelectedPaths
+  // (snapshot/restore in refresh()). We stash the current selection
+  // on the table element so the snapshot can read it back later.
+  const entryPaths = new Set(entries.map((e) => e.path));
+  /** @type {Set<string>} */
+  const sel = new Set();
+  if (selectedPaths) for (const p of selectedPaths) if (entryPaths.has(p)) sel.add(p);
+  let anchor = null;
+  for (const p of sel) { anchor = p; break; }
+  table._filerSelectedPaths = sel;
+  table.rowClass = (r) => (sel.has(r.path) ? 'is-selected' : null);
+  table.addEventListener('row-click', (e) => {
+    const row = e.detail.row;
+    const ev = e.detail.originalEvent;
+    // Visible order reflects current sort — read from tanstack.
+    const orderedRows = (table._table?.getRowModel?.()?.rows || []).map((r) => r.original);
+    if (ev && ev.shiftKey && anchor) {
+      const aIdx = orderedRows.findIndex((r) => r.path === anchor);
+      const bIdx = orderedRows.findIndex((r) => r.path === row.path);
+      if (aIdx >= 0 && bIdx >= 0) {
+        const [lo, hi] = aIdx < bIdx ? [aIdx, bIdx] : [bIdx, aIdx];
+        sel.clear();
+        for (let i = lo; i <= hi; i++) sel.add(orderedRows[i].path);
+      } else {
+        sel.clear(); sel.add(row.path); anchor = row.path;
+      }
+    } else if (ev && (ev.metaKey || ev.ctrlKey)) {
+      if (sel.has(row.path)) sel.delete(row.path);
+      else sel.add(row.path);
+      anchor = row.path;
+    } else {
+      sel.clear();
+      sel.add(row.path);
+      anchor = row.path;
+    }
+    table.refresh();
+  });
+  const activate = async (entry) => {
     if (entry.type === 'folder') {
       navigate(entry.path);
       return;
     }
     const { openEntry } = await import('./index.js');
     openEntry(entry);
-  });
+  };
+  table.addEventListener('row-dblclick', (e) => activate(e.detail.row));
   table.addEventListener('contextmenu', (e) => {
     const trEl = /** @type {HTMLElement} */ (e.target).closest('tbody tr');
     if (!trEl) {
@@ -255,13 +304,7 @@ function buildListBody(path, entries, listErr, navigate) {
     const entry = rows[idx]?.original;
     if (!entry) return;
     e.preventDefault();
-    openIconMenu(e.clientX, e.clientY, entry, {
-      onOpen: async (en) => {
-        if (en.type === 'folder') { navigate(en.path); return; }
-        const { openEntry } = await import('./index.js');
-        openEntry(en);
-      },
-    });
+    openIconMenu(e.clientX, e.clientY, entry, { onOpen: activate });
   });
   wrap.appendChild(table);
   return wrap;

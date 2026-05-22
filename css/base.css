@@ -179,6 +179,53 @@ button:hover  { background: rgb(var(--c-accent) / 0.1); }
 button:active { background: rgb(var(--c-accent) / 0.18); }
 button:disabled { opacity: 0.45; cursor: var(--cursor-not-allowed); background: var(--bg-button); }
 
+/* Button variants. Use these on plain <button> elements to avoid
+   per-app classes for the same look:
+     <button data-compact>          — toolbar-height button (22px tall)
+     <button data-kind="primary">   — accent-bg, white-ish text
+     <button data-kind="danger">    — red border + text, red tint
+     <button data-kind="ghost">     — transparent until hover (text-link feel)
+   Variants compose (e.g. data-compact data-kind="danger" for Internals'
+   compact Kill button). */
+button[data-compact] {
+  padding: 0 10px;
+  height: 22px;
+  line-height: 1;
+}
+button[data-kind="primary"] {
+  background: rgb(var(--c-accent) / 0.5);
+  border-color: rgb(var(--c-accent) / 0.8);
+  color: rgb(var(--c-fg));
+}
+button[data-kind="primary"]:hover  { background: rgb(var(--c-accent) / 0.6); }
+button[data-kind="primary"]:active { background: rgb(var(--c-accent) / 0.7); }
+button[data-kind="danger"] {
+  border-color: rgb(220 80 80 / 0.7);
+  background: rgb(220 80 80 / 0.12);
+  color: rgb(220 80 80 / 0.95);
+}
+button[data-kind="danger"]:hover  { background: rgb(220 80 80 / 0.25); }
+button[data-kind="danger"]:active { background: rgb(220 80 80 / 0.4); }
+button[data-kind="ghost"] {
+  background: transparent;
+  border-color: transparent;
+}
+button[data-kind="ghost"]:hover  { background: rgb(var(--c-accent) / 0.1); border-color: rgb(var(--c-accent) / 0.3); }
+
+/* Action button row (Save / Cancel / Delete trios). End-aligned by
+   default; flip via `data-align="start"` or `"between"`. Apps add
+   their own class for padding / background / mobile tweaks. */
+.cb-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: flex-end;
+  flex: 0 0 auto;
+}
+.cb-actions[data-align="start"]   { justify-content: flex-start; }
+.cb-actions[data-align="between"] { justify-content: space-between; }
+.cb-actions[data-align="center"]  { justify-content: center; }
+
 /* Flat retro progress bar — accent-tinted track and value. Mirrors the
    network module's div-based bar but works on real <progress> elements
    so a11y semantics stay intact. Apps can override width/height locally

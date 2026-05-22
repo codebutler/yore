@@ -39,7 +39,11 @@
 // Setting `.columns` or `.data` triggers a re-render.
 //
 // Events:
-//   row-click   — detail: { row, index } — fires on tbody row click
+//   row-click    — detail: { row, index, originalEvent } — fires on tbody
+//                  row click. `originalEvent` lets consumers check modifier
+//                  keys (Shift/Meta/Ctrl) for range / toggle selection.
+//   row-dblclick — detail: { row, index, originalEvent } — fires on tbody
+//                  row double-click
 
 import {
   createTable,
@@ -345,9 +349,15 @@ class CbTable extends HTMLElement {
         const cls = this._rowClass(row.original, i);
         if (cls) for (const c of String(cls).split(/\s+/)) if (c) tr.classList.add(c);
       }
-      tr.addEventListener('click', () => {
+      tr.addEventListener('click', (ev) => {
         this.dispatchEvent(new CustomEvent('row-click', {
-          detail: { row: row.original, index: i },
+          detail: { row: row.original, index: i, originalEvent: ev },
+          bubbles: true,
+        }));
+      });
+      tr.addEventListener('dblclick', (ev) => {
+        this.dispatchEvent(new CustomEvent('row-dblclick', {
+          detail: { row: row.original, index: i, originalEvent: ev },
           bubbles: true,
         }));
       });

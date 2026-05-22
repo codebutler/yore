@@ -215,6 +215,7 @@ export function wireMarquee({ trigger, getTiles, shouldStart, containment, scrol
         marquee = document.createElement('div');
         marquee.className = 'cb-marquee';
         (appendTo || document.body).appendChild(marquee);
+        document.body.classList.add('cb-marquee-active');
         if (scrollContainer) scrollRaf = requestAnimationFrame(autoScroll);
       }
       paint();
@@ -225,6 +226,15 @@ export function wireMarquee({ trigger, getTiles, shouldStart, containment, scrol
       window.removeEventListener('pointercancel', onUp);
       if (scrollRaf) { cancelAnimationFrame(scrollRaf); scrollRaf = null; }
       if (marquee) { marquee.remove(); marquee = null; }
+      if (dragging) {
+        document.body.classList.remove('cb-marquee-active');
+        // Browsers fire a synthetic `click` after pointerup, which
+        // wireGridDeselect interprets as "click on empty area → clear
+        // selection" and wipes the marquee result. Swallow that one click.
+        window.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+        }, { capture: true, once: true });
+      }
       dragging = false;
     }
     window.addEventListener('pointermove', onMove);

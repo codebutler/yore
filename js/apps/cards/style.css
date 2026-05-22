@@ -178,8 +178,9 @@
   .cards-text:disabled { color: rgb(var(--c-fg) / 0.4); }
 
   .cards-actions {
-    display: flex;
-    gap: 6px;
+    /* Layout chrome from .cb-actions in base.css; this only overrides
+       justify so the buttons start-align (instead of end-align). */
+    justify-content: flex-start;
     margin-top: 8px;
     flex-wrap: wrap;
   }

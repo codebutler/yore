@@ -430,8 +430,8 @@ export function create() {
     body.appendChild(scroll);
 
     function makePanel(title) {
-      const panel = el('div', 'mon-perf-panel');
-      panel.appendChild(el('div', 'mon-perf-title', title));
+      const panel = el('div', 'cb-panel mon-perf-panel');
+      panel.appendChild(el('div', 'cb-panel-title', title));
       const row = el('div', 'mon-perf-row');
       const vmeter = document.createElement('canvas');
       vmeter.className = 'mon-perf-vmeter';
@@ -1344,8 +1344,8 @@ export function create() {
     // Storage usage header — navigator.storage.estimate() reports the
     // origin's quota and bytes-in-use across IndexedDB + caches. The VFS
     // sits in IndexedDB, so this is effectively the VFS footprint.
-    const storWrap = el('div', 'mon-vfs-storage');
-    storWrap.appendChild(el('div', 'mon-perf-title', 'Storage usage'));
+    const storWrap = el('div', 'cb-panel mon-vfs-storage');
+    storWrap.appendChild(el('div', 'cb-panel-title', 'Storage usage'));
     const storBar = el('div', 'mon-vfs-bar');
     const storFill = el('div', 'mon-vfs-bar-fill');
     storBar.appendChild(storFill);
@@ -1627,7 +1627,7 @@ export function create() {
         ta.value = raw;
         ta.spellcheck = false;
         detailPane.appendChild(ta);
-        const actions = el('div', 'mon-reg-actions');
+        const actions = el('div', 'cb-actions mon-reg-actions');
         const save = el('button', 'mon-btn', 'Save');
         save.type = 'button';
         save.addEventListener('click', () => {
@@ -1654,7 +1654,7 @@ export function create() {
         pre.textContent = parsed !== undefined ? JSON.stringify(parsed, null, 2) : raw;
       }
       detailPane.appendChild(pre);
-      const actions = el('div', 'mon-reg-actions');
+      const actions = el('div', 'cb-actions mon-reg-actions');
       const edit = el('button', 'mon-btn', 'Edit');
       edit.type = 'button';
       edit.addEventListener('click', () => { state.editing = true; renderDetail(); });

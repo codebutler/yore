@@ -1086,11 +1086,7 @@ html.mobile .cb-talk-room-input .cb-talk-room-send {
   text-transform: uppercase;
   color: rgb(var(--c-fg) / 0.55);
 }
-.cb-talk-join-actions, .cb-talk-invite-actions, .cb-talk-prefs-actions {
-  display: flex;
-  gap: 6px;
-  justify-content: flex-end;
-}
+/* Visual chrome from .cb-actions in base.css. */
 .cb-talk-invite-body {
   font-family: 'Cairo', sans-serif;
   font-size: 13px;
@@ -1148,9 +1144,7 @@ html.mobile .cb-talk-room-input .cb-talk-room-send {
   font-weight: 400;
 }
 .cb-talk-away-actions {
-  display: flex;
-  gap: 6px;
-  justify-content: flex-end;
+  /* Visual chrome from .cb-actions in base.css. */
   padding-top: 4px;
   border-top: 1px solid rgb(var(--c-accent) / 0.2);
 }

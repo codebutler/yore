@@ -226,6 +226,30 @@ button[data-kind="ghost"]:hover  { background: rgb(var(--c-accent) / 0.1); borde
 .cb-actions[data-align="between"] { justify-content: space-between; }
 .cb-actions[data-align="center"]  { justify-content: center; }
 
+/* Titled bordered panel — uppercase dim title + content below. Used
+   for stat cards, sidebar sections, monitor panels. Compose with
+   `data-flush` to drop the border + bg (just the title-on-content
+   look, no chrome). */
+.cb-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: 1px solid rgb(var(--c-accent) / 0.3);
+  background: rgb(var(--c-accent) / 0.04);
+  padding: 8px 10px;
+}
+.cb-panel[data-flush] {
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+.cb-panel-title {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: rgb(var(--c-fg) / 0.6);
+}
+
 /* Flat retro progress bar — accent-tinted track and value. Mirrors the
    network module's div-based bar but works on real <progress> elements
    so a11y semantics stay intact. Apps can override width/height locally

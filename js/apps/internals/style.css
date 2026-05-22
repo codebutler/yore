@@ -170,20 +170,7 @@
     flex-direction: column;
     gap: 10px;
   }
-  .mon-perf-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    border: 1px solid rgb(var(--c-accent) / 0.3);
-    background: rgb(var(--c-accent) / 0.04);
-    padding: 8px 10px;
-  }
-  .mon-perf-title {
-    font-size: 12px;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: rgb(var(--c-fg) / 0.6);
-  }
+  /* Panel chrome + title from .cb-panel / .cb-panel-title in base.css. */
   .mon-perf-row {
     display: grid;
     grid-template-columns: 72px 1fr;
@@ -643,11 +630,7 @@
     min-height: 120px;
     flex: 1 1 auto;
   }
-  .mon-reg-actions {
-    display: flex;
-    gap: 6px;
-    flex: 0 0 auto;
-  }
+  /* Visual chrome from .cb-actions in base.css. */
   .mon-reg-branch-list {
     font-family: 'VT323', monospace;
     font-size: 13px;
@@ -724,13 +707,14 @@
     font-weight: 600;
   }
 
+  /* Layout chrome from .cb-panel in base.css. This override flushes the
+     border + reuses padding to align with the VFS-tab gutter, and adds
+     a bottom divider so the panel reads as the tab's header strip. */
   .mon-vfs-storage {
     flex: 0 0 auto;
-    display: flex;
-    flex-direction: column;
     gap: 4px;
+    border: 0;
     border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
-    background: rgb(var(--c-accent) / 0.04);
     padding: 8px 12px;
   }
   .mon-vfs-bar {

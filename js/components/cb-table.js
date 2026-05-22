@@ -317,9 +317,24 @@ class CbTable extends HTMLElement {
         if (header.column.getCanResize()) {
           const handle = document.createElement('div');
           handle.className = 'cb-table-resize-handle';
+          // The th itself is draggable=true (for column reorder). The
+          // resize handle has to opt out — otherwise HTML5 drag-and-drop
+          // sees a child mousedown on a draggable ancestor and starts
+          // the column-drag instead of letting the resize handler run.
+          handle.setAttribute('draggable', 'false');
           if (header.column.getIsResizing()) handle.classList.add('is-resizing');
-          handle.addEventListener('mousedown',  header.getResizeHandler());
-          handle.addEventListener('touchstart', header.getResizeHandler());
+          const resizeHandler = header.getResizeHandler();
+          handle.addEventListener('mousedown', (e) => {
+            // Belt-and-suspenders: stop the event from reaching the
+            // th's dragstart pipeline even on browsers that ignore
+            // draggable=false on the child.
+            e.stopPropagation();
+            resizeHandler(e);
+          });
+          handle.addEventListener('touchstart', (e) => {
+            e.stopPropagation();
+            resizeHandler(e);
+          });
           th.appendChild(handle);
         }
 
@@ -328,7 +343,18 @@ class CbTable extends HTMLElement {
         // target depending on which half of the cell the drop landed in.
         th.setAttribute('draggable', 'true');
         th.dataset.colId = header.column.id;
-        th.addEventListener('dragstart', (e) => this._onColDragStart(e, header.column.id));
+        th.addEventListener('dragstart', (e) => {
+          // The resize handle sits inside the th. Even with
+          // draggable="false" on the handle, dragstart can still fire
+          // from a child mousemove. Abort the drag when the event
+          // originated from the handle so resize wins.
+          const target = /** @type {HTMLElement} */ (e.target);
+          if (target && target.classList?.contains('cb-table-resize-handle')) {
+            e.preventDefault();
+            return;
+          }
+          this._onColDragStart(e, header.column.id);
+        });
         th.addEventListener('dragover',  (e) => this._onColDragOver(e, th));
         th.addEventListener('dragleave', () => this._clearDragClasses(th));
         th.addEventListener('drop',      (e) => this._onColDrop(e, header.column.id, th));

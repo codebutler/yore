@@ -32,7 +32,7 @@ cb-table thead th {
   z-index: 1;
   text-align: left;
   font-weight: 600;
-  padding: 6px 10px;
+  padding: 2px 10px;
   /* Sticky thead sits ON TOP of scrolled body rows — background MUST be
      opaque so the rows beneath don't show through. Solid bg-window base
      + accent-tint overlay = tinted-but-opaque. */

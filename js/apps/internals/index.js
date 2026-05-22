@@ -21,6 +21,7 @@ document.adoptedStyleSheets.push(styles);
 
 import { mountWindow, getSingletonWindow } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
+import { alertDialog, confirmDialog, promptDialog } from '../../dialog.js';
 import {
   APPS,
   listRunningProcesses,
@@ -1411,9 +1412,8 @@ export function create() {
       selectionKind: null,
       selectionKey: null,
       selectionPath: null,
-      expanded: new Set(),
       editing: false,
-      tree: null,
+      tree: null,   // Map-tree built from localStorage keys
     };
 
     const body = el('div', 'mon-reg-body');
@@ -1431,13 +1431,20 @@ export function create() {
     const delBtn = toolbar.querySelector('[data-action="delete"]');
 
     const panes = el('div', 'mon-reg-panes');
-    const treePane = el('div', 'mon-reg-tree');
-    panes.appendChild(treePane);
+    const treeEl = /** @type {any} */ (document.createElement('cb-tree'));
+    treeEl.classList.add('mon-reg-tree');
+    panes.appendChild(treeEl);
     const detailPane = el('div', 'mon-reg-detail');
     panes.appendChild(detailPane);
     body.appendChild(panes);
 
     host.appendChild(body);
+
+    treeEl.addEventListener('tree-select', (e) => {
+      const { id, kind } = /** @type {any} */ (e).detail;
+      if (kind === 'branch') selectBranch(id);
+      else selectLeaf(id);
+    });
 
     function readKeys() {
       const keys = [];
@@ -1491,58 +1498,39 @@ export function create() {
     }
 
     function renderTree() {
-      while (treePane.firstChild) treePane.removeChild(treePane.firstChild);
       const keys = readKeys();
       state.tree = buildTree(keys.map(k => ({ fullKey: k, remainder: k })));
       countEl.textContent = `${keys.length} key${keys.length === 1 ? '' : 's'}`;
-      renderNode(treePane, state.tree, '', 0);
+      treeEl.nodes = toCbTreeNodes(state.tree, '');
+      treeEl.value = state.selectionKind === 'leaf'   ? state.selectionKey
+                   : state.selectionKind === 'branch' ? state.selectionPath
+                   : null;
       delBtn.disabled = state.selectionKind !== 'leaf';
     }
 
-    function renderNode(container, node, pathId, depth) {
+    // Convert the localStorage Map-tree into cb-tree's flat array of
+    // nodes. Branches use the |-joined path as their id (the same
+    // shape Internals already stores in selectionPath); leaves use the
+    // raw localStorage key.
+    function toCbTreeNodes(node, pathId) {
+      const out = [];
       for (const [name, child] of node.branches) {
         const childPath = pathId ? `${pathId}|${name}` : name;
-        const row = el('div', 'mon-reg-row is-branch');
-        row.style.paddingLeft = `${4 + depth * 12}px`;
-        const isOpen = state.expanded.has(childPath);
-        const twist = el('span', 'mon-reg-twist px-icon ' + (isOpen ? 'px-chevron-down' : 'px-chevron-right'));
-        row.appendChild(twist);
-        row.appendChild(el('span', 'mon-reg-label', name));
-        row.appendChild(el('span', 'mon-reg-branch-count', `(${leafCount(child)})`));
-        if (state.selectionKind === 'branch' && state.selectionPath === childPath) {
-          row.classList.add('is-selected');
-        }
-        row.addEventListener('click', (e) => {
-          e.stopPropagation();
-          if (e.target === twist) {
-            toggleExpanded(childPath);
-          } else {
-            selectBranch(childPath);
-            if (!state.expanded.has(childPath)) toggleExpanded(childPath);
-          }
+        out.push({
+          id: childPath,
+          label: name,
+          count: leafCount(child),
+          children: toCbTreeNodes(child, childPath),
         });
-        container.appendChild(row);
-        if (isOpen) {
-          const kids = el('div', 'mon-reg-children');
-          container.appendChild(kids);
-          renderNode(kids, child, childPath, depth + 1);
-        }
       }
       for (const leafKey of node.leaves) {
-        const row = el('div', 'mon-reg-row is-leaf');
-        row.style.paddingLeft = `${4 + depth * 12 + 14}px`;
-        const label = el('span', 'mon-reg-label', displayLeafLabel(leafKey, pathId));
-        label.title = leafKey;
-        row.appendChild(label);
-        if (state.selectionKind === 'leaf' && state.selectionKey === leafKey) {
-          row.classList.add('is-selected');
-        }
-        row.addEventListener('click', (e) => {
-          e.stopPropagation();
-          selectLeaf(leafKey);
+        out.push({
+          id: leafKey,
+          label: displayLeafLabel(leafKey, pathId),
+          title: leafKey,
         });
-        container.appendChild(row);
       }
+      return out;
     }
 
     function displayLeafLabel(fullKey, branchPathId) {
@@ -1558,11 +1546,6 @@ export function create() {
       return s || fullKey;
     }
 
-    function toggleExpanded(path) {
-      if (state.expanded.has(path)) state.expanded.delete(path);
-      else state.expanded.add(path);
-      renderTree();
-    }
     function selectLeaf(key) {
       state.selectionKind = 'leaf';
       state.selectionKey = key;
@@ -1630,9 +1613,9 @@ export function create() {
         const actions = el('div', 'cb-actions mon-reg-actions');
         const save = el('button', 'mon-btn', 'Save');
         save.type = 'button';
-        save.addEventListener('click', () => {
+        save.addEventListener('click', async () => {
           try { localStorage.setItem(key, ta.value); }
-          catch (err) { window.alert(`Failed to save: ${err.message}`); return; }
+          catch (err) { await alertDialog(`Failed to save: ${err.message}`, { title: 'Error' }); return; }
           state.editing = false;
           refresh();
         });
@@ -1673,15 +1656,15 @@ export function create() {
       renderDetail();
     }
 
-    function onNewKey() {
-      const k = window.prompt('New key (full path):');
-      if (k == null) return;
-      const trimmed = k.trim();
+    async function onNewKey() {
+      const trimmed = await promptDialog('New key (full path):', {
+        title: 'New key', okLabel: 'Create',
+      });
       if (!trimmed) return;
       if (localStorage.getItem(trimmed) != null &&
-          !window.confirm(`Key "${trimmed}" already exists. Overwrite with empty value?`)) return;
+          !(await confirmDialog(`Key "${trimmed}" already exists. Overwrite with empty value?`))) return;
       try { localStorage.setItem(trimmed, ''); }
-      catch (err) { window.alert(`Failed to create key: ${err.message}`); return; }
+      catch (err) { await alertDialog(`Failed to create key: ${err.message}`, { title: 'Error' }); return; }
       expandAncestorsFor(trimmed);
       selectLeaf(trimmed);
       refresh();
@@ -1695,16 +1678,18 @@ export function create() {
         const idx = remainder.indexOf(sep);
         const head = remainder.slice(0, idx);
         pathId = pathId ? `${pathId}|${head}` : head;
-        state.expanded.add(pathId);
+        treeEl.expand(pathId);
         remainder = remainder.slice(idx + 1);
       }
     }
-    function onDelete() {
+    async function onDelete() {
       if (state.selectionKind !== 'leaf') return;
       const key = state.selectionKey;
-      if (!window.confirm(`Delete key "${key}"?\n\nThis cannot be undone.`)) return;
+      if (!(await confirmDialog(`Delete key "${key}"? This cannot be undone.`, {
+        title: 'Delete key', okLabel: 'Delete',
+      }))) return;
       try { localStorage.removeItem(key); }
-      catch (err) { window.alert(`Failed to delete: ${err.message}`); return; }
+      catch (err) { await alertDialog(`Failed to delete: ${err.message}`, { title: 'Error' }); return; }
       state.selectionKind = null;
       state.selectionKey = null;
       state.editing = false;

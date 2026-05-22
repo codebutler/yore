@@ -4,6 +4,7 @@
 
 import { mountWindow } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE, requestAttention } from '../../window-actions.js';
+import { alertDialog, promptDialog } from '../../dialog.js';
 import { isMobile } from '../../mobile.js';
 import { on as busOn } from '../../bus.js';
 import { loadTemplate } from '../../template-loader.js';
@@ -208,11 +209,13 @@ function attachHandlers(state) {
   state.elements.topicBtn.addEventListener('click', async () => {
     const id = currentIdentity();
     if (!isOwnerOrOpOf(state.slug, id.signingPubkey)) {
-      alert('Only the room owner or an op can set the topic.');
+      await alertDialog('Only the room owner or an op can set the topic.');
       return;
     }
     const current = roomTopic(state.slug) || '';
-    const next = prompt('Set room topic:', current);
+    const next = await promptDialog('Set room topic:', {
+      title: 'Topic', defaultValue: current, trim: false,
+    });
     if (next !== null) await setTopic(state.slug, next);
   });
   // Mobile-only Members drawer toggle. The button is hidden on desktop
@@ -416,7 +419,7 @@ export async function openFor(slug, password = null) {
     } else if (event === 'history-loaded') {
       loadHistory(state);
     } else if (event === 'kicked-self') {
-      alert("You've been kicked from " + state.slug + '.');
+      alertDialog("You've been kicked from " + state.slug + '.');
       closeFor(state.slug);
     }
   });

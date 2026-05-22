@@ -136,3 +136,46 @@ export function confirmDialog(message, opts = {}) {
 export function customDialog({ title, body, okLabel, cancelLabel } = {}) {
   return openDialog({ title, body, okLabel, cancelLabel, mode: 'custom' });
 }
+
+// promptDialog — single-line text input. Drop-in replacement for
+// window.prompt. Resolves to the entered string (trimmed by default)
+// on OK, or null on Cancel/Escape/backdrop — matching prompt()'s
+// contract.
+//
+//   const name = await promptDialog('New name:', { defaultValue: current });
+//   if (name == null) return; // cancelled
+//
+/**
+ * @param {string} message
+ * @param {{ title?: string, defaultValue?: string, placeholder?: string,
+ *           okLabel?: string, cancelLabel?: string, trim?: boolean }} [opts]
+ * @returns {Promise<string | null>}
+ */
+export async function promptDialog(message, opts = {}) {
+  const body = document.createElement('div');
+  body.className = 'cb-prompt-body';
+  if (message) {
+    const label = document.createElement('div');
+    label.className = 'cb-prompt-label';
+    label.textContent = message;
+    body.appendChild(label);
+  }
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.className = 'cb-input-flat';
+  if (opts.placeholder) input.placeholder = opts.placeholder;
+  if (opts.defaultValue != null) input.value = String(opts.defaultValue);
+  input.style.width = '100%';
+  input.style.boxSizing = 'border-box';
+  body.appendChild(input);
+  // Enter inside the input should accept the dialog. The dialog's own
+  // Enter handler does this, but only if the input doesn't intercept it.
+  setTimeout(() => { input.focus(); input.select(); }, 0);
+  const ok = await customDialog({
+    title: opts.title, body,
+    okLabel: opts.okLabel, cancelLabel: opts.cancelLabel,
+  });
+  if (!ok) return null;
+  const value = opts.trim === false ? input.value : input.value.trim();
+  return value;
+}

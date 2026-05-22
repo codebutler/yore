@@ -31,7 +31,7 @@ Desktop-metaphor SPA. Vanilla ES modules served as static files — no build, no
 When a custom helper exists, use it. Browser-native chrome breaks the desktop illusion.
 
 ### Helpers (use these instead of browser primitives)
-- Dialogs: `alertDialog`/`confirmDialog`/`customDialog` from `js/dialog.js`. Never `window.alert/confirm/prompt`.
+- Dialogs: `alertDialog`/`confirmDialog`/`promptDialog`/`customDialog` from `js/dialog.js`. Never `window.alert/confirm/prompt`. For text input, prefer `promptDialog(message, { title, defaultValue, okLabel, cancelLabel, trim })` — resolves to the entered string on OK, `null` on cancel (same contract as `window.prompt`). Use `customDialog({ title, body, ... })` only when you need richer markup than a single text input.
 - Tooltips: `installTooltipManager()` (`data-tooltip` attr) from `js/tooltip.js`. Never native `title=""`.
 - Menus: `openMenu({x,y,items})` from `js/menu.js` (`openContextMenu(x,y,items)` is a shim). Never the browser context menu default.
 - File pickers: `pickPath()` from `js/file-picker.js`. Run dialog: `js/run-dialog.js`.

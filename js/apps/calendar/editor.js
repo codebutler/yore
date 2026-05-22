@@ -11,6 +11,7 @@ import { mountWindow } from '../../app-mount.js';
 import { isMobile } from '../../mobile.js';
 import { loadTemplate } from '../../template-loader.js';
 import { showWindowGroup, closeWindow } from '../../window-actions.js';
+import { confirmDialog } from '../../dialog.js';
 import { openContextMenu } from '../../context-menu.js';
 import {
   parseDateInput, parseTimeInput, toDateInput, toTimeInput,
@@ -187,11 +188,14 @@ async function handleDelete(parent, isRecurring, instanceOriginalStart, win) {
   try {
     if (isRecurring && instanceOriginalStart != null) {
       // Recurring instance — ask which scope to delete.
-      const choice = window.confirm(
-        'Delete only this occurrence?\n\nOK  — delete only this occurrence\nCancel — keep this and decide about the series next'
+      const choice = await confirmDialog(
+        'Delete only this occurrence? OK deletes this one; Cancel will then ask about the entire series.',
+        { title: 'Delete event', okLabel: 'Only this', cancelLabel: 'Cancel' },
       );
       if (!choice) {
-        const all = window.confirm('Delete the ENTIRE series instead?');
+        const all = await confirmDialog('Delete the ENTIRE series instead?', {
+          title: 'Delete series', okLabel: 'Delete series', cancelLabel: 'Cancel',
+        });
         if (!all) return;
         await deleteEvent(parent.id);
       } else {

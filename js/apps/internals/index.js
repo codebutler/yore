@@ -85,50 +85,35 @@ function makeActionBtn(label, cls, onClick) {
   return b;
 }
 
-function buildProcRow(app) {
-  const tr = el('tr');
-  tr.dataset.id = app.id;
-  if (app.isVisual) tr.dataset.kind = 'visual';
-
-  const labelTd = el('td', 'mon-cell-app');
-  if (app.icon) labelTd.appendChild(el('span', 'mon-icon px-icon ' + app.icon));
-  labelTd.appendChild(document.createTextNode(app.label));
-  if (app.isVisual) labelTd.appendChild(el('span', 'mon-kind-tag', app.kind));
-  tr.appendChild(labelTd);
-
-  tr.appendChild(el('td', 'mon-cell-num', app.isVisual ? '—' : String(app.windowCount)));
-  tr.appendChild(el('td', 'mon-cell-num', app.isVisual ? '—' : (app.hasTray ? 'yes' : '—')));
-
-  const actTd = el('td', 'mon-cell-action');
-  actTd.appendChild(makeActionBtn('Quit', 'mon-btn-quit', () => quitApp(app.id)));
-  actTd.appendChild(makeActionBtn('Kill', 'mon-btn-kill', () => killApp(app.id)));
-  tr.appendChild(actTd);
-
-  return tr;
-}
-
-function buildServiceRow(svc) {
-  const tr = el('tr');
-  tr.dataset.id = 'service:' + svc.id;
-  tr.dataset.kind = 'service';
-
-  const labelTd = el('td', 'mon-cell-app');
-  labelTd.appendChild(document.createTextNode(svc.label));
-  labelTd.appendChild(el('span', 'mon-kind-tag', 'service'));
-  tr.appendChild(labelTd);
-
-  tr.appendChild(el('td', 'mon-cell-num', '—'));
-  tr.appendChild(el('td', 'mon-cell-num', '—'));
-
-  const actTd = el('td', 'mon-cell-action');
-  if (typeof svc.quit === 'function') {
-    actTd.appendChild(makeActionBtn('Stop', 'mon-btn-quit', () => {
-      try { svc.quit(); }
-      catch (e) { console.error('[internals] service quit threw:', svc.id, e); }
-    }));
+// Cell builders for the Processes cb-table. The table receives a flat
+// list of row objects (apps + services with a discriminator) and these
+// build the label / actions DOM per row.
+function buildProcLabelCell(row) {
+  const wrap = document.createElement('span');
+  if (row._kind === 'service') {
+    wrap.appendChild(document.createTextNode(row.label));
+    wrap.appendChild(el('span', 'mon-kind-tag', 'service'));
+    return wrap;
   }
-  tr.appendChild(actTd);
-  return tr;
+  if (row.icon) wrap.appendChild(el('span', 'mon-icon px-icon ' + row.icon));
+  wrap.appendChild(document.createTextNode(row.label));
+  if (row.isVisual) wrap.appendChild(el('span', 'mon-kind-tag', row.kind));
+  return wrap;
+}
+function buildProcActionsCell(row) {
+  const wrap = document.createElement('span');
+  if (row._kind === 'service') {
+    if (typeof row._serviceQuit === 'function') {
+      wrap.appendChild(makeActionBtn('Stop', 'mon-btn-quit', () => {
+        try { row._serviceQuit(); }
+        catch (e) { console.error('[internals] service quit threw:', row.id, e); }
+      }));
+    }
+    return wrap;
+  }
+  wrap.appendChild(makeActionBtn('Quit', 'mon-btn-quit', () => quitApp(row.id)));
+  wrap.appendChild(makeActionBtn('Kill', 'mon-btn-kill', () => killApp(row.id)));
+  return wrap;
 }
 
 function buildLogRow(evt, onSelect) {
@@ -335,22 +320,50 @@ export function create() {
   function mountProcessesTab(host) {
     const body = el('div', 'mon-proc-body cb-selectable');
 
-    const scroll = el('div', 'mon-scroll');
-    const table = el('table', 'mon-table');
-    const thead = el('thead');
-    const headRow = el('tr');
-    headRow.appendChild(el('th', 'mon-col-app', 'App'));
-    headRow.appendChild(el('th', 'mon-col-num', 'Windows'));
-    headRow.appendChild(el('th', 'mon-col-num', 'Tray'));
-    headRow.appendChild(el('th', 'mon-col-action', 'Actions'));
-    thead.appendChild(headRow);
-    table.appendChild(thead);
-    const rowsEl = el('tbody', 'mon-rows');
-    table.appendChild(rowsEl);
-    scroll.appendChild(table);
+    const table = /** @type {any} */ (document.createElement('cb-table'));
+    table.setAttribute('persist', 'internals.processes');
+    table.columns = [
+      {
+        id: 'label',
+        header: 'App',
+        accessor: (r) => r.label,
+        cell: buildProcLabelCell,
+        sortable: true,
+        width: 280,
+        minWidth: 120,
+      },
+      {
+        id: 'windows',
+        header: 'Windows',
+        accessor: (r) => (r.isVisual || r._kind === 'service') ? -1 : r.windowCount,
+        cell: (r) => (r.isVisual || r._kind === 'service') ? '—' : String(r.windowCount),
+        align: 'right',
+        sortable: true,
+        width: 100,
+      },
+      {
+        id: 'tray',
+        header: 'Tray',
+        accessor: (r) => (r.isVisual || r._kind === 'service') ? -1 : (r.hasTray ? 1 : 0),
+        cell: (r) => (r.isVisual || r._kind === 'service') ? '—' : (r.hasTray ? 'yes' : '—'),
+        align: 'right',
+        sortable: true,
+        width: 80,
+      },
+      {
+        id: 'actions',
+        header: 'Actions',
+        cell: buildProcActionsCell,
+        sortable: false,
+        resizable: false,
+        align: 'right',
+        width: 140,
+      },
+    ];
+    body.appendChild(table);
+
     const emptyEl = el('div', 'mon-empty', 'Nothing running.');
-    scroll.appendChild(emptyEl);
-    body.appendChild(scroll);
+    body.appendChild(emptyEl);
 
     const footer = el('cb-statusbar', 'mon-footer cb-selectable');
     body.appendChild(footer);
@@ -360,9 +373,21 @@ export function create() {
     function render() {
       const apps = listRunningProcesses();
       const services = listActiveServices();
-      while (rowsEl.firstChild) rowsEl.removeChild(rowsEl.firstChild);
-      for (const app of apps)     rowsEl.appendChild(buildProcRow(app));
-      for (const svc of services) rowsEl.appendChild(buildServiceRow(svc));
+      const rows = [
+        ...apps.map((a) => ({ ...a, _kind: 'process' })),
+        ...services.map((s) => ({
+          id: 'service:' + s.id,
+          label: s.label,
+          icon: null,
+          kind: 'service',
+          isVisual: false,
+          windowCount: 0,
+          hasTray: false,
+          _kind: 'service',
+          _serviceQuit: s.quit,
+        })),
+      ];
+      table.data = rows;
       const total = apps.length + services.length;
       body.dataset.empty = total === 0 ? '1' : '0';
       const appStr = `${apps.length} process${apps.length === 1 ? '' : 'es'}`;
@@ -947,8 +972,19 @@ export function create() {
       sub.appendChild(list);
 
       sub.appendChild(el('div', 'mon-net-stats-title', 'Per-action breakdown'));
-      const breakdown = el('div', 'mon-net-stats-table');
-      sub.appendChild(breakdown);
+      const breakdownTable = /** @type {any} */ (document.createElement('cb-table'));
+      breakdownTable.classList.add('mon-net-breakdown');
+      breakdownTable.setAttribute('persist', 'internals.network.breakdown');
+      breakdownTable.columns = [
+        { id: 'action',  header: 'Action',   accessor: (r) => r.action,  sortable: true, width: 200 },
+        { id: 'tx',      header: 'TX',       accessor: (r) => r.tx,      sortable: true, width: 70,  align: 'right' },
+        { id: 'rx',      header: 'RX',       accessor: (r) => r.rx,      sortable: true, width: 70,  align: 'right' },
+        { id: 'txBytes', header: 'TX bytes', accessor: (r) => r.txBytes, sortable: true, width: 90,  align: 'right',
+          cell: (r) => formatBytes(r.txBytes) },
+        { id: 'rxBytes', header: 'RX bytes', accessor: (r) => r.rxBytes, sortable: true, width: 90,  align: 'right',
+          cell: (r) => formatBytes(r.rxBytes) },
+      ];
+      sub.appendChild(breakdownTable);
 
       parent.appendChild(sub);
 
@@ -1010,28 +1046,8 @@ export function create() {
           if (m.direction === 'tx') { r.tx++; r.txBytes += m.size; }
           else                       { r.rx++; r.rxBytes += m.size; }
         }
-        while (breakdown.firstChild) breakdown.removeChild(breakdown.firstChild);
-        const head = el('div', 'mon-net-stats-row mon-net-stats-head');
-        head.appendChild(el('div', 'mon-net-stats-action', 'action'));
-        head.appendChild(el('div', 'mon-net-stats-n', 'tx'));
-        head.appendChild(el('div', 'mon-net-stats-n', 'rx'));
-        head.appendChild(el('div', 'mon-net-stats-n', 'tx bytes'));
-        head.appendChild(el('div', 'mon-net-stats-n', 'rx bytes'));
-        breakdown.appendChild(head);
         const rows = [...byAction.values()].sort((a, b) => (b.tx + b.rx) - (a.tx + a.rx));
-        if (rows.length === 0) {
-          breakdown.appendChild(el('div', 'mon-net-empty', '(no messages yet)'));
-          return;
-        }
-        for (const r of rows) {
-          const row = el('div', 'mon-net-stats-row');
-          row.appendChild(el('div', 'mon-net-stats-action', r.action));
-          row.appendChild(el('div', 'mon-net-stats-n', String(r.tx)));
-          row.appendChild(el('div', 'mon-net-stats-n', String(r.rx)));
-          row.appendChild(el('div', 'mon-net-stats-n', formatBytes(r.txBytes)));
-          row.appendChild(el('div', 'mon-net-stats-n', formatBytes(r.rxBytes)));
-          breakdown.appendChild(row);
-        }
+        breakdownTable.data = rows;
       }
 
       function refresh() { renderSummary(); renderConns(); renderBreakdown(); }
@@ -1246,108 +1262,77 @@ export function create() {
   }
 
   function mountAppsSub(parent) {
-    const scroll = el('div', 'mon-scroll cb-selectable');
-    const table = el('table', 'mon-table mon-apps-table');
-    const thead = el('thead');
-    const headRow = el('tr');
-    for (const [cls, label] of [
-      ['mon-apps-col-icon',   ''],
-      ['mon-apps-col-id',     'ID'],
-      ['mon-apps-col-label',  'Label'],
-      ['mon-apps-col-kind',   'Kind'],
-      ['mon-apps-col-cat',    'Category'],
-      ['mon-apps-col-opens',  'Opens'],
-      ['mon-apps-col-schemes','Schemes'],
-    ]) headRow.appendChild(el('th', cls, label));
-    thead.appendChild(headRow);
-    table.appendChild(thead);
-
-    const tbody = el('tbody');
-    const ids = Object.keys(APPS).sort();
-    for (const id of ids) {
+    const table = /** @type {any} */ (document.createElement('cb-table'));
+    table.setAttribute('persist', 'internals.catalog.apps');
+    table.columns = [
+      { id: 'icon', header: '', sortable: false, resizable: false, width: 32,
+        cell: (r) => r.icon ? el('span', 'mon-icon px-icon ' + r.icon) : '' },
+      { id: 'id', header: 'ID', accessor: (r) => r.id, sortable: true, width: 160,
+        cell: (r) => {
+          const b = el('button', 'mon-apps-launch', r.id);
+          b.type = 'button';
+          b.dataset.tooltip = `Launch ${r.id}`;
+          b.addEventListener('click', () => { openApp(r.id); });
+          return b;
+        },
+      },
+      { id: 'label',   header: 'Label',    accessor: (r) => r.label || '',       sortable: true, width: 160 },
+      { id: 'kind',    header: 'Kind',     accessor: (r) => r.kind || '',        sortable: true, width: 90 },
+      { id: 'cat',     header: 'Category', accessor: (r) => r.category || '',    sortable: true, width: 110 },
+      { id: 'opens',   header: 'Opens',    accessor: (r) => r.opensStr,          sortable: true, width: 140 },
+      { id: 'schemes', header: 'Schemes',  accessor: (r) => r.schemesStr,        sortable: true, width: 140 },
+    ];
+    table.data = Object.keys(APPS).sort().map((id) => {
       const app = APPS[id];
-      const tr = el('tr');
-
-      const iconTd = el('td', 'mon-apps-cell-icon');
-      if (app.icon) iconTd.appendChild(el('span', 'mon-icon px-icon ' + app.icon));
-      tr.appendChild(iconTd);
-
-      const idTd = el('td', 'mon-apps-cell-id');
-      const idBtn = el('button', 'mon-apps-launch', id);
-      idBtn.type = 'button';
-      idBtn.dataset.tooltip = `Launch ${id}`;
-      idBtn.addEventListener('click', () => { openApp(id); });
-      idTd.appendChild(idBtn);
-      tr.appendChild(idTd);
-
-      tr.appendChild(el('td', 'mon-apps-cell-label', app.label || ''));
-      tr.appendChild(el('td', 'mon-apps-cell-kind', app.kind || ''));
-      tr.appendChild(el('td', 'mon-apps-cell-cat', app.category || ''));
-      tr.appendChild(el('td', 'mon-apps-cell-opens',
-        Array.isArray(app.opens) ? app.opens.join(', ') : ''));
-      tr.appendChild(el('td', 'mon-apps-cell-schemes', explicitSchemes(app)));
-
-      tbody.appendChild(tr);
-    }
-    table.appendChild(tbody);
-    scroll.appendChild(table);
-    parent.appendChild(scroll);
+      return {
+        id,
+        icon: app.icon || null,
+        label: app.label,
+        kind: app.kind,
+        category: app.category,
+        opensStr: Array.isArray(app.opens) ? app.opens.join(', ') : '',
+        schemesStr: explicitSchemes(app),
+      };
+    });
+    parent.appendChild(table);
     return { unmount() {} };
   }
 
   function mountFileTypesSub(parent) {
-    const scroll = el('div', 'mon-scroll cb-selectable');
-    const table = el('table', 'mon-table mon-apps-table');
-    const thead = el('thead');
-    const headRow = el('tr');
-    headRow.appendChild(el('th', 'mon-apps-col-type', 'Type'));
-    headRow.appendChild(el('th', 'mon-apps-col-handler', 'Handler'));
-    headRow.appendChild(el('th', 'mon-apps-col-others', 'Also opens'));
-    thead.appendChild(headRow);
-    table.appendChild(thead);
-
-    const tbody = el('tbody');
+    const table = /** @type {any} */ (document.createElement('cb-table'));
+    table.setAttribute('persist', 'internals.catalog.types');
+    table.columns = [
+      { id: 'type',    header: 'Type',       accessor: (r) => r.type,    sortable: true, width: 140 },
+      { id: 'handler', header: 'Handler',    accessor: (r) => r.handler, sortable: true, width: 180 },
+      { id: 'others',  header: 'Also opens', accessor: (r) => r.others,  sortable: true, width: 240 },
+    ];
     const handlers = collectFileTypeHandlers();
-    const types = [...handlers.keys()].sort();
-    for (const type of types) {
+    table.data = [...handlers.keys()].sort().map((type) => {
       const ids = handlers.get(type);
-      const tr = el('tr');
-      tr.appendChild(el('td', 'mon-apps-cell-type', type));
-      tr.appendChild(el('td', 'mon-apps-cell-handler', ids[0]));
-      tr.appendChild(el('td', 'mon-apps-cell-others', ids.slice(1).join(', ')));
-      tbody.appendChild(tr);
-    }
-    table.appendChild(tbody);
-    scroll.appendChild(table);
-    parent.appendChild(scroll);
+      return { type, handler: ids[0], others: ids.slice(1).join(', ') };
+    });
+    parent.appendChild(table);
     return { unmount() {} };
   }
 
   function mountSchemesSub(parent) {
-    const scroll = el('div', 'mon-scroll cb-selectable');
-    const table = el('table', 'mon-table mon-apps-table');
-    const thead = el('thead');
-    const headRow = el('tr');
-    headRow.appendChild(el('th', 'mon-apps-col-scheme', 'Scheme'));
-    headRow.appendChild(el('th', 'mon-apps-col-handler', 'Handler'));
-    headRow.appendChild(el('th', 'mon-apps-col-kind', 'Source'));
-    thead.appendChild(headRow);
-    table.appendChild(thead);
-
-    const tbody = el('tbody');
-    const schemes = listSchemes().sort();
-    for (const scheme of schemes) {
+    const table = /** @type {any} */ (document.createElement('cb-table'));
+    table.setAttribute('persist', 'internals.catalog.schemes');
+    table.columns = [
+      { id: 'scheme',  header: 'Scheme',  accessor: (r) => r.scheme,  sortable: true, width: 140 },
+      { id: 'handler', header: 'Handler', accessor: (r) => r.handler, sortable: true, width: 180 },
+      { id: 'source',  header: 'Source',  accessor: (r) => r.source,  sortable: true, width: 120 },
+    ];
+    table.data = listSchemes().sort().map((scheme) => {
       const appId = appForScheme(scheme);
       const explicit = appId && schemeIsExplicit(APPS[appId], scheme);
-      const tr = el('tr');
-      tr.appendChild(el('td', 'mon-apps-cell-scheme', scheme + ':'));
-      tr.appendChild(el('td', 'mon-apps-cell-handler', appId || ''));
-      tr.appendChild(el('td', 'mon-apps-cell-kind', explicit ? 'declared' : 'implicit'));
-      tbody.appendChild(tr);
-    }
-    table.appendChild(tbody);
-    scroll.appendChild(table);
-    parent.appendChild(scroll);
+      return {
+        scheme: scheme + ':',
+        handler: appId || '',
+        source: explicit ? 'declared' : 'implicit',
+      };
+    });
+    parent.appendChild(table);
     return { unmount() {} };
   }
 
@@ -1369,30 +1354,16 @@ export function create() {
     storWrap.appendChild(storStats);
     body.appendChild(storWrap);
 
-    const scroll = el('div', 'mon-scroll cb-selectable');
-    const table = el('table', 'mon-table mon-apps-table');
-    const thead = el('thead');
-    const headRow = el('tr');
-    for (const [cls, label] of [
-      ['mon-vfs-col-path',     'Path'],
-      ['mon-vfs-col-backend',  'Backend'],
-      ['mon-vfs-col-writable', 'Writable'],
-    ]) headRow.appendChild(el('th', cls, label));
-    thead.appendChild(headRow);
-    table.appendChild(thead);
-
-    const tbody = el('tbody');
     const mounts = listVfsMounts().slice().sort((a, b) => a.path.localeCompare(b.path));
-    for (const m of mounts) {
-      const tr = el('tr');
-      tr.appendChild(el('td', 'mon-vfs-cell-path', m.path));
-      tr.appendChild(el('td', 'mon-vfs-cell-backend', m.backend));
-      tr.appendChild(el('td', 'mon-vfs-cell-writable', m.writable));
-      tbody.appendChild(tr);
-    }
-    table.appendChild(tbody);
-    scroll.appendChild(table);
-    body.appendChild(scroll);
+    const table = /** @type {any} */ (document.createElement('cb-table'));
+    table.setAttribute('persist', 'internals.vfs');
+    table.columns = [
+      { id: 'path',     header: 'Path',     accessor: (r) => r.path,     sortable: true, width: 280 },
+      { id: 'backend',  header: 'Backend',  accessor: (r) => r.backend,  sortable: true, width: 140 },
+      { id: 'writable', header: 'Writable', accessor: (r) => r.writable, sortable: true, width: 120 },
+    ];
+    table.data = mounts;
+    body.appendChild(table);
 
     const footer = el('cb-statusbar', 'mon-bus-footer cb-selectable');
     const backendCount = mounts.filter((m) => m.backend !== 'listing').length;

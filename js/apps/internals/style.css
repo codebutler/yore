@@ -83,6 +83,10 @@
     height: 100%;
     min-height: 0;
   }
+  .mon-proc-body > cb-table {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
   .mon-scroll {
     flex: 1 1 auto;
     overflow: auto;
@@ -146,7 +150,7 @@
     color: rgb(var(--c-fg) / 0.6);
     font-size: 16px;
   }
-  .mon-proc-body[data-empty="1"] .mon-table { display: none; }
+  .mon-proc-body[data-empty="1"] cb-table { display: none; }
   .mon-proc-body[data-empty="1"] .mon-empty { display: block; }
 
 

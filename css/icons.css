@@ -107,6 +107,8 @@
 .px-chevron-down  { --icon: url(../img/icons/pixelarticons/chevron-down.svg); }
 .px-chevron-right { --icon: url(../img/icons/pixelarticons/chevron-right.svg); }
 .px-chevron-left  { --icon: url(../img/icons/pixelarticons/chevron-left.svg); }
+.px-chevron-down-2  { --icon: url(../img/icons/pixelarticons/chevron-down-2.svg); }
+.px-chevron-up-2    { --icon: url(../img/icons/pixelarticons/chevron-up-2.svg); }
 .px-chevron-left-2  { --icon: url(../img/icons/pixelarticons/chevron-left-2.svg); }
 .px-chevron-right-2 { --icon: url(../img/icons/pixelarticons/chevron-right-2.svg); }
 .px-enter-key     { --icon: url(../img/icons/pixelarticons/corner-down-left.svg); }

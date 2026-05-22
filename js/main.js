@@ -20,6 +20,7 @@ import './canvas-grid.js';
 import './keyboard.js';
 import './components/cb-window.js';
 import './components/cb-tabs.js';
+import './components/cb-table.js';
 import './components/cb-toolbar.js';
 import './components/cb-taskbar.js';
 import './components/cb-start-menu.js';

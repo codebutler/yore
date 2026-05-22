@@ -2,13 +2,13 @@
 
 <template id="tpl-wire-main">
   <div class="swap-root">
-    <div class="swap-tabs" role="tablist">
-      <button class="swap-tab selected" data-tab="search"   role="tab">Search</button>
-      <button class="swap-tab"          data-tab="hotlist"  role="tab">Hot List</button>
-      <button class="swap-tab"          data-tab="library"  role="tab">Library</button>
-      <button class="swap-tab"          data-tab="transfer" role="tab">Transfer</button>
-      <button class="swap-tab"          data-tab="lobby"    role="tab">Lobby</button>
-    </div>
+    <cb-tabs>
+      <cb-tab value="search"   active>Search</cb-tab>
+      <cb-tab value="hotlist">Hot List</cb-tab>
+      <cb-tab value="library">Library</cb-tab>
+      <cb-tab value="transfer">Transfer</cb-tab>
+      <cb-tab value="lobby">Lobby</cb-tab>
+    </cb-tabs>
 
     <!-- ── Search pane ────────────────────────────────────────────── -->
     <section class="swap-pane" data-pane="search">

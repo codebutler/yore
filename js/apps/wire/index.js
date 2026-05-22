@@ -176,17 +176,16 @@ export function create() {
   // ── Tab switching ──────────────────────────────────────────────────
 
   function initTabs(root) {
-    const tabs = root.querySelectorAll('.swap-tab');
-    tabs.forEach((btn) => {
-      btn.addEventListener('click', () => switchTab(root, btn.dataset.tab));
+    const tabs = root.querySelector('cb-tabs');
+    tabs?.addEventListener('tab-change', (e) => {
+      switchTab(root, /** @type {any} */ (e).detail.value);
     });
   }
 
   function switchTab(root, name) {
     activeTab = name;
-    root.querySelectorAll('.swap-tab').forEach((b) => {
-      b.classList.toggle('selected', b.dataset.tab === name);
-    });
+    const tabs = root.querySelector('cb-tabs');
+    if (tabs) /** @type {any} */ (tabs).value = name;
     root.querySelectorAll('.swap-pane').forEach((p) => {
       p.hidden = p.dataset.pane !== name;
     });

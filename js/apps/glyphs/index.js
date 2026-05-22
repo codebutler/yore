@@ -175,40 +175,31 @@ export function create() {
   function renderTabs(win) {
     const tabs = win.querySelector('#glyphs-tabs');
     while (tabs.firstChild) tabs.removeChild(tabs.firstChild);
-    // First button: "All" — iterates every set.
-    const total = SETS.reduce((n, s) => n + (manifest[s.id]?.length || 0), 0);
-    const allBtn = document.createElement('button');
-    allBtn.className = 'glyphs-tab' + (state.active === ALL_SET_ID ? ' is-active' : '');
-    allBtn.dataset.setId = ALL_SET_ID;
-    allBtn.textContent = 'All';
-    const allCnt = document.createElement('span');
-    allCnt.className = 'glyphs-tab-count';
-    allCnt.textContent = String(total);
-    allBtn.appendChild(allCnt);
-    tabs.appendChild(allBtn);
-    for (const s of SETS) {
-      const count = manifest[s.id]?.length || 0;
-      if (count === 0) continue;
-      const btn = document.createElement('button');
-      btn.className = 'glyphs-tab' + (s.id === state.active ? ' is-active' : '');
-      btn.dataset.setId = s.id;
-      btn.textContent = s.label;
+    function makeTab(id, label, count) {
+      const t = document.createElement('cb-tab');
+      t.setAttribute('value', id);
+      if (id === state.active) t.setAttribute('active', '');
+      t.textContent = label;
       const cnt = document.createElement('span');
       cnt.className = 'glyphs-tab-count';
       cnt.textContent = String(count);
-      btn.appendChild(cnt);
-      tabs.appendChild(btn);
+      t.appendChild(cnt);
+      return t;
+    }
+    const total = SETS.reduce((n, s) => n + (manifest[s.id]?.length || 0), 0);
+    tabs.appendChild(makeTab(ALL_SET_ID, 'All', total));
+    for (const s of SETS) {
+      const count = manifest[s.id]?.length || 0;
+      if (count === 0) continue;
+      tabs.appendChild(makeTab(s.id, s.label, count));
     }
   }
 
   function wireEvents(win) {
     const tabs = win.querySelector('#glyphs-tabs');
-    tabs.addEventListener('click', (e) => {
-      const btn = /** @type {HTMLElement|null} */ (/** @type {HTMLElement} */ (e.target).closest('.glyphs-tab'));
-      if (!btn) return;
-      state.active = btn.dataset.setId;
+    tabs.addEventListener('tab-change', (e) => {
+      state.active = /** @type {any} */ (e).detail.value;
       activateWindow(win);
-      renderTabs(win);
       renderGrid(win);
     });
 

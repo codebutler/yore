@@ -105,7 +105,7 @@ export function create() {
       mainWin.style.height = '540px';
     }
 
-    els.tabs       = mainWin.querySelectorAll('.cal-tab');
+    els.tabs       = mainWin.querySelector('cb-tabs.cal-view-tabs');
     els.titleLabel = mainWin.querySelector('.cal-title-label');
     els.todayBtn   = mainWin.querySelector('.cal-nav-today');
     els.prevBtn    = mainWin.querySelector('.cal-nav-prev');
@@ -113,9 +113,7 @@ export function create() {
     els.newBtn     = mainWin.querySelector('.cal-new-btn');
     els.viewHost   = mainWin.querySelector('.cal-view-host');
 
-    for (const tab of els.tabs) {
-      tab.addEventListener('click', () => switchView(tab.dataset.view));
-    }
+    els.tabs?.addEventListener('tab-change', (e) => switchView(e.detail.value));
     els.todayBtn.addEventListener('click', () => {
       focusDate = startOfMonth(now());
       sidebar?.setBrowsing(focusDate);
@@ -149,10 +147,7 @@ export function create() {
     if (!VIEWS[name]) return;
     if (currentView && typeof currentView.unmount === 'function') currentView.unmount();
     currentViewName = name;
-    for (const t of els.tabs) {
-      if (t.dataset.view === name) t.setAttribute('data-selected', '1');
-      else t.removeAttribute('data-selected');
-    }
+    if (els.tabs) els.tabs.value = name;
     currentView = VIEWS[name];
     renderCurrentView();
   }

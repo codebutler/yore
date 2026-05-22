@@ -59,7 +59,13 @@ function isLead(win) {
 }
 
 function titleFor(win) {
-  return win.getAttribute('label') || win.getAttribute('title') || 'Window';
+  // `task-label` overrides just the taskbar button (and mobile switcher),
+  // leaving the titlebar text alone. Amp uses this to show the playing
+  // track in the taskbar while the titlebar stays "Amp".
+  return win.getAttribute('task-label')
+      || win.getAttribute('label')
+      || win.getAttribute('title')
+      || 'Window';
 }
 
 // Glyph for a task button. Precedence:
@@ -123,11 +129,13 @@ function rebuild() {
   for (const win of wins) {
     while (cursor && cursor._leaving) cursor = cursor.nextSibling;
     const id = targetIdFor(win);
+    const label = titleFor(win);
     let btn = have.get(id);
     if (!btn) {
       btn = document.createElement('cb-task-button');
       btn.dataset.target = id;
-      btn.setAttribute('label', titleFor(win));
+      btn.setAttribute('label', label);
+      btn.setAttribute('data-tooltip', label);
       // Enter animation: starts at zero width, transitions to natural
       // width on the next frame. CSS owns the actual transition.
       btn.classList.add('entering');
@@ -144,7 +152,8 @@ function rebuild() {
       });
       wireDragReorder(btn);
     } else {
-      btn.setLabel?.(titleFor(win));
+      btn.setLabel?.(label);
+      btn.setAttribute('data-tooltip', label);
       btn.setIcon?.(glyphForWindow(win));
       if (cursor !== btn) stripEl.insertBefore(btn, cursor);
     }
@@ -516,7 +525,7 @@ export function initTaskButtons() {
   obs.observe(document.body, {
     subtree: true,
     attributes: true,
-    attributeFilter: ['label', 'icon', 'data-icon-img', 'attention'],
+    attributeFilter: ['label', 'task-label', 'icon', 'data-icon-img', 'attention'],
   });
   rebuild();
 }

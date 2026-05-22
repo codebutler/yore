@@ -25,7 +25,8 @@ import { onLayout, setWindowGeom, seedWindowSize, reflowCluster, TOPIC_WINDOWS_C
 import * as sequencer from './sequencer.js';
 import { storage } from '../../app-state.js';
 import { loadTemplate } from '../../template-loader.js';
-import { list as vfsList } from '../../vfs/index.js';
+import { list as vfsList, stat as vfsStat } from '../../vfs/index.js';
+import { pickPath } from '../../file-picker.js';
 import { add as addTray, remove as removeTray, update as updateTray, setStyleVars as setTrayStyleVars } from '../../taskbar/tray.js';
 import { openContextMenu } from '../../context-menu.js';
 import { openApp, toggleAppVisibility, quitApp } from '../../app-registry.js';
@@ -218,7 +219,7 @@ function attachReorderHandlers(li, list) {
         if (Math.abs(ev.clientY - startY) < 4) return;
         dragging = true;
         li.classList.add('is-dragging');
-        document.body.style.cursor = 'grabbing';
+        document.body.style.cursor = 'var(--cursor-grabbing)';
       }
       const under = document.elementFromPoint(ev.clientX, ev.clientY)
         ?.closest('.amp-playlist-item');
@@ -371,10 +372,17 @@ function refreshTrayPlayingState() {
   updateTray('amp', { playing: shouldShow });
 }
 
-// Tray tooltip reflects the loaded track, so hovering the icon while
-// windows are hidden tells you what's playing without bringing them up.
+// Tray tooltip + taskbar button both reflect the loaded track, so hovering
+// the icon (or just glancing at the taskbar while the window is hidden /
+// minimized) tells you what's playing. Titlebar stays "Amp" — only the
+// taskbar button reads `task-label`.
 function refreshTrayLabel() {
-  updateTray('amp', { label: player.currentItem ? player.currentItem.title : 'Amp' });
+  const label = player.currentItem ? player.currentItem.title : null;
+  updateTray('amp', { label: label || 'Amp' });
+  const win = panelWin('Amp');
+  if (!win) return;
+  if (label) win.setAttribute('task-label', label);
+  else win.removeAttribute('task-label');
 }
 
 // Real spectrum-driven EQ: sample 3 log-spaced bands from the FFT
@@ -1256,7 +1264,7 @@ export function initMusicPlayer() {
   populatePlaylist();
   const viz = document.getElementById('amp-viz');
   if (viz) {
-    viz.style.cursor = 'pointer';
+    viz.style.cursor = 'var(--cursor-pointer)';
     viz.title = 'Toggle visualization';
     viz.addEventListener('click', playerToggleViz);
   }
@@ -1300,6 +1308,8 @@ export function initMusicPlayer() {
   if (repeat) repeat.addEventListener('click', cycleRepeat);
   const catToggle = document.getElementById('amp-cat-toggle');
   if (catToggle) catToggle.addEventListener('click', toggleCatVocals);
+  const eject = document.getElementById('amp-eject');
+  if (eject) eject.addEventListener('click', openFilePicker);
   for (const { btnId, title } of PANEL_TOGGLES) {
     const btn = document.getElementById(btnId);
     if (btn) btn.addEventListener('click', () => togglePanel(title));
@@ -1383,6 +1393,26 @@ export async function openFile(entry) {
     title: entry.artist ? entry.artist + ' · ' + entry.title : entry.title,
   };
   return show().then(() => openAndPlay(item));
+}
+
+// Eject — opens the VFS file picker rooted at /Home/Music, lets the user
+// pick a music/audio file, then routes it through openFile so the loaded
+// track replaces whatever's currently playing.
+async function openFilePicker() {
+  const path = await pickPath({
+    title: 'Open Music',
+    mode: 'file',
+    startPath: '/Home/Music',
+    okLabel: 'Open',
+  });
+  if (!path) return;
+  let entry;
+  try { entry = await vfsStat(path); }
+  catch (e) { console.error('[amp] stat failed for', path, e); return; }
+  if (!entry) return;
+  // Match what file-opener.openEntry hands to openFile: include the VFS
+  // path so OS-dragged audio entries can resolve back to readURL().
+  return openFile({ ...entry, path });
 }
 
 // Bring up the Amp window and start playing an audio blob entry

@@ -23,6 +23,7 @@ import './components/cb-tabs.js';
 import './components/cb-table.js';
 import './components/cb-empty.js';
 import './components/cb-sidebar.js';
+import './components/cb-tree.js';
 import './components/cb-toolbar.js';
 import './components/cb-taskbar.js';
 import './components/cb-start-menu.js';

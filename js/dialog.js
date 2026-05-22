@@ -74,7 +74,7 @@ function openDialog({ title, message, body: bodyNode, okLabel, cancelLabel, mode
     box.appendChild(body);
 
     const btns = document.createElement('div');
-    btns.className = 'cb-dialog-buttons';
+    btns.className = 'cb-actions cb-dialog-buttons';
     if (mode === 'confirm' || mode === 'custom') {
       const cancel = document.createElement('button');
       cancel.className = 'cb-dialog-btn';

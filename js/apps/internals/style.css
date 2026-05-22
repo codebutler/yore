@@ -236,16 +236,7 @@
   }
   .mon-bus-footer { font-variant-numeric: tabular-nums; }
 
-  /* Events tab: list (left) + payload detail (right sidebar). Same
-     two-pane split as the Network → Messages tab. */
-  .mon-bus-events-split,
-  .mon-bus-props-split {
-    flex: 1 1 auto;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(220px, 320px);
-    gap: 8px;
-    min-height: 0;
-  }
+  /* Split layout chrome from .cb-detail-split in base.css. */
   .mon-bus-log {
     overflow: auto;
     font-size: 14px;
@@ -386,14 +377,7 @@
   }
   /* Visual chrome from cb-empty. */
 
-  /* Messages log — denser version of mon-bus-row with extra columns */
-  .mon-net-messages-split {
-    flex: 1 1 auto;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(220px, 320px);
-    gap: 8px;
-    min-height: 0;
-  }
+  /* Messages log split chrome from .cb-detail-split in base.css. */
   .mon-net-log {
     overflow: auto;
     font-size: 13px;
@@ -466,22 +450,8 @@
     grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
     gap: 6px;
   }
-  .mon-net-stats-cell {
-    border: 1px solid rgb(var(--c-accent) / 0.25);
-    background: rgb(var(--c-accent) / 0.05);
-    padding: 6px 8px;
-  }
-  .mon-net-stats-k {
-    font-size: 11px;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: rgb(var(--c-fg) / 0.55);
-  }
-  .mon-net-stats-v {
-    font-size: 18px;
-    color: rgb(var(--c-fg) / 0.95);
-    font-variant-numeric: tabular-nums;
-  }
+  /* Stat cell chrome (border/bg + label/value typography) lives in
+     .cb-stat / .cb-stat-label / .cb-stat-value in base.css. */
   .mon-net-stats-title {
     margin-top: 4px;
     font-size: 13px;

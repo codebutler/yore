@@ -739,7 +739,7 @@ export function create() {
       // Two-pane split (log + detail sidebar). Same pattern as the
       // Network → Messages tab — selecting a row highlights it and
       // surfaces the full payload on the right.
-      const split = el('div', 'mon-bus-events-split');
+      const split = el('div', 'cb-detail-split mon-bus-events-split');
       const logList = el('div', 'mon-bus-log cb-selectable');
       const detailPanel = el('pre', 'mon-bus-detail-panel cb-selectable');
       split.appendChild(logList);
@@ -800,7 +800,7 @@ export function create() {
 
     function mountPropertiesSub(parent) {
       const sub = el('div', 'mon-props-sub');
-      const split = el('div', 'mon-bus-props-split');
+      const split = el('div', 'cb-detail-split mon-bus-props-split');
       const propsList = el('div', 'mon-bus-props');
       const detailPanel = el('pre', 'mon-bus-detail-panel cb-selectable');
       split.appendChild(propsList);
@@ -1005,9 +1005,9 @@ export function create() {
           ['RX bytes', formatBytes(stats.rxBytes)],
         ];
         for (const [k, v] of cells) {
-          const cell = el('div', 'mon-net-stats-cell');
-          cell.appendChild(el('div', 'mon-net-stats-k', k));
-          cell.appendChild(el('div', 'mon-net-stats-v', v));
+          const cell = el('div', 'cb-stat');
+          cell.appendChild(el('div', 'cb-stat-label', k));
+          cell.appendChild(el('div', 'cb-stat-value', v));
           summary.appendChild(cell);
         }
       }
@@ -1096,7 +1096,7 @@ export function create() {
 
       sub.appendChild(toolbar);
 
-      const split = el('div', 'mon-net-messages-split');
+      const split = el('div', 'cb-detail-split mon-net-messages-split');
       const logList = el('div', 'mon-net-log cb-selectable');
       const detailPanel = el('pre', 'mon-net-detail-panel cb-selectable');
       split.appendChild(logList);

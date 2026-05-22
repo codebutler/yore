@@ -72,9 +72,9 @@
   white-space: pre-wrap;
 }
 
+/* Layout chrome from .cb-actions in base.css; this only sets the
+   dialog-specific gap + bottom padding. */
 .cb-dialog-buttons {
-  display: flex;
-  justify-content: flex-end;
   gap: 8px;
   padding: 0 12px 12px;
 }

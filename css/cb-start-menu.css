@@ -104,34 +104,18 @@ cb-start-menu.closing, .cb-start-menu.closing {
   background: none;
   color: inherit;
 }
+/* Structural rules come from .cb-glyph in base.css — only size vars
+   are tuned here. Tight 16px box for menu rows; smaller overlay. */
 .cb-start-icon {
-  width: 16px;
-  height: 16px;
-  flex: 0 0 auto;
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-.cb-start-icon .px-icon {
-  width: 16px;
-  height: 16px;
-}
-/* Composed glyph: small creator badge bottom-right, halo'd against the
-   menu background so it stays legible at 16px. Mirrors the model used
-   by cb-filer / cb-desktop-icon. */
-.cb-start-icon .cb-glyph-overlay.px-icon {
-  position: absolute;
-  right: -3px;
-  bottom: -3px;
-  width: 9px;
-  height: 9px;
-  color: rgb(var(--c-accent) / 1);
-  filter:
-    drop-shadow( 1px  0 0 var(--bg-window))
-    drop-shadow(-1px  0 0 var(--bg-window))
-    drop-shadow( 0  1px 0 var(--bg-window))
-    drop-shadow( 0 -1px 0 var(--bg-window));
+  --cb-glyph-size: 16px;
+  --cb-glyph-icon: 16px;
+  --cb-glyph-overlay: 9px;
+  --cb-glyph-overlay-offset: -3px;
+  /* Alias/shared corner mark — proportionally smaller than at desktop/
+     Filer size so it doesn't eat half of a 16px icon. Content size 6
+     + 1px border each side = 8px visual (~50% of the icon). */
+  --cb-glyph-badge: 6px;
+  --cb-glyph-accent: 1;
 }
 .cb-start-item .cb-start-label {
   flex: 1 1 auto;
@@ -247,8 +231,7 @@ html.mobile .cb-start-item {
   font-size: 17px;
   gap: 12px;
 }
-html.mobile .cb-start-icon { width: 22px; height: 22px; }
-html.mobile .cb-start-icon .px-icon { width: 22px; height: 22px; }
+html.mobile .cb-start-icon { --cb-glyph-size: 22px; --cb-glyph-icon: 22px; }
 html.mobile .cb-start-arrow { font-size: 18px; }
 /* VT323's glyph metrics leave the text sitting high in its line-box;
    flex centering aligns it to the row's vertical midpoint. */

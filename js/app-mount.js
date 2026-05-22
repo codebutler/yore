@@ -19,6 +19,10 @@
 //   noClose       — hide the close (×) titlebar button (boolean)
 //   noMinimize    — hide the minimize (_) titlebar button (boolean)
 //   noMaximize    — hide the maximize (□) titlebar button (boolean)
+//   noTitlebar    — suppress the whole titlebar (boolean). Drag then
+//                   wires on the cb-window itself, skipping interactive
+//                   targets (textarea, inputs, [data-no-drag]). The app
+//                   supplies its own close affordance (e.g. Stickies).
 //   noTaskButton  — skip the taskbar task-button entirely (boolean).
 //                   Pair with trayId for tray-only apps whose
 //                   minimize FLIP morphs into a tray icon instead.
@@ -242,6 +246,7 @@ async function doMountWindow(manifest) {
   setAttr(win, 'no-close', manifest.noClose);
   setAttr(win, 'no-minimize', manifest.noMinimize);
   setAttr(win, 'no-maximize', manifest.noMaximize);
+  setAttr(win, 'no-titlebar', manifest.noTitlebar);
   setAttr(win, 'no-task-button', manifest.noTaskButton);
   setAttr(win, 'utility', manifest.utility);
   setAttr(win, 'sticky', manifest.sticky);

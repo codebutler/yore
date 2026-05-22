@@ -27,7 +27,7 @@ import {
 } from '../vfs/index.js';
 import { openEntry as openFileEntry } from '../file-opener.js';
 import { isGameActive } from '../app-registry.js';
-import { paintGlyph, glyphForEntry, glyphForPath } from '../icon-glyph.js';
+import { createGlyph, glyphForEntry, glyphForPath } from '../icon-glyph.js';
 import { wireDesktopIconDrag } from './icon-drag.js';
 import { makeFolderDropTarget, DRAG_TYPE, readDragPaths } from '../drop-targets.js';
 import { wireTileBehaviors, wireGridDeselect, wireMarquee, arrowKeyTileNav } from '../icon-tile.js';
@@ -285,16 +285,12 @@ function renderDesktopIcon(spec) {
   icon.style.top   = top + 'px';
   icon.title = spec.name;
 
-  const glyphWrap = document.createElement('div');
-  glyphWrap.className = 'cb-desktop-glyph';
-  if (spec.isAlias) glyphWrap.classList.add('cb-alias-glyph');
-  else if (spec.isShared) glyphWrap.classList.add('cb-shared-glyph');
-  if (!paintGlyph(glyphWrap, spec.glyph)) {
-    const placeholder = document.createElement('div');
-    placeholder.className = 'cb-desktop-mini-window';
-    glyphWrap.appendChild(placeholder);
-  }
-  icon.appendChild(glyphWrap);
+  icon.appendChild(createGlyph(spec.glyph, {
+    className: 'cb-desktop-glyph',
+    isAlias: spec.isAlias,
+    isShared: spec.isShared,
+    fallbackClass: 'cb-desktop-mini-window',
+  }));
 
   const label = document.createElement('div');
   label.className = 'cb-desktop-name';

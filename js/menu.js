@@ -32,6 +32,9 @@ import { beginSafeZone, endSafeZone, safeOpen, cancelPending } from './menu-tria
 // submenu parent. Prevents the cursor's initial position from
 // instantly flashing a submenu out.
 const HOVER_OPEN_DELAY_MS = 200;
+// Min gap between any menu edge and the viewport edge — keeps menus
+// from sitting flush against the screen sides after a flip clamp.
+const EDGE_MARGIN = 8;
 
 // Stack of open menu controllers — index 0 is the root, deeper entries
 // are flyouts. Closing index N also closes everything deeper.
@@ -207,29 +210,77 @@ function openMenuInternal({ x, y, items, className, attachTo, depth = 0, cursor,
   document.body.appendChild(el);
 
   // Position — anchored to (x, y) for roots, to the parent row for flyouts.
+  // Use offsetWidth / offsetHeight for size (layout-based, transform-free) —
+  // the menu starts at scale(0.94) so getBoundingClientRect would give us
+  // the pre-animation size and clamp against the wrong edge.
+  const menuW = el.offsetWidth;
+  const menuH = el.offsetHeight;
   if (attachTo) {
     const parentRect = attachTo.parentMenu.getBoundingClientRect();
     const rowRect = attachTo.parentRow.getBoundingClientRect();
-    el.style.left = parentRect.right + 'px';
-    el.style.top  = rowRect.top + 'px';
-    const r = el.getBoundingClientRect();
+    let left = parentRect.right;
+    let top  = rowRect.top;
     let side = 'right';
-    if (r.right > window.innerWidth - 8) {
-      el.style.left = Math.max(8, parentRect.left - r.width) + 'px';
+    if (left + menuW + EDGE_MARGIN > window.innerWidth) {
+      left = Math.max(EDGE_MARGIN, parentRect.left - menuW);
       side = 'left';
     }
-    if (r.bottom > window.innerHeight - 8) {
-      el.style.top = Math.max(8, window.innerHeight - r.height - 8) + 'px';
+    if (top + menuH + EDGE_MARGIN > window.innerHeight) {
+      top = Math.max(EDGE_MARGIN, window.innerHeight - menuH - EDGE_MARGIN);
     }
+    el.style.left = left + 'px';
+    el.style.top  = top  + 'px';
     attachTo.parentRow.classList.add('is-open');
     ctrl.parentRow = attachTo.parentRow;
     if (cursor) beginSafeZone({ submenuEl: el, parentMenuEl: attachTo.parentMenu, cursorX: cursor.x, cursorY: cursor.y, side });
   } else {
-    el.style.left = x + 'px';
-    el.style.top  = y + 'px';
-    const r = el.getBoundingClientRect();
-    if (x + r.width  + 8 > window.innerWidth)  el.style.left = Math.max(8, x - r.width)  + 'px';
-    if (y + r.height + 8 > window.innerHeight) el.style.top  = Math.max(8, y - r.height) + 'px';
+    let left = x;
+    let top  = y;
+    if (left + menuW + EDGE_MARGIN > window.innerWidth) {
+      left = Math.max(EDGE_MARGIN, x - menuW);
+    }
+    if (top + menuH + EDGE_MARGIN > window.innerHeight) {
+      // Pick the side with more room. When neither side fits, take the
+      // bigger one and clamp max-height so the menu scrolls instead of
+      // overflowing past the viewport edge.
+      const spaceAbove = y - EDGE_MARGIN;
+      const spaceBelow = window.innerHeight - y - EDGE_MARGIN;
+      if (spaceAbove >= spaceBelow) {
+        if (menuH <= spaceAbove) {
+          top = y - menuH;
+        } else {
+          top = EDGE_MARGIN;
+          el.style.maxHeight = spaceAbove + 'px';
+          el.style.overflowY = 'auto';
+        }
+      } else if (menuH > spaceBelow) {
+        el.style.maxHeight = spaceBelow + 'px';
+        el.style.overflowY = 'auto';
+      }
+    }
+    el.style.left = left + 'px';
+    el.style.top  = top  + 'px';
+  }
+
+  // Final clamp — flips above can leave the menu's far edge flush
+  // against the viewport (e.g. when the click happens at the very edge).
+  // Pull it back so every menu sits at least EDGE_MARGIN from each side.
+  // Re-read post-clamp height (max-height may have shrunk it).
+  {
+    const finalW = el.offsetWidth;
+    const finalH = el.offsetHeight;
+    let left = parseFloat(el.style.left);
+    let top  = parseFloat(el.style.top);
+    if (left + finalW > window.innerWidth - EDGE_MARGIN) {
+      left = Math.max(EDGE_MARGIN, window.innerWidth - finalW - EDGE_MARGIN);
+    }
+    if (left < EDGE_MARGIN) left = EDGE_MARGIN;
+    if (top + finalH > window.innerHeight - EDGE_MARGIN) {
+      top = Math.max(EDGE_MARGIN, window.innerHeight - finalH - EDGE_MARGIN);
+    }
+    if (top < EDGE_MARGIN) top = EDGE_MARGIN;
+    el.style.left = left + 'px';
+    el.style.top  = top  + 'px';
   }
 
   // Trigger the open animation on the next frame so the transition runs

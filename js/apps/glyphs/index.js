@@ -361,6 +361,12 @@ export function create() {
     }
     tile.dataset.setId = set.id;
     tile.dataset.file = file;
+    // Hover tooltip: filename stem for icon sets, the emoji character
+    // for dotto. Same identifier the statusbar surfaces on select.
+    const stem = file.replace(/\.svg$/, '');
+    tile.dataset.tooltip = set.id === 'dotto'
+      ? (dottoFileToEmoji[file] || stem)
+      : stem;
     // Stash the URL on dataset; the observer reads it when the tile
     // enters viewport.
     tile.dataset.iconUrl = `${ICONS_ROOT}${set.dir}/${file}`;

@@ -14,16 +14,21 @@ import { DEFAULT_SHARED } from './net-fs/protocol.js';
 
 // Bump when the default desktop layout changes shape (icons added,
 // removed, repositioned).
-const DESKTOP_SEED_VERSION = 21;
+const DESKTOP_SEED_VERSION = 22;
 const DESKTOP_SEED_VERSION_KEY = 'cb.desktop-seed-version';
-const QUICKLAUNCH_SEED_VERSION = 9;
+const QUICKLAUNCH_SEED_VERSION = 10;
 const QUICKLAUNCH_SEED_VERSION_KEY = 'cb.quicklaunch-seed-version';
 const SHARED_SEED_VERSION = 1;
 const SHARED_SEED_VERSION_KEY = 'cb.shared-seed-version';
+const STARTUP_SEED_VERSION = 4;
+const STARTUP_SEED_VERSION_KEY = 'cb.startup-seed-version';
+const STICKIES_SEED_VERSION = 2;
+const STICKIES_SEED_VERSION_KEY = 'cb.stickies-seed-version';
 
 // Left-edge column on the desktop: y stack PC (built-in, y=40),
 // Network (built-in, y=120), Home (y=200), Amp (y=280), Buddies
-// (y=360), codebutler.com (y=440), Trash (built-in, anchored bottom).
+// (y=360), codebutler.com (y=440), GitHub (y=520), Trash (built-in,
+// anchored bottom).
 // PC and Trash are NOT seeded — the desktop renderer stamps them as
 // built-in DOM-only icons. Explicit `icon` on each entry so they
 // don't inherit from the resolved target (fragile: Home resolves to
@@ -37,14 +42,24 @@ const DESKTOP_ITEMS = [
   { kind: 'alias',    name: 'Amp',            target: '/Apps/Media/Amp.app',        icon: 'px-audio-waveform', x: 40, y: 280 },
   { kind: 'alias',    name: 'Buddies',        target: '/Apps/Internet/Buddies.app', icon: 'px-users',         x: 40, y: 360 },
   { kind: 'shortcut', name: 'codebutler.com', target: 'https://codebutler.com',     icon: 'px-globe',         x: 40, y: 440 },
+  { kind: 'shortcut', name: 'GitHub',         target: 'https://github.com/codebutler/pc', icon: 'px-github',    x: 40, y: 520 },
 ];
 
 // Win98-style strip at the taskbar's bottom-left. Pins are regular
 // aliases; js/taskbar/quick-launch.js sorts by `ordinal`.
 const QUICKLAUNCH_PINS = [
-  { name: 'Surf',    target: '/Apps/Internet/Surf.app',    icon: 'px-globe',      ordinal: 100 },
-  { name: 'Stickies', target: '/Apps/Tools/Stickies.app',  icon: 'px-note',       ordinal: 200 },
-  { name: 'Calc',    target: '/Apps/Tools/Calc.app',       icon: 'px-calculator', ordinal: 300 },
+  { name: 'Surf', target: '/Apps/Internet/Surf.app', icon: 'px-globe',      ordinal: 100 },
+  { name: 'Text', target: '/Apps/Tools/Text.app',    icon: 'px-file-text',  ordinal: 200 },
+  { name: 'Calc', target: '/Apps/Tools/Calc.app',    icon: 'px-calculator', ordinal: 300 },
+];
+
+// Shortcuts dropped into /Home/Library/Startup — opened on every boot
+// by startup.js via the standard file-opener. The `stickies:startup`
+// URL-scheme target lets the app distinguish a boot-time launch from
+// a normal user-driven launch (so it can self-quit when there are no
+// stickies to display, instead of sitting idle in the process list).
+const STARTUP_ITEMS = [
+  { name: 'Stickies', target: 'stickies:startup', icon: 'px-sticker' },
 ];
 
 async function wipeFolder(folder) {
@@ -82,6 +97,49 @@ async function seedQuickLaunch() {
     await mkAlias('/Home/Library/Launcher/' + p.name, p.target, { ordinal: p.ordinal, icon: p.icon });
   }
   try { localStorage.setItem(QUICKLAUNCH_SEED_VERSION_KEY, String(QUICKLAUNCH_SEED_VERSION)); }
+  catch { /* private mode */ }
+}
+
+async function seedStartup() {
+  const stored = parseInt(localStorage.getItem(STARTUP_SEED_VERSION_KEY) || '0', 10);
+  if (stored === STARTUP_SEED_VERSION) return;
+  await wipeFolder('/Home/Library/Startup');
+  for (const item of STARTUP_ITEMS) {
+    const path = '/Home/Library/Startup/' + item.name;
+    await write(path, { type: 'shortcut', target: item.target, icon: item.icon });
+  }
+  try { localStorage.setItem(STARTUP_SEED_VERSION_KEY, String(STARTUP_SEED_VERSION)); }
+  catch { /* private mode */ }
+}
+
+// Drops a welcome sticky in /Home/Library/Stickies on first boot so
+// `stickies:startup` has something to show (the startup shim self-quits
+// when the dir is empty). Must run before seedStartup's shortcut fires
+// at boot — seedSystemDefaults orders it accordingly. Empty bodies get
+// hard-deleted via the × button, so the seed survives until the user
+// either types into it or clicks ×.
+async function seedStickies() {
+  const stored = parseInt(localStorage.getItem(STICKIES_SEED_VERSION_KEY) || '0', 10);
+  if (stored === STICKIES_SEED_VERSION) return;
+  try {
+    await write('/Home/Library/Stickies/Welcome', {
+      type: 'note',
+      creator: 'stickies',
+      body:
+`welcome to pc.
+
+poke around. start menu's
+down there ↓
+
+vibe-coded with claude code
+by @codebutler`,
+      x: 80, y: 80, w: 260, h: 220,
+    });
+  } catch (err) {
+    console.warn('[system-defaults] stickies seed failed:', err);
+    return;
+  }
+  try { localStorage.setItem(STICKIES_SEED_VERSION_KEY, String(STICKIES_SEED_VERSION)); }
   catch { /* private mode */ }
 }
 
@@ -176,6 +234,8 @@ under \`/Network/<your hostname>/Shared\`.
 export async function seedSystemDefaults() {
   await seedDesktop();
   await seedQuickLaunch();
+  await seedStickies();
+  await seedStartup();
   await seedShared();
   await reconcileDesktop();
 }

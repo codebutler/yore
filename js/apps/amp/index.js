@@ -393,8 +393,10 @@ function updateTrayEqBars() {
   setTrayStyleVars('amp', vars);
 }
 
-// Eager-boot hook: build the windows (startClosed → no task buttons)
-// and register the tray icon. Called by mountEagerApps at boot.
+// First-launch hook: build the windows (startClosed → no task buttons)
+// and register the tray icon. Called by show() via ensureMounted; not
+// invoked at boot anymore (apps that want to auto-launch live in
+// /Home/Library/Startup as user-managed aliases).
 export async function mount() {
   await ensureMounted();
   ensureTrayIcon();

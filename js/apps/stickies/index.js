@@ -19,27 +19,28 @@ import {
   stat as vfsStat,
   list as vfsList,
   readById,
-  writeById,
   write as vfsWrite,
   patchById,
   move as vfsMove,
   remove as vfsRemove,
   mkdir as vfsMkdir,
+  moveToTrash as vfsMoveToTrash,
+  renameById as vfsRenameById,
+  subscribe as vfsSubscribe,
   isWritablePath,
 } from '../../vfs/index.js';
 import { followById } from '../../follow-by-id.js';
+import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
+import { bringToFront, TOPIC_WINDOWS_CHANGED } from '../../window-manager/index.js';
+import { emit as busEmit } from '../../bus.js';
 import {
-  showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE,
-} from '../../window-actions.js';
-import { bringToFront } from '../../window-manager/index.js';
-import { on as busOn } from '../../bus.js';
-import {
-  mountWindow, getAllInstanceWindows, getInstanceWindow,
+  mountWindow, getAllInstanceWindows,
 } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import * as tray from '../../taskbar/tray.js';
 import { openMenu } from '../../menu.js';
-import { openApp } from '../../app-registry.js';
+import { openApp, quitApp } from '../../app-registry.js';
+import { confirmDialog, customDialog } from '../../dialog.js';
 import { CELL } from '../../state.js';
 
 const STICKIES_DIR = '/Home/Library/Stickies';
@@ -51,23 +52,30 @@ const DEFAULT_H = 180;
 const PLACEMENT_BASE_X = 80;
 const PLACEMENT_BASE_Y = 80;
 const PLACEMENT_STEP = 30;
+// Height of the top "titlebar zone" (× button + drag region) that
+// only shows while the sticky is active. The window grows upward by
+// this amount on activation so the bottom edge and the textarea
+// contents stay pinned to their current screen position.
+const TITLEBAR_H = 14;
 
 function snap(v) { return Math.round(v / CELL) * CELL; }
+
+// Sticky paper palette. Keys are stable record values; the CSS reads
+// them via `data-color`. `yellow` is the default — applied implicitly
+// when no color is set so existing records keep their look.
+const COLORS = [
+  { id: 'yellow', label: 'Yellow' },
+  { id: 'pink',   label: 'Pink'   },
+  { id: 'green',  label: 'Green'  },
+  { id: 'blue',   label: 'Blue'   },
+  { id: 'purple', label: 'Purple' },
+  { id: 'gray',   label: 'Gray'   },
+];
 
 function pathLabel(path) {
   if (!path) return 'Sticky';
   const base = path.slice(path.lastIndexOf('/') + 1);
   return base || 'Sticky';
-}
-
-// Title-row preview for the tray menu. First non-empty line, trimmed.
-function previewLine(body, fallback) {
-  if (!body) return fallback;
-  for (const line of body.split('\n')) {
-    const t = line.trim();
-    if (t) return t.length > 36 ? t.slice(0, 35) + '…' : t;
-  }
-  return fallback;
 }
 
 function liveStickies() { return getAllInstanceWindows('stickies'); }
@@ -76,9 +84,10 @@ function isWinVisible(win) {
 }
 
 // ── Migration ────────────────────────────────────────────────────────
-// Runs once at boot via eager mount(). Moves every `type: 'note'`
-// record under /Home/Documents/Notes/ to /Home/Documents/Stickies/ and
-// updates the creator. Best-effort: per-record failures are logged
+// Runs once when this module loads (i.e. on first launch of Stickies,
+// whatever the trigger — startup folder, Start menu, file open). Moves
+// every record under /Home/Documents/Notes/ to /Home/Library/Stickies/
+// and updates the creator. Best-effort: per-record failures are logged
 // but don't stop the rest.
 async function migrateLegacyNotes() {
   const legacy = await vfsStat(LEGACY_DIR).catch(() => null);
@@ -140,13 +149,12 @@ function pickPlacement() {
   return { x: snap(PLACEMENT_BASE_X), y: snap(PLACEMENT_BASE_Y) };
 }
 
-// Eager-boot migration. Idempotent — bails out fast when the legacy
-// folder isn't around. Surfaced on the instance returned by create()
-// so the registry's mountEagerApps hook invokes it.
-async function bootMigration() {
-  try { await migrateLegacyNotes(); }
-  catch (e) { console.error('[stickies] migration error:', e); }
-}
+// Run the legacy /Documents/Notes migration once when the module
+// loads. Top-level await delays first launch by however long it takes
+// — typically a single stat() that returns null. Idempotent: future
+// imports (after a quit/relaunch cycle re-uses the cached module so
+// this only runs once per page load).
+await migrateLegacyNotes().catch((e) => console.error('[stickies] migration error:', e));
 
 // Custom create() override used by the registry's `creates:` entry.
 // Lands the new record in /Home/Documents/Stickies/ regardless of
@@ -180,8 +188,10 @@ export function create() {
 }
 
 function buildInstance() {
-  let beforeCloseUnsub = null;
+  let pageHideBound = false;
   let trayRegistered = false;
+  let unsubscribeDir = null;
+  let syncTimer = null;
   const onPageHide = () => {
     for (const win of liveStickies()) flushSave(win._instance);
   };
@@ -191,19 +201,26 @@ function buildInstance() {
   }
 
   function bindLifecycleListeners() {
-    if (beforeCloseUnsub) return;
-    beforeCloseUnsub = busOn(TOPIC_BEFORE_CLOSE, (win) => {
-      const entry = win._instance;
-      if (!entry || win.getAttribute('app') !== 'stickies') return;
-      flushSave(entry);
-      entry.unfollow?.();
-      entry.geomObserver?.disconnect();
-      if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
-      // Defer the tray refresh — at TOPIC_BEFORE_CLOSE the window is
-      // still in the DOM, so liveStickies() would still include it.
-      setTimeout(refreshTray, 0);
-    });
+    if (pageHideBound) return;
+    pageHideBound = true;
     window.addEventListener('pagehide', onPageHide);
+    bindDirWatch();
+  }
+
+  // Live-monitor STICKIES_DIR. Every mutation (write, move, remove)
+  // schedules a debounced syncAllStickies, which reconciles the open
+  // windows against the current dir listing — opens new ones, closes
+  // any whose record left. The 50ms debounce coalesces the storm of
+  // body-save events that fire while the user is typing.
+  function bindDirWatch() {
+    if (unsubscribeDir) return;
+    unsubscribeDir = vfsSubscribe(STICKIES_DIR, () => {
+      if (syncTimer) return;
+      syncTimer = setTimeout(() => {
+        syncTimer = null;
+        syncAllStickies().catch((e) => console.error('[stickies] watch sync:', e));
+      }, 50);
+    });
   }
 
   function ensureTrayIcon() {
@@ -215,7 +232,7 @@ function buildInstance() {
     tray.add({
       id: TRAY_ID,
       label: 'Stickies',
-      icon: 'px-note',
+      icon: 'px-sticker',
       onClick: openTrayMenu,
       onContextMenu: openTrayMenu,
     });
@@ -223,122 +240,203 @@ function buildInstance() {
   }
 
   function refreshTray() {
-    const visible = liveStickies().filter(isWinVisible);
-    if (!visible.length) {
-      if (trayRegistered) {
-        tray.remove(TRAY_ID);
-        trayRegistered = false;
-      }
-      return;
-    }
+    // Tray icon stays put for the lifetime of the app — even with zero
+    // stickies — so the registry's isAlive check keeps seeing
+    // rec.tray.size > 0 and doesn't auto-quit the process when the
+    // user deletes their last sticky. The icon only goes away on
+    // explicit quit() (via Internals → Quit, or the tray menu).
     if (!trayRegistered) {
       ensureTrayIcon();
       return;
     }
-    tray.update(TRAY_ID, { label: `Stickies (${visible.length})` });
+    const visible = liveStickies().filter(isWinVisible);
+    const label = visible.length ? `Stickies (${visible.length})` : 'Stickies';
+    tray.update(TRAY_ID, { label });
   }
 
   function openTrayMenu(e) {
     const x = e?.clientX ?? 0, y = e?.clientY ?? 0;
-    const open = liveStickies().filter(isWinVisible);
-    const stickyItems = open.map((win) => ({
-      label: previewLine(win._instance?.area?.value, pathLabel(win._instance?.path)),
-      action: () => {
-        showWindowGroup(win);
-        bringToFront(win);
-      },
-    }));
     /** @type {any[]} */
     const items = [
-      { label: 'New Sticky', action: () => show() },
+      { label: 'New Sticky', action: () => createSticky() },
+      { separator: true },
+      { label: 'Quit', action: () => quitApp('stickies') },
     ];
-    if (stickyItems.length) {
-      items.push({ separator: true });
-      items.push({
-        label: 'Bring All to Front',
-        action: () => {
-          for (const w of open) {
-            showWindowGroup(w);
-            bringToFront(w);
-          }
-        },
-      });
-      items.push({ separator: true });
-      items.push(...stickyItems);
-    }
     openMenu({ x, y, items });
   }
 
-  // show(path) — open or focus the sticky at `path`. With no `path`
-  // (Start menu launch, tray "New Sticky"), lazy-creates a fresh
-  // sticky and opens it.
+  // Public launch entry. With no `path`, opens any existing stickies;
+  // creates a fresh one only when the dir is empty — launching a "blank
+  // canvas" sticky for first-time users without spawning a new sticky
+  // every time the user clicks the app icon.
+  // Public launch entry. With no `path`, opens any existing stickies;
+  // creates a fresh one only when the dir is empty so a Start-menu /
+  // dock launch on a brand-new install gets a blank canvas instead of
+  // a silent no-op. Boot-time launches go through openUrl (not show)
+  // and short-circuit before reaching this auto-create path.
   async function show(path) {
     bindLifecycleListeners();
-    let entryStat = path ? await vfsStat(path).catch(() => null) : null;
-    if (!entryStat) {
-      if (path && !isWritablePath(path)) {
-        console.warn('[stickies] cannot open missing read-only sticky:', path);
-        return;
-      }
-      const target = path || (await (async () => {
+    let target = path;
+    if (!target) {
+      const existing = await vfsList(STICKIES_DIR).catch(() => []);
+      const hasStickies = existing.some((it) => it.type !== 'folder');
+      if (!hasStickies) {
         try { await vfsMkdir(STICKIES_DIR); }
         catch (err) {
           if (err?.code !== 'EEXIST' && err?.code !== 'EISDIR') throw err;
         }
         const name = await nextStickyName();
-        return STICKIES_DIR + '/' + name;
-      })());
-      const placement = pickPlacement();
-      const created = await vfsWrite(target, {
-        type: 'note', creator: 'stickies', body: '',
-        x: placement.x, y: placement.y, w: DEFAULT_W, h: DEFAULT_H,
-      });
-      entryStat = created;
+        target = STICKIES_DIR + '/' + name;
+        const placement = pickPlacement();
+        await vfsWrite(target, {
+          type: 'note', creator: 'stickies', body: '',
+          x: placement.x, y: placement.y, w: DEFAULT_W, h: DEFAULT_H,
+        });
+      }
     }
+    await syncAllStickies({ focusPath: target });
+  }
+
+  // URL-scheme entry. Implicitly bound to `stickies:` via the registry
+  // — every app id auto-claims its own scheme (see js/url-schemes.js).
+  // The Startup folder's `stickies:startup` shortcut hits this on
+  // boot. With no stickies to display we self-quit so the app doesn't
+  // sit idle in the process list (loadAppModule already built the
+  // instance by the time we run; quitApp does the teardown).
+  async function openUrl(_url, parsed) {
+    if (parsed?.rest === 'startup') {
+      const items = await vfsList(STICKIES_DIR).catch(() => []);
+      const hasStickies = items.some((it) => it.type !== 'folder');
+      if (!hasStickies) {
+        quitApp('stickies');
+        return;
+      }
+    }
+    await show();
+  }
+
+  // Mount-or-focus the sticky at `path`. The record must already exist —
+  // every creation flow (show() / createSticky) writes the record first
+  // and lets syncAllStickies pick it up. A missing file at stat time
+  // means it was just deleted (e.g. the user clicked × while an earlier
+  // syncAllStickies was mid-flight from a geom save); skip silently
+  // instead of resurrecting it via vfsWrite.
+  //
+  // `opts.focus` auto-focuses the textarea AND brings the window to the
+  // top of the z-stack. Passed only for the user's intended target so
+  // siblings opened in the same syncAllStickies pass don't race to
+  // steal focus from whatever the user clicked into.
+  async function openSticky(path, opts = {}) {
+    const wantFocus = opts.focus === true;
+    bindLifecycleListeners();
+    const entryStat = await vfsStat(path).catch(() => null);
+    if (!entryStat) return;
     const id = entryStat.id;
     const rec = await readById(id).catch(() => entryStat);
     const initialX = Number.isFinite(rec?.x) ? rec.x : snap(PLACEMENT_BASE_X);
     const initialY = Number.isFinite(rec?.y) ? rec.y : snap(PLACEMENT_BASE_Y);
     const initialW = Number.isFinite(rec?.w) ? rec.w : DEFAULT_W;
     const initialH = Number.isFinite(rec?.h) ? rec.h : DEFAULT_H;
+    // "Pin to Desktop" toggle. Pinned = desktop-widget mode (sticky
+    // z-band, no taskbar button) — the canonical Stickies behavior and
+    // the default for every new sticky. Unpinned promotes the window
+    // into the regular app z-band so it sits above other windows and
+    // gets a taskbar entry.
+    const pinned = rec?.pinned !== false;
     const win = await mountWindow({
       app: 'stickies',
       instanceKey: id,
       title: 'sticky:' + id,
       label: pathLabel(entryStat.path),
-      sticky: true,
-      noTaskButton: true,
+      sticky: pinned,
+      noTaskButton: pinned,
       noMaximize: true,
       noMinimize: true,
       minimized: true,
       width: initialW,
       height: initialH,
+      onClose: (closedWin) => confirmDelete(closedWin),
       body: () => loadTemplate('js/apps/stickies/template.html', 'tpl-sticky'),
       setup: (mountedWin) => {
-        // Seed initial position before the cascade-fallback runs.
+        // Persisted geometry is the ACTIVE size + position. Newly
+        // mounted windows start inactive, so apply the titlebar
+        // offset immediately: top moves down by TITLEBAR_H and height
+        // shrinks by the same amount. Bottom edge stays at y + h.
         mountedWin.style.left = initialX + 'px';
-        mountedWin.style.top  = initialY + 'px';
+        mountedWin.style.top  = (initialY + TITLEBAR_H) + 'px';
+        mountedWin.style.height = (initialH - TITLEBAR_H) + 'px';
+        applyColor(mountedWin, rec?.color);
         const entry = {
           win: mountedWin, area: null, banner: null,
-          saveTimer: null, geomObserver: null,
+          saveTimer: null, geomObserver: null, activeObserver: null,
           id, path: entryStat.path,
           // Last persisted geometry — used by the observer to debounce.
-          lastX: initialX, lastY: initialY, lastW: initialW, lastH: initialH,
+          // Seeded with the inactive-visual values that we just wrote
+          // to style.top/height so the first observer callback (from
+          // the writes above) is a no-op.
+          // last* tracks PERSISTED geometry (the active-pose values).
+          // The visual style.top/height differ by ±TITLEBAR_H when
+          // inactive; flushGeomSave normalizes back to persisted-space
+          // before comparing, so these don't carry the offset.
+          lastX: initialX, lastY: initialY,
+          lastW: initialW, lastH: initialH,
         };
         mountedWin._instance = entry;
         entry.ready = wireStickyWindow(entry);
       },
     });
     await win._instance.ready;
-    showWindowGroup(win);
-    setTimeout(() => {
-      const area = win._instance.area;
-      if (!area) return;
-      area.focus();
-      area.setSelectionRange(area.value.length, area.value.length);
-    }, 80);
+    // Skip the show-fade for already-visible cache hits — re-adding
+    // .visible re-triggers the opacity transition and reads as a flash
+    // on every dir-watcher pass.
+    if (win.dataset.closed || win.classList.contains('minimized')) {
+      showWindowGroup(win, { bringToFront: wantFocus });
+    } else if (wantFocus) {
+      bringToFront(win);
+    }
+    if (wantFocus) {
+      setTimeout(() => {
+        const area = win._instance.area;
+        if (!area) return;
+        area.focus();
+        area.setSelectionRange(area.value.length, area.value.length);
+      }, 80);
+    }
     ensureTrayIcon();
     return win;
+  }
+
+  // X-button handler — Stickies treats "close" as "delete the sticky"
+  // (with confirmation). On OK we drop the VFS record; followById's
+  // onGone callback then hides the window and cleans up. On Cancel we
+  // do nothing — the window stays exactly as it was.
+  async function confirmDelete(win) {
+    const entry = win._instance;
+    if (!entry) { hideWindowGroup(win); return; }
+    flushSave(entry);
+    // An "unloved" sticky — empty body AND still carrying the default
+    // `Sticky N` name — hard-deletes without prompting (nothing the
+    // user would notice losing). Anything the user touched (typed
+    // body OR custom name) prompts and routes through Trash so it's
+    // recoverable. The default-name regex matches what nextStickyName
+    // produces, so a manual rename to e.g. "Sticky 5" is a false-
+    // negative; tolerable, but worth flagging if it ever bites.
+    const body = entry.area?.value?.trim() || '';
+    const name = pathLabel(entry.path);
+    const unloved = !body && /^Sticky \d+$/.test(name);
+    if (unloved) {
+      try { await vfsRemove(entry.path); }
+      catch (e) { console.error('[stickies] delete failed:', e); }
+      return;
+    }
+    const ok = await confirmDialog(`Move "${name}" to the Trash?`, {
+      title: 'Delete Sticky',
+      okLabel: 'Move to Trash',
+      cancelLabel: 'Cancel',
+    });
+    if (!ok) return;
+    try { await vfsMoveToTrash(entry.path); }
+    catch (e) { console.error('[stickies] move-to-trash failed:', e); }
   }
 
   function hide() {
@@ -355,14 +453,105 @@ function buildInstance() {
     if (entry?.path) show(entry.path);
   }
 
+  // Cooperative quit (Internals → Quit). Tear down each sticky window
+  // entirely so the registry's isAlive check returns false. Without this,
+  // the cb-windows stay attached after a quit and the process record
+  // sticks around (only Kill ever removes the app from the process list).
   function quit() {
-    try { beforeCloseUnsub?.(); } catch {}
-    beforeCloseUnsub = null;
+    for (const win of liveStickies()) tearDownWindow(win);
     window.removeEventListener('pagehide', onPageHide);
+    pageHideBound = false;
+    if (unsubscribeDir) { unsubscribeDir(); unsubscribeDir = null; }
+    if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
     if (trayRegistered) {
       tray.remove(TRAY_ID);
       trayRegistered = false;
     }
+  }
+
+  function tearDownWindow(win) {
+    const entry = win._instance;
+    if (entry) {
+      flushSave(entry);
+      try { entry.unfollow?.(); } catch {}
+      try { entry.geomObserver?.disconnect(); } catch {}
+      try { entry.activeObserver?.disconnect(); } catch {}
+      if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
+      if (entry.geomTimer) { clearTimeout(entry.geomTimer); entry.geomTimer = null; }
+      if (entry.focusTimer) { clearTimeout(entry.focusTimer); entry.focusTimer = null; }
+    }
+    try { win.remove(); } catch {}
+  }
+
+  // Reconcile the open windows with the contents of STICKIES_DIR:
+  // open windows for any files that don't yet have one, and close
+  // windows whose backing record has left the dir (deleted, moved to
+  // Trash, dragged out via Filer). Called by show() after its primary
+  // action AND on every dir-watcher tick — both produce the same
+  // outcome, so deletes-by-X-button and external moves take the same
+  // path. Idempotent: untouched files no-op via the instance-key cache.
+  async function syncAllStickies({ focusPath = null } = {}) {
+    bindLifecycleListeners();
+    let items = [];
+    try { items = await vfsList(STICKIES_DIR); }
+    catch { items = []; /* folder may not exist yet */ }
+    const files = items.filter((it) => it.type !== 'folder');
+    const livingIds = new Set(files.map((it) => it.id));
+    // Close windows whose record is no longer in the dir.
+    for (const win of liveStickies()) {
+      const id = win._instance?.id;
+      if (id != null && !livingIds.has(id)) detachStickyWindow(win);
+    }
+    // Mount in lastFocused-ascending order so the most-recently-focused
+    // sticky ends up last and gets the highest z (cb-window's
+    // connectedCallback pulls a fresh value from nextStickyZ on each
+    // mount). Stickies the user hasn't touched yet sort by name as a
+    // stable fallback. Sequential awaits keep the order deterministic;
+    // cache hits return synchronously so this is no slower than the
+    // old Promise.all once everything is mounted.
+    files.sort((a, b) => {
+      const af = a.lastFocused || 0;
+      const bf = b.lastFocused || 0;
+      if (af !== bf) return af - bf;
+      return (a.name || '').localeCompare(b.name || '');
+    });
+    for (const it of files) {
+      await openSticky(it.path, { focus: it.path === focusPath })
+        .catch((e) => console.error('[stickies] open failed:', it.path, e));
+    }
+    refreshTray();
+  }
+
+  // Hide + clean up a sticky window whose backing file has left
+  // STICKIES_DIR. Shared between syncAllStickies (the dir-watcher's
+  // path) and the per-sticky followById onGone fallback.
+  //
+  // Removes the cb-window from the DOM after the hide animation. If
+  // we only hide, getAllInstanceWindows keeps returning it (the
+  // instance cache filters by isConnected), so every subsequent
+  // dir-watcher tick re-runs detachStickyWindow → hideWindowGroup →
+  // focusPrevious on the same orphan and steals focus for an
+  // arbitrary sticky. That manifested as "click a sticky, click the
+  // desktop, focus jumps back" — the textarea blur fires a body save,
+  // the save mutates the dir, the watcher finds the orphan, and the
+  // orphan's hideWindowGroup re-activates whatever was previously on
+  // top. `detached` guards against the double-detach during the fade
+  // window itself.
+  const DETACH_REMOVE_MS = 240;
+  function detachStickyWindow(win) {
+    const entry = win._instance;
+    if (entry?.detached) return;
+    if (entry) entry.detached = true;
+    hideWindowGroup(win);
+    if (entry) {
+      try { entry.unfollow?.(); } catch {}
+      try { entry.geomObserver?.disconnect(); } catch {}
+      try { entry.activeObserver?.disconnect(); } catch {}
+      if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
+      if (entry.geomTimer) { clearTimeout(entry.geomTimer); entry.geomTimer = null; }
+      if (entry.focusTimer) { clearTimeout(entry.focusTimer); entry.focusTimer = null; }
+    }
+    setTimeout(() => { try { win.remove(); } catch {} }, DETACH_REMOVE_MS);
   }
 
   async function wireStickyWindow(entry) {
@@ -372,6 +561,14 @@ function buildInstance() {
     await loadInto(entry);
     entry.area.addEventListener('input', () => scheduleSave(entry));
     entry.area.addEventListener('blur', () => flushSave(entry));
+    // Right-click anywhere on the sticky for the paper-color palette
+    // and a Delete option. Suppresses the browser-native context menu so
+    // we stay on-theme even when the user right-clicks the textarea.
+    entry.win.addEventListener('contextmenu', (e) => {
+      if (!isWritablePath(entry.path)) return;
+      e.preventDefault();
+      openStickyMenu(entry, e.clientX, e.clientY);
+    });
 
     // Persist geometry. cb-window writes style.left/top on drag pointerup
     // and style.width/height on resize pointermove (final value on
@@ -380,19 +577,139 @@ function buildInstance() {
     entry.geomObserver = new MutationObserver(() => scheduleGeomSave(entry));
     entry.geomObserver.observe(entry.win, { attributes: true, attributeFilter: ['style'] });
 
+    // Toggle the visual titlebar offset when the window's active state
+    // flips. Persisted top/height are the active values; inactive
+    // shows top + TITLEBAR_H, height - TITLEBAR_H, so the bottom edge
+    // and the textarea contents stay pinned in screen space while the
+    // 14px chrome strip animates in/out at the top.
+    let wasActive = entry.win.classList.contains('active');
+    entry.activeObserver = new MutationObserver(() => {
+      const isActive = entry.win.classList.contains('active');
+      if (isActive === wasActive) return;
+      wasActive = isActive;
+      applyActiveOffset(entry, isActive);
+      // Persist focus order — syncAllStickies sorts by lastFocused on
+      // boot so the user's z-stack survives reload. Save on activate
+      // only; deactivate is implicit (some other sticky activated and
+      // wrote its own newer timestamp).
+      if (isActive) scheduleFocusSave(entry);
+    });
+    entry.activeObserver.observe(entry.win, { attributes: true, attributeFilter: ['class'] });
+
+    // Per-sticky subscription is just for live in-place changes —
+    // rename within the dir (label) and external body/color edits.
+    // The dir watcher (in syncAllStickies) owns open/close decisions,
+    // including moves to Trash, deletes, and restores.
     entry.unfollow = followById(entry.id, /** @type {any} */ ({
       onPath: (newPath) => {
+        if (!newPath.startsWith(STICKIES_DIR + '/')) return;
         entry.path = newPath;
-        entry.win.setAttribute('label', pathLabel(newPath));
+        const label = pathLabel(newPath);
+        entry.win.setAttribute('label', label);
+        const titleEl = entry.win.querySelector('.cb-title');
+        if (titleEl?.firstChild) titleEl.firstChild.nodeValue = label;
         applyWritability(entry);
       },
-      onGone: () => {
-        hideWindowGroup(entry.win);
-        entry.unfollow?.();
-        entry.geomObserver?.disconnect();
-        refreshTray();
+      onChange: (fresh) => {
+        if (!fresh || !entry.area) return;
+        if (document.activeElement === entry.area) return;
+        const incoming = fresh.body || '';
+        if (incoming !== entry.area.value) entry.area.value = incoming;
+        if ('color' in fresh) applyColor(entry.win, fresh.color);
+        if ('pinned' in fresh) {
+          const desired = fresh.pinned !== false;
+          if (desired !== isPinned(entry.win)) applyPinned(entry.win, desired);
+        }
       },
     }));
+  }
+
+  function applyColor(win, color) {
+    const valid = COLORS.find((c) => c.id === color);
+    if (valid && valid.id !== 'yellow') win.dataset.color = valid.id;
+    else delete win.dataset.color;
+  }
+
+  async function setColor(entry, color) {
+    applyColor(entry.win, color);
+    try { await patchById(entry.id, { color }); }
+    catch (e) { console.error('[stickies] color save failed:', e); }
+  }
+
+  // Default is pinned. The record only stores an explicit `false`; a
+  // missing field means "still pinned" so old stickies keep working.
+  function isPinned(win) {
+    return !!win.hasAttribute('sticky');
+  }
+
+  function applyPinned(win, pinned) {
+    if (pinned) {
+      win.setAttribute('sticky', '');
+      win.setAttribute('no-task-button', '');
+    } else {
+      win.removeAttribute('sticky');
+      win.removeAttribute('no-task-button');
+    }
+    // Re-bump z under the new band (bringToFront branches on the
+    // sticky attribute) and tell the taskbar to re-derive its strip
+    // — task-buttons.js only auto-rebuilds on the standard topics.
+    bringToFront(win);
+    busEmit(TOPIC_WINDOWS_CHANGED);
+  }
+
+  async function setPinned(entry, pinned) {
+    applyPinned(entry.win, pinned);
+    try { await patchById(entry.id, { pinned }); }
+    catch (e) { console.error('[stickies] pin save failed:', e); }
+  }
+
+  // Rename via a small text-input dialog. renameById changes only the
+  // record's name (id stays put), so the per-sticky followById onPath
+  // handler picks it up and refreshes the titlebar without re-mounting.
+  async function renameSticky(entry) {
+    const current = pathLabel(entry.path);
+    const body = document.createElement('div');
+    body.className = 'cb-rename-body';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'cb-input-flat';
+    input.value = current;
+    input.style.width = '100%';
+    input.style.boxSizing = 'border-box';
+    body.appendChild(input);
+    setTimeout(() => { input.focus(); input.select(); }, 0);
+    const ok = await customDialog({
+      title: 'Rename sticky', body, okLabel: 'Rename', cancelLabel: 'Cancel',
+    });
+    if (!ok) return;
+    const next = input.value.trim();
+    if (!next || next === current) return;
+    try { await vfsRenameById(entry.id, { name: next }); }
+    catch (e) { console.error('[stickies] rename failed:', e); }
+  }
+
+  function openStickyMenu(entry, x, y) {
+    const current = entry.win.dataset.color || 'yellow';
+    const pinned = isPinned(entry.win);
+    /** @type {any[]} */
+    const items = COLORS.map((c) => ({
+      label: c.label,
+      icon: 'sticky-swatch sticky-swatch-' + c.id,
+      indicator: 'radio',
+      current: c.id === current,
+      action: () => setColor(entry, c.id),
+    }));
+    items.push({ separator: true });
+    items.push({
+      label: 'Pin to Desktop',
+      indicator: 'check',
+      current: pinned,
+      action: () => setPinned(entry, !pinned),
+    });
+    items.push({ separator: true });
+    items.push({ label: 'Rename…', action: () => renameSticky(entry) });
+    items.push({ label: 'Delete', action: () => confirmDelete(entry.win) });
+    openMenu({ x, y, items });
   }
 
   function applyWritability(entry) {
@@ -405,9 +722,11 @@ function buildInstance() {
     try {
       const rec = await readById(entry.id);
       entry.area.value = rec?.body || '';
+      entry.lastSavedBody = entry.area.value;
     } catch (e) {
       console.error('[stickies] load failed:', e);
       entry.area.value = '';
+      entry.lastSavedBody = '';
     }
   }
 
@@ -417,11 +736,19 @@ function buildInstance() {
     entry.saveTimer = setTimeout(() => flushSave(entry), SAVE_DEBOUNCE_MS);
   }
 
+  // Skip writes when the body hasn't changed since the last load/save.
+  // blur fires flushSave on every focus loss (including clicking the
+  // desktop on an untouched sticky); without this no-op check, that
+  // would mutate the dir and run a full syncAllStickies tick for
+  // nothing.
   function flushSave(entry) {
     if (!entry?.area) return;
     if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
     if (!isWritablePath(entry.path)) return;
-    patchById(entry.id, { body: entry.area.value }).catch((e) => {
+    const body = entry.area.value;
+    if (body === entry.lastSavedBody) return;
+    entry.lastSavedBody = body;
+    patchById(entry.id, { body }).catch((e) => {
       console.error('[stickies] save failed:', e);
     });
   }
@@ -432,19 +759,58 @@ function buildInstance() {
     entry.geomTimer = setTimeout(() => flushGeomSave(entry), SAVE_DEBOUNCE_MS);
   }
 
+  // Debounced lastFocused write — only the FINAL focus in a rapid
+  // tab-through sticks (every intermediate activation gets cancelled),
+  // which keeps a quick alt-tab pass from churning the dir.
+  function scheduleFocusSave(entry) {
+    if (!isWritablePath(entry.path)) return;
+    if (entry.focusTimer) clearTimeout(entry.focusTimer);
+    entry.focusTimer = setTimeout(() => {
+      entry.focusTimer = null;
+      patchById(entry.id, { lastFocused: Date.now() }).catch((e) => {
+        console.error('[stickies] focus save failed:', e);
+      });
+    }, SAVE_DEBOUNCE_MS);
+  }
+
+  // Slide top/height when the sticky's active state flips. Persisted
+  // geometry is the ACTIVE size + position; inactive visual is
+  // (top + TITLEBAR_H, height - TITLEBAR_H) so the bottom edge stays
+  // put. last* tracks persisted-space values and isn't touched here —
+  // flushGeomSave normalizes the visual style back into persisted
+  // space before diffing, so this offset doesn't trigger spurious
+  // saves or stomp a pending pre-deactivation drag.
+  function applyActiveOffset(entry, isActive) {
+    const win = entry.win;
+    const top = parseFloat(win.style.top);
+    const h   = parseFloat(win.style.height);
+    if (Number.isNaN(top) || Number.isNaN(h)) return;
+    const delta = isActive ? -TITLEBAR_H : TITLEBAR_H;
+    win.style.top    = (top + delta) + 'px';
+    win.style.height = (h   - delta) + 'px';
+  }
+
   function flushGeomSave(entry) {
     if (entry.geomTimer) { clearTimeout(entry.geomTimer); entry.geomTimer = null; }
     if (!isWritablePath(entry.path)) return;
     const win = entry.win;
-    const x = parseFloat(win.style.left);
-    const y = parseFloat(win.style.top);
-    const w = parseFloat(win.style.width)  || win.offsetWidth  || DEFAULT_W;
-    const h = parseFloat(win.style.height) || win.offsetHeight || DEFAULT_H;
-    if (Number.isNaN(x) || Number.isNaN(y)) return;
+    const visualX = parseFloat(win.style.left);
+    const visualY = parseFloat(win.style.top);
+    const visualW = parseFloat(win.style.width)  || win.offsetWidth  || DEFAULT_W;
+    const visualH = parseFloat(win.style.height) || win.offsetHeight || DEFAULT_H;
+    if (Number.isNaN(visualX) || Number.isNaN(visualY)) return;
+    // Normalize visual → persisted (active-pose) space. Without this
+    // a save scheduled mid-drag but firing post-deactivation would
+    // persist the inactive offset as the new "active" pose.
+    const isActive = win.classList.contains('active');
+    const x = visualX;
+    const y = isActive ? visualY : visualY - TITLEBAR_H;
+    const w = visualW;
+    const h = isActive ? visualH : visualH + TITLEBAR_H;
     // Skip the write if nothing changed past the saved values — the
-    // observer fires for unrelated style mutations (transitions
-    // toggling, .visible class fade, etc.) and we don't want to
-    // churn writeById for a no-op.
+    // observer fires for unrelated style mutations (active toggle
+    // offset, transitions toggling, .visible class fade, etc.) and
+    // we don't want to churn writeById for a no-op.
     if (x === entry.lastX && y === entry.lastY && w === entry.lastW && h === entry.lastH) return;
     entry.lastX = x; entry.lastY = y; entry.lastW = w; entry.lastH = h;
     patchById(entry.id, { x, y, w, h }).catch((e) => {
@@ -452,5 +818,5 @@ function buildInstance() {
     });
   }
 
-  return { show, hide, isVisible, openFile, quit, mount: bootMigration };
+  return { show, hide, isVisible, openFile, openUrl, quit };
 }

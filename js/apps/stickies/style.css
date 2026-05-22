@@ -3,6 +3,223 @@
    theme system. Dark mode uses a deeper paper-yellow rather than
    inverting to blueprint chrome so the metaphor reads in both modes. */
 
+/* Paper colors — one base + dark-mode variant per swatch. Pulled out
+   of the @scope below so the context-menu swatch icons (rendered in
+   document.body, not inside the sticky cb-window) can read them too. */
+/* Frame accent — overrides the global --c-accent so cb-window's border,
+   titlebar stripes, box-shadow, and bottom rule all inherit a tone that
+   matches the paper. Each value is rgb() components, same shape as the
+   global token, so every `rgb(var(--c-accent) / α)` site picks it up
+   without per-sticky overrides at each callsite. */
+cb-window[app="stickies"]                       { --c-accent: 200 168   0; }
+cb-window[app="stickies"][data-color="pink"]    { --c-accent: 215  96 144; }
+cb-window[app="stickies"][data-color="green"]   { --c-accent: 122 176  80; }
+cb-window[app="stickies"][data-color="blue"]    { --c-accent:  74 143 200; }
+cb-window[app="stickies"][data-color="purple"]  { --c-accent: 140 102 200; }
+cb-window[app="stickies"][data-color="gray"]    { --c-accent: 138 138 138; }
+@media (prefers-color-scheme: dark) {
+  cb-window[app="stickies"]                       { --c-accent: 138 122  64; }
+  cb-window[app="stickies"][data-color="pink"]    { --c-accent: 160  80 120; }
+  cb-window[app="stickies"][data-color="green"]   { --c-accent:  90 128  64; }
+  cb-window[app="stickies"][data-color="blue"]    { --c-accent:  74 112 152; }
+  cb-window[app="stickies"][data-color="purple"]  { --c-accent: 106  80 152; }
+  cb-window[app="stickies"][data-color="gray"]    { --c-accent: 112 112 112; }
+}
+
+cb-window[app="stickies"]                       .sticky-body { background-color: #fff8c4; color: #4a3b00; }
+cb-window[app="stickies"][data-color="pink"]    .sticky-body { background-color: #ffd0e0; color: #4a1a2a; }
+cb-window[app="stickies"][data-color="green"]   .sticky-body { background-color: #d6f3c2; color: #1f3a0f; }
+cb-window[app="stickies"][data-color="blue"]    .sticky-body { background-color: #c8e6ff; color: #0f2a4a; }
+cb-window[app="stickies"][data-color="purple"]  .sticky-body { background-color: #e4d6ff; color: #2a1a4a; }
+cb-window[app="stickies"][data-color="gray"]    .sticky-body { background-color: #e6e6e6; color: #2a2a2a; }
+cb-window[app="stickies"]                       .sticky-area,
+cb-window[app="stickies"][data-color]            .sticky-area { background-color: inherit; color: inherit; }
+
+@media (prefers-color-scheme: dark) {
+  cb-window[app="stickies"]                       .sticky-body { background-color: #3a3416; color: #f0e29a; }
+  cb-window[app="stickies"][data-color="pink"]    .sticky-body { background-color: #3e1c28; color: #f5cad8; }
+  cb-window[app="stickies"][data-color="green"]   .sticky-body { background-color: #1f3a16; color: #d6f3c2; }
+  cb-window[app="stickies"][data-color="blue"]    .sticky-body { background-color: #15314c; color: #c8e6ff; }
+  cb-window[app="stickies"][data-color="purple"]  .sticky-body { background-color: #2a1c4a; color: #e4d6ff; }
+  cb-window[app="stickies"][data-color="gray"]    .sticky-body { background-color: #2a2a2a; color: #d9d9d9; }
+}
+
+/* Color-picker swatches in the right-click menu. Lives outside @scope
+   because the menu DOM is in document.body. Same palette as the body
+   rules above — keep these in sync. */
+.cb-context-menu-icon.sticky-swatch {
+  background: var(--swatch);
+  border: 1px solid rgb(0 0 0 / 0.25);
+  -webkit-mask: none;
+  mask: none;
+}
+.cb-context-menu-icon.sticky-swatch-yellow { --swatch: #fff8c4; }
+.cb-context-menu-icon.sticky-swatch-pink   { --swatch: #ffd0e0; }
+.cb-context-menu-icon.sticky-swatch-green  { --swatch: #d6f3c2; }
+.cb-context-menu-icon.sticky-swatch-blue   { --swatch: #c8e6ff; }
+.cb-context-menu-icon.sticky-swatch-purple { --swatch: #e4d6ff; }
+.cb-context-menu-icon.sticky-swatch-gray   { --swatch: #e6e6e6; }
+@media (prefers-color-scheme: dark) {
+  .cb-context-menu-icon.sticky-swatch-yellow { --swatch: #3a3416; }
+  .cb-context-menu-icon.sticky-swatch-pink   { --swatch: #3e1c28; }
+  .cb-context-menu-icon.sticky-swatch-green  { --swatch: #1f3a16; }
+  .cb-context-menu-icon.sticky-swatch-blue   { --swatch: #15314c; }
+  .cb-context-menu-icon.sticky-swatch-purple { --swatch: #2a1c4a; }
+  .cb-context-menu-icon.sticky-swatch-gray   { --swatch: #2a2a2a; }
+}
+
+/* Resize grabber stays out of the way until the sticky is focused —
+   inactive stickies should read as quiet paper, not chrome-laden
+   windows. cb-resize is a child of cb-window, not the sticky-body, so
+   this rule lives outside the @scope. */
+cb-window[app="stickies"]:not(.active) cb-resize { opacity: 0; pointer-events: none; }
+cb-window[app="stickies"].active cb-resize { opacity: 1; }
+
+/* Titlebar — punch the stripe pattern up from the system default 0.25
+   to 0.5 so the sticky's accent reads as a clearly colored header
+   strip rather than a faint wash. Title text gets its own accent-tinted
+   pill (replacing the generic --bg-button) and a deeper text color so
+   the whole header sits inside the paper's color family. cb-titlebar
+   is a child of cb-window, not sticky-body, so these rules also live
+   outside @scope. */
+cb-window[app="stickies"].active cb-titlebar {
+  background: repeating-linear-gradient(
+    0deg,
+    transparent 0px, transparent 1px,
+    rgb(var(--c-accent) / 0.5) 1px, rgb(var(--c-accent) / 0.5) 2px
+  );
+  border-bottom-color: rgb(var(--c-accent) / 0.75);
+}
+/* Title pill — solid bg (a light tint of the sticky's accent) with the
+   full-strength accent for text. Solid (not alpha-blended) so the
+   striped titlebar behind doesn't leak through and chew up the title's
+   contrast. */
+cb-window[app="stickies"] .cb-title {
+  background: color-mix(in srgb, rgb(var(--c-accent)) 22%, white);
+  color: rgb(var(--c-accent));
+}
+@media (prefers-color-scheme: dark) {
+  cb-window[app="stickies"] .cb-title {
+    background: color-mix(in srgb, rgb(var(--c-accent)) 28%, black);
+    color: color-mix(in srgb, rgb(var(--c-accent)) 60%, white);
+  }
+}
+/* Close button — pick up the sticky's accent for the border, background
+   tint, and the X glyph so it sits in the same color family as the
+   titlebar instead of reading as default chrome. */
+cb-window[app="stickies"] cb-close {
+  border-color: rgb(var(--c-accent) / 0.75);
+  background: color-mix(in srgb, rgb(var(--c-accent)) 18%, white);
+}
+cb-window[app="stickies"] cb-close::before,
+cb-window[app="stickies"] cb-close::after {
+  background: rgb(var(--c-accent));
+}
+@media (prefers-color-scheme: dark) {
+  cb-window[app="stickies"] cb-close {
+    background: color-mix(in srgb, rgb(var(--c-accent)) 28%, black);
+  }
+}
+
+/* Sticky titlebar: same compact form Amp's subordinate cluster
+   members use (14px tall, 11px font, no minimize/maximize). Shown
+   only when active — the JS offset (window.top -= 14, height += 14
+   on activation) reserves the 14px above so the textarea below the
+   strip doesn't shift on screen when the titlebar appears. */
+cb-window[app="stickies"]:not(.active) cb-titlebar { display: none; }
+cb-window[app="stickies"] cb-titlebar {
+  height: 14px;
+  font-size: 11px;
+  padding: 0 4px;
+  justify-content: flex-start;
+}
+/* Keep the OS-9 "label chip" — same --bg-button background + content
+   sizing as Amp's subordinate titles. The only sticky-specific change
+   is centering: cb-close on the left would normally shove the chip
+   right inside the flex layout, so we absolute-position it at left:50%
+   + translateX(-50%) to pin it to the bar's true center. max-width
+   leaves room for cb-close on both sides so a long name truncates
+   instead of overlapping the button. */
+cb-window[app="stickies"] .cb-title {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 32px);
+  font-size: 11px;
+  height: 12px;
+  line-height: 12px;
+  padding: 0 6px;
+  pointer-events: none;
+}
+cb-window[app="stickies"] cb-close {
+  width: 8px;
+  height: 8px;
+}
+/* Stickies don't use collapse — hide the extra titlebar button. */
+cb-window[app="stickies"] cb-collapse { display: none; }
+
+/* Sticky scrollbar — keep the universal cb-window ::-webkit-scrollbar
+   styling (width, track, chevron buttons) and override only what's
+   sticky-specific: a paper-toned thumb per color, plus hide-when-
+   inactive. Each color sets `--sticky-thumb`; the thumb rule reads it.
+   Custom widths / wrapper divs / scrollbar-width tweaks all broke the
+   pseudo-element rules in Chromium — this minimal override keeps the
+   existing scrollbar chrome intact. */
+/* Each thumb is a darker hue of its paper — same color family, just
+   saturated enough to read as a visible scrollbar on top of the
+   paper bg. */
+cb-window[app="stickies"]                       { --sticky-thumb: #c8a800; }
+cb-window[app="stickies"][data-color="pink"]    { --sticky-thumb: #d76090; }
+cb-window[app="stickies"][data-color="green"]   { --sticky-thumb: #7ab050; }
+cb-window[app="stickies"][data-color="blue"]    { --sticky-thumb: #4a8fc8; }
+cb-window[app="stickies"][data-color="purple"]  { --sticky-thumb: #8c66c8; }
+cb-window[app="stickies"][data-color="gray"]    { --sticky-thumb: #8a8a8a; }
+@media (prefers-color-scheme: dark) {
+  cb-window[app="stickies"]                       { --sticky-thumb: #8a7a40; }
+  cb-window[app="stickies"][data-color="pink"]    { --sticky-thumb: #a05078; }
+  cb-window[app="stickies"][data-color="green"]   { --sticky-thumb: #5a8040; }
+  cb-window[app="stickies"][data-color="blue"]    { --sticky-thumb: #4a7098; }
+  cb-window[app="stickies"][data-color="purple"]  { --sticky-thumb: #6a5098; }
+  cb-window[app="stickies"][data-color="gray"]    { --sticky-thumb: #707070; }
+}
+
+/* Same 10px / 10px-button shrink the Amp playlist (any subordinate
+   cluster window) gets via cb-window.css:191. Keep everything else
+   from the universal scrollbar styling intact — track, chevrons,
+   hover — only the size + thumb color differ. */
+cb-window[app="stickies"] ::-webkit-scrollbar {
+  width: 10px;
+}
+cb-window[app="stickies"] ::-webkit-scrollbar-button:vertical:start:decrement,
+cb-window[app="stickies"] ::-webkit-scrollbar-button:vertical:end:increment {
+  height: 10px;
+}
+cb-window[app="stickies"] ::-webkit-scrollbar-thumb {
+  background: var(--sticky-thumb);
+}
+cb-window[app="stickies"] ::-webkit-scrollbar-thumb:hover {
+  background: var(--sticky-thumb);
+  filter: brightness(0.9);
+}
+
+/* Make the scrollbar invisible on inactive stickies — paint the track,
+   thumb, and chevron buttons transparent rather than `display: none`
+   so the 10px gutter stays reserved and content doesn't reflow when
+   the sticky toggles active. */
+cb-window[app="stickies"]:not(.active) ::-webkit-scrollbar-track,
+cb-window[app="stickies"]:not(.active) ::-webkit-scrollbar-corner {
+  background: transparent;
+  border-color: transparent;
+}
+cb-window[app="stickies"]:not(.active) ::-webkit-scrollbar-thumb {
+  background: transparent;
+}
+cb-window[app="stickies"]:not(.active) ::-webkit-scrollbar-button:vertical {
+  background-color: transparent;
+  background-image: none;
+  border-color: transparent;
+}
+
 @scope (cb-window[app="stickies"]) {
   .sticky-body {
     width: 100%;
@@ -10,21 +227,22 @@
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
+    position: relative;
   }
 
   .sticky-banner {
     flex: 0 0 auto;
     padding: 4px 10px;
-    background-color: #efe5a0;
-    border-bottom: 1px solid rgba(120, 90, 0, 0.3);
-    color: #4a3b00;
+    background-color: rgb(0 0 0 / 0.08);
+    border-bottom: 1px solid rgb(0 0 0 / 0.2);
+    color: inherit;
     font-family: 'VT323', monospace;
     font-size: 13px;
     line-height: 1.2;
   }
 
   .sticky-area {
-    --sticky-pad-y: 10px;
+    --sticky-pad-y: 8px;
     --sticky-line-height: 1.5em;
     flex: 1 1 auto;
     width: 100%;
@@ -36,40 +254,34 @@
     font-family: 'Comic Neue', cursive;
     font-size: 16px;
     line-height: var(--sticky-line-height);
-    background-color: #fff8c4;
-    color: #4a3b00;
+    background-color: transparent;
+    color: inherit;
+    cursor: text;
     /* Faint ruled lines, offset to align with the first text row. */
     background-image: repeating-linear-gradient(
       to bottom,
       transparent 0,
       transparent calc(var(--sticky-line-height) - 1px),
-      rgba(120, 90, 0, 0.12) calc(var(--sticky-line-height) - 1px),
-      rgba(120, 90, 0, 0.12) var(--sticky-line-height)
+      rgb(0 0 0 / 0.1) calc(var(--sticky-line-height) - 1px),
+      rgb(0 0 0 / 0.1) var(--sticky-line-height)
     );
     background-position: 0 var(--sticky-pad-y);
     background-repeat: repeat;
     background-attachment: local;
   }
   .sticky-area:focus { outline: 0; }
-  .sticky-area::selection { background: rgba(120, 90, 0, 0.25); }
+  .sticky-area::selection { background: rgb(0 0 0 / 0.2); }
 
   @media (prefers-color-scheme: dark) {
-    .sticky-banner {
-      background-color: #2e2810;
-      border-bottom-color: rgba(255, 230, 140, 0.25);
-      color: #f0e29a;
-    }
     .sticky-area {
-      background-color: #3a3416;
-      color: #f0e29a;
       background-image: repeating-linear-gradient(
         to bottom,
         transparent 0,
         transparent calc(var(--sticky-line-height) - 1px),
-        rgba(255, 230, 140, 0.10) calc(var(--sticky-line-height) - 1px),
-        rgba(255, 230, 140, 0.10) var(--sticky-line-height)
+        rgb(255 255 255 / 0.1) calc(var(--sticky-line-height) - 1px),
+        rgb(255 255 255 / 0.1) var(--sticky-line-height)
       );
     }
-    .sticky-area::selection { background: rgba(255, 230, 140, 0.25); }
+    .sticky-area::selection { background: rgb(255 255 255 / 0.2); }
   }
 }

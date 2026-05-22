@@ -7,10 +7,10 @@
 // deleted the window closes itself.
 
 import { mountWindow } from './app-mount.js';
-import { statById, restoreFromTrash } from './vfs/index.js';
+import { statById, restoreFromTrash, isSharedPath } from './vfs/index.js';
 import { closeWindow } from './window-actions.js';
 import { followById } from './follow-by-id.js';
-import { paintGlyph, glyphForEntry } from './icon-glyph.js';
+import { createGlyph, glyphForEntry } from './icon-glyph.js';
 
 const TRASH_PREFIX = '/Home/Trash/';
 function isInTrash(path) {
@@ -83,10 +83,12 @@ function buildBody(entry, { onRestore } = {}) {
   root.className = 'cb-props';
   const head = document.createElement('div');
   head.className = 'cb-props-head';
-  const iconBox = document.createElement('div');
-  iconBox.className = 'cb-props-icon';
-  paintGlyph(iconBox, glyphForEntry(entry));
-  head.appendChild(iconBox);
+  head.appendChild(createGlyph(glyphForEntry(entry), {
+    className: 'cb-props-icon',
+    isAlias: entry.type === 'alias' || entry.type === 'shortcut',
+    isShared: entry.type === 'folder' && isSharedPath(entry.path),
+    fallbackClass: 'cb-glyph-fallback',
+  }));
   const title = document.createElement('div');
   title.className = 'cb-props-title';
   title.textContent = entry.label || entry.name || '';
@@ -173,13 +175,12 @@ export async function showProperties(entry) {
     noMinimize: true,
     noMaximize: true,
     noTaskButton: true,
-    minWidth: 240,
-    minHeight: 200,
+    minWidth: 280,
+    minHeight: 240,
+    width: 360,
+    height: 360,
     body: () => buildBody(currentEntry, { onRestore }),
   });
-  if (!win.style.width)  win.style.width  = '320px';
-  if (!win.style.height) win.style.height = '240px';
-  if (typeof win.applyHeight === 'function') win.applyHeight(240);
 
   // Listing-mount entries (synthesized 'listing:' ids) don't change
   // underneath us — no need to subscribe.

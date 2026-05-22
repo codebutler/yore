@@ -3,7 +3,7 @@
 
 import { list as vfsList, stat as vfsStat, isWritablePath, isSharedPath, isUserReadOnly } from '../../vfs/index.js';
 import { openIconMenu, openFolderMenu } from '../../icon-menu.js';
-import { paintGlyph, glyphForEntry } from '../../icon-glyph.js';
+import { createGlyph, glyphForEntry } from '../../icon-glyph.js';
 import { wireTileBehaviors, wireGridDeselect, wireMarquee } from '../../icon-tile.js';
 import { wireTileDrag } from './tile-drag.js';
 import { makeFolderDropTarget } from '../../drop-targets.js';
@@ -158,19 +158,12 @@ function buildTile(entry, navigate, grid) {
     tile.dataset.folderDropPath = entry.path;
   }
 
-  const glyph = document.createElement('div');
-  glyph.className = 'cb-filer-glyph';
-  if (entry.type === 'alias' || entry.type === 'shortcut') {
-    glyph.classList.add('cb-alias-glyph');
-  } else if (entry.type === 'folder' && isSharedPath(entry.path)) {
-    glyph.classList.add('cb-shared-glyph');
-  }
-  if (!paintGlyph(glyph, glyphForEntry(entry))) {
-    const mini = document.createElement('div');
-    mini.className = 'cb-filer-mini';
-    glyph.appendChild(mini);
-  }
-  tile.appendChild(glyph);
+  tile.appendChild(createGlyph(glyphForEntry(entry), {
+    className: 'cb-filer-glyph',
+    isAlias: entry.type === 'alias' || entry.type === 'shortcut',
+    isShared: entry.type === 'folder' && isSharedPath(entry.path),
+    fallbackClass: 'cb-glyph-fallback',
+  }));
 
   const name = document.createElement('div');
   name.className = 'cb-filer-name cb-selectable';

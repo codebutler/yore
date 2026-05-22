@@ -102,11 +102,18 @@ export async function openEntry(entry) {
     return;
   }
 
-  // 5. Shortcuts: target may be a URL, a /Pages path, or a VFS path.
+  // 5. Shortcuts: target may be a URL (http(s) → new tab; custom
+  // scheme → url-schemes dispatcher) or a VFS path → stat + recurse.
   if (entry.type === 'shortcut') {
     if (!entry.target) return;
     if (/^https?:\/\//i.test(entry.target)) {
       window.open(entry.target, '_blank', 'noopener');
+      return;
+    }
+    const { parseSchemeUrl, hasScheme, dispatchUrl } = await import('./url-schemes.js');
+    const parsed = parseSchemeUrl(entry.target);
+    if (parsed && hasScheme(parsed.scheme)) {
+      await dispatchUrl(entry.target);
       return;
     }
     const resolved = await vfsStat(entry.target);

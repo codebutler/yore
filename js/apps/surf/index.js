@@ -98,6 +98,12 @@ function wireUpInstance(win) {
   const reloadBtn  = win.querySelector('cb-tool-button[act="reload"]');
   const goBtn      = win.querySelector('cb-tool-button[act="go"]');
   const form       = win.querySelector('.browser-url-form');
+  const throbber   = /** @type {HTMLElement} */ (win.querySelector('.browser-throbber'));
+
+  function setLoading(isLoading) {
+    throbber?.classList.toggle('is-loading', isLoading);
+    throbber?.setAttribute('data-tooltip', isLoading ? 'Loading…' : 'Idle');
+  }
 
   const back = [];
   const forward = [];
@@ -127,7 +133,11 @@ function wireUpInstance(win) {
   }
 
   function setLabel(label) {
-    const next = label ? 'Surf — ' + label : 'Surf';
+    // Page title / URL only — the "Surf" app name reads in the taskbar
+    // app icon, so doubling it up in the titlebar is just chrome noise.
+    // Fall back to "Surf" only when there's literally nothing to show
+    // (fresh blank page, pre-navigation).
+    const next = label || 'Surf';
     const titleEl = win.querySelector('.cb-title');
     if (titleEl?.firstChild) titleEl.firstChild.nodeValue = next;
     // Mirror to the `label` attribute so the taskbar's title observer
@@ -145,6 +155,7 @@ function wireUpInstance(win) {
   async function load(url) {
     urlInput.value = url;
     pendingLoad = true;
+    setLoading(true);
 
     if (isHttp(url)) {
       setLabel(url);
@@ -247,6 +258,7 @@ function wireUpInstance(win) {
   // Only works for same-origin pages; cross-origin (Wayback) throws on
   // contentWindow access and is silently skipped.
   frame.addEventListener('load', async () => {
+    setLoading(false);
     if (pendingLoad) { pendingLoad = false; return; }
     let raw;
     try { raw = frame.contentWindow.location.href; }

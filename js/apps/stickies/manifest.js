@@ -2,8 +2,7 @@ export const manifest = {
   label: 'Stickies',
   kind: 'app',
   category: 'tool',
-  icon: 'px-note',
-  eager: true,                 // mount() migrates legacy /Documents/Notes/ → /Documents/Stickies/
+  icon: 'px-sticker',
   opens:   ['note'],
   creates: [{
     label: 'Sticky',

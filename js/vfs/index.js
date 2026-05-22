@@ -177,6 +177,28 @@ function notifyChange(path, extra) {
   }
 }
 
+// True when every field named in `partial` already holds an equivalent
+// value in `existing`. Used by patch/patchById to skip no-op writes
+// (and the watcher tick they'd trigger) — e.g. a textarea blur firing
+// flushSave with the same body it was loaded with. Comparison is
+// JSON-equality for primitives + plain objects; Blobs and other
+// non-serializable values fall back to strict identity, which is the
+// right answer for our records (binary payloads live behind `blob:`
+// inode refs that are themselves identity-comparable).
+function isNoOpPatch(existing, partial) {
+  if (!existing || !partial) return false;
+  for (const k of Object.keys(partial)) {
+    const a = existing[k], b = partial[k];
+    if (a === b) continue;
+    if (a == null || b == null) return false;
+    if (typeof a !== 'object' || typeof b !== 'object') return false;
+    try {
+      if (JSON.stringify(a) !== JSON.stringify(b)) return false;
+    } catch { return false; }
+  }
+  return true;
+}
+
 // ── Path helpers ─────────────────────────────────────────────────────
 
 function normalize(path) {
@@ -227,17 +249,32 @@ function mountsUnder(path) {
 
 // Curated glyphs for synthetic folders that exist only as mount points
 // (no backend record carries an icon for them). Keyed by full path.
+// Some entries are composed { base, inside } specs — base is a folder
+// shape, inside is the app icon centered in the body — so subfolders
+// of /Home/Library read as "folder containing the X app".
 const FOLDER_ICONS = {
+  '/':               'px-computer',
   '/Home':           'px-home',
+  '/Home/Desktop':   { base: 'px-folder', inside: 'px-grid-2x2' },
+  '/Home/Documents': { base: 'px-folder', inside: 'px-file-text' },
+  '/Home/Documents/Paintings': { base: 'px-folder', inside: 'px-paint-brush' },
+  '/Home/Shared':    { base: 'px-folder', inside: 'px-users' },
   '/Home/Library':   'px-library',
+  '/Home/Library/Mail':     { base: 'px-folder', inside: 'px-mail' },
+  '/Home/Library/Calendar': { base: 'px-folder', inside: 'px-calendar-2' },
+  '/Home/Library/Cards':    { base: 'px-folder', inside: 'px-contact' },
+  '/Home/Library/Launcher': { base: 'px-folder', inside: 'px-zap' },
+  '/Home/Library/Stickies': { base: 'px-folder', inside: 'px-sticker' },
+  '/Home/Library/Startup':  { base: 'px-folder', inside: 'px-power' },
   '/Home/Trash':     'px-trash',
   '/Apps':           'px-blocks',
   '/Apps/Games':     'px-gamepad',
   '/Apps/Internet':  'px-cloud',
-  '/Apps/Media':     'px-music',
+  '/Apps/Media':     'px-media',
   '/Apps/Tools':     'px-toolcase',
   '/Apps/Work':      'px-briefcase',
   '/System':         'px-toolcase',
+  '/System/Settings': 'px-settings-cog',
   '/Network':        'px-server',
 };
 
@@ -367,7 +404,10 @@ export async function list(path) {
 export async function stat(path) {
   path = normalize(path);
   if (path === '/') {
-    return { id: listingId('/'), type: 'folder', name: '', path: '/', writable: false };
+    return {
+      id: listingId('/'), type: 'folder', name: '', path: '/', writable: false,
+      ...(FOLDER_ICONS['/'] ? { icon: FOLDER_ICONS['/'] } : {}),
+    };
   }
   // Backend first; fall through to listing-mount overlays when the
   // backend doesn't know about this path (e.g. /Home/Documents/Work
@@ -411,8 +451,16 @@ export async function stat(path) {
 // unaffected. Only the user-facing surfaces (context menus, drag-drop)
 // consult isUserReadOnly() and refuse the action.
 const USER_READONLY_PREFIXES = ['/Home/Library', '/Home/Trash'];
+// Carve-outs under USER_READONLY_PREFIXES that the user IS allowed to
+// edit through the shell — these are app-managed locations whose
+// "drop a file in" semantics we want to expose. /Home/Library/Startup
+// is the only one today: the boot orchestrator opens every entry it
+// finds there, so the user (or an app) can drop an alias in to make
+// something auto-launch.
+const USER_WRITABLE_EXCEPTIONS = ['/Home/Library/Startup'];
 export function isUserReadOnly(path) {
   if (typeof path !== 'string') return false;
+  if (USER_WRITABLE_EXCEPTIONS.some((p) => path === p || path.startsWith(p + '/'))) return false;
   return USER_READONLY_PREFIXES.some((p) => path === p || path.startsWith(p + '/'));
 }
 
@@ -480,6 +528,17 @@ export async function patch(path, partial) {
   path = normalize(path);
   const backend = writableBackend('patch', path);
   const sub = subPathFor(backend, path);
+  // Skip the write + watcher tick when every patched field already
+  // matches. Avoids spurious dir-watch fires from callers that flush
+  // on focus loss / lifecycle events even when nothing changed.
+  if (backend.fs.read) {
+    try {
+      const existing = await backend.fs.read(sub);
+      if (existing && isNoOpPatch(existing, partial)) {
+        return reshape(backend, [existing])[0];
+      }
+    } catch { /* fall through to the write */ }
+  }
   const result = await backend.fs.patch(sub, partial);
   const entry = reshape(backend, [result])[0];
   notifyChange(path, { id: entry.id });
@@ -729,6 +788,18 @@ export async function patchById(id, partial) {
   if (isListingId(id)) erofs('patchById', id);
   const backend = backendForId(id);
   if (!backend) throw new Error('ENOENT: id ' + id);
+  // Skip the write + watcher tick when every patched field already
+  // matches. Saves an IDB transaction and (more importantly) keeps
+  // subscribers from re-running on no-op flushes — e.g. textarea
+  // blur firing a save with the same body it loaded with.
+  if (backend.fs.readById) {
+    try {
+      const existing = await backend.fs.readById(id);
+      if (existing && isNoOpPatch(existing, partial)) {
+        return reshape(backend, [existing])[0];
+      }
+    } catch { /* fall through to the write */ }
+  }
   const result = await backend.fs.patchById(id, partial);
   const entry = reshape(backend, [result])[0];
   notifyChange(entry.path, { id });
@@ -921,6 +992,7 @@ export async function init() {
   }
   await ensureFolder('/Home/Library/Launcher');
   await ensureFolder('/Home/Library/Stickies');
+  await ensureFolder('/Home/Library/Startup');
   // One-time cleanup: the original net-fs model exposed a single hard-
   // coded `/Home/Drop Box` as the writable inbox. The current model
   // (per-host sharedPaths, default `/Shared`) has replaced it. If the

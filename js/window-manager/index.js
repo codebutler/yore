@@ -50,7 +50,7 @@ export function nextWindowZ() {
 // endless stack of focus events can't push a sticky into the real window
 // layer where it would visually escape its z-class.
 let nextSticky = Z.sticky;
-function nextStickyZ() {
+export function nextStickyZ() {
   nextSticky++;
   if (nextSticky >= Z.windowBase) nextSticky = Z.sticky + 1;
   return nextSticky;
@@ -403,7 +403,12 @@ export function layout() {
 export function init() {
   layout();
   window.addEventListener('resize', layout);
-  const firstWin = document.querySelector('cb-window:not(.minimized)');
+  // Give the first regular window initial focus so keyboard nav has
+  // something to start from. Skip sticky-band windows (Stickies, dock
+  // popovers) — those are passive desktop widgets that shouldn't grab
+  // focus from a fresh boot just because they're the only thing on
+  // screen.
+  const firstWin = document.querySelector('cb-window:not(.minimized):not([sticky])');
   if (firstWin) firstWin.classList.add('active');
 }
 

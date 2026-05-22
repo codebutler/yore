@@ -316,6 +316,82 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
   image-rendering: pixelated;
 }
 
+/* Shared glyph wrap. The single source of truth for "icon container"
+   styling — used by the desktop, Filer, Info window, Quick Look,
+   Quick Launch, and the Start menu. Surfaces tune dimensions via
+   CSS vars; the structural rules (position, flex centering, composed
+   overlay positioning, alias/shared corner-badge anchor) all live here.
+   Pair with `createGlyph` in js/icon-glyph.js for the JS side. */
+.cb-glyph {
+  --cb-glyph-size: 28px;
+  --cb-glyph-icon: 24px;
+  --cb-glyph-overlay: 12px;
+  --cb-glyph-overlay-offset: -2px;
+  /* Content size of the alias/shared corner-mark box. Add 2px for the
+     1px border each side to get the visual size. Smaller than the
+     composed --cb-glyph-overlay because it's a modifier indicator, not
+     a primary icon overlay. Surfaces with very small icons should
+     override this — see .cb-start-icon. */
+  --cb-glyph-badge: 9px;
+  /* Centered inside-icon size (for { base, inside } specs) — ~45% of
+     the icon so the surrounding folder shape stays clearly visible. */
+  --cb-glyph-inside: calc(var(--cb-glyph-icon) * 0.45);
+  --cb-glyph-accent: 0.85;
+  position: relative;
+  width: var(--cb-glyph-size);
+  height: var(--cb-glyph-size);
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgb(var(--c-accent) / var(--cb-glyph-accent));
+}
+.cb-glyph > .px-icon {
+  width: var(--cb-glyph-icon);
+  height: var(--cb-glyph-icon);
+}
+/* Composed-glyph overlay — a small "creator" app-icon badge anchored
+   to the base file shape's bottom-right corner. Mask-based px-icons
+   can't paint a background, so a 4-direction drop-shadow gives the
+   overlay a 1px halo against the base for legibility. */
+.cb-glyph > .cb-glyph-overlay.px-icon {
+  position: absolute;
+  right: var(--cb-glyph-overlay-offset);
+  bottom: var(--cb-glyph-overlay-offset);
+  width: var(--cb-glyph-overlay);
+  height: var(--cb-glyph-overlay);
+  color: rgb(var(--c-accent));
+  filter:
+    drop-shadow( 1px  0 0 var(--bg-window))
+    drop-shadow(-1px  0 0 var(--bg-window))
+    drop-shadow( 0  1px 0 var(--bg-window))
+    drop-shadow( 0 -1px 0 var(--bg-window));
+}
+/* Inside-glyph: a smaller icon centered inside the base shape. Used
+   when the base is a folder (or similar container) and the inner icon
+   reads as "what's in the folder" — e.g. /Home/Library/Mail =
+   px-folder + px-mail inside. Sized via --cb-glyph-inside; defaults
+   to 60% of the icon size, with a slight downward bias (top 55%) so
+   it sits in the folder's body rather than over the tab. */
+.cb-glyph > .cb-glyph-inside.px-icon {
+  position: absolute;
+  top: 55%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: var(--cb-glyph-inside);
+  height: var(--cb-glyph-inside);
+  color: rgb(var(--c-accent));
+}
+
+/* Generic fallback box for entries with no resolvable glyph. Used by
+   Filer / Info; the desktop uses its own taller mini-window placeholder. */
+.cb-glyph-fallback {
+  width: calc(var(--cb-glyph-icon) - 2px);
+  height: calc(var(--cb-glyph-icon) - 6px);
+  border: 1px solid rgb(var(--c-accent) / 0.55);
+  background: var(--bg-window);
+}
+
 /* Alias/shortcut badge — small ↗ arrow in a bordered box pinned to the
    glyph's lower-left corner. Surface-agnostic: any glyph element with
    .cb-alias-glyph picks it up (Filer tiles, desktop icons, etc.).
@@ -324,14 +400,16 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
 .cb-alias-glyph::after {
   content: '';
   position: absolute;
-  left: -2px;
-  bottom: -2px;
-  width: 9px;
-  height: 9px;
+  left: var(--cb-glyph-overlay-offset);
+  bottom: var(--cb-glyph-overlay-offset);
+  /* --cb-glyph-badge is content size; +1px border each side = badge + 2
+     visual. The arrow inside is 2px smaller (1px border + 1px pad). */
+  width: var(--cb-glyph-badge);
+  height: var(--cb-glyph-badge);
   background: var(--bg-window);
   border: 1px solid rgb(var(--c-fg) / 0.7);
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 7' shape-rendering='crispEdges'><path d='M1 1h5v5H5V3L2 6 1 5l3-3H1z' fill='%23284870'/></svg>");
-  background-size: 7px 7px;
+  background-size: calc(var(--cb-glyph-badge) - 2px);
   background-position: center;
   background-repeat: no-repeat;
   image-rendering: pixelated;
@@ -350,25 +428,22 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
 .cb-shared-glyph::before {
   content: '';
   position: absolute;
-  left: -2px;
-  bottom: -2px;
-  width: 9px;
-  height: 9px;
+  left: var(--cb-glyph-overlay-offset);
+  bottom: var(--cb-glyph-overlay-offset);
+  width: var(--cb-glyph-badge);
+  height: var(--cb-glyph-badge);
   background: var(--bg-window);
   border: 1px solid rgb(var(--c-fg) / 0.7);
 }
 .cb-shared-glyph::after {
   content: '';
   position: absolute;
-  /* ::before is rendered with content-box + 1px border, so its visual
-     size is 11×11 (9 content + 2 border) anchored at (-2, -2). To center
-     the 7×7 symbol inside it, sit 2px inside each edge — i.e. at (0, 0)
-     relative to the parent. Matches how the alias glyph's bg image
-     centers inside its same-sized box. */
-  left: 0;
-  bottom: 0;
-  width: 7px;
-  height: 7px;
+  /* Inset 2px from ::before's visual edge (1px border + 1px pad) so the
+     symbol centers inside the box at any badge size. */
+  left: calc(var(--cb-glyph-overlay-offset) + 2px);
+  bottom: calc(var(--cb-glyph-overlay-offset) + 2px);
+  width: calc(var(--cb-glyph-badge) - 2px);
+  height: calc(var(--cb-glyph-badge) - 2px);
   background-color: #284870;
   -webkit-mask: url("../img/icons/hackernoon/solid/share-solid.svg") center/contain no-repeat;
   mask: url("../img/icons/hackernoon/solid/share-solid.svg") center/contain no-repeat;

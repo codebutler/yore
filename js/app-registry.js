@@ -28,7 +28,6 @@
 //     stop()             — end the takeover
 //     isActive()         — returns boolean
 //   Optional:
-//     mount()            — eager-boot hook (for `eager: true` manifests)
 //     openFile(entry)    — file-handler hook (paired with `opens: [...]`)
 //     openUrl(url, p)    — URL-handler hook (paired with `scheme: '...'`).
 //                          Called for cold launch AND while already
@@ -44,7 +43,6 @@
 //                 a generic mini-window glyph in the renderer.
 //   module      — thunk returning a dynamic import of the app's entry
 //                 file. Stays unloaded until the app is launched.
-//   eager       — true if the module must mount at boot.
 //   opens       — list of VFS entry type codes this app handles. Looked
 //                 up by file-opener.js when no creator overrides it.
 //   creates     — list of { label, type, defaultName, defaultRecord }
@@ -723,20 +721,6 @@ export function eligibleSaverIds() {
   return Object.entries(APPS)
     .filter(([, entry]) => entry.kind === 'saver')
     .map(([id]) => id);
-}
-
-// Boot helper: load + mount every entry marked `eager: true`. These are
-// the apps with windows that need to be present at boot (so render.js
-// can populate them, layoutWindows can position them).
-export async function mountEagerApps() {
-  const work = [];
-  for (const [id, entry] of Object.entries(APPS)) {
-    if (!entry.eager) continue;
-    work.push(loadApp(id).then(mod => {
-      if (typeof mod.mount === 'function') return mod.mount();
-    }));
-  }
-  await Promise.all(work);
 }
 
 // ── VFS / launcher helpers ────────────────────────────────────────────

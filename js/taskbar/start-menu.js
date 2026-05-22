@@ -5,9 +5,9 @@
 // Keyboard nav uses context-menu-keyboard.js (the same helper desktop-menu
 // uses), giving us arrows / Enter / Esc / type-to-jump for free.
 
-import { list as vfsList } from '../vfs/index.js';
+import { list as vfsList, stat as vfsStat, isSharedPath } from '../vfs/index.js';
 import { APPS } from '../app-registry.js';
-import { paintGlyph, glyphForEntry } from '../icon-glyph.js';
+import { createGlyph, glyphForEntry } from '../icon-glyph.js';
 import { openEntry } from '../file-opener.js';
 import { wireContextMenuKeyboard } from '../context-menu-keyboard.js';
 import { beginSafeZone, endSafeZone, safeOpen, cancelPending } from '../menu-triangle.js';
@@ -112,25 +112,15 @@ async function openMenu() {
     }
   }
 
-  const items = await buildItems('/Apps');
-  // Append static "shell" items at the bottom of the menu — PC (VFS
-  // browser; the submenu walks the whole tree and every level opens
-  // its folder in Filer on click), Settings flyout (sourced from
-  // /System/Settings), and Lock Screen. These are OS chrome, not
-  // VFS-listed apps.
+  const items = await buildItems('/Apps', { openOnClick: true });
+  // Append static "shell" items at the bottom of the menu — folder
+  // shortcuts (PC = /, Settings = /System/Settings) that walk the tree
+  // and open each level in Filer on click, plus Run and Lock. The
+  // shortcuts pull their icon from the folder's own VFS metadata so
+  // they pick up whatever the folder is associated with.
   items.push({ separator: true });
-  items.push({
-    label: 'PC',
-    icon: 'px-computer',
-    submenuPath: '/',
-    openOnClick: true,
-    activate: () => openEntry({ type: 'folder', path: '/' }),
-  });
-  items.push({
-    label: 'Settings',
-    icon: 'px-settings-cog',
-    submenuPath: '/System/Settings',
-  });
+  items.push(await folderShortcut('/',                'PC'));
+  items.push(await folderShortcut('/System/Settings', 'Settings'));
   items.push({
     label: 'Run…',
     icon: 'px-terminal',
@@ -174,6 +164,22 @@ async function openMenu() {
   setTimeout(() => {
     document.addEventListener('pointerdown', onOutsidePointer, true);
   }, 0);
+}
+
+// "Show this folder" shell-menu item — used for PC (/) and Settings
+// (/System/Settings). Clicking the row opens the folder in Filer;
+// hovering expands a submenu of its contents (every level open-on-click).
+// Icon comes from the folder's own VFS stat so both items share their
+// look with how the folder appears elsewhere (Filer, desktop).
+async function folderShortcut(path, label) {
+  const entry = await vfsStat(path).catch(() => null);
+  return {
+    label,
+    icon: entry?.icon || 'px-folder',
+    submenuPath: path,
+    openOnClick: true,
+    activate: () => openEntry({ type: 'folder', path }),
+  };
 }
 
 // `opts.openOnClick` — when true (PC subtree), folder items also carry
@@ -272,10 +278,12 @@ function buildRow(it) {
   const row = document.createElement('div');
   row.className = 'cb-start-item';
   if (it.icon) {
-    const ico = document.createElement('span');
-    ico.className = 'cb-start-icon';
-    paintGlyph(ico, it.icon);
-    row.appendChild(ico);
+    const e = it.vfsEntry;
+    row.appendChild(createGlyph(it.icon, {
+      className: 'cb-start-icon',
+      isAlias: e && (e.type === 'alias' || e.type === 'shortcut'),
+      isShared: e && e.type === 'folder' && isSharedPath(e.path),
+    }));
   }
   const label = document.createElement('span');
   label.className = 'cb-start-label';

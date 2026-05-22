@@ -163,6 +163,8 @@
 .px-pencil        { --icon: url(../img/icons/noun-project/pencil.svg); }
 .px-pen-square    { --icon: url(../img/icons/pixelarticons/pen-square.svg); }
 .px-note          { --icon: url(../img/icons/pixelarticons/note.svg); }
+.px-sticker       { --icon: url(../img/icons/pixelarticons/sticker.svg); }
+.px-media         { --icon: url(../img/icons/hackernoon/purcats/media.svg); }
 .px-calculator    { --icon: url(../img/icons/pixelarticons/calculator.svg); }
 .px-image         { --icon: url(../img/icons/pixelarticons/image.svg); }
 .px-camera        { --icon: url(../img/icons/pixelarticons/camera.svg); }
@@ -207,6 +209,7 @@
 .px-arrow-down    { --icon: url(../img/icons/pixelarticons/arrow-down.svg); }
 .px-chevron-up    { --icon: url(../img/icons/pixelarticons/chevron-up.svg); }
 .px-plus          { --icon: url(../img/icons/pixelarticons/plus.svg); }
+.px-close         { --icon: url(../img/icons/pixelarticons/close.svg); }
 .px-minus-box     { --icon: url(../img/icons/pixelarticons/minus-box.svg); }
 .px-text-align-left   { --icon: url(../img/icons/pixelarticons/text-align-left.svg); }
 .px-text-align-center { --icon: url(../img/icons/pixelarticons/text-align-center.svg); }

@@ -108,7 +108,7 @@ function buildShell() {
   panel.appendChild(head);
 
   const glyph = document.createElement('div');
-  glyph.className = 'cb-ql-glyph';
+  glyph.className = 'cb-glyph cb-ql-glyph';
   head.appendChild(glyph);
 
   const titleWrap = document.createElement('div');

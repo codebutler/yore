@@ -14,6 +14,7 @@ import {
   bringToFront,
   clampToViewport,
   focusPrevious,
+  nextStickyZ,
   nextWindowZ,
   notifyWindowDeactivated,
   registerReflowCluster,
@@ -352,8 +353,13 @@ class CbWindow extends HTMLElement {
     // Assign an initial z-index so newly-mounted windows sit above the
     // desktop layer (z-desktop) without waiting for a click/bringToFront.
     // Eager apps mount before any user interaction; without this they
-    // render below desktop icons until first activation.
-    if (!this.style.zIndex) this.style.zIndex = String(nextWindowZ());
+    // render below desktop icons until first activation. Sticky windows
+    // mount into their own lower z-band so the first bringToFront call
+    // (which branches on the `sticky` attribute) doesn't drop them
+    // BELOW peers still sitting at their window-band init values.
+    if (!this.style.zIndex) {
+      this.style.zIndex = String(this.hasAttribute('sticky') ? nextStickyZ() : nextWindowZ());
+    }
     if (this.hasAttribute('minimized')) {
       this.classList.add('minimized');
       const minId = this.getAttribute('min-id');
@@ -368,24 +374,32 @@ class CbWindow extends HTMLElement {
     // Left cluster: [× close] [_ minimize] [□ maximize]. Each honors an
     // opt-out attribute (no-close / no-minimize / no-maximize) so apps
     // with fixed layouts can suppress buttons that don't make sense.
-    const titlebar = document.createElement('cb-titlebar');
-    if (!this.hasAttribute('no-close'))    titlebar.appendChild(document.createElement('cb-close'));
-    if (!this.hasAttribute('no-minimize')) titlebar.appendChild(document.createElement('cb-minimize'));
-    if (!this.hasAttribute('no-maximize')) titlebar.appendChild(document.createElement('cb-maximize'));
+    //
+    // `no-titlebar` suppresses the whole bar — the app supplies its own
+    // chrome (e.g. Stickies). Drag is then wired on the cb-window itself
+    // so the user can grab the window from any non-interactive surface.
+    const wantTitlebar = !this.hasAttribute('no-titlebar');
+    let titlebar = null;
+    if (wantTitlebar) {
+      titlebar = document.createElement('cb-titlebar');
+      if (!this.hasAttribute('no-close'))    titlebar.appendChild(document.createElement('cb-close'));
+      if (!this.hasAttribute('no-minimize')) titlebar.appendChild(document.createElement('cb-minimize'));
+      if (!this.hasAttribute('no-maximize')) titlebar.appendChild(document.createElement('cb-maximize'));
 
-    const titleSpan = document.createElement('span');
-    titleSpan.className = 'cb-title';
-    titleSpan.appendChild(document.createTextNode(label));
-    if (labelSuffix) {
-      const sfx = document.createElement('span');
-      sfx.className = 'cb-title-suffix';
-      sfx.textContent = labelSuffix;
-      titleSpan.appendChild(sfx);
+      const titleSpan = document.createElement('span');
+      titleSpan.className = 'cb-title';
+      titleSpan.appendChild(document.createTextNode(label));
+      if (labelSuffix) {
+        const sfx = document.createElement('span');
+        sfx.className = 'cb-title-suffix';
+        sfx.textContent = labelSuffix;
+        titleSpan.appendChild(sfx);
+      }
+      titlebar.appendChild(titleSpan);
+
+      titlebar.appendChild(document.createElement('cb-collapse'));
+      this.appendChild(titlebar);
     }
-    titlebar.appendChild(titleSpan);
-
-    titlebar.appendChild(document.createElement('cb-collapse'));
-    this.appendChild(titlebar);
 
     // Body ----------------------------------------------------------------
     const body = document.createElement('cb-body');
@@ -401,11 +415,13 @@ class CbWindow extends HTMLElement {
 
     // Listeners -----------------------------------------------------------
     this._wireActivation();
-    this._wireDrag(titlebar);
-    titlebar.addEventListener('dblclick', (e) => {
-      if (/** @type {HTMLElement} */ (e.target).closest('cb-close, cb-collapse')) return;
-      this.toggleCollapse();
-    });
+    this._wireDrag(titlebar || this);
+    if (titlebar) {
+      titlebar.addEventListener('dblclick', (e) => {
+        if (/** @type {HTMLElement} */ (e.target).closest('cb-close, cb-collapse')) return;
+        this.toggleCollapse();
+      });
+    }
 
     registerWindow(this);
   }
@@ -420,7 +436,15 @@ class CbWindow extends HTMLElement {
     this.addEventListener('pointerdown', (e) => {
       const wasInactive = !this.classList.contains('active');
       bringToFront(this);
-      if (wasInactive && !(/** @type {HTMLElement} */ (e.target)).closest('cb-titlebar')) {
+      // Swallow the activation click so an interactive control inside
+      // the body (button, link) doesn't fire from the click that just
+      // brought the window forward. Skipped when the click landed on
+      // the titlebar (chrome owns its own clicks) or the window has no
+      // titlebar at all — chrome-free apps like Stickies need the click
+      // to reach the textarea so focus/caret-placement still works.
+      if (wasInactive
+        && !(/** @type {HTMLElement} */ (e.target)).closest('cb-titlebar')
+        && !this.hasAttribute('no-titlebar')) {
         this.__swallowClick = true;
       }
     });
@@ -435,16 +459,25 @@ class CbWindow extends HTMLElement {
 
   // Drag ----------------------------------------------------------------
 
-  _wireDrag(titlebar) {
+  _wireDrag(source) {
     // Pointer events instead of mouse events so touch drags utility windows
     // on mobile. Mouse input dispatches the same pointer events on
     // desktop, so behavior is unchanged there.
-    titlebar.addEventListener('pointerdown', (e) => {
+    //
+    // `source` is normally the cb-titlebar. For no-titlebar windows it's
+    // the cb-window itself — drag from anywhere except interactive child
+    // elements (textarea, inputs, the resize handle, anything the app
+    // marks data-no-drag) so the user can grab the chrome-free window
+    // from any background surface.
+    const noTitlebar = source === this;
+    source.addEventListener('pointerdown', (e) => {
       // Mobile: app windows are locked to maximized; only utility windows
       // (popover dialogs) remain draggable so they can be repositioned.
       if (isMobile() && !this.hasAttribute('utility')) return;
       if (e.button !== 0 && e.button !== -1) return;
-      if (/** @type {HTMLElement} */ (e.target).closest('cb-close, cb-minimize, cb-maximize, cb-collapse')) return;
+      const t = /** @type {HTMLElement} */ (e.target);
+      if (t.closest('cb-close, cb-minimize, cb-maximize, cb-collapse')) return;
+      if (noTitlebar && t.closest('textarea, input, button, select, [contenteditable=""], [contenteditable="true"], cb-resize, [data-no-drag]')) return;
       e.preventDefault();
       const startX = e.clientX;
       const startY = e.clientY;

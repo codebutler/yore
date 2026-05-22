@@ -82,40 +82,10 @@ cb-window:not(.active) .cb-filer-tile.selected {
   background: rgb(var(--c-fg) / 0.08);
   outline-color: rgb(var(--c-fg) / 0.35);
 }
-.cb-filer-glyph {
-  position: relative;
-  width: 28px;
-  height: 28px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: rgb(var(--c-accent) / 0.85);
-}
-.cb-filer-glyph .px-icon {
-  width: 24px;
-  height: 24px;
-}
-/* Composed glyph overlay — same model as cb-desktop-icon. */
-.cb-filer-glyph .cb-glyph-overlay.px-icon {
-  position: absolute;
-  right: -2px;
-  bottom: -2px;
-  width: 12px;
-  height: 12px;
-  color: rgb(var(--c-accent) / 1);
-  filter:
-    drop-shadow( 1px  0 0 var(--bg-window))
-    drop-shadow(-1px  0 0 var(--bg-window))
-    drop-shadow( 0  1px 0 var(--bg-window))
-    drop-shadow( 0 -1px 0 var(--bg-window));
-}
+/* Glyph structural rules come from .cb-glyph in base.css; defaults
+   already match Filer (28×28 outer, 24px icon, 12px overlay) so no
+   var overrides needed here. */
 
-.cb-filer-mini {
-  width: 22px;
-  height: 18px;
-  border: 1px solid rgb(var(--c-accent) / 0.55);
-  background: var(--bg-window);
-}
 .cb-filer-name {
   text-align: center;
   word-break: break-word;

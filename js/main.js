@@ -29,7 +29,7 @@ import { initDesktop } from './desktop/index.js';
 import { initDesktopContextMenu } from './desktop/context-menu.js';
 import { initWindowShortcuts } from './window-shortcuts.js';
 import { initRunDialog } from './run-dialog.js';
-import { mountEagerApps } from './app-registry.js';
+import { runStartupItems } from './startup.js';
 import { initScreensaver } from './screensaver-orchestrator.js';
 import { initNetwork } from './network/index.js';
 import { init as initVFS } from './vfs/index.js';
@@ -56,15 +56,15 @@ initNetwork();
 // tray icon IS the "this app is running" indicator — no pre-registering
 // from the system.
 
-// Mount the eager shells (Contact / Work / Projects / Egg) — their
-// windows need to exist at boot. Everything else (Browser, Amp,
-// Calculator, Notes, all wallpapers/games) is lazy-loaded on first launch
-// from the registry.
-await mountEagerApps();
+// Boot-time autostart: open every entry in /Home/Library/Startup via
+// the standard file-opener. Empty on a fresh install. Replaces the
+// per-app `eager: true` boot hook — apps no longer self-register at
+// boot; whatever the user drops in Startup gets launched.
+await runStartupItems();
 
-// Now that every eager app has had a chance to register its tray icon,
-// drop the bootstrapping flag so the next add/remove animates. Doing
-// this before the await above was racing the async eager mounts —
+// Now that every startup item has had a chance to register its tray
+// icon, drop the bootstrapping flag so subsequent add/remove animates.
+// Doing this before the await above was racing the async launches —
 // late registrations slid in.
 finishTrayBootstrap();
 

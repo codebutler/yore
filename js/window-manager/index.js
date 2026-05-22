@@ -196,14 +196,18 @@ export function bringToFront(win) {
 }
 
 export function focusPrevious() {
+  // Stickies live in their own z-band behind the window layer and aren't
+  // meant to be "the active window" — skip them when looking for the next
+  // window to focus after a close/hide/minimize.
   for (let i = activeStack.length - 1; i >= 0; i--) {
     const w = activeStack[i];
+    if (w.hasAttribute('sticky')) continue;
     if (!w.classList.contains('minimized') && document.body.contains(w)) {
       bringToFront(w);
       return;
     }
   }
-  const visible = /** @type {HTMLElement[]} */ ([...document.querySelectorAll('cb-window:not(.minimized)')]);
+  const visible = /** @type {HTMLElement[]} */ ([...document.querySelectorAll('cb-window:not(.minimized):not([sticky])')]);
   if (visible.length) {
     visible.sort((a, b) => (parseInt(b.style.zIndex) || 0) - (parseInt(a.style.zIndex) || 0));
     bringToFront(visible[0]);

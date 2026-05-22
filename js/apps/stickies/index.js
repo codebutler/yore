@@ -161,7 +161,9 @@ await migrateLegacyNotes().catch((e) => console.error('[stickies] migration erro
 // where the menu was invoked, then opens the sticky immediately via
 // the standard openApp lifecycle. `extras.x` / `extras.y` (from the
 // desktop right-click cursor) seed the initial position so the
-// sticky appears under the cursor.
+// sticky appears under the cursor. The desktop menu pre-flips x to
+// a right-edge offset (desktop icons use style.right); stickies use
+// style.left, so flip it back here.
 export async function createSticky(_parentPath, extras = {}) {
   try { await vfsMkdir(STICKIES_DIR); }
   catch (err) {
@@ -169,7 +171,7 @@ export async function createSticky(_parentPath, extras = {}) {
   }
   const name = await nextStickyName();
   const placement = (extras && Number.isFinite(extras.x) && Number.isFinite(extras.y))
-    ? { x: snap(extras.x), y: snap(extras.y) }
+    ? { x: snap(window.innerWidth - extras.x), y: snap(extras.y) }
     : pickPlacement();
   const path = STICKIES_DIR + '/' + name;
   await vfsWrite(path, {

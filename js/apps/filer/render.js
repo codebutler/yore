@@ -1,5 +1,8 @@
-// Build the filer body: address bar + icon grid + status footer.
-// Async because vfs.list is async.
+// Build the filer body: address bar + body (icon grid OR cb-table list)
+// + status footer. Async because vfs.list is async.
+//
+// View modes: 'icons' (default) and 'list'. Toggle via toolbar buttons;
+// choice persists globally in localStorage ('filer.viewMode').
 
 import { list as vfsList, stat as vfsStat, isWritablePath, isSharedPath, isUserReadOnly } from '../../vfs/index.js';
 import { openIconMenu, openFolderMenu } from '../../icon-menu.js';
@@ -9,6 +12,15 @@ import { wireTileDrag } from './tile-drag.js';
 import { makeFolderDropTarget } from '../../drop-targets.js';
 import { dropOnFolder } from '../../drop-action.js';
 import { extractDropFiles, importDropFilesInto } from '../../external-drop.js';
+
+const VIEW_KEY = 'filer.viewMode';
+function getViewMode() {
+  try { return localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'icons'; }
+  catch { return 'icons'; }
+}
+function setViewMode(mode) {
+  try { localStorage.setItem(VIEW_KEY, mode); } catch {}
+}
 
 export async function renderFiler(path, navigate) {
   const root = document.createElement('div');
@@ -63,12 +75,55 @@ export async function renderFiler(path, navigate) {
   addr.addEventListener('blur', () => { addr.value = path; });
   toolbar.appendChild(addr);
 
+  // View-mode toggle (icons | list). Default = icons. Each click flips
+  // the global setting and re-navigates so the body re-renders in the
+  // new mode.
+  const mode = getViewMode();
+  toolbar.appendChild(viewBtn('px-grid-2x2',  'Icon view', mode === 'icons',
+    () => { if (mode !== 'icons') { setViewMode('icons'); navigate(path, { replace: true }); } }));
+  toolbar.appendChild(viewBtn('px-bulletlist', 'List view', mode === 'list',
+    () => { if (mode !== 'list')  { setViewMode('list');  navigate(path, { replace: true }); } }));
+
   root.appendChild(toolbar);
 
-  // Body grid
+  let entries = [];
+  let listErr = null;
+  try {
+    entries = await vfsList(path);
+  } catch (e) {
+    listErr = e;
+  }
+
+  // Sort: folders first, then by name.
+  entries.sort((a, b) => {
+    const af = a.type === 'folder';
+    const bf = b.type === 'folder';
+    if (af !== bf) return af ? -1 : 1;
+    return (a.label || a.name).localeCompare(b.label || b.name);
+  });
+
+  // Body — branched by view mode. Both shapes share the same drop-on-
+  // folder + right-click handling at the outer level.
+  let body;
+  if (mode === 'list') {
+    body = buildListBody(path, entries, listErr, navigate);
+  } else {
+    body = buildIconBody(path, entries, listErr, navigate);
+  }
+  root.appendChild(body);
+
+  // Status footer
+  const status = document.createElement('cb-statusbar');
+  status.className = 'cb-filer-status cb-selectable';
+  status.textContent = entries.length + ' item' + (entries.length === 1 ? '' : 's');
+  root.appendChild(status);
+
+  return root;
+}
+
+function buildIconBody(path, entries, listErr, navigate) {
   const grid = document.createElement('div');
   grid.className = 'cb-filer-grid';
-  root.appendChild(grid);
 
   // The grid itself accepts drops — dropping anywhere on bare grid
   // area lands in the current folder. Tile drops stopPropagation so
@@ -86,37 +141,18 @@ export async function renderFiler(path, navigate) {
     });
   }
 
-  let entries = [];
-  try {
-    entries = await vfsList(path);
-  } catch (e) {
+  if (listErr) {
     const err = document.createElement('div');
     err.className = 'cb-filer-error cb-selectable';
-    err.textContent = 'Cannot list ' + path + ': ' + e.message;
+    err.textContent = 'Cannot list ' + path + ': ' + listErr.message;
     grid.appendChild(err);
   }
-
-  // Sort: folders first, then by name.
-  entries.sort((a, b) => {
-    const af = a.type === 'folder';
-    const bf = b.type === 'folder';
-    if (af !== bf) return af ? -1 : 1;
-    return (a.label || a.name).localeCompare(b.label || b.name);
-  });
 
   for (const entry of entries) {
     grid.appendChild(buildTile(entry, navigate, grid));
   }
 
-  // Click on bare grid area deselects any selected tile (matches the
-  // desktop behavior).
   wireGridDeselect(grid, '.cb-filer-tile');
-
-  // Drag-to-select on the grid. Skip when the pointerdown landed on a
-  // tile (tile owns it) — the marquee starts only on the empty area.
-  // Containment clamps the rectangle to the grid's visible bounds and
-  // scrollContainer triggers auto-scroll when the cursor reaches an
-  // edge so the user can sweep through a long folder.
   wireMarquee({
     trigger: grid,
     appendTo: grid,
@@ -126,8 +162,6 @@ export async function renderFiler(path, navigate) {
     scrollContainer: grid,
   });
 
-  // Right-click on empty grid area → folder menu (New, Refresh).
-  // Skip if it landed on a tile (tile's own handler runs).
   grid.addEventListener('contextmenu', (e) => {
     const target = /** @type {HTMLElement} */ (e.target);
     if (target.closest('.cb-filer-tile')) return;
@@ -137,13 +171,125 @@ export async function renderFiler(path, navigate) {
     });
   });
 
-  // Status footer
-  const status = document.createElement('cb-statusbar');
-  status.className = 'cb-filer-status cb-selectable';
-  status.textContent = entries.length + ' item' + (entries.length === 1 ? '' : 's');
-  root.appendChild(status);
+  return grid;
+}
 
-  return root;
+function buildListBody(path, entries, listErr, navigate) {
+  const wrap = document.createElement('div');
+  wrap.className = 'cb-filer-list-wrap';
+
+  if (isWritablePath(path) && !isUserReadOnly(path)) {
+    wrap.dataset.folderDropPath = path;
+    makeFolderDropTarget(wrap, async (srcPaths) => {
+      for (const sp of srcPaths) await dropOnFolder(sp, path);
+    }, {
+      onExternalDrop: async (dt) => {
+        const files = await extractDropFiles(dt);
+        if (files.length) await importDropFilesInto(files, path);
+      },
+    });
+  }
+
+  if (listErr) {
+    const err = document.createElement('div');
+    err.className = 'cb-filer-error cb-selectable';
+    err.textContent = 'Cannot list ' + path + ': ' + listErr.message;
+    wrap.appendChild(err);
+    return wrap;
+  }
+
+  const table = /** @type {any} */ (document.createElement('cb-table'));
+  table.setAttribute('persist', 'filer.list');
+  table.columns = [
+    { id: 'name', header: 'Name', sortable: true, width: 280,
+      accessor: (r) => (r.label || r.name || '').toLowerCase(),
+      cell: (r) => {
+        const wrap = document.createElement('span');
+        wrap.className = 'cb-filer-list-name';
+        wrap.appendChild(createGlyph(glyphForEntry(r), {
+          className: 'cb-filer-list-glyph',
+          isAlias: r.type === 'alias' || r.type === 'shortcut',
+          isShared: r.type === 'folder' && isSharedPath(r.path),
+        }));
+        const label = document.createElement('span');
+        label.textContent = r.label || r.name || '';
+        wrap.appendChild(label);
+        return wrap;
+      },
+    },
+    { id: 'type', header: 'Kind', sortable: true, width: 110,
+      accessor: (r) => kindLabel(r) },
+    { id: 'size', header: 'Size', sortable: true, width: 90, align: 'right',
+      accessor: (r) => r.type === 'folder' ? -1 : (r.size || 0),
+      cell: (r) => r.type === 'folder' ? '—' : formatBytes(r.size || 0) },
+    { id: 'modified', header: 'Modified', sortable: true, width: 150,
+      accessor: (r) => r.modifiedAt || 0,
+      cell: (r) => r.modifiedAt ? new Date(r.modifiedAt).toLocaleString() : '—' },
+  ];
+  table.data = entries;
+  table.addEventListener('row-click', async (e) => {
+    const entry = e.detail.row;
+    if (entry.type === 'folder') {
+      navigate(entry.path);
+      return;
+    }
+    const { openEntry } = await import('./index.js');
+    openEntry(entry);
+  });
+  table.addEventListener('contextmenu', (e) => {
+    const trEl = /** @type {HTMLElement} */ (e.target).closest('tbody tr');
+    if (!trEl) {
+      e.preventDefault();
+      openFolderMenu(e.clientX, e.clientY, path, {
+        onRefresh: () => navigate(path, { replace: true }),
+      });
+      return;
+    }
+    // Find the entry for this row by index.
+    const idx = Array.prototype.indexOf.call(trEl.parentElement.children, trEl);
+    const rows = table._table?.getRowModel?.()?.rows || [];
+    const entry = rows[idx]?.original;
+    if (!entry) return;
+    e.preventDefault();
+    openIconMenu(e.clientX, e.clientY, entry, {
+      onOpen: async (en) => {
+        if (en.type === 'folder') { navigate(en.path); return; }
+        const { openEntry } = await import('./index.js');
+        openEntry(en);
+      },
+    });
+  });
+  wrap.appendChild(table);
+  return wrap;
+}
+
+function kindLabel(entry) {
+  if (entry.type === 'folder')   return 'Folder';
+  if (entry.type === 'alias')    return 'Alias';
+  if (entry.type === 'shortcut') return 'Shortcut';
+  return entry.type || 'File';
+}
+
+function formatBytes(n) {
+  if (!n) return '0 B';
+  if (n < 1024) return n + ' B';
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+  if (n < 1024 * 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + ' MB';
+  return (n / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+}
+
+function viewBtn(iconClass, title, active, onClick) {
+  const b = document.createElement('button');
+  b.className = 'cb-toolbar-btn cb-toolbar-btn--icon';
+  b.type = 'button';
+  b.title = title;
+  b.setAttribute('aria-label', title);
+  if (active) b.dataset.active = '1';
+  const icon = document.createElement('span');
+  icon.className = 'px-icon ' + iconClass;
+  b.appendChild(icon);
+  if (onClick) b.addEventListener('click', onClick);
+  return b;
 }
 
 function buildTile(entry, navigate, grid) {

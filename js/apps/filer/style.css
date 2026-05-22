@@ -29,6 +29,37 @@
   margin-left: 6px;
 }
 
+/* List-view body: cb-table fills the space between toolbar and footer.
+   The wrap is a positioning context for drop-target overlays. */
+.cb-filer-list-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+.cb-filer-list-wrap > cb-table {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.cb-filer-list-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.cb-filer-list-glyph {
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.cb-filer-list-glyph .px-icon,
+.cb-filer-list-glyph img {
+  width: 18px;
+  height: 18px;
+}
+
 .cb-filer-grid {
   flex: 1 1 auto;
   /* Positioning context for the absolute-positioned drag-select marquee

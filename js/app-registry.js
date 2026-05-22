@@ -75,6 +75,7 @@ import { manifest as solitaireManifest } from './apps/solitaire/manifest.js';
 import { manifest as heartsManifest    } from './apps/hearts/manifest.js';
 import { manifest as paintManifest     } from './apps/paint/manifest.js';
 import { manifest as clockManifest     } from './apps/clock/manifest.js';
+import { manifest as clockWidgetManifest } from './apps/clock-widget/manifest.js';
 import { manifest as calendarManifest  } from './apps/calendar/manifest.js';
 import { manifest as cardsManifest     } from './apps/cards/manifest.js';
 import { manifest as internalsManifest } from './apps/internals/manifest.js';
@@ -129,6 +130,7 @@ export const APPS = {
   hearts:                heartsManifest,
   paint:                 paintManifest,
   clock:                 clockManifest,
+  'clock-widget':        clockWidgetManifest,
   calendar:              calendarManifest,
   cards:                 cardsManifest,
   internals:             internalsManifest,

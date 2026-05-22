@@ -14,11 +14,11 @@
  * touching the vendored SVGs — CSS-cursor sizing comes from the file's
  * intrinsic width/height, not from anything we can set in CSS.
  *
- * Hotspots are expressed in the 24-px output space. The upstream pack's
+ * Hotspots are expressed in the 20-px output space. The upstream pack's
  * own hotspot anchors were authored in a 32×32 grid; values below are
- * those positions scaled by 0.75. For col-resize (34×32 → 24×23) and
- * row-resize (32×33 → 23×24) the centered hotspot still rounds to
- * (12, 12) in the cap-24 space.
+ * those positions scaled by 0.625. For col-resize (34×32 → 20×19) and
+ * row-resize (32×33 → 19×20) the centered hotspot still rounds to
+ * (10, 10) in the cap-20 space.
  *
  * Wiring:
  *   1. `:root` defines `--cursor-X` URL(...) hotspot fallbacks per keyword.
@@ -35,52 +35,52 @@
  */
 
 :root {
-  --cursor-default:     url('../img/cursors/pixelarticons/svg-cursor/default.svg') 5 3, default;
-  --cursor-pointer:     url('../img/cursors/pixelarticons/svg-cursor/pointer.svg') 9 3, pointer;
-  --cursor-text:        url('../img/cursors/pixelarticons/svg-cursor/text.svg') 12 12, text;
-  --cursor-crosshair:   url('../img/cursors/pixelarticons/svg-cursor/crosshair.svg') 12 12, crosshair;
-  --cursor-move:        url('../img/cursors/pixelarticons/svg-cursor/move.svg') 12 12, move;
-  --cursor-not-allowed: url('../img/cursors/pixelarticons/svg-cursor/not-allowed.svg') 12 12, not-allowed;
-  --cursor-wait:        url('../img/cursors/pixelarticons/svg-cursor/wait.svg') 12 12, wait;
-  --cursor-progress:    url('../img/cursors/pixelarticons/svg-cursor/wait.svg') 12 12, progress;
-  --cursor-help:        url('../img/cursors/pixelarticons/svg-cursor/help.svg') 5 3, help;
-  --cursor-copy:        url('../img/cursors/pixelarticons/svg-cursor/copy.svg') 5 3, copy;
-  --cursor-cell:        url('../img/cursors/pixelarticons/svg-cursor/default-alt.svg') 5 3, cell;
-  --cursor-grab:        url('../img/cursors/pixelarticons/svg-cursor/grab.svg') 12 12, grab;
-  --cursor-grabbing:    url('../img/cursors/pixelarticons/svg-cursor/grabbing.svg') 12 12, grabbing;
-  --cursor-zoom-in:     url('../img/cursors/pixelarticons/svg-cursor/zoom-in.svg') 9 9, zoom-in;
-  --cursor-zoom-out:    url('../img/cursors/pixelarticons/svg-cursor/zoom-out.svg') 9 9, zoom-out;
+  --cursor-default:     url('../img/cursors/pixelarticons/svg-cursor/default.svg') 4 3, default;
+  --cursor-pointer:     url('../img/cursors/pixelarticons/svg-cursor/pointer.svg') 8 3, pointer;
+  --cursor-text:        url('../img/cursors/pixelarticons/svg-cursor/text.svg') 10 10, text;
+  --cursor-crosshair:   url('../img/cursors/pixelarticons/svg-cursor/crosshair.svg') 10 10, crosshair;
+  --cursor-move:        url('../img/cursors/pixelarticons/svg-cursor/move.svg') 10 10, move;
+  --cursor-not-allowed: url('../img/cursors/pixelarticons/svg-cursor/not-allowed.svg') 10 10, not-allowed;
+  --cursor-wait:        url('../img/cursors/pixelarticons/svg-cursor/wait.svg') 10 10, wait;
+  --cursor-progress:    url('../img/cursors/pixelarticons/svg-cursor/wait.svg') 10 10, progress;
+  --cursor-help:        url('../img/cursors/pixelarticons/svg-cursor/help.svg') 4 3, help;
+  --cursor-copy:        url('../img/cursors/pixelarticons/svg-cursor/copy.svg') 4 3, copy;
+  --cursor-cell:        url('../img/cursors/pixelarticons/svg-cursor/default-alt.svg') 4 3, cell;
+  --cursor-grab:        url('../img/cursors/pixelarticons/svg-cursor/grab.svg') 10 10, grab;
+  --cursor-grabbing:    url('../img/cursors/pixelarticons/svg-cursor/grabbing.svg') 10 10, grabbing;
+  --cursor-zoom-in:     url('../img/cursors/pixelarticons/svg-cursor/zoom-in.svg') 8 8, zoom-in;
+  --cursor-zoom-out:    url('../img/cursors/pixelarticons/svg-cursor/zoom-out.svg') 8 8, zoom-out;
 
-  --cursor-col-resize:   url('../img/cursors/pixelarticons/svg-cursor/col-resize.svg') 12 12, col-resize;
-  --cursor-row-resize:   url('../img/cursors/pixelarticons/svg-cursor/row-resize.svg') 12 12, row-resize;
-  --cursor-ew-resize:    url('../img/cursors/pixelarticons/svg-cursor/ew-resize.svg') 12 12, ew-resize;
-  --cursor-ns-resize:    url('../img/cursors/pixelarticons/svg-cursor/ns-resize.svg') 12 12, ns-resize;
-  --cursor-nesw-resize:  url('../img/cursors/pixelarticons/svg-cursor/nesw-resize.svg') 12 12, nesw-resize;
-  --cursor-nwse-resize:  url('../img/cursors/pixelarticons/svg-cursor/nwse-resize.svg') 12 12, nwse-resize;
-  --cursor-n-resize:     url('../img/cursors/pixelarticons/svg-cursor/n-resize.svg') 12 12, n-resize;
-  --cursor-s-resize:     url('../img/cursors/pixelarticons/svg-cursor/s-resize.svg') 12 12, s-resize;
-  --cursor-e-resize:     url('../img/cursors/pixelarticons/svg-cursor/e-resize.svg') 12 12, e-resize;
-  --cursor-w-resize:     url('../img/cursors/pixelarticons/svg-cursor/w-resize.svg') 12 12, w-resize;
-  --cursor-ne-resize:    url('../img/cursors/pixelarticons/svg-cursor/ne-resize.svg') 12 12, ne-resize;
-  --cursor-nw-resize:    url('../img/cursors/pixelarticons/svg-cursor/nw-resize.svg') 12 12, nw-resize;
-  --cursor-se-resize:    url('../img/cursors/pixelarticons/svg-cursor/se-resize.svg') 12 12, se-resize;
-  --cursor-sw-resize:    url('../img/cursors/pixelarticons/svg-cursor/sw-resize.svg') 12 12, sw-resize;
+  --cursor-col-resize:   url('../img/cursors/pixelarticons/svg-cursor/col-resize.svg') 10 10, col-resize;
+  --cursor-row-resize:   url('../img/cursors/pixelarticons/svg-cursor/row-resize.svg') 10 10, row-resize;
+  --cursor-ew-resize:    url('../img/cursors/pixelarticons/svg-cursor/ew-resize.svg') 10 10, ew-resize;
+  --cursor-ns-resize:    url('../img/cursors/pixelarticons/svg-cursor/ns-resize.svg') 10 10, ns-resize;
+  --cursor-nesw-resize:  url('../img/cursors/pixelarticons/svg-cursor/nesw-resize.svg') 10 10, nesw-resize;
+  --cursor-nwse-resize:  url('../img/cursors/pixelarticons/svg-cursor/nwse-resize.svg') 10 10, nwse-resize;
+  --cursor-n-resize:     url('../img/cursors/pixelarticons/svg-cursor/n-resize.svg') 10 10, n-resize;
+  --cursor-s-resize:     url('../img/cursors/pixelarticons/svg-cursor/s-resize.svg') 10 10, s-resize;
+  --cursor-e-resize:     url('../img/cursors/pixelarticons/svg-cursor/e-resize.svg') 10 10, e-resize;
+  --cursor-w-resize:     url('../img/cursors/pixelarticons/svg-cursor/w-resize.svg') 10 10, w-resize;
+  --cursor-ne-resize:    url('../img/cursors/pixelarticons/svg-cursor/ne-resize.svg') 10 10, ne-resize;
+  --cursor-nw-resize:    url('../img/cursors/pixelarticons/svg-cursor/nw-resize.svg') 10 10, nw-resize;
+  --cursor-se-resize:    url('../img/cursors/pixelarticons/svg-cursor/se-resize.svg') 10 10, se-resize;
+  --cursor-sw-resize:    url('../img/cursors/pixelarticons/svg-cursor/sw-resize.svg') 10 10, sw-resize;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --cursor-default:     url('../img/cursors/pixelarticons/svg-cursor/default-dark.svg') 5 3, default;
-    --cursor-pointer:     url('../img/cursors/pixelarticons/svg-cursor/pointer-dark.svg') 9 3, pointer;
-    --cursor-not-allowed: url('../img/cursors/pixelarticons/svg-cursor/not-allowed-dark.svg') 12 12, not-allowed;
-    --cursor-wait:        url('../img/cursors/pixelarticons/svg-cursor/wait-dark.svg') 12 12, wait;
-    --cursor-progress:    url('../img/cursors/pixelarticons/svg-cursor/wait-dark.svg') 12 12, progress;
-    --cursor-help:        url('../img/cursors/pixelarticons/svg-cursor/help-dark.svg') 5 3, help;
-    --cursor-copy:        url('../img/cursors/pixelarticons/svg-cursor/copy-dark.svg') 5 3, copy;
-    --cursor-cell:        url('../img/cursors/pixelarticons/svg-cursor/default-alt-dark.svg') 5 3, cell;
-    --cursor-grab:        url('../img/cursors/pixelarticons/svg-cursor/grab-dark.svg') 12 12, grab;
-    --cursor-grabbing:    url('../img/cursors/pixelarticons/svg-cursor/grabbing-dark.svg') 12 12, grabbing;
-    --cursor-zoom-in:     url('../img/cursors/pixelarticons/svg-cursor/zoom-in-dark.svg') 9 9, zoom-in;
-    --cursor-zoom-out:    url('../img/cursors/pixelarticons/svg-cursor/zoom-out-dark.svg') 9 9, zoom-out;
+    --cursor-default:     url('../img/cursors/pixelarticons/svg-cursor/default-dark.svg') 4 3, default;
+    --cursor-pointer:     url('../img/cursors/pixelarticons/svg-cursor/pointer-dark.svg') 8 3, pointer;
+    --cursor-not-allowed: url('../img/cursors/pixelarticons/svg-cursor/not-allowed-dark.svg') 10 10, not-allowed;
+    --cursor-wait:        url('../img/cursors/pixelarticons/svg-cursor/wait-dark.svg') 10 10, wait;
+    --cursor-progress:    url('../img/cursors/pixelarticons/svg-cursor/wait-dark.svg') 10 10, progress;
+    --cursor-help:        url('../img/cursors/pixelarticons/svg-cursor/help-dark.svg') 4 3, help;
+    --cursor-copy:        url('../img/cursors/pixelarticons/svg-cursor/copy-dark.svg') 4 3, copy;
+    --cursor-cell:        url('../img/cursors/pixelarticons/svg-cursor/default-alt-dark.svg') 4 3, cell;
+    --cursor-grab:        url('../img/cursors/pixelarticons/svg-cursor/grab-dark.svg') 10 10, grab;
+    --cursor-grabbing:    url('../img/cursors/pixelarticons/svg-cursor/grabbing-dark.svg') 10 10, grabbing;
+    --cursor-zoom-in:     url('../img/cursors/pixelarticons/svg-cursor/zoom-in-dark.svg') 8 8, zoom-in;
+    --cursor-zoom-out:    url('../img/cursors/pixelarticons/svg-cursor/zoom-out-dark.svg') 8 8, zoom-out;
   }
 }
 

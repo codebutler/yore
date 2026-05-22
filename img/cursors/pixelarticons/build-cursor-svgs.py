@@ -3,14 +3,14 @@
 
 Reads the vendored SVGs in `svg/` (mixed 24x24 and 32x32 viewBoxes — the
 upstream pack is inconsistent) and writes new ones to `svg-cursor/` with
-`width`/`height` attributes capped at 24, aspect ratio preserved. The
+`width`/`height` attributes capped at 20, aspect ratio preserved. The
 viewBox is untouched, so the browser scales the original pixel art down
 to fit the declared box. CSS cursor URLs reference `svg-cursor/`; the
 declared natural size determines how big the cursor draws on screen,
 since `cursor: url(...)` ignores any author-side sizing override.
 
 Re-run when the vendored SVGs change. Cursors-css hotspots in
-`css/cursors.css` are in the output (24-cap) coordinate space — adjust
+`css/cursors.css` are in the output (20-cap) coordinate space — adjust
 them there if you change the cap.
 """
 
@@ -19,7 +19,7 @@ import os, re, math, sys
 HERE   = os.path.dirname(os.path.abspath(__file__))
 SRC    = os.path.join(HERE, 'svg')
 DST    = os.path.join(HERE, 'svg-cursor')
-MAX    = 24
+MAX    = 20
 
 os.makedirs(DST, exist_ok=True)
 

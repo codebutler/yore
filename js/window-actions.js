@@ -251,7 +251,10 @@ export function hideWindowGroup(win, opts = {}) {
       m._hideTimer = null;
     }, SHOW_HIDE_MS);
   }
-  focusPrevious();
+  // Defer focus promotion until the fade-out finishes. Activating the
+  // next window mid-fade flashes its .active chrome on top of the still-
+  // visible closing window — reads as the focus jumping early.
+  setTimeout(focusPrevious, SHOW_HIDE_MS);
   // Defer the auto-quit emit until the fade finishes. Otherwise the
   // registry's listener (which does w.remove() if the app's footprint
   // is empty) yanks the cb-window mid-fade — user sees the window

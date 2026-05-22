@@ -108,15 +108,15 @@
     align-items: center;
     gap: 4px;
   }
+  /* Visual chrome from global input[type=text/search] in base.css. Only
+     the find-panel-specific overrides (compact height, mono typeface,
+     tighter padding, flex behavior) live here. */
   .write-find-panel input[type="search"],
   .write-find-panel input[type="text"] {
     flex: 1 1 auto;
     min-width: 80px;
     height: 22px;
     padding: 0 6px;
-    border: 1px solid rgb(var(--c-accent) / 0.35);
-    background: var(--bg-input);
-    color: rgb(var(--c-fg));
     font-family: 'Geist Mono', monospace;
     font-size: 12px;
   }

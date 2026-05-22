@@ -132,7 +132,7 @@ export function create() {
     // If hide() cleared the grid for memory reasons, repopulate it now
     // — the tab/search/selection state still lives in `state`, so the
     // user sees the same view they left.
-    if (win && !win.querySelector('.glyphs-tile') && !win.querySelector('.glyphs-empty')) {
+    if (win && !win.querySelector('.glyphs-tile') && !win.querySelector('cb-empty.glyphs-empty')) {
       renderGrid(win);
     }
     showWindowGroup(win);
@@ -312,7 +312,7 @@ export function create() {
     while (grid.firstChild) grid.removeChild(grid.firstChild);
 
     if (!filtered.length) {
-      const empty = document.createElement('div');
+      const empty = document.createElement('cb-empty');
       empty.className = 'glyphs-empty';
       const setLabel = isAll ? 'all sets' : SET_BY_ID[state.active].label;
       empty.textContent = q ? `No matches for "${q}" in ${setLabel}.` : `Nothing in ${setLabel}.`;

@@ -362,7 +362,7 @@ export function create() {
     ];
     body.appendChild(table);
 
-    const emptyEl = el('div', 'mon-empty', 'Nothing running.');
+    const emptyEl = el('cb-empty', 'mon-empty', 'Nothing running.');
     body.appendChild(emptyEl);
 
     const footer = el('cb-statusbar', 'mon-footer cb-selectable');
@@ -843,7 +843,7 @@ export function create() {
         }
         if (topics.length === 0) {
           while (propsList.firstChild) propsList.removeChild(propsList.firstChild);
-          propsList.appendChild(el('div', 'mon-bus-prop-empty', '(no properties registered)'));
+          propsList.appendChild(el('cb-empty', 'mon-bus-prop-empty', '(no properties registered)'));
           renderDetail();
           return;
         }
@@ -1016,7 +1016,7 @@ export function create() {
         const conns = getConnections();
         while (list.firstChild) list.removeChild(list.firstChild);
         if (conns.length === 0) {
-          list.appendChild(el('div', 'mon-net-empty', 'No rooms joined.'));
+          list.appendChild(el('cb-empty', 'mon-net-empty', 'No rooms joined.'));
           return;
         }
         for (const c of conns) {
@@ -1595,7 +1595,7 @@ export function create() {
       while (detailPane.firstChild) detailPane.removeChild(detailPane.firstChild);
       if (state.selectionKind === 'branch') return renderBranchDetail();
       if (state.selectionKind === 'leaf')   return renderLeafDetail();
-      detailPane.appendChild(el('div', 'mon-reg-empty', 'Select a key to view its value.'));
+      detailPane.appendChild(el('cb-empty', 'mon-reg-empty', 'Select a key to view its value.'));
     }
     function renderBranchDetail() {
       detailPane.appendChild(el('div', 'mon-reg-keypath', state.selectionPath.split('|').join(' › ')));

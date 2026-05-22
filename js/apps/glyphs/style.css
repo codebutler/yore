@@ -49,21 +49,11 @@
     font-variant-numeric: tabular-nums;
     font-size: 11px;
   }
+  /* Visual chrome from .cb-input in base.css; this just sets full-width
+     box-sizing so the search fills the toolbar row. */
   .glyphs-search {
-    appearance: none;
-    border: 1px solid rgb(var(--c-accent) / 0.45);
-    background: var(--bg-input);
-    color: rgb(var(--c-fg));
-    padding: 4px 8px;
-    font: inherit;
-    font-size: 13px;
-    border-radius: 2px;
     width: 100%;
     box-sizing: border-box;
-  }
-  .glyphs-search:focus {
-    outline: none;
-    border-color: rgb(var(--c-accent));
   }
 
   .glyphs-grid {
@@ -145,11 +135,10 @@
   .glyphs-statusbar { font-variant-numeric: tabular-nums; }
   cb-statusbar a { color: inherit; }
 
-  .glyphs-empty {
+  /* Visual chrome from cb-empty; this spans the auto-fill grid columns
+     so the placeholder centers across the whole row. */
+  cb-empty.glyphs-empty {
     grid-column: 1 / -1;
     padding: 32px;
-    text-align: center;
-    color: rgb(var(--c-fg) / 0.5);
-    font-size: 13px;
   }
 }

@@ -32,7 +32,7 @@ input, textarea, select, [contenteditable], [contenteditable=""], [contenteditab
   user-select: text;
 }
 
-canvas#grid { position: fixed; top: 0; left: 0; z-index: var(--z-background); cursor: var(--cursor-crosshair); }
+canvas#grid { position: fixed; top: 0; left: 0; z-index: var(--z-background); }
 
 #content {
   position: fixed;

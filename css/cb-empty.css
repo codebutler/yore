@@ -1,0 +1,13 @@
+/* cb-empty — empty-state placeholder. Same look as the legacy
+   `.empty-state` class in base.css; new code uses the element. */
+
+cb-empty {
+  display: block;
+  font-style: italic;
+  color: rgb(var(--c-fg) / 0.55);
+  text-align: center;
+  padding: 18px 14px;
+  font-size: 13px;
+  pointer-events: none;
+}
+cb-empty[hidden] { display: none; }

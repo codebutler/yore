@@ -146,13 +146,8 @@
     background: rgb(var(--c-accent) / 0.2);
     border-radius: 3px;
   }
-  .mail-list-empty {
-    padding: 12px;
-    font-size: 12px;
-    opacity: 0.6;
-    text-align: center;
-    flex: 0 0 auto;
-  }
+  /* Visual chrome from cb-empty; this only sets the flex behavior. */
+  cb-empty.mail-list-empty { flex: 0 0 auto; }
 
   .mail-preview {
     flex: 1 1 55%;
@@ -161,12 +156,7 @@
     min-width: 0;
     min-height: 0;
   }
-  .mail-preview-empty {
-    opacity: 0.6;
-    font-size: 12px;
-    padding: 12px;
-    text-align: center;
-  }
+  /* Visual chrome from cb-empty. */
   .mail-preview-headers {
     font-size: 12px;
     line-height: 1.5;

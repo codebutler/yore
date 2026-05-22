@@ -38,14 +38,8 @@
     align-items: center;
     flex: 0 0 auto;
   }
-  .swap-q {
-    flex: 1 1 auto;
-    background: var(--bg-input);
-    color: rgb(var(--c-fg));
-    border: 1px solid rgb(var(--c-fg) / 0.4);
-    padding: 3px 6px;
-    font: inherit;
-  }
+  /* Visual chrome from .cb-input in base.css. */
+  .swap-q { flex: 1 1 auto; }
   .swap-go, .swap-cancel, .swap-get, .swap-add-root, .swap-lib-rescan,
   .swap-wish-add, .swap-lobby-send, .swap-xf-clear {
     appearance: none;
@@ -128,16 +122,17 @@
   .swap-list.cols-audio .swap-c-user    { width: 9%; }
   .swap-list.cols-audio .swap-c-ping    { width: 6%; text-align: right; }
 
-  .swap-empty {
+  /* Visual chrome from cb-empty; this only overlays it on top of the
+     results table when there are no rows. */
+  cb-empty.swap-empty {
     position: absolute;
     inset: 0;
     display: flex;
     align-items: center;
     justify-content: center;
-    color: rgb(var(--c-fg) / 0.5);
-    pointer-events: none;
+    padding: 0;
   }
-  .swap-results:has(tbody:not(:empty)) .swap-empty { display: none; }
+  .swap-results:has(tbody:not(:empty)) cb-empty.swap-empty { display: none; }
 
   .swap-search-foot {
     display: flex;
@@ -195,8 +190,7 @@
   .swap-wishlist-add {
     display: flex; gap: 4px;
   }
-  .swap-wish-q { flex: 1 1 auto; background: var(--bg-input); color: rgb(var(--c-fg));
-                 border: 1px solid rgb(var(--c-fg) / 0.4); padding: 2px 4px; font: inherit; }
+  .swap-wish-q { flex: 1 1 auto; }
 
   /* ── Hot List ───────────────────────────────────────────────── */
   .swap-hotlist-head {
@@ -228,11 +222,8 @@
     background: transparent; border: none; color: rgb(var(--c-fg) / 0.6);
     cursor: var(--cursor-pointer); font: inherit;
   }
-  .swap-hotlist-empty:not([hidden]) {
-    color: rgb(var(--c-fg) / 0.6);
-    padding: 12px;
-  }
-  .swap-hotlist-rows:has(li) ~ .swap-hotlist-empty { display: none; }
+  /* Visual chrome from cb-empty. */
+  .swap-hotlist-rows:has(li) ~ cb-empty.swap-hotlist-empty { display: none; }
 
   /* ── Library ────────────────────────────────────────────────── */
   .swap-library-head {
@@ -262,9 +253,9 @@
   /* ── Transfer ───────────────────────────────────────────────── */
   .swap-xf-section { display: flex; flex-direction: column; gap: 4px; }
   .swap-xf-section h3 { margin: 0; font-size: 16px; color: rgb(var(--c-fg)); }
-  .swap-xf-empty:not([hidden]) { color: rgb(var(--c-fg) / 0.5); padding: 6px; }
-  cb-table.swap-downloads:has(tbody tr) ~ .swap-xf-empty,
-  cb-table.swap-uploads:has(tbody tr)   ~ .swap-xf-empty { display: none; }
+  /* Visual chrome from cb-empty. */
+  cb-table.swap-downloads:has(tbody tr) ~ cb-empty.swap-xf-empty,
+  cb-table.swap-uploads:has(tbody tr)   ~ cb-empty.swap-xf-empty { display: none; }
 
   .swap-xf-foot { display: flex; justify-content: flex-end; }
 
@@ -338,8 +329,8 @@
     vertical-align: middle;
     opacity: 0.7;
   }
-  .swap-browse-empty { padding: 12px; color: rgb(var(--c-fg) / 0.5); }
-  cb-table.swap-browse-list:has(tbody tr) ~ .swap-browse-empty { display: none; }
+  /* Visual chrome from cb-empty. */
+  cb-table.swap-browse-list:has(tbody tr) ~ cb-empty.swap-browse-empty { display: none; }
 
   /* keep the embedded :scope font on browse children too */
 }

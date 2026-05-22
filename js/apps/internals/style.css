@@ -147,15 +147,10 @@
     vertical-align: middle;
   }
 
-  .mon-empty {
-    display: none;
-    padding: 18px 12px;
-    text-align: center;
-    color: rgb(var(--c-fg) / 0.6);
-    font-size: 16px;
-  }
+  /* Visual chrome from cb-empty. Only shown when no rows. */
+  cb-empty.mon-empty { display: none; }
   .mon-proc-body[data-empty="1"] cb-table { display: none; }
-  .mon-proc-body[data-empty="1"] .mon-empty { display: block; }
+  .mon-proc-body[data-empty="1"] cb-empty.mon-empty { display: block; }
 
 
   /* ── Performance tab ────────────────────────────────────────────── */
@@ -232,20 +227,11 @@
     background: rgb(var(--c-accent) / 0.08);
     border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
   }
+  /* Visual chrome from .cb-input in base.css; this just sets the flex
+     behavior + min-width for the toolbar row. */
   .mon-bus-filter {
     flex: 1 1 auto;
-    font-family: 'VT323', monospace;
-    font-size: 14px;
-    padding: 2px 8px;
-    border: 1px solid rgb(var(--c-accent) / 0.4);
-    background: rgb(var(--c-accent) / 0.06);
-    color: rgb(var(--c-fg) / 0.95);
-    outline: none;
     min-width: 80px;
-  }
-  .mon-bus-filter:focus {
-    border-color: rgb(var(--c-accent) / 0.8);
-    background: rgb(var(--c-accent) / 0.12);
   }
   /* Sub-tab styling lives in css/cb-tabs.css (cb-tabs[variant="subtle"]). */
 
@@ -346,11 +332,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .mon-bus-prop-empty {
-    padding: 12px;
-    text-align: center;
-    color: rgb(var(--c-fg) / 0.55);
-  }
+  /* Visual chrome from cb-empty. */
 
   /* ── Network tab ────────────────────────────────────────────────── */
   .mon-net-body {
@@ -415,12 +397,7 @@
     color: rgb(var(--c-fg) / 0.85);
     word-break: break-all;
   }
-  .mon-net-empty {
-    padding: 12px;
-    text-align: center;
-    color: rgb(var(--c-fg) / 0.55);
-    font-size: 14px;
-  }
+  /* Visual chrome from cb-empty. */
 
   /* Messages log — denser version of mon-bus-row with extra columns */
   .mon-net-messages-split {
@@ -686,12 +663,7 @@
     text-overflow: ellipsis;
   }
   .mon-reg-branch-list li:hover { background: rgb(var(--c-accent) / 0.1); }
-  .mon-reg-empty {
-    padding: 18px 12px;
-    text-align: center;
-    color: rgb(var(--c-fg) / 0.55);
-    font-size: 14px;
-  }
+  /* Visual chrome from cb-empty. */
 
   /* ── Apps tab ───────────────────────────────────────────────────── */
   .mon-apps-body {

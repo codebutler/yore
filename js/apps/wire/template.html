@@ -36,7 +36,7 @@
           </tr></thead>
           <tbody class="swap-rows"></tbody>
         </table>
-        <div class="swap-empty">No results yet. Try a search.</div>
+        <cb-empty class="swap-empty">No results yet. Try a search.</cb-empty>
       </div>
       <div class="swap-search-foot">
         <span class="swap-result-count">0 results</span>
@@ -67,7 +67,7 @@
         <span class="swap-hotlist-count">0 buddies</span>
       </div>
       <ul class="swap-hotlist-rows"></ul>
-      <div class="swap-hotlist-empty">No buddies yet. Right-click a peer in search results to add them.</div>
+      <cb-empty class="swap-hotlist-empty">No buddies yet. Right-click a peer in search results to add them.</cb-empty>
     </section>
 
     <!-- ── Library pane ───────────────────────────────────────────── -->
@@ -90,12 +90,12 @@
       <div class="swap-xf-section">
         <h3>Downloads</h3>
         <cb-table class="swap-downloads" persist="wire.downloads"></cb-table>
-        <div class="swap-xf-empty" data-for="downloads">No downloads.</div>
+        <cb-empty class="swap-xf-empty" data-for="downloads">No downloads.</cb-empty>
       </div>
       <div class="swap-xf-section">
         <h3>Uploads</h3>
         <cb-table class="swap-uploads" persist="wire.uploads"></cb-table>
-        <div class="swap-xf-empty" data-for="uploads">No uploads.</div>
+        <cb-empty class="swap-xf-empty" data-for="uploads">No uploads.</cb-empty>
       </div>
       <div class="swap-xf-foot">
         <button class="swap-xf-clear">Clear Completed</button>
@@ -122,6 +122,6 @@
   <div class="swap-browse-root">
     <div class="swap-browse-path"><span class="swap-browse-crumb-list"></span></div>
     <cb-table class="swap-browse-list" persist="wire.browse"></cb-table>
-    <div class="swap-browse-empty">Loading&hellip;</div>
+    <cb-empty class="swap-browse-empty">Loading&hellip;</cb-empty>
   </div>
 </template>

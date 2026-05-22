@@ -9,51 +9,28 @@
 
   .glyphs-toolbar {
     flex: 0 0 auto;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
     padding: 8px;
     border-bottom: 1px solid rgb(var(--c-accent) / 0.35);
     background: rgb(var(--c-accent) / 0.04);
   }
-  /* Glyphs uses cb-tabs as a filter-pill bar, not a classic tab strip.
-     Override the global cb-tabs look (border-bottom, accent bg) and
-     restyle each cb-tab as a rounded pill, with wrap allowed. */
-  cb-tabs.glyphs-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    padding: 0;
-    background: transparent;
-    border-bottom: none;
-    overflow: visible;
-  }
-  cb-tabs.glyphs-tabs cb-tab {
-    border: 1px solid rgb(var(--c-accent) / 0.45);
-    background: var(--bg-button);
-    color: rgb(var(--c-fg) / 0.85);
-    padding: 3px 9px;
-    font-size: 12px;
-    border-radius: 2px;
-    margin-bottom: 0;
-  }
-  cb-tabs.glyphs-tabs cb-tab:hover { background: rgb(var(--c-accent) / 0.12); }
-  cb-tabs.glyphs-tabs cb-tab[active] {
-    background: rgb(var(--c-accent) / 0.28);
-    border-color: rgb(var(--c-accent) / 0.85);
-    color: rgb(var(--c-fg));
-  }
-  .glyphs-tab-count {
-    margin-left: 5px;
-    opacity: 0.6;
-    font-variant-numeric: tabular-nums;
-    font-size: 11px;
-  }
-  /* Visual chrome from .cb-input in base.css; this just sets full-width
-     box-sizing so the search fills the toolbar row. */
+  /* Search input chrome from global input[type=text] in base.css. */
   .glyphs-search {
     width: 100%;
     box-sizing: border-box;
+  }
+
+  /* Main split: category sidebar on the left, glyph grid on the right. */
+  .glyphs-main {
+    flex: 1 1 auto;
+    display: flex;
+    min-height: 0;
+    min-width: 0;
+  }
+  .glyphs-sidebar { flex: 0 0 160px; min-width: 160px; }
+  .glyphs-sidebar-count {
+    opacity: 0.55;
+    font-variant-numeric: tabular-nums;
+    font-size: 11px;
   }
 
   .glyphs-grid {

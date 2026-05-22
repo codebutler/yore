@@ -175,37 +175,71 @@ export function create() {
       dottoFileToEmoji[file] = emoji;
     }
 
-    renderTabs(win);
+    renderSidebar(win);
     wireEvents(win);
     renderGrid(win);
   }
 
-  function renderTabs(win) {
-    const tabs = win.querySelector('#glyphs-tabs');
-    while (tabs.firstChild) tabs.removeChild(tabs.firstChild);
-    function makeTab(id, label, count) {
-      const t = document.createElement('cb-tab');
-      t.setAttribute('value', id);
-      if (id === state.active) t.setAttribute('active', '');
-      t.textContent = label;
+  // Sidebar groupings — header → list of set ids. Each item shows a
+  // short variant label + count badge. Sets with zero icons in the
+  // manifest are skipped (e.g. an icon pack that hasn't been vendored
+  // yet doesn't show as an empty row).
+  const SIDEBAR_GROUPS = [
+    { header: null, items: [
+      { id: ALL_SET_ID, label: 'All' },
+    ]},
+    { header: 'Pixelarticons', items: [
+      { id: 'pixelarticons',         label: 'Icons v2' },
+      { id: 'pixelarticons-v1',      label: 'Icons v1' },
+      { id: 'pixelarticons-cursors', label: 'Cursors' },
+    ]},
+    { header: 'HackerNoon', items: [
+      { id: 'hackernoon-regular', label: 'Regular' },
+      { id: 'hackernoon-solid',   label: 'Solid' },
+      { id: 'hackernoon-brands',  label: 'Brands' },
+      { id: 'hackernoon-purcats', label: 'Purcats' },
+    ]},
+    { header: 'Other', items: [
+      { id: 'noun-project', label: 'Noun Project' },
+      { id: 'pc',           label: 'Custom' },
+      { id: 'dotto',        label: 'Dotto Emoji' },
+    ]},
+  ];
+
+  function renderSidebar(win) {
+    const sidebar = win.querySelector('#glyphs-sidebar');
+    while (sidebar.firstChild) sidebar.removeChild(sidebar.firstChild);
+    function makeItem(id, label, count) {
+      const it = document.createElement('cb-sidebar-item');
+      it.setAttribute('value', id);
+      if (id === state.active) it.setAttribute('active', '');
+      const lbl = document.createElement('span');
+      lbl.textContent = label;
+      it.appendChild(lbl);
       const cnt = document.createElement('span');
-      cnt.className = 'glyphs-tab-count';
+      cnt.className = 'glyphs-sidebar-count';
       cnt.textContent = String(count);
-      t.appendChild(cnt);
-      return t;
+      it.appendChild(cnt);
+      return it;
     }
-    const total = SETS.reduce((n, s) => n + (manifest[s.id]?.length || 0), 0);
-    tabs.appendChild(makeTab(ALL_SET_ID, 'All', total));
-    for (const s of SETS) {
-      const count = manifest[s.id]?.length || 0;
-      if (count === 0) continue;
-      tabs.appendChild(makeTab(s.id, s.label, count));
+    const allTotal = SETS.reduce((n, s) => n + (manifest[s.id]?.length || 0), 0);
+    for (const group of SIDEBAR_GROUPS) {
+      const section = document.createElement('cb-sidebar-section');
+      if (group.header) section.setAttribute('header', group.header);
+      let appended = 0;
+      for (const item of group.items) {
+        const count = item.id === ALL_SET_ID ? allTotal : (manifest[item.id]?.length || 0);
+        if (item.id !== ALL_SET_ID && count === 0) continue;
+        section.appendChild(makeItem(item.id, item.label, count));
+        appended++;
+      }
+      if (appended > 0) sidebar.appendChild(section);
     }
   }
 
   function wireEvents(win) {
-    const tabs = win.querySelector('#glyphs-tabs');
-    tabs.addEventListener('tab-change', (e) => {
+    const sidebar = win.querySelector('#glyphs-sidebar');
+    sidebar.addEventListener('sidebar-change', (e) => {
       state.active = /** @type {any} */ (e).detail.value;
       activateWindow(win);
       renderGrid(win);

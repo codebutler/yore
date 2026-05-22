@@ -96,6 +96,7 @@ class CbTable extends HTMLElement {
     this._tbodyEl = null;
     this._persistLoaded = false;
     this._dragColId = null;
+    /** @type {((row: any, i: number) => string | null) | null} */ this._rowClass = null;
   }
 
   connectedCallback() {
@@ -110,6 +111,18 @@ class CbTable extends HTMLElement {
   get columns() { return this._columns; }
   set data(rows)   { this._data    = Array.isArray(rows) ? rows : []; this._rebuild(); }
   get data()       { return this._data; }
+
+  /**
+   * Function `(rowOriginal, index) => string | null` used to add per-row
+   * classes (e.g. `is-selected`, `is-unread`). Setting triggers a re-
+   * render so consumers can use it to flip selection visuals without
+   * rebuilding `data`.
+   */
+  set rowClass(fn) { this._rowClass = typeof fn === 'function' ? fn : null; if (this._init) this._render(); }
+  get rowClass()   { return this._rowClass; }
+
+  /** Force a DOM re-render without touching columns/data. */
+  refresh() { if (this._init) this._render(); }
 
   static get observedAttributes() { return ['persist']; }
   attributeChangedCallback(name) {
@@ -328,6 +341,10 @@ class CbTable extends HTMLElement {
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i];
       const tr = document.createElement('tr');
+      if (this._rowClass) {
+        const cls = this._rowClass(row.original, i);
+        if (cls) for (const c of String(cls).split(/\s+/)) if (c) tr.classList.add(c);
+      }
       tr.addEventListener('click', () => {
         this.dispatchEvent(new CustomEvent('row-click', {
           detail: { row: row.original, index: i },

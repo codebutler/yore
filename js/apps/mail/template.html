@@ -6,7 +6,7 @@
       <button class="mail-btn mail-forward-btn" title="Forward" aria-label="Forward" disabled><span class="px-icon px-forward"></span></button>
       <button class="mail-btn mail-delete-btn" title="Delete" aria-label="Delete" disabled><span class="px-icon px-delete"></span></button>
     </cb-toolbar>
-    <div class="mail-three-pane">
+    <div class="mail-main">
       <div class="mail-folders">
         <div class="mail-folder" data-folder="Inbox">
           <span class="mail-folder-name">Inbox</span>
@@ -23,21 +23,21 @@
           <span class="mail-folder-name">Drafts</span>
         </div>
       </div>
-      <div class="mail-list-pane">
-        <ul class="mail-list"></ul>
+      <div class="mail-right">
+        <cb-table class="mail-list" persist="mail.list"></cb-table>
         <div class="mail-list-empty" hidden>No messages.</div>
-      </div>
-      <div class="mail-preview cb-selectable">
-        <div class="mail-preview-empty">Select a message to preview.</div>
-        <div class="mail-preview-content" hidden>
-          <div class="mail-preview-headers">
-            <div><strong>From:</strong> <span class="mail-preview-from"></span></div>
-            <div><strong>To:</strong> <span class="mail-preview-to"></span></div>
-            <div><strong>Subject:</strong> <span class="mail-preview-subject"></span></div>
-            <div class="mail-preview-time"></div>
+        <div class="mail-preview cb-selectable">
+          <div class="mail-preview-empty">Select a message to preview.</div>
+          <div class="mail-preview-content" hidden>
+            <div class="mail-preview-headers">
+              <div><strong>From:</strong> <span class="mail-preview-from"></span></div>
+              <div><strong>To:</strong> <span class="mail-preview-to"></span></div>
+              <div><strong>Subject:</strong> <span class="mail-preview-subject"></span></div>
+              <div class="mail-preview-time"></div>
+            </div>
+            <hr class="mail-preview-rule" />
+            <div class="mail-preview-body"></div>
           </div>
-          <hr class="mail-preview-rule" />
-          <div class="mail-preview-body"></div>
         </div>
       </div>
     </div>

@@ -155,69 +155,71 @@ export function create() {
     await refreshList();
   }
 
+  function ensureListColumns() {
+    if (els.list._columnsWiredFor === currentFolder) return;
+    els.list._columnsWiredFor = currentFolder;
+    const fromHeader = currentFolder === 'Inbox' ? 'From' : 'To';
+    /** @type {any} */ (els.list).columns = [
+      { id: 'from',    header: fromHeader, sortable: true, width: 160,
+        accessor: (r) => fromText(r) },
+      { id: 'subject', header: 'Subject',  sortable: true, width: 280,
+        accessor: (r) => r.envelope.subject || '',
+        cell: (r) => {
+          const wrap = document.createElement('span');
+          wrap.appendChild(document.createTextNode(r.envelope.subject || '(no subject)'));
+          if (currentFolder === 'Outbox') {
+            const status = document.createElement('span');
+            status.className = 'mail-list-status';
+            status.textContent = r.envelope.attempts > 0 ? 'attempts: ' + r.envelope.attempts : 'queued';
+            wrap.appendChild(status);
+          }
+          return wrap;
+        },
+      },
+      { id: 'received', header: 'Received', sortable: true, width: 120,
+        accessor: (r) => r.envelope.sentAt || 0,
+        cell: (r) => relTime(r.envelope.sentAt) },
+    ];
+    /** @type {any} */ (els.list).rowClass = (r) => {
+      const parts = [];
+      if (r.id === selectedId) parts.push('is-selected');
+      if (currentFolder === 'Inbox' && !r.envelope.readAt) parts.push('is-unread');
+      return parts.join(' ') || null;
+    };
+    if (!els.list._clickWired) {
+      els.list.addEventListener('row-click', (e) => selectMessage(e.detail.row.id));
+      els.list._clickWired = true;
+    }
+  }
+
+  function fromText(item) {
+    return currentFolder === 'Inbox'
+      ? (item.envelope.fromName || shortPub(item.envelope.from))
+      : 'To: ' + (item.envelope.toName || shortPub(item.envelope.to));
+  }
+
   async function refreshList() {
     if (!els.list) return;
     currentList = await listFolder(currentFolder);
-    els.list.replaceChildren();
-    if (currentList.length === 0) {
-      els.listEmpty.hidden = false;
-      return;
-    }
-    els.listEmpty.hidden = true;
+    ensureListColumns();
+    els.listEmpty.hidden = currentList.length > 0;
+    /** @type {any} */ (els.list).data = currentList;
     for (const item of currentList) {
-      const li = document.createElement('li');
-      li.className = 'mail-list-item';
-      li.dataset.id = item.id;
-      if (currentFolder === 'Inbox' && !item.envelope.readAt) li.dataset.unread = '1';
-
-      const fromSpan = document.createElement('span');
-      fromSpan.className = 'mail-list-from';
-      fromSpan.textContent = currentFolder === 'Inbox'
-        ? (item.envelope.fromName || shortPub(item.envelope.from))
-        : 'To: ' + (item.envelope.toName || shortPub(item.envelope.to));
-      li.appendChild(fromSpan);
-
-      const subjSpan = document.createElement('span');
-      subjSpan.className = 'mail-list-subject';
-      subjSpan.textContent = item.envelope.subject || '(no subject)';
-      if (currentFolder === 'Outbox') {
-        const status = document.createElement('span');
-        status.className = 'mail-list-status';
-        status.textContent = item.envelope.attempts > 0 ? 'attempts: ' + item.envelope.attempts : 'queued';
-        subjSpan.appendChild(status);
-      }
-      li.appendChild(subjSpan);
-
-      const time = document.createElement('span');
-      time.className = 'mail-list-time';
-      time.textContent = relTime(item.envelope.sentAt);
-      li.appendChild(time);
-
-      li.addEventListener('click', () => selectMessage(item.id));
-      els.list.appendChild(li);
-
       if (item.envelope.from) registerKnownPeer(item.envelope.from, item.envelope.fromName || '');
       if (item.envelope.to) registerKnownPeer(item.envelope.to, item.envelope.toName || '');
-    }
-    if (selectedId) {
-      const li = els.list.querySelector(`.mail-list-item[data-id="${selectedId}"]`);
-      if (li) li.setAttribute('data-selected', '1');
     }
   }
 
   async function selectMessage(id) {
     selectedId = id;
-    for (const li of els.list.querySelectorAll('.mail-list-item')) {
-      if (li.dataset.id === id) li.setAttribute('data-selected', '1');
-      else li.removeAttribute('data-selected');
-    }
+    /** @type {any} */ (els.list).refresh();
     const item = currentList.find(x => x.id === id);
     if (!item) { clearPreview(); return; }
     showPreview(item.envelope);
     if (currentFolder === 'Inbox' && !item.envelope.readAt) {
       await markRead(id);
-      const li = els.list.querySelector(`.mail-list-item[data-id="${id}"]`);
-      if (li) delete li.dataset.unread;
+      item.envelope.readAt = Date.now();
+      /** @type {any} */ (els.list).refresh();
       await refreshUnread();
     }
   }

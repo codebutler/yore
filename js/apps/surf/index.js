@@ -3,11 +3,13 @@
 //                               2003-MM-DD (today's real month/day, year
 //                               forced to 2003). The URL bar shows the
 //                               original URL; the time-warp is silent.
-//   - file:///Home/Documents/foo.md   → markdown fetched + rendered via srcdoc
-//   - file:///Home/Documents/foo.html → iframe.src = the underlying static URL
-//                                       so the page's own scripts/CSS work naturally
-// Bare VFS paths (e.g. /Home/Documents/about.md) typed in the bar are accepted
-// as a convenience and normalized to file:// for display.
+//   - file:///Home/Documents/foo.md → markdown rendered via srcdoc. Pages
+//                                     with inline body (e.g. the seeded
+//                                     /Home/Shared welcome) and pages read
+//                                     back from a peer over net-fs both
+//                                     surface this way.
+// Bare VFS paths typed in the bar are accepted as a convenience and
+// normalized to file:// for display.
 //
 // Multi-instance: opening a page (file-opener.openEntry routes here via
 // the registry's `opens: ['page']`) always spawns a fresh window. The
@@ -15,7 +17,7 @@
 // icon's active-state has a deterministic answer.
 //
 // Markdown renderer is intentionally minimal — paragraphs, headings, bold,
-// links, inline images. about.md is a real .md file at /pages/about.md.
+// links, inline images.
 
 import { importCss } from '../../css-import.js';
 const styles = await importCss(import.meta.url, './style.css');
@@ -25,7 +27,7 @@ import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { mountWindow } from '../../app-mount.js';
 import { appWindows } from '../../app-registry.js';
 import { loadTemplate } from '../../template-loader.js';
-import { resolveAlias, stat as vfsStat, list as vfsList } from '../../vfs/index.js';
+import { resolveAlias, stat as vfsStat } from '../../vfs/index.js';
 import { yyyymmdd } from '../../time.js';
 
 // ── URL helpers ─────────────────────────────────────────────────────────
@@ -44,21 +46,6 @@ function fileUrlToVfs(url) {
 }
 
 function isHttp(url) { return /^https?:\/\//i.test(url); }
-
-// Reverse-map an iframe location (e.g. http://host/pages/about.md) back to
-// its file:///Home/Documents/... form when a VFS page points at it. If no
-// match, return the URL unchanged.
-async function displayUrlFor(raw) {
-  let pathname;
-  try { pathname = new URL(raw).pathname; } catch { return raw; }
-  try {
-    const entries = await vfsList('/Home/Documents');
-    const hit = entries.find((e) => e.type === 'page' && e.file &&
-      new URL(e.file, document.baseURI).pathname === pathname);
-    if (hit) return vfsToFileUrl(hit.path);
-  } catch { /* ignore */ }
-  return raw;
-}
 
 // Wayback Machine wrapper. The site reads as "browsing the 2003 web" —
 // js/time.js owns the date stamp (real month/day, year pinned to 2003).
@@ -264,13 +251,12 @@ function wireUpInstance(win) {
     try { raw = frame.contentWindow.location.href; }
     catch { return; }
     if (!raw || raw === 'about:blank' || raw === 'about:srcdoc') return;
-    const display = await displayUrlFor(raw);
-    if (current && current.url === display) return;
+    if (current && current.url === raw) return;
     if (current) back.push(current);
     forward.length = 0;
-    current = { url: display };
-    urlInput.value = display;
-    setLabel(display);
+    current = { url: raw };
+    urlInput.value = raw;
+    setLabel(raw);
     updateNavButtons();
   });
 

@@ -32,9 +32,9 @@ function isInTrash(path) {
   return typeof path === 'string' && path.startsWith(TRASH_PREFIX);
 }
 
-// Entry-level writability — listing-mount-served entries (pages,
-// shortcuts, apps, music) and remote netFS entries (anything not in a
-// peer's Drop Box) are read-only. The dispatcher now stamps a
+// Entry-level writability — read-only-backend entries (apps, wallpapers,
+// savers) and remote netFS entries (anything not in a peer's Drop Box)
+// are read-only. The dispatcher now stamps a
 // `writable` boolean on every entry; honor it when set, and fall back
 // to type + path checks for callers that synthesize entry objects by
 // hand.

@@ -89,6 +89,8 @@ function rootEntry() {
 // ── Backend interface ────────────────────────────────────────────────
 
 export const netFS = {
+  name: 'netFS',
+
   // Stable-id ownership: any inode minted by us starts with 'netfs:'.
   ownsId(id) { return typeof id === 'string' && id.startsWith('netfs:'); },
 

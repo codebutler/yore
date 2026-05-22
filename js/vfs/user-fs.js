@@ -21,7 +21,7 @@
 //
 // Type-specific payload:
 //   folder:  {}
-//   alias:   { target: '/Pages/about.md', x?, y? }   (x/y for /Desktop/*)
+//   alias:   { target: '/Apps/Calc.app', x?, y? }    (x/y for /Desktop/*)
 //   note:    { body: string }                        (Notes content)
 //   image:   { body: string }                        (data: URL — PNG bytes)
 //   music:   { file: 'music/x.mid' }                 (seeded MIDI — fetched), OR
@@ -244,6 +244,8 @@ async function withPath(store, record) {
 // ── Public API ────────────────────────────────────────────────────────
 
 export const userFS = {
+  name: 'userFS',
+
   async init() {
     await openDB();
   },

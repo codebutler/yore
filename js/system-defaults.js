@@ -24,6 +24,10 @@ const STARTUP_SEED_VERSION = 4;
 const STARTUP_SEED_VERSION_KEY = 'cb.startup-seed-version';
 const STICKIES_SEED_VERSION = 2;
 const STICKIES_SEED_VERSION_KEY = 'cb.stickies-seed-version';
+const MUSIC_SEED_VERSION = 1;
+const MUSIC_SEED_VERSION_KEY = 'cb.music-seed-version';
+const MOVIES_SEED_VERSION = 1;
+const MOVIES_SEED_VERSION_KEY = 'cb.movies-seed-version';
 
 // Left-edge column on the desktop: y stack PC (built-in, y=40),
 // Network (built-in, y=120), Home (y=200), Amp (y=280), Buddies
@@ -229,6 +233,76 @@ under \`/Network/<your hostname>/Shared\`.
   catch { /* private mode */ }
 }
 
+// Seed the curated music + movies libraries into userFS so /Home/Music
+// and /Home/Movies are plain user folders. Idempotent and non-wiping:
+// each manifest entry is written only if no record exists at its target
+// path. User-dropped files alongside the seed are preserved on subsequent
+// boots; user-deleted seed entries get re-added if the seed version is
+// bumped (i.e. the dev shipped a refresh).
+async function seedFromManifest({ url, folder, versionKey, version, makeRecord }) {
+  const stored = parseInt(localStorage.getItem(versionKey) || '0', 10);
+  if (stored === version) return;
+  let manifest;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return;
+    manifest = await res.json();
+  } catch (err) {
+    console.warn('[system-defaults] manifest fetch failed:', url, err);
+    return;
+  }
+  if (!Array.isArray(manifest)) return;
+  for (const row of manifest) {
+    const { path, record } = makeRecord(row);
+    if (await stat(path).catch(() => null)) continue;
+    try { await write(path, record); }
+    catch (err) { console.warn('[system-defaults] seed write failed:', path, err); }
+  }
+  try { localStorage.setItem(versionKey, String(version)); }
+  catch { /* private mode */ }
+}
+
+async function seedMusic() {
+  await seedFromManifest({
+    url: 'music/manifest.json',
+    folder: '/Home/Music',
+    versionKey: MUSIC_SEED_VERSION_KEY,
+    version: MUSIC_SEED_VERSION,
+    makeRecord: (row) => {
+      const name = row.title + '.mid';
+      return {
+        path: '/Home/Music/' + name,
+        record: {
+          type: 'music',
+          file: row.file,
+          title: row.title,
+          artist: row.artist,
+          duration: row.duration ?? null,
+        },
+      };
+    },
+  });
+}
+
+async function seedMovies() {
+  await seedFromManifest({
+    url: 'movies/manifest.json',
+    folder: '/Home/Movies',
+    versionKey: MOVIES_SEED_VERSION_KEY,
+    version: MOVIES_SEED_VERSION,
+    makeRecord: (row) => ({
+      path: '/Home/Movies/' + row.title,
+      record: {
+        type: 'movie',
+        file: row.file,
+        title: row.title,
+        credit: row.credit ?? null,
+        format: row.format || 'asciimation',
+      },
+    }),
+  });
+}
+
 // Run after initVFS() so the target folders exist. Idempotent and
 // version-gated — safe to call on every boot.
 export async function seedSystemDefaults() {
@@ -237,5 +311,7 @@ export async function seedSystemDefaults() {
   await seedStickies();
   await seedStartup();
   await seedShared();
+  await seedMusic();
+  await seedMovies();
   await reconcileDesktop();
 }

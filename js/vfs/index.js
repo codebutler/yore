@@ -1,139 +1,71 @@
 // VFS facade + mount table. One mount table here; one dispatcher;
 // every op flows through this module.
 //
-// Mount entry shapes:
-//   { path, fs: { list, stat, read, write, mkdir, move, remove, patch } }
-//                                            — stateful backend (R/W).
-//   { path, list: () => entries[] }
-//                                            — synthesized listing (R/O).
+// Mount entry shape:
+//   { path, fs }
 //
-// Backend mounts own their subtree; the dispatcher peels off the mount
-// prefix and forwards every op. Listing mounts return entries at exactly
-// one path; the dispatcher rejects mutations and unions the listing
-// with auto-derived subfolders for any path that is both a mount AND
-// has sub-mounts beneath it (e.g. /Apps has /Apps/Games).
+// Backend mounts own their subtree exclusively: the most-specific mount
+// whose path is a prefix of (or equals) the queried path is the one the
+// dispatcher dispatches to.
 //
-// Read-only safety: any mutation that resolves to a `list:` mount path
-// throws EROFS. Only the `fs:` backend (userFS at /User) is writable.
+// Read-only safety: backends that aren't writable advertise it via
+// `isWritablePath()` (full-mount or per-path); the dispatcher throws
+// EROFS on mutations that resolve to a read-only path.
 
 import { appsByCategory } from '../app-registry.js';
 import { userFS } from './user-fs.js';
+import { staticFs } from './static-fs.js';
 import { netFS } from '../net-fs/index.js';
-import { appEntry, wpEntry, saverEntry, musicEntry, movieEntry, pageEntry, shortcutEntry } from './entries.js';
+import { appEntry, wpEntry, saverEntry } from './entries.js';
 import { getSharedPathsSync } from '../net-fs/identity.js';
 
-// Synthesize a stable id for listing-mount entries that aren't backed
-// by IDB. These ids don't persist anywhere — they're computed once per
+// Synthesize a stable id for read-only entries that aren't backed by
+// IDB. These ids don't persist anywhere — they're computed once per
 // listing call so apps that expect every entry to have an `id` can
 // trust the field exists, while still routing id-keyed ops only to
 // backend-served entries (via the 'listing:' prefix guard).
 function listingId(path) { return 'listing:' + path; }
 
-// ── Music manifest (loaded once, cached) ─────────────────────────────
-
-let musicPromise = null;
-function musicManifest() {
-  if (!musicPromise) {
-    musicPromise = fetch('music/manifest.json')
-      .then((r) => r.ok ? r.json() : [])
-      .catch(() => []);
-  }
-  return musicPromise;
-}
-
-let pagesPromise = null;
-function pagesManifest() {
-  if (!pagesPromise) {
-    pagesPromise = fetch('pages/manifest.json')
-      .then((r) => r.ok ? r.json() : [])
-      .catch(() => []);
-  }
-  return pagesPromise;
-}
-
-let moviesPromise = null;
-function moviesManifest() {
-  if (!moviesPromise) {
-    moviesPromise = fetch('movies/manifest.json')
-      .then((r) => r.ok ? r.json() : [])
-      .catch(() => []);
-  }
-  return moviesPromise;
-}
-
 // ── Mount table ──────────────────────────────────────────────────────
 
-// Static JSON-backed shortcut mounts. Same pattern as /Home/Music and
-// /Pages — fetch a manifest, map each entry through shortcutEntry.
-// One mount = one JSON file. To add/remove entries, edit the JSON
-// (no JS changes).
-//
-// JSON schema per entry: { name, img?, icon?, href?, year? }
-//   img  → iconImg (path relative to site root, blueprint-filtered)
-//   icon → icon class (e.g. 'px-github')
-//   href → target (URL opens in new tab; /Pages/foo is resolved by
-//          file-opener.js → opens in the Browser app)
-//   year → metadata, kept for future detail views
-
-const manifestCache = new Map();
-function fetchManifest(url) {
-  if (!manifestCache.has(url)) {
-    manifestCache.set(url, fetch(url)
-      .then((r) => r.ok ? r.json() : [])
-      .catch(() => []));
-  }
-  return manifestCache.get(url);
-}
-
-async function shortcutsMount(url, parentPath) {
-  const items = await fetchManifest(url);
-  return items.map((row) => shortcutEntry({
-    name: row.name,
-    parentPath,
-    icon: row.icon || null,
-    iconImg: row.img || null,
-    target: row.href || null,
-    year: row.year,
-  }));
-}
-
 const MOUNTS = [
-  // ── /Home — the single user home. Backend (IDB) covers the whole
-  //     subtree; listing mounts overlay at specific points for the
-  //     read-only personal content (pages + shortcuts). The dispatcher
-  //     unions backend records with listing entries at the same path.
+  // ── /Home — the single user home. Everything under /Home is userFS
+  //     (IDB). The seeded music/movie library lives here too — see
+  //     system-defaults' seedMusic / seedMovies for the boot-time write.
   { path: '/Home',                       fs:   userFS },
-  // /Home/Documents merges writable Notes (backend folder) with
-  // read-only pages (about.md, timeline.html) and the subfolder
-  // listing mounts beneath it.
-  { path: '/Home/Documents',                  list: async () => (await pagesManifest()).map((p) => pageEntry(p, '/Home/Documents')) },
-  { path: '/Home/Documents/Work',             list: () => shortcutsMount('content/work.json',             '/Home/Documents/Work') },
-  { path: '/Home/Documents/Work/Archive',     list: () => shortcutsMount('content/work-archive.json',     '/Home/Documents/Work/Archive') },
-  { path: '/Home/Documents/Projects',         list: () => shortcutsMount('content/projects.json',         '/Home/Documents/Projects') },
-  { path: '/Home/Documents/Projects/Archive', list: () => shortcutsMount('content/projects-archive.json', '/Home/Documents/Projects/Archive') },
-  { path: '/Home/Documents/Contact',          list: () => shortcutsMount('content/contact.json',          '/Home/Documents/Contact') },
 
   // ── /Apps — apps split by `category` (defaults to `kind`).
-  // Each category has its own folder mount. Apps default to 'app' and
-  // live at /Apps. To group, set `category` in the registry —
-  // see CATEGORY_PATHS in vfs/entries.js for the full list.
-  { path: '/Apps',             list: () => appsByCategory('app').map(appEntry) },
-  { path: '/Apps/Tools',       list: () => appsByCategory('tool').map(appEntry) },
-  { path: '/Apps/Games',       list: () => appsByCategory('game').map(appEntry) },
-  { path: '/Apps/Internet',    list: () => appsByCategory('internet').map(appEntry) },
-  { path: '/Apps/Media',       list: () => appsByCategory('media').map(appEntry) },
-  { path: '/Apps/Work',        list: () => appsByCategory('work').map(appEntry) },
+  // One read-only backend covers the whole subtree; categories are
+  // folders inside it. To group an app, set `category` in the registry
+  // — see CATEGORY_PATHS in vfs/entries.js for the full list.
+  {
+    path: '/Apps',
+    fs: staticFs({
+      mountPath: '/Apps',
+      subtree: {
+        '/':         () => appsByCategory('app').map(appEntry),
+        '/Tools':    () => appsByCategory('tool').map(appEntry),
+        '/Games':    () => appsByCategory('game').map(appEntry),
+        '/Internet': () => appsByCategory('internet').map(appEntry),
+        '/Media':    () => appsByCategory('media').map(appEntry),
+        '/Work':     () => appsByCategory('work').map(appEntry),
+      },
+    }),
+  },
 
-  // ── /System ───────────────────────────────────────────────────────
-  { path: '/System/Toys',        list: () => appsByCategory('wallpaper').map(wpEntry) },
-  { path: '/System/Savers',      list: () => appsByCategory('saver').map(saverEntry) },
-  { path: '/System/Settings',    list: () => appsByCategory('setting').map(appEntry) },
-
-  // ── /Home/Music ───────────────────────────────────────────────────
-  { path: '/Home/Music',         list: async () => (await musicManifest()).map(musicEntry) },
-
-  // ── /Home/Movies ──────────────────────────────────────────────────
-  { path: '/Home/Movies',        list: async () => (await moviesManifest()).map(movieEntry) },
+  // ── /System — wallpapers/savers/settings. Same single-backend pattern
+  //     as /Apps. No '/' key — /System itself is just the folder index.
+  {
+    path: '/System',
+    fs: staticFs({
+      mountPath: '/System',
+      subtree: {
+        '/Toys':     () => appsByCategory('wallpaper').map(wpEntry),
+        '/Savers':   () => appsByCategory('saver').map(saverEntry),
+        '/Settings': () => appsByCategory('setting').map(appEntry),
+      },
+    }),
+  },
 
   // ── /Network — remote peers' filesystems via P2P (js/net-fs/). The
   //     backend's policy makes every shared folder (per the peer's own
@@ -152,11 +84,10 @@ const MOUNTS = [
 
 export function listMounts() {
   return MOUNTS.map((m) => {
-    if (m.fs) {
-      const partial = typeof m.fs.isWritablePath === 'function';
-      return { path: m.path, kind: 'backend', writable: partial ? 'partial' : 'yes' };
-    }
-    return { path: m.path, kind: 'listing', writable: 'no' };
+    const backend = m.fs.name || '(backend)';
+    if (m.fs.readOnly) return { path: m.path, backend, writable: 'no' };
+    if (typeof m.fs.isWritablePath === 'function') return { path: m.path, backend, writable: 'partial' };
+    return { path: m.path, backend, writable: 'yes' };
   });
 }
 
@@ -234,25 +165,18 @@ function basename(path) {
   return path.slice(path.lastIndexOf('/') + 1);
 }
 
-// Backend mount that contains `path` (path is at-or-below the mount).
+// Backend mount that owns `path` (path is at-or-below the mount).
+// Iteration-order-first wins, so MOUNTS is arranged outer-to-inner
+// (currently no two mounts overlap).
 function backendFor(path) {
   for (const m of MOUNTS) {
-    if (!m.fs) continue;
     if (path === m.path || path.startsWith(m.path + '/')) return m;
   }
   return null;
 }
 
-// Exact listing-mount match.
-function listingFor(path) {
-  for (const m of MOUNTS) {
-    if (m.list && m.path === path) return m;
-  }
-  return null;
-}
-
-// Mounts (of either kind) whose path starts with `prefix` but isn't
-// `prefix` itself. Used to derive synthetic subfolders.
+// Mounts whose path starts with `prefix` but isn't `prefix` itself. Used
+// to derive synthetic subfolders.
 function mountsUnder(path) {
   const prefix = path === '/' ? '/' : path + '/';
   const out = [];
@@ -343,12 +267,12 @@ function writableBackend(op, path) {
 }
 
 // Re-shape userFS sub-path records into full-path VFS entries. Backend
-// records already carry their persistent `id`; listing-mount entries
+// records already carry their persistent `id`; read-only-mount entries
 // get a synthesized id stamped onto them in their respective mount
 // list fns. The dispatcher never invents ids.
 //
 // `writable` is stamped per entry: true by default for backend-owned
-// records, false for listing-mount records. A backend may declare
+// records, false for read-only-mount records. A backend may declare
 // finer-grained policy by implementing `isWritablePath(subPath)` —
 // netFS uses this to mark one-segment-deep files inside any peer's
 // shared folder (e.g. `/Network/<peer>/Shared/foo.txt`) as writable
@@ -377,10 +301,9 @@ function reshape(backend, records) {
   });
 }
 
-// Listing-mount and synthetic entries never carry a persistent id —
-// stamp one. They're also read-only by definition (a listing mount has
-// no write methods); set writable:false unless an upstream caller
-// already provided it.
+// Synthetic / staticFs entries never carry a persistent id — stamp one.
+// They're read-only by definition; set writable:false unless an upstream
+// caller already provided it.
 function withListingId(e) {
   if (!e) return e;
   const next = e.id ? e : { ...e, id: listingId(e.path) };
@@ -397,24 +320,14 @@ function subPathFor(backend, path) {
 export async function list(path) {
   path = normalize(path);
   const backend = backendFor(path);
-  const listing = listingFor(path);
-  let items = [];
-  // Backend contributions first — backend records win on name collision
-  // (a user-created note shadows a same-named listing entry).
   if (backend) {
     const sub = subPathFor(backend, path);
-    items = reshape(backend, await backend.fs.list(sub));
+    const items = reshape(backend, await backend.fs.list(sub));
+    return mergeDerived(path, items).map(withListingId);
   }
-  // Overlay any listing-mount entries at this same path.
-  if (listing) {
-    const own = await listing.list();
-    const seen = new Set(items.map((e) => e.name));
-    items = items.concat(own.filter((e) => !seen.has(e.name)));
-  }
-  // If nothing matched, treat path as an intermediate folder synthesized
+  // No backend → treat path as an intermediate folder synthesized
   // from sub-mount prefixes.
-  if (!backend && !listing) return derivedFolders(path).map(withListingId);
-  return mergeDerived(path, items).map(withListingId);
+  return derivedFolders(path).map(withListingId);
 }
 
 export async function stat(path) {
@@ -425,31 +338,11 @@ export async function stat(path) {
       ...(FOLDER_ICONS['/'] ? { icon: FOLDER_ICONS['/'] } : {}),
     };
   }
-  // Backend first; fall through to listing-mount overlays when the
-  // backend doesn't know about this path (e.g. /Home/Documents/Work
-  // exists as a listing mount even though /Home backend has no folder
-  // record for it).
   const backend = backendFor(path);
   if (backend) {
     const sub = subPathFor(backend, path);
     const rec = await backend.fs.stat(sub);
     if (rec) return reshape(backend, [rec])[0];
-  }
-  // Exact listing mount?
-  const listing = listingFor(path);
-  if (listing) {
-    return withListingId({
-      type: 'folder', name: basename(path), path,
-      ...(FOLDER_ICONS[path] ? { icon: FOLDER_ICONS[path] } : {}),
-    });
-  }
-  // A child of a listing mount?
-  const parent = dirname(path);
-  const parentListing = listingFor(parent);
-  if (parentListing) {
-    const items = await parentListing.list();
-    const hit = items.find((e) => e.name === basename(path));
-    return hit ? withListingId(hit) : null;
   }
   // An intermediate folder synthesized from mounts beneath it?
   if (mountsUnder(path).length > 0) {
@@ -747,10 +640,11 @@ export async function remove(path) {
 }
 
 // ── Id-keyed facade ──────────────────────────────────────────────────
-// Routes id-keyed ops to the right backend. Today only one backend
-// exists (userFS, mounted at /Home), so we forward straight there.
-// `listing:`-prefixed ids belong to read-only listing mounts and are
-// not valid for write operations — those throw EROFS-equivalent.
+// Routes id-keyed ops to the right backend. userFS (mounted at /Home)
+// is the only writable backend; netFS owns its prefix via ownsId.
+// `listing:`-prefixed ids belong to the read-only staticFs backends
+// (/Apps, /System) and are not valid for write operations — those
+// throw EROFS-equivalent.
 //
 // pathFor(id) returns the current full path (mount prefix + sub-path)
 // for an id, or null if the id is gone.
@@ -963,12 +857,10 @@ export async function emptyTrash() {
 // registry changed (new apps surface only via the Start menu).
 
 // Always go through mkdir (which routes to the backend's idempotent
-// mkdir) rather than gating on stat(). stat() merges in listing-mount
-// overlays — /Home/Documents has a pages-manifest listing mount, so
-// stat would report it as a folder on a fresh IDB even though the
-// backend has no record. ensureFolder would skip mkdir, then the next
-// ensureFolder('/Home/Documents/Paintings') would ENOENT on the missing
-// parent in the backend.
+// mkdir). Gating on stat() would skip mkdir for synthetic intermediate
+// folders that the dispatcher reports as existing even though the
+// backend has no record for them, leaving subsequent ensureFolder calls
+// on children to ENOENT on the missing parent in the backend.
 async function ensureFolder(path) {
   await mkdir(path);
 }
@@ -978,6 +870,8 @@ export async function init() {
   await ensureFolder('/Home/Desktop');
   await ensureFolder('/Home/Documents');
   await ensureFolder('/Home/Documents/Paintings');
+  await ensureFolder('/Home/Music');
+  await ensureFolder('/Home/Movies');
   await ensureFolder('/Home/Shared');
   await ensureFolder('/Home/Trash');
   // /Home/Library — system-owned subfolders for apps that persist data

@@ -57,12 +57,6 @@
 //                 launches the app.
 //   fileIcon    — file-glyph override (otherwise composed from icon).
 
-// Work, Projects, and Contact used to be custom apps with their own
-// window templates. They're now plain VFS folders (/Work, /Projects,
-// /Contact) full of .desktop-style shortcut files — see the mount
-// table in js/vfs/index.js. Desktop aliases for them point at the
-// folder paths; double-click opens a Filer window.
-
 // ── Lazy app windows ─────────────────────────────────────────────────
 import { manifest as surfManifest      } from './apps/surf/manifest.js';
 import { manifest as buddiesManifest   } from './apps/buddies/manifest.js';

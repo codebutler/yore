@@ -317,7 +317,7 @@ export function create() {
       const tr = document.createElement('tr');
       tr.dataset.key = g.key;
       if (g.peers.size > 1) tr.classList.add('grouped');
-      if (searchState.selected.has(g.key)) tr.classList.add('selected');
+      if (searchState.selected.has(g.key)) tr.classList.add('is-selected');
 
       const peers = [...g.peers.values()];
       peers.sort((a, b) => (peerState.get(a.peerId)?.lastPing ?? 99999)

@@ -294,7 +294,7 @@ html:not(.mobile) .cb-talk-signon-actions .cb-talk-signon-go {
 .cb-talk-buddy-row:hover, .cb-talk-room-row:hover {
   background: rgb(var(--c-accent) / 0.1);
 }
-.cb-talk-buddy-row.selected, .cb-talk-room-row.selected {
+.cb-talk-buddy-row.is-selected, .cb-talk-room-row.is-selected {
   background: rgb(var(--c-accent) / 0.22);
   color: rgb(var(--c-fg) / 1);
 }

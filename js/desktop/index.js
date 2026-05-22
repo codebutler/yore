@@ -408,7 +408,7 @@ async function rerender() {
   // after re-mounting; icons that no longer exist (moved to trash etc.)
   // naturally fall out of the set.
   const selectedIds = new Set(
-    [...desktopEl.querySelectorAll('cb-desktop-icon.selected')].map((el) => el.dataset.id),
+    [...desktopEl.querySelectorAll('cb-desktop-icon.is-selected')].map((el) => el.dataset.id),
   );
   const entries = await vfsList('/Home/Desktop');
   if (myGen !== rerenderGen) return;
@@ -451,7 +451,7 @@ async function rerender() {
   const nodes = specs.map(renderDesktopIcon);
   while (desktopEl.firstChild) desktopEl.removeChild(desktopEl.firstChild);
   for (const node of nodes) {
-    if (selectedIds.has(node.dataset.id)) node.classList.add('selected');
+    if (selectedIds.has(node.dataset.id)) node.classList.add('is-selected');
     desktopEl.appendChild(node);
   }
 }
@@ -475,7 +475,7 @@ export async function initDesktop() {
     if (!desktopEl) return;
     const tgt = /** @type {HTMLElement} */ (e.target);
     if (tgt.closest && tgt.closest('cb-desktop-icon')) return;
-    desktopEl.querySelectorAll('cb-desktop-icon.selected').forEach((el) => el.classList.remove('selected'));
+    desktopEl.querySelectorAll('cb-desktop-icon.is-selected').forEach((el) => el.classList.remove('is-selected'));
   });
 
   // Drag-to-select on the bare desktop. Scoped to cb-desktop (which is
@@ -515,7 +515,7 @@ export async function initDesktop() {
     if (isTextInput(e)) return false;
     // Enter: open the selected desktop icon (same as double-click).
     if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
-      const sel = /** @type {any} */ (document.querySelector('cb-desktop-icon.selected'));
+      const sel = /** @type {any} */ (document.querySelector('cb-desktop-icon.is-selected'));
       if (sel?._tileOpen) { sel._tileOpen(); return true; }
       return false;
     }
@@ -526,14 +526,14 @@ export async function initDesktop() {
     // races where focus skips it).
     if ((e.key === ' ' || e.code === 'Space') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
       if (isQuickLookOpen()) { closeQuickLook(); return true; }
-      const sel = document.querySelector('cb-desktop-icon.selected');
+      const sel = document.querySelector('cb-desktop-icon.is-selected');
       if (!sel) return false;
       openQuickLookForIcon(sel);
       return true;
     }
     const consumed = navHandler(e);
     if (consumed && isQuickLookOpen()) {
-      const sel = document.querySelector('cb-desktop-icon.selected');
+      const sel = document.querySelector('cb-desktop-icon.is-selected');
       if (sel) openQuickLookForIcon(sel);
     }
     return consumed;

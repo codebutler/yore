@@ -177,8 +177,7 @@ export function create() {
 
   function highlightFolder() {
     for (const f of els.folders) {
-      if (f.dataset.folder === currentFolder) f.setAttribute('data-selected', '1');
-      else f.removeAttribute('data-selected');
+      f.classList.toggle('is-selected', f.dataset.folder === currentFolder);
     }
   }
 

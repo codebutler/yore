@@ -124,7 +124,7 @@
     font-size: 13px;
   }
   .mail-folder:hover { background: rgb(var(--c-accent) / 0.08); }
-  .mail-folder[data-selected="1"] {
+  .mail-folder.is-selected {
     background: rgb(var(--c-accent) / 0.18);
     font-weight: bold;
   }

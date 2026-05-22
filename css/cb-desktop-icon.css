@@ -62,13 +62,13 @@ cb-desktop-icon.drop-target {
   border: 1px dashed rgb(var(--c-accent) / 0.7);
   background: rgb(var(--c-accent) / 0.12);
 }
-cb-desktop-icon.selected {
+cb-desktop-icon.is-selected {
   background: rgb(var(--c-accent) / 0.18);
   outline: 1px dashed rgb(var(--c-accent) / 0.55);
 }
 /* Unfocused: any window has focus → desktop is "not the active surface",
    so muted gray rather than the accent color. */
-body:has(cb-window.active) cb-desktop-icon.selected {
+body:has(cb-window.active) cb-desktop-icon.is-selected {
   background: rgb(var(--c-fg) / 0.08);
   outline-color: rgb(var(--c-fg) / 0.35);
 }

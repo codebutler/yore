@@ -160,7 +160,7 @@ function buildIconBody(path, entries, listErr, navigate, selectedPaths) {
 
   for (const entry of entries) {
     const tile = buildTile(entry, navigate, grid);
-    if (selectedPaths && selectedPaths.has(entry.path)) tile.classList.add('selected');
+    if (selectedPaths && selectedPaths.has(entry.path)) tile.classList.add('is-selected');
     grid.appendChild(tile);
   }
 

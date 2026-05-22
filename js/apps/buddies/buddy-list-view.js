@@ -134,8 +134,8 @@ async function renderBuddyRow(target, listEl, options = {}) {
     openContextMenu(e.clientX, e.clientY, target);
   });
   li.addEventListener('click', () => {
-    listEl.querySelectorAll('.selected').forEach(el => el.classList.remove('selected'));
-    li.classList.add('selected');
+    listEl.querySelectorAll('.is-selected').forEach(el => el.classList.remove('is-selected'));
+    li.classList.add('is-selected');
   });
 
   listEl.appendChild(li);
@@ -391,7 +391,7 @@ export async function mount() {
   captureElements();
   elements.btnSignoff.addEventListener('click', () => onSignOff && onSignOff());
   elements.btnIm.addEventListener('click', () => {
-    const sel = win.querySelector('.cb-talk-buddy-row.selected');
+    const sel = win.querySelector('.cb-talk-buddy-row.is-selected');
     if (sel) onOpenIm && onOpenIm(sel.dataset.pubkey);
   });
   elements.btnChat.addEventListener('click', () => onOpenJoinChat && onOpenJoinChat());

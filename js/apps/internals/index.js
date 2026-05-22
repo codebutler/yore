@@ -1510,7 +1510,7 @@ export function create() {
         row.appendChild(el('span', 'mon-reg-label', name));
         row.appendChild(el('span', 'mon-reg-branch-count', `(${leafCount(child)})`));
         if (state.selectionKind === 'branch' && state.selectionPath === childPath) {
-          row.classList.add('selected');
+          row.classList.add('is-selected');
         }
         row.addEventListener('click', (e) => {
           e.stopPropagation();
@@ -1535,7 +1535,7 @@ export function create() {
         label.title = leafKey;
         row.appendChild(label);
         if (state.selectionKind === 'leaf' && state.selectionKey === leafKey) {
-          row.classList.add('selected');
+          row.classList.add('is-selected');
         }
         row.addEventListener('click', (e) => {
           e.stopPropagation();

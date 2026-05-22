@@ -544,7 +544,7 @@
     font-size: 14px;
   }
   .mon-reg-row:hover  { background: rgb(var(--c-accent) / 0.08); }
-  .mon-reg-row.selected { background: rgb(var(--c-accent) / 0.22); }
+  .mon-reg-row.is-selected { background: rgb(var(--c-accent) / 0.22); }
   .mon-reg-twist {
     display: inline-block;
     width: 10px;

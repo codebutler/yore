@@ -121,7 +121,7 @@ export async function openFiler(path = '/') {
     if (isTextInput(e)) return false;
     // Enter: open the selected tile (same as double-click).
     if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
-      const sel = /** @type {any} */ (win.querySelector('.cb-filer-tile.selected'));
+      const sel = /** @type {any} */ (win.querySelector('.cb-filer-tile.is-selected'));
       if (sel?._tileOpen) { sel._tileOpen(); return true; }
       return false;
     }
@@ -130,7 +130,7 @@ export async function openFiler(path = '/') {
     // key). Quick Look's own pushHandler owns dismissal once it's open.
     if ((e.key === ' ' || e.code === 'Space') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
       if (isQuickLookOpen()) { closeQuickLook(); return true; }
-      const selected = /** @type {HTMLElement | null} */ (win.querySelector('.cb-filer-tile.selected'));
+      const selected = /** @type {HTMLElement | null} */ (win.querySelector('.cb-filer-tile.is-selected'));
       if (!selected) return false;
       const path = selected.dataset.path;
       if (!path) return false;
@@ -142,7 +142,7 @@ export async function openFiler(path = '/') {
     // AND re-target the preview — matches macOS Quick Look's "browse
     // through files" behavior.
     if (consumed && isQuickLookOpen()) {
-      const sel = /** @type {HTMLElement | null} */ (win.querySelector('.cb-filer-tile.selected'));
+      const sel = /** @type {HTMLElement | null} */ (win.querySelector('.cb-filer-tile.is-selected'));
       const p = sel?.dataset.path;
       if (p) vfsStat(p).then((entry) => { if (entry) openQuickLook(entry); }).catch(() => {});
     }
@@ -202,10 +202,10 @@ async function refresh(win, path, idOverride, onIdChange) {
   // in-folder change (rename, drop) — and view-mode toggles — don't
   // drop selection. Restored by path after rerender; entries that no
   // longer live in this folder naturally fall out of the set.
-  // Sources: icon-mode tiles (.cb-filer-tile.selected) and list-mode
+  // Sources: icon-mode tiles (.cb-filer-tile.is-selected) and list-mode
   // cb-table (single selected path stashed on the element).
   const selectedPaths = new Set(
-    [...win.querySelectorAll('.cb-filer-tile.selected')].map((el) => el.dataset.path),
+    [...win.querySelectorAll('.cb-filer-tile.is-selected')].map((el) => el.dataset.path),
   );
   const listTable = /** @type {any} */ (win.querySelector('.cb-filer-list-wrap > cb-table'));
   if (listTable && listTable._filerSelectedPaths) {

@@ -20,7 +20,7 @@ function gridOf(tile) {
 
 function selectedPathsIn(grid) {
   if (!grid) return [];
-  return [...grid.querySelectorAll('.cb-filer-tile.selected')]
+  return [...grid.querySelectorAll('.cb-filer-tile.is-selected')]
     .map((t) => t.dataset.path)
     .filter(Boolean);
 }
@@ -38,7 +38,7 @@ export function wireTileDrag(tileEl, entry) {
       // tile keeps the old single-drag behavior (and doesn't disturb
       // the existing selection).
       getDragPaths: () => {
-        if (!tileEl.classList.contains('selected')) return [entry.path];
+        if (!tileEl.classList.contains('is-selected')) return [entry.path];
         const paths = selectedPathsIn(gridOf(tileEl));
         return paths.length > 1 ? paths : [entry.path];
       },

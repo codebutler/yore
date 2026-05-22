@@ -24,7 +24,7 @@ function desktopOf(iconEl) {
 function selectedIcons(iconEl) {
   const desktop = desktopOf(iconEl);
   if (!desktop) return [];
-  return [...desktop.querySelectorAll('cb-desktop-icon.selected')];
+  return [...desktop.querySelectorAll('cb-desktop-icon.is-selected')];
 }
 
 // Wire a desktop icon as a drag SOURCE.
@@ -56,7 +56,7 @@ export function wireDesktopIconDrag(iconEl, { srcPath, onReposition }) {
     // multi-selection. Built-ins ride along too — they don't carry a
     // path but they do reposition.
     multiStart = null;
-    if (iconEl.classList.contains('selected')) {
+    if (iconEl.classList.contains('is-selected')) {
       const all = selectedIcons(iconEl);
       if (all.length > 1) {
         multiStart = all.map((el) => ({
@@ -74,7 +74,7 @@ export function wireDesktopIconDrag(iconEl, { srcPath, onReposition }) {
     // multiStart, but they leave no payload behind for folder/trash
     // drop targets to consume.
     getDragPaths: srcPath ? () => {
-      if (!iconEl.classList.contains('selected')) return [srcPath];
+      if (!iconEl.classList.contains('is-selected')) return [srcPath];
       const paths = selectedIcons(iconEl)
         .map((el) => el.dataset.path)
         .filter(Boolean);

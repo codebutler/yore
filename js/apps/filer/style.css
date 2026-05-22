@@ -95,7 +95,7 @@
   font-size: 13px;
   color: rgb(var(--c-fg) / 0.85);
 }
-.cb-filer-tile.selected {
+.cb-filer-tile.is-selected {
   background: rgb(var(--c-accent) / 0.18);
   outline: 1px dashed rgb(var(--c-accent) / 0.55);
 }
@@ -112,7 +112,7 @@
 }
 /* Unfocused window: muted gray selection, matching the desktop's
    inactive treatment. */
-cb-window:not(.active) .cb-filer-tile.selected {
+cb-window:not(.active) .cb-filer-tile.is-selected {
   background: rgb(var(--c-fg) / 0.08);
   outline-color: rgb(var(--c-fg) / 0.35);
 }

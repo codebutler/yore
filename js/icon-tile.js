@@ -18,10 +18,10 @@ import { isMobile } from './mobile.js';
 export function wireTileBehaviors(tileEl, container, { onOpen, onContextMenu, onPointerDown } = {}) {
   function select() {
     if (!container) return;
-    container.querySelectorAll('.selected').forEach((el) => {
-      if (el !== tileEl) el.classList.remove('selected');
+    container.querySelectorAll('.is-selected').forEach((el) => {
+      if (el !== tileEl) el.classList.remove('is-selected');
     });
-    tileEl.classList.add('selected');
+    tileEl.classList.add('is-selected');
   }
 
   tileEl.addEventListener('click', (e) => {
@@ -56,7 +56,7 @@ export function wireGridDeselect(container, tileSelector) {
   if (!container) return;
   container.addEventListener('click', (e) => {
     if (e.target.closest(tileSelector)) return;
-    container.querySelectorAll('.selected').forEach((el) => el.classList.remove('selected'));
+    container.querySelectorAll('.is-selected').forEach((el) => el.classList.remove('is-selected'));
   });
 }
 
@@ -184,7 +184,7 @@ export function wireMarquee({ trigger, getTiles, shouldStart, containment, scrol
       for (const tile of getTiles()) {
         const r = tile.getBoundingClientRect();
         const hit = r.left < x2 && r.right > x1 && r.top < y2 && r.bottom > y1;
-        tile.classList.toggle('selected', hit);
+        tile.classList.toggle('is-selected',hit);
       }
     }
 
@@ -264,7 +264,7 @@ export function arrowKeyTileNav({ getTiles }) {
     if (!dir) return false;
     const tiles = getTiles();
     if (!tiles.length) return false;
-    const current = tiles.find((t) => t.classList.contains('selected'));
+    const current = tiles.find((t) => t.classList.contains('is-selected'));
     let next;
     if (!current) {
       next = tiles[0];
@@ -272,7 +272,7 @@ export function arrowKeyTileNav({ getTiles }) {
       next = nearestInDirection(current, tiles, dir);
     }
     if (!next) return true; // consumed but nothing to move to
-    for (const t of tiles) t.classList.toggle('selected', t === next);
+    for (const t of tiles) t.classList.toggle('is-selected',t === next);
     if (typeof next.scrollIntoView === 'function') {
       next.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }

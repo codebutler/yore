@@ -91,7 +91,7 @@
     text-overflow: ellipsis;
   }
   .swap-list tbody tr:hover { background: rgb(var(--c-accent) / 0.08); }
-  .swap-list tbody tr.selected { background: rgb(var(--c-accent) / 0.2); }
+  .swap-list tbody tr.is-selected { background: rgb(var(--c-accent) / 0.2); }
   .swap-list tbody tr.grouped { cursor: var(--cursor-pointer); }
   .swap-list tbody tr.grouped .swap-c-name::before {
     content: '▸ ';

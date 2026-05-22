@@ -213,6 +213,12 @@ cb-close, cb-minimize, cb-maximize, cb-collapse {
   color: rgb(var(--c-fg) / 0.7);
   cursor: var(--cursor-pointer);
 }
+cb-close:active, cb-minimize:active, cb-maximize:active, cb-collapse:active {
+  background: color-mix(in srgb, rgb(var(--c-fg)) 10%, var(--bg-button));
+}
+cb-window[data-dirty] cb-close:active {
+  background: color-mix(in srgb, rgb(200, 60, 60) 38%, var(--bg-button));
+}
 
 /* Dirty (unsaved-changes) windows tint their close button red so the
    warning prompt isn't a surprise. The X glyph stays hidden until
@@ -221,29 +227,22 @@ cb-window[data-dirty] cb-close {
   border-color: rgba(200, 60, 60, 0.7);
   background: color-mix(in srgb, rgb(200, 60, 60) 28%, var(--bg-button));
 }
-cb-window[data-dirty] cb-close::before,
 cb-window[data-dirty] cb-close::after {
-  background: rgb(200, 60, 60);
+  background-color: rgb(200, 60, 60);
 }
 
-/* Close — two 1px diagonals crossing the center. Pure CSS so it stays
-   crisp at any device pixel ratio; full-strength --c-fg so the glyph
-   reads independent of the border alpha. */
-cb-close::before,
+/* Close — pixelarticons close glyph rendered via SVG mask so it stays
+   crisp at any DPR and picks up --c-fg / dirty-state tint. */
 cb-close::after {
   content: '';
   position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 11px;
-  height: 1px;
-  background: rgb(var(--c-fg));
+  inset: 0;
+  background-color: rgb(var(--c-fg));
+  mask: url(../img/icons/pixelarticons/close.svg) center/contain no-repeat;
+  -webkit-mask: url(../img/icons/pixelarticons/close.svg) center/contain no-repeat;
   opacity: 0;
   transition: opacity 0.15s ease;
 }
-cb-close::before { transform: translate(-50%, -50%) rotate(45deg); }
-cb-close::after  { transform: translate(-50%, -50%) rotate(-45deg); }
-cb-close:hover::before,
 cb-close:hover::after { opacity: 1; }
 
 /* Minimize — single bottom line (Win-style "_"). */
@@ -260,12 +259,14 @@ cb-minimize::after {
 }
 cb-minimize:hover::after { opacity: 1; }
 
-/* Maximize — a square centered inside the button square. */
+/* Maximize — hackernoon "expand" glyph via SVG mask. */
 cb-maximize::after {
   content: '';
   position: absolute;
   inset: 1px;
-  border: 1px solid currentColor;
+  background-color: currentColor;
+  mask: url(../img/icons/hackernoon/regular/expand.svg) center/contain no-repeat;
+  -webkit-mask: url(../img/icons/hackernoon/regular/expand.svg) center/contain no-repeat;
   opacity: 0;
   transition: opacity 0.15s ease;
 }

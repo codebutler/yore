@@ -114,8 +114,16 @@
 // the next mount — keyed off the same identity. Apps with their own
 // geometry storage (Stickies persists into the VFS record so geom syncs
 // across peers) opt out with `rememberGeom: false`. Non-cached windows
-// (fresh-per-launch — Surf tabs, Filer folders) have no stable identity
-// and are never persisted.
+// (fresh-per-launch — Surf tabs) have no stable identity and are never
+// persisted.
+//
+// Apps whose window identity drifts after mount (Filer navigates between
+// folders within a single window) can override the *save* key by setting
+// `win._geomKey` on the live window — the geom-changed listener reads it
+// dynamically and falls back to the initial cache key. Restore still uses
+// `instanceKey` at mount time. This gives Finder-style semantics: the
+// folder you opened gets restored; the folder you're currently viewing
+// gets saved when you resize.
 //   body          — Node or () => Node — the window body. Required.
 //   setup         — optional async (win) => void. Runs once per actual
 //                   mount, after the window is in the DOM. Use for
@@ -214,6 +222,17 @@ export function getInstanceWindow(appId, instanceKey) {
 // Back-compat alias for surf — same as getInstanceWindow without a key.
 export function getSingletonWindow(appId) {
   return getInstanceWindow(appId);
+}
+
+// Drop the cache entry for (appId, instanceKey) without touching the
+// live window. Useful for apps whose window identity can drift away
+// from the cache key (Filer windows navigate between folders, so the
+// initial-folder cache key can outlive its meaning). The next
+// mountWindow with the same key will then mount fresh instead of
+// returning the navigated-away window.
+export function clearInstanceCache(appId, instanceKey) {
+  const key = instanceKey != null ? `${appId}:${instanceKey}` : appId;
+  cachedWindows.delete(key);
 }
 
 // All live cb-windows for an app, across every instanceKey. Skips
@@ -374,7 +393,11 @@ async function doMountWindow(manifest) {
   if (pKey && !isMobile()) {
     win.addEventListener('cb-window-geom-changed', () => {
       if (win.classList.contains('maximized')) return;
-      saveGeom(pKey, {
+      // Apps with drifting identity (Filer navigating between folders)
+      // can override the save key by setting win._geomKey. Falls back
+      // to the initial cache-derived key.
+      const saveKey = win._geomKey || pKey;
+      saveGeom(saveKey, {
         left:   parseFloat(win.style.left)   || 0,
         top:    parseFloat(win.style.top)    || 0,
         width:  parseFloat(win.style.width)  || win.offsetWidth,

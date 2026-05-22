@@ -14,7 +14,7 @@ import { importCss } from '../../css-import.js';
 const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
-import { mountWindow } from '../../app-mount.js';
+import { mountWindow, getInstanceWindow, clearInstanceCache } from '../../app-mount.js';
 import { appWindows } from '../../app-registry.js';
 import {
   subscribe as vfsSubscribe,
@@ -70,9 +70,24 @@ export async function openFiler(path = '/') {
     return existing;
   }
 
+  // findFilerForId already confirmed no live window currently shows
+  // this folder. If the system cache still has an entry under this id
+  // (a window that opened here but has since navigated elsewhere),
+  // drop it so we mount fresh — otherwise mountWindow's cache hit
+  // would hand back the window currently viewing some other folder.
+  if (getInstanceWindow('filer', start.id)) {
+    clearInstanceCache('filer', start.id);
+  }
+
   const win = await mountWindow({
     app: 'filer',
     title: 'Filer',
+    // Per-folder identity: engages the system's geom persistence
+    // (last-used size/position remembered per folder) and lets the
+    // cache short-circuit when reopening the same folder. The
+    // findFilerForId check above still handles the navigation case
+    // where a window's current folder differs from its mount key.
+    instanceKey: start.id,
     label: pathLabel(start.path),
     // Address bar + status bar + at least one icon row of grid have to
     // fit, so the user can't shrink the window past where they'd clip.
@@ -90,6 +105,11 @@ export async function openFiler(path = '/') {
   win._filerIndex = 0;
   win._filerCurrentId = start.id;
   win._filerCurrentPath = start.path;
+  // Save geom against the folder currently being viewed (read by
+  // app-mount's geom-changed listener). Initial mount restored from
+  // start.id via instanceKey; navigation below keeps this in sync so
+  // resizing while viewing folder X persists to X, Finder-style.
+  win._geomKey = `filer:${start.id}`;
 
   await refresh(win, start.path);
 
@@ -192,7 +212,13 @@ async function refresh(win, path, idOverride, onIdChange) {
     for (const p of listTable._filerSelectedPaths) selectedPaths.add(p);
   }
   win._filerCurrentPath = path;
-  if (idOverride) win._filerCurrentId = idOverride;
+  if (idOverride) {
+    win._filerCurrentId = idOverride;
+    // Re-target geom persistence at the folder now being viewed so a
+    // resize while here is saved against this folder, not the one the
+    // window was originally opened with. See app-mount.js geom notes.
+    win._geomKey = `filer:${idOverride}`;
+  }
   const body = win.querySelector('cb-body');
   if (!body) return;
   while (body.firstChild) body.removeChild(body.firstChild);

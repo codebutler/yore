@@ -33,12 +33,12 @@
     border: 1px solid rgb(var(--c-accent) / 0.4);
     background: var(--bg-button);
     color: rgb(var(--c-fg) / 0.9);
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
     line-height: 1;
   }
   .hearts-menu button:hover:not(:disabled) { background: rgb(var(--c-accent) / 0.12); }
   .hearts-menu button:active:not(:disabled) { background: rgb(var(--c-accent) / 0.22); }
-  .hearts-menu button:disabled { opacity: 0.45; cursor: default; }
+  .hearts-menu button:disabled { opacity: 0.45; cursor: var(--cursor-default); }
 
   /* ── Felt board ─────────────────────────────────────────────────────── */
   .hearts-board {
@@ -82,7 +82,7 @@
     border: 1px solid rgb(20 30 60 / 0.55);
     border-radius: 4px;
     background: #fdfdfb;
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
     font-family: 'Geist Mono', 'VT323', monospace;
     font-weight: 500;
     box-shadow: 0 1px 2px rgb(0 0 0 / 0.18);
@@ -92,9 +92,9 @@
   .hearts-board .pile { touch-action: none; }
   .card.red    { color: #b8202a; }
   .card.black  { color: #0d0f1a; }
-  .card.dragging { box-shadow: 0 6px 14px rgb(0 0 0 / 0.35); cursor: grabbing; }
+  .card.dragging { box-shadow: 0 6px 14px rgb(0 0 0 / 0.35); cursor: var(--cursor-grabbing); }
   .card.selected { outline: 2px solid rgb(var(--c-accent) / 1); outline-offset: 1px; }
-  .card.covered { cursor: default; }
+  .card.covered { cursor: var(--cursor-default); }
   .card.hearts-selected {
     outline: 2px solid rgb(var(--c-accent) / 0.9);
     outline-offset: 1px;
@@ -168,9 +168,9 @@
     border: 1px solid rgb(var(--c-accent) / 0.6);
     background: rgb(var(--c-accent) / 0.18);
     color: rgb(var(--c-fg));
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
   }
-  .hearts-pass-btn:disabled { opacity: 0.45; cursor: default; }
+  .hearts-pass-btn:disabled { opacity: 0.45; cursor: var(--cursor-default); }
   .hearts-match-over {
     position: absolute;
     inset: 0;
@@ -217,7 +217,7 @@
     border: 1px solid rgb(var(--c-accent) / 0.6);
     background: rgb(var(--c-accent) / 0.18);
     color: rgb(var(--c-fg));
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
   }
   .hearts-match-btn:hover { background: rgb(var(--c-accent) / 0.28); }
 

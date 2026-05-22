@@ -28,7 +28,7 @@ function makeSvg(width, height) {
   svg.setAttribute('height', height);
   svg.style.display = 'inline-block';
   svg.style.verticalAlign = 'middle';
-  svg.style.cursor = 'pointer';
+  svg.style.cursor = 'var(--cursor-pointer)';
   svg.style.userSelect = 'none';
   return svg;
 }

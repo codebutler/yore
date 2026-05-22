@@ -35,7 +35,7 @@
 
   .cards-list li {
     padding: 3px 10px;
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
     color: rgb(var(--c-fg) / 0.85);
     white-space: nowrap;
     overflow: hidden;
@@ -191,14 +191,14 @@
     background: rgb(var(--c-bg) / 0.6);
     color: rgb(var(--c-fg) / 0.9);
     border-radius: 3px;
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
   }
   .cards-action:hover:not(:disabled) {
     background: rgb(var(--c-accent) / 0.18);
   }
   .cards-action:disabled {
     color: rgb(var(--c-fg) / 0.35);
-    cursor: default;
+    cursor: var(--cursor-default);
     border-color: rgb(var(--c-accent) / 0.2);
   }
 

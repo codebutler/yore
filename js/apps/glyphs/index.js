@@ -28,21 +28,29 @@ import { isTextInput } from '../../keyboard.js';
 const ICONS_ROOT = 'img/icons/';
 
 // Per-set metadata: label + directory + render mode + upstream source.
+// `dir`         → directory containing the SVGs. Combined with `root` (or
+//                 the default ICONS_ROOT) to build per-tile URLs.
+// `root`        → optional base path override. Defaults to ICONS_ROOT;
+//                 sets vendored outside img/icons/ (e.g. the cursor pack
+//                 under img/cursors/) declare it explicitly.
 // `mono: true`  → currentColor mask render (mask: url(...)).
-// `mono: false` → raw <img>.
+// `mono: false` → raw <img> (preserves multi-color art — cursors carry
+//                 both black inner fill and white outer outline, which
+//                 a mask would collapse into a single color).
 // `source`      → URL the statusbar links to when a tile in this set
 //                 is selected. Omit for sets with no upstream (e.g. our
 //                 own custom glyphs under pc/).
 const SETS = [
-  { id: 'pixelarticons',      label: 'Pixelarticons v2', dir: 'pixelarticons',      mono: true,  source: 'https://pixelarticons.com/' },
-  { id: 'pixelarticons-v1',   label: 'Pixelarticons v1', dir: 'pixelarticons/v1',   mono: true,  source: 'https://github.com/halfmage/pixelarticons/tree/v1.8.2' },
-  { id: 'hackernoon-regular', label: 'HackerNoon Reg.',  dir: 'hackernoon/regular', mono: true,  source: 'https://github.com/hackernoon/pixel-icon-library' },
-  { id: 'hackernoon-solid',   label: 'HackerNoon Solid', dir: 'hackernoon/solid',   mono: true,  source: 'https://github.com/hackernoon/pixel-icon-library' },
-  { id: 'hackernoon-brands',  label: 'HackerNoon Brands',dir: 'hackernoon/brands',  mono: true,  source: 'https://github.com/hackernoon/pixel-icon-library' },
-  { id: 'hackernoon-purcats', label: 'HackerNoon Purcats',dir:'hackernoon/purcats', mono: true,  source: 'https://github.com/hackernoon/pixel-icon-library' },
-  { id: 'noun-project',       label: 'Noun Project',     dir: 'noun-project',       mono: true,  source: 'https://thenounproject.com/' },
-  { id: 'pc',                 label: 'Custom',           dir: 'pc',                 mono: true  },
-  { id: 'dotto',              label: 'Dotto Emoji',      dir: 'dotto',              mono: false, source: 'https://github.com/meritite-union/dotto-emoji' },
+  { id: 'pixelarticons',         label: 'Pixelarticons v2',     dir: 'pixelarticons',      mono: true,  source: 'https://pixelarticons.com/' },
+  { id: 'pixelarticons-v1',      label: 'Pixelarticons v1',     dir: 'pixelarticons/v1',   mono: true,  source: 'https://github.com/halfmage/pixelarticons/tree/v1.8.2' },
+  { id: 'pixelarticons-cursors', label: 'Pixelarticons Cursors',dir: 'pixelarticons/svg',  root: 'img/cursors/', mono: false, source: 'https://pixelarticons.com/free/svg-cursors/' },
+  { id: 'hackernoon-regular',    label: 'HackerNoon Reg.',      dir: 'hackernoon/regular', mono: true,  source: 'https://github.com/hackernoon/pixel-icon-library' },
+  { id: 'hackernoon-solid',      label: 'HackerNoon Solid',     dir: 'hackernoon/solid',   mono: true,  source: 'https://github.com/hackernoon/pixel-icon-library' },
+  { id: 'hackernoon-brands',     label: 'HackerNoon Brands',    dir: 'hackernoon/brands',  mono: true,  source: 'https://github.com/hackernoon/pixel-icon-library' },
+  { id: 'hackernoon-purcats',    label: 'HackerNoon Purcats',   dir: 'hackernoon/purcats', mono: true,  source: 'https://github.com/hackernoon/pixel-icon-library' },
+  { id: 'noun-project',          label: 'Noun Project',         dir: 'noun-project',       mono: true,  source: 'https://thenounproject.com/' },
+  { id: 'pc',                    label: 'Custom',               dir: 'pc',                 mono: true  },
+  { id: 'dotto',                 label: 'Dotto Emoji',          dir: 'dotto',              mono: false, source: 'https://github.com/meritite-union/dotto-emoji' },
 ];
 const SET_BY_ID = Object.fromEntries(SETS.map((s) => [s.id, s]));
 
@@ -360,7 +368,7 @@ export function create() {
       : stem;
     // Stash the URL on dataset; the observer reads it when the tile
     // enters viewport.
-    tile.dataset.iconUrl = `${ICONS_ROOT}${set.dir}/${file}`;
+    tile.dataset.iconUrl = `${set.root || ICONS_ROOT}${set.dir}/${file}`;
     tile.dataset.mono = set.mono ? '1' : '0';
 
     const glyph = document.createElement('div');

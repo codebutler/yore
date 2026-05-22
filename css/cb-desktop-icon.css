@@ -13,7 +13,7 @@ cb-desktop {
      keeps the canvas#grid look across the empty desktop area now that
      cb-desktop covers (and so wins cursor for) the same pixels. */
   pointer-events: auto;
-  cursor: crosshair;
+  cursor: var(--cursor-crosshair);
 }
 body.saver-active cb-desktop { display: none; }
 
@@ -25,7 +25,7 @@ cb-desktop-icon {
   align-items: center;
   gap: 2px;
   padding: 4px;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
   pointer-events: auto;
   color: rgb(var(--c-fg) / 0.85);
   font-family: 'VT323', monospace;

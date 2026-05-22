@@ -5,22 +5,28 @@ import json, os, glob
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ICONS = os.path.join(ROOT, 'img', 'icons')
+IMG = os.path.join(ROOT, 'img')
 
+# (set_name, base_dir, glob_pattern). base_dir is relative to img/ — most
+# sets live under img/icons/, but cursors are vendored separately under
+# img/cursors/ so the Glyphs app can surface them without conflating
+# icons and cursors in the same tree.
 SETS = [
-    ('pixelarticons',      'pixelarticons/*.svg'),
-    ('pixelarticons-v1',   'pixelarticons/v1/*.svg'),
-    ('hackernoon-brands',  'hackernoon/brands/*.svg'),
-    ('hackernoon-regular', 'hackernoon/regular/*.svg'),
-    ('hackernoon-solid',   'hackernoon/solid/*.svg'),
-    ('hackernoon-purcats', 'hackernoon/purcats/*.svg'),
-    ('noun-project',       'noun-project/*.svg'),
-    ('pc',                 'pc/*.svg'),
-    ('dotto',              'dotto/*.svg'),
+    ('pixelarticons',           'icons',   'pixelarticons/*.svg'),
+    ('pixelarticons-v1',        'icons',   'pixelarticons/v1/*.svg'),
+    ('hackernoon-brands',       'icons',   'hackernoon/brands/*.svg'),
+    ('hackernoon-regular',      'icons',   'hackernoon/regular/*.svg'),
+    ('hackernoon-solid',        'icons',   'hackernoon/solid/*.svg'),
+    ('hackernoon-purcats',      'icons',   'hackernoon/purcats/*.svg'),
+    ('noun-project',            'icons',   'noun-project/*.svg'),
+    ('pc',                      'icons',   'pc/*.svg'),
+    ('dotto',                   'icons',   'dotto/*.svg'),
+    ('pixelarticons-cursors',   'cursors', 'pixelarticons/svg/*.svg'),
 ]
 
 manifest = {}
-for set_name, pattern in SETS:
-    full = sorted(glob.glob(os.path.join(ICONS, pattern)))
+for set_name, base, pattern in SETS:
+    full = sorted(glob.glob(os.path.join(IMG, base, pattern)))
     names = [os.path.basename(p) for p in full]
     manifest[set_name] = names
     print(f"  {set_name}: {len(names)}")

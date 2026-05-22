@@ -256,7 +256,7 @@ cb-window[app="stickies"]:not(.active) ::-webkit-scrollbar-button:vertical {
     line-height: var(--sticky-line-height);
     background-color: transparent;
     color: inherit;
-    cursor: text;
+    cursor: var(--cursor-text);
     /* Faint ruled lines, offset to align with the first text row. */
     background-image: repeating-linear-gradient(
       to bottom,

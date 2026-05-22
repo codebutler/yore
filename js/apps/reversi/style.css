@@ -67,7 +67,7 @@
     border: 1px solid rgb(var(--c-accent) / 0.4);
     background: var(--bg-button);
     color: rgb(var(--c-fg) / 0.9);
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
   }
   .reversi-new:hover  { background: rgb(var(--c-accent) / 0.16); }
   .reversi-new:active { background: rgb(var(--c-accent) / 0.28); }
@@ -93,13 +93,13 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    cursor: default;
+    cursor: var(--cursor-default);
     position: relative;
     background: rgb(var(--c-accent) / 0.05);
   }
 
   .reversi-cell.is-legal {
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
   }
   .reversi-cell.is-legal:hover::after {
     content: '';

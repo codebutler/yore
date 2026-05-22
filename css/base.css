@@ -32,7 +32,7 @@ input, textarea, select, [contenteditable], [contenteditable=""], [contenteditab
   user-select: text;
 }
 
-canvas#grid { position: fixed; top: 0; left: 0; z-index: var(--z-background); cursor: crosshair; }
+canvas#grid { position: fixed; top: 0; left: 0; z-index: var(--z-background); cursor: var(--cursor-crosshair); }
 
 #content {
   position: fixed;
@@ -56,7 +56,7 @@ canvas#grid { position: fixed; top: 0; left: 0; z-index: var(--z-background); cu
   line-height: 30px;
   margin-top: 10px;
   text-align: left;
-  cursor: text;
+  cursor: var(--cursor-text);
   color: rgb(var(--c-fg) / 0.65);
 }
 #content h2:hover { background: rgb(var(--c-accent) / 0.06); }
@@ -68,7 +68,7 @@ h2 {
   letter-spacing: 0.15em;
   text-transform: uppercase;
   margin-top: 50px;
-  cursor: text;
+  cursor: var(--cursor-text);
   color: rgb(var(--c-fg) / 0.45);
 }
 
@@ -113,7 +113,7 @@ input:focus, textarea:focus, select:focus {
 }
 input:disabled, textarea:disabled, select:disabled {
   opacity: 0.55;
-  cursor: not-allowed;
+  cursor: var(--cursor-not-allowed);
 }
 
 /* cb-select — custom drop-in for <select>. Styled to match the native
@@ -128,7 +128,7 @@ cb-select {
   border: 1px solid rgb(var(--c-accent) / 0.4);
   padding: 4px 22px 4px 6px;
   position: relative;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
   display: inline-block;
   box-sizing: border-box;
   user-select: none;
@@ -156,7 +156,7 @@ cb-select[aria-expanded="true"] {
   outline: 1px solid rgb(var(--c-accent) / 0.6);
   outline-offset: -1px;
 }
-cb-select[disabled] { opacity: 0.55; cursor: not-allowed; }
+cb-select[disabled] { opacity: 0.55; cursor: var(--cursor-not-allowed); }
 
 input[type="checkbox"], input[type="radio"] {
   accent-color: rgb(var(--c-accent) / 0.9);
@@ -173,11 +173,11 @@ button {
   border: 1px solid rgb(var(--c-accent) / 0.4);
   padding: 3px 12px;
   line-height: 18px;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
 }
 button:hover  { background: rgb(var(--c-accent) / 0.1); }
 button:active { background: rgb(var(--c-accent) / 0.18); }
-button:disabled { opacity: 0.45; cursor: not-allowed; background: var(--bg-button); }
+button:disabled { opacity: 0.45; cursor: var(--cursor-not-allowed); background: var(--bg-button); }
 
 /* Flat retro progress bar — accent-tinted track and value. Mirrors the
    network module's div-based bar but works on real <progress> elements
@@ -463,7 +463,7 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
   border: 1px solid rgb(var(--c-accent) / 0.4);
   background: var(--bg-window);
   color: rgb(var(--c-fg) / 0.7);
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
   min-width: 0;
   line-height: 1;
 }
@@ -503,7 +503,7 @@ cb-toolbar > button {
   border: 1px solid rgb(var(--c-accent) / 0.4);
   background: var(--bg-button);
   color: rgb(var(--c-fg) / 0.9);
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
   flex: 0 0 auto;
   min-width: 0;
 }
@@ -525,7 +525,7 @@ cb-toolbar > button[data-active="true"] {
    visual affordance). */
 .cb-toolbar-btn:disabled,
 .cb-toolbar-btn[disabled],
-cb-toolbar > button:disabled { opacity: 0.4; cursor: default; pointer-events: none; }
+cb-toolbar > button:disabled { opacity: 0.4; cursor: var(--cursor-default); pointer-events: none; }
 .cb-toolbar-btn--icon {
   width: 24px;
   height: 22px;
@@ -603,7 +603,7 @@ cb-menu-button > cb-menu-separator { display: none; }
   align-items: center;
   gap: 8px;
   padding: 4px 10px;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

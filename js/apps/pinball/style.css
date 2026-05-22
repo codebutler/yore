@@ -74,7 +74,7 @@
     background: rgb(var(--c-accent) / 0.10);
     backdrop-filter: blur(1px);
     text-align: center;
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
   }
   .pinball-overlay.is-visible {
     display: flex;

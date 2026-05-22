@@ -29,7 +29,7 @@
   font-family: 'VT323', monospace;
   font-size: 13px;
   color: rgb(var(--c-fg) / 0.7);
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
 }
 .cb-talk-checkbox input { width: auto; }
 .cb-talk-link {
@@ -38,7 +38,7 @@
   text-decoration-style: dotted;
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
   font-family: 'VT323', monospace;
   font-size: 12px;
 }
@@ -240,7 +240,7 @@ html:not(.mobile) .cb-talk-signon-actions .cb-talk-signon-go {
   color: rgb(var(--c-fg) / 0.7);
   background: rgb(var(--c-accent) / 0.05);
   border-bottom: 1px solid rgb(var(--c-accent) / 0.2);
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
 }
 .cb-talk-group-twisty {
   display: inline-block;
@@ -263,7 +263,7 @@ html:not(.mobile) .cb-talk-signon-actions .cb-talk-signon-go {
   font-family: 'VT323', monospace;
   font-size: 14px;
   color: rgb(var(--c-fg) / 0.85);
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
 }
 /* Stack the screen name and any activity lines into a flex-column so the
    activity falls below the name. The wrapper takes the row's free space;
@@ -423,7 +423,7 @@ html.mobile .cb-talk-buddy-list-foot .cb-talk-actionbtn .px-icon {
 .cb-talk-context-item {
   padding: 3px 14px;
   color: rgb(var(--c-fg) / 0.85);
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
 }
 .cb-talk-context-item:hover {
   background: rgb(var(--c-accent) / 0.2);
@@ -482,7 +482,7 @@ html.mobile .cb-talk-buddy-list-foot .cb-talk-actionbtn .px-icon {
   border: 1px solid rgb(var(--c-accent) / 0.3);
   background: var(--bg-button);
   color: rgb(var(--c-fg) / 0.8);
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
   line-height: 16px;
   min-width: 22px;
 }
@@ -501,7 +501,7 @@ html.mobile .cb-talk-buddy-list-foot .cb-talk-actionbtn .px-icon {
   padding: 0;
   height: 20px;
   width: 24px;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
   background: transparent;
 }
 .cb-talk-smiley-picker { padding: 1px 4px; }
@@ -690,7 +690,7 @@ html.mobile .cb-talk-buddy-list-foot .cb-talk-actionbtn .px-icon {
   font-family: 'VT323', monospace;
   font-size: 14px;
   color: rgb(var(--c-fg) / 0.9);
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
 }
 .cb-talk-mention-item:hover,
 .cb-talk-mention-item.active {
@@ -712,7 +712,7 @@ html.mobile .cb-talk-buddy-list-foot .cb-talk-actionbtn .px-icon {
   border: 1px solid transparent;
   background: transparent;
   padding: 0;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
 }
 .cb-talk-smiley-choice:hover {
   background: rgb(var(--c-accent) / 0.12);
@@ -820,7 +820,7 @@ html.mobile .cb-talk-im-send .px-icon {
   border: 1px solid transparent;
   background: transparent;
   color: rgb(var(--c-fg) / 0.75);
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
   min-width: 54px;
   line-height: 1;
 }
@@ -924,7 +924,7 @@ html.mobile .cb-talk-im-send .px-icon {
   border: 0;
   padding: 4px;
   color: rgb(var(--c-fg) / 0.7);
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
 }
 /* Members toggle button — only meaningful on mobile (the panel is always
    visible on desktop). */
@@ -943,7 +943,7 @@ html.mobile .cb-talk-im-send .px-icon {
   font-family: 'VT323', monospace;
   font-size: 13px;
   color: rgb(var(--c-fg) / 0.85);
-  cursor: default;
+  cursor: var(--cursor-default);
 }
 .cb-talk-room-member:hover { background: rgb(var(--c-accent) / 0.1); }
 .cb-talk-op-badge {

@@ -33,11 +33,11 @@
   border: 0;
   padding: 1px 4px;
   color: rgb(var(--c-accent) / 0.95);
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
 }
 .cb-file-picker-crumb:hover { text-decoration: underline; }
 .cb-file-picker-crumb[disabled] {
-  cursor: default;
+  cursor: var(--cursor-default);
   color: rgb(var(--c-fg) / 0.95);
   text-decoration: none;
 }
@@ -62,10 +62,10 @@
   align-items: center;
   gap: 8px;
   padding: 3px 6px;
-  cursor: default;
+  cursor: var(--cursor-default);
   user-select: none;
 }
-.cb-file-picker-row[data-selectable="true"]  { cursor: pointer; }
+.cb-file-picker-row[data-selectable="true"]  { cursor: var(--cursor-pointer); }
 .cb-file-picker-row[data-selectable="false"] {
   opacity: 0.5;
   pointer-events: none;

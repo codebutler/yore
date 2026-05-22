@@ -121,7 +121,7 @@ body.saver-active #grid {
   display: flex;
   align-items: center;
   gap: 8px;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
 }
 
 .settings-screensaver-body .pool {
@@ -139,7 +139,7 @@ body.saver-active #grid {
   background: rgb(var(--c-accent) / 0.08);
   border: 1px solid rgb(var(--c-accent) / 0.35);
   padding: 4px 8px;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
 }
 
 .settings-screensaver-body button:hover,

@@ -39,7 +39,7 @@
     border: 1px solid rgb(var(--c-accent) / 0.4);
     background: var(--bg-button);
     color: rgb(var(--c-fg) / 0.9);
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
   }
   .calc-key:hover { background: rgb(var(--c-accent) / 0.1); }
   .calc-key:active { background: rgb(var(--c-accent) / 0.18); }

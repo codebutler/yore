@@ -91,7 +91,7 @@
   color: rgb(var(--c-accent) / 1);
   text-shadow: 0 0 6px rgb(var(--c-accent) / 0.45);
   flex: 0 0 auto;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
 }
 .amp-display-meta {
   font-family: 'VT323', monospace;
@@ -174,7 +174,7 @@ html.mobile cb-window[app="amp"][title="Viz"] {
   border-radius: 50%;
   background: var(--seq-track-color, rgb(var(--c-accent)));
   border: 1px solid transparent;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
 }
 .seq-track-label.is-muted .seq-track-dot {
   background: transparent;
@@ -233,7 +233,7 @@ html.mobile cb-window[app="amp"][title="Viz"] {
   border: 1px solid rgb(var(--c-accent) / 0.4);
   background: var(--bg-window);
   color: rgb(var(--c-fg) / 0.8);
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
   min-width: 32px;
   line-height: 1;
 }
@@ -301,7 +301,7 @@ cb-window[group="amp"]:not([group-lead]) cb-close::after {
   height: 6px;
   background: rgb(var(--c-accent) / 0.18);
   border: 1px solid rgb(var(--c-accent) / 0.4);
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
 }
 .amp-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
@@ -310,14 +310,14 @@ cb-window[group="amp"]:not([group-lead]) cb-close::after {
   height: 14px;
   background: rgb(var(--c-accent) / 0.85);
   border: 1px solid rgb(var(--c-fg) / 0.4);
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
 }
 .amp-slider::-moz-range-thumb {
   width: 10px;
   height: 14px;
   background: rgb(var(--c-accent) / 0.85);
   border: 1px solid rgb(var(--c-fg) / 0.4);
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
   border-radius: 0;
 }
 /* Compact volume slider: fixed width that wins over the base
@@ -345,7 +345,7 @@ cb-window[group="amp"]:not([group-lead]) cb-close::after {
   align-items: center;
   gap: 8px;
   padding: 3px 8px;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
   color: rgb(var(--c-fg) / 0.75);
   border-bottom: 1px dashed rgb(var(--c-accent) / 0.15);
 }

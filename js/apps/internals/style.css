@@ -30,7 +30,7 @@
     border: 1px solid rgb(var(--c-accent) / 0.5);
     background: rgb(var(--c-accent) / 0.08);
     color: rgb(var(--c-fg) / 0.9);
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
   }
   .mon-btn:hover  { background: rgb(var(--c-accent) / 0.22); }
   .mon-btn:active { background: rgb(var(--c-accent) / 0.34); }
@@ -40,7 +40,7 @@
   }
   .mon-btn[disabled] {
     opacity: 0.4;
-    cursor: not-allowed;
+    cursor: var(--cursor-not-allowed);
   }
   .mon-btn-kill {
     border-color: rgb(220 80 80 / 0.7);
@@ -58,7 +58,7 @@
     border: 1px solid rgb(var(--c-accent) / 0.5);
     background: rgb(var(--c-accent) / 0.08);
     color: rgb(var(--c-fg) / 0.9);
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
     flex: 0 0 auto;
     font-size: 14px;
   }
@@ -70,7 +70,7 @@
   }
   .mon-iconbtn[disabled] {
     opacity: 0.4;
-    cursor: not-allowed;
+    cursor: var(--cursor-not-allowed);
   }
   .mon-btn-kill:hover  { background: rgb(220 80 80 / 0.25); }
   .mon-btn-kill:active { background: rgb(220 80 80 / 0.4); }
@@ -276,7 +276,7 @@
     grid-template-columns: 64px 40px auto 1fr;
     gap: 6px;
     padding: 2px 8px;
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
     border-bottom: 1px dotted rgb(var(--c-accent) / 0.12);
     align-items: baseline;
     white-space: nowrap;
@@ -326,7 +326,7 @@
   .mon-bus-prop-row {
     padding: 4px 8px;
     border-bottom: 1px dotted rgb(var(--c-accent) / 0.12);
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
   }
   .mon-bus-prop-row:hover { background: rgb(var(--c-accent) / 0.08); }
   .mon-bus-prop-row.is-selected { background: rgb(var(--c-accent) / 0.18); }
@@ -438,7 +438,7 @@
     grid-template-columns: subgrid;
     grid-column: 1 / -1;
     padding: 2px 8px;
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
     border-bottom: 1px dotted rgb(var(--c-accent) / 0.12);
     align-items: baseline;
     white-space: nowrap;
@@ -597,7 +597,7 @@
     align-items: center;
     gap: 4px;
     padding: 1px 4px;
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
     white-space: nowrap;
     font-size: 14px;
   }
@@ -672,7 +672,7 @@
   }
   .mon-reg-branch-list li {
     padding: 2px 4px;
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -717,7 +717,7 @@
     background: none;
     border: none;
     color: rgb(var(--c-accent) / 0.95);
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
     text-decoration: underline;
     text-decoration-color: rgb(var(--c-accent) / 0.4);
   }

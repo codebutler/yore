@@ -65,7 +65,7 @@
     font-size: 14px;
     line-height: 1;
     padding: 1px 6px;
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
   }
   .clock-cal-nav:hover {
     background: rgb(var(--c-accent) / 0.15);

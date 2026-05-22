@@ -88,7 +88,7 @@ cb-titlebar {
   height: 20px;
   padding: 0 6px;
   border-bottom: 1px solid rgb(var(--c-accent) / 0.55);
-  cursor: grab;
+  cursor: var(--cursor-grab);
   /* Don't let the browser turn a titlebar drag into native panning/zoom
      on touch — the drag handler owns the gesture. */
   touch-action: none;
@@ -99,7 +99,7 @@ cb-titlebar {
   );
 }
 cb-titlebar:active {
-  cursor: grabbing;
+  cursor: var(--cursor-grabbing);
 }
 cb-titlebar cb-close,
 cb-titlebar cb-minimize,
@@ -196,7 +196,7 @@ cb-window[group]:not([group-lead]) ::-webkit-scrollbar-button:vertical:end:incre
   height: 10px;
 }
 cb-window[group]:not([group-lead]) cb-resize {
-  cursor: ns-resize;
+  cursor: var(--cursor-ns-resize);
 }
 
 /* Titlebar buttons — original pixel-art aesthetic. 11×11 squares with
@@ -211,7 +211,7 @@ cb-close, cb-minimize, cb-maximize, cb-collapse {
   border: 1px solid rgb(var(--c-fg) / 0.7);
   background: var(--bg-button);
   color: rgb(var(--c-fg) / 0.7);
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
 }
 
 /* Dirty (unsaved-changes) windows tint their close button red so the
@@ -359,7 +359,7 @@ html.mobile cb-toolbar { flex-wrap: wrap; row-gap: 6px; }
   padding: 2px 12px;
   border: 1px solid transparent;
   background: none;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
   line-height: 18px;
   transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
   color: rgb(var(--c-fg) / 0.55);
@@ -397,7 +397,7 @@ html.mobile cb-toolbar { flex-wrap: wrap; row-gap: 6px; }
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
   font: inherit;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
   text-decoration-color: rgb(var(--c-accent) / 0.4);
 }
 #content .cb-body-inner p a:hover {
@@ -413,7 +413,7 @@ cb-resize {
   right: 0;
   width: 10px;
   height: 10px;
-  cursor: nwse-resize;
+  cursor: var(--cursor-nwse-resize);
   z-index: 10;
   touch-action: none;
   background-repeat: no-repeat;

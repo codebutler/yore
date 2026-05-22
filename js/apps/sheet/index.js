@@ -829,7 +829,7 @@ function startColResize(entry, col, downEvent) {
   const startW = colWidth(entry, col);
   const colEl = entry.grid.querySelector(`colgroup col[data-col="${col}"]`);
   if (!colEl) return;
-  document.body.style.cursor = 'col-resize';
+  document.body.style.cursor = 'var(--cursor-col-resize)';
   const move = (e) => {
     const w = Math.max(MIN_COL_WIDTH, startW + (e.clientX - startX));
     colEl.style.width = w + 'px';
@@ -855,7 +855,7 @@ function startRowResize(entry, row, downEvent) {
   const startH = rowHeight(entry, row);
   const tr = entry.grid.querySelector(`tbody tr[data-row="${row}"]`);
   if (!tr) return;
-  document.body.style.cursor = 'row-resize';
+  document.body.style.cursor = 'var(--cursor-row-resize)';
   const move = (e) => {
     const h = Math.max(MIN_ROW_HEIGHT, startH + (e.clientY - startY));
     tr.style.height = h + 'px';

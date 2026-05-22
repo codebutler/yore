@@ -15,7 +15,7 @@
   padding: 6vh 8vw;
   overflow: auto;
   outline: none;
-  cursor: text;
+  cursor: var(--cursor-text);
   /* Disable any inherited text-shadow/scanline filters from base.css */
   text-shadow: none;
   -webkit-font-smoothing: none;

@@ -82,7 +82,7 @@
   .browser-throbber:hover:not(.is-loading) .px-icon {
     animation-duration: 0.9s;
   }
-  .browser-throbber:hover { cursor: pointer; }
+  .browser-throbber:hover { cursor: var(--cursor-pointer); }
 }
 
 /* @keyframes can't live inside @scope — keyframe names are resolved

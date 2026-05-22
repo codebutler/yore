@@ -96,7 +96,7 @@
     padding: 4px;
     border: 1px solid transparent;
     border-radius: 3px;
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
     background: rgb(var(--c-accent) / 0.03);
     aspect-ratio: 1;
     /* Skip layout/paint for off-screen tiles entirely — with 2000+

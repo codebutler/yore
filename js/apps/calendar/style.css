@@ -115,7 +115,7 @@
     font: inherit;
     font-size: 12px;
     padding: 0 4px;
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
     line-height: 1.2;
   }
   .cal-mm-prev:hover, .cal-mm-next:hover { background: rgb(var(--c-accent) / 0.18); }
@@ -136,7 +136,7 @@
     font: inherit;
     font-size: 12px;
     padding: 1px 0;
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
     text-align: center;
     line-height: 1.4;
   }
@@ -170,7 +170,7 @@
     align-items: center;
     gap: 6px;
     padding: 2px 0;
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
   }
   .cal-cat-swatch {
     width: 10px; height: 10px;
@@ -204,7 +204,7 @@
     overflow: hidden;
     display: flex;
     flex-direction: column;
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
     gap: 2px;
   }
   .cal-month-cell[data-outside="1"] { background: rgb(var(--c-accent) / 0.04); color: rgb(var(--c-fg) / 0.45); }
@@ -237,7 +237,7 @@
     font: inherit;
     font-size: 11px;
     line-height: 1.3;
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
     border-radius: 2px;
     white-space: nowrap;
     overflow: hidden;
@@ -247,7 +247,7 @@
   .cal-month-more {
     font-size: 11px;
     color: rgb(var(--c-fg) / 0.6);
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
     padding-left: 2px;
   }
   .cal-month-more:hover { color: rgb(var(--c-fg)); }
@@ -309,7 +309,7 @@
     padding: 1px 4px;
     font: inherit;
     font-size: 11px;
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
     border-radius: 2px;
     white-space: nowrap;
     overflow: hidden;
@@ -364,7 +364,7 @@
     line-height: 1.2;
     padding: 2px 4px;
     text-align: left;
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
     display: flex;
     flex-direction: column;
     gap: 1px;
@@ -419,7 +419,7 @@
     color: inherit;
     font: inherit;
     font-size: 13px;
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
     text-align: left;
     border-radius: 2px;
   }
@@ -487,7 +487,7 @@
     /* Match the form-field look of <input> from base.css. */
     background: var(--bg-input);
     padding: 4px 6px;
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
   }
   .cal-select-label {
     flex: 1 1 auto;
@@ -521,7 +521,7 @@
     align-items: center;
     gap: 4px;
     font-size: 13px;
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
   }
   .cal-editor-category { flex: 0 1 auto; min-width: 140px; }
   .cal-editor-actions {
@@ -573,7 +573,7 @@
     padding: 1px 4px;
     border: 1px solid rgb(var(--c-accent) / 0.3);
     border-radius: 2px;
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
   }
   .cal-editor-byday-day input {
     margin: 0;
@@ -618,14 +618,14 @@
     color: inherit;
     font: inherit;
     font-size: 11px;
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
     padding: 0 2px;
   }
   .cal-editor-attendee-x:hover { color: rgb(201 58 58); }
   .cal-editor-attendee-picker summary {
     display: inline-block;
     list-style: none;
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
     height: 22px;
     line-height: 20px;
     padding: 0 8px;
@@ -650,7 +650,7 @@
     font-size: 13px;
     padding: 4px 8px;
     text-align: left;
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
   }
   .cal-editor-attendee-option:hover { background: rgb(var(--c-accent) / 0.1); }
   .cal-editor-attendee-empty {

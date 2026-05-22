@@ -82,7 +82,7 @@ cb-start-menu.closing, .cb-start-menu.closing {
   align-items: center;
   gap: 10px;
   padding: 4px 12px;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
   /* Match the icon's 16px box so flex centers them on the same axis.
      VT323's glyph sits high in a larger line-box, which made the text
      read as offset upward against the icon. */
@@ -96,7 +96,7 @@ cb-start-menu.closing, .cb-start-menu.closing {
   background: rgb(var(--c-accent) / 0.10);
 }
 .cb-start-empty {
-  cursor: default;
+  cursor: var(--cursor-default);
   opacity: 0.5;
   font-style: italic;
 }
@@ -260,7 +260,7 @@ html.mobile .cb-start-label {
     rgb(var(--c-accent) / 0.05) 1px, rgb(var(--c-accent) / 0.05) 2px
   );
   color: rgb(var(--c-accent) / 0.95);
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
   font-weight: 500;
   letter-spacing: 0.04em;
 }

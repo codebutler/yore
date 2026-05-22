@@ -32,10 +32,10 @@
     background: var(--bg-button);
     color: rgb(var(--c-fg));
     font-size: 12px;
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
   }
   .mail-btn:hover:not(:disabled) { background: rgb(var(--c-accent) / 0.12); }
-  .mail-btn:disabled { opacity: 0.4; cursor: default; }
+  .mail-btn:disabled { opacity: 0.4; cursor: var(--cursor-default); }
   .mail-spacer { flex: 1 1 auto; }
   .mail-identity {
     display: flex;
@@ -55,7 +55,7 @@
     padding: 2px 6px;
     background: rgb(var(--c-accent) / 0.10);
     border: 1px solid rgb(var(--c-accent) / 0.25);
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
     user-select: all;
     flex: 0 1 auto;
     min-width: 0;
@@ -94,7 +94,7 @@
     align-items: center;
     gap: 6px;
     padding: 4px 10px;
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
     font-size: 13px;
   }
   .mail-folder:hover { background: rgb(var(--c-accent) / 0.08); }
@@ -125,7 +125,7 @@
   .mail-list-item {
     padding: 6px 10px;
     border-bottom: 1px solid rgb(var(--c-accent) / 0.15);
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
     font-size: 12px;
     overflow: hidden;
   }
@@ -187,7 +187,7 @@
     line-height: 1.5;
   }
   .mail-preview-from-link {
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
     text-decoration: underline;
     text-decoration-style: dotted;
     text-underline-offset: 2px;
@@ -244,7 +244,7 @@
   }
   .mail-compose-to {
     text-align: left;
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
     display: flex;
     align-items: center;
     justify-content: space-between;

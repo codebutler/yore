@@ -32,7 +32,7 @@
 }
 .cb-context-menu-item {
   padding: 6px 10px;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
   color: rgb(var(--c-fg) / 0.85);
 }
 .cb-context-menu-item:hover { background: rgb(var(--c-accent) / 0.1); }
@@ -103,7 +103,7 @@
   outline-offset: -1px;
 }
 .cb-context-menu-item.is-disabled {
-  cursor: default;
+  cursor: var(--cursor-default);
   color: rgb(var(--c-fg) / 0.35);
   pointer-events: none;
 }

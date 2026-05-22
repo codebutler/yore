@@ -67,7 +67,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
     color: rgb(var(--c-fg) / 0.85);
   }
   .paint-tool svg {
@@ -102,7 +102,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
   }
   .paint-size span {
     display: block;
@@ -157,10 +157,10 @@
     image-rendering: crisp-edges;
   }
   .paint-preview { pointer-events: none; }
-  .paint-canvas { cursor: crosshair; touch-action: none; }
-  .paint-canvas.tool-fill   { cursor: cell; }
-  .paint-canvas.tool-picker { cursor: copy; }
-  .paint-canvas.tool-eraser { cursor: not-allowed; }
+  .paint-canvas { cursor: var(--cursor-crosshair); touch-action: none; }
+  .paint-canvas.tool-fill   { cursor: var(--cursor-cell); }
+  .paint-canvas.tool-picker { cursor: var(--cursor-copy); }
+  .paint-canvas.tool-eraser { cursor: var(--cursor-not-allowed); }
 
   /* Cursor overlay (shared mode). Stacked above base + preview so peer
      arrows are visible over in-progress shape previews; pointer events
@@ -202,9 +202,9 @@
     opacity: 1;
     pointer-events: auto;
   }
-  .paint-handle[data-edge="right"]  { cursor: ew-resize; }
-  .paint-handle[data-edge="bottom"] { cursor: ns-resize; }
-  .paint-handle[data-edge="corner"] { cursor: nwse-resize; }
+  .paint-handle[data-edge="right"]  { cursor: var(--cursor-ew-resize); }
+  .paint-handle[data-edge="bottom"] { cursor: var(--cursor-ns-resize); }
+  .paint-handle[data-edge="corner"] { cursor: var(--cursor-nwse-resize); }
 
   /* Dashed outline shown during a handle drag — previews the new canvas
      size before commit so the user can see what they'll get. */
@@ -279,7 +279,7 @@
     height: 14px;
     padding: 0;
     border: 1px solid rgb(0 0 0 / 0.55);
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
   }
   .paint-palette button:hover {
     outline: 1px solid rgb(var(--c-accent) / 0.6);
@@ -330,7 +330,7 @@
     font-family: 'VT323', monospace;
     font-size: 13px;
     padding: 2px 10px;
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
     color: rgb(var(--c-fg) / 0.9);
     flex: 0 0 auto;
     margin-left: auto;
@@ -384,7 +384,7 @@
     padding: 2px 12px;
     background: var(--bg-button);
     border: 1px solid var(--paint-chrome);
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
     color: rgb(var(--c-fg) / 0.9);
   }
   .paint-share-actions button:hover { background: rgb(var(--c-accent) / 0.1); }

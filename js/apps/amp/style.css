@@ -225,10 +225,11 @@ html.mobile cb-window[app="amp"][title="Viz"] {
    Visually subordinate to the transport row — slightly smaller gap. */
 .amp-controls--secondary { gap: 3px; }
 .amp-spacer { flex: 1 1 12px; min-width: 12px; }
+.amp-spacer--sm { flex: 0 0 10px; min-width: 10px; }
 
 .amp-btn {
   font-family: 'VT323', monospace;
-  font-size: 15px;
+  font-size: 16px;
   padding: 3px 8px;
   border: 1px solid rgb(var(--c-accent) / 0.4);
   background: var(--bg-window);
@@ -236,6 +237,9 @@ html.mobile cb-window[app="amp"][title="Viz"] {
   cursor: var(--cursor-pointer);
   min-width: 32px;
   line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 .amp-btn:hover { background: rgb(var(--c-accent) / 0.1); }
 /* Shuffle/repeat live on the transport row but read as toggle state, not

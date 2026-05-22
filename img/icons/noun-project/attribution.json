@@ -1,6 +1,7 @@
 {
   "_comment": "Per-icon attribution for Noun Project assets (CC BY 3.0). Loaded by the Glyphs app to show credit in the statusbar when a tile is selected. Update here when adding/removing a noun-project SVG.",
   "cat.svg":         { "name": "Cat",         "creator": "Lisa Krymova",  "url": "https://thenounproject.com/icon/cat-546160/" },
+  "cat-pixel.svg":   { "name": "Cat Pixel",   "creator": "Donchu",        "url": "https://thenounproject.com/icon/cat-pixel-7576148/" },
   "nyan-cat.svg":    { "name": "Nyan Cat",    "creator": "Sem Schilder",  "url": "https://thenounproject.com/icon/nyan-cat-40726/" },
   "spade.svg":       { "name": "Spade",       "creator": "Elizabeth",     "url": "https://thenounproject.com/icon/spade-158788/" },
   "ghost.svg":       { "name": "Ghost",       "creator": "Elizabeth",     "url": "https://thenounproject.com/icon/ghost-154297/" },

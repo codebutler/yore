@@ -175,10 +175,14 @@ export function bringToFront(win) {
   });
 
   // Assign sequential z-indices within the group so any group click brings
-  // them all up. Order ascending by offsetTop so the bottom-most window
-  // ends up on top of the stack — otherwise the box-shadow of an upper
-  // docked window paints a visible strip over the next member below it.
-  groupMembers.sort((a, b) => a.offsetTop - b.offsetTop);
+  // them all up. Order ascending by (offsetLeft + offsetTop) so windows
+  // further down OR further right end up on top — box-shadows fall down
+  // and to the right, so the downstream window has to paint over the
+  // upstream member's shadow strip. Sorting by offsetTop alone breaks the
+  // mixed case (e.g. Amp's Playlist docked to the right of a Player+Viz
+  // column: Playlist shares Player's top, so Viz would land above it and
+  // bleed its bottom shadow across Playlist's left edge).
+  groupMembers.sort((a, b) => (a.offsetLeft + a.offsetTop) - (b.offsetLeft + b.offsetTop));
   for (const m of groupMembers) {
     m.style.zIndex = m.hasAttribute('sticky') ? nextStickyZ() : nextWindowZ();
     if (!m.classList.contains('active')) m.classList.add('active');

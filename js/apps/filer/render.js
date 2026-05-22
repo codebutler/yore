@@ -75,14 +75,18 @@ export async function renderFiler(path, navigate) {
   addr.addEventListener('blur', () => { addr.value = path; });
   toolbar.appendChild(addr);
 
-  // View-mode toggle (icons | list). Default = icons. Each click flips
-  // the global setting and re-navigates so the body re-renders in the
-  // new mode.
+  // View-mode toggle (icons | list). Default = icons. Single button —
+  // its icon shows the OTHER mode (i.e., what the click will switch to),
+  // matching the "click here to do X" affordance. Tooltip names the
+  // destination too.
   const mode = getViewMode();
-  toolbar.appendChild(viewBtn('px-grid-2x2',  'Icon view', mode === 'icons',
-    () => { if (mode !== 'icons') { setViewMode('icons'); navigate(path, { replace: true }); } }));
-  toolbar.appendChild(viewBtn('px-bulletlist', 'List view', mode === 'list',
-    () => { if (mode !== 'list')  { setViewMode('list');  navigate(path, { replace: true }); } }));
+  const other = mode === 'icons' ? 'list' : 'icons';
+  const otherIcon  = other === 'list' ? 'px-bulletlist' : 'px-grid-2x2';
+  const otherLabel = other === 'list' ? 'List view' : 'Icon view';
+  toolbar.appendChild(viewBtn(otherIcon, 'Switch to ' + otherLabel, false, () => {
+    setViewMode(other);
+    navigate(path, { replace: true });
+  }));
 
   root.appendChild(toolbar);
 

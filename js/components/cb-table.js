@@ -101,6 +101,7 @@ class CbTable extends HTMLElement {
     this._persistLoaded = false;
     this._dragColId = null;
     /** @type {((row: any, i: number) => string | null) | null} */ this._rowClass = null;
+    this._resizing = false;
   }
 
   connectedCallback() {
@@ -109,6 +110,14 @@ class CbTable extends HTMLElement {
     this._renderStructure();
     this._loadPersist();
     this._rebuild();
+    // Clear the resize flag on any mouseup/touchend anywhere — the
+    // resize handler attaches its own document-level listeners, so we
+    // don't get a direct notification here. Listening at window level
+    // catches the end of any resize drag.
+    const endResize = () => { this._resizing = false; };
+    window.addEventListener('mouseup',  endResize);
+    window.addEventListener('touchend', endResize);
+    window.addEventListener('touchcancel', endResize);
   }
 
   set columns(cols) { this._columns = Array.isArray(cols) ? cols : []; this._rebuild(); }
@@ -324,17 +333,18 @@ class CbTable extends HTMLElement {
           handle.setAttribute('draggable', 'false');
           if (header.column.getIsResizing()) handle.classList.add('is-resizing');
           const resizeHandler = header.getResizeHandler();
-          handle.addEventListener('mousedown', (e) => {
-            // Belt-and-suspenders: stop the event from reaching the
-            // th's dragstart pipeline even on browsers that ignore
-            // draggable=false on the child.
+          const startResize = (e) => {
+            // Set the flag BEFORE invoking the resize handler so the
+            // th's dragstart sees it on the next mousemove and bails.
+            // (dragstart's `e.target` is the source th, not the
+            // mousedown element, so we can't detect this from the
+            // event alone.)
+            this._resizing = true;
             e.stopPropagation();
             resizeHandler(e);
-          });
-          handle.addEventListener('touchstart', (e) => {
-            e.stopPropagation();
-            resizeHandler(e);
-          });
+          };
+          handle.addEventListener('mousedown',  startResize);
+          handle.addEventListener('touchstart', startResize);
           th.appendChild(handle);
         }
 
@@ -344,12 +354,9 @@ class CbTable extends HTMLElement {
         th.setAttribute('draggable', 'true');
         th.dataset.colId = header.column.id;
         th.addEventListener('dragstart', (e) => {
-          // The resize handle sits inside the th. Even with
-          // draggable="false" on the handle, dragstart can still fire
-          // from a child mousemove. Abort the drag when the event
-          // originated from the handle so resize wins.
-          const target = /** @type {HTMLElement} */ (e.target);
-          if (target && target.classList?.contains('cb-table-resize-handle')) {
+          // If the resize handle's mousedown set the resize flag,
+          // we're in a column-resize drag — cancel the reorder drag.
+          if (this._resizing) {
             e.preventDefault();
             return;
           }

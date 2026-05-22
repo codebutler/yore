@@ -41,6 +41,19 @@ let trackSeek = null;
 const SEC_PER_MS = 1 / 1000;
 const secondsToMs = (s) => Math.round(s * 1000);
 
+// Default cluster geometry. Declared on each cb-window's manifest so
+// mountWindow's fallback (DEFAULT_WIDTH/HEIGHT) doesn't fire on the
+// await — otherwise the subs ship with 600×420 inline styles before
+// the onLayout pass runs, and seedWindowSize then no-ops because the
+// width is already set, leaving the cluster at the wrong default size.
+// All values are multiples of CELL (10) so snap is a no-op.
+const PLAYER_W = 360;
+const PLAYLIST_W = 320;
+const CTRL_H = 130;
+const VIZ_H = 150;
+const SEQUENCER_H = 140;
+const PLAYLIST_H = CTRL_H + VIZ_H;
+
 // Populated from vfs.list('/Home/Music') at init time. The VFS reads
 // music/manifest.json once and shapes each entry as
 // { file, title, artist, duration? }; we transform to Amp's
@@ -1127,6 +1140,7 @@ export async function mountPlayerWindows() {
       app: 'amp',
       title: 'Amp', minId: 'dock-amp', minimized: true, startClosed: true,
       noResize: true, noMaximize: true, group: 'amp', groupLead: true,
+      width: PLAYER_W, height: CTRL_H,
       // × on the lead = full quit (stops audio, drops tray). Hide-to-tray
       // is the tray-icon toggle path — see ensureTrayIcon's onClick.
       onClose: () => quitApp('amp'),
@@ -1142,6 +1156,7 @@ export async function mountPlayerWindows() {
       app: 'amp',
       title: 'Viz', minId: 'dock-viz', minimized: true, startClosed: true,
       resizeY: true, noMaximize: true, group: 'amp',
+      width: PLAYER_W, height: VIZ_H,
       dockTo: 'Amp', dockSide: 'bottom',
       body: () => loadTemplate('js/apps/amp/template.html', 'tpl-amp-viz'),
     }),
@@ -1149,6 +1164,7 @@ export async function mountPlayerWindows() {
       app: 'amp',
       title: 'Playlist', minId: 'dock-playlist', minimized: true, startClosed: true,
       resizeY: true, noMaximize: true, group: 'amp',
+      width: PLAYLIST_W, height: PLAYLIST_H,
       dockTo: 'Amp', dockSide: 'right',
       body: () => loadTemplate('js/apps/amp/template.html', 'tpl-amp-playlist'),
     }),
@@ -1156,6 +1172,7 @@ export async function mountPlayerWindows() {
       app: 'amp',
       title: 'Sequencer', minId: 'dock-sequencer', minimized: true, startClosed: true,
       resizeY: true, noMaximize: true, group: 'amp',
+      width: PLAYER_W, height: SEQUENCER_H,
       dockTo: 'Viz', dockSide: 'bottom', userClosed: true,
       body: () => loadTemplate('js/apps/amp/template.html', 'tpl-amp-sequencer'),
     }),
@@ -1223,16 +1240,11 @@ export async function mountPlayerWindows() {
     const gap = 20;
     const sideWidth = 340;
     const midLeft = snap(wa.left + P + sideWidth + gap);
-    const playerW = 360;
-    const playlistW = 320;
     const playerY = wa.top + P + 100;
-    const ctrlH = 125;
-    const vizH = 150;
-    const sequencerH = 140;
-    setWindowGeom('Amp', { left: midLeft, top: playerY, width: playerW, height: ctrlH }, 'amp');
-    seedWindowSize('Viz',       { width: playerW,   height: vizH },         'amp');
-    seedWindowSize('Playlist',  { width: playlistW, height: ctrlH + vizH }, 'amp');
-    seedWindowSize('Sequencer', { width: playerW,   height: sequencerH },   'amp');
+    setWindowGeom('Amp', { left: midLeft, top: playerY, width: PLAYER_W, height: CTRL_H }, 'amp');
+    seedWindowSize('Viz',       { width: PLAYER_W,   height: VIZ_H },           'amp');
+    seedWindowSize('Playlist',  { width: PLAYLIST_W, height: PLAYLIST_H },     'amp');
+    seedWindowSize('Sequencer', { width: PLAYER_W,   height: SEQUENCER_H },     'amp');
     reflowCluster('amp');
   });
 }

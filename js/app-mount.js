@@ -266,8 +266,13 @@ async function doMountWindow(manifest) {
   //                 prefs, etc.) that intentionally shrink-to-fits its
   //                 body content. Forcing 600x420 on these stretches
   //                 them past their compact card form.
-  if (manifest.width  != null) win.style.width  = manifest.width  + 'px';
-  if (manifest.height != null) win.style.height = manifest.height + 'px';
+  // Snap to CELL so manifest-supplied dimensions align with the same
+  // grid as setWindowGeom / seedWindowSize. Without this, a cluster's
+  // manifest-set lead height (unsnapped) and a sibling re-set via
+  // setWindowGeom (snapped) can disagree by up to CELL/2, leaving the
+  // dock topology a few pixels off-axis.
+  if (manifest.width  != null) win.style.width  = snap(manifest.width)  + 'px';
+  if (manifest.height != null) win.style.height = snap(manifest.height) + 'px';
   if (manifest.width == null && manifest.height == null && !isMobile() && !manifest.noResize) {
     queueMicrotask(() => {
       if (!win.style.width && !win.style.height) {

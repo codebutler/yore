@@ -134,7 +134,7 @@ export function create() {
     const splitterV = mainWin.querySelector('.mail-splitter-v');
     const splitterH = mainWin.querySelector('.mail-splitter-h');
     const foldersEl = mainWin.querySelector('.mail-folders');
-    const listEl    = mainWin.querySelector('cb-table.mail-list');
+    const listWrap  = /** @type {HTMLElement | null} */ (mainWin.querySelector('.mail-list-wrap'));
     if (splitterV && foldersEl) {
       wireSplitter(splitterV, {
         axis: 'x',
@@ -145,11 +145,11 @@ export function create() {
         persistKey: 'mail.folders.w',
       });
     }
-    if (splitterH && listEl) {
+    if (splitterH && listWrap) {
       wireSplitter(splitterH, {
         axis: 'y',
-        getSize: () => listEl.getBoundingClientRect().height,
-        setSize: (px) => { /** @type {HTMLElement} */ (listEl).style.flex = `0 0 ${px}px`; },
+        getSize: () => listWrap.getBoundingClientRect().height,
+        setSize: (px) => { listWrap.style.flex = `0 0 ${px}px`; },
         min: 80,
         max: 600,
         persistKey: 'mail.list.h',

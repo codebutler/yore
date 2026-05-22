@@ -25,8 +25,10 @@
       </div>
       <div class="mail-splitter mail-splitter-v"></div>
       <div class="mail-right">
-        <cb-table class="mail-list" persist="mail.list"></cb-table>
-        <cb-empty class="mail-list-empty" hidden>No messages.</cb-empty>
+        <div class="mail-list-wrap">
+          <cb-table class="mail-list" persist="mail.list"></cb-table>
+          <cb-empty class="mail-list-empty" data-overlay hidden>No messages.</cb-empty>
+        </div>
         <div class="mail-splitter mail-splitter-h"></div>
         <div class="mail-preview cb-selectable">
           <cb-empty class="mail-preview-empty">Select a message to preview.</cb-empty>

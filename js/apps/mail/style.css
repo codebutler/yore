@@ -144,10 +144,20 @@
     min-width: 0;
     min-height: 0;
   }
-  cb-table.mail-list {
+  /* Wrap the message list + empty-state overlay in one positioned box;
+     the splitter resizes this whole box, and cb-empty[data-overlay]
+     anchors against it when there are no messages. */
+  .mail-list-wrap {
+    position: relative;
     flex: 0 0 240px;
     min-height: 0;
+    display: flex;
+    flex-direction: column;
     border-bottom: 1px solid rgb(var(--c-accent) / 0.35);
+  }
+  cb-table.mail-list {
+    flex: 1 1 auto;
+    min-height: 0;
   }
   /* VT323 has no bold weight, so use color contrast: read rows dim,
      unread rows full-strength accent. Matches the Outlook Express

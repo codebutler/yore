@@ -122,16 +122,8 @@
   .swap-list.cols-audio .swap-c-user    { width: 9%; }
   .swap-list.cols-audio .swap-c-ping    { width: 6%; text-align: right; }
 
-  /* Visual chrome from cb-empty; this only overlays it on top of the
-     results table when there are no rows. */
-  cb-empty.swap-empty {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
-  }
+  /* Overlay variant via [data-overlay] (cb-empty.css); hide when the
+     results table has rows. */
   .swap-results:has(tbody:not(:empty)) cb-empty.swap-empty { display: none; }
 
   .swap-search-foot {
@@ -324,13 +316,26 @@
   .swap-browse-path .crumb { cursor: var(--cursor-pointer); color: rgb(var(--c-accent)); }
   .swap-browse-path .crumb:hover { text-decoration: underline; }
   .swap-browse-path .sep { color: rgb(var(--c-fg) / 0.4); margin: 0 4px; }
-  cb-table.swap-browse-list { flex: 1 1 auto; }
+  /* Browse-list area: positioned wrapper so cb-empty[data-overlay] can
+     anchor over the (possibly empty) table. */
+  .swap-browse-area {
+    position: relative;
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .swap-browse-area > cb-table.swap-browse-list {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
   cb-table.swap-browse-list .px-icon {
     vertical-align: middle;
     opacity: 0.7;
   }
-  /* Visual chrome from cb-empty. */
-  cb-table.swap-browse-list:has(tbody tr) ~ cb-empty.swap-browse-empty { display: none; }
+  .swap-browse-area:has(cb-table.swap-browse-list tbody tr) cb-empty.swap-browse-empty {
+    display: none;
+  }
 
   /* keep the embedded :scope font on browse children too */
 }

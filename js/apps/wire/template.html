@@ -36,7 +36,7 @@
           </tr></thead>
           <tbody class="swap-rows"></tbody>
         </table>
-        <cb-empty class="swap-empty">No results yet. Try a search.</cb-empty>
+        <cb-empty class="swap-empty" data-overlay>No results yet. Try a search.</cb-empty>
       </div>
       <div class="swap-search-foot">
         <span class="swap-result-count">0 results</span>
@@ -121,7 +121,9 @@
 <template id="tpl-wire-browse">
   <div class="swap-browse-root">
     <div class="swap-browse-path"><span class="swap-browse-crumb-list"></span></div>
-    <cb-table class="swap-browse-list" persist="wire.browse"></cb-table>
-    <cb-empty class="swap-browse-empty">Loading&hellip;</cb-empty>
+    <div class="swap-browse-area">
+      <cb-table class="swap-browse-list" persist="wire.browse"></cb-table>
+      <cb-empty class="swap-browse-empty" data-overlay>Loading&hellip;</cb-empty>
+    </div>
   </div>
 </template>

@@ -33,6 +33,7 @@ import {
   TOPIC_SERVICES_CHANGED,
 } from '../../app-registry.js';
 import { listSchemes, appForScheme } from '../../url-schemes.js';
+import { listMounts as listVfsMounts } from '../../vfs/index.js';
 import { onAny, snapshotProperties, debug as busDebug } from '../../bus.js';
 import {
   peerStatsProp,
@@ -307,6 +308,7 @@ export function create() {
     tabButtons = {};
     for (const [id, label] of [
       ['processes', 'Processes'],
+      ['vfs',       'File System'],
       ['bus',       'Bus'],
       ['network',   'Network'],
       ['catalog',   'Catalog'],
@@ -343,6 +345,7 @@ export function create() {
     else if (id === 'bus')      tabController = mountBusTab(tabBody);
     else if (id === 'network')  tabController = mountNetworkTab(tabBody);
     else if (id === 'catalog')  tabController = mountCatalogTab(tabBody);
+    else if (id === 'vfs')      tabController = mountVfsTab(tabBody);
     else if (id === 'registry') tabController = mountRegistryTab(tabBody);
   }
 
@@ -1052,6 +1055,46 @@ export function create() {
     scroll.appendChild(table);
     parent.appendChild(scroll);
     return { unmount() {} };
+  }
+
+  // ── VFS tab ───────────────────────────────────────────────────────────
+
+  function mountVfsTab(host) {
+    const body = el('div', 'mon-apps-body');
+
+    const scroll = el('div', 'mon-scroll cb-selectable');
+    const table = el('table', 'mon-table mon-apps-table');
+    const thead = el('thead');
+    const headRow = el('tr');
+    for (const [cls, label] of [
+      ['mon-vfs-col-path',     'Path'],
+      ['mon-vfs-col-kind',     'Kind'],
+      ['mon-vfs-col-writable', 'Writable'],
+    ]) headRow.appendChild(el('th', cls, label));
+    thead.appendChild(headRow);
+    table.appendChild(thead);
+
+    const tbody = el('tbody');
+    const mounts = listVfsMounts().slice().sort((a, b) => a.path.localeCompare(b.path));
+    for (const m of mounts) {
+      const tr = el('tr');
+      tr.appendChild(el('td', 'mon-vfs-cell-path', m.path));
+      tr.appendChild(el('td', 'mon-vfs-cell-kind', m.kind));
+      tr.appendChild(el('td', 'mon-vfs-cell-writable', m.writable));
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+    scroll.appendChild(table);
+    body.appendChild(scroll);
+
+    const footer = el('cb-statusbar', 'mon-bus-footer cb-selectable');
+    const backendCount = mounts.filter((m) => m.kind === 'backend').length;
+    const listingCount = mounts.length - backendCount;
+    footer.textContent = `${mounts.length} mount${mounts.length === 1 ? '' : 's'} · ${backendCount} backend · ${listingCount} listing`;
+    body.appendChild(footer);
+
+    host.appendChild(body);
+    return { unmount() { while (host.firstChild) host.removeChild(host.firstChild); } };
   }
 
   // ── Registry tab ──────────────────────────────────────────────────────

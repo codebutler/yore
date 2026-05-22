@@ -734,4 +734,12 @@
   .mon-apps-cell-scheme {
     font-weight: 600;
   }
+
+  .mon-vfs-col-kind     { width: 100px; color: rgb(var(--c-fg) / 0.7); }
+  .mon-vfs-col-writable { width: 100px; color: rgb(var(--c-fg) / 0.7); }
+  .mon-vfs-cell-path    { font-weight: 600; }
+  .mon-vfs-cell-kind,
+  .mon-vfs-cell-writable {
+    color: rgb(var(--c-fg) / 0.75);
+  }
 }

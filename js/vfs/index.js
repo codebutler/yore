@@ -144,6 +144,22 @@ const MOUNTS = [
   { path: '/Network',            fs:   netFS },
 ];
 
+// ── Introspection ────────────────────────────────────────────────────
+// Read-only snapshot of the mount table for tooling (Internals' VFS tab).
+// 'partial' is reserved for backends that expose per-path policy via
+// isWritablePath (e.g. netFS — only one-segment-deep files inside each
+// peer's shared folder are writable).
+
+export function listMounts() {
+  return MOUNTS.map((m) => {
+    if (m.fs) {
+      const partial = typeof m.fs.isWritablePath === 'function';
+      return { path: m.path, kind: 'backend', writable: partial ? 'partial' : 'yes' };
+    }
+    return { path: m.path, kind: 'listing', writable: 'no' };
+  });
+}
+
 // ── Subscriptions ────────────────────────────────────────────────────
 // Callers subscribe to a path prefix; mutations under that prefix call
 // the listener. Used by desktop icons (/Home/Desktop), Filer windows

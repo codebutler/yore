@@ -77,18 +77,43 @@
   }
 
   /* Outlook-Express layout: folders on the left, right side is split
-     vertically — message list (cb-table) on top, preview on the bottom. */
+     vertically — message list (cb-table) on top, preview on the bottom.
+     Both splits are user-resizable via the .mail-splitter divs (drag
+     handles wired in index.js via js/splitter.js). */
   .mail-main {
     flex: 1 1 auto;
-    display: grid;
-    grid-template-columns: 160px 1fr;
+    display: flex;
+    flex-direction: row;
     min-height: 0;
     overflow: hidden;
   }
   .mail-folders {
+    flex: 0 0 160px;
     border-right: 1px solid rgb(var(--c-accent) / 0.3);
     overflow-y: auto;
     padding: 4px 0;
+    min-width: 0;
+  }
+
+  /* Splitter dividers — thin draggable bars between resizable panes.
+     They sit between siblings in a flex container; the cursor + hover
+     tint advertise the affordance. The actual drag is wired in index.js. */
+  .mail-splitter {
+    background: transparent;
+    flex: 0 0 4px;
+    z-index: 1;
+  }
+  .mail-splitter:hover,
+  .mail-splitter.is-dragging {
+    background: rgb(var(--c-accent) / 0.4);
+  }
+  .mail-splitter-v {
+    cursor: var(--cursor-col-resize);
+    /* Reserve a narrow visual gutter alongside the folder border. */
+    margin-left: -1px;
+  }
+  .mail-splitter-h {
+    cursor: var(--cursor-row-resize);
   }
   .mail-folder {
     display: flex;
@@ -120,7 +145,7 @@
     min-height: 0;
   }
   cb-table.mail-list {
-    flex: 1 1 45%;
+    flex: 0 0 240px;
     min-height: 0;
     border-bottom: 1px solid rgb(var(--c-accent) / 0.35);
   }
@@ -150,7 +175,7 @@
   cb-empty.mail-list-empty { flex: 0 0 auto; }
 
   .mail-preview {
-    flex: 1 1 55%;
+    flex: 1 1 auto;
     overflow: auto;
     padding: 10px 14px;
     min-width: 0;

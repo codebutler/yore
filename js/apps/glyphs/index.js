@@ -189,8 +189,8 @@ export function create() {
       { id: ALL_SET_ID, label: 'All' },
     ]},
     { header: 'Pixelarticons', items: [
-      { id: 'pixelarticons',         label: 'Icons v2' },
       { id: 'pixelarticons-v1',      label: 'Icons v1' },
+      { id: 'pixelarticons',         label: 'Icons v2' },
       { id: 'pixelarticons-cursors', label: 'Cursors' },
     ]},
     { header: 'HackerNoon', items: [

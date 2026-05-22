@@ -23,6 +23,7 @@ import {
 import { current as currentIdentity, loadOrCreate as loadIdentity } from './identity.js';
 import { openCompose } from './compose.js';
 import { ensureTray, updateUnread } from './tray.js';
+import { wireSplitter } from '../../splitter.js';
 
 // Preview-renderer registry. Other apps (e.g. Calendar) register a
 // renderer for a specific envelope `kind` to inject custom UI into the
@@ -126,6 +127,34 @@ export function create() {
       f.addEventListener('click', () => selectFolder(f.dataset.folder));
     }
     highlightFolder();
+
+    // Resizable panes: drag the splitter between folders and the right
+    // side; drag the splitter between the message list and the preview.
+    // Sizes persist in localStorage so they survive reloads.
+    const splitterV = mainWin.querySelector('.mail-splitter-v');
+    const splitterH = mainWin.querySelector('.mail-splitter-h');
+    const foldersEl = mainWin.querySelector('.mail-folders');
+    const listEl    = mainWin.querySelector('cb-table.mail-list');
+    if (splitterV && foldersEl) {
+      wireSplitter(splitterV, {
+        axis: 'x',
+        getSize: () => foldersEl.getBoundingClientRect().width,
+        setSize: (px) => { foldersEl.style.flex = `0 0 ${px}px`; },
+        min: 100,
+        max: 360,
+        persistKey: 'mail.folders.w',
+      });
+    }
+    if (splitterH && listEl) {
+      wireSplitter(splitterH, {
+        axis: 'y',
+        getSize: () => listEl.getBoundingClientRect().height,
+        setSize: (px) => { /** @type {HTMLElement} */ (listEl).style.flex = `0 0 ${px}px`; },
+        min: 80,
+        max: 600,
+        persistKey: 'mail.list.h',
+      });
+    }
 
     busUnsubs.push(busOn(TOPIC_RECEIVED, async ({ envelope }) => {
       if (envelope?.from) registerKnownPeer(envelope.from, envelope.fromName || '');

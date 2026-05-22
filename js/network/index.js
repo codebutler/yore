@@ -19,7 +19,7 @@ import { importCss } from '../css-import.js';
 const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
-import { add as addTray, update as updateTray } from '../taskbar/tray.js';
+import { add as addTray, update as updateTray, flashActivity as flashTrayActivity } from '../taskbar/tray.js';
 import { mountWindow } from '../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../window-actions.js';
 import { loadTemplate } from '../template-loader.js';
@@ -633,13 +633,7 @@ export function noteActivity(_direction) {
   const now = Date.now();
   if (now - lastFlashTs < FLASH_THROTTLE_MS) return;
   lastFlashTs = now;
-  const glyph = /** @type {HTMLElement | null} */ (document.querySelector(`cb-tray-icon[data-id="${TRAY_ID}"] .cb-tray-glyph`));
-  if (!glyph) return;
-  glyph.classList.remove('is-active');
-  // Force a reflow so re-adding the class restarts the animation
-  // (re-fires even when bursts arrive faster than 100ms apart).
-  void glyph.offsetWidth;
-  glyph.classList.add('is-active');
+  flashTrayActivity(TRAY_ID);
 }
 
 // ── Tray icon ───────────────────────────────────────────────────────────

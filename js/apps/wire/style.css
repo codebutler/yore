@@ -243,61 +243,28 @@
   .swap-lib-line { color: rgb(var(--c-fg)); }
   .swap-lib-kinds { color: rgb(var(--c-fg) / 0.7); font-size: 14px; }
   .swap-lib-progress { width: 140px; height: 8px; vertical-align: middle; }
-  .swap-roots {
-    width: 100%;
-    border-collapse: collapse;
-    border: 1px solid rgb(var(--c-fg) / 0.3);
-    background: var(--bg-input);
-  }
-  .swap-roots th, .swap-roots td {
-    text-align: left;
-    padding: 3px 8px;
-    border-bottom: 1px solid rgb(var(--c-fg) / 0.08);
-  }
-  .swap-roots th {
-    background: rgb(var(--c-fg) / 0.1);
-    font-weight: normal;
-  }
-  .swap-roots td.count { text-align: right; width: 80px; }
-  .swap-roots td.act { width: 80px; text-align: right; }
-  .swap-roots .remove-root {
+  /* Roots, downloads, uploads, and browse all use <cb-table>; per-app
+     overrides only need to handle the Remove/Cancel/Open action button
+     visuals (small, transparent, bordered). The table chrome itself
+     comes from css/cb-table.css. */
+  cb-table.swap-roots .remove-root,
+  cb-table.swap-downloads .cancel,
+  cb-table.swap-uploads .cancel {
     background: transparent; border: 1px solid rgb(var(--c-fg) / 0.3);
     color: rgb(var(--c-fg)); cursor: var(--cursor-pointer); font: inherit;
-    padding: 1px 6px;
+    padding: 0 6px;
+    margin-left: 4px;
   }
+  cb-table.swap-roots .remove-root { padding: 1px 6px; }
+  cb-table.swap-downloads progress,
+  cb-table.swap-uploads progress { width: 100%; height: 8px; }
 
   /* ── Transfer ───────────────────────────────────────────────── */
   .swap-xf-section { display: flex; flex-direction: column; gap: 4px; }
   .swap-xf-section h3 { margin: 0; font-size: 16px; color: rgb(var(--c-fg)); }
-  .swap-xf-table {
-    width: 100%;
-    border-collapse: collapse;
-    table-layout: fixed;
-    background: var(--bg-input);
-    border: 1px solid rgb(var(--c-fg) / 0.3);
-  }
-  .swap-xf-table th, .swap-xf-table td {
-    text-align: left;
-    padding: 2px 6px;
-    border-bottom: 1px solid rgb(var(--c-fg) / 0.08);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .swap-xf-table th { background: rgb(var(--c-fg) / 0.1); font-weight: normal; }
-  .swap-xf-table progress { width: 100%; height: 8px; }
-  .swap-xf-table .speed, .swap-xf-table .status { font-size: 14px; }
-  .swap-xf-table .cancel {
-    background: transparent; border: 1px solid rgb(var(--c-fg) / 0.3);
-    color: rgb(var(--c-fg)); cursor: var(--cursor-pointer); font: inherit;
-    padding: 0 6px;
-  }
-  .swap-xf-table tr.complete .status { color: #3a3; }
-  .swap-xf-table tr.failed   .status,
-  .swap-xf-table tr.cancelled .status { color: #a33; }
-  .swap-xf-table tr.paused    .status { color: rgb(var(--c-fg) / 0.6); }
   .swap-xf-empty:not([hidden]) { color: rgb(var(--c-fg) / 0.5); padding: 6px; }
-  .swap-xf-table:has(tbody:not(:empty)) ~ .swap-xf-empty { display: none; }
+  cb-table.swap-downloads:has(tbody tr) ~ .swap-xf-empty,
+  cb-table.swap-uploads:has(tbody tr)   ~ .swap-xf-empty { display: none; }
 
   .swap-xf-foot { display: flex; justify-content: flex-end; }
 
@@ -366,29 +333,13 @@
   .swap-browse-path .crumb { cursor: var(--cursor-pointer); color: rgb(var(--c-accent)); }
   .swap-browse-path .crumb:hover { text-decoration: underline; }
   .swap-browse-path .sep { color: rgb(var(--c-fg) / 0.4); margin: 0 4px; }
-  .swap-browse-list {
-    width: 100%;
-    border-collapse: collapse;
-    table-layout: fixed;
-    background: var(--bg-input);
-    flex: 1 1 auto;
+  cb-table.swap-browse-list { flex: 1 1 auto; }
+  cb-table.swap-browse-list .px-icon {
+    vertical-align: middle;
+    opacity: 0.7;
   }
-  .swap-browse-list th, .swap-browse-list td {
-    text-align: left;
-    padding: 2px 6px;
-    border-bottom: 1px solid rgb(var(--c-fg) / 0.08);
-  }
-  .swap-browse-list th {
-    background: rgb(var(--c-fg) / 0.1);
-    font-weight: normal;
-    color: rgb(var(--c-fg));
-  }
-  .swap-browse-list tbody tr { cursor: var(--cursor-pointer); }
-  .swap-browse-list tbody tr:hover { background: rgb(var(--c-accent) / 0.1); }
-  .swap-browse-list tbody td.name { color: rgb(var(--c-fg)); }
-  .swap-browse-list tbody td.name .px-icon { vertical-align: middle; margin-right: 4px; opacity: 0.7; }
   .swap-browse-empty { padding: 12px; color: rgb(var(--c-fg) / 0.5); }
-  .swap-browse-list:has(tbody:not(:empty)) ~ .swap-browse-empty { display: none; }
+  cb-table.swap-browse-list:has(tbody tr) ~ .swap-browse-empty { display: none; }
 
   /* keep the embedded :scope font on browse children too */
 }

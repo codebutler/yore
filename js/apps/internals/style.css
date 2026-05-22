@@ -83,7 +83,11 @@
     height: 100%;
     min-height: 0;
   }
-  .mon-proc-body > cb-table {
+  /* cb-table doesn't fill by default. For tabs that are nothing-but-a-
+     table, expand it to fill the available height inside the flex column. */
+  .mon-proc-body > cb-table,
+  .mon-apps-body > cb-table,
+  .mon-bus-subbody > cb-table {
     flex: 1 1 auto;
     min-height: 0;
   }

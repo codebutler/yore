@@ -81,10 +81,7 @@
         </div>
         <button class="swap-lib-rescan">Rescan</button>
       </div>
-      <table class="swap-roots">
-        <thead><tr><th>Folder</th><th>Files</th><th></th></tr></thead>
-        <tbody class="swap-roots-rows"></tbody>
-      </table>
+      <cb-table class="swap-roots" persist="wire.roots"></cb-table>
       <button class="swap-add-root">Add Folder&hellip;</button>
     </section>
 
@@ -92,22 +89,12 @@
     <section class="swap-pane" data-pane="transfer" hidden>
       <div class="swap-xf-section">
         <h3>Downloads</h3>
-        <table class="swap-xf-table">
-          <thead><tr>
-            <th>File</th><th>From</th><th>Progress</th><th>Speed</th><th>Status</th><th></th>
-          </tr></thead>
-          <tbody class="swap-downloads"></tbody>
-        </table>
+        <cb-table class="swap-downloads" persist="wire.downloads"></cb-table>
         <div class="swap-xf-empty" data-for="downloads">No downloads.</div>
       </div>
       <div class="swap-xf-section">
         <h3>Uploads</h3>
-        <table class="swap-xf-table">
-          <thead><tr>
-            <th>File</th><th>To</th><th>Progress</th><th>Speed</th><th>Status</th><th></th>
-          </tr></thead>
-          <tbody class="swap-uploads"></tbody>
-        </table>
+        <cb-table class="swap-uploads" persist="wire.uploads"></cb-table>
         <div class="swap-xf-empty" data-for="uploads">No uploads.</div>
       </div>
       <div class="swap-xf-foot">
@@ -134,10 +121,7 @@
 <template id="tpl-wire-browse">
   <div class="swap-browse-root">
     <div class="swap-browse-path"><span class="swap-browse-crumb-list"></span></div>
-    <table class="swap-browse-list">
-      <thead><tr><th>Name</th><th>Size</th><th>Type</th></tr></thead>
-      <tbody class="swap-browse-rows"></tbody>
-    </table>
+    <cb-table class="swap-browse-list" persist="wire.browse"></cb-table>
     <div class="swap-browse-empty">Loading&hellip;</div>
   </div>
 </template>

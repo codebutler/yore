@@ -48,9 +48,53 @@ export async function openFor(pubkey) {
 async function navigate(win, state, path) {
   state.path = path;
   renderPath(win, state);
-  const tbody = win.querySelector('.swap-browse-rows');
+  const table = /** @type {any} */ (win.querySelector('.swap-browse-list'));
   const empty = win.querySelector('.swap-browse-empty');
-  tbody.innerHTML = '';
+  if (!table.columns?.length) {
+    table.columns = [
+      { id: 'name', header: 'Name', accessor: (r) => r.name, sortable: true, width: 260,
+        cell: (r) => {
+          const wrap = document.createElement('span');
+          if (r.kind === 'folder') {
+            const ico = document.createElement('span');
+            ico.className = 'px-icon px-folder';
+            ico.style.marginRight = '6px';
+            wrap.appendChild(ico);
+          }
+          wrap.appendChild(document.createTextNode(r.name));
+          return wrap;
+        },
+      },
+      { id: 'size', header: 'Size', sortable: true, width: 90, align: 'right',
+        accessor: (r) => r.kind === 'folder' ? -1 : (r.size || 0),
+        cell: (r) => r.kind === 'folder' ? '' : fmtBytes(r.size || 0),
+      },
+      { id: 'type', header: 'Type', sortable: true, width: 90,
+        accessor: (r) => r.kind === 'folder' ? 'Folder' : (r.ext || 'file'),
+      },
+    ];
+    table.addEventListener('row-click', (e) => {
+      const r = e.detail.row;
+      if (r.kind === 'folder') {
+        const next = state.path === '/' ? r.name
+          : (state.path.endsWith('/') ? state.path + r.name : state.path + '/' + r.name);
+        navigate(win, state, next);
+      } else {
+        const peer = peerState.entryForPubkey(state.pubkey);
+        const fullPath = state.path === '/' ? r.name
+          : (state.path + '/' + r.name).replace(/\/+/g, '/');
+        transfer.download({
+          peerPubkey: state.pubkey,
+          peerScreenName: peer?.screenName || 'anon',
+          path: fullPath,
+          name: r.name,
+          size: r.size || 0,
+          hash: r.hash || null,
+        });
+      }
+    });
+  }
+  table.data = [];
   empty.textContent = 'Loading…';
 
   const peerId = peerState.peerIdFor(state.pubkey);
@@ -61,44 +105,9 @@ async function navigate(win, state, path) {
     empty.textContent = 'Error: ' + (resp.error || 'unknown');
     return;
   }
-  empty.textContent = 'Empty folder.';
   const entries = resp.entries || [];
-  for (const e of entries) {
-    const tr = document.createElement('tr');
-    if (e.kind === 'folder') tr.classList.add('folder');
-    const tdName = document.createElement('td'); tdName.className = 'name';
-    if (e.kind === 'folder') {
-      const ico = document.createElement('span');
-      ico.className = 'px-icon px-folder';
-      tdName.appendChild(ico);
-    }
-    tdName.appendChild(document.createTextNode(e.name));
-    const tdSize = document.createElement('td');
-    tdSize.textContent = e.kind === 'folder' ? '' : fmtBytes(e.size || 0);
-    const tdType = document.createElement('td');
-    tdType.textContent = e.kind === 'folder' ? 'Folder' : (e.ext || 'file');
-    tr.appendChild(tdName); tr.appendChild(tdSize); tr.appendChild(tdType);
-    tr.addEventListener('click', () => {
-      if (e.kind === 'folder') {
-        // Path resolution: root entries (path === '/') return their
-        // absolute root paths in `name`; deeper entries return basenames.
-        const next = path === '/' ? e.name : (path.endsWith('/') ? path + e.name : path + '/' + e.name);
-        navigate(win, state, next);
-      } else {
-        const peer = peerState.entryForPubkey(state.pubkey);
-        const fullPath = path === '/' ? e.name : (path + '/' + e.name).replace(/\/+/g, '/');
-        transfer.download({
-          peerPubkey: state.pubkey,
-          peerScreenName: peer?.screenName || 'anon',
-          path: fullPath,
-          name: e.name,
-          size: e.size || 0,
-          hash: e.hash || null,
-        });
-      }
-    });
-    tbody.appendChild(tr);
-  }
+  empty.textContent = entries.length === 0 ? 'Empty folder.' : '';
+  table.data = entries;
 }
 
 function renderPath(win, state) {

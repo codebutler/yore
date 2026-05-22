@@ -474,33 +474,37 @@ export function create() {
       ts ? new Date(ts).toLocaleTimeString() : 'never';
     root.querySelector('.swap-lib-scanning').hidden = !library.isScanning();
 
-    const tbody = root.querySelector('.swap-roots-rows');
+    const table = /** @type {any} */ (root.querySelector('.swap-roots'));
     const roots = settings.getShareRoots();
     const counts = library.rootCounts();
-    while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
-    for (const r of roots) {
-      const tr = document.createElement('tr');
-      const tdPath = document.createElement('td'); tdPath.textContent = r;
-      const tdCount = document.createElement('td'); tdCount.className = 'count';
-      tdCount.textContent = String(counts.get(r) || 0);
-      const tdAct = document.createElement('td'); tdAct.className = 'act';
-      const rm = document.createElement('button'); rm.className = 'remove-root'; rm.textContent = 'Remove';
-      rm.addEventListener('click', async () => {
-        if (settings.getShareRoots().length <= 1) {
-          await alertDialog('You must share at least one folder.', { title: 'Wire' });
-          return;
-        }
-        const ok = await confirmDialog(`Remove ${r} from your shared folders?`, { title: 'Stop sharing?' });
-        if (!ok) return;
-        settings.setShareRoots(settings.getShareRoots().filter((x) => x !== r));
-        library.dropRoot(r);
-        library.installWatchers();
-        renderLibrary(root);
-      });
-      tdAct.appendChild(rm);
-      tr.appendChild(tdPath); tr.appendChild(tdCount); tr.appendChild(tdAct);
-      tbody.appendChild(tr);
+    if (!table.columns?.length) {
+      table.columns = [
+        { id: 'path',  header: 'Folder', accessor: (r) => r.path,  sortable: true, width: 300 },
+        { id: 'count', header: 'Files',  accessor: (r) => r.count, sortable: true, width: 80, align: 'right',
+          cell: (r) => String(r.count) },
+        { id: 'act',   header: '', sortable: false, resizable: false, width: 90, align: 'right',
+          cell: (r) => {
+            const btn = document.createElement('button');
+            btn.className = 'remove-root';
+            btn.textContent = 'Remove';
+            btn.addEventListener('click', async () => {
+              if (settings.getShareRoots().length <= 1) {
+                await alertDialog('You must share at least one folder.', { title: 'Wire' });
+                return;
+              }
+              const ok = await confirmDialog(`Remove ${r.path} from your shared folders?`, { title: 'Stop sharing?' });
+              if (!ok) return;
+              settings.setShareRoots(settings.getShareRoots().filter((x) => x !== r.path));
+              library.dropRoot(r.path);
+              library.installWatchers();
+              renderLibrary(root);
+            });
+            return btn;
+          },
+        },
+      ];
     }
+    table.data = roots.map((p) => ({ path: p, count: counts.get(p) || 0 }));
   }
 
   // ── Transfer tab ───────────────────────────────────────────────────
@@ -511,41 +515,30 @@ export function create() {
     transfer.subscribe((snap) => renderTransfers(root, snap));
   }
 
+  function transferColumns(peerHeader, direction) {
+    return [
+      { id: 'name',   header: 'File',     accessor: (r) => r.name, sortable: true, width: 200 },
+      { id: 'peer',   header: peerHeader, accessor: (r) => r.peerScreenName || 'anon', sortable: true, width: 110 },
+      { id: 'prog',   header: 'Progress', sortable: false, width: 100,
+        accessor: (r) => r.bytesTotal ? r.bytesSent / r.bytesTotal : 0,
+        cell: (r) => progressCell(r.bytesTotal ? Math.min(1, r.bytesSent / r.bytesTotal) : 0),
+      },
+      { id: 'speed',  header: 'Speed',    accessor: (r) => fmtSpeed(r), sortable: true, width: 80, align: 'right' },
+      { id: 'status', header: 'Status',   accessor: (r) => statusText(r), sortable: true, width: 90 },
+      { id: 'act',    header: '', sortable: false, resizable: false, width: 90, align: 'right',
+        cell: (r) => transferActionsCell(r, direction),
+      },
+    ];
+  }
+
   function renderTransfers(root, snap) {
     if (!snap) return;
-    const dlBody = root.querySelector('.swap-downloads');
-    const upBody = root.querySelector('.swap-uploads');
-    while (dlBody.firstChild) dlBody.removeChild(dlBody.firstChild);
-    while (upBody.firstChild) upBody.removeChild(upBody.firstChild);
-
-    for (const dl of snap.downloads) {
-      const tr = document.createElement('tr');
-      tr.className = dl.status;
-      const pct = dl.bytesTotal ? Math.min(1, dl.bytesSent / dl.bytesTotal) : 0;
-      appendCells(tr, [
-        dl.name,
-        dl.peerScreenName || 'anon',
-        progressCell(pct),
-        fmtSpeed(dl),
-        statusText(dl),
-        transferActionsCell(dl, 'download'),
-      ]);
-      dlBody.appendChild(tr);
-    }
-    for (const up of snap.uploads) {
-      const tr = document.createElement('tr');
-      tr.className = up.status;
-      const pct = up.bytesTotal ? Math.min(1, up.bytesSent / up.bytesTotal) : 0;
-      appendCells(tr, [
-        up.name,
-        up.peerScreenName || 'anon',
-        progressCell(pct),
-        fmtSpeed(up),
-        statusText(up),
-        transferActionsCell(up, 'upload'),
-      ]);
-      upBody.appendChild(tr);
-    }
+    const dl = /** @type {any} */ (root.querySelector('.swap-downloads'));
+    const up = /** @type {any} */ (root.querySelector('.swap-uploads'));
+    if (!dl.columns?.length) dl.columns = transferColumns('From', 'download');
+    if (!up.columns?.length) up.columns = transferColumns('To',   'upload');
+    dl.data = snap.downloads;
+    up.data = snap.uploads;
   }
 
   function transferActionsCell(rec, direction) {
@@ -791,14 +784,6 @@ function statusText(rec) {
     case 'cancelled':    return 'Cancelled';
     case 'failed':       return 'Failed' + (rec.errorCode ? ` (${rec.errorCode})` : '');
     default:             return rec.status || '';
-  }
-}
-function appendCells(tr, cells) {
-  for (const c of cells) {
-    const td = document.createElement('td');
-    if (c instanceof Node) td.appendChild(c);
-    else td.textContent = c == null ? '' : String(c);
-    tr.appendChild(td);
   }
 }
 function progressCell(pct) {

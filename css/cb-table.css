@@ -7,9 +7,11 @@ cb-table {
   min-height: 0;
   overflow: auto;
   position: relative;
-  /* Default to filling a flex column container — most tables want to
-     take all available vertical space. Inert in non-flex parents. */
-  flex: 1 1 auto;
+  /* No `flex: 1` default — the table sizes to its content. Apps that
+     want it to fill a flex column container add it explicitly (see
+     internals/style.css). The fill-default was wrong because some
+     panes legitimately want sibling buttons/footers visible below a
+     short table (Wire roots/downloads, Library page footer, etc.). */
 }
 
 cb-table .cb-table-el {

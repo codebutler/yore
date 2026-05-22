@@ -47,6 +47,8 @@ When a custom helper exists, use it. Browser-native chrome breaks the desktop il
 - Desktop: `cb-desktop`/`cb-desktop-icon` (`js/components/cb-desktop.js`).
 - Start menu: `cb-start-menu` (`js/components/cb-start-menu.js`; populated by `js/taskbar/start-menu.js`).
 - Seek bar: `createSeekBar(...)` from `js/components/seek-bar.js`.
+- Tabs: `<cb-tabs>` + `<cb-tab>` (`js/components/cb-tabs.js`). Light-DOM strip with built-in no-wrap + overflow-scroll. Apps put `<cb-tab value="..." [active]>Label</cb-tab>` children inside; click dispatches `tab-change` from `<cb-tabs>` with `detail: { value, tab }`. Programmatic `tabsEl.value = 'foo'` updates active silently. Add `variant="subtle"` for nested sub-tab strips. Override the default look per-app via `cb-tabs.your-class cb-tab { ... }` inside the app's `@scope` block (see Glyphs pills + Calendar icon-segmented for examples).
+- Data table: `<cb-table>` (`js/components/cb-table.js`, backed by `@tanstack/table-core` under `vendor/tanstack-table/`). Sort, column resize, column drag-reorder, sticky thead, optional `persist="<key>"` for localStorage state. Declarative API: `t.columns = [{ id, header, accessor, cell?, sortable?, resizable?, width?, minWidth?, align? }, ...]; t.data = [...];`. Row click dispatches `row-click` with `{ row, index }`. For non-tabular row layouts (mail-style stacked cards, hotlist UL, connection cards) cb-table is the wrong primitive — leave those as bespoke markup.
 
 ### Known gaps — no custom helper yet
 When you hit one, build the helper rather than papering over with native:

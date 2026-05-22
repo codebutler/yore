@@ -104,6 +104,7 @@ import { manifest as snowManifest       } from './apps/snow/manifest.js';
 import { manifest as sonarManifest      } from './apps/sonar/manifest.js';
 import { manifest as mandelbrotManifest } from './apps/mandelbrot/manifest.js';
 import { manifest as turingManifest     } from './apps/turing/manifest.js';
+import { manifest as crosshairManifest  } from './apps/crosshair/manifest.js';
 
 // ── Savers (screensaver pool) ────────────────────────────────────────
 import { manifest as bouncingLogoManifest   } from './apps/bouncing-logo/manifest.js';
@@ -171,6 +172,7 @@ export const APPS = {
   sonar:                 sonarManifest,
   mandelbrot:            mandelbrotManifest,
   turing:                turingManifest,
+  crosshair:             crosshairManifest,
 
   // Savers
   'bouncing-logo':       bouncingLogoManifest,

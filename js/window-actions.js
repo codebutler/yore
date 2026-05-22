@@ -26,7 +26,6 @@ import {
   removeFromActiveStack,
   workingArea,
 } from './window-manager/index.js';
-import { clearHoverIf } from './canvas-grid.js';
 import { saveClusterOpenState } from './components/cb-window.js';
 import { confirmDialog } from './dialog.js';
 import { isMobile } from './mobile.js';
@@ -81,7 +80,6 @@ function animateToTarget(win, targetRect, opts = {}) {
   const scale = targetRect.width / winRect.width;
 
   win.dataset.animating = '1';
-  clearHoverIf(win);
 
   const fadeEls = getFadeEls(win);
   fadeEls.forEach((el) => {

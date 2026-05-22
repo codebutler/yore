@@ -131,38 +131,23 @@ function buildServiceRow(svc) {
   return tr;
 }
 
-function buildLogRow(evt) {
+function buildLogRow(evt, onSelect) {
   const row = el('div', 'mon-bus-row mon-bus-row-' + evt.kind);
+  row.dataset.evtId = String(evt.id);
   row.appendChild(el('span', 'mon-bus-ts', formatTs(evt.ts)));
   row.appendChild(el('span', 'mon-bus-kind', evt.kind === 'property' ? 'prop' : 'sig '));
   row.appendChild(el('span', 'mon-bus-topic', evt.topic));
   row.appendChild(el('span', 'mon-bus-preview', previewPayload(evt.payload)));
-  row.addEventListener('click', () => {
-    const wasOpen = row.classList.toggle('is-open');
-    let detail = row.querySelector('.mon-bus-detail');
-    if (wasOpen && !detail) {
-      detail = el('pre', 'mon-bus-detail', formatPayload(evt.payload));
-      row.appendChild(detail);
-    }
-  });
+  row.addEventListener('click', () => onSelect?.(evt));
   return row;
 }
 
-function buildPropRow(topic, value) {
+function buildPropRow(topic, value, onSelect) {
   const row = el('div', 'mon-bus-prop-row');
   row.dataset.topic = topic;
   row.appendChild(el('div', 'mon-bus-prop-topic', topic));
   row.appendChild(el('div', 'mon-bus-prop-value', previewPayload(value)));
-  row.addEventListener('click', () => {
-    const wasOpen = row.classList.toggle('is-open');
-    let detail = row.querySelector('.mon-bus-prop-detail');
-    if (wasOpen && !detail) {
-      detail = el('pre', 'mon-bus-prop-detail', formatPayload(value));
-      row.appendChild(detail);
-    } else if (!wasOpen && detail) {
-      detail.remove();
-    }
-  });
+  row.addEventListener('click', () => onSelect?.(topic));
   return row;
 }
 
@@ -259,7 +244,7 @@ export function create() {
   let win = null;
   let activeTab = 'processes';
   let tabBody = null;
-  let tabButtons = null;
+  let tabsEl = null;          // <cb-tabs>
   let tabController = null;   // { unmount() } for the live tab
 
   function isVisible() {
@@ -303,26 +288,23 @@ export function create() {
     root.className = 'mon-body';
 
     // Tab bar.
-    const tabs = document.createElement('div');
-    tabs.className = 'mon-tabs';
-    tabButtons = {};
+    const tabs = document.createElement('cb-tabs');
     for (const [id, label] of [
-      ['processes', 'Processes'],
-      ['vfs',       'File System'],
-      ['bus',       'Bus'],
-      ['network',   'Network'],
-      ['catalog',   'Catalog'],
-      ['registry',  'Registry'],
+      ['processes',   'Processes'],
+      ['performance', 'Performance'],
+      ['vfs',         'File System'],
+      ['bus',         'Bus'],
+      ['network',     'Network'],
+      ['catalog',     'Catalog'],
+      ['registry',    'Registry'],
     ]) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'mon-tab';
-      b.dataset.tab = id;
-      b.textContent = label;
-      b.addEventListener('click', () => switchTab(id));
-      tabs.appendChild(b);
-      tabButtons[id] = b;
+      const t = document.createElement('cb-tab');
+      t.setAttribute('value', id);
+      t.textContent = label;
+      tabs.appendChild(t);
     }
+    tabs.addEventListener('tab-change', (e) => switchTab(/** @type {any} */ (e).detail.value));
+    tabsEl = tabs;
     root.appendChild(tabs);
 
     // Tab body — the active controller owns this element's children.
@@ -335,13 +317,12 @@ export function create() {
 
   function switchTab(id) {
     activeTab = id;
-    if (!tabBody || !tabButtons) return;
-    for (const [tid, btn] of Object.entries(tabButtons)) {
-      btn.classList.toggle('is-active', tid === id);
-    }
+    if (!tabBody) return;
+    if (tabsEl) /** @type {any} */ (tabsEl).value = id;
     if (tabController) { tabController.unmount(); tabController = null; }
     while (tabBody.firstChild) tabBody.removeChild(tabBody.firstChild);
     if (id === 'processes') tabController = mountProcessesTab(tabBody);
+    else if (id === 'performance') tabController = mountPerformanceTab(tabBody);
     else if (id === 'bus')      tabController = mountBusTab(tabBody);
     else if (id === 'network')  tabController = mountNetworkTab(tabBody);
     else if (id === 'catalog')  tabController = mountCatalogTab(tabBody);
@@ -404,21 +385,252 @@ export function create() {
     };
   }
 
+  // ── Performance tab ───────────────────────────────────────────────────
+  //
+  // Two panels, each laid out Win-Task-Manager style: a narrow vertical
+  // meter showing the live value, a wider history sparkline scrolling
+  // across the last 60s, and a numeric strip below.
+  //   CPU    — frame-time (proxy; browser has no real CPU number).
+  //            rAF intervals + Long Tasks API.
+  //   Memory — JS heap fill (Chromium performance.memory; others fall
+  //            back to navigator.deviceMemory static label).
+  //
+  // Storage (navigator.storage.estimate) lives on the File System tab;
+  // network connection info (navigator.connection) lives on the Network
+  // → Status sub-tab.
+
+  function mountPerformanceTab(host) {
+    const body = el('div', 'mon-perf-body');
+    const scroll = el('div', 'mon-perf-scroll cb-selectable');
+    body.appendChild(scroll);
+
+    function makePanel(title) {
+      const panel = el('div', 'mon-perf-panel');
+      panel.appendChild(el('div', 'mon-perf-title', title));
+      const row = el('div', 'mon-perf-row');
+      const vmeter = document.createElement('canvas');
+      vmeter.className = 'mon-perf-vmeter';
+      const spark = document.createElement('canvas');
+      spark.className = 'mon-perf-spark';
+      row.appendChild(vmeter);
+      row.appendChild(spark);
+      panel.appendChild(row);
+      const stats = el('div', 'mon-perf-stats', '—');
+      panel.appendChild(stats);
+      scroll.appendChild(panel);
+      return { vmeter, spark, stats };
+    }
+
+    const cpu = makePanel('CPU (frame time)');
+    const mem = makePanel('Memory');
+
+    const footer = el('cb-statusbar', 'mon-bus-footer cb-selectable');
+    body.appendChild(footer);
+
+    host.appendChild(body);
+
+    // ── Sampling state ────────────────────────────────────────────────
+    // Each history slot is the worst-case sample observed during a 500ms
+    // window — gives 60s of history and a steady 2 Hz scroll cadence.
+    // Max-per-bucket (rather than average) keeps brief spikes visible.
+    const BUCKET_MS  = 500;
+    const FRAME_BUF  = 120;
+    const frames    = new Float32Array(FRAME_BUF);    // ms per frame (bucket max)
+    const memHist   = new Float32Array(FRAME_BUF);    // heap fraction 0..1
+    let frameIdx   = 0;
+    let frameCount = 0;
+    let lastT = performance.now();
+    let bucketStart = lastT;
+    let bucketMax = 0;
+    let lastFrame = 0;
+    // Snapshots of the most-recently-committed bucket. The live vmeter
+    // reads from these so it advances in lockstep with the history bars
+    // instead of jittering at rAF cadence.
+    let shownFrameTime = 0;
+    let shownHeapPct = 0;
+    let longTaskCount = 0;
+    let nextRaf = null;
+
+    function commitBucket() {
+      const heap = currentHeapPct();
+      frames[frameIdx] = bucketMax;
+      memHist[frameIdx] = heap;
+      shownFrameTime = bucketMax;
+      shownHeapPct   = heap;
+      frameIdx = (frameIdx + 1) % FRAME_BUF;
+      frameCount++;
+      bucketMax = 0;
+      drawAll();
+    }
+
+    // Heap fill against the *committed* heap (totalJSHeapSize), not the
+    // 4 GB V8 ceiling — committed grows/shrinks with real workload, so
+    // the bar actually moves. The hard cap is reported in the stats
+    // line for reference.
+    function currentHeapPct() {
+      const m = /** @type {any} */ (performance).memory;
+      if (m && m.totalJSHeapSize) return m.usedJSHeapSize / m.totalJSHeapSize;
+      return 0;
+    }
+
+    function tick(t) {
+      const dt = t - lastT;
+      lastT = t;
+      lastFrame = dt;
+      if (dt > bucketMax) bucketMax = dt;
+      while (t - bucketStart >= BUCKET_MS) {
+        commitBucket();
+        bucketStart += BUCKET_MS;
+      }
+      nextRaf = proc.rAF(tick);
+    }
+
+    // Long Tasks API — main-thread tasks >50ms.
+    let longTaskObs = null;
+    if (typeof PerformanceObserver === 'function') {
+      try {
+        longTaskObs = new PerformanceObserver((list) => {
+          longTaskCount += list.getEntries().length;
+        });
+        longTaskObs.observe({ entryTypes: ['longtask'] });
+        proc.observe(longTaskObs);
+      } catch { longTaskObs = null; }
+    }
+
+    // ── Canvas helpers ────────────────────────────────────────────────
+    function sizeCanvas(canvas, cssH) {
+      const w = canvas.clientWidth || canvas.width;
+      const dpr = window.devicePixelRatio || 1;
+      const targetW = Math.max(1, Math.round(w * dpr));
+      const targetH = Math.round(cssH * dpr);
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
+    }
+
+    // Vertical bar meter with horizontal grid lines, fills bottom-up.
+    function drawVMeter(canvas, pct, color) {
+      sizeCanvas(canvas, 96);
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+      const bh = Math.max(0, Math.min(1, pct)) * h;
+      ctx.fillStyle = color;
+      ctx.fillRect(2, h - bh, w - 4, bh);
+      // Tick lines at 25/50/75% — Task Manager style.
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+      ctx.lineWidth = 1;
+      for (const r of [0.25, 0.5, 0.75]) {
+        const y = h - r * h;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+      }
+    }
+
+    function drawSpark(canvas, buf, valueToPct, colorFor) {
+      sizeCanvas(canvas, 96);
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+      const n = Math.min(FRAME_BUF, frameCount);
+      if (n === 0) return;
+      const barW = w / FRAME_BUF;
+      for (let i = 0; i < n; i++) {
+        const idx = (frameIdx - n + i + FRAME_BUF) % FRAME_BUF;
+        const v = buf[idx];
+        const r = valueToPct(v);
+        const bh = Math.max(0, Math.min(1, r)) * h;
+        ctx.fillStyle = colorFor(v);
+        ctx.fillRect(i * barW, h - bh, Math.max(1, barW - 0.5), bh);
+      }
+    }
+
+    // ── CPU drawing ───────────────────────────────────────────────────
+    const CPU_MAX_MS = 50;
+    function cpuColor(ft) {
+      return ft < 20 ? 'rgba(80, 200, 120, 0.75)'
+           : ft < 33 ? 'rgba(220, 180, 80, 0.85)'
+           :           'rgba(220, 80, 80, 0.9)';
+    }
+    function memColor(pct) {
+      return pct < 0.5 ? 'rgba(80, 160, 220, 0.75)'
+           : pct < 0.8 ? 'rgba(220, 180, 80, 0.85)'
+           :             'rgba(220, 80, 80, 0.9)';
+    }
+
+    function drawAll() {
+      drawVMeter(cpu.vmeter, Math.min(1, shownFrameTime / CPU_MAX_MS), cpuColor(shownFrameTime));
+      drawSpark(cpu.spark, frames, (v) => v / CPU_MAX_MS, cpuColor);
+      drawVMeter(mem.vmeter, shownHeapPct, memColor(shownHeapPct));
+      drawSpark(mem.spark, memHist, (v) => v, memColor);
+    }
+
+    // ── Periodic refresh of the numeric strips ────────────────────────
+    function refreshNumbers() {
+      const cores = navigator.hardwareConcurrency || '?';
+      let peak = 0;
+      for (let i = 0; i < frameCount && i < FRAME_BUF; i++) {
+        if (frames[i] > peak) peak = frames[i];
+      }
+      const fps = lastFrame > 0 ? (1000 / lastFrame) : 0;
+      cpu.stats.textContent =
+        `frame ${lastFrame.toFixed(1)}ms (${fps.toFixed(0)} fps) · ` +
+        `60s peak ${peak.toFixed(1)}ms · ${cores} cores · ` +
+        `${longTaskCount} long task${longTaskCount === 1 ? '' : 's'}`;
+
+      const m = /** @type {any} */ (performance).memory;
+      if (m && m.totalJSHeapSize) {
+        const used    = m.usedJSHeapSize;
+        const total   = m.totalJSHeapSize;
+        const limit   = m.jsHeapSizeLimit;
+        const pct     = total ? used / total : 0;
+        mem.stats.textContent =
+          `${formatBytes(used)} used / ${formatBytes(total)} committed ` +
+          `(${(pct * 100).toFixed(1)}%) · ${formatBytes(limit)} cap`;
+      } else {
+        const dm = /** @type {any} */ (navigator).deviceMemory;
+        mem.stats.textContent = dm
+          ? `~${dm} GB device memory · JS heap stats unavailable in this browser`
+          : 'memory stats unavailable in this browser';
+      }
+    }
+
+    footer.textContent = 'Live samples · "frame time" measures main-thread responsiveness, not OS CPU';
+
+    nextRaf = proc.rAF(tick);
+    drawAll();
+    refreshNumbers();
+    const numTick = proc.setInterval(refreshNumbers, 500);
+
+    return {
+      unmount() {
+        if (nextRaf != null) proc.cancelRAF(nextRaf);
+        proc.clearInterval(numTick);
+        if (longTaskObs) { try { longTaskObs.disconnect(); } catch {} }
+        while (host.firstChild) host.removeChild(host.firstChild);
+      },
+    };
+  }
+
   // ── Bus tab ───────────────────────────────────────────────────────────
 
   function mountBusTab(host) {
     const body = el('div', 'mon-bus-body');
 
-    const subTabs = el('div', 'mon-bus-subtabs');
-    const subButtons = {};
+    const subTabs = document.createElement('cb-tabs');
+    subTabs.setAttribute('variant', 'subtle');
     for (const [id, label] of [['events', 'Events'], ['properties', 'Properties']]) {
-      const b = el('button', 'mon-bus-subtab', label);
-      b.type = 'button';
-      b.dataset.sub = id;
-      b.addEventListener('click', () => switchSub(id));
-      subTabs.appendChild(b);
-      subButtons[id] = b;
+      const t = document.createElement('cb-tab');
+      t.setAttribute('value', id);
+      t.textContent = label;
+      subTabs.appendChild(t);
     }
+    subTabs.addEventListener('tab-change', (e) => switchSub(/** @type {any} */ (e).detail.value));
     body.appendChild(subTabs);
 
     const subBody = el('div', 'mon-bus-subbody');
@@ -434,6 +646,7 @@ export function create() {
     let filterText = '';
     let activeSub = 'events';
     let subEl = null;
+    let evtSeq = 0;
 
     function rowMatchesFilter(evt) {
       return !filterText || evt.topic.toLowerCase().includes(filterText);
@@ -450,9 +663,7 @@ export function create() {
 
     function switchSub(id) {
       activeSub = id;
-      for (const [sid, btn] of Object.entries(subButtons)) {
-        btn.classList.toggle('is-active', sid === id);
-      }
+      /** @type {any} */ (subTabs).value = id;
       if (subEl?.unmount) subEl.unmount();
       while (subBody.firstChild) subBody.removeChild(subBody.firstChild);
       if (id === 'events') subEl = mountEventsSub(subBody);
@@ -478,7 +689,9 @@ export function create() {
 
       const clearBtn = iconBtn('px-trash', 'Clear', () => {
         log.length = 0;
+        selectedId = null;
         rebuild();
+        renderDetail();
         renderFooter();
       });
       toolbar.appendChild(clearBtn);
@@ -498,23 +711,58 @@ export function create() {
 
       sub.appendChild(toolbar);
 
+      // Two-pane split (log + detail sidebar). Same pattern as the
+      // Network → Messages tab — selecting a row highlights it and
+      // surfaces the full payload on the right.
+      const split = el('div', 'mon-bus-events-split');
       const logList = el('div', 'mon-bus-log cb-selectable');
-      sub.appendChild(logList);
+      const detailPanel = el('pre', 'mon-bus-detail-panel cb-selectable');
+      split.appendChild(logList);
+      split.appendChild(detailPanel);
+      sub.appendChild(split);
       parent.appendChild(sub);
+
+      let selectedId = null;
+
+      function selectEvent(evt) {
+        selectedId = evt?.id ?? null;
+        for (const r of logList.children) {
+          r.classList.toggle('is-selected', Number(r.dataset.evtId) === selectedId);
+        }
+        renderDetail();
+      }
+
+      function renderDetail() {
+        const evt = selectedId == null ? null : log.find((e) => e.id === selectedId);
+        if (!evt) {
+          detailPanel.textContent = '(select an event)';
+          detailPanel.classList.add('is-empty');
+          return;
+        }
+        detailPanel.classList.remove('is-empty');
+        detailPanel.textContent = formatPayload(evt.payload);
+      }
+
+      function makeRow(evt) {
+        const row = buildLogRow(evt, selectEvent);
+        if (evt.id === selectedId) row.classList.add('is-selected');
+        return row;
+      }
 
       function rebuild() {
         const atBottom = logList.scrollHeight - logList.scrollTop - logList.clientHeight < 24;
         while (logList.firstChild) logList.removeChild(logList.firstChild);
         for (const evt of log) {
-          if (rowMatchesFilter(evt)) logList.appendChild(buildLogRow(evt));
+          if (rowMatchesFilter(evt)) logList.appendChild(makeRow(evt));
         }
         if (atBottom) logList.scrollTop = logList.scrollHeight;
+        renderDetail();
       }
 
       function append(evt) {
         if (!rowMatchesFilter(evt)) return;
         const atBottom = logList.scrollHeight - logList.scrollTop - logList.clientHeight < 24;
-        logList.appendChild(buildLogRow(evt));
+        logList.appendChild(makeRow(evt));
         while (logList.childElementCount > LOG_CAP) {
           logList.removeChild(logList.firstChild);
         }
@@ -527,9 +775,39 @@ export function create() {
 
     function mountPropertiesSub(parent) {
       const sub = el('div', 'mon-props-sub');
+      const split = el('div', 'mon-bus-props-split');
       const propsList = el('div', 'mon-bus-props');
-      sub.appendChild(propsList);
+      const detailPanel = el('pre', 'mon-bus-detail-panel cb-selectable');
+      split.appendChild(propsList);
+      split.appendChild(detailPanel);
+      sub.appendChild(split);
       parent.appendChild(sub);
+
+      let selectedTopic = null;
+
+      function selectTopic(topic) {
+        selectedTopic = topic;
+        for (const r of propsList.children) {
+          r.classList.toggle('is-selected', r.dataset.topic === selectedTopic);
+        }
+        renderDetail();
+      }
+
+      function renderDetail() {
+        if (!selectedTopic) {
+          detailPanel.textContent = '(select a property)';
+          detailPanel.classList.add('is-empty');
+          return;
+        }
+        const snap = snapshotProperties();
+        if (!(selectedTopic in snap)) {
+          detailPanel.textContent = '(property no longer registered)';
+          detailPanel.classList.add('is-empty');
+          return;
+        }
+        detailPanel.classList.remove('is-empty');
+        detailPanel.textContent = formatPayload(snap[selectedTopic]);
+      }
 
       function refresh() {
         const snap = snapshotProperties();
@@ -541,6 +819,7 @@ export function create() {
         if (topics.length === 0) {
           while (propsList.firstChild) propsList.removeChild(propsList.firstChild);
           propsList.appendChild(el('div', 'mon-bus-prop-empty', '(no properties registered)'));
+          renderDetail();
           return;
         }
         const empty = propsList.querySelector('.mon-bus-prop-empty');
@@ -551,7 +830,8 @@ export function create() {
           touched.add(topic);
           let row = existing.get(topic);
           if (!row) {
-            row = buildPropRow(topic, snap[topic]);
+            row = buildPropRow(topic, snap[topic], selectTopic);
+            if (topic === selectedTopic) row.classList.add('is-selected');
             const ref = propsList.children[cursor] || null;
             propsList.insertBefore(row, ref);
           } else {
@@ -563,6 +843,7 @@ export function create() {
         for (const [topic, row] of existing) {
           if (!touched.has(topic)) row.remove();
         }
+        renderDetail();
       }
 
       refresh();
@@ -571,7 +852,7 @@ export function create() {
 
     const unsubAny = onAny((topic, payload, kind) => {
       if (paused) return;
-      const evt = { ts: performance.now(), topic, payload, kind };
+      const evt = { id: ++evtSeq, ts: performance.now(), topic, payload, kind };
       log.push(evt);
       if (log.length > LOG_CAP) log.shift();
       if (activeSub === 'events'     && subEl?.append)  subEl.append(evt);
@@ -597,19 +878,18 @@ export function create() {
   function mountNetworkTab(host) {
     const body = el('div', 'mon-net-body');
 
-    const subTabs = el('div', 'mon-bus-subtabs');
-    const subButtons = {};
+    const subTabs = document.createElement('cb-tabs');
+    subTabs.setAttribute('variant', 'subtle');
     for (const [id, label] of [
       ['status',   'Status'],
       ['messages', 'Messages'],
     ]) {
-      const b = el('button', 'mon-bus-subtab', label);
-      b.type = 'button';
-      b.dataset.sub = id;
-      b.addEventListener('click', () => switchSub(id));
-      subTabs.appendChild(b);
-      subButtons[id] = b;
+      const t = document.createElement('cb-tab');
+      t.setAttribute('value', id);
+      t.textContent = label;
+      subTabs.appendChild(t);
     }
+    subTabs.addEventListener('tab-change', (e) => switchSub(/** @type {any} */ (e).detail.value));
     body.appendChild(subTabs);
 
     const subBody = el('div', 'mon-bus-subbody');
@@ -648,9 +928,7 @@ export function create() {
 
     function switchSub(id) {
       activeSub = id;
-      for (const [sid, btn] of Object.entries(subButtons)) {
-        btn.classList.toggle('is-active', sid === id);
-      }
+      /** @type {any} */ (subTabs).value = id;
       if (subEl?.unmount) subEl.unmount();
       while (subBody.firstChild) subBody.removeChild(subBody.firstChild);
       if (id === 'status')        subEl = mountStatusSub(subBody);
@@ -676,15 +954,21 @@ export function create() {
 
       function renderSummary() {
         const stats = peerStatsProp.get();
+        const conn = /** @type {any} */ (navigator).connection;
         while (summary.firstChild) summary.removeChild(summary.firstChild);
-        for (const [k, v] of [
+        const cells = [
+          ['Status',   navigator.onLine ? 'online' : 'offline'],
+          ['Type',     conn?.effectiveType || '—'],
+          ['Downlink', conn?.downlink ? `${conn.downlink} Mbps` : '—'],
+          ['RTT',      conn?.rtt ? `${conn.rtt} ms` : '—'],
           ['Peers',    String(stats.peerCount)],
           ['Rooms',    String(stats.roomCount)],
           ['TX msgs',  String(stats.txMsgs)],
           ['RX msgs',  String(stats.rxMsgs)],
           ['TX bytes', formatBytes(stats.txBytes)],
           ['RX bytes', formatBytes(stats.rxBytes)],
-        ]) {
+        ];
+        for (const [k, v] of cells) {
           const cell = el('div', 'mon-net-stats-cell');
           cell.appendChild(el('div', 'mon-net-stats-k', k));
           cell.appendChild(el('div', 'mon-net-stats-v', v));
@@ -872,6 +1156,16 @@ export function create() {
     const tick = proc.setInterval(() => {
       if (activeSub === 'status' && subEl?.refresh) subEl.refresh();
     }, 1000);
+    const refreshStatus = () => {
+      if (activeSub === 'status' && subEl?.refresh) subEl.refresh();
+    };
+    const offOnline  = proc.addListener(window, 'online',  refreshStatus);
+    const offOffline = proc.addListener(window, 'offline', refreshStatus);
+    let offConn = () => {};
+    const conn = /** @type {any} */ (navigator).connection;
+    if (conn?.addEventListener) {
+      offConn = proc.addListener(conn, 'change', refreshStatus);
+    }
 
     switchSub('status');
 
@@ -879,6 +1173,9 @@ export function create() {
       unmount() {
         try { unsubMsg(); } catch {}
         try { unsubStats(); } catch {}
+        try { offOnline(); } catch {}
+        try { offOffline(); } catch {}
+        try { offConn(); } catch {}
         proc.clearInterval(tick);
         if (subEl?.unmount) subEl.unmount();
         while (host.firstChild) host.removeChild(host.firstChild);
@@ -891,20 +1188,19 @@ export function create() {
   function mountCatalogTab(host) {
     const body = el('div', 'mon-apps-body');
 
-    const subTabs = el('div', 'mon-bus-subtabs');
-    const subButtons = {};
+    const subTabs = document.createElement('cb-tabs');
+    subTabs.setAttribute('variant', 'subtle');
     for (const [id, label] of [
       ['apps',    'Apps'],
       ['types',   'File types'],
       ['schemes', 'URL schemes'],
     ]) {
-      const b = el('button', 'mon-bus-subtab', label);
-      b.type = 'button';
-      b.dataset.sub = id;
-      b.addEventListener('click', () => switchSub(id));
-      subTabs.appendChild(b);
-      subButtons[id] = b;
+      const t = document.createElement('cb-tab');
+      t.setAttribute('value', id);
+      t.textContent = label;
+      subTabs.appendChild(t);
     }
+    subTabs.addEventListener('tab-change', (e) => switchSub(/** @type {any} */ (e).detail.value));
     body.appendChild(subTabs);
 
     const subBody = el('div', 'mon-bus-subbody');
@@ -930,9 +1226,7 @@ export function create() {
 
     function switchSub(id) {
       activeSub = id;
-      for (const [sid, btn] of Object.entries(subButtons)) {
-        btn.classList.toggle('is-active', sid === id);
-      }
+      /** @type {any} */ (subTabs).value = id;
       if (subEl?.unmount) subEl.unmount();
       while (subBody.firstChild) subBody.removeChild(subBody.firstChild);
       if (id === 'apps')         subEl = mountAppsSub(subBody);
@@ -1062,13 +1356,26 @@ export function create() {
   function mountVfsTab(host) {
     const body = el('div', 'mon-apps-body');
 
+    // Storage usage header — navigator.storage.estimate() reports the
+    // origin's quota and bytes-in-use across IndexedDB + caches. The VFS
+    // sits in IndexedDB, so this is effectively the VFS footprint.
+    const storWrap = el('div', 'mon-vfs-storage');
+    storWrap.appendChild(el('div', 'mon-perf-title', 'Storage usage'));
+    const storBar = el('div', 'mon-vfs-bar');
+    const storFill = el('div', 'mon-vfs-bar-fill');
+    storBar.appendChild(storFill);
+    storWrap.appendChild(storBar);
+    const storStats = el('div', 'mon-perf-stats cb-selectable', '—');
+    storWrap.appendChild(storStats);
+    body.appendChild(storWrap);
+
     const scroll = el('div', 'mon-scroll cb-selectable');
     const table = el('table', 'mon-table mon-apps-table');
     const thead = el('thead');
     const headRow = el('tr');
     for (const [cls, label] of [
       ['mon-vfs-col-path',     'Path'],
-      ['mon-vfs-col-kind',     'Kind'],
+      ['mon-vfs-col-backend',  'Backend'],
       ['mon-vfs-col-writable', 'Writable'],
     ]) headRow.appendChild(el('th', cls, label));
     thead.appendChild(headRow);
@@ -1079,7 +1386,7 @@ export function create() {
     for (const m of mounts) {
       const tr = el('tr');
       tr.appendChild(el('td', 'mon-vfs-cell-path', m.path));
-      tr.appendChild(el('td', 'mon-vfs-cell-kind', m.kind));
+      tr.appendChild(el('td', 'mon-vfs-cell-backend', m.backend));
       tr.appendChild(el('td', 'mon-vfs-cell-writable', m.writable));
       tbody.appendChild(tr);
     }
@@ -1088,13 +1395,42 @@ export function create() {
     body.appendChild(scroll);
 
     const footer = el('cb-statusbar', 'mon-bus-footer cb-selectable');
-    const backendCount = mounts.filter((m) => m.kind === 'backend').length;
+    const backendCount = mounts.filter((m) => m.backend !== 'listing').length;
     const listingCount = mounts.length - backendCount;
     footer.textContent = `${mounts.length} mount${mounts.length === 1 ? '' : 's'} · ${backendCount} backend · ${listingCount} listing`;
     body.appendChild(footer);
 
     host.appendChild(body);
-    return { unmount() { while (host.firstChild) host.removeChild(host.firstChild); } };
+
+    async function refreshStorage() {
+      if (!navigator.storage?.estimate) {
+        storBar.style.display = 'none';
+        storStats.textContent = 'storage estimate unavailable in this browser';
+        return;
+      }
+      try {
+        const est = await navigator.storage.estimate();
+        const used  = est.usage || 0;
+        const quota = est.quota || 0;
+        const pct = quota ? used / quota : 0;
+        storBar.style.display = '';
+        storFill.style.width = (pct * 100).toFixed(2) + '%';
+        storStats.textContent =
+          `${formatBytes(used)} / ${formatBytes(quota)} (${(pct * 100).toFixed(2)}%)`;
+      } catch (e) {
+        storBar.style.display = 'none';
+        storStats.textContent = 'storage estimate failed: ' + e.message;
+      }
+    }
+    refreshStorage();
+    const storTick = proc.setInterval(refreshStorage, 5000);
+
+    return {
+      unmount() {
+        proc.clearInterval(storTick);
+        while (host.firstChild) host.removeChild(host.firstChild);
+      },
+    };
   }
 
   // ── Registry tab ──────────────────────────────────────────────────────

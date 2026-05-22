@@ -77,6 +77,8 @@ export function create() {
       title: 'doc:' + id,
       label: pathLabel(entryStat.path),
       minimized: true,
+      width: 720,
+      height: 540,
       body: () => loadTemplate('js/apps/doc/template.html', 'tpl-doc'),
       setup: (mountedWin) => {
         const entry = { win: mountedWin, editor: null, status: null, banner: null, saveTimer: null, id, path: entryStat.path };
@@ -778,9 +780,3 @@ busOn(TOPIC_BEFORE_CLOSE, (win) => {
 window.addEventListener('pagehide', () => {
   for (const win of liveDocs()) flushSave(win._instance);
 });
-
-// File-opener entry point. Called by file-opener.js when a `doc` type
-// (or a file with creator='doc') is double-clicked.
-export function openFile(entry) {
-  if (entry?.path) show(entry.path);
-}

@@ -120,6 +120,23 @@ export function has(id) {
   return icons.has(id);
 }
 
+// Restart the `.is-active` flash animation on a tray icon's inner glyph.
+// Used by the network module to pulse the modem when WebRTC traffic
+// arrives. Removes the class, forces a reflow, then re-adds — so the
+// CSS keyframes restart even if the previous flash hasn't finished.
+// No-ops when the icon isn't registered or hasn't rendered yet.
+export function flashActivity(id) {
+  const tray = trayEl();
+  if (!tray) return;
+  const el = /** @type {HTMLElement | null} */ (tray.querySelector(`cb-tray-icon[data-id="${id}"]`));
+  if (!el) return;
+  const glyph = /** @type {HTMLElement | null} */ (el.querySelector('.cb-tray-glyph'));
+  if (!glyph) return;
+  glyph.classList.remove('is-active');
+  void glyph.offsetWidth;
+  glyph.classList.add('is-active');
+}
+
 // Set CSS custom properties on a tray icon's DOM element. Used by apps
 // that drive realtime visual effects on their tray icon (Amp's EQ bars
 // read `--eq-1`/`--eq-2`/`--eq-3` from CSS, fed from FFT analyser

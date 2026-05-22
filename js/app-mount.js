@@ -108,6 +108,14 @@
 //
 // `singleton` and `instanceKey` share one underlying cache; passing
 // `instanceKey` wins if both are set.
+//
+// Any window with a cache key (singleton or instanceKey) also gets its
+// user-applied position + size persisted to localStorage and restored on
+// the next mount — keyed off the same identity. Apps with their own
+// geometry storage (Stickies persists into the VFS record so geom syncs
+// across peers) opt out with `rememberGeom: false`. Non-cached windows
+// (fresh-per-launch — Surf tabs, Filer folders) have no stable identity
+// and are never persisted.
 //   body          — Node or () => Node — the window body. Required.
 //   setup         — optional async (win) => void. Runs once per actual
 //                   mount, after the window is in the DOM. Use for
@@ -120,6 +128,7 @@
 // .setKeyHandler(...) or to query for inner elements.
 
 import './components/cb-window.js';
+import './components/cb-tabs.js';
 import './components/cb-toolbar.js';
 import './components/cb-select.js';
 import { CELL } from './state.js';
@@ -127,6 +136,7 @@ import { isMobile } from './mobile.js';
 import { maximizeWindow } from './window-actions.js';
 import { workingArea } from './window-manager/index.js';
 import { APPS, registerWindow } from './app-registry.js';
+import { loadGeom, saveGeom } from './window-geom-store.js';
 
 function setAttr(el, name, value) {
   if (value == null || value === false || value === '') return;
@@ -174,6 +184,16 @@ function cacheKey(manifest) {
   if (manifest.instanceKey != null) return `${manifest.app}:${manifest.instanceKey}`;
   if (manifest.singleton) return manifest.app;
   return null;
+}
+
+// Geometry persistence is keyed off the same identity as window caching:
+// any window with a stable cache key (singleton or instanceKey) gets its
+// last user-applied position / size remembered across reloads. Apps with
+// their own storage scheme (Stickies persists into the VFS record so
+// geom syncs across peers) opt out via `rememberGeom: false`.
+function persistKey(manifest) {
+  if (manifest.rememberGeom === false) return null;
+  return cacheKey(manifest);
 }
 
 // Look up a previously-mounted cb-window by app id and (optional)
@@ -273,6 +293,23 @@ async function doMountWindow(manifest) {
   // dock topology a few pixels off-axis.
   if (manifest.width  != null) win.style.width  = snap(manifest.width)  + 'px';
   if (manifest.height != null) win.style.height = snap(manifest.height) + 'px';
+  // Restore persisted geometry before the cascade/center fallback so the
+  // !win.style.left guard below sees the saved position and skips its
+  // default placement. Size restore is gated on a resizable window —
+  // shrink-to-fit dialogs (noResize) should always re-measure their body
+  // rather than inherit a stale pixel size.
+  const pKey = persistKey(manifest);
+  if (pKey && !isMobile()) {
+    const saved = loadGeom(pKey);
+    if (saved) {
+      if (Number.isFinite(saved.left)) win.style.left = saved.left + 'px';
+      if (Number.isFinite(saved.top))  win.style.top  = saved.top  + 'px';
+      if (!manifest.noResize) {
+        if (Number.isFinite(saved.width))  win.style.width  = saved.width  + 'px';
+        if (Number.isFinite(saved.height)) win.style.height = saved.height + 'px';
+      }
+    }
+  }
   if (manifest.width == null && manifest.height == null && !isMobile() && !manifest.noResize) {
     queueMicrotask(() => {
       if (!win.style.width && !win.style.height) {
@@ -324,6 +361,24 @@ async function doMountWindow(manifest) {
   // Registering them anyway makes maybeQuit see an "alive=false"
   // record on first hide and yank the window mid-fade.
   if (manifest.app && APPS[manifest.app]) registerWindow(manifest.app, win);
+
+  // Persist user-applied geometry. Drag/resize end fires
+  // 'cb-window-geom-changed' on the cb-window; we re-read the current
+  // style and write through to localStorage. Skip while maximized so the
+  // working-area rect never overwrites the underlying user position
+  // (unmaximizeWindow restores the pre-max rect — that's what we want
+  // saved, and the next drag will save it).
+  if (pKey && !isMobile()) {
+    win.addEventListener('cb-window-geom-changed', () => {
+      if (win.classList.contains('maximized')) return;
+      saveGeom(pKey, {
+        left:   parseFloat(win.style.left)   || 0,
+        top:    parseFloat(win.style.top)    || 0,
+        width:  parseFloat(win.style.width)  || win.offsetWidth,
+        height: parseFloat(win.style.height) || win.offsetHeight,
+      });
+    });
+  }
 
   // Initial placement fallback. layoutWindows() positions a few known
   // titles by name on load + resize, but lazy-mounted windows (Calculator,

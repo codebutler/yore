@@ -357,6 +357,9 @@ function buildInstance() {
       minimized: true,
       width: initialW,
       height: initialH,
+      // Stickies persists geom into the VFS record (so it round-trips
+      // across peers / reloads via the file itself, not localStorage).
+      rememberGeom: false,
       onClose: (closedWin) => confirmDelete(closedWin),
       body: () => loadTemplate('js/apps/stickies/template.html', 'tpl-sticky'),
       setup: (mountedWin) => {

@@ -1,4 +1,9 @@
-// <cb-window title="…" label="…" min-id="…" minimized no-resize label-suffix="…">
+// <cb-window title="…" label="…" task-label="…" min-id="…" minimized no-resize label-suffix="…">
+//
+// `label` overrides the titlebar AND taskbar text (use it for per-instance
+// rename: Filer folders, Notes docs). `task-label` overrides ONLY the
+// taskbar button / mobile switcher — used when the titlebar should stay
+// stable (e.g. "Amp") while the taskbar shows live state (now-playing track).
 //
 // Stamps its own <cb-titlebar> (with <cb-close>, .cb-title text + optional
 // .cb-title-suffix, <cb-collapse>), wraps the author-supplied children in
@@ -574,6 +579,9 @@ class CbWindow extends HTMLElement {
             saveClusterDocks(g);
           }
         }
+        for (const s of starts) {
+          s.el.dispatchEvent(new CustomEvent('cb-window-geom-changed'));
+        }
       };
       document.addEventListener('pointermove', onMove);
       document.addEventListener('pointerup', onUp);
@@ -665,6 +673,7 @@ class CbWindow extends HTMLElement {
         document.removeEventListener('pointermove', onMove);
         document.removeEventListener('pointerup', onUp);
         document.removeEventListener('pointercancel', onUp);
+        this.dispatchEvent(new CustomEvent('cb-window-geom-changed'));
       };
       document.addEventListener('pointermove', onMove);
       document.addEventListener('pointerup', onUp);

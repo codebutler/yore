@@ -481,7 +481,7 @@ export async function openPlayer(item) {
     // Fetch + unwrap RIFF + parse — one HTTP request suffices because
     // @tonejs/midi parses the buffer in-place and FluidSynth's SMF player
     // can consume the same bytes.
-    const loaded = await loadMidiFile('music/' + item.file);
+    const loaded = await loadMidiFile(item.file);
     player.midi = loaded.midi;
     player.midiBuffer = loaded.buffer;
     player.skipToSec = loaded.skipToSec;

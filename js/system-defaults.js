@@ -24,7 +24,7 @@ const STARTUP_SEED_VERSION = 4;
 const STARTUP_SEED_VERSION_KEY = 'cb.startup-seed-version';
 const STICKIES_SEED_VERSION = 2;
 const STICKIES_SEED_VERSION_KEY = 'cb.stickies-seed-version';
-const MUSIC_SEED_VERSION = 1;
+const MUSIC_SEED_VERSION = 2;
 const MUSIC_SEED_VERSION_KEY = 'cb.music-seed-version';
 const MOVIES_SEED_VERSION = 1;
 const MOVIES_SEED_VERSION_KEY = 'cb.movies-seed-version';
@@ -263,6 +263,21 @@ async function seedFromManifest({ url, folder, versionKey, version, makeRecord }
 }
 
 async function seedMusic() {
+  // v1 seed records stored `file: 'foo.mid'` (no folder prefix), which
+  // broke vfs.readBlob — `fetch('foo.mid')` resolves to the page root,
+  // not music/. v2 records carry the full `music/foo.mid` path. Patch
+  // any pre-v2 records in place so drag-out (and any future readBlob
+  // caller) works without forcing the user to wipe their library.
+  try {
+    const entries = await list('/Home/Music').catch(() => []);
+    for (const e of entries) {
+      if (e.type !== 'music' || typeof e.file !== 'string') continue;
+      if (e.file.startsWith('music/')) continue;
+      await patch(e.path, { file: 'music/' + e.file });
+    }
+  } catch (err) {
+    console.warn('[system-defaults] music file prefix migration failed:', err);
+  }
   await seedFromManifest({
     url: 'music/manifest.json',
     folder: '/Home/Music',

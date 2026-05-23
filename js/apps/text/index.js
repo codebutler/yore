@@ -84,6 +84,9 @@ export function create() {
     bindLifecycleListeners();
     let target = path;
     if (!target) {
+      // Cold launch: restore every persisted draft as its own window.
+      // mountWindow's instanceKey cache dedups concurrent show() calls,
+      // so rapid double-clicks of Start menu can't double-mount a draft.
       const { restoreDrafts, createDraft } = await import('../../document-window.js');
       if (getAllInstanceWindows('text').length === 0) {
         const opened = await restoreDrafts(textDocumentCfg);

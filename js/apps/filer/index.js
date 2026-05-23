@@ -225,7 +225,7 @@ async function refresh(win, path, idOverride, onIdChange) {
   body.appendChild(await renderFiler(path, buildNav(win), { selectedPaths }));
   const newLabel = pathLabel(path);
   const title = win.querySelector('.cb-title-label');
-  if (title) title.firstChild.nodeValue = newLabel;
+  if (title?.firstChild) title.firstChild.nodeValue = newLabel;
   win.setAttribute('label', newLabel);
   // Taskbar reflects the current view, not just the launcher. The root
   // gets the computer glyph (no entry exists for '/' itself); every

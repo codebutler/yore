@@ -251,6 +251,8 @@ export function installDocumentClose(win, documentCfg) {
     if (isDraftPath(documentCfg, path)) {
       try { await vfsRemove(path); } catch (e) { console.warn('[document] delete failed:', e); }
     }
+    // closeWindow already ran the dirty-cluster check before invoking
+    // _closeAction; skipping here avoids re-prompting the user.
     hideWindowGroup(win, { skipDirtyCheck: true });
   };
 }

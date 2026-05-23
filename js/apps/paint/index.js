@@ -37,7 +37,6 @@ import {
 import { buildPalette } from './palette.js';
 import { newStrokeId } from './strokes.js';
 
-const DEFAULT_PATH = '/Home/Documents/Paintings/Scratch';
 const SAVE_DEBOUNCE_MS = 600;
 const UNDO_LIMIT = 24;
 
@@ -57,6 +56,14 @@ async function ensureParentFolders(path) {
 }
 
 export function create() {
+  const paintDocumentCfg = {
+    type: 'image',
+    appLabel: 'Paint',
+    fileIcon: 'px-image',
+    draftBody: { type: 'image', creator: 'paint', body: '' },
+    open: (p) => show(p),
+  };
+
   // Sharing module is lazy — the network stack stays offline until the
   // user actually clicks Share. Cached after the first import within
   // this instance's lifetime.
@@ -97,7 +104,11 @@ export function create() {
 
   async function show(path) {
     bindLifecycleListeners();
-    const target = path || DEFAULT_PATH;
+    let target = path;
+    if (!target) {
+      const { createDraft } = await import('../../document-window.js');
+      target = await createDraft(paintDocumentCfg);
+    }
     let entryStat = await vfsStat(target).catch(() => null);
     if (!entryStat) {
       if (!isWritablePath(target)) {
@@ -114,6 +125,7 @@ export function create() {
       instanceKey: id,
       title: 'paint:' + id,
       label: pathLabel(entryStat.path),
+      document: paintDocumentCfg,
       minimized: true,
       minWidth: 360,
       minHeight: 260,

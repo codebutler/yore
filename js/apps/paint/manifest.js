@@ -3,6 +3,7 @@ export const manifest = {
   kind: 'app',
   category: 'tool',
   icon: 'px-paint-brush',
+  fileIcon: 'px-image',
   opens:   ['image'],
   creates: [{
     label: 'Image',

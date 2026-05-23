@@ -103,6 +103,7 @@ async function loadOnce() {
   const created = await vfsWrite(FILE_PATH, {
     type: 'card',
     creator: 'cards',
+    mime: 'application/json',
     body: JSON.stringify({ cards: initial }),
   });
   inodeId = created.id;
@@ -121,6 +122,7 @@ async function persist() {
   await writeById(inodeId, {
     type: 'card',
     creator: 'cards',
+    mime: 'application/json',
     body: JSON.stringify({ cards: snapshot }),
   });
 }

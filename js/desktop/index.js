@@ -226,6 +226,14 @@ async function trashSpec() {
       ]),
     persistPosition: ({ x, y }) => saveBuiltinPosition('trash', { x, y }),
     onAcceptDrop: (srcPath) => vfsMoveToTrash(srcPath).catch((err) => {
+      // Read-only source (e.g. /Home/Library/Cards/Address Book —
+      // owned by an app) can't be removed from its mount. Surface a
+      // toast rather than silently failing.
+      const name = srcPath.slice(srcPath.lastIndexOf('/') + 1) || srcPath;
+      const msg = err?.code === 'EROFS'
+        ? `Can't trash "${name}" — it's owned by an app.`
+        : `Couldn't trash "${name}": ${err?.message || err}`;
+      showDropToast(msg);
       console.error('[desktop] moveToTrash failed:', err);
     }),
     isTrashItself: true,
@@ -388,6 +396,14 @@ function showBrokenAliasToast(entry) {
   toast.appendChild(btn);
   document.body.appendChild(toast);
   setTimeout(() => toast.remove(), 5000);
+}
+
+function showDropToast(text) {
+  const toast = document.createElement('div');
+  toast.className = 'cb-toast cb-selectable';
+  toast.textContent = text;
+  document.body.appendChild(toast);
+  setTimeout(() => toast.remove(), 4000);
 }
 
 // ── Rerender ─────────────────────────────────────────────────────────

@@ -101,6 +101,7 @@ class CbTable extends HTMLElement {
     this._persistLoaded = false;
     this._dragColId = null;
     /** @type {((row: any, i: number) => string | null) | null} */ this._rowClass = null;
+    /** @type {((tr: HTMLTableRowElement, row: any, i: number) => void) | null} */ this._onRowEl = null;
     this._resizing = false;
   }
 
@@ -133,6 +134,15 @@ class CbTable extends HTMLElement {
    */
   set rowClass(fn) { this._rowClass = typeof fn === 'function' ? fn : null; if (this._init) this._render(); }
   get rowClass()   { return this._rowClass; }
+
+  /**
+   * Per-row hook `(trEl, rowOriginal, index) => void` called once for
+   * every freshly-built tbody row. Use to attach behaviors that need a
+   * direct element reference (drag sources, drop targets, etc.). Fires
+   * on every re-render — wired listeners reset along with the row.
+   */
+  set onRowEl(fn) { this._onRowEl = typeof fn === 'function' ? fn : null; if (this._init) this._render(); }
+  get onRowEl()   { return this._onRowEl; }
 
   /** Force a DOM re-render without touching columns/data. */
   refresh() { if (this._init) this._render(); }
@@ -405,6 +415,7 @@ class CbTable extends HTMLElement {
         tr.appendChild(td);
       }
       this._tbodyEl.appendChild(tr);
+      if (this._onRowEl) this._onRowEl(tr, row.original, i);
     }
   }
 }

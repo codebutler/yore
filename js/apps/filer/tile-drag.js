@@ -12,7 +12,6 @@
 import { makeDraggable, makeFolderDropTarget } from '../../drop-targets.js';
 import { dropOnFolder } from '../../drop-action.js';
 import { extractDropFiles, importDropFilesInto } from '../../external-drop.js';
-import { isUserReadOnly } from '../../vfs/index.js';
 
 function gridOf(tile) {
   return tile.closest('.cb-filer-grid');
@@ -26,40 +25,37 @@ function selectedPathsIn(grid) {
 }
 
 export function wireTileDrag(tileEl, entry) {
-  // System-managed paths (under /Home/Library or /Home/Trash) are
-  // off-limits to user-initiated drags — the data inside is owned by
-  // an app (Mail/Calendar/Cards) or by the trash machinery, and
-  // shuffling it via Filer would corrupt that ownership. Drop wiring
-  // (folder targets) is gated separately in render.js.
-  if (!isUserReadOnly(entry.path)) {
-    makeDraggable(tileEl, entry.path, {
-      // Multi-drag only when the source is itself selected AND the
-      // selection has more than just this tile. Dragging an unselected
-      // tile keeps the old single-drag behavior (and doesn't disturb
-      // the existing selection).
-      getDragPaths: () => {
-        if (!tileEl.classList.contains('is-selected')) return [entry.path];
-        const paths = selectedPathsIn(gridOf(tileEl));
-        return paths.length > 1 ? paths : [entry.path];
-      },
-      onDragStart: ({ paths }) => {
-        if (paths.length <= 1) return;
-        const grid = gridOf(tileEl);
-        if (!grid) return;
-        for (const p of paths) {
-          const t = grid.querySelector(`.cb-filer-tile[data-path="${cssEscape(p)}"]`);
-          if (t) t.classList.add('dragging');
-        }
-      },
-      onDragEnd: () => {
-        const grid = gridOf(tileEl);
-        if (!grid) return;
-        for (const t of grid.querySelectorAll('.cb-filer-tile.dragging')) {
-          t.classList.remove('dragging');
-        }
-      },
-    });
-  }
+  // Source-side stays permissive — we wire every tile, including
+  // app-owned read-only paths (/Home/Library/*) and trash. The drop
+  // targets handle rejection: dropOnFolder falls back to copy on
+  // EROFS, trash surfaces a toast.
+  makeDraggable(tileEl, entry.path, {
+    // Multi-drag only when the source is itself selected AND the
+    // selection has more than just this tile. Dragging an unselected
+    // tile keeps the old single-drag behavior (and doesn't disturb
+    // the existing selection).
+    getDragPaths: () => {
+      if (!tileEl.classList.contains('is-selected')) return [entry.path];
+      const paths = selectedPathsIn(gridOf(tileEl));
+      return paths.length > 1 ? paths : [entry.path];
+    },
+    onDragStart: ({ paths }) => {
+      if (paths.length <= 1) return;
+      const grid = gridOf(tileEl);
+      if (!grid) return;
+      for (const p of paths) {
+        const t = grid.querySelector(`.cb-filer-tile[data-path="${cssEscape(p)}"]`);
+        if (t) t.classList.add('dragging');
+      }
+    },
+    onDragEnd: () => {
+      const grid = gridOf(tileEl);
+      if (!grid) return;
+      for (const t of grid.querySelectorAll('.cb-filer-tile.dragging')) {
+        t.classList.remove('dragging');
+      }
+    },
+  });
   // Drop targets are folder tiles only; render.js stamps the dataset
   // attribute for those.
   const targetPath = tileEl.dataset.folderDropPath;

@@ -8,6 +8,64 @@
 // One MIME type carries the source path(s) inside this app; the same
 // channel is used whether the source is a desktop icon or a Filer tile,
 // and whether the target is a folder tile or the Trash.
+//
+// Drag-out to the host OS: makeDraggable also writes a Chromium
+// `DownloadURL` entry on the DataTransfer so files can be dragged out
+// to the desktop / a Finder/Explorer window. The entry is per-file
+// (multi-select carries the first path); folders are skipped. Only
+// Chromium honors `DownloadURL` — Firefox/Safari silently ignore it.
+
+import * as vfs from './vfs/index.js';
+
+function basename(path) {
+  const i = path.lastIndexOf('/');
+  return i < 0 ? path : path.slice(i + 1);
+}
+
+// `DownloadURL` requires an absolute URL. blob: URLs already are;
+// relative file paths (static `file:` mounts) need to be resolved
+// against the current origin.
+function absoluteURL(url) {
+  try { return new URL(url, location.href).href; } catch { return url; }
+}
+
+// Escape the two characters that act as separators in the DownloadURL
+// payload (`<mime>:<filename>:<url>`). A filename containing `:` would
+// otherwise break parsing on the host side.
+function safeName(name) {
+  return name.replace(/:/g, '_');
+}
+
+// VFS records frequently lack a file extension on the name (e.g.
+// `/Home/Library/Cards/Address Book` is JSON). When the host receives
+// such a drag, macOS/Windows can't open it because the extension is
+// the primary file-type signal. Fall back to this small mime → ext
+// map when a name has no extension; unknown mimes get left alone.
+const MIME_EXT = {
+  'application/json': 'json',
+  'text/plain':       'txt',
+  'text/markdown':    'md',
+  'text/html':        'html',
+  'text/csv':         'csv',
+  'image/png':        'png',
+  'image/jpeg':       'jpg',
+  'image/gif':        'gif',
+  'image/webp':       'webp',
+  'image/svg+xml':    'svg',
+  'audio/midi':       'mid',
+  'audio/mpeg':       'mp3',
+  'audio/wav':        'wav',
+  'audio/ogg':        'ogg',
+  'video/mp4':        'mp4',
+  'video/webm':       'webm',
+  'application/pdf':  'pdf',
+  'application/zip':  'zip',
+};
+function ensureExtension(name, mime) {
+  if (/\.[A-Za-z0-9]+$/.test(name)) return name;
+  const ext = MIME_EXT[mime];
+  return ext ? name + '.' + ext : name;
+}
 
 // File drag — carries one source VFS path per line. Multi-select drags
 // emit multiple lines; single drags emit one. Receivers should use
@@ -85,8 +143,59 @@ if (typeof document !== 'undefined') installSuppressors();
 // when the drag starts on a multi-selection. The default ([srcPath])
 // matches legacy single-drag behavior. `onDragStart({ paths })` runs
 // after the DataTransfer is populated, so callers can dim siblings.
+//
+// Read-only sources (e.g. /Home/Library/Cards/* — owned by an app)
+// are still wired here; the source-side stays permissive and the
+// drop targets reject as needed (dropOnFolder falls back to copy on
+// EROFS; trash shows a toast).
 export function makeDraggable(el, srcPath, { onDragStart = null, onDragEnd = null, getDragPaths = null } = {}) {
   el.draggable = true;
+  // Pre-fetch the file's bytes on pointerdown so dragstart (sync) can
+  // attach a DownloadURL entry. The IDB read is sub-ms in practice, so
+  // by the time the user actually moves the pointer enough to trigger
+  // a drag, the resolved entry string is already sitting in
+  // `dragOutEntry`. Folders / aliases / missing records leave it null
+  // → drag still works internally, just no host-OS download.
+  let dragOutEntry = null;
+  let dragOutBlobUrl = null;
+  function revokeDragOutUrl() {
+    if (dragOutBlobUrl) {
+      URL.revokeObjectURL(dragOutBlobUrl);
+      dragOutBlobUrl = null;
+    }
+    dragOutEntry = null;
+  }
+  if (srcPath) {
+    let prepInFlight = false;
+    async function prepareDragOut() {
+      // Skip if we already have an entry or a read is in flight. The
+      // entry is invalidated only on dragend (or on a fresh entry-after-
+      // revoke cycle).
+      if (dragOutEntry || prepInFlight) return;
+      prepInFlight = true;
+      try {
+        const s = await vfs.stat(srcPath);
+        if (!s || s.type === 'folder' || s.type === 'alias') return;
+        const blob = await vfs.readBlob(srcPath);
+        if (!blob || blob.size === 0) return;
+        const url = URL.createObjectURL(blob);
+        dragOutBlobUrl = url;
+        const mime = blob.type || 'application/octet-stream';
+        const name = safeName(ensureExtension(basename(srcPath) || 'file', mime));
+        dragOutEntry = `${mime}:${name}:${absoluteURL(url)}`;
+      } catch (err) {
+        console.warn('[drop-targets] drag-out prep failed for', srcPath, err);
+      } finally {
+        prepInFlight = false;
+      }
+    }
+    // Hover gives us the most lead time before the user clicks and
+    // drags. pointerdown is a fallback for users who click without
+    // hovering first (keyboard nav + drag, for instance — rare, but
+    // still want the entry ready).
+    el.addEventListener('pointerenter', prepareDragOut);
+    el.addEventListener('pointerdown', prepareDragOut);
+  }
   el.addEventListener('dragstart', (ev) => {
     // Reset the uncaught flag so a leftover from a previous drag (e.g.
     // a Filer-tile drag with no onDragEnd) doesn't bleed into this
@@ -102,6 +211,11 @@ export function makeDraggable(el, srcPath, { onDragStart = null, onDragEnd = nul
       // The string fallback lets other surfaces (e.g. browser address
       // bar) see something legible if they accept text drops.
       ev.dataTransfer.setData('text/plain', paths.join('\n'));
+      // Drag-out to host OS (Chromium-only): if hover/pointerdown's
+      // prep resolved before the user started dragging, attach the
+      // entry. If the read hadn't finished (fast drag), drag-out just
+      // doesn't engage this one time — internal drag still works.
+      if (dragOutEntry) ev.dataTransfer.setData('DownloadURL', dragOutEntry);
     } else {
       ev.dataTransfer.effectAllowed = 'move';
       ev.dataTransfer.setData(DRAG_TYPE_ICON, '1');
@@ -113,6 +227,15 @@ export function makeDraggable(el, srcPath, { onDragStart = null, onDragEnd = nul
     if (onDragEnd) {
       const uncaught = consumeUncaughtDropFlag();
       onDragEnd({ uncaught, clientX: ev.clientX, clientY: ev.clientY });
+    }
+    // Hand the host browser time to fetch the blob URL before we drop
+    // it. 60s comfortably covers even a slow Finder write of a large
+    // file; the URL is unique-per-press so leaking it briefly is fine.
+    if (dragOutBlobUrl) {
+      const url = dragOutBlobUrl;
+      dragOutBlobUrl = null;
+      dragOutEntry = null;
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
     }
   });
 }

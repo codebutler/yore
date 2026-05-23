@@ -46,6 +46,15 @@
    click activates) — not hyperlink-style activation, so no pointer
    cursor on hover. Overrides the cb-table default. */
 .cb-filer-list-wrap > cb-table tbody tr:hover { cursor: var(--cursor-default); }
+/* Source row being dragged — dim it so the user sees which row is in
+   flight (matches .cb-filer-tile.dragging in icon view). */
+.cb-filer-list-wrap > cb-table tbody tr.dragging { opacity: 0.5; }
+/* Folder row accepting an active drag — accent outline mirrors the
+   icon-view .cb-filer-tile.drop-target treatment. */
+.cb-filer-list-wrap > cb-table tbody tr.drop-target {
+  outline: 1px solid rgb(var(--c-accent) / 0.85);
+  outline-offset: -1px;
+}
 .cb-filer-list-name {
   display: inline-flex;
   align-items: center;

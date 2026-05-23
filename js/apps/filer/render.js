@@ -9,7 +9,7 @@ import { openIconMenu, openFolderMenu } from '../../icon-menu.js';
 import { createGlyph, glyphForEntry } from '../../icon-glyph.js';
 import { wireTileBehaviors, wireGridDeselect, wireMarquee } from '../../icon-tile.js';
 import { wireTileDrag } from './tile-drag.js';
-import { makeFolderDropTarget } from '../../drop-targets.js';
+import { makeDraggable, makeFolderDropTarget } from '../../drop-targets.js';
 import { dropOnFolder } from '../../drop-action.js';
 import { extractDropFiles, importDropFilesInto } from '../../external-drop.js';
 
@@ -306,6 +306,48 @@ function buildListBody(path, entries, listErr, navigate, selectedPaths) {
     e.preventDefault();
     openIconMenu(e.clientX, e.clientY, entry, { onOpen: activate });
   });
+  // Per-row drag wiring: source for every row (drag out to host OS or
+  // into a folder), drop target for folder rows. Mirrors the icon-mode
+  // tile wiring in tile-drag.js — same makeDraggable / makeFolderDrop-
+  // Target helpers, just hung off a <tr> rather than a tile div. Fires
+  // on every re-render (selection change, sort) so multi-drag picks up
+  // the current selection set without stale state.
+  table.onRowEl = (tr, entry) => {
+    makeDraggable(tr, entry.path, {
+      getDragPaths: () => {
+        if (!sel.has(entry.path)) return [entry.path];
+        const paths = [...sel];
+        return paths.length > 1 ? paths : [entry.path];
+      },
+      onDragStart: ({ paths }) => {
+        if (paths.length <= 1) return;
+        const pathSet = new Set(paths);
+        for (const otherTr of table.querySelectorAll('tbody tr')) {
+          const idx = Array.prototype.indexOf.call(otherTr.parentElement.children, otherTr);
+          const rows = table._table?.getRowModel?.()?.rows || [];
+          const e = rows[idx]?.original;
+          if (e && pathSet.has(e.path)) otherTr.classList.add('dragging');
+        }
+      },
+      onDragEnd: () => {
+        for (const t of table.querySelectorAll('tbody tr.dragging')) {
+          t.classList.remove('dragging');
+        }
+      },
+    });
+    if (entry.type === 'folder' && isWritablePath(entry.path) && !isUserReadOnly(entry.path)) {
+      makeFolderDropTarget(tr, async (srcPaths) => {
+        for (const sp of srcPaths) await dropOnFolder(sp, entry.path);
+      }, {
+        accept: (sps) => sps.every((sp) => sp !== entry.path),
+        onExternalDrop: async (dt) => {
+          const files = await extractDropFiles(dt);
+          if (files.length) await importDropFilesInto(files, entry.path);
+        },
+      });
+    }
+  };
+
   wrap.appendChild(table);
   return wrap;
 }

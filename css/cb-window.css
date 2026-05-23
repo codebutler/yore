@@ -335,6 +335,45 @@ cb-window.maximized { box-shadow: none; }
 }
 .cb-title-suffix { display: none; }
 
+/* Document-window titles trade the single-text layout for an
+   icon | label | chevron row that doubles as a click target. */
+.cb-title[data-document-title] {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: var(--cursor-pointer);
+  /* Re-apply the truncation rules to the inner label so the icon +
+     chevron stay visible while only the text ellipsizes. */
+  overflow: visible;
+}
+.cb-title[data-document-title] .cb-title-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.cb-title[data-document-title]:hover {
+  background: rgb(var(--c-accent) / 0.15);
+}
+.cb-title[data-document-title]:active {
+  background: rgb(var(--c-accent) / 0.25);
+}
+.cb-title-icon {
+  width: 12px;
+  height: 12px;
+  flex: 0 0 auto;
+  /* Icon glyphs are masked SVGs that pick up currentColor — let the
+     title's color cascade in naturally. */
+}
+.cb-title-chevron {
+  flex: 0 0 auto;
+  font-size: 12px;
+  line-height: 1;
+  /* Match the chevron's visual weight to the rest of the title. */
+  color: rgb(var(--c-fg) / 0.6);
+  text-transform: none;
+}
+
 /* Toolbar — the shared chrome strip every app's toolbar should use.
    Apps wrap their toolbar buttons in `<cb-toolbar class="<app>-toolbar">`
    so the descendant selectors below give them touch-target sizing,

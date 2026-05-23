@@ -426,12 +426,35 @@ class CbWindow extends HTMLElement {
 
       const titleSpan = document.createElement('span');
       titleSpan.className = 'cb-title';
-      titleSpan.appendChild(document.createTextNode(label));
+      // Document-window chrome: file glyph + label + down chevron, with
+      // the title itself acting as a click target (wired in app-mount).
+      // The chrome opts in via the `document` attribute on cb-window so
+      // non-document windows (Calc, Clock, etc.) don't carry the affordance.
+      const isDocument = this.hasAttribute('document');
+      const fileIcon = this.getAttribute('document-icon');
+      if (isDocument) {
+        titleSpan.setAttribute('data-document-title', '');
+        if (fileIcon) {
+          const ico = document.createElement('span');
+          ico.className = 'cb-title-icon px-icon ' + fileIcon;
+          titleSpan.appendChild(ico);
+        }
+      }
+      const labelText = document.createElement('span');
+      labelText.className = 'cb-title-label';
+      labelText.appendChild(document.createTextNode(label));
       if (labelSuffix) {
         const sfx = document.createElement('span');
         sfx.className = 'cb-title-suffix';
         sfx.textContent = labelSuffix;
-        titleSpan.appendChild(sfx);
+        labelText.appendChild(sfx);
+      }
+      titleSpan.appendChild(labelText);
+      if (isDocument) {
+        const chev = document.createElement('span');
+        chev.className = 'cb-title-chevron';
+        chev.textContent = '▾';
+        titleSpan.appendChild(chev);
       }
       titlebar.appendChild(titleSpan);
 
@@ -521,7 +544,7 @@ class CbWindow extends HTMLElement {
       if (isMobile() && !this.hasAttribute('utility')) return;
       if (e.button !== 0 && e.button !== -1) return;
       const t = /** @type {HTMLElement} */ (e.target);
-      if (t.closest('cb-close, cb-minimize, cb-maximize, cb-collapse')) return;
+      if (t.closest('cb-close, cb-minimize, cb-maximize, cb-collapse, [data-document-title]')) return;
       if (noTitlebar && t.closest('textarea, input, button, select, [contenteditable=""], [contenteditable="true"], cb-resize, [data-no-drag]')) return;
       e.preventDefault();
       const startX = e.clientX;

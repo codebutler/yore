@@ -14,6 +14,9 @@
   letter-spacing: 0.02em;
   padding: 6vh 8vw;
   overflow: auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
   outline: none;
   cursor: var(--cursor-text);
   /* Disable any inherited text-shadow/scanline filters from base.css */
@@ -72,6 +75,10 @@
 
 #bsod .bsod-prompt {
   margin-top: 1.6em;
+}
+
+#bsod .bsod-copy {
+  cursor: var(--cursor-pointer);
 }
 
 /* Blinking trailing cursor. The "_" inside .bsod-prompt is part of the

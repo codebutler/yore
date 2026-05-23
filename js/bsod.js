@@ -51,15 +51,35 @@ function bsod({ name, message, stack, source }) {
     'A problem has been detected and the desktop has been shut down to ' +
     'prevent damage to your computer.'));
 
-  inner.appendChild(el('p', 'bsod-stop', name.toUpperCase()));
+  const nameEl = el('p', 'bsod-stop bsod-copy', name.toUpperCase());
+  inner.appendChild(nameEl);
 
   const stopLines = [`*** ${message}`];
   if (source) stopLines.push(`*** ${source}`);
-  inner.appendChild(el('p', 'bsod-stop', stopLines.join('\n')));
+  const stopEl = el('p', 'bsod-stop bsod-copy', stopLines.join('\n'));
+  inner.appendChild(stopEl);
 
-  if (stack) inner.appendChild(el('pre', 'bsod-stack', stack));
+  const stackEl = stack ? el('pre', 'bsod-stack bsod-copy', stack) : null;
+  if (stackEl) inner.appendChild(stackEl);
 
-  inner.appendChild(el('p', 'bsod-prompt', 'Press ESC to continue _'));
+  const promptEl = el('p', 'bsod-prompt', 'Press ESC to continue _');
+  inner.appendChild(promptEl);
+
+  const fullText = [name.toUpperCase(), stopLines.join('\n'), stack]
+    .filter(Boolean).join('\n\n');
+  const copyables = [nameEl, stopEl, stackEl].filter(Boolean);
+  let promptResetTimer = null;
+  for (const target of copyables) {
+    target.addEventListener('click', async () => {
+      if (window.getSelection()?.toString()) return;
+      try { await navigator.clipboard.writeText(fullText); }
+      catch { return; }
+      const original = promptEl.textContent;
+      promptEl.textContent = 'Copied to clipboard _';
+      clearTimeout(promptResetTimer);
+      promptResetTimer = setTimeout(() => { promptEl.textContent = original; }, 1200);
+    });
+  }
 
   root.appendChild(inner);
   document.body.appendChild(root);

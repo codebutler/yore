@@ -1,4 +1,9 @@
-// <cb-window title="…" label="…" task-label="…" min-id="…" minimized no-resize label-suffix="…">
+// <cb-window name="…" label="…" task-label="…" min-id="…" minimized no-resize label-suffix="…">
+//
+// `name` is the window's identity attribute — unique per app, used by
+// querySelector lookups across window-manager, taskbar, and apps.
+// Stored as `name` (not `title`) because HTML's title attribute renders
+// as a native browser tooltip on every descendant.
 //
 // `label` overrides the titlebar AND taskbar text (use it for per-instance
 // rename: Filer folders, Notes docs). `task-label` overrides ONLY the
@@ -91,7 +96,7 @@ function saveClusterDocks(groupName) {
   const members = /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll(`cb-window[group="${groupName}"]`));
   const snapshot = {};
   for (const m of members) {
-    const title = m.getAttribute('title');
+    const title = m.getAttribute('name');
     if (!title) continue;
     if (m.hasAttribute('group-lead')) continue;
     if (!m.dataset.dockTo) continue;
@@ -108,7 +113,7 @@ function restoreClusterDocks(groupName) {
   const snapshot = storage.getJson(DOCKS_KEY(groupName), null);
   if (!snapshot) return;
   const members = /** @type {HTMLElement[]} */ ([...document.querySelectorAll(`cb-window[group="${groupName}"]`)]);
-  const byTitle = new Map(members.map((m) => [m.getAttribute('title'), m]));
+  const byTitle = new Map(members.map((m) => [m.getAttribute('name'), m]));
   for (const [title, entry] of Object.entries(snapshot)) {
     const el = byTitle.get(title);
     if (!el || el.hasAttribute('group-lead')) continue;
@@ -130,7 +135,7 @@ function saveClusterOpenState(groupName) {
   const members = /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll(`cb-window[group="${groupName}"]`));
   const snapshot = {};
   for (const m of members) {
-    const title = m.getAttribute('title');
+    const title = m.getAttribute('name');
     if (!title || m.hasAttribute('group-lead')) continue;
     snapshot[title] = m.dataset.userClosed ? 1 : 0;
   }
@@ -141,7 +146,7 @@ function restoreClusterOpenState(groupName) {
   const snapshot = storage.getJson(OPEN_KEY(groupName), null);
   if (!snapshot) return;
   const members = /** @type {HTMLElement[]} */ ([...document.querySelectorAll(`cb-window[group="${groupName}"]`)]);
-  const byTitle = new Map(members.map((m) => [m.getAttribute('title'), m]));
+  const byTitle = new Map(members.map((m) => [m.getAttribute('name'), m]));
   for (const [title, closed] of Object.entries(snapshot)) {
     const el = byTitle.get(title);
     if (!el || el.hasAttribute('group-lead')) continue;
@@ -180,7 +185,7 @@ registerReflowCluster(reflowCluster);
 // edge; use these when the child is intentionally a different size
 // from the parent (e.g. a wide speech bubble above a narrow avatar).
 
-function dockTitle(m) { return m.getAttribute('title'); }
+function dockTitle(m) { return m.getAttribute('name'); }
 
 // Cycle guard for re-attach: a window can't re-dock onto one of its own
 // descendants without creating an infinite layout loop.
@@ -193,7 +198,7 @@ function isDescendantOf(candidate, ancestor) {
   while (cur && cur.dataset.dockTo && !seen.has(cur)) {
     if (cur.dataset.dockTo === ancestorTitle) return true;
     seen.add(cur);
-    cur = /** @type {HTMLElement | null} */ (document.querySelector(`cb-window[group="${group}"][title="${cur.dataset.dockTo}"]`));
+    cur = /** @type {HTMLElement | null} */ (document.querySelector(`cb-window[group="${group}"][name="${cur.dataset.dockTo}"]`));
   }
   return false;
 }
@@ -379,7 +384,7 @@ class CbWindow extends HTMLElement {
 
     // CSS uppercases .cb-title for the OS-9 chrome look — we store the
     // string in natural case so the underlying state isn't shouted.
-    const label = this.getAttribute('label') || this.getAttribute('title') || '';
+    const label = this.getAttribute('label') || this.getAttribute('name') || '';
     const labelSuffix = this.getAttribute('label-suffix') || '';
 
     this.classList.add('fade-in', 'grid-highlight');

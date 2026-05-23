@@ -64,7 +64,7 @@ function titleFor(win) {
   // track in the taskbar while the titlebar stays "Amp".
   return win.getAttribute('task-label')
       || win.getAttribute('label')
-      || win.getAttribute('title')
+      || win.getAttribute('name')
       || 'Window';
 }
 

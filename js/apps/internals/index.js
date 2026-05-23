@@ -148,7 +148,7 @@ function previewPayload(payload) {
   if (typeof payload === 'number' || typeof payload === 'boolean') return String(payload);
   if (payload instanceof HTMLElement) {
     const tag = payload.tagName.toLowerCase();
-    const id = payload.getAttribute('app') || payload.getAttribute('title') || '';
+    const id = payload.getAttribute('app') || payload.getAttribute('name') || '';
     return `<${tag}${id ? ' ' + id : ''}>`;
   }
   try {

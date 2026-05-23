@@ -292,7 +292,11 @@ export async function mountWindow(manifest) {
 async function doMountWindow(manifest) {
   const win = document.createElement('cb-window');
   setAttr(win, 'app', manifest.app);
-  setAttr(win, 'title', manifest.title);
+  // Stored as `name=` on the DOM (not `title=`) so the manifest's
+  // window title doesn't become a native browser tooltip on every
+  // descendant — `title` is the identity attribute we used to use,
+  // but HTML's title attribute is inherited as a hover tooltip.
+  setAttr(win, 'name', manifest.title);
   setAttr(win, 'label', manifest.label);
   setAttr(win, 'label-suffix', manifest.labelSuffix);
   setAttr(win, 'min-id', manifest.minId);

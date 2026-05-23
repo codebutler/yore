@@ -205,7 +205,7 @@ function clusterHasDirty(win) {
 }
 
 function confirmDiscardChanges(win) {
-  const label = win.getAttribute('label') || win.getAttribute('title') || 'this window';
+  const label = win.getAttribute('label') || win.getAttribute('name') || 'this window';
   return confirmDialog(`"${label}" has unsaved changes. Close anyway?`, {
     title: 'Unsaved changes',
     okLabel: 'Close',

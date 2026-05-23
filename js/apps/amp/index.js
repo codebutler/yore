@@ -657,7 +657,7 @@ const PANEL_TOGGLES = [
 ];
 
 function panelWin(title) {
-  return document.querySelector(`cb-window[title="${title}"][group="amp"]`);
+  return document.querySelector(`cb-window[name="${title}"][group="amp"]`);
 }
 
 function togglePanel(title) {

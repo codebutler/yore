@@ -245,7 +245,7 @@ function syncActiveAppHandler(win) {
   if (typeof fn === 'function') {
     activeAppHandler = {
       win: lead,
-      unregister: pushHandler('app:' + (lead.getAttribute('title') || 'window'), fn),
+      unregister: pushHandler('app:' + (lead.getAttribute('name') || 'window'), fn),
     };
   }
 }
@@ -341,8 +341,8 @@ export const snap = v => Math.round(v / CELL) * CELL;
 // lives inside group="amp").
 export function setWindowGeom(title, opts, group = null) {
   const sel = group
-    ? `cb-window[title="${title}"][group="${group}"]`
-    : `cb-window[title="${title}"]`;
+    ? `cb-window[name="${title}"][group="${group}"]`
+    : `cb-window[name="${title}"]`;
   const el = /** @type {HTMLElement | null} */ (document.querySelector(sel));
   if (!el) return;
   // Maximized windows own their rect through reapplyMaximized; the
@@ -377,8 +377,8 @@ export function getWindowsInGroup(groupId, { includeDetached = false } = {}) {
 // resize or redock — initial values are still seeded on first layout.
 export function seedWindowSize(title, opts, group = null) {
   const sel = group
-    ? `cb-window[title="${title}"][group="${group}"]`
-    : `cb-window[title="${title}"]`;
+    ? `cb-window[name="${title}"][group="${group}"]`
+    : `cb-window[name="${title}"]`;
   const el = /** @type {HTMLElement | null} */ (document.querySelector(sel));
   if (!el) return;
   if (opts.width != null && !el.style.width) el.style.width = snap(opts.width) + 'px';

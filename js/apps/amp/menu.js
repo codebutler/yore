@@ -113,7 +113,7 @@ export function initBackendMenu() {
     const target = /** @type {HTMLElement} */ (e.target);
     const win = target && target.closest ? target.closest('cb-window[group="amp"]') : null;
     if (!win) return;
-    log('contextmenu on group=amp', win.getAttribute('title'));
+    log('contextmenu on group=amp', win.getAttribute('name'));
     e.preventDefault();
     // Backends drive MIDI synthesis only; suppress while an audio file
     // is playing through the <audio> element.

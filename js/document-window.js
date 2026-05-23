@@ -26,7 +26,21 @@ import {
   copy as vfsCopy,
   pathFor as vfsPathFor,
   list as vfsList,
+  isWritablePath,
 } from './vfs/index.js';
+import { openMenu } from './menu.js';
+import { promptDialog } from './dialog.js';
+import { pickPath } from './file-picker.js';
+
+function basename(p) {
+  if (!p) return '';
+  return p.slice(p.lastIndexOf('/') + 1);
+}
+function dirname(p) {
+  if (!p) return '';
+  const i = p.lastIndexOf('/');
+  return i <= 0 ? '/' : p.slice(0, i);
+}
 
 const LIBRARY_ROOT = '/Home/Library';
 
@@ -96,8 +110,93 @@ export async function currentPath(win) {
 }
 
 // Opens the document-window menu anchored to the clicked title region.
-// Implementation lives in this module; this is the entry point app-mount
-// dispatches to from a title click. Currently a stub — a follow-up commit
-// fills it in.
-export async function openDocumentMenu(_win, _documentCfg, _anchorEl) {
+// Entry point app-mount dispatches to from a title click.
+export async function openDocumentMenu(win, documentCfg, anchorEl) {
+  const path = await currentPath(win);
+  const writable = path ? isWritablePath(path) : false;
+  const rect = anchorEl.getBoundingClientRect();
+  openMenu({
+    x: rect.left,
+    y: rect.bottom,
+    items: [
+      { label: 'New',       action: () => doNew(documentCfg) },
+      { label: 'Open…',     action: () => doOpen(documentCfg) },
+      { separator: true },
+      { label: 'Rename…',   disabled: !path || !writable,
+        action: () => doRename(win, documentCfg) },
+      { label: 'Move…',     disabled: !path || !writable,
+        action: () => doMove(win, documentCfg) },
+      { label: 'Duplicate', disabled: !path,
+        action: () => doDuplicate(win, documentCfg) },
+    ],
+  });
+}
+
+async function doNew(documentCfg) {
+  const path = await createDraft(documentCfg);
+  documentCfg.open(path);
+}
+
+async function doOpen(documentCfg) {
+  let start = `${LIBRARY_ROOT}/${documentCfg.appLabel}/Drafts`;
+  try { await ensureDraftsDir(documentCfg.appLabel); }
+  catch { start = '/Home'; }
+  const picked = await pickPath({
+    title: `Open ${documentCfg.appLabel}`,
+    mode: 'file',
+    startPath: start,
+    okLabel: 'Open',
+  });
+  if (!picked) return;
+  documentCfg.open(picked);
+}
+
+async function doRename(win, documentCfg) {
+  const path = await currentPath(win);
+  if (!path) return;
+  const current = basename(path);
+  const next = await promptDialog('Rename to:', {
+    title: 'Rename',
+    defaultValue: current,
+    okLabel: 'Rename',
+  });
+  if (next == null) return;
+  const trimmed = next.trim();
+  if (!trimmed || trimmed === current) return;
+  // Disallow path separators — Rename is folder-local.
+  if (trimmed.includes('/')) {
+    console.warn('[document] Rename: name cannot contain "/"');
+    return;
+  }
+  const parent = dirname(path);
+  const target = `${parent === '/' ? '' : parent}/${trimmed}`;
+  await vfsMove(path, target);
+}
+
+async function doMove(win, documentCfg) {
+  const path = await currentPath(win);
+  if (!path) return;
+  const picked = await pickPath({
+    title: `Move ${basename(path)}`,
+    mode: 'directory',
+    startPath: dirname(path),
+    okLabel: 'Move',
+  });
+  if (!picked) return;
+  if (picked === dirname(path)) return;
+  const name = basename(path);
+  const target = `${picked === '/' ? '' : picked}/${name}`;
+  await vfsMove(path, target);
+}
+
+async function doDuplicate(win, documentCfg) {
+  const path = await currentPath(win);
+  if (!path) return;
+  // Duplicate always lands in the drafts folder with a Draft-N name.
+  await ensureDraftsDir(documentCfg.appLabel);
+  const dir = draftsDir(documentCfg.appLabel);
+  const name = await nextDraftName(documentCfg.appLabel);
+  const target = `${dir}/${name}`;
+  await vfsCopy(path, target);
+  documentCfg.open(target);
 }

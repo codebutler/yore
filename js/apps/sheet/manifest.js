@@ -3,6 +3,7 @@ export const manifest = {
   kind: 'app',
   category: 'work',
   icon: 'px-grid-2x2',
+  fileIcon: 'px-grid-2x2',
   opens:   ['sheet'],
   creates: [{
     label: 'Sheet',

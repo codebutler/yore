@@ -16,7 +16,6 @@ import { stat as vfsStat, readById, writeById, write as vfsWrite, mkdir as vfsMk
 import { followById } from '../../follow-by-id.js';
 import { recalc } from './formula.js';
 
-const DEFAULT_PATH = '/Home/Documents/Sheet/Untitled';
 const SAVE_DEBOUNCE_MS = 400;
 
 const DEFAULT_COLS = 26;
@@ -34,6 +33,18 @@ function isWinVisible(win) {
 }
 
 export function create() {
+  const sheetDocumentCfg = {
+    type: 'sheet',
+    appLabel: 'Sheet',
+    fileIcon: 'px-grid-2x2',
+    draftBody: () => ({
+      type: 'sheet',
+      creator: 'sheet',
+      body: emptyBodyJson(),
+    }),
+    open: (p) => show(p),
+  };
+
   let beforeCloseUnsub = null;
   const onPageHide = () => {
     for (const win of liveSheets()) flushSave(win._instance);
@@ -57,7 +68,11 @@ export function create() {
 
   async function show(path) {
     bindLifecycleListeners();
-    const target = path || DEFAULT_PATH;
+    let target = path;
+    if (!target) {
+      const { createDraft } = await import('../../document-window.js');
+      target = await createDraft(sheetDocumentCfg);
+    }
     let entryStat = await vfsStat(target).catch(() => null);
     if (!entryStat) {
       if (!isWritablePath(target)) {
@@ -78,6 +93,7 @@ export function create() {
       instanceKey: id,
       title: 'sheet:' + id,
       label: pathLabel(entryStat.path),
+      document: sheetDocumentCfg,
       minimized: true,
       body: () => loadTemplate('js/apps/sheet/template.html', 'tpl-sheet'),
       setup: (mountedWin) => {

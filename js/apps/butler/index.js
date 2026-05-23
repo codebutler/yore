@@ -74,11 +74,12 @@ export function create() {
       utility: true,
       sticky: true,
       noTaskButton: true,
-      noResize: true,
       noMinimize: true,
       noMaximize: true,
       width: 360,
       height: 120,
+      minWidth: 360,
+      minHeight: 120,
       center: true,
       body: () => loadTemplate("js/apps/butler/template.html", "tpl-butler"),
       setup: wireUp,
@@ -622,7 +623,7 @@ export function create() {
     // ("don't say coffee") prime the bad behavior instead of
     // preventing it. The name "Butler" is intentionally absent here:
     // the word alone reliably triggers valet/concierge roleplay.
-    return `You are a friendly chatbot inside pc, a retro simulation of an early-2000s personal computer. Today is ${date}. Help the user with their PC — answer questions and chat briefly, in one or two short sentences.`;
+    return `You are a friendly chatbot inside pc, a retro simulation of an early-2000s personal computer. Today is ${date}. Reply briefly, in one or two short sentences.`;
   }
 
   // ── settings ──────────────────────────────────────────────────────

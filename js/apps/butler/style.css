@@ -54,7 +54,7 @@ cb-window[app="butler"]
         justify-content: center;
         gap: 4px;
         flex: 0 0 auto;
-        aspect-ratio: 1 / 1;
+        width: 120px;
         padding: 8px;
         border-right: 1px solid rgb(var(--c-fg) / 0.25);
         box-sizing: border-box;
@@ -105,6 +105,7 @@ cb-window[app="butler"]
         display: flex;
         flex-direction: column;
         min-width: 0;
+        padding-bottom: 1px;
     }
     .butler-reply {
         flex: 1 1 auto;
@@ -125,17 +126,42 @@ cb-window[app="butler"]
         font-style: italic;
     }
 
-    .butler-input {
+    .butler-input-row {
         flex: 0 0 auto;
-        resize: none;
+        position: relative;
+        padding: 0 4px;
         background: var(--bg-input);
-        border: 1px solid rgb(var(--c-fg) / 0.25);
-        padding: 4px 8px;
-        margin: 6px;
+    }
+    .butler-prompt {
+        position: absolute;
+        left: 4px;
+        top: 4px;
+        height: 1.3em;
+        display: flex;
+        align-items: center;
+        color: rgb(var(--c-fg) / 0.7);
+        pointer-events: none;
+    }
+    .butler-input {
+        display: block;
+        width: 100%;
+        resize: none;
+        background: transparent;
+        border: none;
+        padding: 4px 0 4px calc(1em + 4px);
         line-height: 1.3;
-        min-height: calc(1.3em + 10px);
-        max-height: calc(1.3em * 5 + 10px);
+        box-sizing: border-box;
+        max-height: calc(1.3em * 5 + 8px);
         overflow-y: hidden;
+    }
+    .butler-input:focus {
+        outline: none;
+    }
+    .butler-input-row:focus-within .butler-prompt {
+        color: rgb(var(--c-accent));
+    }
+    .butler-input-row:has(.butler-input:disabled) .butler-prompt {
+        opacity: 0.55;
     }
 
     /* Settings panel (a separate cb-window via mountWindow). Used by

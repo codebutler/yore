@@ -145,6 +145,7 @@
 .px-flag          { --icon: url(../img/icons/pixelarticons/flag.svg); }
 
 /* App / desktop / start-menu icons. */
+.px-ai-user-circle { --icon: url(../img/icons/pixelarticons/ai-user-circle.svg); }
 .px-user          { --icon: url(../img/icons/pixelarticons/user.svg); }
 .px-briefcase     { --icon: url(../img/icons/pixelarticons/briefcase.svg); }
 .px-folder        { --icon: url(../img/icons/pixelarticons/folder.svg); }

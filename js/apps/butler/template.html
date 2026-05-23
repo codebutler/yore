@@ -1,0 +1,27 @@
+<template id="tpl-butler">
+  <div class="butler-body">
+    <div class="butler-sidebar-wrap">
+      <div class="butler-sidebar-header">
+        <button id="butler-new" class="butler-new">New Chat</button>
+        <button id="butler-settings" class="butler-settings" data-tooltip="Chat settings">
+          <span class="px-icon px-settings-cog"></span>
+        </button>
+      </div>
+      <cb-sidebar class="butler-sidebar" id="butler-sidebar"></cb-sidebar>
+    </div>
+    <div class="butler-main">
+      <div class="butler-status" id="butler-status">Butler is not loaded yet.</div>
+      <div class="butler-transcript" id="butler-transcript"></div>
+      <div class="butler-composer">
+        <textarea
+          id="butler-input"
+          class="butler-input"
+          placeholder="Load a model to start chatting…"
+          rows="2"
+          disabled></textarea>
+        <button id="butler-send" class="butler-send" disabled>Send</button>
+      </div>
+    </div>
+    <cb-statusbar class="butler-statusbar cb-selectable" id="butler-statusbar">Ready</cb-statusbar>
+  </div>
+</template>

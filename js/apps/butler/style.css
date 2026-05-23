@@ -1,0 +1,76 @@
+@scope (cb-window[app="butler"]) {
+  .butler-body {
+    display: grid;
+    grid-template-columns: 200px 1fr;
+    grid-template-rows: 1fr auto;
+    height: 100%;
+    min-height: 0;
+  }
+  .butler-sidebar-wrap {
+    grid-row: 1 / 3;
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid rgb(var(--c-fg) / 0.15);
+    min-height: 0;
+  }
+  .butler-sidebar-header {
+    display: flex;
+    gap: 4px;
+    padding: 6px;
+    border-bottom: 1px solid rgb(var(--c-fg) / 0.15);
+  }
+  .butler-new { flex: 1 1 auto; }
+  .butler-settings { width: 28px; }
+  .butler-sidebar {
+    flex: 1 1 auto;
+    overflow-y: auto;
+  }
+  .butler-main {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .butler-status {
+    padding: 8px 12px;
+    background: rgb(var(--c-accent) / 0.08);
+    border-bottom: 1px solid rgb(var(--c-fg) / 0.15);
+  }
+  .butler-transcript {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: 8px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .butler-message {
+    padding: 6px 10px;
+    border-radius: 6px;
+    max-width: 80%;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .butler-message.is-user {
+    align-self: flex-end;
+    background: rgb(var(--c-accent) / 0.15);
+  }
+  .butler-message.is-assistant {
+    align-self: flex-start;
+    background: var(--bg-button);
+  }
+  .butler-composer {
+    display: flex;
+    gap: 6px;
+    padding: 8px;
+    border-top: 1px solid rgb(var(--c-fg) / 0.15);
+  }
+  .butler-input {
+    flex: 1 1 auto;
+    resize: none;
+    background: var(--bg-input);
+    border: 1px solid rgb(var(--c-fg) / 0.2);
+    padding: 6px;
+  }
+  .butler-send { min-width: 70px; }
+  .butler-statusbar { grid-column: 1 / 3; }
+}

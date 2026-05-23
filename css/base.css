@@ -105,7 +105,9 @@ select {
   padding: 4px 6px;
   box-sizing: border-box;
 }
-textarea { font-family: 'Cairo', 'Geist Mono', sans-serif; font-size: 13px; line-height: 1.4; }
+/* Apps with body-text textareas (Stickies/Notes-style editors) opt into
+   a different face themselves; the global default keeps VT323 in sync
+   with the rest of the form chrome. */
 input::placeholder, textarea::placeholder { color: rgb(var(--c-fg) / 0.4); }
 input:focus, textarea:focus, select:focus {
   outline: 1px solid rgb(var(--c-accent) / 0.6);

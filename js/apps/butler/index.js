@@ -376,15 +376,16 @@ export function create() {
       typeof state.loadProgress === "number"
         ? ` ${Math.round(state.loadProgress)}%`
         : "";
-    // Animate trailing dots on "Thinking" so the user knows generation
-    // is still alive while generateText runs silently in the worker.
-    // state.thinkingTick advances on a setInterval (set up below); the
-    // ternary just rotates 0..3 trailing dots.
-    const dots = ".".repeat((state.thinkingTick ?? 0) % 4);
+    // Animate a braille spinner next to "Thinking" so the user knows
+    // generation is still alive while generateText runs silently in
+    // the worker. state.thinkingTick advances on a setInterval (set
+    // up below) and indexes into the 10-frame spinner.
+    const spinnerFrames = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏";
+    const spinner = spinnerFrames[(state.thinkingTick ?? 0) % spinnerFrames.length];
     label.textContent = state.loading
       ? `Loading${loadPct}`
       : state.generating
-        ? `Thinking${dots}`
+        ? `${spinner} Thinking`
         : state.speaking
           ? "Speaking"
           : ready
@@ -397,7 +398,7 @@ export function create() {
         if (!state) return;
         state.thinkingTick = (state.thinkingTick ?? 0) + 1;
         applyBubbleState();
-      }, 400);
+      }, 100);
     } else if (!state.generating && state._thinkingInterval) {
       clearInterval(state._thinkingInterval);
       state._thinkingInterval = null;

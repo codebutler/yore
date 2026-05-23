@@ -166,6 +166,8 @@ export function create() {
     state.els.input.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
+        // Read-only means a turn is in flight; don't resend.
+        if (state.els.input.readOnly) return;
         onSendClicked();
       } else if (e.key === "Escape") {
         e.preventDefault();
@@ -217,9 +219,24 @@ export function create() {
           action: toggleVoice,
         },
         { separator: true },
+        { label: "Reset", action: resetChat },
         { label: "Settings…", action: openSettings },
       ],
     });
+  }
+
+  function resetChat() {
+    if (!state?.chat) return;
+    state.abort?.abort();
+    stopSpeaking();
+    const { model, voice, voiceName, tools } = state.chat;
+    state.chat = makeFreshChat({ model });
+    if (voiceName) state.chat.voiceName = voiceName;
+    if (voice === false) state.chat.voice = false;
+    if (tools === true) state.chat.tools = true;
+    if (state.els?.reply) state.els.reply.textContent = "";
+    if (state.els?.input) state.els.input.value = "";
+    updateStatus();
   }
 
   function onCharacterClick() {
@@ -347,12 +364,14 @@ export function create() {
     const ready = !!state.chat && llm.isLoaded() && !state.loading;
     shell.classList.toggle("is-asleep", asleep);
     shell.classList.toggle("is-ready", ready);
-    // Input is always visible; disabled while the model is loading,
-    // while a generation is in flight, or while Butler is speaking —
-    // so the user's submitted text stays visible (greyed out) until
-    // the round is genuinely done.
+    // Input is always visible. Disabled while not ready (model loading
+    // or no chat yet). Read-only while a generation is in flight or
+    // Butler is speaking — so the user's submitted text stays visible
+    // until the round is done, but the textarea keeps focus styling
+    // and doesn't go grey like a disabled control.
     const busy = state.generating || state.speaking;
-    input.disabled = !ready || busy;
+    input.disabled = !ready;
+    input.readOnly = ready && busy;
     const loadPct =
       typeof state.loadProgress === "number"
         ? ` ${Math.round(state.loadProgress)}%`

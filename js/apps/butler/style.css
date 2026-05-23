@@ -157,10 +157,14 @@ cb-window[app="butler"]
     .butler-input:focus {
         outline: none;
     }
+    .butler-input:read-only {
+        color: rgb(var(--c-fg) / 0.55);
+    }
     .butler-input-row:focus-within .butler-prompt {
         color: rgb(var(--c-accent));
     }
-    .butler-input-row:has(.butler-input:disabled) .butler-prompt {
+    .butler-input-row:has(.butler-input:disabled) .butler-prompt,
+    .butler-input-row:has(.butler-input:read-only) .butler-prompt {
         opacity: 0.55;
     }
 

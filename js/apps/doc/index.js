@@ -598,7 +598,7 @@ function updateTitle(entry) {
   const base = pathLabel(entry.path);
   const newLabel = entry.dirty ? '• ' + base : base;
   entry.win.setAttribute('label', newLabel);
-  const titleEl = entry.win.querySelector('.cb-title');
+  const titleEl = entry.win.querySelector('.cb-title-label');
   if (titleEl?.firstChild) titleEl.firstChild.nodeValue = newLabel;
 }
 

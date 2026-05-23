@@ -224,7 +224,7 @@ async function refresh(win, path, idOverride, onIdChange) {
   while (body.firstChild) body.removeChild(body.firstChild);
   body.appendChild(await renderFiler(path, buildNav(win), { selectedPaths }));
   const newLabel = pathLabel(path);
-  const title = win.querySelector('.cb-title');
+  const title = win.querySelector('.cb-title-label');
   if (title) title.firstChild.nodeValue = newLabel;
   win.setAttribute('label', newLabel);
   // Taskbar reflects the current view, not just the launcher. The root

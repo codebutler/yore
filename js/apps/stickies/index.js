@@ -611,7 +611,7 @@ function buildInstance() {
         entry.path = newPath;
         const label = pathLabel(newPath);
         entry.win.setAttribute('label', label);
-        const titleEl = entry.win.querySelector('.cb-title');
+        const titleEl = entry.win.querySelector('.cb-title-label');
         if (titleEl?.firstChild) titleEl.firstChild.nodeValue = label;
         applyWritability(entry);
       },

@@ -230,7 +230,7 @@ function setWindowTitle(title) {
   if (!f.win) return;
   const label = title || 'Flick';
   f.win.setAttribute('label', label);
-  const el = f.win.querySelector('.cb-title');
+  const el = f.win.querySelector('.cb-title-label');
   if (el?.firstChild) el.firstChild.nodeValue = label;
 }
 

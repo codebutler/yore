@@ -155,7 +155,7 @@ function repaint(win, entry, opts) {
   body.appendChild(buildBody(entry, opts));
   const label = (entry.label || entry.name || 'Info').toUpperCase();
   win.setAttribute('label', label);
-  const titleEl = win.querySelector('.cb-title');
+  const titleEl = win.querySelector('.cb-title-label');
   if (titleEl?.firstChild) titleEl.firstChild.nodeValue = label;
 }
 

@@ -528,7 +528,7 @@ export function startWatchingPresence() {
 // observer) and the visible chrome.
 function renameWindow(win, screenName) {
   win.setAttribute('title', screenName);
-  const titleEl = win.querySelector('.cb-title');
+  const titleEl = win.querySelector('.cb-title-label');
   if (titleEl?.firstChild) titleEl.firstChild.nodeValue = screenName.toUpperCase();
 }
 

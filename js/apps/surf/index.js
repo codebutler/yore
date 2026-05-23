@@ -125,7 +125,7 @@ function wireUpInstance(win) {
     // Fall back to "Surf" only when there's literally nothing to show
     // (fresh blank page, pre-navigation).
     const next = label || 'Surf';
-    const titleEl = win.querySelector('.cb-title');
+    const titleEl = win.querySelector('.cb-title-label');
     if (titleEl?.firstChild) titleEl.firstChild.nodeValue = next;
     // Mirror to the `label` attribute so the taskbar's title observer
     // picks the change up.

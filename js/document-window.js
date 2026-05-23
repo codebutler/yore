@@ -26,11 +26,13 @@ import {
   copy as vfsCopy,
   pathFor as vfsPathFor,
   list as vfsList,
+  remove as vfsRemove,
   isWritablePath,
 } from './vfs/index.js';
 import { openMenu } from './menu.js';
-import { promptDialog, alertDialog } from './dialog.js';
+import { promptDialog, alertDialog, confirmDialog } from './dialog.js';
 import { pickPath } from './file-picker.js';
+import { hideWindowGroup } from './window-actions.js';
 
 function basename(p) {
   if (!p) return '';
@@ -199,4 +201,56 @@ async function doDuplicate(win, documentCfg) {
   const target = `${dir}/${name}`;
   await vfsCopy(path, target);
   documentCfg.open(target);
+}
+
+// True when `path` lives inside the drafts dir for `documentCfg.appLabel`.
+// A file Moved out of the drafts folder (e.g. into /Home/Documents) is no
+// longer a draft — close goes through the default hide flow.
+export function isDraftPath(documentCfg, path) {
+  if (!path || !documentCfg?.appLabel) return false;
+  const prefix = `${LIBRARY_ROOT}/${documentCfg.appLabel}/Drafts/`;
+  return path.startsWith(prefix);
+}
+
+// Open every persisted draft for this app as its own window. Returns the
+// number of drafts opened (0 if the drafts dir doesn't exist or is empty).
+// Used by app show() at cold launch — the app then only createDraft's if
+// the return value is 0.
+export async function restoreDrafts(documentCfg) {
+  const dir = `${LIBRARY_ROOT}/${documentCfg.appLabel}/Drafts`;
+  let entries = [];
+  try { entries = await vfsList(dir); } catch { return 0; }
+  let opened = 0;
+  for (const e of entries) {
+    if (e.type === 'folder') continue;
+    documentCfg.open(`${dir}/${e.name}`);
+    opened++;
+  }
+  return opened;
+}
+
+// Wire the draft-close prompt + delete action onto a cb-window. When the
+// user clicks X on a window whose current path is still inside the drafts
+// folder, ask before deleting — Cancel aborts the close, OK deletes the
+// file and proceeds with the normal hide. For windows whose document has
+// been Moved out of the drafts folder, both hooks are no-ops so the
+// default close behavior applies.
+export function installDocumentClose(win, documentCfg) {
+  win._closePrompt = async () => {
+    const path = await currentPath(win);
+    if (!isDraftPath(documentCfg, path)) return true;
+    const ok = await confirmDialog('Delete this draft?', {
+      title: 'Close Draft',
+      okLabel: 'Delete',
+      cancelLabel: 'Cancel',
+    });
+    return ok;
+  };
+  win._closeAction = async () => {
+    const path = await currentPath(win);
+    if (isDraftPath(documentCfg, path)) {
+      try { await vfsRemove(path); } catch (e) { console.warn('[document] delete failed:', e); }
+    }
+    hideWindowGroup(win, { skipDirtyCheck: true });
+  };
 }

@@ -29,7 +29,7 @@ import {
   isWritablePath,
 } from './vfs/index.js';
 import { openMenu } from './menu.js';
-import { promptDialog } from './dialog.js';
+import { promptDialog, alertDialog } from './dialog.js';
 import { pickPath } from './file-picker.js';
 
 function basename(p) {
@@ -123,9 +123,9 @@ export async function openDocumentMenu(win, documentCfg, anchorEl) {
       { label: 'Open…',     action: () => doOpen(documentCfg) },
       { separator: true },
       { label: 'Rename…',   disabled: !path || !writable,
-        action: () => doRename(win, documentCfg) },
+        action: () => doRename(win) },
       { label: 'Move…',     disabled: !path || !writable,
-        action: () => doMove(win, documentCfg) },
+        action: () => doMove(win) },
       { label: 'Duplicate', disabled: !path,
         action: () => doDuplicate(win, documentCfg) },
     ],
@@ -151,7 +151,7 @@ async function doOpen(documentCfg) {
   documentCfg.open(picked);
 }
 
-async function doRename(win, documentCfg) {
+async function doRename(win) {
   const path = await currentPath(win);
   if (!path) return;
   const current = basename(path);
@@ -165,7 +165,7 @@ async function doRename(win, documentCfg) {
   if (!trimmed || trimmed === current) return;
   // Disallow path separators — Rename is folder-local.
   if (trimmed.includes('/')) {
-    console.warn('[document] Rename: name cannot contain "/"');
+    await alertDialog('Name cannot contain "/".', { title: 'Rename' });
     return;
   }
   const parent = dirname(path);
@@ -173,7 +173,7 @@ async function doRename(win, documentCfg) {
   await vfsMove(path, target);
 }
 
-async function doMove(win, documentCfg) {
+async function doMove(win) {
   const path = await currentPath(win);
   if (!path) return;
   const picked = await pickPath({

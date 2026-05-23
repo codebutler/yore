@@ -293,11 +293,18 @@ export function closeWindow(winOrChild) {
     if (isSubordinate) hideSingleWindow(win);
     else hideWindowGroup(win, { skipDirtyCheck: true });
   };
-  if (clusterHasDirty(win)) {
-    confirmDiscardChanges(win).then((ok) => { if (ok) finish(); });
+  const continueClose = () => {
+    if (clusterHasDirty(win)) {
+      confirmDiscardChanges(win).then((ok) => { if (ok) finish(); });
+      return;
+    }
+    finish();
+  };
+  if (typeof win._closePrompt === 'function') {
+    Promise.resolve(win._closePrompt(win)).then((ok) => { if (ok) continueClose(); });
     return;
   }
-  finish();
+  continueClose();
 }
 
 // Hide a single window without touching the rest of its cluster. Sets

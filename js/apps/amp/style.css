@@ -242,6 +242,12 @@ html.mobile cb-window[app="amp"][title="Viz"] {
   justify-content: center;
 }
 .amp-btn:hover { background: rgb(var(--c-accent) / 0.1); }
+.amp-btn:disabled,
+.amp-btn:disabled:hover {
+  opacity: 0.35;
+  background: var(--bg-window);
+  cursor: var(--cursor-not-allowed);
+}
 /* Shuffle/repeat live on the transport row but read as toggle state, not
    momentary actions — dim when inactive, fill when on. */
 .amp-btn--toggle { opacity: 0.55; }

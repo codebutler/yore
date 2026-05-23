@@ -6,6 +6,7 @@
 
 import { wireContextMenuKeyboard } from '../../context-menu-keyboard.js';
 import { storage } from '../../app-state.js';
+import { isAudioMode } from './index.js';
 
 const TAG = '[backend-menu]';
 const debug = storage.get('cb-menu-debug') !== '0';
@@ -114,6 +115,9 @@ export function initBackendMenu() {
     if (!win) return;
     log('contextmenu on group=amp', win.getAttribute('title'));
     e.preventDefault();
+    // Backends drive MIDI synthesis only; suppress while an audio file
+    // is playing through the <audio> element.
+    if (isAudioMode()) { log('suppressed — audio mode'); return; }
     openMenu(e.clientX, e.clientY);
   });
 
@@ -124,6 +128,7 @@ export function initBackendMenu() {
     if (!btn) return;
     log('gear button click');
     e.preventDefault();
+    if (isAudioMode()) { log('suppressed — audio mode'); return; }
     const r = btn.getBoundingClientRect();
     openMenu(r.left, r.top - 8);
   });

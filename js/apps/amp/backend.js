@@ -27,6 +27,21 @@ export function loadScript(url) {
   return p;
 }
 
+// audioWorklet.addModule throws if called twice for the same URL on the same
+// context. Cache per (ctx, url) so backends can call it freely during init.
+const _loadedWorkletModules = new WeakMap();
+export function loadWorkletModule(audioCtx, url) {
+  let perCtx = _loadedWorkletModules.get(audioCtx);
+  if (!perCtx) {
+    perCtx = new Map();
+    _loadedWorkletModules.set(audioCtx, perCtx);
+  }
+  if (perCtx.has(url)) return perCtx.get(url);
+  const p = audioCtx.audioWorklet.addModule(url);
+  perCtx.set(url, p);
+  return p;
+}
+
 export async function createBackend(name) {
   if (name === 'fluidsynth') {
     const { FluidSynthBackend } = await import('./backend-fluidsynth.js');

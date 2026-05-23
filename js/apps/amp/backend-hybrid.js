@@ -11,13 +11,14 @@
 // program, you'll hear it as cat-piano, which is on-brand for this mode.
 
 import { getAudioCtx } from '../../audio.js';
-import { loadScript } from './backend.js';
+import { loadScript, loadWorkletModule } from './backend.js';
 import { storage } from '../../app-state.js';
 
 const MAIN_SF_URL = 'soundfonts/GeneralUser-GS.sf2';
 const CAT_SF_URL = 'soundfonts/Meowsic-Cat.sf2';
 const LIBFLUIDSYNTH_URL = 'https://unpkg.com/js-synthesizer@1.13.0/externals/libfluidsynth-2.4.6.js';
 const JS_SYNTH_URL = 'https://unpkg.com/js-synthesizer@1.13.0/dist/js-synthesizer.js';
+const JS_SYNTH_WORKLET_URL = 'https://unpkg.com/js-synthesizer@1.13.0/dist/js-synthesizer.worklet.js';
 
 // GM voice programs: 52=Choir Aahs, 53=Voice Oohs, 54=Synth Voice,
 // 85=Lead 6 Voice. Strong (but not sufficient) signal — many MIDIs tag a
@@ -147,14 +148,16 @@ if (typeof window !== 'undefined') {
 }
 
 async function loadSynth(audioCtx, destination, sfUrl) {
-  const synth = new window.JSSynth.Synthesizer();
+  const synth = new window.JSSynth.AudioWorkletNodeSynthesizer();
   synth.init(audioCtx.sampleRate);
+  // Must create the node (and thus open the worklet message port) before
+  // any other synth method — including loadSFont.
+  const node = synth.createAudioNode(audioCtx);
+  node.connect(destination);
   const resp = await fetch(sfUrl);
   if (!resp.ok) throw new Error('SoundFont fetch failed: ' + resp.status + ' ' + sfUrl);
   const buf = await resp.arrayBuffer();
   await synth.loadSFont(buf);
-  const node = synth.createAudioNode(audioCtx, 8192);
-  node.connect(destination);
   return { synth, node };
 }
 
@@ -171,9 +174,9 @@ export class HybridBackend {
   }
 
   async init(audioCtx, destination) {
-    await loadScript(LIBFLUIDSYNTH_URL);
     await loadScript(JS_SYNTH_URL);
-    await window.JSSynth.waitForReady();
+    await loadWorkletModule(audioCtx, LIBFLUIDSYNTH_URL);
+    await loadWorkletModule(audioCtx, JS_SYNTH_WORKLET_URL);
     [this.main, this.cat] = await Promise.all([
       loadSynth(audioCtx, destination, MAIN_SF_URL),
       loadSynth(audioCtx, destination, CAT_SF_URL),
@@ -316,11 +319,11 @@ export class HybridBackend {
   }
 
   // Same model as FluidSynthBackend.getLatencySec — both synth instances
-  // here run with the same 8192-frame batch.
+  // render in 128-frame quanta inside the AudioWorklet.
   getLatencySec() {
     const ac = getAudioCtx();
     if (!ac) return 0;
-    return (ac.outputLatency || ac.baseLatency || 0) + 8192 / ac.sampleRate;
+    return (ac.outputLatency || ac.baseLatency || 0) + 128 / ac.sampleRate;
   }
 
   getCatChannels() {

@@ -97,7 +97,7 @@ const player = {
   loadingFile: null,
 };
 
-const isAudioMode = () => !!player.audioEl;
+export const isAudioMode = () => !!player.audioEl;
 
 function formatTime(seconds) {
   const s = Math.max(0, Math.floor(seconds));
@@ -468,6 +468,7 @@ export async function openPlayer(item) {
   if (isAudioMode()) {
     try { player.audioEl.src = ''; } catch { /* best-effort */ }
     player.audioEl = null;
+    refreshCatToggleButton();
   }
   player.currentItem = item;
   refreshTrayLabel();
@@ -698,8 +699,15 @@ async function toggleCatVocals() {
   }
 }
 function refreshCatToggleButton() {
-  const btn = document.getElementById('amp-cat-toggle');
-  if (btn) btn.classList.toggle('is-active', isCatMode());
+  const btn = /** @type {HTMLButtonElement} */ (document.getElementById('amp-cat-toggle'));
+  if (!btn) return;
+  btn.classList.toggle('is-active', isCatMode());
+  // Cat Mode swaps the MIDI synth — meaningless while an MP3/WAV/etc.
+  // plays through the <audio> element, so disable it until the user picks
+  // a MIDI track again.
+  const audio = isAudioMode();
+  btn.disabled = audio;
+  btn.title = audio ? 'Cat Mode (MIDI only)' : 'Cat Mode';
 }
 
 // Pushes the current backend's cat-routed channel set into the sequencer
@@ -1435,7 +1443,10 @@ async function openAudioEntry(entry) {
   const seqRoot = document.getElementById('amp-sequencer');
   if (seqRoot) sequencer.resetMutes(seqRoot);
 
-  if (!player.audioEl) player.audioEl = createAudioElement();
+  if (!player.audioEl) {
+    player.audioEl = createAudioElement();
+    refreshCatToggleButton();
+  }
   const { readURL } = await import('../../vfs/index.js');
   let url;
   try { url = await readURL(entry.path); }

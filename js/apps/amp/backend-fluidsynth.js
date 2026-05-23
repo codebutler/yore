@@ -1,10 +1,11 @@
 // FluidSynth WASM backend via js-synthesizer with the built-in SMF player.
-// The synth itself sequences MIDI events on the audio thread, so timing is
-// sample-accurate — no setTimeout drift, no main-thread jitter. We just
-// hand it the raw .mid bytes and call playPlayer/stopPlayer/seekPlayer.
+// Runs inside an AudioWorklet so synthesis happens off the main thread —
+// timing is sample-accurate and renders survive main-thread stalls (window
+// drags, viz spikes, layout thrash). We just hand the .mid bytes to the
+// SMF player and call playPlayer/stopPlayer/seekPlayer.
 
 import { getAudioCtx } from '../../audio.js';
-import { loadScript } from './backend.js';
+import { loadScript, loadWorkletModule } from './backend.js';
 
 // SoundFont can be overridden at runtime via localStorage. Read fresh on
 // each init() so a hot backend-swap picks up the new file without a full
@@ -17,6 +18,7 @@ function getSoundFontUrl() {
 }
 const LIBFLUIDSYNTH_URL = 'https://unpkg.com/js-synthesizer@1.13.0/externals/libfluidsynth-2.4.6.js';
 const JS_SYNTH_URL = 'https://unpkg.com/js-synthesizer@1.13.0/dist/js-synthesizer.js';
+const JS_SYNTH_WORKLET_URL = 'https://unpkg.com/js-synthesizer@1.13.0/dist/js-synthesizer.worklet.js';
 
 export class FluidSynthBackend {
   constructor() {
@@ -29,21 +31,26 @@ export class FluidSynthBackend {
   }
 
   async init(audioCtx, destination) {
-    await loadScript(LIBFLUIDSYNTH_URL);
+    // Main-thread bundle defines JSSynth.AudioWorkletNodeSynthesizer (the
+    // proxy class). libfluidsynth + the worklet processor go into the
+    // AudioWorkletGlobalScope via audioWorklet.addModule so synthesis runs
+    // off the main thread.
     await loadScript(JS_SYNTH_URL);
-    await window.JSSynth.waitForReady();
+    await loadWorkletModule(audioCtx, LIBFLUIDSYNTH_URL);
+    await loadWorkletModule(audioCtx, JS_SYNTH_WORKLET_URL);
 
-    this.synth = new window.JSSynth.Synthesizer();
+    this.synth = new window.JSSynth.AudioWorkletNodeSynthesizer();
     this.synth.init(audioCtx.sampleRate);
+    // createAudioNode must run before any other synth method — the
+    // message port to the worklet isn't open until the node is created.
+    this.synthNode = this.synth.createAudioNode(audioCtx);
+    this.synthNode.connect(destination);
 
     const url = getSoundFontUrl();
     const resp = await fetch(url);
     if (!resp.ok) throw new Error('SoundFont fetch failed: ' + resp.status + ' ' + url);
     const buf = await resp.arrayBuffer();
     await this.synth.loadSFont(buf);
-
-    this.synthNode = this.synth.createAudioNode(audioCtx, 8192);
-    this.synthNode.connect(destination);
   }
 
   dispose() {
@@ -136,13 +143,12 @@ export class FluidSynthBackend {
 
   // Delay from synth scheduling to user hearing — used by the sequencer
   // playhead to track the audio rather than the schedule clock. The
-  // 8192-frame batch passed to createAudioNode is the synth's own
-  // produce-ahead queue; the OS output buffer is reported by the audio
-  // context as outputLatency.
+  // AudioWorklet renders one 128-frame quantum at a time; the OS output
+  // buffer is reported by the audio context as outputLatency.
   getLatencySec() {
     const ac = getAudioCtx();
     if (!ac) return 0;
-    return (ac.outputLatency || ac.baseLatency || 0) + 8192 / ac.sampleRate;
+    return (ac.outputLatency || ac.baseLatency || 0) + 128 / ac.sampleRate;
   }
 
 

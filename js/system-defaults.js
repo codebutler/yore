@@ -14,7 +14,7 @@ import { DEFAULT_SHARED } from './net-fs/protocol.js';
 
 // Bump when the default desktop layout changes shape (icons added,
 // removed, repositioned).
-const DESKTOP_SEED_VERSION = 22;
+const DESKTOP_SEED_VERSION = 23;
 const DESKTOP_SEED_VERSION_KEY = 'cb.desktop-seed-version';
 const QUICKLAUNCH_SEED_VERSION = 10;
 const QUICKLAUNCH_SEED_VERSION_KEY = 'cb.quicklaunch-seed-version';
@@ -31,8 +31,8 @@ const MOVIES_SEED_VERSION_KEY = 'cb.movies-seed-version';
 
 // Left-edge column on the desktop: y stack PC (built-in, y=40),
 // Network (built-in, y=120), Home (y=200), Amp (y=280), Buddies
-// (y=360), codebutler.com (y=440), GitHub (y=520), Trash (built-in,
-// anchored bottom).
+// (y=360), Butler (y=440), codebutler.com (y=520), GitHub (y=600),
+// Trash (built-in, anchored bottom).
 // PC and Trash are NOT seeded — the desktop renderer stamps them as
 // built-in DOM-only icons. Explicit `icon` on each entry so they
 // don't inherit from the resolved target (fragile: Home resolves to
@@ -45,8 +45,9 @@ const DESKTOP_ITEMS = [
   { kind: 'alias',    name: 'Home',           target: '/Home',                      icon: 'px-home',          x: 40, y: 200 },
   { kind: 'alias',    name: 'Amp',            target: '/Apps/Media/Amp.app',        icon: 'px-audio-waveform', x: 40, y: 280 },
   { kind: 'alias',    name: 'Buddies',        target: '/Apps/Internet/Buddies.app', icon: 'px-users',         x: 40, y: 360 },
-  { kind: 'shortcut', name: 'codebutler.com', target: 'https://codebutler.com',     icon: 'px-globe',         x: 40, y: 440 },
-  { kind: 'shortcut', name: 'GitHub',         target: 'https://github.com/codebutler/pc', icon: 'px-github',    x: 40, y: 520 },
+  { kind: 'alias',    name: 'Butler',         target: '/Apps/Tools/Butler.app',     icon: 'px-robot-face-happy', x: 40, y: 440 },
+  { kind: 'shortcut', name: 'codebutler.com', target: 'https://codebutler.com',     icon: 'px-globe',         x: 40, y: 520 },
+  { kind: 'shortcut', name: 'GitHub',         target: 'https://github.com/codebutler/pc', icon: 'px-github',    x: 40, y: 600 },
 ];
 
 // Win98-style strip at the taskbar's bottom-left. Pins are regular

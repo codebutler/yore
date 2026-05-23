@@ -106,7 +106,11 @@ export function create() {
     bindLifecycleListeners();
     let target = path;
     if (!target) {
-      const { createDraft } = await import('../../document-window.js');
+      const { restoreDrafts, createDraft } = await import('../../document-window.js');
+      if (getAllInstanceWindows('paint').length === 0) {
+        const opened = await restoreDrafts(paintDocumentCfg);
+        if (opened > 0) return;
+      }
       target = await createDraft(paintDocumentCfg);
     }
     let entryStat = await vfsStat(target).catch(() => null);

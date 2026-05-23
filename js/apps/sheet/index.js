@@ -70,7 +70,11 @@ export function create() {
     bindLifecycleListeners();
     let target = path;
     if (!target) {
-      const { createDraft } = await import('../../document-window.js');
+      const { restoreDrafts, createDraft } = await import('../../document-window.js');
+      if (getAllInstanceWindows('sheet').length === 0) {
+        const opened = await restoreDrafts(sheetDocumentCfg);
+        if (opened > 0) return;
+      }
       target = await createDraft(sheetDocumentCfg);
     }
     let entryStat = await vfsStat(target).catch(() => null);

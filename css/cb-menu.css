@@ -6,7 +6,11 @@
    is still that corner, which is the click point after the flip). */
 .cb-context-menu {
   position: fixed;
-  z-index: 10000;
+  /* Above any cb-dialog backdrop (100000) and the run-dialog (100001)
+     so menus opened from inside a custom dialog (e.g. cb-select in
+     Butler's old Settings, future picker dialogs) render in front of
+     the dialog instead of being hidden behind its backdrop. */
+  z-index: 110000;
   min-width: 120px;
   border: 1px solid rgb(var(--c-accent) / 0.55);
   background: var(--bg-window);

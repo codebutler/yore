@@ -52,10 +52,10 @@ When a custom helper exists, use it. Browser-native chrome breaks the desktop il
 - Sidebar: `<cb-sidebar>` + `<cb-sidebar-section header="…">` + `<cb-sidebar-item value="…" [active]>` (`js/components/cb-sidebar.js`). Left-rail category nav. Same event/value contract as cb-tabs (`sidebar-change` event with `{ value, item }`; programmatic `.value = '...'` is silent). Used by Glyphs; ready to slot into Calendar categories, Mail folders, Filer places, Buddies buddy list when those are touched.
 - Tree: `<cb-tree>` (`js/components/cb-tree.js`). Generic hierarchical view with expand/collapse + selection. Data-driven: `tree.nodes = [{ id, label, count?, children?:[...] }, ...]; tree.expanded = new Set([...]); tree.value = id;`. Events: `tree-select` (`detail: { id, node, kind: 'branch' | 'leaf' }`), `tree-toggle` (`detail: { id, node, expanded }`). Clicking a branch's twist toggles; clicking its label selects + auto-expands; leaves just select. Used by Internals Registry; ready for VFS sidebars, settings nav, any twist-collapse tree.
 - Empty placeholder: `<cb-empty>` (`js/components/cb-empty.js`). Italic dim "No X yet" copy. Drop in flow inline, or add `data-overlay` to absolute-position over an empty list (parent must be `position: relative`). Hidden via the `hidden` attribute when data arrives.
+- Select dropdown: `<cb-select>` (`js/components/cb-select.js`). Drop-in replacement for `<select>` — renders as a styled button, opens its options through `openMenu()` so the popup matches the rest of the OS chrome. Two ways to populate: light-DOM `<option>` children (matches native markup) or imperative `sel.options = [{ value, label, style? }, ...]`. Read/write via `sel.value`; listen for `change` (`detail: { value }`). Per-option `style` doubles as a font-preview hint — applied to both the menu row AND the closed-state label when that option is current. Auto-registered by `js/app-mount.js`; styling lives in `css/base.css`.
 
 ### Known gaps — no custom helper yet
 When you hit one, build the helper rather than papering over with native:
-- `<select>` — used in write/swap/buddies. Build `cb-select` (button + `openMenu`).
 - `<input type="checkbox">`, `<input type="radio">`, `<input type="color">`, `<input type="range">`, `<input type="date">`, `<details>` — tolerable today; flag when you hit a styling/UX need.
 
 ### Cross-module DOM rule

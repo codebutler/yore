@@ -1,21 +1,40 @@
-// Models exposed in Butler's picker. `id` is the HuggingFace repo path
-// passed to pipeline('text-generation', id, …). The repo must publish
-// ONNX weights in onnx/ — the official HuggingFaceTB / onnx-community
-// SmolLM2 / Llama-3.2 / Qwen2.5 repos all do. `dtype` chooses the
-// quantization the pipeline downloads; q4f16 is the smolest fast option
-// on WebGPU. `sizeMb` is a rough first-download estimate.
+// Models exposed in Butler's picker. `id` is the MLC prebuilt-model
+// id passed to webLLM(id) (see vendor/web-llm/). The quantization
+// suffix (q4f16_1, q4f32_1, etc.) is part of the id; WebLLM resolves
+// it against its prebuiltAppConfig.model_list. Browse the catalog at:
+//   https://github.com/mlc-ai/web-llm/blob/main/src/config.ts
+// `sizeMb` is a rough first-download estimate.
 
+// Ordered smallest → largest so the picker reads as a clear quality
+// ladder. Qwen3 0.6B is the phone-tier minimum; Llama 3.2 3B is the
+// desktop default. SmolLM2 1.7B and Phi 3.5 mini were removed — the
+// SmolLM2 was the awkward middle (too big for phones, too weak vs.
+// the 3B); Phi never produced replies that felt as on-brand as Llama
+// at the same ~2 GB tier.
 export const MODELS = [
-  { id: 'HuggingFaceTB/SmolLM2-360M-Instruct',  label: 'SmolLM2 360M',  dtype: 'q4f16', sizeMb: 250  },
-  { id: 'HuggingFaceTB/SmolLM2-1.7B-Instruct',  label: 'SmolLM2 1.7B',  dtype: 'q4f16', sizeMb: 1100 },
-  { id: 'onnx-community/Llama-3.2-1B-Instruct', label: 'Llama 3.2 1B',  dtype: 'q4f16', sizeMb: 880  },
-  { id: 'onnx-community/Qwen2.5-0.5B-Instruct', label: 'Qwen 2.5 0.5B', dtype: 'q4f16', sizeMb: 400  },
-  { id: 'onnx-community/Qwen2.5-1.5B-Instruct', label: 'Qwen 2.5 1.5B', dtype: 'q4f16', sizeMb: 1000 },
+  { id: 'Qwen3-0.6B-q4f16_1-MLC',             label: 'Qwen 3 0.6B',    sizeMb: 400  },
+  { id: 'Llama-3.2-1B-Instruct-q4f16_1-MLC',  label: 'Llama 3.2 1B',   sizeMb: 880  },
+  { id: 'Llama-3.2-3B-Instruct-q4f16_1-MLC',  label: 'Llama 3.2 3B',   sizeMb: 2200 },
 ];
 
-export const DEFAULT_MODEL_ID = 'HuggingFaceTB/SmolLM2-360M-Instruct';
-export const DEFAULT_SYSTEM_PROMPT =
-  'You are Butler, a courteous and concise assistant. Answer succinctly and ask for clarification when the user's request is ambiguous.';
+// Mobile Safari (and Android browsers) cap per-tab GPU memory tightly
+// enough that the 2.2 GB Llama 3.2 3B usually can't load — pick a
+// phone-friendly default instead. Qwen3 0.6B at ~400 MB is the
+// smallest model in the list that still gives coherent chat replies.
+//
+// iPadOS 13+ reports a Mac UA, so the touch-points check catches it.
+function isMobileDevice() {
+  if (typeof navigator === "undefined") return false;
+  if (navigator.userAgentData?.mobile) return true;
+  const ua = navigator.userAgent || "";
+  if (/iPhone|iPad|iPod|Android/i.test(ua)) return true;
+  if (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) return true;
+  return false;
+}
+
+export const DEFAULT_MODEL_ID = isMobileDevice()
+  ? 'Qwen3-0.6B-q4f16_1-MLC'
+  : 'Llama-3.2-3B-Instruct-q4f16_1-MLC';
 
 export function modelById(id) {
   return MODELS.find(m => m.id === id) || null;

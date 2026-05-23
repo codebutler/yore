@@ -20,7 +20,6 @@
 // label fresh, and pathFor keeps menu actions correct.
 
 import {
-  stat as vfsStat,
   mkdir as vfsMkdir,
   write as vfsWrite,
   move as vfsMove,
@@ -35,9 +34,10 @@ function draftsDir(appLabel) {
   return `${LIBRARY_ROOT}/${appLabel}/Drafts`;
 }
 
-// mkdir each segment of /Home/Library/<appLabel>/Drafts/. Idempotent —
-// userFS may throw EEXIST/EISDIR on already-existing segments which we
-// swallow. Other errors propagate.
+// mkdir each segment of /Home/Library/<appLabel>/Drafts/. mkdir returns
+// silently when the path already exists as a folder; the catch is the
+// project-wide idiom (matches ensureParentFolders in doc/sheet/text) for
+// the rare case a backend signals already-exists via err.code.
 async function ensureDraftsDir(appLabel) {
   const segments = ['Home', 'Library', appLabel, 'Drafts'];
   let cur = '';
@@ -95,7 +95,9 @@ export async function currentPath(win) {
   catch { return null; }
 }
 
-// Placeholder for the menu opener — wired up in Task 4.
+// Opens the document-window menu anchored to the clicked title region.
+// Implementation lives in this module; this is the entry point app-mount
+// dispatches to from a title click. Currently a stub — a follow-up commit
+// fills it in.
 export async function openDocumentMenu(_win, _documentCfg, _anchorEl) {
-  // Filled in by Task 4.
 }

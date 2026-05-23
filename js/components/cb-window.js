@@ -98,6 +98,7 @@ function saveClusterDocks(groupName) {
     snapshot[title] = {
       dockTo: m.dataset.dockTo,
       dockSide: m.dataset.dockSide || 'bottom',
+      dockAlign: m.dataset.dockAlign || 'start',
     };
   }
   storage.setJson(DOCKS_KEY(groupName), snapshot);
@@ -114,6 +115,7 @@ function restoreClusterDocks(groupName) {
     if (!byTitle.has(entry.dockTo)) continue;
     el.dataset.dockTo = entry.dockTo;
     el.dataset.dockSide = entry.dockSide;
+    if (entry.dockAlign) el.dataset.dockAlign = entry.dockAlign;
   }
 }
 
@@ -168,10 +170,15 @@ registerReflowCluster(reflowCluster);
 // (e.g. Amp's Playlist dropped to the right of the main window) sets
 // dock-side explicitly via the drag re-attach detector.
 //
-// Width/height inheritance: vertical docks (top/bottom) inherit the
-// parent's width so the subtree reads as a single column; horizontal
-// docks (left/right) keep their own width and don't inherit height
-// either — the docked panel just snaps its top edge to the parent.
+// Cross-axis alignment is controlled by data-dock-align
+// (start | center | end), defaulting to 'start' for backward compat.
+// With 'start', vertical docks (top/bottom) inherit the parent's
+// width so the subtree reads as a single column; horizontal docks
+// (left/right) keep their own width and don't inherit height — the
+// docked panel just snaps its top edge to the parent. 'center' / 'end'
+// keep the docked window's own size and place it along the parent's
+// edge; use these when the child is intentionally a different size
+// from the parent (e.g. a wide speech bubble above a narrow avatar).
 
 function dockTitle(m) { return m.getAttribute('title'); }
 
@@ -244,26 +251,47 @@ function dockSize(el) {
   };
 }
 
+// data-dock-align controls cross-axis placement against the parent edge.
+// For top/bottom docking, cross-axis is X; for left/right, it's Y.
+//
+//   'start'  (default) — align the leading edges (left for top/bottom,
+//                        top for left/right) AND, for top/bottom docks,
+//                        inherit the parent's width so a column-stack
+//                        reads as one continuous strip. This preserves
+//                        the legacy behavior every existing cluster
+//                        (Amp's Viz-below-Amp, etc.) was built on.
+//   'center' — center the child along the parent's cross-axis edge.
+//              Child keeps its own size; no inheritance. Used when the
+//              child is intentionally narrower or wider than the parent
+//              (e.g. Butler's speech bubble above its character sprite).
+//   'end'    — align trailing edges (right for top/bottom, bottom for
+//              left/right). Child keeps its own size.
 function placeDocked(child, parent) {
   const pL = parseFloat(parent.style.left) || 0;
   const pT = parseFloat(parent.style.top) || 0;
   const p = dockSize(parent);
   const c = dockSize(child);
-  const side = child.dataset.dockSide || 'bottom';
-  if (side === 'bottom') {
-    child.style.left = pL + 'px';
-    child.style.top = (pT + p.h) + 'px';
-    child.style.width = p.w + 'px';
-  } else if (side === 'top') {
-    child.style.left = pL + 'px';
-    child.style.top = (pT - c.h) + 'px';
-    child.style.width = p.w + 'px';
-  } else if (side === 'right') {
-    child.style.left = (pL + p.w) + 'px';
-    child.style.top = pT + 'px';
-  } else if (side === 'left') {
-    child.style.left = (pL - c.w) + 'px';
-    child.style.top = pT + 'px';
+  const side  = child.dataset.dockSide  || 'bottom';
+  const align = child.dataset.dockAlign || 'start';
+  if (side === 'top' || side === 'bottom') {
+    if (align === 'start') {
+      child.style.left = pL + 'px';
+      child.style.width = p.w + 'px';
+    } else if (align === 'center') {
+      child.style.left = (pL + (p.w - c.w) / 2) + 'px';
+    } else {
+      child.style.left = (pL + p.w - c.w) + 'px';
+    }
+    child.style.top = (side === 'top' ? pT - c.h : pT + p.h) + 'px';
+  } else {
+    if (align === 'start') {
+      child.style.top = pT + 'px';
+    } else if (align === 'center') {
+      child.style.top = (pT + (p.h - c.h) / 2) + 'px';
+    } else {
+      child.style.top = (pT + p.h - c.h) + 'px';
+    }
+    child.style.left = (side === 'left' ? pL - c.w : pL + p.w) + 'px';
   }
 }
 
@@ -420,7 +448,13 @@ class CbWindow extends HTMLElement {
 
     // Listeners -----------------------------------------------------------
     this._wireActivation();
-    this._wireDrag(titlebar || this);
+    // `drag-anywhere` opts a windowed (titlebar-having) app into the same
+    // whole-window drag wiring as no-titlebar windows: pointerdown anywhere
+    // on the cb-window starts a drag, skipping the same interactive-element
+    // list. Used by overlay-style apps where the body itself is the drag
+    // affordance (Butler's character sprite, for example).
+    const dragAnywhere = this.hasAttribute('drag-anywhere');
+    this._wireDrag(titlebar && !dragAnywhere ? titlebar : this);
     if (titlebar) {
       titlebar.addEventListener('dblclick', (e) => {
         if (/** @type {HTMLElement} */ (e.target).closest('cb-close, cb-collapse')) return;
@@ -469,12 +503,13 @@ class CbWindow extends HTMLElement {
     // on mobile. Mouse input dispatches the same pointer events on
     // desktop, so behavior is unchanged there.
     //
-    // `source` is normally the cb-titlebar. For no-titlebar windows it's
-    // the cb-window itself — drag from anywhere except interactive child
-    // elements (textarea, inputs, the resize handle, anything the app
-    // marks data-no-drag) so the user can grab the chrome-free window
-    // from any background surface.
-    const noTitlebar = source === this;
+    // `source` is normally the cb-titlebar. When it's the cb-window itself
+    // we apply a broader skip list — chrome-free apps (no-titlebar) and
+    // drag-anywhere apps (titlebar plus body-drag) both share this code-
+    // path: drag from any non-interactive surface (excluding textareas,
+    // inputs, buttons, the resize handle, anything marked data-no-drag).
+    const wholeWindowSource = source === this;
+    const noTitlebar = wholeWindowSource;
     source.addEventListener('pointerdown', (e) => {
       // Mobile: app windows are locked to maximized; only utility windows
       // (popover dialogs) remain draggable so they can be repositioned.
@@ -512,6 +547,19 @@ class CbWindow extends HTMLElement {
       // either would make per-frame drag updates tween visibly. Restored
       // on mouseup so the settling phase still animates.
       for (const s of starts) s.el.style.transition = 'none';
+      // Mark every dragged member with .dragging so apps can style during
+      // an in-flight drag (opacity, etc.). Removed in onUp.
+      for (const s of starts) s.el.classList.add('dragging');
+      // Cursor override: browsers freeze the captured-element cursor at
+      // pointerdown time for pointer-capture drags, so neither :active nor
+      // a class added mid-drag on the dragged element reliably switches
+      // the cursor. Forcing it via a class on <html> with a !important
+      // universal selector (see cb-window.css) bypasses that — the cursor
+      // applies wherever the pointer goes for the duration of the drag.
+      // Opt-in via drag-anywhere so unrelated apps keep their default
+      // window-drag cursor (move).
+      const dragOverrideCursor = this.hasAttribute('drag-anywhere');
+      if (dragOverrideCursor) document.documentElement.classList.add('cb-window-dragging');
       setResizingWindow(this);
       const half = CELL / 2;
       // Snap the lead's position, then apply the SAME delta + overshoot
@@ -550,9 +598,11 @@ class CbWindow extends HTMLElement {
         // Restore transitions so the .settling phase can ease back to zero.
         for (const s of starts) s.el.style.transition = '';
         for (const s of starts) {
+          s.el.classList.remove('dragging');
           s.el.classList.add('settling');
           s.el.style.transform = 'translate(0, 0)';
         }
+        if (dragOverrideCursor) document.documentElement.classList.remove('cb-window-dragging');
         setTimeout(() => {
           for (const s of starts) {
             s.el.classList.remove('settling');

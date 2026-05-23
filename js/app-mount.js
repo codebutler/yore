@@ -23,6 +23,12 @@
 //                   wires on the cb-window itself, skipping interactive
 //                   targets (textarea, inputs, [data-no-drag]). The app
 //                   supplies its own close affordance (e.g. Stickies).
+//   dragAnywhere  — extend the no-titlebar drag wiring to a windowed
+//                   (titlebar-having) app: pointerdown anywhere on the
+//                   cb-window starts a drag using the SAME codepath as
+//                   the titlebar (close/min/max/textarea/etc. are still
+//                   skipped). Use for overlay-style apps whose body is
+//                   the drag affordance — e.g. Butler's character sprite.
 //   noTaskButton  — skip the taskbar task-button entirely (boolean).
 //                   Pair with trayId for tray-only apps whose
 //                   minimize FLIP morphs into a tray icon instead.
@@ -68,6 +74,13 @@
 //                    bottom-chain default on first interaction).
 //   dockSide      — top | bottom | left | right — which edge of dockTo we
 //                   sit against. Default: bottom.
+//   dockAlign     — start | center | end — cross-axis alignment against
+//                   the parent edge. Default 'start' replicates the
+//                   legacy behavior (align leading edges; for top/bottom
+//                   docks also inherit the parent's width). 'center' /
+//                   'end' keep the child's own size and place it along
+//                   the parent's edge; use these when the docked window
+//                   is intentionally narrower or wider than its parent.
 //   userClosed    — start hidden, surviving cluster show/restore (i.e.
 //                   the panel is "off by default", revealable via an
 //                   explicit toggle but not by the lead being shown).
@@ -290,6 +303,7 @@ async function doMountWindow(manifest) {
   setAttr(win, 'no-minimize', manifest.noMinimize);
   setAttr(win, 'no-maximize', manifest.noMaximize);
   setAttr(win, 'no-titlebar', manifest.noTitlebar);
+  setAttr(win, 'drag-anywhere', manifest.dragAnywhere);
   setAttr(win, 'no-task-button', manifest.noTaskButton);
   setAttr(win, 'utility', manifest.utility);
   setAttr(win, 'sticky', manifest.sticky);
@@ -352,6 +366,7 @@ async function doMountWindow(manifest) {
   setAttr(win, 'group-lead', manifest.groupLead);
   if (manifest.dockTo) win.dataset.dockTo = manifest.dockTo;
   if (manifest.dockSide) win.dataset.dockSide = manifest.dockSide;
+  if (manifest.dockAlign) win.dataset.dockAlign = manifest.dockAlign;
   if (manifest.userClosed) win.dataset.userClosed = '1';
   if (typeof manifest.onClose === 'function') win._closeAction = manifest.onClose;
 

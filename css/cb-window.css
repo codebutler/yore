@@ -720,3 +720,14 @@ html.mobile cb-toolbar input:not([type]) {
   min-height: 36px;
   padding: 6px 10px;
 }
+
+
+/* Drag-anywhere cursor override: while a drag-anywhere window is being
+   dragged, cb-window.js adds .cb-window-dragging to <html>. Force the
+   grabbing cursor on every element so the visual cursor stays grabbing
+   regardless of pointer-capture quirks that freeze the captured-element
+   cursor at pointerdown time. */
+html.cb-window-dragging,
+html.cb-window-dragging * {
+  cursor: var(--cursor-grabbing) \!important;
+}

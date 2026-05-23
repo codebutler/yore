@@ -89,6 +89,15 @@
 //                   still runs the dirty-check + TOPIC_BEFORE_CLOSE emit,
 //                   then calls this instead of hideWindowGroup. Use for
 //                   apps where × means "quit" rather than "hide" (Amp).
+//   document      — optional object enabling system-level "Document
+//                   window" chrome (file icon + chevron in the title
+//                   that opens a New/Open/Rename/Move/Duplicate menu).
+//                   Shape:
+//                     { type, appLabel, fileIcon, draftBody, open(path) }
+//                   See js/document-window.js for the contract.
+//                   Setting this sets the `document` + `document-icon`
+//                   attributes on the cb-window (cb-window stamps the
+//                   chrome) and wires the title click to openDocumentMenu.
 //
 // Three caching modes — pick exactly one (or none):
 //
@@ -297,6 +306,19 @@ async function doMountWindow(manifest) {
   // descendant — `title` is the identity attribute we used to use,
   // but HTML's title attribute is inherited as a hover tooltip.
   setAttr(win, 'name', manifest.title);
+  // Document-window chrome (file icon + chevron in titlebar, click → menu).
+  // The attributes drive cb-window's titlebar stamping; the listener
+  // bridges title clicks into js/document-window.js so the menu can
+  // resolve the current VFS path from win.dataset.instanceKey.
+  if (manifest.document) {
+    setAttr(win, 'document', true);
+    if (manifest.document.fileIcon) {
+      setAttr(win, 'document-icon', manifest.document.fileIcon);
+    }
+  }
+  if (manifest.instanceKey != null) {
+    win.dataset.instanceKey = String(manifest.instanceKey);
+  }
   setAttr(win, 'label', manifest.label);
   setAttr(win, 'label-suffix', manifest.labelSuffix);
   setAttr(win, 'min-id', manifest.minId);
@@ -389,6 +411,20 @@ async function doMountWindow(manifest) {
   const host = document.getElementById('content');
   if (!host) throw new Error('mountWindow: #content not found');
   host.appendChild(win);
+
+  // Document-menu click handler. The titlebar is stamped in cb-window's
+  // connectedCallback (which fires synchronously on appendChild above),
+  // so .cb-title is already in the DOM by this point.
+  if (manifest.document) {
+    const titleEl = win.querySelector('cb-titlebar > .cb-title');
+    if (titleEl) {
+      titleEl.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const { openDocumentMenu } = await import('./document-window.js');
+        await openDocumentMenu(win, manifest.document, titleEl);
+      });
+    }
+  }
 
   // Register this window with the owning process record so killApp()
   // can forcibly remove it, and so the registry's auto-quit sweep

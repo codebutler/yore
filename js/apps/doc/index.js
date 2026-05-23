@@ -19,7 +19,6 @@ import { followById } from '../../follow-by-id.js';
 import { customDialog } from '../../dialog.js';
 import { parseSchemeUrl, hasScheme, dispatchUrl } from '../../url-schemes.js';
 
-const DEFAULT_PATH = '/Home/Documents/Write/Untitled';
 const SAVE_DEBOUNCE_MS = 400;
 
 // Per-window state lives on `win._instance`. The framework caches each
@@ -32,6 +31,13 @@ function isWinVisible(win) {
 }
 
 export function create() {
+  const docDocumentCfg = {
+    type: 'doc',
+    appLabel: 'Doc',
+    fileIcon: 'px-file-text',
+    draftBody: { type: 'doc', creator: 'doc', body: '<p></p>' },
+    open: (p) => show(p),
+  };
   let beforeCloseUnsub = null;
   const onPageHide = () => {
     for (const win of liveDocs()) flushSave(win._instance);
@@ -53,13 +59,13 @@ export function create() {
     window.addEventListener('pagehide', onPageHide);
   }
 
-  // show(path) — open or focus the doc at `path`. Called by launchApp with
-  // no args from the Start menu / dock; in that case we open the default
-  // Untitled scratch doc, matching the Notes scratch-note pattern.
-  // Lazy-creates the entry if it's missing AND writable.
   async function show(path) {
     bindLifecycleListeners();
-    const target = path || DEFAULT_PATH;
+    let target = path;
+    if (!target) {
+      const { createDraft } = await import('../../document-window.js');
+      target = await createDraft(docDocumentCfg);
+    }
     let entryStat = await vfsStat(target).catch(() => null);
     if (!entryStat) {
       if (!isWritablePath(target)) {
@@ -76,6 +82,7 @@ export function create() {
       instanceKey: id,
       title: 'doc:' + id,
       label: pathLabel(entryStat.path),
+      document: docDocumentCfg,
       minimized: true,
       width: 720,
       height: 540,

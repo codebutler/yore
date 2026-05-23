@@ -21,7 +21,6 @@ import { on as busOn } from '../../bus.js';
 import { mountWindow, getAllInstanceWindows } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 
-const DEFAULT_PATH = '/Home/Documents/Text/Untitled';
 const SAVE_DEBOUNCE_MS = 400;
 
 function pathLabel(path) {
@@ -52,6 +51,14 @@ async function ensureParentFolders(path) {
 }
 
 export function create() {
+  const textDocumentCfg = {
+    type: 'txt',
+    appLabel: 'Text',
+    fileIcon: 'px-file-text',
+    draftBody: { type: 'txt', creator: 'text', body: '' },
+    open: (p) => show(p),
+  };
+
   let beforeCloseUnsub = null;
   const onPageHide = () => {
     for (const win of liveTexts()) flushSave(win._instance);
@@ -75,7 +82,11 @@ export function create() {
 
   async function show(path) {
     bindLifecycleListeners();
-    const target = path || DEFAULT_PATH;
+    let target = path;
+    if (!target) {
+      const { createDraft } = await import('../../document-window.js');
+      target = await createDraft(textDocumentCfg);
+    }
     let entryStat = await vfsStat(target).catch(() => null);
     if (!entryStat) {
       if (!isWritablePath(target)) {
@@ -92,6 +103,7 @@ export function create() {
       instanceKey: id,
       title: 'text:' + id,
       label: pathLabel(entryStat.path),
+      document: textDocumentCfg,
       minimized: true,
       width: 480,
       height: 360,

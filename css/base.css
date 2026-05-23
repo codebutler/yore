@@ -19,14 +19,20 @@ html, body {
 /* Desktop-OS selection model: chrome is unselectable by default so
    click-drag on buttons / titlebars / icons doesn't paint a text
    selection. Form controls + contenteditable opt back in so typing
-   feels normal. Display text that the user might want to copy
-   (chat messages, identity strings, status bars) opts in via
-   .cb-selectable. */
+   feels normal. A handful of components are always-copyable display
+   surfaces — cb-statusbar (footers everywhere), .cb-toast (transient
+   notifications), .cb-dialog-body (alert/confirm/prompt copy) — they
+   opt back in here so individual call sites don't have to. Anything
+   else with copyable text (chat logs, mail previews, internals panes)
+   opts in via .cb-selectable. */
 * { -webkit-user-select: none; user-select: none; }
 input, textarea, select, [contenteditable], [contenteditable=""], [contenteditable="true"] {
   -webkit-user-select: auto;
   user-select: auto;
 }
+cb-statusbar, cb-statusbar *,
+.cb-toast, .cb-toast *,
+.cb-dialog-body, .cb-dialog-body *,
 .cb-selectable, .cb-selectable * {
   -webkit-user-select: text;
   user-select: text;

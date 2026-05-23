@@ -120,7 +120,7 @@
 <template id="tpl-talk-room">
   <div class="cb-talk-room">
     <div class="cb-talk-room-head">
-      <div class="cb-talk-room-topic cb-selectable"></div>
+      <div class="cb-talk-room-topic"></div>
       <button class="cb-talk-tool cb-talk-room-members-btn" title="Members" aria-label="Show members">
         <span class="px-icon px-users"></span>
       </button>
@@ -177,7 +177,7 @@
 <template id="tpl-talk-invite">
   <div class="cb-talk-invite">
     <div class="cb-talk-invite-title">Chat Invitation</div>
-    <div class="cb-talk-invite-body cb-selectable">
+    <div class="cb-talk-invite-body">
       <strong class="cb-talk-invite-from"></strong> has invited you to join
       <strong class="cb-talk-invite-room"></strong>.
     </div>
@@ -234,7 +234,7 @@
 </template>
 
 <template id="tpl-talk-getinfo">
-  <div class="cb-talk-getinfo cb-selectable">
+  <div class="cb-talk-getinfo">
     <div class="cb-talk-getinfo-head">
       <img class="cb-talk-getinfo-icon cb-talk-identicon" alt="" width="48" height="48">
       <div>
@@ -244,7 +244,7 @@
     </div>
     <div class="cb-talk-getinfo-section">
       <div class="cb-talk-getinfo-label">Profile</div>
-      <div class="cb-talk-getinfo-profile"></div>
+      <div class="cb-talk-getinfo-profile cb-selectable"></div>
     </div>
     <div class="cb-talk-getinfo-section">
       <div class="cb-talk-getinfo-label">Warning Level</div>
@@ -252,7 +252,7 @@
     </div>
     <div class="cb-talk-getinfo-section">
       <div class="cb-talk-getinfo-label">Pubkey</div>
-      <code class="cb-talk-getinfo-pubkey"></code>
+      <code class="cb-talk-getinfo-pubkey cb-selectable"></code>
     </div>
   </div>
 </template>

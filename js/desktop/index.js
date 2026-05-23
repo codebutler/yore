@@ -385,7 +385,7 @@ async function openQuickLookForIcon(iconEl) {
 
 function showBrokenAliasToast(entry) {
   const toast = document.createElement('div');
-  toast.className = 'cb-toast cb-selectable';
+  toast.className = 'cb-toast';
   toast.textContent = `"${nameOf(entry)}" could not be found.`;
   const btn = document.createElement('button');
   btn.textContent = 'Remove';
@@ -400,7 +400,7 @@ function showBrokenAliasToast(entry) {
 
 function showDropToast(text) {
   const toast = document.createElement('div');
-  toast.className = 'cb-toast cb-selectable';
+  toast.className = 'cb-toast';
   toast.textContent = text;
   document.body.appendChild(toast);
   setTimeout(() => toast.remove(), 4000);

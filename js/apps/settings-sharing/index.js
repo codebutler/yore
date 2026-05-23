@@ -148,7 +148,7 @@ export function create() {
     sharedLabel.className = 'cb-sharing-label';
     sharedLabel.textContent = 'Shared Folders';
     const sharedList = document.createElement('ul');
-    sharedList.className = 'cb-sharing-folders cb-selectable';
+    sharedList.className = 'cb-sharing-folders';
     const addRow = document.createElement('div');
     addRow.className = 'cb-sharing-add-row';
     const addBtn = document.createElement('button');

@@ -366,7 +366,7 @@ export function create() {
     const emptyEl = el('cb-empty', 'mon-empty', 'Nothing running.');
     body.appendChild(emptyEl);
 
-    const footer = el('cb-statusbar', 'mon-footer cb-selectable');
+    const footer = el('cb-statusbar', 'mon-footer');
     body.appendChild(footer);
 
     host.appendChild(body);
@@ -450,7 +450,7 @@ export function create() {
     const cpu = makePanel('CPU (frame time)');
     const mem = makePanel('Memory');
 
-    const footer = el('cb-statusbar', 'mon-bus-footer cb-selectable');
+    const footer = el('cb-statusbar', 'mon-bus-footer');
     body.appendChild(footer);
 
     host.appendChild(body);
@@ -662,7 +662,7 @@ export function create() {
     const subBody = el('div', 'mon-bus-subbody');
     body.appendChild(subBody);
 
-    const footer = el('cb-statusbar', 'mon-bus-footer cb-selectable');
+    const footer = el('cb-statusbar', 'mon-bus-footer');
     body.appendChild(footer);
 
     host.appendChild(body);
@@ -921,7 +921,7 @@ export function create() {
     const subBody = el('div', 'mon-bus-subbody');
     body.appendChild(subBody);
 
-    const footer = el('cb-statusbar', 'mon-bus-footer cb-selectable');
+    const footer = el('cb-statusbar', 'mon-bus-footer');
     body.appendChild(footer);
 
     host.appendChild(body);
@@ -1223,7 +1223,7 @@ export function create() {
     const subBody = el('div', 'mon-bus-subbody');
     body.appendChild(subBody);
 
-    const footer = el('cb-statusbar', 'mon-bus-footer cb-selectable');
+    const footer = el('cb-statusbar', 'mon-bus-footer');
     body.appendChild(footer);
 
     host.appendChild(body);
@@ -1366,7 +1366,7 @@ export function create() {
     table.data = mounts;
     body.appendChild(table);
 
-    const footer = el('cb-statusbar', 'mon-bus-footer cb-selectable');
+    const footer = el('cb-statusbar', 'mon-bus-footer');
     const backendCount = mounts.filter((m) => m.backend !== 'listing').length;
     const listingCount = mounts.length - backendCount;
     footer.textContent = `${mounts.length} mount${mounts.length === 1 ? '' : 's'} · ${backendCount} backend · ${listingCount} listing`;

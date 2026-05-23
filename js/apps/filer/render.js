@@ -124,7 +124,7 @@ export async function renderFiler(path, navigate, opts = {}) {
 
   // Status footer
   const status = document.createElement('cb-statusbar');
-  status.className = 'cb-filer-status cb-selectable';
+  status.className = 'cb-filer-status';
   status.textContent = entries.length + ' item' + (entries.length === 1 ? '' : 's');
   root.appendChild(status);
 
@@ -401,7 +401,7 @@ function buildTile(entry, navigate, grid) {
   }));
 
   const name = document.createElement('div');
-  name.className = 'cb-filer-name cb-selectable';
+  name.className = 'cb-filer-name';
   name.dataset.role = 'name';
   name.textContent = entry.label || entry.name;
   tile.appendChild(name);

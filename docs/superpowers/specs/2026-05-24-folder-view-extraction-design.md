@@ -138,6 +138,10 @@ Clicking a sidebar shortcut or crumb segment calls `view.navigate(path)`. The vi
 
 New `pickPath` option: `multi: true` returns `string[] | null` instead of `string | null`. Existing single-pick callers get the same `string | null` contract.
 
+The OK button stays disabled while the selection is empty (same Enter-guard behavior as today). For `multi: true`, "OK" with N ≥ 1 selected resolves to the array; cancel resolves to `null`; an empty array is never returned.
+
+`selectableTypes` filters interactively: marquee, range-select, and toggle-select all skip rows where the type isn't in the filter — they never enter the selection set. `readOnly: true` disables rename, drop-into-folder, and external-file drop; drag-out remains enabled (dragging *from* a read-only location to elsewhere is a legitimate operation).
+
 ## CSS
 
 A new stylesheet **`css/cb-folder-view.css`** holds the styles currently scattered under `.cb-filer-grid`, `.cb-filer-tile`, `.cb-filer-list-wrap`, `.cb-filer-list-name`, `.cb-filer-list-glyph`, `.cb-filer-name`, `.cb-filer-glyph`, `.cb-filer-error`. Selectors are renamed to `.cb-folder-view-*`. Linked from `index.html` next to `cb-file-picker.css`.

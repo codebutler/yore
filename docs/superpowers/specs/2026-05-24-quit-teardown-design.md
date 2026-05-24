@@ -49,6 +49,15 @@ in `js/window-actions.js`). Quitting an app with unsaved work would silently
 discard it with no chance to cancel. Quit must remain prompt-aware and
 cancellable.
 
+Recent collab work makes this sharper. Window-child dialogs now tear themselves
+down by listening for `TOPIC_BEFORE_CLOSE` — e.g. `makeShareInfo` in
+`js/collab/share-dialogs.js` `destroy()`s the share-info dialog when its parent
+document window closes. `closeWindow` emits `TOPIC_BEFORE_CLOSE` in its
+`finish()` step; a raw `sweepRecord` does **not**. So routing Quit through the
+close flow isn't only about prompts — it's also what fires the teardown hooks
+these window-child lifecycles depend on. A raw sweep would leave the share-info
+dialog orphaned on screen after its document quit.
+
 ## Design
 
 Route Quit through the existing, prompt-aware close flow, then tear down the
@@ -61,7 +70,11 @@ Quit and kill therefore stay distinct:
   `closeWindow` flow (honoring `_closePrompt`, `_closeAction`, and the
   discard-changes dialog), then sweeps the remaining non-window footprint.
 - **Kill** — forceful. `sweepRecord` raw-removes everything; no prompts, no
-  cancel. The escape hatch for a wedged app. Unchanged.
+  cancel. The escape hatch for a wedged app. Unchanged. (Note: because kill
+  skips `closeWindow` it does not emit `TOPIC_BEFORE_CLOSE`, so window-child
+  dialogs like share-info are not torn down by their own hook on a kill — an
+  accepted limitation of the forceful path, not a regression this work
+  introduces.)
 
 ### 1. `closeWindow` reports whether it closed — `js/window-actions.js`
 
@@ -173,7 +186,11 @@ Visual reproduction in Playwright against the running dev server:
    no infinite loop / stack overflow (watch the console).
 4. **Multi-window cancel:** with two windows of one app open (one dirty), Quit →
    Cancel the dirty one → confirm the app stays running.
-5. `bunx tsc -p jsconfig.json` clean.
+5. **Sharing teardown:** start a share session in a document app (text or
+   paint), open the share-info dialog, then Quit → confirm the share-info dialog
+   disappears with the window (verifies `TOPIC_BEFORE_CLOSE` fires on the quit
+   path).
+6. `bunx tsc -p jsconfig.json` clean.
 
 ## Files touched
 

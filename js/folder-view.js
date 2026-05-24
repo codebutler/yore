@@ -49,8 +49,11 @@ export function createFolderView(opts) {
   root.className = 'cb-folder-view';
   root.dataset.viewMode = mode;
 
+  // `render` will become async in Tasks 2-3 when it awaits `vfsList`.
+  // At that point every call site here must wrap with `.catch()` and
+  // route errors to an in-view error state (see buildIconBody/listErr).
   // Bodies are built in Task 2 (icon) + Task 3 (list).
-  async function render() {
+  function render() {
     while (root.firstChild) root.removeChild(root.firstChild);
     // Placeholder until Tasks 2/3 land.
     const placeholder = document.createElement('div');

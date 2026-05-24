@@ -33,20 +33,22 @@ export function makeShareInfo({ app, role, link, onStop }) {
 
   function renderList() {
     if (!listEl) return;
+    const badge = (text) => {
+      const b = document.createElement('span');
+      b.className = 'cb-shareinfo-badge';
+      b.textContent = text;
+      return b;
+    };
     const frag = document.createDocumentFragment();
     for (const p of participants) {
       const li = document.createElement('li');
       li.className = 'cb-shareinfo-person';
       const name = document.createElement('span');
       name.className = 'cb-shareinfo-name';
-      name.textContent = p.isSelf ? `${p.name} (you)` : p.name;
+      name.textContent = p.name;
       li.appendChild(name);
-      if (p.role === 'host') {
-        const badge = document.createElement('span');
-        badge.className = 'cb-shareinfo-badge';
-        badge.textContent = 'host';
-        li.appendChild(badge);
-      }
+      if (p.role === 'host') li.appendChild(badge('host'));
+      if (p.isSelf) li.appendChild(badge('you'));
       frag.appendChild(li);
     }
     listEl.replaceChildren(frag);

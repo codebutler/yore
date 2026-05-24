@@ -10,19 +10,22 @@
 //
 // Public surface:
 //   joinSession({ slug, appId, ydoc, awareness, hooks }) → { leave }
+//   joinSession({ roomId, password, expectHostPubkey, appId, role, ydoc, awareness, hooks }) → { leave }
 //
 // Apps own:
 //   - editor ↔ Y.Doc binding (Y.Text observer / Y.Array observer etc.)
 //   - cursor rendering (read from awareness.getStates() on rAF)
 //   - at-most-one-session enforcement (the shim is reentrant)
 //
-// Not signed; "trust within a room" posture. Slug is the only auth
-// boundary — matches Paint's model.
+// Legacy slug path is unsigned; "trust within a room" posture, slug the
+// only auth boundary — matches Paint's model. The invite-link path adds
+// host-pubkey signature verification (challenge/response) on top.
 
 import { Y, syncProtocol, awarenessProtocol, encoding, decoding } from '../../vendor/yjs/yjs.mjs';
 import { ensureOnline, getTrystero, networkState } from '../network/index.js';
 import { installPresenceProtocol } from '../network/presence.js';
 import { current as currentIdentity, loadOrCreate as loadIdentity } from '../identity.js';
+import { signRoomNonce, verifyRoomNonce, randomNonce } from './invite.js';
 
 const ROOM_PREFIX_BY_APP = {
   // appId → room prefix. `cb-board` matches Paint's pre-Yjs room name
@@ -49,28 +52,33 @@ const CONNECT_TIMEOUT_MS = 8000;
 
 /**
  * @param {{
- *   slug: string,
+ *   slug?: string,
+ *   roomId?: string,
+ *   password?: string,
+ *   expectHostPubkey?: string,
  *   appId: string,
  *   role?: 'host' | 'peer',
  *   ydoc: any,
  *   awareness: any,
  *   hooks?: {
- *     onStatusChange?: (s: { state: string, memberCount: number, role: string }) => void,
+ *     onStatusChange?: (s: { state: string, memberCount: number, role: string, hostName: string }) => void,
  *     onTeardown?: () => void,
  *   },
  * }} opts
  */
 export async function joinSession(opts) {
-  const { slug, appId, ydoc, awareness, hooks = {} } = opts;
   const role = opts.role === 'peer' ? 'peer' : 'host';
-  if (!slug || !appId || !ydoc || !awareness) {
-    throw new Error('y-session: slug, appId, ydoc, awareness are required');
-  }
+  const { slug, appId, ydoc, awareness, hooks = {} } = opts;
+  const expectHostPubkey = opts.expectHostPubkey || null;
+  if (!appId || !ydoc || !awareness) throw new Error('y-session: appId, ydoc, awareness are required');
+  const roomId = opts.roomId || (slug ? roomNameFor(appId, slug) : null);
+  if (!roomId) throw new Error('y-session: roomId or slug is required');
+  const password = opts.password || undefined; // slug path → undefined = unencrypted signaling
 
   await loadIdentity();
   await ensureOnline();
   const trystero = getTrystero();
-  const room = trystero.joinRoom({ appId }, roomNameFor(appId, slug));
+  const room = trystero.joinRoom({ appId, password }, roomId);
 
   /** @type {Map<string, object>} */
   const members = new Map(); // peerId → { pubkey, screenName, role, ts }
@@ -84,6 +92,7 @@ export async function joinSession(opts) {
   // Peer connection state. Host is fixed at 'connected'; peers start
   // 'connecting' and resolve once host presence is known.
   let status = role === 'host' ? 'connected' : 'connecting';
+  let verifiedHostName = ''; // set once the host passes the challenge/response
   let connectTimer = null;
 
   const memberCount = () => {
@@ -100,18 +109,19 @@ export async function joinSession(opts) {
   };
 
   const fireStatus = () => {
-    try { hooks.onStatusChange?.({ state: status, memberCount: memberCount(), role }); }
+    try { hooks.onStatusChange?.({ state: status, memberCount: memberCount(), role, hostName: verifiedHostName }); }
     catch (e) { console.error('[y-session] onStatusChange threw:', e); }
   };
 
   // Recompute peer state from membership, then notify. Host stays
-  // 'connected'. Peer: host present → 'connected'; host gone after we'd
-  // connected → 'disconnected'; a host reappearing flips back to
-  // 'connected' (auto-recover). 'connecting' holds until host appears or
-  // the connect timer gives up.
+  // 'connected'. Peer: host present (and verified, if an invite link was
+  // used) → 'connected'; host gone after we'd connected → 'disconnected';
+  // a host reappearing flips back to 'connected' (auto-recover).
+  // 'connecting' holds until host appears or the connect timer gives up.
   const recomputeAndFire = () => {
     if (role === 'peer') {
-      if (hostPresent()) status = 'connected';
+      const hostOk = expectHostPubkey ? (hostPresent() && !!verifiedHostName) : hostPresent();
+      if (hostOk) status = 'connected';
       else if (status === 'connected') status = 'disconnected';
     }
     fireStatus();
@@ -280,12 +290,59 @@ export async function joinSession(opts) {
         ts: payload.ts || Date.now(),
       });
       recomputeAndFire();
+      maybeChallengeHost(peerId, members.get(peerId));
     },
   });
 
   room.onPeerLeave((peerId) => {
-    if (members.delete(peerId)) recomputeAndFire();
+    challenges.delete(peerId);
+    const wasHost = members.get(peerId)?.role === 'host';
+    if (members.delete(peerId)) {
+      if (wasHost) verifiedHostName = '';   // force re-verify if a host reconnects
+      recomputeAndFire();
+    }
   });
+
+  // ── Host verification (peer challenges, host signs) ───────────────────
+  // Only engaged when a peer was given the host's expected pubkey via the
+  // invite link. Defeats a fellow secret-holder spoofing the host: the
+  // signature is over a fresh nonce, so it can't be replayed.
+  const [sendChal, recvChal] = room.makeAction('hv-chal');   // peer → host: { nonce }
+  const [sendResp, recvResp] = room.makeAction('hv-resp');   // host → peer: sig bytes (top-level)
+  const challenges = new Map(); // peerId → nonce we sent them
+
+  if (role === 'host') {
+    recvChal(async (msg, peerId) => {
+      if (stopped || !msg || typeof msg.nonce !== 'string') return;
+      const id = currentIdentity();
+      if (!id) return;
+      try {
+        const sig = await signRoomNonce(id.signingPrivateKey, roomId, msg.nonce);
+        sendResp(sig, peerId);
+      } catch (e) { console.warn('[y-session] sign challenge failed:', e); }
+    });
+  }
+
+  if (role === 'peer' && expectHostPubkey) {
+    recvResp(async (sig, peerId) => {
+      if (stopped || !(sig instanceof Uint8Array)) return;
+      const nonce = challenges.get(peerId);
+      const m = members.get(peerId);
+      if (!nonce || !m || m.role !== 'host') return;
+      if (m.pubkey !== expectHostPubkey) return;
+      const ok = await verifyRoomNonce(expectHostPubkey, roomId, nonce, sig);
+      if (ok) { verifiedHostName = m.screenName || ''; recomputeAndFire(); }
+    });
+  }
+
+  // Challenge any host we learn about (called from the presence recv handler).
+  function maybeChallengeHost(peerId, m) {
+    if (role !== 'peer' || !expectHostPubkey) return;
+    if (!m || m.role !== 'host' || challenges.has(peerId)) return;
+    const nonce = randomNonce();
+    challenges.set(peerId, nonce);
+    try { sendChal({ nonce }, peerId); } catch {}
+  }
 
   // A peer that never sees a host gives up 'connecting' → 'disconnected'.
   if (role === 'peer') {

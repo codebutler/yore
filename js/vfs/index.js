@@ -187,26 +187,19 @@ function mountsUnder(path) {
   return out;
 }
 
-// Curated glyphs for synthetic folders that exist only as mount points
-// (no backend record carries an icon for them). Keyed by full path.
-// Some entries are composed { base, inside } specs — base is a folder
-// shape, inside is the app icon centered in the body — so subfolders
-// of /Home/Library read as "folder containing the X app".
+// Curated glyphs for synthetic mount-point folders that have no
+// backend record to attach an icon xattr to (`/`, `/Apps/*`, `/System`,
+// `/Network`). Real backend folders under `/Home` store their icon as a
+// per-record xattr — see init() for the seed. Don't add new entries
+// here for paths that have (or could have) a backing record.
+//
+// `/Home` is the one borderline case: the userFS root inode is seeded
+// by the IDB upgrade path, not by our ensureFolder seed, so we keep its
+// fallback here rather than threading an xattr write through the
+// mount-root code path.
 const FOLDER_ICONS = {
   '/':               'px-computer',
   '/Home':           'px-home',
-  '/Home/Desktop':   { base: 'px-folder', inside: 'px-grid-2x2' },
-  '/Home/Documents': { base: 'px-folder', inside: 'px-file-text' },
-  '/Home/Documents/Paintings': { base: 'px-folder', inside: 'px-paint-brush' },
-  '/Home/Shared':    { base: 'px-folder', inside: 'px-users' },
-  '/Home/Library':   'px-library',
-  '/Home/Library/Mail':     { base: 'px-folder', inside: 'px-mail' },
-  '/Home/Library/Calendar': { base: 'px-folder', inside: 'px-calendar-2' },
-  '/Home/Library/Cards':    { base: 'px-folder', inside: 'px-contact' },
-  '/Home/Library/Launcher': { base: 'px-folder', inside: 'px-zap' },
-  '/Home/Library/Stickies': { base: 'px-folder', inside: 'px-sticker' },
-  '/Home/Library/Startup':  { base: 'px-folder', inside: 'px-power' },
-  '/Home/Trash':     'px-trash',
   '/Apps':           'px-blocks',
   '/Apps/Games':     'px-gamepad',
   '/Apps/Internet':  'px-cloud',
@@ -423,11 +416,19 @@ export async function write(path, record) {
   return entry;
 }
 
-export async function mkdir(path) {
+// `opts` carries optional folder xattrs (currently just `icon`). On
+// fresh creates they're stamped into the initial record; on existing
+// folders that haven't been tagged yet, the dispatcher backfills them
+// so users with pre-existing DBs pick up new icon assignments. An
+// already-set icon is left alone — user customizations win.
+export async function mkdir(path, opts) {
   path = normalize(path);
   const backend = writableBackend('mkdir', path);
   const sub = subPathFor(backend, path);
-  const result = await backend.fs.mkdir(sub);
+  let result = await backend.fs.mkdir(sub, opts);
+  if (opts?.icon && !result.icon) {
+    result = await backend.fs.patch(sub, { icon: opts.icon });
+  }
   const entry = reshape(backend, [result])[0];
   notifyChange(path, { id: entry.id });
   return entry;
@@ -861,29 +862,38 @@ export async function emptyTrash() {
 // folders that the dispatcher reports as existing even though the
 // backend has no record for them, leaving subsequent ensureFolder calls
 // on children to ENOENT on the missing parent in the backend.
-async function ensureFolder(path) {
-  await mkdir(path);
+async function ensureFolder(path, opts) {
+  await mkdir(path, opts);
 }
+
+// Shorthand for the composited "folder containing app X" icon spec.
+// Exported so each app can stamp its own data folder on launch via
+// mkdir(path, { icon: appFolderIcon('px-X') }) — see /Home/Library and
+// /Home/Documents subfolders owned by Mail, Calendar, Cards, Stickies,
+// and the document apps. The seed below stays out of per-app layout.
+export const appFolderIcon = (inside) => ({ base: 'px-folder', inside });
 
 export async function init() {
   await userFS.init();
-  await ensureFolder('/Home/Desktop');
-  await ensureFolder('/Home/Documents');
-  await ensureFolder('/Home/Documents/Paintings');
+  await ensureFolder('/Home/Desktop',   { icon: appFolderIcon('px-grid-2x2') });
+  await ensureFolder('/Home/Documents', { icon: appFolderIcon('px-file-text') });
   await ensureFolder('/Home/Music');
   await ensureFolder('/Home/Movies');
-  await ensureFolder('/Home/Shared');
-  await ensureFolder('/Home/Trash');
-  // /Home/Library — system-owned subfolders for apps that persist data
-  // the user doesn't edit directly (Mail/Calendar/Cards), plus the
-  // taskbar's pinned-app list. Lives under /Home so it shares the
-  // userFS backend; conventionally hidden from PC's top-level view.
-  await ensureFolder('/Home/Library');
-  // Migrate legacy top-level system folders into /Home/Library. This
-  // runs before the per-folder ensure calls below so the data hops
-  // into place first; the ensure calls then no-op against the
-  // already-moved folders. Skipped if the destination already exists
-  // (e.g. a second boot after migration).
+  await ensureFolder('/Home/Shared',    { icon: appFolderIcon('px-users') });
+  await ensureFolder('/Home/Trash',     { icon: 'px-trash' });
+  // /Home/Library — system-owned umbrella for app data the user doesn't
+  // edit directly (Mail/Calendar/Cards) plus the taskbar's pinned-app
+  // list. Lives under /Home so it shares the userFS backend;
+  // conventionally hidden from PC's top-level view.
+  //
+  // App-owned subfolders here (Library/Mail, Library/Doc, …) are NOT
+  // seeded — each owning app creates and icons its own folder on launch
+  // via mkdir(path, { icon: appFolderIcon('px-X') }). Existing users
+  // see their folder icon update on the next launch of each app.
+  await ensureFolder('/Home/Library', { icon: 'px-library' });
+  // Migrate legacy top-level system folders into /Home/Library. The
+  // owning apps stamp their icons on next launch; we just need the
+  // data to be in place at the new path.
   for (const [legacy, modern] of [
     ['/Home/Mail',         '/Home/Library/Mail'],
     ['/Home/Calendar',     '/Home/Library/Calendar'],
@@ -900,9 +910,10 @@ export async function init() {
       console.warn('[vfs] /Home/Library migration failed:', legacy, '→', modern, err);
     }
   }
-  await ensureFolder('/Home/Library/Launcher');
-  await ensureFolder('/Home/Library/Stickies');
-  await ensureFolder('/Home/Library/Startup');
+  // Launcher + Startup are system-owned (populated by system-defaults,
+  // not a single app), so they're seeded here with their icons.
+  await ensureFolder('/Home/Library/Launcher', { icon: appFolderIcon('px-zap') });
+  await ensureFolder('/Home/Library/Startup',  { icon: appFolderIcon('px-power') });
   // One-time cleanup: the original net-fs model exposed a single hard-
   // coded `/Home/Drop Box` as the writable inbox. The current model
   // (per-host sharedPaths, default `/Shared`) has replaced it. If the

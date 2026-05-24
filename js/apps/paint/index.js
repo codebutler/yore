@@ -63,6 +63,7 @@ export function create() {
     type: 'image',
     appLabel: 'Paint',
     fileIcon: 'px-image',
+    folderIcon: 'px-paint-brush',
     draftBody: { type: 'image', creator: 'paint', body: '' },
     open: (p) => show(p),
   };

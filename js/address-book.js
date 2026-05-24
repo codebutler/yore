@@ -3,7 +3,7 @@
 // route an incoming pubkey to a human-friendly card. Storage is a single
 // VFS file at /Home/Library/Cards/Address Book.
 
-import { stat as vfsStat, readById, writeById, write as vfsWrite, mkdir as vfsMkdir } from './vfs/index.js';
+import { stat as vfsStat, readById, writeById, write as vfsWrite, mkdir as vfsMkdir, appFolderIcon } from './vfs/index.js';
 import { emit as busEmit } from './bus.js';
 
 export const TOPIC_ADDRESS_BOOK_CHANGED = 'cb.address-book.changed';
@@ -85,8 +85,9 @@ function parseRecord(rec) {
 }
 
 async function ensureFolder() {
-  // mkdir is idempotent at the userFS layer.
-  await vfsMkdir(FOLDER_PATH);
+  // mkdir is idempotent at the userFS layer. The icon xattr is set on
+  // fresh creates and backfilled onto pre-existing icon-less folders.
+  await vfsMkdir(FOLDER_PATH, { icon: appFolderIcon('px-contact') });
 }
 
 async function loadOnce() {

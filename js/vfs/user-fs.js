@@ -306,13 +306,13 @@ export const userFS = {
     });
   },
 
-  async mkdir(subPath) {
+  async mkdir(subPath, init) {
     const existing = await this.stat(subPath);
     if (existing) {
       if (existing.type === 'folder') return existing;
       throw new Error('EEXIST: ' + subPath + ' (not a folder)');
     }
-    return this.write(subPath, { type: 'folder' });
+    return this.write(subPath, { type: 'folder', ...init });
   },
 
   async patch(subPath, partial) {

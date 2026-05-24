@@ -38,6 +38,7 @@ export function create() {
     type: 'sheet',
     appLabel: 'Sheet',
     fileIcon: 'px-grid-2x2',
+    folderIcon: 'px-grid-2x2',
     draftBody: () => ({
       type: 'sheet',
       creator: 'sheet',

@@ -17,11 +17,13 @@ import {
   writeById,
   removeById,
   mkdir as vfsMkdir,
+  appFolderIcon,
   subscribe as vfsSubscribe,
 } from '../../vfs/index.js';
 import { emit as busEmit, on as busOn } from '../../bus.js';
 
 const ROOT = '/Home/Library/Calendar';
+const ROOT_ICON = appFolderIcon('px-calendar-2');
 export const TOPIC_EVENTS_CHANGED = 'cb.calendar.events.changed';
 
 // id → { id, inodeId, event }
@@ -30,7 +32,7 @@ let loaded = false;
 let loading = null;
 
 async function ensureRoot() {
-  try { await vfsMkdir(ROOT); }
+  try { await vfsMkdir(ROOT, { icon: ROOT_ICON }); }
   catch (err) {
     if (err?.code === 'EEXIST' || err?.code === 'EISDIR') return;
     const existing = await vfsStat(ROOT).catch(() => null);

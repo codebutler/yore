@@ -24,6 +24,7 @@ import {
   move as vfsMove,
   remove as vfsRemove,
   mkdir as vfsMkdir,
+  appFolderIcon,
   moveToTrash as vfsMoveToTrash,
   renameById as vfsRenameById,
   subscribe as vfsSubscribe,
@@ -44,6 +45,7 @@ import { confirmDialog, customDialog } from '../../dialog.js';
 import { CELL } from '../../state.js';
 
 const STICKIES_DIR = '/Home/Library/Stickies';
+const STICKIES_DIR_ICON = appFolderIcon('px-sticker');
 const LEGACY_DIR = '/Home/Documents/Notes';
 const TRAY_ID = 'stickies';
 const SAVE_DEBOUNCE_MS = 400;
@@ -97,7 +99,7 @@ async function migrateLegacyNotes() {
     try { await vfsRemove(LEGACY_DIR); } catch { /* may not be writable */ }
     return;
   }
-  try { await vfsMkdir(STICKIES_DIR); }
+  try { await vfsMkdir(STICKIES_DIR, { icon: STICKIES_DIR_ICON }); }
   catch (err) {
     if (err?.code !== 'EEXIST' && err?.code !== 'EISDIR') {
       console.warn('[stickies] mkdir failed:', err);
@@ -165,7 +167,7 @@ await migrateLegacyNotes().catch((e) => console.error('[stickies] migration erro
 // a right-edge offset (desktop icons use style.right); stickies use
 // style.left, so flip it back here.
 export async function createSticky(_parentPath, extras = {}) {
-  try { await vfsMkdir(STICKIES_DIR); }
+  try { await vfsMkdir(STICKIES_DIR, { icon: STICKIES_DIR_ICON }); }
   catch (err) {
     if (err?.code !== 'EEXIST' && err?.code !== 'EISDIR') throw err;
   }
@@ -283,7 +285,7 @@ function buildInstance() {
       const existing = await vfsList(STICKIES_DIR).catch(() => []);
       const hasStickies = existing.some((it) => it.type !== 'folder');
       if (!hasStickies) {
-        try { await vfsMkdir(STICKIES_DIR); }
+        try { await vfsMkdir(STICKIES_DIR, { icon: STICKIES_DIR_ICON }); }
         catch (err) {
           if (err?.code !== 'EEXIST' && err?.code !== 'EISDIR') throw err;
         }

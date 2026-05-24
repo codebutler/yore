@@ -36,6 +36,7 @@ export function create() {
     type: 'doc',
     appLabel: 'Doc',
     fileIcon: 'px-file-text',
+    folderIcon: 'px-pen-square',
     draftBody: { type: 'doc', creator: 'doc', body: '<p></p>' },
     open: (p) => show(p),
   };

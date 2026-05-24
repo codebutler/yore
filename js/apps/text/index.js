@@ -56,6 +56,7 @@ export function create() {
     type: 'txt',
     appLabel: 'Text',
     fileIcon: 'px-file-text',
+    folderIcon: 'px-file-text',
     draftBody: { type: 'txt', creator: 'text', body: '' },
     open: (p) => show(p),
   };

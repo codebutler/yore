@@ -3,11 +3,17 @@
 //   - the click-the-title menu (New / Open / Rename / Move / Duplicate)
 //
 // Wired in by app-mount.js when a mountWindow manifest carries a
-// `document: { type, appLabel, fileIcon, draftBody, open }` field:
-//   - type      file-record type code (e.g. 'doc', 'sheet', 'txt', 'image')
-//   - appLabel  human-cased dir segment ('Doc', 'Sheet', 'Text', 'Paint')
-//   - fileIcon  px-icon class for the title-bar file glyph
-//   - draftBody record body to write for a freshly-created draft
+// `document: { type, appLabel, fileIcon, folderIcon, draftBody, open }`
+// field:
+//   - type       file-record type code (e.g. 'doc', 'sheet', 'txt', 'image')
+//   - appLabel   human-cased dir segment ('Doc', 'Sheet', 'Text', 'Paint')
+//   - fileIcon   px-icon class for the title-bar file glyph
+//   - folderIcon px-icon class used as the "inside" glyph in the
+//                composited folder icon for /Home/Library/<AppLabel>
+//                and /Home/Documents/<AppLabel>. Usually the app's
+//                manifest icon (e.g. 'px-pen-square' for Doc) — distinct
+//                from fileIcon, which is for the file itself.
+//   - draftBody  record body to write for a freshly-created draft
 //                (object — type/creator/body fields, same shape an app
 //                 normally writes via vfs.write)
 //   - open(path) called for New (with no arg) and Open/Duplicate (with
@@ -22,6 +28,7 @@
 import {
   stat as vfsStat,
   mkdir as vfsMkdir,
+  appFolderIcon,
   write as vfsWrite,
   move as vfsMove,
   copy as vfsCopy,
@@ -59,13 +66,24 @@ function draftsDir(appLabel) {
 // silently when the path already exists as a folder; the catch is the
 // project-wide idiom (matches ensureParentFolders in doc/sheet/text) for
 // the rare case a backend signals already-exists via err.code.
-async function ensureDraftsDir(appLabel) {
+//
+// The folderIcon (if the documentCfg provides one) is stamped onto the
+// /Home/Library/<appLabel> segment so Filer + the desktop show the
+// composited "folder containing app X" icon. mkdir backfills the xattr
+// onto pre-existing icon-less folders, so existing users pick it up
+// the first time the document app launches after this lands.
+async function ensureDraftsDir(documentCfg) {
+  const { appLabel, folderIcon } = documentCfg;
   const segments = ['Home', 'Library', appLabel, 'Drafts'];
+  const iconedIndex = segments.length - 2; // /Home/Library/<appLabel>
   let cur = '';
-  for (const seg of segments) {
-    cur += '/' + seg;
+  for (let i = 0; i < segments.length; i++) {
+    cur += '/' + segments[i];
     if (cur === '/Home') continue;
-    try { await vfsMkdir(cur); }
+    const opts = (folderIcon && i === iconedIndex)
+      ? { icon: appFolderIcon(folderIcon) }
+      : undefined;
+    try { await vfsMkdir(cur, opts); }
     catch (err) {
       if (err?.code !== 'EEXIST' && err?.code !== 'EISDIR') throw err;
     }
@@ -94,7 +112,7 @@ export async function nextDraftName(appLabel) {
 // Allocate a draft path + write the initial record. Returns the
 // absolute path of the newly-created draft.
 export async function createDraft(documentCfg) {
-  await ensureDraftsDir(documentCfg.appLabel);
+  await ensureDraftsDir(documentCfg);
   const dir = draftsDir(documentCfg.appLabel);
   const name = await nextDraftName(documentCfg.appLabel);
   const path = `${dir}/${name}`;
@@ -157,7 +175,7 @@ async function doNew(documentCfg) {
 
 async function doOpen(documentCfg) {
   let start = `${LIBRARY_ROOT}/${documentCfg.appLabel}/Drafts`;
-  try { await ensureDraftsDir(documentCfg.appLabel); }
+  try { await ensureDraftsDir(documentCfg); }
   catch { start = '/Home'; }
   const picked = await pickPath({
     title: `Open ${documentCfg.appLabel}`,
@@ -188,7 +206,7 @@ async function doSave(win, documentCfg) {
 // the resolved target path. Used by both the "Save…" menu action and
 // the inline-rename commit when the file was still a draft.
 async function promoteDraftToDocuments(documentCfg, srcPath, basename) {
-  const docDir = await ensureDocumentsDir(documentCfg.appLabel);
+  const docDir = await ensureDocumentsDir(documentCfg);
   const unique = await vfsUniqueName(docDir, basename);
   const target = `${docDir}/${unique}`;
   await vfsMove(srcPath, target);
@@ -215,7 +233,7 @@ async function doDuplicate(win, documentCfg) {
   const path = await currentPath(win);
   if (!path) return;
   // Duplicate always lands in the drafts folder with a Draft-N name.
-  await ensureDraftsDir(documentCfg.appLabel);
+  await ensureDraftsDir(documentCfg);
   const dir = draftsDir(documentCfg.appLabel);
   const name = await nextDraftName(documentCfg.appLabel);
   const target = `${dir}/${name}`;
@@ -359,13 +377,18 @@ export function markDocumentEdited(win) {
 
 const DOCUMENTS_ROOT = '/Home/Documents';
 
-async function ensureDocumentsDir(appLabel) {
+async function ensureDocumentsDir(documentCfg) {
+  const { appLabel, folderIcon } = documentCfg;
   const segments = ['Home', 'Documents', appLabel];
+  const iconedIndex = segments.length - 1; // /Home/Documents/<appLabel>
   let cur = '';
-  for (const seg of segments) {
-    cur += '/' + seg;
+  for (let i = 0; i < segments.length; i++) {
+    cur += '/' + segments[i];
     if (cur === '/Home') continue;
-    try { await vfsMkdir(cur); }
+    const opts = (folderIcon && i === iconedIndex)
+      ? { icon: appFolderIcon(folderIcon) }
+      : undefined;
+    try { await vfsMkdir(cur, opts); }
     catch (err) {
       if (err?.code !== 'EEXIST' && err?.code !== 'EISDIR') throw err;
     }

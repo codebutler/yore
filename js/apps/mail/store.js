@@ -7,10 +7,12 @@ import {
   removeById,
   move as vfsMove,
   mkdir as vfsMkdir,
+  appFolderIcon,
   pathFor,
 } from '../../vfs/index.js';
 
 const ROOT = '/Home/Library/Mail';
+const ROOT_ICON = appFolderIcon('px-mail');
 export const FOLDERS = ['Inbox', 'Outbox', 'Sent', 'Drafts'];
 
 function folderPath(folder) {
@@ -18,8 +20,8 @@ function folderPath(folder) {
 }
 
 async function ensureFolder(folder) {
-  for (const path of [ROOT, folderPath(folder)]) {
-    try { await vfsMkdir(path); }
+  for (const [path, opts] of [[ROOT, { icon: ROOT_ICON }], [folderPath(folder), undefined]]) {
+    try { await vfsMkdir(path, opts); }
     catch (err) {
       if (err?.code !== 'EEXIST' && err?.code !== 'EISDIR') {
         const existing = await vfsStat(path).catch(() => null);

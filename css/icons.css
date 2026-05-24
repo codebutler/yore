@@ -173,6 +173,7 @@
 .px-media         { --icon: url(../img/icons/hackernoon/purcats/media.svg); }
 .px-calculator    { --icon: url(../img/icons/pixelarticons/calculator.svg); }
 .px-image         { --icon: url(../img/icons/pixelarticons/image.svg); }
+.px-images        { --icon: url(../img/icons/pixelarticons/images.svg); }
 .px-camera        { --icon: url(../img/icons/pixelarticons/camera.svg); }
 .px-video         { --icon: url(../img/icons/pixelarticons/video.svg); }
 .px-video-np      { --icon: url(../img/icons/noun-project/video.svg); }

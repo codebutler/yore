@@ -190,7 +190,7 @@ function remountImage(entry, record) {
 // ── Inserts ───────────────────────────────────────────────────────────
 
 export async function insertClipart(entry) {
-  const { openClipartPicker } = await import('../doc/clipart.js');
+  const { openClipartPicker } = await import('../../clipart.js');
   const result = await openClipartPicker();
   if (!result) return;
   recordHistory(entry);

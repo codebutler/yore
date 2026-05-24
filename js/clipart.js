@@ -1,14 +1,18 @@
-// Clipart — picker dialog for inserting bundled SVG clipart into Write
-// docs. The bundle lives under /img/clipart/ and is indexed by
-// manifest.json. Inserted clipart is base64-encoded into a data: URL on
-// an <img>, so the saved doc record is self-contained (survives bundle
-// changes, p2p shares cleanly).
+// Clipart — picker dialog for inserting bundled SVG clipart. Shared
+// across Page (Write), Sheet, and Slide. The bundle lives under
+// /img/clipart/ and is indexed by manifest.json. Inserted clipart is
+// base64-encoded into a data: URL so the saved record is
+// self-contained (survives bundle changes, p2p shares cleanly).
 //
 // The starter bundle is hand-drawn — see img/clipart/CREDITS.md for
-// the openclipart.org curation flow. The picker doesn't care where the
-// SVGs come from; it just reads manifest.json.
+// the openclipart.org curation flow. The picker doesn't care where
+// the SVGs come from; it just reads manifest.json.
 
-import { customDialog } from '../../dialog.js';
+import { customDialog } from './dialog.js';
+import { importCss } from './css-import.js';
+
+const stylesPromise = importCss(import.meta.url, '../css/clipart.css')
+  .then((sheet) => { document.adoptedStyleSheets.push(sheet); });
 
 const MANIFEST_URL = '/img/clipart/manifest.json';
 const BUNDLE_BASE  = '/img/clipart/';
@@ -24,7 +28,7 @@ function loadManifest() {
 }
 
 // Fetch an SVG file from the bundle and encode as a data: URL the
-// editor can drop into an <img src>. base64(unicode) needs the
+// caller can drop into an <img src>. base64(unicode) needs the
 // TextEncoder dance so multibyte characters survive.
 async function svgToDataUrl(file) {
   const r = await fetch(BUNDLE_BASE + file);
@@ -36,8 +40,6 @@ async function svgToDataUrl(file) {
   return 'data:image/svg+xml;base64,' + btoa(bin);
 }
 
-// True if `q` matches the item's title (case-insensitive substring) or
-// any of its tags. Empty `q` matches everything.
 function matches(item, q) {
   if (!q) return true;
   const needle = q.trim().toLowerCase();
@@ -51,6 +53,7 @@ function matches(item, q) {
 
 // Resolves to { dataUrl, title, id } on insert, or null on cancel.
 export async function openClipartPicker() {
+  await stylesPromise;
   let manifest;
   try {
     manifest = await loadManifest();
@@ -122,7 +125,6 @@ export async function openClipartPicker() {
       n++;
     }
     empty.hidden = n > 0;
-    // Drop selection if it's no longer in the visible set.
     if (selectedId && !grid.querySelector(`.cp-tile[data-id="${CSS.escape(selectedId)}"]`)) {
       selectedId = null;
     } else if (selectedId) {

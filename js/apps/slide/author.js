@@ -31,6 +31,25 @@ export function attachAuthor(win, { scheduleSave }) {
   });
   setTool('pointer');
 
+  win.querySelector('.slide-clipart')?.addEventListener('click', async () => {
+    if (win.classList.contains('slide-play-active')) return;
+    setTool('pointer');
+    const { openClipartPicker } = await import('../../clipart.js');
+    const result = await openClipartPicker();
+    if (!result) return;
+    const { stack } = win._instance;
+    const dim = await imgDimensions(result.dataUrl);
+    const w = Math.min(dim.w, stack.width);
+    const h = Math.min(dim.h, stack.height);
+    const x = Math.max(0, Math.round((stack.width  - w) / 2));
+    const y = Math.max(0, Math.round((stack.height - h) / 2));
+    const obj = newObject('image', { x, y, w, h, src: result.dataUrl });
+    currentCard().objects.push(obj);
+    rerender();
+    select(obj.id);
+    scheduleSave(win);
+  });
+
   function select(id) {
     selectedId = id;
     cardEl.querySelectorAll('.slide-obj').forEach(el => {

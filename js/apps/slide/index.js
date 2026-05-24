@@ -116,7 +116,7 @@ export function create() {
       height: 540,
       body: () => loadTemplate('js/apps/slide/template.html', 'tpl-slide'),
       setup: (mountedWin) => {
-        const entry = { win: mountedWin, id, path: entryStat.path, stack: null, saveTimer: null };
+        const entry = { win: mountedWin, id, path: entryStat.path, stack: null, saveTimer: null, editLayer: 'card' };
         mountedWin._instance = entry;
         entry.ready = wireSlideWindow(entry);
       },

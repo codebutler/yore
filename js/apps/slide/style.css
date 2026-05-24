@@ -32,6 +32,32 @@
   .slide-tool[data-active], .slide-paint-tool[data-active] {
     background: rgb(var(--c-accent) / 0.25);
   }
+  /* Layer-toggle active state — same chip as the regular tool buttons. */
+  .slide-bg-toggle[data-active] {
+    background: rgb(var(--c-accent) / 0.25);
+  }
+
+  /* Dim the inactive layer so the user sees clearly which layer is being
+     edited. Card objects sit on top of bg objects in the DOM, so we just
+     toggle opacity on the two `.slide-obj[data-layer="..."]` groups and
+     the matching paint canvases. */
+  .slide-edit-bg .slide-card .slide-obj[data-layer="card"],
+  .slide-edit-bg .slide-card canvas.slide-paint[data-layer="card"] {
+    opacity: 0.35;
+  }
+  .slide-card .slide-obj[data-layer="card"],
+  .slide-card canvas.slide-paint[data-layer="card"] { opacity: 1; }
+
+  /* And when editing the card layer (default), dim the bg layer so the
+     user remembers the bg is shared. */
+  .slide-card .slide-obj[data-layer="bg"],
+  .slide-card canvas.slide-paint[data-layer="bg"] {
+    opacity: 0.55;
+  }
+  .slide-edit-bg .slide-card .slide-obj[data-layer="bg"],
+  .slide-edit-bg .slide-card canvas.slide-paint[data-layer="bg"] {
+    opacity: 1;
+  }
   .slide-card[data-tool="text"],
   .slide-card[data-tool="button"],
   .slide-card[data-tool="image"] { cursor: var(--cursor-crosshair); }

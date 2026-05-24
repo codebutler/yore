@@ -249,6 +249,7 @@
 
 /* Slide app icons. */
 .px-card          { --icon: url(../img/icons/pixelarticons/card.svg); }
+.px-section-copy  { --icon: url(../img/icons/pixelarticons/section-copy.svg); }
 .px-presentation  { --icon: url(../img/icons/pixelarticons/presentation.svg); }
 .px-circle        { --icon: url(../img/icons/pixelarticons/circle.svg); }
 .px-cursor        { --icon: url(../img/icons/pixelarticons/cursor-minimal.svg); }

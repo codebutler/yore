@@ -31,6 +31,38 @@ export function attachAuthor(win, { scheduleSave }) {
   });
   setTool('pointer');
 
+  // Layer toggle ("Edit Background" button). Flips win._instance.editLayer
+  // between 'card' and 'bg'. Clears selection on flip — selection IDs are
+  // not unique across layers, so the previous selectedId may belong to
+  // the now-hidden-from-editing layer.
+  const bgToggleBtn = win.querySelector('.slide-bg-toggle');
+  bgToggleBtn?.addEventListener('click', () => {
+    if (win.classList.contains('slide-play-active')) return;
+    const entry = win._instance;
+    entry.editLayer = entry.editLayer === 'bg' ? 'card' : 'bg';
+    syncLayerUI();
+    select(null);
+    if (tool === 'paint') {
+      // Paint is bound to a specific canvas; rebind to the new layer.
+      win._instance.paintTool?.deactivate();
+      win._instance.paintTool?.activate();
+    }
+    win._instance.updateStatusLabel?.();
+  });
+
+  function syncLayerUI() {
+    const { editLayer } = win._instance;
+    if (editLayer === 'bg') {
+      win.classList.add('slide-edit-bg');
+      bgToggleBtn?.setAttribute('data-active', '');
+    } else {
+      win.classList.remove('slide-edit-bg');
+      bgToggleBtn?.removeAttribute('data-active');
+    }
+  }
+  // Default state.
+  syncLayerUI();
+
   win.querySelector('.slide-clipart')?.addEventListener('click', async () => {
     if (win.classList.contains('slide-play-active')) return;
     setTool('pointer');
@@ -44,7 +76,7 @@ export function attachAuthor(win, { scheduleSave }) {
     const x = Math.max(0, Math.round((stack.width  - w) / 2));
     const y = Math.max(0, Math.round((stack.height - h) / 2));
     const obj = newObject('image', { x, y, w, h, src: result.dataUrl });
-    currentCard().objects.push(obj);
+    currentLayer().objects.push(obj);
     rerender();
     select(obj.id);
     scheduleSave(win);
@@ -52,16 +84,25 @@ export function attachAuthor(win, { scheduleSave }) {
 
   function select(id) {
     selectedId = id;
+    const activeLayer = win._instance.editLayer;
     cardEl.querySelectorAll('.slide-obj').forEach(el => {
-      el.classList.toggle('is-selected', el.dataset.id === id);
+      const hit = el.dataset.id === id && el.dataset.layer === activeLayer;
+      el.classList.toggle('is-selected', hit);
     });
   }
   function currentCard() {
     const { stack } = win._instance;
     return stack.cards[stack.current];
   }
+  // The container whose `.objects` array gets mutated by drag-to-place,
+  // move, resize, delete. Driven by editLayer on the window instance.
+  function currentLayer() {
+    const { stack, editLayer } = win._instance;
+    if (editLayer === 'bg') return bgForCard(stack, currentCard());
+    return currentCard();
+  }
   function findObj(id) {
-    return currentCard().objects.find(o => o.id === id);
+    return currentLayer().objects.find(o => o.id === id);
   }
   function rerender() {
     const { stack } = win._instance;
@@ -75,8 +116,14 @@ export function attachAuthor(win, { scheduleSave }) {
     if (win.classList.contains('slide-play-active')) return;
     // Paint mode owns its own pointerdown — bail.
     if (tool === 'paint') return;
-    const objEl  = e.target.closest('.slide-obj');
+    const activeLayer = win._instance.editLayer; // 'card' | 'bg'
+    const objEl  = /** @type {HTMLElement | null} */ (e.target.closest('.slide-obj'));
     const handle = e.target.closest('.slide-resize');
+    // Ignore clicks on objects that belong to the inactive layer.
+    if (objEl && objEl.dataset.layer !== activeLayer) {
+      select(null);
+      return;
+    }
 
     if (tool === 'pointer') {
       if (handle && objEl) { beginResize(objEl, e); }
@@ -102,7 +149,7 @@ export function attachAuthor(win, { scheduleSave }) {
         const w = Math.min(dim.w, stack.width  - x);
         const h = Math.min(dim.h, stack.height - y);
         const obj = newObject('image', { x, y, w, h, src });
-        currentCard().objects.push(obj);
+        currentLayer().objects.push(obj);
         rerender();
         select(obj.id);
         setTool('pointer');
@@ -116,7 +163,7 @@ export function attachAuthor(win, { scheduleSave }) {
     const y = Math.round(e.clientY - r.top);
 
     const obj = newObject(tool, { x, y, w: 1, h: 1 });
-    currentCard().objects.push(obj);
+    currentLayer().objects.push(obj);
     rerender();
     select(obj.id);
     const newEl = cardEl.querySelector(`.slide-obj[data-id="${obj.id}"]`);
@@ -359,8 +406,8 @@ export function attachAuthor(win, { scheduleSave }) {
     if (!selectedId) return;
     if (win.classList.contains('slide-play-active')) return;
     if (e.target.closest('[contenteditable="true"]')) return;
-    const card = currentCard();
-    card.objects = card.objects.filter(o => o.id !== selectedId);
+    const layer = currentLayer();
+    layer.objects = layer.objects.filter(o => o.id !== selectedId);
     select(null);
     rerender();
     scheduleSave(win);
@@ -368,7 +415,7 @@ export function attachAuthor(win, { scheduleSave }) {
 
   function onCardChange() { select(null); }
 
-  return { setTool, rerender, select, onCardChange };
+  return { setTool, rerender, select, onCardChange, syncLayerUI };
 }
 
 function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }

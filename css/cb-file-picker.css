@@ -51,7 +51,7 @@
 
 /* ── Sidebar ─────────────────────────────────────────────────────── */
 .cb-file-picker-sidebar {
-  flex: 0 0 130px;
+  flex: 0 0 92px;
   display: flex;
   flex-direction: column;
   gap: 2px;

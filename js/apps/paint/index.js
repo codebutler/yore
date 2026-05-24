@@ -8,10 +8,9 @@
 // background — same convention as Win95 Paint. Picker swaps fg/bg the same
 // way. Undo keeps a small history of full-canvas ImageData snapshots.
 //
-// File-bound, like Notes: each opened image gets its own window keyed by
-// VFS path. The default "Paint" entry opens /Home/Documents/Paintings/
-// Scratch.png. Saves are debounced PNG data-URL writes; flushed on close
-// and pagehide so the latest pixels survive a crash/reload.
+// File-bound: each opened image gets its own window keyed by VFS path.
+// Saves are debounced PNG data-URL writes, flushed on close and pagehide
+// so the latest pixels survive a crash/reload.
 
 import { importCss } from '../../css-import.js';
 const styles = await importCss(import.meta.url, './style.css');

@@ -76,6 +76,8 @@ function openDialog({ title, message, body: bodyNode, okLabel, cancelLabel, mode
     // Resolve the parent window: explicit opt, else the active window.
     // A connected cb-window → sheet; otherwise full-screen fallback.
     let parentWin = parent || activeWindow();
+    // Mobile has no window metaphor — always full-screen, never a sheet.
+    if (document.documentElement.classList.contains('mobile')) parentWin = null;
     if (parentWin && (parentWin.tagName !== 'CB-WINDOW' || !document.body.contains(parentWin))) {
       parentWin = null;
     }

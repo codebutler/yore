@@ -120,24 +120,22 @@
    no room for a centered popover that's smaller than the viewport. The
    backdrop becomes part of the dialog frame; the dialog itself spans
    edge-to-edge with the buttons pinned to the bottom. */
-html.mobile .cb-dialog-backdrop {
-  background: var(--bg-window);
-  /* Disable flex centering — the dialog now matches the backdrop's full
-     rect via position: fixed + inset: 0. Centering with a same-size
-     child can shove the dialog off-screen when min-content > viewport. */
-  display: block;
-}
 html.mobile .cb-dialog {
   position: fixed;
   inset: 0;
+  margin: 0;
   width: auto;
   max-width: none;
   height: auto;
+  max-height: none;
   display: flex;
   flex-direction: column;
   border-width: 0;
   box-shadow: none;
+  transform: none;
 }
+html.mobile .cb-dialog.open    { transform: none; }
+html.mobile .cb-dialog.closing { transform: none; }
 html.mobile .cb-dialog-titlebar {
   position: relative;
   height: 44px;

@@ -160,8 +160,21 @@ function openDialog({ title, message, body: bodyNode, okLabel, cancelLabel, mode
         dim.style.width = w + 'px';
         dim.style.height = Math.max(0, h - tbH) + 'px';
         dim.style.zIndex = String(z);
-        dlg.style.left = (left + w / 2) + 'px';
-        dlg.style.top = (top + tbH) + 'px';
+        // Anchor the sheet centered on the window's top edge, then clamp
+        // to the viewport so a sheet wider/taller than the space (e.g. the
+        // file picker on a small or edge-hugging window) can't spill off
+        // screen. #content is fixed inset:0, so its coords == viewport.
+        const M = 12;
+        const halfW = dlg.offsetWidth / 2;
+        const minX = M + halfW, maxX = window.innerWidth - M - halfW;
+        let cx = left + w / 2;
+        cx = minX > maxX ? window.innerWidth / 2 : Math.min(Math.max(cx, minX), maxX);
+        let ty = top + tbH;
+        const maxTop = window.innerHeight - M - dlg.offsetHeight;
+        if (ty > maxTop) ty = maxTop;
+        if (ty < M) ty = M;
+        dlg.style.left = cx + 'px';
+        dlg.style.top = ty + 'px';
         dlg.style.zIndex = String(z);
         rec.raf = requestAnimationFrame(syncGeom);
       }

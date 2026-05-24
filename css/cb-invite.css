@@ -1,9 +1,0 @@
-/* cb-invite — body of the showInviteDialog utility window. */
-.cb-invite-dialog { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; }
-.cb-invite-hint { margin: 0; font-size: 14px; color: rgb(var(--c-fg) / 0.7); }
-.cb-invite-link {
-  font-family: 'VT323', monospace; font-size: 14px;
-  background: var(--bg-input); color: rgb(var(--c-fg));
-  border: 1px solid rgb(var(--c-fg) / 0.3); padding: 4px 6px;
-}
-.cb-invite-actions { display: flex; justify-content: flex-end; gap: 8px; }

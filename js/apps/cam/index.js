@@ -305,7 +305,7 @@ window.addEventListener('pagehide', () => {
   stopStream();
 });
 
-export function quit() {
+export function onQuit() {
   stopLoop();
   stopStream();
   cam = null;

@@ -150,7 +150,7 @@ export function create() {
     if (entry?.path) show(entry.path);
   }
 
-  function quit() {
+  function onQuit() {
     try { beforeCloseUnsub?.(); } catch {}
     beforeCloseUnsub = null;
     window.removeEventListener('pagehide', onPageHide);
@@ -248,5 +248,5 @@ export function create() {
     if (entry.chars)   entry.chars.textContent   = `${value.length} ${value.length === 1 ? 'char' : 'chars'}`;
   }
 
-  return { show, hide, isVisible, openFile, quit };
+  return { show, hide, isVisible, openFile, onQuit };
 }

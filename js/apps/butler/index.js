@@ -19,7 +19,7 @@ import { loadTemplate } from "../../template-loader.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { openMenu } from "../../menu.js";
 import * as tray from "../../taskbar/tray.js";
-import { toggleAppVisibility } from "../../app-registry.js";
+import { toggleAppVisibility, quitApp } from "../../app-registry.js";
 import {
   MODELS,
   DEFAULT_MODEL_ID,
@@ -110,7 +110,7 @@ export function create() {
     if (w) hideWindowGroup(w);
   }
 
-  async function quit() {
+  async function onQuit() {
     stopSpeaking();
     tray.remove(TRAY_ID);
     await llm.unload();
@@ -222,7 +222,7 @@ export function create() {
         { label: "Reset", action: resetChat },
         { label: "Settings…", action: openSettings },
         { separator: true },
-        { label: "Quit", action: quit },
+        { label: "Quit", action: () => quitApp("butler") },
       ],
     });
   }
@@ -809,5 +809,5 @@ export function create() {
     });
   }
 
-  return { show, hide, isVisible, quit };
+  return { show, hide, isVisible, onQuit };
 }

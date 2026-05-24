@@ -171,7 +171,7 @@ export function create() {
 
   // Clear the pending AI move when the app is torn down so a queued
   // timeout doesn't fire against a closed window.
-  function quit() {
+  function onQuit() {
     if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
     state.thinking = false;
   }
@@ -326,5 +326,5 @@ export function create() {
     newGame();
   }
 
-  return { show, hide, isVisible, quit };
+  return { show, hide, isVisible, onQuit };
 }

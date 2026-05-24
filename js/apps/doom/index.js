@@ -58,7 +58,7 @@ export function hide() {
   if (w) hideWindowGroup(w);
 }
 
-export async function quit() {
+export async function onQuit() {
   // Registry's close-tracker fires this when the last DOOM window has
   // gone away. Tear down the wasm cleanly and reset every module-local
   // flag so the next show() starts from a clean slate (mode picker
@@ -170,7 +170,7 @@ if (typeof window !== 'undefined') {
       return;
     }
     // Tear down anything live first so we boot fresh.
-    await quit();
+    await onQuit();
     window.DOOM_CFG_OVERRIDE = r.cfg;
     // Re-mount + boot directly, skipping the picker.
     await ensureMounted();

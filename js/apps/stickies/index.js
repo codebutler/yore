@@ -462,7 +462,7 @@ function buildInstance() {
   // entirely so the registry's isAlive check returns false. Without this,
   // the cb-windows stay attached after a quit and the process record
   // sticks around (only Kill ever removes the app from the process list).
-  function quit() {
+  function onQuit() {
     for (const win of liveStickies()) tearDownWindow(win);
     window.removeEventListener('pagehide', onPageHide);
     pageHideBound = false;
@@ -823,5 +823,5 @@ function buildInstance() {
     });
   }
 
-  return { show, hide, isVisible, openFile, openUrl, quit };
+  return { show, hide, isVisible, openFile, openUrl, onQuit };
 }

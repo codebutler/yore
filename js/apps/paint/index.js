@@ -167,7 +167,7 @@ export function create() {
     if (entry?.path) show(entry.path);
   }
 
-  function quit() {
+  function onQuit() {
     for (const win of livePaints()) {
       const entry = win._instance;
       if (!entry) continue;
@@ -179,7 +179,7 @@ export function create() {
     window.removeEventListener('pagehide', onPageHide);
   }
 
-  return { show, hide, isVisible, openFile, quit };
+  return { show, hide, isVisible, openFile, onQuit };
 }
 
 function newEntry(path) {

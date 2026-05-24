@@ -154,7 +154,7 @@ export function create() {
   // window closes and there's no tray icon to keep the app alive.
   // Resets closure-local singletons so the next launch reinits cleanly.
   // (Window removal is handled by the registry sweep.)
-  function quit() {
+  function onQuit() {
     if (tileObserver) { tileObserver.disconnect(); tileObserver = null; }
   }
 
@@ -575,5 +575,5 @@ export function create() {
     return { filtered: filtered.length, total: pairs.length };
   }
 
-  return { show, hide, isVisible, quit };
+  return { show, hide, isVisible, onQuit };
 }

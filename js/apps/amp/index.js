@@ -445,7 +445,7 @@ export function hide() {
 // the viz loop, removes the cluster windows from the DOM, and drops
 // the tray icon. The module code stays cached (ES modules don't
 // unload), but _mounted resets so a fresh launch re-builds everything.
-export function quit() {
+export function onQuit() {
   try { if (isPlayerPlaying()) playerPause(); } catch (e) { /* ignore */ }
   stopVizLoop();
   // Remove every window in the cluster from the DOM so the next launch

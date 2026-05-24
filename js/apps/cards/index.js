@@ -129,7 +129,7 @@ export function create() {
     }
   }
 
-  function quit() {
+  function onQuit() {
     for (const entry of decks.values()) {
       if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
       try { entry.unsubAddressBook?.(); } catch {}
@@ -560,7 +560,7 @@ export function create() {
   }
 
   const instance = {
-    show, hide, isVisible, quit,
+    show, hide, isVisible, onQuit,
     // Internal hooks used by the module-level bus subscribers.
     refreshOnlineRoster,
     flushSaveForWin,

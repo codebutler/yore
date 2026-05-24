@@ -94,7 +94,7 @@ export function create() {
     if (w) hideWindowGroup(w);
   }
 
-  function quit() {
+  function onQuit() {
     if (unsubLibrary)   { unsubLibrary();   unsubLibrary = null; }
     if (unsubPeerState) { unsubPeerState(); unsubPeerState = null; }
     try { wishlist.stop(); } catch {}
@@ -738,7 +738,7 @@ export function create() {
     countEl.textContent = items.length ? ` (${items.length})` : '';
   }
 
-  return { show, hide, isVisible, quit };
+  return { show, hide, isVisible, onQuit };
 }
 
 // ── Module-level helpers (no closure deps) ─────────────────────────

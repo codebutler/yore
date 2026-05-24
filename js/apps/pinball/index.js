@@ -585,7 +585,7 @@ export function create() {
   // Side-effect teardown. The cb-window stays in DOM (hideWindowGroup
   // just toggles data-closed); on next show() we restart the raf loop
   // and the existing playfield.
-  function quit() {
+  function onQuit() {
     if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
     document.removeEventListener('keyup', onDocumentKeyUp, true);
     state.leftActive = false;
@@ -622,5 +622,5 @@ export function create() {
     palette = readPalette();
   }
 
-  return { show, hide, isVisible, quit };
+  return { show, hide, isVisible, onQuit };
 }

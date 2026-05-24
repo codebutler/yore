@@ -321,7 +321,7 @@ window.addEventListener('pagehide', () => {
   f?.backend?.pause();
 });
 
-export function quit() {
+export function onQuit() {
   f?.backend?.dispose();
   f = null;
   mountPromise = null;

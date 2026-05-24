@@ -67,7 +67,7 @@ export function create() {
     if (win) hideWindowGroup(win);
   }
 
-  function quit() {
+  function onQuit() {
     win = null;
     els = null;
   }
@@ -293,5 +293,5 @@ export function create() {
     els.status.hidden = !text;
   }
 
-  return { show, hide, isVisible, quit };
+  return { show, hide, isVisible, onQuit };
 }

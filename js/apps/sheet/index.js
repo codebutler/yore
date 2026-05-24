@@ -132,13 +132,13 @@ export function create() {
     if (entry?.path) show(entry.path);
   }
 
-  function quit() {
+  function onQuit() {
     try { beforeCloseUnsub?.(); } catch {}
     beforeCloseUnsub = null;
     window.removeEventListener('pagehide', onPageHide);
   }
 
-  return { show, hide, isVisible, openFile, quit };
+  return { show, hide, isVisible, openFile, onQuit };
 }
 
 async function wireSheetWindow(entry) {

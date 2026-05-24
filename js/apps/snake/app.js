@@ -38,7 +38,7 @@ export function create() {
     if (win) hideWindowGroup(win);
   }
 
-  function quit() {
+  function onQuit() {
     if (game) { game.destroy(); game = null; }
     if (host) { host.teardown(); host = null; }
     win = null;
@@ -99,5 +99,5 @@ export function create() {
     host = makeWindowedHost({ root: area, win, pointerEvents: 'none' });
   }
 
-  return { show, hide, isVisible, quit };
+  return { show, hide, isVisible, onQuit };
 }

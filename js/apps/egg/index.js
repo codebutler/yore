@@ -154,7 +154,7 @@ export function create() {
   // Full teardown: stop the sim + alerts, drop the tray icon, disconnect
   // observers, hide the window. Pet state remains in localStorage so a
   // fresh launch picks up where this left off.
-  function quit() {
+  function onQuit() {
     stopRenderLoop();
     stopSim();
     stopAlerts();
@@ -165,5 +165,5 @@ export function create() {
     canvas = null;
   }
 
-  return { show, hide, isVisible, mount, quit };
+  return { show, hide, isVisible, mount, onQuit };
 }

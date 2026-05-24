@@ -93,7 +93,7 @@ export function create() {
     if (mainWin) hideWindowGroup(mainWin);
   }
 
-  function quit() {
+  function onQuit() {
     try { storeUnsub?.(); } catch {}
     storeUnsub = null;
   }
@@ -180,7 +180,7 @@ export function create() {
     return all.filter((e) => activeCategories.has(e.category || 'other'));
   }
 
-  return { show, hide, isVisible, quit };
+  return { show, hide, isVisible, onQuit };
 }
 
 function headerFor(view, d) {

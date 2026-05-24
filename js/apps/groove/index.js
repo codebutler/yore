@@ -285,7 +285,7 @@ window.addEventListener('pagehide', () => {
   if (g) stop();
 });
 
-export function quit() {
+export function onQuit() {
   if (g) stop();
   g = null;
   mountPromise = null;

@@ -264,7 +264,7 @@ export function create() {
   // Cooperative quit. The registry's proc.* tracking means kill catches
   // everything anyway; this just hides the window and lets the auto-evict
   // path drop the record.
-  function quit() {
+  function onQuit() {
     if (tabController) { tabController.unmount(); tabController = null; }
     if (win) hideWindowGroup(win);
   }
@@ -1721,5 +1721,5 @@ export function create() {
     };
   }
 
-  return { show, hide, isVisible, quit };
+  return { show, hide, isVisible, onQuit };
 }

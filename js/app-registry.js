@@ -33,6 +33,14 @@
 //                          Called for cold launch AND while already
 //                          running; the app shows/focuses its own window.
 //                          See js/url-schemes.js for dispatcher + parsing.
+//     onQuit()           — lifecycle hook the registry calls during
+//                          quitApp(id) / killApp(id) / maybeQuit(id) so
+//                          the app can tear down its own state (close
+//                          peer connections, stop audio, release caches,
+//                          null out cached refs). Don't call it directly
+//                          from app code — that bypasses the registry's
+//                          DOM/tray sweep and leaks the window. Always
+//                          go through quitApp(id) / killApp(id).
 //
 // Manifest fields (see any apps/<id>/manifest.js for a concrete example):
 //   label       — Start menu / window title display name.
@@ -195,7 +203,7 @@ const VISUAL_KINDS = new Set(['wallpaper', 'saver', 'game']);
 // icons, intervals, timeouts, RAFs, listeners, observers, bus subs,
 // custom teardowns. Apps acquire resources through the `proc.*` helpers
 // returned by getProc(id) so the registry can guarantee clean teardown
-// on kill, even if the module's quit() is missing, broken, or no-ops.
+// on kill, even if the module's onQuit() is missing, broken, or no-ops.
 
 import { emit as busEmit, on as busOn } from './bus.js';
 import { TOPIC_WINDOW_CLOSED } from './window-actions.js';
@@ -261,7 +269,7 @@ function notifyProcessesChanged() {
 // Per-app handle. Apps stash this at module scope and use it for every
 // resource acquisition. Each helper auto-records against the owning
 // record so killApp(id) can walk and tear down even when the module's
-// own quit() is missing, broken, or no-ops.
+// own onQuit() is missing, broken, or no-ops.
 export function getProc(id) {
   const rec = ensureRecord(id);
   return {
@@ -417,15 +425,15 @@ async function loadApp(id) {
 
 // ── Quit / Kill ──────────────────────────────────────────────────────
 
-// Cooperative shutdown. Calls mod.quit() (best-effort), then in the
+// Cooperative shutdown. Calls mod.onQuit() (best-effort), then in the
 // next microtask checks the record: if the module released everything
 // it held, drop the record. Otherwise leave it — the Monitor keeps
 // showing the row, the user can retry Quit or escalate to Kill.
 export function quitApp(id) {
   const rec = processes.get(id);
   if (!rec) return;
-  try { rec.instance?.quit?.(); }
-  catch (e) { console.error('[registry] quit threw:', id, e); }
+  try { rec.instance?.onQuit?.(); }
+  catch (e) { console.error('[registry] onQuit threw:', id, e); }
   Promise.resolve().then(() => {
     const cur = processes.get(id);
     if (cur && !cur.isAlive()) {
@@ -438,21 +446,21 @@ export function quitApp(id) {
 
 // Auto-quit hook: after a window cluster closes, check whether the
 // owning record has any footprint left. If not, drop the record (and
-// give the module one last quit() call). Triggered by the bus signal
+// give the module one last onQuit() call). Triggered by the bus signal
 // window-actions emits after hideWindowGroup completes.
 //
 // Apps with module-level state (a cached `mountPromise`, a cached `win`
-// ref) MUST export a `quit()` that resets that state — otherwise the
+// ref) MUST export an `onQuit()` that resets that state — otherwise the
 // next launch thinks it's already mounted but finds the DOM gone.
-// Apps that don't define `quit()` still get their cb-windows removed
+// Apps that don't define `onQuit()` still get their cb-windows removed
 // here as a safety net, so the DOM doesn't leak; the module-state
 // staleness is on the app to fix.
 export function maybeQuit(id) {
   const rec = processes.get(id);
   if (!rec) return;
   if (rec.isAlive()) return;
-  try { rec.instance?.quit?.(); }
-  catch (e) { console.error('[registry] quit threw:', id, e); }
+  try { rec.instance?.onQuit?.(); }
+  catch (e) { console.error('[registry] onQuit threw:', id, e); }
   sweepRecord(rec, id);
   // Release the instance so GC can reclaim it. The raw module stays
   // cached on the record (ES modules can't be unloaded) but the
@@ -464,9 +472,10 @@ export function maybeQuit(id) {
 }
 
 // Tear down every tracked resource on a process record. Shared by
-// maybeQuit (cooperative — runs after mod.quit()) and killApp (forceful
-// — runs even if mod.quit() threw). The Sets are intentionally walked
-// individually so one failing teardown doesn't skip the rest.
+// maybeQuit (cooperative — runs after mod.onQuit()) and killApp
+// (forceful — runs even if mod.onQuit() threw). The Sets are
+// intentionally walked individually so one failing teardown doesn't
+// skip the rest.
 function sweepRecord(rec, id) {
   for (const winEl of rec.windows)   { try { winEl.remove();   } catch {} }
   for (const trayEl of rec.tray)     { try { trayEl.remove();  } catch {} }
@@ -481,14 +490,15 @@ function sweepRecord(rec, id) {
   for (const fn of rec.teardowns)    { try { fn(); } catch (e) { console.error('[registry] teardown threw:', id, e); } }
 }
 
-// Forceful shutdown. Best-effort mod.quit() to give the module a chance
-// to flush state, then walk the record and tear down every tracked
-// resource ourselves. Drop the record regardless of what the module did.
+// Forceful shutdown. Best-effort mod.onQuit() to give the module a
+// chance to flush state, then walk the record and tear down every
+// tracked resource ourselves. Drop the record regardless of what the
+// module did.
 export function killApp(id) {
   const rec = processes.get(id);
   if (!rec) return;
-  try { rec.instance?.quit?.(); }
-  catch (e) { console.error('[registry] quit (during kill) threw:', id, e); }
+  try { rec.instance?.onQuit?.(); }
+  catch (e) { console.error('[registry] onQuit (during kill) threw:', id, e); }
   sweepRecord(rec, id);
 
   if (VISUAL_KINDS.has(rec.entry?.kind)) {
@@ -500,8 +510,8 @@ export function killApp(id) {
   notifyProcessesChanged();
 }
 
-// Cooperative stop for a visual. Visuals have no module-level quit()
-// and own no DOM/tray footprint, so the quit/maybeQuit flow doesn't
+// Cooperative stop for a visual. Visuals have no onQuit() hook and
+// own no DOM/tray footprint, so the quit/maybeQuit flow doesn't
 // fit. Used by launchApp's toggle and the mutual-exclusion sweep when
 // another visual takes over the grid canvas. Also clears any resources
 // the visual registered through proc.* so an uncooperative stop() can't

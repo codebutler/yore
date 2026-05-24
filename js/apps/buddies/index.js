@@ -110,7 +110,7 @@ export function hide() {
 // Full teardown. Sign off the network (if signed on), hide any open
 // view, drop the tray icon. The registry's loaded-map eviction means
 // the next launch re-imports cleanly.
-export function quit() {
+export function onQuit() {
   if (signedOn) {
     try { netSignOff(); } catch (e) { /* ignore */ }
     signedOn = false;

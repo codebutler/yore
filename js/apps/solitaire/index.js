@@ -79,7 +79,7 @@ export function create() {
     if (w) hideWindowGroup(w);
   }
 
-  function quit() {
+  function onQuit() {
     try { activeHandle?.unmount?.(); } catch {}
     activeHandle = null;
     activeGameId = null;
@@ -332,5 +332,5 @@ export function create() {
     loadGame(meta.lastGame in GAMES ? meta.lastGame : 'klondike');
   }
 
-  return { show, hide, isVisible, quit };
+  return { show, hide, isVisible, onQuit };
 }

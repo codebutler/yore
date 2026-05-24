@@ -35,7 +35,7 @@ export function create() {
     return !!(win && win.isConnected && !win.classList.contains('minimized') && !win.dataset.closed);
   }
 
-  function quit() {
+  function onQuit() {
     stopTicking();
     win = canvas = timeEl = dateEl = calTitleEl = calGridEl = null;
   }
@@ -254,5 +254,5 @@ export function create() {
     }
   }
 
-  return { show, hide, isVisible, quit };
+  return { show, hide, isVisible, onQuit };
 }

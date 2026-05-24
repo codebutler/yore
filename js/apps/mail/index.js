@@ -87,7 +87,7 @@ export function create() {
     show();
   }
 
-  function quit() {
+  function onQuit() {
     for (const un of busUnsubs) { try { un(); } catch {} }
     busUnsubs.length = 0;
   }
@@ -410,7 +410,7 @@ export function create() {
     }
   }
 
-  return { show, hide, isVisible, openFile, quit };
+  return { show, hide, isVisible, openFile, onQuit };
 }
 
 function shortPub(p) {

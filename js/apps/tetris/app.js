@@ -52,7 +52,7 @@ export function create() {
     if (win) hideWindowGroup(win);
   }
 
-  function quit() {
+  function onQuit() {
     music.stop();
     if (musicSyncId) { clearInterval(musicSyncId); musicSyncId = null; }
     if (game) { game.destroy(); game = null; }
@@ -135,5 +135,5 @@ export function create() {
     host = makeWindowedHost({ root: area, win, pointerEvents: 'auto' });
   }
 
-  return { show, hide, isVisible, quit };
+  return { show, hide, isVisible, onQuit };
 }

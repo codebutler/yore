@@ -48,7 +48,7 @@ export function create() {
     if (w) hideWindowGroup(w);
   }
 
-  function quit() {
+  function onQuit() {
     try { handle?.unmount?.(); } catch {}
   }
 
@@ -115,5 +115,5 @@ export function create() {
     refreshChrome();
   }
 
-  return { show, hide, isVisible, quit };
+  return { show, hide, isVisible, onQuit };
 }

@@ -108,7 +108,7 @@
 //                   maybeQuit sweep removes the window, the next call
 //                   sees isConnected=false and re-mounts cleanly. This
 //                   is what makes single-window apps "just work"
-//                   without per-app mountPromise/quit boilerplate.
+//                   without per-app mountPromise/onQuit boilerplate.
 //                   Use for Calc, Clock, Mail, Calendar, etc.
 //   instanceKey   — string|number. Multi-window equivalent of
 //                   `singleton`: cache per (app, instanceKey). Pass a
@@ -448,7 +448,7 @@ async function doMountWindow(manifest) {
   // Gated on APPS membership: system-service windows (Network's
   // dial-up modal, etc.) use `app: '<svc-id>'` for CSS @scope and the
   // titlebar attribute but aren't real app processes — they have no
-  // entry, no quit(), and their tray icons aren't tracked by
+  // entry, no onQuit(), and their tray icons aren't tracked by
   // registerTrayIcon (trayOwnerFor returns null for non-APPS).
   // Registering them anyway makes maybeQuit see an "alive=false"
   // record on first hide and yank the window mid-fade.

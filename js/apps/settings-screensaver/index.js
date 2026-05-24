@@ -53,7 +53,7 @@ export function create() {
     if (win) hideWindowGroup(win);
   }
 
-  function quit() {
+  function onQuit() {
     win = null;
     currentSelectedId = null;
   }
@@ -169,5 +169,5 @@ export function create() {
     win.querySelector('#saver-empty-hint').style.display = anyOn ? 'none' : '';
   }
 
-  return { show, hide, isVisible, quit };
+  return { show, hide, isVisible, onQuit };
 }

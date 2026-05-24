@@ -26,11 +26,122 @@ function removeCurtain(c) {
   setTimeout(() => c.remove(), 220);
 }
 
+function makeCurtain() {
+  const c = document.createElement('div');
+  c.className = 'boot-curtain fade-in';
+  document.body.appendChild(c);
+  requestAnimationFrame(() => { c.classList.remove('fade-in'); c.classList.add('visible'); });
+  return c;
+}
+
+// Build an empty Win2000-style panel (titlebar + body + actions row) on
+// the given curtain. Returns the parts the caller fills in.
+function buildPanel(curtain, title) {
+  const panel = document.createElement('div');
+  panel.className = 'boot-panel';
+
+  const tb = document.createElement('div');
+  tb.className = 'boot-panel-titlebar';
+  const t = document.createElement('span');
+  t.className = 'cb-title';
+  t.textContent = title;
+  tb.appendChild(t);
+  panel.appendChild(tb);
+
+  const body = document.createElement('div');
+  body.className = 'boot-panel-body';
+  panel.appendChild(body);
+
+  const actions = document.createElement('div');
+  actions.className = 'cb-actions boot-panel-actions';
+  panel.appendChild(actions);
+
+  curtain.appendChild(panel);
+  return { panel, body, actions };
+}
+
+// Win2000-style logon. required:true (boot) → no Cancel, empty field, a
+// name is mandatory to continue. required:false (Log Off) → Cancel button,
+// field pre-filled with the current name and selected. When called without
+// a curtain (Log Off), creates and tears down its own curtain.
+export function showLogin({ required = true, curtain = null } = {}) {
+  const ownCurtain = !curtain;
+  const c = curtain || makeCurtain();
+  return new Promise((resolve) => {
+    const { panel, body, actions } = buildPanel(c, 'Log On to pc');
+
+    const fieldId = 'boot-login-name-' + Math.random().toString(36).slice(2, 8);
+    const label = document.createElement('label');
+    label.className = 'boot-field-label';
+    label.textContent = 'User name:';
+    label.htmlFor = fieldId;
+    const input = document.createElement('input');
+    input.id = fieldId;
+    input.type = 'text';
+    input.className = 'cb-input-flat boot-field';
+    if (!required) {
+      const cur = current()?.screenName || '';
+      if (cur) input.value = cur;
+    }
+    body.appendChild(label);
+    body.appendChild(input);
+
+    const logOn = document.createElement('button');
+    logOn.className = 'cb-dialog-btn primary';
+    logOn.textContent = 'Log On';
+    const sync = () => { logOn.disabled = input.value.trim() === ''; };
+    input.addEventListener('input', sync);
+    sync();
+
+    let off = null;
+    let finished = false;
+    const finish = async (commit) => {
+      if (finished) return;
+      finished = true;
+      if (commit) {
+        const name = input.value.trim();
+        if (!name) return;
+        await setScreenName(name);
+      }
+      if (off) off();
+      if (ownCurtain) removeCurtain(c);
+      else panel.remove(); // boot: leave the curtain for runBootSession to lift
+      resolve();
+    };
+
+    if (!required) {
+      const cancel = document.createElement('button');
+      cancel.className = 'cb-dialog-btn';
+      cancel.textContent = 'Cancel';
+      cancel.addEventListener('click', () => finish(false));
+      actions.appendChild(cancel);
+    }
+    logOn.addEventListener('click', () => finish(true));
+    actions.appendChild(logOn);
+
+    off = pushHandler('boot-login', (e) => {
+      if (e.key === 'Enter') { if (!logOn.disabled) finish(true); return true; }
+      if (e.key === 'Escape' && !required) { finish(false); return true; }
+      return false;
+    });
+
+    setTimeout(() => { input.focus(); input.select(); }, 0);
+  });
+}
+
 // Boot sequence: mobile warning (if applicable) → first-run login (if no
 // name yet) → lift the curtain to reveal the desktop.
 export async function runBootSession() {
   const c = bootCurtain || mountBootCurtain();
-  // (gates added in later tasks)
+  let id = null;
+  try {
+    id = await loadOrCreate();
+  } catch (e) {
+    console.error('boot-session: identity load failed; skipping login', e);
+  }
+  if (id && !id.screenName) {
+    await showLogin({ required: true, curtain: c });
+  }
   removeCurtain(c);
   bootCurtain = null;
 }

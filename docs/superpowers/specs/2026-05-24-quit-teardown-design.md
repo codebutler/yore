@@ -146,27 +146,43 @@ Update the header comments for `onQuit` / `quitApp` / `killApp` in
 - `quitApp` = prompt-aware, cancellable teardown (routes through `closeWindow`).
 - `killApp` = forceful teardown (no prompts).
 
-## Redundant-teardown cleanup
+## No app files change
 
-These apps hand-roll window/tray removal in `onQuit()` to work around the
-missing sweep. Once `quitApp` sweeps, the lines below are redundant and should
-be removed in the same pass (everything else in their `onQuit()` is genuine
-side-effect flushing and stays):
+The fix lives entirely in `js/window-actions.js` and `js/app-registry.js`. No
+app's `onQuit()` needs editing, including butler's — its bug was purely the
+window not closing; its `tray.remove(TRAY_ID)` already worked (that's why the
+tray icon *did* vanish). Once `quitApp` routes through `closeWindow`, the window
+closes, `onQuit()` runs as before, and the sweep drops the record.
 
-| App | Lines to remove from `onQuit()` |
-|-----|---------------------------------|
-| `js/apps/butler/index.js` | `tray.remove(TRAY_ID)` |
-| `js/apps/egg/index.js` | `if (win) hideWindowGroup(win);` and `removeTray('egg');` |
-| `js/apps/wire/index.js` | `const w = wireWin(); if (w) w.remove();` and `removeTray('wire');` |
-| `js/apps/stickies/index.js` | `tray.remove(TRAY_ID)` (keep the per-sticky `tearDownWindow` loop — real cleanup) |
+**Why not "clean up" the apps that hand-roll teardown?** butler, egg, wire, and
+stickies call `tray.remove(id)` and/or close their own windows in `onQuit()`. It
+is tempting to delete these as now-redundant, but doing so would *degrade*
+behavior, not tidy it:
+
+- `tray.remove(id)` (tray.js:163) does three things — `icons.delete(id)`,
+  `unregisterTrayIcon(id, el)`, and an animated collapse-and-fade removal.
+  `sweepRecord` only does a raw `trayEl.remove()` (DOM only). Dropping the manual
+  call would leak a stale entry in the tray module's `icons` Map (so
+  `tray.has(id)` stays true after quit) and lose the slide-out animation. The
+  manual call does *more* than the sweep, not the same thing — keep it.
+- The window-removal lines (egg's `hideWindowGroup(win)`, wire's `w.remove()`)
+  become harmless no-ops under the new flow: `closeWindow` has already closed the
+  window, so `hideWindowGroup`'s `dataset.animating` guard / an already-removed
+  node makes the second call do nothing. Not worth touching working apps to
+  delete dead lines.
+
+`sweepRecord` stays the safety net for apps that *don't* clean up after
+themselves; apps that do keep doing the nicer job.
 
 ### Explicitly out of scope
 
-- **doom** — calls `await onQuit()` *directly* from its restart path, and its
-  manual `cb-window[app="doom"]` eviction exists to serve that self-call, not
-  the registry. The sweep won't run on a direct `onQuit()` call, so its eviction
-  must stay. Refactoring doom's restart to go through the registry is a separate
-  concern.
+- **The raw-removal tray-Map leak** — for an app whose `onQuit()` does *not* call
+  `tray.remove`, `sweepRecord`'s raw `trayEl.remove()` leaves a stale `icons` Map
+  entry. This is a pre-existing `killApp`/`maybeQuit` property, not introduced by
+  this work, and fixing it cleanly is awkward (tray.js already imports from
+  app-registry, so app-registry can't import tray.js back without a cycle).
+- **doom** — calls `await onQuit()` *directly* from its restart path; unrelated
+  to this change.
 - Document apps' draft-trash logic (`_closeAction` → `vfsMoveToTrash`) is
   **unchanged** — routing quit through `closeWindow` runs it correctly, which is
   the whole reason quit goes through the close flow rather than a raw sweep.
@@ -194,8 +210,10 @@ Visual reproduction in Playwright against the running dev server:
 
 ## Files touched
 
-- `js/window-actions.js` — `closeWindow` returns `Promise<boolean>`.
-- `js/app-registry.js` — rewrite `quitApp`; extract `teardownApp`; update header
-  comments.
-- `js/apps/butler/index.js`, `js/apps/egg/index.js`, `js/apps/wire/index.js`,
-  `js/apps/stickies/index.js` — trim redundant manual teardown.
+- `js/window-actions.js` — `closeWindow` returns `Promise<boolean>`; export
+  `SHOW_HIDE_MS`.
+- `js/app-registry.js` — import `closeWindow` + `SHOW_HIDE_MS`; extract
+  `teardownApp`; rewrite `quitApp`; route `killApp` through `teardownApp`; update
+  header comments.
+
+No app files change.

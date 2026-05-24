@@ -31,7 +31,6 @@ export function attachPaintTool(win, { scheduleSave }) {
     if (active) return;
     active = true;
     win.classList.add('slide-paint-active');
-    subbar.hidden = false;
     const canvas = cardEl.querySelector('canvas.slide-paint');
     ctx = canvas.getContext('2d');
     // Set pencil as default active paint tool.
@@ -45,7 +44,6 @@ export function attachPaintTool(win, { scheduleSave }) {
     if (!active) return;
     active = false;
     win.classList.remove('slide-paint-active');
-    subbar.hidden = true;
     commit();
   }
 

@@ -1,43 +1,109 @@
-// Shared share dialogs for collaborative apps (Text, Paint, …).
-// Provides the invite-link dialog used after a session is created.
+// Shared "share info" dialog for collaborative apps (Text, Paint, …).
+//
+// A small square utility window, toggled from the cb-share-status chip in
+// the statusbar. It shows who's connected, a Copy-link button (puts the
+// portable web link on the clipboard — the raw link is never shown), and
+// a Stop-sharing / Leave button. One controller per share session:
+//
+//   const info = makeShareInfo({ app: 'text', role: 'host', link, onStop });
+//   info.open();                 // host auto-opens on Share
+//   chip.addEventListener('click', () => info.toggle());
+//   // on every status update:
+//   info.update(participants);   // [{ name, role, isSelf }]
+//   // when the session ends:
+//   info.close();
+//
+// The window is mounted once and shown/hidden on toggle (no leak); it has
+// no × button, so the chip (or Escape) is the dismiss control.
 
 import { mountWindow } from '../app-mount.js';
-import { closeWindow } from '../window-actions.js';
+import { showWindowGroup, hideWindowGroup, closeWindow } from '../window-actions.js';
 import { copyText } from '../clipboard.js';
 
-// Show the invite link with a Copy button. `internalUrl` is the canonical
-// internal URL (e.g. "text:join?s=…&k=…"); Copy puts the portable web link
-// on the system clipboard (copyText wraps it). Informational — closing it
-// does not stop hosting. The owning app id is the URL's scheme.
-export async function showInviteDialog(internalUrl) {
-  const app = internalUrl.slice(0, Math.max(0, internalUrl.indexOf(':'))) || 'text';
-  const root = document.createElement('div');
-  root.className = 'cb-invite-dialog';
-  const hint = document.createElement('p');
-  hint.className = 'cb-invite-hint';
-  hint.textContent = "Send this link to invite people. Anyone with it can join while you’re sharing.";
-  const field = document.createElement('input');
-  field.type = 'text';
-  field.readOnly = true;
-  field.className = 'cb-invite-link';
-  field.value = internalUrl;
-  const actions = document.createElement('div');
-  actions.className = 'cb-invite-actions';
-  const copyBtn = document.createElement('button');
-  copyBtn.textContent = 'Copy link';
-  const doneBtn = document.createElement('button');
-  doneBtn.textContent = 'Done';
-  actions.append(copyBtn, doneBtn);
-  root.append(hint, field, actions);
+/**
+ * @param {{ app: string, role: 'host'|'peer', link: string, onStop?: () => void }} opts
+ */
+export function makeShareInfo({ app, role, link, onStop }) {
+  let win = null;
+  let listEl = null;
+  let shown = false;
+  let opening = false;
+  let participants = [];
 
-  const win = await mountWindow({
-    app, title: 'Share', utility: true,
-    noMinimize: true, noMaximize: true, noTaskButton: true, noResize: true,
-    width: 380, height: 180, body: root,
-  });
-  const close = () => { try { closeWindow(win); } catch {} };
-  copyBtn.addEventListener('click', () => { copyText(internalUrl); field.focus(); field.select(); });
-  doneBtn.addEventListener('click', close);
-  win.setKeyHandler?.((e) => { if (e.key === 'Escape') { close(); return true; } return false; });
-  setTimeout(() => { field.focus(); field.select(); }, 40);
+  function renderList() {
+    if (!listEl) return;
+    const frag = document.createDocumentFragment();
+    for (const p of participants) {
+      const li = document.createElement('li');
+      li.className = 'cb-shareinfo-person';
+      const name = document.createElement('span');
+      name.className = 'cb-shareinfo-name';
+      name.textContent = p.isSelf ? `${p.name} (you)` : p.name;
+      li.appendChild(name);
+      if (p.role === 'host') {
+        const badge = document.createElement('span');
+        badge.className = 'cb-shareinfo-badge';
+        badge.textContent = 'host';
+        li.appendChild(badge);
+      }
+      frag.appendChild(li);
+    }
+    listEl.replaceChildren(frag);
+  }
+
+  async function mount() {
+    const root = document.createElement('div');
+    root.className = 'cb-shareinfo';
+
+    const heading = document.createElement('div');
+    heading.className = 'cb-shareinfo-heading';
+    heading.textContent = role === 'host'
+      ? 'Anyone with the link can join while you’re sharing.'
+      : 'You’re connected to a shared session.';
+
+    listEl = document.createElement('ul');
+    listEl.className = 'cb-shareinfo-list';
+
+    const actions = document.createElement('div');
+    actions.className = 'cb-shareinfo-actions';
+    const copyBtn = document.createElement('button');
+    copyBtn.textContent = 'Copy link';
+    const stopBtn = document.createElement('button');
+    stopBtn.className = 'cb-shareinfo-stop';
+    stopBtn.textContent = role === 'host' ? 'Stop sharing' : 'Leave';
+    actions.append(copyBtn, stopBtn);
+
+    root.append(heading, listEl, actions);
+    renderList();
+
+    win = await mountWindow({
+      app, title: 'Share', utility: true,
+      noMinimize: true, noMaximize: true, noResize: true, noTaskButton: true, noClose: true,
+      width: 260, height: 260, body: root,
+    });
+    shown = true;
+    copyBtn.addEventListener('click', () => copyText(link));
+    stopBtn.addEventListener('click', () => { hide(); try { onStop?.(); } catch (e) { console.error('[share-info] onStop threw:', e); } });
+    win.setKeyHandler?.((e) => { if (e.key === 'Escape') { hide(); return true; } return false; });
+  }
+
+  function hide() { if (win && shown) { hideWindowGroup(win); shown = false; } }
+
+  async function open() {
+    if (opening) return;
+    if (!win) { opening = true; try { await mount(); } finally { opening = false; } return; }
+    if (!shown) { showWindowGroup(win); shown = true; }
+  }
+
+  return {
+    open,
+    async toggle() { if (shown) hide(); else await open(); },
+    update(next) { participants = next || []; renderList(); },
+    close() {
+      const w = win;
+      win = null; listEl = null; shown = false;
+      if (w) { try { closeWindow(w); } catch {} }
+    },
+    get isOpen() { return shown; },
+  };
 }

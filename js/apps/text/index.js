@@ -23,6 +23,8 @@ import { loadTemplate } from '../../template-loader.js';
 import { markDocumentEdited } from '../../document-window.js';
 import * as share from './share.js';
 import { openConnectingWindow } from '../../collab/connecting-window.js';
+import { makeShareInfo } from '../../collab/share-dialogs.js';
+import { buildJoinUrl } from '../../collab/invite.js';
 
 const SAVE_DEBOUNCE_MS = 400;
 
@@ -175,8 +177,10 @@ export function create() {
     entry.lineCol = entry.win.querySelector('.text-linecol');
     entry.words   = entry.win.querySelector('.text-words');
     entry.chars   = entry.win.querySelector('.text-chars');
-    // Session status indicator — hidden until a session starts.
+    // Session status indicator — hidden until a session starts. Clicking
+    // it toggles the share-info dialog (created when sharing starts).
     entry.shareStatus = entry.win.querySelector('cb-share-status');
+    entry.shareStatus?.addEventListener('click', () => entry.shareInfo?.toggle());
     applyWritability(entry);
     await loadInto(entry);
     updateStatus(entry);
@@ -225,8 +229,9 @@ export function create() {
   // Drive chrome from a session status update. Host stays editable; a
   // peer is editable only while connected, and the banner narrates the
   // connecting / disconnected states.
-  function onShareStatus(entry, { role, state, memberCount, hostName }) {
+  function onShareStatus(entry, { role, state, memberCount, hostName, participants }) {
     entry.shareStatus?.set({ role, state, memberCount, hostName });
+    entry.shareInfo?.update(participants);
     if (role !== 'peer') return;
     const editable = state === 'connected';
     if (entry.area) entry.area.readOnly = !editable;
@@ -237,6 +242,8 @@ export function create() {
   }
 
   function onShareStopped(entry) {
+    entry.shareInfo?.close();
+    entry.shareInfo = null;
     entry.shareStatus?.clear();
     applyWritability(entry); // restore editable state + correct banner
   }
@@ -301,7 +308,10 @@ export function create() {
       onStatus: (s) => onShareStatus(entry, s),
       onStop: () => onShareStopped(entry),
     });
-    if (link) { const { showInviteDialog } = await import('../../collab/share-dialogs.js'); showInviteDialog(link); }
+    if (link) {
+      entry.shareInfo = makeShareInfo({ app: 'text', role: 'host', link, onStop: () => share.stopSharing(entry) });
+      entry.shareInfo.open();
+    }
   }
 
   // Mount a transient session window for a joining peer. No
@@ -372,6 +382,12 @@ export function create() {
     entry.words   = entry.win.querySelector('.text-words');
     entry.chars   = entry.win.querySelector('.text-chars');
     entry.shareStatus = entry.win.querySelector('cb-share-status');
+    entry.shareStatus?.addEventListener('click', () => entry.shareInfo?.toggle());
+    entry.shareInfo = makeShareInfo({
+      app: 'text', role: 'peer',
+      link: buildJoinUrl({ scheme: 'text', secret: descriptor.secret, hostPubkey: descriptor.hostPubkey }),
+      onStop: () => share.stopSharing(entry),
+    });
     // Peer window starts read-only until the host is found; sync brings
     // down the host's content and onShareStatus flips editability.
     entry.area.readOnly = true;
@@ -386,8 +402,10 @@ export function create() {
     await share.startPeerSession(entry, descriptor, {
       onStatus: (s) => { onShareStatus(entry, s); onStatusGate?.(s); },
       onStop: () => {
-        // Session ended — remove the selectionchange listener before
-        // closing the transient window (Bug 2: listener leak).
+        // Session ended — close the info dialog + remove the
+        // selectionchange listener before closing the transient window.
+        try { entry.shareInfo?.close(); } catch {}
+        entry.shareInfo = null;
         entry.removeSelListener?.();
         try { entry.win.dataset.closed = '1'; } catch {}
         hideWindowGroup(entry.win);

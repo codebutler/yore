@@ -84,9 +84,4 @@
   .text-linecol, .text-chars {
     font-variant-numeric: tabular-nums;
   }
-
-  /* Session status indicator sits at the head of the statusbar; its
-     own styling lives in css/cb-share-status.css. Nudge it off the
-     following chips. */
-  cb-share-status { margin-right: 6px; }
 }

@@ -22,7 +22,8 @@ import { activateWindow } from '../../windows.js';
 import { isTextInput } from '../../keyboard.js';
 import { mountWindow, getAllInstanceWindows } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
-import { showInviteDialog } from '../../collab/share-dialogs.js';
+import { makeShareInfo } from '../../collab/share-dialogs.js';
+import { buildJoinUrl } from '../../collab/invite.js';
 import { openConnectingWindow } from '../../collab/connecting-window.js';
 import { markDocumentEdited } from '../../document-window.js';
 import { followById } from '../../follow-by-id.js';
@@ -90,7 +91,10 @@ export function create() {
     if (!entry) return;
     if (entry.share) { const mod = await shareModule(); await mod.stopSharing(entry); return; }
     const link = await beginSharingHost(entry, shareModule);
-    if (link) { showInviteDialog(link); }
+    if (link) {
+      entry.shareInfo = makeShareInfo({ app: 'paint', role: 'host', link, onStop: () => entry.shareMod?.stopSharing(entry) });
+      entry.shareInfo.open();
+    }
   }
 
   // Peer flow: join an existing board in a fresh transient window so the
@@ -140,6 +144,11 @@ export function create() {
         entry.readOnly = true; // view-only until a host is found
         mountedWin._instance = entry;
         peerEntry = entry;
+        entry.shareInfo = makeShareInfo({
+          app: 'paint', role: 'peer',
+          link: buildJoinUrl({ scheme: 'paint', secret: descriptor.secret, hostPubkey: descriptor.hostPubkey }),
+          onStop: () => entry.shareMod?.stopSharing(entry),
+        });
         entry.ready = wirePaintWindow(entry)
           .then(() => beginSharingPeer(entry, descriptor, shareModule, gate(mountedWin, entry)))
           .catch((e) => {
@@ -317,6 +326,7 @@ async function wirePaintWindow(entry) {
   entry.previewCtx = entry.preview.getContext('2d');
   entry.cursors    = win.querySelector('.paint-cursors');
   entry.shareStatus = win.querySelector('cb-share-status');
+  entry.shareStatus?.addEventListener('click', () => entry.shareInfo?.toggle());
   entry.baseCtx.imageSmoothingEnabled = false;
   entry.previewCtx.imageSmoothingEnabled = false;
 
@@ -903,6 +913,8 @@ function onStop(entry, mod) {
   entry.shareMod = null;
   entry.readOnly = false;
   entry.cursors.hidden = true;
+  try { entry.shareInfo?.close(); } catch {}
+  entry.shareInfo = null;
   entry.shareStatus?.clear();
   if (entry.isPeer) {
     // Transient peer window — leaving ends its life.
@@ -942,8 +954,9 @@ async function beginSharingPeer(entry, descriptor, shareModuleFn, gate) {
 // Bridge a y-session status update to the window chrome. Host stays
 // editable; a peer can draw only while a host is present, and the status
 // indicator narrates the connecting / connected / disconnected states.
-function onShareStatus(entry, { role, state, memberCount, hostName }) {
+function onShareStatus(entry, { role, state, memberCount, hostName, participants }) {
   entry.shareStatus?.set({ role, state, memberCount, hostName });
+  entry.shareInfo?.update(participants);
   if (role === 'peer') entry.readOnly = state !== 'connected';
 }
 

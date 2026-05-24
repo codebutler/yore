@@ -1,13 +1,13 @@
 // Text's sharing surface. Owns the Y.Doc + Awareness lifecycle, the
-// textarea↔Y.Text binding, the slug dialog, and the transient peer
-// window. Hands sync transport off to js/collab/y-session.js.
+// textarea↔Y.Text binding, and the transient peer window. Hands sync
+// transport off to js/collab/y-session.js.
 //
 // At most one share per process — matches Paint's posture. Trying to
 // share a second window while one is active leaves the first.
 
 import { Y, awarenessProtocol } from '../../../vendor/yjs/yjs.mjs';
 import { joinSession } from '../../collab/y-session.js';
-import { promptShareSlug, promptJoinSlug } from '../../collab/share-dialogs.js';
+import { randomSecret, roomIdForSecret, buildJoinUrl } from '../../collab/invite.js';
 import { current as currentIdentity, loadOrCreate as loadIdentity } from '../../identity.js';
 import { networkState } from '../../network/index.js';
 import { cursorColorForPubkey } from '../../cursor-colors.js';
@@ -18,13 +18,14 @@ const APP_ID = 'cb-text';
 let sharedEntry = null;
 /**
  * @type {{
- *   slug: string,
  *   ydoc: any,
  *   yText: any,
  *   awareness: any,
  *   transport: { leave: () => Promise<void> },
  *   lastSnapshot: string,
  *   memberCount: number,
+ *   state: string,
+ *   role: string,
  *   leaving: boolean,
  *   handlers: { onInput: () => void, onObserve: (event: any) => void },
  *   teardownOverlay: (() => void) | null,
@@ -37,10 +38,6 @@ export function isSharing(entry) {
   return sharedEntry === entry && session !== null;
 }
 
-export function currentSlug() {
-  return session?.slug || null;
-}
-
 // Read the current owner-side text from the Y.Text. Used by the
 // debounced VFS save in index.js so saves reflect collaborative
 // edits, not just the textarea (which only the owner sees).
@@ -51,60 +48,32 @@ export function currentText(entry) {
 
 // ── Public API ─────────────────────────────────────────────────────────
 
-// Open the shared share-slug dialog. On confirm, start a session as host.
-// Toggles off if this entry is already sharing.
-export async function openShareDialog(entry, getLastSlug, setLastSlug, hooks = {}) {
-  if (sharedEntry === entry) {
-    await stopSharing(entry);
-    return;
-  }
-  const slug = await promptShareSlug(getLastSlug() || '');
-  if (!slug) return;
-  setLastSlug(slug);
-  try {
-    await startSharing(entry, slug, hooks);
-  } catch (e) {
-    console.error('[text/share] start failed:', e);
-  }
-}
-
-// Open the shared join-slug prompt. On confirm, mount a transient peer
-// window via the supplied factory (avoids cross-importing Text's own
-// mount logic into this module).
-export async function openJoinDialog(mountPeerWindow) {
-  const slug = await promptJoinSlug();
-  if (!slug) return;
-  try { await mountPeerWindow(slug); }
-  catch (e) { console.error('[text/share] join failed:', e); }
-}
-
-// Start sharing `entry`'s textarea on `slug`. Builds a Y.Doc seeded
-// with the current textarea content (owner) or empty (peer — see
-// startPeerSession below); binds the textarea; joins the session.
-export async function startSharing(entry, slug, hooks = {}) {
+// Start sharing `entry`'s textarea. Mints a fresh secret, derives the
+// room id, seeds the Y.Doc from the current textarea content, and joins
+// as host. Returns the invite link.
+export async function startSharing(entry, hooks = {}) {
   if (sharedEntry && sharedEntry !== entry) await stopSharing(sharedEntry);
-  if (sharedEntry === entry && session && session.slug === slug) return;
   if (session) await leaveSession();
-
   await loadIdentity();
+  const id = currentIdentity();
+  if (!id?.signingPubkey) throw new Error('[text/share] identity unavailable — cannot start sharing');
+  const secret = randomSecret();
+  const roomId = await roomIdForSecret(secret);
   const ydoc = new Y.Doc();
   const yText = ydoc.getText('content');
   const initial = entry.area.value;
-  if (initial) {
-    ydoc.transact(() => { yText.insert(0, initial); }, 'local-init');
-  }
+  if (initial) ydoc.transact(() => { yText.insert(0, initial); }, 'local-init');
   const awareness = new awarenessProtocol.Awareness(ydoc);
   setLocalAwarenessUser(awareness);
-
-  await beginSession(entry, slug, ydoc, yText, awareness, 'host', hooks);
-  if (typeof hooks.onStart === 'function') {
-    try { hooks.onStart(slug); } catch (e) { console.error('[text/share] onStart threw:', e); }
-  }
+  await beginSession(entry, { roomId, password: secret, role: 'host' }, ydoc, yText, awareness, hooks);
+  const link = buildJoinUrl({ scheme: 'text', secret, hostPubkey: id?.signingPubkey });
+  if (typeof hooks.onStart === 'function') { try { hooks.onStart(link); } catch (e) { console.error('[text/share] onStart threw:', e); } }
+  return link;
 }
 
 // Start a peer session — joins WITHOUT seeding the Y.Text; sync step
-// 2 will populate it from the owner.
-export async function startPeerSession(entry, slug, hooks = {}) {
+// 2 will populate it from the owner. `descriptor` is { roomId, secret, hostPubkey }.
+export async function startPeerSession(entry, descriptor, hooks = {}) {
   if (sharedEntry && sharedEntry !== entry) await stopSharing(sharedEntry);
   if (session) await leaveSession();
 
@@ -114,7 +83,10 @@ export async function startPeerSession(entry, slug, hooks = {}) {
   const awareness = new awarenessProtocol.Awareness(ydoc);
   setLocalAwarenessUser(awareness);
 
-  await beginSession(entry, slug, ydoc, yText, awareness, 'peer', hooks);
+  await beginSession(entry, {
+    roomId: descriptor.roomId, password: descriptor.secret,
+    role: 'peer', expectHostPubkey: descriptor.hostPubkey,
+  }, ydoc, yText, awareness, hooks);
 }
 
 export async function stopSharing(entry) {
@@ -302,7 +274,10 @@ function setLocalAwarenessUser(awareness) {
   });
 }
 
-async function beginSession(entry, slug, ydoc, yText, awareness, role, hooks) {
+/**
+ * @param {{ roomId: string, password: string, role: 'host' | 'peer', expectHostPubkey?: string }} conn
+ */
+async function beginSession(entry, conn, ydoc, yText, awareness, hooks) {
   sharedEntry = entry;
 
   const onInput = () => {
@@ -334,11 +309,11 @@ async function beginSession(entry, slug, ydoc, yText, awareness, role, hooks) {
 
   const handlers = { onInput, onObserve };
   session = {
-    slug, ydoc, yText, awareness, role,
+    ydoc, yText, awareness, role: conn.role,
     transport: null,
     lastSnapshot: entry.area.value,
     memberCount: 1,
-    state: role === 'host' ? 'connected' : 'connecting',
+    state: conn.role === 'host' ? 'connected' : 'connecting',
     leaving: false,
     handlers,
     teardownOverlay,
@@ -346,15 +321,15 @@ async function beginSession(entry, slug, ydoc, yText, awareness, role, hooks) {
   };
 
   session.transport = await joinSession({
-    slug, appId: APP_ID, role, ydoc, awareness,
+    roomId: conn.roomId, appId: APP_ID, password: conn.password,
+    role: conn.role, expectHostPubkey: conn.expectHostPubkey,
+    ydoc, awareness,
     hooks: {
-      onStatusChange: ({ state, memberCount }) => {
+      onStatusChange: ({ state, memberCount, hostName }) => {
         if (!session) return;
         session.state = state;
         session.memberCount = memberCount;
-        if (typeof hooks.onStatus === 'function') {
-          try { hooks.onStatus({ role, state, memberCount }); } catch {}
-        }
+        hooks.onStatus?.({ role: conn.role, state, memberCount, hostName });
       },
       onTeardown: () => {
         // Guard: if stopSharing already kicked off leaveSession, skip to

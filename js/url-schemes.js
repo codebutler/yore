@@ -104,6 +104,8 @@ export function listSchemes() {
 // Surfaces a user-visible alert when the input parsed as a scheme URL
 // but no app claims it.
 export async function dispatchUrl(raw) {
+  const unwrapped = fromExternalLink(raw);
+  if (unwrapped) raw = unwrapped;          // accept the web-link form too
   const parsed = parseSchemeUrl(raw);
   if (!parsed) return false;
   const appId = appForScheme(parsed.scheme);
@@ -130,5 +132,44 @@ export async function dispatchUrl(raw) {
   }
   console.warn(`[url-schemes] "${parsed.scheme}:" → "${appId}" has no openUrl and no launch surface`);
   return false;
+}
+
+// True when `raw` begins with a scheme this registry can route.
+export function isInternalUrl(raw) {
+  const parsed = parseSchemeUrl(raw);
+  return !!parsed && hasScheme(parsed.scheme);
+}
+
+// Wrap an internal URL into a portable web link that boots this
+// deployment and then routes the inner URL. Fragment-encoded so the
+// payload never reaches the static server or the relays.
+export function toExternalLink(internalUrl) {
+  const base = location.origin + location.pathname;
+  return `${base}#link=${encodeURIComponent(internalUrl)}`;
+}
+
+// Inverse of toExternalLink. Returns the inner internal URL, or null if
+// `raw` isn't one of our wrappers or the payload isn't a routable
+// internal URL (so unrelated #fragments are never mangled).
+export function fromExternalLink(raw) {
+  if (typeof raw !== 'string') return null;
+  const hash = raw.indexOf('#link=');
+  if (hash === -1) return null;
+  let inner;
+  try { inner = decodeURIComponent(raw.slice(hash + '#link='.length)); }
+  catch { return null; }
+  return isInternalUrl(inner) ? inner : null;
+}
+
+// Boot hook: if the page was opened via an invite web link
+// (…#link=<internal URL>), route the inner URL and strip the fragment
+// so the secret doesn't linger in the address bar or survive a reload.
+export function consumeLinkOnBoot() {
+  const inner = fromExternalLink(location.href);
+  if (!inner) return;
+  try { history.replaceState(null, '', location.pathname + location.search); } catch {}
+  // A stale/broken invite link is a graceful no-op, not a crash — don't
+  // let a dispatch rejection reach the global unhandledrejection handler.
+  dispatchUrl(inner).catch((e) => console.warn('[url-schemes] invite link dispatch failed:', e));
 }
 

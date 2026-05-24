@@ -63,14 +63,8 @@ export function create() {
     open: (p) => show(p),
     extraMenuItems: (win) => [
       { type: 'separator' },
-      {
-        label: isSharing(win._instance) ? 'Stop Sharing' : 'Share…',
-        action: () => onShareClick(win._instance),
-      },
-      {
-        label: 'Join shared text…',
-        action: () => onJoinClick(),
-      },
+      { label: isSharing(win._instance) ? 'Stop Sharing' : 'Share…',
+        action: () => onShareClick(win._instance) },
     ],
   };
 
@@ -231,8 +225,8 @@ export function create() {
   // Drive chrome from a session status update. Host stays editable; a
   // peer is editable only while connected, and the banner narrates the
   // connecting / disconnected states.
-  function onShareStatus(entry, { role, state, memberCount }) {
-    entry.shareStatus?.set({ role, state, memberCount });
+  function onShareStatus(entry, { role, state, memberCount, hostName }) {
+    entry.shareStatus?.set({ role, state, memberCount, hostName });
     if (role !== 'peer') return;
     const editable = state === 'connected';
     if (entry.area) entry.area.readOnly = !editable;
@@ -298,36 +292,26 @@ export function create() {
     if (entry.chars)   entry.chars.textContent   = `${value.length} ${value.length === 1 ? 'char' : 'chars'}`;
   }
 
-  // Per-entry memory of the last-typed slug for the share dialog.
-  function getLastSlug(entry) { return entry?._lastShareSlug || ''; }
-  function setLastSlug(entry, slug) { if (entry) entry._lastShareSlug = slug; }
-
   function isSharing(entry) { return share.isSharing(entry); }
 
   async function onShareClick(entry) {
     if (!entry) return;
-    await share.openShareDialog(
-      entry,
-      () => getLastSlug(entry),
-      (slug) => setLastSlug(entry, slug),
-      {
-        onStatus: (s) => onShareStatus(entry, s),
-        onStop: () => onShareStopped(entry),
-      },
-    );
-  }
-
-  async function onJoinClick() {
-    await share.openJoinDialog(mountPeerWindow);
+    if (share.isSharing(entry)) { await share.stopSharing(entry); return; }
+    const link = await share.startSharing(entry, {
+      onStatus: (s) => onShareStatus(entry, s),
+      onStop: () => onShareStopped(entry),
+    });
+    if (link) { const { showInviteDialog } = await import('../../collab/share-dialogs.js'); showInviteDialog(link); }
   }
 
   // Mount a transient session window for a joining peer. No
   // instanceKey → fresh window each call. No document config → no
   // draft, no rename, no recents. The peer window stays hidden behind a
-  // "Connecting…" utility window until the host is reached — only then is
+  // “Connecting…” utility window until the host is reached — only then is
   // the (now-populated) document window revealed.
-  async function mountPeerWindow(slug) {
-    const connecting = await openConnectingWindow({ app: 'text', slug, onCancel: abort });
+  // `descriptor` is { roomId, secret, hostPubkey }.
+  async function mountPeerWindow(descriptor) {
+    const connecting = await openConnectingWindow({ app: 'text', onCancel: abort });
     let settled = false;
     let peerEntry = null;
 
@@ -346,15 +330,16 @@ export function create() {
         showWindowGroup(mountedWin);
       } else if (s.state === 'disconnected') {
         settled = true;
-        connecting.fail(`Couldn’t reach “${slug}”. The host may be offline.`);
+        connecting.fail(`Couldn't reach the host. They may be offline.`);
         try { share.stopSharing(entry); } catch {}
       }
     };
 
+    const titleKey = descriptor.hostPubkey?.slice(0, 8) || 'session';
     await mountWindow({
       app: 'text',
-      title: 'text-peer:' + slug,
-      label: 'Joining ' + slug + '…',
+      title: 'text-peer:' + titleKey,
+      label: 'Joining session…',
       minimized: true,
       width: 480,
       height: 360,
@@ -369,10 +354,10 @@ export function create() {
         };
         mountedWin._instance = entry;
         peerEntry = entry;
-        entry.ready = wirePeerWindow(entry, slug, gate(mountedWin, entry))
+        entry.ready = wirePeerWindow(entry, descriptor, gate(mountedWin, entry))
           .catch((e) => {
             console.error('[text] peer join failed:', e);
-            if (!settled) { settled = true; connecting.fail('Couldn’t start the session.'); }
+            if (!settled) { settled = true; connecting.fail("Couldn't start the session."); }
           });
       },
     });
@@ -380,7 +365,7 @@ export function create() {
     // the host is reached.
   }
 
-  async function wirePeerWindow(entry, slug, onStatusGate) {
+  async function wirePeerWindow(entry, descriptor, onStatusGate) {
     entry.area    = entry.win.querySelector('.text-area');
     entry.banner  = entry.win.querySelector('.text-banner');
     entry.lineCol = entry.win.querySelector('.text-linecol');
@@ -398,7 +383,7 @@ export function create() {
     entry.removeSelListener = () => document.removeEventListener('selectionchange', onSelChange);
     updateStatus(entry);
 
-    await share.startPeerSession(entry, slug, {
+    await share.startPeerSession(entry, descriptor, {
       onStatus: (s) => { onShareStatus(entry, s); onStatusGate?.(s); },
       onStop: () => {
         // Session ended — remove the selectionchange listener before
@@ -410,5 +395,15 @@ export function create() {
     });
   }
 
-  return { show, hide, isVisible, openFile, onQuit };
+  async function openUrl(url) {
+    const u = url instanceof URL ? url : null;
+    if (!u) return;
+    const { parseJoinParams, roomIdForSecret } = await import('../../collab/invite.js');
+    const params = parseJoinParams(u);
+    if (!params) return;
+    const roomId = await roomIdForSecret(params.secret);
+    await mountPeerWindow({ roomId, secret: params.secret, hostPubkey: params.hostPubkey });
+  }
+
+  return { show, hide, isVisible, openFile, openUrl, onQuit };
 }

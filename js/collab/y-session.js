@@ -68,6 +68,7 @@ export async function joinSession(opts) {
   let netUnsub = null;
   let presence = null;
   let onYUpdate = null;
+  let onAwarenessChange = null;
 
   const fireMembers = () => {
     // De-dupe by pubkey (a peer in two tabs = one user). +1 for self.
@@ -81,9 +82,13 @@ export async function joinSession(opts) {
 
   async function leave() {
     if (stopped) return;
+    // Announce our departure FIRST — onAwarenessChange must still be
+    // active to broadcast it. Then flip `stopped` and tear down.
+    try { awarenessProtocol.removeAwarenessStates(awareness, [awareness.clientID], 'local'); } catch {}
     stopped = true;
     if (netUnsub) { netUnsub(); netUnsub = null; }
     if (presence) { presence.stop(); presence = null; }
+    try { if (onAwarenessChange) awareness.off('update', onAwarenessChange); } catch {}
     try { if (onYUpdate) ydoc.off('update', onYUpdate); } catch {}
     try { room.leave(); } catch {}
     try { hooks.onTeardown?.(); } catch (e) {
@@ -167,7 +172,50 @@ export async function joinSession(opts) {
     svSentTo.delete(peerId);
   });
 
-  // Subsequent tasks add awareness, presence here.
+  // ── Awareness ───────────────────────────────────────────────────────
+  // y-protocols/awareness produces a Uint8Array via encodeAwarenessUpdate.
+  // Pass it as the TOP-LEVEL payload to sendAware (NOT wrapped in an
+  // object) — same Trystero binary-only-at-top-level rule as the sync
+  // channel above.
+  const [sendAware, recvAware] = room.makeAction('y-aware');
+
+  onAwarenessChange = (changes, origin) => {
+    if (stopped) return;
+    if (origin === 'remote') return; // don't echo remote-driven changes
+    const changedClients = changes.added.concat(changes.updated).concat(changes.removed);
+    if (changedClients.length === 0) return;
+    try {
+      const update = awarenessProtocol.encodeAwarenessUpdate(awareness, changedClients);
+      sendAware(update);
+    } catch (e) {
+      console.warn('[y-session] awareness broadcast failed:', e);
+    }
+  };
+  awareness.on('update', onAwarenessChange);
+
+  recvAware((msg) => {
+    if (stopped || !(msg instanceof Uint8Array)) return;
+    try {
+      awarenessProtocol.applyAwarenessUpdate(awareness, msg, 'remote');
+    } catch (e) {
+      console.warn('[y-session] applyAwarenessUpdate failed:', e);
+    }
+  });
+
+  // On peer-join, send our current awareness so the new peer sees us
+  // without waiting for our next setLocalState call.
+  room.onPeerJoin((peerId) => {
+    if (stopped) return;
+    const localId = awareness.clientID;
+    try {
+      const update = awarenessProtocol.encodeAwarenessUpdate(awareness, [localId]);
+      sendAware(update, peerId);
+    } catch (e) {
+      console.warn('[y-session] initial awareness send failed:', e);
+    }
+  });
+
+  // Subsequent tasks add presence here.
 
   return { leave };
 }

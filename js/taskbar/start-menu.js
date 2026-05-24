@@ -13,6 +13,7 @@ import { wireContextMenuKeyboard } from '../context-menu-keyboard.js';
 import { beginSafeZone, endSafeZone, safeOpen, cancelPending } from '../menu-triangle.js';
 import { workingArea } from '../window-manager/index.js';
 import { lockScreen } from '../screensaver-orchestrator.js';
+import { showLogin } from '../boot-session.js';
 import { TOPIC_META_TAP } from '../meta-tracker.js';
 import { on as busOn } from '../bus.js';
 import { isMobile } from '../mobile.js';
@@ -125,6 +126,11 @@ async function openMenu() {
     label: 'Run…',
     icon: 'px-terminal',
     activate: () => openRunDialog(),
+  });
+  items.push({
+    label: 'Log Off…',
+    icon: 'px-logout',
+    activate: () => showLogin({ required: false }),
   });
   items.push({
     label: 'Lock',

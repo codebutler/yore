@@ -27,42 +27,26 @@ function teardownRecord(rec, result, resolve) {
   if (!rec) { resolve(result); return; }
   rec.offKeys?.();
   rec.observer?.disconnect();
+  if (rec.raf) { cancelAnimationFrame(rec.raf); rec.raf = 0; }
   if (rec.parent) {
     // Sheet: un-block the parent window (Task 3 sets inert on cb-body).
     const body = rec.parent.querySelector('cb-body');
-    if (body) body.inert = false;
+    if (body) /** @type {any} */ (body).inert = false;
     if (rec.parent._cbSheet === rec) rec.parent._cbSheet = null;
   } else if (screenDialog === rec) {
     screenDialog = null;
   }
   const dlg = rec.dialog;
   dlg.classList.add('closing');
+  rec.dim?.classList.add('closing');
   setTimeout(() => {
     try { if (dlg.open) dlg.close(); } catch {}
     dlg.remove();
-    rec.host?.remove();
+    rec.dim?.remove();
   }, 140);
   resolve(result);
 }
 
-// Mount a sheet <dialog> inside the parent window: a host that overlays
-// the body region (below the titlebar), a dim layer, and the dialog on
-// top sliding down. The host is a SIBLING of <cb-body> so setting inert
-// on cb-body doesn't also inert the sheet. Returns the host element.
-function mountSheetHost(parent, dlg) {
-  const host = document.createElement('div');
-  host.className = 'cb-dialog-sheet-host';
-  const titlebar = /** @type {HTMLElement | null} */ (parent.querySelector('cb-titlebar'));
-  // Overlay the area below the titlebar. Measured at open; the host is
-  // absolutely positioned within the (position:absolute) cb-window.
-  host.style.top = (titlebar ? titlebar.offsetHeight : 0) + 'px';
-  const dim = document.createElement('div');
-  dim.className = 'cb-dialog-sheet-dim';
-  host.appendChild(dim);
-  host.appendChild(dlg);
-  parent.appendChild(host);
-  return host;
-}
 
 /**
  * @param {{ title?: any, message?: any, body?: any, okLabel?: any,
@@ -128,26 +112,65 @@ function openDialog({ title, message, body: bodyNode, okLabel, cancelLabel, mode
     dlg.appendChild(btns);
 
     /** @type {any} */
-    const rec = { dialog: dlg, host: null, parent: null, observer: null, offKeys: null,
+    const rec = { dialog: dlg, parent: null, observer: null, offKeys: null,
+                  dim: null, raf: 0,
                   reject: () => teardownRecord(rec, cancelValue, resolve) };
 
     closeBtn.addEventListener('click', () => teardownRecord(rec, cancelValue, resolve));
 
     if (parentWin) {
       // ── Sheet mode ──────────────────────────────────────────────────
+      // Render OUTSIDE the window (sibling in #content) so the window's
+      // overflow:hidden can't clip it and the sheet can be larger than
+      // the window. A rAF loop syncs position + z to the parent so the
+      // sheet follows drags/resizes/raises.
       rec.parent = parentWin;
       parentWin._cbSheet = rec;
-      rec.host = mountSheetHost(parentWin, dlg);
-      // Block the parent window's content (window-modal). Other windows
-      // are untouched, so they stay interactive.
+      const layer = document.getElementById('content') || document.body;
+
+      // Dim covers the parent's BODY region only (titlebar stays
+      // draggable — the sheet follows the drag). inert on cb-body is the
+      // real interaction block.
+      const dim = document.createElement('div');
+      dim.className = 'cb-dialog-sheet-dim';
+      layer.appendChild(dim);
+      dlg.classList.add('cb-dialog-sheet');
+      layer.appendChild(dlg);
+      rec.dim = dim;
+
       const cbBody = parentWin.querySelector('cb-body');
       if (cbBody) /** @type {any} */ (cbBody).inert = true;
-      dlg.show(); // non-modal: stays in the window's stacking context
-      requestAnimationFrame(() => { dlg.classList.add('open'); ok.focus(); });
+      dlg.show(); // non-modal
 
-      // Keyboard via the broker, gated to when the parent window is the
-      // active one (window-modal: keys only act on the focused window's
-      // sheet). Pushed last → top of the broker stack.
+      // Anchor the dim over the window body and the sheet centered on the
+      // window's top edge (just below the titlebar). Re-run every frame
+      // so it tracks the window's geometry + stacking.
+      function syncGeom() {
+        const tb = /** @type {HTMLElement|null} */ (parentWin.querySelector('cb-titlebar'));
+        const tbH = tb ? tb.offsetHeight : 0;
+        const left = parentWin.offsetLeft;
+        const top = parentWin.offsetTop;
+        const w = parentWin.offsetWidth;
+        const h = parentWin.offsetHeight;
+        const z = parseInt(getComputedStyle(parentWin).zIndex, 10) || 0;
+        dim.style.left = left + 'px';
+        dim.style.top = (top + tbH) + 'px';
+        dim.style.width = w + 'px';
+        dim.style.height = Math.max(0, h - tbH) + 'px';
+        dim.style.zIndex = String(z);
+        dlg.style.left = (left + w / 2) + 'px';
+        dlg.style.top = (top + tbH) + 'px';
+        dlg.style.zIndex = String(z);
+        rec.raf = requestAnimationFrame(syncGeom);
+      }
+      syncGeom();
+
+      requestAnimationFrame(() => {
+        dlg.classList.add('open');
+        dim.classList.add('open');
+        ok.focus();
+      });
+
       const off = pushHandler('cb-sheet', (e) => {
         if (!parentWin.classList.contains('active')) return false;
         if (e.key === 'Escape') { teardownRecord(rec, cancelValue, resolve); return true; }
@@ -156,8 +179,6 @@ function openDialog({ title, message, body: bodyNode, okLabel, cancelLabel, mode
       });
       rec.offKeys = off;
 
-      // If the parent window is removed (closed) while the sheet is open,
-      // resolve as cancelled so the awaiting caller doesn't hang.
       const obs = new MutationObserver(() => {
         if (!document.body.contains(parentWin)) teardownRecord(rec, cancelValue, resolve);
       });

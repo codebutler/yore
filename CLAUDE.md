@@ -1,6 +1,6 @@
 # pc
 
-Desktop-metaphor SPA. Vanilla ES modules served as static files — no build, no test framework. Verification is visual via Playwright.
+Desktop-metaphor SPA. Vanilla ES modules served as static files — no build step. Pure, browser-free logic (crypto, parsing, URL handling) is unit-tested with `bun test` (co-located `*.test.js`, `import … from 'bun:test'`); everything DOM/network/visual is verified with Playwright. Keep `bun test` files dependency-light — a module under test must import cleanly headless (no `indexedDB`/`localStorage`/DOM at module load), so leaf logic modules don't pull in storage/UI modules just for a helper.
 
 ## Workflow
 - **Verify visually before reporting done.** Reload the running Playwright/browser and reproduce the original failure case. Type-clean and lint-clean ≠ feature works. When Eric says "still broken", the previous fix didn't land or didn't address the case — re-reproduce, don't re-theorize.

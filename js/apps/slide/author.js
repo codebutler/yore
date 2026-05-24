@@ -63,6 +63,32 @@ export function attachAuthor(win, { scheduleSave }) {
       return;
     }
 
+    if (tool === 'image') {
+      e.preventDefault();
+      (async () => {
+        const { pickPath } = await import('../../file-picker.js');
+        const path = await pickPath({ mode: 'open', accept: ['image'] });
+        if (!path) { setTool('pointer'); return; }
+        const { readBlob } = await import('../../vfs/index.js');
+        const blob = await readBlob(path);
+        const src = await blobToDataURL(blob);
+        const dim = await imgDimensions(src);
+        const { stack } = win._instance;
+        const r2 = cardEl.getBoundingClientRect();
+        const x = Math.round(e.clientX - r2.left);
+        const y = Math.round(e.clientY - r2.top);
+        const w = Math.min(dim.w, stack.width  - x);
+        const h = Math.min(dim.h, stack.height - y);
+        const obj = newObject('image', { x, y, w, h, src });
+        currentCard().objects.push(obj);
+        rerender();
+        select(obj.id);
+        setTool('pointer');
+        scheduleSave(win);
+      })();
+      return;
+    }
+
     const r = cardEl.getBoundingClientRect();
     const x = Math.round(e.clientX - r.left);
     const y = Math.round(e.clientY - r.top);
@@ -222,3 +248,21 @@ export function attachAuthor(win, { scheduleSave }) {
 }
 
 function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
+
+function blobToDataURL(blob) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = reject;
+    r.readAsDataURL(blob);
+  });
+}
+
+function imgDimensions(src) {
+  return new Promise(resolve => {
+    const i = new Image();
+    i.onload  = () => resolve({ w: i.naturalWidth, h: i.naturalHeight });
+    i.onerror = () => resolve({ w: 200, h: 150 });
+    i.src = src;
+  });
+}

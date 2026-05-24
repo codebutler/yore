@@ -52,12 +52,13 @@ function hintForMode(mode) {
   return 'Select an item…';
 }
 
-/** @param {{ title?: string, mode?: string, startPath?: string, okLabel?: string }} [opts] */
+/** @param {{ title?: string, mode?: string, startPath?: string, okLabel?: string, accept?: string[] }} [opts] */
 export async function pickPath({
   title,
   mode = 'any',
   startPath = '/',
   okLabel = 'Choose',
+  accept,
 } = {}) {
   let currentPath = startPath || '/';
   /** @type {{ name: string, type: string } | null} */
@@ -157,6 +158,7 @@ export async function pickPath({
   function isSelectable(entry) {
     if (mode === 'directory') return entry.type === 'folder';
     if (mode === 'file')      return entry.type !== 'folder';
+    if (accept && entry.type !== 'folder') return accept.includes(entry.type);
     return true;
   }
 

@@ -24,6 +24,7 @@ import { isTextInput } from '../../keyboard.js';
 import { mountWindow, getAllInstanceWindows } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { markDocumentEdited } from '../../document-window.js';
+import { followById } from '../../follow-by-id.js';
 import {
   stat as vfsStat,
   mkdir as vfsMkdir,
@@ -98,6 +99,7 @@ export function create() {
       if (!entry || win.getAttribute('app') !== 'paint') return;
       if (entry.share && entry.shareMod) entry.shareMod.stopSharing(entry);
       flushSave(entry);
+      entry.unfollow?.();
       if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
     });
     window.addEventListener('pagehide', onPageHide);
@@ -301,6 +303,27 @@ async function wirePaintWindow(entry, shareModuleFn, getSlug, setSlug) {
   setTool(entry, 'pencil');
   setSize(entry, 1);
   setStatus(entry, toolLabel(entry));
+
+  // Follow rename/move from any source (menu, Filer, peer sync) so the
+  // visible label and the path we save to both stay in sync. onGone
+  // closes the now-orphaned window.
+  entry.unfollow = followById(entry.id, /** @type {any} */ ({
+    onPath: (newPath) => {
+      entry.path = newPath;
+      updateTitle(entry);
+    },
+    onGone: () => {
+      entry.unfollow?.();
+      hideWindowGroup(entry.win);
+    },
+  }));
+}
+
+function updateTitle(entry) {
+  const label = pathLabel(entry.path);
+  entry.win.setAttribute('label', label);
+  const titleEl = entry.win.querySelector('.cb-title-label');
+  if (titleEl?.firstChild) titleEl.firstChild.nodeValue = label;
 }
 
 // ── Persistence ──────────────────────────────────────────────────────

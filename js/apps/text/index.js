@@ -200,7 +200,10 @@ export function create() {
   }
 
   function updateTitle(entry) {
-    entry.win.setAttribute('label', pathLabel(entry.path));
+    const label = pathLabel(entry.path);
+    entry.win.setAttribute('label', label);
+    const titleEl = entry.win.querySelector('.cb-title-label');
+    if (titleEl?.firstChild) titleEl.firstChild.nodeValue = label;
   }
 
   async function loadInto(entry) {

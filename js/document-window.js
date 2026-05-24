@@ -31,7 +31,7 @@ import {
   isWritablePath,
 } from './vfs/index.js';
 import { openMenu } from './menu.js';
-import { confirmDialog } from './dialog.js';
+import { confirmDialog, promptDialog, alertDialog } from './dialog.js';
 import { pickPath } from './file-picker.js';
 import { hideWindowGroup, setWindowDirty } from './window-actions.js';
 import { followById } from './follow-by-id.js';
@@ -135,7 +135,10 @@ export async function openDocumentMenu(win, documentCfg, anchorEl) {
       })) },
     { separator: true },
   ];
-  if (!draft) {
+  if (draft) {
+    items.push({ label: 'Save…', disabled: !path,
+      action: () => doSave(win, documentCfg) });
+  } else {
     items.push({ label: 'Move…', disabled: !path || !writable,
       action: () => doMove(win) });
   }
@@ -161,6 +164,32 @@ async function doOpen(documentCfg) {
   });
   if (!picked) return;
   documentCfg.open(picked);
+}
+
+async function doSave(win, documentCfg) {
+  const path = await currentPath(win);
+  if (!path || !isDraftPath(documentCfg, path)) return;
+  const next = await promptDialog('Save as:', { title: 'Save', okLabel: 'Save' });
+  if (next == null) return;
+  const trimmed = next.trim();
+  if (!trimmed) return;
+  if (trimmed.includes('/')) {
+    await alertDialog('Name cannot contain "/".', { title: 'Save' });
+    return;
+  }
+  try { await promoteDraftToDocuments(documentCfg, path, trimmed); }
+  catch (e) { console.warn('[document] save failed:', e); }
+}
+
+// Move a draft into /Home/Documents/<AppLabel>/<unique name>. Returns
+// the resolved target path. Used by both the "Save…" menu action and
+// the inline-rename commit when the file was still a draft.
+async function promoteDraftToDocuments(documentCfg, srcPath, basename) {
+  const docDir = await ensureDocumentsDir(documentCfg.appLabel);
+  const unique = await vfsUniqueName(docDir, basename);
+  const target = `${docDir}/${unique}`;
+  await vfsMove(srcPath, target);
+  return target;
 }
 
 async function doMove(win) {
@@ -391,16 +420,12 @@ function beginRename(win, documentCfg, labelEl) {
       return;
     }
     try {
-      let target;
       if (isDraftPath(documentCfg, path)) {
-        const docDir = await ensureDocumentsDir(documentCfg.appLabel);
-        const unique = await vfsUniqueName(docDir, next);
-        target = `${docDir}/${unique}`;
+        await promoteDraftToDocuments(documentCfg, path, next);
       } else {
         const parent = dirname(path);
-        target = `${parent === '/' ? '' : parent}/${next}`;
+        await vfsMove(path, `${parent === '/' ? '' : parent}/${next}`);
       }
-      await vfsMove(path, target);
       // followById in the app fires updateTitle, which rewrites the
       // label. No manual textContent set needed here.
     } catch (e) {

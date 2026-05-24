@@ -172,6 +172,8 @@ export function create() {
       },
     }));
 
+    entry.goto = (i) => gotoCard(entry.win, i);
+
     entry.win.querySelector('.slide-newcard')?.addEventListener('click', () => {
       addCardAfter(entry.stack, entry.stack.current);
       gotoCard(entry.win, entry.stack.current);

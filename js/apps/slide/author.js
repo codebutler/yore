@@ -138,6 +138,72 @@ export function attachAuthor(win, { scheduleSave }) {
     objEl.addEventListener('blur', endEdit);
   });
 
+  // Double-click on a button → open properties dialog.
+  cardEl.addEventListener('dblclick', async (e) => {
+    const objEl = e.target.closest('.slide-obj-button');
+    if (!objEl) return;
+    const obj = findObj(objEl.dataset.id);
+    if (!obj) return;
+    e.stopPropagation();
+    await openButtonDialog(obj);
+  });
+
+  async function openButtonDialog(obj) {
+    const { customDialog } = await import('../../dialog.js');
+    const { stack } = win._instance;
+
+    const wrap = document.createElement('div');
+    wrap.className = 'slide-button-dialog';
+
+    const labelRow = document.createElement('label');
+    labelRow.append('Label');
+    labelRow.appendChild(document.createElement('br'));
+    const labelInput = document.createElement('input');
+    labelInput.type = 'text';
+    labelInput.value = obj.label || '';
+    labelInput.style.width = '100%';
+    labelRow.appendChild(labelInput);
+    wrap.appendChild(labelRow);
+
+    wrap.appendChild(document.createElement('br'));
+
+    const linkRow = document.createElement('label');
+    linkRow.append('Link to');
+    linkRow.appendChild(document.createElement('br'));
+    const linkSel = document.createElement('cb-select');
+    linkSel.style.width = '100%';
+    const opts = [
+      { value: 'rel:next',  label: 'Next card' },
+      { value: 'rel:prev',  label: 'Previous card' },
+      { value: 'rel:first', label: 'First card' },
+      { value: 'rel:last',  label: 'Last card' },
+      ...stack.cards.map((_, i) => ({ value: 'card:' + i, label: `Card ${i + 1}` })),
+    ];
+    linkSel.options = opts;
+    linkSel.value = linkToKey(obj.link);
+    linkRow.appendChild(linkSel);
+    wrap.appendChild(linkRow);
+
+    const ok = await customDialog({ title: 'Button', body: wrap, okLabel: 'OK', cancelLabel: 'Cancel' });
+    if (!ok) return;
+    obj.label = labelInput.value;
+    obj.link  = parseLinkKey(linkSel.value);
+    rerender();
+    scheduleSave(win);
+  }
+
+  function linkToKey(link) {
+    if (!link) return 'rel:next';
+    if (link.kind === 'rel')  return 'rel:' + link.dir;
+    if (link.kind === 'card') return 'card:' + link.index;
+    return 'rel:next';  // url/file handled in Task 8
+  }
+  function parseLinkKey(key) {
+    if (key.startsWith('rel:'))  return { kind: 'rel', dir: key.slice(4) };
+    if (key.startsWith('card:')) return { kind: 'card', index: Number(key.slice(5)) };
+    return { kind: 'rel', dir: 'next' };
+  }
+
   // Delete / Backspace removes current selection (but not while editing text).
   win.addEventListener('keydown', (e) => {
     if (e.key !== 'Delete' && e.key !== 'Backspace') return;

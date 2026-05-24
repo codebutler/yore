@@ -98,6 +98,53 @@ export async function pickPath({
   let selectedPaths = /** @type {Set<string>} */ (new Set());
   let lastSelectedEntry = /** @type {any} */ (null);
 
+  /** @type {string[]} */
+  const history = [currentPath];
+  let cursor = 0;
+
+  function canGoBack()    { return cursor > 0; }
+  function canGoForward() { return cursor < history.length - 1; }
+  function canGoUp()      { return currentPath !== '/'; }
+
+  function pushHistory(next) {
+    // Truncate forward stack, then push.
+    history.length = cursor + 1;
+    history.push(next);
+    cursor = history.length - 1;
+  }
+
+  function goBack() {
+    if (!canGoBack()) return;
+    cursor -= 1;
+    currentPath = history[cursor];
+    applyHistoryNavigation();
+  }
+  function goForward() {
+    if (!canGoForward()) return;
+    cursor += 1;
+    currentPath = history[cursor];
+    applyHistoryNavigation();
+  }
+  function goUp() {
+    if (!canGoUp()) return;
+    const i = currentPath.lastIndexOf('/');
+    const next = i <= 0 ? '/' : currentPath.slice(0, i);
+    navigateTo(next); // navigateTo handles history push + view.navigate
+  }
+
+  function applyHistoryNavigation() {
+    // Same as navigateTo but does NOT push history (we're moving the
+    // cursor within an existing stack).
+    selectedPaths = new Set();
+    lastSelectedEntry = null;
+    renderSidebar();
+    renderCrumbs();
+    renderNavButtons();
+    updateStatus();
+    updatePrimary();
+    view.navigate(currentPath);
+  }
+
   const wrap = document.createElement('div');
   wrap.className = 'cb-file-picker';
 
@@ -117,6 +164,10 @@ export async function pickPath({
   topbar.className = 'cb-file-picker-topbar';
   pane.appendChild(topbar);
 
+  const navBtns = document.createElement('div');
+  navBtns.className = 'cb-file-picker-nav';
+  topbar.appendChild(navBtns);
+
   const crumbs = document.createElement('div');
   crumbs.className = 'cb-file-picker-crumbs';
   topbar.appendChild(crumbs);
@@ -131,6 +182,27 @@ export async function pickPath({
 
   function clear(el) {
     while (el.firstChild) el.removeChild(el.firstChild);
+  }
+
+  function makeNavBtn(iconClass, label, onClick, disabled) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'cb-file-picker-nav-btn';
+    b.title = label;
+    b.setAttribute('aria-label', label);
+    if (disabled) b.setAttribute('disabled', '');
+    const i = document.createElement('span');
+    i.className = 'px-icon ' + iconClass;
+    b.appendChild(i);
+    if (!disabled) b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function renderNavButtons() {
+    clear(navBtns);
+    navBtns.appendChild(makeNavBtn('px-arrow-left',  'Back',    goBack,    !canGoBack()));
+    navBtns.appendChild(makeNavBtn('px-arrow-right', 'Forward', goForward, !canGoForward()));
+    navBtns.appendChild(makeNavBtn('px-arrow-up',    'Up',      goUp,      !canGoUp()));
   }
 
   function updatePrimary() {
@@ -164,10 +236,7 @@ export async function pickPath({
     selectableTypes: accept,
     onOpen: (entry) => {
       if (entry.type === 'folder') {
-        view.navigate(entry.path);
-        currentPath = entry.path;
-        renderCrumbs();
-        renderSidebar();
+        navigateTo(entry.path);
         return;
       }
       if (!isEntrySelectable(entry)) return;
@@ -200,11 +269,15 @@ export async function pickPath({
   pane.appendChild(view.el);
 
   function navigateTo(nextPath) {
-    currentPath = nextPath || '/';
+    const next = nextPath || '/';
+    if (next === currentPath) return;
+    currentPath = next;
+    pushHistory(next);
     selectedPaths = new Set();
     lastSelectedEntry = null;
     renderSidebar();
     renderCrumbs();
+    renderNavButtons();
     updateStatus();
     updatePrimary();
     view.navigate(currentPath);
@@ -300,6 +373,7 @@ export async function pickPath({
   }
 
   // Initial paint.
+  renderNavButtons();
   renderSidebar();
   renderViewToggle();
   renderCrumbs();

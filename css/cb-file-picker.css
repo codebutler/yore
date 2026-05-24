@@ -133,6 +133,35 @@
   padding: 0 1px;
 }
 
+/* Back / Forward / Up — left of the crumbs in the picker topbar.
+   Same visual treatment as the view-mode toggle. */
+.cb-file-picker-nav {
+  display: flex;
+  border: 1px solid rgb(var(--c-accent) / 0.35);
+  background: rgb(var(--c-accent) / 0.06);
+}
+.cb-file-picker-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  padding: 0;
+  font: inherit;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: var(--cursor-pointer);
+}
+.cb-file-picker-nav-btn + .cb-file-picker-nav-btn {
+  border-left: 1px solid rgb(var(--c-accent) / 0.35);
+}
+.cb-file-picker-nav-btn:hover:not([disabled]) { background: rgb(var(--c-accent) / 0.12); }
+.cb-file-picker-nav-btn[disabled] {
+  opacity: 0.4;
+  cursor: var(--cursor-default);
+}
+.cb-file-picker-nav-btn .px-icon { font-size: 16px; }
+
 /* List/icon view toggle. Two-button segmented control sitting at the
    right edge of the topbar. */
 .cb-file-picker-views {

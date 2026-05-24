@@ -202,15 +202,9 @@ async function refresh(win, path, idOverride, onIdChange) {
   // in-folder change (rename, drop) — and view-mode toggles — don't
   // drop selection. Restored by path after rerender; entries that no
   // longer live in this folder naturally fall out of the set.
-  // Sources: icon-mode tiles (.cb-folder-view-tile.is-selected) and list-mode
-  // cb-table (single selected path stashed on the element).
-  const selectedPaths = new Set(
-    [...win.querySelectorAll('.cb-folder-view-tile.is-selected')].map((el) => el.dataset.path),
-  );
-  const listTable = /** @type {any} */ (win.querySelector('.cb-folder-view-list-wrap > cb-table'));
-  if (listTable && listTable._filerSelectedPaths) {
-    for (const p of listTable._filerSelectedPaths) selectedPaths.add(p);
-  }
+  // win._filerSelectedPaths is always authoritative — written by the
+  // folder-view's onSelectionChange in both icon and list mode.
+  const selectedPaths = new Set(/** @type {any} */ (win)._filerSelectedPaths || []);
   win._filerCurrentPath = path;
   if (idOverride) {
     win._filerCurrentId = idOverride;

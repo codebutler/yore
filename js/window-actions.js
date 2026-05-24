@@ -293,18 +293,19 @@ export function closeWindow(winOrChild) {
     if (isSubordinate) hideSingleWindow(win);
     else hideWindowGroup(win, { skipDirtyCheck: true });
   };
-  const continueClose = () => {
-    if (clusterHasDirty(win)) {
-      confirmDiscardChanges(win).then((ok) => { if (ok) finish(); });
-      return;
-    }
-    finish();
-  };
+  // _closePrompt is authoritative when set — it represents the app's
+  // own confirm-on-close (e.g. document windows asking "delete this
+  // draft?"). Skip the generic dirty-cluster discard-changes prompt so
+  // the user doesn't get asked twice for the same gesture.
   if (typeof win._closePrompt === 'function') {
-    Promise.resolve(win._closePrompt(win)).then((ok) => { if (ok) continueClose(); });
+    Promise.resolve(win._closePrompt(win)).then((ok) => { if (ok) finish(); });
     return;
   }
-  continueClose();
+  if (clusterHasDirty(win)) {
+    confirmDiscardChanges(win).then((ok) => { if (ok) finish(); });
+    return;
+  }
+  finish();
 }
 
 // Hide a single window without touching the rest of its cluster. Sets

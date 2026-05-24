@@ -17,7 +17,7 @@ import { mountWindow } from '../app-mount.js';
 import { closeWindow } from '../window-actions.js';
 
 /**
- * @param {{ app: string, slug: string, onCancel?: () => void }} opts
+ * @param {{ app: string, slug?: string, onCancel?: () => void }} opts
  * @returns {Promise<{ close: () => void, fail: (message?: string) => void }>}
  */
 export async function openConnectingWindow({ app, slug, onCancel } = {}) {
@@ -27,7 +27,7 @@ export async function openConnectingWindow({ app, slug, onCancel } = {}) {
   const bar = document.createElement('progress'); // no value → indeterminate
   const msg = document.createElement('div');
   msg.className = 'cb-connecting-msg';
-  msg.textContent = `Connecting to “${slug}”…`;
+  msg.textContent = slug ? `Connecting to “${slug}”…` : 'Connecting…';
   const actions = document.createElement('div');
   actions.className = 'cb-connecting-actions';
   const btn = document.createElement('button');

@@ -174,6 +174,9 @@ export function createFolderView(opts) {
       const target = /** @type {HTMLElement} */ (e.target);
       if (target.closest('.cb-folder-view-tile')) return;
       e.preventDefault();
+      // Consume so the event doesn't reach document-level handlers
+      // (e.g. the desktop's Toys/New menu) when hosted outside a window.
+      e.stopPropagation();
       openFolderMenu(e.clientX, e.clientY, currentPath, {
         onRefresh: () => refresh(),
       });
@@ -186,7 +189,9 @@ export function createFolderView(opts) {
     const next = new Set();
     for (const tile of grid.querySelectorAll('.cb-folder-view-tile.is-selected')) {
       const t = /** @type {HTMLElement} */ (tile);
-      if (t.dataset.selectable === 'false') continue; // non-selectable tile; ignore
+      // Skip tiles that can't be a result: filtered-out files
+      // (data-selectable=false) and navigate-only folders.
+      if (t.dataset.selectable === 'false' || t.dataset.navigateOnly === 'true') continue;
       if (t.dataset.path) next.add(t.dataset.path);
     }
     const same = next.size === selectionSet.size && [...next].every((p) => selectionSet.has(p));
@@ -202,7 +207,11 @@ export function createFolderView(opts) {
       tile.dataset.folderDropPath = entry.path;
     }
     if (entry.type === 'folder') {
-      if (!acceptFolders) tile.dataset.selectable = 'false';
+      // Folders are always navigable (double-click descends), so they
+      // must never render as disabled. When the consumer won't accept a
+      // folder as the result (acceptFolders === false), mark it
+      // navigate-only — excluded from the selection set but NOT dimmed.
+      if (!acceptFolders) tile.dataset.navigateOnly = 'true';
     } else if (selectableTypes && !selectableTypes.includes(entry.type)) {
       tile.dataset.selectable = 'false';
     }
@@ -374,6 +383,9 @@ export function createFolderView(opts) {
 
     table.addEventListener('contextmenu', (e) => {
       const trEl = /** @type {HTMLElement} */ (e.target).closest('tbody tr');
+      // Consume so the event doesn't reach document-level handlers
+      // (e.g. the desktop's Toys/New menu) when hosted outside a window.
+      e.stopPropagation();
       if (!trEl) {
         e.preventDefault();
         openFolderMenu(e.clientX, e.clientY, currentPath, {

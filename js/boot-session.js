@@ -101,12 +101,13 @@ export function showLogin({ required = true, curtain = null } = {}) {
     let finished = false;
     const finish = async (commit) => {
       if (finished) return;
-      finished = true;
+      let name = '';
       if (commit) {
-        const name = input.value.trim();
-        if (!name) return;
-        await setScreenName(name);
+        name = input.value.trim();
+        if (!name) return; // refuse an empty name without locking the dialog
       }
+      finished = true;
+      if (commit) await setScreenName(name);
       if (off) off();
       if (ownCurtain) removeCurtain(c);
       else panel.remove(); // boot: leave the curtain for runBootSession to lift

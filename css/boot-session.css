@@ -19,7 +19,7 @@
     ),
     linear-gradient(160deg, rgb(var(--c-accent) / 0.40), var(--bg-window));
 }
-/* Used by makeCurtain() (the "Log Off" re-entry path, added in a later task) — not during initial boot. */
+/* Used by makeCurtain() for the Log Off re-entry path — not during initial boot. */
 .boot-curtain.fade-in  { opacity: 0; }
 .boot-curtain.visible  { opacity: 1; }
 .boot-curtain.closing  { opacity: 0; }

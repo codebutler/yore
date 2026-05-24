@@ -1,0 +1,8 @@
+/* Shared folder-view component — directory listing body used by Filer
+   and the file picker. Owns the icon grid + list table; consumers
+   wrap it with their own chrome (toolbar / sidebar / status). Not
+   @scope'd to an app — it's a system primitive.
+
+   Selector prefix: .cb-folder-view-*
+
+   Styles populated in Task 4 (move from js/apps/filer/style.css). */

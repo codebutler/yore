@@ -423,10 +423,6 @@ async function doMountWindow(manifest) {
     const titleEl = win.querySelector('cb-titlebar > .cb-title');
     if (titleEl) {
       titleEl.addEventListener('click', async (e) => {
-        // Label clicks are reserved for double-click rename (a single
-        // click on the label does nothing). The icon, chevron, and any
-        // gap around them open the menu.
-        if (/** @type {HTMLElement} */ (e.target).closest('.cb-title-label')) return;
         e.stopPropagation();
         await openDocumentMenu(win, manifest.document, titleEl);
       });

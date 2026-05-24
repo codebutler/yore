@@ -387,7 +387,6 @@ cb-window.maximized { box-shadow: none; }
   cursor: var(--cursor-text);
   outline: none;
   background: var(--bg-input);
-  padding: 0 2px;
 }
 
 /* Toolbar — the shared chrome strip every app's toolbar should use.

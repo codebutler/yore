@@ -22,7 +22,6 @@ import { mountWindow, getAllInstanceWindows } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { markDocumentEdited } from '../../document-window.js';
 import * as share from './share.js';
-import { openConnectingWindow } from '../../collab/connecting-window.js';
 import { makeShareInfo } from '../../collab/share-dialogs.js';
 import { buildJoinUrl } from '../../collab/invite.js';
 
@@ -332,35 +331,10 @@ export function create() {
   // the (now-populated) document window revealed.
   // `descriptor` is { roomId, secret, hostPubkey }.
   async function mountPeerWindow(descriptor) {
-    const connecting = await openConnectingWindow({ app: 'text', onCancel: abort });
-    let settled = false;
-    let peerEntry = null;
-
-    function abort() {
-      settled = true;
-      if (peerEntry) { try { share.stopSharing(peerEntry); } catch {} }
-    }
-
-    // Gate the reveal on the first connection result. After that the
-    // document window owns its own connecting/disconnected chrome.
-    const gate = (mountedWin, entry) => (s) => {
-      if (settled) return;
-      if (s.state === 'connected') {
-        settled = true;
-        connecting.close();
-        showWindowGroup(mountedWin);
-      } else if (s.state === 'disconnected') {
-        settled = true;
-        connecting.fail(`Couldn't reach the host. They may be offline.`);
-        try { share.stopSharing(entry); } catch {}
-      }
-    };
-
-    const titleKey = descriptor.hostPubkey?.slice(0, 8) || 'session';
-    await mountWindow({
+    const win = await mountWindow({
       app: 'text',
-      title: 'text-peer:' + titleKey,
-      label: 'Joining session…',
+      title: 'text-peer:' + (descriptor.hostPubkey?.slice(0, 8) || 'session'),
+      label: 'Connecting…',
       minimized: true,
       width: 480,
       height: 360,
@@ -374,19 +348,16 @@ export function create() {
           isPeer: true,
         };
         mountedWin._instance = entry;
-        peerEntry = entry;
-        entry.ready = wirePeerWindow(entry, descriptor, gate(mountedWin, entry))
-          .catch((e) => {
-            console.error('[text] peer join failed:', e);
-            if (!settled) { settled = true; connecting.fail("Couldn't start the session."); }
-          });
+        entry.ready = wirePeerWindow(entry, descriptor)
+          .catch((e) => console.error('[text] peer join failed:', e));
       },
     });
-    // Intentionally not revealed here — the gate shows the window once
-    // the host is reached.
+    // Show right away — the connecting state lives in the window chrome
+    // (share-status chip + read-only banner), not a separate dialog.
+    showWindowGroup(win);
   }
 
-  async function wirePeerWindow(entry, descriptor, onStatusGate) {
+  async function wirePeerWindow(entry, descriptor) {
     entry.area    = entry.win.querySelector('.text-area');
     entry.banner  = entry.win.querySelector('.text-banner');
     entry.lineCol = entry.win.querySelector('.text-linecol');
@@ -411,7 +382,7 @@ export function create() {
     updateStatus(entry);
 
     await share.startPeerSession(entry, descriptor, {
-      onStatus: (s) => { onShareStatus(entry, s); onStatusGate?.(s); },
+      onStatus: (s) => onShareStatus(entry, s),
       onStop: () => {
         // Session ended — close the info dialog + remove the
         // selectionchange listener before closing the transient window.

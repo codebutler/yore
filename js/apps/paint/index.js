@@ -24,7 +24,6 @@ import { mountWindow, getAllInstanceWindows } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { makeShareInfo } from '../../collab/share-dialogs.js';
 import { buildJoinUrl } from '../../collab/invite.js';
-import { openConnectingWindow } from '../../collab/connecting-window.js';
 import { markDocumentEdited } from '../../document-window.js';
 import { followById } from '../../follow-by-id.js';
 import {
@@ -98,39 +97,16 @@ export function create() {
   }
 
   // Peer flow: join an existing board in a fresh transient window so the
-  // user’s own files are never touched (mirrors Text’s peer windows).
-  // `descriptor` is { roomId, secret, hostPubkey }.
+  // user’s own files are never touched (mirrors Text’s peer windows). The
+  // window is shown immediately; its in-window chrome (share-status chip +
+  // read-only canvas) narrates connecting / connected / disconnected, so
+  // there's no separate connecting dialog. `descriptor` is
+  // { roomId, secret, hostPubkey }.
   async function mountPeerWindow(descriptor) {
-    const connecting = await openConnectingWindow({ app: 'paint', onCancel: abort });
-    let settled = false;
-    let peerEntry = null;
-
-    function abort() {
-      settled = true;
-      if (peerEntry?.shareMod) { try { peerEntry.shareMod.stopSharing(peerEntry); } catch {} }
-    }
-
-    // Reveal the canvas window only once the host is reached; until then
-    // the user sees the "Connecting…" window. After the first result the
-    // document window owns its own connecting/disconnected chrome.
-    const gate = (mountedWin, entry) => (s) => {
-      if (settled) return;
-      if (s.state === 'connected') {
-        settled = true;
-        connecting.close();
-        showWindowGroup(mountedWin);
-      } else if (s.state === 'disconnected') {
-        settled = true;
-        connecting.fail(`Couldn't reach the host. They may be offline.`);
-        if (entry.shareMod) { try { entry.shareMod.stopSharing(entry); } catch {} }
-      }
-    };
-
-    const titleKey = descriptor.hostPubkey?.slice(0, 8) || 'session';
-    await mountWindow({
+    const win = await mountWindow({
       app: 'paint',
-      title: 'paint-peer:' + titleKey,
-      label: 'Joining session…',
+      title: 'paint-peer:' + (descriptor.hostPubkey?.slice(0, 8) || 'session'),
+      label: 'Connecting…',
       minimized: true,
       minWidth: 360,
       minHeight: 260,
@@ -141,24 +117,20 @@ export function create() {
         const entry = newEntry(null);
         entry.win = mountedWin;
         entry.isPeer = true;
-        entry.readOnly = true; // view-only until a host is found
+        entry.readOnly = true; // view-only until a host is present
         mountedWin._instance = entry;
-        peerEntry = entry;
         entry.shareInfo = makeShareInfo({
           app: 'paint', role: 'peer',
           link: buildJoinUrl({ scheme: 'paint', secret: descriptor.secret, hostPubkey: descriptor.hostPubkey }),
           onStop: () => entry.shareMod?.stopSharing(entry),
         });
         entry.ready = wirePaintWindow(entry)
-          .then(() => beginSharingPeer(entry, descriptor, shareModule, gate(mountedWin, entry)))
-          .catch((e) => {
-            console.error('[paint] peer join failed:', e);
-            if (!settled) { settled = true; connecting.fail("Couldn't start the session."); }
-          });
+          .then(() => beginSharingPeer(entry, descriptor, shareModule))
+          .catch((e) => console.error('[paint] peer join failed:', e));
       },
     });
-    // Intentionally not revealed here — the gate shows the window once
-    // the host is reached.
+    // Show right away — the connecting state lives in the window chrome.
+    showWindowGroup(win);
   }
 
   async function openUrl(url) {
@@ -940,13 +912,13 @@ async function beginSharingHost(entry, shareModuleFn) {
 }
 
 // Peer: join via descriptor, gate chrome reveal on first status.
-async function beginSharingPeer(entry, descriptor, shareModuleFn, gate) {
+async function beginSharingPeer(entry, descriptor, shareModuleFn) {
   prepCanvas(entry);
   const mod = await shareModuleFn();
   entry.shareMod = mod;
   await mod.startPeer(entry, descriptor, {
     onStart: () => onStart(entry, mod),
-    onStatus: (s) => { onShareStatus(entry, s); gate?.(s); },
+    onStatus: (s) => onShareStatus(entry, s),
     onStop: () => onStop(entry, mod),
   });
 }

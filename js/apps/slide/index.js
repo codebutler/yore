@@ -175,6 +175,7 @@ export function create() {
     }));
 
     entry.goto = (i) => gotoCard(entry.win, i);
+    entry.updateStatusLabel = () => updateStatusLabel(entry.win);
 
     entry.win.querySelector('.slide-newcard')?.addEventListener('click', () => {
       addCardAfter(entry.stack, entry.stack.current);
@@ -253,9 +254,13 @@ export function create() {
   }
 
   function updateStatusLabel(win) {
-    const { stack } = win._instance;
+    const { stack, editLayer } = win._instance;
     const label = win.querySelector('.slide-card-label');
     if (label) label.textContent = `Card ${stack.current + 1} of ${stack.cards.length}`;
+    const chip = win.querySelector('.slide-layer-chip');
+    if (chip) {
+      chip.textContent = editLayer === 'bg' ? 'Background' : '';
+    }
   }
 
   function scheduleSave(win) {

@@ -86,7 +86,13 @@ export function makeShareInfo({ app, role, link, onStop }) {
       onClose: () => hide(),
     });
     shown = true;
-    copyBtn.addEventListener('click', () => copyText(link));
+    let copiedTimer = null;
+    copyBtn.addEventListener('click', () => {
+      copyText(link);
+      copyBtn.textContent = 'Copied!';
+      if (copiedTimer) clearTimeout(copiedTimer);
+      copiedTimer = setTimeout(() => { copyBtn.textContent = 'Copy link'; copiedTimer = null; }, 1200);
+    });
     stopBtn.addEventListener('click', () => { hide(); try { onStop?.(); } catch (e) { console.error('[share-info] onStop threw:', e); } });
     win.setKeyHandler?.((e) => { if (e.key === 'Escape') { hide(); return true; } return false; });
   }

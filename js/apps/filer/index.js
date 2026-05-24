@@ -207,7 +207,7 @@ async function refresh(win, path, idOverride, onIdChange) {
   const selectedPaths = new Set(
     [...win.querySelectorAll('.cb-folder-view-tile.is-selected')].map((el) => el.dataset.path),
   );
-  const listTable = /** @type {any} */ (win.querySelector('.cb-filer-list-wrap > cb-table'));
+  const listTable = /** @type {any} */ (win.querySelector('.cb-folder-view-list-wrap > cb-table'));
   if (listTable && listTable._filerSelectedPaths) {
     for (const p of listTable._filerSelectedPaths) selectedPaths.add(p);
   }

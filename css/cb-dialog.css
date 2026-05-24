@@ -240,9 +240,20 @@ html.mobile .cb-dialog-close { display: inline-flex; }
   position: relative;
   margin: 0 auto;
   max-width: min(440px, calc(100% - 24px));
+  max-height: 100%;
   transform: translateY(-100%);
   opacity: 1;
   transition: transform 180ms ease-out;
 }
 .cb-dialog-sheet-host .cb-dialog.open    { transform: translateY(0); }
 .cb-dialog-sheet-host .cb-dialog.closing { transform: translateY(-100%); }
+/* The file picker has fixed width/height/min-size in full-screen mode; as a
+   sheet it fills the window body so its action buttons are never clipped. */
+.cb-dialog-sheet-host .cb-dialog:has(.cb-file-picker) {
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 0;
+  resize: none;
+}

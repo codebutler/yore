@@ -204,3 +204,45 @@ html.mobile .cb-dialog-btn {
    there. The mobile rule above wins via higher specificity. */
 .cb-dialog-close { display: none; }
 html.mobile .cb-dialog-close { display: inline-flex; }
+
+/* ── Sheet mode ──────────────────────────────────────────────────────
+   Host overlays the parent window's body region (top set inline to the
+   titlebar height). Clips the sheet so it slides out from under the
+   titlebar. Lives inside the cb-window, so it moves/resizes/raises with
+   it for free. */
+.cb-dialog-sheet-host {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  /* top is set inline (titlebar height) */
+  z-index: 5;
+  overflow: hidden;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+/* Dim only the parent body. inert does the real blocking; this is the
+   visual cue. Fades in with the sheet. */
+.cb-dialog-sheet-dim {
+  position: absolute;
+  inset: 0;
+  background: rgb(var(--c-fg) / 0.18);
+  opacity: 0;
+  transition: opacity 140ms ease-out;
+}
+.cb-dialog-sheet-host:has(.cb-dialog.open) .cb-dialog-sheet-dim { opacity: 1; }
+
+/* A sheet <dialog> is a normal-flow element (show(), not showModal()), so
+   it carries no ::backdrop and isn't centered by the UA. Position it at
+   the top of the host, slide down. Overrides the full-screen scale anim. */
+.cb-dialog-sheet-host .cb-dialog {
+  position: relative;
+  margin: 0 auto;
+  max-width: min(440px, calc(100% - 24px));
+  transform: translateY(-100%);
+  opacity: 1;
+  transition: transform 180ms ease-out;
+}
+.cb-dialog-sheet-host .cb-dialog.open    { transform: translateY(0); }
+.cb-dialog-sheet-host .cb-dialog.closing { transform: translateY(-100%); }

@@ -11,6 +11,8 @@
 // Built on top of one shared mount point — only one dialog can be open
 // at a time. A second open() resolves the previous one as cancelled.
 
+import { pushHandler } from './keyboard.js';
+import { activeWindow } from './window-manager/index.js';
 
 // The single full-screen (parentless) dialog slot. Sheet dialogs are
 // tracked per-window on win._cbSheet (Task 3). Each entry:
@@ -42,6 +44,25 @@ function teardownRecord(rec, result, resolve) {
   resolve(result);
 }
 
+// Mount a sheet <dialog> inside the parent window: a host that overlays
+// the body region (below the titlebar), a dim layer, and the dialog on
+// top sliding down. The host is a SIBLING of <cb-body> so setting inert
+// on cb-body doesn't also inert the sheet. Returns the host element.
+function mountSheetHost(parent, dlg) {
+  const host = document.createElement('div');
+  host.className = 'cb-dialog-sheet-host';
+  const titlebar = /** @type {HTMLElement | null} */ (parent.querySelector('cb-titlebar'));
+  // Overlay the area below the titlebar. Measured at open; the host is
+  // absolutely positioned within the (position:absolute) cb-window.
+  host.style.top = (titlebar ? titlebar.offsetHeight : 0) + 'px';
+  const dim = document.createElement('div');
+  dim.className = 'cb-dialog-sheet-dim';
+  host.appendChild(dim);
+  host.appendChild(dlg);
+  parent.appendChild(host);
+  return host;
+}
+
 /**
  * @param {{ title?: any, message?: any, body?: any, okLabel?: any,
  *           cancelLabel?: any, mode?: any, parent?: any }} opts
@@ -51,8 +72,18 @@ function openDialog({ title, message, body: bodyNode, okLabel, cancelLabel, mode
     const cancelValue = (mode === 'confirm' || mode === 'custom') ? false : undefined;
     const okValue     = (mode === 'confirm' || mode === 'custom') ? true  : undefined;
 
-    // Full-screen only in this task; Task 3 adds sheet resolution here.
-    if (screenDialog) screenDialog.reject();
+    // Resolve the parent window: explicit opt, else the active window.
+    // A connected cb-window → sheet; otherwise full-screen fallback.
+    let parentWin = parent || activeWindow();
+    if (parentWin && (parentWin.tagName !== 'CB-WINDOW' || !document.body.contains(parentWin))) {
+      parentWin = null;
+    }
+    if (parentWin) {
+      // One sheet per window: replace any existing sheet on this parent.
+      if (parentWin._cbSheet) parentWin._cbSheet.reject();
+    } else {
+      if (screenDialog) screenDialog.reject();
+    }
 
     const dlg = document.createElement('dialog');
     dlg.className = 'cb-dialog';
@@ -99,31 +130,61 @@ function openDialog({ title, message, body: bodyNode, okLabel, cancelLabel, mode
 
     closeBtn.addEventListener('click', () => teardownRecord(rec, cancelValue, resolve));
 
-    // Full-screen modal: native top layer + ::backdrop + focus trap.
-    screenDialog = rec;
-    document.body.appendChild(dlg);
-    dlg.showModal();
-    requestAnimationFrame(() => { dlg.classList.add('open'); ok.focus(); });
+    if (parentWin) {
+      // ── Sheet mode ──────────────────────────────────────────────────
+      rec.parent = parentWin;
+      parentWin._cbSheet = rec;
+      mountSheetHost(parentWin, dlg);
+      // Block the parent window's content (window-modal). Other windows
+      // are untouched, so they stay interactive.
+      const cbBody = parentWin.querySelector('cb-body');
+      if (cbBody) /** @type {any} */ (cbBody).inert = true;
+      dlg.show(); // non-modal: stays in the window's stacking context
+      requestAnimationFrame(() => { dlg.classList.add('open'); ok.focus(); });
 
-    // Backdrop click cancels (the click lands on the <dialog> element
-    // itself, since the content is inside child elements).
-    dlg.addEventListener('mousedown', (e) => {
-      if (e.target === dlg) teardownRecord(rec, cancelValue, resolve);
-    });
+      // Keyboard via the broker, gated to when the parent window is the
+      // active one (window-modal: keys only act on the focused window's
+      // sheet). Pushed last → top of the broker stack.
+      const off = pushHandler('cb-sheet', (e) => {
+        if (!parentWin.classList.contains('active')) return false;
+        if (e.key === 'Escape') { teardownRecord(rec, cancelValue, resolve); return true; }
+        if (e.key === 'Enter')  { teardownRecord(rec, okValue, resolve);     return true; }
+        return false;
+      });
+      rec.offKeys = off;
 
-    // ESC: native <dialog> fires `cancel`. Prevent the default close so
-    // our animated teardown owns it. Enter accepts (keydown on dialog).
-    dlg.addEventListener('cancel', (e) => {
-      e.preventDefault();
-      teardownRecord(rec, cancelValue, resolve);
-    });
-    rec.offKeys = (() => {
+      // If the parent window is removed (closed) while the sheet is open,
+      // resolve as cancelled so the awaiting caller doesn't hang.
+      const obs = new MutationObserver(() => {
+        if (!document.body.contains(parentWin)) teardownRecord(rec, cancelValue, resolve);
+      });
+      obs.observe(document.body, { childList: true, subtree: true });
+      rec.observer = obs;
+    } else {
+      // ── Full-screen modal ───────────────────────────────────────────
+      screenDialog = rec;
+      document.body.appendChild(dlg);
+      dlg.showModal();
+      requestAnimationFrame(() => { dlg.classList.add('open'); ok.focus(); });
+
+      // Backdrop click cancels (the click lands on the <dialog> element
+      // itself, since the content is inside child elements).
+      dlg.addEventListener('mousedown', (e) => {
+        if (e.target === dlg) teardownRecord(rec, cancelValue, resolve);
+      });
+
+      // ESC: native <dialog> fires `cancel`. Prevent the default close so
+      // our animated teardown owns it. Enter accepts (keydown on dialog).
+      dlg.addEventListener('cancel', (e) => {
+        e.preventDefault();
+        teardownRecord(rec, cancelValue, resolve);
+      });
       const onKey = (e) => {
         if (e.key === 'Enter') { e.preventDefault(); teardownRecord(rec, okValue, resolve); }
       };
       dlg.addEventListener('keydown', onKey);
-      return () => dlg.removeEventListener('keydown', onKey);
-    })();
+      rec.offKeys = () => dlg.removeEventListener('keydown', onKey);
+    }
   });
 }
 
@@ -140,10 +201,10 @@ export function confirmDialog(message, opts = {}) {
 // backdrop. Use for pickers, forms, anything that needs richer markup
 // than a text message.
 /**
- * @param {{ title?: any, body?: any, okLabel?: any, cancelLabel?: any }} [opts]
+ * @param {{ title?: any, body?: any, okLabel?: any, cancelLabel?: any, parent?: any }} [opts]
  */
-export function customDialog({ title, body, okLabel, cancelLabel } = {}) {
-  return openDialog({ title, body, okLabel, cancelLabel, mode: 'custom' });
+export function customDialog({ title, body, okLabel, cancelLabel, parent } = {}) {
+  return openDialog({ title, body, okLabel, cancelLabel, parent, mode: 'custom' });
 }
 
 // promptDialog — single-line text input. Drop-in replacement for
@@ -157,7 +218,8 @@ export function customDialog({ title, body, okLabel, cancelLabel } = {}) {
 /**
  * @param {string} message
  * @param {{ title?: string, defaultValue?: string, placeholder?: string,
- *           okLabel?: string, cancelLabel?: string, trim?: boolean }} [opts]
+ *           okLabel?: string, cancelLabel?: string, trim?: boolean,
+ *           parent?: any }} [opts]
  * @returns {Promise<string | null>}
  */
 export async function promptDialog(message, opts = {}) {
@@ -183,6 +245,7 @@ export async function promptDialog(message, opts = {}) {
   const ok = await customDialog({
     title: opts.title, body,
     okLabel: opts.okLabel, cancelLabel: opts.cancelLabel,
+    parent: opts.parent,
   });
   if (!ok) return null;
   const value = opts.trim === false ? input.value : input.value.trim();

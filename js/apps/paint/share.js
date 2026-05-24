@@ -14,6 +14,7 @@ import { ensureOnline, getTrystero, networkState } from '../../network/index.js'
 import { installPresenceProtocol } from '../../network/presence.js';
 import { loadOrCreate as loadIdentity, current as currentIdentity } from '../../identity.js';
 import { applyStroke, newStrokeId } from './strokes.js';
+import { cursorColorForPubkey } from '../../cursor-colors.js';
 
 const APP_ID = 'cb-board';
 const ROOM_PREFIX = 'cb-board-';
@@ -25,7 +26,6 @@ const STROKE_BUFFER_CAP = 500;
 // leave a ghost stuck on the canvas.
 const CURSOR_THROTTLE_MS = 50;
 const CURSOR_STALE_MS = 4000;
-const CURSOR_COLORS = ['#e91e63', '#3f51b5', '#00bcd4', '#ff9800', '#9c27b0', '#4caf50', '#795548'];
 
 // At most one Paint window can be sharing at a time. Tracks the entry
 // (Paint window state object) that currently owns the board.
@@ -247,12 +247,6 @@ export function broadcastCursor(entry, x, y) {
   } catch { /* best-effort */ }
 }
 
-function cursorColorFor(pubkey) {
-  let h = 0;
-  for (let i = 0; i < pubkey.length; i++) h = (h * 31 + pubkey.charCodeAt(i)) | 0;
-  return CURSOR_COLORS[Math.abs(h) % CURSOR_COLORS.length];
-}
-
 // rAF loop redrawing the cursor overlay. Owns ONLY the cursors layer —
 // the base + preview canvases are untouched. Evicts stale entries so a
 // peer who disconnected doesn't leave a frozen marker behind.
@@ -284,7 +278,7 @@ function renderCursors(entry, canvas, ctx) {
       entry.share.cursors.delete(pubkey);
       continue;
     }
-    const color = cursorColorFor(pubkey);
+    const color = cursorColorForPubkey(pubkey);
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.moveTo(c.x, c.y);

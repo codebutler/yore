@@ -38,6 +38,7 @@ import { customDialog } from './dialog.js';
 import { createFolderView } from './folder-view.js';
 import { createGlyph } from './icon-glyph.js';
 import { pushHandler, isTextInput } from './keyboard.js';
+import { stat as vfsStat } from './vfs/index.js';
 
 const VIEW_KEY = 'cb.file-picker.view';
 
@@ -98,6 +99,17 @@ export async function pickPath({
   let viewMode = loadView();
   let selectedPaths = /** @type {Set<string>} */ (new Set());
   let lastSelectedEntry = /** @type {any} */ (null);
+
+  // Path-bar text-entry mode: the breadcrumb frame swaps to a text input.
+  // Enter/Escape are claimed via a keyboard-broker handler pushed ON TOP
+  // of the dialog's (so they navigate / exit the field instead of
+  // confirming / cancelling the whole dialog — the dialog handler doesn't
+  // bail on text inputs).
+  let pathEditMode = false;
+  /** @type {(() => void) | null} */
+  let offPathEdit = null;
+  /** @type {HTMLInputElement | null} */
+  let pathInput = null;
 
   /** @type {string[]} */
   const history = [currentPath];
@@ -322,8 +334,78 @@ export async function pickPath({
     }
   }
 
+  function enterPathEdit() {
+    if (pathEditMode) return;
+    pathEditMode = true;
+    renderCrumbs();
+    // Pushed after the dialog's handler → on top → first crack at keys.
+    offPathEdit = pushHandler('file-picker-path-edit', (e) => {
+      if (e.key === 'Enter')  { commitPathInput(); return true; }
+      if (e.key === 'Escape') { exitPathEdit();    return true; }
+      return false;
+    });
+  }
+
+  function exitPathEdit() {
+    if (!pathEditMode) return;
+    if (offPathEdit) { offPathEdit(); offPathEdit = null; }
+    pathEditMode = false;
+    pathInput = null;
+    renderCrumbs();
+  }
+
+  async function commitPathInput() {
+    if (!pathInput) return;
+    const raw = pathInput.value.trim();
+    const target = raw === '/' ? '/' : (raw.replace(/\/+$/, '') || '/');
+    if (target !== '/') {
+      const s = await vfsStat(target).catch(() => null);
+      if (!s || s.type !== 'folder') { pathInput.select(); return; } // invalid — keep editing
+    }
+    if (offPathEdit) { offPathEdit(); offPathEdit = null; }
+    pathEditMode = false;
+    pathInput = null;
+    if (target === currentPath) renderCrumbs();
+    else navigateTo(target);
+  }
+
+  function makeEditToggle() {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'cb-file-picker-crumb-edit';
+    if (pathEditMode) b.classList.add('is-active');
+    const label = pathEditMode ? 'Browse path' : 'Type a path';
+    b.dataset.tooltip = label;
+    b.setAttribute('aria-label', label);
+    const i = document.createElement('span');
+    i.className = 'px-icon px-text-box';
+    b.appendChild(i);
+    // Keep the input focused when clicking the toggle (so its blur — which
+    // would exit edit mode — doesn't race our click).
+    b.addEventListener('mousedown', (e) => e.preventDefault());
+    b.addEventListener('click', () => pathEditMode ? exitPathEdit() : enterPathEdit());
+    return b;
+  }
+
   function renderCrumbs() {
     clear(crumbs);
+
+    if (pathEditMode) {
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'cb-file-picker-path-input';
+      input.value = currentPath;
+      input.spellcheck = false;
+      input.autocapitalize = 'off';
+      input.autocomplete = 'off';
+      input.addEventListener('blur', () => exitPathEdit());
+      pathInput = input;
+      crumbs.appendChild(input);
+      crumbs.appendChild(makeEditToggle());
+      requestAnimationFrame(() => { input.focus(); input.select(); });
+      return;
+    }
+
     const segments = splitPath(currentPath);
 
     // Root segment ("/") is always present.
@@ -366,6 +448,8 @@ export async function pickPath({
       }
       crumbs.appendChild(btn);
     });
+
+    crumbs.appendChild(makeEditToggle());
   }
 
   // Initial paint.
@@ -397,6 +481,7 @@ export async function pickPath({
     cancelLabel: 'Cancel',
   });
   offKeyNav();
+  offPathEdit?.(); // if the dialog closed mid-edit, pop the path-edit handler
   view.destroy();
 
   // Enter guard: customDialog's Enter handler resolves true even when

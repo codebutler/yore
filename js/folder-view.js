@@ -20,6 +20,32 @@
 // Handle: { el, refresh, navigate, setViewMode, getSelection,
 //           setSelection, destroy }.
 
+import {
+  list as vfsList,
+  isWritablePath,
+  isSharedPath,
+  isUserReadOnly,
+} from './vfs/index.js';
+import { createGlyph, glyphForEntry } from './icon-glyph.js';
+import { wireTileBehaviors, wireGridDeselect, wireMarquee } from './icon-tile.js';
+import { makeDraggable, makeFolderDropTarget } from './drop-targets.js';
+import { dropOnFolder } from './drop-action.js';
+import { extractDropFiles, importDropFilesInto } from './external-drop.js';
+import { openIconMenu, openFolderMenu } from './icon-menu.js';
+
+function sortEntries(entries) {
+  return entries.slice().sort((a, b) => {
+    const af = a.type === 'folder';
+    const bf = b.type === 'folder';
+    if (af !== bf) return af ? -1 : 1;
+    return (a.label || a.name).localeCompare(b.label || b.name);
+  });
+}
+
+function cssEscape(s) {
+  return (typeof CSS !== 'undefined' && CSS.escape) ? CSS.escape(s) : String(s).replace(/"/g, '\\"');
+}
+
 /**
  * @param {{
  *   path: string,
@@ -49,20 +75,173 @@ export function createFolderView(opts) {
   root.className = 'cb-folder-view';
   root.dataset.viewMode = mode;
 
-  // `render` will become async in Tasks 2-3 when it awaits `vfsList`.
-  // At that point every call site here must wrap with `.catch()` and
-  // route errors to an in-view error state (see buildIconBody/listErr).
-  // Bodies are built in Task 2 (icon) + Task 3 (list).
+  // Fire-and-forget — handle errors locally so callers stay sync.
   function render() {
+    doRender().catch((err) => {
+      console.error('[folder-view] render:', err);
+      while (root.firstChild) root.removeChild(root.firstChild);
+      const errEl = document.createElement('div');
+      errEl.className = 'cb-folder-view-error cb-selectable';
+      errEl.textContent = 'Render failed: ' + (err?.message || err);
+      root.appendChild(errEl);
+    });
+  }
+
+  async function doRender() {
     while (root.firstChild) root.removeChild(root.firstChild);
-    // Placeholder until Tasks 2/3 land.
-    const placeholder = document.createElement('div');
-    placeholder.textContent = '(folder view placeholder)';
-    root.appendChild(placeholder);
+    let entries = [];
+    let listErr = null;
+    try { entries = await vfsList(currentPath); }
+    catch (e) { listErr = /** @type {Error} */ (e); }
+    entries = sortEntries(entries);
+    if (mode === 'list') {
+      root.appendChild(buildListBody(entries, listErr));
+    } else {
+      root.appendChild(buildIconBody(entries, listErr));
+    }
   }
 
   function notifySelection() {
     onSelectionChange(new Set(selectionSet));
+  }
+
+  function buildIconBody(entries, listErr) {
+    const grid = document.createElement('div');
+    grid.className = 'cb-folder-view-grid';
+
+    const folderWritable = isWritablePath(currentPath) && !isUserReadOnly(currentPath) && !readOnly;
+    if (folderWritable) {
+      grid.dataset.folderDropPath = currentPath;
+      makeFolderDropTarget(grid, async (srcPaths) => {
+        for (const sp of srcPaths) await dropOnFolder(sp, currentPath);
+      }, {
+        onExternalDrop: async (dt) => {
+          const files = await extractDropFiles(dt);
+          if (files.length) await importDropFilesInto(files, currentPath);
+        },
+      });
+    }
+
+    if (listErr) {
+      const err = document.createElement('div');
+      err.className = 'cb-folder-view-error cb-selectable';
+      err.textContent = 'Cannot list ' + currentPath + ': ' + listErr.message;
+      grid.appendChild(err);
+    }
+
+    for (const entry of entries) {
+      const tile = buildTile(entry, grid);
+      if (selectionSet.has(entry.path)) tile.classList.add('is-selected');
+      grid.appendChild(tile);
+    }
+
+    wireGridDeselect(grid, '.cb-folder-view-tile');
+    wireMarquee({
+      trigger: grid,
+      appendTo: grid,
+      getTiles: () => [...grid.querySelectorAll('.cb-folder-view-tile')],
+      shouldStart: (e) => !(e.target.closest && e.target.closest('.cb-folder-view-tile')),
+      containment: grid,
+      scrollContainer: grid,
+    });
+
+    // After a marquee or stock click, sync selectionSet from the DOM.
+    grid.addEventListener('click', () => syncSelectionFromGrid(grid));
+
+    grid.addEventListener('contextmenu', (e) => {
+      const target = /** @type {HTMLElement} */ (e.target);
+      if (target.closest('.cb-folder-view-tile')) return;
+      e.preventDefault();
+      openFolderMenu(e.clientX, e.clientY, currentPath, {
+        onRefresh: () => refresh(),
+      });
+    });
+
+    return grid;
+  }
+
+  function syncSelectionFromGrid(grid) {
+    const next = new Set();
+    for (const tile of grid.querySelectorAll('.cb-folder-view-tile.is-selected')) {
+      if (/** @type {HTMLElement} */ (tile).dataset.path) next.add(/** @type {HTMLElement} */ (tile).dataset.path);
+    }
+    const same = next.size === selectionSet.size && [...next].every((p) => selectionSet.has(p));
+    selectionSet = next;
+    if (!same) notifySelection();
+  }
+
+  function buildTile(entry, grid) {
+    const tile = document.createElement('div');
+    tile.className = 'cb-folder-view-tile';
+    tile.dataset.path = entry.path;
+    if (entry.type === 'folder' && isWritablePath(entry.path) && !isUserReadOnly(entry.path) && !readOnly) {
+      tile.dataset.folderDropPath = entry.path;
+    }
+    if (selectableTypes && entry.type !== 'folder' && !selectableTypes.includes(entry.type)) {
+      tile.dataset.selectable = 'false';
+    }
+
+    tile.appendChild(createGlyph(glyphForEntry(entry), {
+      className: 'cb-folder-view-glyph',
+      isAlias: entry.type === 'alias' || entry.type === 'shortcut',
+      isShared: entry.type === 'folder' && isSharedPath(entry.path),
+      fallbackClass: 'cb-glyph-fallback',
+    }));
+
+    const name = document.createElement('div');
+    name.className = 'cb-folder-view-name';
+    name.dataset.role = 'name';
+    name.textContent = entry.label || entry.name;
+    tile.appendChild(name);
+
+    wireTileBehaviors(tile, grid, /** @type {any} */ ({
+      onOpen: () => onOpen(entry),
+      onContextMenu: (e) => openIconMenu(e.clientX, e.clientY, entry, {
+        onOpen: (en) => onOpen(en),
+      }),
+    }));
+
+    // Drag wiring (formerly in js/apps/filer/tile-drag.js). Selectable
+    // source even for read-only entries — drop targets handle rejection.
+    makeDraggable(tile, entry.path, {
+      getDragPaths: () => {
+        if (!tile.classList.contains('is-selected')) return [entry.path];
+        const paths = [...grid.querySelectorAll('.cb-folder-view-tile.is-selected')]
+          .map((t) => /** @type {HTMLElement} */ (t).dataset.path).filter(Boolean);
+        return paths.length > 1 ? paths : [entry.path];
+      },
+      onDragStart: ({ paths }) => {
+        if (paths.length <= 1) return;
+        for (const p of paths) {
+          const t = grid.querySelector(`.cb-folder-view-tile[data-path="${cssEscape(p)}"]`);
+          if (t) t.classList.add('dragging');
+        }
+      },
+      onDragEnd: () => {
+        for (const t of grid.querySelectorAll('.cb-folder-view-tile.dragging')) {
+          t.classList.remove('dragging');
+        }
+      },
+    });
+    const targetPath = tile.dataset.folderDropPath;
+    if (targetPath) {
+      makeFolderDropTarget(tile, async (srcPaths) => {
+        for (const sp of srcPaths) await dropOnFolder(sp, targetPath);
+      }, {
+        accept: (sps) => sps.every((sp) => sp !== entry.path),
+        onExternalDrop: async (dt) => {
+          const files = await extractDropFiles(dt);
+          if (files.length) await importDropFilesInto(files, targetPath);
+        },
+      });
+    }
+    return tile;
+  }
+
+  function buildListBody(entries, listErr) {
+    // Placeholder until Task 3 — fall back to the icon body so Filer keeps
+    // working even if a caller flips to 'list' mode before Task 3 ships.
+    return buildIconBody(entries, listErr);
   }
 
   function setViewMode(next) {
@@ -95,7 +274,6 @@ export function createFolderView(opts) {
   }
 
   function destroy() {
-    // Marquee + autoscroll cleanup happens in Tasks 2/3.
     while (root.firstChild) root.removeChild(root.firstChild);
   }
 

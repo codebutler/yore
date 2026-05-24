@@ -5,6 +5,7 @@
 // choice persists globally in localStorage ('filer.viewMode').
 
 import { list as vfsList, stat as vfsStat, isWritablePath, isSharedPath, isUserReadOnly } from '../../vfs/index.js';
+import { createFolderView } from '../../folder-view.js';
 import { openIconMenu, openFolderMenu } from '../../icon-menu.js';
 import { createGlyph, glyphForEntry } from '../../icon-glyph.js';
 import { wireTileBehaviors, wireGridDeselect, wireMarquee } from '../../icon-tile.js';
@@ -117,10 +118,27 @@ export async function renderFiler(path, navigate, opts = {}) {
   let body;
   if (mode === 'list') {
     body = buildListBody(path, entries, listErr, navigate, selectedPaths);
+    root.appendChild(body);
   } else {
-    body = buildIconBody(path, entries, listErr, navigate, selectedPaths);
+    // Icon mode now comes from the shared folder-view module.
+    const view = createFolderView({
+      path,
+      viewMode: 'icons',
+      multi: true,
+      selection: selectedPaths,
+      onOpen: async (entry) => {
+        if (entry.type === 'folder') return navigate(entry.path);
+        const { openEntry } = await import('./index.js');
+        openEntry(entry);
+      },
+      onSelectionChange: (paths) => {
+        const win = root.closest('cb-window');
+        if (win) /** @type {any} */ (win)._filerSelectedPaths = paths;
+      },
+    });
+    body = view.el;
+    root.appendChild(body);
   }
-  root.appendChild(body);
 
   // Status footer
   const status = document.createElement('cb-statusbar');

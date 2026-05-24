@@ -8,8 +8,10 @@
 //   const ok = await confirmDialog('Discard changes?');
 //   const ok = await customDialog({ title: 'Pick one', body: someNode });
 //
-// Built on top of one shared mount point — only one dialog can be open
-// at a time. A second open() resolves the previous one as cancelled.
+// Per-window concurrency: each window can host one sheet (tracked on
+// win._cbSheet) and there's one full-screen slot (screenDialog). Opening
+// a dialog cancels the prior one on the SAME target (same window, or the
+// full-screen slot).
 
 import { pushHandler } from './keyboard.js';
 import { activeWindow } from './window-manager/index.js';

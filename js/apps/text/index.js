@@ -59,6 +59,17 @@ export function create() {
     folderIcon: 'px-file-text',
     draftBody: { type: 'txt', creator: 'text', body: '' },
     open: (p) => show(p),
+    extraMenuItems: (win) => [
+      { type: 'separator' },
+      {
+        label: isSharing(win._instance) ? 'Stop Sharing' : 'Share…',
+        action: () => onShareClick(win._instance),
+      },
+      {
+        label: 'Join shared text…',
+        action: () => onJoinClick(),
+      },
+    ],
   };
 
   let beforeCloseUnsub = null;
@@ -247,6 +258,15 @@ export function create() {
     if (entry.lineCol) entry.lineCol.textContent = `Line ${line}, Col ${col}`;
     if (entry.words)   entry.words.textContent   = `${words} ${words === 1 ? 'word'  : 'words'}`;
     if (entry.chars)   entry.chars.textContent   = `${value.length} ${value.length === 1 ? 'char' : 'chars'}`;
+  }
+
+  // Stubs — replaced with real implementations in Task 8.
+  function isSharing(_entry) { return false; }
+  async function onShareClick(_entry) {
+    console.log('[text] Share clicked (Task 8 will wire this up)');
+  }
+  async function onJoinClick() {
+    console.log('[text] Join clicked (Task 8 will wire this up)');
   }
 
   return { show, hide, isVisible, openFile, onQuit };

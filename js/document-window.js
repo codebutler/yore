@@ -166,6 +166,16 @@ export async function openDocumentMenu(win, documentCfg, anchorEl) {
   }
   items.push({ label: 'Duplicate', disabled: !path,
     action: () => doDuplicate(win, documentCfg) });
+  // Optional per-app extension: extraMenuItems(win) → extra items appended
+  // after the built-in set. Field is omitted by most apps; skipping it
+  // produces the same menu as before.
+  if (typeof documentCfg.extraMenuItems === 'function') {
+    const extras = documentCfg.extraMenuItems(win);
+    for (const item of extras) {
+      if (item.type === 'separator' || item.separator) items.push({ separator: true });
+      else items.push({ label: item.label, action: item.action, disabled: item.disabled });
+    }
+  }
   openMenu({ x: rect.left, y: rect.bottom, items });
 }
 

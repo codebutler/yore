@@ -3,11 +3,30 @@
     <div class="text-banner" hidden>Read only — this file lives on another machine.</div>
     <textarea class="text-area" spellcheck="false" placeholder="Type here…"></textarea>
     <cb-statusbar class="text-status">
+      <span class="text-share-info" hidden>
+        <span class="px-icon px-users"></span>
+        <span class="text-share-count">0</span>
+      </span>
       <span class="text-linecol">Line 1, Col 1</span>
       <span class="text-sep">·</span>
       <span class="text-words">0 words</span>
       <span class="text-sep">·</span>
       <span class="text-chars">0 chars</span>
     </cb-statusbar>
+  </div>
+</template>
+
+<template id="tpl-text-share">
+  <div class="text-share">
+    <div class="text-share-row">
+      <label for="text-share-name">Session name:</label>
+      <input type="text" class="text-share-name" id="text-share-name" autocomplete="off"
+             placeholder="e.g. design-sync" />
+    </div>
+    <p class="text-share-hint">Anyone with this name can join. Lowercase letters, numbers and hyphens only.</p>
+    <div class="text-share-buttons">
+      <button type="button" class="text-share-cancel">Cancel</button>
+      <button type="button" class="text-share-go">Share</button>
+    </div>
   </div>
 </template>

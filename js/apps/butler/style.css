@@ -116,6 +116,10 @@ cb-window[app="butler"]
         padding: 8px 8px 8px 10px;
         border-bottom: 1px solid rgb(var(--c-fg) / 0.25);
     }
+    .butler-reply em {
+        font-style: italic;
+        color: rgb(var(--c-fg) / 0.65);
+    }
     .butler-message {
         padding: 4px 8px;
         border-radius: 4px;

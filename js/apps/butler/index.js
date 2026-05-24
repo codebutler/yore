@@ -296,9 +296,34 @@ export function create() {
     return getVoices().find((v) => v.name === want) || null;
   }
 
+  // Small models echo our *poke* / *hello* convention by emitting
+  // their own RP stage directions like "*displaying X*". Render paired
+  // single-line *…* runs as <em>; leave orphan *s, empty **, and
+  // multi-line pairs as literal text rather than mangle them. DOM
+  // nodes (not innerHTML) so the model can't smuggle markup.
+  function renderActions(reply, text) {
+    reply.textContent = "";
+    let last = 0;
+    for (const m of text.matchAll(/\*([^*\n]+)\*/g)) {
+      const start = m.index ?? 0;
+      if (start > last) {
+        reply.appendChild(document.createTextNode(text.slice(last, start)));
+      }
+      const em = document.createElement("em");
+      em.textContent = m[1];
+      reply.appendChild(em);
+      last = start + m[0].length;
+    }
+    if (last < text.length) {
+      reply.appendChild(document.createTextNode(text.slice(last)));
+    }
+  }
+
   // Reveal text into the reply area in sync with the spoken voice
   // (boundary events fire as the utterance reaches each word). Voice
-  // off → text appears in one shot. Returns a Promise that resolves
+  // off → formatted text appears in one shot. Voice on → plain text
+  // reveals progressively while speech plays, then we swap to the
+  // em-formatted nodes at finish. Returns a Promise that resolves
   // when speaking finishes (end / error / cancel) so callers can
   // sequence UI side-effects against the spoken voice.
   function revealAndSpeak(text) {
@@ -306,7 +331,7 @@ export function create() {
       const reply = state?.els?.reply;
       if (!reply) return resolve();
       if (!voiceOn() || typeof speechSynthesis === "undefined") {
-        reply.textContent = text;
+        renderActions(reply, text);
         scrollReplyToBottom();
         return resolve();
       }
@@ -321,7 +346,7 @@ export function create() {
       const finish = () => {
         if (resolved) return;
         resolved = true;
-        if (state?.els?.reply) state.els.reply.textContent = text;
+        if (state?.els?.reply) renderActions(state.els.reply, text);
         if (state) {
           state.currentUtterance = null;
           state.speaking = false;

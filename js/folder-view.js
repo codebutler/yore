@@ -42,6 +42,21 @@ function sortEntries(entries) {
   });
 }
 
+function kindLabel(entry) {
+  if (entry.type === 'folder')   return 'Folder';
+  if (entry.type === 'alias')    return 'Alias';
+  if (entry.type === 'shortcut') return 'Shortcut';
+  return entry.type || 'File';
+}
+
+function formatBytes(n) {
+  if (!n) return '0 B';
+  if (n < 1024) return n + ' B';
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+  if (n < 1024 * 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + ' MB';
+  return (n / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+}
+
 function cssEscape(s) {
   return (typeof CSS !== 'undefined' && CSS.escape) ? CSS.escape(s) : String(s).replace(/"/g, '\\"');
 }
@@ -247,9 +262,163 @@ export function createFolderView(opts) {
   }
 
   function buildListBody(entries, listErr) {
-    // Placeholder until Task 3 — fall back to the icon body so Filer keeps
-    // working even if a caller flips to 'list' mode before Task 3 ships.
-    return buildIconBody(entries, listErr);
+    const wrap = document.createElement('div');
+    wrap.className = 'cb-folder-view-list-wrap';
+
+    const folderWritable = isWritablePath(currentPath) && !isUserReadOnly(currentPath) && !readOnly;
+    if (folderWritable) {
+      wrap.dataset.folderDropPath = currentPath;
+      makeFolderDropTarget(wrap, async (srcPaths) => {
+        for (const sp of srcPaths) await dropOnFolder(sp, currentPath);
+      }, {
+        onExternalDrop: async (dt) => {
+          const files = await extractDropFiles(dt);
+          if (files.length) await importDropFilesInto(files, currentPath);
+        },
+      });
+    }
+
+    if (listErr) {
+      const err = document.createElement('div');
+      err.className = 'cb-folder-view-error cb-selectable';
+      err.textContent = 'Cannot list ' + currentPath + ': ' + listErr.message;
+      wrap.appendChild(err);
+      return wrap;
+    }
+
+    const table = /** @type {any} */ (document.createElement('cb-table'));
+    table.setAttribute('persist', 'folder-view.list');
+    table.columns = [
+      { id: 'name', header: 'Name', sortable: true, width: 280,
+        accessor: (r) => (r.label || r.name || '').toLowerCase(),
+        cell: (r) => {
+          const wrap = document.createElement('span');
+          wrap.className = 'cb-folder-view-list-name';
+          wrap.appendChild(createGlyph(glyphForEntry(r), {
+            className: 'cb-folder-view-list-glyph',
+            isAlias: r.type === 'alias' || r.type === 'shortcut',
+            isShared: r.type === 'folder' && isSharedPath(r.path),
+          }));
+          const label = document.createElement('span');
+          label.textContent = r.label || r.name || '';
+          wrap.appendChild(label);
+          return wrap;
+        },
+      },
+      { id: 'type', header: 'Kind', sortable: true, width: 110,
+        accessor: (r) => kindLabel(r) },
+      { id: 'size', header: 'Size', sortable: true, width: 90, align: 'right',
+        accessor: (r) => r.type === 'folder' ? -1 : (r.size || 0),
+        cell: (r) => r.type === 'folder' ? '—' : formatBytes(r.size || 0) },
+      { id: 'modified', header: 'Modified', sortable: true, width: 150,
+        accessor: (r) => r.modifiedAt || 0,
+        cell: (r) => r.modifiedAt ? new Date(r.modifiedAt).toLocaleString() : '—' },
+    ];
+    table.data = entries;
+
+    // Row selection. Honors `multi` for range/Cmd; single-pick clears on
+    // every plain click.
+    const entryPaths = new Set(entries.map((e) => e.path));
+    /** @type {Set<string>} */
+    const sel = new Set();
+    for (const p of selectionSet) if (entryPaths.has(p)) sel.add(p);
+    let anch = null;
+    for (const p of sel) { anch = p; break; }
+
+    function commitSelection() {
+      selectionSet = new Set(sel);
+      anchor = anch;
+      notifySelection();
+      table.refresh();
+    }
+
+    table.rowClass = (r) => (sel.has(r.path) ? 'is-selected' : null);
+    table.addEventListener('row-click', (e) => {
+      const row = e.detail.row;
+      const ev = e.detail.originalEvent;
+      if (selectableTypes && row.type !== 'folder' && !selectableTypes.includes(row.type)) {
+        return; // row isn't selectable in this picker mode
+      }
+      const orderedRows = (table._table?.getRowModel?.()?.rows || []).map((r) => r.original);
+      if (multi && ev && ev.shiftKey && anch) {
+        const aIdx = orderedRows.findIndex((r) => r.path === anch);
+        const bIdx = orderedRows.findIndex((r) => r.path === row.path);
+        if (aIdx >= 0 && bIdx >= 0) {
+          const [lo, hi] = aIdx < bIdx ? [aIdx, bIdx] : [bIdx, aIdx];
+          sel.clear();
+          for (let i = lo; i <= hi; i++) sel.add(orderedRows[i].path);
+        } else {
+          sel.clear(); sel.add(row.path); anch = row.path;
+        }
+      } else if (multi && ev && (ev.metaKey || ev.ctrlKey)) {
+        if (sel.has(row.path)) sel.delete(row.path);
+        else sel.add(row.path);
+        anch = row.path;
+      } else {
+        sel.clear();
+        sel.add(row.path);
+        anch = row.path;
+      }
+      commitSelection();
+    });
+
+    table.addEventListener('row-dblclick', (e) => onOpen(e.detail.row));
+
+    table.addEventListener('contextmenu', (e) => {
+      const trEl = /** @type {HTMLElement} */ (e.target).closest('tbody tr');
+      if (!trEl) {
+        e.preventDefault();
+        openFolderMenu(e.clientX, e.clientY, currentPath, {
+          onRefresh: () => refresh(),
+        });
+        return;
+      }
+      const idx = Array.prototype.indexOf.call(trEl.parentElement.children, trEl);
+      const rows = table._table?.getRowModel?.()?.rows || [];
+      const entry = rows[idx]?.original;
+      if (!entry) return;
+      e.preventDefault();
+      openIconMenu(e.clientX, e.clientY, entry, { onOpen: (en) => onOpen(en) });
+    });
+
+    table.onRowEl = (tr, entry) => {
+      makeDraggable(tr, entry.path, {
+        getDragPaths: () => {
+          if (!sel.has(entry.path)) return [entry.path];
+          const paths = [...sel];
+          return paths.length > 1 ? paths : [entry.path];
+        },
+        onDragStart: ({ paths }) => {
+          if (paths.length <= 1) return;
+          const pathSet = new Set(paths);
+          for (const otherTr of table.querySelectorAll('tbody tr')) {
+            const idx = Array.prototype.indexOf.call(otherTr.parentElement.children, otherTr);
+            const rows = table._table?.getRowModel?.()?.rows || [];
+            const e = rows[idx]?.original;
+            if (e && pathSet.has(e.path)) otherTr.classList.add('dragging');
+          }
+        },
+        onDragEnd: () => {
+          for (const t of table.querySelectorAll('tbody tr.dragging')) {
+            t.classList.remove('dragging');
+          }
+        },
+      });
+      if (entry.type === 'folder' && isWritablePath(entry.path) && !isUserReadOnly(entry.path) && !readOnly) {
+        makeFolderDropTarget(tr, async (srcPaths) => {
+          for (const sp of srcPaths) await dropOnFolder(sp, entry.path);
+        }, {
+          accept: (sps) => sps.every((sp) => sp !== entry.path),
+          onExternalDrop: async (dt) => {
+            const files = await extractDropFiles(dt);
+            if (files.length) await importDropFilesInto(files, entry.path);
+          },
+        });
+      }
+    };
+
+    wrap.appendChild(table);
+    return wrap;
   }
 
   function setViewMode(next) {

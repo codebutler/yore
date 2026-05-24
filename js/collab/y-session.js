@@ -67,6 +67,7 @@ export async function joinSession(opts) {
   let stopped = false;
   let netUnsub = null;
   let presence = null;
+  let onYUpdate = null;
 
   const fireMembers = () => {
     // De-dupe by pubkey (a peer in two tabs = one user). +1 for self.
@@ -83,6 +84,7 @@ export async function joinSession(opts) {
     stopped = true;
     if (netUnsub) { netUnsub(); netUnsub = null; }
     if (presence) { presence.stop(); presence = null; }
+    try { if (onYUpdate) ydoc.off('update', onYUpdate); } catch {}
     try { room.leave(); } catch {}
     try { hooks.onTeardown?.(); } catch (e) {
       console.error('[y-session] onTeardown threw:', e);
@@ -95,7 +97,77 @@ export async function joinSession(opts) {
     if (prev === 'online' && next !== 'online') leave();
   });
 
-  // Subsequent tasks add sync, awareness, presence here.
+  // ── Sync ─────────────────────────────────────────────────────────────
+  // Two channels because Trystero only treats Uint8Array as binary when
+  // it's the top-level payload — nested under an object key it falls
+  // through to JSON.stringify, which mangles typed-array bytes into
+  // {"0":1,"1":2,…}. Splitting kind:'sv' and kind:'update' into
+  // makeAction('y-sv') / makeAction('y-update') keeps the bytes intact.
+  const [sendSv,     recvSv]     = room.makeAction('y-sv');
+  const [sendUpdate, recvUpdate] = room.makeAction('y-update');
+
+  // Track who we've already sent our state vector to so we don't
+  // re-volley after every reply, and clear on peer-leave so a
+  // reconnecting peer can negotiate fresh state.
+  /** @type {Set<string>} */
+  const svSentTo = new Set();
+
+  function sendStateVectorTo(peerId) {
+    if (stopped) return;
+    try {
+      sendSv(Y.encodeStateVector(ydoc), peerId);
+      svSentTo.add(peerId);
+    } catch (e) {
+      console.warn('[y-session] sendStateVector failed:', e);
+    }
+  }
+
+  recvSv((sv, peerId) => {
+    if (stopped || !(sv instanceof Uint8Array)) return;
+    // Reply with the diff they don't have.
+    try {
+      const diff = Y.encodeStateAsUpdate(ydoc, sv);
+      sendUpdate(diff, peerId);
+    } catch (e) {
+      console.warn('[y-session] reply-with-diff failed:', e);
+    }
+    // First time we've heard from this peer? Send our SV too so they
+    // can reply with what we don't have.
+    if (!svSentTo.has(peerId)) sendStateVectorTo(peerId);
+  });
+
+  recvUpdate((update) => {
+    if (stopped || !(update instanceof Uint8Array)) return;
+    try {
+      Y.applyUpdate(ydoc, update, 'remote');
+    } catch (e) {
+      console.warn('[y-session] applyUpdate failed:', e);
+    }
+  });
+
+  // Broadcast every local update. origin === 'remote' updates came in
+  // via recvUpdate above; don't echo them back.
+  onYUpdate = (update, origin) => {
+    if (stopped) return;
+    if (origin === 'remote') return;
+    try { sendUpdate(update); }
+    catch (e) { console.warn('[y-session] broadcast update failed:', e); }
+  };
+  ydoc.on('update', onYUpdate);
+
+  // On peer-join, kick the handshake.
+  room.onPeerJoin((peerId) => {
+    if (stopped) return;
+    sendStateVectorTo(peerId);
+  });
+
+  // On peer-leave, clear the SV-sent tracking so a reconnecting peer
+  // can re-establish state cleanly.
+  room.onPeerLeave((peerId) => {
+    svSentTo.delete(peerId);
+  });
+
+  // Subsequent tasks add awareness, presence here.
 
   return { leave };
 }

@@ -182,7 +182,8 @@ export function create() {
       openJumpMenu(entry.win, ev);
     });
 
-    // author/paint controllers attached in Tasks 3 & 6 — placeholders for now.
+    const { attachAuthor } = await import('./author.js');
+    entry.author = attachAuthor(entry.win, { scheduleSave: (w) => scheduleSave(w) });
   }
 
   function wireStatusbar(win) {

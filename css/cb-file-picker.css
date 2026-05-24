@@ -194,10 +194,12 @@
 /* ── Listing ─────────────────────────────────────────────────────── */
 /* The folder-view fills the pane between the topbar and the status
    footer. Inner sizing (grid layout, list-wrap flex) comes from
-   cb-folder-view.css. */
+   cb-folder-view.css. The border frames the listing to match the
+   bordered sidebar + topbar controls. */
 .cb-file-picker-pane > .cb-folder-view {
   flex: 1 1 auto;
   min-height: 0;
+  border: 1px solid rgb(var(--c-accent) / 0.35);
 }
 
 .cb-file-picker-status {

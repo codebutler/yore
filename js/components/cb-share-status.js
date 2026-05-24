@@ -30,15 +30,15 @@ class CbShareStatus extends HTMLElement {
 
   connectedCallback() { this._build(); }
 
-  /** @param {{ role?: 'host'|'peer', state?: string, memberCount?: number }} opts */
+  /** @param {{ role?: 'host'|'peer', state?: string, memberCount?: number, hostName?: string }} opts */
   set(opts = {}) {
     this._build();
-    const { role = 'host', state = 'connected', memberCount = 1 } = opts;
+    const { role = 'host', state = 'connected', memberCount = 1, hostName = '' } = opts;
     const here = `${memberCount} here`;
     let text;
     if (role === 'host') text = `Sharing · ${here}`;
     else if (state === 'connecting') text = 'Connecting…';
-    else if (state === 'connected') text = `Connected · ${here}`;
+    else if (state === 'connected') text = hostName ? `hosted by ${hostName} ✓ · ${here}` : `Connected · ${here}`;
     else text = 'Disconnected';
     this._label.textContent = text;
     this.dataset.state = role === 'host' ? 'hosting' : state;

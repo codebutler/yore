@@ -356,10 +356,10 @@ cb-window.maximized { box-shadow: none; }
   white-space: nowrap;
   min-width: 0;
 }
-.cb-title[data-document-title]:hover {
+.cb-title[data-document-title]:not(:has(.cb-title-label[contenteditable])):hover {
   background: rgb(var(--c-accent) / 0.15);
 }
-.cb-title[data-document-title]:active {
+.cb-title[data-document-title]:not(:has(.cb-title-label[contenteditable])):active {
   background: rgb(var(--c-accent) / 0.25);
 }
 .cb-title-icon {

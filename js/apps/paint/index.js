@@ -28,7 +28,8 @@ import { followById } from '../../follow-by-id.js';
 import {
   stat as vfsStat,
   mkdir as vfsMkdir,
-  read as vfsRead,
+  readById,
+  writeById,
   write as vfsWrite,
   isWritablePath,
 } from '../../vfs/index.js';
@@ -330,7 +331,7 @@ function updateTitle(entry) {
 async function loadInto(entry) {
   let body = '';
   try {
-    const rec = await vfsRead(entry.path);
+    const rec = await readById(entry.id);
     body = rec.body || '';
   } catch (e) {
     body = '';
@@ -519,7 +520,7 @@ function flushSave(entry) {
   // they Leave the board.
   if (entry.share) return;
   const body = entry.base.toDataURL('image/png');
-  vfsWrite(entry.path, { type: 'image', creator: 'paint', body }).catch((err) => {
+  writeById(entry.id, { type: 'image', creator: 'paint', body }).catch((err) => {
     console.error('[paint] save failed:', err);
   });
 }

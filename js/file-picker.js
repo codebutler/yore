@@ -36,6 +36,7 @@
 
 import { customDialog } from './dialog.js';
 import { createFolderView } from './folder-view.js';
+import { createGlyph } from './icon-glyph.js';
 import { pushHandler, isTextInput } from './keyboard.js';
 
 const VIEW_KEY = 'cb.file-picker.view';
@@ -316,9 +317,9 @@ export async function pickPath({
       btn.type = 'button';
       btn.className = 'cb-file-picker-place';
       if (sc.path === active) btn.classList.add('is-selected');
-      const glyph = document.createElement('span');
-      glyph.className = 'px-icon ' + sc.icon;
-      btn.appendChild(glyph);
+      // Same glyph rendering as the grid-view tiles so the places column
+      // reads as a single-column variant of the icon view.
+      btn.appendChild(createGlyph(sc.icon, { className: 'cb-file-picker-place-glyph' }));
       const label = document.createElement('span');
       label.className = 'cb-file-picker-place-label';
       label.textContent = sc.label;

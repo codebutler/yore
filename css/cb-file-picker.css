@@ -61,29 +61,38 @@
   overflow-y: auto;
 }
 
+/* Each place is a single-column variant of the grid-view tile: glyph
+   stacked over a centered label (classic Windows "Places bar" look). */
 .cb-file-picker-place {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 4px 6px;
+  gap: 4px;
+  padding: 8px 4px;
   font: inherit;
-  text-align: left;
+  text-align: center;
   background: transparent;
   border: 0;
-  color: inherit;
+  color: rgb(var(--c-fg) / 0.85);
   cursor: var(--cursor-pointer);
   user-select: none;
 }
-.cb-file-picker-place:hover { background: rgb(var(--c-accent) / 0.12); }
+.cb-file-picker-place:hover { background: rgb(var(--c-accent) / 0.10); }
 .cb-file-picker-place.is-selected {
-  background: rgb(var(--c-accent) / 0.22);
-  color: rgb(var(--c-accent) / 1);
+  background: rgb(var(--c-accent) / 0.18);
+  outline: 1px dashed rgb(var(--c-accent) / 0.55);
+  outline-offset: -1px;
 }
-.cb-file-picker-place .px-icon { font-size: 20px; }
+/* Match the grid tile glyph footprint. */
+.cb-file-picker-place-glyph {
+  --cb-glyph-size: 34px;
+  --cb-glyph-icon: 30px;
+}
 .cb-file-picker-place-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  width: 100%;
+  text-align: center;
+  word-break: break-word;
+  line-height: 1.1;
 }
 
 /* ── Pane (crumbs + listing) ─────────────────────────────────────── */

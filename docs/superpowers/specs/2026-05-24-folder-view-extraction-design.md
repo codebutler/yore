@@ -114,7 +114,9 @@ Filer's `tile-drag.js` is absorbed into `folder-view.js` (it's only called from 
 
 ## How the picker composes
 
-`pickPath` keeps its existing shape (sidebar + crumb-bar + view-toggle + OK/Cancel + status row) but replaces the bespoke `renderList` painting with a `createFolderView`:
+`pickPath` keeps its existing shape (sidebar + topbar + view-toggle + OK/Cancel + status row) but replaces the bespoke `renderList` painting with a `createFolderView`. The topbar gains Back / Forward / Up buttons to the left of the crumb bar — matching Filer's toolbar — but the history they navigate is the picker's own. The shared module knows nothing about history; the picker tracks the sequence of paths it has called `view.navigate(path)` with and renders the buttons enabled/disabled accordingly.
+
+Topbar layout (left → right): `[Back] [Forward] [Up] [crumbs ......] [List] [Icons]`. The buttons use the same `px-arrow-left` / `px-arrow-right` / `px-arrow-up` glyphs Filer's toolbar uses, in a `cb-toolbar`-style row so the chrome reads as one piece.
 
 ```js
 const view = createFolderView({
@@ -134,7 +136,9 @@ const view = createFolderView({
 pane.append(topbar, view.el);
 ```
 
-Clicking a sidebar shortcut or crumb segment calls `view.navigate(path)`. The view-mode toggle in the picker's topbar calls `view.setViewMode(...)`. The OK button resolves the dialog with the current selection.
+Clicking a sidebar shortcut, crumb segment, Back, Forward, or Up calls `view.navigate(path)` and updates the picker's internal history cursor. The view-mode toggle in the picker's topbar calls `view.setViewMode(...)`. The OK button resolves the dialog with the current selection.
+
+History semantics match Filer's: new `navigate(path)` calls truncate the forward stack; Up navigates to the parent (no-op at `/`); Back/Forward move the cursor without truncating; the buttons disable when at the ends of the stack.
 
 New `pickPath` option: `multi: true` returns `string[] | null` instead of `string | null`. Existing single-pick callers get the same `string | null` contract.
 
@@ -176,6 +180,7 @@ Steps 1+2 can ship in one commit; step 3 in a second; step 4 folded into step 1 
 
 - **Filer parity (manual via Playwright reload):** Open Filer, navigate around. Marquee selects multiple tiles. Shift-click extends. Cmd-click toggles. Drag a tile out to the desktop. Drop a file from desktop into a Filer folder. Drag an external OS file into Filer. Right-click a tile → context menu opens. Slow-click a name → inline rename. Switch icon ↔ list view; selection survives. Sort by Kind/Size/Modified in list view — order updates, sort indicator flips. Resize a column — width persists across re-renders.
 - **Picker parity:** Same matrix run from inside the picker dialog. `multi: true` returns the full selection; single-pick (default) returns the focused entry.
+- **Picker history:** Click into a folder; Back returns to the prior path. Forward re-enters. Up navigates to the parent. Navigating somewhere new after Back truncates the forward stack. Buttons disable at the ends.
 - **Type check:** `bunx tsc -p jsconfig.json` clean for the new module + touched files (existing project-wide errors unchanged).
 - **No regressions in non-Filer/picker code.** Properties window, Start menu, Quick Look, etc. don't touch `buildTile` directly — only `createGlyph` and `glyphForEntry`, which are untouched.
 

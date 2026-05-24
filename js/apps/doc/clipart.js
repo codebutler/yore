@@ -1,17 +1,17 @@
 // Clipart — picker dialog for inserting bundled SVG clipart into Write
-// docs. The bundle lives under /vendor/clipart/ and is indexed by
+// docs. The bundle lives under /img/clipart/ and is indexed by
 // manifest.json. Inserted clipart is base64-encoded into a data: URL on
 // an <img>, so the saved doc record is self-contained (survives bundle
 // changes, p2p shares cleanly).
 //
-// The starter bundle is hand-drawn — see vendor/clipart/CREDITS.md for
+// The starter bundle is hand-drawn — see img/clipart/CREDITS.md for
 // the openclipart.org curation flow. The picker doesn't care where the
 // SVGs come from; it just reads manifest.json.
 
 import { customDialog } from '../../dialog.js';
 
-const MANIFEST_URL = '/vendor/clipart/manifest.json';
-const BUNDLE_BASE  = '/vendor/clipart/';
+const MANIFEST_URL = '/img/clipart/manifest.json';
+const BUNDLE_BASE  = '/img/clipart/';
 
 let manifestPromise = null;
 function loadManifest() {

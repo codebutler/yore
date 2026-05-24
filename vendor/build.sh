@@ -25,8 +25,7 @@
 # over post-bundle sed against minified output.
 #
 # Doesn't touch sub-vendors that don't ship a build.json — vendor/doom
-# (emscripten WASM build) and vendor/clipart (SVG manifest) keep their
-# own build scripts.
+# (emscripten WASM build) keeps its own build script.
 
 set -euo pipefail
 VENDOR_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

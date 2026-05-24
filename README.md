@@ -70,7 +70,8 @@ js/
 templates/<name>.html   per-app window template, fetched at runtime
 css/cb-<name>.css       per-app styles, scoped via @scope
 img/icons/              pixelarticons (primary), hackernoon, noun-project
-vendor/                 checked-in third-party builds (doom, trystero, clipart)
+img/clipart/            hand-drawn SVG clipart bundle (Write picker)
+vendor/                 checked-in third-party builds (doom, trystero, tanstack-table, web-llm)
 content/, music/, movies/, notes/, pages/, soundfonts/
                         static content served as-is
 ```
@@ -122,7 +123,7 @@ visible-attribution requirement wherever these icons are surfaced.
   `img/icons/dotto/LICENSE`.
 - **DOOM shareware WAD** — `vendor/doom/`, see `vendor/doom/SOURCE.md`
 - **Trystero** (MIT) — `vendor/trystero/`, see `vendor/trystero/SOURCE.md`
-- **Clipart** — `vendor/clipart/`, see `vendor/clipart/SOURCE.md`
+- **Clipart** — `img/clipart/`, see `img/clipart/CREDITS.md`
 
 Vendored bundles are reproducible: each `vendor/<name>/` has a `build.sh`
 or `build.py` that regenerates its contents. Don't hand-edit the

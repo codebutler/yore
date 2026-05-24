@@ -628,7 +628,7 @@ async function loadInto(entry) {
 // `<script>`, inline event handlers, and `javascript:` URLs.
 //
 // <img> elements are only kept if their src is a bundled SVG data: URL
-// or a /vendor/clipart/ path — the editor never inserts arbitrary
+// or an /img/clipart/ path — the editor never inserts arbitrary
 // remote images, so anything else came from a hostile paste/peer.
 function setEditorContent(editor, html) {
   while (editor.firstChild) editor.removeChild(editor.firstChild);
@@ -675,7 +675,7 @@ function sanitizeBody(body) {
 
 function isAllowedClipartSrc(src) {
   if (!src) return false;
-  if (src.startsWith('/vendor/clipart/')) return true;
+  if (src.startsWith('/img/clipart/')) return true;
   return /^data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+$/.test(src);
 }
 

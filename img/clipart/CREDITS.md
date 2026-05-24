@@ -12,7 +12,7 @@ its content is public domain (CC0). To swap in a real asset:
 1. Pick an SVG from openclipart.org and download it.
 2. Drop it into this directory (e.g. `cat.svg`).
 3. Add a row to `ITEMS` in `build.py` with the file's id, title, and
-   search tags, then `python3 vendor/clipart/build.py` to refresh
+   search tags, then `python3 img/clipart/build.py` to refresh
    `manifest.json`.
 
 Or skip the build script entirely and hand-edit `manifest.json` —

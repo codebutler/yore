@@ -141,6 +141,7 @@ async function beginSession(entry, conn, hooks) {
 export async function startHost(entry, hooks) {
   await loadIdentity();
   const id = currentIdentity();
+  if (!id?.signingPubkey) throw new Error('[paint/share] identity unavailable — cannot start sharing');
   const secret = randomSecret();
   const roomId = await roomIdForSecret(secret);
   await beginSession(entry, { roomId, password: secret, role: 'host' }, hooks);

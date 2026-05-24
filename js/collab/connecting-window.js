@@ -4,7 +4,7 @@
 // once the host is reached. Used by Text + Paint (and any future
 // shareable app) so the join experience is consistent.
 //
-//   const conn = await openConnectingWindow({ app: 'text', slug, onCancel });
+//   const conn = await openConnectingWindow({ app: 'text', onCancel });
 //   // …start the peer session…
 //   conn.close();                 // connected — caller reveals the window
 //   conn.fail('No host found.');  // handshake gave up — show error + Close

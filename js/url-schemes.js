@@ -168,6 +168,8 @@ export function consumeLinkOnBoot() {
   const inner = fromExternalLink(location.href);
   if (!inner) return;
   try { history.replaceState(null, '', location.pathname + location.search); } catch {}
-  dispatchUrl(inner);
+  // A stale/broken invite link is a graceful no-op, not a crash — don't
+  // let a dispatch rejection reach the global unhandledrejection handler.
+  dispatchUrl(inner).catch((e) => console.warn('[url-schemes] invite link dispatch failed:', e));
 }
 

@@ -56,6 +56,7 @@ export async function startSharing(entry, hooks = {}) {
   if (session) await leaveSession();
   await loadIdentity();
   const id = currentIdentity();
+  if (!id?.signingPubkey) throw new Error('[text/share] identity unavailable — cannot start sharing');
   const secret = randomSecret();
   const roomId = await roomIdForSecret(secret);
   const ydoc = new Y.Doc();

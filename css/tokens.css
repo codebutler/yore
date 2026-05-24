@@ -32,7 +32,6 @@
   --z-taskbar:      1000;
   --z-vignette:     1800;
   --z-saver:        2000;
-  --z-lock:         2100;
 }
 @media (prefers-color-scheme: dark) {
   :root {

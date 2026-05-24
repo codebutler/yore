@@ -85,13 +85,14 @@ function activeShortcut(currentPath) {
   return best;
 }
 
-/** @param {{ title?: string, mode?: string, startPath?: string, okLabel?: string, accept?: string[] }} [opts] */
+/** @param {{ title?: string, mode?: string, startPath?: string, okLabel?: string, accept?: string[], multi?: boolean }} [opts] */
 export async function pickPath({
   title,
   mode = 'any',
   startPath = '/',
   okLabel = 'Choose',
   accept,
+  multi = false,
 } = {}) {
   let currentPath = startPath || '/';
   let viewMode = loadView();
@@ -215,11 +216,15 @@ export async function pickPath({
   }
 
   function updateStatus() {
-    if (selectedPaths.size > 0 && lastSelectedEntry) {
-      status.textContent = lastSelectedEntry.path;
-    } else {
+    if (selectedPaths.size === 0) {
       status.textContent = hintForMode(mode);
+      return;
     }
+    if (selectedPaths.size === 1 && lastSelectedEntry) {
+      status.textContent = lastSelectedEntry.path;
+      return;
+    }
+    status.textContent = selectedPaths.size + ' items selected';
   }
 
   function isEntrySelectable(entry) {
@@ -232,7 +237,7 @@ export async function pickPath({
   const view = createFolderView({
     path: currentPath,
     viewMode,
-    multi: false,
+    multi: !!multi,
     selectableTypes: accept,
     onOpen: (entry) => {
       if (entry.type === 'folder') {
@@ -240,11 +245,19 @@ export async function pickPath({
         return;
       }
       if (!isEntrySelectable(entry)) return;
+      // In multi mode, dblclick adds to the selection rather than auto-
+      // confirming (the user finishes via OK once they've picked all
+      // they want). In single mode, dblclick still confirms.
+      if (multi) {
+        const next = new Set(selectedPaths);
+        next.add(entry.path);
+        view.setSelection(next);
+        return;
+      }
       selectedPaths = new Set([entry.path]);
       lastSelectedEntry = entry;
       updateStatus();
       updatePrimary();
-      // Dblclick on a file = confirm the dialog.
       const primary = document.querySelector('.cb-dialog .cb-dialog-btn.primary');
       if (primary && !primary.hasAttribute('disabled')) {
         /** @type {HTMLButtonElement} */ (primary).click();
@@ -394,6 +407,7 @@ export async function pickPath({
   // Enter guard: customDialog's Enter handler resolves true even when
   // our primary button is disabled. Treat no-selection as cancel.
   if (!ok || selectedPaths.size === 0) return null;
+  if (multi) return [...selectedPaths];
   const last = lastSelectedEntry?.path;
   return last || null;
 }

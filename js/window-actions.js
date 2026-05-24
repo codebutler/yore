@@ -33,7 +33,7 @@ import { emit as busEmit } from './bus.js';
 
 const FADE_MS = 150;
 const SHRINK_MS = 300;
-const SHOW_HIDE_MS = 500;  // matches .fade-in transition in base.css
+export const SHOW_HIDE_MS = 500;  // matches .fade-in transition in base.css
 
 // Bus topics. Subscribers receive the cb-window element as the payload.
 export const TOPIC_BEFORE_MINIMIZE = 'cb.window.before-minimize';
@@ -274,11 +274,15 @@ function notifyWindowClosed(win) {
 // a cancelled close), fires the topic, then delegates visuals. The
 // dialog is async, so a dirty cluster defers the rest of the close
 // until the user responds.
+//
+// Returns Promise<boolean>: true if the close proceeded, false if the
+// user cancelled a prompt (or the window was mid-animation). The X
+// button ignores the result; quitApp() awaits it to abort on cancel.
 export function closeWindow(winOrChild) {
   const win = winOrChild.tagName === 'CB-WINDOW'
     ? winOrChild
     : winOrChild.closest('cb-window');
-  if (!win || win.dataset.animating) return;
+  if (!win || win.dataset.animating) return Promise.resolve(false);
   // Closing a non-lead group member dismisses just THAT panel (e.g.
   // hiding Amp's Timeline without tearing down the whole cluster).
   // The data-user-closed flag survives subsequent cluster minimize /
@@ -298,14 +302,13 @@ export function closeWindow(winOrChild) {
   // draft?"). Skip the generic dirty-cluster discard-changes prompt so
   // the user doesn't get asked twice for the same gesture.
   if (typeof win._closePrompt === 'function') {
-    Promise.resolve(win._closePrompt(win)).then((ok) => { if (ok) finish(); });
-    return;
+    return Promise.resolve(win._closePrompt(win)).then((ok) => { if (ok) finish(); return !!ok; });
   }
   if (clusterHasDirty(win)) {
-    confirmDiscardChanges(win).then((ok) => { if (ok) finish(); });
-    return;
+    return confirmDiscardChanges(win).then((ok) => { if (ok) finish(); return !!ok; });
   }
   finish();
+  return Promise.resolve(true);
 }
 
 // Hide a single window without touching the rest of its cluster. Sets

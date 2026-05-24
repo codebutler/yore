@@ -34,13 +34,17 @@
 //                          running; the app shows/focuses its own window.
 //                          See js/url-schemes.js for dispatcher + parsing.
 //     onQuit()           — lifecycle hook the registry calls during
-//                          quitApp(id) / killApp(id) / maybeQuit(id) so
-//                          the app can tear down its own state (close
-//                          peer connections, stop audio, release caches,
-//                          null out cached refs). Don't call it directly
-//                          from app code — that bypasses the registry's
-//                          DOM/tray sweep and leaks the window. Always
-//                          go through quitApp(id) / killApp(id).
+//                          quitApp(id) / killApp(id) / maybeQuit(id) to
+//                          flush side effects the registry can't see:
+//                          close peer connections, stop audio, release
+//                          caches, null out cached refs. The registry
+//                          owns window / tray / timer / listener teardown
+//                          via sweepRecord — apps do NOT need to close
+//                          their own windows here. Don't call onQuit
+//                          directly from app code (it bypasses the sweep
+//                          and the close-flow prompts); go through
+//                          quitApp(id) (graceful, prompt-aware) or
+//                          killApp(id) (forceful).
 //
 // Manifest fields (see any apps/<id>/manifest.js for a concrete example):
 //   label       — Start menu / window title display name.
@@ -214,7 +218,7 @@ const VISUAL_KINDS = new Set(['wallpaper', 'saver', 'game']);
 // on kill, even if the module's onQuit() is missing, broken, or no-ops.
 
 import { emit as busEmit, on as busOn } from './bus.js';
-import { TOPIC_WINDOW_CLOSED } from './window-actions.js';
+import { TOPIC_WINDOW_CLOSED, closeWindow, SHOW_HIDE_MS } from './window-actions.js';
 
 export const TOPIC_PROCESSES_CHANGED = 'cb.processes.changed';
 export const TOPIC_SERVICES_CHANGED  = 'cb.services.changed';
@@ -234,6 +238,7 @@ class ProcessRecord {
     this.observers = new Set();
     this.unsubs    = new Set();
     this.teardowns = new Set();
+    this._quitting = false;  // guards quitApp re-entrancy (see quitApp)
   }
   hasLiveWindow() {
     // A window is "live" if it's both still mounted in the DOM and not
@@ -433,23 +438,54 @@ async function loadApp(id) {
 
 // ── Quit / Kill ──────────────────────────────────────────────────────
 
-// Cooperative shutdown. Calls mod.onQuit() (best-effort), then in the
-// next microtask checks the record: if the module released everything
-// it held, drop the record. Otherwise leave it — the Monitor keeps
-// showing the row, the user can retry Quit or escalate to Kill.
-export function quitApp(id) {
+// Run the app's onQuit() flush (best-effort), tear down every tracked
+// resource, stop a visual if applicable, and drop the record. Shared by
+// killApp (forceful) and quitApp (after the close flow's prompts have
+// all been confirmed).
+function teardownApp(id) {
   const rec = processes.get(id);
   if (!rec) return;
   try { rec.instance?.onQuit?.(); }
   catch (e) { console.error('[registry] onQuit threw:', id, e); }
-  Promise.resolve().then(() => {
-    const cur = processes.get(id);
-    if (cur && !cur.isAlive()) {
-      cur.instance = null;  // release for GC (module stays loaded)
-      processes.delete(id);
-    }
-    notifyProcessesChanged();
-  });
+  sweepRecord(rec, id);
+  if (VISUAL_KINDS.has(rec.entry?.kind)) {
+    try { rec.instance?.stop?.(); }
+    catch (e) { console.error('[registry] stop threw:', id, e); }
+  }
+  rec.instance = null;
+  processes.delete(id);
+  notifyProcessesChanged();
+}
+
+// Graceful, cancellable quit. Drives each of the app's window clusters
+// through the real close flow (closeWindow) so per-window prompts —
+// document "Delete this draft?", the dirty-cluster discard-changes
+// dialog — fire and the user can cancel. The first cancelled close
+// aborts the whole quit (nothing is torn down). Once every window has
+// closed, teardownApp flushes onQuit() and sweeps the leftover footprint
+// (tray icon, timers, listeners) and drops the record.
+//
+// _quitting guards re-entrancy: amp wires onClose: () => quitApp('amp'),
+// so closeWindow → _closeAction → quitApp would loop forever otherwise.
+// The inner call no-ops; the outer quit's teardownApp removes the window.
+export async function quitApp(id) {
+  const rec = processes.get(id);
+  if (!rec || rec._quitting) return;
+  rec._quitting = true;
+  // Lead/ungrouped windows only — closeWindow handles cluster members.
+  const leads = appWindows(id).filter(
+    (w) => !w.hasAttribute('group') || w.hasAttribute('group-lead'),
+  );
+  for (const w of leads) {
+    let closed = false;
+    try { closed = await closeWindow(w); }
+    catch (e) { console.error('[registry] quit close threw:', id, e); }
+    if (!closed) { rec._quitting = false; return; }  // user cancelled → abort
+  }
+  // All windows closed. Defer the teardown by the close-flow fade so the
+  // window finishes animating out before sweepRecord yanks it from the DOM.
+  // (_quitting stays true through the defer; teardownApp drops the record.)
+  setTimeout(() => teardownApp(id), SHOW_HIDE_MS);
 }
 
 // Auto-quit hook: after a window cluster closes, check whether the
@@ -498,24 +534,11 @@ function sweepRecord(rec, id) {
   for (const fn of rec.teardowns)    { try { fn(); } catch (e) { console.error('[registry] teardown threw:', id, e); } }
 }
 
-// Forceful shutdown. Best-effort mod.onQuit() to give the module a
-// chance to flush state, then walk the record and tear down every
-// tracked resource ourselves. Drop the record regardless of what the
-// module did.
+// Forceful shutdown — no prompts, no cancel. Best-effort onQuit() then
+// tear everything down regardless of what the module did. The escape
+// hatch for a wedged app (Monitor's Kill button).
 export function killApp(id) {
-  const rec = processes.get(id);
-  if (!rec) return;
-  try { rec.instance?.onQuit?.(); }
-  catch (e) { console.error('[registry] onQuit (during kill) threw:', id, e); }
-  sweepRecord(rec, id);
-
-  if (VISUAL_KINDS.has(rec.entry?.kind)) {
-    try { rec.instance?.stop?.(); }
-    catch (e) { console.error('[registry] stop threw:', id, e); }
-  }
-  rec.instance = null;
-  processes.delete(id);
-  notifyProcessesChanged();
+  teardownApp(id);
 }
 
 // Cooperative stop for a visual. Visuals have no onQuit() hook and

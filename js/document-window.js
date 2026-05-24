@@ -20,6 +20,7 @@
 // label fresh, and pathFor keeps menu actions correct.
 
 import {
+  stat as vfsStat,
   mkdir as vfsMkdir,
   write as vfsWrite,
   move as vfsMove,
@@ -36,6 +37,7 @@ import { confirmDialog, promptDialog, alertDialog } from './dialog.js';
 import { pickPath } from './file-picker.js';
 import { hideWindowGroup, setWindowDirty } from './window-actions.js';
 import { followById } from './follow-by-id.js';
+import { getInstanceWindow } from './app-mount.js';
 
 function basename(p) {
   if (!p) return '';
@@ -218,7 +220,15 @@ async function doDuplicate(win, documentCfg) {
   const name = await nextDraftName(documentCfg.appLabel);
   const target = `${dir}/${name}`;
   await vfsCopy(path, target);
-  documentCfg.open(target);
+  await documentCfg.open(target);
+  // The new draft was born with content, so closing it should prompt
+  // + trash like any other edited draft, not silently hard-delete.
+  try {
+    const s = await vfsStat(target);
+    const appId = win.getAttribute('app');
+    const newWin = getInstanceWindow(appId, s.id);
+    if (newWin) markDocumentEdited(newWin);
+  } catch (e) { console.warn('[document] mark duplicate edited failed:', e); }
 }
 
 // True when `path` lives inside the drafts dir for `documentCfg.appLabel`.

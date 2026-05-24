@@ -40,6 +40,7 @@ function teardownRecord(rec, result, resolve) {
   setTimeout(() => {
     try { if (dlg.open) dlg.close(); } catch {}
     dlg.remove();
+    rec.host?.remove();
   }, 140);
   resolve(result);
 }
@@ -125,7 +126,7 @@ function openDialog({ title, message, body: bodyNode, okLabel, cancelLabel, mode
     dlg.appendChild(btns);
 
     /** @type {any} */
-    const rec = { dialog: dlg, parent: null, observer: null, offKeys: null,
+    const rec = { dialog: dlg, host: null, parent: null, observer: null, offKeys: null,
                   reject: () => teardownRecord(rec, cancelValue, resolve) };
 
     closeBtn.addEventListener('click', () => teardownRecord(rec, cancelValue, resolve));
@@ -134,7 +135,7 @@ function openDialog({ title, message, body: bodyNode, okLabel, cancelLabel, mode
       // ── Sheet mode ──────────────────────────────────────────────────
       rec.parent = parentWin;
       parentWin._cbSheet = rec;
-      mountSheetHost(parentWin, dlg);
+      rec.host = mountSheetHost(parentWin, dlg);
       // Block the parent window's content (window-modal). Other windows
       // are untouched, so they stay interactive.
       const cbBody = parentWin.querySelector('cb-body');
@@ -158,7 +159,7 @@ function openDialog({ title, message, body: bodyNode, okLabel, cancelLabel, mode
       const obs = new MutationObserver(() => {
         if (!document.body.contains(parentWin)) teardownRecord(rec, cancelValue, resolve);
       });
-      obs.observe(document.body, { childList: true, subtree: true });
+      obs.observe(parentWin.parentNode || document.body, { childList: true });
       rec.observer = obs;
     } else {
       // ── Full-screen modal ───────────────────────────────────────────

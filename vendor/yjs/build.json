@@ -1,4 +1,5 @@
 {
   "packages": ["yjs", "y-protocols"],
-  "expects": ["Y", "syncProtocol", "awarenessProtocol", "encoding", "decoding"]
+  "expects": ["Y", "syncProtocol", "awarenessProtocol", "encoding", "decoding"],
+  "tsNoCheck": true
 }

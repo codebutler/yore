@@ -9,25 +9,26 @@
 //   conn.close();                 // connected — caller reveals the window
 //   conn.fail('No host found.');  // handshake gave up — show error + Close
 //
-// Compact utility cb-window (no taskbar button, no minimize/maximize/
-// resize) — same chrome convention as the old per-app share dialogs.
+// The titlebar carries the "Connecting…" label, so the body is just the
+// animated progress bar + Cancel (no duplicate text). On failure the body
+// shows the error and the titlebar switches to "Couldn't connect".
 // Styling lives in css/cb-connecting.css.
 
 import { mountWindow } from '../app-mount.js';
 import { closeWindow } from '../window-actions.js';
 
 /**
- * @param {{ app: string, slug?: string, onCancel?: () => void }} opts
+ * @param {{ app: string, onCancel?: () => void }} opts
  * @returns {Promise<{ close: () => void, fail: (message?: string) => void }>}
  */
-export async function openConnectingWindow({ app, slug, onCancel } = {}) {
+export async function openConnectingWindow({ app, onCancel } = {}) {
   const root = document.createElement('div');
   root.className = 'cb-connecting';
 
   const bar = document.createElement('progress'); // no value → indeterminate
   const msg = document.createElement('div');
   msg.className = 'cb-connecting-msg';
-  msg.textContent = slug ? `Connecting to “${slug}”…` : 'Connecting…';
+  msg.hidden = true; // only shown on failure
   const actions = document.createElement('div');
   actions.className = 'cb-connecting-actions';
   const btn = document.createElement('button');
@@ -37,16 +38,22 @@ export async function openConnectingWindow({ app, slug, onCancel } = {}) {
 
   const win = await mountWindow({
     app,
-    title: 'Connecting',
+    title: 'Connecting…',
     utility: true,
     noMinimize: true,
     noMaximize: true,
     noTaskButton: true,
     noResize: true,
-    width: 300,
-    height: 150,
+    width: 280,
+    height: 120,
     body: root,
   });
+
+  const setTitle = (t) => {
+    win.setAttribute('label', t);
+    const el = win.querySelector('.cb-title-label');
+    if (el?.firstChild) el.firstChild.nodeValue = t;
+  };
 
   let closed = false;
   const close = () => {
@@ -73,8 +80,10 @@ export async function openConnectingWindow({ app, slug, onCancel } = {}) {
       if (closed) return;
       root.classList.add('is-failed');
       bar.hidden = true;
+      msg.hidden = false;
       msg.textContent = message || 'Couldn’t connect.';
       btn.textContent = 'Close';
+      setTitle('Couldn’t connect');
     },
   };
 }

@@ -213,12 +213,15 @@ async function refresh(win, path, idOverride, onIdChange) {
   }
   const body = win.querySelector('cb-body');
   if (!body) return;
-  // Destroy the prior folder-view (unwires its marquee listener) before
-  // swapping in the new render.
+  // Destroy the prior folder-view (unwires its marquee listener) and path
+  // bar (pops a pending path-edit keyboard handler) before swapping in the
+  // new render.
   /** @type {any} */ (win)._filerView?.destroy?.();
+  /** @type {any} */ (win)._filerPathBar?.destroy?.();
   while (body.firstChild) body.removeChild(body.firstChild);
   const rendered = await renderFiler(path, buildNav(win), { selectedPaths });
   /** @type {any} */ (win)._filerView = /** @type {any} */ (rendered)._folderView || null;
+  /** @type {any} */ (win)._filerPathBar = /** @type {any} */ (rendered)._pathBar || null;
   body.appendChild(rendered);
   const newLabel = pathLabel(path);
   const title = win.querySelector('.cb-title-label');

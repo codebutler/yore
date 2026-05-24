@@ -107,127 +107,13 @@
   gap: 6px;
 }
 
+/* Topbar = shared path bar (.cb-path-bar, see css/cb-path-bar.css) +
+   the view toggle at the right edge. */
 .cb-file-picker-topbar {
   display: flex;
   align-items: stretch;
   gap: 6px;
 }
-
-.cb-file-picker-crumbs {
-  position: relative;
-  flex: 1 1 auto;
-  min-width: 0;
-  /* Fixed floor (above the crumb row's natural height) so the frame is
-     the same height whether it holds crumb buttons or the shorter bare
-     text input — no layout shift on toggle. */
-  min-height: 32px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px;
-  /* Right padding reserves room for the absolutely-positioned edit
-     toggle so crumbs / the text input never run under it. */
-  padding: 4px 24px 4px 6px;
-  border: 1px solid rgb(var(--c-accent) / 0.35);
-  background: rgb(var(--c-accent) / 0.06);
-}
-
-/* Text-entry toggle — tucked at the right of the crumb frame. Hidden
-   until you hover the frame, or while text-entry mode is active. */
-.cb-file-picker-crumb-edit {
-  position: absolute;
-  top: 50%;
-  right: 3px;
-  transform: translateY(-50%);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  background: transparent;
-  border: 0;
-  color: rgb(var(--c-accent) / 0.6);
-  cursor: var(--cursor-pointer);
-  opacity: 0;
-}
-.cb-file-picker-crumbs:hover .cb-file-picker-crumb-edit,
-.cb-file-picker-crumb-edit.is-active {
-  opacity: 1;
-}
-.cb-file-picker-crumb-edit:hover { background: rgb(var(--c-accent) / 0.15); }
-.cb-file-picker-crumb-edit.is-active { color: rgb(var(--c-accent) / 1); }
-.cb-file-picker-crumb-edit .px-icon { font-size: 15px; }
-
-/* Path text input — chromeless; the crumb frame is the visible box, so
-   the input carries no border/padding/background of its own. The
-   descendant selector beats the global input[type=text] rule in base.css
-   (border + padding) that would otherwise grow the frame and shift the
-   layout when toggling modes. */
-.cb-file-picker-crumbs .cb-file-picker-path-input {
-  flex: 1 1 auto;
-  min-width: 0;
-  font: inherit;
-  letter-spacing: inherit;
-  background: transparent;
-  border: 0;
-  margin: 0;
-  padding: 0;
-  outline: none;
-  color: rgb(var(--c-fg) / 0.95);
-}
-/* While typing a path the frame reads as a text field. */
-.cb-file-picker-crumbs:has(.cb-file-picker-path-input) {
-  background: var(--bg-input);
-}
-
-.cb-file-picker-crumb {
-  font: inherit;
-  background: transparent;
-  border: 0;
-  padding: 1px 4px;
-  color: rgb(var(--c-accent) / 0.95);
-  cursor: var(--cursor-pointer);
-}
-.cb-file-picker-crumb:hover { text-decoration: underline; }
-.cb-file-picker-crumb[disabled] {
-  cursor: var(--cursor-default);
-  color: rgb(var(--c-fg) / 0.95);
-  text-decoration: none;
-}
-.cb-file-picker-crumb-sep {
-  color: rgb(var(--c-fg) / 0.45);
-  padding: 0 1px;
-}
-
-/* Back / Forward / Up — left of the crumbs in the picker topbar.
-   Same visual treatment as the view-mode toggle. */
-.cb-file-picker-nav {
-  display: flex;
-  border: 1px solid rgb(var(--c-accent) / 0.35);
-  background: rgb(var(--c-accent) / 0.06);
-}
-.cb-file-picker-nav-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  padding: 0;
-  font: inherit;
-  background: transparent;
-  border: 0;
-  color: inherit;
-  cursor: var(--cursor-pointer);
-}
-.cb-file-picker-nav-btn + .cb-file-picker-nav-btn {
-  border-left: 1px solid rgb(var(--c-accent) / 0.35);
-}
-.cb-file-picker-nav-btn:hover:not([disabled]) { background: rgb(var(--c-accent) / 0.12); }
-.cb-file-picker-nav-btn[disabled] {
-  opacity: 0.4;
-  cursor: var(--cursor-default);
-}
-.cb-file-picker-nav-btn .px-icon { font-size: 16px; }
 
 /* List/icon view toggle. Two-button segmented control sitting at the
    right edge of the topbar. */

@@ -8,7 +8,7 @@ export const manifest = {
   keywords: ['editor', 'text', 'txt', 'notepad', 'plain text', 'code', 'edit'],
   opens:   ['txt'],
   creates: [{
-    label: 'Text File',
+    label: 'Text',
     type:  'txt',
     defaultName:   'Untitled.txt',
     defaultRecord: { type: 'txt', creator: 'text', body: '' },

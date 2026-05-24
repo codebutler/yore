@@ -18,7 +18,8 @@
 //   Network) rendered as a single-column stack of square tiles. Click
 //   jumps `currentPath` to that location. A shortcut highlights only
 //   when `currentPath` is exactly that folder (not a descendant).
-// - Top of right pane: Back/Forward/Up + breadcrumb row + list/icons
+// - Top of right pane: the shared hybrid path bar (Back/Forward/Up +
+//   breadcrumb/type-a-path frame — see js/path-bar.js) plus a list/icons
 //   view-mode toggle. The view choice persists in localStorage under
 //   VIEW_KEY so the user's last pick survives across picker invocations.
 // - Listing pane is a shared folder-view component (see js/folder-view.js)
@@ -37,8 +38,8 @@
 import { customDialog } from './dialog.js';
 import { createFolderView } from './folder-view.js';
 import { createGlyph } from './icon-glyph.js';
+import { createPathBar } from './path-bar.js';
 import { pushHandler, isTextInput } from './keyboard.js';
-import { stat as vfsStat } from './vfs/index.js';
 
 const VIEW_KEY = 'cb.file-picker.view';
 
@@ -49,12 +50,6 @@ const SHORTCUTS = [
   { path: '/Home/Documents',  icon: 'px-file-text', label: 'Documents' },
   { path: '/Network',         icon: 'px-cloud',     label: 'Network' },
 ];
-
-function splitPath(path) {
-  // '/' → []; '/Home' → ['Home']; '/Home/Documents' → ['Home','Documents'].
-  if (!path || path === '/') return [];
-  return path.replace(/^\/+/, '').split('/').filter(Boolean);
-}
 
 function defaultTitleFor(mode) {
   if (mode === 'directory') return 'Choose Folder';
@@ -100,17 +95,6 @@ export async function pickPath({
   let selectedPaths = /** @type {Set<string>} */ (new Set());
   let lastSelectedEntry = /** @type {any} */ (null);
 
-  // Path-bar text-entry mode: the breadcrumb frame swaps to a text input.
-  // Enter/Escape are claimed via a keyboard-broker handler pushed ON TOP
-  // of the dialog's (so they navigate / exit the field instead of
-  // confirming / cancelling the whole dialog — the dialog handler doesn't
-  // bail on text inputs).
-  let pathEditMode = false;
-  /** @type {(() => void) | null} */
-  let offPathEdit = null;
-  /** @type {HTMLInputElement | null} */
-  let pathInput = null;
-
   /** @type {string[]} */
   const history = [currentPath];
   let cursor = 0;
@@ -151,8 +135,7 @@ export async function pickPath({
     selectedPaths = new Set();
     lastSelectedEntry = null;
     renderSidebar();
-    renderCrumbs();
-    renderNavButtons();
+    pathBar.setPath(currentPath);
     updatePrimary();
     view.navigate(currentPath);
   }
@@ -176,13 +159,15 @@ export async function pickPath({
   topbar.className = 'cb-file-picker-topbar';
   pane.appendChild(topbar);
 
-  const navBtns = document.createElement('div');
-  navBtns.className = 'cb-file-picker-nav';
-  topbar.appendChild(navBtns);
-
-  const crumbs = document.createElement('div');
-  crumbs.className = 'cb-file-picker-crumbs';
-  topbar.appendChild(crumbs);
+  // Nav buttons + breadcrumb/type-a-path hybrid (shared with Filer). The
+  // picker owns history, so we hand the bar our go*/canGo* + navigateTo.
+  const pathBar = createPathBar({
+    path: currentPath,
+    onNavigate: navigateTo,
+    goBack, goForward, goUp,
+    canGoBack, canGoForward, canGoUp,
+  });
+  topbar.appendChild(pathBar.el);
 
   const views = document.createElement('div');
   views.className = 'cb-file-picker-views';
@@ -190,27 +175,6 @@ export async function pickPath({
 
   function clear(el) {
     while (el.firstChild) el.removeChild(el.firstChild);
-  }
-
-  function makeNavBtn(iconClass, label, onClick, disabled) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'cb-file-picker-nav-btn';
-    b.dataset.tooltip = label;
-    b.setAttribute('aria-label', label);
-    if (disabled) b.setAttribute('disabled', '');
-    const i = document.createElement('span');
-    i.className = 'px-icon ' + iconClass;
-    b.appendChild(i);
-    if (!disabled) b.addEventListener('click', onClick);
-    return b;
-  }
-
-  function renderNavButtons() {
-    clear(navBtns);
-    navBtns.appendChild(makeNavBtn('px-arrow-left',  'Back',    goBack,    !canGoBack()));
-    navBtns.appendChild(makeNavBtn('px-arrow-right', 'Forward', goForward, !canGoForward()));
-    navBtns.appendChild(makeNavBtn('px-arrow-up',    'Up',      goUp,      !canGoUp()));
   }
 
   function updatePrimary() {
@@ -283,8 +247,7 @@ export async function pickPath({
     selectedPaths = new Set();
     lastSelectedEntry = null;
     renderSidebar();
-    renderCrumbs();
-    renderNavButtons();
+    pathBar.setPath(currentPath);
     updatePrimary();
     view.navigate(currentPath);
   }
@@ -334,133 +297,9 @@ export async function pickPath({
     }
   }
 
-  function enterPathEdit() {
-    if (pathEditMode) return;
-    pathEditMode = true;
-    renderCrumbs();
-    // Pushed after the dialog's handler → on top → first crack at keys.
-    offPathEdit = pushHandler('file-picker-path-edit', (e) => {
-      if (e.key === 'Enter')  { commitPathInput(); return true; }
-      if (e.key === 'Escape') { exitPathEdit();    return true; }
-      return false;
-    });
-  }
-
-  function exitPathEdit() {
-    if (!pathEditMode) return;
-    if (offPathEdit) { offPathEdit(); offPathEdit = null; }
-    pathEditMode = false;
-    pathInput = null;
-    renderCrumbs();
-  }
-
-  async function commitPathInput() {
-    if (!pathInput) return;
-    const raw = pathInput.value.trim();
-    const target = raw === '/' ? '/' : (raw.replace(/\/+$/, '') || '/');
-    if (target !== '/') {
-      const s = await vfsStat(target).catch(() => null);
-      if (!s || s.type !== 'folder') { pathInput.select(); return; } // invalid — keep editing
-    }
-    if (offPathEdit) { offPathEdit(); offPathEdit = null; }
-    pathEditMode = false;
-    pathInput = null;
-    if (target === currentPath) renderCrumbs();
-    else navigateTo(target);
-  }
-
-  function makeEditToggle() {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'cb-file-picker-crumb-edit';
-    if (pathEditMode) b.classList.add('is-active');
-    const label = pathEditMode ? 'Browse path' : 'Type a path';
-    b.dataset.tooltip = label;
-    b.setAttribute('aria-label', label);
-    const i = document.createElement('span');
-    i.className = 'px-icon px-text-box';
-    b.appendChild(i);
-    // Keep the input focused when clicking the toggle (so its blur — which
-    // would exit edit mode — doesn't race our click).
-    b.addEventListener('mousedown', (e) => e.preventDefault());
-    b.addEventListener('click', () => pathEditMode ? exitPathEdit() : enterPathEdit());
-    return b;
-  }
-
-  function renderCrumbs() {
-    clear(crumbs);
-
-    if (pathEditMode) {
-      const input = document.createElement('input');
-      input.type = 'text';
-      input.className = 'cb-file-picker-path-input';
-      input.value = currentPath;
-      input.spellcheck = false;
-      input.autocapitalize = 'off';
-      input.autocomplete = 'off';
-      input.addEventListener('blur', () => exitPathEdit());
-      pathInput = input;
-      crumbs.appendChild(input);
-      crumbs.appendChild(makeEditToggle());
-      requestAnimationFrame(() => {
-        input.focus();
-        const end = input.value.length;
-        input.setSelectionRange(end, end); // cursor at end, no select-all
-      });
-      return;
-    }
-
-    const segments = splitPath(currentPath);
-
-    // Root segment ("/") is always present.
-    const root = document.createElement('button');
-    root.type = 'button';
-    root.className = 'cb-file-picker-crumb';
-    root.textContent = '/';
-    root.dataset.path = '/';
-    if (segments.length === 0) {
-      root.disabled = true;
-      root.dataset.current = 'true';
-    } else {
-      root.addEventListener('click', () => navigateTo('/'));
-    }
-    crumbs.appendChild(root);
-
-    let acc = '';
-    segments.forEach((seg, i) => {
-      // No separator before the first segment — the root "/" button
-      // already supplies that slash.
-      if (i > 0) {
-        const sep = document.createElement('span');
-        sep.className = 'cb-file-picker-crumb-sep';
-        sep.textContent = '/';
-        crumbs.appendChild(sep);
-      }
-
-      acc = acc === '' ? '/' + seg : acc + '/' + seg;
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'cb-file-picker-crumb';
-      btn.textContent = seg;
-      btn.dataset.path = acc;
-      if (i === segments.length - 1) {
-        btn.disabled = true;
-        btn.dataset.current = 'true';
-      } else {
-        const target = acc;
-        btn.addEventListener('click', () => navigateTo(target));
-      }
-      crumbs.appendChild(btn);
-    });
-
-    crumbs.appendChild(makeEditToggle());
-  }
-
-  // Initial paint.
-  renderNavButtons();
+  // Initial paint. (Nav buttons + crumbs paint themselves in createPathBar.)
   renderSidebar();
   renderViewToggle();
-  renderCrumbs();
 
   // The primary button doesn't exist until customDialog's setup rAF
   // fires (see js/dialog.js where it appends the box + rAFs the
@@ -485,7 +324,7 @@ export async function pickPath({
     cancelLabel: 'Cancel',
   });
   offKeyNav();
-  offPathEdit?.(); // if the dialog closed mid-edit, pop the path-edit handler
+  pathBar.destroy(); // pop the path-edit handler if the dialog closed mid-edit
   view.destroy();
 
   // Enter guard: customDialog's Enter handler resolves true even when

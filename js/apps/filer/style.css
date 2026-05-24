@@ -11,12 +11,9 @@
   flex: 0 0 auto;
 }
 
-/* Nav toolbar: Back / Forward / Up + editable path input on the same row. */
+/* Nav toolbar: shared hybrid path bar (.cb-path-bar) + view-mode toggle.
+   The path bar grows; the view button sits at the right edge. */
 .cb-filer-toolbar {
-  gap: 2px;
+  gap: 6px;
   padding: 3px 6px;
-}
-.cb-filer-path {
-  flex: 1 1 auto;
-  margin-left: 6px;
 }

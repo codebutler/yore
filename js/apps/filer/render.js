@@ -4,8 +4,8 @@
 // View modes: 'icons' (default) and 'list'. Toggle via toolbar buttons;
 // choice persists globally in localStorage ('filer.viewMode').
 
-import { stat as vfsStat } from '../../vfs/index.js';
 import { createFolderView } from '../../folder-view.js';
+import { createPathBar } from '../../path-bar.js';
 
 const VIEW_KEY = 'filer.viewMode';
 function getViewMode() {
@@ -26,54 +26,29 @@ export async function renderFiler(path, navigate, opts = {}) {
   const root = document.createElement('div');
   root.className = 'cb-filer';
 
-  // Toolbar: Back / Forward / Up + editable path. Nav buttons are
-  // disabled when their action isn't valid. The path is an <input> that
-  // looks flat until focused — Enter navigates, Escape (or blur)
-  // reverts. Built on <cb-toolbar> so mobile touch-target sizing applies
-  // automatically.
+  // Toolbar: shared hybrid path bar (Back/Forward/Up + breadcrumb/type-a-
+  // path frame — see js/path-bar.js) + view-mode toggle. Built on
+  // <cb-toolbar> so mobile touch-target sizing applies automatically.
+  // Filer owns its history (by inode id), so we hand the bar navigate's
+  // go*/canGo* methods and route crumb clicks / typed paths back through
+  // navigate().
   const toolbar = document.createElement('cb-toolbar');
   toolbar.className = 'cb-filer-toolbar';
 
-  toolbar.appendChild(iconBtn('px-arrow-left',  'Back',    navigate.goBack,    !navigate.canGoBack?.()));
-  toolbar.appendChild(iconBtn('px-arrow-right', 'Forward', navigate.goForward, !navigate.canGoForward?.()));
-  toolbar.appendChild(iconBtn('px-arrow-up',    'Up',      navigate.goUp,      !navigate.canGoUp?.()));
-
-  const addr = document.createElement('input');
-  addr.type = 'text';
-  addr.className = 'cb-input-flat cb-filer-path';
-  addr.value = path;
-  addr.spellcheck = false;
-  addr.autocapitalize = 'off';
-  addr.autocomplete = 'off';
-  addr.addEventListener('focus', () => addr.select());
-  addr.addEventListener('keydown', async (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      const raw = addr.value.trim();
-      if (!raw) { addr.value = path; addr.blur(); return; }
-      // Normalize before validating so trailing slashes don't trip stat.
-      const target = raw === '/' ? '/' : raw.replace(/\/+$/, '') || '/';
-      if (target === path) { addr.blur(); return; }
-      if (target !== '/') {
-        const s = await vfsStat(target).catch(() => null);
-        if (!s || s.type !== 'folder') {
-          // Bad path — flash a revert + reselect so the user can retry.
-          addr.value = path;
-          addr.select();
-          return;
-        }
-      }
-      navigate(target);
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      addr.value = path;
-      addr.blur();
-    }
+  const pathBar = createPathBar({
+    path,
+    onNavigate: (p) => navigate(p),
+    goBack: navigate.goBack,
+    goForward: navigate.goForward,
+    goUp: navigate.goUp,
+    canGoBack: navigate.canGoBack,
+    canGoForward: navigate.canGoForward,
+    canGoUp: navigate.canGoUp,
   });
-  // Silent revert if the user clicks away without committing — keeps the
-  // displayed path in sync with the actual current folder.
-  addr.addEventListener('blur', () => { addr.value = path; });
-  toolbar.appendChild(addr);
+  toolbar.appendChild(pathBar.el);
+  // Exposed so index.js can destroy it (pop its path-edit keyboard
+  // handler) when the body is rebuilt on the next refresh.
+  /** @type {any} */ (root)._pathBar = pathBar;
 
   // View-mode toggle (icons | list). Default = icons. Single button —
   // its icon shows the OTHER mode (i.e., what the click will switch to),
@@ -133,19 +108,5 @@ function viewBtn(iconClass, title, active, onClick) {
   icon.className = 'px-icon ' + iconClass;
   b.appendChild(icon);
   if (onClick) b.addEventListener('click', onClick);
-  return b;
-}
-
-function iconBtn(iconClass, title, onClick, disabled) {
-  const b = document.createElement('button');
-  b.className = 'cb-toolbar-btn cb-toolbar-btn--icon';
-  b.type = 'button';
-  b.title = title;
-  b.setAttribute('aria-label', title);
-  if (disabled) b.disabled = true;
-  const icon = document.createElement('span');
-  icon.className = 'px-icon ' + iconClass;
-  b.appendChild(icon);
-  if (!disabled && onClick) b.addEventListener('click', onClick);
   return b;
 }

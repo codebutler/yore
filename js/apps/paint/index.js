@@ -926,9 +926,10 @@ async function beginSharingPeer(entry, descriptor, shareModuleFn) {
 // Bridge a y-session status update to the window chrome. Host stays
 // editable; a peer can draw only while a host is present, and the status
 // indicator narrates the connecting / connected / disconnected states.
-function onShareStatus(entry, { role, state, memberCount, hostName, hostDocName, participants }) {
+function onShareStatus(entry, s) {
+  const { role, state, memberCount, hostName, hostDocName } = s;
   entry.shareStatus?.set({ role, state, memberCount, hostName });
-  entry.shareInfo?.update(participants);
+  entry.shareInfo?.update(s);
   if (role !== 'peer') return;
   entry.readOnly = state !== 'connected';
   // Peer windows have no file — title them with the host's document name

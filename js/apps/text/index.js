@@ -228,9 +228,10 @@ export function create() {
   // Drive chrome from a session status update. Host stays editable; a
   // peer is editable only while connected, and the banner narrates the
   // connecting / disconnected states.
-  function onShareStatus(entry, { role, state, memberCount, hostName, hostDocName, participants }) {
+  function onShareStatus(entry, s) {
+    const { role, state, memberCount, hostName, hostDocName } = s;
     entry.shareStatus?.set({ role, state, memberCount, hostName });
-    entry.shareInfo?.update(participants);
+    entry.shareInfo?.update(s);
     if (role !== 'peer') return;
     if (hostDocName) setPeerTitle(entry, hostDocName);
     const editable = state === 'connected';

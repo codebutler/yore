@@ -16,6 +16,8 @@
   color: rgb(var(--c-fg) / 0.7);
   line-height: 1.3;
 }
+.cb-shareinfo-heading[data-state="connecting"] { color: rgb(var(--c-fg) / 0.5); font-style: italic; }
+.cb-shareinfo-heading[data-state="disconnected"] { color: rgb(var(--c-warn)); }
 
 .cb-shareinfo-list {
   list-style: none;

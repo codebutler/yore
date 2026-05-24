@@ -27,9 +27,25 @@ import { copyText } from '../clipboard.js';
 export function makeShareInfo({ app, role, link, onStop }) {
   let win = null;
   let listEl = null;
+  let headingEl = null;
   let shown = false;
   let opening = false;
   let participants = [];
+  let state = role === 'host' ? 'connected' : 'connecting';
+  let hostName = '';
+
+  // The heading reflects live connection state (so it changes when the
+  // host drops), not a fixed string.
+  function renderHeading() {
+    if (!headingEl) return;
+    let text;
+    if (role === 'host') text = 'Anyone with the link can join while you’re sharing.';
+    else if (state === 'connecting') text = 'Connecting to the host…';
+    else if (state === 'disconnected') text = 'Disconnected — the host left.';
+    else text = hostName ? `Hosted by ${hostName} ✓` : 'Connected.';
+    headingEl.textContent = text;
+    headingEl.dataset.state = role === 'host' ? 'hosting' : state;
+  }
 
   function renderList() {
     if (!listEl) return;
@@ -58,11 +74,8 @@ export function makeShareInfo({ app, role, link, onStop }) {
     const root = document.createElement('div');
     root.className = 'cb-shareinfo';
 
-    const heading = document.createElement('div');
-    heading.className = 'cb-shareinfo-heading';
-    heading.textContent = role === 'host'
-      ? 'Anyone with the link can join while you’re sharing.'
-      : 'You’re connected to a shared session.';
+    headingEl = document.createElement('div');
+    headingEl.className = 'cb-shareinfo-heading';
 
     listEl = document.createElement('ul');
     listEl.className = 'cb-shareinfo-list';
@@ -76,7 +89,8 @@ export function makeShareInfo({ app, role, link, onStop }) {
     stopBtn.textContent = role === 'host' ? 'Stop sharing' : 'Leave';
     actions.append(copyBtn, stopBtn);
 
-    root.append(heading, listEl, actions);
+    root.append(headingEl, listEl, actions);
+    renderHeading();
     renderList();
 
     win = await mountWindow({
@@ -110,10 +124,16 @@ export function makeShareInfo({ app, role, link, onStop }) {
   return {
     open,
     async toggle() { if (shown) hide(); else await open(); },
-    update(next) { participants = next || []; renderList(); },
+    update(s = {}) {
+      participants = s.participants || [];
+      if (s.state) state = s.state;
+      if (s.hostName !== undefined) hostName = s.hostName;
+      renderHeading();
+      renderList();
+    },
     close() {
       const w = win;
-      win = null; listEl = null; shown = false;
+      win = null; listEl = null; headingEl = null; shown = false;
       // Definitive teardown — bypass the hide-only × handler and remove
       // the window outright so dialogs don't accumulate across sessions.
       if (w) { try { w.remove(); } catch {} }

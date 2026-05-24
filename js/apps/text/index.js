@@ -21,6 +21,7 @@ import { on as busOn } from '../../bus.js';
 import { mountWindow, getAllInstanceWindows } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { markDocumentEdited } from '../../document-window.js';
+import * as share from './share.js';
 
 const SAVE_DEBOUNCE_MS = 400;
 
@@ -163,6 +164,7 @@ export function create() {
   }
 
   function onQuit() {
+    try { share.stopActiveSession(); } catch {}
     try { beforeCloseUnsub?.(); } catch {}
     beforeCloseUnsub = null;
     window.removeEventListener('pagehide', onPageHide);
@@ -174,6 +176,9 @@ export function create() {
     entry.lineCol = entry.win.querySelector('.text-linecol');
     entry.words   = entry.win.querySelector('.text-words');
     entry.chars   = entry.win.querySelector('.text-chars');
+    // Member-count badge — hidden until a session starts.
+    entry.shareInfo  = entry.win.querySelector('.text-share-info');
+    entry.shareCount = entry.win.querySelector('.text-share-count');
     applyWritability(entry);
     await loadInto(entry);
     updateStatus(entry);
@@ -237,8 +242,10 @@ export function create() {
   function flushSave(entry) {
     if (!entry?.area) return;
     if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
+    if (entry.isPeer) return; // peer windows don't own the file
     if (!isWritablePath(entry.path)) return;
-    writeById(entry.id, { type: 'txt', creator: 'text', body: entry.area.value }).catch((e) => {
+    const body = share.currentText(entry) ?? entry.area.value;
+    writeById(entry.id, { type: 'txt', creator: 'text', body }).catch((e) => {
       console.error('[text] save failed:', e);
     });
   }
@@ -260,13 +267,99 @@ export function create() {
     if (entry.chars)   entry.chars.textContent   = `${value.length} ${value.length === 1 ? 'char' : 'chars'}`;
   }
 
-  // Stubs — replaced with real implementations in Task 8.
-  function isSharing(_entry) { return false; }
-  async function onShareClick(_entry) {
-    console.log('[text] Share clicked (Task 8 will wire this up)');
+  // Per-entry memory of the last-typed slug for the share dialog.
+  function getLastSlug(entry) { return entry?._lastShareSlug || ''; }
+  function setLastSlug(entry, slug) { if (entry) entry._lastShareSlug = slug; }
+
+  function isSharing(entry) { return share.isSharing(entry); }
+
+  async function onShareClick(entry) {
+    if (!entry) return;
+    await share.openShareDialog(
+      entry,
+      () => getLastSlug(entry),
+      (slug) => setLastSlug(entry, slug),
+      {
+        onStart: (_slug) => {
+          if (entry.shareInfo)  entry.shareInfo.hidden = false;
+          if (entry.shareCount) entry.shareCount.textContent = '1';
+        },
+        onMembersChange: (count) => {
+          if (entry.shareCount) entry.shareCount.textContent = String(count);
+        },
+        onStop: () => {
+          if (entry.shareInfo)  entry.shareInfo.hidden = true;
+        },
+      },
+    );
   }
+
   async function onJoinClick() {
-    console.log('[text] Join clicked (Task 8 will wire this up)');
+    await share.openJoinDialog(mountPeerWindow);
+  }
+
+  // Mount a transient session window for a joining peer. No
+  // instanceKey → fresh window each call. No document config → no
+  // draft, no rename, no recents.
+  async function mountPeerWindow(slug) {
+    const win = await mountWindow({
+      app: 'text',
+      title: 'text-peer:' + slug,
+      label: 'Joining ' + slug + '…',
+      minimized: true,
+      width: 480,
+      height: 360,
+      body: () => loadTemplate('js/apps/text/template.html', 'tpl-text'),
+      setup: (mountedWin) => {
+        const entry = {
+          win: mountedWin,
+          area: null, banner: null,
+          lineCol: null, words: null, chars: null,
+          saveTimer: null, id: null, path: null,
+          isPeer: true,
+        };
+        mountedWin._instance = entry;
+        entry.ready = wirePeerWindow(entry, slug);
+      },
+    });
+    await win._instance.ready;
+    showWindowGroup(win);
+  }
+
+  async function wirePeerWindow(entry, slug) {
+    entry.area    = entry.win.querySelector('.text-area');
+    entry.banner  = entry.win.querySelector('.text-banner');
+    entry.lineCol = entry.win.querySelector('.text-linecol');
+    entry.words   = entry.win.querySelector('.text-words');
+    entry.chars   = entry.win.querySelector('.text-chars');
+    entry.shareInfo  = entry.win.querySelector('.text-share-info');
+    entry.shareCount = entry.win.querySelector('.text-share-count');
+    // Peer window starts empty; sync brings down the owner's content.
+    entry.area.readOnly = false;
+    if (entry.banner) entry.banner.hidden = true;
+    entry.area.addEventListener('input', () => updateStatus(entry));
+    const onSelChange = () => {
+      if (document.activeElement === entry.area) updateStatus(entry);
+    };
+    document.addEventListener('selectionchange', onSelChange);
+    entry.removeSelListener = () => document.removeEventListener('selectionchange', onSelChange);
+    updateStatus(entry);
+
+    if (entry.shareInfo) entry.shareInfo.hidden = false;
+    if (entry.shareCount) entry.shareCount.textContent = '1';
+
+    await share.startPeerSession(entry, slug, {
+      onMembersChange: (count) => {
+        if (entry.shareCount) entry.shareCount.textContent = String(count);
+      },
+      onStop: () => {
+        // Session ended — remove the selectionchange listener before
+        // closing the transient window (Bug 2: listener leak).
+        entry.removeSelListener?.();
+        try { entry.win.dataset.closed = '1'; } catch {}
+        hideWindowGroup(entry.win);
+      },
+    });
   }
 
   return { show, hide, isVisible, openFile, onQuit };

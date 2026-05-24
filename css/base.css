@@ -32,7 +32,6 @@ input, textarea, select, [contenteditable], [contenteditable=""], [contenteditab
 }
 cb-statusbar, cb-statusbar *,
 .cb-toast, .cb-toast *,
-.cb-dialog-body, .cb-dialog-body *,
 .cb-selectable, .cb-selectable * {
   -webkit-user-select: text;
   user-select: text;

@@ -175,6 +175,48 @@ export function attachAuthor(win, { scheduleSave }) {
   });
 
   async function openButtonDialog(obj) {
+    // dialog.js only allows one custom dialog at a time — opening
+    // pickPath would force-close this one, dropping unsaved edits. So
+    // when the user clicks "Choose…" we deliberately close this dialog,
+    // run pickPath, then reopen pre-populated with the picked path
+    // (and whatever else they had typed). The driver below loops over
+    // that round-trip until the user OKs or Cancels.
+    /** @type {{ label: string, linkKey: string, url: string, path: string }} */
+    let draft = {
+      label:   obj.label || '',
+      linkKey: linkToKey(obj.link),
+      url:     obj.link?.kind === 'url'  ? obj.link.url  : '',
+      path:    obj.link?.kind === 'file' ? obj.link.path : '',
+    };
+
+    while (true) {
+      const result = await runButtonDialog(draft);
+      if (result.action === 'cancel') return;
+      if (result.action === 'pickFile') {
+        draft = result.draft;
+        const { pickPath } = await import('../../file-picker.js');
+        const p = await pickPath({ mode: 'open' });
+        if (p) draft.path = p;
+        continue;  // reopen the dialog with the new path filled in
+      }
+      // action === 'ok'
+      draft = result.draft;
+      obj.label = draft.label;
+      if (draft.linkKey === 'url')       obj.link = { kind: 'url',  url:  draft.url };
+      else if (draft.linkKey === 'file') obj.link = { kind: 'file', path: draft.path };
+      else                               obj.link = parseLinkKey(draft.linkKey);
+      rerender();
+      scheduleSave(win);
+      return;
+    }
+  }
+
+  /**
+   * Build and show one pass of the Button dialog.
+   * @param {{ label: string, linkKey: string, url: string, path: string }} draft
+   * @returns {Promise<{ action: 'ok' | 'cancel' | 'pickFile', draft: { label: string, linkKey: string, url: string, path: string } }>}
+   */
+  async function runButtonDialog(draft) {
     const { customDialog } = await import('../../dialog.js');
     const { stack } = win._instance;
 
@@ -186,7 +228,7 @@ export function attachAuthor(win, { scheduleSave }) {
     labelRow.appendChild(document.createElement('br'));
     const labelInput = document.createElement('input');
     labelInput.type = 'text';
-    labelInput.value = obj.label || '';
+    labelInput.value = draft.label;
     labelInput.style.width = '100%';
     labelRow.appendChild(labelInput);
     wrap.appendChild(labelRow);
@@ -198,7 +240,7 @@ export function attachAuthor(win, { scheduleSave }) {
     linkRow.appendChild(document.createElement('br'));
     const linkSel = document.createElement('cb-select');
     linkSel.style.width = '100%';
-    const opts = [
+    /** @type {any} */ (linkSel).options = [
       { value: 'rel:next',  label: 'Next card' },
       { value: 'rel:prev',  label: 'Previous card' },
       { value: 'rel:first', label: 'First card' },
@@ -207,8 +249,7 @@ export function attachAuthor(win, { scheduleSave }) {
       { value: 'url',  label: 'Open URL…' },
       { value: 'file', label: 'Open file…' },
     ];
-    linkSel.options = opts;
-    linkSel.value = linkToKey(obj.link);
+    /** @type {any} */ (linkSel).value = draft.linkKey;
     linkRow.appendChild(linkSel);
     wrap.appendChild(linkRow);
 
@@ -222,7 +263,7 @@ export function attachAuthor(win, { scheduleSave }) {
     urlInput.type = 'url';
     urlInput.placeholder = 'https://…';
     urlInput.style.width = '100%';
-    urlInput.value = obj.link?.kind === 'url' ? obj.link.url : '';
+    urlInput.value = draft.url;
     urlLab.appendChild(urlInput);
     urlRow.appendChild(urlLab);
     wrap.appendChild(urlRow);
@@ -237,14 +278,17 @@ export function attachAuthor(win, { scheduleSave }) {
     fileInput.type = 'text';
     fileInput.readOnly = true;
     fileInput.style.width = '80%';
-    fileInput.value = obj.link?.kind === 'file' ? obj.link.path : '';
+    fileInput.value = draft.path;
     const filePick = document.createElement('button');
     filePick.type = 'button';
     filePick.textContent = 'Choose…';
-    filePick.addEventListener('click', async () => {
-      const { pickPath } = await import('../../file-picker.js');
-      const p = await pickPath({ mode: 'open' });
-      if (p) fileInput.value = p;
+    let pickRequested = false;
+    filePick.addEventListener('click', () => {
+      pickRequested = true;
+      // Force-close the dialog by clicking its primary button — that
+      // resolves the customDialog promise with the current state, then
+      // the driver loop sees pickRequested=true and runs pickPath.
+      /** @type {HTMLElement | null} */ (document.querySelector('.cb-dialog .cb-dialog-btn.primary'))?.click();
     });
     fileLab.appendChild(fileInput);
     fileLab.appendChild(filePick);
@@ -252,24 +296,23 @@ export function attachAuthor(win, { scheduleSave }) {
     wrap.appendChild(fileRow);
 
     const syncRows = () => {
-      urlRow.hidden  = linkSel.value !== 'url';
-      fileRow.hidden = linkSel.value !== 'file';
+      urlRow.hidden  = /** @type {any} */ (linkSel).value !== 'url';
+      fileRow.hidden = /** @type {any} */ (linkSel).value !== 'file';
     };
     linkSel.addEventListener('change', syncRows);
     syncRows();
 
     const ok = await customDialog({ title: 'Button', body: wrap, okLabel: 'OK', cancelLabel: 'Cancel' });
-    if (!ok) return;
-    obj.label = labelInput.value;
-    if (linkSel.value === 'url') {
-      obj.link = { kind: 'url', url: urlInput.value };
-    } else if (linkSel.value === 'file') {
-      obj.link = { kind: 'file', path: fileInput.value };
-    } else {
-      obj.link = parseLinkKey(linkSel.value);
-    }
-    rerender();
-    scheduleSave(win);
+
+    const snapshot = {
+      label:   labelInput.value,
+      linkKey: /** @type {any} */ (linkSel).value,
+      url:     urlInput.value,
+      path:    fileInput.value,
+    };
+    if (pickRequested) return { action: 'pickFile', draft: snapshot };
+    if (!ok)           return { action: 'cancel',   draft: snapshot };
+    return                     { action: 'ok',       draft: snapshot };
   }
 
   function linkToKey(link) {

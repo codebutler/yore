@@ -35,13 +35,17 @@
   .slide-card[data-tool="text"],
   .slide-card[data-tool="button"],
   .slide-card[data-tool="image"] { cursor: var(--cursor-crosshair); }
-  .slide-paint-toolbar { display: none; }
-  .slide-paint-active .slide-paint-toolbar { display: flex; }
   .slide-paint-active .slide-obj { pointer-events: none; }
   .slide-paint-active .slide-card { cursor: var(--cursor-crosshair); }
   .slide-status .slide-card-label { flex: 1; text-align: center; cursor: var(--cursor-pointer); }
   .slide-sep { width: 1px; align-self: stretch; background: rgb(var(--c-fg) / 0.2); margin: 0 4px; }
 }
+
+/* Paint sub-toolbar visibility — lives outside @scope because the
+   descendant selector needs to reach the scope-root (cb-window itself
+   carries .slide-paint-active), which @scope handles inconsistently. */
+.slide-paint-toolbar { display: none; }
+cb-window[app="slide"].slide-paint-active .slide-paint-toolbar { display: flex; }
 
 /* Card-content rendering — shared by the editor's in-window card AND
    the presentation overlay (which is appended to <body>, so @scope-d

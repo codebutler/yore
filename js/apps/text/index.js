@@ -16,7 +16,7 @@ import {
   isWritablePath,
 } from '../../vfs/index.js';
 import { followById } from '../../follow-by-id.js';
-import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE, setWindowDirty } from '../../window-actions.js';
+import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
 import { on as busOn } from '../../bus.js';
 import { mountWindow, getAllInstanceWindows } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
@@ -120,7 +120,6 @@ export function create() {
           win: mountedWin, area: null, banner: null,
           lineCol: null, words: null, chars: null,
           saveTimer: null, id, path: entryStat.path,
-          dirty: false,
         };
         mountedWin._instance = entry;
         entry.ready = wireTextWindow(entry);
@@ -166,10 +165,6 @@ export function create() {
     await loadInto(entry);
     updateStatus(entry);
     entry.area.addEventListener('input', () => {
-      if (!entry.dirty) {
-        entry.dirty = true;
-        setWindowDirty(entry.win, true);
-      }
       scheduleSave(entry);
       updateStatus(entry);
     });
@@ -226,14 +221,9 @@ export function create() {
     if (!entry?.area) return;
     if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
     if (!isWritablePath(entry.path)) return;
-    writeById(entry.id, { type: 'txt', creator: 'text', body: entry.area.value })
-      .then(() => {
-        entry.dirty = false;
-        setWindowDirty(entry.win, false);
-      })
-      .catch((e) => {
-        console.error('[text] save failed:', e);
-      });
+    writeById(entry.id, { type: 'txt', creator: 'text', body: entry.area.value }).catch((e) => {
+      console.error('[text] save failed:', e);
+    });
   }
 
   function updateStatus(entry) {

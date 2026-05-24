@@ -245,8 +245,8 @@ export function create() {
       loadActiveModel();
       return;
     }
-    // Awake — fresh model-generated greeting on each click.
-    greet();
+    // Awake — fresh model-generated reaction on each click.
+    greet({ poked: true });
   }
 
   // Esc — cancel speech first, then in-flight generation. Mirrors the
@@ -469,47 +469,23 @@ export function create() {
     state.loadProgress = null;
     updateStatus();
     state.els.input.focus();
-    await greet();
+    await greet({ poked: false });
   }
 
-  // Clicking the Butler character "pokes" the model. The system gets a
-  // note that the user just poked them (vs. typing a message), and the
-  // user turn is the poke action itself — so each click can produce a
-  // different little reaction ("hey!", "what's up?", "you rang?",
-  // "oh — hi") instead of a stock greeting. Not persisted to chat
-  // history, so pokes don't pollute conversation context.
-  async function greet() {
+  // First wake-up after the model loads uses *hello*; clicking the
+  // character pokes ("*poke*"). Both are pushed into chat.messages as
+  // the user turn and run through streamReply, so the reaction
+  // accumulates in conversation context — later turns can reference
+  // the greeting / pokes the user gave.
+  async function greet({ poked }) {
     if (!state?.chat || !llm.isLoaded() || state.generating) return;
-    state.generating = true;
-    updateStatus();
-    stopSpeaking();
-    let acc = "";
-    try {
-      const greetSystem =
-        buildSystemContent() +
-        "\n\nThe user just poked your character (clicked on you) to get your attention. React in one short, casual sentence. Keep it fresh — don't repeat the same phrasing across pokes.";
-      const greetMessages = [{ role: "user", content: "*poke*" }];
-      console.log("[butler] → greet system:", greetSystem);
-      console.log("[butler] → greet messages:", greetMessages);
-      const result = streamText({
-        model: llm.getModel(),
-        system: greetSystem,
-        messages: greetMessages,
-        providerOptions: butlerProviderOptions(),
-      });
-      for await (const delta of result.textStream) acc += delta;
-      console.log("[butler] ← greet raw:", acc);
-      acc = acc.replace(/<think>[\s\S]*?<\/think>\s*/g, "").trim();
-    } catch (e) {
-      console.error("[butler] greet failed", e);
-    } finally {
-      if (state) {
-        state.generating = false;
-        updateStatus();
-      }
-      const cleaned = acc.trim().replace(/^["']|["']$/g, "");
-      if (cleaned) await revealAndSpeak(cleaned);
-    }
+    state.chat.messages.push({
+      role: "user",
+      content: poked ? "*poke*" : "*hello*",
+      ts: Date.now(),
+    });
+    state.els.reply.textContent = "";
+    await streamReply();
   }
 
   // ── send / stream ─────────────────────────────────────────────────

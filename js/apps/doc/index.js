@@ -10,7 +10,7 @@ import { importCss } from '../../css-import.js';
 const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
-import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE, setWindowDirty } from '../../window-actions.js';
+import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
 import { on as busOn } from '../../bus.js';
 import { mountWindow, getAllInstanceWindows } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
@@ -139,7 +139,6 @@ function wireDocWindow(entry) {
   entry.editor.addEventListener('input', () => {
     if (!entry.dirty) {
       entry.dirty = true;
-      setWindowDirty(entry.win, true);
       updateTitle(entry);
     }
     scheduleSave(entry);
@@ -692,7 +691,6 @@ function flushSave(entry) {
   writeById(entry.id, { type: 'doc', creator: 'doc', body: serializeBody(entry.editor) })
     .then(() => {
       entry.dirty = false;
-      setWindowDirty(entry.win, false);
       updateTitle(entry);
     })
     .catch((err) => {
@@ -729,7 +727,6 @@ function serializeBody(editor) {
 function scheduleSave(entry) {
   if (!entry.dirty) {
     entry.dirty = true;
-    setWindowDirty(entry.win, true);
     updateTitle(entry);
   }
   if (entry.saveTimer) clearTimeout(entry.saveTimer);

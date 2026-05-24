@@ -33,7 +33,8 @@ import {
 import { openMenu } from './menu.js';
 import { confirmDialog } from './dialog.js';
 import { pickPath } from './file-picker.js';
-import { hideWindowGroup } from './window-actions.js';
+import { hideWindowGroup, setWindowDirty } from './window-actions.js';
+import { followById } from './follow-by-id.js';
 
 function basename(p) {
   if (!p) return '';
@@ -236,6 +237,23 @@ export function installDocumentClose(win, documentCfg) {
     // _closeAction; skipping here avoids re-prompting the user.
     hideWindowGroup(win, { skipDirtyCheck: true });
   };
+}
+
+// Drafts are inherently unsaved — the red close-button tint and the
+// unsaved-cluster check both key off the data-dirty attribute, so we
+// flip it on for any document window pointing at a draft path and off
+// the moment a Move / rename promotion takes it out of /Drafts/.
+// Subscribes via followById so the path change fires the update without
+// the app having to push anything to us.
+export function installDocumentDirtyTracking(win, documentCfg) {
+  const id = win?.dataset?.instanceKey;
+  if (!id) return;
+  const apply = (path) => setWindowDirty(win, isDraftPath(documentCfg, path));
+  currentPath(win).then(apply);
+  followById(id, {
+    onPath: apply,
+    onGone: () => setWindowDirty(win, false),
+  });
 }
 
 const DOCUMENTS_ROOT = '/Home/Documents';

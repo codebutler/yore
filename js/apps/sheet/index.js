@@ -7,7 +7,7 @@ import { importCss } from '../../css-import.js';
 const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
-import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE, setWindowDirty } from '../../window-actions.js';
+import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
 import { on as busOn } from '../../bus.js';
 import { mountWindow, getAllInstanceWindows } from '../../app-mount.js';
 import { isMobile } from '../../mobile.js';
@@ -1101,7 +1101,6 @@ function flushSave(entry) {
   writeById(entry.id, { type: 'sheet', creator: 'sheet', body: serializeBody(entry) })
     .then(() => {
       entry.dirty = false;
-      setWindowDirty(entry.win, false);
       updateTitle(entry);
     })
     .catch((err) => {
@@ -1124,7 +1123,6 @@ function showSaveErrorToast(entry, err) {
 function scheduleSave(entry) {
   if (!entry.dirty) {
     entry.dirty = true;
-    setWindowDirty(entry.win, true);
     updateTitle(entry);
   }
   if (entry.saveTimer) clearTimeout(entry.saveTimer);

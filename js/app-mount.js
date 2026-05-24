@@ -416,9 +416,10 @@ async function doMountWindow(manifest) {
   // connectedCallback (which fires synchronously on appendChild above),
   // so .cb-title is already in the DOM by this point.
   if (manifest.document) {
-    const { installDocumentClose, installDocumentRename, openDocumentMenu } = await import('./document-window.js');
+    const { installDocumentClose, installDocumentRename, installDocumentDirtyTracking, openDocumentMenu } = await import('./document-window.js');
     installDocumentClose(win, manifest.document);
     installDocumentRename(win, manifest.document);
+    installDocumentDirtyTracking(win, manifest.document);
     const titleEl = win.querySelector('cb-titlebar > .cb-title');
     if (titleEl) {
       titleEl.addEventListener('click', async (e) => {

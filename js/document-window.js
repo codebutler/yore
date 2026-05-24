@@ -27,6 +27,7 @@ import {
   pathFor as vfsPathFor,
   list as vfsList,
   remove as vfsRemove,
+  moveToTrash as vfsMoveToTrash,
   uniqueName as vfsUniqueName,
   isWritablePath,
 } from './vfs/index.js';
@@ -269,7 +270,13 @@ export function installDocumentClose(win, documentCfg) {
   win._closeAction = async () => {
     const path = await currentPath(win);
     if (isDraftPath(documentCfg, path)) {
-      try { await vfsRemove(path); } catch (e) { console.warn('[document] delete failed:', e); }
+      try {
+        // Untouched drafts had nothing in them — hard-delete keeps the
+        // trash clean. Edited drafts go to /Trash/ so the user can
+        // recover from an accidental Delete.
+        if (win._documentEdited) await vfsMoveToTrash(path);
+        else await vfsRemove(path);
+      } catch (e) { console.warn('[document] delete failed:', e); }
     }
     // closeWindow already ran the dirty-cluster check before invoking
     // _closeAction; skipping here avoids re-prompting the user.

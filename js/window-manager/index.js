@@ -234,6 +234,22 @@ export function removeFromActiveStack(win) {
   clearAppHandlerIf(win);
 }
 
+// The window a new dialog should attach to as a sheet — the most-recently
+// activated, still-connected, non-minimized window. Returns null when none
+// qualifies (empty desktop), in which case the dialog falls back to a
+// full-screen modal. Stickies are skipped: they're a background z-band, not
+// a "current window" a sheet should hang off of.
+export function activeWindow() {
+  for (let i = activeStack.length - 1; i >= 0; i--) {
+    const w = activeStack[i];
+    if (!document.body.contains(w)) continue;
+    if (w.hasAttribute('sticky')) continue;
+    if (w.classList.contains('minimized')) continue;
+    return w;
+  }
+  return null;
+}
+
 // Back-compat alias used by the dock animation + various apps.
 export { bringToFront as activateWindow };
 
@@ -438,7 +454,7 @@ export function init() {
 // ── Desktop-click deactivation ─────────────────────────────────────────
 // Clicking the desktop (anywhere outside a window or chrome) removes
 // .active from all windows. Carve-out grows as new chrome surfaces appear.
-const CHROME_GUARD = 'cb-window, cb-taskbar, cb-start-menu, cb-start-button, cb-task-button, cb-tray, cb-tray-icon, cb-desktop-icon, .cb-context-menu, .cb-popup';
+const CHROME_GUARD = 'cb-window, cb-taskbar, cb-start-menu, cb-start-button, cb-task-button, cb-tray, cb-tray-icon, cb-desktop-icon, .cb-context-menu, .cb-popup, dialog.cb-dialog-sheet, .cb-dialog-sheet-dim';
 document.addEventListener('pointerdown', (e) => {
   if (/** @type {HTMLElement} */ (e.target).closest(CHROME_GUARD)) return;
   document.querySelectorAll('cb-window.active').forEach(w => w.classList.remove('active'));

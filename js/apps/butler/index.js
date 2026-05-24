@@ -221,6 +221,8 @@ export function create() {
         { separator: true },
         { label: "Reset", action: resetChat },
         { label: "Settings…", action: openSettings },
+        { separator: true },
+        { label: "Quit", action: quit },
       ],
     });
   }
@@ -319,55 +321,40 @@ export function create() {
     }
   }
 
-  // Reveal text into the reply area in sync with the spoken voice
-  // (boundary events fire as the utterance reaches each word). Voice
-  // off → formatted text appears in one shot. Voice on → plain text
-  // reveals progressively while speech plays, then we swap to the
-  // em-formatted nodes at finish. Returns a Promise that resolves
-  // when speaking finishes (end / error / cancel) so callers can
-  // sequence UI side-effects against the spoken voice.
+  // Render the em-formatted reply up front so stage directions show
+  // as italic immediately, then speak the original (unmodified) text.
+  // Returns a Promise that resolves when speaking finishes (end /
+  // error / cancel) so callers can sequence UI side-effects against
+  // the spoken voice.
   function revealAndSpeak(text) {
     return new Promise((resolve) => {
       const reply = state?.els?.reply;
       if (!reply) return resolve();
+      renderActions(reply, text);
+      scrollReplyToBottom();
       if (!voiceOn() || typeof speechSynthesis === "undefined") {
-        renderActions(reply, text);
-        scrollReplyToBottom();
         return resolve();
       }
-      reply.textContent = "";
       stopSpeaking();
       const u = new SpeechSynthesisUtterance(text);
       u.rate = 1.25;
       const picked = pickVoice();
       if (picked) u.voice = picked;
-      let lastRevealed = 0;
       let resolved = false;
       const finish = () => {
         if (resolved) return;
         resolved = true;
-        if (state?.els?.reply) renderActions(state.els.reply, text);
         if (state) {
           state.currentUtterance = null;
           state.speaking = false;
           updateStatus();
         }
-        scrollReplyToBottom();
         resolve();
       };
       u.onstart = () => {
         if (!state) return;
         state.speaking = true;
         updateStatus();
-      };
-      u.onboundary = (e) => {
-        if (!state?.els?.reply) return;
-        if (e.name !== "word" && e.name !== "sentence") return;
-        const end = (e.charIndex ?? 0) + (e.charLength ?? 0);
-        if (end <= lastRevealed) return;
-        lastRevealed = end;
-        state.els.reply.textContent = text.slice(0, end);
-        scrollReplyToBottom();
       };
       u.onend = finish;
       u.onerror = finish;

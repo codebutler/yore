@@ -31,7 +31,11 @@ export function attachPaintTool(win, { scheduleSave }) {
     if (active) return;
     active = true;
     win.classList.add('slide-paint-active');
-    const canvas = cardEl.querySelector('canvas.slide-paint');
+    const layer = win._instance.editLayer;
+    const canvas = /** @type {HTMLCanvasElement | null} */ (
+      cardEl.querySelector(`canvas.slide-paint[data-layer="${layer}"]`)
+    );
+    if (!canvas) { active = false; win.classList.remove('slide-paint-active'); return; }
     ctx = canvas.getContext('2d');
     // Set pencil as default active paint tool.
     subbar.querySelectorAll('button').forEach(x => {
@@ -47,11 +51,20 @@ export function attachPaintTool(win, { scheduleSave }) {
     commit();
   }
 
-  function commit() {
-    const canvas = cardEl.querySelector('canvas.slide-paint');
+  async function commit() {
+    const layer = win._instance.editLayer;
+    const canvas = /** @type {HTMLCanvasElement | null} */ (
+      cardEl.querySelector(`canvas.slide-paint[data-layer="${layer}"]`)
+    );
     if (!canvas) return;
-    const card = win._instance.stack.cards[win._instance.stack.current];
-    card.paint = canvas.toDataURL('image/png');
+    const { stack } = win._instance;
+    const dataURL = canvas.toDataURL('image/png');
+    if (layer === 'bg') {
+      const { bgForCard } = await import('./model.js');
+      bgForCard(stack, stack.cards[stack.current]).paint = dataURL;
+    } else {
+      stack.cards[stack.current].paint = dataURL;
+    }
     scheduleSave(win);
   }
 

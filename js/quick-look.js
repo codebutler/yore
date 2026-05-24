@@ -151,7 +151,7 @@ function subtitleFor(entry) {
   if (entry.type === 'wallpaper') return 'Wallpaper';
   if (entry.type === 'saver') return 'Screen Saver';
   if (entry.type === 'webpage') return 'Webpage';
-  if (entry.type === 'doc')   return 'Document';
+  if (entry.type === 'page')  return 'Page';
   if (entry.type === 'image') return 'Image';
   return entry.type || '';
 }
@@ -196,7 +196,7 @@ function formatSize(bytes) {
 
 async function renderForEntry(entry) {
   switch (entry.type) {
-    case 'doc':       return renderDoc(entry);
+    case 'page':      return renderDoc(entry);
     case 'image':     return renderImage(entry);
     case 'webpage':   return renderPage(entry);
     case 'folder':    return renderFolder(entry);

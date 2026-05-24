@@ -5,7 +5,7 @@
 // All entries share { type, name, path }. Additional fields are per-type:
 //   app/game/wallpaper/saver: appId, label, icon, kind
 //
-// Type values mirror the registry's `kind` plus 'folder', 'alias', 'doc',
+// Type values mirror the registry's `kind` plus 'folder', 'alias', 'page',
 // 'music', 'movie' (the user-fs.js records).
 
 function basename(label, ext) {

@@ -83,7 +83,7 @@ import { manifest as flickManifest     } from './apps/flick/manifest.js';
 import { manifest as calcManifest      } from './apps/calc/manifest.js';
 import { manifest as stickiesManifest  } from './apps/stickies/manifest.js';
 import { manifest as textManifest      } from './apps/text/manifest.js';
-import { manifest as docManifest       } from './apps/doc/manifest.js';
+import { manifest as pageManifest      } from './apps/page/manifest.js';
 import { manifest as sheetManifest     } from './apps/sheet/manifest.js';
 import { manifest as slideManifest     } from './apps/slide/manifest.js';
 import { manifest as mailManifest      } from './apps/mail/manifest.js';
@@ -140,7 +140,7 @@ export const APPS = {
   calc:                  calcManifest,
   stickies:              stickiesManifest,
   text:                  textManifest,
-  doc:                   docManifest,
+  page:                  pageManifest,
   sheet:                 sheetManifest,
   slide:                 slideManifest,
   mail:                  mailManifest,

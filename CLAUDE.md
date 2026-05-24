@@ -23,16 +23,16 @@ Desktop-metaphor SPA. Vanilla ES modules served as static files — no build, no
 - **No cross-app imports.** Apps must not `import` from sibling `js/apps/<other>/*` modules. Shared code is hoisted to `js/<name>.js` and imported by both. The exception is the service-registry pattern just above (Mail's `previewRenderers`) — a third-party module that both apps publish into / consume from is an intentional API; reaching into another app's `index.js` is not.
 - **Window caching modes — pick exactly one (or none) per `mountWindow` call.** Documented in detail at the top of `js/app-mount.js`; summary:
   - `singleton: true` → one cached cb-window per app id. Subsequent `show()` calls return the same window. Use for single-window apps (Calc, Clock, Mail, Calendar).
-  - `instanceKey: <stable-id>` → one cached cb-window per `(app, instanceKey)` pair. Pass a file inode for paint/doc/notes (one window per file) or a peer pubkey for IM windows. Attach per-window state to `win._instance` in the `setup` callback; it survives cache hits.
+  - `instanceKey: <stable-id>` → one cached cb-window per `(app, instanceKey)` pair. Pass a file inode for paint/page/notes (one window per file) or a peer pubkey for IM windows. Attach per-window state to `win._instance` in the `setup` callback; it survives cache hits.
   - (neither) → fresh cb-window every call. Use for apps where each Start-menu / taskbar launch should open a new window (Surf's pure no-cache, Filer's new-folder-per-launch). The registry still tracks the windows; query them via `appWindows(id)` from `app-registry.js`.
   - Stickies-style "auto-create-then-route" works on top of `instanceKey`: Start-menu launch creates a new file → new inode → cache miss → fresh window. Each sticky has stable identity, but launching always makes a new one.
 - Standard module surface is documented at the top of `app-registry.js` — `show/hide/isVisible` (windowed) or `start/stop/isActive` (visual), plus optional `mount`, `openFile`, `onQuit`.
 
 ## Document windows
-File-backed editors (Doc, Sheet, Text, Paint) share a system-level "document window" chrome and lifecycle defined in `js/document-window.js`. Opt in from the app's `mountWindow({...})` manifest; do not roll your own titlebar menu, draft folder, or unsaved-changes UI.
+File-backed editors (Page, Sheet, Text, Paint) share a system-level "document window" chrome and lifecycle defined in `js/document-window.js`. Opt in from the app's `mountWindow({...})` manifest; do not roll your own titlebar menu, draft folder, or unsaved-changes UI.
 
 - **Opt in.** Pass `document: { type, appLabel, fileIcon, draftBody, open }` to `mountWindow`. Fields:
-  - `type` — file-record type code (`'doc'`, `'sheet'`, `'txt'`, `'image'`).
+  - `type` — file-record type code (`'page'`, `'sheet'`, `'txt'`, `'image'`).
   - `appLabel` — human-cased dir segment under `/Home/Library/<AppLabel>/Drafts/` and `/Home/Documents/<AppLabel>/`. Stable identity — don't rename casually.
   - `fileIcon` — `px-` class for the title-bar file glyph (left of the label).
   - `draftBody` — body record or `() => body` for newly-created drafts (same shape as `vfs.write`).
@@ -48,7 +48,7 @@ File-backed editors (Doc, Sheet, Text, Paint) share a system-level "document win
 - **Cross-app rename detection.** Apps subscribe to `followById(inode, { onPath, onGone })` from `js/follow-by-id.js` so that external Filer renames/moves propagate. `onPath` must update both `win.setAttribute('label', …)` AND `.cb-title-label.firstChild.nodeValue` so the rendered titlebar text reflows. `onGone` hides the window. The document helper's own `installDocumentDirtyTracking` uses the same hook to recompute `data-dirty` on path changes.
 - **Wiring (handled by `app-mount.js`).** When `manifest.document` is set, app-mount stamps the chrome attributes, wires the click→menu handler (with 250ms single/double disambiguation + edit-mode guard), and calls `installDocumentClose`, `installDocumentRename`, `installDocumentDirtyTracking`. Apps don't call these directly.
 - **Window close hooks** (generic, on `cb-window`): `win._closePrompt(win) → bool` is authoritative when set (skips the generic dirty-cluster check); `win._closeAction()` overrides the hide step entirely. The document helper sets both; apps using a document config should NOT also set these.
-- **Reference apps.** `js/apps/text/index.js` is the minimal template — single-textarea, followById, `markDocumentEdited` in the input handler. Doc/Sheet/Paint follow the same shape with their own body persistence.
+- **Reference apps.** `js/apps/text/index.js` is the minimal template — single-textarea, followById, `markDocumentEdited` in the input handler. Page/Sheet/Paint follow the same shape with their own body persistence.
 
 ## UI primitives — never use browser-native
 When a custom helper exists, use it. Browser-native chrome breaks the desktop illusion.

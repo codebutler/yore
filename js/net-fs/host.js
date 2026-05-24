@@ -214,7 +214,7 @@ async function doWrite(remotePath, recordPayload, shared) {
   } catch {}
 
   const record = {
-    type: typeof recordPayload.type === 'string' ? recordPayload.type : 'doc',
+    type: typeof recordPayload.type === 'string' ? recordPayload.type : 'page',
     body: body ?? '',
   };
   if (typeof recordPayload.creator === 'string') record.creator = recordPayload.creator;

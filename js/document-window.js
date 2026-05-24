@@ -5,13 +5,13 @@
 // Wired in by app-mount.js when a mountWindow manifest carries a
 // `document: { type, appLabel, fileIcon, folderIcon, draftBody, open }`
 // field:
-//   - type       file-record type code (e.g. 'doc', 'sheet', 'txt', 'image')
-//   - appLabel   human-cased dir segment ('Doc', 'Sheet', 'Text', 'Paint')
+//   - type       file-record type code (e.g. 'page', 'sheet', 'txt', 'image')
+//   - appLabel   human-cased dir segment ('Page', 'Sheet', 'Text', 'Paint')
 //   - fileIcon   px-icon class for the title-bar file glyph
 //   - folderIcon px-icon class used as the "inside" glyph in the
 //                composited folder icon for /Home/Library/<AppLabel>
 //                and /Home/Documents/<AppLabel>. Usually the app's
-//                manifest icon (e.g. 'px-pen-square' for Doc) — distinct
+//                manifest icon (e.g. 'px-pen-square' for Page) — distinct
 //                from fileIcon, which is for the file itself.
 //   - draftBody  record body to write for a freshly-created draft
 //                (object — type/creator/body fields, same shape an app

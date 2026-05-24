@@ -38,7 +38,7 @@ function isInTrash(path) {
 // `writable` boolean on every entry; honor it when set, and fall back
 // to type + path checks for callers that synthesize entry objects by
 // hand.
-const WRITABLE_TYPES = new Set(['folder', 'note', 'doc', 'alias', 'image']);
+const WRITABLE_TYPES = new Set(['folder', 'note', 'page', 'alias', 'image']);
 function isWritableEntry(entry) {
   if (!entry) return false;
   if (!WRITABLE_TYPES.has(entry.type)) return false;

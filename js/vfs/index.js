@@ -928,7 +928,7 @@ export async function init() {
   // list. Lives under /Home so it shares the userFS backend;
   // conventionally hidden from PC's top-level view.
   //
-  // App-owned subfolders here (Library/Mail, Library/Doc, …) are NOT
+  // App-owned subfolders here (Library/Mail, Library/Page, …) are NOT
   // seeded — each owning app creates and icons its own folder on launch
   // via mkdir(path, { icon: appFolderIcon('px-X') }). Existing users
   // see their folder icon update on the next launch of each app.

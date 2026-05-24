@@ -1,10 +1,9 @@
-// Write — rich-text word processor. One window per open file path,
+// Page — rich-text word processor. One window per open file path,
 // keyed by VFS inode id (survives renames via followById). Saves are
 // debounced like Notes; HTML body is stored verbatim in the VFS entry.
-//
-// Toolbar wiring and FancyText insertion land in later steps; this file
-// is the scaffolding that boots a window, loads body content, and
-// honors the read-only banner.
+// (Internal CSS / DOM uses `write-*` class names — historical, predates
+// the app's rename from Write → Doc → Page; kept to avoid a sprawling
+// stylesheet churn.)
 
 import { importCss } from '../../css-import.js';
 const styles = await importCss(import.meta.url, './style.css');
@@ -26,34 +25,34 @@ const SAVE_DEBOUNCE_MS = 400;
 // cb-window by (app, instanceKey) — instanceKey is the stable inode.
 // path is display-only and updated via followById.
 
-function liveDocs() { return getAllInstanceWindows('doc'); }
+function livePages() { return getAllInstanceWindows('page'); }
 function isWinVisible(win) {
   return !win.classList.contains('minimized') && !win.dataset.closed;
 }
 
 export function create() {
-  const docDocumentCfg = {
-    type: 'doc',
-    appLabel: 'Doc',
+  const pageDocumentCfg = {
+    type: 'page',
+    appLabel: 'Page',
     fileIcon: 'px-file-text',
     folderIcon: 'px-pen-square',
-    draftBody: { type: 'doc', creator: 'doc', body: '<p></p>' },
+    draftBody: { type: 'page', creator: 'page', body: '<p></p>' },
     open: (p) => show(p),
   };
   let beforeCloseUnsub = null;
   const onPageHide = () => {
-    for (const win of liveDocs()) flushSave(win._instance);
+    for (const win of livePages()) flushSave(win._instance);
   };
 
   function isVisible() {
-    return liveDocs().some(isWinVisible);
+    return livePages().some(isWinVisible);
   }
 
   function bindLifecycleListeners() {
     if (beforeCloseUnsub) return;
     beforeCloseUnsub = busOn(TOPIC_BEFORE_CLOSE, (win) => {
       const entry = win._instance;
-      if (!entry || win.getAttribute('app') !== 'doc') return;
+      if (!entry || win.getAttribute('app') !== 'page') return;
       flushSave(entry);
       entry.unfollow?.();
       if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
@@ -66,37 +65,37 @@ export function create() {
     let target = path;
     if (!target) {
       const { restoreDrafts, createDraft } = await import('../../document-window.js');
-      if (getAllInstanceWindows('doc').length === 0) {
-        const opened = await restoreDrafts(docDocumentCfg);
+      if (getAllInstanceWindows('page').length === 0) {
+        const opened = await restoreDrafts(pageDocumentCfg);
         if (opened > 0) return;
       }
-      target = await createDraft(docDocumentCfg);
+      target = await createDraft(pageDocumentCfg);
     }
     let entryStat = await vfsStat(target).catch(() => null);
     if (!entryStat) {
       if (!isWritablePath(target)) {
-        console.warn('[doc] cannot open missing read-only file:', target);
+        console.warn('[page] cannot open missing read-only file:', target);
         return;
       }
       await ensureParentFolders(target).catch(() => null);
-      const created = await vfsWrite(target, { type: 'doc', creator: 'doc', body: '<p></p>' });
+      const created = await vfsWrite(target, { type: 'page', creator: 'page', body: '<p></p>' });
       entryStat = created;
     }
     const id = entryStat.id;
     const win = await mountWindow({
-      app: 'doc',
+      app: 'page',
       instanceKey: id,
-      title: 'doc:' + id,
+      title: 'page:' + id,
       label: pathLabel(entryStat.path),
-      document: docDocumentCfg,
+      document: pageDocumentCfg,
       minimized: true,
       width: 720,
       height: 540,
-      body: () => loadTemplate('js/apps/doc/template.html', 'tpl-doc'),
+      body: () => loadTemplate('js/apps/page/template.html', 'tpl-page'),
       setup: (mountedWin) => {
         const entry = { win: mountedWin, editor: null, status: null, banner: null, saveTimer: null, id, path: entryStat.path };
         mountedWin._instance = entry;
-        wireDocWindow(entry);
+        wirePageWindow(entry);
       },
     });
     await win._instance.ready;
@@ -105,7 +104,7 @@ export function create() {
   }
 
   function hide() {
-    for (const win of liveDocs()) {
+    for (const win of livePages()) {
       if (isWinVisible(win)) {
         flushSave(win._instance);
         hideWindowGroup(win);
@@ -126,7 +125,7 @@ export function create() {
   return { show, hide, isVisible, openFile, onQuit };
 }
 
-function wireDocWindow(entry) {
+function wirePageWindow(entry) {
   entry.editor   = entry.win.querySelector('#write-editor');
   entry.banner   = entry.win.querySelector('.write-banner');
   entry.status   = entry.win.querySelector('.write-status');
@@ -268,7 +267,7 @@ function wireToolbar(entry) {
     const savedRange = sel && sel.rangeCount > 0 && editor.contains(sel.anchorNode)
       ? sel.getRangeAt(0).cloneRange()
       : null;
-    const { openClipartPicker } = await import('./clipart.js');
+    const { openClipartPicker } = await import('../../clipart.js');
     const result = await openClipartPicker();
     if (!result) { editor.focus(); return; }
     const img = document.createElement('img');
@@ -522,7 +521,7 @@ function printEntry(entry) {
   };
   window.addEventListener('afterprint', cleanup);
   try { window.print(); }
-  catch (err) { console.error('[doc] print failed:', err); cleanup(); }
+  catch (err) { console.error('[page] print failed:', err); cleanup(); }
   // Safari does not always fire afterprint when the dialog is cancelled;
   // double-cleanup on next tick covers that case.
   setTimeout(cleanup, 0);
@@ -686,9 +685,9 @@ function flushSave(entry) {
   // editor.innerHTML reads, not assigns — safe. Find highlights are
   // presentation-only and stripped through a clone so the live panel
   // isn't disturbed mid-search.
-  writeById(entry.id, { type: 'doc', creator: 'doc', body: serializeBody(entry.editor) })
+  writeById(entry.id, { type: 'page', creator: 'page', body: serializeBody(entry.editor) })
     .catch((err) => {
-      console.error('[doc] save failed:', err);
+      console.error('[page] save failed:', err);
       showSaveErrorToast(entry, err);
     });
 }
@@ -750,9 +749,9 @@ function countDoc(editor) {
 }
 
 function pathLabel(path) {
-  if (!path) return 'Doc';
+  if (!path) return 'Page';
   const base = path.slice(path.lastIndexOf('/') + 1);
-  return base || 'Doc';
+  return base || 'Page';
 }
 
 // Walk from /Home down to the parent of `path`, mkdir-ing each segment.

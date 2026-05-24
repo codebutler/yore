@@ -8,7 +8,7 @@
 // new defaults are written. Within a stable version, user changes
 // survive (a deliberately emptied desktop stays empty).
 
-import { list, stat, remove, write, patch, mkAlias } from './vfs/index.js';
+import { list, stat, remove, write, patch, mkAlias, move } from './vfs/index.js';
 import { getIdentity, getSharedPaths, setSharedPaths } from './net-fs/identity.js';
 import { DEFAULT_SHARED } from './net-fs/protocol.js';
 
@@ -28,7 +28,7 @@ const MUSIC_SEED_VERSION = 2;
 const MUSIC_SEED_VERSION_KEY = 'cb.music-seed-version';
 const MOVIES_SEED_VERSION = 1;
 const MOVIES_SEED_VERSION_KEY = 'cb.movies-seed-version';
-const TYPE_MIGRATION_VERSION = 1;
+const TYPE_MIGRATION_VERSION = 2;
 const TYPE_MIGRATION_VERSION_KEY = 'cb.type-migration-version';
 
 // Left-edge column on the desktop: y stack PC (built-in, y=40),
@@ -336,9 +336,15 @@ async function* walkHome() {
   }
 }
 
-// One-shot rewrite of legacy file-record type codes:
-//   type:'page' (Surf web-renderable doc) → type:'webpage'
-// Frees the 'page' name for the Page word-processor app (formerly Doc).
+// One-shot rewrite of legacy file-record type codes (run in this order
+// in a single walk — different `if` branches per current type, so no
+// record is double-patched):
+//   v1: type:'page' (Surf web-renderable doc) → type:'webpage'
+//       (frees the 'page' name for the Page word-processor app).
+//   v2: type:'doc' (legacy Doc app records, pre-Page rename) → type:'page'
+//       + creator 'doc' → 'page'. Plus folder moves:
+//         /Home/Library/Doc → /Home/Library/Page
+//         /Home/Documents/Doc → /Home/Documents/Page
 async function migrateTypes() {
   const stored = parseInt(localStorage.getItem(TYPE_MIGRATION_VERSION_KEY) || '0', 10);
   if (stored >= TYPE_MIGRATION_VERSION) return;
@@ -347,10 +353,35 @@ async function migrateTypes() {
       if (e.type === 'page') {
         try { await patch(e.path, { type: 'webpage' }); }
         catch (err) { console.warn('[system-defaults] type migration patch failed:', e.path, err); }
+      } else if (e.type === 'doc') {
+        const update = { type: 'page' };
+        if (e.creator === 'doc') update.creator = 'page';
+        try { await patch(e.path, update); }
+        catch (err) { console.warn('[system-defaults] type migration patch failed:', e.path, err); }
       }
     }
   } catch (err) {
     console.warn('[system-defaults] type migration walk failed:', err);
+  }
+  for (const [legacy, modern] of [
+    ['/Home/Library/Doc',   '/Home/Library/Page'],
+    ['/Home/Documents/Doc', '/Home/Documents/Page'],
+  ]) {
+    try {
+      const src = await stat(legacy);
+      if (!src) continue;
+      // Clear out an empty placeholder folder the new Page app may have
+      // already created at the destination (mkdir on first launch).
+      const dstExisting = await stat(modern).catch(() => null);
+      if (dstExisting) {
+        const dstChildren = await list(modern).catch(() => []);
+        if (dstChildren.length === 0) await remove(modern);
+        else { console.warn('[system-defaults] doc→page folder migration: non-empty', modern, '— skipping move of', legacy); continue; }
+      }
+      await move(legacy, modern);
+    } catch (err) {
+      console.warn('[system-defaults] doc→page folder migration failed for', legacy, err);
+    }
   }
   try { localStorage.setItem(TYPE_MIGRATION_VERSION_KEY, String(TYPE_MIGRATION_VERSION)); }
   catch { /* private mode */ }

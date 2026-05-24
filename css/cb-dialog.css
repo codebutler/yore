@@ -5,7 +5,7 @@
 /* The native <dialog> element — reset UA chrome, keep it display:flex
    column when open. Closed dialogs are display:none via the UA sheet. */
 .cb-dialog {
-  margin: 0;
+  margin: auto;
   padding: 0;
   border: 1px solid rgb(var(--c-accent) / 0.6);
   min-width: 280px;

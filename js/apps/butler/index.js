@@ -69,7 +69,7 @@ export function create() {
   async function show() {
     const win = await mountWindow({
       app: "butler",
-      title: "Butler",
+      title: "B.U.T.L.E.R.",
       singleton: true,
       utility: true,
       sticky: true,
@@ -120,7 +120,7 @@ export function create() {
   function ensureTrayIcon() {
     tray.add({
       id: TRAY_ID,
-      label: "Butler",
+      label: "B.U.T.L.E.R.",
       icon: "px-robot-face-happy",
       onClick: () => toggleAppVisibility("butler"),
       onContextMenu: (e) => {
@@ -631,7 +631,7 @@ export function create() {
     // ("don't say coffee") prime the bad behavior instead of
     // preventing it. The name "Butler" is intentionally absent here:
     // the word alone reliably triggers valet/concierge roleplay.
-    return `You are a friendly chatbot inside pc, a retro simulation of an early-2000s personal computer. Today is ${date}. Reply briefly, in one or two short sentences.`;
+    return `You are B.U.T.L.E.R. (Basic User Tool for Lookup, Explanation & Reference), a friendly chatbot inside pc, a retro simulation of an early-2000s personal computer. Today is ${date}. Reply briefly, in one or two short sentences.`;
   }
 
   // ── settings ──────────────────────────────────────────────────────
@@ -795,7 +795,7 @@ export function create() {
 
     return mountWindow({
       app: "butler",
-      title: "Butler Settings",
+      title: "B.U.T.L.E.R. Settings",
       instanceKey: "settings",
       noMinimize: true,
       noMaximize: true,

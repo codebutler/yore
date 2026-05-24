@@ -954,10 +954,19 @@ async function beginSharingPeer(entry, descriptor, shareModuleFn, gate) {
 // Bridge a y-session status update to the window chrome. Host stays
 // editable; a peer can draw only while a host is present, and the status
 // indicator narrates the connecting / connected / disconnected states.
-function onShareStatus(entry, { role, state, memberCount, hostName, participants }) {
+function onShareStatus(entry, { role, state, memberCount, hostName, hostDocName, participants }) {
   entry.shareStatus?.set({ role, state, memberCount, hostName });
   entry.shareInfo?.update(participants);
-  if (role === 'peer') entry.readOnly = state !== 'connected';
+  if (role !== 'peer') return;
+  entry.readOnly = state !== 'connected';
+  // Peer windows have no file — title them with the host's document name
+  // once it arrives. cb-window reads `label` at build time, so update the
+  // rendered title element directly too.
+  if (hostDocName && entry.win) {
+    entry.win.setAttribute('label', hostDocName);
+    const titleEl = entry.win.querySelector('.cb-title-label');
+    if (titleEl?.firstChild) titleEl.firstChild.nodeValue = hostDocName;
+  }
 }
 
 // (Lifecycle listeners — TOPIC_BEFORE_CLOSE and pagehide — are registered

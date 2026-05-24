@@ -229,10 +229,11 @@ export function create() {
   // Drive chrome from a session status update. Host stays editable; a
   // peer is editable only while connected, and the banner narrates the
   // connecting / disconnected states.
-  function onShareStatus(entry, { role, state, memberCount, hostName, participants }) {
+  function onShareStatus(entry, { role, state, memberCount, hostName, hostDocName, participants }) {
     entry.shareStatus?.set({ role, state, memberCount, hostName });
     entry.shareInfo?.update(participants);
     if (role !== 'peer') return;
+    if (hostDocName) setPeerTitle(entry, hostDocName);
     const editable = state === 'connected';
     if (entry.area) entry.area.readOnly = !editable;
     setBanner(entry,
@@ -246,6 +247,16 @@ export function create() {
     entry.shareInfo = null;
     entry.shareStatus?.clear();
     applyWritability(entry); // restore editable state + correct banner
+  }
+
+  // Peer windows have no file; once the host's document name arrives over
+  // the session, show it as the window title. cb-window reads `label`
+  // only at build time, so update the rendered title element directly too.
+  function setPeerTitle(entry, name) {
+    if (!entry.win || !name) return;
+    entry.win.setAttribute('label', name);
+    const titleEl = entry.win.querySelector('.cb-title-label');
+    if (titleEl?.firstChild) titleEl.firstChild.nodeValue = name;
   }
 
   function updateTitle(entry) {

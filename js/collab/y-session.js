@@ -36,12 +36,13 @@ const CONNECT_TIMEOUT_MS = 8000;
  *   roomId: string,
  *   password?: string,
  *   expectHostPubkey?: string,
+ *   docName?: string,
  *   appId: string,
  *   role?: 'host' | 'peer',
  *   ydoc: any,
  *   awareness: any,
  *   hooks?: {
- *     onStatusChange?: (s: { state: string, memberCount: number, role: string, hostName: string, participants: Array<{ name: string, role: string, isSelf: boolean }> }) => void,
+ *     onStatusChange?: (s: { state: string, memberCount: number, role: string, hostName: string, hostDocName: string, participants: Array<{ name: string, role: string, isSelf: boolean }> }) => void,
  *     onTeardown?: () => void,
  *   },
  * }} opts
@@ -50,6 +51,7 @@ export async function joinSession(opts) {
   const role = opts.role === 'peer' ? 'peer' : 'host';
   const { appId, ydoc, awareness, hooks = {} } = opts;
   const expectHostPubkey = opts.expectHostPubkey || null;
+  const docName = opts.docName || '';   // host's document name, shown to peers
   if (!appId || !ydoc || !awareness) throw new Error('y-session: appId, ydoc, awareness are required');
   const roomId = opts.roomId;
   if (!roomId) throw new Error('y-session: roomId is required');
@@ -103,8 +105,19 @@ export async function joinSession(opts) {
     return list;
   };
 
+  // The (verified) host's document name, for the peer's window title.
+  const hostDocName = () => {
+    if (role === 'host') return docName;
+    for (const m of members.values()) {
+      if (m.role !== 'host') continue;
+      if (expectHostPubkey && m.pubkey !== expectHostPubkey) continue;
+      return m.docName || '';
+    }
+    return '';
+  };
+
   const fireStatus = () => {
-    try { hooks.onStatusChange?.({ state: status, memberCount: memberCount(), role, hostName: verifiedHostName, participants: participants() }); }
+    try { hooks.onStatusChange?.({ state: status, memberCount: memberCount(), role, hostName: verifiedHostName, hostDocName: hostDocName(), participants: participants() }); }
     catch (e) { console.error('[y-session] onStatusChange threw:', e); }
   };
 
@@ -273,6 +286,7 @@ export async function joinSession(opts) {
         pubkey: id.signingPubkey,
         screenName: id.screenName,
         role,
+        docName,
         ts: Date.now(),
       };
     },
@@ -282,6 +296,7 @@ export async function joinSession(opts) {
         pubkey: payload.pubkey,
         screenName: payload.screenName,
         role: payload.role === 'host' ? 'host' : 'peer',
+        docName: payload.docName || '',
         ts: payload.ts || Date.now(),
       });
       recomputeAndFire();

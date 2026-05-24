@@ -323,6 +323,7 @@ async function beginSession(entry, conn, ydoc, yText, awareness, hooks) {
   session.transport = await joinSession({
     roomId: conn.roomId, appId: APP_ID, password: conn.password,
     role: conn.role, expectHostPubkey: conn.expectHostPubkey,
+    docName: conn.role === 'host' ? (entry.win?.getAttribute('label') || '') : '',
     ydoc, awareness,
     hooks: {
       onStatusChange: ({ state, memberCount, hostName }) => {

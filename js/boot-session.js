@@ -7,6 +7,7 @@
 import { isMobile } from './mobile.js';
 import { loadOrCreate, setScreenName, current } from './identity.js';
 import { pushHandler } from './keyboard.js';
+import { autogenScreenName } from './screen-names.js';
 
 const MOBILE_WARN_KEY = 'cb.boot.mobileWarningDismissed';
 
@@ -60,10 +61,12 @@ function buildPanel(curtain, title) {
   return { panel, body, actions };
 }
 
-// Win2000-style logon. required:true (boot) → no Cancel, empty field, a
-// name is mandatory to continue. required:false (Log Off) → Cancel button,
-// field pre-filled with the current name and selected. When called without
-// a curtain (Log Off), creates and tears down its own curtain.
+// Win2000-style logon. required:true (boot) → no Cancel; field pre-filled
+// with a randomly generated screen name (classic chat-client style) so the
+// user can accept it or type over it. required:false (Log Off) → Cancel
+// button; field pre-filled with the current name. The field is always
+// pre-populated and selected. When called without a curtain (Log Off),
+// creates and tears down its own curtain.
 export function showLogin({ required = true, curtain = null } = {}) {
   const ownCurtain = !curtain;
   const c = curtain || makeCurtain();
@@ -79,10 +82,11 @@ export function showLogin({ required = true, curtain = null } = {}) {
     input.id = fieldId;
     input.type = 'text';
     input.className = 'cb-input-flat boot-field';
-    if (!required) {
-      const cur = current()?.screenName || '';
-      if (cur) input.value = cur;
-    }
+    // Pre-populate: Log Off keeps the current name; first-run boot seeds a
+    // random one. Either way the field is non-empty (so Log On is enabled)
+    // and selected, so the user can accept or type over it.
+    const existing = !required ? (current()?.screenName || '') : '';
+    input.value = existing || autogenScreenName();
     body.appendChild(label);
     body.appendChild(input);
 

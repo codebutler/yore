@@ -416,11 +416,16 @@ async function doMountWindow(manifest) {
   // connectedCallback (which fires synchronously on appendChild above),
   // so .cb-title is already in the DOM by this point.
   if (manifest.document) {
-    const { installDocumentClose, openDocumentMenu } = await import('./document-window.js');
+    const { installDocumentClose, installDocumentRename, openDocumentMenu } = await import('./document-window.js');
     installDocumentClose(win, manifest.document);
+    installDocumentRename(win, manifest.document);
     const titleEl = win.querySelector('cb-titlebar > .cb-title');
     if (titleEl) {
       titleEl.addEventListener('click', async (e) => {
+        // Label clicks are reserved for double-click rename (a single
+        // click on the label does nothing). The icon, chevron, and any
+        // gap around them open the menu.
+        if (/** @type {HTMLElement} */ (e.target).closest('.cb-title-label')) return;
         e.stopPropagation();
         await openDocumentMenu(win, manifest.document, titleEl);
       });

@@ -27,6 +27,7 @@ import {
   pathFor as vfsPathFor,
   list as vfsList,
   remove as vfsRemove,
+  uniqueName as vfsUniqueName,
   isWritablePath,
 } from './vfs/index.js';
 import { openMenu } from './menu.js';
@@ -235,4 +236,107 @@ export function installDocumentClose(win, documentCfg) {
     // _closeAction; skipping here avoids re-prompting the user.
     hideWindowGroup(win, { skipDirtyCheck: true });
   };
+}
+
+const DOCUMENTS_ROOT = '/Home/Documents';
+
+async function ensureDocumentsDir(appLabel) {
+  const segments = ['Home', 'Documents', appLabel];
+  let cur = '';
+  for (const seg of segments) {
+    cur += '/' + seg;
+    if (cur === '/Home') continue;
+    try { await vfsMkdir(cur); }
+    catch (err) {
+      if (err?.code !== 'EEXIST' && err?.code !== 'EISDIR') throw err;
+    }
+  }
+  return `${DOCUMENTS_ROOT}/${appLabel}`;
+}
+
+// Double-click on the title label flips it to a contenteditable field.
+// Enter / blur commits; Escape cancels. On commit, a draft is promoted
+// out of /Home/Library/<App>/Drafts/ into /Home/Documents/<App>/<new> —
+// the file stops being a draft and the close-prompt no longer fires.
+// Saved files are renamed in place. followById on the app side picks up
+// the new path and refreshes the displayed label.
+export function installDocumentRename(win, documentCfg) {
+  const labelEl = win.querySelector('cb-titlebar > .cb-title > .cb-title-label');
+  if (!labelEl) return;
+  labelEl.addEventListener('dblclick', async (e) => {
+    if (labelEl.isContentEditable) return;
+    e.stopPropagation();
+    e.preventDefault();
+    if (!isWritablePath(await currentPath(win))) return;
+    beginRename(win, documentCfg, labelEl);
+  });
+}
+
+function beginRename(win, documentCfg, labelEl) {
+  const originalText = labelEl.textContent || '';
+  // Strip the leading dirty marker ("• ") so the user edits the bare
+  // filename. The app's own updateTitle re-adds the marker if needed
+  // after the rename completes.
+  const editingFrom = originalText.replace(/^•\s*/, '');
+  labelEl.textContent = editingFrom;
+  labelEl.setAttribute('contenteditable', 'plaintext-only');
+
+  const sel = window.getSelection();
+  const range = document.createRange();
+  range.selectNodeContents(labelEl);
+  sel.removeAllRanges();
+  sel.addRange(range);
+  labelEl.focus();
+
+  let committed = false;
+  const cleanup = () => {
+    labelEl.removeAttribute('contenteditable');
+    labelEl.removeEventListener('keydown', onKey);
+    labelEl.removeEventListener('blur', onBlur);
+  };
+  const cancel = () => {
+    if (committed) return;
+    committed = true;
+    labelEl.textContent = originalText;
+    cleanup();
+  };
+  const commit = async () => {
+    if (committed) return;
+    committed = true;
+    cleanup();
+    const next = (labelEl.textContent || '').trim();
+    if (!next || next === editingFrom || next.includes('/')) {
+      labelEl.textContent = originalText;
+      return;
+    }
+    const path = await currentPath(win);
+    if (!path) {
+      labelEl.textContent = originalText;
+      return;
+    }
+    try {
+      let target;
+      if (isDraftPath(documentCfg, path)) {
+        const docDir = await ensureDocumentsDir(documentCfg.appLabel);
+        const unique = await vfsUniqueName(docDir, next);
+        target = `${docDir}/${unique}`;
+      } else {
+        const parent = dirname(path);
+        target = `${parent === '/' ? '' : parent}/${next}`;
+      }
+      await vfsMove(path, target);
+      // followById in the app fires updateTitle, which rewrites the
+      // label. No manual textContent set needed here.
+    } catch (e) {
+      console.warn('[document] rename failed:', e);
+      labelEl.textContent = originalText;
+    }
+  };
+  const onKey = (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); commit(); }
+    else if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+  };
+  const onBlur = () => { commit(); };
+  labelEl.addEventListener('keydown', onKey);
+  labelEl.addEventListener('blur', onBlur);
 }

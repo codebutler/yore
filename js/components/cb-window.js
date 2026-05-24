@@ -485,7 +485,7 @@ class CbWindow extends HTMLElement {
     this._wireDrag(titlebar && !dragAnywhere ? titlebar : this);
     if (titlebar) {
       titlebar.addEventListener('dblclick', (e) => {
-        if (/** @type {HTMLElement} */ (e.target).closest('cb-close, cb-collapse')) return;
+        if (/** @type {HTMLElement} */ (e.target).closest('cb-close, cb-collapse, [data-document-title]')) return;
         this.toggleCollapse();
       });
     }

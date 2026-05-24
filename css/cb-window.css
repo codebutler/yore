@@ -374,6 +374,18 @@ cb-window.maximized { box-shadow: none; }
   text-transform: none;
 }
 
+/* While the label is editable (double-clicked into rename mode), show
+   the user's real casing — the surrounding CSS uppercases the title for
+   chrome aesthetics, but during edit the typed value should be visible
+   verbatim. A subtle outline + bg confirm focus. */
+.cb-title-label[contenteditable] {
+  text-transform: none;
+  cursor: var(--cursor-text);
+  outline: 1px solid rgb(var(--c-accent) / 0.6);
+  background: var(--bg-input);
+  padding: 0 2px;
+}
+
 /* Toolbar — the shared chrome strip every app's toolbar should use.
    Apps wrap their toolbar buttons in `<cb-toolbar class="<app>-toolbar">`
    so the descendant selectors below give them touch-target sizing,

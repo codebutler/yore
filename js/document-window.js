@@ -30,7 +30,7 @@ import {
   isWritablePath,
 } from './vfs/index.js';
 import { openMenu } from './menu.js';
-import { promptDialog, alertDialog, confirmDialog } from './dialog.js';
+import { confirmDialog } from './dialog.js';
 import { pickPath } from './file-picker.js';
 import { hideWindowGroup } from './window-actions.js';
 
@@ -113,25 +113,27 @@ export async function currentPath(win) {
 
 // Opens the document-window menu anchored to the clicked title region.
 // Entry point app-mount dispatches to from a title click.
+// Renaming lives on the title label (double-click) rather than in the
+// menu. Move is hidden on drafts — the draft → saved-doc flow is to
+// rename in place; an explicit relocate isn't useful while it's still
+// in /Home/Library/<App>/Drafts/.
 export async function openDocumentMenu(win, documentCfg, anchorEl) {
   const path = await currentPath(win);
   const writable = path ? isWritablePath(path) : false;
+  const draft = isDraftPath(documentCfg, path);
   const rect = anchorEl.getBoundingClientRect();
-  openMenu({
-    x: rect.left,
-    y: rect.bottom,
-    items: [
-      { label: 'New',       action: () => doNew(documentCfg) },
-      { label: 'Open…',     action: () => doOpen(documentCfg) },
-      { separator: true },
-      { label: 'Rename…',   disabled: !path || !writable,
-        action: () => doRename(win) },
-      { label: 'Move…',     disabled: !path || !writable,
-        action: () => doMove(win) },
-      { label: 'Duplicate', disabled: !path,
-        action: () => doDuplicate(win, documentCfg) },
-    ],
-  });
+  const items = [
+    { label: 'New',       action: () => doNew(documentCfg) },
+    { label: 'Open…',     action: () => doOpen(documentCfg) },
+    { separator: true },
+  ];
+  if (!draft) {
+    items.push({ label: 'Move…', disabled: !path || !writable,
+      action: () => doMove(win) });
+  }
+  items.push({ label: 'Duplicate', disabled: !path,
+    action: () => doDuplicate(win, documentCfg) });
+  openMenu({ x: rect.left, y: rect.bottom, items });
 }
 
 async function doNew(documentCfg) {
@@ -151,28 +153,6 @@ async function doOpen(documentCfg) {
   });
   if (!picked) return;
   documentCfg.open(picked);
-}
-
-async function doRename(win) {
-  const path = await currentPath(win);
-  if (!path) return;
-  const current = basename(path);
-  const next = await promptDialog('Rename to:', {
-    title: 'Rename',
-    defaultValue: current,
-    okLabel: 'Rename',
-  });
-  if (next == null) return;
-  const trimmed = next.trim();
-  if (!trimmed || trimmed === current) return;
-  // Disallow path separators — Rename is folder-local.
-  if (trimmed.includes('/')) {
-    await alertDialog('Name cannot contain "/".', { title: 'Rename' });
-    return;
-  }
-  const parent = dirname(path);
-  const target = `${parent === '/' ? '' : parent}/${trimmed}`;
-  await vfsMove(path, target);
 }
 
 async function doMove(win) {

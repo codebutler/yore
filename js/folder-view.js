@@ -147,6 +147,9 @@ export function createFolderView(opts) {
 
     // After a marquee or stock click, sync selectionSet from the DOM.
     grid.addEventListener('click', () => syncSelectionFromGrid(grid));
+    // Marquee finishes with pointerup (its synthetic click is swallowed).
+    // Sync selection on pointerup so marquee result lands in selectionSet.
+    grid.addEventListener('pointerup', () => syncSelectionFromGrid(grid));
 
     grid.addEventListener('contextmenu', (e) => {
       const target = /** @type {HTMLElement} */ (e.target);
@@ -200,6 +203,11 @@ export function createFolderView(opts) {
         onOpen: (en) => onOpen(en),
       }),
     }));
+
+    // wireTileBehaviors stopPropagation prevents the grid-level click
+    // listener from firing on tile clicks. Sync selection here so
+    // selectionSet + onSelectionChange stay in step with the DOM.
+    tile.addEventListener('click', () => syncSelectionFromGrid(grid));
 
     // Drag wiring (formerly in js/apps/filer/tile-drag.js). Selectable
     // source even for read-only entries — drop targets handle rejection.

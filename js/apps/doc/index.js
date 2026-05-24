@@ -139,10 +139,6 @@ function wireDocWindow(entry) {
   wireToolbar(entry);
   entry.editor.addEventListener('input', () => {
     markDocumentEdited(entry.win);
-    if (!entry.dirty) {
-      entry.dirty = true;
-      updateTitle(entry);
-    }
     scheduleSave(entry);
     updateStatus(entry);
   });
@@ -608,11 +604,10 @@ function applyWritability(entry) {
 
 function updateTitle(entry) {
   if (!entry.win) return;
-  const base = pathLabel(entry.path);
-  const newLabel = entry.dirty ? '• ' + base : base;
-  entry.win.setAttribute('label', newLabel);
+  const label = pathLabel(entry.path);
+  entry.win.setAttribute('label', label);
   const titleEl = entry.win.querySelector('.cb-title-label');
-  if (titleEl?.firstChild) titleEl.firstChild.nodeValue = newLabel;
+  if (titleEl?.firstChild) titleEl.firstChild.nodeValue = label;
 }
 
 async function loadInto(entry) {
@@ -691,10 +686,6 @@ function flushSave(entry) {
   // presentation-only and stripped through a clone so the live panel
   // isn't disturbed mid-search.
   writeById(entry.id, { type: 'doc', creator: 'doc', body: serializeBody(entry.editor) })
-    .then(() => {
-      entry.dirty = false;
-      updateTitle(entry);
-    })
     .catch((err) => {
       console.error('[doc] save failed:', err);
       showSaveErrorToast(entry, err);
@@ -727,10 +718,6 @@ function serializeBody(editor) {
 }
 
 function scheduleSave(entry) {
-  if (!entry.dirty) {
-    entry.dirty = true;
-    updateTitle(entry);
-  }
   if (entry.saveTimer) clearTimeout(entry.saveTimer);
   entry.saveTimer = setTimeout(() => flushSave(entry), SAVE_DEBOUNCE_MS);
 }

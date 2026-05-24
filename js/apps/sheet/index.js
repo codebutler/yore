@@ -1084,11 +1084,10 @@ function summarize(entry) {
 
 function updateTitle(entry) {
   if (!entry.win) return;
-  const base = pathLabel(entry.path).toUpperCase();
-  const newLabel = entry.dirty ? '• ' + base : base;
-  entry.win.setAttribute('label', newLabel);
+  const label = pathLabel(entry.path).toUpperCase();
+  entry.win.setAttribute('label', label);
   const titleEl = entry.win.querySelector('.cb-title-label');
-  if (titleEl?.firstChild) titleEl.firstChild.nodeValue = newLabel;
+  if (titleEl?.firstChild) titleEl.firstChild.nodeValue = label;
 }
 
 function serializeBody(entry) {
@@ -1100,10 +1099,6 @@ function flushSave(entry) {
   if (!entry.id) return;
   if (entry.writable === false) return;
   writeById(entry.id, { type: 'sheet', creator: 'sheet', body: serializeBody(entry) })
-    .then(() => {
-      entry.dirty = false;
-      updateTitle(entry);
-    })
     .catch((err) => {
       console.error('[sheet] save failed:', err);
       showSaveErrorToast(entry, err);
@@ -1123,10 +1118,6 @@ function showSaveErrorToast(entry, err) {
 
 function scheduleSave(entry) {
   markDocumentEdited(entry.win);
-  if (!entry.dirty) {
-    entry.dirty = true;
-    updateTitle(entry);
-  }
   if (entry.saveTimer) clearTimeout(entry.saveTimer);
   entry.saveTimer = setTimeout(() => flushSave(entry), SAVE_DEBOUNCE_MS);
 }

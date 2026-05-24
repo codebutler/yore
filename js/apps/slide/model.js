@@ -1,15 +1,31 @@
 // Pure data helpers for a Slide stack. No DOM, no async, no VFS.
+//
+// v2 schema: stacks have a `backgrounds` array; each card has a `bgId`
+// pointing into it. v1 stacks (no `backgrounds`) migrate on parse by
+// creating one empty background and assigning every card to it.
 
 const DEFAULT_W = 640;
 const DEFAULT_H = 400;
 const rand = () => Math.random().toString(36).slice(2, 10);
 
-export function newCard() {
-  return { id: 'card-' + rand(), paint: '', objects: [] };
+export function newBackground() {
+  return { id: 'bg-' + rand(), paint: '', objects: [] };
+}
+
+export function newCard(bgId) {
+  return { id: 'card-' + rand(), bgId, paint: '', objects: [] };
 }
 
 export function newStack() {
-  return { version: 1, width: DEFAULT_W, height: DEFAULT_H, current: 0, cards: [newCard()] };
+  const bg = newBackground();
+  return {
+    version: 2,
+    width: DEFAULT_W,
+    height: DEFAULT_H,
+    current: 0,
+    backgrounds: [bg],
+    cards: [newCard(bg.id)],
+  };
 }
 
 export function parseStack(body) {
@@ -17,20 +33,43 @@ export function parseStack(body) {
   try { raw = typeof body === 'string' ? JSON.parse(body) : body; }
   catch { raw = null; }
   if (!raw || typeof raw !== 'object') return newStack();
+
+  // Backgrounds: migrate v1 (no `backgrounds`) by creating one empty bg.
+  let backgrounds = Array.isArray(raw.backgrounds) && raw.backgrounds.length
+    ? raw.backgrounds.map(normalizeBackground)
+    : [newBackground()];
+
+  // Cards: every card needs a valid bgId pointing into backgrounds.
+  // If missing or stale, fall back to the first bg.
+  const validBgIds = new Set(backgrounds.map(b => b.id));
+  const fallbackBgId = backgrounds[0].id;
   const cards = Array.isArray(raw.cards) && raw.cards.length
-    ? raw.cards.map(normalizeCard) : [newCard()];
+    ? raw.cards.map(c => normalizeCard(c, validBgIds, fallbackBgId))
+    : [newCard(fallbackBgId)];
+
   return {
-    version: 1,
+    version: 2,
     width:   Number.isFinite(raw.width)  ? raw.width  : DEFAULT_W,
     height:  Number.isFinite(raw.height) ? raw.height : DEFAULT_H,
     current: clamp(raw.current ?? 0, 0, cards.length - 1),
+    backgrounds,
     cards,
   };
 }
 
-function normalizeCard(c) {
+function normalizeBackground(b) {
+  return {
+    id:    typeof b?.id === 'string'    ? b.id    : 'bg-' + rand(),
+    paint: typeof b?.paint === 'string' ? b.paint : '',
+    objects: Array.isArray(b?.objects) ? b.objects.filter(isValidObject) : [],
+  };
+}
+
+function normalizeCard(c, validBgIds, fallbackBgId) {
+  const bgId = typeof c?.bgId === 'string' && validBgIds.has(c.bgId) ? c.bgId : fallbackBgId;
   return {
     id:    typeof c?.id === 'string'    ? c.id    : 'card-' + rand(),
+    bgId,
     paint: typeof c?.paint === 'string' ? c.paint : '',
     objects: Array.isArray(c?.objects) ? c.objects.filter(isValidObject) : [],
   };
@@ -53,24 +92,65 @@ export function newObject(kind, props = {}) {
   throw new Error('unknown object kind: ' + kind);
 }
 
+// Background of the currently-visible card. Always returns a bg
+// (parseStack guarantees at least one bg + every card has a valid bgId).
+export function currentBg(stack) {
+  const card = stack.cards[stack.current];
+  return stack.backgrounds.find(b => b.id === card.bgId) ?? stack.backgrounds[0];
+}
+
+export function bgForCard(stack, card) {
+  return stack.backgrounds.find(b => b.id === card.bgId) ?? stack.backgrounds[0];
+}
+
 export function addCardAfter(stack, index) {
-  const card = newCard();
+  // Adjacency rule: new card inherits the current card's bgId.
+  const card = newCard(stack.cards[index].bgId);
   stack.cards.splice(index + 1, 0, card);
   stack.current = index + 1;
   return card;
+}
+
+// Create a new background AND a new card pointing to it, inserted
+// after `index`. This is the user-visible "New Background" action.
+export function addBackgroundAfter(stack, index) {
+  const bg = newBackground();
+  stack.backgrounds.push(bg);
+  const card = newCard(bg.id);
+  stack.cards.splice(index + 1, 0, card);
+  stack.current = index + 1;
+  return { bg, card };
 }
 
 export function deleteCard(stack, index) {
   if (stack.cards.length <= 1) return false;
   stack.cards.splice(index, 1);
   stack.current = Math.min(stack.current, stack.cards.length - 1);
+  cleanupOrphanBgs(stack);
   return true;
+}
+
+// Drop any background no card points to. Always preserves at least one
+// background (we still need a target for the surviving card[s]).
+export function cleanupOrphanBgs(stack) {
+  if (stack.backgrounds.length <= 1) return;
+  const used = new Set(stack.cards.map(c => c.bgId));
+  stack.backgrounds = stack.backgrounds.filter(b => used.has(b.id));
+  if (stack.backgrounds.length === 0) {
+    // Defensive: should never happen given the early-return above plus
+    // the card-list-not-empty invariant, but if it does, recreate one
+    // empty bg and reassign every card to it.
+    const bg = newBackground();
+    stack.backgrounds = [bg];
+    for (const c of stack.cards) c.bgId = bg.id;
+  }
 }
 
 export function duplicateCard(stack, index) {
   const src = stack.cards[index];
   const clone = {
     id: 'card-' + rand(),
+    bgId: src.bgId,
     paint: src.paint,
     objects: src.objects.map(o => ({ ...o, id: 'obj-' + rand() })),
   };

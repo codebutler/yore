@@ -6,6 +6,7 @@ Desktop-metaphor SPA. Vanilla ES modules served as static files — no build ste
 - **Verify visually before reporting done.** Reload the running Playwright/browser and reproduce the original failure case. Type-clean and lint-clean ≠ feature works. When Eric says "still broken", the previous fix didn't land or didn't address the case — re-reproduce, don't re-theorize.
 - **Don't start a dev server** — Eric usually has one running. Ask for the URL/port if you need it.
 - "commit it" / "commit all" / "commit as you go" = stage + short conventional-style message (`feat(cards):`, `fix(chat):`) + commit. No diff review pause.
+- **NEVER `git add -A` / `git add --all` / `git commit -a`.** Always stage files explicitly by path (`git add path/to/file …`) so unrelated changes don't get swept into a commit.
 - "go" / "keep going" / "finish" = continue without re-asking. Skip the brainstorm dance for small follow-ups.
 - Scale planning to scope — Eric pushes back on overplanning ("i thought this would be really simple"). Brief options-discussion only for new apps / new wallpapers / cross-cutting refactors.
 - When fixing a list, work through it and commit per logical unit; don't ask about order.

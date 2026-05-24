@@ -1,7 +1,7 @@
-// Generic Yjs↔Trystero session shim. Joins a Trystero room scoped by
-// (appId, slug), runs the state-vector handshake on peer-join,
-// broadcasts local Y.Doc updates, broadcasts/receives awareness state
-// (in-text cursors), and maintains an app-visible member list via
+// Generic Yjs↔Trystero session shim. Joins a Trystero room keyed by
+// roomId, runs the state-vector handshake on peer-join, broadcasts
+// local Y.Doc updates, broadcasts/receives awareness state (in-text
+// cursors), and maintains an app-visible member list via
 // installPresenceProtocol.
 //
 // Apps construct their own Y.Doc (with whatever shape — Y.Text,
@@ -9,37 +9,18 @@
 // is data-type-agnostic; what gets sync'd is whatever the Y.Doc holds.
 //
 // Public surface:
-//   joinSession({ slug, appId, ydoc, awareness, hooks }) → { leave }
 //   joinSession({ roomId, password, expectHostPubkey, appId, role, ydoc, awareness, hooks }) → { leave }
 //
 // Apps own:
 //   - editor ↔ Y.Doc binding (Y.Text observer / Y.Array observer etc.)
 //   - cursor rendering (read from awareness.getStates() on rAF)
 //   - at-most-one-session enforcement (the shim is reentrant)
-//
-// Legacy slug path is unsigned; "trust within a room" posture, slug the
-// only auth boundary — matches Paint's model. The invite-link path adds
-// host-pubkey signature verification (challenge/response) on top.
 
 import { Y, syncProtocol, awarenessProtocol, encoding, decoding } from '../../vendor/yjs/yjs.mjs';
 import { ensureOnline, getTrystero, networkState } from '../network/index.js';
 import { installPresenceProtocol } from '../network/presence.js';
 import { current as currentIdentity, loadOrCreate as loadIdentity } from '../identity.js';
 import { signRoomNonce, verifyRoomNonce, randomNonce } from './invite.js';
-
-const ROOM_PREFIX_BY_APP = {
-  // appId → room prefix. `cb-board` matches Paint's pre-Yjs room name
-  // so users on the old build still meet users on this one. `cb-text`
-  // is a fresh namespace (Text didn't share before).
-  'cb-board': 'cb-board-',
-  'cb-text':  'cb-text-',
-};
-
-function roomNameFor(appId, slug) {
-  const prefix = ROOM_PREFIX_BY_APP[appId];
-  if (!prefix) throw new Error(`y-session: unknown appId "${appId}"`);
-  return prefix + slug;
-}
 
 // Connection state surfaced to the app via onStatusChange:
 //   'connecting'   — peer joined, no host seen yet (read-only)
@@ -52,8 +33,7 @@ const CONNECT_TIMEOUT_MS = 8000;
 
 /**
  * @param {{
- *   slug?: string,
- *   roomId?: string,
+ *   roomId: string,
  *   password?: string,
  *   expectHostPubkey?: string,
  *   appId: string,
@@ -68,12 +48,12 @@ const CONNECT_TIMEOUT_MS = 8000;
  */
 export async function joinSession(opts) {
   const role = opts.role === 'peer' ? 'peer' : 'host';
-  const { slug, appId, ydoc, awareness, hooks = {} } = opts;
+  const { appId, ydoc, awareness, hooks = {} } = opts;
   const expectHostPubkey = opts.expectHostPubkey || null;
   if (!appId || !ydoc || !awareness) throw new Error('y-session: appId, ydoc, awareness are required');
-  const roomId = opts.roomId || (slug ? roomNameFor(appId, slug) : null);
-  if (!roomId) throw new Error('y-session: roomId or slug is required');
-  const password = opts.password || undefined; // slug path → undefined = unencrypted signaling
+  const roomId = opts.roomId;
+  if (!roomId) throw new Error('y-session: roomId is required');
+  const password = opts.password || undefined;
 
   await loadIdentity();
   await ensureOnline();

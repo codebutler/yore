@@ -28,11 +28,28 @@ function listingId(path) { return 'listing:' + path; }
 
 // ── Mount table ──────────────────────────────────────────────────────
 
+// Each mount can declare folder xattrs for its synthetic mount-point
+// row and any backend record that doesn't carry the xattr itself.
+//   - For staticFs backends, xattrs live inside the staticFs config so
+//     the backend can stamp them on its synthesized folder entries; the
+//     dispatcher reads them back via fs.xattrsFor(sub).
+//   - For other backends (userFS, netFS) the mount entry carries a
+//     direct `xattrs` map keyed by mount-relative sub-path. The
+//     dispatcher overlays these onto records that don't already declare
+//     the same fields — never overrides an existing xattr.
 const MOUNTS = [
   // ── /Home — the single user home. Everything under /Home is userFS
   //     (IDB). The seeded music/movie library lives here too — see
   //     system-defaults' seedMusic / seedMovies for the boot-time write.
-  { path: '/Home',                       fs:   userFS },
+  //     The root inode itself doesn't carry an icon in IDB; the xattrs
+  //     overlay below supplies it.
+  {
+    path: '/Home',
+    fs: userFS,
+    xattrs: {
+      '/': { icon: 'px-home' },
+    },
+  },
 
   // ── /Apps — apps split by `category` (defaults to `kind`).
   // One read-only backend covers the whole subtree; categories are
@@ -50,11 +67,20 @@ const MOUNTS = [
         '/Media':    () => appsByCategory('media').map(appEntry),
         '/Work':     () => appsByCategory('work').map(appEntry),
       },
+      xattrs: {
+        '/':         { icon: 'px-blocks' },
+        '/Games':    { icon: 'px-gamepad' },
+        '/Internet': { icon: 'px-cloud' },
+        '/Media':    { icon: 'px-media' },
+        '/Tools':    { icon: 'px-toolcase' },
+        '/Work':     { icon: 'px-briefcase' },
+      },
     }),
   },
 
   // ── /System — wallpapers/savers/settings. Same single-backend pattern
-  //     as /Apps. No '/' key — /System itself is just the folder index.
+  //     as /Apps. No '/' subtree key — /System itself is just the folder
+  //     index, populated by the xattrs '/' entry.
   {
     path: '/System',
     fs: staticFs({
@@ -63,6 +89,10 @@ const MOUNTS = [
         '/Toys':     () => appsByCategory('wallpaper').map(wpEntry),
         '/Savers':   () => appsByCategory('saver').map(saverEntry),
         '/Settings': () => appsByCategory('setting').map(appEntry),
+      },
+      xattrs: {
+        '/':         { icon: 'px-toolcase' },
+        '/Settings': { icon: 'px-settings-cog' },
       },
     }),
   },
@@ -73,8 +103,27 @@ const MOUNTS = [
   //     deep — i.e. you can drop a file into `/Network/<peer>/Shared/`
   //     but you can't create subfolders or overwrite. Everything else
   //     under /Network is read-only.
-  { path: '/Network',            fs:   netFS },
+  {
+    path: '/Network',
+    fs: netFS,
+    xattrs: {
+      '/': { icon: 'px-server' },
+    },
+  },
 ];
+
+// Xattrs for the synthesized root listing (`/`) — which has no mount of
+// its own, just the four mount-point rows under it.
+const ROOT_XATTRS = { icon: 'px-computer' };
+
+// Folder xattrs for `sub` on `mount`. Checks the mount entry's direct
+// xattrs map first, then falls back to the backend's own xattrsFor() —
+// staticFs exposes one because it owns its subtree configuration.
+function mountXattrs(mount, sub) {
+  if (mount.xattrs?.[sub]) return mount.xattrs[sub];
+  if (typeof mount.fs.xattrsFor === 'function') return mount.fs.xattrsFor(sub);
+  return null;
+}
 
 // ── Introspection ────────────────────────────────────────────────────
 // Read-only snapshot of the mount table for tooling (Internals' VFS tab).
@@ -187,30 +236,6 @@ function mountsUnder(path) {
   return out;
 }
 
-// Curated glyphs for synthetic mount-point folders that have no
-// backend record to attach an icon xattr to (`/`, `/Apps/*`, `/System`,
-// `/Network`). Real backend folders under `/Home` store their icon as a
-// per-record xattr — see init() for the seed. Don't add new entries
-// here for paths that have (or could have) a backing record.
-//
-// `/Home` is the one borderline case: the userFS root inode is seeded
-// by the IDB upgrade path, not by our ensureFolder seed, so we keep its
-// fallback here rather than threading an xattr write through the
-// mount-root code path.
-const FOLDER_ICONS = {
-  '/':               'px-computer',
-  '/Home':           'px-home',
-  '/Apps':           'px-blocks',
-  '/Apps/Games':     'px-gamepad',
-  '/Apps/Internet':  'px-cloud',
-  '/Apps/Media':     'px-media',
-  '/Apps/Tools':     'px-toolcase',
-  '/Apps/Work':      'px-briefcase',
-  '/System':         'px-toolcase',
-  '/System/Settings': 'px-settings-cog',
-  '/Network':        'px-server',
-};
-
 function derivedFolders(path) {
   const prefix = path === '/' ? '/' : path + '/';
   const seen = new Map();
@@ -218,11 +243,13 @@ function derivedFolders(path) {
     const firstSeg = m.path.slice(prefix.length).split('/')[0];
     if (!seen.has(firstSeg)) {
       const full = prefix + firstSeg;
+      // The synthesized row represents the child mount's root from the
+      // parent's perspective — its xattrs come from that mount.
       seen.set(firstSeg, {
         type: 'folder',
         name: firstSeg,
         path: full,
-        ...(FOLDER_ICONS[full] ? { icon: FOLDER_ICONS[full] } : {}),
+        ...(mountXattrs(m, '/') || {}),
       });
     }
   }
@@ -279,19 +306,32 @@ function reshape(backend, records) {
     const sub = r.path;
     const writable = checker ? !!checker(sub) : true;
     const fullPath = backend.path + (r.path === '/' ? '' : r.path);
-    // Curated FOLDER_ICONS overlay also applies to backend-stored
-    // folders (e.g. /Home/Library, /Home/Trash) — those records don't
-    // carry an icon in IDB, so the well-known path map is the only
-    // source. Don't override an icon the record already declares.
-    const folderIcon = r.type === 'folder' && !r.icon && FOLDER_ICONS[fullPath];
+    // Mount-level xattrs overlay backend-stored folders (e.g. /Home
+    // root inode has no icon in IDB) — apply only fields the record
+    // didn't already declare so a user-customized xattr wins.
+    const overlay = r.type === 'folder' ? mountXattrs(backend, sub) : null;
+    const fill = overlay ? overlayMissing(r, overlay) : null;
     return {
       ...r,
       path: fullPath,
       parent: r.parent != null ? backend.path + (r.parent === '/' ? '' : r.parent) : undefined,
       writable,
-      ...(folderIcon ? { icon: folderIcon } : {}),
+      ...(fill || {}),
     };
   });
+}
+
+// Return only the keys of `overlay` that `r` doesn't already declare —
+// i.e. the xattrs we should fill in from the mount-level config without
+// stomping anything the backend record already stamped.
+function overlayMissing(r, overlay) {
+  let out = null;
+  for (const k of Object.keys(overlay)) {
+    if (r[k] != null) continue;
+    if (!out) out = {};
+    out[k] = overlay[k];
+  }
+  return out;
 }
 
 // Synthetic / staticFs entries never carry a persistent id — stamp one.
@@ -328,7 +368,7 @@ export async function stat(path) {
   if (path === '/') {
     return {
       id: listingId('/'), type: 'folder', name: '', path: '/', writable: false,
-      ...(FOLDER_ICONS['/'] ? { icon: FOLDER_ICONS['/'] } : {}),
+      ...ROOT_XATTRS,
     };
   }
   const backend = backendFor(path);
@@ -337,11 +377,13 @@ export async function stat(path) {
     const rec = await backend.fs.stat(sub);
     if (rec) return reshape(backend, [rec])[0];
   }
-  // An intermediate folder synthesized from mounts beneath it?
+  // An intermediate folder synthesized from mounts beneath it. None of
+  // our current mounts have intermediate paths above their root, so this
+  // is mostly defensive — but if we ever add a nested layout we still
+  // want a stable result.
   if (mountsUnder(path).length > 0) {
     return withListingId({
       type: 'folder', name: basename(path), path,
-      ...(FOLDER_ICONS[path] ? { icon: FOLDER_ICONS[path] } : {}),
     });
   }
   return null;

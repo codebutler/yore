@@ -10,9 +10,11 @@
 //   subtree    — { [sub]: () => entries[] }. `sub` is mount-relative
 //                ('/' for the mount root, '/Tools' for /Apps/Tools, …).
 //                Folder entries between known keys are synthesized.
-//   icons      — optional { [sub]: 'px-class' } for synthesized folders.
-//                FOLDER_ICONS in vfs/index.js is also consulted via the
-//                dispatcher's reshape pass, so most callers can omit this.
+//   xattrs     — optional { [sub]: { icon, … } } folder metadata for
+//                the mount root and synthesized intermediate folders.
+//                Exposed via xattrsFor(sub) so the dispatcher can also
+//                use them when synthesizing the mount-point row from
+//                a parent listing.
 //
 // Entry paths returned by subtree functions may be full (e.g.
 // '/Apps/Tools/Hearts.app') or mount-relative — the backend strips the
@@ -29,7 +31,7 @@ function dirname(path) {
   return i <= 0 ? '/' : path.slice(0, i);
 }
 
-export function staticFs({ mountPath, subtree, icons = {} }) {
+export function staticFs({ mountPath, subtree, xattrs = {} }) {
   function toSub(path) {
     if (!path) return '/';
     if (path === mountPath) return '/';
@@ -63,7 +65,7 @@ export function staticFs({ mountPath, subtree, icons = {} }) {
         type: 'folder',
         name,
         path: fullSub,
-        ...(icons[fullSub] ? { icon: icons[fullSub] } : {}),
+        ...(xattrs[fullSub] || {}),
       });
     });
   }
@@ -73,7 +75,7 @@ export function staticFs({ mountPath, subtree, icons = {} }) {
       type: 'folder',
       name: basename(sub),
       path: sub,
-      ...(icons[sub] ? { icon: icons[sub] } : {}),
+      ...(xattrs[sub] || {}),
     });
   }
 
@@ -81,6 +83,7 @@ export function staticFs({ mountPath, subtree, icons = {} }) {
     name: 'staticFs',
     readOnly: true,
     isWritablePath() { return false; },
+    xattrsFor(sub) { return xattrs[sub] || null; },
 
     async init() {},
 

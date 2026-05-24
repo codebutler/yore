@@ -1,7 +1,11 @@
 <template id="tpl-text">
   <div class="text-body">
     <div class="text-banner" hidden>Read only — this file lives on another machine.</div>
-    <textarea class="text-area" spellcheck="false" placeholder="Type here…"></textarea>
+    <div class="text-area-wrap">
+      <textarea class="text-area" spellcheck="false" placeholder="Type here…"></textarea>
+      <div class="text-cursors" aria-hidden="true"></div>
+      <div class="text-cursor-mirror" aria-hidden="true"></div>
+    </div>
     <cb-statusbar class="text-status">
       <span class="text-share-info" hidden>
         <span class="px-icon px-users"></span>

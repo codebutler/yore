@@ -13,6 +13,7 @@ import { loadTemplate } from '../../template-loader.js';
 import { mountWindow } from '../../app-mount.js';
 import { closeWindow } from '../../window-actions.js';
 import { networkState } from '../../network/index.js';
+import { cursorColorForPubkey } from '../../cursor-colors.js';
 
 const APP_ID = 'cb-text';
 
@@ -29,6 +30,7 @@ let sharedEntry = null;
  *   memberCount: number,
  *   leaving: boolean,
  *   handlers: { onInput: () => void, onObserve: (event: any) => void },
+ *   teardownOverlay: (() => void) | null,
  *   hooks: object,
  * } | null}
  */
@@ -178,6 +180,163 @@ export async function stopActiveSession() {
   await stopSharing(sharedEntry);
 }
 
+// ── Cursor overlay ─────────────────────────────────────────────────────
+
+function installCursorOverlay(entry, awareness) {
+  const wrap = entry.area.closest('.text-area-wrap');
+  if (!wrap) return null;
+  const layer  = wrap.querySelector('.text-cursors');
+  const mirror = wrap.querySelector('.text-cursor-mirror');
+  if (!layer || !mirror) return null;
+
+  copyTextareaStyleToMirror(entry.area, mirror);
+
+  let rafId = null;
+  let stopped = false;
+
+  // Push our local caret + selection into awareness whenever it
+  // moves. selectionchange fires document-wide; filter to our textarea.
+  const onSel = () => {
+    if (document.activeElement !== entry.area) return;
+    const s = entry.area.selectionStart;
+    const e = entry.area.selectionEnd;
+    const state = awareness.getLocalState() || {};
+    awareness.setLocalState({
+      ...state,
+      cursor: { anchor: s, head: e },
+    });
+  };
+  document.addEventListener('selectionchange', onSel);
+
+  const tick = () => {
+    if (stopped) return;
+    rafId = requestAnimationFrame(tick);
+    render();
+  };
+
+  function render() {
+    mirror.textContent = entry.area.value;
+    mirror.scrollTop = entry.area.scrollTop;
+    mirror.scrollLeft = entry.area.scrollLeft;
+    const states = awareness.getStates();
+    const localId = awareness.clientID;
+    const fragment = document.createDocumentFragment();
+    for (const [clientId, st] of states) {
+      if (clientId === localId) continue;
+      const cursor = st?.cursor;
+      const user = st?.user;
+      if (!cursor || !user) continue;
+      const color = cursorColorForPubkey(user.pubkey || String(clientId));
+      const { anchor, head } = cursor;
+      const a = Math.min(anchor, head), h = Math.max(anchor, head);
+      // Caret at head
+      const caretRect = positionFor(mirror, head);
+      if (caretRect) {
+        const caret = document.createElement('div');
+        caret.className = 'text-cursor';
+        caret.style.left = caretRect.left + 'px';
+        caret.style.top  = caretRect.top + 'px';
+        caret.style.height = caretRect.height + 'px';
+        caret.style.background = color;
+        fragment.appendChild(caret);
+
+        const label = document.createElement('div');
+        label.className = 'text-cursor-label';
+        label.textContent = user.name || 'Anon';
+        label.style.left = caretRect.left + 'px';
+        label.style.top  = caretRect.top + 'px';
+        label.style.background = color;
+        fragment.appendChild(label);
+      }
+      // Selection range
+      if (a !== h) {
+        const rects = selectionRects(mirror, a, h);
+        for (const r of rects) {
+          const sel = document.createElement('div');
+          sel.className = 'text-cursor-selection';
+          sel.style.left   = r.left   + 'px';
+          sel.style.top    = r.top    + 'px';
+          sel.style.width  = r.width  + 'px';
+          sel.style.height = r.height + 'px';
+          sel.style.background = color;
+          fragment.appendChild(sel);
+        }
+      }
+    }
+    layer.replaceChildren(fragment);
+  }
+
+  rafId = requestAnimationFrame(tick);
+
+  return () => {
+    stopped = true;
+    if (rafId) cancelAnimationFrame(rafId);
+    document.removeEventListener('selectionchange', onSel);
+    layer.replaceChildren();
+  };
+}
+
+// Copy enough of the textarea's computed style to the mirror that
+// per-character positions match. Re-call on resize if you observe drift.
+function copyTextareaStyleToMirror(textarea, mirror) {
+  const cs = getComputedStyle(textarea);
+  const props = [
+    'font', 'fontKerning', 'letterSpacing', 'wordSpacing',
+    'lineHeight', 'tabSize',
+    'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
+    'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth',
+    'boxSizing', 'width', 'height',
+  ];
+  for (const p of props) mirror.style[p] = cs[p];
+  mirror.style.borderStyle = 'solid';
+  mirror.style.borderColor = 'transparent';
+}
+
+// Position of the character boundary at `offset` within the mirror,
+// returned in textarea-local coords.
+function positionFor(mirror, offset) {
+  const text = mirror.textContent;
+  const pre = text.slice(0, offset);
+  const post = text.slice(offset);
+  mirror.textContent = '';
+  mirror.appendChild(document.createTextNode(pre));
+  const marker = document.createElement('span');
+  marker.textContent = '​'; // zero-width to take a layout slot
+  mirror.appendChild(marker);
+  mirror.appendChild(document.createTextNode(post));
+  const mrect = mirror.getBoundingClientRect();
+  const r = marker.getBoundingClientRect();
+  mirror.textContent = text;
+  return {
+    left: r.left - mrect.left,
+    top:  r.top  - mrect.top,
+    height: r.height,
+  };
+}
+
+// One rect per visual line covering [start, end].
+function selectionRects(mirror, start, end) {
+  const text = mirror.textContent;
+  const pre  = text.slice(0, start);
+  const sel  = text.slice(start, end);
+  const post = text.slice(end);
+  mirror.textContent = '';
+  mirror.appendChild(document.createTextNode(pre));
+  const span = document.createElement('span');
+  span.textContent = sel;
+  mirror.appendChild(span);
+  mirror.appendChild(document.createTextNode(post));
+  const mrect = mirror.getBoundingClientRect();
+  const rects = [...span.getClientRects()].map(r => ({
+    left:   r.left - mrect.left,
+    top:    r.top  - mrect.top,
+    width:  r.width,
+    height: r.height,
+  }));
+  mirror.textContent = text;
+  return rects;
+}
+
 // ── Internals ──────────────────────────────────────────────────────────
 
 function setLocalAwarenessUser(awareness) {
@@ -218,6 +377,8 @@ async function beginSession(entry, slug, ydoc, yText, awareness, hooks) {
   entry.area.addEventListener('input', onInput);
   yText.observe(onObserve);
 
+  const teardownOverlay = installCursorOverlay(entry, awareness);
+
   const handlers = { onInput, onObserve };
   session = {
     slug, ydoc, yText, awareness,
@@ -226,6 +387,7 @@ async function beginSession(entry, slug, ydoc, yText, awareness, hooks) {
     memberCount: 1,
     leaving: false,
     handlers,
+    teardownOverlay,
     hooks,
   };
 
@@ -259,6 +421,7 @@ async function leaveSession() {
   const { ydoc, awareness, handlers } = session;
   try { sharedEntry?.area.removeEventListener('input', handlers.onInput); } catch {}
   try { session.yText.unobserve(handlers.onObserve); } catch {}
+  try { session.teardownOverlay?.(); } catch {}
   try { await session.transport.leave(); } catch {}
   try { awareness.destroy(); } catch {}
   try { ydoc.destroy(); } catch {}

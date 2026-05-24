@@ -84,17 +84,11 @@ function saveView(v) {
   try { localStorage.setItem(VIEW_KEY, v); } catch {}
 }
 
-// Longest-prefix match — '/Home/Desktop' wins over '/Home' when path
-// is '/Home/Desktop/Foo'. Returns the shortcut path or null.
+// Exact match only — a shortcut highlights when you're *at* that folder,
+// not when you're somewhere inside it. Returns the shortcut path or null.
 function activeShortcut(currentPath) {
-  let best = null;
-  for (const sc of SHORTCUTS) {
-    const matches = sc.path === '/'
-      ? currentPath === '/'
-      : currentPath === sc.path || currentPath.startsWith(sc.path + '/');
-    if (matches && (!best || sc.path.length > best.length)) best = sc.path;
-  }
-  return best;
+  const hit = SHORTCUTS.find((sc) => sc.path === currentPath);
+  return hit ? hit.path : null;
 }
 
 /** @param {{ title?: string, mode?: string, startPath?: string, okLabel?: string, accept?: string[], multi?: boolean }} [opts] */

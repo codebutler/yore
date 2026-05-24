@@ -17,7 +17,7 @@ import { importCss } from '../../css-import.js';
 const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
-import { showWindowGroup, hideWindowGroup, closeWindow, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
+import { showWindowGroup, hideWindowGroup, closeWindow, TOPIC_BEFORE_CLOSE, setWindowDirty } from '../../window-actions.js';
 import { on as busOn } from '../../bus.js';
 import { activateWindow } from '../../windows.js';
 import { isTextInput } from '../../keyboard.js';
@@ -203,6 +203,7 @@ function newEntry(path) {
     // Undo + save scheduling.
     undo: [],
     saveTimer: null,
+    dirty: false,
     // Set by share.js when this entry is the active shared canvas.
     share: null,
     // Holds the lazily-loaded share module while sharing is active so
@@ -495,13 +496,22 @@ function flushSave(entry) {
   // they Leave the board.
   if (entry.share) return;
   const body = entry.base.toDataURL('image/png');
-  vfsWrite(entry.path, { type: 'image', creator: 'paint', body }).catch((err) => {
-    console.error('[paint] save failed:', err);
-  });
+  vfsWrite(entry.path, { type: 'image', creator: 'paint', body })
+    .then(() => {
+      entry.dirty = false;
+      setWindowDirty(entry.win, false);
+    })
+    .catch((err) => {
+      console.error('[paint] save failed:', err);
+    });
 }
 
 function scheduleSave(entry) {
   if (entry.share) return;
+  if (!entry.dirty) {
+    entry.dirty = true;
+    setWindowDirty(entry.win, true);
+  }
   if (entry.saveTimer) clearTimeout(entry.saveTimer);
   entry.saveTimer = setTimeout(() => flushSave(entry), SAVE_DEBOUNCE_MS);
 }

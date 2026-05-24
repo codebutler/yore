@@ -4,7 +4,7 @@
 // View modes: 'icons' (default) and 'list'. Toggle via toolbar buttons;
 // choice persists globally in localStorage ('filer.viewMode').
 
-import { list as vfsList, stat as vfsStat } from '../../vfs/index.js';
+import { stat as vfsStat } from '../../vfs/index.js';
 import { createFolderView } from '../../folder-view.js';
 
 const VIEW_KEY = 'filer.viewMode';
@@ -90,12 +90,11 @@ export async function renderFiler(path, navigate, opts = {}) {
 
   root.appendChild(toolbar);
 
-  let entries = [];
-  try {
-    entries = await vfsList(path);
-  } catch {
-    // entry count in statusbar will be 0; folder-view renders the error
-  }
+  // Status footer — the count is filled by the folder-view's onListChange
+  // (it does the single directory fetch; we don't fetch again here).
+  const status = document.createElement('cb-statusbar');
+  status.className = 'cb-filer-status';
+  root.appendChild(status);
 
   const view = createFolderView({
     path,
@@ -111,14 +110,14 @@ export async function renderFiler(path, navigate, opts = {}) {
       const win = root.closest('cb-window');
       if (win) /** @type {any} */ (win)._filerSelectedPaths = paths;
     },
+    onListChange: (entries) => {
+      status.textContent = entries.length + ' item' + (entries.length === 1 ? '' : 's');
+    },
   });
-  root.appendChild(view.el);
-
-  // Status footer
-  const status = document.createElement('cb-statusbar');
-  status.className = 'cb-filer-status';
-  status.textContent = entries.length + ' item' + (entries.length === 1 ? '' : 's');
-  root.appendChild(status);
+  root.insertBefore(view.el, status);
+  // Expose the view handle so the window's key handler can delegate
+  // arrow-key navigation (and so refresh can destroy the prior view).
+  /** @type {any} */ (root)._folderView = view;
 
   return root;
 }

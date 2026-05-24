@@ -27,7 +27,7 @@ import {
   isUserReadOnly,
 } from './vfs/index.js';
 import { createGlyph, glyphForEntry } from './icon-glyph.js';
-import { wireTileBehaviors, wireGridDeselect, wireMarquee } from './icon-tile.js';
+import { wireTileBehaviors, wireGridDeselect, wireMarquee, arrowKeyTileNav } from './icon-tile.js';
 import { makeDraggable, makeFolderDropTarget } from './drop-targets.js';
 import { dropOnFolder } from './drop-action.js';
 import { extractDropFiles, importDropFilesInto } from './external-drop.js';
@@ -72,6 +72,7 @@ function cssEscape(s) {
  *   readOnly?: boolean,
  *   onOpen?: (entry: any) => void,
  *   onSelectionChange?: (paths: Set<string>) => void,
+ *   onListChange?: (entries: any[]) => void,
  * }} opts
  */
 export function createFolderView(opts) {
@@ -89,10 +90,19 @@ export function createFolderView(opts) {
   const readOnly = !!opts.readOnly;
   const onOpen = opts.onOpen || (() => {});
   const onSelectionChange = opts.onSelectionChange || (() => {});
+  // Called after each listing fetch+sort with the entries — lets a
+  // consumer drive its own status bar without re-fetching the directory.
+  const onListChange = opts.onListChange || (() => {});
 
   const root = document.createElement('div');
   root.className = 'cb-folder-view';
   root.dataset.viewMode = mode;
+
+  // wireMarquee installs a pointerdown listener on the grid and returns
+  // an unwire fn. Each render builds a fresh grid; we hold the latest
+  // unwire so doRender (next render) and destroy() can tear it down.
+  /** @type {(() => void) | null} */
+  let unwireMarquee = null;
 
   // Fire-and-forget — handle errors locally so callers stay sync.
   function render() {
@@ -107,12 +117,14 @@ export function createFolderView(opts) {
   }
 
   async function doRender() {
+    if (unwireMarquee) { unwireMarquee(); unwireMarquee = null; }
     while (root.firstChild) root.removeChild(root.firstChild);
     let entries = [];
     let listErr = null;
     try { entries = await vfsList(currentPath); }
     catch (e) { listErr = /** @type {Error} */ (e); }
     entries = sortEntries(entries);
+    onListChange(entries);
     if (mode === 'list') {
       root.appendChild(buildListBody(entries, listErr));
     } else {
@@ -155,7 +167,7 @@ export function createFolderView(opts) {
     }
 
     wireGridDeselect(grid, '.cb-folder-view-tile');
-    wireMarquee({
+    unwireMarquee = wireMarquee({
       trigger: grid,
       appendTo: grid,
       getTiles: () => [...grid.querySelectorAll('.cb-folder-view-tile')],
@@ -441,6 +453,24 @@ export function createFolderView(opts) {
     return wrap;
   }
 
+  // Arrow-key tile navigation (icon mode only — list mode has no tiles,
+  // so the handler no-ops there). Built once; queries tiles live so it
+  // picks up each re-render. After a move it syncs selectionSet from the
+  // DOM so the selection model + onSelectionChange stay in step — without
+  // this, arrow-navigation would move the visible highlight but leave the
+  // selection model (and selection-survives-refresh) stale.
+  const arrowNav = arrowKeyTileNav({
+    getTiles: () => [...root.querySelectorAll('.cb-folder-view-tile')],
+  });
+  function handleArrowKey(e) {
+    const consumed = arrowNav(e);
+    if (consumed) {
+      const grid = /** @type {HTMLElement | null} */ (root.querySelector('.cb-folder-view-grid'));
+      if (grid) syncSelectionFromGrid(grid);
+    }
+    return consumed;
+  }
+
   function setViewMode(next) {
     if (next !== 'icons' && next !== 'list') return;
     if (next === mode) return;
@@ -471,9 +501,10 @@ export function createFolderView(opts) {
   }
 
   function destroy() {
+    if (unwireMarquee) { unwireMarquee(); unwireMarquee = null; }
     while (root.firstChild) root.removeChild(root.firstChild);
   }
 
   render();
-  return { el: root, refresh, navigate, setViewMode, getSelection, setSelection, destroy };
+  return { el: root, refresh, navigate, setViewMode, getSelection, setSelection, handleArrowKey, destroy };
 }

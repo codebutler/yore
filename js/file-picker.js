@@ -36,6 +36,7 @@
 
 import { customDialog } from './dialog.js';
 import { createFolderView } from './folder-view.js';
+import { pushHandler, isTextInput } from './keyboard.js';
 
 const VIEW_KEY = 'cb.file-picker.view';
 
@@ -199,7 +200,7 @@ export async function pickPath({
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'cb-file-picker-nav-btn';
-    b.title = label;
+    b.dataset.tooltip = label;
     b.setAttribute('aria-label', label);
     if (disabled) b.setAttribute('disabled', '');
     const i = document.createElement('span');
@@ -336,9 +337,11 @@ export async function pickPath({
       btn.dataset.view = v;
       if (v === viewMode) btn.classList.add('is-selected');
       const glyph = document.createElement('span');
-      glyph.className = 'px-icon ' + (v === 'list' ? 'px-list-box' : 'px-grid-2x2');
+      glyph.className = 'px-icon ' + (v === 'list' ? 'px-bulletlist' : 'px-grid-2x2');
       btn.appendChild(glyph);
-      btn.title = v === 'list' ? 'List view' : 'Icon view';
+      const viewLabel = v === 'list' ? 'List view' : 'Icon view';
+      btn.dataset.tooltip = viewLabel;
+      btn.setAttribute('aria-label', viewLabel);
       btn.addEventListener('click', () => {
         if (viewMode === v) return;
         viewMode = v;
@@ -408,12 +411,25 @@ export async function pickPath({
   // open class). Defer our disabled toggle the same way.
   requestAnimationFrame(updatePrimary);
 
+  // Arrow keys navigate tiles in the listing (icon mode). Pushed onto
+  // the keyboard broker BEFORE customDialog opens, so the dialog's own
+  // handler (Enter=confirm / Escape=cancel) sits above us and wins those
+  // keys; we only claim the arrows it leaves unhandled.
+  const offKeyNav = pushHandler('file-picker-nav', (e) => {
+    if (isTextInput(e)) return false;
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown' &&
+        e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return false;
+    return view.handleArrowKey(e);
+  });
+
   const ok = await customDialog({
     title: title || defaultTitleFor(mode),
     body: wrap,
     okLabel,
     cancelLabel: 'Cancel',
   });
+  offKeyNav();
+  view.destroy();
 
   // Enter guard: customDialog's Enter handler resolves true even when
   // our primary button is disabled. Treat no-selection as cancel.

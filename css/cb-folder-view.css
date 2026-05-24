@@ -107,6 +107,6 @@ cb-window:not(.active) .cb-folder-view-tile.is-selected {
 
 .cb-folder-view-error {
   padding: 12px;
-  color: #f44;
+  color: rgb(var(--c-error, 200 60 60) / 1);
   font-family: 'VT323', monospace;
 }

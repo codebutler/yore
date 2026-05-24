@@ -26,7 +26,6 @@ import {
 import { activateWindow } from '../../window-manager/index.js';
 import { showWindowGroup } from '../../window-actions.js';
 import { openEntry as openFileEntry } from '../../file-opener.js';
-import { arrowKeyTileNav } from '../../icon-tile.js';
 import { isTextInput } from '../../keyboard.js';
 import { followById } from '../../follow-by-id.js';
 import { openQuickLook, closeQuickLook, isQuickLookOpen } from '../../quick-look.js';
@@ -113,10 +112,9 @@ export async function openFiler(path = '/') {
 
   await refresh(win, start.path);
 
-  // Arrow keys move the selection through this window's grid.
-  const navHandler = arrowKeyTileNav({
-    getTiles: () => [...win.querySelectorAll('.cb-folder-view-tile')],
-  });
+  // Arrow keys move the selection through this window's grid. The nav
+  // logic + selection-sync lives in the folder-view handle (set on each
+  // refresh); we just delegate so Filer and the file picker share it.
   win.setKeyHandler((e) => {
     if (isTextInput(e)) return false;
     // Enter: open the selected tile (same as double-click).
@@ -137,7 +135,7 @@ export async function openFiler(path = '/') {
       vfsStat(path).then((entry) => { if (entry) openQuickLook(entry); }).catch(() => {});
       return true;
     }
-    const consumed = navHandler(e);
+    const consumed = /** @type {any} */ (win)._filerView?.handleArrowKey(e) ?? false;
     // When Quick Look is up, arrow keys move the underlying selection
     // AND re-target the preview — matches macOS Quick Look's "browse
     // through files" behavior.
@@ -215,8 +213,13 @@ async function refresh(win, path, idOverride, onIdChange) {
   }
   const body = win.querySelector('cb-body');
   if (!body) return;
+  // Destroy the prior folder-view (unwires its marquee listener) before
+  // swapping in the new render.
+  /** @type {any} */ (win)._filerView?.destroy?.();
   while (body.firstChild) body.removeChild(body.firstChild);
-  body.appendChild(await renderFiler(path, buildNav(win), { selectedPaths }));
+  const rendered = await renderFiler(path, buildNav(win), { selectedPaths });
+  /** @type {any} */ (win)._filerView = /** @type {any} */ (rendered)._folderView || null;
+  body.appendChild(rendered);
   const newLabel = pathLabel(path);
   const title = win.querySelector('.cb-title-label');
   if (title?.firstChild) title.firstChild.nodeValue = newLabel;

@@ -215,7 +215,37 @@ export async function joinSession(opts) {
     }
   });
 
-  // Subsequent tasks add presence here.
+  // ── Presence (member list) ──────────────────────────────────────────
+  // Distinct from awareness — this drives the chrome's "Editing: Alice"
+  // badge, not in-text cursors. Same shape Paint has always used.
+  presence = installPresenceProtocol(room, {
+    action: 'presence',
+    build: () => {
+      const id = currentIdentity();
+      if (!id) return null;
+      return {
+        pubkey: id.signingPubkey,
+        screenName: id.screenName,
+        ts: Date.now(),
+      };
+    },
+    recv: (payload, peerId) => {
+      if (!payload || !payload.pubkey) return;
+      members.set(peerId, {
+        pubkey: payload.pubkey,
+        screenName: payload.screenName,
+        ts: payload.ts || Date.now(),
+      });
+      fireMembers();
+    },
+  });
+
+  room.onPeerLeave((peerId) => {
+    if (members.delete(peerId)) fireMembers();
+  });
+
+  // Initial fire so the app's chrome shows "just me" immediately.
+  fireMembers();
 
   return { leave };
 }

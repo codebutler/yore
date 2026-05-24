@@ -320,7 +320,7 @@ export function create() {
       onStop: () => onShareStopped(entry),
     });
     if (link) {
-      entry.shareInfo = makeShareInfo({ app: 'text', role: 'host', link, onStop: () => share.stopSharing(entry) });
+      entry.shareInfo = makeShareInfo({ app: 'text', role: 'host', link, parentWin: entry.win, onStop: () => share.stopSharing(entry) });
       entry.shareInfo.open();
     }
   }
@@ -367,7 +367,7 @@ export function create() {
     entry.shareStatus = entry.win.querySelector('cb-share-status');
     entry.shareStatus?.addEventListener('click', () => entry.shareInfo?.toggle());
     entry.shareInfo = makeShareInfo({
-      app: 'text', role: 'peer',
+      app: 'text', role: 'peer', parentWin: entry.win,
       link: buildJoinUrl({ scheme: 'text', secret: descriptor.secret, hostPubkey: descriptor.hostPubkey }),
       onStop: () => share.stopSharing(entry),
     });

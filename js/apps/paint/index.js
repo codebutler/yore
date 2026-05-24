@@ -91,7 +91,7 @@ export function create() {
     if (entry.share) { const mod = await shareModule(); await mod.stopSharing(entry); return; }
     const link = await beginSharingHost(entry, shareModule);
     if (link) {
-      entry.shareInfo = makeShareInfo({ app: 'paint', role: 'host', link, onStop: () => entry.shareMod?.stopSharing(entry) });
+      entry.shareInfo = makeShareInfo({ app: 'paint', role: 'host', link, parentWin: entry.win, onStop: () => entry.shareMod?.stopSharing(entry) });
       entry.shareInfo.open();
     }
   }
@@ -120,7 +120,7 @@ export function create() {
         entry.readOnly = true; // view-only until a host is present
         mountedWin._instance = entry;
         entry.shareInfo = makeShareInfo({
-          app: 'paint', role: 'peer',
+          app: 'paint', role: 'peer', parentWin: entry.win,
           link: buildJoinUrl({ scheme: 'paint', secret: descriptor.secret, hostPubkey: descriptor.hostPubkey }),
           onStop: () => entry.shareMod?.stopSharing(entry),
         });

@@ -18,13 +18,14 @@
 // reopened from the statusbar; only the session ending tears it down.
 
 import { mountWindow } from '../app-mount.js';
-import { showWindowGroup, hideWindowGroup } from '../window-actions.js';
+import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../window-actions.js';
+import { on as busOn } from '../bus.js';
 import { copyText } from '../clipboard.js';
 
 /**
- * @param {{ app: string, role: 'host'|'peer', link: string, onStop?: () => void }} opts
+ * @param {{ app: string, role: 'host'|'peer', link: string, parentWin?: any, onStop?: () => void }} opts
  */
-export function makeShareInfo({ app, role, link, onStop }) {
+export function makeShareInfo({ app, role, link, parentWin, onStop }) {
   let win = null;
   let listEl = null;
   let headingEl = null;
@@ -33,6 +34,7 @@ export function makeShareInfo({ app, role, link, onStop }) {
   let participants = [];
   let state = role === 'host' ? 'connected' : 'connecting';
   let hostName = '';
+  let parentUnsub = null; // child-of-parentWin: tear down when it closes
 
   // The heading reflects live connection state (so it changes when the
   // host drops), not a fixed string.
@@ -102,6 +104,8 @@ export function makeShareInfo({ app, role, link, onStop }) {
       onClose: () => hide(),
     });
     shown = true;
+    // Parent/child: the dialog dies with its document window.
+    if (parentWin) parentUnsub = busOn(TOPIC_BEFORE_CLOSE, (w) => { if (w === parentWin) destroy(); });
     let copiedTimer = null;
     copyBtn.addEventListener('click', () => {
       copyText(link);
@@ -121,6 +125,16 @@ export function makeShareInfo({ app, role, link, onStop }) {
     if (!shown) { showWindowGroup(win); shown = true; }
   }
 
+  // Definitive teardown — drop the parent subscription and remove the
+  // window outright (bypassing the hide-only × handler) so dialogs don't
+  // accumulate across sessions.
+  function destroy() {
+    if (parentUnsub) { parentUnsub(); parentUnsub = null; }
+    const w = win;
+    win = null; listEl = null; headingEl = null; shown = false;
+    if (w) { try { w.remove(); } catch {} }
+  }
+
   return {
     open,
     async toggle() { if (shown) hide(); else await open(); },
@@ -131,13 +145,7 @@ export function makeShareInfo({ app, role, link, onStop }) {
       renderHeading();
       renderList();
     },
-    close() {
-      const w = win;
-      win = null; listEl = null; headingEl = null; shown = false;
-      // Definitive teardown — bypass the hide-only × handler and remove
-      // the window outright so dialogs don't accumulate across sessions.
-      if (w) { try { w.remove(); } catch {} }
-    },
+    close: destroy,
     get isOpen() { return shown; },
   };
 }

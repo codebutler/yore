@@ -5,5 +5,7 @@ export const manifest = {
   kind: 'app',
   category: 'game',
   icon: 'px-egg',
+  description: 'Virtual pet you raise from an egg.',
+  keywords: ['pet', 'tamagotchi', 'egg', 'virtual pet', 'creature', 'game'],
   module: () => import('./index.js'),
 };

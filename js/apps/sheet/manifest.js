@@ -4,6 +4,8 @@ export const manifest = {
   category: 'work',
   icon: 'px-grid-2x2',
   fileIcon: 'px-grid-2x2',
+  description: 'Spreadsheet with cells and formulas.',
+  keywords: ['spreadsheet', 'cells', 'excel', 'table', 'numbers', 'formulas', 'rows', 'columns'],
   opens:   ['sheet'],
   creates: [{
     label: 'Sheet',

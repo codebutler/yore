@@ -16,6 +16,8 @@ export const appManifest = {
   kind: 'app',
   category: 'game',
   icon: 'px-bomb',
+  description: 'Minesweeper puzzle game.',
+  keywords: ['mines', 'minesweeper', 'puzzle', 'bombs', 'grid', 'game'],
   scheme: 'mines',
   module: () => import('./app.js'),
 };

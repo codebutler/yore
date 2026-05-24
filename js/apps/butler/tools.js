@@ -19,13 +19,18 @@ export const TOOLS = {
 
   list_apps: tool({
     description:
-      "List every app available on this pc, with id and human label. Call this first if you are unsure which id to pass to open_app.",
+      "List every app available on this pc, with id, human label, description, and search keywords. Call this first if you are unsure which id to pass to open_app — match the user's request against the label, description, and keywords (e.g. 'browser' → surf, 'word processor' → doc).",
     inputSchema: z.object({}),
     execute: async () => {
       const { APPS } = await import("../../app-registry.js");
       const entries = Object.entries(APPS)
-        .map(([id, m]) => ({ id, label: m.label, kind: m.kind }))
-        .filter((e) => e.kind === "app");
+        .filter(([, m]) => m.kind === "app")
+        .map(([id, m]) => ({
+          id,
+          label: m.label,
+          description: m.description || null,
+          keywords: m.keywords || [],
+        }));
       return JSON.stringify(entries);
     },
   }),

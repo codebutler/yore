@@ -6,6 +6,8 @@ export const manifest = {
   kind: 'app',
   category: 'media',
   icon: 'px-audio-waveform',
+  description: 'Music player with library and playlists.',
+  keywords: ['music', 'audio', 'player', 'mp3', 'songs', 'library', 'playlist', 'itunes', 'winamp', 'spotify'],
   opens: ['music'],
   module: () => import('./index.js'),
 };

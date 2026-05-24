@@ -3,5 +3,7 @@ export const manifest = {
   kind: 'app',
   category: 'media',
   icon: 'px-video',
+  description: 'Webcam viewer for snapshots and video.',
+  keywords: ['webcam', 'camera', 'photo', 'picture', 'selfie', 'video', 'photobooth'],
   module: () => import('./index.js'),
 };

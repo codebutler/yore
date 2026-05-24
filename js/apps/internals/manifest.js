@@ -6,5 +6,7 @@ export const manifest = {
   kind: 'app',
   category: 'tool',
   icon: 'px-cpu',
+  description: 'Task manager, event bus monitor, and registry editor.',
+  keywords: ['task manager', 'processes', 'monitor', 'system', 'registry', 'debug', 'internals', 'bus', 'activity'],
   module: () => import('./index.js'),
 };

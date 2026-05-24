@@ -4,6 +4,8 @@ export const manifest = {
   category: 'internet',
   icon: 'px-mail',
   fileIcon: 'px-mail',
+  description: 'Email client.',
+  keywords: ['email', 'mail', 'inbox', 'messages', 'gmail', 'outlook'],
   opens:   ['mail'],
   module: () => import('./index.js'),
 };

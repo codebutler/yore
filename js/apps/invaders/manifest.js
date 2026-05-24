@@ -16,6 +16,8 @@ export const appManifest = {
   kind: 'app',
   category: 'game',
   icon: 'px-alien',
+  description: 'Space Invaders shoot-em-up.',
+  keywords: ['invaders', 'space invaders', 'shooter', 'arcade', 'aliens', 'game'],
   scheme: 'invaders',
   module: () => import('./app.js'),
 };

@@ -4,6 +4,8 @@ export const manifest = {
   category: 'tool',
   icon: 'px-paint-brush',
   fileIcon: 'px-image',
+  description: 'Pixel image editor.',
+  keywords: ['paint', 'draw', 'image', 'picture', 'art', 'drawing', 'painting', 'pixel', 'photoshop', 'editor'],
   opens:   ['image'],
   creates: [{
     label: 'Image',

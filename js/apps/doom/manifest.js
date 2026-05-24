@@ -8,5 +8,7 @@ export const manifest = {
   kind: 'app',
   category: 'game',
   icon: 'px-gun',
+  description: 'DOOM (chocolate-doom WASM port).',
+  keywords: ['doom', 'fps', 'shooter', 'first person', 'demons', 'id software', 'game'],
   module: () => import('./index.js'),
 };

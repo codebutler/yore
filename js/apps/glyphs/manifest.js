@@ -6,5 +6,7 @@ export const manifest = {
   kind: 'app',
   category: 'tool',
   icon: 'px-icons',
+  description: 'Browse and copy icon glyphs and emoji.',
+  keywords: ['icons', 'glyphs', 'character map', 'symbols', 'emoji', 'pictograms'],
   module: () => import('./index.js'),
 };

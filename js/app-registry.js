@@ -49,6 +49,12 @@
 //                 appsByCategory + appPath. 'shell' opts out of /Apps.
 //   icon        — Pixelarticon class hint (e.g. 'px-user'). Falls back to
 //                 a generic mini-window glyph in the renderer.
+//   description — one-line human summary of what the app is for. Surfaced
+//                 to Butler's list_apps tool so the LLM can pick an app
+//                 from a fuzzy user request.
+//   keywords    — array of search synonyms (e.g. ['browser', 'web'] for
+//                 surf). Used alongside `label` + `description` by Butler
+//                 so "open the browser" can resolve to id 'surf'.
 //   module      — thunk returning a dynamic import of the app's entry
 //                 file. Stays unloaded until the app is launched.
 //   opens       — list of VFS entry type codes this app handles. Looked

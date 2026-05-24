@@ -16,6 +16,8 @@ export const appManifest = {
   kind: 'app',
   category: 'game',
   icon: 'px-ghost',
+  description: 'Pac-Man-style maze chase game.',
+  keywords: ['chomp', 'pacman', 'pac-man', 'arcade', 'maze', 'ghosts', 'game'],
   scheme: 'chomp',
   module: () => import('./app.js'),
 };

@@ -16,6 +16,8 @@ export const appManifest = {
   kind: 'app',
   category: 'game',
   icon: 'px-gamepad',
+  description: 'Arkanoid brick-breaker game.',
+  keywords: ['arkanoid', 'breakout', 'brick', 'paddle', 'ball', 'arcade', 'game'],
   scheme: 'arkanoid',
   module: () => import('./app.js'),
 };

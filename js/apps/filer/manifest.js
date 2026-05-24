@@ -13,6 +13,8 @@ export const manifest = {
   category: 'shell',
   icon: 'px-computer',      // launcher glyph (PC entry point)
   fileIcon: 'px-folder',    // folder-entry glyph
+  description: 'File browser for the PC.',
+  keywords: ['files', 'folders', 'browser', 'finder', 'explorer', 'pc', 'filer', 'directory'],
   opens:   ['folder'],
   creates: [{
     label: 'Folder',

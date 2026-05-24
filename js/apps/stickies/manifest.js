@@ -3,6 +3,8 @@ export const manifest = {
   kind: 'app',
   category: 'tool',
   icon: 'px-sticker',
+  description: 'Sticky notes pinned to the desktop.',
+  keywords: ['notes', 'sticky', 'post-it', 'reminder', 'memo', 'todo'],
   opens:   ['note'],
   creates: [{
     label: 'Sticky',

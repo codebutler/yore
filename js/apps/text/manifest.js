@@ -4,6 +4,8 @@ export const manifest = {
   category: 'tool',
   icon: 'px-file-text',
   fileIcon: 'px-file-text',
+  description: 'Plain-text editor.',
+  keywords: ['editor', 'text', 'txt', 'notepad', 'plain text', 'code', 'edit'],
   opens:   ['txt'],
   creates: [{
     label: 'Text File',

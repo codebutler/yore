@@ -5,6 +5,8 @@ export const appManifest = {
   kind: 'app',
   category: 'game',
   icon: 'px-blocks',
+  description: 'Tetris falling-blocks puzzle.',
+  keywords: ['tetris', 'blocks', 'falling', 'puzzle', 'tetrominoes', 'arcade', 'game'],
   scheme: 'tetris',
   module: () => import('./app.js'),
 };

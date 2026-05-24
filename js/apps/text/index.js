@@ -90,6 +90,10 @@ export function create() {
       flushSave(entry);
       entry.unfollow?.();
       if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
+      // Stop any active share so peers get notified when the owner closes
+      // the window (instead of leaving the Trystero room dangling until
+      // page unload).
+      if (share.isSharing(entry)) share.stopSharing(entry);
     });
     window.addEventListener('pagehide', onPageHide);
   }

@@ -36,6 +36,8 @@ import { initWindowShortcuts } from './window-shortcuts.js';
 import { initRunDialog } from './run-dialog.js';
 import { runStartupItems } from './startup.js';
 import { initScreensaver } from './screensaver-orchestrator.js';
+import { initClipboard } from './clipboard.js';
+import { consumeLinkOnBoot } from './url-schemes.js';
 import { initNetwork } from './network/index.js';
 import { init as initVFS } from './vfs/index.js';
 import { seedSystemDefaults } from './system-defaults.js';
@@ -98,3 +100,7 @@ initDesktopContextMenu();
 initWindowShortcuts();
 initRunDialog();
 initScreensaver();
+initClipboard();
+// Registry + desktop are ready by here; route an invite web link if we
+// were opened via one.
+consumeLinkOnBoot();

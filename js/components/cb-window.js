@@ -24,6 +24,7 @@ import {
   bringToFront,
   clampToViewport,
   focusPrevious,
+  nextAlwaysOnTopZ,
   nextStickyZ,
   nextWindowZ,
   notifyWindowDeactivated,
@@ -396,7 +397,13 @@ class CbWindow extends HTMLElement {
     // (which branches on the `sticky` attribute) doesn't drop them
     // BELOW peers still sitting at their window-band init values.
     if (!this.style.zIndex) {
-      this.style.zIndex = String(this.hasAttribute('sticky') ? nextStickyZ() : nextWindowZ());
+      this.style.zIndex = String(
+        this.hasAttribute('sticky')
+          ? nextStickyZ()
+          : this.hasAttribute('always-on-top')
+            ? nextAlwaysOnTopZ()
+            : nextWindowZ(),
+      );
     }
     if (this.hasAttribute('minimized')) {
       this.classList.add('minimized');

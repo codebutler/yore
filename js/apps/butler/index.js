@@ -72,6 +72,7 @@ export function create() {
       title: "B.U.T.L.E.R.",
       singleton: true,
       utility: true,
+      alwaysOnTop: true,
       noTaskButton: true,
       noMinimize: true,
       noMaximize: true,

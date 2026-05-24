@@ -42,6 +42,11 @@
 //                   by short-lived dialogs (Info, Preferences,
 //                   connection prompts) where the full chrome reads as
 //                   too heavy.
+//   alwaysOnTop   — mark as an always-on-top window (boolean). Pinned
+//                   to a z-band above normal windows (but below modals
+//                   and the taskbar) so the window stays visible while
+//                   other apps are interacted with. Use sparingly — for
+//                   persistent companions like Butler, not standard apps.
 //   trayId        — tray icon id this window animates toward when
 //                   minimized (used when noTaskButton is set).
 //   minWidth      — px floor for user resize (default 220).
@@ -333,6 +338,7 @@ async function doMountWindow(manifest) {
   setAttr(win, 'no-task-button', manifest.noTaskButton);
   setAttr(win, 'utility', manifest.utility);
   setAttr(win, 'sticky', manifest.sticky);
+  setAttr(win, 'always-on-top', manifest.alwaysOnTop);
   setAttr(win, 'min-width',  manifest.minWidth);
   setAttr(win, 'min-height', manifest.minHeight);
   // Initial dimensions. Manifest fields are the preferred path — when

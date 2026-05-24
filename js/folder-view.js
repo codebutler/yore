@@ -68,6 +68,7 @@ function cssEscape(s) {
  *   multi?: boolean,
  *   selection?: Set<string> | Iterable<string>,
  *   selectableTypes?: string[] | null,
+ *   acceptFolders?: boolean,
  *   readOnly?: boolean,
  *   onOpen?: (entry: any) => void,
  *   onSelectionChange?: (paths: Set<string>) => void,
@@ -82,6 +83,9 @@ export function createFolderView(opts) {
   let anchor = null;
   const multi = !!opts.multi;
   const selectableTypes = opts.selectableTypes || null;
+  // When false, folder tiles are non-selectable (e.g. picker 'file' mode).
+  // Defaults to true for backward compatibility.
+  const acceptFolders = opts.acceptFolders !== false;
   const readOnly = !!opts.readOnly;
   const onOpen = opts.onOpen || (() => {});
   const onSelectionChange = opts.onSelectionChange || (() => {});
@@ -197,7 +201,9 @@ export function createFolderView(opts) {
     if (entry.type === 'folder' && isWritablePath(entry.path) && !isUserReadOnly(entry.path) && !readOnly) {
       tile.dataset.folderDropPath = entry.path;
     }
-    if (selectableTypes && entry.type !== 'folder' && !selectableTypes.includes(entry.type)) {
+    if (entry.type === 'folder') {
+      if (!acceptFolders) tile.dataset.selectable = 'false';
+    } else if (selectableTypes && !selectableTypes.includes(entry.type)) {
       tile.dataset.selectable = 'false';
     }
 
@@ -338,7 +344,7 @@ export function createFolderView(opts) {
     table.addEventListener('row-click', (e) => {
       const row = e.detail.row;
       const ev = e.detail.originalEvent;
-      if (selectableTypes && row.type !== 'folder' && !selectableTypes.includes(row.type)) {
+      if (row.type === 'folder' ? !acceptFolders : (selectableTypes && !selectableTypes.includes(row.type))) {
         return; // row isn't selectable in this picker mode
       }
       const orderedRows = (table._table?.getRowModel?.()?.rows || []).map((r) => r.original);

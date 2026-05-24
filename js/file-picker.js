@@ -64,6 +64,16 @@ function defaultTitleFor(mode) {
   return 'Open File';
 }
 
+// Derive a positive-type filter for folder-view from the picker's mode + accept
+// list. Returns an array of type strings to pass as selectableTypes, or null
+// (meaning "no positive filter"). A separate acceptFolders flag handles the
+// 'file' mode case (exclude folders) because selectableTypes is positive-only.
+function selectableTypesFor(mode, accept) {
+  if (accept && accept.length) return accept;
+  if (mode === 'directory') return ['folder'];
+  return null; // 'file' and 'any' with no accept list have no positive filter
+}
+
 function loadView() {
   const v = localStorage.getItem(VIEW_KEY);
   return /** @type {'list' | 'icons'} */ (v === 'list' ? 'list' : 'icons');
@@ -238,7 +248,8 @@ export async function pickPath({
     path: currentPath,
     viewMode,
     multi: !!multi,
-    selectableTypes: accept,
+    selectableTypes: selectableTypesFor(mode, accept),
+    acceptFolders: mode !== 'file',
     onOpen: (entry) => {
       if (entry.type === 'folder') {
         navigateTo(entry.path);

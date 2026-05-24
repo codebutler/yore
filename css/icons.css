@@ -244,3 +244,11 @@
    Open lid for empty, solid for filled. */
 .px-trash         { --icon: url(../img/icons/hackernoon/regular/trash.svg); }
 .px-trash-filled  { --icon: url(../img/icons/hackernoon/solid/trash-solid.svg); }
+
+/* Slide app icons. */
+.px-card          { --icon: url(../img/icons/pixelarticons/card.svg); }
+.px-presentation  { --icon: url(../img/icons/pixelarticons/presentation.svg); }
+.px-circle        { --icon: url(../img/icons/pixelarticons/circle.svg); }
+.px-cursor        { --icon: url(../img/icons/pixelarticons/cursor-minimal.svg); }
+.px-text-box      { --icon: url(../img/icons/pixelarticons/text-cursor-input.svg); }
+.px-edit          { --icon: url(../img/icons/pixelarticons/magic-edit.svg); }

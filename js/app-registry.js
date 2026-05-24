@@ -85,6 +85,7 @@ import { manifest as stickiesManifest  } from './apps/stickies/manifest.js';
 import { manifest as textManifest      } from './apps/text/manifest.js';
 import { manifest as docManifest       } from './apps/doc/manifest.js';
 import { manifest as sheetManifest     } from './apps/sheet/manifest.js';
+import { manifest as slideManifest     } from './apps/slide/manifest.js';
 import { manifest as mailManifest      } from './apps/mail/manifest.js';
 import { manifest as solitaireManifest } from './apps/solitaire/manifest.js';
 import { manifest as heartsManifest    } from './apps/hearts/manifest.js';
@@ -141,6 +142,7 @@ export const APPS = {
   text:                  textManifest,
   doc:                   docManifest,
   sheet:                 sheetManifest,
+  slide:                 slideManifest,
   mail:                  mailManifest,
   solitaire:             solitaireManifest,
   hearts:                heartsManifest,

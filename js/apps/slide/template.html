@@ -1,0 +1,41 @@
+<template id="tpl-slide">
+  <div class="slide-body">
+    <cb-toolbar class="slide-toolbar">
+      <button class="slide-tool" data-tool="pointer" data-tooltip="Pointer"><span class="px-icon px-cursor"></span></button>
+      <button class="slide-tool" data-tool="text"    data-tooltip="Text"><span class="px-icon px-text-box"></span></button>
+      <button class="slide-tool" data-tool="button"  data-tooltip="Button"><span class="px-icon px-square"></span></button>
+      <button class="slide-tool" data-tool="image"   data-tooltip="Image"><span class="px-icon px-image"></span></button>
+      <button class="slide-tool" data-tool="paint"   data-tooltip="Paint"><span class="px-icon px-edit"></span></button>
+      <span class="slide-sep"></span>
+      <button class="slide-newcard"    data-tooltip="New Card"><span class="px-icon px-plus"></span></button>
+      <button class="slide-dupcard"    data-tooltip="Duplicate Card"><span class="px-icon px-copy"></span></button>
+      <button class="slide-deletecard" data-tooltip="Delete Card"><span class="px-icon px-trash"></span></button>
+      <span class="slide-sep"></span>
+      <button class="slide-present" data-tooltip="Start Presentation"><span class="px-icon px-play"></span></button>
+    </cb-toolbar>
+
+    <cb-toolbar class="slide-paint-toolbar" hidden>
+      <button class="slide-paint-tool" data-ptool="pencil"  data-tooltip="Pencil"><span class="px-icon px-pencil"></span></button>
+      <button class="slide-paint-tool" data-ptool="brush"   data-tooltip="Brush"><span class="px-icon px-brush"></span></button>
+      <button class="slide-paint-tool" data-ptool="eraser"  data-tooltip="Eraser"><span class="px-icon px-delete"></span></button>
+      <button class="slide-paint-tool" data-ptool="line"    data-tooltip="Line"><span class="px-icon px-edit"></span></button>
+      <button class="slide-paint-tool" data-ptool="rect"    data-tooltip="Rect"><span class="px-icon px-square"></span></button>
+      <button class="slide-paint-tool" data-ptool="ellipse" data-tooltip="Ellipse"><span class="px-icon px-circle"></span></button>
+      <button class="slide-paint-tool" data-ptool="fill"    data-tooltip="Fill"><span class="px-icon px-zap"></span></button>
+      <input  class="slide-paint-color" type="color" value="#000000" data-tooltip="Color">
+      <input  class="slide-paint-size"  type="range" min="1" max="12" value="1" data-tooltip="Size">
+    </cb-toolbar>
+
+    <div class="slide-stage">
+      <div class="slide-card-frame">
+        <div class="slide-card" data-role="card"></div>
+      </div>
+    </div>
+
+    <cb-statusbar class="slide-status">
+      <button class="slide-prev" data-tooltip="Previous Card"><span class="px-icon px-chevron-left"></span></button>
+      <span class="slide-card-label cb-selectable">Card 1 of 1</span>
+      <button class="slide-next" data-tooltip="Next Card"><span class="px-icon px-chevron-right"></span></button>
+    </cb-statusbar>
+  </div>
+</template>

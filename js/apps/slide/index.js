@@ -1,0 +1,227 @@
+// Slide — HyperCard-style stack editor. One window per VFS inode, JSON
+// body, debounced save. Uses the Document Window opt-in (`document:` on
+// mountWindow) — same chrome/draft/dirty/rename as Doc/Sheet/Text.
+
+import { importCss } from '../../css-import.js';
+const styles = await importCss(import.meta.url, './style.css');
+document.adoptedStyleSheets.push(styles);
+
+import {
+  stat as vfsStat,
+  readById,
+  writeById,
+  write as vfsWrite,
+  mkdir as vfsMkdir,
+  isWritablePath,
+} from '../../vfs/index.js';
+import { followById } from '../../follow-by-id.js';
+import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
+import { on as busOn } from '../../bus.js';
+import { mountWindow, getAllInstanceWindows } from '../../app-mount.js';
+import { loadTemplate } from '../../template-loader.js';
+import { markDocumentEdited } from '../../document-window.js';
+import { parseStack, serializeStack } from './model.js';
+
+const SAVE_DEBOUNCE_MS = 400;
+
+function pathLabel(path) {
+  if (!path) return 'Slide';
+  const base = path.slice(path.lastIndexOf('/') + 1);
+  return base || 'Slide';
+}
+
+function liveSlides() { return getAllInstanceWindows('slide'); }
+function isWinVisible(win) {
+  return !win.classList.contains('minimized') && !win.dataset.closed;
+}
+
+async function ensureParentFolders(path) {
+  const parts = path.split('/').slice(1, -1);
+  let cur = '';
+  for (const seg of parts) {
+    cur += '/' + seg;
+    if (cur === '/Home') continue;
+    try { await vfsMkdir(cur); }
+    catch (err) {
+      if (err?.code !== 'EEXIST' && err?.code !== 'EISDIR') throw err;
+    }
+  }
+}
+
+export function create() {
+  const slideDocumentCfg = {
+    type: 'slide',
+    appLabel: 'Slide',
+    fileIcon: 'px-card',
+    folderIcon: 'px-card',
+    draftBody: () => ({
+      type: 'slide',
+      creator: 'slide',
+      body: serializeStack({
+        version: 1, width: 640, height: 400, current: 0,
+        cards: [{ id: 'card-' + Math.random().toString(36).slice(2,10), paint: '', objects: [] }],
+      }),
+    }),
+    open: (p) => show(p),
+  };
+
+  let beforeCloseUnsub = null;
+  const onPageHide = () => {
+    for (const win of liveSlides()) flushSave(win._instance);
+  };
+
+  function isVisible() {
+    return liveSlides().some(isWinVisible);
+  }
+
+  function bindLifecycleListeners() {
+    if (beforeCloseUnsub) return;
+    beforeCloseUnsub = busOn(TOPIC_BEFORE_CLOSE, (win) => {
+      const entry = win._instance;
+      if (!entry || win.getAttribute('app') !== 'slide') return;
+      flushSave(entry);
+      entry.unfollow?.();
+      if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
+    });
+    window.addEventListener('pagehide', onPageHide);
+  }
+
+  async function show(path) {
+    bindLifecycleListeners();
+    let target = path;
+    if (!target) {
+      const { restoreDrafts, createDraft } = await import('../../document-window.js');
+      if (liveSlides().length === 0) {
+        const opened = await restoreDrafts(slideDocumentCfg);
+        if (opened > 0) return;
+      }
+      target = await createDraft(slideDocumentCfg);
+    }
+    let entryStat = await vfsStat(target).catch(() => null);
+    if (!entryStat) {
+      if (!isWritablePath(target)) return;
+      await ensureParentFolders(target).catch(() => null);
+      const created = await vfsWrite(target, slideDocumentCfg.draftBody());
+      entryStat = created;
+    }
+    const id = entryStat.id;
+    const win = await mountWindow({
+      app: 'slide',
+      instanceKey: id,
+      title: 'slide:' + id,
+      label: pathLabel(entryStat.path),
+      document: slideDocumentCfg,
+      minimized: true,
+      width: 720,
+      height: 540,
+      body: () => loadTemplate('js/apps/slide/template.html', 'tpl-slide'),
+      setup: (mountedWin) => {
+        const entry = { win: mountedWin, id, path: entryStat.path, stack: null, saveTimer: null };
+        mountedWin._instance = entry;
+        entry.ready = wireSlideWindow(entry);
+      },
+    });
+    await win._instance.ready;
+    showWindowGroup(win);
+    return win;
+  }
+
+  function hide() {
+    for (const win of liveSlides()) {
+      if (isWinVisible(win)) {
+        flushSave(win._instance);
+        hideWindowGroup(win);
+      }
+    }
+  }
+
+  function openFile(entry) {
+    if (entry?.path) show(entry.path);
+  }
+
+  function onQuit() {
+    try { beforeCloseUnsub?.(); } catch {}
+    beforeCloseUnsub = null;
+    window.removeEventListener('pagehide', onPageHide);
+  }
+
+  async function wireSlideWindow(entry) {
+    const rec = await readById(entry.id);
+    entry.stack = parseStack(rec?.body || '');
+
+    const cardEl = entry.win.querySelector('.slide-card');
+    const { renderCard } = await import('./render.js');
+    renderCard(cardEl, entry.stack.cards[entry.stack.current], {
+      mode: 'author', width: entry.stack.width, height: entry.stack.height,
+    });
+
+    updateStatusLabel(entry.win);
+    wireStatusbar(entry.win);
+
+    entry.unfollow = followById(entry.id, /** @type {any} */ ({
+      onPath: (newPath) => {
+        entry.path = newPath;
+        const label = pathLabel(newPath);
+        entry.win.setAttribute('label', label);
+        const titleEl = entry.win.querySelector('.cb-title-label');
+        if (titleEl?.firstChild) titleEl.firstChild.nodeValue = label;
+      },
+      onGone: () => {
+        hideWindowGroup(entry.win);
+        entry.unfollow?.();
+      },
+    }));
+
+    // author/paint controllers attached in Tasks 3 & 6 — placeholders for now.
+  }
+
+  function wireStatusbar(win) {
+    win.querySelector('.slide-prev')?.addEventListener('click', () => {
+      const { stack } = win._instance;
+      if (stack.current > 0) gotoCard(win, stack.current - 1);
+    });
+    win.querySelector('.slide-next')?.addEventListener('click', () => {
+      const { stack } = win._instance;
+      if (stack.current < stack.cards.length - 1) gotoCard(win, stack.current + 1);
+    });
+  }
+
+  async function gotoCard(win, index) {
+    const { stack } = win._instance;
+    stack.current = Math.max(0, Math.min(index, stack.cards.length - 1));
+    const cardEl = win.querySelector('.slide-card');
+    const { renderCard } = await import('./render.js');
+    renderCard(cardEl, stack.cards[stack.current], {
+      mode: 'author', width: stack.width, height: stack.height,
+    });
+    win._instance.author?.onCardChange?.();
+    updateStatusLabel(win);
+    scheduleSave(win);
+  }
+
+  function updateStatusLabel(win) {
+    const { stack } = win._instance;
+    const label = win.querySelector('.slide-card-label');
+    if (label) label.textContent = `Card ${stack.current + 1} of ${stack.cards.length}`;
+  }
+
+  function scheduleSave(win) {
+    const entry = win._instance;
+    if (!entry) return;
+    if (!isWritablePath(entry.path)) return;
+    markDocumentEdited(entry.win);
+    if (entry.saveTimer) clearTimeout(entry.saveTimer);
+    entry.saveTimer = setTimeout(() => flushSave(entry), SAVE_DEBOUNCE_MS);
+  }
+
+  function flushSave(entry) {
+    if (!entry) return;
+    if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
+    if (!isWritablePath(entry.path)) return;
+    writeById(entry.id, { type: 'slide', creator: 'slide', body: serializeStack(entry.stack) })
+      .catch(e => console.error('[slide] save failed:', e));
+  }
+
+  // Re-exposed for later modules.
+  return { show, hide, isVisible, openFile, onQuit, _internal: { gotoCard, scheduleSave, updateStatusLabel } };
+}

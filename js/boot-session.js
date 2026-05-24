@@ -129,10 +129,65 @@ export function showLogin({ required = true, curtain = null } = {}) {
   });
 }
 
+function mobileWarningDismissed() {
+  try { return localStorage.getItem(MOBILE_WARN_KEY) === '1'; } catch { return false; }
+}
+
+// Retro "your display may be too small" notice. Single OK button plus an
+// unchecked "Don't show this again" checkbox that persists suppression.
+function showMobileWarning(curtain) {
+  return new Promise((resolve) => {
+    const { panel, body, actions } = buildPanel(curtain, 'Display Notice');
+
+    const msg = document.createElement('p');
+    msg.className = 'boot-text';
+    msg.textContent =
+      'This system is optimized for a display of 800 × 600 or larger. ' +
+      'Your device may not meet the recommended resolution — some windows ' +
+      'may extend beyond the edges of the screen. Click OK to continue anyway.';
+    body.appendChild(msg);
+
+    const cbLabel = document.createElement('label');
+    cbLabel.className = 'boot-checkbox';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cbLabel.appendChild(cb);
+    cbLabel.appendChild(document.createTextNode("Don't show this again"));
+    body.appendChild(cbLabel);
+
+    const ok = document.createElement('button');
+    ok.className = 'cb-dialog-btn primary';
+    ok.textContent = 'OK';
+
+    let off = null;
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      if (cb.checked) { try { localStorage.setItem(MOBILE_WARN_KEY, '1'); } catch {} }
+      if (off) off();
+      panel.remove();
+      resolve();
+    };
+    ok.addEventListener('click', finish);
+    actions.appendChild(ok);
+
+    off = pushHandler('boot-mobile-warning', (e) => {
+      if (e.key === 'Enter' || e.key === 'Escape') { finish(); return true; }
+      return false;
+    });
+
+    setTimeout(() => ok.focus(), 0);
+  });
+}
+
 // Boot sequence: mobile warning (if applicable) → first-run login (if no
 // name yet) → lift the curtain to reveal the desktop.
 export async function runBootSession() {
   const c = bootCurtain || mountBootCurtain();
+  if (isMobile() && !mobileWarningDismissed()) {
+    await showMobileWarning(c);
+  }
   let id = null;
   try {
     id = await loadOrCreate();

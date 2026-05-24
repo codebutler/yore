@@ -182,6 +182,13 @@ export function create() {
       scheduleSave(entry.win);
     });
 
+    entry.win.querySelector('.slide-newbg')?.addEventListener('click', async () => {
+      const { addBackgroundAfter } = await import('./model.js');
+      addBackgroundAfter(entry.stack, entry.stack.current);
+      gotoCard(entry.win, entry.stack.current);
+      scheduleSave(entry.win);
+    });
+
     entry.win.querySelector('.slide-card-label')?.addEventListener('click', (ev) => {
       openJumpMenu(entry.win, ev);
     });

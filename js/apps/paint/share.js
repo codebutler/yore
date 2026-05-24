@@ -116,7 +116,15 @@ export async function startSharing(entry, slug, hooks) {
       onTeardown: () => {
         if (!board || board.leaving) return;
         if (sharedEntry === entry) {
-          leaveBoard().then(() => entry.share?.hooks.onStop?.());
+          const hooks = entry.share?.hooks;
+          leaveBoard().then(() => {
+            // Clear entry.share and sharedEntry before firing onStop so that
+            // scheduleSave (called inside the app's onStop hook) isn't blocked
+            // by the "if (entry.share) return" guard in scheduleSave.
+            entry.share = null;
+            sharedEntry = null;
+            hooks?.onStop?.();
+          });
         }
       },
     },

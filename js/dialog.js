@@ -11,8 +11,6 @@
 // Built on top of one shared mount point — only one dialog can be open
 // at a time. A second open() resolves the previous one as cancelled.
 
-import { pushHandler } from './keyboard.js';
-import { activeWindow } from './window-manager/index.js';
 
 // The single full-screen (parentless) dialog slot. Sheet dialogs are
 // tracked per-window on win._cbSheet (Task 3). Each entry:

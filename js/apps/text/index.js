@@ -20,6 +20,7 @@ import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../wind
 import { on as busOn } from '../../bus.js';
 import { mountWindow, getAllInstanceWindows } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
+import { markDocumentEdited } from '../../document-window.js';
 
 const SAVE_DEBOUNCE_MS = 400;
 
@@ -165,6 +166,7 @@ export function create() {
     await loadInto(entry);
     updateStatus(entry);
     entry.area.addEventListener('input', () => {
+      markDocumentEdited(entry.win);
       scheduleSave(entry);
       updateStatus(entry);
     });

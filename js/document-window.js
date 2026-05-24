@@ -221,6 +221,9 @@ export function installDocumentClose(win, documentCfg) {
   win._closePrompt = async () => {
     const path = await currentPath(win);
     if (!isDraftPath(documentCfg, path)) return true;
+    // Untouched draft → silently delete on close. The user never typed
+    // anything; nothing to lose.
+    if (!win._documentEdited) return true;
     const ok = await confirmDialog('Delete this draft?', {
       title: 'Close Draft',
       okLabel: 'Delete',
@@ -241,19 +244,37 @@ export function installDocumentClose(win, documentCfg) {
 
 // Drafts are inherently unsaved — the red close-button tint and the
 // unsaved-cluster check both key off the data-dirty attribute, so we
-// flip it on for any document window pointing at a draft path and off
-// the moment a Move / rename promotion takes it out of /Drafts/.
+// flip it on for any draft path the user has actually edited, and off
+// the moment a Move / rename promotion takes it out of /Drafts/ (or the
+// inode is gone). Untouched drafts stay clean: they didn't earn the
+// confirm-on-close that an edited draft gets.
 // Subscribes via followById so the path change fires the update without
-// the app having to push anything to us.
+// the app having to push anything to us. Apps must call
+// markDocumentEdited(win) on the user's first content mutation.
 export function installDocumentDirtyTracking(win, documentCfg) {
   const id = win?.dataset?.instanceKey;
   if (!id) return;
-  const apply = (path) => setWindowDirty(win, isDraftPath(documentCfg, path));
-  currentPath(win).then(apply);
+  const apply = async () => {
+    const path = await currentPath(win);
+    const dirty = isDraftPath(documentCfg, path) && !!win._documentEdited;
+    setWindowDirty(win, dirty);
+  };
+  win._documentApplyDirty = apply;
+  apply();
   followById(id, {
     onPath: apply,
     onGone: () => setWindowDirty(win, false),
   });
+}
+
+// Apps call this on the first user-driven content change. Flips a
+// monotonic "edited this session" flag on the window and recomputes
+// data-dirty. Subsequent calls are no-ops, so wiring it into a hot
+// input handler is fine.
+export function markDocumentEdited(win) {
+  if (!win || win._documentEdited) return;
+  win._documentEdited = true;
+  win._documentApplyDirty?.();
 }
 
 const DOCUMENTS_ROOT = '/Home/Documents';

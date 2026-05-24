@@ -18,6 +18,7 @@ import { stat as vfsStat, readById, writeById, write as vfsWrite, mkdir as vfsMk
 import { followById } from '../../follow-by-id.js';
 import { customDialog } from '../../dialog.js';
 import { parseSchemeUrl, hasScheme, dispatchUrl } from '../../url-schemes.js';
+import { markDocumentEdited } from '../../document-window.js';
 
 const SAVE_DEBOUNCE_MS = 400;
 
@@ -137,6 +138,7 @@ function wireDocWindow(entry) {
   entry.ready = loadInto(entry).then(() => updateStatus(entry));
   wireToolbar(entry);
   entry.editor.addEventListener('input', () => {
+    markDocumentEdited(entry.win);
     if (!entry.dirty) {
       entry.dirty = true;
       updateTitle(entry);

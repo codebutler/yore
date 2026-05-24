@@ -336,12 +336,16 @@ cb-window.maximized { box-shadow: none; }
 .cb-title-suffix { display: none; }
 
 /* Document-window titles trade the single-text layout for an
-   icon | label | chevron row that doubles as a click target. */
+   icon | label | chevron row that doubles as a click target.
+   Filenames render as-typed — the OS-9 uppercase aesthetic only
+   applies to non-document windows where the title is a label, not
+   the user-controlled filename. */
 .cb-title[data-document-title] {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   cursor: var(--cursor-pointer);
+  text-transform: none;
   /* Re-apply the truncation rules to the inner label so the icon +
      chevron stay visible while only the text ellipsizes. */
   overflow: visible;

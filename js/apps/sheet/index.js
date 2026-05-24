@@ -15,6 +15,7 @@ import { loadTemplate } from '../../template-loader.js';
 import { stat as vfsStat, readById, writeById, write as vfsWrite, mkdir as vfsMkdir, isWritablePath } from '../../vfs/index.js';
 import { followById } from '../../follow-by-id.js';
 import { recalc } from './formula.js';
+import { markDocumentEdited } from '../../document-window.js';
 
 const SAVE_DEBOUNCE_MS = 400;
 
@@ -1121,6 +1122,7 @@ function showSaveErrorToast(entry, err) {
 }
 
 function scheduleSave(entry) {
+  markDocumentEdited(entry.win);
   if (!entry.dirty) {
     entry.dirty = true;
     updateTitle(entry);

@@ -23,6 +23,7 @@ import { activateWindow } from '../../windows.js';
 import { isTextInput } from '../../keyboard.js';
 import { mountWindow, getAllInstanceWindows } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
+import { markDocumentEdited } from '../../document-window.js';
 import {
   stat as vfsStat,
   mkdir as vfsMkdir,
@@ -502,6 +503,7 @@ function flushSave(entry) {
 
 function scheduleSave(entry) {
   if (entry.share) return;
+  markDocumentEdited(entry.win);
   if (entry.saveTimer) clearTimeout(entry.saveTimer);
   entry.saveTimer = setTimeout(() => flushSave(entry), SAVE_DEBOUNCE_MS);
 }

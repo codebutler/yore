@@ -239,6 +239,15 @@ export function create() {
     if (state.els?.reply) state.els.reply.textContent = "";
     if (state.els?.input) state.els.input.value = "";
     updateStatus();
+    // Re-greet like a fresh launch so the conversation reopens with
+    // Butler's hello. Only when awake — if the model is asleep the
+    // greeting fires on the next wake (same as first load). The
+    // generating guard mirrors onCharacterClick's poke behavior.
+    if (llm.isLoaded() && !state.generating) {
+      greet({ poked: false }).catch((e) =>
+        console.error("[butler] reset greet failed", e),
+      );
+    }
   }
 
   function onCharacterClick() {

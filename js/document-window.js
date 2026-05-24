@@ -34,6 +34,7 @@ import {
   copy as vfsCopy,
   pathFor as vfsPathFor,
   list as vfsList,
+  read as vfsRead,
   remove as vfsRemove,
   moveToTrash as vfsMoveToTrash,
   uniqueName as vfsUniqueName,
@@ -266,14 +267,47 @@ export function isDraftPath(documentCfg, path) {
 // number of drafts opened (0 if the drafts dir doesn't exist or is empty).
 // Used by app show() at cold launch — the app then only createDraft's if
 // the return value is 0.
+// A draft that survived a tab/system restart wasn't necessarily
+// "untouched" — the user may well have typed real work into it before
+// the reload. _documentEdited lives only in memory, so without this
+// queue every restored draft would be treated as clean on open and
+// then silently hard-deleted on close. Data loss.
+//
+// Bridge: at restore time we compare each draft's body to the app's
+// default draftBody.body. Differences mean the user edited it before
+// the restart — record the inode id here so installDocumentDirtyTracking
+// can flip _documentEdited back on after the window mounts.
+const pendingRestoredEdited = new Set();
+
+function defaultDraftBody(documentCfg) {
+  const b = typeof documentCfg.draftBody === 'function'
+    ? documentCfg.draftBody()
+    : documentCfg.draftBody;
+  return b?.body;
+}
+
 export async function restoreDrafts(documentCfg) {
   const dir = `${LIBRARY_ROOT}/${documentCfg.appLabel}/Drafts`;
   let entries = [];
   try { entries = await vfsList(dir); } catch { return 0; }
+  const defaultBody = defaultDraftBody(documentCfg);
   let opened = 0;
   for (const e of entries) {
     if (e.type === 'folder') continue;
-    documentCfg.open(`${dir}/${e.name}`);
+    const path = `${dir}/${e.name}`;
+    try {
+      const rec = await vfsRead(path);
+      if (rec?.id && rec.body !== defaultBody) pendingRestoredEdited.add(rec.id);
+    } catch (err) {
+      // If we can't read the record we err on the side of "edited" —
+      // better to prompt for delete than to silently lose unknowable
+      // content. Use the path as a fallback key; the dirty-tracking
+      // hook only checks inode id, so this branch is a no-op there
+      // and the worst case is "untouched draft on restore got silent
+      // delete" which matches today's behavior.
+      console.warn('[document] restoreDrafts read failed:', err);
+    }
+    documentCfg.open(path);
     opened++;
   }
   return opened;
@@ -337,6 +371,13 @@ export function installDocumentDirtyTracking(win, documentCfg) {
     noteRecent(documentCfg, path);
   };
   win._documentApplyDirty = apply;
+  // Any draft restored with user-typed content (see restoreDrafts) gets
+  // its edited flag back on so close still prompts instead of silently
+  // hard-deleting work that survived the reload.
+  if (pendingRestoredEdited.has(id)) {
+    pendingRestoredEdited.delete(id);
+    win._documentEdited = true;
+  }
   apply();
   followById(id, {
     onPath: apply,

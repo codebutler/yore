@@ -34,13 +34,19 @@ export function startPlay(win) {
     mode: 'present', width: stack.width, height: stack.height,
   });
 
-  // Card-level click: fire button links.
+  // Click: fire button links. Buttons may live on the card layer OR the
+  // background layer; look in both. data-layer disambiguates so we don't
+  // hit a same-id collision (very unlikely with `obj-` randoms but cheap
+  // to be precise).
   const onClick = (/** @type {MouseEvent} */ e) => {
     const target = /** @type {HTMLElement | null} */ (e.target);
-    const btnEl = target?.closest('.slide-obj-button');
+    const btnEl = /** @type {HTMLElement | null} */ (target?.closest('.slide-obj-button'));
     if (!btnEl) return;
-    const id = /** @type {HTMLElement} */ (btnEl).dataset.id;
-    const obj = stack.cards[stack.current].objects.find(o => o.id === id);
+    const id    = btnEl.dataset.id;
+    const layer = btnEl.dataset.layer;
+    const card  = stack.cards[stack.current];
+    const objs  = layer === 'bg' ? bgForCard(stack, card).objects : card.objects;
+    const obj   = objs.find(o => o.id === id);
     if (!obj?.link) return;
     if (obj.link.kind === 'rel') {
       const i = stack.current, d = obj.link.dir;

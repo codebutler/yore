@@ -39,7 +39,10 @@ export function startPresentation(win) {
   card.addEventListener('click', (e) => {
     const btnEl = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('.slide-obj-button'));
     if (!btnEl) return;
-    const obj = stack.cards[idx].objects.find(o => o.id === btnEl.dataset.id);
+    const layer = btnEl.dataset.layer;
+    const c     = stack.cards[idx];
+    const objs  = layer === 'bg' ? bgForCard(stack, c).objects : c.objects;
+    const obj   = objs.find(o => o.id === btnEl.dataset.id);
     if (!obj?.link) return;
     // For in-stack nav, drive local idx so we don't re-render the
     // author window mid-presentation. For url/file, defer to executeLink.

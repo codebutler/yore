@@ -181,7 +181,9 @@ export function createFolderView(opts) {
   function syncSelectionFromGrid(grid) {
     const next = new Set();
     for (const tile of grid.querySelectorAll('.cb-folder-view-tile.is-selected')) {
-      if (/** @type {HTMLElement} */ (tile).dataset.path) next.add(/** @type {HTMLElement} */ (tile).dataset.path);
+      const t = /** @type {HTMLElement} */ (tile);
+      if (t.dataset.selectable === 'false') continue; // non-selectable tile; ignore
+      if (t.dataset.path) next.add(t.dataset.path);
     }
     const same = next.size === selectionSet.size && [...next].every((p) => selectionSet.has(p));
     selectionSet = next;

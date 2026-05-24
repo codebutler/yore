@@ -422,9 +422,17 @@ async function doMountWindow(manifest) {
     installDocumentDirtyTracking(win, manifest.document);
     const titleEl = win.querySelector('cb-titlebar > .cb-title');
     if (titleEl) {
-      titleEl.addEventListener('click', async (e) => {
+      // Single click → menu. Double click on the label → rename. The
+      // browser fires both click events of a dblclick before dblclick
+      // itself, so we defer the menu open by the dblclick window and
+      // let the rename handler cancel the pending timer.
+      titleEl.addEventListener('click', (e) => {
         e.stopPropagation();
-        await openDocumentMenu(win, manifest.document, titleEl);
+        if (win._docClickTimer) clearTimeout(win._docClickTimer);
+        win._docClickTimer = setTimeout(() => {
+          win._docClickTimer = null;
+          openDocumentMenu(win, manifest.document, titleEl);
+        }, 250);
       });
     }
   }

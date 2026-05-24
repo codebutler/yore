@@ -30,7 +30,7 @@ import {
   uniqueName as vfsUniqueName,
   isWritablePath,
 } from './vfs/index.js';
-import { openMenu, closeAllMenus } from './menu.js';
+import { openMenu } from './menu.js';
 import { confirmDialog } from './dialog.js';
 import { pickPath } from './file-picker.js';
 import { hideWindowGroup, setWindowDirty } from './window-actions.js';
@@ -306,10 +306,13 @@ export function installDocumentRename(win, documentCfg) {
     if (labelEl.isContentEditable) return;
     e.stopPropagation();
     e.preventDefault();
-    // First click of the dblclick opened the menu — dismiss it before
-    // flipping the label into edit mode so the user doesn't see stray
-    // chrome over the typing surface.
-    closeAllMenus();
+    // Cancel the deferred single-click → menu open scheduled in
+    // app-mount, so the menu never appears when the user is dbl-
+    // clicking to rename.
+    if (win._docClickTimer) {
+      clearTimeout(win._docClickTimer);
+      win._docClickTimer = null;
+    }
     if (!isWritablePath(await currentPath(win))) return;
     beginRename(win, documentCfg, labelEl);
   });

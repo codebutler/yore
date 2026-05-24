@@ -18,6 +18,7 @@
 
 import { Y, awarenessProtocol } from '../../../vendor/yjs/yjs.mjs';
 import { joinSession } from '../../collab/y-session.js';
+import { randomSecret, roomIdForSecret, buildJoinUrl } from '../../collab/invite.js';
 import { log, warn } from '../buddies/debug.js';
 import { current as currentIdentity, loadOrCreate as loadIdentity } from '../../identity.js';
 import { applyStroke, newStrokeId } from './strokes.js';
@@ -34,7 +35,6 @@ const CURSOR_THROTTLE_MS = 50;
 let sharedEntry = null;
 /**
  * @type {{
- *   slug: string,
  *   role: string,
  *   state: string,
  *   ydoc: any,
@@ -52,10 +52,6 @@ export function isSharing(entry) {
   return sharedEntry === entry && board !== null;
 }
 
-export function currentSlug() {
-  return board?.slug || null;
-}
-
 function setLocalAwarenessUser(awareness) {
   const id = currentIdentity();
   awareness.setLocalState({
@@ -66,19 +62,12 @@ function setLocalAwarenessUser(awareness) {
   });
 }
 
-// Start a session on `slug` as `role` ('host' | 'peer'). Leaves any
-// previous board first. The caller should already have prepped the
-// entry's canvas (reset dims, cleared pixels) before calling — joining
-// receives a full Y.Array sync, so the board's history paints over
-// whatever's there. Host and peer share identical wiring; the role only
-// drives presence + the app's read-only gating (peers can't draw until a
-// host is present).
-export async function startSharing(entry, slug, role, hooks) {
+// Internal: set up Y.Doc / Y.Array / awareness and join the session.
+// `conn` = { roomId, password, role, expectHostPubkey? }
+async function beginSession(entry, conn, hooks) {
   if (sharedEntry && sharedEntry !== entry) await stopSharing(sharedEntry);
-  if (sharedEntry === entry && board && board.slug === slug) return;
   if (board) await leaveBoard();
 
-  await loadIdentity();
   const ydoc = new Y.Doc();
   const yArr = ydoc.getArray('strokes');
   const awareness = new awarenessProtocol.Awareness(ydoc);
@@ -110,39 +99,60 @@ export async function startSharing(entry, slug, role, hooks) {
   };
   yArr.observe(yArrObserver);
 
+  board = {
+    role: conn.role, state: conn.role === 'host' ? 'connected' : 'connecting',
+    ydoc, yArr, awareness, session: null,
+    yArrObserver, memberCount: 1, leaving: false,
+  };
+
   const session = await joinSession({
-    slug, appId: APP_ID, role, ydoc, awareness,
+    roomId: conn.roomId, appId: APP_ID, password: conn.password,
+    role: conn.role, expectHostPubkey: conn.expectHostPubkey,
+    ydoc, awareness,
     hooks: {
-      onStatusChange: ({ state, memberCount }) => {
+      onStatusChange: ({ state, memberCount, hostName }) => {
         if (!board) return;
         board.memberCount = memberCount;
         board.state = state;
-        entry.share?.hooks.onStatus?.({ role, state, memberCount });
+        entry.share?.hooks.onStatus?.({ role: conn.role, state, memberCount, hostName });
       },
       onTeardown: () => {
         if (!board || board.leaving) return;
         if (sharedEntry === entry) {
-          const hooks = entry.share?.hooks;
+          const h = entry.share?.hooks;
           leaveBoard().then(() => {
             // Clear entry.share and sharedEntry before firing onStop so that
             // scheduleSave (called inside the app's onStop hook) isn't blocked
             // by the "if (entry.share) return" guard in scheduleSave.
             entry.share = null;
             sharedEntry = null;
-            hooks?.onStop?.();
+            h?.onStop?.();
           });
         }
       },
     },
   });
 
-  board = {
-    slug, role, state: role === 'host' ? 'connected' : 'connecting',
-    ydoc, yArr, awareness, session,
-    yArrObserver, memberCount: 1, leaving: false,
-  };
+  board.session = session;
+  entry.share.hooks.onStart?.();
+}
 
-  entry.share.hooks.onStart?.(slug);
+// Host entry point: mint a fresh secret, join as host, return invite URL.
+export async function startHost(entry, hooks) {
+  await loadIdentity();
+  const id = currentIdentity();
+  const secret = randomSecret();
+  const roomId = await roomIdForSecret(secret);
+  await beginSession(entry, { roomId, password: secret, role: 'host' }, hooks);
+  return buildJoinUrl({ scheme: 'paint', secret, hostPubkey: id?.signingPubkey });
+}
+
+// Peer entry point: join an existing board via descriptor { roomId, secret, hostPubkey }.
+export async function startPeer(entry, descriptor, hooks) {
+  await beginSession(entry, {
+    roomId: descriptor.roomId, password: descriptor.secret,
+    role: 'peer', expectHostPubkey: descriptor.hostPubkey,
+  }, hooks);
 }
 
 export async function stopSharing(entry) {

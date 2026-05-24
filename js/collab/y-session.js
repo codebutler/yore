@@ -19,7 +19,7 @@
 // Not signed; "trust within a room" posture. Slug is the only auth
 // boundary — matches Paint's model.
 
-import { Y, awarenessProtocol } from '../../vendor/yjs/yjs.mjs';
+import { Y, syncProtocol, awarenessProtocol, encoding, decoding } from '../../vendor/yjs/yjs.mjs';
 import { ensureOnline, getTrystero, networkState } from '../network/index.js';
 import { installPresenceProtocol } from '../network/presence.js';
 import { current as currentIdentity, loadOrCreate as loadIdentity } from '../identity.js';
@@ -103,73 +103,76 @@ export async function joinSession(opts) {
   });
 
   // ── Sync ─────────────────────────────────────────────────────────────
-  // Two channels because Trystero only treats Uint8Array as binary when
-  // it's the top-level payload — nested under an object key it falls
-  // through to JSON.stringify, which mangles typed-array bytes into
-  // {"0":1,"1":2,…}. Splitting kind:'sv' and kind:'update' into
-  // makeAction('y-sv') / makeAction('y-update') keeps the bytes intact.
-  const [sendSv,     recvSv]     = room.makeAction('y-sv');
-  const [sendUpdate, recvUpdate] = room.makeAction('y-update');
+  // Canonical y-protocols/sync envelope on a single channel. Each
+  // payload is a Uint8Array whose first byte is the y-protocols message
+  // type (step1 = state vector, step2 = response diff, update = post-
+  // handshake update). syncProtocol.writeSyncStep1/2/Update + lib0/
+  // encoding produce the bytes; syncProtocol.readSyncMessage consumes
+  // them. Same envelope every y-websocket / y-webrtc connector uses.
+  const [sendSync, recvSync] = room.makeAction('y-sync');
 
-  // Track who we've already sent our state vector to so we don't
-  // re-volley after every reply, and clear on peer-leave so a
-  // reconnecting peer can negotiate fresh state.
   /** @type {Set<string>} */
-  const svSentTo = new Set();
+  const syncStep1SentTo = new Set();
 
-  function sendStateVectorTo(peerId) {
+  function sendSyncStep1To(peerId) {
     if (stopped) return;
     try {
-      sendSv(Y.encodeStateVector(ydoc), peerId);
-      svSentTo.add(peerId);
+      const enc = encoding.createEncoder();
+      syncProtocol.writeSyncStep1(enc, ydoc);
+      sendSync(encoding.toUint8Array(enc), peerId);
+      syncStep1SentTo.add(peerId);
     } catch (e) {
-      console.warn('[y-session] sendStateVector failed:', e);
+      console.warn('[y-session] writeSyncStep1 failed:', e);
     }
   }
 
-  recvSv((sv, peerId) => {
-    if (stopped || !(sv instanceof Uint8Array)) return;
-    // Reply with the diff they don't have.
+  recvSync((bytes, peerId) => {
+    if (stopped || !(bytes instanceof Uint8Array)) return;
     try {
-      const diff = Y.encodeStateAsUpdate(ydoc, sv);
-      sendUpdate(diff, peerId);
+      const decoder = decoding.createDecoder(bytes);
+      const replyEnc = encoding.createEncoder();
+      // readSyncMessage dispatches by message type:
+      //   step1 → writes step2 into replyEnc
+      //   step2 / update → applies to ydoc (with the 'remote' origin we
+      //                    pass below), writes nothing
+      // We also want to send our own step1 on first contact so peers
+      // can reply with what we don't have.
+      const messageType = syncProtocol.readSyncMessage(decoder, replyEnc, ydoc, 'remote');
+      if (encoding.length(replyEnc) > 0) {
+        sendSync(encoding.toUint8Array(replyEnc), peerId);
+      }
+      if (!syncStep1SentTo.has(peerId)) sendSyncStep1To(peerId);
+      void messageType; // suppress unused-var lint if any
     } catch (e) {
-      console.warn('[y-session] reply-with-diff failed:', e);
-    }
-    // First time we've heard from this peer? Send our SV too so they
-    // can reply with what we don't have.
-    if (!svSentTo.has(peerId)) sendStateVectorTo(peerId);
-  });
-
-  recvUpdate((update) => {
-    if (stopped || !(update instanceof Uint8Array)) return;
-    try {
-      Y.applyUpdate(ydoc, update, 'remote');
-    } catch (e) {
-      console.warn('[y-session] applyUpdate failed:', e);
+      console.warn('[y-session] readSyncMessage failed:', e);
     }
   });
 
   // Broadcast every local update. origin === 'remote' updates came in
-  // via recvUpdate above; don't echo them back.
+  // via readSyncMessage above; don't echo them back.
   onYUpdate = (update, origin) => {
     if (stopped) return;
     if (origin === 'remote') return;
-    try { sendUpdate(update); }
-    catch (e) { console.warn('[y-session] broadcast update failed:', e); }
+    try {
+      const enc = encoding.createEncoder();
+      syncProtocol.writeUpdate(enc, update);
+      sendSync(encoding.toUint8Array(enc));
+    } catch (e) {
+      console.warn('[y-session] writeUpdate failed:', e);
+    }
   };
   ydoc.on('update', onYUpdate);
 
   // On peer-join, kick the handshake.
   room.onPeerJoin((peerId) => {
     if (stopped) return;
-    sendStateVectorTo(peerId);
+    sendSyncStep1To(peerId);
   });
 
-  // On peer-leave, clear the SV-sent tracking so a reconnecting peer
-  // can re-establish state cleanly.
+  // On peer-leave, clear the step1-sent tracking so a reconnecting
+  // peer re-handshakes cleanly.
   room.onPeerLeave((peerId) => {
-    svSentTo.delete(peerId);
+    syncStep1SentTo.delete(peerId);
   });
 
   // ── Awareness ───────────────────────────────────────────────────────

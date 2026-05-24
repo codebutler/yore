@@ -5,6 +5,7 @@
 
 import { renderCard } from './render.js';
 import { executeLink } from './link.js';
+import { bgForCard } from './model.js';
 
 export function startPlay(win) {
   const entry = win._instance;
@@ -29,7 +30,7 @@ export function startPlay(win) {
   win.classList.add('slide-play-active');
 
   // Re-render in present mode so resize handles aren't drawn.
-  renderCard(cardEl, stack.cards[stack.current], {
+  renderCard(cardEl, stack.cards[stack.current], bgForCard(stack, stack.cards[stack.current]), {
     mode: 'present', width: stack.width, height: stack.height,
   });
 
@@ -74,7 +75,8 @@ export function startPlay(win) {
 
   function gotoIndex(i) {
     stack.current = Math.max(0, Math.min(i, stack.cards.length - 1));
-    renderCard(cardEl, stack.cards[stack.current], {
+    const card = stack.cards[stack.current];
+    renderCard(cardEl, card, bgForCard(stack, card), {
       mode: 'present', width: stack.width, height: stack.height,
     });
   }
@@ -88,7 +90,8 @@ export function startPlay(win) {
     win.style.width  = prevSize.width;
     win.style.height = prevSize.height;
     // Re-render back to author mode so handles + edit chrome return.
-    renderCard(cardEl, stack.cards[stack.current], {
+    const stopCard = stack.cards[stack.current];
+    renderCard(cardEl, stopCard, bgForCard(stack, stopCard), {
       mode: 'author', width: stack.width, height: stack.height,
     });
     entry.playState = null;

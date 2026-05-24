@@ -3,7 +3,7 @@
 // and re-renders on every committed change.
 
 import { renderCard } from './render.js';
-import { newObject } from './model.js';
+import { newObject, bgForCard } from './model.js';
 
 export function attachAuthor(win, { scheduleSave }) {
   const cardEl = win.querySelector('.slide-card');
@@ -65,7 +65,8 @@ export function attachAuthor(win, { scheduleSave }) {
   }
   function rerender() {
     const { stack } = win._instance;
-    renderCard(cardEl, currentCard(), { mode: 'author', width: stack.width, height: stack.height });
+    const card = currentCard();
+    renderCard(cardEl, card, bgForCard(stack, card), { mode: 'author', width: stack.width, height: stack.height });
     if (selectedId) select(selectedId);
   }
 

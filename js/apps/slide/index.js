@@ -151,7 +151,9 @@ export function create() {
 
     const cardEl = entry.win.querySelector('.slide-card');
     const { renderCard } = await import('./render.js');
-    renderCard(cardEl, entry.stack.cards[entry.stack.current], {
+    const { bgForCard } = await import('./model.js');
+    const card0 = entry.stack.cards[entry.stack.current];
+    renderCard(cardEl, card0, bgForCard(entry.stack, card0), {
       mode: 'author', width: entry.stack.width, height: entry.stack.height,
     });
 
@@ -233,7 +235,9 @@ export function create() {
     stack.current = Math.max(0, Math.min(index, stack.cards.length - 1));
     const cardEl = win.querySelector('.slide-card');
     const { renderCard } = await import('./render.js');
-    renderCard(cardEl, stack.cards[stack.current], {
+    const { bgForCard } = await import('./model.js');
+    const card = stack.cards[stack.current];
+    renderCard(cardEl, card, bgForCard(stack, card), {
       mode: 'author', width: stack.width, height: stack.height,
     });
     win._instance.author?.onCardChange?.();

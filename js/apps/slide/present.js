@@ -1,5 +1,6 @@
 import { renderCard } from './render.js';
 import { executeLink } from './link.js';
+import { bgForCard } from './model.js';
 
 export function startPresentation(win) {
   const { stack } = win._instance;
@@ -21,7 +22,8 @@ export function startPresentation(win) {
   }
 
   function paintCurrent() {
-    renderCard(card, stack.cards[idx], { mode: 'present', width: stack.width, height: stack.height });
+    const c = stack.cards[idx];
+    renderCard(card, c, bgForCard(stack, c), { mode: 'present', width: stack.width, height: stack.height });
   }
 
   function gotoIndex(i) {

@@ -782,14 +782,3 @@ async function ensureParentFolders(path) {
   }
 }
 
-busOn(TOPIC_BEFORE_CLOSE, (win) => {
-  const entry = win._instance;
-  if (!entry || win.getAttribute('app') !== 'doc') return;
-  flushSave(entry);
-  entry.unfollow?.();
-  if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
-});
-
-window.addEventListener('pagehide', () => {
-  for (const win of liveDocs()) flushSave(win._instance);
-});

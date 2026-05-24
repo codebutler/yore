@@ -253,7 +253,7 @@ async function buildItems(path, opts = {}) {
 
 // Types we expose a Quick Launch pin action for in the start menu.
 // Matches the PINNABLE_TYPES set in icon-menu.js.
-const PINNABLE_TYPES = new Set(['folder', 'alias', 'shortcut', 'app', 'game', 'wallpaper', 'saver', 'page']);
+const PINNABLE_TYPES = new Set(['folder', 'alias', 'shortcut', 'app', 'game', 'wallpaper', 'saver', 'webpage']);
 function pinTargetForEntry(e) {
   if (!e) return null;
   if (!PINNABLE_TYPES.has(e.type)) return null;

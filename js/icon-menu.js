@@ -121,7 +121,7 @@ function newItemsFor(parentPath) {
 
 // Types whose entries are launchable and worth a Quick Launch pin.
 // Plain documents/images are out of scope for v1.
-const PINNABLE_TYPES = new Set(['folder', 'alias', 'shortcut', 'app', 'game', 'wallpaper', 'saver', 'page']);
+const PINNABLE_TYPES = new Set(['folder', 'alias', 'shortcut', 'app', 'game', 'wallpaper', 'saver', 'webpage']);
 
 // What an icon menu's "Pin" item would actually pin. For aliases we
 // pin the underlying target so pinning a desktop alias and pinning

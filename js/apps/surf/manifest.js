@@ -6,6 +6,6 @@ export const manifest = {
   fileIcon: 'px-file-text',  // page-file glyph
   description: 'Web browser.',
   keywords: ['browser', 'web', 'internet', 'url', 'http', 'website'],
-  opens: ['page'],
+  opens: ['webpage'],
   module: () => import('./index.js'),
 };

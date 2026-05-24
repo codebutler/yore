@@ -3,7 +3,7 @@
 // cb-open-music / cb-open-folder event dance.
 //
 // Model: classic Mac creator/type. Each VFS entry carries a `type`
-// (already canonical — 'music', 'doc', 'page', 'folder', 'shortcut',
+// (already canonical — 'music', 'doc', 'webpage', 'folder', 'shortcut',
 // 'image', etc.), and may carry an optional `creator` (the app id that
 // owns the file by default — set when the file is written).
 //

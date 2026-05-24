@@ -12,7 +12,7 @@
 // normalized to file:// for display.
 //
 // Multi-instance: opening a page (file-opener.openEntry routes here via
-// the registry's `opens: ['page']`) always spawns a fresh window. The
+// the registry's `opens: ['webpage']`) always spawns a fresh window. The
 // Start menu's launch toggles a single "registry-owned" window so the
 // icon's active-state has a deterministic answer.
 //
@@ -155,7 +155,7 @@ function wireUpInstance(win) {
       let entry = null;
       try { entry = await resolveAlias(vfsPath) ?? await vfsStat(vfsPath); }
       catch (e) { /* fall through */ }
-      if (entry && entry.type === 'page' && (entry.body || entry.file)) {
+      if (entry && entry.type === 'webpage' && (entry.body || entry.file)) {
         setLabel(entry.title || entry.name);
         // Inline body wins over file URL — used by seeded/dynamic content
         // (e.g. /Home/Shared welcome) and by markdown read back from a

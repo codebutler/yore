@@ -150,7 +150,7 @@ function subtitleFor(entry) {
   if (entry.type === 'app' || entry.type === 'game') return 'Application';
   if (entry.type === 'wallpaper') return 'Wallpaper';
   if (entry.type === 'saver') return 'Screen Saver';
-  if (entry.type === 'page')  return 'Page';
+  if (entry.type === 'webpage') return 'Webpage';
   if (entry.type === 'doc')   return 'Document';
   if (entry.type === 'image') return 'Image';
   return entry.type || '';
@@ -198,7 +198,7 @@ async function renderForEntry(entry) {
   switch (entry.type) {
     case 'doc':       return renderDoc(entry);
     case 'image':     return renderImage(entry);
-    case 'page':      return renderPage(entry);
+    case 'webpage':   return renderPage(entry);
     case 'folder':    return renderFolder(entry);
     case 'alias':     return renderAlias(entry);
     default:          return renderNoPreview();

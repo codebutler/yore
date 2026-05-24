@@ -26,7 +26,7 @@ const EXT_BY_KIND = {
   audio:   ['mid','midi','mp3','wav','flac','ogg','m4a','aac','opus','wma'],
   image:   ['png','jpg','jpeg','gif','webp','bmp','svg','ico'],
   video:   ['mp4','webm','mov','avi','mkv','m4v','ogv'],
-  doc:     ['txt','md','pdf','rtf','html','htm','json','csv','note','page'],
+  doc:     ['txt','md','pdf','rtf','html','htm','json','csv','note','webpage'],
   archive: ['zip','tar','gz','bz2','7z','rar'],
 };
 

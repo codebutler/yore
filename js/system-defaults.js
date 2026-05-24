@@ -28,6 +28,8 @@ const MUSIC_SEED_VERSION = 2;
 const MUSIC_SEED_VERSION_KEY = 'cb.music-seed-version';
 const MOVIES_SEED_VERSION = 1;
 const MOVIES_SEED_VERSION_KEY = 'cb.movies-seed-version';
+const TYPE_MIGRATION_VERSION = 1;
+const TYPE_MIGRATION_VERSION_KEY = 'cb.type-migration-version';
 
 // Left-edge column on the desktop: y stack PC (built-in, y=40),
 // Network (built-in, y=120), Home (y=200), Amp (y=280), Buddies
@@ -173,8 +175,8 @@ async function reconcileDesktop() {
 // One-time seed for /Home/Shared. Drops a markdown welcome that
 // doubles as a "the P2P share works" proof: peers browsing this host
 // over /Network/<hostname>/Shared see a tangible file that names the
-// host they're connected to. Type 'page' with an inline `body` —
-// Browser renders it (no static URL to fetch), and net-fs/host.js
+// host they're connected to. Type 'webpage' with an inline `body` —
+// Surf renders it (no static URL to fetch), and net-fs/host.js
 // passes the body through on read. Frozen at seed time; if the user
 // later renames their host the file keeps the original hostname (it's
 // a snapshot, not a live identity card).
@@ -221,7 +223,7 @@ under \`/Network/<your hostname>/Shared\`.
 `;
   try {
     await write(path, {
-      type: 'page',
+      type: 'webpage',
       icon: 'px-file-text',
       title,
       body,
@@ -319,9 +321,45 @@ async function seedMovies() {
   });
 }
 
+// Recursive walk under /Home, yielding every entry (files + folders).
+async function* walkHome() {
+  const stack = ['/Home'];
+  while (stack.length) {
+    const dir = stack.pop();
+    let entries;
+    try { entries = await list(dir); }
+    catch { continue; }
+    for (const e of entries) {
+      yield e;
+      if (e.type === 'folder') stack.push(e.path);
+    }
+  }
+}
+
+// One-shot rewrite of legacy file-record type codes:
+//   type:'page' (Surf web-renderable doc) → type:'webpage'
+// Frees the 'page' name for the Page word-processor app (formerly Doc).
+async function migrateTypes() {
+  const stored = parseInt(localStorage.getItem(TYPE_MIGRATION_VERSION_KEY) || '0', 10);
+  if (stored >= TYPE_MIGRATION_VERSION) return;
+  try {
+    for await (const e of walkHome()) {
+      if (e.type === 'page') {
+        try { await patch(e.path, { type: 'webpage' }); }
+        catch (err) { console.warn('[system-defaults] type migration patch failed:', e.path, err); }
+      }
+    }
+  } catch (err) {
+    console.warn('[system-defaults] type migration walk failed:', err);
+  }
+  try { localStorage.setItem(TYPE_MIGRATION_VERSION_KEY, String(TYPE_MIGRATION_VERSION)); }
+  catch { /* private mode */ }
+}
+
 // Run after initVFS() so the target folders exist. Idempotent and
 // version-gated — safe to call on every boot.
 export async function seedSystemDefaults() {
+  await migrateTypes();
   await seedDesktop();
   await seedQuickLaunch();
   await seedStickies();

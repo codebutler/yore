@@ -428,6 +428,9 @@ async function doMountWindow(manifest) {
       // let the rename handler cancel the pending timer.
       titleEl.addEventListener('click', (e) => {
         e.stopPropagation();
+        // While the label is in edit mode, the user is positioning the
+        // text caret. Suppress menu interactions until rename commits.
+        if (titleEl.querySelector('.cb-title-label[contenteditable]')) return;
         if (win._docClickTimer) clearTimeout(win._docClickTimer);
         win._docClickTimer = setTimeout(() => {
           win._docClickTimer = null;

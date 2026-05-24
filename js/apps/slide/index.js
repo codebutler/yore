@@ -286,15 +286,36 @@ export function create() {
     const anchor = /** @type {HTMLElement} */ (ev.currentTarget);
     const r = anchor.getBoundingClientRect();
     const { openMenu } = await import('../../menu.js');
+    const { assignBg } = await import('./model.js');
     const { stack } = win._instance;
     const items = stack.cards.map((c, i) => {
       const firstText = c.objects.find(o => o.kind === 'text' && o.content);
       const hint = firstText ? ` — ${truncate(firstText.content, 30)}` : '';
       return {
-        label: `Card ${i + 1}${hint}` + (i === stack.current ? '   ✓' : ''),
+        label: `Card ${i + 1}${hint}`,
+        indicator: 'radio',
+        current: i === stack.current,
         action: () => gotoCard(win, i),
       };
     });
+
+    // Reassign the current card to a different background. Only offered
+    // when the stack has more than one background to choose between.
+    if (stack.backgrounds.length > 1) {
+      const curCard = stack.cards[stack.current];
+      const bgItems = stack.backgrounds.map((bg, i) => {
+        const count = stack.cards.filter(c => c.bgId === bg.id).length;
+        return {
+          label: `Background ${i + 1} (${count} card${count === 1 ? '' : 's'})`,
+          indicator: 'radio',
+          current: bg.id === curCard.bgId,
+          action: () => { assignBg(stack, stack.current, bg.id); gotoCard(win, stack.current); },
+        };
+      });
+      items.push({ separator: true });
+      items.push({ label: `Background of Card ${stack.current + 1}`, items: bgItems });
+    }
+
     openMenu({ x: r.left, y: r.bottom, items });
   }
 

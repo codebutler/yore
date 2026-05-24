@@ -146,6 +146,17 @@ export function cleanupOrphanBgs(stack) {
   }
 }
 
+// Point an existing card at a different existing background, then drop
+// any background left with no cards pointing at it. No-op if cardIndex
+// or bgId is invalid.
+export function assignBg(stack, cardIndex, bgId) {
+  const card = stack.cards[cardIndex];
+  if (!card) return;
+  if (!stack.backgrounds.some(b => b.id === bgId)) return;
+  card.bgId = bgId;
+  cleanupOrphanBgs(stack);
+}
+
 export function duplicateCard(stack, index) {
   const src = stack.cards[index];
   const clone = {

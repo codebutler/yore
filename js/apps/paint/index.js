@@ -35,7 +35,7 @@ import {
 import {
   stampLine, strokeRect, strokeEllipse,
   floodFill as floodFillCtx, pickColorAt as pickColorAtCtx,
-} from './drawing.js';
+} from '../../pixel-draw.js';
 import { buildPalette } from './palette.js';
 import { newStrokeId } from './strokes.js';
 

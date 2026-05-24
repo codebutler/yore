@@ -1,15 +1,14 @@
-// Pure pixel-art drawing primitives used by the Paint app — local
-// strokes draw straight onto the canvas, and `strokes.js` calls these
-// same functions to replay peer strokes in shared mode. Every function
-// takes a CanvasRenderingContext2D and is stateless (no module-level
-// state, no DOM lookups) so peer-replay paths don't collide with
-// whatever the local user is doing.
+// Pure pixel-art drawing primitives — Bresenham line, stroked rect /
+// ellipse, flood fill, color-pick. Every function takes a
+// CanvasRenderingContext2D and is stateless (no module-level state, no
+// DOM lookups) so it's safe for concurrent paths (peer-replay in Paint,
+// per-card paint in Slide, anything else that wants the pixelated
+// Win95-Paint look — `fillRect` per step rather than the canvas line
+// API so edges stay hard).
 //
 // Conventions:
 //   - All coordinates are integer pixels.
 //   - `size` is the brush thickness in pixels (>= 1).
-//   - Strokes use fillRect rather than the canvas lineTo path API so the
-//     edges stay hard — matches Win95 Paint's look, not anti-aliased.
 
 // Bresenham-style stroke from (x0,y0) to (x1,y1). Stamps a filled
 // `size × size` square at each integer step.

@@ -27,7 +27,6 @@ export function startPlay(win) {
   win.style.height = (stack.height + padPx * 2 + titleBarPx) + 'px';
 
   win.classList.add('slide-play-active');
-  win.querySelector('.slide-play-bar')?.removeAttribute('hidden');
 
   // Re-render in present mode so resize handles aren't drawn.
   renderCard(cardEl, stack.cards[stack.current], {
@@ -86,7 +85,6 @@ export function startPlay(win) {
     window.removeEventListener('keydown', onKey);
     stopBtn?.removeEventListener('click', onStop);
     win.classList.remove('slide-play-active');
-    win.querySelector('.slide-play-bar')?.setAttribute('hidden', '');
     win.style.width  = prevSize.width;
     win.style.height = prevSize.height;
     // Re-render back to author mode so handles + edit chrome return.

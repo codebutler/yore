@@ -60,7 +60,8 @@ cb-window[app="slide"].slide-play-active .slide-card-frame {
   border: 0;
   box-shadow: none;
 }
-.slide-play-bar {
+.slide-play-bar { display: none; }
+cb-window[app="slide"].slide-play-active .slide-play-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;

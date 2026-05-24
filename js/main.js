@@ -38,10 +38,13 @@ import { runStartupItems } from './startup.js';
 import { initScreensaver } from './screensaver-orchestrator.js';
 import { initClipboard } from './clipboard.js';
 import { consumeLinkOnBoot } from './url-schemes.js';
+import { mountBootCurtain, runBootSession } from './boot-session.js';
 import { initNetwork } from './network/index.js';
 import { init as initVFS } from './vfs/index.js';
 import { seedSystemDefaults } from './system-defaults.js';
 import { finishBootstrap as finishTrayBootstrap } from './taskbar/tray.js';
+// Cover the screen before anything renders; the desktop builds behind it.
+mountBootCurtain();
 // Open the VFS first. Subsequent modules (taskbar, desktop, filer)
 // all assume the VFS is open. Then seed the first-boot defaults
 // (desktop icons + Quick Launch pins) — app-owned content (e.g. the
@@ -101,6 +104,8 @@ initWindowShortcuts();
 initRunDialog();
 initScreensaver();
 initClipboard();
-// Registry + desktop are ready by here; route an invite web link if we
-// were opened via one.
+// Desktop is fully built behind the boot curtain. Run the boot session
+// (mobile warning + first-run login), then lift the curtain. Invite-link
+// routing runs only after the user has logged in.
+await runBootSession();
 consumeLinkOnBoot();

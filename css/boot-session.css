@@ -1,0 +1,88 @@
+/* Boot session — full-screen curtain shown during boot (and for "Log Off").
+   Covers and disables the desktop until the user proceeds. Mirrors
+   cb-dialog's chrome vocabulary (VT323, accent borders, scanline texture). */
+
+.boot-curtain {
+  position: fixed;
+  inset: 0;
+  z-index: 100000; /* above the z-index:10000 full-window game/effect layer */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 1;
+  transition: opacity 200ms ease-out;
+  background:
+    repeating-linear-gradient(
+      0deg,
+      transparent 0px, transparent 1px,
+      rgb(var(--c-accent) / 0.04) 1px, rgb(var(--c-accent) / 0.04) 2px
+    ),
+    linear-gradient(160deg, rgb(var(--c-accent) / 0.40), var(--bg-window));
+}
+/* Used by makeCurtain() (the "Log Off" re-entry path, added in a later task) — not during initial boot. */
+.boot-curtain.fade-in  { opacity: 0; }
+.boot-curtain.visible  { opacity: 1; }
+.boot-curtain.closing  { opacity: 0; }
+
+.boot-panel {
+  min-width: 320px;
+  max-width: 420px;
+  border: 1px solid rgb(var(--c-accent) / 0.6);
+  background: var(--bg-window);
+  box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.25);
+  color: rgb(var(--c-fg) / 0.95);
+  font-family: 'VT323', monospace;
+  background-image: repeating-linear-gradient(
+    0deg,
+    transparent 0px, transparent 1px,
+    rgb(var(--c-accent) / 0.03) 1px, rgb(var(--c-accent) / 0.03) 2px
+  );
+  overflow: hidden;
+}
+
+.boot-panel-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  padding: 0 6px;
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.55);
+  background: repeating-linear-gradient(
+    0deg,
+    transparent 0px, transparent 1px,
+    rgb(var(--c-accent) / 0.25) 1px, rgb(var(--c-accent) / 0.25) 2px
+  );
+}
+.boot-panel-titlebar .cb-title {
+  font-size: 14px;
+  letter-spacing: 0.05em;
+  padding: 0 10px;
+  height: 18px;
+  line-height: 18px;
+  color: rgb(var(--c-fg) / 0.85);
+  background: var(--bg-button);
+}
+
+.boot-panel-body {
+  padding: 16px 16px 12px;
+  font-size: 17px;
+  line-height: 1.35;
+}
+.boot-text { margin: 0 0 12px; }
+
+.boot-field-label { display: block; margin-bottom: 4px; font-size: 16px; }
+.boot-field { width: 100%; box-sizing: border-box; }
+
+.boot-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 16px;
+  cursor: var(--cursor-pointer);
+}
+
+/* Always co-applied with .cb-actions (css/base.css), which supplies display:flex — that is what makes gap take effect here. */
+.boot-panel-actions {
+  gap: 8px;
+  padding: 0 12px 12px;
+}

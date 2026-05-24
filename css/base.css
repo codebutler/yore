@@ -170,6 +170,68 @@ input[type="checkbox"], input[type="radio"] {
   accent-color: rgb(var(--c-accent) / 0.9);
 }
 
+/* Range slider — pixel-art look matching the rest of the form chrome.
+   Reset native appearance, then style the track + thumb for both
+   WebKit and Firefox. Square thumb, no rounding, hard accent fill on
+   the track. Hover/active feedback via the thumb only. */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: var(--cursor-pointer);
+  height: 18px;
+  padding: 0;
+  margin: 0 4px;
+  vertical-align: middle;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  background: var(--bg-input);
+  border: 1px solid rgb(var(--c-accent) / 0.4);
+  box-sizing: border-box;
+}
+input[type="range"]::-moz-range-track {
+  height: 4px;
+  background: var(--bg-input);
+  border: 1px solid rgb(var(--c-accent) / 0.4);
+  box-sizing: border-box;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 10px;
+  height: 14px;
+  background: rgb(var(--c-accent) / 0.9);
+  border: 1px solid rgb(var(--c-fg) / 0.4);
+  margin-top: -6px;       /* center on the 4px track */
+  cursor: var(--cursor-pointer);
+}
+input[type="range"]::-moz-range-thumb {
+  width: 10px;
+  height: 14px;
+  background: rgb(var(--c-accent) / 0.9);
+  border: 1px solid rgb(var(--c-fg) / 0.4);
+  border-radius: 0;
+  cursor: var(--cursor-pointer);
+}
+input[type="range"]:hover::-webkit-slider-thumb  { background: rgb(var(--c-accent)); }
+input[type="range"]:hover::-moz-range-thumb       { background: rgb(var(--c-accent)); }
+input[type="range"]:active::-webkit-slider-thumb { background: rgb(var(--c-accent)); cursor: var(--cursor-grabbing); }
+input[type="range"]:active::-moz-range-thumb      { background: rgb(var(--c-accent)); cursor: var(--cursor-grabbing); }
+input[type="range"]:focus { outline: none; }
+input[type="range"]:focus-visible::-webkit-slider-thumb {
+  outline: 1px solid rgb(var(--c-accent) / 0.7);
+  outline-offset: 1px;
+}
+input[type="range"]:focus-visible::-moz-range-thumb {
+  outline: 1px solid rgb(var(--c-accent) / 0.7);
+  outline-offset: 1px;
+}
+input[type="range"]:disabled {
+  opacity: 0.45;
+  cursor: var(--cursor-not-allowed);
+}
+
 /* Buttons get a sensible default; the cb-window apps that want a
    plain look can use .filter-btn or their own. */
 button {

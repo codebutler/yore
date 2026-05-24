@@ -78,7 +78,7 @@ When a custom helper exists, use it. Browser-native chrome breaks the desktop il
 
 ### Known gaps — no custom helper yet
 When you hit one, build the helper rather than papering over with native:
-- `<input type="checkbox">`, `<input type="radio">`, `<input type="color">`, `<input type="range">`, `<input type="date">`, `<details>` — tolerable today; flag when you hit a styling/UX need.
+- `<input type="checkbox">`, `<input type="radio">`, `<input type="color">`, `<input type="date">`, `<details>` — tolerable today; flag when you hit a styling/UX need.
 
 ### Cross-module DOM rule
 Apps must not `document.querySelector` into system-owned DOM (`cb-tray-icon`, `cb-task-button`, other apps' `cb-window`s, `cb-dock`, `cb-desktop-icon`). The owning module exposes a query/mutation helper — if it doesn't, add one there rather than reading the DOM from app code. The taskbar's selector shape is not API.

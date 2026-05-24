@@ -1,31 +1,21 @@
 # Vendored @tanstack/table-core — provenance
 
-Vendored by `vendor/tanstack-table/build.sh` on 2026-05-22T12:14:08Z.
+Vendored by `vendor/build.sh` on 2026-05-24T13:57:49.569Z.
 
-**Do not hand-edit files in this directory — re-run `build.sh` instead.**
+**Do not hand-edit `tanstack-table.mjs` — re-run `vendor/build.sh`.**
 
-`@tanstack/table-core` is the framework-agnostic state core for
-TanStack Table v8. It exposes `createTable`, the row-model helpers
-(`getCoreRowModel`, `getSortedRowModel`, `getFilteredRowModel`, etc.),
-and column / sorting / sizing utilities. It does **not** render — the
-`<cb-table>` component in `js/components/cb-table.js` consumes the
-state and renders the DOM itself.
-
-- Upstream: https://github.com/TanStack/table
-- Version:  8.21.3
-- Tarball:  `@tanstack/table-core@8.21.3` shasum 2977727d8fc8dfa079112d9f4d4c019110f1732c
-- License:  MIT (see `LICENSE`)
+| Package | Version (from vendor/package.json) |
+|---|---|
+| `@tanstack/table-core` | 8.21.3 |
 
 Layout:
-- `lib/index.mjs` — single-file ESM bundle. Imported statically by
-  `js/components/cb-table.js`.
+- `entry.mjs`  — re-export surface (the API our app code uses).
+- `tanstack-table.mjs` — bundled output, self-contained (no bare imports).
+- `LICENSE`     — concatenated licenses from each upstream package.
+- `build.json`  — package list + required export symbols (for
+                  the build-time verifier).
 
 Reproduce:
 ```
-vendor/tanstack-table/build.sh
-TABLE_VERSION=8.21.3 vendor/tanstack-table/build.sh
+vendor/build.sh
 ```
-
-Updating: bump `TABLE_VERSION` in `build.sh` (or pass via env), re-run,
-commit the diff. The script bails loudly if upstream restructures
-`build/`.

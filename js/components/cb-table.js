@@ -49,7 +49,7 @@ import {
   createTable,
   getCoreRowModel,
   getSortedRowModel,
-} from '../../vendor/tanstack-table/lib/index.mjs';
+} from '../../vendor/tanstack-table/tanstack-table.mjs';
 
 // `table.getState()` returns `options.state` directly — so any state we
 // hand to createTable must contain every key any active feature looks

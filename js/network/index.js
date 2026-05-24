@@ -29,7 +29,7 @@ import {
   DIAL_DURATION_MS, DIAL_BEAT_MS, HANDSHAKE_DURATION_MS,
 } from './sounds.js';
 import { property as busProperty, emit as busEmit } from '../bus.js';
-import * as trystero from '../../vendor/trystero/nostr/index.mjs';
+import * as trystero from '../../vendor/trystero/trystero.mjs';
 
 // ── State ───────────────────────────────────────────────────────────────
 
@@ -134,8 +134,8 @@ function instrumentedJoinRoom(...args) {
   trackedRooms.set(room, { roomId, joinedAt: Date.now() });
 
   // Trystero's room.onPeerJoin / onPeerLeave are single-handler setters:
-  // each call replaces the previous handler (see vendor/trystero/core/
-  // room.mjs — `listeners.onPeerJoin = f`). If the network module and
+  // each call replaces the previous handler (upstream's room.mjs assigns
+  // `listeners.onPeerJoin = f`). If the network module and
   // an app both wanted to react to peer events, whichever called last
   // would win. We fix that here: install ONE real handler that fans
   // out to a subscriber set, then override room.onPeerJoin/onPeerLeave

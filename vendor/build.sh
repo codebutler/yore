@@ -10,12 +10,23 @@
 #   vendor/<name>/<name>.mjs  — build output (checked in)
 #   vendor/<name>/SOURCE.md   — generated provenance
 #   vendor/<name>/LICENSE     — concatenated upstream licenses
-#   vendor/<name>/build.json  — declares which npm packages this
-#                               subvendor draws from + the required
-#                               export symbols to verify post-build
+#   vendor/<name>/build.json  — { packages: [...], expects: [...],
+#                                 tsNoCheck?: bool }
+#                               packages drives SOURCE.md; expects is
+#                               the post-build export-symbol verifier;
+#                               tsNoCheck prepends `// @ts-nocheck`
+#                               to the bundled output (opt-in).
 #
-# Doesn't touch sub-vendors that don't ship a build.json — vendor/
-# trystero/ keeps its own self-contained build.sh (curl + tar, no bun).
+# Behavioral patches to upstream packages: use `bun patch <pkg>` to
+# open a working copy, edit, then `bun patch --commit <pkg>` to write
+# patches/<pkg>+<ver>.patch and add `patchedDependencies` to
+# package.json. Patches are auto-applied on every `bun install` — the
+# bundle picks them up on the next vendor/build.sh run. Prefer this
+# over post-bundle sed against minified output.
+#
+# Doesn't touch sub-vendors that don't ship a build.json — vendor/doom
+# (emscripten WASM build) and vendor/clipart (SVG manifest) keep their
+# own build scripts.
 
 set -euo pipefail
 VENDOR_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -45,16 +56,32 @@ for build_json in */build.json; do
 
   out="$subdir/$name.mjs"
   log "bundling $subdir/entry.mjs → $out"
+  # --define folds out `process.env.NODE_ENV !== 'production'` dev-mode
+  # guards that some packages (tanstack-table, react-style libs) ship.
+  # Browser has no `process` global; without this the bundled code
+  # would throw ReferenceError at runtime.
   bun build "$subdir/entry.mjs" \
     --target=browser \
     --format=esm \
     --outfile="$out" \
-    --minify-whitespace
+    --minify-whitespace \
+    --define "process.env.NODE_ENV='production'"
 
   if grep -qE '^import\s' "$out"; then
     log "stray bare-specifier imports remain:"
     grep -nE '^import\s' "$out" >&2
     die "$out is not self-contained"
+  fi
+
+  # Per-subvendor opt-in: prepend `// @ts-nocheck` to the bundled output.
+  # `vendor/**` is in jsconfig.json's exclude, but tsc still walks files
+  # reached via static imports from `js/`. For most bundles inference is
+  # fine (web-llm checks clean), but minified output from packages with
+  # JSDoc quirks tsc rejects (trystero's @noble/secp256k1, etc.) trips
+  # checkJs. Set `"tsNoCheck": true` in build.json to suppress.
+  if node -e "process.exit(require('./$build_json').tsNoCheck ? 0 : 1)"; then
+    log "prepending // @ts-nocheck (build.json opted in)"
+    { printf '// @ts-nocheck\n'; cat "$out"; } > "$out.tmp" && mv "$out.tmp" "$out"
   fi
 
   # Verify expected exports appear in the bundle. Static grep over the

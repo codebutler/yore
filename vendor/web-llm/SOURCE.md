@@ -1,6 +1,6 @@
 # Vendored @mlc-ai/web-llm, @browser-ai/web-llm, ai, zod — provenance
 
-Vendored by `vendor/build.sh` on 2026-05-23T13:57:14.758Z.
+Vendored by `vendor/build.sh` on 2026-05-24T13:57:51.009Z.
 
 **Do not hand-edit `web-llm.mjs` — re-run `vendor/build.sh`.**
 

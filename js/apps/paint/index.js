@@ -16,12 +16,14 @@ import { importCss } from '../../css-import.js';
 const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
-import { showWindowGroup, hideWindowGroup, closeWindow, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
+import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
 import { on as busOn } from '../../bus.js';
 import { activateWindow } from '../../windows.js';
 import { isTextInput } from '../../keyboard.js';
 import { mountWindow, getAllInstanceWindows } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
+import { promptShareSlug, promptJoinSlug } from '../../collab/share-dialogs.js';
+import { openConnectingWindow } from '../../collab/connecting-window.js';
 import { markDocumentEdited } from '../../document-window.js';
 import { followById } from '../../follow-by-id.js';
 import {
@@ -65,6 +67,17 @@ export function create() {
     folderIcon: 'px-paint-brush',
     draftBody: { type: 'image', creator: 'paint', body: '' },
     open: (p) => show(p),
+    extraMenuItems: (win) => [
+      { type: 'separator' },
+      {
+        label: win._instance?.share ? 'Stop Sharing' : 'Share…',
+        action: () => onShareClick(win._instance),
+      },
+      {
+        label: 'Join shared canvas…',
+        action: () => onJoinClick(),
+      },
+    ],
   };
 
   // Sharing module is lazy — the network stack stays offline until the
@@ -80,6 +93,84 @@ export function create() {
   // whatever you last typed.
   const DEFAULT_SHARE_SLUG = 'main';
   let lastShareSlug = DEFAULT_SHARE_SLUG;
+
+  // Host flow: toggle sharing on the current document window.
+  async function onShareClick(entry) {
+    if (!entry) return;
+    if (entry.share) {
+      const mod = await shareModule();
+      await mod.stopSharing(entry);
+      return;
+    }
+    const slug = await promptShareSlug(lastShareSlug);
+    if (!slug) return;
+    lastShareSlug = slug;
+    await beginSharing(entry, slug, 'host', shareModule);
+  }
+
+  // Peer flow: join an existing board in a fresh transient window so the
+  // user's own files are never touched (mirrors Text's peer windows).
+  async function onJoinClick() {
+    const slug = await promptJoinSlug();
+    if (!slug) return;
+    lastShareSlug = slug;
+    await mountPeerWindow(slug);
+  }
+
+  async function mountPeerWindow(slug) {
+    const connecting = await openConnectingWindow({ app: 'paint', slug, onCancel: abort });
+    let settled = false;
+    let peerEntry = null;
+
+    function abort() {
+      settled = true;
+      if (peerEntry?.shareMod) { try { peerEntry.shareMod.stopSharing(peerEntry); } catch {} }
+    }
+
+    // Reveal the canvas window only once the host is reached; until then
+    // the user sees the "Connecting…" window. After the first result the
+    // document window owns its own connecting/disconnected chrome.
+    const gate = (mountedWin, entry) => (s) => {
+      if (settled) return;
+      if (s.state === 'connected') {
+        settled = true;
+        connecting.close();
+        showWindowGroup(mountedWin);
+      } else if (s.state === 'disconnected') {
+        settled = true;
+        connecting.fail(`Couldn’t reach “${slug}”. The host may be offline.`);
+        if (entry.shareMod) { try { entry.shareMod.stopSharing(entry); } catch {} }
+      }
+    };
+
+    await mountWindow({
+      app: 'paint',
+      title: 'paint-peer:' + slug,
+      label: 'Joining ' + slug + '…',
+      minimized: true,
+      minWidth: 360,
+      minHeight: 260,
+      width: 580,
+      height: 440,
+      body: () => loadTemplate('js/apps/paint/template.html', 'tpl-paint'),
+      setup: (mountedWin) => {
+        const entry = newEntry(null);
+        entry.win = mountedWin;
+        entry.isPeer = true;
+        entry.readOnly = true; // view-only until a host is found
+        mountedWin._instance = entry;
+        peerEntry = entry;
+        entry.ready = wirePaintWindow(entry)
+          .then(() => beginSharing(entry, slug, 'peer', shareModule, gate(mountedWin, entry)))
+          .catch((e) => {
+            console.error('[paint] peer join failed:', e);
+            if (!settled) { settled = true; connecting.fail('Couldn’t start the session.'); }
+          });
+      },
+    });
+    // Intentionally not revealed here — the gate shows the window once
+    // the host is reached.
+  }
 
   function livePaints() { return getAllInstanceWindows('paint'); }
   function isWinVisible(win) {
@@ -145,7 +236,7 @@ export function create() {
         entry.win = mountedWin;
         entry.id = id;
         mountedWin._instance = entry;
-        entry.ready = wirePaintWindow(entry, shareModule, () => lastShareSlug, (v) => { lastShareSlug = v; });
+        entry.ready = wirePaintWindow(entry);
       },
     });
     await win._instance.ready;
@@ -213,6 +304,10 @@ function newEntry(path) {
     // module-level drawing helpers (broadcastDraft, clearAll, etc.) can
     // call it without a module-global reference.
     shareMod: null,
+    // Transient peer windows (joined someone else's board) have no file
+    // and go read-only whenever the host isn't present.
+    isPeer: false,
+    readOnly: false,
   };
 }
 
@@ -223,16 +318,16 @@ function pathLabel(path) {
 
 // ── Window wiring ─────────────────────────────────────────────────────
 // Called from show()'s setup: callback after mountWindow has already
-// stamped the cb-window body. shareModuleFn / getSlug / setSlug are
-// closures from the create() factory so the share dialog can read and
-// update the per-instance lastShareSlug.
-async function wirePaintWindow(entry, shareModuleFn, getSlug, setSlug) {
+// stamped the cb-window body. Sharing is triggered from the document-
+// window menu (paintDocumentCfg.extraMenuItems), not from here.
+async function wirePaintWindow(entry) {
   const win = entry.win;
   entry.base       = win.querySelector('.paint-canvas');
   entry.baseCtx    = entry.base.getContext('2d');
   entry.preview    = win.querySelector('.paint-preview');
   entry.previewCtx = entry.preview.getContext('2d');
   entry.cursors    = win.querySelector('.paint-cursors');
+  entry.shareStatus = win.querySelector('cb-share-status');
   entry.baseCtx.imageSmoothingEnabled = false;
   entry.previewCtx.imageSmoothingEnabled = false;
 
@@ -242,7 +337,8 @@ async function wirePaintWindow(entry, shareModuleFn, getSlug, setSlug) {
   entry.baseCtx.fillStyle = entry.bg;
   entry.baseCtx.fillRect(0, 0, entry.base.width, entry.base.height);
 
-  await loadInto(entry);
+  // Peer windows have no backing file — sync brings down the board.
+  if (!entry.isPeer) await loadInto(entry);
 
   // Tool palette
   win.querySelector('.paint-tools').addEventListener('click', (e) => {
@@ -287,15 +383,6 @@ async function wirePaintWindow(entry, shareModuleFn, getSlug, setSlug) {
   entry.base.addEventListener('pointercancel', (e) => onPointerUp(entry, e));
   entry.base.addEventListener('contextmenu', (e) => e.preventDefault());
 
-  // Share button — wired to the dialog/start/stop flow in ./share.js.
-  // The button toggles label between "Share…" and "Leave" based on the
-  // entry's current sharing state; the actual networking is lazy-loaded
-  // only on first click so Paint stays offline by default.
-  win.querySelector('.paint-share').addEventListener('click', () => {
-    activateWindow(win);
-    onShareClick(entry, shareModuleFn, getSlug, setSlug);
-  });
-
   wireResizeHandles(entry);
   wireHandleProximity(entry);
   positionHandles(entry);
@@ -307,17 +394,19 @@ async function wirePaintWindow(entry, shareModuleFn, getSlug, setSlug) {
 
   // Follow rename/move from any source (menu, Filer, peer sync) so the
   // visible label and the path we save to both stay in sync. onGone
-  // closes the now-orphaned window.
-  entry.unfollow = followById(entry.id, /** @type {any} */ ({
-    onPath: (newPath) => {
-      entry.path = newPath;
-      updateTitle(entry);
-    },
-    onGone: () => {
-      entry.unfollow?.();
-      hideWindowGroup(entry.win);
-    },
-  }));
+  // closes the now-orphaned window. Peer windows have no file to follow.
+  if (!entry.isPeer) {
+    entry.unfollow = followById(entry.id, /** @type {any} */ ({
+      onPath: (newPath) => {
+        entry.path = newPath;
+        updateTitle(entry);
+      },
+      onGone: () => {
+        entry.unfollow?.();
+        hideWindowGroup(entry.win);
+      },
+    }));
+  }
 }
 
 function updateTitle(entry) {
@@ -381,6 +470,7 @@ function resizeCanvas(entry, w, h) {
 // pixels beyond the new dims are cropped. Pushes an undo snapshot first
 // so the user can revert.
 function preserveResize(entry, w, h) {
+  if (entry.readOnly) return;
   pushUndo(entry);
   // Stash the existing pixels at their current dims; setting canvas.width
   // clears the bitmap, so we have to capture first and re-stamp after.
@@ -568,6 +658,7 @@ function pushUndo(entry) {
   scheduleSave(entry);
 }
 function undo(entry) {
+  if (entry.readOnly) return;
   if (!entry.undo.length) return;
   const snap = entry.undo.pop();
   entry.baseCtx.putImageData(snap, 0, 0);
@@ -575,6 +666,7 @@ function undo(entry) {
   scheduleSave(entry);
 }
 function clearAll(entry) {
+  if (entry.readOnly) return;
   pushUndo(entry);
   entry.baseCtx.fillStyle = entry.bg;
   entry.baseCtx.fillRect(0, 0, entry.base.width, entry.base.height);
@@ -601,6 +693,7 @@ function startDraft(entry, tool, color, size) {
 }
 
 function onPointerDown(entry, e) {
+  if (entry.readOnly) return; // peer with no host present — view only
   if (e.button !== 0 && e.button !== 2) return;
   entry.base.setPointerCapture(e.pointerId);
   entry.drawing = true;
@@ -780,68 +873,20 @@ function onKey(entry, e) {
 }
 
 // ── Sharing ──────────────────────────────────────────────────────────
-// shareModuleFn / getSlug / setSlug are per-instance closures threaded
-// in from the create() factory via wirePaintWindow. This keeps sharing
-// state (the last-typed board name) scoped per instance, not module-global.
+// The share/join dialogs + host/peer orchestration live in create()
+// (onShareClick / onJoinClick / mountPeerWindow). The helpers below do
+// the per-session canvas work and bridge y-session status updates to the
+// window chrome.
 
-async function onShareClick(entry, shareModuleFn, getSlug, setSlug) {
-  if (entry.share) {
-    const mod = await shareModuleFn();
-    await mod.stopSharing(entry);
-    return;
-  }
-  openShareDialog(entry, shareModuleFn, getSlug, setSlug);
-}
-
-async function openShareDialog(entry, shareModuleFn, getSlug, setSlug) {
-  // Utility window — same chrome convention as buddies prefs and the
-  // properties panel: no minimize/maximize/task button so it acts like
-  // a modal helper, not a regular app window.
-  const dlg = await mountWindow({
-    app: 'paint',
-    title: 'Share Canvas',
-    utility: true,
-    noMinimize: true,
-    noMaximize: true,
-    noTaskButton: true,
-    noResize: true,
-    minWidth: 280,
-    body: () => loadTemplate('js/apps/paint/template.html', 'tpl-paint-share'),
-  });
-  if (!dlg.style.width) dlg.style.width = '320px';
-
-  const input = dlg.querySelector('.paint-share-name');
-  input.value = getSlug();
-  const close = () => closeWindow(dlg);
-
-  dlg.querySelector('.paint-share-cancel').addEventListener('click', close);
-  dlg.querySelector('.paint-share-go').addEventListener('click', async () => {
-    // Slug shape mirrors Whiteboard's old convention: lowercase, hyphen-
-    // separated, alphanumerics only — it goes straight into a Trystero
-    // room name so anything exotic could land us in an unintended room.
-    const v = input.value.trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
-    close();
-    if (!v) return;
-    setSlug(v);
-    await beginSharing(entry, v, shareModuleFn);
-  });
-  dlg.setKeyHandler?.((e) => {
-    if (e.key === 'Enter')  { dlg.querySelector('.paint-share-go').click(); return true; }
-    if (e.key === 'Escape') { close(); return true; }
-    return false;
-  });
-  setTimeout(() => input.focus(), 50);
-}
-
-async function beginSharing(entry, slug, shareModuleFn) {
+async function beginSharing(entry, slug, role, shareModuleFn, onStatusGate) {
   // Flush any pending writes so the local file holds the pre-share
   // canvas — joining replaces the in-memory bitmap, but the file is
-  // still there to reopen after Leave.
+  // still there to reopen after Leave. (Peer windows have no file.)
   flushSave(entry);
 
   // Normalize to a known canvas size so peers paint at the same coords.
-  // The dimensions match the legacy Whiteboard board and keep a fresh
-  // surface for everyone — easier than negotiating dims at join time.
+  // Fresh white surface for everyone — easier than negotiating dims at
+  // join time.
   resizeCanvas(entry, 800, 500);
   entry.baseCtx.fillStyle = '#ffffff';
   entry.baseCtx.fillRect(0, 0, entry.base.width, entry.base.height);
@@ -862,47 +907,33 @@ async function beginSharing(entry, slug, shareModuleFn) {
   // (broadcastDraft, clearAll, onPointerMove) can reach it without
   // a module-global reference.
   entry.shareMod = mod;
-  await mod.startSharing(entry, slug, {
-    onStart: (s) => {
-      setShareBtnState(entry, true);
-      setShareInfo(entry, s, 1);
-      mod.startCursorLoop(entry, entry.cursors);
-    },
+  await mod.startSharing(entry, slug, role, {
+    onStart: () => mod.startCursorLoop(entry, entry.cursors),
+    onStatus: (s) => { onShareStatus(entry, s); onStatusGate?.(s); },
     onStop: () => {
-      setShareBtnState(entry, false);
-      setShareInfo(entry, null, 0);
       mod.stopCursorLoop(entry, entry.cursors);
       entry.shareMod = null;
+      entry.readOnly = false;
       entry.cursors.hidden = true;
-      // Resume saves now that the canvas is local again.
-      scheduleSave(entry);
-    },
-    onMembersChange: (count) => setShareInfo(entry, slug, count),
-    onRemoteStroke: () => {
-      // Peer pixels landed — keep the undo stack stable (don't snapshot
-      // remote work) but make sure we don't immediately overwrite the
-      // local file with shared state. flushSave is already gated on
-      // entry.share so nothing to do here.
+      entry.shareStatus?.clear();
+      if (entry.isPeer) {
+        // Transient peer window — leaving ends its life.
+        try { entry.win.dataset.closed = '1'; } catch {}
+        hideWindowGroup(entry.win);
+      } else {
+        // Resume saves now that the canvas is local again.
+        scheduleSave(entry);
+      }
     },
   });
 }
 
-function setShareBtnState(entry, on) {
-  const btn = entry.win?.querySelector('.paint-share');
-  if (!btn) return;
-  btn.classList.toggle('is-active', on);
-  btn.textContent = on ? 'Leave' : 'Share…';
-}
-
-function setShareInfo(entry, slug, count) {
-  const info = entry.win?.querySelector('.paint-share-info');
-  if (!info) return;
-  if (!slug) { info.hidden = true; return; }
-  info.hidden = false;
-  const boardEl = info.querySelector('.paint-share-board');
-  const memEl = info.querySelector('.paint-share-members');
-  if (boardEl) boardEl.textContent = '#' + slug;
-  if (memEl) memEl.textContent = `${count} here`;
+// Bridge a y-session status update to the window chrome. Host stays
+// editable; a peer can draw only while a host is present, and the status
+// indicator narrates the connecting / connected / disconnected states.
+function onShareStatus(entry, { role, state, memberCount }) {
+  entry.shareStatus?.set({ role, state, memberCount });
+  if (role === 'peer') entry.readOnly = state !== 'connected';
 }
 
 // (Lifecycle listeners — TOPIC_BEFORE_CLOSE and pagehide — are registered

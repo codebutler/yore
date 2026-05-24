@@ -76,34 +76,13 @@
           </div>
           <div class="paint-palette"></div>
         </div>
-        <button class="paint-share" title="Share this canvas with peers">Share…</button>
       </div>
     </div>
     <cb-statusbar class="paint-statusbar">
       <span class="paint-status">Pencil</span>
       <span class="paint-coords"></span>
       <span class="paint-spacer"></span>
-      <span class="paint-share-info" hidden>
-        <span class="paint-share-board">#main</span>
-        <span class="paint-share-members">1 here</span>
-      </span>
+      <cb-share-status hidden></cb-share-status>
     </cb-statusbar>
-  </div>
-</template>
-
-<template id="tpl-paint-share">
-  <div class="paint-share-body">
-    <div class="paint-share-hint">
-      Joining a board replaces the current canvas with everyone's shared work.
-      Auto-save pauses while sharing.
-    </div>
-    <label class="paint-share-field">
-      <span>Board name</span>
-      <input type="text" class="paint-share-name" placeholder="main" autocomplete="off">
-    </label>
-    <div class="paint-share-actions">
-      <button class="paint-share-cancel">Cancel</button>
-      <button class="paint-share-go">Share</button>
-    </div>
   </div>
 </template>

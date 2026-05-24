@@ -38,20 +38,31 @@ function roomNameFor(appId, slug) {
   return prefix + slug;
 }
 
+// Connection state surfaced to the app via onStatusChange:
+//   'connecting'   — peer joined, no host seen yet (read-only)
+//   'connected'    — a host is present (editable)
+//   'disconnected' — host left or never appeared (read-only)
+// The host is always 'connected'. Peers flip live as the host comes and
+// goes (auto-recover); a peer that never finds a host within
+// CONNECT_TIMEOUT_MS gives up to 'disconnected'.
+const CONNECT_TIMEOUT_MS = 8000;
+
 /**
  * @param {{
  *   slug: string,
  *   appId: string,
+ *   role?: 'host' | 'peer',
  *   ydoc: any,
  *   awareness: any,
  *   hooks?: {
- *     onMembersChange?: (count: number, members: Map<string, object>) => void,
+ *     onStatusChange?: (s: { state: string, memberCount: number, role: string }) => void,
  *     onTeardown?: () => void,
  *   },
  * }} opts
  */
 export async function joinSession(opts) {
   const { slug, appId, ydoc, awareness, hooks = {} } = opts;
+  const role = opts.role === 'peer' ? 'peer' : 'host';
   if (!slug || !appId || !ydoc || !awareness) {
     throw new Error('y-session: slug, appId, ydoc, awareness are required');
   }
@@ -62,7 +73,7 @@ export async function joinSession(opts) {
   const room = trystero.joinRoom({ appId }, roomNameFor(appId, slug));
 
   /** @type {Map<string, object>} */
-  const members = new Map(); // peerId → { pubkey, screenName, ts }
+  const members = new Map(); // peerId → { pubkey, screenName, role, ts }
 
   let stopped = false;
   let netUnsub = null;
@@ -70,14 +81,40 @@ export async function joinSession(opts) {
   let onYUpdate = null;
   let onAwarenessChange = null;
 
-  const fireMembers = () => {
+  // Peer connection state. Host is fixed at 'connected'; peers start
+  // 'connecting' and resolve once host presence is known.
+  let status = role === 'host' ? 'connected' : 'connecting';
+  let connectTimer = null;
+
+  const memberCount = () => {
     // De-dupe by pubkey (a peer in two tabs = one user). +1 for self.
     const byPubkey = new Set();
     for (const m of members.values()) byPubkey.add(m.pubkey);
-    const count = byPubkey.size + 1;
-    try { hooks.onMembersChange?.(count, members); } catch (e) {
-      console.error('[y-session] onMembersChange threw:', e);
+    return byPubkey.size + 1;
+  };
+
+  const hostPresent = () => {
+    if (role === 'host') return true;
+    for (const m of members.values()) if (m.role === 'host') return true;
+    return false;
+  };
+
+  const fireStatus = () => {
+    try { hooks.onStatusChange?.({ state: status, memberCount: memberCount(), role }); }
+    catch (e) { console.error('[y-session] onStatusChange threw:', e); }
+  };
+
+  // Recompute peer state from membership, then notify. Host stays
+  // 'connected'. Peer: host present → 'connected'; host gone after we'd
+  // connected → 'disconnected'; a host reappearing flips back to
+  // 'connected' (auto-recover). 'connecting' holds until host appears or
+  // the connect timer gives up.
+  const recomputeAndFire = () => {
+    if (role === 'peer') {
+      if (hostPresent()) status = 'connected';
+      else if (status === 'connected') status = 'disconnected';
     }
+    fireStatus();
   };
 
   async function leave() {
@@ -86,6 +123,7 @@ export async function joinSession(opts) {
     // active to broadcast it. Then flip `stopped` and tear down.
     try { awarenessProtocol.removeAwarenessStates(awareness, [awareness.clientID], 'local'); } catch {}
     stopped = true;
+    if (connectTimer) { clearTimeout(connectTimer); connectTimer = null; }
     if (netUnsub) { netUnsub(); netUnsub = null; }
     if (presence) { presence.stop(); presence = null; }
     try { if (onAwarenessChange) awareness.off('update', onAwarenessChange); } catch {}
@@ -229,6 +267,7 @@ export async function joinSession(opts) {
       return {
         pubkey: id.signingPubkey,
         screenName: id.screenName,
+        role,
         ts: Date.now(),
       };
     },
@@ -237,18 +276,27 @@ export async function joinSession(opts) {
       members.set(peerId, {
         pubkey: payload.pubkey,
         screenName: payload.screenName,
+        role: payload.role === 'host' ? 'host' : 'peer',
         ts: payload.ts || Date.now(),
       });
-      fireMembers();
+      recomputeAndFire();
     },
   });
 
   room.onPeerLeave((peerId) => {
-    if (members.delete(peerId)) fireMembers();
+    if (members.delete(peerId)) recomputeAndFire();
   });
 
-  // Initial fire so the app's chrome shows "just me" immediately.
-  fireMembers();
+  // A peer that never sees a host gives up 'connecting' → 'disconnected'.
+  if (role === 'peer') {
+    connectTimer = setTimeout(() => {
+      connectTimer = null;
+      if (!stopped && status === 'connecting') { status = 'disconnected'; fireStatus(); }
+    }, CONNECT_TIMEOUT_MS);
+  }
+
+  // Initial fire so the app's chrome shows state immediately.
+  fireStatus();
 
   return { leave };
 }

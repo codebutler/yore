@@ -35,6 +35,8 @@ let sharedEntry = null;
 /**
  * @type {{
  *   slug: string,
+ *   role: string,
+ *   state: string,
  *   ydoc: any,
  *   yArr: any,
  *   awareness: any,
@@ -64,11 +66,14 @@ function setLocalAwarenessUser(awareness) {
   });
 }
 
-// Start sharing `entry` to `slug`. Leaves any previous board first. The
-// caller should already have prepped the entry's canvas (reset dims,
-// cleared pixels) before calling — joining receives a full Y.Array sync,
-// so the board's history will paint over whatever's there.
-export async function startSharing(entry, slug, hooks) {
+// Start a session on `slug` as `role` ('host' | 'peer'). Leaves any
+// previous board first. The caller should already have prepped the
+// entry's canvas (reset dims, cleared pixels) before calling — joining
+// receives a full Y.Array sync, so the board's history paints over
+// whatever's there. Host and peer share identical wiring; the role only
+// drives presence + the app's read-only gating (peers can't draw until a
+// host is present).
+export async function startSharing(entry, slug, role, hooks) {
   if (sharedEntry && sharedEntry !== entry) await stopSharing(sharedEntry);
   if (sharedEntry === entry && board && board.slug === slug) return;
   if (board) await leaveBoard();
@@ -106,12 +111,13 @@ export async function startSharing(entry, slug, hooks) {
   yArr.observe(yArrObserver);
 
   const session = await joinSession({
-    slug, appId: APP_ID, ydoc, awareness,
+    slug, appId: APP_ID, role, ydoc, awareness,
     hooks: {
-      onMembersChange: (count) => {
+      onStatusChange: ({ state, memberCount }) => {
         if (!board) return;
-        board.memberCount = count;
-        entry.share?.hooks.onMembersChange?.(count);
+        board.memberCount = memberCount;
+        board.state = state;
+        entry.share?.hooks.onStatus?.({ role, state, memberCount });
       },
       onTeardown: () => {
         if (!board || board.leaving) return;
@@ -131,7 +137,8 @@ export async function startSharing(entry, slug, hooks) {
   });
 
   board = {
-    slug, ydoc, yArr, awareness, session,
+    slug, role, state: role === 'host' ? 'connected' : 'connecting',
+    ydoc, yArr, awareness, session,
     yArrObserver, memberCount: 1, leaving: false,
   };
 
@@ -192,6 +199,12 @@ export function startCursorLoop(entry, cursorCanvas) {
   if (!entry.share || entry.share.rafId) return;
   const ctx = cursorCanvas.getContext('2d');
   const tick = () => {
+    // Self-terminate if the session ended. stopSharing nulls entry.share
+    // before onStop runs stopCursorLoop (intentional, so scheduleSave's
+    // `if (entry.share) return` guard lets the post-leave save through),
+    // which means stopCursorLoop can't cancel this rAF — so the loop must
+    // stop itself once entry.share is gone.
+    if (!entry.share) return;
     entry.share.rafId = requestAnimationFrame(tick);
     renderCursors(entry, cursorCanvas, ctx);
   };

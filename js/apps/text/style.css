@@ -85,36 +85,8 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .text-share {
-    display: flex; flex-direction: column;
-    gap: 12px; padding: 14px 16px;
-    min-width: 280px;
-  }
-  .text-share-row { display: flex; align-items: center; gap: 8px; }
-  .text-share-row label { font-family: VT323, monospace; }
-  .text-share-row input {
-    flex: 1; font-family: VT323, monospace;
-    background: var(--bg-input); color: rgb(var(--c-fg));
-    border: 1px solid rgb(var(--c-fg) / 0.3);
-    padding: 4px 6px;
-  }
-  .text-share-hint {
-    margin: 0; opacity: 0.7;
-    font-family: VT323, monospace; font-size: 14px;
-  }
-  .text-share-buttons {
-    display: flex; justify-content: flex-end; gap: 8px;
-  }
-
-  /* Status-bar member badge while sharing. Sits in the cb-statusbar
-     row alongside the existing line/col/word/char chips. */
-  .text-share-info {
-    display: inline-flex; align-items: center; gap: 4px;
-    padding: 0 6px; margin-right: 6px;
-    border: 1px solid rgb(var(--c-accent) / 0.6);
-    background: rgb(var(--c-accent) / 0.1);
-    color: rgb(var(--c-fg));
-    font-family: VT323, monospace;
-  }
-  .text-share-info[hidden] { display: none; }
+  /* Session status indicator sits at the head of the statusbar; its
+     own styling lives in css/cb-share-status.css. Nudge it off the
+     following chips. */
+  cb-share-status { margin-right: 6px; }
 }

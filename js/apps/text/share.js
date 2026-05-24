@@ -7,11 +7,8 @@
 
 import { Y, awarenessProtocol } from '../../../vendor/yjs/yjs.mjs';
 import { joinSession } from '../../collab/y-session.js';
+import { promptShareSlug, promptJoinSlug } from '../../collab/share-dialogs.js';
 import { current as currentIdentity, loadOrCreate as loadIdentity } from '../../identity.js';
-import { promptDialog } from '../../dialog.js';
-import { loadTemplate } from '../../template-loader.js';
-import { mountWindow } from '../../app-mount.js';
-import { closeWindow } from '../../window-actions.js';
 import { networkState } from '../../network/index.js';
 import { cursorColorForPubkey } from '../../cursor-colors.js';
 
@@ -52,76 +49,32 @@ export function currentText(entry) {
   return session.yText.toString();
 }
 
-// ── Slug sanitation (mirrors Paint) ────────────────────────────────────
-function sanitizeSlug(raw) {
-  return String(raw || '')
-    .trim().toLowerCase()
-    .replace(/[^a-z0-9-]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-}
-
 // ── Public API ─────────────────────────────────────────────────────────
 
-// Open the share-slug dialog. On confirm, start a session as owner.
-// Uses mountWindow utility style (matches Paint's share dialog pattern)
-// since customDialog returns bool and doesn't expose bodyEl/close().
+// Open the shared share-slug dialog. On confirm, start a session as host.
+// Toggles off if this entry is already sharing.
 export async function openShareDialog(entry, getLastSlug, setLastSlug, hooks = {}) {
   if (sharedEntry === entry) {
     await stopSharing(entry);
     return;
   }
-  const dlg = await mountWindow({
-    app: 'text',
-    title: 'Share Text',
-    utility: true,
-    noMinimize: true,
-    noMaximize: true,
-    noTaskButton: true,
-    noResize: true,
-    width: 360,
-    height: 160,
-    body: () => loadTemplate('js/apps/text/template.html', 'tpl-text-share'),
-  });
-
-  const input = dlg.querySelector('.text-share-name');
-  if (input) input.value = getLastSlug() || '';
-  const close = () => { try { closeWindow(dlg); } catch {} };
-
-  const cancelBtn = dlg.querySelector('.text-share-cancel');
-  const goBtn = dlg.querySelector('.text-share-go');
-  if (cancelBtn) cancelBtn.addEventListener('click', close);
-  if (goBtn) {
-    goBtn.addEventListener('click', async () => {
-      const slug = sanitizeSlug(input?.value ?? '');
-      close();
-      if (!slug) return;
-      setLastSlug(slug);
-      try {
-        await startSharing(entry, slug, hooks);
-      } catch (e) {
-        console.error('[text/share] start failed:', e);
-      }
-    });
+  const slug = await promptShareSlug(getLastSlug() || '');
+  if (!slug) return;
+  setLastSlug(slug);
+  try {
+    await startSharing(entry, slug, hooks);
+  } catch (e) {
+    console.error('[text/share] start failed:', e);
   }
-  dlg.setKeyHandler?.((e) => {
-    if (e.key === 'Enter')  { goBtn?.click(); return true; }
-    if (e.key === 'Escape') { close(); return true; }
-    return false;
-  });
-  setTimeout(() => input?.focus(), 40);
 }
 
-// Open the join-slug prompt. On confirm, mount a transient peer
-// window via the supplied factory (avoids cross-importing Text's
-// own mount logic into this module).
+// Open the shared join-slug prompt. On confirm, mount a transient peer
+// window via the supplied factory (avoids cross-importing Text's own
+// mount logic into this module).
 export async function openJoinDialog(mountPeerWindow) {
-  const slug = await promptDialog('Session name to join?', {
-    title: 'Join shared text',
-    okLabel: 'Join',
-  });
-  const clean = sanitizeSlug(slug ?? '');
-  if (!clean) return;
-  try { await mountPeerWindow(clean); }
+  const slug = await promptJoinSlug();
+  if (!slug) return;
+  try { await mountPeerWindow(slug); }
   catch (e) { console.error('[text/share] join failed:', e); }
 }
 
@@ -143,7 +96,7 @@ export async function startSharing(entry, slug, hooks = {}) {
   const awareness = new awarenessProtocol.Awareness(ydoc);
   setLocalAwarenessUser(awareness);
 
-  await beginSession(entry, slug, ydoc, yText, awareness, hooks);
+  await beginSession(entry, slug, ydoc, yText, awareness, 'host', hooks);
   if (typeof hooks.onStart === 'function') {
     try { hooks.onStart(slug); } catch (e) { console.error('[text/share] onStart threw:', e); }
   }
@@ -161,7 +114,7 @@ export async function startPeerSession(entry, slug, hooks = {}) {
   const awareness = new awarenessProtocol.Awareness(ydoc);
   setLocalAwarenessUser(awareness);
 
-  await beginSession(entry, slug, ydoc, yText, awareness, hooks);
+  await beginSession(entry, slug, ydoc, yText, awareness, 'peer', hooks);
 }
 
 export async function stopSharing(entry) {
@@ -349,7 +302,7 @@ function setLocalAwarenessUser(awareness) {
   });
 }
 
-async function beginSession(entry, slug, ydoc, yText, awareness, hooks) {
+async function beginSession(entry, slug, ydoc, yText, awareness, role, hooks) {
   sharedEntry = entry;
 
   const onInput = () => {
@@ -381,10 +334,11 @@ async function beginSession(entry, slug, ydoc, yText, awareness, hooks) {
 
   const handlers = { onInput, onObserve };
   session = {
-    slug, ydoc, yText, awareness,
+    slug, ydoc, yText, awareness, role,
     transport: null,
     lastSnapshot: entry.area.value,
     memberCount: 1,
+    state: role === 'host' ? 'connected' : 'connecting',
     leaving: false,
     handlers,
     teardownOverlay,
@@ -392,13 +346,14 @@ async function beginSession(entry, slug, ydoc, yText, awareness, hooks) {
   };
 
   session.transport = await joinSession({
-    slug, appId: APP_ID, ydoc, awareness,
+    slug, appId: APP_ID, role, ydoc, awareness,
     hooks: {
-      onMembersChange: (count) => {
+      onStatusChange: ({ state, memberCount }) => {
         if (!session) return;
-        session.memberCount = count;
-        if (typeof hooks.onMembersChange === 'function') {
-          try { hooks.onMembersChange(count); } catch {}
+        session.state = state;
+        session.memberCount = memberCount;
+        if (typeof hooks.onStatus === 'function') {
+          try { hooks.onStatus({ role, state, memberCount }); } catch {}
         }
       },
       onTeardown: () => {

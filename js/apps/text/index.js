@@ -22,6 +22,7 @@ import { mountWindow, getAllInstanceWindows } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { markDocumentEdited } from '../../document-window.js';
 import * as share from './share.js';
+import { openConnectingWindow } from '../../collab/connecting-window.js';
 
 const SAVE_DEBOUNCE_MS = 400;
 
@@ -180,9 +181,8 @@ export function create() {
     entry.lineCol = entry.win.querySelector('.text-linecol');
     entry.words   = entry.win.querySelector('.text-words');
     entry.chars   = entry.win.querySelector('.text-chars');
-    // Member-count badge — hidden until a session starts.
-    entry.shareInfo  = entry.win.querySelector('.text-share-info');
-    entry.shareCount = entry.win.querySelector('.text-share-count');
+    // Session status indicator — hidden until a session starts.
+    entry.shareStatus = entry.win.querySelector('cb-share-status');
     applyWritability(entry);
     await loadInto(entry);
     updateStatus(entry);
@@ -217,7 +217,34 @@ export function create() {
   function applyWritability(entry) {
     const writable = isWritablePath(entry.path);
     if (entry.area) entry.area.readOnly = !writable;
-    if (entry.banner) entry.banner.hidden = writable;
+    setBanner(entry, writable ? null : 'Read only — this file lives on another machine.');
+  }
+
+  // Single owner of the banner: null hides it, a string shows it with
+  // that message. Used for both file-readonly and shared-session states.
+  function setBanner(entry, text) {
+    if (!entry.banner) return;
+    if (text) { entry.banner.textContent = text; entry.banner.hidden = false; }
+    else { entry.banner.hidden = true; }
+  }
+
+  // Drive chrome from a session status update. Host stays editable; a
+  // peer is editable only while connected, and the banner narrates the
+  // connecting / disconnected states.
+  function onShareStatus(entry, { role, state, memberCount }) {
+    entry.shareStatus?.set({ role, state, memberCount });
+    if (role !== 'peer') return;
+    const editable = state === 'connected';
+    if (entry.area) entry.area.readOnly = !editable;
+    setBanner(entry,
+      state === 'connected'  ? null :
+      state === 'connecting' ? 'Connecting to host…' :
+                               'Host disconnected — this session is read only.');
+  }
+
+  function onShareStopped(entry) {
+    entry.shareStatus?.clear();
+    applyWritability(entry); // restore editable state + correct banner
   }
 
   function updateTitle(entry) {
@@ -284,16 +311,8 @@ export function create() {
       () => getLastSlug(entry),
       (slug) => setLastSlug(entry, slug),
       {
-        onStart: (_slug) => {
-          if (entry.shareInfo)  entry.shareInfo.hidden = false;
-          if (entry.shareCount) entry.shareCount.textContent = '1';
-        },
-        onMembersChange: (count) => {
-          if (entry.shareCount) entry.shareCount.textContent = String(count);
-        },
-        onStop: () => {
-          if (entry.shareInfo)  entry.shareInfo.hidden = true;
-        },
+        onStatus: (s) => onShareStatus(entry, s),
+        onStop: () => onShareStopped(entry),
       },
     );
   }
@@ -304,9 +323,35 @@ export function create() {
 
   // Mount a transient session window for a joining peer. No
   // instanceKey → fresh window each call. No document config → no
-  // draft, no rename, no recents.
+  // draft, no rename, no recents. The peer window stays hidden behind a
+  // "Connecting…" utility window until the host is reached — only then is
+  // the (now-populated) document window revealed.
   async function mountPeerWindow(slug) {
-    const win = await mountWindow({
+    const connecting = await openConnectingWindow({ app: 'text', slug, onCancel: abort });
+    let settled = false;
+    let peerEntry = null;
+
+    function abort() {
+      settled = true;
+      if (peerEntry) { try { share.stopSharing(peerEntry); } catch {} }
+    }
+
+    // Gate the reveal on the first connection result. After that the
+    // document window owns its own connecting/disconnected chrome.
+    const gate = (mountedWin, entry) => (s) => {
+      if (settled) return;
+      if (s.state === 'connected') {
+        settled = true;
+        connecting.close();
+        showWindowGroup(mountedWin);
+      } else if (s.state === 'disconnected') {
+        settled = true;
+        connecting.fail(`Couldn’t reach “${slug}”. The host may be offline.`);
+        try { share.stopSharing(entry); } catch {}
+      }
+    };
+
+    await mountWindow({
       app: 'text',
       title: 'text-peer:' + slug,
       label: 'Joining ' + slug + '…',
@@ -323,24 +368,28 @@ export function create() {
           isPeer: true,
         };
         mountedWin._instance = entry;
-        entry.ready = wirePeerWindow(entry, slug);
+        peerEntry = entry;
+        entry.ready = wirePeerWindow(entry, slug, gate(mountedWin, entry))
+          .catch((e) => {
+            console.error('[text] peer join failed:', e);
+            if (!settled) { settled = true; connecting.fail('Couldn’t start the session.'); }
+          });
       },
     });
-    await win._instance.ready;
-    showWindowGroup(win);
+    // Intentionally not revealed here — the gate shows the window once
+    // the host is reached.
   }
 
-  async function wirePeerWindow(entry, slug) {
+  async function wirePeerWindow(entry, slug, onStatusGate) {
     entry.area    = entry.win.querySelector('.text-area');
     entry.banner  = entry.win.querySelector('.text-banner');
     entry.lineCol = entry.win.querySelector('.text-linecol');
     entry.words   = entry.win.querySelector('.text-words');
     entry.chars   = entry.win.querySelector('.text-chars');
-    entry.shareInfo  = entry.win.querySelector('.text-share-info');
-    entry.shareCount = entry.win.querySelector('.text-share-count');
-    // Peer window starts empty; sync brings down the owner's content.
-    entry.area.readOnly = false;
-    if (entry.banner) entry.banner.hidden = true;
+    entry.shareStatus = entry.win.querySelector('cb-share-status');
+    // Peer window starts read-only until the host is found; sync brings
+    // down the host's content and onShareStatus flips editability.
+    entry.area.readOnly = true;
     entry.area.addEventListener('input', () => updateStatus(entry));
     const onSelChange = () => {
       if (document.activeElement === entry.area) updateStatus(entry);
@@ -349,13 +398,8 @@ export function create() {
     entry.removeSelListener = () => document.removeEventListener('selectionchange', onSelChange);
     updateStatus(entry);
 
-    if (entry.shareInfo) entry.shareInfo.hidden = false;
-    if (entry.shareCount) entry.shareCount.textContent = '1';
-
     await share.startPeerSession(entry, slug, {
-      onMembersChange: (count) => {
-        if (entry.shareCount) entry.shareCount.textContent = String(count);
-      },
+      onStatus: (s) => { onShareStatus(entry, s); onStatusGate?.(s); },
       onStop: () => {
         // Session ended — remove the selectionchange listener before
         // closing the transient window (Bug 2: listener leak).

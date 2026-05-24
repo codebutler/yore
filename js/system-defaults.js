@@ -8,7 +8,7 @@
 // new defaults are written. Within a stable version, user changes
 // survive (a deliberately emptied desktop stays empty).
 
-import { list, stat, remove, write, patch, mkAlias, move } from './vfs/index.js';
+import { list, stat, remove, write, patch, mkAlias, move, mkdir, appFolderIcon } from './vfs/index.js';
 import { getIdentity, getSharedPaths, setSharedPaths } from './net-fs/identity.js';
 import { DEFAULT_SHARED } from './net-fs/protocol.js';
 
@@ -129,6 +129,11 @@ async function seedStickies() {
   const stored = parseInt(localStorage.getItem(STICKIES_SEED_VERSION_KEY) || '0', 10);
   if (stored === STICKIES_SEED_VERSION) return;
   try {
+    // /Home/Library/Stickies is app-owned, so VFS init() doesn't create
+    // it — the Stickies app mkdir's it on launch. But this seed runs at
+    // boot, before that launch, so ensure the folder exists first (same
+    // icon the app uses) or the write below ENOENTs on its parent.
+    await mkdir('/Home/Library/Stickies', { icon: appFolderIcon('px-sticker') });
     await write('/Home/Library/Stickies/Welcome', {
       type: 'note',
       creator: 'stickies',

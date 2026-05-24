@@ -13,11 +13,12 @@
 //   // when the session ends:
 //   info.close();
 //
-// The window is mounted once and shown/hidden on toggle (no leak); it has
-// no × button, so the chip (or Escape) is the dismiss control.
+// The window is mounted once and shown/hidden on toggle (no leak). Its ×
+// button and Escape hide it — same as toggling the chip — so it can be
+// reopened from the statusbar; only the session ending tears it down.
 
 import { mountWindow } from '../app-mount.js';
-import { showWindowGroup, hideWindowGroup, closeWindow } from '../window-actions.js';
+import { showWindowGroup, hideWindowGroup } from '../window-actions.js';
 import { copyText } from '../clipboard.js';
 
 /**
@@ -78,8 +79,11 @@ export function makeShareInfo({ app, role, link, onStop }) {
 
     win = await mountWindow({
       app, title: 'Share', utility: true,
-      noMinimize: true, noMaximize: true, noResize: true, noTaskButton: true, noClose: true,
+      noMinimize: true, noMaximize: true, noResize: true, noTaskButton: true,
       width: 260, height: 260, body: root,
+      // The × hides (like toggling the chip), it doesn't end the session —
+      // reopen from the statusbar. Real teardown happens in close().
+      onClose: () => hide(),
     });
     shown = true;
     copyBtn.addEventListener('click', () => copyText(link));
@@ -102,7 +106,9 @@ export function makeShareInfo({ app, role, link, onStop }) {
     close() {
       const w = win;
       win = null; listEl = null; shown = false;
-      if (w) { try { closeWindow(w); } catch {} }
+      // Definitive teardown — bypass the hide-only × handler and remove
+      // the window outright so dialogs don't accumulate across sessions.
+      if (w) { try { w.remove(); } catch {} }
     },
     get isOpen() { return shown; },
   };

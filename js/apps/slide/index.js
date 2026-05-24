@@ -186,6 +186,11 @@ export function create() {
 
     const { attachAuthor } = await import('./author.js');
     entry.author = attachAuthor(entry.win, { scheduleSave: (w) => scheduleSave(w) });
+
+    entry.win.querySelector('.slide-present')?.addEventListener('click', async () => {
+      const { startPresentation } = await import('./present.js');
+      startPresentation(entry.win);
+    });
   }
 
   function wireStatusbar(win) {

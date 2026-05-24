@@ -20,7 +20,7 @@ import { on as busOn } from '../../bus.js';
 import { mountWindow, getAllInstanceWindows } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { markDocumentEdited } from '../../document-window.js';
-import { parseStack, serializeStack } from './model.js';
+import { parseStack, serializeStack, addCardAfter } from './model.js';
 
 const SAVE_DEBOUNCE_MS = 400;
 
@@ -172,6 +172,16 @@ export function create() {
       },
     }));
 
+    entry.win.querySelector('.slide-newcard')?.addEventListener('click', () => {
+      addCardAfter(entry.stack, entry.stack.current);
+      gotoCard(entry.win, entry.stack.current);
+      scheduleSave(entry.win);
+    });
+
+    entry.win.querySelector('.slide-card-label')?.addEventListener('click', (ev) => {
+      openJumpMenu(entry.win, ev);
+    });
+
     // author/paint controllers attached in Tasks 3 & 6 — placeholders for now.
   }
 
@@ -220,6 +230,26 @@ export function create() {
     if (!isWritablePath(entry.path)) return;
     writeById(entry.id, { type: 'slide', creator: 'slide', body: serializeStack(entry.stack) })
       .catch(e => console.error('[slide] save failed:', e));
+  }
+
+  async function openJumpMenu(win, ev) {
+    const { openMenu } = await import('../../menu.js');
+    const { stack } = win._instance;
+    const items = stack.cards.map((c, i) => {
+      const firstText = c.objects.find(o => o.kind === 'text' && o.content);
+      const hint = firstText ? ` — ${truncate(firstText.content, 30)}` : '';
+      return {
+        label: `Card ${i + 1}${hint}` + (i === stack.current ? '   ✓' : ''),
+        action: () => gotoCard(win, i),
+      };
+    });
+    const r = ev.currentTarget.getBoundingClientRect();
+    openMenu({ x: r.left, y: r.bottom, items });
+  }
+
+  function truncate(s, n) {
+    s = String(s).replace(/\s+/g, ' ').trim();
+    return s.length > n ? s.slice(0, n - 1) + '…' : s;
   }
 
   // Re-exposed for later modules.

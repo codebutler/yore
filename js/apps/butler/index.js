@@ -303,47 +303,78 @@ export function create() {
   // single-line *…* runs as <em>; leave orphan *s, empty **, and
   // multi-line pairs as literal text rather than mangle them. DOM
   // nodes (not innerHTML) so the model can't smuggle markup.
+  // Builds the formatted DOM and returns a segment table mapping each
+  // rendered text node back to its character range in the *original*
+  // (asterisk-bearing) string. The boundary-synced reveal in
+  // revealAndSpeak uses those ranges to unveil characters as the
+  // voice reaches them while keeping <em> wrappers in place so stage
+  // directions arrive already italicized.
   function renderActions(reply, text) {
     reply.textContent = "";
+    const segments = [];
     let last = 0;
     for (const m of text.matchAll(/\*([^*\n]+)\*/g)) {
       const start = m.index ?? 0;
       if (start > last) {
-        reply.appendChild(document.createTextNode(text.slice(last, start)));
+        const node = document.createTextNode(text.slice(last, start));
+        reply.appendChild(node);
+        segments.push({ node, originalStart: last, originalEnd: start });
       }
       const em = document.createElement("em");
-      em.textContent = m[1];
+      const node = document.createTextNode(m[1]);
+      em.appendChild(node);
       reply.appendChild(em);
+      segments.push({
+        node,
+        originalStart: start + 1,
+        originalEnd: start + m[0].length - 1,
+      });
       last = start + m[0].length;
     }
     if (last < text.length) {
-      reply.appendChild(document.createTextNode(text.slice(last)));
+      const node = document.createTextNode(text.slice(last));
+      reply.appendChild(node);
+      segments.push({ node, originalStart: last, originalEnd: text.length });
     }
+    return segments;
   }
 
-  // Render the em-formatted reply up front so stage directions show
-  // as italic immediately, then speak the original (unmodified) text.
-  // Returns a Promise that resolves when speaking finishes (end /
-  // error / cancel) so callers can sequence UI side-effects against
-  // the spoken voice.
+  // Renders the formatted reply (so <em> wrappers are in place from
+  // the start), then either shows it in one shot (voice off) or
+  // unveils it character-by-character in sync with the spoken voice
+  // via boundary events. Returns a Promise that resolves when
+  // speaking finishes (end / error / cancel) so callers can sequence
+  // UI side-effects against the voice.
   function revealAndSpeak(text) {
     return new Promise((resolve) => {
       const reply = state?.els?.reply;
       if (!reply) return resolve();
-      renderActions(reply, text);
+      const segments = renderActions(reply, text);
       scrollReplyToBottom();
       if (!voiceOn() || typeof speechSynthesis === "undefined") {
         return resolve();
       }
+      // Voice on: collapse each segment to empty up front, then unveil
+      // them progressively from onboundary. The <em> wrappers stay in
+      // place so italics appear together with their text.
+      const fullValues = segments.map((s) => s.node.nodeValue);
+      for (const s of segments) s.node.nodeValue = "";
       stopSpeaking();
       const u = new SpeechSynthesisUtterance(text);
       u.rate = 1.25;
       const picked = pickVoice();
       if (picked) u.voice = picked;
       let resolved = false;
+      const revealAll = () => {
+        for (let i = 0; i < segments.length; i++) {
+          segments[i].node.nodeValue = fullValues[i];
+        }
+        scrollReplyToBottom();
+      };
       const finish = () => {
         if (resolved) return;
         resolved = true;
+        revealAll();
         if (state) {
           state.currentUtterance = null;
           state.speaking = false;
@@ -355,6 +386,20 @@ export function create() {
         if (!state) return;
         state.speaking = true;
         updateStatus();
+      };
+      u.onboundary = (e) => {
+        if (e.name !== "word" && e.name !== "sentence") return;
+        const end = (e.charIndex ?? 0) + (e.charLength ?? 0);
+        for (let i = 0; i < segments.length; i++) {
+          const s = segments[i];
+          const full = fullValues[i];
+          let next;
+          if (end >= s.originalEnd) next = full;
+          else if (end <= s.originalStart) next = "";
+          else next = full.slice(0, end - s.originalStart);
+          if (s.node.nodeValue !== next) s.node.nodeValue = next;
+        }
+        scrollReplyToBottom();
       };
       u.onend = finish;
       u.onerror = finish;

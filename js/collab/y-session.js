@@ -41,7 +41,7 @@ const CONNECT_TIMEOUT_MS = 8000;
  *   ydoc: any,
  *   awareness: any,
  *   hooks?: {
- *     onStatusChange?: (s: { state: string, memberCount: number, role: string, hostName: string }) => void,
+ *     onStatusChange?: (s: { state: string, memberCount: number, role: string, hostName: string, participants: Array<{ name: string, role: string, isSelf: boolean }> }) => void,
  *     onTeardown?: () => void,
  *   },
  * }} opts
@@ -88,8 +88,23 @@ export async function joinSession(opts) {
     return false;
   };
 
+  // Full participant roster for the share-info UI: self first, then each
+  // remote member de-duped by pubkey (a peer in two tabs = one person).
+  const participants = () => {
+    const id = currentIdentity();
+    const list = [{ name: id?.screenName || 'You', role, isSelf: true }];
+    const seen = new Set();
+    if (id?.signingPubkey) seen.add(id.signingPubkey);
+    for (const m of members.values()) {
+      if (m.pubkey && seen.has(m.pubkey)) continue;
+      if (m.pubkey) seen.add(m.pubkey);
+      list.push({ name: m.screenName || 'Anonymous', role: m.role || 'peer', isSelf: false });
+    }
+    return list;
+  };
+
   const fireStatus = () => {
-    try { hooks.onStatusChange?.({ state: status, memberCount: memberCount(), role, hostName: verifiedHostName }); }
+    try { hooks.onStatusChange?.({ state: status, memberCount: memberCount(), role, hostName: verifiedHostName, participants: participants() }); }
     catch (e) { console.error('[y-session] onStatusChange threw:', e); }
   };
 

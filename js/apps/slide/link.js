@@ -15,5 +15,17 @@ export async function executeLink(win, link) {
       link.dir === 'first' ? 0 :
       link.dir === 'last'  ? stack.cards.length - 1 : i;
     win._instance.goto(target);
+    return;
+  }
+  if (link.kind === 'url' && link.url) {
+    const { dispatchUrl } = await import('../../url-schemes.js');
+    dispatchUrl(link.url);
+    return;
+  }
+  if (link.kind === 'file' && link.path) {
+    const { stat } = await import('../../vfs/index.js');
+    const { openEntry } = await import('../../file-opener.js');
+    const entry = await stat(link.path);
+    if (entry) openEntry(entry);
   }
 }

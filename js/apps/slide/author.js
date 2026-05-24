@@ -204,16 +204,70 @@ export function attachAuthor(win, { scheduleSave }) {
       { value: 'rel:first', label: 'First card' },
       { value: 'rel:last',  label: 'Last card' },
       ...stack.cards.map((_, i) => ({ value: 'card:' + i, label: `Card ${i + 1}` })),
+      { value: 'url',  label: 'Open URL…' },
+      { value: 'file', label: 'Open file…' },
     ];
     linkSel.options = opts;
     linkSel.value = linkToKey(obj.link);
     linkRow.appendChild(linkSel);
     wrap.appendChild(linkRow);
 
+    // URL row
+    const urlRow = document.createElement('div');
+    urlRow.hidden = true;
+    const urlLab = document.createElement('label');
+    urlLab.append('URL');
+    urlLab.appendChild(document.createElement('br'));
+    const urlInput = document.createElement('input');
+    urlInput.type = 'url';
+    urlInput.placeholder = 'https://…';
+    urlInput.style.width = '100%';
+    urlInput.value = obj.link?.kind === 'url' ? obj.link.url : '';
+    urlLab.appendChild(urlInput);
+    urlRow.appendChild(urlLab);
+    wrap.appendChild(urlRow);
+
+    // File row
+    const fileRow = document.createElement('div');
+    fileRow.hidden = true;
+    const fileLab = document.createElement('label');
+    fileLab.append('File');
+    fileLab.appendChild(document.createElement('br'));
+    const fileInput = document.createElement('input');
+    fileInput.type = 'text';
+    fileInput.readOnly = true;
+    fileInput.style.width = '80%';
+    fileInput.value = obj.link?.kind === 'file' ? obj.link.path : '';
+    const filePick = document.createElement('button');
+    filePick.type = 'button';
+    filePick.textContent = 'Choose…';
+    filePick.addEventListener('click', async () => {
+      const { pickPath } = await import('../../file-picker.js');
+      const p = await pickPath({ mode: 'open' });
+      if (p) fileInput.value = p;
+    });
+    fileLab.appendChild(fileInput);
+    fileLab.appendChild(filePick);
+    fileRow.appendChild(fileLab);
+    wrap.appendChild(fileRow);
+
+    const syncRows = () => {
+      urlRow.hidden  = linkSel.value !== 'url';
+      fileRow.hidden = linkSel.value !== 'file';
+    };
+    linkSel.addEventListener('change', syncRows);
+    syncRows();
+
     const ok = await customDialog({ title: 'Button', body: wrap, okLabel: 'OK', cancelLabel: 'Cancel' });
     if (!ok) return;
     obj.label = labelInput.value;
-    obj.link  = parseLinkKey(linkSel.value);
+    if (linkSel.value === 'url') {
+      obj.link = { kind: 'url', url: urlInput.value };
+    } else if (linkSel.value === 'file') {
+      obj.link = { kind: 'file', path: fileInput.value };
+    } else {
+      obj.link = parseLinkKey(linkSel.value);
+    }
     rerender();
     scheduleSave(win);
   }
@@ -222,7 +276,9 @@ export function attachAuthor(win, { scheduleSave }) {
     if (!link) return 'rel:next';
     if (link.kind === 'rel')  return 'rel:' + link.dir;
     if (link.kind === 'card') return 'card:' + link.index;
-    return 'rel:next';  // url/file handled in Task 8
+    if (link.kind === 'url')  return 'url';
+    if (link.kind === 'file') return 'file';
+    return 'rel:next';
   }
   function parseLinkKey(key) {
     if (key.startsWith('rel:'))  return { kind: 'rel', dir: key.slice(4) };

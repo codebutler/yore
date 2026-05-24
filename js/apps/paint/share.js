@@ -111,11 +111,13 @@ async function beginSession(entry, conn, hooks) {
     docName: conn.role === 'host' ? (entry.win?.getAttribute('label') || '') : '',
     ydoc, awareness,
     hooks: {
-      onStatusChange: ({ state, memberCount, hostName }) => {
+      onStatusChange: (s) => {
         if (!board) return;
-        board.memberCount = memberCount;
-        board.state = state;
-        entry.share?.hooks.onStatus?.({ role: conn.role, state, memberCount, hostName });
+        board.memberCount = s.memberCount;
+        board.state = s.state;
+        // Forward the whole status (participants, hostDocName, …); only
+        // the role is ours to pin.
+        entry.share?.hooks.onStatus?.({ ...s, role: conn.role });
       },
       onTeardown: () => {
         if (!board || board.leaving) return;

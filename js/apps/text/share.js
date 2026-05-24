@@ -326,11 +326,13 @@ async function beginSession(entry, conn, ydoc, yText, awareness, hooks) {
     docName: conn.role === 'host' ? (entry.win?.getAttribute('label') || '') : '',
     ydoc, awareness,
     hooks: {
-      onStatusChange: ({ state, memberCount, hostName }) => {
+      onStatusChange: (s) => {
         if (!session) return;
-        session.state = state;
-        session.memberCount = memberCount;
-        hooks.onStatus?.({ role: conn.role, state, memberCount, hostName });
+        session.state = s.state;
+        session.memberCount = s.memberCount;
+        // Forward the whole status (participants, hostDocName, …); only
+        // the role is ours to pin.
+        hooks.onStatus?.({ ...s, role: conn.role });
       },
       onTeardown: () => {
         // Guard: if stopSharing already kicked off leaveSession, skip to

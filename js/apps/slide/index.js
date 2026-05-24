@@ -20,7 +20,7 @@ import { on as busOn } from '../../bus.js';
 import { mountWindow, getAllInstanceWindows } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { markDocumentEdited } from '../../document-window.js';
-import { parseStack, serializeStack, addCardAfter } from './model.js';
+import { parseStack, serializeStack, addCardAfter, deleteCard, duplicateCard } from './model.js';
 
 const SAVE_DEBOUNCE_MS = 400;
 
@@ -182,6 +182,22 @@ export function create() {
 
     entry.win.querySelector('.slide-card-label')?.addEventListener('click', (ev) => {
       openJumpMenu(entry.win, ev);
+    });
+
+    entry.win.querySelector('.slide-dupcard')?.addEventListener('click', () => {
+      duplicateCard(entry.stack, entry.stack.current);
+      gotoCard(entry.win, entry.stack.current);
+      scheduleSave(entry.win);
+    });
+
+    entry.win.querySelector('.slide-deletecard')?.addEventListener('click', async () => {
+      if (entry.stack.cards.length <= 1) return;
+      const { confirmDialog } = await import('../../dialog.js');
+      const ok = await confirmDialog(`Delete card ${entry.stack.current + 1}?`);
+      if (!ok) return;
+      deleteCard(entry.stack, entry.stack.current);
+      gotoCard(entry.win, entry.stack.current);
+      scheduleSave(entry.win);
     });
 
     const { attachAuthor } = await import('./author.js');

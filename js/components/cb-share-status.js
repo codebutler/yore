@@ -24,7 +24,7 @@ class CbShareStatus extends HTMLElement {
     if (this._glyph) return;
     this.hidden = true;
     this._glyph = document.createElement('span');
-    this._glyph.className = 'px-icon px-users';
+    this._glyph.className = 'px-icon px-share';
     this._glyph.setAttribute('aria-hidden', 'true');
     this._label = document.createElement('span');
     this._label.className = 'cb-share-status-label';

@@ -230,7 +230,7 @@ html.mobile .cb-dialog-close { display: inline-flex; }
   max-height: calc(100vh - 24px);
   transform: translateX(-50%) translateY(-12px);
   opacity: 0;
-  transition: transform 180ms ease-out, opacity 160ms ease-out;
+  transition: transform 140ms ease-out, opacity 140ms ease-out;
 }
 .cb-dialog.cb-dialog-sheet.open    { transform: translateX(-50%) translateY(0);   opacity: 1; }
 .cb-dialog.cb-dialog-sheet.closing { transform: translateX(-50%) translateY(-12px); opacity: 0; }

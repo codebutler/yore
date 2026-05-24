@@ -15,9 +15,9 @@ import { pushHandler } from './keyboard.js';
 import { activeWindow } from './window-manager/index.js';
 
 // The single full-screen (parentless) dialog slot. Sheet dialogs are
-// tracked per-window on win._cbSheet (Task 3). Each entry:
-//   { dialog: HTMLDialogElement, reject: () => void, offKeys: () => void,
-//     parent: HTMLElement | null, observer: MutationObserver | null }
+// tracked per-window on win._cbSheet. Each entry:
+//   { dialog: HTMLDialogElement, reject, offKeys, parent, observer,
+//     dim: HTMLElement | null, raf: number }
 /** @type {any} */
 let screenDialog = null;
 
@@ -29,7 +29,7 @@ function teardownRecord(rec, result, resolve) {
   rec.observer?.disconnect();
   if (rec.raf) { cancelAnimationFrame(rec.raf); rec.raf = 0; }
   if (rec.parent) {
-    // Sheet: un-block the parent window (Task 3 sets inert on cb-body).
+    // Sheet: un-block the parent window (inert was set on cb-body).
     const body = rec.parent.querySelector('cb-body');
     if (body) /** @type {any} */ (body).inert = false;
     if (rec.parent._cbSheet === rec) rec.parent._cbSheet = null;
@@ -146,8 +146,8 @@ function openDialog({ title, message, body: bodyNode, okLabel, cancelLabel, mode
       // window's top edge (just below the titlebar). Re-run every frame
       // so it tracks the window's geometry + stacking.
       function syncGeom() {
-        const tb = /** @type {HTMLElement|null} */ (parentWin.querySelector('cb-titlebar'));
-        const tbH = tb ? tb.offsetHeight : 0;
+        const tbEl = /** @type {HTMLElement|null} */ (parentWin.querySelector('cb-titlebar'));
+        const tbH = tbEl ? tbEl.offsetHeight : 0;
         const left = parentWin.offsetLeft;
         const top = parentWin.offsetTop;
         const w = parentWin.offsetWidth;

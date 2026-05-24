@@ -39,14 +39,15 @@ export function attachAuthor(win, { scheduleSave }) {
   bgToggleBtn?.addEventListener('click', () => {
     if (win.classList.contains('slide-play-active')) return;
     const entry = win._instance;
+    // Order matters when paint is active: deactivate FIRST (commits the
+    // OLD layer's canvas to the OLD layer's .paint), THEN flip, THEN
+    // re-activate against the NEW layer. Flipping first would cause
+    // commit() to read the new editLayer and save the wrong canvas.
+    if (tool === 'paint') win._instance.paintTool?.deactivate();
     entry.editLayer = entry.editLayer === 'bg' ? 'card' : 'bg';
     syncLayerUI();
     select(null);
-    if (tool === 'paint') {
-      // Paint is bound to a specific canvas; rebind to the new layer.
-      win._instance.paintTool?.deactivate();
-      win._instance.paintTool?.activate();
-    }
+    if (tool === 'paint') win._instance.paintTool?.activate();
     win._instance.updateStatusLabel?.();
   });
 

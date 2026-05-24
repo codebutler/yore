@@ -123,10 +123,16 @@ export async function openDocumentMenu(win, documentCfg, anchorEl) {
   const path = await currentPath(win);
   const writable = path ? isWritablePath(path) : false;
   const draft = isDraftPath(documentCfg, path);
+  const recents = loadRecents(documentCfg).filter((p) => p !== path);
   const rect = anchorEl.getBoundingClientRect();
   const items = [
     { label: 'New',       action: () => doNew(documentCfg) },
     { label: 'Open…',     action: () => doOpen(documentCfg) },
+    { label: 'Recents',   disabled: recents.length === 0,
+      items: recents.map((p) => ({
+        label: basename(p),
+        action: () => documentCfg.open(p),
+      })) },
     { separator: true },
   ];
   if (!draft) {
@@ -251,6 +257,8 @@ export function installDocumentClose(win, documentCfg) {
 // Subscribes via followById so the path change fires the update without
 // the app having to push anything to us. Apps must call
 // markDocumentEdited(win) on the user's first content mutation.
+// The same followById callback notes the document into the per-app
+// recents list whenever the path resolves to a non-draft location.
 export function installDocumentDirtyTracking(win, documentCfg) {
   const id = win?.dataset?.instanceKey;
   if (!id) return;
@@ -258,6 +266,7 @@ export function installDocumentDirtyTracking(win, documentCfg) {
     const path = await currentPath(win);
     const dirty = isDraftPath(documentCfg, path) && !!win._documentEdited;
     setWindowDirty(win, dirty);
+    noteRecent(documentCfg, path);
   };
   win._documentApplyDirty = apply;
   apply();
@@ -265,6 +274,27 @@ export function installDocumentDirtyTracking(win, documentCfg) {
     onPath: apply,
     onGone: () => setWindowDirty(win, false),
   });
+}
+
+const RECENTS_LIMIT = 10;
+function recentsKey(documentCfg) {
+  return `cb.document.recents:${documentCfg.appLabel}`;
+}
+function loadRecents(documentCfg) {
+  try { return JSON.parse(localStorage.getItem(recentsKey(documentCfg)) || '[]'); }
+  catch { return []; }
+}
+function saveRecents(documentCfg, list) {
+  try { localStorage.setItem(recentsKey(documentCfg), JSON.stringify(list)); }
+  catch {}
+}
+function noteRecent(documentCfg, path) {
+  if (!path || isDraftPath(documentCfg, path)) return;
+  const list = loadRecents(documentCfg);
+  const filtered = list.filter((p) => p !== path);
+  filtered.unshift(path);
+  if (filtered.length > RECENTS_LIMIT) filtered.length = RECENTS_LIMIT;
+  saveRecents(documentCfg, filtered);
 }
 
 // Apps call this on the first user-driven content change. Flips a

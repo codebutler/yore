@@ -20,9 +20,8 @@
 // - Top of right pane: breadcrumb row + list/icons view-mode toggle.
 //   The view choice persists in localStorage under VIEW_KEY so the
 //   user's last pick survives across picker invocations.
-// - Listing pane renders entries returned by vfs `list(currentPath)`,
-//   folders first (alphabetical), then files (alphabetical). Aliases
-//   are listed but not navigable in v1 — they appear like files.
+// - Listing pane is a shared folder-view component (see js/folder-view.js)
+//   which handles sorting, icons/list toggle, drag, drop, context menus.
 // - In `directory` mode only folders are selectable; in `file` mode
 //   only non-folders are; in `any` mode everything is.
 // - Double-click on a folder navigates into it in every mode. To
@@ -32,12 +31,11 @@
 //
 // Enter guard: customDialog's Enter handler resolves the dialog
 // unconditionally, even when our primary button is disabled. We
-// double-check `selectedEntry` after the dialog resolves and return
+// double-check `selectedPaths` after the dialog resolves and return
 // null if there's no selection, so Enter-without-selection cancels.
 
 import { customDialog } from './dialog.js';
-import { list as vfsList } from './vfs/index.js';
-import { createGlyph, glyphForEntry } from './icon-glyph.js';
+import { createFolderView } from './folder-view.js';
 
 const VIEW_KEY = 'cb.file-picker.view';
 
@@ -48,11 +46,6 @@ const SHORTCUTS = [
   { path: '/Home/Documents',  icon: 'px-file-text', label: 'Documents' },
   { path: '/Network',         icon: 'px-cloud',     label: 'Network' },
 ];
-
-function joinPath(parent, name) {
-  if (parent === '/') return '/' + name;
-  return parent + '/' + name;
-}
 
 function splitPath(path) {
   // '/' → []; '/Home' → ['Home']; '/Home/Documents' → ['Home','Documents'].
@@ -73,7 +66,7 @@ function defaultTitleFor(mode) {
 
 function loadView() {
   const v = localStorage.getItem(VIEW_KEY);
-  return v === 'list' ? 'list' : 'icons';
+  return /** @type {'list' | 'icons'} */ (v === 'list' ? 'list' : 'icons');
 }
 function saveView(v) {
   try { localStorage.setItem(VIEW_KEY, v); } catch {}
@@ -102,8 +95,8 @@ export async function pickPath({
 } = {}) {
   let currentPath = startPath || '/';
   let viewMode = loadView();
-  /** @type {{ name: string, type: string } | null} */
-  let selectedEntry = null;
+  let selectedPaths = /** @type {Set<string>} */ (new Set());
+  let lastSelectedEntry = /** @type {any} */ (null);
 
   const wrap = document.createElement('div');
   wrap.className = 'cb-file-picker';
@@ -132,11 +125,6 @@ export async function pickPath({
   views.className = 'cb-file-picker-views';
   topbar.appendChild(views);
 
-  const list = document.createElement('div');
-  list.className = 'cb-file-picker-list';
-  list.dataset.view = viewMode;
-  pane.appendChild(list);
-
   const status = document.createElement('div');
   status.className = 'cb-file-picker-status';
   wrap.appendChild(status);
@@ -150,26 +138,76 @@ export async function pickPath({
       document.querySelector('.cb-dialog .cb-dialog-btn.primary')
     );
     if (!btn) return;
-    if (selectedEntry) btn.removeAttribute('disabled');
-    else               btn.setAttribute('disabled', '');
+    if (selectedPaths.size > 0) btn.removeAttribute('disabled');
+    else                         btn.setAttribute('disabled', '');
   }
 
   function updateStatus() {
-    if (selectedEntry) {
-      status.textContent = joinPath(currentPath, selectedEntry.name);
+    if (selectedPaths.size > 0 && lastSelectedEntry) {
+      status.textContent = lastSelectedEntry.path;
     } else {
       status.textContent = hintForMode(mode);
     }
   }
 
+  function isEntrySelectable(entry) {
+    if (mode === 'directory') return entry.type === 'folder';
+    if (mode === 'file')      return entry.type !== 'folder';
+    if (accept && entry.type !== 'folder') return accept.includes(entry.type);
+    return true;
+  }
+
+  const view = createFolderView({
+    path: currentPath,
+    viewMode,
+    multi: false,
+    selectableTypes: accept,
+    onOpen: (entry) => {
+      if (entry.type === 'folder') {
+        view.navigate(entry.path);
+        currentPath = entry.path;
+        renderCrumbs();
+        renderSidebar();
+        return;
+      }
+      if (!isEntrySelectable(entry)) return;
+      selectedPaths = new Set([entry.path]);
+      lastSelectedEntry = entry;
+      updateStatus();
+      updatePrimary();
+      // Dblclick on a file = confirm the dialog.
+      const primary = document.querySelector('.cb-dialog .cb-dialog-btn.primary');
+      if (primary && !primary.hasAttribute('disabled')) {
+        /** @type {HTMLButtonElement} */ (primary).click();
+      }
+    },
+    onSelectionChange: (paths) => {
+      selectedPaths = paths;
+      // Track the most-recently-added path so single-pick callers get a
+      // sensible "the focused row" answer at Enter time.
+      if (paths.size > 0) {
+        let last = null;
+        for (const p of paths) last = p;
+        lastSelectedEntry = { path: last };
+      } else {
+        lastSelectedEntry = null;
+      }
+      updateStatus();
+      updatePrimary();
+    },
+  });
+
+  pane.appendChild(view.el);
+
   function navigateTo(nextPath) {
     currentPath = nextPath || '/';
-    selectedEntry = null;
+    selectedPaths = new Set();
+    lastSelectedEntry = null;
     renderSidebar();
     renderCrumbs();
     updateStatus();
     updatePrimary();
-    renderList();
+    view.navigate(currentPath);
   }
 
   function renderSidebar() {
@@ -208,9 +246,8 @@ export async function pickPath({
         if (viewMode === v) return;
         viewMode = v;
         saveView(v);
-        list.dataset.view = v;
+        view.setViewMode(v);
         renderViewToggle();
-        renderList();
       });
       views.appendChild(btn);
     }
@@ -262,85 +299,11 @@ export async function pickPath({
     });
   }
 
-  function isSelectable(entry) {
-    if (mode === 'directory') return entry.type === 'folder';
-    if (mode === 'file')      return entry.type !== 'folder';
-    if (accept && entry.type !== 'folder') return accept.includes(entry.type);
-    return true;
-  }
-
-  async function renderList() {
-    clear(list);
-    const renderToken = ++renderList._token;
-    const entries = await vfsList(currentPath).catch(() => []);
-    // Stale render guard: a quick double-nav could finish a later
-    // navigation's listing first; drop this paint if so.
-    if (renderToken !== renderList._token) return;
-    clear(list);
-
-    if (entries.length === 0) {
-      const empty = document.createElement('div');
-      empty.className = 'cb-file-picker-empty';
-      empty.textContent = 'Empty folder.';
-      list.appendChild(empty);
-      return;
-    }
-
-    const sorted = entries.slice().sort((a, b) => {
-      const af = a.type === 'folder' ? 0 : 1;
-      const bf = b.type === 'folder' ? 0 : 1;
-      if (af !== bf) return af - bf;
-      return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
-    });
-
-    for (const entry of sorted) {
-      const row = document.createElement('div');
-      row.className = 'cb-file-picker-row';
-      const selectable = isSelectable(entry);
-      row.dataset.selectable = selectable ? 'true' : 'false';
-
-      // Use createGlyph (not bare paintGlyph) so composite specs like
-      // { base: 'px-folder', inside: 'px-mail' } get the .cb-glyph
-      // position-relative wrap that overlays inside/overlay marks
-      // correctly instead of stacking them inline.
-      row.appendChild(createGlyph(glyphForEntry(entry), {
-        className: 'cb-file-picker-row-glyph',
-      }));
-
-      const name = document.createElement('div');
-      name.className = 'cb-file-picker-row-name';
-      name.textContent = entry.name;
-      row.appendChild(name);
-
-      if (selectable) {
-        row.addEventListener('click', () => {
-          for (const sib of list.querySelectorAll('.cb-file-picker-row[data-active="true"]')) {
-            sib.removeAttribute('data-active');
-          }
-          row.dataset.active = 'true';
-          selectedEntry = entry;
-          updateStatus();
-          updatePrimary();
-        });
-      }
-      if (entry.type === 'folder') {
-        // Double-click always navigates, regardless of mode.
-        row.addEventListener('dblclick', () => {
-          navigateTo(joinPath(currentPath, entry.name));
-        });
-      }
-
-      list.appendChild(row);
-    }
-  }
-  renderList._token = 0;
-
   // Initial paint.
   renderSidebar();
   renderViewToggle();
   renderCrumbs();
   updateStatus();
-  renderList();
 
   // The primary button doesn't exist until customDialog's setup rAF
   // fires (see js/dialog.js where it appends the box + rAFs the
@@ -356,6 +319,7 @@ export async function pickPath({
 
   // Enter guard: customDialog's Enter handler resolves true even when
   // our primary button is disabled. Treat no-selection as cancel.
-  if (!ok || !selectedEntry) return null;
-  return joinPath(currentPath, selectedEntry.name);
+  if (!ok || selectedPaths.size === 0) return null;
+  const last = lastSelectedEntry?.path;
+  return last || null;
 }

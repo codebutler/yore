@@ -15,19 +15,19 @@
 //
 // UI:
 // - Left sidebar: fixed shortcuts (PC, Home, Desktop, Documents,
-//   Network). Click jumps `currentPath` to that location. Active
-//   shortcut is the longest prefix of `currentPath`.
-// - Top of right pane: breadcrumb row + list/icons view-mode toggle.
-//   The view choice persists in localStorage under VIEW_KEY so the
-//   user's last pick survives across picker invocations.
+//   Network) rendered as a single-column stack of square tiles. Click
+//   jumps `currentPath` to that location. A shortcut highlights only
+//   when `currentPath` is exactly that folder (not a descendant).
+// - Top of right pane: Back/Forward/Up + breadcrumb row + list/icons
+//   view-mode toggle. The view choice persists in localStorage under
+//   VIEW_KEY so the user's last pick survives across picker invocations.
 // - Listing pane is a shared folder-view component (see js/folder-view.js)
 //   which handles sorting, icons/list toggle, drag, drop, context menus.
 // - In `directory` mode only folders are selectable; in `file` mode
 //   only non-folders are; in `any` mode everything is.
 // - Double-click on a folder navigates into it in every mode. To
-//   *pick* a folder in directory mode, single-click it (the status
-//   line + OK button label reveal what will be returned).
-// - Status line under the listing shows the selected path or a hint.
+//   *pick* a folder in directory mode, single-click it (the OK button
+//   enables to reveal that it will be returned).
 //
 // Enter guard: customDialog's Enter handler resolves the dialog
 // unconditionally, even when our primary button is disabled. We
@@ -53,12 +53,6 @@ function splitPath(path) {
   // '/' → []; '/Home' → ['Home']; '/Home/Documents' → ['Home','Documents'].
   if (!path || path === '/') return [];
   return path.replace(/^\/+/, '').split('/').filter(Boolean);
-}
-
-function hintForMode(mode) {
-  if (mode === 'directory') return 'Select a folder…';
-  if (mode === 'file')      return 'Select a file…';
-  return 'Select an item…';
 }
 
 function defaultTitleFor(mode) {
@@ -147,7 +141,6 @@ export async function pickPath({
     renderSidebar();
     renderCrumbs();
     renderNavButtons();
-    updateStatus();
     updatePrimary();
     view.navigate(currentPath);
   }
@@ -183,10 +176,6 @@ export async function pickPath({
   views.className = 'cb-file-picker-views';
   topbar.appendChild(views);
 
-  const status = document.createElement('div');
-  status.className = 'cb-file-picker-status';
-  wrap.appendChild(status);
-
   function clear(el) {
     while (el.firstChild) el.removeChild(el.firstChild);
   }
@@ -221,18 +210,6 @@ export async function pickPath({
     else                         btn.setAttribute('disabled', '');
   }
 
-  function updateStatus() {
-    if (selectedPaths.size === 0) {
-      status.textContent = hintForMode(mode);
-      return;
-    }
-    if (selectedPaths.size === 1 && lastSelectedEntry) {
-      status.textContent = lastSelectedEntry.path;
-      return;
-    }
-    status.textContent = selectedPaths.size + ' items selected';
-  }
-
   function isEntrySelectable(entry) {
     if (mode === 'directory') return entry.type === 'folder';
     if (mode === 'file')      return entry.type !== 'folder';
@@ -263,7 +240,6 @@ export async function pickPath({
       }
       selectedPaths = new Set([entry.path]);
       lastSelectedEntry = entry;
-      updateStatus();
       updatePrimary();
       const primary = document.querySelector('.cb-dialog .cb-dialog-btn.primary');
       if (primary && !primary.hasAttribute('disabled')) {
@@ -281,7 +257,6 @@ export async function pickPath({
       } else {
         lastSelectedEntry = null;
       }
-      updateStatus();
       updatePrimary();
     },
   });
@@ -298,7 +273,6 @@ export async function pickPath({
     renderSidebar();
     renderCrumbs();
     renderNavButtons();
-    updateStatus();
     updatePrimary();
     view.navigate(currentPath);
   }
@@ -399,7 +373,6 @@ export async function pickPath({
   renderSidebar();
   renderViewToggle();
   renderCrumbs();
-  updateStatus();
 
   // The primary button doesn't exist until customDialog's setup rAF
   // fires (see js/dialog.js where it appends the box + rAFs the

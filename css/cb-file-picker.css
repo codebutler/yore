@@ -203,19 +203,11 @@
 .cb-file-picker-view .px-icon { font-size: 16px; }
 
 /* ── Listing ─────────────────────────────────────────────────────── */
-/* The folder-view fills the pane between the topbar and the status
-   footer. Inner sizing (grid layout, list-wrap flex) comes from
-   cb-folder-view.css. The border frames the listing to match the
-   bordered sidebar + topbar controls. */
+/* The folder-view fills the pane below the topbar. Inner sizing (grid
+   layout, list-wrap flex) comes from cb-folder-view.css. The border
+   frames the listing to match the bordered sidebar + topbar controls. */
 .cb-file-picker-pane > .cb-folder-view {
   flex: 1 1 auto;
   min-height: 0;
   border: 1px solid rgb(var(--c-accent) / 0.35);
-}
-
-.cb-file-picker-status {
-  font-size: 13px;
-  color: rgb(var(--c-fg) / 0.6);
-  min-height: 1.2em;
-  padding: 0 2px;
 }

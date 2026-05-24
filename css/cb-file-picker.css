@@ -133,6 +133,35 @@
   padding: 0 1px;
 }
 
+/* Back / Forward / Up — left of the crumbs in the picker topbar.
+   Same visual treatment as the view-mode toggle. */
+.cb-file-picker-nav {
+  display: flex;
+  border: 1px solid rgb(var(--c-accent) / 0.35);
+  background: rgb(var(--c-accent) / 0.06);
+}
+.cb-file-picker-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  padding: 0;
+  font: inherit;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: var(--cursor-pointer);
+}
+.cb-file-picker-nav-btn + .cb-file-picker-nav-btn {
+  border-left: 1px solid rgb(var(--c-accent) / 0.35);
+}
+.cb-file-picker-nav-btn:hover:not([disabled]) { background: rgb(var(--c-accent) / 0.12); }
+.cb-file-picker-nav-btn[disabled] {
+  opacity: 0.4;
+  cursor: var(--cursor-default);
+}
+.cb-file-picker-nav-btn .px-icon { font-size: 16px; }
+
 /* List/icon view toggle. Two-button segmented control sitting at the
    right edge of the topbar. */
 .cb-file-picker-views {
@@ -163,104 +192,12 @@
 .cb-file-picker-view .px-icon { font-size: 16px; }
 
 /* ── Listing ─────────────────────────────────────────────────────── */
-.cb-file-picker-list {
+/* The folder-view fills the pane between the topbar and the status
+   footer. Inner sizing (grid layout, list-wrap flex) comes from
+   cb-folder-view.css. */
+.cb-file-picker-pane > .cb-folder-view {
   flex: 1 1 auto;
   min-height: 0;
-  overflow-y: auto;
-  border: 1px solid rgb(var(--c-accent) / 0.35);
-  background: rgb(var(--c-accent) / 0.04);
-  padding: 4px;
-}
-.cb-file-picker-list[data-view="list"] {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-.cb-file-picker-list[data-view="icons"] {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
-  grid-auto-rows: min-content;
-  gap: 4px;
-  align-content: start;
-}
-
-/* Row — used by both views; data-view on the parent reshapes it. */
-.cb-file-picker-row {
-  user-select: none;
-}
-.cb-file-picker-row[data-selectable="true"]  { cursor: var(--cursor-pointer); }
-.cb-file-picker-row[data-selectable="false"] {
-  opacity: 0.5;
-  pointer-events: none;
-}
-
-/* List-view row: horizontal icon + name. */
-.cb-file-picker-list[data-view="list"] .cb-file-picker-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 3px 6px;
-  cursor: var(--cursor-default);
-}
-.cb-file-picker-list[data-view="list"] .cb-file-picker-row:hover {
-  background: rgb(var(--c-accent) / 0.10);
-}
-.cb-file-picker-list[data-view="list"] .cb-file-picker-row[data-active="true"] {
-  background: rgb(var(--c-accent) / 0.22);
-  color: rgb(var(--c-accent) / 1);
-}
-/* Sizing override of the shared .cb-glyph base (css/base.css) — keeps
-   composed-glyph positioning (`.cb-glyph-inside` / `.cb-glyph-overlay`)
-   while shrinking the box to fit the list row. */
-.cb-file-picker-list[data-view="list"] .cb-file-picker-row-glyph {
-  --cb-glyph-size: 18px;
-  --cb-glyph-icon: 18px;
-  --cb-glyph-overlay: 9px;
-}
-.cb-file-picker-list[data-view="list"] .cb-file-picker-row-name {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Icon-view tile: stacked icon + name, centered. Two-line ellipsized
-   name so longer filenames don't blow up the row height. */
-.cb-file-picker-list[data-view="icons"] .cb-file-picker-row {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 6px 4px;
-  text-align: center;
-}
-.cb-file-picker-list[data-view="icons"] .cb-file-picker-row:hover {
-  background: rgb(var(--c-accent) / 0.10);
-}
-.cb-file-picker-list[data-view="icons"] .cb-file-picker-row[data-active="true"] {
-  background: rgb(var(--c-accent) / 0.22);
-  color: rgb(var(--c-accent) / 1);
-}
-.cb-file-picker-list[data-view="icons"] .cb-file-picker-row-glyph {
-  --cb-glyph-size: 36px;
-  --cb-glyph-icon: 32px;
-  --cb-glyph-overlay: 14px;
-}
-.cb-file-picker-list[data-view="icons"] .cb-file-picker-row-name {
-  width: 100%;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  word-break: break-word;
-  line-height: 1.1;
-}
-
-.cb-file-picker-empty {
-  font-style: italic;
-  opacity: 0.6;
-  padding: 8px 6px;
-  grid-column: 1 / -1;
 }
 
 .cb-file-picker-status {

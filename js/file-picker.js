@@ -402,7 +402,11 @@ export async function pickPath({
       pathInput = input;
       crumbs.appendChild(input);
       crumbs.appendChild(makeEditToggle());
-      requestAnimationFrame(() => { input.focus(); input.select(); });
+      requestAnimationFrame(() => {
+        input.focus();
+        const end = input.value.length;
+        input.setSelectionRange(end, end); // cursor at end, no select-all
+      });
       return;
     }
 

@@ -147,7 +147,7 @@
   padding: 0;
   background: transparent;
   border: 0;
-  color: rgb(var(--c-accent) / 0.95);
+  color: rgb(var(--c-accent) / 0.6);
   cursor: var(--cursor-pointer);
   opacity: 0;
 }
@@ -156,7 +156,7 @@
   opacity: 1;
 }
 .cb-file-picker-crumb-edit:hover { background: rgb(var(--c-accent) / 0.15); }
-.cb-file-picker-crumb-edit.is-active { background: rgb(var(--c-accent) / 0.22); }
+.cb-file-picker-crumb-edit.is-active { color: rgb(var(--c-accent) / 1); }
 .cb-file-picker-crumb-edit .px-icon { font-size: 15px; }
 
 /* Path text input — chromeless; the crumb frame is the visible box, so

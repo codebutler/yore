@@ -385,7 +385,7 @@ cb-window.maximized { box-shadow: none; }
 .cb-title-label[contenteditable] {
   text-transform: none;
   cursor: var(--cursor-text);
-  outline: 1px solid rgb(var(--c-accent) / 0.6);
+  outline: none;
   background: var(--bg-input);
   padding: 0 2px;
 }

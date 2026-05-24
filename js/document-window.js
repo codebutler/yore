@@ -221,8 +221,12 @@ async function doDuplicate(win, documentCfg) {
   const target = `${dir}/${name}`;
   await vfsCopy(path, target);
   await documentCfg.open(target);
-  // The new draft was born with content, so closing it should prompt
-  // + trash like any other edited draft, not silently hard-delete.
+  // If the source was dirty (an edited draft), the duplicate inherits
+  // unsaved-looking content and closing it should prompt + trash like
+  // any other edited draft. If the source was clean (untouched draft
+  // or saved file), the duplicate is just a copy of on-disk content —
+  // nothing to lose on close.
+  if (!win.hasAttribute('data-dirty')) return;
   try {
     const s = await vfsStat(target);
     const appId = win.getAttribute('app');

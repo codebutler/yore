@@ -137,12 +137,6 @@ function viewBtn(iconClass, title, active, onClick) {
   return b;
 }
 
-function parentOf(path) {
-  if (path === '/') return '/';
-  const i = path.lastIndexOf('/');
-  return i <= 0 ? '/' : path.slice(0, i);
-}
-
 function iconBtn(iconClass, title, onClick, disabled) {
   const b = document.createElement('button');
   b.className = 'cb-toolbar-btn cb-toolbar-btn--icon';

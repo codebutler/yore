@@ -6,15 +6,18 @@
 //   st.set({ role: 'host', state: 'connected', memberCount: 3 });
 //   st.clear(); // hide when not sharing
 //
-// Labels:
-//   host                → "Sharing · N here"
+// Labels (the "· N here" count is shown only once someone else has joined,
+// i.e. memberCount > 1):
+//   host                → "Sharing" / "Sharing · N here"
 //   peer + connecting   → "Connecting…"
-//   peer + connected    → "Connected · N here"
+//   peer + connected    → "hosted by X ✓" / "hosted by X ✓ · N here"
 //   peer + disconnected → "Disconnected"
 //
 // Driven entirely by set()/clear() — no attributes to wire by hand.
 // State emphasis (dim while connecting, prominent when disconnected)
-// lives in css/cb-share-status.css via the data-state attribute.
+// lives in css/cb-share-status.css via the data-state attribute. The chip
+// is right-aligned and clickable; the owning app attaches the click
+// handler (it opens the share-info dialog).
 
 class CbShareStatus extends HTMLElement {
   _build() {
@@ -34,11 +37,12 @@ class CbShareStatus extends HTMLElement {
   set(opts = {}) {
     this._build();
     const { role = 'host', state = 'connected', memberCount = 1, hostName = '' } = opts;
-    const here = `${memberCount} here`;
+    // Only surface a count once someone else is actually here.
+    const here = memberCount > 1 ? ` · ${memberCount} here` : '';
     let text;
-    if (role === 'host') text = `Sharing · ${here}`;
+    if (role === 'host') text = `Sharing${here}`;
     else if (state === 'connecting') text = 'Connecting…';
-    else if (state === 'connected') text = hostName ? `hosted by ${hostName} ✓ · ${here}` : `Connected · ${here}`;
+    else if (state === 'connected') text = (hostName ? `hosted by ${hostName} ✓` : 'Connected') + here;
     else text = 'Disconnected';
     this._label.textContent = text;
     this.dataset.state = role === 'host' ? 'hosting' : state;

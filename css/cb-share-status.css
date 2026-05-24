@@ -8,7 +8,14 @@ cb-share-status {
   align-items: center;
   gap: 5px;
   color: rgb(var(--c-fg) / 0.7);
+  /* Always sit flush-right in the statusbar's flex row, regardless of
+     where the app places it among the other status chips. */
+  margin-left: auto;
+  /* Clickable — toggles the share-info dialog (app wires the handler). */
+  cursor: var(--cursor-pointer);
 }
+
+cb-share-status:hover { color: rgb(var(--c-fg) / 0.95); }
 
 cb-share-status .px-icon {
   width: 14px;

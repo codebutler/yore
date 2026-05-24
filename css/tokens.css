@@ -11,6 +11,7 @@
 :root {
   --c-accent: 40 70 140;
   --c-fg: 40 60 120;
+  --c-warn: 184 78 20;        /* amber — attention/disconnected states */
 
   --bg-window: #f2f6fa;
   --bg-button: #e4ecf5;
@@ -37,6 +38,7 @@
   :root {
     --c-accent: 120 180 255;
     --c-fg: 180 215 255;
+    --c-warn: 255 176 84;       /* amber — attention/disconnected states */
 
     --bg-window: #151e2c;
     --bg-button: #070e1a;

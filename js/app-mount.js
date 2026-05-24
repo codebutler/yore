@@ -170,6 +170,7 @@ import './components/cb-sidebar.js';
 import './components/cb-tree.js';
 import './components/cb-toolbar.js';
 import './components/cb-select.js';
+import './components/cb-share-status.js';
 import { CELL } from './state.js';
 import { isMobile } from './mobile.js';
 import { maximizeWindow } from './window-actions.js';

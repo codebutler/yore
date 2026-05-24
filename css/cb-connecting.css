@@ -1,0 +1,31 @@
+/* cb-connecting — body of the shared "Connecting…" utility window
+   (js/collab/connecting-window.js). Centered indeterminate progress bar
+   over a status line; the failure state swaps to the --c-warn token. */
+
+.cb-connecting {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 18px;
+  text-align: center;
+}
+
+.cb-connecting progress {
+  width: 100%;
+}
+
+.cb-connecting-msg {
+  font-size: 14px;
+  color: rgb(var(--c-fg) / 0.85);
+}
+
+.cb-connecting-actions {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+
+.cb-connecting.is-failed .cb-connecting-msg {
+  color: rgb(var(--c-warn));
+}

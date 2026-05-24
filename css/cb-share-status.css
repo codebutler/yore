@@ -1,0 +1,31 @@
+/* cb-share-status — collaborative-session indicator in the statusbar.
+   Glyph + label tinted via theme tokens (no hand-rolled palette).
+   State emphasis: connecting is dim/italic, connected is normal,
+   disconnected uses the amber --c-warn token to flag a dropped host. */
+
+cb-share-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: rgb(var(--c-fg) / 0.7);
+}
+
+cb-share-status .px-icon {
+  width: 14px;
+  height: 14px;
+}
+
+cb-share-status .cb-share-status-label {
+  font-size: 12px;
+}
+
+cb-share-status[data-state="connecting"] {
+  color: rgb(var(--c-fg) / 0.5);
+  font-style: italic;
+}
+
+cb-share-status[data-state="disconnected"] {
+  color: rgb(var(--c-warn));
+}
+
+cb-share-status[hidden] { display: none; }

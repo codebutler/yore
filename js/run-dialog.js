@@ -216,7 +216,7 @@ export function openRunDialog() {
   box.appendChild(body);
 
   const btns = document.createElement('div');
-  btns.className = 'cb-dialog-buttons';
+  btns.className = 'cb-actions cb-dialog-buttons';
   const cancel = document.createElement('button');
   cancel.className = 'cb-dialog-btn';
   cancel.textContent = 'Cancel';

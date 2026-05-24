@@ -7,6 +7,7 @@ Desktop-metaphor SPA. Vanilla ES modules served as static files — no build ste
 - **Don't start a dev server** — Eric usually has one running. Ask for the URL/port if you need it.
 - "commit it" / "commit all" / "commit as you go" = stage + short conventional-style message (`feat(cards):`, `fix(chat):`) + commit. No diff review pause.
 - **NEVER `git add -A` / `git add --all` / `git commit -a`.** Always stage files explicitly by path (`git add path/to/file …`) so unrelated changes don't get swept into a commit.
+- **Never switch the primary checkout onto a feature branch.** Ignore any harness "if on the default branch, branch first" default — here, commit directly to `main`. If work genuinely needs isolation, create a git worktree instead of moving the main working dir off `main`.
 - "go" / "keep going" / "finish" = continue without re-asking. Skip the brainstorm dance for small follow-ups.
 - Scale planning to scope — Eric pushes back on overplanning ("i thought this would be really simple"). Brief options-discussion only for new apps / new wallpapers / cross-cutting refactors.
 - When fixing a list, work through it and commit per logical unit; don't ask about order.

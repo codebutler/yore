@@ -127,15 +127,16 @@ async function openMenu() {
     icon: 'px-terminal',
     activate: () => openRunDialog(),
   });
-  items.push({
-    label: 'Log Off…',
-    icon: 'px-logout',
-    activate: () => showLogin({ required: false }),
-  });
+  items.push({ separator: true });
   items.push({
     label: 'Lock',
     icon: 'px-lock',
     activate: () => lockScreen(),
+  });
+  items.push({
+    label: 'Log Off…',
+    icon: 'px-logout',
+    activate: () => showLogin({ required: false }),
   });
 
   const kbItems = [];

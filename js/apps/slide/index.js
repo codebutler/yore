@@ -260,6 +260,10 @@ export function create() {
   }
 
   async function openJumpMenu(win, ev) {
+    // Capture the anchor before any await — event.currentTarget is
+    // nulled out as soon as the synchronous dispatch returns.
+    const anchor = /** @type {HTMLElement} */ (ev.currentTarget);
+    const r = anchor.getBoundingClientRect();
     const { openMenu } = await import('../../menu.js');
     const { stack } = win._instance;
     const items = stack.cards.map((c, i) => {
@@ -270,7 +274,6 @@ export function create() {
         action: () => gotoCard(win, i),
       };
     });
-    const r = ev.currentTarget.getBoundingClientRect();
     openMenu({ x: r.left, y: r.bottom, items });
   }
 

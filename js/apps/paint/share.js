@@ -13,8 +13,8 @@
 // protocol. Sync is handled by y-session; no STROKE_BUFFER_CAP, no
 // bfReq/bfResp actions — full history is in the CRDT.
 //
-// Cursor migration arrives in Task 12; broadcastCursor, startCursorLoop,
-// and stopCursorLoop are no-ops in this commit.
+// Cursors ride Yjs awareness: broadcastCursor sets the local cursor state,
+// and the rAF loop in startCursorLoop reads from awareness.getStates().
 
 import { Y, awarenessProtocol } from '../../../vendor/yjs/yjs.mjs';
 import { joinSession } from '../../collab/y-session.js';
@@ -168,17 +168,63 @@ export async function broadcastStroke(entry, stroke) {
   }, 'local');
 }
 
-// Cursor migration arrives in Task 12 — these are no-ops for one commit
-// so Paint loads without errors.
-
 export function broadcastCursor(entry, x, y) {
-  // Rewired in Task 12.
+  if (!isSharing(entry) || !board) return;
+  const now = Date.now();
+  if (now - entry.share.lastCursorSentAt < CURSOR_THROTTLE_MS) return;
+  entry.share.lastCursorSentAt = now;
+  const local = board.awareness.getLocalState() || {};
+  board.awareness.setLocalState({
+    ...local,
+    cursor: { x: x | 0, y: y | 0 },
+  });
 }
 
 export function startCursorLoop(entry, cursorCanvas) {
-  // Rewired in Task 12.
+  if (!entry.share || entry.share.rafId) return;
+  const ctx = cursorCanvas.getContext('2d');
+  const tick = () => {
+    entry.share.rafId = requestAnimationFrame(tick);
+    renderCursors(entry, cursorCanvas, ctx);
+  };
+  entry.share.rafId = requestAnimationFrame(tick);
 }
 
 export function stopCursorLoop(entry, cursorCanvas) {
-  // Rewired in Task 12.
+  if (entry.share?.rafId) cancelAnimationFrame(entry.share.rafId);
+  if (entry.share) entry.share.rafId = null;
+  if (cursorCanvas) {
+    const ctx = cursorCanvas.getContext('2d');
+    ctx.clearRect(0, 0, cursorCanvas.width, cursorCanvas.height);
+  }
+}
+
+function renderCursors(entry, canvas, ctx) {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (!board) return;
+  const localId = board.awareness.clientID;
+  for (const [clientId, st] of board.awareness.getStates()) {
+    if (clientId === localId) continue;
+    const cursor = st?.cursor;
+    const user = st?.user;
+    if (!cursor || !user) continue;
+    const color = cursorColorForPubkey(user.pubkey || String(clientId));
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(cursor.x, cursor.y);
+    ctx.lineTo(cursor.x + 10, cursor.y + 4);
+    ctx.lineTo(cursor.x + 4, cursor.y + 10);
+    ctx.closePath();
+    ctx.fill();
+    const name = user.name || '';
+    if (name) {
+      ctx.font = '11px VT323, monospace';
+      ctx.textBaseline = 'top';
+      const w = ctx.measureText(name).width + 6;
+      ctx.fillStyle = color;
+      ctx.fillRect(cursor.x + 10, cursor.y + 10, w, 14);
+      ctx.fillStyle = 'white';
+      ctx.fillText(name, cursor.x + 13, cursor.y + 12);
+    }
+  }
 }

@@ -1,0 +1,104 @@
+// Windowed play mode — the stack runs "as itself" inside its
+// cb-window: edit chrome hidden, card sized to its natural pixels,
+// buttons fire links, arrow keys + Stop button exit back to authoring.
+// Distinct from present.js's fullscreen overlay.
+
+import { renderCard } from './render.js';
+import { executeLink } from './link.js';
+
+export function startPlay(win) {
+  const entry = win._instance;
+  if (entry.playState) return;  // idempotent
+
+  const { stack } = entry;
+  const cardEl = win.querySelector('.slide-card');
+
+  // Snapshot current window size so we can restore on stop. Resize
+  // the window to wrap the card snugly: card pixels + a small border.
+  // The title-bar height comes from cb-window's chrome; we just set
+  // the body height to match the card and let the window grow.
+  const prevSize = {
+    width:  win.style.width  || win.offsetWidth  + 'px',
+    height: win.style.height || win.offsetHeight + 'px',
+  };
+  const titleBarPx = 28;   // cb-window titlebar height; close enough for the resize hint
+  const padPx      = 8;    // breathing room around the card
+  win.style.width  = (stack.width  + padPx * 2) + 'px';
+  win.style.height = (stack.height + padPx * 2 + titleBarPx) + 'px';
+
+  win.classList.add('slide-play-active');
+  win.querySelector('.slide-play-bar')?.removeAttribute('hidden');
+
+  // Re-render in present mode so resize handles aren't drawn.
+  renderCard(cardEl, stack.cards[stack.current], {
+    mode: 'present', width: stack.width, height: stack.height,
+  });
+
+  // Card-level click: fire button links.
+  const onClick = (/** @type {MouseEvent} */ e) => {
+    const target = /** @type {HTMLElement | null} */ (e.target);
+    const btnEl = target?.closest('.slide-obj-button');
+    if (!btnEl) return;
+    const id = /** @type {HTMLElement} */ (btnEl).dataset.id;
+    const obj = stack.cards[stack.current].objects.find(o => o.id === id);
+    if (!obj?.link) return;
+    if (obj.link.kind === 'rel') {
+      const i = stack.current, d = obj.link.dir;
+      gotoIndex(d === 'next'  ? Math.min(i + 1, stack.cards.length - 1)
+              : d === 'prev'  ? Math.max(i - 1, 0)
+              : d === 'first' ? 0
+              : d === 'last'  ? stack.cards.length - 1 : i);
+    } else if (obj.link.kind === 'card') {
+      gotoIndex(obj.link.index);
+    } else {
+      // url / file — same dispatch as fullscreen present.
+      executeLink(win, obj.link);
+    }
+  };
+  cardEl.addEventListener('click', onClick);
+
+  // Keyboard navigation — only when our window is the active doc.
+  const onKey = (/** @type {KeyboardEvent} */ e) => {
+    if (!win.contains(document.activeElement) && document.activeElement !== document.body) return;
+    if (e.key === 'ArrowRight' || e.key === ' ')      gotoIndex(stack.current + 1);
+    else if (e.key === 'ArrowLeft')                    gotoIndex(stack.current - 1);
+    else if (e.key === 'Home')                         gotoIndex(0);
+    else if (e.key === 'End')                          gotoIndex(stack.cards.length - 1);
+    else if (e.key === 'Escape')                       stop();
+  };
+  window.addEventListener('keydown', onKey);
+
+  // Stop button.
+  const stopBtn = win.querySelector('.slide-play-stop');
+  const onStop = () => stop();
+  stopBtn?.addEventListener('click', onStop);
+
+  function gotoIndex(i) {
+    stack.current = Math.max(0, Math.min(i, stack.cards.length - 1));
+    renderCard(cardEl, stack.cards[stack.current], {
+      mode: 'present', width: stack.width, height: stack.height,
+    });
+  }
+
+  function stop() {
+    if (!entry.playState) return;
+    cardEl.removeEventListener('click', onClick);
+    window.removeEventListener('keydown', onKey);
+    stopBtn?.removeEventListener('click', onStop);
+    win.classList.remove('slide-play-active');
+    win.querySelector('.slide-play-bar')?.setAttribute('hidden', '');
+    win.style.width  = prevSize.width;
+    win.style.height = prevSize.height;
+    // Re-render back to author mode so handles + edit chrome return.
+    renderCard(cardEl, stack.cards[stack.current], {
+      mode: 'author', width: stack.width, height: stack.height,
+    });
+    entry.playState = null;
+  }
+
+  entry.playState = { stop };
+}
+
+export function stopPlay(win) {
+  win._instance?.playState?.stop();
+}

@@ -51,6 +51,8 @@ export function attachAuthor(win, { scheduleSave }) {
   }
 
   cardEl.addEventListener('pointerdown', (e) => {
+    // Play mode owns clicks while active — bail.
+    if (win.classList.contains('slide-play-active')) return;
     // Paint mode owns its own pointerdown — bail.
     if (tool === 'paint') return;
     const objEl  = e.target.closest('.slide-obj');
@@ -149,6 +151,7 @@ export function attachAuthor(win, { scheduleSave }) {
 
   // Double-click on a text field → contenteditable inline edit.
   cardEl.addEventListener('dblclick', (e) => {
+    if (win.classList.contains('slide-play-active')) return;
     const objEl = e.target.closest('.slide-obj-text');
     if (!objEl) return;
     const obj = findObj(objEl.dataset.id);
@@ -166,6 +169,7 @@ export function attachAuthor(win, { scheduleSave }) {
 
   // Double-click on a button → open properties dialog.
   cardEl.addEventListener('dblclick', async (e) => {
+    if (win.classList.contains('slide-play-active')) return;
     const objEl = e.target.closest('.slide-obj-button');
     if (!objEl) return;
     const obj = findObj(objEl.dataset.id);
@@ -333,6 +337,7 @@ export function attachAuthor(win, { scheduleSave }) {
   win.addEventListener('keydown', (e) => {
     if (e.key !== 'Delete' && e.key !== 'Backspace') return;
     if (!selectedId) return;
+    if (win.classList.contains('slide-play-active')) return;
     if (e.target.closest('[contenteditable="true"]')) return;
     const card = currentCard();
     card.objects = card.objects.filter(o => o.id !== selectedId);

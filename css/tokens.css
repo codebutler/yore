@@ -22,15 +22,16 @@
      bar is always visible. Modals geometrically anchor above the bar so
      this only affects unusual overlap (e.g. a wide context menu at the
      bottom edge of the screen wouldn't paint over the taskbar). */
-  --z-background:    0;
-  --z-desktop:      10;
-  --z-sticky:       50;
-  --z-window-base: 100;
-  --z-modal:       800;
-  --z-taskbar:    1000;
-  --z-vignette:   1800;
-  --z-saver:      2000;
-  --z-lock:       2100;
+  --z-background:      0;
+  --z-desktop:        10;
+  --z-sticky:         50;
+  --z-window-base:   100;
+  --z-always-on-top: 700;
+  --z-modal:         800;
+  --z-taskbar:      1000;
+  --z-vignette:     1800;
+  --z-saver:        2000;
+  --z-lock:         2100;
 }
 @media (prefers-color-scheme: dark) {
   :root {

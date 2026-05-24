@@ -11,8 +11,14 @@
       <button class="slide-dupcard"    data-tooltip="Duplicate Card"><span class="px-icon px-copy"></span></button>
       <button class="slide-deletecard" data-tooltip="Delete Card"><span class="px-icon px-trash"></span></button>
       <span class="slide-sep"></span>
-      <button class="slide-present" data-tooltip="Start Presentation"><span class="px-icon px-play"></span></button>
+      <button class="slide-play"    data-tooltip="Play"><span class="px-icon px-play"></span></button>
+      <button class="slide-present" data-tooltip="Present (Fullscreen)"><span class="px-icon px-expand"></span></button>
     </cb-toolbar>
+
+    <div class="slide-play-bar" hidden>
+      <span class="slide-play-label">Playing</span>
+      <button class="slide-play-stop" data-tooltip="Stop">Stop</button>
+    </div>
 
     <cb-toolbar class="slide-paint-toolbar">
       <button class="slide-paint-tool" data-ptool="pencil"  data-tooltip="Pencil"><span class="px-icon px-pencil"></span></button>

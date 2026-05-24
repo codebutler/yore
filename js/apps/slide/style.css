@@ -43,9 +43,41 @@
 
 /* Paint sub-toolbar visibility — lives outside @scope because the
    descendant selector needs to reach the scope-root (cb-window itself
-   carries .slide-paint-active), which @scope handles inconsistently. */
+   carries .slide-paint-active), which @scope handles inconsistently.
+   Same reason for the play-mode rules below. */
 .slide-paint-toolbar { display: none; }
 cb-window[app="slide"].slide-paint-active .slide-paint-toolbar { display: flex; }
+
+/* Windowed play mode — author chrome hidden, card runs at natural size. */
+cb-window[app="slide"].slide-play-active .slide-toolbar,
+cb-window[app="slide"].slide-play-active .slide-paint-toolbar,
+cb-window[app="slide"].slide-play-active .slide-status { display: none; }
+cb-window[app="slide"].slide-play-active .slide-stage {
+  padding: 0;
+  background: #000;
+}
+cb-window[app="slide"].slide-play-active .slide-card-frame {
+  border: 0;
+  box-shadow: none;
+}
+.slide-play-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 6px;
+  background: rgb(var(--c-accent) / 0.18);
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.4);
+  font: 12px/1 'VT323', monospace;
+  color: rgb(var(--c-fg) / 0.85);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  flex: 0 0 auto;
+}
+.slide-play-bar .slide-play-stop {
+  font: 13px/1 'VT323', monospace;
+  padding: 2px 10px;
+  letter-spacing: 0.06em;
+}
 
 /* Card-content rendering — shared by the editor's in-window card AND
    the presentation overlay (which is appended to <body>, so @scope-d

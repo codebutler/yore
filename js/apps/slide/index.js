@@ -206,6 +206,11 @@ export function create() {
     const { attachPaintTool } = await import('./paint-tool.js');
     entry.paintTool = attachPaintTool(entry.win, { scheduleSave: (w) => scheduleSave(w) });
 
+    entry.win.querySelector('.slide-play')?.addEventListener('click', async () => {
+      const { startPlay } = await import('./play.js');
+      startPlay(entry.win);
+    });
+
     entry.win.querySelector('.slide-present')?.addEventListener('click', async () => {
       const { startPresentation } = await import('./present.js');
       startPresentation(entry.win);

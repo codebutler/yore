@@ -24,24 +24,25 @@ export const TOPIC_WINDOWS_CHANGED = 'cb.windows.changed';
 // new layer is one constant here + one --z-* in tokens.css.
 
 export const Z = Object.freeze({
-  background:   0,   // canvas-grid
-  desktop:     10,   // cb-desktop, desktop icons
-  sticky:      50,   // cb-window[sticky] stack — own counter, capped <100
-  windowBase: 100,   // cb-window stack — auto-incremented from here
-  modal:      800,   // start menu, context menus, toasts
-  taskbar:   1000,   // cb-taskbar — always above everything below
-  vignette:  1800,   // #vignette overlay
-  saver:     2000,   // #saver-backdrop + saver visual takeover
-  lock:      2100,   // saver lock prompt
+  background:    0,   // canvas-grid
+  desktop:      10,   // cb-desktop, desktop icons
+  sticky:       50,   // cb-window[sticky] stack — own counter, capped <100
+  windowBase:  100,   // cb-window stack — auto-incremented from here
+  alwaysOnTop: 700,   // cb-window[always-on-top] stack — capped <modal
+  modal:       800,   // start menu, context menus, toasts
+  taskbar:    1000,   // cb-taskbar — always above everything below
+  vignette:   1800,   // #vignette overlay
+  saver:      2000,   // #saver-backdrop + saver visual takeover
+  lock:       2100,   // saver lock prompt
 });
 
 let nextWin = Z.windowBase;
 export function nextWindowZ() {
   nextWin++;
-  // ~900 slots before colliding with the taskbar layer. Effectively
-  // unreachable, but wrap defensively so a runaway focus loop can't push
-  // a window into the taskbar's range.
-  if (nextWin >= Z.taskbar) nextWin = Z.windowBase;
+  // ~600 slots before colliding with the always-on-top band. Wraps
+  // defensively so a runaway focus loop can't push a normal window into
+  // a higher z-class.
+  if (nextWin >= Z.alwaysOnTop) nextWin = Z.windowBase;
   return nextWin;
 }
 
@@ -54,6 +55,16 @@ export function nextStickyZ() {
   nextSticky++;
   if (nextSticky >= Z.windowBase) nextSticky = Z.sticky + 1;
   return nextSticky;
+}
+
+// Always-on-top windows raise relative to each other but stay above every
+// normal window and below modals/taskbar. Same wrap-in-band pattern as
+// sticky so the band can never escape into the modal layer.
+let nextAlwaysOnTop = Z.alwaysOnTop;
+export function nextAlwaysOnTopZ() {
+  nextAlwaysOnTop++;
+  if (nextAlwaysOnTop >= Z.modal) nextAlwaysOnTop = Z.alwaysOnTop + 1;
+  return nextAlwaysOnTop;
 }
 
 // reflowCluster lives in cb-window.js but layout() needs to call it
@@ -184,7 +195,11 @@ export function bringToFront(win) {
   // bleed its bottom shadow across Playlist's left edge).
   groupMembers.sort((a, b) => (a.offsetLeft + a.offsetTop) - (b.offsetLeft + b.offsetTop));
   for (const m of groupMembers) {
-    m.style.zIndex = m.hasAttribute('sticky') ? nextStickyZ() : nextWindowZ();
+    m.style.zIndex = m.hasAttribute('sticky')
+      ? nextStickyZ()
+      : m.hasAttribute('always-on-top')
+        ? nextAlwaysOnTopZ()
+        : nextWindowZ();
     if (!m.classList.contains('active')) m.classList.add('active');
     // Activating a window dismisses any pending attention pulse — by
     // definition the user is now looking at it.

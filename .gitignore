@@ -8,3 +8,6 @@ verify-*.png
 # vendor/build.sh installs into vendor/node_modules — the bundled
 # outputs (vendor/<name>/<name>.mjs) are checked in, the workspace isn't.
 vendor/node_modules/
+
+# Isolated workspaces for subagent-driven development.
+.worktrees/

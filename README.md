@@ -35,7 +35,7 @@ elements, none of them browser-native.
 **Apps** (open in windows):
 
 - *Internet* — Browser, Buddies (chat + presence), Mail
-- *Media* — Player, Cam, Groove, Flick
+- *Media* — Amp, Cam, Groove, Flick
 - *Work* — Write, Sheet, Notes, Paint
 - *Tools* — Calc, Clock, Calendar, Cards, Monitor, PC (Filer)
 - *Games* — Solitaire, Hearts, Reversi, Pinball, DOOM, Egg
@@ -70,7 +70,8 @@ js/
 templates/<name>.html   per-app window template, fetched at runtime
 css/cb-<name>.css       per-app styles, scoped via @scope
 img/icons/              pixelarticons (primary), hackernoon, noun-project
-vendor/                 checked-in third-party builds (doom, trystero, clipart)
+img/clipart/            hand-drawn SVG clipart bundle (Write picker)
+vendor/                 checked-in third-party builds (doom, trystero, tanstack-table, web-llm)
 content/, music/, movies/, notes/, pages/, soundfonts/
                         static content served as-is
 ```
@@ -100,39 +101,29 @@ prefixed `cb` rather than the project name.
 
 ### The Noun Project (CC BY 3.0)
 
-These icons require visible attribution wherever they're used:
+Per-icon attribution lives in `img/icons/noun-project/attribution.json`
+(creator name + source URL keyed by filename). When you add a new icon
+to that folder, add a matching entry — the Glyphs app surfaces missing
+entries inline so they're easy to spot.
 
-- **Cat** by Lisa Krymova — `img/icons/noun-project/cat.svg`
-  <https://thenounproject.com/icon/cat-546160/>
-- **Nyan Cat** by Sem Schilder — `img/icons/noun-project/nyan-cat.svg`
-  <https://thenounproject.com/icon/nyan-cat-40726/>
-- **Spade** by Elizabeth — `img/icons/noun-project/spade.svg`
-  <https://thenounproject.com/icon/spade-158788/>
-- **Ghost** by Elizabeth — `img/icons/noun-project/ghost.svg`
-  <https://thenounproject.com/icon/ghost-154297/>
-- **Video** by Ján Slobodník — `img/icons/noun-project/video.svg`
-  <https://thenounproject.com/icon/video-801801/>
-- **Pixel Pet** by Raúl Inc — `img/icons/noun-project/pixel-pet.svg`
-  <https://thenounproject.com/icon/pixel-pet-3907584/>
-- **Pencil** by Lisa Krymova — `img/icons/noun-project/pencil.svg`
-  <https://thenounproject.com/icon/pencil-645340/>
-- **8 Bit Bomb** by NHA — `img/icons/noun-project/8-bit-bomb.svg`
-  <https://thenounproject.com/icon/8-bit-bomb-7155385/>
-- **Volleyball** by BnB Studio — `img/icons/noun-project/volleyball.svg`
-  <https://thenounproject.com/icon/volleyball-7125481/>
-- **Spiral** by Magicon — `img/icons/noun-project/spiral.svg`
-  <https://thenounproject.com/icon/spiral-226219/>
-
-Original SVGs included embedded attribution text; we strip that for use
-as monochrome CSS-mask icons and credit the creators here instead.
+Original SVGs ship with embedded creator-credit text; we strip that for
+clean monochrome mask rendering and lift the attribution out to the
+JSON file instead. The Glyphs app shows the credit in its statusbar
+whenever a Noun Project tile is selected, satisfying the CC BY 3.0
+visible-attribution requirement wherever these icons are surfaced.
 
 ### Other bundled assets
 
 - **Pixelarticons** (MIT) — primary icon set, `img/icons/pixelarticons/`
+  (v2.1.0 at the root; v1.8.2 backports in `pixelarticons/v1/`)
 - **Hackernoon icons** — `img/icons/hackernoon/`
+- **Dotto Emoji** by Meritite Union (CC BY-SA 4.0) — `img/icons/dotto/`
+  16×16 pixel-art emoji set. <https://github.com/meritite-union/dotto-emoji>
+  Redistributed under the same CC BY-SA 4.0 license; see
+  `img/icons/dotto/LICENSE`.
 - **DOOM shareware WAD** — `vendor/doom/`, see `vendor/doom/SOURCE.md`
 - **Trystero** (MIT) — `vendor/trystero/`, see `vendor/trystero/SOURCE.md`
-- **Clipart** — `vendor/clipart/`, see `vendor/clipart/SOURCE.md`
+- **Clipart** — `img/clipart/`, see `img/clipart/CREDITS.md`
 
 Vendored bundles are reproducible: each `vendor/<name>/` has a `build.sh`
 or `build.py` that regenerates its contents. Don't hand-edit the

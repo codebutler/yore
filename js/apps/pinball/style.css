@@ -1,6 +1,6 @@
 /* Space-Cadet-style pinball. Fixed-size playfield (360x600) sandwiched
    between a cb-toolbar (New Game + control hint) and a cb-statusbar
-   (SCORE + BALL). Window chrome is fixed via mountApp({ noResize,
+   (SCORE + BALL). Window chrome is fixed via mountWindow({ noResize,
    noMaximize }). All rendering goes to a single 2D canvas; bumper flash
    + game-over overlay are drawn on the same canvas so we keep one paint
    surface. */
@@ -74,7 +74,7 @@
     background: rgb(var(--c-accent) / 0.10);
     backdrop-filter: blur(1px);
     text-align: center;
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
   }
   .pinball-overlay.is-visible {
     display: flex;

@@ -1,6 +1,6 @@
 // Calendar tray icon — shows an attention dot when today has events
 // and reports the count via tooltip. Installed on first `show()` (like
-// Mail), so booting doesn't pay the cost of scanning /Home/Calendar
+// Mail), so booting doesn't pay the cost of scanning /Home/Library/Calendar
 // when the user has never opened the calendar.
 //
 // Count refreshes on store changes (subscribed via onChange) and on a
@@ -15,6 +15,7 @@ import { now } from '../../time.js';
 let registered = false;
 let dailyTimer = null;
 
+/** @param {{ onClick?: () => void }} [opts] */
 export function ensureTray({ onClick } = {}) {
   if (registered) return;
   registered = true;

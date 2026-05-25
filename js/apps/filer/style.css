@@ -1,128 +1,19 @@
-/* Filer window — single-pane icon grid. Uses the same flat aesthetic
-   as the desktop icons. */
+/* Filer window — toolbar + status footer. The listing body now comes
+   from the shared folder-view component (css/cb-folder-view.css). */
 
 .cb-filer {
   display: flex;
   flex-direction: column;
   height: 100%;
-  /* No min-height — the address bar + status bar are flex 0 0 auto so
-     they always show; the grid (flex 1 1 auto with overflow-y: auto)
-     absorbs the shrink. The window-level min-height keeps things
-     reasonable. */
 }
 .cb-filer-toolbar,
 .cb-filer-status {
   flex: 0 0 auto;
 }
 
-/* Nav toolbar: Back / Forward / Up + editable path input on the same row.
-   Container layout comes from <cb-toolbar>; buttons use .cb-toolbar-btn
-   --icon variant; path input uses .cb-input-flat. */
+/* Nav toolbar: shared hybrid path bar (.cb-path-bar) + view-mode toggle.
+   The path bar grows; the view button sits at the right edge. */
 .cb-filer-toolbar {
-  gap: 2px;
+  gap: 6px;
   padding: 3px 6px;
-}
-/* Path input gets flex:1 + a small inset; everything else comes from
-   .cb-input-flat in base.css. */
-.cb-filer-path {
-  flex: 1 1 auto;
-  margin-left: 6px;
-}
-
-.cb-filer-grid {
-  flex: 1 1 auto;
-  display: grid;
-  /* Fixed-width columns with a fixed gap. Auto-fill packs as many
-     80-px tiles as fit; the row never stretches them. */
-  grid-template-columns: repeat(auto-fill, 80px);
-  gap: 8px;
-  padding: 10px;
-  align-content: start;
-  justify-content: start;
-  overflow-y: auto;
-  background-image:
-    linear-gradient(to right, rgb(var(--c-accent) / 0.02) 1px, transparent 1px),
-    linear-gradient(to bottom, rgb(var(--c-accent) / 0.02) 1px, transparent 1px);
-  background-size: 10px 10px;
-}
-
-.cb-filer-tile {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding: 6px 4px;
-  width: 80px;
-  cursor: pointer;
-  font-family: 'VT323', monospace;
-  font-size: 13px;
-  color: rgb(var(--c-fg) / 0.85);
-}
-.cb-filer-tile.selected {
-  background: rgb(var(--c-accent) / 0.18);
-  outline: 1px dashed rgb(var(--c-accent) / 0.55);
-}
-/* Hovered while another tile is being dragged toward this folder. */
-.cb-filer-tile.drop-target {
-  background: rgb(var(--c-accent) / 0.28);
-  outline: 1px solid rgb(var(--c-accent) / 0.85);
-}
-/* Source while being dragged — the browser draws the moving drag image
-   itself; this just dims the original so it's obvious which tile is in
-   flight. */
-.cb-filer-tile.dragging {
-  opacity: 0.5;
-}
-/* Unfocused window: muted gray selection, matching the desktop's
-   inactive treatment. */
-cb-window:not(.active) .cb-filer-tile.selected {
-  background: rgb(var(--c-fg) / 0.08);
-  outline-color: rgb(var(--c-fg) / 0.35);
-}
-.cb-filer-glyph {
-  position: relative;
-  width: 28px;
-  height: 28px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: rgb(var(--c-accent) / 0.85);
-}
-.cb-filer-glyph .px-icon {
-  width: 24px;
-  height: 24px;
-}
-/* Composed glyph overlay — same model as cb-desktop-icon. */
-.cb-filer-glyph .cb-glyph-overlay.px-icon {
-  position: absolute;
-  right: -2px;
-  bottom: -2px;
-  width: 12px;
-  height: 12px;
-  color: rgb(var(--c-accent) / 1);
-  filter:
-    drop-shadow( 1px  0 0 var(--bg-window))
-    drop-shadow(-1px  0 0 var(--bg-window))
-    drop-shadow( 0  1px 0 var(--bg-window))
-    drop-shadow( 0 -1px 0 var(--bg-window));
-}
-
-.cb-filer-mini {
-  width: 22px;
-  height: 18px;
-  border: 1px solid rgb(var(--c-accent) / 0.55);
-  background: var(--bg-window);
-}
-.cb-filer-name {
-  text-align: center;
-  word-break: break-word;
-  max-width: 76px;
-  line-height: 1.1;
-}
-
-
-.cb-filer-error {
-  padding: 12px;
-  color: #f44;
-  font-family: 'VT323', monospace;
 }

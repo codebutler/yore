@@ -81,7 +81,7 @@ function describe(err) {
 
 function showDropToast(text) {
   const toast = document.createElement('div');
-  toast.className = 'cb-toast cb-selectable';
+  toast.className = 'cb-toast';
   toast.textContent = text;
   document.body.appendChild(toast);
   setTimeout(() => toast.remove(), 4000);

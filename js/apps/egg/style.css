@@ -83,7 +83,7 @@
     color: rgb(var(--c-fg) / 0.85);
     font-family: 'VT323', monospace;
     font-size: 14px;
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
     box-shadow:
       0 1px 0 rgb(255 255 255 / 0.35) inset,
       0 -1px 0 rgb(0 0 0 / 0.08) inset,
@@ -122,3 +122,13 @@
    app to wire up an attention dot. The dot now lives in
    cb-taskbar.css's cb-tray-icon[attention] rule; this file no longer
    owns dock-icon styling. */
+
+/* Mobile: the maximized window makes .tama-body fill the viewport, which
+   stretches the egg-shaped .tama-device vertically because flexbox cross-
+   axis stretch is the default. Pin the device to its content height by
+   aligning items at top instead of stretching. Outside @scope so the
+   `html.mobile` selector can reach in. */
+html.mobile cb-window[app="egg"] .tama-body {
+  align-items: flex-start;
+  padding-top: 24px;
+}

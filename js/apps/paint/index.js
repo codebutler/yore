@@ -8,80 +8,239 @@
 // background — same convention as Win95 Paint. Picker swaps fg/bg the same
 // way. Undo keeps a small history of full-canvas ImageData snapshots.
 //
-// File-bound, like Notes: each opened image gets its own window keyed by
-// VFS path. The default "Paint" entry opens /Home/Documents/Paintings/
-// Scratch.png. Saves are debounced PNG data-URL writes; flushed on close
-// and pagehide so the latest pixels survive a crash/reload.
+// File-bound: each opened image gets its own window keyed by VFS path.
+// Saves are debounced PNG data-URL writes, flushed on close and pagehide
+// so the latest pixels survive a crash/reload.
 
 import { importCss } from '../../css-import.js';
 const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
-import { showWindowGroup, hideWindowGroup, closeWindow, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
+import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
 import { on as busOn } from '../../bus.js';
 import { activateWindow } from '../../windows.js';
 import { isTextInput } from '../../keyboard.js';
-import { mountApp } from '../../app-mount.js';
+import { mountWindow, getAllInstanceWindows } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
-import { read as vfsRead, write as vfsWrite, isWritablePath } from '../../vfs/index.js';
+import { makeShareInfo } from '../../collab/share-dialogs.js';
+import { buildJoinUrl } from '../../collab/invite.js';
+import { markDocumentEdited } from '../../document-window.js';
+import { followById } from '../../follow-by-id.js';
+import {
+  stat as vfsStat,
+  mkdir as vfsMkdir,
+  readById,
+  writeById,
+  write as vfsWrite,
+  isWritablePath,
+} from '../../vfs/index.js';
 import {
   stampLine, strokeRect, strokeEllipse,
   floodFill as floodFillCtx, pickColorAt as pickColorAtCtx,
-} from './drawing.js';
+} from '../../pixel-draw.js';
 import { buildPalette } from './palette.js';
 import { newStrokeId } from './strokes.js';
 
-// Sharing module is lazy — the network stack stays offline until the
-// user actually clicks Share. Cached after the first import.
-let _share = null;
-async function shareModule() {
-  if (!_share) _share = await import('./share.js');
-  return _share;
-}
-
-const DEFAULT_PATH = '/Home/Documents/Paintings/Scratch';
 const SAVE_DEBOUNCE_MS = 600;
 const UNDO_LIMIT = 24;
 
-// Map<path, entry>. mountPromise resolves to the entry itself once the
-// window is built — handles the race where two near-simultaneous
-// show(path) calls land before the first one finishes mounting.
-const paintWindows = new Map();
-
-// Only the scratch image counts for the dock/menu toggle. File-specific
-// windows opened via Filer are independent.
-export function isVisible() {
-  const entry = paintWindows.get(DEFAULT_PATH);
-  return !!(entry && entry.win && !entry.win.classList.contains('minimized') && !entry.win.dataset.closed);
-}
-
-export async function show(path) {
-  const target = path || DEFAULT_PATH;
-  const entry = await ensurePaintWindow(target);
-  showWindowGroup(entry.win);
-}
-
-export function hide() {
-  const entry = paintWindows.get(DEFAULT_PATH);
-  if (entry && entry.win) {
-    flushSave(entry);
-    hideWindowGroup(entry.win);
+// mkdir each segment of the parent chain so a lazy-created file can
+// land in a nested folder that doesn't exist yet. Idempotent.
+async function ensureParentFolders(path) {
+  const parts = path.split('/').slice(1, -1);
+  let cur = '';
+  for (const seg of parts) {
+    cur += '/' + seg;
+    if (cur === '/Home') continue;
+    try { await vfsMkdir(cur); }
+    catch (err) {
+      if (err?.code !== 'EEXIST' && err?.code !== 'EISDIR') throw err;
+    }
   }
 }
 
-// File-opener entry point. Called by file-opener.js when an `image` type
-// (or a file with creator='paint') is double-clicked.
-export function openFile(entry) {
-  if (entry?.path) show(entry.path);
-}
+export function create() {
+  const paintDocumentCfg = {
+    type: 'image',
+    appLabel: 'Paint',
+    fileIcon: 'px-image',
+    folderIcon: 'px-paint-brush',
+    draftBody: { type: 'image', creator: 'paint', body: '' },
+    open: (p) => show(p),
+    extraMenuItems: (win) => [
+      { type: 'separator' },
+      {
+        label: win._instance?.share ? 'Stop Sharing' : 'Share…',
+        action: () => onShareClick(win._instance),
+      },
+    ],
+  };
 
-async function ensurePaintWindow(path) {
-  const existing = paintWindows.get(path);
-  if (existing) return existing.mountPromise;
-  const entry = newEntry(path);
-  entry.mountPromise = buildPaintWindow(entry).then(() => entry);
-  paintWindows.set(path, entry);
-  return entry.mountPromise;
+  // Sharing module is lazy — the network stack stays offline until the
+  // user actually clicks Share. Cached after the first import within
+  // this instance's lifetime.
+  let _share = null;
+  async function shareModule() {
+    if (!_share) _share = await import('./share.js');
+    return _share;
+  }
+
+  // Host flow: mint an invite link and show the dialog.
+  async function onShareClick(entry) {
+    if (!entry) return;
+    if (entry.share) { const mod = await shareModule(); await mod.stopSharing(entry); return; }
+    const link = await beginSharingHost(entry, shareModule);
+    if (link) {
+      entry.shareInfo = makeShareInfo({ app: 'paint', role: 'host', link, parentWin: entry.win, onStop: () => entry.shareMod?.stopSharing(entry) });
+      entry.shareInfo.open();
+    }
+  }
+
+  // Peer flow: join an existing board in a fresh transient window so the
+  // user’s own files are never touched (mirrors Text’s peer windows). The
+  // window is shown immediately; its in-window chrome (share-status chip +
+  // read-only canvas) narrates connecting / connected / disconnected, so
+  // there's no separate connecting dialog. `descriptor` is
+  // { roomId, secret, hostPubkey }.
+  async function mountPeerWindow(descriptor) {
+    const win = await mountWindow({
+      app: 'paint',
+      title: 'paint-peer:' + (descriptor.hostPubkey?.slice(0, 8) || 'session'),
+      label: 'Connecting…',
+      minimized: true,
+      minWidth: 360,
+      minHeight: 260,
+      width: 580,
+      height: 440,
+      body: () => loadTemplate('js/apps/paint/template.html', 'tpl-paint'),
+      setup: (mountedWin) => {
+        const entry = newEntry(null);
+        entry.win = mountedWin;
+        entry.isPeer = true;
+        entry.readOnly = true; // view-only until a host is present
+        mountedWin._instance = entry;
+        entry.shareInfo = makeShareInfo({
+          app: 'paint', role: 'peer', parentWin: entry.win,
+          link: buildJoinUrl({ scheme: 'paint', secret: descriptor.secret, hostPubkey: descriptor.hostPubkey }),
+          onStop: () => entry.shareMod?.stopSharing(entry),
+        });
+        entry.ready = wirePaintWindow(entry)
+          .then(() => beginSharingPeer(entry, descriptor, shareModule))
+          .catch((e) => console.error('[paint] peer join failed:', e));
+      },
+    });
+    // Show right away — the connecting state lives in the window chrome.
+    showWindowGroup(win);
+  }
+
+  async function openUrl(url) {
+    if (!(url instanceof URL)) return;
+    const { parseJoinParams, roomIdForSecret } = await import('../../collab/invite.js');
+    const params = parseJoinParams(url);
+    if (!params) return;
+    const roomId = await roomIdForSecret(params.secret);
+    await mountPeerWindow({ roomId, secret: params.secret, hostPubkey: params.hostPubkey });
+  }
+
+  function livePaints() { return getAllInstanceWindows('paint'); }
+  function isWinVisible(win) {
+    return !win.classList.contains('minimized') && !win.dataset.closed;
+  }
+
+  function isVisible() { return livePaints().some(isWinVisible); }
+
+  let beforeCloseUnsub = null;
+  const onPageHide = () => {
+    for (const win of livePaints()) flushSave(win._instance);
+  };
+
+  function bindLifecycleListeners() {
+    if (beforeCloseUnsub) return;
+    beforeCloseUnsub = busOn(TOPIC_BEFORE_CLOSE, (win) => {
+      const entry = win._instance;
+      if (!entry || win.getAttribute('app') !== 'paint') return;
+      if (entry.share && entry.shareMod) entry.shareMod.stopSharing(entry);
+      flushSave(entry);
+      entry.unfollow?.();
+      if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
+    });
+    window.addEventListener('pagehide', onPageHide);
+  }
+
+  async function show(path) {
+    bindLifecycleListeners();
+    let target = path;
+    if (!target) {
+      const { restoreDrafts, createDraft } = await import('../../document-window.js');
+      if (getAllInstanceWindows('paint').length === 0) {
+        const opened = await restoreDrafts(paintDocumentCfg);
+        if (opened > 0) return;
+      }
+      target = await createDraft(paintDocumentCfg);
+    }
+    let entryStat = await vfsStat(target).catch(() => null);
+    if (!entryStat) {
+      if (!isWritablePath(target)) {
+        console.warn('[paint] cannot open missing read-only file:', target);
+        return;
+      }
+      await ensureParentFolders(target).catch(() => null);
+      const created = await vfsWrite(target, { type: 'image', creator: 'paint', body: '' });
+      entryStat = created;
+    }
+    const id = entryStat.id;
+    const win = await mountWindow({
+      app: 'paint',
+      instanceKey: id,
+      title: 'paint:' + id,
+      label: pathLabel(entryStat.path),
+      document: paintDocumentCfg,
+      minimized: true,
+      minWidth: 360,
+      minHeight: 260,
+      width: 580,
+      height: 440,
+      body: () => loadTemplate('js/apps/paint/template.html', 'tpl-paint'),
+      setup: (mountedWin) => {
+        const entry = newEntry(entryStat.path);
+        entry.win = mountedWin;
+        entry.id = id;
+        mountedWin._instance = entry;
+        entry.ready = wirePaintWindow(entry);
+      },
+    });
+    await win._instance.ready;
+    showWindowGroup(win);
+  }
+
+  function hide() {
+    for (const win of livePaints()) {
+      if (isWinVisible(win)) {
+        flushSave(win._instance);
+        hideWindowGroup(win);
+      }
+    }
+  }
+
+  // File-opener entry point. Called by file-opener.js when an `image` type
+  // (or a file with creator='paint') is double-clicked.
+  function openFile(entry) {
+    if (entry?.path) show(entry.path);
+  }
+
+  function onQuit() {
+    for (const win of livePaints()) {
+      const entry = win._instance;
+      if (!entry) continue;
+      if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
+      if (entry.share && entry.shareMod) { try { entry.shareMod.stopSharing(entry); } catch {} }
+    }
+    try { beforeCloseUnsub?.(); } catch {}
+    beforeCloseUnsub = null;
+    window.removeEventListener('pagehide', onPageHide);
+  }
+
+  return { show, hide, isVisible, openFile, openUrl, onQuit };
 }
 
 function newEntry(path) {
@@ -111,6 +270,14 @@ function newEntry(path) {
     saveTimer: null,
     // Set by share.js when this entry is the active shared canvas.
     share: null,
+    // Holds the lazily-loaded share module while sharing is active so
+    // module-level drawing helpers (broadcastDraft, clearAll, etc.) can
+    // call it without a module-global reference.
+    shareMod: null,
+    // Transient peer windows (joined someone else's board) have no file
+    // and go read-only whenever the host isn't present.
+    isPeer: false,
+    readOnly: false,
   };
 }
 
@@ -119,23 +286,19 @@ function pathLabel(path) {
   return base.replace(/\.[^.]+$/, '') || 'Paint';
 }
 
-// ── Window build ─────────────────────────────────────────────────────
-async function buildPaintWindow(entry) {
-  entry.win = await mountApp({
-    app: 'paint',
-    title: entry.path,
-    label: pathLabel(entry.path).toUpperCase(),
-    minimized: true,
-    noResize: true,
-    body: () => loadTemplate('js/apps/paint/template.html', 'tpl-paint'),
-  });
-
+// ── Window wiring ─────────────────────────────────────────────────────
+// Called from show()'s setup: callback after mountWindow has already
+// stamped the cb-window body. Sharing is triggered from the document-
+// window menu (paintDocumentCfg.extraMenuItems), not from here.
+async function wirePaintWindow(entry) {
   const win = entry.win;
   entry.base       = win.querySelector('.paint-canvas');
   entry.baseCtx    = entry.base.getContext('2d');
   entry.preview    = win.querySelector('.paint-preview');
   entry.previewCtx = entry.preview.getContext('2d');
   entry.cursors    = win.querySelector('.paint-cursors');
+  entry.shareStatus = win.querySelector('cb-share-status');
+  entry.shareStatus?.addEventListener('click', () => entry.shareInfo?.toggle());
   entry.baseCtx.imageSmoothingEnabled = false;
   entry.previewCtx.imageSmoothingEnabled = false;
 
@@ -145,7 +308,8 @@ async function buildPaintWindow(entry) {
   entry.baseCtx.fillStyle = entry.bg;
   entry.baseCtx.fillRect(0, 0, entry.base.width, entry.base.height);
 
-  await loadInto(entry);
+  // Peer windows have no backing file — sync brings down the board.
+  if (!entry.isPeer) await loadInto(entry);
 
   // Tool palette
   win.querySelector('.paint-tools').addEventListener('click', (e) => {
@@ -190,26 +354,44 @@ async function buildPaintWindow(entry) {
   entry.base.addEventListener('pointercancel', (e) => onPointerUp(entry, e));
   entry.base.addEventListener('contextmenu', (e) => e.preventDefault());
 
-  // Share button — wired to the dialog/start/stop flow in ./share.js.
-  // The button toggles label between "Share…" and "Leave" based on the
-  // entry's current sharing state; the actual networking is lazy-loaded
-  // only on first click so Paint stays offline by default.
-  win.querySelector('.paint-share').addEventListener('click', () => {
-    activateWindow(win);
-    onShareClick(entry);
-  });
+  wireResizeHandles(entry);
+  wireHandleProximity(entry);
+  positionHandles(entry);
 
   win.setKeyHandler((e) => onKey(entry, e));
   setTool(entry, 'pencil');
   setSize(entry, 1);
   setStatus(entry, toolLabel(entry));
+
+  // Follow rename/move from any source (menu, Filer, peer sync) so the
+  // visible label and the path we save to both stay in sync. onGone
+  // closes the now-orphaned window. Peer windows have no file to follow.
+  if (!entry.isPeer) {
+    entry.unfollow = followById(entry.id, /** @type {any} */ ({
+      onPath: (newPath) => {
+        entry.path = newPath;
+        updateTitle(entry);
+      },
+      onGone: () => {
+        entry.unfollow?.();
+        hideWindowGroup(entry.win);
+      },
+    }));
+  }
+}
+
+function updateTitle(entry) {
+  const label = pathLabel(entry.path);
+  entry.win.setAttribute('label', label);
+  const titleEl = entry.win.querySelector('.cb-title-label');
+  if (titleEl?.firstChild) titleEl.firstChild.nodeValue = label;
 }
 
 // ── Persistence ──────────────────────────────────────────────────────
 async function loadInto(entry) {
   let body = '';
   try {
-    const rec = await vfsRead(entry.path);
+    const rec = await readById(entry.id);
     body = rec.body || '';
   } catch (e) {
     body = '';
@@ -238,10 +420,11 @@ async function loadInto(entry) {
   });
 }
 
-// Set the base + preview canvases to the given pixel dimensions and
-// stretch the wrap to match, so CSS display size and canvas intrinsic
-// size stay 1:1 (the offsetX/offsetY mapping depends on it). Clears the
-// undo stack — the prior snapshots are stale at the new size.
+// Set the base + preview canvases to the given pixel dimensions. The wrap
+// stays at its grid-cell size — when the cell is smaller than the canvas
+// the wrap's overflow:auto scrolls; when larger, empty paper shows around
+// the canvas. Clears the undo stack — the prior snapshots are stale at
+// the new size.
 function resizeCanvas(entry, w, h) {
   if (entry.base.width !== w)  entry.base.width  = w;
   if (entry.base.height !== h) entry.base.height = h;
@@ -249,12 +432,144 @@ function resizeCanvas(entry, w, h) {
   if (entry.preview.height !== h) entry.preview.height = h;
   entry.baseCtx.imageSmoothingEnabled = false;
   entry.previewCtx.imageSmoothingEnabled = false;
-  const wrap = entry.win?.querySelector('.paint-canvas-wrap');
-  if (wrap) {
-    wrap.style.width  = w + 'px';
-    wrap.style.height = h + 'px';
-  }
   entry.undo.length = 0;
+  positionHandles(entry);
+}
+
+// Resize the canvas while preserving existing pixels — new area is
+// painted with the current background color (MS Paint convention), and
+// pixels beyond the new dims are cropped. Pushes an undo snapshot first
+// so the user can revert.
+function preserveResize(entry, w, h) {
+  if (entry.readOnly) return;
+  pushUndo(entry);
+  // Stash the existing pixels at their current dims; setting canvas.width
+  // clears the bitmap, so we have to capture first and re-stamp after.
+  const oldW = entry.base.width;
+  const oldH = entry.base.height;
+  const stash = entry.baseCtx.getImageData(0, 0, oldW, oldH);
+  resizeCanvas(entry, w, h);
+  // Paint the whole new surface with bg first so any newly-revealed
+  // area (when growing) isn't transparent.
+  entry.baseCtx.fillStyle = entry.bg;
+  entry.baseCtx.fillRect(0, 0, w, h);
+  entry.baseCtx.putImageData(stash, 0, 0);
+  scheduleSave(entry);
+}
+
+// Inset constant — matches the canvas's CSS top:1px / left:1px so the
+// handles and outline preview align with the actual canvas edges.
+const CANVAS_INSET = 1;
+const HANDLE_HALF  = 4;  // half of handle box (7px + 1px border) ~ 4
+
+function positionHandles(entry) {
+  if (!entry.win) return;
+  const w = entry.base.width;
+  const h = entry.base.height;
+  const handles = entry.win.querySelectorAll('.paint-handle');
+  for (const handle of handles) {
+    const edge = handle.dataset.edge;
+    if (edge === 'right') {
+      handle.style.left = (CANVAS_INSET + w - HANDLE_HALF) + 'px';
+      handle.style.top  = (CANVAS_INSET + Math.round(h / 2) - HANDLE_HALF) + 'px';
+    } else if (edge === 'bottom') {
+      handle.style.left = (CANVAS_INSET + Math.round(w / 2) - HANDLE_HALF) + 'px';
+      handle.style.top  = (CANVAS_INSET + h - HANDLE_HALF) + 'px';
+    } else if (edge === 'corner') {
+      handle.style.left = (CANVAS_INSET + w - HANDLE_HALF) + 'px';
+      handle.style.top  = (CANVAS_INSET + h - HANDLE_HALF) + 'px';
+    }
+  }
+}
+
+function showResizeOutline(entry, w, h) {
+  const o = entry.win?.querySelector('.paint-resize-outline');
+  if (!o) return;
+  o.hidden = false;
+  o.style.width  = w + 'px';
+  o.style.height = h + 'px';
+}
+function hideResizeOutline(entry) {
+  const o = entry.win?.querySelector('.paint-resize-outline');
+  if (o) o.hidden = true;
+}
+
+const MIN_CANVAS_DIM = 8;
+const MAX_CANVAS_DIM = 4000;
+function clampDim(v) {
+  return Math.max(MIN_CANVAS_DIM, Math.min(MAX_CANVAS_DIM, Math.round(v)));
+}
+
+// Show handles only when the pointer comes within HANDLE_NEAR_PX of one
+// of them. Without this they'd appear whenever the user hovers anywhere
+// inside the canvas wrap — distracting while drawing in open paper away
+// from the edges.
+const HANDLE_NEAR_PX = 28;
+function wireHandleProximity(entry) {
+  const wrap = entry.win.querySelector('.paint-canvas-wrap');
+  if (!wrap) return;
+  const handles = [...entry.win.querySelectorAll('.paint-handle')];
+  const update = (cx, cy) => {
+    for (const h of handles) {
+      const r = h.getBoundingClientRect();
+      const hx = r.left + r.width / 2;
+      const hy = r.top + r.height / 2;
+      const dx = cx - hx;
+      const dy = cy - hy;
+      h.classList.toggle('is-near', (dx * dx + dy * dy) < HANDLE_NEAR_PX * HANDLE_NEAR_PX);
+    }
+  };
+  wrap.addEventListener('pointermove', (e) => {
+    if (wrap.classList.contains('is-resizing')) return;
+    update(e.clientX, e.clientY);
+  });
+  wrap.addEventListener('pointerleave', () => {
+    if (wrap.classList.contains('is-resizing')) return;
+    for (const h of handles) h.classList.remove('is-near');
+  });
+}
+
+function wireResizeHandles(entry) {
+  for (const handle of entry.win.querySelectorAll('.paint-handle')) {
+    const edge = handle.dataset.edge;
+    handle.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      activateWindow(entry.win);
+      handle.setPointerCapture(e.pointerId);
+      const wrap = entry.win.querySelector('.paint-canvas-wrap');
+      wrap?.classList.add('is-resizing');
+      const startW = entry.base.width;
+      const startH = entry.base.height;
+      const startX = e.clientX;
+      const startY = e.clientY;
+      let newW = startW;
+      let newH = startH;
+      showResizeOutline(entry, newW, newH);
+
+      const onMove = (ev) => {
+        const dx = ev.clientX - startX;
+        const dy = ev.clientY - startY;
+        if (edge === 'right' || edge === 'corner')  newW = clampDim(startW + dx);
+        if (edge === 'bottom' || edge === 'corner') newH = clampDim(startH + dy);
+        showResizeOutline(entry, newW, newH);
+        setCoords(entry, newW, newH);
+      };
+      const onUp = (ev) => {
+        handle.removeEventListener('pointermove', onMove);
+        handle.removeEventListener('pointerup', onUp);
+        handle.removeEventListener('pointercancel', onUp);
+        handle.releasePointerCapture?.(ev.pointerId);
+        wrap?.classList.remove('is-resizing');
+        hideResizeOutline(entry);
+        if (newW !== startW || newH !== startH) {
+          preserveResize(entry, newW, newH);
+        }
+      };
+      handle.addEventListener('pointermove', onMove);
+      handle.addEventListener('pointerup', onUp);
+      handle.addEventListener('pointercancel', onUp);
+    });
+  }
 }
 
 function flushSave(entry) {
@@ -266,13 +581,14 @@ function flushSave(entry) {
   // they Leave the board.
   if (entry.share) return;
   const body = entry.base.toDataURL('image/png');
-  vfsWrite(entry.path, { type: 'image', creator: 'paint', body }).catch((err) => {
+  writeById(entry.id, { type: 'image', creator: 'paint', body }).catch((err) => {
     console.error('[paint] save failed:', err);
   });
 }
 
 function scheduleSave(entry) {
   if (entry.share) return;
+  markDocumentEdited(entry.win);
   if (entry.saveTimer) clearTimeout(entry.saveTimer);
   entry.saveTimer = setTimeout(() => flushSave(entry), SAVE_DEBOUNCE_MS);
 }
@@ -298,6 +614,10 @@ function setStatus(entry, text) {
   const s = entry.win?.querySelector('.paint-status');
   if (s) s.textContent = text;
 }
+function setCoords(entry, x, y) {
+  const c = entry.win?.querySelector('.paint-coords');
+  if (c) c.textContent = `${x}, ${y}`;
+}
 
 // ── Undo ─────────────────────────────────────────────────────────────
 function pushUndo(entry) {
@@ -309,6 +629,7 @@ function pushUndo(entry) {
   scheduleSave(entry);
 }
 function undo(entry) {
+  if (entry.readOnly) return;
   if (!entry.undo.length) return;
   const snap = entry.undo.pop();
   entry.baseCtx.putImageData(snap, 0, 0);
@@ -316,11 +637,12 @@ function undo(entry) {
   scheduleSave(entry);
 }
 function clearAll(entry) {
+  if (entry.readOnly) return;
   pushUndo(entry);
   entry.baseCtx.fillStyle = entry.bg;
   entry.baseCtx.fillRect(0, 0, entry.base.width, entry.base.height);
-  if (entry.share && _share) {
-    _share.broadcastStroke(entry, {
+  if (entry.share && entry.shareMod) {
+    entry.shareMod.broadcastStroke(entry, {
       strokeId: newStrokeId(), tool: 'clear', color: '#ffffff', size: 1,
     });
   }
@@ -342,6 +664,7 @@ function startDraft(entry, tool, color, size) {
 }
 
 function onPointerDown(entry, e) {
+  if (entry.readOnly) return; // peer with no host present — view only
   if (e.button !== 0 && e.button !== 2) return;
   entry.base.setPointerCapture(e.pointerId);
   entry.drawing = true;
@@ -400,11 +723,11 @@ function onPointerDown(entry, e) {
 
 function onPointerMove(entry, e) {
   const { x, y } = px(entry, e);
-  setStatus(entry, `${toolLabel(entry)} · ${x},${y}`);
+  setCoords(entry, x, y);
 
   // Throttled cursor pulse — always while sharing, even if we're not
   // mid-stroke, so peers can see us hovering.
-  if (entry.share && _share) _share.broadcastCursor(entry, x, y);
+  if (entry.share && entry.shareMod) entry.shareMod.broadcastCursor(entry, x, y);
 
   if (!entry.drawing) return;
 
@@ -453,8 +776,8 @@ function onPointerUp(entry, e) {
 }
 
 function broadcastDraft(entry, draft) {
-  if (!entry.share || !_share) return;
-  _share.broadcastStroke(entry, draft);
+  if (!entry.share || !entry.shareMod) return;
+  entry.shareMod.broadcastStroke(entry, draft);
 }
 
 // ── UI plumbing ──────────────────────────────────────────────────────
@@ -521,69 +844,22 @@ function onKey(entry, e) {
 }
 
 // ── Sharing ──────────────────────────────────────────────────────────
-// Default board name. Stored across opens of the same window so the
-// dialog repopulates with whatever you last typed.
-const DEFAULT_SHARE_SLUG = 'main';
-let lastShareSlug = DEFAULT_SHARE_SLUG;
+// The share dialogs + host/peer orchestration live in create()
+// (onShareClick / mountPeerWindow / openUrl). The helpers below do the
+// per-session canvas work and bridge y-session status updates to the
+// window chrome.
 
-async function onShareClick(entry) {
-  if (entry.share) {
-    const mod = await shareModule();
-    await mod.stopSharing(entry);
-    return;
-  }
-  openShareDialog(entry);
-}
-
-async function openShareDialog(entry) {
-  // Utility window — same chrome convention as buddies prefs and the
-  // properties panel: no minimize/maximize/task button so it acts like
-  // a modal helper, not a regular app window.
-  const dlg = await mountApp({
-    app: 'paint',
-    title: 'Share Canvas',
-    utility: true,
-    noMinimize: true,
-    noMaximize: true,
-    noTaskButton: true,
-    noResize: true,
-    minWidth: 280,
-    body: () => loadTemplate('js/apps/paint/template.html', 'tpl-paint-share'),
-  });
-  if (!dlg.style.width) dlg.style.width = '320px';
-
-  const input = dlg.querySelector('.paint-share-name');
-  input.value = lastShareSlug;
-  const close = () => closeWindow(dlg);
-
-  dlg.querySelector('.paint-share-cancel').addEventListener('click', close);
-  dlg.querySelector('.paint-share-go').addEventListener('click', async () => {
-    // Slug shape mirrors Whiteboard's old convention: lowercase, hyphen-
-    // separated, alphanumerics only — it goes straight into a Trystero
-    // room name so anything exotic could land us in an unintended room.
-    const v = input.value.trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
-    close();
-    if (!v) return;
-    lastShareSlug = v;
-    await beginSharing(entry, v);
-  });
-  dlg.setKeyHandler?.((e) => {
-    if (e.key === 'Enter')  { dlg.querySelector('.paint-share-go').click(); return true; }
-    if (e.key === 'Escape') { close(); return true; }
-    return false;
-  });
-  setTimeout(() => input.focus(), 50);
-}
-
-async function beginSharing(entry, slug) {
+// Shared canvas prep: resize to 800×500, white fill, clear preview,
+// force bg white, size the cursor overlay.
+function prepCanvas(entry) {
   // Flush any pending writes so the local file holds the pre-share
   // canvas — joining replaces the in-memory bitmap, but the file is
-  // still there to reopen after Leave.
+  // still there to reopen after Leave. (Peer windows have no file.)
   flushSave(entry);
 
   // Normalize to a known canvas size so peers paint at the same coords.
-  // The dimensions match the legacy Whiteboard board and keep a fresh
-  // surface for everyone — easier than negotiating dims at join time.
+  // Fresh white surface for everyone — easier than negotiating dims at
+  // join time.
   resizeCanvas(entry, 800, 500);
   entry.baseCtx.fillStyle = '#ffffff';
   entry.baseCtx.fillRect(0, 0, entry.base.width, entry.base.height);
@@ -598,65 +874,74 @@ async function beginSharing(entry, slug) {
   entry.cursors.style.width = entry.base.width + 'px';
   entry.cursors.style.height = entry.base.height + 'px';
   entry.cursors.hidden = false;
+}
 
-  const mod = await shareModule();
-  await mod.startSharing(entry, slug, {
-    onStart: (s) => {
-      setShareBtnState(entry, true);
-      setShareInfo(entry, s, 1);
-      mod.startCursorLoop(entry, entry.cursors);
-    },
-    onStop: () => {
-      setShareBtnState(entry, false);
-      setShareInfo(entry, null, 0);
-      mod.stopCursorLoop(entry, entry.cursors);
-      entry.cursors.hidden = true;
-      // Resume saves now that the canvas is local again.
-      scheduleSave(entry);
-    },
-    onMembersChange: (count) => setShareInfo(entry, slug, count),
-    onRemoteStroke: () => {
-      // Peer pixels landed — keep the undo stack stable (don't snapshot
-      // remote work) but make sure we don't immediately overwrite the
-      // local file with shared state. flushSave is already gated on
-      // entry.share so nothing to do here.
-    },
+function onStart(entry, mod) {
+  mod.startCursorLoop(entry, entry.cursors);
+}
+
+function onStop(entry, mod) {
+  mod.stopCursorLoop(entry, entry.cursors);
+  entry.shareMod = null;
+  entry.readOnly = false;
+  entry.cursors.hidden = true;
+  try { entry.shareInfo?.close(); } catch {}
+  entry.shareInfo = null;
+  entry.shareStatus?.clear();
+  if (entry.isPeer) {
+    // Transient peer window — leaving ends its life.
+    try { entry.win.dataset.closed = '1'; } catch {}
+    hideWindowGroup(entry.win);
+  } else {
+    // Resume saves now that the canvas is local again.
+    scheduleSave(entry);
+  }
+}
+
+// Host: mint invite URL, return it.
+async function beginSharingHost(entry, shareModuleFn) {
+  prepCanvas(entry);
+  const mod = await shareModuleFn();
+  entry.shareMod = mod;
+  const link = await mod.startHost(entry, {
+    onStart: () => onStart(entry, mod),
+    onStatus: (s) => onShareStatus(entry, s),
+    onStop: () => onStop(entry, mod),
+  });
+  return link;
+}
+
+// Peer: join via descriptor, gate chrome reveal on first status.
+async function beginSharingPeer(entry, descriptor, shareModuleFn) {
+  prepCanvas(entry);
+  const mod = await shareModuleFn();
+  entry.shareMod = mod;
+  await mod.startPeer(entry, descriptor, {
+    onStart: () => onStart(entry, mod),
+    onStatus: (s) => onShareStatus(entry, s),
+    onStop: () => onStop(entry, mod),
   });
 }
 
-function setShareBtnState(entry, on) {
-  const btn = entry.win?.querySelector('.paint-share');
-  if (!btn) return;
-  btn.classList.toggle('is-active', on);
-  btn.textContent = on ? 'Leave' : 'Share…';
-}
-
-function setShareInfo(entry, slug, count) {
-  const info = entry.win?.querySelector('.paint-share-info');
-  if (!info) return;
-  if (!slug) { info.hidden = true; return; }
-  info.hidden = false;
-  const boardEl = info.querySelector('.paint-share-board');
-  const memEl = info.querySelector('.paint-share-members');
-  if (boardEl) boardEl.textContent = '#' + slug;
-  if (memEl) memEl.textContent = `${count} here`;
-}
-
-// Flush pending writes when a Paint window closes (X button) so the
-// latest pixels survive. Closed windows stay in the DOM (data-closed=1)
-// — reopening the same path via show(path) restores it. Sharing entries
-// also leave their board so we don't keep firing strokes after close.
-busOn(TOPIC_BEFORE_CLOSE, (win) => {
-  for (const entry of paintWindows.values()) {
-    if (entry.win === win) {
-      if (entry.share && _share) _share.stopSharing(entry);
-      flushSave(entry);
-      return;
-    }
+// Bridge a y-session status update to the window chrome. Host stays
+// editable; a peer can draw only while a host is present, and the status
+// indicator narrates the connecting / connected / disconnected states.
+function onShareStatus(entry, s) {
+  const { role, state, memberCount, hostName, hostDocName } = s;
+  entry.shareStatus?.set({ role, state, memberCount, hostName });
+  entry.shareInfo?.update(s);
+  if (role !== 'peer') return;
+  entry.readOnly = state !== 'connected';
+  // Peer windows have no file — title them with the host's document name
+  // once it arrives. cb-window reads `label` at build time, so update the
+  // rendered title element directly too.
+  if (hostDocName && entry.win) {
+    entry.win.setAttribute('label', hostDocName);
+    const titleEl = entry.win.querySelector('.cb-title-label');
+    if (titleEl?.firstChild) titleEl.firstChild.nodeValue = hostDocName;
   }
-});
+}
 
-// Flush every open Paint on page hide.
-window.addEventListener('pagehide', () => {
-  for (const entry of paintWindows.values()) flushSave(entry);
-});
+// (Lifecycle listeners — TOPIC_BEFORE_CLOSE and pagehide — are registered
+// inside create()'s bindLifecycleListeners() so they're scoped to each
+// factory instance and torn down on quit().)

@@ -7,93 +7,97 @@
 // the wallpaper-mode game and vice versa (separate host + separate
 // createGame instance).
 
-import { mountApp } from '../../app-mount.js';
+import { mountWindow, getSingletonWindow } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
-import { buildToyShell, makeWindowedHost } from '../_toy-shell.js';
+import { buildToyShell, makeWindowedHost } from '../lib/toy-shell.js';
 import { createGame } from './game.js';
 
 const TITLE = 'Snake';
+const APP_ID = 'snake-app';
 
-let win = null;
-let host = null;
-let game = null;
-let scoreEl = null;
-let pauseBtn = null;
-let mountPromise = null;
+export function create() {
+  let win = null;
+  let host = null;
+  let game = null;
+  let scoreEl = null;
+  let pauseBtn = null;
+  let mountPromise = null;
 
-function findWin() { return document.querySelector(`cb-window[title="${TITLE}"]`); }
-
-export function isVisible() {
-  const w = findWin();
-  return !!(w && !w.classList.contains('minimized'));
-}
-
-export async function show() {
-  await ensureMounted();
-  showWindowGroup(win);
-  if (!game) startGame();
-}
-
-export function hide() {
-  if (win) hideWindowGroup(win);
-}
-
-export function quit() {
-  if (game) { game.destroy(); game = null; }
-  if (host) { host.teardown(); host = null; }
-  win = null;
-  scoreEl = null;
-  pauseBtn = null;
-  mountPromise = null;
-}
-
-function applyState(state) {
-  if (scoreEl) scoreEl.textContent = 'SCORE ' + state.score;
-  if (pauseBtn) {
-    pauseBtn.textContent = state.dead ? 'New Game' : state.paused ? 'Resume' : 'Pause';
+  function isVisible() {
+    const w = getSingletonWindow(APP_ID);
+    return !!(w && !w.classList.contains('minimized'));
   }
-}
 
-function startGame() {
-  game = createGame(host, { onState: applyState });
-  host.requestQuit = () => hide();
-}
+  async function show() {
+    await ensureMounted();
+    showWindowGroup(win);
+    if (!game) startGame();
+  }
 
-function ensureMounted() {
-  if (!mountPromise) mountPromise = mountWindow();
-  return mountPromise;
-}
+  function hide() {
+    if (win) hideWindowGroup(win);
+  }
 
-async function mountWindow() {
-  const { wrapper, toolbar, area, statusbar } = buildToyShell();
+  function onQuit() {
+    if (game) { game.destroy(); game = null; }
+    if (host) { host.teardown(); host = null; }
+    win = null;
+    scoreEl = null;
+    pauseBtn = null;
+    mountPromise = null;
+  }
 
-  const restartBtn = document.createElement('button');
-  restartBtn.className = 'cb-toolbar-btn';
-  restartBtn.textContent = 'New Game';
-  pauseBtn = document.createElement('button');
-  pauseBtn.className = 'cb-toolbar-btn';
-  pauseBtn.textContent = 'Pause';
-  toolbar.append(restartBtn, pauseBtn);
+  function applyState(state) {
+    if (scoreEl) scoreEl.textContent = 'SCORE ' + state.score;
+    if (pauseBtn) {
+      pauseBtn.textContent = state.dead ? 'New Game' : state.paused ? 'Resume' : 'Pause';
+    }
+  }
 
-  scoreEl = document.createElement('span');
-  scoreEl.textContent = 'SCORE 0';
-  statusbar.appendChild(scoreEl);
+  function startGame() {
+    game = createGame(host, { onState: applyState });
+    host.requestQuit = () => hide();
+  }
 
-  win = await mountApp({
-    app: 'snake-app',
-    title: TITLE,
-    minimized: true,
-    minWidth: 320,
-    minHeight: 280,
-    body: wrapper,
-  });
-  // Default size: roomy enough for a fun playfield without dominating
-  // the desktop. Eric's grid has 10px cells, so 640×480 = 64×48 cells.
-  if (!win.style.width)  win.style.width  = '640px';
-  if (!win.style.height) win.style.height = '480px';
+  function ensureMounted() {
+    if (!mountPromise) mountPromise = buildWindow();
+    return mountPromise;
+  }
 
-  restartBtn.addEventListener('click', () => game?.restart());
-  pauseBtn.addEventListener('click', () => game?.togglePause());
+  async function buildWindow() {
+    const { wrapper, toolbar, area, statusbar } = buildToyShell();
 
-  host = makeWindowedHost({ root: area, win, pointerEvents: 'none' });
+    const restartBtn = document.createElement('button');
+    restartBtn.className = 'cb-toolbar-btn';
+    restartBtn.textContent = 'New Game';
+    pauseBtn = document.createElement('button');
+    pauseBtn.className = 'cb-toolbar-btn';
+    pauseBtn.textContent = 'Pause';
+    toolbar.append(restartBtn, pauseBtn);
+
+    scoreEl = document.createElement('span');
+    scoreEl.textContent = 'SCORE 0';
+    statusbar.appendChild(scoreEl);
+
+    win = await mountWindow({
+      app: APP_ID,
+      title: TITLE,
+      singleton: true,
+      minimized: true,
+      minWidth: 320,
+      minHeight: 280,
+      width: 640,
+      height: 480,
+      body: wrapper,
+    });
+    // Default size: roomy enough for a fun playfield without dominating
+    // the desktop. Eric's grid has 10px cells, so 640×480 = 64×48 cells.
+
+    restartBtn.addEventListener('click', () => game?.restart());
+    pauseBtn.addEventListener('click', () => game?.togglePause());
+
+    host = makeWindowedHost({ root: area, win, pointerEvents: 'none' });
+  }
+
+  return { show, hide, isVisible, onQuit };
 }

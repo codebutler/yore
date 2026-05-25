@@ -8,6 +8,14 @@
   font-family: 'VT323', monospace;
   font-size: 14px;
   color: rgb(var(--c-fg) / 0.9);
+  /* Fill the body and scroll vertically. Without this the inner table
+     overflows the cb-body and gets clipped (the user can resize to see
+     the rest, but the default open should already be usable). */
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .cb-props-head {
@@ -17,16 +25,8 @@
   padding-bottom: 8px;
   border-bottom: 1px solid rgb(var(--c-accent) / 0.35);
 }
-.cb-props-icon {
-  width: 28px;
-  height: 28px;
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: rgb(var(--c-accent) / 0.9);
-}
-.cb-props-icon .px-icon { width: 24px; height: 24px; }
+/* Glyph defaults from .cb-glyph (28×28 outer, 24px icon) already match
+   Info — no var overrides needed. */
 .cb-props-title {
   font-size: 16px;
   font-weight: 500;
@@ -39,6 +39,14 @@
   grid-template-columns: max-content 1fr;
   column-gap: 12px;
   row-gap: 4px;
+}
+.cb-props-section {
+  color: rgb(var(--c-fg) / 0.55);
+  font-size: 12px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding-top: 4px;
+  border-top: 1px solid rgb(var(--c-accent) / 0.2);
 }
 .cb-props-row {
   display: contents;
@@ -63,7 +71,7 @@
   background: rgb(var(--c-accent) / 0.08);
   border: 1px solid rgb(var(--c-accent) / 0.35);
   padding: 4px 10px;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
 }
 .cb-props-button:hover {
   background: rgb(var(--c-accent) / 0.18);

@@ -14,15 +14,25 @@
   letter-spacing: 0.02em;
   padding: 6vh 8vw;
   overflow: auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
   outline: none;
-  cursor: text;
-  user-select: text;
+  cursor: var(--cursor-text);
   /* Disable any inherited text-shadow/scanline filters from base.css */
   text-shadow: none;
   -webkit-font-smoothing: none;
   font-smooth: never;
   /* Force LTR + standard rendering even if the host doc had filters */
   filter: none;
+}
+
+/* base.css applies `* { user-select: none }` to every descendant, which
+   beats a single-selector rule on #bsod. Force selection back on for the
+   whole subtree so users can copy the stack trace. */
+#bsod, #bsod * {
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 #bsod .bsod-inner {
@@ -65,6 +75,10 @@
 
 #bsod .bsod-prompt {
   margin-top: 1.6em;
+}
+
+#bsod .bsod-copy {
+  cursor: var(--cursor-pointer);
 }
 
 /* Blinking trailing cursor. The "_" inside .bsod-prompt is part of the

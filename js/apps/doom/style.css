@@ -112,7 +112,7 @@
   }
   .doom-modes-matches li {
     padding: 4px 8px;
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
     text-align: left;
   }
   .doom-modes-matches li:hover:not(.doom-modes-empty) {
@@ -121,7 +121,7 @@
   .doom-modes-empty {
     opacity: 0.5;
     font-style: italic;
-    cursor: default !important;
+    cursor: var(--cursor-default) !important;
     text-align: center !important;
   }
 
@@ -133,12 +133,12 @@
     background: rgb(216 59 44 / 0.18);
     border: 1px solid rgb(216 59 44 / 0.55);
     color: #eee;
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
     letter-spacing: 0.05em;
     text-align: center;
   }
   .doom-btn:hover:not(:disabled) { background: rgb(216 59 44 / 0.32); }
-  .doom-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .doom-btn:disabled { opacity: 0.4; cursor: var(--cursor-not-allowed); }
   .doom-btn--primary { background: rgb(216 59 44 / 0.35); font-weight: 600; }
   .doom-btn--primary:hover:not(:disabled) { background: rgb(216 59 44 / 0.55); }
   .doom-btn--secondary {

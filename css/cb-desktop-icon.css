@@ -9,23 +9,22 @@ cb-desktop {
   /* Receive pointerdown so the rubber-band marquee can be scoped here
      rather than at the document level (where it would fight every other
      chrome surface). Windows / taskbar / menus stack above us via
-     z-index so they still get their own clicks. cursor: crosshair
-     keeps the canvas#grid look across the empty desktop area now that
-     cb-desktop covers (and so wins cursor for) the same pixels. */
+     z-index so they still get their own clicks. Cursor stays the
+     default arrow at rest — wireMarquee toggles body.cb-marquee-active
+     during a drag-select, which swaps the cursor to crosshair globally
+     (see css/cursors.css). */
   pointer-events: auto;
-  cursor: crosshair;
 }
 body.saver-active cb-desktop { display: none; }
 
 cb-desktop-icon {
   position: absolute;
-  width: 72px;
+  width: 88px;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 2px;
   padding: 4px;
-  cursor: pointer;
   pointer-events: auto;
   color: rgb(var(--c-fg) / 0.85);
   font-family: 'VT323', monospace;
@@ -45,43 +44,40 @@ cb-desktop-icon.drop-target {
   outline: 1px dashed rgb(var(--c-accent) / 0.8);
 }
 
-/* Drag-select marquee. position: fixed at viewport coords from
-   clientX/Y. pointer-events:none so it doesn't interfere with the
-   underlying pointermove flow. Shared by the desktop and any other
-   icon grid that wires wireMarquee(). Stacking is the caller's
-   problem — pick an appendTo whose stacking context confines the
-   marquee correctly (e.g. cb-desktop for the desktop, so the marquee
-   can't paint over windows inside the sibling #content layer). */
+/* Drag-select marquee. position: absolute relative to its appendTo
+   container — the painter (icon-tile.js) converts viewport clientX/Y
+   into container-local coords. pointer-events:none so it doesn't
+   interfere with the underlying pointermove flow. Shared by the
+   desktop and any other icon grid that wires wireMarquee(). Stacking
+   is the caller's problem — pick an appendTo whose stacking context
+   confines the marquee correctly (e.g. cb-desktop for the desktop, so
+   the marquee can't paint over windows inside the sibling #content
+   layer). The appendTo MUST be a positioning context (non-static
+   position) so the marquee uses it as offsetParent. */
 .cb-marquee {
-  position: fixed;
+  position: absolute;
   z-index: 1;
   pointer-events: none;
   border: 1px dashed rgb(var(--c-accent) / 0.7);
   background: rgb(var(--c-accent) / 0.12);
 }
-cb-desktop-icon.selected {
+cb-desktop-icon.is-selected {
   background: rgb(var(--c-accent) / 0.18);
   outline: 1px dashed rgb(var(--c-accent) / 0.55);
 }
 /* Unfocused: any window has focus → desktop is "not the active surface",
    so muted gray rather than the accent color. */
-body:has(cb-window.active) cb-desktop-icon.selected {
+body:has(cb-window.active) cb-desktop-icon.is-selected {
   background: rgb(var(--c-fg) / 0.08);
   outline-color: rgb(var(--c-fg) / 0.35);
 }
 
+/* Structural rules come from .cb-glyph in base.css — only the size
+   vars are tuned here. */
 .cb-desktop-glyph {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  color: rgb(var(--c-accent) / 0.85);
-}
-.cb-desktop-glyph .px-icon {
-  width: 28px;
-  height: 28px;
+  --cb-glyph-size: 32px;
+  --cb-glyph-icon: 28px;
+  --cb-glyph-overlay: 14px;
 }
 /* Inline rename input — replaces the name label in-place. The renamer
    copies the label's classes + measured width/height onto the input so
@@ -105,27 +101,9 @@ body:has(cb-window.active) cb-desktop-icon.selected {
   outline-color: rgb(var(--c-accent) / 1);
 }
 
-/* Composed glyph: small "creator" app-icon badge in the bottom-right
-   corner of the base file shape. The base px-icon fills the 28×28
-   wrap; the overlay is half that, anchored to the corner. Mask-based
-   icons can't paint a background, so we add a tiny drop-shadow ring
-   instead for legibility against the base. */
-.cb-desktop-glyph .cb-glyph-overlay.px-icon {
-  position: absolute;
-  right: -2px;
-  bottom: -2px;
-  width: 14px;
-  height: 14px;
-  color: rgb(var(--c-accent) / 1);
-  filter:
-    drop-shadow( 1px  0 0 var(--bg-window))
-    drop-shadow(-1px  0 0 var(--bg-window))
-    drop-shadow( 0  1px 0 var(--bg-window))
-    drop-shadow( 0 -1px 0 var(--bg-window));
-}
-
 /* Fallback glyph: tiny window shape (same vibe as the old dock-icon
-   mini-window). */
+   mini-window). Desktop-specific because the title-stripe gives it
+   more character than the bare .cb-glyph-fallback box. */
 .cb-desktop-mini-window {
   width: 26px;
   height: 20px;
@@ -147,7 +125,7 @@ body:has(cb-window.active) cb-desktop-icon.selected {
 }
 
 .cb-desktop-name {
-  max-width: 72px;
+  max-width: 88px;
   text-align: center;
   line-height: 1.1;
   word-break: break-word;

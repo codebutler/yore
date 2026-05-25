@@ -3,7 +3,7 @@
 // dropdown after already being away. Persists the latest away message
 // to prefs and sets status to away.
 
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { loadTemplate } from '../../template-loader.js';
 import { current as currentIdentity, setPref } from '../../identity.js';
@@ -14,7 +14,7 @@ let textarea = null;
 
 async function mount() {
   if (win) return win;
-  win = await mountApp({
+  win = await mountWindow({
     app: 'buddies',
     title: 'Edit Away Message',
     minimized: true,

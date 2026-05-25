@@ -4,11 +4,7 @@
      - #saver-backdrop fades to opaque (covers windows/dock underneath)
    The grid canvas continues painting (it just renders pure black + the
    active saver's layer; the saver-mode flag in canvas-grid.js handles
-   that side).
-
-   The unlock prompt (#saver-lock) is rendered above #grid; its visibility
-   is gated on a separate `.visible` class so the prompt can fade in/out
-   independently of the saver activation itself. */
+   that side). Any input dismisses the saver. */
 
 #saver-backdrop {
   position: fixed;
@@ -29,76 +25,8 @@ body.saver-active #grid {
   z-index: calc(var(--z-saver) + 1);
 }
 
-#saver-lock {
-  position: fixed;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  z-index: var(--z-lock);
-  font-family: "Share Tech Mono", "VT323", monospace;
-  font-size: 18px;
-  color: #4af;
-  text-shadow: 0 0 6px rgba(80, 160, 255, 0.55);
-  padding: 18px 22px;
-  border: 1px solid rgba(80, 160, 255, 0.35);
-  background: rgba(0, 12, 24, 0.85);
-  min-width: 360px;
-  opacity: 0;
-  transition: opacity 120ms ease;
-  pointer-events: none;
-}
-
-#saver-lock.visible {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-#saver-lock .saver-prompt {
-  margin-bottom: 8px;
-  white-space: pre-wrap;
-  opacity: 0.85;
-}
-
-#saver-lock .saver-line {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-#saver-lock .saver-line .saver-label {
-  opacity: 0.85;
-}
-
-#saver-lock input {
-  flex: 1;
-  background: transparent;
-  border: none;
-  outline: none;
-  color: inherit;
-  font-family: inherit;
-  font-size: inherit;
-  caret-color: #4af;
-  letter-spacing: 0.06em;
-  padding: 0;
-}
-
-#saver-lock .saver-reject {
-  margin-top: 10px;
-  min-height: 1.2em;
-  color: #f88;
-  text-shadow: 0 0 6px rgba(255, 130, 130, 0.5);
-}
-
-#saver-lock .saver-hint {
-  margin-top: 4px;
-  font-size: 12px;
-  opacity: 0.4;
-}
-
 /* Saver-config window controls. Uses theme tokens so the window reads
-   correctly in both light and dark modes — the lock prompt above keeps
-   its hard-coded CRT blue/red because it's intentionally a fake retro
-   terminal regardless of theme. */
+   correctly in both light and dark modes. */
 .settings-screensaver-body {
   display: flex;
   flex-direction: column;
@@ -121,7 +49,7 @@ body.saver-active #grid {
   display: flex;
   align-items: center;
   gap: 8px;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
 }
 
 .settings-screensaver-body .pool {
@@ -139,7 +67,7 @@ body.saver-active #grid {
   background: rgb(var(--c-accent) / 0.08);
   border: 1px solid rgb(var(--c-accent) / 0.35);
   padding: 4px 8px;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
 }
 
 .settings-screensaver-body button:hover,

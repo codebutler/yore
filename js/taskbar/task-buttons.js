@@ -40,9 +40,17 @@ const userOrder = [];
 const REORDER_MIME = 'application/x-cb-task-reorder';
 
 function isLead(win) {
-  // Tray-only windows (e.g. Egg) opt out of task buttons —
-  // they minimize/restore to/from their tray icon instead.
-  if (win.hasAttribute('no-task-button')) return false;
+  // Tray-only windows (e.g. Egg) opt out of task buttons on desktop —
+  // they minimize/restore to/from their tray icon instead. On mobile the
+  // switcher is the only path to bring a hidden window back, so include
+  // them anyway so utility dialogs and tray-backed apps stay reachable —
+  // but only while they're actually visible. Once a utility minimizes
+  // itself (e.g. Network's dial-up auto-hides after Connected), it's not
+  // something the user is meant to dig back up from the switcher.
+  if (win.hasAttribute('no-task-button')) {
+    if (!isMobile()) return false;
+    if (win.classList.contains('minimized')) return false;
+  }
   // Closed windows lose their task button entirely (re-launch via
   // Start / desktop creates a fresh button).
   if (win.dataset.closed) return false;
@@ -51,7 +59,13 @@ function isLead(win) {
 }
 
 function titleFor(win) {
-  return win.getAttribute('label') || win.getAttribute('title') || 'Window';
+  // `task-label` overrides just the taskbar button (and mobile switcher),
+  // leaving the titlebar text alone. Amp uses this to show the playing
+  // track in the taskbar while the titlebar stays "Amp".
+  return win.getAttribute('task-label')
+      || win.getAttribute('label')
+      || win.getAttribute('name')
+      || 'Window';
 }
 
 // Glyph for a task button. Precedence:
@@ -68,12 +82,13 @@ function glyphForWindow(win) {
 }
 
 function targetIdFor(win) {
-  // Stable id for the FLIP morph to point at later. Prefer the explicit
-  // dock id (set today by the old dock; will be removed in step 7) and
-  // fall back to a generated id stashed on the element.
-  if (win.dataset.dockId) return win.dataset.dockId;
+  // Stable, opaque id for the FLIP morph to point at later. Freshly
+  // minted UUID stashed on the element on first call; opaque on
+  // purpose — never derived from title / app id / any user-visible
+  // string, since multi-instance apps share titles and a collision
+  // would mean two windows share a single taskbar button.
   if (!win.dataset.taskId) {
-    win.dataset.taskId = 'task-' + (titleFor(win).toLowerCase().replace(/[^a-z0-9]+/g, '-'));
+    win.dataset.taskId = crypto.randomUUID();
   }
   return win.dataset.taskId;
 }
@@ -95,20 +110,38 @@ function rebuild() {
     have.set(btn.dataset.target, btn);
   }
   const want = new Set();
+  for (const win of wins) want.add(targetIdFor(win));
+  // Flag departures *before* the placement walk so the cursor below
+  // recognizes them as fixed slots — otherwise survivors get inserted
+  // before the soon-to-leave button and snap past it when its
+  // `.leaving` class finally lands.
+  for (const [id, btn] of have) {
+    if (want.has(id) || btn._leaving) continue;
+    btn._leaving = true;
+    btn.classList.add('leaving');
+    setTimeout(() => btn.remove(), 200);
+  }
+  // Cursor walks the strip so we can place each live button in the right
+  // spot without disturbing buttons that are currently animating out —
+  // those keep their slot so the leave animation reads as collapsing the
+  // gap, not as the survivors jumping past them.
+  let cursor = stripEl.firstChild;
   for (const win of wins) {
+    while (cursor && cursor._leaving) cursor = cursor.nextSibling;
     const id = targetIdFor(win);
-    want.add(id);
+    const label = titleFor(win);
     let btn = have.get(id);
     if (!btn) {
       btn = document.createElement('cb-task-button');
       btn.dataset.target = id;
-      btn.setAttribute('label', titleFor(win));
+      btn.setAttribute('label', label);
+      btn.setAttribute('data-tooltip', label);
       // Enter animation: starts at zero width, transitions to natural
       // width on the next frame. CSS owns the actual transition.
       btn.classList.add('entering');
-      stripEl.appendChild(btn);
+      stripEl.insertBefore(btn, cursor);
       // setIcon needs the inner glyph span — connectedCallback has run
-      // synchronously by this point because we appended above.
+      // synchronously by this point because we inserted above.
       btn.setIcon?.(glyphForWindow(win));
       requestAnimationFrame(() => btn.classList.remove('entering'));
       btn.addEventListener('click', () => clickButton(win));
@@ -119,13 +152,12 @@ function rebuild() {
       });
       wireDragReorder(btn);
     } else {
-      btn.setLabel?.(titleFor(win));
+      btn.setLabel?.(label);
+      btn.setAttribute('data-tooltip', label);
       btn.setIcon?.(glyphForWindow(win));
-      // Re-append so DOM order tracks userOrder. Leaving buttons (not in
-      // `wins`) drift to wherever the loop leaves them — they're fading
-      // out anyway.
-      stripEl.appendChild(btn);
+      if (cursor !== btn) stripEl.insertBefore(btn, cursor);
     }
+    cursor = btn.nextSibling;
     // State classes mirror window state so CSS can style:
     //   .pressed   → window is visible+active
     //   .min       → window is minimized
@@ -135,14 +167,6 @@ function rebuild() {
     btn.classList.toggle('pressed', !minimized && active);
     btn.classList.toggle('min', minimized);
     btn.classList.toggle('attention', win.hasAttribute('attention'));
-  }
-  for (const [id, btn] of have) {
-    if (want.has(id)) continue;
-    // Leave animation: shrink to zero width + fade. CSS owns the timing.
-    if (btn._leaving) continue;
-    btn._leaving = true;
-    btn.classList.add('leaving');
-    setTimeout(() => btn.remove(), 200);
   }
 }
 
@@ -255,6 +279,7 @@ async function openButtonContextMenu(x, y, win) {
   const pinTarget = appId ? appPath(appId) : null;
   const pinned    = pinTarget ? await isQlPinned(pinTarget) : false;
 
+  /** @type {Array<{ label?: string, action?: () => unknown, disabled?: boolean, separator?: boolean }>} */
   const items = [
     {
       label: 'Restore',
@@ -311,16 +336,22 @@ let drawerOpen = false;
 let drawerOutsideHandler = null;
 
 function activeWindow(wins) {
+  // Only return a window that's actually onscreen — when everything is
+  // minimized (e.g. just after Show Desktop), the switcher should fall to
+  // its empty state and hide, not paint the last visible window's label.
   return wins.find((w) => w.classList.contains('active') && !w.classList.contains('minimized'))
       || wins.find((w) => !w.classList.contains('minimized'))
-      || wins[0]
       || null;
 }
+
+// Track which window the inline X currently targets so its click handler
+// closes that specific lead even after a presence change.
+let switcherActiveWin = null;
 
 function rebuildMobile() {
   const wins = listWindows().filter(isLead);
   ensureSwitcherButton();
-  paintSwitcher(activeWindow(wins));
+  paintSwitcher(activeWindow(wins), wins.length);
   if (drawerOpen) renderDrawerRows(wins);
 }
 
@@ -331,14 +362,35 @@ function ensureSwitcherButton() {
   switcherBtn.classList.add('switcher');
   switcherBtn.addEventListener('click', toggleDrawer);
   stripEl.appendChild(switcherBtn);
+  // Inline close-X for the currently-shown lead window. Sits at the
+  // trailing edge of the switcher tab; tap closes that window without
+  // opening the drawer. Hidden via CSS when the switcher is .empty.
+  const close = document.createElement('button');
+  close.className = 'cb-switcher-close';
+  close.type = 'button';
+  close.setAttribute('aria-label', 'Close window');
+  close.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (switcherActiveWin) closeWindow(switcherActiveWin);
+  });
+  switcherBtn.appendChild(close);
 }
 
-function paintSwitcher(win) {
+function paintSwitcher(win, totalWins) {
   if (!switcherBtn) return;
+  switcherActiveWin = win || null;
+  switcherBtn.classList.remove('empty', 'all-min');
   if (win) {
     switcherBtn.setLabel?.(titleFor(win));
     switcherBtn.setIcon?.(glyphForWindow(win));
-    switcherBtn.classList.remove('empty');
+  } else if (totalWins > 0) {
+    // Windows are open but all minimized (typical after Show Desktop) —
+    // keep the switcher live so the user can pop the drawer and restore,
+    // but drop to a generic label so we don't lie about which window is
+    // active. Count surfaces how much state is hiding under the tap.
+    switcherBtn.setLabel?.(totalWins === 1 ? '1 window' : totalWins + ' windows');
+    switcherBtn.setIcon?.(null);
+    switcherBtn.classList.add('all-min');
   } else {
     switcherBtn.setLabel?.('—');
     switcherBtn.setIcon?.(null);
@@ -393,6 +445,26 @@ function renderDrawerRows(wins) {
     return;
   }
   drawerEl.replaceChildren();
+  // "Show desktop" action row — taskbar's button is hidden on mobile, so
+  // we surface its toggle here. Routes through the real cb-show-desktop
+  // element's click handler to reuse the snapshot/restore logic instead
+  // of duplicating it.
+  if (wins.length) {
+    const sd = document.createElement('div');
+    sd.className = 'cb-switcher-row cb-switcher-row-action';
+    const sdGlyph = document.createElement('span');
+    sdGlyph.className = 'cb-switcher-glyph px-icon px-grid-2x2';
+    const sdLabel = document.createElement('span');
+    sdLabel.className = 'cb-switcher-label';
+    sdLabel.textContent = 'Show desktop';
+    sd.appendChild(sdGlyph);
+    sd.appendChild(sdLabel);
+    sd.addEventListener('click', () => {
+      /** @type {HTMLElement|null} */ (document.querySelector('cb-show-desktop'))?.click();
+      closeDrawer();
+    });
+    drawerEl.appendChild(sd);
+  }
   if (!wins.length) {
     const empty = document.createElement('div');
     empty.className = 'cb-switcher-empty';
@@ -453,7 +525,7 @@ export function initTaskButtons() {
   obs.observe(document.body, {
     subtree: true,
     attributes: true,
-    attributeFilter: ['label', 'icon', 'data-icon-img', 'attention'],
+    attributeFilter: ['label', 'task-label', 'icon', 'data-icon-img', 'attention'],
   });
   rebuild();
 }

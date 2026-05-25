@@ -1,0 +1,15 @@
+{
+  "_comment": "Per-icon attribution for Noun Project assets (CC BY 3.0). Loaded by the Glyphs app to show credit in the statusbar when a tile is selected. Update here when adding/removing a noun-project SVG.",
+  "cat.svg":         { "name": "Cat",         "creator": "Lisa Krymova",  "url": "https://thenounproject.com/icon/cat-546160/" },
+  "cat-pixel.svg":   { "name": "Cat Pixel",   "creator": "Donchu",        "url": "https://thenounproject.com/icon/cat-pixel-7576148/" },
+  "nyan-cat.svg":    { "name": "Nyan Cat",    "creator": "Sem Schilder",  "url": "https://thenounproject.com/icon/nyan-cat-40726/" },
+  "spade.svg":       { "name": "Spade",       "creator": "Elizabeth",     "url": "https://thenounproject.com/icon/spade-158788/" },
+  "ghost.svg":       { "name": "Ghost",       "creator": "Elizabeth",     "url": "https://thenounproject.com/icon/ghost-154297/" },
+  "video.svg":       { "name": "Video",       "creator": "Ján Slobodník", "url": "https://thenounproject.com/icon/video-801801/" },
+  "pixel-pet.svg":   { "name": "Pixel Pet",   "creator": "Raúl Inc",      "url": "https://thenounproject.com/icon/pixel-pet-3907584/" },
+  "pencil.svg":      { "name": "Pencil",      "creator": "Lisa Krymova",  "url": "https://thenounproject.com/icon/pencil-645340/" },
+  "8-bit-bomb.svg":  { "name": "8 Bit Bomb",  "creator": "NHA",           "url": "https://thenounproject.com/icon/8-bit-bomb-7155385/" },
+  "volleyball.svg":  { "name": "Volleyball",  "creator": "BnB Studio",    "url": "https://thenounproject.com/icon/volleyball-7125481/" },
+  "spiral.svg":      { "name": "Spiral",      "creator": "Magicon",       "url": "https://thenounproject.com/icon/spiral-226219/" },
+  "gun.svg":         { "name": "Gun",         "creator": "Naz",           "url": "https://thenounproject.com/icon/gun-7637672/" }
+}

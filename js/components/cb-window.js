@@ -1,4 +1,14 @@
-// <cb-window title="…" label="…" min-id="…" minimized no-resize label-suffix="…">
+// <cb-window name="…" label="…" task-label="…" min-id="…" minimized no-resize label-suffix="…">
+//
+// `name` is the window's identity attribute — unique per app, used by
+// querySelector lookups across window-manager, taskbar, and apps.
+// Stored as `name` (not `title`) because HTML's title attribute renders
+// as a native browser tooltip on every descendant.
+//
+// `label` overrides the titlebar AND taskbar text (use it for per-instance
+// rename: Filer folders, Notes docs). `task-label` overrides ONLY the
+// taskbar button / mobile switcher — used when the titlebar should stay
+// stable (e.g. "Amp") while the taskbar shows live state (now-playing track).
 //
 // Stamps its own <cb-titlebar> (with <cb-close>, .cb-title text + optional
 // .cb-title-suffix, <cb-collapse>), wraps the author-supplied children in
@@ -14,6 +24,8 @@ import {
   bringToFront,
   clampToViewport,
   focusPrevious,
+  nextAlwaysOnTopZ,
+  nextStickyZ,
   nextWindowZ,
   notifyWindowDeactivated,
   registerReflowCluster,
@@ -31,6 +43,34 @@ import { storage } from '../app-state.js';
 import { isMobile } from '../mobile.js';
 
 const SETTLE_MS = 200;
+
+// Measure the smallest size the window can take without clipping its
+// content. Used by the resize handler when a window declares
+// min-width="content" or min-height="content" instead of a pixel value.
+// Briefly swaps the window + body to `width/height: min-content` so the
+// browser resolves the natural minimum, then restores. The measurement
+// is synchronous (no layout flush between read and restore) so it never
+// paints the intermediate state.
+function measureContentMin(win, body, titlebar) {
+  if (!body) return { w: 220, h: 60 };
+  const prev = {
+    bodyW: body.style.width,
+    bodyH: body.style.height,
+    winW:  win.style.width,
+    winH:  win.style.height,
+  };
+  body.style.width  = 'min-content';
+  body.style.height = 'min-content';
+  win.style.width   = 'min-content';
+  win.style.height  = 'min-content';
+  const w = win.offsetWidth;
+  const h = win.offsetHeight;
+  body.style.width  = prev.bodyW;
+  body.style.height = prev.bodyH;
+  win.style.width   = prev.winW;
+  win.style.height  = prev.winH;
+  return { w, h };
+}
 
 // Public re-exports kept for back-compat with current import sites
 // (dock.js, windows.js, etc.). New code should import from window-manager
@@ -57,13 +97,14 @@ function saveClusterDocks(groupName) {
   const members = /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll(`cb-window[group="${groupName}"]`));
   const snapshot = {};
   for (const m of members) {
-    const title = m.getAttribute('title');
+    const title = m.getAttribute('name');
     if (!title) continue;
     if (m.hasAttribute('group-lead')) continue;
     if (!m.dataset.dockTo) continue;
     snapshot[title] = {
       dockTo: m.dataset.dockTo,
       dockSide: m.dataset.dockSide || 'bottom',
+      dockAlign: m.dataset.dockAlign || 'start',
     };
   }
   storage.setJson(DOCKS_KEY(groupName), snapshot);
@@ -73,13 +114,14 @@ function restoreClusterDocks(groupName) {
   const snapshot = storage.getJson(DOCKS_KEY(groupName), null);
   if (!snapshot) return;
   const members = /** @type {HTMLElement[]} */ ([...document.querySelectorAll(`cb-window[group="${groupName}"]`)]);
-  const byTitle = new Map(members.map((m) => [m.getAttribute('title'), m]));
+  const byTitle = new Map(members.map((m) => [m.getAttribute('name'), m]));
   for (const [title, entry] of Object.entries(snapshot)) {
     const el = byTitle.get(title);
     if (!el || el.hasAttribute('group-lead')) continue;
     if (!byTitle.has(entry.dockTo)) continue;
     el.dataset.dockTo = entry.dockTo;
     el.dataset.dockSide = entry.dockSide;
+    if (entry.dockAlign) el.dataset.dockAlign = entry.dockAlign;
   }
 }
 
@@ -94,7 +136,7 @@ function saveClusterOpenState(groupName) {
   const members = /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll(`cb-window[group="${groupName}"]`));
   const snapshot = {};
   for (const m of members) {
-    const title = m.getAttribute('title');
+    const title = m.getAttribute('name');
     if (!title || m.hasAttribute('group-lead')) continue;
     snapshot[title] = m.dataset.userClosed ? 1 : 0;
   }
@@ -105,7 +147,7 @@ function restoreClusterOpenState(groupName) {
   const snapshot = storage.getJson(OPEN_KEY(groupName), null);
   if (!snapshot) return;
   const members = /** @type {HTMLElement[]} */ ([...document.querySelectorAll(`cb-window[group="${groupName}"]`)]);
-  const byTitle = new Map(members.map((m) => [m.getAttribute('title'), m]));
+  const byTitle = new Map(members.map((m) => [m.getAttribute('name'), m]));
   for (const [title, closed] of Object.entries(snapshot)) {
     const el = byTitle.get(title);
     if (!el || el.hasAttribute('group-lead')) continue;
@@ -131,15 +173,20 @@ registerReflowCluster(reflowCluster);
 // Legacy clusters that mount without dock-to/dock-side keep working —
 // ensureDefaultDocks fills them in as a bottom-chain (lead → next-by-y
 // → next-by-y → …), matching the old reflowAttached behavior. New code
-// (e.g. Player's Playlist dropped to the right of the main window) sets
+// (e.g. Amp's Playlist dropped to the right of the main window) sets
 // dock-side explicitly via the drag re-attach detector.
 //
-// Width/height inheritance: vertical docks (top/bottom) inherit the
-// parent's width so the subtree reads as a single column; horizontal
-// docks (left/right) keep their own width and don't inherit height
-// either — the docked panel just snaps its top edge to the parent.
+// Cross-axis alignment is controlled by data-dock-align
+// (start | center | end), defaulting to 'start' for backward compat.
+// With 'start', vertical docks (top/bottom) inherit the parent's
+// width so the subtree reads as a single column; horizontal docks
+// (left/right) keep their own width and don't inherit height — the
+// docked panel just snaps its top edge to the parent. 'center' / 'end'
+// keep the docked window's own size and place it along the parent's
+// edge; use these when the child is intentionally a different size
+// from the parent (e.g. a wide speech bubble above a narrow avatar).
 
-function dockTitle(m) { return m.getAttribute('title'); }
+function dockTitle(m) { return m.getAttribute('name'); }
 
 // Cycle guard for re-attach: a window can't re-dock onto one of its own
 // descendants without creating an infinite layout loop.
@@ -152,7 +199,7 @@ function isDescendantOf(candidate, ancestor) {
   while (cur && cur.dataset.dockTo && !seen.has(cur)) {
     if (cur.dataset.dockTo === ancestorTitle) return true;
     seen.add(cur);
-    cur = /** @type {HTMLElement | null} */ (document.querySelector(`cb-window[group="${group}"][title="${cur.dataset.dockTo}"]`));
+    cur = /** @type {HTMLElement | null} */ (document.querySelector(`cb-window[group="${group}"][name="${cur.dataset.dockTo}"]`));
   }
   return false;
 }
@@ -210,26 +257,47 @@ function dockSize(el) {
   };
 }
 
+// data-dock-align controls cross-axis placement against the parent edge.
+// For top/bottom docking, cross-axis is X; for left/right, it's Y.
+//
+//   'start'  (default) — align the leading edges (left for top/bottom,
+//                        top for left/right) AND, for top/bottom docks,
+//                        inherit the parent's width so a column-stack
+//                        reads as one continuous strip. This preserves
+//                        the legacy behavior every existing cluster
+//                        (Amp's Viz-below-Amp, etc.) was built on.
+//   'center' — center the child along the parent's cross-axis edge.
+//              Child keeps its own size; no inheritance. Used when the
+//              child is intentionally narrower or wider than the parent
+//              (e.g. Butler's speech bubble above its character sprite).
+//   'end'    — align trailing edges (right for top/bottom, bottom for
+//              left/right). Child keeps its own size.
 function placeDocked(child, parent) {
   const pL = parseFloat(parent.style.left) || 0;
   const pT = parseFloat(parent.style.top) || 0;
   const p = dockSize(parent);
   const c = dockSize(child);
-  const side = child.dataset.dockSide || 'bottom';
-  if (side === 'bottom') {
-    child.style.left = pL + 'px';
-    child.style.top = (pT + p.h) + 'px';
-    child.style.width = p.w + 'px';
-  } else if (side === 'top') {
-    child.style.left = pL + 'px';
-    child.style.top = (pT - c.h) + 'px';
-    child.style.width = p.w + 'px';
-  } else if (side === 'right') {
-    child.style.left = (pL + p.w) + 'px';
-    child.style.top = pT + 'px';
-  } else if (side === 'left') {
-    child.style.left = (pL - c.w) + 'px';
-    child.style.top = pT + 'px';
+  const side  = child.dataset.dockSide  || 'bottom';
+  const align = child.dataset.dockAlign || 'start';
+  if (side === 'top' || side === 'bottom') {
+    if (align === 'start') {
+      child.style.left = pL + 'px';
+      child.style.width = p.w + 'px';
+    } else if (align === 'center') {
+      child.style.left = (pL + (p.w - c.w) / 2) + 'px';
+    } else {
+      child.style.left = (pL + p.w - c.w) + 'px';
+    }
+    child.style.top = (side === 'top' ? pT - c.h : pT + p.h) + 'px';
+  } else {
+    if (align === 'start') {
+      child.style.top = pT + 'px';
+    } else if (align === 'center') {
+      child.style.top = (pT + (p.h - c.h) / 2) + 'px';
+    } else {
+      child.style.top = (pT + p.h - c.h) + 'px';
+    }
+    child.style.left = (side === 'left' ? pL - c.w : pL + p.w) + 'px';
   }
 }
 
@@ -315,16 +383,28 @@ class CbWindow extends HTMLElement {
     }
     this._built = true;
 
-    const label = this.getAttribute('label') ||
-                  (this.getAttribute('title') || '').toUpperCase();
+    // CSS uppercases .cb-title for the OS-9 chrome look — we store the
+    // string in natural case so the underlying state isn't shouted.
+    const label = this.getAttribute('label') || this.getAttribute('name') || '';
     const labelSuffix = this.getAttribute('label-suffix') || '';
 
     this.classList.add('fade-in', 'grid-highlight');
     // Assign an initial z-index so newly-mounted windows sit above the
     // desktop layer (z-desktop) without waiting for a click/bringToFront.
     // Eager apps mount before any user interaction; without this they
-    // render below desktop icons until first activation.
-    if (!this.style.zIndex) this.style.zIndex = String(nextWindowZ());
+    // render below desktop icons until first activation. Sticky windows
+    // mount into their own lower z-band so the first bringToFront call
+    // (which branches on the `sticky` attribute) doesn't drop them
+    // BELOW peers still sitting at their window-band init values.
+    if (!this.style.zIndex) {
+      this.style.zIndex = String(
+        this.hasAttribute('sticky')
+          ? nextStickyZ()
+          : this.hasAttribute('always-on-top')
+            ? nextAlwaysOnTopZ()
+            : nextWindowZ(),
+      );
+    }
     if (this.hasAttribute('minimized')) {
       this.classList.add('minimized');
       const minId = this.getAttribute('min-id');
@@ -339,24 +419,55 @@ class CbWindow extends HTMLElement {
     // Left cluster: [× close] [_ minimize] [□ maximize]. Each honors an
     // opt-out attribute (no-close / no-minimize / no-maximize) so apps
     // with fixed layouts can suppress buttons that don't make sense.
-    const titlebar = document.createElement('cb-titlebar');
-    if (!this.hasAttribute('no-close'))    titlebar.appendChild(document.createElement('cb-close'));
-    if (!this.hasAttribute('no-minimize')) titlebar.appendChild(document.createElement('cb-minimize'));
-    if (!this.hasAttribute('no-maximize')) titlebar.appendChild(document.createElement('cb-maximize'));
+    //
+    // `no-titlebar` suppresses the whole bar — the app supplies its own
+    // chrome (e.g. Stickies). Drag is then wired on the cb-window itself
+    // so the user can grab the window from any non-interactive surface.
+    const wantTitlebar = !this.hasAttribute('no-titlebar');
+    let titlebar = null;
+    if (wantTitlebar) {
+      titlebar = document.createElement('cb-titlebar');
+      if (!this.hasAttribute('no-close'))    titlebar.appendChild(document.createElement('cb-close'));
+      if (!this.hasAttribute('no-minimize')) titlebar.appendChild(document.createElement('cb-minimize'));
+      if (!this.hasAttribute('no-maximize')) titlebar.appendChild(document.createElement('cb-maximize'));
 
-    const titleSpan = document.createElement('span');
-    titleSpan.className = 'cb-title';
-    titleSpan.appendChild(document.createTextNode(label));
-    if (labelSuffix) {
-      const sfx = document.createElement('span');
-      sfx.className = 'cb-title-suffix';
-      sfx.textContent = labelSuffix;
-      titleSpan.appendChild(sfx);
+      const titleSpan = document.createElement('span');
+      titleSpan.className = 'cb-title';
+      // Document-window chrome: file glyph + label + down chevron, with
+      // the title itself acting as a click target (wired in app-mount).
+      // The chrome opts in via the `document` attribute on cb-window so
+      // non-document windows (Calc, Clock, etc.) don't carry the affordance.
+      const isDocument = this.hasAttribute('document');
+      const fileIcon = this.getAttribute('document-icon');
+      if (isDocument) {
+        titleSpan.setAttribute('data-document-title', '');
+        if (fileIcon) {
+          const ico = document.createElement('span');
+          ico.className = 'cb-title-icon px-icon ' + fileIcon;
+          titleSpan.appendChild(ico);
+        }
+      }
+      const labelText = document.createElement('span');
+      labelText.className = 'cb-title-label';
+      labelText.appendChild(document.createTextNode(label));
+      if (labelSuffix) {
+        const sfx = document.createElement('span');
+        sfx.className = 'cb-title-suffix';
+        sfx.textContent = labelSuffix;
+        labelText.appendChild(sfx);
+      }
+      titleSpan.appendChild(labelText);
+      if (isDocument) {
+        const chev = document.createElement('span');
+        chev.className = 'cb-title-chevron';
+        chev.textContent = '▾';
+        titleSpan.appendChild(chev);
+      }
+      titlebar.appendChild(titleSpan);
+
+      titlebar.appendChild(document.createElement('cb-collapse'));
+      this.appendChild(titlebar);
     }
-    titlebar.appendChild(titleSpan);
-
-    titlebar.appendChild(document.createElement('cb-collapse'));
-    this.appendChild(titlebar);
 
     // Body ----------------------------------------------------------------
     const body = document.createElement('cb-body');
@@ -372,11 +483,19 @@ class CbWindow extends HTMLElement {
 
     // Listeners -----------------------------------------------------------
     this._wireActivation();
-    this._wireDrag(titlebar);
-    titlebar.addEventListener('dblclick', (e) => {
-      if (/** @type {HTMLElement} */ (e.target).closest('cb-close, cb-collapse')) return;
-      this.toggleCollapse();
-    });
+    // `drag-anywhere` opts a windowed (titlebar-having) app into the same
+    // whole-window drag wiring as no-titlebar windows: pointerdown anywhere
+    // on the cb-window starts a drag, skipping the same interactive-element
+    // list. Used by overlay-style apps where the body itself is the drag
+    // affordance (Butler's character sprite, for example).
+    const dragAnywhere = this.hasAttribute('drag-anywhere');
+    this._wireDrag(titlebar && !dragAnywhere ? titlebar : this);
+    if (titlebar) {
+      titlebar.addEventListener('dblclick', (e) => {
+        if (/** @type {HTMLElement} */ (e.target).closest('cb-close, cb-collapse, [data-document-title]')) return;
+        this.toggleCollapse();
+      });
+    }
 
     registerWindow(this);
   }
@@ -391,7 +510,15 @@ class CbWindow extends HTMLElement {
     this.addEventListener('pointerdown', (e) => {
       const wasInactive = !this.classList.contains('active');
       bringToFront(this);
-      if (wasInactive && !(/** @type {HTMLElement} */ (e.target)).closest('cb-titlebar')) {
+      // Swallow the activation click so an interactive control inside
+      // the body (button, link) doesn't fire from the click that just
+      // brought the window forward. Skipped when the click landed on
+      // the titlebar (chrome owns its own clicks) or the window has no
+      // titlebar at all — chrome-free apps like Stickies need the click
+      // to reach the textarea so focus/caret-placement still works.
+      if (wasInactive
+        && !(/** @type {HTMLElement} */ (e.target)).closest('cb-titlebar')
+        && !this.hasAttribute('no-titlebar')) {
         this.__swallowClick = true;
       }
     });
@@ -406,16 +533,26 @@ class CbWindow extends HTMLElement {
 
   // Drag ----------------------------------------------------------------
 
-  _wireDrag(titlebar) {
+  _wireDrag(source) {
     // Pointer events instead of mouse events so touch drags utility windows
     // on mobile. Mouse input dispatches the same pointer events on
     // desktop, so behavior is unchanged there.
-    titlebar.addEventListener('pointerdown', (e) => {
+    //
+    // `source` is normally the cb-titlebar. When it's the cb-window itself
+    // we apply a broader skip list — chrome-free apps (no-titlebar) and
+    // drag-anywhere apps (titlebar plus body-drag) both share this code-
+    // path: drag from any non-interactive surface (excluding textareas,
+    // inputs, buttons, the resize handle, anything marked data-no-drag).
+    const wholeWindowSource = source === this;
+    const noTitlebar = wholeWindowSource;
+    source.addEventListener('pointerdown', (e) => {
       // Mobile: app windows are locked to maximized; only utility windows
       // (popover dialogs) remain draggable so they can be repositioned.
       if (isMobile() && !this.hasAttribute('utility')) return;
       if (e.button !== 0 && e.button !== -1) return;
-      if (/** @type {HTMLElement} */ (e.target).closest('cb-close, cb-minimize, cb-maximize, cb-collapse')) return;
+      const t = /** @type {HTMLElement} */ (e.target);
+      if (t.closest('cb-close, cb-minimize, cb-maximize, cb-collapse, [data-document-title]')) return;
+      if (noTitlebar && t.closest('textarea, input, button, select, [contenteditable=""], [contenteditable="true"], cb-resize, [data-no-drag]')) return;
       e.preventDefault();
       const startX = e.clientX;
       const startY = e.clientY;
@@ -445,6 +582,19 @@ class CbWindow extends HTMLElement {
       // either would make per-frame drag updates tween visibly. Restored
       // on mouseup so the settling phase still animates.
       for (const s of starts) s.el.style.transition = 'none';
+      // Mark every dragged member with .dragging so apps can style during
+      // an in-flight drag (opacity, etc.). Removed in onUp.
+      for (const s of starts) s.el.classList.add('dragging');
+      // Cursor override: browsers freeze the captured-element cursor at
+      // pointerdown time for pointer-capture drags, so neither :active nor
+      // a class added mid-drag on the dragged element reliably switches
+      // the cursor. Forcing it via a class on <html> with a !important
+      // universal selector (see cb-window.css) bypasses that — the cursor
+      // applies wherever the pointer goes for the duration of the drag.
+      // Opt-in via drag-anywhere so unrelated apps keep their default
+      // window-drag cursor (move).
+      const dragOverrideCursor = this.hasAttribute('drag-anywhere');
+      if (dragOverrideCursor) document.documentElement.classList.add('cb-window-dragging');
       setResizingWindow(this);
       const half = CELL / 2;
       // Snap the lead's position, then apply the SAME delta + overshoot
@@ -483,9 +633,11 @@ class CbWindow extends HTMLElement {
         // Restore transitions so the .settling phase can ease back to zero.
         for (const s of starts) s.el.style.transition = '';
         for (const s of starts) {
+          s.el.classList.remove('dragging');
           s.el.classList.add('settling');
           s.el.style.transform = 'translate(0, 0)';
         }
+        if (dragOverrideCursor) document.documentElement.classList.remove('cb-window-dragging');
         setTimeout(() => {
           for (const s of starts) {
             s.el.classList.remove('settling');
@@ -511,6 +663,9 @@ class CbWindow extends HTMLElement {
             reflowCluster(g);
             saveClusterDocks(g);
           }
+        }
+        for (const s of starts) {
+          s.el.dispatchEvent(new CustomEvent('cb-window-geom-changed'));
         }
       };
       document.addEventListener('pointermove', onMove);
@@ -561,8 +716,20 @@ class CbWindow extends HTMLElement {
       // the global 220×60 floor. Apps with mandatory chrome (toolbar +
       // body + statusbar) set these so the user can't shrink past the
       // point where chrome would clip.
-      const minW = parseInt(this.getAttribute('min-width'),  10) || 220;
-      const minH = parseInt(this.getAttribute('min-height'), 10) || 60;
+      //
+      // A sentinel value of "content" measures the body's intrinsic
+      // min-content size and uses that as the floor, so apps don't have
+      // to hand-tune pixel values — the window can shrink as small as
+      // its content lets it, but no smaller.
+      const minWAttr = this.getAttribute('min-width');
+      const minHAttr = this.getAttribute('min-height');
+      let minW = parseInt(minWAttr, 10) || 220;
+      let minH = parseInt(minHAttr, 10) || 60;
+      if (minWAttr === 'content' || minHAttr === 'content') {
+        const m = measureContentMin(this, body, titlebar);
+        if (minWAttr === 'content') minW = m.w;
+        if (minHAttr === 'content') minH = m.h;
+      }
       const onMove = (ev) => {
         const rawW = yOnly ? startW : Math.max(minW, startW + ev.clientX - startX);
         const rawH = Math.max(minH, startH + ev.clientY - startY);
@@ -591,6 +758,7 @@ class CbWindow extends HTMLElement {
         document.removeEventListener('pointermove', onMove);
         document.removeEventListener('pointerup', onUp);
         document.removeEventListener('pointercancel', onUp);
+        this.dispatchEvent(new CustomEvent('cb-window-geom-changed'));
       };
       document.addEventListener('pointermove', onMove);
       document.addEventListener('pointerup', onUp);
@@ -601,13 +769,14 @@ class CbWindow extends HTMLElement {
   // Inner content height ------------------------------------------------
 
   applyHeight(h) {
-    // Mobile non-utility windows fill the screen via flex layout on
-    // cb-body — applyHeight's chrome math doesn't know about per-app
-    // toolbar classes (.cb-filer-toolbar etc.) and would set an inner
-    // grid height that conflicts with the maximize. Apps (Filer,
-    // Registry, Clock) call applyHeight directly after mountApp; on
-    // mobile those calls would shrink the body to ~half height.
-    if (isMobile() && !this.hasAttribute('utility')) return;
+    // Mobile windows fill the screen via flex layout on cb-body —
+    // applyHeight's chrome math doesn't know about per-app toolbar
+    // classes (.cb-filer-toolbar etc.) and would set an inner grid
+    // height that conflicts with the maximize. Apps (Filer, Registry,
+    // Clock) call applyHeight directly after mountWindow; on mobile those
+    // calls would shrink the body to ~half height. Utility windows are
+    // also maximized on mobile, so they get the same bypass.
+    if (isMobile()) return;
     const scroll = /** @type {HTMLElement | null} */ (this.querySelector('.cb-scroll'));
     const titlebar = /** @type {HTMLElement | null} */ (this.querySelector('cb-titlebar'));
     const toolbar = /** @type {HTMLElement | null} */ (this.querySelector('cb-toolbar'));
@@ -676,7 +845,7 @@ class CbWindow extends HTMLElement {
       below.forEach(m => { m.style.transition = ''; });
     };
     // Outer window height tracks the body. If the window had an explicit
-    // height set (Player trio + resized windows), we mirror the body
+    // height set (Amp cluster + resized windows), we mirror the body
     // collapse on the cb-window itself so the outer box shrinks.
     const hadHeight = !!this.style.height;
     const fullOuterH = this.offsetHeight;

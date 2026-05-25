@@ -24,24 +24,47 @@ export const TOPIC_WINDOWS_CHANGED = 'cb.windows.changed';
 // new layer is one constant here + one --z-* in tokens.css.
 
 export const Z = Object.freeze({
-  background:   0,   // canvas-grid
-  desktop:     10,   // cb-desktop, desktop icons
-  windowBase: 100,   // cb-window stack — auto-incremented from here
-  modal:      800,   // start menu, context menus, toasts
-  taskbar:   1000,   // cb-taskbar — always above everything below
-  vignette:  1800,   // #vignette overlay
-  saver:     2000,   // #saver-backdrop + saver visual takeover
-  lock:      2100,   // saver lock prompt
+  background:    0,   // canvas-grid
+  desktop:      10,   // cb-desktop, desktop icons
+  sticky:       50,   // cb-window[sticky] stack — own counter, capped <100
+  windowBase:  100,   // cb-window stack — auto-incremented from here
+  alwaysOnTop: 700,   // cb-window[always-on-top] stack — capped <modal
+  modal:       800,   // start menu, context menus, toasts
+  taskbar:    1000,   // cb-taskbar — always above everything below
+  vignette:   1800,   // #vignette overlay
+  saver:      2000,   // #saver-backdrop + saver visual takeover
+  lock:       2100,   // saver lock prompt
 });
 
 let nextWin = Z.windowBase;
 export function nextWindowZ() {
   nextWin++;
-  // ~900 slots before colliding with the taskbar layer. Effectively
-  // unreachable, but wrap defensively so a runaway focus loop can't push
-  // a window into the taskbar's range.
-  if (nextWin >= Z.taskbar) nextWin = Z.windowBase;
+  // ~600 slots before colliding with the always-on-top band. Wraps
+  // defensively so a runaway focus loop can't push a normal window into
+  // a higher z-class.
+  if (nextWin >= Z.alwaysOnTop) nextWin = Z.windowBase;
   return nextWin;
+}
+
+// Sticky windows raise relative to each other but never above the normal
+// window band. The counter wraps inside [sticky, windowBase) so an
+// endless stack of focus events can't push a sticky into the real window
+// layer where it would visually escape its z-class.
+let nextSticky = Z.sticky;
+export function nextStickyZ() {
+  nextSticky++;
+  if (nextSticky >= Z.windowBase) nextSticky = Z.sticky + 1;
+  return nextSticky;
+}
+
+// Always-on-top windows raise relative to each other but stay above every
+// normal window and below modals/taskbar. Same wrap-in-band pattern as
+// sticky so the band can never escape into the modal layer.
+let nextAlwaysOnTop = Z.alwaysOnTop;
+export function nextAlwaysOnTopZ() {
+  nextAlwaysOnTop++;
+  if (nextAlwaysOnTop >= Z.modal) nextAlwaysOnTop = Z.alwaysOnTop + 1;
+  return nextAlwaysOnTop;
 }
 
 // reflowCluster lives in cb-window.js but layout() needs to call it
@@ -163,12 +186,20 @@ export function bringToFront(win) {
   });
 
   // Assign sequential z-indices within the group so any group click brings
-  // them all up. Order ascending by offsetTop so the bottom-most window
-  // ends up on top of the stack — otherwise the box-shadow of an upper
-  // docked window paints a visible strip over the next member below it.
-  groupMembers.sort((a, b) => a.offsetTop - b.offsetTop);
+  // them all up. Order ascending by (offsetLeft + offsetTop) so windows
+  // further down OR further right end up on top — box-shadows fall down
+  // and to the right, so the downstream window has to paint over the
+  // upstream member's shadow strip. Sorting by offsetTop alone breaks the
+  // mixed case (e.g. Amp's Playlist docked to the right of a Player+Viz
+  // column: Playlist shares Player's top, so Viz would land above it and
+  // bleed its bottom shadow across Playlist's left edge).
+  groupMembers.sort((a, b) => (a.offsetLeft + a.offsetTop) - (b.offsetLeft + b.offsetTop));
   for (const m of groupMembers) {
-    m.style.zIndex = nextWindowZ();
+    m.style.zIndex = m.hasAttribute('sticky')
+      ? nextStickyZ()
+      : m.hasAttribute('always-on-top')
+        ? nextAlwaysOnTopZ()
+        : nextWindowZ();
     if (!m.classList.contains('active')) m.classList.add('active');
     // Activating a window dismisses any pending attention pulse — by
     // definition the user is now looking at it.
@@ -180,14 +211,18 @@ export function bringToFront(win) {
 }
 
 export function focusPrevious() {
+  // Stickies live in their own z-band behind the window layer and aren't
+  // meant to be "the active window" — skip them when looking for the next
+  // window to focus after a close/hide/minimize.
   for (let i = activeStack.length - 1; i >= 0; i--) {
     const w = activeStack[i];
+    if (w.hasAttribute('sticky')) continue;
     if (!w.classList.contains('minimized') && document.body.contains(w)) {
       bringToFront(w);
       return;
     }
   }
-  const visible = /** @type {HTMLElement[]} */ ([...document.querySelectorAll('cb-window:not(.minimized)')]);
+  const visible = /** @type {HTMLElement[]} */ ([...document.querySelectorAll('cb-window:not(.minimized):not([sticky])')]);
   if (visible.length) {
     visible.sort((a, b) => (parseInt(b.style.zIndex) || 0) - (parseInt(a.style.zIndex) || 0));
     bringToFront(visible[0]);
@@ -197,6 +232,22 @@ export function focusPrevious() {
 export function removeFromActiveStack(win) {
   activeStack = activeStack.filter(w => w !== win);
   clearAppHandlerIf(win);
+}
+
+// The window a new dialog should attach to as a sheet — the most-recently
+// activated, still-connected, non-minimized window. Returns null when none
+// qualifies (empty desktop), in which case the dialog falls back to a
+// full-screen modal. Stickies are skipped: they're a background z-band, not
+// a "current window" a sheet should hang off of.
+export function activeWindow() {
+  for (let i = activeStack.length - 1; i >= 0; i--) {
+    const w = activeStack[i];
+    if (!document.body.contains(w)) continue;
+    if (w.hasAttribute('sticky')) continue;
+    if (w.classList.contains('minimized')) continue;
+    return w;
+  }
+  return null;
 }
 
 // Back-compat alias used by the dock animation + various apps.
@@ -213,7 +264,7 @@ let activeAppHandler = null;
 
 function syncActiveAppHandler(win) {
   // Group windows share focus — the group lead owns the handler so a click
-  // on a subordinate (e.g. the Player's Viz pane) still routes keys to the
+  // on a subordinate (e.g. Amp's Viz pane) still routes keys to the
   // lead's handler.
   const group = win && win.getAttribute && win.getAttribute('group');
   const lead = group
@@ -225,7 +276,7 @@ function syncActiveAppHandler(win) {
   if (typeof fn === 'function') {
     activeAppHandler = {
       win: lead,
-      unregister: pushHandler('app:' + (lead.getAttribute('title') || 'window'), fn),
+      unregister: pushHandler('app:' + (lead.getAttribute('name') || 'window'), fn),
     };
   }
 }
@@ -316,17 +367,17 @@ window.addEventListener('resize', () => {
 export const snap = v => Math.round(v / CELL) * CELL;
 
 // `group` scopes the lookup when a title is shared across windows (the
-// Player cluster has its own "Timeline" desktop app distinct from the
-// dock Timeline app — both carry title="Timeline" but the player's
-// lives inside group="player").
+// Amp cluster has its own "Timeline" desktop app distinct from the
+// dock Timeline app — both carry title="Timeline" but Amp's
+// lives inside group="amp").
 export function setWindowGeom(title, opts, group = null) {
   const sel = group
-    ? `cb-window[title="${title}"][group="${group}"]`
-    : `cb-window[title="${title}"]`;
+    ? `cb-window[name="${title}"][group="${group}"]`
+    : `cb-window[name="${title}"]`;
   const el = /** @type {HTMLElement | null} */ (document.querySelector(sel));
   if (!el) return;
   // Maximized windows own their rect through reapplyMaximized; the
-  // initial-layout pass must not stomp on it (e.g. Player opens
+  // initial-layout pass must not stomp on it (e.g. Amp opens
   // maximized on mobile and would jump to its hardcoded coords).
   if (el.classList.contains('maximized')) return;
   if (opts.left != null) el.style.left = snap(opts.left) + 'px';
@@ -335,13 +386,30 @@ export function setWindowGeom(title, opts, group = null) {
   if (opts.height != null) el.style.height = snap(opts.height) + 'px';
 }
 
+// Return every cb-window in a cluster. Apps that operate on the whole
+// group (Arkanoid bouncing a ball across cluster members, Amp's group
+// focus + z-stack rules) should call this instead of querying the DOM
+// directly — the `group=` attribute is implementation detail of the
+// cluster API.
+//
+// By default detached members are excluded (a window that's been
+// dragged out of its dock keeps the group attribute but carries
+// `data-detached`). Pass `{ includeDetached: true }` to opt in.
+export function getWindowsInGroup(groupId, { includeDetached = false } = {}) {
+  if (!groupId) return [];
+  const sel = includeDetached
+    ? `cb-window[group="${groupId}"]`
+    : `cb-window[group="${groupId}"]:not([data-detached])`;
+  return [...document.querySelectorAll(sel)];
+}
+
 // Seed a size only when none is set yet. Used for cluster subordinates
 // so a browser-resize layout pass doesn't overwrite the user's manual
 // resize or redock — initial values are still seeded on first layout.
 export function seedWindowSize(title, opts, group = null) {
   const sel = group
-    ? `cb-window[title="${title}"][group="${group}"]`
-    : `cb-window[title="${title}"]`;
+    ? `cb-window[name="${title}"][group="${group}"]`
+    : `cb-window[name="${title}"]`;
   const el = /** @type {HTMLElement | null} */ (document.querySelector(sel));
   if (!el) return;
   if (opts.width != null && !el.style.width) el.style.width = snap(opts.width) + 'px';
@@ -374,14 +442,19 @@ export function layout() {
 export function init() {
   layout();
   window.addEventListener('resize', layout);
-  const firstWin = document.querySelector('cb-window:not(.minimized)');
+  // Give the first regular window initial focus so keyboard nav has
+  // something to start from. Skip sticky-band windows (Stickies, dock
+  // popovers) — those are passive desktop widgets that shouldn't grab
+  // focus from a fresh boot just because they're the only thing on
+  // screen.
+  const firstWin = document.querySelector('cb-window:not(.minimized):not([sticky])');
   if (firstWin) firstWin.classList.add('active');
 }
 
 // ── Desktop-click deactivation ─────────────────────────────────────────
 // Clicking the desktop (anywhere outside a window or chrome) removes
 // .active from all windows. Carve-out grows as new chrome surfaces appear.
-const CHROME_GUARD = 'cb-window, cb-taskbar, cb-start-menu, cb-start-button, cb-task-button, cb-tray, cb-tray-icon, cb-desktop-icon, .cb-context-menu, .cb-popup';
+const CHROME_GUARD = 'cb-window, cb-taskbar, cb-start-menu, cb-start-button, cb-task-button, cb-tray, cb-tray-icon, cb-desktop-icon, .cb-context-menu, .cb-popup, dialog.cb-dialog-sheet, .cb-dialog-sheet-dim';
 document.addEventListener('pointerdown', (e) => {
   if (/** @type {HTMLElement} */ (e.target).closest(CHROME_GUARD)) return;
   document.querySelectorAll('cb-window.active').forEach(w => w.classList.remove('active'));

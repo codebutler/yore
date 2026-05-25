@@ -1,7 +1,7 @@
 // Quick Launch strip — Win98-style pinned-app launchers between the
 // start button and the task buttons.
 //
-// Pins live in /Home/Quick Launch as regular alias entries; their
+// Pins live in /Home/Library/Launcher as regular alias entries; their
 // `ordinal` field is the left-to-right sort key (gap = 100). Same VFS
 // subscription / re-render model as js/desktop/index.js.
 
@@ -14,12 +14,12 @@ import {
   mkAlias as vfsMkAlias,
   subscribe as vfsSubscribe,
 } from '../vfs/index.js';
-import { APPS, loadAppModule, launchApp } from '../app-registry.js';
+import { APPS, loadAppModule, openApp } from '../app-registry.js';
 import { openEntry } from '../file-opener.js';
 import { paintGlyph, glyphForEntry, glyphForApp } from '../icon-glyph.js';
 import { openContextMenu } from '../context-menu.js';
 
-const PIN_DIR = '/Home/Quick Launch';
+const PIN_DIR = '/Home/Library/Launcher';
 const REORDER_MIME = 'application/x-cb-ql-reorder';
 
 let stripEl = null;
@@ -120,6 +120,11 @@ function wireIcon(el) {
   el.addEventListener('click', async (ev) => {
     ev.preventDefault();
     ev.stopPropagation();
+    // If the icon was clicked while hosted inside the Start menu (mobile),
+    // dismiss the menu so the launched window has the foreground.
+    if (el.closest('cb-start-menu, .cb-start-menu')?.classList.contains('open')) {
+      document.dispatchEvent(new CustomEvent('cb-start:close'));
+    }
     const pinPath = el.dataset.pinPath;
     const pin = await vfsStat(pinPath);
     if (!pin) return;
@@ -146,7 +151,7 @@ function wireIcon(el) {
     const items = [];
     if (r) {
       items.push({ label: 'Open', action: () => {
-        if (r.appId && APPS[r.appId]) launchApp(r.appId);
+        if (r.appId && APPS[r.appId]) openApp(r.appId);
         else openEntry(r.entry);
       }});
       items.push({ separator: true });
@@ -251,13 +256,13 @@ export async function pinToQuickLaunch(spec) {
   }
 }
 
-// Remove a pin by its alias path inside /Home/Quick Launch.
+// Remove a pin by its alias path inside /Home/Library/Launcher.
 export async function unpinFromQuickLaunch(pinPath) {
   try { await vfsRemove(pinPath); }
   catch (err) { console.error('[quick-launch] unpin failed:', err); }
 }
 
-// Find the pin path (inside /Home/Quick Launch) that resolves to the
+// Find the pin path (inside /Home/Library/Launcher) that resolves to the
 // given target, or null. Used by Unpin actions invoked from places
 // that don't already know the pin's own path (desktop / start menu).
 export async function findPinByTarget(targetPath) {

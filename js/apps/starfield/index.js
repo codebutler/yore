@@ -11,26 +11,6 @@ const STAR_COUNT = 220;
 const SPEED      = 0.45;     // depth units / sec (smaller = slower warp)
 const COLOR      = [180, 220, 255];
 
-let active = false;
-let unregister = null;
-let stars = null;
-
-export function start() {
-  if (active) return;
-  active = true;
-  stars = Array.from({ length: STAR_COUNT }, () => spawnStar(true));
-  unregister = registerLayer(draw);
-}
-
-export function stop() {
-  if (!active) return;
-  active = false;
-  if (unregister) { unregister(); unregister = null; }
-  stars = null;
-}
-
-export function isActive() { return active; }
-
 function spawnStar(initial = false) {
   return {
     angle: Math.random() * Math.PI * 2,
@@ -41,39 +21,63 @@ function spawnStar(initial = false) {
   };
 }
 
-function draw({ ctx, dt, W, H, CELL }) {
-  if (!stars) return;
-  const cx = W / 2;
-  const cy = H / 2;
-  const maxR = Math.hypot(W, H) / 2;
+export function create() {
+  let active = false;
+  let unregister = null;
+  let stars = null;
 
-  ctx.fillStyle = `rgb(${COLOR[0]},${COLOR[1]},${COLOR[2]})`;
-
-  for (let i = 0; i < stars.length; i++) {
-    const s = stars[i];
-    s.depth -= SPEED * s.speed * dt;
-    if (s.depth <= 0.02) {
-      stars[i] = spawnStar(false);
-      continue;
-    }
-
-    const r = (1 - s.depth) * maxR;
-    const x = cx + Math.cos(s.angle) * r;
-    const y = cy + Math.sin(s.angle) * r;
-
-    if (x < 0 || x > W || y < 0 || y > H) {
-      stars[i] = spawnStar(false);
-      continue;
-    }
-
-    // Pixel-art snap. Closer (small depth) stars render slightly bigger
-    // so the warp reads as 3D.
-    const size = s.depth < 0.2 ? CELL : (s.depth < 0.5 ? Math.max(2, CELL - 4) : 2);
-    const sx = Math.round(x / CELL) * CELL;
-    const sy = Math.round(y / CELL) * CELL;
-    const alpha = 0.4 + (1 - s.depth) * 0.6;
-    ctx.globalAlpha = alpha;
-    ctx.fillRect(sx, sy, size, size);
+  function start() {
+    if (active) return;
+    active = true;
+    stars = Array.from({ length: STAR_COUNT }, () => spawnStar(true));
+    unregister = registerLayer(draw);
   }
-  ctx.globalAlpha = 1;
+
+  function stop() {
+    if (!active) return;
+    active = false;
+    if (unregister) { unregister(); unregister = null; }
+    stars = null;
+  }
+
+  function isActive() { return active; }
+
+  function draw({ ctx, dt, W, H, CELL }) {
+    if (!stars) return;
+    const cx = W / 2;
+    const cy = H / 2;
+    const maxR = Math.hypot(W, H) / 2;
+
+    ctx.fillStyle = `rgb(${COLOR[0]},${COLOR[1]},${COLOR[2]})`;
+
+    for (let i = 0; i < stars.length; i++) {
+      const s = stars[i];
+      s.depth -= SPEED * s.speed * dt;
+      if (s.depth <= 0.02) {
+        stars[i] = spawnStar(false);
+        continue;
+      }
+
+      const r = (1 - s.depth) * maxR;
+      const x = cx + Math.cos(s.angle) * r;
+      const y = cy + Math.sin(s.angle) * r;
+
+      if (x < 0 || x > W || y < 0 || y > H) {
+        stars[i] = spawnStar(false);
+        continue;
+      }
+
+      // Pixel-art snap. Closer (small depth) stars render slightly bigger
+      // so the warp reads as 3D.
+      const size = s.depth < 0.2 ? CELL : (s.depth < 0.5 ? Math.max(2, CELL - 4) : 2);
+      const sx = Math.round(x / CELL) * CELL;
+      const sy = Math.round(y / CELL) * CELL;
+      const alpha = 0.4 + (1 - s.depth) * 0.6;
+      ctx.globalAlpha = alpha;
+      ctx.fillRect(sx, sy, size, size);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  return { start, stop, isActive };
 }

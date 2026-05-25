@@ -17,7 +17,8 @@ const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
+import { isMobile } from '../../mobile.js';
 import { loadTemplate } from '../../template-loader.js';
 import * as net from './net.js';
 
@@ -57,7 +58,7 @@ export function hide() {
   if (w) hideWindowGroup(w);
 }
 
-export async function quit() {
+export async function onQuit() {
   // Registry's close-tracker fires this when the last DOOM window has
   // gone away. Tear down the wasm cleanly and reset every module-local
   // flag so the next show() starts from a clean slate (mode picker
@@ -169,7 +170,7 @@ if (typeof window !== 'undefined') {
       return;
     }
     // Tear down anything live first so we boot fresh.
-    await quit();
+    await onQuit();
     window.DOOM_CFG_OVERRIDE = r.cfg;
     // Re-mount + boot directly, skipping the picker.
     await ensureMounted();
@@ -206,7 +207,7 @@ if (typeof window !== 'undefined') {
 // ── Mount + picker state machine ───────────────────────────────────────
 
 async function mount() {
-  const win = await mountApp({
+  const win = await mountWindow({
     app: 'doom',
     title: 'DOOM',
     minWidth: 420,
@@ -217,8 +218,12 @@ async function mount() {
   // cb-window math: 640 (canvas) + 1px (left) + 1px (right) = 642 wide;
   // 480 (canvas) + 20px (titlebar) + 1px (top) + 1px (cb-body bottom) =
   // 502 tall. Content area lands at exactly 640×480 with zero slack.
-  win.style.width = '642px';
-  win.style.height = '502px';
+  // On mobile the auto-maximize already filled the viewport; let DOOM
+  // scale to whatever it gets (the canvas inside will fit).
+  if (!isMobile()) {
+    win.style.width = '642px';
+    win.style.height = '502px';
+  }
 
   win.addEventListener('click', (e) => {
     const target = /** @type {HTMLElement} */ (e.target);

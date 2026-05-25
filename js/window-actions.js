@@ -10,9 +10,9 @@
 //      and leaves data-closed unset so the button stays.
 //
 // Bus signals emitted from this module (subscribers receive the cb-window):
-//   cb.window.before-minimize — minimize() about to run (Player ignores;
+//   cb.window.before-minimize — minimize() about to run (Amp ignores;
 //                               audio keeps playing while minimized).
-//   cb.window.before-close    — close() about to run (Player subscribes
+//   cb.window.before-close    — close() about to run (Amp subscribes
 //                               to pause audio + viz rAF; Notes/Paint/etc.
 //                               flush unsaved state).
 //   cb.window.closed          — fired after the close animation kicks off;
@@ -26,7 +26,6 @@ import {
   removeFromActiveStack,
   workingArea,
 } from './window-manager/index.js';
-import { clearHoverIf } from './canvas-grid.js';
 import { saveClusterOpenState } from './components/cb-window.js';
 import { confirmDialog } from './dialog.js';
 import { isMobile } from './mobile.js';
@@ -34,7 +33,7 @@ import { emit as busEmit } from './bus.js';
 
 const FADE_MS = 150;
 const SHRINK_MS = 300;
-const SHOW_HIDE_MS = 500;  // matches .fade-in transition in base.css
+export const SHOW_HIDE_MS = 500;  // matches .fade-in transition in base.css
 
 // Bus topics. Subscribers receive the cb-window element as the payload.
 export const TOPIC_BEFORE_MINIMIZE = 'cb.window.before-minimize';
@@ -51,7 +50,7 @@ function clusterMembers(win) {
 }
 
 function targetIdFor(win) {
-  return win.dataset.dockId || win.dataset.taskId || null;
+  return win.dataset.taskId || null;
 }
 
 // FLIP morph target for this window. Prefers the task button; falls
@@ -81,7 +80,6 @@ function animateToTarget(win, targetRect, opts = {}) {
   const scale = targetRect.width / winRect.width;
 
   win.dataset.animating = '1';
-  clearHoverIf(win);
 
   const fadeEls = getFadeEls(win);
   fadeEls.forEach((el) => {
@@ -207,7 +205,7 @@ function clusterHasDirty(win) {
 }
 
 function confirmDiscardChanges(win) {
-  const label = win.getAttribute('label') || win.getAttribute('title') || 'this window';
+  const label = win.getAttribute('label') || win.getAttribute('name') || 'this window';
   return confirmDialog(`"${label}" has unsaved changes. Close anyway?`, {
     title: 'Unsaved changes',
     okLabel: 'Close',
@@ -251,11 +249,15 @@ export function hideWindowGroup(win, opts = {}) {
       m._hideTimer = null;
     }, SHOW_HIDE_MS);
   }
-  focusPrevious();
-  // Defer the app-level auto-quit check until the fade finishes so the
-  // app's quit() sees a settled DOM. The check runs through the
-  // registry to avoid window-actions reaching back into app land.
-  notifyWindowClosed(win);
+  // Defer focus promotion until the fade-out finishes. Activating the
+  // next window mid-fade flashes its .active chrome on top of the still-
+  // visible closing window — reads as the focus jumping early.
+  setTimeout(focusPrevious, SHOW_HIDE_MS);
+  // Defer the auto-quit emit until the fade finishes. Otherwise the
+  // registry's listener (which does w.remove() if the app's footprint
+  // is empty) yanks the cb-window mid-fade — user sees the window
+  // pop instead of fade out.
+  setTimeout(() => notifyWindowClosed(win), SHOW_HIDE_MS);
 }
 
 // "After-window-closed" hook — broadcast over the bus so the registry
@@ -272,30 +274,41 @@ function notifyWindowClosed(win) {
 // a cancelled close), fires the topic, then delegates visuals. The
 // dialog is async, so a dirty cluster defers the rest of the close
 // until the user responds.
+//
+// Returns Promise<boolean>: true if the close proceeded, false if the
+// user cancelled a prompt (or the window was mid-animation). The X
+// button ignores the result; quitApp() awaits it to abort on cancel.
 export function closeWindow(winOrChild) {
   const win = winOrChild.tagName === 'CB-WINDOW'
     ? winOrChild
     : winOrChild.closest('cb-window');
-  if (!win || win.dataset.animating) return;
+  if (!win || win.dataset.animating) return Promise.resolve(false);
   // Closing a non-lead group member dismisses just THAT panel (e.g.
-  // hiding the Player's Timeline without tearing down the whole cluster).
+  // hiding Amp's Timeline without tearing down the whole cluster).
   // The data-user-closed flag survives subsequent cluster minimize /
   // restore cycles so the panel stays hidden until explicitly reopened.
   const isSubordinate = win.hasAttribute('group') && !win.hasAttribute('group-lead');
   const finish = () => {
     busEmit(TOPIC_BEFORE_CLOSE, win);
     // Apps can opt out of the default hide flow by setting _closeAction
-    // at mount time (mountApp's onClose option). Used by Player where ×
+    // at mount time (mountWindow's onClose option). Used by Amp where ×
     // means "quit", not "hide to tray".
     if (typeof win._closeAction === 'function') { win._closeAction(win); return; }
     if (isSubordinate) hideSingleWindow(win);
     else hideWindowGroup(win, { skipDirtyCheck: true });
   };
+  // _closePrompt is authoritative when set — it represents the app's
+  // own confirm-on-close (e.g. document windows asking "delete this
+  // draft?"). Skip the generic dirty-cluster discard-changes prompt so
+  // the user doesn't get asked twice for the same gesture.
+  if (typeof win._closePrompt === 'function') {
+    return Promise.resolve(win._closePrompt(win)).then((ok) => { if (ok) finish(); return !!ok; });
+  }
   if (clusterHasDirty(win)) {
-    confirmDiscardChanges(win).then((ok) => { if (ok) finish(); });
-    return;
+    return confirmDiscardChanges(win).then((ok) => { if (ok) finish(); return !!ok; });
   }
   finish();
+  return Promise.resolve(true);
 }
 
 // Hide a single window without touching the rest of its cluster. Sets

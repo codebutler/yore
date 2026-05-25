@@ -6,6 +6,12 @@
 //   - string             → single px-icon class (e.g. 'px-folder')
 //   - { base, overlay? } → base px-icon + optional corner overlay
 //                          (the classic Mac "doc with creator badge" look)
+//   - { base, inside? }  → base shape (typically px-folder) + a smaller
+//                          icon centered INSIDE the base. Used for
+//                          Library subfolders so /Home/Library/Mail
+//                          reads as "folder containing the mail app".
+//                          `inside` and `overlay` are independent — a
+//                          spec can carry both.
 //   - { img }            → raster <img> (e.g. /Work, /Projects logos).
 //                          Gets the .cb-blueprint-img class so the
 //                          shared filter in base.css tints it to match
@@ -72,6 +78,32 @@ export async function glyphForPath(path) {
 
 // ── Painter ───────────────────────────────────────────────────────────
 
+// Build a glyph wrap div ready to mount. Single source of truth for
+// the icon-container shape used across desktop / Filer / Info /
+// Quick Look / Start menu — see the `.cb-glyph` rules in base.css.
+//
+// Opts:
+//   className     surface-specific size class (cb-filer-glyph, …)
+//   isAlias       true → corner ↗ badge (.cb-alias-glyph)
+//   isShared      true → corner share badge (.cb-shared-glyph)
+//   fallbackClass class for the placeholder div when paintGlyph
+//                 finds nothing to paint. Omit to leave the wrap empty.
+//
+// Returns the wrap element.
+export function createGlyph(glyph, opts = {}) {
+  const { className, isAlias, isShared, fallbackClass } = opts;
+  const el = document.createElement('div');
+  el.className = className ? `cb-glyph ${className}` : 'cb-glyph';
+  if (isAlias) el.classList.add('cb-alias-glyph');
+  else if (isShared) el.classList.add('cb-shared-glyph');
+  if (!paintGlyph(el, glyph) && fallbackClass) {
+    const mini = document.createElement('div');
+    mini.className = fallbackClass;
+    el.appendChild(mini);
+  }
+  return el;
+}
+
 export function paintGlyph(container, glyph) {
   if (!glyph) return false;
   if (typeof glyph === 'string') {
@@ -100,6 +132,11 @@ export function paintGlyph(container, glyph) {
     const b = document.createElement('span');
     b.className = 'px-icon ' + glyph.base;
     container.appendChild(b);
+  }
+  if (glyph.inside) {
+    const i = document.createElement('span');
+    i.className = 'cb-glyph-inside px-icon ' + glyph.inside;
+    container.appendChild(i);
   }
   if (glyph.overlay) {
     const o = document.createElement('span');

@@ -12,7 +12,7 @@ import { setWallpaper, getWallpaper } from './wallpaper.js';
 import { createFile } from '../file-creator.js';
 import { cursorPosition } from '../cursor.js';
 
-const DESKTOP_GUARD = 'cb-window, cb-taskbar, cb-start-menu, cb-desktop-icon, .cb-context-menu, a, button, input, textarea, select, label';
+const DESKTOP_GUARD = 'cb-window, cb-taskbar, cb-start-menu, cb-desktop-icon, .cb-context-menu, a, button, input, textarea, select, label, dialog.cb-dialog-sheet, .cb-dialog-sheet-dim';
 
 // Lazy — re-evaluates currentVisual/savedWp + wallpaper list each open.
 function wallpaperItems() {

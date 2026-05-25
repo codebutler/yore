@@ -19,8 +19,8 @@ import { importCss } from '../css-import.js';
 const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
-import { add as addTray, update as updateTray } from '../taskbar/tray.js';
-import { mountApp } from '../app-mount.js';
+import { add as addTray, update as updateTray, flashActivity as flashTrayActivity } from '../taskbar/tray.js';
+import { mountWindow } from '../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../window-actions.js';
 import { loadTemplate } from '../template-loader.js';
 import { openContextMenu } from '../context-menu.js';
@@ -29,7 +29,7 @@ import {
   DIAL_DURATION_MS, DIAL_BEAT_MS, HANDSHAKE_DURATION_MS,
 } from './sounds.js';
 import { property as busProperty, emit as busEmit } from '../bus.js';
-import * as trystero from '../../vendor/trystero/nostr/index.mjs';
+import * as trystero from '../../vendor/trystero/trystero.mjs';
 
 // ── State ───────────────────────────────────────────────────────────────
 
@@ -128,14 +128,14 @@ function withTurnConfig(args) {
 
 function instrumentedJoinRoom(...args) {
   // Trystero signature: joinRoom(config, roomId, ...). Stash roomId so
-  // the Monitor's Network tab can label connections + messages.
+  // the Internals app's Network tab can label connections + messages.
   const roomId = typeof args[1] === 'string' ? args[1] : '(unknown)';
   const room = trysteroMod.joinRoom(...withTurnConfig(args));
   trackedRooms.set(room, { roomId, joinedAt: Date.now() });
 
   // Trystero's room.onPeerJoin / onPeerLeave are single-handler setters:
-  // each call replaces the previous handler (see vendor/trystero/core/
-  // room.mjs — `listeners.onPeerJoin = f`). If the network module and
+  // each call replaces the previous handler (upstream's room.mjs assigns
+  // `listeners.onPeerJoin = f`). If the network module and
   // an app both wanted to react to peer events, whichever called last
   // would win. We fix that here: install ONE real handler that fans
   // out to a subscriber set, then override room.onPeerJoin/onPeerLeave
@@ -242,7 +242,7 @@ export function getPeerStats() {
 }
 
 // Snapshot of every room currently joined, with its peer list. Used by
-// the Monitor's Network tab. Each entry: { roomId, joinedAt, peers: [] }.
+// the Internals app's Network tab. Each entry: { roomId, joinedAt, peers: [] }.
 export function getConnections() {
   const out = [];
   for (const [room, meta] of trackedRooms) {
@@ -274,7 +274,7 @@ function approxByteSize(v) {
 function resetCounters() { txBytes = rxBytes = txMsgs = rxMsgs = 0; }
 
 // ── Message log ────────────────────────────────────────────────────────
-// In-memory ring buffer of TX/RX envelopes for the Monitor's Network
+// In-memory ring buffer of TX/RX envelopes for the Internals app's Network
 // tab. Each entry holds a reference to the original payload so a
 // row-detail view can show the full data. The log is also re-emitted as
 // a bus signal so consumers can subscribe live. Capped at MSG_LOG_CAP;
@@ -296,13 +296,14 @@ function recordMessage(envelope) {
 export function getMessageLog() { return messageLog.slice(); }
 export function clearMessageLog() { messageLog.length = 0; }
 
+let notifyPeerStatsQueued = false;
 function notifyPeerStats() {
   // Coalesce sync bursts (multiple rooms reporting at once) into a
   // single microtask emit so subscribers only re-render once.
-  if (notifyPeerStats._queued) return;
-  notifyPeerStats._queued = true;
+  if (notifyPeerStatsQueued) return;
+  notifyPeerStatsQueued = true;
   queueMicrotask(() => {
-    notifyPeerStats._queued = false;
+    notifyPeerStatsQueued = false;
     const stats = getPeerStats();
     // Publish to the bus so any module can subscribe via
     // peerStatsProp.on(...). Object identity changes every tick so
@@ -341,7 +342,8 @@ const STUN_URLS = [
   'stun:global.stun.twilio.com:3478',
 ];
 
-function probeOnce(timeoutMs, { onHost, onSrflx } = {}) {
+function probeOnce(timeoutMs, opts) {
+  const { onHost, onSrflx } = /** @type {{ onHost?: () => void, onSrflx?: (s: string) => void }} */ (opts || {});
   return new Promise((resolve) => {
     let pc;
     try {
@@ -384,7 +386,8 @@ function probeOnce(timeoutMs, { onHost, onSrflx } = {}) {
   });
 }
 
-async function probeWebrtc({ timeoutMs = 5000, attempts = 2, onHost, onSrflx } = {}) {
+async function probeWebrtc(opts) {
+  const { timeoutMs = 5000, attempts = 2, onHost, onSrflx } = /** @type {{ timeoutMs?: number, attempts?: number, onHost?: () => void, onSrflx?: (s: string) => void }} */ (opts || {});
   for (let i = 0; i < attempts; i++) {
     const result = await probeOnce(timeoutMs, { onHost, onSrflx });
     console.log('[network] WebRTC probe attempt', i + 1, '→', result.ok ? 'ok' : 'failed', '·', result.reason, '·', (result.candidates || []).length, 'candidates');
@@ -400,7 +403,8 @@ async function probeWebrtc({ timeoutMs = 5000, attempts = 2, onHost, onSrflx } =
 // least one socket to reach OPEN state. Leaves the room as soon as
 // we've seen reachability — no peers, just relays. Random unguessable
 // slug means the probe room is effectively private.
-async function probeRelays(trystero, { timeoutMs = 4000, onProgress } = {}) {
+async function probeRelays(trystero, opts) {
+  const { timeoutMs = 4000, onProgress } = /** @type {{ timeoutMs?: number, onProgress?: (p: { openCount: number, total: number }) => void }} */ (opts || {});
   if (typeof trystero.getRelaySockets !== 'function') return true; // can't introspect — assume ok
   const slug = 'probe-' + Math.random().toString(36).slice(2, 12);
   let probeRoom;
@@ -623,18 +627,13 @@ export async function disconnect() {
 // pulses, broadcast storms) doesn't strobe.
 let lastFlashTs = 0;
 const FLASH_THROTTLE_MS = 100;
-export function noteActivity(/** @type {string} */ _direction) {
+/** @param {string} [_direction] */
+export function noteActivity(_direction) {
   if (state !== 'online') return;
   const now = Date.now();
   if (now - lastFlashTs < FLASH_THROTTLE_MS) return;
   lastFlashTs = now;
-  const glyph = /** @type {HTMLElement | null} */ (document.querySelector(`cb-tray-icon[data-id="${TRAY_ID}"] .cb-tray-glyph`));
-  if (!glyph) return;
-  glyph.classList.remove('is-active');
-  // Force a reflow so re-adding the class restarts the animation
-  // (re-fires even when bursts arrive faster than 100ms apart).
-  void glyph.offsetWidth;
-  glyph.classList.add('is-active');
+  flashTrayActivity(TRAY_ID);
 }
 
 // ── Tray icon ───────────────────────────────────────────────────────────
@@ -714,7 +713,7 @@ let userOpenedModal = false;
 
 async function ensureModal() {
   if (modalWin) return modalWin;
-  modalWin = await mountApp({
+  modalWin = await mountWindow({
     app: 'network',
     title: 'Network',
     minimized: true,
@@ -723,8 +722,13 @@ async function ensureModal() {
     noMaximize: true,
     noTaskButton: true,
     noResize: true,
+    center: true,
     body: () => loadTemplate('js/network/template.html', 'tpl-network-dialup'),
   });
+  // 'network' isn't in the app registry (it's a system service), so
+  // glyphForApp returns null. Pin the modem glyph directly on the window
+  // so the switcher's icon slot resolves it via win.getAttribute('icon').
+  modalWin.setAttribute('icon', 'px-modem');
   modalEls = {
     status:   modalWin.querySelector('.cb-network-status'),
     progressWrap: modalWin.querySelector('.cb-network-progress'),
@@ -749,42 +753,15 @@ async function ensureModal() {
   return modalWin;
 }
 
-let hasCentered = false;
 async function showModal() {
   await ensureModal();
   updateModalForState();
   showWindowGroup(modalWin);
-  if (!hasCentered) {
-    hasCentered = true;
-    // Defer one frame so showWindowGroup's layout has settled and
-    // getBoundingClientRect returns the real dimensions. After this
-    // first center the window stays wherever the user / window
-    // manager put it — opening it again won't recenter.
-    requestAnimationFrame(centerModal);
-  }
 }
 
 function hideModal() {
   if (modalWin) hideWindowGroup(modalWin);
   userOpenedModal = false;  // re-arm; next showModal decides afresh
-}
-
-// Snap to viewport center. Run while the window is still minimized so
-// the user doesn't see a frame at the cascade position before it
-// re-centers. The window has fixed size (noResize) so its rect is
-// stable after mount; measure once and place.
-function centerModal() {
-  if (!modalWin) return;
-  const r = modalWin.getBoundingClientRect();
-  // Fall back to a reasonable size if measurement returns 0 (window
-  // still minimized + display:none). The template body is ~260px wide;
-  // height settles around 280px.
-  const w = r.width  || 260;
-  const h = r.height || 280;
-  const left = Math.max(0, Math.round((window.innerWidth  - w) / 2));
-  const top  = Math.max(0, Math.round((window.innerHeight - h) / 2));
-  modalWin.style.left = left + 'px';
-  modalWin.style.top  = top + 'px';
 }
 
 function setStatus(text) {

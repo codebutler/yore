@@ -1,4 +1,4 @@
-/* Shared seek bar — pattern lifted from Player's track progress, now
+/* Shared seek bar — pattern lifted from Amp's track progress, now
    used by Flick for frame scrubbing and any future app that wants a
    simple pointer-scrubbed bar. Host wraps it in whatever chrome they
    want (toolbar row, strip, etc.); the bar fills 100% width. */
@@ -8,7 +8,7 @@
   height: 12px;
   border: 1px solid rgb(var(--c-accent) / 0.4);
   background: rgb(var(--c-accent) / 0.04);
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
   touch-action: none;
   box-sizing: border-box;
 }

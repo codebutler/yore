@@ -2,25 +2,16 @@
    covers everything else; the dialog itself shares cb-window's chrome
    vocabulary (VT323, accent borders, scanline texture). */
 
-.cb-dialog-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 100000;
-  background: rgba(0, 0, 0, 0.35);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  opacity: 0;
-  transition: opacity 120ms ease-out;
-}
-.cb-dialog-backdrop.open    { opacity: 1; }
-.cb-dialog-backdrop.closing { opacity: 0; }
-
+/* The native <dialog> element — reset UA chrome, keep it display:flex
+   column when open. Closed dialogs are display:none via the UA sheet. */
 .cb-dialog {
+  margin: auto;
+  padding: 0;
+  border: 1px solid rgb(var(--c-accent) / 0.6);
   min-width: 280px;
   max-width: 440px;
+  max-height: calc(100vh - 32px);
   background: var(--bg-window);
-  border: 1px solid rgb(var(--c-accent) / 0.6);
   box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.2);
   font-family: 'VT323', monospace;
   color: rgb(var(--c-fg) / 0.95);
@@ -29,10 +20,27 @@
     transparent 0px, transparent 1px,
     rgb(var(--c-accent) / 0.03) 1px, rgb(var(--c-accent) / 0.03) 2px
   );
+  overflow: hidden;
   transform: scale(0.96);
-  transition: transform 120ms ease-out;
+  opacity: 0;
+  transition: transform 120ms ease-out, opacity 120ms ease-out;
 }
-.cb-dialog-backdrop.open .cb-dialog { transform: scale(1); }
+.cb-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.cb-dialog.open    { transform: scale(1); opacity: 1; }
+.cb-dialog.closing { transform: scale(0.96); opacity: 0; }
+
+/* Full-viewport dim for the native modal backdrop. Fades in/out with the
+   dialog box so the backdrop and box animate together. */
+.cb-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.35);
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+}
+.cb-dialog.open::backdrop    { opacity: 1; }
+.cb-dialog.closing::backdrop { opacity: 0; }
 
 /* Dialog titlebar — striped band with a solid-color title chip centered
    on top. Mirrors cb-window's titlebar so dialogs and windows share the
@@ -72,9 +80,9 @@
   white-space: pre-wrap;
 }
 
+/* Layout chrome from .cb-actions in base.css; this only sets the
+   dialog-specific gap + bottom padding. */
 .cb-dialog-buttons {
-  display: flex;
-  justify-content: flex-end;
   gap: 8px;
   padding: 0 12px 12px;
 }
@@ -87,7 +95,7 @@
   border: 1px solid rgb(var(--c-fg) / 0.55);
   color: rgb(var(--c-fg) / 0.9);
   padding: 3px 16px;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
   min-width: 72px;
 }
 .cb-dialog-btn:hover {
@@ -107,3 +115,122 @@
 .cb-dialog-btn.primary:hover {
   background: rgb(var(--c-accent) / 0.28);
 }
+
+/* Mobile: dialogs become full-screen windows — phone-sized screens have
+   no room for a centered popover that's smaller than the viewport. The
+   backdrop becomes part of the dialog frame; the dialog itself spans
+   edge-to-edge with the buttons pinned to the bottom. */
+html.mobile .cb-dialog {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  width: auto;
+  max-width: none;
+  height: auto;
+  max-height: none;
+  display: flex;
+  flex-direction: column;
+  border-width: 0;
+  box-shadow: none;
+  transform: none;
+}
+html.mobile .cb-dialog.open    { transform: none; }
+html.mobile .cb-dialog.closing { transform: none; }
+html.mobile .cb-dialog-titlebar {
+  position: relative;
+  height: 44px;
+  padding: 0 8px;
+  flex: 0 0 auto;
+}
+html.mobile .cb-dialog-titlebar .cb-title {
+  font-size: 16px;
+  height: auto;
+  line-height: 1.2;
+  padding: 4px 12px;
+}
+/* CSS-drawn close X — same vocabulary as the switcher close. Built from
+   pseudo-elements on a button injected by JS for parity with the desktop
+   chrome (where Esc/click-backdrop dismisses; on mobile the X is the
+   primary dismissal). */
+html.mobile .cb-dialog-close {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  width: 36px;
+  height: 36px;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid rgb(var(--c-accent) / 0.35);
+  background: var(--bg-button);
+  color: rgb(var(--c-fg) / 0.85);
+  cursor: var(--cursor-pointer);
+  font-size: 0;
+  line-height: 1;
+}
+html.mobile .cb-dialog-close::before,
+html.mobile .cb-dialog-close::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 14px;
+  height: 1.5px;
+  background: currentColor;
+}
+html.mobile .cb-dialog-close::before { transform: translate(-50%, -50%) rotate(45deg); }
+html.mobile .cb-dialog-close::after  { transform: translate(-50%, -50%) rotate(-45deg); }
+html.mobile .cb-dialog-body {
+  flex: 1 1 auto;
+  padding: 20px 20px;
+  font-size: 17px;
+  overflow-y: auto;
+}
+html.mobile .cb-dialog-buttons {
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  gap: 10px;
+  justify-content: stretch;
+}
+html.mobile .cb-dialog-btn {
+  flex: 1 1 auto;
+  font-size: 16px;
+  padding: 12px 18px;
+  min-height: 48px;
+  min-width: 0;
+}
+/* Desktop dismisses dialogs via Esc / backdrop click, so hide the X
+   there. The mobile rule above wins via higher specificity. */
+.cb-dialog-close { display: none; }
+html.mobile .cb-dialog-close { display: inline-flex; }
+
+/* ── Sheet mode ──────────────────────────────────────────────────────
+   The sheet + dim are siblings of the windows (in #content), positioned
+   by JS (left/top/z synced to the parent each frame) so the sheet is NOT
+   clipped by the window's overflow and can be larger than it. */
+
+/* Dim over the parent window's body region. JS sets left/top/width/
+   height/z-index inline; this styles appearance + the fade. */
+.cb-dialog-sheet-dim {
+  position: absolute;
+  background: rgb(var(--c-fg) / 0.18);
+  opacity: 0;
+  transition: opacity 140ms ease-out;
+  pointer-events: auto;
+}
+.cb-dialog-sheet-dim.open    { opacity: 1; }
+.cb-dialog-sheet-dim.closing { opacity: 0; }
+
+/* The sheet itself — absolutely positioned in #content by JS, centered
+   on the window via translateX(-50%). Natural content size (NOT shrunk
+   to the window); capped to the viewport. Drops in + fades. */
+.cb-dialog.cb-dialog-sheet {
+  position: absolute;
+  margin: 0;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 24px);
+  transform: translateX(-50%) translateY(-12px);
+  opacity: 0;
+  transition: transform 140ms ease-out, opacity 140ms ease-out;
+}
+.cb-dialog.cb-dialog-sheet.open    { transform: translateX(-50%) translateY(0);   opacity: 1; }
+.cb-dialog.cb-dialog-sheet.closing { transform: translateX(-50%) translateY(-12px); opacity: 0; }

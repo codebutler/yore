@@ -82,18 +82,21 @@ cb-start-menu.closing, .cb-start-menu.closing {
   align-items: center;
   gap: 10px;
   padding: 4px 12px;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
   /* Match the icon's 16px box so flex centers them on the same axis.
      VT323's glyph sits high in a larger line-box, which made the text
      read as offset upward against the icon. */
   line-height: 16px;
+  /* Single source of truth for label + icon color (px-icon paints with
+     currentColor). Same tone as cb-context-menu-item. */
+  color: rgb(var(--c-fg) / 0.85);
 }
 .cb-start-item:hover,
 .cb-start-item.is-highlighted {
   background: rgb(var(--c-accent) / 0.10);
 }
 .cb-start-empty {
-  cursor: default;
+  cursor: var(--cursor-default);
   opacity: 0.5;
   font-style: italic;
 }
@@ -101,42 +104,29 @@ cb-start-menu.closing, .cb-start-menu.closing {
   background: none;
   color: inherit;
 }
+/* Structural rules come from .cb-glyph in base.css — only size vars
+   are tuned here. Tight 16px box for menu rows; smaller overlay. */
 .cb-start-icon {
-  width: 16px;
-  height: 16px;
-  flex: 0 0 auto;
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-.cb-start-icon .px-icon {
-  width: 16px;
-  height: 16px;
-}
-/* Composed glyph: small creator badge bottom-right, halo'd against the
-   menu background so it stays legible at 16px. Mirrors the model used
-   by cb-filer / cb-desktop-icon. */
-.cb-start-icon .cb-glyph-overlay.px-icon {
-  position: absolute;
-  right: -3px;
-  bottom: -3px;
-  width: 9px;
-  height: 9px;
-  color: rgb(var(--c-accent) / 1);
-  filter:
-    drop-shadow( 1px  0 0 var(--bg-window))
-    drop-shadow(-1px  0 0 var(--bg-window))
-    drop-shadow( 0  1px 0 var(--bg-window))
-    drop-shadow( 0 -1px 0 var(--bg-window));
+  --cb-glyph-size: 16px;
+  --cb-glyph-icon: 16px;
+  --cb-glyph-overlay: 9px;
+  --cb-glyph-overlay-offset: -3px;
+  /* Alias/shared corner mark — proportionally smaller than at desktop/
+     Filer size so it doesn't eat half of a 16px icon. Content size 6
+     + 1px border each side = 8px visual (~50% of the icon). */
+  --cb-glyph-badge: 6px;
+  --cb-glyph-accent: 1;
 }
 .cb-start-item .cb-start-label {
   flex: 1 1 auto;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  /* Match cb-context-menu-item so the start menu reads the same as
-     every other popup menu in the OS. */
+  /* The bare `.cb-start-label` rule in cb-taskbar.css paints the start
+     BUTTON's command glyph with c-accent. Menu items reuse the same
+     class name, so without this more-specific override the labels here
+     would render in accent instead of c-fg. Keep this rule in lockstep
+     with `.cb-start-item`'s color (icon inherits via currentColor). */
   color: rgb(var(--c-fg) / 0.85);
 }
 .cb-start-arrow {
@@ -241,8 +231,7 @@ html.mobile .cb-start-item {
   font-size: 17px;
   gap: 12px;
 }
-html.mobile .cb-start-icon { width: 22px; height: 22px; }
-html.mobile .cb-start-icon .px-icon { width: 22px; height: 22px; }
+html.mobile .cb-start-icon { --cb-glyph-size: 22px; --cb-glyph-icon: 22px; }
 html.mobile .cb-start-arrow { font-size: 18px; }
 /* VT323's glyph metrics leave the text sitting high in its line-box;
    flex centering aligns it to the row's vertical midpoint. */
@@ -271,7 +260,7 @@ html.mobile .cb-start-label {
     rgb(var(--c-accent) / 0.05) 1px, rgb(var(--c-accent) / 0.05) 2px
   );
   color: rgb(var(--c-accent) / 0.95);
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
   font-weight: 500;
   letter-spacing: 0.04em;
 }

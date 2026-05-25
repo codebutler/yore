@@ -19,6 +19,11 @@ import './meta-tracker.js';
 import './canvas-grid.js';
 import './keyboard.js';
 import './components/cb-window.js';
+import './components/cb-tabs.js';
+import './components/cb-table.js';
+import './components/cb-empty.js';
+import './components/cb-sidebar.js';
+import './components/cb-tree.js';
 import './components/cb-toolbar.js';
 import './components/cb-taskbar.js';
 import './components/cb-start-menu.js';
@@ -29,12 +34,17 @@ import { initDesktop } from './desktop/index.js';
 import { initDesktopContextMenu } from './desktop/context-menu.js';
 import { initWindowShortcuts } from './window-shortcuts.js';
 import { initRunDialog } from './run-dialog.js';
-import { mountEagerApps } from './app-registry.js';
+import { runStartupItems } from './startup.js';
 import { initScreensaver } from './screensaver-orchestrator.js';
+import { initClipboard } from './clipboard.js';
+import { consumeLinkOnBoot } from './url-schemes.js';
+import { mountBootCurtain, runBootSession } from './boot-session.js';
 import { initNetwork } from './network/index.js';
 import { init as initVFS } from './vfs/index.js';
 import { seedSystemDefaults } from './system-defaults.js';
 import { finishBootstrap as finishTrayBootstrap } from './taskbar/tray.js';
+// Cover the screen before anything renders; the desktop builds behind it.
+mountBootCurtain();
 // Open the VFS first. Subsequent modules (taskbar, desktop, filer)
 // all assume the VFS is open. Then seed the first-boot defaults
 // (desktop icons + Quick Launch pins) — app-owned content (e.g. the
@@ -52,19 +62,19 @@ initTaskbar();
 initNetwork();
 
 // Tray icons are now registered by each app the first time it boots
-// (Player on first show, Buddies on first show, Egg eagerly). The
+// (Amp on first show, Buddies on first show, Egg eagerly). The
 // tray icon IS the "this app is running" indicator — no pre-registering
 // from the system.
 
-// Mount the eager shells (Contact / Work / Projects / Egg) — their
-// windows need to exist at boot. Everything else (Browser, Player,
-// Calculator, Notes, all wallpapers/games) is lazy-loaded on first launch
-// from the registry.
-await mountEagerApps();
+// Boot-time autostart: open every entry in /Home/Library/Startup via
+// the standard file-opener. Empty on a fresh install. Replaces the
+// per-app `eager: true` boot hook — apps no longer self-register at
+// boot; whatever the user drops in Startup gets launched.
+await runStartupItems();
 
-// Now that every eager app has had a chance to register its tray icon,
-// drop the bootstrapping flag so the next add/remove animates. Doing
-// this before the await above was racing the async eager mounts —
+// Now that every startup item has had a chance to register its tray
+// icon, drop the bootstrapping flag so subsequent add/remove animates.
+// Doing this before the await above was racing the async launches —
 // late registrations slid in.
 finishTrayBootstrap();
 
@@ -93,3 +103,9 @@ initDesktopContextMenu();
 initWindowShortcuts();
 initRunDialog();
 initScreensaver();
+initClipboard();
+// Desktop is fully built behind the boot curtain. Run the boot session
+// (mobile warning + first-run login), then lift the curtain. Invite-link
+// routing runs only after the user has logged in.
+await runBootSession();
+consumeLinkOnBoot();

@@ -6,7 +6,11 @@
    is still that corner, which is the click point after the flip). */
 .cb-context-menu {
   position: fixed;
-  z-index: 10000;
+  /* Above any cb-dialog backdrop (100000) and the run-dialog (100001)
+     so menus opened from inside a custom dialog (e.g. cb-select in
+     Butler's old Settings, future picker dialogs) render in front of
+     the dialog instead of being hidden behind its backdrop. */
+  z-index: 110000;
   min-width: 120px;
   border: 1px solid rgb(var(--c-accent) / 0.55);
   background: var(--bg-window);
@@ -32,7 +36,7 @@
 }
 .cb-context-menu-item {
   padding: 6px 10px;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
   color: rgb(var(--c-fg) / 0.85);
 }
 .cb-context-menu-item:hover { background: rgb(var(--c-accent) / 0.1); }
@@ -83,8 +87,8 @@
   opacity: 0.35;
 }
 .cb-context-menu-item.has-radio.is-current::after {
-  mask: url(../img/icons/pixelarticons/radio-on.svg) center/contain no-repeat;
-  -webkit-mask: url(../img/icons/pixelarticons/radio-on.svg) center/contain no-repeat;
+  mask: url(../img/icons/pc/radio-on.svg) center/contain no-repeat;
+  -webkit-mask: url(../img/icons/pc/radio-on.svg) center/contain no-repeat;
   opacity: 1;
 }
 .cb-context-menu-item.has-check::after {
@@ -103,7 +107,7 @@
   outline-offset: -1px;
 }
 .cb-context-menu-item.is-disabled {
-  cursor: default;
+  cursor: var(--cursor-default);
   color: rgb(var(--c-fg) / 0.35);
   pointer-events: none;
 }

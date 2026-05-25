@@ -2,8 +2,9 @@
 // Renders incoming/outgoing messages with receipt state, smiley-replaced
 // inline text, typing indicator, and per-message formatting toolbar.
 
-import { mountApp } from '../../app-mount.js';
+import { mountWindow, setWindowIcon } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup, requestAttention, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
+import { isMobile } from '../../mobile.js';
 import { loadTemplate } from '../../template-loader.js';
 import { current as currentIdentity } from '../../identity.js';
 import { getLobbyActions, sign, newMsgId } from './net.js';
@@ -339,15 +340,24 @@ export async function openFor(pubkey, { focusInput = true, bringToFront = true }
   }
   const record = getRecord(findPeerByPubkey(pubkey));
   const screenName = record?.screenName || '(unknown)';
-  const win = await mountApp({
+  const win = await mountWindow({
     app: 'buddies',
     title: screenName,
     minimized: true,
     noMaximize: true,
+    // Floor is the content's natural min size — cb-window measures
+    // the body at `min-content` on resize start, so we don't have to
+    // hand-pick pixels that track with content changes.
+    minWidth: 'content',
+    minHeight: 'content',
     body: buildBody,
   });
-  win.style.width = '440px';
-  win.style.height = '380px';
+  // Desktop opens at 440×380; mobile auto-maximize from app-mount fills
+  // the viewport, so don't clobber its dimensions there.
+  if (!isMobile()) {
+    win.style.width = '440px';
+    win.style.height = '380px';
+  }
   // Tag the window so the TOPIC_BEFORE_CLOSE listener at the top of this
   // file can identify which Map entry to drop when the user clicks ×.
   win.dataset.pubkey = pubkey;
@@ -365,15 +375,15 @@ export async function openFor(pubkey, { focusInput = true, bringToFront = true }
   };
   windows.set(pubkey, state);
   elements.avatar.title = screenName;
-  // The identicon doubles as the window/taskbar icon. Both the body avatar
-  // and the title-bar/task-button icon read the same data URL — the latter
-  // via win.dataset.iconImg, which task-buttons.js picks up.
+  // The identicon doubles as the window/taskbar icon. The body avatar
+  // gets the 44px URL; the title-bar/task-button icon goes through
+  // setWindowIcon() so task-buttons.js picks it up.
   identiconSvg(pubkey, 44).then(svg => {
     const url = 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
     elements.avatarImg.src = url;
   });
   identiconSvg(pubkey, 16).then(svg => {
-    win.dataset.iconImg = 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+    setWindowIcon(win, 'data:image/svg+xml;utf8,' + encodeURIComponent(svg));
   });
   attachHandlers(state);
   refreshBuddyButton(state);
@@ -518,7 +528,7 @@ export function startWatchingPresence() {
 // observer) and the visible chrome.
 function renameWindow(win, screenName) {
   win.setAttribute('title', screenName);
-  const titleEl = win.querySelector('.cb-title');
+  const titleEl = win.querySelector('.cb-title-label');
   if (titleEl?.firstChild) titleEl.firstChild.nodeValue = screenName.toUpperCase();
 }
 

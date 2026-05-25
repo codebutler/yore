@@ -14,7 +14,8 @@ import { importCss } from '../../css-import.js';
 const styles = await importCss(import.meta.url, './style.css');
 document.adoptedStyleSheets.push(styles);
 
-import { mountApp } from '../../app-mount.js';
+import { mountWindow, getInstanceWindow, clearInstanceCache } from '../../app-mount.js';
+import { appWindows } from '../../app-registry.js';
 import {
   subscribe as vfsSubscribe,
   stat as vfsStat,
@@ -25,7 +26,6 @@ import {
 import { activateWindow } from '../../window-manager/index.js';
 import { showWindowGroup } from '../../window-actions.js';
 import { openEntry as openFileEntry } from '../../file-opener.js';
-import { arrowKeyTileNav } from '../../icon-tile.js';
 import { isTextInput } from '../../keyboard.js';
 import { followById } from '../../follow-by-id.js';
 import { openQuickLook, closeQuickLook, isQuickLookOpen } from '../../quick-look.js';
@@ -39,12 +39,10 @@ function normalizePath(p) {
 }
 
 // Find an open filer window currently displaying the inode at `id`,
-// or null. Closed (data-closed=1) windows are skipped so the next
+// or null. Closed windows are filtered by appWindows() so the next
 // open creates a fresh instance.
 function findFilerForId(id) {
-  for (const el of document.querySelectorAll('cb-window[app="filer"]')) {
-    const win = /** @type {HTMLElement} */ (el);
-    if (win.dataset.closed) continue;
+  for (const win of appWindows('filer')) {
     if (win._filerCurrentId === id) return win;
   }
   return null;
@@ -71,19 +69,34 @@ export async function openFiler(path = '/') {
     return existing;
   }
 
-  const win = await mountApp({
+  // findFilerForId already confirmed no live window currently shows
+  // this folder. If the system cache still has an entry under this id
+  // (a window that opened here but has since navigated elsewhere),
+  // drop it so we mount fresh — otherwise mountWindow's cache hit
+  // would hand back the window currently viewing some other folder.
+  if (getInstanceWindow('filer', start.id)) {
+    clearInstanceCache('filer', start.id);
+  }
+
+  const win = await mountWindow({
     app: 'filer',
     title: 'Filer',
+    // Per-folder identity: engages the system's geom persistence
+    // (last-used size/position remembered per folder) and lets the
+    // cache short-circuit when reopening the same folder. The
+    // findFilerForId check above still handles the navigation case
+    // where a window's current folder differs from its mount key.
+    instanceKey: start.id,
     label: pathLabel(start.path),
     // Address bar + status bar + at least one icon row of grid have to
     // fit, so the user can't shrink the window past where they'd clip.
     minWidth:  200,
     minHeight: 180,
     // Stub body — refresh() fills it after history + nav are wired.
+    width: 420,
+    height: 320,
     body: () => document.createElement('div'),
   });
-  if (!win.style.width)  win.style.width  = '420px';
-  if (!win.style.height) win.style.height = '320px';
   if (typeof win.applyHeight === 'function') win.applyHeight(320);
 
   // History tracks inode ids; the current path is derived for display.
@@ -91,18 +104,22 @@ export async function openFiler(path = '/') {
   win._filerIndex = 0;
   win._filerCurrentId = start.id;
   win._filerCurrentPath = start.path;
+  // Save geom against the folder currently being viewed (read by
+  // app-mount's geom-changed listener). Initial mount restored from
+  // start.id via instanceKey; navigation below keeps this in sync so
+  // resizing while viewing folder X persists to X, Finder-style.
+  win._geomKey = `filer:${start.id}`;
 
   await refresh(win, start.path);
 
-  // Arrow keys move the selection through this window's grid.
-  const navHandler = arrowKeyTileNav({
-    getTiles: () => [...win.querySelectorAll('.cb-filer-tile')],
-  });
+  // Arrow keys move the selection through this window's grid. The nav
+  // logic + selection-sync lives in the folder-view handle (set on each
+  // refresh); we just delegate so Filer and the file picker share it.
   win.setKeyHandler((e) => {
     if (isTextInput(e)) return false;
     // Enter: open the selected tile (same as double-click).
     if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
-      const sel = /** @type {any} */ (win.querySelector('.cb-filer-tile.selected'));
+      const sel = /** @type {any} */ (win.querySelector('.cb-folder-view-tile.is-selected'));
       if (sel?._tileOpen) { sel._tileOpen(); return true; }
       return false;
     }
@@ -111,19 +128,19 @@ export async function openFiler(path = '/') {
     // key). Quick Look's own pushHandler owns dismissal once it's open.
     if ((e.key === ' ' || e.code === 'Space') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
       if (isQuickLookOpen()) { closeQuickLook(); return true; }
-      const selected = /** @type {HTMLElement | null} */ (win.querySelector('.cb-filer-tile.selected'));
+      const selected = /** @type {HTMLElement | null} */ (win.querySelector('.cb-folder-view-tile.is-selected'));
       if (!selected) return false;
       const path = selected.dataset.path;
       if (!path) return false;
       vfsStat(path).then((entry) => { if (entry) openQuickLook(entry); }).catch(() => {});
       return true;
     }
-    const consumed = navHandler(e);
+    const consumed = /** @type {any} */ (win)._filerView?.handleArrowKey(e) ?? false;
     // When Quick Look is up, arrow keys move the underlying selection
     // AND re-target the preview — matches macOS Quick Look's "browse
     // through files" behavior.
     if (consumed && isQuickLookOpen()) {
-      const sel = /** @type {HTMLElement | null} */ (win.querySelector('.cb-filer-tile.selected'));
+      const sel = /** @type {HTMLElement | null} */ (win.querySelector('.cb-folder-view-tile.is-selected'));
       const p = sel?.dataset.path;
       if (p) vfsStat(p).then((entry) => { if (entry) openQuickLook(entry); }).catch(() => {});
     }
@@ -180,29 +197,40 @@ export async function openFiler(path = '/') {
 async function refresh(win, path, idOverride, onIdChange) {
   path = normalizePath(path);
   // Snapshot the current selection so refreshes triggered by an
-  // in-folder change (rename, drop) don't drop the multi-select.
-  // Restored by path after rerender; entries that no longer live in
-  // this folder naturally fall out of the set.
-  const selectedPaths = new Set(
-    [...win.querySelectorAll('.cb-filer-tile.selected')].map((el) => el.dataset.path),
-  );
+  // in-folder change (rename, drop) — and view-mode toggles — don't
+  // drop selection. Restored by path after rerender; entries that no
+  // longer live in this folder naturally fall out of the set.
+  // win._filerSelectedPaths is always authoritative — written by the
+  // folder-view's onSelectionChange in both icon and list mode.
+  const selectedPaths = new Set(/** @type {any} */ (win)._filerSelectedPaths || []);
   win._filerCurrentPath = path;
-  if (idOverride) win._filerCurrentId = idOverride;
+  if (idOverride) {
+    win._filerCurrentId = idOverride;
+    // Re-target geom persistence at the folder now being viewed so a
+    // resize while here is saved against this folder, not the one the
+    // window was originally opened with. See app-mount.js geom notes.
+    win._geomKey = `filer:${idOverride}`;
+  }
   const body = win.querySelector('cb-body');
   if (!body) return;
+  // Destroy the prior folder-view (unwires its marquee listener) and path
+  // bar (pops a pending path-edit keyboard handler) before swapping in the
+  // new render.
+  /** @type {any} */ (win)._filerView?.destroy?.();
+  /** @type {any} */ (win)._filerPathBar?.destroy?.();
   while (body.firstChild) body.removeChild(body.firstChild);
-  body.appendChild(await renderFiler(path, buildNav(win)));
-  for (const tile of body.querySelectorAll('.cb-filer-tile')) {
-    if (selectedPaths.has(tile.dataset.path)) tile.classList.add('selected');
-  }
-  const newLabel = pathLabel(path).toUpperCase();
-  const title = win.querySelector('.cb-title');
-  if (title) title.firstChild.nodeValue = newLabel;
+  const rendered = await renderFiler(path, buildNav(win), { selectedPaths });
+  /** @type {any} */ (win)._filerView = /** @type {any} */ (rendered)._folderView || null;
+  /** @type {any} */ (win)._filerPathBar = /** @type {any} */ (rendered)._pathBar || null;
+  body.appendChild(rendered);
+  const newLabel = pathLabel(path);
+  const title = win.querySelector('.cb-title-label');
+  if (title?.firstChild) title.firstChild.nodeValue = newLabel;
   win.setAttribute('label', newLabel);
   // Taskbar reflects the current view, not just the launcher. The root
   // gets the computer glyph (no entry exists for '/' itself); every
   // other path goes through the shared resolver so curated synthetic
-  // folders (/Apps/Games → px-gamepad, /Network → px-globe, etc.) come
+  // folders (/Apps/Games → px-gamepad, /Network → px-server, etc.) come
   // through as-is.
   const winIcon = path === '/'
     ? 'px-computer'

@@ -178,7 +178,7 @@ async function doRead(remotePath, shared) {
     data: {
       ...sanitizeEntry(s, HOME.length),
       body: body ?? null,
-      // Pass through fields apps rely on (Player reads `file` URL paths).
+      // Pass through fields apps rely on (Amp reads `file` URL paths).
       ...(s.file ? { file: s.file } : {}),
       ...(s.target ? { target: s.target } : {}),
     },
@@ -214,7 +214,7 @@ async function doWrite(remotePath, recordPayload, shared) {
   } catch {}
 
   const record = {
-    type: typeof recordPayload.type === 'string' ? recordPayload.type : 'doc',
+    type: typeof recordPayload.type === 'string' ? recordPayload.type : 'page',
     body: body ?? '',
   };
   if (typeof recordPayload.creator === 'string') record.creator = recordPayload.creator;

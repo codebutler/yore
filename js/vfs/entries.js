@@ -1,13 +1,12 @@
-// Pure entry-shape mappers. Each takes one registry row or manifest row
-// and shapes it into the virtual-file payload that listing mounts return.
+// Pure entry-shape mappers. Each takes one registry row and shapes it
+// into the virtual-file payload that the /Apps and /System staticFs
+// backends return.
 //
 // All entries share { type, name, path }. Additional fields are per-type:
 //   app/game/wallpaper/saver: appId, label, icon, kind
-//   music:                    file, title, artist, duration
 //
-// Type values mirror the registry's `kind` plus 'folder', 'alias', 'doc',
-// 'page' ('page' is a static document under /Pages; folder/alias/doc come
-// from user-fs.js records).
+// Type values mirror the registry's `kind` plus 'folder', 'alias', 'page',
+// 'music', 'movie' (the user-fs.js records).
 
 function basename(label, ext) {
   // Use the label verbatim — labels are already human-readable. The
@@ -69,67 +68,3 @@ export function saverEntry(row) {
   };
 }
 
-export function musicEntry(row) {
-  return {
-    type: 'music',
-    name: row.title + '.mid',
-    path: '/Home/Music/' + row.title + '.mid',
-    file: row.file,
-    title: row.title,
-    artist: row.artist,
-    duration: row.duration ?? null,
-  };
-}
-
-// ASCII cinema — Flick reads `format` to pick the parser (currently
-// only Simon Jansen's "asciimation" frame-stream is wired up, but
-// .cast/.ttyrec can slot in later). The movie→Flick binding lives in
-// the registry (`opens: ['movie']`) — file-opener falls back to that
-// when an entry has no explicit creator.
-export function movieEntry(row) {
-  // No explicit `icon` — let icon-glyph fall through to the registry's
-  // type→fileIcon mapping so Flick's `fileIcon: 'px-clapperboard'` wins.
-  // Hardcoding here would shadow that and force Flick's launcher icon.
-  return {
-    type: 'movie',
-    name: row.title,
-    path: '/Home/Movies/' + row.title,
-    file: row.file,
-    title: row.title,
-    credit: row.credit ?? null,
-    format: row.format || 'asciimation',
-  };
-}
-
-// A page is a static document under /pages/ served as a real file. The
-// Browser app reads `file` (a same-origin URL) and either renders markdown
-// (.md) or loads the file directly into its iframe (.html).
-export function pageEntry(row, parentPath = '/Pages') {
-  return {
-    type: 'page',
-    name: row.name,
-    path: parentPath + '/' + row.name,
-    file: 'pages/' + row.file,
-    title: row.title || row.name,
-    icon: 'px-file-text',
-  };
-}
-
-// Shortcut — a .desktop-style descriptor: declares an icon (either a
-// Pixelarticon class or an image URL via iconImg) and a target the
-// double-click should open (URL, /Pages path, /Apps/X.app
-// path, or null for inert).
-//
-// Used by /Work, /Projects, and anywhere we want a "file you can
-// double-click to open something" without modeling a whole app for it.
-export function shortcutEntry({ name, parentPath, icon, iconImg, target, ...meta }) {
-  return {
-    type: 'shortcut',
-    name,
-    path: parentPath + (parentPath.endsWith('/') ? '' : '/') + name,
-    icon: icon || null,
-    iconImg: iconImg || null,
-    target: target || null,
-    ...meta,
-  };
-}

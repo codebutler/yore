@@ -1,4 +1,5 @@
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
+import { isMobile } from '../../mobile.js';
 import { loadTemplate } from '../../template-loader.js';
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
 import { on as busOn, emit as busEmit } from '../../bus.js';
@@ -25,6 +26,7 @@ const composeWindows = new Map();   // sessionId → entry
 
 let counter = 0;
 
+/** @param {{ to?: string, toName?: string, subject?: string, body?: string, draftId?: string }} [opts] */
 export async function openCompose({ to, toName, subject, body, draftId } = {}) {
   await loadIdentity();
   if (draftId) {
@@ -53,15 +55,17 @@ export async function openCompose({ to, toName, subject, body, draftId } = {}) {
 }
 
 async function buildComposeWindow(entry) {
-  entry.win = await mountApp({
+  entry.win = await mountWindow({
     app: 'mail',
     title: 'mail:' + entry.sessionId,
-    label: 'NEW MESSAGE',
+    label: 'New Message',
     minimized: true,
     body: () => loadTemplate('js/apps/mail/template.html', 'tpl-mail-compose'),
   });
-  entry.win.style.width = '480px';
-  entry.win.style.height = '380px';
+  if (!isMobile()) {
+    entry.win.style.width = '480px';
+    entry.win.style.height = '380px';
+  }
 
   entry.toBtn = entry.win.querySelector('.mail-compose-to');
   entry.toLabelEl = entry.win.querySelector('.mail-compose-to-label');
@@ -324,7 +328,7 @@ async function send(entry) {
 }
 
 async function uniqueOutboxPath(name) {
-  const base = '/Home/Mail/Outbox/' + name;
+  const base = '/Home/Library/Mail/Outbox/' + name;
   const hit = await vfsStat(base).catch(() => null);
   if (!hit) return base;
   for (let i = 2; i < 1000; i++) {

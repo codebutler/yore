@@ -50,7 +50,7 @@ function applyAlerts() {
   const attention = !!(s && s.attention);
 
   // 1. Tray icon attention pulse — only when the window is not visible.
-  const eggWin = /** @type {HTMLElement} */ (document.querySelector('cb-window[title="Egg"]'));
+  const eggWin = /** @type {HTMLElement} */ (document.querySelector('cb-window[name="Egg"]'));
   const windowVisible = eggWin && !eggWin.classList.contains('minimized') && !eggWin.dataset.closed;
   updateTray('egg', { attention: attention && !windowVisible });
 

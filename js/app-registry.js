@@ -1,7 +1,13 @@
-// Single source of truth for everything launchable in the app — every
-// Start menu entry, every desktop alias, every wallpaper. Each entry's
-// `module` is a thunk returning a dynamic import; modules cache after
-// first load so subsequent launches are a synchronous toggle.
+// Roster of everything launchable — every Start menu entry, every
+// desktop alias, every wallpaper. Each app's metadata lives in its own
+// `./apps/<id>/manifest.js`; this file just collects them into APPS.
+// Adding/removing an app means touching its manifest, not this file.
+//
+// Manifests are tiny pure-data modules (no app code), so importing
+// them at boot stays cheap. The actual app code is still lazy via the
+// `module: () => import(...)` thunk inside each manifest — modules
+// cache after first load so subsequent launches are a synchronous
+// toggle.
 //
 // Four kinds:
 //   app       — opens a window. Toggle show/hide.
@@ -22,337 +28,181 @@
 //     stop()             — end the takeover
 //     isActive()         — returns boolean
 //   Optional:
-//     mount()            — eager-boot hook (for `eager: true` entries)
 //     openFile(entry)    — file-handler hook (paired with `opens: [...]`)
+//     openUrl(url, p)    — URL-handler hook (paired with `scheme: '...'`).
+//                          Called for cold launch AND while already
+//                          running; the app shows/focuses its own window.
+//                          See js/url-schemes.js for dispatcher + parsing.
+//     onQuit()           — lifecycle hook the registry calls during
+//                          quitApp(id) / killApp(id) / maybeQuit(id) to
+//                          flush side effects the registry can't see:
+//                          close peer connections, stop audio, release
+//                          caches, null out cached refs. The registry
+//                          owns window / tray / timer / listener teardown
+//                          via sweepRecord — apps do NOT need to close
+//                          their own windows here. Don't call onQuit
+//                          directly from app code (it bypasses the sweep
+//                          and the close-flow prompts); go through
+//                          quitApp(id) (graceful, prompt-aware) or
+//                          killApp(id) (forceful).
 //
-// Registry entries are pure metadata — no thunks. The dispatcher in
-// launchApp/startApp calls mod.show() / mod.start() / etc. directly.
-//
-// Optional fields:
+// Manifest fields (see any apps/<id>/manifest.js for a concrete example):
+//   label       — Start menu / window title display name.
+//   kind        — 'app' | 'game' | 'wallpaper' | 'saver'.
+//   category    — VFS listing folder (defaults to `kind`). Used by
+//                 appsByCategory + appPath. 'shell' opts out of /Apps.
 //   icon        — Pixelarticon class hint (e.g. 'px-user'). Falls back to
 //                 a generic mini-window glyph in the renderer.
-//   eager       — true if the module must mount at boot.
+//   description — one-line human summary of what the app is for. Surfaced
+//                 to Butler's list_apps tool so the LLM can pick an app
+//                 from a fuzzy user request.
+//   keywords    — array of search synonyms (e.g. ['browser', 'web'] for
+//                 surf). Used alongside `label` + `description` by Butler
+//                 so "open the browser" can resolve to id 'surf'.
+//   module      — thunk returning a dynamic import of the app's entry
+//                 file. Stays unloaded until the app is launched.
 //   opens       — list of VFS entry type codes this app handles. Looked
 //                 up by file-opener.js when no creator overrides it.
+//   creates     — list of { label, type, defaultName, defaultRecord }
+//                 entries for the desktop "New" submenu.
+//   scheme      — string (or array via `schemes`) of URL-scheme names
+//                 this app additionally claims (e.g. snake-app claims
+//                 'snake' to take the short name from its wallpaper
+//                 twin). Every app already implicitly claims its id as
+//                 a scheme, so most manifests don't need to declare this.
+//                 Resolved by js/url-schemes.js → mod.openUrl() if the
+//                 app exports one, otherwise the dispatcher just
+//                 launches the app.
+//   fileIcon    — file-glyph override (otherwise composed from icon).
+
+// ── Lazy app windows ─────────────────────────────────────────────────
+import { manifest as surfManifest      } from './apps/surf/manifest.js';
+import { manifest as buddiesManifest   } from './apps/buddies/manifest.js';
+import { manifest as butlerManifest    } from './apps/butler/manifest.js';
+import { manifest as wireManifest      } from './apps/wire/manifest.js';
+import { manifest as ampManifest       } from './apps/amp/manifest.js';
+import { manifest as camManifest       } from './apps/cam/manifest.js';
+import { manifest as grooveManifest    } from './apps/groove/manifest.js';
+import { manifest as flickManifest     } from './apps/flick/manifest.js';
+import { manifest as calcManifest      } from './apps/calc/manifest.js';
+import { manifest as stickiesManifest  } from './apps/stickies/manifest.js';
+import { manifest as textManifest      } from './apps/text/manifest.js';
+import { manifest as pageManifest      } from './apps/page/manifest.js';
+import { manifest as sheetManifest     } from './apps/sheet/manifest.js';
+import { manifest as slideManifest     } from './apps/slide/manifest.js';
+import { manifest as mailManifest      } from './apps/mail/manifest.js';
+import { manifest as solitaireManifest } from './apps/solitaire/manifest.js';
+import { manifest as heartsManifest    } from './apps/hearts/manifest.js';
+import { manifest as paintManifest     } from './apps/paint/manifest.js';
+import { manifest as clockManifest     } from './apps/clock/manifest.js';
+import { manifest as calendarManifest  } from './apps/calendar/manifest.js';
+import { manifest as cardsManifest     } from './apps/cards/manifest.js';
+import { manifest as internalsManifest } from './apps/internals/manifest.js';
+import { manifest as glyphsManifest    } from './apps/glyphs/manifest.js';
+import { manifest as settingsScreensaverManifest } from './apps/settings-screensaver/manifest.js';
+import { manifest as settingsSharingManifest     } from './apps/settings-sharing/manifest.js';
+import { manifest as filerManifest     } from './apps/filer/manifest.js';
+import { manifest as eggManifest       } from './apps/egg/manifest.js';
+import { manifest as reversiManifest   } from './apps/reversi/manifest.js';
+import { manifest as pinballManifest   } from './apps/pinball/manifest.js';
+import { manifest as chopperManifest   } from './apps/chopper/manifest.js';
+import { manifest as doomManifest      } from './apps/doom/manifest.js';
+
+// ── Games (wallpaper twin + windowed twin live in the same dir) ──────
+import { wallpaperManifest as snakeManifest,    appManifest as snakeAppManifest    } from './apps/snake/manifest.js';
+import { wallpaperManifest as arkanoidManifest, appManifest as arkanoidAppManifest } from './apps/arkanoid/manifest.js';
+import { wallpaperManifest as chompManifest,    appManifest as chompAppManifest    } from './apps/chomp/manifest.js';
+import { wallpaperManifest as invadersManifest, appManifest as invadersAppManifest } from './apps/invaders/manifest.js';
+import { wallpaperManifest as minesManifest,    appManifest as minesAppManifest    } from './apps/mines/manifest.js';
+import { wallpaperManifest as wallsManifest,    appManifest as wallsAppManifest    } from './apps/walls/manifest.js';
+import { appManifest as tetrisAppManifest      } from './apps/tetris/manifest.js';
+import { appManifest as asteroidsAppManifest   } from './apps/asteroids/manifest.js';
+
+// ── Wallpapers (ambient full-screen visual) ──────────────────────────
+import { manifest as matrixManifest     } from './apps/matrix/manifest.js';
+import { manifest as conwayManifest     } from './apps/conway/manifest.js';
+import { manifest as snowManifest       } from './apps/snow/manifest.js';
+import { manifest as sonarManifest      } from './apps/sonar/manifest.js';
+import { manifest as mandelbrotManifest } from './apps/mandelbrot/manifest.js';
+import { manifest as turingManifest     } from './apps/turing/manifest.js';
+import { manifest as crosshairManifest  } from './apps/crosshair/manifest.js';
+
+// ── Savers (screensaver pool) ────────────────────────────────────────
+import { manifest as bouncingLogoManifest   } from './apps/bouncing-logo/manifest.js';
+import { manifest as starfieldManifest      } from './apps/starfield/manifest.js';
+import { manifest as pipesManifest          } from './apps/pipes/manifest.js';
+import { manifest as flyingToastersManifest } from './apps/flying-toasters/manifest.js';
 
 export const APPS = {
-  // Work, Projects, and Contact used to be custom apps with their own
-  // window templates. They're now plain VFS folders (/Work, /Projects,
-  // /Contact) full of .desktop-style shortcut files — see the mount
-  // table in js/vfs/index.js. Desktop aliases for them point at the
-  // folder paths; double-click opens a Filer window.
+  surf:                  surfManifest,
+  buddies:               buddiesManifest,
+  butler:                butlerManifest,
+  wire:                  wireManifest,
+  amp:                   ampManifest,
+  cam:                   camManifest,
+  groove:                grooveManifest,
+  flick:                 flickManifest,
+  calc:                  calcManifest,
+  stickies:              stickiesManifest,
+  text:                  textManifest,
+  page:                  pageManifest,
+  sheet:                 sheetManifest,
+  slide:                 slideManifest,
+  mail:                  mailManifest,
+  solitaire:             solitaireManifest,
+  hearts:                heartsManifest,
+  paint:                 paintManifest,
+  clock:                 clockManifest,
+  calendar:              calendarManifest,
+  cards:                 cardsManifest,
+  internals:             internalsManifest,
+  glyphs:                glyphsManifest,
+  'settings-screensaver': settingsScreensaverManifest,
+  'settings-sharing':    settingsSharingManifest,
+  filer:                 filerManifest,
+  egg:                   eggManifest,
+  reversi:               reversiManifest,
 
-  // ── Lazy app windows ────────────────────────────────────────────────
-  browser: {
-    label: 'Browser',
-    kind: 'app',
-    category: 'internet',
-    icon: 'px-globe',          // launcher glyph
-    fileIcon: 'px-file-text',  // page-file glyph
-    opens: ['page'],
-    module: () => import('./apps/browser/index.js'),
-  },
-  buddies: {
-    label: 'Buddies',
-    kind: 'app',
-    category: 'internet',
-    icon: 'px-users',
-    module: () => import('./apps/buddies/index.js'),
-  },
-  player: {
-    // Lazy: tray icon + windows are created on first launch. The startClosed
-    // window scaffolding in mount() is still used when the user opens it,
-    // it just doesn't run at boot anymore.
-    label: 'Player',
-    kind: 'app',
-    category: 'media',
-    icon: 'px-music-hn',
-    opens: ['music'],
-    module: () => import('./apps/player/index.js'),
-  },
-  cam: {
-    label: 'Cam',
-    kind: 'app',
-    category: 'media',
-    icon: 'px-video',
-    module: () => import('./apps/cam/index.js'),
-  },
-  groove: {
-    label: 'Groove',
-    kind: 'app',
-    category: 'media',
-    icon: 'px-keyboard-music',
-    module: () => import('./apps/groove/index.js'),
-  },
-  flick: {
-    label: 'Flick',
-    kind: 'app',
-    category: 'media',
-    icon: 'px-video-np',        // launcher glyph
-    fileIcon: 'px-clapperboard', // movie-file glyph
-    opens: ['movie'],
-    module: () => import('./apps/flick/index.js'),
-  },
-  calculator: {
-    label: 'Calc',
-    kind: 'app',
-    category: 'tool',
-    icon: 'px-calculator',
-    module: () => import('./apps/calculator/index.js'),
-  },
-  notes: {
-    label: 'Notes',
-    kind: 'app',
-    category: 'tool',
-    icon: 'px-note',
-    eager: true,                 // mount() runs the doc→note migration + seeds the welcome note
-    opens:   ['note'],
-    creates: [{
-      label: 'Note',
-      type:  'note',
-      defaultName:   'New Note',
-      defaultRecord: { type: 'note', creator: 'notes', body: '' },
-    }],
-    module: () => import('./apps/notes/index.js'),
-  },
-  write: {
-    label: 'Write',
-    kind: 'app',
-    category: 'work',
-    icon: 'px-pen-square',
-    fileIcon: 'px-file-text',
-    opens:   ['doc'],
-    creates: [{
-      label: 'Write Document',
-      type:  'doc',
-      defaultName:   'New Document',
-      defaultRecord: { type: 'doc', creator: 'write', body: '<p></p>' },
-    }],
-    module: () => import('./apps/write/index.js'),
-  },
-  sheet: {
-    label: 'Sheet',
-    kind: 'app',
-    category: 'work',
-    icon: 'px-grid-2x2',
-    opens:   ['sheet'],
-    creates: [{
-      label: 'Sheet',
-      type:  'sheet',
-      defaultName:   'New Sheet',
-      defaultRecord: {
-        type: 'sheet',
-        creator: 'sheet',
-        body: '{"version":1,"cells":{},"cols":{},"rows":{},"images":[]}',
-      },
-    }],
-    module: () => import('./apps/sheet/index.js'),
-  },
-  mail: {
-    label: 'Mail',
-    kind: 'app',
-    category: 'internet',
-    icon: 'px-mail',
-    fileIcon: 'px-mail',
-    opens:   ['mail'],
-    creates: [{
-      label: 'Mail Message',
-      type:  'mail',
-      defaultName:   'New Message',
-      defaultRecord: { type: 'mail', creator: 'mail', body: '' },
-    }],
-    module: () => import('./apps/mail/index.js'),
-  },
-  solitaire: {
-    label: 'Solitaire',
-    kind: 'app',          // launch semantics: windowed
-    category: 'game',     // listing placement: /Apps/Games
-    icon: 'px-spade',
-    module: () => import('./apps/solitaire/index.js'),
-  },
-  hearts: {
-    label: 'Hearts',
-    kind: 'app',
-    category: 'game',
-    icon: 'px-heart',
-    module: () => import('./apps/hearts/index.js'),
-  },
-  paint: {
-    label: 'Paint',
-    kind: 'app',
-    category: 'tool',
-    icon: 'px-paint-brush',
-    opens:   ['image'],
-    creates: [{
-      label: 'Image',
-      type:  'image',
-      defaultName:   'New Image',
-      defaultRecord: { type: 'image', creator: 'paint', body: '' },
-    }],
-    module: () => import('./apps/paint/index.js'),
-  },
-  clock: {
-    label: 'Clock',
-    kind: 'app',
-    category: 'tool',
-    icon: 'px-clock',
-    module: () => import('./apps/clock/index.js'),
-  },
-  calendar: {
-    label: 'Calendar',
-    kind: 'app',
-    category: 'tool',
-    icon: 'px-calendar-2',
-    module: () => import('./apps/calendar/index.js'),
-  },
-  cards: {
-    label: 'Cards',
-    kind: 'app',
-    category: 'tool',
-    icon: 'px-contact',
-    opens:   ['card'],
-    creates: [{
-      label: 'Cards',
-      type:  'card',
-      defaultName:   'New Cards',
-      defaultRecord: { type: 'card', creator: 'cards', body: '{"cards":[]}' },
-    }],
-    module: () => import('./apps/cards/index.js'),
-  },
-  monitor: {
-    // Combined Task Manager + Bus Monitor + Registry Editor. Three tabs:
-    // Processes (Quit / Kill), Bus (event log + property browser),
-    // Registry (localStorage editor).
-    label: 'Monitor',
-    kind: 'app',
-    category: 'tool',
-    icon: 'px-list-box',
-    module: () => import('./apps/monitor/index.js'),
-  },
-  'settings-screensaver': {
-    label: 'Screen Saver',
-    kind: 'app',
-    category: 'setting',     // lives in /System/Settings
-    icon: 'px-settings-cog',
-    module: () => import('./apps/settings-screensaver/index.js'),
-  },
-  'settings-sharing': {
-    label: 'Sharing',
-    kind: 'app',
-    category: 'setting',
-    icon: 'px-pc-case',
-    module: () => import('./apps/settings-sharing/index.js'),
-  },
-  filer: {
-    // Registry label + icon present as "PC" (entry point to browse
-    // the whole VFS). The app itself is still Filer — each opened
-    // window labels its titlebar with the current folder name, not
-    // the registry label.
-    //
-    // category:'shell' keeps PC out of every /Apps* and /System* mount
-    // (nothing lists `shell`). Launch surfaces are the desktop icon
-    // and the hard-coded Start menu entry — PC is OS chrome, not
-    // user-installed software, so it shouldn't appear browsing files.
-    label: 'PC',
-    kind: 'app',
-    category: 'shell',
-    icon: 'px-computer',      // launcher glyph (PC entry point)
-    fileIcon: 'px-folder',    // folder-entry glyph
-    opens:   ['folder'],
-    creates: [{
-      label: 'Folder',
-      type:  'folder',
-      defaultName:   'New Folder',
-      defaultRecord: { type: 'folder' },
-    }],
-    module: () => import('./apps/filer/index.js'),
-  },
-  egg: {
-    // Lazy: window + tray icon are created on first launch. The pet sim
-    // only ticks while the app is loaded; it no longer runs from boot.
-    label: 'Egg',
-    kind: 'app',
-    category: 'game',
-    icon: 'px-egg',
-    module: () => import('./apps/egg/index.js'),
-  },
-  reversi: {
-    label: 'Reversi',
-    kind: 'app',
-    category: 'game',
-    icon: 'px-target',
-    module: () => import('./apps/reversi/index.js'),
-  },
+  // Games-as-wallpapers — interactive full-screen takeover. Same
+  // launch semantics as ambient wallpapers (start/stop, mutually
+  // exclusive). Each has a windowed twin below ('<name>-app') that
+  // runs the same game logic inside a cb-window.
+  snake:                 snakeManifest,
+  arkanoid:              arkanoidManifest,
+  chomp:                 chompManifest,
+  invaders:              invadersManifest,
+  mines:                 minesManifest,
+  walls:                 wallsManifest,
 
-  // ── Games-as-wallpapers (interactive full-screen takeover). These
-  //     live under /System/Toys + the desktop wallpaper picker
-  //     because they're full-screen visuals — same launch semantics
-  //     as ambient wallpapers (start/stop, mutually exclusive). Each
-  //     also has a windowed twin below ('<name>-app') that runs the
-  //     same game logic inside a cb-window.
-  snake:    { label: 'Snake',    kind: 'game', category: 'wallpaper', icon: 'px-spiral',  module: () => import('./apps/snake/index.js') },
-  arkanoid: { label: 'Arkanoid', kind: 'game', category: 'wallpaper', icon: 'px-gamepad', module: () => import('./apps/arkanoid/index.js') },
-  chomp:    { label: 'Chomp',    kind: 'game', category: 'wallpaper', icon: 'px-ghost',   module: () => import('./apps/chomp/index.js') },
-  invaders: { label: 'Invaders', kind: 'game', category: 'wallpaper', icon: 'px-alien',   module: () => import('./apps/invaders/index.js') },
-  mines:    { label: 'Mines',    kind: 'game', category: 'wallpaper', icon: 'px-bomb',    module: () => import('./apps/mines/index.js') },
-  walls:    { label: 'Walls',    kind: 'game', category: 'wallpaper', icon: 'px-volleyball',  module: () => import('./apps/walls/index.js') },
+  // Toys-as-apps — same game logic, windowed. category:'game' places
+  // them in /Apps/Games alongside Cards and Egg.
+  'snake-app':           snakeAppManifest,
+  'arkanoid-app':        arkanoidAppManifest,
+  'chomp-app':           chompAppManifest,
+  'invaders-app':        invadersAppManifest,
+  'mines-app':           minesAppManifest,
+  'walls-app':           wallsAppManifest,
+  'tetris-app':          tetrisAppManifest,
+  'asteroids-app':       asteroidsAppManifest,
 
-  // ── Toys-as-apps. Same game logic as the wallpaper twins above, but
-  //     mounted in a cb-window with no desktop-window obstacles — the
-  //     game plays inside its own window instead of taking over the
-  //     screen. category:'game' places them in /Apps/Games alongside
-  //     Cards and Egg.
-  'snake-app':    { label: 'Snake',    kind: 'app', category: 'game', icon: 'px-spiral',  module: () => import('./apps/snake/app.js') },
-  'arkanoid-app': { label: 'Arkanoid', kind: 'app', category: 'game', icon: 'px-gamepad', module: () => import('./apps/arkanoid/app.js') },
-  'chomp-app':    { label: 'Chomp',    kind: 'app', category: 'game', icon: 'px-ghost',   module: () => import('./apps/chomp/app.js') },
-  'invaders-app': { label: 'Invaders', kind: 'app', category: 'game', icon: 'px-alien',   module: () => import('./apps/invaders/app.js') },
-  'mines-app':    { label: 'Mines',    kind: 'app', category: 'game', icon: 'px-bomb',    module: () => import('./apps/mines/app.js') },
-  'walls-app':    { label: 'Walls',    kind: 'app', category: 'game', icon: 'px-volleyball',  module: () => import('./apps/walls/app.js') },
-  'tetris-app':   { label: 'Tetris',   kind: 'app', category: 'game', icon: 'px-blocks',  module: () => import('./apps/tetris/app.js') },
-  'asteroids-app': { label: 'Asteroids', kind: 'app', category: 'game', icon: 'px-asteroid', module: () => import('./apps/asteroids/app.js') },
+  pinball:               pinballManifest,
+  chopper:               chopperManifest,
+  doom:                  doomManifest,
 
-  pinball: {
-    label: 'Pinball',
-    kind: 'app',
-    category: 'game',
-    icon: 'px-zap',
-    module: () => import('./apps/pinball/index.js'),
-  },
+  // Wallpapers
+  matrix:                matrixManifest,
+  conway:                conwayManifest,
+  snow:                  snowManifest,
+  sonar:                 sonarManifest,
+  mandelbrot:            mandelbrotManifest,
+  turing:                turingManifest,
+  crosshair:             crosshairManifest,
 
-  chopper: {
-    label: 'Chopper',
-    kind: 'app',
-    category: 'game',
-    icon: 'px-gamepad',
-    module: () => import('./apps/chopper/index.js'),
-  },
-
-  // DOOM (chocolate-doom wasm vendored under vendor/doom/). Single
-  // windowed app — no wallpaper twin; the engine takes too much canvas
-  // real estate to read at desktop scale. P2P deathmatch will plug into
-  // the existing Trystero stack via a WebSocket polyfill (see
-  // js/apps/doom/net.js once it lands).
-  doom: {
-    label: 'DOOM',
-    kind: 'app',
-    category: 'game',
-    icon: 'px-gun',
-    module: () => import('./apps/doom/index.js'),
-  },
-
-  // ── Wallpapers (ambient full-screen visual) ──────────────────────────
-  matrix:     { label: 'Matrix',     kind: 'wallpaper', icon: 'px-square', module: () => import('./apps/matrix/index.js') },
-  conway:     { label: 'Conway',     kind: 'wallpaper', icon: 'px-square', module: () => import('./apps/conway/index.js') },
-  snow:       { label: 'Snow',       kind: 'wallpaper', icon: 'px-cloud',  module: () => import('./apps/snow/index.js') },
-  sonar:      { label: 'Sonar',      kind: 'wallpaper', icon: 'px-radio',  module: () => import('./apps/sonar/index.js') },
-  mandelbrot: { label: 'Mandelbrot', kind: 'wallpaper', icon: 'px-image',  module: () => import('./apps/mandelbrot/index.js') },
-  turing:     { label: 'Turing',     kind: 'wallpaper', icon: 'px-square', module: () => import('./apps/turing/index.js') },
-
-  // ── Savers (screensaver pool) ────────────────────────────────────────
-  'bouncing-logo':   { label: 'Bouncing Logo',   kind: 'saver', icon: 'px-square', module: () => import('./apps/bouncing-logo/index.js') },
-  starfield:         { label: 'Starfield',       kind: 'saver', icon: 'px-square', module: () => import('./apps/starfield/index.js') },
-  pipes:             { label: 'Pipes',           kind: 'saver', icon: 'px-square', module: () => import('./apps/pipes/index.js') },
-  'flying-toasters': { label: 'Flying Toasters', kind: 'saver', icon: 'px-square', module: () => import('./apps/flying-toasters/index.js') },
+  // Savers
+  'bouncing-logo':       bouncingLogoManifest,
+  starfield:             starfieldManifest,
+  pipes:                 pipesManifest,
+  'flying-toasters':     flyingToastersManifest,
 };
 
 // Full-screen-visual kinds: any of these takes over the grid canvas.
@@ -367,10 +217,10 @@ const VISUAL_KINDS = new Set(['wallpaper', 'saver', 'game']);
 // icons, intervals, timeouts, RAFs, listeners, observers, bus subs,
 // custom teardowns. Apps acquire resources through the `proc.*` helpers
 // returned by getProc(id) so the registry can guarantee clean teardown
-// on kill, even if the module's quit() is missing, broken, or no-ops.
+// on kill, even if the module's onQuit() is missing, broken, or no-ops.
 
 import { emit as busEmit, on as busOn } from './bus.js';
-import { TOPIC_WINDOW_CLOSED } from './window-actions.js';
+import { TOPIC_WINDOW_CLOSED, closeWindow, SHOW_HIDE_MS } from './window-actions.js';
 
 export const TOPIC_PROCESSES_CHANGED = 'cb.processes.changed';
 export const TOPIC_SERVICES_CHANGED  = 'cb.services.changed';
@@ -379,7 +229,8 @@ class ProcessRecord {
   constructor(id, entry) {
     this.id        = id;
     this.entry     = entry;
-    this.module    = null;
+    this.module    = null;     // raw module object (lazy import result)
+    this.instance  = null;     // active app instance (module.create() result, or module itself for legacy apps)
     this.windows   = new Set();
     this.tray      = new Set();
     this.intervals = new Set();
@@ -389,9 +240,16 @@ class ProcessRecord {
     this.observers = new Set();
     this.unsubs    = new Set();
     this.teardowns = new Set();
+    this._quitting = false;  // guards quitApp re-entrancy (see quitApp)
   }
   hasLiveWindow() {
-    for (const w of this.windows) if (!w.dataset.closed) return true;
+    // A window is "live" if it's both still mounted in the DOM and not
+    // marked closed. Apps that w.remove() directly (without calling
+    // unregisterWindow) leave detached refs in the Set; isConnected
+    // catches those instead of trusting them as alive.
+    for (const w of this.windows) {
+      if (w.isConnected && !w.dataset.closed) return true;
+    }
     return false;
   }
   isAlive() {
@@ -401,8 +259,8 @@ class ProcessRecord {
     if (this.rafIds.size   || this.listeners.size)     return true;
     if (this.observers.size || this.unsubs.size)       return true;
     if (this.teardowns.size)                           return true;
-    if (VISUAL_KINDS.has(this.entry?.kind) && this.module) {
-      try { return !!this.module.isActive?.(); } catch { return false; }
+    if (VISUAL_KINDS.has(this.entry?.kind) && this.instance) {
+      try { return !!this.instance.isActive?.(); } catch { return false; }
     }
     return false;
   }
@@ -426,7 +284,7 @@ function notifyProcessesChanged() {
 // Per-app handle. Apps stash this at module scope and use it for every
 // resource acquisition. Each helper auto-records against the owning
 // record so killApp(id) can walk and tear down even when the module's
-// own quit() is missing, broken, or no-ops.
+// own onQuit() is missing, broken, or no-ops.
 export function getProc(id) {
   const rec = ensureRecord(id);
   return {
@@ -512,6 +370,22 @@ export function unregisterWindow(id, winEl) {
   rec.windows.delete(winEl);
   notifyProcessesChanged();
 }
+
+// All live (mounted, not closed) cb-windows for an app. Covers cached
+// windows (singleton: true / instanceKey: ...) AND uncached windows
+// (apps that mount fresh-per-launch). Apps use this for "do something
+// to every open instance" — broadcast events, flush state, etc. — and
+// for the focus-existing-or-mount-new pattern when they choose not to
+// rely on the cache.
+export function appWindows(id) {
+  const rec = processes.get(id);
+  if (!rec) return [];
+  const out = [];
+  for (const w of rec.windows) {
+    if (w.isConnected && !w.dataset.closed) out.push(w);
+  }
+  return out;
+}
 export function registerTrayIcon(trayId, trayEl) {
   const ownerId = trayOwnerFor(trayId);
   if (!ownerId || !trayEl) return;
@@ -539,58 +413,116 @@ function trayOwnerFor(trayId) {
 function moduleFor(id) { return processes.get(id)?.module || null; }
 function isLoaded(id)  { return !!moduleFor(id); }
 
+// loadApp returns the live "app instance". For apps that export a
+// `create()` factory, the registry calls create() lazily on first
+// launch, caches the returned object on the process record, and
+// releases it during maybeQuit so the next launch gets a fresh
+// instance (with reset state).
+//
+// For legacy apps that export show/hide/etc directly at the module
+// level, the module *is* the instance — `create` is undefined, so we
+// just return the module. Both shapes flow through the same callers
+// (mod.show(...), mod.isVisible(), etc.).
 async function loadApp(id) {
-  const existing = moduleFor(id);
-  if (existing) return existing;
-  const entry = APPS[id];
-  if (!entry) throw new Error('Unknown app: ' + id);
-  const mod = await entry.module();
-  ensureRecord(id).module = mod;
+  const rec = ensureRecord(id);
+  if (rec.instance) return rec.instance;
+  if (!rec.module) {
+    const entry = APPS[id];
+    if (!entry) throw new Error('Unknown app: ' + id);
+    rec.module = await entry.module();
+  }
+  rec.instance = typeof rec.module.create === 'function'
+    ? rec.module.create()
+    : rec.module;
   notifyProcessesChanged();
-  return mod;
+  return rec.instance;
 }
 
 // ── Quit / Kill ──────────────────────────────────────────────────────
 
-// Cooperative shutdown. Calls mod.quit() (best-effort), then in the
-// next microtask checks the record: if the module released everything
-// it held, drop the record. Otherwise leave it — the Monitor keeps
-// showing the row, the user can retry Quit or escalate to Kill.
-export function quitApp(id) {
+// Run the app's onQuit() flush (best-effort), tear down every tracked
+// resource, stop a visual if applicable, and drop the record. Shared by
+// killApp (forceful) and quitApp (after the close flow's prompts have
+// all been confirmed).
+function teardownApp(id) {
   const rec = processes.get(id);
   if (!rec) return;
-  try { rec.module?.quit?.(); }
-  catch (e) { console.error('[registry] quit threw:', id, e); }
-  Promise.resolve().then(() => {
-    const cur = processes.get(id);
-    if (cur && !cur.isAlive()) processes.delete(id);
-    notifyProcessesChanged();
-  });
-}
-
-// Auto-quit hook: after a window cluster closes, check whether the
-// owning record has any footprint left. If not, drop the record (and
-// give the module one last quit() call). Triggered by the bus signal
-// window-actions emits after hideWindowGroup completes.
-export function maybeQuit(id) {
-  const rec = processes.get(id);
-  if (!rec) return;
-  if (rec.isAlive()) return;
-  try { rec.module?.quit?.(); }
-  catch (e) { console.error('[registry] quit threw:', id, e); }
+  try { rec.instance?.onQuit?.(); }
+  catch (e) { console.error('[registry] onQuit threw:', id, e); }
+  sweepRecord(rec, id);
+  if (VISUAL_KINDS.has(rec.entry?.kind)) {
+    try { rec.instance?.stop?.(); }
+    catch (e) { console.error('[registry] stop threw:', id, e); }
+  }
+  rec.instance = null;
   processes.delete(id);
   notifyProcessesChanged();
 }
 
-// Forceful shutdown. Best-effort mod.quit() to give the module a chance
-// to flush state, then walk the record and tear down every tracked
-// resource ourselves. Drop the record regardless of what the module did.
-export function killApp(id) {
+// Graceful, cancellable quit. Drives each of the app's window clusters
+// through the real close flow (closeWindow) so per-window prompts —
+// document "Delete this draft?", the dirty-cluster discard-changes
+// dialog — fire and the user can cancel. The first cancelled close
+// aborts the whole quit (nothing is torn down). Once every window has
+// closed, teardownApp flushes onQuit() and sweeps the leftover footprint
+// (tray icon, timers, listeners) and drops the record.
+//
+// _quitting guards re-entrancy: amp wires onClose: () => quitApp('amp'),
+// so closeWindow → _closeAction → quitApp would loop forever otherwise.
+// The inner call no-ops; the outer quit's teardownApp removes the window.
+export async function quitApp(id) {
+  const rec = processes.get(id);
+  if (!rec || rec._quitting) return;
+  rec._quitting = true;
+  // Lead/ungrouped windows only — closeWindow handles cluster members.
+  const leads = appWindows(id).filter(
+    (w) => !w.hasAttribute('group') || w.hasAttribute('group-lead'),
+  );
+  for (const w of leads) {
+    let closed = false;
+    try { closed = await closeWindow(w); }
+    catch (e) { console.error('[registry] quit close threw:', id, e); }
+    if (!closed) { rec._quitting = false; return; }  // user cancelled → abort
+  }
+  // All windows closed. Defer the teardown by the close-flow fade so the
+  // window finishes animating out before sweepRecord yanks it from the DOM.
+  // (_quitting stays true through the defer; teardownApp drops the record.)
+  setTimeout(() => teardownApp(id), SHOW_HIDE_MS);
+}
+
+// Auto-quit hook: after a window cluster closes, check whether the
+// owning record has any footprint left. If not, drop the record (and
+// give the module one last onQuit() call). Triggered by the bus signal
+// window-actions emits after hideWindowGroup completes.
+//
+// Apps with module-level state (a cached `mountPromise`, a cached `win`
+// ref) MUST export an `onQuit()` that resets that state — otherwise the
+// next launch thinks it's already mounted but finds the DOM gone.
+// Apps that don't define `onQuit()` still get their cb-windows removed
+// here as a safety net, so the DOM doesn't leak; the module-state
+// staleness is on the app to fix.
+export function maybeQuit(id) {
   const rec = processes.get(id);
   if (!rec) return;
-  try { rec.module?.quit?.(); }
-  catch (e) { console.error('[registry] quit (during kill) threw:', id, e); }
+  if (rec.isAlive()) return;
+  try { rec.instance?.onQuit?.(); }
+  catch (e) { console.error('[registry] onQuit threw:', id, e); }
+  sweepRecord(rec, id);
+  // Release the instance so GC can reclaim it. The raw module stays
+  // cached on the record (ES modules can't be unloaded) but the
+  // instance — closures, refs to DOM, in-memory caches — gets dropped.
+  // Next launch calls module.create() again for a fresh instance.
+  rec.instance = null;
+  processes.delete(id);
+  notifyProcessesChanged();
+}
 
+// Tear down every tracked resource on a process record. Shared by
+// maybeQuit (cooperative — runs after mod.onQuit()) and killApp
+// (forceful — runs even if mod.onQuit() threw). The Sets are
+// intentionally walked individually so one failing teardown doesn't
+// skip the rest.
+function sweepRecord(rec, id) {
   for (const winEl of rec.windows)   { try { winEl.remove();   } catch {} }
   for (const trayEl of rec.tray)     { try { trayEl.remove();  } catch {} }
   for (const tid of rec.intervals)   { try { clearInterval(tid); } catch {} }
@@ -602,17 +534,17 @@ export function killApp(id) {
   for (const obs of rec.observers)   { try { obs.disconnect(); } catch {} }
   for (const fn of rec.unsubs)       { try { fn(); } catch (e) { console.error('[registry] unsub threw:', id, e); } }
   for (const fn of rec.teardowns)    { try { fn(); } catch (e) { console.error('[registry] teardown threw:', id, e); } }
-
-  if (VISUAL_KINDS.has(rec.entry?.kind)) {
-    try { rec.module?.stop?.(); }
-    catch (e) { console.error('[registry] stop threw:', id, e); }
-  }
-  processes.delete(id);
-  notifyProcessesChanged();
 }
 
-// Cooperative stop for a visual. Visuals have no module-level quit()
-// and own no DOM/tray footprint, so the quit/maybeQuit flow doesn't
+// Forceful shutdown — no prompts, no cancel. Best-effort onQuit() then
+// tear everything down regardless of what the module did. The escape
+// hatch for a wedged app (Monitor's Kill button).
+export function killApp(id) {
+  teardownApp(id);
+}
+
+// Cooperative stop for a visual. Visuals have no onQuit() hook and
+// own no DOM/tray footprint, so the quit/maybeQuit flow doesn't
 // fit. Used by launchApp's toggle and the mutual-exclusion sweep when
 // another visual takes over the grid canvas. Also clears any resources
 // the visual registered through proc.* so an uncooperative stop() can't
@@ -620,7 +552,7 @@ export function killApp(id) {
 function unloadVisual(id) {
   const rec = processes.get(id);
   if (!rec) return;
-  try { if (rec.module?.isActive?.()) rec.module.stop(); }
+  try { if (rec.instance?.isActive?.()) rec.instance.stop(); }
   catch (e) { console.error('[registry] stop threw:', id, e); }
   for (const rid of rec.rafIds)    { try { cancelAnimationFrame(rid); } catch {} }
   for (const tid of rec.intervals) { try { clearInterval(tid); } catch {} }
@@ -631,6 +563,7 @@ function unloadVisual(id) {
   for (const obs of rec.observers) { try { obs.disconnect(); } catch {} }
   for (const fn of rec.unsubs)    { try { fn(); } catch {} }
   for (const fn of rec.teardowns) { try { fn(); } catch {} }
+  rec.instance = null;
   processes.delete(id);
   notifyProcessesChanged();
 }
@@ -657,7 +590,7 @@ export function listRunningProcesses() {
       icon: entry.icon || null,
       kind: entry.kind || 'app',
       isVisual: VISUAL_KINDS.has(entry.kind),
-      windowCount: [...rec.windows].filter((w) => !w.dataset.closed).length,
+      windowCount: [...rec.windows].filter((w) => w.isConnected && !w.dataset.closed).length,
       hasTray: rec.tray.size > 0,
     });
   }
@@ -703,11 +636,41 @@ export function notifyServicesChanged() {
 // app from the Start menu.
 export const loadAppModule = loadApp;
 
-// Toggle launch: show ↔ hide for app windows; start ↔ stop for visuals
-// (with mutual exclusion across game / wallpaper / saver). Args are
-// forwarded to mod.start() / mod.show() so e.g. snake can take the
-// click coords.
-export async function launchApp(id, ...args) {
+// Focus-or-launch — show the app's window (or activate a visual) and
+// never hide/stop it as a side-effect. Used by entrypoints whose
+// semantics are "open this app", not "toggle": Start menu, Run dialog,
+// Quick Launch, file-opener (double-click), taskbar right-click "Open".
+// Tray icons use `toggleAppVisibility` instead (clicking a tray icon
+// for an open app should hide it, since the tray entry persists).
+export async function openApp(id, ...args) {
+  const entry = APPS[id];
+  if (!entry) throw new Error('Unknown app: ' + id);
+  const mod = await loadApp(id);
+  if (entry.kind === 'app') {
+    mod.show(...args);
+    return;
+  }
+  if (VISUAL_KINDS.has(entry.kind)) {
+    // Already active → no-op (Start-menu "Wallpaper > X" shouldn't
+    // turn off the wallpaper).
+    if (mod.isActive()) return;
+    for (const [otherId, otherEntry] of Object.entries(APPS)) {
+      if (!VISUAL_KINDS.has(otherEntry.kind)) continue;
+      if (otherId === id) continue;
+      if (!isLoaded(otherId)) continue;
+      unloadVisual(otherId);
+    }
+    mod.start(...args);
+  }
+}
+
+// Toggle visibility: show ↔ hide for app windows; start ↔ stop for
+// visuals (with mutual exclusion across game / wallpaper / saver).
+// Args forwarded to mod.start() / mod.show(). Use for tray icon
+// onClick — launchers (Start menu, Run dialog, file open, Quick
+// Launch) must call openApp instead so they never accidentally close
+// an already-running app.
+export async function toggleAppVisibility(id, ...args) {
   const entry = APPS[id];
   if (!entry) throw new Error('Unknown app: ' + id);
   const mod = await loadApp(id);
@@ -732,13 +695,13 @@ export async function launchApp(id, ...args) {
 }
 
 // Synchronous "is this app active right now" — used by menus to render
-// checkmarks. False for any app whose module hasn't loaded yet.
+// checkmarks. False for any app whose instance hasn't been created yet.
 export function isAppActive(id) {
-  const mod = moduleFor(id);
-  if (!mod) return false;
+  const inst = processes.get(id)?.instance;
+  if (!inst) return false;
   const entry = APPS[id];
-  if (entry.kind === 'app')         return mod.isVisible();
-  if (VISUAL_KINDS.has(entry.kind)) return mod.isActive();
+  if (entry.kind === 'app')         return inst.isVisible();
+  if (VISUAL_KINDS.has(entry.kind)) return inst.isActive();
   return false;
 }
 
@@ -777,8 +740,8 @@ export function stopApp(id) {
 export function currentVisualId() {
   for (const [id, entry] of Object.entries(APPS)) {
     if (!VISUAL_KINDS.has(entry.kind)) continue;
-    const mod = moduleFor(id);
-    if (mod && mod.isActive()) return id;
+    const inst = processes.get(id)?.instance;
+    if (inst && inst.isActive()) return id;
   }
   return null;
 }
@@ -799,20 +762,6 @@ export function eligibleSaverIds() {
   return Object.entries(APPS)
     .filter(([, entry]) => entry.kind === 'saver')
     .map(([id]) => id);
-}
-
-// Boot helper: load + mount every entry marked `eager: true`. These are
-// the apps with windows that need to be present at boot (so render.js
-// can populate them, layoutWindows can position them).
-export async function mountEagerApps() {
-  const work = [];
-  for (const [id, entry] of Object.entries(APPS)) {
-    if (!entry.eager) continue;
-    work.push(loadApp(id).then(mod => {
-      if (typeof mod.mount === 'function') return mod.mount();
-    }));
-  }
-  await Promise.all(work);
 }
 
 // ── VFS / launcher helpers ────────────────────────────────────────────

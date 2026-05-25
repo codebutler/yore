@@ -5,14 +5,15 @@
 // Keyboard nav uses context-menu-keyboard.js (the same helper desktop-menu
 // uses), giving us arrows / Enter / Esc / type-to-jump for free.
 
-import { list as vfsList } from '../vfs/index.js';
+import { list as vfsList, stat as vfsStat, isSharedPath } from '../vfs/index.js';
 import { APPS } from '../app-registry.js';
-import { paintGlyph, glyphForEntry } from '../icon-glyph.js';
+import { createGlyph, glyphForEntry } from '../icon-glyph.js';
 import { openEntry } from '../file-opener.js';
 import { wireContextMenuKeyboard } from '../context-menu-keyboard.js';
 import { beginSafeZone, endSafeZone, safeOpen, cancelPending } from '../menu-triangle.js';
 import { workingArea } from '../window-manager/index.js';
 import { lockScreen } from '../screensaver-orchestrator.js';
+import { showLogin } from '../boot-session.js';
 import { TOPIC_META_TAP } from '../meta-tracker.js';
 import { on as busOn } from '../bus.js';
 import { isMobile } from '../mobile.js';
@@ -33,7 +34,14 @@ let activeOnClose = null;
 function closeMenu() {
   if (activeUnregister) { activeUnregister(); activeUnregister = null; }
   if (menuEl) {
-    const el = menuEl;
+    const el = /** @type {HTMLElement & { _qlOriginalParent?: Node|null, _qlOriginalNext?: Node|null, _qlEl?: Element }} */ (menuEl);
+    // Restore the borrowed Quick Launch strip to the taskbar before the
+    // menu DOM is removed (or all the pin icons would vanish along with
+    // it). Same parent + same slot it came from.
+    if (el._qlEl && el._qlOriginalParent) {
+      el._qlEl.classList.remove('in-start-menu');
+      el._qlOriginalParent.insertBefore(el._qlEl, el._qlOriginalNext);
+    }
     menuEl = null;
     el.classList.remove('open');
     el.classList.add('closing');
@@ -85,34 +93,50 @@ async function openMenu() {
   list.className = 'cb-start-list';
   menuEl.appendChild(list);
 
-  const items = await buildItems('/Apps');
-  // Append static "shell" items at the bottom of the menu — PC (VFS
-  // browser; the submenu walks the whole tree and every level opens
-  // its folder in Filer on click), Settings flyout (sourced from
-  // /System/Settings), and Lock Screen. These are OS chrome, not
-  // VFS-listed apps.
+  // Mobile: surface the Quick Launch strip at the top of the menu — the
+  // taskbar's inline strip is hidden on phones to save horizontal space.
+  // We host the existing .cb-quick-launch element (rather than cloning)
+  // so its rebuilder, drag-reorder, and tooltips continue to operate on
+  // the same DOM. closeMenu restores it to the taskbar.
+  if (isMobile()) {
+    const ql = document.querySelector('cb-taskbar .cb-quick-launch');
+    if (ql && ql.children.length) {
+      // Stash the original parent + next sibling so we can restore order
+      // on close. cb-taskbar appends in a known order; we slot it back at
+      // the same spot when the menu dismisses.
+      const stash = /** @type {HTMLElement & { _qlOriginalParent?: Node|null, _qlOriginalNext?: Node|null, _qlEl?: Element }} */ (menuEl);
+      stash._qlOriginalParent = ql.parentNode;
+      stash._qlOriginalNext = ql.nextSibling;
+      stash._qlEl = ql;
+      ql.classList.add('in-start-menu');
+      list.appendChild(ql);
+    }
+  }
+
+  const items = await buildItems('/Apps', { openOnClick: true });
+  // Append static "shell" items at the bottom of the menu — folder
+  // shortcuts (PC = /, Settings = /System/Settings) that walk the tree
+  // and open each level in Filer on click, plus Run and Lock. The
+  // shortcuts pull their icon from the folder's own VFS metadata so
+  // they pick up whatever the folder is associated with.
   items.push({ separator: true });
-  items.push({
-    label: 'PC',
-    icon: 'px-computer',
-    submenuPath: '/',
-    openOnClick: true,
-    activate: () => openEntry({ type: 'folder', path: '/' }),
-  });
-  items.push({
-    label: 'Settings',
-    icon: 'px-settings-cog',
-    submenuPath: '/System/Settings',
-  });
+  items.push(await folderShortcut('/',                'PC'));
+  items.push(await folderShortcut('/System/Settings', 'Settings'));
   items.push({
     label: 'Run…',
     icon: 'px-terminal',
     activate: () => openRunDialog(),
   });
+  items.push({ separator: true });
   items.push({
-    label: 'Lock Screen',
+    label: 'Lock',
     icon: 'px-lock',
     activate: () => lockScreen(),
+  });
+  items.push({
+    label: 'Log Off…',
+    icon: 'px-logout',
+    activate: () => showLogin({ required: false }),
   });
 
   const kbItems = [];
@@ -147,6 +171,22 @@ async function openMenu() {
   setTimeout(() => {
     document.addEventListener('pointerdown', onOutsidePointer, true);
   }, 0);
+}
+
+// "Show this folder" shell-menu item — used for PC (/) and Settings
+// (/System/Settings). Clicking the row opens the folder in Filer;
+// hovering expands a submenu of its contents (every level open-on-click).
+// Icon comes from the folder's own VFS stat so both items share their
+// look with how the folder appears elsewhere (Filer, desktop).
+async function folderShortcut(path, label) {
+  const entry = await vfsStat(path).catch(() => null);
+  return {
+    label,
+    icon: entry?.icon || 'px-folder',
+    submenuPath: path,
+    openOnClick: true,
+    activate: () => openEntry({ type: 'folder', path }),
+  };
 }
 
 // `opts.openOnClick` — when true (PC subtree), folder items also carry
@@ -220,7 +260,7 @@ async function buildItems(path, opts = {}) {
 
 // Types we expose a Quick Launch pin action for in the start menu.
 // Matches the PINNABLE_TYPES set in icon-menu.js.
-const PINNABLE_TYPES = new Set(['folder', 'alias', 'shortcut', 'app', 'game', 'wallpaper', 'saver', 'page']);
+const PINNABLE_TYPES = new Set(['folder', 'alias', 'shortcut', 'app', 'game', 'wallpaper', 'saver', 'webpage']);
 function pinTargetForEntry(e) {
   if (!e) return null;
   if (!PINNABLE_TYPES.has(e.type)) return null;
@@ -245,10 +285,12 @@ function buildRow(it) {
   const row = document.createElement('div');
   row.className = 'cb-start-item';
   if (it.icon) {
-    const ico = document.createElement('span');
-    ico.className = 'cb-start-icon';
-    paintGlyph(ico, it.icon);
-    row.appendChild(ico);
+    const e = it.vfsEntry;
+    row.appendChild(createGlyph(it.icon, {
+      className: 'cb-start-icon',
+      isAlias: e && (e.type === 'alias' || e.type === 'shortcut'),
+      isShared: e && e.type === 'folder' && isSharedPath(e.path),
+    }));
   }
   const label = document.createElement('span');
   label.className = 'cb-start-label';
@@ -262,12 +304,17 @@ function buildRow(it) {
     row.appendChild(arrow);
     // Hover to open — gated by the shared "triangle trick" safe zone so
     // a diagonal cursor heading for an open flyout doesn't yank away
-    // when it passes over a sibling row.
-    row.addEventListener('pointerenter', (e) => {
-      safeOpen(e.clientX, e.clientY, () => showSubmenu(row, it, { x: e.clientX, y: e.clientY }));
-    });
-    row.addEventListener('pointerleave', cancelPending);
-  } else {
+    // when it passes over a sibling row. Skipped on mobile: touch fires
+    // pointerenter on tap-down and pointerleave on scroll, which makes
+    // submenus open or vanish from incidental finger drift. Mobile uses
+    // pointerdown-only — see the activate handler below.
+    if (!isMobile()) {
+      row.addEventListener('pointerenter', (e) => {
+        safeOpen(e.clientX, e.clientY, () => showSubmenu(row, it, { x: e.clientX, y: e.clientY }));
+      });
+      row.addEventListener('pointerleave', cancelPending);
+    }
+  } else if (!isMobile()) {
     // Hovering a leaf dismisses any submenu open at THIS depth or
     // deeper — but respect the triangle safe zone so passing over a
     // leaf en route to the open flyout doesn't dismiss it.
@@ -477,6 +524,10 @@ export function initStartMenu() {
   document.addEventListener('cb-start:toggle', () => {
     openMenu();
   });
+  // Quick Launch icons hosted inside the menu dispatch this on click so
+  // the launched window comes to the foreground without the menu in the
+  // way. Safe to call when the menu isn't open (closeMenu is a no-op).
+  document.addEventListener('cb-start:close', () => closeMenu());
   // Meta tap (Cmd / Win) is the primary shortcut. Best-effort chord
   // detection in js/meta-tracker.js — registers before keyboard.js's
   // broker so it sees every chord key. Cmd+Tab on macOS is the hard

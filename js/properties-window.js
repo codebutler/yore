@@ -6,15 +6,51 @@
 // the helper fires and we re-fetch + repaint. When the file is
 // deleted the window closes itself.
 
-import { mountApp } from './app-mount.js';
-import { statById, restoreFromTrash } from './vfs/index.js';
+import { mountWindow } from './app-mount.js';
+import { statById, restoreFromTrash, isSharedPath } from './vfs/index.js';
 import { closeWindow } from './window-actions.js';
 import { followById } from './follow-by-id.js';
-import { paintGlyph, glyphForEntry } from './icon-glyph.js';
+import { createGlyph, glyphForEntry } from './icon-glyph.js';
 
 const TRASH_PREFIX = '/Home/Trash/';
 function isInTrash(path) {
   return typeof path === 'string' && path.startsWith(TRASH_PREFIX);
+}
+
+// Record fields skipped from the auto-Metadata section. Identity,
+// type/creator routing, the body bytes, and anything already surfaced
+// in the core File section above. Anything not in here gets a row —
+// so when a new app hangs a custom xattr on its records (Stickies'
+// x/y/w/h/color, etc.) it shows up in Info without changes here.
+const SYSTEM_FIELDS = new Set([
+  'id', 'parentId', 'children',
+  'name', 'label',
+  'type', 'creator', 'kind',
+  'body', 'blob', 'file', 'mime', 'size',
+  'path', 'target', 'appId', 'year', 'modifiedAt', 'originalPath',
+  'trashed', 'trashedAt',
+  'origName', 'handle', 'icon',
+  'writable',  // synthesized by the VFS reshape, not an xattr
+]);
+
+function titleCase(key) {
+  // camelCase / snake_case / kebab-case → "Title Case". Single-letter
+  // keys (x, y, w, h) become "X", "Y", "W", "H".
+  const spaced = String(key)
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[_-]+/g, ' ');
+  return spaced.replace(/\b\w/g, c => c.toUpperCase());
+}
+
+function formatValue(v) {
+  if (v == null) return '';
+  if (typeof v === 'boolean') return v ? 'Yes' : 'No';
+  if (typeof v === 'number') return String(v);
+  if (typeof v === 'string') return v;
+  // Objects / arrays — pretty print. Won't render giant blobs because
+  // the deny-list above already drops body / blob / file.
+  try { return JSON.stringify(v, null, 2); }
+  catch { return String(v); }
 }
 
 function row(label, value) {
@@ -31,6 +67,13 @@ function row(label, value) {
   return r;
 }
 
+function sectionHeading(text) {
+  const h = document.createElement('div');
+  h.className = 'cb-props-section';
+  h.textContent = text;
+  return h;
+}
+
 /**
  * @param {*} entry
  * @param {{ onRestore?: any }} [opts]
@@ -40,10 +83,12 @@ function buildBody(entry, { onRestore } = {}) {
   root.className = 'cb-props';
   const head = document.createElement('div');
   head.className = 'cb-props-head';
-  const iconBox = document.createElement('div');
-  iconBox.className = 'cb-props-icon';
-  paintGlyph(iconBox, glyphForEntry(entry));
-  head.appendChild(iconBox);
+  head.appendChild(createGlyph(glyphForEntry(entry), {
+    className: 'cb-props-icon',
+    isAlias: entry.type === 'alias' || entry.type === 'shortcut',
+    isShared: entry.type === 'folder' && isSharedPath(entry.path),
+    fallbackClass: 'cb-glyph-fallback',
+  }));
   const title = document.createElement('div');
   title.className = 'cb-props-title';
   title.textContent = entry.label || entry.name || '';
@@ -68,6 +113,27 @@ function buildBody(entry, { onRestore } = {}) {
   }
   root.appendChild(list);
 
+  // Auto-metadata: every own field on the record that isn't already
+  // shown in the File section above and isn't system bookkeeping. Drives
+  // Stickies' x/y/w/h/color rows for free — and any future app's
+  // record-level xattrs. Re-renders on followById fires from
+  // showProperties below, so dragging a sticky updates its open Info
+  // window live.
+  const metaRows = [];
+  for (const key of Object.keys(entry)) {
+    if (SYSTEM_FIELDS.has(key)) continue;
+    const value = entry[key];
+    if (value === undefined) continue;
+    metaRows.push(row(titleCase(key), formatValue(value)));
+  }
+  if (metaRows.length) {
+    root.appendChild(sectionHeading('Metadata'));
+    const meta = document.createElement('div');
+    meta.className = 'cb-props-list';
+    for (const r of metaRows) meta.appendChild(r);
+    root.appendChild(meta);
+  }
+
   if (inTrash) {
     const actions = document.createElement('div');
     actions.className = 'cb-props-actions';
@@ -89,7 +155,7 @@ function repaint(win, entry, opts) {
   body.appendChild(buildBody(entry, opts));
   const label = (entry.label || entry.name || 'Info').toUpperCase();
   win.setAttribute('label', label);
-  const titleEl = win.querySelector('.cb-title');
+  const titleEl = win.querySelector('.cb-title-label');
   if (titleEl?.firstChild) titleEl.firstChild.nodeValue = label;
 }
 
@@ -99,7 +165,7 @@ export async function showProperties(entry) {
     try { await restoreFromTrash(currentEntry.path); }
     catch (err) { console.error('[properties] restore failed:', err); }
   };
-  const win = await mountApp({
+  const win = await mountWindow({
     app: 'properties',
     title: 'Info',
     // Utility window: no minimize, no maximize, no task button (it
@@ -109,13 +175,12 @@ export async function showProperties(entry) {
     noMinimize: true,
     noMaximize: true,
     noTaskButton: true,
-    minWidth: 240,
-    minHeight: 200,
+    minWidth: 280,
+    minHeight: 240,
+    width: 360,
+    height: 360,
     body: () => buildBody(currentEntry, { onRestore }),
   });
-  if (!win.style.width)  win.style.width  = '320px';
-  if (!win.style.height) win.style.height = '240px';
-  if (typeof win.applyHeight === 'function') win.applyHeight(240);
 
   // Listing-mount entries (synthesized 'listing:' ids) don't change
   // underneath us — no need to subscribe.

@@ -83,12 +83,14 @@ function peerFolderEntry({ hostname, pubkey }) {
 }
 
 function rootEntry() {
-  return { id: 'netfs:', name: 'Network', type: 'folder', path: '/', icon: 'px-globe' };
+  return { id: 'netfs:', name: 'Network', type: 'folder', path: '/', icon: 'px-server' };
 }
 
 // ── Backend interface ────────────────────────────────────────────────
 
 export const netFS = {
+  name: 'netFS',
+
   // Stable-id ownership: any inode minted by us starts with 'netfs:'.
   ownsId(id) { return typeof id === 'string' && id.startsWith('netfs:'); },
 
@@ -162,7 +164,7 @@ export const netFS = {
     // The host only accepts `body` (+ optional type/creator). Strip
     // anything else to keep the wire payload predictable.
     const payload = {
-      type: record?.type || 'doc',
+      type: record?.type || 'page',
       body: record?.body,
     };
     if (typeof record?.creator === 'string') payload.creator = record.creator;

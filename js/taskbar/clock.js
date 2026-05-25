@@ -3,10 +3,10 @@
 //
 // Tick once per second; pause when the tab is hidden to avoid burning
 // background CPU. Resume immediately on visibility return. Clicking
-// the clock launches the Clock app.
+// the clock toggles the Clock app (open if hidden, hide if visible).
 
 import { now } from '../time.js';
-import { launchApp } from '../app-registry.js';
+import { toggleAppVisibility } from '../app-registry.js';
 
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
@@ -26,8 +26,8 @@ function fmtDate(d) {
 export function initClock() {
   const el = /** @type {HTMLElement & { setTime?: (s: string) => void, setDate?: (s: string) => void }} */ (document.querySelector('cb-clock'));
   if (!el) return;
-  el.style.cursor = 'pointer';
-  el.addEventListener('click', () => launchApp('clock'));
+  el.style.cursor = 'var(--cursor-pointer)';
+  el.addEventListener('click', () => toggleAppVisibility('clock'));
   let timer = null;
   const tick = () => {
     const d = now();

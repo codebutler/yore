@@ -95,7 +95,7 @@
   .groove-cell {
     border: 1px solid var(--groove-chrome);
     background: var(--bg-window);
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
     box-sizing: border-box;
     transition: background-color 80ms ease;
   }

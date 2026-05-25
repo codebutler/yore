@@ -111,7 +111,8 @@ export async function respondToInvite(payload, status, me) {
 // Ingest RSVPs from inbound Mail. Filters on envelope.kind; ignores
 // everything else. Wired up by index.js at startup.
 export function installRsvpListener() {
-  return busOn(TOPIC_RECEIVED, async ({ envelope } = {}) => {
+  return busOn(TOPIC_RECEIVED, async (arg) => {
+    const { envelope } = arg || {};
     if (!envelope || envelope.kind !== RSVP_KIND) return;
     let payload = null;
     try { payload = JSON.parse(envelope.body || '{}'); }

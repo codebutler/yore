@@ -54,30 +54,13 @@
   background: rgb(var(--c-accent) / 0.08);
   flex-shrink: 0;
 }
+/* Structural rules come from .cb-glyph in base.css — only size vars
+   are tuned here (full-bleed 28px icon, larger overlay at -3px). */
 .cb-ql-glyph {
-  position: relative;
-  width: 28px;
-  height: 28px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: rgb(var(--c-accent));
-  flex-shrink: 0;
-}
-.cb-ql-glyph .px-icon { width: 28px; height: 28px; }
-/* Composed glyph overlay — same model as cb-filer / cb-desktop-icon. */
-.cb-ql-glyph .cb-glyph-overlay.px-icon {
-  position: absolute;
-  right: -3px;
-  bottom: -3px;
-  width: 14px;
-  height: 14px;
-  color: rgb(var(--c-accent));
-  filter:
-    drop-shadow( 1px  0 0 var(--bg-window))
-    drop-shadow(-1px  0 0 var(--bg-window))
-    drop-shadow( 0  1px 0 var(--bg-window))
-    drop-shadow( 0 -1px 0 var(--bg-window));
+  --cb-glyph-icon: 28px;
+  --cb-glyph-overlay: 14px;
+  --cb-glyph-overlay-offset: -3px;
+  --cb-glyph-accent: 1;
 }
 .cb-ql-title-wrap {
   display: flex;

@@ -153,7 +153,7 @@ let _renderFancyTextLoading = null;
 async function ensureFancyTextRenderer() {
   if (_renderFancyText) return _renderFancyText;
   if (!_renderFancyTextLoading) {
-    _renderFancyTextLoading = import('../write/fancytext.js').then((m) => {
+    _renderFancyTextLoading = import('../doc/fancytext.js').then((m) => {
       _renderFancyText = m.renderFancyText;
       return _renderFancyText;
     });
@@ -190,7 +190,7 @@ function remountImage(entry, record) {
 // ── Inserts ───────────────────────────────────────────────────────────
 
 export async function insertClipart(entry) {
-  const { openClipartPicker } = await import('../write/clipart.js');
+  const { openClipartPicker } = await import('../../clipart.js');
   const result = await openClipartPicker();
   if (!result) return;
   recordHistory(entry);
@@ -213,7 +213,7 @@ export async function insertClipart(entry) {
 
 export async function insertFancyText(entry) {
   await ensureFancyTextRenderer();
-  const { openFancyTextPicker } = await import('../write/fancytext.js');
+  const { openFancyTextPicker } = await import('../doc/fancytext.js');
   const result = await openFancyTextPicker({ initialText: '', initialStyle: null });
   if (!result) return;
   recordHistory(entry);
@@ -436,7 +436,7 @@ function recordFor(entry, el) {
 async function editImage(entry, el) {
   const rec = recordFor(entry, el);
   if (!rec || rec.kind !== 'fancytext') return;
-  const { openFancyTextPicker } = await import('../write/fancytext.js');
+  const { openFancyTextPicker } = await import('../doc/fancytext.js');
   const result = await openFancyTextPicker({
     initialText: rec.text || '',
     initialStyle: rec.styleId || null,

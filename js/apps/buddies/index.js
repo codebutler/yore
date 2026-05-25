@@ -38,7 +38,8 @@ import { getRoster as rosterDump } from './presence.js';
 import { listJoinedRooms } from './net.js';
 import { add as addTray, remove as removeTray, update as updateTray } from '../../taskbar/tray.js';
 import { openContextMenu } from '../../context-menu.js';
-import { launchApp, quitApp } from '../../app-registry.js';
+import { alertDialog, confirmDialog, promptDialog } from '../../dialog.js';
+import { toggleAppVisibility, quitApp } from '../../app-registry.js';
 
 let signedOn = false;
 
@@ -56,18 +57,18 @@ function trayLabel() {
 }
 
 function refreshTrayLabel() {
-  if (!document.querySelector('cb-tray-icon[data-id="buddies"]')) return;
+  // tray.update silently no-ops when the id isn't registered.
   updateTray('buddies', { label: trayLabel() });
 }
 
 let unsubTrayPresence = null;
 function ensureTrayIcon() {
-  if (document.querySelector('cb-tray-icon[data-id="buddies"]')) return;
+  // tray.add is idempotent.
   addTray({
     id: 'buddies',
     label: trayLabel(),
     icon: 'px-users',
-    onClick: () => launchApp('buddies'),
+    onClick: () => toggleAppVisibility('buddies'),
     onContextMenu: (e) => openContextMenu(e.clientX, e.clientY, [
       { label: 'Quit', action: () => quitApp('buddies') },
     ]),
@@ -109,7 +110,7 @@ export function hide() {
 // Full teardown. Sign off the network (if signed on), hide any open
 // view, drop the tray icon. The registry's loaded-map eviction means
 // the next launch re-imports cleanly.
-export function quit() {
+export function onQuit() {
   if (signedOn) {
     try { netSignOff(); } catch (e) { /* ignore */ }
     signedOn = false;
@@ -502,15 +503,19 @@ joinChat.setOnJoin(async (slug, password) => {
 async function warnAction(pubkey) {
   const rec = getRecord(findPeerByPubkey(pubkey));
   const name = rec?.screenName || 'this user';
-  if (!confirm(`Warn ${name}? This will publicly raise their warning level by 10%.`)) return;
+  if (!(await confirmDialog(`Warn ${name}? This will publicly raise their warning level by 10%.`, {
+    title: 'Warn', okLabel: 'Warn',
+  }))) return;
   const ok = await issueWarn(pubkey);
-  if (!ok) alert("You've already warned this user recently.");
+  if (!ok) await alertDialog("You've already warned this user recently.");
   else buddyList.render();
 }
 
 async function blockAction(pubkey) {
   const rec = getRecord(findPeerByPubkey(pubkey));
-  if (!confirm(`Block ${rec?.screenName || 'this user'}? Their messages will be hidden from your view.`)) return;
+  if (!(await confirmDialog(`Block ${rec?.screenName || 'this user'}? Their messages will be hidden from your view.`, {
+    title: 'Block', okLabel: 'Block',
+  }))) return;
   const { setBuddy } = await import('./storage.js');
   await setBuddy(pubkey, {
     screenName: rec?.screenName || '',
@@ -541,13 +546,20 @@ roomView.setCallbacks({
   onOpenIm: (pubkey) => imView.openFor(pubkey),
   onOpenGetInfo: (pubkey) => getinfo.open(pubkey),
   onSendInvite: async (recipientPubkey) => {
-    const slug = prompt('Invite to which room? (e.g. cool-lounge)', '');
+    const slug = await promptDialog('Invite to which room? (e.g. cool-lounge)', {
+      title: 'Send invite', okLabel: 'Next',
+    });
     if (!slug) return;
-    const password = isInRoom(slug) ? null : prompt('Room password (if any):', '') || null;
+    let password = null;
+    if (!isInRoom(slug)) {
+      password = await promptDialog('Room password (if any):', {
+        title: 'Send invite', okLabel: 'Send',
+      }) || null;
+    }
     const peerId = findPeerByPubkey(recipientPubkey);
-    if (!peerId) return alert("Can't reach that user.");
+    if (!peerId) { await alertDialog("Can't reach that user."); return; }
     const rec = getRecord(peerId);
-    if (!rec?.ecdhPubkey) return alert("That user is missing encryption key.");
+    if (!rec?.ecdhPubkey) { await alertDialog("That user is missing encryption key."); return; }
     const id = currentIdentity();
     const inner = { roomSlug: slug, fromName: id.screenName, password, ts: Date.now() };
     const envelope = await encryptForPeer(inner, id.ecdhPrivateKey, rec.ecdhPubkey);

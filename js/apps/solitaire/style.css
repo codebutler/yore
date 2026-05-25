@@ -14,6 +14,12 @@
     display: flex;
     flex-direction: column;
     font-family: 'VT323', monospace;
+    /* Felt extends to the whole window — without this the board's natural
+       height leaves a white strip below it on phones / short windows. */
+    background:
+      radial-gradient(circle at 30% 20%, rgb(var(--c-accent) / 0.08), transparent 60%),
+      radial-gradient(circle at 70% 80%, rgb(var(--c-accent) / 0.10), transparent 55%),
+      rgb(var(--c-accent) / 0.05);
   }
 
   /* ── Menu strip ─────────────────────────────────────────────────────── */
@@ -33,12 +39,12 @@
     border: 1px solid rgb(var(--c-accent) / 0.4);
     background: var(--bg-button);
     color: rgb(var(--c-fg) / 0.9);
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
     line-height: 1;
   }
   .solitaire-menu button:hover:not(:disabled) { background: rgb(var(--c-accent) / 0.12); }
   .solitaire-menu button:active:not(:disabled) { background: rgb(var(--c-accent) / 0.22); }
-  .solitaire-menu button:disabled { opacity: 0.45; cursor: default; }
+  .solitaire-menu button:disabled { opacity: 0.45; cursor: var(--cursor-default); }
   .solitaire-menu button.is-active {
     background: rgb(var(--c-accent) / 0.22);
     color: rgb(var(--c-fg));
@@ -47,16 +53,12 @@
   .solitaire-menu-spacer { flex: 1 1 auto; }
 
   /* ── Felt board ─────────────────────────────────────────────────────── */
+  /* Felt background lives on .solitaire-app so it fills the full window
+     even when the board's natural height is shorter. */
   .solitaire-board {
     position: relative;
     flex: 0 0 auto;
     overflow: hidden;
-    /* Subtle felt — accent-tinted gradient, not the usual casino green so it
-       stays coherent with the rest of the site's color tokens. */
-    background:
-      radial-gradient(circle at 30% 20%, rgb(var(--c-accent) / 0.08), transparent 60%),
-      radial-gradient(circle at 70% 80%, rgb(var(--c-accent) / 0.10), transparent 55%),
-      rgb(var(--c-accent) / 0.05);
     padding: 14px;
     box-sizing: content-box;
   }
@@ -90,7 +92,7 @@
     border: 1px solid rgb(20 30 60 / 0.55);
     border-radius: 4px;
     background: #fdfdfb;
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
     font-family: 'Geist Mono', 'VT323', monospace;
     font-weight: 500;
     box-shadow: 0 1px 2px rgb(0 0 0 / 0.18);
@@ -103,9 +105,9 @@
   .solitaire-board .pile { touch-action: none; }
   .card.red    { color: #b8202a; }
   .card.black  { color: #0d0f1a; }
-  .card.dragging { box-shadow: 0 6px 14px rgb(0 0 0 / 0.35); cursor: grabbing; }
+  .card.dragging { box-shadow: 0 6px 14px rgb(0 0 0 / 0.35); cursor: var(--cursor-grabbing); }
   .card.selected { outline: 2px solid rgb(var(--c-accent) / 1); outline-offset: 1px; }
-  .card.covered { cursor: default; }
+  .card.covered { cursor: var(--cursor-default); }
 
   @media (prefers-color-scheme: dark) {
     .card { background: #efeee8; border-color: rgb(220 230 245 / 0.4); }
@@ -177,7 +179,7 @@
     background: transparent;
     border: 1px solid currentColor;
     padding: 2px 8px;
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
   }
   .solitaire-toast-btn:hover { background: rgb(255 255 255 / 0.18); }
 

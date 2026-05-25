@@ -3,6 +3,7 @@ import { add as addTray, update as updateTray } from '../../taskbar/tray.js';
 let registered = false;
 let lastCount = 0;
 
+/** @param {{ onClick?: () => void }} [opts] */
 export function ensureTray({ onClick } = {}) {
   if (registered) return;
   registered = true;

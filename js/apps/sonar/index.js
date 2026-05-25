@@ -20,37 +20,6 @@ const WAKE_ALPHA = 0.16;
 const BLIP_ALPHA = 0.95;
 const CENTER_MARK_PX = 5;          // half-length of the + at the radar center
 
-let active = false;
-let unregister = null;
-let unregisterKey = null;
-let paused = false;
-let angle = 0;
-let blips = [];
-
-export function start() {
-  if (active) return;
-  active = true;
-  angle = 0;
-  blips = [];
-  paused = false;
-  unregisterKey = pushHandler('sonar', (e) => {
-    if (e.key === 'Escape') { stop(); return true; }
-    if (e.key === ' ') { paused = !paused; return true; }
-    return false;
-  });
-  unregister = registerLayer(draw);
-}
-
-export function stop() {
-  if (!active) return;
-  active = false;
-  if (unregister) { unregister(); unregister = null; }
-  if (unregisterKey) { unregisterKey(); unregisterKey = null; }
-  blips = [];
-}
-
-export function isActive() { return active; }
-
 // Slab test — returns the smallest positive t along the ray (ox,oy) +
 // t*(dx,dy) where it hits the rect, or Infinity if no hit. Handles the
 // degenerate case where the ray is parallel to an axis.
@@ -81,79 +50,114 @@ function raycastRect(ox, oy, dx, dy, rect) {
 
 function rgba(c, a) { return `rgba(${c[0]},${c[1]},${c[2]},${a})`; }
 
-function draw({ ctx, theme, dt: rawDt, W, H, CELL }) {
-  const dt = paused ? 0 : rawDt;
-  const now = performance.now();
-  const cx = W / 2;
-  const cy = H / 2;
-  const range = Math.hypot(W, H);
+export function create() {
+  let active = false;
+  let unregister = null;
+  let unregisterKey = null;
+  let paused = false;
+  let angle = 0;
+  let blips = [];
 
-  angle += (2 * Math.PI / SWEEP_PERIOD_S) * dt;
-  if (angle >= 2 * Math.PI) angle -= 2 * Math.PI;
-
-  const dirX = Math.cos(angle);
-  const dirY = Math.sin(angle);
-
-  // Cast the ray; closest obstacle hit stops the beam.
-  let nearestT = range;
-  const obstacles = getObstacleRects();
-  for (let i = 0; i < obstacles.length; i++) {
-    const t = raycastRect(cx, cy, dirX, dirY, obstacles[i]);
-    if (t > 0 && t < nearestT) nearestT = t;
+  function start() {
+    if (active) return;
+    active = true;
+    angle = 0;
+    blips = [];
+    paused = false;
+    unregisterKey = pushHandler('sonar', (e) => {
+      if (e.key === 'Escape') { stop(); return true; }
+      if (e.key === ' ') { paused = !paused; return true; }
+      return false;
+    });
+    unregister = registerLayer(draw);
   }
 
-  // Drop a blip at the hit point (pulled slightly inward toward the
-  // radar so it lands just outside the window's edge instead of being
-  // half-occluded by the window's pixels).
-  if (nearestT < range) {
-    const offset = BLIP_OFFSET_CELLS * CELL;
-    const hitT = Math.max(0, nearestT - offset);
-    blips.push({ x: cx + dirX * hitT, y: cy + dirY * hitT, time: now });
+  function stop() {
+    if (!active) return;
+    active = false;
+    if (unregister) { unregister(); unregister = null; }
+    if (unregisterKey) { unregisterKey(); unregisterKey = null; }
+    blips = [];
   }
 
-  // Conic-gradient wake behind the ray. Modern browsers; fall back to
-  // skipping the wake on older ones (the sweep line + blips still read
-  // as a radar).
-  if (typeof ctx.createConicGradient === 'function') {
-    const wakeFraction = WAKE_ARC_RAD / (2 * Math.PI);
-    const grad = ctx.createConicGradient(angle - WAKE_ARC_RAD, cx, cy);
-    grad.addColorStop(0, rgba(theme.crosshair, 0));
-    grad.addColorStop(wakeFraction, rgba(theme.crosshair, WAKE_ALPHA));
-    grad.addColorStop(Math.min(1, wakeFraction + 0.001), rgba(theme.crosshair, 0));
-    grad.addColorStop(1, rgba(theme.crosshair, 0));
-    ctx.fillStyle = grad;
+  function isActive() { return active; }
+
+  function draw({ ctx, theme, dt: rawDt, W, H, CELL }) {
+    const dt = paused ? 0 : rawDt;
+    const now = performance.now();
+    const cx = W / 2;
+    const cy = H / 2;
+    const range = Math.hypot(W, H);
+
+    angle += (2 * Math.PI / SWEEP_PERIOD_S) * dt;
+    if (angle >= 2 * Math.PI) angle -= 2 * Math.PI;
+
+    const dirX = Math.cos(angle);
+    const dirY = Math.sin(angle);
+
+    // Cast the ray; closest obstacle hit stops the beam.
+    let nearestT = range;
+    const obstacles = getObstacleRects();
+    for (let i = 0; i < obstacles.length; i++) {
+      const t = raycastRect(cx, cy, dirX, dirY, obstacles[i]);
+      if (t > 0 && t < nearestT) nearestT = t;
+    }
+
+    // Drop a blip at the hit point (pulled slightly inward toward the
+    // radar so it lands just outside the window's edge instead of being
+    // half-occluded by the window's pixels).
+    if (nearestT < range) {
+      const offset = BLIP_OFFSET_CELLS * CELL;
+      const hitT = Math.max(0, nearestT - offset);
+      blips.push({ x: cx + dirX * hitT, y: cy + dirY * hitT, time: now });
+    }
+
+    // Conic-gradient wake behind the ray. Modern browsers; fall back to
+    // skipping the wake on older ones (the sweep line + blips still read
+    // as a radar).
+    if (typeof ctx.createConicGradient === 'function') {
+      const wakeFraction = WAKE_ARC_RAD / (2 * Math.PI);
+      const grad = ctx.createConicGradient(angle - WAKE_ARC_RAD, cx, cy);
+      grad.addColorStop(0, rgba(theme.crosshair, 0));
+      grad.addColorStop(wakeFraction, rgba(theme.crosshair, WAKE_ALPHA));
+      grad.addColorStop(Math.min(1, wakeFraction + 0.001), rgba(theme.crosshair, 0));
+      grad.addColorStop(1, rgba(theme.crosshair, 0));
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, range, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+
+    // The sweep line itself, clipped to the first window hit.
+    ctx.strokeStyle = rgba(theme.crosshair, SWEEP_ALPHA);
+    ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.arc(cx, cy, range, 0, 2 * Math.PI);
-    ctx.fill();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + dirX * nearestT, cy + dirY * nearestT);
+    ctx.stroke();
+
+    // Radar center marker (+).
+    ctx.strokeStyle = rgba(theme.crosshair, 0.7);
+    ctx.beginPath();
+    ctx.moveTo(cx - CENTER_MARK_PX, cy);
+    ctx.lineTo(cx + CENTER_MARK_PX, cy);
+    ctx.moveTo(cx, cy - CENTER_MARK_PX);
+    ctx.lineTo(cx, cy + CENTER_MARK_PX);
+    ctx.stroke();
+
+    // Blips, snapped to grid and faded by age. Multi-frame accumulation
+    // along the same edge traces the visible silhouette of each window.
+    for (let i = blips.length - 1; i >= 0; i--) {
+      const b = blips[i];
+      const age = now - b.time;
+      if (age > BLIP_LIFE_MS) { blips.splice(i, 1); continue; }
+      const a = (1 - age / BLIP_LIFE_MS) * BLIP_ALPHA;
+      ctx.fillStyle = rgba(theme.crosshair, a);
+      const col = Math.floor(b.x / CELL);
+      const row = Math.floor(b.y / CELL);
+      ctx.fillRect(col * CELL + 1, row * CELL + 1, CELL - 2, CELL - 2);
+    }
   }
 
-  // The sweep line itself, clipped to the first window hit.
-  ctx.strokeStyle = rgba(theme.crosshair, SWEEP_ALPHA);
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(cx, cy);
-  ctx.lineTo(cx + dirX * nearestT, cy + dirY * nearestT);
-  ctx.stroke();
-
-  // Radar center marker (+).
-  ctx.strokeStyle = rgba(theme.crosshair, 0.7);
-  ctx.beginPath();
-  ctx.moveTo(cx - CENTER_MARK_PX, cy);
-  ctx.lineTo(cx + CENTER_MARK_PX, cy);
-  ctx.moveTo(cx, cy - CENTER_MARK_PX);
-  ctx.lineTo(cx, cy + CENTER_MARK_PX);
-  ctx.stroke();
-
-  // Blips, snapped to grid and faded by age. Multi-frame accumulation
-  // along the same edge traces the visible silhouette of each window.
-  for (let i = blips.length - 1; i >= 0; i--) {
-    const b = blips[i];
-    const age = now - b.time;
-    if (age > BLIP_LIFE_MS) { blips.splice(i, 1); continue; }
-    const a = (1 - age / BLIP_LIFE_MS) * BLIP_ALPHA;
-    ctx.fillStyle = rgba(theme.crosshair, a);
-    const col = Math.floor(b.x / CELL);
-    const row = Math.floor(b.y / CELL);
-    ctx.fillRect(col * CELL + 1, row * CELL + 1, CELL - 2, CELL - 2);
-  }
+  return { start, stop, isActive };
 }

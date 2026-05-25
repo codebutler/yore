@@ -7,9 +7,11 @@
 // because skipping a single occurrence (via exdate) is the common case
 // recurring users want.
 
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
+import { isMobile } from '../../mobile.js';
 import { loadTemplate } from '../../template-loader.js';
 import { showWindowGroup, closeWindow } from '../../window-actions.js';
+import { confirmDialog } from '../../dialog.js';
 import { openContextMenu } from '../../context-menu.js';
 import {
   parseDateInput, parseTimeInput, toDateInput, toTimeInput,
@@ -25,7 +27,8 @@ let counter = 0;
 // open({ event?, defaultDate? }) — event omitted = new event flow.
 // defaultDate (Date) is used to pre-fill the date picker on a new event,
 // usually from a click in the month grid.
-export async function open({ event, defaultDate } = {}) {
+export async function open(opts) {
+  const { event, defaultDate } = opts || {};
   const isNew = !event;
   // If we were passed an expanded instance, resolve back to the parent
   // record. Saves on the editor mutate the parent series.
@@ -35,7 +38,7 @@ export async function open({ event, defaultDate } = {}) {
   const instanceOriginalStart = event?.originalStart;
 
   const winTitle = 'calendar-editor:' + (++counter) + ':' + (seed.id || 'new');
-  const win = await mountApp({
+  const win = await mountWindow({
     app: 'calendar',
     title: winTitle,
     label: isNew ? 'NEW EVENT' : 'EDIT EVENT',
@@ -46,8 +49,15 @@ export async function open({ event, defaultDate } = {}) {
     minHeight: 420,
     body: () => loadTemplate('js/apps/calendar/template.html', 'tpl-calendar-editor'),
   });
-  win.style.width = '520px';
-  win.style.height = '620px';
+  if (!isMobile()) {
+    win.style.width = '520px';
+    win.style.height = '620px';
+  } else {
+    // On mobile let the utility window claim the viewport's working area
+    // (centered by app-mount). 520px would clip off a phone's narrow side.
+    win.style.width = 'min(96vw, 520px)';
+    win.style.height = 'min(92vh, 620px)';
+  }
 
   const els = {
     title:        win.querySelector('.cal-editor-title'),
@@ -178,11 +188,14 @@ async function handleDelete(parent, isRecurring, instanceOriginalStart, win) {
   try {
     if (isRecurring && instanceOriginalStart != null) {
       // Recurring instance — ask which scope to delete.
-      const choice = window.confirm(
-        'Delete only this occurrence?\n\nOK  — delete only this occurrence\nCancel — keep this and decide about the series next'
+      const choice = await confirmDialog(
+        'Delete only this occurrence? OK deletes this one; Cancel will then ask about the entire series.',
+        { title: 'Delete event', okLabel: 'Only this', cancelLabel: 'Cancel' },
       );
       if (!choice) {
-        const all = window.confirm('Delete the ENTIRE series instead?');
+        const all = await confirmDialog('Delete the ENTIRE series instead?', {
+          title: 'Delete series', okLabel: 'Delete series', cancelLabel: 'Cancel',
+        });
         if (!all) return;
         await deleteEvent(parent.id);
       } else {

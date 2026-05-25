@@ -11,9 +11,17 @@ import { minimizeWindow, restoreWindow } from '../window-actions.js';
 
 let snapshot = null; // Array<cb-window> or null when no "desktop shown" state
 
+// Stickies live on the desktop conceptually — they aren't windowed apps
+// the user wants to clear out of the way. Skip them so a Show Desktop
+// click leaves the sticky notes in place.
+function isDesktopWidget(win) {
+  return win.getAttribute('app') === 'stickies';
+}
+
 function isVisible(win) {
   return !win.classList.contains('minimized')
-      && win.dataset.closed !== '1';
+      && win.dataset.closed !== '1'
+      && !isDesktopWidget(win);
 }
 
 // Pick one cb-window per cluster. Non-grouped windows are their own

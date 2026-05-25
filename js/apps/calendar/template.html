@@ -1,19 +1,15 @@
 <template id="tpl-calendar">
   <div class="cal-body">
     <cb-toolbar class="cal-toolbar">
-      <div class="cal-view-tabs" role="tablist">
-        <button class="cal-tab" data-view="month" data-selected="1">Month</button>
-        <button class="cal-tab" data-view="week">Week</button>
-        <button class="cal-tab" data-view="day">Day</button>
-        <button class="cal-tab" data-view="agenda">Agenda</button>
-      </div>
+      <cb-tabs class="cal-view-tabs">
+        <cb-tab value="month" active title="Month" aria-label="Month"><span class="px-icon px-grid-2x2"></span></cb-tab>
+        <cb-tab value="week" title="Week" aria-label="Week"><span class="px-icon px-calendar-weeks"></span></cb-tab>
+        <cb-tab value="day" title="Day" aria-label="Day"><span class="px-icon px-calendar"></span></cb-tab>
+        <cb-tab value="agenda" title="Agenda" aria-label="Agenda"><span class="px-icon px-bulletlist"></span></cb-tab>
+      </cb-tabs>
       <span class="cal-spacer"></span>
-      <button class="cal-btn cal-nav-today" title="Jump to today">Today</button>
-      <button class="cal-btn cal-nav-prev" title="Previous"><span class="px-icon px-chevron-left"></span></button>
-      <span class="cal-title-label"></span>
-      <button class="cal-btn cal-nav-next" title="Next"><span class="px-icon px-chevron-right"></span></button>
-      <span class="cal-spacer"></span>
-      <button class="cal-btn cal-new-btn" title="New event">+ New</button>
+      <button class="cal-btn cal-nav-today" title="Jump to today" aria-label="Jump to today"><span class="px-icon px-calendar-2"></span></button>
+      <button class="cal-btn cal-new-btn" title="New event" aria-label="New event"><span class="px-icon px-plus"></span></button>
     </cb-toolbar>
     <div class="cal-split">
       <aside class="cal-sidebar">

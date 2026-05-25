@@ -73,7 +73,7 @@ class CbQuickLaunchIcon extends HTMLElement {
     if (this._built) return;
     this._built = true;
     const inner = document.createElement('span');
-    inner.className = 'cb-ql-glyph';
+    inner.className = 'cb-glyph cb-ql-glyph';
     this.appendChild(inner);
   }
 }

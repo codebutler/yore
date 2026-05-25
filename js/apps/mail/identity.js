@@ -1,4 +1,4 @@
-import { autogenScreenName } from '../buddies/names.js';
+import { autogenScreenName } from '../../screen-names.js';
 
 const DB_NAME = 'cb-mail';
 const DB_VERSION = 1;

@@ -1,11 +1,20 @@
-// Flick — ASCII cinema. V1 plays Simon Jansen's "asciimation" frame
-// format (Star Wars and friends) in a green-on-black CRT window. Other
-// formats (.cast, .ttyrec, animated .ans) will slot in alongside as
-// new parsers behind the same playback shell.
+// Flick — single playback shell driving pluggable backends. The window
+// owns the title bar, stage, transport controls, and seek bar; the
+// active backend owns the bytes and the render. Two backends today —
+// `asciimation` (Simon Jansen's frame format, plus future .cast/.ttyrec/
+// animated .ans) and `video` (any HTML5 <video>-decodable file dragged
+// in from the OS).
 //
-// Single-instance window. Opening another movie from Filer retargets
-// the existing window rather than spawning a duplicate — same pattern
-// as Player's main window.
+// Backend interface (see asciimation-backend.js / video-backend.js):
+//   load(spec) → resolves once metadata is known
+//   play() / pause() / seek(v) / isPlaying()
+//   getCurrentMs() / getDurationMs() / getSeekMax() / getSeekValue()
+//   dispose()
+//   Callbacks: onLoaded, onProgress, onPlayingChange — the backend
+//   pings these instead of Flick polling.
+//
+// Single-instance window. Opening another movie retargets the existing
+// window — same pattern as Player's main window.
 
 import { importCss } from '../../css-import.js';
 const styles = await importCss(import.meta.url, './style.css');
@@ -13,11 +22,14 @@ document.adoptedStyleSheets.push(styles);
 
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
 import { on as busOn } from '../../bus.js';
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
-import { parseAsciimation, totalDurationMs, TICK_MS, FRAME_ROWS } from './asciimation.js';
+import { FRAME_ROWS } from './asciimation.js';
+import { createAsciimationBackend } from './asciimation-backend.js';
+import { createVideoBackend } from './video-backend.js';
 import { createSeekBar } from '../../components/seek-bar.js';
 import { storage } from '../../app-state.js';
+import { readURL as vfsReadURL } from '../../vfs/index.js';
 
 // Canonical ASCIImation viewport. Jansen's original player ran at a
 // fixed 67×13 grid; locking the on-screen <pre> to those dimensions
@@ -45,23 +57,37 @@ export function isVisible() {
 export async function show() {
   await ensureWindow();
   showWindowGroup(f.win);
-  if (!f.frames && !f.loading) loadMovie({
+  if (!f.backend && !f.loading) loadMovie({
     file: DEFAULT_FILE, title: DEFAULT_TITLE, format: DEFAULT_FORMAT,
   });
 }
 
 export function hide() {
   if (f?.win) hideWindowGroup(f.win);
-  stopPlayback();
+  f?.backend?.pause();
 }
 
-export function openFile(entry) {
-  if (!entry?.file) return;
-  show().then(() => loadMovie({
+// File-opener entry point. Routes by kind to the matching backend:
+//   • kind='video' (OS-dragged mp4/webm) → video backend.
+//   • else (native asciimation in /Home/Movies) → asciimation backend.
+export async function openFile(entry) {
+  if (!entry) return;
+  if (entry.kind === 'video') {
+    await ensureWindow();
+    showWindowGroup(f.win);
+    return openWithBackend({
+      kind: 'video',
+      title: entry.title || entry.name || entry.origName || 'Video',
+      path: entry.path,
+    });
+  }
+  if (!entry.file) return;
+  await show();
+  await loadMovie({
     file: entry.file,
     title: entry.title || entry.name || 'Movie',
     format: entry.format || 'asciimation',
-  }));
+  });
 }
 
 async function ensureWindow() {
@@ -69,22 +95,20 @@ async function ensureWindow() {
   f = {
     win: null, stage: null, screen: null, playBtn: null,
     progressEl: null, seek: null,
-    frames: null, totalMs: 0,
     currentTitle: null, currentFile: null,
-    idx: 0, playing: false, loading: false,
-    wasPlayingBeforeScrub: false,
-    timerId: null, lastFrameAt: 0,
+    loading: false, wasPlayingBeforeScrub: false,
     progressMode: storage.get(PROGRESS_MODE_KEY, 'time') === 'frames' ? 'frames' : 'time',
+    backend: null,
   };
   mountPromise = build();
   return mountPromise;
 }
 
 async function build() {
-  f.win = await mountApp({
+  f.win = await mountWindow({
     app: 'flick',
     title: 'Flick',
-    label: 'FLICK',
+    label: 'Flick',
     minimized: true,
     body: () => loadTemplate('js/apps/flick/template.html', 'tpl-flick'),
   });
@@ -98,18 +122,11 @@ async function build() {
   f.seek = createSeekBar({
     ariaLabel: 'Seek',
     onScrubStart() {
-      f.wasPlayingBeforeScrub = f.playing;
-      if (f.playing) pause();
+      f.wasPlayingBeforeScrub = !!f.backend?.isPlaying();
+      if (f.backend?.isPlaying()) f.backend.pause();
     },
-    onScrub(v) {
-      if (!f.frames) return;
-      f.idx = v;
-      renderFrame(v);
-      updateProgress();
-    },
-    onScrubEnd() {
-      if (f.wasPlayingBeforeScrub) play();
-    },
+    onScrub(v) { f.backend?.seek(v); },
+    onScrubEnd() { if (f.wasPlayingBeforeScrub) f.backend?.play(); },
   });
   win.querySelector('.flick-seek-slot').appendChild(f.seek.el);
 
@@ -139,38 +156,71 @@ async function build() {
 // ── Loading ─────────────────────────────────────────────────────────
 
 async function loadMovie({ file, title, format }) {
-  if (file === f.currentFile && f.frames) {
+  if (file === f.currentFile && f.backend?.kind === 'asciimation') {
     restart();
     return;
   }
-  stopPlayback();
+  if (format !== 'asciimation') {
+    setMessage('LOAD FAILED — unsupported movie format: ' + format);
+    return;
+  }
+  await openWithBackend({ kind: 'asciimation', title, file });
+}
+
+// Swap the active backend (disposing the previous one) and load the
+// next track. Both asciimation and video paths converge here.
+async function openWithBackend(opts) {
+  const { kind, title, file, path } = opts;
+  f.backend?.dispose();
+  f.backend = null;
+
+  // Restore the ASCII screen (a previous video backend would have
+  // appended its <video> next to the <pre>; the pre stays mounted, the
+  // <video> gets removed on dispose).
+  if (f.screen) f.screen.style.display = '';
+
   f.loading = true;
-  f.currentFile = file;
+  f.currentFile = file || path;
   f.currentTitle = title;
   setWindowTitle(title);
   setMessage('LOADING…');
+
+  const callbacks = {
+    onLoaded: () => {
+      const max = f.backend.getSeekMax();
+      f.seek.setMax(max);
+      f.seek.setValue(0);
+      // The <pre> only matters for ASCIImation; hide for video so the
+      // <video> fills the stage without an empty pre above it.
+      if (f.screen) f.screen.style.display = kind === 'video' ? 'none' : '';
+      if (kind === 'asciimation') fitFont();
+      updateProgress();
+    },
+    onProgress: () => {
+      if (!f.seek.isScrubbing()) f.seek.setValue(f.backend.getSeekValue());
+      updateProgress();
+    },
+    onPlayingChange: (p) => setPlayIcon(p),
+  };
+
+  if (kind === 'asciimation') {
+    f.backend = createAsciimationBackend({ stage: f.stage, screen: f.screen, callbacks });
+  } else {
+    f.backend = createVideoBackend({ stage: f.stage, callbacks });
+  }
+
   try {
-    const res = await fetch(file);
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const text = await res.text();
-    if (format !== 'asciimation') {
-      throw new Error(`unsupported movie format: ${format}`);
+    if (kind === 'asciimation') await f.backend.load({ file });
+    else {
+      const url = await vfsReadURL(path);
+      await f.backend.load({ url });
     }
-    f.frames = parseAsciimation(text);
-    if (!f.frames.length) throw new Error('no frames parsed');
-    f.totalMs = totalDurationMs(f.frames);
-    f.idx = 0;
-    f.seek.setMax(f.frames.length - 1);
-    f.seek.setValue(0);
-    renderFrame(0);
-    fitFont();
-    updateProgress();
-    play();
+    await f.backend.play();
   } catch (err) {
     console.error('[flick] load failed:', err);
-    f.frames = null;
-    f.seek.setMax(0);
     setMessage('LOAD FAILED — ' + (err.message || 'unknown'));
+    f.backend?.dispose();
+    f.backend = null;
   } finally {
     f.loading = false;
   }
@@ -178,69 +228,29 @@ async function loadMovie({ file, title, format }) {
 
 function setWindowTitle(title) {
   if (!f.win) return;
-  const label = (title || 'Flick').toUpperCase();
+  const label = title || 'Flick';
   f.win.setAttribute('label', label);
-  const el = f.win.querySelector('.cb-title');
+  const el = f.win.querySelector('.cb-title-label');
   if (el?.firstChild) el.firstChild.nodeValue = label;
 }
 
 // ── Playback ────────────────────────────────────────────────────────
 
-function play() {
-  if (!f.frames || f.frames.length === 0) return;
-  f.playing = true;
-  setPlayIcon(true);
-  scheduleNext();
-}
-
-function pause() {
-  f.playing = false;
-  setPlayIcon(false);
-  if (f.timerId) { clearTimeout(f.timerId); f.timerId = null; }
-}
-
 function togglePlay() {
-  if (!f.frames) return;
-  if (f.playing) pause();
-  else play();
+  if (!f.backend) return;
+  if (f.backend.isPlaying()) f.backend.pause();
+  else f.backend.play();
 }
 
 function restart() {
-  if (!f.frames) return;
-  pause();
-  f.idx = 0;
-  renderFrame(0);
+  if (!f.backend) return;
+  f.backend.seek(0);
   f.seek.setValue(0);
   updateProgress();
-  play();
-}
-
-function stopPlayback() {
-  if (!f) return;
-  if (f.timerId) { clearTimeout(f.timerId); f.timerId = null; }
-  f.playing = false;
-  setPlayIcon(false);
-}
-
-function scheduleNext() {
-  if (!f.playing || !f.frames) return;
-  const frame = f.frames[f.idx];
-  const dwell = frame.delay * TICK_MS;
-  f.timerId = setTimeout(() => {
-    f.idx = (f.idx + 1) % f.frames.length;
-    renderFrame(f.idx);
-    f.seek.setValue(f.idx);
-    updateProgress();
-    scheduleNext();
-  }, dwell);
+  f.backend.play();
 }
 
 // ── Render ──────────────────────────────────────────────────────────
-
-function renderFrame(i) {
-  if (!f.screen || !f.frames) return;
-  f.screen.textContent = f.frames[i].body;
-}
 
 function setMessage(msg) {
   if (f.screen) f.screen.textContent = msg;
@@ -254,12 +264,15 @@ function setPlayIcon(playing) {
 }
 
 function updateProgress() {
-  if (!f.progressEl || !f.frames) return;
-  if (f.progressMode === 'frames') {
-    f.progressEl.textContent = `${f.idx + 1} / ${f.frames.length}`;
+  if (!f.progressEl || !f.backend) return;
+  // Frame-counter readout is asciimation-only — the backend exposes
+  // frame helpers only for that kind.
+  if (f.progressMode === 'frames' && f.backend.kind === 'asciimation') {
+    f.progressEl.textContent = `${f.backend.getFrameIdx() + 1} / ${f.backend.getFrameCount()}`;
   } else {
-    const cur = f.frames[f.idx].startMs;
-    f.progressEl.textContent = `${formatTime(cur)} / ${formatTime(f.totalMs)}`;
+    const cur = f.backend.getCurrentMs();
+    const tot = f.backend.getDurationMs();
+    f.progressEl.textContent = `${formatTime(cur)} / ${formatTime(tot)}`;
   }
 }
 
@@ -284,7 +297,10 @@ function formatTime(ms) {
 // explicit width, the pre would shrink to its widest per-frame line and
 // "centered" content would jitter horizontally between shots.
 function fitFont() {
-  if (!f.stage || !f.screen) return;
+  // The ResizeObserver keeps firing after the window's been torn down
+  // (f reset to null by quit()), so guard the singleton too.
+  if (!f || !f.stage || !f.screen) return;
+  if (f.backend && f.backend.kind !== 'asciimation') return;
   const box = f.stage.getBoundingClientRect();
   if (!box.width || !box.height) return;
   // Monospace cell is roughly 0.6em × 1.0em. Reserve a small margin.
@@ -298,15 +314,15 @@ function fitFont() {
 // ── Lifecycle ──────────────────────────────────────────────────────
 
 busOn(TOPIC_BEFORE_CLOSE, (win) => {
-  if (f?.win === win) stopPlayback();
+  if (f?.win === win) f.backend?.pause();
 });
 
 window.addEventListener('pagehide', () => {
-  if (f) stopPlayback();
+  f?.backend?.pause();
 });
 
-export function quit() {
-  stopPlayback();
+export function onQuit() {
+  f?.backend?.dispose();
   f = null;
   mountPromise = null;
 }

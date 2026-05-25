@@ -2,12 +2,7 @@
 // enabled pool when idle fires, and runs the takeover (canvas-grid
 // saver mode + body.saver-active class + #saver-backdrop element).
 //
-// This first cut: any input dismisses immediately. The CRT lock prompt
-// is added in a later task (it sits in front of the saver visual; ESC
-// will still always dismiss directly).
-//
-// Config persistence and the settings-screensaver window are also added later.
-// For now the defaults are hard-coded module constants.
+// Any input (key, pointer, wheel, touch) dismisses the saver immediately.
 
 import {
   startApp,
@@ -34,41 +29,6 @@ const BACKDROP_FADE_MS      = 200;   // matches CSS transition
 const STORAGE_KEY           = 'cb.saver';
 // ─────────────────────────────────────────────────────────────────────
 
-// Easter-egg passwords. Match is case-insensitive. Each effect runs a
-// short ≤1.5 s animation and then dismisses. To add a new password,
-// append an entry — no other change needed.
-const PASSWORDS = {
-  swordfish:   { effect: 'flash',   duration: 250 },
-  joshua:      { effect: 'type',    text: 'SHALL WE PLAY A GAME?', duration: 1400 },
-  hunter2:     { effect: 'redact',  duration: 700 },
-  xyzzy:       { effect: 'message', text: 'Nothing happens.',       duration: 900 },
-  '0451':      { effect: 'message', text: '→ access granted',        duration: 800 },
-  codebutler:  { effect: 'flash',   duration: 350 },
-  firesheep:   { effect: 'message', text: '🐑 baa',                  duration: 800 },
-  farebot:     { effect: 'message', text: '*beep* CHARLIECARD',     duration: 800 },
-  tapchat:     { effect: 'message', text: '* you have joined #ops', duration: 900 },
-  letmein:     { effect: 'message', text: '🙄  fine.',               duration: 800 },
-};
-
-const REJECTIONS = [
-  'Nope.',
-  'Wrong.',
-  'Try again.',
-  'Cold.',
-  'Still cold.',
-  'Colder.',
-  "That's not it.",
-  "You're guessing now.",
-  "Are you Eric? You don't sound like Eric.",
-  'Look, I have all night.',
-  'This is getting embarrassing.',
-  "Have you tried 'swordfish'?",
-  'Have you tried not being wrong?',
-  'OK new strategy: press Escape.',
-  'Seriously. Escape.',
-  'Fine. Have it your way.',
-];
-
 let state = {
   timeoutSec: DEFAULT_TIMEOUT_SEC,
   enabled: {},          // { [saverId]: boolean }; filled at init from registry
@@ -82,13 +42,8 @@ let state = {
 };
 
 let backdrop = null;
-let lock = null;              // { root, input, rejectEl } — built lazily
-let lockVisible = false;
 
 export function isSaverActive() { return state.active; }
-let lockReHideTimer = null;
-let rejectionCount = 0;
-const LOCK_REHIDE_MS = 30000; // hide lock prompt after 30 s of further idle
 
 function ensureBackdrop() {
   if (backdrop) return backdrop;
@@ -96,169 +51,6 @@ function ensureBackdrop() {
   backdrop.id = 'saver-backdrop';
   document.body.appendChild(backdrop);
   return backdrop;
-}
-
-function ensureLock() {
-  if (lock) return lock;
-  const root = document.createElement('div');
-  root.id = 'saver-lock';
-
-  const prompt = document.createElement('div');
-  prompt.className = 'saver-prompt';
-  prompt.textContent = 'eric@codebutler:~ $ unlock --password';
-  root.appendChild(prompt);
-
-  const line = document.createElement('div');
-  line.className = 'saver-line';
-  const label = document.createElement('span');
-  label.className = 'saver-label';
-  label.textContent = 'password:';
-  const input = document.createElement('input');
-  input.type = 'password';
-  input.autocomplete = 'off';
-  input.spellcheck = false;
-  input.setAttribute('aria-label', 'unlock password');
-  input.setAttribute('data-1p-ignore', 'true');
-  input.setAttribute('data-lpignore', 'true');
-  input.setAttribute('data-bwignore', 'true');
-  input.setAttribute('data-form-type', 'other');
-  line.appendChild(label);
-  line.appendChild(input);
-  root.appendChild(line);
-
-  const rejectEl = document.createElement('div');
-  rejectEl.className = 'saver-reject';
-  root.appendChild(rejectEl);
-
-  const hint = document.createElement('div');
-  hint.className = 'saver-hint';
-  hint.textContent = '(press Escape to dismiss)';
-  root.appendChild(hint);
-
-  document.body.appendChild(root);
-
-  input.addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter') return;
-    e.preventDefault();
-    const guess = input.value.trim().toLowerCase();
-    const entry = PASSWORDS[guess];
-    if (entry) {
-      runMiniEffect(entry, () => dismiss());
-    } else {
-      onRejection();
-    }
-  });
-
-  lock = { root, input, rejectEl };
-  return lock;
-}
-
-function showLock() {
-  if (lockVisible) return;
-  const l = ensureLock();
-  l.rejectEl.textContent = '';
-  l.input.value = '';
-  l.input.disabled = false;
-  l.input.type = 'password';
-  l.root.classList.add('visible');
-  lockVisible = true;
-  // Defer focus so the fade-in transition starts before focus.
-  setTimeout(() => l.input.focus(), 30);
-  scheduleLockReHide();
-}
-
-function hideLock() {
-  if (!lockVisible || !lock) return;
-  lock.root.classList.remove('visible');
-  lock.input.blur();
-  lockVisible = false;
-  clearLockReHide();
-}
-
-function clearLockReHide() {
-  if (lockReHideTimer) { clearTimeout(lockReHideTimer); lockReHideTimer = null; }
-}
-
-function scheduleLockReHide() {
-  clearLockReHide();
-  lockReHideTimer = setTimeout(hideLock, LOCK_REHIDE_MS);
-}
-
-function onRejection() {
-  if (!lock) return;
-  lock.rejectEl.textContent = REJECTIONS[rejectionCount % REJECTIONS.length];
-  rejectionCount++;
-  lock.input.value = '';
-  scheduleLockReHide();
-}
-
-// Mini-effect runners. Each variant briefly mutates the lock prompt
-// (or paints a one-shot overlay) and then calls onDone(). All run for
-// at most ~1.5 s.
-function runMiniEffect(entry, onDone) {
-  if (!lock) { onDone(); return; }
-  const { effect, text, duration } = entry;
-  // Disable further input while the effect plays.
-  lock.input.disabled = true;
-  clearLockReHide();
-
-  switch (effect) {
-    case 'flash': {
-      const flash = document.createElement('div');
-      flash.style.cssText =
-        'position:fixed;inset:0;background:#fff;z-index:10000;' +
-        'pointer-events:none;opacity:0.85;transition:opacity ' + duration + 'ms ease;';
-      document.body.appendChild(flash);
-      requestAnimationFrame(() => { flash.style.opacity = '0'; });
-      setTimeout(() => { flash.remove(); onDone(); }, duration);
-      break;
-    }
-    case 'message': {
-      lock.rejectEl.style.color = '#9f9';
-      lock.rejectEl.style.textShadow = '0 0 6px rgba(130, 255, 130, 0.5)';
-      lock.rejectEl.textContent = text;
-      setTimeout(() => {
-        lock.rejectEl.style.color = '';
-        lock.rejectEl.style.textShadow = '';
-        onDone();
-      }, duration);
-      break;
-    }
-    case 'type': {
-      lock.rejectEl.style.color = '#9cf';
-      lock.rejectEl.style.textShadow = '0 0 6px rgba(120, 200, 255, 0.5)';
-      const chars = text.split('');
-      let i = 0;
-      lock.rejectEl.textContent = '';
-      const stepMs = Math.max(20, Math.floor((duration - 200) / chars.length));
-      const id = setInterval(() => {
-        if (i >= chars.length) {
-          clearInterval(id);
-          setTimeout(() => {
-            lock.rejectEl.style.color = '';
-            lock.rejectEl.style.textShadow = '';
-            onDone();
-          }, 250);
-          return;
-        }
-        lock.rejectEl.textContent += chars[i++];
-      }, stepMs);
-      break;
-    }
-    case 'redact': {
-      // Briefly leak the password back as stars before dismissing.
-      lock.input.type = 'text';
-      lock.input.value = '*'.repeat(Math.max(7, lock.input.value.length));
-      setTimeout(() => {
-        lock.input.type = 'password';
-        onDone();
-      }, duration);
-      break;
-    }
-    default: {
-      onDone();
-    }
-  }
 }
 
 function defaultsEnabledMap() {
@@ -336,13 +128,10 @@ async function activate(targetId, { isPreview = false } = {}) {
   document.body.classList.add('saver-active');
   screensaverActive.set(true);
 
-  // ESC always dismisses directly. Other keys reveal the lock prompt
-  // and fall through so the first character lands in the input.
-  state.keyHandlerOff = pushHandler('screensaver', (e) => {
-    if (e.key === 'Escape') { dismiss(); return true; }
-    if (!lockVisible) showLock();
-    else scheduleLockReHide();
-    return false;
+  // Any key dismisses the saver.
+  state.keyHandlerOff = pushHandler('screensaver', () => {
+    dismiss();
+    return true;
   });
 
   try {
@@ -357,7 +146,6 @@ function dismiss() {
   if (!state.active) return;
   const wasPreview = state.isPreview;
   const id = state.activeId;
-  hideLock();
   if (state.keyHandlerOff) { state.keyHandlerOff(); state.keyHandlerOff = null; }
   if (id) stopApp(id);
   document.body.classList.remove('saver-active');
@@ -371,8 +159,8 @@ function dismiss() {
   if (wasPreview) {
     // Reopen the saver config window. Lazy import to avoid a hard
     // dependency before that app exists.
-    import('./apps/settings-screensaver/index.js')
-      .then((m) => m.show && m.show())
+    import('./app-registry.js')
+      .then((m) => m.openApp('settings-screensaver'))
       .catch(() => { /* config app may not be installed yet */ });
   }
 
@@ -382,7 +170,6 @@ function dismiss() {
     try { restoreTarget.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
   }
 
-  rejectionCount = 0;
   armIdleTimer();
 }
 
@@ -401,8 +188,7 @@ function onInput(kind, e) {
       state.movedSincePicked += Math.abs(dx) + Math.abs(dy);
       if (state.movedSincePicked < POINTERMOVE_THRESHOLD) return;
     }
-    if (!lockVisible) showLock();
-    else scheduleLockReHide();
+    dismiss();
     return;
   }
   armIdleTimer();

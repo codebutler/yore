@@ -1,0 +1,9 @@
+export const manifest = {
+  label: 'Chopper',
+  kind: 'app',
+  category: 'game',
+  icon: 'px-gamepad',
+  description: 'Side-scrolling helicopter combat game (Armor Alley homage). Single-player vs AI or P2P multiplayer.',
+  keywords: ['chopper', 'helicopter', 'armor alley', 'combat', 'shooter', 'game', 'multiplayer'],
+  module: () => import('./index.js'),
+};

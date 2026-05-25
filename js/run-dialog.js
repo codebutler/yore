@@ -6,10 +6,11 @@
 // Triggers: F2 (global, no modifier), and the Start menu's "Run…" entry.
 
 import { pushHandler, isTextInput } from './keyboard.js';
-import { APPS, launchApp, loadAppModule } from './app-registry.js';
+import { APPS, openApp, loadAppModule } from './app-registry.js';
 import { stat as vfsStat, list as vfsList } from './vfs/index.js';
 import { openEntry } from './file-opener.js';
 import { paintGlyph, glyphForEntry } from './icon-glyph.js';
+import { parseSchemeUrl, hasScheme, dispatchUrl } from './url-schemes.js';
 
 const MAX_SUGGESTIONS = 8;
 
@@ -107,14 +108,20 @@ async function dispatch(raw) {
   const value = raw.trim();
   if (!value) return false;
 
-  // 1. http(s) URL → Browser app, always navigate (don't toggle).
+  // 1. http(s) URL → Surf app, always navigate (don't toggle).
   if (/^https?:\/\//i.test(value)) {
-    const mod = await loadAppModule('browser');
+    const mod = await loadAppModule('surf');
     await mod.show({ url: value });
     return true;
   }
 
-  // 2. VFS path.
+  // 2. Registered custom scheme (e.g. buddies:xyz) → owning app's openUrl.
+  const parsed = parseSchemeUrl(value);
+  if (parsed && hasScheme(parsed.scheme)) {
+    return dispatchUrl(value);
+  }
+
+  // 3. VFS path.
   if (value.startsWith('/')) {
     let entry;
     try { entry = await vfsStat(value); }
@@ -124,18 +131,18 @@ async function dispatch(raw) {
     return true;
   }
 
-  // 3. App id or label, exact case-insensitive match.
+  // 4. App id or label, exact case-insensitive match.
   const needle = value.toLowerCase();
   for (const [id, entry] of Object.entries(APPS)) {
     if (entry.kind !== 'app') continue;
     if (id.toLowerCase() === needle || (entry.label || '').toLowerCase() === needle) {
-      await launchApp(id);
+      await openApp(id);
       return true;
     }
   }
 
-  // 4. Fallback: treat as a bare URL token. Mirrors Browser's own URL bar.
-  const mod = await loadAppModule('browser');
+  // 5. Fallback: treat as a bare URL token. Mirrors Surf's own URL bar.
+  const mod = await loadAppModule('surf');
   await mod.show({ url: 'https://' + value });
   return true;
 }
@@ -149,7 +156,7 @@ async function activate(state) {
     if (selected.kind === 'path') {
       await openEntry(selected.entry);
     } else {
-      await launchApp(selected.id);
+      await openApp(selected.id);
     }
     return;
   }
@@ -175,8 +182,15 @@ export function openRunDialog() {
   tb.className = 'cb-dialog-titlebar';
   const tbTitle = document.createElement('span');
   tbTitle.className = 'cb-title';
-  tbTitle.textContent = 'RUN';
+  // Casing kept natural in source — CSS uppercases for chrome.
+  tbTitle.textContent = 'Run';
   tb.appendChild(tbTitle);
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'cb-dialog-close';
+  closeBtn.setAttribute('aria-label', 'Close');
+  closeBtn.addEventListener('click', () => close());
+  tb.appendChild(closeBtn);
   box.appendChild(tb);
 
   const body = document.createElement('div');
@@ -202,7 +216,7 @@ export function openRunDialog() {
   box.appendChild(body);
 
   const btns = document.createElement('div');
-  btns.className = 'cb-dialog-buttons';
+  btns.className = 'cb-actions cb-dialog-buttons';
   const cancel = document.createElement('button');
   cancel.className = 'cb-dialog-btn';
   cancel.textContent = 'Cancel';
@@ -324,8 +338,13 @@ export function openRunDialog() {
     const raw = input.value;
     const q = raw.trim();
     let next = [];
+    const schemeMatch = parseSchemeUrl(q);
     if (q.startsWith('/')) {
       next = await matchPath(q);
+    } else if (schemeMatch && hasScheme(schemeMatch.scheme)) {
+      // Suppress app suggestions — Enter would otherwise launch the app
+      // by name and drop the URL payload.
+      next = [];
     } else if (!/^https?:\/\//i.test(q)) {
       next = matchApps(q);
     }

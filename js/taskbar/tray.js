@@ -1,16 +1,25 @@
 // System tray API. Apps register icons here for ambient status / quick
-// access (Egg attention dot, Player play indicator, etc.).
+// access (Egg attention dot, Amp play indicator, etc.).
 //
 //   tray.add({ id, label, icon, onClick, onContextMenu, attention, playing })
 //   tray.update(id, { label?, icon?, attention?, playing? })
 //   tray.remove(id)
+//   tray.has(id) — query whether an icon is currently registered
+//   tray.setStyleVars(id, { '--foo': '1.0', … }) — push CSS custom
+//                 properties to the icon element (for realtime visual
+//                 effects like Amp's EQ bars)
+//
+// `add` is idempotent — calling it on an existing id overwrites the spec
+// and re-renders without duplicating the icon. Callers that just need
+// "register if absent" should call add() directly; reach for has() only
+// when the registration decision depends on prior state.
 //
 //   id            unique key
 //   label         tooltip + aria-label
 //   icon          Pixelarticon class (e.g. 'px-bug') OR a DOM node to
 //                 use as the glyph (e.g. a small <canvas>)
 //   attention     truthy → pulsing red dot overlay
-//   playing       truthy → animated EQ-bars overlay (Player uses this
+//   playing       truthy → animated EQ-bars overlay (Amp uses this
 //                 to signal background playback while windows are hidden)
 //
 // Icons render into <cb-tray> inside the taskbar. The tray container is
@@ -74,7 +83,7 @@ function render(id) {
   el.dataset.tooltip = spec.label || id;
   el.setAttribute('aria-label', spec.label || id);
   // If the tooltip is already visible for this icon, refresh its text
-  // in place so updates (e.g. Player's now-playing change) don't wait
+  // in place so updates (e.g. Amp's now-playing change) don't wait
   // for a re-hover.
   refreshTooltipIfShowing(el);
   if (spec.attention) el.setAttribute('attention', '');
@@ -105,6 +114,43 @@ export function add(spec) {
   if (!spec || !spec.id) throw new Error('tray.add: id required');
   icons.set(spec.id, { ...spec });
   render(spec.id);
+}
+
+export function has(id) {
+  return icons.has(id);
+}
+
+// Restart the `.is-active` flash animation on a tray icon's inner glyph.
+// Used by the network module to pulse the modem when WebRTC traffic
+// arrives. Removes the class, forces a reflow, then re-adds — so the
+// CSS keyframes restart even if the previous flash hasn't finished.
+// No-ops when the icon isn't registered or hasn't rendered yet.
+export function flashActivity(id) {
+  const tray = trayEl();
+  if (!tray) return;
+  const el = /** @type {HTMLElement | null} */ (tray.querySelector(`cb-tray-icon[data-id="${id}"]`));
+  if (!el) return;
+  const glyph = /** @type {HTMLElement | null} */ (el.querySelector('.cb-tray-glyph'));
+  if (!glyph) return;
+  glyph.classList.remove('is-active');
+  void glyph.offsetWidth;
+  glyph.classList.add('is-active');
+}
+
+// Set CSS custom properties on a tray icon's DOM element. Used by apps
+// that drive realtime visual effects on their tray icon (Amp's EQ bars
+// read `--eq-1`/`--eq-2`/`--eq-3` from CSS, fed from FFT analyser
+// readings each frame). Pass an object of `{ '--prop-name': value }`.
+// No-ops when the icon isn't registered or hasn't rendered yet, so
+// callers can fire-and-forget on every animation tick.
+export function setStyleVars(id, vars) {
+  const tray = trayEl();
+  if (!tray) return;
+  const el = /** @type {HTMLElement | null} */ (tray.querySelector(`cb-tray-icon[data-id="${id}"]`));
+  if (!el) return;
+  for (const prop in vars) {
+    el.style.setProperty(prop, vars[prop]);
+  }
 }
 
 export function update(id, patch) {

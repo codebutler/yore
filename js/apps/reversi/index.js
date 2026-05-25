@@ -12,7 +12,7 @@ document.adoptedStyleSheets.push(styles);
 
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { activateWindow } from '../../windows.js';
-import { mountApp } from '../../app-mount.js';
+import { mountWindow, getSingletonWindow } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 
 const EMPTY = 0;
@@ -59,55 +59,6 @@ const WEIGHTS = (() => {
   }
   return w;
 })();
-
-/** @type {{ board: Int8Array, turn: number, gameOver: boolean, thinking: boolean }} */
-const state = {
-  board: new Int8Array(64),
-  turn: BLACK,          // whose turn it is right now
-  gameOver: false,
-  thinking: false,      // true while AI move is queued / animating
-};
-
-let win = null;
-let boardEl = null;
-let statusEl = null;
-let scoreBEl = null;
-let scoreWEl = null;
-let cellEls = [];   // 64 .reversi-cell elements, indexed by r*8+c
-let discEls = [];   // 64 .reversi-disc elements (always present, class toggled)
-let aiTimer = null;
-
-function reversiWin() {
-  return document.querySelector('cb-window[title="Reversi"]');
-}
-
-export function isVisible() {
-  const w = reversiWin();
-  return !!(w && !w.classList.contains('minimized'));
-}
-
-let mountPromise = null;
-function ensureMounted() {
-  if (!mountPromise) mountPromise = initReversi();
-  return mountPromise;
-}
-
-export async function show() {
-  await ensureMounted();
-  showWindowGroup(reversiWin());
-}
-
-export function hide() {
-  const w = reversiWin();
-  if (w) hideWindowGroup(w);
-}
-
-// Clear the pending AI move when the app is torn down so a queued
-// timeout doesn't fire against a closed window.
-export function quit() {
-  if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
-  state.thinking = false;
-}
 
 function opponent(p) {
   return p === BLACK ? WHITE : BLACK;
@@ -162,40 +113,6 @@ function counts(board) {
   return { b, w };
 }
 
-function newGame() {
-  state.board.fill(EMPTY);
-  // D4=W, E4=B, D5=B, E5=W. Columns A..H = 0..7, rows 1..8 = 0..7.
-  // D = col 3, E = col 4. Row 4 = idx 3, row 5 = idx 4.
-  state.board[3 * 8 + 3] = WHITE; // D4
-  state.board[3 * 8 + 4] = BLACK; // E4
-  state.board[4 * 8 + 3] = BLACK; // D5
-  state.board[4 * 8 + 4] = WHITE; // E5
-  state.turn = BLACK;
-  state.gameOver = false;
-  state.thinking = false;
-  if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
-  render();
-}
-
-// Advance turn after a move (or a pass). If the next player has no legal
-// moves, automatically pass; if neither side has moves, the game ends.
-function advanceTurn() {
-  const next = opponent(state.turn);
-  const nextMoves = legalMoves(state.board, next);
-  if (nextMoves.length) {
-    state.turn = next;
-    return;
-  }
-  // Next player must pass; check whether current player can still move.
-  const sameMoves = legalMoves(state.board, state.turn);
-  if (sameMoves.length === 0) {
-    state.gameOver = true;
-    return;
-  }
-  // Pass: turn stays with current player. (We don't toggle state.turn so
-  // the human/AI scheduler picks the right side next render.)
-}
-
 function pickAIMove(moves) {
   let best = null;
   let bestScore = -Infinity;
@@ -211,125 +128,203 @@ function pickAIMove(moves) {
   return best;
 }
 
-function scheduleAI() {
-  if (aiTimer) clearTimeout(aiTimer);
-  if (state.gameOver || state.turn !== AI) return;
-  state.thinking = true;
-  render(); // re-render so legal-cell hover state on the board updates
-  aiTimer = setTimeout(() => {
-    aiTimer = null;
-    if (state.gameOver || state.turn !== AI) {
-      state.thinking = false;
-      render();
+export function create() {
+  /** @type {{ board: Int8Array, turn: number, gameOver: boolean, thinking: boolean }} */
+  const state = {
+    board: new Int8Array(64),
+    turn: BLACK,          // whose turn it is right now
+    gameOver: false,
+    thinking: false,      // true while AI move is queued / animating
+  };
+
+  let win = null;
+  let boardEl = null;
+  let statusEl = null;
+  let scoreBEl = null;
+  let scoreWEl = null;
+  let cellEls = [];   // 64 .reversi-cell elements, indexed by r*8+c
+  let discEls = [];   // 64 .reversi-disc elements (always present, class toggled)
+  let aiTimer = null;
+
+  function isVisible() {
+    const w = getSingletonWindow('reversi');
+    return !!(w && !w.classList.contains('minimized'));
+  }
+
+  async function show() {
+    const w = await mountWindow({
+      app: 'reversi',
+      title: 'Reversi',
+      singleton: true,
+      minimized: true,
+      noResize: true,
+      body: () => loadTemplate('js/apps/reversi/template.html', 'tpl-reversi'),
+      setup: wireUp,
+    });
+    showWindowGroup(w);
+  }
+
+  function hide() {
+    const w = getSingletonWindow('reversi');
+    if (w) hideWindowGroup(w);
+  }
+
+  // Clear the pending AI move when the app is torn down so a queued
+  // timeout doesn't fire against a closed window.
+  function onQuit() {
+    if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
+    state.thinking = false;
+  }
+
+  function newGame() {
+    state.board.fill(EMPTY);
+    // D4=W, E4=B, D5=B, E5=W. Columns A..H = 0..7, rows 1..8 = 0..7.
+    // D = col 3, E = col 4. Row 4 = idx 3, row 5 = idx 4.
+    state.board[3 * 8 + 3] = WHITE; // D4
+    state.board[3 * 8 + 4] = BLACK; // E4
+    state.board[4 * 8 + 3] = BLACK; // D5
+    state.board[4 * 8 + 4] = WHITE; // E5
+    state.turn = BLACK;
+    state.gameOver = false;
+    state.thinking = false;
+    if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
+    render();
+  }
+
+  // Advance turn after a move (or a pass). If the next player has no legal
+  // moves, automatically pass; if neither side has moves, the game ends.
+  function advanceTurn() {
+    const next = opponent(state.turn);
+    const nextMoves = legalMoves(state.board, next);
+    if (nextMoves.length) {
+      state.turn = next;
       return;
     }
-    const moves = legalMoves(state.board, AI);
-    if (moves.length === 0) {
-      // Shouldn't really happen — advanceTurn handles passes — but be safe.
+    // Next player must pass; check whether current player can still move.
+    const sameMoves = legalMoves(state.board, state.turn);
+    if (sameMoves.length === 0) {
+      state.gameOver = true;
+      return;
+    }
+    // Pass: turn stays with current player. (We don't toggle state.turn so
+    // the human/AI scheduler picks the right side next render.)
+  }
+
+  function scheduleAI() {
+    if (aiTimer) clearTimeout(aiTimer);
+    if (state.gameOver || state.turn !== AI) return;
+    state.thinking = true;
+    render(); // re-render so legal-cell hover state on the board updates
+    aiTimer = setTimeout(() => {
+      aiTimer = null;
+      if (state.gameOver || state.turn !== AI) {
+        state.thinking = false;
+        render();
+        return;
+      }
+      const moves = legalMoves(state.board, AI);
+      if (moves.length === 0) {
+        // Shouldn't really happen — advanceTurn handles passes — but be safe.
+        state.thinking = false;
+        advanceTurn();
+        render();
+        return;
+      }
+      const move = pickAIMove(moves);
+      applyMove(state.board, move, AI);
       state.thinking = false;
       advanceTurn();
       render();
-      return;
-    }
-    const move = pickAIMove(moves);
-    applyMove(state.board, move, AI);
-    state.thinking = false;
+      if (!state.gameOver && state.turn === AI) scheduleAI();
+    }, AI_DELAY_MS);
+  }
+
+  function onCellClick(e) {
+    const cell = e.target.closest('.reversi-cell');
+    if (!cell) return;
+    activateWindow(win);
+    if (state.gameOver || state.turn !== HUMAN || state.thinking) return;
+    const idx = Number(cell.dataset.idx);
+    const r = Math.floor(idx / 8);
+    const c = idx % 8;
+    const flips = flipsFor(state.board, r, c, HUMAN);
+    if (!flips.length) return; // illegal — silently ignore
+    applyMove(state.board, { idx, r, c, flips }, HUMAN);
     advanceTurn();
     render();
-    if (!state.gameOver && state.turn === AI) scheduleAI();
-  }, AI_DELAY_MS);
-}
-
-function onCellClick(e) {
-  const cell = e.target.closest('.reversi-cell');
-  if (!cell) return;
-  activateWindow(win);
-  if (state.gameOver || state.turn !== HUMAN || state.thinking) return;
-  const idx = Number(cell.dataset.idx);
-  const r = Math.floor(idx / 8);
-  const c = idx % 8;
-  const flips = flipsFor(state.board, r, c, HUMAN);
-  if (!flips.length) return; // illegal — silently ignore
-  applyMove(state.board, { idx, r, c, flips }, HUMAN);
-  advanceTurn();
-  render();
-  if (!state.gameOver && /** @type {number} */ (state.turn) === AI) scheduleAI();
-}
-
-function onNewClick() {
-  activateWindow(win);
-  newGame();
-}
-
-function render() {
-  // Discs + cell affordances
-  const movesForTurn = (!state.gameOver && state.turn === HUMAN && !state.thinking)
-    ? legalMoves(state.board, HUMAN)
-    : [];
-  const legalSet = new Set(movesForTurn.map(m => m.idx));
-
-  for (let i = 0; i < 64; i++) {
-    const v = state.board[i];
-    const disc = discEls[i];
-    disc.classList.toggle('reversi-disc--black', v === BLACK);
-    disc.classList.toggle('reversi-disc--white', v === WHITE);
-    disc.style.visibility = v === EMPTY ? 'hidden' : 'visible';
-
-    const cell = cellEls[i];
-    cell.classList.toggle('is-legal', legalSet.has(i));
+    if (!state.gameOver && /** @type {number} */ (state.turn) === AI) scheduleAI();
   }
 
-  const { b, w } = counts(state.board);
-  scoreBEl.textContent = b;
-  scoreWEl.textContent = w;
-
-  if (state.gameOver) {
-    let msg;
-    if (b > w) msg = `Game over — Black wins ${b}–${w}`;
-    else if (w > b) msg = `Game over — White wins ${w}–${b}`;
-    else msg = `Game over — Tie ${b}–${w}`;
-    statusEl.textContent = msg;
-  } else if (state.thinking) {
-    statusEl.textContent = 'White thinking…';
-  } else {
-    const who = state.turn === BLACK ? 'Black' : 'White';
-    statusEl.textContent = `${who} to move`;
-  }
-}
-
-export async function initReversi() {
-  win = await mountApp({
-    app: 'reversi',
-    title: 'Reversi',
-    minimized: true,
-    noResize: true,
-    body: () => loadTemplate('js/apps/reversi/template.html', 'tpl-reversi'),
-  });
-
-  boardEl  = win.querySelector('#reversi-board');
-  statusEl = win.querySelector('#reversi-status');
-  scoreBEl = win.querySelector('#reversi-score-b');
-  scoreWEl = win.querySelector('#reversi-score-w');
-  const newBtn = win.querySelector('#reversi-new');
-
-  // Build the 64 cells once. Discs are always-present children so flips
-  // can transition via background-color rather than being added/removed.
-  cellEls = new Array(64);
-  discEls = new Array(64);
-  for (let i = 0; i < 64; i++) {
-    const cell = document.createElement('div');
-    cell.className = 'reversi-cell';
-    cell.dataset.idx = String(i);
-    const disc = document.createElement('div');
-    disc.className = 'reversi-disc';
-    cell.appendChild(disc);
-    boardEl.appendChild(cell);
-    cellEls[i] = cell;
-    discEls[i] = disc;
+  function onNewClick() {
+    activateWindow(win);
+    newGame();
   }
 
-  boardEl.addEventListener('click', onCellClick);
-  newBtn.addEventListener('click', onNewClick);
+  function render() {
+    // Discs + cell affordances
+    const movesForTurn = (!state.gameOver && state.turn === HUMAN && !state.thinking)
+      ? legalMoves(state.board, HUMAN)
+      : [];
+    const legalSet = new Set(movesForTurn.map(m => m.idx));
 
-  newGame();
+    for (let i = 0; i < 64; i++) {
+      const v = state.board[i];
+      const disc = discEls[i];
+      disc.classList.toggle('reversi-disc--black', v === BLACK);
+      disc.classList.toggle('reversi-disc--white', v === WHITE);
+      disc.style.visibility = v === EMPTY ? 'hidden' : 'visible';
+
+      const cell = cellEls[i];
+      cell.classList.toggle('is-legal', legalSet.has(i));
+    }
+
+    const { b, w } = counts(state.board);
+    scoreBEl.textContent = b;
+    scoreWEl.textContent = w;
+
+    if (state.gameOver) {
+      let msg;
+      if (b > w) msg = `Game over — Black wins ${b}–${w}`;
+      else if (w > b) msg = `Game over — White wins ${w}–${b}`;
+      else msg = `Game over — Tie ${b}–${w}`;
+      statusEl.textContent = msg;
+    } else if (state.thinking) {
+      statusEl.textContent = 'White thinking…';
+    } else {
+      const who = state.turn === BLACK ? 'Black' : 'White';
+      statusEl.textContent = `${who} to move`;
+    }
+  }
+
+  function wireUp(mountedWin) {
+    win = mountedWin;
+    boardEl  = win.querySelector('#reversi-board');
+    statusEl = win.querySelector('#reversi-status');
+    scoreBEl = win.querySelector('#reversi-score-b');
+    scoreWEl = win.querySelector('#reversi-score-w');
+    const newBtn = win.querySelector('#reversi-new');
+
+    // Build the 64 cells once. Discs are always-present children so flips
+    // can transition via background-color rather than being added/removed.
+    cellEls = new Array(64);
+    discEls = new Array(64);
+    for (let i = 0; i < 64; i++) {
+      const cell = document.createElement('div');
+      cell.className = 'reversi-cell';
+      cell.dataset.idx = String(i);
+      const disc = document.createElement('div');
+      disc.className = 'reversi-disc';
+      cell.appendChild(disc);
+      boardEl.appendChild(cell);
+      cellEls[i] = cell;
+      discEls[i] = disc;
+    }
+
+    boardEl.addEventListener('click', onCellClick);
+    newBtn.addEventListener('click', onNewClick);
+
+    newGame();
+  }
+
+  return { show, hide, isVisible, onQuit };
 }

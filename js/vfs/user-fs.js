@@ -21,9 +21,21 @@
 //
 // Type-specific payload:
 //   folder:  {}
-//   alias:   { target: '/Pages/about.md', x?, y? }   (x/y for /Desktop/*)
-//   doc:     { body: string }                        (Notes content)
+//   alias:   { target: '/Apps/Calc.app', x?, y? }    (x/y for /Desktop/*)
+//   note:    { body: string }                        (Notes content)
 //   image:   { body: string }                        (data: URL — PNG bytes)
+//   music:   { file: 'music/x.mid' }                 (seeded MIDI — fetched), OR
+//            { blob: Blob, mime, size, kind:'audio', (OS-dragged mp3/wav/…)
+//              title, origName, handle? }
+//   movie:   { file: 'movies/x' }                    (seeded asciimation), OR
+//            { blob: Blob, mime, size, kind:'video', (OS-dragged mp4/webm/…)
+//              title, origName, handle? }
+//   file:    { blob: Blob, mime, size, kind?,        (catch-all for OS drops
+//              origName, icon, handle? }              that don't fit a real
+//                                                     editor — PDF, .zip, etc.)
+//
+// Apps don't reach into these fields directly — vfs.readBlob() /
+// vfs.readURL() abstract over file:/ blob:/ body: backing.
 //
 // EROFS is the dispatcher's concern — userFS itself is fully read/write.
 //
@@ -232,6 +244,8 @@ async function withPath(store, record) {
 // ── Public API ────────────────────────────────────────────────────────
 
 export const userFS = {
+  name: 'userFS',
+
   async init() {
     await openDB();
   },
@@ -292,13 +306,13 @@ export const userFS = {
     });
   },
 
-  async mkdir(subPath) {
+  async mkdir(subPath, init) {
     const existing = await this.stat(subPath);
     if (existing) {
       if (existing.type === 'folder') return existing;
       throw new Error('EEXIST: ' + subPath + ' (not a folder)');
     }
-    return this.write(subPath, { type: 'folder' });
+    return this.write(subPath, { type: 'folder', ...init });
   },
 
   async patch(subPath, partial) {

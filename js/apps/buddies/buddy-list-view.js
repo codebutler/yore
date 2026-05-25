@@ -2,8 +2,9 @@
 // Buddies). Renders from the live presence roster + curated rooms +
 // saved buddies. Right-click → context menu. Double-click → IM window.
 
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
+import { isMobile } from '../../mobile.js';
 import { loadTemplate } from '../../template-loader.js';
 import { current as currentIdentity, setPref } from '../../identity.js';
 import { getRoster, getStatus, setStatus, getRecord, TOPIC_PRESENCE_CHANGED } from './presence.js';
@@ -133,8 +134,8 @@ async function renderBuddyRow(target, listEl, options = {}) {
     openContextMenu(e.clientX, e.clientY, target);
   });
   li.addEventListener('click', () => {
-    listEl.querySelectorAll('.selected').forEach(el => el.classList.remove('selected'));
-    li.classList.add('selected');
+    listEl.querySelectorAll('.is-selected').forEach(el => el.classList.remove('is-selected'));
+    li.classList.add('is-selected');
   });
 
   listEl.appendChild(li);
@@ -370,19 +371,27 @@ export function showBanner(text, kind = 'info') {
 
 export async function mount() {
   if (win) return win;
-  win = await mountApp({
+  win = await mountWindow({
     app: 'buddies',
     title: 'Buddies',
     minimized: true,
     noMaximize: true,
+    // cb-window measures the body's intrinsic min-content size on
+    // resize start — no hand-picked pixel floor required.
+    minWidth: 'content',
+    minHeight: 'content',
     body: () => loadTemplate('js/apps/buddies/template.html', 'tpl-talk-buddy-list'),
   });
-  win.style.width = '240px';
-  win.style.height = '420px';
+  // Desktop wants the compact AIM-style buddy list. On mobile we leave
+  // the auto-maximize from app-mount intact so the list fills the screen.
+  if (!isMobile()) {
+    win.style.width = '240px';
+    win.style.height = '420px';
+  }
   captureElements();
   elements.btnSignoff.addEventListener('click', () => onSignOff && onSignOff());
   elements.btnIm.addEventListener('click', () => {
-    const sel = win.querySelector('.cb-talk-buddy-row.selected');
+    const sel = win.querySelector('.cb-talk-buddy-row.is-selected');
     if (sel) onOpenIm && onOpenIm(sel.dataset.pubkey);
   });
   elements.btnChat.addEventListener('click', () => onOpenJoinChat && onOpenJoinChat());

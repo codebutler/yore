@@ -14,7 +14,7 @@ document.adoptedStyleSheets.push(styles);
 
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
 import { on as busOn } from '../../bus.js';
-import { mountApp } from '../../app-mount.js';
+import { mountWindow } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { ensureAudio, getAudioCtx, getMasterGain } from '../../audio.js';
 import { storage } from '../../app-state.js';
@@ -64,10 +64,10 @@ async function ensureWindow() {
 }
 
 async function build() {
-  g.win = await mountApp({
+  g.win = await mountWindow({
     app: 'groove',
     title: 'Groove',
-    label: 'GROOVE',
+    label: 'Groove',
     minimized: true,
     body: () => loadTemplate('js/apps/groove/template.html', 'tpl-groove'),
   });
@@ -285,7 +285,7 @@ window.addEventListener('pagehide', () => {
   if (g) stop();
 });
 
-export function quit() {
+export function onQuit() {
   if (g) stop();
   g = null;
   mountPromise = null;

@@ -47,20 +47,12 @@
     font-size: 14px;
     text-align: center;
   }
+  /* Toolbar buttons inherit the shared cb-toolbar > button rules in
+     base.css (flex centering, border, hover, [data-active]). */
   .sheet-toolbar .sheet-btn {
     height: 22px;
     min-width: 22px;
-    border: 1px solid rgb(var(--c-accent) / 0.4);
-    background: var(--bg-button);
-    color: rgb(var(--c-fg));
-    padding: 0 6px;
     font-size: 12px;
-    cursor: pointer;
-  }
-  .sheet-toolbar .sheet-btn:hover { background: rgb(var(--c-accent) / 0.12); }
-  .sheet-toolbar .sheet-btn[data-active="true"] {
-    background: rgb(var(--c-accent) / 0.18);
-    border-color: rgb(var(--c-accent) / 0.6);
   }
   .sheet-toolbar .sheet-spacer { flex: 1 1 auto; }
 
@@ -113,6 +105,10 @@
     border-collapse: separate;
     border-spacing: 0;
     table-layout: fixed;
+    /* table-layout: fixed only takes effect when width is not auto;
+       max-content sums the <col> widths so column resizing actually
+       changes the rendered width instead of squishing to fit. */
+    width: max-content;
     font-size: 12px;
     color: rgb(var(--c-fg));
     background: var(--bg-window);
@@ -162,7 +158,7 @@
     min-width: 36px;
   }
   .sheet-grid td.sheet-cell {
-    cursor: cell;
+    cursor: var(--cursor-cell);
     background: var(--bg-window);
   }
   .sheet-grid td.sheet-cell .sheet-cell-text {
@@ -195,7 +191,7 @@
     height: 8px;
     background: rgb(var(--c-accent));
     border: 1px solid var(--bg-window);
-    cursor: crosshair;
+    cursor: var(--cursor-crosshair);
     z-index: 2;
   }
   .sheet-grid td.sheet-cell.editing {
@@ -215,7 +211,7 @@
     right: 0;
     width: 4px;
     height: 100%;
-    cursor: col-resize;
+    cursor: var(--cursor-col-resize);
   }
   .sheet-grid tbody th .sheet-resize-row {
     position: absolute;
@@ -223,7 +219,7 @@
     bottom: 0;
     width: 100%;
     height: 4px;
-    cursor: row-resize;
+    cursor: var(--cursor-row-resize);
   }
 
   .sheet-overlay {
@@ -236,10 +232,10 @@
   .sheet-overlay .sheet-image {
     position: absolute;
     pointer-events: auto;
-    cursor: grab;
+    cursor: var(--cursor-grab);
     box-sizing: border-box;
   }
-  .sheet-overlay .sheet-image.dragging { cursor: grabbing; }
+  .sheet-overlay .sheet-image.dragging { cursor: var(--cursor-grabbing); }
   .sheet-overlay .sheet-image.selected {
     outline: 2px dashed rgb(var(--c-accent));
     outline-offset: 2px;
@@ -259,10 +255,10 @@
     border: 1px solid rgb(var(--c-accent));
     pointer-events: auto;
   }
-  .sheet-overlay .sheet-handle.nw { top: -5px; left: -5px;     cursor: nwse-resize; }
-  .sheet-overlay .sheet-handle.ne { top: -5px; right: -5px;    cursor: nesw-resize; }
-  .sheet-overlay .sheet-handle.sw { bottom: -5px; left: -5px;  cursor: nesw-resize; }
-  .sheet-overlay .sheet-handle.se { bottom: -5px; right: -5px; cursor: nwse-resize; }
+  .sheet-overlay .sheet-handle.nw { top: -5px; left: -5px;     cursor: var(--cursor-nwse-resize); }
+  .sheet-overlay .sheet-handle.ne { top: -5px; right: -5px;    cursor: var(--cursor-nesw-resize); }
+  .sheet-overlay .sheet-handle.sw { bottom: -5px; left: -5px;  cursor: var(--cursor-nesw-resize); }
+  .sheet-overlay .sheet-handle.se { bottom: -5px; right: -5px; cursor: var(--cursor-nwse-resize); }
 
   .sheet-overlay .sheet-image-popover {
     position: absolute;
@@ -281,7 +277,7 @@
     width: 26px;
     height: 22px;
     font-size: 12px;
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
   }
   .sheet-overlay .sheet-image-btn:hover { background: rgb(var(--c-accent) / 0.15); }
 

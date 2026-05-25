@@ -38,7 +38,7 @@
     justify-content: center;
     width: 18px;
     height: 18px;
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
     color: rgb(var(--c-fg) / 0.85);
     box-sizing: border-box;
     overflow: hidden;
@@ -69,6 +69,11 @@
     justify-content: center;
     width: 16px;
     height: 16px;
+    /* cb-quick-look.css owns a bare `.cb-ql-glyph { color: c-accent }`
+       rule (different feature, same abbreviation) that leaks into the
+       taskbar. Force inherit so the icon picks up cb-quick-launch-icon's
+       c-fg / 0.85 — matching the start menu items. */
+    color: inherit;
   }
   /* The .px-icon child paintGlyph stamps inside .cb-ql-glyph defaults to
      1em (= taskbar font-size, 15px). Force 16px so the glyph fills the
@@ -88,6 +93,25 @@
   cb-taskbar .cb-quick-launch { max-width: 84px; }
 }
 
-/* Mobile: quick-launch is redundant with the Start menu on a narrow
-   touch chrome — collapse it entirely. */
+/* Mobile: quick-launch is hidden from the taskbar (no room) and instead
+   gets hosted at the top of the open Start menu — see start-menu.js. */
 html.mobile cb-taskbar .cb-quick-launch { display: none; }
+html.mobile .cb-quick-launch.in-start-menu {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.25);
+  background: rgb(var(--c-accent) / 0.04);
+}
+html.mobile .cb-quick-launch.in-start-menu cb-quick-launch-icon {
+  width: 24px;
+  height: 24px;
+}
+/* Match the glyph + px-icon to the host so the icon fills the tap target
+   instead of swimming in a comparatively empty 56px box. */
+html.mobile .cb-quick-launch.in-start-menu .cb-ql-glyph,
+html.mobile .cb-quick-launch.in-start-menu .cb-ql-glyph > .px-icon {
+  width: 100%;
+  height: 100%;
+}

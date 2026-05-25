@@ -18,10 +18,10 @@ import { isMobile } from './mobile.js';
 export function wireTileBehaviors(tileEl, container, { onOpen, onContextMenu, onPointerDown } = {}) {
   function select() {
     if (!container) return;
-    container.querySelectorAll('.selected').forEach((el) => {
-      if (el !== tileEl) el.classList.remove('selected');
+    container.querySelectorAll('.is-selected').forEach((el) => {
+      if (el !== tileEl) el.classList.remove('is-selected');
     });
-    tileEl.classList.add('selected');
+    tileEl.classList.add('is-selected');
   }
 
   tileEl.addEventListener('click', (e) => {
@@ -56,7 +56,7 @@ export function wireGridDeselect(container, tileSelector) {
   if (!container) return;
   container.addEventListener('click', (e) => {
     if (e.target.closest(tileSelector)) return;
-    container.querySelectorAll('.selected').forEach((el) => el.classList.remove('selected'));
+    container.querySelectorAll('.is-selected').forEach((el) => el.classList.remove('is-selected'));
   });
 }
 
@@ -170,14 +170,21 @@ export function wireMarquee({ trigger, getTiles, shouldStart, containment, scrol
       const { x1, y1, x2, y2 } = rect(lastEv);
       const w = Math.max(0, x2 - x1);
       const h = Math.max(0, y2 - y1);
-      marquee.style.left   = x1 + 'px';
-      marquee.style.top    = y1 + 'px';
+      // Convert from viewport coords to coords relative to the marquee's
+      // offsetParent (its appendTo container). Avoids the silent-failure
+      // case where position:fixed got captured by some ancestor's
+      // containing block (transform/filter/contain) and painted the
+      // box in the wrong place.
+      const host = marquee.offsetParent || document.body;
+      const hostRect = host.getBoundingClientRect();
+      marquee.style.left   = (x1 - hostRect.left + host.scrollLeft) + 'px';
+      marquee.style.top    = (y1 - hostRect.top  + host.scrollTop)  + 'px';
       marquee.style.width  = w + 'px';
       marquee.style.height = h + 'px';
       for (const tile of getTiles()) {
         const r = tile.getBoundingClientRect();
         const hit = r.left < x2 && r.right > x1 && r.top < y2 && r.bottom > y1;
-        tile.classList.toggle('selected', hit);
+        tile.classList.toggle('is-selected',hit);
       }
     }
 
@@ -208,6 +215,7 @@ export function wireMarquee({ trigger, getTiles, shouldStart, containment, scrol
         marquee = document.createElement('div');
         marquee.className = 'cb-marquee';
         (appendTo || document.body).appendChild(marquee);
+        document.body.classList.add('cb-marquee-active');
         if (scrollContainer) scrollRaf = requestAnimationFrame(autoScroll);
       }
       paint();
@@ -218,6 +226,15 @@ export function wireMarquee({ trigger, getTiles, shouldStart, containment, scrol
       window.removeEventListener('pointercancel', onUp);
       if (scrollRaf) { cancelAnimationFrame(scrollRaf); scrollRaf = null; }
       if (marquee) { marquee.remove(); marquee = null; }
+      if (dragging) {
+        document.body.classList.remove('cb-marquee-active');
+        // Browsers fire a synthetic `click` after pointerup, which
+        // wireGridDeselect interprets as "click on empty area → clear
+        // selection" and wipes the marquee result. Swallow that one click.
+        window.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+        }, { capture: true, once: true });
+      }
       dragging = false;
     }
     window.addEventListener('pointermove', onMove);
@@ -247,7 +264,7 @@ export function arrowKeyTileNav({ getTiles }) {
     if (!dir) return false;
     const tiles = getTiles();
     if (!tiles.length) return false;
-    const current = tiles.find((t) => t.classList.contains('selected'));
+    const current = tiles.find((t) => t.classList.contains('is-selected'));
     let next;
     if (!current) {
       next = tiles[0];
@@ -255,7 +272,7 @@ export function arrowKeyTileNav({ getTiles }) {
       next = nearestInDirection(current, tiles, dir);
     }
     if (!next) return true; // consumed but nothing to move to
-    for (const t of tiles) t.classList.toggle('selected', t === next);
+    for (const t of tiles) t.classList.toggle('is-selected',t === next);
     if (typeof next.scrollIntoView === 'function') {
       next.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }

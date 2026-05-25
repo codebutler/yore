@@ -3,19 +3,20 @@
 // cb-open-music / cb-open-folder event dance.
 //
 // Model: classic Mac creator/type. Each VFS entry carries a `type`
-// (already canonical — 'music', 'doc', 'page', 'folder', 'shortcut',
+// (already canonical — 'music', 'page', 'webpage', 'folder', 'shortcut',
 // 'image', etc.), and may carry an optional `creator` (the app id that
 // owns the file by default — set when the file is written).
 //
 // Resolution order in openEntry(entry):
 //   1. alias        → resolveAlias → recurse on the resolved entry
-//   2. app/game     → launchApp(entry.appId)         (launch semantics)
+//   2. app/game     → openApp(entry.appId)         (launch semantics)
 //   3. wallpaper    → setWallpaper(entry.appId)
 //   4. saver        → activateSaver(entry.appId) — full takeover
 //   5. shortcut     → URL → new tab; VFS path → stat + recurse
-//   6. creator      → APPS[entry.creator].openFile()  (overrides type)
-//   7. opens lookup → first app whose `opens` includes entry.type
-//   8. else         → console warn (no handler)
+//   6. file         → open via object URL (browser picks inline or DL)
+//   7. creator      → APPS[entry.creator].openFile()  (overrides type)
+//   8. opens lookup → first app whose `opens` includes entry.type
+//   9. else         → console warn (no handler)
 //
 // Apps register file-handler bindings in app-registry.js:
 //   {
@@ -26,7 +27,7 @@
 // The opener uses the shared loadAppModule cache so opening a file
 // double-clicks the same module instance the Start menu would.
 
-import { APPS, launchApp, loadAppModule } from './app-registry.js';
+import { APPS, openApp, loadAppModule } from './app-registry.js';
 import { stat as vfsStat, resolveAlias } from './vfs/index.js';
 import { alertDialog } from './dialog.js';
 
@@ -83,7 +84,7 @@ export async function openEntry(entry) {
 
   // 2-4. App-like entries — launch semantics, not file-open.
   if (entry.type === 'app' || entry.type === 'game') {
-    if (entry.appId) launchApp(entry.appId);
+    if (entry.appId) openApp(entry.appId);
     return;
   }
   if (entry.type === 'wallpaper') {
@@ -101,11 +102,18 @@ export async function openEntry(entry) {
     return;
   }
 
-  // 5. Shortcuts: target may be a URL, a /Pages path, or a VFS path.
+  // 5. Shortcuts: target may be a URL (http(s) → new tab; custom
+  // scheme → url-schemes dispatcher) or a VFS path → stat + recurse.
   if (entry.type === 'shortcut') {
     if (!entry.target) return;
     if (/^https?:\/\//i.test(entry.target)) {
       window.open(entry.target, '_blank', 'noopener');
+      return;
+    }
+    const { parseSchemeUrl, hasScheme, dispatchUrl } = await import('./url-schemes.js');
+    const parsed = parseSchemeUrl(entry.target);
+    if (parsed && hasScheme(parsed.scheme)) {
+      await dispatchUrl(entry.target);
       return;
     }
     const resolved = await vfsStat(entry.target);
@@ -113,7 +121,33 @@ export async function openEntry(entry) {
     return;
   }
 
-  // 6-7. Creator first, then type-based lookup.
+  // 6. Generic file (catch-all for OS-dragged PDFs / archives /
+  // unknown). No app handles them structurally — go through vfs.readURL
+  // and hand the browser an object URL in a new tab. Audio/video have
+  // their own types (`music`/`movie`) and route through the regular
+  // creator/opens lookup below.
+  if (entry.type === 'file') {
+    const { readURL } = await import('./vfs/index.js');
+    const url = await readURL(entry.path).catch((err) => {
+      showOpenError(`Can’t open “${entryName(entry)}” — ${err?.message || 'read failed'}.`, entry);
+      return null;
+    });
+    if (!url) return;
+    const w = window.open(url, '_blank', 'noopener');
+    if (!w) {
+      // Popup blocked — fall back to a synthetic download link click.
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = entry.origName || entry.name || 'file';
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+    return;
+  }
+
+  // 7-8. Creator first, then type-based lookup.
   const appId = entry.creator || appForType(entry.type);
   if (!appId) {
     showOpenError(

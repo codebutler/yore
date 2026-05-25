@@ -13,7 +13,7 @@
 //     fill                → { point: {x,y} }
 //     clear               → no op fields
 
-import { stampLine, strokeRect, strokeEllipse, floodFill } from './drawing.js';
+import { stampLine, strokeRect, strokeEllipse, floodFill } from '../../pixel-draw.js';
 
 const ERASER_COLOR = '#ffffff';
 

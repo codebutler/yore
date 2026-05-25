@@ -3,7 +3,7 @@
 // levels, and P2P multiplayer. See docs/superpowers/specs/2026-05-17-
 // chopper-design.md for the full design.
 //
-// This module is the public surface (show/hide/quit/isVisible) and
+// This module is the public surface (show/hide/onQuit/isVisible) and
 // owns the cb-window mount. Game simulation lives in game.js;
 // rendering in render.js; input in input.js. Lifecycle mirrors the
 // pinball pattern: the window stays in DOM across hide/show, so a
@@ -33,7 +33,7 @@ import {
 const TITLE = 'Chopper';
 
 // Process record — the registry tracks RAFs, observers, and teardowns
-// so `killApp('chopper')` can clean up even if quit() is bypassed.
+// so `killApp('chopper')` can clean up even if onQuit() is bypassed.
 // ensureRecord() is idempotent, so grabbing this at module scope is
 // safe (subsequent imports return the same record).
 const proc = getProc('chopper');
@@ -114,13 +114,20 @@ export function hide() {
   if (win) hideWindowGroup(win);
 }
 
-export function quit() {
+export function onQuit() {
   stopLoop();
   sound.stopRotor();
   if (input) { input.teardown(); input = null; }
   // If we were in a match, leave it so the peer's onPeerLeave handler
   // fires and they get a forfeit win instead of a hung match.
   if (mp) endMatch();
+  // Reset cached refs so the next launch creates a fresh instance.
+  win = null;
+  mountPromise = null;
+  canvas = null;
+  ctx = null;
+  game = null;
+  ai = null;
 }
 
 function ensureMounted() {
@@ -198,8 +205,8 @@ async function init() {
   // difficulty (or Resume on subsequent opens) before the sim runs.
   openMenu(true);
 
-  // Belt-and-suspenders teardowns for `killApp('chopper')`. quit()
-  // still runs first on a normal close; these only fire if quit was
+  // Belt-and-suspenders teardowns for `killApp('chopper')`. onQuit()
+  // still runs first on a normal close; these only fire if onQuit was
   // skipped or threw. Each guards against re-entry so a partial
   // teardown is safe to call after quit().
   proc.registerTeardown(() => sound.stopRotor());

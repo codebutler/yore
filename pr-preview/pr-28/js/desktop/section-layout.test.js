@@ -2,7 +2,7 @@ import { test, expect, describe } from 'bun:test';
 import {
   MARGIN, COL_W, ROW_H, ICON_H,
   trashBandTop, trashPosition, mainRows,
-  clampToMain, cellOf, cellKey, cellPosition, nextFreeSlot,
+  clampToMain, cellOf, cellKey, cellPosition, nextFreeSlot, resolvePositions,
 } from './section-layout.js';
 
 const area = (width, height) => ({ width, height, top: 0, left: 0, right: width, bottom: height });
@@ -120,5 +120,74 @@ describe('nextFreeSlot — column-major fill that wraps', () => {
       return maxCol + 1;
     };
     expect(colsFor(area(1000, 400))).toBeGreaterThan(colsFor(area(1000, 900)));
+  });
+});
+
+// Returns true if no two positions share a pixel spot.
+function noPiles(positions) {
+  const seen = new Set();
+  for (const p of positions) {
+    const k = p.x + '|' + p.y;
+    if (seen.has(k)) return false;
+    seen.add(k);
+  }
+  return true;
+}
+
+describe('resolvePositions — free placement without piling', () => {
+  test('honors saved positions that fit and are distinct', () => {
+    const a = area(1200, 900);
+    const items = [
+      { savedPos: { x: 40, y: 200 } },
+      { savedPos: { x: 40, y: 360 } },
+      { savedPos: { x: 200, y: 40 } },
+    ];
+    const out = resolvePositions(items, a);
+    expect(out[0]).toEqual({ x: 40, y: 200 });
+    expect(out[1]).toEqual({ x: 40, y: 360 });
+    expect(out[2]).toEqual({ x: 200, y: 40 });
+  });
+
+  test('auto-flows icons without a saved position', () => {
+    const a = area(1200, 900);
+    const out = resolvePositions([{ savedPos: null }, { savedPos: null }], a);
+    expect(cellOf(out[0])).toEqual({ col: 0, row: 0 });
+    expect(cellOf(out[1])).toEqual({ col: 0, row: 1 });
+  });
+
+  test('two icons saved to the SAME spot do not pile — the second reflows', () => {
+    const a = area(1200, 900);
+    const out = resolvePositions([
+      { savedPos: { x: 200, y: 200 } },
+      { savedPos: { x: 200, y: 200 } },
+    ], a);
+    expect(out[0]).toEqual({ x: 200, y: 200 });
+    expect(out[1]).not.toEqual(out[0]);
+    expect(noPiles(out)).toBe(true);
+  });
+
+  test('saved positions below a shrunken trash band re-flow instead of stacking', () => {
+    // Six icons saved down a column (y=200..600). Shrink so the band rises
+    // above most of them; clamping alone would stack them at one maxY.
+    const items = [200, 280, 360, 440, 520, 600].map((y) => ({ savedPos: { x: 40, y } }));
+    const out = resolvePositions(items, area(1200, 360));
+    expect(noPiles(out)).toBe(true);
+    // Every icon stays above the trash band.
+    for (const p of out) expect(p.y + ICON_H).toBeLessThanOrEqual(trashBandTop(area(1200, 360)));
+  });
+
+  test('mix of placed + unplaced never piles', () => {
+    const a = area(1000, 500);
+    const items = [
+      { savedPos: null },                  // PC
+      { savedPos: null },                  // Network
+      { savedPos: { x: 40, y: 200 } },     // fits
+      { savedPos: { x: 40, y: 600 } },     // below band → reflow
+      { savedPos: null },
+      { savedPos: { x: 40, y: 600 } },     // also below band → reflow elsewhere
+    ];
+    const out = resolvePositions(items, a);
+    expect(noPiles(out)).toBe(true);
+    for (const p of out) expect(p.y + ICON_H).toBeLessThanOrEqual(trashBandTop(a));
   });
 });

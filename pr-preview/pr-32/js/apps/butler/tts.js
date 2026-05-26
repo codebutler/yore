@@ -86,12 +86,15 @@ export function createButlerVoice() {
   // policy), so the UI never wedges waiting on the voice.
   /**
    * @param {string} text
-   * @param {{ onStart?: (duration: number) => void, onEnd?: () => void }} [opts]
+   * @param {{ onPrepare?: () => void, onStart?: (duration: number) => void, onEnd?: () => void }} [opts]
    * @returns {Promise<boolean>}
    */
-  async function speak(text, { onStart, onEnd } = {}) {
+  async function speak(text, { onPrepare, onStart, onEnd } = {}) {
     stop();
     if (!enginePromise) loadEngine(engineId);
+    // Engine import + render can take a while (neural model download /
+    // inference), so let the caller show a "synthesizing" state.
+    onPrepare?.();
     let result = null;
     try {
       const engine = await enginePromise;

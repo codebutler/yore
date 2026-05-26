@@ -11,6 +11,8 @@ import { appsByCategory, currentVisualId, creatableFiles } from '../app-registry
 import { setWallpaper, getWallpaper } from './wallpaper.js';
 import { createFile } from '../file-creator.js';
 import { cursorPosition } from '../cursor.js';
+import { workingArea } from '../window-manager/index.js';
+import { clampToMain } from './section-layout.js';
 
 const DESKTOP_GUARD = 'cb-window, cb-taskbar, cb-start-menu, cb-desktop-icon, .cb-context-menu, a, button, input, textarea, select, label, dialog.cb-dialog-sheet, .cb-dialog-sheet-dim';
 
@@ -36,14 +38,16 @@ function wallpaperItems() {
 }
 
 // Desktop icons anchor top-right (right offset + top offset) and snap
-// to a 40-pixel grid. Translate the cursor to that coordinate system.
+// to a 40-pixel grid. Translate the cursor to that coordinate system,
+// clamped into the main section so "New" can't drop a file into the
+// area owned by the Trash.
 const GRID = 40;
 function snap(v) { return Math.round(v / GRID) * GRID; }
 function cursorToAnchor(cursor) {
-  return {
-    x: Math.max(0, snap(window.innerWidth  - cursor.x)),
+  return clampToMain({
+    x: Math.max(0, snap(window.innerWidth - cursor.x)),
     y: Math.max(0, snap(cursor.y)),
-  };
+  }, workingArea());
 }
 
 // Pull creatable items live from the registry every open so new apps'

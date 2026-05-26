@@ -322,36 +322,6 @@
      content inside the tile box without stretching. */
 }
 
-/* Export dialog — two big choose-a-format buttons stacked vertically.
-   Lives outside @scope because customDialog appends to <body>. */
-.write-export-dialog {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 280px;
-}
-.write-export-dialog .write-export-heading {
-  font-family: 'Geist Mono', monospace;
-  font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: rgb(var(--c-fg) / 0.6);
-}
-.write-export-dialog .write-export-choice {
-  padding: 10px 14px;
-  border: 1px solid rgb(var(--c-accent) / 0.35);
-  background: var(--bg-button);
-  color: rgb(var(--c-fg));
-  font-family: inherit;
-  font-size: 14px;
-  cursor: var(--cursor-pointer);
-  text-align: left;
-}
-.write-export-dialog .write-export-choice:hover {
-  background: rgb(var(--c-accent) / 0.1);
-  border-color: rgb(var(--c-accent) / 0.6);
-}
-
 /* Link dialog — same body-appended posture as the pickers. Keeps the
    dialog narrow because it's just two labelled inputs. */
 .write-link-dialog {

@@ -1,12 +1,19 @@
 // Desktop icon renderer. Reads /Home/Desktop entries from the VFS,
-// stamps a <cb-desktop-icon> for each at its saved {x, y}, and re-renders
-// on any change under that prefix. Subscribes once at init.
+// stamps a <cb-desktop-icon> for each, and re-renders on any change
+// under that prefix (and on viewport resize). Subscribes once at init.
+//
+// Layout is section-based (see section-layout.js). The Trash owns a
+// reserved band along the bottom; everything else lives in the main
+// section. Icons with a saved {x, y} render there (free positioning,
+// clamped out of the trash band); icons without one auto-flow down a
+// column and wrap into a new column when the column reaches the band —
+// so shrinking the window re-flows icons instead of overlapping Trash.
 //
 // Every icon — VFS entries and built-ins (PC, Trash) — runs through the
-// same renderDesktopIcon() so display/drag/clamp behave identically.
-// The two sources differ only in how they produce an IconSpec (where the
-// glyph comes from, what double-click does, what context-menu shows,
-// where the dragged position persists to).
+// same renderDesktopIcon() so display/drag behave identically. The two
+// sources differ only in how they produce an IconSpec (where the glyph
+// comes from, what double-click does, what context-menu shows, where a
+// dragged position persists to).
 //
 // Double-click goes through js/file-opener.js — see openEntry there
 // for the full resolution order (alias → launch types → shortcut →
@@ -37,58 +44,15 @@ import { openIconMenu } from '../icon-menu.js';
 import { openContextMenu } from '../context-menu.js';
 import { alertDialog } from '../dialog.js';
 import { workingArea } from '../window-manager/index.js';
+import { trashPosition, clampToMain, resolvePositions, ICON_W, ICON_H } from './section-layout.js';
 import { dropOnFolder } from '../drop-action.js';
 import { dataTransferHasFiles, extractDropFiles, importDropFilesInto } from '../external-drop.js';
 import { openQuickLook, closeQuickLook, isQuickLookOpen } from '../quick-look.js';
 
-// Icon footprint (matches cb-desktop-icon.css). Used to clamp positions
-// so a shrunken viewport doesn't strand icons off-screen. Approximate
-// is fine — the clamp keeps the icon visible; the persisted {x, y}
-// stays untouched so growing the viewport back restores the original.
-const ICON_W = 80;
-const ICON_H = 80;
-
-// Auto-placement grid for newly-arrived files. {x, y} are right/top
-// offsets from the working area's right/top edges (icons stack from
-// the right). The grid is column-major from the top-right corner —
-// fill column 0 top-to-bottom, then column 1, etc.
-const SLOT_W = 96;
-const SLOT_H = 96;
-const SLOT_ORIGIN_X = 40;
-const SLOT_ORIGIN_Y = 40;
-
-function clampPosition(right, top) {
-  const wa = workingArea();
-  return {
-    right: Math.max(0, Math.min(right, Math.max(0, wa.width - ICON_W))),
-    top:   Math.max(0, Math.min(top,   Math.max(0, wa.height - ICON_H))),
-  };
-}
-
-function posToSlotKey(pos) {
-  const col = Math.max(0, Math.round((pos.x - SLOT_ORIGIN_X) / SLOT_W));
-  const row = Math.max(0, Math.round((pos.y - SLOT_ORIGIN_Y) / SLOT_H));
-  return col + ',' + row;
-}
-
-function findFreeSlot(occupied) {
-  const wa = workingArea();
-  const maxCols = Math.max(1, Math.floor((wa.width  - SLOT_ORIGIN_X) / SLOT_W));
-  const maxRows = Math.max(1, Math.floor((wa.height - SLOT_ORIGIN_Y) / SLOT_H));
-  for (let col = 0; col < maxCols; col++) {
-    for (let row = 0; row < maxRows; row++) {
-      if (!occupied.has(col + ',' + row)) {
-        return { x: SLOT_ORIGIN_X + col * SLOT_W, y: SLOT_ORIGIN_Y + row * SLOT_H };
-      }
-    }
-  }
-  return { x: SLOT_ORIGIN_X, y: SLOT_ORIGIN_Y }; // overflow — accept overlap
-}
-
-
 // ── Built-in icon positions ──────────────────────────────────────────
-// PC and Trash live in the DOM only, never in the VFS. Position lives
-// in localStorage.
+// PC and Trash live in the DOM only, never in the VFS. A user-dragged
+// position lives in localStorage; absent one, the icon auto-flows into
+// the main section like any unplaced file (see rerender()).
 
 const BUILTIN_POS_KEY = 'cb.desktop-builtin-positions';
 function loadBuiltinPositions() {
@@ -116,7 +80,10 @@ function nameOf(entry) {
 //   glyph             Pixelarticon class or null (null → mini-window fallback)
 //   isAlias        true → arrow-overlay badge
 //   isBuiltin        true → 'is-builtin' class + dataset.builtin
-//   position          { x, y } as stored (pre-clamp)
+//   savedPos          { x, y } if the user has placed it (free position),
+//                     else null → auto-flow into the next free main slot
+//   position          { x, y } final render position (filled in by rerender)
+//   fixed             bool — section-managed, not draggable (the Trash)
 //   open()            double-click handler
 //   contextMenu(x,y)  right-click handler
 //   persistPosition({x, y})  drag-drop persistence
@@ -161,7 +128,7 @@ async function vfsEntryToSpec(entry) {
     isAlias: entry.type === 'alias' || entry.type === 'shortcut',
     isShared: entry.type === 'folder' && isSharedPath(entry.path),
     isBuiltin: false,
-    position: { x: entry.x ?? 40, y: entry.y ?? 40 },
+    savedPos: (entry.x != null && entry.y != null) ? { x: entry.x, y: entry.y } : null,
     folderDropPath,
     open: () => openEntry(entry),
     contextMenu: (cx, cy) =>
@@ -182,14 +149,13 @@ function showAboutPC() {
 
 async function pcSpec() {
   const positions = loadBuiltinPositions();
-  const pos = positions.pc || { x: 40, y: 40 };
   return {
     id: 'pc',
     name: 'PC',
     glyph: 'px-computer',
     isAlias: false,
     isBuiltin: true,
-    position: pos,
+    savedPos: positions.pc || null,
     open: () => openFileEntry({ type: 'folder', path: '/' }),
     contextMenu: (cx, cy) =>
       openContextMenu(cx, cy, [
@@ -204,9 +170,6 @@ async function pcSpec() {
 }
 
 async function trashSpec() {
-  const positions = loadBuiltinPositions();
-  const vh = window.innerHeight || 800;
-  const pos = positions.trash || { x: 40, y: Math.max(360, vh - 120) };
   const items = await vfsList('/Home/Trash').catch(() => []);
   const isEmpty = items.length === 0;
   const glyph = isEmpty ? 'px-trash' : 'px-trash-filled';
@@ -216,7 +179,8 @@ async function trashSpec() {
     glyph,
     isAlias: false,
     isBuiltin: true,
-    position: pos,
+    // Trash is its own bottom section — section-managed, never dragged.
+    fixed: true,
     open: () => openFileEntry({ type: 'folder', path: '/Home/Trash' }),
     contextMenu: (cx, cy) =>
       openContextMenu(cx, cy, [
@@ -224,7 +188,6 @@ async function trashSpec() {
         { separator: true },
         { label: 'Empty Trash', action: () => emptyTrash(), disabled: isEmpty },
       ]),
-    persistPosition: ({ x, y }) => saveBuiltinPosition('trash', { x, y }),
     onAcceptDrop: (srcPath) => vfsMoveToTrash(srcPath).catch((err) => {
       // Read-only source (e.g. /Home/Library/Cards/Address Book —
       // owned by an app) can't be removed from its mount. Surface a
@@ -242,8 +205,6 @@ async function trashSpec() {
 
 async function networkSpec() {
   const positions = loadBuiltinPositions();
-  // Default: just below PC (which is at y=40), above the Home alias.
-  const pos = positions.network || { x: 40, y: 120 };
   // Lazily ask the network service to come online when the user opens
   // /Network — without this they'd see an empty folder and have no way
   // to know they need to dial via the tray.
@@ -262,7 +223,7 @@ async function networkSpec() {
     glyph: 'px-server',
     isAlias: false,
     isBuiltin: true,
-    position: pos,
+    savedPos: positions.network || null,
     open: openNetwork,
     contextMenu: (cx, cy) =>
       openContextMenu(cx, cy, [
@@ -288,9 +249,10 @@ function renderDesktopIcon(spec) {
   } else {
     icon.dataset.path = spec.id;
   }
-  const { right, top } = clampPosition(spec.position.x, spec.position.y);
-  icon.style.right = right + 'px';
-  icon.style.top   = top + 'px';
+  // Position is resolved by rerender() (section layout: saved-and-clamped
+  // for placed icons, an auto-flowed free slot otherwise).
+  icon.style.right = spec.position.x + 'px';
+  icon.style.top   = spec.position.y + 'px';
   icon.title = spec.name;
 
   icon.appendChild(createGlyph(spec.glyph, {
@@ -313,13 +275,17 @@ function renderDesktopIcon(spec) {
     onContextMenu: (e) => spec.contextMenu(e.clientX, e.clientY),
   });
 
-  // Source side: dragging the icon. Built-ins (PC / Trash / Network)
-  // don't get source wiring — they aren't files. Repositioning happens
-  // on dragend if no drop target consumed the drag.
-  wireDesktopIconDrag(icon, {
-    srcPath: spec.isBuiltin ? null : spec.id,
-    onReposition: spec.persistPosition,
-  });
+  // Source side: dragging the icon to reposition it within the main
+  // section (clamped out of the trash band by the drag handler). The
+  // Trash is fixed to its own section, so it gets no drag wiring. File
+  // icons also carry their path so folder/Trash drop targets can move
+  // them; built-ins (PC / Network) carry no path (reposition only).
+  if (!spec.fixed) {
+    wireDesktopIconDrag(icon, {
+      srcPath: spec.isBuiltin ? null : spec.id,
+      onReposition: spec.persistPosition,
+    });
+  }
 
   // Target side: dropping ON this icon, when it's a folder.
   if (spec.folderDropPath) {
@@ -411,10 +377,6 @@ function showDropToast(text) {
 // simultaneously during a moveToTrash (write→trash notify, remove→desktop
 // notify). A generation counter guarantees only the most-recent run
 // touches the DOM.
-// Paths we've already auto-placed this session — prevents racing rerenders
-// from re-assigning a position before the first patch has persisted.
-const autoPlaced = new Set();
-
 let rerenderGen = 0;
 async function rerender() {
   if (!desktopEl) return;
@@ -429,41 +391,41 @@ async function rerender() {
   const entries = await vfsList('/Home/Desktop');
   if (myGen !== rerenderGen) return;
 
+  // Stable order for auto-flowed icons (those without a saved position):
+  // PC, then Network, then files by seed `ordinal` (curated default
+  // order), then by name. Placed icons keep their own spot regardless,
+  // so their order here only affects the auto-flow sequence.
+  entries.sort((a, b) => {
+    const ao = a.ordinal ?? Infinity, bo = b.ordinal ?? Infinity;
+    if (ao !== bo) return ao - bo;
+    return nameOf(a).localeCompare(nameOf(b));
+  });
+
   // Build all specs (built-ins + VFS entries) before touching the DOM.
-  const builtinSpecs = [await pcSpec(), await networkSpec(), await trashSpec()];
-
-  // Seed occupied slots with built-in icons + entries that already
-  // carry x/y — so the next free slot avoids whatever's there.
-  const occupied = new Set();
-  for (const s of builtinSpecs) occupied.add(posToSlotKey(s.position));
-  for (const e of entries) {
-    if (e.x != null && e.y != null) occupied.add(posToSlotKey({ x: e.x, y: e.y }));
-  }
-
-  // Place any entry that landed without coordinates (Cam snapshots,
-  // future drag-from-Filer flows, etc.) so a fresh file doesn't pile
-  // on top of PC.
-  for (const e of entries) {
-    if (e.x != null && e.y != null) continue;
-    if (autoPlaced.has(e.path)) continue;
-    const pos = findFreeSlot(occupied);
-    occupied.add(posToSlotKey(pos));
-    autoPlaced.add(e.path);
-    e.x = pos.x;
-    e.y = pos.y;
-    vfsPatch(e.path, { x: pos.x, y: pos.y }).catch((err) => {
-      console.error('[desktop] auto-place patch failed:', err);
-    });
-  }
-
+  const pc = await pcSpec();
+  const network = await networkSpec();
+  const trash = await trashSpec();
   /** @type {any[]} */
-  const specs = [...builtinSpecs];
+  const mainSpecs = [pc, network];
   for (const entry of entries) {
-    const spec = await vfsEntryToSpec(entry);
-    specs.push(spec);
+    mainSpecs.push(await vfsEntryToSpec(entry));
     if (myGen !== rerenderGen) return;
   }
 
+  // ── Section layout ──────────────────────────────────────────────
+  // Trash owns the bottom band; everything else is the main section.
+  // resolvePositions honors each icon's saved position when it fits and
+  // its cell is free, otherwise flows it down a column and wraps into a
+  // new column. So a shrunken viewport (or two icons saved to the same
+  // spot) re-flows the main section instead of piling icons up or
+  // letting them collide with the Trash.
+  const area = workingArea();
+  trash.position = trashPosition(area);
+  const positions = resolvePositions(mainSpecs, area);
+  mainSpecs.forEach((s, i) => { s.position = positions[i]; });
+
+  /** @type {any[]} */
+  const specs = [...mainSpecs, trash];
   const nodes = specs.map(renderDesktopIcon);
   while (desktopEl.firstChild) desktopEl.removeChild(desktopEl.firstChild);
   for (const node of nodes) {
@@ -572,13 +534,13 @@ export async function initDesktop() {
     ev.dataTransfer.dropEffect = internal ? 'move' : 'copy';
   });
   // Multi-drop stacks vertically from the cursor; single drops land
-  // exactly under the cursor (no grid snap — the dropped position is
-  // honored verbatim, same as the user sees while dragging).
+  // under the cursor. The position is clamped into the main section so a
+  // drop near the bottom edge can't land in (or overlap) the trash band.
   const STACK_STEP = 40;
-  const dropPosBase = (ev) => ({
-    x: Math.max(0, window.innerWidth - ev.clientX - ICON_W / 2),
-    y: Math.max(0, ev.clientY - ICON_H / 2),
-  });
+  const dropPosAt = (ev, i) => clampToMain({
+    x: window.innerWidth - ev.clientX - ICON_W / 2,
+    y: ev.clientY - ICON_H / 2 + i * STACK_STEP,
+  }, workingArea());
   const isOverChrome = (ev) => {
     const target = /** @type {HTMLElement} */ (ev.target);
     return !!(target.closest && target.closest('cb-window, cb-taskbar, cb-start-menu, .cb-context-menu'));
@@ -598,17 +560,17 @@ export async function initDesktop() {
       if (!srcPaths.length) return;
       ev.preventDefault();
       ev.stopPropagation();
-      const { x: baseX, y: baseY } = dropPosBase(ev);
       // Stack multi-drops vertically from the cursor so they don't pile
-      // onto a single cell. Single-path drops land exactly at the cursor.
+      // onto a single cell. Single-path drops land at the cursor.
       (async () => {
         for (let i = 0; i < srcPaths.length; i++) {
           const srcPath = srcPaths[i];
           const name = srcPath.slice(srcPath.lastIndexOf('/') + 1);
           const dst = '/Home/Desktop/' + name;
+          const pos = dropPosAt(ev, i);
           const moved = await dropOnFolder(srcPath, '/Home/Desktop');
           if (moved) {
-            try { await vfsPatch(dst, { x: baseX, y: baseY + i * STACK_STEP }); }
+            try { await vfsPatch(dst, pos); }
             catch (err) { console.warn('[desktop] drop position patch failed:', err); }
           }
         }
@@ -619,13 +581,12 @@ export async function initDesktop() {
     // and position each at the drop spot (stacked vertically for multi).
     ev.preventDefault();
     ev.stopPropagation();
-    const { x: baseX, y: baseY } = dropPosBase(ev);
     (async () => {
       const files = await extractDropFiles(ev.dataTransfer);
       if (!files.length) return;
       const dstPaths = await importDropFilesInto(files, '/Home/Desktop');
       for (let i = 0; i < dstPaths.length; i++) {
-        try { await vfsPatch(dstPaths[i], { x: baseX, y: baseY + i * STACK_STEP }); }
+        try { await vfsPatch(dstPaths[i], dropPosAt(ev, i)); }
         catch (err) { console.warn('[desktop] external drop position patch failed:', err); }
       }
     })();

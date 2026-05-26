@@ -53,8 +53,11 @@ const SHORTCUTS = [
 
 function defaultTitleFor(mode) {
   if (mode === 'directory') return 'Choose Folder';
+  if (mode === 'save') return 'Save As';
   return 'Open File';
 }
+
+function basename(p) { return p ? p.slice(p.lastIndexOf('/') + 1) : ''; }
 
 // Derive a positive-type filter for folder-view from the picker's mode + accept
 // list. Returns an array of type strings to pass as selectableTypes, or null
@@ -81,7 +84,7 @@ function activeShortcut(currentPath) {
   return hit ? hit.path : null;
 }
 
-/** @param {{ title?: string, mode?: string, startPath?: string, okLabel?: string, accept?: string[], multi?: boolean }} [opts] */
+/** @param {{ title?: string, mode?: string, startPath?: string, okLabel?: string, accept?: string[], multi?: boolean, defaultName?: string }} [opts] */
 export async function pickPath({
   title,
   mode = 'any',
@@ -89,11 +92,15 @@ export async function pickPath({
   okLabel = 'Choose',
   accept,
   multi = false,
+  defaultName = '',
 } = {}) {
   let currentPath = startPath || '/';
   let viewMode = loadView();
   let selectedPaths = /** @type {Set<string>} */ (new Set());
   let lastSelectedEntry = /** @type {any} */ (null);
+  // In 'save' mode, the typed filename — the OK button keys off this
+  // instead of a row selection, and the result is currentPath + name.
+  let nameInput = /** @type {HTMLInputElement | null} */ (null);
 
   /** @type {string[]} */
   const history = [currentPath];
@@ -147,6 +154,24 @@ export async function pickPath({
   body.className = 'cb-file-picker-body';
   wrap.appendChild(body);
 
+  // Save mode: a filename field below the listing. Navigate folders to
+  // pick a destination directory; clicking a file copies its name into
+  // the field (for overwrite).
+  if (mode === 'save') {
+    const savebar = document.createElement('div');
+    savebar.className = 'cb-file-picker-savebar';
+    const label = document.createElement('span');
+    label.className = 'cb-file-picker-savebar-label';
+    label.textContent = 'Save As:';
+    nameInput = document.createElement('input');
+    nameInput.type = 'text';
+    nameInput.className = 'cb-file-picker-name';
+    nameInput.value = defaultName || '';
+    nameInput.addEventListener('input', updatePrimary);
+    savebar.append(label, nameInput);
+    wrap.appendChild(savebar);
+  }
+
   const sidebar = document.createElement('div');
   sidebar.className = 'cb-file-picker-sidebar';
   body.appendChild(sidebar);
@@ -182,8 +207,11 @@ export async function pickPath({
       document.querySelector('.cb-dialog .cb-dialog-btn.primary')
     );
     if (!btn) return;
-    if (selectedPaths.size > 0) btn.removeAttribute('disabled');
-    else                         btn.setAttribute('disabled', '');
+    const enabled = mode === 'save'
+      ? !!nameInput?.value.trim()
+      : selectedPaths.size > 0;
+    if (enabled) btn.removeAttribute('disabled');
+    else          btn.setAttribute('disabled', '');
   }
 
   function isEntrySelectable(entry) {
@@ -202,6 +230,17 @@ export async function pickPath({
     onOpen: (entry) => {
       if (entry.type === 'folder') {
         navigateTo(entry.path);
+        return;
+      }
+      if (mode === 'save') {
+        // Double-click an existing file → adopt its name + confirm (the
+        // overwrite prompt is handled by the caller).
+        if (nameInput) nameInput.value = basename(entry.path);
+        updatePrimary();
+        const primary = document.querySelector('.cb-dialog .cb-dialog-btn.primary');
+        if (primary && !primary.hasAttribute('disabled')) {
+          /** @type {HTMLButtonElement} */ (primary).click();
+        }
         return;
       }
       if (!isEntrySelectable(entry)) return;
@@ -224,6 +263,15 @@ export async function pickPath({
     },
     onSelectionChange: (paths) => {
       selectedPaths = paths;
+      if (mode === 'save') {
+        // Selecting a file copies its name into the field; the chosen
+        // directory is just wherever the picker is currently parked.
+        let last = null;
+        for (const p of paths) last = p;
+        if (last && nameInput) nameInput.value = basename(last);
+        updatePrimary();
+        return;
+      }
       // Track the most-recently-added path so single-pick callers get a
       // sensible "the focused row" answer at Enter time.
       if (paths.size > 0) {
@@ -329,7 +377,14 @@ export async function pickPath({
 
   // Enter guard: customDialog's Enter handler resolves true even when
   // our primary button is disabled. Treat no-selection as cancel.
-  if (!ok || selectedPaths.size === 0) return null;
+  if (!ok) return null;
+  if (mode === 'save') {
+    const fname = (nameInput?.value || '').trim();
+    if (!fname || fname.includes('/')) return null;
+    const dir = currentPath === '/' ? '' : currentPath;
+    return `${dir}/${fname}`;
+  }
+  if (selectedPaths.size === 0) return null;
   if (multi) return [...selectedPaths];
   const last = lastSelectedEntry?.path;
   return last || null;

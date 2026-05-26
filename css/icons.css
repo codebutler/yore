@@ -140,6 +140,8 @@
 .px-arrow-right   { --icon: url(../img/icons/pixelarticons/arrow-right.svg); }
 .px-arrow-up      { --icon: url(../img/icons/pixelarticons/arrow-up.svg); }
 .px-file-text     { --icon: url(../img/icons/pixelarticons/file-text.svg); }
+.px-eye           { --icon: url(../img/icons/pixelarticons/eye.svg); }
+.px-eye-off       { --icon: url(../img/icons/pixelarticons/eye-off.svg); }
 .px-megaphone     { --icon: url(../img/icons/pixelarticons/megaphone.svg); }
 .px-trophy        { --icon: url(../img/icons/pixelarticons/trophy.svg); }
 .px-bomb          { --icon: url(../img/icons/noun-project/8-bit-bomb.svg); }

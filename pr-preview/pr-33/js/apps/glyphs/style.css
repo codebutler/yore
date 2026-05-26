@@ -1,0 +1,121 @@
+@scope (cb-window[app="glyphs"]) {
+  .glyphs-body {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+
+  .glyphs-toolbar {
+    flex: 0 0 auto;
+    padding: 8px;
+    border-bottom: 1px solid rgb(var(--c-accent) / 0.35);
+    background: rgb(var(--c-accent) / 0.04);
+  }
+  /* Search input chrome from global input[type=text] in base.css. */
+  .glyphs-search {
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  /* Main split: category sidebar on the left, glyph grid on the right. */
+  .glyphs-main {
+    flex: 1 1 auto;
+    display: flex;
+    min-height: 0;
+    min-width: 0;
+  }
+  .glyphs-sidebar { flex: 0 0 160px; min-width: 160px; }
+  .glyphs-sidebar-count {
+    opacity: 0.55;
+    font-variant-numeric: tabular-nums;
+    font-size: 11px;
+  }
+
+  .glyphs-grid {
+    flex: 1 1 auto;
+    overflow: auto;
+    padding: 8px;
+    display: grid;
+    /* Fixed tile size — icon (24px) + 4px padding each side. auto-fill
+       lays out as many fixed-width tiles per row as the window allows
+       instead of stretching them with `1fr`. */
+    grid-template-columns: repeat(auto-fill, 32px);
+    gap: 4px;
+    align-content: start;
+    justify-content: start;
+    /* Isolation: 2000+ grid items would otherwise walk into every
+       layout pass anywhere on the page (window drag, clock tick, dock
+       hover, tray EQ), causing system-wide lag whenever Glyphs is open.
+       `contain: layout style` tells the browser this subtree's layout
+       can't influence anything outside it, so outer reflows stop here. */
+    contain: layout style;
+  }
+
+  /* Tile = image only. Click selects (statusbar shows details).
+     Sized via the grid template (fixed 32px) — aspect-ratio: 1 keeps
+     it square if a future variant stretches the column. */
+  .glyphs-tile {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    cursor: var(--cursor-pointer);
+    background: rgb(var(--c-accent) / 0.03);
+    aspect-ratio: 1;
+    /* Skip layout/paint for off-screen tiles entirely — with 2000+
+       tiles in the grid, this is the difference between every system-
+       wide repaint walking the whole list vs. just the visible band.
+       contain-intrinsic-size reserves space so the scrollbar stays
+       accurate even when tiles are skipped. */
+    content-visibility: auto;
+    contain-intrinsic-size: 32px 32px;
+  }
+  .glyphs-tile:hover {
+    background: rgb(var(--c-accent) / 0.14);
+    border-color: rgb(var(--c-accent) / 0.5);
+  }
+  .glyphs-tile.is-selected {
+    background: rgb(var(--c-accent) / 0.28);
+    border-color: rgb(var(--c-accent));
+  }
+  .glyphs-tile-glyph {
+    width: 24px;
+    height: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  /* Monochrome sets: render as currentColor mask. Color sets (dotto,
+     hackernoon brands, noun-project): render as raw <img>. */
+  .glyphs-tile-glyph.mono {
+    background-color: currentColor;
+    mask: var(--icon) center/contain no-repeat;
+    -webkit-mask: var(--icon) center/contain no-repeat;
+  }
+  .glyphs-tile-glyph img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    image-rendering: pixelated;
+  }
+
+  /* Status text uses the shared cb-statusbar component (see
+     css/cb-window.css). Only override what's unique to this app — the
+     tabular-nums treatment for the numeric counts, and matching the
+     upstream-source link color to the surrounding text (the accent-
+     colored default would highlight the set label out of place when
+     every line begins with it). */
+  .glyphs-statusbar { font-variant-numeric: tabular-nums; }
+  cb-statusbar a { color: inherit; }
+
+  /* Visual chrome from cb-empty; this spans the auto-fill grid columns
+     so the placeholder centers across the whole row. */
+  cb-empty.glyphs-empty {
+    grid-column: 1 / -1;
+    padding: 32px;
+  }
+}

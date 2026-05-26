@@ -1,0 +1,25 @@
+/* Shared seek bar — pattern lifted from Amp's track progress, now
+   used by Flick for frame scrubbing and any future app that wants a
+   simple pointer-scrubbed bar. Host wraps it in whatever chrome they
+   want (toolbar row, strip, etc.); the bar fills 100% width. */
+
+.cb-seek {
+  position: relative;
+  height: 12px;
+  border: 1px solid rgb(var(--c-accent) / 0.4);
+  background: rgb(var(--c-accent) / 0.04);
+  cursor: var(--cursor-pointer);
+  touch-action: none;
+  box-sizing: border-box;
+}
+.cb-seek.is-scrubbing { background: rgb(var(--c-accent) / 0.08); }
+.cb-seek-fill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 0%;
+  background: rgb(var(--c-accent) / 0.45);
+  pointer-events: none;
+}
+.cb-seek:hover .cb-seek-fill { background: rgb(var(--c-accent) / 0.55); }

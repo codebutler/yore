@@ -1,0 +1,104 @@
+/* Flick — ASCII cinema. Plays Simon Jansen's ASCIImation format (and
+   anything else we wire up later). Window is a green-on-black CRT stage
+   with a single transport strip across the bottom — play/restart on the
+   left, scrubbable seek bar in the middle, frame counter on the right.
+   The current movie's title is reflected in the window titlebar. */
+
+@scope (cb-window[app="flick"]) {
+  .flick-body {
+    --flick-chrome: rgb(var(--c-accent) / 0.4);
+    --flick-chrome-soft: rgb(var(--c-accent) / 0.18);
+    display: grid;
+    grid-template-rows: 1fr auto;
+    width: 100%;
+    height: 100%;
+    min-width: 520px;
+    min-height: 280px;
+    background: var(--bg-window);
+    box-sizing: border-box;
+  }
+
+  .flick-stage {
+    background: #000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  .flick-video {
+    display: block;
+    max-width: 100%;
+    max-height: 100%;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: #000;
+  }
+
+  .flick-screen {
+    margin: 0;
+    color: #b6ffb6;
+    /* Courier is what Simon Jansen built ASCIImation in — Courier New
+       (the Windows-only fallback) renders a touch too stretched
+       vertically per his own FAQ, but it's closer than the system
+       `monospace` default. */
+    font-family: 'Courier', 'Courier New', monospace;
+    line-height: 1.0;
+    letter-spacing: 0;
+    white-space: pre;
+    text-align: left;
+    /* width + font-size are set inline from JS to lock the screen at the
+       canonical 67-col × 13-row frame box. Without an explicit width the
+       pre shrinks to its widest line per frame and "centering" wanders
+       as content shape changes between shots. */
+  }
+
+  .flick-transport {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border-top: 1px solid var(--flick-chrome);
+    background: var(--bg-button);
+  }
+
+  .flick-btn {
+    height: 22px;
+    padding: 0 10px;
+    border: 1px solid var(--flick-chrome);
+    background: var(--bg-window);
+    color: rgb(var(--c-accent));
+    font-family: 'VT323', monospace;
+    font-size: 14px;
+    letter-spacing: 0.04em;
+    line-height: 1;
+    cursor: var(--cursor-pointer);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .flick-btn:hover  { background: var(--flick-chrome-soft); }
+  .flick-btn:active { background: var(--flick-chrome); color: var(--bg-window); }
+  .flick-play.is-playing {
+    background: var(--flick-chrome);
+    color: var(--bg-window);
+  }
+  .flick-play-icon { font-size: 11px; line-height: 1; }
+
+  .flick-seek-slot {
+    flex: 1;
+    display: flex;
+    align-items: center;
+  }
+  .flick-seek-slot > .cb-seek { flex: 1; }
+
+  .flick-progress {
+    font-family: 'VT323', monospace;
+    font-size: 14px;
+    color: rgb(var(--c-accent) / 0.85);
+    letter-spacing: 0.04em;
+    min-width: 96px;
+    text-align: right;
+  }
+}

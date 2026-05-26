@@ -75,22 +75,18 @@ cb-window[app="butler"]
         -webkit-mask: url(../../../img/icons/noun-project/robot.svg) center/contain no-repeat;
         cursor: var(--cursor-pointer);
     }
-    /* A little oscilloscope "screen" inset into the lower-centre of the
-       robot's head (below the eye cut-outs). Drawn by drawMouth() in
-       index.js: a --bg-window fill (so it reads as a screen against the
-       fg-coloured silhouette) with an accent-coloured waveform while
-       speaking, a flat line when idle. The robot fg and accent tokens are
-       near-identical blues, so the contrasting screen fill is what makes
-       the trace legible in both themes. */
+    /* The robot's mouth, in the lower-centre of the head (below the eye
+       cut-outs). No frame — drawMouth() in index.js paints a Bender-style
+       mouth directly onto the silhouette: two mirrored waveforms (the
+       top lip + its flipped copy) enclosing a --bg-window fill, so the
+       opening reads as a cut-out matching the eyes and bulges with the
+       voice. A thin slit when idle. Transparent canvas elsewhere. */
     .butler-mouth {
         position: absolute;
-        left: 18px;
-        top: 24px;
-        width: 28px;
-        height: 11px;
-        border: 1px solid rgb(var(--c-fg) / 0.55);
-        border-radius: 2px;
-        box-sizing: border-box;
+        left: 16px;
+        top: 22px;
+        width: 32px;
+        height: 14px;
         pointer-events: none;
     }
     .butler-shell.is-asleep .butler-mouth {

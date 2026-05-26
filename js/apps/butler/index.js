@@ -430,8 +430,8 @@ export function create() {
 
   // Colours resolved from theme tokens at draw time so the mouth tracks
   // light/dark mode. --c-accent is an "R G B" triple; --bg-window a hex.
-  // The robot silhouette (--c-fg) and accent are near-identical blues, so
-  // the contrasting --bg-window screen fill is what makes the trace read.
+  // The mouth opening is filled with --bg-window so it reads as a cut-out
+  // in the silhouette (matching the eyes); the lips are stroked in accent.
   function mouthTrace() {
     const el = state?.els?.mouth;
     const triple = el
@@ -439,7 +439,7 @@ export function create() {
       : "";
     return triple ? `rgb(${triple})` : "rgb(40 70 140)";
   }
-  function mouthScreen() {
+  function mouthCutout() {
     const el = state?.els?.mouth;
     return (
       (el && getComputedStyle(el).getPropertyValue("--bg-window").trim()) ||
@@ -463,31 +463,50 @@ export function create() {
     return canvas.getContext("2d");
   }
 
-  // Fill the screen, then draw `data` (time-domain bytes, 128 = centre)
-  // as an oscilloscope line. With no data, draw the flat idle line.
+  // Bender-style mouth: the waveform's amplitude envelope becomes the top
+  // lip and its mirror the bottom lip, enclosing a --bg-window opening
+  // that bulges where the voice is loud and pinches to a thin slit when
+  // quiet. `data` is time-domain bytes (128 = centre); null draws idle.
   function drawMouth(data, trace) {
     const ctx = mouthCtx();
     if (!ctx) return;
     const W = ctx.canvas.width;
     const H = ctx.canvas.height;
-    ctx.fillStyle = mouthScreen();
-    ctx.fillRect(0, 0, W, H);
-    ctx.strokeStyle = trace ?? mouthTrace();
-    ctx.lineWidth = Math.max(1, window.devicePixelRatio || 1);
-    ctx.beginPath();
-    if (data && data.length) {
-      const n = data.length;
-      for (let i = 0; i < n; i++) {
-        const x = (i / (n - 1)) * W;
-        const v = (data[i] - 128) / 128; // SAM spans roughly -0.5..0.5
-        const y = H / 2 - v * (H / 2) * 1.7;
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
+    const dpr = window.devicePixelRatio || 1;
+    const cy = H / 2;
+    const minHalf = 0.8 * dpr; // closed-mouth half-thickness
+    const cols = 28; // downsample so the lips read as a waveform, not noise
+    const top = [];
+    const bot = [];
+    const n = data?.length ?? 0;
+    for (let c = 0; c <= cols; c++) {
+      const x = (c / cols) * W;
+      // Peak |deviation| across this column's slice of the buffer — fuller
+      // and less jittery than a single sample, so the lips swell with the
+      // voice (SAM peaks near 0.5, so 2× ≈ fully open at a loud syllable).
+      let env = 0;
+      if (n) {
+        const a = Math.floor((c / cols) * (n - 1));
+        const b = Math.min(n - 1, Math.floor(((c + 1) / cols) * (n - 1)));
+        for (let i = a; i <= b; i++) {
+          const d = Math.abs(data[i] - 128) / 128;
+          if (d > env) env = d;
+        }
       }
-    } else {
-      ctx.moveTo(0, H / 2);
-      ctx.lineTo(W, H / 2);
+      const half = Math.min(H / 2, minHalf + env * H * 2);
+      top.push([x, cy - half]);
+      bot.push([x, cy + half]);
     }
+    ctx.clearRect(0, 0, W, H); // transparent outside the mouth
+    ctx.beginPath();
+    ctx.moveTo(top[0][0], top[0][1]);
+    for (let i = 1; i < top.length; i++) ctx.lineTo(top[i][0], top[i][1]);
+    for (let i = bot.length - 1; i >= 0; i--) ctx.lineTo(bot[i][0], bot[i][1]);
+    ctx.closePath();
+    ctx.fillStyle = mouthCutout();
+    ctx.fill();
+    ctx.strokeStyle = trace ?? mouthTrace();
+    ctx.lineWidth = Math.max(1, dpr);
     ctx.stroke();
   }
   function drawMouthIdle() {

@@ -211,6 +211,9 @@ export function attachAuthor(win, { scheduleSave }) {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
       if (fromZero && tool !== 'pointer') setTool('pointer');
+      // Vector shapes redraw their SVG at the committed size so the
+      // stroke stops scaling with the box; cheap for every kind.
+      rerender();
       scheduleSave(win);
     };
     window.addEventListener('pointermove', move);
@@ -245,6 +248,96 @@ export function attachAuthor(win, { scheduleSave }) {
     e.stopPropagation();
     await openButtonDialog(obj);
   });
+
+  // Double-click on a shape → open shape properties dialog.
+  cardEl.addEventListener('dblclick', async (e) => {
+    if (win.classList.contains('slide-play-active')) return;
+    const objEl = /** @type {HTMLElement | null} */ (
+      /** @type {HTMLElement} */ (e.target).closest('.slide-obj-shape'));
+    if (!objEl) return;
+    const obj = findObj(objEl.dataset.id);
+    if (!obj) return;
+    e.stopPropagation();
+    await openShapeDialog(obj);
+  });
+
+  async function openShapeDialog(obj) {
+    const { customDialog } = await import('../../dialog.js');
+    const wrap = document.createElement('div');
+    wrap.className = 'slide-shape-dialog';
+
+    const typeRow = document.createElement('label');
+    typeRow.append('Shape');
+    typeRow.appendChild(document.createElement('br'));
+    const typeSel = document.createElement('cb-select');
+    typeSel.style.width = '100%';
+    /** @type {any} */ (typeSel).options = [
+      { value: 'rect',    label: 'Rectangle' },
+      { value: 'ellipse', label: 'Ellipse' },
+      { value: 'line',    label: 'Line' },
+    ];
+    /** @type {any} */ (typeSel).value = obj.shape || 'rect';
+    typeRow.appendChild(typeSel);
+    wrap.appendChild(typeRow);
+
+    wrap.appendChild(document.createElement('br'));
+
+    const strokeRow = document.createElement('label');
+    strokeRow.append('Stroke');
+    strokeRow.appendChild(document.createElement('br'));
+    const strokeColor = document.createElement('input');
+    strokeColor.type = 'color';
+    strokeColor.value = obj.stroke || '#000000';
+    const strokeWidth = document.createElement('input');
+    strokeWidth.type = 'range';
+    strokeWidth.min = '1';
+    strokeWidth.max = '20';
+    strokeWidth.value = String(obj.strokeWidth ?? 2);
+    strokeWidth.style.marginLeft = '8px';
+    strokeWidth.style.verticalAlign = 'middle';
+    strokeRow.appendChild(strokeColor);
+    strokeRow.appendChild(strokeWidth);
+    wrap.appendChild(strokeRow);
+
+    wrap.appendChild(document.createElement('br'));
+
+    const fillRow = document.createElement('label');
+    fillRow.append('Fill');
+    fillRow.appendChild(document.createElement('br'));
+    const fillSel = document.createElement('cb-select');
+    /** @type {any} */ (fillSel).options = [
+      { value: 'none',  label: 'No fill' },
+      { value: 'solid', label: 'Solid' },
+    ];
+    const hasFill = obj.fill && obj.fill !== 'none';
+    /** @type {any} */ (fillSel).value = hasFill ? 'solid' : 'none';
+    const fillColor = document.createElement('input');
+    fillColor.type = 'color';
+    fillColor.value = hasFill ? obj.fill : '#cccccc';
+    fillColor.style.marginLeft = '8px';
+    fillRow.appendChild(fillSel);
+    fillRow.appendChild(fillColor);
+    wrap.appendChild(fillRow);
+
+    const syncFill = () => {
+      const isLine = /** @type {any} */ (typeSel).value === 'line';
+      fillRow.hidden = isLine;
+      fillColor.style.display =
+        /** @type {any} */ (fillSel).value === 'solid' && !isLine ? '' : 'none';
+    };
+    typeSel.addEventListener('change', syncFill);
+    fillSel.addEventListener('change', syncFill);
+    syncFill();
+
+    const ok = await customDialog({ title: 'Shape', body: wrap, okLabel: 'OK', cancelLabel: 'Cancel' });
+    if (!ok) return;
+    obj.shape = /** @type {any} */ (typeSel).value;
+    obj.stroke = strokeColor.value;
+    obj.strokeWidth = Number(strokeWidth.value) || 1;
+    obj.fill = /** @type {any} */ (fillSel).value === 'solid' ? fillColor.value : 'none';
+    rerender();
+    scheduleSave(win);
+  }
 
   async function openButtonDialog(obj) {
     // dialog.js only allows one custom dialog at a time — opening

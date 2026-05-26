@@ -77,7 +77,7 @@ function normalizeCard(c, validBgIds, fallbackBgId) {
 
 function isValidObject(o) {
   return o && typeof o === 'object'
-    && (o.kind === 'text' || o.kind === 'button' || o.kind === 'image')
+    && (o.kind === 'text' || o.kind === 'button' || o.kind === 'image' || o.kind === 'shape')
     && Number.isFinite(o.x) && Number.isFinite(o.y)
     && Number.isFinite(o.w) && Number.isFinite(o.h);
 }
@@ -89,6 +89,7 @@ export function newObject(kind, props = {}) {
   if (kind === 'text')   return { ...base, content: '', ...props };
   if (kind === 'button') return { ...base, label: 'Button', link: { kind: 'rel', dir: 'next' }, ...props };
   if (kind === 'image')  return { ...base, src: '', ...props };
+  if (kind === 'shape')  return { ...base, h: 100, shape: 'rect', stroke: '#000000', strokeWidth: 2, fill: 'none', ...props };
   throw new Error('unknown object kind: ' + kind);
 }
 

@@ -63,6 +63,8 @@ function buildObjectEl(obj, mode, layer) {
     img.style.objectFit = 'fill';
     img.draggable = false;
     el.appendChild(img);
+  } else if (obj.kind === 'shape') {
+    el.appendChild(buildShapeSvg(obj));
   }
 
   if (mode === 'author') {
@@ -71,4 +73,51 @@ function buildObjectEl(obj, mode, layer) {
     el.appendChild(handle);
   }
   return el;
+}
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+// Vector shape (rect / ellipse / line) drawn as an inline SVG that fills
+// the object box. viewBox matches the object's pixel size so stroke-width
+// reads in real pixels after a render; preserveAspectRatio="none" lets it
+// stretch with the box during a live resize until the next full render.
+function buildShapeSvg(obj) {
+  const w = Math.max(1, obj.w), h = Math.max(1, obj.h);
+  const sw = Number.isFinite(obj.strokeWidth) ? obj.strokeWidth : 2;
+  const stroke = obj.stroke || '#000000';
+  const fill = obj.fill && obj.fill !== 'none' ? obj.fill : 'none';
+  const inset = sw / 2;
+
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('width', '100%');
+  svg.setAttribute('height', '100%');
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  svg.setAttribute('preserveAspectRatio', 'none');
+
+  let shape;
+  if (obj.shape === 'ellipse') {
+    shape = document.createElementNS(SVG_NS, 'ellipse');
+    shape.setAttribute('cx', String(w / 2));
+    shape.setAttribute('cy', String(h / 2));
+    shape.setAttribute('rx', String(Math.max(0, w / 2 - inset)));
+    shape.setAttribute('ry', String(Math.max(0, h / 2 - inset)));
+  } else if (obj.shape === 'line') {
+    shape = document.createElementNS(SVG_NS, 'line');
+    shape.setAttribute('x1', String(inset));
+    shape.setAttribute('y1', String(inset));
+    shape.setAttribute('x2', String(w - inset));
+    shape.setAttribute('y2', String(h - inset));
+  } else {
+    shape = document.createElementNS(SVG_NS, 'rect');
+    shape.setAttribute('x', String(inset));
+    shape.setAttribute('y', String(inset));
+    shape.setAttribute('width', String(Math.max(0, w - sw)));
+    shape.setAttribute('height', String(Math.max(0, h - sw)));
+  }
+  shape.setAttribute('stroke', stroke);
+  shape.setAttribute('stroke-width', String(sw));
+  shape.setAttribute('fill', obj.shape === 'line' ? 'none' : fill);
+  shape.setAttribute('stroke-linecap', 'round');
+  svg.appendChild(shape);
+  return svg;
 }

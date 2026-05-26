@@ -16,6 +16,7 @@ import './long-press.js';
 // the keyboard broker (which can stopImmediatePropagation chord keys).
 // Module-load order = listener-registration order on the same node.
 import './meta-tracker.js';
+import { installCursorPaths } from './cursor-paths.js';
 import './canvas-grid.js';
 import './keyboard.js';
 import './components/cb-window.js';
@@ -45,6 +46,10 @@ import { seedSystemDefaults } from './system-defaults.js';
 import { finishBootstrap as finishTrayBootstrap } from './taskbar/tray.js';
 // Cover the screen before anything renders; the desktop builds behind it.
 mountBootCurtain();
+// Rewrite the custom cursor URLs to absolute so they survive subpath hosting
+// (inline `cursor: var(--cursor-X)` usages otherwise resolve against the
+// document base and drop the subpath). Best-effort + self-polling.
+installCursorPaths();
 // Open the VFS first. Subsequent modules (taskbar, desktop, filer)
 // all assume the VFS is open. Then seed the first-boot defaults
 // (desktop icons + Quick Launch pins) — app-owned content (e.g. the

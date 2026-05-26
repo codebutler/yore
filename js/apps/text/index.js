@@ -21,17 +21,44 @@ import { on as busOn } from '../../bus.js';
 import { mountWindow, getAllInstanceWindows } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { markDocumentEdited } from '../../document-window.js';
+import { mdToHtml, wrapMarkdownHtml } from '../../markdown.js';
+import { wireSplitter } from '../../splitter.js';
 import { createHistory, historyKeydown } from '../../undo-history.js';
 import * as share from './share.js';
 import { makeShareInfo } from '../../collab/share-dialogs.js';
 import { buildJoinUrl } from '../../collab/invite.js';
 
 const SAVE_DEBOUNCE_MS = 400;
+const PREVIEW_DEBOUNCE_MS = 200;
+// Editor/preview split, stored as the editor's fraction of the row width so
+// it adapts to window resizes. Shared across all preview windows.
+const SPLIT_KEY = 'cb.text.previewSplit';
+const SPLIT_MIN = 0.2;
+const SPLIT_MAX = 0.8;
+
+function clampSplit(r) { return Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, r)); }
+function storedSplit() {
+  try {
+    const r = parseFloat(localStorage.getItem(SPLIT_KEY) || '');
+    return Number.isFinite(r) ? clampSplit(r) : 0.5;
+  } catch { return 0.5; }
+}
 
 function pathLabel(path) {
   if (!path) return 'Text';
   const base = path.slice(path.lastIndexOf('/') + 1);
   return base || 'Text';
+}
+
+// Which kind of live preview a path warrants, by extension. `.md` renders
+// through the shared markdown converter; `.html` is shown verbatim. Any
+// other extension (or no path, e.g. collab peer windows) → no preview.
+function previewKindForPath(path) {
+  if (!path) return null;
+  const lower = path.toLowerCase();
+  if (lower.endsWith('.md')) return 'md';
+  if (lower.endsWith('.html')) return 'html';
+  return null;
 }
 
 function liveTexts() { return getAllInstanceWindows('text'); }
@@ -65,7 +92,7 @@ export function create() {
     open: (p) => show(p),
     extraMenuItems: (win) => [
       { type: 'separator' },
-      { label: isSharing(win._instance) ? 'Stop Sharing' : 'Share…',
+      { label: isSharing(win._instance) ? 'Stop Collab' : 'Collab…',
         action: () => onShareClick(win._instance) },
     ],
   };
@@ -87,6 +114,7 @@ export function create() {
       flushSave(entry);
       entry.unfollow?.();
       if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
+      if (entry.previewTimer) { clearTimeout(entry.previewTimer); entry.previewTimer = null; }
       // Stop any active share so peers get notified when the owner closes
       // the window (instead of leaving the Trystero room dangling until
       // page unload).
@@ -120,6 +148,9 @@ export function create() {
       entryStat = created;
     }
     const id = entryStat.id;
+    // Preview files default to a wider window so the split has room; this
+    // only applies on first mount (the window is cached by inode after).
+    const wide = previewKindForPath(entryStat.path) != null;
     const win = await mountWindow({
       app: 'text',
       instanceKey: id,
@@ -127,13 +158,16 @@ export function create() {
       label: pathLabel(entryStat.path),
       document: textDocumentCfg,
       minimized: true,
-      width: 480,
-      height: 360,
+      width: wide ? 760 : 480,
+      height: wide ? 460 : 360,
       body: () => loadTemplate('js/apps/text/template.html', 'tpl-text'),
       setup: (mountedWin) => {
         const entry = {
           win: mountedWin, area: null, banner: null,
           lineCol: null, words: null, chars: null,
+          split: null, areaWrap: null, splitter: null,
+          preview: null, previewFrame: null, previewTimer: null, lastPreview: null,
+          previewToggle: null, previewOn: true,
           saveTimer: null, id, path: entryStat.path,
         };
         mountedWin._instance = entry;
@@ -177,6 +211,27 @@ export function create() {
     entry.lineCol = entry.win.querySelector('.text-linecol');
     entry.words   = entry.win.querySelector('.text-words');
     entry.chars   = entry.win.querySelector('.text-chars');
+    entry.split        = entry.win.querySelector('.text-split');
+    entry.areaWrap     = entry.win.querySelector('.text-area-wrap');
+    entry.splitter     = entry.win.querySelector('.text-splitter');
+    entry.preview      = entry.win.querySelector('.text-preview');
+    entry.previewFrame = entry.win.querySelector('.text-preview-frame');
+    entry.previewToggle = entry.win.querySelector('.text-preview-toggle');
+    entry.previewToggle?.addEventListener('click', () => {
+      entry.previewOn = !entry.previewOn;
+      syncPreview(entry);
+    });
+    wireSplitter(entry.splitter, {
+      axis: 'x',
+      getSize: () => entry.areaWrap.getBoundingClientRect().width,
+      setSize: (px) => {
+        const total = entry.split.getBoundingClientRect().width;
+        if (total <= 0) return;
+        const ratio = clampSplit(px / total);
+        applySplit(entry, ratio);
+        try { localStorage.setItem(SPLIT_KEY, ratio.toFixed(4)); } catch {}
+      },
+    });
     // Session status indicator — hidden until a session starts. Clicking
     // it toggles the share-info dialog (created when sharing starts).
     entry.shareStatus = entry.win.querySelector('cb-share-status');
@@ -184,6 +239,7 @@ export function create() {
     applyWritability(entry);
     await loadInto(entry);
     updateStatus(entry);
+    syncPreview(entry);
     // Undo history over the textarea value (+ selection for caret
     // restore). Edits funnel through scheduleSave → commit(); rapid
     // typing within ~500ms coalesces into one step. Disabled while a
@@ -198,6 +254,7 @@ export function create() {
         try { entry.area.setSelectionRange(snap.s ?? snap.v.length, snap.e ?? snap.v.length); } catch {}
         scheduleSave(entry);
         updateStatus(entry);
+        schedulePreview(entry);
       },
       equals: (a, b) => a.v === b.v,
       coalesceMs: 500,
@@ -210,6 +267,7 @@ export function create() {
       markDocumentEdited(entry.win);
       scheduleSave(entry);
       updateStatus(entry);
+      schedulePreview(entry);
     });
     entry.area.addEventListener('keydown', (e) => historyKeydown(entry.history, e));
     entry.area.addEventListener('blur', () => flushSave(entry));
@@ -226,6 +284,9 @@ export function create() {
         entry.path = newPath;
         updateTitle(entry);
         applyWritability(entry);
+        // A rename can change the extension (e.g. notes.txt → notes.md),
+        // so re-evaluate whether the preview pane should be shown.
+        syncPreview(entry);
       },
       onGone: () => {
         hideWindowGroup(entry.win);
@@ -233,6 +294,68 @@ export function create() {
         entry.removeSelListener?.();
       },
     }));
+  }
+
+  // Reconcile the preview chrome with the current file + toggle state.
+  // The pane shows only for .md / .html files when the toggle is on; the
+  // eye button itself shows for any previewable file. Called on load,
+  // rename, and toggle.
+  function syncPreview(entry) {
+    if (!entry.preview) return;
+    const kind = previewKindForPath(entry.path);
+    const active = !!kind && entry.previewOn;
+    if (entry.previewToggle) entry.previewToggle.hidden = !kind;
+    updateToggleButton(entry);
+    entry.preview.hidden = !active;
+    if (entry.splitter) entry.splitter.hidden = !active;
+    if (active) {
+      applySplit(entry, storedSplit());
+      renderPreview(entry);
+    } else {
+      // Collapse the split so the editor reclaims the full width.
+      if (entry.areaWrap) entry.areaWrap.style.flex = '';
+      entry.lastPreview = null;
+    }
+  }
+
+  // Editor fraction of the row, applied as a percentage so it tracks
+  // window resizes; the preview pane (flex: 1 1 0) takes the remainder.
+  function applySplit(entry, ratio) {
+    if (entry.areaWrap) entry.areaWrap.style.flex = `0 0 ${(ratio * 100).toFixed(2)}%`;
+  }
+
+  function updateToggleButton(entry) {
+    const btn = entry.previewToggle;
+    if (!btn) return;
+    const on = entry.previewOn;
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    btn.dataset.tooltip = on ? 'Hide preview' : 'Show preview';
+    btn.classList.toggle('is-active', on);
+    const icon = btn.querySelector('.px-icon');
+    if (icon) icon.className = 'px-icon ' + (on ? 'px-eye' : 'px-eye-off');
+  }
+
+  function schedulePreview(entry) {
+    if (!previewKindForPath(entry.path) || !entry.previewOn) return;
+    if (entry.previewTimer) clearTimeout(entry.previewTimer);
+    entry.previewTimer = setTimeout(() => {
+      entry.previewTimer = null;
+      renderPreview(entry);
+    }, PREVIEW_DEBOUNCE_MS);
+  }
+
+  // Render the editor's current text into the sandboxed preview iframe.
+  // Markdown is converted to a styled document; HTML is shown verbatim.
+  // The empty `sandbox` attr (set in the template) neutralizes scripts, so
+  // an .html file's <script> can't run against the app.
+  function renderPreview(entry) {
+    const kind = previewKindForPath(entry.path);
+    if (!kind || !entry.previewOn || !entry.previewFrame || !entry.area) return;
+    const text = entry.area.value;
+    const html = kind === 'md' ? wrapMarkdownHtml(mdToHtml(text)) : text;
+    if (html === entry.lastPreview) return; // avoid reload flicker on no-op
+    entry.lastPreview = html;
+    entry.previewFrame.srcdoc = html;
   }
 
   function applyWritability(entry) {

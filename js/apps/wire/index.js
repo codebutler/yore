@@ -573,7 +573,7 @@ export function create() {
     if (!pubkey) return;
     const items = [
       { label: 'Browse Files', action: () => browse.openFor(pubkey) },
-      { label: 'Message in Buddies', action: () => openImInBuddies(pubkey) },
+      { label: 'Message in Buzz', action: () => openImInBuddies(pubkey) },
       { type: 'separator' },
       { label: 'Add to Hot List', action: () => addToHotList(pubkey, screenName) },
     ];

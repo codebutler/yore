@@ -104,6 +104,7 @@
 /* Buddy-list footer buttons */
 .px-message       { --icon: url(../img/icons/pixelarticons/message.svg); }
 .px-users         { --icon: url(../img/icons/pixelarticons/users.svg); }
+.px-pager         { --icon: url(../img/icons/pc/pager.svg); }
 .px-logout        { --icon: url(../img/icons/pixelarticons/logout.svg); }
 
 /* Navigation / disclosure */
@@ -142,6 +143,8 @@
 .px-arrow-right   { --icon: url(../img/icons/pixelarticons/arrow-right.svg); }
 .px-arrow-up      { --icon: url(../img/icons/pixelarticons/arrow-up.svg); }
 .px-file-text     { --icon: url(../img/icons/pixelarticons/file-text.svg); }
+.px-eye           { --icon: url(../img/icons/pixelarticons/eye.svg); }
+.px-eye-off       { --icon: url(../img/icons/pixelarticons/eye-off.svg); }
 .px-megaphone     { --icon: url(../img/icons/pixelarticons/megaphone.svg); }
 .px-trophy        { --icon: url(../img/icons/pixelarticons/trophy.svg); }
 .px-bomb          { --icon: url(../img/icons/noun-project/8-bit-bomb.svg); }
@@ -158,6 +161,7 @@
 .px-list-box      { --icon: url(../img/icons/pixelarticons/list-box-sharp.svg); }
 .px-blocks        { --icon: url(../img/icons/pixelarticons/blocks.svg); }
 .px-grid-2x2      { --icon: url(../img/icons/pixelarticons/grid-2x2-2.svg); }
+.px-sidebar       { --icon: url(../img/icons/pixelarticons/v1/layout-sidebar-left.svg); }
 .px-library       { --icon: url(../img/icons/pixelarticons/library.svg); }
 .px-globe         { --icon: url(../img/icons/pixelarticons/globe.svg); }
 .px-external-link { --icon: url(../img/icons/pixelarticons/external-link.svg); }
@@ -209,6 +213,7 @@
 .px-search        { --icon: url(../img/icons/pixelarticons/search.svg); }
 .px-link          { --icon: url(../img/icons/pixelarticons/link.svg); }
 .px-share         { --icon: url(../img/icons/hackernoon/regular/share.svg); }
+.px-handshake     { --icon: url(../img/icons/hackernoon/regular/handshake.svg); }
 .px-printer       { --icon: url(../img/icons/pixelarticons/printer.svg); }
 .px-sparkles      { --icon: url(../img/icons/pixelarticons/sparkles.svg); }
 .px-undo          { --icon: url(../img/icons/pixelarticons/undo.svg); }

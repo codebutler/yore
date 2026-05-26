@@ -30,6 +30,7 @@ import { isTextInput } from '../../keyboard.js';
 import { followById } from '../../follow-by-id.js';
 import { openQuickLook, closeQuickLook, isQuickLookOpen } from '../../quick-look.js';
 import { renderFiler } from './render.js';
+import { createFilerTree } from './tree-sidebar.js';
 import { glyphForPath } from '../../icon-glyph.js';
 
 function normalizePath(p) {
@@ -110,6 +111,16 @@ export async function openFiler(path = '/') {
   // resizing while viewing folder X persists to X, Finder-style.
   win._geomKey = `filer:${start.id}`;
 
+  // Per-window navigation closure (history tracked by inode id). Created
+  // up front so the tree sidebar can route its clicks through it.
+  const nav = buildNav(win);
+
+  // The tree sidebar persists across refreshes: refresh() rebuilds the
+  // toolbar + folder view, but renderFiler re-parents this same <cb-tree>
+  // element into the new markup, so its expansion state survives.
+  const tree = createFilerTree({ onNavigate: (p) => nav(p) });
+  /** @type {any} */ (win)._filerTree = tree;
+
   await refresh(win, start.path);
 
   // Arrow keys move the selection through this window's grid. The nav
@@ -147,8 +158,6 @@ export async function openFiler(path = '/') {
     return consumed;
   });
 
-  const nav = buildNav(win);
-
   // Follow the current folder by id — renames / moves update the
   // path automatically; remove closes / walks-up via recovery.
   let unfollow = followById(win._filerCurrentId, /** @type {any} */ ({
@@ -185,6 +194,7 @@ export async function openFiler(path = '/') {
     if (!document.body.contains(win)) {
       unfollow?.();
       unsub();
+      tree.destroy();
       obs.disconnect();
     }
   });
@@ -215,11 +225,15 @@ async function refresh(win, path, idOverride, onIdChange) {
   if (!body) return;
   // Destroy the prior folder-view (unwires its marquee listener) and path
   // bar (pops a pending path-edit keyboard handler) before swapping in the
-  // new render.
+  // new render. The tree sidebar element is held by win._filerTree and
+  // re-parented into the fresh markup, so clearing the body is safe.
   /** @type {any} */ (win)._filerView?.destroy?.();
   /** @type {any} */ (win)._filerPathBar?.destroy?.();
   while (body.firstChild) body.removeChild(body.firstChild);
-  const rendered = await renderFiler(path, buildNav(win), { selectedPaths });
+  const rendered = await renderFiler(path, buildNav(win), {
+    selectedPaths,
+    treeEl: /** @type {any} */ (win)._filerTree?.el,
+  });
   /** @type {any} */ (win)._filerView = /** @type {any} */ (rendered)._folderView || null;
   /** @type {any} */ (win)._filerPathBar = /** @type {any} */ (rendered)._pathBar || null;
   body.appendChild(rendered);
@@ -240,6 +254,8 @@ async function refresh(win, path, idOverride, onIdChange) {
   // HTML attribute). Default to the folder glyph for anything that
   // resolves to a composed spec or to nothing at all.
   win.setAttribute('icon', typeof winIcon === 'string' ? winIcon : 'px-folder');
+  // Mirror the current folder in the tree sidebar (reveal + highlight).
+  /** @type {any} */ (win)._filerTree?.setCurrentPath(path);
   if (onIdChange) onIdChange(win._filerCurrentId);
 }
 

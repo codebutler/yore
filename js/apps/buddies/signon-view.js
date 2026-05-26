@@ -48,7 +48,7 @@ function setBusy(busy) {
 const ERROR_MESSAGES = {
   'network-unavailable': 'Network is offline — could not sign on.',
   'storage-unavailable': 'Could not sign on — local storage unavailable (private browsing?).',
-  'relays-unreachable':  'Could not reach the Buddies lobby.',
+  'relays-unreachable':  'Could not reach the Buzz lobby.',
   'cancelled':           'Sign-on cancelled.',
 };
 
@@ -86,7 +86,7 @@ async function doSignOn() {
     // old AIM cadence instead of flashing past in 20ms.
     await ensureOnline();
 
-    setStatus('Contacting BuddiesNet…');
+    setStatus('Contacting BuzzNet…');
     await sleep(SIGNON_PHASE_FLOOR_MS.contacting);
 
     setStatus('Authenticating ' + name + '…');

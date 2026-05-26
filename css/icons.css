@@ -229,6 +229,7 @@
 .px-arrow-down    { --icon: url(../img/icons/pixelarticons/arrow-down.svg); }
 .px-chevron-up    { --icon: url(../img/icons/pixelarticons/chevron-up.svg); }
 .px-plus          { --icon: url(../img/icons/pixelarticons/plus.svg); }
+.px-minus         { --icon: url(../img/icons/pixelarticons/minus.svg); }
 .px-close         { --icon: url(../img/icons/pixelarticons/close.svg); }
 .px-minus-box     { --icon: url(../img/icons/pixelarticons/minus-box.svg); }
 .px-text-align-left   { --icon: url(../img/icons/pixelarticons/text-align-left.svg); }

@@ -84,6 +84,7 @@ import { manifest as ampManifest       } from './apps/amp/manifest.js';
 import { manifest as camManifest       } from './apps/cam/manifest.js';
 import { manifest as grooveManifest    } from './apps/groove/manifest.js';
 import { manifest as flickManifest     } from './apps/flick/manifest.js';
+import { manifest as viewerManifest    } from './apps/viewer/manifest.js';
 import { manifest as calcManifest      } from './apps/calc/manifest.js';
 import { manifest as stickiesManifest  } from './apps/stickies/manifest.js';
 import { manifest as textManifest      } from './apps/text/manifest.js';
@@ -142,6 +143,7 @@ export const APPS = {
   cam:                   camManifest,
   groove:                grooveManifest,
   flick:                 flickManifest,
+  viewer:                viewerManifest,
   calc:                  calcManifest,
   stickies:              stickiesManifest,
   text:                  textManifest,

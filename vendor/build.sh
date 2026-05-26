@@ -95,6 +95,23 @@ for build_json in */build.json; do
     fi
   done
 
+  # Optional "copy": prebuilt assets pulled verbatim from node_modules
+  # that ship self-contained and don't go through entry.mjs — e.g.
+  # pdf.js's worker bundle, WASM decoders, and font/ICC data dirs. Each
+  # ["src","dest"] is src relative to node_modules/, dest relative to
+  # the subvendor dir. cp -R handles both single files and whole dirs.
+  copy_pairs="$(node -e "const c=require('./$build_json').copy||[]; console.log(c.map(p=>p.join('\t')).join('\n'))")"
+  if [[ -n "$copy_pairs" ]]; then
+    while IFS=$'\t' read -r src dest; do
+      [[ -n "$src" ]] || continue
+      [[ -e "node_modules/$src" ]] || die "copy source missing: node_modules/$src"
+      mkdir -p "$(dirname "$subdir/$dest")"
+      rm -rf "$subdir/$dest"
+      cp -R "node_modules/$src" "$subdir/$dest"
+      log "copied $src → $name/$dest"
+    done <<< "$copy_pairs"
+  fi
+
   log "writing SOURCE.md + LICENSE"
   node -e "
     const fs = require('fs');

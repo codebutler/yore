@@ -342,11 +342,6 @@ async function doMountWindow(manifest) {
   setAttr(win, 'always-on-top', manifest.alwaysOnTop);
   setAttr(win, 'min-width',  manifest.minWidth);
   setAttr(win, 'min-height', manifest.minHeight);
-  // Isolated apps render their body inside a shadow root on cb-body. The
-  // `isolated` attribute tells cb-window's connectedCallback to attach the
-  // shadow; `_appSheets` (resolved just before host.appendChild below) is
-  // the adopted stylesheet list it seeds the root with.
-  if (manifest.isolated) setAttr(win, 'isolated', true);
   // Initial dimensions. Manifest fields are the preferred path — when
   // present we set inline style immediately. Without them, defer the
   // fallback to a microtask so legacy callers that set style.width
@@ -420,14 +415,14 @@ async function doMountWindow(manifest) {
     win.appendChild(bodyNode);
   }
 
-  // Resolve the adopted stylesheet set for isolated windows before connect.
-  // connectedCallback reads win._appSheets when it attaches the shadow root,
-  // so this must land before host.appendChild fires it. The shared base is
-  // prepended to the app's own sheet(s) from manifest.styles.
-  if (manifest.isolated) {
-    const { resolveAppSheets } = await import('./app-styles.js');
-    win._appSheets = await resolveAppSheets(manifest.styles);
-  }
+  // Every window's body renders in a shadow root on cb-body; resolve its
+  // adopted stylesheet set before connect (connectedCallback reads
+  // _appSheets when it attaches the shadow, so this must land before
+  // host.appendChild fires it). The shared base (base/icons/cb-window CSS,
+  // tokens/cursors inherit for free) is prepended to the app's own sheet(s)
+  // from manifest.styles; an app with no styles gets just the base.
+  const { resolveAppSheets } = await import('./app-styles.js');
+  win._appSheets = await resolveAppSheets(manifest.styles);
 
   const host = document.getElementById('content');
   if (!host) throw new Error('mountWindow: #content not found');

@@ -22,16 +22,13 @@ cb-window {
 cb-window > cb-titlebar {
     flex: 0 0 auto;
 }
+/* The body content lives in a shadow root on cb-body. Lay it out as a flex
+   column so a single height:100% / flex child fills the space between
+   chrome — applyHeight then only sets the outer height, never reaching into
+   the (sealed) shadow to size an inner scroller. */
 cb-window > cb-body {
     flex: 1 1 auto;
     min-height: 0;
-}
-/* Isolated apps host their body content in a shadow root on cb-body. Lay
-   the shadow content out as a flex column (the desktop counterpart of the
-   mobile contract below) so a single height:100% / flex child fills the
-   space between chrome — applyHeight then only has to set the outer height
-   instead of reaching into the (sealed) shadow to size an inner scroller. */
-cb-window[isolated] > cb-body {
     display: flex;
     flex-direction: column;
 }

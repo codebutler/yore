@@ -73,6 +73,19 @@
 .boot-field-label { display: block; margin-bottom: 4px; font-size: 16px; }
 .boot-field { width: 100%; box-sizing: border-box; }
 
+/* Username field + re-roll button on one row. */
+.boot-field-row { display: flex; gap: 6px; align-items: stretch; }
+.boot-field-row .boot-field { flex: 1 1 auto; width: auto; }
+.boot-shuffle {
+  flex: 0 0 auto;
+  min-width: 0;
+  padding: 0 9px;
+  font-size: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .boot-checkbox {
   display: flex;
   align-items: center;

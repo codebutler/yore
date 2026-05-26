@@ -87,8 +87,25 @@ export function showLogin({ required = true, curtain = null } = {}) {
     // and selected, so the user can accept or type over it.
     const existing = !required ? (current()?.screenName || '') : '';
     input.value = existing || autogenScreenName();
+
+    // Re-roll button: cycle through period-correct random screen names so
+    // the user can shop for one by clicking instead of typing.
+    const shuffle = document.createElement('button');
+    shuffle.type = 'button';
+    shuffle.className = 'cb-dialog-btn boot-shuffle';
+    shuffle.setAttribute('aria-label', 'Random name');
+    shuffle.setAttribute('data-tooltip', 'Random name');
+    const shuffleIcon = document.createElement('span');
+    shuffleIcon.className = 'px-icon px-shuffle';
+    shuffle.appendChild(shuffleIcon);
+
+    const fieldRow = document.createElement('div');
+    fieldRow.className = 'boot-field-row';
+    fieldRow.appendChild(input);
+    fieldRow.appendChild(shuffle);
+
     body.appendChild(label);
-    body.appendChild(input);
+    body.appendChild(fieldRow);
 
     const logOn = document.createElement('button');
     logOn.className = 'cb-dialog-btn primary';
@@ -96,6 +113,13 @@ export function showLogin({ required = true, curtain = null } = {}) {
     const sync = () => { logOn.disabled = input.value.trim() === ''; };
     input.addEventListener('input', sync);
     sync();
+
+    shuffle.addEventListener('click', () => {
+      input.value = autogenScreenName();
+      sync();
+      input.focus();
+      input.select();
+    });
 
     let off = null;
     let finished = false;

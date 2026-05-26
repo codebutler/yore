@@ -154,6 +154,60 @@ test('restore() running through the save funnel does not re-enter', () => {
   expect(box.v).toBe('b');
 });
 
+test('the restore guard stays up across an ASYNC restore tail', async () => {
+  // Mirrors Slide: restore() applies the model synchronously, then on a
+  // LATER microtask loops back into the history (Slide re-renders via a
+  // dynamic import, then re-saves → commit()). The old boolean guard was
+  // cleared synchronously in a finally, so this deferred re-entry ran
+  // UNGUARDED. We probe it with record() (which, unlike commit(), has no
+  // equality check) so the guard's effect is directly observable: an
+  // unguarded record() would push a bogus step and nuke the redo stack.
+  const box = { v: '' };
+  /** @type {ReturnType<typeof createHistory>} */ let h;
+  let tail;
+  h = createHistory({
+    snapshot: () => box.v,
+    restore: (s) => {
+      box.v = s;                                        // authoritative state: sync
+      tail = Promise.resolve().then(() => h.record());  // deferred re-entry → must be a no-op
+      return tail;
+    },
+  });
+  h.sync();
+  box.v = 'a'; h.commit();
+  box.v = 'b'; h.commit();
+
+  expect(h.undo()).toBe(true);
+  expect(box.v).toBe('a');
+  await tail;                       // let the deferred record() run
+
+  // The deferred record() must have been suppressed: no bogus step, redo intact.
+  expect(h.canRedo()).toBe(true);
+  expect(h.redo()).toBe(true);
+  expect(box.v).toBe('b');
+});
+
+test('the restore guard releases once an async restore settles', async () => {
+  // The flip side of the above: the guard must not get stuck "on" — genuine
+  // edits after the async restore finishes must record again.
+  const box = { v: '' };
+  /** @type {ReturnType<typeof createHistory>} */ let h;
+  let tail;
+  h = createHistory({
+    snapshot: () => box.v,
+    restore: (s) => { box.v = s; tail = Promise.resolve(); return tail; },
+  });
+  h.sync();
+  box.v = 'a'; h.commit();          // undoStack: ['']
+  expect(h.undo()).toBe(true);      // box.v -> '', async restore pending
+  await tail; await Promise.resolve();  // settle + run the guard release
+
+  box.v = 'z'; h.commit();          // a real edit lands after the guard releases
+  expect(h.canUndo()).toBe(true);
+  expect(h.undo()).toBe(true);
+  expect(box.v).toBe('');
+});
+
 test('historyKeydown routes the standard shortcuts', () => {
   const { box, h } = model('a');
   h.record(); box.v = 'ab';

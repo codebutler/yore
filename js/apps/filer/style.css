@@ -1,5 +1,10 @@
 /* Filer window — toolbar + status footer. The listing body now comes
-   from the shared folder-view component (css/cb-folder-view.css). */
+   from the shared folder-view component (css/cb-folder-view.css).
+   Adopted into the window's shadow root by mountWindow (manifest `styles`),
+   not the global document — the window is isolated. Bare `.cb-filer*`
+   selectors match inside the shadow; theme tokens/cursor vars inherit
+   through the boundary, and the shared folder-view / path-bar / view-toggle
+   / desktop-icon sheets are adopted alongside this one. */
 
 .cb-filer {
   display: flex;

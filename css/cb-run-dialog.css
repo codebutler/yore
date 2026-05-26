@@ -57,6 +57,10 @@
 }
 .cb-run-error.visible { display: block; }
 
+/* Browse… is the secondary action — push it to the far left so Cancel
+   and the primary Run button stay grouped on the right. */
+.cb-run-browse { margin-right: auto; }
+
 /* Suggestions popup — inherits .cb-context-menu look (border, bg,
    shadow, open/close transitions). Anchored above the input by the
    positioning logic in run-dialog.js; transform-origin set here so the

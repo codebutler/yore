@@ -14,8 +14,10 @@ import { importCss } from './css-import.js';
 const stylesPromise = importCss(import.meta.url, '../css/clipart.css')
   .then((sheet) => { document.adoptedStyleSheets.push(sheet); });
 
-const MANIFEST_URL = '/img/clipart/manifest.json';
-const BUNDLE_BASE  = '/img/clipart/';
+// Document-relative (no leading slash) so the bundle resolves correctly when
+// the app is served under a subpath, not just at the origin root.
+const MANIFEST_URL = 'img/clipart/manifest.json';
+const BUNDLE_BASE  = 'img/clipart/';
 
 let manifestPromise = null;
 function loadManifest() {

@@ -10,9 +10,30 @@
     padding: 20px;
   }
   .slide-card-frame {
+    position: relative;
     background: var(--bg-input);
     border: 1px solid rgb(var(--c-fg) / 0.3);
     box-shadow: 0 4px 12px rgb(0 0 0 / 0.2);
+  }
+  /* Floating Bold/Italic/Underline bar shown while editing a text field. */
+  .slide-text-format {
+    position: absolute;
+    display: none;
+    z-index: 20;
+    gap: 2px;
+    padding: 2px;
+    background: var(--bg-window);
+    border: 1px solid rgb(var(--c-fg) / 0.4);
+    border-radius: 4px;
+    box-shadow: 0 2px 6px rgb(0 0 0 / 0.25);
+  }
+  .slide-text-format button {
+    width: 26px;
+    height: 22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
   }
   .slide-card { position: relative; overflow: hidden; }
   .slide-obj.is-selected { outline: 1px dashed rgb(var(--c-accent)); outline-offset: 2px; }
@@ -60,7 +81,8 @@
   }
   .slide-card[data-tool="text"],
   .slide-card[data-tool="button"],
-  .slide-card[data-tool="image"] { cursor: var(--cursor-crosshair); }
+  .slide-card[data-tool="image"],
+  .slide-card[data-tool="shape"] { cursor: var(--cursor-crosshair); }
   .slide-paint-active .slide-obj { pointer-events: none; }
   .slide-paint-active .slide-card { cursor: var(--cursor-crosshair); }
   .slide-status .slide-card-label { flex: 1; text-align: center; cursor: var(--cursor-pointer); }
@@ -146,6 +168,7 @@ cb-window[app="slide"].slide-play-active .slide-play-bar {
   color: rgb(var(--c-fg));
   user-select: none;
 }
+.slide-obj-shape > svg { display: block; width: 100%; height: 100%; overflow: visible; }
 
 /* Presentation overlay — appended to <body>, lives outside @scope. */
 .slide-present-overlay {

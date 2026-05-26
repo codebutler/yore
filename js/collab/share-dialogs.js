@@ -1,9 +1,9 @@
-// Shared "share info" dialog for collaborative apps (Text, Paint, …).
+// Shared "collab info" dialog for collaborative apps (Text, Paint, …).
 //
 // A small square utility window, toggled from the cb-share-status chip in
 // the statusbar. It shows who's connected, a Copy-link button (puts the
 // portable web link on the clipboard — the raw link is never shown), and
-// a Stop-sharing / Leave button. One controller per share session:
+// a Stop-collab / Leave button. One controller per collab session:
 //
 //   const info = makeShareInfo({ app: 'text', role: 'host', link, onStop });
 //   info.open();                 // host auto-opens on Share
@@ -41,7 +41,7 @@ export function makeShareInfo({ app, role, link, parentWin, onStop }) {
   function renderHeading() {
     if (!headingEl) return;
     let text;
-    if (role === 'host') text = 'Anyone with the link can join while you’re sharing.';
+    if (role === 'host') text = 'Anyone with the link can join while you’re collaborating.';
     else if (state === 'connecting') text = 'Connecting to the host…';
     else if (state === 'disconnected') text = 'Disconnected — the host left.';
     else text = hostName ? `Hosted by ${hostName} ✓` : 'Connected.';
@@ -88,7 +88,7 @@ export function makeShareInfo({ app, role, link, parentWin, onStop }) {
     copyBtn.textContent = 'Copy link';
     const stopBtn = document.createElement('button');
     stopBtn.className = 'cb-shareinfo-stop';
-    stopBtn.textContent = role === 'host' ? 'Stop sharing' : 'Leave';
+    stopBtn.textContent = role === 'host' ? 'Stop collab' : 'Leave';
     actions.append(copyBtn, stopBtn);
 
     root.append(headingEl, listEl, actions);
@@ -96,7 +96,7 @@ export function makeShareInfo({ app, role, link, parentWin, onStop }) {
     renderList();
 
     win = await mountWindow({
-      app, title: 'Share', utility: true,
+      app, title: 'Collab', utility: true,
       noMinimize: true, noMaximize: true, noResize: true, noTaskButton: true,
       width: 260, height: 260, body: root,
       // The × hides (like toggling the chip), it doesn't end the session —

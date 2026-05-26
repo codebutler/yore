@@ -17,6 +17,16 @@ export async function executeLink(win, link) {
     win._instance.goto(target);
     return;
   }
+  if (link.kind === 'script') {
+    const { runScript } = await import('./script.js');
+    await runScript(link.src, {
+      go: (i) => win._instance.goto(i),
+      count: stack.cards.length,
+      current: () => win._instance.stack.current,
+      win,
+    });
+    return;
+  }
   if (link.kind === 'url' && link.url) {
     const { dispatchUrl } = await import('../../url-schemes.js');
     dispatchUrl(link.url);

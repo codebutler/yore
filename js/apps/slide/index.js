@@ -21,6 +21,8 @@ import { mountWindow, getAllInstanceWindows } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { markDocumentEdited } from '../../document-window.js';
 import { parseStack, serializeStack, addCardAfter, deleteCard, duplicateCard } from './model.js';
+import { makeShareInfo } from '../../collab/share-dialogs.js';
+import { buildJoinUrl } from '../../collab/invite.js';
 
 const SAVE_DEBOUNCE_MS = 400;
 
@@ -63,7 +65,104 @@ export function create() {
       }),
     }),
     open: (p) => show(p),
+    extraMenuItems: (win) => [
+      { type: 'separator' },
+      { label: win._instance?.shareMod?.isSharing(win._instance) ? 'Stop Collab' : 'Collab…',
+        action: () => onShareClick(win._instance) },
+    ],
   };
+
+  // Collab module is lazy — the network stack stays offline until the user
+  // actually starts a collab. Cached for this app instance's lifetime.
+  let _share = null;
+  async function shareModule() {
+    if (!_share) _share = await import('./share.js');
+    return _share;
+  }
+
+  async function onShareClick(entry) {
+    if (!entry) return;
+    const mod = await shareModule();
+    entry.shareMod = mod;
+    if (mod.isSharing(entry)) { await mod.stopSharing(entry); return; }
+    const link = await mod.startHost(entry, {
+      onStatus: (s) => onShareStatus(entry, s),
+      onStop: () => onShareStopped(entry),
+    });
+    if (link) {
+      entry.shareInfo = makeShareInfo({ app: 'slide', role: 'host', link, parentWin: entry.win, onStop: () => mod.stopSharing(entry) });
+      entry.shareInfo.open();
+    }
+  }
+
+  function onShareStatus(entry, s) {
+    const { role, state, memberCount, hostName, hostDocName } = s;
+    entry.shareStatus?.set({ role, state, memberCount, hostName });
+    entry.shareInfo?.update(s);
+    if (role !== 'peer') return;
+    if (hostDocName) setPeerTitle(entry, hostDocName);
+  }
+
+  function onShareStopped(entry) {
+    entry.shareInfo?.close();
+    entry.shareInfo = null;
+    entry.shareStatus?.clear();
+  }
+
+  function setPeerTitle(entry, name) {
+    if (!entry.win || !name) return;
+    entry.win.setAttribute('label', name);
+    const titleEl = entry.win.querySelector('.cb-title-label');
+    if (titleEl?.firstChild) titleEl.firstChild.nodeValue = name;
+  }
+
+  // Mount a transient fileless window for a joining peer. No instanceKey →
+  // fresh window; no document config → no draft/rename/recents.
+  async function mountPeerWindow(descriptor) {
+    bindLifecycleListeners();
+    const win = await mountWindow({
+      app: 'slide',
+      title: 'slide-peer:' + (descriptor.hostPubkey?.slice(0, 8) || 'session'),
+      label: 'Connecting…',
+      minimized: true,
+      width: 720,
+      height: 540,
+      body: () => loadTemplate('js/apps/slide/template.html', 'tpl-slide'),
+      setup: (mountedWin) => {
+        const entry = { win: mountedWin, id: null, path: null, stack: null, saveTimer: null, editLayer: 'card', isPeer: true };
+        mountedWin._instance = entry;
+        entry.ready = wireSlideWindow(entry, { peer: true }).then(async () => {
+          const mod = await shareModule();
+          entry.shareMod = mod;
+          entry.shareInfo = makeShareInfo({
+            app: 'slide', role: 'peer', parentWin: entry.win,
+            link: buildJoinUrl({ scheme: 'slide', secret: descriptor.secret, hostPubkey: descriptor.hostPubkey }),
+            onStop: () => mod.stopSharing(entry),
+          });
+          await mod.startPeer(entry, descriptor, {
+            onStatus: (s) => onShareStatus(entry, s),
+            onStop: () => {
+              try { entry.shareInfo?.close(); } catch {}
+              entry.shareInfo = null;
+              try { entry.win.dataset.closed = '1'; } catch {}
+              hideWindowGroup(entry.win);
+            },
+          });
+        }).catch((e) => console.error('[slide] peer join failed:', e));
+      },
+    });
+    showWindowGroup(win);
+  }
+
+  async function openUrl(url) {
+    const u = url instanceof URL ? url : null;
+    if (!u) { show(); return; }
+    const { parseJoinParams, roomIdForSecret } = await import('../../collab/invite.js');
+    const params = parseJoinParams(u);
+    if (!params) { show(); return; }
+    const roomId = await roomIdForSecret(params.secret);
+    await mountPeerWindow({ roomId, secret: params.secret, hostPubkey: params.hostPubkey });
+  }
 
   let beforeCloseUnsub = null;
   const onPageHide = () => {
@@ -82,6 +181,8 @@ export function create() {
       flushSave(entry);
       entry.unfollow?.();
       if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
+      // Stop any active collab so peers are notified when the owner closes.
+      if (entry.shareMod?.isSharing(entry)) entry.shareMod.stopSharing(entry);
     });
     window.addEventListener('pagehide', onPageHide);
   }
@@ -140,14 +241,19 @@ export function create() {
   }
 
   function onQuit() {
+    try { _share?.stopActive(); } catch {}
     try { beforeCloseUnsub?.(); } catch {}
     beforeCloseUnsub = null;
     window.removeEventListener('pagehide', onPageHide);
   }
 
-  async function wireSlideWindow(entry) {
-    const rec = await readById(entry.id);
-    entry.stack = parseStack(rec?.body || '');
+  async function wireSlideWindow(entry, opts = {}) {
+    if (opts.peer) {
+      entry.stack = parseStack(''); // empty stack until the session syncs
+    } else {
+      const rec = await readById(entry.id);
+      entry.stack = parseStack(rec?.body || '');
+    }
 
     const cardEl = entry.win.querySelector('.slide-card');
     const { renderCard } = await import('./render.js');
@@ -160,19 +266,38 @@ export function create() {
     updateStatusLabel(entry.win);
     wireStatusbar(entry.win);
 
-    entry.unfollow = followById(entry.id, /** @type {any} */ ({
-      onPath: (newPath) => {
-        entry.path = newPath;
-        const label = pathLabel(newPath);
-        entry.win.setAttribute('label', label);
-        const titleEl = entry.win.querySelector('.cb-title-label');
-        if (titleEl?.firstChild) titleEl.firstChild.nodeValue = label;
-      },
-      onGone: () => {
-        hideWindowGroup(entry.win);
-        entry.unfollow?.();
-      },
-    }));
+    // Collab status chip — hidden until a session starts; click toggles the
+    // collab-info dialog. applyCollab re-renders the current card after a
+    // remote change lands (the binding rebuilds entry.stack, then calls this).
+    entry.shareStatus = entry.win.querySelector('cb-share-status');
+    entry.shareStatus?.addEventListener('click', () => entry.shareInfo?.toggle());
+    entry.applyCollab = async () => {
+      const el = entry.win.querySelector('.slide-card');
+      const { renderCard: render } = await import('./render.js');
+      const { bgForCard: bgFor } = await import('./model.js');
+      const stack = entry.stack;
+      const card = stack.cards[stack.current];
+      if (!card) return;
+      render(el, card, bgFor(stack, card), { mode: 'author', width: stack.width, height: stack.height });
+      entry.author?.onCardChange?.();
+      updateStatusLabel(entry.win);
+    };
+
+    if (!opts.peer) {
+      entry.unfollow = followById(entry.id, /** @type {any} */ ({
+        onPath: (newPath) => {
+          entry.path = newPath;
+          const label = pathLabel(newPath);
+          entry.win.setAttribute('label', label);
+          const titleEl = entry.win.querySelector('.cb-title-label');
+          if (titleEl?.firstChild) titleEl.firstChild.nodeValue = label;
+        },
+        onGone: () => {
+          hideWindowGroup(entry.win);
+          entry.unfollow?.();
+        },
+      }));
+    }
 
     entry.goto = (i) => gotoCard(entry.win, i);
     entry.updateStatusLabel = () => updateStatusLabel(entry.win);
@@ -266,6 +391,10 @@ export function create() {
   function scheduleSave(win) {
     const entry = win._instance;
     if (!entry) return;
+    // Push live edits to collab peers first (works for fileless peer
+    // windows too, which return at the writable check below). No-op unless
+    // a session is active.
+    if (entry.shareMod?.isSharing(entry)) entry.shareMod.pushLocal(entry);
     if (!isWritablePath(entry.path)) return;
     markDocumentEdited(entry.win);
     if (entry.saveTimer) clearTimeout(entry.saveTimer);
@@ -325,5 +454,5 @@ export function create() {
   }
 
   // Re-exposed for later modules.
-  return { show, hide, isVisible, openFile, onQuit, _internal: { gotoCard, scheduleSave, updateStatusLabel } };
+  return { show, hide, isVisible, openFile, openUrl, onQuit, _internal: { gotoCard, scheduleSave, updateStatusLabel } };
 }

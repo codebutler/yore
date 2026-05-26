@@ -8,12 +8,27 @@
 
 import { importCss } from '../../css-import.js';
 import { tooltip } from '../../tooltip.js';
-// Adopted into each cluster window's shadow root by mountWindow (via each
-// manifest's `styles`), not the global document — the windows are isolated,
-// so the page's CSS can't leak in and ours can't leak out. Tokens/cursor
-// vars still inherit through the boundary; the shared base + glyphs come
-// from js/app-styles.js. Kept as a promise; resolveAppSheets awaits it.
+// Amp's single stylesheet is adopted in TWO places (same pattern as
+// Stickies):
+//   1. Into each cluster window's shadow root, via each manifest's `styles` —
+//      this styles the BODY content (.amp-*, .seq-*) which lives inside the
+//      isolated windows' shadow roots. The windows are isolated, so the
+//      page's CSS can't leak in and ours can't leak out. Tokens/cursor vars
+//      still inherit through the boundary; the shared base + glyphs come from
+//      js/app-styles.js.
+//   2. Into the global document, just below — this carries the handful of
+//      CLUSTER CHROME rules that target light-DOM window elements OUTSIDE
+//      every shadow root (a shadow-adopted sheet can't reach a sibling of its
+//      host): the per-subordinate cb-close re-enable
+//      (`cb-window[group="amp"]:not([group-lead]) cb-close`) and the mobile
+//      Viz top-border (`html.mobile cb-window[app="amp"][title="Viz"]`).
+// Kept as a promise; resolveAppSheets awaits the manifest copy.
 const styleSheet = importCss(import.meta.url, './style.css');
+styleSheet.then((sheet) => {
+  if (!document.adoptedStyleSheets.includes(sheet)) {
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  }
+}).catch((e) => console.error('[amp] chrome stylesheet adopt failed:', e));
 
 import {
   ensureAudio, getAudioCtx, getMasterGain, getAnalyserFFT, getAnalyserWave,
@@ -250,7 +265,11 @@ function attachReorderHandlers(li, list) {
         li.classList.add('is-dragging');
         document.body.style.cursor = 'var(--cursor-grabbing)';
       }
-      const under = document.elementFromPoint(ev.clientX, ev.clientY)
+      // The list lives in the Playlist window's shadow root;
+      // document.elementFromPoint returns the shadow HOST (cb-body), not the
+      // inner row, so hit-test through the root's own elementFromPoint.
+      const hitRoot = /** @type {DocumentOrShadowRoot} */ (/** @type {any} */ (list.getRootNode()));
+      const under = (hitRoot.elementFromPoint(ev.clientX, ev.clientY) || null)
         ?.closest('.amp-playlist-item');
       if (!under || under === li || under.parentNode !== list) return;
       const liIdx = [...list.children].indexOf(li);
@@ -481,6 +500,9 @@ export function onQuit() {
   // doesn't get duplicates layered on top of the originals.
   for (const w of document.querySelectorAll('cb-window[group="amp"]')) w.remove();
   removeTray('amp');
+  // Drop the captured per-window roots so the removed windows' shadow trees
+  // are eligible for GC; the next launch's setup callbacks rebind them.
+  roots.controls = roots.viz = roots.playlist = roots.sequencer = null;
   _mounted = false;
 }
 

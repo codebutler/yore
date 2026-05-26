@@ -11,8 +11,9 @@
 // on the tray icon for the mute / settings menu.
 
 import { importCss } from "../../css-import.js";
-const styles = await importCss(import.meta.url, "./style.css");
-document.adoptedStyleSheets.push(styles);
+// Adopted into the window's shadow root by mountWindow (manifest `styles`),
+// not the global document — the window is isolated.
+const styleSheet = importCss(import.meta.url, "./style.css");
 
 import { mountWindow, getSingletonWindow } from "../../app-mount.js";
 import { loadTemplate } from "../../template-loader.js";
@@ -81,6 +82,8 @@ export function create() {
       minWidth: 360,
       minHeight: 120,
       center: true,
+      isolated: true,
+      styles: [styleSheet],
       body: () => loadTemplate("js/apps/butler/template.html", "tpl-butler"),
       setup: wireUp,
     });
@@ -132,31 +135,32 @@ export function create() {
 
   // ── wire-up ────────────────────────────────────────────────────────
 
-  function wireUp(win) {
+  function wireUp(win, root) {
     state = {
       win,
+      root,
       chat: /** @type {import('./storage.js').Chat|null} */ (null),
       generating: false,
       loading: false,
       currentUtterance: /** @type {SpeechSynthesisUtterance|null} */ (null),
       els: {
         shell: /** @type {HTMLElement}         */ (
-          win.querySelector(".butler-shell")
+          root.querySelector(".butler-shell")
         ),
         side: /** @type {HTMLElement}         */ (
-          win.querySelector(".butler-side")
+          root.querySelector(".butler-side")
         ),
         char: /** @type {HTMLElement}         */ (
-          win.querySelector(".butler-character")
+          root.querySelector(".butler-character")
         ),
         label: /** @type {HTMLElement}         */ (
-          win.querySelector("#butler-state-label")
+          root.querySelector("#butler-state-label")
         ),
         reply: /** @type {HTMLElement}         */ (
-          win.querySelector("#butler-reply")
+          root.querySelector("#butler-reply")
         ),
         input: /** @type {HTMLTextAreaElement} */ (
-          win.querySelector("#butler-input")
+          root.querySelector("#butler-input")
         ),
       },
       speaking: false,
@@ -201,8 +205,14 @@ export function create() {
   }
 
   function onContextMenu(e) {
-    const t = /** @type {HTMLElement} */ (e.target);
-    if (t.closest("textarea, input")) return;
+    // The window is isolated, so e.target retargets to the shadow host at
+    // the cb-window level — walk the composed path to spot a right-click
+    // that landed inside the input (which keeps the native context menu).
+    const path = /** @type {EventTarget[]} */ (e.composedPath());
+    if (path.some((n) => {
+      const el = /** @type {HTMLElement} */ (n);
+      return el?.tagName === "TEXTAREA" || el?.tagName === "INPUT";
+    })) return;
     e.preventDefault();
     openSettingsMenu(e.clientX, e.clientY);
   }
@@ -700,6 +710,10 @@ export function create() {
     if (!state?.chat) return;
 
     let sel, voiceSel, toolsBox, voiceOnBox;
+    // Captured from mountWindow below. The form lives in the settings
+    // window's shadow root, so a button's closest('cb-window') can't reach
+    // the host across the boundary — hold the window ref directly instead.
+    let settingsWin = null;
 
     function buildBody() {
       const root = document.createElement("div");
@@ -792,9 +806,15 @@ export function create() {
     // The instanceKey cache only short-circuits when the cached
     // window is still connected; once removed, mountWindow re-mounts.
     function closeFromButton(e) {
-      /** @type {HTMLElement | null} */
-      const btn = /** @type {any} */ (e.currentTarget);
-      const w = btn?.closest("cb-window");
+      // Prefer the captured window ref (the form is inside its shadow root,
+      // so closest() from the button can't cross to the host). Fall back to
+      // the shadow host → cb-window walk if the ref isn't set yet.
+      let w = settingsWin;
+      if (!w) {
+        const btn = /** @type {any} */ (e.currentTarget);
+        const rootNode = btn?.getRootNode?.();
+        w = rootNode?.host?.closest?.("cb-window") || btn?.closest?.("cb-window");
+      }
       if (w) w.remove();
     }
 
@@ -847,7 +867,7 @@ export function create() {
       }
     }
 
-    return mountWindow({
+    const winPromise = mountWindow({
       app: "butler",
       title: "B.U.T.L.E.R. Settings",
       instanceKey: "settings",
@@ -856,11 +876,17 @@ export function create() {
       noResize: true,
       width: 420,
       center: true,
+      isolated: true,
+      styles: [styleSheet],
       body: buildBody,
       // Same throwaway semantics as the Save/Cancel buttons — × fully
       // detaches the window so the next open rebuilds the form.
       onClose: (w) => w.remove(),
     });
+    winPromise.then((w) => {
+      settingsWin = w;
+    });
+    return winPromise;
   }
 
   return { show, hide, isVisible, onQuit };

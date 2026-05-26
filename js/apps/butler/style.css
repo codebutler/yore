@@ -67,6 +67,17 @@ cb-window[app="butler"]
         height: 64px;
         flex: 0 0 auto;
     }
+    /* The robot.svg fills its viewBox edge-to-edge, unlike the pixelarticons
+       (e.g. Stickies' sticker is 20 of 24 units → 8.3% padding a side). Keep
+       the 64px viewport but scale the contents (sprite + mouth, as one unit
+       so they stay aligned) to 20/24 so the robot carries the same inset as
+       the rest of the icon set. */
+    .butler-face-scale {
+        position: absolute;
+        inset: 0;
+        transform: scale(calc(20 / 24));
+        transform-origin: center;
+    }
     .butler-character {
         width: 64px;
         height: 64px;

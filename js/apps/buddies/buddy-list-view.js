@@ -245,7 +245,7 @@ function renderSelfSharing(id) {
     return;
   }
   slot.hidden = false;
-  slot.title = 'Visible to other Buddies';
+  slot.title = 'Visible to other buddies';
   if (musicTitle) {
     const item = document.createElement('span');
     item.className = 'cb-talk-buddy-activity';
@@ -373,7 +373,7 @@ export async function mount() {
   if (win) return win;
   win = await mountWindow({
     app: 'buddies',
-    title: 'Buddies',
+    title: 'Buzz',
     minimized: true,
     noMaximize: true,
     // cb-window measures the body's intrinsic min-content size on

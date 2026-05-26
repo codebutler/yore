@@ -1,9 +1,9 @@
 export const manifest = {
-  label: 'Buddies',
+  label: 'Buzz',
   kind: 'app',
   category: 'internet',
-  icon: 'px-users',
+  icon: 'px-pager',
   description: 'Instant messenger for chatting with peers.',
-  keywords: ['chat', 'im', 'instant messenger', 'aim', 'messaging', 'friends', 'buddies', 'peers', 'talk'],
+  keywords: ['chat', 'im', 'instant messenger', 'aim', 'messaging', 'friends', 'buddies', 'buzz', 'pager', 'peers', 'talk'],
   module: () => import('./index.js'),
 };

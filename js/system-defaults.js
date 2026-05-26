@@ -28,6 +28,8 @@ const MUSIC_SEED_VERSION = 2;
 const MUSIC_SEED_VERSION_KEY = 'cb.music-seed-version';
 const MOVIES_SEED_VERSION = 1;
 const MOVIES_SEED_VERSION_KEY = 'cb.movies-seed-version';
+const DOCUMENTS_SEED_VERSION = 1;
+const DOCUMENTS_SEED_VERSION_KEY = 'cb.documents-seed-version';
 const TYPE_MIGRATION_VERSION = 2;
 const TYPE_MIGRATION_VERSION_KEY = 'cb.type-migration-version';
 
@@ -326,6 +328,29 @@ async function seedMovies() {
   });
 }
 
+// Seed starter documents into /Home/Documents from documents/manifest.json
+// — same data-driven path as the Music and Movies libraries. File-backed:
+// the bytes ship as static assets and are fetched on open via vfs.readBlob.
+async function seedDocuments() {
+  await seedFromManifest({
+    url: 'documents/manifest.json',
+    folder: '/Home/Documents',
+    versionKey: DOCUMENTS_SEED_VERSION_KEY,
+    version: DOCUMENTS_SEED_VERSION,
+    makeRecord: (row) => ({
+      path: '/Home/Documents/' + row.name,
+      record: {
+        type: 'file',
+        mime: row.mime || 'application/pdf',
+        kind: 'doc',
+        file: row.file,
+        origName: row.name,
+        icon: row.icon || 'px-file-text',
+      },
+    }),
+  });
+}
+
 // Recursive walk under /Home, yielding every entry (files + folders).
 async function* walkHome() {
   const stack = ['/Home'];
@@ -403,5 +428,6 @@ export async function seedSystemDefaults() {
   await seedShared();
   await seedMusic();
   await seedMovies();
+  await seedDocuments();
   await reconcileDesktop();
 }

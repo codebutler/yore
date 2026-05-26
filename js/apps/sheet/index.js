@@ -16,6 +16,7 @@ import { stat as vfsStat, readById, writeById, write as vfsWrite, mkdir as vfsMk
 import { followById } from '../../follow-by-id.js';
 import { recalc } from './formula.js';
 import { markDocumentEdited } from '../../document-window.js';
+import { createHistory, historyKeydown } from '../../undo-history.js';
 
 const SAVE_DEBOUNCE_MS = 400;
 
@@ -164,6 +165,12 @@ async function wireSheetWindow(entry) {
 
   await loadInto(entry);
   applyWritability(entry);
+  entry.history = createHistory({
+    snapshot: () => serializeBody(entry),
+    restore: (snap) => restoreFromSnapshot(entry, snap),
+    max: UNDO_MAX,
+  });
+  entry.win._history = entry.history;
   renderGrid(entry);
   setActive(entry, entry.active.col, entry.active.row);
   updateStatus(entry);
@@ -490,7 +497,7 @@ function commitFill(entry, srcCol, srcRow) {
   const range = selectionRange(entry);
   if (!range) return;
   const sourceCell = entry.state.cells[cellRef(srcCol, srcRow)];
-  recordHistory(entry);
+  entry.history.record();
   for (let r = range.r0; r <= range.r1; r++) {
     for (let c = range.c0; c <= range.c1; c++) {
       if (c === srcCol && r === srcRow) continue;
@@ -507,20 +514,15 @@ function commitFill(entry, srcCol, srcRow) {
 
 function clearSelectionCells(entry) {
   if (entry.writable === false) return;
-  let changed = false;
-  recordHistory(entry);
+  // Scan first so an empty selection doesn't push a no-op undo step.
+  const refs = [];
   for (const { col, row } of iterSelection(entry)) {
     const ref = cellRef(col, row);
-    if (entry.state.cells[ref]) {
-      delete entry.state.cells[ref];
-      changed = true;
-    }
+    if (entry.state.cells[ref]) refs.push(ref);
   }
-  if (!changed) {
-    // Pop the no-op history entry to keep the stack clean.
-    entry.undoStack?.pop();
-    return;
-  }
+  if (!refs.length) return;
+  entry.history.record();
+  for (const ref of refs) delete entry.state.cells[ref];
   try { recalc(entry.state); } catch {}
   repaintAllCells(entry);
   if (entry.formulaInput) entry.formulaInput.value = '';
@@ -540,36 +542,16 @@ function* iterSelection(entry) {
 }
 
 // ── Undo / Redo ────────────────────────────────────────────────────────
-//
-// Per-window history: snapshot the serialized body BEFORE every
-// user-initiated mutation; cap depth at 50. Any new mutation clears
-// the redo stack — standard editor semantics.
-
+// Snapshot-based history via the shared js/undo-history.js manager. The
+// per-window manager lives on entry.history (and win._history for the
+// document menu); record() is called before every mutation and restore()
+// rehydrates a serialized body. Depth capped at UNDO_MAX.
 const UNDO_MAX = 50;
 
-function recordHistory(entry) {
-  if (!entry.undoStack) entry.undoStack = [];
-  if (!entry.redoStack) entry.redoStack = [];
-  entry.undoStack.push(serializeBody(entry));
-  if (entry.undoStack.length > UNDO_MAX) entry.undoStack.shift();
-  entry.redoStack.length = 0;
-}
-
-function undo(entry) {
-  if (!entry.undoStack?.length) return;
-  if (!entry.redoStack) entry.redoStack = [];
-  entry.redoStack.push(serializeBody(entry));
-  const prev = entry.undoStack.pop();
-  restoreFromSnapshot(entry, prev);
-}
-
-function redo(entry) {
-  if (!entry.redoStack?.length) return;
-  if (!entry.undoStack) entry.undoStack = [];
-  entry.undoStack.push(serializeBody(entry));
-  const next = entry.redoStack.pop();
-  restoreFromSnapshot(entry, next);
-}
+// Exported (see the export block) for the overlay module's clipart /
+// FancyText mutations so they share this window's history. Thin wrapper
+// over the manager installed in wireSheetWindow.
+function recordHistory(entry) { entry.history?.record(); }
 
 function restoreFromSnapshot(entry, snapshot) {
   try {
@@ -641,17 +623,7 @@ function wireGrid(entry) {
   });
 
   entry.grid.addEventListener('keydown', (e) => {
-    if ((e.metaKey || e.ctrlKey) && (e.key === 'z' || e.key === 'Z')) {
-      e.preventDefault();
-      if (e.shiftKey) redo(entry);
-      else undo(entry);
-      return;
-    }
-    if ((e.metaKey || e.ctrlKey) && (e.key === 'y' || e.key === 'Y')) {
-      e.preventDefault();
-      redo(entry);
-      return;
-    }
+    if (historyKeydown(entry.history, e)) return;
     handleGridKey(entry, e);
   });
 }
@@ -789,7 +761,7 @@ function setCellValue(entry, col, row, rawText) {
   const sameAsBefore =
     (trimmed === '' && !existing) ||
     (existing && (existing.f === trimmed || (existing.f == null && String(existing.v ?? '') === trimmed)));
-  if (!sameAsBefore) recordHistory(entry);
+  if (!sameAsBefore) entry.history.record();
   if (trimmed === '') {
     if (existing) delete entry.state.cells[ref];
   } else if (trimmed.startsWith('=')) {
@@ -861,7 +833,7 @@ function startColResize(entry, col, downEvent) {
     document.removeEventListener('pointerup', up);
     document.body.style.cursor = '';
     const finalW = Math.max(MIN_COL_WIDTH, startW + (e.clientX - startX));
-    if (finalW !== startW) recordHistory(entry);
+    if (finalW !== startW) entry.history.record();
     if (finalW === DEFAULT_COL_WIDTH) delete entry.state.cols[letter];
     else entry.state.cols[letter] = finalW;
     scheduleSave(entry);
@@ -887,7 +859,7 @@ function startRowResize(entry, row, downEvent) {
     document.removeEventListener('pointerup', up);
     document.body.style.cursor = '';
     const finalH = Math.max(MIN_ROW_HEIGHT, startH + (e.clientY - startY));
-    if (finalH !== startH) recordHistory(entry);
+    if (finalH !== startH) entry.history.record();
     if (finalH === DEFAULT_ROW_HEIGHT) delete entry.state.rows[key];
     else entry.state.rows[key] = finalH;
     scheduleSave(entry);
@@ -952,7 +924,7 @@ function wireToolbarFormat(entry) {
 // meaningful field is empty so we don't accumulate { } husks.
 function applyCellMutation(entry, fn) {
   if (entry.writable === false) return;
-  recordHistory(entry);
+  entry.history.record();
   for (const { col, row } of iterSelection(entry)) {
     const ref = cellRef(col, row);
     const cell = entry.state.cells[ref] || {};

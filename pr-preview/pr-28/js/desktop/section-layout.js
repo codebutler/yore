@@ -91,34 +91,54 @@ export function nextFreeSlot(occupied, area) {
 
 // Resolve final render positions for an ordered list of main-section
 // icons. Each item is { savedPos: {x,y} | null }. A saved position is
-// honored only when it fits the main section *unchanged* (the clamp
-// didn't move it) AND its cell isn't already taken; otherwise the icon
-// flows into the next free cell (column-major, wrapping). This keeps free
-// positioning while guaranteeing no two icons ever share a cell — so
-// icons whose saved spot falls into a shrunken trash band (or onto
-// another icon) re-flow into a new column instead of piling up. The
-// saved position is never mutated, so growing the viewport back restores
-// the icon to where the user left it.
+// Resolve final render positions for an ordered list of main-section
+// icons. Each item is { savedPos: {x,y} | null }. The goal is to move
+// manually-placed icons as little as possible while never letting two
+// share a cell:
+//
+//   1. Icons whose saved position already fits the main section keep it
+//      exactly. They claim their cells first, so nothing else can
+//      displace a correctly-placed icon.
+//   2. Icons whose saved spot fell out of bounds (into the trash band or
+//      off-screen) are nudged back to the nearest in-bounds spot and kept
+//      there when its cell is free — they don't jump to another column
+//      for a few pixels of overlap.
+//   3. Whatever's left — icons with no saved position, or one whose
+//      (nudged) cell genuinely collided — flows column-major into the
+//      remaining free cells, wrapping into new columns.
+//
+// Saved positions are never mutated, so growing the viewport back restores
+// each icon to exactly where the user left it.
 //
 // Returns an array of {x,y} parallel to `items`.
 export function resolvePositions(items, area) {
   const occupied = new Set();
   const positions = new Array(items.length);
-  const flow = [];
+  const deferred = [];
+
+  // Claim `pos`'s cell for item `i` when free; defer the item otherwise.
+  const place = (i, pos) => {
+    const key = cellKey(pos);
+    if (occupied.has(key)) { deferred.push(i); return; }
+    occupied.add(key);
+    positions[i] = pos;
+  };
+
+  // Tier 1 — icons already in a valid spot keep it, claiming cells before
+  // anything else so a nudged/flowed icon can never bump them.
+  const nudged = [];
   items.forEach((item, i) => {
-    const saved = item.savedPos;
-    if (saved) {
-      const clamped = clampToMain(saved, area);
-      const key = cellKey(clamped);
-      if (clamped.x === saved.x && clamped.y === saved.y && !occupied.has(key)) {
-        positions[i] = clamped;
-        occupied.add(key);
-        return;
-      }
-    }
-    flow.push(i);
+    if (!item.savedPos) { deferred.push(i); return; }
+    const clamped = clampToMain(item.savedPos, area);
+    if (clamped.x === item.savedPos.x && clamped.y === item.savedPos.y) place(i, clamped);
+    else nudged.push([i, clamped]);
   });
-  for (const i of flow) {
+
+  // Tier 2 — nudged icons keep their nudged spot unless its cell collides.
+  for (const [i, clamped] of nudged) place(i, clamped);
+
+  // Tier 3 — everything still unplaced flows into the next free cell.
+  for (const i of deferred) {
     const pos = nextFreeSlot(occupied, area);
     occupied.add(cellKey(pos));
     positions[i] = pos;

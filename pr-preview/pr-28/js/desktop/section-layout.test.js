@@ -176,6 +176,29 @@ describe('resolvePositions — free placement without piling', () => {
     for (const p of out) expect(p.y + ICON_H).toBeLessThanOrEqual(trashBandTop(area(1200, 360)));
   });
 
+  test('an out-of-bounds icon is nudged in-place, not bounced to another column', () => {
+    // y=700 is below the band on an 800-tall area; it should clamp UP to
+    // the band edge but keep its column (x=40), not jump to a new column.
+    const a = area(1200, 800);
+    const out = resolvePositions([{ savedPos: { x: 40, y: 700 } }], a);
+    expect(out[0].x).toBe(40);
+    expect(out[0].y + ICON_H).toBeLessThanOrEqual(trashBandTop(a));
+  });
+
+  test('an exactly-placed icon is never displaced by an earlier nudged icon', () => {
+    const a = area(1200, 800);
+    // item 0 (earlier) is out of bounds and clamps onto item 1's exact
+    // cell; item 1 must keep its valid spot, item 0 reflows instead.
+    const exactY = trashBandTop(a) - ICON_H; // top-most spot still fully above the band
+    const out = resolvePositions([
+      { savedPos: { x: 40, y: 100000 } }, // nudges to the band edge (== exactY)
+      { savedPos: { x: 40, y: exactY } }, // already valid — must stay
+    ], a);
+    expect(out[1]).toEqual({ x: 40, y: exactY });
+    expect(out[0]).not.toEqual(out[1]);
+    expect(noPiles(out)).toBe(true);
+  });
+
   test('mix of placed + unplaced never piles', () => {
     const a = area(1000, 500);
     const items = [

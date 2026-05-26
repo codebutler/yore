@@ -1,0 +1,173 @@
+// PDF generation for the document-window Export feature. Thin wrappers
+// over the vendored jsPDF (document model) + html2canvas (DOM → raster
+// snapshot). This module statically imports the ~1 MB vendored bundle, so
+// it is itself only ever pulled in via dynamic import() from an app's
+// exporter.build() — i.e. the first time the user actually exports a PDF.
+// Nothing here runs on the boot path.
+//
+// Four entry points, one per content shape:
+//   pdfFromText        plain text → crisp, selectable monospace pages (Text)
+//   pdfFromImageSources one image → one fitted page (Paint)
+//   pdfFromElementPages each element → its own fitted page (Slide cards)
+//   pdfFromTallElement  one tall element, sliced across letter pages (Page, Sheet)
+//
+// All return a Blob (application/pdf).
+
+import { jsPDF, html2canvas } from '../vendor/pdf/pdf.mjs';
+
+// The vendored bundle ships with `// @ts-nocheck`, so its exports carry
+// no usable type info — alias to `any` so construction/calls type-check.
+const JsPdf = /** @type {any} */ (jsPDF);
+const toCanvas = /** @type {any} */ (html2canvas);
+
+// Letter, in points. jsPDF is created with unit:'pt' so 1 unit == 1 pt.
+const PAGE = { w: 612, h: 792 };
+const MARGIN = 36;          // 0.5" — used for image fitting + text body
+const RASTER_SCALE = 2;     // html2canvas oversample for legible text
+
+// ── Plain text (Text) ────────────────────────────────────────────────
+// Lays out the text as real PDF text (Courier) with word-wrap +
+// pagination. Output is selectable + tiny, unlike a rasterized capture.
+export function pdfFromText(text, opts = {}) {
+  const doc = new JsPdf({ unit: 'pt', format: 'letter', orientation: 'portrait' });
+  doc.setFont('courier', 'normal');
+  doc.setFontSize(11);
+  const lineH = 15;
+  const maxW = PAGE.w - MARGIN * 2;
+  const bottom = PAGE.h - MARGIN;
+  // splitTextToSize honours existing newlines AND wraps long lines.
+  const lines = doc.splitTextToSize(String(text ?? ''), maxW);
+  let y = MARGIN + lineH;
+  for (const line of lines) {
+    if (y > bottom) { doc.addPage(); y = MARGIN + lineH; }
+    doc.text(line, MARGIN, y);
+    y += lineH;
+  }
+  return doc.output('blob');
+}
+
+// ── Pre-rendered images (Paint) ──────────────────────────────────────
+// sources: [{ img: HTMLCanvasElement | dataURL string, width, height }].
+// One fitted page per source.
+export function pdfFromImageSources(sources) {
+  let doc = null;
+  for (const s of sources) doc = addImagePage(doc, s.img, s.width, s.height);
+  return finalize(doc).output('blob');
+}
+
+// ── One element per page (Slide cards) ───────────────────────────────
+// Each element is rasterized to its own fitted page. Elements should
+// already be laid out (connected to the document) so html2canvas can read
+// their geometry + styling; callers that need scoped CSS render them
+// inside their own window off-screen.
+export async function pdfFromElementPages(els, opts = {}) {
+  let doc = null;
+  for (const el of els) {
+    const canvas = await rasterize(el, opts);
+    // JPEG keeps rasterized captures small; the white html2canvas
+    // background means no transparency is lost.
+    doc = addImagePage(doc, canvas, canvas.width, canvas.height, 'JPEG');
+  }
+  return finalize(doc).output('blob');
+}
+
+// ── One tall element, paginated (Page, Sheet) ────────────────────────
+// Rasterizes the whole element to one tall canvas, then slices it into
+// page-height strips so long documents flow across multiple pages.
+export async function pdfFromTallElement(el, opts = {}) {
+  const canvas = await rasterize(el, opts);
+  const doc = new JsPdf({ unit: 'pt', format: 'letter', orientation: 'portrait' });
+  const availW = PAGE.w - MARGIN * 2;
+  const availH = PAGE.h - MARGIN * 2;
+  // pt-per-pixel when the capture is scaled to the printable width.
+  const ratio = availW / canvas.width;
+  const sliceMaxPx = Math.max(1, Math.floor(availH / ratio));
+  let y = 0;
+  let first = true;
+  while (y < canvas.height) {
+    const sliceH = Math.min(sliceMaxPx, canvas.height - y);
+    const slice = document.createElement('canvas');
+    slice.width = canvas.width;
+    slice.height = sliceH;
+    const ctx = slice.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, slice.width, slice.height);
+    ctx.drawImage(canvas, 0, y, canvas.width, sliceH, 0, 0, canvas.width, sliceH);
+    if (!first) doc.addPage();
+    // White-filled opaque slice → JPEG, which is far smaller than jsPDF's
+    // PNG path for text/line content while staying perfectly legible.
+    doc.addImage(slice, 'JPEG', MARGIN, MARGIN, availW, sliceH * ratio);
+    first = false;
+    y += sliceH;
+  }
+  return doc.output('blob');
+}
+
+// ── internals ─────────────────────────────────────────────────────────
+
+// Add `img` (canvas or dataURL) as a new page, fitted + centred. Page
+// orientation follows the image aspect. Creates the doc on first call.
+// `fmt` is the embed codec: 'PNG' for crisp line-art (Paint), 'JPEG' for
+// rasterized captures (Slide) where size matters more than exactness.
+function addImagePage(doc, img, imgW, imgH, fmt = 'PNG') {
+  if (img && img.tagName === 'CANVAS') { imgW = img.width; imgH = img.height; }
+  imgW = imgW || 1; imgH = imgH || 1;
+  const landscape = imgW > imgH;
+  if (!doc) {
+    doc = new JsPdf({ unit: 'pt', format: 'letter', orientation: landscape ? 'landscape' : 'portrait' });
+  } else {
+    doc.addPage('letter', landscape ? 'landscape' : 'portrait');
+  }
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+  const availW = pageW - MARGIN * 2;
+  const availH = pageH - MARGIN * 2;
+  const scale = Math.min(availW / imgW, availH / imgH);
+  const w = imgW * scale;
+  const h = imgH * scale;
+  const x = (pageW - w) / 2;
+  const y = (pageH - h) / 2;
+  doc.addImage(img, fmt, x, y, w, h);
+  return doc;
+}
+
+// A doc may be null if the caller passed zero sources/elements — hand
+// back a single blank page rather than throwing.
+function finalize(doc) {
+  return doc || new JsPdf({ unit: 'pt', format: 'letter', orientation: 'portrait' });
+}
+
+// Rasterize a DOM element to a canvas. Detached elements are briefly
+// attached off-screen so html2canvas can measure them; elements already
+// in the document (e.g. rendered inside their app window for scoped CSS)
+// are captured in place.
+async function rasterize(el, opts = {}) {
+  let holder = null;
+  if (!el.isConnected) {
+    holder = document.createElement('div');
+    holder.style.cssText = 'position:fixed;left:-100000px;top:0;opacity:0;pointer-events:none;';
+    holder.appendChild(el);
+    document.body.appendChild(holder);
+  }
+  try {
+    await awaitImages(el);
+    return await toCanvas(el, {
+      backgroundColor: opts.background ?? '#ffffff',
+      scale: opts.scale ?? RASTER_SCALE,
+      useCORS: true,
+      logging: false,
+    });
+  } finally {
+    if (holder) holder.remove();
+  }
+}
+
+// Wait for every <img> under `el` to settle (load or error) so the
+// capture doesn't race ahead of slow inline images.
+function awaitImages(el) {
+  const imgs = [...el.querySelectorAll('img')];
+  return Promise.all(imgs.map((img) => (img.complete ? null : new Promise((res) => {
+    img.addEventListener('load', res, { once: true });
+    img.addEventListener('error', res, { once: true });
+  }))));
+}

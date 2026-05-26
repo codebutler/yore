@@ -16,13 +16,25 @@ function setViewMode(mode) {
   try { localStorage.setItem(VIEW_KEY, mode); } catch {}
 }
 
+// Tree-sidebar visibility persists globally, like the view mode. Default
+// off — the sidebar is an opt-in browsing aid, toggled from the toolbar.
+const SIDEBAR_KEY = 'filer.sidebar';
+function getSidebarVisible() {
+  try { return localStorage.getItem(SIDEBAR_KEY) === '1'; }
+  catch { return false; }
+}
+function setSidebarVisible(on) {
+  try { localStorage.setItem(SIDEBAR_KEY, on ? '1' : '0'); } catch {}
+}
+
 /**
  * @param {string} path
  * @param {any} navigate
- * @param {{ selectedPaths?: Set<string> }} [opts]
+ * @param {{ selectedPaths?: Set<string>, treeEl?: HTMLElement }} [opts]
  */
 export async function renderFiler(path, navigate, opts = {}) {
   const selectedPaths = opts.selectedPaths || new Set();
+  const treeEl = opts.treeEl || null;
   const root = document.createElement('div');
   root.className = 'cb-filer';
 
@@ -31,9 +43,37 @@ export async function renderFiler(path, navigate, opts = {}) {
   // <cb-toolbar> so mobile touch-target sizing applies automatically.
   // Filer owns its history (by inode id), so we hand the bar navigate's
   // go*/canGo* methods and route crumb clicks / typed paths back through
-  // navigate().
+  // navigate(). The toolbar spans the full width above the sidebar + view.
   const toolbar = document.createElement('cb-toolbar');
   toolbar.className = 'cb-filer-toolbar';
+
+  // Tree sidebar — only when the host hands us its persistent <cb-tree>
+  // element (re-parented across refreshes so expansion survives).
+  let aside = null;
+  if (treeEl) {
+    aside = document.createElement('aside');
+    aside.className = 'cb-filer-sidebar';
+    aside.hidden = !getSidebarVisible();
+    aside.appendChild(treeEl);
+
+    // Toggle sits at the toolbar's left edge, above the sidebar it
+    // controls. Active = sidebar shown; it flips the persisted pref and
+    // this window's sidebar directly, re-labelling in place.
+    let visible = getSidebarVisible();
+    const label = () => (visible ? 'Hide sidebar' : 'Show sidebar');
+    const sb = viewBtn('px-sidebar', label(), visible, null);
+    sb.classList.add('cb-filer-toggle-sidebar');
+    sb.addEventListener('click', () => {
+      visible = !visible;
+      setSidebarVisible(visible);
+      /** @type {HTMLElement} */ (aside).hidden = !visible;
+      if (visible) sb.dataset.active = '1';
+      else delete sb.dataset.active;
+      sb.title = label();
+      sb.setAttribute('aria-label', label());
+    });
+    toolbar.appendChild(sb);
+  }
 
   const pathBar = createPathBar({
     path,
@@ -69,7 +109,6 @@ export async function renderFiler(path, navigate, opts = {}) {
   // (it does the single directory fetch; we don't fetch again here).
   const status = document.createElement('cb-statusbar');
   status.className = 'cb-filer-status';
-  root.appendChild(status);
 
   const view = createFolderView({
     path,
@@ -89,7 +128,16 @@ export async function renderFiler(path, navigate, opts = {}) {
       status.textContent = entries.length + ' item' + (entries.length === 1 ? '' : 's');
     },
   });
-  root.insertBefore(view.el, status);
+
+  // Body row sits between the full-width toolbar and status: optional tree
+  // sidebar on the left, folder view filling the rest.
+  const bodyRow = document.createElement('div');
+  bodyRow.className = 'cb-filer-body';
+  if (aside) bodyRow.appendChild(aside);
+  bodyRow.appendChild(view.el);
+  root.appendChild(bodyRow);
+  root.appendChild(status);
+
   // Expose the view handle so the window's key handler can delegate
   // arrow-key navigation (and so refresh can destroy the prior view).
   /** @type {any} */ (root)._folderView = view;

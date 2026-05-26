@@ -47,3 +47,8 @@ cb-tree.cb-filer-tree {
   min-height: 0;
   padding: 4px 0;
 }
+/* Folders read uniformly here — the twist + folder icon already signal
+   which rows expand, so the component's bold-branch emphasis is dropped. */
+cb-tree.cb-filer-tree .cb-tree-row.is-branch .cb-tree-label {
+  font-weight: normal;
+}

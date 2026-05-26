@@ -18,6 +18,15 @@ import {
   stat as vfsStat,
   subscribe as vfsSubscribe,
 } from '../../vfs/index.js';
+import { glyphForEntry } from '../../icon-glyph.js';
+
+// Resolve a VFS folder entry to a single px-icon class. Composed specs
+// ({base,inside} / {img}) — used for a few Library subfolders / logo
+// folders — collapse to the plain folder glyph in the tree.
+function folderIcon(entry) {
+  const g = glyphForEntry(entry);
+  return typeof g === 'string' ? g : 'px-folder';
+}
 
 function parentOf(path) {
   if (!path || path === '/') return '/';
@@ -48,7 +57,7 @@ export function createFilerTree({ onNavigate } = {}) {
   const treeEl = /** @type {any} */ (document.createElement('cb-tree'));
   treeEl.className = 'cb-filer-tree';
 
-  const rootNode = { id: '/', label: 'PC', children: /** @type {any[]} */ ([]) };
+  const rootNode = { id: '/', label: 'PC', icon: 'px-computer', children: /** @type {any[]} */ ([]) };
   /** @type {Map<string, any>} */
   const nodesById = new Map([['/', rootNode]]);
   const loaded = new Set();          // folder ids whose children were fetched
@@ -66,7 +75,7 @@ export function createFilerTree({ onNavigate } = {}) {
       .filter((e) => e.type === 'folder')
       .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
     return Promise.all(folders.map(async (e) => {
-      const node = { id: e.path, label: e.name || baseName(e.path) };
+      const node = { id: e.path, label: e.name || baseName(e.path), icon: folderIcon(e) };
       let hasSub = false;
       try { hasSub = (await vfsList(e.path)).some((c) => c.type === 'folder'); }
       catch {}

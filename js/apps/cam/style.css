@@ -4,7 +4,7 @@
    smoothly; ASCII/BLOCKS/DITHER/GAMEBOY scale with pixelated rendering
    so the chunkiness reads on screen. */
 
-@scope (cb-window[app="cam"]) {
+/* Isolated — the shadow root is the scope; rules apply directly. */
   .cam-body {
     --cam-chrome: rgb(var(--c-accent) / 0.4);
     --cam-chrome-soft: rgb(var(--c-accent) / 0.18);
@@ -110,4 +110,3 @@
     color: rgb(var(--c-accent) / 0.85);
     letter-spacing: 0.02em;
   }
-}

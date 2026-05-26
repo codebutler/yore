@@ -5,8 +5,12 @@ import { mountWindow } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { loadTemplate } from '../../template-loader.js';
 import { slugify } from './rooms.js';
+// Shared per-window stylesheet, adopted into this window's shadow root.
+import { styleSheet } from './index.js';
 
 let win = null;
+// Shadow content root (body queries go through it).
+let root = null;
 let onJoin = null;
 
 export function setOnJoin(fn) { onJoin = fn; }
@@ -19,11 +23,14 @@ async function mount() {
     minimized: true,
     noMaximize: true,
     noResize: true,
+    isolated: true,
+    styles: [styleSheet],
     body: () => loadTemplate('js/apps/buddies/template.html', 'tpl-talk-join-chat'),
+    setup: (_win, contentRoot) => { root = contentRoot; },
   });
-  const nameEl = /** @type {HTMLInputElement} */ (win.querySelector('.cb-talk-join-name'));
-  const pwEl = /** @type {HTMLInputElement} */ (win.querySelector('.cb-talk-join-pw'));
-  win.querySelector('.cb-talk-join-cancel').addEventListener('click', () => hideWindowGroup(win));
+  const nameEl = /** @type {HTMLInputElement} */ (root.querySelector('.cb-talk-join-name'));
+  const pwEl = /** @type {HTMLInputElement} */ (root.querySelector('.cb-talk-join-pw'));
+  root.querySelector('.cb-talk-join-cancel').addEventListener('click', () => hideWindowGroup(win));
   const go = async () => {
     const raw = nameEl.value.trim();
     if (!raw) return;
@@ -34,7 +41,7 @@ async function mount() {
     pwEl.value = '';
     onJoin && onJoin(slug, password);
   };
-  win.querySelector('.cb-talk-join-go').addEventListener('click', go);
+  root.querySelector('.cb-talk-join-go').addEventListener('click', go);
   nameEl.addEventListener('keydown', /** @param {KeyboardEvent} e */ e => { if (e.key === 'Enter') go(); });
   pwEl.addEventListener('keydown', /** @param {KeyboardEvent} e */ e => { if (e.key === 'Enter') go(); });
   return win;
@@ -43,5 +50,5 @@ async function mount() {
 export async function open() {
   await mount();
   showWindowGroup(win);
-  setTimeout(() => win.querySelector('.cb-talk-join-name').focus(), 80);
+  setTimeout(() => root.querySelector('.cb-talk-join-name').focus(), 80);
 }

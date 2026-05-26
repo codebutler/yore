@@ -9,8 +9,12 @@ import {
   setScreenName, setProfile, setPref,
 } from '../../identity.js';
 import { broadcastPresence } from './presence.js';
+// Shared per-window stylesheet, adopted into this window's shadow root.
+import { styleSheet } from './index.js';
 
 let win = null;
+// Shadow content root for this window (body queries go through it).
+let root = null;
 
 async function mount() {
   if (win) return win;
@@ -23,28 +27,31 @@ async function mount() {
     noMaximize: true,
     noTaskButton: true,
     noResize: true,
+    isolated: true,
+    styles: [styleSheet],
     body: () => loadTemplate('js/apps/buddies/template.html', 'tpl-talk-prefs'),
+    setup: (_win, contentRoot) => { root = contentRoot; },
   });
-  win.querySelector('.cb-talk-prefs-cancel').addEventListener('click', () => hideWindowGroup(win));
-  win.querySelector('.cb-talk-prefs-save').addEventListener('click', save);
+  root.querySelector('.cb-talk-prefs-cancel').addEventListener('click', () => hideWindowGroup(win));
+  root.querySelector('.cb-talk-prefs-save').addEventListener('click', save);
   return win;
 }
 
 function refresh() {
   const id = currentIdentity();
-  win.querySelector('.cb-talk-prefs-name').value = id.screenName;
-  win.querySelector('.cb-talk-prefs-profile').value = id.profile || '';
-  win.querySelector('.cb-talk-prefs-sounds').checked = id.prefs.soundsEnabled !== false;
-  win.querySelector('.cb-talk-prefs-receipts').checked = id.prefs.sendReadReceipts !== false;
-  win.querySelector('.cb-talk-prefs-activity').checked = id.prefs.shareActivity !== false;
+  root.querySelector('.cb-talk-prefs-name').value = id.screenName;
+  root.querySelector('.cb-talk-prefs-profile').value = id.profile || '';
+  root.querySelector('.cb-talk-prefs-sounds').checked = id.prefs.soundsEnabled !== false;
+  root.querySelector('.cb-talk-prefs-receipts').checked = id.prefs.sendReadReceipts !== false;
+  root.querySelector('.cb-talk-prefs-activity').checked = id.prefs.shareActivity !== false;
 }
 
 async function save() {
-  const name = win.querySelector('.cb-talk-prefs-name').value.trim();
-  const profile = win.querySelector('.cb-talk-prefs-profile').value;
-  const sounds = win.querySelector('.cb-talk-prefs-sounds').checked;
-  const receipts = win.querySelector('.cb-talk-prefs-receipts').checked;
-  const activity = win.querySelector('.cb-talk-prefs-activity').checked;
+  const name = root.querySelector('.cb-talk-prefs-name').value.trim();
+  const profile = root.querySelector('.cb-talk-prefs-profile').value;
+  const sounds = root.querySelector('.cb-talk-prefs-sounds').checked;
+  const receipts = root.querySelector('.cb-talk-prefs-receipts').checked;
+  const activity = root.querySelector('.cb-talk-prefs-activity').checked;
   if (name) await setScreenName(name);
   await setProfile(profile);
   await setPref('soundsEnabled', sounds);

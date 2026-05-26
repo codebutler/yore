@@ -5,6 +5,7 @@
 import { mountWindow } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { isMobile } from '../../mobile.js';
+import { tooltip } from '../../tooltip.js';
 import { loadTemplate } from '../../template-loader.js';
 import { current as currentIdentity, setPref } from '../../identity.js';
 import { getRoster, getStatus, setStatus, getRecord, TOPIC_PRESENCE_CHANGED } from './presence.js';
@@ -16,8 +17,13 @@ import { CURATED_ROOMS } from './curated-rooms.js';
 import { warningsFor } from './storage.js';
 import * as away from './away-view.js';
 import { openPopover, closePopover } from './popover.js';
+// Shared per-window stylesheet, adopted into this window's shadow root.
+import { styleSheet } from './index.js';
 
 let win = null;
+// The window's shadow content root, captured in mount(). All body queries
+// go through it — win.querySelector now only sees the light-DOM chrome.
+let root = null;
 let elements = null;
 let onSignOff = null;
 let onOpenIm = null;
@@ -34,33 +40,39 @@ const STATUS_LABEL = { available: 'Available', away: 'Away', idle: 'Idle', invis
 
 function captureElements() {
   elements = {
-    banner:    win.querySelector('.cb-talk-buddy-list-banner'),
-    selfIcon:  win.querySelector('.cb-talk-self-icon'),
-    selfName:  win.querySelector('.cb-talk-self-name'),
-    selfStat:  win.querySelector('.cb-talk-self-status'),
-    selfShare: win.querySelector('.cb-talk-self-sharing'),
-    onlineGroup: win.querySelector('[data-group="online"]'),
-    onlineList: win.querySelector('[data-group="online"] .cb-talk-group-list'),
-    onlineCount: win.querySelector('[data-group="online"] .cb-talk-group-count'),
-    roomsGroup: win.querySelector('[data-group="rooms"]'),
-    roomsList: win.querySelector('[data-group="rooms"] .cb-talk-group-list'),
-    roomsCount: win.querySelector('[data-group="rooms"] .cb-talk-group-count'),
-    buddiesGroup: win.querySelector('[data-group="buddies"]'),
-    buddiesList: win.querySelector('[data-group="buddies"] .cb-talk-group-list'),
-    buddiesCount: win.querySelector('[data-group="buddies"] .cb-talk-group-count'),
-    offlineGroup: win.querySelector('[data-group="offline"]'),
-    offlineList: win.querySelector('[data-group="offline"] .cb-talk-group-list'),
-    offlineCount: win.querySelector('[data-group="offline"] .cb-talk-group-count'),
-    btnIm:     win.querySelector('.cb-talk-bl-im'),
-    btnChat:   win.querySelector('.cb-talk-bl-chat'),
-    btnPrefs:  win.querySelector('.cb-talk-bl-prefs'),
-    btnSignoff: win.querySelector('.cb-talk-bl-signoff'),
+    banner:    root.querySelector('.cb-talk-buddy-list-banner'),
+    selfIcon:  root.querySelector('.cb-talk-self-icon'),
+    selfName:  root.querySelector('.cb-talk-self-name'),
+    selfStat:  root.querySelector('.cb-talk-self-status'),
+    selfShare: root.querySelector('.cb-talk-self-sharing'),
+    onlineGroup: root.querySelector('[data-group="online"]'),
+    onlineList: root.querySelector('[data-group="online"] .cb-talk-group-list'),
+    onlineCount: root.querySelector('[data-group="online"] .cb-talk-group-count'),
+    roomsGroup: root.querySelector('[data-group="rooms"]'),
+    roomsList: root.querySelector('[data-group="rooms"] .cb-talk-group-list'),
+    roomsCount: root.querySelector('[data-group="rooms"] .cb-talk-group-count'),
+    buddiesGroup: root.querySelector('[data-group="buddies"]'),
+    buddiesList: root.querySelector('[data-group="buddies"] .cb-talk-group-list'),
+    buddiesCount: root.querySelector('[data-group="buddies"] .cb-talk-group-count'),
+    offlineGroup: root.querySelector('[data-group="offline"]'),
+    offlineList: root.querySelector('[data-group="offline"] .cb-talk-group-list'),
+    offlineCount: root.querySelector('[data-group="offline"] .cb-talk-group-count'),
+    btnIm:     root.querySelector('.cb-talk-bl-im'),
+    btnChat:   root.querySelector('.cb-talk-bl-chat'),
+    btnPrefs:  root.querySelector('.cb-talk-bl-prefs'),
+    btnSignoff: root.querySelector('.cb-talk-bl-signoff'),
   };
-  win.querySelectorAll('.cb-talk-group-header').forEach(h => {
+  root.querySelectorAll('.cb-talk-group-header').forEach(h => {
     h.addEventListener('click', () => {
       h.parentElement.classList.toggle('collapsed');
     });
   });
+  // These footer buttons live in the shadow root, so the global
+  // data-tooltip scraper can't see them — wire each tooltip directly.
+  tooltip(elements.btnIm, 'Send Instant Message');
+  tooltip(elements.btnChat, 'Join a Chat');
+  tooltip(elements.btnPrefs, 'Preferences');
+  tooltip(elements.btnSignoff, 'Sign Off');
 }
 
 async function warnLevelFor(pubkey) {
@@ -380,7 +392,10 @@ export async function mount() {
     // resize start — no hand-picked pixel floor required.
     minWidth: 'content',
     minHeight: 'content',
+    isolated: true,
+    styles: [styleSheet],
     body: () => loadTemplate('js/apps/buddies/template.html', 'tpl-talk-buddy-list'),
+    setup: (_win, contentRoot) => { root = contentRoot; },
   });
   // Desktop wants the compact AIM-style buddy list. On mobile we leave
   // the auto-maximize from app-mount intact so the list fills the screen.
@@ -391,7 +406,7 @@ export async function mount() {
   captureElements();
   elements.btnSignoff.addEventListener('click', () => onSignOff && onSignOff());
   elements.btnIm.addEventListener('click', () => {
-    const sel = win.querySelector('.cb-talk-buddy-row.is-selected');
+    const sel = root.querySelector('.cb-talk-buddy-row.is-selected');
     if (sel) onOpenIm && onOpenIm(sel.dataset.pubkey);
   });
   elements.btnChat.addEventListener('click', () => onOpenJoinChat && onOpenJoinChat());

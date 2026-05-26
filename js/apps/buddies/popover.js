@@ -22,8 +22,15 @@ export function closePopover() {
 
 function onDocClick(e) {
   if (!active) return;
-  if (active.root.contains(e.target)) return;
-  if (active.anchorEl && active.anchorEl.contains(e.target)) return;
+  // The anchor (smiley button, composer textarea) usually lives inside a
+  // window's shadow root, so e.target retargets to the shadow host at the
+  // document level and a plain contains(e.target) misses it. Walk the
+  // composed path, which crosses the boundary, to test for clicks on the
+  // popover itself or its anchor. The popover root is body-mounted light
+  // DOM, so it appears in the path directly.
+  const path = e.composedPath();
+  if (path.includes(active.root)) return;
+  if (active.anchorEl && path.includes(active.anchorEl)) return;
   closePopover();
 }
 function onKey(e) {

@@ -599,7 +599,15 @@ class CbWindow extends HTMLElement {
       if (e.button !== 0 && e.button !== -1) return;
       const t = /** @type {HTMLElement} */ (e.target);
       if (t.closest('cb-close, cb-minimize, cb-maximize, cb-collapse, [data-document-title]')) return;
-      if (noTitlebar && t.closest('textarea, input, button, select, [contenteditable=""], [contenteditable="true"], cb-resize, [data-no-drag]')) return;
+      // Whole-window drag (no-titlebar / drag-anywhere): skip interactive
+      // surfaces so a click on the body's textarea/buttons doesn't start a
+      // drag. For isolated windows the body lives in a shadow root and
+      // e.target retargets to the host, so walk the composed path (which
+      // crosses the boundary) instead of closest() on the retargeted target.
+      if (noTitlebar) {
+        const interactive = 'textarea, input, button, select, [contenteditable=""], [contenteditable="true"], cb-resize, [data-no-drag]';
+        if (e.composedPath().some((el) => el instanceof Element && el.matches(interactive))) return;
+      }
       e.preventDefault();
       const startX = e.clientX;
       const startY = e.clientY;

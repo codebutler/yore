@@ -3,8 +3,12 @@
 // mountWindow) — same chrome/draft/dirty/rename as Doc/Sheet/Text.
 
 import { importCss } from '../../css-import.js';
-const styles = await importCss(import.meta.url, './style.css');
-document.adoptedStyleSheets.push(styles);
+import { tooltip } from '../../tooltip.js';
+// Adopted into this window's shadow root by mountWindow (via the manifest's
+// `styles`), not the global document — the window is isolated. Tokens/cursor
+// vars still inherit through the boundary. Kept as a promise; resolveAppSheets
+// awaits it.
+const styleSheet = importCss(import.meta.url, './style.css');
 
 import {
   stat as vfsStat,
@@ -38,6 +42,27 @@ function pathLabel(path) {
   if (!path) return 'Slide';
   const base = path.slice(path.lastIndexOf('/') + 1);
   return base || 'Slide';
+}
+
+// True when a keyboard event originated inside an inline contenteditable
+// text field. The window-level keydown listeners live in light DOM, so the
+// event's `target` retargets to the shadow host — walk the composed path
+// (which crosses the boundary) to find the real editing element.
+function editingText(e) {
+  return e.composedPath().some(
+    (el) => el instanceof Element && el.matches('[contenteditable="true"]'));
+}
+
+// Toolbar/statusbar buttons declare their hover text via `data-tooltip` in
+// the template, but the global tooltip scraper is a document-level delegate
+// that can't see into the shadow root. Re-wire each one through the proper
+// per-element tooltip() API (and strip the now-dead attribute).
+function wireToolbarTooltips(root) {
+  root.querySelectorAll('[data-tooltip]').forEach((el) => {
+    const text = el.getAttribute('data-tooltip');
+    el.removeAttribute('data-tooltip');
+    tooltip(/** @type {HTMLElement} */ (el), text);
+  });
 }
 
 function liveSlides() { return getAllInstanceWindows('slide'); }
@@ -119,9 +144,7 @@ export function create() {
 
   function setPeerTitle(entry, name) {
     if (!entry.win || !name) return;
-    entry.win.setAttribute('label', name);
-    const titleEl = entry.win.querySelector('.cb-title-label');
-    if (titleEl?.firstChild) titleEl.firstChild.nodeValue = name;
+    entry.win.setTitle(name);
   }
 
   // Mount a transient fileless window for a joining peer. No instanceKey →
@@ -135,9 +158,11 @@ export function create() {
       minimized: true,
       width: 720,
       height: 540,
+      isolated: true,
+      styles: [styleSheet],
       body: () => loadTemplate('js/apps/slide/template.html', 'tpl-slide'),
-      setup: (mountedWin) => {
-        const entry = { win: mountedWin, id: null, path: null, stack: null, saveTimer: null, editLayer: 'card', isPeer: true };
+      setup: (mountedWin, root) => {
+        const entry = { win: mountedWin, root, id: null, path: null, stack: null, saveTimer: null, editLayer: 'card', isPeer: true };
         mountedWin._instance = entry;
         entry.ready = wireSlideWindow(entry, { peer: true }).then(async () => {
           const mod = await shareModule();
@@ -223,9 +248,11 @@ export function create() {
       minimized: true,
       width: 720,
       height: 540,
+      isolated: true,
+      styles: [styleSheet],
       body: () => loadTemplate('js/apps/slide/template.html', 'tpl-slide'),
-      setup: (mountedWin) => {
-        const entry = { win: mountedWin, id, path: entryStat.path, stack: null, saveTimer: null, editLayer: 'card' };
+      setup: (mountedWin, root) => {
+        const entry = { win: mountedWin, root, id, path: entryStat.path, stack: null, saveTimer: null, editLayer: 'card' };
         mountedWin._instance = entry;
         entry.ready = wireSlideWindow(entry);
       },
@@ -263,7 +290,9 @@ export function create() {
       entry.stack = parseStack(rec?.body || '');
     }
 
-    const cardEl = entry.win.querySelector('.slide-card');
+    wireToolbarTooltips(entry.root);
+
+    const cardEl = entry.root.querySelector('.slide-card');
     const { renderCard } = await import('./render.js');
     const { bgForCard } = await import('./model.js');
     const card0 = entry.stack.cards[entry.stack.current];
@@ -277,10 +306,10 @@ export function create() {
     // Collab status chip — hidden until a session starts; click toggles the
     // collab-info dialog. applyCollab re-renders the current card after a
     // remote change lands (the binding rebuilds entry.stack, then calls this).
-    entry.shareStatus = entry.win.querySelector('cb-share-status');
+    entry.shareStatus = entry.root.querySelector('cb-share-status');
     entry.shareStatus?.addEventListener('click', () => entry.shareInfo?.toggle());
     entry.applyCollab = async () => {
-      const el = entry.win.querySelector('.slide-card');
+      const el = entry.root.querySelector('.slide-card');
       const { renderCard: render } = await import('./render.js');
       const { bgForCard: bgFor } = await import('./model.js');
       const stack = entry.stack;
@@ -307,7 +336,7 @@ export function create() {
     entry.win._history = entry.history;
     entry.history.sync();
     entry.win.addEventListener('keydown', (e) => {
-      if (e.target.closest('[contenteditable="true"]')) return; // inline text edit owns its keys
+      if (editingText(e)) return; // inline text edit owns its keys
       historyKeydown(entry.history, e);
     });
 
@@ -315,10 +344,7 @@ export function create() {
       entry.unfollow = followById(entry.id, /** @type {any} */ ({
         onPath: (newPath) => {
           entry.path = newPath;
-          const label = pathLabel(newPath);
-          entry.win.setAttribute('label', label);
-          const titleEl = entry.win.querySelector('.cb-title-label');
-          if (titleEl?.firstChild) titleEl.firstChild.nodeValue = label;
+          entry.win.setTitle(pathLabel(newPath));
         },
         onGone: () => {
           hideWindowGroup(entry.win);
@@ -330,30 +356,30 @@ export function create() {
     entry.goto = (i) => gotoCard(entry.win, i);
     entry.updateStatusLabel = () => updateStatusLabel(entry.win);
 
-    entry.win.querySelector('.slide-newcard')?.addEventListener('click', () => {
+    entry.root.querySelector('.slide-newcard')?.addEventListener('click', () => {
       addCardAfter(entry.stack, entry.stack.current);
       gotoCard(entry.win, entry.stack.current);
       scheduleSave(entry.win);
     });
 
-    entry.win.querySelector('.slide-newbg')?.addEventListener('click', async () => {
+    entry.root.querySelector('.slide-newbg')?.addEventListener('click', async () => {
       const { addBackgroundAfter } = await import('./model.js');
       addBackgroundAfter(entry.stack, entry.stack.current);
       gotoCard(entry.win, entry.stack.current);
       scheduleSave(entry.win);
     });
 
-    entry.win.querySelector('.slide-card-label')?.addEventListener('click', (ev) => {
+    entry.root.querySelector('.slide-card-label')?.addEventListener('click', (ev) => {
       openJumpMenu(entry.win, ev);
     });
 
-    entry.win.querySelector('.slide-dupcard')?.addEventListener('click', () => {
+    entry.root.querySelector('.slide-dupcard')?.addEventListener('click', () => {
       duplicateCard(entry.stack, entry.stack.current);
       gotoCard(entry.win, entry.stack.current);
       scheduleSave(entry.win);
     });
 
-    entry.win.querySelector('.slide-deletecard')?.addEventListener('click', async () => {
+    entry.root.querySelector('.slide-deletecard')?.addEventListener('click', async () => {
       if (entry.stack.cards.length <= 1) return;
       const { confirmDialog } = await import('../../dialog.js');
       const ok = await confirmDialog(`Delete card ${entry.stack.current + 1}?`);
@@ -364,28 +390,29 @@ export function create() {
     });
 
     const { attachAuthor } = await import('./author.js');
-    entry.author = attachAuthor(entry.win, { scheduleSave: (w) => scheduleSave(w) });
+    entry.author = attachAuthor(entry.win, entry.root, { scheduleSave: (w) => scheduleSave(w) });
 
     const { attachPaintTool } = await import('./paint-tool.js');
-    entry.paintTool = attachPaintTool(entry.win, { scheduleSave: (w) => scheduleSave(w) });
+    entry.paintTool = attachPaintTool(entry.win, entry.root, { scheduleSave: (w) => scheduleSave(w) });
 
-    entry.win.querySelector('.slide-play')?.addEventListener('click', async () => {
+    entry.root.querySelector('.slide-play')?.addEventListener('click', async () => {
       const { startPlay } = await import('./play.js');
       startPlay(entry.win);
     });
 
-    entry.win.querySelector('.slide-present')?.addEventListener('click', async () => {
+    entry.root.querySelector('.slide-present')?.addEventListener('click', async () => {
       const { startPresentation } = await import('./present.js');
       startPresentation(entry.win);
     });
   }
 
   function wireStatusbar(win) {
-    win.querySelector('.slide-prev')?.addEventListener('click', () => {
+    const root = win._instance.root;
+    root.querySelector('.slide-prev')?.addEventListener('click', () => {
       const { stack } = win._instance;
       if (stack.current > 0) gotoCard(win, stack.current - 1);
     });
-    win.querySelector('.slide-next')?.addEventListener('click', () => {
+    root.querySelector('.slide-next')?.addEventListener('click', () => {
       const { stack } = win._instance;
       if (stack.current < stack.cards.length - 1) gotoCard(win, stack.current + 1);
     });
@@ -394,7 +421,7 @@ export function create() {
   async function gotoCard(win, index) {
     const { stack } = win._instance;
     stack.current = Math.max(0, Math.min(index, stack.cards.length - 1));
-    const cardEl = win.querySelector('.slide-card');
+    const cardEl = win._instance.root.querySelector('.slide-card');
     const { renderCard } = await import('./render.js');
     const { bgForCard } = await import('./model.js');
     const card = stack.cards[stack.current];
@@ -407,10 +434,10 @@ export function create() {
   }
 
   function updateStatusLabel(win) {
-    const { stack, editLayer } = win._instance;
-    const label = win.querySelector('.slide-card-label');
+    const { stack, editLayer, root } = win._instance;
+    const label = root.querySelector('.slide-card-label');
     if (label) label.textContent = `Card ${stack.current + 1} of ${stack.cards.length}`;
-    const chip = win.querySelector('.slide-layer-chip');
+    const chip = root.querySelector('.slide-layer-chip');
     if (chip) {
       chip.textContent = editLayer === 'bg' ? 'Background' : '';
     }

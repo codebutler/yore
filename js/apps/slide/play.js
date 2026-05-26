@@ -14,7 +14,14 @@ export function startPlay(win) {
   if (entry.playState) return;  // idempotent
 
   const { stack } = entry;
-  const cardEl = win.querySelector('.slide-card');
+  // Content root — a ShadowRoot for isolated windows (win.$root). Body
+  // queries + the focus check both go through it (document.activeElement
+  // reports the shadow host, not the focused node inside).
+  const root = entry.root || win.$root;
+  // slide-play-active lives on the shadow host (cb-body) so the
+  // shadow-adopted CSS reacts to it via :host(.slide-play-active).
+  const host = /** @type {HTMLElement} */ (root.host || win);
+  const cardEl = root.querySelector('.slide-card');
 
   // Snapshot current window size so we can restore on stop. Resize
   // the window to wrap the card snugly: card pixels + a small border.
@@ -29,7 +36,7 @@ export function startPlay(win) {
   win.style.width  = (stack.width  + padPx * 2) + 'px';
   win.style.height = (stack.height + padPx * 2 + titleBarPx) + 'px';
 
-  win.classList.add('slide-play-active');
+  host.classList.add('slide-play-active');
 
   // Re-render in present mode so resize handles aren't drawn.
   renderCard(cardEl, stack.cards[stack.current], bgForCard(stack, stack.cards[stack.current]), {
@@ -69,9 +76,18 @@ export function startPlay(win) {
   };
   cardEl.addEventListener('click', onClick);
 
-  // Keyboard navigation — only when our window is the active doc.
+  // Keyboard navigation — only when our window is the active doc. Inside
+  // an isolated window the focused node lives in the shadow root, so
+  // document.activeElement is the host (cb-body); read root.activeElement
+  // for the real focus. Proceed when focus is inside this window's content,
+  // on the window itself, or on the bare document body (nothing else has
+  // grabbed it) — and bail when the user is typing in another control.
   const onKey = (/** @type {KeyboardEvent} */ e) => {
-    if (!win.contains(document.activeElement) && document.activeElement !== document.body) return;
+    const inThisWindow =
+      root.activeElement != null ||            // a node inside our shadow has focus
+      win.contains(document.activeElement) ||  // the window host (or light-DOM child) is focused
+      document.activeElement === document.body;
+    if (!inThisWindow) return;
     if (e.key === 'ArrowRight' || e.key === ' ')      gotoIndex(stack.current + 1);
     else if (e.key === 'ArrowLeft')                    gotoIndex(stack.current - 1);
     else if (e.key === 'Home')                         gotoIndex(0);
@@ -81,7 +97,7 @@ export function startPlay(win) {
   window.addEventListener('keydown', onKey);
 
   // Stop button.
-  const stopBtn = win.querySelector('.slide-play-stop');
+  const stopBtn = root.querySelector('.slide-play-stop');
   const onStop = () => stop();
   stopBtn?.addEventListener('click', onStop);
 
@@ -100,7 +116,7 @@ export function startPlay(win) {
     cardEl.removeEventListener('click', onClick);
     window.removeEventListener('keydown', onKey);
     stopBtn?.removeEventListener('click', onStop);
-    win.classList.remove('slide-play-active');
+    host.classList.remove('slide-play-active');
     win.style.width  = prevSize.width;
     win.style.height = prevSize.height;
     // Re-render back to author mode so handles + edit chrome return.

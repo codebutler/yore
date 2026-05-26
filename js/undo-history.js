@@ -59,10 +59,27 @@ export function createHistory(opts = {}) {
   /** @type {S | undefined} */ let last;
   let primed = false;
   let lastAt = 0;
-  // True only while we're applying an undo/redo. Restores often run
-  // through the app's save funnel (which calls commit()), so without this
-  // guard a restore would re-enter and record a bogus step / nuke redo.
-  let restoring = false;
+  // > 0 while applying an undo/redo. Restores often run through the app's
+  // save funnel (commit()), so without this guard a restore would re-enter
+  // and record a bogus step / nuke redo. restore() may be ASYNC (Slide
+  // applies state synchronously, then re-renders + re-saves on a later
+  // microtask, looping back to commit()) — runRestore keeps the guard up
+  // until the returned promise settles. A depth counter (not a bool) so
+  // overlapping restores can't clear it early. Contract: restore() applies
+  // the authoritative state synchronously; only side effects may be deferred.
+  let restoringDepth = 0;
+  function runRestore(/** @type {S} */ value) {
+    restoringDepth++;
+    /** @type {any} */ let result;
+    try { result = restore(value); }
+    catch (e) { restoringDepth--; throw e; }
+    if (result && typeof result.then === 'function') {
+      const release = () => { restoringDepth--; };
+      result.then(release, release);
+    } else {
+      restoringDepth--;
+    }
+  }
 
   function prime() {
     if (primed) return;
@@ -80,13 +97,13 @@ export function createHistory(opts = {}) {
     // IMMEDIATELY BEFORE a discrete mutation (so the snapshot is the
     // pre-mutation state).
     record() {
-      if (!isEnabled() || restoring) return;
+      if (!isEnabled() || restoringDepth) return;
       pushUndo(snapshot());
     },
 
     // Lazy "record the prior state" funnel — see header.
     commit() {
-      if (!isEnabled() || restoring) return;
+      if (!isEnabled() || restoringDepth) return;
       prime();
       const cur = snapshot();
       if (last === undefined) { last = cur; lastAt = Date.now(); return; }
@@ -103,18 +120,14 @@ export function createHistory(opts = {}) {
     undo() {
       if (!isEnabled() || !undoStack.length) return false;
       redoStack.push(snapshot());
-      restoring = true;
-      try { restore(/** @type {S} */ (undoStack.pop())); }
-      finally { restoring = false; }
+      runRestore(/** @type {S} */ (undoStack.pop()));
       last = snapshot(); primed = true; lastAt = 0;
       return true;
     },
     redo() {
       if (!isEnabled() || !redoStack.length) return false;
       undoStack.push(snapshot());
-      restoring = true;
-      try { restore(/** @type {S} */ (redoStack.pop())); }
-      finally { restoring = false; }
+      runRestore(/** @type {S} */ (redoStack.pop()));
       last = snapshot(); primed = true; lastAt = 0;
       return true;
     },

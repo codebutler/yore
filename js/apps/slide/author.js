@@ -403,12 +403,13 @@ export function attachAuthor(win, { scheduleSave }) {
     // run pickPath, then reopen pre-populated with the picked path
     // (and whatever else they had typed). The driver below loops over
     // that round-trip until the user OKs or Cancels.
-    /** @type {{ label: string, linkKey: string, url: string, path: string }} */
+    /** @type {{ label: string, linkKey: string, url: string, path: string, script: string }} */
     let draft = {
       label:   obj.label || '',
       linkKey: linkToKey(obj.link),
-      url:     obj.link?.kind === 'url'  ? obj.link.url  : '',
-      path:    obj.link?.kind === 'file' ? obj.link.path : '',
+      url:     obj.link?.kind === 'url'    ? obj.link.url  : '',
+      path:    obj.link?.kind === 'file'   ? obj.link.path : '',
+      script:  obj.link?.kind === 'script' ? obj.link.src  : '',
     };
 
     while (true) {
@@ -424,9 +425,10 @@ export function attachAuthor(win, { scheduleSave }) {
       // action === 'ok'
       draft = result.draft;
       obj.label = draft.label;
-      if (draft.linkKey === 'url')       obj.link = { kind: 'url',  url:  draft.url };
-      else if (draft.linkKey === 'file') obj.link = { kind: 'file', path: draft.path };
-      else                               obj.link = parseLinkKey(draft.linkKey);
+      if (draft.linkKey === 'url')         obj.link = { kind: 'url',    url:  draft.url };
+      else if (draft.linkKey === 'file')   obj.link = { kind: 'file',   path: draft.path };
+      else if (draft.linkKey === 'script') obj.link = { kind: 'script', src:  draft.script };
+      else                                 obj.link = parseLinkKey(draft.linkKey);
       rerender();
       scheduleSave(win);
       return;
@@ -435,8 +437,8 @@ export function attachAuthor(win, { scheduleSave }) {
 
   /**
    * Build and show one pass of the Button dialog.
-   * @param {{ label: string, linkKey: string, url: string, path: string }} draft
-   * @returns {Promise<{ action: 'ok' | 'cancel' | 'pickFile', draft: { label: string, linkKey: string, url: string, path: string } }>}
+   * @param {{ label: string, linkKey: string, url: string, path: string, script: string }} draft
+   * @returns {Promise<{ action: 'ok' | 'cancel' | 'pickFile', draft: { label: string, linkKey: string, url: string, path: string, script: string } }>}
    */
   async function runButtonDialog(draft) {
     const { customDialog } = await import('../../dialog.js');
@@ -468,8 +470,9 @@ export function attachAuthor(win, { scheduleSave }) {
       { value: 'rel:first', label: 'First card' },
       { value: 'rel:last',  label: 'Last card' },
       ...stack.cards.map((_, i) => ({ value: 'card:' + i, label: `Card ${i + 1}` })),
-      { value: 'url',  label: 'Open URL…' },
-      { value: 'file', label: 'Open file…' },
+      { value: 'url',    label: 'Open URL…' },
+      { value: 'file',   label: 'Open file…' },
+      { value: 'script', label: 'Run script…' },
     ];
     /** @type {any} */ (linkSel).value = draft.linkKey;
     linkRow.appendChild(linkSel);
@@ -517,9 +520,28 @@ export function attachAuthor(win, { scheduleSave }) {
     fileRow.appendChild(fileLab);
     wrap.appendChild(fileRow);
 
+    // Script row
+    const scriptRow = document.createElement('div');
+    scriptRow.hidden = true;
+    const scriptLab = document.createElement('label');
+    scriptLab.append('Script');
+    scriptLab.appendChild(document.createElement('br'));
+    const scriptArea = document.createElement('textarea');
+    scriptArea.rows = 6;
+    scriptArea.spellcheck = false;
+    scriptArea.placeholder = 'go next\nanswer "Hello!"\nopen url https://example.com';
+    scriptArea.value = draft.script;
+    scriptArea.style.width = '100%';
+    scriptArea.style.fontFamily = "'VT323', monospace";
+    scriptArea.style.resize = 'vertical';
+    scriptLab.appendChild(scriptArea);
+    scriptRow.appendChild(scriptLab);
+    wrap.appendChild(scriptRow);
+
     const syncRows = () => {
-      urlRow.hidden  = /** @type {any} */ (linkSel).value !== 'url';
-      fileRow.hidden = /** @type {any} */ (linkSel).value !== 'file';
+      urlRow.hidden    = /** @type {any} */ (linkSel).value !== 'url';
+      fileRow.hidden   = /** @type {any} */ (linkSel).value !== 'file';
+      scriptRow.hidden = /** @type {any} */ (linkSel).value !== 'script';
     };
     linkSel.addEventListener('change', syncRows);
     syncRows();
@@ -531,6 +553,7 @@ export function attachAuthor(win, { scheduleSave }) {
       linkKey: /** @type {any} */ (linkSel).value,
       url:     urlInput.value,
       path:    fileInput.value,
+      script:  scriptArea.value,
     };
     if (pickRequested) return { action: 'pickFile', draft: snapshot };
     if (!ok)           return { action: 'cancel',   draft: snapshot };
@@ -541,8 +564,9 @@ export function attachAuthor(win, { scheduleSave }) {
     if (!link) return 'rel:next';
     if (link.kind === 'rel')  return 'rel:' + link.dir;
     if (link.kind === 'card') return 'card:' + link.index;
-    if (link.kind === 'url')  return 'url';
-    if (link.kind === 'file') return 'file';
+    if (link.kind === 'url')    return 'url';
+    if (link.kind === 'file')   return 'file';
+    if (link.kind === 'script') return 'script';
     return 'rel:next';
   }
   function parseLinkKey(key) {

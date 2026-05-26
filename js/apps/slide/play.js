@@ -7,6 +7,7 @@ import { renderCard } from './render.js';
 import { executeLink } from './link.js';
 import { bgForCard } from './model.js';
 import { playTransition } from './transition.js';
+import { runScript } from './script.js';
 
 export function startPlay(win) {
   const entry = win._instance;
@@ -57,6 +58,10 @@ export function startPlay(win) {
               : d === 'last'  ? stack.cards.length - 1 : i);
     } else if (obj.link.kind === 'card') {
       gotoIndex(obj.link.index);
+    } else if (obj.link.kind === 'script') {
+      runScript(obj.link.src, {
+        go: gotoIndex, count: stack.cards.length, current: () => stack.current, win,
+      });
     } else {
       // url / file — same dispatch as fullscreen present.
       executeLink(win, obj.link);

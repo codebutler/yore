@@ -83,10 +83,10 @@ cb-window[app="butler"]
        voice. A thin slit when idle. Transparent canvas elsewhere. */
     .butler-mouth {
         position: absolute;
-        left: 16px;
-        top: 22px;
-        width: 32px;
-        height: 14px;
+        left: 18px;
+        top: 20px;
+        width: 28px;
+        height: 16px;
         pointer-events: none;
     }
     .butler-shell.is-asleep .butler-mouth {

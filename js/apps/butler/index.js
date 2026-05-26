@@ -474,26 +474,37 @@ export function create() {
     const H = ctx.canvas.height;
     const dpr = window.devicePixelRatio || 1;
     const cy = H / 2;
-    const minHalf = 0.8 * dpr; // closed-mouth half-thickness
+    const minHalf = 0.8 * dpr; // closed-mouth half-thickness (the idle slit)
+    const maxHalf = H / 2; // fully-open half-height
     const cols = 28; // downsample so the lips read as a waveform, not noise
+    // SAM's PCM peaks near ±0.5 but rarely sustains it (active-speech
+    // columns sit around 0.19, vowels ~0.32), so map a vowel-ish level to
+    // "fully open" — otherwise ordinary speech barely parts the lips. The
+    // sqrt below opens them further still for quieter syllables.
+    const LOUD = 0.27;
     const top = [];
     const bot = [];
     const n = data?.length ?? 0;
     for (let c = 0; c <= cols; c++) {
-      const x = (c / cols) * W;
+      const t = c / cols;
+      const x = t * W;
       // Peak |deviation| across this column's slice of the buffer — fuller
-      // and less jittery than a single sample, so the lips swell with the
-      // voice (SAM peaks near 0.5, so 2× ≈ fully open at a loud syllable).
+      // and steadier than a single sample.
       let env = 0;
       if (n) {
-        const a = Math.floor((c / cols) * (n - 1));
-        const b = Math.min(n - 1, Math.floor(((c + 1) / cols) * (n - 1)));
+        const a = Math.floor(t * (n - 1));
+        const b = Math.min(n - 1, Math.floor((t + 1 / cols) * (n - 1)));
         for (let i = a; i <= b; i++) {
           const d = Math.abs(data[i] - 128) / 128;
           if (d > env) env = d;
         }
       }
-      const half = Math.min(H / 2, minHalf + env * H * 2);
+      // Taper the outer columns to 0 so the lips meet at the corners — a
+      // natural mouth shape, and no stray spike or vertical wall at the
+      // canvas edges.
+      const open = Math.sqrt(Math.min(1, env / LOUD));
+      const taper = Math.min(1, Math.min(t, 1 - t) / 0.12);
+      const half = minHalf + (maxHalf - minHalf) * open * taper;
       top.push([x, cy - half]);
       bot.push([x, cy + half]);
     }

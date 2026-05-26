@@ -1,7 +1,8 @@
 /* Internals — three-tab inspector: Processes, Bus, Registry.
-   Shared chrome (tabs, buttons) on top; per-tab styling below. */
+   Shared chrome (tabs, buttons) on top; per-tab styling below.
+   Styles are adopted into the window's shadow root (isolated window), so
+   no @scope wrapper is needed — the shadow boundary is the scope. */
 
-@scope (cb-window[app="internals"]) {
   .mon-body {
     display: flex;
     flex-direction: column;
@@ -682,4 +683,3 @@
   .mon-vfs-cell-writable {
     color: rgb(var(--c-fg) / 0.75);
   }
-}

@@ -16,10 +16,15 @@
 // gate work to the active tab so background tabs don't churn.
 
 import { importCss } from '../../css-import.js';
-const styles = await importCss(import.meta.url, './style.css');
-document.adoptedStyleSheets.push(styles);
+// Adopted into the window's shadow root by mountWindow (manifest `styles`),
+// not the global document — the window is isolated. cb-table is NOT a
+// self-contained component, so its CSS must travel into the shadow too;
+// cb-tree is self-contained and supplies its own.
+const styleSheet = importCss(import.meta.url, './style.css');
+const tableSheet = importCss(import.meta.url, '../../../css/cb-table.css');
 
 import { mountWindow, getSingletonWindow } from '../../app-mount.js';
+import { tooltip } from '../../tooltip.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { alertDialog, confirmDialog, promptDialog } from '../../dialog.js';
 import {
@@ -61,11 +66,13 @@ function el(tag, className, text) {
   return e;
 }
 
-function iconBtn(iconClass, tooltip, onClick) {
+function iconBtn(iconClass, tip, onClick) {
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'mon-iconbtn';
-  btn.dataset.tooltip = tooltip;
+  // Per-element tooltip — the global data-tooltip scraper can't see into
+  // the window's shadow root, so wire each element directly.
+  tooltip(btn, tip);
   const ic = document.createElement('span');
   ic.className = 'px-icon ' + iconClass;
   btn.appendChild(ic);
@@ -73,10 +80,10 @@ function iconBtn(iconClass, tooltip, onClick) {
   return btn;
 }
 
-function setBtnIcon(btn, iconClass, tooltip) {
+function setBtnIcon(btn, iconClass, tip) {
   const ic = btn.querySelector('.px-icon');
   if (ic) ic.className = 'px-icon ' + iconClass;
-  if (tooltip != null) btn.dataset.tooltip = tooltip;
+  if (tip != null) tooltip(btn, tip);
 }
 
 function makeActionBtn(label, cls, onClick) {
@@ -248,6 +255,8 @@ export function create() {
       minHeight: 360,
       width: 720,
       height: 480,
+      isolated: true,
+      styles: [styleSheet, tableSheet],
       body: buildBody,
       setup: (w) => { win = w; },
     });
@@ -1272,7 +1281,7 @@ export function create() {
         cell: (r) => {
           const b = el('button', 'mon-apps-launch', r.id);
           b.type = 'button';
-          b.dataset.tooltip = `Launch ${r.id}`;
+          tooltip(b, `Launch ${r.id}`);
           b.addEventListener('click', () => { openApp(r.id); });
           return b;
         },

@@ -286,7 +286,7 @@ export function create() {
     const anchor = /** @type {HTMLElement} */ (ev.currentTarget);
     const r = anchor.getBoundingClientRect();
     const { openMenu } = await import('../../menu.js');
-    const { assignBg } = await import('./model.js');
+    const { assignBg, TRANSITIONS } = await import('./model.js');
     const { stack } = win._instance;
     const items = stack.cards.map((c, i) => {
       const firstText = c.objects.find(o => o.kind === 'text' && o.content);
@@ -315,6 +315,17 @@ export function create() {
       items.push({ separator: true });
       items.push({ label: `Background of Card ${stack.current + 1}`, items: bgItems });
     }
+
+    // Entry transition for the current card (plays in Play / Present).
+    const curCard = stack.cards[stack.current];
+    const transItems = TRANSITIONS.map(t => ({
+      label: t.label,
+      indicator: 'radio',
+      current: (curCard.transition || 'none') === t.id,
+      action: () => { curCard.transition = t.id; scheduleSave(win); },
+    }));
+    items.push({ separator: true });
+    items.push({ label: `Transition entering Card ${stack.current + 1}`, items: transItems });
 
     openMenu({ x: r.left, y: r.bottom, items });
   }

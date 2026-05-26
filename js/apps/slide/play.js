@@ -6,6 +6,7 @@
 import { renderCard } from './render.js';
 import { executeLink } from './link.js';
 import { bgForCard } from './model.js';
+import { playTransition } from './transition.js';
 
 export function startPlay(win) {
   const entry = win._instance;
@@ -80,11 +81,13 @@ export function startPlay(win) {
   stopBtn?.addEventListener('click', onStop);
 
   function gotoIndex(i) {
+    const prev = stack.current;
     stack.current = Math.max(0, Math.min(i, stack.cards.length - 1));
     const card = stack.cards[stack.current];
     renderCard(cardEl, card, bgForCard(stack, card), {
       mode: 'present', width: stack.width, height: stack.height,
     });
+    if (stack.current !== prev) playTransition(cardEl, card.transition);
   }
 
   function stop() {

@@ -8,12 +8,23 @@ const DEFAULT_W = 640;
 const DEFAULT_H = 400;
 const rand = () => Math.random().toString(36).slice(2, 10);
 
+// Card-entry visual effects. Pure data — play/present map these ids to
+// Web Animations in transition.js. Stored per-card as `card.transition`.
+export const TRANSITIONS = [
+  { id: 'none',     label: 'None' },
+  { id: 'dissolve', label: 'Dissolve' },
+  { id: 'wipe',     label: 'Wipe' },
+  { id: 'iris',     label: 'Iris' },
+];
+const TRANSITION_IDS = new Set(TRANSITIONS.map(t => t.id));
+export function isTransition(id) { return typeof id === 'string' && TRANSITION_IDS.has(id); }
+
 export function newBackground() {
   return { id: 'bg-' + rand(), paint: '', objects: [] };
 }
 
 export function newCard(bgId) {
-  return { id: 'card-' + rand(), bgId, paint: '', objects: [] };
+  return { id: 'card-' + rand(), bgId, transition: 'none', paint: '', objects: [] };
 }
 
 export function newStack() {
@@ -70,6 +81,7 @@ function normalizeCard(c, validBgIds, fallbackBgId) {
   return {
     id:    typeof c?.id === 'string'    ? c.id    : 'card-' + rand(),
     bgId,
+    transition: isTransition(c?.transition) ? c.transition : 'none',
     paint: typeof c?.paint === 'string' ? c.paint : '',
     objects: Array.isArray(c?.objects) ? c.objects.filter(isValidObject) : [],
   };
@@ -163,6 +175,7 @@ export function duplicateCard(stack, index) {
   const clone = {
     id: 'card-' + rand(),
     bgId: src.bgId,
+    transition: src.transition || 'none',
     paint: src.paint,
     objects: src.objects.map(o => ({ ...o, id: 'obj-' + rand() })),
   };

@@ -1,6 +1,7 @@
 import { renderCard } from './render.js';
 import { executeLink } from './link.js';
 import { bgForCard } from './model.js';
+import { playTransition } from './transition.js';
 
 export function startPresentation(win) {
   const { stack } = win._instance;
@@ -27,9 +28,11 @@ export function startPresentation(win) {
   }
 
   function gotoIndex(i) {
+    const prev = idx;
     idx = Math.max(0, Math.min(i, stack.cards.length - 1));
     stack.current = idx;
     paintCurrent();
+    if (idx !== prev) playTransition(card, stack.cards[idx].transition);
   }
 
   fit();

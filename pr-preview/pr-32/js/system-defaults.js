@@ -33,25 +33,28 @@ const DOCUMENTS_SEED_VERSION_KEY = 'cb.documents-seed-version';
 const TYPE_MIGRATION_VERSION = 2;
 const TYPE_MIGRATION_VERSION_KEY = 'cb.type-migration-version';
 
-// Left-edge column on the desktop: y stack PC (built-in, y=40),
-// Network (built-in, y=120), Home (y=200), Amp (y=280), Buddies
-// (y=360), Butler (y=440), codebutler.com (y=520), GitHub (y=600),
-// Trash (built-in, anchored bottom).
-// PC and Trash are NOT seeded — the desktop renderer stamps them as
-// built-in DOM-only icons. Explicit `icon` on each entry so they
+// Default icons for the desktop's main (top-right) section, in auto-flow
+// order: Home, Amp, Buzz, Butler, codebutler.com, GitHub.
+// PC, Network and Trash are NOT seeded — the desktop renderer stamps them
+// as built-in DOM-only icons (PC/Network lead the main section; Trash
+// owns the bottom band). Explicit `icon` on each entry so they
 // don't inherit from the resolved target (fragile: Home resolves to
 // a folder root with no icon; an app's category may move under /Apps).
 //
 // `kind: 'shortcut'` writes a .desktop-style record whose URL target
 // pops out into the user's real browser via file-opener (not the
 // internal Browser app).
+// `ordinal` sets the default auto-flow order in the desktop's main
+// section (no x/y — seeded icons are unplaced, so they flow into columns
+// and wrap responsively; see js/desktop/section-layout.js). Dragging an
+// icon gives it a saved x/y and pins it there.
 const DESKTOP_ITEMS = [
-  { kind: 'alias',    name: 'Home',           target: '/Home',                      icon: 'px-home',          x: 40, y: 200 },
-  { kind: 'alias',    name: 'Amp',            target: '/Apps/Media/Amp.app',        icon: 'px-audio-waveform', x: 40, y: 280 },
-  { kind: 'alias',    name: 'Buzz',           target: '/Apps/Internet/Buzz.app',    icon: 'px-pager',         x: 40, y: 360 },
-  { kind: 'alias',    name: 'Butler',         target: '/Apps/Tools/Butler.app',     icon: 'px-robot', x: 40, y: 440 },
-  { kind: 'shortcut', name: 'codebutler.com', target: 'https://codebutler.com',     icon: 'px-globe',         x: 40, y: 520 },
-  { kind: 'shortcut', name: 'GitHub',         target: 'https://github.com/codebutler/pc', icon: 'px-github',    x: 40, y: 600 },
+  { kind: 'alias',    name: 'Home',           target: '/Home',                      icon: 'px-home',          ordinal: 1 },
+  { kind: 'alias',    name: 'Amp',            target: '/Apps/Media/Amp.app',        icon: 'px-audio-waveform', ordinal: 2 },
+  { kind: 'alias',    name: 'Buzz',           target: '/Apps/Internet/Buzz.app',    icon: 'px-pager',         ordinal: 3 },
+  { kind: 'alias',    name: 'Butler',         target: '/Apps/Tools/Butler.app',     icon: 'px-robot', ordinal: 4 },
+  { kind: 'shortcut', name: 'codebutler.com', target: 'https://codebutler.com',     icon: 'px-globe',         ordinal: 5 },
+  { kind: 'shortcut', name: 'GitHub',         target: 'https://github.com/codebutler/pc', icon: 'px-github',    ordinal: 6 },
 ];
 
 // Win98-style strip at the taskbar's bottom-left. Pins are regular
@@ -87,7 +90,7 @@ async function seedDesktop() {
   await wipeFolder('/Home/Desktop');
   for (const item of DESKTOP_ITEMS) {
     const path = '/Home/Desktop/' + item.name;
-    const meta = { x: item.x, y: item.y, icon: item.icon };
+    const meta = { ordinal: item.ordinal, icon: item.icon };
     if (item.kind === 'shortcut') {
       await write(path, { type: 'shortcut', target: item.target, ...meta });
     } else {

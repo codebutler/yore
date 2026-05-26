@@ -18,6 +18,8 @@
     "@noble/secp256k1":          "3.1.0",
     "y-protocols":               "1.0.7",
     "yjs":                       "13.6.30",
+    "jspdf":                     "2.5.2",
+    "html2canvas":               "1.4.1",
     "@diffusionstudio/vits-web": "1.0.3",
     "kokoro-js":                 "1.2.1"
   }

@@ -1,9 +1,14 @@
 import { importCss } from '../../css-import.js';
-const styles = await importCss(import.meta.url, './style.css');
-document.adoptedStyleSheets.push(styles);
+// Adopted into the window's shadow root by mountWindow (manifest `styles`),
+// not the global document — the window is isolated. cb-table renders its
+// <table> into the host's light DOM (inside our shadow), so the globally
+// loaded cb-table.css can't reach it — adopt it into the window too.
+const styleSheet = importCss(import.meta.url, './style.css');
+const tableSheet = importCss(import.meta.url, '../../../css/cb-table.css');
 
 import { mountWindow, getSingletonWindow } from '../../app-mount.js';
 import { isMobile } from '../../mobile.js';
+import { tooltip } from '../../tooltip.js';
 import { loadTemplate } from '../../template-loader.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { toggleAppVisibility } from '../../app-registry.js';
@@ -41,6 +46,10 @@ export function registerPreviewRenderer(kind, fn) {
 
 export function create() {
   let mainWin = null;
+  // Content root of the main window. For this isolated app it's the shadow
+  // root on cb-body; all body queries go through it rather than the window
+  // element (which only owns the chrome). Captured in wireUp(win, root).
+  let mainRoot = null;
   const els = {};
   let currentFolder = 'Inbox';
   let currentList = [];
@@ -64,6 +73,8 @@ export function create() {
       title: 'Mail',
       label: 'Mail',
       minimized: true,
+      isolated: true,
+      styles: [styleSheet, tableSheet],
       body: () => loadTemplate('js/apps/mail/template.html', 'tpl-mail'),
       setup: wireUp,
     });
@@ -92,32 +103,42 @@ export function create() {
     busUnsubs.length = 0;
   }
 
-  function wireUp(w) {
+  function wireUp(w, root) {
     mainWin = w;
+    mainRoot = root;
     if (!isMobile()) {
       mainWin.style.width = '720px';
       mainWin.style.height = '440px';
     }
-    els.composeBtn = mainWin.querySelector('.mail-compose-btn');
-    els.replyBtn = mainWin.querySelector('.mail-reply-btn');
-    els.forwardBtn = mainWin.querySelector('.mail-forward-btn');
-    els.deleteBtn = mainWin.querySelector('.mail-delete-btn');
-    els.idValue = mainWin.querySelector('.mail-identity-value');
-    els.idCopy = mainWin.querySelector('.mail-identity-copy');
-    els.folders = mainWin.querySelectorAll('.mail-folder');
-    els.list = mainWin.querySelector('.mail-list');
-    els.listEmpty = mainWin.querySelector('.mail-list-empty');
-    els.previewEmpty = mainWin.querySelector('.mail-preview-empty');
-    els.previewContent = mainWin.querySelector('.mail-preview-content');
-    els.previewFrom = mainWin.querySelector('.mail-preview-from');
-    els.previewTo = mainWin.querySelector('.mail-preview-to');
-    els.previewSubject = mainWin.querySelector('.mail-preview-subject');
-    els.previewTime = mainWin.querySelector('.mail-preview-time');
-    els.previewBody = mainWin.querySelector('.mail-preview-body');
+    els.composeBtn = mainRoot.querySelector('.mail-compose-btn');
+    els.replyBtn = mainRoot.querySelector('.mail-reply-btn');
+    els.forwardBtn = mainRoot.querySelector('.mail-forward-btn');
+    els.deleteBtn = mainRoot.querySelector('.mail-delete-btn');
+    els.idValue = mainRoot.querySelector('.mail-identity-value');
+    els.idCopy = mainRoot.querySelector('.mail-identity-copy');
+    els.folders = mainRoot.querySelectorAll('.mail-folder');
+    els.list = mainRoot.querySelector('.mail-list');
+    els.listEmpty = mainRoot.querySelector('.mail-list-empty');
+    els.previewEmpty = mainRoot.querySelector('.mail-preview-empty');
+    els.previewContent = mainRoot.querySelector('.mail-preview-content');
+    els.previewFrom = mainRoot.querySelector('.mail-preview-from');
+    els.previewTo = mainRoot.querySelector('.mail-preview-to');
+    els.previewSubject = mainRoot.querySelector('.mail-preview-subject');
+    els.previewTime = mainRoot.querySelector('.mail-preview-time');
+    els.previewBody = mainRoot.querySelector('.mail-preview-body');
 
     const me = currentIdentity();
     els.idValue.textContent = me.signingPubkey;
-    els.idValue.title = me.screenName ? `${me.screenName} — click to copy` : 'Click to copy';
+    // Tooltips: these elements live in the window's shadow root, so the
+    // global data-tooltip scraper can't see them — wire each directly.
+    tooltip(els.idValue, me.screenName ? `${me.screenName} — click to copy` : 'Click to copy');
+    tooltip(els.idCopy, 'Copy full pubkey');
+    tooltip(els.composeBtn, 'Compose new message');
+    tooltip(els.replyBtn, 'Reply');
+    tooltip(els.forwardBtn, 'Forward');
+    tooltip(els.deleteBtn, 'Delete');
+    const identityWrap = mainRoot.querySelector('.mail-identity');
+    if (identityWrap) tooltip(identityWrap, 'Your Mail address — share this so others can write to you');
     els.idValue.addEventListener('click', () => copyAddress(me.signingPubkey));
     els.idCopy.addEventListener('click', () => copyAddress(me.signingPubkey));
 
@@ -137,10 +158,10 @@ export function create() {
     // Resizable panes: drag the splitter between folders and the right
     // side; drag the splitter between the message list and the preview.
     // Sizes persist in localStorage so they survive reloads.
-    const splitterV = mainWin.querySelector('.mail-splitter-v');
-    const splitterH = mainWin.querySelector('.mail-splitter-h');
-    const foldersEl = mainWin.querySelector('.mail-folders');
-    const listWrap  = /** @type {HTMLElement | null} */ (mainWin.querySelector('.mail-list-wrap'));
+    const splitterV = mainRoot.querySelector('.mail-splitter-v');
+    const splitterH = mainRoot.querySelector('.mail-splitter-h');
+    const foldersEl = mainRoot.querySelector('.mail-folders');
+    const listWrap  = /** @type {HTMLElement | null} */ (mainRoot.querySelector('.mail-list-wrap'));
     if (splitterV && foldersEl) {
       wireSplitter(splitterV, {
         axis: 'x',
@@ -378,13 +399,13 @@ export function create() {
     try {
       const inbox = await listFolder('Inbox');
       const count = inbox.filter(x => !x.envelope.readAt).length;
-      const folderEl = mainWin?.querySelector('.mail-folder[data-folder="Inbox"] .mail-folder-count');
+      const folderEl = mainRoot?.querySelector('.mail-folder[data-folder="Inbox"] .mail-folder-count');
       if (folderEl) {
         folderEl.textContent = String(count);
         folderEl.hidden = count === 0;
       }
       const outbox = await listFolder('Outbox');
-      const outEl = mainWin?.querySelector('.mail-folder[data-folder="Outbox"] .mail-folder-count');
+      const outEl = mainRoot?.querySelector('.mail-folder[data-folder="Outbox"] .mail-folder-count');
       if (outEl) {
         outEl.textContent = String(outbox.length);
         outEl.hidden = outbox.length === 0;

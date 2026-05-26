@@ -1,3 +1,9 @@
+import { importCss } from '../../css-import.js';
+// Same per-URL-cached sheet the main window adopts (importCss dedupes by
+// URL), adopted into each compose window's shadow root via the manifest
+// `styles`. The window is isolated, so the page's CSS can't leak in.
+const styleSheet = importCss(import.meta.url, './style.css');
+
 import { mountWindow } from '../../app-mount.js';
 import { isMobile } from '../../mobile.js';
 import { loadTemplate } from '../../template-loader.js';
@@ -60,20 +66,27 @@ async function buildComposeWindow(entry) {
     title: 'mail:' + entry.sessionId,
     label: 'New Message',
     minimized: true,
+    isolated: true,
+    styles: [styleSheet],
     body: () => loadTemplate('js/apps/mail/template.html', 'tpl-mail-compose'),
+    // The window is isolated, so its content lives in a shadow root passed
+    // here as `root`; capture it for all body queries (chrome stays on the
+    // window element). Each compose window has its own root.
+    setup: (win, root) => { entry.root = root; },
   });
   if (!isMobile()) {
     entry.win.style.width = '480px';
     entry.win.style.height = '380px';
   }
 
-  entry.toBtn = entry.win.querySelector('.mail-compose-to');
-  entry.toLabelEl = entry.win.querySelector('.mail-compose-to-label');
-  entry.subjEl = entry.win.querySelector('.mail-compose-subject');
-  entry.bodyEl = entry.win.querySelector('.mail-compose-body-text');
-  entry.discardBtn = entry.win.querySelector('.mail-compose-discard');
-  entry.sendBtn = entry.win.querySelector('.mail-compose-send');
-  entry.statusEl = entry.win.querySelector('.mail-compose-status');
+  const root = entry.root;
+  entry.toBtn = root.querySelector('.mail-compose-to');
+  entry.toLabelEl = root.querySelector('.mail-compose-to-label');
+  entry.subjEl = root.querySelector('.mail-compose-subject');
+  entry.bodyEl = root.querySelector('.mail-compose-body-text');
+  entry.discardBtn = root.querySelector('.mail-compose-discard');
+  entry.sendBtn = root.querySelector('.mail-compose-send');
+  entry.statusEl = root.querySelector('.mail-compose-status');
 
   entry.rosterUnsub = busOn(TOPIC_ROSTER, () => refreshToLabel(entry));
 

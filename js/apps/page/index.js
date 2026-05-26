@@ -674,7 +674,10 @@ function sanitizeBody(body) {
 
 function isAllowedClipartSrc(src) {
   if (!src) return false;
-  if (src.startsWith('/img/clipart/')) return true;
+  // Picker insertions are inlined as data: URLs; the bundle-path branch covers
+  // any doc that references the shared bundle directly. Accept the relative
+  // form (subpath-safe) as well as the legacy root-absolute form.
+  if (src.startsWith('img/clipart/') || src.startsWith('/img/clipart/')) return true;
   return /^data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+$/.test(src);
 }
 

@@ -34,6 +34,8 @@
 // Node shape:
 //   { id:string, label:string, count?:number,
 //     children?: Array<node>,    // presence => branch
+//     icon?:string,              // optional px-icon class drawn before
+//                                // the label (e.g. 'px-folder')
 //     title?:string }            // optional tooltip on the row
 //
 // Styling: see css/cb-tree.css.
@@ -126,6 +128,12 @@ class CbTree extends HTMLElement {
       const spacer = document.createElement('span');
       spacer.className = 'cb-tree-leaf-spacer';
       row.appendChild(spacer);
+    }
+
+    if (node.icon) {
+      const icon = document.createElement('span');
+      icon.className = 'cb-tree-icon px-icon ' + node.icon;
+      row.appendChild(icon);
     }
 
     const label = document.createElement('span');

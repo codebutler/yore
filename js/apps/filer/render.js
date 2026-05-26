@@ -16,13 +16,25 @@ function setViewMode(mode) {
   try { localStorage.setItem(VIEW_KEY, mode); } catch {}
 }
 
+// Tree-sidebar visibility persists globally, like the view mode. Default
+// on — only an explicit '0' (toggled off) hides it.
+const SIDEBAR_KEY = 'filer.sidebar';
+function getSidebarVisible() {
+  try { return localStorage.getItem(SIDEBAR_KEY) !== '0'; }
+  catch { return true; }
+}
+function setSidebarVisible(on) {
+  try { localStorage.setItem(SIDEBAR_KEY, on ? '1' : '0'); } catch {}
+}
+
 /**
  * @param {string} path
  * @param {any} navigate
- * @param {{ selectedPaths?: Set<string> }} [opts]
+ * @param {{ selectedPaths?: Set<string>, treeEl?: HTMLElement }} [opts]
  */
 export async function renderFiler(path, navigate, opts = {}) {
   const selectedPaths = opts.selectedPaths || new Set();
+  const treeEl = opts.treeEl || null;
   const root = document.createElement('div');
   root.className = 'cb-filer';
 
@@ -31,9 +43,20 @@ export async function renderFiler(path, navigate, opts = {}) {
   // <cb-toolbar> so mobile touch-target sizing applies automatically.
   // Filer owns its history (by inode id), so we hand the bar navigate's
   // go*/canGo* methods and route crumb clicks / typed paths back through
-  // navigate().
+  // navigate(). The toolbar spans the full width above the sidebar + view.
   const toolbar = document.createElement('cb-toolbar');
   toolbar.className = 'cb-filer-toolbar';
+
+  // Tree sidebar — only when the host hands us its persistent <cb-tree>
+  // element (re-parented across refreshes so expansion survives). Built
+  // now so the body row + the right-edge toggle can reference it.
+  let aside = null;
+  if (treeEl) {
+    aside = document.createElement('aside');
+    aside.className = 'cb-filer-sidebar';
+    aside.hidden = !getSidebarVisible();
+    aside.appendChild(treeEl);
+  }
 
   const pathBar = createPathBar({
     path,
@@ -50,18 +73,63 @@ export async function renderFiler(path, navigate, opts = {}) {
   // handler) when the body is rebuilt on the next refresh.
   /** @type {any} */ (root)._pathBar = pathBar;
 
-  // View-mode toggle (icons | list). Default = icons. Single button —
-  // its icon shows the OTHER mode (i.e., what the click will switch to),
-  // matching the "click here to do X" affordance. Tooltip names the
-  // destination too.
+  // View-mode toggle — a segmented list|icons control (matches the file
+  // picker). The current mode carries .is-selected; switching persists
+  // the choice and re-navigates (replace), which repaints this control.
   const mode = getViewMode();
-  const other = mode === 'icons' ? 'list' : 'icons';
-  const otherIcon  = other === 'list' ? 'px-bulletlist' : 'px-grid-2x2';
-  const otherLabel = other === 'list' ? 'List view' : 'Icon view';
-  toolbar.appendChild(viewBtn(otherIcon, 'Switch to ' + otherLabel, false, () => {
-    setViewMode(other);
-    navigate(path, { replace: true });
-  }));
+  const views = document.createElement('div');
+  views.className = 'cb-view-toggle';
+  for (const v of /** @type {const} */ (['list', 'icons'])) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'cb-view-toggle-btn';
+    btn.dataset.view = v;
+    if (v === mode) btn.classList.add('is-selected');
+    const glyph = document.createElement('span');
+    glyph.className = 'px-icon ' + (v === 'list' ? 'px-bulletlist' : 'px-grid-2x2');
+    btn.appendChild(glyph);
+    const viewLabel = v === 'list' ? 'List view' : 'Icon view';
+    btn.dataset.tooltip = viewLabel;
+    btn.setAttribute('aria-label', viewLabel);
+    btn.addEventListener('click', () => {
+      if (mode === v) return;
+      setViewMode(v);
+      navigate(path, { replace: true });
+    });
+    views.appendChild(btn);
+  }
+  toolbar.appendChild(views);
+
+  // Sidebar toggle — rightmost, built as a single-segment .cb-view-toggle
+  // so it reads as a bordered button matching the view control. Selected
+  // (accent) = sidebar shown; toggling flips the pref + this window's
+  // sidebar in place.
+  if (treeEl && aside) {
+    const sideAside = aside;
+    let visible = getSidebarVisible();
+    const label = () => (visible ? 'Hide sidebar' : 'Show sidebar');
+    const group = document.createElement('div');
+    group.className = 'cb-view-toggle';
+    const sb = document.createElement('button');
+    sb.type = 'button';
+    sb.className = 'cb-view-toggle-btn cb-filer-toggle-sidebar';
+    sb.classList.toggle('is-selected', visible);
+    const glyph = document.createElement('span');
+    glyph.className = 'px-icon px-sidebar';
+    sb.appendChild(glyph);
+    sb.dataset.tooltip = label();
+    sb.setAttribute('aria-label', label());
+    sb.addEventListener('click', () => {
+      visible = !visible;
+      setSidebarVisible(visible);
+      sideAside.hidden = !visible;
+      sb.classList.toggle('is-selected', visible);
+      sb.dataset.tooltip = label();
+      sb.setAttribute('aria-label', label());
+    });
+    group.appendChild(sb);
+    toolbar.appendChild(group);
+  }
 
   root.appendChild(toolbar);
 
@@ -69,7 +137,6 @@ export async function renderFiler(path, navigate, opts = {}) {
   // (it does the single directory fetch; we don't fetch again here).
   const status = document.createElement('cb-statusbar');
   status.className = 'cb-filer-status';
-  root.appendChild(status);
 
   const view = createFolderView({
     path,
@@ -89,24 +156,19 @@ export async function renderFiler(path, navigate, opts = {}) {
       status.textContent = entries.length + ' item' + (entries.length === 1 ? '' : 's');
     },
   });
-  root.insertBefore(view.el, status);
+
+  // Body row sits between the full-width toolbar and status: optional tree
+  // sidebar on the left, folder view filling the rest.
+  const bodyRow = document.createElement('div');
+  bodyRow.className = 'cb-filer-body';
+  if (aside) bodyRow.appendChild(aside);
+  bodyRow.appendChild(view.el);
+  root.appendChild(bodyRow);
+  root.appendChild(status);
+
   // Expose the view handle so the window's key handler can delegate
   // arrow-key navigation (and so refresh can destroy the prior view).
   /** @type {any} */ (root)._folderView = view;
 
   return root;
-}
-
-function viewBtn(iconClass, title, active, onClick) {
-  const b = document.createElement('button');
-  b.className = 'cb-toolbar-btn cb-toolbar-btn--icon';
-  b.type = 'button';
-  b.title = title;
-  b.setAttribute('aria-label', title);
-  if (active) b.dataset.active = '1';
-  const icon = document.createElement('span');
-  icon.className = 'px-icon ' + iconClass;
-  b.appendChild(icon);
-  if (onClick) b.addEventListener('click', onClick);
-  return b;
 }

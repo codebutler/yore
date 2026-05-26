@@ -115,34 +115,8 @@
   gap: 6px;
 }
 
-/* List/icon view toggle. Two-button segmented control sitting at the
-   right edge of the topbar. */
-.cb-file-picker-views {
-  display: flex;
-  border: 1px solid rgb(var(--c-accent) / 0.35);
-  background: rgb(var(--c-accent) / 0.06);
-}
-.cb-file-picker-view {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  padding: 0;
-  font: inherit;
-  background: transparent;
-  border: 0;
-  color: inherit;
-  cursor: var(--cursor-pointer);
-}
-.cb-file-picker-view + .cb-file-picker-view {
-  border-left: 1px solid rgb(var(--c-accent) / 0.35);
-}
-.cb-file-picker-view:hover { background: rgb(var(--c-accent) / 0.12); }
-.cb-file-picker-view.is-selected {
-  background: rgb(var(--c-accent) / 0.22);
-  color: rgb(var(--c-accent) / 1);
-}
-.cb-file-picker-view .px-icon { font-size: 16px; }
+/* List/icon view toggle (.cb-view-toggle) sits at the right edge of the
+   topbar — shared segmented control, styled in css/cb-view-toggle.css. */
 
 /* ── Listing ─────────────────────────────────────────────────────── */
 /* The folder-view fills the pane below the topbar. Inner sizing (grid

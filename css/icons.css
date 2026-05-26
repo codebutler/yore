@@ -159,6 +159,7 @@
 .px-list-box      { --icon: url(../img/icons/pixelarticons/list-box-sharp.svg); }
 .px-blocks        { --icon: url(../img/icons/pixelarticons/blocks.svg); }
 .px-grid-2x2      { --icon: url(../img/icons/pixelarticons/grid-2x2-2.svg); }
+.px-sidebar       { --icon: url(../img/icons/pixelarticons/v1/layout-sidebar-left.svg); }
 .px-library       { --icon: url(../img/icons/pixelarticons/library.svg); }
 .px-globe         { --icon: url(../img/icons/pixelarticons/globe.svg); }
 .px-external-link { --icon: url(../img/icons/pixelarticons/external-link.svg); }

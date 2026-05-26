@@ -8,7 +8,7 @@
 //
 // Labels (the "· N here" count is shown only once someone else has joined,
 // i.e. memberCount > 1):
-//   host                → "Sharing" / "Sharing · N here"
+//   host                → "Collab" / "Collab · N here"
 //   peer + connecting   → "Connecting…"
 //   peer + connected    → "hosted by X ✓" / "hosted by X ✓ · N here"
 //   peer + disconnected → "Disconnected"
@@ -24,7 +24,7 @@ class CbShareStatus extends HTMLElement {
     if (this._glyph) return;
     this.hidden = true;
     this._glyph = document.createElement('span');
-    this._glyph.className = 'px-icon px-share';
+    this._glyph.className = 'px-icon px-handshake';
     this._glyph.setAttribute('aria-hidden', 'true');
     this._label = document.createElement('span');
     this._label.className = 'cb-share-status-label';
@@ -40,7 +40,7 @@ class CbShareStatus extends HTMLElement {
     // Only surface a count once someone else is actually here.
     const here = memberCount > 1 ? ` · ${memberCount} here` : '';
     let text;
-    if (role === 'host') text = `Sharing${here}`;
+    if (role === 'host') text = `Collab${here}`;
     else if (state === 'connecting') text = 'Connecting…';
     else if (state === 'connected') text = (hostName ? `hosted by ${hostName} ✓` : 'Connected') + here;
     else text = 'Disconnected';

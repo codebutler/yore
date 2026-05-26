@@ -64,7 +64,7 @@ export function create() {
     open: (p) => show(p),
     extraMenuItems: (win) => [
       { type: 'separator' },
-      { label: isSharing(win._instance) ? 'Stop Sharing' : 'Share…',
+      { label: isSharing(win._instance) ? 'Stop Collab' : 'Collab…',
         action: () => onShareClick(win._instance) },
     ],
   };

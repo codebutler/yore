@@ -70,7 +70,7 @@ export function create() {
     extraMenuItems: (win) => [
       { type: 'separator' },
       {
-        label: win._instance?.share ? 'Stop Sharing' : 'Share…',
+        label: win._instance?.share ? 'Stop Collab' : 'Collab…',
         action: () => onShareClick(win._instance),
       },
     ],

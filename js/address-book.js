@@ -40,7 +40,7 @@ function welcomeCard() {
     body:
 `This is your Address Book.
 
-Each card represents a person. Link a card to a Buddies
+Each card represents a person. Link a card to a Buzz
 pubkey for live chat, a Mail pubkey for async messaging,
 or both — Cards becomes the one place where they line up
 to a single name.

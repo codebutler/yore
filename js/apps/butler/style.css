@@ -63,8 +63,8 @@ cb-window[app="butler"]
         width: 64px;
         height: 64px;
         background-color: rgb(var(--c-fg));
-        mask: url(../../../img/icons/pixelarticons/robot-face-happy.svg) center/contain no-repeat;
-        -webkit-mask: url(../../../img/icons/pixelarticons/robot-face-happy.svg) center/contain no-repeat;
+        mask: url(../../../img/icons/noun-project/robot.svg) center/contain no-repeat;
+        -webkit-mask: url(../../../img/icons/noun-project/robot.svg) center/contain no-repeat;
         cursor: var(--cursor-pointer);
     }
     .butler-state-label {

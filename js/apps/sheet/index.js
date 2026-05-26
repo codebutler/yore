@@ -48,6 +48,16 @@ export function create() {
       body: emptyBodyJson(),
     }),
     open: (p) => show(p),
+    exporter: {
+      formats: ['pdf', 'csv'],
+      async build(win, format) {
+        const entry = win._instance;
+        if (!entry) return null;
+        if (format === 'csv') return toCsv(entry);
+        const { pdfFromTallElement } = await import('../../export-pdf.js');
+        return pdfFromTallElement(buildExportTable(entry), { background: '#ffffff' });
+      },
+    },
     extraMenuItems: (win) => [
       { type: 'separator' },
       { label: win._instance?.shareMod?.isSharing(win._instance) ? 'Stop Collab' : 'Collab…',
@@ -314,7 +324,6 @@ async function wireSheetWindow(entry, opts = {}) {
   wireOverlay(entry);
   wireToolbarShapes(entry);
   wireToolbarFormat(entry);
-  wireExport(entry);
   refreshToolbarActiveState(entry);
 
   if (opts.peer) {
@@ -1125,15 +1134,9 @@ function refreshToolbarActiveState(entry) {
   }
 }
 
-function wireExport(entry) {
-  const btn = entry.toolbar.querySelector('.sheet-export-btn');
-  btn?.addEventListener('click', () => exportCsv(entry));
-}
-
-// CSV export — raw values only, no formulas, no formats, no images.
-// Walks the live cells map to find the used bounding box, then emits
-// rows × cols with RFC 4180 quoting.
-function exportCsv(entry) {
+// Used-cell bounding box (1-based max col/row), {0,0} for an empty sheet.
+// Shared by the CSV + PDF exporters.
+function usedBounds(entry) {
   let maxCol = 0, maxRow = 0;
   for (const ref of Object.keys(entry.state.cells)) {
     const p = parseRef(ref);
@@ -1141,12 +1144,15 @@ function exportCsv(entry) {
     if (p.col > maxCol) maxCol = p.col;
     if (p.row > maxRow) maxRow = p.row;
   }
-  if (maxCol === 0 || maxRow === 0) {
-    // Empty sheet — write a single blank line so the download isn't
-    // an awkward zero-byte file.
-    triggerDownload(entry, '\n');
-    return;
-  }
+  return { maxCol, maxRow };
+}
+
+// CSV string — raw values only, no formulas/formats/images. Walks the
+// used bounding box with RFC 4180 quoting. Empty sheets yield one blank
+// line so the file isn't zero bytes.
+function toCsv(entry) {
+  const { maxCol, maxRow } = usedBounds(entry);
+  if (maxCol === 0 || maxRow === 0) return '\n';
   const rows = [];
   for (let r = 1; r <= maxRow; r++) {
     const row = [];
@@ -1156,7 +1162,7 @@ function exportCsv(entry) {
     }
     rows.push(row.join(','));
   }
-  triggerDownload(entry, rows.join('\n') + '\n');
+  return rows.join('\n') + '\n';
 }
 
 function csvField(v) {
@@ -1167,17 +1173,53 @@ function csvField(v) {
   return s;
 }
 
-function triggerDownload(entry, body) {
-  const name = (pathLabel(entry.path) || 'Sheet') + '.csv';
-  const blob = new Blob([body], { type: 'text/csv;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 0);
+// A self-styled HTML <table> of the used range for the PDF exporter to
+// rasterize. Inline styles keep it independent of the app's scoped CSS
+// (it renders detached). Shows displayed values + bold/italic/align;
+// drops formulas + floating images (same data scope as CSV, plus style).
+function buildExportTable(entry) {
+  const { maxCol, maxRow } = usedBounds(entry);
+  const table = document.createElement('table');
+  table.style.cssText = 'border-collapse:collapse;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#111;background:#fff;';
+  if (maxCol === 0 || maxRow === 0) {
+    const tr = document.createElement('tr');
+    const td = document.createElement('td');
+    td.textContent = '(empty sheet)';
+    td.style.cssText = 'border:1px solid #ccc;padding:6px 10px;color:#777;';
+    tr.appendChild(td);
+    table.appendChild(tr);
+    return table;
+  }
+  const head = document.createElement('tr');
+  head.appendChild(headerCell(''));
+  for (let c = 1; c <= maxCol; c++) head.appendChild(headerCell(colLetter(c)));
+  table.appendChild(head);
+  for (let r = 1; r <= maxRow; r++) {
+    const tr = document.createElement('tr');
+    tr.appendChild(headerCell(String(r)));
+    for (let c = 1; c <= maxCol; c++) {
+      const cell = entry.state.cells[cellRef(c, r)];
+      const td = document.createElement('td');
+      let css = 'border:1px solid #ccc;padding:3px 8px;white-space:nowrap;';
+      if (cell) {
+        css += 'text-align:' + (cell.align || (typeof cell.v === 'number' ? 'right' : 'left')) + ';';
+        if (cell.bold) css += 'font-weight:bold;';
+        if (cell.italic) css += 'font-style:italic;';
+        td.textContent = formatValue(cell);
+      }
+      td.style.cssText = css;
+      tr.appendChild(td);
+    }
+    table.appendChild(tr);
+  }
+  return table;
+}
+
+function headerCell(text) {
+  const th = document.createElement('th');
+  th.textContent = text;
+  th.style.cssText = 'border:1px solid #999;padding:3px 8px;background:#eee;color:#111;font-weight:bold;text-align:center;';
+  return th;
 }
 
 function wireFormulaBar(entry) {

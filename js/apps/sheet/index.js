@@ -4,14 +4,19 @@
 // for clipart/FancyText shapes that float on top of cells.
 
 import { importCss } from '../../css-import.js';
-const styles = await importCss(import.meta.url, './style.css');
-document.adoptedStyleSheets.push(styles);
+// Adopted into this window's shadow root by mountWindow (via the manifest's
+// `styles`), not the global document — the window is isolated, so the page's
+// CSS can't leak in and ours can't leak out. Tokens/cursor vars still inherit
+// through the boundary; the shared base + glyphs come from js/app-styles.js.
+const styleSheet = importCss(import.meta.url, './style.css');
 
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
 import { on as busOn } from '../../bus.js';
 import { mountWindow, getAllInstanceWindows } from '../../app-mount.js';
 import { isMobile } from '../../mobile.js';
 import { loadTemplate } from '../../template-loader.js';
+import { tooltip } from '../../tooltip.js';
+import { restoreRange } from '../../shadow-selection.js';
 import { stat as vfsStat, readById, writeById, write as vfsWrite, mkdir as vfsMkdir, isWritablePath } from '../../vfs/index.js';
 import { followById } from '../../follow-by-id.js';
 import { recalc } from './formula.js';
@@ -103,9 +108,7 @@ export function create() {
 
   function setPeerTitle(entry, name) {
     if (!entry.win || !name) return;
-    entry.win.setAttribute('label', String(name).toUpperCase());
-    const titleEl = entry.win.querySelector('.cb-title-label');
-    if (titleEl?.firstChild) titleEl.firstChild.nodeValue = String(name).toUpperCase();
+    entry.win.setTitle(String(name));
   }
 
   // Toggle a peer window between editable and read-only as the session
@@ -127,11 +130,13 @@ export function create() {
       title: 'sheet-peer:' + (descriptor.hostPubkey?.slice(0, 8) || 'session'),
       label: 'Connecting…',
       minimized: true,
+      isolated: true,
+      styles: [styleSheet],
       body: () => loadTemplate('js/apps/sheet/template.html', 'tpl-sheet'),
-      setup: (mountedWin) => {
+      setup: (mountedWin, root) => {
         const entry = {
           id: null, path: null,
-          win: mountedWin, banner: null, toolbar: null, formulaInput: null, cellRefEl: null,
+          win: mountedWin, root, banner: null, toolbar: null, formulaInput: null, cellRefEl: null,
           grid: null, scroller: null, overlay: null,
           status: null, statusPath: null, statusSummary: null,
           saveTimer: null, dirty: false, writable: false,
@@ -229,11 +234,13 @@ export function create() {
       label: pathLabel(entryStat.path),
       document: sheetDocumentCfg,
       minimized: true,
+      isolated: true,
+      styles: [styleSheet],
       body: () => loadTemplate('js/apps/sheet/template.html', 'tpl-sheet'),
-      setup: (mountedWin) => {
+      setup: (mountedWin, root) => {
         const entry = {
           id, path: entryStat.path,
-          win: mountedWin, banner: null, toolbar: null, formulaInput: null, cellRefEl: null,
+          win: mountedWin, root, banner: null, toolbar: null, formulaInput: null, cellRefEl: null,
           grid: null, scroller: null, overlay: null,
           status: null, statusPath: null, statusSummary: null,
           saveTimer: null, dirty: false, writable: true,
@@ -280,20 +287,29 @@ async function wireSheetWindow(entry, opts = {}) {
     entry.win.style.width  = '720px';
     entry.win.style.height = '460px';
   }
-  entry.banner         = entry.win.querySelector('.sheet-banner');
-  entry.toolbar        = entry.win.querySelector('.sheet-toolbar');
-  entry.formulaInput   = entry.win.querySelector('.sheet-formula-input');
-  entry.cellRefEl      = entry.win.querySelector('.sheet-cellref');
-  entry.grid           = entry.win.querySelector('.sheet-grid');
-  entry.scroller       = entry.win.querySelector('.sheet-grid-scroller');
-  entry.overlay        = entry.win.querySelector('.sheet-overlay');
-  entry.status         = entry.win.querySelector('.sheet-status');
-  entry.statusPath     = entry.win.querySelector('.sheet-stat-path');
-  entry.statusSummary  = entry.win.querySelector('.sheet-stat-summary');
+  entry.banner         = entry.root.querySelector('.sheet-banner');
+  entry.toolbar        = entry.root.querySelector('.sheet-toolbar');
+  entry.formulaInput   = entry.root.querySelector('.sheet-formula-input');
+  entry.cellRefEl      = entry.root.querySelector('.sheet-cellref');
+  entry.grid           = entry.root.querySelector('.sheet-grid');
+  entry.scroller       = entry.root.querySelector('.sheet-grid-scroller');
+  entry.overlay        = entry.root.querySelector('.sheet-overlay');
+  entry.status         = entry.root.querySelector('.sheet-status');
+  entry.statusPath     = entry.root.querySelector('.sheet-stat-path');
+  entry.statusSummary  = entry.root.querySelector('.sheet-stat-summary');
   // Collab status chip — hidden until a session starts; click toggles the
   // collab-info dialog (created when a session starts).
-  entry.shareStatus    = entry.win.querySelector('cb-share-status');
+  entry.shareStatus    = entry.root.querySelector('cb-share-status');
   entry.shareStatus?.addEventListener('click', () => entry.shareInfo?.toggle());
+
+  // Tooltips on the toolbar buttons: the global data-tooltip scraper can't
+  // see into the shadow root, so wire them imperatively from the template's
+  // data-tooltip hints and drop the (now-inert) attribute.
+  for (const el of entry.root.querySelectorAll('[data-tooltip]')) {
+    const text = /** @type {HTMLElement} */ (el).dataset.tooltip;
+    if (text) tooltip(/** @type {HTMLElement} */ (el), text);
+    el.removeAttribute('data-tooltip');
+  }
 
   if (!opts.peer) await loadInto(entry);
   applyWritability(entry);
@@ -862,12 +878,13 @@ function enterEdit(entry, col, row, initialText) {
   span.contentEditable = 'true';
   td.classList.add('editing');
   span.focus();
+  // span lives in the window's shadow root, so place the caret via the
+  // selection helper (document.getSelection() reports the shadow host on
+  // Safari/Firefox, so a direct removeAllRanges/addRange would no-op there).
   const range = document.createRange();
   range.selectNodeContents(span);
   range.collapse(false);
-  const sel = window.getSelection();
-  sel.removeAllRanges();
-  sel.addRange(range);
+  restoreRange(entry.root, range);
   entry.editingTd = td;
   entry.editingPrev = cur ? { ...cur } : null;
   const onBlur = () => {
@@ -1226,10 +1243,7 @@ function summarize(entry) {
 
 function updateTitle(entry) {
   if (!entry.win) return;
-  const label = pathLabel(entry.path).toUpperCase();
-  entry.win.setAttribute('label', label);
-  const titleEl = entry.win.querySelector('.cb-title-label');
-  if (titleEl?.firstChild) titleEl.firstChild.nodeValue = label;
+  entry.win.setTitle(pathLabel(entry.path));
 }
 
 function serializeBody(entry) {

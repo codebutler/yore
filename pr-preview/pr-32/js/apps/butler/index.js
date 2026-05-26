@@ -477,11 +477,13 @@ export function create() {
     const minHalf = 0.8 * dpr; // closed-mouth half-thickness (the idle slit)
     const maxHalf = H / 2; // fully-open half-height
     const cols = 28; // downsample so the lips read as a waveform, not noise
-    // SAM's PCM peaks near ±0.5 but rarely sustains it (active-speech
-    // columns sit around 0.19, vowels ~0.32), so map a vowel-ish level to
-    // "fully open" — otherwise ordinary speech barely parts the lips. The
-    // sqrt below opens them further still for quieter syllables.
-    const LOUD = 0.27;
+    // Soft-saturating openness: 1 - e^(-env/TAU) rises quickly for quiet
+    // speech but asymptotically approaches (never reaches) 1, so loud
+    // syllables open the lips wide WITHOUT slamming flat against the
+    // canvas edge — no clipped, maxed-out look. SAM's per-column peaks run
+    // ~0.19 (typical) to ~0.5 (loudest), mapping to ~0.5–0.85 here, which
+    // leaves headroom so the waveform shape survives at the top.
+    const TAU = 0.26;
     const top = [];
     const bot = [];
     const n = data?.length ?? 0;
@@ -502,7 +504,7 @@ export function create() {
       // Taper the outer columns to 0 so the lips meet at the corners — a
       // natural mouth shape, and no stray spike or vertical wall at the
       // canvas edges.
-      const open = Math.sqrt(Math.min(1, env / LOUD));
+      const open = 1 - Math.exp(-env / TAU);
       const taper = Math.min(1, Math.min(t, 1 - t) / 0.12);
       const half = minHalf + (maxHalf - minHalf) * open * taper;
       top.push([x, cy - half]);

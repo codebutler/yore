@@ -5,6 +5,8 @@
 // data-layer="card". Click handlers and the author's selection logic
 // use that attribute to resolve the right objects array.
 
+import { hasFormatting, renderRich } from './rich.js';
+
 export function renderCard(targetEl, card, background, opts = {}) {
   const mode  = opts.mode  || 'author';
   const width = opts.width  || 640;
@@ -52,7 +54,8 @@ function buildObjectEl(obj, mode, layer) {
   el.style.height = obj.h + 'px';
 
   if (obj.kind === 'text') {
-    el.textContent = obj.content || '';
+    if (hasFormatting(obj.rich)) renderRich(el, obj.rich);
+    else el.textContent = obj.content || '';
   } else if (obj.kind === 'button') {
     el.textContent = obj.label || 'Button';
   } else if (obj.kind === 'image' && obj.src) {

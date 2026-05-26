@@ -117,6 +117,10 @@ export function attachAuthor(win, { scheduleSave }) {
     if (win.classList.contains('slide-play-active')) return;
     // Paint mode owns its own pointerdown — bail.
     if (tool === 'paint') return;
+    // While a text field is being edited, let the browser handle caret
+    // placement and drag-selection (so you can select a word to format)
+    // instead of starting an object move.
+    if (/** @type {HTMLElement} */ (e.target).closest('[contenteditable="true"]')) return;
     const activeLayer = win._instance.editLayer; // 'card' | 'bg'
     const objEl  = /** @type {HTMLElement | null} */ (e.target.closest('.slide-obj'));
     const handle = e.target.closest('.slide-resize');
@@ -220,23 +224,76 @@ export function attachAuthor(win, { scheduleSave }) {
     window.addEventListener('pointerup', up);
   }
 
-  // Double-click on a text field → contenteditable inline edit.
+  // Double-click on a text field → contenteditable inline edit with a
+  // floating Bold/Italic/Underline bar. On blur the contenteditable DOM
+  // is serialized back into rich runs (never stored as raw HTML).
   cardEl.addEventListener('dblclick', (e) => {
     if (win.classList.contains('slide-play-active')) return;
-    const objEl = e.target.closest('.slide-obj-text');
+    const objEl = /** @type {HTMLElement | null} */ (
+      /** @type {HTMLElement} */ (e.target).closest('.slide-obj-text'));
     if (!objEl) return;
     const obj = findObj(objEl.dataset.id);
     if (!obj) return;
     objEl.setAttribute('contenteditable', 'true');
     objEl.focus();
-    const endEdit = () => {
-      objEl.removeAttribute('contenteditable');
-      obj.content = objEl.textContent;
-      scheduleSave(win);
+    showFormatBar(obj);
+    const endEdit = async () => {
       objEl.removeEventListener('blur', endEdit);
+      objEl.removeAttribute('contenteditable');
+      hideFormatBar();
+      const { serializeRich, hasFormatting, richToPlain } = await import('./rich.js');
+      const rich = serializeRich(objEl);
+      obj.content = richToPlain(rich) || objEl.textContent || '';
+      if (hasFormatting(rich)) obj.rich = rich;
+      else delete obj.rich;
+      rerender();
+      select(obj.id);
+      scheduleSave(win);
     };
     objEl.addEventListener('blur', endEdit);
   });
+
+  // Floating text-format bar — created once, parked in the card frame
+  // (which survives card re-renders, unlike the card element itself).
+  let formatBar = null;
+  function ensureFormatBar() {
+    if (formatBar) return formatBar;
+    const frame = win.querySelector('.slide-card-frame');
+    const bar = document.createElement('div');
+    bar.className = 'slide-text-format';
+    const mkBtn = (cmd, icon, tip) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.tooltip = tip;
+      const ic = document.createElement('span');
+      ic.className = 'px-icon ' + icon;
+      b.appendChild(ic);
+      // mousedown + preventDefault keeps the contenteditable selection so
+      // execCommand formats the highlighted run instead of losing focus.
+      b.addEventListener('mousedown', (ev) => {
+        ev.preventDefault();
+        document.execCommand(cmd);
+      });
+      return b;
+    };
+    bar.append(
+      mkBtn('bold', 'px-bold-solid', 'Bold'),
+      mkBtn('italic', 'px-italics-solid', 'Italic'),
+      mkBtn('underline', 'px-underline-solid', 'Underline'),
+    );
+    frame?.appendChild(bar);
+    formatBar = bar;
+    return bar;
+  }
+  function showFormatBar(obj) {
+    const bar = ensureFormatBar();
+    bar.style.left = obj.x + 'px';
+    bar.style.top = (obj.y >= 28 ? obj.y - 28 : obj.y + obj.h + 4) + 'px';
+    bar.style.display = 'flex';
+  }
+  function hideFormatBar() {
+    if (formatBar) formatBar.style.display = 'none';
+  }
 
   // Double-click on a button → open properties dialog.
   cardEl.addEventListener('dblclick', async (e) => {

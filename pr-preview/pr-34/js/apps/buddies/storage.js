@@ -1,0 +1,155 @@
+// IndexedDB wrapper for the chat app. Stores buddies, messages,
+// roomMeta, and witnessed warnings. The legacy `identity` object store
+// is preserved here for backwards compatibility (existing installs
+// keep their keypair record there until js/identity-storage.js
+// migrates it on first read into the new cb-identity DB). No external
+// dependency — small inlined helpers around the native API.
+
+const DB_NAME = "cb-chat";
+const DB_VERSION = 1;
+
+let dbPromise = null;
+
+function openDb() {
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains("identity")) {
+        db.createObjectStore("identity");
+      }
+      if (!db.objectStoreNames.contains("buddies")) {
+        db.createObjectStore("buddies"); // key = pubkey hex
+      }
+      if (!db.objectStoreNames.contains("messages")) {
+        // key = [scope, ts] where scope is 'dm:<pubkey>' or 'room:<slug>'
+        const s = db.createObjectStore("messages", { keyPath: ["scope", "ts"] });
+        s.createIndex("by-scope", "scope");
+      }
+      if (!db.objectStoreNames.contains("roomMeta")) {
+        db.createObjectStore("roomMeta"); // key = slug
+      }
+      if (!db.objectStoreNames.contains("warnings")) {
+        // key = [targetPubkey, signerPubkey, ts]
+        const s = db.createObjectStore("warnings", { keyPath: ["target", "signer", "ts"] });
+        s.createIndex("by-target", "target");
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  return dbPromise;
+}
+
+function tx(store, mode = "readonly") {
+  return openDb().then((db) => db.transaction(store, mode).objectStore(store));
+}
+
+function reqP(req) {
+  return new Promise((resolve, reject) => {
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+export async function getBuddy(pubkey) {
+  return reqP((await tx("buddies")).get(pubkey));
+}
+
+export async function setBuddy(pubkey, rec) {
+  return reqP((await tx("buddies", "readwrite")).put(rec, pubkey));
+}
+
+export async function removeBuddy(pubkey) {
+  return reqP((await tx("buddies", "readwrite")).delete(pubkey));
+}
+
+export async function allBuddies() {
+  const store = await tx("buddies");
+  return new Promise((resolve, reject) => {
+    const out = [];
+    const req = store.openCursor();
+    req.onsuccess = () => {
+      const cur = req.result;
+      if (!cur) return resolve(out);
+      out.push({ pubkey: cur.key, ...cur.value });
+      cur.continue();
+    };
+    req.onerror = () => reject(req.error);
+  });
+}
+
+export async function addMessage(scope, ts, rec) {
+  return reqP((await tx("messages", "readwrite")).put({ scope, ts, ...rec }));
+}
+
+export async function updateMessage(scope, ts, patch) {
+  const store = await tx("messages", "readwrite");
+  const existing = await reqP(store.get([scope, ts]));
+  if (!existing) return;
+  return reqP(store.put({ ...existing, ...patch }));
+}
+
+export async function messagesFor(scope, { sinceTs = 0, limit = 1000 } = {}) {
+  const store = await tx("messages");
+  return new Promise((resolve, reject) => {
+    const out = [];
+    const range = IDBKeyRange.bound([scope, sinceTs], [scope, Number.MAX_SAFE_INTEGER]);
+    const req = store.openCursor(range, "prev");
+    req.onsuccess = () => {
+      const cur = req.result;
+      if (!cur || out.length >= limit) return resolve(out.reverse());
+      out.push(cur.value);
+      cur.continue();
+    };
+    req.onerror = () => reject(req.error);
+  });
+}
+
+export async function pruneMessages(scope, keep = 1000) {
+  const store = await tx("messages", "readwrite");
+  const all = await new Promise((resolve, reject) => {
+    const out = [];
+    const range = IDBKeyRange.bound([scope, 0], [scope, Number.MAX_SAFE_INTEGER]);
+    const req = store.openCursor(range);
+    req.onsuccess = () => {
+      const cur = req.result;
+      if (!cur) return resolve(out);
+      out.push(cur.primaryKey);
+      cur.continue();
+    };
+    req.onerror = () => reject(req.error);
+  });
+  if (all.length <= keep) return;
+  const toDelete = all.slice(0, all.length - keep);
+  for (const k of toDelete) await reqP(store.delete(k));
+}
+
+export async function getRoomMeta(slug) {
+  return reqP((await tx("roomMeta")).get(slug));
+}
+
+export async function setRoomMeta(slug, rec) {
+  return reqP((await tx("roomMeta", "readwrite")).put(rec, slug));
+}
+
+export async function recordWarning(target, signer, ts) {
+  return reqP((await tx("warnings", "readwrite")).put({ target, signer, ts }));
+}
+
+export async function warningsFor(target) {
+  const store = await tx("warnings");
+  const idx = store.index("by-target");
+  return new Promise((resolve, reject) => {
+    const out = [];
+    const req = idx.openCursor(IDBKeyRange.only(target));
+    req.onsuccess = () => {
+      const cur = req.result;
+      if (!cur) return resolve(out);
+      out.push(cur.value);
+      cur.continue();
+    };
+    req.onerror = () => reject(req.error);
+  });
+}

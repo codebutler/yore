@@ -1,0 +1,105 @@
+import { renderCard } from "./render.js";
+import { executeLink } from "./link.js";
+import { bgForCard } from "./model.js";
+import { playTransition } from "./transition.js";
+import { runScript } from "./script.js";
+
+export function startPresentation(win) {
+  const { stack } = win._instance;
+  let idx = stack.current;
+
+  const overlay = document.createElement("div");
+  overlay.className = "slide-present-overlay";
+
+  const card = document.createElement("div");
+  card.className = "slide-card";
+  overlay.appendChild(card);
+  document.body.appendChild(overlay);
+
+  function fit() {
+    const scaleX = window.innerWidth / stack.width;
+    const scaleY = window.innerHeight / stack.height;
+    const scale = Math.min(scaleX, scaleY) * 0.95;
+    card.style.transform = `scale(${scale})`;
+  }
+
+  function paintCurrent() {
+    const c = stack.cards[idx];
+    renderCard(card, c, bgForCard(stack, c), {
+      mode: "present",
+      width: stack.width,
+      height: stack.height,
+    });
+  }
+
+  function gotoIndex(i) {
+    const prev = idx;
+    idx = Math.max(0, Math.min(i, stack.cards.length - 1));
+    stack.current = idx;
+    paintCurrent();
+    if (idx !== prev) playTransition(card, stack.cards[idx].transition);
+  }
+
+  fit();
+  paintCurrent();
+  window.addEventListener("resize", fit);
+
+  card.addEventListener("click", (e) => {
+    const btnEl = /** @type {HTMLElement | null} */ (
+      /** @type {HTMLElement} */ (e.target).closest(".slide-obj-button")
+    );
+    if (!btnEl) return;
+    const layer = btnEl.dataset.layer;
+    const c = stack.cards[idx];
+    const objs = layer === "bg" ? bgForCard(stack, c).objects : c.objects;
+    const obj = objs.find((o) => o.id === btnEl.dataset.id);
+    if (!obj?.link) return;
+    // For in-stack nav, drive local idx so we don't re-render the
+    // author window mid-presentation. For url/file, defer to executeLink.
+    if (obj.link.kind === "rel") {
+      const i = idx,
+        d = obj.link.dir;
+      gotoIndex(
+        d === "next"
+          ? Math.min(i + 1, stack.cards.length - 1)
+          : d === "prev"
+            ? Math.max(i - 1, 0)
+            : d === "first"
+              ? 0
+              : d === "last"
+                ? stack.cards.length - 1
+                : i,
+      );
+    } else if (obj.link.kind === "card") {
+      gotoIndex(obj.link.index);
+    } else if (obj.link.kind === "script") {
+      runScript(obj.link.src, {
+        go: gotoIndex,
+        count: stack.cards.length,
+        current: () => idx,
+        win,
+      });
+    } else {
+      executeLink(win, obj.link);
+    }
+  });
+
+  const onKey = (e) => {
+    if (e.key === "Escape") close();
+    else if (e.key === "ArrowRight" || e.key === " ") gotoIndex(idx + 1);
+    else if (e.key === "ArrowLeft") gotoIndex(idx - 1);
+    else if (e.key === "Home") gotoIndex(0);
+    else if (e.key === "End") gotoIndex(stack.cards.length - 1);
+  };
+  window.addEventListener("keydown", onKey);
+
+  function close() {
+    window.removeEventListener("keydown", onKey);
+    window.removeEventListener("resize", fit);
+    overlay.remove();
+    win._instance.goto(idx);
+  }
+  overlay.addEventListener("click", (e) => {
+    if (e.target === overlay) close();
+  });
+}

@@ -1,0 +1,98 @@
+// Global hover-tooltip manager. Any element carrying `data-tooltip="…"`
+// gets a styled tooltip above it after a small delay; hides instantly on
+// leave. Single shared <div> appended to <body>, positioned per-target.
+//
+// This replaces native browser title-attr tooltips for elements that opt
+// in — the native ones are slow (~700ms) and unstyled. Elements should
+// still set a matching `title` / `aria-label` for accessibility — the
+// data-tooltip is the visible cue, the title/label is the SR cue.
+//
+// Imported eagerly from index.js so the listeners are live before any
+// app windows mount.
+
+let tooltipEl = null;
+let tooltipShowTimer = 0;
+let currentTarget = null;
+const SHOW_DELAY_MS = 350;
+const GAP_PX = 6;
+
+function ensureEl() {
+  if (tooltipEl) return tooltipEl;
+  tooltipEl = document.createElement("div");
+  tooltipEl.className = "cb-tooltip";
+  document.body.appendChild(tooltipEl);
+  return tooltipEl;
+}
+
+function place(target) {
+  if (!target.isConnected) return hideNow();
+  const el = ensureEl();
+  const text = target.dataset.tooltip;
+  if (!text) return hideNow();
+  el.textContent = text;
+  // Measure invisibly, then snap into the final position so the first
+  // paint never lands in the corner.
+  el.classList.add("measuring");
+  el.classList.add("open");
+  const r = target.getBoundingClientRect();
+  const tw = el.offsetWidth;
+  const th = el.offsetHeight;
+  // Default position: above the target, horizontally centered. If that
+  // pushes the tooltip off the top of the viewport (e.g. for elements
+  // near the top of the screen), flip below.
+  let left = r.left + r.width / 2 - tw / 2;
+  left = Math.max(4, Math.min(window.innerWidth - tw - 4, left));
+  let top = r.top - th - GAP_PX;
+  if (top < 4) top = r.bottom + GAP_PX;
+  el.style.left = left + "px";
+  el.style.top = top + "px";
+  el.classList.remove("measuring");
+}
+
+function hideNow() {
+  if (tooltipShowTimer) {
+    clearTimeout(tooltipShowTimer);
+    tooltipShowTimer = 0;
+  }
+  if (tooltipEl) tooltipEl.classList.remove("open");
+  currentTarget = null;
+}
+
+// If the tooltip is currently showing for `target`, refresh its text
+// in-place from target.dataset.tooltip. Used by sources whose label
+// changes live (e.g. Amp's now-playing title) so updates don't wait
+// for a re-hover.
+export function refreshIfShowing(target) {
+  if (currentTarget !== target || !tooltipEl) return;
+  if (!tooltipEl.classList.contains("open")) return;
+  tooltipEl.textContent = target.dataset.tooltip || "";
+}
+
+let installed = false;
+export function installTooltipManager() {
+  if (installed) return;
+  installed = true;
+  document.addEventListener("pointerover", (e) => {
+    const tgt = /** @type {HTMLElement | null} */ (e.target);
+    const t = tgt && tgt.closest ? tgt.closest("[data-tooltip]") : null;
+    if (!t) return;
+    if (t === currentTarget) return;
+    hideNow();
+    currentTarget = t;
+    tooltipShowTimer = setTimeout(() => place(t), SHOW_DELAY_MS);
+  });
+  document.addEventListener("pointerout", (e) => {
+    const tgt = /** @type {HTMLElement | null} */ (e.target);
+    const t = tgt && tgt.closest ? tgt.closest("[data-tooltip]") : null;
+    if (!t || t !== currentTarget) return;
+    // Suppress flicker when the pointer crosses between children of the
+    // same target (relatedTarget stays inside).
+    if (e.relatedTarget && t.contains(/** @type {Node} */ (e.relatedTarget))) return;
+    hideNow();
+  });
+  // Any click that dismisses the trigger (drag, menu open, app launch)
+  // should drop the tooltip immediately.
+  document.addEventListener("pointerdown", hideNow, true);
+}
+
+installTooltipManager();

@@ -7,8 +7,9 @@
 // 2 = white. Index = row * 8 + col.
 
 import { importCss } from '../../css-import.js';
-const styles = await importCss(import.meta.url, './style.css');
-document.adoptedStyleSheets.push(styles);
+// Adopted into the window's shadow root by mountWindow (via the manifest's
+// `styles`), not the global document — the window is isolated.
+const styleSheet = importCss(import.meta.url, './style.css');
 
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { activateWindow } from '../../windows.js';
@@ -138,6 +139,9 @@ export function create() {
   };
 
   let win = null;
+  // Content root (the window's shadow root) — captured in setup, used for
+  // all body queries since the window is isolated.
+  let bodyRoot = null;
   let boardEl = null;
   let statusEl = null;
   let scoreBEl = null;
@@ -158,6 +162,8 @@ export function create() {
       singleton: true,
       minimized: true,
       noResize: true,
+      isolated: true,
+      styles: [styleSheet],
       body: () => loadTemplate('js/apps/reversi/template.html', 'tpl-reversi'),
       setup: wireUp,
     });
@@ -296,13 +302,14 @@ export function create() {
     }
   }
 
-  function wireUp(mountedWin) {
+  function wireUp(mountedWin, root) {
     win = mountedWin;
-    boardEl  = win.querySelector('#reversi-board');
-    statusEl = win.querySelector('#reversi-status');
-    scoreBEl = win.querySelector('#reversi-score-b');
-    scoreWEl = win.querySelector('#reversi-score-w');
-    const newBtn = win.querySelector('#reversi-new');
+    bodyRoot = root;
+    boardEl  = bodyRoot.querySelector('#reversi-board');
+    statusEl = bodyRoot.querySelector('#reversi-status');
+    scoreBEl = bodyRoot.querySelector('#reversi-score-b');
+    scoreWEl = bodyRoot.querySelector('#reversi-score-w');
+    const newBtn = bodyRoot.querySelector('#reversi-new');
 
     // Build the 64 cells once. Discs are always-present children so flips
     // can transition via background-color rather than being added/removed.

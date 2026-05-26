@@ -57,6 +57,13 @@ function savePrefs(prefs) {
   }
 }
 
+// Rough "~size" download label for the model / voice pickers; switches to
+// GB once past 1024 MB so multi-GB models don't read as "~2200 MB".
+function formatSize(mb) {
+  if (!mb) return "";
+  return mb >= 1024 ? `~${(mb / 1024).toFixed(1)} GB` : `~${Math.round(mb)} MB`;
+}
+
 export function create() {
   /** @type {any} */
   let state = null;
@@ -838,7 +845,7 @@ export function create() {
       sel = document.createElement("cb-select");
       sel.options = MODELS.map((m) => ({
         value: m.id,
-        label: `${m.label} — ~${m.sizeMb} MB`,
+        label: `${m.label} — ${formatSize(m.sizeMb)}`,
       }));
       sel.value = state.chat.model;
       modelLabel.append(modelLabelText, sel);
@@ -866,7 +873,7 @@ export function create() {
       engineSel = document.createElement("cb-select");
       engineSel.options = VOICE_ENGINES.map((e) => ({
         value: e.id,
-        label: e.label,
+        label: e.sizeMb ? `${e.label} — ${formatSize(e.sizeMb)}` : e.label,
       }));
       engineSel.value = state.voice.currentEngineId();
       engineLabel.append(engineLabelText, engineSel);

@@ -21,6 +21,7 @@
     "jspdf":                     "2.5.2",
     "html2canvas":               "1.4.1",
     "@diffusionstudio/vits-web": "1.0.3",
-    "kokoro-js":                 "1.2.1"
+    "kokoro-js":                 "1.2.1",
+    "@dectalk/dectalk":          "1.0.4"
   }
 }

@@ -32,6 +32,7 @@ import { streamText, stepCountIs } from "../../../vendor/web-llm/web-llm.mjs";
 import { TOOLS } from "./tools.js";
 import * as llm from "./llm.js";
 import { createButlerVoice } from "./tts.js";
+import { VOICE_ENGINES } from "./voices/index.js";
 import { now } from "../../time.js";
 
 const TRAY_ID = "butler";
@@ -93,6 +94,7 @@ export function create() {
       state.chat = makeFreshChat({ model: prefs.model });
       if (prefs.voice === false) state.chat.voice = false;
       if (prefs.tools === true) state.chat.tools = true;
+      if (prefs.engine) state.voice.setEngine(prefs.engine);
     }
     ensureTrayIcon();
     applyBubbleState();
@@ -810,7 +812,7 @@ export function create() {
   function openSettings() {
     if (!state?.chat) return;
 
-    let sel, toolsBox, voiceOnBox;
+    let sel, engineSel, toolsBox, voiceOnBox;
 
     function buildBody() {
       const root = document.createElement("div");
@@ -840,10 +842,24 @@ export function create() {
       toolsLabelText.textContent = "Enable tool calling (recommended only on 3B+ models)";
       toolsLabel.append(toolsBox, toolsLabelText);
 
-      // "Enable voice" mirrors the tray/context-menu Voice toggle —
-      // both write to state.chat.voice and voiceOn() reads it. Butler's
-      // voice is the fixed SAM retro synth (see ./tts.js), so there's no
-      // voice picker — just on/off.
+      // Voice engine picker — populated from the voices registry. The
+      // engine renders to PCM that drives both the audio and the mouth
+      // waveform; neural engines (Piper/Kokoro) download a model on first
+      // use. Selection persists in prefs.engine.
+      const engineLabel = document.createElement("label");
+      engineLabel.className = "butler-settings-row";
+      const engineLabelText = document.createElement("span");
+      engineLabelText.textContent = "Voice";
+      engineSel = document.createElement("cb-select");
+      engineSel.options = VOICE_ENGINES.map((e) => ({
+        value: e.id,
+        label: e.label,
+      }));
+      engineSel.value = state.voice.currentEngineId();
+      engineLabel.append(engineLabelText, engineSel);
+
+      // "Enable voice" mirrors the tray/context-menu Voice toggle — both
+      // write to state.chat.voice and voiceOn() reads it.
       const voiceOnLabel = document.createElement("label");
       voiceOnLabel.className = "butler-settings-check";
       voiceOnBox = document.createElement("input");
@@ -869,7 +885,7 @@ export function create() {
       });
       buttons.append(cancel, save);
 
-      root.append(modelLabel, toolsLabel, voiceOnLabel, buttons);
+      root.append(modelLabel, toolsLabel, engineLabel, voiceOnLabel, buttons);
       return root;
     }
 
@@ -914,10 +930,14 @@ export function create() {
       // turned it OFF, matching toggleVoice() and the loadPrefs check.
       state.chat.voice = newVoiceOn ? undefined : false;
       if (!newVoiceOn) stopSpeaking();
+      // Switch the voice engine (lazy — the bundle/model loads on the next
+      // utterance) and remember the choice.
+      state.voice.setEngine(engineSel.value);
       savePrefs({
         model: state.chat.model,
         voice: state.chat.voice,
         tools: state.chat.tools,
+        engine: state.voice.currentEngineId(),
       });
 
       if (modelChanged) {

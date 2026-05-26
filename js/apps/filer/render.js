@@ -100,24 +100,35 @@ export async function renderFiler(path, navigate, opts = {}) {
   }
   toolbar.appendChild(views);
 
-  // Sidebar toggle — rightmost. Active = sidebar shown; flips the pref +
-  // this window's sidebar in place, re-labelling itself.
+  // Sidebar toggle — rightmost, built as a single-segment .cb-view-toggle
+  // so it reads as a bordered button matching the view control. Selected
+  // (accent) = sidebar shown; toggling flips the pref + this window's
+  // sidebar in place.
   if (treeEl && aside) {
     const sideAside = aside;
     let visible = getSidebarVisible();
     const label = () => (visible ? 'Hide sidebar' : 'Show sidebar');
-    const sb = viewBtn('px-sidebar', label(), visible, null);
-    sb.classList.add('cb-filer-toggle-sidebar');
+    const group = document.createElement('div');
+    group.className = 'cb-view-toggle';
+    const sb = document.createElement('button');
+    sb.type = 'button';
+    sb.className = 'cb-view-toggle-btn cb-filer-toggle-sidebar';
+    sb.classList.toggle('is-selected', visible);
+    const glyph = document.createElement('span');
+    glyph.className = 'px-icon px-sidebar';
+    sb.appendChild(glyph);
+    sb.dataset.tooltip = label();
+    sb.setAttribute('aria-label', label());
     sb.addEventListener('click', () => {
       visible = !visible;
       setSidebarVisible(visible);
       sideAside.hidden = !visible;
-      if (visible) sb.dataset.active = '1';
-      else delete sb.dataset.active;
+      sb.classList.toggle('is-selected', visible);
       sb.dataset.tooltip = label();
       sb.setAttribute('aria-label', label());
     });
-    toolbar.appendChild(sb);
+    group.appendChild(sb);
+    toolbar.appendChild(group);
   }
 
   root.appendChild(toolbar);
@@ -160,18 +171,4 @@ export async function renderFiler(path, navigate, opts = {}) {
   /** @type {any} */ (root)._folderView = view;
 
   return root;
-}
-
-function viewBtn(iconClass, title, active, onClick) {
-  const b = document.createElement('button');
-  b.className = 'cb-toolbar-btn cb-toolbar-btn--icon';
-  b.type = 'button';
-  b.dataset.tooltip = title;
-  b.setAttribute('aria-label', title);
-  if (active) b.dataset.active = '1';
-  const icon = document.createElement('span');
-  icon.className = 'px-icon ' + iconClass;
-  b.appendChild(icon);
-  if (onClick) b.addEventListener('click', onClick);
-  return b;
 }

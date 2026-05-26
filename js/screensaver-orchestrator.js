@@ -16,6 +16,7 @@ import {
 } from './canvas-grid.js';
 import { pushHandler } from './keyboard.js';
 import { property as busProperty } from './bus.js';
+import { closeAllMenus } from './menu.js';
 
 // Bus property mirroring the active flag. Subscribers fire with
 // (next, prev) — initial call carries (false, undefined).
@@ -27,6 +28,12 @@ const DEFAULT_TIMEOUT_SEC   = 120;
 const POINTERMOVE_THRESHOLD = 5;     // px cumulative before "real" input
 const BACKDROP_FADE_MS      = 200;   // matches CSS transition
 const STORAGE_KEY           = 'cb.saver';
+// After a dismiss, keep the input shield up for this long so the keystroke
+// or click that WOKE the saver can't also fire a shortcut — the trailing
+// key of a combo (Cmd+W, Ctrl+Esc) or the contextmenu that trails a
+// right-click. Long enough to cover a deliberate two-key combo; short
+// enough to be imperceptible once the user is actually back at the desktop.
+const DISMISS_GUARD_MS      = 500;
 // ─────────────────────────────────────────────────────────────────────
 
 let state = {
@@ -38,12 +45,22 @@ let state = {
   isPreview: false,
   movedSincePicked: 0,  // for pointermove threshold during active mode
   keyHandlerOff: null,
+  guardTimer: null,     // delayed teardown of the input shield after dismiss
+  dismissedAt: 0,       // performance.now() of the last dismiss
   priorFocus: null,     // element to refocus after dismiss
 };
 
 let backdrop = null;
 
 export function isSaverActive() { return state.active; }
+
+// True while the saver is up OR within the brief post-dismiss guard window.
+// The contextmenu suppressor consults this so a right-click that wakes the
+// saver doesn't trail a menu over the fading backdrop.
+export function isInputShielded() {
+  if (state.active) return true;
+  return (performance.now() - state.dismissedAt) < DISMISS_GUARD_MS;
+}
 
 function ensureBackdrop() {
   if (backdrop) return backdrop;
@@ -111,9 +128,19 @@ async function activate(targetId, { isPreview = false } = {}) {
   const id = targetId || pickRandomSaver();
   if (!id) return;
 
+  // A recent dismiss may have left the input shield installed for its
+  // guard window; cancel that teardown so we reuse the same handler.
+  if (state.guardTimer) { clearTimeout(state.guardTimer); state.guardTimer = null; }
+
   // Spec: saver replaces wallpaper. Stop any visual that's already running.
   const cur = currentVisualId();
   if (cur && cur !== id) stopApp(cur);
+
+  // Close transient chrome that would otherwise float ABOVE the saver:
+  // context menus stamp at a very high z-index, and an open Start menu
+  // would reappear stale once the saver is dismissed.
+  closeAllMenus();
+  document.dispatchEvent(new CustomEvent('cb-start:close'));
 
   state.priorFocus = (document.activeElement && document.activeElement !== document.body)
     ? document.activeElement
@@ -128,11 +155,17 @@ async function activate(targetId, { isPreview = false } = {}) {
   document.body.classList.add('saver-active');
   screensaverActive.set(true);
 
-  // Any key dismisses the saver.
-  state.keyHandlerOff = pushHandler('screensaver', () => {
-    dismiss();
-    return true;
-  });
+  // Input shield. Sits at the top of the keyboard broker so it sees every
+  // keydown first: the first key dismisses, and the handler then KEEPS
+  // swallowing through the post-dismiss guard window (see dismiss) so the
+  // trailing key of a combo can't fire a shortcut. Reused if a recent
+  // dismiss left it installed.
+  if (!state.keyHandlerOff) {
+    state.keyHandlerOff = pushHandler('screensaver', () => {
+      if (state.active) dismiss();
+      return true;
+    });
+  }
 
   try {
     await startApp(id);
@@ -146,7 +179,6 @@ function dismiss() {
   if (!state.active) return;
   const wasPreview = state.isPreview;
   const id = state.activeId;
-  if (state.keyHandlerOff) { state.keyHandlerOff(); state.keyHandlerOff = null; }
   if (id) stopApp(id);
   document.body.classList.remove('saver-active');
   exitSaverMode();
@@ -154,7 +186,18 @@ function dismiss() {
   state.activeId = null;
   state.isPreview = false;
   state.movedSincePicked = 0;
+  state.dismissedAt = performance.now();
   screensaverActive.set(false);
+
+  // Keep the input shield installed for a brief guard window so the
+  // keystroke/click that woke the saver can't ALSO trigger a shortcut
+  // (trailing combo key, or the contextmenu that trails a right-click).
+  if (state.guardTimer) clearTimeout(state.guardTimer);
+  state.guardTimer = setTimeout(() => {
+    state.guardTimer = null;
+    if (state.active) return; // re-armed during the guard window
+    if (state.keyHandlerOff) { state.keyHandlerOff(); state.keyHandlerOff = null; }
+  }, DISMISS_GUARD_MS);
 
   if (wasPreview) {
     // Reopen the saver config window. Lazy import to avoid a hard
@@ -206,6 +249,17 @@ function installInputListeners() {
     if (state.active) return; // broker handles this case
     onInput('keydown', e);
   }, opts);
+
+  // Swallow contextmenu while shielded so a right-click can't open a menu
+  // over the saver. Capture on window → runs before the desktop/app
+  // contextmenu handlers (which listen on document or elements). Not
+  // passive: it calls preventDefault.
+  window.addEventListener('contextmenu', (e) => {
+    if (isInputShielded()) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  }, true);
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {

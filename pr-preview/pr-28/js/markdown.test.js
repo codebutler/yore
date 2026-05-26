@@ -1,0 +1,68 @@
+// @ts-nocheck
+import { test, expect } from 'bun:test';
+import { escapeHtml, mdToHtml, wrapMarkdownHtml } from './markdown.js';
+
+test('escapeHtml neutralizes markup characters', () => {
+  expect(escapeHtml('<script>alert("x" & \'y\')</script>')).toBe(
+    '&lt;script&gt;alert(&quot;x&quot; &amp; &#39;y&#39;)&lt;/script&gt;'
+  );
+});
+
+test('headings render at the right level', () => {
+  expect(mdToHtml('# Title').trim()).toBe('<h1>Title</h1>');
+  expect(mdToHtml('### Sub').trim()).toBe('<h3>Sub</h3>');
+});
+
+test('paragraphs join wrapped lines and split on blank line', () => {
+  expect(mdToHtml('one\ntwo\n\nthree').trim()).toBe('<p>one\ntwo</p>\n<p>three</p>');
+});
+
+test('unordered and ordered lists', () => {
+  const ul = mdToHtml('- a\n- b');
+  expect(ul).toContain('<ul>');
+  expect(ul).toContain('<li>a</li>');
+  const ol = mdToHtml('1. a\n2. b');
+  expect(ol).toContain('<ol>');
+  expect(ol).toContain('<li>a</li>');
+});
+
+test('inline emphasis, bold, code, links and images', () => {
+  const html = mdToHtml('**bold** and *italic* and `code`');
+  expect(html).toContain('<strong>bold</strong>');
+  expect(html).toContain('<em>italic</em>');
+  expect(html).toContain('<code>code</code>');
+  expect(mdToHtml('[text](https://example.com)')).toContain('<a href="https://example.com">text</a>');
+  expect(mdToHtml('![alt](img.png)')).toContain('<img src="img.png" alt="alt">');
+});
+
+// GFM features the old hand-rolled renderer couldn't do — the reason we
+// vendored marked.
+test('GFM tables', () => {
+  const html = mdToHtml('| A | B |\n|---|---|\n| 1 | 2 |');
+  expect(html).toContain('<table>');
+  expect(html).toContain('<th>A</th>');
+  expect(html).toContain('<td>1</td>');
+});
+
+test('fenced code blocks escape their contents', () => {
+  const html = mdToHtml('```js\nconst x = "<b>";\n```');
+  expect(html).toContain('<pre><code');
+  expect(html).toContain('const x = &quot;&lt;b&gt;&quot;;');
+});
+
+test('blockquotes', () => {
+  expect(mdToHtml('> quoted')).toContain('<blockquote>');
+});
+
+test('GFM task lists render checkboxes', () => {
+  const html = mdToHtml('- [x] done\n- [ ] todo');
+  expect(html).toContain('type="checkbox"');
+  expect(html).toContain('checked');
+});
+
+test('wrapMarkdownHtml produces a full document embedding the body', () => {
+  const doc = wrapMarkdownHtml('<p>hi</p>');
+  expect(doc).toContain('<!doctype html>');
+  expect(doc).toContain('<p>hi</p>');
+  expect(doc).toContain('css/tokens.css');
+});

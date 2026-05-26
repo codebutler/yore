@@ -1,0 +1,30 @@
+/* cb-empty — empty-state placeholder. Same look as the legacy
+   `.empty-state` class in base.css; new code uses the element. */
+
+cb-empty {
+  display: block;
+  font-style: italic;
+  color: rgb(var(--c-fg) / 0.55);
+  text-align: center;
+  padding: 18px 14px;
+  font-size: 13px;
+  pointer-events: none;
+}
+
+/* Overlay variant — sit on top of a sibling (typically a cb-table or
+   a list) and center the message inside the available space. Parent
+   must be `position: relative` (or any positioned value). Use when
+   the data area is fixed-sized and the empty state should occupy it
+   without pushing siblings around. */
+cb-empty[data-overlay] {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+/* `hidden` rule sits last on purpose — equal specificity to
+   `[data-overlay]`, so source order decides the winner. */
+cb-empty[hidden] { display: none; }

@@ -10,6 +10,7 @@
     "zod":                 "4.0.5",
     "@tanstack/table-core": "8.21.3",
     "marked":              "18.0.4",
+    "mespeak":             "2.0.2",
     "pdfjs-dist":          "5.7.284",
     "sam-js":              "0.3.1",
     "@trystero-p2p/nostr": "0.24.0",

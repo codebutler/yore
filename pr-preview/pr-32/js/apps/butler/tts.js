@@ -1,43 +1,26 @@
 // Butler's voice. The browser's speechSynthesis plays straight to the
-// audio device and can't be routed into an AudioContext, so there's no
-// way to read a real waveform from it. SAM (the 1982 Software Automatic
-// Mouth) renders text to a PCM buffer we play through Web Audio
-// (source → analyser → gain → destination) — which lets the robot's
-// mouth draw the actual waveform while it talks, and gives Butler a
-// fittingly retro robot voice.
+// audio device and can't be routed into an AudioContext, so there's no way
+// to read a real waveform from it. Instead each voice engine renders text
+// to a PCM buffer we play through Web Audio (source → analyser → gain →
+// destination), which lets the robot's mouth draw the actual waveform.
 //
-// createButlerVoice() returns a per-instance voice the app owns in its
-// closure state (built in setup, dropped in onQuit). No module-level
-// mutable state — per the app model in CLAUDE.md.
+// The engine is pluggable — see voices/index.js for the registry (SAM,
+// eSpeak, and the neural Piper/Kokoro). createButlerVoice() owns the audio
+// graph + the currently-selected engine; setEngine() lazily loads a
+// different one. The app holds the returned object in its closure state
+// (built in setup, dropped in onQuit). No module-level mutable state here.
 
-import { SamJs } from "../../../vendor/sam/sam.mjs";
-
-const SAMPLE_RATE = 22050; // SAM renders mono PCM at this fixed rate.
-
-// The classic SAM timbre (its recognizable 1982 voice). The package
-// README lists fun presets (Little Robot 92/60/190/190, Elf, ET, …) if
-// we ever want to make the voice user-selectable.
-const VOICE = { speed: 72, pitch: 64, throat: 128, mouth: 128 };
-
-// SAM's reciter only understands letters, digits and basic punctuation,
-// and throws on a bare "*". Butler wraps stage directions in asterisks
-// (*poke*) — strip just the markers so the action is still spoken (as it
-// was under speechSynthesis), and drop other symbols the reciter mangles.
-export function sanitizeForSam(text) {
-  return String(text)
-    .replace(/\*/g, " ")
-    .replace(/[`_~^#|<>{}[\]]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
+import { engineEntry, DEFAULT_ENGINE } from "./voices/index.js";
 
 export function createButlerVoice() {
   let ctx = /** @type {AudioContext | null} */ (null);
   let analyser = /** @type {AnalyserNode | null} */ (null);
   let gain = /** @type {GainNode | null} */ (null);
   let source = /** @type {AudioBufferSourceNode | null} */ (null);
-  let sam = /** @type {any} */ (null);
   let waveBuf = /** @type {Uint8Array<ArrayBuffer> | null} */ (null);
+
+  let engineId = DEFAULT_ENGINE;
+  let enginePromise = /** @type {Promise<any> | null} */ (null);
 
   function ensureCtx() {
     if (ctx) return ctx;
@@ -56,50 +39,80 @@ export function createButlerVoice() {
     return ctx;
   }
 
-  function render(text) {
-    const clean = sanitizeForSam(text);
-    if (!clean) return null;
-    if (!sam) sam = new SamJs(VOICE);
-    let pcm;
-    try {
-      pcm = sam.buf32(clean);
-    } catch (e) {
-      console.warn("[butler] SAM render failed", e);
-      return null;
-    }
-    // buf32 returns false on failure; guard non-arrays + empties too.
-    if (!pcm || pcm === true || typeof pcm.length !== "number" || !pcm.length) {
-      return null;
-    }
-    return /** @type {Float32Array} */ (pcm);
+  // Lazily import + (for neural engines) preload the engine for `id`.
+  // Memoized in enginePromise so repeated speak()s don't re-import.
+  // onProgress is forwarded to engine.load() so the picker can show model-
+  // download progress; resolves to the engine object.
+  function loadEngine(id, onProgress) {
+    const entry = engineEntry(id);
+    engineId = entry.id;
+    enginePromise = entry.load().then(async (mod) => {
+      const engine = mod.default;
+      if (engine.load) await engine.load(onProgress);
+      return engine;
+    });
+    return enginePromise;
   }
 
-  // Speak `text`. Resolves true once playback ends (or false if there was
-  // nothing to render — the caller should then reveal the text instantly).
-  // onStart(durationSeconds) fires when audio begins so the caller can
-  // pace a time-based reveal. A fallback timer guarantees the promise
-  // resolves even if a suspended AudioContext never fires `onended`
-  // (autoplay policy), so the UI never wedges waiting on the voice.
+  // Switch engines cheaply — just record the id and drop the cached
+  // promise so the next speak() (or preload) lazily imports the new one.
+  // Avoids eagerly downloading a heavy (neural) bundle the user may not
+  // speak with yet.
+  function setEngine(id) {
+    const entry = engineEntry(id);
+    if (entry.id !== engineId) {
+      engineId = entry.id;
+      enginePromise = null;
+    }
+  }
+
+  // Force the current engine to import + (neural) fetch its model now,
+  // forwarding download progress. Used by the Settings picker so a neural
+  // voice is ready before the first utterance instead of stalling it.
+  function preload(onProgress) {
+    if (!enginePromise) loadEngine(engineId, onProgress);
+    return enginePromise;
+  }
+
+  function currentEngineId() {
+    return engineId;
+  }
+
+  // Speak `text`. Resolves true once playback ends, false if there was
+  // nothing to render (caller then reveals the text instantly). onStart
+  // (durationSeconds) fires when audio begins so the caller can pace a
+  // time-based reveal. A fallback timer guarantees the promise resolves
+  // even if a suspended AudioContext never fires `onended` (autoplay
+  // policy), so the UI never wedges waiting on the voice.
   /**
    * @param {string} text
    * @param {{ onStart?: (duration: number) => void, onEnd?: () => void }} [opts]
+   * @returns {Promise<boolean>}
    */
-  function speak(text, { onStart, onEnd } = {}) {
+  async function speak(text, { onStart, onEnd } = {}) {
     stop();
-    const pcm = render(text);
-    if (!pcm) {
-      onEnd?.();
-      return Promise.resolve(false);
+    if (!enginePromise) loadEngine(engineId);
+    let result = null;
+    try {
+      const engine = await enginePromise;
+      result = await engine.render(text);
+    } catch (e) {
+      console.warn("[butler] voice render failed", e);
     }
+    if (!result || !result.pcm || !result.pcm.length) {
+      onEnd?.();
+      return false;
+    }
+    const { pcm, sampleRate } = result;
     const audio = ensureCtx();
     if (audio.state === "suspended") audio.resume().catch(() => {});
-    const buf = audio.createBuffer(1, pcm.length, SAMPLE_RATE);
+    const buf = audio.createBuffer(1, pcm.length, sampleRate);
     buf.getChannelData(0).set(pcm);
     const src = audio.createBufferSource();
     src.buffer = buf;
     src.connect(/** @type {AnalyserNode} */ (analyser));
     source = src;
-    const duration = pcm.length / SAMPLE_RATE;
+    const duration = pcm.length / sampleRate;
 
     return new Promise((resolve) => {
       let done = false;
@@ -172,9 +185,18 @@ export function createButlerVoice() {
       analyser = null;
       gain = null;
     }
-    sam = null;
     waveBuf = null;
   }
 
-  return { speak, stop, unlock, isSpeaking, getWaveform, dispose };
+  return {
+    speak,
+    stop,
+    unlock,
+    isSpeaking,
+    getWaveform,
+    dispose,
+    setEngine,
+    preload,
+    currentEngineId,
+  };
 }

@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { sanitizeForSam } from "./tts.js";
+import { sanitizeForSam } from "./sam.js";
 
 // sanitizeForSam prepares model text for SAM's reciter, which throws on a
 // bare "*" and mangles assorted symbols. It must keep the spoken words.

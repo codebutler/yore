@@ -1,0 +1,5 @@
+{
+  "packages": ["@diffusionstudio/vits-web"],
+  "expects": ["predict", "download"],
+  "tsNoCheck": true
+}

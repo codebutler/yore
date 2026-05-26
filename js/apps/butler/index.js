@@ -145,6 +145,7 @@ export function create() {
       loading: false,
       voice: createButlerVoice(),
       mouthRaf: 0,
+      synth: false,
       els: {
         shell: /** @type {HTMLElement}         */ (
           win.querySelector(".butler-shell")
@@ -405,10 +406,19 @@ export function create() {
 
       state.voice
         .speak(text, {
+          onPrepare: () => {
+            // Engine import / neural model download + inference happen
+            // before audio — show "Synthesizing" so it doesn't look idle.
+            if (state) {
+              state.synth = true;
+              updateStatus();
+            }
+          },
           onStart: (duration) => {
             if (!state) return;
             startMs = performance.now();
             durMs = duration * 1000;
+            state.synth = false;
             state.speaking = true;
             updateStatus();
             cancelMouthLoop();
@@ -419,6 +429,7 @@ export function create() {
           cancelMouthLoop();
           revealTo(text.length);
           if (state) {
+            state.synth = false;
             state.speaking = false;
             updateStatus();
           }
@@ -548,7 +559,7 @@ export function create() {
     // Butler is speaking — so the user's submitted text stays visible
     // until the round is done, but the textarea keeps focus styling
     // and doesn't go grey like a disabled control.
-    const busy = state.generating || state.speaking;
+    const busy = state.generating || state.speaking || state.synth;
     input.disabled = !ready;
     input.readOnly = ready && busy;
     const loadPct =
@@ -565,11 +576,13 @@ export function create() {
       ? `Loading${loadPct}`
       : state.generating
         ? `${spinner} Thinking`
-        : state.speaking
-          ? "Speaking"
-          : ready
-            ? "Ready"
-            : "Asleep";
+        : state.synth
+          ? "Synthesizing"
+          : state.speaking
+            ? "Speaking"
+            : ready
+              ? "Ready"
+              : "Asleep";
     // Tick the "Thinking" dots every 400ms while generating; stop when
     // we transition out of generating to avoid a leaked interval.
     if (state.generating && !state._thinkingInterval) {
@@ -930,8 +943,11 @@ export function create() {
       // turned it OFF, matching toggleVoice() and the loadPrefs check.
       state.chat.voice = newVoiceOn ? undefined : false;
       if (!newVoiceOn) stopSpeaking();
-      // Switch the voice engine (lazy — the bundle/model loads on the next
-      // utterance) and remember the choice.
+      // Switch the voice engine and remember the choice. Then warm it in
+      // the background (preload), surfacing model-download progress on the
+      // status label — neural engines (Piper/Kokoro) fetch a sizeable
+      // model on first use; SAM/eSpeak report no progress so stay quiet.
+      const engineChanged = engineSel.value !== state.voice.currentEngineId();
       state.voice.setEngine(engineSel.value);
       savePrefs({
         model: state.chat.model,
@@ -939,6 +955,14 @@ export function create() {
         tools: state.chat.tools,
         engine: state.voice.currentEngineId(),
       });
+      if (engineChanged && voiceOn()) {
+        state.voice
+          .preload((frac) =>
+            updateStatus(`Fetching voice… ${Math.round(frac * 100)}%`),
+          )
+          .then(() => updateStatus())
+          .catch(() => updateStatus());
+      }
 
       if (modelChanged) {
         if (llm.isLoaded()) llm.unload();

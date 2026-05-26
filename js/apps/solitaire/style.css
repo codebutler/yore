@@ -8,8 +8,10 @@
    All rules scoped to the Solitaire window so generic names like .card
    and .pile can't bleed out — historically .card here clashed with the
    timeline's .timeline-item.card combo and absolute-positioned every
-   timeline entry. */
-@scope (cb-window[app="solitaire"]) {
+   timeline entry.
+
+   Adopted into the window's shadow root (the app is isolated) — rules apply
+   directly, no @scope wrapper. */
   .solitaire-app {
     display: flex;
     flex-direction: column;
@@ -221,10 +223,7 @@
     color: rgb(var(--c-fg) / 0.9);
     pointer-events: none;
   }
-}
 
-/* @keyframes can't live inside @scope — name lookup is global, so keep it
-   at the top level. */
 @keyframes solitaire-toast-in {
   from { opacity: 0; transform: translateX(-50%) translateY(-6px); }
   to   { opacity: 1; transform: translateX(-50%) translateY(0); }

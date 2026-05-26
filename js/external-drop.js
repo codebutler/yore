@@ -201,8 +201,9 @@ async function recordForFile(file) {
     };
   }
 
-  // Catch-all for PDF / archive / unknown. file-opener opens via
-  // object URL in a new tab so the browser can pick inline vs Save As.
+  // Catch-all for PDF / archive / unknown. PDFs route to Viewer via
+  // file-opener's mime check; other file types have no structural handler
+  // and open via object URL through file-opener.
   return {
     nameHint: title,
     record: {

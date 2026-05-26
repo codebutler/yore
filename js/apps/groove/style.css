@@ -1,9 +1,11 @@
 /* Groove — drum-machine step sequencer. 8 voices × 16 steps with a
    beat-quartered visual rhythm (slightly darker chrome every 4 steps so
    the eye finds the downbeat without counting). VT323 across the chrome
-   to keep it in the same family as Cam / Paint / the rest of the OS. */
+   to keep it in the same family as Cam / Paint / the rest of the OS.
 
-@scope (cb-window[app="groove"]) {
+   Adopted into the window's shadow root (the app is isolated) — rules apply
+   directly, no @scope wrapper. */
+
   .groove-body {
     --groove-chrome: rgb(var(--c-accent) / 0.4);
     --groove-chrome-soft: rgb(var(--c-accent) / 0.18);
@@ -117,4 +119,3 @@
   .groove-cell.is-on.is-current {
     background: rgb(var(--c-accent));
   }
-}

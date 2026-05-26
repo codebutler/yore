@@ -20,11 +20,19 @@ import { on as busOn } from '../../bus.js';
 import { mountWindow, getAllInstanceWindows } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { markDocumentEdited } from '../../document-window.js';
+import { createHistory, historyKeydown } from '../../undo-history.js';
 import { parseStack, serializeStack, addCardAfter, deleteCard, duplicateCard } from './model.js';
 import { makeShareInfo } from '../../collab/share-dialogs.js';
 import { buildJoinUrl } from '../../collab/invite.js';
 
 const SAVE_DEBOUNCE_MS = 400;
+
+// Undo equality: the serialized stack carries `current` (which card is
+// shown), but plain navigation isn't an undoable edit. Normalize it out
+// so commit() only records steps when actual content changed.
+function stripSlideNav(json) {
+  return json.replace(/"current":\s*\d+/, '"current":0');
+}
 
 function pathLabel(path) {
   if (!path) return 'Slide';
@@ -283,6 +291,26 @@ export function create() {
       updateStatusLabel(entry.win);
     };
 
+    // Undo history over the serialized stack. Every content mutation
+    // (toolbar, object author, paint tool) funnels through scheduleSave →
+    // commit(); navigation between cards is ignored via stripSlideNav.
+    // restore() replays through gotoCard so the card re-renders. Disabled
+    // during a live collab session (a whole-stack restore would clobber
+    // peers — the Yjs binding owns undo then).
+    entry.history = createHistory({
+      snapshot: () => serializeStack(entry.stack),
+      restore: (json) => { entry.stack = parseStack(json); gotoCard(entry.win, entry.stack.current); },
+      equals: (a, b) => stripSlideNav(a) === stripSlideNav(b),
+      enabled: () => !(entry.shareMod?.isSharing(entry)),
+      max: 100,
+    });
+    entry.win._history = entry.history;
+    entry.history.sync();
+    entry.win.addEventListener('keydown', (e) => {
+      if (e.target.closest('[contenteditable="true"]')) return; // inline text edit owns its keys
+      historyKeydown(entry.history, e);
+    });
+
     if (!opts.peer) {
       entry.unfollow = followById(entry.id, /** @type {any} */ ({
         onPath: (newPath) => {
@@ -397,6 +425,7 @@ export function create() {
     if (entry.shareMod?.isSharing(entry)) entry.shareMod.pushLocal(entry);
     if (!isWritablePath(entry.path)) return;
     markDocumentEdited(entry.win);
+    entry.history?.commit();
     if (entry.saveTimer) clearTimeout(entry.saveTimer);
     entry.saveTimer = setTimeout(() => flushSave(entry), SAVE_DEBOUNCE_MS);
   }

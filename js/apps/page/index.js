@@ -20,6 +20,7 @@ import { parseSchemeUrl, hasScheme, dispatchUrl } from '../../url-schemes.js';
 import { markDocumentEdited } from '../../document-window.js';
 import { makeShareInfo } from '../../collab/share-dialogs.js';
 import { buildJoinUrl } from '../../collab/invite.js';
+import { createHistory, historyKeydown } from '../../undo-history.js';
 
 const SAVE_DEBOUNCE_MS = 400;
 
@@ -256,13 +257,26 @@ function wirePageWindow(entry, opts = {}) {
   entry.collabRead  = () => serializeBody(entry.editor);
   entry.collabWrite = (html) => { setEditorContent(entry.editor, html); updateStatus(entry); };
   applyWritability(entry);
+  // Undo history over the editor HTML. Typed + programmatic edits all
+  // funnel through scheduleSave → commit(); rapid typing within ~500ms
+  // coalesces into one step. Disabled during a live collab session — a
+  // whole-document restore would clobber peers, so the Yjs binding owns
+  // undo then. sync() adopts the loaded body as the baseline.
+  entry.history = createHistory({
+    snapshot: () => serializeBody(entry.editor),
+    restore: (html) => { setEditorContent(entry.editor, html); scheduleSave(entry); updateStatus(entry); },
+    enabled: () => !(entry.shareMod?.isSharing(entry)),
+    coalesceMs: 500,
+    max: 100,
+  });
+  entry.win._history = entry.history;
   if (opts.peer) {
     // Peer window: no file. Editor starts read-only + empty; the session's
     // sync fills it and onShareStatus flips editability once connected.
     if (entry.editor) entry.editor.setAttribute('contenteditable', 'false');
     entry.ready = Promise.resolve();
   } else {
-    entry.ready = loadInto(entry).then(() => updateStatus(entry));
+    entry.ready = loadInto(entry).then(() => { updateStatus(entry); entry.history.sync(); });
   }
   wireToolbar(entry);
   entry.editor.addEventListener('input', () => {
@@ -339,7 +353,7 @@ function wireToolbar(entry) {
     const savedRange = sel && sel.rangeCount > 0 && editor.contains(sel.anchorNode)
       ? sel.getRangeAt(0).cloneRange()
       : null;
-    const { openFancyTextPicker, renderFancyText } = await import('./fancytext.js');
+    const { openFancyTextPicker, renderFancyText } = await import('../../fancytext.js');
     const result = await openFancyTextPicker({ initialText: '', initialStyle: null });
     if (!result) { editor.focus(); return; }
     const svg = renderFancyText(result.text, result.styleId);
@@ -372,6 +386,7 @@ function wireToolbar(entry) {
   // Listen on the editor + the panel area so the shortcut works
   // whether focus is in the editor body or the find inputs.
   entry.editor.addEventListener('keydown', async (e) => {
+    if (historyKeydown(entry.history, e)) return;
     if (!(e.metaKey || e.ctrlKey)) return;
     if (e.key === 'f' || e.key === 'F') {
       e.preventDefault();
@@ -491,7 +506,7 @@ function wireToolbar(entry) {
     const ft = e.target.closest('svg.fancytext');
     if (!ft) return;
     e.preventDefault();
-    const { openFancyTextPicker, renderFancyText } = await import('./fancytext.js');
+    const { openFancyTextPicker, renderFancyText } = await import('../../fancytext.js');
     const result = await openFancyTextPicker({
       initialText: ft.getAttribute('data-text') || '',
       initialStyle: Number(ft.getAttribute('data-style')) || null,
@@ -850,6 +865,8 @@ function scheduleSave(entry) {
   // Push live edits to collab peers immediately (the file save below is
   // debounced; peers shouldn't wait on it). No-op unless a session is on.
   if (entry.shareMod?.isSharing(entry)) entry.shareMod.pushLocal(entry);
+  // Record an undo step (no-op during a collab session — see history gate).
+  entry.history?.commit();
   if (entry.saveTimer) clearTimeout(entry.saveTimer);
   entry.saveTimer = setTimeout(() => flushSave(entry), SAVE_DEBOUNCE_MS);
 }

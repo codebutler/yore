@@ -25,6 +25,7 @@ import { loadTemplate } from '../../template-loader.js';
 import { makeShareInfo } from '../../collab/share-dialogs.js';
 import { buildJoinUrl } from '../../collab/invite.js';
 import { markDocumentEdited } from '../../document-window.js';
+import { createHistory, historyKeydown } from '../../undo-history.js';
 import { followById } from '../../follow-by-id.js';
 import {
   stat as vfsStat,
@@ -265,8 +266,8 @@ function newEntry(path) {
     // Stroke envelope being assembled while pointer is down (shared mode
     // only). Populated by onPointerDown, broadcast on pointerup.
     draft: null,
-    // Undo + save scheduling.
-    undo: [],
+    // Undo history (entry.history) is created in wirePaintWindow once the
+    // canvas + any loaded pixels exist; see createHistory there.
     saveTimer: null,
     // Set by share.js when this entry is the active shared canvas.
     share: null,
@@ -310,6 +311,18 @@ async function wirePaintWindow(entry) {
 
   // Peer windows have no backing file — sync brings down the board.
   if (!entry.isPeer) await loadInto(entry);
+
+  // Per-window undo history over the base bitmap. Snapshots are full
+  // ImageData; restore blits them back. Disabled for read-only/peer
+  // windows and while sharing — a local snapshot restore wouldn't
+  // propagate to peers and would desync the shared board.
+  entry.history = createHistory({
+    snapshot: () => entry.baseCtx.getImageData(0, 0, entry.base.width, entry.base.height),
+    restore: (img) => { entry.baseCtx.putImageData(img, 0, 0); clearPreview(entry); scheduleSave(entry); },
+    max: UNDO_LIMIT,
+    enabled: () => !entry.readOnly && !entry.share,
+  });
+  entry.win._history = entry.history;
 
   // Tool palette
   win.querySelector('.paint-tools').addEventListener('click', (e) => {
@@ -432,7 +445,9 @@ function resizeCanvas(entry, w, h) {
   if (entry.preview.height !== h) entry.preview.height = h;
   entry.baseCtx.imageSmoothingEnabled = false;
   entry.previewCtx.imageSmoothingEnabled = false;
-  entry.undo.length = 0;
+  // Prior snapshots are stale at the new dimensions — putImageData can't
+  // re-blit them cleanly, so drop the history.
+  entry.history?.clear();
   positionHandles(entry);
 }
 
@@ -620,20 +635,11 @@ function setCoords(entry, x, y) {
 }
 
 // ── Undo ─────────────────────────────────────────────────────────────
+// Every drawing operation calls pushUndo first (records the pre-op
+// bitmap), so this is also the single funnel for "the canvas changed" —
+// schedule a debounced save here too.
 function pushUndo(entry) {
-  const snap = entry.baseCtx.getImageData(0, 0, entry.base.width, entry.base.height);
-  entry.undo.push(snap);
-  if (entry.undo.length > UNDO_LIMIT) entry.undo.shift();
-  // Every drawing operation calls pushUndo first, so this is the single
-  // funnel for "the canvas changed" — schedule a debounced save.
-  scheduleSave(entry);
-}
-function undo(entry) {
-  if (entry.readOnly) return;
-  if (!entry.undo.length) return;
-  const snap = entry.undo.pop();
-  entry.baseCtx.putImageData(snap, 0, 0);
-  clearPreview(entry);
+  entry.history?.record();
   scheduleSave(entry);
 }
 function clearAll(entry) {
@@ -824,7 +830,7 @@ function toolLabel(entry) {
 function onKey(entry, e) {
   if (isTextInput(e)) return false;
   if (e.metaKey || e.ctrlKey) {
-    if (e.key === 'z' || e.key === 'Z') { undo(entry); return true; }
+    if (historyKeydown(entry.history, e)) return true;
     return false;
   }
   if (e.altKey) return false;

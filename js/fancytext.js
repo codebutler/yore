@@ -1,4 +1,7 @@
-// FancyText — picker dialog + 30-style SVG renderer for the Write app.
+// FancyText — picker dialog + 30-style SVG renderer. Shared across the
+// document apps that embed decorative headline text (Write/Page and
+// Sheet); lives at js/ rather than under one app so neither has to reach
+// across into the other's folder.
 //
 // Each preset is a recipe that turns plain text into a self-contained
 // <svg> element. The SVG has class="fancytext" plus data-style and
@@ -12,7 +15,7 @@
 //   19–24 3D extrude (layered offset for depth)
 //   25–30 Curved / warped (SVG textPath along arcs and waves)
 
-import { customDialog } from '../../dialog.js';
+import { customDialog } from './dialog.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const DEFAULT_TEXT = 'FancyText';

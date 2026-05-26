@@ -96,7 +96,7 @@ export function showLogin({ required = true, curtain = null } = {}) {
     shuffle.setAttribute('aria-label', 'Random name');
     shuffle.setAttribute('data-tooltip', 'Random name');
     const shuffleIcon = document.createElement('span');
-    shuffleIcon.className = 'px-icon px-shuffle';
+    shuffleIcon.className = 'px-icon px-shuffle-hn';
     shuffle.appendChild(shuffleIcon);
 
     const fieldRow = document.createElement('div');

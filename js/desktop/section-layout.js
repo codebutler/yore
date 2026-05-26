@@ -88,3 +88,40 @@ export function nextFreeSlot(occupied, area) {
   }
   return cellPosition(0, 0);
 }
+
+// Resolve final render positions for an ordered list of main-section
+// icons. Each item is { savedPos: {x,y} | null }. A saved position is
+// honored only when it fits the main section *unchanged* (the clamp
+// didn't move it) AND its cell isn't already taken; otherwise the icon
+// flows into the next free cell (column-major, wrapping). This keeps free
+// positioning while guaranteeing no two icons ever share a cell — so
+// icons whose saved spot falls into a shrunken trash band (or onto
+// another icon) re-flow into a new column instead of piling up. The
+// saved position is never mutated, so growing the viewport back restores
+// the icon to where the user left it.
+//
+// Returns an array of {x,y} parallel to `items`.
+export function resolvePositions(items, area) {
+  const occupied = new Set();
+  const positions = new Array(items.length);
+  const flow = [];
+  items.forEach((item, i) => {
+    const saved = item.savedPos;
+    if (saved) {
+      const clamped = clampToMain(saved, area);
+      const key = cellKey(clamped);
+      if (clamped.x === saved.x && clamped.y === saved.y && !occupied.has(key)) {
+        positions[i] = clamped;
+        occupied.add(key);
+        return;
+      }
+    }
+    flow.push(i);
+  });
+  for (const i of flow) {
+    const pos = nextFreeSlot(occupied, area);
+    occupied.add(cellKey(pos));
+    positions[i] = pos;
+  }
+  return positions;
+}

@@ -44,7 +44,7 @@ import { openIconMenu } from '../icon-menu.js';
 import { openContextMenu } from '../context-menu.js';
 import { alertDialog } from '../dialog.js';
 import { workingArea } from '../window-manager/index.js';
-import { trashPosition, clampToMain, cellKey, nextFreeSlot, ICON_W, ICON_H } from './section-layout.js';
+import { trashPosition, clampToMain, resolvePositions, ICON_W, ICON_H } from './section-layout.js';
 import { dropOnFolder } from '../drop-action.js';
 import { dataTransferHasFiles, extractDropFiles, importDropFilesInto } from '../external-drop.js';
 import { openQuickLook, closeQuickLook, isQuickLookOpen } from '../quick-look.js';
@@ -414,24 +414,15 @@ async function rerender() {
 
   // ── Section layout ──────────────────────────────────────────────
   // Trash owns the bottom band; everything else is the main section.
-  // Placed icons render at their saved position (clamped out of the
-  // band); unplaced ones flow down a column and wrap into a new column
-  // when it reaches the band — so a shrunken viewport re-flows the main
-  // section rather than letting icons collide with the Trash.
+  // resolvePositions honors each icon's saved position when it fits and
+  // its cell is free, otherwise flows it down a column and wraps into a
+  // new column. So a shrunken viewport (or two icons saved to the same
+  // spot) re-flows the main section instead of piling icons up or
+  // letting them collide with the Trash.
   const area = workingArea();
   trash.position = trashPosition(area);
-
-  const occupied = new Set();
-  for (const s of mainSpecs) {
-    if (!s.savedPos) continue;
-    s.position = clampToMain(s.savedPos, area);
-    occupied.add(cellKey(s.position));
-  }
-  for (const s of mainSpecs) {
-    if (s.savedPos) continue;
-    s.position = nextFreeSlot(occupied, area);
-    occupied.add(cellKey(s.position));
-  }
+  const positions = resolvePositions(mainSpecs, area);
+  mainSpecs.forEach((s, i) => { s.position = positions[i]; });
 
   /** @type {any[]} */
   const specs = [...mainSpecs, trash];

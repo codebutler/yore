@@ -328,33 +328,27 @@ async function seedMovies() {
   });
 }
 
-// One-time seed for /Home/Documents. Drops a welcome PDF so Viewer is
-// immediately useful (and self-documenting) on a fresh install. File-
-// backed: the bytes ship as a static asset (documents/welcome.pdf),
-// fetched on open via vfs.readBlob — same backing as the seeded Music
-// and Movies libraries. Version-gated and non-clobbering, so a user who
-// deletes it doesn't get it re-added until the seed version is bumped.
+// Seed starter documents into /Home/Documents from documents/manifest.json
+// — same data-driven path as the Music and Movies libraries. File-backed:
+// the bytes ship as static assets and are fetched on open via vfs.readBlob.
 async function seedDocuments() {
-  const stored = parseInt(localStorage.getItem(DOCUMENTS_SEED_VERSION_KEY) || '0', 10);
-  if (stored === DOCUMENTS_SEED_VERSION) return;
-  const path = '/Home/Documents/Welcome to Viewer.pdf';
-  try {
-    if (!(await stat(path).catch(() => null))) {
-      await write(path, {
+  await seedFromManifest({
+    url: 'documents/manifest.json',
+    folder: '/Home/Documents',
+    versionKey: DOCUMENTS_SEED_VERSION_KEY,
+    version: DOCUMENTS_SEED_VERSION,
+    makeRecord: (row) => ({
+      path: '/Home/Documents/' + row.name,
+      record: {
         type: 'file',
-        mime: 'application/pdf',
+        mime: row.mime || 'application/pdf',
         kind: 'doc',
-        file: 'documents/welcome.pdf',
-        origName: 'Welcome to Viewer.pdf',
-        icon: 'px-file-text',
-      });
-    }
-  } catch (err) {
-    console.warn('[system-defaults] documents seed write failed:', err);
-    return;
-  }
-  try { localStorage.setItem(DOCUMENTS_SEED_VERSION_KEY, String(DOCUMENTS_SEED_VERSION)); }
-  catch { /* private mode */ }
+        file: row.file,
+        origName: row.name,
+        icon: row.icon || 'px-file-text',
+      },
+    }),
+  });
 }
 
 // Recursive walk under /Home, yielding every entry (files + folders).

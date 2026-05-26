@@ -1,0 +1,156 @@
+/* Dial-up modal + tray-icon glyph styles for the system Network service. */
+
+@scope (cb-window[app="network"]) {
+  .cb-network-dialup {
+    width: 260px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .cb-network-logo {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 18px 12px 14px;
+    background: rgb(var(--c-accent) / 0.06);
+    border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
+    color: rgb(var(--c-accent) / 0.9);
+  }
+
+  .cb-network-modem {
+    font-size: 48px;
+  }
+
+  .cb-network-wordmark {
+    margin-top: 10px;
+    font-family: 'VT323', monospace;
+    font-size: 14px;
+    letter-spacing: 0.08em;
+    color: rgb(var(--c-fg) / 0.75);
+  }
+
+  .cb-network-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 14px 4px;
+    min-height: 70px;
+  }
+
+  .cb-network-status {
+    font-family: 'VT323', monospace;
+    font-size: 13px;
+    color: rgb(var(--c-accent) / 0.9);
+    font-style: italic;
+    min-height: 17px;
+  }
+
+  .cb-network-progress {
+    height: 6px;
+    background: rgb(var(--c-accent) / 0.06);
+    border: 1px solid rgb(var(--c-accent) / 0.3);
+    overflow: hidden;
+    position: relative;
+  }
+  .cb-network-progress-bar {
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 0%;
+    background: rgb(var(--c-accent) / 0.5);
+    transition: width 0.25s linear;
+  }
+
+  .cb-network-error {
+    font-family: 'VT323', monospace;
+    font-size: 13px;
+    color: rgb(var(--c-fg) / 0.9);
+    background: rgb(var(--c-accent) / 0.06);
+    border: 1px solid rgb(var(--c-accent) / 0.3);
+    padding: 5px 7px;
+  }
+
+  /* Stats grid shown when connected — peers, rooms, relays. Each
+     row is a label / value pair from <dl><dt>...<dd>. */
+  .cb-network-stats {
+    margin: 0;
+    padding: 8px 10px;
+    background: rgb(var(--c-accent) / 0.04);
+    border: 1px solid rgb(var(--c-accent) / 0.2);
+    font-family: 'Geist Mono', monospace;
+    font-size: 12px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 2px 12px;
+    color: rgb(var(--c-fg) / 0.85);
+  }
+  /* Class specificity beats the browser default [hidden]{display:none},
+     so we need to restore the hidden semantics ourselves. */
+  .cb-network-stats[hidden] { display: none; }
+  .cb-network-stats dt {
+    letter-spacing: 0.08em;
+    opacity: 0.7;
+  }
+  .cb-network-stats dd {
+    margin: 0;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cb-network-actions {
+    padding: 10px 14px 14px;
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+}
+
+/* XP-style TX/RX activity flash — brief brightness pop so traffic is
+   visible in the tray. Re-add of the class restarts the animation.
+   No per-state color tinting; the icon shape (signal-0 / signal-2 /
+   signal-3) is the state indicator. */
+/* Mobile: the dial-up window is maximized to fill the viewport, but the
+   inner card stays at 260px and floats top-left. Stretch it, grow the
+   logo hero, let the body claim the middle, and pin the actions to the
+   bottom so the layout feels intentional rather than top-clustered. */
+html.mobile cb-window[app="network"] .cb-network-dialup {
+  width: 100%;
+  height: 100%;
+}
+html.mobile cb-window[app="network"] .cb-network-logo {
+  flex: 0 0 auto;
+  padding: 36px 20px 28px;
+}
+html.mobile cb-window[app="network"] .cb-network-modem {
+  font-size: 96px;
+}
+html.mobile cb-window[app="network"] .cb-network-body {
+  flex: 1 1 auto;
+  padding: 20px 24px;
+  gap: 16px;
+  font-size: 16px;
+}
+html.mobile cb-window[app="network"] .cb-network-status { font-size: 16px; }
+html.mobile cb-window[app="network"] .cb-network-actions {
+  padding: 14px 24px calc(14px + env(safe-area-inset-bottom));
+  gap: 10px;
+  justify-content: stretch;
+}
+html.mobile cb-window[app="network"] .cb-network-actions > button {
+  flex: 1 1 auto;
+  min-height: 48px;
+  font-size: 15px;
+}
+
+@keyframes cb-network-activity {
+  0%   { filter: brightness(1.8); }
+  100% { filter: brightness(1); }
+}
+cb-tray-icon[data-id="network"] .cb-tray-glyph.is-active {
+  animation: cb-network-activity 220ms ease-out;
+}
+
+/* Blink the connecting attention dot a bit slower than the default
+   tray attention pulse so it reads as "modem syncing" rather than
+   "needs attention". The .attention pulse is defined globally on cb-tray-icon. */

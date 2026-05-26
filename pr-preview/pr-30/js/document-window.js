@@ -1,0 +1,550 @@
+// System-level "Document window" helper. Owns:
+//   - draft path/name allocation under /Home/Library/<AppLabel>/Drafts/
+//   - the click-the-title menu (New / Open / Rename / Move / Duplicate)
+//
+// Wired in by app-mount.js when a mountWindow manifest carries a
+// `document: { type, appLabel, fileIcon, folderIcon, draftBody, open }`
+// field:
+//   - type       file-record type code (e.g. 'page', 'sheet', 'txt', 'image')
+//   - appLabel   human-cased dir segment ('Page', 'Sheet', 'Text', 'Paint')
+//   - fileIcon   px-icon class for the title-bar file glyph
+//   - folderIcon px-icon class used as the "inside" glyph in the
+//                composited folder icon for /Home/Library/<AppLabel>
+//                and /Home/Documents/<AppLabel>. Usually the app's
+//                manifest icon (e.g. 'px-pen-square' for Page) — distinct
+//                from fileIcon, which is for the file itself.
+//   - draftBody  record body to write for a freshly-created draft
+//                (object — type/creator/body fields, same shape an app
+//                 normally writes via vfs.write)
+//   - open(path) called for New (with no arg) and Open/Duplicate (with
+//                the path of the file to open). Returns whatever the
+//                app's show() returns; the menu doesn't await it.
+//
+// The current path of a document window is resolved at action time via
+// vfs.pathFor(win.dataset.instanceKey), so renames + moves don't need
+// the app to push updates here — followById on the app side keeps the
+// label fresh, and pathFor keeps menu actions correct.
+
+import {
+  stat as vfsStat,
+  mkdir as vfsMkdir,
+  appFolderIcon,
+  write as vfsWrite,
+  move as vfsMove,
+  copy as vfsCopy,
+  pathFor as vfsPathFor,
+  list as vfsList,
+  read as vfsRead,
+  remove as vfsRemove,
+  moveToTrash as vfsMoveToTrash,
+  uniqueName as vfsUniqueName,
+  isWritablePath,
+} from './vfs/index.js';
+import { openMenu } from './menu.js';
+import { confirmDialog, promptDialog, alertDialog } from './dialog.js';
+import { pickPath } from './file-picker.js';
+import { hideWindowGroup, setWindowDirty } from './window-actions.js';
+import { followById } from './follow-by-id.js';
+import { getInstanceWindow } from './app-mount.js';
+
+function basename(p) {
+  if (!p) return '';
+  return p.slice(p.lastIndexOf('/') + 1);
+}
+function dirname(p) {
+  if (!p) return '';
+  const i = p.lastIndexOf('/');
+  return i <= 0 ? '/' : p.slice(0, i);
+}
+
+const LIBRARY_ROOT = '/Home/Library';
+
+function draftsDir(appLabel) {
+  return `${LIBRARY_ROOT}/${appLabel}/Drafts`;
+}
+
+// mkdir each segment of /Home/Library/<appLabel>/Drafts/. mkdir returns
+// silently when the path already exists as a folder; the catch is the
+// project-wide idiom (matches ensureParentFolders in doc/sheet/text) for
+// the rare case a backend signals already-exists via err.code.
+//
+// The folderIcon (if the documentCfg provides one) is stamped onto the
+// /Home/Library/<appLabel> segment so Filer + the desktop show the
+// composited "folder containing app X" icon. mkdir backfills the xattr
+// onto pre-existing icon-less folders, so existing users pick it up
+// the first time the document app launches after this lands.
+async function ensureDraftsDir(documentCfg) {
+  const { appLabel, folderIcon } = documentCfg;
+  const segments = ['Home', 'Library', appLabel, 'Drafts'];
+  const iconedIndex = segments.length - 2; // /Home/Library/<appLabel>
+  let cur = '';
+  for (let i = 0; i < segments.length; i++) {
+    cur += '/' + segments[i];
+    if (cur === '/Home') continue;
+    const opts = (folderIcon && i === iconedIndex)
+      ? { icon: appFolderIcon(folderIcon) }
+      : undefined;
+    try { await vfsMkdir(cur, opts); }
+    catch (err) {
+      if (err?.code !== 'EEXIST' && err?.code !== 'EISDIR') throw err;
+    }
+  }
+  return draftsDir(appLabel);
+}
+
+// Next unused "Draft" / "Draft 2" / "Draft 3" basename in the drafts dir.
+// Walks the directory listing once; picks the smallest N ≥ 1 such that
+// "Draft" (N=1) or "Draft N" (N≥2) is unused. Skipped names (user
+// deleted Draft 3 while Draft 2 and 4 remain) get reclaimed.
+export async function nextDraftName(appLabel) {
+  const dir = draftsDir(appLabel);
+  let entries = [];
+  try { entries = await vfsList(dir); } catch { entries = []; }
+  const used = new Set(entries.map((e) => e.name));
+  if (!used.has('Draft')) return 'Draft';
+  for (let n = 2; n < 10000; n++) {
+    const candidate = `Draft ${n}`;
+    if (!used.has(candidate)) return candidate;
+  }
+  // Cosmically unreachable.
+  return `Draft ${Date.now()}`;
+}
+
+// Allocate a draft path + write the initial record. Returns the
+// absolute path of the newly-created draft.
+export async function createDraft(documentCfg) {
+  await ensureDraftsDir(documentCfg);
+  const dir = draftsDir(documentCfg.appLabel);
+  const name = await nextDraftName(documentCfg.appLabel);
+  const path = `${dir}/${name}`;
+  const body = typeof documentCfg.draftBody === 'function'
+    ? documentCfg.draftBody()
+    : documentCfg.draftBody;
+  await vfsWrite(path, body);
+  return path;
+}
+
+// Returns the current absolute path of the document this cb-window is
+// showing. Reads dataset.instanceKey (the inode) and resolves to a
+// path via vfs.pathFor — survives renames/moves without callbacks.
+// Returns null if the window has no instanceKey or the inode is gone.
+export async function currentPath(win) {
+  const id = win?.dataset?.instanceKey;
+  if (!id) return null;
+  try { return await vfsPathFor(id); }
+  catch { return null; }
+}
+
+// Opens the document-window menu anchored to the clicked title region.
+// Entry point app-mount dispatches to from a title click.
+// Renaming lives on the title label (double-click) rather than in the
+// menu. Move is hidden on drafts — the draft → saved-doc flow is to
+// rename in place; an explicit relocate isn't useful while it's still
+// in /Home/Library/<App>/Drafts/.
+export async function openDocumentMenu(win, documentCfg, anchorEl) {
+  const path = await currentPath(win);
+  const writable = path ? isWritablePath(path) : false;
+  const draft = isDraftPath(documentCfg, path);
+  const recents = loadRecents(documentCfg).filter((p) => p !== path);
+  const rect = anchorEl.getBoundingClientRect();
+  /** @type {any[]} */
+  const items = [
+    { label: 'New',       action: () => doNew(documentCfg) },
+    { label: 'Open…',     action: () => doOpen(documentCfg) },
+    { label: 'Recents',   disabled: recents.length === 0,
+      items: recents.map((p) => ({
+        label: basename(p),
+        action: () => documentCfg.open(p),
+      })) },
+    { separator: true },
+  ];
+  // Undo/Redo — present for any document app that has installed a history
+  // manager on win._history (js/undo-history.js). Disabled state is read
+  // live when the menu opens; apps gate it (e.g. off during a Share
+  // session) through the manager's enabled() predicate.
+  if (win._history) {
+    items.push(
+      { label: 'Undo', disabled: !win._history.canUndo(), action: () => win._history.undo() },
+      { label: 'Redo', disabled: !win._history.canRedo(), action: () => win._history.redo() },
+      { separator: true },
+    );
+  }
+  if (draft) {
+    items.push({ label: 'Save…', disabled: !path,
+      action: () => doSave(win, documentCfg) });
+  } else {
+    items.push({ label: 'Move…', disabled: !path || !writable,
+      action: () => doMove(win) });
+  }
+  items.push({ label: 'Duplicate', disabled: !path,
+    action: () => doDuplicate(win, documentCfg) });
+  // Optional per-app extension: extraMenuItems(win) → extra items appended
+  // after the built-in set. Field is omitted by most apps; skipping it
+  // produces the same menu as before.
+  if (typeof documentCfg.extraMenuItems === 'function') {
+    const extras = documentCfg.extraMenuItems(win);
+    for (const item of extras) {
+      if (item.type === 'separator' || item.separator) items.push({ separator: true });
+      else items.push({ label: item.label, action: item.action, disabled: item.disabled });
+    }
+  }
+  openMenu({ x: rect.left, y: rect.bottom, items });
+}
+
+async function doNew(documentCfg) {
+  const path = await createDraft(documentCfg);
+  documentCfg.open(path);
+}
+
+async function doOpen(documentCfg) {
+  let start = `${LIBRARY_ROOT}/${documentCfg.appLabel}/Drafts`;
+  try { await ensureDraftsDir(documentCfg); }
+  catch { start = '/Home'; }
+  const picked = await pickPath({
+    title: `Open ${documentCfg.appLabel}`,
+    mode: 'file',
+    startPath: start,
+    okLabel: 'Open',
+  });
+  if (!picked) return;
+  documentCfg.open(picked);
+}
+
+async function doSave(win, documentCfg) {
+  const path = await currentPath(win);
+  if (!path || !isDraftPath(documentCfg, path)) return;
+  const next = await promptDialog('Save as:', { title: 'Save', okLabel: 'Save' });
+  if (next == null) return;
+  const trimmed = next.trim();
+  if (!trimmed) return;
+  if (trimmed.includes('/')) {
+    await alertDialog('Name cannot contain "/".', { title: 'Save' });
+    return;
+  }
+  try { await promoteDraftToDocuments(documentCfg, path, trimmed); }
+  catch (e) { console.warn('[document] save failed:', e); }
+}
+
+// Move a draft into /Home/Documents/<AppLabel>/<unique name>. Returns
+// the resolved target path. Used by both the "Save…" menu action and
+// the inline-rename commit when the file was still a draft.
+async function promoteDraftToDocuments(documentCfg, srcPath, basename) {
+  const docDir = await ensureDocumentsDir(documentCfg);
+  const unique = await vfsUniqueName(docDir, basename);
+  const target = `${docDir}/${unique}`;
+  await vfsMove(srcPath, target);
+  return target;
+}
+
+async function doMove(win) {
+  const path = await currentPath(win);
+  if (!path) return;
+  const picked = await pickPath({
+    title: `Move ${basename(path)}`,
+    mode: 'directory',
+    startPath: dirname(path),
+    okLabel: 'Move',
+  });
+  if (!picked) return;
+  if (picked === dirname(path)) return;
+  const name = basename(path);
+  const target = `${picked === '/' ? '' : picked}/${name}`;
+  await vfsMove(path, target);
+}
+
+async function doDuplicate(win, documentCfg) {
+  const path = await currentPath(win);
+  if (!path) return;
+  // Duplicate always lands in the drafts folder with a Draft-N name.
+  await ensureDraftsDir(documentCfg);
+  const dir = draftsDir(documentCfg.appLabel);
+  const name = await nextDraftName(documentCfg.appLabel);
+  const target = `${dir}/${name}`;
+  await vfsCopy(path, target);
+  await documentCfg.open(target);
+  // If the source was dirty (an edited draft), the duplicate inherits
+  // unsaved-looking content and closing it should prompt + trash like
+  // any other edited draft. If the source was clean (untouched draft
+  // or saved file), the duplicate is just a copy of on-disk content —
+  // nothing to lose on close.
+  if (!win.hasAttribute('data-dirty')) return;
+  try {
+    const s = await vfsStat(target);
+    const appId = win.getAttribute('app');
+    const newWin = getInstanceWindow(appId, s.id);
+    if (newWin) markDocumentEdited(newWin);
+  } catch (e) { console.warn('[document] mark duplicate edited failed:', e); }
+}
+
+// True when `path` lives inside the drafts dir for `documentCfg.appLabel`.
+// A file Moved out of the drafts folder (e.g. into /Home/Documents) is no
+// longer a draft — close goes through the default hide flow.
+export function isDraftPath(documentCfg, path) {
+  if (!path || !documentCfg?.appLabel) return false;
+  const prefix = `${LIBRARY_ROOT}/${documentCfg.appLabel}/Drafts/`;
+  return path.startsWith(prefix);
+}
+
+// Open every persisted draft for this app as its own window. Returns the
+// number of drafts opened (0 if the drafts dir doesn't exist or is empty).
+// Used by app show() at cold launch — the app then only createDraft's if
+// the return value is 0.
+// A draft that survived a tab/system restart wasn't necessarily
+// "untouched" — the user may well have typed real work into it before
+// the reload. _documentEdited lives only in memory, so without this
+// queue every restored draft would be treated as clean on open and
+// then silently hard-deleted on close. Data loss.
+//
+// Bridge: at restore time we compare each draft's body to the app's
+// default draftBody.body. Differences mean the user edited it before
+// the restart — record the inode id here so installDocumentDirtyTracking
+// can flip _documentEdited back on after the window mounts.
+const pendingRestoredEdited = new Set();
+
+function defaultDraftBody(documentCfg) {
+  const b = typeof documentCfg.draftBody === 'function'
+    ? documentCfg.draftBody()
+    : documentCfg.draftBody;
+  return b?.body;
+}
+
+export async function restoreDrafts(documentCfg) {
+  const dir = `${LIBRARY_ROOT}/${documentCfg.appLabel}/Drafts`;
+  let entries = [];
+  try { entries = await vfsList(dir); } catch { return 0; }
+  const defaultBody = defaultDraftBody(documentCfg);
+  let opened = 0;
+  for (const e of entries) {
+    if (e.type === 'folder') continue;
+    const path = `${dir}/${e.name}`;
+    try {
+      const rec = await vfsRead(path);
+      if (rec?.id && rec.body !== defaultBody) pendingRestoredEdited.add(rec.id);
+    } catch (err) {
+      // If we can't read the record we err on the side of "edited" —
+      // better to prompt for delete than to silently lose unknowable
+      // content. Use the path as a fallback key; the dirty-tracking
+      // hook only checks inode id, so this branch is a no-op there
+      // and the worst case is "untouched draft on restore got silent
+      // delete" which matches today's behavior.
+      console.warn('[document] restoreDrafts read failed:', err);
+    }
+    documentCfg.open(path);
+    opened++;
+  }
+  return opened;
+}
+
+// Wire the draft-close prompt + delete action onto a cb-window. When the
+// user clicks X on a window whose current path is still inside the drafts
+// folder, ask before deleting — Cancel aborts the close, OK deletes the
+// file and proceeds with the normal hide. For windows whose document has
+// been Moved out of the drafts folder, both hooks are no-ops so the
+// default close behavior applies.
+export function installDocumentClose(win, documentCfg) {
+  win._closePrompt = async () => {
+    const path = await currentPath(win);
+    if (!isDraftPath(documentCfg, path)) return true;
+    // Untouched draft → silently delete on close. The user never typed
+    // anything; nothing to lose.
+    if (!win._documentEdited) return true;
+    const ok = await confirmDialog('Delete this draft?', {
+      title: 'Close Draft',
+      okLabel: 'Delete',
+      cancelLabel: 'Cancel',
+    });
+    return ok;
+  };
+  win._closeAction = async () => {
+    const path = await currentPath(win);
+    if (isDraftPath(documentCfg, path)) {
+      try {
+        // Untouched drafts had nothing in them — hard-delete keeps the
+        // trash clean. Edited drafts go to /Trash/ so the user can
+        // recover from an accidental Delete.
+        if (win._documentEdited) await vfsMoveToTrash(path);
+        else await vfsRemove(path);
+      } catch (e) { console.warn('[document] delete failed:', e); }
+    }
+    // closeWindow already ran the dirty-cluster check before invoking
+    // _closeAction; skipping here avoids re-prompting the user.
+    hideWindowGroup(win, { skipDirtyCheck: true });
+  };
+}
+
+// Drafts are inherently unsaved — the red close-button tint and the
+// unsaved-cluster check both key off the data-dirty attribute, so we
+// flip it on for any draft path the user has actually edited, and off
+// the moment a Move / rename promotion takes it out of /Drafts/ (or the
+// inode is gone). Untouched drafts stay clean: they didn't earn the
+// confirm-on-close that an edited draft gets.
+// Subscribes via followById so the path change fires the update without
+// the app having to push anything to us. Apps must call
+// markDocumentEdited(win) on the user's first content mutation.
+// The same followById callback notes the document into the per-app
+// recents list whenever the path resolves to a non-draft location.
+export function installDocumentDirtyTracking(win, documentCfg) {
+  const id = win?.dataset?.instanceKey;
+  if (!id) return;
+  const apply = async () => {
+    const path = await currentPath(win);
+    const dirty = isDraftPath(documentCfg, path) && !!win._documentEdited;
+    setWindowDirty(win, dirty);
+    noteRecent(documentCfg, path);
+  };
+  win._documentApplyDirty = apply;
+  // Any draft restored with user-typed content (see restoreDrafts) gets
+  // its edited flag back on so close still prompts instead of silently
+  // hard-deleting work that survived the reload.
+  if (pendingRestoredEdited.has(id)) {
+    pendingRestoredEdited.delete(id);
+    win._documentEdited = true;
+  }
+  apply();
+  followById(id, {
+    onPath: apply,
+    onGone: () => setWindowDirty(win, false),
+  });
+}
+
+const RECENTS_LIMIT = 10;
+function recentsKey(documentCfg) {
+  return `cb.document.recents:${documentCfg.appLabel}`;
+}
+function loadRecents(documentCfg) {
+  try { return JSON.parse(localStorage.getItem(recentsKey(documentCfg)) || '[]'); }
+  catch { return []; }
+}
+function saveRecents(documentCfg, list) {
+  try { localStorage.setItem(recentsKey(documentCfg), JSON.stringify(list)); }
+  catch {}
+}
+function noteRecent(documentCfg, path) {
+  if (!path || isDraftPath(documentCfg, path)) return;
+  const list = loadRecents(documentCfg);
+  const filtered = list.filter((p) => p !== path);
+  filtered.unshift(path);
+  if (filtered.length > RECENTS_LIMIT) filtered.length = RECENTS_LIMIT;
+  saveRecents(documentCfg, filtered);
+}
+
+// Apps call this on the first user-driven content change. Flips a
+// monotonic "edited this session" flag on the window and recomputes
+// data-dirty. Subsequent calls are no-ops, so wiring it into a hot
+// input handler is fine.
+export function markDocumentEdited(win) {
+  if (!win || win._documentEdited) return;
+  win._documentEdited = true;
+  win._documentApplyDirty?.();
+}
+
+const DOCUMENTS_ROOT = '/Home/Documents';
+
+async function ensureDocumentsDir(documentCfg) {
+  const { appLabel, folderIcon } = documentCfg;
+  const segments = ['Home', 'Documents', appLabel];
+  const iconedIndex = segments.length - 1; // /Home/Documents/<appLabel>
+  let cur = '';
+  for (let i = 0; i < segments.length; i++) {
+    cur += '/' + segments[i];
+    if (cur === '/Home') continue;
+    const opts = (folderIcon && i === iconedIndex)
+      ? { icon: appFolderIcon(folderIcon) }
+      : undefined;
+    try { await vfsMkdir(cur, opts); }
+    catch (err) {
+      if (err?.code !== 'EEXIST' && err?.code !== 'EISDIR') throw err;
+    }
+  }
+  return `${DOCUMENTS_ROOT}/${appLabel}`;
+}
+
+// Double-click on the title label flips it to a contenteditable field.
+// Enter / blur commits; Escape cancels. On commit, a draft is promoted
+// out of /Home/Library/<App>/Drafts/ into /Home/Documents/<App>/<new> —
+// the file stops being a draft and the close-prompt no longer fires.
+// Saved files are renamed in place. followById on the app side picks up
+// the new path and refreshes the displayed label.
+export function installDocumentRename(win, documentCfg) {
+  const labelEl = win.querySelector('cb-titlebar > .cb-title > .cb-title-label');
+  if (!labelEl) return;
+  labelEl.addEventListener('dblclick', async (e) => {
+    if (labelEl.isContentEditable) return;
+    e.stopPropagation();
+    e.preventDefault();
+    // Cancel the deferred single-click → menu open scheduled in
+    // app-mount, so the menu never appears when the user is dbl-
+    // clicking to rename.
+    if (win._docClickTimer) {
+      clearTimeout(win._docClickTimer);
+      win._docClickTimer = null;
+    }
+    if (!isWritablePath(await currentPath(win))) return;
+    beginRename(win, documentCfg, labelEl);
+  });
+}
+
+function beginRename(win, documentCfg, labelEl) {
+  const originalText = labelEl.textContent || '';
+  // Strip the leading dirty marker ("• ") so the user edits the bare
+  // filename. The app's own updateTitle re-adds the marker if needed
+  // after the rename completes.
+  const editingFrom = originalText.replace(/^•\s*/, '');
+  labelEl.textContent = editingFrom;
+  labelEl.setAttribute('contenteditable', 'plaintext-only');
+
+  const sel = window.getSelection();
+  const range = document.createRange();
+  range.selectNodeContents(labelEl);
+  sel.removeAllRanges();
+  sel.addRange(range);
+  labelEl.focus();
+
+  let committed = false;
+  const cleanup = () => {
+    labelEl.removeAttribute('contenteditable');
+    labelEl.removeEventListener('keydown', onKey);
+    labelEl.removeEventListener('blur', onBlur);
+  };
+  const cancel = () => {
+    if (committed) return;
+    committed = true;
+    labelEl.textContent = originalText;
+    cleanup();
+  };
+  const commit = async () => {
+    if (committed) return;
+    committed = true;
+    cleanup();
+    const next = (labelEl.textContent || '').trim();
+    if (!next || next === editingFrom || next.includes('/')) {
+      labelEl.textContent = originalText;
+      return;
+    }
+    const path = await currentPath(win);
+    if (!path) {
+      labelEl.textContent = originalText;
+      return;
+    }
+    try {
+      if (isDraftPath(documentCfg, path)) {
+        await promoteDraftToDocuments(documentCfg, path, next);
+      } else {
+        const parent = dirname(path);
+        await vfsMove(path, `${parent === '/' ? '' : parent}/${next}`);
+      }
+      // followById in the app fires updateTitle, which rewrites the
+      // label. No manual textContent set needed here.
+    } catch (e) {
+      console.warn('[document] rename failed:', e);
+      labelEl.textContent = originalText;
+    }
+  };
+  const onKey = (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); commit(); }
+    else if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+  };
+  const onBlur = () => { commit(); };
+  labelEl.addEventListener('keydown', onKey);
+  labelEl.addEventListener('blur', onBlur);
+}

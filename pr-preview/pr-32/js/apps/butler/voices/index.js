@@ -12,6 +12,7 @@ export const VOICE_ENGINES = [
   { id: "sam", label: "SAM — 1982 retro robot", load: () => import("./sam.js") },
   { id: "espeak", label: "eSpeak — classic synth", load: () => import("./espeak.js") },
   { id: "piper", label: "Piper — neural (natural)", load: () => import("./piper.js") },
+  { id: "kokoro", label: "Kokoro — neural (best)", load: () => import("./kokoro.js") },
 ];
 
 export const DEFAULT_ENGINE = "sam";

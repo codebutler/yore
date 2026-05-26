@@ -18,6 +18,7 @@
     "@noble/secp256k1":          "3.1.0",
     "y-protocols":               "1.0.7",
     "yjs":                       "13.6.30",
-    "@diffusionstudio/vits-web": "1.0.3"
+    "@diffusionstudio/vits-web": "1.0.3",
+    "kokoro-js":                 "1.2.1"
   }
 }

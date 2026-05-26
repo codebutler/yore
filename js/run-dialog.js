@@ -11,6 +11,7 @@ import { stat as vfsStat, list as vfsList } from './vfs/index.js';
 import { openEntry } from './file-opener.js';
 import { paintGlyph, glyphForEntry } from './icon-glyph.js';
 import { parseSchemeUrl, hasScheme, dispatchUrl } from './url-schemes.js';
+import { pickPath } from './file-picker.js';
 
 const MAX_SUGGESTIONS = 8;
 
@@ -167,7 +168,7 @@ async function activate(state) {
   else state.showError(`Can’t find “${value}”.`);
 }
 
-export function openRunDialog() {
+export function openRunDialog(initialValue = '') {
   if (activeBox) {
     activeInput?.focus();
     activeInput?.select();
@@ -206,6 +207,7 @@ export function openRunDialog() {
   input.type = 'text';
   input.spellcheck = false;
   input.autocomplete = 'off';
+  if (initialValue) input.value = initialValue;
   body.appendChild(input);
   activeInput = input;
 
@@ -217,6 +219,23 @@ export function openRunDialog() {
 
   const btns = document.createElement('div');
   btns.className = 'cb-actions cb-dialog-buttons';
+  // Browse… sits far-left (margin-right:auto in CSS) — opens the file
+  // picker and reloads the dialog with the chosen path pre-filled. We
+  // close the Run dialog for the round-trip rather than overlaying the
+  // picker: the picker is a cb-dialog too, so its primary-button query
+  // (document.querySelector('.cb-dialog .cb-dialog-btn.primary')) would
+  // otherwise collide with our own Run button.
+  const browse = document.createElement('button');
+  browse.className = 'cb-dialog-btn cb-run-browse';
+  browse.textContent = 'Browse…';
+  browse.addEventListener('mousedown', async (e) => {
+    e.preventDefault();
+    const current = input.value;
+    close();
+    const picked = await pickPath({ title: 'Browse', mode: 'any', startPath: '/Home' });
+    openRunDialog(picked || current);
+  });
+  btns.appendChild(browse);
   const cancel = document.createElement('button');
   cancel.className = 'cb-dialog-btn';
   cancel.textContent = 'Cancel';
@@ -411,6 +430,7 @@ export function openRunDialog() {
   requestAnimationFrame(() => {
     box.classList.add('open');
     input.focus();
+    if (initialValue) input.select();
   });
 }
 

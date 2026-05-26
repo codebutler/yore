@@ -1,0 +1,53 @@
+/* cb-sidebar + cb-sidebar-section + cb-sidebar-item — left-rail nav
+   primitive. See cb-sidebar.js for the component contract. */
+
+cb-sidebar {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: 6px 0;
+  background: rgb(var(--c-accent) / 0.03);
+  border-right: 1px solid rgb(var(--c-accent) / 0.3);
+  user-select: none;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+cb-sidebar-section {
+  display: flex;
+  flex-direction: column;
+}
+cb-sidebar-section[header]::before {
+  content: attr(header);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: rgb(var(--c-fg) / 0.55);
+  padding: 8px 12px 2px;
+}
+
+cb-sidebar-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 12px;
+  cursor: var(--cursor-pointer);
+  color: rgb(var(--c-fg) / 0.85);
+  font-size: 13px;
+  outline: none;
+}
+cb-sidebar-item:hover { background: rgb(var(--c-accent) / 0.08); }
+cb-sidebar-item:focus-visible {
+  outline: 1px dotted rgb(var(--c-accent) / 0.85);
+  outline-offset: -3px;
+}
+cb-sidebar-item[active] {
+  background: rgb(var(--c-accent) / 0.22);
+  color: rgb(var(--c-fg));
+  font-weight: 600;
+}
+cb-sidebar-item[disabled] {
+  opacity: 0.4;
+  pointer-events: none;
+}

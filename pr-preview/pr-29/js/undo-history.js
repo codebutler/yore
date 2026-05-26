@@ -1,0 +1,151 @@
+// Reusable snapshot-based undo/redo history for the document apps
+// (Page, Sheet, Slide, Text, Paint). Pure logic — no DOM, no storage —
+// so it imports cleanly under `bun test`. The caller owns the document
+// model and supplies two functions:
+//
+//   snapshot() => S   capture the current state as an opaque value
+//   restore(s: S)     apply a previously captured value
+//
+// Two recording styles — pick whichever matches how the app mutates:
+//
+//   record()  — call IMMEDIATELY BEFORE a discrete mutation. Snapshots
+//               the (pre-mutation) state and pushes it as one undo step.
+//               Used by Sheet (cell/format edits) and Paint (each draw op).
+//
+//   commit()  — call from the app's existing "something changed" funnel
+//               (e.g. scheduleSave), where the mutation has ALREADY
+//               happened. Records the PRIOR state lazily, coalescing
+//               rapid commits within `coalesceMs` into a single step.
+//               Used by Page / Text (coarse, time-coalesced typing) and
+//               Slide (per-edit, with an `equals` that ignores card
+//               navigation). Call sync() once after load so the helper
+//               adopts the loaded content as its baseline.
+//
+// Any record()/commit() clears the redo stack — standard editor
+// semantics. undo()/redo() restore around the live state and return a
+// boolean for whether they did anything.
+//
+// `enabled()` (optional) gates the whole thing: while it returns false
+// (e.g. a live collaborative Share session, where restoring a
+// whole-document snapshot would clobber peers' concurrent edits)
+// record/commit/undo/redo are no-ops and canUndo/canRedo report false —
+// historyKeydown then falls through so the platform's native undo (a
+// Yjs binding, a textarea's built-in stack) can take over.
+
+/**
+ * @template S
+ * @param {{
+ *   snapshot?: () => S,
+ *   restore?: (s: S) => void,
+ *   max?: number,
+ *   enabled?: () => boolean,
+ *   equals?: (a: S, b: S) => boolean,
+ *   coalesceMs?: number,
+ * }} [opts]
+ */
+export function createHistory(opts = {}) {
+  const { snapshot, restore, max = 50, enabled, equals, coalesceMs = 0 } = opts;
+  if (typeof snapshot !== 'function' || typeof restore !== 'function') {
+    throw new TypeError('createHistory: snapshot() and restore() are required');
+  }
+  const isEnabled = typeof enabled === 'function' ? () => !!enabled() : () => true;
+  const eq = typeof equals === 'function' ? equals : Object.is;
+
+  /** @type {S[]} */ let undoStack = [];
+  /** @type {S[]} */ let redoStack = [];
+  // Baseline for commit(): the last state we've "seen". Primed lazily so
+  // a not-yet-ready model (canvas/state still loading) doesn't throw at
+  // construction; sync() re-primes it once content is loaded.
+  /** @type {S | undefined} */ let last;
+  let primed = false;
+  let lastAt = 0;
+  // True only while we're applying an undo/redo. Restores often run
+  // through the app's save funnel (which calls commit()), so without this
+  // guard a restore would re-enter and record a bogus step / nuke redo.
+  let restoring = false;
+
+  function prime() {
+    if (primed) return;
+    try { last = snapshot(); } catch { last = undefined; }
+    primed = true;
+  }
+  function pushUndo(/** @type {S} */ snap) {
+    undoStack.push(snap);
+    if (undoStack.length > max) undoStack.shift();
+    redoStack.length = 0;
+  }
+
+  return {
+    // Snapshot the current state and push it as one undo step. Call
+    // IMMEDIATELY BEFORE a discrete mutation (so the snapshot is the
+    // pre-mutation state).
+    record() {
+      if (!isEnabled() || restoring) return;
+      pushUndo(snapshot());
+    },
+
+    // Lazy "record the prior state" funnel — see header.
+    commit() {
+      if (!isEnabled() || restoring) return;
+      prime();
+      const cur = snapshot();
+      if (last === undefined) { last = cur; lastAt = Date.now(); return; }
+      if (eq(cur, last)) { last = cur; return; }
+      const coalesce = coalesceMs > 0 && (Date.now() - lastAt) < coalesceMs;
+      if (!coalesce) { pushUndo(last); lastAt = Date.now(); }
+      last = cur;
+    },
+
+    // Adopt the current state as the commit() baseline without recording.
+    // Call after load and any time the model is replaced wholesale.
+    sync() { last = snapshot(); primed = true; lastAt = 0; },
+
+    undo() {
+      if (!isEnabled() || !undoStack.length) return false;
+      redoStack.push(snapshot());
+      restoring = true;
+      try { restore(/** @type {S} */ (undoStack.pop())); }
+      finally { restoring = false; }
+      last = snapshot(); primed = true; lastAt = 0;
+      return true;
+    },
+    redo() {
+      if (!isEnabled() || !redoStack.length) return false;
+      undoStack.push(snapshot());
+      restoring = true;
+      try { restore(/** @type {S} */ (redoStack.pop())); }
+      finally { restoring = false; }
+      last = snapshot(); primed = true; lastAt = 0;
+      return true;
+    },
+
+    canUndo() { return isEnabled() && undoStack.length > 0; },
+    canRedo() { return isEnabled() && redoStack.length > 0; },
+    isEnabled() { return isEnabled(); },
+
+    clear() { undoStack = []; redoStack = []; primed = false; lastAt = 0; },
+  };
+}
+
+/**
+ * Standard Undo/Redo keyboard routing for a document window. Apps call
+ * this from their existing keydown path; returns true (and prevents
+ * default) when it handled the event so the caller can stop.
+ *   Ctrl/Cmd+Z        → undo
+ *   Ctrl/Cmd+Shift+Z  → redo
+ *   Ctrl/Cmd+Y        → redo
+ * When the history is disabled (Share session) it does nothing and
+ * returns false, leaving the platform's native undo intact.
+ * @param {ReturnType<typeof createHistory>} history
+ * @param {KeyboardEvent} e
+ */
+export function historyKeydown(history, e) {
+  if (!history || !(e.metaKey || e.ctrlKey)) return false;
+  const k = (e.key || '').toLowerCase();
+  if (k !== 'z' && k !== 'y') return false;
+  if (!history.isEnabled()) return false;
+  e.preventDefault();
+  if (k === 'y' || (k === 'z' && e.shiftKey)) history.redo();
+  else history.undo();
+  return true;
+}

@@ -1,0 +1,174 @@
+/* Tasks — to-do list. Scoped on the stable `app` attribute. Pulls the
+   project --c-accent / --c-warn / --bg-* tokens (css/tokens.css) so the
+   chrome matches cb-window and adopts dark mode without overrides. */
+
+@scope (cb-window[app="tasks"]) {
+  .tasks-body {
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-window);
+    color: rgb(var(--c-fg));
+  }
+
+  /* ── Add bar ───────────────────────────────────────────────────────── */
+  .tasks-toolbar {
+    gap: 6px;
+    padding: 6px;
+    align-items: center;
+  }
+  .tasks-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 26px;
+    padding: 0 8px;
+    box-sizing: border-box;
+    background: var(--bg-input);
+    color: rgb(var(--c-fg));
+    border: 1px solid rgb(var(--c-accent) / 0.4);
+    font-size: 16px;
+  }
+  .tasks-input::placeholder { color: rgb(var(--c-fg) / 0.45); }
+  .tasks-input:focus { outline: none; border-color: rgb(var(--c-accent) / 0.8); }
+  /* Add button inherits the shared cb-toolbar > button look (border, hover,
+     centering); only its footprint is app-specific. */
+  .tasks-add-btn { height: 26px; min-width: 30px; }
+
+  /* ── Filter tabs ───────────────────────────────────────────────────── */
+  .tasks-filter {
+    justify-content: center;
+    border-bottom: 1px solid rgb(var(--c-accent) / 0.25);
+  }
+
+  /* ── List ──────────────────────────────────────────────────────────── */
+  .tasks-list-wrap {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .tasks-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .task-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 8px;
+    border-bottom: 1px solid rgb(var(--c-accent) / 0.12);
+  }
+  .task-row:hover { background: rgb(var(--c-accent) / 0.06); }
+
+  .task-toggle {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    background: none;
+    border: none;
+    color: rgb(var(--c-fg) / 0.7);
+    font-size: 18px;
+  }
+  .task-toggle:hover { color: rgb(var(--c-accent)); }
+  .task-row[data-done] .task-toggle { color: rgb(var(--c-accent)); }
+
+  .task-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 16px;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+    cursor: var(--cursor-text);
+  }
+  .task-row[data-done] .task-text {
+    text-decoration: line-through;
+    color: rgb(var(--c-fg) / 0.45);
+  }
+
+  .task-edit {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 24px;
+    padding: 0 6px;
+    box-sizing: border-box;
+    background: var(--bg-input);
+    color: rgb(var(--c-fg));
+    border: 1px solid rgb(var(--c-accent) / 0.6);
+    font-size: 16px;
+  }
+  .task-edit:focus { outline: none; }
+
+  .task-due {
+    flex: 0 0 auto;
+    background: none;
+    border: none;
+    padding: 2px 6px;
+    border-radius: 3px;
+    font-size: 14px;
+    color: rgb(var(--c-fg) / 0.7);
+    white-space: nowrap;
+  }
+  .task-due.has-due { background: rgb(var(--c-accent) / 0.12); color: rgb(var(--c-fg) / 0.9); }
+  .task-due.is-today { background: rgb(var(--c-accent) / 0.18); color: rgb(var(--c-accent)); }
+  .task-due.is-overdue { background: rgb(var(--c-warn) / 0.16); color: rgb(var(--c-warn)); }
+  /* Empty (undated) due button: kept faintly visible — not hover-gated — so
+     it stays tappable on touch, where there is no hover. Brightens on the
+     desktop hover/focus path. */
+  .task-due.is-empty { opacity: 0.35; font-size: 16px; padding: 2px 4px; }
+  .task-row:hover .task-due.is-empty { opacity: 0.6; }
+  .task-due.is-empty:hover,
+  .task-due:focus-visible { opacity: 1; color: rgb(var(--c-accent)); }
+  .task-row[data-done] .task-due { opacity: 0.5; }
+
+  .task-delete {
+    flex: 0 0 auto;
+    background: none;
+    border: none;
+    padding: 2px 4px;
+    font-size: 16px;
+    color: rgb(var(--c-fg) / 0.5);
+    opacity: 0.35;     /* faint-but-tappable on touch; brightens on hover/focus */
+  }
+  .task-row:hover .task-delete { opacity: 0.7; }
+  .task-delete:hover,
+  .task-delete:focus-visible { opacity: 1; color: rgb(var(--c-warn)); }
+
+  /* ── Status bar ────────────────────────────────────────────────────── */
+  .tasks-spacer { flex: 1 1 auto; }
+  .tasks-clear {
+    background: var(--bg-button);
+    border: 1px solid rgb(var(--c-accent) / 0.4);
+    color: rgb(var(--c-fg));
+    padding: 0 8px;
+    height: 20px;
+    font-size: 13px;
+  }
+  .tasks-clear:hover { border-color: rgb(var(--c-accent) / 0.8); }
+}
+
+/* Due-date dialog renders OUTSIDE the cb-window (the dialog mounts in
+   #content / body, not inside the window), so its body can't be reached by
+   the @scope block above — these rules live at the top level by design. */
+.tasks-datepick {
+  display: flex;
+  justify-content: center;
+  padding: 4px 0;
+}
+.tasks-date-input {
+  background: var(--bg-input);
+  color: rgb(var(--c-fg));
+  border: 1px solid rgb(var(--c-accent) / 0.5);
+  font-family: 'VT323', monospace;
+  font-size: 16px;
+  padding: 4px 8px;
+}

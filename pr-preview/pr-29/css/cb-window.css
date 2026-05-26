@@ -1,0 +1,912 @@
+/* Schematic Frame Window with OS9-style titlebar */
+cb-window {
+    display: flex;
+    flex-direction: column;
+    position: absolute;
+    border: 1px solid rgb(var(--c-accent) / 0.55);
+    /* The bottom edge is owned by cb-body (border-bottom + box-sizing:
+     border-box) so it shrinks away naturally with the collapse animation
+     instead of having to be hidden / delayed / snapped separately. */
+    border-bottom-width: 0;
+    background: var(--bg-window);
+    box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.2);
+    text-align: left;
+    overflow: hidden;
+    /* Start hidden — JS adds .fade-in.visible after fonts load. Without this
+     default, the brief gap between first paint and JS adding .fade-in
+     leaves cb-window at opacity 1; the resulting 1→0 transition multiplies
+     against #content's 0→1 fade-in and reads as "show up, fade away, fade back". */
+    opacity: 0;
+    transition: opacity 0.5s ease;
+}
+cb-window > cb-titlebar {
+    flex: 0 0 auto;
+}
+cb-window > cb-body {
+    flex: 1 1 auto;
+    min-height: 0;
+}
+cb-window.settling {
+    transition:
+        transform 0.16s cubic-bezier(0.2, 0.85, 0.3, 1),
+        width 0.16s cubic-bezier(0.2, 0.85, 0.3, 1),
+        border-bottom-width 0s 0.15s,
+        opacity 0.5s ease;
+}
+cb-window.settling .cb-body-inner,
+cb-window.settling .file-grid,
+cb-window.settling .cb-scroll {
+    transition: height 0.16s cubic-bezier(0.2, 0.85, 0.3, 1);
+}
+cb-body {
+    display: block;
+    position: relative;
+    overflow: hidden;
+    transition: height 0.15s ease;
+}
+/* The window's bottom edge is rendered as a pseudo-element pinned to
+   cb-body's bottom. It sits INSIDE cb-body, so `overflow: hidden` clips
+   it as the body's height collapses to 0 — at height 0 the body's box
+   has no room for the 1px line and it disappears naturally. A real
+   `border-bottom` would not work here: browsers render borders on
+   zero-height boxes too, leaving a doubled line against the titlebar. */
+cb-body::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 1px;
+    background: rgb(var(--c-accent) / 0.55);
+}
+cb-window.minimized {
+    display: none;
+}
+
+/* Inactive windows: dimmed and no stripes */
+cb-window.fade-in.visible:not(.active) {
+    opacity: 0.92;
+}
+cb-window:not(.active) cb-titlebar {
+    background: none !important;
+}
+cb-window:not(.active) .cb-title {
+    background: none;
+}
+/* Buttons in inactive windows are inert. cb-window's pointerdown still
+   activates the window (hit-testing falls through), but suppressing
+   pointer events on the button stops :active/:hover from flashing
+   while the click is being swallowed for activation — otherwise the
+   button looks like it was pressed even though no action fired. */
+cb-window:not(.active) :is(button, [role="button"]) {
+    pointer-events: none;
+}
+
+/* Titlebar — absolute-positioned button clusters on left + right, title
+   flex-centered in between. Matches the original aesthetic now that
+   we have 3 buttons on the left instead of 1. */
+cb-titlebar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    height: 20px;
+    padding: 0 6px;
+    border-bottom: 1px solid rgb(var(--c-accent) / 0.55);
+    cursor: var(--cursor-grab);
+    /* Don't let the browser turn a titlebar drag into native panning/zoom
+     on touch — the drag handler owns the gesture. */
+    touch-action: none;
+    background: repeating-linear-gradient(
+        0deg,
+        transparent 0px,
+        transparent 1px,
+        rgb(var(--c-accent) / 0.25) 1px,
+        rgb(var(--c-accent) / 0.25) 2px
+    );
+}
+cb-titlebar:active {
+    cursor: var(--cursor-grabbing);
+}
+cb-titlebar cb-close,
+cb-titlebar cb-minimize,
+cb-titlebar cb-maximize,
+cb-titlebar cb-collapse {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+}
+cb-titlebar cb-close {
+    left: 6px;
+}
+cb-titlebar cb-minimize {
+    left: 20px;
+}
+cb-titlebar cb-maximize {
+    left: 34px;
+}
+cb-titlebar cb-collapse {
+    right: 6px;
+}
+
+/* Utility windows — short-lived dialogs (Info, Preferences, connection
+   prompts) opt in via mountApp({ utility: true }). Compact titlebar +
+   smaller chrome buttons so the dialog doesn't feel oversized. */
+cb-window[utility] cb-titlebar {
+    height: 14px;
+}
+cb-window[utility] .cb-title {
+    font-size: 11px;
+    height: 12px;
+    line-height: 12px;
+    padding: 0 6px;
+}
+cb-window[utility] cb-close,
+cb-window[utility] cb-minimize,
+cb-window[utility] cb-maximize,
+cb-window[utility] cb-collapse {
+    width: 8px;
+    height: 8px;
+}
+cb-window[utility] cb-close::before,
+cb-window[utility] cb-close::after {
+    width: 7px;
+}
+cb-window[utility] cb-close {
+    left: 4px;
+}
+cb-window[utility] cb-minimize {
+    left: 14px;
+}
+cb-window[utility] cb-maximize {
+    left: 24px;
+}
+cb-window[utility] cb-collapse {
+    right: 4px;
+}
+
+/* ---- Sticky windows ----
+   Stickies float on a layer between the desktop and normal windows.
+   bringToFront uses a separate counter clamped to [--z-sticky, 99] so
+   focusing a sticky raises it above other stickies but never above a
+   normal window. */
+cb-window[sticky] {
+    z-index: var(--z-sticky);
+}
+
+/* ---- Group-clustered windows ----
+   Any `cb-window[group="X"]` that doesn't carry `group-lead` is a
+   subordinate of its cluster: the lead owns the dock icon and chrome,
+   subordinates wear a compact titlebar without a close button, share
+   the lead's column width via vertical-only resize, and drop their
+   top border while docked so it doesn't double up against the
+   neighbour's bottom border. Detached members get full chrome back.
+   These rules are deliberately generic — any group cluster inherits
+   them without app-specific overrides. */
+cb-window[group]:not([group-lead]) cb-close,
+cb-window[group]:not([group-lead]) cb-minimize,
+cb-window[group]:not([group-lead]) cb-maximize {
+    display: none;
+}
+/* Hide the border on whichever edge is shared with the dock parent so
+   adjacent windows don't draw a double line. `data-dock-side` is set
+   by the docking system on attach. Legacy fallback below covers
+   clusters that haven't been laid out by reflowCluster yet (which
+   would be bottom-docked by default). */
+cb-window[data-dock-side="bottom"]:not([data-detached]) {
+    border-top-width: 0;
+}
+cb-window[data-dock-side="top"]:not([data-detached]) {
+    border-bottom-width: 0;
+}
+cb-window[data-dock-side="right"]:not([data-detached]) {
+    border-left-width: 0;
+}
+cb-window[data-dock-side="left"]:not([data-detached]) {
+    border-right-width: 0;
+}
+cb-window[group]:not([group-lead]):not([data-detached]):not([data-dock-side]) {
+    border-top-width: 0;
+}
+cb-window[group]:not([group-lead]) cb-titlebar {
+    height: 14px;
+    font-size: 11px;
+}
+cb-window[group]:not([group-lead]) .cb-title {
+    font-size: 11px;
+    height: 12px;
+    line-height: 12px;
+    padding: 0 6px;
+}
+cb-window[group]:not([group-lead]) cb-collapse {
+    width: 8px;
+    height: 8px;
+}
+/* Collapsed-state two-line icon uses box-shadow offsets sized for the
+   lead's 11×11 button; tighten for the 8×8 subordinate one. */
+cb-window[group]:not([group-lead]).collapsed cb-collapse::before {
+    box-shadow:
+        0 -1px 0 currentColor,
+        0 1px 0 currentColor;
+}
+cb-window[group]:not([group-lead]) ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+}
+cb-window[group]:not([group-lead])
+    ::-webkit-scrollbar-button:vertical:start:decrement,
+cb-window[group]:not([group-lead])
+    ::-webkit-scrollbar-button:vertical:end:increment {
+    height: 10px;
+}
+cb-window[group]:not([group-lead])
+    ::-webkit-scrollbar-button:horizontal:start:decrement,
+cb-window[group]:not([group-lead])
+    ::-webkit-scrollbar-button:horizontal:end:increment {
+    width: 10px;
+}
+cb-window[group]:not([group-lead]) cb-resize {
+    cursor: var(--cursor-ns-resize);
+}
+
+/* Titlebar buttons — original pixel-art aesthetic. 11×11 squares with
+   the glyph drawn via pseudo-element box-shadows (so it scales cleanly
+   on retina + flips color with currentColor). */
+cb-close,
+cb-minimize,
+cb-maximize,
+cb-collapse {
+    display: block;
+    position: relative;
+    width: 11px;
+    height: 11px;
+    flex: 0 0 auto;
+    border: 1px solid rgb(var(--c-fg) / 0.7);
+    background: var(--bg-button);
+    color: rgb(var(--c-fg) / 0.7);
+    cursor: var(--cursor-pointer);
+}
+cb-close:active,
+cb-minimize:active,
+cb-maximize:active,
+cb-collapse:active {
+    background: color-mix(in srgb, rgb(var(--c-fg)) 10%, var(--bg-button));
+}
+cb-window[data-dirty] cb-close:active {
+    background: color-mix(in srgb, rgb(200, 60, 60) 38%, var(--bg-button));
+}
+
+/* Dirty (unsaved-changes) windows tint their close button red so the
+   warning prompt isn't a surprise. The X glyph stays hidden until
+   hover (matching the default behavior) but inherits the red tint. */
+cb-window[data-dirty] cb-close {
+    background: color-mix(in srgb, rgb(200, 60, 60) 28%, var(--bg-button));
+}
+cb-window[data-dirty] cb-close::after {
+    background-color: rgb(200, 60, 60);
+}
+
+/* Close — pixelarticons close glyph rendered via SVG mask so it stays
+   crisp at any DPR and picks up --c-fg / dirty-state tint. */
+cb-close::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-color: rgb(var(--c-fg));
+    mask: url(../img/icons/pixelarticons/close.svg) center/contain no-repeat;
+    -webkit-mask: url(../img/icons/pixelarticons/close.svg) center/contain
+        no-repeat;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+}
+cb-close:hover::after {
+    opacity: 1;
+}
+
+/* Minimize — single bottom line (Win-style "_"). */
+cb-minimize::after {
+    content: "";
+    position: absolute;
+    left: 2px;
+    right: 2px;
+    bottom: 1px;
+    height: 1px;
+    background: currentColor;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+}
+cb-minimize:hover::after {
+    opacity: 1;
+}
+
+/* Maximize — hackernoon "expand" glyph via SVG mask. */
+cb-maximize::after {
+    content: "";
+    position: absolute;
+    inset: 1px;
+    background-color: currentColor;
+    mask: url(../img/icons/hackernoon/regular/expand.svg) center/contain
+        no-repeat;
+    -webkit-mask: url(../img/icons/hackernoon/regular/expand.svg) center/contain
+        no-repeat;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+}
+cb-maximize:hover::after {
+    opacity: 1;
+}
+
+/* Collapse — single center line ("shade up"). Swaps to two-line
+   "shade down" when collapsed. */
+cb-collapse::after {
+    content: "";
+    position: absolute;
+    left: 2px;
+    right: 2px;
+    top: 50%;
+    height: 1px;
+    background: currentColor;
+    transform: translateY(-50%);
+    opacity: 0;
+    transition: opacity 0.15s ease;
+}
+cb-collapse:hover::after {
+    opacity: 1;
+}
+cb-window.collapsed cb-collapse::after {
+    display: none;
+}
+cb-window.collapsed cb-collapse::before {
+    content: "";
+    position: absolute;
+    left: 2px;
+    right: 2px;
+    top: 50%;
+    height: 1px;
+    background: transparent;
+    transform: translateY(-50%);
+    box-shadow:
+        0 -2px 0 currentColor,
+        0 2px 0 currentColor;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+}
+cb-window.collapsed cb-collapse:hover::before {
+    opacity: 1;
+}
+
+/* Maximized: resize handle disabled, edges flush. */
+cb-window.maximized cb-resize {
+    display: none;
+}
+cb-window.maximized {
+    box-shadow: none;
+}
+
+/* Title text — capped so it never overlaps the absolute-positioned
+   buttons. 50px reserved on each side (clears close/min/max on the
+   left and collapse on the right with a small buffer). */
+.cb-title {
+    font-family: "VT323", monospace;
+    font-size: 16px;
+    letter-spacing: 0.05em;
+    padding: 0 10px;
+    height: 18px;
+    line-height: 18px;
+    color: rgb(var(--c-fg) / 0.75);
+    background: var(--bg-button);
+    max-width: calc(100% - 100px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    /* Titles in JS are stored in natural case ("New message", "Sign On");
+     CSS uppercases them for the OS-9 chrome aesthetic so the strings
+     don't have to be shouted in source. */
+    text-transform: uppercase;
+}
+.cb-title-suffix {
+    display: none;
+}
+
+/* Document-window titles trade the single-text layout for an
+   icon | label | chevron row that doubles as a click target.
+   Filenames render as-typed — the OS-9 uppercase aesthetic only
+   applies to non-document windows where the title is a label, not
+   the user-controlled filename. */
+.cb-title[data-document-title] {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    cursor: var(--cursor-pointer);
+    text-transform: none;
+    /* Re-apply the truncation rules to the inner label so the icon +
+     chevron stay visible while only the text ellipsizes. */
+    overflow: visible;
+}
+.cb-title[data-document-title] .cb-title-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+}
+.cb-title[data-document-title]:not(
+        :has(.cb-title-label[contenteditable])
+    ):hover {
+    background: rgb(var(--c-accent) / 0.15);
+}
+.cb-title[data-document-title]:not(
+        :has(.cb-title-label[contenteditable])
+    ):active {
+    background: rgb(var(--c-accent) / 0.25);
+}
+.cb-title-icon {
+    width: 12px;
+    height: 12px;
+    flex: 0 0 auto;
+    /* Icon glyphs are masked SVGs that pick up currentColor — let the
+     title's color cascade in naturally. */
+}
+.cb-title-chevron {
+    flex: 0 0 auto;
+    font-size: 12px;
+    line-height: 1;
+    /* Match the chevron's visual weight to the rest of the title. */
+    color: rgb(var(--c-fg) / 0.6);
+    text-transform: none;
+}
+
+/* While the label is editable (double-clicked into rename mode), show
+   the user's real casing — the surrounding CSS uppercases the title for
+   chrome aesthetics, but during edit the typed value should be visible
+   verbatim. A subtle outline + bg confirm focus. */
+.cb-title-label[contenteditable] {
+    text-transform: none;
+    cursor: var(--cursor-text);
+    outline: none;
+    background: var(--bg-input);
+}
+
+/* Toolbar — the shared chrome strip every app's toolbar should use.
+   Apps wrap their toolbar buttons in `<cb-toolbar class="<app>-toolbar">`
+   so the descendant selectors below give them touch-target sizing,
+   consistent padding, etc. for free on mobile. Per-app CSS adds visual
+   tweaks (gap, custom button borders) without re-declaring layout. */
+cb-toolbar {
+    display: flex;
+    align-items: center;
+    flex: 0 0 auto;
+    min-height: 30px;
+    gap: 4px;
+    padding: 4px 6px;
+    border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
+    background: rgb(var(--c-accent) / 0.04);
+    box-sizing: border-box;
+    min-width: 0;
+    /* Default to clipping toolbar overflow — apps with toolbars wider than
+     their windows (Calendar, Mail compose) used to bleed buttons out the
+     right edge. Apps that want a scrolling toolbar can opt in with
+     overflow-x: auto via their per-app stylesheet. */
+    overflow: hidden;
+}
+html.mobile cb-toolbar {
+    flex-wrap: wrap;
+    row-gap: 6px;
+}
+.filter-btn {
+    font-family: "VT323", monospace;
+    font-size: 14px;
+    letter-spacing: 0.05em;
+    padding: 2px 12px;
+    border: 1px solid transparent;
+    background: none;
+    cursor: var(--cursor-pointer);
+    line-height: 18px;
+    transition:
+        background 0.15s ease,
+        border-color 0.15s ease,
+        color 0.15s ease;
+    color: rgb(var(--c-fg) / 0.55);
+}
+.filter-btn:hover {
+    background: rgb(var(--c-accent) / 0.08);
+}
+.filter-btn.active {
+    color: rgb(var(--c-fg) / 0.9);
+    border-color: rgb(var(--c-accent) / 0.4);
+    background: var(--bg-window);
+}
+
+/* Body content area */
+.cb-body-inner {
+    padding: 10px 12px;
+}
+.cb-body-inner,
+.file-grid {
+    background-image:
+        linear-gradient(to right, var(--win-grid) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--win-grid) 1px, transparent 1px);
+    background-size: 10px 10px;
+    background-attachment: local;
+    --win-grid: rgb(var(--c-accent) / 0.018);
+}
+#content .cb-body-inner p {
+    margin: 0;
+    padding: 0;
+}
+#content .cb-body-inner p + p {
+    margin-top: 12px;
+}
+#content .cb-body-inner p a {
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-style: dotted;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    font: inherit;
+    cursor: var(--cursor-pointer);
+    text-decoration-color: rgb(var(--c-accent) / 0.4);
+}
+#content .cb-body-inner p a:hover {
+    color: rgb(var(--c-accent) / 1);
+    text-decoration-color: rgb(var(--c-accent) / 0.8);
+}
+
+/* Resize handle */
+cb-resize {
+    display: block;
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    width: 10px;
+    height: 10px;
+    cursor: var(--cursor-nwse-resize);
+    z-index: 10;
+    touch-action: none;
+    background-repeat: no-repeat;
+    background-position: center;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><path stroke='%23284870' stroke-opacity='0.6' stroke-width='1' fill='none' d='M2 9 L9 2 M5 9 L9 5 M8 9 L9 8'/></svg>");
+}
+cb-window.collapsed cb-resize {
+    display: none;
+}
+
+/* Statusbar */
+cb-statusbar {
+    display: flex;
+    align-items: center;
+    min-height: 26px;
+    border-top: 1px solid rgb(var(--c-accent) / 0.3);
+    padding: 4px 10px;
+    font-family: "VT323", monospace;
+    font-size: 14px;
+    color: rgb(var(--c-fg) / 0.5);
+    background: rgb(var(--c-accent) / 0.06);
+    /* Status text must never wrap — a status bar that grows another row
+     pushes the rest of the chrome around and reads as broken. Truncate
+     overflow with an ellipsis instead. Flex children with their own
+     min-width:0 still get the same treatment via inheritance. */
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+/* Direct flex children need their own min-width:0 + overflow rule for
+   ellipsis to apply inside the flex item. */
+cb-statusbar > * {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+cb-statusbar a {
+    color: rgb(var(--c-accent) / 0.85);
+    text-decoration: underline;
+}
+cb-statusbar a:hover {
+    color: rgb(var(--c-accent));
+}
+
+/* Scrollable inner body */
+.cb-scroll {
+    height: calc(100vh - 260px);
+    overflow-y: scroll !important;
+    overflow-x: hidden;
+}
+
+/* Webkit scrollbar styling — applied universally so every scrollable
+   element on the page (timeline, playlist, Paint's large-image wrap,
+   cb-table data grids, etc.) gets the same look. Both axes get chevron
+   buttons at each end + accent-tinted track and thumb. */
+::-webkit-scrollbar {
+    width: 16px;
+    height: 16px;
+}
+/* Hide the "double-end" phantom buttons some browsers expose: a
+   scroll-forward button at the start, or a scroll-backward button at
+   the end. Only the natural-direction buttons (decrement at start,
+   increment at end) remain. */
+::-webkit-scrollbar-button:start:increment,
+::-webkit-scrollbar-button:end:decrement {
+    display: none;
+}
+::-webkit-scrollbar-button:vertical:start:decrement,
+::-webkit-scrollbar-button:vertical:end:increment {
+    display: block;
+    height: 16px;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+::-webkit-scrollbar-button:horizontal:start:decrement,
+::-webkit-scrollbar-button:horizontal:end:increment {
+    display: block;
+    width: 16px;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+::-webkit-scrollbar-button:vertical:start:decrement {
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='none' stroke='%23284870' stroke-width='1.3' stroke-linecap='square' d='M 5 9 L 8 6 L 11 9'/></svg>");
+}
+::-webkit-scrollbar-button:vertical:end:increment {
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='none' stroke='%23284870' stroke-width='1.3' stroke-linecap='square' d='M 5 7 L 8 10 L 11 7'/></svg>");
+}
+::-webkit-scrollbar-button:horizontal:start:decrement {
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='none' stroke='%23284870' stroke-width='1.3' stroke-linecap='square' d='M 9 5 L 6 8 L 9 11'/></svg>");
+}
+::-webkit-scrollbar-button:horizontal:end:increment {
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='none' stroke='%23284870' stroke-width='1.3' stroke-linecap='square' d='M 7 5 L 10 8 L 7 11'/></svg>");
+}
+::-webkit-scrollbar-track {
+    background: var(--bg-scroll-track);
+}
+::-webkit-scrollbar-track:vertical {
+    border-left: 1px solid rgb(var(--c-accent) / 0.3);
+}
+::-webkit-scrollbar-track:horizontal {
+    border-top: 1px solid rgb(var(--c-accent) / 0.3);
+}
+::-webkit-scrollbar-corner {
+    background: var(--bg-scroll-track);
+    border-left: 1px solid rgb(var(--c-accent) / 0.3);
+    border-top: 1px solid rgb(var(--c-accent) / 0.3);
+}
+::-webkit-scrollbar-thumb {
+    background: rgb(var(--c-accent) / 0.25);
+}
+::-webkit-scrollbar-thumb:hover {
+    background: rgb(var(--c-accent) / 0.35);
+}
+::-webkit-scrollbar-button {
+    background-color: rgb(var(--c-accent) / 0.08);
+}
+::-webkit-scrollbar-button:hover {
+    background-color: rgb(var(--c-accent) / 0.18);
+}
+::-webkit-scrollbar-button:vertical:start:decrement {
+    border-left: 1px solid rgb(var(--c-accent) / 0.4);
+    border-bottom: 1px solid rgb(var(--c-accent) / 0.4);
+}
+::-webkit-scrollbar-button:vertical:end:increment {
+    border-left: 1px solid rgb(var(--c-accent) / 0.4);
+    border-top: 1px solid rgb(var(--c-accent) / 0.4);
+}
+::-webkit-scrollbar-button:horizontal:start:decrement {
+    border-top: 1px solid rgb(var(--c-accent) / 0.4);
+    border-right: 1px solid rgb(var(--c-accent) / 0.4);
+}
+::-webkit-scrollbar-button:horizontal:end:increment {
+    border-top: 1px solid rgb(var(--c-accent) / 0.4);
+    border-left: 1px solid rgb(var(--c-accent) / 0.4);
+}
+
+/* Dark-mode tweaks consolidated. Most rules already flip via the --c-*
+   tokens; only alpha-tweaked variants and embedded-SVG strokes (which
+   can't reference tokens) live here. */
+@media (prefers-color-scheme: dark) {
+    cb-window {
+        border-color: rgb(var(--c-accent) / 0.6);
+        box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.15);
+    }
+    cb-body::after {
+        background: rgb(var(--c-accent) / 0.6);
+    }
+    cb-titlebar {
+        border-bottom-color: rgb(var(--c-accent) / 0.6);
+        background: repeating-linear-gradient(
+            0deg,
+            transparent 0px,
+            transparent 1px,
+            rgb(var(--c-accent) / 0.18) 1px,
+            rgb(var(--c-accent) / 0.18) 2px
+        );
+    }
+    cb-close,
+    cb-minimize,
+    cb-maximize,
+    cb-collapse {
+        border-color: rgb(var(--c-fg) / 0.6);
+        color: rgb(var(--c-fg) / 0.6);
+    }
+    .cb-title {
+        color: rgb(var(--c-fg) / 0.75);
+    }
+    cb-toolbar {
+        border-bottom-color: rgb(var(--c-accent) / 0.25);
+        background: rgb(var(--c-accent) / 0.03);
+    }
+    .filter-btn {
+        color: rgb(var(--c-fg) / 0.85);
+    }
+    .filter-btn:hover {
+        background: rgb(var(--c-accent) / 0.06);
+    }
+    .filter-btn.active {
+        color: rgb(var(--c-fg) / 0.9);
+        border-color: rgb(var(--c-accent) / 0.45);
+    }
+    .cb-body-inner,
+    .file-grid {
+        --win-grid: rgb(var(--c-accent) / 0.015);
+    }
+    #content .cb-body-inner p a {
+        text-decoration-color: rgb(var(--c-accent) / 0.5);
+    }
+    #content .cb-body-inner p a:hover {
+        color: rgb(var(--c-fg) / 1);
+        text-decoration-color: rgb(var(--c-accent) / 0.9);
+    }
+    cb-resize {
+        background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><path stroke='%23a0c8ff' stroke-opacity='0.5' stroke-width='1' fill='none' d='M2 9 L9 2 M5 9 L9 5 M8 9 L9 8'/></svg>");
+    }
+    cb-statusbar {
+        border-top-color: rgb(var(--c-accent) / 0.25);
+        color: rgb(var(--c-fg) / 0.85);
+        background: rgb(var(--c-accent) / 0.05);
+    }
+    ::-webkit-scrollbar-button:vertical:start:decrement {
+        background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='none' stroke='%23a0c8ff' stroke-width='1.3' stroke-linecap='square' d='M 5 9 L 8 6 L 11 9'/></svg>");
+    }
+    ::-webkit-scrollbar-button:vertical:end:increment {
+        background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='none' stroke='%23a0c8ff' stroke-width='1.3' stroke-linecap='square' d='M 5 7 L 8 10 L 11 7'/></svg>");
+    }
+    ::-webkit-scrollbar-button:horizontal:start:decrement {
+        background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='none' stroke='%23a0c8ff' stroke-width='1.3' stroke-linecap='square' d='M 9 5 L 6 8 L 9 11'/></svg>");
+    }
+    ::-webkit-scrollbar-button:horizontal:end:increment {
+        background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='none' stroke='%23a0c8ff' stroke-width='1.3' stroke-linecap='square' d='M 7 5 L 10 8 L 7 11'/></svg>");
+    }
+    ::-webkit-scrollbar-track {
+        border-left-color: rgb(var(--c-accent) / 0.25);
+    }
+    ::-webkit-scrollbar-thumb {
+        background: rgb(var(--c-accent) / 0.18);
+    }
+    ::-webkit-scrollbar-thumb:hover {
+        background: rgb(var(--c-accent) / 0.3);
+    }
+    ::-webkit-scrollbar-button {
+        background-color: rgb(var(--c-accent) / 0.05);
+    }
+    ::-webkit-scrollbar-button:hover {
+        background-color: rgb(var(--c-accent) / 0.15);
+    }
+    ::-webkit-scrollbar-button:vertical:start:decrement {
+        border-left-color: rgb(var(--c-accent) / 0.35);
+        border-bottom-color: rgb(var(--c-accent) / 0.35);
+    }
+    ::-webkit-scrollbar-button:vertical:end:increment {
+        border-left-color: rgb(var(--c-accent) / 0.35);
+        border-top-color: rgb(var(--c-accent) / 0.35);
+    }
+    ::-webkit-scrollbar-button:horizontal:start:decrement {
+        border-top-color: rgb(var(--c-accent) / 0.35);
+        border-right-color: rgb(var(--c-accent) / 0.35);
+    }
+    ::-webkit-scrollbar-button:horizontal:end:increment {
+        border-top-color: rgb(var(--c-accent) / 0.35);
+        border-left-color: rgb(var(--c-accent) / 0.35);
+    }
+}
+
+/* ── Mobile (Windows CE) ────────────────────────────────────────────
+   Strip chrome from main app windows: no titlebar, no resize handle,
+   no soft shadow (windows fill the working area edge-to-edge). Utility
+   windows (Properties, Preferences, dialogs) keep their compact
+   chrome so they remain dismissable as popovers. Non-lead cluster
+   members (Viz, Playlist, Sequencer behind Amp) hide entirely so
+   the mobile experience shows only the lead full-screen — their state
+   stays alive in the DOM and is reachable from the lead's own UI. */
+/* Utility windows opt into the same mobile chrome as regular apps —
+   maximized to the viewport, no titlebar/border/shadow — so a dialog
+   doesn't read as a tiny popover on a phone. They rely on in-content
+   buttons (Cancel/OK/Close) for dismissal since they aren't tracked by
+   the switcher. */
+html.mobile cb-window > cb-titlebar {
+    display: none;
+}
+html.mobile cb-window > cb-resize {
+    display: none;
+}
+html.mobile cb-window {
+    border-width: 0;
+    box-shadow: none;
+}
+html.mobile cb-window > cb-body::after {
+    display: none;
+}
+/* Hide non-lead cluster members on mobile so each cluster shows only
+   its lead. Amp is exempt — its onLayout pass stacks all members
+   vertically into the working area, so they need to remain in flow.
+   Excluding amp here (rather than over-overriding with `display:
+   revert`) keeps cb-window.minimized's `display:none` working: a higher-
+   specificity revert beats `.minimized`, so show-desktop / minimize
+   silently leave the panels onscreen. */
+html.mobile cb-window[group]:not([group-lead]):not([group="amp"]) {
+    display: none !important;
+}
+/* Visible separator between stacked Amp cluster members on mobile —
+   chrome is hidden so without this each member's bounds blur into the
+   next, and the empty Viz panel reads as "Viz isn't showing up". */
+html.mobile cb-window[group="amp"]:not([group-lead]) {
+    border-top: 1px solid rgb(var(--c-accent) / 0.35) !important;
+    border-bottom-width: 0;
+}
+/* cb-body becomes a flex column so the app body fills the maximized
+   window without depending on applyHeight (which doesn't know about
+   per-app toolbar classes like .cb-filer-toolbar). cb-toolbar and
+   cb-statusbar keep their natural size; everything else stretches. */
+html.mobile cb-window > cb-body {
+    display: flex;
+    flex-direction: column;
+}
+html.mobile cb-window > cb-body > * {
+    flex: 1 1 auto;
+    min-height: 0;
+}
+html.mobile cb-window > cb-body > cb-toolbar,
+html.mobile cb-window > cb-body > cb-statusbar {
+    flex: 0 0 auto;
+}
+/* .cb-scroll defaults to calc(100vh - 260px), assuming desktop chrome
+   offsets. Flex layout sizes it directly on mobile — clear the calc. */
+html.mobile cb-window .cb-scroll {
+    height: auto;
+}
+
+/* Mobile toolbar sizing — applies to every <cb-toolbar> across the app
+   (Filer, Browser, Cards, Cam, Groove, Registry, …). Apps keep their own
+   button visual styles; this just enforces touch target geometry. */
+html.mobile cb-toolbar {
+    min-height: 44px;
+    padding: 4px 8px;
+    gap: 6px;
+}
+html.mobile cb-toolbar button,
+html.mobile cb-toolbar select {
+    min-height: 36px;
+    min-width: 36px;
+    font-size: 16px;
+}
+html.mobile cb-toolbar .filter-btn {
+    font-size: 17px;
+    padding: 8px 14px;
+    line-height: 20px;
+}
+html.mobile cb-toolbar .px-icon {
+    width: 20px;
+    height: 20px;
+}
+html.mobile cb-toolbar input[type="text"],
+html.mobile cb-toolbar input:not([type]) {
+    font-size: 16px;
+    min-height: 36px;
+    padding: 6px 10px;
+}
+
+/* Drag-anywhere cursor override: while a drag-anywhere window is being
+   dragged, cb-window.js adds .cb-window-dragging to <html>. Force the
+   grabbing cursor on every element so the visual cursor stays grabbing
+   regardless of pointer-capture quirks that freeze the captured-element
+   cursor at pointerdown time. */
+html.cb-window-dragging,
+html.cb-window-dragging * {
+    cursor: var(--cursor-grabbing) \!important;
+}

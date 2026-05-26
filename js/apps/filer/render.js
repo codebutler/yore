@@ -17,11 +17,11 @@ function setViewMode(mode) {
 }
 
 // Tree-sidebar visibility persists globally, like the view mode. Default
-// off — the sidebar is an opt-in browsing aid, toggled from the toolbar.
+// on — only an explicit '0' (toggled off) hides it.
 const SIDEBAR_KEY = 'filer.sidebar';
 function getSidebarVisible() {
-  try { return localStorage.getItem(SIDEBAR_KEY) === '1'; }
-  catch { return false; }
+  try { return localStorage.getItem(SIDEBAR_KEY) !== '0'; }
+  catch { return true; }
 }
 function setSidebarVisible(on) {
   try { localStorage.setItem(SIDEBAR_KEY, on ? '1' : '0'); } catch {}

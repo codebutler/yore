@@ -81,6 +81,9 @@
 /* Status / feedback */
 .px-check         { --icon: url(../img/icons/pixelarticons/check.svg); }
 .px-check-double  { --icon: url(../img/icons/pixelarticons/check-double.svg); }
+.px-checkbox      { --icon: url(../img/icons/pixelarticons/checkbox.svg); }
+.px-checkbox-on   { --icon: url(../img/icons/pixelarticons/checkbox-on.svg); }
+.px-checklist     { --icon: url(../img/icons/pixelarticons/v1/checklist.svg); }
 .px-clock         { --icon: url(../img/icons/pixelarticons/clock.svg); }
 .px-calendar-2    { --icon: url(../img/icons/pixelarticons/calendar-2.svg); }
 .px-calendar      { --icon: url(../img/icons/pixelarticons/calendar.svg); }

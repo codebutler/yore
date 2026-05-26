@@ -96,6 +96,7 @@ import { manifest as heartsManifest    } from './apps/hearts/manifest.js';
 import { manifest as paintManifest     } from './apps/paint/manifest.js';
 import { manifest as clockManifest     } from './apps/clock/manifest.js';
 import { manifest as calendarManifest  } from './apps/calendar/manifest.js';
+import { manifest as tasksManifest     } from './apps/tasks/manifest.js';
 import { manifest as cardsManifest     } from './apps/cards/manifest.js';
 import { manifest as internalsManifest } from './apps/internals/manifest.js';
 import { manifest as glyphsManifest    } from './apps/glyphs/manifest.js';
@@ -153,6 +154,7 @@ export const APPS = {
   paint:                 paintManifest,
   clock:                 clockManifest,
   calendar:              calendarManifest,
+  tasks:                 tasksManifest,
   cards:                 cardsManifest,
   internals:             internalsManifest,
   glyphs:                glyphsManifest,

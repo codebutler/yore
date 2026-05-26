@@ -1,8 +1,11 @@
-// Minimal, dependency-light markdown → HTML renderer. Pure string in,
-// string out — no DOM, no storage — so it imports cleanly under `bun test`
-// and is shared by Surf (file viewer) and Text (live preview panel).
-// Supports h1–h6, paragraphs, ordered/unordered lists, bold/italic/inline
-// code, links and inline images. Deliberately small; not CommonMark.
+// Markdown → HTML rendering, shared by Surf (file viewer) and Text (live
+// preview panel). Backed by the vendored `marked` (GFM: tables, fenced
+// code, task lists, autolinks). Pure string in, string out — no DOM, no
+// storage — so it imports cleanly under `bun test`. Output is rendered
+// into a sandboxed iframe by both consumers, so raw-HTML passthrough can't
+// execute and no separate sanitizer is needed.
+
+import { marked } from '../vendor/marked/marked.mjs';
 
 export function escapeHtml(s) {
   return s.replace(/[&<>"']/g, c => ({
@@ -10,57 +13,9 @@ export function escapeHtml(s) {
   }[c]));
 }
 
-function inline(s) {
-  let out = escapeHtml(s);
-  out = out.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_, alt, src) =>
-    `<img src="${src}" alt="${alt}">`);
-  out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, text, href) =>
-    `<a href="${href}">${text}</a>`);
-  out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-  out = out.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>');
-  out = out.replace(/`([^`]+)`/g, '<code>$1</code>');
-  return out;
-}
-
 export function mdToHtml(md) {
-  const lines = md.replace(/\r\n?/g, '\n').split('\n');
-  const out = [];
-  let para = [];
-  let list = null;        // { tag: 'ul'|'ol', items: string[] }
-  const flushPara = () => {
-    if (para.length === 0) return;
-    out.push('<p>' + inline(para.join(' ')) + '</p>');
-    para = [];
-  };
-  const flushList = () => {
-    if (!list) return;
-    out.push(`<${list.tag}>${list.items.map((i) => `<li>${inline(i)}</li>`).join('')}</${list.tag}>`);
-    list = null;
-  };
-  for (const line of lines) {
-    if (line.trim() === '') { flushPara(); flushList(); continue; }
-    const h = line.match(/^(#{1,6})\s+(.*)$/);
-    if (h) {
-      flushPara(); flushList();
-      const level = h[1].length;
-      out.push(`<h${level}>${inline(h[2])}</h${level}>`);
-      continue;
-    }
-    const ul = line.match(/^\s*[-*]\s+(.*)$/);
-    const ol = !ul && line.match(/^\s*\d+\.\s+(.*)$/);
-    if (ul || ol) {
-      flushPara();
-      const tag = ul ? 'ul' : 'ol';
-      if (!list || list.tag !== tag) { flushList(); list = { tag, items: [] }; }
-      list.items.push((ul || ol)[1]);
-      continue;
-    }
-    flushList();
-    para.push(line.trim());
-  }
-  flushPara();
-  flushList();
-  return out.join('\n');
+  // Synchronous by default (no `async` option); GFM is on by default.
+  return /** @type {string} */ (marked.parse(md ?? ''));
 }
 
 export function wrapMarkdownHtml(bodyHtml) {
@@ -106,6 +61,38 @@ export function wrapMarkdownHtml(bodyHtml) {
     border-radius: 2px;
     font-size: 0.92em;
   }
+  h4, h5, h6 {
+    font-family: 'Workbench', monospace;
+    color: rgb(var(--c-accent));
+    margin: 0 0 12px;
+    letter-spacing: 0.04em;
+  }
+  h4 { font-size: 16px; }
+  h5 { font-size: 14px; }
+  h6 { font-size: 13px; opacity: 0.8; }
+  li > ul, li > ol { margin: 4px 0 0; }
+  blockquote {
+    margin: 0 0 14px;
+    padding: 2px 16px;
+    border-left: 3px solid rgb(var(--c-accent) / 0.5);
+    color: rgb(var(--c-fg) / 0.8);
+  }
+  hr { border: 0; border-top: 1px solid rgb(var(--c-fg) / 0.2); margin: 20px 0; }
+  pre {
+    margin: 0 0 14px;
+    padding: 12px 14px;
+    background: rgb(var(--c-accent) / 0.08);
+    border-radius: 4px;
+    overflow-x: auto;
+  }
+  /* Fenced code blocks: the <pre> owns the block backdrop, so the inner
+     <code> drops the inline pill styling. */
+  pre code { background: none; padding: 0; font-size: 0.88em; line-height: 1.45; }
+  table { border-collapse: collapse; margin: 0 0 14px; font-size: 0.95em; }
+  th, td { border: 1px solid rgb(var(--c-fg) / 0.2); padding: 5px 10px; text-align: left; }
+  th { background: rgb(var(--c-accent) / 0.1); font-weight: 600; }
+  del { opacity: 0.6; }
+  li > input[type="checkbox"] { margin-right: 6px; vertical-align: middle; }
 </style>
 </head>
 <body>

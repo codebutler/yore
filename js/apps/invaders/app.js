@@ -4,7 +4,14 @@
 import { mountWindow, getSingletonWindow } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { buildToyShell, makeWindowedHost } from '../lib/toy-shell.js';
+import { importCss } from '../../css-import.js';
 import { createGame } from './game.js';
+
+// The window is isolated (shadow-DOM), so the global `.toy-shell` layout CSS
+// that buildToyShell adopts into `document` doesn't reach the shadow root.
+// Adopt the same sheet into the root via the `styles` manifest field —
+// importCss is per-URL cached, so this shares the one sheet, no duplication.
+const shellSheet = importCss(import.meta.url, '../lib/toy-shell.css');
 
 const TITLE = 'Invaders';
 const APP_ID = 'invaders-app';
@@ -75,6 +82,8 @@ export function create() {
       title: TITLE,
       singleton: true,
       minimized: true,
+      isolated: true,
+      styles: [shellSheet],
       minWidth: 360,
       minHeight: 360,
       width: 640,

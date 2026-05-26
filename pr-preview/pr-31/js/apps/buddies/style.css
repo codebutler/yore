@@ -1,0 +1,1196 @@
+/* Chat app styles — follow the site's schematic/VT323 design language.
+ * Form controls and buttons inherit from base.css globals; this file
+ * only adds chat-specific layout. Everything keys off --c-accent /
+ * --c-fg / --bg-window / --bg-button so dark mode flips automatically.
+ */
+
+/* ── shared building blocks ──────────────────────────────────────────── */
+.cb-talk-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-family: 'VT323', monospace;
+  font-size: 12px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: rgb(var(--c-fg) / 0.55);
+}
+.cb-talk-field input,
+.cb-talk-field select,
+.cb-talk-field textarea {
+  width: 100%;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.cb-talk-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: 'VT323', monospace;
+  font-size: 13px;
+  color: rgb(var(--c-fg) / 0.7);
+  cursor: var(--cursor-pointer);
+}
+.cb-talk-checkbox input { width: auto; }
+.cb-talk-link {
+  color: rgb(var(--c-accent) / 0.9);
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  cursor: var(--cursor-pointer);
+  font-family: 'VT323', monospace;
+  font-size: 12px;
+}
+.cb-talk-identicon { image-rendering: pixelated; }
+
+/* ── sign-on ─────────────────────────────────────────────────────────── */
+/* Base layout is fully responsive — fills its container as a hero card.
+   On mobile the maximized window stretches it edge-to-edge naturally.
+   Desktop adds width/height bounds further down to lock it back to the
+   compact AIM-style 220px card. */
+.cb-talk-signon {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.cb-talk-signon-logo {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 20px;
+  background: rgb(var(--c-accent) / 0.06);
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
+  color: rgb(var(--c-accent) / 0.9);
+}
+.cb-talk-signon-icon {
+  width: 160px;
+  height: 160px;
+  display: block;
+}
+.cb-talk-signon-wordmark {
+  margin-top: 20px;
+  font-family: 'VT323', monospace;
+  font-size: 20px;
+  letter-spacing: 0.06em;
+  color: rgb(var(--c-fg) / 0.75);
+  text-align: center;
+}
+.cb-talk-signon-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 24px 8px;
+}
+.cb-talk-signon-form .cb-talk-field { font-size: 14px; }
+.cb-talk-signon-status {
+  font-family: 'VT323', monospace;
+  font-size: 16px;
+  color: rgb(var(--c-accent) / 0.9);
+  font-style: italic;
+}
+.cb-talk-signon-error {
+  font-family: 'VT323', monospace;
+  font-size: 16px;
+  color: rgb(var(--c-fg) / 0.9);
+  background: rgb(var(--c-accent) / 0.06);
+  border: 1px solid rgb(var(--c-accent) / 0.3);
+  padding: 5px 7px;
+}
+.cb-talk-signon-actions {
+  display: flex;
+  justify-content: stretch;
+  padding: 12px 24px 28px;
+}
+.cb-talk-signon-actions .cb-talk-signon-go {
+  flex: 1 1 auto;
+  min-height: 48px;
+  font-size: 16px;
+}
+
+/* Desktop: pin the sign-on view back to its compact card form factor.
+   The window is shrink-to-fit, so .cb-talk-signon's intrinsic width also
+   sets the window width. */
+html:not(.mobile) .cb-talk-signon {
+  width: 220px;
+  height: auto;
+}
+html:not(.mobile) .cb-talk-signon-logo {
+  flex: 0 0 auto;
+  padding: 22px 12px 16px;
+}
+html:not(.mobile) .cb-talk-signon-icon {
+  width: 96px;
+  height: 96px;
+}
+html:not(.mobile) .cb-talk-signon-wordmark {
+  margin-top: 12px;
+  font-size: 14px;
+}
+html:not(.mobile) .cb-talk-signon-form {
+  gap: 10px;
+  padding: 14px 14px 4px;
+}
+html:not(.mobile) .cb-talk-signon-form .cb-talk-field { font-size: 12px; }
+/* Input keeps base.css's input sizing on desktop. Mobile bumps it via
+   the rule below. */
+html.mobile .cb-talk-signon-form input {
+  font-size: 18px;
+  padding: 10px 12px;
+}
+html:not(.mobile) .cb-talk-signon-status { font-size: 12px; }
+html:not(.mobile) .cb-talk-signon-error { font-size: 13px; }
+html:not(.mobile) .cb-talk-signon-actions {
+  justify-content: flex-end;
+  padding: 8px 14px 14px;
+}
+html:not(.mobile) .cb-talk-signon-actions .cb-talk-signon-go {
+  flex: 0 0 auto;
+  min-height: 0;
+  font-size: inherit;
+}
+.cb-talk-progressbar {
+  height: 6px;
+  background: rgb(var(--c-accent) / 0.06);
+  border: 1px solid rgb(var(--c-accent) / 0.3);
+  overflow: hidden;
+  position: relative;
+}
+.cb-talk-progressbar-fill {
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 30%;
+  background: rgb(var(--c-accent) / 0.4);
+  animation: cb-talk-progress 1.4s linear infinite;
+}
+@keyframes cb-talk-progress {
+  0%   { left: -30%; }
+  100% { left: 100%; }
+}
+
+/* ── buddy list ──────────────────────────────────────────────────────── */
+.cb-talk-buddy-list {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  /* Min sizes enforced by cb-window via mountWindow's minWidth/minHeight —
+     keeping them here too caused the inner column to overflow the body
+     when the user dragged the resize grip to the floor. */
+}
+/* Banner, self header, and foot row don't shrink; the groups area
+   between them is the flex child that scrolls. */
+.cb-talk-buddy-list-banner,
+.cb-talk-self,
+.cb-talk-buddy-list-foot { flex: 0 0 auto; }
+.cb-talk-buddy-list-banner {
+  background: rgb(var(--c-accent) / 0.06);
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
+  padding: 4px 8px;
+  font-family: 'VT323', monospace;
+  font-size: 12px;
+  color: rgb(var(--c-fg) / 0.7);
+}
+.cb-talk-self {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  padding: 6px 8px;
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
+  background: rgb(var(--c-accent) / 0.04);
+}
+.cb-talk-self-info { flex: 1; min-width: 0; }
+.cb-talk-self-name {
+  font-family: 'VT323', monospace;
+  font-size: 14px;
+  color: rgb(var(--c-fg) / 0.9);
+  letter-spacing: 0.03em;
+}
+.cb-talk-self-status {
+  font-size: 12px;
+  background: var(--bg-button);
+}
+.cb-talk-self-sharing {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  margin-top: 3px;
+  font-family: 'VT323', monospace;
+}
+.cb-talk-self-sharing .cb-talk-buddy-activity {
+  font-size: 12px;
+  color: rgb(var(--c-fg) / 0.7);
+}
+.cb-talk-buddy-list-body {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+}
+.cb-talk-group { margin: 0; }
+.cb-talk-group-header {
+  padding: 3px 8px;
+  font-family: 'VT323', monospace;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgb(var(--c-fg) / 0.7);
+  background: rgb(var(--c-accent) / 0.05);
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.2);
+  cursor: var(--cursor-pointer);
+}
+.cb-talk-group-twisty {
+  display: inline-block;
+  width: 1em;
+  color: rgb(var(--c-accent) / 0.7);
+}
+.cb-talk-group.collapsed .cb-talk-group-twisty { transform: rotate(-90deg); }
+.cb-talk-group.collapsed .cb-talk-group-list { display: none; }
+.cb-talk-group-count {
+  color: rgb(var(--c-fg) / 0.45);
+  font-size: 11px;
+  margin-left: 4px;
+}
+.cb-talk-group-list { list-style: none; margin: 0; padding: 2px 0; }
+.cb-talk-buddy-row, .cb-talk-room-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  font-family: 'VT323', monospace;
+  font-size: 14px;
+  color: rgb(var(--c-fg) / 0.85);
+  cursor: var(--cursor-pointer);
+}
+/* Stack the screen name and any activity lines into a flex-column so the
+   activity falls below the name. The wrapper takes the row's free space;
+   min-width:0 lets the children's text-overflow ellipses actually kick in
+   (a flex item's intrinsic min-width is its content otherwise). */
+.cb-talk-buddy-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+.cb-talk-buddy-activity {
+  font-size: 11px;
+  color: rgb(var(--c-fg) / 0.55);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.cb-talk-buddy-activity .px-icon {
+  color: rgb(var(--c-accent) / 0.7);
+  font-size: 10px;
+}
+.cb-talk-buddy-row:hover, .cb-talk-room-row:hover {
+  background: rgb(var(--c-accent) / 0.1);
+}
+.cb-talk-buddy-row.is-selected, .cb-talk-room-row.is-selected {
+  background: rgb(var(--c-accent) / 0.22);
+  color: rgb(var(--c-fg) / 1);
+}
+.cb-talk-status-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.cb-talk-status-green {
+  background: rgb(var(--c-accent) / 0.85);
+  box-shadow: 0 0 0 1px rgb(var(--c-accent) / 0.4) inset;
+}
+.cb-talk-status-yellow {
+  background: rgb(var(--c-accent) / 0.45);
+  box-shadow: 0 0 0 1px rgb(var(--c-accent) / 0.6) inset;
+}
+.cb-talk-status-gray {
+  background: rgb(var(--c-fg) / 0.25);
+}
+.cb-talk-buddy-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cb-talk-buddy-name.cb-talk-warned { text-decoration: line-through; opacity: 0.75; }
+.cb-talk-warn-badge {
+  font-family: 'VT323', monospace;
+  font-size: 11px;
+  background: rgb(var(--c-accent) / 0.2);
+  color: rgb(var(--c-fg) / 0.85);
+  border: 1px solid rgb(var(--c-accent) / 0.4);
+  padding: 0 4px;
+  letter-spacing: 0.05em;
+}
+.cb-talk-offline-row { opacity: 0.65; }
+.cb-talk-offline-row .cb-talk-buddy-name { color: rgb(var(--c-fg) / 0.6); }
+.cb-talk-room-icon {
+  font-family: 'VT323', monospace;
+  color: rgb(var(--c-accent) / 0.8);
+  width: 14px;
+  text-align: center;
+}
+.cb-talk-room-count {
+  font-size: 11px;
+  color: rgb(var(--c-fg) / 0.5);
+}
+.cb-talk-room-join {
+  color: rgb(var(--c-accent) / 0.85);
+  font-style: italic;
+}
+.cb-talk-buddy-list-foot {
+  display: flex;
+  gap: 4px;
+  padding: 6px;
+  border-top: 1px solid rgb(var(--c-accent) / 0.3);
+  background: rgb(var(--c-accent) / 0.04);
+}
+.cb-talk-buddy-list-foot .cb-talk-button { flex: 1; padding: 3px 0; }
+
+/* Mobile buddy list: scale up the touch targets and densify-spacing so
+   each row, group header, and footer button reaches ~44px. The compact
+   desktop values stay as the base; this block lifts them on mobile. */
+html.mobile .cb-talk-self {
+  padding: 12px 16px;
+  gap: 12px;
+  align-items: center;
+}
+html.mobile .cb-talk-self-icon {
+  width: 40px;
+  height: 40px;
+}
+html.mobile .cb-talk-self-name { font-size: 18px; }
+html.mobile .cb-talk-self-status {
+  font-size: 16px;
+  padding: 6px 26px 6px 8px;
+  min-height: 36px;
+}
+html.mobile .cb-talk-self-sharing .cb-talk-buddy-activity { font-size: 14px; }
+html.mobile .cb-talk-group-header {
+  padding: 12px 16px;
+  font-size: 14px;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+html.mobile .cb-talk-group-count { font-size: 13px; }
+html.mobile .cb-talk-group-list { padding: 4px 0; }
+html.mobile .cb-talk-buddy-row,
+html.mobile .cb-talk-room-row {
+  padding: 10px 16px;
+  font-size: 18px;
+  min-height: 44px;
+  gap: 12px;
+}
+html.mobile .cb-talk-buddy-list-foot {
+  gap: 8px;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  justify-content: space-around;
+}
+html.mobile .cb-talk-buddy-list-foot .cb-talk-actionbtn {
+  flex: 1;
+  width: auto;
+  height: 48px;
+  min-width: 0;
+}
+html.mobile .cb-talk-buddy-list-foot .cb-talk-actionbtn .px-icon {
+  width: 24px;
+  height: 24px;
+}
+
+/* ── context menu ────────────────────────────────────────────────────── */
+.cb-talk-context-menu {
+  position: fixed;
+  background: var(--bg-window);
+  border: 1px solid rgb(var(--c-accent) / 0.55);
+  box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.2);
+  z-index: 9999;
+  font-family: 'VT323', monospace;
+  font-size: 14px;
+  min-width: 180px;
+  padding: 2px 0;
+}
+.cb-talk-context-item {
+  padding: 3px 14px;
+  color: rgb(var(--c-fg) / 0.85);
+  cursor: var(--cursor-pointer);
+}
+.cb-talk-context-item:hover {
+  background: rgb(var(--c-accent) / 0.2);
+  color: rgb(var(--c-fg) / 1);
+}
+
+/* ── IM window ───────────────────────────────────────────────────────── */
+.cb-talk-im {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  width: 100%;
+  /* Min sizes live on the cb-window (via mountWindow's minWidth/minHeight),
+     not here — the inner min-height: 300px would expand past the body's
+     height when the user pulls the resize grip to its floor, clipping
+     the action bar at the bottom. */
+}
+.cb-talk-im-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 10px;
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
+  background: rgb(var(--c-accent) / 0.04);
+  font-family: 'VT323', monospace;
+}
+.cb-talk-im-name {
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  color: rgb(var(--c-fg) / 0.95);
+}
+.cb-talk-im-substatus {
+  font-size: 11px;
+  color: rgb(var(--c-fg) / 0.55);
+}
+.cb-talk-im-warnstrip {
+  margin-left: auto;
+  font-size: 11px;
+  color: rgb(var(--c-fg) / 0.6);
+  letter-spacing: 0.04em;
+}
+.cb-talk-im-warn-pct { color: rgb(var(--c-accent) / 0.9); }
+.cb-talk-im-toolbar, .cb-talk-room-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border-top: 1px solid rgb(var(--c-accent) / 0.2);
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.2);
+  background: rgb(var(--c-accent) / 0.04);
+}
+.cb-talk-tool {
+  font-family: 'VT323', monospace;
+  font-size: 13px;
+  padding: 2px 8px;
+  border: 1px solid rgb(var(--c-accent) / 0.3);
+  background: var(--bg-button);
+  color: rgb(var(--c-fg) / 0.8);
+  cursor: var(--cursor-pointer);
+  line-height: 16px;
+  min-width: 22px;
+}
+.cb-talk-tool:hover { background: rgb(var(--c-accent) / 0.1); }
+.cb-talk-tool.active {
+  background: rgb(var(--c-accent) / 0.22);
+  color: rgb(var(--c-fg) / 1);
+}
+.cb-talk-tool-color {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+}
+.cb-talk-tool-color input {
+  border: 0;
+  padding: 0;
+  height: 20px;
+  width: 24px;
+  cursor: var(--cursor-pointer);
+  background: transparent;
+}
+.cb-talk-smiley-picker { padding: 1px 4px; }
+
+.cb-talk-im-log, .cb-talk-room-log {
+  flex: 1 1 auto;
+  /* Floor a few rows of log so the user can't crush the chat area to
+     zero with the resize grip. cb-window's min-content measurement
+     picks this up automatically as part of the resize floor.
+     overflow-y still does the scrolling above this floor. */
+  min-height: 80px;
+  overflow-y: auto;
+  padding: 6px 10px;
+  background: var(--bg-window);
+  font-family: 'Cairo', 'Geist Mono', sans-serif;
+  font-size: 13px;
+  line-height: 1.45;
+  color: rgb(var(--c-fg) / 0.9);
+}
+/* Toolbar / input / actionbar shouldn't shrink — only the log scrolls. */
+.cb-talk-im-toolbar, .cb-talk-room-toolbar,
+.cb-talk-im-input, .cb-talk-room-input,
+.cb-talk-im-actionbar,
+.cb-talk-im-head, .cb-talk-room-head,
+.cb-talk-im-typing {
+  flex: 0 0 auto;
+}
+.cb-talk-msg-avatar {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  vertical-align: -3px;
+  margin-right: 4px;
+  image-rendering: pixelated;
+}
+.cb-talk-msg, .cb-talk-room-msg {
+  margin: 2px 0;
+  /* Inline-flowing rows: name + space + body. Receipt is positioned
+     after the text. standard chat style. */
+  word-wrap: break-word;
+}
+.cb-talk-msg-system {
+  margin: 4px 0;
+  text-align: center;
+  font-family: 'VT323', monospace;
+  font-size: 12px;
+  letter-spacing: 0.03em;
+  color: rgb(var(--c-fg) / 0.5);
+  font-style: italic;
+}
+.cb-talk-msg-system::before,
+.cb-talk-msg-system::after {
+  content: " — ";
+  color: rgb(var(--c-accent) / 0.4);
+}
+.cb-talk-msg-who {
+  font-family: 'VT323', monospace;
+  font-size: 14px;
+  letter-spacing: 0.03em;
+  margin-right: 6px;
+}
+.cb-talk-msg-self .cb-talk-msg-who { color: rgb(var(--c-accent) / 1); }
+.cb-talk-msg-other .cb-talk-msg-who { color: rgb(var(--c-fg) / 0.85); }
+.cb-talk-msg-ts {
+  font-family: 'VT323', monospace;
+  font-size: 11px;
+  color: rgb(var(--c-fg) / 0.4);
+  margin-left: 6px;
+}
+.cb-talk-msg-receipt {
+  font-family: 'VT323', monospace;
+  font-size: 12px;
+  color: rgb(var(--c-fg) / 0.4);
+  margin-left: 6px;
+}
+.cb-talk-msg-receipt[data-state="delivered"] { color: rgb(var(--c-accent) / 0.7); }
+.cb-talk-msg-receipt[data-state="read"]      { color: rgb(var(--c-accent) / 1); }
+
+/* @-mentions ─────────────────────────────────────────────────────────
+   Inline chip for any `@name` we recognized in message text. The -self
+   modifier is for "the recipient was @-mentioned" so the chip pops out
+   visually. The row-level mentions-self class gives the whole message a
+   subtle background band so the user can spot it while scanning. */
+.cb-talk-mention {
+  font-weight: 600;
+  color: rgb(var(--c-accent) / 0.95);
+}
+.cb-talk-mention-self {
+  background: rgb(var(--c-accent) / 0.18);
+  color: rgb(var(--c-fg) / 1);
+  padding: 0 3px;
+  border-radius: 2px;
+}
+.cb-talk-room-msg.cb-talk-msg-mentions-self {
+  background: rgb(var(--c-accent) / 0.06);
+  border-left: 2px solid rgb(var(--c-accent) / 0.8);
+  padding-left: 6px;
+  margin-left: -8px;
+}
+.cb-talk-im-typing {
+  padding: 2px 10px;
+  font-family: 'VT323', monospace;
+  font-size: 12px;
+  font-style: italic;
+  color: rgb(var(--c-fg) / 0.55);
+}
+.cb-talk-im-input, .cb-talk-room-input {
+  display: flex;
+  gap: 6px;
+  padding: 4px 6px;
+  background: rgb(var(--c-accent) / 0.04);
+}
+.cb-talk-im-textarea, .cb-talk-room-textarea {
+  flex: 1;
+  resize: none;
+  font-family: 'Cairo', 'Geist Mono', sans-serif;
+  font-size: 13px;
+  line-height: 1.4;
+  padding: 4px 6px;
+}
+.cb-talk-im-actionbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  border-top: 1px solid rgb(var(--c-accent) / 0.3);
+  background: rgb(var(--c-accent) / 0.06);
+}
+.cb-talk-actionbar-spacer,
+.cb-talk-toolbar-spacer { flex: 1; }
+
+/* ── emoji (pixel-art) ───────────────────────────────────────────────── */
+.cb-talk-emoji {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  vertical-align: -3px;
+  image-rendering: pixelated;
+}
+.cb-talk-smiley-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 4px;
+}
+.cb-talk-smiley-btn-img {
+  display: block;
+  width: 16px;
+  height: 16px;
+  image-rendering: pixelated;
+}
+.cb-talk-smiley-popover {
+  background: var(--bg-window);
+  border: 1px solid rgb(var(--c-accent) / 0.55);
+  box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.2);
+  padding: 4px;
+  display: grid;
+  grid-template-columns: repeat(4, 28px);
+  gap: 2px;
+  z-index: 10000;
+}
+
+/* @-mention autocomplete popover. Anchored above the composer textarea,
+   shows up to ~8 candidate members. Keyboard nav uses .active for the
+   currently-highlighted row. */
+.cb-talk-mention-popover {
+  background: var(--bg-window);
+  border: 1px solid rgb(var(--c-accent) / 0.55);
+  box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.2);
+  padding: 2px;
+  z-index: 10000;
+  min-width: 160px;
+  max-height: 200px;
+  overflow-y: auto;
+}
+.cb-talk-mention-menu {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.cb-talk-mention-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  font-family: 'VT323', monospace;
+  font-size: 14px;
+  color: rgb(var(--c-fg) / 0.9);
+  cursor: var(--cursor-pointer);
+}
+.cb-talk-mention-item:hover,
+.cb-talk-mention-item.active {
+  background: rgb(var(--c-accent) / 0.18);
+  color: rgb(var(--c-fg) / 1);
+}
+.cb-talk-mention-item img {
+  width: 16px;
+  height: 16px;
+  image-rendering: pixelated;
+  flex: 0 0 auto;
+}
+.cb-talk-smiley-choice {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  background: transparent;
+  padding: 0;
+  cursor: var(--cursor-pointer);
+}
+.cb-talk-smiley-choice:hover {
+  background: rgb(var(--c-accent) / 0.12);
+  border-color: rgb(var(--c-accent) / 0.4);
+}
+.cb-talk-smiley-choice img {
+  width: 16px;
+  height: 16px;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+/* Mobile IM window: drop the 380px floor, scale up the log + toolbar +
+   textarea touch targets, and collapse the secondary action buttons
+   (Warn/Block/Add Buddy/Get Info) so the action bar fits Send + avatar.
+   The hidden actions stay reachable via the buddy-list context menu. */
+html.mobile .cb-talk-im {
+  min-width: 0;
+  min-height: 0;
+}
+html.mobile .cb-talk-im-head {
+  padding: 10px 14px;
+  gap: 10px;
+}
+html.mobile .cb-talk-im-name { font-size: 18px; }
+html.mobile .cb-talk-im-substatus { font-size: 13px; }
+html.mobile .cb-talk-im-log {
+  padding: 10px 14px;
+  font-size: 15px;
+}
+html.mobile .cb-talk-im-toolbar {
+  gap: 6px;
+  padding: 6px 8px;
+}
+html.mobile .cb-talk-im-toolbar .cb-talk-tool {
+  font-size: 15px;
+  padding: 6px 10px;
+  min-width: 36px;
+  min-height: 36px;
+}
+html.mobile .cb-talk-im-toolbar .cb-talk-tool .px-icon {
+  width: 18px;
+  height: 18px;
+}
+html.mobile .cb-talk-im-toolbar .cb-talk-tool-color input {
+  height: 28px;
+  width: 32px;
+}
+html.mobile .cb-talk-im-toolbar .cb-talk-smiley-btn-img {
+  width: 22px;
+  height: 22px;
+}
+html.mobile .cb-talk-im-input { padding: 8px 10px; }
+html.mobile .cb-talk-im-textarea {
+  font-size: 16px;
+  padding: 8px 10px;
+  min-height: 44px;
+}
+html.mobile .cb-talk-im-actionbar {
+  gap: 8px;
+  padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+}
+html.mobile .cb-talk-im-warn,
+html.mobile .cb-talk-im-block,
+html.mobile .cb-talk-im-addbuddy,
+html.mobile .cb-talk-im-getinfo { display: none; }
+html.mobile .cb-talk-im-send {
+  min-height: 48px;
+  padding: 0 18px;
+  font-size: 15px;
+  flex-direction: row;
+  gap: 6px;
+}
+html.mobile .cb-talk-im-send .px-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.cb-talk-im-avatar {
+  flex: 0 0 auto;
+  width: 48px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 6px;
+  border: 1px solid rgb(var(--c-accent) / 0.35);
+  background: rgb(var(--c-accent) / 0.06);
+  padding: 1px;
+}
+.cb-talk-im-avatar-img {
+  display: block;
+  width: 44px;
+  height: 44px;
+}
+.cb-talk-actionbtn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-family: 'VT323', monospace;
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  padding: 4px 8px 2px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgb(var(--c-fg) / 0.75);
+  cursor: var(--cursor-pointer);
+  min-width: 54px;
+  line-height: 1;
+}
+/* Buddy-list footer buttons are icon-only — square them. The IM window
+   uses the same class but keeps its labels, so we scope this override. */
+.cb-talk-buddy-list-foot .cb-talk-actionbtn {
+  width: 32px;
+  height: 32px;
+  min-width: 0;
+  padding: 0;
+  justify-content: center;
+}
+.cb-talk-actionbtn svg { display: block; }
+.cb-talk-actionbtn:hover {
+  background: rgb(var(--c-accent) / 0.08);
+  border-color: rgb(var(--c-accent) / 0.25);
+  color: rgb(var(--c-fg) / 1);
+}
+.cb-talk-actionbtn:active {
+  background: rgb(var(--c-accent) / 0.18);
+}
+.cb-talk-actionbtn-primary {
+  color: rgb(var(--c-accent) / 1);
+}
+.cb-talk-actionbtn-primary:hover {
+  background: rgb(var(--c-accent) / 0.12);
+  border-color: rgb(var(--c-accent) / 0.4);
+}
+
+/* ── chat room ───────────────────────────────────────────────────────── */
+.cb-talk-room {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  width: 100%;
+  /* Min sizes enforced at the cb-window level (mountWindow's minWidth/minHeight)
+     so the inner content can't expand past the body and clip the input row. */
+}
+.cb-talk-room-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
+  background: rgb(var(--c-accent) / 0.04);
+}
+.cb-talk-room-topic {
+  flex: 1;
+  min-width: 0;
+  font-family: 'VT323', monospace;
+  font-size: 13px;
+  color: rgb(var(--c-fg) / 0.55);
+  font-style: italic;
+  min-height: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cb-talk-room-body { flex: 1; display: flex; min-height: 0; }
+/* min-height: 0 here is critical — without it the column's intrinsic
+   min-height equals its content height and the inner log can't shrink
+   or scroll, which pushes the input bar off the bottom of the window. */
+.cb-talk-room-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+/* Pin the toolbar and input row so the log between the room-head and
+   them is the only flex child that grows + scrolls. */
+.cb-talk-room-toolbar,
+.cb-talk-room-input { flex: 0 0 auto; }
+.cb-talk-room-log {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.cb-talk-room-members {
+  width: 140px;
+  border-left: 1px solid rgb(var(--c-accent) / 0.3);
+  background: rgb(var(--c-accent) / 0.04);
+  display: flex;
+  flex-direction: column;
+}
+.cb-talk-room-members-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 3px 8px;
+  font-family: 'VT323', monospace;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgb(var(--c-fg) / 0.7);
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.2);
+}
+.cb-talk-room-members-close {
+  display: none; /* desktop hides; mobile shows */
+  background: transparent;
+  border: 0;
+  padding: 4px;
+  color: rgb(var(--c-fg) / 0.7);
+  cursor: var(--cursor-pointer);
+}
+/* Members toggle button — only meaningful on mobile (the panel is always
+   visible on desktop). */
+.cb-talk-room-members-btn { display: none; }
+.cb-talk-room-members-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0;
+  overflow-y: auto;
+}
+.cb-talk-room-member {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  font-family: 'VT323', monospace;
+  font-size: 13px;
+  color: rgb(var(--c-fg) / 0.85);
+  cursor: var(--cursor-default);
+}
+.cb-talk-room-member:hover { background: rgb(var(--c-accent) / 0.1); }
+.cb-talk-op-badge {
+  color: rgb(var(--c-accent) / 1);
+  font-size: 12px;
+}
+
+/* Mobile chat room: drop the desktop's 480px floor, hide the side member
+   list (it's secondary on phone-sized viewports), and pump up touch
+   targets in the toolbar and input row. */
+html.mobile .cb-talk-room {
+  min-width: 0;
+  min-height: 0;
+}
+html.mobile .cb-talk-room-head {
+  padding: 10px 14px;
+  gap: 10px;
+}
+html.mobile .cb-talk-room-topic { font-size: 15px; min-height: 22px; }
+html.mobile .cb-talk-room-head .cb-talk-tool {
+  font-size: 14px;
+  padding: 6px 12px;
+  min-height: 36px;
+}
+/* The side member list becomes a slide-in drawer on mobile. It lives
+   inside .cb-talk-room-body (which is the positioning context), starts
+   off-screen, and slides in when the room root has .cb-show-members. */
+html.mobile .cb-talk-room-body { position: relative; }
+html.mobile .cb-talk-room-members {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  background: var(--bg-window);
+  transform: translateX(100%);
+  transition: transform 0.2s ease-out;
+  z-index: 2;
+}
+html.mobile .cb-talk-room.cb-show-members .cb-talk-room-members {
+  transform: translateX(0);
+}
+html.mobile .cb-talk-room-members-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 36px;
+  padding: 6px 10px;
+}
+html.mobile .cb-talk-room-members-btn .px-icon {
+  width: 18px;
+  height: 18px;
+}
+html.mobile .cb-talk-room-members-head {
+  padding: 12px 14px;
+  font-size: 14px;
+  min-height: 44px;
+}
+html.mobile .cb-talk-room-members-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 6px;
+}
+html.mobile .cb-talk-room-members-close .px-icon {
+  width: 18px;
+  height: 18px;
+}
+html.mobile .cb-talk-room-member {
+  padding: 10px 14px;
+  font-size: 16px;
+  min-height: 44px;
+}
+html.mobile .cb-talk-room-log {
+  padding: 10px 14px;
+  font-size: 15px;
+}
+html.mobile .cb-talk-room-toolbar {
+  gap: 6px;
+  padding: 6px 8px;
+}
+html.mobile .cb-talk-room-toolbar .cb-talk-tool {
+  font-size: 15px;
+  padding: 6px 10px;
+  min-width: 36px;
+  min-height: 36px;
+}
+html.mobile .cb-talk-room-toolbar .cb-talk-tool .px-icon {
+  width: 18px;
+  height: 18px;
+}
+html.mobile .cb-talk-room-toolbar .cb-talk-tool-color input {
+  height: 28px;
+  width: 32px;
+}
+html.mobile .cb-talk-room-toolbar .cb-talk-smiley-btn-img {
+  width: 22px;
+  height: 22px;
+}
+html.mobile .cb-talk-room-input {
+  gap: 8px;
+  padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+  align-items: stretch;
+}
+html.mobile .cb-talk-room-textarea {
+  font-size: 16px;
+  padding: 8px 10px;
+  min-height: 44px;
+}
+html.mobile .cb-talk-room-input .cb-talk-room-send {
+  min-height: 44px;
+  padding: 0 18px;
+  font-size: 15px;
+}
+
+/* ── join chat, invite, prefs, get info ──────────────────────────────── */
+.cb-talk-join, .cb-talk-invite, .cb-talk-prefs, .cb-talk-getinfo {
+  width: 300px;
+  padding: 12px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cb-talk-join-title, .cb-talk-invite-title, .cb-talk-prefs-title {
+  font-family: 'VT323', monospace;
+  font-size: 16px;
+  letter-spacing: 0.05em;
+  color: rgb(var(--c-fg) / 0.95);
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
+}
+.cb-talk-join label, .cb-talk-prefs label:not(.cb-talk-checkbox) {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-family: 'VT323', monospace;
+  font-size: 12px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: rgb(var(--c-fg) / 0.55);
+}
+/* Visual chrome from .cb-actions in base.css. */
+.cb-talk-invite-body {
+  font-family: 'Cairo', sans-serif;
+  font-size: 13px;
+  line-height: 1.5;
+  color: rgb(var(--c-fg) / 0.9);
+}
+/* ── Edit Away Message dialog ────────────────────────────────────────── */
+.cb-talk-away {
+  width: 380px;
+  padding: 14px 16px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cb-talk-away-title {
+  font-family: 'VT323', monospace;
+  font-size: 16px;
+  letter-spacing: 0.05em;
+  color: rgb(var(--c-fg) / 0.95);
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
+}
+.cb-talk-away-hint {
+  font-family: 'VT323', monospace;
+  font-size: 12px;
+  color: rgb(var(--c-fg) / 0.55);
+  letter-spacing: 0.02em;
+}
+.cb-talk-away-message {
+  width: 100%;
+  font-family: 'Comic Neue', 'Comic Sans MS', cursive;
+  font-weight: 700;
+  font-size: 18px;
+  line-height: 1.35;
+  padding: 10px 12px;
+  border: 1px solid rgb(var(--c-accent) / 0.4);
+  background: rgb(var(--c-accent) / 0.08);
+  color: rgb(var(--c-accent) / 1);
+  resize: vertical;
+  min-height: 90px;
+  box-sizing: border-box;
+}
+.cb-talk-away-message:focus {
+  outline: 1px solid rgb(var(--c-accent) / 0.6);
+  outline-offset: -1px;
+}
+.cb-talk-away-vars {
+  font-family: 'VT323', monospace;
+  font-size: 12px;
+  color: rgb(var(--c-fg) / 0.55);
+  letter-spacing: 0.02em;
+}
+.cb-talk-away-vars strong {
+  color: rgb(var(--c-accent) / 0.9);
+  font-weight: 400;
+}
+.cb-talk-away-actions {
+  /* Visual chrome from .cb-actions in base.css. */
+  padding-top: 4px;
+  border-top: 1px solid rgb(var(--c-accent) / 0.2);
+}
+
+.cb-talk-getinfo-head { display: flex; gap: 10px; align-items: center; }
+.cb-talk-getinfo-name {
+  font-family: 'VT323', monospace;
+  font-size: 16px;
+  color: rgb(var(--c-fg) / 0.95);
+}
+.cb-talk-getinfo-status {
+  font-family: 'VT323', monospace;
+  font-size: 12px;
+  color: rgb(var(--c-fg) / 0.55);
+}
+.cb-talk-getinfo-section {
+  font-family: 'Cairo', sans-serif;
+  font-size: 13px;
+  color: rgb(var(--c-fg) / 0.9);
+}
+.cb-talk-getinfo-label {
+  font-family: 'VT323', monospace;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: rgb(var(--c-fg) / 0.5);
+  margin-bottom: 2px;
+}
+.cb-talk-getinfo-profile {
+  padding: 5px 7px;
+  background: rgb(var(--c-accent) / 0.04);
+  border: 1px solid rgb(var(--c-accent) / 0.2);
+  min-height: 30px;
+}
+.cb-talk-getinfo-pubkey {
+  display: block;
+  padding: 5px 7px;
+  background: rgb(var(--c-accent) / 0.04);
+  border: 1px solid rgb(var(--c-accent) / 0.2);
+  font-family: 'Geist Mono', monospace;
+  font-size: 10px;
+  word-break: break-all;
+  color: rgb(var(--c-fg) / 0.75);
+}
+.cb-talk-getinfo-warn {
+  font-family: 'Bitcount Single Ink', 'VT323', monospace;
+  font-size: 18px;
+  color: rgb(var(--c-fg) / 0.85);
+}

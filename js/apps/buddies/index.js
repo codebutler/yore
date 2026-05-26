@@ -52,8 +52,8 @@ const STATUS_LABEL = {
 };
 
 function trayLabel() {
-  if (!signedOn) return 'Buddies — Offline';
-  return 'Buddies — ' + (STATUS_LABEL[getMyStatus()] || 'Available');
+  if (!signedOn) return 'Buzz — Offline';
+  return 'Buzz — ' + (STATUS_LABEL[getMyStatus()] || 'Available');
 }
 
 function refreshTrayLabel() {

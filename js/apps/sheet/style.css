@@ -270,6 +270,10 @@
     z-index: 5;
     pointer-events: auto;
   }
+  /* `display: flex` above outranks the UA `[hidden]` rule, so the JS
+     `el.hidden = true` (deselect / delete) couldn't dismiss the popover —
+     it stayed stuck on the grid after an image was inserted. */
+  .sheet-overlay .sheet-image-popover[hidden] { display: none; }
   .sheet-overlay .sheet-image-btn {
     border: 1px solid rgb(var(--c-accent) / 0.4);
     background: var(--bg-button);

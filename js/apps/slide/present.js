@@ -1,6 +1,8 @@
 import { renderCard } from './render.js';
 import { executeLink } from './link.js';
 import { bgForCard } from './model.js';
+import { playTransition } from './transition.js';
+import { runScript } from './script.js';
 
 export function startPresentation(win) {
   const { stack } = win._instance;
@@ -27,9 +29,11 @@ export function startPresentation(win) {
   }
 
   function gotoIndex(i) {
+    const prev = idx;
     idx = Math.max(0, Math.min(i, stack.cards.length - 1));
     stack.current = idx;
     paintCurrent();
+    if (idx !== prev) playTransition(card, stack.cards[idx].transition);
   }
 
   fit();
@@ -54,6 +58,10 @@ export function startPresentation(win) {
               : d === 'last'  ? stack.cards.length - 1 : i);
     } else if (obj.link.kind === 'card') {
       gotoIndex(obj.link.index);
+    } else if (obj.link.kind === 'script') {
+      runScript(obj.link.src, {
+        go: gotoIndex, count: stack.cards.length, current: () => idx, win,
+      });
     } else {
       executeLink(win, obj.link);
     }

@@ -20,7 +20,9 @@ import { ensureAudio, getAudioCtx, getMasterGain } from '../../audio.js';
 import { FluidSynthBackend } from '../amp/backend-fluidsynth.js';
 import { loadMidiFile, startPlaybackLoop } from '../../midi-playback.js';
 
-const MIDI_URL = '/music/tetris-theme-a.mid';
+// Document-relative (no leading slash) so it resolves under a subpath host,
+// not just at the origin root — matches the seeded-media path convention.
+const MIDI_URL = 'music/tetris-theme-a.mid';
 
 let backend = null;
 let midi = null;

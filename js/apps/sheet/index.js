@@ -16,6 +16,9 @@ import { stat as vfsStat, readById, writeById, write as vfsWrite, mkdir as vfsMk
 import { followById } from '../../follow-by-id.js';
 import { recalc } from './formula.js';
 import { markDocumentEdited } from '../../document-window.js';
+import { makeShareInfo } from '../../collab/share-dialogs.js';
+import { buildJoinUrl } from '../../collab/invite.js';
+import { createHistory, historyKeydown } from '../../undo-history.js';
 
 const SAVE_DEBOUNCE_MS = 400;
 
@@ -45,7 +48,130 @@ export function create() {
       body: emptyBodyJson(),
     }),
     open: (p) => show(p),
+    extraMenuItems: (win) => [
+      { type: 'separator' },
+      { label: win._instance?.shareMod?.isSharing(win._instance) ? 'Stop Collab' : 'Collab…',
+        action: () => onShareClick(win._instance) },
+    ],
   };
+
+  // Collab module is lazy — the network stack stays offline until the user
+  // actually starts a collab. Cached for this app instance's lifetime.
+  let _share = null;
+  async function shareModule() {
+    if (!_share) _share = await import('./share.js');
+    return _share;
+  }
+
+  async function onShareClick(entry) {
+    if (!entry) return;
+    const mod = await shareModule();
+    entry.shareMod = mod;
+    if (mod.isSharing(entry)) { await mod.stopSharing(entry); return; }
+    const link = await mod.startHost(entry, {
+      onStatus: (s) => onShareStatus(entry, s),
+      onStop: () => onShareStopped(entry),
+    });
+    if (link) {
+      entry.shareInfo = makeShareInfo({ app: 'sheet', role: 'host', link, parentWin: entry.win, onStop: () => mod.stopSharing(entry) });
+      entry.shareInfo.open();
+    }
+  }
+
+  function onShareStatus(entry, s) {
+    const { role, state, memberCount, hostName, hostDocName } = s;
+    entry.shareStatus?.set({ role, state, memberCount, hostName });
+    entry.shareInfo?.update(s);
+    if (role !== 'peer') return;
+    if (hostDocName) setPeerTitle(entry, hostDocName);
+    const editable = state === 'connected';
+    setPeerEditable(entry, editable);
+    if (entry.banner) {
+      entry.banner.hidden = editable;
+      entry.banner.textContent = state === 'connecting'
+        ? 'Connecting to host…'
+        : (editable ? '' : 'Host disconnected — this session is read only.');
+    }
+  }
+
+  function onShareStopped(entry) {
+    entry.shareInfo?.close();
+    entry.shareInfo = null;
+    entry.shareStatus?.clear();
+    if (!entry.isPeer) applyWritability(entry);
+  }
+
+  function setPeerTitle(entry, name) {
+    if (!entry.win || !name) return;
+    entry.win.setAttribute('label', String(name).toUpperCase());
+    const titleEl = entry.win.querySelector('.cb-title-label');
+    if (titleEl?.firstChild) titleEl.firstChild.nodeValue = String(name).toUpperCase();
+  }
+
+  // Toggle a peer window between editable and read-only as the session
+  // connects / drops (the file-readonly path is applyWritability).
+  function setPeerEditable(entry, editable) {
+    entry.writable = editable;
+    if (entry.formulaInput) entry.formulaInput.readOnly = !editable;
+    if (entry.toolbar) {
+      for (const el of entry.toolbar.querySelectorAll('button, select, input')) el.disabled = !editable;
+    }
+  }
+
+  // Mount a transient fileless window for a joining peer. No instanceKey →
+  // fresh window; no document config → no draft/rename/recents.
+  async function mountPeerWindow(descriptor) {
+    bindLifecycleListeners();
+    const win = await mountWindow({
+      app: 'sheet',
+      title: 'sheet-peer:' + (descriptor.hostPubkey?.slice(0, 8) || 'session'),
+      label: 'Connecting…',
+      minimized: true,
+      body: () => loadTemplate('js/apps/sheet/template.html', 'tpl-sheet'),
+      setup: (mountedWin) => {
+        const entry = {
+          id: null, path: null,
+          win: mountedWin, banner: null, toolbar: null, formulaInput: null, cellRefEl: null,
+          grid: null, scroller: null, overlay: null,
+          status: null, statusPath: null, statusSummary: null,
+          saveTimer: null, dirty: false, writable: false,
+          state: emptyBody(),
+          active: { col: 1, row: 1 },
+          isPeer: true,
+        };
+        mountedWin._instance = entry;
+        entry.ready = wireSheetWindow(entry, { peer: true }).then(async () => {
+          const mod = await shareModule();
+          entry.shareMod = mod;
+          entry.shareInfo = makeShareInfo({
+            app: 'sheet', role: 'peer', parentWin: entry.win,
+            link: buildJoinUrl({ scheme: 'sheet', secret: descriptor.secret, hostPubkey: descriptor.hostPubkey }),
+            onStop: () => mod.stopSharing(entry),
+          });
+          await mod.startPeer(entry, descriptor, {
+            onStatus: (s) => onShareStatus(entry, s),
+            onStop: () => {
+              try { entry.shareInfo?.close(); } catch {}
+              entry.shareInfo = null;
+              try { entry.win.dataset.closed = '1'; } catch {}
+              hideWindowGroup(entry.win);
+            },
+          });
+        }).catch((e) => console.error('[sheet] peer join failed:', e));
+      },
+    });
+    showWindowGroup(win);
+  }
+
+  async function openUrl(url) {
+    const u = url instanceof URL ? url : null;
+    if (!u) { show(); return; }
+    const { parseJoinParams, roomIdForSecret } = await import('../../collab/invite.js');
+    const params = parseJoinParams(u);
+    if (!params) { show(); return; }
+    const roomId = await roomIdForSecret(params.secret);
+    await mountPeerWindow({ roomId, secret: params.secret, hostPubkey: params.hostPubkey });
+  }
 
   let beforeCloseUnsub = null;
   const onPageHide = () => {
@@ -64,6 +190,8 @@ export function create() {
       flushSave(entry);
       entry.unfollow?.();
       if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
+      // Stop any active collab so peers are notified when the owner closes.
+      if (entry.shareMod?.isSharing(entry)) entry.shareMod.stopSharing(entry);
     });
     window.addEventListener('pagehide', onPageHide);
   }
@@ -134,15 +262,16 @@ export function create() {
   }
 
   function onQuit() {
+    try { _share?.stopActive(); } catch {}
     try { beforeCloseUnsub?.(); } catch {}
     beforeCloseUnsub = null;
     window.removeEventListener('pagehide', onPageHide);
   }
 
-  return { show, hide, isVisible, openFile, onQuit };
+  return { show, hide, isVisible, openFile, openUrl, onQuit };
 }
 
-async function wireSheetWindow(entry) {
+async function wireSheetWindow(entry, opts = {}) {
   // Explicit initial size — without this the table's intrinsic width
   // (26 cols × default 80 px = >2000 px) inflates the window past the
   // viewport and makes dragging feel like resize. On mobile the
@@ -161,9 +290,22 @@ async function wireSheetWindow(entry) {
   entry.status         = entry.win.querySelector('.sheet-status');
   entry.statusPath     = entry.win.querySelector('.sheet-stat-path');
   entry.statusSummary  = entry.win.querySelector('.sheet-stat-summary');
+  // Collab status chip — hidden until a session starts; click toggles the
+  // collab-info dialog (created when a session starts).
+  entry.shareStatus    = entry.win.querySelector('cb-share-status');
+  entry.shareStatus?.addEventListener('click', () => entry.shareInfo?.toggle());
 
-  await loadInto(entry);
+  if (!opts.peer) await loadInto(entry);
   applyWritability(entry);
+  entry.history = createHistory({
+    snapshot: () => serializeBody(entry),
+    restore: (snap) => restoreFromSnapshot(entry, snap),
+    // Disabled during a live collab session — a whole-state restore would
+    // clobber peers' concurrent edits; the Yjs binding owns undo then.
+    enabled: () => !(entry.shareMod?.isSharing(entry)),
+    max: UNDO_MAX,
+  });
+  entry.win._history = entry.history;
   renderGrid(entry);
   setActive(entry, entry.active.col, entry.active.row);
   updateStatus(entry);
@@ -174,6 +316,14 @@ async function wireSheetWindow(entry) {
   wireToolbarFormat(entry);
   wireExport(entry);
   refreshToolbarActiveState(entry);
+
+  if (opts.peer) {
+    // Peer window: no file. Starts read-only until the session connects;
+    // sync brings down the host's cells and onShareStatus flips editing.
+    entry.writable = false;
+    if (entry.formulaInput) entry.formulaInput.readOnly = true;
+    return;
+  }
 
   entry.unfollow = followById(entry.id, /** @type {any} */ ({
     onPath: (newPath) => {
@@ -187,6 +337,32 @@ async function wireSheetWindow(entry) {
       entry.unfollow?.();
     },
   }));
+}
+
+// Re-render the whole grid after entry.state was replaced from outside the
+// normal edit path (a collab remote apply). Recomputes formulas, refreshes
+// column/row sizes and cell contents in place (preserving the active cell
+// and any cell being edited locally), and re-renders floating images. Never
+// schedules a save — the change came from a peer.
+export function applyCollabState(entry) {
+  try { recalc(entry.state); }
+  catch (err) { console.error('[sheet] recalc on collab apply failed:', err); }
+  for (const colEl of entry.grid.querySelectorAll('colgroup col[data-col]')) {
+    colEl.style.width = colWidth(entry, +(/** @type {HTMLElement} */ (colEl).dataset.col)) + 'px';
+  }
+  for (const tr of entry.grid.querySelectorAll('tbody tr[data-row]')) {
+    /** @type {HTMLElement} */ (tr).style.height = rowHeight(entry, +(/** @type {HTMLElement} */ (tr).dataset.row)) + 'px';
+  }
+  const tbody = entry.grid.querySelector('tbody');
+  if (tbody) {
+    for (const td of tbody.querySelectorAll('td.sheet-cell')) {
+      if (td === entry.editingTd) continue; // don't clobber an in-progress edit
+      paintCell(entry, td, +(/** @type {HTMLElement} */ (td).dataset.col), +(/** @type {HTMLElement} */ (td).dataset.row));
+    }
+  }
+  import('./overlay.js').then((o) => o.renderAll(entry)).catch(() => {});
+  if (!entry.editingTd) setActive(entry, entry.active.col, entry.active.row);
+  updateStatus(entry);
 }
 
 function emptyBody() {
@@ -490,7 +666,7 @@ function commitFill(entry, srcCol, srcRow) {
   const range = selectionRange(entry);
   if (!range) return;
   const sourceCell = entry.state.cells[cellRef(srcCol, srcRow)];
-  recordHistory(entry);
+  entry.history.record();
   for (let r = range.r0; r <= range.r1; r++) {
     for (let c = range.c0; c <= range.c1; c++) {
       if (c === srcCol && r === srcRow) continue;
@@ -507,20 +683,15 @@ function commitFill(entry, srcCol, srcRow) {
 
 function clearSelectionCells(entry) {
   if (entry.writable === false) return;
-  let changed = false;
-  recordHistory(entry);
+  // Scan first so an empty selection doesn't push a no-op undo step.
+  const refs = [];
   for (const { col, row } of iterSelection(entry)) {
     const ref = cellRef(col, row);
-    if (entry.state.cells[ref]) {
-      delete entry.state.cells[ref];
-      changed = true;
-    }
+    if (entry.state.cells[ref]) refs.push(ref);
   }
-  if (!changed) {
-    // Pop the no-op history entry to keep the stack clean.
-    entry.undoStack?.pop();
-    return;
-  }
+  if (!refs.length) return;
+  entry.history.record();
+  for (const ref of refs) delete entry.state.cells[ref];
   try { recalc(entry.state); } catch {}
   repaintAllCells(entry);
   if (entry.formulaInput) entry.formulaInput.value = '';
@@ -540,36 +711,16 @@ function* iterSelection(entry) {
 }
 
 // ── Undo / Redo ────────────────────────────────────────────────────────
-//
-// Per-window history: snapshot the serialized body BEFORE every
-// user-initiated mutation; cap depth at 50. Any new mutation clears
-// the redo stack — standard editor semantics.
-
+// Snapshot-based history via the shared js/undo-history.js manager. The
+// per-window manager lives on entry.history (and win._history for the
+// document menu); record() is called before every mutation and restore()
+// rehydrates a serialized body. Depth capped at UNDO_MAX.
 const UNDO_MAX = 50;
 
-function recordHistory(entry) {
-  if (!entry.undoStack) entry.undoStack = [];
-  if (!entry.redoStack) entry.redoStack = [];
-  entry.undoStack.push(serializeBody(entry));
-  if (entry.undoStack.length > UNDO_MAX) entry.undoStack.shift();
-  entry.redoStack.length = 0;
-}
-
-function undo(entry) {
-  if (!entry.undoStack?.length) return;
-  if (!entry.redoStack) entry.redoStack = [];
-  entry.redoStack.push(serializeBody(entry));
-  const prev = entry.undoStack.pop();
-  restoreFromSnapshot(entry, prev);
-}
-
-function redo(entry) {
-  if (!entry.redoStack?.length) return;
-  if (!entry.undoStack) entry.undoStack = [];
-  entry.undoStack.push(serializeBody(entry));
-  const next = entry.redoStack.pop();
-  restoreFromSnapshot(entry, next);
-}
+// Exported (see the export block) for the overlay module's clipart /
+// FancyText mutations so they share this window's history. Thin wrapper
+// over the manager installed in wireSheetWindow.
+function recordHistory(entry) { entry.history?.record(); }
 
 function restoreFromSnapshot(entry, snapshot) {
   try {
@@ -641,17 +792,7 @@ function wireGrid(entry) {
   });
 
   entry.grid.addEventListener('keydown', (e) => {
-    if ((e.metaKey || e.ctrlKey) && (e.key === 'z' || e.key === 'Z')) {
-      e.preventDefault();
-      if (e.shiftKey) redo(entry);
-      else undo(entry);
-      return;
-    }
-    if ((e.metaKey || e.ctrlKey) && (e.key === 'y' || e.key === 'Y')) {
-      e.preventDefault();
-      redo(entry);
-      return;
-    }
+    if (historyKeydown(entry.history, e)) return;
     handleGridKey(entry, e);
   });
 }
@@ -789,7 +930,7 @@ function setCellValue(entry, col, row, rawText) {
   const sameAsBefore =
     (trimmed === '' && !existing) ||
     (existing && (existing.f === trimmed || (existing.f == null && String(existing.v ?? '') === trimmed)));
-  if (!sameAsBefore) recordHistory(entry);
+  if (!sameAsBefore) entry.history.record();
   if (trimmed === '') {
     if (existing) delete entry.state.cells[ref];
   } else if (trimmed.startsWith('=')) {
@@ -861,7 +1002,7 @@ function startColResize(entry, col, downEvent) {
     document.removeEventListener('pointerup', up);
     document.body.style.cursor = '';
     const finalW = Math.max(MIN_COL_WIDTH, startW + (e.clientX - startX));
-    if (finalW !== startW) recordHistory(entry);
+    if (finalW !== startW) entry.history.record();
     if (finalW === DEFAULT_COL_WIDTH) delete entry.state.cols[letter];
     else entry.state.cols[letter] = finalW;
     scheduleSave(entry);
@@ -887,7 +1028,7 @@ function startRowResize(entry, row, downEvent) {
     document.removeEventListener('pointerup', up);
     document.body.style.cursor = '';
     const finalH = Math.max(MIN_ROW_HEIGHT, startH + (e.clientY - startY));
-    if (finalH !== startH) recordHistory(entry);
+    if (finalH !== startH) entry.history.record();
     if (finalH === DEFAULT_ROW_HEIGHT) delete entry.state.rows[key];
     else entry.state.rows[key] = finalH;
     scheduleSave(entry);
@@ -952,7 +1093,7 @@ function wireToolbarFormat(entry) {
 // meaningful field is empty so we don't accumulate { } husks.
 function applyCellMutation(entry, fn) {
   if (entry.writable === false) return;
-  recordHistory(entry);
+  entry.history.record();
   for (const { col, row } of iterSelection(entry)) {
     const ref = cellRef(col, row);
     const cell = entry.state.cells[ref] || {};
@@ -1118,7 +1259,10 @@ function showSaveErrorToast(entry, err) {
 }
 
 function scheduleSave(entry) {
-  markDocumentEdited(entry.win);
+  // Push live edits to collab peers immediately (the file save below is
+  // debounced; peers shouldn't wait on it). No-op unless a session is on.
+  if (entry.shareMod?.isSharing(entry)) entry.shareMod.pushLocal(entry);
+  if (!entry.isPeer) markDocumentEdited(entry.win);
   if (entry.saveTimer) clearTimeout(entry.saveTimer);
   entry.saveTimer = setTimeout(() => flushSave(entry), SAVE_DEBOUNCE_MS);
 }

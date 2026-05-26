@@ -147,6 +147,7 @@ export async function openDocumentMenu(win, documentCfg, anchorEl) {
   const draft = isDraftPath(documentCfg, path);
   const recents = loadRecents(documentCfg).filter((p) => p !== path);
   const rect = anchorEl.getBoundingClientRect();
+  /** @type {any[]} */
   const items = [
     { label: 'New',       action: () => doNew(documentCfg) },
     { label: 'Open…',     action: () => doOpen(documentCfg) },
@@ -157,6 +158,17 @@ export async function openDocumentMenu(win, documentCfg, anchorEl) {
       })) },
     { separator: true },
   ];
+  // Undo/Redo — present for any document app that has installed a history
+  // manager on win._history (js/undo-history.js). Disabled state is read
+  // live when the menu opens; apps gate it (e.g. off during a Share
+  // session) through the manager's enabled() predicate.
+  if (win._history) {
+    items.push(
+      { label: 'Undo', disabled: !win._history.canUndo(), action: () => win._history.undo() },
+      { label: 'Redo', disabled: !win._history.canRedo(), action: () => win._history.redo() },
+      { separator: true },
+    );
+  }
   if (draft) {
     items.push({ label: 'Save…', disabled: !path,
       action: () => doSave(win, documentCfg) });

@@ -117,6 +117,10 @@ export function attachAuthor(win, { scheduleSave }) {
     if (win.classList.contains('slide-play-active')) return;
     // Paint mode owns its own pointerdown — bail.
     if (tool === 'paint') return;
+    // While a text field is being edited, let the browser handle caret
+    // placement and drag-selection (so you can select a word to format)
+    // instead of starting an object move.
+    if (/** @type {HTMLElement} */ (e.target).closest('[contenteditable="true"]')) return;
     const activeLayer = win._instance.editLayer; // 'card' | 'bg'
     const objEl  = /** @type {HTMLElement | null} */ (e.target.closest('.slide-obj'));
     const handle = e.target.closest('.slide-resize');
@@ -211,29 +215,85 @@ export function attachAuthor(win, { scheduleSave }) {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
       if (fromZero && tool !== 'pointer') setTool('pointer');
+      // Vector shapes redraw their SVG at the committed size so the
+      // stroke stops scaling with the box; cheap for every kind.
+      rerender();
       scheduleSave(win);
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
   }
 
-  // Double-click on a text field → contenteditable inline edit.
+  // Double-click on a text field → contenteditable inline edit with a
+  // floating Bold/Italic/Underline bar. On blur the contenteditable DOM
+  // is serialized back into rich runs (never stored as raw HTML).
   cardEl.addEventListener('dblclick', (e) => {
     if (win.classList.contains('slide-play-active')) return;
-    const objEl = e.target.closest('.slide-obj-text');
+    const objEl = /** @type {HTMLElement | null} */ (
+      /** @type {HTMLElement} */ (e.target).closest('.slide-obj-text'));
     if (!objEl) return;
     const obj = findObj(objEl.dataset.id);
     if (!obj) return;
     objEl.setAttribute('contenteditable', 'true');
     objEl.focus();
-    const endEdit = () => {
-      objEl.removeAttribute('contenteditable');
-      obj.content = objEl.textContent;
-      scheduleSave(win);
+    showFormatBar(obj);
+    const endEdit = async () => {
       objEl.removeEventListener('blur', endEdit);
+      objEl.removeAttribute('contenteditable');
+      hideFormatBar();
+      const { serializeRich, hasFormatting, richToPlain } = await import('./rich.js');
+      const rich = serializeRich(objEl);
+      obj.content = richToPlain(rich) || objEl.textContent || '';
+      if (hasFormatting(rich)) obj.rich = rich;
+      else delete obj.rich;
+      rerender();
+      select(obj.id);
+      scheduleSave(win);
     };
     objEl.addEventListener('blur', endEdit);
   });
+
+  // Floating text-format bar — created once, parked in the card frame
+  // (which survives card re-renders, unlike the card element itself).
+  let formatBar = null;
+  function ensureFormatBar() {
+    if (formatBar) return formatBar;
+    const frame = win.querySelector('.slide-card-frame');
+    const bar = document.createElement('div');
+    bar.className = 'slide-text-format';
+    const mkBtn = (cmd, icon, tip) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.tooltip = tip;
+      const ic = document.createElement('span');
+      ic.className = 'px-icon ' + icon;
+      b.appendChild(ic);
+      // mousedown + preventDefault keeps the contenteditable selection so
+      // execCommand formats the highlighted run instead of losing focus.
+      b.addEventListener('mousedown', (ev) => {
+        ev.preventDefault();
+        document.execCommand(cmd);
+      });
+      return b;
+    };
+    bar.append(
+      mkBtn('bold', 'px-bold-solid', 'Bold'),
+      mkBtn('italic', 'px-italics-solid', 'Italic'),
+      mkBtn('underline', 'px-underline-solid', 'Underline'),
+    );
+    frame?.appendChild(bar);
+    formatBar = bar;
+    return bar;
+  }
+  function showFormatBar(obj) {
+    const bar = ensureFormatBar();
+    bar.style.left = obj.x + 'px';
+    bar.style.top = (obj.y >= 28 ? obj.y - 28 : obj.y + obj.h + 4) + 'px';
+    bar.style.display = 'flex';
+  }
+  function hideFormatBar() {
+    if (formatBar) formatBar.style.display = 'none';
+  }
 
   // Double-click on a button → open properties dialog.
   cardEl.addEventListener('dblclick', async (e) => {
@@ -246,6 +306,96 @@ export function attachAuthor(win, { scheduleSave }) {
     await openButtonDialog(obj);
   });
 
+  // Double-click on a shape → open shape properties dialog.
+  cardEl.addEventListener('dblclick', async (e) => {
+    if (win.classList.contains('slide-play-active')) return;
+    const objEl = /** @type {HTMLElement | null} */ (
+      /** @type {HTMLElement} */ (e.target).closest('.slide-obj-shape'));
+    if (!objEl) return;
+    const obj = findObj(objEl.dataset.id);
+    if (!obj) return;
+    e.stopPropagation();
+    await openShapeDialog(obj);
+  });
+
+  async function openShapeDialog(obj) {
+    const { customDialog } = await import('../../dialog.js');
+    const wrap = document.createElement('div');
+    wrap.className = 'slide-shape-dialog';
+
+    const typeRow = document.createElement('label');
+    typeRow.append('Shape');
+    typeRow.appendChild(document.createElement('br'));
+    const typeSel = document.createElement('cb-select');
+    typeSel.style.width = '100%';
+    /** @type {any} */ (typeSel).options = [
+      { value: 'rect',    label: 'Rectangle' },
+      { value: 'ellipse', label: 'Ellipse' },
+      { value: 'line',    label: 'Line' },
+    ];
+    /** @type {any} */ (typeSel).value = obj.shape || 'rect';
+    typeRow.appendChild(typeSel);
+    wrap.appendChild(typeRow);
+
+    wrap.appendChild(document.createElement('br'));
+
+    const strokeRow = document.createElement('label');
+    strokeRow.append('Stroke');
+    strokeRow.appendChild(document.createElement('br'));
+    const strokeColor = document.createElement('input');
+    strokeColor.type = 'color';
+    strokeColor.value = obj.stroke || '#000000';
+    const strokeWidth = document.createElement('input');
+    strokeWidth.type = 'range';
+    strokeWidth.min = '1';
+    strokeWidth.max = '20';
+    strokeWidth.value = String(obj.strokeWidth ?? 2);
+    strokeWidth.style.marginLeft = '8px';
+    strokeWidth.style.verticalAlign = 'middle';
+    strokeRow.appendChild(strokeColor);
+    strokeRow.appendChild(strokeWidth);
+    wrap.appendChild(strokeRow);
+
+    wrap.appendChild(document.createElement('br'));
+
+    const fillRow = document.createElement('label');
+    fillRow.append('Fill');
+    fillRow.appendChild(document.createElement('br'));
+    const fillSel = document.createElement('cb-select');
+    /** @type {any} */ (fillSel).options = [
+      { value: 'none',  label: 'No fill' },
+      { value: 'solid', label: 'Solid' },
+    ];
+    const hasFill = obj.fill && obj.fill !== 'none';
+    /** @type {any} */ (fillSel).value = hasFill ? 'solid' : 'none';
+    const fillColor = document.createElement('input');
+    fillColor.type = 'color';
+    fillColor.value = hasFill ? obj.fill : '#cccccc';
+    fillColor.style.marginLeft = '8px';
+    fillRow.appendChild(fillSel);
+    fillRow.appendChild(fillColor);
+    wrap.appendChild(fillRow);
+
+    const syncFill = () => {
+      const isLine = /** @type {any} */ (typeSel).value === 'line';
+      fillRow.hidden = isLine;
+      fillColor.style.display =
+        /** @type {any} */ (fillSel).value === 'solid' && !isLine ? '' : 'none';
+    };
+    typeSel.addEventListener('change', syncFill);
+    fillSel.addEventListener('change', syncFill);
+    syncFill();
+
+    const ok = await customDialog({ title: 'Shape', body: wrap, okLabel: 'OK', cancelLabel: 'Cancel' });
+    if (!ok) return;
+    obj.shape = /** @type {any} */ (typeSel).value;
+    obj.stroke = strokeColor.value;
+    obj.strokeWidth = Number(strokeWidth.value) || 1;
+    obj.fill = /** @type {any} */ (fillSel).value === 'solid' ? fillColor.value : 'none';
+    rerender();
+    scheduleSave(win);
+  }
+
   async function openButtonDialog(obj) {
     // dialog.js only allows one custom dialog at a time — opening
     // pickPath would force-close this one, dropping unsaved edits. So
@@ -253,12 +403,13 @@ export function attachAuthor(win, { scheduleSave }) {
     // run pickPath, then reopen pre-populated with the picked path
     // (and whatever else they had typed). The driver below loops over
     // that round-trip until the user OKs or Cancels.
-    /** @type {{ label: string, linkKey: string, url: string, path: string }} */
+    /** @type {{ label: string, linkKey: string, url: string, path: string, script: string }} */
     let draft = {
       label:   obj.label || '',
       linkKey: linkToKey(obj.link),
-      url:     obj.link?.kind === 'url'  ? obj.link.url  : '',
-      path:    obj.link?.kind === 'file' ? obj.link.path : '',
+      url:     obj.link?.kind === 'url'    ? obj.link.url  : '',
+      path:    obj.link?.kind === 'file'   ? obj.link.path : '',
+      script:  obj.link?.kind === 'script' ? obj.link.src  : '',
     };
 
     while (true) {
@@ -274,9 +425,10 @@ export function attachAuthor(win, { scheduleSave }) {
       // action === 'ok'
       draft = result.draft;
       obj.label = draft.label;
-      if (draft.linkKey === 'url')       obj.link = { kind: 'url',  url:  draft.url };
-      else if (draft.linkKey === 'file') obj.link = { kind: 'file', path: draft.path };
-      else                               obj.link = parseLinkKey(draft.linkKey);
+      if (draft.linkKey === 'url')         obj.link = { kind: 'url',    url:  draft.url };
+      else if (draft.linkKey === 'file')   obj.link = { kind: 'file',   path: draft.path };
+      else if (draft.linkKey === 'script') obj.link = { kind: 'script', src:  draft.script };
+      else                                 obj.link = parseLinkKey(draft.linkKey);
       rerender();
       scheduleSave(win);
       return;
@@ -285,8 +437,8 @@ export function attachAuthor(win, { scheduleSave }) {
 
   /**
    * Build and show one pass of the Button dialog.
-   * @param {{ label: string, linkKey: string, url: string, path: string }} draft
-   * @returns {Promise<{ action: 'ok' | 'cancel' | 'pickFile', draft: { label: string, linkKey: string, url: string, path: string } }>}
+   * @param {{ label: string, linkKey: string, url: string, path: string, script: string }} draft
+   * @returns {Promise<{ action: 'ok' | 'cancel' | 'pickFile', draft: { label: string, linkKey: string, url: string, path: string, script: string } }>}
    */
   async function runButtonDialog(draft) {
     const { customDialog } = await import('../../dialog.js');
@@ -318,8 +470,9 @@ export function attachAuthor(win, { scheduleSave }) {
       { value: 'rel:first', label: 'First card' },
       { value: 'rel:last',  label: 'Last card' },
       ...stack.cards.map((_, i) => ({ value: 'card:' + i, label: `Card ${i + 1}` })),
-      { value: 'url',  label: 'Open URL…' },
-      { value: 'file', label: 'Open file…' },
+      { value: 'url',    label: 'Open URL…' },
+      { value: 'file',   label: 'Open file…' },
+      { value: 'script', label: 'Run script…' },
     ];
     /** @type {any} */ (linkSel).value = draft.linkKey;
     linkRow.appendChild(linkSel);
@@ -367,9 +520,28 @@ export function attachAuthor(win, { scheduleSave }) {
     fileRow.appendChild(fileLab);
     wrap.appendChild(fileRow);
 
+    // Script row
+    const scriptRow = document.createElement('div');
+    scriptRow.hidden = true;
+    const scriptLab = document.createElement('label');
+    scriptLab.append('Script');
+    scriptLab.appendChild(document.createElement('br'));
+    const scriptArea = document.createElement('textarea');
+    scriptArea.rows = 6;
+    scriptArea.spellcheck = false;
+    scriptArea.placeholder = 'go next\nanswer "Hello!"\nopen url https://example.com';
+    scriptArea.value = draft.script;
+    scriptArea.style.width = '100%';
+    scriptArea.style.fontFamily = "'VT323', monospace";
+    scriptArea.style.resize = 'vertical';
+    scriptLab.appendChild(scriptArea);
+    scriptRow.appendChild(scriptLab);
+    wrap.appendChild(scriptRow);
+
     const syncRows = () => {
-      urlRow.hidden  = /** @type {any} */ (linkSel).value !== 'url';
-      fileRow.hidden = /** @type {any} */ (linkSel).value !== 'file';
+      urlRow.hidden    = /** @type {any} */ (linkSel).value !== 'url';
+      fileRow.hidden   = /** @type {any} */ (linkSel).value !== 'file';
+      scriptRow.hidden = /** @type {any} */ (linkSel).value !== 'script';
     };
     linkSel.addEventListener('change', syncRows);
     syncRows();
@@ -381,6 +553,7 @@ export function attachAuthor(win, { scheduleSave }) {
       linkKey: /** @type {any} */ (linkSel).value,
       url:     urlInput.value,
       path:    fileInput.value,
+      script:  scriptArea.value,
     };
     if (pickRequested) return { action: 'pickFile', draft: snapshot };
     if (!ok)           return { action: 'cancel',   draft: snapshot };
@@ -391,8 +564,9 @@ export function attachAuthor(win, { scheduleSave }) {
     if (!link) return 'rel:next';
     if (link.kind === 'rel')  return 'rel:' + link.dir;
     if (link.kind === 'card') return 'card:' + link.index;
-    if (link.kind === 'url')  return 'url';
-    if (link.kind === 'file') return 'file';
+    if (link.kind === 'url')    return 'url';
+    if (link.kind === 'file')   return 'file';
+    if (link.kind === 'script') return 'script';
     return 'rel:next';
   }
   function parseLinkKey(key) {

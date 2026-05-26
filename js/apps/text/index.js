@@ -23,6 +23,7 @@ import { loadTemplate } from '../../template-loader.js';
 import { markDocumentEdited } from '../../document-window.js';
 import { mdToHtml, wrapMarkdownHtml } from '../../markdown.js';
 import { wireSplitter } from '../../splitter.js';
+import { createHistory, historyKeydown } from '../../undo-history.js';
 import * as share from './share.js';
 import { makeShareInfo } from '../../collab/share-dialogs.js';
 import { buildJoinUrl } from '../../collab/invite.js';
@@ -91,7 +92,7 @@ export function create() {
     open: (p) => show(p),
     extraMenuItems: (win) => [
       { type: 'separator' },
-      { label: isSharing(win._instance) ? 'Stop Sharing' : 'Share…',
+      { label: isSharing(win._instance) ? 'Stop Collab' : 'Collab…',
         action: () => onShareClick(win._instance) },
     ],
   };
@@ -239,12 +240,36 @@ export function create() {
     await loadInto(entry);
     updateStatus(entry);
     syncPreview(entry);
+    // Undo history over the textarea value (+ selection for caret
+    // restore). Edits funnel through scheduleSave → commit(); rapid
+    // typing within ~500ms coalesces into one step. Disabled while a
+    // Share session owns the textarea (the Yjs binding rewrites it, and a
+    // whole-value restore would clobber peers) — historyKeydown then
+    // falls through to the textarea's native undo. sync() adopts the
+    // loaded body as the baseline.
+    entry.history = createHistory({
+      snapshot: () => ({ v: entry.area.value, s: entry.area.selectionStart, e: entry.area.selectionEnd }),
+      restore: (snap) => {
+        entry.area.value = snap.v;
+        try { entry.area.setSelectionRange(snap.s ?? snap.v.length, snap.e ?? snap.v.length); } catch {}
+        scheduleSave(entry);
+        updateStatus(entry);
+        schedulePreview(entry);
+      },
+      equals: (a, b) => a.v === b.v,
+      coalesceMs: 500,
+      max: 100,
+      enabled: () => !isSharing(entry),
+    });
+    entry.win._history = entry.history;
+    entry.history.sync();
     entry.area.addEventListener('input', () => {
       markDocumentEdited(entry.win);
       scheduleSave(entry);
       updateStatus(entry);
       schedulePreview(entry);
     });
+    entry.area.addEventListener('keydown', (e) => historyKeydown(entry.history, e));
     entry.area.addEventListener('blur', () => flushSave(entry));
     // selectionchange fires document-wide; only react when the active
     // selection is in our textarea.
@@ -399,6 +424,7 @@ export function create() {
   }
 
   function scheduleSave(entry) {
+    entry.history?.commit();
     if (!isWritablePath(entry.path)) return;
     if (entry.saveTimer) clearTimeout(entry.saveTimer);
     entry.saveTimer = setTimeout(() => flushSave(entry), SAVE_DEBOUNCE_MS);

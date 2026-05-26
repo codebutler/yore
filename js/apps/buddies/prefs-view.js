@@ -16,7 +16,7 @@ async function mount() {
   if (win) return win;
   win = await mountWindow({
     app: 'buddies',
-    title: 'Buddies Preferences',
+    title: 'Buzz Preferences',
     minimized: true,
     utility: true,
     noMinimize: true,

@@ -16,8 +16,9 @@
 // once from main.js, exports a small public API, manages its own state.
 
 import { importCss } from '../css-import.js';
-const styles = await importCss(import.meta.url, './style.css');
-document.adoptedStyleSheets.push(styles);
+// Dial-up modal styles are adopted into that window's shadow root (it's
+// isolated like every cb-window), not the global document.
+const styleSheet = importCss(import.meta.url, './style.css');
 
 import { add as addTray, update as updateTray, flashActivity as flashTrayActivity } from '../taskbar/tray.js';
 import { mountWindow } from '../app-mount.js';
@@ -723,27 +724,30 @@ async function ensureModal() {
     noTaskButton: true,
     noResize: true,
     center: true,
+    isolated: true,
+    styles: [styleSheet],
     body: () => loadTemplate('js/network/template.html', 'tpl-network-dialup'),
   });
   // 'network' isn't in the app registry (it's a system service), so
   // glyphForApp returns null. Pin the modem glyph directly on the window
   // so the switcher's icon slot resolves it via win.getAttribute('icon').
   modalWin.setAttribute('icon', 'px-modem');
+  const root = /** @type {any} */ (modalWin.$root);
   modalEls = {
-    status:   modalWin.querySelector('.cb-network-status'),
-    progressWrap: modalWin.querySelector('.cb-network-progress'),
-    progress: modalWin.querySelector('.cb-network-progress-bar'),
-    error:    modalWin.querySelector('.cb-network-error'),
-    connect:  modalWin.querySelector('.cb-network-connect'),
-    cancel:   modalWin.querySelector('.cb-network-cancel'),
-    retry:    modalWin.querySelector('.cb-network-retry'),
-    disconnect: modalWin.querySelector('.cb-network-disconnect'),
-    stats:    modalWin.querySelector('.cb-network-stats'),
-    statPeers:    modalWin.querySelector('.cb-network-stat-peers'),
-    statRooms:    modalWin.querySelector('.cb-network-stat-rooms'),
-    statRelays:   modalWin.querySelector('.cb-network-stat-relays'),
-    statTx:       modalWin.querySelector('.cb-network-stat-tx'),
-    statRx:       modalWin.querySelector('.cb-network-stat-rx'),
+    status:   root.querySelector('.cb-network-status'),
+    progressWrap: root.querySelector('.cb-network-progress'),
+    progress: root.querySelector('.cb-network-progress-bar'),
+    error:    root.querySelector('.cb-network-error'),
+    connect:  root.querySelector('.cb-network-connect'),
+    cancel:   root.querySelector('.cb-network-cancel'),
+    retry:    root.querySelector('.cb-network-retry'),
+    disconnect: root.querySelector('.cb-network-disconnect'),
+    stats:    root.querySelector('.cb-network-stats'),
+    statPeers:    root.querySelector('.cb-network-stat-peers'),
+    statRooms:    root.querySelector('.cb-network-stat-rooms'),
+    statRelays:   root.querySelector('.cb-network-stat-relays'),
+    statTx:       root.querySelector('.cb-network-stat-tx'),
+    statRx:       root.querySelector('.cb-network-stat-rx'),
   };
   modalEls.connect.addEventListener('click', () => ensureOnline().catch(() => {}));
   modalEls.retry.addEventListener('click',   () => ensureOnline().catch(() => {}));

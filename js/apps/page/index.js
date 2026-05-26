@@ -210,7 +210,7 @@ function wireToolbar(entry) {
     const savedRange = sel && sel.rangeCount > 0 && editor.contains(sel.anchorNode)
       ? sel.getRangeAt(0).cloneRange()
       : null;
-    const { openFancyTextPicker, renderFancyText } = await import('./fancytext.js');
+    const { openFancyTextPicker, renderFancyText } = await import('../../fancytext.js');
     const result = await openFancyTextPicker({ initialText: '', initialStyle: null });
     if (!result) { editor.focus(); return; }
     const svg = renderFancyText(result.text, result.styleId);
@@ -362,7 +362,7 @@ function wireToolbar(entry) {
     const ft = e.target.closest('svg.fancytext');
     if (!ft) return;
     e.preventDefault();
-    const { openFancyTextPicker, renderFancyText } = await import('./fancytext.js');
+    const { openFancyTextPicker, renderFancyText } = await import('../../fancytext.js');
     const result = await openFancyTextPicker({
       initialText: ft.getAttribute('data-text') || '',
       initialStyle: Number(ft.getAttribute('data-style')) || null,

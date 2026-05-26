@@ -95,7 +95,9 @@
 }
 
 /* Always co-applied with .cb-actions (css/base.css), which supplies display:flex — that is what makes gap take effect here. */
+/* Horizontal inset matches .boot-panel-body so the action buttons line up
+   under the username field + its re-roll button. */
 .boot-panel-actions {
   gap: 8px;
-  padding: 0 12px 12px;
+  padding: 0 16px 12px;
 }

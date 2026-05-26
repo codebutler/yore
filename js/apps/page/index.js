@@ -18,6 +18,7 @@ import { followById } from '../../follow-by-id.js';
 import { customDialog } from '../../dialog.js';
 import { parseSchemeUrl, hasScheme, dispatchUrl } from '../../url-schemes.js';
 import { markDocumentEdited } from '../../document-window.js';
+import { createHistory, historyKeydown } from '../../undo-history.js';
 
 const SAVE_DEBOUNCE_MS = 400;
 
@@ -135,7 +136,18 @@ function wirePageWindow(entry) {
   // calls still resolve correctly.
   entry.toolbar  = entry.win.querySelector('.write-body');
   applyWritability(entry);
-  entry.ready = loadInto(entry).then(() => updateStatus(entry));
+  // Undo history over the editor HTML. Typed + programmatic edits all
+  // funnel through scheduleSave → commit(); rapid typing within
+  // ~500ms coalesces into one step. sync() adopts the loaded body as
+  // the baseline so the first edit records the right "before" state.
+  entry.history = createHistory({
+    snapshot: () => serializeBody(entry.editor),
+    restore: (html) => { setEditorContent(entry.editor, html); scheduleSave(entry); updateStatus(entry); },
+    coalesceMs: 500,
+    max: 100,
+  });
+  entry.win._history = entry.history;
+  entry.ready = loadInto(entry).then(() => { updateStatus(entry); entry.history.sync(); });
   wireToolbar(entry);
   entry.editor.addEventListener('input', () => {
     markDocumentEdited(entry.win);
@@ -243,6 +255,7 @@ function wireToolbar(entry) {
   // Listen on the editor + the panel area so the shortcut works
   // whether focus is in the editor body or the find inputs.
   entry.editor.addEventListener('keydown', async (e) => {
+    if (historyKeydown(entry.history, e)) return;
     if (!(e.metaKey || e.ctrlKey)) return;
     if (e.key === 'f' || e.key === 'F') {
       e.preventDefault();
@@ -718,6 +731,7 @@ function serializeBody(editor) {
 }
 
 function scheduleSave(entry) {
+  entry.history?.commit();
   if (entry.saveTimer) clearTimeout(entry.saveTimer);
   entry.saveTimer = setTimeout(() => flushSave(entry), SAVE_DEBOUNCE_MS);
 }

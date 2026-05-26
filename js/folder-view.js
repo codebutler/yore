@@ -245,6 +245,9 @@ export function createFolderView(opts) {
       onOpen: () => onOpen(entry),
       onContextMenu: (e) => openIconMenu(e.clientX, e.clientY, entry, {
         onOpen: (en) => onOpen(en),
+        // Scope inline-rename's tile lookup to this view's root (a shadow
+        // root when the host app is isolated, e.g. Filer).
+        root: /** @type {any} */ (e.target).getRootNode(),
       }),
     }));
 
@@ -410,7 +413,7 @@ export function createFolderView(opts) {
       const entry = rows[idx]?.original;
       if (!entry) return;
       e.preventDefault();
-      openIconMenu(e.clientX, e.clientY, entry, { onOpen: (en) => onOpen(en) });
+      openIconMenu(e.clientX, e.clientY, entry, { onOpen: (en) => onOpen(en), root: /** @type {any} */ (e.target).getRootNode() });
     });
 
     table.onRowEl = (tr, entry) => {

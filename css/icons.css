@@ -69,6 +69,7 @@
 .px-next          { --icon: url(../img/icons/pixelarticons/v1/next.svg); }
 .px-shuffle       { --icon: url(../img/icons/pixelarticons/shuffle.svg); }
 .px-shuffle-hn    { --icon: url(../img/icons/hackernoon/regular/shuffle.svg); }
+.px-shapes        { --icon: url(../img/icons/pixelarticons/shapes.svg); }
 .px-repeat        { --icon: url(../img/icons/pixelarticons/repeat.svg); }
 .px-volume        { --icon: url(../img/icons/pixelarticons/volume.svg); }
 .px-volume-1      { --icon: url(../img/icons/pixelarticons/volume-1.svg); }

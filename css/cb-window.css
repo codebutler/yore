@@ -26,6 +26,15 @@ cb-window > cb-body {
     flex: 1 1 auto;
     min-height: 0;
 }
+/* Isolated apps host their body content in a shadow root on cb-body. Lay
+   the shadow content out as a flex column (the desktop counterpart of the
+   mobile contract below) so a single height:100% / flex child fills the
+   space between chrome — applyHeight then only has to set the outer height
+   instead of reaching into the (sealed) shadow to size an inner scroller. */
+cb-window[isolated] > cb-body {
+    display: flex;
+    flex-direction: column;
+}
 cb-window.settling {
     transition:
         transform 0.16s cubic-bezier(0.2, 0.85, 0.3, 1),

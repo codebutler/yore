@@ -376,6 +376,34 @@ class CbWindow extends HTMLElement {
     syncWindowKeyHandler(this);
   }
 
+  // The element apps query their own content from. For isolated windows
+  // this is the shadow root on cb-body (sealed off from the page); for
+  // legacy windows it's the cb-body itself. Apps capture it in their setup
+  // callback — `setup(win, root)` — and use `root.querySelector(...)` rather
+  // than reaching through the window element. Falls back to the window
+  // itself before connect (so early access never throws).
+  get $root() {
+    return this._contentRoot || this;
+  }
+
+  // Retitle a live window. The titlebar label is stamped from the `label`
+  // attribute only at build time, so a plain setAttribute doesn't reflow
+  // the rendered text — this updates both. Replaces the old pattern of
+  // apps reaching into `.cb-title-label.firstChild.nodeValue` by hand
+  // (rename, peer-title, now-playing, etc.). Preserves any .cb-title-suffix.
+  setTitle(label) {
+    const text = label == null ? '' : String(label);
+    this.setAttribute('label', text);
+    const labelEl = this.querySelector('cb-titlebar .cb-title-label');
+    if (!labelEl) return;
+    const first = labelEl.firstChild;
+    if (first && first.nodeType === Node.TEXT_NODE) {
+      first.nodeValue = text;
+    } else {
+      labelEl.insertBefore(document.createTextNode(text), labelEl.firstChild);
+    }
+  }
+
   connectedCallback() {
     if (this._built) {
       registerWindow(this);
@@ -470,8 +498,22 @@ class CbWindow extends HTMLElement {
     }
 
     // Body ----------------------------------------------------------------
+    // Isolated apps render their content inside a shadow root on cb-body, so
+    // the page's selector-based CSS can't leak in and the app's DOM is
+    // sealed from outside querying. The app's adopted stylesheets are set on
+    // `_appSheets` by app-mount before connect; theme tokens + cursor vars
+    // still inherit through the boundary. Non-isolated (legacy) apps keep
+    // their content in cb-body's light DOM exactly as before.
     const body = document.createElement('cb-body');
-    for (const c of bodyChildren) body.appendChild(c);
+    /** @type {HTMLElement | ShadowRoot} */
+    let contentRoot = body;
+    if (this.hasAttribute('isolated')) {
+      const shadow = body.attachShadow({ mode: 'open' });
+      if (this._appSheets) shadow.adoptedStyleSheets = this._appSheets;
+      contentRoot = shadow;
+    }
+    for (const c of bodyChildren) contentRoot.appendChild(c);
+    this._contentRoot = contentRoot;
     this.appendChild(body);
 
     // Resize handle (unless suppressed) ----------------------------------
@@ -777,6 +819,15 @@ class CbWindow extends HTMLElement {
     // calls would shrink the body to ~half height. Utility windows are
     // also maximized on mobile, so they get the same bypass.
     if (isMobile()) return;
+    // Isolated windows lay their shadow body out as a flex column (see
+    // `cb-window[isolated] > cb-body` in cb-window.css), so a height:100% /
+    // flex child fills the space between chrome on its own. Setting the
+    // outer height is enough — we can't (and don't need to) reach into the
+    // shadow to size an inner scroll element.
+    if (this.hasAttribute('isolated')) {
+      this.style.height = h + 'px';
+      return;
+    }
     const scroll = /** @type {HTMLElement | null} */ (this.querySelector('.cb-scroll'));
     const titlebar = /** @type {HTMLElement | null} */ (this.querySelector('cb-titlebar'));
     const toolbar = /** @type {HTMLElement | null} */ (this.querySelector('cb-toolbar'));

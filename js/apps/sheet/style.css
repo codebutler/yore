@@ -54,7 +54,6 @@
     min-width: 22px;
     font-size: 12px;
   }
-  .sheet-toolbar .sheet-spacer { flex: 1 1 auto; }
 
   .sheet-formula-bar {
     flex: 0 0 auto;

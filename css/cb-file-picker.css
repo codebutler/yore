@@ -127,3 +127,30 @@
   min-height: 0;
   border: 1px solid rgb(var(--c-accent) / 0.35);
 }
+
+/* ── Save bar (mode: 'save') ─────────────────────────────────────── */
+/* A filename field below the listing. Sits flush in the picker's flex
+   column; the listing above takes the slack. */
+.cb-file-picker-savebar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cb-file-picker-savebar-label {
+  flex: 0 0 auto;
+  color: rgb(var(--c-fg) / 0.85);
+}
+.cb-file-picker-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font: inherit;
+  padding: 4px 8px;
+  color: rgb(var(--c-fg));
+  background: var(--bg-input);
+  border: 1px solid rgb(var(--c-accent) / 0.45);
+}
+.cb-file-picker-name:focus {
+  outline: none;
+  border-color: rgb(var(--c-accent) / 0.8);
+}

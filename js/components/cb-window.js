@@ -510,6 +510,11 @@ class CbWindow extends HTMLElement {
     if (this.hasAttribute('isolated')) {
       const shadow = body.attachShadow({ mode: 'open' });
       if (this._appSheets) shadow.adoptedStyleSheets = this._appSheets;
+      // `html.mobile` selectors can't cross the shadow boundary, so mirror
+      // the mobile flag onto the body host. App shadow sheets target mobile
+      // overrides with `:host([mobile]) …` (the cross-browser replacement
+      // for the legacy `html.mobile cb-window[app=x] …` rules).
+      if (isMobile()) body.setAttribute('mobile', '');
       contentRoot = shadow;
     }
     for (const c of bodyChildren) contentRoot.appendChild(c);

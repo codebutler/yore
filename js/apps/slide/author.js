@@ -7,6 +7,11 @@ import { newObject, bgForCard } from './model.js';
 
 export function attachAuthor(win, { scheduleSave }) {
   const cardEl = win.querySelector('.slide-card');
+  // The card must be focusable so it can hold keyboard focus after a
+  // pointer interaction — that's what lets the window-level Ctrl+Z / Delete
+  // handlers receive keydowns once you've dragged an object (see the
+  // pointerdown handler below). Mirrors Sheet's focusable grid.
+  cardEl.setAttribute('tabindex', '0');
   let tool = 'pointer';
   let selectedId = null;
 
@@ -115,12 +120,17 @@ export function attachAuthor(win, { scheduleSave }) {
   cardEl.addEventListener('pointerdown', (e) => {
     // Play mode owns clicks while active — bail.
     if (win.classList.contains('slide-play-active')) return;
-    // Paint mode owns its own pointerdown — bail.
-    if (tool === 'paint') return;
     // While a text field is being edited, let the browser handle caret
     // placement and drag-selection (so you can select a word to format)
-    // instead of starting an object move.
+    // instead of starting an object move — and don't steal its focus.
     if (/** @type {HTMLElement} */ (e.target).closest('[contenteditable="true"]')) return;
+    // Pull keyboard focus into the window so the window-level Ctrl+Z /
+    // Delete listeners fire after a pointer drag. The card is a plain div;
+    // clicking it would otherwise blur focus to <body> and the keydown
+    // would never reach the window (bringToFront only restacks z-index).
+    cardEl.focus();
+    // Paint mode owns its own pointerdown — bail.
+    if (tool === 'paint') return;
     const activeLayer = win._instance.editLayer; // 'card' | 'bg'
     const objEl  = /** @type {HTMLElement | null} */ (e.target.closest('.slide-obj'));
     const handle = e.target.closest('.slide-resize');

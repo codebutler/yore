@@ -18,6 +18,8 @@ import { followById } from '../../follow-by-id.js';
 import { customDialog } from '../../dialog.js';
 import { parseSchemeUrl, hasScheme, dispatchUrl } from '../../url-schemes.js';
 import { markDocumentEdited } from '../../document-window.js';
+import { makeShareInfo } from '../../collab/share-dialogs.js';
+import { buildJoinUrl } from '../../collab/invite.js';
 import { createHistory, historyKeydown } from '../../undo-history.js';
 
 const SAVE_DEBOUNCE_MS = 400;
@@ -39,7 +41,116 @@ export function create() {
     folderIcon: 'px-pen-square',
     draftBody: { type: 'page', creator: 'page', body: '<p></p>' },
     open: (p) => show(p),
+    extraMenuItems: (win) => [
+      { type: 'separator' },
+      { label: win._instance?.shareMod?.isSharing(win._instance) ? 'Stop Collab' : 'Collab…',
+        action: () => onShareClick(win._instance) },
+    ],
   };
+
+  // Collab module is lazy — the network stack stays offline until the
+  // user actually starts a collab. Cached for this app instance's lifetime.
+  let _share = null;
+  async function shareModule() {
+    if (!_share) _share = await import('./share.js');
+    return _share;
+  }
+
+  async function onShareClick(entry) {
+    if (!entry) return;
+    const mod = await shareModule();
+    entry.shareMod = mod;
+    if (mod.isSharing(entry)) { await mod.stopSharing(entry); return; }
+    const link = await mod.startHost(entry, {
+      onStatus: (s) => onShareStatus(entry, s),
+      onStop: () => onShareStopped(entry),
+    });
+    if (link) {
+      entry.shareInfo = makeShareInfo({ app: 'page', role: 'host', link, parentWin: entry.win, onStop: () => mod.stopSharing(entry) });
+      entry.shareInfo.open();
+    }
+  }
+
+  function onShareStatus(entry, s) {
+    const { role, state, memberCount, hostName, hostDocName } = s;
+    entry.shareStatus?.set({ role, state, memberCount, hostName });
+    entry.shareInfo?.update(s);
+    if (role !== 'peer') return;
+    if (hostDocName) setPeerTitle(entry, hostDocName);
+    const editable = state === 'connected';
+    if (entry.editor) entry.editor.setAttribute('contenteditable', editable ? 'true' : 'false');
+    setBanner(entry,
+      state === 'connected'  ? null :
+      state === 'connecting' ? 'Connecting to host…' :
+                               'Host disconnected — this session is read only.');
+  }
+
+  function onShareStopped(entry) {
+    entry.shareInfo?.close();
+    entry.shareInfo = null;
+    entry.shareStatus?.clear();
+    if (!entry.isPeer) applyWritability(entry);
+  }
+
+  // Peer windows have no file; the host's document name arrives over the
+  // session and becomes the window title.
+  function setPeerTitle(entry, name) {
+    if (!entry.win || !name) return;
+    entry.win.setAttribute('label', name);
+    const titleEl = entry.win.querySelector('.cb-title-label');
+    if (titleEl?.firstChild) titleEl.firstChild.nodeValue = name;
+  }
+
+  // Mount a transient fileless window for a joining peer. No instanceKey →
+  // fresh window; no document config → no draft/rename/recents.
+  // `descriptor` is { roomId, secret, hostPubkey }.
+  async function mountPeerWindow(descriptor) {
+    bindLifecycleListeners();
+    const win = await mountWindow({
+      app: 'page',
+      title: 'page-peer:' + (descriptor.hostPubkey?.slice(0, 8) || 'session'),
+      label: 'Connecting…',
+      minimized: true,
+      width: 720,
+      height: 540,
+      body: () => loadTemplate('js/apps/page/template.html', 'tpl-page'),
+      setup: (mountedWin) => {
+        const entry = { win: mountedWin, editor: null, status: null, banner: null, saveTimer: null, id: null, path: null, isPeer: true };
+        mountedWin._instance = entry;
+        wirePageWindow(entry, { peer: true });
+        entry.ready = (async () => {
+          const mod = await shareModule();
+          entry.shareMod = mod;
+          entry.shareInfo = makeShareInfo({
+            app: 'page', role: 'peer', parentWin: entry.win,
+            link: buildJoinUrl({ scheme: 'page', secret: descriptor.secret, hostPubkey: descriptor.hostPubkey }),
+            onStop: () => mod.stopSharing(entry),
+          });
+          await mod.startPeer(entry, descriptor, {
+            onStatus: (s) => onShareStatus(entry, s),
+            onStop: () => {
+              try { entry.shareInfo?.close(); } catch {}
+              entry.shareInfo = null;
+              try { entry.win.dataset.closed = '1'; } catch {}
+              hideWindowGroup(entry.win);
+            },
+          });
+        })().catch((e) => console.error('[page] peer join failed:', e));
+      },
+    });
+    showWindowGroup(win);
+  }
+
+  async function openUrl(url) {
+    const u = url instanceof URL ? url : null;
+    if (!u) { if (typeof url === 'string') show(); return; }
+    const { parseJoinParams, roomIdForSecret } = await import('../../collab/invite.js');
+    const params = parseJoinParams(u);
+    if (!params) { show(); return; }
+    const roomId = await roomIdForSecret(params.secret);
+    await mountPeerWindow({ roomId, secret: params.secret, hostPubkey: params.hostPubkey });
+  }
+
   let beforeCloseUnsub = null;
   const onPageHide = () => {
     for (const win of livePages()) flushSave(win._instance);
@@ -57,6 +168,8 @@ export function create() {
       flushSave(entry);
       entry.unfollow?.();
       if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
+      // Stop any active collab so peers are notified when the owner closes.
+      if (entry.shareMod?.isSharing(entry)) entry.shareMod.stopSharing(entry);
     });
     window.addEventListener('pagehide', onPageHide);
   }
@@ -118,15 +231,16 @@ export function create() {
   }
 
   function onQuit() {
+    try { _share?.stopActive(); } catch {}
     try { beforeCloseUnsub?.(); } catch {}
     beforeCloseUnsub = null;
     window.removeEventListener('pagehide', onPageHide);
   }
 
-  return { show, hide, isVisible, openFile, onQuit };
+  return { show, hide, isVisible, openFile, openUrl, onQuit };
 }
 
-function wirePageWindow(entry) {
+function wirePageWindow(entry, opts = {}) {
   entry.editor   = entry.win.querySelector('#write-editor');
   entry.banner   = entry.win.querySelector('.write-banner');
   entry.status   = entry.win.querySelector('.write-status');
@@ -135,19 +249,35 @@ function wirePageWindow(entry) {
   // classes are unique within the body so the single-element querySelector
   // calls still resolve correctly.
   entry.toolbar  = entry.win.querySelector('.write-body');
+  // Collab status chip — hidden until a session starts; click toggles the
+  // collab-info dialog. collabRead/collabWrite let the binding read/apply
+  // the editor body through the app's own sanitizer.
+  entry.shareStatus = entry.win.querySelector('cb-share-status');
+  entry.shareStatus?.addEventListener('click', () => entry.shareInfo?.toggle());
+  entry.collabRead  = () => serializeBody(entry.editor);
+  entry.collabWrite = (html) => { setEditorContent(entry.editor, html); updateStatus(entry); };
   applyWritability(entry);
   // Undo history over the editor HTML. Typed + programmatic edits all
-  // funnel through scheduleSave → commit(); rapid typing within
-  // ~500ms coalesces into one step. sync() adopts the loaded body as
-  // the baseline so the first edit records the right "before" state.
+  // funnel through scheduleSave → commit(); rapid typing within ~500ms
+  // coalesces into one step. Disabled during a live collab session — a
+  // whole-document restore would clobber peers, so the Yjs binding owns
+  // undo then. sync() adopts the loaded body as the baseline.
   entry.history = createHistory({
     snapshot: () => serializeBody(entry.editor),
     restore: (html) => { setEditorContent(entry.editor, html); scheduleSave(entry); updateStatus(entry); },
+    enabled: () => !(entry.shareMod?.isSharing(entry)),
     coalesceMs: 500,
     max: 100,
   });
   entry.win._history = entry.history;
-  entry.ready = loadInto(entry).then(() => { updateStatus(entry); entry.history.sync(); });
+  if (opts.peer) {
+    // Peer window: no file. Editor starts read-only + empty; the session's
+    // sync fills it and onShareStatus flips editability once connected.
+    if (entry.editor) entry.editor.setAttribute('contenteditable', 'false');
+    entry.ready = Promise.resolve();
+  } else {
+    entry.ready = loadInto(entry).then(() => { updateStatus(entry); entry.history.sync(); });
+  }
   wireToolbar(entry);
   entry.editor.addEventListener('input', () => {
     markDocumentEdited(entry.win);
@@ -155,6 +285,7 @@ function wirePageWindow(entry) {
     updateStatus(entry);
   });
   entry.editor.addEventListener('blur', () => flushSave(entry));
+  if (opts.peer) return;
   entry.unfollow = followById(entry.id, /** @type {any} */ ({
     onPath: (newPath) => {
       entry.path = newPath;
@@ -731,9 +862,21 @@ function serializeBody(editor) {
 }
 
 function scheduleSave(entry) {
+  // Push live edits to collab peers immediately (the file save below is
+  // debounced; peers shouldn't wait on it). No-op unless a session is on.
+  if (entry.shareMod?.isSharing(entry)) entry.shareMod.pushLocal(entry);
+  // Record an undo step (no-op during a collab session — see history gate).
   entry.history?.commit();
   if (entry.saveTimer) clearTimeout(entry.saveTimer);
   entry.saveTimer = setTimeout(() => flushSave(entry), SAVE_DEBOUNCE_MS);
+}
+
+// Single owner of the read-only banner: null hides it, a string shows it.
+// Used for both file-readonly and collab connecting/disconnected states.
+function setBanner(entry, text) {
+  if (!entry.banner) return;
+  if (text) { entry.banner.textContent = text; entry.banner.hidden = false; }
+  else { entry.banner.hidden = true; }
 }
 
 function updateStatus(entry) {

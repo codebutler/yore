@@ -209,6 +209,7 @@
 .px-search        { --icon: url(../img/icons/pixelarticons/search.svg); }
 .px-link          { --icon: url(../img/icons/pixelarticons/link.svg); }
 .px-share         { --icon: url(../img/icons/hackernoon/regular/share.svg); }
+.px-handshake     { --icon: url(../img/icons/hackernoon/regular/handshake.svg); }
 .px-printer       { --icon: url(../img/icons/pixelarticons/printer.svg); }
 .px-sparkles      { --icon: url(../img/icons/pixelarticons/sparkles.svg); }
 .px-undo          { --icon: url(../img/icons/pixelarticons/undo.svg); }

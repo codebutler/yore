@@ -48,31 +48,14 @@ export async function renderFiler(path, navigate, opts = {}) {
   toolbar.className = 'cb-filer-toolbar';
 
   // Tree sidebar — only when the host hands us its persistent <cb-tree>
-  // element (re-parented across refreshes so expansion survives).
+  // element (re-parented across refreshes so expansion survives). Built
+  // now so the body row + the right-edge toggle can reference it.
   let aside = null;
   if (treeEl) {
     aside = document.createElement('aside');
     aside.className = 'cb-filer-sidebar';
     aside.hidden = !getSidebarVisible();
     aside.appendChild(treeEl);
-
-    // Toggle sits at the toolbar's left edge, above the sidebar it
-    // controls. Active = sidebar shown; it flips the persisted pref and
-    // this window's sidebar directly, re-labelling in place.
-    let visible = getSidebarVisible();
-    const label = () => (visible ? 'Hide sidebar' : 'Show sidebar');
-    const sb = viewBtn('px-sidebar', label(), visible, null);
-    sb.classList.add('cb-filer-toggle-sidebar');
-    sb.addEventListener('click', () => {
-      visible = !visible;
-      setSidebarVisible(visible);
-      /** @type {HTMLElement} */ (aside).hidden = !visible;
-      if (visible) sb.dataset.active = '1';
-      else delete sb.dataset.active;
-      sb.title = label();
-      sb.setAttribute('aria-label', label());
-    });
-    toolbar.appendChild(sb);
   }
 
   const pathBar = createPathBar({
@@ -90,18 +73,52 @@ export async function renderFiler(path, navigate, opts = {}) {
   // handler) when the body is rebuilt on the next refresh.
   /** @type {any} */ (root)._pathBar = pathBar;
 
-  // View-mode toggle (icons | list). Default = icons. Single button —
-  // its icon shows the OTHER mode (i.e., what the click will switch to),
-  // matching the "click here to do X" affordance. Tooltip names the
-  // destination too.
+  // View-mode toggle — a segmented list|icons control (matches the file
+  // picker). The current mode carries .is-selected; switching persists
+  // the choice and re-navigates (replace), which repaints this control.
   const mode = getViewMode();
-  const other = mode === 'icons' ? 'list' : 'icons';
-  const otherIcon  = other === 'list' ? 'px-bulletlist' : 'px-grid-2x2';
-  const otherLabel = other === 'list' ? 'List view' : 'Icon view';
-  toolbar.appendChild(viewBtn(otherIcon, 'Switch to ' + otherLabel, false, () => {
-    setViewMode(other);
-    navigate(path, { replace: true });
-  }));
+  const views = document.createElement('div');
+  views.className = 'cb-view-toggle';
+  for (const v of /** @type {const} */ (['list', 'icons'])) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'cb-view-toggle-btn';
+    btn.dataset.view = v;
+    if (v === mode) btn.classList.add('is-selected');
+    const glyph = document.createElement('span');
+    glyph.className = 'px-icon ' + (v === 'list' ? 'px-bulletlist' : 'px-grid-2x2');
+    btn.appendChild(glyph);
+    const viewLabel = v === 'list' ? 'List view' : 'Icon view';
+    btn.dataset.tooltip = viewLabel;
+    btn.setAttribute('aria-label', viewLabel);
+    btn.addEventListener('click', () => {
+      if (mode === v) return;
+      setViewMode(v);
+      navigate(path, { replace: true });
+    });
+    views.appendChild(btn);
+  }
+  toolbar.appendChild(views);
+
+  // Sidebar toggle — rightmost. Active = sidebar shown; flips the pref +
+  // this window's sidebar in place, re-labelling itself.
+  if (treeEl && aside) {
+    const sideAside = aside;
+    let visible = getSidebarVisible();
+    const label = () => (visible ? 'Hide sidebar' : 'Show sidebar');
+    const sb = viewBtn('px-sidebar', label(), visible, null);
+    sb.classList.add('cb-filer-toggle-sidebar');
+    sb.addEventListener('click', () => {
+      visible = !visible;
+      setSidebarVisible(visible);
+      sideAside.hidden = !visible;
+      if (visible) sb.dataset.active = '1';
+      else delete sb.dataset.active;
+      sb.dataset.tooltip = label();
+      sb.setAttribute('aria-label', label());
+    });
+    toolbar.appendChild(sb);
+  }
 
   root.appendChild(toolbar);
 
@@ -149,7 +166,7 @@ function viewBtn(iconClass, title, active, onClick) {
   const b = document.createElement('button');
   b.className = 'cb-toolbar-btn cb-toolbar-btn--icon';
   b.type = 'button';
-  b.title = title;
+  b.dataset.tooltip = title;
   b.setAttribute('aria-label', title);
   if (active) b.dataset.active = '1';
   const icon = document.createElement('span');

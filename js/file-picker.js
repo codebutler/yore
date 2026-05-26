@@ -170,7 +170,7 @@ export async function pickPath({
   topbar.appendChild(pathBar.el);
 
   const views = document.createElement('div');
-  views.className = 'cb-file-picker-views';
+  views.className = 'cb-view-toggle';
   topbar.appendChild(views);
 
   function clear(el) {
@@ -277,7 +277,7 @@ export async function pickPath({
     for (const v of /** @type {const} */ (['list', 'icons'])) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'cb-file-picker-view';
+      btn.className = 'cb-view-toggle-btn';
       btn.dataset.view = v;
       if (v === viewMode) btn.classList.add('is-selected');
       const glyph = document.createElement('span');

@@ -25,10 +25,12 @@ meSpeak.loadVoice(voice);
  * @returns {ArrayBuffer | null}
  */
 export function speakToWav(text) {
-  const wav = meSpeak.speak(text, { rawdata: "buffer" });
+  // rawdata:'mixed' hits exportStream's default branch → a real
+  // ArrayBuffer. (Don't use 'buffer': that does `new Buffer(...)`, which
+  // ReferenceErrors in the browser where Node's Buffer doesn't exist.)
+  const wav = meSpeak.speak(text, { rawdata: "mixed" });
   if (!wav) return null;
-  // Browser returns an ArrayBuffer; normalise just in case a typed-array
-  // view comes back (e.g. under Node during tests).
   if (wav instanceof ArrayBuffer) return wav;
+  // Defensive: if some build hands back a typed-array view instead.
   return wav.buffer.slice(wav.byteOffset, wav.byteOffset + wav.byteLength);
 }

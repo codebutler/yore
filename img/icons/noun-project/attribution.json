@@ -11,5 +11,6 @@
   "8-bit-bomb.svg":  { "name": "8 Bit Bomb",  "creator": "NHA",           "url": "https://thenounproject.com/icon/8-bit-bomb-7155385/" },
   "volleyball.svg":  { "name": "Volleyball",  "creator": "BnB Studio",    "url": "https://thenounproject.com/icon/volleyball-7125481/" },
   "spiral.svg":      { "name": "Spiral",      "creator": "Magicon",       "url": "https://thenounproject.com/icon/spiral-226219/" },
-  "gun.svg":         { "name": "Gun",         "creator": "Naz",           "url": "https://thenounproject.com/icon/gun-7637672/" }
+  "gun.svg":         { "name": "Gun",         "creator": "Naz",           "url": "https://thenounproject.com/icon/gun-7637672/" },
+  "robot.svg":       { "name": "Robot",       "creator": "Nithin Davis Nanthikkara", "url": "https://thenounproject.com/icon/robot-11302/" }
 }

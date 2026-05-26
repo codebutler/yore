@@ -47,7 +47,7 @@ const DESKTOP_ITEMS = [
   { kind: 'alias',    name: 'Home',           target: '/Home',                      icon: 'px-home',          x: 40, y: 200 },
   { kind: 'alias',    name: 'Amp',            target: '/Apps/Media/Amp.app',        icon: 'px-audio-waveform', x: 40, y: 280 },
   { kind: 'alias',    name: 'Buddies',        target: '/Apps/Internet/Buddies.app', icon: 'px-users',         x: 40, y: 360 },
-  { kind: 'alias',    name: 'Butler',         target: '/Apps/Tools/Butler.app',     icon: 'px-robot-face-happy', x: 40, y: 440 },
+  { kind: 'alias',    name: 'Butler',         target: '/Apps/Tools/Butler.app',     icon: 'px-robot', x: 40, y: 440 },
   { kind: 'shortcut', name: 'codebutler.com', target: 'https://codebutler.com',     icon: 'px-globe',         x: 40, y: 520 },
   { kind: 'shortcut', name: 'GitHub',         target: 'https://github.com/codebutler/pc', icon: 'px-github',    x: 40, y: 600 },
 ];

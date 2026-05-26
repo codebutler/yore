@@ -121,7 +121,7 @@ export function create() {
     tray.add({
       id: TRAY_ID,
       label: "B.U.T.L.E.R.",
-      icon: "px-robot-face-happy",
+      icon: "px-robot",
       onClick: () => toggleAppVisibility("butler"),
       onContextMenu: (e) => {
         e.preventDefault();

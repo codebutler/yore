@@ -46,6 +46,7 @@ import { pickPath } from './file-picker.js';
 import { hideWindowGroup, setWindowDirty } from './window-actions.js';
 import { followById } from './follow-by-id.js';
 import { getInstanceWindow } from './app-mount.js';
+import { buildExportMenuItem } from './doc-export.js';
 
 function basename(p) {
   if (!p) return '';
@@ -176,6 +177,10 @@ export async function openDocumentMenu(win, documentCfg, anchorEl) {
     items.push({ label: 'Move…', disabled: !path || !writable,
       action: () => doMove(win) });
   }
+  // Export (PDF + per-app formats) — saves a converted copy into the VFS.
+  // Apps opt in via documentCfg.exporter; absent it, no item is added.
+  const exportItem = buildExportMenuItem(win, documentCfg);
+  if (exportItem) items.push(exportItem);
   items.push({ label: 'Duplicate', disabled: !path,
     action: () => doDuplicate(win, documentCfg) });
   // Optional per-app extension: extraMenuItems(win) → extra items appended

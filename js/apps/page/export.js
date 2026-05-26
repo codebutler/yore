@@ -1,50 +1,16 @@
-// Export — round-trips the editor body to HTML or Markdown and
-// triggers a browser download. No build step, no vendored library —
-// the Markdown writer is a small walker that knows the tag set the
-// Write toolbar produces.
+// Export converters — turn the Write editor body into an HTML-document
+// string or a Markdown string. The shared Export flow (js/doc-export.js)
+// owns format choice + saving the result into the VFS; this module is
+// just the content conversion. No build step, no vendored library — the
+// Markdown writer is a small walker that knows the tag set the Write
+// toolbar produces.
 
-import { customDialog } from '../../dialog.js';
-
-export async function openExportDialog(entry) {
-  if (!entry.editor) return;
-
-  const wrap = document.createElement('div');
-  wrap.className = 'write-export-dialog';
-
-  const heading = document.createElement('div');
-  heading.className = 'write-export-heading';
-  heading.textContent = 'Choose a format';
-  wrap.appendChild(heading);
-
-  const htmlBtn = document.createElement('button');
-  htmlBtn.type = 'button';
-  htmlBtn.className = 'write-export-choice';
-  htmlBtn.textContent = 'HTML (.html)';
-  htmlBtn.addEventListener('click', () => {
-    downloadAsHtml(entry);
-    /** @type {HTMLElement | null} */ (document.querySelector('.cb-dialog .cb-dialog-btn:not(.primary)'))?.click();
-  });
-
-  const mdBtn = document.createElement('button');
-  mdBtn.type = 'button';
-  mdBtn.className = 'write-export-choice';
-  mdBtn.textContent = 'Markdown (.md)';
-  mdBtn.addEventListener('click', () => {
-    downloadAsMarkdown(entry);
-    /** @type {HTMLElement | null} */ (document.querySelector('.cb-dialog .cb-dialog-btn:not(.primary)'))?.click();
-  });
-
-  wrap.append(htmlBtn, mdBtn);
-  // Custom dialog "OK" doesn't apply here — both buttons do their own
-  // close. Run as a confirm-shaped dialog just for the Cancel button +
-  // backdrop dismissal.
-  await customDialog({ title: 'Export', body: wrap, okLabel: 'Done' });
-}
-
-function downloadAsHtml(entry) {
+// Standalone, self-styled HTML document (Times body, sans headings) —
+// readable on its own, independent of the desktop's app CSS.
+export function toHtmlDocument(entry) {
   const title = stripExt(pathBase(entry.path)) || 'Document';
   const body = entry.editor.innerHTML;
-  const html = [
+  return [
     '<!doctype html>',
     '<html lang="en">',
     '<meta charset="utf-8">',
@@ -61,13 +27,10 @@ function downloadAsHtml(entry) {
     '</body>',
     '</html>',
   ].join('\n');
-  triggerDownload(title + '.html', html, 'text/html');
 }
 
-function downloadAsMarkdown(entry) {
-  const title = stripExt(pathBase(entry.path)) || 'Document';
-  const md = htmlToMarkdown(entry.editor).trim() + '\n';
-  triggerDownload(title + '.md', md, 'text/markdown');
+export function toMarkdown(entry) {
+  return htmlToMarkdown(entry.editor).trim() + '\n';
 }
 
 // ── Markdown writer ──────────────────────────────────────────────────
@@ -207,17 +170,4 @@ function pathBase(path) {
 function stripExt(name) {
   const dot = name.lastIndexOf('.');
   return dot > 0 ? name.slice(0, dot) : name;
-}
-
-function triggerDownload(filename, body, mime) {
-  const blob = new Blob([body], { type: mime + ';charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  // Free the blob after the click event fully drains.
-  setTimeout(() => URL.revokeObjectURL(url), 0);
 }

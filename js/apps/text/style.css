@@ -21,11 +21,79 @@
     line-height: 1.2;
   }
 
-  .text-area-wrap {
+  /* Editor + optional preview live side by side; the column flex of
+     .text-body gives this row the remaining height between banner and
+     statusbar. */
+  .text-split {
     flex: 1 1 auto;
+    display: flex;
+    min-height: 0;
+  }
+
+  .text-area-wrap {
+    flex: 1 1 0;
     position: relative;
     display: flex;
     min-height: 0;
+    min-width: 0;
+  }
+
+  /* Draggable divider between editor and preview (wired in index.js via
+     js/splitter.js). It stays exactly 1px wide at all times — hover/drag
+     only re-tint it, never resize it (no layout reflow). A wider invisible
+     ::before grab strip keeps the 1px line easy to grab; it sits within the
+     textarea's right padding so it never steals clicks from text. */
+  .text-splitter {
+    flex: 0 0 1px;
+    position: relative;
+    background: rgb(var(--c-fg) / 0.18);
+    cursor: var(--cursor-col-resize);
+    z-index: 1;
+  }
+  .text-splitter::before {
+    content: '';
+    position: absolute;
+    inset: 0 -4px;
+  }
+  .text-splitter:hover,
+  .text-splitter.is-dragging {
+    background: rgb(var(--c-accent) / 0.6);
+  }
+  .text-splitter[hidden] { display: none; }
+
+  /* Shown only for .md / .html files when the toggle is on (JS clears the
+     hidden attribute). Splits the remaining width with the editor. The
+     explicit [hidden] rule is required because `display: flex` would
+     otherwise override the attribute's default `display: none`. */
+  .text-preview {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+  }
+  .text-preview[hidden] { display: none; }
+
+  /* Statusbar eye button toggles the preview pane. Right-aligned via
+     margin-left:auto (sits just left of the share-status chip). */
+  .text-preview-toggle {
+    margin-left: auto;
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1px 3px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+  }
+  .text-preview-toggle:hover { color: rgb(var(--c-fg) / 0.85); }
+  .text-preview-toggle.is-active { color: rgb(var(--c-accent)); }
+  .text-preview-toggle[hidden] { display: none; }
+  .text-preview-toggle .px-icon { width: 15px; height: 15px; }
+  .text-preview-frame {
+    flex: 1;
+    width: 100%;
+    border: 0;
+    background: var(--bg-window);
   }
 
   .text-area {

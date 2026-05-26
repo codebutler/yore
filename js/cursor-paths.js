@@ -1,14 +1,18 @@
 // Absolute-resolve the custom cursor URLs so they survive subpath hosting.
 //
 // css/cursors.css declares `--cursor-*: url('../img/cursors/...') <hotspot>,
-// <keyword>`. A relative url() inside a custom property is resolved against
-// the *consumer's* base URL — the stylesheet for in-sheet `cursor: var(...)`
-// rules, but the *document* base for the inline `el.style.cursor =
-// 'var(--cursor-X)'` usages this project uses throughout. Hosted under a
-// subpath (e.g. `/pc/` on a GitHub project page) the document-base case
-// resolves `../img/...` to `/img/...` — the subpath is dropped, the cursor
-// 404s, and the OS arrow shows through. (Icon masks avoid this because
-// `var(--icon)` is only ever consumed inside icons.css itself.)
+// <keyword>`. A relative url() inside a custom property resolves against the
+// base URL of wherever `var()` is *consumed*. That base is correct only for
+// rules inside cursors.css itself (a real <link> sheet); it is the *document*
+// base — which drops the subpath — for both:
+//   • inline `el.style.cursor = 'var(--cursor-X)'` (a handful of apps), and
+//   • every `cursor: var(--cursor-X)` rule in an app stylesheet, because those
+//     load through importCss as *constructed* sheets, which have no base URL
+//     of their own (~135 such rules across the apps).
+// So hosted under a subpath (e.g. `/pc/` on a GitHub project page) `../img/...`
+// resolves to `/img/...`, the cursor SVG 404s, and the OS arrow shows through
+// in every app. (Icon masks dodge this only because `var(--icon)` is consumed
+// inside icons.css itself.)
 //
 // Fix: read cursors.css once, rewrite its relative url()s to absolute against
 // the sheet's own URL, and adopt an override sheet that re-declares the

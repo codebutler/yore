@@ -140,6 +140,13 @@ Apps must not `document.querySelector` into system-owned DOM (`cb-tray-icon`, `c
 - Third-party JS goes in as a `<script>` global in `index.html` (e.g. Matter.js via unpkg) — **not** `esm.run` dynamic import. The latter has bitten the project before.
 - **Use `bunx`, not `npx`.** `npx` hits an `EPERM` on the user's root-owned npm cache. For typechecking: `bunx tsc -p jsconfig.json`. The project is checked-JS via `jsconfig.json` (`allowJs` + `checkJs`); there is no TS compile step.
 
+## Deploy & PR previews
+No build step — the repo *is* the site, hosted on GitHub Pages from the **`gh-pages`** branch root (Settings → Pages → Source → *Deploy from a branch* → `gh-pages` / `(root)`). Pages serves a single source, so production lives on `gh-pages`, not `main`. Two no-build workflows (actions pinned to version tags) keep it current:
+- **`.github/workflows/deploy.yml`** — on push to `main`, publishes the tree to the `gh-pages` root via `JamesIves/github-pages-deploy-action@v4` with `clean-exclude: pr-preview` + `force: false`, so a production deploy never wipes an in-flight preview.
+- **`.github/workflows/pr-preview.yml`** — on PR open/reopen/sync, deploys the PR to `gh-pages/pr-preview/pr-<N>/` via `rossjrw/pr-preview-action@v1`, comments the link (`https://codebutler.github.io/pc/pr-preview/pr-<N>/`), and tears it down on `closed`.
+- **Relative paths only.** Previews are served from the `/pc/pr-preview/pr-<N>/` subpath, so root-absolute asset refs (`/img/…`, `url(/…)`) 404 there — as they already do under the `/pc/` project path. Keep every asset/import path relative.
+- **Merge-race caveat.** Merging fires the prod deploy and the close-teardown together; the deploy can re-preserve the just-merged PR's `pr-preview/pr-<N>/`, leaving a harmless stale dir on `gh-pages` (doesn't affect prod or new previews). Delete it from `gh-pages` if you want it gone.
+
 ## Vendored third-party code
 - `vendor/<name>/` holds checked-in third-party artifacts. Each has a `SOURCE.md` documenting provenance. **Don't hand-edit files under `vendor/<name>/` — re-run the build.** Hand-edits are silently clobbered on the next re-vendor.
 - **Two build patterns:**

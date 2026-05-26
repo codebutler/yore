@@ -1,0 +1,77 @@
+<template id="tpl-viewer">
+  <div class="viewer-body">
+    <cb-toolbar class="viewer-toolbar">
+      <button class="viewer-btn viewer-sidebar-toggle" data-tooltip="Show / hide panel">
+        <span class="px-icon px-list-box"></span>
+      </button>
+      <span class="viewer-divider"></span>
+      <button class="viewer-btn viewer-prev" data-tooltip="Previous page (↑)">
+        <span class="px-icon px-chevron-up"></span>
+      </button>
+      <input class="viewer-page-input" type="text" inputmode="numeric" value="1"
+        autocomplete="off" spellcheck="false" data-tooltip="Page number" aria-label="Page number">
+      <span class="viewer-page-total">of 1</span>
+      <button class="viewer-btn viewer-next" data-tooltip="Next page (↓)">
+        <span class="px-icon px-chevron-down"></span>
+      </button>
+      <span class="viewer-divider"></span>
+      <button class="viewer-btn viewer-zoom-out" data-tooltip="Zoom out (−)">
+        <span class="px-icon px-minus"></span>
+      </button>
+      <cb-select class="viewer-zoom-select" data-tooltip="Zoom"></cb-select>
+      <button class="viewer-btn viewer-zoom-in" data-tooltip="Zoom in (+)">
+        <span class="px-icon px-plus"></span>
+      </button>
+      <span class="viewer-spacer"></span>
+      <button class="viewer-btn viewer-find-btn" data-tooltip="Find (Ctrl/⌘+F)">
+        <span class="px-icon px-search"></span>
+      </button>
+    </cb-toolbar>
+
+    <div class="viewer-main">
+      <aside class="viewer-sidebar">
+        <cb-tabs class="viewer-tabs" variant="subtle">
+          <cb-tab value="thumbs" active>Pages</cb-tab>
+          <cb-tab value="outline">Contents</cb-tab>
+          <cb-tab value="search">Find</cb-tab>
+        </cb-tabs>
+        <div class="viewer-panels">
+          <div class="viewer-panel viewer-panel-thumbs" data-panel="thumbs">
+            <div class="viewer-thumbs"></div>
+          </div>
+          <div class="viewer-panel viewer-panel-outline" data-panel="outline" hidden>
+            <cb-tree class="viewer-outline"></cb-tree>
+            <cb-empty class="viewer-outline-empty">No contents in this document</cb-empty>
+          </div>
+          <div class="viewer-panel viewer-panel-search" data-panel="search" hidden>
+            <div class="viewer-search-bar">
+              <input class="viewer-search-input" type="text" placeholder="Find in document…"
+                autocomplete="off" spellcheck="false" aria-label="Find in document">
+            </div>
+            <div class="viewer-search-summary" hidden></div>
+            <div class="viewer-results"></div>
+            <cb-empty class="viewer-search-empty" hidden>No matches</cb-empty>
+          </div>
+        </div>
+      </aside>
+
+      <div class="viewer-scroll">
+        <div class="viewer-pages"></div>
+        <div class="viewer-overlay viewer-empty">
+          <p class="viewer-empty-msg">No document open</p>
+          <button class="viewer-open-btn">Open PDF…</button>
+        </div>
+        <div class="viewer-overlay viewer-loading" hidden>
+          <progress class="viewer-progress"></progress>
+          <p class="viewer-loading-msg">Opening…</p>
+        </div>
+      </div>
+    </div>
+
+    <cb-statusbar class="viewer-status">
+      <span class="viewer-status-page cb-selectable">—</span>
+      <span class="viewer-spacer"></span>
+      <span class="viewer-status-zoom cb-selectable">100%</span>
+    </cb-statusbar>
+  </div>
+</template>

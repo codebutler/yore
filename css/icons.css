@@ -81,6 +81,7 @@
 .px-check-double  { --icon: url(../img/icons/pixelarticons/check-double.svg); }
 .px-checkbox      { --icon: url(../img/icons/pixelarticons/checkbox.svg); }
 .px-checkbox-on   { --icon: url(../img/icons/pixelarticons/checkbox-on.svg); }
+.px-checklist     { --icon: url(../img/icons/pixelarticons/v1/checklist.svg); }
 .px-clock         { --icon: url(../img/icons/pixelarticons/clock.svg); }
 .px-calendar-2    { --icon: url(../img/icons/pixelarticons/calendar-2.svg); }
 .px-calendar      { --icon: url(../img/icons/pixelarticons/calendar.svg); }
@@ -171,7 +172,6 @@
 .px-pencil        { --icon: url(../img/icons/noun-project/pencil.svg); }
 .px-pen-square    { --icon: url(../img/icons/pixelarticons/pen-square.svg); }
 .px-note          { --icon: url(../img/icons/pixelarticons/note.svg); }
-.px-clipboard-note { --icon: url(../img/icons/pixelarticons/clipboard-note.svg); }
 .px-sticker       { --icon: url(../img/icons/pixelarticons/sticker.svg); }
 .px-media         { --icon: url(../img/icons/hackernoon/purcats/media.svg); }
 .px-calculator    { --icon: url(../img/icons/pixelarticons/calculator.svg); }

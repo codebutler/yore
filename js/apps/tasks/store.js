@@ -26,7 +26,7 @@ import {
 import { emit as busEmit, on as busOn } from '../../bus.js';
 
 const ROOT = '/Home/Library/Tasks';
-const ROOT_ICON = appFolderIcon('px-clipboard-note');
+const ROOT_ICON = appFolderIcon('px-checklist');
 export const TOPIC_TASKS_CHANGED = 'cb.tasks.changed';
 
 // id → { id, inodeId, task }

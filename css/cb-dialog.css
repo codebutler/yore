@@ -26,6 +26,27 @@ cb-window.cb-dialog cb-titlebar { cursor: var(--cursor-default); }
    (minimize/maximize are suppressed at mount via noMinimize/noMaximize). */
 cb-window.cb-dialog cb-collapse { display: none; }
 
+/* Dialogs/sheets and the Run launcher sit OUTSIDE the window activation stack
+   (a modal lives in a <dialog> host; a sheet/Run loses focus only by being
+   dismissed), so they never reliably get the .active class. Without this they
+   render dimmed + destriped and — worst — the generic inactive rule
+   `cb-window:not(.active) button { pointer-events:none }` disables their OWN
+   buttons. Force the active presentation. Higher specificity than the inactive
+   rules (no !important) so the fade-in start state is preserved. */
+cb-window.cb-dialog.fade-in.visible:not(.active),
+cb-window.cb-run-dialog.fade-in.visible:not(.active) { opacity: 1; }
+cb-window.cb-dialog:not(.active) :is(button, [role="button"]),
+cb-window.cb-run-dialog:not(.active) :is(button, [role="button"]) { pointer-events: auto; }
+cb-window.cb-dialog:not(.active) cb-titlebar,
+cb-window.cb-run-dialog:not(.active) cb-titlebar {
+  background: repeating-linear-gradient(
+    0deg, transparent 0px, transparent 1px,
+    rgb(var(--c-accent) / 0.25) 1px, rgb(var(--c-accent) / 0.25) 2px
+  ) !important;
+}
+cb-window.cb-dialog:not(.active) .cb-title,
+cb-window.cb-run-dialog:not(.active) .cb-title { background: var(--bg-button); }
+
 /* Modal centering: the cb-window inside the .cb-modal-host <dialog> must be
    in-flow so the host (margin:auto) centers it in the viewport — cb-window's
    default position:absolute would take it out of flow and offset it. */

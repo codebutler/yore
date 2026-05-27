@@ -60,7 +60,11 @@ export function attachSheet(win, parentWin, { onGone } = {}) {
   const layer = document.getElementById('content') || document.body;
   const dim = document.createElement('div');
   dim.className = 'cb-dialog-sheet-dim';
-  layer.appendChild(dim);
+  // Insert the dim BEFORE the (already-mounted) sheet window so the window
+  // paints on top of it. dim + window share the parent's z-index, so DOM
+  // order is the tiebreaker — append-after would bury the sheet under its
+  // own dim and make it unclickable.
+  layer.insertBefore(dim, win);
   win.classList.add('cb-dialog-sheet');
 
   const cbBody = parentWin.querySelector('cb-body');

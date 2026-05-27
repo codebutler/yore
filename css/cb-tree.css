@@ -66,3 +66,15 @@
   font-variant-numeric: tabular-nums;
   flex: 0 0 auto;
 }
+
+/* Drag-to-move (opt-in via the `dnd` property). The folder a drop would land
+   in is tinted; a drop on the empty background (= root) outlines the tree. */
+.cb-tree-row.is-drop-target {
+  background: rgb(var(--c-accent) / 0.25);
+  outline: 1px solid rgb(var(--c-accent) / 0.6);
+  outline-offset: -1px;
+}
+:host(.is-drop-root) {
+  outline: 2px solid rgb(var(--c-accent) / 0.45);
+  outline-offset: -2px;
+}

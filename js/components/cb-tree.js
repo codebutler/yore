@@ -64,8 +64,12 @@ class CbTree extends HTMLElement {
     if (this._init) return;
     this._init = true;
     if (!this.hasAttribute("role")) this.setAttribute("role", "tree");
+    // Focusable so a consumer can wire keyboard shortcuts (Delete/F2/…) that
+    // act on the current `value`. Clicking a row focuses the host.
+    if (!this.hasAttribute("tabindex")) this.setAttribute("tabindex", "0");
     this._root = this.attachShadow({ mode: "open" });
     this._root.adoptedStyleSheets = sheets;
+    this._wireRowEvents();
     this._render();
   }
 
@@ -94,6 +98,29 @@ class CbTree extends HTMLElement {
   }
   get value() {
     return this._value;
+  }
+
+  // Opt-in drag-to-move. When on, rows become draggable and dropping onto a
+  // branch (or the empty background = root) emits `tree-move`
+  // { sourceId, targetId } — targetId is the branch id, or null for root.
+  // Off by default so other cb-tree users are unaffected.
+  set dnd(v) {
+    this._dnd = !!v;
+    if (this._init) this._render();
+  }
+  get dnd() {
+    return !!this._dnd;
+  }
+
+  _find(id, nodes = this._nodes) {
+    for (const n of nodes) {
+      if (n.id === id) return n;
+      if (Array.isArray(n.children)) {
+        const hit = this._find(id, n.children);
+        if (hit) return hit;
+      }
+    }
+    return null;
   }
 
   /** Expand the given branch id (no-op if already expanded or missing). */
@@ -130,6 +157,20 @@ class CbTree extends HTMLElement {
     row.className = "cb-tree-row " + (isBranch ? "is-branch" : "is-leaf");
     row.dataset.nodeId = node.id;
     row.style.setProperty("--cb-tree-depth", String(depth));
+    if (this._dnd) {
+      row.draggable = true;
+      row.addEventListener("dragstart", (e) => {
+        this._dragId = node.id;
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", node.id);
+        }
+      });
+      row.addEventListener("dragend", () => {
+        this._dragId = null;
+        this._clearDrop();
+      });
+    }
     if (node.title) row.title = node.title;
     if (node.id === this._value) row.classList.add("is-selected");
     row.setAttribute("role", "treeitem");
@@ -195,6 +236,101 @@ class CbTree extends HTMLElement {
     });
 
     return row;
+  }
+
+  // Root-level handlers (attached once; survive re-renders since they live on
+  // the shadow root, not the rows). Right-click emits `tree-context`; drag/drop
+  // (when dnd is on) emits `tree-move`.
+  _wireRowEvents() {
+    const root = this._root;
+    const rowAt = (target) =>
+      /** @type {HTMLElement | null} */ (
+        /** @type {HTMLElement} */ (target)?.closest?.(".cb-tree-row") ?? null
+      );
+    root.addEventListener("contextmenu", (e) => {
+      const me = /** @type {MouseEvent} */ (e);
+      const rowEl = rowAt(me.target);
+      const node = rowEl ? this._find(rowEl.dataset.nodeId) : null;
+      me.preventDefault();
+      this.dispatchEvent(
+        new CustomEvent("tree-context", {
+          detail: {
+            id: node ? node.id : null,
+            node,
+            kind: node ? (Array.isArray(node.children) ? "branch" : "leaf") : "root",
+            x: me.clientX,
+            y: me.clientY,
+          },
+          bubbles: true,
+          composed: true,
+        }),
+      );
+    });
+    root.addEventListener("dragover", (e) => {
+      if (!this._dnd || this._dragId == null) return;
+      const de = /** @type {DragEvent} */ (e);
+      const target = this._dropTarget(rowAt(de.target));
+      if (target === undefined) return; // invalid → no drop here
+      de.preventDefault();
+      if (de.dataTransfer) de.dataTransfer.dropEffect = "move";
+      this._highlightDrop(target);
+    });
+    root.addEventListener("dragleave", (e) => {
+      // Only clear when leaving the tree entirely, not when crossing rows.
+      const de = /** @type {DragEvent} */ (e);
+      if (de.target === root || !root.contains(/** @type {Node} */ (de.relatedTarget)))
+        this._clearDrop();
+    });
+    root.addEventListener("drop", (e) => {
+      if (!this._dnd || this._dragId == null) return;
+      const de = /** @type {DragEvent} */ (e);
+      const target = this._dropTarget(rowAt(de.target));
+      this._clearDrop();
+      const source = this._dragId;
+      this._dragId = null;
+      if (target === undefined) return;
+      de.preventDefault();
+      this.dispatchEvent(
+        new CustomEvent("tree-move", {
+          detail: { sourceId: source, targetId: target },
+          bubbles: true,
+          composed: true,
+        }),
+      );
+    });
+  }
+
+  // The folder a drop would land in, given the row under the cursor (or null):
+  // a branch id, null for the root background, or undefined when invalid (onto
+  // a leaf, or onto the dragged node itself / its own subtree).
+  _dropTarget(rowEl) {
+    if (!rowEl) return null; // background → root
+    const id = /** @type {string} */ (rowEl.dataset.nodeId);
+    const node = this._find(id);
+    if (!node || !Array.isArray(node.children)) return undefined; // leaf
+    if (id === this._dragId || id.startsWith(this._dragId + "/")) return undefined; // self/descendant
+    return id;
+  }
+
+  _highlightDrop(target) {
+    this._clearDrop();
+    if (target == null) {
+      this.classList.add("is-drop-root");
+      return;
+    }
+    for (const row of this._root.querySelectorAll(".cb-tree-row")) {
+      if (/** @type {HTMLElement} */ (row).dataset.nodeId === target) {
+        row.classList.add("is-drop-target");
+        break;
+      }
+    }
+  }
+
+  _clearDrop() {
+    this.classList.remove("is-drop-root");
+    for (const row of this._root.querySelectorAll(".is-drop-target")) {
+      row.classList.remove("is-drop-target");
+    }
   }
 
   _toggle(node) {

@@ -19,5 +19,6 @@
     "stepCountIs",
     "hasToolCall",
     "z"
-  ]
+  ],
+  "tsNoCheck": true
 }

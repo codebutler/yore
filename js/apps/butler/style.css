@@ -47,6 +47,14 @@ cb-window[app="butler"] .cb-title {
     border-right: 1px solid rgb(var(--c-fg) / 0.25);
     box-sizing: border-box;
 }
+/* The sprite + its mouth overlay share this square so the canvas can
+   be positioned in the robot's face coordinate space. */
+.butler-face {
+    position: relative;
+    width: 64px;
+    height: 64px;
+    flex: 0 0 auto;
+}
 .butler-character {
     width: 64px;
     height: 64px;
@@ -54,6 +62,26 @@ cb-window[app="butler"] .cb-title {
     mask: url(../../../img/icons/noun-project/robot.svg) center/contain no-repeat;
     -webkit-mask: url(../../../img/icons/noun-project/robot.svg) center/contain no-repeat;
     cursor: var(--cursor-pointer);
+}
+/* The robot's mouth, in the lower-centre of the head (below the eye
+   cut-outs). No frame — drawMouth() in index.js paints a Bender-style
+   mouth directly onto the silhouette: two mirrored waveforms (the
+   top lip + its flipped copy) enclosing a --bg-window fill, so the
+   opening reads as a cut-out matching the eyes and bulges with the
+   voice. A thin slit when idle. Transparent canvas elsewhere. */
+/* Coords track the robot's mouth area now that robot.svg carries 8.3%
+   padding in its viewBox (content sits at ~53px centred in the 64px
+   box), so the mouth is inset + scaled to match the sprite. */
+.butler-mouth {
+    position: absolute;
+    left: 20px;
+    top: 22px;
+    width: 23px;
+    height: 13px;
+    pointer-events: none;
+}
+.butler-shell.is-asleep .butler-mouth {
+    opacity: 0.55;
 }
 .butler-state-label {
     font-family: "VT323", monospace;

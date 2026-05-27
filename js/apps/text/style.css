@@ -1,155 +1,157 @@
 /* Text — minimal plaintext editor. Body is a single textarea with the
    global VT323 font, normal window chrome. Status fields sit in
-   <cb-statusbar>, which already owns its own height/padding/font. */
+   <cb-statusbar>, which already owns its own height/padding/font.
 
-@scope (cb-window[app="text"]) {
-  .text-body {
-    width: 100%;
-    height: 100%;
-    box-sizing: border-box;
-    display: flex;
-    flex-direction: column;
-  }
+   Adopted into the window's shadow root (the app is isolated), so rules
+   apply directly — no @scope wrapper needed; the shadow boundary is the
+   scope. Theme tokens + cursor vars inherit through the boundary. */
 
-  .text-banner {
-    flex: 0 0 auto;
-    padding: 4px 10px;
-    background: rgb(var(--c-accent) / 0.12);
-    border-bottom: 1px solid rgb(var(--c-accent) / 0.35);
-    color: rgb(var(--c-fg) / 0.85);
-    font-size: 13px;
-    line-height: 1.2;
-  }
+.text-body {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+}
 
-  /* Editor + optional preview live side by side; the column flex of
-     .text-body gives this row the remaining height between banner and
-     statusbar. */
-  .text-split {
-    flex: 1 1 auto;
-    display: flex;
-    min-height: 0;
-  }
+.text-banner {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  background: rgb(var(--c-accent) / 0.12);
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.35);
+  color: rgb(var(--c-fg) / 0.85);
+  font-size: 13px;
+  line-height: 1.2;
+}
 
-  .text-area-wrap {
-    flex: 1 1 0;
-    position: relative;
-    display: flex;
-    min-height: 0;
-    min-width: 0;
-  }
+/* Editor + optional preview live side by side; the column flex of
+   .text-body gives this row the remaining height between banner and
+   statusbar. */
+.text-split {
+  flex: 1 1 auto;
+  display: flex;
+  min-height: 0;
+}
 
-  /* Draggable divider between editor and preview (wired in index.js via
-     js/splitter.js). It stays exactly 1px wide at all times — hover/drag
-     only re-tint it, never resize it (no layout reflow). A wider invisible
-     ::before grab strip keeps the 1px line easy to grab; it sits within the
-     textarea's right padding so it never steals clicks from text. */
-  .text-splitter {
-    flex: 0 0 1px;
-    position: relative;
-    background: rgb(var(--c-fg) / 0.18);
-    cursor: var(--cursor-col-resize);
-    z-index: 1;
-  }
-  .text-splitter::before {
-    content: '';
-    position: absolute;
-    inset: 0 -4px;
-  }
-  .text-splitter:hover,
-  .text-splitter.is-dragging {
-    background: rgb(var(--c-accent) / 0.6);
-  }
-  .text-splitter[hidden] { display: none; }
+.text-area-wrap {
+  flex: 1 1 0;
+  position: relative;
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+}
 
-  /* Shown only for .md / .html files when the toggle is on (JS clears the
-     hidden attribute). Splits the remaining width with the editor. The
-     explicit [hidden] rule is required because `display: flex` would
-     otherwise override the attribute's default `display: none`. */
-  .text-preview {
-    flex: 1 1 0;
-    min-width: 0;
-    display: flex;
-  }
-  .text-preview[hidden] { display: none; }
+/* Draggable divider between editor and preview (wired in index.js via
+   js/splitter.js). It stays exactly 1px wide at all times — hover/drag
+   only re-tint it, never resize it (no layout reflow). A wider invisible
+   ::before grab strip keeps the 1px line easy to grab; it sits within the
+   textarea's right padding so it never steals clicks from text. */
+.text-splitter {
+  flex: 0 0 1px;
+  position: relative;
+  background: rgb(var(--c-fg) / 0.18);
+  cursor: var(--cursor-col-resize);
+  z-index: 1;
+}
+.text-splitter::before {
+  content: '';
+  position: absolute;
+  inset: 0 -4px;
+}
+.text-splitter:hover,
+.text-splitter.is-dragging {
+  background: rgb(var(--c-accent) / 0.6);
+}
+.text-splitter[hidden] { display: none; }
 
-  /* Statusbar eye button toggles the preview pane. Right-aligned via
-     margin-left:auto (sits just left of the share-status chip). */
-  .text-preview-toggle {
-    margin-left: auto;
-    flex: 0 0 auto;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 1px 3px;
-    border: 0;
-    background: transparent;
-    color: inherit;
-  }
-  .text-preview-toggle:hover { color: rgb(var(--c-fg) / 0.85); }
-  .text-preview-toggle.is-active { color: rgb(var(--c-accent)); }
-  .text-preview-toggle[hidden] { display: none; }
-  .text-preview-toggle .px-icon { width: 15px; height: 15px; }
-  .text-preview-frame {
-    flex: 1;
-    width: 100%;
-    border: 0;
-    background: var(--bg-window);
-  }
+/* Shown only for .md / .html files when the toggle is on (JS clears the
+   hidden attribute). Splits the remaining width with the editor. The
+   explicit [hidden] rule is required because `display: flex` would
+   otherwise override the attribute's default `display: none`. */
+.text-preview {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+}
+.text-preview[hidden] { display: none; }
 
-  .text-area {
-    flex: 1;
-    width: 100%;
-    border: 0;
-    outline: 0;
-    resize: none;
-    box-sizing: border-box;
-    padding: 8px 10px;
-    background: var(--bg-input);
-    color: rgb(var(--c-fg));
-    font-family: 'VT323', monospace;
-    font-size: 16px;
-    line-height: 1.35;
-    /* Long lines wrap visually instead of running off the right edge —
-       same default as a typical Notepad / TextEdit window. */
-    white-space: pre-wrap;
-    word-break: break-word;
-    position: relative;
-    z-index: 1;
-  }
-  .text-area:focus { outline: 0; }
+/* Statusbar eye button toggles the preview pane. Right-aligned via
+   margin-left:auto (sits just left of the share-status chip). */
+.text-preview-toggle {
+  margin-left: auto;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 3px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+.text-preview-toggle:hover { color: rgb(var(--c-fg) / 0.85); }
+.text-preview-toggle.is-active { color: rgb(var(--c-accent)); }
+.text-preview-toggle[hidden] { display: none; }
+.text-preview-toggle .px-icon { width: 15px; height: 15px; }
+.text-preview-frame {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  background: var(--bg-window);
+}
 
-  .text-cursors {
-    position: absolute; inset: 0;
-    pointer-events: none; z-index: 2;
-    overflow: hidden;
-  }
-  .text-cursor {
-    position: absolute; width: 2px; height: 1.2em;
-    /* color set inline per peer */
-  }
-  .text-cursor-label {
-    position: absolute; transform: translateY(-100%);
-    padding: 1px 4px; font-family: VT323, monospace; font-size: 12px;
-    color: #fff; white-space: nowrap;
-    /* background set inline per peer */
-  }
-  .text-cursor-selection {
-    position: absolute; opacity: 0.25; pointer-events: none;
-    /* background set inline per peer */
-  }
-  .text-cursor-mirror {
-    position: absolute; inset: 0;
-    visibility: hidden; pointer-events: none;
-    white-space: pre-wrap; word-wrap: break-word;
-    overflow: hidden;
-    /* Computed font/padding/box-sizing copied from the textarea in JS. */
-  }
+.text-area {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  outline: 0;
+  resize: none;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  background: var(--bg-input);
+  color: rgb(var(--c-fg));
+  font-family: 'VT323', monospace;
+  font-size: 16px;
+  line-height: 1.35;
+  /* Long lines wrap visually instead of running off the right edge —
+     same default as a typical Notepad / TextEdit window. */
+  white-space: pre-wrap;
+  word-break: break-word;
+  position: relative;
+  z-index: 1;
+}
+.text-area:focus { outline: 0; }
 
-  .text-sep {
-    opacity: 0.45;
-    padding: 0 2px;
-  }
-  .text-linecol, .text-chars {
-    font-variant-numeric: tabular-nums;
-  }
+.text-cursors {
+  position: absolute; inset: 0;
+  pointer-events: none; z-index: 2;
+  overflow: hidden;
+}
+.text-cursor {
+  position: absolute; width: 2px; height: 1.2em;
+  /* color set inline per peer */
+}
+.text-cursor-label {
+  position: absolute; transform: translateY(-100%);
+  padding: 1px 4px; font-family: VT323, monospace; font-size: 12px;
+  color: #fff; white-space: nowrap;
+  /* background set inline per peer */
+}
+.text-cursor-selection {
+  position: absolute; opacity: 0.25; pointer-events: none;
+  /* background set inline per peer */
+}
+.text-cursor-mirror {
+  position: absolute; inset: 0;
+  visibility: hidden; pointer-events: none;
+  white-space: pre-wrap; word-wrap: break-word;
+  overflow: hidden;
+  /* Computed font/padding/box-sizing copied from the textarea in JS. */
+}
+
+.text-sep {
+  opacity: 0.45;
+  padding: 0 2px;
+}
+.text-linecol, .text-chars {
+  font-variant-numeric: tabular-nums;
 }

@@ -37,12 +37,12 @@
 // Mirrors enough of HTMLSelectElement that listeners can either read
 // .value or event.detail.value.
 
-import { openMenu, closeAllMenus } from '../menu.js';
+import { openMenu, closeAllMenus } from "../menu.js";
 
 class CbSelect extends HTMLElement {
   /** @type {Array<{value: string, label: string, style?: string}>} */
   _options = [];
-  _value = '';
+  _value = "";
   _connected = false;
 
   connectedCallback() {
@@ -50,11 +50,14 @@ class CbSelect extends HTMLElement {
     this._connected = true;
     if (this._options.length === 0) this._readLightDom();
     this._render();
-    this.setAttribute('role', 'button');
-    this.setAttribute('tabindex', '0');
-    this.addEventListener('click', () => this._open());
-    this.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this._open(); }
+    this.setAttribute("role", "button");
+    this.setAttribute("tabindex", "0");
+    this.addEventListener("click", () => this._open());
+    this.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        this._open();
+      }
     });
   }
 
@@ -63,63 +66,62 @@ class CbSelect extends HTMLElement {
     const opts = [];
     let initialValue = null;
     for (const child of this.children) {
-      if (child.tagName !== 'OPTION') continue;
-      const value = child.getAttribute('value') ?? child.textContent.trim();
+      if (child.tagName !== "OPTION") continue;
+      const value = child.getAttribute("value") ?? child.textContent.trim();
       const label = child.textContent.trim();
-      const style = child.getAttribute('style') || undefined;
+      const style = child.getAttribute("style") || undefined;
       opts.push({ value, label, style });
-      if (child.hasAttribute('selected') && initialValue == null) initialValue = value;
+      if (child.hasAttribute("selected") && initialValue == null) initialValue = value;
     }
     this._options = opts;
     // Hide the <option> light-DOM children — they're metadata only.
-    this.dataset.cbSelect = '1';
+    this.dataset.cbSelect = "1";
     // dataset-value wins over <option selected>, falls back to first.
     const ds = this.dataset.value;
-    this._value = (ds != null && opts.some(o => o.value === ds))
-      ? ds
-      : (initialValue ?? opts[0]?.value ?? '');
+    this._value =
+      ds != null && opts.some((o) => o.value === ds) ? ds : (initialValue ?? opts[0]?.value ?? "");
   }
 
   _render() {
     // Pluck the display label out — leave the <option>s in light DOM as
     // metadata (a hidden CSS rule keeps them invisible). Don't clobber
     // them so .options getter can re-read if needed.
-    const current = this._options.find(o => o.value === this._value);
-    const labelText = current?.label ?? '';
-    let label = this.querySelector(':scope > .cb-select-label');
+    const current = this._options.find((o) => o.value === this._value);
+    const labelText = current?.label ?? "";
+    let label = this.querySelector(":scope > .cb-select-label");
     if (!label) {
-      label = document.createElement('span');
-      label.className = 'cb-select-label';
+      label = document.createElement("span");
+      label.className = "cb-select-label";
       this.appendChild(label);
     }
     label.textContent = labelText;
     // Mirror the option's per-item style onto the closed-state label so
     // (e.g.) the font-family picker shows the chosen font name in its
     // own typeface even when the menu is shut.
-    if (current?.style) label.setAttribute('style', current.style);
-    else label.removeAttribute('style');
+    if (current?.style) label.setAttribute("style", current.style);
+    else label.removeAttribute("style");
     this.dataset.value = this._value;
   }
 
   _open() {
-    if (this.hasAttribute('disabled')) return;
-    if (this.getAttribute('aria-expanded') === 'true') {
+    if (this.hasAttribute("disabled")) return;
+    if (this.getAttribute("aria-expanded") === "true") {
       closeAllMenus();
       return;
     }
     if (!this._options.length) return;
     const r = this.getBoundingClientRect();
-    this.setAttribute('aria-expanded', 'true');
+    this.setAttribute("aria-expanded", "true");
     openMenu({
       x: r.left,
       y: r.bottom,
-      items: this._options.map(o => ({
+      items: this._options.map((o) => ({
         label: o.label,
         labelStyle: o.style,
         current: o.value === this._value,
         action: () => this._select(o.value),
       })),
-      onClose: () => this.removeAttribute('aria-expanded'),
+      onClose: () => this.removeAttribute("aria-expanded"),
     });
   }
 
@@ -127,34 +129,44 @@ class CbSelect extends HTMLElement {
     if (value === this._value) return;
     this._value = value;
     this._render();
-    this.dispatchEvent(new CustomEvent('change', {
-      detail: { value },
-      bubbles: true,
-    }));
+    this.dispatchEvent(
+      new CustomEvent("change", {
+        detail: { value },
+        bubbles: true,
+      }),
+    );
   }
 
-  get value() { return this._value; }
+  get value() {
+    return this._value;
+  }
   set value(v) {
     if (v === this._value) return;
-    this._value = v ?? '';
+    this._value = v ?? "";
     if (this._connected) this._render();
   }
 
   // Match HTMLSelectElement.disabled so loops that iterate form controls
   // and do `el.disabled = true` still work.
-  get disabled() { return this.hasAttribute('disabled'); }
-  set disabled(v) { this.toggleAttribute('disabled', !!v); }
+  get disabled() {
+    return this.hasAttribute("disabled");
+  }
+  set disabled(v) {
+    this.toggleAttribute("disabled", !!v);
+  }
 
-  get options() { return this._options.slice(); }
+  get options() {
+    return this._options.slice();
+  }
   set options(opts) {
     this._options = Array.isArray(opts)
-      ? opts.map(o => ({ value: o.value ?? '', label: o.label ?? '', style: o.style }))
+      ? opts.map((o) => ({ value: o.value ?? "", label: o.label ?? "", style: o.style }))
       : [];
-    if (this._options.length && !this._options.some(o => o.value === this._value)) {
+    if (this._options.length && !this._options.some((o) => o.value === this._value)) {
       this._value = this._options[0].value;
     }
     if (this._connected) this._render();
   }
 }
 
-customElements.define('cb-select', CbSelect);
+customElements.define("cb-select", CbSelect);

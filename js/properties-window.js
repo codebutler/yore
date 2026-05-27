@@ -6,15 +6,19 @@
 // the helper fires and we re-fetch + repaint. When the file is
 // deleted the window closes itself.
 
-import { mountWindow } from './app-mount.js';
-import { statById, restoreFromTrash, isSharedPath } from './vfs/index.js';
-import { closeWindow } from './window-actions.js';
-import { followById } from './follow-by-id.js';
-import { createGlyph, glyphForEntry } from './icon-glyph.js';
+import { mountWindow } from "./app-mount.js";
+import { importCss } from "./css-import.js";
+// Properties body is isolated like every app window; adopt its own sheet
+// into the shadow root (it's no longer reachable from the global document).
+const styleSheet = importCss(import.meta.url, "../css/cb-properties.css");
+import { restoreFromTrash, isSharedPath } from "./vfs/index.js";
+import { closeWindow } from "./window-actions.js";
+import { followById } from "./follow-by-id.js";
+import { createGlyph, glyphForEntry } from "./icon-glyph.js";
 
-const TRASH_PREFIX = '/Home/Trash/';
+const TRASH_PREFIX = "/Home/Trash/";
 function isInTrash(path) {
-  return typeof path === 'string' && path.startsWith(TRASH_PREFIX);
+  return typeof path === "string" && path.startsWith(TRASH_PREFIX);
 }
 
 // Record fields skipped from the auto-Metadata section. Identity,
@@ -23,44 +27,64 @@ function isInTrash(path) {
 // so when a new app hangs a custom xattr on its records (Stickies'
 // x/y/w/h/color, etc.) it shows up in Info without changes here.
 const SYSTEM_FIELDS = new Set([
-  'id', 'parentId', 'children',
-  'name', 'label',
-  'type', 'creator', 'kind',
-  'body', 'blob', 'file', 'mime', 'size',
-  'path', 'target', 'appId', 'year', 'modifiedAt', 'originalPath',
-  'trashed', 'trashedAt',
-  'origName', 'handle', 'icon',
-  'writable',  // synthesized by the VFS reshape, not an xattr
+  "id",
+  "parentId",
+  "children",
+  "name",
+  "label",
+  "type",
+  "creator",
+  "kind",
+  "body",
+  "blob",
+  "file",
+  "mime",
+  "size",
+  "path",
+  "target",
+  "appId",
+  "year",
+  "modifiedAt",
+  "originalPath",
+  "trashed",
+  "trashedAt",
+  "origName",
+  "handle",
+  "icon",
+  "writable", // synthesized by the VFS reshape, not an xattr
 ]);
 
 function titleCase(key) {
   // camelCase / snake_case / kebab-case → "Title Case". Single-letter
   // keys (x, y, w, h) become "X", "Y", "W", "H".
   const spaced = String(key)
-    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-    .replace(/[_-]+/g, ' ');
-  return spaced.replace(/\b\w/g, c => c.toUpperCase());
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/[_-]+/g, " ");
+  return spaced.replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
 function formatValue(v) {
-  if (v == null) return '';
-  if (typeof v === 'boolean') return v ? 'Yes' : 'No';
-  if (typeof v === 'number') return String(v);
-  if (typeof v === 'string') return v;
+  if (v == null) return "";
+  if (typeof v === "boolean") return v ? "Yes" : "No";
+  if (typeof v === "number") return String(v);
+  if (typeof v === "string") return v;
   // Objects / arrays — pretty print. Won't render giant blobs because
   // the deny-list above already drops body / blob / file.
-  try { return JSON.stringify(v, null, 2); }
-  catch { return String(v); }
+  try {
+    return JSON.stringify(v, null, 2);
+  } catch {
+    return String(v);
+  }
 }
 
 function row(label, value) {
-  const r = document.createElement('div');
-  r.className = 'cb-props-row';
-  const l = document.createElement('div');
-  l.className = 'cb-props-label';
+  const r = document.createElement("div");
+  r.className = "cb-props-row";
+  const l = document.createElement("div");
+  l.className = "cb-props-label";
   l.textContent = label;
-  const v = document.createElement('div');
-  v.className = 'cb-props-value';
+  const v = document.createElement("div");
+  v.className = "cb-props-value";
   v.textContent = value;
   r.appendChild(l);
   r.appendChild(v);
@@ -68,8 +92,8 @@ function row(label, value) {
 }
 
 function sectionHeading(text) {
-  const h = document.createElement('div');
-  h.className = 'cb-props-section';
+  const h = document.createElement("div");
+  h.className = "cb-props-section";
   h.textContent = text;
   return h;
 }
@@ -79,37 +103,39 @@ function sectionHeading(text) {
  * @param {{ onRestore?: any }} [opts]
  */
 function buildBody(entry, { onRestore } = {}) {
-  const root = document.createElement('div');
-  root.className = 'cb-props';
-  const head = document.createElement('div');
-  head.className = 'cb-props-head';
-  head.appendChild(createGlyph(glyphForEntry(entry), {
-    className: 'cb-props-icon',
-    isAlias: entry.type === 'alias' || entry.type === 'shortcut',
-    isShared: entry.type === 'folder' && isSharedPath(entry.path),
-    fallbackClass: 'cb-glyph-fallback',
-  }));
-  const title = document.createElement('div');
-  title.className = 'cb-props-title';
-  title.textContent = entry.label || entry.name || '';
+  const root = document.createElement("div");
+  root.className = "cb-props";
+  const head = document.createElement("div");
+  head.className = "cb-props-head";
+  head.appendChild(
+    createGlyph(glyphForEntry(entry), {
+      className: "cb-props-icon",
+      isAlias: entry.type === "alias" || entry.type === "shortcut",
+      isShared: entry.type === "folder" && isSharedPath(entry.path),
+      fallbackClass: "cb-glyph-fallback",
+    }),
+  );
+  const title = document.createElement("div");
+  title.className = "cb-props-title";
+  title.textContent = entry.label || entry.name || "";
   head.appendChild(title);
   root.appendChild(head);
 
   const inTrash = isInTrash(entry.path);
 
-  const list = document.createElement('div');
-  list.className = 'cb-props-list';
+  const list = document.createElement("div");
+  list.className = "cb-props-list";
   if (inTrash && entry.originalPath) {
-    list.appendChild(row('Original Path', entry.originalPath));
+    list.appendChild(row("Original Path", entry.originalPath));
   } else {
-    list.appendChild(row('Path', entry.path || ''));
+    list.appendChild(row("Path", entry.path || ""));
   }
-  list.appendChild(row('Type', entry.type || ''));
-  if (entry.target) list.appendChild(row('Target', entry.target));
-  if (entry.appId)  list.appendChild(row('App',    entry.appId));
-  if (entry.year)   list.appendChild(row('Year',   entry.year));
+  list.appendChild(row("Type", entry.type || ""));
+  if (entry.target) list.appendChild(row("Target", entry.target));
+  if (entry.appId) list.appendChild(row("App", entry.appId));
+  if (entry.year) list.appendChild(row("Year", entry.year));
   if (entry.modifiedAt) {
-    list.appendChild(row('Modified', new Date(entry.modifiedAt).toLocaleString()));
+    list.appendChild(row("Modified", new Date(entry.modifiedAt).toLocaleString()));
   }
   root.appendChild(list);
 
@@ -127,20 +153,20 @@ function buildBody(entry, { onRestore } = {}) {
     metaRows.push(row(titleCase(key), formatValue(value)));
   }
   if (metaRows.length) {
-    root.appendChild(sectionHeading('Metadata'));
-    const meta = document.createElement('div');
-    meta.className = 'cb-props-list';
+    root.appendChild(sectionHeading("Metadata"));
+    const meta = document.createElement("div");
+    meta.className = "cb-props-list";
     for (const r of metaRows) meta.appendChild(r);
     root.appendChild(meta);
   }
 
   if (inTrash) {
-    const actions = document.createElement('div');
-    actions.className = 'cb-props-actions';
-    const btn = document.createElement('button');
-    btn.className = 'cb-props-button';
-    btn.textContent = 'Restore';
-    btn.addEventListener('click', () => onRestore?.());
+    const actions = document.createElement("div");
+    actions.className = "cb-props-actions";
+    const btn = document.createElement("button");
+    btn.className = "cb-props-button";
+    btn.textContent = "Restore";
+    btn.addEventListener("click", () => onRestore?.());
     actions.appendChild(btn);
     root.appendChild(actions);
   }
@@ -149,25 +175,25 @@ function buildBody(entry, { onRestore } = {}) {
 }
 
 function repaint(win, entry, opts) {
-  const body = win.querySelector('cb-body');
-  if (!body) return;
-  while (body.firstChild) body.removeChild(body.firstChild);
-  body.appendChild(buildBody(entry, opts));
-  const label = (entry.label || entry.name || 'Info').toUpperCase();
-  win.setAttribute('label', label);
-  const titleEl = win.querySelector('.cb-title-label');
-  if (titleEl?.firstChild) titleEl.firstChild.nodeValue = label;
+  const root = win.$root;
+  if (!root) return;
+  while (root.firstChild) root.removeChild(root.firstChild);
+  root.appendChild(buildBody(entry, opts));
+  win.setTitle((entry.label || entry.name || "Info").toUpperCase());
 }
 
 export async function showProperties(entry) {
   let currentEntry = entry;
   const onRestore = async () => {
-    try { await restoreFromTrash(currentEntry.path); }
-    catch (err) { console.error('[properties] restore failed:', err); }
+    try {
+      await restoreFromTrash(currentEntry.path);
+    } catch (err) {
+      console.error("[properties] restore failed:", err);
+    }
   };
   const win = await mountWindow({
-    app: 'properties',
-    title: 'Info',
+    app: "properties",
+    title: "Info",
     // Utility window: no minimize, no maximize, no task button (it
     // lives only on the desktop). The `utility` flag also opts into
     // the compact titlebar styling in cb-window.css.
@@ -179,12 +205,14 @@ export async function showProperties(entry) {
     minHeight: 240,
     width: 360,
     height: 360,
+    isolated: true,
+    styles: [styleSheet],
     body: () => buildBody(currentEntry, { onRestore }),
   });
 
   // Listing-mount entries (synthesized 'listing:' ids) don't change
   // underneath us — no need to subscribe.
-  if (!entry.id || (typeof entry.id === 'string' && entry.id.startsWith('listing:'))) {
+  if (!entry.id || (typeof entry.id === "string" && entry.id.startsWith("listing:"))) {
     return;
   }
 

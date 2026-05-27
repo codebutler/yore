@@ -59,18 +59,18 @@ export function findMatches(text, query) {
 // A short before/match/after window around a match, for the results list.
 // Collapses runs of whitespace and adds ellipses when the context is cut.
 export function snippet(text, at, len, ctx = 32) {
-  const clean = (s) => s.replace(/\s+/g, ' ');
+  const clean = (s) => s.replace(/\s+/g, " ");
   const beforeRaw = text.slice(Math.max(0, at - ctx), at);
   const matchRaw = text.slice(at, at + len);
   const afterRaw = text.slice(at + len, at + len + ctx);
   return {
-    before: (at - ctx > 0 ? '…' : '') + clean(beforeRaw),
+    before: (at - ctx > 0 ? "…" : "") + clean(beforeRaw),
     match: clean(matchRaw),
-    after: clean(afterRaw) + (at + len + ctx < text.length ? '…' : ''),
+    after: clean(afterRaw) + (at + len + ctx < text.length ? "…" : ""),
   };
 }
 
 // Format the zoom label shown in the toolbar / status bar.
 export function formatZoom(scale) {
-  return Math.round(scale * 100) + '%';
+  return Math.round(scale * 100) + "%";
 }

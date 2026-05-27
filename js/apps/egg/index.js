@@ -12,23 +12,24 @@
 // The MutationObserver on cb-window's class attribute covers (2) so the
 // render loop starts/stops correctly across all three paths.
 
-import { importCss } from '../../css-import.js';
-const styles = await importCss(import.meta.url, './style.css');
-document.adoptedStyleSheets.push(styles);
+import { importCss } from "../../css-import.js";
+// Adopted into the window's shadow root by mountWindow (manifest `styles`),
+// not the global document — the window is isolated.
+const styleSheet = importCss(import.meta.url, "./style.css");
 
-import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
-import { activateWindow } from '../../windows.js';
-import { isTextInput } from '../../keyboard.js';
-import { mountWindow, getSingletonWindow } from '../../app-mount.js';
-import { loadTemplate } from '../../template-loader.js';
-import { hasState, newEggState, setState, getState } from './state.js';
-import { ensureSimRunning, runTickNow, stopSim } from './sim.js';
-import { drawLCD, startRenderLoop, stopRenderLoop } from './render.js';
-import { handleButton } from './menu.js';
-import { startAlerts, stopAlerts } from './alerts.js';
-import { add as addTray, remove as removeTray } from '../../taskbar/tray.js';
-import { openContextMenu } from '../../context-menu.js';
-import { quitApp } from '../../app-registry.js';
+import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
+import { activateWindow } from "../../windows.js";
+import { isTextInput } from "../../keyboard.js";
+import { mountWindow } from "../../app-mount.js";
+import { loadTemplate } from "../../template-loader.js";
+import { hasState, newEggState, setState, getState } from "./state.js";
+import { ensureSimRunning, runTickNow, stopSim } from "./sim.js";
+import { drawLCD, startRenderLoop, stopRenderLoop } from "./render.js";
+import { handleButton } from "./menu.js";
+import { startAlerts, stopAlerts } from "./alerts.js";
+import { add as addTray, remove as removeTray } from "../../taskbar/tray.js";
+import { openContextMenu } from "../../context-menu.js";
+import { quitApp } from "../../app-registry.js";
 
 export function create() {
   let win = null;
@@ -36,7 +37,7 @@ export function create() {
   let stateObs = null;
 
   function isVisible() {
-    return !!(win && !win.classList.contains('minimized'));
+    return !!(win && !win.classList.contains("minimized"));
   }
 
   async function show() {
@@ -54,15 +55,17 @@ export function create() {
 
   async function ensureMounted() {
     win = await mountWindow({
-      app: 'egg',
-      title: 'Egg',
+      app: "egg",
+      title: "Egg",
       singleton: true,
       minimized: true,
       noResize: true,
       noMaximize: true,
-      noTaskButton: true,  // tray-only — minimize FLIPs to the tray icon
-      trayId: 'egg',
-      body: () => loadTemplate('js/apps/egg/template.html', 'tpl-egg'),
+      noTaskButton: true, // tray-only — minimize FLIPs to the tray icon
+      trayId: "egg",
+      isolated: true,
+      styles: [styleSheet],
+      body: () => loadTemplate("js/apps/egg/template.html", "tpl-egg"),
       setup: wireUp,
     });
     return win;
@@ -84,20 +87,27 @@ export function create() {
     if (isTextInput(e)) return false;
     if (e.metaKey || e.ctrlKey || e.altKey) return false;
     const k = e.key;
-    if (k === 'a' || k === 'A' || k === 'ArrowLeft')  { onButton('A'); return true; }
-    if (k === 'b' || k === 'B' || k === 'Enter')      { onButton('B'); return true; }
-    if (k === 'c' || k === 'C' || k === 'Escape' || k === 'ArrowRight') {
-      onButton('C'); return true;
+    if (k === "a" || k === "A" || k === "ArrowLeft") {
+      onButton("A");
+      return true;
+    }
+    if (k === "b" || k === "B" || k === "Enter") {
+      onButton("B");
+      return true;
+    }
+    if (k === "c" || k === "C" || k === "Escape" || k === "ArrowRight") {
+      onButton("C");
+      return true;
     }
     return false;
   }
 
-  function wireUp(mountedWin) {
+  function wireUp(mountedWin, root) {
     win = mountedWin;
-    canvas = win.querySelector('#tama-lcd');
+    canvas = root.querySelector("#tama-lcd");
 
-    win.querySelectorAll('.tama-btn').forEach((/** @type {HTMLElement} */ btn) => {
-      btn.addEventListener('click', () => onButton(btn.dataset.btn));
+    root.querySelectorAll(".tama-btn").forEach((/** @type {HTMLElement} */ btn) => {
+      btn.addEventListener("click", () => onButton(btn.dataset.btn));
     });
     win.setKeyHandler(onKey);
 
@@ -109,15 +119,18 @@ export function create() {
     // open if hidden/minimized, minimize if currently visible. Mirrors
     // task-button click semantics for an app that has no task button.
     addTray({
-      id: 'egg',
-      label: 'Egg',
-      icon: 'px-egg',
+      id: "egg",
+      label: "Egg",
+      icon: "px-egg",
       onClick: async () => {
-        const { minimizeWindow, restoreWindow } = await import('../../window-actions.js');
-        if (!win) { show(); return; }
-        const minimized = win.classList.contains('minimized');
+        const { minimizeWindow, restoreWindow } = await import("../../window-actions.js");
+        if (!win) {
+          show();
+          return;
+        }
+        const minimized = win.classList.contains("minimized");
         const closed = !!win.dataset.closed;
-        const active = win.classList.contains('active');
+        const active = win.classList.contains("active");
         if (closed || minimized) {
           if (closed) show();
           else restoreWindow(win);
@@ -127,9 +140,8 @@ export function create() {
           show();
         }
       },
-      onContextMenu: (e) => openContextMenu(e.clientX, e.clientY, [
-        { label: 'Quit', action: () => quitApp('egg') },
-      ]),
+      onContextMenu: (e) =>
+        openContextMenu(e.clientX, e.clientY, [{ label: "Quit", action: () => quitApp("egg") }]),
     });
 
     // Bring the simulation + alerts online immediately. They run in the
@@ -147,7 +159,7 @@ export function create() {
       if (isVisible()) startRenderLoop(canvas);
       else stopRenderLoop();
     });
-    stateObs.observe(win, { attributes: true, attributeFilter: ['class'] });
+    stateObs.observe(win, { attributes: true, attributeFilter: ["class"] });
     if (isVisible()) startRenderLoop(canvas);
   }
 
@@ -158,9 +170,12 @@ export function create() {
     stopRenderLoop();
     stopSim();
     stopAlerts();
-    if (stateObs) { stateObs.disconnect(); stateObs = null; }
+    if (stateObs) {
+      stateObs.disconnect();
+      stateObs = null;
+    }
     if (win) hideWindowGroup(win);
-    removeTray('egg');
+    removeTray("egg");
     win = null;
     canvas = null;
   }

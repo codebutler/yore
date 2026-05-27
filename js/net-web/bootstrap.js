@@ -8,8 +8,8 @@
 // entering the app brings the network up the same way navigating /Network
 // does for file-sharing.
 
-import { getState, ensureOnline, networkState } from '../network/index.js';
-import { registerService, notifyServicesChanged } from '../app-registry.js';
+import { getState, ensureOnline, networkState } from "../network/index.js";
+import { registerService, notifyServicesChanged } from "../app-registry.js";
 import {
   getWebIdentity,
   isServingSync,
@@ -17,22 +17,18 @@ import {
   servingEnabledProp,
   siteRootProp,
   siteNameProp,
-} from './config.js';
-import * as lobby from './lobby.js';
-import * as host from './host.js';
-import * as client from './client.js';
+} from "./config.js";
+import * as lobby from "./lobby.js";
+import * as host from "./host.js";
+import * as client from "./client.js";
 
 let booted = false;
-let unsubNetwork = null;
-let unsubEnabled = null;
-let unsubRoot = null;
-let unsubName = null;
 let pendingEnsure = null;
 
 // "Service active" = we have a site configured + serving on AND the
 // network is up so peers could actually reach it.
 function isWebActive() {
-  return isServingSync() && getState() === 'online';
+  return isServingSync() && getState() === "online";
 }
 
 export async function start() {
@@ -42,20 +38,20 @@ export async function start() {
   // Prime config + machine identity so isServingSync(), the Task Manager
   // row, and self-listing (getServers includes us) are accurate before the
   // first announce — and so loopback can recognize our own pubkey.
-  await getWebIdentity().catch((e) => console.warn('[net-web] identity load failed:', e));
+  await getWebIdentity().catch((e) => console.warn("[net-web] identity load failed:", e));
 
-  registerService('web-server', {
-    label: 'Web Server',
+  registerService("web-server", {
+    label: "Web Server",
     isActive: isWebActive,
     quit: () => setServingEnabled(false),
   });
 
-  unsubNetwork = networkState.on((next, prev) => {
+  networkState.on((next, prev) => {
     if (prev === undefined) return;
-    if (next === 'online' && prev !== 'online') {
-      startAll().catch((e) => console.warn('[net-web] start failed:', e));
+    if (next === "online" && prev !== "online") {
+      startAll().catch((e) => console.warn("[net-web] start failed:", e));
     }
-    if (prev === 'online' && next !== 'online') stopAll();
+    if (prev === "online" && next !== "online") stopAll();
   });
 
   // Re-announce + refresh the service row whenever the site config changes.
@@ -64,11 +60,11 @@ export async function start() {
     notifyServicesChanged();
     if (lobby.isStarted()) lobby.broadcastHello();
   };
-  unsubEnabled = servingEnabledProp.on(onConfigChange);
-  unsubRoot = siteRootProp.on(onConfigChange);
-  unsubName = siteNameProp.on(onConfigChange);
+  servingEnabledProp.on(onConfigChange);
+  siteRootProp.on(onConfigChange);
+  siteNameProp.on(onConfigChange);
 
-  if (getState() === 'online') await startAll();
+  if (getState() === "online") await startAll();
 }
 
 async function startAll() {
@@ -78,14 +74,20 @@ async function startAll() {
     client.start();
     notifyServicesChanged();
   } catch (e) {
-    console.error('[net-web] bootstrap failed:', e);
+    console.error("[net-web] bootstrap failed:", e);
   }
 }
 
 function stopAll() {
-  try { client.stop(); } catch {}
-  try { host.stop(); } catch {}
-  try { lobby.stop(); } catch {}
+  try {
+    client.stop();
+  } catch {}
+  try {
+    host.stop();
+  } catch {}
+  try {
+    lobby.stop();
+  } catch {}
   notifyServicesChanged();
 }
 
@@ -93,9 +95,13 @@ function stopAll() {
 // appears when offline. Idempotent and non-throwing.
 export function ensureNetworkForBrowse() {
   const state = getState();
-  if (state === 'online' || state === 'connecting') return;
+  if (state === "online" || state === "connecting") return;
   if (pendingEnsure) return;
   pendingEnsure = ensureOnline()
-    .catch(() => { /* user cancelled or dial failed */ })
-    .finally(() => { pendingEnsure = null; });
+    .catch(() => {
+      /* user cancelled or dial failed */
+    })
+    .finally(() => {
+      pendingEnsure = null;
+    });
 }

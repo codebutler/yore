@@ -11,19 +11,23 @@
 // Exposes the request/response action handles so host.js and client.js
 // can use them without re-entering Trystero.
 
-import { getTrystero, noteActivity } from '../network/index.js';
-import { installPresenceProtocol } from '../network/presence.js';
-import { getWebIdentity } from './config.js';
-import { emit as busEmit } from '../bus.js';
+import { getTrystero, noteActivity } from "../network/index.js";
+import { installPresenceProtocol } from "../network/presence.js";
+import { getWebIdentity } from "./config.js";
+import { emit as busEmit } from "../bus.js";
 import {
-  ROOM, APP_ID,
-  ACT_HELLO, ACT_REQ, ACT_RESP,
-  HEARTBEAT_MS, STALE_MS,
+  ROOM,
+  APP_ID,
+  ACT_HELLO,
+  ACT_REQ,
+  ACT_RESP,
+  HEARTBEAT_MS,
+  STALE_MS,
   PROTOCOL_VERSION,
-} from './protocol.js';
+} from "./protocol.js";
 
 // Bus topic for roster changes. Subscribers re-query getServers().
-export const TOPIC_ROSTER_CHANGED = 'cb.netweb.roster-changed';
+export const TOPIC_ROSTER_CHANGED = "cb.netweb.roster-changed";
 
 let room = null;
 let actions = null;
@@ -60,10 +64,10 @@ export async function start() {
   const trystero = getTrystero();
   room = trystero.joinRoom({ appId: APP_ID }, ROOM);
 
-  const [sendReq,  recvReq]  = room.makeAction(ACT_REQ);
+  const [sendReq, recvReq] = room.makeAction(ACT_REQ);
   const [sendResp, recvResp] = room.makeAction(ACT_RESP);
   actions = {
-    sendReq:  wrapSend(sendReq),
+    sendReq: wrapSend(sendReq),
     recvReq,
     sendResp: wrapSend(sendResp),
     recvResp,
@@ -85,7 +89,7 @@ export async function start() {
       };
     },
     recv: (payload, peerId) => {
-      noteActivity('rx');
+      noteActivity("rx");
       handleHello(payload, peerId);
     },
   });
@@ -108,9 +112,19 @@ export async function broadcastHello() {
 }
 
 export function stop() {
-  if (presence) { presence.stop(); presence = null; }
-  if (staleSweepTimer) { clearInterval(staleSweepTimer); staleSweepTimer = null; }
-  if (room) { try { room.leave(); } catch {} }
+  if (presence) {
+    presence.stop();
+    presence = null;
+  }
+  if (staleSweepTimer) {
+    clearInterval(staleSweepTimer);
+    staleSweepTimer = null;
+  }
+  if (room) {
+    try {
+      room.leave();
+    } catch {}
+  }
   room = null;
   actions = null;
   roster.clear();
@@ -119,9 +133,9 @@ export function stop() {
 }
 
 function handleHello(payload, peerId) {
-  if (!payload || typeof payload !== 'object') return;
+  if (!payload || typeof payload !== "object") return;
   if (payload.v !== PROTOCOL_VERSION) return;
-  if (typeof payload.hostname !== 'string' || typeof payload.pubkey !== 'string') return;
+  if (typeof payload.hostname !== "string" || typeof payload.pubkey !== "string") return;
 
   // Not serving (or stopped serving) → ensure they're not listed.
   if (!payload.serving) {
@@ -139,12 +153,17 @@ function handleHello(payload, peerId) {
     peerId,
     hostname: payload.hostname,
     pubkey: payload.pubkey,
-    siteName: typeof payload.siteName === 'string' ? payload.siteName : payload.hostname,
+    siteName: typeof payload.siteName === "string" ? payload.siteName : payload.hostname,
     ts: Date.now(),
   };
   roster.set(peerId, rec);
   byPubkey.set(payload.pubkey, peerId);
-  if (!prev || prev.hostname !== rec.hostname || prev.pubkey !== rec.pubkey || prev.siteName !== rec.siteName) {
+  if (
+    !prev ||
+    prev.hostname !== rec.hostname ||
+    prev.pubkey !== rec.pubkey ||
+    prev.siteName !== rec.siteName
+  ) {
     notify();
   }
 }
@@ -152,7 +171,7 @@ function handleHello(payload, peerId) {
 function sweepStale() {
   const now = Date.now();
   let changed = false;
-  for (const [peerId, rec] of [...roster.entries()]) {
+  for (const [peerId, rec] of roster.entries()) {
     if (now - rec.ts > STALE_MS) {
       roster.delete(peerId);
       if (byPubkey.get(rec.pubkey) === peerId) byPubkey.delete(rec.pubkey);
@@ -164,7 +183,7 @@ function sweepStale() {
 
 function wrapSend(fn) {
   return function tracedSend(payload, target) {
-    noteActivity('tx');
+    noteActivity("tx");
     return fn(payload, target);
   };
 }

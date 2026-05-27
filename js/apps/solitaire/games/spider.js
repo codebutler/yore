@@ -17,13 +17,20 @@
 //   - Win: all 8 suit runs removed.
 //   - Empty column accepts any card / valid run.
 
-import { makeDecks, shuffle, SUITS } from '../../../card-engine/deck.js';
-import { makePile, pushCard, topCard, relayout, relayoutAll, animateToSlot } from '../../../card-engine/pile.js';
-import { setFaceUp, CARD_W, CARD_H } from '../../../card-engine/card-el.js';
-import { makeDnd } from '../../../card-engine/dnd.js';
-import { flipCard, staggerSequence } from '../../../card-engine/anim.js';
-import { play as sfx } from '../../../card-engine/sfx.js';
-import { getMeta, setMeta } from '../../../card-engine/persist.js';
+import { makeDecks, shuffle, SUITS } from "../../../card-engine/deck.js";
+import {
+  makePile,
+  pushCard,
+  topCard,
+  relayout,
+  relayoutAll,
+  animateToSlot,
+} from "../../../card-engine/pile.js";
+import { setFaceUp, CARD_W, CARD_H } from "../../../card-engine/card-el.js";
+import { makeDnd } from "../../../card-engine/dnd.js";
+import { flipCard, staggerSequence } from "../../../card-engine/anim.js";
+import { play as sfx } from "../../../card-engine/sfx.js";
+import { getMeta, setMeta } from "../../../card-engine/persist.js";
 
 const GAP = 12;
 const STEP = CARD_W + GAP;
@@ -37,8 +44,8 @@ const TABLEAU_MAX_H = MIN_H - (CARD_H + 24) - 8;
 const TOP_Y = 0;
 const TABLEAU_Y = CARD_H + 24;
 
-export const id = 'spider';
-export const label = 'Spider';
+export const id = "spider";
+export const label = "Spider";
 
 export function mount(boardEl, ctx) {
   let piles = {};
@@ -48,8 +55,8 @@ export function mount(boardEl, ctx) {
   let suits = getMeta().spiderSuits || 1;
 
   function suitsFor(level) {
-    if (level === 1) return ['♠'];
-    if (level === 2) return ['♠', '♥'];
+    if (level === 1) return ["♠"];
+    if (level === 2) return ["♠", "♥"];
     return SUITS;
   }
 
@@ -57,16 +64,22 @@ export function mount(boardEl, ctx) {
     boardEl.replaceChildren();
     piles = {};
     piles.stock = makePile({
-      id: 'stock', type: 'stock',
-      x: (NCOLS - 1) * STEP, y: TOP_Y, labelIcon: 'px-reload',
+      id: "stock",
+      type: "stock",
+      x: (NCOLS - 1) * STEP,
+      y: TOP_Y,
+      labelIcon: "px-reload",
     });
     piles.done = makePile({
-      id: 'done', type: 'foundation',
-      x: 0, y: TOP_Y, labelIcon: 'px-check',
+      id: "done",
+      type: "foundation",
+      x: 0,
+      y: TOP_Y,
+      labelIcon: "px-check",
     });
     for (let i = 0; i < NCOLS; i++) {
-      const tid = 'T' + i;
-      piles[tid] = makePile({ id: tid, type: 'tableau', x: i * STEP, y: TABLEAU_Y });
+      const tid = "T" + i;
+      piles[tid] = makePile({ id: tid, type: "tableau", x: i * STEP, y: TABLEAU_Y });
       piles[tid].maxHeight = TABLEAU_MAX_H;
     }
     for (const p of Object.values(piles)) boardEl.appendChild(p.el);
@@ -77,18 +90,16 @@ export function mount(boardEl, ctx) {
     won = false;
     completed = 0;
     if (cancelDeal) cancelDeal();
-    const deck = shuffle([
-      ...makeDecks(2, suitsFor(suits)),
-    ]);
+    const deck = shuffle([...makeDecks(2, suitsFor(suits))]);
     let idx = 0;
     const order = [];
     for (let col = 0; col < NCOLS; col++) {
       const n = col < 4 ? 6 : 5;
       for (let i = 0; i < n; i++) {
         const card = deck[idx++];
-        card.faceUp = (i === n - 1);
-        pushCard(piles['T' + col], card, boardEl);
-        order.push({ pile: piles['T' + col], idx: piles['T' + col].cards.length - 1 });
+        card.faceUp = i === n - 1;
+        pushCard(piles["T" + col], card, boardEl);
+        order.push({ pile: piles["T" + col], idx: piles["T" + col].cards.length - 1 });
       }
     }
     while (idx < deck.length) {
@@ -97,24 +108,33 @@ export function mount(boardEl, ctx) {
       pushCard(piles.stock, card, boardEl);
     }
     relayout(piles.stock);
-    const sx = piles.stock.x, sy = piles.stock.y;
+    const sx = piles.stock.x,
+      sy = piles.stock.y;
     for (const o of order) {
       const card = o.pile.cards[o.idx];
       const el = boardEl.querySelector(`.card[data-id="${card.id}"]`);
-      if (el) { el.style.left = sx + 'px'; el.style.top = sy + 'px'; el.style.zIndex = '999'; }
+      if (el) {
+        el.style.left = sx + "px";
+        el.style.top = sy + "px";
+        el.style.zIndex = "999";
+      }
     }
-    sfx('deal');
+    sfx("deal");
     // Spider has 54 cards to deal; speed up the stagger a touch.
-    cancelDeal = staggerSequence(order.length, (i) => {
-      animateToSlot(order[i].pile, order[i].idx);
-    }, 25);
+    cancelDeal = staggerSequence(
+      order.length,
+      (i) => {
+        animateToSlot(order[i].pile, order[i].idx);
+      },
+      25,
+    );
     ctx.history.clear();
   }
 
   function snapshot() {
     const snap = { completed };
     for (const [pid, p] of Object.entries(piles)) {
-      snap[pid] = p.cards.map(c => ({ id: c.id, suit: c.suit, rank: c.rank, faceUp: c.faceUp }));
+      snap[pid] = p.cards.map((c) => ({ id: c.id, suit: c.suit, rank: c.rank, faceUp: c.faceUp }));
     }
     return snap;
   }
@@ -123,7 +143,7 @@ export function mount(boardEl, ctx) {
     completed = snap.completed || 0;
     for (const p of Object.values(piles)) p.cards = [];
     for (const [pileId, list] of Object.entries(snap)) {
-      if (pileId === 'completed') continue;
+      if (pileId === "completed") continue;
       const p = piles[pileId];
       if (!p || !Array.isArray(list)) continue;
       for (const c of list) {
@@ -136,7 +156,9 @@ export function mount(boardEl, ctx) {
     relayoutAll(piles);
   }
 
-  function pushUndo() { ctx.history.commit(snapshot()); }
+  function pushUndo() {
+    ctx.history.commit(snapshot());
+  }
   function afterMove() {
     ctx.markDirty?.();
     checkCompletedRuns();
@@ -145,16 +167,25 @@ export function mount(boardEl, ctx) {
 
   function checkCompletedRuns() {
     for (let i = 0; i < NCOLS; i++) {
-      const p = piles['T' + i];
+      const p = piles["T" + i];
       if (p.cards.length < 13) continue;
       const tail = p.cards.slice(-13);
       const suit = tail[0].suit;
       let ok = true;
       for (let j = 0; j < 13; j++) {
         const c = tail[j];
-        if (!c.faceUp) { ok = false; break; }
-        if (c.suit !== suit) { ok = false; break; }
-        if (c.rank !== 13 - j) { ok = false; break; }
+        if (!c.faceUp) {
+          ok = false;
+          break;
+        }
+        if (c.suit !== suit) {
+          ok = false;
+          break;
+        }
+        if (c.rank !== 13 - j) {
+          ok = false;
+          break;
+        }
       }
       if (!ok) continue;
       // Remove the run from this column entirely. We don't need to keep
@@ -172,7 +203,7 @@ export function mount(boardEl, ctx) {
         if (el) flipCard(el, () => setFaceUp(el, top, true));
       }
       relayout(p);
-      sfx('win');
+      sfx("win");
       ctx.markDirty?.();
     }
   }
@@ -184,7 +215,7 @@ export function mount(boardEl, ctx) {
   function checkWin() {
     if (won || !isWin()) return;
     won = true;
-    sfx('win');
+    sfx("win");
     ctx.onWin?.();
   }
 
@@ -198,7 +229,8 @@ export function mount(boardEl, ctx) {
 
   function isSameSuitRun(cards) {
     for (let i = 1; i < cards.length; i++) {
-      const a = cards[i - 1], b = cards[i];
+      const a = cards[i - 1],
+        b = cards[i];
       if (a.suit !== b.suit) return false;
       if (a.rank !== b.rank + 1) return false;
     }
@@ -207,15 +239,15 @@ export function mount(boardEl, ctx) {
 
   function canDrag(card, pile, idx) {
     if (!card.faceUp) return null;
-    if (pile.type !== 'tableau') return null;
+    if (pile.type !== "tableau") return null;
     const tail = pile.cards.slice(idx);
-    if (!tail.every(c => c.faceUp)) return null;
+    if (!tail.every((c) => c.faceUp)) return null;
     if (!isSameSuitRun(tail)) return null;
     return tail;
   }
 
   function canDrop(picks, fromPile, toPile) {
-    if (toPile.type !== 'tableau') return false;
+    if (toPile.type !== "tableau") return false;
     return canPlaceOnTableau(picks[0], toPile);
   }
 
@@ -230,7 +262,7 @@ export function mount(boardEl, ctx) {
     }
     relayout(fromPile);
     Promise.all(moves).then(() => {
-      if (fromPile.type === 'tableau') {
+      if (fromPile.type === "tableau") {
         const top = topCard(fromPile);
         if (top && !top.faceUp) {
           const el = boardEl.querySelector(`.card[data-id="${top.id}"]`);
@@ -242,11 +274,11 @@ export function mount(boardEl, ctx) {
   }
 
   function onStockClick(pile) {
-    if (pile.type !== 'stock' || pile.cards.length === 0) return;
+    if (pile.type !== "stock" || pile.cards.length === 0) return;
     // Disallow dealing if any column is empty
     for (let i = 0; i < NCOLS; i++) {
-      if (piles['T' + i].cards.length === 0) {
-        sfx('invalid');
+      if (piles["T" + i].cards.length === 0) {
+        sfx("invalid");
         return;
       }
     }
@@ -258,23 +290,30 @@ export function mount(boardEl, ctx) {
       c.faceUp = true;
       const el = boardEl.querySelector(`.card[data-id="${c.id}"]`);
       if (el) setFaceUp(el, c, true);
-      const t = piles['T' + i];
+      const t = piles["T" + i];
       t.cards.push(c);
       destSlots.push({ pile: t, idx: t.cards.length - 1 });
     }
     relayout(pile);
-    const moves = destSlots.map(d => animateToSlot(d.pile, d.idx));
+    const moves = destSlots.map((d) => animateToSlot(d.pile, d.idx));
     Promise.all(moves);
-    sfx('deal');
+    sfx("deal");
     afterMove();
   }
 
-  function onTap(card, pile, idx) {
-    if (pile.type === 'stock') { onStockClick(pile); return; }
+  function onTap(card, pile, _idx) {
+    if (pile.type === "stock") {
+      onStockClick(pile);
+      return;
+    }
   }
-  function onDoubleTap(card, pile, idx) { onTap(card, pile, idx); }
+  function onDoubleTap(card, pile, idx) {
+    onTap(card, pile, idx);
+  }
 
-  function getPiles() { return piles; }
+  function getPiles() {
+    return piles;
+  }
 
   function undo() {
     const snap = ctx.history.undo();
@@ -290,7 +329,7 @@ export function mount(boardEl, ctx) {
     boardEl.replaceChildren();
     build();
     deal();
-    sfx('deal');
+    sfx("deal");
     ctx.markDirty?.();
   }
 
@@ -321,20 +360,36 @@ export function mount(boardEl, ctx) {
 
   dnd = makeDnd({
     board: boardEl,
-    getPiles, canDrag, canDrop, onCommit,
-    onStockClick, onTap, onDoubleTap,
+    getPiles,
+    canDrag,
+    canDrop,
+    onCommit,
+    onStockClick,
+    onTap,
+    onDoubleTap,
   });
   dnd.attach();
 
   return {
-    id, label,
-    unmount() { if (cancelDeal) cancelDeal(); dnd?.detach(); boardEl.replaceChildren(); },
+    id,
+    label,
+    unmount() {
+      if (cancelDeal) cancelDeal();
+      dnd?.detach();
+      boardEl.replaceChildren();
+    },
     newGame,
     undo,
-    serialize() { return { piles: snapshot() }; },
-    canUndo() { return ctx.history.canUndo(); },
+    serialize() {
+      return { piles: snapshot() };
+    },
+    canUndo() {
+      return ctx.history.canUndo();
+    },
     setDifficulty,
-    getDifficulty() { return suits; },
+    getDifficulty() {
+      return suits;
+    },
     minSize: { w: MIN_W, h: MIN_H },
   };
 }

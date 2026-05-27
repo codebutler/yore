@@ -14,9 +14,9 @@
 const enc = new TextEncoder();
 
 function b64url(bytes) {
-  let s = '';
+  let s = "";
   for (const b of bytes) s += String.fromCharCode(b);
-  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
 function hexToBytes(hex) {
@@ -35,7 +35,7 @@ export function randomNonce() {
 
 // Public, one-way room id. Relays see only this hash; the secret stays in the link.
 export async function roomIdForSecret(secret) {
-  const hash = await crypto.subtle.digest('SHA-256', enc.encode('cb-room|' + secret));
+  const hash = await crypto.subtle.digest("SHA-256", enc.encode("cb-room|" + secret));
   return b64url(new Uint8Array(hash));
 }
 
@@ -47,26 +47,36 @@ export function buildJoinUrl({ scheme, secret, hostPubkey }) {
 
 // `url` is the URL object url-schemes hands to openUrl(url, parsed).
 export function parseJoinParams(url) {
-  if (!url || url.pathname !== 'join') return null;
-  const secret = url.searchParams.get('s');
-  const hostPubkey = url.searchParams.get('k');
+  if (!url || url.pathname !== "join") return null;
+  const secret = url.searchParams.get("s");
+  const hostPubkey = url.searchParams.get("k");
   if (!secret || !hostPubkey) return null;
   return { secret, hostPubkey };
 }
 
 // Host side: sign roomId||nonce with our Ed25519 private key (a CryptoKey).
 export async function signRoomNonce(signingPrivateKey, roomId, nonce) {
-  const sig = await crypto.subtle.sign('Ed25519', signingPrivateKey, enc.encode(roomId + '|' + nonce));
+  const sig = await crypto.subtle.sign(
+    "Ed25519",
+    signingPrivateKey,
+    enc.encode(roomId + "|" + nonce),
+  );
   return new Uint8Array(sig);
 }
 
 // Peer side: verify a host's signature against the pubkey (hex) from the link.
 export async function verifyRoomNonce(hostPubkeyHex, roomId, nonce, sig) {
   try {
-    const key = await crypto.subtle.importKey('raw', hexToBytes(hostPubkeyHex), { name: 'Ed25519' }, false, ['verify']);
-    return await crypto.subtle.verify('Ed25519', key, sig, enc.encode(roomId + '|' + nonce));
+    const key = await crypto.subtle.importKey(
+      "raw",
+      hexToBytes(hostPubkeyHex),
+      { name: "Ed25519" },
+      false,
+      ["verify"],
+    );
+    return await crypto.subtle.verify("Ed25519", key, sig, enc.encode(roomId + "|" + nonce));
   } catch (e) {
-    console.warn('[invite] verifyRoomNonce failed:', e);
+    console.warn("[invite] verifyRoomNonce failed:", e);
     return false;
   }
 }

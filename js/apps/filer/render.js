@@ -4,39 +4,54 @@
 // View modes: 'icons' (default) and 'list'. Toggle via toolbar buttons;
 // choice persists globally in localStorage ('filer.viewMode').
 
-import { createFolderView } from '../../folder-view.js';
-import { createPathBar } from '../../path-bar.js';
+import { createFolderView } from "../../folder-view.js";
+import { createPathBar } from "../../path-bar.js";
+import { tooltip } from "../../tooltip.js";
 
-const VIEW_KEY = 'filer.viewMode';
+const VIEW_KEY = "filer.viewMode";
 function getViewMode() {
-  try { return localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'icons'; }
-  catch { return 'icons'; }
+  try {
+    return localStorage.getItem(VIEW_KEY) === "list" ? "list" : "icons";
+  } catch {
+    return "icons";
+  }
 }
 function setViewMode(mode) {
-  try { localStorage.setItem(VIEW_KEY, mode); } catch {}
+  try {
+    localStorage.setItem(VIEW_KEY, mode);
+  } catch {}
 }
 
 // Tree-sidebar visibility persists globally, like the view mode. Default
 // on — only an explicit '0' (toggled off) hides it.
-const SIDEBAR_KEY = 'filer.sidebar';
+const SIDEBAR_KEY = "filer.sidebar";
 function getSidebarVisible() {
-  try { return localStorage.getItem(SIDEBAR_KEY) !== '0'; }
-  catch { return true; }
+  try {
+    return localStorage.getItem(SIDEBAR_KEY) !== "0";
+  } catch {
+    return true;
+  }
 }
 function setSidebarVisible(on) {
-  try { localStorage.setItem(SIDEBAR_KEY, on ? '1' : '0'); } catch {}
+  try {
+    localStorage.setItem(SIDEBAR_KEY, on ? "1" : "0");
+  } catch {}
 }
 
 /**
  * @param {string} path
  * @param {any} navigate
- * @param {{ selectedPaths?: Set<string>, treeEl?: HTMLElement }} [opts]
+ * @param {{ win?: any, selectedPaths?: Set<string>, treeEl?: HTMLElement }} [opts]
  */
 export async function renderFiler(path, navigate, opts = {}) {
   const selectedPaths = opts.selectedPaths || new Set();
   const treeEl = opts.treeEl || null;
-  const root = document.createElement('div');
-  root.className = 'cb-filer';
+  // The host window. Passed explicitly because the body now lives in a
+  // shadow root — root.closest('cb-window') can't cross the boundary, so
+  // the selection callback would never reach the window otherwise.
+  const win = opts.win || null;
+  const root = document.createElement("div");
+  root.className = "cb-filer";
 
   // Toolbar: shared hybrid path bar (Back/Forward/Up + breadcrumb/type-a-
   // path frame — see js/path-bar.js) + view-mode toggle. Built on
@@ -44,16 +59,16 @@ export async function renderFiler(path, navigate, opts = {}) {
   // Filer owns its history (by inode id), so we hand the bar navigate's
   // go*/canGo* methods and route crumb clicks / typed paths back through
   // navigate(). The toolbar spans the full width above the sidebar + view.
-  const toolbar = document.createElement('cb-toolbar');
-  toolbar.className = 'cb-filer-toolbar';
+  const toolbar = document.createElement("cb-toolbar");
+  toolbar.className = "cb-filer-toolbar";
 
   // Tree sidebar — only when the host hands us its persistent <cb-tree>
   // element (re-parented across refreshes so expansion survives). Built
   // now so the body row + the right-edge toggle can reference it.
   let aside = null;
   if (treeEl) {
-    aside = document.createElement('aside');
-    aside.className = 'cb-filer-sidebar';
+    aside = document.createElement("aside");
+    aside.className = "cb-filer-sidebar";
     aside.hidden = !getSidebarVisible();
     aside.appendChild(treeEl);
   }
@@ -77,21 +92,23 @@ export async function renderFiler(path, navigate, opts = {}) {
   // picker). The current mode carries .is-selected; switching persists
   // the choice and re-navigates (replace), which repaints this control.
   const mode = getViewMode();
-  const views = document.createElement('div');
-  views.className = 'cb-view-toggle';
-  for (const v of /** @type {const} */ (['list', 'icons'])) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'cb-view-toggle-btn';
+  const views = document.createElement("div");
+  views.className = "cb-view-toggle";
+  for (const v of /** @type {const} */ (["list", "icons"])) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "cb-view-toggle-btn";
     btn.dataset.view = v;
-    if (v === mode) btn.classList.add('is-selected');
-    const glyph = document.createElement('span');
-    glyph.className = 'px-icon ' + (v === 'list' ? 'px-bulletlist' : 'px-grid-2x2');
+    if (v === mode) btn.classList.add("is-selected");
+    const glyph = document.createElement("span");
+    glyph.className = "px-icon " + (v === "list" ? "px-bulletlist" : "px-grid-2x2");
     btn.appendChild(glyph);
-    const viewLabel = v === 'list' ? 'List view' : 'Icon view';
-    btn.dataset.tooltip = viewLabel;
-    btn.setAttribute('aria-label', viewLabel);
-    btn.addEventListener('click', () => {
+    const viewLabel = v === "list" ? "List view" : "Icon view";
+    // Direct per-element tooltip (the global data-tooltip delegate can't
+    // see elements inside the window's shadow root).
+    tooltip(btn, viewLabel);
+    btn.setAttribute("aria-label", viewLabel);
+    btn.addEventListener("click", () => {
       if (mode === v) return;
       setViewMode(v);
       navigate(path, { replace: true });
@@ -107,25 +124,26 @@ export async function renderFiler(path, navigate, opts = {}) {
   if (treeEl && aside) {
     const sideAside = aside;
     let visible = getSidebarVisible();
-    const label = () => (visible ? 'Hide sidebar' : 'Show sidebar');
-    const group = document.createElement('div');
-    group.className = 'cb-view-toggle';
-    const sb = document.createElement('button');
-    sb.type = 'button';
-    sb.className = 'cb-view-toggle-btn cb-filer-toggle-sidebar';
-    sb.classList.toggle('is-selected', visible);
-    const glyph = document.createElement('span');
-    glyph.className = 'px-icon px-sidebar';
+    const label = () => (visible ? "Hide sidebar" : "Show sidebar");
+    const group = document.createElement("div");
+    group.className = "cb-view-toggle";
+    const sb = document.createElement("button");
+    sb.type = "button";
+    sb.className = "cb-view-toggle-btn cb-filer-toggle-sidebar";
+    sb.classList.toggle("is-selected", visible);
+    const glyph = document.createElement("span");
+    glyph.className = "px-icon px-sidebar";
     sb.appendChild(glyph);
-    sb.dataset.tooltip = label();
-    sb.setAttribute('aria-label', label());
-    sb.addEventListener('click', () => {
+    // Direct per-element tooltip (shadow-root safe — see view toggle above).
+    tooltip(sb, label());
+    sb.setAttribute("aria-label", label());
+    sb.addEventListener("click", () => {
       visible = !visible;
       setSidebarVisible(visible);
       sideAside.hidden = !visible;
-      sb.classList.toggle('is-selected', visible);
-      sb.dataset.tooltip = label();
-      sb.setAttribute('aria-label', label());
+      sb.classList.toggle("is-selected", visible);
+      tooltip(sb, label());
+      sb.setAttribute("aria-label", label());
     });
     group.appendChild(sb);
     toolbar.appendChild(group);
@@ -135,8 +153,8 @@ export async function renderFiler(path, navigate, opts = {}) {
 
   // Status footer — the count is filled by the folder-view's onListChange
   // (it does the single directory fetch; we don't fetch again here).
-  const status = document.createElement('cb-statusbar');
-  status.className = 'cb-filer-status';
+  const status = document.createElement("cb-statusbar");
+  status.className = "cb-filer-status";
 
   const view = createFolderView({
     path,
@@ -144,23 +162,22 @@ export async function renderFiler(path, navigate, opts = {}) {
     multi: true,
     selection: selectedPaths,
     onOpen: async (entry) => {
-      if (entry.type === 'folder') return navigate(entry.path);
-      const { openEntry } = await import('./index.js');
+      if (entry.type === "folder") return navigate(entry.path);
+      const { openEntry } = await import("./index.js");
       openEntry(entry);
     },
     onSelectionChange: (paths) => {
-      const win = root.closest('cb-window');
       if (win) /** @type {any} */ (win)._filerSelectedPaths = paths;
     },
     onListChange: (entries) => {
-      status.textContent = entries.length + ' item' + (entries.length === 1 ? '' : 's');
+      status.textContent = entries.length + " item" + (entries.length === 1 ? "" : "s");
     },
   });
 
   // Body row sits between the full-width toolbar and status: optional tree
   // sidebar on the left, folder view filling the rest.
-  const bodyRow = document.createElement('div');
-  bodyRow.className = 'cb-filer-body';
+  const bodyRow = document.createElement("div");
+  bodyRow.className = "cb-filer-body";
   if (aside) bodyRow.appendChild(aside);
   bodyRow.appendChild(view.el);
   root.appendChild(bodyRow);

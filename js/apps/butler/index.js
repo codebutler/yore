@@ -13,8 +13,21 @@
 // on the tray icon for the mute / settings menu.
 
 import { importCss } from "../../css-import.js";
-const styles = await importCss(import.meta.url, "./style.css");
-document.adoptedStyleSheets.push(styles);
+// Adopted into the window's shadow root via mountWindow's `styles` (the
+// isolated body) AND into the global document. The two top-level chrome
+// rules — hide cb-collapse, narrow the .cb-title reserve — target the
+// light-DOM titlebar, which a shadow-only copy can't reach (that's why they
+// were silently dead). Same dual-adopt as stickies/amp; the body rules in
+// the global copy match nothing (the body lives in the shadow), so nothing
+// leaks.
+const styleSheet = importCss(import.meta.url, "./style.css");
+styleSheet
+  .then((sheet) => {
+    if (!document.adoptedStyleSheets.includes(sheet)) {
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+    }
+  })
+  .catch((e) => console.error("[butler] chrome stylesheet adopt failed:", e));
 
 import { mountWindow, getSingletonWindow } from "../../app-mount.js";
 import { loadTemplate } from "../../template-loader.js";
@@ -22,11 +35,7 @@ import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { openMenu } from "../../menu.js";
 import * as tray from "../../taskbar/tray.js";
 import { toggleAppVisibility, quitApp } from "../../app-registry.js";
-import {
-  MODELS,
-  DEFAULT_MODEL_ID,
-  modelById,
-} from "./models.js";
+import { MODELS, DEFAULT_MODEL_ID, modelById } from "./models.js";
 import { makeFreshChat } from "./storage.js";
 import { streamText, stepCountIs } from "../../../vendor/web-llm/web-llm.mjs";
 import { TOOLS } from "./tools.js";
@@ -45,7 +54,7 @@ const PREFS_KEY = "butler:prefs";
 function loadPrefs() {
   try {
     return JSON.parse(localStorage.getItem(PREFS_KEY) ?? "{}");
-  } catch (e) {
+  } catch {
     return {};
   }
 }
@@ -92,6 +101,8 @@ export function create() {
       minWidth: 360,
       minHeight: 120,
       center: true,
+      isolated: true,
+      styles: [styleSheet],
       body: () => loadTemplate("js/apps/butler/template.html", "tpl-butler"),
       setup: wireUp,
     });
@@ -109,9 +120,7 @@ export function create() {
     // unload). No-op if the model is already loaded — subsequent
     // hide/show cycles via the tray won't re-trigger the greeting.
     if (state?.chat && !llm.isLoaded() && !state.loading) {
-      loadActiveModel().catch((e) =>
-        console.error("[butler] auto-wake failed", e),
-      );
+      loadActiveModel().catch((e) => console.error("[butler] auto-wake failed", e));
     }
   }
 
@@ -144,9 +153,10 @@ export function create() {
 
   // ── wire-up ────────────────────────────────────────────────────────
 
-  function wireUp(win) {
+  function wireUp(win, root) {
     state = {
       win,
+      root,
       chat: /** @type {import('./storage.js').Chat|null} */ (null),
       generating: false,
       loading: false,
@@ -154,27 +164,13 @@ export function create() {
       mouthRaf: 0,
       synth: false,
       els: {
-        shell: /** @type {HTMLElement}         */ (
-          win.querySelector(".butler-shell")
-        ),
-        side: /** @type {HTMLElement}         */ (
-          win.querySelector(".butler-side")
-        ),
-        char: /** @type {HTMLElement}         */ (
-          win.querySelector(".butler-character")
-        ),
-        mouth: /** @type {HTMLCanvasElement}   */ (
-          win.querySelector("#butler-mouth")
-        ),
-        label: /** @type {HTMLElement}         */ (
-          win.querySelector("#butler-state-label")
-        ),
-        reply: /** @type {HTMLElement}         */ (
-          win.querySelector("#butler-reply")
-        ),
-        input: /** @type {HTMLTextAreaElement} */ (
-          win.querySelector("#butler-input")
-        ),
+        shell: /** @type {HTMLElement}         */ (root.querySelector(".butler-shell")),
+        side: /** @type {HTMLElement}         */ (root.querySelector(".butler-side")),
+        char: /** @type {HTMLElement}         */ (root.querySelector(".butler-character")),
+        mouth: /** @type {HTMLCanvasElement}   */ (root.querySelector("#butler-mouth")),
+        label: /** @type {HTMLElement}         */ (root.querySelector("#butler-state-label")),
+        reply: /** @type {HTMLElement}         */ (root.querySelector("#butler-reply")),
+        input: /** @type {HTMLTextAreaElement} */ (root.querySelector("#butler-input")),
       },
       speaking: false,
     };
@@ -222,8 +218,17 @@ export function create() {
   }
 
   function onContextMenu(e) {
-    const t = /** @type {HTMLElement} */ (e.target);
-    if (t.closest("textarea, input")) return;
+    // The window is isolated, so e.target retargets to the shadow host at
+    // the cb-window level — walk the composed path to spot a right-click
+    // that landed inside the input (which keeps the native context menu).
+    const path = /** @type {EventTarget[]} */ (e.composedPath());
+    if (
+      path.some((n) => {
+        const el = /** @type {HTMLElement} */ (n);
+        return el?.tagName === "TEXTAREA" || el?.tagName === "INPUT";
+      })
+    )
+      return;
     e.preventDefault();
     openSettingsMenu(e.clientX, e.clientY);
   }
@@ -264,9 +269,7 @@ export function create() {
     // greeting fires on the next wake (same as first load). The
     // generating guard mirrors onCharacterClick's poke behavior.
     if (llm.isLoaded() && !state.generating) {
-      greet({ poked: false }).catch((e) =>
-        console.error("[butler] reset greet failed", e),
-      );
+      greet({ poked: false }).catch((e) => console.error("[butler] reset greet failed", e));
     }
   }
 
@@ -447,17 +450,12 @@ export function create() {
   // in the silhouette (matching the eyes); the lips are stroked in accent.
   function mouthTrace() {
     const el = state?.els?.mouth;
-    const triple = el
-      ? getComputedStyle(el).getPropertyValue("--c-accent").trim()
-      : "";
+    const triple = el ? getComputedStyle(el).getPropertyValue("--c-accent").trim() : "";
     return triple ? `rgb(${triple})` : "rgb(40 70 140)";
   }
   function mouthCutout() {
     const el = state?.els?.mouth;
-    return (
-      (el && getComputedStyle(el).getPropertyValue("--bg-window").trim()) ||
-      "#f2f6fa"
-    );
+    return (el && getComputedStyle(el).getPropertyValue("--bg-window").trim()) || "#f2f6fa";
   }
 
   // Size the backing store to the CSS box × DPR so the trace stays crisp.
@@ -547,6 +545,7 @@ export function create() {
 
   // ── state-driven UI ────────────────────────────────────────────────
 
+  /** @param {{ loadingMessage?: string }} [opts] */
   function applyBubbleState({ loadingMessage } = {}) {
     if (!state?.els) return;
     const { shell, reply, input, label } = state.els;
@@ -563,9 +562,7 @@ export function create() {
     input.disabled = !ready;
     input.readOnly = ready && busy;
     const loadPct =
-      typeof state.loadProgress === "number"
-        ? ` ${Math.round(state.loadProgress)}%`
-        : "";
+      typeof state.loadProgress === "number" ? ` ${Math.round(state.loadProgress)}%` : "";
     // Animate a braille spinner next to "Thinking" so the user knows
     // generation is still alive while generateText runs silently in
     // the worker. state.thinkingTick advances on a setInterval (set
@@ -618,9 +615,7 @@ export function create() {
   }
 
   function updateStatus(textOverride) {
-    applyBubbleState(
-      typeof textOverride === "string" ? { loadingMessage: textOverride } : {},
-    );
+    applyBubbleState(typeof textOverride === "string" ? { loadingMessage: textOverride } : {});
   }
 
   async function loadActiveModel() {
@@ -734,7 +729,7 @@ export function create() {
       // overhead is skipped, so the for-await on textStream doesn't
       // hammer the main thread the way it did when tools were live.
       const toolsEnabled = !!state.chat.tools;
-      const result = streamText({
+      const result = /** @type {any} */ (streamText)({
         model: llm.getModel(),
         system: systemForModel,
         messages: messagesForModel,
@@ -826,6 +821,10 @@ export function create() {
     if (!state?.chat) return;
 
     let sel, engineSel, toolsBox, voiceOnBox;
+    // Captured from mountWindow below. The form lives in the settings
+    // window's shadow root, so a button's closest('cb-window') can't reach
+    // the host across the boundary — hold the window ref directly instead.
+    let settingsWin = null;
 
     function buildBody() {
       const root = document.createElement("div");
@@ -835,7 +834,7 @@ export function create() {
       modelLabel.className = "butler-settings-row";
       const modelLabelText = document.createElement("span");
       modelLabelText.textContent = "Model";
-      sel = document.createElement("cb-select");
+      sel = /** @type {any} */ (document.createElement("cb-select"));
       sel.options = MODELS.map((m) => ({
         value: m.id,
         label: `${m.label} — ${formatSize(m.sizeMb)}`,
@@ -863,7 +862,7 @@ export function create() {
       engineLabel.className = "butler-settings-row";
       const engineLabelText = document.createElement("span");
       engineLabelText.textContent = "Voice";
-      engineSel = document.createElement("cb-select");
+      engineSel = /** @type {any} */ (document.createElement("cb-select"));
       engineSel.options = VOICE_ENGINES.map((e) => ({
         value: e.id,
         label: e.label,
@@ -907,9 +906,15 @@ export function create() {
     // The instanceKey cache only short-circuits when the cached
     // window is still connected; once removed, mountWindow re-mounts.
     function closeFromButton(e) {
-      /** @type {HTMLElement | null} */
-      const btn = /** @type {any} */ (e.currentTarget);
-      const w = btn?.closest("cb-window");
+      // Prefer the captured window ref (the form is inside its shadow root,
+      // so closest() from the button can't cross to the host). Fall back to
+      // the shadow host → cb-window walk if the ref isn't set yet.
+      let w = settingsWin;
+      if (!w) {
+        const btn = /** @type {any} */ (e.currentTarget);
+        const rootNode = btn?.getRootNode?.();
+        w = rootNode?.host?.closest?.("cb-window") || btn?.closest?.("cb-window");
+      }
       if (w) w.remove();
     }
 
@@ -955,15 +960,13 @@ export function create() {
 
       if (modelChanged) {
         if (llm.isLoaded()) llm.unload();
-        loadActiveModel().catch((e) =>
-          console.error("[butler] reload after settings failed", e),
-        );
+        loadActiveModel().catch((e) => console.error("[butler] reload after settings failed", e));
       } else {
         updateStatus();
       }
     }
 
-    return mountWindow({
+    const winPromise = mountWindow({
       app: "butler",
       title: "B.U.T.L.E.R. Settings",
       instanceKey: "settings",
@@ -972,11 +975,17 @@ export function create() {
       noResize: true,
       width: 420,
       center: true,
+      isolated: true,
+      styles: [styleSheet],
       body: buildBody,
       // Same throwaway semantics as the Save/Cancel buttons — × fully
       // detaches the window so the next open rebuilds the form.
       onClose: (w) => w.remove(),
     });
+    winPromise.then((w) => {
+      settingsWin = w;
+    });
+    return winPromise;
   }
 
   return { show, hide, isVisible, onQuit };

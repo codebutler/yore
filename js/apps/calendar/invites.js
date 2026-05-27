@@ -10,27 +10,30 @@
 // can choose to materialize a local copy on Accept (organizer's id is
 // preserved so future RSVPs reach the right calendar).
 
-import { sendEnvelope } from '../mail/api.js';
-import { on as busOn } from '../../bus.js';
-import { TOPIC_RECEIVED } from '../mail/net.js';
-import { getEvent, updateEvent, createEvent } from './store.js';
-import { current as currentMailIdentity, loadOrCreate as loadMailIdentity } from '../mail/identity.js';
+import { sendEnvelope } from "../../mail/api.js";
+import { on as busOn } from "../../bus.js";
+import { TOPIC_RECEIVED } from "../../mail/net.js";
+import { getEvent, updateEvent, createEvent } from "./store.js";
+import {
+  current as currentMailIdentity,
+  loadOrCreate as loadMailIdentity,
+} from "../../mail/identity.js";
 
-const INVITE_KIND = 'calendar-invite';
-const RSVP_KIND   = 'calendar-rsvp';
+const INVITE_KIND = "calendar-invite";
+const RSVP_KIND = "calendar-rsvp";
 
 function invitePayload(event) {
   return {
-    eventId:   event.id,
-    title:     event.title || '',
-    location:  event.location || '',
-    notes:     event.notes || '',
-    category:  event.category || 'other',
-    allDay:    !!event.allDay,
-    dtStart:   event.dtStart,
-    dtEnd:     event.dtEnd,
-    recur:     event.recur || null,
-    organizer: { pubkey: event.organizer || '', name: event.organizerName || '' },
+    eventId: event.id,
+    title: event.title || "",
+    location: event.location || "",
+    notes: event.notes || "",
+    category: event.category || "other",
+    allDay: !!event.allDay,
+    dtStart: event.dtStart,
+    dtEnd: event.dtEnd,
+    recur: event.recur || null,
+    organizer: { pubkey: event.organizer || "", name: event.organizerName || "" },
   };
 }
 
@@ -46,13 +49,13 @@ export async function sendInvite(event, attendees) {
     try {
       const { id, msgId } = await sendEnvelope({
         to: a.pubkey,
-        subject: 'Invitation: ' + (updatedEvent.title || '(untitled)'),
+        subject: "Invitation: " + (updatedEvent.title || "(untitled)"),
         body: JSON.stringify(payload),
         kind: INVITE_KIND,
       });
       results.push({ pubkey: a.pubkey, ok: true, id, msgId });
     } catch (e) {
-      console.error('[calendar] invite send failed for', a.pubkey, e);
+      console.error("[calendar] invite send failed for", a.pubkey, e);
       results.push({ pubkey: a.pubkey, ok: false, error: String(e) });
     }
   }
@@ -63,7 +66,7 @@ async function ensureOrganizer(event, me) {
   if (event.organizer && event.organizerName) return event;
   return updateEvent(event.id, {
     organizer: me.signingPubkey,
-    organizerName: me.screenName || '',
+    organizerName: me.screenName || "",
   });
 }
 
@@ -71,19 +74,23 @@ async function ensureOrganizer(event, me) {
 // via Mail. On Accept we also materialize a local copy of the event so
 // the invitee's own calendar shows it.
 export async function respondToInvite(payload, status, me) {
-  if (status !== 'accepted' && status !== 'declined') {
-    throw new Error('respondToInvite: status must be accepted|declined');
+  if (status !== "accepted" && status !== "declined") {
+    throw new Error("respondToInvite: status must be accepted|declined");
   }
   const organizerPub = payload?.organizer?.pubkey;
   if (organizerPub && /^[0-9a-f]{64}$/i.test(organizerPub)) {
     await sendEnvelope({
       to: organizerPub,
-      subject: 'RE: ' + (payload.title || ''),
-      body: JSON.stringify({ eventId: payload.eventId, status, respondent: { pubkey: me.signingPubkey, name: me.screenName || '' } }),
+      subject: "RE: " + (payload.title || ""),
+      body: JSON.stringify({
+        eventId: payload.eventId,
+        status,
+        respondent: { pubkey: me.signingPubkey, name: me.screenName || "" },
+      }),
       kind: RSVP_KIND,
     });
   }
-  if (status === 'accepted') {
+  if (status === "accepted") {
     const existing = getEvent(payload.eventId);
     if (!existing) {
       await createEvent({
@@ -96,13 +103,13 @@ export async function respondToInvite(payload, status, me) {
         dtStart: payload.dtStart,
         dtEnd: payload.dtEnd,
         recur: payload.recur || null,
-        organizer: payload.organizer?.pubkey || '',
-        organizerName: payload.organizer?.name || '',
-        attendees: [{ pubkey: me.signingPubkey, name: me.screenName || '', rsvp: 'accepted' }],
+        organizer: payload.organizer?.pubkey || "",
+        organizerName: payload.organizer?.name || "",
+        attendees: [{ pubkey: me.signingPubkey, name: me.screenName || "", rsvp: "accepted" }],
       });
     } else {
       const next = [...(existing.attendees || [])].filter((a) => a.pubkey !== me.signingPubkey);
-      next.push({ pubkey: me.signingPubkey, name: me.screenName || '', rsvp: 'accepted' });
+      next.push({ pubkey: me.signingPubkey, name: me.screenName || "", rsvp: "accepted" });
       await updateEvent(payload.eventId, { attendees: next });
     }
   }
@@ -115,8 +122,11 @@ export function installRsvpListener() {
     const { envelope } = arg || {};
     if (!envelope || envelope.kind !== RSVP_KIND) return;
     let payload = null;
-    try { payload = JSON.parse(envelope.body || '{}'); }
-    catch { return; }
+    try {
+      payload = JSON.parse(envelope.body || "{}");
+    } catch {
+      return;
+    }
     if (!payload?.eventId) return;
     const event = getEvent(payload.eventId);
     if (!event) return;
@@ -124,11 +134,14 @@ export function installRsvpListener() {
     const next = [...(event.attendees || [])].filter((a) => a.pubkey !== respondentPub);
     next.push({
       pubkey: respondentPub,
-      name: payload.respondent?.name || envelope.fromName || '',
-      rsvp: payload.status || 'pending',
+      name: payload.respondent?.name || envelope.fromName || "",
+      rsvp: payload.status || "pending",
     });
-    try { await updateEvent(payload.eventId, { attendees: next }); }
-    catch (e) { console.error('[calendar] RSVP ingest failed:', e); }
+    try {
+      await updateEvent(payload.eventId, { attendees: next });
+    } catch (e) {
+      console.error("[calendar] RSVP ingest failed:", e);
+    }
   });
 }
 

@@ -25,45 +25,63 @@
 // js/net-fs/peer-names.js.
 
 const DESCRIPTORS = [
-  'UPSTAIRS', 'DOWNSTAIRS', 'MAIN', 'OLD', 'NEW',
-  'BACK', 'FRONT', 'KIDS', 'FAMILY', 'HOME',
-  'WORK', 'BACKUP', 'SPARE', 'GUEST',
+  "UPSTAIRS",
+  "DOWNSTAIRS",
+  "MAIN",
+  "OLD",
+  "NEW",
+  "BACK",
+  "FRONT",
+  "KIDS",
+  "FAMILY",
+  "HOME",
+  "WORK",
+  "BACKUP",
+  "SPARE",
+  "GUEST",
 ];
 
 const ROOMS = [
-  'BASEMENT', 'BEDROOM', 'KITCHEN', 'OFFICE', 'DEN',
-  'LIVINGROOM', 'ATTIC', 'GARAGE', 'STUDY', 'LIBRARY',
-  'PLAYROOM', 'GAMEROOM', 'MANCAVE', 'SUNROOM', 'DINING',
-  'GUESTROOM', 'LOFT',
+  "BASEMENT",
+  "BEDROOM",
+  "KITCHEN",
+  "OFFICE",
+  "DEN",
+  "LIVINGROOM",
+  "ATTIC",
+  "GARAGE",
+  "STUDY",
+  "LIBRARY",
+  "PLAYROOM",
+  "GAMEROOM",
+  "MANCAVE",
+  "SUNROOM",
+  "DINING",
+  "GUESTROOM",
+  "LOFT",
 ];
 
-const DEVICES = [
-  'PC', 'COMPUTER', 'DESKTOP', 'LAPTOP', 'MACHINE',
-  'BOX', 'RIG', 'STATION',
-];
+const DEVICES = ["PC", "COMPUTER", "DESKTOP", "LAPTOP", "MACHINE", "BOX", "RIG", "STATION"];
 
 // Multi-machine disambiguators (2, 3) and short year tails (99–05).
 // Kept to 1–2 digits — full-year tails ("BASEMENT-PC-2003") read more
 // like a magazine ad than a hostname the kid would actually type.
-const NUMBERS = [
-  '2', '3', '4',
-  '99', '00', '01', '02', '03', '04', '05',
-];
+const NUMBERS = ["2", "3", "4", "99", "00", "01", "02", "03", "04", "05"];
 
 function pick(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
 const STYLES = [
-  () => pick(ROOMS) + '-' + pick(DEVICES),
-  () => pick(DESCRIPTORS) + '-' + pick(DEVICES),
-  () => pick(DESCRIPTORS) + '-' + pick(ROOMS) + '-' + pick(DEVICES),
-  () => pick(DESCRIPTORS) + '-' + pick(ROOMS) + '-' + pick(DEVICES),
-  () => pick(ROOMS) + '-' + pick(DEVICES) + '-' + pick(NUMBERS),
-  () => pick(ROOMS) + '-' + pick(DEVICES) + '-' + pick(NUMBERS),
-  () => pick(DESCRIPTORS) + '-' + pick(DEVICES) + '-' + pick(NUMBERS),
-  () => pick(DESCRIPTORS) + '-' + pick(DEVICES) + '-' + pick(NUMBERS),
-  () => 'THE-' + pick(ROOMS) + '-' + pick(DEVICES),
+  () => pick(ROOMS) + "-" + pick(DEVICES),
+  () => pick(DESCRIPTORS) + "-" + pick(DEVICES),
+  () => pick(DESCRIPTORS) + "-" + pick(ROOMS) + "-" + pick(DEVICES),
+  () => pick(DESCRIPTORS) + "-" + pick(ROOMS) + "-" + pick(DEVICES),
+  () => pick(ROOMS) + "-" + pick(DEVICES) + "-" + pick(NUMBERS),
+  () => pick(ROOMS) + "-" + pick(DEVICES) + "-" + pick(NUMBERS),
+  () => pick(DESCRIPTORS) + "-" + pick(DEVICES) + "-" + pick(NUMBERS),
+  () => pick(DESCRIPTORS) + "-" + pick(DEVICES) + "-" + pick(NUMBERS),
+  () => "THE-" + pick(ROOMS) + "-" + pick(DEVICES),
 ];
 
 // Soft length cap — re-roll worst-case long composites like
@@ -78,5 +96,5 @@ export function randomHostname() {
   }
   // Fallback: a guaranteed-short pattern. ROOM (≤10) + DEVICE (≤8) + '-'
   // tops out at 19 chars.
-  return pick(ROOMS) + '-' + pick(DEVICES);
+  return pick(ROOMS) + "-" + pick(DEVICES);
 }

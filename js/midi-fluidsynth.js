@@ -4,21 +4,22 @@
 // drags, viz spikes, layout thrash). We just hand the .mid bytes to the
 // SMF player and call playPlayer/stopPlayer/seekPlayer.
 
-import { getAudioCtx } from '../../audio.js';
-import { loadScript, loadWorkletModule } from './backend.js';
+import { getAudioCtx, loadScript, loadWorkletModule } from "./audio.js";
 
 // SoundFont can be overridden at runtime via localStorage. Read fresh on
 // each init() so a hot backend-swap picks up the new file without a full
 // module re-import.
-import { storage } from '../../app-state.js';
+import { storage } from "./app-state.js";
 
-const DEFAULT_SOUNDFONT_URL = 'soundfonts/GeneralUser-GS.sf2';
+const DEFAULT_SOUNDFONT_URL = "soundfonts/GeneralUser-GS.sf2";
 function getSoundFontUrl() {
-  return storage.get('cb-soundfont', DEFAULT_SOUNDFONT_URL);
+  return storage.get("cb-soundfont", DEFAULT_SOUNDFONT_URL);
 }
-const LIBFLUIDSYNTH_URL = 'https://unpkg.com/js-synthesizer@1.13.0/externals/libfluidsynth-2.4.6.js';
-const JS_SYNTH_URL = 'https://unpkg.com/js-synthesizer@1.13.0/dist/js-synthesizer.js';
-const JS_SYNTH_WORKLET_URL = 'https://unpkg.com/js-synthesizer@1.13.0/dist/js-synthesizer.worklet.js';
+const LIBFLUIDSYNTH_URL =
+  "https://unpkg.com/js-synthesizer@1.13.0/externals/libfluidsynth-2.4.6.js";
+const JS_SYNTH_URL = "https://unpkg.com/js-synthesizer@1.13.0/dist/js-synthesizer.js";
+const JS_SYNTH_WORKLET_URL =
+  "https://unpkg.com/js-synthesizer@1.13.0/dist/js-synthesizer.worklet.js";
 
 export class FluidSynthBackend {
   constructor() {
@@ -26,8 +27,8 @@ export class FluidSynthBackend {
     this.synthNode = null;
     this.currentMidi = null;
     this.playing = false;
-    this.playStartTime = 0;   // audioCtx.currentTime when current play started, minus pause offset
-    this.pausedAt = 0;        // last paused position in seconds
+    this.playStartTime = 0; // audioCtx.currentTime when current play started, minus pause offset
+    this.pausedAt = 0; // last paused position in seconds
   }
 
   async init(audioCtx, destination) {
@@ -48,16 +49,24 @@ export class FluidSynthBackend {
 
     const url = getSoundFontUrl();
     const resp = await fetch(url);
-    if (!resp.ok) throw new Error('SoundFont fetch failed: ' + resp.status + ' ' + url);
+    if (!resp.ok) throw new Error("SoundFont fetch failed: " + resp.status + " " + url);
     const buf = await resp.arrayBuffer();
     await this.synth.loadSFont(buf);
   }
 
   dispose() {
-    try { this.synth?.stopPlayer(); } catch (e) {}
-    try { this.synth?.resetPlayer(); } catch (e) {}
-    try { this.synthNode?.disconnect(); } catch (e) {}
-    try { this.synth?.close(); } catch (e) {}
+    try {
+      this.synth?.stopPlayer();
+    } catch {}
+    try {
+      this.synth?.resetPlayer();
+    } catch {}
+    try {
+      this.synthNode?.disconnect();
+    } catch {}
+    try {
+      this.synth?.close();
+    } catch {}
     this.synth = null;
     this.synthNode = null;
     this.currentMidi = null;
@@ -68,10 +77,16 @@ export class FluidSynthBackend {
     this.currentMidi = midi;
     if (!this.synth) return;
     // Reset both the player and any sustained notes from the prior track.
-    try { await this.synth.stopPlayer(); } catch (e) {}
-    try { await this.synth.resetPlayer(); } catch (e) {}
+    try {
+      await this.synth.stopPlayer();
+    } catch {}
+    try {
+      await this.synth.resetPlayer();
+    } catch {}
     for (let c = 0; c < 16; c++) {
-      try { this.synth.midiAllSoundsOff(c); } catch (e) {}
+      try {
+        this.synth.midiAllSoundsOff(c);
+      } catch {}
     }
     await this.synth.addSMFDataToPlayer(midiArrayBuffer);
     this.pausedAt = 0;
@@ -90,9 +105,13 @@ export class FluidSynthBackend {
   async play(fromSec) {
     if (!this.synth) return;
     if (fromSec > 0.01) {
-      try { await this.synth.seekPlayer(this._secToTick(fromSec)); } catch (e) {}
+      try {
+        await this.synth.seekPlayer(this._secToTick(fromSec));
+      } catch {}
     } else {
-      try { await this.synth.seekPlayer(0); } catch (e) {}
+      try {
+        await this.synth.seekPlayer(0);
+      } catch {}
     }
     this.playStartTime = getAudioCtx().currentTime - fromSec;
     this.playing = true;
@@ -103,9 +122,13 @@ export class FluidSynthBackend {
     if (!this.synth || !this.playing) return;
     this.pausedAt = Math.max(0, getAudioCtx().currentTime - this.playStartTime);
     this.playing = false;
-    try { this.synth.stopPlayer(); } catch (e) {}
+    try {
+      this.synth.stopPlayer();
+    } catch {}
     for (let c = 0; c < 16; c++) {
-      try { this.synth.midiAllSoundsOff(c); } catch (e) {}
+      try {
+        this.synth.midiAllSoundsOff(c);
+      } catch {}
     }
   }
 
@@ -113,24 +136,38 @@ export class FluidSynthBackend {
     this.playing = false;
     this.pausedAt = 0;
     if (!this.synth) return;
-    try { this.synth.stopPlayer(); } catch (e) {}
-    try { this.synth.seekPlayer(0); } catch (e) {}
+    try {
+      this.synth.stopPlayer();
+    } catch {}
+    try {
+      this.synth.seekPlayer(0);
+    } catch {}
     for (let c = 0; c < 16; c++) {
-      try { this.synth.midiAllSoundsOff(c); } catch (e) {}
+      try {
+        this.synth.midiAllSoundsOff(c);
+      } catch {}
     }
   }
 
   seek(toSec) {
     if (!this.synth || !this.currentMidi) return;
     const wasPlaying = this.playing;
-    try { this.synth.stopPlayer(); } catch (e) {}
+    try {
+      this.synth.stopPlayer();
+    } catch {}
     for (let c = 0; c < 16; c++) {
-      try { this.synth.midiAllSoundsOff(c); } catch (e) {}
+      try {
+        this.synth.midiAllSoundsOff(c);
+      } catch {}
     }
-    try { this.synth.seekPlayer(this._secToTick(toSec)); } catch (e) {}
+    try {
+      this.synth.seekPlayer(this._secToTick(toSec));
+    } catch {}
     if (wasPlaying) {
       this.playStartTime = getAudioCtx().currentTime - toSec;
-      try { this.synth.playPlayer(); } catch (e) {}
+      try {
+        this.synth.playPlayer();
+      } catch {}
     } else {
       this.pausedAt = toSec;
     }
@@ -151,15 +188,18 @@ export class FluidSynthBackend {
     return (ac.outputLatency || ac.baseLatency || 0) + 128 / ac.sampleRate;
   }
 
-
   // Per-channel mute via CC7 (channel volume). Best-effort: a song that
   // explicitly emits CC7 events can override this, but most don't.
   // Sending allNotesOff alongside silences anything currently sustaining.
   setChannelMuted(channel, muted) {
     if (!this.synth || channel < 0 || channel > 15) return;
-    try { this.synth.midiControl(channel, 7, muted ? 0 : 127); } catch (e) {}
+    try {
+      this.synth.midiControl(channel, 7, muted ? 0 : 127);
+    } catch {}
     if (muted) {
-      try { this.synth.midiAllNotesOff(channel); } catch (e) {}
+      try {
+        this.synth.midiAllNotesOff(channel);
+      } catch {}
     }
   }
 }

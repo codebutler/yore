@@ -31,45 +31,51 @@ import {
   isWritablePath,
   isSharedPath,
   isUserReadOnly,
-} from '../vfs/index.js';
-import { openEntry as openFileEntry } from '../file-opener.js';
-import { isGameActive } from '../app-registry.js';
-import { createGlyph, glyphForEntry, glyphForPath } from '../icon-glyph.js';
-import { wireDesktopIconDrag } from './icon-drag.js';
-import { makeFolderDropTarget, DRAG_TYPE, readDragPaths } from '../drop-targets.js';
-import { wireTileBehaviors, wireGridDeselect, wireMarquee, arrowKeyTileNav } from '../icon-tile.js';
-import { pushHandler, isTextInput } from '../keyboard.js';
-import { restoreWallpaper } from './wallpaper.js';
-import { openIconMenu } from '../icon-menu.js';
-import { openContextMenu } from '../context-menu.js';
-import { alertDialog } from '../dialog.js';
-import { workingArea } from '../window-manager/index.js';
-import { trashPosition, clampToMain, resolvePositions, ICON_W, ICON_H } from './section-layout.js';
-import { dropOnFolder } from '../drop-action.js';
-import { dataTransferHasFiles, extractDropFiles, importDropFilesInto } from '../external-drop.js';
-import { openQuickLook, closeQuickLook, isQuickLookOpen } from '../quick-look.js';
+} from "../vfs/index.js";
+import { openEntry as openFileEntry } from "../file-opener.js";
+import { isGameActive } from "../app-registry.js";
+import { createGlyph, glyphForEntry, glyphForPath } from "../icon-glyph.js";
+import { wireDesktopIconDrag } from "./icon-drag.js";
+import { makeFolderDropTarget, DRAG_TYPE, readDragPaths } from "../drop-targets.js";
+import { wireTileBehaviors, wireMarquee, arrowKeyTileNav } from "../icon-tile.js";
+import { pushHandler, isTextInput } from "../keyboard.js";
+import { restoreWallpaper } from "./wallpaper.js";
+import { openIconMenu } from "../icon-menu.js";
+import { openContextMenu } from "../context-menu.js";
+import { alertDialog } from "../dialog.js";
+import { workingArea } from "../window-manager/index.js";
+import { trashPosition, clampToMain, resolvePositions, ICON_W, ICON_H } from "./section-layout.js";
+import { dropOnFolder } from "../drop-action.js";
+import { dataTransferHasFiles, extractDropFiles, importDropFilesInto } from "../external-drop.js";
+import { openQuickLook, closeQuickLook, isQuickLookOpen } from "../quick-look.js";
 
 // ── Built-in icon positions ──────────────────────────────────────────
 // PC and Trash live in the DOM only, never in the VFS. A user-dragged
 // position lives in localStorage; absent one, the icon auto-flows into
 // the main section like any unplaced file (see rerender()).
 
-const BUILTIN_POS_KEY = 'cb.desktop-builtin-positions';
+const BUILTIN_POS_KEY = "cb.desktop-builtin-positions";
 function loadBuiltinPositions() {
-  try { return JSON.parse(localStorage.getItem(BUILTIN_POS_KEY)) || {}; }
-  catch { return {}; }
+  try {
+    return JSON.parse(localStorage.getItem(BUILTIN_POS_KEY)) || {};
+  } catch {
+    return {};
+  }
 }
 export function saveBuiltinPosition(id, pos) {
   const all = loadBuiltinPositions();
   all[id] = pos;
-  try { localStorage.setItem(BUILTIN_POS_KEY, JSON.stringify(all)); }
-  catch { /* private mode */ }
+  try {
+    localStorage.setItem(BUILTIN_POS_KEY, JSON.stringify(all));
+  } catch {
+    /* private mode */
+  }
 }
 
 let desktopEl = null;
 
 function nameOf(entry) {
-  return entry.label || entry.name || '';
+  return entry.label || entry.name || "";
 }
 
 // ── IconSpec adapters ────────────────────────────────────────────────
@@ -98,14 +104,14 @@ async function vfsEntryToSpec(entry) {
   let glyph = null;
   let isTrash = false;
   let resolvedTarget = null;
-  if (entry.type === 'alias') {
+  if (entry.type === "alias") {
     resolvedTarget = await resolveAlias(entry.path).catch(() => null);
-    if (entry.target === '/Home/Trash') {
-      const items = await vfsList('/Home/Trash').catch(() => []);
-      glyph = items.length > 0 ? 'px-trash-filled' : 'px-trash';
+    if (entry.target === "/Home/Trash") {
+      const items = await vfsList("/Home/Trash").catch(() => []);
+      glyph = items.length > 0 ? "px-trash-filled" : "px-trash";
       isTrash = true;
     } else {
-      glyph = entry.icon || await glyphForPath(entry.target);
+      glyph = entry.icon || (await glyphForPath(entry.target));
     }
   } else {
     glyph = glyphForEntry(entry);
@@ -115,9 +121,14 @@ async function vfsEntryToSpec(entry) {
   // the Trash (Trash has its own onTrash path with distinct semantics).
   let folderDropPath = null;
   if (!isTrash) {
-    if (entry.type === 'folder' && isWritablePath(entry.path) && !isUserReadOnly(entry.path)) {
+    if (entry.type === "folder" && isWritablePath(entry.path) && !isUserReadOnly(entry.path)) {
       folderDropPath = entry.path;
-    } else if (entry.type === 'alias' && resolvedTarget?.type === 'folder' && isWritablePath(resolvedTarget.path) && !isUserReadOnly(resolvedTarget.path)) {
+    } else if (
+      entry.type === "alias" &&
+      resolvedTarget?.type === "folder" &&
+      isWritablePath(resolvedTarget.path) &&
+      !isUserReadOnly(resolvedTarget.path)
+    ) {
       folderDropPath = resolvedTarget.path;
     }
   }
@@ -125,80 +136,79 @@ async function vfsEntryToSpec(entry) {
     id: entry.path,
     name: nameOf(entry),
     glyph,
-    isAlias: entry.type === 'alias' || entry.type === 'shortcut',
-    isShared: entry.type === 'folder' && isSharedPath(entry.path),
+    isAlias: entry.type === "alias" || entry.type === "shortcut",
+    isShared: entry.type === "folder" && isSharedPath(entry.path),
     isBuiltin: false,
-    savedPos: (entry.x != null && entry.y != null) ? { x: entry.x, y: entry.y } : null,
+    savedPos: entry.x != null && entry.y != null ? { x: entry.x, y: entry.y } : null,
     folderDropPath,
     open: () => openEntry(entry),
-    contextMenu: (cx, cy) =>
-      openIconMenu(cx, cy, entry, { onOpen: () => openEntry(entry) }),
-    persistPosition: ({ x, y }) => vfsPatch(entry.path, { x, y }).catch((err) => {
-      console.error('[desktop] persist position failed:', err);
-    }),
+    contextMenu: (cx, cy) => openIconMenu(cx, cy, entry, { onOpen: () => openEntry(entry) }),
+    persistPosition: ({ x, y }) =>
+      vfsPatch(entry.path, { x, y }).catch((err) => {
+        console.error("[desktop] persist position failed:", err);
+      }),
     isTrashItself: isTrash,
   };
 }
 
 function showAboutPC() {
-  alertDialog(
-    'PC\n\n© 2026 Eric Butler',
-    { title: 'About PC' },
-  );
+  alertDialog("PC\n\n© 2026 Eric Butler", { title: "About PC" });
 }
 
 async function pcSpec() {
   const positions = loadBuiltinPositions();
   return {
-    id: 'pc',
-    name: 'PC',
-    glyph: 'px-computer',
+    id: "pc",
+    name: "PC",
+    glyph: "px-computer",
     isAlias: false,
     isBuiltin: true,
     savedPos: positions.pc || null,
-    open: () => openFileEntry({ type: 'folder', path: '/' }),
+    open: () => openFileEntry({ type: "folder", path: "/" }),
     contextMenu: (cx, cy) =>
       openContextMenu(cx, cy, [
-        { label: 'Open',  action: () => openFileEntry({ type: 'folder', path: '/' }) },
+        { label: "Open", action: () => openFileEntry({ type: "folder", path: "/" }) },
         { separator: true },
-        { label: 'About', action: () => showAboutPC() },
+        { label: "About", action: () => showAboutPC() },
       ]),
-    persistPosition: ({ x, y }) => saveBuiltinPosition('pc', { x, y }),
+    persistPosition: ({ x, y }) => saveBuiltinPosition("pc", { x, y }),
     onTrash: null,
     isTrashItself: false,
   };
 }
 
 async function trashSpec() {
-  const items = await vfsList('/Home/Trash').catch(() => []);
+  const items = await vfsList("/Home/Trash").catch(() => []);
   const isEmpty = items.length === 0;
-  const glyph = isEmpty ? 'px-trash' : 'px-trash-filled';
+  const glyph = isEmpty ? "px-trash" : "px-trash-filled";
   return {
-    id: 'trash',
-    name: 'Trash',
+    id: "trash",
+    name: "Trash",
     glyph,
     isAlias: false,
     isBuiltin: true,
     // Trash is its own bottom section — section-managed, never dragged.
     fixed: true,
-    open: () => openFileEntry({ type: 'folder', path: '/Home/Trash' }),
+    open: () => openFileEntry({ type: "folder", path: "/Home/Trash" }),
     contextMenu: (cx, cy) =>
       openContextMenu(cx, cy, [
-        { label: 'Open',        action: () => openFileEntry({ type: 'folder', path: '/Home/Trash' }) },
+        { label: "Open", action: () => openFileEntry({ type: "folder", path: "/Home/Trash" }) },
         { separator: true },
-        { label: 'Empty Trash', action: () => emptyTrash(), disabled: isEmpty },
+        { label: "Empty Trash", action: () => emptyTrash(), disabled: isEmpty },
       ]),
-    onAcceptDrop: (srcPath) => vfsMoveToTrash(srcPath).catch((err) => {
-      // Read-only source (e.g. /Home/Library/Cards/Address Book —
-      // owned by an app) can't be removed from its mount. Surface a
-      // toast rather than silently failing.
-      const name = srcPath.slice(srcPath.lastIndexOf('/') + 1) || srcPath;
-      const msg = err?.code === 'EROFS'
-        ? `Can't trash "${name}" — it's owned by an app.`
-        : `Couldn't trash "${name}": ${err?.message || err}`;
-      showDropToast(msg);
-      console.error('[desktop] moveToTrash failed:', err);
-    }),
+    onAcceptDrop: (srcPath) =>
+      vfsMoveToTrash(srcPath).catch((err) => {
+        // Read-only source (e.g. /Home/Library/Cards/Address Book —
+        // owned by an app) can't be removed from its mount. Surface a
+        // toast rather than silently failing.
+        const name = srcPath.slice(srcPath.lastIndexOf("/") + 1) || srcPath;
+        const msg =
+          err?.code === "EROFS"
+            ? `Can't trash "${name}" — it's owned by an app.`
+            : `Couldn't trash "${name}": ${err?.message || err}`;
+        showDropToast(msg);
+        console.error("[desktop] moveToTrash failed:", err);
+      }),
     isTrashItself: true,
   };
 }
@@ -210,26 +220,23 @@ async function networkSpec() {
   // to know they need to dial via the tray.
   const openNetwork = async () => {
     try {
-      const m = await import('../net-fs/bootstrap.js');
+      const m = await import("../net-fs/bootstrap.js");
       m.ensureNetworkForBrowse();
     } catch (e) {
-      console.warn('[desktop] net-fs ensure failed:', e);
+      console.warn("[desktop] net-fs ensure failed:", e);
     }
-    openFileEntry({ type: 'folder', path: '/Network' });
+    openFileEntry({ type: "folder", path: "/Network" });
   };
   return {
-    id: 'network',
-    name: 'Network',
-    glyph: 'px-server',
+    id: "network",
+    name: "Network",
+    glyph: "px-server",
     isAlias: false,
     isBuiltin: true,
     savedPos: positions.network || null,
     open: openNetwork,
-    contextMenu: (cx, cy) =>
-      openContextMenu(cx, cy, [
-        { label: 'Open', action: openNetwork },
-      ]),
-    persistPosition: ({ x, y }) => saveBuiltinPosition('network', { x, y }),
+    contextMenu: (cx, cy) => openContextMenu(cx, cy, [{ label: "Open", action: openNetwork }]),
+    persistPosition: ({ x, y }) => saveBuiltinPosition("network", { x, y }),
     onTrash: null,
     isTrashItself: false,
   };
@@ -241,37 +248,39 @@ async function networkSpec() {
  * @param {*} spec
  */
 function renderDesktopIcon(spec) {
-  const icon = document.createElement('cb-desktop-icon');
+  const icon = document.createElement("cb-desktop-icon");
   icon.dataset.id = spec.id;
   if (spec.isBuiltin) {
     icon.dataset.builtin = spec.id;
-    icon.classList.add('is-builtin');
+    icon.classList.add("is-builtin");
   } else {
     icon.dataset.path = spec.id;
   }
   // Position is resolved by rerender() (section layout: saved-and-clamped
   // for placed icons, an auto-flowed free slot otherwise).
-  icon.style.right = spec.position.x + 'px';
-  icon.style.top   = spec.position.y + 'px';
+  icon.style.right = spec.position.x + "px";
+  icon.style.top = spec.position.y + "px";
   icon.title = spec.name;
 
-  icon.appendChild(createGlyph(spec.glyph, {
-    className: 'cb-desktop-glyph',
-    isAlias: spec.isAlias,
-    isShared: spec.isShared,
-    fallbackClass: 'cb-desktop-mini-window',
-  }));
+  icon.appendChild(
+    createGlyph(spec.glyph, {
+      className: "cb-desktop-glyph",
+      isAlias: spec.isAlias,
+      isShared: spec.isShared,
+      fallbackClass: "cb-desktop-mini-window",
+    }),
+  );
 
-  const label = document.createElement('div');
-  label.className = 'cb-desktop-name';
-  label.dataset.role = 'name';
+  const label = document.createElement("div");
+  label.className = "cb-desktop-name";
+  label.dataset.role = "name";
   label.textContent = spec.name;
   icon.appendChild(label);
 
   // Shared click/dblclick/contextmenu wiring — right-click now
   // selects the icon before opening the menu (matches Filer).
   wireTileBehaviors(icon, desktopEl, {
-    onOpen:        () => spec.open(),
+    onOpen: () => spec.open(),
     onContextMenu: (e) => spec.contextMenu(e.clientX, e.clientY),
   });
 
@@ -290,21 +299,29 @@ function renderDesktopIcon(spec) {
   // Target side: dropping ON this icon, when it's a folder.
   if (spec.folderDropPath) {
     icon.dataset.folderDropPath = spec.folderDropPath;
-    makeFolderDropTarget(icon, async (srcPaths) => {
-      for (const sp of srcPaths) await dropOnFolder(sp, spec.folderDropPath);
-    }, {
-      accept: (sps) => sps.every((sp) => sp !== spec.id),
-      onExternalDrop: async (dt) => {
-        const files = await extractDropFiles(dt);
-        if (files.length) await importDropFilesInto(files, spec.folderDropPath);
+    makeFolderDropTarget(
+      icon,
+      async (srcPaths) => {
+        for (const sp of srcPaths) await dropOnFolder(sp, spec.folderDropPath);
       },
-    });
+      {
+        accept: (sps) => sps.every((sp) => sp !== spec.id),
+        onExternalDrop: async (dt) => {
+          const files = await extractDropFiles(dt);
+          if (files.length) await importDropFilesInto(files, spec.folderDropPath);
+        },
+      },
+    );
   }
   // Target side: Trash. Receives any dropped file and moves it to trash.
   if (spec.isTrashItself && spec.onAcceptDrop) {
-    makeFolderDropTarget(icon, async (srcPaths) => {
-      for (const sp of srcPaths) await spec.onAcceptDrop(sp);
-    }, { dropEffect: 'move' });
+    makeFolderDropTarget(
+      icon,
+      async (srcPaths) => {
+        for (const sp of srcPaths) await spec.onAcceptDrop(sp);
+      },
+      { dropEffect: "move" },
+    );
   }
   return icon;
 }
@@ -313,7 +330,7 @@ async function openEntry(entry) {
   try {
     await openFileEntry(entry);
   } catch (err) {
-    if (err && err.code === 'EBROKENALIAS') {
+    if (err && err.code === "EBROKENALIAS") {
       showBrokenAliasToast(err.entry || entry);
       return;
     }
@@ -327,16 +344,28 @@ async function openEntry(entry) {
 // open a Filer at the corresponding path.
 async function openQuickLookForIcon(iconEl) {
   const builtin = iconEl.dataset.builtin;
-  if (builtin === 'pc') {
-    openQuickLook({ type: 'folder', name: 'PC', label: 'PC', path: '/', icon: 'px-computer' });
+  if (builtin === "pc") {
+    openQuickLook({ type: "folder", name: "PC", label: "PC", path: "/", icon: "px-computer" });
     return;
   }
-  if (builtin === 'trash') {
-    openQuickLook({ type: 'folder', name: 'Trash', label: 'Trash', path: '/Home/Trash', icon: 'px-trash' });
+  if (builtin === "trash") {
+    openQuickLook({
+      type: "folder",
+      name: "Trash",
+      label: "Trash",
+      path: "/Home/Trash",
+      icon: "px-trash",
+    });
     return;
   }
-  if (builtin === 'network') {
-    openQuickLook({ type: 'folder', name: 'Network', label: 'Network', path: '/Network', icon: 'px-server' });
+  if (builtin === "network") {
+    openQuickLook({
+      type: "folder",
+      name: "Network",
+      label: "Network",
+      path: "/Network",
+      icon: "px-server",
+    });
     return;
   }
   const path = iconEl.dataset.path;
@@ -345,17 +374,17 @@ async function openQuickLookForIcon(iconEl) {
     const entry = await vfsStat(path);
     if (entry) openQuickLook(entry);
   } catch (err) {
-    console.warn('[desktop] quick-look stat failed:', err);
+    console.warn("[desktop] quick-look stat failed:", err);
   }
 }
 
 function showBrokenAliasToast(entry) {
-  const toast = document.createElement('div');
-  toast.className = 'cb-toast';
+  const toast = document.createElement("div");
+  toast.className = "cb-toast";
   toast.textContent = `"${nameOf(entry)}" could not be found.`;
-  const btn = document.createElement('button');
-  btn.textContent = 'Remove';
-  btn.addEventListener('click', () => {
+  const btn = document.createElement("button");
+  btn.textContent = "Remove";
+  btn.addEventListener("click", () => {
     vfsRemove(entry.path).catch(() => {});
     toast.remove();
   });
@@ -365,8 +394,8 @@ function showBrokenAliasToast(entry) {
 }
 
 function showDropToast(text) {
-  const toast = document.createElement('div');
-  toast.className = 'cb-toast';
+  const toast = document.createElement("div");
+  toast.className = "cb-toast";
   toast.textContent = text;
   document.body.appendChild(toast);
   setTimeout(() => toast.remove(), 4000);
@@ -386,9 +415,9 @@ async function rerender() {
   // after re-mounting; icons that no longer exist (moved to trash etc.)
   // naturally fall out of the set.
   const selectedIds = new Set(
-    [...desktopEl.querySelectorAll('cb-desktop-icon.is-selected')].map((el) => el.dataset.id),
+    [...desktopEl.querySelectorAll("cb-desktop-icon.is-selected")].map((el) => el.dataset.id),
   );
-  const entries = await vfsList('/Home/Desktop');
+  const entries = await vfsList("/Home/Desktop");
   if (myGen !== rerenderGen) return;
 
   // Stable order for auto-flowed icons (those without a saved position):
@@ -396,7 +425,8 @@ async function rerender() {
   // order), then by name. Placed icons keep their own spot regardless,
   // so their order here only affects the auto-flow sequence.
   entries.sort((a, b) => {
-    const ao = a.ordinal ?? Infinity, bo = b.ordinal ?? Infinity;
+    const ao = a.ordinal ?? Infinity,
+      bo = b.ordinal ?? Infinity;
     if (ao !== bo) return ao - bo;
     return nameOf(a).localeCompare(nameOf(b));
   });
@@ -422,43 +452,47 @@ async function rerender() {
   const area = workingArea();
   trash.position = trashPosition(area);
   const positions = resolvePositions(mainSpecs, area);
-  mainSpecs.forEach((s, i) => { s.position = positions[i]; });
+  mainSpecs.forEach((s, i) => {
+    s.position = positions[i];
+  });
 
   /** @type {any[]} */
   const specs = [...mainSpecs, trash];
   const nodes = specs.map(renderDesktopIcon);
   while (desktopEl.firstChild) desktopEl.removeChild(desktopEl.firstChild);
   for (const node of nodes) {
-    if (selectedIds.has(node.dataset.id)) node.classList.add('is-selected');
+    if (selectedIds.has(node.dataset.id)) node.classList.add("is-selected");
     desktopEl.appendChild(node);
   }
 }
 
 export async function initDesktop() {
-  desktopEl = document.querySelector('cb-desktop');
+  desktopEl = document.querySelector("cb-desktop");
   if (!desktopEl) return;
   // Kick the net-fs subsystem in the background. It waits for the
   // network to be online before doing anything, so this is cheap and
   // safe — once the user dials (via Buddies / the tray icon / the
   // Network desktop icon below), the cb-netfs lobby joins and peers
   // populate /Network.
-  import('../net-fs/bootstrap.js')
+  import("../net-fs/bootstrap.js")
     .then((m) => m.start())
-    .catch((e) => console.warn('[desktop] net-fs bootstrap failed:', e));
+    .catch((e) => console.warn("[desktop] net-fs bootstrap failed:", e));
   // Same deal for the in-world web (net-web): joins its room once online so
   // Surf can discover peers' servers, and serves our own site if configured.
-  import('../net-web/bootstrap.js')
+  import("../net-web/bootstrap.js")
     .then((m) => m.start())
-    .catch((e) => console.warn('[desktop] net-web bootstrap failed:', e));
+    .catch((e) => console.warn("[desktop] net-web bootstrap failed:", e));
   await rerender();
   // Clicks anywhere outside a desktop icon deselect the desktop's
   // selection. Document-level so clicking into a window also clears
   // (cb-desktop only sees its own empty area now).
-  document.addEventListener('pointerdown', (e) => {
+  document.addEventListener("pointerdown", (e) => {
     if (!desktopEl) return;
     const tgt = /** @type {HTMLElement} */ (e.target);
-    if (tgt.closest && tgt.closest('cb-desktop-icon')) return;
-    desktopEl.querySelectorAll('cb-desktop-icon.is-selected').forEach((el) => el.classList.remove('is-selected'));
+    if (tgt.closest && tgt.closest("cb-desktop-icon")) return;
+    desktopEl
+      .querySelectorAll("cb-desktop-icon.is-selected")
+      .forEach((el) => el.classList.remove("is-selected"));
   });
 
   // Drag-to-select on the bare desktop. Scoped to cb-desktop (which is
@@ -477,10 +511,10 @@ export async function initDesktop() {
   wireMarquee({
     trigger: desktopEl,
     appendTo: desktopEl,
-    getTiles: () => [...desktopEl.querySelectorAll('cb-desktop-icon')],
+    getTiles: () => [...desktopEl.querySelectorAll("cb-desktop-icon")],
     shouldStart: (e) => {
       const tgt = /** @type {HTMLElement} */ (e.target);
-      return !(tgt.closest && tgt.closest('cb-desktop-icon'));
+      return !(tgt.closest && tgt.closest("cb-desktop-icon"));
     },
   });
 
@@ -490,16 +524,19 @@ export async function initDesktop() {
   // and no text input is focused. Low-priority pushHandler so app-
   // level handlers preempt.
   const navHandler = arrowKeyTileNav({
-    getTiles: () => [...document.querySelectorAll('cb-desktop-icon')],
+    getTiles: () => [...document.querySelectorAll("cb-desktop-icon")],
   });
-  pushHandler('desktop-icons', (e) => {
-    if (document.querySelector('cb-window.active')) return false;
+  pushHandler("desktop-icons", (e) => {
+    if (document.querySelector("cb-window.active")) return false;
     if (isGameActive()) return false;
     if (isTextInput(e)) return false;
     // Enter: open the selected desktop icon (same as double-click).
-    if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
-      const sel = /** @type {any} */ (document.querySelector('cb-desktop-icon.is-selected'));
-      if (sel?._tileOpen) { sel._tileOpen(); return true; }
+    if (e.key === "Enter" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+      const sel = /** @type {any} */ (document.querySelector("cb-desktop-icon.is-selected"));
+      if (sel?._tileOpen) {
+        sel._tileOpen();
+        return true;
+      }
       return false;
     }
     // Space: Quick Look the selected desktop icon. Built-ins (PC/Trash/
@@ -507,16 +544,25 @@ export async function initDesktop() {
     // stat. If the panel is already open, Space dismisses (Quick Look's
     // own handler runs higher in the stack, but this guards against
     // races where focus skips it).
-    if ((e.key === ' ' || e.code === 'Space') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
-      if (isQuickLookOpen()) { closeQuickLook(); return true; }
-      const sel = document.querySelector('cb-desktop-icon.is-selected');
+    if (
+      (e.key === " " || e.code === "Space") &&
+      !e.metaKey &&
+      !e.ctrlKey &&
+      !e.altKey &&
+      !e.shiftKey
+    ) {
+      if (isQuickLookOpen()) {
+        closeQuickLook();
+        return true;
+      }
+      const sel = document.querySelector("cb-desktop-icon.is-selected");
       if (!sel) return false;
       openQuickLookForIcon(sel);
       return true;
     }
     const consumed = navHandler(e);
     if (consumed && isQuickLookOpen()) {
-      const sel = document.querySelector('cb-desktop-icon.is-selected');
+      const sel = document.querySelector("cb-desktop-icon.is-selected");
       if (sel) openQuickLookForIcon(sel);
     }
     return consumed;
@@ -530,27 +576,33 @@ export async function initDesktop() {
   // (so the canvas behind it can receive clicks). Folder/Filer-grid
   // drop targets call stopPropagation, so our handler only fires when
   // the cursor was on bare desktop area.
-  document.addEventListener('dragover', (ev) => {
+  document.addEventListener("dragover", (ev) => {
     if (!ev.dataTransfer) return;
     const internal = ev.dataTransfer.types.includes(DRAG_TYPE);
     const external = dataTransferHasFiles(ev.dataTransfer);
     if (!internal && !external) return;
     ev.preventDefault();
-    ev.dataTransfer.dropEffect = internal ? 'move' : 'copy';
+    ev.dataTransfer.dropEffect = internal ? "move" : "copy";
   });
   // Multi-drop stacks vertically from the cursor; single drops land
   // under the cursor. The position is clamped into the main section so a
   // drop near the bottom edge can't land in (or overlap) the trash band.
   const STACK_STEP = 40;
-  const dropPosAt = (ev, i) => clampToMain({
-    x: window.innerWidth - ev.clientX - ICON_W / 2,
-    y: ev.clientY - ICON_H / 2 + i * STACK_STEP,
-  }, workingArea());
+  const dropPosAt = (ev, i) =>
+    clampToMain(
+      {
+        x: window.innerWidth - ev.clientX - ICON_W / 2,
+        y: ev.clientY - ICON_H / 2 + i * STACK_STEP,
+      },
+      workingArea(),
+    );
   const isOverChrome = (ev) => {
     const target = /** @type {HTMLElement} */ (ev.target);
-    return !!(target.closest && target.closest('cb-window, cb-taskbar, cb-start-menu, .cb-context-menu'));
+    return !!(
+      target.closest && target.closest("cb-window, cb-taskbar, cb-start-menu, .cb-context-menu")
+    );
   };
-  document.addEventListener('drop', (ev) => {
+  document.addEventListener("drop", (ev) => {
     if (!ev.dataTransfer) return;
     const internal = ev.dataTransfer.types.includes(DRAG_TYPE);
     const external = dataTransferHasFiles(ev.dataTransfer);
@@ -559,8 +611,9 @@ export async function initDesktop() {
     // intend a desktop drop.
     if (isOverChrome(ev)) return;
     if (internal) {
-      const srcPaths = readDragPaths(ev.dataTransfer)
-        .filter((p) => p.slice(0, p.lastIndexOf('/')) !== '/Home/Desktop');
+      const srcPaths = readDragPaths(ev.dataTransfer).filter(
+        (p) => p.slice(0, p.lastIndexOf("/")) !== "/Home/Desktop",
+      );
       // Nothing to move (all sources already on desktop) → reposition path runs.
       if (!srcPaths.length) return;
       ev.preventDefault();
@@ -570,13 +623,16 @@ export async function initDesktop() {
       (async () => {
         for (let i = 0; i < srcPaths.length; i++) {
           const srcPath = srcPaths[i];
-          const name = srcPath.slice(srcPath.lastIndexOf('/') + 1);
-          const dst = '/Home/Desktop/' + name;
+          const name = srcPath.slice(srcPath.lastIndexOf("/") + 1);
+          const dst = "/Home/Desktop/" + name;
           const pos = dropPosAt(ev, i);
-          const moved = await dropOnFolder(srcPath, '/Home/Desktop');
+          const moved = await dropOnFolder(srcPath, "/Home/Desktop");
           if (moved) {
-            try { await vfsPatch(dst, pos); }
-            catch (err) { console.warn('[desktop] drop position patch failed:', err); }
+            try {
+              await vfsPatch(dst, pos);
+            } catch (err) {
+              console.warn("[desktop] drop position patch failed:", err);
+            }
           }
         }
       })();
@@ -589,23 +645,29 @@ export async function initDesktop() {
     (async () => {
       const files = await extractDropFiles(ev.dataTransfer);
       if (!files.length) return;
-      const dstPaths = await importDropFilesInto(files, '/Home/Desktop');
+      const dstPaths = await importDropFilesInto(files, "/Home/Desktop");
       for (let i = 0; i < dstPaths.length; i++) {
-        try { await vfsPatch(dstPaths[i], dropPosAt(ev, i)); }
-        catch (err) { console.warn('[desktop] external drop position patch failed:', err); }
+        try {
+          await vfsPatch(dstPaths[i], dropPosAt(ev, i));
+        } catch (err) {
+          console.warn("[desktop] external drop position patch failed:", err);
+        }
       }
     })();
   });
 
-  vfsSubscribe('/Home/Desktop', rerender);
+  vfsSubscribe("/Home/Desktop", rerender);
   // Trash glyph + drop-target hit-testing depend on /Home/Trash contents.
-  vfsSubscribe('/Home/Trash', rerender);
+  vfsSubscribe("/Home/Trash", rerender);
   // Re-render on viewport resize so icon positions get clamped back
   // into the visible area when the window shrinks.
   let resizeTimer = null;
-  window.addEventListener('resize', () => {
+  window.addEventListener("resize", () => {
     if (resizeTimer) clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => { resizeTimer = null; rerender(); }, 100);
+    resizeTimer = setTimeout(() => {
+      resizeTimer = null;
+      rerender();
+    }, 100);
   });
   await restoreWallpaper();
 }

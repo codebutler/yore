@@ -21,7 +21,7 @@
 // Non-recurring events fall through unchanged — for them an instance is
 // just `{ ...event, parentId: event.id, originalStart: event.dtStart }`.
 
-import { WEEKDAY_CODES } from './util/date.js';
+import { WEEKDAY_CODES } from "./util/date.js";
 
 const MAX_INSTANCES_PER_EVENT = 500;
 
@@ -78,7 +78,7 @@ function expandOne(ev, winStart, winEnd, out) {
 function materialize(parent, originalStart, dtStart, dtEnd, override) {
   // For one-shot events the optional args are undefined → pass through.
   const start = dtStart != null ? dtStart : parent.dtStart;
-  const end   = dtEnd   != null ? dtEnd   : parent.dtEnd;
+  const end = dtEnd != null ? dtEnd : parent.dtEnd;
   const merged = override ? { ...parent, ...override } : parent;
   return {
     ...merged,
@@ -93,11 +93,11 @@ function materialize(parent, originalStart, dtStart, dtEnd, override) {
 // Generator of instance start timestamps for a recurrence rule. Stops
 // after MAX_INSTANCES_PER_EVENT iterations to avoid unbounded loops.
 function* iterateRule(dtStart, rule, interval) {
-  if (rule.freq === 'WEEKLY') {
+  if (rule.freq === "WEEKLY") {
     yield* iterateWeekly(dtStart, rule, interval);
-  } else if (rule.freq === 'MONTHLY') {
+  } else if (rule.freq === "MONTHLY") {
     yield* iterateMonthly(dtStart, rule, interval);
-  } else if (rule.freq === 'YEARLY') {
+  } else if (rule.freq === "YEARLY") {
     yield* iterateYearly(dtStart, rule, interval);
   } else {
     // Unknown freq — emit only the seed so we don't drop the event entirely.
@@ -109,9 +109,15 @@ function* iterateRule(dtStart, rule, interval) {
 // weekday within each window-week; otherwise emit on dtStart's weekday.
 function* iterateWeekly(dtStart, rule, interval) {
   const seed = new Date(dtStart);
-  const dayCodes = (rule.byday && rule.byday.length) ? rule.byday : [WEEKDAY_CODES[seed.getDay()]];
-  const dayIdxs = dayCodes.map((code) => WEEKDAY_CODES.indexOf(code)).filter((i) => i >= 0).sort((a, b) => a - b);
-  if (!dayIdxs.length) { yield dtStart; return; }
+  const dayCodes = rule.byday && rule.byday.length ? rule.byday : [WEEKDAY_CODES[seed.getDay()]];
+  const dayIdxs = dayCodes
+    .map((code) => WEEKDAY_CODES.indexOf(code))
+    .filter((i) => i >= 0)
+    .sort((a, b) => a - b);
+  if (!dayIdxs.length) {
+    yield dtStart;
+    return;
+  }
 
   const hours = seed.getHours();
   const minutes = seed.getMinutes();
@@ -147,10 +153,18 @@ function* iterateMonthly(dtStart, rule, interval) {
 
   let monthOffset = 0;
   for (let n = 0; n < MAX_INSTANCES_PER_EVENT * 12; n++) {
-    const cand = new Date(seed.getFullYear(), seed.getMonth() + monthOffset, 1, hours, minutes, seconds, 0);
+    const cand = new Date(
+      seed.getFullYear(),
+      seed.getMonth() + monthOffset,
+      1,
+      hours,
+      minutes,
+      seconds,
+      0,
+    );
     monthOffset += interval;
     const daysInMonth = new Date(cand.getFullYear(), cand.getMonth() + 1, 0).getDate();
-    if (targetDay > daysInMonth) continue;     // skip months without this day
+    if (targetDay > daysInMonth) continue; // skip months without this day
     cand.setDate(targetDay);
     if (cand.getTime() < dtStart) continue;
     yield cand.getTime();
@@ -174,7 +188,7 @@ function* iterateYearly(dtStart, rule, interval) {
     yearOffset += interval;
     const cand = new Date(year, targetMonth, 1, hours, minutes, seconds, 0);
     const daysInMonth = new Date(year, targetMonth + 1, 0).getDate();
-    if (targetDay > daysInMonth) continue;     // Feb-29 in non-leap year, etc.
+    if (targetDay > daysInMonth) continue; // Feb-29 in non-leap year, etc.
     cand.setDate(targetDay);
     if (cand.getTime() < dtStart) continue;
     yield cand.getTime();

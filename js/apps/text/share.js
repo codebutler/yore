@@ -5,14 +5,14 @@
 // At most one share per process — matches Paint's posture. Trying to
 // share a second window while one is active leaves the first.
 
-import { Y, awarenessProtocol } from '../../../vendor/yjs/yjs.mjs';
-import { joinSession } from '../../collab/y-session.js';
-import { randomSecret, roomIdForSecret, buildJoinUrl } from '../../collab/invite.js';
-import { current as currentIdentity, loadOrCreate as loadIdentity } from '../../identity.js';
-import { networkState } from '../../network/index.js';
-import { cursorColorForPubkey } from '../../cursor-colors.js';
+import { Y, awarenessProtocol } from "../../../vendor/yjs/yjs.mjs";
+import { joinSession } from "../../collab/y-session.js";
+import { randomSecret, roomIdForSecret, buildJoinUrl } from "../../collab/invite.js";
+import { current as currentIdentity, loadOrCreate as loadIdentity } from "../../identity.js";
+import { networkState } from "../../network/index.js";
+import { cursorColorForPubkey } from "../../cursor-colors.js";
 
-const APP_ID = 'cb-text';
+const APP_ID = "cb-text";
 
 // At most one Text window may be sharing globally.
 let sharedEntry = null;
@@ -56,18 +56,35 @@ export async function startSharing(entry, hooks = {}) {
   if (session) await leaveSession();
   await loadIdentity();
   const id = currentIdentity();
-  if (!id?.signingPubkey) throw new Error('[text/share] identity unavailable — cannot start sharing');
+  if (!id?.signingPubkey)
+    throw new Error("[text/share] identity unavailable — cannot start sharing");
   const secret = randomSecret();
   const roomId = await roomIdForSecret(secret);
   const ydoc = new Y.Doc();
-  const yText = ydoc.getText('content');
+  const yText = ydoc.getText("content");
   const initial = entry.area.value;
-  if (initial) ydoc.transact(() => { yText.insert(0, initial); }, 'local-init');
+  if (initial)
+    ydoc.transact(() => {
+      yText.insert(0, initial);
+    }, "local-init");
   const awareness = new awarenessProtocol.Awareness(ydoc);
   setLocalAwarenessUser(awareness);
-  await beginSession(entry, { roomId, password: secret, role: 'host' }, ydoc, yText, awareness, hooks);
-  const link = buildJoinUrl({ scheme: 'text', secret, hostPubkey: id?.signingPubkey });
-  if (typeof hooks.onStart === 'function') { try { hooks.onStart(link); } catch (e) { console.error('[text/share] onStart threw:', e); } }
+  await beginSession(
+    entry,
+    { roomId, password: secret, role: "host" },
+    ydoc,
+    yText,
+    awareness,
+    hooks,
+  );
+  const link = buildJoinUrl({ scheme: "text", secret, hostPubkey: id?.signingPubkey });
+  if (typeof hooks.onStart === "function") {
+    try {
+      hooks.onStart(link);
+    } catch (e) {
+      console.error("[text/share] onStart threw:", e);
+    }
+  }
   return link;
 }
 
@@ -79,22 +96,35 @@ export async function startPeerSession(entry, descriptor, hooks = {}) {
 
   await loadIdentity();
   const ydoc = new Y.Doc();
-  const yText = ydoc.getText('content');
+  const yText = ydoc.getText("content");
   const awareness = new awarenessProtocol.Awareness(ydoc);
   setLocalAwarenessUser(awareness);
 
-  await beginSession(entry, {
-    roomId: descriptor.roomId, password: descriptor.secret,
-    role: 'peer', expectHostPubkey: descriptor.hostPubkey,
-  }, ydoc, yText, awareness, hooks);
+  await beginSession(
+    entry,
+    {
+      roomId: descriptor.roomId,
+      password: descriptor.secret,
+      role: "peer",
+      expectHostPubkey: descriptor.hostPubkey,
+    },
+    ydoc,
+    yText,
+    awareness,
+    hooks,
+  );
 }
 
 export async function stopSharing(entry) {
   if (sharedEntry !== entry) return;
   const hooks = session?.hooks;
   await leaveSession();
-  if (typeof hooks?.onStop === 'function') {
-    try { hooks.onStop(); } catch (e) { console.error('[text/share] onStop threw:', e); }
+  if (typeof hooks?.onStop === "function") {
+    try {
+      hooks.onStop();
+    } catch (e) {
+      console.error("[text/share] onStop threw:", e);
+    }
   }
 }
 
@@ -108,10 +138,10 @@ export async function stopActiveSession() {
 // ── Cursor overlay ─────────────────────────────────────────────────────
 
 function installCursorOverlay(entry, awareness) {
-  const wrap = entry.area.closest('.text-area-wrap');
+  const wrap = entry.area.closest(".text-area-wrap");
   if (!wrap) return null;
-  const layer  = wrap.querySelector('.text-cursors');
-  const mirror = wrap.querySelector('.text-cursor-mirror');
+  const layer = wrap.querySelector(".text-cursors");
+  const mirror = wrap.querySelector(".text-cursor-mirror");
   if (!layer || !mirror) return null;
 
   copyTextareaStyleToMirror(entry.area, mirror);
@@ -121,8 +151,11 @@ function installCursorOverlay(entry, awareness) {
 
   // Push our local caret + selection into awareness whenever it
   // moves. selectionchange fires document-wide; filter to our textarea.
+  // The textarea lives in the window's shadow root, so the focused node is
+  // reported by the root's activeElement (document.activeElement would be
+  // the shadow host).
   const onSel = () => {
-    if (document.activeElement !== entry.area) return;
+    if (entry.root.activeElement !== entry.area) return;
     const s = entry.area.selectionStart;
     const e = entry.area.selectionEnd;
     const state = awareness.getLocalState() || {};
@@ -131,7 +164,7 @@ function installCursorOverlay(entry, awareness) {
       cursor: { anchor: s, head: e },
     });
   };
-  document.addEventListener('selectionchange', onSel);
+  document.addEventListener("selectionchange", onSel);
 
   const tick = () => {
     if (stopped) return;
@@ -153,23 +186,24 @@ function installCursorOverlay(entry, awareness) {
       if (!cursor || !user) continue;
       const color = cursorColorForPubkey(user.pubkey || String(clientId));
       const { anchor, head } = cursor;
-      const a = Math.min(anchor, head), h = Math.max(anchor, head);
+      const a = Math.min(anchor, head),
+        h = Math.max(anchor, head);
       // Caret at head
       const caretRect = positionFor(mirror, head);
       if (caretRect) {
-        const caret = document.createElement('div');
-        caret.className = 'text-cursor';
-        caret.style.left = caretRect.left + 'px';
-        caret.style.top  = caretRect.top + 'px';
-        caret.style.height = caretRect.height + 'px';
+        const caret = document.createElement("div");
+        caret.className = "text-cursor";
+        caret.style.left = caretRect.left + "px";
+        caret.style.top = caretRect.top + "px";
+        caret.style.height = caretRect.height + "px";
         caret.style.background = color;
         fragment.appendChild(caret);
 
-        const label = document.createElement('div');
-        label.className = 'text-cursor-label';
-        label.textContent = user.name || 'Anon';
-        label.style.left = caretRect.left + 'px';
-        label.style.top  = caretRect.top + 'px';
+        const label = document.createElement("div");
+        label.className = "text-cursor-label";
+        label.textContent = user.name || "Anon";
+        label.style.left = caretRect.left + "px";
+        label.style.top = caretRect.top + "px";
         label.style.background = color;
         fragment.appendChild(label);
       }
@@ -177,12 +211,12 @@ function installCursorOverlay(entry, awareness) {
       if (a !== h) {
         const rects = selectionRects(mirror, a, h);
         for (const r of rects) {
-          const sel = document.createElement('div');
-          sel.className = 'text-cursor-selection';
-          sel.style.left   = r.left   + 'px';
-          sel.style.top    = r.top    + 'px';
-          sel.style.width  = r.width  + 'px';
-          sel.style.height = r.height + 'px';
+          const sel = document.createElement("div");
+          sel.className = "text-cursor-selection";
+          sel.style.left = r.left + "px";
+          sel.style.top = r.top + "px";
+          sel.style.width = r.width + "px";
+          sel.style.height = r.height + "px";
           sel.style.background = color;
           fragment.appendChild(sel);
         }
@@ -196,7 +230,7 @@ function installCursorOverlay(entry, awareness) {
   return () => {
     stopped = true;
     if (rafId) cancelAnimationFrame(rafId);
-    document.removeEventListener('selectionchange', onSel);
+    document.removeEventListener("selectionchange", onSel);
     layer.replaceChildren();
   };
 }
@@ -206,15 +240,27 @@ function installCursorOverlay(entry, awareness) {
 function copyTextareaStyleToMirror(textarea, mirror) {
   const cs = getComputedStyle(textarea);
   const props = [
-    'font', 'fontKerning', 'letterSpacing', 'wordSpacing',
-    'lineHeight', 'tabSize',
-    'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
-    'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth',
-    'boxSizing', 'width', 'height',
+    "font",
+    "fontKerning",
+    "letterSpacing",
+    "wordSpacing",
+    "lineHeight",
+    "tabSize",
+    "paddingTop",
+    "paddingRight",
+    "paddingBottom",
+    "paddingLeft",
+    "borderTopWidth",
+    "borderRightWidth",
+    "borderBottomWidth",
+    "borderLeftWidth",
+    "boxSizing",
+    "width",
+    "height",
   ];
   for (const p of props) mirror.style[p] = cs[p];
-  mirror.style.borderStyle = 'solid';
-  mirror.style.borderColor = 'transparent';
+  mirror.style.borderStyle = "solid";
+  mirror.style.borderColor = "transparent";
 }
 
 // Position of the character boundary at `offset` within the mirror,
@@ -223,10 +269,10 @@ function positionFor(mirror, offset) {
   const text = mirror.textContent;
   const pre = text.slice(0, offset);
   const post = text.slice(offset);
-  mirror.textContent = '';
+  mirror.textContent = "";
   mirror.appendChild(document.createTextNode(pre));
-  const marker = document.createElement('span');
-  marker.textContent = '​'; // zero-width to take a layout slot
+  const marker = document.createElement("span");
+  marker.textContent = "​"; // zero-width to take a layout slot
   mirror.appendChild(marker);
   mirror.appendChild(document.createTextNode(post));
   const mrect = mirror.getBoundingClientRect();
@@ -234,7 +280,7 @@ function positionFor(mirror, offset) {
   mirror.textContent = text;
   return {
     left: r.left - mrect.left,
-    top:  r.top  - mrect.top,
+    top: r.top - mrect.top,
     height: r.height,
   };
 }
@@ -242,20 +288,20 @@ function positionFor(mirror, offset) {
 // One rect per visual line covering [start, end].
 function selectionRects(mirror, start, end) {
   const text = mirror.textContent;
-  const pre  = text.slice(0, start);
-  const sel  = text.slice(start, end);
+  const pre = text.slice(0, start);
+  const sel = text.slice(start, end);
   const post = text.slice(end);
-  mirror.textContent = '';
+  mirror.textContent = "";
   mirror.appendChild(document.createTextNode(pre));
-  const span = document.createElement('span');
+  const span = document.createElement("span");
   span.textContent = sel;
   mirror.appendChild(span);
   mirror.appendChild(document.createTextNode(post));
   const mrect = mirror.getBoundingClientRect();
-  const rects = [...span.getClientRects()].map(r => ({
-    left:   r.left - mrect.left,
-    top:    r.top  - mrect.top,
-    width:  r.width,
+  const rects = [...span.getClientRects()].map((r) => ({
+    left: r.left - mrect.left,
+    top: r.top - mrect.top,
+    width: r.width,
     height: r.height,
   }));
   mirror.textContent = text;
@@ -268,8 +314,8 @@ function setLocalAwarenessUser(awareness) {
   const id = currentIdentity();
   awareness.setLocalState({
     user: {
-      pubkey: id?.signingPubkey || 'anon',
-      name: id?.screenName || 'Anonymous',
+      pubkey: id?.signingPubkey || "anon",
+      name: id?.screenName || "Anonymous",
     },
   });
 }
@@ -298,22 +344,27 @@ async function beginSession(entry, conn, ydoc, yText, awareness, hooks) {
     const delta = event.changes?.delta || [];
     const [newBefore, newAfter] = adjustCaretAcrossDelta(before, after, delta);
     entry.area.value = next;
-    try { entry.area.setSelectionRange(newBefore, newAfter); } catch {}
+    try {
+      entry.area.setSelectionRange(newBefore, newAfter);
+    } catch {}
     session.lastSnapshot = next;
   };
 
-  entry.area.addEventListener('input', onInput);
+  entry.area.addEventListener("input", onInput);
   yText.observe(onObserve);
 
   const teardownOverlay = installCursorOverlay(entry, awareness);
 
   const handlers = { onInput, onObserve };
   session = {
-    ydoc, yText, awareness, role: conn.role,
+    ydoc,
+    yText,
+    awareness,
+    role: conn.role,
     transport: null,
     lastSnapshot: entry.area.value,
     memberCount: 1,
-    state: conn.role === 'host' ? 'connected' : 'connecting',
+    state: conn.role === "host" ? "connected" : "connecting",
     leaving: false,
     handlers,
     teardownOverlay,
@@ -321,10 +372,14 @@ async function beginSession(entry, conn, ydoc, yText, awareness, hooks) {
   };
 
   session.transport = await joinSession({
-    roomId: conn.roomId, appId: APP_ID, password: conn.password,
-    role: conn.role, expectHostPubkey: conn.expectHostPubkey,
-    docName: conn.role === 'host' ? (entry.win?.getAttribute('label') || '') : '',
-    ydoc, awareness,
+    roomId: conn.roomId,
+    appId: APP_ID,
+    password: conn.password,
+    role: conn.role,
+    expectHostPubkey: conn.expectHostPubkey,
+    docName: conn.role === "host" ? entry.win?.getAttribute("label") || "" : "",
+    ydoc,
+    awareness,
     hooks: {
       onStatusChange: (s) => {
         if (!session) return;
@@ -340,7 +395,11 @@ async function beginSession(entry, conn, ydoc, yText, awareness, hooks) {
         if (!session || session.leaving) return;
         if (sharedEntry) {
           leaveSession().then(() => {
-            if (typeof hooks.onStop === 'function') { try { hooks.onStop(); } catch {} }
+            if (typeof hooks.onStop === "function") {
+              try {
+                hooks.onStop();
+              } catch {}
+            }
           });
         }
       },
@@ -352,12 +411,24 @@ async function leaveSession() {
   if (!session || session.leaving) return;
   session.leaving = true;
   const { ydoc, awareness, handlers } = session;
-  try { sharedEntry?.area.removeEventListener('input', handlers.onInput); } catch {}
-  try { session.yText.unobserve(handlers.onObserve); } catch {}
-  try { session.teardownOverlay?.(); } catch {}
-  try { await session.transport.leave(); } catch {}
-  try { awareness.destroy(); } catch {}
-  try { ydoc.destroy(); } catch {}
+  try {
+    sharedEntry?.area.removeEventListener("input", handlers.onInput);
+  } catch {}
+  try {
+    session.yText.unobserve(handlers.onObserve);
+  } catch {}
+  try {
+    session.teardownOverlay?.();
+  } catch {}
+  try {
+    await session.transport.leave();
+  } catch {}
+  try {
+    awareness.destroy();
+  } catch {}
+  try {
+    ydoc.destroy();
+  } catch {}
   session = null;
   sharedEntry = null;
 }
@@ -369,29 +440,35 @@ function diffApply(yText, prev, next) {
   let start = 0;
   const minLen = Math.min(prev.length, next.length);
   while (start < minLen && prev.charCodeAt(start) === next.charCodeAt(start)) start++;
-  let endPrev = prev.length, endNext = next.length;
-  while (endPrev > start && endNext > start
-         && prev.charCodeAt(endPrev - 1) === next.charCodeAt(endNext - 1)) {
-    endPrev--; endNext--;
+  let endPrev = prev.length,
+    endNext = next.length;
+  while (
+    endPrev > start &&
+    endNext > start &&
+    prev.charCodeAt(endPrev - 1) === next.charCodeAt(endNext - 1)
+  ) {
+    endPrev--;
+    endNext--;
   }
   const delLen = endPrev - start;
   const insStr = next.slice(start, endNext);
   yText.doc.transact(() => {
     if (delLen > 0) yText.delete(start, delLen);
     if (insStr) yText.insert(start, insStr);
-  }, 'local');
+  }, "local");
 }
 
 // Walk a Y.Text delta event and adjust [selStart, selEnd] so the local
 // caret tracks remote edits. Delta ops: { retain }, { insert: <str> }, { delete: <n> }
 function adjustCaretAcrossDelta(selStart, selEnd, delta) {
   let pos = 0;
-  let newStart = selStart, newEnd = selEnd;
+  let newStart = selStart,
+    newEnd = selEnd;
   for (const op of delta) {
     if (op.retain != null) {
       pos += op.retain;
     } else if (op.insert != null) {
-      const insLen = typeof op.insert === 'string' ? op.insert.length : 1;
+      const insLen = typeof op.insert === "string" ? op.insert.length : 1;
       if (pos <= newStart) newStart += insLen;
       if (pos <= newEnd) newEnd += insLen;
       pos += insLen;
@@ -400,7 +477,7 @@ function adjustCaretAcrossDelta(selStart, selEnd, delta) {
       // Caret strictly before deletion → unchanged
       // Caret inside or after deletion → shift / clamp
       if (newStart > pos) newStart = Math.max(pos, newStart - delLen);
-      if (newEnd > pos)   newEnd   = Math.max(pos, newEnd   - delLen);
+      if (newEnd > pos) newEnd = Math.max(pos, newEnd - delLen);
       // pos stays the same (we don't advance over deleted content)
     }
   }
@@ -415,7 +492,7 @@ function adjustCaretAcrossDelta(selStart, selEnd, delta) {
 // auto-rejoin in v1.
 networkState.on((next, prev) => {
   if (prev === undefined) return;
-  if (prev === 'online' && next !== 'online' && sharedEntry) {
+  if (prev === "online" && next !== "online" && sharedEntry) {
     leaveSession();
   }
 });

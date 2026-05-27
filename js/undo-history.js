@@ -45,11 +45,11 @@
  */
 export function createHistory(opts = {}) {
   const { snapshot, restore, max = 50, enabled, equals, coalesceMs = 0 } = opts;
-  if (typeof snapshot !== 'function' || typeof restore !== 'function') {
-    throw new TypeError('createHistory: snapshot() and restore() are required');
+  if (typeof snapshot !== "function" || typeof restore !== "function") {
+    throw new TypeError("createHistory: snapshot() and restore() are required");
   }
-  const isEnabled = typeof enabled === 'function' ? () => !!enabled() : () => true;
-  const eq = typeof equals === 'function' ? equals : Object.is;
+  const isEnabled = typeof enabled === "function" ? () => !!enabled() : () => true;
+  const eq = typeof equals === "function" ? equals : Object.is;
 
   /** @type {S[]} */ let undoStack = [];
   /** @type {S[]} */ let redoStack = [];
@@ -71,10 +71,16 @@ export function createHistory(opts = {}) {
   function runRestore(/** @type {S} */ value) {
     restoringDepth++;
     /** @type {any} */ let result;
-    try { result = restore(value); }
-    catch (e) { restoringDepth--; throw e; }
-    if (result && typeof result.then === 'function') {
-      const release = () => { restoringDepth--; };
+    try {
+      result = restore(value);
+    } catch (e) {
+      restoringDepth--;
+      throw e;
+    }
+    if (result && typeof result.then === "function") {
+      const release = () => {
+        restoringDepth--;
+      };
       result.then(release, release);
     } else {
       restoringDepth--;
@@ -83,7 +89,11 @@ export function createHistory(opts = {}) {
 
   function prime() {
     if (primed) return;
-    try { last = snapshot(); } catch { last = undefined; }
+    try {
+      last = snapshot();
+    } catch {
+      last = undefined;
+    }
     primed = true;
   }
   function pushUndo(/** @type {S} */ snap) {
@@ -106,37 +116,66 @@ export function createHistory(opts = {}) {
       if (!isEnabled() || restoringDepth) return;
       prime();
       const cur = snapshot();
-      if (last === undefined) { last = cur; lastAt = Date.now(); return; }
-      if (eq(cur, last)) { last = cur; return; }
-      const coalesce = coalesceMs > 0 && (Date.now() - lastAt) < coalesceMs;
-      if (!coalesce) { pushUndo(last); lastAt = Date.now(); }
+      if (last === undefined) {
+        last = cur;
+        lastAt = Date.now();
+        return;
+      }
+      if (eq(cur, last)) {
+        last = cur;
+        return;
+      }
+      const coalesce = coalesceMs > 0 && Date.now() - lastAt < coalesceMs;
+      if (!coalesce) {
+        pushUndo(last);
+        lastAt = Date.now();
+      }
       last = cur;
     },
 
     // Adopt the current state as the commit() baseline without recording.
     // Call after load and any time the model is replaced wholesale.
-    sync() { last = snapshot(); primed = true; lastAt = 0; },
+    sync() {
+      last = snapshot();
+      primed = true;
+      lastAt = 0;
+    },
 
     undo() {
       if (!isEnabled() || !undoStack.length) return false;
       redoStack.push(snapshot());
       runRestore(/** @type {S} */ (undoStack.pop()));
-      last = snapshot(); primed = true; lastAt = 0;
+      last = snapshot();
+      primed = true;
+      lastAt = 0;
       return true;
     },
     redo() {
       if (!isEnabled() || !redoStack.length) return false;
       undoStack.push(snapshot());
       runRestore(/** @type {S} */ (redoStack.pop()));
-      last = snapshot(); primed = true; lastAt = 0;
+      last = snapshot();
+      primed = true;
+      lastAt = 0;
       return true;
     },
 
-    canUndo() { return isEnabled() && undoStack.length > 0; },
-    canRedo() { return isEnabled() && redoStack.length > 0; },
-    isEnabled() { return isEnabled(); },
+    canUndo() {
+      return isEnabled() && undoStack.length > 0;
+    },
+    canRedo() {
+      return isEnabled() && redoStack.length > 0;
+    },
+    isEnabled() {
+      return isEnabled();
+    },
 
-    clear() { undoStack = []; redoStack = []; primed = false; lastAt = 0; },
+    clear() {
+      undoStack = [];
+      redoStack = [];
+      primed = false;
+      lastAt = 0;
+    },
   };
 }
 
@@ -154,11 +193,11 @@ export function createHistory(opts = {}) {
  */
 export function historyKeydown(history, e) {
   if (!history || !(e.metaKey || e.ctrlKey)) return false;
-  const k = (e.key || '').toLowerCase();
-  if (k !== 'z' && k !== 'y') return false;
+  const k = (e.key || "").toLowerCase();
+  if (k !== "z" && k !== "y") return false;
   if (!history.isEnabled()) return false;
   e.preventDefault();
-  if (k === 'y' || (k === 'z' && e.shiftKey)) history.redo();
+  if (k === "y" || (k === "z" && e.shiftKey)) history.redo();
   else history.undo();
   return true;
 }

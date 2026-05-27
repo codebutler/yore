@@ -25,13 +25,13 @@
 // A typed path is validated with vfs.stat — only an existing folder
 // commits; anything else keeps the field open with its text reselected.
 
-import { stat as vfsStat } from './vfs/index.js';
-import { pushHandler } from './keyboard.js';
+import { stat as vfsStat } from "./vfs/index.js";
+import { pushHandler } from "./keyboard.js";
 
 function splitPath(path) {
   // '/' → []; '/Home' → ['Home']; '/Home/Documents' → ['Home','Documents'].
-  if (!path || path === '/') return [];
-  return path.replace(/^\/+/, '').split('/').filter(Boolean);
+  if (!path || path === "/") return [];
+  return path.replace(/^\/+/, "").split("/").filter(Boolean);
 }
 
 function clear(el) {
@@ -47,7 +47,7 @@ function clear(el) {
  * }} opts
  */
 export function createPathBar({
-  path = '/',
+  path = "/",
   onNavigate,
   goBack,
   goForward,
@@ -56,7 +56,7 @@ export function createPathBar({
   canGoForward,
   canGoUp,
 }) {
-  let currentPath = path || '/';
+  let currentPath = path || "/";
 
   // Path-bar text-entry mode: the crumb frame swaps to a text input.
   let editMode = false;
@@ -65,36 +65,36 @@ export function createPathBar({
   /** @type {HTMLInputElement | null} */
   let input = null;
 
-  const el = document.createElement('div');
-  el.className = 'cb-path-bar';
+  const el = document.createElement("div");
+  el.className = "cb-path-bar";
 
-  const navBtns = document.createElement('div');
-  navBtns.className = 'cb-path-bar-nav';
+  const navBtns = document.createElement("div");
+  navBtns.className = "cb-path-bar-nav";
   el.appendChild(navBtns);
 
-  const crumbs = document.createElement('div');
-  crumbs.className = 'cb-path-bar-crumbs';
+  const crumbs = document.createElement("div");
+  crumbs.className = "cb-path-bar-crumbs";
   el.appendChild(crumbs);
 
   function makeNavBtn(iconClass, label, onClick, disabled) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'cb-path-bar-nav-btn';
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "cb-path-bar-nav-btn";
     b.dataset.tooltip = label;
-    b.setAttribute('aria-label', label);
-    if (disabled) b.setAttribute('disabled', '');
-    const i = document.createElement('span');
-    i.className = 'px-icon ' + iconClass;
+    b.setAttribute("aria-label", label);
+    if (disabled) b.setAttribute("disabled", "");
+    const i = document.createElement("span");
+    i.className = "px-icon " + iconClass;
     b.appendChild(i);
-    if (!disabled && onClick) b.addEventListener('click', onClick);
+    if (!disabled && onClick) b.addEventListener("click", onClick);
     return b;
   }
 
   function renderNavButtons() {
     clear(navBtns);
-    navBtns.appendChild(makeNavBtn('px-arrow-left',  'Back',    goBack,    !canGoBack?.()));
-    navBtns.appendChild(makeNavBtn('px-arrow-right', 'Forward', goForward, !canGoForward?.()));
-    navBtns.appendChild(makeNavBtn('px-arrow-up',    'Up',      goUp,      !canGoUp?.()));
+    navBtns.appendChild(makeNavBtn("px-arrow-left", "Back", goBack, !canGoBack?.()));
+    navBtns.appendChild(makeNavBtn("px-arrow-right", "Forward", goForward, !canGoForward?.()));
+    navBtns.appendChild(makeNavBtn("px-arrow-up", "Up", goUp, !canGoUp?.()));
   }
 
   function enterEdit() {
@@ -102,16 +102,25 @@ export function createPathBar({
     editMode = true;
     renderCrumbs();
     // Pushed after the host's handler → on top → first crack at keys.
-    offEdit = pushHandler('path-bar-edit', (e) => {
-      if (e.key === 'Enter')  { commitInput(); return true; }
-      if (e.key === 'Escape') { exitEdit();    return true; }
+    offEdit = pushHandler("path-bar-edit", (e) => {
+      if (e.key === "Enter") {
+        commitInput();
+        return true;
+      }
+      if (e.key === "Escape") {
+        exitEdit();
+        return true;
+      }
       return false;
     });
   }
 
   function exitEdit() {
     if (!editMode) return;
-    if (offEdit) { offEdit(); offEdit = null; }
+    if (offEdit) {
+      offEdit();
+      offEdit = null;
+    }
     editMode = false;
     input = null;
     renderCrumbs();
@@ -120,12 +129,18 @@ export function createPathBar({
   async function commitInput() {
     if (!input) return;
     const raw = input.value.trim();
-    const target = raw === '/' ? '/' : (raw.replace(/\/+$/, '') || '/');
-    if (target !== '/') {
+    const target = raw === "/" ? "/" : raw.replace(/\/+$/, "") || "/";
+    if (target !== "/") {
       const s = await vfsStat(target).catch(() => null);
-      if (!s || s.type !== 'folder') { input.select(); return; } // invalid — keep editing
+      if (!s || s.type !== "folder") {
+        input.select();
+        return;
+      } // invalid — keep editing
     }
-    if (offEdit) { offEdit(); offEdit = null; }
+    if (offEdit) {
+      offEdit();
+      offEdit = null;
+    }
     editMode = false;
     input = null;
     if (target === currentPath) renderCrumbs();
@@ -133,20 +148,20 @@ export function createPathBar({
   }
 
   function makeEditToggle() {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'cb-path-bar-crumb-edit';
-    if (editMode) b.classList.add('is-active');
-    const label = editMode ? 'Browse path' : 'Type a path';
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "cb-path-bar-crumb-edit";
+    if (editMode) b.classList.add("is-active");
+    const label = editMode ? "Browse path" : "Type a path";
     b.dataset.tooltip = label;
-    b.setAttribute('aria-label', label);
-    const i = document.createElement('span');
-    i.className = 'px-icon px-text-box';
+    b.setAttribute("aria-label", label);
+    const i = document.createElement("span");
+    i.className = "px-icon px-text-box";
     b.appendChild(i);
     // Keep the input focused when clicking the toggle (so its blur — which
     // would exit edit mode — doesn't race our click).
-    b.addEventListener('mousedown', (e) => e.preventDefault());
-    b.addEventListener('click', () => editMode ? exitEdit() : enterEdit());
+    b.addEventListener("mousedown", (e) => e.preventDefault());
+    b.addEventListener("click", () => (editMode ? exitEdit() : enterEdit()));
     return b;
   }
 
@@ -154,14 +169,14 @@ export function createPathBar({
     clear(crumbs);
 
     if (editMode) {
-      const field = document.createElement('input');
-      field.type = 'text';
-      field.className = 'cb-path-bar-path-input';
+      const field = document.createElement("input");
+      field.type = "text";
+      field.className = "cb-path-bar-path-input";
       field.value = currentPath;
       field.spellcheck = false;
-      field.autocapitalize = 'off';
-      field.autocomplete = 'off';
-      field.addEventListener('blur', () => exitEdit());
+      field.autocapitalize = "off";
+      field.autocomplete = "off";
+      field.addEventListener("blur", () => exitEdit());
       input = field;
       crumbs.appendChild(field);
       crumbs.appendChild(makeEditToggle());
@@ -176,42 +191,42 @@ export function createPathBar({
     const segments = splitPath(currentPath);
 
     // Root segment ("/") is always present.
-    const root = document.createElement('button');
-    root.type = 'button';
-    root.className = 'cb-path-bar-crumb';
-    root.textContent = '/';
-    root.dataset.path = '/';
+    const root = document.createElement("button");
+    root.type = "button";
+    root.className = "cb-path-bar-crumb";
+    root.textContent = "/";
+    root.dataset.path = "/";
     if (segments.length === 0) {
       root.disabled = true;
-      root.dataset.current = 'true';
+      root.dataset.current = "true";
     } else {
-      root.addEventListener('click', () => onNavigate('/'));
+      root.addEventListener("click", () => onNavigate("/"));
     }
     crumbs.appendChild(root);
 
-    let acc = '';
+    let acc = "";
     segments.forEach((seg, i) => {
       // No separator before the first segment — the root "/" button
       // already supplies that slash.
       if (i > 0) {
-        const sep = document.createElement('span');
-        sep.className = 'cb-path-bar-crumb-sep';
-        sep.textContent = '/';
+        const sep = document.createElement("span");
+        sep.className = "cb-path-bar-crumb-sep";
+        sep.textContent = "/";
         crumbs.appendChild(sep);
       }
 
-      acc = acc === '' ? '/' + seg : acc + '/' + seg;
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'cb-path-bar-crumb';
+      acc = acc === "" ? "/" + seg : acc + "/" + seg;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "cb-path-bar-crumb";
       btn.textContent = seg;
       btn.dataset.path = acc;
       if (i === segments.length - 1) {
         btn.disabled = true;
-        btn.dataset.current = 'true';
+        btn.dataset.current = "true";
       } else {
         const target = acc;
-        btn.addEventListener('click', () => onNavigate(target));
+        btn.addEventListener("click", () => onNavigate(target));
       }
       crumbs.appendChild(btn);
     });
@@ -227,13 +242,16 @@ export function createPathBar({
     el,
     /** Reflect a host-driven navigation: re-render crumbs + nav disabled state. */
     setPath(next) {
-      currentPath = next || '/';
+      currentPath = next || "/";
       renderNavButtons();
       renderCrumbs();
     },
     /** Pop any pending path-edit keyboard handler. */
     destroy() {
-      if (offEdit) { offEdit(); offEdit = null; }
+      if (offEdit) {
+        offEdit();
+        offEdit = null;
+      }
       editMode = false;
       input = null;
     },

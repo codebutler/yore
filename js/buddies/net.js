@@ -3,14 +3,14 @@
 // probe) live in js/network.js — apps just await network.ensureOnline()
 // and then call network.getTrystero() to join rooms.
 
-import { current as currentIdentity, loadOrCreate as loadIdentity } from '../../identity.js';
-import { ensureOnline, getTrystero, noteActivity } from '../../network/index.js';
-import { sign, verify, newMsgId } from './protocol.js';
-import { log, dbg, warn, payloadSize } from './debug.js';
+import { loadOrCreate as loadIdentity } from "../identity.js";
+import { ensureOnline, getTrystero, noteActivity } from "../network/index.js";
+import { sign, verify, newMsgId } from "./protocol.js";
+import { log, dbg, warn, payloadSize } from "./debug.js";
 
-const LOBBY_ID = 'cb-talk-lobby';
-const ROOM_PREFIX = 'cb-talk-room-';
-const APP_ID = 'cb-talk';
+const LOBBY_ID = "cb-talk-lobby";
+const ROOM_PREFIX = "cb-talk-room-";
+const APP_ID = "cb-talk";
 
 let lobby = null;
 let lobbyActions = null;
@@ -23,34 +23,44 @@ const joinedRooms = new Map(); // slug -> { room, actions, listeners }
 // any presence broadcasts can be missed.
 export async function joinLobby({ onActionsReady = null, ensureNetwork = false } = {}) {
   if (ensureNetwork) {
-    try { await ensureOnline(); }
-    catch (e) {
-      throw Object.assign(new Error('network-unavailable'), { code: 'network-unavailable', cause: e });
+    try {
+      await ensureOnline();
+    } catch (e) {
+      throw Object.assign(new Error("network-unavailable"), {
+        code: "network-unavailable",
+        cause: e,
+      });
     }
   }
 
   try {
     await loadIdentity();
-  } catch (e) {
-    throw Object.assign(new Error('storage-unavailable'), { code: 'storage-unavailable' });
+  } catch {
+    throw Object.assign(new Error("storage-unavailable"), { code: "storage-unavailable" });
   }
 
   const trystero = getTrystero();
   let room;
   try {
     room = trystero.joinRoom({ appId: APP_ID }, LOBBY_ID);
-  } catch (e) {
-    throw Object.assign(new Error('relays-unreachable'), { code: 'relays-unreachable' });
+  } catch {
+    throw Object.assign(new Error("relays-unreachable"), { code: "relays-unreachable" });
   }
-  log('joined lobby room', LOBBY_ID);
+  log("joined lobby room", LOBBY_ID);
   startPeerSetPoll(room);
 
   lobby = room;
   lobbyActions = setupLobbyActions(room);
-  log('actions registered:', Object.keys(lobbyActions).filter(k => k.startsWith('send')));
-  if (typeof onActionsReady === 'function') {
-    try { onActionsReady(room, lobbyActions); }
-    catch (e) { console.error('[Buddies] onActionsReady threw:', e); }
+  log(
+    "actions registered:",
+    Object.keys(lobbyActions).filter((k) => k.startsWith("send")),
+  );
+  if (typeof onActionsReady === "function") {
+    try {
+      onActionsReady(room, lobbyActions);
+    } catch (e) {
+      console.error("[Buddies] onActionsReady threw:", e);
+    }
   }
 
   return { room, actions: lobbyActions };
@@ -61,8 +71,12 @@ export async function joinLobby({ onActionsReady = null, ensureNetwork = false }
 // watchers) before invoking this. Assumes the network is still online —
 // if not, the caller should ensureOnline() first.
 export async function rejoinLobby({ onActionsReady = null } = {}) {
-  log('rejoin: leaving and re-joining lobby', LOBBY_ID);
-  if (lobby) { try { lobby.leave(); } catch {} }
+  log("rejoin: leaving and re-joining lobby", LOBBY_ID);
+  if (lobby) {
+    try {
+      lobby.leave();
+    } catch {}
+  }
   lobby = null;
   lobbyActions = null;
   stopPeerSetPoll();
@@ -71,17 +85,20 @@ export async function rejoinLobby({ onActionsReady = null } = {}) {
   let room;
   try {
     room = trystero.joinRoom({ appId: APP_ID }, LOBBY_ID);
-  } catch (e) {
-    throw Object.assign(new Error('relays-unreachable'), { code: 'relays-unreachable' });
+  } catch {
+    throw Object.assign(new Error("relays-unreachable"), { code: "relays-unreachable" });
   }
-  log('rejoin: joined lobby room', LOBBY_ID);
+  log("rejoin: joined lobby room", LOBBY_ID);
   startPeerSetPoll(room);
 
   lobby = room;
   lobbyActions = setupLobbyActions(room);
-  if (typeof onActionsReady === 'function') {
-    try { onActionsReady(room, lobbyActions); }
-    catch (e) { console.error('[Buddies] onActionsReady threw:', e); }
+  if (typeof onActionsReady === "function") {
+    try {
+      onActionsReady(room, lobbyActions);
+    } catch (e) {
+      console.error("[Buddies] onActionsReady threw:", e);
+    }
   }
   return { room, actions: lobbyActions };
 }
@@ -99,64 +116,75 @@ function startPeerSetPoll(room) {
   peerSetPollStartedAt = Date.now();
   peerSetPollTimer = setInterval(() => {
     try {
-      const peers = typeof room.getPeers === 'function' ? Object.keys(room.getPeers() || {}) : [];
-      const added = peers.filter(p => !peerSetSeen.has(p));
-      const removed = [...peerSetSeen].filter(p => !peers.includes(p));
+      const peers = typeof room.getPeers === "function" ? Object.keys(room.getPeers() || {}) : [];
+      const added = peers.filter((p) => !peerSetSeen.has(p));
+      const removed = [...peerSetSeen].filter((p) => !peers.includes(p));
       if (added.length || removed.length) {
-        log('peer-set change', { added, removed, total: peers.length });
+        log("peer-set change", { added, removed, total: peers.length });
       }
       peerSetSeen.clear();
       for (const p of peers) peerSetSeen.add(p);
       if (Date.now() - peerSetPollStartedAt > 60_000) stopPeerSetPoll();
     } catch (e) {
-      warn('peer-set poll failed', e);
+      warn("peer-set poll failed", e);
       stopPeerSetPoll();
     }
   }, 2000);
 }
 function stopPeerSetPoll() {
-  if (peerSetPollTimer) { clearInterval(peerSetPollTimer); peerSetPollTimer = null; }
+  if (peerSetPollTimer) {
+    clearInterval(peerSetPollTimer);
+    peerSetPollTimer = null;
+  }
 }
 
 export function signOff() {
   stopPeerSetPoll();
   if (lobby) {
-    try { lobby.leave(); } catch {}
+    try {
+      lobby.leave();
+    } catch {}
     lobby = null;
     lobbyActions = null;
   }
   for (const [, entry] of joinedRooms) {
-    try { entry.room.leave(); } catch {}
+    try {
+      entry.room.leave();
+    } catch {}
   }
   joinedRooms.clear();
 }
 
-export function getLobby() { return lobby; }
-export function getLobbyActions() { return lobbyActions; }
+export function getLobby() {
+  return lobby;
+}
+export function getLobbyActions() {
+  return lobbyActions;
+}
 
 function setupLobbyActions(room) {
-  const [sendPresence, recvPresence] = room.makeAction('presence');
-  const [sendIm, recvIm] = room.makeAction('im');
-  const [sendAck, recvAck] = room.makeAction('ack');
-  const [sendRead, recvRead] = room.makeAction('read');
-  const [sendInvite, recvInvite] = room.makeAction('invite');
-  const [sendWarn, recvWarn] = room.makeAction('warn');
-  const [sendTyping, recvTyping] = room.makeAction('typing');
+  const [sendPresence, recvPresence] = room.makeAction("presence");
+  const [sendIm, recvIm] = room.makeAction("im");
+  const [sendAck, recvAck] = room.makeAction("ack");
+  const [sendRead, recvRead] = room.makeAction("read");
+  const [sendInvite, recvInvite] = room.makeAction("invite");
+  const [sendWarn, recvWarn] = room.makeAction("warn");
+  const [sendTyping, recvTyping] = room.makeAction("typing");
   return {
-    sendPresence: traceSend('presence', sendPresence),
-    recvPresence: traceRecv('presence', recvPresence),
-    sendIm:       traceSend('im',       sendIm),
-    recvIm:       traceRecv('im',       recvIm),
-    sendAck:      traceSend('ack',      sendAck),
-    recvAck:      traceRecv('ack',      recvAck),
-    sendRead:     traceSend('read',     sendRead),
-    recvRead:     traceRecv('read',     recvRead),
-    sendInvite:   traceSend('invite',   sendInvite),
-    recvInvite:   traceRecv('invite',   recvInvite),
-    sendWarn:     traceSend('warn',     sendWarn),
-    recvWarn:     traceRecv('warn',     recvWarn),
-    sendTyping:   traceSend('typing',   sendTyping),
-    recvTyping:   traceRecv('typing',   recvTyping),
+    sendPresence: traceSend("presence", sendPresence),
+    recvPresence: traceRecv("presence", recvPresence),
+    sendIm: traceSend("im", sendIm),
+    recvIm: traceRecv("im", recvIm),
+    sendAck: traceSend("ack", sendAck),
+    recvAck: traceRecv("ack", recvAck),
+    sendRead: traceSend("read", sendRead),
+    recvRead: traceRecv("read", recvRead),
+    sendInvite: traceSend("invite", sendInvite),
+    recvInvite: traceRecv("invite", recvInvite),
+    sendWarn: traceSend("warn", sendWarn),
+    recvWarn: traceRecv("warn", recvWarn),
+    sendTyping: traceSend("typing", sendTyping),
+    recvTyping: traceRecv("typing", recvTyping),
   };
 }
 
@@ -167,9 +195,9 @@ function traceSend(name, sendFn) {
   return function tracedSend(payload, target) {
     const size = payloadSize(payload);
     if (target) {
-      dbg('→ send', name, 'to', target, '(' + size + 'b)');
+      dbg("→ send", name, "to", target, "(" + size + "b)");
     } else {
-      dbg('→ send', name, '(broadcast,', size + 'b)');
+      dbg("→ send", name, "(broadcast,", size + "b)");
     }
     noteActivity();
     return sendFn(payload, target);
@@ -183,7 +211,7 @@ function traceRecv(name, recvFn) {
   return function tracedRecv(handler) {
     return recvFn((payload, peerId, metadata) => {
       const size = payloadSize(payload);
-      dbg('← recv', name, 'from', peerId, '(' + size + 'b)');
+      dbg("← recv", name, "from", peerId, "(" + size + "b)");
       noteActivity();
       return handler(payload, peerId, metadata);
     });
@@ -196,25 +224,32 @@ export async function joinChatRoom(slug) {
   await ensureOnline();
   const trystero = getTrystero();
   const room = trystero.joinRoom({ appId: APP_ID }, ROOM_PREFIX + slug);
-  console.log('[Buddies] joined room', slug);
-  const [sendChat, recvChat] = room.makeAction('chat');
-  const [sendPresence, recvPresence] = room.makeAction('presence');
-  const [sendTopic, recvTopic] = room.makeAction('topic');
-  const [sendKick, recvKick] = room.makeAction('kick');
-  const [sendBackfillReq, recvBackfillReq] = room.makeAction('bfReq');
-  const [sendBackfillResp, recvBackfillResp] = room.makeAction('bfResp');
-  const [sendRoomMeta, recvRoomMeta] = room.makeAction('rmeta');
+  console.log("[Buddies] joined room", slug);
+  const [sendChat, recvChat] = room.makeAction("chat");
+  const [sendPresence, recvPresence] = room.makeAction("presence");
+  const [sendTopic, recvTopic] = room.makeAction("topic");
+  const [sendKick, recvKick] = room.makeAction("kick");
+  const [sendBackfillReq, recvBackfillReq] = room.makeAction("bfReq");
+  const [sendBackfillResp, recvBackfillResp] = room.makeAction("bfResp");
+  const [sendRoomMeta, recvRoomMeta] = room.makeAction("rmeta");
   const entry = {
     slug,
     room,
     actions: {
-      sendChat, recvChat,
-      sendPresence, recvPresence,
-      sendTopic, recvTopic,
-      sendKick, recvKick,
-      sendBackfillReq, recvBackfillReq,
-      sendBackfillResp, recvBackfillResp,
-      sendRoomMeta, recvRoomMeta,
+      sendChat,
+      recvChat,
+      sendPresence,
+      recvPresence,
+      sendTopic,
+      recvTopic,
+      sendKick,
+      recvKick,
+      sendBackfillReq,
+      recvBackfillReq,
+      sendBackfillResp,
+      recvBackfillResp,
+      sendRoomMeta,
+      recvRoomMeta,
     },
   };
   joinedRooms.set(slug, entry);
@@ -224,7 +259,9 @@ export async function joinChatRoom(slug) {
 export function leaveChatRoom(slug) {
   const entry = joinedRooms.get(slug);
   if (!entry) return;
-  try { entry.room.leave(); } catch {}
+  try {
+    entry.room.leave();
+  } catch {}
   joinedRooms.delete(slug);
 }
 

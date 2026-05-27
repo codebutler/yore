@@ -49,7 +49,7 @@ import {
   createTable,
   getCoreRowModel,
   getSortedRowModel,
-} from '../../vendor/tanstack-table/tanstack-table.mjs';
+} from "../../vendor/tanstack-table/tanstack-table.mjs";
 
 // `table.getState()` returns `options.state` directly — so any state we
 // hand to createTable must contain every key any active feature looks
@@ -75,12 +75,14 @@ function _freshState() {
 // Persistence helpers — apps opt in via the `persist` attribute (e.g.
 // `persist="internals.processes"`). We only persist the bits a user
 // actually customizes: sort, column widths, column order.
-const PERSIST_PREFIX = 'cb-table.';
+const PERSIST_PREFIX = "cb-table.";
 function readPersist(key) {
   try {
     const raw = localStorage.getItem(PERSIST_PREFIX + key);
     return raw ? JSON.parse(raw) : null;
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 }
 function writePersist(key, snap) {
   try {
@@ -101,7 +103,8 @@ class CbTable extends HTMLElement {
     this._persistLoaded = false;
     this._dragColId = null;
     /** @type {((row: any, i: number) => string | null) | null} */ this._rowClass = null;
-    /** @type {((tr: HTMLTableRowElement, row: any, i: number) => void) | null} */ this._onRowEl = null;
+    /** @type {((tr: HTMLTableRowElement, row: any, i: number) => void) | null} */ this._onRowEl =
+      null;
     this._resizing = false;
   }
 
@@ -115,16 +118,28 @@ class CbTable extends HTMLElement {
     // resize handler attaches its own document-level listeners, so we
     // don't get a direct notification here. Listening at window level
     // catches the end of any resize drag.
-    const endResize = () => { this._resizing = false; };
-    window.addEventListener('mouseup',  endResize);
-    window.addEventListener('touchend', endResize);
-    window.addEventListener('touchcancel', endResize);
+    const endResize = () => {
+      this._resizing = false;
+    };
+    window.addEventListener("mouseup", endResize);
+    window.addEventListener("touchend", endResize);
+    window.addEventListener("touchcancel", endResize);
   }
 
-  set columns(cols) { this._columns = Array.isArray(cols) ? cols : []; this._rebuild(); }
-  get columns() { return this._columns; }
-  set data(rows)   { this._data    = Array.isArray(rows) ? rows : []; this._rebuild(); }
-  get data()       { return this._data; }
+  set columns(cols) {
+    this._columns = Array.isArray(cols) ? cols : [];
+    this._rebuild();
+  }
+  get columns() {
+    return this._columns;
+  }
+  set data(rows) {
+    this._data = Array.isArray(rows) ? rows : [];
+    this._rebuild();
+  }
+  get data() {
+    return this._data;
+  }
 
   /**
    * Function `(rowOriginal, index) => string | null` used to add per-row
@@ -132,8 +147,13 @@ class CbTable extends HTMLElement {
    * render so consumers can use it to flip selection visuals without
    * rebuilding `data`.
    */
-  set rowClass(fn) { this._rowClass = typeof fn === 'function' ? fn : null; if (this._init) this._render(); }
-  get rowClass()   { return this._rowClass; }
+  set rowClass(fn) {
+    this._rowClass = typeof fn === "function" ? fn : null;
+    if (this._init) this._render();
+  }
+  get rowClass() {
+    return this._rowClass;
+  }
 
   /**
    * Per-row hook `(trEl, rowOriginal, index) => void` called once for
@@ -141,30 +161,41 @@ class CbTable extends HTMLElement {
    * direct element reference (drag sources, drop targets, etc.). Fires
    * on every re-render — wired listeners reset along with the row.
    */
-  set onRowEl(fn) { this._onRowEl = typeof fn === 'function' ? fn : null; if (this._init) this._render(); }
-  get onRowEl()   { return this._onRowEl; }
+  set onRowEl(fn) {
+    this._onRowEl = typeof fn === "function" ? fn : null;
+    if (this._init) this._render();
+  }
+  get onRowEl() {
+    return this._onRowEl;
+  }
 
   /** Force a DOM re-render without touching columns/data. */
-  refresh() { if (this._init) this._render(); }
+  refresh() {
+    if (this._init) this._render();
+  }
 
-  static get observedAttributes() { return ['persist']; }
+  static get observedAttributes() {
+    return ["persist"];
+  }
   attributeChangedCallback(name) {
-    if (name === 'persist' && this._init) {
+    if (name === "persist" && this._init) {
       this._persistLoaded = false;
       this._loadPersist();
       this._rebuild();
     }
   }
 
-  _persistKey() { return this.getAttribute('persist'); }
+  _persistKey() {
+    return this.getAttribute("persist");
+  }
 
   _loadPersist() {
     const key = this._persistKey();
     if (!key || this._persistLoaded) return;
     const stored = readPersist(key);
     if (stored) {
-      if (Array.isArray(stored.sorting))     this._state.sorting = stored.sorting;
-      if (stored.columnSizing && typeof stored.columnSizing === 'object') {
+      if (Array.isArray(stored.sorting)) this._state.sorting = stored.sorting;
+      if (stored.columnSizing && typeof stored.columnSizing === "object") {
         this._state.columnSizing = stored.columnSizing;
       }
       if (Array.isArray(stored.columnOrder)) this._state.columnOrder = stored.columnOrder;
@@ -176,47 +207,56 @@ class CbTable extends HTMLElement {
     const key = this._persistKey();
     if (!key) return;
     writePersist(key, {
-      sorting:      this._state.sorting,
+      sorting: this._state.sorting,
       columnSizing: this._state.columnSizing,
-      columnOrder:  this._state.columnOrder,
+      columnOrder: this._state.columnOrder,
     });
   }
 
   _onColDragStart(e, id) {
     this._dragColId = id;
     if (e.dataTransfer) {
-      e.dataTransfer.effectAllowed = 'move';
-      e.dataTransfer.setData('text/plain', id);
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", id);
     }
   }
   _onColDragOver(e, th) {
     if (!this._dragColId) return;
     e.preventDefault();
-    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
     const rect = th.getBoundingClientRect();
-    const before = (e.clientX - rect.left) < rect.width / 2;
+    const before = e.clientX - rect.left < rect.width / 2;
     this._clearDragClasses(th);
-    th.classList.add(before ? 'cb-table-th-drag-over-left' : 'cb-table-th-drag-over-right');
+    th.classList.add(before ? "cb-table-th-drag-over-left" : "cb-table-th-drag-over-right");
   }
   _clearDragClasses(th) {
-    th.classList.remove('cb-table-th-drag-over-left', 'cb-table-th-drag-over-right');
+    th.classList.remove("cb-table-th-drag-over-left", "cb-table-th-drag-over-right");
   }
   _onColDrop(e, targetId, th) {
     e.preventDefault();
     const dragged = this._dragColId;
     this._clearDragClasses(th);
-    if (!dragged || dragged === targetId) { this._dragColId = null; return; }
+    if (!dragged || dragged === targetId) {
+      this._dragColId = null;
+      return;
+    }
     // Compute new visible column order, then commit through tanstack.
     const t = this._table;
-    if (!t) { this._dragColId = null; return; }
+    if (!t) {
+      this._dragColId = null;
+      return;
+    }
     const order = t.getAllLeafColumns().map((c) => c.id);
     const fromIdx = order.indexOf(dragged);
-    if (fromIdx < 0) { this._dragColId = null; return; }
+    if (fromIdx < 0) {
+      this._dragColId = null;
+      return;
+    }
     order.splice(fromIdx, 1);
     let toIdx = order.indexOf(targetId);
     if (toIdx < 0) toIdx = order.length;
     const rect = th.getBoundingClientRect();
-    const insertAfter = (e.clientX - rect.left) >= rect.width / 2;
+    const insertAfter = e.clientX - rect.left >= rect.width / 2;
     if (insertAfter) toIdx += 1;
     order.splice(toIdx, 0, dragged);
     t.setColumnOrder(order);
@@ -225,14 +265,14 @@ class CbTable extends HTMLElement {
   _endColDrag() {
     this._dragColId = null;
     if (!this._theadEl) return;
-    for (const th of this._theadEl.querySelectorAll('th')) this._clearDragClasses(th);
+    for (const th of this._theadEl.querySelectorAll("th")) this._clearDragClasses(th);
   }
 
   _renderStructure() {
-    this._tableEl = document.createElement('table');
-    this._tableEl.className = 'cb-table-el';
-    this._theadEl = document.createElement('thead');
-    this._tbodyEl = document.createElement('tbody');
+    this._tableEl = document.createElement("table");
+    this._tableEl.className = "cb-table-el";
+    this._theadEl = document.createElement("thead");
+    this._tbodyEl = document.createElement("tbody");
     this._tableEl.appendChild(this._theadEl);
     this._tableEl.appendChild(this._tbodyEl);
     this.appendChild(this._tableEl);
@@ -241,8 +281,10 @@ class CbTable extends HTMLElement {
   _rebuild() {
     if (!this._init) return;
     if (this._columns.length === 0) {
-      if (this._theadEl) while (this._theadEl.firstChild) this._theadEl.removeChild(this._theadEl.firstChild);
-      if (this._tbodyEl) while (this._tbodyEl.firstChild) this._tbodyEl.removeChild(this._tbodyEl.firstChild);
+      if (this._theadEl)
+        while (this._theadEl.firstChild) this._theadEl.removeChild(this._theadEl.firstChild);
+      if (this._tbodyEl)
+        while (this._tbodyEl.firstChild) this._tbodyEl.removeChild(this._tbodyEl.firstChild);
       return;
     }
 
@@ -252,11 +294,11 @@ class CbTable extends HTMLElement {
       return {
         id: c.id,
         accessorFn: accessor,
-        header: typeof c.header === 'function' ? c.header : () => c.header ?? '',
+        header: typeof c.header === "function" ? c.header : () => c.header ?? "",
         cell: (info) => {
           if (c.cell) return c.cell(info.row.original, info);
           const v = info.getValue();
-          return v == null ? '' : v;
+          return v == null ? "" : v;
         },
         enableSorting: c.sortable !== false,
         enableResizing: c.resizable !== false,
@@ -271,7 +313,7 @@ class CbTable extends HTMLElement {
       columns: tsColumns,
       state: this._state,
       onStateChange: (updater) => {
-        const next = typeof updater === 'function' ? updater(this._state) : updater;
+        const next = typeof updater === "function" ? updater(this._state) : updater;
         this._state = next;
         // `table.getState()` returns `options.state` by reference, so we
         // must mirror the new state into options or the memoized row
@@ -284,7 +326,7 @@ class CbTable extends HTMLElement {
       getSortedRowModel: getSortedRowModel(),
       enableSorting: true,
       enableColumnResizing: true,
-      columnResizeMode: 'onChange',
+      columnResizeMode: "onChange",
       renderFallbackValue: null,
     });
 
@@ -298,50 +340,52 @@ class CbTable extends HTMLElement {
     // Head.
     while (this._theadEl.firstChild) this._theadEl.removeChild(this._theadEl.firstChild);
     for (const headerGroup of t.getHeaderGroups()) {
-      const tr = document.createElement('tr');
+      const tr = document.createElement("tr");
       for (const header of headerGroup.headers) {
-        const th = document.createElement('th');
-        th.style.width = header.getSize() + 'px';
+        const th = document.createElement("th");
+        th.style.width = header.getSize() + "px";
         const spec = specByCol(this._columns, header.column.id);
         if (spec?.align) th.style.textAlign = spec.align;
 
-        const label = document.createElement('span');
-        label.className = 'cb-table-th-label';
+        const label = document.createElement("span");
+        label.className = "cb-table-th-label";
         const ctx = header.getContext();
-        const headerOut = typeof header.column.columnDef.header === 'function'
-          ? header.column.columnDef.header(ctx)
-          : header.column.columnDef.header;
+        const headerOut =
+          typeof header.column.columnDef.header === "function"
+            ? header.column.columnDef.header(ctx)
+            : header.column.columnDef.header;
         appendInto(label, headerOut);
         th.appendChild(label);
 
         if (header.column.getCanSort()) {
-          th.classList.add('cb-table-th-sortable');
+          th.classList.add("cb-table-th-sortable");
           const sorted = header.column.getIsSorted();
           if (sorted) {
-            const ind = document.createElement('span');
+            const ind = document.createElement("span");
             // SVG glyph from icons.css — never unicode arrows. The -2
             // variants are heavier/more solid than the default, which
             // reads better at the sort-indicator's small render size.
-            ind.className = 'cb-table-sort-ind px-icon ' +
-              (sorted === 'asc' ? 'px-chevron-up-2' : 'px-chevron-down-2');
+            ind.className =
+              "cb-table-sort-ind px-icon " +
+              (sorted === "asc" ? "px-chevron-up-2" : "px-chevron-down-2");
             th.appendChild(ind);
           }
-          th.addEventListener('click', (e) => {
+          th.addEventListener("click", (e) => {
             const target = /** @type {HTMLElement} */ (e.target);
-            if (target.classList.contains('cb-table-resize-handle')) return;
+            if (target.classList.contains("cb-table-resize-handle")) return;
             header.column.toggleSorting();
           });
         }
 
         if (header.column.getCanResize()) {
-          const handle = document.createElement('div');
-          handle.className = 'cb-table-resize-handle';
+          const handle = document.createElement("div");
+          handle.className = "cb-table-resize-handle";
           // The th itself is draggable=true (for column reorder). The
           // resize handle has to opt out — otherwise HTML5 drag-and-drop
           // sees a child mousedown on a draggable ancestor and starts
           // the column-drag instead of letting the resize handler run.
-          handle.setAttribute('draggable', 'false');
-          if (header.column.getIsResizing()) handle.classList.add('is-resizing');
+          handle.setAttribute("draggable", "false");
+          if (header.column.getIsResizing()) handle.classList.add("is-resizing");
           const resizeHandler = header.getResizeHandler();
           const startResize = (e) => {
             // Set the flag BEFORE invoking the resize handler so the
@@ -353,17 +397,17 @@ class CbTable extends HTMLElement {
             e.stopPropagation();
             resizeHandler(e);
           };
-          handle.addEventListener('mousedown',  startResize);
-          handle.addEventListener('touchstart', startResize);
+          handle.addEventListener("mousedown", startResize);
+          handle.addEventListener("touchstart", startResize);
           th.appendChild(handle);
         }
 
         // Drag-to-reorder. Each header is draggable; dropping over
         // another header inserts the dragged column before/after the
         // target depending on which half of the cell the drop landed in.
-        th.setAttribute('draggable', 'true');
+        th.setAttribute("draggable", "true");
         th.dataset.colId = header.column.id;
-        th.addEventListener('dragstart', (e) => {
+        th.addEventListener("dragstart", (e) => {
           // If the resize handle's mousedown set the resize flag,
           // we're in a column-resize drag — cancel the reorder drag.
           if (this._resizing) {
@@ -372,10 +416,10 @@ class CbTable extends HTMLElement {
           }
           this._onColDragStart(e, header.column.id);
         });
-        th.addEventListener('dragover',  (e) => this._onColDragOver(e, th));
-        th.addEventListener('dragleave', () => this._clearDragClasses(th));
-        th.addEventListener('drop',      (e) => this._onColDrop(e, header.column.id, th));
-        th.addEventListener('dragend',   () => this._endColDrag());
+        th.addEventListener("dragover", (e) => this._onColDragOver(e, th));
+        th.addEventListener("dragleave", () => this._clearDragClasses(th));
+        th.addEventListener("drop", (e) => this._onColDrop(e, header.column.id, th));
+        th.addEventListener("dragend", () => this._endColDrag());
 
         tr.appendChild(th);
       }
@@ -387,26 +431,30 @@ class CbTable extends HTMLElement {
     const rows = t.getRowModel().rows;
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i];
-      const tr = document.createElement('tr');
+      const tr = document.createElement("tr");
       if (this._rowClass) {
         const cls = this._rowClass(row.original, i);
         if (cls) for (const c of String(cls).split(/\s+/)) if (c) tr.classList.add(c);
       }
-      tr.addEventListener('click', (ev) => {
-        this.dispatchEvent(new CustomEvent('row-click', {
-          detail: { row: row.original, index: i, originalEvent: ev },
-          bubbles: true,
-        }));
+      tr.addEventListener("click", (ev) => {
+        this.dispatchEvent(
+          new CustomEvent("row-click", {
+            detail: { row: row.original, index: i, originalEvent: ev },
+            bubbles: true,
+          }),
+        );
       });
-      tr.addEventListener('dblclick', (ev) => {
-        this.dispatchEvent(new CustomEvent('row-dblclick', {
-          detail: { row: row.original, index: i, originalEvent: ev },
-          bubbles: true,
-        }));
+      tr.addEventListener("dblclick", (ev) => {
+        this.dispatchEvent(
+          new CustomEvent("row-dblclick", {
+            detail: { row: row.original, index: i, originalEvent: ev },
+            bubbles: true,
+          }),
+        );
       });
       for (const cell of row.getVisibleCells()) {
-        const td = document.createElement('td');
-        td.style.width = cell.column.getSize() + 'px';
+        const td = document.createElement("td");
+        td.style.width = cell.column.getSize() + "px";
         const spec = specByCol(this._columns, cell.column.id);
         if (spec?.align) td.style.textAlign = spec.align;
         const ctx = cell.getContext();
@@ -427,8 +475,11 @@ function specByCol(specs, id) {
 
 function appendInto(host, value) {
   if (value == null) return;
-  if (value instanceof Node) { host.appendChild(value); return; }
+  if (value instanceof Node) {
+    host.appendChild(value);
+    return;
+  }
   host.textContent = String(value);
 }
 
-customElements.define('cb-table', CbTable);
+customElements.define("cb-table", CbTable);

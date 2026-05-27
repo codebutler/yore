@@ -5,9 +5,9 @@
 // size, the bytes received so far (as a Blob), and the natural file
 // name + intended save path.
 
-const DB_NAME = 'wire';
+const DB_NAME = "wire";
 const DB_VERSION = 1;
-const STORE = 'wire_partials';
+const STORE = "wire_partials";
 
 let dbPromise = null;
 
@@ -18,7 +18,7 @@ function openDb() {
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(STORE)) {
-        db.createObjectStore(STORE, { keyPath: 'reqId' });
+        db.createObjectStore(STORE, { keyPath: "reqId" });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -32,7 +32,7 @@ function tx(mode) {
 }
 
 export async function put(record) {
-  const store = await tx('readwrite');
+  const store = await tx("readwrite");
   return new Promise((resolve, reject) => {
     const r = store.put(record);
     r.onsuccess = () => resolve();
@@ -41,7 +41,7 @@ export async function put(record) {
 }
 
 export async function get(reqId) {
-  const store = await tx('readonly');
+  const store = await tx("readonly");
   return new Promise((resolve, reject) => {
     const r = store.get(reqId);
     r.onsuccess = () => resolve(r.result || null);
@@ -50,7 +50,7 @@ export async function get(reqId) {
 }
 
 export async function remove(reqId) {
-  const store = await tx('readwrite');
+  const store = await tx("readwrite");
   return new Promise((resolve, reject) => {
     const r = store.delete(reqId);
     r.onsuccess = () => resolve();
@@ -59,7 +59,7 @@ export async function remove(reqId) {
 }
 
 export async function all() {
-  const store = await tx('readonly');
+  const store = await tx("readonly");
   return new Promise((resolve, reject) => {
     const r = store.getAll();
     r.onsuccess = () => resolve(r.result || []);

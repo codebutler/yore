@@ -7,39 +7,37 @@
 // can pick up the CRT chrome cleanly — accent track, accent fill from
 // the bottom, a small thumb on the current value line.
 
-import { add as addTray, update as updateTray } from './tray.js';
-import {
-  getMasterVolume, setMasterVolume, isMuted, setMuted, audioProp,
-} from '../audio.js';
-import { openContextMenu } from '../context-menu.js';
+import { add as addTray, update as updateTray } from "./tray.js";
+import { getMasterVolume, setMasterVolume, isMuted, setMuted, audioProp } from "../audio.js";
+import { openContextMenu } from "../context-menu.js";
 
 let flyoutEl = null;
 
 function iconClass() {
   const v = getMasterVolume();
-  if (isMuted() || v <= 0) return 'px-volume-x';
-  if (v <= 0.33)           return 'px-volume-1';
-  if (v <= 0.66)           return 'px-volume-2';
-  return 'px-volume-3';
+  if (isMuted() || v <= 0) return "px-volume-x";
+  if (v <= 0.33) return "px-volume-1";
+  if (v <= 0.66) return "px-volume-2";
+  return "px-volume-3";
 }
 
 function refreshIcon() {
-  updateTray('volume', { icon: iconClass() });
+  updateTray("volume", { icon: iconClass() });
 }
 
 function makeSlider() {
-  const track = document.createElement('div');
-  track.className = 'cb-volume-track';
-  const fill = document.createElement('div');
-  fill.className = 'cb-volume-fill';
-  const thumb = document.createElement('div');
-  thumb.className = 'cb-volume-thumb';
+  const track = document.createElement("div");
+  track.className = "cb-volume-track";
+  const fill = document.createElement("div");
+  fill.className = "cb-volume-fill";
+  const thumb = document.createElement("div");
+  thumb.className = "cb-volume-thumb";
   track.appendChild(fill);
   track.appendChild(thumb);
 
   function paint() {
     const pct = Math.round(getMasterVolume() * 100);
-    track.style.setProperty('--volume', pct + '%');
+    track.style.setProperty("--volume", pct + "%");
   }
   paint();
 
@@ -55,19 +53,19 @@ function makeSlider() {
 
   // pointerdown on the track captures; subsequent move/up come back to
   // it via setPointerCapture so the drag survives leaving the bar.
-  track.addEventListener('pointerdown', (e) => {
+  track.addEventListener("pointerdown", (e) => {
     e.preventDefault();
     track.setPointerCapture(e.pointerId);
     setFromY(e.clientY);
     const onMove = (ev) => setFromY(ev.clientY);
     const onUp = () => {
-      track.removeEventListener('pointermove', onMove);
-      track.removeEventListener('pointerup', onUp);
-      track.removeEventListener('pointercancel', onUp);
+      track.removeEventListener("pointermove", onMove);
+      track.removeEventListener("pointerup", onUp);
+      track.removeEventListener("pointercancel", onUp);
     };
-    track.addEventListener('pointermove', onMove);
-    track.addEventListener('pointerup', onUp);
-    track.addEventListener('pointercancel', onUp);
+    track.addEventListener("pointermove", onMove);
+    track.addEventListener("pointerup", onUp);
+    track.addEventListener("pointercancel", onUp);
   });
 
   return track;
@@ -75,8 +73,8 @@ function makeSlider() {
 
 function openFlyout(anchorEl) {
   closeFlyout({ instant: true });
-  flyoutEl = document.createElement('div');
-  flyoutEl.className = 'cb-popup cb-volume-flyout';
+  flyoutEl = document.createElement("div");
+  flyoutEl.className = "cb-popup cb-volume-flyout";
   flyoutEl.appendChild(makeSlider());
   document.body.appendChild(flyoutEl);
 
@@ -90,28 +88,31 @@ function openFlyout(anchorEl) {
   let left = a.left + a.width / 2 - fw / 2;
   left = Math.max(8, Math.min(window.innerWidth - fw - 8, left));
   const top = Math.max(8, a.top - fh - 6);
-  flyoutEl.style.left = left + 'px';
-  flyoutEl.style.top  = top  + 'px';
+  flyoutEl.style.left = left + "px";
+  flyoutEl.style.top = top + "px";
 
   // Trigger the open animation on the next frame so the transition runs
   // from the pre-mount transform/opacity state.
-  requestAnimationFrame(() => flyoutEl?.classList.add('open'));
+  requestAnimationFrame(() => flyoutEl?.classList.add("open"));
 
   // Outside-click closes (deferred so the same pointerdown that opened
   // the flyout doesn't immediately dismiss it).
   setTimeout(() => {
-    document.addEventListener('pointerdown', onOutside, true);
+    document.addEventListener("pointerdown", onOutside, true);
   }, 0);
 }
 
 function closeFlyout(opts = {}) {
-  document.removeEventListener('pointerdown', onOutside, true);
+  document.removeEventListener("pointerdown", onOutside, true);
   if (!flyoutEl) return;
   const el = flyoutEl;
   flyoutEl = null;
-  if (opts.instant) { el.remove(); return; }
-  el.classList.remove('open');
-  el.classList.add('closing');
+  if (opts.instant) {
+    el.remove();
+    return;
+  }
+  el.classList.remove("open");
+  el.classList.add("closing");
   setTimeout(() => el.remove(), 160);
 }
 
@@ -126,8 +127,8 @@ function onOutside(e) {
 
 export function initVolume() {
   addTray({
-    id: 'volume',
-    label: 'Volume',
+    id: "volume",
+    label: "Volume",
     icon: iconClass(),
     onClick: (e) => {
       const icon = e.currentTarget;
@@ -137,7 +138,7 @@ export function initVolume() {
     onContextMenu: (e) => {
       closeFlyout();
       openContextMenu(e.clientX, e.clientY, [
-        { label: isMuted() ? 'Unmute' : 'Mute', action: () => setMuted(!isMuted()) },
+        { label: isMuted() ? "Unmute" : "Mute", action: () => setMuted(!isMuted()) },
       ]);
     },
   });

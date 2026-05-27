@@ -15,21 +15,31 @@
 // Modeled on screensaver-orchestrator.js: singleton service initialized
 // once from main.js, exports a small public API, manages its own state.
 
-import { importCss } from '../css-import.js';
-const styles = await importCss(import.meta.url, './style.css');
-document.adoptedStyleSheets.push(styles);
+import { importCss } from "../css-import.js";
+// Dial-up modal styles are adopted into that window's shadow root (it's
+// isolated like every cb-window), not the global document.
+const styleSheet = importCss(import.meta.url, "./style.css");
 
-import { add as addTray, update as updateTray, flashActivity as flashTrayActivity } from '../taskbar/tray.js';
-import { mountWindow } from '../app-mount.js';
-import { showWindowGroup, hideWindowGroup } from '../window-actions.js';
-import { loadTemplate } from '../template-loader.js';
-import { openContextMenu } from '../context-menu.js';
 import {
-  dialTones, modemScreech, connectChime, hangupTone,
-  DIAL_DURATION_MS, DIAL_BEAT_MS, HANDSHAKE_DURATION_MS,
-} from './sounds.js';
-import { property as busProperty, emit as busEmit } from '../bus.js';
-import * as trystero from '../../vendor/trystero/trystero.mjs';
+  add as addTray,
+  update as updateTray,
+  flashActivity as flashTrayActivity,
+} from "../taskbar/tray.js";
+import { mountWindow } from "../app-mount.js";
+import { showWindowGroup, hideWindowGroup } from "../window-actions.js";
+import { loadTemplate } from "../template-loader.js";
+import { openContextMenu } from "../context-menu.js";
+import {
+  dialTones,
+  modemScreech,
+  connectChime,
+  hangupTone,
+  DIAL_DURATION_MS,
+  DIAL_BEAT_MS,
+  HANDSHAKE_DURATION_MS,
+} from "./sounds.js";
+import { property as busProperty, emit as busEmit } from "../bus.js";
+import * as trystero from "../../vendor/trystero/trystero.mjs";
 
 // ── State ───────────────────────────────────────────────────────────────
 
@@ -38,17 +48,22 @@ import * as trystero from '../../vendor/trystero/trystero.mjs';
 // Local code in this module keeps a `state` mirror so existing comparison
 // sites (`if (state === 'online')`) read naturally — the mirror is kept
 // in lockstep by setState.
-export const TOPIC_NETWORK_STATE = 'cb.network.state';
-export const networkState = busProperty(TOPIC_NETWORK_STATE, 'offline');
+export const TOPIC_NETWORK_STATE = "cb.network.state";
+export const networkState = busProperty(TOPIC_NETWORK_STATE, "offline");
 const stateProp = networkState; // local alias — keeps the diff small below
 let state = stateProp.get();
 
 // Aggregate per-tick stats (peer count, room count, TX/RX message
 // counters) published on the bus so any module can observe without
 // having to ping the network module directly.
-export const TOPIC_NETWORK_PEER_STATS = 'cb.network.peer-stats';
+export const TOPIC_NETWORK_PEER_STATS = "cb.network.peer-stats";
 export const peerStatsProp = busProperty(TOPIC_NETWORK_PEER_STATS, {
-  peerCount: 0, roomCount: 0, txBytes: 0, rxBytes: 0, txMsgs: 0, rxMsgs: 0,
+  peerCount: 0,
+  roomCount: 0,
+  txBytes: 0,
+  rxBytes: 0,
+  txMsgs: 0,
+  rxMsgs: 0,
 });
 
 let lastError = null;
@@ -62,34 +77,40 @@ function setState(next, { error = null } = {}) {
   if (state === next) return;
   state = next;
   lastError = error;
-  stateProp.set(next);  // fires subscribers with (next, prev)
+  stateProp.set(next); // fires subscribers with (next, prev)
   updateTrayForState();
   updateModalForState();
 }
 
-export function getState() { return state; }
-
-export function getTrystero() {
-  if (!trysteroMod) throw new Error('network: not online — call ensureOnline() first');
-  return trysteroProxy ||= makeTrysteroProxy(trysteroMod);
+export function getState() {
+  return state;
 }
 
-// Loopback target sentinel. Pass it as the `target` of a wrapped
-// makeAction send (`send(payload, SELF)`) to deliver the message to THIS
-// peer's own receive handler for that action. Trystero never echoes your
-// own messages, so apps that need "talk to myself" (mail to your own
-// address, a page served to yourself) route here. Delivery is deferred +
+export function getTrystero() {
+  if (!trysteroMod) throw new Error("network: not online — call ensureOnline() first");
+  return (trysteroProxy ||= makeTrysteroProxy(trysteroMod));
+}
+
+// Loopback target sentinel. Pass it as the `target` of a wrapped makeAction
+// send (`send(payload, SELF)`) to deliver the message to THIS peer's own
+// receive handler for that action. Trystero never echoes your own messages,
+// so apps that need "talk to myself" (mail to your own address, a page
+// served to yourself, an IM to yourself) route here. Delivery is deferred +
 // structured-cloned so it behaves exactly like a real inbound message, and
 // it is NOT counted as network traffic. Opt-in per send — broadcasts are
 // untouched, so the "I never see myself" assumption other apps rely on
 // stays intact.
-export const SELF = Symbol('cb.network.self');
+export const SELF = Symbol("cb.network.self");
 
 function cloneForLoopback(data) {
-  try { return structuredClone(data); }
-  catch {
-    try { return JSON.parse(JSON.stringify(data)); }
-    catch { return data; }
+  try {
+    return structuredClone(data);
+  } catch {
+    try {
+      return JSON.parse(JSON.stringify(data));
+    } catch {
+      return data;
+    }
   }
 }
 
@@ -100,7 +121,7 @@ function cloneForLoopback(data) {
 // be in multiple rooms with us). The tray icon + modal read from here.
 
 let trysteroProxy = null;
-const trackedRooms = new Map();   // room -> { roomId, joinedAt }
+const trackedRooms = new Map(); // room -> { roomId, joinedAt }
 let peerStatsTimer = null;
 
 function makeTrysteroProxy(m) {
@@ -108,7 +129,7 @@ function makeTrysteroProxy(m) {
   // instrumented rooms, everything else passes straight through.
   return new Proxy(m, {
     get(t, k) {
-      if (k === 'joinRoom') return instrumentedJoinRoom;
+      if (k === "joinRoom") return instrumentedJoinRoom;
       return t[k];
     },
   });
@@ -128,10 +149,26 @@ function makeTrysteroProxy(m) {
 // but needs account-scoped, time-limited credentials fetched at runtime
 // — not a drop-in replacement).
 const TURN_SERVERS = [
-  { urls: 'turn:openrelay.metered.ca:80',                 username: 'openrelayproject', credential: 'openrelayproject' },
-  { urls: 'turn:openrelay.metered.ca:80?transport=tcp',   username: 'openrelayproject', credential: 'openrelayproject' },
-  { urls: 'turn:openrelay.metered.ca:443?transport=tcp',  username: 'openrelayproject', credential: 'openrelayproject' },
-  { urls: 'turns:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' },
+  {
+    urls: "turn:openrelay.metered.ca:80",
+    username: "openrelayproject",
+    credential: "openrelayproject",
+  },
+  {
+    urls: "turn:openrelay.metered.ca:80?transport=tcp",
+    username: "openrelayproject",
+    credential: "openrelayproject",
+  },
+  {
+    urls: "turn:openrelay.metered.ca:443?transport=tcp",
+    username: "openrelayproject",
+    credential: "openrelayproject",
+  },
+  {
+    urls: "turns:openrelay.metered.ca:443?transport=tcp",
+    username: "openrelayproject",
+    credential: "openrelayproject",
+  },
 ];
 
 // Trystero's joinRoom is (config, roomId, ...). Inject our TURN servers
@@ -139,7 +176,7 @@ const TURN_SERVERS = [
 // want their own TURN setup win.
 function withTurnConfig(args) {
   const [config, ...rest] = args;
-  if (config && typeof config === 'object' && config.turnConfig == null) {
+  if (config && typeof config === "object" && config.turnConfig == null) {
     return [{ ...config, turnConfig: TURN_SERVERS }, ...rest];
   }
   return args;
@@ -148,7 +185,7 @@ function withTurnConfig(args) {
 function instrumentedJoinRoom(...args) {
   // Trystero signature: joinRoom(config, roomId, ...). Stash roomId so
   // the Internals app's Network tab can label connections + messages.
-  const roomId = typeof args[1] === 'string' ? args[1] : '(unknown)';
+  const roomId = typeof args[1] === "string" ? args[1] : "(unknown)";
   const room = trysteroMod.joinRoom(...withTurnConfig(args));
   trackedRooms.set(room, { roomId, joinedAt: Date.now() });
 
@@ -168,24 +205,38 @@ function instrumentedJoinRoom(...args) {
   realOnPeerJoin((peerId) => {
     notifyPeerStats();
     for (const fn of joinSubs) {
-      try { fn(peerId); } catch (e) { console.error('[network] onPeerJoin sub threw:', e); }
+      try {
+        fn(peerId);
+      } catch (e) {
+        console.error("[network] onPeerJoin sub threw:", e);
+      }
     }
   });
   realOnPeerLeave((peerId) => {
     notifyPeerStats();
     for (const fn of leaveSubs) {
-      try { fn(peerId); } catch (e) { console.error('[network] onPeerLeave sub threw:', e); }
+      try {
+        fn(peerId);
+      } catch (e) {
+        console.error("[network] onPeerLeave sub threw:", e);
+      }
     }
   });
   room.onPeerJoin = (fn) => {
     joinSubs.add(fn);
     try {
       for (const peerId of Object.keys(room.getPeers?.() || {})) {
-        try { fn(peerId); } catch (e) { console.error('[network] onPeerJoin replay threw:', e); }
+        try {
+          fn(peerId);
+        } catch (e) {
+          console.error("[network] onPeerJoin replay threw:", e);
+        }
       }
     } catch {}
   };
-  room.onPeerLeave = (fn) => { leaveSubs.add(fn); };
+  room.onPeerLeave = (fn) => {
+    leaveSubs.add(fn);
+  };
 
   // Wrap makeAction so every send/recv on this room increments the
   // TX/RX byte counters. Each makeAction returns [send, recv] — we
@@ -195,7 +246,7 @@ function instrumentedJoinRoom(...args) {
   const realMakeAction = room.makeAction?.bind(room);
   if (realMakeAction) {
     room.makeAction = (...mkArgs) => {
-      const actionName = typeof mkArgs[0] === 'string' ? mkArgs[0] : '(unnamed)';
+      const actionName = typeof mkArgs[0] === "string" ? mkArgs[0] : "(unnamed)";
       const [send, recv] = realMakeAction(...mkArgs);
       // Captured so a loopback send (target === SELF) can hand the payload
       // straight to this action's own receive handler.
@@ -205,8 +256,11 @@ function instrumentedJoinRoom(...args) {
           if (localHandler) {
             const copy = cloneForLoopback(data);
             queueMicrotask(() => {
-              try { localHandler(copy, SELF, meta); }
-              catch (e) { console.error('[network] loopback handler threw:', actionName, e); }
+              try {
+                localHandler(copy, SELF, meta);
+              } catch (e) {
+                console.error("[network] loopback handler threw:", actionName, e);
+              }
             });
           }
           return undefined;
@@ -215,9 +269,14 @@ function instrumentedJoinRoom(...args) {
         const size = approxByteSize(data);
         txBytes += size;
         recordMessage({
-          direction: 'tx', action: actionName, roomId,
-          peerId: null, target: target ?? null,
-          size, payload: data, meta: meta ?? null,
+          direction: "tx",
+          action: actionName,
+          roomId,
+          peerId: null,
+          target: target ?? null,
+          size,
+          payload: data,
+          meta: meta ?? null,
         });
         return send(data, target, meta);
       };
@@ -228,9 +287,14 @@ function instrumentedJoinRoom(...args) {
           const size = approxByteSize(data);
           rxBytes += size;
           recordMessage({
-            direction: 'rx', action: actionName, roomId,
-            peerId, target: null,
-            size, payload: data, meta: metadata ?? null,
+            direction: "rx",
+            action: actionName,
+            roomId,
+            peerId,
+            target: null,
+            size,
+            payload: data,
+            meta: metadata ?? null,
           });
           return handler(data, peerId, metadata);
         });
@@ -268,11 +332,17 @@ export function getPeerStats() {
     try {
       const ids = Object.keys(room.getPeers?.() || {});
       for (const id of ids) peers.add(id);
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
   }
   return {
-    peerCount: peers.size, roomCount,
-    txBytes, rxBytes, txMsgs, rxMsgs,
+    peerCount: peers.size,
+    roomCount,
+    txBytes,
+    rxBytes,
+    txMsgs,
+    rxMsgs,
   };
 }
 
@@ -282,7 +352,9 @@ export function getConnections() {
   const out = [];
   for (const [room, meta] of trackedRooms) {
     let peers = [];
-    try { peers = Object.keys(room.getPeers?.() || {}); } catch {}
+    try {
+      peers = Object.keys(room.getPeers?.() || {});
+    } catch {}
     out.push({ roomId: meta.roomId, joinedAt: meta.joinedAt, peers });
   }
   return out;
@@ -294,19 +366,22 @@ export function getConnections() {
 // higher, but this is the right relative signal). Reset on disconnect.
 let txBytes = 0;
 let rxBytes = 0;
-let txMsgs  = 0;
-let rxMsgs  = 0;
+let txMsgs = 0;
+let rxMsgs = 0;
 function approxByteSize(v) {
   if (v == null) return 0;
-  if (typeof v === 'string') return v.length;
+  if (typeof v === "string") return v.length;
   if (v instanceof ArrayBuffer) return v.byteLength;
   if (ArrayBuffer.isView(v)) return v.byteLength;
-  if (typeof v === 'object') {
-    try { return JSON.stringify(v).length; } catch { return 0; }
+  if (typeof v === "object") {
+    try {
+      return JSON.stringify(v).length;
+    } catch {
+      return 0;
+    }
   }
   return 0;
 }
-function resetCounters() { txBytes = rxBytes = txMsgs = rxMsgs = 0; }
 
 // ── Message log ────────────────────────────────────────────────────────
 // In-memory ring buffer of TX/RX envelopes for the Internals app's Network
@@ -315,7 +390,7 @@ function resetCounters() { txBytes = rxBytes = txMsgs = rxMsgs = 0; }
 // a bus signal so consumers can subscribe live. Capped at MSG_LOG_CAP;
 // preserved across reconnects so a user can inspect what happened
 // right before a disconnect.
-export const TOPIC_NETWORK_MESSAGE = 'cb.network.message';
+export const TOPIC_NETWORK_MESSAGE = "cb.network.message";
 const MSG_LOG_CAP = 500;
 const messageLog = [];
 let messageSeq = 0;
@@ -328,8 +403,12 @@ function recordMessage(envelope) {
   busEmit(TOPIC_NETWORK_MESSAGE, envelope);
 }
 
-export function getMessageLog() { return messageLog.slice(); }
-export function clearMessageLog() { messageLog.length = 0; }
+export function getMessageLog() {
+  return messageLog.slice();
+}
+export function clearMessageLog() {
+  messageLog.length = 0;
+}
 
 let notifyPeerStatsQueued = false;
 function notifyPeerStats() {
@@ -357,10 +436,10 @@ function notifyPeerStats() {
 // catcher — cheap (object-key count over a handful of rooms).
 function startPeerStatsPolling() {
   if (peerStatsTimer) return;
-  let lastKey = '';
+  let lastKey = "";
   peerStatsTimer = setInterval(() => {
     const stats = getPeerStats();
-    const key = stats.peerCount + ':' + stats.roomCount;
+    const key = stats.peerCount + ":" + stats.roomCount;
     if (key !== lastKey) {
       lastKey = key;
       notifyPeerStats();
@@ -372,19 +451,20 @@ function startPeerStatsPolling() {
 // Hit several public STUN servers so a single slow/rate-limited one
 // doesn't make the probe spuriously fail. Whichever answers first wins.
 const STUN_URLS = [
-  'stun:stun.l.google.com:19302',
-  'stun:stun.cloudflare.com:3478',
-  'stun:global.stun.twilio.com:3478',
+  "stun:stun.l.google.com:19302",
+  "stun:stun.cloudflare.com:3478",
+  "stun:global.stun.twilio.com:3478",
 ];
 
 function probeOnce(timeoutMs, opts) {
-  const { onHost, onSrflx } = /** @type {{ onHost?: () => void, onSrflx?: (s: string) => void }} */ (opts || {});
+  const { onHost, onSrflx } =
+    /** @type {{ onHost?: () => void, onSrflx?: (s: string) => void }} */ (opts || {});
   return new Promise((resolve) => {
     let pc;
     try {
-      pc = new RTCPeerConnection({ iceServers: STUN_URLS.map(u => ({ urls: u })) });
+      pc = new RTCPeerConnection({ iceServers: STUN_URLS.map((u) => ({ urls: u })) });
     } catch (e) {
-      resolve({ ok: false, reason: 'rtcpc-construct-failed', error: e });
+      resolve({ ok: false, reason: "rtcpc-construct-failed", error: e });
       return;
     }
     let done = false;
@@ -393,41 +473,80 @@ function probeOnce(timeoutMs, opts) {
     const finish = (ok, reason) => {
       if (done) return;
       done = true;
-      try { pc.close(); } catch {}
+      try {
+        pc.close();
+      } catch {}
       resolve({ ok, reason, candidates });
     };
     pc.onicecandidate = (e) => {
       const c = e.candidate;
       if (!c) return;
-      const s = c.candidate || '';
+      const s = c.candidate || "";
       candidates.push(s);
       // Host candidate fires within ms of setLocalDescription — first
       // real signal that the WebRTC stack works locally. srflx is the
       // STUN-derived public address; getting one proves the network
       // path to a STUN server is open (the actual "WebRTC works" bar).
-      if (!sawHost && s.includes(' typ host ')) {
+      if (!sawHost && s.includes(" typ host ")) {
         sawHost = true;
-        try { onHost?.(); } catch {}
+        try {
+          onHost?.();
+        } catch {}
       }
-      if (s.includes(' typ srflx ')) {
-        try { onSrflx?.(s); } catch {}
-        finish(true, 'srflx-seen');
+      if (s.includes(" typ srflx ")) {
+        try {
+          onSrflx?.(s);
+        } catch {}
+        finish(true, "srflx-seen");
       }
     };
-    pc.createDataChannel('probe');
-    pc.createOffer().then(o => pc.setLocalDescription(o))
-      .catch((err) => finish(false, 'createOffer-failed: ' + err?.message));
-    setTimeout(() => finish(false, 'timeout'), timeoutMs);
+    pc.createDataChannel("probe");
+    pc.createOffer()
+      .then((o) => pc.setLocalDescription(o))
+      .catch((err) => finish(false, "createOffer-failed: " + err?.message));
+    setTimeout(() => finish(false, "timeout"), timeoutMs);
   });
 }
 
+// Dev/test seam: `?mocknet=1` forces the connect sequence to succeed without
+// real signaling relays (which need the internet), so the online state and
+// the post-connect UI (stats panel, auto-close) can be exercised headless /
+// in the visual harness. Only the reachability probes short-circuit; the rest
+// of runConnect — phase pacing, setState('online'), the auto-close timer —
+// runs unchanged. Strictly opt-in via the query param; no effect otherwise.
+const MOCK_NET = (() => {
+  try {
+    return new URLSearchParams(location.search).get("mocknet") === "1";
+  } catch {
+    return false;
+  }
+})();
+
 async function probeWebrtc(opts) {
-  const { timeoutMs = 5000, attempts = 2, onHost, onSrflx } = /** @type {{ timeoutMs?: number, attempts?: number, onHost?: () => void, onSrflx?: (s: string) => void }} */ (opts || {});
+  if (MOCK_NET) return true;
+  const {
+    timeoutMs = 5000,
+    attempts = 2,
+    onHost,
+    onSrflx,
+  } = /** @type {{ timeoutMs?: number, attempts?: number, onHost?: () => void, onSrflx?: (s: string) => void }} */ (
+    opts || {}
+  );
   for (let i = 0; i < attempts; i++) {
     const result = await probeOnce(timeoutMs, { onHost, onSrflx });
-    console.log('[network] WebRTC probe attempt', i + 1, '→', result.ok ? 'ok' : 'failed', '·', result.reason, '·', (result.candidates || []).length, 'candidates');
+    console.log(
+      "[network] WebRTC probe attempt",
+      i + 1,
+      "→",
+      result.ok ? "ok" : "failed",
+      "·",
+      result.reason,
+      "·",
+      (result.candidates || []).length,
+      "candidates",
+    );
     if (result.ok) return true;
-    if (i < attempts - 1) await new Promise(r => setTimeout(r, 400));
+    if (i < attempts - 1) await new Promise((r) => setTimeout(r, 400));
   }
   return false;
 }
@@ -439,14 +558,23 @@ async function probeWebrtc(opts) {
 // we've seen reachability — no peers, just relays. Random unguessable
 // slug means the probe room is effectively private.
 async function probeRelays(trystero, opts) {
-  const { timeoutMs = 4000, onProgress } = /** @type {{ timeoutMs?: number, onProgress?: (p: { openCount: number, total: number }) => void }} */ (opts || {});
-  if (typeof trystero.getRelaySockets !== 'function') return true; // can't introspect — assume ok
-  const slug = 'probe-' + Math.random().toString(36).slice(2, 12);
+  const { timeoutMs = 4000, onProgress } =
+    /** @type {{ timeoutMs?: number, onProgress?: (p: { openCount: number, total: number }) => void }} */ (
+      opts || {}
+    );
+  if (MOCK_NET) {
+    try {
+      onProgress?.({ openCount: 3, total: 3 });
+    } catch {}
+    return true;
+  }
+  if (typeof trystero.getRelaySockets !== "function") return true; // can't introspect — assume ok
+  const slug = "probe-" + Math.random().toString(36).slice(2, 12);
   let probeRoom;
   try {
-    probeRoom = trystero.joinRoom({ appId: 'cb-net-probe' }, slug);
+    probeRoom = trystero.joinRoom({ appId: "cb-net-probe" }, slug);
   } catch (e) {
-    console.warn('[network] relay probe joinRoom threw:', e);
+    console.warn("[network] relay probe joinRoom threw:", e);
     return false;
   }
   // Trystero opens N relay sockets on first joinRoom. We poll their
@@ -465,11 +593,13 @@ async function probeRelays(trystero, opts) {
       const openCount = all.filter((ws) => ws && ws.readyState === 1).length;
       if (openCount !== lastOpen && all.length > 0) {
         lastOpen = openCount;
-        try { onProgress?.({ openCount, total: all.length }); } catch {}
+        try {
+          onProgress?.({ openCount, total: all.length });
+        } catch {}
       }
       if (openCount > 0 && !firstSeen) {
         firstSeen = true;
-        console.log('[network] first relay reachable after', Date.now() - start, 'ms');
+        console.log("[network] first relay reachable after", Date.now() - start, "ms");
         // Don't return immediately — let onProgress fire a couple more
         // times so the user sees "2/4, 3/4" climbing. Cap at 1.5 s of
         // post-first-open wait so we don't drag if remaining relays
@@ -480,19 +610,23 @@ async function probeRelays(trystero, opts) {
           const oc = Object.values(now).filter((ws) => ws && ws.readyState === 1).length;
           if (oc !== lastOpen) {
             lastOpen = oc;
-            try { onProgress?.({ openCount: oc, total: Object.values(now).length }); } catch {}
+            try {
+              onProgress?.({ openCount: oc, total: Object.values(now).length });
+            } catch {}
           }
           if (oc === Object.values(now).length) break; // all open
-          await new Promise(r => setTimeout(r, 100));
+          await new Promise((r) => setTimeout(r, 100));
         }
         return true;
       }
-      await new Promise(r => setTimeout(r, 100));
+      await new Promise((r) => setTimeout(r, 100));
     }
-    console.warn('[network] no relay reached OPEN within', timeoutMs, 'ms');
+    console.warn("[network] no relay reached OPEN within", timeoutMs, "ms");
     return false;
   } finally {
-    try { probeRoom.leave(); } catch {}
+    try {
+      probeRoom.leave();
+    } catch {}
   }
 }
 
@@ -509,7 +643,9 @@ const PHASE_FLOOR_MS = {
   connected: 1100,
 };
 
-function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
 
 async function runConnect() {
   cancelRequested = false;
@@ -527,19 +663,19 @@ async function runConnect() {
   const webrtcPromise = probeWebrtc({
     onHost: () => {
       if (cancelRequested) return;
-      console.log('[network] WebRTC: local host candidate up');
+      console.log("[network] WebRTC: local host candidate up");
     },
     onSrflx: (cand) => {
       if (cancelRequested) return;
       const m = / typ srflx raddr ([^ ]+)/.exec(cand);
-      console.log('[network] STUN-derived endpoint', m?.[0]?.trim() || '(parsed)');
+      console.log("[network] STUN-derived endpoint", m?.[0]?.trim() || "(parsed)");
     },
   });
 
   // Phase 1: DTMF dial of 867-5309 plays while "Dialing…" is on screen.
   // Real work behind this label: initializing the WebRTC peer + kicking
   // off ICE candidate gathering (running in parallel above).
-  setStatus('Dialing…');
+  setStatus("Dialing…");
   setProgress(0.1);
   dialTones();
   await sleep(DIAL_DURATION_MS);
@@ -554,7 +690,7 @@ async function runConnect() {
   // ICE candidates. Holds at least for the screech audio; if the real
   // WebRTC probe hasn't finished by then we wait silently on this
   // status until it does (no truncation of real work).
-  setStatus('Connecting…');
+  setStatus("Connecting…");
   setProgress(0.4);
   modemScreech();
   await sleep(HANDSHAKE_DURATION_MS);
@@ -563,11 +699,14 @@ async function runConnect() {
   const webrtcOk = await webrtcPromise;
   if (cancelRequested) return cancelledConnect();
   if (!webrtcOk) {
-    return failConnect('webrtc-blocked', 'WebRTC is blocked. P2P requires UDP traffic, which appears blocked on this network.');
+    return failConnect(
+      "webrtc-blocked",
+      "WebRTC is blocked. P2P requires UDP traffic, which appears blocked on this network.",
+    );
   }
 
   // Phase 3: relays — silent, real probe drives status + progress.
-  setStatus('Reaching relays…');
+  setStatus("Reaching relays…");
   setProgress(0.7);
   const relaysOk = await probeRelays(trystero, {
     onProgress: ({ openCount, total }) => {
@@ -578,14 +717,17 @@ async function runConnect() {
   });
   if (cancelRequested) return cancelledConnect();
   if (!relaysOk) {
-    return failConnect('relays-unreachable', 'Could not reach any signaling relay. The network is unreachable from here.');
+    return failConnect(
+      "relays-unreachable",
+      "Could not reach any signaling relay. The network is unreachable from here.",
+    );
   }
 
   trysteroMod = trystero;
-  setStatus('Connected!');
+  setStatus("Connected!");
   setProgress(1);
   connectChime();
-  setState('online');
+  setState("online");
   const resolve = connectResolve;
   connectPromise = null;
   connectResolve = null;
@@ -597,18 +739,18 @@ async function runConnect() {
   // ensureOnline call). If the user explicitly clicked the tray or
   // "Status…", keep it visible so they can read the stats.
   setTimeout(() => {
-    if (state === 'online' && !userOpenedModal) hideModal();
+    if (state === "online" && !userOpenedModal) hideModal();
   }, PHASE_FLOOR_MS.connected);
 }
 
 function failConnect(code, message) {
-  setStatus('');
+  setStatus("");
   setProgress(0);
   // Land in offline (same as a clean hangup) but stash the error so the
   // modal can show "Last attempt failed: …" + a Retry button. No
   // separate `error` state — the icon doesn't need to differentiate
   // "user hung up" from "dial failed."
-  setState('offline', { error: { code, message } });
+  setState("offline", { error: { code, message } });
   const reject = connectReject;
   connectPromise = null;
   connectResolve = null;
@@ -620,40 +762,40 @@ function cancelledConnect() {
   // Keep the modal open. setState('offline') flips the buttons back to
   // Connect so the user can immediately re-dial; closing the modal out
   // from under them after they click Cancel feels jumpy.
-  setState('offline');
+  setState("offline");
   const reject = connectReject;
   connectPromise = null;
   connectResolve = null;
   connectReject = null;
-  if (reject) reject(Object.assign(new Error('cancelled'), { code: 'cancelled' }));
+  if (reject) reject(Object.assign(new Error("cancelled"), { code: "cancelled" }));
 }
 
 export async function ensureOnline() {
-  if (state === 'online') return;
-  if (state === 'connecting') return connectPromise;
+  if (state === "online") return;
+  if (state === "connecting") return connectPromise;
 
   // Build the promise consumers will await.
   connectPromise = new Promise((resolve, reject) => {
     connectResolve = resolve;
     connectReject = reject;
   });
-  setState('connecting');
+  setState("connecting");
   showModal();
   // Fire-and-forget the connect sequence; consumers await connectPromise.
-  runConnect().catch(e => console.error('[network] connect threw:', e));
+  runConnect().catch((e) => console.error("[network] connect threw:", e));
   return connectPromise;
 }
 
 export async function disconnect() {
-  if (state === 'offline') return;
+  if (state === "offline") return;
   // Mid-connect: behave like Cancel.
-  if (state === 'connecting') {
+  if (state === "connecting") {
     cancelRequested = true;
     return;
   }
   hangupTone();
   trysteroMod = null;
-  setState('offline');
+  setState("offline");
 }
 
 // XP-style "two screens flashing" activity indicator. Callers (network
@@ -664,7 +806,7 @@ let lastFlashTs = 0;
 const FLASH_THROTTLE_MS = 100;
 /** @param {string} [_direction] */
 export function noteActivity(_direction) {
-  if (state !== 'online') return;
+  if (state !== "online") return;
   const now = Date.now();
   if (now - lastFlashTs < FLASH_THROTTLE_MS) return;
   lastFlashTs = now;
@@ -673,15 +815,15 @@ export function noteActivity(_direction) {
 
 // ── Tray icon ───────────────────────────────────────────────────────────
 
-const TRAY_ID = 'network';
+const TRAY_ID = "network";
 const GLYPH_PER_STATE = {
-  offline:    { icon: 'px-modem', attention: false },
-  connecting: { icon: 'px-modem', attention: false },
+  offline: { icon: "px-modem", attention: false },
+  connecting: { icon: "px-modem", attention: false },
   // online uses signal-strength based on peer count — see below.
 };
 const LABEL_PER_STATE = {
-  offline:    'Network — offline',
-  connecting: 'Network — connecting…',
+  offline: "Network — offline",
+  connecting: "Network — connecting…",
 };
 
 // Map peer count → cellular-signal glyph.
@@ -689,19 +831,22 @@ const LABEL_PER_STATE = {
 //   1 peer  : signal-2 (paired)
 //   2+ peers: signal-3 (full)
 function signalIconForPeers(peers) {
-  if (peers >= 2) return 'px-cellular-signal-3';
-  if (peers >= 1) return 'px-cellular-signal-2';
-  return 'px-cellular-signal-0';
+  if (peers >= 2) return "px-cellular-signal-3";
+  if (peers >= 1) return "px-cellular-signal-2";
+  return "px-cellular-signal-0";
 }
 
 function updateTrayForState() {
-  let icon, label, attention = false;
-  if (state === 'online') {
+  let icon,
+    label,
+    attention = false;
+  if (state === "online") {
     const { peerCount } = getPeerStats();
     icon = signalIconForPeers(peerCount);
-    label = peerCount === 0
-      ? 'Network — online (no peers found yet)'
-      : `Network — online (${peerCount} peer${peerCount === 1 ? '' : 's'})`;
+    label =
+      peerCount === 0
+        ? "Network — online (no peers found yet)"
+        : `Network — online (${peerCount} peer${peerCount === 1 ? "" : "s"})`;
   } else {
     const cfg = GLYPH_PER_STATE[state] || GLYPH_PER_STATE.offline;
     icon = cfg.icon;
@@ -715,24 +860,35 @@ function trayClick() {
   // Toggle: if the modal is open, close it; otherwise show it. Manual
   // tray click never auto-dials — Connect (in the modal) does that
   // explicitly; ensureOnline() from apps is the only other dial path.
-  if (modalWin && !modalWin.classList.contains('minimized')) {
+  if (modalWin && !modalWin.classList.contains("minimized")) {
     hideModal();
   } else {
-    userOpenedModal = true;  // user-initiated → keep open after connect
+    userOpenedModal = true; // user-initiated → keep open after connect
     showModal();
   }
 }
 
 function trayContext(e) {
   const items = [];
-  if (state === 'online') {
-    items.push({ label: 'Disconnect', action: () => disconnect() });
-  } else if (state === 'connecting') {
-    items.push({ label: 'Cancel', action: () => { cancelRequested = true; } });
+  if (state === "online") {
+    items.push({ label: "Disconnect", action: () => disconnect() });
+  } else if (state === "connecting") {
+    items.push({
+      label: "Cancel",
+      action: () => {
+        cancelRequested = true;
+      },
+    });
   } else {
-    items.push({ label: 'Connect…', action: () => ensureOnline().catch(() => {}) });
+    items.push({ label: "Connect…", action: () => ensureOnline().catch(() => {}) });
   }
-  items.push({ label: 'Status…', action: () => { userOpenedModal = true; showModal(); } });
+  items.push({
+    label: "Status…",
+    action: () => {
+      userOpenedModal = true;
+      showModal();
+    },
+  });
   openContextMenu(e.clientX, e.clientY, items);
 }
 
@@ -740,6 +896,7 @@ function trayContext(e) {
 
 let modalWin = null;
 let modalEls = null;
+let modalPromise = null; // in-flight ensureModal() mount, shared by concurrent callers
 // True when the user explicitly opened the modal (tray click or
 // "Status…" from the context menu). Suppresses the auto-close that
 // fires when ensureOnline()'s auto-opened dialog reaches "Connected!"
@@ -748,44 +905,65 @@ let userOpenedModal = false;
 
 async function ensureModal() {
   if (modalWin) return modalWin;
-  modalWin = await mountWindow({
-    app: 'network',
-    title: 'Network',
-    minimized: true,
-    utility: true,
-    noMinimize: true,
-    noMaximize: true,
-    noTaskButton: true,
-    noResize: true,
-    center: true,
-    body: () => loadTemplate('js/network/template.html', 'tpl-network-dialup'),
-  });
-  // 'network' isn't in the app registry (it's a system service), so
-  // glyphForApp returns null. Pin the modem glyph directly on the window
-  // so the switcher's icon slot resolves it via win.getAttribute('icon').
-  modalWin.setAttribute('icon', 'px-modem');
-  modalEls = {
-    status:   modalWin.querySelector('.cb-network-status'),
-    progressWrap: modalWin.querySelector('.cb-network-progress'),
-    progress: modalWin.querySelector('.cb-network-progress-bar'),
-    error:    modalWin.querySelector('.cb-network-error'),
-    connect:  modalWin.querySelector('.cb-network-connect'),
-    cancel:   modalWin.querySelector('.cb-network-cancel'),
-    retry:    modalWin.querySelector('.cb-network-retry'),
-    disconnect: modalWin.querySelector('.cb-network-disconnect'),
-    stats:    modalWin.querySelector('.cb-network-stats'),
-    statPeers:    modalWin.querySelector('.cb-network-stat-peers'),
-    statRooms:    modalWin.querySelector('.cb-network-stat-rooms'),
-    statRelays:   modalWin.querySelector('.cb-network-stat-relays'),
-    statTx:       modalWin.querySelector('.cb-network-stat-tx'),
-    statRx:       modalWin.querySelector('.cb-network-stat-rx'),
-  };
-  modalEls.connect.addEventListener('click', () => ensureOnline().catch(() => {}));
-  modalEls.retry.addEventListener('click',   () => ensureOnline().catch(() => {}));
-  modalEls.cancel.addEventListener('click',  () => { cancelRequested = true; });
-  modalEls.disconnect.addEventListener('click', () => disconnect());
-  updateModalForState();
-  return modalWin;
+  // ensureOnline() fires showModal() and runConnect() WITHOUT awaiting, and
+  // both await ensureModal(). mountWindow is async (it adopts the shadow
+  // stylesheet), so a plain `if (modalWin)` guard races: both calls pass it
+  // before modalWin is set and each mounts a window, leaving an orphan that
+  // never closes (auto-close only hides the one modalWin points at). Cache
+  // the in-flight promise so concurrent callers share a single mount.
+  if (modalPromise) return modalPromise;
+  modalPromise = (async () => {
+    const win = await mountWindow({
+      app: "network",
+      title: "Network",
+      minimized: true,
+      utility: true,
+      noMinimize: true,
+      noMaximize: true,
+      noTaskButton: true,
+      noResize: true,
+      center: true,
+      isolated: true,
+      styles: [styleSheet],
+      body: () => loadTemplate("js/network/template.html", "tpl-network-dialup"),
+    });
+    // 'network' isn't in the app registry (it's a system service), so
+    // glyphForApp returns null. Pin the modem glyph directly on the window
+    // so the switcher's icon slot resolves it via win.getAttribute('icon').
+    win.setAttribute("icon", "px-modem");
+    // Route the titlebar × through hideModal() so it clears userOpenedModal
+    // like every other close path. Without this, closing a user-opened modal
+    // via × leaves the flag stuck true, which then suppresses the auto-close
+    // on the next app-triggered (ensureOnline) connect.
+    win._closeAction = () => hideModal();
+    const root = /** @type {any} */ (win.$root);
+    modalEls = {
+      status: root.querySelector(".cb-network-status"),
+      progressWrap: root.querySelector(".cb-network-progress"),
+      progress: root.querySelector(".cb-network-progress-bar"),
+      error: root.querySelector(".cb-network-error"),
+      connect: root.querySelector(".cb-network-connect"),
+      cancel: root.querySelector(".cb-network-cancel"),
+      retry: root.querySelector(".cb-network-retry"),
+      disconnect: root.querySelector(".cb-network-disconnect"),
+      stats: root.querySelector(".cb-network-stats"),
+      statPeers: root.querySelector(".cb-network-stat-peers"),
+      statRooms: root.querySelector(".cb-network-stat-rooms"),
+      statRelays: root.querySelector(".cb-network-stat-relays"),
+      statTx: root.querySelector(".cb-network-stat-tx"),
+      statRx: root.querySelector(".cb-network-stat-rx"),
+    };
+    modalEls.connect.addEventListener("click", () => ensureOnline().catch(() => {}));
+    modalEls.retry.addEventListener("click", () => ensureOnline().catch(() => {}));
+    modalEls.cancel.addEventListener("click", () => {
+      cancelRequested = true;
+    });
+    modalEls.disconnect.addEventListener("click", () => disconnect());
+    modalWin = win; // publish only once fully wired
+    updateModalForState();
+    return win;
+  })();
+  return modalPromise;
 }
 
 async function showModal() {
@@ -796,42 +974,43 @@ async function showModal() {
 
 function hideModal() {
   if (modalWin) hideWindowGroup(modalWin);
-  userOpenedModal = false;  // re-arm; next showModal decides afresh
+  userOpenedModal = false; // re-arm; next showModal decides afresh
 }
 
 function setStatus(text) {
   if (!modalEls) return;
-  modalEls.status.textContent = text || '';
+  modalEls.status.textContent = text || "";
 }
 
 function setProgress(frac) {
   if (!modalEls) return;
-  modalEls.progress.style.width = Math.round(frac * 100) + '%';
+  modalEls.progress.style.width = Math.round(frac * 100) + "%";
 }
 
 function updateModalForState() {
   if (!modalEls) return;
-  const hasLastError = state === 'offline' && lastError;
+  const hasLastError = state === "offline" && lastError;
   // Visibility per button per state. Retry replaces Connect when the
   // previous dial failed; they do the same thing but the label tells
   // the user "you've been here before."
-  modalEls.connect.hidden    = state !== 'offline' || hasLastError;
-  modalEls.retry.hidden      = !hasLastError;
-  modalEls.cancel.hidden     = state !== 'connecting';
-  modalEls.disconnect.hidden = state !== 'online';
+  modalEls.connect.hidden = state !== "offline" || hasLastError;
+  modalEls.retry.hidden = !hasLastError;
+  modalEls.cancel.hidden = state !== "connecting";
+  modalEls.disconnect.hidden = state !== "online";
   // Status text + error banner per state
-  if (state === 'offline') {
+  if (state === "offline") {
     setProgress(0);
     if (hasLastError) {
-      setStatus('');
+      setStatus("");
       modalEls.error.hidden = false;
-      modalEls.error.textContent = 'Last attempt failed: ' + (lastError.message || lastError.code || 'unknown error');
+      modalEls.error.textContent =
+        "Last attempt failed: " + (lastError.message || lastError.code || "unknown error");
     } else {
-      setStatus('Not connected.');
+      setStatus("Not connected.");
       modalEls.error.hidden = true;
     }
-  } else if (state === 'online') {
-    setStatus('Connected.');
+  } else if (state === "online") {
+    setStatus("Connected.");
     setProgress(1);
     modalEls.error.hidden = true;
   }
@@ -840,24 +1019,26 @@ function updateModalForState() {
   // Progress bar: only meaningful while the dial-up is in flight.
   // Hidden when offline (not yet dialed / disconnected) and when
   // online (the stats panel takes over).
-  if (modalEls.progressWrap) modalEls.progressWrap.hidden = state !== 'connecting';
+  if (modalEls.progressWrap) modalEls.progressWrap.hidden = state !== "connecting";
 
   // Stats panel: only visible while online.
   if (modalEls.stats) {
-    modalEls.stats.hidden = state !== 'online';
-    if (state === 'online') {
-      const { peerCount, roomCount, txBytes, rxBytes, txMsgs, rxMsgs } = getPeerStats();
+    modalEls.stats.hidden = state !== "online";
+    if (state === "online") {
+      const { peerCount, roomCount, txMsgs, rxMsgs } = getPeerStats();
       const relayCount = (() => {
         try {
           const sockets = trysteroMod?.getRelaySockets?.() || {};
           return Object.values(sockets).filter((s) => s && s.readyState === 1).length;
-        } catch { return 0; }
+        } catch {
+          return 0;
+        }
       })();
-      modalEls.statPeers.textContent    = String(peerCount);
-      modalEls.statRooms.textContent    = String(roomCount);
-      modalEls.statRelays.textContent   = String(relayCount);
-      modalEls.statTx.textContent       = String(txMsgs);
-      modalEls.statRx.textContent       = String(rxMsgs);
+      modalEls.statPeers.textContent = String(peerCount);
+      modalEls.statRooms.textContent = String(roomCount);
+      modalEls.statRelays.textContent = String(relayCount);
+      modalEls.statTx.textContent = String(txMsgs);
+      modalEls.statRx.textContent = String(rxMsgs);
     }
   }
 }

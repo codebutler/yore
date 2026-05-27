@@ -8,13 +8,13 @@
 // Strokes are batched per-color so the per-frame redraw is ~6 stroke
 // calls regardless of segment count.
 
-import { registerLayer } from '../../canvas-grid.js';
+import { registerLayer } from "../../canvas-grid.js";
 
-const STEP_HZ           = 14;
-const MAX_PIPES         = 5;
-const TURN_PROB         = 0.22;
-const FILL_CLEAR_RATIO  = 0.42;
-const PIPE_WIDTH_RATIO  = 0.62;   // of CELL
+const STEP_HZ = 14;
+const MAX_PIPES = 5;
+const TURN_PROB = 0.22;
+const FILL_CLEAR_RATIO = 0.42;
+const PIPE_WIDTH_RATIO = 0.62; // of CELL
 const COLORS = [
   [120, 200, 255],
   [180, 140, 255],
@@ -25,13 +25,15 @@ const COLORS = [
 ];
 
 const DIRS = [
-  { dx:  1, dy:  0 },
-  { dx: -1, dy:  0 },
-  { dx:  0, dy:  1 },
-  { dx:  0, dy: -1 },
+  { dx: 1, dy: 0 },
+  { dx: -1, dy: 0 },
+  { dx: 0, dy: 1 },
+  { dx: 0, dy: -1 },
 ];
 
-function key(x, y) { return x * 100000 + y; }
+function key(x, y) {
+  return x * 100000 + y;
+}
 
 function pickColor() {
   return COLORS[Math.floor(Math.random() * COLORS.length)];
@@ -43,7 +45,8 @@ function freshState() {
     segments: [],
     pipes: [],
     lastStep: 0,
-    cols: 0, rows: 0,
+    cols: 0,
+    rows: 0,
   };
 }
 
@@ -70,29 +73,40 @@ function step(s) {
     let dir = p.dir;
     if (Math.random() < TURN_PROB) {
       // 90° turn: if currently horizontal, switch to vertical; else flip.
-      dir = (dir.dx !== 0)
-        ? (Math.random() < 0.5 ? DIRS[2] : DIRS[3])
-        : (Math.random() < 0.5 ? DIRS[0] : DIRS[1]);
+      dir =
+        dir.dx !== 0
+          ? Math.random() < 0.5
+            ? DIRS[2]
+            : DIRS[3]
+          : Math.random() < 0.5
+            ? DIRS[0]
+            : DIRS[1];
     }
 
     // Try the chosen direction; if blocked, try the other three.
-    const order = [dir, ...DIRS.filter(d => d !== dir).sort(() => Math.random() - 0.5)];
+    const order = [dir, ...DIRS.filter((d) => d !== dir).sort(() => Math.random() - 0.5)];
     let chosen = null;
-    let nx = 0, ny = 0;
+    let nx = 0,
+      ny = 0;
     for (const d of order) {
       const tx = p.x + d.dx;
       const ty = p.y + d.dy;
       if (tx < 0 || tx >= s.cols || ty < 0 || ty >= s.rows) continue;
       if (s.occupied.has(key(tx, ty))) continue;
       chosen = d;
-      nx = tx; ny = ty;
+      nx = tx;
+      ny = ty;
       break;
     }
-    if (!chosen) { p.alive = false; continue; }
+    if (!chosen) {
+      p.alive = false;
+      continue;
+    }
 
     s.segments.push({ x1: p.x, y1: p.y, x2: nx, y2: ny, color: p.color });
     s.occupied.add(key(nx, ny));
-    p.x = nx; p.y = ny;
+    p.x = nx;
+    p.y = ny;
     p.dir = chosen;
   }
 
@@ -118,11 +132,16 @@ export function create() {
   function stop() {
     if (!active) return;
     active = false;
-    if (unregister) { unregister(); unregister = null; }
+    if (unregister) {
+      unregister();
+      unregister = null;
+    }
     state = null;
   }
 
-  function isActive() { return active; }
+  function isActive() {
+    return active;
+  }
 
   function draw({ ctx, W, H, CELL }) {
     if (!state) return;
@@ -150,12 +169,15 @@ export function create() {
     for (const seg of s.segments) {
       const k = seg.color[0] * 65536 + seg.color[1] * 256 + seg.color[2];
       let bucket = byColor.get(k);
-      if (!bucket) { bucket = { color: seg.color, segs: [] }; byColor.set(k, bucket); }
+      if (!bucket) {
+        bucket = { color: seg.color, segs: [] };
+        byColor.set(k, bucket);
+      }
       bucket.segs.push(seg);
     }
 
     ctx.lineWidth = CELL * PIPE_WIDTH_RATIO;
-    ctx.lineCap = 'butt';
+    ctx.lineCap = "butt";
     for (const { color, segs } of byColor.values()) {
       ctx.strokeStyle = `rgb(${color[0]},${color[1]},${color[2]})`;
       ctx.shadowColor = ctx.strokeStyle;

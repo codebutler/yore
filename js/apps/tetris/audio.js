@@ -1,8 +1,8 @@
 // Looping playback of the Tetris Theme A MIDI for the Tetris window.
 //
-// Uses Amp's FluidSynthBackend class for synthesis (same engine =
-// same sound), but on an independent instance so Tetris's music can't
-// fight whatever the user has going in Amp. The shared midi-load
+// Uses the shared FluidSynthBackend class for synthesis (same engine =
+// same sound as Amp), but on an independent instance so Tetris's music
+// can't fight whatever the user has going in Amp. The shared midi-load
 // helpers handle RIFF unwrap, parsing, and the skip-to-first-note
 // offset that keeps the theme from feeling like it stalls before
 // starting.
@@ -16,13 +16,13 @@
 // audioCtx.resume happens in start(), which any keystroke/click can
 // trigger.
 
-import { ensureAudio, getAudioCtx, getMasterGain } from '../../audio.js';
-import { FluidSynthBackend } from '../amp/backend-fluidsynth.js';
-import { loadMidiFile, startPlaybackLoop } from '../../midi-playback.js';
+import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.js";
+import { FluidSynthBackend } from "../../midi-fluidsynth.js";
+import { loadMidiFile, startPlaybackLoop } from "../../midi-playback.js";
 
 // Document-relative (no leading slash) so it resolves under a subpath host,
 // not just at the origin root — matches the seeded-media path convention.
-const MIDI_URL = 'music/tetris-theme-a.mid';
+const MIDI_URL = "music/tetris-theme-a.mid";
 
 let backend = null;
 let midi = null;
@@ -46,10 +46,7 @@ async function doInit() {
   backend = new FluidSynthBackend();
   // Run backend.init() and the MIDI fetch in parallel — neither depends
   // on the other until loadMidi.
-  const [, loaded] = await Promise.all([
-    backend.init(ctx, dest),
-    loadMidiFile(MIDI_URL),
-  ]);
+  const [, loaded] = await Promise.all([backend.init(ctx, dest), loadMidiFile(MIDI_URL)]);
   midi = loaded.midi;
   midiBuffer = loaded.buffer;
   skipToSec = loaded.skipToSec;
@@ -59,11 +56,18 @@ async function doInit() {
 export function preload() {
   if (initPromise || backend) return initPromise || Promise.resolve();
   initPromise = doInit().catch((e) => {
-    console.warn('[tetris/audio] preload failed:', e);
+    console.warn("[tetris/audio] preload failed:", e);
     initPromise = null;
     backend?.dispose?.();
     backend = null;
-    if (dest) { try { dest.disconnect(); } catch { /* ignore */ } dest = null; }
+    if (dest) {
+      try {
+        dest.disconnect();
+      } catch {
+        /* ignore */
+      }
+      dest = null;
+    }
     throw e;
   });
   return initPromise;
@@ -78,9 +82,12 @@ function installLoop() {
     onTick: undefined,
     onEnd: () => {
       if (!wantPlaying) return;
-      backend.play(skipToSec)
-        .then(() => { if (wantPlaying) installLoop(); })
-        .catch((e) => console.warn('[tetris/audio] loop restart failed:', e));
+      backend
+        .play(skipToSec)
+        .then(() => {
+          if (wantPlaying) installLoop();
+        })
+        .catch((e) => console.warn("[tetris/audio] loop restart failed:", e));
     },
   });
 }
@@ -94,16 +101,20 @@ export async function start() {
     wantPlaying = false;
     return;
   }
-  if (!wantPlaying) return;  // cancelled while loading
+  if (!wantPlaying) return; // cancelled while loading
   const ctx = getAudioCtx();
-  if (ctx.state === 'suspended') {
-    try { await ctx.resume(); } catch { /* ignore */ }
+  if (ctx.state === "suspended") {
+    try {
+      await ctx.resume();
+    } catch {
+      /* ignore */
+    }
   }
   if (muted) return;
   try {
     await backend.play(skipToSec);
   } catch (e) {
-    console.warn('[tetris/audio] play failed:', e);
+    console.warn("[tetris/audio] play failed:", e);
     wantPlaying = false;
     return;
   }
@@ -115,7 +126,11 @@ export function stop() {
   loop?.stop();
   loop = null;
   if (backend) {
-    try { backend.stop(); } catch { /* ignore */ }
+    try {
+      backend.stop();
+    } catch {
+      /* ignore */
+    }
   }
 }
 
@@ -125,13 +140,21 @@ export function setMuted(m) {
   dest.gain.value = muted ? 0 : 1;
   if (!backend) return;
   if (muted) {
-    try { backend.pause(); } catch { /* ignore */ }
+    try {
+      backend.pause();
+    } catch {
+      /* ignore */
+    }
   } else if (wantPlaying) {
-    backend.play(backend.getPositionSec?.() ?? skipToSec).catch(() => { /* ignore */ });
+    backend.play(backend.getPositionSec?.() ?? skipToSec).catch(() => {
+      /* ignore */
+    });
   }
 }
 
-export function isMuted() { return muted; }
+export function isMuted() {
+  return muted;
+}
 
 export function isPlaying() {
   return !!(backend && wantPlaying && !muted && backend.playing);
@@ -139,7 +162,9 @@ export function isPlaying() {
 
 // Desired-on state — true between start() and stop(), even while loading.
 // game.js renders the music button off this so loading feels instant.
-export function isOn() { return wantPlaying && !muted; }
+export function isOn() {
+  return wantPlaying && !muted;
+}
 
 export function toggle() {
   if (wantPlaying) stop();
@@ -151,11 +176,19 @@ export function toggle() {
 export function dispose() {
   stop();
   if (backend) {
-    try { backend.dispose(); } catch { /* ignore */ }
+    try {
+      backend.dispose();
+    } catch {
+      /* ignore */
+    }
     backend = null;
   }
   if (dest) {
-    try { dest.disconnect(); } catch { /* ignore */ }
+    try {
+      dest.disconnect();
+    } catch {
+      /* ignore */
+    }
     dest = null;
   }
   midi = null;

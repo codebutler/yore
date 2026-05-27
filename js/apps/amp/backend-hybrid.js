@@ -10,15 +10,16 @@
 // mid-song are NOT re-routed — if a "vocal" channel later switches to a piano
 // program, you'll hear it as cat-piano, which is on-brand for this mode.
 
-import { getAudioCtx } from '../../audio.js';
-import { loadScript, loadWorkletModule } from './backend.js';
-import { storage } from '../../app-state.js';
+import { getAudioCtx, loadScript, loadWorkletModule } from "../../audio.js";
+import { storage } from "../../app-state.js";
 
-const MAIN_SF_URL = 'soundfonts/GeneralUser-GS.sf2';
-const CAT_SF_URL = 'soundfonts/Meowsic-Cat.sf2';
-const LIBFLUIDSYNTH_URL = 'https://unpkg.com/js-synthesizer@1.13.0/externals/libfluidsynth-2.4.6.js';
-const JS_SYNTH_URL = 'https://unpkg.com/js-synthesizer@1.13.0/dist/js-synthesizer.js';
-const JS_SYNTH_WORKLET_URL = 'https://unpkg.com/js-synthesizer@1.13.0/dist/js-synthesizer.worklet.js';
+const MAIN_SF_URL = "soundfonts/GeneralUser-GS.sf2";
+const CAT_SF_URL = "soundfonts/Meowsic-Cat.sf2";
+const LIBFLUIDSYNTH_URL =
+  "https://unpkg.com/js-synthesizer@1.13.0/externals/libfluidsynth-2.4.6.js";
+const JS_SYNTH_URL = "https://unpkg.com/js-synthesizer@1.13.0/dist/js-synthesizer.js";
+const JS_SYNTH_WORKLET_URL =
+  "https://unpkg.com/js-synthesizer@1.13.0/dist/js-synthesizer.worklet.js";
 
 // GM voice programs: 52=Choir Aahs, 53=Voice Oohs, 54=Synth Voice,
 // 85=Lead 6 Voice. Strong (but not sufficient) signal — many MIDIs tag a
@@ -30,10 +31,28 @@ const TRUE_VOICE_PROGRAMS = new Set([52, 53, 54, 85]);
 // + solo synth leads. These are the "this MIDI was meant to be sung over"
 // tells.
 const SOLO_MELODIC_PROGRAMS = new Set([
-  56, 57, 58, 59,        // Trumpet, Trombone, Tuba, Muted Trumpet
-  64, 65, 66, 67,        // Soprano/Alto/Tenor/Baritone Sax
-  68, 69, 70, 71, 72, 73, 74, // Oboe, English Horn, Bassoon, Clarinet, Piccolo, Flute, Recorder
-  80, 81, 82, 83, 84, 86, 87, // Synth Lead 1-5,7,8 (85 is in TRUE_VOICE_PROGRAMS)
+  56,
+  57,
+  58,
+  59, // Trumpet, Trombone, Tuba, Muted Trumpet
+  64,
+  65,
+  66,
+  67, // Soprano/Alto/Tenor/Baritone Sax
+  68,
+  69,
+  70,
+  71,
+  72,
+  73,
+  74, // Oboe, English Horn, Bassoon, Clarinet, Piccolo, Flute, Recorder
+  80,
+  81,
+  82,
+  83,
+  84,
+  86,
+  87, // Synth Lead 1-5,7,8 (85 is in TRUE_VOICE_PROGRAMS)
 ]);
 const NAME_RE = /vocal|voice|lead|melody|sing/i;
 const BASS_PROGRAMS_LO = 32;
@@ -46,7 +65,7 @@ function aggregateByChannel(midi) {
   const out = new Map();
   for (const t of midi.tracks) {
     if (!t.notes || t.notes.length === 0) continue;
-    if (typeof t.channel !== 'number') continue;
+    if (typeof t.channel !== "number") continue;
     let e = out.get(t.channel);
     if (!e) {
       e = { channel: t.channel, notes: [], programs: [], names: [] };
@@ -63,13 +82,13 @@ function aggregateByChannel(midi) {
 // likelihood. Returns a score (higher = more vocal-like) and the features so
 // they can be logged for debugging.
 function scoreChannel(e) {
-  if (e.channel === 9) return { score: -Infinity, why: 'drums' };
+  if (e.channel === 9) return { score: -Infinity, why: "drums" };
   const count = e.notes.length;
-  if (count < 30) return { score: -Infinity, why: 'too few notes' };
+  if (count < 30) return { score: -Infinity, why: "too few notes" };
   // If any program on this channel is a bass, treat the whole channel as
   // bass — channels rarely change role between instruments mid-song.
-  if (e.programs.some(p => p >= BASS_PROGRAMS_LO && p <= BASS_PROGRAMS_HI)) {
-    return { score: -Infinity, why: 'bass family' };
+  if (e.programs.some((p) => p >= BASS_PROGRAMS_LO && p <= BASS_PROGRAMS_HI)) {
+    return { score: -Infinity, why: "bass family" };
   }
   const sorted = [...e.notes].sort((a, b) => a.time - b.time);
   const avgPitch = e.notes.reduce((a, n) => a + n.midi, 0) / count;
@@ -94,17 +113,17 @@ function scoreChannel(e) {
   if (midPitch) score += 20;
   if (modDur) score += 15;
   if (modCount) score += 10;
-  if (e.programs.some(p => TRUE_VOICE_PROGRAMS.has(p))) score += 25;
-  if (e.programs.some(p => SOLO_MELODIC_PROGRAMS.has(p))) score += 18;
-  if (e.names.some(n => NAME_RE.test(n))) score += 25;
-  if (overlapRatio > 0.40) score -= 60;
+  if (e.programs.some((p) => TRUE_VOICE_PROGRAMS.has(p))) score += 25;
+  if (e.programs.some((p) => SOLO_MELODIC_PROGRAMS.has(p))) score += 18;
+  if (e.names.some((n) => NAME_RE.test(n))) score += 25;
+  if (overlapRatio > 0.4) score -= 60;
   if (avgDur > 1.8) score -= 50;
   if (avgDur < 0.06) score -= 50;
   if (avgPitch < 45 || avgPitch > 88) score -= 25;
-  const range = Math.max(...e.notes.map(n => n.midi)) - Math.min(...e.notes.map(n => n.midi));
-  if (range < 4) score -= 30;                       // single-pitch ostinato
+  const range = Math.max(...e.notes.map((n) => n.midi)) - Math.min(...e.notes.map((n) => n.midi));
+  if (range < 4) score -= 30; // single-pitch ostinato
 
-  const why = `prog=${e.programs.join('/')} notes=${count} avgPitch=${avgPitch.toFixed(0)} avgDur=${avgDur.toFixed(2)} mono=${(overlapRatio*100).toFixed(0)}%`;
+  const why = `prog=${e.programs.join("/")} notes=${count} avgPitch=${avgPitch.toFixed(0)} avgDur=${avgDur.toFixed(2)} mono=${(overlapRatio * 100).toFixed(0)}%`;
   return { score, why };
 }
 
@@ -112,16 +131,16 @@ function scoreChannel(e) {
 // the highest. Returns { chans: Set<number>, mode, why } so the caller can
 // log what was picked and why.
 function findVocalChannels(midi) {
-  if (!midi || !midi.tracks) return { chans: new Set(), mode: 'none', why: '' };
+  if (!midi || !midi.tracks) return { chans: new Set(), mode: "none", why: "" };
   const byChan = aggregateByChannel(midi);
-  let best = { channel: -1, score: -Infinity, why: '' };
+  let best = { channel: -1, score: -Infinity, why: "" };
   for (const e of byChan.values()) {
     const s = scoreChannel(e);
     if (s.score > best.score) best = { channel: e.channel, score: s.score, why: s.why };
   }
   return {
     chans: best.channel >= 0 && Number.isFinite(best.score) ? new Set([best.channel]) : new Set(),
-    mode: 'best-score',
+    mode: "best-score",
     why: best.why,
   };
 }
@@ -131,19 +150,19 @@ function findVocalChannels(midi) {
 // Persists across sessions.
 function manualOverride(file) {
   if (!file) return null;
-  const arr = storage.getJson('cb-hybrid-channels:' + file, null);
-  if (!Array.isArray(arr) || !arr.every(n => typeof n === 'number')) return null;
+  const arr = storage.getJson("cb-hybrid-channels:" + file, null);
+  if (!Array.isArray(arr) || !arr.every((n) => typeof n === "number")) return null;
   return new Set(arr);
 }
 
 // Console helper so the user can fix a wrong auto-pick without UI: e.g.,
 // __setCatChannels('numb.mid', [7])  routes channel 7 to the cat synth.
 // Pass null/[] to clear the override and fall back to auto-detection.
-if (typeof window !== 'undefined') {
+if (typeof window !== "undefined") {
   /** @type {any} */ (window).__setCatChannels = (file, chans) => {
-    if (!chans || chans.length === 0) storage.remove('cb-hybrid-channels:' + file);
-    else storage.setJson('cb-hybrid-channels:' + file, chans);
-    console.log('[hybrid] override saved for', file, '→', chans);
+    if (!chans || chans.length === 0) storage.remove("cb-hybrid-channels:" + file);
+    else storage.setJson("cb-hybrid-channels:" + file, chans);
+    console.log("[hybrid] override saved for", file, "→", chans);
   };
 }
 
@@ -155,7 +174,7 @@ async function loadSynth(audioCtx, destination, sfUrl) {
   const node = synth.createAudioNode(audioCtx);
   node.connect(destination);
   const resp = await fetch(sfUrl);
-  if (!resp.ok) throw new Error('SoundFont fetch failed: ' + resp.status + ' ' + sfUrl);
+  if (!resp.ok) throw new Error("SoundFont fetch failed: " + resp.status + " " + sfUrl);
   const buf = await resp.arrayBuffer();
   await synth.loadSFont(buf);
   return { synth, node };
@@ -163,7 +182,7 @@ async function loadSynth(audioCtx, destination, sfUrl) {
 
 export class HybridBackend {
   constructor() {
-    this.main = null;   // { synth, node }
+    this.main = null; // { synth, node }
     this.cat = null;
     this.currentMidi = null;
     this.playing = false;
@@ -186,10 +205,18 @@ export class HybridBackend {
   dispose() {
     for (const s of [this.main, this.cat]) {
       if (!s) continue;
-      try { s.synth.stopPlayer(); } catch (e) {}
-      try { s.synth.resetPlayer(); } catch (e) {}
-      try { s.node.disconnect(); } catch (e) {}
-      try { s.synth.close(); } catch (e) {}
+      try {
+        s.synth.stopPlayer();
+      } catch {}
+      try {
+        s.synth.resetPlayer();
+      } catch {}
+      try {
+        s.node.disconnect();
+      } catch {}
+      try {
+        s.synth.close();
+      } catch {}
     }
     this.main = null;
     this.cat = null;
@@ -197,7 +224,9 @@ export class HybridBackend {
     this.playing = false;
   }
 
-  isReady() { return !!(this.main && this.cat); }
+  isReady() {
+    return !!(this.main && this.cat);
+  }
 
   _secToTick(sec) {
     if (!this.currentMidi || !this.currentMidi.duration) return 0;
@@ -217,19 +246,37 @@ export class HybridBackend {
     const override = manualOverride(file);
     if (override) {
       this.vocalChannels = override;
-      console.log('[hybrid] vocal channels:', [...override].join(','), 'via manual override for', file);
+      console.log(
+        "[hybrid] vocal channels:",
+        [...override].join(","),
+        "via manual override for",
+        file,
+      );
     } else {
       const pick = findVocalChannels(midi);
       this.vocalChannels = pick.chans;
-      console.log('[hybrid] vocal channels:', [...pick.chans].join(',') || '(none)', 'via', pick.mode, '—', pick.why);
-      console.log('[hybrid] to override: __setCatChannels("' + (file || '<file>') + '", [N])');
+      console.log(
+        "[hybrid] vocal channels:",
+        [...pick.chans].join(",") || "(none)",
+        "via",
+        pick.mode,
+        "—",
+        pick.why,
+      );
+      console.log('[hybrid] to override: __setCatChannels("' + (file || "<file>") + '", [N])');
     }
 
     for (const s of [this.main, this.cat]) {
-      try { await s.synth.stopPlayer(); } catch (e) {}
-      try { await s.synth.resetPlayer(); } catch (e) {}
+      try {
+        await s.synth.stopPlayer();
+      } catch {}
+      try {
+        await s.synth.resetPlayer();
+      } catch {}
       for (let c = 0; c < 16; c++) {
-        try { s.synth.midiAllSoundsOff(c); } catch (e) {}
+        try {
+          s.synth.midiAllSoundsOff(c);
+        } catch {}
       }
       await s.synth.addSMFDataToPlayer(midiArrayBuffer);
     }
@@ -245,10 +292,14 @@ export class HybridBackend {
     for (let c = 0; c < 16; c++) {
       const isMuted = this.userMutedChannels.has(c);
       const isVocal = this.vocalChannels.has(c);
-      const mainVol = isMuted ? 0 : (isVocal ? 0 : 127);
-      const catVol  = isMuted ? 0 : (isVocal ? 127 : 0);
-      try { this.main.synth.midiControl(c, 7, mainVol); } catch (e) {}
-      try { this.cat.synth.midiControl(c, 7, catVol); } catch (e) {}
+      const mainVol = isMuted ? 0 : isVocal ? 0 : 127;
+      const catVol = isMuted ? 0 : isVocal ? 127 : 0;
+      try {
+        this.main.synth.midiControl(c, 7, mainVol);
+      } catch {}
+      try {
+        this.cat.synth.midiControl(c, 7, catVol);
+      } catch {}
     }
   }
 
@@ -256,7 +307,9 @@ export class HybridBackend {
     if (!this.main || !this.cat) return;
     const tick = this._secToTick(fromSec);
     for (const s of [this.main, this.cat]) {
-      try { await s.synth.seekPlayer(fromSec > 0.01 ? tick : 0); } catch (e) {}
+      try {
+        await s.synth.seekPlayer(fromSec > 0.01 ? tick : 0);
+      } catch {}
     }
     this._applyChannelRouting();
     this.playStartTime = getAudioCtx().currentTime - fromSec;
@@ -272,9 +325,13 @@ export class HybridBackend {
     this.pausedAt = Math.max(0, getAudioCtx().currentTime - this.playStartTime);
     this.playing = false;
     for (const s of [this.main, this.cat]) {
-      try { s.synth.stopPlayer(); } catch (e) {}
+      try {
+        s.synth.stopPlayer();
+      } catch {}
       for (let c = 0; c < 16; c++) {
-        try { s.synth.midiAllSoundsOff(c); } catch (e) {}
+        try {
+          s.synth.midiAllSoundsOff(c);
+        } catch {}
       }
     }
   }
@@ -284,10 +341,16 @@ export class HybridBackend {
     this.pausedAt = 0;
     if (!this.main || !this.cat) return;
     for (const s of [this.main, this.cat]) {
-      try { s.synth.stopPlayer(); } catch (e) {}
-      try { s.synth.seekPlayer(0); } catch (e) {}
+      try {
+        s.synth.stopPlayer();
+      } catch {}
+      try {
+        s.synth.seekPlayer(0);
+      } catch {}
       for (let c = 0; c < 16; c++) {
-        try { s.synth.midiAllSoundsOff(c); } catch (e) {}
+        try {
+          s.synth.midiAllSoundsOff(c);
+        } catch {}
       }
     }
   }
@@ -297,17 +360,27 @@ export class HybridBackend {
     const wasPlaying = this.playing;
     const tick = this._secToTick(toSec);
     for (const s of [this.main, this.cat]) {
-      try { s.synth.stopPlayer(); } catch (e) {}
+      try {
+        s.synth.stopPlayer();
+      } catch {}
       for (let c = 0; c < 16; c++) {
-        try { s.synth.midiAllSoundsOff(c); } catch (e) {}
+        try {
+          s.synth.midiAllSoundsOff(c);
+        } catch {}
       }
-      try { s.synth.seekPlayer(tick); } catch (e) {}
+      try {
+        s.synth.seekPlayer(tick);
+      } catch {}
     }
     this._applyChannelRouting();
     if (wasPlaying) {
       this.playStartTime = getAudioCtx().currentTime - toSec;
-      try { this.main.synth.playPlayer(); } catch (e) {}
-      try { this.cat.synth.playPlayer(); } catch (e) {}
+      try {
+        this.main.synth.playPlayer();
+      } catch {}
+      try {
+        this.cat.synth.playPlayer();
+      } catch {}
     } else {
       this.pausedAt = toSec;
     }
@@ -336,8 +409,12 @@ export class HybridBackend {
     else this.userMutedChannels.delete(channel);
     this._applyChannelRouting();
     if (muted && this.main && this.cat) {
-      try { this.main.synth.midiAllNotesOff(channel); } catch (e) {}
-      try { this.cat.synth.midiAllNotesOff(channel); } catch (e) {}
+      try {
+        this.main.synth.midiAllNotesOff(channel);
+      } catch {}
+      try {
+        this.cat.synth.midiAllNotesOff(channel);
+      } catch {}
     }
   }
 }

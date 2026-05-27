@@ -5,14 +5,10 @@
 // hammering the network; page GETs are never cached — each navigation is a
 // real request, so the host's hit counter ticks once per genuine view.
 
-import { getActions, findPeerByPubkey } from './lobby.js';
-import { getIdentitySync } from '../net-fs/identity.js';
-import { SELF } from '../network/index.js';
-import {
-  KIND_INFO, KIND_GET,
-  PROTOCOL_VERSION, REQ_TIMEOUT_MS,
-  newReqId,
-} from './protocol.js';
+import { getActions, findPeerByPubkey } from "./lobby.js";
+import { getIdentitySync } from "../net-fs/identity.js";
+import { SELF } from "../network/index.js";
+import { KIND_INFO, KIND_GET, PROTOCOL_VERSION, REQ_TIMEOUT_MS, newReqId } from "./protocol.js";
 
 const INFO_TTL_MS = 5000;
 
@@ -28,7 +24,7 @@ export function start() {
   const actions = getActions();
   if (!actions) return;
   actions.recvResp((payload) => {
-    if (!payload || typeof payload !== 'object') return;
+    if (!payload || typeof payload !== "object") return;
     const entry = pending.get(payload.reqId);
     if (!entry) return;
     clearTimeout(entry.timer);
@@ -41,7 +37,7 @@ export function start() {
 export function stop() {
   for (const entry of pending.values()) {
     clearTimeout(entry.timer);
-    entry.resolve({ ok: false, error: 'ECANCELLED' });
+    entry.resolve({ ok: false, error: "ECANCELLED" });
   }
   pending.clear();
   infoCache.clear();
@@ -58,23 +54,24 @@ function sendAndWait(pubkey, body) {
   // req→serve→resp path a peer would take, no special-case here.
   const self = getIdentitySync();
   const target = self && pubkey === self.pubkey ? SELF : findPeerByPubkey(pubkey);
-  if (!target) return Promise.resolve({ ok: false, error: 'EOFFLINE' });
+  if (!target) return Promise.resolve({ ok: false, error: "EOFFLINE" });
   const actions = getActions();
-  if (!actions) return Promise.resolve({ ok: false, error: 'EOFFLINE' });
+  if (!actions) return Promise.resolve({ ok: false, error: "EOFFLINE" });
 
   const reqId = newReqId();
   const req = { ...body, v: PROTOCOL_VERSION, reqId };
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
       pending.delete(reqId);
-      resolve({ ok: false, error: 'ETIMEDOUT' });
+      resolve({ ok: false, error: "ETIMEDOUT" });
     }, REQ_TIMEOUT_MS);
     pending.set(reqId, { resolve, timer });
-    try { actions.sendReq(req, target); }
-    catch (e) {
+    try {
+      actions.sendReq(req, target);
+    } catch {
       clearTimeout(timer);
       pending.delete(reqId);
-      resolve({ ok: false, error: 'ESEND' });
+      resolve({ ok: false, error: "ESEND" });
     }
   });
 }
@@ -97,7 +94,7 @@ export async function get(pubkey, path, query) {
 }
 
 function makeErr(code) {
-  const e = new Error(code || 'EIO');
-  e.code = code || 'EIO';
+  const e = new Error(code || "EIO");
+  e.code = code || "EIO";
   return e;
 }

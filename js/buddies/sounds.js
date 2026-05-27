@@ -3,7 +3,7 @@
 // is loaded lazily on first sound play so users who never sign on
 // don't pay for it.
 
-import { current as currentIdentity } from '../../identity.js';
+import { current as currentIdentity } from "../identity.js";
 
 // Tone.js is loaded lazily on first sound play. If the CDN flakes
 // (network drop, transient 5xx, mid-deploy), sounds silently no-op
@@ -14,9 +14,9 @@ let TonePromise = null;
 function getTone() {
   if (TonePromise) return TonePromise;
   const candidates = [
-    'https://esm.run/tone',
-    'https://esm.sh/tone',
-    'https://cdn.jsdelivr.net/npm/tone/+esm',
+    "https://esm.run/tone",
+    "https://esm.sh/tone",
+    "https://cdn.jsdelivr.net/npm/tone/+esm",
   ];
   TonePromise = (async () => {
     let lastErr;
@@ -28,7 +28,7 @@ function getTone() {
         lastErr = e;
       }
     }
-    console.warn('[Buddies] Tone.js failed to load — sounds disabled.', lastErr);
+    console.warn("[Buddies] Tone.js failed to load — sounds disabled.", lastErr);
     return null;
   })();
   return TonePromise;
@@ -43,7 +43,7 @@ async function ensureStarted() {
       await Tone.start();
       started = true;
     } catch (e) {
-      console.warn('[Buddies] Tone.start() failed — sounds disabled.', e);
+      console.warn("[Buddies] Tone.start() failed — sounds disabled.", e);
       return null;
     }
   }
@@ -67,14 +67,16 @@ export async function doorOpen() {
   try {
     const now = Tone.now();
     const synth = new Tone.Synth({
-      oscillator: { type: 'sine' },
+      oscillator: { type: "sine" },
       envelope: { attack: 0.005, decay: 0.18, sustain: 0, release: 0.2 },
     }).toDestination();
     synth.volume.value = -8;
-    synth.triggerAttackRelease('C5', 0.14, now);
-    synth.triggerAttackRelease('G5', 0.22, now + 0.12);
+    synth.triggerAttackRelease("C5", 0.14, now);
+    synth.triggerAttackRelease("G5", 0.22, now + 0.12);
     setTimeout(() => synth.dispose(), 600);
-  } catch (e) { console.warn('[Buddies] doorOpen failed', e); }
+  } catch (e) {
+    console.warn("[Buddies] doorOpen failed", e);
+  }
 }
 
 export async function doorSlam() {
@@ -84,14 +86,16 @@ export async function doorSlam() {
   try {
     const now = Tone.now();
     const synth = new Tone.Synth({
-      oscillator: { type: 'sine' },
+      oscillator: { type: "sine" },
       envelope: { attack: 0.005, decay: 0.18, sustain: 0, release: 0.2 },
     }).toDestination();
     synth.volume.value = -8;
-    synth.triggerAttackRelease('G5', 0.14, now);
-    synth.triggerAttackRelease('C5', 0.22, now + 0.12);
+    synth.triggerAttackRelease("G5", 0.14, now);
+    synth.triggerAttackRelease("C5", 0.22, now + 0.12);
     setTimeout(() => synth.dispose(), 600);
-  } catch (e) { console.warn('[Buddies] doorSlam failed', e); }
+  } catch (e) {
+    console.warn("[Buddies] doorSlam failed", e);
+  }
 }
 
 export async function messageDing() {
@@ -101,14 +105,16 @@ export async function messageDing() {
   try {
     const now = Tone.now();
     const synth = new Tone.Synth({
-      oscillator: { type: 'sine' },
+      oscillator: { type: "sine" },
       envelope: { attack: 0.005, decay: 0.12, sustain: 0, release: 0.1 },
     }).toDestination();
     synth.volume.value = -8;
-    synth.triggerAttackRelease('A5', 0.08, now);
-    synth.triggerAttackRelease('D6', 0.12, now + 0.09);
+    synth.triggerAttackRelease("A5", 0.08, now);
+    synth.triggerAttackRelease("D6", 0.12, now + 0.09);
     setTimeout(() => synth.dispose(), 500);
-  } catch (e) { console.warn('[Buddies] messageDing failed', e); }
+  } catch (e) {
+    console.warn("[Buddies] messageDing failed", e);
+  }
 }
 
 export async function knock() {
@@ -117,8 +123,8 @@ export async function knock() {
   if (!Tone) return;
   try {
     const now = Tone.now();
-    const filter = new Tone.Filter({ frequency: 250, type: 'lowpass' }).toDestination();
-    const noise = new Tone.Noise('pink').connect(filter);
+    const filter = new Tone.Filter({ frequency: 250, type: "lowpass" }).toDestination();
+    const noise = new Tone.Noise("pink").connect(filter);
     const gain = new Tone.Gain(0);
     filter.connect(gain);
     gain.connect(Tone.Destination);
@@ -131,6 +137,12 @@ export async function knock() {
     thump(now + 0.18);
     noise.start(now);
     noise.stop(now + 0.3);
-    setTimeout(() => { noise.dispose(); filter.dispose(); gain.dispose(); }, 500);
-  } catch (e) { console.warn('[Buddies] knock failed', e); }
+    setTimeout(() => {
+      noise.dispose();
+      filter.dispose();
+      gain.dispose();
+    }, 500);
+  } catch (e) {
+    console.warn("[Buddies] knock failed", e);
+  }
 }

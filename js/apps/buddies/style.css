@@ -114,40 +114,40 @@
 /* Desktop: pin the sign-on view back to its compact card form factor.
    The window is shrink-to-fit, so .cb-talk-signon's intrinsic width also
    sets the window width. */
-html:not(.mobile) .cb-talk-signon {
+:host(:not([mobile])) .cb-talk-signon {
   width: 220px;
   height: auto;
 }
-html:not(.mobile) .cb-talk-signon-logo {
+:host(:not([mobile])) .cb-talk-signon-logo {
   flex: 0 0 auto;
   padding: 22px 12px 16px;
 }
-html:not(.mobile) .cb-talk-signon-icon {
+:host(:not([mobile])) .cb-talk-signon-icon {
   width: 96px;
   height: 96px;
 }
-html:not(.mobile) .cb-talk-signon-wordmark {
+:host(:not([mobile])) .cb-talk-signon-wordmark {
   margin-top: 12px;
   font-size: 14px;
 }
-html:not(.mobile) .cb-talk-signon-form {
+:host(:not([mobile])) .cb-talk-signon-form {
   gap: 10px;
   padding: 14px 14px 4px;
 }
-html:not(.mobile) .cb-talk-signon-form .cb-talk-field { font-size: 12px; }
+:host(:not([mobile])) .cb-talk-signon-form .cb-talk-field { font-size: 12px; }
 /* Input keeps base.css's input sizing on desktop. Mobile bumps it via
    the rule below. */
-html.mobile .cb-talk-signon-form input {
+:host([mobile]) .cb-talk-signon-form input {
   font-size: 18px;
   padding: 10px 12px;
 }
-html:not(.mobile) .cb-talk-signon-status { font-size: 12px; }
-html:not(.mobile) .cb-talk-signon-error { font-size: 13px; }
-html:not(.mobile) .cb-talk-signon-actions {
+:host(:not([mobile])) .cb-talk-signon-status { font-size: 12px; }
+:host(:not([mobile])) .cb-talk-signon-error { font-size: 13px; }
+:host(:not([mobile])) .cb-talk-signon-actions {
   justify-content: flex-end;
   padding: 8px 14px 14px;
 }
-html:not(.mobile) .cb-talk-signon-actions .cb-talk-signon-go {
+:host(:not([mobile])) .cb-talk-signon-actions .cb-talk-signon-go {
   flex: 0 0 auto;
   min-height: 0;
   font-size: inherit;
@@ -359,23 +359,23 @@ html:not(.mobile) .cb-talk-signon-actions .cb-talk-signon-go {
 /* Mobile buddy list: scale up the touch targets and densify-spacing so
    each row, group header, and footer button reaches ~44px. The compact
    desktop values stay as the base; this block lifts them on mobile. */
-html.mobile .cb-talk-self {
+:host([mobile]) .cb-talk-self {
   padding: 12px 16px;
   gap: 12px;
   align-items: center;
 }
-html.mobile .cb-talk-self-icon {
+:host([mobile]) .cb-talk-self-icon {
   width: 40px;
   height: 40px;
 }
-html.mobile .cb-talk-self-name { font-size: 18px; }
-html.mobile .cb-talk-self-status {
+:host([mobile]) .cb-talk-self-name { font-size: 18px; }
+:host([mobile]) .cb-talk-self-status {
   font-size: 16px;
   padding: 6px 26px 6px 8px;
   min-height: 36px;
 }
-html.mobile .cb-talk-self-sharing .cb-talk-buddy-activity { font-size: 14px; }
-html.mobile .cb-talk-group-header {
+:host([mobile]) .cb-talk-self-sharing .cb-talk-buddy-activity { font-size: 14px; }
+:host([mobile]) .cb-talk-group-header {
   padding: 12px 16px;
   font-size: 14px;
   min-height: 44px;
@@ -383,52 +383,36 @@ html.mobile .cb-talk-group-header {
   align-items: center;
   gap: 6px;
 }
-html.mobile .cb-talk-group-count { font-size: 13px; }
-html.mobile .cb-talk-group-list { padding: 4px 0; }
-html.mobile .cb-talk-buddy-row,
-html.mobile .cb-talk-room-row {
+:host([mobile]) .cb-talk-group-count { font-size: 13px; }
+:host([mobile]) .cb-talk-group-list { padding: 4px 0; }
+:host([mobile]) .cb-talk-buddy-row,
+:host([mobile]) .cb-talk-room-row {
   padding: 10px 16px;
   font-size: 18px;
   min-height: 44px;
   gap: 12px;
 }
-html.mobile .cb-talk-buddy-list-foot {
+:host([mobile]) .cb-talk-buddy-list-foot {
   gap: 8px;
   padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
   justify-content: space-around;
 }
-html.mobile .cb-talk-buddy-list-foot .cb-talk-actionbtn {
+:host([mobile]) .cb-talk-buddy-list-foot .cb-talk-actionbtn {
   flex: 1;
   width: auto;
   height: 48px;
   min-width: 0;
 }
-html.mobile .cb-talk-buddy-list-foot .cb-talk-actionbtn .px-icon {
+:host([mobile]) .cb-talk-buddy-list-foot .cb-talk-actionbtn .px-icon {
   width: 24px;
   height: 24px;
 }
 
-/* ── context menu ────────────────────────────────────────────────────── */
-.cb-talk-context-menu {
-  position: fixed;
-  background: var(--bg-window);
-  border: 1px solid rgb(var(--c-accent) / 0.55);
-  box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.2);
-  z-index: 9999;
-  font-family: 'VT323', monospace;
-  font-size: 14px;
-  min-width: 180px;
-  padding: 2px 0;
-}
-.cb-talk-context-item {
-  padding: 3px 14px;
-  color: rgb(var(--c-fg) / 0.85);
-  cursor: var(--cursor-pointer);
-}
-.cb-talk-context-item:hover {
-  background: rgb(var(--c-accent) / 0.2);
-  color: rgb(var(--c-fg) / 1);
-}
+/* Context menu, smiley picker, and @-mention autocomplete popovers live in
+   js/apps/buddies/popover-styles.css — those floaters mount to document.body
+   (outside every window's shadow), so their CSS stays on the global document.
+   The in-window pieces (smiley toolbar button, inline @-mention chips) remain
+   below. */
 
 /* ── IM window ───────────────────────────────────────────────────────── */
 .cb-talk-im {
@@ -653,140 +637,72 @@ html.mobile .cb-talk-buddy-list-foot .cb-talk-actionbtn .px-icon {
   height: 16px;
   image-rendering: pixelated;
 }
-.cb-talk-smiley-popover {
-  background: var(--bg-window);
-  border: 1px solid rgb(var(--c-accent) / 0.55);
-  box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.2);
-  padding: 4px;
-  display: grid;
-  grid-template-columns: repeat(4, 28px);
-  gap: 2px;
-  z-index: 10000;
-}
-
-/* @-mention autocomplete popover. Anchored above the composer textarea,
-   shows up to ~8 candidate members. Keyboard nav uses .active for the
-   currently-highlighted row. */
-.cb-talk-mention-popover {
-  background: var(--bg-window);
-  border: 1px solid rgb(var(--c-accent) / 0.55);
-  box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.2);
-  padding: 2px;
-  z-index: 10000;
-  min-width: 160px;
-  max-height: 200px;
-  overflow-y: auto;
-}
-.cb-talk-mention-menu {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.cb-talk-mention-item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 6px;
-  font-family: 'VT323', monospace;
-  font-size: 14px;
-  color: rgb(var(--c-fg) / 0.9);
-  cursor: var(--cursor-pointer);
-}
-.cb-talk-mention-item:hover,
-.cb-talk-mention-item.active {
-  background: rgb(var(--c-accent) / 0.18);
-  color: rgb(var(--c-fg) / 1);
-}
-.cb-talk-mention-item img {
-  width: 16px;
-  height: 16px;
-  image-rendering: pixelated;
-  flex: 0 0 auto;
-}
-.cb-talk-smiley-choice {
-  width: 28px;
-  height: 28px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid transparent;
-  background: transparent;
-  padding: 0;
-  cursor: var(--cursor-pointer);
-}
-.cb-talk-smiley-choice:hover {
-  background: rgb(var(--c-accent) / 0.12);
-  border-color: rgb(var(--c-accent) / 0.4);
-}
-.cb-talk-smiley-choice img {
-  width: 16px;
-  height: 16px;
-  image-rendering: pixelated;
-  pointer-events: none;
-}
+/* The smiley-picker grid + .cb-talk-smiley-choice items, plus the @-mention
+   autocomplete popover, live in popover-styles.css (body-mounted, global
+   scope). Only the in-window smiley toolbar button stays here. */
 
 /* Mobile IM window: drop the 380px floor, scale up the log + toolbar +
    textarea touch targets, and collapse the secondary action buttons
    (Warn/Block/Add Buddy/Get Info) so the action bar fits Send + avatar.
    The hidden actions stay reachable via the buddy-list context menu. */
-html.mobile .cb-talk-im {
+:host([mobile]) .cb-talk-im {
   min-width: 0;
   min-height: 0;
 }
-html.mobile .cb-talk-im-head {
+:host([mobile]) .cb-talk-im-head {
   padding: 10px 14px;
   gap: 10px;
 }
-html.mobile .cb-talk-im-name { font-size: 18px; }
-html.mobile .cb-talk-im-substatus { font-size: 13px; }
-html.mobile .cb-talk-im-log {
+:host([mobile]) .cb-talk-im-name { font-size: 18px; }
+:host([mobile]) .cb-talk-im-substatus { font-size: 13px; }
+:host([mobile]) .cb-talk-im-log {
   padding: 10px 14px;
   font-size: 15px;
 }
-html.mobile .cb-talk-im-toolbar {
+:host([mobile]) .cb-talk-im-toolbar {
   gap: 6px;
   padding: 6px 8px;
 }
-html.mobile .cb-talk-im-toolbar .cb-talk-tool {
+:host([mobile]) .cb-talk-im-toolbar .cb-talk-tool {
   font-size: 15px;
   padding: 6px 10px;
   min-width: 36px;
   min-height: 36px;
 }
-html.mobile .cb-talk-im-toolbar .cb-talk-tool .px-icon {
+:host([mobile]) .cb-talk-im-toolbar .cb-talk-tool .px-icon {
   width: 18px;
   height: 18px;
 }
-html.mobile .cb-talk-im-toolbar .cb-talk-tool-color input {
+:host([mobile]) .cb-talk-im-toolbar .cb-talk-tool-color input {
   height: 28px;
   width: 32px;
 }
-html.mobile .cb-talk-im-toolbar .cb-talk-smiley-btn-img {
+:host([mobile]) .cb-talk-im-toolbar .cb-talk-smiley-btn-img {
   width: 22px;
   height: 22px;
 }
-html.mobile .cb-talk-im-input { padding: 8px 10px; }
-html.mobile .cb-talk-im-textarea {
+:host([mobile]) .cb-talk-im-input { padding: 8px 10px; }
+:host([mobile]) .cb-talk-im-textarea {
   font-size: 16px;
   padding: 8px 10px;
   min-height: 44px;
 }
-html.mobile .cb-talk-im-actionbar {
+:host([mobile]) .cb-talk-im-actionbar {
   gap: 8px;
   padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
 }
-html.mobile .cb-talk-im-warn,
-html.mobile .cb-talk-im-block,
-html.mobile .cb-talk-im-addbuddy,
-html.mobile .cb-talk-im-getinfo { display: none; }
-html.mobile .cb-talk-im-send {
+:host([mobile]) .cb-talk-im-warn,
+:host([mobile]) .cb-talk-im-block,
+:host([mobile]) .cb-talk-im-addbuddy,
+:host([mobile]) .cb-talk-im-getinfo { display: none; }
+:host([mobile]) .cb-talk-im-send {
   min-height: 48px;
   padding: 0 18px;
   font-size: 15px;
   flex-direction: row;
   gap: 6px;
 }
-html.mobile .cb-talk-im-send .px-icon {
+:host([mobile]) .cb-talk-im-send .px-icon {
   width: 20px;
   height: 20px;
 }
@@ -954,16 +870,16 @@ html.mobile .cb-talk-im-send .px-icon {
 /* Mobile chat room: drop the desktop's 480px floor, hide the side member
    list (it's secondary on phone-sized viewports), and pump up touch
    targets in the toolbar and input row. */
-html.mobile .cb-talk-room {
+:host([mobile]) .cb-talk-room {
   min-width: 0;
   min-height: 0;
 }
-html.mobile .cb-talk-room-head {
+:host([mobile]) .cb-talk-room-head {
   padding: 10px 14px;
   gap: 10px;
 }
-html.mobile .cb-talk-room-topic { font-size: 15px; min-height: 22px; }
-html.mobile .cb-talk-room-head .cb-talk-tool {
+:host([mobile]) .cb-talk-room-topic { font-size: 15px; min-height: 22px; }
+:host([mobile]) .cb-talk-room-head .cb-talk-tool {
   font-size: 14px;
   padding: 6px 12px;
   min-height: 36px;
@@ -971,8 +887,8 @@ html.mobile .cb-talk-room-head .cb-talk-tool {
 /* The side member list becomes a slide-in drawer on mobile. It lives
    inside .cb-talk-room-body (which is the positioning context), starts
    off-screen, and slides in when the room root has .cb-show-members. */
-html.mobile .cb-talk-room-body { position: relative; }
-html.mobile .cb-talk-room-members {
+:host([mobile]) .cb-talk-room-body { position: relative; }
+:host([mobile]) .cb-talk-room-members {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -981,10 +897,10 @@ html.mobile .cb-talk-room-members {
   transition: transform 0.2s ease-out;
   z-index: 2;
 }
-html.mobile .cb-talk-room.cb-show-members .cb-talk-room-members {
+:host([mobile]) .cb-talk-room.cb-show-members .cb-talk-room-members {
   transform: translateX(0);
 }
-html.mobile .cb-talk-room-members-btn {
+:host([mobile]) .cb-talk-room-members-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -992,16 +908,16 @@ html.mobile .cb-talk-room-members-btn {
   min-height: 36px;
   padding: 6px 10px;
 }
-html.mobile .cb-talk-room-members-btn .px-icon {
+:host([mobile]) .cb-talk-room-members-btn .px-icon {
   width: 18px;
   height: 18px;
 }
-html.mobile .cb-talk-room-members-head {
+:host([mobile]) .cb-talk-room-members-head {
   padding: 12px 14px;
   font-size: 14px;
   min-height: 44px;
 }
-html.mobile .cb-talk-room-members-close {
+:host([mobile]) .cb-talk-room-members-close {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1009,52 +925,52 @@ html.mobile .cb-talk-room-members-close {
   min-height: 36px;
   padding: 6px;
 }
-html.mobile .cb-talk-room-members-close .px-icon {
+:host([mobile]) .cb-talk-room-members-close .px-icon {
   width: 18px;
   height: 18px;
 }
-html.mobile .cb-talk-room-member {
+:host([mobile]) .cb-talk-room-member {
   padding: 10px 14px;
   font-size: 16px;
   min-height: 44px;
 }
-html.mobile .cb-talk-room-log {
+:host([mobile]) .cb-talk-room-log {
   padding: 10px 14px;
   font-size: 15px;
 }
-html.mobile .cb-talk-room-toolbar {
+:host([mobile]) .cb-talk-room-toolbar {
   gap: 6px;
   padding: 6px 8px;
 }
-html.mobile .cb-talk-room-toolbar .cb-talk-tool {
+:host([mobile]) .cb-talk-room-toolbar .cb-talk-tool {
   font-size: 15px;
   padding: 6px 10px;
   min-width: 36px;
   min-height: 36px;
 }
-html.mobile .cb-talk-room-toolbar .cb-talk-tool .px-icon {
+:host([mobile]) .cb-talk-room-toolbar .cb-talk-tool .px-icon {
   width: 18px;
   height: 18px;
 }
-html.mobile .cb-talk-room-toolbar .cb-talk-tool-color input {
+:host([mobile]) .cb-talk-room-toolbar .cb-talk-tool-color input {
   height: 28px;
   width: 32px;
 }
-html.mobile .cb-talk-room-toolbar .cb-talk-smiley-btn-img {
+:host([mobile]) .cb-talk-room-toolbar .cb-talk-smiley-btn-img {
   width: 22px;
   height: 22px;
 }
-html.mobile .cb-talk-room-input {
+:host([mobile]) .cb-talk-room-input {
   gap: 8px;
   padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
   align-items: stretch;
 }
-html.mobile .cb-talk-room-textarea {
+:host([mobile]) .cb-talk-room-textarea {
   font-size: 16px;
   padding: 8px 10px;
   min-height: 44px;
 }
-html.mobile .cb-talk-room-input .cb-talk-room-send {
+:host([mobile]) .cb-talk-room-input .cb-talk-room-send {
   min-height: 44px;
   padding: 0 18px;
   font-size: 15px;

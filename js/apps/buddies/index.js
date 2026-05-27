@@ -3,75 +3,94 @@
 // list → IM / chat-room windows, and routes incoming network actions
 // to the right view modules.
 
-import { importCss } from '../../css-import.js';
-const styles = await importCss(import.meta.url, './style.css');
-document.adoptedStyleSheets.push(styles);
+import { importCss } from "../../css-import.js";
+// Per-window content styles are adopted into each window's shadow root by
+// mountWindow (manifest `styles`), not the global document — every buddies
+// window is isolated. Kept as a promise; resolveAppSheets awaits it. The
+// view modules import this same promise so all windows share one sheet.
+export const styleSheet = importCss(import.meta.url, "./style.css");
+// Popover/context-menu styles, on the other hand, are appended to
+// document.body by js/apps/buddies/popover.js (right-click menus, the
+// smiley picker, @-mention autocomplete) — they live OUTSIDE every
+// window's shadow, so their CSS must stay on the global document. This is
+// the same "global-by-design" exception other apps use for body-mounted
+// floaters. Push once at module load.
+const popoverStyles = await importCss(import.meta.url, "./popover-styles.css");
+document.adoptedStyleSheets.push(popoverStyles);
 
-import * as signon from './signon-view.js';
-import * as buddyList from './buddy-list-view.js';
-import * as imView from './im-window-view.js';
-import * as roomView from './chat-room-view.js';
-import * as joinChat from './join-chat-view.js';
-import * as prefs from './prefs-view.js';
-import * as invite from './invite-view.js';
-import * as getinfo from './getinfo-view.js';
+import * as signon from "./signon-view.js";
+import * as buddyList from "./buddy-list-view.js";
+import * as imView from "./im-window-view.js";
+import * as roomView from "./chat-room-view.js";
+import * as joinChat from "./join-chat-view.js";
+import * as prefs from "./prefs-view.js";
+import * as invite from "./invite-view.js";
+import * as getinfo from "./getinfo-view.js";
 
-import { loadOrCreate as loadIdentity, current as currentIdentity } from '../../identity.js';
-import { ensureOnline, networkState, SELF } from '../../network/index.js';
+import { loadOrCreate as loadIdentity, current as currentIdentity } from "../../identity.js";
+import { ensureOnline, networkState, SELF } from "../../network/index.js";
 import {
-  getLobby, getLobbyActions, signOff as netSignOff, rejoinLobby as netRejoinLobby, sign, newMsgId,
-} from './net.js';
+  getLobby,
+  getLobbyActions,
+  signOff as netSignOff,
+  rejoinLobby as netRejoinLobby,
+  sign,
+  newMsgId,
+} from "../../buddies/net.js";
 import {
-  start as startPresence, stop as stopPresence,
-  announceGoodbye, findPeerByPubkey, getRecord, broadcastPresence,
+  start as startPresence,
+  stop as stopPresence,
+  announceGoodbye,
+  findPeerByPubkey,
+  getRecord,
+  broadcastPresence,
   TOPIC_PRESENCE_CHANGED,
-} from './presence.js';
-import { on as busOn } from '../../bus.js';
-import { verify, encryptForPeer, decryptFromPeer } from './protocol.js';
-import { issueWarn, handleIncomingWarn } from './warnings.js';
-import { doorOpen, doorSlam } from './sounds.js';
-import { isInRoom } from './rooms.js';
-import { beginAutoAway, endAutoAway, getStatus as getMyStatus } from './presence.js';
-import { screensaverActive } from '../../screensaver-orchestrator.js';
-import { log, dbg, warn, shortPub, installDumper } from './debug.js';
-import { getRoster as rosterDump } from './presence.js';
-import { listJoinedRooms } from './net.js';
-import { add as addTray, remove as removeTray, update as updateTray } from '../../taskbar/tray.js';
-import { openContextMenu } from '../../context-menu.js';
-import { alertDialog, confirmDialog, promptDialog } from '../../dialog.js';
-import { toggleAppVisibility, quitApp } from '../../app-registry.js';
+} from "../../buddies/presence.js";
+import { on as busOn } from "../../bus.js";
+import { verify, encryptForPeer, decryptFromPeer } from "../../buddies/protocol.js";
+import { issueWarn, handleIncomingWarn } from "./warnings.js";
+import { doorOpen, doorSlam } from "../../buddies/sounds.js";
+import { isInRoom } from "./rooms.js";
+import { beginAutoAway, endAutoAway, getStatus as getMyStatus } from "../../buddies/presence.js";
+import { screensaverActive } from "../../screensaver-orchestrator.js";
+import { log, dbg, warn, shortPub, installDumper } from "../../buddies/debug.js";
+import { getRoster as rosterDump } from "../../buddies/presence.js";
+import { listJoinedRooms } from "../../buddies/net.js";
+import { add as addTray, remove as removeTray, update as updateTray } from "../../taskbar/tray.js";
+import { openContextMenu } from "../../context-menu.js";
+import { alertDialog, confirmDialog, promptDialog } from "../../dialog.js";
+import { toggleAppVisibility, quitApp } from "../../app-registry.js";
 
 let signedOn = false;
 
 const STATUS_LABEL = {
-  available: 'Available',
-  away:      'Away',
-  idle:      'Idle',
-  invisible: 'Invisible',
-  offline:   'Offline',
+  available: "Available",
+  away: "Away",
+  idle: "Idle",
+  invisible: "Invisible",
+  offline: "Offline",
 };
 
 function trayLabel() {
-  if (!signedOn) return 'Buzz — Offline';
-  return 'Buzz — ' + (STATUS_LABEL[getMyStatus()] || 'Available');
+  if (!signedOn) return "Buzz — Offline";
+  return "Buzz — " + (STATUS_LABEL[getMyStatus()] || "Available");
 }
 
 function refreshTrayLabel() {
   // tray.update silently no-ops when the id isn't registered.
-  updateTray('buddies', { label: trayLabel() });
+  updateTray("buddies", { label: trayLabel() });
 }
 
 let unsubTrayPresence = null;
 function ensureTrayIcon() {
   // tray.add is idempotent.
   addTray({
-    id: 'buddies',
+    id: "buddies",
     label: trayLabel(),
-    icon: 'px-users',
-    onClick: () => toggleAppVisibility('buddies'),
-    onContextMenu: (e) => openContextMenu(e.clientX, e.clientY, [
-      { label: 'Quit', action: () => quitApp('buddies') },
-    ]),
+    icon: "px-users",
+    onClick: () => toggleAppVisibility("buddies"),
+    onContextMenu: (e) =>
+      openContextMenu(e.clientX, e.clientY, [{ label: "Quit", action: () => quitApp("buddies") }]),
   });
   if (!unsubTrayPresence) unsubTrayPresence = busOn(TOPIC_PRESENCE_CHANGED, refreshTrayLabel);
 }
@@ -112,13 +131,28 @@ export function hide() {
 // the next launch re-imports cleanly.
 export function onQuit() {
   if (signedOn) {
-    try { netSignOff(); } catch (e) { /* ignore */ }
+    try {
+      netSignOff();
+    } catch {
+      /* ignore */
+    }
     signedOn = false;
   }
-  try { buddyList.hide(); } catch (e) { /* ignore */ }
-  try { signon.hide(); } catch (e) { /* ignore */ }
-  if (unsubTrayPresence) { unsubTrayPresence(); unsubTrayPresence = null; }
-  removeTray('buddies');
+  try {
+    buddyList.hide();
+  } catch {
+    /* ignore */
+  }
+  try {
+    signon.hide();
+  } catch {
+    /* ignore */
+  }
+  if (unsubTrayPresence) {
+    unsubTrayPresence();
+    unsubTrayPresence = null;
+  }
+  removeTray("buddies");
 }
 
 let unsubSaver = null;
@@ -148,7 +182,7 @@ async function handleSignedOn() {
   // First-run hint: print pubkey to console so the user can paste it into
   // curated-rooms.js if they want to own the curated lobby.
   const id = currentIdentity();
-  console.log('[Buddies] your signing pubkey is:', id.signingPubkey);
+  console.log("[Buddies] your signing pubkey is:", id.signingPubkey);
   // Re-broadcast presence now that the WebRTC channel is fully proven.
   await broadcastPresence();
   // Bridge the screensaver state to presence: flip to Away while a saver
@@ -156,7 +190,7 @@ async function handleSignedOn() {
   // the user has manually changed status in the meantime.
   unsubSaver = screensaverActive.on((active, prev) => {
     if (prev === undefined) return;
-    if (active) beginAutoAway('Away from keyboard (screen saver).');
+    if (active) beginAutoAway("Away from keyboard (screen saver).");
     else endAutoAway();
   });
   setupPendingFlush();
@@ -168,18 +202,27 @@ async function handleSignedOn() {
 
 let signedOnSetupDone = false;
 
-async function handleSignOff({ reason = '' } = {}) {
+async function handleSignOff({ reason = "" } = {}) {
   if (!signedOn) return;
   teardownDisconnectionDetection();
-  if (unsubSaver) { unsubSaver(); unsubSaver = null; }
+  if (unsubSaver) {
+    unsubSaver();
+    unsubSaver = null;
+  }
   if (unsubPendingFlush) {
-    Promise.resolve(unsubPendingFlush).then(fn => fn && fn());
+    Promise.resolve(unsubPendingFlush).then((fn) => fn && fn());
     unsubPendingFlush = null;
   }
   // Sound is best-effort — don't let an audio failure block sign-off.
-  try { await doorSlam(); } catch (e) { console.warn('[Buddies] doorSlam failed', e); }
-  try { await announceGoodbye(); } catch {}
-  await new Promise(r => setTimeout(r, 80));
+  try {
+    await doorSlam();
+  } catch (e) {
+    console.warn("[Buddies] doorSlam failed", e);
+  }
+  try {
+    await announceGoodbye();
+  } catch {}
+  await new Promise((r) => setTimeout(r, 80));
   netSignOff();
   stopPresence();
   imView.closeAll();
@@ -204,20 +247,22 @@ const onlineNow = new Set();
 function setupPendingFlush() {
   onlineNow.clear();
   unsubPendingFlush = (async () => {
-    const { getRoster } = await import('./presence.js');
+    const { getRoster } = await import("../../buddies/presence.js");
     return busOn(TOPIC_PRESENCE_CHANGED, () => {
       const myPub = currentIdentity().signingPubkey;
       const current = new Set(
-        getRoster().map(p => p.pubkey).filter(Boolean)
+        getRoster()
+          .map((p) => p.pubkey)
+          .filter(Boolean),
       );
       // Newly online → flush any pending DMs.
       for (const pk of current) {
         if (pk === myPub) continue;
         if (onlineNow.has(pk)) continue;
         onlineNow.add(pk);
-        imView.flushPendingFor(pk).catch(e =>
-          console.warn('[Buddies] flushPendingFor failed', e)
-        );
+        imView
+          .flushPendingFor(pk)
+          .catch((e) => console.warn("[Buddies] flushPendingFor failed", e));
       }
       // Newly offline → drop from set so a future return triggers flush.
       for (const pk of onlineNow) {
@@ -256,11 +301,11 @@ function setupDisconnectionDetection() {
   lonelyRejoinAttempts = 0;
   silenceRejoinTried = false;
   everSeenPeer = false;
-  window.addEventListener('offline', onBrowserOffline);
-  document.addEventListener('visibilitychange', onVisibilityChange);
+  window.addEventListener("offline", onBrowserOffline);
+  document.addEventListener("visibilitychange", onVisibilityChange);
   // Watch presence: any verified inbound presence updates lastInboundTs.
   // Also note when we first see a peer in the roster.
-  import('./presence.js').then(({ getRoster }) => {
+  import("../../buddies/presence.js").then(({ getRoster }) => {
     unsubInbound = busOn(TOPIC_PRESENCE_CHANGED, () => {
       const r = getRoster();
       if (r.length > 0) {
@@ -273,15 +318,21 @@ function setupDisconnectionDetection() {
 }
 
 function teardownDisconnectionDetection() {
-  window.removeEventListener('offline', onBrowserOffline);
-  document.removeEventListener('visibilitychange', onVisibilityChange);
-  if (unsubInbound) { unsubInbound(); unsubInbound = null; }
-  if (watchdogTimer) { clearInterval(watchdogTimer); watchdogTimer = null; }
+  window.removeEventListener("offline", onBrowserOffline);
+  document.removeEventListener("visibilitychange", onVisibilityChange);
+  if (unsubInbound) {
+    unsubInbound();
+    unsubInbound = null;
+  }
+  if (watchdogTimer) {
+    clearInterval(watchdogTimer);
+    watchdogTimer = null;
+  }
 }
 
 function onBrowserOffline() {
-  console.warn('[Buddies] browser went offline');
-  handleSignOff({ reason: 'You went offline. Sign on again to reconnect.' });
+  console.warn("[Buddies] browser went offline");
+  handleSignOff({ reason: "You went offline. Sign on again to reconnect." });
 }
 
 function onVisibilityChange() {
@@ -296,7 +347,11 @@ function onVisibilityChange() {
   // which was noisy — Trystero's torrent strategy re-announces on its
   // own and usually recovers without ceremony.
   if (lastHiddenAt && Date.now() - lastHiddenAt > SUSPENSION_THRESHOLD_MS) {
-    log('tab visible after >' + (SUSPENSION_THRESHOLD_MS / 60000) + 'min hidden — re-broadcasting presence');
+    log(
+      "tab visible after >" +
+        SUSPENSION_THRESHOLD_MS / 60000 +
+        "min hidden — re-broadcasting presence",
+    );
     broadcastPresence();
   }
   lastHiddenAt = 0;
@@ -310,8 +365,13 @@ function tickWatchdog() {
     const aloneFor = Date.now() - signedOnAt;
     if (aloneFor > ALONE_REJOIN_THRESHOLD_MS && lonelyRejoinAttempts < MAX_LONELY_REJOINS) {
       lonelyRejoinAttempts++;
-      log('alone for', Math.round(aloneFor / 1000), 'sec — silent rejoin attempt', lonelyRejoinAttempts);
-      reconnect({ silent: true }).catch(e => console.warn('[Buddies] silent rejoin failed', e));
+      log(
+        "alone for",
+        Math.round(aloneFor / 1000),
+        "sec — silent rejoin attempt",
+        lonelyRejoinAttempts,
+      );
+      reconnect({ silent: true }).catch((e) => console.warn("[Buddies] silent rejoin failed", e));
     }
     return;
   }
@@ -322,12 +382,16 @@ function tickWatchdog() {
   if (silentFor > SILENCE_THRESHOLD_MS) {
     if (!silenceRejoinTried) {
       silenceRejoinTried = true;
-      log('silent for', Math.round(silentFor / 1000), 'sec — attempting silent rejoin');
+      log("silent for", Math.round(silentFor / 1000), "sec — attempting silent rejoin");
       reconnect({ silent: true })
-        .then(() => { lastInboundTs = Date.now(); })
+        .then(() => {
+          lastInboundTs = Date.now();
+        })
         .catch(() => {
-          console.warn('[Buddies] silent rejoin failed, forcing sign-off');
-          handleSignOff({ reason: 'Lost connection to the chat network. Sign on again to reconnect.' });
+          console.warn("[Buddies] silent rejoin failed, forcing sign-off");
+          handleSignOff({
+            reason: "Lost connection to the chat network. Sign on again to reconnect.",
+          });
         });
     }
   }
@@ -346,8 +410,8 @@ async function reconnect({ silent = false } = {}) {
   if (!signedOn) return;
   if (reconnectInFlight) return reconnectInFlight;
   if (!silent) {
-    const banner = (buddyList.showBanner || (() => {}));
-    banner('Reconnecting…', 'info');
+    const banner = buddyList.showBanner || (() => {});
+    banner("Reconnecting…", "info");
   }
   // Tear down any state attached to the old room before swapping it.
   stopPresence();
@@ -368,8 +432,8 @@ async function reconnect({ silent = false } = {}) {
       });
       lastInboundTs = Date.now();
       signedOnAt = Date.now();
-      log('reconnect: completed');
-      if (!silent) (buddyList.showBanner || (() => {}))('');
+      log("reconnect: completed");
+      if (!silent) (buddyList.showBanner || (() => {}))("");
     } finally {
       reconnectInFlight = null;
     }
@@ -394,21 +458,21 @@ function wireLobbyHandlers() {
 
   actions.recvIm(async (payload, peerId) => {
     if (!payload || !payload.sig) {
-      warn('im: dropped malformed payload from', peerId);
+      warn("im: dropped malformed payload from", peerId);
       return;
     }
     const rec = recordFor(peerId);
     if (!rec) {
-      warn('im: no roster record for peerId', peerId, '— peer arrived before presence?');
+      warn("im: no roster record for peerId", peerId, "— peer arrived before presence?");
       return;
     }
     const { sig, ...inner } = payload;
     const ok = await verify(inner, sig, rec.pubkey);
     if (!ok) {
-      warn('im: signature FAILED from', shortPub(rec.pubkey));
+      warn("im: signature FAILED from", shortPub(rec.pubkey));
       return;
     }
-    log('im recv:', shortPub(rec.pubkey), 'msgId=' + inner.msgId);
+    log("im recv:", shortPub(rec.pubkey), "msgId=" + inner.msgId);
     // Render + persist via im-view.
     await imView.onIncoming({
       pubkey: rec.pubkey,
@@ -421,7 +485,9 @@ function wireLobbyHandlers() {
     const id = currentIdentity();
     const ackPayload = { msgId: inner.msgId, ts: Date.now() };
     const ackSig = await sign(ackPayload, id.signingPrivateKey);
-    try { await actions.sendAck({ ...ackPayload, sig: ackSig }, peerId); } catch {}
+    try {
+      await actions.sendAck({ ...ackPayload, sig: ackSig }, peerId);
+    } catch {}
     // Auto-reply if away (once per away session per buddy) — never to self.
     if (peerId !== SELF) await maybeAutoReplyAway(rec.pubkey, peerId);
   });
@@ -432,8 +498,11 @@ function wireLobbyHandlers() {
     if (!rec) return;
     const { sig, ...inner } = payload;
     const ok = await verify(inner, sig, rec.pubkey);
-    if (!ok) { warn('ack: sig FAILED from', shortPub(rec.pubkey)); return; }
-    dbg('ack recv:', shortPub(rec.pubkey), 'msgId=' + inner.msgId);
+    if (!ok) {
+      warn("ack: sig FAILED from", shortPub(rec.pubkey));
+      return;
+    }
+    dbg("ack recv:", shortPub(rec.pubkey), "msgId=" + inner.msgId);
     await imView.onAck(rec.pubkey, inner.msgId);
   });
 
@@ -443,8 +512,11 @@ function wireLobbyHandlers() {
     if (!rec) return;
     const { sig, ...inner } = payload;
     const ok = await verify(inner, sig, rec.pubkey);
-    if (!ok) { warn('read: sig FAILED from', shortPub(rec.pubkey)); return; }
-    dbg('read recv:', shortPub(rec.pubkey), 'count=' + (inner.msgIds || []).length);
+    if (!ok) {
+      warn("read: sig FAILED from", shortPub(rec.pubkey));
+      return;
+    }
+    dbg("read recv:", shortPub(rec.pubkey), "count=" + (inner.msgIds || []).length);
     await imView.onRead(rec.pubkey, inner.msgIds || []);
   });
 
@@ -456,7 +528,9 @@ function wireLobbyHandlers() {
     let inner;
     try {
       inner = await decryptFromPeer(envelope, id.ecdhPrivateKey, rec.ecdhPubkey);
-    } catch (e) { return; }
+    } catch {
+      return;
+    }
     if (!inner || !inner.roomSlug) return;
     await invite.showInvite({
       fromName: rec.screenName,
@@ -477,7 +551,10 @@ function wireLobbyHandlers() {
     if (!rec) return;
     const { sig, ...inner } = payload;
     const ok = await verify(inner, sig, rec.pubkey);
-    if (!ok) { warn('typing: sig FAILED from', shortPub(rec.pubkey)); return; }
+    if (!ok) {
+      warn("typing: sig FAILED from", shortPub(rec.pubkey));
+      return;
+    }
     imView.onTypingPulse(rec.pubkey, rec.screenName);
   });
 }
@@ -487,9 +564,9 @@ async function maybeAutoReplyAway(targetPubkey, peerId) {
   // Need an away status + a non-empty away message.
   const id = currentIdentity();
   // Read live status from presence.
-  const myStatus = (await import('./presence.js')).getStatus();
-  const myAwayMsg = (await import('./presence.js')).getAwayMessage();
-  if (myStatus !== 'away') return;
+  const myStatus = (await import("../../buddies/presence.js")).getStatus();
+  const myAwayMsg = (await import("../../buddies/presence.js")).getAwayMessage();
+  if (myStatus !== "away") return;
   if (!myAwayMsg) return;
   if (autoRepliedThisSession.has(targetPubkey)) return;
   autoRepliedThisSession.add(targetPubkey);
@@ -497,10 +574,12 @@ async function maybeAutoReplyAway(targetPubkey, peerId) {
   const actions = getLobbyActions();
   const msgId = newMsgId();
   const ts = Date.now();
-  const body = { text: '[Auto-reply] ' + myAwayMsg };
+  const body = { text: "[Auto-reply] " + myAwayMsg };
   const payload = { msgId, body, ts };
   const sig = await sign(payload, id.signingPrivateKey);
-  try { await actions.sendIm({ ...payload, sig }, peerId); } catch {}
+  try {
+    await actions.sendIm({ ...payload, sig }, peerId);
+  } catch {}
 }
 
 invite.setOnAccept(async ({ roomSlug, password }) => {
@@ -513,10 +592,14 @@ joinChat.setOnJoin(async (slug, password) => {
 
 async function warnAction(pubkey) {
   const rec = getRecord(findPeerByPubkey(pubkey));
-  const name = rec?.screenName || 'this user';
-  if (!(await confirmDialog(`Warn ${name}? This will publicly raise their warning level by 10%.`, {
-    title: 'Warn', okLabel: 'Warn',
-  }))) return;
+  const name = rec?.screenName || "this user";
+  if (
+    !(await confirmDialog(`Warn ${name}? This will publicly raise their warning level by 10%.`, {
+      title: "Warn",
+      okLabel: "Warn",
+    }))
+  )
+    return;
   const ok = await issueWarn(pubkey);
   if (!ok) await alertDialog("You've already warned this user recently.");
   else buddyList.render();
@@ -524,14 +607,21 @@ async function warnAction(pubkey) {
 
 async function blockAction(pubkey) {
   const rec = getRecord(findPeerByPubkey(pubkey));
-  if (!(await confirmDialog(`Block ${rec?.screenName || 'this user'}? Their messages will be hidden from your view.`, {
-    title: 'Block', okLabel: 'Block',
-  }))) return;
-  const { setBuddy } = await import('./storage.js');
+  if (
+    !(await confirmDialog(
+      `Block ${rec?.screenName || "this user"}? Their messages will be hidden from your view.`,
+      {
+        title: "Block",
+        okLabel: "Block",
+      },
+    ))
+  )
+    return;
+  const { setBuddy } = await import("./storage.js");
   await setBuddy(pubkey, {
-    screenName: rec?.screenName || '',
+    screenName: rec?.screenName || "",
     addedTs: Date.now(),
-    notes: '',
+    notes: "",
     blocked: true,
   });
   buddyList.render();
@@ -557,26 +647,37 @@ roomView.setCallbacks({
   onOpenIm: (pubkey) => imView.openFor(pubkey),
   onOpenGetInfo: (pubkey) => getinfo.open(pubkey),
   onSendInvite: async (recipientPubkey) => {
-    const slug = await promptDialog('Invite to which room? (e.g. cool-lounge)', {
-      title: 'Send invite', okLabel: 'Next',
+    const slug = await promptDialog("Invite to which room? (e.g. cool-lounge)", {
+      title: "Send invite",
+      okLabel: "Next",
     });
     if (!slug) return;
     let password = null;
     if (!isInRoom(slug)) {
-      password = await promptDialog('Room password (if any):', {
-        title: 'Send invite', okLabel: 'Send',
-      }) || null;
+      password =
+        (await promptDialog("Room password (if any):", {
+          title: "Send invite",
+          okLabel: "Send",
+        })) || null;
     }
     const peerId = findPeerByPubkey(recipientPubkey);
-    if (!peerId) { await alertDialog("Can't reach that user."); return; }
+    if (!peerId) {
+      await alertDialog("Can't reach that user.");
+      return;
+    }
     const rec = getRecord(peerId);
-    if (!rec?.ecdhPubkey) { await alertDialog("That user is missing encryption key."); return; }
+    if (!rec?.ecdhPubkey) {
+      await alertDialog("That user is missing encryption key.");
+      return;
+    }
     const id = currentIdentity();
     const inner = { roomSlug: slug, fromName: id.screenName, password, ts: Date.now() };
     const envelope = await encryptForPeer(inner, id.ecdhPrivateKey, rec.ecdhPubkey);
     const sig = await sign(envelope, id.signingPrivateKey);
     const actions = getLobbyActions();
-    try { await actions.sendInvite({ ...envelope, sig }, peerId); } catch {}
+    try {
+      await actions.sendInvite({ ...envelope, sig }, peerId);
+    } catch {}
   },
 });
 
@@ -593,8 +694,8 @@ signon.setOnActionsReady((room) => {
 // user has to click Sign On again, which is symmetric with dial-up.
 networkState.on((next, prev) => {
   if (prev === undefined) return;
-  if (prev === 'online' && next !== 'online' && signedOn) {
-    handleSignOff({ reason: 'Network disconnected. Sign on again to reconnect.' });
+  if (prev === "online" && next !== "online" && signedOn) {
+    handleSignOff({ reason: "Network disconnected. Sign on again to reconnect." });
   }
 });
 
@@ -605,7 +706,7 @@ installDumper(() => ({
   myScreenName: currentIdentity()?.screenName,
   myStatus: getMyStatus(),
   rosterSize: rosterDump().length,
-  roster: rosterDump().map(r => ({
+  roster: rosterDump().map((r) => ({
     pubkey: shortPub(r.pubkey),
     fullPubkey: r.pubkey,
     screenName: r.screenName,

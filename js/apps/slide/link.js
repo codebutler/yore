@@ -3,22 +3,27 @@
 export async function executeLink(win, link) {
   if (!link) return;
   const { stack } = win._instance;
-  if (link.kind === 'card') {
+  if (link.kind === "card") {
     win._instance.goto(link.index);
     return;
   }
-  if (link.kind === 'rel') {
+  if (link.kind === "rel") {
     const i = stack.current;
     const target =
-      link.dir === 'next'  ? Math.min(i + 1, stack.cards.length - 1) :
-      link.dir === 'prev'  ? Math.max(i - 1, 0) :
-      link.dir === 'first' ? 0 :
-      link.dir === 'last'  ? stack.cards.length - 1 : i;
+      link.dir === "next"
+        ? Math.min(i + 1, stack.cards.length - 1)
+        : link.dir === "prev"
+          ? Math.max(i - 1, 0)
+          : link.dir === "first"
+            ? 0
+            : link.dir === "last"
+              ? stack.cards.length - 1
+              : i;
     win._instance.goto(target);
     return;
   }
-  if (link.kind === 'script') {
-    const { runScript } = await import('./script.js');
+  if (link.kind === "script") {
+    const { runScript } = await import("./script.js");
     await runScript(link.src, {
       go: (i) => win._instance.goto(i),
       count: stack.cards.length,
@@ -27,14 +32,14 @@ export async function executeLink(win, link) {
     });
     return;
   }
-  if (link.kind === 'url' && link.url) {
-    const { dispatchUrl } = await import('../../url-schemes.js');
+  if (link.kind === "url" && link.url) {
+    const { dispatchUrl } = await import("../../url-schemes.js");
     dispatchUrl(link.url);
     return;
   }
-  if (link.kind === 'file' && link.path) {
-    const { stat } = await import('../../vfs/index.js');
-    const { openEntry } = await import('../../file-opener.js');
+  if (link.kind === "file" && link.path) {
+    const { stat } = await import("../../vfs/index.js");
+    const { openEntry } = await import("../../file-opener.js");
     const entry = await stat(link.path);
     if (entry) openEntry(entry);
   }

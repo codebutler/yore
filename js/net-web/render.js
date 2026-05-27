@@ -24,9 +24,9 @@
 // Shared by host.js (serving peers) and Surf (previewing your own pages),
 // so the hit counter ticks identically whether you or a visitor loads it.
 
-import { runWren } from '../wren/index.js';
-import { kvSnapshot, kvSet } from './storage.js';
-import { wrenStrExpr, wrenKeysVals } from './wren-encode.js';
+import { runWren } from "../wren/index.js";
+import { kvSnapshot, kvSet } from "./storage.js";
+import { wrenStrExpr, wrenKeysVals } from "./wren-encode.js";
 
 const BLOCK_RE = /<\?wren\b([\s\S]*?)\?>/g;
 
@@ -36,10 +36,10 @@ const BLOCK_RE = /<\?wren\b([\s\S]*?)\?>/g;
 // occur in real page text, so parsing them out of script output is safe.
 const RS = String.fromCharCode(30);
 const US = String.fromCharCode(31);
-const SET_RE = new RegExp(RS + 'S' + US + '([^' + US + ']*)' + US + '([\\s\\S]*?)' + RS, 'g');
+const SET_RE = new RegExp(RS + "S" + US + "([^" + US + "]*)" + US + "([\\s\\S]*?)" + RS, "g");
 
 export function hasScript(body) {
-  return typeof body === 'string' && /<\?wren\b/.test(body);
+  return typeof body === "string" && /<\?wren\b/.test(body);
 }
 
 // Class defs are static + safe; only the prime() lines (built below) carry
@@ -79,12 +79,24 @@ class Req {
 
 function inertHost(collect) {
   return {
-    goTo() {}, count() { return 0; }, index() { return 0; },
-    beep() {}, wait() {}, answer() {}, openUrl() {}, openFile() {},
-    write(text) { collect.out += text; },
+    goTo() {},
+    count() {
+      return 0;
+    },
+    index() {
+      return 0;
+    },
+    beep() {},
+    wait() {},
+    answer() {},
+    openUrl() {},
+    openFile() {},
+    write(text) {
+      collect.out += text;
+    },
     error(type, mod, line, message) {
       collect.errors.push({ type, mod, line, message });
-      console.warn('[net-web/wren]', mod + ':' + line, message);
+      console.warn("[net-web/wren]", mod + ":" + line, message);
     },
   };
 }
@@ -94,21 +106,29 @@ function inertHost(collect) {
 // see them) and persistent storage, then returns the visible output with
 // sentinels stripped.
 async function runBlock(code, ctx, store) {
-  const collect = { out: '', errors: [] };
+  const collect = { out: "", errors: [] };
   const kv = wrenKeysVals(store);
   const q = wrenKeysVals(ctx.query || {});
-  const prelude = RUNTIME
-    + `\nStore.prime(${kv.keys}, ${kv.vals})`
-    + `\nReq.prime(${wrenStrExpr(ctx.path || '/')}, ${q.keys}, ${q.vals})\n`;
+  const prelude =
+    RUNTIME +
+    `\nStore.prime(${kv.keys}, ${kv.vals})` +
+    `\nReq.prime(${wrenStrExpr(ctx.path || "/")}, ${q.keys}, ${q.vals})\n`;
   await runWren(prelude + code, inertHost(collect));
 
   const writes = [];
-  const visible = collect.out.replace(SET_RE, (_, k, v) => { writes.push([k, v]); return ''; });
+  const visible = collect.out.replace(SET_RE, (_, k, v) => {
+    writes.push([k, v]);
+    return "";
+  });
   for (const [k, raw] of writes) {
     const n = Number(raw);
-    const val = raw !== '' && !Number.isNaN(n) && String(n) === raw ? n : raw;
+    const val = raw !== "" && !Number.isNaN(n) && String(n) === raw ? n : raw;
     store[k] = val;
-    try { await kvSet(k, val); } catch (e) { console.warn('[net-web] kvSet failed:', e); }
+    try {
+      await kvSet(k, val);
+    } catch (e) {
+      console.warn("[net-web] kvSet failed:", e);
+    }
   }
   return visible;
 }
@@ -127,12 +147,15 @@ export async function renderPage(body, ctx = {}) {
     blocks.push({ start: m.index, end: BLOCK_RE.lastIndex, code: m[1] });
   }
 
-  let result = '';
+  let result = "";
   let last = 0;
   for (const b of blocks) {
     result += body.slice(last, b.start);
-    try { result += await runBlock(b.code, ctx, store); }
-    catch (e) { console.warn('[net-web] script block failed:', e); }
+    try {
+      result += await runBlock(b.code, ctx, store);
+    } catch (e) {
+      console.warn("[net-web] script block failed:", e);
+    }
     last = b.end;
   }
   result += body.slice(last);

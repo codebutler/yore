@@ -10,12 +10,13 @@
 // Keeping autogen out of this layer prevents identity from reaching
 // into app code for a default value.
 
-import { getIdentity, setIdentity } from './identity-storage.js';
+import { getIdentity, setIdentity } from "./identity-storage.js";
 
 let cached = null;
+let loadPromise = null; // in-flight loadOrCreate(), shared by concurrent callers
 
 function bytesToHex(bytes) {
-  return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 function hexToBytes(hex) {
@@ -25,26 +26,22 @@ function hexToBytes(hex) {
 }
 
 async function exportRaw(key) {
-  const buf = await crypto.subtle.exportKey('raw', key);
+  const buf = await crypto.subtle.exportKey("raw", key);
   return new Uint8Array(buf);
 }
 
 async function exportPkcs8(key) {
-  const buf = await crypto.subtle.exportKey('pkcs8', key);
+  const buf = await crypto.subtle.exportKey("pkcs8", key);
   return new Uint8Array(buf);
 }
 
 async function generateKeypair() {
-  const signing = /** @type {CryptoKeyPair} */ (await crypto.subtle.generateKey(
-    { name: 'Ed25519' },
-    true,
-    ['sign', 'verify']
-  ));
-  const ecdh = /** @type {CryptoKeyPair} */ (await crypto.subtle.generateKey(
-    { name: 'X25519' },
-    true,
-    ['deriveBits']
-  ));
+  const signing = /** @type {CryptoKeyPair} */ (
+    await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])
+  );
+  const ecdh = /** @type {CryptoKeyPair} */ (
+    await crypto.subtle.generateKey({ name: "X25519" }, true, ["deriveBits"])
+  );
   const signingPub = await exportRaw(signing.publicKey);
   const signingPriv = await exportPkcs8(signing.privateKey);
   const ecdhPub = await exportRaw(ecdh.publicKey);
@@ -61,52 +58,61 @@ const DEFAULT_PREFS = {
   soundsEnabled: true,
   sendReadReceipts: true,
   shareActivity: true,
-  awayMessage: 'I am away from my computer right now.',
+  awayMessage: "I am away from my computer right now.",
 };
 
 export async function loadOrCreate() {
   if (cached) return cached;
-  let rec = await getIdentity();
-  if (!rec) {
-    const kp = await generateKeypair();
-    rec = {
-      ...kp,
-      screenName: null,
-      profile: '',
-      prefs: { ...DEFAULT_PREFS },
-      createdTs: Date.now(),
-    };
-    await setIdentity(rec);
-  } else if (!rec.prefs) {
-    rec.prefs = { ...DEFAULT_PREFS };
-  }
-  cached = await rehydrate(rec);
-  return cached;
+  // Concurrent callers must share ONE load. Otherwise two callers that both
+  // arrive before `cached` is set each run getIdentity() → find no record on
+  // first boot → generate a SEPARATE keypair → last setIdentity() wins, so the
+  // identity churns (and anything derived from the discarded key is wrong).
+  // Cache the in-flight promise so everyone awaits the same load.
+  if (loadPromise) return loadPromise;
+  loadPromise = (async () => {
+    let rec = await getIdentity();
+    if (!rec) {
+      const kp = await generateKeypair();
+      rec = {
+        ...kp,
+        screenName: null,
+        profile: "",
+        prefs: { ...DEFAULT_PREFS },
+        createdTs: Date.now(),
+      };
+      await setIdentity(rec);
+    } else if (!rec.prefs) {
+      rec.prefs = { ...DEFAULT_PREFS };
+    }
+    cached = await rehydrate(rec);
+    return cached;
+  })();
+  return loadPromise;
 }
 
 async function rehydrate(rec) {
   // Re-import the private keys as CryptoKey objects so we can sign / derive
   // without re-reading IndexedDB on every operation.
   const signingPrivateKey = await crypto.subtle.importKey(
-    'pkcs8',
+    "pkcs8",
     rec.signingPrivKey,
-    { name: 'Ed25519' },
+    { name: "Ed25519" },
     false,
-    ['sign']
+    ["sign"],
   );
   const signingPublicKey = await crypto.subtle.importKey(
-    'raw',
+    "raw",
     hexToBytes(rec.signingPubkey),
-    { name: 'Ed25519' },
+    { name: "Ed25519" },
     true,
-    ['verify']
+    ["verify"],
   );
   const ecdhPrivateKey = await crypto.subtle.importKey(
-    'pkcs8',
+    "pkcs8",
     rec.ecdhPrivKey,
-    { name: 'X25519' },
+    { name: "X25519" },
     false,
-    ['deriveBits']
+    ["deriveBits"],
   );
   return {
     signingPubkey: rec.signingPubkey,
@@ -115,7 +121,7 @@ async function rehydrate(rec) {
     signingPrivateKey,
     ecdhPrivateKey,
     screenName: rec.screenName,
-    profile: rec.profile || '',
+    profile: rec.profile || "",
     prefs: rec.prefs,
   };
 }

@@ -6,27 +6,33 @@
 // Board representation: a flat Int8Array of length 64. 0 = empty, 1 = black,
 // 2 = white. Index = row * 8 + col.
 
-import { importCss } from '../../css-import.js';
-const styles = await importCss(import.meta.url, './style.css');
-document.adoptedStyleSheets.push(styles);
+import { importCss } from "../../css-import.js";
+// Adopted into the window's shadow root by mountWindow (via the manifest's
+// `styles`), not the global document — the window is isolated.
+const styleSheet = importCss(import.meta.url, "./style.css");
 
-import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
-import { activateWindow } from '../../windows.js';
-import { mountWindow, getSingletonWindow } from '../../app-mount.js';
-import { loadTemplate } from '../../template-loader.js';
+import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
+import { activateWindow } from "../../windows.js";
+import { mountWindow, getSingletonWindow } from "../../app-mount.js";
+import { loadTemplate } from "../../template-loader.js";
 
 const EMPTY = 0;
 const BLACK = 1;
 const WHITE = 2;
 const HUMAN = BLACK;
-const AI    = WHITE;
+const AI = WHITE;
 const AI_DELAY_MS = 350;
 
 // 8 compass directions for line scans.
 const DIRS = [
-  [-1, -1], [-1, 0], [-1, 1],
-  [ 0, -1],          [ 0, 1],
-  [ 1, -1], [ 1, 0], [ 1, 1],
+  [-1, -1],
+  [-1, 0],
+  [-1, 1],
+  [0, -1],
+  [0, 1],
+  [1, -1],
+  [1, 0],
+  [1, 1],
 ];
 
 // Positional weights: corners are gold, X-squares (diag-adjacent to corners)
@@ -40,14 +46,10 @@ const WEIGHTS = (() => {
       const onEdgeRow = r === 0 || r === 7;
       const onEdgeCol = c === 0 || c === 7;
       const corner = onEdgeRow && onEdgeCol;
-      const xSquare =
-        (r === 1 && (c === 1 || c === 6)) ||
-        (r === 6 && (c === 1 || c === 6));
+      const xSquare = (r === 1 && (c === 1 || c === 6)) || (r === 6 && (c === 1 || c === 6));
       const cSquare =
-        (corner === false) && (
-          (onEdgeRow && (c === 1 || c === 6)) ||
-          (onEdgeCol && (r === 1 || r === 6))
-        );
+        corner === false &&
+        ((onEdgeRow && (c === 1 || c === 6)) || (onEdgeCol && (r === 1 || r === 6)));
       const edge = (onEdgeRow || onEdgeCol) && !corner && !cSquare;
       let v = 1;
       if (corner) v = 100;
@@ -105,7 +107,8 @@ function applyMove(board, move, player) {
 }
 
 function counts(board) {
-  let b = 0, w = 0;
+  let b = 0,
+    w = 0;
   for (let i = 0; i < 64; i++) {
     if (board[i] === BLACK) b++;
     else if (board[i] === WHITE) w++;
@@ -132,47 +135,55 @@ export function create() {
   /** @type {{ board: Int8Array, turn: number, gameOver: boolean, thinking: boolean }} */
   const state = {
     board: new Int8Array(64),
-    turn: BLACK,          // whose turn it is right now
+    turn: BLACK, // whose turn it is right now
     gameOver: false,
-    thinking: false,      // true while AI move is queued / animating
+    thinking: false, // true while AI move is queued / animating
   };
 
   let win = null;
+  // Content root (the window's shadow root) — captured in setup, used for
+  // all body queries since the window is isolated.
+  let bodyRoot = null;
   let boardEl = null;
   let statusEl = null;
   let scoreBEl = null;
   let scoreWEl = null;
-  let cellEls = [];   // 64 .reversi-cell elements, indexed by r*8+c
-  let discEls = [];   // 64 .reversi-disc elements (always present, class toggled)
+  let cellEls = []; // 64 .reversi-cell elements, indexed by r*8+c
+  let discEls = []; // 64 .reversi-disc elements (always present, class toggled)
   let aiTimer = null;
 
   function isVisible() {
-    const w = getSingletonWindow('reversi');
-    return !!(w && !w.classList.contains('minimized'));
+    const w = getSingletonWindow("reversi");
+    return !!(w && !w.classList.contains("minimized"));
   }
 
   async function show() {
     const w = await mountWindow({
-      app: 'reversi',
-      title: 'Reversi',
+      app: "reversi",
+      title: "Reversi",
       singleton: true,
       minimized: true,
       noResize: true,
-      body: () => loadTemplate('js/apps/reversi/template.html', 'tpl-reversi'),
+      isolated: true,
+      styles: [styleSheet],
+      body: () => loadTemplate("js/apps/reversi/template.html", "tpl-reversi"),
       setup: wireUp,
     });
     showWindowGroup(w);
   }
 
   function hide() {
-    const w = getSingletonWindow('reversi');
+    const w = getSingletonWindow("reversi");
     if (w) hideWindowGroup(w);
   }
 
   // Clear the pending AI move when the app is torn down so a queued
   // timeout doesn't fire against a closed window.
   function onQuit() {
-    if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
+    if (aiTimer) {
+      clearTimeout(aiTimer);
+      aiTimer = null;
+    }
     state.thinking = false;
   }
 
@@ -187,7 +198,10 @@ export function create() {
     state.turn = BLACK;
     state.gameOver = false;
     state.thinking = false;
-    if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
+    if (aiTimer) {
+      clearTimeout(aiTimer);
+      aiTimer = null;
+    }
     render();
   }
 
@@ -240,7 +254,7 @@ export function create() {
   }
 
   function onCellClick(e) {
-    const cell = e.target.closest('.reversi-cell');
+    const cell = e.target.closest(".reversi-cell");
     if (!cell) return;
     activateWindow(win);
     if (state.gameOver || state.turn !== HUMAN || state.thinking) return;
@@ -262,20 +276,21 @@ export function create() {
 
   function render() {
     // Discs + cell affordances
-    const movesForTurn = (!state.gameOver && state.turn === HUMAN && !state.thinking)
-      ? legalMoves(state.board, HUMAN)
-      : [];
-    const legalSet = new Set(movesForTurn.map(m => m.idx));
+    const movesForTurn =
+      !state.gameOver && state.turn === HUMAN && !state.thinking
+        ? legalMoves(state.board, HUMAN)
+        : [];
+    const legalSet = new Set(movesForTurn.map((m) => m.idx));
 
     for (let i = 0; i < 64; i++) {
       const v = state.board[i];
       const disc = discEls[i];
-      disc.classList.toggle('reversi-disc--black', v === BLACK);
-      disc.classList.toggle('reversi-disc--white', v === WHITE);
-      disc.style.visibility = v === EMPTY ? 'hidden' : 'visible';
+      disc.classList.toggle("reversi-disc--black", v === BLACK);
+      disc.classList.toggle("reversi-disc--white", v === WHITE);
+      disc.style.visibility = v === EMPTY ? "hidden" : "visible";
 
       const cell = cellEls[i];
-      cell.classList.toggle('is-legal', legalSet.has(i));
+      cell.classList.toggle("is-legal", legalSet.has(i));
     }
 
     const { b, w } = counts(state.board);
@@ -289,39 +304,40 @@ export function create() {
       else msg = `Game over — Tie ${b}–${w}`;
       statusEl.textContent = msg;
     } else if (state.thinking) {
-      statusEl.textContent = 'White thinking…';
+      statusEl.textContent = "White thinking…";
     } else {
-      const who = state.turn === BLACK ? 'Black' : 'White';
+      const who = state.turn === BLACK ? "Black" : "White";
       statusEl.textContent = `${who} to move`;
     }
   }
 
-  function wireUp(mountedWin) {
+  function wireUp(mountedWin, root) {
     win = mountedWin;
-    boardEl  = win.querySelector('#reversi-board');
-    statusEl = win.querySelector('#reversi-status');
-    scoreBEl = win.querySelector('#reversi-score-b');
-    scoreWEl = win.querySelector('#reversi-score-w');
-    const newBtn = win.querySelector('#reversi-new');
+    bodyRoot = root;
+    boardEl = bodyRoot.querySelector("#reversi-board");
+    statusEl = bodyRoot.querySelector("#reversi-status");
+    scoreBEl = bodyRoot.querySelector("#reversi-score-b");
+    scoreWEl = bodyRoot.querySelector("#reversi-score-w");
+    const newBtn = bodyRoot.querySelector("#reversi-new");
 
     // Build the 64 cells once. Discs are always-present children so flips
     // can transition via background-color rather than being added/removed.
-    cellEls = new Array(64);
-    discEls = new Array(64);
+    cellEls = Array.from({ length: 64 });
+    discEls = Array.from({ length: 64 });
     for (let i = 0; i < 64; i++) {
-      const cell = document.createElement('div');
-      cell.className = 'reversi-cell';
+      const cell = document.createElement("div");
+      cell.className = "reversi-cell";
       cell.dataset.idx = String(i);
-      const disc = document.createElement('div');
-      disc.className = 'reversi-disc';
+      const disc = document.createElement("div");
+      disc.className = "reversi-disc";
       cell.appendChild(disc);
       boardEl.appendChild(cell);
       cellEls[i] = cell;
       discEls[i] = disc;
     }
 
-    boardEl.addEventListener('click', onCellClick);
-    newBtn.addEventListener('click', onNewClick);
+    boardEl.addEventListener("click", onCellClick);
+    newBtn.addEventListener("click", onNewClick);
 
     newGame();
   }

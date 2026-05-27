@@ -15,15 +15,15 @@
 export function wrenStrExpr(s) {
   const codes = [];
   for (const ch of String(s)) codes.push(ch.codePointAt(0));
-  return 'Dec.s([' + codes.join(',') + '])';
+  return "Dec.s([" + codes.join(",") + "])";
 }
 
 // A single value → Wren source. Finite numbers and booleans become literals
 // (cheap + readable); everything else goes through the code-point path.
 export function wrenValueExpr(v) {
-  if (typeof v === 'number' && Number.isFinite(v)) return String(v);
-  if (typeof v === 'boolean') return v ? 'true' : 'false';
-  if (v == null) return 'null';
+  if (typeof v === "number" && Number.isFinite(v)) return String(v);
+  if (typeof v === "boolean") return v ? "true" : "false";
+  if (v == null) return "null";
   return wrenStrExpr(v);
 }
 
@@ -37,5 +37,5 @@ export function wrenKeysVals(obj) {
     keys.push(wrenStrExpr(k));
     vals.push(wrenValueExpr(v));
   }
-  return { keys: '[' + keys.join(',') + ']', vals: '[' + vals.join(',') + ']' };
+  return { keys: "[" + keys.join(",") + "]", vals: "[" + vals.join(",") + "]" };
 }

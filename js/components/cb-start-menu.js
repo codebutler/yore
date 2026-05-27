@@ -3,4 +3,4 @@
 // from vfs.list('/Apps').
 
 class CbStartMenu extends HTMLElement {}
-customElements.define('cb-start-menu', CbStartMenu);
+customElements.define("cb-start-menu", CbStartMenu);

@@ -4,20 +4,20 @@
 //                       short URL scheme `mines:` for the windowed
 //                       app. See js/url-schemes.js.
 export const wallpaperManifest = {
-  label: 'Mines',
-  kind: 'game',
-  category: 'wallpaper',
-  icon: 'px-bomb',
-  module: () => import('./index.js'),
+  label: "Mines",
+  kind: "game",
+  category: "wallpaper",
+  icon: "px-bomb",
+  module: () => import("./index.js"),
 };
 
 export const appManifest = {
-  label: 'Mines',
-  kind: 'app',
-  category: 'game',
-  icon: 'px-bomb',
-  description: 'Minesweeper puzzle game.',
-  keywords: ['mines', 'minesweeper', 'puzzle', 'bombs', 'grid', 'game'],
-  scheme: 'mines',
-  module: () => import('./app.js'),
+  label: "Mines",
+  kind: "app",
+  category: "game",
+  icon: "px-bomb",
+  description: "Minesweeper puzzle game.",
+  keywords: ["mines", "minesweeper", "puzzle", "bombs", "grid", "game"],
+  scheme: "mines",
+  module: () => import("./app.js"),
 };

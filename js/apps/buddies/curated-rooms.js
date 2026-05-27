@@ -10,10 +10,10 @@
 // for the line "your signing pubkey is: <hex>", and paste it below.
 
 export const CURATED_ROOMS = {
-  'lobby': {
-    label: '#lobby',
-    description: 'the main room',
-    ownerPubkey: '',
+  lobby: {
+    label: "#lobby",
+    description: "the main room",
+    ownerPubkey: "",
   },
 };
 

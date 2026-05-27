@@ -6,13 +6,13 @@
 // JSON storage. Keys kept as `cb-cards-*` so stats from the pre-split
 // Cards app survive the rename.
 
-import { storage } from '../app-state.js';
+import { storage } from "../app-state.js";
 
-const META_KEY = 'cb-cards-meta';
-const STATE_KEY = 'cb-cards-state';
+const META_KEY = "cb-cards-meta";
+const STATE_KEY = "cb-cards-state";
 
 const DEFAULT_META = {
-  lastGame: 'klondike',
+  lastGame: "klondike",
   spiderSuits: 1,
   stats: {},
 };
@@ -40,7 +40,9 @@ export function setState(gameId, state) {
   storage.setJson(STATE_KEY, all);
 }
 
-export function clearState(gameId) { setState(gameId, null); }
+export function clearState(gameId) {
+  setState(gameId, null);
+}
 
 export function recordWin(gameId) {
   const meta = getMeta();

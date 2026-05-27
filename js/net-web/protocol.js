@@ -13,30 +13,30 @@
 //
 // Action names have to fit Trystero's 12-byte limit.
 
-export const ROOM = 'cb-netweb';
-export const APP_ID = 'cb-netweb';
+export const ROOM = "cb-netweb";
+export const APP_ID = "cb-netweb";
 
-export const ACT_HELLO = 'hello';
-export const ACT_REQ = 'webReq';
-export const ACT_RESP = 'webResp';
+export const ACT_HELLO = "hello";
+export const ACT_REQ = "webReq";
+export const ACT_RESP = "webResp";
 
 export const PROTOCOL_VERSION = 1;
 
 // Request kinds. Host rejects anything else.
-export const KIND_INFO = 'info';   // site name + home path + page list
-export const KIND_GET  = 'get';    // one rendered page by site-relative path
+export const KIND_INFO = "info"; // site name + home path + page list
+export const KIND_GET = "get"; // one rendered page by site-relative path
 
 // Host-enforced limits.
-export const MAX_BYTES = 1024 * 1024;   // 1 MB per page (post-render)
+export const MAX_BYTES = 1024 * 1024; // 1 MB per page (post-render)
 export const REQ_TIMEOUT_MS = 8000;
 
 // Heartbeat / staleness — mirror net-fs.
 export const HEARTBEAT_MS = 60 * 1000;
-export const STALE_MS = 5 * 60 * 1000;  // drop a roster entry after no hello
+export const STALE_MS = 5 * 60 * 1000; // drop a roster entry after no hello
 
 // Short correlation ids. 8 hex chars = 4 bytes.
 export function newReqId() {
   const buf = new Uint8Array(4);
   crypto.getRandomValues(buf);
-  return Array.from(buf, (b) => b.toString(16).padStart(2, '0')).join('');
+  return Array.from(buf, (b) => b.toString(16).padStart(2, "0")).join("");
 }

@@ -7,9 +7,9 @@
 // Independent of the net-fs DB (`cb-netfs`); only the machine identity
 // (hostname + pubkey) is shared, via js/net-fs/identity.js.
 
-const DB_NAME = 'cb-netweb';
+const DB_NAME = "cb-netweb";
 const DB_VERSION = 1;
-const STORES = ['config', 'kv'];
+const STORES = ["config", "kv"];
 
 let dbPromise = null;
 
@@ -24,7 +24,7 @@ export function openDB() {
       }
     };
     req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error || new Error('IDB open failed'));
+    req.onerror = () => reject(req.error || new Error("IDB open failed"));
   });
   return dbPromise;
 }
@@ -32,7 +32,7 @@ export function openDB() {
 export async function idbGet(store, key) {
   const db = await openDB();
   return new Promise((resolve, reject) => {
-    const r = db.transaction(store, 'readonly').objectStore(store).get(key);
+    const r = db.transaction(store, "readonly").objectStore(store).get(key);
     r.onsuccess = () => resolve(r.result === undefined ? null : r.result);
     r.onerror = () => reject(r.error);
   });
@@ -41,7 +41,7 @@ export async function idbGet(store, key) {
 export async function idbPut(store, key, value) {
   const db = await openDB();
   return new Promise((resolve, reject) => {
-    const t = db.transaction(store, 'readwrite');
+    const t = db.transaction(store, "readwrite");
     t.objectStore(store).put(value, key);
     t.oncomplete = () => resolve();
     t.onerror = () => reject(t.error);
@@ -54,10 +54,13 @@ export async function idbEntries(store) {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const out = [];
-    const r = db.transaction(store, 'readonly').objectStore(store).openCursor();
+    const r = db.transaction(store, "readonly").objectStore(store).openCursor();
     r.onsuccess = () => {
       const cur = r.result;
-      if (!cur) { resolve(out); return; }
+      if (!cur) {
+        resolve(out);
+        return;
+      }
       out.push([cur.key, cur.value]);
       cur.continue();
     };

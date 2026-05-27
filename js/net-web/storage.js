@@ -7,9 +7,9 @@
 // Values are whatever a script stores — numbers or short strings. Keys
 // are script-chosen identifiers.
 
-import { idbGet, idbPut, idbEntries } from './db.js';
+import { idbGet, idbPut, idbEntries } from "./db.js";
 
-const STORE = 'kv';
+const STORE = "kv";
 
 export async function kvGet(key) {
   return idbGet(STORE, String(key));

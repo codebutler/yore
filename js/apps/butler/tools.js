@@ -36,17 +36,13 @@ export const TOOLS = {
   }),
 
   open_app: tool({
-    description:
-      "Launch a pc app by id. If you do not know the exact id, call list_apps first.",
+    description: "Launch a pc app by id. If you do not know the exact id, call list_apps first.",
     inputSchema: z.object({
-      app: z
-        .string()
-        .describe("The app id (not the human label). Use list_apps to look up."),
+      app: z.string().describe("The app id (not the human label). Use list_apps to look up."),
     }),
     execute: async ({ app }) => {
       const { openApp, APPS } = await import("../../app-registry.js");
-      if (!APPS[app])
-        return `Error: no such app "${app}". Call list_apps to see valid ids.`;
+      if (!APPS[app]) return `Error: no such app "${app}". Call list_apps to see valid ids.`;
       try {
         await openApp(app);
         return `Opened ${app}.`;

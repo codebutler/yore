@@ -11,30 +11,31 @@
 // is focused and the user isn't typing into an input. The cb-window
 // dispatcher only delivers keys to us when we're the active window.
 
-import { importCss } from '../../css-import.js';
-const styles = await importCss(import.meta.url, './style.css');
-document.adoptedStyleSheets.push(styles);
+import { importCss } from "../../css-import.js";
+// Adopted into the window's shadow root by mountWindow (manifest `styles`),
+// not the global document — the window is isolated.
+const styleSheet = importCss(import.meta.url, "./style.css");
 
-import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
-import { on as busOn } from '../../bus.js';
-import { mountWindow, getSingletonWindow } from '../../app-mount.js';
-import { loadTemplate } from '../../template-loader.js';
-import { isTextInput } from '../../keyboard.js';
+import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.js";
+import { on as busOn } from "../../bus.js";
+import { mountWindow, getSingletonWindow } from "../../app-mount.js";
+import { loadTemplate } from "../../template-loader.js";
+import { isTextInput } from "../../keyboard.js";
 import {
   load as loadAddressBook,
   save as saveAddressBook,
   TOPIC_ADDRESS_BOOK_CHANGED,
-} from '../../address-book.js';
-import { loadAppModule } from '../../app-registry.js';
+} from "../../address-book.js";
+import { loadAppModule } from "../../app-registry.js";
 
 // Buddies' presence module is the source of "this pubkey is online right
 // now." We import the module lazily (the topic name is a string we don't
 // need the symbol for) and subscribe to TOPIC_PRESENCE_CHANGED via the
 // bus. Cards still works if Buddies hasn't been loaded — the set stays
 // empty and dots all read grey.
-const TOPIC_PRESENCE_CHANGED = 'cb.buddies.presence.changed';
+const TOPIC_PRESENCE_CHANGED = "cb.buddies.presence.changed";
 
-const TITLE = 'Cards';
+const TITLE = "Cards";
 const SAVE_DEBOUNCE_MS = 250;
 
 // The current live instance set by create() / cleared by quit(). The
@@ -61,11 +62,12 @@ export function create() {
 
   async function refreshOnlineRoster() {
     try {
-      const presence = await import('../buddies/presence.js');
+      const presence = await import("../../buddies/presence.js");
       const next = new Set();
       for (const p of presence.getRoster()) {
         if (!p.pubkey) continue;
-        if (p.status && p.status !== 'available' && p.status !== 'away' && p.status !== 'idle') continue;
+        if (p.status && p.status !== "available" && p.status !== "away" && p.status !== "idle")
+          continue;
         next.add(p.pubkey.toLowerCase());
       }
       onlinePubkeys = next;
@@ -81,26 +83,28 @@ export function create() {
 
   function renderOnlineState(entry) {
     const card = activeCard(entry);
-    entry.els.onlineDot.dataset.online = isOnline(card?.buddiesPubkey) ? '1' : '0';
-    entry.els.onlineDot.title = isOnline(card?.buddiesPubkey) ? 'online' : 'offline';
-    for (const li of entry.els.list.querySelectorAll('li[data-id]')) {
-      const c = entry.deck.find(x => x.id === li.dataset.id);
-      const dot = li.querySelector('.cards-list-dot');
+    entry.els.onlineDot.dataset.online = isOnline(card?.buddiesPubkey) ? "1" : "0";
+    entry.els.onlineDot.title = isOnline(card?.buddiesPubkey) ? "online" : "offline";
+    for (const li of entry.els.list.querySelectorAll("li[data-id]")) {
+      const c = entry.deck.find((x) => x.id === li.dataset.id);
+      const dot = li.querySelector(".cards-list-dot");
       if (!dot) continue;
-      dot.dataset.online = isOnline(c?.buddiesPubkey) ? '1' : '0';
+      dot.dataset.online = isOnline(c?.buddiesPubkey) ? "1" : "0";
     }
   }
 
-  function findWin() { return getSingletonWindow('cards'); }
+  function findWin() {
+    return getSingletonWindow("cards");
+  }
 
   function isVisible() {
     const w = findWin();
-    return !!(w && !w.classList.contains('minimized'));
+    return !!(w && !w.classList.contains("minimized"));
   }
 
   async function show(opts = {}) {
     await mountWindow({
-      app: 'cards',
+      app: "cards",
       title: TITLE,
       singleton: true,
       minimized: true,
@@ -108,13 +112,15 @@ export function create() {
       minHeight: 320,
       width: 640,
       height: 420,
-      body: () => loadTemplate('js/apps/cards/template.html', 'tpl-cards'),
+      isolated: true,
+      styles: [styleSheet],
+      body: () => loadTemplate("js/apps/cards/template.html", "tpl-cards"),
       setup: buildDeckEntry,
     });
-    const entry = decks.get('default');
+    const entry = decks.get("default");
     showWindowGroup(entry.win);
     if (opts.focusCardId) {
-      const hit = entry.deck.find(c => c.id === opts.focusCardId);
+      const hit = entry.deck.find((c) => c.id === opts.focusCardId);
       if (hit) selectCard(entry, hit.id);
     }
     setTimeout(() => entry.els.titleInput?.focus(), 80);
@@ -123,7 +129,7 @@ export function create() {
   function hide() {
     const w = findWin();
     if (w) {
-      const entry = decks.get('default');
+      const entry = decks.get("default");
       if (entry) flushSave(entry);
       hideWindowGroup(w);
     }
@@ -131,8 +137,13 @@ export function create() {
 
   function onQuit() {
     for (const entry of decks.values()) {
-      if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
-      try { entry.unsubAddressBook?.(); } catch {}
+      if (entry.saveTimer) {
+        clearTimeout(entry.saveTimer);
+        entry.saveTimer = null;
+      }
+      try {
+        entry.unsubAddressBook?.();
+      } catch {}
     }
     decks.clear();
     if (currentInstance === instance) currentInstance = null;
@@ -141,32 +152,36 @@ export function create() {
   // Hook called from the module-level TOPIC_BEFORE_CLOSE handler.
   function flushSaveForWin(win) {
     for (const entry of decks.values()) {
-      if (entry.win === win) { flushSave(entry); return; }
+      if (entry.win === win) {
+        flushSave(entry);
+        return;
+      }
     }
   }
 
-  async function buildDeckEntry(win) {
+  async function buildDeckEntry(win, root) {
     const entry = {
       win,
+      root,
       deck: [],
       activeId: null,
       saveTimer: null,
       els: {
-        list:        win.querySelector('.cards-list'),
-        titleInput:  win.querySelector('.cards-title'),
-        textArea:    win.querySelector('.cards-text'),
-        jumpInput:   win.querySelector('.cards-jump'),
-        toolbar:     win.querySelector('.cards-toolbar'),
-        buddiesInput: win.querySelector('.cards-link-buddies'),
-        mailInput:    win.querySelector('.cards-link-mail'),
-        onlineDot:    win.querySelector('.cards-online-dot'),
-        btnMail:      win.querySelector('.cards-action-mail'),
-        btnChat:      win.querySelector('.cards-action-chat'),
-        btnCopyB:     win.querySelector('.cards-action-copy-b'),
-        btnCopyM:     win.querySelector('.cards-action-copy-m'),
+        list: root.querySelector(".cards-list"),
+        titleInput: root.querySelector(".cards-title"),
+        textArea: root.querySelector(".cards-text"),
+        jumpInput: root.querySelector(".cards-jump"),
+        toolbar: root.querySelector(".cards-toolbar"),
+        buddiesInput: root.querySelector(".cards-link-buddies"),
+        mailInput: root.querySelector(".cards-link-mail"),
+        onlineDot: root.querySelector(".cards-online-dot"),
+        btnMail: root.querySelector(".cards-action-mail"),
+        btnChat: root.querySelector(".cards-action-chat"),
+        btnCopyB: root.querySelector(".cards-action-copy-b"),
+        btnCopyM: root.querySelector(".cards-action-copy-m"),
       },
     };
-    decks.set('default', entry);
+    decks.set("default", entry);
 
     entry.deck = await loadAddressBook();
     if (entry.deck.length === 0) entry.deck = [makeBlankCard()];
@@ -180,10 +195,13 @@ export function create() {
     // Refresh from the address book when another app mutates it. The bus
     // emit happens *after* persist(), so reloading is the simplest path.
     entry.unsubAddressBook = busOn(TOPIC_ADDRESS_BOOK_CHANGED, async () => {
-      if (entry.suppressNextRefresh) { entry.suppressNextRefresh = false; return; }
+      if (entry.suppressNextRefresh) {
+        entry.suppressNextRefresh = false;
+        return;
+      }
       const next = await loadAddressBook();
       entry.deck = next.length ? next : [makeBlankCard()];
-      if (!entry.deck.find(c => c.id === entry.activeId)) {
+      if (!entry.deck.find((c) => c.id === entry.activeId)) {
         entry.activeId = sortedDeck(entry.deck)[0]?.id ?? null;
       }
       render(entry);
@@ -201,23 +219,23 @@ export function create() {
   // ─────────────────────────────────────────────────────────────────────
 
   function wireToolbar(entry) {
-    entry.els.toolbar.addEventListener('toolbar-action', (e) => {
+    entry.els.toolbar.addEventListener("toolbar-action", (e) => {
       const act = e.detail.act;
-      if (act === 'prev')   navigate(entry, -1);
-      else if (act === 'next')   navigate(entry, +1);
-      else if (act === 'add')    addCard(entry);
-      else if (act === 'delete') deleteCard(entry);
+      if (act === "prev") navigate(entry, -1);
+      else if (act === "next") navigate(entry, +1);
+      else if (act === "add") addCard(entry);
+      else if (act === "delete") deleteCard(entry);
     });
 
-    entry.els.jumpInput.addEventListener('input', () => {
-      const ch = (entry.els.jumpInput.value || '').slice(0, 1);
+    entry.els.jumpInput.addEventListener("input", () => {
+      const ch = (entry.els.jumpInput.value || "").slice(0, 1);
       if (!ch) return;
       jumpToLetter(entry, ch);
     });
     // Clear the jump field on Enter so it's obviously a one-shot.
-    entry.els.jumpInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        entry.els.jumpInput.value = '';
+    entry.els.jumpInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        entry.els.jumpInput.value = "";
         e.preventDefault();
       }
     });
@@ -225,63 +243,66 @@ export function create() {
 
   function wireEditor(entry) {
     const { titleInput, textArea, buddiesInput, mailInput } = entry.els;
-    titleInput.addEventListener('input', () => {
+    titleInput.addEventListener("input", () => {
       const card = activeCard(entry);
       if (!card) return;
       card.title = titleInput.value;
       renderList(entry);
       scheduleSave(entry);
     });
-    titleInput.addEventListener('blur', () => flushSave(entry));
+    titleInput.addEventListener("blur", () => flushSave(entry));
 
-    textArea.addEventListener('input', () => {
+    textArea.addEventListener("input", () => {
       const card = activeCard(entry);
       if (!card) return;
       card.body = textArea.value;
       scheduleSave(entry);
     });
-    textArea.addEventListener('blur', () => flushSave(entry));
+    textArea.addEventListener("blur", () => flushSave(entry));
 
-    wirePubkeyInput(entry, buddiesInput, 'buddiesPubkey');
-    wirePubkeyInput(entry, mailInput,    'mailPubkey');
+    wirePubkeyInput(entry, buddiesInput, "buddiesPubkey");
+    wirePubkeyInput(entry, mailInput, "mailPubkey");
     wireActions(entry);
   }
 
   function wireActions(entry) {
     const { btnMail, btnChat, btnCopyB, btnCopyM } = entry.els;
-    btnMail.addEventListener('click', () => sendMailAction(entry));
-    btnChat.addEventListener('click', () => openChatAction(entry));
-    btnCopyB.addEventListener('click', () => copyAction(entry, btnCopyB, 'buddiesPubkey'));
-    btnCopyM.addEventListener('click', () => copyAction(entry, btnCopyM, 'mailPubkey'));
+    btnMail.addEventListener("click", () => sendMailAction(entry));
+    btnChat.addEventListener("click", () => openChatAction(entry));
+    btnCopyB.addEventListener("click", () => copyAction(entry, btnCopyB, "buddiesPubkey"));
+    btnCopyM.addEventListener("click", () => copyAction(entry, btnCopyM, "mailPubkey"));
   }
 
   async function sendMailAction(entry) {
     const card = activeCard(entry);
     if (!card?.mailPubkey) return;
     flushSave(entry);
-    const mod = await loadAppModule('mail');
+    const mod = await loadAppModule("mail");
     if (!mod.isVisible()) await mod.show();
-    const { openCompose } = await import('../mail/compose.js');
-    await openCompose({ to: card.mailPubkey, toName: card.title || '' });
+    await mod.openCompose({ to: card.mailPubkey, toName: card.title || "" });
   }
 
   async function openChatAction(entry) {
     const card = activeCard(entry);
     if (!card?.buddiesPubkey) return;
     flushSave(entry);
-    const mod = await loadAppModule('buddies');
+    const mod = await loadAppModule("buddies");
     if (!mod.isVisible()) await mod.show();
-    if (typeof mod.openIm === 'function') mod.openIm(card.buddiesPubkey);
+    if (typeof mod.openIm === "function") mod.openIm(card.buddiesPubkey);
   }
 
   async function copyAction(entry, btn, field) {
     const card = activeCard(entry);
     const pk = card?.[field];
     if (!pk) return;
-    try { await navigator.clipboard.writeText(pk); }
-    catch (e) { console.warn('[cards] clipboard:', e); return; }
+    try {
+      await navigator.clipboard.writeText(pk);
+    } catch (e) {
+      console.warn("[cards] clipboard:", e);
+      return;
+    }
     const orig = btn.textContent;
-    btn.textContent = 'Copied!';
+    btn.textContent = "Copied!";
     btn.disabled = true;
     setTimeout(() => {
       btn.textContent = orig;
@@ -290,7 +311,7 @@ export function create() {
   }
 
   function normalizePubkey(raw) {
-    return (raw || '').trim().toLowerCase().replace(/\s+/g, '');
+    return (raw || "").trim().toLowerCase().replace(/\s+/g, "");
   }
 
   function isValidPubkey(hex) {
@@ -298,33 +319,33 @@ export function create() {
   }
 
   function wirePubkeyInput(entry, input, field) {
-    input.addEventListener('input', () => {
+    input.addEventListener("input", () => {
       const card = activeCard(entry);
       if (!card) return;
       const norm = normalizePubkey(input.value);
       if (!norm) {
         delete card[field];
-        input.classList.remove('invalid');
+        input.classList.remove("invalid");
       } else if (isValidPubkey(norm)) {
         card[field] = norm;
-        input.classList.remove('invalid');
+        input.classList.remove("invalid");
       } else {
-        input.classList.add('invalid');
+        input.classList.add("invalid");
       }
       refreshActionButtons(entry);
       scheduleSave(entry);
     });
-    input.addEventListener('blur', () => {
+    input.addEventListener("blur", () => {
       const card = activeCard(entry);
       if (!card) return flushSave(entry);
       const norm = normalizePubkey(input.value);
       input.value = norm;
       if (!norm) {
         delete card[field];
-        input.classList.remove('invalid');
+        input.classList.remove("invalid");
       } else if (isValidPubkey(norm)) {
         card[field] = norm;
-        input.classList.remove('invalid');
+        input.classList.remove("invalid");
       }
       refreshActionButtons(entry);
       flushSave(entry);
@@ -335,15 +356,15 @@ export function create() {
     const card = activeCard(entry);
     const hasB = !!card?.buddiesPubkey;
     const hasM = !!card?.mailPubkey;
-    entry.els.btnMail.disabled   = !hasM;
-    entry.els.btnChat.disabled   = !hasB;
-    entry.els.btnCopyB.disabled  = !hasB;
-    entry.els.btnCopyM.disabled  = !hasM;
+    entry.els.btnMail.disabled = !hasM;
+    entry.els.btnChat.disabled = !hasB;
+    entry.els.btnCopyB.disabled = !hasB;
+    entry.els.btnCopyM.disabled = !hasM;
   }
 
   function wireList(entry) {
-    entry.els.list.addEventListener('click', (e) => {
-      const li = e.target.closest('li[data-id]');
+    entry.els.list.addEventListener("click", (e) => {
+      const li = e.target.closest("li[data-id]");
       if (!li) return;
       selectCard(entry, li.dataset.id);
     });
@@ -357,7 +378,10 @@ export function create() {
     flushSave(entry);
     const sorted = sortedDeck(entry.deck);
     if (sorted.length === 0) return;
-    const idx = Math.max(0, sorted.findIndex(c => c.id === entry.activeId));
+    const idx = Math.max(
+      0,
+      sorted.findIndex((c) => c.id === entry.activeId),
+    );
     const next = (idx + dir + sorted.length) % sorted.length;
     selectCard(entry, sorted[next].id);
   }
@@ -367,8 +391,9 @@ export function create() {
     entry.activeId = id;
     render(entry);
     // Don't steal focus from the user mid-type — only refocus if they
-    // weren't already in a control (e.g. clicking the list pane).
-    const active = entry.win.contains(document.activeElement) ? document.activeElement : null;
+    // weren't already in a control (e.g. clicking the list pane). The
+    // focused field lives in the shadow, so read the root's activeElement.
+    const active = entry.root.activeElement;
     if (!active || (active !== entry.els.titleInput && active !== entry.els.textArea)) {
       entry.els.titleInput.focus();
       entry.els.titleInput.select();
@@ -381,7 +406,7 @@ export function create() {
     // Insert "right after the current" in storage order. Sort-order in the
     // list is alphabetical regardless — but storage order is what we save
     // and what `right after current` is meaningful against.
-    const idx = entry.deck.findIndex(c => c.id === entry.activeId);
+    const idx = entry.deck.findIndex((c) => c.id === entry.activeId);
     if (idx >= 0) entry.deck.splice(idx + 1, 0, card);
     else entry.deck.push(card);
     entry.activeId = card.id;
@@ -392,7 +417,7 @@ export function create() {
   }
 
   function deleteCard(entry) {
-    const idx = entry.deck.findIndex(c => c.id === entry.activeId);
+    const idx = entry.deck.findIndex((c) => c.id === entry.activeId);
     if (idx < 0) return;
     // If this is the last card, replace it with a fresh blank rather than
     // emptying the deck — matches the spec and keeps the editor usable.
@@ -414,7 +439,7 @@ export function create() {
   function jumpToLetter(entry, ch) {
     const target = ch.toLowerCase();
     const sorted = sortedDeck(entry.deck);
-    const hit = sorted.find(c => (c.title || '').trim().toLowerCase().startsWith(target));
+    const hit = sorted.find((c) => (c.title || "").trim().toLowerCase().startsWith(target));
     if (hit) selectCard(entry, hit.id);
   }
 
@@ -426,8 +451,14 @@ export function create() {
     if (isTextInput(e)) return false;
     if (e.metaKey || e.ctrlKey || e.altKey) return false;
 
-    if (e.key === 'PageUp'   || e.key === '[') { navigate(entry, -1); return true; }
-    if (e.key === 'PageDown' || e.key === ']') { navigate(entry, +1); return true; }
+    if (e.key === "PageUp" || e.key === "[") {
+      navigate(entry, -1);
+      return true;
+    }
+    if (e.key === "PageDown" || e.key === "]") {
+      navigate(entry, +1);
+      return true;
+    }
     return false;
   }
 
@@ -447,69 +478,72 @@ export function create() {
     // untrusted content involved, but keeps the linter quiet.
     while (list.firstChild) list.removeChild(list.firstChild);
     if (sorted.length === 0) {
-      const li = document.createElement('li');
-      li.className = 'empty-state cards-empty';
-      li.textContent = '(no cards)';
+      const li = document.createElement("li");
+      li.className = "empty-state cards-empty";
+      li.textContent = "(no cards)";
       list.appendChild(li);
       return;
     }
     for (const card of sorted) {
-      const li = document.createElement('li');
+      const li = document.createElement("li");
       li.dataset.id = card.id;
       if (card.buddiesPubkey) {
-        const dot = document.createElement('span');
-        dot.className = 'cards-list-dot';
-        dot.dataset.online = isOnline(card.buddiesPubkey) ? '1' : '0';
+        const dot = document.createElement("span");
+        dot.className = "cards-list-dot";
+        dot.dataset.online = isOnline(card.buddiesPubkey) ? "1" : "0";
         li.appendChild(dot);
       }
-      li.appendChild(document.createTextNode((card.title || '').trim() || '(untitled)'));
-      if (card.id === entry.activeId) li.classList.add('is-active');
+      li.appendChild(document.createTextNode((card.title || "").trim() || "(untitled)"));
+      if (card.id === entry.activeId) li.classList.add("is-active");
       list.appendChild(li);
     }
     // Keep the active row visible.
-    const activeLi = list.querySelector('li.is-active');
-    if (activeLi) activeLi.scrollIntoView({ block: 'nearest' });
+    const activeLi = list.querySelector("li.is-active");
+    if (activeLi) activeLi.scrollIntoView({ block: "nearest" });
   }
 
   function renderEditor(entry) {
     const card = activeCard(entry);
     const { titleInput, textArea, buddiesInput, mailInput, onlineDot } = entry.els;
     if (!card) {
-      titleInput.value = '';
-      textArea.value  = '';
-      buddiesInput.value = '';
-      mailInput.value    = '';
+      titleInput.value = "";
+      textArea.value = "";
+      buddiesInput.value = "";
+      mailInput.value = "";
       titleInput.disabled = true;
-      textArea.disabled   = true;
+      textArea.disabled = true;
       buddiesInput.disabled = true;
-      mailInput.disabled    = true;
-      onlineDot.dataset.tracked = '0';
+      mailInput.disabled = true;
+      onlineDot.dataset.tracked = "0";
       refreshActionButtons(entry);
       return;
     }
     titleInput.disabled = false;
-    textArea.disabled   = false;
+    textArea.disabled = false;
     buddiesInput.disabled = false;
-    mailInput.disabled    = false;
+    mailInput.disabled = false;
     // Only write back if it changed, so we don't blow away the user's
     // selection/caret while they're typing.
-    if (document.activeElement !== titleInput && titleInput.value !== card.title) {
-      titleInput.value = card.title || '';
+    if (entry.root.activeElement !== titleInput && titleInput.value !== card.title) {
+      titleInput.value = card.title || "";
     }
-    if (document.activeElement !== textArea && textArea.value !== card.body) {
-      textArea.value = card.body || '';
+    if (entry.root.activeElement !== textArea && textArea.value !== card.body) {
+      textArea.value = card.body || "";
     }
-    if (document.activeElement !== buddiesInput && buddiesInput.value !== (card.buddiesPubkey || '')) {
-      buddiesInput.value = card.buddiesPubkey || '';
+    if (
+      entry.root.activeElement !== buddiesInput &&
+      buddiesInput.value !== (card.buddiesPubkey || "")
+    ) {
+      buddiesInput.value = card.buddiesPubkey || "";
     }
-    if (document.activeElement !== mailInput && mailInput.value !== (card.mailPubkey || '')) {
-      mailInput.value = card.mailPubkey || '';
+    if (entry.root.activeElement !== mailInput && mailInput.value !== (card.mailPubkey || "")) {
+      mailInput.value = card.mailPubkey || "";
     }
-    buddiesInput.classList.remove('invalid');
-    mailInput.classList.remove('invalid');
-    onlineDot.dataset.tracked = card.buddiesPubkey ? '1' : '0';
-    onlineDot.dataset.online  = isOnline(card.buddiesPubkey) ? '1' : '0';
-    onlineDot.title = isOnline(card.buddiesPubkey) ? 'online' : 'offline';
+    buddiesInput.classList.remove("invalid");
+    mailInput.classList.remove("invalid");
+    onlineDot.dataset.tracked = card.buddiesPubkey ? "1" : "0";
+    onlineDot.dataset.online = isOnline(card.buddiesPubkey) ? "1" : "0";
+    onlineDot.title = isOnline(card.buddiesPubkey) ? "online" : "offline";
     refreshActionButtons(entry);
   }
 
@@ -519,24 +553,24 @@ export function create() {
 
   function sortedDeck(deck) {
     return [...deck].sort((a, b) => {
-      const at = (a.title || '').trim().toLowerCase();
-      const bt = (b.title || '').trim().toLowerCase();
+      const at = (a.title || "").trim().toLowerCase();
+      const bt = (b.title || "").trim().toLowerCase();
       if (at < bt) return -1;
-      if (at > bt) return  1;
+      if (at > bt) return 1;
       return 0;
     });
   }
 
   function activeCard(entry) {
-    return entry.deck.find(c => c.id === entry.activeId) || null;
+    return entry.deck.find((c) => c.id === entry.activeId) || null;
   }
 
   function makeBlankCard() {
-    return { id: makeId(), title: 'New Card', body: '' };
+    return { id: makeId(), title: "New Card", body: "" };
   }
 
   function makeId() {
-    return 'c_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+    return "c_" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
   }
 
   // ─────────────────────────────────────────────────────────────────────
@@ -550,17 +584,23 @@ export function create() {
   }
 
   function flushSave(entry) {
-    if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
+    if (entry.saveTimer) {
+      clearTimeout(entry.saveTimer);
+      entry.saveTimer = null;
+    }
     // We emit TOPIC_ADDRESS_BOOK_CHANGED on save; suppress our own re-load.
     entry.suppressNextRefresh = true;
-    saveAddressBook(entry.deck).catch(err => {
+    saveAddressBook(entry.deck).catch((err) => {
       entry.suppressNextRefresh = false;
-      console.error('[cards] save failed:', err);
+      console.error("[cards] save failed:", err);
     });
   }
 
   const instance = {
-    show, hide, isVisible, onQuit,
+    show,
+    hide,
+    isVisible,
+    onQuit,
     // Internal hooks used by the module-level bus subscribers.
     refreshOnlineRoster,
     flushSaveForWin,

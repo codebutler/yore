@@ -87,22 +87,34 @@ async function freezeShadows() {
 // overlapping neighbour doesn't bleed into this element's box. We toggle
 // `visibility` (not `display`) so layout — and the target's on-screen
 // position — is preserved, then restore it after the shot.
+// Hide clutter that bleeds into a shot. Idempotent (skips already-hidden) so
+// it can run again right before the screenshot — the Network dial-up modal
+// opens ASYNC when the harness has no network, often after the first pass.
+// Solo only hides cb-windows; the dial-up DIM SHEET is a body floater, so it
+// (and the modal body) must be named explicitly. Hidden via `visibility` to
+// preserve layout; restored in unhideClutter().
+const HIDE_CLUTTER = `(doSolo) => {
+  window.__shootHidden = window.__shootHidden || [];
+  const hide = (el) => { if (el.__shootHid) return; el.__shootHid = 1; window.__shootHidden.push([el, el.style.visibility]); el.style.visibility = 'hidden'; };
+  // Light-DOM floaters solo can't reach: a stale hover tooltip and the
+  // Network dial-up modal's full-width backdrop dim-sheet (the modal
+  // auto-opens when the harness has no network).
+  document.querySelectorAll('.cb-tooltip, .cb-dialog-sheet-dim').forEach(hide);
+  // The dial-up modal window itself — unless it's the shoot target (the
+  // sys-network-dialup scene captures it deliberately).
+  document.querySelectorAll('cb-window[app="network"]:not([data-shoot-target])').forEach(hide);
+  if (doSolo) document.querySelectorAll('cb-window:not([data-shoot-target])').forEach(hide);
+}`;
+
 async function shootEl(handle, name, { solo = false } = {}) {
   if (!handle) { errors[name] = 'no element'; return; }
   await handle.evaluate((el) => el.setAttribute('data-shoot-target', '')).catch(() => {});
-  await page.evaluate((doSolo) => {
-    const hidden = [];
-    const hide = (el) => { hidden.push([el, el.style.visibility]); el.style.visibility = 'hidden'; };
-    document.querySelectorAll('.cb-tooltip').forEach(hide);
-    document.querySelectorAll('cb-window[app="network"]:not([data-shoot-target])').forEach(hide);
-    if (doSolo) document.querySelectorAll('cb-window:not([data-shoot-target])').forEach(hide);
-    window.__shootHidden = hidden;
-  }, solo).catch(() => {});
+  await page.evaluate(`(${HIDE_CLUTTER})(${solo})`).catch(() => {});
   // Blur any focused field + collapse its selection (recursing into shadow
-  // roots — document.activeElement only sees the host). A focused textarea/
-  // input shows a native selection highlight that isn't a caret, so FREEZE
-  // can't hide it; e.g. Mail compose's body was a moving grey band → 35%.
+  // roots — document.activeElement only sees the host) so a native field
+  // selection highlight, which FREEZE's caret rule can't hide, doesn't show.
   await page.evaluate(() => {
+    const clearSel = (s) => { try { s && s.removeAllRanges(); } catch {} };
     const defocus = (root) => {
       const ae = root.activeElement;
       if (ae && ae !== document.body) {
@@ -112,13 +124,18 @@ async function shootEl(handle, name, { solo = false } = {}) {
       }
     };
     defocus(document);
-    try { window.getSelection().removeAllRanges(); } catch {}
+    // Each shadow root keeps its own selection in Chromium; clear the
+    // document's and every shadow's so a stale range can't paint a band.
+    const walk = (root) => { if (root.getSelection) clearSel(root.getSelection()); root.querySelectorAll('*').forEach((el) => { if (el.shadowRoot) walk(el.shadowRoot); }); };
+    walk(document);
   }).catch(() => {});
+  // Re-hide: the dial-up modal may have opened during the waits above.
+  await page.evaluate(`(${HIDE_CLUTTER})(${solo})`).catch(() => {});
   await handle.scrollIntoViewIfNeeded().catch(() => {});
   await handle.screenshot({ path: `${OUT}/${name}.png` });
   shot.push(name);
   await page.evaluate(() => {
-    (window.__shootHidden || []).forEach(([el, v]) => { el.style.visibility = v; });
+    (window.__shootHidden || []).forEach(([el, v]) => { el.style.visibility = v; delete el.__shootHid; });
     window.__shootHidden = null;
     document.querySelectorAll('[data-shoot-target]').forEach((el) => el.removeAttribute('data-shoot-target'));
   }).catch(() => {});
@@ -163,6 +180,26 @@ const SCENES = [
   { name: 'sys-dialog-prompt', shoot: 'dialog.cb-dialog', open: async () => { (await import('/js/dialog.js')).promptDialog('New name:', { title: 'Rename', defaultValue: 'untitled.txt' }); } },
   { name: 'sys-context-menu', shoot: '.cb-context-menu', open: async () => { (await import('/js/context-menu.js')).openContextMenu(420, 320, [{ label: 'Open' }, { label: 'Get Info' }, { separator: true }, { label: 'Move to Trash' }]); } },
   { name: 'sys-start-menu', shoot: 'cb-start-menu, .cb-start-menu', open: async () => { (document.querySelector('cb-start-button') || document.querySelector('.cb-start-button'))?.click(); } },
+  // The Network dial-up modal. ensureOnline() opens it; with no network it
+  // settles to 'error', so force the canonical 'offline' state (Connect
+  // button, no progress/error/stats) for a stable shot. The modal is a
+  // SINGLETON — an earlier scene/app may already have opened it, in which
+  // case it carries the data-pre-scene tag; clear that so the scene
+  // selector captures it (and un-minimize it) regardless.
+  { name: 'sys-network-dialup', win: true, open: async () => {
+    const n = await import('/js/network/index.js');
+    n.ensureOnline().catch(() => {});
+    await new Promise((r) => setTimeout(r, 350));
+    const w = /** @type {any} */ (document.querySelector('cb-window[app="network"]'));
+    if (w) { w.removeAttribute('data-pre-scene'); w.classList.remove('minimized'); }
+    const root = w && w.$root;
+    if (root) {
+      const q = (s) => root.querySelector(s);
+      q('.cb-network-status').textContent = 'Not connected.';
+      for (const s of ['.cb-network-progress', '.cb-network-error', '.cb-network-stats', '.cb-network-cancel', '.cb-network-retry', '.cb-network-disconnect']) { const el = q(s); if (el) el.hidden = true; }
+      q('.cb-network-connect').hidden = false;
+    }
+  } },
   { name: 'mail-compose', win: true, open: async () => { const r = await import('/js/app-registry.js'); await r.openApp('mail'); const c = await import('/js/apps/mail/compose.js'); await c.openCompose({ to: 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2', toName: 'Ada Lovelace', subject: 'Lunch Thursday?', body: 'Are you free around noon?' }); } },
   { name: 'calendar-editor', win: true, open: async () => { const r = await import('/js/app-registry.js'); await r.openApp('calendar'); const e = await import('/js/apps/calendar/editor.js'); await e.open({}); } },
   { name: 'buddies-im', win: true, open: async () => { const r = await import('/js/app-registry.js'); await r.openApp('buddies'); const im = await import('/js/apps/buddies/im-window-view.js'); await im.openFor('a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2'); } },

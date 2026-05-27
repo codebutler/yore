@@ -59,12 +59,18 @@ for build_json in */build.json; do
   # guards that some packages (tanstack-table, react-style libs) ship.
   # Browser has no `process` global; without this the bundled code
   # would throw ReferenceError at runtime.
+  # DEBUG_SAM gates sam-js's reciter/parser console.log tracing. It's
+  # never set in the browser, so without folding it out the bundled
+  # `process.env.DEBUG_SAM` reference would ReferenceError (no `process`
+  # global) and the un-eliminated branch would also spam the console.
+  # Harmless no-op define for every other subvendor.
   bun build "$subdir/entry.mjs" \
     --target=browser \
     --format=esm \
     --outfile="$out" \
     --minify-whitespace \
-    --define "process.env.NODE_ENV='production'"
+    --define "process.env.NODE_ENV='production'" \
+    --define "process.env.DEBUG_SAM='false'"
 
   if grep -qE '^import\s' "$out"; then
     log "stray bare-specifier imports remain:"

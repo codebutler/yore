@@ -732,6 +732,11 @@ async function ensureModal() {
   // glyphForApp returns null. Pin the modem glyph directly on the window
   // so the switcher's icon slot resolves it via win.getAttribute('icon').
   modalWin.setAttribute('icon', 'px-modem');
+  // Route the titlebar × through hideModal() so it clears userOpenedModal
+  // like every other close path. Without this, closing a user-opened modal
+  // via × leaves the flag stuck true, which then suppresses the auto-close
+  // on the next app-triggered (ensureOnline) connect.
+  modalWin._closeAction = () => hideModal();
   const root = /** @type {any} */ (modalWin.$root);
   modalEls = {
     status:   root.querySelector('.cb-network-status'),

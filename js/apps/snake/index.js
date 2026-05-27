@@ -3,7 +3,7 @@
 // The game logic lives in ./game.js; this file just builds the
 // fullscreen host and bridges start/stop/isActive to it.
 
-import { makeWallpaperHost } from "../lib/toy-shell.js";
+import { makeWallpaperHost } from "../../lib/toy-shell.js";
 import { createGame } from "./game.js";
 
 export function create() {

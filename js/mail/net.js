@@ -1,6 +1,6 @@
-import { ensureOnline, getTrystero } from "../../network/index.js";
-import { installPresenceProtocol } from "../../network/presence.js";
-import { emit as busEmit } from "../../bus.js";
+import { ensureOnline, getTrystero } from "../network/index.js";
+import { installPresenceProtocol } from "../network/presence.js";
+import { emit as busEmit } from "../bus.js";
 import { current as currentIdentity, loadOrCreate as loadIdentity } from "./identity.js";
 import { verifyEnvelope } from "./protocol.js";
 import {

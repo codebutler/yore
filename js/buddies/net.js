@@ -3,8 +3,8 @@
 // probe) live in js/network.js — apps just await network.ensureOnline()
 // and then call network.getTrystero() to join rooms.
 
-import { loadOrCreate as loadIdentity } from "../../identity.js";
-import { ensureOnline, getTrystero, noteActivity } from "../../network/index.js";
+import { loadOrCreate as loadIdentity } from "../identity.js";
+import { ensureOnline, getTrystero, noteActivity } from "../network/index.js";
 import { sign, verify, newMsgId } from "./protocol.js";
 import { log, dbg, warn, payloadSize } from "./debug.js";
 

@@ -4,7 +4,7 @@
 import { mountWindow } from "../../app-mount.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { loadTemplate } from "../../template-loader.js";
-import { knock } from "./sounds.js";
+import { knock } from "../../buddies/sounds.js";
 // Shared per-window stylesheet, adopted into this window's shadow root.
 import { styleSheet } from "./index.js";
 

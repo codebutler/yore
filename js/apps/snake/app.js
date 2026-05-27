@@ -12,11 +12,11 @@ import { importCss } from "../../css-import.js";
 // lives in lib/toy-shell.css. toy-shell.js adopts it into the *global*
 // document, which doesn't cross into an isolated window's shadow root —
 // so adopt it into this window's shadow root too via the manifest `styles`.
-const shellSheet = importCss(import.meta.url, "../lib/toy-shell.css");
+const shellSheet = importCss(import.meta.url, "../../lib/toy-shell.css");
 
 import { mountWindow, getSingletonWindow } from "../../app-mount.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
-import { buildToyShell, makeWindowedHost } from "../lib/toy-shell.js";
+import { buildToyShell, makeWindowedHost } from "../../lib/toy-shell.js";
 import { createGame } from "./game.js";
 
 const TITLE = "Snake";

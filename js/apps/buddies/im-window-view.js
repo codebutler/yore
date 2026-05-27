@@ -12,8 +12,8 @@ import {
 import { isMobile } from "../../mobile.js";
 import { loadTemplate } from "../../template-loader.js";
 import { current as currentIdentity } from "../../identity.js";
-import { getLobbyActions, sign, newMsgId } from "./net.js";
-import { findPeerByPubkey, getRecord, TOPIC_PRESENCE_CHANGED } from "./presence.js";
+import { getLobbyActions, sign, newMsgId } from "../../buddies/net.js";
+import { findPeerByPubkey, getRecord, TOPIC_PRESENCE_CHANGED } from "../../buddies/presence.js";
 import { on as busOn } from "../../bus.js";
 import {
   addMessage,
@@ -24,7 +24,7 @@ import {
   removeBuddy,
 } from "./storage.js";
 import { smileyize } from "./smileys.js";
-import { messageDing } from "./sounds.js";
+import { messageDing } from "../../buddies/sounds.js";
 import { identiconSvg } from "./identicon.js";
 import { wireComposer } from "./composer.js";
 import * as buddyList from "./buddy-list-view.js";

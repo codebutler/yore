@@ -24,7 +24,7 @@ import { pickPath } from "../../file-picker.js";
 import { alertDialog, confirmDialog } from "../../dialog.js";
 import { openMenu } from "../../menu.js";
 import { add as addTray, remove as removeTray } from "../../taskbar/tray.js";
-import { toggleAppVisibility, quitApp } from "../../app-registry.js";
+import { toggleAppVisibility, quitApp, loadAppModule } from "../../app-registry.js";
 import { openContextMenu } from "../../context-menu.js";
 
 import * as settings from "./settings.js";
@@ -929,7 +929,7 @@ async function openSavedFile(savePath) {
 }
 async function openImInBuddies(pubkey) {
   try {
-    const buddies = await import("../buddies/index.js");
+    const buddies = await loadAppModule("buddies");
     if (typeof buddies.openIm === "function") buddies.openIm(pubkey);
     else if (typeof buddies.show === "function") await buddies.show();
   } catch (e) {

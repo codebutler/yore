@@ -18,8 +18,8 @@ const SENTINEL_PREFIX = "🎮 DOOM";
 
 export async function syncBuddiesRoom(state) {
   try {
-    const presenceMod = await import("../buddies/presence.js");
-    const netMod = await import("../buddies/net.js");
+    const presenceMod = await import("../../buddies/presence.js");
+    const netMod = await import("../../buddies/net.js");
 
     // If Buddies isn't signed on, there's no lobby actions yet and
     // setRoomList queues a broadcast that goes nowhere. That's fine —

@@ -62,7 +62,7 @@ export function create() {
 
   async function refreshOnlineRoster() {
     try {
-      const presence = await import("../buddies/presence.js");
+      const presence = await import("../../buddies/presence.js");
       const next = new Set();
       for (const p of presence.getRoster()) {
         if (!p.pubkey) continue;
@@ -279,8 +279,7 @@ export function create() {
     flushSave(entry);
     const mod = await loadAppModule("mail");
     if (!mod.isVisible()) await mod.show();
-    const { openCompose } = await import("../mail/compose.js");
-    await openCompose({ to: card.mailPubkey, toName: card.title || "" });
+    await mod.openCompose({ to: card.mailPubkey, toName: card.title || "" });
   }
 
   async function openChatAction(entry) {

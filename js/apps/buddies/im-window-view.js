@@ -9,8 +9,9 @@ import { loadTemplate } from '../../template-loader.js';
 import { current as currentIdentity } from '../../identity.js';
 import { getLobbyActions, sign, newMsgId } from './net.js';
 import { findPeerByPubkey, getRecord, getRoster, TOPIC_PRESENCE_CHANGED } from './presence.js';
+import { SELF } from '../../network/index.js';
 import { on as busOn } from '../../bus.js';
-import { addMessage, updateMessage, messagesFor, getBuddy, setBuddy, removeBuddy } from './storage.js';
+import { addMessage, updateMessage, messagesFor, getMessage, getBuddy, setBuddy, removeBuddy } from './storage.js';
 import { smileyize } from './smileys.js';
 import { messageDing } from './sounds.js';
 import { identiconSvg } from './identicon.js';
@@ -124,7 +125,11 @@ async function send(state) {
   const text = state.elements.text.value.trim();
   if (!text) return;
   const id = currentIdentity();
-  const peerId = findPeerByPubkey(state.pubkey);
+  // Messaging yourself: route to the network SELF target so the message
+  // round-trips through receive — you see both the sent and the received
+  // bubble — instead of waiting on a peer that can never be present.
+  const isSelf = state.pubkey === id.signingPubkey;
+  const peerId = isSelf ? SELF : findPeerByPubkey(state.pubkey);
   const msgId = newMsgId();
   const ts = Date.now();
   const style = {};
@@ -411,7 +416,8 @@ function closeFor(pubkey) {
 async function emitReadReceipts(state) {
   const id = currentIdentity();
   if (!id.prefs.sendReadReceipts) return;
-  const peerId = findPeerByPubkey(state.pubkey);
+  const isSelf = state.pubkey === id.signingPubkey;
+  const peerId = isSelf ? SELF : findPeerByPubkey(state.pubkey);
   if (!peerId) return;
   const rows = state.elements.log.querySelectorAll('.cb-talk-msg-other[data-msg-id]');
   const msgIds = [];
@@ -430,7 +436,13 @@ async function emitReadReceipts(state) {
 // Called from index.js when a remote `im` arrives + verifies.
 export async function onIncoming({ pubkey, screenName, msgId, body, ts }) {
   const sc = scope(pubkey);
-  await addMessage(sc, ts, {
+  // Don't clobber an existing row at the same (scope, ts) — happens when
+  // you message yourself, since the looped-back copy carries the original
+  // send ts. Nudge to the next free slot so the sent + received bubbles
+  // both persist.
+  let storeTs = ts;
+  while (await getMessage(sc, storeTs)) storeTs += 1;
+  await addMessage(sc, storeTs, {
     msgId,
     direction: 'in',
     fromPubkey: pubkey,
@@ -456,7 +468,7 @@ export async function onIncoming({ pubkey, screenName, msgId, body, ts }) {
   // indicator immediately — no point in showing "X is typing…" once
   // their message has landed.
   hideTyping(state);
-  const row = rowFor(null, false, screenName || state.screenName, body, ts, msgId);
+  const row = rowFor(null, false, screenName || state.screenName, body, storeTs, msgId);
   state.elements.log.appendChild(row);
   state.elements.log.scrollTop = state.elements.log.scrollHeight;
   if (state.win.classList.contains('active') && !state.win.classList.contains('minimized')) {
@@ -473,7 +485,9 @@ export async function onAck(pubkey, msgId) {
   const sc = scope(pubkey);
   // Find the matching message in storage by msgId — we keyed by ts so scan recent.
   const msgs = await messagesFor(sc, { limit: 50 });
-  const m = msgs.find(x => x.msgId === msgId);
+  // Match the outgoing copy specifically — a self round-trip stores both an
+  // 'out' and an 'in' row with the same msgId; the receipt belongs to 'out'.
+  const m = msgs.find(x => x.msgId === msgId && x.direction === 'out');
   if (!m) return;
   await updateMessage(sc, m.ts, { state: 'delivered' });
   const state = windows.get(pubkey);
@@ -484,7 +498,7 @@ export async function onRead(pubkey, msgIds) {
   const sc = scope(pubkey);
   const msgs = await messagesFor(sc, { limit: 200 });
   for (const mid of msgIds) {
-    const m = msgs.find(x => x.msgId === mid);
+    const m = msgs.find(x => x.msgId === mid && x.direction === 'out');
     if (!m) continue;
     await updateMessage(sc, m.ts, { state: 'read' });
     const state = windows.get(pubkey);

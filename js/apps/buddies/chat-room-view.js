@@ -165,7 +165,9 @@ function openMemberMenu(state, x, y, pubkey, screenName) {
   const isSelf = pubkey === id.signingPubkey;
   const canKick = !isSelf && isOwnerOrOpOf(state.slug, id.signingPubkey);
   const items = [];
-  if (!isSelf) items.push({ label: 'Send IM', action: () => onOpenIm && onOpenIm(pubkey) });
+  // Send IM is allowed to self — messaging yourself round-trips through the
+  // network loopback (you'll see it sent and received).
+  items.push({ label: 'Send IM', action: () => onOpenIm && onOpenIm(pubkey) });
   items.push({ label: 'Get Info', action: () => onOpenGetInfo && onOpenGetInfo(pubkey) });
   if (!isSelf) items.push({ label: 'Send Chat Invitation', action: () => onSendInvite && onSendInvite(pubkey) });
   if (canKick) items.push({ label: 'Kick from room', action: () => kickFromRoom(state.slug, pubkey) });

@@ -61,6 +61,14 @@ function captureElements() {
       h.parentElement.classList.toggle('collapsed');
     });
   });
+  // Double-click your own name/icon to open an IM with yourself — same
+  // gesture as a buddy row. The message round-trips through the network
+  // loopback, so you see it both sent and received.
+  for (const el of [elements.selfName, elements.selfIcon]) {
+    if (!el) continue;
+    el.dataset.tooltip = 'Message yourself';
+    el.addEventListener('dblclick', () => onOpenIm && onOpenIm(currentIdentity().signingPubkey));
+  }
 }
 
 async function warnLevelFor(pubkey) {

@@ -80,10 +80,32 @@ async function freezeShadows() {
   }, FREEZE).catch(() => {});
 }
 
-async function snap(handle, name) {
+// Screenshot one element handle. Before shooting, hide clutter that
+// otherwise pollutes the diff: any lingering `.cb-tooltip` (a hover tip from
+// an earlier scene can bleed onto the next shot) and the auto-opened Network
+// dial-up modal. With `solo`, also hide every OTHER cb-window so an
+// overlapping neighbour doesn't bleed into this element's box. We toggle
+// `visibility` (not `display`) so layout — and the target's on-screen
+// position — is preserved, then restore it after the shot.
+async function shootEl(handle, name, { solo = false } = {}) {
+  if (!handle) { errors[name] = 'no element'; return; }
+  await handle.evaluate((el) => el.setAttribute('data-shoot-target', '')).catch(() => {});
+  await page.evaluate((doSolo) => {
+    const hidden = [];
+    const hide = (el) => { hidden.push([el, el.style.visibility]); el.style.visibility = 'hidden'; };
+    document.querySelectorAll('.cb-tooltip').forEach(hide);
+    document.querySelectorAll('cb-window[app="network"]:not([data-shoot-target])').forEach(hide);
+    if (doSolo) document.querySelectorAll('cb-window:not([data-shoot-target])').forEach(hide);
+    window.__shootHidden = hidden;
+  }, solo).catch(() => {});
   await handle.scrollIntoViewIfNeeded().catch(() => {});
   await handle.screenshot({ path: `${OUT}/${name}.png` });
   shot.push(name);
+  await page.evaluate(() => {
+    (window.__shootHidden || []).forEach(([el, v]) => { el.style.visibility = v; });
+    window.__shootHidden = null;
+    document.querySelectorAll('[data-shoot-target]').forEach((el) => el.removeAttribute('data-shoot-target'));
+  }).catch(() => {});
 }
 
 // ── Phase 1: every windowed app ──────────────────────────────────────
@@ -104,7 +126,7 @@ for (const { id } of apps) {
     await page.waitForTimeout(450); await freezeShadows(); await page.waitForTimeout(120);
     const handles = await page.$$(`cb-window[app="${id}"]:not(.minimized)`);
     if (!handles.length) errors[id] = 'no window';
-    for (let i = 0; i < handles.length; i++) await snap(handles[i], i === 0 ? id : `${id}__${i + 1}`);
+    for (let i = 0; i < handles.length; i++) await shootEl(handles[i], i === 0 ? id : `${id}__${i + 1}`, { solo: true });
   } catch (e) { errors[id] = String(e?.message || e).split('\n')[0]; }
   finally {
     await page.evaluate(async (i) => { const r = await import('/js/app-registry.js'); try { r.killApp(i); } catch {} }, id).catch(() => {});
@@ -144,7 +166,7 @@ for (const sc of SCENES) {
     await page.waitForSelector(sel, { timeout: 6000 });
     await page.waitForTimeout(450); await freezeShadows(); await page.waitForTimeout(120);
     const handle = await page.$(sel);
-    if (handle) await snap(handle, sc.name); else errors[sc.name] = 'no element';
+    await shootEl(handle, sc.name, { solo: true });
   } catch (e) { errors[sc.name] = String(e?.message || e).split('\n')[0]; }
   finally {
     // Close floaters/dialogs/menus + any windows opened by the scene.

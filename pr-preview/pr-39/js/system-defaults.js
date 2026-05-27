@@ -332,14 +332,30 @@ You've reached my little corner of the in-world web. Thanks for surfing by!
   System.write("%(n)")
 ?>.**
 
-## About this page
+## Guestbook
 
-- It's served by Surf's built-in web server, running right on this machine.
-- The counter above is a real \`<?wren ?>\` script — it runs on the host every
-  time the page is loaded, just like an old-school CGI hit counter, and keeps
-  its tally in a sandboxed store (no files harmed).
+Leave a note — it's saved right here on this machine, and everyone who visits sees it.
 
-*Best viewed in Surf. Sign my guestbook!*
+<form class="guestbook-form">
+  <input name="entry" placeholder="Sign the guestbook…" autocomplete="off" maxlength="140" required>
+  <button type="submit">Sign</button>
+</form>
+
+<?wren
+var book = Store.get("guestbook") || ""
+var entry = Req.query("entry")
+if (entry != null && entry != "") {
+  book = book + "- " + entry + "\\n"
+  Store.set("guestbook", book)
+}
+System.write(book == "" ? "_No signatures yet — be the first!_" : book)
+?>
+
+---
+
+*The counter and guestbook are real \`<?wren ?>\` scripts running on this
+machine — reading and writing a sandboxed store. Served by Surf's built-in
+web server.*
 `;
   try {
     if (!(await stat(indexPath).catch(() => null))) {

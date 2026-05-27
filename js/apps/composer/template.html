@@ -2,17 +2,26 @@
   <div class="composer-body">
     <cb-toolbar class="composer-toolbar">
       <cb-tool-button icon act="new" data-tooltip="New page"><span class="px-icon px-plus"></span></cb-tool-button>
-      <cb-tool-button icon act="preview" data-tooltip="Preview"><span class="px-icon px-eye"></span></cb-tool-button>
       <span class="composer-spacer"></span>
       <cb-tool-button icon act="view" data-tooltip="Open in Surf"><span class="px-icon px-external-link"></span></cb-tool-button>
     </cb-toolbar>
     <div class="composer-main">
       <cb-sidebar class="composer-pages"></cb-sidebar>
       <div class="composer-edit">
-        <textarea class="composer-text" spellcheck="false" placeholder="Write your page in Markdown. Embed a script with &lt;?wren … ?&gt;."></textarea>
-        <iframe class="composer-preview" sandbox="allow-same-origin" hidden></iframe>
+        <div class="composer-area-wrap">
+          <textarea class="composer-text" spellcheck="false" placeholder="Write your page in Markdown. Embed a script with &lt;?wren … ?&gt;."></textarea>
+        </div>
+        <div class="composer-splitter" hidden></div>
+        <div class="composer-preview" hidden>
+          <iframe class="composer-preview-frame" sandbox="allow-same-origin" aria-label="Preview"></iframe>
+        </div>
       </div>
     </div>
-    <cb-statusbar class="composer-status cb-selectable"></cb-statusbar>
+    <cb-statusbar class="composer-status cb-selectable">
+      <span class="composer-status-text"></span>
+      <button class="composer-preview-toggle" type="button" aria-pressed="false">
+        <span class="px-icon px-eye" aria-hidden="true"></span>
+      </button>
+    </cb-statusbar>
   </div>
 </template>

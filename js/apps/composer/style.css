@@ -26,8 +26,14 @@
   width: 168px;
 }
 
+/* Editor + optional preview live side by side; the splitter divides them. */
 .composer-edit {
   flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+}
+.composer-area-wrap {
+  flex: 1 1 0;
   min-width: 0;
   display: flex;
 }
@@ -48,8 +54,35 @@
 .composer-text:disabled {
   opacity: 0.5;
 }
+
+/* Draggable divider between editor and preview (wired via js/splitter.js);
+   mirrors the Text app's 1px splitter with a wider invisible grab strip. */
+.composer-splitter {
+  flex: 0 0 1px;
+  position: relative;
+  background: rgb(var(--c-fg) / 0.18);
+  cursor: var(--cursor-col-resize);
+  z-index: 1;
+}
+.composer-splitter::before {
+  content: '';
+  position: absolute;
+  inset: 0 -4px;
+}
+.composer-splitter:hover,
+.composer-splitter.is-dragging {
+  background: rgb(var(--c-accent) / 0.6);
+}
+.composer-splitter[hidden] { display: none; }
+
 .composer-preview {
-  flex: 1 1 auto;
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+}
+.composer-preview[hidden] { display: none; }
+.composer-preview-frame {
+  flex: 1;
   width: 100%;
   border: 0;
   background: var(--bg-window);
@@ -58,3 +91,19 @@
 .composer-status {
   font-variant-numeric: tabular-nums;
 }
+/* Statusbar eye button toggles the preview pane, right-aligned. */
+.composer-preview-toggle {
+  margin-left: auto;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 3px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: var(--cursor-pointer);
+}
+.composer-preview-toggle:hover { color: rgb(var(--c-fg) / 0.85); }
+.composer-preview-toggle.is-active { color: rgb(var(--c-accent)); }
+.composer-preview-toggle .px-icon { width: 15px; height: 15px; }

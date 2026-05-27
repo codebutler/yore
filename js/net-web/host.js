@@ -7,13 +7,14 @@
 //   sending, so script source never leaves this machine.
 // • No writes — the web protocol is read-only over the wire.
 //
-// Requests are refused (EOFFLINE) when serving is disabled or no site
-// root is configured.
+// One fixed site per machine at SITE_ROOT (/Home/Site), auto-created — no
+// name, no docroot config. Responses carry our hostname so the client can
+// label this pubkey.
 
 import { stat as vfsStat, list as vfsList } from "../vfs/index.js";
 import { KIND_INFO, KIND_GET, MAX_BYTES, PROTOCOL_VERSION } from "./protocol.js";
 import { getActions } from "./lobby.js";
-import { getSiteRoot, getSiteName, getServingEnabled } from "./config.js";
+import { SITE_ROOT, getWebIdentity } from "./config.js";
 import { renderPage } from "./render.js";
 
 let started = false;
@@ -35,14 +36,11 @@ export function stop() {
 // peer's request and your own self-request run the exact same path.
 async function serve(payload) {
   if (!payload || payload.v !== PROTOCOL_VERSION) return { ok: false, error: "EPROTO" };
-  if (!(await getServingEnabled())) return { ok: false, error: "EOFFLINE" };
-  const root = await getSiteRoot();
-  if (!root) return { ok: false, error: "EOFFLINE" };
   switch (payload.kind) {
     case KIND_INFO:
-      return doInfo(root);
+      return doInfo();
     case KIND_GET:
-      return doGet(root, payload.path, payload.query);
+      return doGet(payload.path, payload.query);
     default:
       return { ok: false, error: "EINVAL" };
   }
@@ -100,21 +98,21 @@ function pickHome(pages) {
   return idx ? idx.path : pages[0] ? pages[0].path : null;
 }
 
-async function doInfo(root) {
-  const siteName = (await getSiteName()) || "";
-  const pages = await listPages(root);
-  return { ok: true, data: { siteName, home: pickHome(pages), pages } };
+async function doInfo() {
+  const { hostname } = await getWebIdentity();
+  const pages = await listPages(SITE_ROOT);
+  return { ok: true, data: { hostname, home: pickHome(pages), pages } };
 }
 
-async function doGet(root, relPath, query) {
+async function doGet(relPath, query) {
   let rel = normalizeRel(relPath);
   if (rel == null) return { ok: false, error: "EINVAL" };
   if (rel === "/") {
-    const home = pickHome(await listPages(root));
+    const home = pickHome(await listPages(SITE_ROOT));
     if (!home) return { ok: false, error: "ENOENT" };
     rel = home;
   }
-  const full = root + rel;
+  const full = SITE_ROOT + rel;
   let rec;
   try {
     rec = await vfsStat(full);
@@ -135,5 +133,11 @@ async function doGet(root, relPath, query) {
   if (typeof rendered === "string" && rendered.length > MAX_BYTES) {
     return { ok: false, error: "ETOOBIG" };
   }
-  return { ok: true, data: { type: "webpage", name: rec.name, path: rel, body: rendered } };
+  // Include our hostname so the client can show a friendly label for this
+  // pubkey even if it never saw our presence broadcast.
+  const { hostname } = await getWebIdentity();
+  return {
+    ok: true,
+    data: { type: "webpage", name: rec.name, path: rel, body: rendered, hostname },
+  };
 }

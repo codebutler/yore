@@ -55,37 +55,6 @@
   background: var(--bg-window);
 }
 
-/* Empty state — shown when no site is configured yet. */
-.composer-main.is-empty .composer-pages,
-.composer-main.is-empty .composer-edit {
-  display: none;
-}
-.composer-empty {
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 24px;
-  text-align: center;
-  color: rgb(var(--c-fg) / 0.7);
-}
-.composer-empty-title {
-  font-size: 16px;
-  color: rgb(var(--c-fg));
-  margin: 0;
-}
-.composer-empty p {
-  margin: 0;
-  max-width: 360px;
-}
-.composer-create-btn {
-  margin-top: 8px;
-  padding: 6px 16px;
-  cursor: var(--cursor-pointer);
-}
-
 .composer-status {
   font-variant-numeric: tabular-nums;
 }

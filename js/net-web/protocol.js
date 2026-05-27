@@ -1,7 +1,7 @@
 // Wire protocol for the net-web subsystem — the in-world web. Three
 // Trystero actions on the `cb-netweb` room:
 //
-//   hello   — broadcast presence { hostname, pubkey, siteName, serving }.
+//   hello   — broadcast presence { hostname, pubkey }.
 //             Receivers build the server roster Surf shows in its sidebar;
 //             a `serving: false` hello drops the sender from the roster.
 //   webReq  — targeted page request (info / get).
@@ -23,7 +23,7 @@ export const ACT_RESP = "webResp";
 export const PROTOCOL_VERSION = 1;
 
 // Request kinds. Host rejects anything else.
-export const KIND_INFO = "info"; // site name + home path + page list
+export const KIND_INFO = "info"; // hostname + home path + page list
 export const KIND_GET = "get"; // one rendered page by site-relative path
 
 // Host-enforced limits.

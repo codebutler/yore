@@ -21,7 +21,7 @@ import {
 } from "./vfs/index.js";
 import { getIdentity, getSharedPaths, setSharedPaths } from "./net-fs/identity.js";
 import { DEFAULT_SHARED } from "./net-fs/protocol.js";
-import { getSiteRoot, setSiteRoot, setSiteName, setServingEnabled } from "./net-web/config.js";
+import { SITE_ROOT } from "./net-web/config.js";
 
 // Bump when the default desktop layout changes shape (icons added,
 // removed, repositioned).
@@ -302,28 +302,23 @@ under \`/Network/<your hostname>/Shared\`.
   }
 }
 
-// One-time seed for /Home/Sites — a starter home page for the in-world web
-// (served by net-web, browsed in Surf). The index ships the classic CGI-era
-// hit counter written as a `<?wren ?>` block, so server-side scripting + the
-// Store sandbox are demonstrated out of the box. Points the web server at
-// the new site and switches serving on, so a fresh install is immediately
-// discoverable — unless the user already chose a different docroot.
+// One-time seed for /Home/Site — the auto-created home page for the in-world
+// web (served by net-web, browsed in Surf). Ships the classic CGI-era hit
+// counter as a `<?wren ?>` block so server-side scripting + the Store sandbox
+// work out of the box. One fixed site per machine — no name, no config.
 async function seedSite() {
   const stored = parseInt(localStorage.getItem(SITE_SEED_VERSION_KEY) || "0", 10);
   if (stored === SITE_SEED_VERSION) return;
-  let identity;
+  let hostname = "MY-COMPUTER";
   try {
-    identity = await getIdentity();
+    hostname = (await getIdentity()).hostname || hostname;
   } catch (err) {
     console.warn("[system-defaults] site seed deferred — no identity:", err);
     return;
   }
-  const hostname = identity.hostname || "MY-COMPUTER";
-  const siteDir = "/Home/Sites/" + hostname;
-  const indexPath = siteDir + "/index.md";
+  const indexPath = SITE_ROOT + "/index.md";
   try {
-    await mkdir("/Home/Sites", { icon: appFolderIcon("px-globe") }).catch(() => {});
-    await mkdir(siteDir, { icon: appFolderIcon("px-globe") }).catch(() => {});
+    await mkdir(SITE_ROOT, { icon: appFolderIcon("px-globe") }).catch(() => {});
   } catch (err) {
     console.warn("[system-defaults] site mkdir failed:", err);
   }
@@ -353,16 +348,6 @@ You've reached my little corner of the in-world web. Thanks for surfing by!
   } catch (err) {
     console.warn("[system-defaults] site index write failed:", err);
     return;
-  }
-  try {
-    const current = await getSiteRoot();
-    if (!current) {
-      await setSiteRoot(siteDir);
-      await setSiteName(hostname);
-      await setServingEnabled(true);
-    }
-  } catch (err) {
-    console.warn("[system-defaults] site config failed:", err);
   }
   try {
     localStorage.setItem(SITE_SEED_VERSION_KEY, String(SITE_SEED_VERSION));

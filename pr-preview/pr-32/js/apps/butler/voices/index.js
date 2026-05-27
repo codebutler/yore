@@ -11,9 +11,20 @@
 // (Piper, Kokoro) were removed: in-browser ONNX inference made every reply
 // take seconds to synthesize, which isn't worth it for a chat companion.
 
+const sam = () => import("./sam.js");
+const espeak = () => import("./espeak.js");
+
 export const VOICE_ENGINES = [
-  { id: "sam", label: "SAM — 1982 retro robot", load: () => import("./sam.js") },
-  { id: "espeak", label: "eSpeak — classic synth", load: () => import("./espeak.js") },
+  { id: "sam", label: "SAM — 1982 robot", load: sam },
+  { id: "sam-littlerobot", label: "SAM — Little Robot", load: sam,
+    config: { speed: 92, pitch: 60, throat: 190, mouth: 190 } },
+  { id: "sam-elf", label: "SAM — Elf", load: sam,
+    config: { speed: 72, pitch: 64, throat: 110, mouth: 160 } },
+  { id: "espeak", label: "eSpeak — classic synth", load: espeak },
+  { id: "espeak-female", label: "eSpeak — female", load: espeak,
+    config: { variant: "f2" } },
+  { id: "espeak-whisper", label: "eSpeak — whisper", load: espeak,
+    config: { variant: "whisper" } },
   { id: "dectalk", label: "DECtalk — '90s (Paul)", load: () => import("./dectalk.js") },
 ];
 

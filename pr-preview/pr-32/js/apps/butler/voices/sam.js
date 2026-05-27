@@ -11,8 +11,12 @@
 import { SamJs } from "../../../../vendor/sam/sam.mjs";
 import { stripMarkup } from "./text.js";
 
-const VOICE = { speed: 72, pitch: 64, throat: 128, mouth: 128 };
+const DEFAULT_VOICE = { speed: 72, pitch: 64, throat: 128, mouth: 128 };
 const SAMPLE_RATE = 22050;
+
+// Current voice params — swapped by configure() so the registry's SAM
+// presets (Elf, Little Robot, …) share this one engine module.
+let voice = DEFAULT_VOICE;
 
 // SAM's reciter only understands letters, digits and basic punctuation and
 // throws on a bare "*", so strip markup then drop other symbols it mangles.
@@ -28,11 +32,16 @@ let sam = /** @type {any} */ (null);
 export default {
   id: "sam",
   label: "SAM — 1982 retro robot",
+  // Apply a preset (speed/pitch/throat/mouth); rebuilds on next render.
+  configure(cfg) {
+    voice = { ...DEFAULT_VOICE, ...(cfg || {}) };
+    sam = null;
+  },
   /** @returns {Promise<{ pcm: Float32Array, sampleRate: number } | null>} */
   async render(text) {
     const clean = sanitizeForSam(text);
     if (!clean) return null;
-    if (!sam) sam = new SamJs(VOICE);
+    if (!sam) sam = new SamJs(voice);
     let pcm;
     try {
       pcm = sam.buf32(clean);

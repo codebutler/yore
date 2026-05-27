@@ -40,12 +40,16 @@ export function createButlerVoice() {
   }
 
   // Lazily import + warm the engine for `id`, memoized in enginePromise so
-  // repeated speak()s don't re-import. Resolves to the engine object.
+  // repeated speak()s don't re-import. Resolves to the engine object. A
+  // registry entry may carry a `config` (e.g. a SAM preset or eSpeak
+  // variant) applied via the engine's configure() — several entries can
+  // share one engine module that way, since only one is active at a time.
   function loadEngine(id) {
     const entry = engineEntry(id);
     engineId = entry.id;
     enginePromise = entry.load().then(async (mod) => {
       const engine = mod.default;
+      if (engine.configure) engine.configure(entry.config);
       if (engine.load) await engine.load();
       return engine;
     });

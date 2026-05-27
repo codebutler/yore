@@ -6,11 +6,19 @@
 import { stripMarkup } from "./text.js";
 import { parseWav } from "./wav.js";
 
-let speakToWav = /** @type {((t: string) => ArrayBuffer | null) | null} */ (null);
+let speakToWav =
+  /** @type {((t: string, o?: object) => ArrayBuffer | null) | null} */ (null);
+
+// meSpeak voice options (e.g. { variant: 'f2' } / { variant: 'whisper' }),
+// set by configure() so the registry's eSpeak variants share this engine.
+let opts = {};
 
 export default {
   id: "espeak",
   label: "eSpeak — classic synth",
+  configure(cfg) {
+    opts = cfg || {};
+  },
   // Pull in the heavy meSpeak bundle once, on first use.
   async load() {
     if (!speakToWav) {
@@ -24,7 +32,7 @@ export default {
     if (!speakToWav) await this.load();
     let wav;
     try {
-      wav = speakToWav(clean);
+      wav = speakToWav(clean, opts);
     } catch (e) {
       console.warn("[butler] eSpeak render failed", e);
       return null;

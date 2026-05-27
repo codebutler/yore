@@ -185,3 +185,23 @@ html.mobile .cb-dialog-btn {
 }
 .cb-dialog.cb-dialog-sheet.open    { transform: translateX(-50%) translateY(0);   opacity: 1; }
 .cb-dialog.cb-dialog-sheet.closing { transform: translateX(-50%) translateY(-12px); opacity: 0; }
+
+/* Modal host — a chrome-less native <dialog> that only provides modality
+   (top-layer, ::backdrop, focus trap, Esc). The cb-window child carries all
+   chrome, so the host itself is just a transparent centering container. */
+.cb-modal-host {
+  margin: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  max-width: none;
+  max-height: none;
+  overflow: visible;
+}
+.cb-modal-host::backdrop {
+  background: rgba(0, 0, 0, 0.35);
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+}
+.cb-modal-host.open::backdrop    { opacity: 1; }
+.cb-modal-host.closing::backdrop { opacity: 0; }

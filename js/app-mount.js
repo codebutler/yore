@@ -47,6 +47,14 @@
 //                   and the taskbar) so the window stays visible while
 //                   other apps are interacted with. Use sparingly — for
 //                   persistent companions like Butler, not standard apps.
+//   modal         — host the cb-window inside a native <dialog> (boolean)
+//                   instead of appending to #content. The browser then
+//                   provides top-layer stacking, ::backdrop, focus trap,
+//                   and Esc. cb-window still provides all chrome. The
+//                   teardown fn lands on win._modalTeardown and Esc /
+//                   backdrop-click route to win._onModalDismiss (set by
+//                   the dialog helper). See window-manager/dialog-host.js.
+//   sheet         — (added in a later task)
 //   trayId        — tray icon id this window animates toward when
 //                   minimized (used when noTaskButton is set).
 //   minWidth      — px floor for user resize (default 220).
@@ -175,6 +183,7 @@ import { CELL } from './state.js';
 import { isMobile } from './mobile.js';
 import { maximizeWindow } from './window-actions.js';
 import { workingArea } from './window-manager/index.js';
+import { hostModal } from './window-manager/dialog-host.js';
 import { APPS, registerWindow } from './app-registry.js';
 import { loadGeom, saveGeom } from './window-geom-store.js';
 
@@ -415,9 +424,16 @@ async function doMountWindow(manifest) {
     win.appendChild(bodyNode);
   }
 
-  const host = document.getElementById('content');
-  if (!host) throw new Error('mountWindow: #content not found');
-  host.appendChild(win);
+  if (manifest.modal) {
+    // Modal: host inside a native <dialog>. cb-window provides chrome; the
+    // host provides modality. Teardown + dismiss wiring is attached to the
+    // window so the close path (and the dialog helper, later) can reach it.
+    win._modalTeardown = hostModal(win, { onDismiss: () => win._onModalDismiss?.() });
+  } else {
+    const host = document.getElementById('content');
+    if (!host) throw new Error('mountWindow: #content not found');
+    host.appendChild(win);
+  }
 
   // Document-menu click handler. The titlebar is stamped in cb-window's
   // connectedCallback (which fires synchronously on appendChild above),

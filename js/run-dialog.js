@@ -200,21 +200,17 @@ export async function openRunDialog(initialValue = '') {
 
   const btns = document.createElement('div');
   btns.className = 'cb-actions cb-dialog-buttons';
-  // Browse… sits far-left (margin-right:auto in CSS) — opens the file
-  // picker and reloads the dialog with the chosen path pre-filled. We
-  // close the Run dialog for the round-trip rather than overlaying the
-  // picker: the picker is a cb-dialog too, so its primary-button query
-  // (document.querySelector('.cb-dialog .cb-dialog-btn.primary')) would
-  // otherwise collide with our own Run button.
+  // Browse… sits far-left (margin-right:auto in CSS) — opens the file picker
+  // as a SHEET attached to this Run window (it slides out of Run, dimming it),
+  // and fills the input with the chosen path. Run stays open underneath.
   const browse = document.createElement('button');
   browse.className = 'cb-dialog-btn cb-run-browse';
   browse.textContent = 'Browse…';
   browse.addEventListener('mousedown', async (e) => {
     e.preventDefault();
-    const current = input.value;
-    close();
-    const picked = await pickPath({ title: 'Browse', mode: 'any', startPath: '/Home' });
-    openRunDialog(picked || current);
+    const picked = await pickPath({ title: 'Browse', mode: 'any', startPath: '/Home', parent: activeWin });
+    if (picked) { input.value = picked; updateSuggestions(); }
+    input.focus();
   });
   btns.appendChild(browse);
   const cancel = document.createElement('button');
@@ -396,6 +392,13 @@ export async function openRunDialog(initialValue = '') {
     noMaximize: true,
     noResize: true,
     noTaskButton: true,
+    // Run is a transient overlay (like dialogs), not a stack window: it stays
+    // out of the activation stack so it never becomes activeWindow(). Without
+    // this, clicking Browse… would activate Run, the file picker would attach
+    // to it as a sheet, and Run's close() would then dismiss the picker. Its
+    // buttons use mousedown (no reliance on the click noActivate suppresses)
+    // and drag is wired independently, so it stays movable.
+    noActivate: true,
     rememberGeom: false,
     width: 360,
     body: [body, btns],
@@ -412,6 +415,10 @@ export async function openRunDialog(initialValue = '') {
   activeOutsideListener = (e) => {
     if (win.contains(e.target)) return;
     if (activePopup?.contains(e.target)) return;
+    // A dialog/sheet is open on top of Run (e.g. the Browse picker, which
+    // sheets onto Run). Let it own all input — don't close Run, and don't
+    // close on its dim either, or we'd yank the picker's parent away.
+    if (document.querySelector('.cb-dialog, .cb-modal-host, .cb-dialog-sheet-dim')) return;
     close();
   };
   // Defer so the click that opened the dialog (e.g. Start menu item)

@@ -84,7 +84,7 @@ function activeShortcut(currentPath) {
   return hit ? hit.path : null;
 }
 
-/** @param {{ title?: string, mode?: string, startPath?: string, okLabel?: string, accept?: string[], multi?: boolean, defaultName?: string }} [opts] */
+/** @param {{ title?: string, mode?: string, startPath?: string, okLabel?: string, accept?: string[], multi?: boolean, defaultName?: string, parent?: any }} [opts] */
 export async function pickPath({
   title,
   mode = 'any',
@@ -93,6 +93,7 @@ export async function pickPath({
   accept,
   multi = false,
   defaultName = '',
+  parent,
 } = {}) {
   let currentPath = startPath || '/';
   let viewMode = loadView();
@@ -370,6 +371,7 @@ export async function pickPath({
     body: wrap,
     okLabel,
     cancelLabel: 'Cancel',
+    parent,
   });
   offKeyNav();
   pathBar.destroy(); // pop the path-edit handler if the dialog closed mid-edit

@@ -50,13 +50,19 @@ const shot = [];
 await page.addInitScript(() => { try { localStorage.setItem('cb.boot.mobileWarningDismissed', '1'); } catch {} });
 const ready = () => page.waitForFunction(async () => { try { const r = await import('/js/app-registry.js'); return r.appsByKind('app').length > 0; } catch { return false; } }, null, { timeout: 20000 });
 await page.goto(`${BASE}/?user=${encodeURIComponent(SCREEN_NAME)}`, { waitUntil: 'domcontentloaded' });
+// If the first-run Log On panel shows (revs without ?user support, or any
+// fresh context), dismiss it: the field is pre-filled with a random name;
+// fill it if empty, then click Log On + wait for it to go away. If ?user=
+// already handled it, the panel never appears and the wait just times out.
+try {
+  const logOn = page.locator('button.cb-dialog-btn.primary').filter({ hasText: /log on/i });
+  await logOn.waitFor({ state: 'visible', timeout: 6000 });
+  const input = page.locator('.boot-field-row input').first();
+  if (await input.count() && !(await input.inputValue())) await input.fill(SCREEN_NAME);
+  await logOn.click();
+  await logOn.waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
+} catch { /* no login panel — ?user= handled it */ }
 await ready();
-const loginUp = await page.evaluate(() => !![...document.querySelectorAll('button.cb-dialog-btn.primary')].find((b) => /log on/i.test(b.textContent)));
-if (loginUp) {
-  await page.evaluate(async (name) => { const id = await import('/js/identity.js'); await id.setScreenName(name); }, SCREEN_NAME);
-  await page.reload({ waitUntil: 'domcontentloaded' });
-  await ready();
-}
 await page.addStyleTag({ content: FREEZE }).catch(() => {});
 await page.waitForTimeout(300);
 

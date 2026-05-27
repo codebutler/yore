@@ -34,7 +34,7 @@ let actions = null;
 let staleSweepTimer = null;
 let presence = null;
 
-// peerId → { peerId, hostname, pubkey, siteName, ts }
+// peerId → { peerId, hostname, pubkey, ts }
 const roster = new Map();
 // pubkey → peerId (most-recent connection wins on multi-tab)
 const byPubkey = new Map();
@@ -76,15 +76,14 @@ export async function start() {
   presence = installPresenceProtocol(room, {
     action: ACT_HELLO,
     heartbeatMs: HEARTBEAT_MS,
+    // Everyone in the room serves their one auto-created /Home/Site, so we
+    // just announce who we are: hostname (display label) + pubkey (address).
     build: async () => {
       const id = await getWebIdentity();
-      const serving = !!(id.servingEnabled && id.siteRoot);
       return {
         v: PROTOCOL_VERSION,
         hostname: id.hostname,
         pubkey: id.pubkey,
-        siteName: id.siteName || id.hostname,
-        serving,
         ts: Date.now(),
       };
     },
@@ -137,35 +136,11 @@ function handleHello(payload, peerId) {
   if (payload.v !== PROTOCOL_VERSION) return;
   if (typeof payload.hostname !== "string" || typeof payload.pubkey !== "string") return;
 
-  // Not serving (or stopped serving) → ensure they're not listed.
-  if (!payload.serving) {
-    const rec = roster.get(peerId);
-    if (rec) {
-      roster.delete(peerId);
-      if (byPubkey.get(rec.pubkey) === peerId) byPubkey.delete(rec.pubkey);
-      notify();
-    }
-    return;
-  }
-
   const prev = roster.get(peerId);
-  const rec = {
-    peerId,
-    hostname: payload.hostname,
-    pubkey: payload.pubkey,
-    siteName: typeof payload.siteName === "string" ? payload.siteName : payload.hostname,
-    ts: Date.now(),
-  };
+  const rec = { peerId, hostname: payload.hostname, pubkey: payload.pubkey, ts: Date.now() };
   roster.set(peerId, rec);
   byPubkey.set(payload.pubkey, peerId);
-  if (
-    !prev ||
-    prev.hostname !== rec.hostname ||
-    prev.pubkey !== rec.pubkey ||
-    prev.siteName !== rec.siteName
-  ) {
-    notify();
-  }
+  if (!prev || prev.hostname !== rec.hostname || prev.pubkey !== rec.pubkey) notify();
 }
 
 function sweepStale() {

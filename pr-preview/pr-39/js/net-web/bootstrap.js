@@ -1,23 +1,14 @@
-// Net-web bootstrap. Called once at desktop init; wires the lobby up to
-// the network state machine. Joins the cb-netweb room whenever the network
-// is online (so you can discover and browse other people's servers even
-// when you're not serving your own), and re-announces presence when your
-// site config changes. Tears down cleanly when the network goes away.
+// Net-web bootstrap. Called once at desktop init; wires the lobby to the
+// network state machine. Joins the cb-netweb room whenever the network is
+// online — so you discover peers' sites and serve your own auto-created
+// /Home/Site — and tears down when the network goes away.
 //
 // Does NOT auto-dial. Surf calls ensureNetworkForBrowse() when it opens so
-// entering the app brings the network up the same way navigating /Network
-// does for file-sharing.
+// entering the app brings the network up.
 
 import { getState, ensureOnline, networkState } from "../network/index.js";
 import { registerService, notifyServicesChanged } from "../app-registry.js";
-import {
-  getWebIdentity,
-  isServingSync,
-  setServingEnabled,
-  servingEnabledProp,
-  siteRootProp,
-  siteNameProp,
-} from "./config.js";
+import { getWebIdentity } from "./config.js";
 import * as lobby from "./lobby.js";
 import * as host from "./host.js";
 import * as client from "./client.js";
@@ -25,26 +16,21 @@ import * as client from "./client.js";
 let booted = false;
 let pendingEnsure = null;
 
-// "Service active" = we have a site configured + serving on AND the
-// network is up so peers could actually reach it.
+// Active whenever the network is up — every online machine serves its one
+// auto-created site.
 function isWebActive() {
-  return isServingSync() && getState() === "online";
+  return getState() === "online";
 }
 
 export async function start() {
   if (booted) return;
   booted = true;
 
-  // Prime config + machine identity so isServingSync(), the Task Manager
-  // row, and self-listing (getServers includes us) are accurate before the
-  // first announce — and so loopback can recognize our own pubkey.
+  // Warm the machine identity so self-listing (getServers includes us) and
+  // loopback self-detection work before the first announce.
   await getWebIdentity().catch((e) => console.warn("[net-web] identity load failed:", e));
 
-  registerService("web-server", {
-    label: "Web Server",
-    isActive: isWebActive,
-    quit: () => setServingEnabled(false),
-  });
+  registerService("web-server", { label: "Web Server", isActive: isWebActive });
 
   networkState.on((next, prev) => {
     if (prev === undefined) return;
@@ -53,16 +39,6 @@ export async function start() {
     }
     if (prev === "online" && next !== "online") stopAll();
   });
-
-  // Re-announce + refresh the service row whenever the site config changes.
-  const onConfigChange = (_v, prev) => {
-    if (prev === undefined) return;
-    notifyServicesChanged();
-    if (lobby.isStarted()) lobby.broadcastHello();
-  };
-  servingEnabledProp.on(onConfigChange);
-  siteRootProp.on(onConfigChange);
-  siteNameProp.on(onConfigChange);
 
   if (getState() === "online") await startAll();
 }

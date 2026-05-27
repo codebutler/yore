@@ -109,6 +109,29 @@ function wireUpInstance(win, root) {
   let current = null;
   let pendingLoad = false;
 
+  // The URL bar shows a friendly form (surf://<hostname>/…) when blurred and
+  // the real underlying address (surf://<pubkey>/…) when focused — like a
+  // real browser. `current` carries {url, pubkey, hostname, path} for surf
+  // pages; for local/blank pages just {url}.
+  let editing = false;
+  function displayUrl(cur) {
+    if (!cur || !cur.url) return "";
+    if (cur.pubkey && cur.hostname) return "surf://" + cur.hostname + (cur.path || "/");
+    return cur.url;
+  }
+  function paintUrlBar() {
+    if (!editing) urlInput.value = displayUrl(current);
+  }
+  urlInput.addEventListener("focus", () => {
+    editing = true;
+    urlInput.value = current?.url || "";
+    urlInput.select();
+  });
+  urlInput.addEventListener("blur", () => {
+    editing = false;
+    paintUrlBar();
+  });
+
   function setSrc(url) {
     frame.setAttribute("sandbox", ASSET_SANDBOX);
     frame.removeAttribute("srcdoc");
@@ -164,13 +187,11 @@ function wireUpInstance(win, root) {
 
     const all = getServers();
     const me = all.find((s) => s.isSelf);
-    const peers = all
-      .filter((s) => !s.isSelf)
-      .sort((a, b) => (a.siteName || a.hostname).localeCompare(b.siteName || b.hostname));
+    const peers = all.filter((s) => !s.isSelf).sort((a, b) => a.hostname.localeCompare(b.hostname));
 
     if (me) {
       const mine = makeSection("My Site");
-      mine.appendChild(makeItem(me.pubkey, me.siteName || me.hostname, me.hostname));
+      mine.appendChild(makeItem(me.pubkey, me.hostname));
       sidebar.appendChild(mine);
     }
 
@@ -181,26 +202,23 @@ function wireUpInstance(win, root) {
       empty.textContent = "No servers found.";
       sec.appendChild(empty);
     } else {
-      for (const s of peers)
-        sec.appendChild(makeItem(s.pubkey, s.siteName || s.hostname, s.hostname));
+      for (const s of peers) sec.appendChild(makeItem(s.pubkey, s.hostname));
     }
     sidebar.appendChild(sec);
 
     if (activeValue) sidebar.value = activeValue;
   }
 
-  // Every sidebar entry — including your own "My Site" — is just a pubkey;
-  // navigation is uniform surf://<host>/, and self-requests loop back in
-  // the net-web layer (no special-casing here).
+  // Each sidebar entry is a pubkey; navigate by pubkey (collision-free).
+  // Self-requests loop back in the net-web layer (no special-casing here).
   sidebar.addEventListener("sidebar-change", (/** @type {CustomEvent} */ e) => {
-    const host = hostnameFor(e.detail.value);
-    if (host) navigate("surf://" + host + "/");
+    if (e.detail.value) navigate("surf://" + e.detail.value + "/");
   });
 
   // ── Loading ─────────────────────────────────────────────────────────
 
   async function load(url) {
-    urlInput.value = url;
+    if (!editing) urlInput.value = url;
     pendingLoad = true;
     setLoading(true);
     syncSidebarSelection(url);
@@ -233,26 +251,40 @@ function wireUpInstance(win, root) {
       setLoading(false);
       return;
     }
-    const host = decodeURIComponent(u.hostname || u.pathname || "");
+    const authority = decodeURIComponent(u.hostname || u.pathname || "");
     const path = u.pathname && u.pathname !== "" ? u.pathname : "/";
     const query = {};
     for (const [k, v] of u.searchParams) query[k] = v;
 
     ensureNetworkForBrowse();
-    const pubkey = resolveHost(host);
+    const pubkey = resolveHost(authority);
     if (!pubkey) {
-      showServerOffline(host);
+      showServerOffline(authority);
       setLoading(false);
       return;
     }
 
-    setLabel(host);
+    // Canonicalize the bar to the pubkey address; carry the hostname so the
+    // blurred bar + titlebar can show the friendly name.
+    const pathWithQuery = path + (u.search || "");
+    if (current) {
+      current.url = "surf://" + pubkey + pathWithQuery;
+      current.pubkey = pubkey;
+      current.path = pathWithQuery;
+      current.hostname = hostnameFor(pubkey) || null;
+    }
+    paintUrlBar();
+    setLabel(current?.hostname || authority);
     try {
       const page = await fetchPage(pubkey, path, query);
-      setLabel(page && page.name ? host + " — " + page.name : host);
+      if (current && page && typeof page.hostname === "string") {
+        current.hostname = page.hostname; // server tells us its hostname
+        paintUrlBar();
+      }
+      setLabel(current?.hostname || authority);
       renderMarkdown(typeof page?.body === "string" ? page.body : "");
     } catch (e) {
-      showError(host, e);
+      showError(authority, e);
     } finally {
       setLoading(false);
     }

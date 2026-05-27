@@ -1,11 +1,11 @@
 // Composer — the authoring side of the in-world web. Edits the pages of
-// your site (the folder net-web serves) as Markdown, with `<?wren ?>`
+// your one site (/Home/Site, served by net-web) as Markdown, with `<?wren ?>`
 // script blocks supported. Surf is the read side; this is the write side.
 //
-// Pages live directly in the configured site root (a flat site in v1) as
-// `webpage` records. Edits auto-save. A live preview runs the page through
-// the same renderer the host uses, so you see your scripts (e.g. the hit
-// counter) execute exactly as a visitor would.
+// One fixed site per machine, auto-created — no name, no docroot picker, no
+// "create" step. Pages live directly in /Home/Site as `webpage` records.
+// Edits auto-save. A live preview runs the page through the same renderer
+// the host uses, so scripts (e.g. the hit counter) execute as a visitor sees.
 
 import { importCss } from "../../css-import.js";
 // Adopted into the window's shadow root by mountWindow (via `styles`), not
@@ -26,14 +26,7 @@ import {
 import { promptDialog } from "../../dialog.js";
 import { openApp } from "../../app-registry.js";
 import { getIdentity } from "../../net-fs/identity.js";
-import {
-  getSiteRoot,
-  setSiteRoot,
-  getSiteName,
-  setSiteName,
-  getServingEnabled,
-  setServingEnabled,
-} from "../../net-web/config.js";
+import { SITE_ROOT } from "../../net-web/config.js";
 import { renderPage } from "../../net-web/render.js";
 import { mdToHtml, wrapMarkdownHtml } from "../../markdown.js";
 
@@ -56,7 +49,6 @@ time the page is served, and keeps its tally in a sandboxed store.
 export function create() {
   let win = null;
   let els = null;
-  let siteRoot = null;
   let pages = [];
   let currentPath = null;
   let previewing = false;
@@ -92,7 +84,6 @@ export function create() {
     clearTimeout(statusTimer);
     win = null;
     els = null;
-    siteRoot = null;
     pages = [];
     currentPath = null;
     previewing = false;
@@ -104,11 +95,7 @@ export function create() {
       pages: root.querySelector(".composer-pages"),
       text: /** @type {HTMLTextAreaElement} */ (root.querySelector(".composer-text")),
       preview: /** @type {HTMLIFrameElement} */ (root.querySelector(".composer-preview")),
-      edit: root.querySelector(".composer-edit"),
-      empty: root.querySelector(".composer-empty"),
-      createBtn: root.querySelector(".composer-create-btn"),
       status: root.querySelector(".composer-status"),
-      main: root.querySelector(".composer-main"),
       previewBtn: root.querySelector('cb-tool-button[act="preview"]'),
       toolbar: root.querySelector(".composer-toolbar"),
     };
@@ -126,21 +113,40 @@ export function create() {
           break;
       }
     });
-    els.createBtn.addEventListener("click", createSite);
     els.pages.addEventListener("sidebar-change", (/** @type {CustomEvent} */ e) => {
       if (previewing) setPreview(false);
       selectPage(e.detail.value);
     });
   }
 
-  async function refresh() {
-    siteRoot = await getSiteRoot().catch(() => null);
-    if (!siteRoot) {
-      showEmpty(true);
-      updateStatus();
-      return;
+  // The one site is auto-created if missing — no UI, no "create" step.
+  async function ensureSite() {
+    try {
+      await mkdir(SITE_ROOT, { icon: appFolderIcon("px-globe") }).catch(() => {});
+    } catch (e) {
+      console.warn("[composer] site mkdir failed:", e);
     }
-    showEmpty(false);
+    const indexPath = SITE_ROOT + "/index.md";
+    if (!(await vfsStat(indexPath).catch(() => null))) {
+      let hostname = "MY-COMPUTER";
+      try {
+        hostname = (await getIdentity()).hostname || hostname;
+      } catch {}
+      try {
+        await vfsWrite(indexPath, {
+          type: "webpage",
+          icon: "px-file-text",
+          title: "Home",
+          body: starterIndex(hostname),
+        });
+      } catch (e) {
+        console.warn("[composer] index seed failed:", e);
+      }
+    }
+  }
+
+  async function refresh() {
+    await ensureSite();
     await renderPageList();
     if (!currentPath || !pages.some((p) => p.path === currentPath)) {
       const idx = pages.find((p) => /^index(\.\w+)?$/i.test(p.name)) || pages[0];
@@ -154,11 +160,6 @@ export function create() {
     updateStatus();
   }
 
-  function showEmpty(on) {
-    els.main.classList.toggle("is-empty", on);
-    els.empty.hidden = !on;
-  }
-
   async function renderPageList() {
     const sidebar = els.pages;
     while (sidebar.firstChild) sidebar.removeChild(sidebar.firstChild);
@@ -166,7 +167,7 @@ export function create() {
     sec.setAttribute("header", "Pages");
     let entries = [];
     try {
-      entries = await vfsList(siteRoot);
+      entries = await vfsList(SITE_ROOT);
     } catch {}
     pages = entries
       .filter((e) => e.type === "webpage" || e.type === "note")
@@ -214,7 +215,6 @@ export function create() {
   }
 
   async function newPage() {
-    if (!siteRoot) return;
     const title = await promptDialog("Page title", {
       title: "New Page",
       okLabel: "Create",
@@ -222,7 +222,7 @@ export function create() {
     });
     if (title == null) return;
     await doSave();
-    const path = await uniquePagePath(siteRoot, title);
+    const path = await uniquePagePath(SITE_ROOT, title);
     const name = path.split("/").pop().replace(/\.md$/, "");
     try {
       await vfsWrite(path, {
@@ -238,43 +238,6 @@ export function create() {
     await renderPageList();
     await selectPage(path);
     els.text.focus();
-  }
-
-  async function createSite() {
-    let hostname = "MY-COMPUTER";
-    try {
-      hostname = (await getIdentity()).hostname || hostname;
-    } catch {}
-    const dir = "/Home/Sites/" + hostname;
-    try {
-      await mkdir("/Home/Sites", { icon: appFolderIcon("px-globe") }).catch(() => {});
-      await mkdir(dir, { icon: appFolderIcon("px-globe") }).catch(() => {});
-    } catch (e) {
-      console.warn("[composer] create site mkdir failed:", e);
-    }
-    const indexPath = dir + "/index.md";
-    try {
-      if (!(await vfsStat(indexPath).catch(() => null))) {
-        await vfsWrite(indexPath, {
-          type: "webpage",
-          icon: "px-file-text",
-          title: "Home",
-          body: starterIndex(hostname),
-        });
-      }
-    } catch (e) {
-      console.warn("[composer] create site index failed:", e);
-      return;
-    }
-    try {
-      await setSiteRoot(dir);
-      await setSiteName(hostname);
-      await setServingEnabled(true);
-    } catch (e) {
-      console.warn("[composer] create site config failed:", e);
-    }
-    currentPath = null;
-    await refresh();
   }
 
   function togglePreview() {
@@ -305,15 +268,9 @@ export function create() {
     if (currentPath) openApp("surf", { url: "file://" + currentPath });
   }
 
-  async function updateStatus() {
-    if (!siteRoot) {
-      els.status.textContent = "No site yet — create one to start publishing.";
-      return;
-    }
-    const enabled = await getServingEnabled().catch(() => false);
-    const name = (await getSiteName().catch(() => "")) || siteRoot.split("/").pop();
+  function updateStatus() {
     const n = pages.length;
-    els.status.textContent = `${name} · ${enabled ? "serving on" : "serving off"} · ${n} page${n === 1 ? "" : "s"}`;
+    els.status.textContent = `${SITE_ROOT} · ${n} page${n === 1 ? "" : "s"}`;
   }
 
   function markStatus(text) {

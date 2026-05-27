@@ -1,7 +1,7 @@
-/* Composer — authoring side of the in-world web. Adopted into the window's
+/* Weave — authoring side of the in-world web. Adopted into the window's
    shadow root (the app is isolated), so rules apply directly — no @scope. */
 
-.composer-body {
+.weave-body {
   width: 100%;
   height: 100%;
   min-width: 360px;
@@ -10,34 +10,34 @@
   flex-direction: column;
   box-sizing: border-box;
 }
-.composer-spacer {
+.weave-spacer {
   flex: 1 1 auto;
 }
 
-.composer-main {
+.weave-main {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
   flex-direction: row;
 }
 
-.composer-pages {
+.weave-pages {
   flex: 0 0 168px;
   width: 168px;
 }
 
 /* Editor + optional preview live side by side; the splitter divides them. */
-.composer-edit {
+.weave-edit {
   flex: 1 1 auto;
   min-width: 0;
   display: flex;
 }
-.composer-area-wrap {
+.weave-area-wrap {
   flex: 1 1 0;
   min-width: 0;
   display: flex;
 }
-.composer-text {
+.weave-text {
   flex: 1 1 auto;
   width: 100%;
   border: 0;
@@ -51,50 +51,50 @@
   background: var(--bg-input, var(--bg-window));
   outline: none;
 }
-.composer-text:disabled {
+.weave-text:disabled {
   opacity: 0.5;
 }
 
 /* Draggable divider between editor and preview (wired via js/splitter.js);
    mirrors the Text app's 1px splitter with a wider invisible grab strip. */
-.composer-splitter {
+.weave-splitter {
   flex: 0 0 1px;
   position: relative;
   background: rgb(var(--c-fg) / 0.18);
   cursor: var(--cursor-col-resize);
   z-index: 1;
 }
-.composer-splitter::before {
+.weave-splitter::before {
   content: '';
   position: absolute;
   inset: 0 -4px;
 }
-.composer-splitter:hover,
-.composer-splitter.is-dragging {
+.weave-splitter:hover,
+.weave-splitter.is-dragging {
   background: rgb(var(--c-accent) / 0.6);
 }
-.composer-splitter[hidden] { display: none; }
+.weave-splitter[hidden] { display: none; }
 
 /* Right pane: a tab strip (Preview / Store / Request / Console) over a stack
    of views, only one shown at a time. */
-.composer-preview {
+.weave-preview {
   flex: 1 1 0;
   min-width: 0;
   display: flex;
   flex-direction: column;
 }
-.composer-preview[hidden] { display: none; }
-.composer-devtabs {
+.weave-preview[hidden] { display: none; }
+.weave-devtabs {
   flex: 0 0 auto;
   border-bottom: 1px solid rgb(var(--c-fg) / 0.15);
 }
-.composer-dev-views {
+.weave-dev-views {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
 }
 /* The visible view fills the pane; the rest are display:none via [hidden]. */
-.composer-preview-frame,
+.weave-preview-frame,
 .dev-view {
   flex: 1 1 auto;
   width: 100%;
@@ -102,10 +102,10 @@
   border: 0;
   box-sizing: border-box;
 }
-.composer-preview-frame { background: var(--bg-window); }
+.weave-preview-frame { background: var(--bg-window); }
 .dev-view { overflow: auto; padding: 8px 10px; font-size: 13px; }
 .dev-view[hidden],
-.composer-preview-frame[hidden] { display: none; }
+.weave-preview-frame[hidden] { display: none; }
 
 .console-badge {
   margin-left: 5px;
@@ -206,11 +206,11 @@
 }
 .console-ok { color: rgb(var(--c-fg) / 0.55); font-style: italic; }
 
-.composer-status {
+.weave-status {
   font-variant-numeric: tabular-nums;
 }
 /* Statusbar eye button toggles the preview pane, right-aligned. */
-.composer-preview-toggle {
+.weave-preview-toggle {
   margin-left: auto;
   flex: 0 0 auto;
   display: inline-flex;
@@ -222,6 +222,6 @@
   color: inherit;
   cursor: var(--cursor-pointer);
 }
-.composer-preview-toggle:hover { color: rgb(var(--c-fg) / 0.85); }
-.composer-preview-toggle.is-active { color: rgb(var(--c-accent)); }
-.composer-preview-toggle .px-icon { width: 15px; height: 15px; }
+.weave-preview-toggle:hover { color: rgb(var(--c-fg) / 0.85); }
+.weave-preview-toggle.is-active { color: rgb(var(--c-accent)); }
+.weave-preview-toggle .px-icon { width: 15px; height: 15px; }

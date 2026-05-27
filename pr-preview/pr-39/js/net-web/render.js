@@ -18,7 +18,7 @@
 //                                arbitrary file)
 //   • print output             — System.print / System.write (becomes the page)
 //   • debug log                 — Console.log("…"), a side channel that does
-//                                NOT touch the page (Composer shows it; a
+//                                NOT touch the page (Weave shows it; a
 //                                served page logs to the host console)
 // The Slide app's side-effecting host methods (openUrl / openFile / answer /
 // wait / goTo / beep) aren't bound here at all — net-web only registers the
@@ -110,10 +110,10 @@ let renderTail = Promise.resolve();
 // Render a page body to its served form. Returns the body unchanged (no
 // VM load) when there are no script blocks — static pages pay nothing.
 // ctx: { path, query, method, post, preview, onError, onLog }. `preview: true`
-// runs the scripts but discards their Store.set writes (Composer's live pane),
+// runs the scripts but discards their Store.set writes (Weave's live pane),
 // so the page renders without the hit counter ticking on every keystroke.
 // `onError({ type, line, message })` is called per script error (line mapped
-// to the page); `onLog(message)` per Console.log(…) — Composer's console uses
+// to the page); `onLog(message)` per Console.log(…) — Weave's console uses
 // both. Without them, errors/logs fall back to the browser console.
 export function renderPage(body, ctx = {}) {
   if (!hasScript(body)) return Promise.resolve(body);
@@ -169,7 +169,7 @@ async function renderScripted(body, ctx) {
     },
     methods: {
       // Console.log(x) — a debug channel separate from System.write (which
-      // builds the page). Surfaced in Composer's console; on a served page it
+      // builds the page). Surfaced in Weave's console; on a served page it
       // just goes to the host's browser console.
       log: (msg) => {
         if (ctx.onLog) ctx.onLog(msg);
@@ -179,7 +179,7 @@ async function renderScripted(body, ctx) {
     onError: (type, mod, line, message) => {
       console.warn("[net-web/wren]", (mod || "main") + ":" + line, message);
       // Map the block-local line back to the page line for the caller (e.g.
-      // Composer's error console). Prelude errors (base 0) report as-is.
+      // Weave's error console). Prelude errors (base 0) report as-is.
       if (ctx.onError) {
         const pageLine = base > 0 && line > 0 ? base + (line - 1) : line;
         ctx.onError({ type, line: pageLine, message });
@@ -219,7 +219,7 @@ async function renderScripted(body, ctx) {
       });
     }
   }
-  // Preview renders (Composer's live pane) must not persist — otherwise the
+  // Preview renders (Weave's live pane) must not persist — otherwise the
   // hit counter would tick on every keystroke. The in-VM Store.set already
   // updated the rendered output above; we just don't flush to storage.
   if (!ctx.preview) {

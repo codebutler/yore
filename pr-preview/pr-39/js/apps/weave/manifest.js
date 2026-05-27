@@ -1,5 +1,5 @@
 export const manifest = {
-  label: "Composer",
+  label: "Weave",
   kind: "app",
   category: "internet",
   icon: "px-edit", // launcher glyph (Surf is px-globe; keep distinct)

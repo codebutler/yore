@@ -96,10 +96,17 @@ async function listPages(dir) {
     .map((e) => ({ name: e.name, path: e.path.slice(SITE_ROOT.length) }));
 }
 
-// A folder's landing page: `index.*` if present, else the first page (so a
-// populated folder still resolves), else null. Returns the full VFS path.
-// This is the directory-index rule — requesting "/" or "/blog/" serves the
-// index inside that folder.
+// Recognized index filenames, in priority order — html before md is a
+// deliberate, documented choice (matching conventional web servers) so the
+// pick is stable when a folder has BOTH index.html and index.md, rather than
+// an accident of alphabetical sorting.
+const INDEX_NAMES = ["index.html", "index.htm", "index.md", "index.markdown"];
+const INDEX_RE = /^index(\.\w+)?$/i;
+
+// A folder's landing page: the highest-priority index.* present, else any
+// other index.*, else the first page (so a populated folder still resolves),
+// else null. Returns the full VFS path. This is the directory-index rule —
+// requesting "/" or "/blog/" serves the index inside that folder.
 async function folderIndex(fullDir) {
   let entries = [];
   try {
@@ -110,8 +117,12 @@ async function folderIndex(fullDir) {
   const pages = entries
     .filter((e) => e.type === "webpage" || e.type === "note")
     .sort((a, b) => a.name.localeCompare(b.name));
-  const idx = pages.find((e) => /^index(\.\w+)?$/i.test(e.name));
-  return (idx || pages[0])?.path ?? null;
+  for (const name of INDEX_NAMES) {
+    const hit = pages.find((e) => e.name.toLowerCase() === name);
+    if (hit) return hit.path;
+  }
+  const anyIndex = pages.find((e) => INDEX_RE.test(e.name));
+  return (anyIndex || pages[0])?.path ?? null;
 }
 
 async function doInfo() {

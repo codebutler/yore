@@ -13,7 +13,7 @@
 
 import { getTrystero, noteActivity } from "../network/index.js";
 import { installPresenceProtocol } from "../network/presence.js";
-import { getWebIdentity } from "./config.js";
+import { getWebIdentity, getServingEnabledSync } from "./config.js";
 import { emit as busEmit } from "../bus.js";
 import {
   ROOM,
@@ -28,6 +28,9 @@ import {
 
 // Bus topic for roster changes. Subscribers re-query getServers().
 export const TOPIC_ROSTER_CHANGED = "cb.netweb.roster-changed";
+// Fired (by bootstrap) once the room is joined + request/response handlers
+// are wired, so a pending page load can retry the moment we're reachable.
+export const TOPIC_READY = "cb.netweb.ready";
 
 let room = null;
 let actions = null;
@@ -76,14 +79,15 @@ export async function start() {
   presence = installPresenceProtocol(room, {
     action: ACT_HELLO,
     heartbeatMs: HEARTBEAT_MS,
-    // Everyone in the room serves their one auto-created /Home/Site, so we
-    // just announce who we are: hostname (display label) + pubkey (address).
+    // Announce who we are (hostname + pubkey) and whether we're serving.
+    // A `serving: false` hello drops us from peers' lists promptly.
     build: async () => {
       const id = await getWebIdentity();
       return {
         v: PROTOCOL_VERSION,
         hostname: id.hostname,
         pubkey: id.pubkey,
+        serving: getServingEnabledSync(),
         ts: Date.now(),
       };
     },
@@ -135,6 +139,17 @@ function handleHello(payload, peerId) {
   if (!payload || typeof payload !== "object") return;
   if (payload.v !== PROTOCOL_VERSION) return;
   if (typeof payload.hostname !== "string" || typeof payload.pubkey !== "string") return;
+
+  // Stopped (or never) serving → ensure they're not listed.
+  if (payload.serving === false) {
+    const rec = roster.get(peerId);
+    if (rec) {
+      roster.delete(peerId);
+      if (byPubkey.get(rec.pubkey) === peerId) byPubkey.delete(rec.pubkey);
+      notify();
+    }
+    return;
+  }
 
   const prev = roster.get(peerId);
   const rec = { peerId, hostname: payload.hostname, pubkey: payload.pubkey, ts: Date.now() };

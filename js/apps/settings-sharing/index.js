@@ -24,6 +24,7 @@ import { randomHostname } from "../../net-fs/hostnames.js";
 import { broadcastHello, isStarted } from "../../net-fs/lobby.js";
 import { invalidate as vfsInvalidate } from "../../vfs/index.js";
 import { pickPath } from "../../file-picker.js";
+import { getServingEnabledSync, setServingEnabled } from "../../net-web/config.js";
 
 // Post-pick guard: the picker shows everything, so we refuse these
 // system / owner-private slots after the user picks. Keep paths
@@ -94,6 +95,10 @@ export function create() {
       }
     });
     els.addBtn.addEventListener("click", onAddFolder);
+    els.webToggle.addEventListener("change", () => {
+      setServingEnabled(els.webToggle.checked);
+      setStatus(els.webToggle.checked ? "Web site on." : "Web site off.");
+    });
   }
 
   function buildBody() {
@@ -177,6 +182,30 @@ export function create() {
 
     root.appendChild(gated);
 
+    // ── Web site (net-web) ─────────────────────────────────────────────
+    const webDivider = document.createElement("div");
+    webDivider.className = "cb-sharing-divider";
+    root.appendChild(webDivider);
+
+    const webRow = document.createElement("label");
+    webRow.className = "cb-sharing-enabled-row";
+    const webToggle = document.createElement("input");
+    webToggle.type = "checkbox";
+    webToggle.className = "cb-sharing-enabled";
+    const webLabel = document.createElement("span");
+    webLabel.textContent = "Serve my web site";
+    webRow.append(webToggle, webLabel);
+    root.appendChild(webRow);
+
+    const webBlurb = document.createElement("div");
+    webBlurb.className = "cb-sharing-blurb";
+    webBlurb.append(
+      "When on, peers can browse your site in ",
+      Object.assign(document.createElement("b"), { textContent: "Surf" }),
+      ". Edit its pages in Composer.",
+    );
+    root.appendChild(webBlurb);
+
     els = {
       enabledToggle,
       gated,
@@ -186,6 +215,7 @@ export function create() {
       sharedList,
       addBtn,
       status,
+      webToggle,
     };
     return root;
   }
@@ -196,6 +226,7 @@ export function create() {
     els.enabledToggle.checked = enabled;
     applyEnabledState(enabled);
     els.hostnameInput.value = id.hostname;
+    els.webToggle.checked = getServingEnabledSync();
     await renderFolders();
     setStatus("");
   }

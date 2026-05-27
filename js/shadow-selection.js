@@ -22,7 +22,7 @@
 // the shadow root; everywhere else the document selection is shared.
 export function editorSelection(root) {
   const rootGetSel = root && /** @type {any} */ (root).getSelection;
-  if (typeof rootGetSel === 'function') return rootGetSel.call(root);
+  if (typeof rootGetSel === "function") return rootGetSel.call(root);
   return document.getSelection();
 }
 
@@ -45,10 +45,13 @@ export function savedRangeWithin(root, container) {
 
   // Cross-engine path: getComposedRanges pierces the shadow boundary and
   // returns StaticRanges; rebuild a live Range from the first one.
-  if (typeof sel.getComposedRanges === 'function') {
+  if (typeof sel.getComposedRanges === "function") {
     let composed;
-    try { composed = sel.getComposedRanges(root ? { shadowRoots: [root] } : {}); }
-    catch { composed = null; }
+    try {
+      composed = sel.getComposedRanges(root ? { shadowRoots: [root] } : {});
+    } catch {
+      composed = null;
+    }
     if (composed && composed.length) {
       const sr = composed[0];
       if (!container || (sr.startContainer && container.contains(sr.startContainer))) {
@@ -57,7 +60,9 @@ export function savedRangeWithin(root, container) {
           live.setStart(sr.startContainer, sr.startOffset);
           live.setEnd(sr.endContainer, sr.endOffset);
           return live;
-        } catch { return null; }
+        } catch {
+          return null;
+        }
       }
     }
   }
@@ -72,7 +77,9 @@ export function restoreRange(root, range) {
   try {
     sel.removeAllRanges();
     sel.addRange(range);
-  } catch { /* range nodes may have been replaced by an edit */ }
+  } catch {
+    /* range nodes may have been replaced by an edit */
+  }
 }
 
 // True when the current selection sits inside `container`. Cross-engine

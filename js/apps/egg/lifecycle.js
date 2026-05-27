@@ -6,22 +6,22 @@
 // dynamic-import to sounds.js / graveyard.js — those modules are designed
 // to be safe to call from here.
 
-import { newEggState } from './state.js';
+import { newEggState } from "./state.js";
 
 // Target lifespan budget per stage (good care). The sim only transitions
 // to the next stage once the pet has been in the current one for at least
 // this many ms. The boundary timestamps are computed off `bornAt` so that
 // reload after a long absence catches up properly.
 const STAGE_DURATION_MS = {
-  egg:    45 * 60 * 1000,                // 45 min
-  baby:    8 * 60 * 60 * 1000,           // 8 h
-  child:  24 * 60 * 60 * 1000,           // 24 h
-  teen:   36 * 60 * 60 * 1000,           // 36 h
-  adult:  60 * 60 * 60 * 1000,           // 60 h
-  senior: 30 * 60 * 60 * 1000,           // 30 h → then dies of old age
+  egg: 45 * 60 * 1000, // 45 min
+  baby: 8 * 60 * 60 * 1000, // 8 h
+  child: 24 * 60 * 60 * 1000, // 24 h
+  teen: 36 * 60 * 60 * 1000, // 36 h
+  adult: 60 * 60 * 60 * 1000, // 60 h
+  senior: 30 * 60 * 60 * 1000, // 30 h → then dies of old age
 };
 
-const STAGE_ORDER = ['egg', 'baby', 'child', 'teen', 'adult', 'senior'];
+const STAGE_ORDER = ["egg", "baby", "child", "teen", "adult", "senior"];
 
 // How long the tombstone shows before a new egg drops in.
 const TOMBSTONE_MS = 10_000;
@@ -37,11 +37,11 @@ let graveyardMod = null;
 let soundsMod = null;
 
 function lazyGraveyard() {
-  if (!graveyardMod) graveyardMod = import('./graveyard.js');
+  if (!graveyardMod) graveyardMod = import("./graveyard.js");
   return graveyardMod;
 }
 function lazySounds() {
-  if (!soundsMod) soundsMod = import('./sounds.js');
+  if (!soundsMod) soundsMod = import("./sounds.js");
   return soundsMod;
 }
 
@@ -49,17 +49,19 @@ export function advanceLifecycle(state, now) {
   let s = state;
 
   // ── Tombstone → fresh egg ────────────────────────────────────────────
-  if (s.stage === 'dead') {
+  if (s.stage === "dead") {
     if (s.deathAt && now - s.deathAt >= TOMBSTONE_MS) {
       // Record the past pet, then drop a new egg.
-      lazyGraveyard().then(m => m.pushPet({
-        bornAt: s.bornAt,
-        diedAt: s.deathAt,
-        stage: s.deathStageReached || 'adult',
-        species: s.species,
-        cause: s.deathCause || 'unknown',
-      }));
-      lazySounds().then(m => m.hatchJingle && m.hatchJingle());
+      lazyGraveyard().then((m) =>
+        m.pushPet({
+          bornAt: s.bornAt,
+          diedAt: s.deathAt,
+          stage: s.deathStageReached || "adult",
+          species: s.species,
+          cause: s.deathCause || "unknown",
+        }),
+      );
+      lazySounds().then((m) => m.hatchJingle && m.hatchJingle());
       return newEggState(now);
     }
     return s;
@@ -68,10 +70,10 @@ export function advanceLifecycle(state, now) {
   // ── Death from neglect / sickness ────────────────────────────────────
   const cause = mortalCheck(s, now);
   if (cause) {
-    lazySounds().then(m => m.tombstoneToll && m.tombstoneToll());
+    lazySounds().then((m) => m.tombstoneToll && m.tombstoneToll());
     return {
       ...s,
-      stage: 'dead',
+      stage: "dead",
       attention: null,
       deathCause: cause,
       deathAt: now,
@@ -83,17 +85,17 @@ export function advanceLifecycle(state, now) {
   const idx = STAGE_ORDER.indexOf(s.stage);
   if (idx < 0 || idx >= STAGE_ORDER.length - 1) {
     // Senior pets die of old age at the end of their senior window.
-    if (s.stage === 'senior') {
+    if (s.stage === "senior") {
       const seniorEnter = s.seniorEnteredAt || s.bornAt;
       if (now - seniorEnter >= STAGE_DURATION_MS.senior) {
-        lazySounds().then(m => m.tombstoneToll && m.tombstoneToll());
+        lazySounds().then((m) => m.tombstoneToll && m.tombstoneToll());
         return {
           ...s,
-          stage: 'dead',
+          stage: "dead",
           attention: null,
-          deathCause: 'old age',
+          deathCause: "old age",
           deathAt: now,
-          deathStageReached: 'senior',
+          deathStageReached: "senior",
         };
       }
     }
@@ -107,27 +109,27 @@ export function advanceLifecycle(state, now) {
   const nextStage = STAGE_ORDER[idx + 1];
   const nextSpecies = pickSpecies(nextStage, s);
   s = { ...s, stage: nextStage, species: nextSpecies, stageEnteredAt: now };
-  if (nextStage === 'baby') {
+  if (nextStage === "baby") {
     // Just hatched — give a small jingle nudge.
-    lazySounds().then(m => m.hatchJingle && m.hatchJingle());
+    lazySounds().then((m) => m.hatchJingle && m.hatchJingle());
   }
-  if (nextStage === 'senior') s = { ...s, seniorEnteredAt: now };
+  if (nextStage === "senior") s = { ...s, seniorEnteredAt: now };
   return s;
 }
 
 // Decide if the pet has died this tick from non-aging causes.
 function mortalCheck(s, now) {
-  if (s.stage === 'egg') return null;
+  if (s.stage === "egg") return null;
   // Sickness untreated for >2 h is fatal.
   if (s.sickness && s.sickSince != null && now - s.sickSince > FATAL_SICK_MS) {
-    return 'sickness';
+    return "sickness";
   }
   // Chronic neglect: high careMistakes AND currently zero in a vital stat
   // for some time.
   if (s.careMistakes >= NEGLECT_DEATH_MISTAKES) {
     const longZero = (t) => t != null && now - t > 60 * 60 * 1000;
-    if (longZero(s.hungerZeroSince)) return 'starvation';
-    if (longZero(s.happyZeroSince))  return 'sadness';
+    if (longZero(s.hungerZeroSince)) return "starvation";
+    if (longZero(s.happyZeroSince)) return "sadness";
   }
   return null;
 }
@@ -135,28 +137,30 @@ function mortalCheck(s, now) {
 // Species selection per stage, driven by accumulated care quality.
 // v1 has a small but recognizable branching tree.
 function pickSpecies(stage, s) {
-  if (stage === 'baby')  return 'baby';
-  if (stage === 'child') return 'child';
-  if (stage === 'teen') {
+  if (stage === "baby") return "baby";
+  if (stage === "child") return "child";
+  if (stage === "teen") {
     // Two branches based on weight and care quality. Heavy or poorly cared
     // for → the "round" branch; otherwise the "tall" branch.
     const overweight = s.weight > 30;
     const neglected = s.careMistakes >= 3;
-    return (overweight || neglected) ? 'teen-round' : 'teen-tall';
+    return overweight || neglected ? "teen-round" : "teen-tall";
   }
-  if (stage === 'adult') {
+  if (stage === "adult") {
     // 4-way fan out:
     //   adult-good : low mistakes, ideal weight, good discipline
     //   adult-mid  : middling
     //   adult-fat  : overfed / overweight
     //   adult-sad  : high mistakes / low discipline
-    if (s.careMistakes >= 5 || s.discipline < 25) return 'adult-sad';
-    if (s.weight > 50) return 'adult-fat';
-    if (s.careMistakes <= 2 && s.weight <= 30 && s.discipline >= 60) return 'adult-good';
-    return 'adult-mid';
+    if (s.careMistakes >= 5 || s.discipline < 25) return "adult-sad";
+    if (s.weight > 50) return "adult-fat";
+    if (s.careMistakes <= 2 && s.weight <= 30 && s.discipline >= 60) return "adult-good";
+    return "adult-mid";
   }
-  if (stage === 'senior') return s.species; // keep the adult form, just aged
+  if (stage === "senior") return s.species; // keep the adult form, just aged
   return s.species;
 }
 
-export function isDead(s) { return s && s.stage === 'dead'; }
+export function isDead(s) {
+  return s && s.stage === "dead";
+}

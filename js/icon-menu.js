@@ -3,33 +3,32 @@
 // empty-area right-click). Same code path both places so behavior stays
 // consistent.
 
-import { openContextMenu } from './context-menu.js';
+import { openContextMenu } from "./context-menu.js";
 import {
   moveToTrash as vfsMoveToTrash,
   restoreFromTrash as vfsRestoreFromTrash,
   renameById as vfsRenameById,
   mkAlias as vfsMkAlias,
   list as vfsList,
-  stat as vfsStat,
   isWritablePath,
   isUserReadOnly,
-} from './vfs/index.js';
-import { showProperties } from './properties-window.js';
-import { creatableFiles } from './app-registry.js';
-import { glyphForEntry } from './icon-glyph.js';
-import { createFile } from './file-creator.js';
-import { startInlineRename } from './icon-tile.js';
-import { openQuickLook } from './quick-look.js';
+} from "./vfs/index.js";
+import { showProperties } from "./properties-window.js";
+import { creatableFiles } from "./app-registry.js";
+import { glyphForEntry } from "./icon-glyph.js";
+import { createFile } from "./file-creator.js";
+import { startInlineRename } from "./icon-tile.js";
+import { openQuickLook } from "./quick-look.js";
 import {
   isPinned as isQlPinned,
   pinToQuickLaunch,
   unpinFromQuickLaunch,
   findPinByTarget,
-} from './taskbar/quick-launch.js';
+} from "./taskbar/quick-launch.js";
 
-const TRASH_PREFIX = '/Home/Trash/';
+const TRASH_PREFIX = "/Home/Trash/";
 function isInTrash(path) {
-  return typeof path === 'string' && path.startsWith(TRASH_PREFIX);
+  return typeof path === "string" && path.startsWith(TRASH_PREFIX);
 }
 
 // Entry-level writability — read-only-backend entries (apps, wallpapers,
@@ -38,7 +37,7 @@ function isInTrash(path) {
 // `writable` boolean on every entry; honor it when set, and fall back
 // to type + path checks for callers that synthesize entry objects by
 // hand.
-const WRITABLE_TYPES = new Set(['folder', 'note', 'page', 'alias', 'image']);
+const WRITABLE_TYPES = new Set(["folder", "note", "page", "alias", "image"]);
 function isWritableEntry(entry) {
   if (!entry) return false;
   if (!WRITABLE_TYPES.has(entry.type)) return false;
@@ -51,15 +50,10 @@ function isWritableEntry(entry) {
   return isWritablePath(entry.path);
 }
 
-function basename(path) {
-  if (!path || path === '/') return '';
-  return path.slice(path.lastIndexOf('/') + 1);
-}
-
 function dirname(path) {
-  if (path === '/') return '/';
-  const i = path.lastIndexOf('/');
-  return i <= 0 ? '/' : path.slice(0, i);
+  if (path === "/") return "/";
+  const i = path.lastIndexOf("/");
+  return i <= 0 ? "/" : path.slice(0, i);
 }
 
 async function uniqueName(parent, base) {
@@ -68,7 +62,7 @@ async function uniqueName(parent, base) {
   if (!names.has(base)) return base;
   const m = base.match(/^(.*?)(\.[^.]+)?$/);
   const stem = m[1];
-  const ext = m[2] || '';
+  const ext = m[2] || "";
   let n = 2;
   while (names.has(`${stem} ${n}${ext}`)) n++;
   return `${stem} ${n}${ext}`;
@@ -79,20 +73,20 @@ async function uniqueName(parent, base) {
 // always somewhere the user can find it.
 async function makeAlias(entry) {
   const parent = dirname(entry.path);
-  const targetDir = isWritablePath(parent) ? parent : '/Home/Desktop';
-  const baseName  = (entry.label || entry.name || 'Item') + ' alias';
-  const name      = await uniqueName(targetDir, baseName);
+  const targetDir = isWritablePath(parent) ? parent : "/Home/Desktop";
+  const baseName = (entry.label || entry.name || "Item") + " alias";
+  const name = await uniqueName(targetDir, baseName);
   try {
     // Bake the target's effective icon onto the alias so renderers
     // (Filer, Desktop) don't need to resolve the alias to find a glyph.
     // Folders/docs/etc carry no explicit icon — the shared resolver
     // falls back to the registry's type→fileIcon mapping. Same
     // pattern as moveToTrash.
-    await vfsMkAlias(targetDir + '/' + name, entry.path, {
+    await vfsMkAlias(targetDir + "/" + name, entry.path, {
       icon: glyphForEntry(entry),
     });
   } catch (err) {
-    console.error('[icon-menu] makeAlias failed:', err);
+    console.error("[icon-menu] makeAlias failed:", err);
   }
 }
 
@@ -105,8 +99,11 @@ function renameEntry(entry, root) {
   startInlineRename(entry.path, {
     root,
     onCommit: async (next) => {
-      try { await vfsRenameById(entry.id, { name: next, parentId: undefined }); }
-      catch (err) { console.error('[icon-menu] rename failed:', err); }
+      try {
+        await vfsRenameById(entry.id, { name: next, parentId: undefined });
+      } catch (err) {
+        console.error("[icon-menu] rename failed:", err);
+      }
     },
   });
 }
@@ -116,21 +113,30 @@ function renameEntry(entry, root) {
 function newItemsFor(parentPath) {
   return creatableFiles().map((spec) => ({
     label: spec.label,
-    icon:  spec.icon,
+    icon: spec.icon,
     action: () => createFile(spec, parentPath),
   }));
 }
 
 // Types whose entries are launchable and worth a Quick Launch pin.
 // Plain documents/images are out of scope for v1.
-const PINNABLE_TYPES = new Set(['folder', 'alias', 'shortcut', 'app', 'game', 'wallpaper', 'saver', 'webpage']);
+const PINNABLE_TYPES = new Set([
+  "folder",
+  "alias",
+  "shortcut",
+  "app",
+  "game",
+  "wallpaper",
+  "saver",
+  "webpage",
+]);
 
 // What an icon menu's "Pin" item would actually pin. For aliases we
 // pin the underlying target so pinning a desktop alias and pinning
 // the app itself end up at the same place in /Home/Library/Launcher.
 function pinTargetFor(entry) {
   if (!entry) return null;
-  if (entry.type === 'alias') return entry.target || entry.path;
+  if (entry.type === "alias") return entry.target || entry.path;
   return entry.path;
 }
 
@@ -144,11 +150,11 @@ function pinTargetFor(entry) {
  */
 export async function openIconMenu(x, y, entry, { onOpen, root } = {}) {
   const writable = isWritableEntry(entry);
-  const inTrash  = isInTrash(entry.path);
+  const inTrash = isInTrash(entry.path);
   // Items in the trash get Restore instead of Move to Trash.
   // Aliases / manifest shortcuts have nothing to alias themselves to —
   // skip the row for them. Trash items also opt out.
-  const canMakeAlias = entry.type !== 'alias' && entry.type !== 'shortcut' && !inTrash;
+  const canMakeAlias = entry.type !== "alias" && entry.type !== "shortcut" && !inTrash;
 
   // Pin / Unpin row. Async-pre-compute pinned state so the label is
   // accurate at menu-open time. Skipped for trashed items and types
@@ -156,30 +162,37 @@ export async function openIconMenu(x, y, entry, { onOpen, root } = {}) {
   const pinTarget = !inTrash && PINNABLE_TYPES.has(entry.type) ? pinTargetFor(entry) : null;
   const alreadyPinned = pinTarget ? await isQlPinned(pinTarget) : false;
   const pinItem = pinTarget
-    ? (alreadyPinned
-        ? { label: 'Unpin from Taskbar', action: async () => {
+    ? alreadyPinned
+      ? {
+          label: "Unpin from Taskbar",
+          action: async () => {
             const pinPath = await findPinByTarget(pinTarget);
             if (pinPath) unpinFromQuickLaunch(pinPath);
-          }}
-        : { label: 'Pin to Taskbar', action: () => pinToQuickLaunch({
-            name: entry.label || entry.name,
-            target: pinTarget,
-            icon: entry.icon || null,
-          })})
+          },
+        }
+      : {
+          label: "Pin to Taskbar",
+          action: () =>
+            pinToQuickLaunch({
+              name: entry.label || entry.name,
+              target: pinTarget,
+              icon: entry.icon || null,
+            }),
+        }
     : null;
 
   const items = [
-    { label: 'Open',       action: () => onOpen?.(entry) },
-    { label: 'Quick Look', action: () => openQuickLook(entry) },
+    { label: "Open", action: () => onOpen?.(entry) },
+    { label: "Quick Look", action: () => openQuickLook(entry) },
     { separator: true },
-    { label: 'Rename',         action: () => renameEntry(entry, root), disabled: !writable || inTrash },
-    { label: 'Make Alias',     action: () => makeAlias(entry), disabled: !canMakeAlias },
+    { label: "Rename", action: () => renameEntry(entry, root), disabled: !writable || inTrash },
+    { label: "Make Alias", action: () => makeAlias(entry), disabled: !canMakeAlias },
     ...(pinItem ? [pinItem] : []),
     inTrash
-      ? { label: 'Restore',        action: () => vfsRestoreFromTrash(entry.path) }
-      : { label: 'Move to Trash',  action: () => vfsMoveToTrash(entry.path), disabled: !writable },
+      ? { label: "Restore", action: () => vfsRestoreFromTrash(entry.path) }
+      : { label: "Move to Trash", action: () => vfsMoveToTrash(entry.path), disabled: !writable },
     { separator: true },
-    { label: 'Info', action: () => showProperties(entry) },
+    { label: "Info", action: () => showProperties(entry) },
   ];
   openContextMenu(x, y, items);
 }
@@ -195,14 +208,14 @@ export function openFolderMenu(x, y, folderPath, { onRefresh } = {}) {
   const writable = isWritablePath(folderPath) && !isUserReadOnly(folderPath);
   const items = [
     {
-      label: 'New',
+      label: "New",
       disabled: !writable,
       // Lazy so each open re-reads the registry — picks up any newly
       // installed app's `creates:` without a menu rebuild here.
       items: () => newItemsFor(folderPath),
     },
     { separator: true },
-    { label: 'Refresh', action: () => onRefresh?.() },
+    { label: "Refresh", action: () => onRefresh?.() },
   ];
   openContextMenu(x, y, items);
 }

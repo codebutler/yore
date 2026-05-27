@@ -3,7 +3,7 @@
 // typedef + makeFreshChat factory live here so index.js can stay
 // type-annotated without an inline schema declaration.
 
-import { DEFAULT_MODEL_ID } from './models.js';
+import { DEFAULT_MODEL_ID } from "./models.js";
 
 /** @typedef {{ role: 'user' | 'assistant' | 'tool', content: string, name?: string, ts: number }} ChatMessage */
 /** @typedef {{ schema: 2, id: string, model: string, voice?: boolean, tools?: boolean, messages: ChatMessage[], createdAt: number, updatedAt: number }} Chat */

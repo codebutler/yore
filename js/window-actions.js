@@ -25,28 +25,26 @@ import {
   notifyWindowDeactivated,
   removeFromActiveStack,
   workingArea,
-} from './window-manager/index.js';
-import { saveClusterOpenState } from './components/cb-window.js';
-import { confirmDialog } from './dialog.js';
-import { isMobile } from './mobile.js';
-import { emit as busEmit } from './bus.js';
+} from "./window-manager/index.js";
+import { saveClusterOpenState } from "./components/cb-window.js";
+import { confirmDialog } from "./dialog.js";
+import { isMobile } from "./mobile.js";
+import { emit as busEmit } from "./bus.js";
 
 const FADE_MS = 150;
 const SHRINK_MS = 300;
-export const SHOW_HIDE_MS = 500;  // matches .fade-in transition in base.css
+export const SHOW_HIDE_MS = 500; // matches .fade-in transition in base.css
 
 // Bus topics. Subscribers receive the cb-window element as the payload.
-export const TOPIC_BEFORE_MINIMIZE = 'cb.window.before-minimize';
-export const TOPIC_BEFORE_CLOSE    = 'cb.window.before-close';
-export const TOPIC_WINDOW_CLOSED   = 'cb.window.closed';
+export const TOPIC_BEFORE_MINIMIZE = "cb.window.before-minimize";
+export const TOPIC_BEFORE_CLOSE = "cb.window.before-close";
+export const TOPIC_WINDOW_CLOSED = "cb.window.closed";
 
 // ── Helpers ──────────────────────────────────────────────────────────
 
 function clusterMembers(win) {
-  const group = win.getAttribute('group');
-  return group
-    ? [...document.querySelectorAll(`cb-window[group="${group}"]`)]
-    : [win];
+  const group = win.getAttribute("group");
+  return group ? [...document.querySelectorAll(`cb-window[group="${group}"]`)] : [win];
 }
 
 function targetIdFor(win) {
@@ -68,7 +66,9 @@ function taskButtonFor(win) {
 }
 
 function getFadeEls(win) {
-  return win.querySelectorAll('.cb-title, cb-close, cb-minimize, cb-maximize, cb-collapse, cb-body');
+  return win.querySelectorAll(
+    ".cb-title, cb-close, cb-minimize, cb-maximize, cb-collapse, cb-body",
+  );
 }
 
 // ── FLIP morph ───────────────────────────────────────────────────────
@@ -79,31 +79,31 @@ function animateToTarget(win, targetRect, opts = {}) {
   const dy = targetRect.top + targetRect.height / 2 - (winRect.top + winRect.height / 2);
   const scale = targetRect.width / winRect.width;
 
-  win.dataset.animating = '1';
+  win.dataset.animating = "1";
 
   const fadeEls = getFadeEls(win);
   fadeEls.forEach((el) => {
     el.style.transition = `opacity ${FADE_MS}ms ease`;
-    el.style.opacity = '0';
+    el.style.opacity = "0";
   });
 
   setTimeout(() => {
-    win.style.transformOrigin = 'center';
+    win.style.transformOrigin = "center";
     win.style.transition = `transform ${SHRINK_MS}ms ease`;
-    win.offsetHeight;
+    void win.offsetHeight;
     win.style.transform = `translate(${dx}px, ${dy}px) scale(${scale})`;
 
     setTimeout(() => {
-      win.classList.add('minimized');
-      win.style.transform = '';
-      win.style.transition = '';
-      win.style.transformOrigin = '';
+      win.classList.add("minimized");
+      win.style.transform = "";
+      win.style.transition = "";
+      win.style.transformOrigin = "";
       fadeEls.forEach((el) => {
-        el.style.opacity = '';
-        el.style.transition = '';
+        el.style.opacity = "";
+        el.style.transition = "";
       });
       delete win.dataset.animating;
-      win.classList.remove('active');
+      win.classList.remove("active");
       removeFromActiveStack(win);
       notifyWindowDeactivated(win);
       if (opts.onComplete) opts.onComplete();
@@ -119,27 +119,29 @@ function animateFromTarget(win, targetRect, opts = {}) {
 
   const fadeEls = getFadeEls(win);
   fadeEls.forEach((el) => {
-    el.style.transition = 'none';
-    el.style.opacity = '0';
+    el.style.transition = "none";
+    el.style.opacity = "0";
   });
-  win.style.transformOrigin = 'center';
-  win.style.transition = 'none';
+  win.style.transformOrigin = "center";
+  win.style.transition = "none";
   win.style.transform = `translate(${dx}px, ${dy}px) scale(${scale})`;
-  win.offsetHeight;
+  void win.offsetHeight;
 
   win.style.transition = `transform ${SHRINK_MS}ms ease`;
-  win.style.transform = '';
+  win.style.transform = "";
 
   setTimeout(() => {
     fadeEls.forEach((el) => {
       el.style.transition = `opacity ${FADE_MS}ms ease`;
-      el.style.opacity = '';
+      el.style.opacity = "";
     });
     setTimeout(() => {
-      win.style.transition = '';
-      win.style.transform = '';
-      win.style.transformOrigin = '';
-      fadeEls.forEach((el) => { el.style.transition = ''; });
+      win.style.transition = "";
+      win.style.transform = "";
+      win.style.transformOrigin = "";
+      fadeEls.forEach((el) => {
+        el.style.transition = "";
+      });
       delete win.dataset.animating;
       if (opts.onComplete) opts.onComplete();
     }, FADE_MS);
@@ -160,14 +162,21 @@ export function showWindowGroup(lead, { bringToFront: doBringToFront = true } = 
     // stay hidden when the cluster is re-shown — toggling them back is
     // a deliberate action via the lead window's panel-toggle controls.
     if (m.dataset.userClosed) continue;
-    if (m._hideTimer) { clearTimeout(m._hideTimer); m._hideTimer = null; }
+    if (m._hideTimer) {
+      clearTimeout(m._hideTimer);
+      m._hideTimer = null;
+    }
     delete m.dataset.closed;
-    m.classList.remove('visible');
-    m.classList.remove('minimized');
+    m.classList.remove("visible");
+    m.classList.remove("minimized");
   }
   // Force reflow so the upcoming .visible add re-triggers the transition.
-  members.forEach((m) => { if (!m.dataset.userClosed) void m.offsetWidth; });
-  for (const m of members) { if (!m.dataset.userClosed) m.classList.add('visible'); }
+  members.forEach((m) => {
+    if (!m.dataset.userClosed) void m.offsetWidth;
+  });
+  for (const m of members) {
+    if (!m.dataset.userClosed) m.classList.add("visible");
+  }
   if (doBringToFront) bringToFront(lead);
 }
 
@@ -177,14 +186,16 @@ export function showWindowGroup(lead, { bringToFront: doBringToFront = true } = 
 // window-manager. Use for events that should surface non-intrusively
 // (e.g. Buddies: incoming IM while the window isn't focused).
 export function requestAttention(winOrChild) {
-  const win = !winOrChild ? null
-    : winOrChild.tagName === 'CB-WINDOW' ? winOrChild
-    : winOrChild.closest('cb-window');
+  const win = !winOrChild
+    ? null
+    : winOrChild.tagName === "CB-WINDOW"
+      ? winOrChild
+      : winOrChild.closest("cb-window");
   if (!win) return;
   // If the window is already active and visible, the user is looking at
   // it — no point pulsing the taskbar button.
-  if (win.classList.contains('active') && !win.classList.contains('minimized')) return;
-  win.setAttribute('attention', '');
+  if (win.classList.contains("active") && !win.classList.contains("minimized")) return;
+  win.setAttribute("attention", "");
 }
 
 // Mark a window as having unsaved changes. The close paths
@@ -192,24 +203,26 @@ export function requestAttention(winOrChild) {
 // proceeding when any cluster member carries data-dirty. The close
 // button picks up a red tint via CSS.
 export function setWindowDirty(winOrChild, isDirty = true) {
-  const win = !winOrChild ? null
-    : winOrChild.tagName === 'CB-WINDOW' ? winOrChild
-    : winOrChild.closest('cb-window');
+  const win = !winOrChild
+    ? null
+    : winOrChild.tagName === "CB-WINDOW"
+      ? winOrChild
+      : winOrChild.closest("cb-window");
   if (!win) return;
-  if (isDirty) win.setAttribute('data-dirty', '1');
-  else win.removeAttribute('data-dirty');
+  if (isDirty) win.setAttribute("data-dirty", "1");
+  else win.removeAttribute("data-dirty");
 }
 
 function clusterHasDirty(win) {
-  return clusterMembers(win).some((m) => m.hasAttribute('data-dirty'));
+  return clusterMembers(win).some((m) => m.hasAttribute("data-dirty"));
 }
 
 function confirmDiscardChanges(win) {
-  const label = win.getAttribute('label') || win.getAttribute('name') || 'this window';
+  const label = win.getAttribute("label") || win.getAttribute("name") || "this window";
   return confirmDialog(`"${label}" has unsaved changes. Close anyway?`, {
-    title: 'Unsaved changes',
-    okLabel: 'Close',
-    cancelLabel: 'Cancel',
+    title: "Unsaved changes",
+    okLabel: "Close",
+    cancelLabel: "Cancel",
   });
 }
 
@@ -236,16 +249,19 @@ export function hideWindowGroup(win, opts = {}) {
   }
   const members = clusterMembers(win);
   for (const m of members) {
-    m.dataset.closed = '1';
-    if (m._hideTimer) { clearTimeout(m._hideTimer); m._hideTimer = null; }
-    m.classList.remove('visible');
-    m.classList.remove('active');
+    m.dataset.closed = "1";
+    if (m._hideTimer) {
+      clearTimeout(m._hideTimer);
+      m._hideTimer = null;
+    }
+    m.classList.remove("visible");
+    m.classList.remove("active");
     removeFromActiveStack(m);
     notifyWindowDeactivated(m);
     // Add .minimized (display:none) only AFTER the fade-out completes,
     // so the window doesn't snap away mid-transition.
     m._hideTimer = setTimeout(() => {
-      m.classList.add('minimized');
+      m.classList.add("minimized");
       m._hideTimer = null;
     }, SHOW_HIDE_MS);
   }
@@ -279,21 +295,22 @@ function notifyWindowClosed(win) {
 // user cancelled a prompt (or the window was mid-animation). The X
 // button ignores the result; quitApp() awaits it to abort on cancel.
 export function closeWindow(winOrChild) {
-  const win = winOrChild.tagName === 'CB-WINDOW'
-    ? winOrChild
-    : winOrChild.closest('cb-window');
+  const win = winOrChild.tagName === "CB-WINDOW" ? winOrChild : winOrChild.closest("cb-window");
   if (!win || win.dataset.animating) return Promise.resolve(false);
   // Closing a non-lead group member dismisses just THAT panel (e.g.
   // hiding Amp's Timeline without tearing down the whole cluster).
   // The data-user-closed flag survives subsequent cluster minimize /
   // restore cycles so the panel stays hidden until explicitly reopened.
-  const isSubordinate = win.hasAttribute('group') && !win.hasAttribute('group-lead');
+  const isSubordinate = win.hasAttribute("group") && !win.hasAttribute("group-lead");
   const finish = () => {
     busEmit(TOPIC_BEFORE_CLOSE, win);
     // Apps can opt out of the default hide flow by setting _closeAction
     // at mount time (mountWindow's onClose option). Used by Amp where ×
     // means "quit", not "hide to tray".
-    if (typeof win._closeAction === 'function') { win._closeAction(win); return; }
+    if (typeof win._closeAction === "function") {
+      win._closeAction(win);
+      return;
+    }
     if (isSubordinate) hideSingleWindow(win);
     else hideWindowGroup(win, { skipDirtyCheck: true });
   };
@@ -301,11 +318,17 @@ export function closeWindow(winOrChild) {
   // own confirm-on-close (e.g. document windows asking "delete this
   // draft?"). Skip the generic dirty-cluster discard-changes prompt so
   // the user doesn't get asked twice for the same gesture.
-  if (typeof win._closePrompt === 'function') {
-    return Promise.resolve(win._closePrompt(win)).then((ok) => { if (ok) finish(); return !!ok; });
+  if (typeof win._closePrompt === "function") {
+    return Promise.resolve(win._closePrompt(win)).then((ok) => {
+      if (ok) finish();
+      return !!ok;
+    });
   }
   if (clusterHasDirty(win)) {
-    return confirmDiscardChanges(win).then((ok) => { if (ok) finish(); return !!ok; });
+    return confirmDiscardChanges(win).then((ok) => {
+      if (ok) finish();
+      return !!ok;
+    });
   }
   finish();
   return Promise.resolve(true);
@@ -316,39 +339,45 @@ export function closeWindow(winOrChild) {
 // know to skip it.
 export function hideSingleWindow(win) {
   if (!win) return;
-  win.dataset.userClosed = '1';
-  win.dataset.closed = '1';
-  if (win._hideTimer) { clearTimeout(win._hideTimer); win._hideTimer = null; }
-  win.classList.remove('visible');
-  win.classList.remove('active');
+  win.dataset.userClosed = "1";
+  win.dataset.closed = "1";
+  if (win._hideTimer) {
+    clearTimeout(win._hideTimer);
+    win._hideTimer = null;
+  }
+  win.classList.remove("visible");
+  win.classList.remove("active");
   removeFromActiveStack(win);
   notifyWindowDeactivated(win);
   win._hideTimer = setTimeout(() => {
-    win.classList.add('minimized');
+    win.classList.add("minimized");
     win._hideTimer = null;
   }, FADE_MS);
-  if (win.getAttribute('group')) saveClusterOpenState(win.getAttribute('group'));
+  if (win.getAttribute("group")) saveClusterOpenState(win.getAttribute("group"));
 }
 
 // Reverse of hideSingleWindow: bring a single member back to visible
 // without disturbing the rest of the cluster.
 export function showSingleWindow(win) {
   if (!win) return;
-  if (win._hideTimer) { clearTimeout(win._hideTimer); win._hideTimer = null; }
+  if (win._hideTimer) {
+    clearTimeout(win._hideTimer);
+    win._hideTimer = null;
+  }
   delete win.dataset.userClosed;
   delete win.dataset.closed;
-  win.classList.remove('visible');
-  win.classList.remove('minimized');
+  win.classList.remove("visible");
+  win.classList.remove("minimized");
   void win.offsetWidth;
-  win.classList.add('visible');
+  win.classList.add("visible");
   bringToFront(win);
   // If we belong to a docked cluster, re-snap to our dock position so
   // a fresh reveal lands flush against our parent instead of at a
   // stale layout location (or wherever the window happened to be
   // before its first layout pass).
-  const groupName = win.getAttribute('group');
+  const groupName = win.getAttribute("group");
   if (groupName && win.dataset.dockTo) {
-    import('./components/cb-window.js').then((m) => m.reflowCluster && m.reflowCluster(groupName));
+    import("./components/cb-window.js").then((m) => m.reflowCluster && m.reflowCluster(groupName));
   }
   if (groupName) saveClusterOpenState(groupName);
 }
@@ -357,9 +386,7 @@ export function showSingleWindow(win) {
 // task button. Task button stays visible (in `.min` state) so the user
 // can click to restore.
 export function minimizeWindow(winOrChild) {
-  const win = winOrChild.tagName === 'CB-WINDOW'
-    ? winOrChild
-    : winOrChild.closest('cb-window');
+  const win = winOrChild.tagName === "CB-WINDOW" ? winOrChild : winOrChild.closest("cb-window");
   if (!win || win.dataset.animating) return;
 
   const button = taskButtonFor(win);
@@ -372,14 +399,14 @@ export function minimizeWindow(winOrChild) {
     // re-add .visible, leaving the window opacity 0 after restore.
     if (isMobile()) {
       busEmit(TOPIC_BEFORE_MINIMIZE, win);
-      const groupName = win.hasAttribute('group-lead') ? win.getAttribute('group') : null;
+      const groupName = win.hasAttribute("group-lead") ? win.getAttribute("group") : null;
       const members = groupName
         ? [...document.querySelectorAll(`cb-window[group="${groupName}"]`)]
         : [win];
       for (const m of members) {
         if (m.dataset.userClosed) continue;
-        m.classList.add('minimized');
-        m.classList.remove('active');
+        m.classList.add("minimized");
+        m.classList.remove("active");
         removeFromActiveStack(m);
         notifyWindowDeactivated(m);
       }
@@ -397,26 +424,24 @@ export function minimizeWindow(winOrChild) {
   // Briefly measure the target rect; while morphing, hide the button's
   // contents so it doesn't double-show during flight.
   const targetRect = button.getBoundingClientRect();
-  button.setAttribute('morphing', '');
+  button.setAttribute("morphing", "");
 
-  const group = win.hasAttribute('group-lead') ? win.getAttribute('group') : null;
-  const cluster = group
-    ? [...document.querySelectorAll(`cb-window[group="${group}"]`)]
-    : [win];
+  const group = win.hasAttribute("group-lead") ? win.getAttribute("group") : null;
+  const cluster = group ? [...document.querySelectorAll(`cb-window[group="${group}"]`)] : [win];
 
   // Skip subordinate panels the user already individually closed —
   // they're already display:none, so animating them is wasted work.
   const animMembers = cluster.filter((m) => !m.dataset.userClosed);
   let pending = animMembers.length || 1;
   if (!animMembers.length) {
-    button.removeAttribute('morphing');
+    button.removeAttribute("morphing");
     focusPrevious();
   }
   for (const member of animMembers) {
     animateToTarget(member, targetRect, {
       onComplete: () => {
         if (--pending === 0) {
-          button.removeAttribute('morphing');
+          button.removeAttribute("morphing");
           focusPrevious();
         }
       },
@@ -428,7 +453,7 @@ export function minimizeWindow(winOrChild) {
 // resting position.
 export function restoreWindow(winOrId) {
   let win;
-  if (typeof winOrId === 'string') {
+  if (typeof winOrId === "string") {
     win = document.querySelector(`cb-window[data-min-id="${winOrId}"]`);
   } else {
     win = winOrId;
@@ -437,16 +462,14 @@ export function restoreWindow(winOrId) {
 
   const button = taskButtonFor(win);
 
-  const group = win.hasAttribute('group-lead') ? win.getAttribute('group') : null;
-  const cluster = group
-    ? [...document.querySelectorAll(`cb-window[group="${group}"]`)]
-    : [win];
+  const group = win.hasAttribute("group-lead") ? win.getAttribute("group") : null;
+  const cluster = group ? [...document.querySelectorAll(`cb-window[group="${group}"]`)] : [win];
 
   for (const m of cluster) {
-    if (m.dataset.userClosed) continue;     // stay hidden across restore
-    m.dataset.animating = '1';
+    if (m.dataset.userClosed) continue; // stay hidden across restore
+    m.dataset.animating = "1";
     delete m.dataset.closed;
-    m.classList.remove('minimized');
+    m.classList.remove("minimized");
   }
   bringToFront(win);
 
@@ -457,15 +480,15 @@ export function restoreWindow(winOrId) {
   }
 
   const targetRect = button.getBoundingClientRect();
-  button.setAttribute('morphing', '');
+  button.setAttribute("morphing", "");
 
   const animMembers = cluster.filter((m) => !m.dataset.userClosed);
   let pending = animMembers.length || 1;
-  if (!animMembers.length) button.removeAttribute('morphing');
+  if (!animMembers.length) button.removeAttribute("morphing");
   for (const member of animMembers) {
     animateFromTarget(member, targetRect, {
       onComplete: () => {
-        if (--pending === 0) button.removeAttribute('morphing');
+        if (--pending === 0) button.removeAttribute("morphing");
       },
     });
   }
@@ -474,48 +497,46 @@ export function restoreWindow(winOrId) {
 // ── Maximize / restore-size ──────────────────────────────────────────
 
 export function toggleMaximize(winOrChild) {
-  const win = winOrChild.tagName === 'CB-WINDOW'
-    ? winOrChild
-    : winOrChild.closest('cb-window');
+  const win = winOrChild.tagName === "CB-WINDOW" ? winOrChild : winOrChild.closest("cb-window");
   if (!win || win.dataset.animating) return;
-  if (win.hasAttribute('no-maximize')) return;
-  if (win.classList.contains('maximized')) unmaximizeWindow(win);
+  if (win.hasAttribute("no-maximize")) return;
+  if (win.classList.contains("maximized")) unmaximizeWindow(win);
   else maximizeWindow(win);
 }
 
 export function maximizeWindow(win) {
-  if (win.classList.contains('maximized')) return;
+  if (win.classList.contains("maximized")) return;
   win._preMaxRect = {
-    left:   win.style.left,
-    top:    win.style.top,
-    width:  win.style.width,
+    left: win.style.left,
+    top: win.style.top,
+    width: win.style.width,
     height: win.style.height,
   };
   const wa = workingArea();
-  win.classList.add('maximized');
-  win.style.left = wa.left + 'px';
-  win.style.top = wa.top + 'px';
-  win.style.width = wa.width + 'px';
-  win.style.height = wa.height + 'px';
+  win.classList.add("maximized");
+  win.style.left = wa.left + "px";
+  win.style.top = wa.top + "px";
+  win.style.width = wa.width + "px";
+  win.style.height = wa.height + "px";
   // On mobile we hide chrome and rely on cb-body's flex: 1 1 auto to fill
   // the window. applyHeight forces explicit pixel heights on inner
   // scroll/grid elements based on chrome offsets — but the cb-toolbar /
   // cb-statusbar selectors don't match per-app toolbars (e.g.
   // .cb-filer-toolbar), so the math undershoots and the grid renders
   // half-size. Skip it; flex layout sizes correctly without help.
-  if (!isMobile() && typeof win.applyHeight === 'function') win.applyHeight(wa.height);
+  if (!isMobile() && typeof win.applyHeight === "function") win.applyHeight(wa.height);
   bringToFront(win);
 }
 
 export function unmaximizeWindow(win) {
-  if (!win.classList.contains('maximized')) return;
+  if (!win.classList.contains("maximized")) return;
   const r = win._preMaxRect || {};
-  win.classList.remove('maximized');
-  win.style.left   = r.left   || '';
-  win.style.top    = r.top    || '';
-  win.style.width  = r.width  || '';
-  win.style.height = r.height || '';
-  if (typeof win.applyHeight === 'function' && r.height) {
+  win.classList.remove("maximized");
+  win.style.left = r.left || "";
+  win.style.top = r.top || "";
+  win.style.width = r.width || "";
+  win.style.height = r.height || "";
+  if (typeof win.applyHeight === "function" && r.height) {
     win.applyHeight(parseFloat(r.height) || win.offsetHeight);
   }
   delete win._preMaxRect;

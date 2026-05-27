@@ -5,16 +5,18 @@
 // Registered at app boot near the bottom of the broker stack: games and
 // menus push above this, so they only see the keys we don't claim.
 
-import { pushHandler, isTextInput } from './keyboard.js';
-import { activateWindow } from './components/cb-window.js';
-import { minimizeWindow } from './window-actions.js';
+import { pushHandler, isTextInput } from "./keyboard.js";
+import { activateWindow } from "./components/cb-window.js";
+import { minimizeWindow } from "./window-actions.js";
 
 function activeWindow() {
-  return document.querySelector('cb-window.active');
+  return document.querySelector("cb-window.active");
 }
 
 function visibleWindows() {
-  return [...document.querySelectorAll('cb-window')].filter(w => !w.classList.contains('minimized'));
+  return [...document.querySelectorAll("cb-window")].filter(
+    (w) => !w.classList.contains("minimized"),
+  );
 }
 
 function cycleWindow(direction) {
@@ -27,14 +29,14 @@ function cycleWindow(direction) {
 }
 
 export function initWindowShortcuts() {
-  pushHandler('window-shortcuts', (e) => {
+  pushHandler("window-shortcuts", (e) => {
     // Cmd (mac) or Ctrl (linux/win) modifies the shortcut keys. We never
     // claim plain letters here — those should reach the active app.
     const mod = e.metaKey || e.ctrlKey;
 
     // ? (Shift+/) toggles the cheat-sheet — no modifier needed, but skip
     // when typing in inputs so the user can type literal "?" in textareas.
-    if (e.key === '?' && !isTextInput(e)) {
+    if (e.key === "?" && !isTextInput(e)) {
       toggleHelp();
       return true;
     }
@@ -44,20 +46,26 @@ export function initWindowShortcuts() {
     // Cmd+W / Ctrl+W → minimize active window. We don't actually close
     // (the app doesn't have a "destroy" concept for windows), but minimize
     // matches the muscle-memory expectation of "get this out of my way".
-    if (e.key === 'w' || e.key === 'W') {
+    if (e.key === "w" || e.key === "W") {
       const a = activeWindow();
       if (a) minimizeWindow(a);
       return true;
     }
     // Cmd+M / Ctrl+M → also minimize, matching standard macOS behaviour.
-    if (e.key === 'm' || e.key === 'M') {
+    if (e.key === "m" || e.key === "M") {
       const a = activeWindow();
       if (a) minimizeWindow(a);
       return true;
     }
     // Cmd+` → cycle forward through visible windows; Cmd+~ (Shift+`) → back.
-    if (e.key === '`') { cycleWindow(1); return true; }
-    if (e.key === '~') { cycleWindow(-1); return true; }
+    if (e.key === "`") {
+      cycleWindow(1);
+      return true;
+    }
+    if (e.key === "~") {
+      cycleWindow(-1);
+      return true;
+    }
     return false;
   });
 }
@@ -66,54 +74,72 @@ export function initWindowShortcuts() {
 // Triggered by `?`. Lists the global shortcuts; clicking anywhere or
 // pressing Escape dismisses it.
 
-const HELP_ID = 'kb-help-overlay';
+const HELP_ID = "kb-help-overlay";
 let helpUnregister = null;
 
 /** @type {Array<[string, Array<[string, string]>]>} */
 const HELP_SECTIONS = [
-  ['PLAYER', [
-    ['Space', 'Play / Pause'],
-    ['← / →', 'Seek ±5s'],
-    ['Shift ← / →', 'Previous / Next track'],
-    ['↑ / ↓', 'Volume ±5%'],
-    ['M', 'Mute'],
-  ]],
-  ['GAMES & WALLPAPERS', [
-    ['Space', 'Pause / Resume'],
-    ['Esc', 'Quit'],
-    ['← ↑ → ↓', 'Move (Snake / Chomp / Invaders)'],
-  ]],
-  ['CONTEXT MENU', [
-    ['↑ / ↓', 'Highlight item'],
-    ['Enter', 'Activate'],
-    ['A–Z', 'Jump to item by letter'],
-    ['Esc', 'Close'],
-  ]],
-  ['WINDOWS', [
-    ['⌘ W', 'Minimize active window'],
-    ['⌘ M', 'Minimize active window'],
-    ['⌘ `', 'Cycle visible windows'],
-    ['?', 'Toggle this help'],
-  ]],
+  [
+    "PLAYER",
+    [
+      ["Space", "Play / Pause"],
+      ["← / →", "Seek ±5s"],
+      ["Shift ← / →", "Previous / Next track"],
+      ["↑ / ↓", "Volume ±5%"],
+      ["M", "Mute"],
+    ],
+  ],
+  [
+    "GAMES & WALLPAPERS",
+    [
+      ["Space", "Pause / Resume"],
+      ["Esc", "Quit"],
+      ["← ↑ → ↓", "Move (Snake / Chomp / Invaders)"],
+    ],
+  ],
+  [
+    "CONTEXT MENU",
+    [
+      ["↑ / ↓", "Highlight item"],
+      ["Enter", "Activate"],
+      ["A–Z", "Jump to item by letter"],
+      ["Esc", "Close"],
+    ],
+  ],
+  [
+    "WINDOWS",
+    [
+      ["⌘ W", "Minimize active window"],
+      ["⌘ M", "Minimize active window"],
+      ["⌘ `", "Cycle visible windows"],
+      ["?", "Toggle this help"],
+    ],
+  ],
 ];
 
 function toggleHelp() {
-  if (document.getElementById(HELP_ID)) { closeHelp(); return; }
+  if (document.getElementById(HELP_ID)) {
+    closeHelp();
+    return;
+  }
   openHelp();
 }
 
 function closeHelp() {
-  if (helpUnregister) { helpUnregister(); helpUnregister = null; }
+  if (helpUnregister) {
+    helpUnregister();
+    helpUnregister = null;
+  }
   const el = document.getElementById(HELP_ID);
   if (el) el.remove();
 }
 
 function row(parent, key, label) {
-  const r = document.createElement('div');
-  r.className = 'cb-kb-help-row';
-  const k = document.createElement('kbd');
+  const r = document.createElement("div");
+  r.className = "cb-kb-help-row";
+  const k = document.createElement("kbd");
   k.textContent = key;
-  const s = document.createElement('span');
+  const s = document.createElement("span");
   s.textContent = label;
   r.appendChild(k);
   r.appendChild(s);
@@ -121,38 +147,41 @@ function row(parent, key, label) {
 }
 
 function openHelp() {
-  const root = document.createElement('div');
+  const root = document.createElement("div");
   root.id = HELP_ID;
-  root.className = 'cb-kb-help';
-  const panel = document.createElement('div');
-  panel.className = 'cb-kb-help-panel';
+  root.className = "cb-kb-help";
+  const panel = document.createElement("div");
+  panel.className = "cb-kb-help-panel";
   root.appendChild(panel);
 
-  const title = document.createElement('div');
-  title.className = 'cb-kb-help-title';
-  title.textContent = 'KEYBOARD SHORTCUTS';
+  const title = document.createElement("div");
+  title.className = "cb-kb-help-title";
+  title.textContent = "KEYBOARD SHORTCUTS";
   panel.appendChild(title);
 
   for (const [header, rows] of HELP_SECTIONS) {
-    const s = document.createElement('div');
-    s.className = 'cb-kb-help-section';
+    const s = document.createElement("div");
+    s.className = "cb-kb-help-section";
     s.textContent = header;
     panel.appendChild(s);
     for (const [key, label] of rows) row(panel, key, label);
   }
 
-  const foot = document.createElement('div');
-  foot.className = 'cb-kb-help-foot';
-  foot.textContent = 'click anywhere or press Esc to dismiss';
+  const foot = document.createElement("div");
+  foot.className = "cb-kb-help-foot";
+  foot.textContent = "click anywhere or press Esc to dismiss";
   panel.appendChild(foot);
 
   document.body.appendChild(root);
-  root.addEventListener('click', closeHelp);
+  root.addEventListener("click", closeHelp);
 
   // High-priority handler so Esc closes the overlay (and games don't also
   // see it). The underlying shortcut handler still owns `?` for re-toggle.
-  helpUnregister = pushHandler('help-overlay', (e) => {
-    if (e.key === 'Escape') { closeHelp(); return true; }
+  helpUnregister = pushHandler("help-overlay", (e) => {
+    if (e.key === "Escape") {
+      closeHelp();
+      return true;
+    }
     return false;
   });
 }

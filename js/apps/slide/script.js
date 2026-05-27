@@ -20,18 +20,18 @@
 // and `current` so the same script behaves correctly from the author window,
 // windowed Play, and fullscreen Present without re-rendering the wrong view.
 
-import { runWren } from '../../wren/index.js';
+import { runWren } from "../../wren/index.js";
 
 export async function runScript(src, api) {
   const count = Math.max(1, api.count | 0);
   const clamp = (i) => Math.max(0, Math.min(i | 0, count - 1));
 
-  let lineBuf = '';
+  let lineBuf = "";
   const flush = (text) => {
     lineBuf += text;
     let nl;
-    while ((nl = lineBuf.indexOf('\n')) >= 0) {
-      console.log('[slide:wren]', lineBuf.slice(0, nl));
+    while ((nl = lineBuf.indexOf("\n")) >= 0) {
+      console.log("[slide:wren]", lineBuf.slice(0, nl));
       lineBuf = lineBuf.slice(nl + 1);
     }
   };
@@ -43,23 +43,23 @@ export async function runScript(src, api) {
     beep,
     wait: (seconds) => sleep(seconds * 1000),
     answer: async (message) => {
-      const { alertDialog } = await import('../../dialog.js');
+      const { alertDialog } = await import("../../dialog.js");
       await alertDialog(String(message));
     },
     openUrl: async (url) => {
-      const { dispatchUrl } = await import('../../url-schemes.js');
+      const { dispatchUrl } = await import("../../url-schemes.js");
       dispatchUrl(String(url).trim());
     },
     openFile: async (path) => {
-      const { stat } = await import('../../vfs/index.js');
-      const { openEntry } = await import('../../file-opener.js');
+      const { stat } = await import("../../vfs/index.js");
+      const { openEntry } = await import("../../file-opener.js");
       const entry = await stat(String(path).trim()).catch(() => null);
       if (entry) openEntry(entry);
     },
     write: flush,
     error: (type, module, line, message) => {
-      const kind = type === 0 ? 'compile' : type === 1 ? 'runtime' : 'trace';
-      const where = line >= 0 ? `${module || 'main'}:${line}` : (module || 'main');
+      const kind = type === 0 ? "compile" : type === 1 ? "runtime" : "trace";
+      const where = line >= 0 ? `${module || "main"}:${line}` : module || "main";
       console.warn(`[slide:wren] ${kind} error at ${where} — ${message}`);
     },
   };
@@ -67,11 +67,13 @@ export async function runScript(src, api) {
   try {
     await runWren(src, host);
   } catch (err) {
-    console.warn('[slide] wren run failed:', err);
+    console.warn("[slide] wren run failed:", err);
   }
 }
 
-function sleep(ms) { return new Promise(r => setTimeout(r, Math.max(0, ms))); }
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, Math.max(0, ms)));
+}
 
 function beep() {
   try {
@@ -80,12 +82,14 @@ function beep() {
     const ctx = new Ctx();
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = 'square';
+    osc.type = "square";
     osc.frequency.value = 880;
     gain.gain.value = 0.05;
     osc.connect(gain).connect(ctx.destination);
     osc.start();
     osc.stop(ctx.currentTime + 0.12);
     osc.onended = () => ctx.close();
-  } catch { /* no audio — ignore */ }
+  } catch {
+    /* no audio — ignore */
+  }
 }

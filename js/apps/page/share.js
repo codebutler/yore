@@ -9,27 +9,34 @@
 // editor from an HTML string), so this module never imports the editor's
 // sanitizer directly.
 
-import { createDocCollab } from '../../collab/doc-collab.js';
-import { applyTextDiff } from '../../collab/text-diff.js';
+import { createDocCollab } from "../../collab/doc-collab.js";
+import { applyTextDiff } from "../../collab/text-diff.js";
 
 const collab = createDocCollab({
-  appId: 'cb-page',
-  scheme: 'page',
+  appId: "cb-page",
+  scheme: "page",
   createBinding({ ydoc, entry }) {
-    const yText = ydoc.getText('html');
+    const yText = ydoc.getText("html");
     let lastSnapshot = entry.collabRead();
     let applyingRemote = false;
     const onObserve = () => {
       const next = yText.toString();
       if (entry.collabRead() === next) return; // ignore our own echoes
       applyingRemote = true;
-      try { entry.collabWrite(next); } finally { applyingRemote = false; }
+      try {
+        entry.collabWrite(next);
+      } finally {
+        applyingRemote = false;
+      }
       lastSnapshot = next;
     };
     return {
       seed() {
         const html = entry.collabRead();
-        if (html) ydoc.transact(() => { yText.insert(0, html); }, 'local-init');
+        if (html)
+          ydoc.transact(() => {
+            yText.insert(0, html);
+          }, "local-init");
         lastSnapshot = html;
       },
       push() {
@@ -38,8 +45,14 @@ const collab = createDocCollab({
         applyTextDiff(yText, lastSnapshot, next);
         lastSnapshot = next;
       },
-      observe() { yText.observe(onObserve); },
-      unobserve() { try { yText.unobserve(onObserve); } catch {} },
+      observe() {
+        yText.observe(onObserve);
+      },
+      unobserve() {
+        try {
+          yText.unobserve(onObserve);
+        } catch {}
+      },
     };
   },
 });

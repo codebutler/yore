@@ -3,49 +3,145 @@
 // synthesised since the soundfont collection has no drum kit, only melodic
 // instruments.
 
-import { getAudioCtx, loadScript } from '../../audio.js';
+import { getAudioCtx, loadScript } from "../../audio.js";
 
-const SOUNDFONT_PLAYER_URL = 'https://unpkg.com/soundfont-player@0.12.0/dist/soundfont-player.js';
+const SOUNDFONT_PLAYER_URL = "https://unpkg.com/soundfont-player@0.12.0/dist/soundfont-player.js";
 
 // 128-entry GM patch-number → soundfont-player filename map. Matches the
 // gleitz/midi-js-soundfonts/FluidR3_GM directory listing exactly.
 const GM_SOUNDFONT = [
-  'acoustic_grand_piano','bright_acoustic_piano','electric_grand_piano','honkytonk_piano',
-  'electric_piano_1','electric_piano_2','harpsichord','clavinet',
-  'celesta','glockenspiel','music_box','vibraphone',
-  'marimba','xylophone','tubular_bells','dulcimer',
-  'drawbar_organ','percussive_organ','rock_organ','church_organ',
-  'reed_organ','accordion','harmonica','tango_accordion',
-  'acoustic_guitar_nylon','acoustic_guitar_steel','electric_guitar_jazz','electric_guitar_clean',
-  'electric_guitar_muted','overdriven_guitar','distortion_guitar','guitar_harmonics',
-  'acoustic_bass','electric_bass_finger','electric_bass_pick','fretless_bass',
-  'slap_bass_1','slap_bass_2','synth_bass_1','synth_bass_2',
-  'violin','viola','cello','contrabass',
-  'tremolo_strings','pizzicato_strings','orchestral_harp','timpani',
-  'string_ensemble_1','string_ensemble_2','synth_strings_1','synth_strings_2',
-  'choir_aahs','voice_oohs','synth_choir','orchestra_hit',
-  'trumpet','trombone','tuba','muted_trumpet',
-  'french_horn','brass_section','synth_brass_1','synth_brass_2',
-  'soprano_sax','alto_sax','tenor_sax','baritone_sax',
-  'oboe','english_horn','bassoon','clarinet',
-  'piccolo','flute','recorder','pan_flute',
-  'blown_bottle','shakuhachi','whistle','ocarina',
-  'lead_1_square','lead_2_sawtooth','lead_3_calliope','lead_4_chiff',
-  'lead_5_charang','lead_6_voice','lead_7_fifths','lead_8__bass__lead',
-  'pad_1_new_age','pad_2_warm','pad_3_polysynth','pad_4_choir',
-  'pad_5_bowed','pad_6_metallic','pad_7_halo','pad_8_sweep',
-  'fx_1_rain','fx_2_soundtrack','fx_3_crystal','fx_4_atmosphere',
-  'fx_5_brightness','fx_6_goblins','fx_7_echoes','fx_8_scifi',
-  'sitar','banjo','shamisen','koto',
-  'kalimba','bagpipe','fiddle','shanai',
-  'tinkle_bell','agogo','steel_drums','woodblock',
-  'taiko_drum','melodic_tom','synth_drum','reverse_cymbal',
-  'guitar_fret_noise','breath_noise','seashore','bird_tweet',
-  'telephone_ring','helicopter','applause','gunshot',
+  "acoustic_grand_piano",
+  "bright_acoustic_piano",
+  "electric_grand_piano",
+  "honkytonk_piano",
+  "electric_piano_1",
+  "electric_piano_2",
+  "harpsichord",
+  "clavinet",
+  "celesta",
+  "glockenspiel",
+  "music_box",
+  "vibraphone",
+  "marimba",
+  "xylophone",
+  "tubular_bells",
+  "dulcimer",
+  "drawbar_organ",
+  "percussive_organ",
+  "rock_organ",
+  "church_organ",
+  "reed_organ",
+  "accordion",
+  "harmonica",
+  "tango_accordion",
+  "acoustic_guitar_nylon",
+  "acoustic_guitar_steel",
+  "electric_guitar_jazz",
+  "electric_guitar_clean",
+  "electric_guitar_muted",
+  "overdriven_guitar",
+  "distortion_guitar",
+  "guitar_harmonics",
+  "acoustic_bass",
+  "electric_bass_finger",
+  "electric_bass_pick",
+  "fretless_bass",
+  "slap_bass_1",
+  "slap_bass_2",
+  "synth_bass_1",
+  "synth_bass_2",
+  "violin",
+  "viola",
+  "cello",
+  "contrabass",
+  "tremolo_strings",
+  "pizzicato_strings",
+  "orchestral_harp",
+  "timpani",
+  "string_ensemble_1",
+  "string_ensemble_2",
+  "synth_strings_1",
+  "synth_strings_2",
+  "choir_aahs",
+  "voice_oohs",
+  "synth_choir",
+  "orchestra_hit",
+  "trumpet",
+  "trombone",
+  "tuba",
+  "muted_trumpet",
+  "french_horn",
+  "brass_section",
+  "synth_brass_1",
+  "synth_brass_2",
+  "soprano_sax",
+  "alto_sax",
+  "tenor_sax",
+  "baritone_sax",
+  "oboe",
+  "english_horn",
+  "bassoon",
+  "clarinet",
+  "piccolo",
+  "flute",
+  "recorder",
+  "pan_flute",
+  "blown_bottle",
+  "shakuhachi",
+  "whistle",
+  "ocarina",
+  "lead_1_square",
+  "lead_2_sawtooth",
+  "lead_3_calliope",
+  "lead_4_chiff",
+  "lead_5_charang",
+  "lead_6_voice",
+  "lead_7_fifths",
+  "lead_8__bass__lead",
+  "pad_1_new_age",
+  "pad_2_warm",
+  "pad_3_polysynth",
+  "pad_4_choir",
+  "pad_5_bowed",
+  "pad_6_metallic",
+  "pad_7_halo",
+  "pad_8_sweep",
+  "fx_1_rain",
+  "fx_2_soundtrack",
+  "fx_3_crystal",
+  "fx_4_atmosphere",
+  "fx_5_brightness",
+  "fx_6_goblins",
+  "fx_7_echoes",
+  "fx_8_scifi",
+  "sitar",
+  "banjo",
+  "shamisen",
+  "koto",
+  "kalimba",
+  "bagpipe",
+  "fiddle",
+  "shanai",
+  "tinkle_bell",
+  "agogo",
+  "steel_drums",
+  "woodblock",
+  "taiko_drum",
+  "melodic_tom",
+  "synth_drum",
+  "reverse_cymbal",
+  "guitar_fret_noise",
+  "breath_noise",
+  "seashore",
+  "bird_tweet",
+  "telephone_ring",
+  "helicopter",
+  "applause",
+  "gunshot",
 ];
 
-const SCHEDULE_AHEAD = 0.4;       // schedule notes up to 400ms ahead of audio clock
-const SCHEDULE_INTERVAL_MS = 80;  // tick this often to top up
+const SCHEDULE_AHEAD = 0.4; // schedule notes up to 400ms ahead of audio clock
+const SCHEDULE_INTERVAL_MS = 80; // tick this often to top up
 
 export class SoundfontBackend {
   constructor() {
@@ -54,7 +150,7 @@ export class SoundfontBackend {
     this.destination = null;
     this.currentMidi = null;
     this.playing = false;
-    this.startTime = 0;       // audioCtx.currentTime - songTime at play start
+    this.startTime = 0; // audioCtx.currentTime - songTime at play start
     this.pausedAt = 0;
     this.trackCursors = [];
     this.tickTimerId = null;
@@ -67,20 +163,20 @@ export class SoundfontBackend {
   }
 
   _trackInstrumentName(track) {
-    return GM_SOUNDFONT[track.instrument.number] || 'acoustic_grand_piano';
+    return GM_SOUNDFONT[track.instrument.number] || "acoustic_grand_piano";
   }
 
   async _loadInstrument(name) {
     if (this.instruments.has(name)) {
       const v = this.instruments.get(name);
-      return v && typeof v.then === 'function' ? await v : v;
+      return v && typeof v.then === "function" ? await v : v;
     }
     const audioCtx = getAudioCtx();
     const promise = window.Soundfont.instrument(audioCtx, name, {
-      soundfont: 'FluidR3_GM',
+      soundfont: "FluidR3_GM",
       destination: this.destination,
-    }).catch(e => {
-      console.warn('Failed to load instrument:', name, e.message);
+    }).catch((e) => {
+      console.warn("Failed to load instrument:", name, e.message);
       return null;
     });
     this.instruments.set(name, promise);
@@ -93,11 +189,11 @@ export class SoundfontBackend {
     this.currentMidi = midi;
     this.mutedChannels.clear();
     const names = new Set();
-    midi.tracks.forEach(track => {
+    midi.tracks.forEach((track) => {
       if (track.notes.length === 0 || track.instrument.percussion) return;
       names.add(this._trackInstrumentName(track));
     });
-    await Promise.all([...names].map(n => this._loadInstrument(n)));
+    await Promise.all([...names].map((n) => this._loadInstrument(n)));
   }
 
   isReady(midi) {
@@ -105,7 +201,7 @@ export class SoundfontBackend {
     for (const track of midi.tracks) {
       if (track.notes.length === 0 || track.instrument.percussion) continue;
       const inst = this.instruments.get(this._trackInstrumentName(track));
-      if (!inst || typeof inst.then === 'function') return false;
+      if (!inst || typeof inst.then === "function") return false;
     }
     return true;
   }
@@ -114,7 +210,7 @@ export class SoundfontBackend {
     if (!this.currentMidi) return;
     const audioCtx = getAudioCtx();
     this.startTime = audioCtx.currentTime + 0.05 - fromSec;
-    this.trackCursors = this.currentMidi.tracks.map(track => {
+    this.trackCursors = this.currentMidi.tracks.map((track) => {
       let i = 0;
       while (i < track.notes.length && track.notes[i].time < fromSec) i++;
       return i;
@@ -127,10 +223,10 @@ export class SoundfontBackend {
   _tick() {
     if (!this.playing || !this.currentMidi) return;
     const audioCtx = getAudioCtx();
-    const horizon = (audioCtx.currentTime - this.startTime) + SCHEDULE_AHEAD;
+    const horizon = audioCtx.currentTime - this.startTime + SCHEDULE_AHEAD;
     this.currentMidi.tracks.forEach((track, i) => {
       if (track.notes.length === 0) return;
-      if (typeof track.channel === 'number' && this.mutedChannels.has(track.channel)) {
+      if (typeof track.channel === "number" && this.mutedChannels.has(track.channel)) {
         // Advance cursor past any notes inside the schedule horizon so we
         // don't dump a backlog the moment the channel is unmuted.
         let cursor = this.trackCursors[i];
@@ -150,9 +246,12 @@ export class SoundfontBackend {
           this._playDrumHit(note.midi, when, note.velocity);
         } else {
           try {
-            const handle = inst.play(note.name, when, { duration: note.duration, gain: note.velocity });
+            const handle = inst.play(note.name, when, {
+              duration: note.duration,
+              gain: note.velocity,
+            });
             if (handle) this.scheduledNodes.push(handle);
-          } catch (e) {}
+          } catch {}
         }
         cursor++;
       }
@@ -164,13 +263,19 @@ export class SoundfontBackend {
   }
 
   _stopTick() {
-    if (this.tickTimerId) { clearInterval(this.tickTimerId); this.tickTimerId = null; }
+    if (this.tickTimerId) {
+      clearInterval(this.tickTimerId);
+      this.tickTimerId = null;
+    }
   }
 
   pause() {
     if (!this.playing) return;
     const audioCtx = getAudioCtx();
-    this.pausedAt = Math.max(0, Math.min(this.currentMidi?.duration ?? 0, audioCtx.currentTime - this.startTime));
+    this.pausedAt = Math.max(
+      0,
+      Math.min(this.currentMidi?.duration ?? 0, audioCtx.currentTime - this.startTime),
+    );
     this.playing = false;
     this._stopTick();
     this._silence();
@@ -223,10 +328,18 @@ export class SoundfontBackend {
   }
 
   _silence() {
-    this.scheduledNodes.forEach(n => { try { n.stop(); } catch (e) {} });
+    this.scheduledNodes.forEach((n) => {
+      try {
+        n.stop();
+      } catch {}
+    });
     this.scheduledNodes = [];
-    this.instruments.forEach(inst => {
-      if (inst && inst.stop) { try { inst.stop(); } catch (e) {} }
+    this.instruments.forEach((inst) => {
+      if (inst && inst.stop) {
+        try {
+          inst.stop();
+        } catch {}
+      }
     });
   }
 
@@ -235,8 +348,12 @@ export class SoundfontBackend {
     this._silence();
     // Each soundfont-player instrument has its own GainNode routed to
     // `destination`; detach so a fresh backend doesn't double up audio.
-    this.instruments.forEach(inst => {
-      if (inst && inst.out && inst.out.disconnect) { try { inst.out.disconnect(); } catch (e) {} }
+    this.instruments.forEach((inst) => {
+      if (inst && inst.out && inst.out.disconnect) {
+        try {
+          inst.out.disconnect();
+        } catch {}
+      }
     });
     this.instruments.clear();
     this.currentMidi = null;
@@ -249,16 +366,36 @@ export class SoundfontBackend {
   // so a stop / pause / silence wipes the whole hit cleanly. Returning
   // only one of two nodes (the previous snare bug) left dangling
   // oscillators that kept ringing after the song stopped.
-  _track(node) { this.scheduledNodes.push(node); }
+  _track(node) {
+    this.scheduledNodes.push(node);
+  }
 
   _playDrumHit(noteNum, when, velocity) {
     const v = velocity || 0.7;
-    if (noteNum === 35 || noteNum === 36) { this._playKick(when, v); return; }
-    if (noteNum === 38 || noteNum === 40 || noteNum === 37 || noteNum === 39) { this._playSnare(when, v); return; }
-    if (noteNum === 42 || noteNum === 44) { this._playHat(when, v, 0.05); return; }
-    if (noteNum === 46) { this._playHat(when, v, 0.3); return; }
-    if (noteNum >= 49 && noteNum <= 59) { this._playCymbal(when, v); return; }
-    if (noteNum >= 41 && noteNum <= 50) { this._playTom(when, v, noteNum); return; }
+    if (noteNum === 35 || noteNum === 36) {
+      this._playKick(when, v);
+      return;
+    }
+    if (noteNum === 38 || noteNum === 40 || noteNum === 37 || noteNum === 39) {
+      this._playSnare(when, v);
+      return;
+    }
+    if (noteNum === 42 || noteNum === 44) {
+      this._playHat(when, v, 0.05);
+      return;
+    }
+    if (noteNum === 46) {
+      this._playHat(when, v, 0.3);
+      return;
+    }
+    if (noteNum >= 49 && noteNum <= 59) {
+      this._playCymbal(when, v);
+      return;
+    }
+    if (noteNum >= 41 && noteNum <= 50) {
+      this._playTom(when, v, noteNum);
+      return;
+    }
     this._playSnare(when, v * 0.5);
   }
 
@@ -271,21 +408,25 @@ export class SoundfontBackend {
     g.gain.setValueAtTime(0.0001, when);
     g.gain.exponentialRampToValueAtTime(0.95 * v, when + 0.005);
     g.gain.exponentialRampToValueAtTime(0.001, when + 0.2);
-    osc.connect(g); g.connect(this.destination);
-    osc.start(when); osc.stop(when + 0.25);
+    osc.connect(g);
+    g.connect(this.destination);
+    osc.start(when);
+    osc.stop(when + 0.25);
     this._track(osc);
   }
 
   _playSnare(when, v) {
     const audioCtx = getAudioCtx();
     const osc = audioCtx.createOscillator();
-    osc.type = 'triangle';
+    osc.type = "triangle";
     osc.frequency.value = 210;
     const oscG = audioCtx.createGain();
     oscG.gain.setValueAtTime(0.4 * v, when);
     oscG.gain.exponentialRampToValueAtTime(0.001, when + 0.09);
-    osc.connect(oscG); oscG.connect(this.destination);
-    osc.start(when); osc.stop(when + 0.1);
+    osc.connect(oscG);
+    oscG.connect(this.destination);
+    osc.start(when);
+    osc.stop(when + 0.1);
     this._track(osc);
     const bufLen = Math.floor(audioCtx.sampleRate * 0.15);
     const buf = audioCtx.createBuffer(1, bufLen, audioCtx.sampleRate);
@@ -294,13 +435,16 @@ export class SoundfontBackend {
     const src = audioCtx.createBufferSource();
     src.buffer = buf;
     const hp = audioCtx.createBiquadFilter();
-    hp.type = 'highpass';
+    hp.type = "highpass";
     hp.frequency.value = 1500;
     const g = audioCtx.createGain();
     g.gain.setValueAtTime(0.55 * v, when);
     g.gain.exponentialRampToValueAtTime(0.001, when + 0.12);
-    src.connect(hp); hp.connect(g); g.connect(this.destination);
-    src.start(when); src.stop(when + 0.15);
+    src.connect(hp);
+    hp.connect(g);
+    g.connect(this.destination);
+    src.start(when);
+    src.stop(when + 0.15);
     this._track(src);
   }
 
@@ -313,13 +457,16 @@ export class SoundfontBackend {
     const src = audioCtx.createBufferSource();
     src.buffer = buf;
     const hp = audioCtx.createBiquadFilter();
-    hp.type = 'highpass';
+    hp.type = "highpass";
     hp.frequency.value = 7000;
     const g = audioCtx.createGain();
     g.gain.setValueAtTime(0.22 * v, when);
     g.gain.exponentialRampToValueAtTime(0.001, when + decay);
-    src.connect(hp); hp.connect(g); g.connect(this.destination);
-    src.start(when); src.stop(when + decay + 0.02);
+    src.connect(hp);
+    hp.connect(g);
+    g.connect(this.destination);
+    src.start(when);
+    src.stop(when + decay + 0.02);
     this._track(src);
   }
 
@@ -332,12 +479,15 @@ export class SoundfontBackend {
     const src = audioCtx.createBufferSource();
     src.buffer = buf;
     const hp = audioCtx.createBiquadFilter();
-    hp.type = 'highpass';
+    hp.type = "highpass";
     hp.frequency.value = 4500;
     const g = audioCtx.createGain();
     g.gain.value = 0.28 * v;
-    src.connect(hp); hp.connect(g); g.connect(this.destination);
-    src.start(when); src.stop(when + 0.65);
+    src.connect(hp);
+    hp.connect(g);
+    g.connect(this.destination);
+    src.start(when);
+    src.stop(when + 0.65);
     this._track(src);
   }
 
@@ -350,8 +500,10 @@ export class SoundfontBackend {
     const g = audioCtx.createGain();
     g.gain.setValueAtTime(0.5 * v, when);
     g.gain.exponentialRampToValueAtTime(0.001, when + 0.28);
-    osc.connect(g); g.connect(this.destination);
-    osc.start(when); osc.stop(when + 0.3);
+    osc.connect(g);
+    g.connect(this.destination);
+    osc.start(when);
+    osc.stop(when + 0.3);
     this._track(osc);
   }
 }

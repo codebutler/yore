@@ -2,10 +2,10 @@
 // tallies signed `warn` actions it witnesses; warnings decay over 10
 // hours. We rate-limit (locally) at one warn per target per hour.
 
-import { recordWarning, warningsFor } from './storage.js';
-import { sign, verify } from './protocol.js';
-import { getLobbyActions } from './net.js';
-import { current as currentIdentity } from '../../identity.js';
+import { recordWarning, warningsFor } from "./storage.js";
+import { sign, verify } from "./protocol.js";
+import { getLobbyActions } from "./net.js";
+import { current as currentIdentity } from "../../identity.js";
 
 const HOUR = 3_600_000;
 const DECAY_HOURS = 10;
@@ -31,7 +31,7 @@ export async function issueWarn(targetPubkey) {
 }
 
 export async function handleIncomingWarn(payload) {
-  if (!payload || typeof payload !== 'object') return;
+  if (!payload || typeof payload !== "object") return;
   const { sig, ...inner } = payload;
   if (!sig || !inner.targetPubkey || !inner.signerPubkey) return;
   const ok = await verify(inner, sig, inner.signerPubkey);
@@ -39,8 +39,8 @@ export async function handleIncomingWarn(payload) {
   // Deduplicate within an hour: see if we've already recorded this
   // (signer,target) within the last hour.
   const existing = await warningsFor(inner.targetPubkey);
-  const recent = existing.find(r =>
-    r.signer === inner.signerPubkey && Math.abs(r.ts - inner.ts) < HOUR
+  const recent = existing.find(
+    (r) => r.signer === inner.signerPubkey && Math.abs(r.ts - inner.ts) < HOUR,
   );
   if (recent) return;
   await recordWarning(inner.targetPubkey, inner.signerPubkey, inner.ts);

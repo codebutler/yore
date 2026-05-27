@@ -23,66 +23,76 @@
 // frame so a blur (which on macOS arrives ~10ms after the Cmd keyup
 // of a Cmd+Tab) gets a chance to land and cancel the tap.
 
-import { emit as busEmit, property as busProperty } from './bus.js';
+import { emit as busEmit, property as busProperty } from "./bus.js";
 
 const MAX_HOLD_MS = 500;
 const DEFER_MS = 80;
 
-export const TOPIC_META_TAP = 'cb.meta.tap';
+export const TOPIC_META_TAP = "cb.meta.tap";
 
 // Mirror of the screensaver-active flag (topic owned by
 // screensaver-orchestrator.js). Referenced by string rather than importing
 // the orchestrator: that module pulls in keyboard.js, and importing it here
 // would register the broker's keydown listener BEFORE ours, breaking the
 // load-order guarantee main.js relies on (see top of file).
-const saverActive = busProperty('cb.screensaver.active', false);
+const saverActive = busProperty("cb.screensaver.active", false);
 
-let metaDownAt = 0;       // 0 = not currently held
+let metaDownAt = 0; // 0 = not currently held
 let lastNonMetaAt = 0;
 let blurAt = 0;
-let suppressTap = false;  // saver was up at Meta-down → that press only woke it
+let suppressTap = false; // saver was up at Meta-down → that press only woke it
 
-window.addEventListener('keydown', (e) => {
-  if (e.key === 'Meta') {
-    if (metaDownAt === 0) {
-      metaDownAt = performance.now();
-      // If the saver/lock is up, this Meta press is the keystroke that
-      // dismisses it — don't ALSO fire a Start-menu tap on keyup.
-      suppressTap = saverActive.get();
+window.addEventListener(
+  "keydown",
+  (e) => {
+    if (e.key === "Meta") {
+      if (metaDownAt === 0) {
+        metaDownAt = performance.now();
+        // If the saver/lock is up, this Meta press is the keystroke that
+        // dismisses it — don't ALSO fire a Start-menu tap on keyup.
+        suppressTap = saverActive.get();
+      }
+      return;
     }
-    return;
-  }
-  lastNonMetaAt = performance.now();
-}, true);
-
-window.addEventListener('keyup', (e) => {
-  if (e.key !== 'Meta') {
     lastNonMetaAt = performance.now();
-    return;
-  }
-  const downAt = metaDownAt;
-  const tapSuppressed = suppressTap;
-  metaDownAt = 0;
-  suppressTap = false;
-  if (downAt === 0) return;
-  if (tapSuppressed) return;
-  const upAt = performance.now();
-  if (upAt - downAt > MAX_HOLD_MS) return;
-  if (lastNonMetaAt > downAt) return;
-  if (blurAt > downAt) return;
-  if (e.altKey || e.ctrlKey || e.shiftKey) return;
-  const t = /** @type {HTMLElement | null} */ (document.activeElement);
-  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
-  // Defer briefly to catch a late blur (Cmd+Tab on macOS dispatches
-  // the Cmd keyup BEFORE the blur — by ~10ms).
-  setTimeout(() => {
-    if (blurAt >= upAt - 5) return;
-    if (lastNonMetaAt >= upAt - 5) return;
-    busEmit(TOPIC_META_TAP);
-  }, DEFER_MS);
-}, true);
+  },
+  true,
+);
 
-window.addEventListener('blur', () => { blurAt = performance.now(); });
-document.addEventListener('visibilitychange', () => {
+window.addEventListener(
+  "keyup",
+  (e) => {
+    if (e.key !== "Meta") {
+      lastNonMetaAt = performance.now();
+      return;
+    }
+    const downAt = metaDownAt;
+    const tapSuppressed = suppressTap;
+    metaDownAt = 0;
+    suppressTap = false;
+    if (downAt === 0) return;
+    if (tapSuppressed) return;
+    const upAt = performance.now();
+    if (upAt - downAt > MAX_HOLD_MS) return;
+    if (lastNonMetaAt > downAt) return;
+    if (blurAt > downAt) return;
+    if (e.altKey || e.ctrlKey || e.shiftKey) return;
+    const t = /** @type {HTMLElement | null} */ (document.activeElement);
+    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+    // Defer briefly to catch a late blur (Cmd+Tab on macOS dispatches
+    // the Cmd keyup BEFORE the blur — by ~10ms).
+    setTimeout(() => {
+      if (blurAt >= upAt - 5) return;
+      if (lastNonMetaAt >= upAt - 5) return;
+      busEmit(TOPIC_META_TAP);
+    }, DEFER_MS);
+  },
+  true,
+);
+
+window.addEventListener("blur", () => {
+  blurAt = performance.now();
+});
+document.addEventListener("visibilitychange", () => {
   if (document.hidden) blurAt = performance.now();
 });

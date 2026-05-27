@@ -3,20 +3,27 @@
 // route an incoming pubkey to a human-friendly card. Storage is a single
 // VFS file at /Home/Library/Cards/Address Book.
 
-import { stat as vfsStat, readById, writeById, write as vfsWrite, mkdir as vfsMkdir, appFolderIcon } from './vfs/index.js';
-import { emit as busEmit } from './bus.js';
+import {
+  stat as vfsStat,
+  readById,
+  writeById,
+  write as vfsWrite,
+  mkdir as vfsMkdir,
+  appFolderIcon,
+} from "./vfs/index.js";
+import { emit as busEmit } from "./bus.js";
 
-export const TOPIC_ADDRESS_BOOK_CHANGED = 'cb.address-book.changed';
+export const TOPIC_ADDRESS_BOOK_CHANGED = "cb.address-book.changed";
 
-const FOLDER_PATH = '/Home/Library/Cards';
-const FILE_PATH   = '/Home/Library/Cards/Address Book';
+const FOLDER_PATH = "/Home/Library/Cards";
+const FILE_PATH = "/Home/Library/Cards/Address Book";
 
 let loadPromise = null;
 let inodeId = null;
 let snapshot = [];
 const byBuddies = new Map();
-const byMail    = new Map();
-const byId      = new Map();
+const byMail = new Map();
+const byId = new Map();
 
 function rebuildIndices() {
   byBuddies.clear();
@@ -25,20 +32,19 @@ function rebuildIndices() {
   for (const c of snapshot) {
     byId.set(c.id, c);
     if (c.buddiesPubkey) byBuddies.set(c.buddiesPubkey.toLowerCase(), c);
-    if (c.mailPubkey)    byMail.set(c.mailPubkey.toLowerCase(), c);
+    if (c.mailPubkey) byMail.set(c.mailPubkey.toLowerCase(), c);
   }
 }
 
 function newCardId() {
-  return 'c_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+  return "c_" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 }
 
 function welcomeCard() {
   return {
     id: newCardId(),
-    title: 'Welcome to your Address Book',
-    body:
-`This is your Address Book.
+    title: "Welcome to your Address Book",
+    body: `This is your Address Book.
 
 Each card represents a person. Link a card to a Buzz
 pubkey for live chat, a Mail pubkey for async messaging,
@@ -58,20 +64,32 @@ Edit, delete, or keep this card around as a reference.`,
 function seedDeck() {
   const now = Date.now();
   const seeds = [
-    { title: 'Ada Lovelace',
-      body: '+44 20 7946 0958\nAnalytical Engine consultancy\n10 St James\'s Square, London' },
-    { title: 'Grace Hopper',
-      body: '(202) 555-0144\nCOBOL · Compilers\nDC office — back wall, by the nanosecond' },
-    { title: 'Hedy Lamarr',
-      body: '(310) 555-0173\nFrequency-hopping spread spectrum\nLeave message w/ studio' },
-    { title: 'Margaret Hamilton',
-      body: '(617) 555-0102\nMIT Instrumentation Lab\nAsk re: priority displays + the LM' },
-    { title: 'Radia Perlman',
-      body: '(781) 555-0119\nSpanning Tree / network protocols\nBest reached by email' },
-    { title: 'Shafi Goldwasser',
-      body: '(617) 555-0167\nCryptography · zero-knowledge\nMIT CSAIL — Stata Center' },
+    {
+      title: "Ada Lovelace",
+      body: "+44 20 7946 0958\nAnalytical Engine consultancy\n10 St James's Square, London",
+    },
+    {
+      title: "Grace Hopper",
+      body: "(202) 555-0144\nCOBOL · Compilers\nDC office — back wall, by the nanosecond",
+    },
+    {
+      title: "Hedy Lamarr",
+      body: "(310) 555-0173\nFrequency-hopping spread spectrum\nLeave message w/ studio",
+    },
+    {
+      title: "Margaret Hamilton",
+      body: "(617) 555-0102\nMIT Instrumentation Lab\nAsk re: priority displays + the LM",
+    },
+    {
+      title: "Radia Perlman",
+      body: "(781) 555-0119\nSpanning Tree / network protocols\nBest reached by email",
+    },
+    {
+      title: "Shafi Goldwasser",
+      body: "(617) 555-0167\nCryptography · zero-knowledge\nMIT CSAIL — Stata Center",
+    },
   ];
-  return seeds.map(s => ({ id: newCardId(), createdAt: now, updatedAt: now, ...s }));
+  return seeds.map((s) => ({ id: newCardId(), createdAt: now, updatedAt: now, ...s }));
 }
 
 function parseRecord(rec) {
@@ -87,7 +105,7 @@ function parseRecord(rec) {
 async function ensureFolder() {
   // mkdir is idempotent at the userFS layer. The icon xattr is set on
   // fresh creates and backfilled onto pre-existing icon-less folders.
-  await vfsMkdir(FOLDER_PATH, { icon: appFolderIcon('px-contact') });
+  await vfsMkdir(FOLDER_PATH, { icon: appFolderIcon("px-contact") });
 }
 
 async function loadOnce() {
@@ -102,9 +120,9 @@ async function loadOnce() {
   }
   const initial = [welcomeCard(), ...seedDeck()];
   const created = await vfsWrite(FILE_PATH, {
-    type: 'card',
-    creator: 'cards',
-    mime: 'application/json',
+    type: "card",
+    creator: "cards",
+    mime: "application/json",
     body: JSON.stringify({ cards: initial }),
   });
   inodeId = created.id;
@@ -121,16 +139,16 @@ export function load() {
 async function persist() {
   if (!inodeId) await load();
   await writeById(inodeId, {
-    type: 'card',
-    creator: 'cards',
-    mime: 'application/json',
+    type: "card",
+    creator: "cards",
+    mime: "application/json",
     body: JSON.stringify({ cards: snapshot }),
   });
 }
 
 export async function save(cards) {
   await load();
-  snapshot = cards.map(c => ({ ...c }));
+  snapshot = cards.map((c) => ({ ...c }));
   rebuildIndices();
   await persist();
   busEmit(TOPIC_ADDRESS_BOOK_CHANGED);
@@ -141,14 +159,14 @@ export async function upsert(card) {
   const now = Date.now();
   let next;
   if (card.id && byId.has(card.id)) {
-    const idx = snapshot.findIndex(c => c.id === card.id);
+    const idx = snapshot.findIndex((c) => c.id === card.id);
     next = { ...snapshot[idx], ...card, updatedAt: now };
     snapshot[idx] = next;
   } else {
     next = {
       id: card.id || newCardId(),
-      title: '',
-      body: '',
+      title: "",
+      body: "",
       ...card,
       createdAt: card.createdAt || now,
       updatedAt: now,
@@ -163,7 +181,7 @@ export async function upsert(card) {
 
 export async function remove(cardId) {
   await load();
-  const idx = snapshot.findIndex(c => c.id === cardId);
+  const idx = snapshot.findIndex((c) => c.id === cardId);
   if (idx < 0) return;
   snapshot.splice(idx, 1);
   rebuildIndices();

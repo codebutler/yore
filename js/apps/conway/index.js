@@ -4,15 +4,17 @@
 // the playfield when dragged. The simulation wraps torus-style at the
 // viewport edges. Press Escape to stop.
 
-import { registerLayer } from '../../canvas-grid.js';
-import { pushHandler } from '../../keyboard.js';
-import { fillObstacleMask } from '../../desktop-obstacles.js';
+import { registerLayer } from "../../canvas-grid.js";
+import { pushHandler } from "../../keyboard.js";
+import { fillObstacleMask } from "../../desktop-obstacles.js";
 
-const STEP_MS = 110;            // ~9 generations/sec
+const STEP_MS = 110; // ~9 generations/sec
 const INIT_DENSITY = 0.32;
 const CELL_ALPHA = 0.5;
 
-function rgba(c, a) { return `rgba(${c[0]},${c[1]},${c[2]},${a})`; }
+function rgba(c, a) {
+  return `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+}
 
 export function create() {
   let active = false;
@@ -33,9 +35,15 @@ export function create() {
     cur = next = obstacles = null;
     lastStep = 0;
     paused = false;
-    unregisterKey = pushHandler('conway', (e) => {
-      if (e.key === 'Escape') { stop(); return true; }
-      if (e.key === ' ') { paused = !paused; return true; }
+    unregisterKey = pushHandler("conway", (e) => {
+      if (e.key === "Escape") {
+        stop();
+        return true;
+      }
+      if (e.key === " ") {
+        paused = !paused;
+        return true;
+      }
       return false;
     });
     unregister = registerLayer(draw);
@@ -44,13 +52,21 @@ export function create() {
   function stop() {
     if (!active) return;
     active = false;
-    if (unregister) { unregister(); unregister = null; }
-    if (unregisterKey) { unregisterKey(); unregisterKey = null; }
+    if (unregister) {
+      unregister();
+      unregister = null;
+    }
+    if (unregisterKey) {
+      unregisterKey();
+      unregisterKey = null;
+    }
     cur = next = obstacles = null;
     cols = rows = 0;
   }
 
-  function isActive() { return active; }
+  function isActive() {
+    return active;
+  }
 
   function reset(c, r) {
     cols = c;
@@ -82,18 +98,26 @@ export function create() {
       for (let x = 0; x < cols; x++) {
         const xl = (x - 1 + cols) % cols;
         const xr = (x + 1) % cols;
-        const n = cur[rowU + xl] + cur[rowU + x] + cur[rowU + xr]
-                + cur[rowM + xl]                  + cur[rowM + xr]
-                + cur[rowD + xl] + cur[rowD + x] + cur[rowD + xr];
+        const n =
+          cur[rowU + xl] +
+          cur[rowU + x] +
+          cur[rowU + xr] +
+          cur[rowM + xl] +
+          cur[rowM + xr] +
+          cur[rowD + xl] +
+          cur[rowD + x] +
+          cur[rowD + xr];
         const idx = rowM + x;
         if (obstacles[idx]) {
           next[idx] = 1;
         } else {
-          next[idx] = (cur[idx] ? (n === 2 || n === 3) : (n === 3)) ? 1 : 0;
+          next[idx] = (cur[idx] ? n === 2 || n === 3 : n === 3) ? 1 : 0;
         }
       }
     }
-    const tmp = cur; cur = next; next = tmp;
+    const tmp = cur;
+    cur = next;
+    next = tmp;
   }
 
   function draw({ ctx, theme, CELL, oY, cols: gridCols, rows: gridRows }) {

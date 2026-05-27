@@ -8,7 +8,7 @@
 const previewRenderers = new Map();
 
 export function registerPreviewRenderer(kind, fn) {
-  if (typeof kind !== 'string' || typeof fn !== 'function') return;
+  if (typeof kind !== "string" || typeof fn !== "function") return;
   previewRenderers.set(kind, fn);
 }
 

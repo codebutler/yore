@@ -11,11 +11,11 @@
 //      AND the tab is visible (background tabs are quiet — the title
 //      prefix carries the signal there).
 
-import { subscribe, getState } from './state.js';
-import { beep } from './sounds.js';
-import { update as updateTray } from '../../taskbar/tray.js';
+import { subscribe, getState } from "./state.js";
+import { beep } from "./sounds.js";
+import { update as updateTray } from "../../taskbar/tray.js";
 
-const TITLE_PREFIX = '(!) ';
+const TITLE_PREFIX = "(!) ";
 const BEEP_INTERVAL_MS = 45_000;
 
 let started = false;
@@ -29,16 +29,22 @@ export function startAlerts() {
   originalTitle = document.title;
 
   unsubState = subscribe(applyAlerts);
-  document.addEventListener('visibilitychange', applyAlerts);
+  document.addEventListener("visibilitychange", applyAlerts);
   applyAlerts();
 }
 
 export function stopAlerts() {
   if (!started) return;
   started = false;
-  if (unsubState) { unsubState(); unsubState = null; }
-  document.removeEventListener('visibilitychange', applyAlerts);
-  if (beepInterval != null) { clearInterval(beepInterval); beepInterval = null; }
+  if (unsubState) {
+    unsubState();
+    unsubState = null;
+  }
+  document.removeEventListener("visibilitychange", applyAlerts);
+  if (beepInterval != null) {
+    clearInterval(beepInterval);
+    beepInterval = null;
+  }
   // Restore the tab title if we left a (!) prefix behind.
   if (document.title.startsWith(TITLE_PREFIX)) {
     document.title = document.title.slice(TITLE_PREFIX.length);
@@ -51,11 +57,11 @@ function applyAlerts() {
 
   // 1. Tray icon attention pulse — only when the window is not visible.
   const eggWin = /** @type {HTMLElement} */ (document.querySelector('cb-window[name="Egg"]'));
-  const windowVisible = eggWin && !eggWin.classList.contains('minimized') && !eggWin.dataset.closed;
-  updateTray('egg', { attention: attention && !windowVisible });
+  const windowVisible = eggWin && !eggWin.classList.contains("minimized") && !eggWin.dataset.closed;
+  updateTray("egg", { attention: attention && !windowVisible });
 
   // 2. Tab title — only when the tab is hidden.
-  if (originalTitle == null) originalTitle = document.title.replace(TITLE_PREFIX, '');
+  if (originalTitle == null) originalTitle = document.title.replace(TITLE_PREFIX, "");
   const wantPrefix = attention && document.hidden;
   const current = document.title;
   const hasPrefix = current.startsWith(TITLE_PREFIX);

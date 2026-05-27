@@ -13,17 +13,17 @@
 // the unused one isn't downloaded.
 
 export async function createBackend(name) {
-  if (name === 'fluidsynth') {
-    const { FluidSynthBackend } = await import('../../midi-fluidsynth.js');
+  if (name === "fluidsynth") {
+    const { FluidSynthBackend } = await import("../../midi-fluidsynth.js");
     return new FluidSynthBackend();
   }
-  if (name === 'soundfont') {
-    const { SoundfontBackend } = await import('./backend-soundfont.js');
+  if (name === "soundfont") {
+    const { SoundfontBackend } = await import("./backend-soundfont.js");
     return new SoundfontBackend();
   }
-  if (name === 'hybrid') {
-    const { HybridBackend } = await import('./backend-hybrid.js');
+  if (name === "hybrid") {
+    const { HybridBackend } = await import("./backend-hybrid.js");
     return new HybridBackend();
   }
-  throw new Error('Unknown backend: ' + name);
+  throw new Error("Unknown backend: " + name);
 }

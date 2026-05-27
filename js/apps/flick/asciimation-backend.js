@@ -3,7 +3,7 @@
 // index.js. Constructed once per loaded movie and disposed when the
 // movie changes.
 
-import { parseAsciimation, totalDurationMs, TICK_MS } from './asciimation.js';
+import { parseAsciimation, totalDurationMs, TICK_MS } from "./asciimation.js";
 
 /**
  * @param {{ stage: HTMLElement, screen: HTMLElement, callbacks: {
@@ -21,10 +21,10 @@ export function createAsciimationBackend({ screen, callbacks }) {
 
   async function load({ file }) {
     const res = await fetch(file);
-    if (!res.ok) throw new Error('HTTP ' + res.status);
+    if (!res.ok) throw new Error("HTTP " + res.status);
     const text = await res.text();
     frames = parseAsciimation(text);
-    if (!frames.length) throw new Error('no frames parsed');
+    if (!frames.length) throw new Error("no frames parsed");
     totalMs = totalDurationMs(frames);
     idx = 0;
     renderFrame(0);
@@ -41,7 +41,10 @@ export function createAsciimationBackend({ screen, callbacks }) {
   function pause() {
     playing = false;
     callbacks.onPlayingChange?.(false);
-    if (timerId) { clearTimeout(timerId); timerId = null; }
+    if (timerId) {
+      clearTimeout(timerId);
+      timerId = null;
+    }
   }
 
   // Asciimation seeks by frame index — keeps frame-by-frame scrubbing
@@ -54,11 +57,21 @@ export function createAsciimationBackend({ screen, callbacks }) {
     callbacks.onProgress?.();
   }
 
-  function isPlaying() { return playing; }
-  function getCurrentMs() { return frames ? frames[idx].startMs : 0; }
-  function getDurationMs() { return totalMs; }
-  function getSeekMax() { return frames ? frames.length - 1 : 0; }
-  function getSeekValue() { return idx; }
+  function isPlaying() {
+    return playing;
+  }
+  function getCurrentMs() {
+    return frames ? frames[idx].startMs : 0;
+  }
+  function getDurationMs() {
+    return totalMs;
+  }
+  function getSeekMax() {
+    return frames ? frames.length - 1 : 0;
+  }
+  function getSeekValue() {
+    return idx;
+  }
 
   function dispose() {
     pause();
@@ -82,10 +95,16 @@ export function createAsciimationBackend({ screen, callbacks }) {
   }
 
   return {
-    kind: 'asciimation',
-    load, play, pause, seek,
-    isPlaying, getCurrentMs, getDurationMs,
-    getSeekMax, getSeekValue,
+    kind: "asciimation",
+    load,
+    play,
+    pause,
+    seek,
+    isPlaying,
+    getCurrentMs,
+    getDurationMs,
+    getSeekMax,
+    getSeekValue,
     dispose,
     // ASCIImation-specific: progress mode wants frame counts.
     getFrameIdx: () => idx,

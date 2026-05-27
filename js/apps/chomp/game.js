@@ -7,7 +7,7 @@
 // so the entire window is one big open arena; pellets fill every cell
 // and ghosts can roam freely.
 
-import { CELL } from '../../state.js';
+import { CELL } from "../../state.js";
 
 const GCELL = CELL * 4;
 const CHOMPER_SPEED = 180;
@@ -35,7 +35,7 @@ export function createGame(host, opts = {}) {
       score: state?.score ?? 0,
       total: state?.totalPellets ?? 0,
       paused,
-      phase: state?.phase ?? 'playing',
+      phase: state?.phase ?? "playing",
     });
   }
 
@@ -59,10 +59,20 @@ export function createGame(host, opts = {}) {
     const W = host.getWidth();
     const H = host.getHeight();
     let wrapped = false;
-    if (e.x < 0)       { e.x += W; wrapped = true; }
-    else if (e.x > W)  { e.x -= W; wrapped = true; }
-    if (e.y < 0)       { e.y += H; wrapped = true; }
-    else if (e.y > H)  { e.y -= H; wrapped = true; }
+    if (e.x < 0) {
+      e.x += W;
+      wrapped = true;
+    } else if (e.x > W) {
+      e.x -= W;
+      wrapped = true;
+    }
+    if (e.y < 0) {
+      e.y += H;
+      wrapped = true;
+    } else if (e.y > H) {
+      e.y -= H;
+      wrapped = true;
+    }
     if (wrapped) e.decidedAt = null;
   }
 
@@ -83,7 +93,8 @@ export function createGame(host, opts = {}) {
             const c = startCol + dx;
             const rr = startRow + dy;
             if (c >= 0 && c < cols && rr >= 0 && rr < rows && !isWallCell(c, rr, obstacles)) {
-              startCol = c; startRow = rr;
+              startCol = c;
+              startRow = rr;
               break outer;
             }
           }
@@ -94,43 +105,50 @@ export function createGame(host, opts = {}) {
     const pellets = new Set();
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        if (!isWallCell(c, r, obstacles)) pellets.add(c + ',' + r);
+        if (!isWallCell(c, r, obstacles)) pellets.add(c + "," + r);
       }
     }
-    pellets.delete(startCol + ',' + startRow);
+    pellets.delete(startCol + "," + startRow);
 
     const ghosts = [];
     for (let i = 0; i < N_GHOSTS; i++) {
-      let gc = startCol, gr = startRow;
+      let gc = startCol,
+        gr = startRow;
       for (let a = 0; a < 200; a++) {
         const tc = Math.floor(Math.random() * cols);
         const tr = Math.floor(Math.random() * rows);
         if (isWallCell(tc, tr, obstacles)) continue;
         if (Math.hypot(tc - startCol, tr - startRow) < GHOST_SAFE_DIST_CELLS) continue;
-        gc = tc; gr = tr; break;
+        gc = tc;
+        gr = tr;
+        break;
       }
       ghosts.push({
         x: gc * GCELL + GCELL / 2,
         y: gr * GCELL + GCELL / 2,
-        dirX: 0, dirY: 0,
+        dirX: 0,
+        dirY: 0,
       });
-      pellets.delete(gc + ',' + gr);
+      pellets.delete(gc + "," + gr);
     }
 
     state = {
       chomper: {
         x: startCol * GCELL + GCELL / 2,
         y: startRow * GCELL + GCELL / 2,
-        dirX: 0, dirY: 0,
-        queuedDirX: 0, queuedDirY: 0,
+        dirX: 0,
+        dirY: 0,
+        queuedDirX: 0,
+        queuedDirY: 0,
       },
       ghosts,
       pellets,
       obstacles,
-      cols, rows,
+      cols,
+      rows,
       score: 0,
       totalPellets: pellets.size,
-      phase: 'playing',
+      phase: "playing",
     };
   }
 
@@ -144,13 +162,15 @@ export function createGame(host, opts = {}) {
     const obstacles = state.obstacles;
     const curCol = Math.floor(p.x / GCELL);
     const curRow = Math.floor(p.y / GCELL);
-    const curKey = curCol + ',' + curRow;
+    const curKey = curCol + "," + curRow;
     const aligned = isAxisAligned(p.x) && isAxisAligned(p.y);
 
     if (p.queuedDirX !== 0 && p.dirX !== 0 && p.queuedDirX === -p.dirX) {
-      p.dirX = p.queuedDirX; p.queuedDirX = p.queuedDirY = 0;
+      p.dirX = p.queuedDirX;
+      p.queuedDirX = p.queuedDirY = 0;
     } else if (p.queuedDirY !== 0 && p.dirY !== 0 && p.queuedDirY === -p.dirY) {
-      p.dirY = p.queuedDirY; p.queuedDirX = p.queuedDirY = 0;
+      p.dirY = p.queuedDirY;
+      p.queuedDirX = p.queuedDirY = 0;
     }
 
     if (aligned && p.decidedAt !== curKey) {
@@ -160,7 +180,8 @@ export function createGame(host, opts = {}) {
 
       if (p.queuedDirX !== 0 || p.queuedDirY !== 0) {
         if (!isWallCell(curCol + p.queuedDirX, curRow + p.queuedDirY, obstacles)) {
-          p.dirX = p.queuedDirX; p.dirY = p.queuedDirY;
+          p.dirX = p.queuedDirX;
+          p.dirY = p.queuedDirY;
           p.queuedDirX = p.queuedDirY = 0;
         }
       }
@@ -169,11 +190,12 @@ export function createGame(host, opts = {}) {
           p.dirX = p.dirY = 0;
         }
       }
-    } else if ((p.dirX === 0 && p.dirY === 0) && (p.queuedDirX || p.queuedDirY)) {
+    } else if (p.dirX === 0 && p.dirY === 0 && (p.queuedDirX || p.queuedDirY)) {
       if (!isWallCell(curCol + p.queuedDirX, curRow + p.queuedDirY, obstacles)) {
         p.x = curCol * GCELL + GCELL / 2;
         p.y = curRow * GCELL + GCELL / 2;
-        p.dirX = p.queuedDirX; p.dirY = p.queuedDirY;
+        p.dirX = p.queuedDirX;
+        p.dirY = p.queuedDirY;
         p.queuedDirX = p.queuedDirY = 0;
       }
     }
@@ -189,7 +211,7 @@ export function createGame(host, opts = {}) {
     const obstacles = state.obstacles;
     const curCol = Math.floor(g.x / GCELL);
     const curRow = Math.floor(g.y / GCELL);
-    const curKey = curCol + ',' + curRow;
+    const curKey = curCol + "," + curRow;
     const aligned = isAxisAligned(g.x) && isAxisAligned(g.y);
     if (aligned && g.decidedAt !== curKey) {
       g.x = curCol * GCELL + GCELL / 2;
@@ -197,14 +219,15 @@ export function createGame(host, opts = {}) {
       g.decidedAt = curKey;
       const opts = [];
       if (!isWallCell(curCol - 1, curRow, obstacles)) opts.push([-1, 0]);
-      if (!isWallCell(curCol + 1, curRow, obstacles)) opts.push([ 1, 0]);
-      if (!isWallCell(curCol, curRow - 1, obstacles)) opts.push([ 0,-1]);
-      if (!isWallCell(curCol, curRow + 1, obstacles)) opts.push([ 0, 1]);
+      if (!isWallCell(curCol + 1, curRow, obstacles)) opts.push([1, 0]);
+      if (!isWallCell(curCol, curRow - 1, obstacles)) opts.push([0, -1]);
+      if (!isWallCell(curCol, curRow + 1, obstacles)) opts.push([0, 1]);
       const forward = opts.filter(([dx, dy]) => !(dx === -g.dirX && dy === -g.dirY));
       const pool = forward.length > 0 ? forward : opts;
       if (pool.length > 0) {
         const [dx, dy] = pool[(Math.random() * pool.length) | 0];
-        g.dirX = dx; g.dirY = dy;
+        g.dirX = dx;
+        g.dirY = dy;
       } else {
         g.dirX = g.dirY = 0;
       }
@@ -229,32 +252,34 @@ export function createGame(host, opts = {}) {
   }
 
   function entityOverlapsRect(e, r, radius) {
-    return e.x + radius > r.left && e.x - radius < r.right &&
-           e.y + radius > r.top  && e.y - radius < r.bottom;
+    return (
+      e.x + radius > r.left &&
+      e.x - radius < r.right &&
+      e.y + radius > r.top &&
+      e.y - radius < r.bottom
+    );
   }
 
   function shiftEntitiesByObstacle(prev, curr) {
     const dx = curr.left - prev.left;
-    const dy = curr.top  - prev.top;
+    const dy = curr.top - prev.top;
     if (dx === 0 && dy === 0) return;
     const horizontal = Math.abs(dx) >= Math.abs(dy);
     const all = [
       { e: state.chomper, r: CHOMPER_R },
-      ...state.ghosts.map(g => ({ e: g, r: GHOST_R })),
+      ...state.ghosts.map((g) => ({ e: g, r: GHOST_R })),
     ];
     for (const { e, r } of all) {
       if (!entityOverlapsRect(e, curr, r)) continue;
       if (horizontal) {
-        const targetCol = dx > 0
-          ? Math.floor((curr.left  - r - 1) / GCELL)
-          : Math.floor((curr.right + r) / GCELL);
+        const targetCol =
+          dx > 0 ? Math.floor((curr.left - r - 1) / GCELL) : Math.floor((curr.right + r) / GCELL);
         e.x = targetCol * GCELL + GCELL / 2;
         const otherRow = Math.round((e.y - GCELL / 2) / GCELL);
         e.y = otherRow * GCELL + GCELL / 2;
       } else {
-        const targetRow = dy > 0
-          ? Math.floor((curr.top    - r - 1) / GCELL)
-          : Math.floor((curr.bottom + r) / GCELL);
+        const targetRow =
+          dy > 0 ? Math.floor((curr.top - r - 1) / GCELL) : Math.floor((curr.bottom + r) / GCELL);
         e.y = targetRow * GCELL + GCELL / 2;
         const otherCol = Math.round((e.x - GCELL / 2) / GCELL);
         e.x = otherCol * GCELL + GCELL / 2;
@@ -268,9 +293,9 @@ export function createGame(host, opts = {}) {
 
   function shiftPelletsAlongObstacle(prev, curr) {
     const prevCL = Math.floor(prev.left / GCELL);
-    const prevCT = Math.floor(prev.top  / GCELL);
+    const prevCT = Math.floor(prev.top / GCELL);
     const currCL = Math.floor(curr.left / GCELL);
-    const currCT = Math.floor(curr.top  / GCELL);
+    const currCT = Math.floor(curr.top / GCELL);
     const cw = Math.max(1, Math.round((curr.right - curr.left) / GCELL));
     const ch = Math.max(1, Math.round((curr.bottom - curr.top) / GCELL));
 
@@ -278,12 +303,13 @@ export function createGame(host, opts = {}) {
     if (dx !== 0) {
       const absDx = Math.abs(dx);
       for (let i = 0; i < absDx; i++) {
-        const leavingCol  = dx > 0 ? prevCL + i             : prevCL + cw - 1 - i;
-        const arrivingCol = dx > 0 ? prevCL + cw + i        : prevCL - 1 - i;
-        const leaving = [], arriving = [];
+        const leavingCol = dx > 0 ? prevCL + i : prevCL + cw - 1 - i;
+        const arrivingCol = dx > 0 ? prevCL + cw + i : prevCL - 1 - i;
+        const leaving = [],
+          arriving = [];
         for (let r = prevCT; r < prevCT + ch; r++) {
-          leaving.push(leavingCol + ',' + r);
-          arriving.push(arrivingCol + ',' + r);
+          leaving.push(leavingCol + "," + r);
+          arriving.push(arrivingCol + "," + r);
         }
         shiftPelletsStrip(leaving, arriving);
       }
@@ -293,12 +319,13 @@ export function createGame(host, opts = {}) {
     if (dy !== 0) {
       const absDy = Math.abs(dy);
       for (let i = 0; i < absDy; i++) {
-        const leavingRow  = dy > 0 ? prevCT + i             : prevCT + ch - 1 - i;
-        const arrivingRow = dy > 0 ? prevCT + ch + i        : prevCT - 1 - i;
-        const leaving = [], arriving = [];
+        const leavingRow = dy > 0 ? prevCT + i : prevCT + ch - 1 - i;
+        const arrivingRow = dy > 0 ? prevCT + ch + i : prevCT - 1 - i;
+        const leaving = [],
+          arriving = [];
         for (let c = currCL; c < currCL + cw; c++) {
-          leaving.push(c + ',' + leavingRow);
-          arriving.push(c + ',' + arrivingRow);
+          leaving.push(c + "," + leavingRow);
+          arriving.push(c + "," + arrivingRow);
         }
         shiftPelletsStrip(leaving, arriving);
       }
@@ -311,9 +338,9 @@ export function createGame(host, opts = {}) {
       const prev = state.prevObs.get(o.el);
       if (prev) {
         const prevCL = Math.floor(prev.left / GCELL);
-        const prevCT = Math.floor(prev.top  / GCELL);
-        const currCL = Math.floor(o.left   / GCELL);
-        const currCT = Math.floor(o.top    / GCELL);
+        const prevCT = Math.floor(prev.top / GCELL);
+        const currCL = Math.floor(o.left / GCELL);
+        const currCT = Math.floor(o.top / GCELL);
         if (prevCL !== currCL || prevCT !== currCT) {
           shiftPelletsAlongObstacle(prev, o);
         }
@@ -332,17 +359,21 @@ export function createGame(host, opts = {}) {
     if (!state) return;
     state.obstacles = host.getObstacleRects();
     rebalancePellets();
-    if (state.phase !== 'playing' || paused) return;
+    if (state.phase !== "playing" || paused) return;
 
     updateChomper(dt);
 
     const p = state.chomper;
     const c = cellOf(p.x, p.y);
-    const k = c.col + ',' + c.row;
+    const k = c.col + "," + c.row;
     if (state.pellets.has(k)) {
       state.pellets.delete(k);
       state.score++;
-      if (state.pellets.size === 0) { state.phase = 'won'; publishState(); return; }
+      if (state.pellets.size === 0) {
+        state.phase = "won";
+        publishState();
+        return;
+      }
       publishState();
     }
 
@@ -350,7 +381,7 @@ export function createGame(host, opts = {}) {
       const g = state.ghosts[i];
       updateGhost(g, dt);
       if (Math.hypot(g.x - p.x, g.y - p.y) < COLLISION_DIST) {
-        state.phase = 'gameover';
+        state.phase = "gameover";
         publishState();
         return;
       }
@@ -363,18 +394,18 @@ export function createGame(host, opts = {}) {
     const W = host.getWidth();
     const H = host.getHeight();
     const dark = host.isDark();
-    const chomperColor = 'rgba(255, 220, 60, 0.95)';
-    const ghostColor = dark ? 'rgba(255, 110, 110, 0.92)' : 'rgba(200, 60, 60, 0.9)';
-    const pelletColor = dark ? 'rgba(110, 180, 245, 0.4)' : 'rgba(50, 95, 175, 0.4)';
-    const textColor   = dark ? 'rgba(200, 225, 255, 0.95)' : 'rgba(40, 60, 120, 0.9)';
-    const panelBg     = dark ? 'rgba(20, 30, 50, 0.85)' : 'rgba(242, 246, 250, 0.9)';
-    const panelBorder = dark ? 'rgba(140, 195, 255, 0.6)' : 'rgba(40, 70, 140, 0.55)';
+    const chomperColor = "rgba(255, 220, 60, 0.95)";
+    const ghostColor = dark ? "rgba(255, 110, 110, 0.92)" : "rgba(200, 60, 60, 0.9)";
+    const pelletColor = dark ? "rgba(110, 180, 245, 0.4)" : "rgba(50, 95, 175, 0.4)";
+    const textColor = dark ? "rgba(200, 225, 255, 0.95)" : "rgba(40, 60, 120, 0.9)";
+    const panelBg = dark ? "rgba(20, 30, 50, 0.85)" : "rgba(242, 246, 250, 0.9)";
+    const panelBorder = dark ? "rgba(140, 195, 255, 0.6)" : "rgba(40, 70, 140, 0.55)";
 
     ctx.clearRect(0, 0, W, H);
 
     ctx.fillStyle = pelletColor;
     for (const key of state.pellets) {
-      const ci = key.indexOf(',');
+      const ci = key.indexOf(",");
       const col = +key.slice(0, ci);
       const row = +key.slice(ci + 1);
       if (isWallCell(col, row, state.obstacles)) continue;
@@ -404,31 +435,31 @@ export function createGame(host, opts = {}) {
       ctx.strokeRect(20.5, 20.5, 260, 36);
       ctx.fillStyle = textColor;
       ctx.font = '20px "VT323", monospace';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('CHOMP · ' + state.score + ' / ' + state.totalPellets, 32, 38);
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText("CHOMP · " + state.score + " / " + state.totalPellets, 32, 38);
     }
 
-    if (state.phase === 'gameover' || state.phase === 'won') {
-      ctx.fillStyle = dark ? 'rgba(0, 0, 0, 0.55)' : 'rgba(255, 255, 255, 0.55)';
+    if (state.phase === "gameover" || state.phase === "won") {
+      ctx.fillStyle = dark ? "rgba(0, 0, 0, 0.55)" : "rgba(255, 255, 255, 0.55)";
       ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = textColor;
-      ctx.textAlign = 'center';
+      ctx.textAlign = "center";
       ctx.font = '64px "VT323", monospace';
-      ctx.fillText(state.phase === 'won' ? 'CLEARED!' : 'GAME OVER', W / 2, H / 2 - 30);
+      ctx.fillText(state.phase === "won" ? "CLEARED!" : "GAME OVER", W / 2, H / 2 - 30);
       ctx.font = '28px "VT323", monospace';
-      ctx.fillText('Score: ' + state.score, W / 2, H / 2 + 16);
+      ctx.fillText("Score: " + state.score, W / 2, H / 2 + 16);
       ctx.font = '20px "VT323", monospace';
-      ctx.fillText('Space to restart  ·  ESC to quit', W / 2, H / 2 + 56);
+      ctx.fillText("Space to restart  ·  ESC to quit", W / 2, H / 2 + 56);
     } else if (paused) {
-      ctx.fillStyle = dark ? 'rgba(0, 0, 0, 0.4)' : 'rgba(255, 255, 255, 0.4)';
+      ctx.fillStyle = dark ? "rgba(0, 0, 0, 0.4)" : "rgba(255, 255, 255, 0.4)";
       ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = textColor;
-      ctx.textAlign = 'center';
+      ctx.textAlign = "center";
       ctx.font = '64px "VT323", monospace';
-      ctx.fillText('PAUSED', W / 2, H / 2 - 10);
+      ctx.fillText("PAUSED", W / 2, H / 2 - 10);
       ctx.font = '20px "VT323", monospace';
-      ctx.fillText('SPACE to resume', W / 2, H / 2 + 36);
+      ctx.fillText("SPACE to resume", W / 2, H / 2 + 36);
     }
   }
 
@@ -441,26 +472,44 @@ export function createGame(host, opts = {}) {
     rafId = requestAnimationFrame(loop);
   }
 
-  host.registerKeyHandler('chomp', (e) => {
+  host.registerKeyHandler("chomp", (e) => {
     if (!state) return false;
-    if (e.key === 'Escape') { host.requestQuit?.(); return true; }
-    if (state.phase !== 'playing') {
-      if (e.key === ' ' || e.key === 'Enter') { resetGame(); paused = false; publishState(); return true; }
+    if (e.key === "Escape") {
+      host.requestQuit?.();
+      return true;
+    }
+    if (state.phase !== "playing") {
+      if (e.key === " " || e.key === "Enter") {
+        resetGame();
+        paused = false;
+        publishState();
+        return true;
+      }
       return false;
     }
-    if (e.key === ' ') { paused = !paused; publishState(); return true; }
+    if (e.key === " ") {
+      paused = !paused;
+      publishState();
+      return true;
+    }
     if (paused) return false;
-    let dx = 0, dy = 0;
-    if (e.key === 'ArrowUp') dy = -1;
-    else if (e.key === 'ArrowDown') dy = 1;
-    else if (e.key === 'ArrowLeft') dx = -1;
-    else if (e.key === 'ArrowRight') dx = 1;
+    let dx = 0,
+      dy = 0;
+    if (e.key === "ArrowUp") dy = -1;
+    else if (e.key === "ArrowDown") dy = 1;
+    else if (e.key === "ArrowLeft") dx = -1;
+    else if (e.key === "ArrowRight") dx = 1;
     else return false;
     state.chomper.queuedDirX = dx;
     state.chomper.queuedDirY = dy;
     return true;
   });
-  host.onResize(() => { if (!destroyed) { resetGame(); publishState(); } });
+  host.onResize(() => {
+    if (!destroyed) {
+      resetGame();
+      publishState();
+    }
+  });
 
   resetGame();
   publishState();
@@ -471,13 +520,25 @@ export function createGame(host, opts = {}) {
     destroy() {
       if (destroyed) return;
       destroyed = true;
-      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
       state = null;
     },
-    restart() { resetGame(); paused = false; publishState(); },
+    restart() {
+      resetGame();
+      paused = false;
+      publishState();
+    },
     togglePause() {
       if (!state) return;
-      if (state.phase !== 'playing') { resetGame(); paused = false; publishState(); return; }
+      if (state.phase !== "playing") {
+        resetGame();
+        paused = false;
+        publishState();
+        return;
+      }
       paused = !paused;
       publishState();
     },

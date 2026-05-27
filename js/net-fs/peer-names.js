@@ -12,14 +12,14 @@ export function uniqueFolderName(self, others) {
   // others: array of { hostname, pubkey } already placed
   const collision = others.some((o) => o.hostname === self.hostname && o.pubkey !== self.pubkey);
   if (!collision) return self.hostname;
-  const short = (self.pubkey || '').slice(0, 4);
+  const short = (self.pubkey || "").slice(0, 4);
   return short ? `${self.hostname}·${short}` : self.hostname;
 }
 
 // Build a {folderName → pubkey} map from a roster, applying collision
 // suffixes in stable pubkey order so the assignment is deterministic.
 export function buildNameIndex(roster) {
-  const peers = [...roster].sort((a, b) => (a.pubkey || '').localeCompare(b.pubkey || ''));
+  const peers = [...roster].sort((a, b) => (a.pubkey || "").localeCompare(b.pubkey || ""));
   const placed = [];
   const byName = new Map();
   for (const p of peers) {

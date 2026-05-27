@@ -8,21 +8,31 @@
 // id:   stable string, "spade-1-0" etc — survives across undo so anim.js
 //       can target the same DOM element when state is restored.
 
-export const SUITS = ['♠', '♥', '♦', '♣'];
-export const SUIT_NAMES = { '♠': 'spade', '♥': 'heart', '♦': 'diamond', '♣': 'club' };
-export const RED_SUITS = new Set(['♥', '♦']);
-export const RANK_LABELS = { 1: 'A', 11: 'J', 12: 'Q', 13: 'K' };
-export const RANKS = [1,2,3,4,5,6,7,8,9,10,11,12,13];
+export const SUITS = ["♠", "♥", "♦", "♣"];
+export const SUIT_NAMES = { "♠": "spade", "♥": "heart", "♦": "diamond", "♣": "club" };
+export const RED_SUITS = new Set(["♥", "♦"]);
+export const RANK_LABELS = { 1: "A", 11: "J", 12: "Q", 13: "K" };
+export const RANKS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
 
-export function isRed(card)   { return RED_SUITS.has(card.suit); }
-export function isBlack(card) { return !isRed(card); }
-export function rankLabel(r)  { return RANK_LABELS[r] || String(r); }
-export function cardLabel(c)  { return rankLabel(c.rank) + c.suit; }
+export function isRed(card) {
+  return RED_SUITS.has(card.suit);
+}
+export function isBlack(card) {
+  return !isRed(card);
+}
+export function rankLabel(r) {
+  return RANK_LABELS[r] || String(r);
+}
+export function cardLabel(c) {
+  return rankLabel(c.rank) + c.suit;
+}
 
 export function makeCard(suit, rank, deckIdx = 0, faceUp = false) {
   return {
     id: `${SUIT_NAMES[suit]}-${rank}-${deckIdx}`,
-    suit, rank, faceUp,
+    suit,
+    rank,
+    faceUp,
   };
 }
 
@@ -45,12 +55,13 @@ export function makeDeck(deckIdx = 0, suits = SUITS) {
 // ever want repeatable deals (debugging, daily challenges). Plain Math.random
 // is fine for normal play; pass an explicit seed for reproducibility.
 function mulberry32(a) {
-  return function() {
-    a |= 0; a = a + 0x6D2B79F5 | 0;
+  return function () {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
     let t = a;
-    t = Math.imul(t ^ t >>> 15, t | 1);
-    t ^= t + Math.imul(t ^ t >>> 7, t | 61);
-    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
 

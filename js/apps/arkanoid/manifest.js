@@ -4,20 +4,20 @@
 //                       short URL scheme `arkanoid:` for the windowed
 //                       app. See js/url-schemes.js.
 export const wallpaperManifest = {
-  label: 'Arkanoid',
-  kind: 'game',
-  category: 'wallpaper',
-  icon: 'px-gamepad',
-  module: () => import('./index.js'),
+  label: "Arkanoid",
+  kind: "game",
+  category: "wallpaper",
+  icon: "px-gamepad",
+  module: () => import("./index.js"),
 };
 
 export const appManifest = {
-  label: 'Arkanoid',
-  kind: 'app',
-  category: 'game',
-  icon: 'px-gamepad',
-  description: 'Arkanoid brick-breaker game.',
-  keywords: ['arkanoid', 'breakout', 'brick', 'paddle', 'ball', 'arcade', 'game'],
-  scheme: 'arkanoid',
-  module: () => import('./app.js'),
+  label: "Arkanoid",
+  kind: "app",
+  category: "game",
+  icon: "px-gamepad",
+  description: "Arkanoid brick-breaker game.",
+  keywords: ["arkanoid", "breakout", "brick", "paddle", "ball", "arcade", "game"],
+  scheme: "arkanoid",
+  module: () => import("./app.js"),
 };

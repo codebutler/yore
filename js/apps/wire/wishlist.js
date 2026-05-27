@@ -4,9 +4,9 @@
 // Hit counts persist in localStorage (via settings.js). The UI subscribes
 // to onChange() to re-render badges.
 
-import * as settings from './settings.js';
-import * as net from './net.js';
-import { WISHLIST_RESCAN_MS } from './protocol.js';
+import * as settings from "./settings.js";
+import * as net from "./net.js";
+import { WISHLIST_RESCAN_MS } from "./protocol.js";
 
 const subs = new Set();
 let timer = null;
@@ -16,7 +16,14 @@ export function subscribe(fn) {
   subs.add(fn);
   return () => subs.delete(fn);
 }
-function notify() { for (const fn of subs) try { fn(); } catch (e) { console.warn('[wire/wishlist]', e); } }
+function notify() {
+  for (const fn of subs)
+    try {
+      fn();
+    } catch (e) {
+      console.warn("[wire/wishlist]", e);
+    }
+}
 
 export function start() {
   if (started) return;
@@ -28,12 +35,17 @@ export function start() {
 
 export function stop() {
   started = false;
-  if (timer) { clearInterval(timer); timer = null; }
+  if (timer) {
+    clearInterval(timer);
+    timer = null;
+  }
 }
 
 // Called externally whenever a fresh peer joins (hello arrived) — the
 // new peer might have files matching any saved wish.
-export function onPeerJoin() { if (started) scanAll(); }
+export function onPeerJoin() {
+  if (started) scanAll();
+}
 
 export function add(query, kind) {
   const list = settings.getWishlist();
@@ -50,7 +62,7 @@ export function remove(id) {
 }
 
 export function clearHits(id) {
-  const next = settings.getWishlist().map((w) => w.id === id ? { ...w, hits: 0 } : w);
+  const next = settings.getWishlist().map((w) => (w.id === id ? { ...w, hits: 0 } : w));
   settings.setWishlist(next);
   notify();
 }
@@ -67,8 +79,9 @@ function runOne(wish) {
   // Allow the search window to settle, then bump the hit count if we got results.
   setTimeout(() => {
     if (!matched) return;
-    const next = settings.getWishlist().map((w) =>
-      w.id === wish.id ? { ...w, hits: (w.hits || 0) + matched } : w);
+    const next = settings
+      .getWishlist()
+      .map((w) => (w.id === wish.id ? { ...w, hits: (w.hits || 0) + matched } : w));
     settings.setWishlist(next);
     notify();
   }, 4000);

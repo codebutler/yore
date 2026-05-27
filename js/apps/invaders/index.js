@@ -1,8 +1,8 @@
 // Invaders wallpaper entry. Visible windows form fleet walls + bullet
 // cover; player marches a fleet down toward the dock area.
 
-import { makeWallpaperHost } from '../lib/toy-shell.js';
-import { createGame } from './game.js';
+import { makeWallpaperHost } from "../lib/toy-shell.js";
+import { createGame } from "./game.js";
 
 export function create() {
   let host = null;
@@ -10,7 +10,7 @@ export function create() {
 
   function start() {
     if (game) return;
-    host = makeWallpaperHost({ id: 'invaders' });
+    host = makeWallpaperHost({ id: "invaders" });
     host.requestQuit = stop;
     game = createGame(host);
   }
@@ -19,10 +19,15 @@ export function create() {
     if (!game) return;
     game.destroy();
     game = null;
-    if (host) { host.teardown(); host = null; }
+    if (host) {
+      host.teardown();
+      host = null;
+    }
   }
 
-  function isActive() { return game !== null; }
+  function isActive() {
+    return game !== null;
+  }
 
   return { start, stop, isActive };
 }

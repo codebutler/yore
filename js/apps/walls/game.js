@@ -16,7 +16,8 @@ const WALL_SPEED = 700;
 const TARGET_PCT = 0.75;
 const START_LIVES = 3;
 const LIFE_BONUS_PER_LEVEL = 1;
-const POINTER_GUARD = 'cb-window, cb-taskbar, cb-desktop-icon, a, button, input, textarea, select, label';
+const POINTER_GUARD =
+  "cb-window, cb-taskbar, cb-desktop-icon, a, button, input, textarea, select, label";
 
 const CELL_OPEN = 0;
 const CELL_WALL = 2;
@@ -28,7 +29,8 @@ export function createGame(host, opts = {}) {
   let rafId = null;
   let lastT = 0;
   let destroyed = false;
-  let cols = 0, rows = 0;
+  let cols = 0,
+    rows = 0;
   let permanent = null;
   let obstacles = null;
   let mouseX = 0;
@@ -94,20 +96,23 @@ export function createGame(host, opts = {}) {
     const W = host.getWidth();
     const H = host.getHeight();
     for (let i = 0; i < n; i++) {
-      let x, y, tries = 0;
+      let x,
+        y,
+        tries = 0;
       while (tries++ < 200) {
         x = BALL_R + Math.random() * (W - 2 * BALL_R);
         y = BALL_R + Math.random() * (H - 2 * BALL_R);
         if (!ballCollidesAt(x, y)) break;
       }
-      const a = (Math.random() * 0.5 + 0.25) * Math.PI + (Math.floor(Math.random() * 4) * Math.PI / 2);
+      const a =
+        (Math.random() * 0.5 + 0.25) * Math.PI + (Math.floor(Math.random() * 4) * Math.PI) / 2;
       game.balls.push({ x, y, vx: Math.cos(a) * BALL_SPEED, vy: Math.sin(a) * BALL_SPEED });
     }
   }
 
   function startLevel(level) {
     game.level = level;
-    game.phase = 'play';
+    game.phase = "play";
     game.wall = null;
     permanent.fill(CELL_OPEN);
     refreshObstacles();
@@ -117,11 +122,11 @@ export function createGame(host, opts = {}) {
 
   function resetGame() {
     game = {
-      phase: 'play',
+      phase: "play",
       level: 1,
       lives: START_LIVES,
       score: 0,
-      direction: 'v',
+      direction: "v",
       wall: null,
       balls: [],
       coverage: 0,
@@ -138,8 +143,10 @@ export function createGame(host, opts = {}) {
     if (isSolid(cx, cy)) return;
     game.wall = {
       dir: game.direction,
-      cx, cy,
-      end1: 0, end2: 0,
+      cx,
+      cy,
+      end1: 0,
+      end2: 0,
       end1Locked: false,
       end2Locked: false,
     };
@@ -148,7 +155,7 @@ export function createGame(host, opts = {}) {
   function nextCellSolid(w, sign, end) {
     const tip = Math.floor(end);
     const next = tip + 1;
-    if (w.dir === 'v') {
+    if (w.dir === "v") {
       const r = w.cy + sign * next;
       return isSolid(w.cx, r);
     } else {
@@ -163,9 +170,8 @@ export function createGame(host, opts = {}) {
     while (remaining > 0) {
       const tip = Math.floor(cur);
       const nextInt = tip + 1;
-      const nextSolid = w.dir === 'v'
-        ? isSolid(w.cx, w.cy + sign * nextInt)
-        : isSolid(w.cx + sign * nextInt, w.cy);
+      const nextSolid =
+        w.dir === "v" ? isSolid(w.cx, w.cy + sign * nextInt) : isSolid(w.cx + sign * nextInt, w.cy);
       if (nextSolid) {
         cur = tip;
         break;
@@ -180,7 +186,7 @@ export function createGame(host, opts = {}) {
   function wallRect(w) {
     const tip1 = Math.floor(w.end1);
     const tip2 = Math.floor(w.end2);
-    if (w.dir === 'v') {
+    if (w.dir === "v") {
       return {
         left: w.cx * CELL,
         right: (w.cx + 1) * CELL,
@@ -203,7 +209,7 @@ export function createGame(host, opts = {}) {
   function commitWall(w) {
     const tip1 = Math.floor(w.end1);
     const tip2 = Math.floor(w.end2);
-    if (w.dir === 'v') {
+    if (w.dir === "v") {
       for (let k = -tip1; k <= tip2; k++) {
         const r = w.cy + k;
         if (r >= 0 && r < rows) permanent[r * cols + w.cx] = CELL_WALL;
@@ -220,7 +226,7 @@ export function createGame(host, opts = {}) {
     const coverageChanged = game.coverage !== cov;
     game.coverage = cov;
     if (cov >= TARGET_PCT) {
-      game.phase = 'levelclear';
+      game.phase = "levelclear";
       game.levelClearT = performance.now();
       game.score += Math.floor(cov * 100) * 10 * game.level;
       publishState();
@@ -234,7 +240,8 @@ export function createGame(host, opts = {}) {
       for (let dr = -radius; dr <= radius; dr++) {
         for (let dc = -radius; dc <= radius; dc++) {
           if (Math.max(Math.abs(dr), Math.abs(dc)) !== radius) continue;
-          const nc = c + dc, nr = r + dr;
+          const nc = c + dc,
+            nr = r + dr;
           if (nc < 0 || nc >= cols || nr < 0 || nr >= rows) continue;
           const i = nr * cols + nc;
           if (permanent[i] === CELL_OPEN && obstacles[i] === 0) return i;
@@ -266,10 +273,10 @@ export function createGame(host, opts = {}) {
       const i = queue[head++];
       const c = i % cols;
       const r = (i - c) / cols;
-      if (c > 0)        tryVisit(i - 1,         visited, queue);
-      if (c < cols - 1) tryVisit(i + 1,         visited, queue);
-      if (r > 0)        tryVisit(i - cols,      visited, queue);
-      if (r < rows - 1) tryVisit(i + cols,      visited, queue);
+      if (c > 0) tryVisit(i - 1, visited, queue);
+      if (c < cols - 1) tryVisit(i + 1, visited, queue);
+      if (r > 0) tryVisit(i - cols, visited, queue);
+      if (r < rows - 1) tryVisit(i + cols, visited, queue);
     }
     for (let i = 0; i < cols * rows; i++) {
       if (!visited[i] && permanent[i] === CELL_OPEN && obstacles[i] === 0) {
@@ -279,7 +286,8 @@ export function createGame(host, opts = {}) {
   }
 
   function computeCoverage() {
-    let captured = 0, open = 0;
+    let captured = 0,
+      open = 0;
     for (let i = 0; i < cols * rows; i++) {
       if (obstacles[i] === 1) continue;
       const c = permanent[i];
@@ -304,11 +312,16 @@ export function createGame(host, opts = {}) {
 
     const wr = wallRect(w);
     for (const b of game.balls) {
-      const br = { left: b.x - BALL_R, top: b.y - BALL_R, right: b.x + BALL_R, bottom: b.y + BALL_R };
+      const br = {
+        left: b.x - BALL_R,
+        top: b.y - BALL_R,
+        right: b.x + BALL_R,
+        bottom: b.y + BALL_R,
+      };
       if (rectsOverlap(br, wr)) {
         game.wall = null;
         game.lives--;
-        if (game.lives <= 0) game.phase = 'gameover';
+        if (game.lives <= 0) game.phase = "gameover";
         publishState();
         return;
       }
@@ -320,22 +333,36 @@ export function createGame(host, opts = {}) {
   function updateBalls(dt) {
     for (const b of game.balls) {
       const nx = b.x + b.vx * dt;
-      if (ballCollidesAt(nx, b.y)) b.vx = -b.vx; else b.x = nx;
+      if (ballCollidesAt(nx, b.y)) b.vx = -b.vx;
+      else b.x = nx;
       const ny = b.y + b.vy * dt;
-      if (ballCollidesAt(b.x, ny)) b.vy = -b.vy; else b.y = ny;
+      if (ballCollidesAt(b.x, ny)) b.vy = -b.vy;
+      else b.y = ny;
       if (ballCollidesAt(b.x, b.y)) {
         for (let step = 1; step < 12; step++) {
-          if (!ballCollidesAt(b.x + step, b.y)) { b.x += step; break; }
-          if (!ballCollidesAt(b.x - step, b.y)) { b.x -= step; break; }
-          if (!ballCollidesAt(b.x, b.y + step)) { b.y += step; break; }
-          if (!ballCollidesAt(b.x, b.y - step)) { b.y -= step; break; }
+          if (!ballCollidesAt(b.x + step, b.y)) {
+            b.x += step;
+            break;
+          }
+          if (!ballCollidesAt(b.x - step, b.y)) {
+            b.x -= step;
+            break;
+          }
+          if (!ballCollidesAt(b.x, b.y + step)) {
+            b.y += step;
+            break;
+          }
+          if (!ballCollidesAt(b.x, b.y - step)) {
+            b.y -= step;
+            break;
+          }
         }
       }
     }
   }
 
   function update(dt) {
-    if (!game || game.phase !== 'play') return;
+    if (!game || game.phase !== "play") return;
     refreshObstacles();
     updateWall(dt);
     updateBalls(dt);
@@ -346,12 +373,12 @@ export function createGame(host, opts = {}) {
     const W = host.getWidth();
     const H = host.getHeight();
     const dark = host.isDark();
-    const accent      = dark ? 'rgba(220, 240, 255, 1)'   : 'rgba(20, 50, 120, 1)';
-    const accentDim   = dark ? 'rgba(220, 240, 255, 0.55)': 'rgba(20, 50, 120, 0.55)';
-    const capturedFill= dark ? 'rgba(140, 195, 255, 0.18)': 'rgba(40, 70, 140, 0.12)';
-    const panelBg     = dark ? 'rgba(20, 30, 50, 0.85)'   : 'rgba(242, 246, 250, 0.9)';
-    const panelBorder = dark ? 'rgba(140, 195, 255, 0.6)' : 'rgba(40, 70, 140, 0.55)';
-    const text        = dark ? 'rgba(200, 225, 255, 0.95)': 'rgba(40, 60, 120, 0.9)';
+    const accent = dark ? "rgba(220, 240, 255, 1)" : "rgba(20, 50, 120, 1)";
+    const accentDim = dark ? "rgba(220, 240, 255, 0.55)" : "rgba(20, 50, 120, 0.55)";
+    const capturedFill = dark ? "rgba(140, 195, 255, 0.18)" : "rgba(40, 70, 140, 0.12)";
+    const panelBg = dark ? "rgba(20, 30, 50, 0.85)" : "rgba(242, 246, 250, 0.9)";
+    const panelBorder = dark ? "rgba(140, 195, 255, 0.6)" : "rgba(40, 70, 140, 0.55)";
+    const text = dark ? "rgba(200, 225, 255, 0.95)" : "rgba(40, 60, 120, 0.9)";
 
     ctx.clearRect(0, 0, W, H);
 
@@ -391,11 +418,11 @@ export function createGame(host, opts = {}) {
       ctx.fillRect(wr.left, wr.top, wr.right - wr.left, wr.bottom - wr.top);
       ctx.fillStyle = accent;
       if (!game.wall.end1Locked) {
-        if (game.wall.dir === 'v') ctx.fillRect(wr.left, wr.top, CELL, CELL);
+        if (game.wall.dir === "v") ctx.fillRect(wr.left, wr.top, CELL, CELL);
         else ctx.fillRect(wr.left, wr.top, CELL, CELL);
       }
       if (!game.wall.end2Locked) {
-        if (game.wall.dir === 'v') ctx.fillRect(wr.left, wr.bottom - CELL, CELL, CELL);
+        if (game.wall.dir === "v") ctx.fillRect(wr.left, wr.bottom - CELL, CELL, CELL);
         else ctx.fillRect(wr.right - CELL, wr.top, CELL, CELL);
       }
     }
@@ -407,11 +434,11 @@ export function createGame(host, opts = {}) {
       ctx.fill();
     }
 
-    if (game.phase === 'play' && !game.wall) {
+    if (game.phase === "play" && !game.wall) {
       ctx.strokeStyle = accentDim;
       ctx.lineWidth = 2;
       ctx.beginPath();
-      if (game.direction === 'v') {
+      if (game.direction === "v") {
         ctx.moveTo(mouseX, mouseY - 14);
         ctx.lineTo(mouseX, mouseY + 14);
       } else {
@@ -426,7 +453,7 @@ export function createGame(host, opts = {}) {
     // actually changes (see update()), not every frame.
     if (!host.isWindowed) {
       const pct = Math.floor(game.coverage * 100);
-      const dirGlyph = game.direction === 'v' ? '↕' : '↔';
+      const dirGlyph = game.direction === "v" ? "↕" : "↔";
       const hudText = `WALLS · LV ${game.level} · ${pct}%/${Math.floor(TARGET_PCT * 100)}% · LIVES ${game.lives} · DIR ${dirGlyph} (space)`;
       ctx.fillStyle = panelBg;
       ctx.fillRect(20, 20, 460, 36);
@@ -434,33 +461,37 @@ export function createGame(host, opts = {}) {
       ctx.strokeRect(20.5, 20.5, 460, 36);
       ctx.fillStyle = text;
       ctx.font = '20px "VT323", monospace';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
       ctx.fillText(hudText, 32, 38);
     }
 
-    if (game.phase === 'gameover') {
-      ctx.fillStyle = dark ? 'rgba(0, 0, 0, 0.55)' : 'rgba(255, 255, 255, 0.55)';
+    if (game.phase === "gameover") {
+      ctx.fillStyle = dark ? "rgba(0, 0, 0, 0.55)" : "rgba(255, 255, 255, 0.55)";
       ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = text;
-      ctx.textAlign = 'center';
+      ctx.textAlign = "center";
       ctx.font = '64px "VT323", monospace';
-      ctx.fillText('GAME OVER', W / 2, H / 2 - 30);
+      ctx.fillText("GAME OVER", W / 2, H / 2 - 30);
       ctx.font = '28px "VT323", monospace';
-      ctx.fillText('Score: ' + game.score, W / 2, H / 2 + 16);
+      ctx.fillText("Score: " + game.score, W / 2, H / 2 + 16);
       ctx.font = '20px "VT323", monospace';
-      ctx.fillText('Click to restart  ·  ESC to quit', W / 2, H / 2 + 56);
-    } else if (game.phase === 'levelclear') {
-      ctx.fillStyle = dark ? 'rgba(0, 0, 0, 0.55)' : 'rgba(255, 255, 255, 0.55)';
+      ctx.fillText("Click to restart  ·  ESC to quit", W / 2, H / 2 + 56);
+    } else if (game.phase === "levelclear") {
+      ctx.fillStyle = dark ? "rgba(0, 0, 0, 0.55)" : "rgba(255, 255, 255, 0.55)";
       ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = text;
-      ctx.textAlign = 'center';
+      ctx.textAlign = "center";
       ctx.font = '64px "VT323", monospace';
-      ctx.fillText('LEVEL ' + game.level + ' CLEARED', W / 2, H / 2 - 30);
+      ctx.fillText("LEVEL " + game.level + " CLEARED", W / 2, H / 2 - 30);
       ctx.font = '28px "VT323", monospace';
-      ctx.fillText(Math.floor(game.coverage * 100) + '% captured  ·  Score ' + game.score, W / 2, H / 2 + 16);
+      ctx.fillText(
+        Math.floor(game.coverage * 100) + "% captured  ·  Score " + game.score,
+        W / 2,
+        H / 2 + 16,
+      );
       ctx.font = '20px "VT323", monospace';
-      ctx.fillText('Click for next level  ·  ESC to quit', W / 2, H / 2 + 56);
+      ctx.fillText("Click for next level  ·  ESC to quit", W / 2, H / 2 + 56);
     }
   }
 
@@ -478,38 +509,51 @@ export function createGame(host, opts = {}) {
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   }
 
-  host.registerKeyHandler('walls', (e) => {
-    if (e.key === 'Escape') { host.requestQuit?.(); return true; }
-    if (e.key === ' ' || e.code === 'Space') {
-      if (game) { game.direction = game.direction === 'v' ? 'h' : 'v'; publishState(); }
+  host.registerKeyHandler("walls", (e) => {
+    if (e.key === "Escape") {
+      host.requestQuit?.();
+      return true;
+    }
+    if (e.key === " " || e.code === "Space") {
+      if (game) {
+        game.direction = game.direction === "v" ? "h" : "v";
+        publishState();
+      }
       return true;
     }
     return false;
   });
-  host.addPointerListener('mousemove', (e) => {
+  host.addPointerListener("mousemove", (e) => {
     const p = pointerToLocal(e);
-    mouseX = p.x; mouseY = p.y;
+    mouseX = p.x;
+    mouseY = p.y;
   });
-  host.addPointerListener('mousedown', (e) => {
+  host.addPointerListener("mousedown", (e) => {
     if (!game) return;
     if (e.target && e.target.closest && e.target.closest(POINTER_GUARD)) {
       if (e.target !== host.canvas) return;
     }
     if (e.button !== 0) return;
-    if (game.phase === 'play') {
+    if (game.phase === "play") {
       if (game.wall) return;
       const p = pointerToLocal(e);
       startWall(p.x, p.y);
-    } else if (game.phase === 'gameover') {
+    } else if (game.phase === "gameover") {
       resetGame();
       publishState();
-    } else if (game.phase === 'levelclear') {
+    } else if (game.phase === "levelclear") {
       game.lives += LIFE_BONUS_PER_LEVEL;
       startLevel(game.level + 1);
       publishState();
     }
   });
-  host.onResize(() => { if (!destroyed) { resizeGrid(); resetGame(); publishState(); } });
+  host.onResize(() => {
+    if (!destroyed) {
+      resizeGrid();
+      resetGame();
+      publishState();
+    }
+  });
 
   resizeGrid();
   resetGame();
@@ -521,14 +565,20 @@ export function createGame(host, opts = {}) {
     destroy() {
       if (destroyed) return;
       destroyed = true;
-      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
       game = null;
       permanent = obstacles = null;
     },
-    restart() { resetGame(); publishState(); },
+    restart() {
+      resetGame();
+      publishState();
+    },
     toggleDirection() {
       if (!game) return;
-      game.direction = game.direction === 'v' ? 'h' : 'v';
+      game.direction = game.direction === "v" ? "h" : "v";
       publishState();
     },
   };

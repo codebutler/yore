@@ -7,10 +7,10 @@
 // intentionally tiny. It does host the shared script/worklet loaders those
 // backends bootstrap from (see loadScript / loadWorkletModule below).
 
-import { storage } from './app-state.js';
-import { property as busProperty } from './bus.js';
+import { storage } from "./app-state.js";
+import { property as busProperty } from "./bus.js";
 
-export const TOPIC_AUDIO = 'cb.audio';
+export const TOPIC_AUDIO = "cb.audio";
 
 let audioCtx = null;
 let masterGain = null;
@@ -20,31 +20,47 @@ let analyserWave = null;
 // Volume state lives here so the slider can adjust it before the AudioContext
 // has been created (no audio plays until the user actually clicks ▶, but the
 // slider is interactive immediately on page load).
-function clampVol(v) { return Math.max(0, Math.min(1, v)); }
-let desiredVolume = clampVol(storage.getNumber('cb-volume', 0.8));
-let muted = storage.getBool('cb-muted', false);
+function clampVol(v) {
+  return Math.max(0, Math.min(1, v));
+}
+let desiredVolume = clampVol(storage.getNumber("cb-volume", 0.8));
+let muted = storage.getBool("cb-muted", false);
 
 // Bus property mirroring volume + mute state. Subscribers receive the
 // full snapshot { volume, muted } on each change.
 export const audioProp = busProperty(TOPIC_AUDIO, { volume: desiredVolume, muted });
 
-function effectiveGain() { return muted ? 0 : desiredVolume; }
+function effectiveGain() {
+  return muted ? 0 : desiredVolume;
+}
 
-export function getAudioCtx() { return audioCtx; }
-export function getMasterGain() { return masterGain; }
-export function getAnalyserFFT() { return analyserFFT; }
-export function getAnalyserWave() { return analyserWave; }
-export function getMasterVolume() { return desiredVolume; }
-export function isMuted() { return muted; }
+export function getAudioCtx() {
+  return audioCtx;
+}
+export function getMasterGain() {
+  return masterGain;
+}
+export function getAnalyserFFT() {
+  return analyserFFT;
+}
+export function getAnalyserWave() {
+  return analyserWave;
+}
+export function getMasterVolume() {
+  return desiredVolume;
+}
+export function isMuted() {
+  return muted;
+}
 export function setMasterVolume(v) {
   desiredVolume = clampVol(v);
-  storage.setNumber('cb-volume', desiredVolume);
+  storage.setNumber("cb-volume", desiredVolume);
   if (masterGain) masterGain.gain.value = effectiveGain();
   audioProp.set({ volume: desiredVolume, muted });
 }
 export function setMuted(m) {
   muted = !!m;
-  storage.setBool('cb-muted', muted);
+  storage.setBool("cb-muted", muted);
   if (masterGain) masterGain.gain.value = effectiveGain();
   audioProp.set({ volume: desiredVolume, muted });
 }
@@ -73,10 +89,10 @@ const _loadedScripts = new Map(); // url -> Promise
 export function loadScript(url) {
   if (_loadedScripts.has(url)) return _loadedScripts.get(url);
   const p = new Promise((resolve, reject) => {
-    const s = document.createElement('script');
+    const s = document.createElement("script");
     s.src = url;
     s.onload = () => resolve();
-    s.onerror = () => reject(new Error('Failed to load: ' + url));
+    s.onerror = () => reject(new Error("Failed to load: " + url));
     document.head.appendChild(s);
   });
   _loadedScripts.set(url, p);

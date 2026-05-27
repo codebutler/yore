@@ -2,7 +2,7 @@
 // helpers respect prefers-reduced-motion: when set, they skip to the end
 // state immediately. Durations are short by default; games can override.
 
-const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reduceMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export const DEAL_STAGGER_MS = 35;
 export const DEAL_DURATION_MS = 250;
@@ -21,10 +21,12 @@ export function staggerSequence(n, step, stagger = DEAL_STAGGER_MS) {
       if (canceled) return;
       step(i);
       if (reduce) continue;
-      await new Promise(r => setTimeout(r, stagger));
+      await new Promise((r) => setTimeout(r, stagger));
     }
   })();
-  return () => { canceled = true; };
+  return () => {
+    canceled = true;
+  };
 }
 
 // Animate `el` from its current screen position to (toX, toY) in its
@@ -34,18 +36,15 @@ export function moveTo(el, toX, toY, ms = MOVE_MS) {
   if (!el) return Promise.resolve();
   const fromX = parseFloat(el.style.left) || 0;
   const fromY = parseFloat(el.style.top) || 0;
-  el.style.left = toX + 'px';
-  el.style.top = toY + 'px';
+  el.style.left = toX + "px";
+  el.style.top = toY + "px";
   if (reduceMotion()) return Promise.resolve();
   const dx = fromX - toX;
   const dy = fromY - toY;
   if (dx === 0 && dy === 0) return Promise.resolve();
   const a = el.animate(
-    [
-      { transform: `translate(${dx}px, ${dy}px)` },
-      { transform: 'translate(0, 0)' },
-    ],
-    { duration: ms, easing: 'cubic-bezier(0.22, 0.61, 0.36, 1)' }
+    [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0, 0)" }],
+    { duration: ms, easing: "cubic-bezier(0.22, 0.61, 0.36, 1)" },
   );
   return a.finished.catch(() => {});
 }
@@ -53,26 +52,28 @@ export function moveTo(el, toX, toY, ms = MOVE_MS) {
 // 3D card flip. We swap the card's visible face at the midpoint.
 export function flipCard(el, doSwap, ms = FLIP_MS) {
   if (!el) return Promise.resolve();
-  if (reduceMotion()) { doSwap(); return Promise.resolve(); }
-  const half = ms / 2;
-  const a = el.animate(
-    [
-      { transform: 'rotateY(0deg)' },
-      { transform: 'rotateY(90deg)' },
-    ],
-    { duration: half, easing: 'ease-in', fill: 'forwards' }
-  );
-  return a.finished.then(() => {
+  if (reduceMotion()) {
     doSwap();
-    const b = el.animate(
-      [
-        { transform: 'rotateY(90deg)' },
-        { transform: 'rotateY(0deg)' },
-      ],
-      { duration: half, easing: 'ease-out' }
-    );
-    return b.finished.catch(() => {});
-  }).catch(() => { doSwap(); });
+    return Promise.resolve();
+  }
+  const half = ms / 2;
+  const a = el.animate([{ transform: "rotateY(0deg)" }, { transform: "rotateY(90deg)" }], {
+    duration: half,
+    easing: "ease-in",
+    fill: "forwards",
+  });
+  return a.finished
+    .then(() => {
+      doSwap();
+      const b = el.animate([{ transform: "rotateY(90deg)" }, { transform: "rotateY(0deg)" }], {
+        duration: half,
+        easing: "ease-out",
+      });
+      return b.finished.catch(() => {});
+    })
+    .catch(() => {
+      doSwap();
+    });
 }
 
 // Shrink + fade and resolve when the animation completes. Caller is
@@ -83,10 +84,10 @@ export function fadeOut(el, ms = 220) {
   if (reduceMotion()) return Promise.resolve();
   const a = el.animate(
     [
-      { transform: 'scale(1)', opacity: 1 },
-      { transform: 'scale(0.6)', opacity: 0 },
+      { transform: "scale(1)", opacity: 1 },
+      { transform: "scale(0.6)", opacity: 0 },
     ],
-    { duration: ms, easing: 'cubic-bezier(0.55, 0, 0.65, 1)', fill: 'forwards' }
+    { duration: ms, easing: "cubic-bezier(0.55, 0, 0.65, 1)", fill: "forwards" },
   );
   return a.finished.catch(() => {});
 }
@@ -97,13 +98,13 @@ export function shake(el) {
   if (!el || reduceMotion()) return Promise.resolve();
   const a = el.animate(
     [
-      { transform: 'translateX(0)' },
-      { transform: 'translateX(-4px)' },
-      { transform: 'translateX(4px)' },
-      { transform: 'translateX(-2px)' },
-      { transform: 'translateX(0)' },
+      { transform: "translateX(0)" },
+      { transform: "translateX(-4px)" },
+      { transform: "translateX(4px)" },
+      { transform: "translateX(-2px)" },
+      { transform: "translateX(0)" },
     ],
-    { duration: 180, easing: 'ease-out' }
+    { duration: 180, easing: "ease-out" },
   );
   return a.finished.catch(() => {});
 }
@@ -112,19 +113,21 @@ export function shake(el) {
 // the board with a random horizontal velocity, falls under gravity,
 // bounces off the bottom edge. We use rAF directly (not WAAPI) because
 // the trajectory is computed per-frame.
-export function winWaterfall(boardEl, cardEls, opts = {}) {
+export function winWaterfall(boardEl, cardEls, _opts = {}) {
   if (!boardEl || cardEls.length === 0) return Promise.resolve();
   if (reduceMotion()) return Promise.resolve();
   const board = boardEl.getBoundingClientRect();
   const cards = cardEls.map((el, i) => {
     const r = el.getBoundingClientRect();
     return {
-      el, i,
+      el,
+      i,
       x: parseFloat(el.style.left) || 0,
       y: parseFloat(el.style.top) || 0,
       vx: (Math.random() - 0.5) * 8 - (i % 2 ? 4 : -4),
       vy: -Math.random() * 4 - 1,
-      w: r.width, h: r.height,
+      w: r.width,
+      h: r.height,
       alive: true,
     };
   });
@@ -138,7 +141,7 @@ export function winWaterfall(boardEl, cardEls, opts = {}) {
   const launchEvery = 6; // frames between launches
   let frame = 0;
 
-  return new Promise(resolve => {
+  return new Promise((resolve) => {
     function tick() {
       frame++;
       if (frame % launchEvery === 0 && nextIdx < cards.length) {
@@ -158,8 +161,8 @@ export function winWaterfall(boardEl, cardEls, opts = {}) {
           // Friction so it eventually rolls offscreen
           c.vx *= 0.98;
         }
-        c.el.style.left = c.x + 'px';
-        c.el.style.top = c.y + 'px';
+        c.el.style.left = c.x + "px";
+        c.el.style.top = c.y + "px";
         if (c.x < left || c.x > right) c.alive = false;
         else anyAlive = true;
       }

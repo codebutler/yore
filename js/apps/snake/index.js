@@ -3,8 +3,8 @@
 // The game logic lives in ./game.js; this file just builds the
 // fullscreen host and bridges start/stop/isActive to it.
 
-import { makeWallpaperHost } from '../lib/toy-shell.js';
-import { createGame } from './game.js';
+import { makeWallpaperHost } from "../lib/toy-shell.js";
+import { createGame } from "./game.js";
 
 export function create() {
   let host = null;
@@ -12,7 +12,7 @@ export function create() {
 
   function start(clickX = null, clickY = null) {
     if (game) return;
-    host = makeWallpaperHost({ id: 'snake' });
+    host = makeWallpaperHost({ id: "snake" });
     host.requestQuit = stop;
     game = createGame(host, { clickX, clickY });
   }
@@ -21,10 +21,15 @@ export function create() {
     if (!game) return;
     game.destroy();
     game = null;
-    if (host) { host.teardown(); host = null; }
+    if (host) {
+      host.teardown();
+      host = null;
+    }
   }
 
-  function isActive() { return game !== null; }
+  function isActive() {
+    return game !== null;
+  }
 
   return { start, stop, isActive };
 }

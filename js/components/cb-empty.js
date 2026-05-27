@@ -10,17 +10,17 @@
 // positioned; inline uses just drop it in flow. Toggle visibility via the
 // `hidden` attribute.
 
-import { importCss } from '../css-import.js';
+import { importCss } from "../css-import.js";
 
-const sheet = await importCss(import.meta.url, '../../css/cb-empty.css');
+const sheet = await importCss(import.meta.url, "../../css/cb-empty.css");
 
 class CbEmpty extends HTMLElement {
   connectedCallback() {
     if (this._init) return;
     this._init = true;
-    const root = this.attachShadow({ mode: 'open' });
+    const root = this.attachShadow({ mode: "open" });
     root.adoptedStyleSheets = [sheet];
-    root.appendChild(document.createElement('slot'));
+    root.appendChild(document.createElement("slot"));
   }
 }
-customElements.define('cb-empty', CbEmpty);
+customElements.define("cb-empty", CbEmpty);

@@ -16,9 +16,9 @@
 // The game is responsible for relayout() after onCommit; dnd only moves
 // the visual cards back to the source on cancel.
 
-import { pileFootprintRect } from './pile.js';
-import { shake } from './anim.js';
-import { play as sfx } from './sfx.js';
+import { pileFootprintRect } from "./pile.js";
+import { shake } from "./anim.js";
+import { play as sfx } from "./sfx.js";
 
 const DRAG_THRESHOLD = 4; // px before we treat it as a drag
 const DOUBLE_TAP_MS = 280;
@@ -32,7 +32,7 @@ export function makeDnd(opts) {
 
   function findCardEl(el) {
     while (el && el !== board) {
-      if (el.classList && el.classList.contains('card')) return el;
+      if (el.classList && el.classList.contains("card")) return el;
       el = el.parentElement;
     }
     return null;
@@ -40,7 +40,7 @@ export function makeDnd(opts) {
 
   function findPileEl(el) {
     while (el && el !== board) {
-      if (el.classList && el.classList.contains('pile')) return el;
+      if (el.classList && el.classList.contains("pile")) return el;
       el = el.parentElement;
     }
     return null;
@@ -50,7 +50,7 @@ export function makeDnd(opts) {
     const piles = getPiles();
     const id = cardEl.dataset.id;
     for (const p of Object.values(piles)) {
-      const idx = p.cards.findIndex(c => c.id === id);
+      const idx = p.cards.findIndex((c) => c.id === id);
       if (idx !== -1) return { pile: p, idx, card: p.cards[idx] };
     }
     return null;
@@ -71,7 +71,10 @@ export function makeDnd(opts) {
       const cy = (r.top + r.bottom) / 2;
       // Prefer the pile whose center is closest
       const d = (cx - x) * (cx - x) + (cy - y) * (cy - y);
-      if (bestArea < 0 || d < bestArea) { bestArea = d; best = p; }
+      if (bestArea < 0 || d < bestArea) {
+        bestArea = d;
+        best = p;
+      }
     }
     return best;
   }
@@ -100,8 +103,8 @@ export function makeDnd(opts) {
     }
     // Begin a potential drag (no movement yet). If the user releases
     // without moving past the threshold, it's treated as a tap.
-    const els = picks.map(c => board.querySelector(`.card[data-id="${c.id}"]`)).filter(Boolean);
-    const startRects = els.map(el => ({
+    const els = picks.map((c) => board.querySelector(`.card[data-id="${c.id}"]`)).filter(Boolean);
+    const startRects = els.map((el) => ({
       el,
       x: parseFloat(el.style.left) || 0,
       y: parseFloat(el.style.top) || 0,
@@ -109,15 +112,19 @@ export function makeDnd(opts) {
     const startX = e.clientX;
     const startY = e.clientY;
     dragging = {
-      picks, els, startRects, found,
-      startX, startY,
+      picks,
+      els,
+      startRects,
+      found,
+      startX,
+      startY,
       isDragging: false,
       pointerId: e.pointerId,
     };
     board.setPointerCapture?.(e.pointerId);
-    window.addEventListener('pointermove', onPointerMove);
-    window.addEventListener('pointerup', onPointerUp);
-    window.addEventListener('pointercancel', onPointerCancel);
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerCancel);
     e.preventDefault();
   }
 
@@ -130,8 +137,8 @@ export function makeDnd(opts) {
     const startedAt = performance.now();
     const id = cardEl.dataset.id;
     const cleanup = () => {
-      window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointermove', mv);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointermove", mv);
     };
     const mv = (ev) => {
       if (Math.hypot(ev.clientX - startX, ev.clientY - startY) > DRAG_THRESHOLD) cleanup();
@@ -142,13 +149,13 @@ export function makeDnd(opts) {
       if (performance.now() - startedAt > 600) return;
       handleTap(found, id);
     };
-    window.addEventListener('pointermove', mv);
-    window.addEventListener('pointerup', up);
+    window.addEventListener("pointermove", mv);
+    window.addEventListener("pointerup", up);
   }
 
   function handleTap(found, id) {
     const now = performance.now();
-    const isDouble = (now - lastTapTime < DOUBLE_TAP_MS) && lastTapCardId === id;
+    const isDouble = now - lastTapTime < DOUBLE_TAP_MS && lastTapCardId === id;
     lastTapTime = now;
     lastTapCardId = id;
     if (isDouble && onDoubleTap) onDoubleTap(found.card, found.pile, found.idx);
@@ -163,15 +170,15 @@ export function makeDnd(opts) {
       if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
       dragging.isDragging = true;
       // Lift cards to a high z-index so they paint over everything.
-      dragging.els.forEach(el => {
-        el.classList.add('dragging');
-        el.style.zIndex = '9999';
+      dragging.els.forEach((el) => {
+        el.classList.add("dragging");
+        el.style.zIndex = "9999";
       });
     }
     dragging.els.forEach((el, i) => {
       const r = dragging.startRects[i];
-      el.style.left = (r.x + dx) + 'px';
-      el.style.top = (r.y + dy) + 'px';
+      el.style.left = r.x + dx + "px";
+      el.style.top = r.y + dy + "px";
     });
   }
 
@@ -180,11 +187,11 @@ export function makeDnd(opts) {
     const wasDragging = dragging.isDragging;
     const ctx = dragging;
     dragging = null;
-    window.removeEventListener('pointermove', onPointerMove);
-    window.removeEventListener('pointerup', onPointerUp);
-    window.removeEventListener('pointercancel', onPointerCancel);
+    window.removeEventListener("pointermove", onPointerMove);
+    window.removeEventListener("pointerup", onPointerUp);
+    window.removeEventListener("pointercancel", onPointerCancel);
 
-    ctx.els.forEach(el => el.classList.remove('dragging'));
+    ctx.els.forEach((el) => el.classList.remove("dragging"));
 
     if (!wasDragging) {
       handleTap(ctx.found, ctx.found.card.id);
@@ -195,17 +202,17 @@ export function makeDnd(opts) {
     const ok = target && target !== ctx.found.pile && canDrop(ctx.picks, ctx.found.pile, target);
     if (ok) {
       onCommit(ctx.picks, ctx.found.pile, target);
-      sfx('place');
+      sfx("place");
     } else {
       // Snap back: restore original positions.
       ctx.els.forEach((el, i) => {
         const r = ctx.startRects[i];
-        el.style.left = r.x + 'px';
-        el.style.top = r.y + 'px';
+        el.style.left = r.x + "px";
+        el.style.top = r.y + "px";
       });
       if (target && target !== ctx.found.pile) {
         // Tried to drop but it wasn't legal.
-        sfx('invalid');
+        sfx("invalid");
         shake(ctx.els[0]);
       }
     }
@@ -215,23 +222,23 @@ export function makeDnd(opts) {
     if (!dragging) return;
     const ctx = dragging;
     dragging = null;
-    window.removeEventListener('pointermove', onPointerMove);
-    window.removeEventListener('pointerup', onPointerUp);
-    window.removeEventListener('pointercancel', onPointerCancel);
+    window.removeEventListener("pointermove", onPointerMove);
+    window.removeEventListener("pointerup", onPointerUp);
+    window.removeEventListener("pointercancel", onPointerCancel);
     ctx.els.forEach((el, i) => {
-      el.classList.remove('dragging');
+      el.classList.remove("dragging");
       const r = ctx.startRects[i];
-      el.style.left = r.x + 'px';
-      el.style.top = r.y + 'px';
+      el.style.left = r.x + "px";
+      el.style.top = r.y + "px";
     });
   }
 
   return {
     attach() {
-      board.addEventListener('pointerdown', onPointerDown);
+      board.addEventListener("pointerdown", onPointerDown);
     },
     detach() {
-      board.removeEventListener('pointerdown', onPointerDown);
+      board.removeEventListener("pointerdown", onPointerDown);
     },
   };
 }

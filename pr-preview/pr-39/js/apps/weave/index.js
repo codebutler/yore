@@ -21,9 +21,14 @@ import {
   write as vfsWrite,
   patch as vfsPatch,
   mkdir,
+  rename as vfsRename,
+  move as vfsMove,
+  copy as vfsCopy,
+  moveToTrash,
   appFolderIcon,
 } from "../../vfs/index.js";
 import { promptDialog, confirmDialog, customDialog } from "../../dialog.js";
+import { openMenu } from "../../menu.js";
 import { openApp } from "../../app-registry.js";
 import { getIdentity } from "../../net-fs/identity.js";
 import { SITE_ROOT } from "../../net-web/config.js";
@@ -76,6 +81,10 @@ export function create() {
   let saveTimer = null;
   let statusTimer = null;
   let previewTimer = null;
+  // Tree state: which folders are open, and the folder new items land in
+  // (a selected folder, else the open page's folder, else the site root).
+  const expanded = new Set();
+  let selectedFolder = null;
 
   function isVisible() {
     return !!(win && win.isConnected && !win.classList.contains("minimized"));
@@ -110,6 +119,8 @@ export function create() {
     pages = [];
     currentPath = null;
     previewing = false;
+    selectedFolder = null;
+    expanded.clear();
   }
 
   function wireUp(mountedWin, root) {
@@ -159,16 +170,38 @@ export function create() {
     els.toolbar.addEventListener("toolbar-action", (/** @type {CustomEvent} */ e) => {
       switch (e.detail.act) {
         case "new":
-          newPage();
+          newPage(targetDir());
+          break;
+        case "new-folder":
+          newFolder(targetDir());
           break;
         case "view":
           viewInSurf();
           break;
       }
     });
-    els.pages.addEventListener("sidebar-change", (/** @type {CustomEvent} */ e) => {
-      selectPage(e.detail.value);
+    // Pages tree: select to open (leaf) or target (branch); right-click for the
+    // context menu; drag a page/folder onto a folder (or empty space) to move.
+    els.pages.dnd = true;
+    els.pages.addEventListener("tree-select", (/** @type {CustomEvent} */ e) => {
+      if (e.detail.kind === "leaf") {
+        selectedFolder = null;
+        selectPage(e.detail.id);
+      } else {
+        selectedFolder = e.detail.id;
+      }
     });
+    els.pages.addEventListener("tree-toggle", (/** @type {CustomEvent} */ e) => {
+      if (e.detail.expanded) expanded.add(e.detail.id);
+      else expanded.delete(e.detail.id);
+    });
+    els.pages.addEventListener("tree-context", (/** @type {CustomEvent} */ e) =>
+      openTreeMenu(e.detail),
+    );
+    els.pages.addEventListener("tree-move", (/** @type {CustomEvent} */ e) =>
+      moveItem(e.detail.sourceId, e.detail.targetId),
+    );
+    els.pages.addEventListener("keydown", onTreeKeydown);
     // Dev-pane tabs: Preview (iframe) / Store / Request / Console.
     els.devtabs.addEventListener("tab-change", (/** @type {CustomEvent} */ e) => {
       showDevView(e.detail.value);
@@ -236,28 +269,42 @@ export function create() {
     updateStatus();
   }
 
-  async function renderPageList() {
-    const sidebar = els.pages;
-    while (sidebar.firstChild) sidebar.removeChild(sidebar.firstChild);
-    const sec = document.createElement("cb-sidebar-section");
-    sec.setAttribute("header", "Pages");
+  // Build the cb-tree from the site's folder structure: folders are branches
+  // (recursing), pages are leaves. `pages` is rebuilt as a flat list of every
+  // page leaf (used for the count + cold-start selection).
+  async function buildNodes(dir) {
     let entries = [];
     try {
-      entries = await vfsList(SITE_ROOT);
+      entries = await vfsList(dir);
     } catch {}
-    pages = entries
+    const folders = entries
+      .filter((e) => e.type === "folder")
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const files = entries
       .filter((e) => e.type === "webpage" || e.type === "note")
       .sort((a, b) => a.name.localeCompare(b.name));
-    for (const p of pages) {
-      const it = document.createElement("cb-sidebar-item");
-      it.setAttribute("value", p.path);
-      const lbl = document.createElement("span");
-      lbl.textContent = p.name;
-      it.appendChild(lbl);
-      sec.appendChild(it);
+    const nodes = [];
+    for (const f of folders) {
+      nodes.push({
+        id: f.path,
+        label: f.name,
+        icon: "px-folder",
+        children: await buildNodes(f.path),
+      });
     }
-    sidebar.appendChild(sec);
-    if (currentPath) sidebar.value = currentPath;
+    for (const p of files) {
+      nodes.push({ id: p.path, label: p.name, icon: "px-file-text" });
+      pages.push({ path: p.path, name: p.name });
+    }
+    return nodes;
+  }
+
+  async function renderPageList() {
+    pages = [];
+    const nodes = await buildNodes(SITE_ROOT);
+    els.pages.nodes = nodes;
+    els.pages.expanded = expanded;
+    if (currentPath) els.pages.value = currentPath;
   }
 
   async function selectPage(path) {
@@ -290,7 +337,7 @@ export function create() {
     }
   }
 
-  async function newPage() {
+  async function newPage(dir = SITE_ROOT) {
     // Title + format (Markdown or HTML). The format picks the file extension
     // and starter; HTML pages are authored + rendered as raw HTML (the chrome
     // wrapper still applies), Markdown pages go through the converter.
@@ -326,7 +373,7 @@ export function create() {
     if (!ok) return;
     const ext = /** @type {any} */ (select).value === "html" ? ".html" : ".md";
     await doSave();
-    const path = await uniquePagePath(SITE_ROOT, input.value.trim(), ext);
+    const path = await uniquePagePath(dir, input.value.trim(), ext);
     const name = path
       .split("/")
       .pop()
@@ -346,9 +393,225 @@ export function create() {
       console.warn("[weave] new page failed:", e);
       return;
     }
+    if (dir !== SITE_ROOT) expanded.add(dir);
     await renderPageList();
     await selectPage(path);
     els.text.focus();
+  }
+
+  // The folder new items land in: an explicitly selected folder, else the open
+  // page's folder, else the site root.
+  function targetDir() {
+    if (selectedFolder) return selectedFolder;
+    if (currentPath) {
+      const slash = currentPath.lastIndexOf("/");
+      return slash > 0 ? currentPath.slice(0, slash) : SITE_ROOT;
+    }
+    return SITE_ROOT;
+  }
+
+  async function newFolder(dir = SITE_ROOT) {
+    const name = await promptDialog("Folder name", {
+      title: "New Folder",
+      okLabel: "Create",
+      trim: true,
+    });
+    if (name == null) return;
+    const clean = name.replace(/[/\\]/g, "-").trim() || "Folder";
+    let path = dir + "/" + clean;
+    let n = 2;
+    while (await vfsStat(path).catch(() => null)) path = dir + "/" + clean + " " + n++;
+    try {
+      await mkdir(path, { icon: appFolderIcon("px-folder") });
+    } catch (e) {
+      console.warn("[weave] new folder failed:", e);
+      return;
+    }
+    if (dir !== SITE_ROOT) expanded.add(dir);
+    expanded.add(path);
+    selectedFolder = path;
+    await renderPageList();
+    els.pages.value = path;
+  }
+
+  // Rename a page or folder in place (within its parent). For a page this also
+  // changes its served URL; for a folder the children move with it.
+  async function renameItem(path) {
+    if (!path) return;
+    const slash = path.lastIndexOf("/");
+    const parent = path.slice(0, slash);
+    const oldName = path.slice(slash + 1);
+    const next = await promptDialog("New name", {
+      title: "Rename",
+      defaultValue: oldName,
+      okLabel: "Rename",
+      trim: true,
+    });
+    if (next == null) return;
+    const clean = next.replace(/[/\\]/g, "-").trim();
+    if (!clean || clean === oldName) return;
+    const dst = parent + "/" + clean;
+    if (await vfsStat(dst).catch(() => null)) {
+      await alertOnce(`"${clean}" already exists here.`);
+      return;
+    }
+    try {
+      await doSave();
+      await vfsRename(path, dst);
+    } catch (e) {
+      console.warn("[weave] rename failed:", e);
+      return;
+    }
+    // Keep the open page / expansion pointed at the new path.
+    if (currentPath === path) currentPath = dst;
+    else if (currentPath && currentPath.startsWith(path + "/")) {
+      currentPath = dst + currentPath.slice(path.length);
+    }
+    if (expanded.delete(path)) expanded.add(dst);
+    await renderPageList();
+    if (currentPath) els.pages.value = currentPath;
+  }
+
+  async function duplicatePage(path) {
+    if (!path) return;
+    const slash = path.lastIndexOf("/");
+    const parent = path.slice(0, slash);
+    const base = path.slice(slash + 1);
+    const dot = base.lastIndexOf(".");
+    const stem = dot > 0 ? base.slice(0, dot) : base;
+    const ext = dot > 0 ? base.slice(dot) : "";
+    let dst = parent + "/" + stem + " copy" + ext;
+    let n = 2;
+    while (await vfsStat(dst).catch(() => null)) dst = parent + "/" + stem + " copy " + n++ + ext;
+    try {
+      await doSave();
+      await vfsCopy(path, dst);
+    } catch (e) {
+      console.warn("[weave] duplicate failed:", e);
+      return;
+    }
+    await renderPageList();
+    await selectPage(dst);
+  }
+
+  async function deleteItem(path, isFolder) {
+    if (!path) return;
+    const name = path.slice(path.lastIndexOf("/") + 1);
+    const ok = await confirmDialog(
+      isFolder
+        ? `Move folder "${name}" and everything in it to the Trash?`
+        : `Move "${name}" to the Trash?`,
+    );
+    if (!ok) return;
+    try {
+      await moveToTrash(path);
+    } catch (e) {
+      console.warn("[weave] delete failed:", e);
+      return;
+    }
+    expanded.delete(path);
+    if (currentPath === path || (currentPath && currentPath.startsWith(path + "/"))) {
+      currentPath = null;
+    }
+    if (selectedFolder === path) selectedFolder = null;
+    await renderPageList();
+    if (!currentPath) {
+      // Open whatever's left (prefer the root index), or clear the editor.
+      const idx = pages.find((p) => /^index(\.\w+)?$/i.test(p.name)) || pages[0];
+      if (idx) await selectPage(idx.path);
+      else {
+        els.text.value = "";
+        els.text.disabled = true;
+        els.pages.value = null;
+      }
+    }
+    updateStatus();
+  }
+
+  // Drag-drop move: source page/folder → target folder (null = site root).
+  async function moveItem(sourceId, targetId) {
+    const destDir = targetId || SITE_ROOT;
+    const base = sourceId.slice(sourceId.lastIndexOf("/") + 1);
+    if (sourceId.slice(0, sourceId.lastIndexOf("/")) === destDir) return; // already here
+    const dst = destDir + "/" + base;
+    if (await vfsStat(dst).catch(() => null)) {
+      await alertOnce(`"${base}" already exists there.`);
+      return;
+    }
+    try {
+      await doSave();
+      await vfsMove(sourceId, dst);
+    } catch (e) {
+      console.warn("[weave] move failed:", e);
+      return;
+    }
+    if (currentPath === sourceId) currentPath = dst;
+    else if (currentPath && currentPath.startsWith(sourceId + "/")) {
+      currentPath = dst + currentPath.slice(sourceId.length);
+    }
+    if (expanded.delete(sourceId)) expanded.add(dst);
+    if (targetId) expanded.add(targetId);
+    await renderPageList();
+    if (currentPath) els.pages.value = currentPath;
+  }
+
+  // Right-click menu, tailored to what was clicked (page / folder / empty).
+  function openTreeMenu({ kind, id, x, y }) {
+    let items;
+    if (kind === "leaf") {
+      items = [
+        { label: "Open in Surf", icon: "px-external-link", action: () => viewInSurf(id) },
+        { label: "Rename", icon: "px-edit", action: () => renameItem(id) },
+        { label: "Duplicate", icon: "px-copy", action: () => duplicatePage(id) },
+        { separator: true },
+        { label: "Delete", icon: "px-trash", action: () => deleteItem(id, false) },
+      ];
+    } else if (kind === "branch") {
+      items = [
+        { label: "New Page", icon: "px-plus", action: () => newPage(id) },
+        { label: "New Folder", icon: "px-folder", action: () => newFolder(id) },
+        { separator: true },
+        { label: "Rename", icon: "px-edit", action: () => renameItem(id) },
+        { label: "Delete", icon: "px-trash", action: () => deleteItem(id, true) },
+      ];
+    } else {
+      items = [
+        { label: "New Page", icon: "px-plus", action: () => newPage(SITE_ROOT) },
+        { label: "New Folder", icon: "px-folder", action: () => newFolder(SITE_ROOT) },
+      ];
+    }
+    openMenu({ x, y, items });
+  }
+
+  // Keyboard on the focused tree: Delete → Trash, F2 → rename, Enter → open.
+  function onTreeKeydown(e) {
+    const sel = els.pages.value;
+    if (!sel) return;
+    if (e.key === "Delete" || e.key === "Backspace") {
+      e.preventDefault();
+      vfsStat(sel)
+        .then((rec) => deleteItem(sel, rec?.type === "folder"))
+        .catch(() => {});
+    } else if (e.key === "F2") {
+      e.preventDefault();
+      renameItem(sel);
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      vfsStat(sel)
+        .then((rec) => {
+          if (rec && rec.type === "folder") {
+            expanded.add(sel);
+            renderPageList();
+          } else selectPage(sel);
+        })
+        .catch(() => {});
+    }
+  }
+
+  // One-at-a-time info alert (avoids stacking dialogs on rapid actions).
+  async function alertOnce(msg) {
+    const { alertDialog } = await import("../../dialog.js");
+    await alertDialog(msg);
   }
 
   // Reconcile the preview chrome with the toggle state: show/hide the pane
@@ -561,17 +824,17 @@ export function create() {
 
   // Open the current page in Surf at its real surf:// address, so it loads
   // through the loopback web server (scripts run) — not the raw file view.
-  async function viewInSurf() {
-    if (!currentPath) return;
+  async function viewInSurf(path = currentPath) {
+    if (!path) return;
     await doSave();
     let pubkey = null;
     try {
       pubkey = (await getIdentity()).pubkey;
     } catch {}
     if (!pubkey) return;
-    const rel = currentPath.startsWith(SITE_ROOT)
-      ? currentPath.slice(SITE_ROOT.length)
-      : "/" + currentPath.split("/").pop();
+    const rel = path.startsWith(SITE_ROOT)
+      ? path.slice(SITE_ROOT.length)
+      : "/" + path.split("/").pop();
     openApp("surf", { url: "surf://" + pubkey + rel });
   }
 

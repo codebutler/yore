@@ -2,11 +2,12 @@
   <div class="weave-body">
     <cb-toolbar class="weave-toolbar">
       <cb-tool-button icon act="new" data-tooltip="New page"><span class="px-icon px-plus"></span></cb-tool-button>
+      <cb-tool-button icon act="new-folder" data-tooltip="New folder"><span class="px-icon px-folder"></span></cb-tool-button>
       <span class="weave-spacer"></span>
       <cb-tool-button icon act="view" data-tooltip="Open in Surf"><span class="px-icon px-external-link"></span></cb-tool-button>
     </cb-toolbar>
     <div class="weave-main">
-      <cb-sidebar class="weave-pages"></cb-sidebar>
+      <cb-tree class="weave-pages"></cb-tree>
       <div class="weave-edit">
         <div class="weave-area-wrap">
           <textarea class="weave-text" spellcheck="false" placeholder="Write your page in Markdown. Embed a script with &lt;?wren … ?&gt;."></textarea>

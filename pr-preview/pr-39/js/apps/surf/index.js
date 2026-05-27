@@ -39,7 +39,6 @@ import {
   onReady,
 } from "../../net-web/index.js";
 import { networkState } from "../../network/index.js";
-import { renderPage } from "../../net-web/render.js";
 
 // ── URL helpers ─────────────────────────────────────────────────────────
 
@@ -335,37 +334,27 @@ function wireUpInstance(win, root) {
     }
 
     if (entry && (entry.type === "webpage" || entry.type === "note")) {
+      // file:// is a raw VFS view — render the stored markdown as-is, never
+      // executing `<?wren ?>`. To run your own site's scripts, view it via
+      // its surf://<pubkey>/ address ("My Site"), which loops back through
+      // the host the same way a peer's request does.
       setLabel(entry.title || entry.name);
-      const rel = "/" + (vfsPath.split("/").pop() || "");
       if (typeof entry.body === "string") {
-        await renderLocal(entry.body, rel);
+        renderMarkdown(entry.body);
       } else if (entry.file && entry.file.endsWith(".md")) {
         const text = await fetchText(entry.file);
-        if (text == null) {
-          showNotFound(url);
-        } else await renderLocal(text, rel);
+        if (text == null) showNotFound(url);
+        else renderMarkdown(text);
       } else if (entry.file) {
         setSrc(entry.file);
       } else {
-        await renderLocal("", rel);
+        renderMarkdown("");
       }
       setLoading(false);
       return;
     }
     showNotFound(url);
     setLoading(false);
-  }
-
-  // Run a local page's scripts against our own Store (so the counter ticks
-  // when previewing our own site), then render the markdown.
-  async function renderLocal(body, rel) {
-    let out = body;
-    try {
-      out = await renderPage(body, { path: rel, query: {} });
-    } catch (e) {
-      console.warn("[surf] local render failed:", e);
-    }
-    renderMarkdown(out);
   }
 
   async function resolveLocalHome(folderPath) {

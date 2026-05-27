@@ -13,6 +13,9 @@ import { stripMarkup } from "./text.js";
 
 const DEFAULT_VOICE = { speed: 72, pitch: 64, throat: 128, mouth: 128 };
 const SAMPLE_RATE = 22050;
+// SAM is 8-bit and buzzy; a gentle low-pass (handled in tts.js) shaves the
+// high-frequency grit/aliasing while leaving the speech formants intact.
+const LOWPASS_HZ = 5500;
 
 // Current voice params — swapped by configure() so the registry's SAM
 // presets (Elf, Little Robot, …) share this one engine module.
@@ -37,7 +40,7 @@ export default {
     voice = { ...DEFAULT_VOICE, ...(cfg || {}) };
     sam = null;
   },
-  /** @returns {Promise<{ pcm: Float32Array, sampleRate: number } | null>} */
+  /** @returns {Promise<{ pcm: Float32Array, sampleRate: number, lowpass?: number } | null>} */
   async render(text) {
     const clean = sanitizeForSam(text);
     if (!clean) return null;
@@ -53,6 +56,10 @@ export default {
     if (!pcm || pcm === true || typeof pcm.length !== "number" || !pcm.length) {
       return null;
     }
-    return { pcm: /** @type {Float32Array} */ (pcm), sampleRate: SAMPLE_RATE };
+    return {
+      pcm: /** @type {Float32Array} */ (pcm),
+      sampleRate: SAMPLE_RATE,
+      lowpass: LOWPASS_HZ,
+    };
   },
 };

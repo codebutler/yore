@@ -186,7 +186,9 @@ function openMemberMenu(state, x, y, pubkey, _screenName) {
   const isSelf = pubkey === id.signingPubkey;
   const canKick = !isSelf && isOwnerOrOpOf(state.slug, id.signingPubkey);
   const items = [];
-  if (!isSelf) items.push({ label: "Send IM", action: () => onOpenIm && onOpenIm(pubkey) });
+  // Send IM is allowed to self — a self-IM round-trips through the loopback
+  // (you see it sent and received).
+  items.push({ label: "Send IM", action: () => onOpenIm && onOpenIm(pubkey) });
   items.push({ label: "Get Info", action: () => onOpenGetInfo && onOpenGetInfo(pubkey) });
   if (!isSelf)
     items.push({

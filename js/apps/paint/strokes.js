@@ -13,18 +13,18 @@
 //     fill                → { point: {x,y} }
 //     clear               → no op fields
 
-import { stampLine, strokeRect, strokeEllipse, floodFill } from '../../pixel-draw.js';
+import { stampLine, strokeRect, strokeEllipse, floodFill } from "../../pixel-draw.js";
 
-const ERASER_COLOR = '#ffffff';
+const ERASER_COLOR = "#ffffff";
 
 export function applyStroke(stroke, baseCtx) {
-  const color = stroke.tool === 'eraser' ? ERASER_COLOR : stroke.color;
-  const size = stroke.tool === 'pencil' ? 1 : (stroke.size || 1);
+  const color = stroke.tool === "eraser" ? ERASER_COLOR : stroke.color;
+  const size = stroke.tool === "pencil" ? 1 : stroke.size || 1;
 
   switch (stroke.tool) {
-    case 'pencil':
-    case 'brush':
-    case 'eraser': {
+    case "pencil":
+    case "brush":
+    case "eraser": {
       const pts = stroke.points || [];
       if (pts.length === 0) return;
       if (pts.length === 1) {
@@ -32,25 +32,34 @@ export function applyStroke(stroke, baseCtx) {
         return;
       }
       for (let i = 1; i < pts.length; i++) {
-        const a = pts[i - 1], b = pts[i];
+        const a = pts[i - 1],
+          b = pts[i];
         stampLine(baseCtx, a.x, a.y, b.x, b.y, color, size);
       }
       return;
     }
-    case 'line':
+    case "line":
       stampLine(baseCtx, stroke.start.x, stroke.start.y, stroke.end.x, stroke.end.y, color, size);
       return;
-    case 'rect':
+    case "rect":
       strokeRect(baseCtx, stroke.start.x, stroke.start.y, stroke.end.x, stroke.end.y, color, size);
       return;
-    case 'ellipse':
-      strokeEllipse(baseCtx, stroke.start.x, stroke.start.y, stroke.end.x, stroke.end.y, color, size);
+    case "ellipse":
+      strokeEllipse(
+        baseCtx,
+        stroke.start.x,
+        stroke.start.y,
+        stroke.end.x,
+        stroke.end.y,
+        color,
+        size,
+      );
       return;
-    case 'fill':
+    case "fill":
       floodFill(baseCtx, stroke.point.x, stroke.point.y, color);
       return;
-    case 'clear':
-      baseCtx.fillStyle = '#ffffff';
+    case "clear":
+      baseCtx.fillStyle = "#ffffff";
       baseCtx.fillRect(0, 0, baseCtx.canvas.width, baseCtx.canvas.height);
       return;
   }
@@ -60,7 +69,7 @@ export function newStrokeId() {
   const b = crypto.getRandomValues(new Uint8Array(16));
   b[6] = (b[6] & 0x0f) | 0x40;
   b[8] = (b[8] & 0x3f) | 0x80;
-  let h = '';
-  for (const x of b) h += x.toString(16).padStart(2, '0');
-  return `${h.substr(0,8)}-${h.substr(8,4)}-${h.substr(12,4)}-${h.substr(16,4)}-${h.substr(20,12)}`;
+  let h = "";
+  for (const x of b) h += x.toString(16).padStart(2, "0");
+  return `${h.substr(0, 8)}-${h.substr(8, 4)}-${h.substr(12, 4)}-${h.substr(16, 4)}-${h.substr(20, 12)}`;
 }

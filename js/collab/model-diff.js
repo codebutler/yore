@@ -12,10 +12,10 @@
 // Deterministic JSON with sorted object keys, so re-ordering a unit's
 // fields (e.g. {v,f} vs {f,v}) doesn't read as a change.
 export function stableStringify(value) {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value);
-  if (Array.isArray(value)) return '[' + value.map(stableStringify).join(',') + ']';
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return "[" + value.map(stableStringify).join(",") + "]";
   const keys = Object.keys(value).sort();
-  return '{' + keys.map(k => JSON.stringify(k) + ':' + stableStringify(value[k])).join(',') + '}';
+  return "{" + keys.map((k) => JSON.stringify(k) + ":" + stableStringify(value[k])).join(",") + "}";
 }
 
 // Serialize a {key: value} unit map to {key: stableJSON} for cheap compares.
@@ -51,7 +51,7 @@ export function pushUnits(ymap, prevSnap, units) {
       for (const k of del) ymap.delete(k);
     };
     const doc = ymap.doc;
-    if (doc && typeof doc.transact === 'function') doc.transact(run, 'local');
+    if (doc && typeof doc.transact === "function") doc.transact(run, "local");
     else run();
   }
   return curSnap;
@@ -60,6 +60,8 @@ export function pushUnits(ymap, prevSnap, units) {
 // Read a Y.Map back into a plain {key: value} object.
 export function readUnits(ymap) {
   const out = {};
-  ymap.forEach((v, k) => { out[k] = v; });
+  ymap.forEach((v, k) => {
+    out[k] = v;
+  });
   return out;
 }

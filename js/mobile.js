@@ -11,20 +11,20 @@
 //      not consulted: a narrow desktop window is still a desktop.
 
 function detect() {
-  if (typeof matchMedia !== 'function') return false;
+  if (typeof matchMedia !== "function") return false;
   try {
     const p = new URLSearchParams(location.search);
-    if (p.get('mobile') === '1') return true;
-    if (p.get('mobile') === '0') return false;
+    if (p.get("mobile") === "1") return true;
+    if (p.get("mobile") === "0") return false;
   } catch {}
   try {
-    if (localStorage.getItem('mobileMode') === '1') return true;
+    if (localStorage.getItem("mobileMode") === "1") return true;
   } catch {}
-  return matchMedia('(pointer: coarse)').matches;
+  return matchMedia("(pointer: coarse)").matches;
 }
 
-if (detect()) document.documentElement.classList.add('mobile');
+if (detect()) document.documentElement.classList.add("mobile");
 
 export function isMobile() {
-  return document.documentElement.classList.contains('mobile');
+  return document.documentElement.classList.contains("mobile");
 }

@@ -4,8 +4,5 @@
 // is the fussiest — see voices/sam.js).
 
 export function stripMarkup(text) {
-  return String(text)
-    .replace(/\*/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  return String(text).replace(/\*/g, " ").replace(/\s+/g, " ").trim();
 }

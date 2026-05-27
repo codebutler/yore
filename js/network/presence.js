@@ -29,14 +29,14 @@ const DEFAULT_RETRY_DELAYS = [100, 1500, 5000];
 
 export function installPresenceProtocol(room, opts) {
   const {
-    action = 'presence',
+    action = "presence",
     heartbeatMs = DEFAULT_HEARTBEAT_MS,
     retryDelays = DEFAULT_RETRY_DELAYS,
     build,
     recv,
   } = opts || {};
-  if (!room) throw new Error('installPresenceProtocol: room is required');
-  if (typeof build !== 'function') throw new Error('installPresenceProtocol: build is required');
+  if (!room) throw new Error("installPresenceProtocol: room is required");
+  if (typeof build !== "function") throw new Error("installPresenceProtocol: build is required");
 
   const [sendPresence, recvPresence] = room.makeAction(action);
 
@@ -52,7 +52,7 @@ export function installPresenceProtocol(room, opts) {
       if (payload == null || stopped) return;
       sendPresence(payload, targetPeerId);
     } catch (e) {
-      console.warn('[presence:' + action + '] announce failed:', e);
+      console.warn("[presence:" + action + "] announce failed:", e);
     }
   }
 
@@ -60,7 +60,7 @@ export function installPresenceProtocol(room, opts) {
   // handler (e.g. Buddies' chat rooms wiring recvPresence via a central
   // wireActions function) just pass build/no-recv and continue handling
   // incoming presence on their own dispatcher.
-  if (typeof recv === 'function') recvPresence(recv);
+  if (typeof recv === "function") recvPresence(recv);
 
   room.onPeerJoin((peerId) => {
     if (stopped) return;
@@ -88,11 +88,16 @@ export function installPresenceProtocol(room, opts) {
     // Force an immediate broadcast (or targeted send if a peerId is
     // passed). Useful for "I changed my screen name, push it now"
     // flows that shouldn't wait for the heartbeat.
-    announce(target) { return announce(target); },
+    announce(target) {
+      return announce(target);
+    },
     stop() {
       if (stopped) return;
       stopped = true;
-      if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
+      if (heartbeatTimer) {
+        clearInterval(heartbeatTimer);
+        heartbeatTimer = null;
+      }
       for (const t of retryTimers) clearTimeout(t);
       retryTimers.clear();
     },

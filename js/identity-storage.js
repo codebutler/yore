@@ -6,18 +6,18 @@
 // to share space with Buddies' buddies/messages/rooms stores) — so
 // existing installs don't lose their keypair.
 
-const DB_NAME = 'cb-identity';
+const DB_NAME = "cb-identity";
 const DB_VERSION = 1;
-const STORE = 'identity';
-const KEY = 'me';
+const STORE = "identity";
+const KEY = "me";
 
 // Legacy location (Buddies' DB). Kept here as a one-way migration
 // source, NOT as a permanent dependency. Once an install has a record
 // in cb-identity, the legacy read is bypassed forever. The legacy
 // store can be removed via a schema bump on apps/buddies/storage.js
 // in a later pass — leaving it in place costs nothing.
-const LEGACY_DB_NAME = 'cb-chat';
-const LEGACY_STORE = 'identity';
+const LEGACY_DB_NAME = "cb-chat";
+const LEGACY_STORE = "identity";
 
 let dbPromise = null;
 
@@ -47,11 +47,13 @@ async function readLegacyIdentity() {
   // want to create the cb-chat database here if the user has never
   // opened Buddies. indexedDB.databases() (where supported) tells us
   // up front whether cb-chat exists; if not, skip the read.
-  if (typeof indexedDB.databases === 'function') {
+  if (typeof indexedDB.databases === "function") {
     try {
       const list = await indexedDB.databases();
       if (!list.some((d) => d.name === LEGACY_DB_NAME)) return null;
-    } catch { /* fall through and just try the open */ }
+    } catch {
+      /* fall through and just try the open */
+    }
   }
   // Open at version 1 to match what Buddies' storage.js uses. If the
   // user's cb-chat DB is at a higher version, this would fail; the
@@ -61,14 +63,17 @@ async function readLegacyIdentity() {
       const r = indexedDB.open(LEGACY_DB_NAME, 1);
       r.onsuccess = () => resolve(r.result);
       r.onerror = () => reject(r.error);
-      r.onblocked = () => reject(new Error('legacy db blocked'));
+      r.onblocked = () => reject(new Error("legacy db blocked"));
     });
-    if (!db.objectStoreNames.contains(LEGACY_STORE)) { db.close(); return null; }
+    if (!db.objectStoreNames.contains(LEGACY_STORE)) {
+      db.close();
+      return null;
+    }
     const rec = await reqP(db.transaction(LEGACY_STORE).objectStore(LEGACY_STORE).get(KEY));
     db.close();
     return rec || null;
   } catch (e) {
-    console.warn('[identity-storage] legacy probe failed:', e);
+    console.warn("[identity-storage] legacy probe failed:", e);
     return null;
   }
 }
@@ -88,5 +93,5 @@ export async function getIdentity() {
 
 export async function setIdentity(rec) {
   const db = await openDb();
-  return reqP(db.transaction(STORE, 'readwrite').objectStore(STORE).put(rec, KEY));
+  return reqP(db.transaction(STORE, "readwrite").objectStore(STORE).put(rec, KEY));
 }

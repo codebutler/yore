@@ -19,14 +19,21 @@ export function stampLine(ctx, x0, y0, x1, y1, color, size) {
   const sx = x0 < x1 ? 1 : -1;
   const sy = y0 < y1 ? 1 : -1;
   let err = dx - dy;
-  let x = x0, y = y0;
+  let x = x0,
+    y = y0;
   const half = Math.floor(size / 2);
   for (;;) {
     ctx.fillRect(x - half, y - half, size, size);
     if (x === x1 && y === y1) break;
     const e2 = 2 * err;
-    if (e2 > -dy) { err -= dy; x += sx; }
-    if (e2 <  dx) { err += dx; y += sy; }
+    if (e2 > -dy) {
+      err -= dy;
+      x += sx;
+    }
+    if (e2 < dx) {
+      err += dx;
+      y += sy;
+    }
   }
 }
 
@@ -70,7 +77,11 @@ export function floodFill(ctx, x, y, targetHex) {
   const tgt = hexToRGBA(targetHex);
   if (seed[0] === tgt[0] && seed[1] === tgt[1] && seed[2] === tgt[2] && seed[3] === tgt[3]) return;
 
-  const matches = (i) => data[i] === seed[0] && data[i + 1] === seed[1] && data[i + 2] === seed[2] && data[i + 3] === seed[3];
+  const matches = (i) =>
+    data[i] === seed[0] &&
+    data[i + 1] === seed[1] &&
+    data[i + 2] === seed[2] &&
+    data[i + 3] === seed[3];
 
   const stack = [x, y];
   while (stack.length) {
@@ -79,23 +90,28 @@ export function floodFill(ctx, x, y, targetHex) {
     let lx = px;
     while (lx >= 0 && matches(at(lx, py))) lx--;
     lx++;
-    let spanAbove = false, spanBelow = false;
+    let spanAbove = false,
+      spanBelow = false;
     let rx = lx;
     while (rx < W && matches(at(rx, py))) {
       const i = at(rx, py);
-      data[i]     = tgt[0];
+      data[i] = tgt[0];
       data[i + 1] = tgt[1];
       data[i + 2] = tgt[2];
       data[i + 3] = tgt[3];
       if (py > 0) {
         const m = matches(at(rx, py - 1));
-        if (!spanAbove && m) { stack.push(rx, py - 1); spanAbove = true; }
-        else if (spanAbove && !m) spanAbove = false;
+        if (!spanAbove && m) {
+          stack.push(rx, py - 1);
+          spanAbove = true;
+        } else if (spanAbove && !m) spanAbove = false;
       }
       if (py < H - 1) {
         const m = matches(at(rx, py + 1));
-        if (!spanBelow && m) { stack.push(rx, py + 1); spanBelow = true; }
-        else if (spanBelow && !m) spanBelow = false;
+        if (!spanBelow && m) {
+          stack.push(rx, py + 1);
+          spanBelow = true;
+        } else if (spanBelow && !m) spanBelow = false;
       }
       rx++;
     }
@@ -110,5 +126,5 @@ export function hexToRGBA(hex) {
 
 export function pickColorAt(ctx, x, y) {
   const d = ctx.getImageData(x, y, 1, 1).data;
-  return '#' + [d[0], d[1], d[2]].map(v => v.toString(16).padStart(2, '0')).join('');
+  return "#" + [d[0], d[1], d[2]].map((v) => v.toString(16).padStart(2, "0")).join("");
 }

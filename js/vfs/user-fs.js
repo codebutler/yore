@@ -46,22 +46,22 @@
 // is resolved from a path→id map built in depth order. The root inode
 // (id: ROOT_ID, parentId: null, name: '') is always inserted first.
 
-const DB_NAME = 'cb-vfs';
+const DB_NAME = "cb-vfs";
 const DB_VERSION = 2;
-const STORE = 'files';
-const INDEX_PARENT = 'byParent';
-const INDEX_PARENT_NAME = 'byParentName';
+const STORE = "files";
+const INDEX_PARENT = "byParent";
+const INDEX_PARENT_NAME = "byParentName";
 
 // Well-known root id for the userFS mount. Records whose parentId is
 // ROOT_ID live at the top of the writable subtree (sub-path '/<name>').
-export const ROOT_ID = '__root__';
+export const ROOT_ID = "__root__";
 
 function newId() {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();
   }
   // Fallback — fine for our scale.
-  return 'r-' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+  return "r-" + Math.random().toString(36).slice(2) + Date.now().toString(36);
 }
 
 let dbPromise = null;
@@ -72,7 +72,7 @@ function openDB() {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = (e) => upgradeFn(e);
     req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error || new Error('IDB open failed'));
+    req.onerror = () => reject(req.error || new Error("IDB open failed"));
   });
   return dbPromise;
 }
@@ -100,20 +100,20 @@ function upgradeFn(e) {
     next.add({
       id: ROOT_ID,
       parentId: null,
-      name: '',
-      type: 'folder',
+      name: "",
+      type: "folder",
       modifiedAt: Date.now(),
     });
   }
 }
 
 function createV2Store(db) {
-  const store = db.createObjectStore(STORE, { keyPath: 'id' });
-  store.createIndex(INDEX_PARENT, 'parentId', { unique: false });
+  const store = db.createObjectStore(STORE, { keyPath: "id" });
+  store.createIndex(INDEX_PARENT, "parentId", { unique: false });
   // [parentId, name] should be functionally unique, but we don't enforce
   // it at the index level — the migration tolerates v1 collisions (last
   // write wins) and conflict-handling in write() lives at the API layer.
-  store.createIndex(INDEX_PARENT_NAME, ['parentId', 'name'], { unique: false });
+  store.createIndex(INDEX_PARENT_NAME, ["parentId", "name"], { unique: false });
   return store;
 }
 
@@ -122,17 +122,17 @@ function migrateRecordsInto(store, oldRecords) {
   store.add({
     id: ROOT_ID,
     parentId: null,
-    name: '',
-    type: 'folder',
+    name: "",
+    type: "folder",
     modifiedAt: Date.now(),
   });
   if (!oldRecords || oldRecords.length === 0) return;
   // Map sub-path → assigned id. Build it in depth order so parents are
   // resolved before children. Root is '/'.
   const byPath = new Map();
-  byPath.set('/', ROOT_ID);
+  byPath.set("/", ROOT_ID);
   const records = oldRecords.slice().sort((a, b) => {
-    return (a.path || '').split('/').length - (b.path || '').split('/').length;
+    return (a.path || "").split("/").length - (b.path || "").split("/").length;
   });
   for (const r of records) {
     if (!r || !r.path) continue;
@@ -144,15 +144,20 @@ function migrateRecordsInto(store, oldRecords) {
       id,
       parentId,
       name: r.name || basename(r.path),
-      type: r.type || 'folder',
+      type: r.type || "folder",
       modifiedAt: r.modifiedAt || Date.now(),
     };
     // Preserve every other field verbatim except the dropped denormalizations.
     for (const k of Object.keys(r)) {
-      if (k === 'path' || k === 'parent' || k === 'name' || k === 'type' || k === 'modifiedAt') continue;
+      if (k === "path" || k === "parent" || k === "name" || k === "type" || k === "modifiedAt")
+        continue;
       next[k] = r[k];
     }
-    try { store.add(next); } catch { /* skip on dupe */ }
+    try {
+      store.add(next);
+    } catch {
+      /* skip on dupe */
+    }
   }
 }
 
@@ -164,11 +169,13 @@ async function tx(mode, fn) {
     const store = t.objectStore(STORE);
     let result;
     Promise.resolve(fn(store, t))
-      .then((r) => { result = r; })
+      .then((r) => {
+        result = r;
+      })
       .catch(reject);
     t.oncomplete = () => resolve(result);
     t.onerror = () => reject(t.error);
-    t.onabort = () => reject(t.error || new Error('IDB tx aborted'));
+    t.onabort = () => reject(t.error || new Error("IDB tx aborted"));
   });
 }
 
@@ -180,18 +187,18 @@ function reqAsync(req) {
 }
 
 function basename(path) {
-  if (path === '/' || !path) return '';
-  return path.slice(path.lastIndexOf('/') + 1);
+  if (path === "/" || !path) return "";
+  return path.slice(path.lastIndexOf("/") + 1);
 }
 function dirname(path) {
-  if (path === '/' || !path) return '/';
-  const i = path.lastIndexOf('/');
-  return i <= 0 ? '/' : path.slice(0, i);
+  if (path === "/" || !path) return "/";
+  const i = path.lastIndexOf("/");
+  return i <= 0 ? "/" : path.slice(0, i);
 }
 function splitPath(subPath) {
   // '/Foo/Bar/Baz' → ['Foo', 'Bar', 'Baz']
-  if (!subPath || subPath === '/') return [];
-  return subPath.replace(/^\/+/, '').split('/');
+  if (!subPath || subPath === "/") return [];
+  return subPath.replace(/^\/+/, "").split("/");
 }
 
 // ── Internal helpers ─────────────────────────────────────────────────
@@ -207,7 +214,7 @@ function findChildByName(store, parentId, name) {
 // leaf, or null at any miss along the way. Uses one tx for the whole
 // walk so it's atomic.
 async function resolveSubPath(store, subPath) {
-  if (!subPath || subPath === '/') {
+  if (!subPath || subPath === "/") {
     return reqAsync(store.get(ROOT_ID));
   }
   const segs = splitPath(subPath);
@@ -223,15 +230,15 @@ async function resolveSubPath(store, subPath) {
 // Returns '/' for the root, '/foo/bar' for a depth-2 record.
 async function pathOf(store, record) {
   if (!record) return null;
-  if (record.id === ROOT_ID) return '/';
+  if (record.id === ROOT_ID) return "/";
   const segs = [record.name];
   let cur = record;
   while (cur && cur.parentId && cur.parentId !== ROOT_ID) {
     cur = await reqAsync(store.get(cur.parentId));
-    if (!cur) return null;  // orphan
+    if (!cur) return null; // orphan
     segs.unshift(cur.name);
   }
-  return '/' + segs.join('/');
+  return "/" + segs.join("/");
 }
 
 // Return the record with `path` populated (sub-path within this mount).
@@ -244,7 +251,7 @@ async function withPath(store, record) {
 // ── Public API ────────────────────────────────────────────────────────
 
 export const userFS = {
-  name: 'userFS',
+  name: "userFS",
 
   async init() {
     await openDB();
@@ -253,7 +260,7 @@ export const userFS = {
   // ── Sub-path API (used by the vfs/index.js dispatcher) ──────────
 
   async list(subPath) {
-    return tx('readonly', async (store) => {
+    return tx("readonly", async (store) => {
       const parent = await resolveSubPath(store, subPath);
       if (!parent) return [];
       const children = await reqAsync(store.index(INDEX_PARENT).getAll(parent.id));
@@ -262,13 +269,13 @@ export const userFS = {
       const parentPath = await pathOf(store, parent);
       return children.map((c) => ({
         ...c,
-        path: parentPath === '/' ? '/' + c.name : parentPath + '/' + c.name,
+        path: parentPath === "/" ? "/" + c.name : parentPath + "/" + c.name,
       }));
     });
   },
 
   async stat(subPath) {
-    return tx('readonly', async (store) => {
+    return tx("readonly", async (store) => {
       const rec = await resolveSubPath(store, subPath);
       if (!rec) return null;
       return withPath(store, rec);
@@ -277,7 +284,7 @@ export const userFS = {
 
   async read(subPath) {
     const r = await this.stat(subPath);
-    if (!r) throw new Error('ENOENT: ' + subPath);
+    if (!r) throw new Error("ENOENT: " + subPath);
     return r;
   },
 
@@ -285,12 +292,12 @@ export const userFS = {
   // at this sub-path, its id is preserved (this is what makes rename-
   // free saves work). Parent must exist as a folder.
   async write(subPath, record) {
-    return tx('readwrite', async (store) => {
+    return tx("readwrite", async (store) => {
       const name = basename(subPath);
       const parentPath = dirname(subPath);
       const parent = await resolveSubPath(store, parentPath);
-      if (!parent || parent.type !== 'folder') {
-        throw new Error('ENOENT: parent not found: ' + parentPath);
+      if (!parent || parent.type !== "folder") {
+        throw new Error("ENOENT: parent not found: " + parentPath);
       }
       const existing = await findChildByName(store, parent.id, name);
       const id = existing?.id || newId();
@@ -309,10 +316,10 @@ export const userFS = {
   async mkdir(subPath, init) {
     const existing = await this.stat(subPath);
     if (existing) {
-      if (existing.type === 'folder') return existing;
-      throw new Error('EEXIST: ' + subPath + ' (not a folder)');
+      if (existing.type === "folder") return existing;
+      throw new Error("EEXIST: " + subPath + " (not a folder)");
     }
-    return this.write(subPath, { type: 'folder', ...init });
+    return this.write(subPath, { type: "folder", ...init });
   },
 
   async patch(subPath, partial) {
@@ -321,7 +328,7 @@ export const userFS = {
   },
 
   async remove(subPath) {
-    return tx('readwrite', async (store) => {
+    return tx("readwrite", async (store) => {
       const rec = await resolveSubPath(store, subPath);
       if (!rec) return;
       await reqAsync(store.delete(rec.id));
@@ -333,14 +340,14 @@ export const userFS = {
   // For folders, the descendants' paths change implicitly (their stored
   // parentId still points at this folder; the parent's id never moved).
   async move(srcSubPath, dstSubPath) {
-    return tx('readwrite', async (store) => {
+    return tx("readwrite", async (store) => {
       const rec = await resolveSubPath(store, srcSubPath);
-      if (!rec) throw new Error('ENOENT: ' + srcSubPath);
+      if (!rec) throw new Error("ENOENT: " + srcSubPath);
       const dstName = basename(dstSubPath);
       const dstParentPath = dirname(dstSubPath);
       const dstParent = await resolveSubPath(store, dstParentPath);
-      if (!dstParent || dstParent.type !== 'folder') {
-        throw new Error('ENOENT: dst parent not found: ' + dstParentPath);
+      if (!dstParent || dstParent.type !== "folder") {
+        throw new Error("ENOENT: dst parent not found: " + dstParentPath);
       }
       // If something already lives at the destination, replace it (move
       // semantics — caller is responsible for clobber avoidance).
@@ -362,7 +369,7 @@ export const userFS = {
   // ── Id-keyed API (used by editor apps that hold a long-lived ref) ──
 
   async statById(id) {
-    return tx('readonly', async (store) => {
+    return tx("readonly", async (store) => {
       const rec = await reqAsync(store.get(id));
       if (!rec) return null;
       return withPath(store, rec);
@@ -371,16 +378,16 @@ export const userFS = {
 
   async readById(id) {
     const r = await this.statById(id);
-    if (!r) throw new Error('ENOENT: id ' + id);
+    if (!r) throw new Error("ENOENT: id " + id);
     return r;
   },
 
   // Update the record at `id` with `record`'s fields. Keeps the
   // existing parentId/name (use renameById to change those).
   async writeById(id, record) {
-    return tx('readwrite', async (store) => {
+    return tx("readwrite", async (store) => {
       const existing = await reqAsync(store.get(id));
-      if (!existing) throw new Error('ENOENT: id ' + id);
+      if (!existing) throw new Error("ENOENT: id " + id);
       const next = {
         ...record,
         id: existing.id,
@@ -394,26 +401,26 @@ export const userFS = {
   },
 
   async patchById(id, partial) {
-    return tx('readwrite', async (store) => {
+    return tx("readwrite", async (store) => {
       const existing = await reqAsync(store.get(id));
-      if (!existing) throw new Error('ENOENT: id ' + id);
+      if (!existing) throw new Error("ENOENT: id " + id);
       const next = { ...existing, ...partial, id, modifiedAt: Date.now() };
       // Ignore parentId/name overrides via patchById — use renameById.
       next.parentId = existing.parentId;
-      next.name     = existing.name;
+      next.name = existing.name;
       await reqAsync(store.put(next));
       return withPath(store, next);
     });
   },
 
   async removeById(id) {
-    return tx('readwrite', async (store) => {
+    return tx("readwrite", async (store) => {
       await reqAsync(store.delete(id));
     });
   },
 
   async pathFor(id) {
-    return tx('readonly', async (store) => {
+    return tx("readonly", async (store) => {
       const rec = await reqAsync(store.get(id));
       if (!rec) return null;
       return pathOf(store, rec);
@@ -428,16 +435,16 @@ export const userFS = {
    * @param {{ parentId?: any, name?: any }} [opts]
    */
   async renameById(id, { parentId, name } = {}) {
-    return tx('readwrite', async (store) => {
+    return tx("readwrite", async (store) => {
       const rec = await reqAsync(store.get(id));
-      if (!rec) throw new Error('ENOENT: id ' + id);
+      if (!rec) throw new Error("ENOENT: id " + id);
       const nextParentId = parentId !== undefined ? parentId : rec.parentId;
-      const nextName     = name !== undefined ? name : rec.name;
+      const nextName = name !== undefined ? name : rec.name;
       // Validate destination parent.
       if (nextParentId !== rec.parentId) {
         const dstParent = await reqAsync(store.get(nextParentId));
-        if (!dstParent || dstParent.type !== 'folder') {
-          throw new Error('ENOENT: dst parent id ' + nextParentId);
+        if (!dstParent || dstParent.type !== "folder") {
+          throw new Error("ENOENT: dst parent id " + nextParentId);
         }
       }
       // Clobber any existing child at the destination.

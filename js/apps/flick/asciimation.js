@@ -16,8 +16,8 @@ export const TICK_MS = 67; // ~15fps, matching Jansen's player
 export function parseAsciimation(text) {
   // Normalize line endings; trim any trailing newline so the final
   // record doesn't pick up an empty frame.
-  const lines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
-  while (lines.length && lines[lines.length - 1] === '') lines.pop();
+  const lines = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
+  while (lines.length && lines[lines.length - 1] === "") lines.pop();
 
   const frames = [];
   const stride = 1 + FRAME_ROWS;
@@ -25,7 +25,7 @@ export function parseAsciimation(text) {
   for (let i = 0; i + stride <= lines.length; i += stride) {
     const delay = parseInt(lines[i], 10);
     if (!Number.isFinite(delay)) continue;
-    const body = lines.slice(i + 1, i + 1 + FRAME_ROWS).join('\n');
+    const body = lines.slice(i + 1, i + 1 + FRAME_ROWS).join("\n");
     const clamped = Math.max(1, delay);
     // startMs = audible time this frame is shown; durations chain.
     frames.push({ delay: clamped, body, startMs: cumulativeMs });

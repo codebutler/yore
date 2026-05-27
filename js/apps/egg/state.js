@@ -11,17 +11,17 @@
 // Storage key kept as the historical `cb-tama-state` so existing pets
 // survive the rename.
 
-import { storage } from '../../app-state.js';
+import { storage } from "../../app-state.js";
 
-export const STATE_KEY = 'cb-tama-state';
+export const STATE_KEY = "cb-tama-state";
 
 // Default initial state — an egg, just laid, fully content.
 export function newEggState(now) {
   return {
     bornAt: now,
     lastTick: now,
-    stage: 'egg',
-    species: 'egg',
+    stage: "egg",
+    species: "egg",
     careMistakes: 0,
     hungerF: 4,
     happyF: 4,
@@ -31,7 +31,7 @@ export function newEggState(now) {
     sickness: false,
     asleep: false,
     lightsOn: true,
-    attention: null,        // 'hunger' | 'happy' | 'poop' | 'sick' | 'misbehaved' | null
+    attention: null, // 'hunger' | 'happy' | 'poop' | 'sick' | 'misbehaved' | null
     deathCause: null,
     // Tracking timers for "stat has been 0 for too long" — milliseconds at
     // which the stat first hit 0; null when not currently zero.
@@ -51,13 +51,15 @@ const subscribers = new Set();
 export function getState() {
   if (current) return current;
   const raw = storage.getJson(STATE_KEY, null);
-  if (raw && typeof raw === 'object' && typeof raw.bornAt === 'number') {
+  if (raw && typeof raw === "object" && typeof raw.bornAt === "number") {
     current = raw;
   }
   return current;
 }
 
-export function hasState() { return getState() !== null; }
+export function hasState() {
+  return getState() !== null;
+}
 
 // Replace the entire state object. Used by sim.js after a tick() pass.
 export function setState(next) {
@@ -88,12 +90,20 @@ export function subscribe(fn) {
 
 function notify() {
   for (const fn of subscribers) {
-    try { fn(current); } catch (e) { console.error('[Egg] subscriber threw:', e); }
+    try {
+      fn(current);
+    } catch (e) {
+      console.error("[Egg] subscriber threw:", e);
+    }
   }
 }
 
 // ── Display accessors ──────────────────────────────────────────────────
 // Render and UI code reads stats through these so the float→int rounding
 // rule lives in one place.
-export function displayHunger(s) { return Math.max(0, Math.min(4, Math.floor(s.hungerF))); }
-export function displayHappy(s)  { return Math.max(0, Math.min(4, Math.floor(s.happyF))); }
+export function displayHunger(s) {
+  return Math.max(0, Math.min(4, Math.floor(s.hungerF)));
+}
+export function displayHappy(s) {
+  return Math.max(0, Math.min(4, Math.floor(s.happyF)));
+}

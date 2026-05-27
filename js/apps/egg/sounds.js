@@ -4,15 +4,15 @@
 // Respects document.hidden (don't beep at background tabs) and the global
 // audio module's mute/volume so the pet honours the player's mute toggle.
 
-import { isMuted, getMasterVolume } from '../../audio.js';
+import { isMuted, getMasterVolume } from "../../audio.js";
 
 let TonePromise = null;
 function getTone() {
   if (TonePromise) return TonePromise;
   const candidates = [
-    'https://esm.run/tone',
-    'https://esm.sh/tone',
-    'https://cdn.jsdelivr.net/npm/tone/+esm',
+    "https://esm.run/tone",
+    "https://esm.sh/tone",
+    "https://cdn.jsdelivr.net/npm/tone/+esm",
   ];
   TonePromise = (async () => {
     let lastErr;
@@ -20,9 +20,11 @@ function getTone() {
       try {
         const mod = await import(/* @vite-ignore */ url);
         return mod.default || mod;
-      } catch (e) { lastErr = e; }
+      } catch (e) {
+        lastErr = e;
+      }
     }
-    console.warn('[Egg] Tone.js failed to load — sounds disabled.', lastErr);
+    console.warn("[Egg] Tone.js failed to load — sounds disabled.", lastErr);
     return null;
   })();
   return TonePromise;
@@ -37,7 +39,7 @@ async function ensureStarted() {
       await Tone.start();
       started = true;
     } catch (e) {
-      console.warn('[Egg] Tone.start() failed.', e);
+      console.warn("[Egg] Tone.start() failed.", e);
       return null;
     }
   }
@@ -62,8 +64,7 @@ export async function beep() {
   if (!allowed()) return;
   const Tone = await ensureStarted();
   if (!Tone) return;
-  const synth = new Tone.Oscillator({ type: 'square', frequency: 880 })
-    .toDestination();
+  const synth = new Tone.Oscillator({ type: "square", frequency: 880 }).toDestination();
   synth.volume.value = gain();
   synth.start();
   synth.stop(`+0.08`);
@@ -74,10 +75,9 @@ export async function munch() {
   if (!allowed()) return;
   const Tone = await ensureStarted();
   if (!Tone) return;
-  const synth = new Tone.MembraneSynth({ pitchDecay: 0.02, octaves: 3 })
-    .toDestination();
+  const synth = new Tone.MembraneSynth({ pitchDecay: 0.02, octaves: 3 }).toDestination();
   synth.volume.value = gain();
-  synth.triggerAttackRelease('C2', '16n');
+  synth.triggerAttackRelease("C2", "16n");
   setTimeout(() => synth.dispose(), 300);
 }
 
@@ -85,11 +85,11 @@ export async function gameWin() {
   if (!allowed()) return;
   const Tone = await ensureStarted();
   if (!Tone) return;
-  const synth = new Tone.Synth({ oscillator: { type: 'triangle' } }).toDestination();
+  const synth = new Tone.Synth({ oscillator: { type: "triangle" } }).toDestination();
   synth.volume.value = gain();
-  const notes = ['C5', 'E5', 'G5'];
+  const notes = ["C5", "E5", "G5"];
   notes.forEach((n, i) => {
-    synth.triggerAttackRelease(n, '16n', `+${i * 0.08}`);
+    synth.triggerAttackRelease(n, "16n", `+${i * 0.08}`);
   });
   setTimeout(() => synth.dispose(), 600);
 }
@@ -98,10 +98,10 @@ export async function gameLose() {
   if (!allowed()) return;
   const Tone = await ensureStarted();
   if (!Tone) return;
-  const synth = new Tone.Synth({ oscillator: { type: 'square' } }).toDestination();
+  const synth = new Tone.Synth({ oscillator: { type: "square" } }).toDestination();
   synth.volume.value = gain();
-  synth.triggerAttackRelease('E4', '8n', '+0');
-  synth.triggerAttackRelease('C4', '4n', '+0.12');
+  synth.triggerAttackRelease("E4", "8n", "+0");
+  synth.triggerAttackRelease("C4", "4n", "+0.12");
   setTimeout(() => synth.dispose(), 600);
 }
 
@@ -111,8 +111,8 @@ export async function tombstoneToll() {
   if (!Tone) return;
   const synth = new Tone.MembraneSynth({ pitchDecay: 0.1, octaves: 4 }).toDestination();
   synth.volume.value = gain();
-  synth.triggerAttackRelease('A1', '4n', '+0');
-  synth.triggerAttackRelease('A1', '4n', '+0.5');
+  synth.triggerAttackRelease("A1", "4n", "+0");
+  synth.triggerAttackRelease("A1", "4n", "+0.5");
   setTimeout(() => synth.dispose(), 1400);
 }
 
@@ -120,10 +120,10 @@ export async function hatchJingle() {
   if (!allowed()) return;
   const Tone = await ensureStarted();
   if (!Tone) return;
-  const synth = new Tone.Synth({ oscillator: { type: 'triangle' } }).toDestination();
+  const synth = new Tone.Synth({ oscillator: { type: "triangle" } }).toDestination();
   synth.volume.value = gain();
-  ['G4', 'B4', 'D5', 'G5'].forEach((n, i) => {
-    synth.triggerAttackRelease(n, '16n', `+${i * 0.1}`);
+  ["G4", "B4", "D5", "G5"].forEach((n, i) => {
+    synth.triggerAttackRelease(n, "16n", `+${i * 0.1}`);
   });
   setTimeout(() => synth.dispose(), 700);
 }

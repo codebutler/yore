@@ -4,10 +4,10 @@
 // 'None' / null clears. Picking a new wallpaper auto-stops whatever was
 // running (mutual exclusion in startApp handles that already).
 
-import { storage } from '../app-state.js';
-import { startApp, stopApp, isAppActive, APPS } from '../app-registry.js';
+import { storage } from "../app-state.js";
+import { startApp, stopApp, isAppActive, APPS } from "../app-registry.js";
 
-const KEY = 'cb.wallpaper';
+const KEY = "cb.wallpaper";
 
 export function getWallpaper() {
   return storage.get(KEY, null);
@@ -19,7 +19,7 @@ export function getWallpaper() {
 function isWallpaperEligible(id) {
   const e = APPS[id];
   if (!e) return false;
-  return (e.category || e.kind) === 'wallpaper';
+  return (e.category || e.kind) === "wallpaper";
 }
 
 export async function setWallpaper(id) {
@@ -42,10 +42,14 @@ export async function restoreWallpaper() {
   const id = getWallpaper();
   if (!id) return;
   if (!isWallpaperEligible(id)) {
-    storage.remove(KEY);  // stale registry entry
+    storage.remove(KEY); // stale registry entry
     return;
   }
-  try { await startApp(id); } catch (e) { console.error('[wallpaper] restore failed:', e); }
+  try {
+    await startApp(id);
+  } catch (e) {
+    console.error("[wallpaper] restore failed:", e);
+  }
   startActiveCheck();
 }
 
@@ -61,7 +65,10 @@ function startActiveCheck() {
   if (watcherInterval) return;
   watcherInterval = setInterval(() => {
     const id = storage.get(KEY, null);
-    if (!id) { stopActiveCheck(); return; }
+    if (!id) {
+      stopActiveCheck();
+      return;
+    }
     if (!isAppActive(id)) {
       storage.remove(KEY);
       stopActiveCheck();
@@ -70,5 +77,8 @@ function startActiveCheck() {
 }
 
 function stopActiveCheck() {
-  if (watcherInterval) { clearInterval(watcherInterval); watcherInterval = null; }
+  if (watcherInterval) {
+    clearInterval(watcherInterval);
+    watcherInterval = null;
+  }
 }

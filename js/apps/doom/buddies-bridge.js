@@ -14,25 +14,26 @@
 //   'in-lobby'  → 🎮 DOOM
 //   'in-match'  → 🎮 DOOM (match)
 
-const SENTINEL_PREFIX = '🎮 DOOM';
+const SENTINEL_PREFIX = "🎮 DOOM";
 
 export async function syncBuddiesRoom(state) {
   try {
-    const presenceMod = await import('../buddies/presence.js');
-    const netMod      = await import('../buddies/net.js');
+    const presenceMod = await import("../buddies/presence.js");
+    const netMod = await import("../buddies/net.js");
 
     // If Buddies isn't signed on, there's no lobby actions yet and
     // setRoomList queues a broadcast that goes nowhere. That's fine —
     // we still update myRooms so the next sign-on includes the tag.
-    const others = (netMod.listJoinedRooms?.() || [])
-      .filter((r) => !String(r).startsWith(SENTINEL_PREFIX));
+    const others = (netMod.listJoinedRooms?.() || []).filter(
+      (r) => !String(r).startsWith(SENTINEL_PREFIX),
+    );
 
     let sentinel = null;
-    if (state === 'in-match') sentinel = SENTINEL_PREFIX + ' (match)';
-    else if (state === 'in-lobby') sentinel = SENTINEL_PREFIX;
+    if (state === "in-match") sentinel = SENTINEL_PREFIX + " (match)";
+    else if (state === "in-lobby") sentinel = SENTINEL_PREFIX;
 
     presenceMod.setRoomList(sentinel ? [...others, sentinel] : others);
-  } catch (err) {
+  } catch {
     // Buddies module not available — totally fine. Don't log; this
     // path is the steady-state for users who never open Buddies.
   }

@@ -18,7 +18,7 @@
 // on every change event (and matches across move endpoints), there's
 // no path-string juggling.
 
-import { subscribe as vfsSubscribe, statById } from './vfs/index.js';
+import { subscribe as vfsSubscribe, statById } from "./vfs/index.js";
 
 /**
  * @param {*} id
@@ -26,14 +26,14 @@ import { subscribe as vfsSubscribe, statById } from './vfs/index.js';
  */
 export function followById(id, { onPath, onGone, onChange } = {}) {
   if (!id) return () => {};
-  return vfsSubscribe('/', async (evt) => {
+  return vfsSubscribe("/", async (evt) => {
     const eventId = evt.id || evt.fromId || evt.toId;
     if (eventId !== id) return;
-    if (evt.kind === 'remove') {
+    if (evt.kind === "remove") {
       onGone?.();
       return;
     }
-    if (evt.kind === 'move') {
+    if (evt.kind === "move") {
       const newPath = evt.to;
       onPath?.(newPath);
       if (onChange) onChange(await statById(id).catch(() => null));

@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { test, expect } from "bun:test";
 import { sanitizeForSam } from "./sam.js";
 
@@ -26,7 +27,5 @@ test("empty / marker-only input yields an empty string (caller skips audio)", ()
 });
 
 test("keeps digits and basic punctuation SAM can pronounce", () => {
-  expect(sanitizeForSam("The year is 2003, friend!")).toBe(
-    "The year is 2003, friend!",
-  );
+  expect(sanitizeForSam("The year is 2003, friend!")).toBe("The year is 2003, friend!");
 });

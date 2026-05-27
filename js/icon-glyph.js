@@ -37,8 +37,8 @@
 //
 // paintGlyph(container, spec) stamps the spec into a DOM container.
 
-import { APPS, iconForType } from './app-registry.js';
-import { stat as vfsStat, resolveAlias } from './vfs/index.js';
+import { APPS, iconForType } from "./app-registry.js";
+import { stat as vfsStat, resolveAlias } from "./vfs/index.js";
 
 // ── Resolvers ─────────────────────────────────────────────────────────
 
@@ -68,7 +68,7 @@ export function glyphForApp(appId) {
 export async function glyphForPath(path) {
   const entry = await vfsStat(path).catch(() => null);
   if (!entry) return null;
-  if (entry.type === 'alias') {
+  if (entry.type === "alias") {
     const target = await resolveAlias(path).catch(() => null);
     if (target) return glyphForEntry(target);
     return entry.icon || null;
@@ -92,12 +92,12 @@ export async function glyphForPath(path) {
 // Returns the wrap element.
 export function createGlyph(glyph, opts = {}) {
   const { className, isAlias, isShared, fallbackClass } = opts;
-  const el = document.createElement('div');
-  el.className = className ? `cb-glyph ${className}` : 'cb-glyph';
-  if (isAlias) el.classList.add('cb-alias-glyph');
-  else if (isShared) el.classList.add('cb-shared-glyph');
+  const el = document.createElement("div");
+  el.className = className ? `cb-glyph ${className}` : "cb-glyph";
+  if (isAlias) el.classList.add("cb-alias-glyph");
+  else if (isShared) el.classList.add("cb-shared-glyph");
   if (!paintGlyph(el, glyph) && fallbackClass) {
-    const mini = document.createElement('div');
+    const mini = document.createElement("div");
     mini.className = fallbackClass;
     el.appendChild(mini);
   }
@@ -106,43 +106,42 @@ export function createGlyph(glyph, opts = {}) {
 
 export function paintGlyph(container, glyph) {
   if (!glyph) return false;
-  if (typeof glyph === 'string') {
-    const g = document.createElement('span');
-    g.className = 'px-icon ' + glyph;
+  if (typeof glyph === "string") {
+    const g = document.createElement("span");
+    g.className = "px-icon " + glyph;
     container.appendChild(g);
     return true;
   }
   if (glyph.img) {
-    const im = document.createElement('img');
-    im.className = 'cb-blueprint-img';
+    const im = document.createElement("img");
+    im.className = "cb-blueprint-img";
     im.src = glyph.img;
-    im.alt = '';
+    im.alt = "";
     container.appendChild(im);
     return true;
   }
   if (glyph.avatarImg) {
-    const im = document.createElement('img');
-    im.className = 'cb-avatar-img';
+    const im = document.createElement("img");
+    im.className = "cb-avatar-img";
     im.src = glyph.avatarImg;
-    im.alt = '';
+    im.alt = "";
     container.appendChild(im);
     return true;
   }
   if (glyph.base) {
-    const b = document.createElement('span');
-    b.className = 'px-icon ' + glyph.base;
+    const b = document.createElement("span");
+    b.className = "px-icon " + glyph.base;
     container.appendChild(b);
   }
   if (glyph.inside) {
-    const i = document.createElement('span');
-    i.className = 'cb-glyph-inside px-icon ' + glyph.inside;
+    const i = document.createElement("span");
+    i.className = "cb-glyph-inside px-icon " + glyph.inside;
     container.appendChild(i);
   }
   if (glyph.overlay) {
-    const o = document.createElement('span');
-    o.className = 'cb-glyph-overlay px-icon ' + glyph.overlay;
+    const o = document.createElement("span");
+    o.className = "cb-glyph-overlay px-icon " + glyph.overlay;
     container.appendChild(o);
   }
   return true;
 }
-

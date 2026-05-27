@@ -18,14 +18,14 @@
 // Directories are skipped — only files land. (DirectoryHandle recursion
 // would be a larger feature.)
 
-import { write as vfsWrite, uniqueName } from './vfs/index.js';
-import { sniffMagic } from './magic.js';
+import { write as vfsWrite, uniqueName } from "./vfs/index.js";
+import { sniffMagic } from "./magic.js";
 
 // True iff a DataTransfer is carrying OS files (the "Files" type is
 // stamped by the browser for cross-origin file drags).
 export function dataTransferHasFiles(dt) {
   if (!dt || !dt.types) return false;
-  for (const t of dt.types) if (t === 'Files') return true;
+  for (const t of dt.types) if (t === "Files") return true;
   return false;
 }
 
@@ -43,15 +43,17 @@ export async function extractDropFiles(dataTransfer) {
   if (items && items.length) {
     const pending = [];
     for (const item of items) {
-      if (item.kind !== 'file') continue;
+      if (item.kind !== "file") continue;
       const file = item.getAsFile();
       if (!file) continue;
       let handleP = null;
       try {
-        if (typeof item.getAsFileSystemHandle === 'function') {
+        if (typeof item.getAsFileSystemHandle === "function") {
           handleP = item.getAsFileSystemHandle();
         }
-      } catch { handleP = null; }
+      } catch {
+        handleP = null;
+      }
       pending.push({ file, handleP });
     }
     const out = [];
@@ -60,8 +62,10 @@ export async function extractDropFiles(dataTransfer) {
       if (handleP) {
         try {
           const h = await handleP;
-          if (h && h.kind === 'file') handle = h;
-        } catch { handle = null; }
+          if (h && h.kind === "file") handle = h;
+        } catch {
+          handle = null;
+        }
       }
       out.push({ file, handle });
     }
@@ -80,24 +84,24 @@ export async function extractDropFiles(dataTransfer) {
 // curated glyph. Image/audio/video/note get their glyphs from
 // icon-glyph.js based on `type`.
 const KIND_ICONS = {
-  audio:   'px-volume-1',
-  video:   'px-video',
-  image:   'px-image',
-  doc:     'px-file-text',
-  archive: 'px-archive',
+  audio: "px-volume-1",
+  video: "px-video",
+  image: "px-image",
+  doc: "px-file-text",
+  archive: "px-archive",
 };
 function iconForKindMime(kind, mime) {
   if (kind && KIND_ICONS[kind]) return KIND_ICONS[kind];
-  if (mime === 'application/pdf') return 'px-file-text';
-  return 'px-file';
+  if (mime === "application/pdf") return "px-file-text";
+  return "px-file";
 }
 
 // Drop the trailing extension off a filename so the entry name reads
 // the way other VFS entries do. Leading dots stay (".env" → ".env"),
 // and an extensionless name is returned unchanged.
 function stripExt(name) {
-  if (!name) return 'untitled';
-  const dot = name.lastIndexOf('.');
+  if (!name) return "untitled";
+  const dot = name.lastIndexOf(".");
   if (dot <= 0) return name;
   return name.slice(0, dot);
 }
@@ -118,7 +122,7 @@ function readAsDataURL(blob) {
   return new Promise((resolve, reject) => {
     const r = new FileReader();
     r.onload = () => resolve(r.result);
-    r.onerror = () => reject(r.error || new Error('FileReader failed'));
+    r.onerror = () => reject(r.error || new Error("FileReader failed"));
     r.readAsDataURL(blob);
   });
 }
@@ -126,9 +130,7 @@ function readAsDataURL(blob) {
 // Paint's <img>.src path can decode any of these. SVG is handled by
 // the text route (kept inline as a Note) since Paint doesn't render
 // vector content onto its canvas.
-const PAINT_MIMES = new Set([
-  'image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/bmp',
-]);
+const PAINT_MIMES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp"]);
 
 function makeBlob(file, mime) {
   // Slice clones the bytes into a detached Blob — clipping the
@@ -142,43 +144,46 @@ async function recordForFile(file) {
   const sample = await readMagicBytes(file);
   const sniff = sample ? sniffMagic(sample) : null;
   // Sniff is authoritative over the browser-supplied MIME.
-  const mime = sniff?.mime || file.type || 'application/octet-stream';
+  const mime = sniff?.mime || file.type || "application/octet-stream";
   const kind = sniff?.kind || null;
-  const baseName = file.name || 'untitled';
+  const baseName = file.name || "untitled";
   const title = stripExt(baseName);
 
   // Text → Text app (editable). Plain-text files (and SVG, treated as
   // editable XML) become `txt` records that open in the plaintext
   // editor — Stickies is reserved for records the user creates as
   // sticky notes through its own UI.
-  if (kind === 'doc' && (mime.startsWith('text/') || mime === 'image/svg+xml')) {
+  if (kind === "doc" && (mime.startsWith("text/") || mime === "image/svg+xml")) {
     const body = await file.text().catch(() => null);
     if (body != null) {
       return {
         nameHint: title,
-        record: { type: 'txt', kind, mime, creator: 'text', body, origName: baseName },
+        record: { type: "txt", kind, mime, creator: "text", body, origName: baseName },
       };
     }
   }
 
   // Raster image → Paint (editable). Data URL keeps Paint's loader path
   // (single <img>.src ingest) unchanged.
-  if (kind === 'image' && PAINT_MIMES.has(mime)) {
+  if (kind === "image" && PAINT_MIMES.has(mime)) {
     const body = await readAsDataURL(file).catch(() => null);
-    if (typeof body === 'string' && body.startsWith('data:')) {
+    if (typeof body === "string" && body.startsWith("data:")) {
       return {
         nameHint: title,
-        record: { type: 'image', kind, mime, creator: 'paint', body, origName: baseName },
+        record: { type: "image", kind, mime, creator: "paint", body, origName: baseName },
       };
     }
   }
 
   // Audio → Amp (play via <audio> after vfs.readURL).
-  if (kind === 'audio') {
+  if (kind === "audio") {
     return {
       nameHint: title,
       record: {
-        type: 'music', kind, mime, creator: 'amp',
+        type: "music",
+        kind,
+        mime,
+        creator: "amp",
         blob: makeBlob(file, mime),
         size: file.size,
         title,
@@ -188,11 +193,14 @@ async function recordForFile(file) {
   }
 
   // Video → Flick (play via <video> after vfs.readURL).
-  if (kind === 'video') {
+  if (kind === "video") {
     return {
       nameHint: title,
       record: {
-        type: 'movie', kind, mime, creator: 'flick',
+        type: "movie",
+        kind,
+        mime,
+        creator: "flick",
         blob: makeBlob(file, mime),
         size: file.size,
         title,
@@ -207,7 +215,9 @@ async function recordForFile(file) {
   return {
     nameHint: title,
     record: {
-      type: 'file', kind, mime,
+      type: "file",
+      kind,
+      mime,
       blob: makeBlob(file, mime),
       size: file.size,
       origName: baseName,
@@ -227,22 +237,22 @@ export async function importDropFilesInto(extracted, destFolder) {
     try {
       built = await recordForFile(file);
     } catch (err) {
-      console.warn('[external-drop] classify failed for', file?.name, err);
+      console.warn("[external-drop] classify failed for", file?.name, err);
       continue;
     }
     const { nameHint, record } = built;
     const finalName = await uniqueName(destFolder, nameHint);
-    const dst = destFolder === '/' ? '/' + finalName : destFolder + '/' + finalName;
+    const dst = destFolder === "/" ? "/" + finalName : destFolder + "/" + finalName;
     // Handle only helps blob-backed records; text/image converted to
     // editable native records no longer reference the live OS file.
-    if (handle && (record.type === 'music' || record.type === 'movie' || record.type === 'file')) {
+    if (handle && (record.type === "music" || record.type === "movie" || record.type === "file")) {
       record.handle = handle;
     }
     try {
       await vfsWrite(dst, record);
       paths.push(dst);
     } catch (err) {
-      console.warn('[external-drop] failed to import', nameHint, err);
+      console.warn("[external-drop] failed to import", nameHint, err);
     }
   }
   return paths;

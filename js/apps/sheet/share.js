@@ -9,19 +9,19 @@
 // the live model (which recalc mutates in place) and the Y.Map never share
 // references.
 
-import { createDocCollab } from '../../collab/doc-collab.js';
-import { snapshotUnits, pushUnits, readUnits } from '../../collab/model-diff.js';
-import { applyCollabState } from './index.js';
+import { createDocCollab } from "../../collab/doc-collab.js";
+import { snapshotUnits, pushUnits, readUnits } from "../../collab/model-diff.js";
+import { applyCollabState } from "./index.js";
 
 const cloneJson = (v) => JSON.parse(JSON.stringify(v));
 const metaOf = (state) => ({ cols: state.cols, rows: state.rows, images: state.images });
 
 const collab = createDocCollab({
-  appId: 'cb-sheet',
-  scheme: 'sheet',
+  appId: "cb-sheet",
+  scheme: "sheet",
   createBinding({ ydoc, entry }) {
-    const yCells = ydoc.getMap('cells');
-    const yMeta  = ydoc.getMap('meta');
+    const yCells = ydoc.getMap("cells");
+    const yMeta = ydoc.getMap("meta");
     let cellsSnap = {};
     let metaSnap = {};
     let applyingRemote = false;
@@ -30,17 +30,19 @@ const collab = createDocCollab({
     function applyRemote() {
       applyingRemote = true;
       try {
-        entry.state.cells  = cloneJson(readUnits(yCells));
+        entry.state.cells = cloneJson(readUnits(yCells));
         const meta = readUnits(yMeta);
-        entry.state.cols   = meta.cols ? cloneJson(meta.cols) : {};
-        entry.state.rows   = meta.rows ? cloneJson(meta.rows) : {};
+        entry.state.cols = meta.cols ? cloneJson(meta.cols) : {};
+        entry.state.rows = meta.rows ? cloneJson(meta.rows) : {};
         entry.state.images = Array.isArray(meta.images) ? cloneJson(meta.images) : [];
         applyCollabState(entry); // recalc + re-render (no save)
         // Snapshot AFTER recalc so recomputed formula values don't read as
         // local changes on the next push.
         cellsSnap = snapshotUnits(entry.state.cells);
-        metaSnap  = snapshotUnits(metaOf(entry.state));
-      } finally { applyingRemote = false; }
+        metaSnap = snapshotUnits(metaOf(entry.state));
+      } finally {
+        applyingRemote = false;
+      }
     }
 
     // Coalesce the cells + meta observers firing within one transaction
@@ -48,27 +50,37 @@ const collab = createDocCollab({
     function queueApply() {
       if (applyQueued) return;
       applyQueued = true;
-      Promise.resolve().then(() => { applyQueued = false; applyRemote(); });
+      Promise.resolve().then(() => {
+        applyQueued = false;
+        applyRemote();
+      });
     }
     const onRemote = (_event, transaction) => {
-      if (transaction?.origin === 'local') return; // ignore our own writes
+      if (transaction?.origin === "local") return; // ignore our own writes
       queueApply();
     };
 
     return {
       seed() {
         cellsSnap = pushUnits(yCells, {}, cloneJson(entry.state.cells));
-        metaSnap  = pushUnits(yMeta, {}, cloneJson(metaOf(entry.state)));
+        metaSnap = pushUnits(yMeta, {}, cloneJson(metaOf(entry.state)));
       },
       push() {
         if (applyingRemote) return;
         cellsSnap = pushUnits(yCells, cellsSnap, cloneJson(entry.state.cells));
-        metaSnap  = pushUnits(yMeta, metaSnap, cloneJson(metaOf(entry.state)));
+        metaSnap = pushUnits(yMeta, metaSnap, cloneJson(metaOf(entry.state)));
       },
-      observe() { yCells.observe(onRemote); yMeta.observe(onRemote); },
+      observe() {
+        yCells.observe(onRemote);
+        yMeta.observe(onRemote);
+      },
       unobserve() {
-        try { yCells.unobserve(onRemote); } catch {}
-        try { yMeta.unobserve(onRemote); } catch {}
+        try {
+          yCells.unobserve(onRemote);
+        } catch {}
+        try {
+          yMeta.unobserve(onRemote);
+        } catch {}
       },
     };
   },

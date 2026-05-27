@@ -8,19 +8,21 @@
 // and the hard-coded Start menu entry — PC is OS chrome, not
 // user-installed software, so it shouldn't appear browsing files.
 export const manifest = {
-  label: 'PC',
-  kind: 'app',
-  category: 'shell',
-  icon: 'px-computer',      // launcher glyph (PC entry point)
-  fileIcon: 'px-folder',    // folder-entry glyph
-  description: 'File browser for the PC.',
-  keywords: ['files', 'folders', 'browser', 'finder', 'explorer', 'pc', 'filer', 'directory'],
-  opens:   ['folder'],
-  creates: [{
-    label: 'Folder',
-    type:  'folder',
-    defaultName:   'New Folder',
-    defaultRecord: { type: 'folder' },
-  }],
-  module: () => import('./index.js'),
+  label: "PC",
+  kind: "app",
+  category: "shell",
+  icon: "px-computer", // launcher glyph (PC entry point)
+  fileIcon: "px-folder", // folder-entry glyph
+  description: "File browser for the PC.",
+  keywords: ["files", "folders", "browser", "finder", "explorer", "pc", "filer", "directory"],
+  opens: ["folder"],
+  creates: [
+    {
+      label: "Folder",
+      type: "folder",
+      defaultName: "New Folder",
+      defaultRecord: { type: "folder" },
+    },
+  ],
+  module: () => import("./index.js"),
 };

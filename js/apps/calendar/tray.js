@@ -6,11 +6,11 @@
 // Count refreshes on store changes (subscribed via onChange) and on a
 // daily tick so the day-rollover at midnight updates the badge.
 
-import { add as addTray, update as updateTray } from '../../taskbar/tray.js';
-import { onChange, getAllSync, loadAll } from './store.js';
-import { expandEvents } from './recurrence.js';
-import { startOfDay, addDays } from './util/date.js';
-import { now } from '../../time.js';
+import { add as addTray, update as updateTray } from "../../taskbar/tray.js";
+import { onChange, getAllSync, loadAll } from "./store.js";
+import { expandEvents } from "./recurrence.js";
+import { startOfDay, addDays } from "./util/date.js";
+import { now } from "../../time.js";
 
 let registered = false;
 let dailyTimer = null;
@@ -20,9 +20,9 @@ export function ensureTray({ onClick } = {}) {
   if (registered) return;
   registered = true;
   addTray({
-    id: 'calendar',
-    label: 'Calendar',
-    icon: 'px-calendar-2',
+    id: "calendar",
+    label: "Calendar",
+    icon: "px-calendar-2",
     onClick: onClick || (() => {}),
   });
   refresh();
@@ -31,15 +31,15 @@ export function ensureTray({ onClick } = {}) {
 }
 
 function refresh() {
-  loadAll().then(() => {
-    const count = countToday();
-    updateTray('calendar', {
-      attention: count > 0,
-      label: count > 0
-        ? `Calendar — ${count} event${count === 1 ? '' : 's'} today`
-        : 'Calendar',
-    });
-  }).catch((e) => console.error('[calendar] tray refresh:', e));
+  loadAll()
+    .then(() => {
+      const count = countToday();
+      updateTray("calendar", {
+        attention: count > 0,
+        label: count > 0 ? `Calendar — ${count} event${count === 1 ? "" : "s"} today` : "Calendar",
+      });
+    })
+    .catch((e) => console.error("[calendar] tray refresh:", e));
 }
 
 function countToday() {

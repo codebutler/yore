@@ -11,27 +11,29 @@
 // redraws every frame, so menu changes are visible without any explicit
 // re-render call here.
 
-import { ICONS } from './sprites.js';
-import { getState, mutate } from './state.js';
+import { ICONS } from "./sprites.js";
+import { getState, mutate } from "./state.js";
 
 const menu = {
-  cursor: 0,                  // index into ICONS
-  screen: 'icons',            // 'icons' | 'food' | 'stats' | 'graveyard' | 'minigame'
-  foodCursor: 0,              // 0 = meal, 1 = snack
+  cursor: 0, // index into ICONS
+  screen: "icons", // 'icons' | 'food' | 'stats' | 'graveyard' | 'minigame'
+  foodCursor: 0, // 0 = meal, 1 = snack
 };
 
-export function getMenu() { return menu; }
+export function getMenu() {
+  return menu;
+}
 
 // Lazy-imported to break the menu ↔ minigame import cycle.
 let minigameMod = null;
 async function getMinigameMod() {
-  if (!minigameMod) minigameMod = await import('./minigame.js');
+  if (!minigameMod) minigameMod = await import("./minigame.js");
   return minigameMod;
 }
 
 let soundsMod = null;
 async function getSoundsMod() {
-  if (!soundsMod) soundsMod = await import('./sounds.js');
+  if (!soundsMod) soundsMod = await import("./sounds.js");
   return soundsMod;
 }
 
@@ -39,132 +41,167 @@ async function getSoundsMod() {
 export function handleButton(label) {
   const state = getState();
   if (!state) return;
-  if (menu.screen === 'icons')     return handleIcons(label, state);
-  if (menu.screen === 'food')      return handleFood(label, state);
-  if (menu.screen === 'stats')     return handleStats(label);
-  if (menu.screen === 'graveyard') return handleGraveyard(label);
-  if (menu.screen === 'minigame') {
-    getMinigameMod().then(m => m.onButton(label));
+  if (menu.screen === "icons") return handleIcons(label, state);
+  if (menu.screen === "food") return handleFood(label, state);
+  if (menu.screen === "stats") return handleStats(label);
+  if (menu.screen === "graveyard") return handleGraveyard(label);
+  if (menu.screen === "minigame") {
+    getMinigameMod().then((m) => m.onButton(label));
   }
 }
 
 function handleIcons(label, state) {
-  if (label === 'A') { menu.cursor = (menu.cursor + 1) % ICONS.length; return; }
-  if (label === 'C') { menu.cursor = (menu.cursor - 1 + ICONS.length) % ICONS.length; return; }
-  if (label !== 'B') return;
+  if (label === "A") {
+    menu.cursor = (menu.cursor + 1) % ICONS.length;
+    return;
+  }
+  if (label === "C") {
+    menu.cursor = (menu.cursor - 1 + ICONS.length) % ICONS.length;
+    return;
+  }
+  if (label !== "B") return;
   switch (ICONS[menu.cursor].id) {
-    case 'meal':       menu.screen = 'food'; menu.foodCursor = 0; return;
-    case 'light':      doToggleLights(state); return;
-    case 'play':       doStartPlay(state); return;
-    case 'med':        doMedicine(state); return;
-    case 'bath':       doClean(state); return;
-    case 'stats':      menu.screen = 'stats'; return;
-    case 'attention':  doAcknowledge(state); return;
-    case 'discipline': doDiscipline(state); return;
+    case "meal":
+      menu.screen = "food";
+      menu.foodCursor = 0;
+      return;
+    case "light":
+      doToggleLights(state);
+      return;
+    case "play":
+      doStartPlay(state);
+      return;
+    case "med":
+      doMedicine(state);
+      return;
+    case "bath":
+      doClean(state);
+      return;
+    case "stats":
+      menu.screen = "stats";
+      return;
+    case "attention":
+      doAcknowledge(state);
+      return;
+    case "discipline":
+      doDiscipline(state);
+      return;
   }
 }
 
 function handleFood(label, state) {
-  if (label === 'A') { menu.foodCursor = (menu.foodCursor + 1) % 2; return; }
-  if (label === 'C') { menu.screen = 'icons'; return; }
-  if (label === 'B') {
+  if (label === "A") {
+    menu.foodCursor = (menu.foodCursor + 1) % 2;
+    return;
+  }
+  if (label === "C") {
+    menu.screen = "icons";
+    return;
+  }
+  if (label === "B") {
     if (menu.foodCursor === 0) doMeal(state);
-    else                       doSnack(state);
-    menu.screen = 'icons';
+    else doSnack(state);
+    menu.screen = "icons";
   }
 }
 
 function handleStats(label) {
   // B drills into the graveyard; A or C returns to icons.
-  if (label === 'B') menu.screen = 'graveyard';
-  else               menu.screen = 'icons';
+  if (label === "B") menu.screen = "graveyard";
+  else menu.screen = "icons";
 }
 
 function handleGraveyard(label) {
   // Any button returns to icons — the graveyard is read-only.
-  if (label) menu.screen = 'icons';
+  if (label) menu.screen = "icons";
 }
 
 // ── care actions ───────────────────────────────────────────────────────
 
 function doMeal(state) {
-  if (state.stage === 'egg' || state.stage === 'dead' || state.asleep) return;
+  if (state.stage === "egg" || state.stage === "dead" || state.asleep) return;
   if (state.hungerF >= 4 || state.weight >= 90) {
     // Refused — overfeeding counts as a care mistake.
-    mutate(s => ({ ...s, careMistakes: s.careMistakes + 1 }));
+    mutate((s) => ({ ...s, careMistakes: s.careMistakes + 1 }));
     return;
   }
-  mutate(s => ({
+  mutate((s) => ({
     ...s,
     hungerF: Math.min(4, s.hungerF + 2),
     weight: s.weight + 1,
     hungerZeroSince: null,
-    attention: s.attention === 'hunger' ? null : s.attention,
+    attention: s.attention === "hunger" ? null : s.attention,
   }));
-  getSoundsMod().then(m => m.munch());
+  getSoundsMod().then((m) => m.munch());
 }
 
 function doSnack(state) {
-  if (state.stage === 'egg' || state.stage === 'dead' || state.asleep) return;
-  mutate(s => ({
+  if (state.stage === "egg" || state.stage === "dead" || state.asleep) return;
+  mutate((s) => ({
     ...s,
     happyF: Math.min(4, s.happyF + 1),
     weight: s.weight + 2,
     discipline: Math.max(0, s.discipline - 2),
     happyZeroSince: null,
-    attention: s.attention === 'happy' ? null : s.attention,
+    attention: s.attention === "happy" ? null : s.attention,
   }));
-  getSoundsMod().then(m => m.munch());
+  getSoundsMod().then((m) => m.munch());
 }
 
 function doToggleLights(state) {
-  if (state.stage === 'egg' || state.stage === 'dead') return;
-  mutate(s => ({ ...s, lightsOn: !s.lightsOn }));
+  if (state.stage === "egg" || state.stage === "dead") return;
+  mutate((s) => ({ ...s, lightsOn: !s.lightsOn }));
 }
 
 function doStartPlay(state) {
-  if (state.stage === 'egg' || state.stage === 'baby' || state.stage === 'dead') return;
+  if (state.stage === "egg" || state.stage === "baby" || state.stage === "dead") return;
   if (state.asleep) return;
-  menu.screen = 'minigame';
-  getMinigameMod().then(m => m.startGame());
+  menu.screen = "minigame";
+  getMinigameMod().then((m) => m.startGame());
 }
 
 function doMedicine(state) {
-  if (state.stage === 'egg' || state.stage === 'dead') return;
+  if (state.stage === "egg" || state.stage === "dead") return;
   if (!state.sickness) return;
   // 60% chance to cure per dose — encourages a couple of taps.
   if (Math.random() < 0.6) {
-    mutate(s => ({
+    mutate((s) => ({
       ...s,
       sickness: false,
       sickSince: null,
-      attention: s.attention === 'sick' ? null : s.attention,
+      attention: s.attention === "sick" ? null : s.attention,
     }));
   }
 }
 
 function doClean(state) {
   if (state.poops <= 0) return;
-  mutate(s => ({
+  mutate((s) => ({
     ...s,
     poops: Math.max(0, s.poops - 1),
-    attention: s.attention === 'poop' && s.poops <= 1 ? null : s.attention,
+    attention: s.attention === "poop" && s.poops <= 1 ? null : s.attention,
   }));
 }
 
 function doAcknowledge(state) {
   // Clears the in-LCD attention flag for benign needs. Doesn't fix the
   // underlying stat — just stops the beep until things get worse again.
-  if (state.attention) mutate(s => ({ ...s, attention: null }));
+  if (state.attention) mutate((s) => ({ ...s, attention: null }));
 }
 
 function doDiscipline(state) {
-  if (state.stage === 'egg' || state.stage === 'dead' || state.asleep) return;
+  if (state.stage === "egg" || state.stage === "dead" || state.asleep) return;
   // Scolding when the pet wasn't asking for anything raises discipline
   // (it learns boundaries). Scolding when it actually had a real need
   // lowers discipline (you misread it).
-  const wasNeedy = state.attention != null && state.attention !== 'misbehaved';
-  mutate(s => wasNeedy
-    ? { ...s, discipline: Math.max(0, s.discipline - 10), careMistakes: s.careMistakes + 1 }
-    : { ...s, discipline: Math.min(100, s.discipline + 5), attention: s.attention === 'misbehaved' ? null : s.attention });
+  const wasNeedy = state.attention != null && state.attention !== "misbehaved";
+  mutate((s) =>
+    wasNeedy
+      ? { ...s, discipline: Math.max(0, s.discipline - 10), careMistakes: s.careMistakes + 1 }
+      : {
+          ...s,
+          discipline: Math.min(100, s.discipline + 5),
+          attention: s.attention === "misbehaved" ? null : s.attention,
+        },
+  );
 }

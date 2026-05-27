@@ -19,39 +19,41 @@
 // Markdown renderer is intentionally minimal — paragraphs, headings, bold,
 // links, inline images.
 
-import { importCss } from '../../css-import.js';
-import { tooltip } from '../../tooltip.js';
+import { importCss } from "../../css-import.js";
+import { tooltip } from "../../tooltip.js";
 // Adopted into each window's shadow root by mountWindow (via the manifest's
 // `styles`), not the global document — Surf windows are isolated, so the
 // loaded page's CSS can't leak into our chrome and ours can't leak out.
 // Tokens/cursor vars still inherit through the shadow boundary. Kept as a
 // promise; resolveAppSheets awaits it.
-const styleSheet = importCss(import.meta.url, './style.css');
+const styleSheet = importCss(import.meta.url, "./style.css");
 
-import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
-import { mountWindow } from '../../app-mount.js';
-import { appWindows } from '../../app-registry.js';
-import { loadTemplate } from '../../template-loader.js';
-import { resolveAlias, stat as vfsStat } from '../../vfs/index.js';
-import { yyyymmdd } from '../../time.js';
-import { escapeHtml, mdToHtml, wrapMarkdownHtml } from '../../markdown.js';
+import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
+import { mountWindow } from "../../app-mount.js";
+import { appWindows } from "../../app-registry.js";
+import { loadTemplate } from "../../template-loader.js";
+import { resolveAlias, stat as vfsStat } from "../../vfs/index.js";
+import { yyyymmdd } from "../../time.js";
+import { escapeHtml, mdToHtml, wrapMarkdownHtml } from "../../markdown.js";
 
 // ── URL helpers ─────────────────────────────────────────────────────────
 
 // VFS path → file:// URL for display.
 function vfsToFileUrl(path) {
-  return 'file://' + path;
+  return "file://" + path;
 }
 
 // file:// URL or bare /path → VFS path. Returns null for non-file URLs.
 function fileUrlToVfs(url) {
-  if (url.startsWith('file:///')) return '/' + url.slice('file:///'.length);
-  if (url.startsWith('file://'))  return url.slice('file://'.length) || '/';
-  if (url.startsWith('/'))        return url;
+  if (url.startsWith("file:///")) return "/" + url.slice("file:///".length);
+  if (url.startsWith("file://")) return url.slice("file://".length) || "/";
+  if (url.startsWith("/")) return url;
   return null;
 }
 
-function isHttp(url) { return /^https?:\/\//i.test(url); }
+function isHttp(url) {
+  return /^https?:\/\//i.test(url);
+}
 
 // Wayback Machine wrapper. The site reads as "browsing the 2003 web" —
 // js/time.js owns the date stamp (real month/day, year pinned to 2003).
@@ -68,13 +70,13 @@ function waybackUrl(url) {
 
 async function makeBrowserInstance(initialUrl) {
   const win = await mountWindow({
-    app: 'surf',
-    title: 'Surf',
+    app: "surf",
+    title: "Surf",
     width: 720,
     height: 480,
     isolated: true,
     styles: [styleSheet],
-    body: () => loadTemplate('js/apps/surf/template.html', 'tpl-surf'),
+    body: () => loadTemplate("js/apps/surf/template.html", "tpl-surf"),
     setup: (mountedWin, root) => {
       mountedWin._surfInstance = wireUpInstance(mountedWin, root);
       mountedWin._surfInstance.setBlank();
@@ -89,27 +91,27 @@ function wireUpInstance(win, root) {
   // Each Surf window owns its own captured shadow root — body queries go
   // through `root`, never `win.querySelector`, so one window can't reach
   // into another's content. Chrome (titlebar) still lives in the light DOM.
-  const frame      = /** @type {HTMLIFrameElement} */ (root.querySelector('.browser-frame'));
-  const urlInput   = /** @type {HTMLInputElement} */ (root.querySelector('.browser-url'));
-  const backBtn    = root.querySelector('cb-tool-button[act="back"]');
+  const frame = /** @type {HTMLIFrameElement} */ (root.querySelector(".browser-frame"));
+  const urlInput = /** @type {HTMLInputElement} */ (root.querySelector(".browser-url"));
+  const backBtn = root.querySelector('cb-tool-button[act="back"]');
   const forwardBtn = root.querySelector('cb-tool-button[act="forward"]');
-  const reloadBtn  = root.querySelector('cb-tool-button[act="reload"]');
-  const goBtn      = root.querySelector('cb-tool-button[act="go"]');
-  const form       = root.querySelector('.browser-url-form');
-  const throbber   = /** @type {HTMLElement} */ (root.querySelector('.browser-throbber'));
+  const reloadBtn = root.querySelector('cb-tool-button[act="reload"]');
+  const goBtn = root.querySelector('cb-tool-button[act="go"]');
+  const form = root.querySelector(".browser-url-form");
+  const throbber = /** @type {HTMLElement} */ (root.querySelector(".browser-throbber"));
 
   // Tooltips: these elements live in the shadow root, so the global
   // data-tooltip scraper (which delegates off document) can't see them —
   // wire each directly via the per-element tooltip() API instead.
-  if (throbber) tooltip(throbber, 'Idle');
-  if (backBtn)    tooltip(backBtn, 'Back');
-  if (forwardBtn) tooltip(forwardBtn, 'Forward');
-  if (reloadBtn)  tooltip(reloadBtn, 'Reload');
-  if (goBtn)      tooltip(goBtn, 'Go');
+  if (throbber) tooltip(throbber, "Idle");
+  if (backBtn) tooltip(backBtn, "Back");
+  if (forwardBtn) tooltip(forwardBtn, "Forward");
+  if (reloadBtn) tooltip(reloadBtn, "Reload");
+  if (goBtn) tooltip(goBtn, "Go");
 
   function setLoading(isLoading) {
-    throbber?.classList.toggle('is-loading', isLoading);
-    if (throbber) tooltip(throbber, isLoading ? 'Loading…' : 'Idle');
+    throbber?.classList.toggle("is-loading", isLoading);
+    if (throbber) tooltip(throbber, isLoading ? "Loading…" : "Idle");
   }
 
   const back = [];
@@ -123,19 +125,20 @@ function wireUpInstance(win, root) {
   // origin and the page's own scripts run. Chrome warns that this combo
   // lets the iframe escape its sandbox — only relevant for same-origin
   // content, which the Wayback proxy is not.
-  const SRC_SANDBOX = 'allow-scripts allow-same-origin allow-popups allow-forms allow-popups-to-escape-sandbox';
+  const SRC_SANDBOX =
+    "allow-scripts allow-same-origin allow-popups allow-forms allow-popups-to-escape-sandbox";
   // srcdoc content is same-origin with us, so we deliberately drop
   // allow-same-origin (and scripts — our generated HTML has none).
-  const SRCDOC_SANDBOX = '';
+  const SRCDOC_SANDBOX = "";
 
   function setSrc(url) {
-    frame.setAttribute('sandbox', SRC_SANDBOX);
-    frame.removeAttribute('srcdoc');
+    frame.setAttribute("sandbox", SRC_SANDBOX);
+    frame.removeAttribute("srcdoc");
     frame.src = url;
   }
   function setSrcdoc(html) {
-    frame.setAttribute('sandbox', SRCDOC_SANDBOX);
-    frame.removeAttribute('src');
+    frame.setAttribute("sandbox", SRCDOC_SANDBOX);
+    frame.removeAttribute("src");
     frame.srcdoc = html;
   }
 
@@ -146,14 +149,14 @@ function wireUpInstance(win, root) {
     // (fresh blank page, pre-navigation). setTitle updates both the
     // rendered titlebar text and the `label` attribute (which the
     // taskbar's title observer watches).
-    win.setTitle(label || 'Surf');
+    win.setTitle(label || "Surf");
   }
 
   function updateNavButtons() {
     // cb-tool-button isn't a form element, so .disabled doesn't reflect
     // to the attribute or trigger :disabled styling. Use the attribute.
-    backBtn.toggleAttribute('disabled', back.length === 0);
-    forwardBtn.toggleAttribute('disabled', forward.length === 0);
+    backBtn.toggleAttribute("disabled", back.length === 0);
+    forwardBtn.toggleAttribute("disabled", forward.length === 0);
   }
 
   async function load(url) {
@@ -170,16 +173,19 @@ function wireUpInstance(win, root) {
     const vfsPath = fileUrlToVfs(url);
     if (vfsPath) {
       let entry = null;
-      try { entry = await resolveAlias(vfsPath) ?? await vfsStat(vfsPath); }
-      catch (e) { /* fall through */ }
-      if (entry && entry.type === 'webpage' && (entry.body || entry.file)) {
+      try {
+        entry = (await resolveAlias(vfsPath)) ?? (await vfsStat(vfsPath));
+      } catch {
+        /* fall through */
+      }
+      if (entry && entry.type === "webpage" && (entry.body || entry.file)) {
         setLabel(entry.title || entry.name);
         // Inline body wins over file URL — used by seeded/dynamic content
         // (e.g. /Home/Shared welcome) and by markdown read back from a
         // peer's VFS over net-fs (no same-origin URL to fetch).
-        if (typeof entry.body === 'string') {
+        if (typeof entry.body === "string") {
           renderMarkdown(entry.body);
-        } else if (entry.file.endsWith('.md')) {
+        } else if (entry.file.endsWith(".md")) {
           await loadMarkdown(entry.file);
         } else {
           setSrc(entry.file);
@@ -191,7 +197,7 @@ function wireUpInstance(win, root) {
     }
 
     // Bare token — treat as a search-like fallback by trying https://.
-    await navigate('https://' + url);
+    await navigate("https://" + url);
   }
 
   function renderMarkdown(text) {
@@ -202,9 +208,9 @@ function wireUpInstance(win, root) {
     let text;
     try {
       const res = await fetch(fileUrl);
-      if (!res.ok) throw new Error('HTTP ' + res.status);
+      if (!res.ok) throw new Error("HTTP " + res.status);
       text = await res.text();
-    } catch (err) {
+    } catch {
       showNotFound(fileUrl);
       return;
     }
@@ -212,13 +218,13 @@ function wireUpInstance(win, root) {
   }
 
   function showNotFound(url) {
-    setLabel('Not found');
+    setLabel("Not found");
     setSrcdoc(notFoundDoc(url));
   }
 
   function setBlank() {
     setSrcdoc(blankDoc());
-    urlInput.value = '';
+    urlInput.value = "";
     setLabel(null);
     current = null;
     updateNavButtons();
@@ -226,7 +232,7 @@ function wireUpInstance(win, root) {
 
   async function navigate(url) {
     // Normalize bare /paths to file:// form so the bar always shows a URL.
-    if (url.startsWith('/')) url = vfsToFileUrl(url);
+    if (url.startsWith("/")) url = vfsToFileUrl(url);
     if (current && current.url !== url) {
       back.push(current);
       forward.length = 0;
@@ -261,13 +267,19 @@ function wireUpInstance(win, root) {
   // Sync the URL bar + history when the user clicks a link inside the iframe.
   // Only works for same-origin pages; cross-origin (Wayback) throws on
   // contentWindow access and is silently skipped.
-  frame.addEventListener('load', async () => {
+  frame.addEventListener("load", async () => {
     setLoading(false);
-    if (pendingLoad) { pendingLoad = false; return; }
+    if (pendingLoad) {
+      pendingLoad = false;
+      return;
+    }
     let raw;
-    try { raw = frame.contentWindow.location.href; }
-    catch { return; }
-    if (!raw || raw === 'about:blank' || raw === 'about:srcdoc') return;
+    try {
+      raw = frame.contentWindow.location.href;
+    } catch {
+      return;
+    }
+    if (!raw || raw === "about:blank" || raw === "about:srcdoc") return;
     if (current && current.url === raw) return;
     if (current) back.push(current);
     forward.length = 0;
@@ -277,19 +289,39 @@ function wireUpInstance(win, root) {
     updateNavButtons();
   });
 
-  root.querySelector('.browser-toolbar').addEventListener('toolbar-action', (/** @type {CustomEvent} */ e) => {
-    switch (e.detail.act) {
-      case 'back':    goBack(); break;
-      case 'forward': goForward(); break;
-      case 'reload':  if (current) load(current.url); break;
-      case 'go':      submit(); break;
-    }
+  root
+    .querySelector(".browser-toolbar")
+    .addEventListener("toolbar-action", (/** @type {CustomEvent} */ e) => {
+      switch (e.detail.act) {
+        case "back":
+          goBack();
+          break;
+        case "forward":
+          goForward();
+          break;
+        case "reload":
+          if (current) load(current.url);
+          break;
+        case "go":
+          submit();
+          break;
+      }
+    });
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    submit();
   });
-  form.addEventListener('submit', (e) => { e.preventDefault(); submit(); });
 
   updateNavButtons();
 
-  return { win, navigate, setBlank, get current() { return current; } };
+  return {
+    win,
+    navigate,
+    setBlank,
+    get current() {
+      return current;
+    },
+  };
 }
 
 // ── Public surface ──────────────────────────────────────────────────────
@@ -302,7 +334,7 @@ function wireUpInstance(win, root) {
 
 export function create() {
   function isVisible() {
-    return appWindows('surf').some((w) => !w.classList.contains('minimized'));
+    return appWindows("surf").some((w) => !w.classList.contains("minimized"));
   }
 
   async function show(opts) {
@@ -316,8 +348,8 @@ export function create() {
   // so re-launching them via the icon makes a fresh one rather than
   // un-minimizing them.
   function hide() {
-    for (const w of appWindows('surf')) {
-      if (!w.classList.contains('minimized')) hideWindowGroup(w);
+    for (const w of appWindows("surf")) {
+      if (!w.classList.contains("minimized")) hideWindowGroup(w);
     }
   }
 

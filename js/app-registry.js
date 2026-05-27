@@ -76,141 +76,159 @@
 //   fileIcon    — file-glyph override (otherwise composed from icon).
 
 // ── Lazy app windows ─────────────────────────────────────────────────
-import { manifest as surfManifest      } from './apps/surf/manifest.js';
-import { manifest as buddiesManifest   } from './apps/buddies/manifest.js';
-import { manifest as butlerManifest    } from './apps/butler/manifest.js';
-import { manifest as wireManifest      } from './apps/wire/manifest.js';
-import { manifest as ampManifest       } from './apps/amp/manifest.js';
-import { manifest as camManifest       } from './apps/cam/manifest.js';
-import { manifest as grooveManifest    } from './apps/groove/manifest.js';
-import { manifest as flickManifest     } from './apps/flick/manifest.js';
-import { manifest as viewerManifest    } from './apps/viewer/manifest.js';
-import { manifest as calcManifest      } from './apps/calc/manifest.js';
-import { manifest as stickiesManifest  } from './apps/stickies/manifest.js';
-import { manifest as textManifest      } from './apps/text/manifest.js';
-import { manifest as pageManifest      } from './apps/page/manifest.js';
-import { manifest as sheetManifest     } from './apps/sheet/manifest.js';
-import { manifest as slideManifest     } from './apps/slide/manifest.js';
-import { manifest as mailManifest      } from './apps/mail/manifest.js';
-import { manifest as solitaireManifest } from './apps/solitaire/manifest.js';
-import { manifest as heartsManifest    } from './apps/hearts/manifest.js';
-import { manifest as paintManifest     } from './apps/paint/manifest.js';
-import { manifest as clockManifest     } from './apps/clock/manifest.js';
-import { manifest as calendarManifest  } from './apps/calendar/manifest.js';
-import { manifest as tasksManifest     } from './apps/tasks/manifest.js';
-import { manifest as cardsManifest     } from './apps/cards/manifest.js';
-import { manifest as internalsManifest } from './apps/internals/manifest.js';
-import { manifest as glyphsManifest    } from './apps/glyphs/manifest.js';
-import { manifest as settingsScreensaverManifest } from './apps/settings-screensaver/manifest.js';
-import { manifest as settingsSharingManifest     } from './apps/settings-sharing/manifest.js';
-import { manifest as filerManifest     } from './apps/filer/manifest.js';
-import { manifest as eggManifest       } from './apps/egg/manifest.js';
-import { manifest as reversiManifest   } from './apps/reversi/manifest.js';
-import { manifest as pinballManifest   } from './apps/pinball/manifest.js';
-import { manifest as doomManifest      } from './apps/doom/manifest.js';
+import { manifest as surfManifest } from "./apps/surf/manifest.js";
+import { manifest as buddiesManifest } from "./apps/buddies/manifest.js";
+import { manifest as butlerManifest } from "./apps/butler/manifest.js";
+import { manifest as wireManifest } from "./apps/wire/manifest.js";
+import { manifest as ampManifest } from "./apps/amp/manifest.js";
+import { manifest as camManifest } from "./apps/cam/manifest.js";
+import { manifest as grooveManifest } from "./apps/groove/manifest.js";
+import { manifest as flickManifest } from "./apps/flick/manifest.js";
+import { manifest as viewerManifest } from "./apps/viewer/manifest.js";
+import { manifest as calcManifest } from "./apps/calc/manifest.js";
+import { manifest as stickiesManifest } from "./apps/stickies/manifest.js";
+import { manifest as textManifest } from "./apps/text/manifest.js";
+import { manifest as pageManifest } from "./apps/page/manifest.js";
+import { manifest as sheetManifest } from "./apps/sheet/manifest.js";
+import { manifest as slideManifest } from "./apps/slide/manifest.js";
+import { manifest as mailManifest } from "./apps/mail/manifest.js";
+import { manifest as solitaireManifest } from "./apps/solitaire/manifest.js";
+import { manifest as heartsManifest } from "./apps/hearts/manifest.js";
+import { manifest as paintManifest } from "./apps/paint/manifest.js";
+import { manifest as clockManifest } from "./apps/clock/manifest.js";
+import { manifest as calendarManifest } from "./apps/calendar/manifest.js";
+import { manifest as tasksManifest } from "./apps/tasks/manifest.js";
+import { manifest as cardsManifest } from "./apps/cards/manifest.js";
+import { manifest as internalsManifest } from "./apps/internals/manifest.js";
+import { manifest as glyphsManifest } from "./apps/glyphs/manifest.js";
+import { manifest as settingsScreensaverManifest } from "./apps/settings-screensaver/manifest.js";
+import { manifest as settingsSharingManifest } from "./apps/settings-sharing/manifest.js";
+import { manifest as filerManifest } from "./apps/filer/manifest.js";
+import { manifest as eggManifest } from "./apps/egg/manifest.js";
+import { manifest as reversiManifest } from "./apps/reversi/manifest.js";
+import { manifest as pinballManifest } from "./apps/pinball/manifest.js";
+import { manifest as doomManifest } from "./apps/doom/manifest.js";
 
 // ── Games (wallpaper twin + windowed twin live in the same dir) ──────
-import { wallpaperManifest as snakeManifest,    appManifest as snakeAppManifest    } from './apps/snake/manifest.js';
-import { wallpaperManifest as arkanoidManifest, appManifest as arkanoidAppManifest } from './apps/arkanoid/manifest.js';
-import { wallpaperManifest as chompManifest,    appManifest as chompAppManifest    } from './apps/chomp/manifest.js';
-import { wallpaperManifest as invadersManifest, appManifest as invadersAppManifest } from './apps/invaders/manifest.js';
-import { wallpaperManifest as minesManifest,    appManifest as minesAppManifest    } from './apps/mines/manifest.js';
-import { wallpaperManifest as wallsManifest,    appManifest as wallsAppManifest    } from './apps/walls/manifest.js';
-import { appManifest as tetrisAppManifest      } from './apps/tetris/manifest.js';
-import { appManifest as asteroidsAppManifest   } from './apps/asteroids/manifest.js';
+import {
+  wallpaperManifest as snakeManifest,
+  appManifest as snakeAppManifest,
+} from "./apps/snake/manifest.js";
+import {
+  wallpaperManifest as arkanoidManifest,
+  appManifest as arkanoidAppManifest,
+} from "./apps/arkanoid/manifest.js";
+import {
+  wallpaperManifest as chompManifest,
+  appManifest as chompAppManifest,
+} from "./apps/chomp/manifest.js";
+import {
+  wallpaperManifest as invadersManifest,
+  appManifest as invadersAppManifest,
+} from "./apps/invaders/manifest.js";
+import {
+  wallpaperManifest as minesManifest,
+  appManifest as minesAppManifest,
+} from "./apps/mines/manifest.js";
+import {
+  wallpaperManifest as wallsManifest,
+  appManifest as wallsAppManifest,
+} from "./apps/walls/manifest.js";
+import { appManifest as tetrisAppManifest } from "./apps/tetris/manifest.js";
+import { appManifest as asteroidsAppManifest } from "./apps/asteroids/manifest.js";
 
 // ── Wallpapers (ambient full-screen visual) ──────────────────────────
-import { manifest as matrixManifest     } from './apps/matrix/manifest.js';
-import { manifest as conwayManifest     } from './apps/conway/manifest.js';
-import { manifest as snowManifest       } from './apps/snow/manifest.js';
-import { manifest as sonarManifest      } from './apps/sonar/manifest.js';
-import { manifest as mandelbrotManifest } from './apps/mandelbrot/manifest.js';
-import { manifest as turingManifest     } from './apps/turing/manifest.js';
-import { manifest as crosshairManifest  } from './apps/crosshair/manifest.js';
+import { manifest as matrixManifest } from "./apps/matrix/manifest.js";
+import { manifest as conwayManifest } from "./apps/conway/manifest.js";
+import { manifest as snowManifest } from "./apps/snow/manifest.js";
+import { manifest as sonarManifest } from "./apps/sonar/manifest.js";
+import { manifest as mandelbrotManifest } from "./apps/mandelbrot/manifest.js";
+import { manifest as turingManifest } from "./apps/turing/manifest.js";
+import { manifest as crosshairManifest } from "./apps/crosshair/manifest.js";
 
 // ── Savers (screensaver pool) ────────────────────────────────────────
-import { manifest as bouncingLogoManifest   } from './apps/bouncing-logo/manifest.js';
-import { manifest as starfieldManifest      } from './apps/starfield/manifest.js';
-import { manifest as pipesManifest          } from './apps/pipes/manifest.js';
-import { manifest as flyingToastersManifest } from './apps/flying-toasters/manifest.js';
+import { manifest as bouncingLogoManifest } from "./apps/bouncing-logo/manifest.js";
+import { manifest as starfieldManifest } from "./apps/starfield/manifest.js";
+import { manifest as pipesManifest } from "./apps/pipes/manifest.js";
+import { manifest as flyingToastersManifest } from "./apps/flying-toasters/manifest.js";
 
 export const APPS = {
-  surf:                  surfManifest,
-  buddies:               buddiesManifest,
-  butler:                butlerManifest,
-  wire:                  wireManifest,
-  amp:                   ampManifest,
-  cam:                   camManifest,
-  groove:                grooveManifest,
-  flick:                 flickManifest,
-  viewer:                viewerManifest,
-  calc:                  calcManifest,
-  stickies:              stickiesManifest,
-  text:                  textManifest,
-  page:                  pageManifest,
-  sheet:                 sheetManifest,
-  slide:                 slideManifest,
-  mail:                  mailManifest,
-  solitaire:             solitaireManifest,
-  hearts:                heartsManifest,
-  paint:                 paintManifest,
-  clock:                 clockManifest,
-  calendar:              calendarManifest,
-  tasks:                 tasksManifest,
-  cards:                 cardsManifest,
-  internals:             internalsManifest,
-  glyphs:                glyphsManifest,
-  'settings-screensaver': settingsScreensaverManifest,
-  'settings-sharing':    settingsSharingManifest,
-  filer:                 filerManifest,
-  egg:                   eggManifest,
-  reversi:               reversiManifest,
+  surf: surfManifest,
+  buddies: buddiesManifest,
+  butler: butlerManifest,
+  wire: wireManifest,
+  amp: ampManifest,
+  cam: camManifest,
+  groove: grooveManifest,
+  flick: flickManifest,
+  viewer: viewerManifest,
+  calc: calcManifest,
+  stickies: stickiesManifest,
+  text: textManifest,
+  page: pageManifest,
+  sheet: sheetManifest,
+  slide: slideManifest,
+  mail: mailManifest,
+  solitaire: solitaireManifest,
+  hearts: heartsManifest,
+  paint: paintManifest,
+  clock: clockManifest,
+  calendar: calendarManifest,
+  tasks: tasksManifest,
+  cards: cardsManifest,
+  internals: internalsManifest,
+  glyphs: glyphsManifest,
+  "settings-screensaver": settingsScreensaverManifest,
+  "settings-sharing": settingsSharingManifest,
+  filer: filerManifest,
+  egg: eggManifest,
+  reversi: reversiManifest,
 
   // Games-as-wallpapers — interactive full-screen takeover. Same
   // launch semantics as ambient wallpapers (start/stop, mutually
   // exclusive). Each has a windowed twin below ('<name>-app') that
   // runs the same game logic inside a cb-window.
-  snake:                 snakeManifest,
-  arkanoid:              arkanoidManifest,
-  chomp:                 chompManifest,
-  invaders:              invadersManifest,
-  mines:                 minesManifest,
-  walls:                 wallsManifest,
+  snake: snakeManifest,
+  arkanoid: arkanoidManifest,
+  chomp: chompManifest,
+  invaders: invadersManifest,
+  mines: minesManifest,
+  walls: wallsManifest,
 
   // Toys-as-apps — same game logic, windowed. category:'game' places
   // them in /Apps/Games alongside Cards and Egg.
-  'snake-app':           snakeAppManifest,
-  'arkanoid-app':        arkanoidAppManifest,
-  'chomp-app':           chompAppManifest,
-  'invaders-app':        invadersAppManifest,
-  'mines-app':           minesAppManifest,
-  'walls-app':           wallsAppManifest,
-  'tetris-app':          tetrisAppManifest,
-  'asteroids-app':       asteroidsAppManifest,
+  "snake-app": snakeAppManifest,
+  "arkanoid-app": arkanoidAppManifest,
+  "chomp-app": chompAppManifest,
+  "invaders-app": invadersAppManifest,
+  "mines-app": minesAppManifest,
+  "walls-app": wallsAppManifest,
+  "tetris-app": tetrisAppManifest,
+  "asteroids-app": asteroidsAppManifest,
 
-  pinball:               pinballManifest,
-  doom:                  doomManifest,
+  pinball: pinballManifest,
+  doom: doomManifest,
 
   // Wallpapers
-  matrix:                matrixManifest,
-  conway:                conwayManifest,
-  snow:                  snowManifest,
-  sonar:                 sonarManifest,
-  mandelbrot:            mandelbrotManifest,
-  turing:                turingManifest,
-  crosshair:             crosshairManifest,
+  matrix: matrixManifest,
+  conway: conwayManifest,
+  snow: snowManifest,
+  sonar: sonarManifest,
+  mandelbrot: mandelbrotManifest,
+  turing: turingManifest,
+  crosshair: crosshairManifest,
 
   // Savers
-  'bouncing-logo':       bouncingLogoManifest,
-  starfield:             starfieldManifest,
-  pipes:                 pipesManifest,
-  'flying-toasters':     flyingToastersManifest,
+  "bouncing-logo": bouncingLogoManifest,
+  starfield: starfieldManifest,
+  pipes: pipesManifest,
+  "flying-toasters": flyingToastersManifest,
 };
 
 // Full-screen-visual kinds: any of these takes over the grid canvas.
 // Mutual exclusion in launchApp / startApp / currentVisualId / screensaver
 // spans this whole set — they can't coexist visually.
-const VISUAL_KINDS = new Set(['wallpaper', 'saver', 'game']);
+const VISUAL_KINDS = new Set(["wallpaper", "saver", "game"]);
 
 // ── Process records ──────────────────────────────────────────────────
 //
@@ -221,28 +239,28 @@ const VISUAL_KINDS = new Set(['wallpaper', 'saver', 'game']);
 // returned by getProc(id) so the registry can guarantee clean teardown
 // on kill, even if the module's onQuit() is missing, broken, or no-ops.
 
-import { emit as busEmit, on as busOn } from './bus.js';
-import { TOPIC_WINDOW_CLOSED, closeWindow, SHOW_HIDE_MS } from './window-actions.js';
+import { emit as busEmit, on as busOn } from "./bus.js";
+import { TOPIC_WINDOW_CLOSED, closeWindow, SHOW_HIDE_MS } from "./window-actions.js";
 
-export const TOPIC_PROCESSES_CHANGED = 'cb.processes.changed';
-export const TOPIC_SERVICES_CHANGED  = 'cb.services.changed';
+export const TOPIC_PROCESSES_CHANGED = "cb.processes.changed";
+export const TOPIC_SERVICES_CHANGED = "cb.services.changed";
 
 class ProcessRecord {
   constructor(id, entry) {
-    this.id        = id;
-    this.entry     = entry;
-    this.module    = null;     // raw module object (lazy import result)
-    this.instance  = null;     // active app instance (module.create() result, or module itself for legacy apps)
-    this.windows   = new Set();
-    this.tray      = new Set();
+    this.id = id;
+    this.entry = entry;
+    this.module = null; // raw module object (lazy import result)
+    this.instance = null; // active app instance (module.create() result, or module itself for legacy apps)
+    this.windows = new Set();
+    this.tray = new Set();
     this.intervals = new Set();
-    this.timeouts  = new Set();
-    this.rafIds    = new Set();
+    this.timeouts = new Set();
+    this.rafIds = new Set();
     this.listeners = new Set();
     this.observers = new Set();
-    this.unsubs    = new Set();
+    this.unsubs = new Set();
     this.teardowns = new Set();
-    this._quitting = false;  // guards quitApp re-entrancy (see quitApp)
+    this._quitting = false; // guards quitApp re-entrancy (see quitApp)
   }
   hasLiveWindow() {
     // A window is "live" if it's both still mounted in the DOM and not
@@ -255,14 +273,18 @@ class ProcessRecord {
     return false;
   }
   isAlive() {
-    if (this.hasLiveWindow())                          return true;
-    if (this.tray.size)                                return true;
-    if (this.intervals.size || this.timeouts.size)     return true;
-    if (this.rafIds.size   || this.listeners.size)     return true;
-    if (this.observers.size || this.unsubs.size)       return true;
-    if (this.teardowns.size)                           return true;
+    if (this.hasLiveWindow()) return true;
+    if (this.tray.size) return true;
+    if (this.intervals.size || this.timeouts.size) return true;
+    if (this.rafIds.size || this.listeners.size) return true;
+    if (this.observers.size || this.unsubs.size) return true;
+    if (this.teardowns.size) return true;
     if (VISUAL_KINDS.has(this.entry?.kind) && this.instance) {
-      try { return !!this.instance.isActive?.(); } catch { return false; }
+      try {
+        return !!this.instance.isActive?.();
+      } catch {
+        return false;
+      }
     }
     return false;
   }
@@ -304,7 +326,10 @@ export function getProc(id) {
     },
 
     setTimeout(fn, ms) {
-      const tid = setTimeout(() => { rec.timeouts.delete(tid); fn(); }, ms);
+      const tid = setTimeout(() => {
+        rec.timeouts.delete(tid);
+        fn();
+      }, ms);
       rec.timeouts.add(tid);
       return tid;
     },
@@ -347,7 +372,12 @@ export function getProc(id) {
 
     onBus(topic, fn) {
       const unsub = busOn(topic, fn);
-      const wrapped = () => { try { unsub(); } catch {} rec.unsubs.delete(wrapped); };
+      const wrapped = () => {
+        try {
+          unsub();
+        } catch {}
+        rec.unsubs.delete(wrapped);
+      };
       rec.unsubs.add(wrapped);
       return wrapped;
     },
@@ -412,8 +442,12 @@ function trayOwnerFor(trayId) {
   return null;
 }
 
-function moduleFor(id) { return processes.get(id)?.module || null; }
-function isLoaded(id)  { return !!moduleFor(id); }
+function moduleFor(id) {
+  return processes.get(id)?.module || null;
+}
+function isLoaded(id) {
+  return !!moduleFor(id);
+}
 
 // loadApp returns the live "app instance". For apps that export a
 // `create()` factory, the registry calls create() lazily on first
@@ -430,12 +464,10 @@ async function loadApp(id) {
   if (rec.instance) return rec.instance;
   if (!rec.module) {
     const entry = APPS[id];
-    if (!entry) throw new Error('Unknown app: ' + id);
+    if (!entry) throw new Error("Unknown app: " + id);
     rec.module = await entry.module();
   }
-  rec.instance = typeof rec.module.create === 'function'
-    ? rec.module.create()
-    : rec.module;
+  rec.instance = typeof rec.module.create === "function" ? rec.module.create() : rec.module;
   notifyProcessesChanged();
   return rec.instance;
 }
@@ -449,12 +481,18 @@ async function loadApp(id) {
 function teardownApp(id) {
   const rec = processes.get(id);
   if (!rec) return;
-  try { rec.instance?.onQuit?.(); }
-  catch (e) { console.error('[registry] onQuit threw:', id, e); }
+  try {
+    rec.instance?.onQuit?.();
+  } catch (e) {
+    console.error("[registry] onQuit threw:", id, e);
+  }
   sweepRecord(rec, id);
   if (VISUAL_KINDS.has(rec.entry?.kind)) {
-    try { rec.instance?.stop?.(); }
-    catch (e) { console.error('[registry] stop threw:', id, e); }
+    try {
+      rec.instance?.stop?.();
+    } catch (e) {
+      console.error("[registry] stop threw:", id, e);
+    }
   }
   rec.instance = null;
   processes.delete(id);
@@ -478,13 +516,19 @@ export async function quitApp(id) {
   rec._quitting = true;
   // Lead/ungrouped windows only — closeWindow handles cluster members.
   const leads = appWindows(id).filter(
-    (w) => !w.hasAttribute('group') || w.hasAttribute('group-lead'),
+    (w) => !w.hasAttribute("group") || w.hasAttribute("group-lead"),
   );
   for (const w of leads) {
     let closed = false;
-    try { closed = await closeWindow(w); }
-    catch (e) { console.error('[registry] quit close threw:', id, e); }
-    if (!closed) { rec._quitting = false; return; }  // user cancelled → abort
+    try {
+      closed = await closeWindow(w);
+    } catch (e) {
+      console.error("[registry] quit close threw:", id, e);
+    }
+    if (!closed) {
+      rec._quitting = false;
+      return;
+    } // user cancelled → abort
   }
   // All windows closed. Defer the teardown by the close-flow fade so the
   // window finishes animating out before sweepRecord yanks it from the DOM.
@@ -507,8 +551,11 @@ export function maybeQuit(id) {
   const rec = processes.get(id);
   if (!rec) return;
   if (rec.isAlive()) return;
-  try { rec.instance?.onQuit?.(); }
-  catch (e) { console.error('[registry] onQuit threw:', id, e); }
+  try {
+    rec.instance?.onQuit?.();
+  } catch (e) {
+    console.error("[registry] onQuit threw:", id, e);
+  }
   sweepRecord(rec, id);
   // Release the instance so GC can reclaim it. The raw module stays
   // cached on the record (ES modules can't be unloaded) but the
@@ -525,17 +572,55 @@ export function maybeQuit(id) {
 // intentionally walked individually so one failing teardown doesn't
 // skip the rest.
 function sweepRecord(rec, id) {
-  for (const winEl of rec.windows)   { try { winEl.remove();   } catch {} }
-  for (const trayEl of rec.tray)     { try { trayEl.remove();  } catch {} }
-  for (const tid of rec.intervals)   { try { clearInterval(tid); } catch {} }
-  for (const tid of rec.timeouts)    { try { clearTimeout(tid);  } catch {} }
-  for (const rid of rec.rafIds)      { try { cancelAnimationFrame(rid); } catch {} }
-  for (const l of rec.listeners) {
-    try { l.target.removeEventListener(l.type, l.handler, l.opts); } catch {}
+  for (const winEl of rec.windows) {
+    try {
+      winEl.remove();
+    } catch {}
   }
-  for (const obs of rec.observers)   { try { obs.disconnect(); } catch {} }
-  for (const fn of rec.unsubs)       { try { fn(); } catch (e) { console.error('[registry] unsub threw:', id, e); } }
-  for (const fn of rec.teardowns)    { try { fn(); } catch (e) { console.error('[registry] teardown threw:', id, e); } }
+  for (const trayEl of rec.tray) {
+    try {
+      trayEl.remove();
+    } catch {}
+  }
+  for (const tid of rec.intervals) {
+    try {
+      clearInterval(tid);
+    } catch {}
+  }
+  for (const tid of rec.timeouts) {
+    try {
+      clearTimeout(tid);
+    } catch {}
+  }
+  for (const rid of rec.rafIds) {
+    try {
+      cancelAnimationFrame(rid);
+    } catch {}
+  }
+  for (const l of rec.listeners) {
+    try {
+      l.target.removeEventListener(l.type, l.handler, l.opts);
+    } catch {}
+  }
+  for (const obs of rec.observers) {
+    try {
+      obs.disconnect();
+    } catch {}
+  }
+  for (const fn of rec.unsubs) {
+    try {
+      fn();
+    } catch (e) {
+      console.error("[registry] unsub threw:", id, e);
+    }
+  }
+  for (const fn of rec.teardowns) {
+    try {
+      fn();
+    } catch (e) {
+      console.error("[registry] teardown threw:", id, e);
+    }
+  }
 }
 
 // Forceful shutdown — no prompts, no cancel. Best-effort onQuit() then
@@ -554,17 +639,46 @@ export function killApp(id) {
 function unloadVisual(id) {
   const rec = processes.get(id);
   if (!rec) return;
-  try { if (rec.instance?.isActive?.()) rec.instance.stop(); }
-  catch (e) { console.error('[registry] stop threw:', id, e); }
-  for (const rid of rec.rafIds)    { try { cancelAnimationFrame(rid); } catch {} }
-  for (const tid of rec.intervals) { try { clearInterval(tid); } catch {} }
-  for (const tid of rec.timeouts)  { try { clearTimeout(tid);  } catch {} }
-  for (const l of rec.listeners) {
-    try { l.target.removeEventListener(l.type, l.handler, l.opts); } catch {}
+  try {
+    if (rec.instance?.isActive?.()) rec.instance.stop();
+  } catch (e) {
+    console.error("[registry] stop threw:", id, e);
   }
-  for (const obs of rec.observers) { try { obs.disconnect(); } catch {} }
-  for (const fn of rec.unsubs)    { try { fn(); } catch {} }
-  for (const fn of rec.teardowns) { try { fn(); } catch {} }
+  for (const rid of rec.rafIds) {
+    try {
+      cancelAnimationFrame(rid);
+    } catch {}
+  }
+  for (const tid of rec.intervals) {
+    try {
+      clearInterval(tid);
+    } catch {}
+  }
+  for (const tid of rec.timeouts) {
+    try {
+      clearTimeout(tid);
+    } catch {}
+  }
+  for (const l of rec.listeners) {
+    try {
+      l.target.removeEventListener(l.type, l.handler, l.opts);
+    } catch {}
+  }
+  for (const obs of rec.observers) {
+    try {
+      obs.disconnect();
+    } catch {}
+  }
+  for (const fn of rec.unsubs) {
+    try {
+      fn();
+    } catch {}
+  }
+  for (const fn of rec.teardowns) {
+    try {
+      fn();
+    } catch {}
+  }
   rec.instance = null;
   processes.delete(id);
   notifyProcessesChanged();
@@ -574,7 +688,7 @@ function unloadVisual(id) {
 // hide completes; defer one tick so data-closed is set on every member
 // before maybeQuit re-checks isAlive().
 busOn(TOPIC_WINDOW_CLOSED, (win) => {
-  const id = win.getAttribute('app');
+  const id = win.getAttribute("app");
   if (id) setTimeout(() => maybeQuit(id), 0);
 });
 
@@ -590,7 +704,7 @@ export function listRunningProcesses() {
       id,
       label: entry.label || id,
       icon: entry.icon || null,
-      kind: entry.kind || 'app',
+      kind: entry.kind || "app",
       isVisual: VISUAL_KINDS.has(entry.kind),
       windowCount: [...rec.windows].filter((w) => w.isConnected && !w.dataset.closed).length,
       hasTray: rec.tray.size > 0,
@@ -609,7 +723,7 @@ export function listRunningProcesses() {
 const services = new Map();
 
 export function registerService(id, spec) {
-  if (!id || typeof spec?.isActive !== 'function') return;
+  if (!id || typeof spec?.isActive !== "function") return;
   services.set(id, spec);
   notifyServicesChanged();
 }
@@ -620,7 +734,7 @@ export function listActiveServices() {
     try {
       if (!spec.isActive()) continue;
     } catch (e) {
-      console.warn('[registry] service isActive threw:', id, e);
+      console.warn("[registry] service isActive threw:", id, e);
       continue;
     }
     out.push({ id, label: spec.label || id, quit: spec.quit });
@@ -646,9 +760,9 @@ export const loadAppModule = loadApp;
 // for an open app should hide it, since the tray entry persists).
 export async function openApp(id, ...args) {
   const entry = APPS[id];
-  if (!entry) throw new Error('Unknown app: ' + id);
+  if (!entry) throw new Error("Unknown app: " + id);
   const mod = await loadApp(id);
-  if (entry.kind === 'app') {
+  if (entry.kind === "app") {
     mod.show(...args);
     return;
   }
@@ -674,15 +788,18 @@ export async function openApp(id, ...args) {
 // an already-running app.
 export async function toggleAppVisibility(id, ...args) {
   const entry = APPS[id];
-  if (!entry) throw new Error('Unknown app: ' + id);
+  if (!entry) throw new Error("Unknown app: " + id);
   const mod = await loadApp(id);
-  if (entry.kind === 'app') {
+  if (entry.kind === "app") {
     if (mod.isVisible()) mod.hide();
     else mod.show(...args);
     return;
   }
   if (VISUAL_KINDS.has(entry.kind)) {
-    if (mod.isActive()) { unloadVisual(id); return; }
+    if (mod.isActive()) {
+      unloadVisual(id);
+      return;
+    }
     // Mutual exclusion: stop any visual that's already loaded + active.
     // Only check apps we've already loaded — unloaded ones can't be active.
     for (const [otherId, otherEntry] of Object.entries(APPS)) {
@@ -702,7 +819,7 @@ export function isAppActive(id) {
   const inst = processes.get(id)?.instance;
   if (!inst) return false;
   const entry = APPS[id];
-  if (entry.kind === 'app')         return inst.isVisible();
+  if (entry.kind === "app") return inst.isVisible();
   if (VISUAL_KINDS.has(entry.kind)) return inst.isActive();
   return false;
 }
@@ -712,9 +829,9 @@ export function isAppActive(id) {
 // target is already running, this is a no-op.
 export async function startApp(id, ...args) {
   const entry = APPS[id];
-  if (!entry) throw new Error('Unknown app: ' + id);
+  if (!entry) throw new Error("Unknown app: " + id);
   if (!VISUAL_KINDS.has(entry.kind)) {
-    throw new Error('startApp only valid for visual kinds (game/wallpaper/saver): ' + id);
+    throw new Error("startApp only valid for visual kinds (game/wallpaper/saver): " + id);
   }
   const mod = await loadApp(id);
   if (mod.isActive()) return mod;
@@ -753,7 +870,7 @@ export function currentVisualId() {
 // running, arrows steer the snake, not the icon selection.
 export function isGameActive() {
   const id = currentVisualId();
-  return id != null && APPS[id].kind === 'game';
+  return id != null && APPS[id].kind === "game";
 }
 
 // All ids eligible for the screensaver pool — only `kind: 'saver'`.
@@ -762,7 +879,7 @@ export function isGameActive() {
 // all three because they share the grid canvas.
 export function eligibleSaverIds() {
   return Object.entries(APPS)
-    .filter(([, entry]) => entry.kind === 'saver')
+    .filter(([, entry]) => entry.kind === "saver")
     .map(([id]) => id);
 }
 
@@ -781,7 +898,9 @@ export function appsByKind(kind) {
   for (const [id, entry] of Object.entries(APPS)) {
     if (entry.kind !== kind) continue;
     out.push({
-      id, label: entry.label, kind: entry.kind,
+      id,
+      label: entry.label,
+      kind: entry.kind,
       category: entry.category || entry.kind,
       icon: entry.icon,
     });
@@ -798,7 +917,9 @@ export function appsByCategory(category) {
     const cat = entry.category || entry.kind;
     if (cat !== category) continue;
     out.push({
-      id, label: entry.label, kind: entry.kind,
+      id,
+      label: entry.label,
+      kind: entry.kind,
       category: cat,
       icon: entry.icon,
     });
@@ -811,21 +932,21 @@ export function appsByCategory(category) {
 // vfs/entries.js uses to populate /Apps. Returns null for shells like
 // Filer that don't surface under /Apps at all.
 const CATEGORY_PATHS = {
-  app:         '/Apps/',
-  tool:        '/Apps/Tools/',
-  game:        '/Apps/Games/',
-  internet:    '/Apps/Internet/',
-  media:       '/Apps/Media/',
-  work:        '/Apps/Work/',
-  setting:     '/System/Settings/',
+  app: "/Apps/",
+  tool: "/Apps/Tools/",
+  game: "/Apps/Games/",
+  internet: "/Apps/Internet/",
+  media: "/Apps/Media/",
+  work: "/Apps/Work/",
+  setting: "/System/Settings/",
 };
 export function appPath(id) {
   const entry = APPS[id];
   if (!entry) return null;
   const cat = entry.category || entry.kind;
   const base = CATEGORY_PATHS[cat];
-  if (!base) return null;   // 'shell' (Filer/PC), wallpaper, saver — not under /Apps
-  return base + entry.label + '.app';
+  if (!base) return null; // 'shell' (Filer/PC), wallpaper, saver — not under /Apps
+  return base + entry.label + ".app";
 }
 
 // Flat list of every `creates` entry across the registry, paired with
@@ -866,7 +987,7 @@ export function iconForType(type) {
   for (const app of Object.values(APPS)) {
     if (!Array.isArray(app.opens) || !app.opens.includes(type)) continue;
     if (app.fileIcon) return app.fileIcon;
-    if (app.icon)     return { base: 'px-file-text', overlay: app.icon };
+    if (app.icon) return { base: "px-file-text", overlay: app.icon };
     return null;
   }
   return null;

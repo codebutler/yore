@@ -26,7 +26,7 @@ function noiseSrc(ctx) {
 function playKick(ctx, dest, t, vel = 1) {
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
-  osc.type = 'sine';
+  osc.type = "sine";
   osc.frequency.setValueAtTime(140, t);
   osc.frequency.exponentialRampToValueAtTime(45, t + 0.18);
   gain.gain.setValueAtTime(0, t);
@@ -41,7 +41,7 @@ function playKick(ctx, dest, t, vel = 1) {
 function playSnare(ctx, dest, t, vel = 1) {
   const noise = noiseSrc(ctx);
   const noiseFilter = ctx.createBiquadFilter();
-  noiseFilter.type = 'highpass';
+  noiseFilter.type = "highpass";
   noiseFilter.frequency.value = 1500;
   const noiseGain = ctx.createGain();
   noiseGain.gain.setValueAtTime(0, t);
@@ -53,7 +53,7 @@ function playSnare(ctx, dest, t, vel = 1) {
 
   const osc = ctx.createOscillator();
   const oscGain = ctx.createGain();
-  osc.type = 'triangle';
+  osc.type = "triangle";
   osc.frequency.setValueAtTime(220, t);
   osc.frequency.exponentialRampToValueAtTime(110, t + 0.06);
   oscGain.gain.setValueAtTime(0, t);
@@ -67,7 +67,7 @@ function playSnare(ctx, dest, t, vel = 1) {
 function hat(ctx, dest, t, vel, decay) {
   const noise = noiseSrc(ctx);
   const filter = ctx.createBiquadFilter();
-  filter.type = 'highpass';
+  filter.type = "highpass";
   filter.frequency.value = 6000;
   const gain = ctx.createGain();
   gain.gain.setValueAtTime(0, t);
@@ -77,13 +77,17 @@ function hat(ctx, dest, t, vel, decay) {
   noise.start(t);
   noise.stop(t + decay + 0.02);
 }
-function playHatC(ctx, dest, t, vel = 1) { hat(ctx, dest, t, vel, 0.05); }
-function playHatO(ctx, dest, t, vel = 1) { hat(ctx, dest, t, vel, 0.3); }
+function playHatC(ctx, dest, t, vel = 1) {
+  hat(ctx, dest, t, vel, 0.05);
+}
+function playHatO(ctx, dest, t, vel = 1) {
+  hat(ctx, dest, t, vel, 0.3);
+}
 
 // Clap: three quick noise bursts + a longer tail.
 function playClap(ctx, dest, t, vel = 1) {
   const filter = ctx.createBiquadFilter();
-  filter.type = 'bandpass';
+  filter.type = "bandpass";
   filter.frequency.value = 1100;
   filter.Q.value = 0.6;
   const gain = ctx.createGain();
@@ -105,7 +109,7 @@ function playClap(ctx, dest, t, vel = 1) {
 function playTom(ctx, dest, t, vel = 1) {
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
-  osc.type = 'sine';
+  osc.type = "sine";
   osc.frequency.setValueAtTime(220, t);
   osc.frequency.exponentialRampToValueAtTime(95, t + 0.25);
   gain.gain.setValueAtTime(0, t);
@@ -124,21 +128,23 @@ function playPerc(ctx, dest, t, vel = 1) {
   gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
   const o1 = ctx.createOscillator();
   const o2 = ctx.createOscillator();
-  o1.type = o2.type = 'square';
+  o1.type = o2.type = "square";
   o1.frequency.value = 800;
   o2.frequency.value = 540;
   o1.connect(gain);
   o2.connect(gain);
   gain.connect(dest);
-  o1.start(t); o2.start(t);
-  o1.stop(t + 0.2); o2.stop(t + 0.2);
+  o1.start(t);
+  o2.start(t);
+  o1.stop(t + 0.2);
+  o2.stop(t + 0.2);
 }
 
 // Ride-cymbal-ish: high-passed noise with a longer tail than open hat.
 function playRide(ctx, dest, t, vel = 1) {
   const noise = noiseSrc(ctx);
   const filter = ctx.createBiquadFilter();
-  filter.type = 'bandpass';
+  filter.type = "bandpass";
   filter.frequency.value = 5200;
   filter.Q.value = 0.5;
   const gain = ctx.createGain();
@@ -151,14 +157,14 @@ function playRide(ctx, dest, t, vel = 1) {
 }
 
 export const VOICES = [
-  { id: 'kick',  label: 'KICK',  play: playKick  },
-  { id: 'snare', label: 'SNARE', play: playSnare },
-  { id: 'hatc',  label: 'HAT-C', play: playHatC  },
-  { id: 'hato',  label: 'HAT-O', play: playHatO  },
-  { id: 'clap',  label: 'CLAP',  play: playClap  },
-  { id: 'tom',   label: 'TOM',   play: playTom   },
-  { id: 'perc',  label: 'PERC',  play: playPerc  },
-  { id: 'ride',  label: 'RIDE',  play: playRide  },
+  { id: "kick", label: "KICK", play: playKick },
+  { id: "snare", label: "SNARE", play: playSnare },
+  { id: "hatc", label: "HAT-C", play: playHatC },
+  { id: "hato", label: "HAT-O", play: playHatO },
+  { id: "clap", label: "CLAP", play: playClap },
+  { id: "tom", label: "TOM", play: playTom },
+  { id: "perc", label: "PERC", play: playPerc },
+  { id: "ride", label: "RIDE", play: playRide },
 ];
 
 export function voiceById(id) {

@@ -5,17 +5,25 @@
 // into a sandboxed iframe by both consumers, so raw-HTML passthrough can't
 // execute and no separate sanitizer is needed.
 
-import { marked } from '../vendor/marked/marked.mjs';
+import { marked } from "../vendor/marked/marked.mjs";
 
 export function escapeHtml(s) {
-  return s.replace(/[&<>"']/g, c => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-  }[c]));
+  return s.replace(
+    /[&<>"']/g,
+    (c) =>
+      ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+      })[c],
+  );
 }
 
 export function mdToHtml(md) {
   // Synchronous by default (no `async` option); GFM is on by default.
-  return /** @type {string} */ (marked.parse(md ?? ''));
+  return /** @type {string} */ (marked.parse(md ?? ""));
 }
 
 export function wrapMarkdownHtml(bodyHtml) {

@@ -11,20 +11,28 @@
 // `entry.applyCollab()` callback that re-renders the current card after a
 // remote change (it lives in the app closure, next to renderCard).
 
-import { createDocCollab } from '../../collab/doc-collab.js';
-import { snapshotUnits, pushUnits, readUnits } from '../../collab/model-diff.js';
+import { createDocCollab } from "../../collab/doc-collab.js";
+import { snapshotUnits, pushUnits, readUnits } from "../../collab/model-diff.js";
 
 const cloneJson = (v) => JSON.parse(JSON.stringify(v));
-const byId = (arr) => { const o = {}; for (const x of arr) o[x.id] = x; return o; };
-const metaOf = (stack) => ({ width: stack.width, height: stack.height, order: stack.cards.map((c) => c.id) });
+const byId = (arr) => {
+  const o = {};
+  for (const x of arr) o[x.id] = x;
+  return o;
+};
+const metaOf = (stack) => ({
+  width: stack.width,
+  height: stack.height,
+  order: stack.cards.map((c) => c.id),
+});
 
 const collab = createDocCollab({
-  appId: 'cb-slide',
-  scheme: 'slide',
+  appId: "cb-slide",
+  scheme: "slide",
   createBinding({ ydoc, entry }) {
-    const yCards = ydoc.getMap('cards');
-    const yBgs   = ydoc.getMap('bgs');
-    const yMeta  = ydoc.getMap('meta');
+    const yCards = ydoc.getMap("cards");
+    const yBgs = ydoc.getMap("bgs");
+    const yMeta = ydoc.getMap("meta");
     let cardsSnap = {};
     let bgsSnap = {};
     let metaSnap = {};
@@ -36,26 +44,28 @@ const collab = createDocCollab({
       try {
         const stack = entry.stack;
         const cards = cloneJson(readUnits(yCards)); // { id: card }
-        const bgs   = cloneJson(readUnits(yBgs));   // { id: bg }
-        const meta  = readUnits(yMeta);
+        const bgs = cloneJson(readUnits(yBgs)); // { id: bg }
+        const meta = readUnits(yMeta);
         const order = Array.isArray(meta.order) ? meta.order : Object.keys(cards);
         const ordered = order.map((id) => cards[id]).filter(Boolean);
         stack.cards = ordered.length ? ordered : Object.values(cards);
         let bgList = Object.values(bgs);
         if (!bgList.length) {
-          const { newBackground } = await import('./model.js');
+          const { newBackground } = await import("./model.js");
           bgList = [newBackground()];
         }
         stack.backgrounds = bgList;
-        if (Number.isFinite(meta.width))  stack.width  = meta.width;
+        if (Number.isFinite(meta.width)) stack.width = meta.width;
         if (Number.isFinite(meta.height)) stack.height = meta.height;
         // `current` is per-viewer — keep ours, just clamp into range.
         stack.current = Math.max(0, Math.min(stack.current, stack.cards.length - 1));
         cardsSnap = snapshotUnits(byId(stack.cards));
-        bgsSnap   = snapshotUnits(byId(stack.backgrounds));
-        metaSnap  = snapshotUnits(metaOf(stack));
+        bgsSnap = snapshotUnits(byId(stack.backgrounds));
+        metaSnap = snapshotUnits(metaOf(stack));
         await entry.applyCollab?.();
-      } finally { applyingRemote = false; }
+      } finally {
+        applyingRemote = false;
+      }
     }
 
     // Coalesce the three observers firing within one transaction into a
@@ -63,30 +73,43 @@ const collab = createDocCollab({
     function queueApply() {
       if (applyQueued) return;
       applyQueued = true;
-      Promise.resolve().then(() => { applyQueued = false; applyRemote(); });
+      Promise.resolve().then(() => {
+        applyQueued = false;
+        applyRemote();
+      });
     }
     const onRemote = (_event, transaction) => {
-      if (transaction?.origin === 'local') return; // ignore our own writes
+      if (transaction?.origin === "local") return; // ignore our own writes
       queueApply();
     };
 
     return {
       seed() {
         cardsSnap = pushUnits(yCards, {}, cloneJson(byId(entry.stack.cards)));
-        bgsSnap   = pushUnits(yBgs, {}, cloneJson(byId(entry.stack.backgrounds)));
-        metaSnap  = pushUnits(yMeta, {}, cloneJson(metaOf(entry.stack)));
+        bgsSnap = pushUnits(yBgs, {}, cloneJson(byId(entry.stack.backgrounds)));
+        metaSnap = pushUnits(yMeta, {}, cloneJson(metaOf(entry.stack)));
       },
       push() {
         if (applyingRemote) return;
         cardsSnap = pushUnits(yCards, cardsSnap, cloneJson(byId(entry.stack.cards)));
-        bgsSnap   = pushUnits(yBgs, bgsSnap, cloneJson(byId(entry.stack.backgrounds)));
-        metaSnap  = pushUnits(yMeta, metaSnap, cloneJson(metaOf(entry.stack)));
+        bgsSnap = pushUnits(yBgs, bgsSnap, cloneJson(byId(entry.stack.backgrounds)));
+        metaSnap = pushUnits(yMeta, metaSnap, cloneJson(metaOf(entry.stack)));
       },
-      observe() { yCards.observe(onRemote); yBgs.observe(onRemote); yMeta.observe(onRemote); },
+      observe() {
+        yCards.observe(onRemote);
+        yBgs.observe(onRemote);
+        yMeta.observe(onRemote);
+      },
       unobserve() {
-        try { yCards.unobserve(onRemote); } catch {}
-        try { yBgs.unobserve(onRemote); } catch {}
-        try { yMeta.unobserve(onRemote); } catch {}
+        try {
+          yCards.unobserve(onRemote);
+        } catch {}
+        try {
+          yBgs.unobserve(onRemote);
+        } catch {}
+        try {
+          yMeta.unobserve(onRemote);
+        } catch {}
       },
     };
   },

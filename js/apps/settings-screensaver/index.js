@@ -7,6 +7,11 @@
 // to localStorage — this window is just a view onto orchestrator state.
 
 import { mountWindow } from '../../app-mount.js';
+import { importCss } from '../../css-import.js';
+// This window's styles live in the shared cb-screensaver.css. The window is
+// isolated, so adopt that sheet into its shadow root instead of relying on
+// the global document copy (which can't reach across the boundary).
+const styleSheet = importCss(import.meta.url, '../../../css/cb-screensaver.css');
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { APPS, eligibleSaverIds } from '../../app-registry.js';
 import {
@@ -43,6 +48,7 @@ export function create() {
       noResize: true,
       noMaximize: true,
       isolated: true,
+      styles: [styleSheet],
       body: buildBody,
       setup: (w) => { win = w; },
     });

@@ -48,11 +48,6 @@ const RS = String.fromCharCode(30);
 const US = String.fromCharCode(31);
 const SET_RE = new RegExp(RS + "S" + US + "([^" + US + "]*)" + US + "([\\s\\S]*?)" + RS, "g");
 
-// Group separator — written after each block's output in the single combined
-// run so the per-block outputs can be split apart and spliced back between
-// the page's literal text segments. Like RS/US, real page text never has it.
-const GS = String.fromCharCode(29);
-
 export function hasScript(body) {
   return typeof body === "string" && /<\?(=|wren\b)/.test(body);
 }
@@ -98,7 +93,11 @@ class Req {
 }
 `;
 
-function inertHost(collect) {
+// Host for a page run. The Wren VM is shared with the Slide app, so its
+// foreign `Slide` class is always bound — but a web page has no slideshow to
+// drive, so every Slide method is an inert no-op here. write() accumulates
+// the program's output (which is the whole rendered page — see renderScripted).
+function pageHost(collect) {
   return {
     goTo() {},
     count() {
@@ -120,45 +119,6 @@ function inertHost(collect) {
       console.warn("[net-web/wren]", mod + ":" + line, message);
     },
   };
-}
-
-// Run every block of a page in ONE VM, in document order, so a top block's
-// top-level `var`s are visible to later blocks (compute up top, echo with
-// <?= … ?> below). Each block's output is terminated by a GS separator so
-// the caller can splice the pieces back between the literal text segments.
-// Store.set writes ride out through the RS/US sentinel; they're applied to
-// the in-memory snapshot (so later reads in the same render see them) and
-// persisted. Returns one output string per block, in order.
-async function runBlocks(codes, ctx, store) {
-  const collect = { out: "", errors: [] };
-  const kv = wrenKeysVals(store);
-  const q = wrenKeysVals(ctx.query || {});
-  const b = wrenKeysVals(ctx.post || {});
-  let program =
-    RUNTIME +
-    `\nStore.prime(${kv.keys}, ${kv.vals})` +
-    `\nReq.prime(${wrenStrExpr(ctx.path || "/")}, ${wrenStrExpr(ctx.method || "GET")}, ${q.keys}, ${q.vals}, ${b.keys}, ${b.vals})\n`;
-  for (const code of codes) {
-    program += "\n" + code + `\nSystem.write("${GS}")\n`;
-  }
-  await runWren(program, inertHost(collect));
-
-  const writes = [];
-  const visible = collect.out.replace(SET_RE, (_, k, v) => {
-    writes.push([k, v]);
-    return "";
-  });
-  for (const [k, raw] of writes) {
-    const n = Number(raw);
-    const val = raw !== "" && !Number.isNaN(n) && String(n) === raw ? n : raw;
-    store[k] = val;
-    try {
-      await kvSet(k, val);
-    } catch (e) {
-      console.warn("[net-web] kvSet failed:", e);
-    }
-  }
-  return visible.split(GS);
 }
 
 // Renders are serialized through this tail so a script's read-modify-write
@@ -186,37 +146,64 @@ export function renderPage(body, ctx = {}) {
 
 async function renderScripted(body, ctx) {
   const store = await kvSnapshot().catch(() => ({}));
+  const kv = wrenKeysVals(store);
+  const q = wrenKeysVals(ctx.query || {});
+  const b = wrenKeysVals(ctx.post || {});
 
-  // Split the body into literal text segments and the blocks between them.
-  // segments has exactly one more entry than codes: text, block, text, …,
-  // text — so block i's output slots between segment i and segment i+1.
-  const segments = [];
-  const codes = [];
+  // Compile the WHOLE page into one Wren program: the literal text between
+  // blocks is emitted with System.write too (code-point encoded, so a stray
+  // % or quote in the page can't break the script), and each block runs
+  // inline where it sits. The program's single output stream is therefore
+  // the finished page — no per-block demux, no separators. And because it's
+  // one module, a `var` from a <?wren ?> block up top is in scope for a
+  // <?= … ?> further down.
+  let program =
+    RUNTIME +
+    `\nStore.prime(${kv.keys}, ${kv.vals})` +
+    `\nReq.prime(${wrenStrExpr(ctx.path || "/")}, ${wrenStrExpr(ctx.method || "GET")}, ${q.keys}, ${q.vals}, ${b.keys}, ${b.vals})\n`;
+  let literalsOnly = "";
   BLOCK_RE.lastIndex = 0;
   let m;
   let last = 0;
   while ((m = BLOCK_RE.exec(body)) !== null) {
-    segments.push(body.slice(last, m.index));
-    // <?= expr ?> is sugar for a block that writes the expression's string
-    // form; <?wren … ?> runs its body verbatim.
-    codes.push(m[1] === "=" ? `System.write((${m[2]}).toString)` : m[2]);
+    const text = body.slice(last, m.index);
+    literalsOnly += text;
+    program += `\nSystem.write(${wrenStrExpr(text)})\n`;
+    // <?= expr ?> echoes the expression's string form; <?wren … ?> runs verbatim.
+    program += (m[1] === "=" ? `System.write((${m[2]}).toString)` : m[2]) + "\n";
     last = BLOCK_RE.lastIndex;
   }
-  segments.push(body.slice(last));
-  if (codes.length === 0) return body;
+  const tailText = body.slice(last);
+  literalsOnly += tailText;
+  program += `\nSystem.write(${wrenStrExpr(tailText)})\n`;
 
-  let outputs;
+  const collect = { out: "", errors: [] };
+  let code = 1;
   try {
-    outputs = await runBlocks(codes, ctx, store);
+    code = await runWren(program, pageHost(collect));
   } catch (e) {
     console.warn("[net-web] page script failed:", e);
-    outputs = [];
   }
 
-  let result = "";
-  for (let i = 0; i < segments.length; i++) {
-    result += segments[i];
-    if (i < outputs.length) result += outputs[i];
+  // Store.set rides out through the RS/US sentinel; strip those from the
+  // visible output and persist the writes (and mirror them into the snapshot).
+  const writes = [];
+  const visible = collect.out.replace(SET_RE, (_, k, v) => {
+    writes.push([k, v]);
+    return "";
+  });
+  for (const [k, raw] of writes) {
+    const n = Number(raw);
+    const val = raw !== "" && !Number.isNaN(n) && String(n) === raw ? n : raw;
+    store[k] = val;
+    try {
+      await kvSet(k, val);
+    } catch (e) {
+      console.warn("[net-web] kvSet failed:", e);
+    }
   }
-  return result;
+
+  // A compile error produces no output; fall back to the page's literal text
+  // so it still renders (minus the dynamic bits) instead of going blank.
+  return visible === "" && code !== 0 ? literalsOnly : visible;
 }

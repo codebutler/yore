@@ -348,6 +348,19 @@ cb-tray-icon[playing] .cb-tray-eq i:nth-child(3) {
     }
 }
 
+/* Network modem tray glyph — XP-style TX/RX activity flash: a brief
+   brightness pop so traffic is visible in the tray. js/taskbar/tray.js
+   re-adds `.is-active` per burst to restart the animation. Lives here (the
+   global taskbar sheet) rather than the Network modal's shadow sheet, since
+   the tray icon is light-DOM chrome the modal sheet can't reach. */
+@keyframes cb-network-activity {
+    0%   { filter: brightness(1.8); }
+    100% { filter: brightness(1); }
+}
+cb-tray-icon[data-id="network"] .cb-tray-glyph.is-active {
+    animation: cb-network-activity 220ms ease-out;
+}
+
 /* Shared custom hover tooltip — used by any element carrying
    `data-tooltip`. Managed by js/tooltip.js; single shared element
    appended to <body>; JS positions it above (or below, if clipped) the

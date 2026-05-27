@@ -1,0 +1,341 @@
+/* Wire — P2P file sharing. 1999 Napster/LimeWire-style chrome rendered
+ * with the project's theme tokens so it flips with light/dark mode
+ * automatically. No hand-rolled colors. */
+
+@scope (cb-window[app="wire"]) {
+  :scope {
+    font-family: 'VT323', monospace;
+    font-size: 16px;
+    line-height: 1.15;
+  }
+
+  .swap-root {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    background: rgb(var(--c-fg) / 0.04);
+  }
+
+  /* Tab strip styling lives in css/cb-tabs.css (cb-tabs / cb-tab). */
+
+  /* ── Panes ──────────────────────────────────────────────────── */
+  .swap-pane {
+    flex: 1 1 auto;
+    overflow: auto;
+    padding: 8px;
+    background: var(--bg-window);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-height: 0;
+  }
+  .swap-pane[hidden] { display: none; }
+
+  /* ── Search bar ─────────────────────────────────────────────── */
+  .swap-search-bar {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    flex: 0 0 auto;
+  }
+  /* Visual chrome from .cb-input in base.css. */
+  .swap-q { flex: 1 1 auto; }
+  .swap-go, .swap-cancel, .swap-get, .swap-add-root, .swap-lib-rescan,
+  .swap-wish-add, .swap-lobby-send, .swap-xf-clear {
+    appearance: none;
+    background: var(--bg-button);
+    color: rgb(var(--c-fg));
+    border: 1px solid rgb(var(--c-fg) / 0.4);
+    padding: 3px 10px;
+    font: inherit;
+    cursor: var(--cursor-pointer);
+  }
+  .swap-go:hover, .swap-cancel:not(:disabled):hover,
+  .swap-get:not(:disabled):hover, .swap-add-root:hover,
+  .swap-lib-rescan:hover, .swap-wish-add:hover,
+  .swap-lobby-send:hover, .swap-xf-clear:hover {
+    background: rgb(var(--c-accent) / 0.2);
+  }
+  button:disabled { opacity: 0.5; cursor: var(--cursor-not-allowed); }
+
+  /* ── Results table ──────────────────────────────────────────── */
+  .swap-results {
+    flex: 1 1 auto;
+    overflow: auto;
+    border: 1px solid rgb(var(--c-fg) / 0.3);
+    background: var(--bg-input);
+    min-height: 120px;
+    position: relative;
+  }
+  .swap-list {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-size: 15px;
+  }
+  .swap-list thead th {
+    text-align: left;
+    background: rgb(var(--c-fg) / 0.1);
+    border-bottom: 1px solid rgb(var(--c-fg) / 0.3);
+    padding: 2px 6px;
+    position: sticky;
+    top: 0;
+    font-weight: normal;
+    color: rgb(var(--c-fg));
+  }
+  .swap-list tbody td {
+    padding: 1px 6px;
+    border-bottom: 1px solid rgb(var(--c-fg) / 0.08);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .swap-list tbody tr:hover { background: rgb(var(--c-accent) / 0.08); }
+  .swap-list tbody tr.is-selected { background: rgb(var(--c-accent) / 0.2); }
+  .swap-list tbody tr.grouped { cursor: var(--cursor-pointer); }
+  .swap-list tbody tr.grouped .swap-c-name::before {
+    content: '▸ ';
+    color: rgb(var(--c-accent));
+  }
+  .swap-list tbody tr.grouped.expanded .swap-c-name::before {
+    content: '▾ ';
+  }
+  .swap-list tbody tr.source-row td { padding-left: 24px; opacity: 0.8; }
+
+  /* Default 'All' columns. */
+  .swap-c-name { width: 38%; }
+  .swap-c-size { width: 9%;  text-align: right; }
+  .swap-c-type { width: 9%;  }
+  .swap-c-src  { width: 9%;  text-align: right; }
+  .swap-c-user { width: 25%; }
+  .swap-c-ping { width: 10%; text-align: right; }
+
+  /* Audio-mode column widths (Title/Artist/Album/Time/Bitrate/Size/Src/User/Ping). */
+  .swap-list.cols-audio { table-layout: fixed; }
+  .swap-list.cols-audio .swap-c-title   { width: 26%; }
+  .swap-list.cols-audio .swap-c-artist  { width: 18%; }
+  .swap-list.cols-audio .swap-c-album   { width: 14%; }
+  .swap-list.cols-audio .swap-c-time    { width: 7%; text-align: right; }
+  .swap-list.cols-audio .swap-c-bitrate { width: 7%; text-align: right; }
+  .swap-list.cols-audio .swap-c-size    { width: 7%; text-align: right; }
+  .swap-list.cols-audio .swap-c-src     { width: 6%; text-align: right; }
+  .swap-list.cols-audio .swap-c-user    { width: 9%; }
+  .swap-list.cols-audio .swap-c-ping    { width: 6%; text-align: right; }
+
+  /* Overlay variant via [data-overlay] (cb-empty.css); hide when the
+     results table has rows. */
+  .swap-results:has(tbody:not(:empty)) cb-empty.swap-empty { display: none; }
+
+  .swap-search-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex: 0 0 auto;
+  }
+  .swap-result-count {
+    color: rgb(var(--c-fg) / 0.7);
+    font-size: 14px;
+  }
+
+  /* ── Wishlist drawer ────────────────────────────────────────── */
+  .swap-wishlist-drawer {
+    border-top: 1px solid rgb(var(--c-fg) / 0.2);
+    padding-top: 6px;
+    flex: 0 0 auto;
+  }
+  .swap-wishlist-drawer summary {
+    cursor: var(--cursor-pointer);
+    user-select: none;
+    color: rgb(var(--c-fg));
+  }
+  .swap-wishlist-body {
+    margin-top: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .swap-wishlist {
+    list-style: none;
+    margin: 0; padding: 0;
+    max-height: 100px; overflow: auto;
+  }
+  .swap-wishlist li {
+    display: flex; align-items: center;
+    gap: 6px;
+    padding: 2px 4px;
+  }
+  .swap-wishlist li.has-hits { background: rgb(var(--c-accent) / 0.18); }
+  .swap-wishlist .wish-text { flex: 1 1 auto; cursor: var(--cursor-pointer); }
+  .swap-wishlist .wish-badge {
+    background: rgb(var(--c-accent));
+    color: var(--bg-window);
+    padding: 0 6px;
+    border-radius: 8px;
+    font-size: 12px;
+  }
+  .swap-wishlist .wish-remove {
+    background: transparent; border: none;
+    color: rgb(var(--c-fg) / 0.6); cursor: var(--cursor-pointer);
+    font: inherit;
+  }
+  .swap-wishlist-add {
+    display: flex; gap: 4px;
+  }
+  .swap-wish-q { flex: 1 1 auto; }
+
+  /* ── Hot List ───────────────────────────────────────────────── */
+  .swap-hotlist-head {
+    display: flex; justify-content: space-between;
+    color: rgb(var(--c-fg) / 0.7);
+  }
+  .swap-hotlist-rows {
+    list-style: none; margin: 0; padding: 0;
+    flex: 1 1 auto; overflow: auto;
+    border: 1px solid rgb(var(--c-fg) / 0.3);
+    background: var(--bg-input);
+  }
+  .swap-hotlist-rows li {
+    display: flex; align-items: center; gap: 8px;
+    padding: 4px 8px;
+    border-bottom: 1px solid rgb(var(--c-fg) / 0.08);
+    cursor: var(--cursor-default);
+  }
+  .swap-hotlist-rows li:hover { background: rgb(var(--c-accent) / 0.1); }
+  .swap-hotlist-rows .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: rgb(var(--c-fg) / 0.3);
+    flex: 0 0 auto;
+  }
+  .swap-hotlist-rows li.online .dot { background: #3b3; }
+  .swap-hotlist-rows .name { flex: 1 1 auto; color: rgb(var(--c-fg)); }
+  .swap-hotlist-rows .libcount { color: rgb(var(--c-fg) / 0.6); font-size: 13px; }
+  .swap-hotlist-rows .remove {
+    background: transparent; border: none; color: rgb(var(--c-fg) / 0.6);
+    cursor: var(--cursor-pointer); font: inherit;
+  }
+  /* Visual chrome from cb-empty. */
+  .swap-hotlist-rows:has(li) ~ cb-empty.swap-hotlist-empty { display: none; }
+
+  /* ── Library ────────────────────────────────────────────────── */
+  .swap-library-head {
+    display: flex; gap: 12px;
+    align-items: flex-start; justify-content: space-between;
+  }
+  .swap-lib-stats { flex: 1 1 auto; }
+  .swap-lib-line { color: rgb(var(--c-fg)); }
+  .swap-lib-kinds { color: rgb(var(--c-fg) / 0.7); font-size: 14px; }
+  .swap-lib-progress { width: 140px; height: 8px; vertical-align: middle; }
+  /* Roots, downloads, uploads, and browse all use <cb-table>; per-app
+     overrides only need to handle the Remove/Cancel/Open action button
+     visuals (small, transparent, bordered). The table chrome itself
+     comes from css/cb-table.css. */
+  cb-table.swap-roots .remove-root,
+  cb-table.swap-downloads .cancel,
+  cb-table.swap-uploads .cancel {
+    background: transparent; border: 1px solid rgb(var(--c-fg) / 0.3);
+    color: rgb(var(--c-fg)); cursor: var(--cursor-pointer); font: inherit;
+    padding: 0 6px;
+    margin-left: 4px;
+  }
+  cb-table.swap-roots .remove-root { padding: 1px 6px; }
+  cb-table.swap-downloads progress,
+  cb-table.swap-uploads progress { width: 100%; height: 8px; }
+
+  /* ── Transfer ───────────────────────────────────────────────── */
+  .swap-xf-section { display: flex; flex-direction: column; gap: 4px; }
+  .swap-xf-section h3 { margin: 0; font-size: 16px; color: rgb(var(--c-fg)); }
+  /* Visual chrome from cb-empty. */
+  cb-table.swap-downloads:has(tbody tr) ~ cb-empty.swap-xf-empty,
+  cb-table.swap-uploads:has(tbody tr)   ~ cb-empty.swap-xf-empty { display: none; }
+
+  .swap-xf-foot { display: flex; justify-content: flex-end; }
+
+  /* ── Lobby ──────────────────────────────────────────────────── */
+  .swap-lobby-banner {
+    background: rgb(var(--c-accent) / 0.15);
+    color: rgb(var(--c-fg));
+    padding: 4px 8px;
+    border: 1px solid rgb(var(--c-accent) / 0.3);
+    font-size: 14px;
+    flex: 0 0 auto;
+  }
+  .swap-lobby-body {
+    flex: 1 1 auto;
+    display: flex;
+    gap: 6px;
+    min-height: 0;
+  }
+  .swap-lobby-scrollback {
+    flex: 1 1 auto;
+    overflow: auto;
+    border: 1px solid rgb(var(--c-fg) / 0.3);
+    background: var(--bg-input);
+    padding: 4px 6px;
+    min-height: 0;
+  }
+  .swap-lobby-scrollback .line { padding: 1px 0; }
+  .swap-lobby-scrollback .line .who { color: rgb(var(--c-accent)); font-weight: bold; }
+  .swap-lobby-scrollback .line .who::after { content: ': '; }
+  .swap-lobby-scrollback .line.sys { color: rgb(var(--c-fg) / 0.5); font-style: italic; }
+  .swap-lobby-members {
+    flex: 0 0 160px;
+    list-style: none; margin: 0; padding: 4px 0;
+    border: 1px solid rgb(var(--c-fg) / 0.3);
+    background: var(--bg-input);
+    overflow: auto;
+  }
+  .swap-lobby-members li { padding: 1px 8px; color: rgb(var(--c-fg)); }
+  .swap-lobby-members li.self { font-weight: bold; }
+  .swap-lobby-composer {
+    display: flex;
+    gap: 6px;
+    flex: 0 0 auto;
+  }
+  .swap-lobby-text {
+    flex: 1 1 auto;
+    background: var(--bg-input);
+    color: rgb(var(--c-fg));
+    border: 1px solid rgb(var(--c-fg) / 0.4);
+    padding: 4px 6px;
+    font: inherit;
+    resize: vertical;
+  }
+
+  /* ── Browse-remote window (sibling cb-window, same app scope) ─ */
+  .swap-browse-root {
+    display: flex; flex-direction: column; height: 100%;
+    background: var(--bg-window);
+  }
+  .swap-browse-path {
+    padding: 4px 8px;
+    border-bottom: 1px solid rgb(var(--c-fg) / 0.3);
+    background: rgb(var(--c-fg) / 0.06);
+    color: rgb(var(--c-fg));
+  }
+  .swap-browse-path .crumb { cursor: var(--cursor-pointer); color: rgb(var(--c-accent)); }
+  .swap-browse-path .crumb:hover { text-decoration: underline; }
+  .swap-browse-path .sep { color: rgb(var(--c-fg) / 0.4); margin: 0 4px; }
+  /* Browse-list area: positioned wrapper so cb-empty[data-overlay] can
+     anchor over the (possibly empty) table. */
+  .swap-browse-area {
+    position: relative;
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .swap-browse-area > cb-table.swap-browse-list {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  cb-table.swap-browse-list .px-icon {
+    vertical-align: middle;
+    opacity: 0.7;
+  }
+  .swap-browse-area:has(cb-table.swap-browse-list tbody tr) cb-empty.swap-browse-empty {
+    display: none;
+  }
+
+  /* keep the embedded :scope font on browse children too */
+}

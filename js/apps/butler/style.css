@@ -200,30 +200,28 @@ cb-window[app="butler"]
         opacity: 0.55;
     }
 
-    /* Settings panel (a separate cb-window via mountWindow). Used by
-       openSettings() — utility-chrome window with form rows + a
-       Save/Cancel button row. Same app="butler" scope as the main
-       window so the per-app scoping covers both. */
-    .butler-settings {
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-        padding: 12px;
-    }
-    .butler-settings-row {
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-    }
-    .butler-settings-check {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-    }
-    .butler-settings-buttons {
-        display: flex;
-        justify-content: flex-end;
-        gap: 6px;
-        margin-top: 4px;
-    }
+    /* Settings sheet — rendered as a customDialog attached to the main
+       window (parent mode), so it lives in the dialog's light DOM rather
+       than this window's body. The @scope still reaches it because the
+       dialog is a sibling under #content, not a descendant — so these
+       rules live outside the scope block (below). No button row: every
+       control auto-applies on change; the titlebar × / Esc dismisses. */
+}
+
+/* Settings-sheet form. Outside @scope (cb-window[app="butler"]) because
+   the sheet is a <dialog> sibling under #content, not inside the window. */
+.cb-dialog .butler-settings {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.cb-dialog .butler-settings-row {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.cb-dialog .butler-settings-check {
+    display: flex;
+    align-items: center;
+    gap: 6px;
 }

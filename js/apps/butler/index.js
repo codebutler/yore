@@ -20,6 +20,7 @@ import { mountWindow, getSingletonWindow } from "../../app-mount.js";
 import { loadTemplate } from "../../template-loader.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { openMenu } from "../../menu.js";
+import { customDialog } from "../../dialog.js";
 import * as tray from "../../taskbar/tray.js";
 import { toggleAppVisibility, quitApp } from "../../app-registry.js";
 import {
@@ -816,166 +817,137 @@ export function create() {
 
   // ── settings ──────────────────────────────────────────────────────
 
-  // Opens Butler's Settings as a real (non-modal, utility-chrome)
-  // cb-window rather than a modal cb-dialog. Reasons: the user wants
-  // to see and interact with the Butler character while tweaking
-  // settings (no full-screen backdrop), the titlebar × is the natural
-  // dismissal affordance, and cb-select's popup menu plays nicer in
-  // regular window flow than inside the dialog backdrop's z-stack.
+  // Opens Butler's Settings as a sheet attached to the main window (via
+  // customDialog's parent mode): it slides out of the titlebar, dims the
+  // chat body behind it, and follows the window as it moves. There's no
+  // Save/Cancel row — every control auto-applies on change and persists
+  // immediately; the titlebar × (or Esc) dismisses the sheet.
   function openSettings() {
     if (!state?.chat) return;
+    const win = butlerWin();
+    if (!win) return;
 
-    let sel, engineSel, toolsBox, voiceOnBox;
+    const root = document.createElement("div");
+    root.className = "butler-settings";
 
-    function buildBody() {
-      const root = document.createElement("div");
-      root.className = "butler-settings";
+    const modelLabel = document.createElement("label");
+    modelLabel.className = "butler-settings-row";
+    const modelLabelText = document.createElement("span");
+    modelLabelText.textContent = "Model";
+    const sel = document.createElement("cb-select");
+    sel.options = MODELS.map((m) => ({
+      value: m.id,
+      label: `${m.label} — ${formatSize(m.sizeMb)}`,
+    }));
+    sel.value = state.chat.model;
+    sel.addEventListener("change", () => applyModel(sel.value));
+    modelLabel.append(modelLabelText, sel);
 
-      const modelLabel = document.createElement("label");
-      modelLabel.className = "butler-settings-row";
-      const modelLabelText = document.createElement("span");
-      modelLabelText.textContent = "Model";
-      sel = document.createElement("cb-select");
-      sel.options = MODELS.map((m) => ({
-        value: m.id,
-        label: `${m.label} — ${formatSize(m.sizeMb)}`,
-      }));
-      sel.value = state.chat.model;
-      modelLabel.append(modelLabelText, sel);
+    // Tool-calling checkbox — sub-3B models don't reliably emit
+    // function calls and adding the schemas balloons the prompt; off
+    // by default. Best paired with Llama 3.2 3B or larger.
+    const toolsLabel = document.createElement("label");
+    toolsLabel.className = "butler-settings-check";
+    const toolsBox = document.createElement("input");
+    toolsBox.type = "checkbox";
+    toolsBox.checked = !!state.chat.tools;
+    toolsBox.addEventListener("change", () => applyTools(toolsBox.checked));
+    const toolsLabelText = document.createElement("span");
+    toolsLabelText.textContent = "Enable tool calling (recommended only on 3B+ models)";
+    toolsLabel.append(toolsBox, toolsLabelText);
 
-      // Tool-calling checkbox — sub-3B models don't reliably emit
-      // function calls and adding the schemas balloons the prompt; off
-      // by default. Best paired with Llama 3.2 3B or larger.
-      const toolsLabel = document.createElement("label");
-      toolsLabel.className = "butler-settings-check";
-      toolsBox = document.createElement("input");
-      toolsBox.type = "checkbox";
-      toolsBox.checked = !!state.chat.tools;
-      const toolsLabelText = document.createElement("span");
-      toolsLabelText.textContent = "Enable tool calling (recommended only on 3B+ models)";
-      toolsLabel.append(toolsBox, toolsLabelText);
+    // Voice engine picker — populated from the voices registry. The
+    // engine renders to PCM that drives both the audio and the mouth
+    // waveform; neural engines (Piper/Kokoro) download a model on first
+    // use. Selection persists in prefs.engine.
+    const engineLabel = document.createElement("label");
+    engineLabel.className = "butler-settings-row";
+    const engineLabelText = document.createElement("span");
+    engineLabelText.textContent = "Voice";
+    const engineSel = document.createElement("cb-select");
+    engineSel.options = VOICE_ENGINES.map((e) => ({
+      value: e.id,
+      label: e.label,
+    }));
+    engineSel.value = state.voice.currentEngineId();
+    engineSel.addEventListener("change", () => applyEngine(engineSel.value));
+    engineLabel.append(engineLabelText, engineSel);
 
-      // Voice engine picker — populated from the voices registry. The
-      // engine renders to PCM that drives both the audio and the mouth
-      // waveform; neural engines (Piper/Kokoro) download a model on first
-      // use. Selection persists in prefs.engine.
-      const engineLabel = document.createElement("label");
-      engineLabel.className = "butler-settings-row";
-      const engineLabelText = document.createElement("span");
-      engineLabelText.textContent = "Voice";
-      engineSel = document.createElement("cb-select");
-      engineSel.options = VOICE_ENGINES.map((e) => ({
-        value: e.id,
-        label: e.label,
-      }));
-      engineSel.value = state.voice.currentEngineId();
-      engineLabel.append(engineLabelText, engineSel);
+    // "Enable voice" mirrors the tray/context-menu Voice toggle — both
+    // write to state.chat.voice and voiceOn() reads it.
+    const voiceOnLabel = document.createElement("label");
+    voiceOnLabel.className = "butler-settings-check";
+    const voiceOnBox = document.createElement("input");
+    voiceOnBox.type = "checkbox";
+    voiceOnBox.checked = voiceOn();
+    voiceOnBox.addEventListener("change", () => applyVoiceOn(voiceOnBox.checked));
+    const voiceOnLabelText = document.createElement("span");
+    voiceOnLabelText.textContent = "Enable voice";
+    voiceOnLabel.append(voiceOnBox, voiceOnLabelText);
 
-      // "Enable voice" mirrors the tray/context-menu Voice toggle — both
-      // write to state.chat.voice and voiceOn() reads it.
-      const voiceOnLabel = document.createElement("label");
-      voiceOnLabel.className = "butler-settings-check";
-      voiceOnBox = document.createElement("input");
-      voiceOnBox.type = "checkbox";
-      voiceOnBox.checked = voiceOn();
-      const voiceOnLabelText = document.createElement("span");
-      voiceOnLabelText.textContent = "Enable voice";
-      voiceOnLabel.append(voiceOnBox, voiceOnLabelText);
+    root.append(modelLabel, toolsLabel, engineLabel, voiceOnLabel);
 
-      const buttons = document.createElement("div");
-      buttons.className = "butler-settings-buttons";
-      const cancel = document.createElement("button");
-      cancel.type = "button";
-      cancel.textContent = "Cancel";
-      cancel.addEventListener("click", (e) => closeFromButton(e));
-      const save = document.createElement("button");
-      save.type = "button";
-      save.textContent = "Save";
-      save.classList.add("primary");
-      save.addEventListener("click", (e) => {
-        applySettings();
-        closeFromButton(e);
-      });
-      buttons.append(cancel, save);
-
-      root.append(modelLabel, toolsLabel, engineLabel, voiceOnLabel, buttons);
-      return root;
-    }
-
-    // Settings window is throwaway — fully detach it so the next open
-    // re-runs body() and re-populates the form from current state.
-    // The instanceKey cache only short-circuits when the cached
-    // window is still connected; once removed, mountWindow re-mounts.
-    function closeFromButton(e) {
-      /** @type {HTMLElement | null} */
-      const btn = /** @type {any} */ (e.currentTarget);
-      const w = btn?.closest("cb-window");
-      if (w) w.remove();
-    }
-
-    function applySettings() {
-      const newModel = sel.value;
-      const newTools = toolsBox.checked;
-      const newVoiceOn = voiceOnBox.checked;
-      const modelChanged = newModel !== state.chat.model;
-      const toolsChanged = newTools !== !!state.chat.tools;
-      // Either of these changes the model's behavior enough that mid-
-      // conversation continuity stops making sense — the assistant
-      // history was produced by a different model or under different
-      // tool affordances. Reset the chat (in-memory only — there's no
-      // persistence) so the next turn starts clean.
-      const resetChat = modelChanged || toolsChanged;
-
-      // Cancel anything in flight first so we don't try to push an
-      // assistant message into a chat we're about to replace.
-      if (state.abort) state.abort.abort();
-      stopSpeaking();
-
-      if (resetChat) {
-        state.chat = makeFreshChat({ model: newModel });
-        state.chat.tools = newTools;
-        state.els.reply.textContent = "";
-      } else {
-        state.chat.model = newModel;
-        state.chat.tools = newTools;
-      }
-      // voice is on by default — only set the field when the user has
-      // turned it OFF, matching toggleVoice() and the loadPrefs check.
-      state.chat.voice = newVoiceOn ? undefined : false;
-      if (!newVoiceOn) stopSpeaking();
-      // Switch the voice engine (loads lazily on the next utterance — the
-      // remaining engines are small) and remember the choice.
-      state.voice.setEngine(engineSel.value);
+    // Persist the current model/voice/tools/engine state in one shot.
+    function persist() {
       savePrefs({
         model: state.chat.model,
         voice: state.chat.voice,
         tools: state.chat.tools,
         engine: state.voice.currentEngineId(),
       });
-
-      if (modelChanged) {
-        if (llm.isLoaded()) llm.unload();
-        loadActiveModel().catch((e) =>
-          console.error("[butler] reload after settings failed", e),
-        );
-      } else {
-        updateStatus();
-      }
     }
 
-    return mountWindow({
-      app: "butler",
+    // Changing model or tool affordances makes mid-conversation continuity
+    // meaningless (the history was produced under a different model / tool
+    // setup), so swap in a fresh chat. Carry over the live voice + tools
+    // toggle state since makeFreshChat resets to defaults.
+    function resetChatTo(model) {
+      if (state.abort) state.abort.abort();
+      stopSpeaking();
+      state.chat = makeFreshChat({ model });
+      state.chat.tools = toolsBox.checked;
+      // voice is on by default — only pin the field when turned OFF.
+      state.chat.voice = voiceOnBox.checked ? undefined : false;
+      state.els.reply.textContent = "";
+    }
+
+    function applyModel(newModel) {
+      if (newModel === state.chat.model) return;
+      resetChatTo(newModel);
+      persist();
+      // Reload under the new model; loadActiveModel re-greets on success.
+      if (llm.isLoaded()) llm.unload();
+      loadActiveModel().catch((e) =>
+        console.error("[butler] reload after model change failed", e),
+      );
+    }
+
+    function applyTools(newTools) {
+      if (newTools === !!state.chat.tools) return;
+      // Tools changed but model didn't — reset the chat, keep the model
+      // loaded (no reload), just refresh the status line.
+      resetChatTo(state.chat.model);
+      persist();
+      updateStatus();
+    }
+
+    function applyEngine(id) {
+      // Loads lazily on the next utterance — the engines are small.
+      state.voice.setEngine(id);
+      persist();
+    }
+
+    function applyVoiceOn(on) {
+      state.chat.voice = on ? undefined : false;
+      if (!on) stopSpeaking();
+      persist();
+    }
+
+    customDialog({
       title: "B.U.T.L.E.R. Settings",
-      instanceKey: "settings",
-      noMinimize: true,
-      noMaximize: true,
-      noResize: true,
-      width: 420,
-      center: true,
-      body: buildBody,
-      // Same throwaway semantics as the Save/Cancel buttons — × fully
-      // detaches the window so the next open rebuilds the form.
-      onClose: (w) => w.remove(),
+      body: root,
+      parent: win,
+      buttons: false,
     });
   }
 

@@ -179,20 +179,19 @@ export function openRunDialog(initialValue = '') {
   box.className = 'cb-dialog cb-run-dialog';
   activeBox = box;
 
-  const tb = document.createElement('div');
-  tb.className = 'cb-dialog-titlebar';
+  // Shared window chrome: <cb-titlebar> + <cb-close>. The close click routes
+  // to box._cbClose via the cb-close delegator's .cb-dialog fallback.
+  const tb = document.createElement('cb-titlebar');
+  const closeEl = document.createElement('cb-close');
+  closeEl.setAttribute('aria-label', 'Close');
+  tb.appendChild(closeEl);
   const tbTitle = document.createElement('span');
   tbTitle.className = 'cb-title';
   // Casing kept natural in source — CSS uppercases for chrome.
   tbTitle.textContent = 'Run';
   tb.appendChild(tbTitle);
-  const closeBtn = document.createElement('button');
-  closeBtn.type = 'button';
-  closeBtn.className = 'cb-dialog-close';
-  closeBtn.setAttribute('aria-label', 'Close');
-  closeBtn.addEventListener('click', () => close());
-  tb.appendChild(closeBtn);
   box.appendChild(tb);
+  /** @type {any} */ (box)._cbClose = () => close();
 
   const body = document.createElement('div');
   body.className = 'cb-dialog-body cb-run-body';

@@ -52,9 +52,10 @@ function teardownRecord(rec, result, resolve) {
 
 /**
  * @param {{ title?: any, message?: any, body?: any, okLabel?: any,
- *           cancelLabel?: any, mode?: any, parent?: any }} opts
+ *           cancelLabel?: any, mode?: any, parent?: any,
+ *           buttons?: boolean }} opts
  */
-function openDialog({ title, message, body: bodyNode, okLabel, cancelLabel, mode, parent }) {
+function openDialog({ title, message, body: bodyNode, okLabel, cancelLabel, mode, parent, buttons = true }) {
   return new Promise((resolve) => {
     const cancelValue = (mode === 'confirm' || mode === 'custom') ? false : undefined;
     const okValue     = (mode === 'confirm' || mode === 'custom') ? true  : undefined;
@@ -77,18 +78,19 @@ function openDialog({ title, message, body: bodyNode, okLabel, cancelLabel, mode
     const dlg = document.createElement('dialog');
     dlg.className = 'cb-dialog';
 
-    const tb = document.createElement('div');
-    tb.className = 'cb-dialog-titlebar';
+    // Titlebar reuses the window chrome elements (<cb-titlebar> + <cb-close>)
+    // so the band, title chip, and close glyph are styled once in
+    // cb-window.css. The cb-close click routes to dlg._cbClose (set below)
+    // via the delegator's .cb-dialog fallback.
+    const tb = document.createElement('cb-titlebar');
+    const closeEl = document.createElement('cb-close');
+    closeEl.setAttribute('aria-label', 'Close');
+    tb.appendChild(closeEl);
     const defaultTitle = mode === 'confirm' ? 'Confirm' : mode === 'custom' ? '' : 'Alert';
     const tbTitle = document.createElement('span');
     tbTitle.className = 'cb-title';
     tbTitle.textContent = title || defaultTitle;
     tb.appendChild(tbTitle);
-    const closeBtn = document.createElement('button');
-    closeBtn.type = 'button';
-    closeBtn.className = 'cb-dialog-close';
-    closeBtn.setAttribute('aria-label', 'Close');
-    tb.appendChild(closeBtn);
     dlg.appendChild(tb);
 
     const body = document.createElement('div');
@@ -97,28 +99,35 @@ function openDialog({ title, message, body: bodyNode, okLabel, cancelLabel, mode
     else          body.textContent = message || '';
     dlg.appendChild(body);
 
-    const btns = document.createElement('div');
-    btns.className = 'cb-actions cb-dialog-buttons';
-    if (mode === 'confirm' || mode === 'custom') {
-      const cancel = document.createElement('button');
-      cancel.className = 'cb-dialog-btn';
-      cancel.textContent = cancelLabel || 'Cancel';
-      cancel.addEventListener('click', () => teardownRecord(rec, false, resolve));
-      btns.appendChild(cancel);
+    // Buttonless mode (e.g. an auto-apply settings sheet): skip the whole
+    // action row. The titlebar × and Esc are the dismissal affordances.
+    /** @type {HTMLButtonElement | null} */
+    let ok = null;
+    if (buttons) {
+      const btns = document.createElement('div');
+      btns.className = 'cb-actions cb-dialog-buttons';
+      if (mode === 'confirm' || mode === 'custom') {
+        const cancel = document.createElement('button');
+        cancel.className = 'cb-dialog-btn';
+        cancel.textContent = cancelLabel || 'Cancel';
+        cancel.addEventListener('click', () => teardownRecord(rec, false, resolve));
+        btns.appendChild(cancel);
+      }
+      ok = document.createElement('button');
+      ok.className = 'cb-dialog-btn primary';
+      ok.textContent = okLabel || 'OK';
+      ok.addEventListener('click', () => teardownRecord(rec, okValue, resolve));
+      btns.appendChild(ok);
+      dlg.appendChild(btns);
     }
-    const ok = document.createElement('button');
-    ok.className = 'cb-dialog-btn primary';
-    ok.textContent = okLabel || 'OK';
-    ok.addEventListener('click', () => teardownRecord(rec, okValue, resolve));
-    btns.appendChild(ok);
-    dlg.appendChild(btns);
 
     /** @type {any} */
     const rec = { dialog: dlg, parent: null, observer: null, offKeys: null,
                   dim: null, raf: 0,
                   reject: () => teardownRecord(rec, cancelValue, resolve) };
 
-    closeBtn.addEventListener('click', () => teardownRecord(rec, cancelValue, resolve));
+    // The titlebar <cb-close> routes here (delegator .cb-dialog fallback).
+    /** @type {any} */ (dlg)._cbClose = () => teardownRecord(rec, cancelValue, resolve);
 
     if (parentWin) {
       // ── Sheet mode ──────────────────────────────────────────────────
@@ -183,7 +192,7 @@ function openDialog({ title, message, body: bodyNode, okLabel, cancelLabel, mode
       requestAnimationFrame(() => {
         dlg.classList.add('open');
         dim.classList.add('open');
-        ok.focus();
+        ok?.focus();
       });
 
       const off = pushHandler('cb-sheet', (e) => {
@@ -204,7 +213,7 @@ function openDialog({ title, message, body: bodyNode, okLabel, cancelLabel, mode
       screenDialog = rec;
       document.body.appendChild(dlg);
       dlg.showModal();
-      requestAnimationFrame(() => { dlg.classList.add('open'); ok.focus(); });
+      requestAnimationFrame(() => { dlg.classList.add('open'); ok?.focus(); });
 
       // Backdrop click cancels (the click lands on the <dialog> element
       // itself, since the content is inside child elements).
@@ -238,12 +247,14 @@ export function confirmDialog(message, opts = {}) {
 // customDialog — like confirmDialog but accepts a DOM Node as the body
 // instead of plain text. Returns true on OK, false on Cancel/Escape/
 // backdrop. Use for pickers, forms, anything that needs richer markup
-// than a text message.
+// than a text message. Pass `buttons: false` for an auto-apply sheet that
+// commits on each control change and dismisses via the titlebar × / Esc.
 /**
- * @param {{ title?: any, body?: any, okLabel?: any, cancelLabel?: any, parent?: any }} [opts]
+ * @param {{ title?: any, body?: any, okLabel?: any, cancelLabel?: any,
+ *           parent?: any, buttons?: boolean }} [opts]
  */
-export function customDialog({ title, body, okLabel, cancelLabel, parent } = {}) {
-  return openDialog({ title, body, okLabel, cancelLabel, parent, mode: 'custom' });
+export function customDialog({ title, body, okLabel, cancelLabel, parent, buttons } = {}) {
+  return openDialog({ title, body, okLabel, cancelLabel, parent, buttons, mode: 'custom' });
 }
 
 // promptDialog — single-line text input. Drop-in replacement for

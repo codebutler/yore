@@ -42,36 +42,12 @@
 .cb-dialog.open::backdrop    { opacity: 1; }
 .cb-dialog.closing::backdrop { opacity: 0; }
 
-/* Dialog titlebar — striped band with a solid-color title chip centered
-   on top. Mirrors cb-window's titlebar so dialogs and windows share the
-   same chrome vocabulary. */
-.cb-dialog-titlebar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 20px;
-  padding: 0 6px;
-  border-bottom: 1px solid rgb(var(--c-accent) / 0.55);
-  background: repeating-linear-gradient(
-    0deg,
-    transparent 0px, transparent 1px,
-    rgb(var(--c-accent) / 0.25) 1px, rgb(var(--c-accent) / 0.25) 2px
-  );
-}
-.cb-dialog-titlebar .cb-title {
-  font-family: 'VT323', monospace;
-  font-size: 14px;
-  letter-spacing: 0.05em;
-  padding: 0 10px;
-  height: 18px;
-  line-height: 18px;
-  color: rgb(var(--c-fg) / 0.85);
-  background: var(--bg-button);
-  max-width: calc(100% - 24px);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+/* Titlebar — dialogs reuse the window chrome (<cb-titlebar> + <cb-close> +
+   .cb-title), so the band, title chip, and close glyph are all styled once
+   in cb-window.css. The only dialog-specific bit: the titlebar is NOT a
+   drag handle (sheets follow their parent; full-screen dialogs don't move),
+   so drop the grab cursor the window titlebar carries. */
+.cb-dialog cb-titlebar { cursor: var(--cursor-default); }
 
 .cb-dialog-body {
   padding: 16px 16px 18px;
@@ -136,50 +112,30 @@ html.mobile .cb-dialog {
 }
 html.mobile .cb-dialog.open    { transform: none; }
 html.mobile .cb-dialog.closing { transform: none; }
-html.mobile .cb-dialog-titlebar {
-  position: relative;
+html.mobile .cb-dialog cb-titlebar {
   height: 44px;
   padding: 0 8px;
   flex: 0 0 auto;
 }
-html.mobile .cb-dialog-titlebar .cb-title {
+html.mobile .cb-dialog .cb-title {
   font-size: 16px;
   height: auto;
   line-height: 1.2;
   padding: 4px 12px;
 }
-/* CSS-drawn close X — same vocabulary as the switcher close. Built from
-   pseudo-elements on a button injected by JS for parity with the desktop
-   chrome (where Esc/click-backdrop dismisses; on mobile the X is the
-   primary dismissal). */
-html.mobile .cb-dialog-close {
-  position: absolute;
-  top: 50%;
-  right: 6px;
-  transform: translateY(-50%);
+/* Touch-first: the X is the primary dismissal (no Esc / backdrop), so
+   enlarge the shared cb-close to a 36px tap target and force the glyph
+   visible (no hover on touch). */
+html.mobile .cb-dialog cb-close {
   width: 36px;
   height: 36px;
-  min-height: 0;
-  padding: 0;
-  border: 1px solid rgb(var(--c-accent) / 0.35);
-  background: var(--bg-button);
-  color: rgb(var(--c-fg) / 0.85);
-  cursor: var(--cursor-pointer);
-  font-size: 0;
-  line-height: 1;
+  left: 6px;
+  border-color: rgb(var(--c-accent) / 0.35);
 }
-html.mobile .cb-dialog-close::before,
-html.mobile .cb-dialog-close::after {
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 14px;
-  height: 1.5px;
-  background: currentColor;
+html.mobile .cb-dialog cb-close::after {
+  inset: 9px;
+  opacity: 1;
 }
-html.mobile .cb-dialog-close::before { transform: translate(-50%, -50%) rotate(45deg); }
-html.mobile .cb-dialog-close::after  { transform: translate(-50%, -50%) rotate(-45deg); }
 html.mobile .cb-dialog-body {
   flex: 1 1 auto;
   padding: 20px 20px;
@@ -198,11 +154,6 @@ html.mobile .cb-dialog-btn {
   min-height: 48px;
   min-width: 0;
 }
-/* Desktop dismisses dialogs via Esc / backdrop click, so hide the X
-   there. The mobile rule above wins via higher specificity. */
-.cb-dialog-close { display: none; }
-html.mobile .cb-dialog-close { display: inline-flex; }
-
 /* ── Sheet mode ──────────────────────────────────────────────────────
    The sheet + dim are siblings of the windows (in #content), positioned
    by JS (left/top/z synced to the parent each frame) so the sheet is NOT

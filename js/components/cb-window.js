@@ -932,7 +932,7 @@ customElements.define('cb-resize', class extends Inert {});
 // (::after pseudo-elements in cb-window.css) — these elements are just
 // the clickable target.
 
-function delegator(tag, action) {
+function delegator(tag, action, { dialogFallback = false } = {}) {
   class El extends HTMLElement {
     connectedCallback() {
       if (this._wired) return;
@@ -940,14 +940,21 @@ function delegator(tag, action) {
       this.addEventListener('click', (e) => {
         e.stopPropagation();
         const win = this.closest('cb-window');
-        if (win) action(win, this);
+        if (win) { action(win, this); return; }
+        // Dialogs reuse <cb-close> in their titlebar (see js/dialog.js,
+        // js/run-dialog.js). With no cb-window ancestor, route the click to
+        // the dialog's own teardown hook instead of closeWindow.
+        if (dialogFallback) {
+          const dlg = /** @type {any} */ (this.closest('.cb-dialog'));
+          if (dlg && typeof dlg._cbClose === 'function') dlg._cbClose();
+        }
       });
     }
   }
   customElements.define(tag, El);
 }
 
-delegator('cb-close',    (win) => closeWindow(win));
+delegator('cb-close',    (win) => closeWindow(win), { dialogFallback: true });
 delegator('cb-minimize', (win) => minimizeWindow(win));
 delegator('cb-maximize', (win) => toggleMaximize(win));
 delegator('cb-collapse', (win) => win.toggleCollapse());

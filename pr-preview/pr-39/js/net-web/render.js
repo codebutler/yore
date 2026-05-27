@@ -103,7 +103,9 @@ let renderTail = Promise.resolve();
 
 // Render a page body to its served form. Returns the body unchanged (no
 // VM load) when there are no script blocks — static pages pay nothing.
-// ctx: { path, query, method, post }.
+// ctx: { path, query, method, post, preview }. `preview: true` runs the
+// scripts but discards their Store.set writes (Composer's live pane), so the
+// page renders correctly without the hit counter ticking on every keystroke.
 export function renderPage(body, ctx = {}) {
   if (!hasScript(body)) return Promise.resolve(body);
   const run = renderTail.then(() => renderScripted(body, ctx));
@@ -172,8 +174,9 @@ async function renderScripted(body, ctx) {
   }
 
   // Store.set rides out through the RS/US sentinel; strip those from each
-  // block's output, persist the writes, and splice the rest between the
-  // literal segments.
+  // block's output (always — so the rendered page is clean), and splice the
+  // rest between the literal segments. The writes are persisted below, unless
+  // this is a preview.
   const writes = [];
   let result = "";
   for (let i = 0; i < segments.length; i++) {
@@ -185,13 +188,18 @@ async function renderScripted(body, ctx) {
       });
     }
   }
-  for (const [k, raw] of writes) {
-    const n = Number(raw);
-    const val = raw !== "" && !Number.isNaN(n) && String(n) === raw ? n : raw;
-    try {
-      await kvSet(k, val);
-    } catch (e) {
-      console.warn("[net-web] kvSet failed:", e);
+  // Preview renders (Composer's live pane) must not persist — otherwise the
+  // hit counter would tick on every keystroke. The in-VM Store.set already
+  // updated the rendered output above; we just don't flush to storage.
+  if (!ctx.preview) {
+    for (const [k, raw] of writes) {
+      const n = Number(raw);
+      const val = raw !== "" && !Number.isNaN(n) && String(n) === raw ? n : raw;
+      try {
+        await kvSet(k, val);
+      } catch (e) {
+        console.warn("[net-web] kvSet failed:", e);
+      }
     }
   }
   return result;

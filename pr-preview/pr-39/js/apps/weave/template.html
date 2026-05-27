@@ -8,6 +8,7 @@
     </cb-toolbar>
     <div class="weave-main">
       <cb-tree class="weave-pages"></cb-tree>
+      <div class="weave-pages-splitter"></div>
       <div class="weave-edit">
         <div class="weave-area-wrap">
           <textarea class="weave-text" spellcheck="false" placeholder="Write your page in Markdown. Embed a script with &lt;?wren … ?&gt;."></textarea>
@@ -47,6 +48,9 @@
       </div>
     </div>
     <cb-statusbar class="weave-status cb-selectable">
+      <button class="weave-tree-toggle" type="button" aria-pressed="true">
+        <span class="px-icon px-sidebar" aria-hidden="true"></span>
+      </button>
       <span class="weave-status-text"></span>
       <button class="weave-preview-toggle" type="button" aria-pressed="false">
         <span class="px-icon px-eye" aria-hidden="true"></span>

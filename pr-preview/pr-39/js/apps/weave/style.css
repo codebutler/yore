@@ -24,6 +24,31 @@
 .weave-pages {
   flex: 0 0 168px;
   width: 168px;
+  min-width: 0;
+}
+.weave-pages[hidden] {
+  display: none;
+}
+/* Draggable divider between the pages tree and the editor (resizes the tree;
+   wired via js/splitter.js), mirroring the editor/preview splitter. */
+.weave-pages-splitter {
+  flex: 0 0 1px;
+  position: relative;
+  background: rgb(var(--c-fg) / 0.18);
+  cursor: var(--cursor-col-resize);
+  z-index: 1;
+}
+.weave-pages-splitter::before {
+  content: '';
+  position: absolute;
+  inset: 0 -4px;
+}
+.weave-pages-splitter:hover,
+.weave-pages-splitter.is-dragging {
+  background: rgb(var(--c-accent) / 0.6);
+}
+.weave-pages-splitter[hidden] {
+  display: none;
 }
 
 /* Editor + optional preview live side by side; the splitter divides them. */
@@ -53,6 +78,11 @@
 }
 .weave-text:disabled {
   opacity: 0.5;
+}
+/* No focus ring on the editor (overrides the shared textarea:focus outline). */
+.weave-text:focus,
+.weave-text:focus-visible {
+  outline: none;
 }
 
 /* Draggable divider between editor and preview (wired via js/splitter.js);
@@ -208,6 +238,29 @@
 
 .weave-status {
   font-variant-numeric: tabular-nums;
+}
+/* Statusbar far-left button toggles the pages tree. */
+.weave-tree-toggle {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 6px;
+  padding: 1px 3px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: var(--cursor-pointer);
+}
+.weave-tree-toggle:hover {
+  color: rgb(var(--c-fg) / 0.85);
+}
+.weave-tree-toggle.is-active {
+  color: rgb(var(--c-accent));
+}
+.weave-tree-toggle .px-icon {
+  width: 15px;
+  height: 15px;
 }
 /* Statusbar eye button toggles the preview pane, right-aligned. */
 .weave-preview-toggle {

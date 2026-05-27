@@ -44,6 +44,7 @@ const PREVIEW_DEBOUNCE_MS = 250;
 const SPLIT_KEY = "cb.weave.previewSplit";
 const SPLIT_MIN = 0.2;
 const SPLIT_MAX = 0.8;
+const TREE_SHOWN_KEY = "cb.weave.treeShown";
 function clampSplit(r) {
   return Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, r));
 }
@@ -84,6 +85,13 @@ export function create() {
   // (a selected folder, else the open page's folder, else the site root).
   const expanded = new Set();
   let selectedFolder = null;
+  let treeVisible = (() => {
+    try {
+      return localStorage.getItem(TREE_SHOWN_KEY) !== "0";
+    } catch {
+      return true;
+    }
+  })();
 
   function isVisible() {
     return !!(win && win.isConnected && !win.classList.contains("minimized"));
@@ -126,6 +134,8 @@ export function create() {
     win = mountedWin;
     els = {
       pages: root.querySelector(".weave-pages"),
+      pagesSplitter: /** @type {HTMLElement} */ (root.querySelector(".weave-pages-splitter")),
+      treeToggle: /** @type {HTMLButtonElement} */ (root.querySelector(".weave-tree-toggle")),
       text: /** @type {HTMLTextAreaElement} */ (root.querySelector(".weave-text")),
       edit: /** @type {HTMLElement} */ (root.querySelector(".weave-edit")),
       areaWrap: /** @type {HTMLElement} */ (root.querySelector(".weave-area-wrap")),
@@ -166,6 +176,26 @@ export function create() {
         } catch {}
       },
     });
+    // Resizable pages tree (persisted px width) + statusbar toggle.
+    wireSplitter(els.pagesSplitter, {
+      axis: "x",
+      getSize: () => els.pages.getBoundingClientRect().width,
+      setSize: (px) => {
+        els.pages.style.flex = `0 0 ${px}px`;
+        els.pages.style.width = px + "px";
+      },
+      min: 120,
+      max: 360,
+      persistKey: "weave.tree.w",
+    });
+    els.treeToggle.addEventListener("click", () => {
+      treeVisible = !treeVisible;
+      try {
+        localStorage.setItem(TREE_SHOWN_KEY, treeVisible ? "1" : "0");
+      } catch {}
+      syncTree();
+    });
+    syncTree();
     els.toolbar.addEventListener("toolbar-action", (/** @type {CustomEvent} */ e) => {
       switch (e.detail.act) {
         case "new":
@@ -642,6 +672,15 @@ export function create() {
     tooltip(btn, previewing ? "Hide preview" : "Show preview");
     const icon = btn.querySelector(".px-icon");
     if (icon) icon.className = "px-icon " + (previewing ? "px-eye" : "px-eye-off");
+  }
+
+  // Show/hide the pages tree (+ its splitter) and reflect it on the toggle.
+  function syncTree() {
+    els.pages.hidden = !treeVisible;
+    els.pagesSplitter.hidden = !treeVisible;
+    els.treeToggle.classList.toggle("is-active", treeVisible);
+    els.treeToggle.setAttribute("aria-pressed", treeVisible ? "true" : "false");
+    tooltip(els.treeToggle, treeVisible ? "Hide pages" : "Show pages");
   }
 
   function schedulePreview() {

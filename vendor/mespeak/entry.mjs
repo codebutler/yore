@@ -20,15 +20,18 @@ meSpeak.loadConfig(config);
 meSpeak.loadVoice(voice);
 
 /**
- * Render `text` to a PCM WAV ArrayBuffer, or null on failure.
+ * Render `text` to a PCM WAV ArrayBuffer, or null on failure. `opts` are
+ * meSpeak speak options for voice variants — e.g. { variant: 'f2' } for a
+ * female timbre, { variant: 'whisper' }, or { pitch, speed }.
  * @param {string} text
+ * @param {object} [opts]
  * @returns {ArrayBuffer | null}
  */
-export function speakToWav(text) {
+export function speakToWav(text, opts) {
   // rawdata:'mixed' hits exportStream's default branch → a real
   // ArrayBuffer. (Don't use 'buffer': that does `new Buffer(...)`, which
   // ReferenceErrors in the browser where Node's Buffer doesn't exist.)
-  const wav = meSpeak.speak(text, { rawdata: "mixed" });
+  const wav = meSpeak.speak(text, { rawdata: "mixed", ...(opts || {}) });
   if (!wav) return null;
   if (wav instanceof ArrayBuffer) return wav;
   // Defensive: if some build hands back a typed-array view instead.

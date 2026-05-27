@@ -12,11 +12,17 @@ let win = null;
 // Shadow content root (body queries go through it).
 let root = null;
 let onJoin = null;
+let mountPromise = null;
 
 export function setOnJoin(fn) { onJoin = fn; }
 
+// Concurrent open() calls share one mount (mountWindow is async; a bare
+// win-guard races and double-mounts — the network-modal bug).
 async function mount() {
   if (win) return win;
+  return (mountPromise ||= buildWindow());
+}
+async function buildWindow() {
   win = await mountWindow({
     app: 'buddies',
     title: 'Join a Chat',

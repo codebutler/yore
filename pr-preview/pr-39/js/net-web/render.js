@@ -16,10 +16,13 @@
 //                                backed by js/net-web/storage.js (NOT the
 //                                VFS — a script physically cannot write an
 //                                arbitrary file)
-//   • print output             — System.print / System.write
-// Slide's side-effecting foreign methods (openUrl / openFile / answer /
-// wait / goTo / beep) are bound to inert no-ops here, so a remote page
-// can't pop dialogs, open files, or navigate on the host.
+//   • print output             — System.print / System.write (becomes the page)
+//   • debug log                 — Console.log("…"), a side channel that does
+//                                NOT touch the page (Composer shows it; a
+//                                served page logs to the host console)
+// The Slide app's side-effecting host methods (openUrl / openFile / answer /
+// wait / goTo / beep) aren't bound here at all — net-web only registers the
+// `log` method — so a remote page can't pop dialogs, open files, or navigate.
 //
 // Request/store data is handed to the script as code-point arrays decoded
 // at runtime (Wren forbids a literal '%' in a string literal — it's always
@@ -91,6 +94,9 @@ class Req {
   static post { __b }
   static post(k) { (__b && __b.containsKey(k)) ? __b[k] : null }
 }
+class Console {
+  static log(x) { Host.call("log", x.toString) }
+}
 `;
 
 // Renders are serialized through this tail so a script's read-modify-write
@@ -103,11 +109,12 @@ let renderTail = Promise.resolve();
 
 // Render a page body to its served form. Returns the body unchanged (no
 // VM load) when there are no script blocks — static pages pay nothing.
-// ctx: { path, query, method, post, preview, onError }. `preview: true` runs
-// the scripts but discards their Store.set writes (Composer's live pane), so
-// the page renders without the hit counter ticking on every keystroke.
+// ctx: { path, query, method, post, preview, onError, onLog }. `preview: true`
+// runs the scripts but discards their Store.set writes (Composer's live pane),
+// so the page renders without the hit counter ticking on every keystroke.
 // `onError({ type, line, message })` is called per script error (line mapped
-// to the page) — Composer's error console uses it.
+// to the page); `onLog(message)` per Console.log(…) — Composer's console uses
+// both. Without them, errors/logs fall back to the browser console.
 export function renderPage(body, ctx = {}) {
   if (!hasScript(body)) return Promise.resolve(body);
   const run = renderTail.then(() => renderScripted(body, ctx));
@@ -159,6 +166,15 @@ async function renderScripted(body, ctx) {
   const vm = await createVM({
     write: (t) => {
       buf += t;
+    },
+    methods: {
+      // Console.log(x) — a debug channel separate from System.write (which
+      // builds the page). Surfaced in Composer's console; on a served page it
+      // just goes to the host's browser console.
+      log: (msg) => {
+        if (ctx.onLog) ctx.onLog(msg);
+        else console.log("[net-web/page]", msg);
+      },
     },
     onError: (type, mod, line, message) => {
       console.warn("[net-web/wren]", (mod || "main") + ":" + line, message);

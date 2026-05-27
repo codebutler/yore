@@ -3,8 +3,10 @@
 // at /Home/Library/Butler/chat.json; only the latest assistant reply
 // is rendered (history persists invisibly for model context).
 //
-// When voice is on, replies are spoken via the browser's Web Speech
-// API with word-by-word text reveal synced to the spoken voice.
+// When voice is on, replies are spoken with SAM (a retro 1982 software
+// speech synth, see ./tts.js) routed through Web Audio, so the robot's
+// mouth can draw the real waveform while it talks. Text is revealed in
+// sync with playback.
 //
 // Click the sprite to wake Butler up when asleep. Esc cancels in-
 // flight speech or generation. Right-click anywhere on the window or
@@ -29,6 +31,8 @@ import { makeFreshChat } from "./storage.js";
 import { streamText, stepCountIs } from "../../../vendor/web-llm/web-llm.mjs";
 import { TOOLS } from "./tools.js";
 import * as llm from "./llm.js";
+import { createButlerVoice } from "./tts.js";
+import { VOICE_ENGINES } from "./voices/index.js";
 import { now } from "../../time.js";
 
 const TRAY_ID = "butler";
@@ -51,6 +55,13 @@ function savePrefs(prefs) {
   } catch (e) {
     console.warn("[butler] prefs save failed", e);
   }
+}
+
+// Rough "~size" download label for the model / voice pickers; switches to
+// GB once past 1024 MB so multi-GB models don't read as "~2200 MB".
+function formatSize(mb) {
+  if (!mb) return "";
+  return mb >= 1024 ? `~${(mb / 1024).toFixed(1)} GB` : `~${Math.round(mb)} MB`;
 }
 
 export function create() {
@@ -88,9 +99,9 @@ export function create() {
     if (state && !state.chat) {
       const prefs = loadPrefs();
       state.chat = makeFreshChat({ model: prefs.model });
-      if (prefs.voiceName) state.chat.voiceName = prefs.voiceName;
       if (prefs.voice === false) state.chat.voice = false;
       if (prefs.tools === true) state.chat.tools = true;
+      if (prefs.engine) state.voice.setEngine(prefs.engine);
     }
     ensureTrayIcon();
     applyBubbleState();
@@ -112,6 +123,7 @@ export function create() {
 
   async function onQuit() {
     stopSpeaking();
+    state?.voice?.dispose();
     tray.remove(TRAY_ID);
     await llm.unload();
     state = null;
@@ -138,7 +150,9 @@ export function create() {
       chat: /** @type {import('./storage.js').Chat|null} */ (null),
       generating: false,
       loading: false,
-      currentUtterance: /** @type {SpeechSynthesisUtterance|null} */ (null),
+      voice: createButlerVoice(),
+      mouthRaf: 0,
+      synth: false,
       els: {
         shell: /** @type {HTMLElement}         */ (
           win.querySelector(".butler-shell")
@@ -148,6 +162,9 @@ export function create() {
         ),
         char: /** @type {HTMLElement}         */ (
           win.querySelector(".butler-character")
+        ),
+        mouth: /** @type {HTMLCanvasElement}   */ (
+          win.querySelector("#butler-mouth")
         ),
         label: /** @type {HTMLElement}         */ (
           win.querySelector("#butler-state-label")
@@ -161,6 +178,10 @@ export function create() {
       },
       speaking: false,
     };
+
+    // Draw the idle mouth once the window has laid out (clientWidth is 0
+    // until then).
+    requestAnimationFrame(drawMouthIdle);
 
     state.els.char.addEventListener("click", onCharacterClick);
     state.els.input.addEventListener("keydown", (e) => {
@@ -231,9 +252,8 @@ export function create() {
     if (!state?.chat) return;
     state.abort?.abort();
     stopSpeaking();
-    const { model, voice, voiceName, tools } = state.chat;
+    const { model, voice, tools } = state.chat;
     state.chat = makeFreshChat({ model });
-    if (voiceName) state.chat.voiceName = voiceName;
     if (voice === false) state.chat.voice = false;
     if (tools === true) state.chat.tools = true;
     if (state.els?.reply) state.els.reply.textContent = "";
@@ -252,6 +272,9 @@ export function create() {
 
   function onCharacterClick() {
     if (state?.loading) return;
+    // Prime audio while we're inside the click gesture — the greeting
+    // that follows a wake speaks long after this, too late to unlock.
+    state?.voice?.unlock();
     if (!llm.isLoaded()) {
       loadActiveModel();
       return;
@@ -264,7 +287,7 @@ export function create() {
   // PlainTalk panel's escape behavior. Listening for both Escape on
   // the input and click on the Esc box.
   function onEscClicked() {
-    if (state?.currentUtterance) {
+    if (state?.speaking) {
       stopSpeaking();
       return;
     }
@@ -274,7 +297,7 @@ export function create() {
     }
   }
 
-  // ── voice (Web Speech API) ────────────────────────────────────────
+  // ── voice (SAM retro synth → Web Audio) ───────────────────────────
 
   function voiceOn() {
     return state?.chat?.voice !== false;
@@ -288,23 +311,13 @@ export function create() {
   }
 
   function stopSpeaking() {
-    if (typeof speechSynthesis === "undefined") return;
-    speechSynthesis.cancel();
+    state?.voice?.stop();
+    cancelMouthLoop();
     if (state) {
-      state.currentUtterance = null;
       state.speaking = false;
       updateStatus();
     }
-  }
-
-  function getVoices() {
-    if (typeof speechSynthesis === "undefined") return [];
-    return speechSynthesis.getVoices().filter((v) => v.lang.startsWith("en"));
-  }
-  function pickVoice() {
-    const want = state?.chat?.voiceName;
-    if (!want) return null;
-    return getVoices().find((v) => v.name === want) || null;
+    drawMouthIdle();
   }
 
   // Small models echo our *poke* / *hello* convention by emitting
@@ -314,10 +327,10 @@ export function create() {
   // nodes (not innerHTML) so the model can't smuggle markup.
   // Builds the formatted DOM and returns a segment table mapping each
   // rendered text node back to its character range in the *original*
-  // (asterisk-bearing) string. The boundary-synced reveal in
+  // (asterisk-bearing) string. The playback-synced reveal in
   // revealAndSpeak uses those ranges to unveil characters as the
-  // voice reaches them while keeping <em> wrappers in place so stage
-  // directions arrive already italicized.
+  // voice plays through them while keeping <em> wrappers in place so
+  // stage directions arrive already italicized.
   function renderActions(reply, text) {
     reply.textContent = "";
     const segments = [];
@@ -348,57 +361,21 @@ export function create() {
     return segments;
   }
 
-  // Renders the formatted reply (so <em> wrappers are in place from
-  // the start), then either shows it in one shot (voice off) or
-  // unveils it character-by-character in sync with the spoken voice
-  // via boundary events. Returns a Promise that resolves when
-  // speaking finishes (end / error / cancel) so callers can sequence
-  // UI side-effects against the voice.
+  // Renders the formatted reply (so <em> wrappers are in place from the
+  // start), then either shows it in one shot (voice off / nothing to
+  // synthesize) or unveils it in sync with SAM playback while the mouth
+  // draws the waveform. Returns a Promise that resolves when speaking
+  // finishes (end / stop / failure) so callers can sequence UI
+  // side-effects against the voice.
   function revealAndSpeak(text) {
     return new Promise((resolve) => {
       const reply = state?.els?.reply;
       if (!reply) return resolve();
       const segments = renderActions(reply, text);
       scrollReplyToBottom();
-      if (!voiceOn() || typeof speechSynthesis === "undefined") {
-        return resolve();
-      }
-      // Voice on: collapse each segment to empty up front, then unveil
-      // them progressively from onboundary. The <em> wrappers stay in
-      // place so italics appear together with their text.
-      const fullValues = segments.map((s) => s.node.nodeValue);
-      for (const s of segments) s.node.nodeValue = "";
-      stopSpeaking();
-      const u = new SpeechSynthesisUtterance(text);
-      u.rate = 1.25;
-      const picked = pickVoice();
-      if (picked) u.voice = picked;
-      let resolved = false;
-      const revealAll = () => {
-        for (let i = 0; i < segments.length; i++) {
-          segments[i].node.nodeValue = fullValues[i];
-        }
-        scrollReplyToBottom();
-      };
-      const finish = () => {
-        if (resolved) return;
-        resolved = true;
-        revealAll();
-        if (state) {
-          state.currentUtterance = null;
-          state.speaking = false;
-          updateStatus();
-        }
-        resolve();
-      };
-      u.onstart = () => {
-        if (!state) return;
-        state.speaking = true;
-        updateStatus();
-      };
-      u.onboundary = (e) => {
-        if (e.name !== "word" && e.name !== "sentence") return;
-        const end = (e.charIndex ?? 0) + (e.charLength ?? 0);
+
+      const fullValues = segments.map((s) => s.node.nodeValue ?? "");
+      const revealTo = (end) => {
         for (let i = 0; i < segments.length; i++) {
           const s = segments[i];
           const full = fullValues[i];
@@ -410,15 +387,162 @@ export function create() {
         }
         scrollReplyToBottom();
       };
-      u.onend = finish;
-      u.onerror = finish;
-      if (state) {
-        state.currentUtterance = u;
-        state.speaking = true;
-        updateStatus();
-      }
-      speechSynthesis.speak(u);
+
+      if (!voiceOn() || !state?.voice) return resolve();
+
+      // Voice on: collapse to empty, then reveal progressively in step with
+      // playback. The engines emit no word-boundary events, so we pace the
+      // reveal by voice.progress() — the fraction actually *heard* off the
+      // audio clock (latency-compensated) — so the text tracks the sound
+      // rather than leading it.
+      for (const s of segments) s.node.nodeValue = "";
+      stopSpeaking();
+
+      const trace = mouthTrace();
+      const tick = () => {
+        if (!state?.speaking) return;
+        drawMouth(state.voice.getWaveform(), trace);
+        revealTo(Math.round(state.voice.progress() * text.length));
+        state.mouthRaf = requestAnimationFrame(tick);
+      };
+
+      state.voice
+        .speak(text, {
+          onPrepare: () => {
+            // Engine import / neural model download + inference happen
+            // before audio — show "Synthesizing" so it doesn't look idle.
+            if (state) {
+              state.synth = true;
+              updateStatus();
+            }
+          },
+          onStart: () => {
+            if (!state) return;
+            state.synth = false;
+            state.speaking = true;
+            updateStatus();
+            cancelMouthLoop();
+            state.mouthRaf = requestAnimationFrame(tick);
+          },
+        })
+        .then(() => {
+          cancelMouthLoop();
+          revealTo(text.length);
+          if (state) {
+            state.synth = false;
+            state.speaking = false;
+            updateStatus();
+          }
+          drawMouthIdle();
+          resolve();
+        });
     });
+  }
+
+  // ── robot mouth (waveform) ────────────────────────────────────────
+
+  // Colours resolved from theme tokens at draw time so the mouth tracks
+  // light/dark mode. --c-accent is an "R G B" triple; --bg-window a hex.
+  // The mouth opening is filled with --bg-window so it reads as a cut-out
+  // in the silhouette (matching the eyes); the lips are stroked in accent.
+  function mouthTrace() {
+    const el = state?.els?.mouth;
+    const triple = el
+      ? getComputedStyle(el).getPropertyValue("--c-accent").trim()
+      : "";
+    return triple ? `rgb(${triple})` : "rgb(40 70 140)";
+  }
+  function mouthCutout() {
+    const el = state?.els?.mouth;
+    return (
+      (el && getComputedStyle(el).getPropertyValue("--bg-window").trim()) ||
+      "#f2f6fa"
+    );
+  }
+
+  // Size the backing store to the CSS box × DPR so the trace stays crisp.
+  // Returns the 2d context, or null until the canvas has laid out.
+  function mouthCtx() {
+    const canvas = state?.els?.mouth;
+    if (!canvas) return null;
+    const cw = canvas.clientWidth;
+    const ch = canvas.clientHeight;
+    if (!cw || !ch) return null;
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.round(cw * dpr);
+    const h = Math.round(ch * dpr);
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
+    return canvas.getContext("2d");
+  }
+
+  // Bender-style mouth: the waveform's amplitude envelope becomes the top
+  // lip and its mirror the bottom lip, enclosing a --bg-window opening
+  // that bulges where the voice is loud and pinches to a thin slit when
+  // quiet. `data` is time-domain bytes (128 = centre); null draws idle.
+  function drawMouth(data, trace) {
+    const ctx = mouthCtx();
+    if (!ctx) return;
+    const W = ctx.canvas.width;
+    const H = ctx.canvas.height;
+    const dpr = window.devicePixelRatio || 1;
+    const cy = H / 2;
+    const minHalf = 0.8 * dpr; // closed-mouth half-thickness (the idle slit)
+    const maxHalf = H / 2; // fully-open half-height
+    const cols = 28; // downsample so the lips read as a waveform, not noise
+    // Soft-saturating openness: 1 - e^(-env/TAU) rises quickly for quiet
+    // speech but asymptotically approaches (never reaches) 1, so loud
+    // syllables open the lips wide WITHOUT slamming flat against the
+    // canvas edge — no clipped, maxed-out look. SAM's per-column peaks run
+    // ~0.19 (typical) to ~0.5 (loudest), mapping to ~0.5–0.85 here, which
+    // leaves headroom so the waveform shape survives at the top.
+    const TAU = 0.26;
+    const top = [];
+    const bot = [];
+    const n = data?.length ?? 0;
+    for (let c = 0; c <= cols; c++) {
+      const t = c / cols;
+      const x = t * W;
+      // Peak |deviation| across this column's slice of the buffer — fuller
+      // and steadier than a single sample.
+      let env = 0;
+      if (n) {
+        const a = Math.floor(t * (n - 1));
+        const b = Math.min(n - 1, Math.floor((t + 1 / cols) * (n - 1)));
+        for (let i = a; i <= b; i++) {
+          const d = Math.abs(data[i] - 128) / 128;
+          if (d > env) env = d;
+        }
+      }
+      // Taper the outer columns to 0 so the lips meet at the corners — a
+      // natural mouth shape, and no stray spike or vertical wall at the
+      // canvas edges.
+      const open = 1 - Math.exp(-env / TAU);
+      const taper = Math.min(1, Math.min(t, 1 - t) / 0.12);
+      const half = minHalf + (maxHalf - minHalf) * open * taper;
+      top.push([x, cy - half]);
+      bot.push([x, cy + half]);
+    }
+    ctx.clearRect(0, 0, W, H); // transparent outside the mouth
+    ctx.beginPath();
+    ctx.moveTo(top[0][0], top[0][1]);
+    for (let i = 1; i < top.length; i++) ctx.lineTo(top[i][0], top[i][1]);
+    for (let i = bot.length - 1; i >= 0; i--) ctx.lineTo(bot[i][0], bot[i][1]);
+    ctx.closePath();
+    ctx.fillStyle = mouthCutout();
+    ctx.fill();
+    ctx.strokeStyle = trace ?? mouthTrace();
+    ctx.lineWidth = Math.max(1, dpr);
+    ctx.stroke();
+  }
+  function drawMouthIdle() {
+    drawMouth(null, mouthTrace());
+  }
+  function cancelMouthLoop() {
+    if (state?.mouthRaf) {
+      cancelAnimationFrame(state.mouthRaf);
+      state.mouthRaf = 0;
+    }
   }
 
   // ── state-driven UI ────────────────────────────────────────────────
@@ -435,7 +559,7 @@ export function create() {
     // Butler is speaking — so the user's submitted text stays visible
     // until the round is done, but the textarea keeps focus styling
     // and doesn't go grey like a disabled control.
-    const busy = state.generating || state.speaking;
+    const busy = state.generating || state.speaking || state.synth;
     input.disabled = !ready;
     input.readOnly = ready && busy;
     const loadPct =
@@ -452,11 +576,13 @@ export function create() {
       ? `Loading${loadPct}`
       : state.generating
         ? `${spinner} Thinking`
-        : state.speaking
-          ? "Speaking"
-          : ready
-            ? "Ready"
-            : "Asleep";
+        : state.synth
+          ? "Synthesizing"
+          : state.speaking
+            ? "Speaking"
+            : ready
+              ? "Ready"
+              : "Asleep";
     // Tick the "Thinking" dots every 400ms while generating; stop when
     // we transition out of generating to avoid a leaked interval.
     if (state.generating && !state._thinkingInterval) {
@@ -699,7 +825,7 @@ export function create() {
   function openSettings() {
     if (!state?.chat) return;
 
-    let sel, voiceSel, toolsBox, voiceOnBox;
+    let sel, engineSel, toolsBox, voiceOnBox;
 
     function buildBody() {
       const root = document.createElement("div");
@@ -712,7 +838,7 @@ export function create() {
       sel = document.createElement("cb-select");
       sel.options = MODELS.map((m) => ({
         value: m.id,
-        label: `${m.label} — ~${m.sizeMb} MB`,
+        label: `${m.label} — ${formatSize(m.sizeMb)}`,
       }));
       sel.value = state.chat.model;
       modelLabel.append(modelLabelText, sel);
@@ -729,35 +855,24 @@ export function create() {
       toolsLabelText.textContent = "Enable tool calling (recommended only on 3B+ models)";
       toolsLabel.append(toolsBox, toolsLabelText);
 
-      const voiceLabel = document.createElement("label");
-      voiceLabel.className = "butler-settings-row";
-      const voiceLabelText = document.createElement("span");
-      voiceLabelText.textContent = "Voice";
-      voiceSel = document.createElement("cb-select");
-      // speechSynthesis.getVoices() returns [] on the first call in
-      // Chrome — voices populate asynchronously, signalled via the
-      // `voiceschanged` event. Set whatever's available right now, then
-      // re-populate once if voices weren't ready (one-shot listener so
-      // it cleans itself up). Same pattern would have helped the old
-      // native <select>; we just never noticed.
-      const populateVoices = () => {
-        voiceSel.options = [
-          { value: "", label: "— Browser default —" },
-          ...getVoices().map((v) => ({
-            value: v.name,
-            label: `${v.name} (${v.lang})${v.localService ? "" : " — network"}`,
-          })),
-        ];
-        voiceSel.value = state.chat.voiceName ?? "";
-      };
-      populateVoices();
-      if (typeof speechSynthesis !== "undefined" && getVoices().length === 0) {
-        speechSynthesis.addEventListener("voiceschanged", populateVoices, { once: true });
-      }
-      voiceLabel.append(voiceLabelText, voiceSel);
+      // Voice engine picker — populated from the voices registry. The
+      // engine renders to PCM that drives both the audio and the mouth
+      // waveform; neural engines (Piper/Kokoro) download a model on first
+      // use. Selection persists in prefs.engine.
+      const engineLabel = document.createElement("label");
+      engineLabel.className = "butler-settings-row";
+      const engineLabelText = document.createElement("span");
+      engineLabelText.textContent = "Voice";
+      engineSel = document.createElement("cb-select");
+      engineSel.options = VOICE_ENGINES.map((e) => ({
+        value: e.id,
+        label: e.label,
+      }));
+      engineSel.value = state.voice.currentEngineId();
+      engineLabel.append(engineLabelText, engineSel);
 
-      // "Enable voice" mirrors the tray/context-menu Voice toggle —
-      // both write to state.chat.voice and voiceOn() reads it.
+      // "Enable voice" mirrors the tray/context-menu Voice toggle — both
+      // write to state.chat.voice and voiceOn() reads it.
       const voiceOnLabel = document.createElement("label");
       voiceOnLabel.className = "butler-settings-check";
       voiceOnBox = document.createElement("input");
@@ -783,7 +898,7 @@ export function create() {
       });
       buttons.append(cancel, save);
 
-      root.append(modelLabel, toolsLabel, voiceLabel, voiceOnLabel, buttons);
+      root.append(modelLabel, toolsLabel, engineLabel, voiceOnLabel, buttons);
       return root;
     }
 
@@ -818,11 +933,9 @@ export function create() {
 
       if (resetChat) {
         state.chat = makeFreshChat({ model: newModel });
-        state.chat.voiceName = voiceSel.value || undefined;
         state.chat.tools = newTools;
         state.els.reply.textContent = "";
       } else {
-        state.chat.voiceName = voiceSel.value || undefined;
         state.chat.model = newModel;
         state.chat.tools = newTools;
       }
@@ -830,11 +943,14 @@ export function create() {
       // turned it OFF, matching toggleVoice() and the loadPrefs check.
       state.chat.voice = newVoiceOn ? undefined : false;
       if (!newVoiceOn) stopSpeaking();
+      // Switch the voice engine (loads lazily on the next utterance — the
+      // remaining engines are small) and remember the choice.
+      state.voice.setEngine(engineSel.value);
       savePrefs({
         model: state.chat.model,
         voice: state.chat.voice,
-        voiceName: state.chat.voiceName,
         tools: state.chat.tools,
+        engine: state.voice.currentEngineId(),
       });
 
       if (modelChanged) {

@@ -32,9 +32,9 @@ let screenDialog = null;
 /**
  * @param {{ title?: any, message?: any, body?: any, okLabel?: any,
  *           cancelLabel?: any, mode?: any, parent?: any,
- *           buttons?: boolean }} opts
+ *           cancel?: boolean }} opts
  */
-function openDialog({ title, message, body: bodyNode, okLabel, cancelLabel, mode, parent, buttons = true }) {
+function openDialog({ title, message, body: bodyNode, okLabel, cancelLabel, mode, parent, cancel: showCancel = true }) {
   return new Promise((resolve) => {
     const cancelValue = (mode === 'confirm' || mode === 'custom') ? false : undefined;
     const okValue     = (mode === 'confirm' || mode === 'custom') ? true  : undefined;
@@ -61,25 +61,25 @@ function openDialog({ title, message, body: bodyNode, okLabel, cancelLabel, mode
     else          bodyEl.textContent = message || '';
     const content = [bodyEl];
 
-    /** @type {HTMLButtonElement | null} */
-    let ok = null;
-    if (buttons) {
-      const btns = document.createElement('div');
-      btns.className = 'cb-actions cb-dialog-buttons';
-      if (mode === 'confirm' || mode === 'custom') {
-        const cancel = document.createElement('button');
-        cancel.className = 'cb-dialog-btn';
-        cancel.textContent = cancelLabel || 'Cancel';
-        cancel.addEventListener('click', () => resolveWith(false));
-        btns.appendChild(cancel);
-      }
-      ok = document.createElement('button');
-      ok.className = 'cb-dialog-btn primary';
-      ok.textContent = okLabel || 'OK';
-      ok.addEventListener('click', () => resolveWith(okValue));
-      btns.appendChild(ok);
-      content.push(btns);
+    // Action row. Every dialog has at least the primary button; Cancel renders
+    // for confirm/custom unless the caller opts out (`cancel: false`) — e.g. an
+    // auto-apply dialog with a single "Done" button (the changes already
+    // committed live, so there's nothing to cancel).
+    const btns = document.createElement('div');
+    btns.className = 'cb-actions cb-dialog-buttons';
+    if ((mode === 'confirm' || mode === 'custom') && showCancel) {
+      const cancelBtn = document.createElement('button');
+      cancelBtn.className = 'cb-dialog-btn';
+      cancelBtn.textContent = cancelLabel || 'Cancel';
+      cancelBtn.addEventListener('click', () => resolveWith(false));
+      btns.appendChild(cancelBtn);
     }
+    const ok = document.createElement('button');
+    ok.className = 'cb-dialog-btn primary';
+    ok.textContent = okLabel || 'OK';
+    ok.addEventListener('click', () => resolveWith(okValue));
+    btns.appendChild(ok);
+    content.push(btns);
 
     // Single settle path: clears the concurrency slot, drops the key handler,
     // tears down the host/sheet (via the hooks set by mountWindow), resolves.
@@ -109,6 +109,7 @@ function openDialog({ title, message, body: bodyNode, okLabel, cancelLabel, mode
       noMaximize: true,
       noResize: true,
       noTaskButton: true,
+      noActivate: true,
       ...(parentWin ? { sheet: parentWin } : { modal: true }),
       body: content,
     })).then((w) => {
@@ -146,14 +147,14 @@ export function confirmDialog(message, opts = {}) {
 // customDialog — like confirmDialog but accepts a DOM Node as the body
 // instead of plain text. Returns true on OK, false on Cancel/Escape/
 // backdrop. Use for pickers, forms, anything that needs richer markup
-// than a text message. Pass `buttons: false` for an auto-apply sheet that
-// commits on each control change and dismisses via the titlebar × / Esc.
+// than a text message. Pass `cancel: false` for a single-button dialog (e.g.
+// an auto-apply form: one "Done" button, no Cancel) — set okLabel to taste.
 /**
  * @param {{ title?: any, body?: any, okLabel?: any, cancelLabel?: any,
- *           parent?: any, buttons?: boolean }} [opts]
+ *           parent?: any, cancel?: boolean }} [opts]
  */
-export function customDialog({ title, body, okLabel, cancelLabel, parent, buttons } = {}) {
-  return openDialog({ title, body, okLabel, cancelLabel, parent, buttons, mode: 'custom' });
+export function customDialog({ title, body, okLabel, cancelLabel, parent, cancel } = {}) {
+  return openDialog({ title, body, okLabel, cancelLabel, parent, cancel, mode: 'custom' });
 }
 
 // promptDialog — single-line text input. Drop-in replacement for

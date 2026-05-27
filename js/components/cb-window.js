@@ -507,6 +507,12 @@ class CbWindow extends HTMLElement {
   // Activation ----------------------------------------------------------
 
   _wireActivation() {
+    // Transient overlays (dialogs, sheets) opt out of the activation stack:
+    // they're never the "active window", stay on top via their own z (modal
+    // host / sheet sync), and must NOT swallow the first click on a body
+    // control the way an inactive stack window does. Without this, a dialog —
+    // which is never .active — would eat the click on its own OK/Done button.
+    if (this.hasAttribute('no-activate')) return;
     this.addEventListener('pointerdown', (e) => {
       const wasInactive = !this.classList.contains('active');
       bringToFront(this);

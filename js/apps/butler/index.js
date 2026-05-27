@@ -943,11 +943,14 @@ export function create() {
       persist();
     }
 
+    // Auto-apply settings: a single "Done" button (no Cancel — every change
+    // commits live as it's made). Done / Esc / click-away all just dismiss.
     customDialog({
       title: "B.U.T.L.E.R. Settings",
       body: root,
       parent: win,
-      buttons: false,
+      okLabel: "Done",
+      cancel: false,
     });
   }
 

@@ -61,6 +61,11 @@
 //                   win._sheetTeardown. Mutually exclusive with `modal`.
 //   classNames    — extra space-separated CSS classes to add to the
 //                   cb-window (e.g. 'cb-dialogwin' for dialog styling).
+//   noActivate    — opt out of the window activation stack (boolean). The
+//                   window never becomes .active, doesn't bringToFront on
+//                   pointerdown, and doesn't swallow the first click on a
+//                   body control. For transient overlays (dialogs/sheets)
+//                   that own their stacking via the modal host / sheet sync.
 //   trayId        — tray icon id this window animates toward when
 //                   minimized (used when noTaskButton is set).
 //   minWidth      — px floor for user resize (default 220).
@@ -357,6 +362,7 @@ async function doMountWindow(manifest) {
   setAttr(win, 'no-titlebar', manifest.noTitlebar);
   setAttr(win, 'drag-anywhere', manifest.dragAnywhere);
   setAttr(win, 'no-task-button', manifest.noTaskButton);
+  setAttr(win, 'no-activate', manifest.noActivate);
   setAttr(win, 'utility', manifest.utility);
   setAttr(win, 'sticky', manifest.sticky);
   setAttr(win, 'always-on-top', manifest.alwaysOnTop);

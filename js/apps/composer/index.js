@@ -331,7 +331,7 @@ export function create() {
     const rel = "/" + (currentPath ? currentPath.split("/").pop() : "");
     let out = els.text.value;
     try {
-      out = await renderPage(els.text.value, { path: rel, query: {} });
+      out = await renderPage(els.text.value, { path: rel, query: {}, preview: true });
     } catch (e) {
       console.warn("[composer] preview render failed:", e);
     }

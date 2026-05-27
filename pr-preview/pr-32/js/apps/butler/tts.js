@@ -15,6 +15,7 @@ import { engineEntry, DEFAULT_ENGINE } from "./voices/index.js";
 export function createButlerVoice() {
   let ctx = /** @type {AudioContext | null} */ (null);
   let analyser = /** @type {AnalyserNode | null} */ (null);
+  let lowpass = /** @type {BiquadFilterNode | null} */ (null);
   let gain = /** @type {GainNode | null} */ (null);
   let source = /** @type {AudioBufferSourceNode | null} */ (null);
   let waveBuf = /** @type {Uint8Array<ArrayBuffer> | null} */ (null);
@@ -32,8 +33,15 @@ export function createButlerVoice() {
     // syllables, long enough to read as a waveform rather than noise.
     analyser.fftSize = 512;
     analyser.smoothingTimeConstant = 0.6;
+    // Gentle low-pass: tames the high-frequency grit of the cruder synths
+    // (SAM especially). Cutoff is set per-utterance from the engine's
+    // `lowpass` hint (Nyquist = effectively off) in speak().
+    lowpass = ctx.createBiquadFilter();
+    lowpass.type = "lowpass";
+    lowpass.frequency.value = ctx.sampleRate / 2;
     gain = ctx.createGain();
     gain.gain.value = 1;
+    lowpass.connect(analyser);
     analyser.connect(gain);
     gain.connect(ctx.destination);
     return ctx;
@@ -85,8 +93,8 @@ export function createButlerVoice() {
   async function speak(text, { onPrepare, onStart, onEnd } = {}) {
     stop();
     if (!enginePromise) loadEngine(engineId);
-    // Engine import + render can take a while (neural model download /
-    // inference), so let the caller show a "synthesizing" state.
+    // Engine import + render can take a beat (lazy bundle load on first
+    // use), so let the caller show a "synthesizing" state.
     onPrepare?.();
     let result = null;
     try {
@@ -102,11 +110,14 @@ export function createButlerVoice() {
     const { pcm, sampleRate } = result;
     const audio = ensureCtx();
     if (audio.state === "suspended") audio.resume().catch(() => {});
+    // Engine-specified low-pass cutoff (Hz), else Nyquist = pass-through.
+    /** @type {BiquadFilterNode} */ (lowpass).frequency.value =
+      result.lowpass || audio.sampleRate / 2;
     const buf = audio.createBuffer(1, pcm.length, sampleRate);
     buf.getChannelData(0).set(pcm);
     const src = audio.createBufferSource();
     src.buffer = buf;
-    src.connect(/** @type {AnalyserNode} */ (analyser));
+    src.connect(/** @type {BiquadFilterNode} */ (lowpass));
     source = src;
     const duration = pcm.length / sampleRate;
 
@@ -179,6 +190,7 @@ export function createButlerVoice() {
       ctx.close().catch(() => {});
       ctx = null;
       analyser = null;
+      lowpass = null;
       gain = null;
     }
     waveBuf = null;

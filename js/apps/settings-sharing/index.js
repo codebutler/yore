@@ -202,7 +202,7 @@ export function create() {
     webBlurb.append(
       "When on, peers can browse your site in ",
       Object.assign(document.createElement("b"), { textContent: "Surf" }),
-      ". Edit its pages in Composer.",
+      ". Edit its pages in Weave.",
     );
     root.appendChild(webBlurb);
 

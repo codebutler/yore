@@ -77,7 +77,7 @@
 
 // ── Lazy app windows ─────────────────────────────────────────────────
 import { manifest as surfManifest } from "./apps/surf/manifest.js";
-import { manifest as composerManifest } from "./apps/composer/manifest.js";
+import { manifest as weaveManifest } from "./apps/weave/manifest.js";
 import { manifest as buddiesManifest } from "./apps/buddies/manifest.js";
 import { manifest as butlerManifest } from "./apps/butler/manifest.js";
 import { manifest as wireManifest } from "./apps/wire/manifest.js";
@@ -155,7 +155,7 @@ import { manifest as flyingToastersManifest } from "./apps/flying-toasters/manif
 
 export const APPS = {
   surf: surfManifest,
-  composer: composerManifest,
+  weave: weaveManifest,
   buddies: buddiesManifest,
   butler: butlerManifest,
   wire: wireManifest,

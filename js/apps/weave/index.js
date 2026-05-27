@@ -1,4 +1,4 @@
-// Composer — the authoring side of the in-world web. Edits the pages of
+// Weave — the authoring side of the in-world web. Edits the pages of
 // your one site (/Home/Site, served by net-web) as Markdown, with `<?wren ?>`
 // script blocks supported. Surf is the read side; this is the write side.
 //
@@ -36,7 +36,7 @@ import { wireSplitter } from "../../splitter.js";
 const PREVIEW_DEBOUNCE_MS = 250;
 // Editor/preview split as the editor's fraction of the row width, so it
 // adapts to window resizes (mirrors the Text app).
-const SPLIT_KEY = "cb.composer.previewSplit";
+const SPLIT_KEY = "cb.weave.previewSplit";
 const SPLIT_MIN = 0.2;
 const SPLIT_MAX = 0.8;
 function clampSplit(r) {
@@ -54,7 +54,7 @@ function storedSplit() {
 function starterIndex(hostname) {
   return `# Welcome to ${hostname}
 
-This is the home page of my site. Edit it in Composer — it's plain Markdown.
+This is the home page of my site. Edit it in Weave — it's plain Markdown.
 
 **You are visitor number <?wren
   var n = (Store.get("hits") || 0) + 1
@@ -83,14 +83,14 @@ export function create() {
 
   async function show() {
     await mountWindow({
-      app: "composer",
-      title: "Composer",
+      app: "weave",
+      title: "Weave",
       singleton: true,
       width: 720,
       height: 480,
       isolated: true,
       styles: [styleSheet],
-      body: () => loadTemplate("js/apps/composer/template.html", "tpl-composer"),
+      body: () => loadTemplate("js/apps/weave/template.html", "tpl-weave"),
       setup: wireUp,
     });
     await refresh();
@@ -115,24 +115,20 @@ export function create() {
   function wireUp(mountedWin, root) {
     win = mountedWin;
     els = {
-      pages: root.querySelector(".composer-pages"),
-      text: /** @type {HTMLTextAreaElement} */ (root.querySelector(".composer-text")),
-      edit: /** @type {HTMLElement} */ (root.querySelector(".composer-edit")),
-      areaWrap: /** @type {HTMLElement} */ (root.querySelector(".composer-area-wrap")),
-      splitter: /** @type {HTMLElement} */ (root.querySelector(".composer-splitter")),
-      preview: /** @type {HTMLElement} */ (root.querySelector(".composer-preview")),
-      previewFrame: /** @type {HTMLIFrameElement} */ (
-        root.querySelector(".composer-preview-frame")
-      ),
-      statusText: root.querySelector(".composer-status-text"),
-      previewToggle: /** @type {HTMLButtonElement} */ (
-        root.querySelector(".composer-preview-toggle")
-      ),
-      toolbar: root.querySelector(".composer-toolbar"),
-      devtabs: root.querySelector(".composer-devtabs"),
-      store: /** @type {HTMLElement} */ (root.querySelector(".composer-store")),
-      request: /** @type {HTMLElement} */ (root.querySelector(".composer-request")),
-      console: /** @type {HTMLElement} */ (root.querySelector(".composer-console")),
+      pages: root.querySelector(".weave-pages"),
+      text: /** @type {HTMLTextAreaElement} */ (root.querySelector(".weave-text")),
+      edit: /** @type {HTMLElement} */ (root.querySelector(".weave-edit")),
+      areaWrap: /** @type {HTMLElement} */ (root.querySelector(".weave-area-wrap")),
+      splitter: /** @type {HTMLElement} */ (root.querySelector(".weave-splitter")),
+      preview: /** @type {HTMLElement} */ (root.querySelector(".weave-preview")),
+      previewFrame: /** @type {HTMLIFrameElement} */ (root.querySelector(".weave-preview-frame")),
+      statusText: root.querySelector(".weave-status-text"),
+      previewToggle: /** @type {HTMLButtonElement} */ (root.querySelector(".weave-preview-toggle")),
+      toolbar: root.querySelector(".weave-toolbar"),
+      devtabs: root.querySelector(".weave-devtabs"),
+      store: /** @type {HTMLElement} */ (root.querySelector(".weave-store")),
+      request: /** @type {HTMLElement} */ (root.querySelector(".weave-request")),
+      console: /** @type {HTMLElement} */ (root.querySelector(".weave-console")),
       consoleBadge: /** @type {HTMLElement} */ (root.querySelector(".console-badge")),
       reqMethod: /** @type {any} */ (root.querySelector(".req-method")),
       reqPath: /** @type {HTMLInputElement} */ (root.querySelector(".req-path")),
@@ -204,7 +200,7 @@ export function create() {
     try {
       await mkdir(SITE_ROOT, { icon: appFolderIcon("px-globe") }).catch(() => {});
     } catch (e) {
-      console.warn("[composer] site mkdir failed:", e);
+      console.warn("[weave] site mkdir failed:", e);
     }
     const indexPath = SITE_ROOT + "/index.md";
     if (!(await vfsStat(indexPath).catch(() => null))) {
@@ -220,7 +216,7 @@ export function create() {
           body: starterIndex(hostname),
         });
       } catch (e) {
-        console.warn("[composer] index seed failed:", e);
+        console.warn("[weave] index seed failed:", e);
       }
     }
   }
@@ -289,7 +285,7 @@ export function create() {
       await vfsPatch(currentPath, { body: els.text.value });
       markStatus("Saved");
     } catch (e) {
-      console.warn("[composer] save failed:", e);
+      console.warn("[weave] save failed:", e);
       markStatus("Save failed");
     }
   }
@@ -312,7 +308,7 @@ export function create() {
         body: "# " + (name || "New Page") + "\n\n",
       });
     } catch (e) {
-      console.warn("[composer] new page failed:", e);
+      console.warn("[weave] new page failed:", e);
       return;
     }
     await renderPageList();
@@ -379,7 +375,7 @@ export function create() {
         onLog: (msg) => entries.push({ kind: "log", message: msg }),
       });
     } catch (e) {
-      console.warn("[composer] preview render failed:", e);
+      console.warn("[weave] preview render failed:", e);
     }
     els.previewFrame.srcdoc = wrapMarkdownHtml(mdToHtml(out));
     renderConsole(entries);

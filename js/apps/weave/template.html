@@ -1,28 +1,28 @@
-<template id="tpl-composer">
-  <div class="composer-body">
-    <cb-toolbar class="composer-toolbar">
+<template id="tpl-weave">
+  <div class="weave-body">
+    <cb-toolbar class="weave-toolbar">
       <cb-tool-button icon act="new" data-tooltip="New page"><span class="px-icon px-plus"></span></cb-tool-button>
-      <span class="composer-spacer"></span>
+      <span class="weave-spacer"></span>
       <cb-tool-button icon act="view" data-tooltip="Open in Surf"><span class="px-icon px-external-link"></span></cb-tool-button>
     </cb-toolbar>
-    <div class="composer-main">
-      <cb-sidebar class="composer-pages"></cb-sidebar>
-      <div class="composer-edit">
-        <div class="composer-area-wrap">
-          <textarea class="composer-text" spellcheck="false" placeholder="Write your page in Markdown. Embed a script with &lt;?wren … ?&gt;."></textarea>
+    <div class="weave-main">
+      <cb-sidebar class="weave-pages"></cb-sidebar>
+      <div class="weave-edit">
+        <div class="weave-area-wrap">
+          <textarea class="weave-text" spellcheck="false" placeholder="Write your page in Markdown. Embed a script with &lt;?wren … ?&gt;."></textarea>
         </div>
-        <div class="composer-splitter" hidden></div>
-        <div class="composer-preview" hidden>
-          <cb-tabs class="composer-devtabs" variant="subtle">
+        <div class="weave-splitter" hidden></div>
+        <div class="weave-preview" hidden>
+          <cb-tabs class="weave-devtabs" variant="subtle">
             <cb-tab value="preview" active>Preview</cb-tab>
             <cb-tab value="store">Store</cb-tab>
             <cb-tab value="request">Request</cb-tab>
             <cb-tab value="console">Console<span class="console-badge" hidden></span></cb-tab>
           </cb-tabs>
-          <div class="composer-dev-views">
-            <iframe class="composer-preview-frame" sandbox="allow-same-origin" aria-label="Preview"></iframe>
-            <div class="composer-store dev-view" hidden></div>
-            <div class="composer-request dev-view" hidden>
+          <div class="weave-dev-views">
+            <iframe class="weave-preview-frame" sandbox="allow-same-origin" aria-label="Preview"></iframe>
+            <div class="weave-store dev-view" hidden></div>
+            <div class="weave-request dev-view" hidden>
               <label class="req-row"><span>Method</span>
                 <cb-select class="req-method">
                   <option value="GET">GET</option>
@@ -40,14 +40,14 @@
               </label>
               <p class="req-hint">Read by <code>Req.method</code> / <code>Req.path</code> / <code>Req.query("…")</code> / <code>Req.post("…")</code>. Previews never persist, so POST handlers are safe to test here.</p>
             </div>
-            <div class="composer-console dev-view" hidden></div>
+            <div class="weave-console dev-view" hidden></div>
           </div>
         </div>
       </div>
     </div>
-    <cb-statusbar class="composer-status cb-selectable">
-      <span class="composer-status-text"></span>
-      <button class="composer-preview-toggle" type="button" aria-pressed="false">
+    <cb-statusbar class="weave-status cb-selectable">
+      <span class="weave-status-text"></span>
+      <button class="weave-preview-toggle" type="button" aria-pressed="false">
         <span class="px-icon px-eye" aria-hidden="true"></span>
       </button>
     </cb-statusbar>

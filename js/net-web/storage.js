@@ -19,7 +19,7 @@ export async function kvSet(key, value) {
   return idbPut(STORE, String(key), value);
 }
 
-// Used by Composer's Store inspector (a dev tool) to delete a single key or
+// Used by Weave's Store inspector (a dev tool) to delete a single key or
 // wipe the whole store — e.g. reset the hit counter or clear the guestbook.
 export async function kvDelete(key) {
   return idbDelete(STORE, String(key));

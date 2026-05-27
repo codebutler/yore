@@ -8,7 +8,14 @@
 import { getActions, findPeerByPubkey } from "./lobby.js";
 import { getIdentitySync } from "../net-fs/identity.js";
 import { SELF } from "../network/index.js";
-import { KIND_INFO, KIND_GET, PROTOCOL_VERSION, REQ_TIMEOUT_MS, newReqId } from "./protocol.js";
+import {
+  KIND_INFO,
+  KIND_GET,
+  KIND_POST,
+  PROTOCOL_VERSION,
+  REQ_TIMEOUT_MS,
+  newReqId,
+} from "./protocol.js";
 
 const INFO_TTL_MS = 5000;
 
@@ -89,6 +96,12 @@ export async function info(pubkey) {
 
 export async function get(pubkey, path, query) {
   const resp = await sendAndWait(pubkey, { kind: KIND_GET, path, query: query || {} });
+  if (!resp.ok) throw makeErr(resp.error);
+  return resp.data;
+}
+
+export async function post(pubkey, path, body) {
+  const resp = await sendAndWait(pubkey, { kind: KIND_POST, path, body: body || {} });
   if (!resp.ok) throw makeErr(resp.error);
   return resp.data;
 }

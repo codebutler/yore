@@ -12,7 +12,7 @@
 // label this pubkey.
 
 import { stat as vfsStat, list as vfsList } from "../vfs/index.js";
-import { KIND_INFO, KIND_GET, MAX_BYTES, PROTOCOL_VERSION } from "./protocol.js";
+import { KIND_INFO, KIND_GET, KIND_POST, MAX_BYTES, PROTOCOL_VERSION } from "./protocol.js";
 import { getActions } from "./lobby.js";
 import { SITE_ROOT, getWebIdentity, getServingEnabledSync } from "./config.js";
 import { renderPage } from "./render.js";
@@ -41,7 +41,9 @@ async function serve(payload) {
     case KIND_INFO:
       return doInfo();
     case KIND_GET:
-      return doGet(payload.path, payload.query);
+      return servePage(payload.path, { query: payload.query || {}, method: "GET", post: {} });
+    case KIND_POST:
+      return servePage(payload.path, { query: {}, method: "POST", post: payload.body || {} });
     default:
       return { ok: false, error: "EINVAL" };
   }
@@ -105,7 +107,11 @@ async function doInfo() {
   return { ok: true, data: { hostname, home: pickHome(pages), pages } };
 }
 
-async function doGet(relPath, query) {
+// Render the page at relPath with the request context (query / method /
+// post). Shared by GET and POST — the only difference is what data the
+// page's scripts see (POST carries a body; GET doesn't), so a reload (GET,
+// no body) re-runs read-only and never repeats a POST's mutation.
+async function servePage(relPath, reqCtx) {
   let rel = normalizeRel(relPath);
   if (rel == null) return { ok: false, error: "EINVAL" };
   if (rel === "/") {
@@ -126,7 +132,7 @@ async function doGet(relPath, query) {
   const body = typeof rec.body === "string" ? rec.body : "";
   let rendered;
   try {
-    rendered = await renderPage(body, { path: rel, query: query || {} });
+    rendered = await renderPage(body, { path: rel, ...reqCtx });
   } catch (e) {
     console.warn("[net-web/host] render failed:", e);
     rendered = body;

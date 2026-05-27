@@ -34,6 +34,7 @@ import {
   resolveHost,
   hostnameFor,
   fetchPage,
+  fetchPost,
   ensureNetworkForBrowse,
   isReady,
   onReady,
@@ -530,22 +531,23 @@ function wireUpInstance(win, root) {
     });
     doc.addEventListener("submit", (e) => {
       const t = /** @type {HTMLElement} */ (e.target);
-      const formEl = t && t.closest ? t.closest("form") : null;
+      const formEl = /** @type {HTMLFormElement} */ (t && t.closest ? t.closest("form") : null);
       if (!formEl) return;
       e.preventDefault();
-      const params = new URLSearchParams();
-      for (const [k, v] of new FormData(/** @type {HTMLFormElement} */ (formEl))) {
-        params.set(k, typeof v === "string" ? v : "");
-      }
-      onFormSubmit(params);
+      const fields = {};
+      for (const [k, v] of new FormData(formEl)) fields[k] = typeof v === "string" ? v : "";
+      const method = (formEl.getAttribute("method") || "get").toLowerCase();
+      onFormSubmit(method, fields);
     });
   });
 
-  // A GET form in a page re-loads the current page with the field values as
-  // the query string, so a `<?wren ?>` block reads them via Req.query("…").
-  // After the write we drop the query so a reload won't re-submit (a small
-  // POST/redirect/GET).
-  async function onFormSubmit(params) {
+  function onFormSubmit(method, fields) {
+    if (method === "post") {
+      submitPost(fields);
+      return;
+    }
+    // GET form: re-load the current page with the fields as the query string
+    // (a safe, bookmarkable read — script sees them via Req.query("…")).
     if (!current || !current.url) return;
     let u;
     try {
@@ -553,13 +555,43 @@ function wireUpInstance(win, root) {
     } catch {
       return;
     }
-    const cleanPath = u.pathname || "/";
+    const params = new URLSearchParams();
+    for (const [k, v] of Object.entries(fields)) params.set(k, v);
     u.search = params.toString();
-    await navigate(u.href);
-    if (current && current.pubkey) {
-      current.url = "surf://" + current.pubkey + cleanPath;
-      current.path = cleanPath;
-      paintUrlBar();
+    navigate(u.href);
+  }
+
+  // POST sends the fields in the request body and re-renders the same page in
+  // place — the URL never changes and carries no data, so a reload is a plain
+  // GET (no body) that can't repeat the mutation. The script reads the body
+  // via Req.post("…").
+  async function submitPost(fields) {
+    if (!current || !current.pubkey) return;
+    let path = "/";
+    try {
+      path = new URL(current.url).pathname || "/";
+    } catch {
+      /* keep "/" */
+    }
+    setLoading(true);
+    try {
+      const page = await fetchPost(current.pubkey, path, fields);
+      if (page && typeof page.hostname === "string") {
+        current.hostname = page.hostname;
+        paintUrlBar();
+      }
+      renderMarkdown(typeof page?.body === "string" ? page.body : "");
+    } catch (e) {
+      const code = (e && e.code) || "";
+      const label = current?.hostname || path;
+      if (code === "EDISABLED") {
+        const self = getServers().find((s) => s.isSelf);
+        showDisabled(label, !!self && self.pubkey === current.pubkey);
+      } else {
+        showError(label, e);
+      }
+    } finally {
+      setLoading(false);
     }
   }
 

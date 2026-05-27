@@ -98,3 +98,7 @@ export async function fetchInfo(pubkey) {
 export async function fetchPage(pubkey, path, query) {
   return client.get(pubkey, path, query);
 }
+
+export async function fetchPost(pubkey, path, body) {
+  return client.post(pubkey, path, body);
+}

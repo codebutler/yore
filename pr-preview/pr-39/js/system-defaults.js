@@ -336,14 +336,14 @@ You've reached my little corner of the in-world web. Thanks for surfing by!
 
 Leave a note — it's saved right here on this machine, and everyone who visits sees it.
 
-<form class="guestbook-form">
+<form method="post" class="guestbook-form">
   <input name="entry" placeholder="Sign the guestbook…" autocomplete="off" maxlength="140" required>
   <button type="submit">Sign</button>
 </form>
 
 <?wren
 var book = Store.get("guestbook") || ""
-var entry = Req.query("entry")
+var entry = Req.post("entry")
 if (entry != null && entry != "") {
   book = book + "- " + entry + "\\n"
   Store.set("guestbook", book)

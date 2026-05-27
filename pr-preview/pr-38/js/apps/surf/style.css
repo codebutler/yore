@@ -1,0 +1,92 @@
+.browser-body {
+  /* Fill whatever size the window grants us. The cb-window's own
+     dimensions (set inline post-mount for the default 720×480, or by
+     maximize on mobile) drive the actual layout — body is responsive
+     at any size. */
+  width: 100%;
+  height: 100%;
+  min-width: 280px;
+  min-height: 200px;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+/* Wrap the toolbar + throbber as a single horizontal strip. The
+   toolbar fills the available width; the throbber sits flush
+   against the window's right edge with no surrounding padding/gap. */
+.browser-topbar {
+  display: flex;
+  align-items: stretch;
+  flex: 0 0 auto;
+}
+/* Container layout is from <cb-toolbar>; this rule just preserves a
+   nowrap line so the trailing Go button stays in view. */
+.browser-toolbar { flex: 1 1 auto; flex-wrap: nowrap; min-width: 0; }
+/* Browser nav buttons use the project's mono glyph stack instead of
+   the toolbar default. Everything else (size, border, hover) comes
+   from .cb-toolbar-btn--icon in base.css. */
+.browser-nav {
+  font-family: 'Geist Mono', monospace;
+  font-size: 16px;
+  line-height: 1;
+}
+.browser-url-form {
+  flex: 1;
+  display: flex;
+  margin: 0;
+}
+/* URL input uses .cb-input-flat for the flat-until-focus look; this
+   adds Browser-specific font + flex behavior. */
+.browser-url {
+  flex: 1;
+  font-family: 'Geist Mono', monospace;
+  font-size: 13px;
+}
+.browser-frame {
+  flex: 1 1 auto;
+  width: 100%;
+  border: 0;
+  background: var(--bg-window);
+  min-height: 0;
+}
+/* Netscape-style throbber pinned to the window's right edge — sits
+   outside the cb-toolbar so it can ignore the toolbar's padding/gap
+   and butt straight up against the corner. Bottom border mirrors
+   the toolbar's so the strip reads as a single continuous bar. */
+.browser-throbber {
+  align-self: stretch;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  flex: 0 0 auto;
+  color: rgb(var(--c-accent) / 0.85);
+  background: rgb(var(--c-accent) / 0.1);
+  border-left: 1px solid rgb(var(--c-accent) / 0.4);
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
+  box-sizing: border-box;
+  perspective: 80px;
+}
+.browser-throbber .px-icon {
+  width: 18px;
+  height: 18px;
+  transform-style: preserve-3d;
+}
+.browser-throbber.is-loading .px-icon,
+.browser-throbber:hover .px-icon {
+  animation: surf-throbber-spin 1.6s linear infinite;
+}
+/* Hover gets a faster spin so it reads as "you can poke this"
+   rather than mid-load. */
+.browser-throbber:hover:not(.is-loading) .px-icon {
+  animation-duration: 0.9s;
+}
+.browser-throbber:hover { cursor: var(--cursor-pointer); }
+
+/* rotateX(-12deg) keeps the same axial tilt as the idle pose so the spin
+   reads as a globe rotating around a tilted axis; rotateY sweeps a full
+   revolution per cycle. */
+@keyframes surf-throbber-spin {
+  from { transform: rotateX(-12deg) rotateY(0deg); }
+  to   { transform: rotateX(-12deg) rotateY(360deg); }
+}

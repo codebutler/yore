@@ -98,6 +98,10 @@ export function create() {
       }),
     }),
     open: (p) => show(p),
+    exporter: {
+      formats: ['pdf'],
+      build: (win) => buildDeckPdf(win._instance),
+    },
     extraMenuItems: (win) => [
       { type: 'separator' },
       { label: win._instance?.shareMod?.isSharing(win._instance) ? 'Stop Collab' : 'Collab…',
@@ -522,4 +526,50 @@ export function create() {
 
   // Re-exposed for later modules.
   return { show, hide, isVisible, openFile, openUrl, onQuit, _internal: { gotoCard, scheduleSave, updateStatusLabel } };
+}
+
+// Render the whole deck to a PDF (one card per page) and return the Blob.
+// Cards are rendered into a hidden container *inside the window* so the
+// scoped .slide-card / .slide-obj CSS applies, then rasterized by the
+// shared PDF helper. Present mode drops the author resize handles.
+async function buildDeckPdf(entry) {
+  if (!entry?.stack) return null;
+  const stack = entry.stack;
+  const { renderCard } = await import('./render.js');
+  const { bgForCard } = await import('./model.js');
+  const { pdfFromElementPages } = await import('../../export-pdf.js');
+
+  const holder = document.createElement('div');
+  holder.style.cssText = 'position:absolute;left:-100000px;top:0;pointer-events:none;';
+  entry.win.appendChild(holder);
+  try {
+    const els = [];
+    for (const card of stack.cards) {
+      const bg = bgForCard(stack, card);
+      const el = document.createElement('div');
+      el.className = 'slide-card';
+      holder.appendChild(el);
+      renderCard(el, card, bg, { mode: 'present', width: stack.width, height: stack.height });
+      // renderCard paints its canvases on async image load; redraw here
+      // and await so the bitmaps exist before the snapshot.
+      await drawPaintLayer(el, 'bg', bg?.paint);
+      await drawPaintLayer(el, 'card', card.paint);
+      els.push(el);
+    }
+    return await pdfFromElementPages(els, { background: '#ffffff' });
+  } finally {
+    holder.remove();
+  }
+}
+
+function drawPaintLayer(cardEl, layer, dataURL) {
+  if (!dataURL) return Promise.resolve();
+  const canvas = cardEl.querySelector(`canvas.slide-paint[data-layer="${layer}"]`);
+  if (!canvas) return Promise.resolve();
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => { try { canvas.getContext('2d').drawImage(img, 0, 0); } catch {} resolve(); };
+    img.onerror = () => resolve();
+    img.src = dataURL;
+  });
 }

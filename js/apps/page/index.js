@@ -47,6 +47,19 @@ export function create() {
     folderIcon: 'px-pen-square',
     draftBody: { type: 'page', creator: 'page', body: '<p></p>' },
     open: (p) => show(p),
+    exporter: {
+      formats: ['pdf', 'html', 'md'],
+      async build(win, format) {
+        const entry = win._instance;
+        if (!entry?.editor) return null;
+        if (format === 'pdf') {
+          const { pdfFromTallElement } = await import('../../export-pdf.js');
+          return pdfFromTallElement(entry.editor, { background: '#ffffff' });
+        }
+        const { toHtmlDocument, toMarkdown } = await import('./export.js');
+        return format === 'html' ? toHtmlDocument(entry) : toMarkdown(entry);
+      },
+    },
     extraMenuItems: (win) => [
       { type: 'separator' },
       { label: win._instance?.shareMod?.isSharing(win._instance) ? 'Stop Collab' : 'Collab…',
@@ -338,7 +351,6 @@ const TOOLBAR_TOOLTIPS = [
   ['.write-btn[data-cmd="redo"]', 'Redo'],
   ['.write-find-btn', 'Find & replace (Ctrl/⌘+F)'],
   ['.write-print-btn', 'Print (Ctrl/⌘+P)'],
-  ['.write-export-btn', 'Export…'],
 ];
 
 function wireToolbarTooltips(tb) {
@@ -422,12 +434,6 @@ function wireToolbar(entry) {
 
   const printBtn = tb.querySelector('.write-print-btn');
   printBtn?.addEventListener('click', () => printEntry(entry));
-
-  const exportBtn = tb.querySelector('.write-export-btn');
-  exportBtn?.addEventListener('click', async () => {
-    const { openExportDialog } = await import('./export.js');
-    openExportDialog(entry);
-  });
 
   // Cmd/Ctrl+F (and Cmd/Ctrl+H for replace) toggles the find panel.
   // Listen on the editor + the panel area so the shortcut works

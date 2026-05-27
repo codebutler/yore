@@ -561,12 +561,12 @@ export function attachAuthor(win, root, { scheduleSave }) {
     const scriptRow = document.createElement('div');
     scriptRow.hidden = true;
     const scriptLab = document.createElement('label');
-    scriptLab.append('Script');
+    scriptLab.append('Script (Wren)');
     scriptLab.appendChild(document.createElement('br'));
     const scriptArea = document.createElement('textarea');
     scriptArea.rows = 6;
     scriptArea.spellcheck = false;
-    scriptArea.placeholder = 'go next\nanswer "Hello!"\nopen url https://example.com';
+    scriptArea.placeholder = 'Slide.next()\nSlide.answer("Hello!")\nSlide.openUrl("https://example.com")';
     scriptArea.value = draft.script;
     scriptArea.style.width = '100%';
     scriptArea.style.fontFamily = "'VT323', monospace";

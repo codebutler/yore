@@ -95,6 +95,15 @@ export function create() {
     folderIcon: 'px-file-text',
     draftBody: { type: 'txt', creator: 'text', body: '' },
     open: (p) => show(p),
+    exporter: {
+      formats: ['pdf', 'md'],
+      async build(win, format) {
+        const text = win._instance?.area?.value ?? '';
+        if (format === 'md') return text; // already plain text / markdown
+        const { pdfFromText } = await import('../../export-pdf.js');
+        return pdfFromText(text);
+      },
+    },
     extraMenuItems: (win) => [
       { type: 'separator' },
       { label: isSharing(win._instance) ? 'Stop Collab' : 'Collab…',

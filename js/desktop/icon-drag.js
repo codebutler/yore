@@ -13,6 +13,8 @@
 // js/drop-targets.js and is applied separately by the renderer.
 
 import { makeDraggable } from '../drop-targets.js';
+import { workingArea } from '../window-manager/index.js';
+import { clampToMain } from './section-layout.js';
 
 const GRID = 40;
 function snap(v) { return Math.round(v / GRID) * GRID; }
@@ -101,20 +103,23 @@ export function wireDesktopIconDrag(iconEl, { srcPath, onReposition }) {
       const r = iconEl.getBoundingClientRect();
       const newRight = Math.max(0, snap(window.innerWidth - clientX + grabOffsetX - r.width));
       const newTop   = Math.max(0, snap(clientY - grabOffsetY));
+      // Clamp into the main section so an icon can't be dropped into the
+      // area owned by the Trash (or off-screen).
+      const area = workingArea();
       if (snapshot) {
         const deltaRight = newRight - (parseFloat(iconEl.style.right) || 0);
         const deltaTop   = newTop   - (parseFloat(iconEl.style.top)   || 0);
         for (const m of snapshot) {
-          const nr = Math.max(0, m.startRight + deltaRight);
-          const nt = Math.max(0, m.startTop   + deltaTop);
-          m.el.style.right = nr + 'px';
-          m.el.style.top   = nt + 'px';
-          if (m.persist) m.persist({ x: nr, y: nt });
+          const pos = clampToMain({ x: m.startRight + deltaRight, y: m.startTop + deltaTop }, area);
+          m.el.style.right = pos.x + 'px';
+          m.el.style.top   = pos.y + 'px';
+          if (m.persist) m.persist(pos);
         }
       } else {
-        iconEl.style.right = newRight + 'px';
-        iconEl.style.top   = newTop + 'px';
-        onReposition({ x: newRight, y: newTop });
+        const pos = clampToMain({ x: newRight, y: newTop }, area);
+        iconEl.style.right = pos.x + 'px';
+        iconEl.style.top   = pos.y + 'px';
+        onReposition(pos);
       }
     },
   });

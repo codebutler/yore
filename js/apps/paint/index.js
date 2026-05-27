@@ -73,6 +73,16 @@ export function create() {
     folderIcon: 'px-paint-brush',
     draftBody: { type: 'image', creator: 'paint', body: '' },
     open: (p) => show(p),
+    exporter: {
+      formats: ['pdf', 'png'],
+      async build(win, format) {
+        const base = win._instance?.base;
+        if (!base) return null;
+        if (format === 'png') return base.toDataURL('image/png');
+        const { pdfFromImageSources } = await import('../../export-pdf.js');
+        return pdfFromImageSources([{ img: base, width: base.width, height: base.height }]);
+      },
+    },
     extraMenuItems: (win) => [
       { type: 'separator' },
       {

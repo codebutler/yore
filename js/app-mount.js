@@ -529,7 +529,12 @@ async function doMountWindow(manifest) {
   // Notes, Talk's various windows, etc.) aren't in that list. Without a
   // fallback they all stack at the top-left corner. Apply a cascade so
   // each successive new window lands offset from the last.
-  if (!win.style.left && !win.style.top) {
+  //
+  // Skip modals: they're positioned by the host (centered via the
+  // <dialog>'s margin:auto on desktop, edge-to-edge via `inset:0` on
+  // mobile), so an inline cascade left/top would override that — on mobile
+  // the inline `top` beats the stylesheet `inset:0` and offsets the dialog.
+  if (!manifest.modal && !win.style.left && !win.style.top) {
     if (manifest.center) {
       // Centering needs the window's measured dimensions. Most center-
       // true windows mount minimized (sign-on, dial-up dialogs), so

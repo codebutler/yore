@@ -6,6 +6,7 @@
 // Triggers: F2 (global, no modifier), and the Start menu's "Run…" entry.
 
 import { pushHandler, isTextInput } from './keyboard.js';
+import { mountWindow } from './app-mount.js';
 import { APPS, openApp, loadAppModule } from './app-registry.js';
 import { stat as vfsStat, list as vfsList } from './vfs/index.js';
 import { openEntry } from './file-opener.js';
@@ -15,7 +16,7 @@ import { pickPath } from './file-picker.js';
 
 const MAX_SUGGESTIONS = 8;
 
-let activeBox = null;
+let activeWin = null;
 let activePopup = null;
 let activeInput = null;
 let activeKeyUnregister = null;
@@ -28,13 +29,12 @@ function close() {
     activeOutsideListener = null;
   }
   closePopup();
-  if (activeBox) {
-    const el = activeBox;
-    activeBox = null;
+  if (activeWin) {
+    const w = activeWin;
+    activeWin = null;
     activeInput = null;
-    el.classList.remove('open');
-    el.classList.add('closing');
-    setTimeout(() => el.remove(), 140);
+    w.classList.remove('visible'); // cb-window fade-out
+    setTimeout(() => w.remove(), 140);
   }
 }
 
@@ -168,31 +168,15 @@ async function activate(state) {
   else state.showError(`Can’t find “${value}”.`);
 }
 
-export function openRunDialog(initialValue = '') {
-  if (activeBox) {
+export async function openRunDialog(initialValue = '') {
+  if (activeWin) {
     activeInput?.focus();
     activeInput?.select();
     return;
   }
 
-  const box = document.createElement('div');
-  box.className = 'cb-dialog cb-run-dialog';
-  activeBox = box;
-
-  // Shared window chrome: <cb-titlebar> + <cb-close>. The close click routes
-  // to box._cbClose via the cb-close delegator's .cb-dialog fallback.
-  const tb = document.createElement('cb-titlebar');
-  const closeEl = document.createElement('cb-close');
-  closeEl.setAttribute('aria-label', 'Close');
-  tb.appendChild(closeEl);
-  const tbTitle = document.createElement('span');
-  tbTitle.className = 'cb-title';
-  // Casing kept natural in source — CSS uppercases for chrome.
-  tbTitle.textContent = 'Run';
-  tb.appendChild(tbTitle);
-  box.appendChild(tb);
-  /** @type {any} */ (box)._cbClose = () => close();
-
+  // Body content only — the titlebar/close/frame come from cb-window once
+  // this is mounted below. Run is a non-modal floating window (no backdrop).
   const body = document.createElement('div');
   body.className = 'cb-dialog-body cb-run-body';
 
@@ -213,8 +197,6 @@ export function openRunDialog(initialValue = '') {
   const error = document.createElement('div');
   error.className = 'cb-run-error';
   body.appendChild(error);
-
-  box.appendChild(body);
 
   const btns = document.createElement('div');
   btns.className = 'cb-actions cb-dialog-buttons';
@@ -245,9 +227,6 @@ export function openRunDialog(initialValue = '') {
   ok.textContent = 'Run';
   ok.addEventListener('mousedown', (e) => { e.preventDefault(); activate(state); });
   btns.appendChild(ok);
-  box.appendChild(btns);
-
-  document.body.appendChild(box);
 
   // Mutable state passed to helpers so they can update selection / read
   // input without closure-juggling.
@@ -405,10 +384,33 @@ export function openRunDialog(initialValue = '') {
     }
   });
 
-  // Click outside both the dialog AND the suggestions popup closes.
+  // Run is a non-modal floating cb-window (no backdrop): the chrome, drag,
+  // and z-order come from the window machinery. rememberGeom:false + the
+  // explicit bottom-left placement below mean every open resets to the
+  // default corner (dragging it elsewhere never persists).
+  const win = await mountWindow({
+    app: 'run',
+    title: 'Run',
+    classNames: 'cb-run-dialog',
+    noMinimize: true,
+    noMaximize: true,
+    noResize: true,
+    noTaskButton: true,
+    rememberGeom: false,
+    width: 360,
+    body: [body, btns],
+    onClose: () => close(),
+  });
+  activeWin = win;
+  // Anchor bottom-left, just above the taskbar. #content is fixed inset:0,
+  // so absolute coords == viewport coords.
+  win.style.left = '16px';
+  win.style.top = Math.max(8, window.innerHeight - win.offsetHeight - 56) + 'px';
+
+  // Click outside both the window AND the suggestions popup closes.
   // pointerdown capture so we beat any in-app handlers.
   activeOutsideListener = (e) => {
-    if (box.contains(e.target)) return;
+    if (win.contains(e.target)) return;
     if (activePopup?.contains(e.target)) return;
     close();
   };
@@ -427,7 +429,6 @@ export function openRunDialog(initialValue = '') {
   });
 
   requestAnimationFrame(() => {
-    box.classList.add('open');
     input.focus();
     if (initialValue) input.select();
   });

@@ -54,7 +54,13 @@
 //                   teardown fn lands on win._modalTeardown and Esc /
 //                   backdrop-click route to win._onModalDismiss (set by
 //                   the dialog helper). See window-manager/dialog-host.js.
-//   sheet         — (added in a later task)
+//   sheet         — a cb-window (the value) to attach this window to as a
+//                   sheet: appended to #content, dims the parent's body
+//                   (inert), and follows its geometry. Dismiss-on-parent-gone
+//                   routes to win._onModalDismiss; teardown lands on
+//                   win._sheetTeardown. Mutually exclusive with `modal`.
+//   classNames    — extra space-separated CSS classes to add to the
+//                   cb-window (e.g. 'cb-dialogwin' for dialog styling).
 //   trayId        — tray icon id this window animates toward when
 //                   minimized (used when noTaskButton is set).
 //   minWidth      — px floor for user resize (default 220).
@@ -183,7 +189,7 @@ import { CELL } from './state.js';
 import { isMobile } from './mobile.js';
 import { maximizeWindow } from './window-actions.js';
 import { workingArea } from './window-manager/index.js';
-import { hostModal } from './window-manager/dialog-host.js';
+import { hostModal, attachSheet } from './window-manager/dialog-host.js';
 import { APPS, registerWindow } from './app-registry.js';
 import { loadGeom, saveGeom } from './window-geom-store.js';
 
@@ -316,6 +322,11 @@ export async function mountWindow(manifest) {
 async function doMountWindow(manifest) {
   const win = document.createElement('cb-window');
   setAttr(win, 'app', manifest.app);
+  // Extra CSS classes (e.g. dialog windows tag themselves 'cb-dialogwin' so
+  // the shared dialog body/button styling + sizing applies).
+  if (manifest.classNames) {
+    for (const c of String(manifest.classNames).split(/\s+/)) if (c) win.classList.add(c);
+  }
   // Stored as `name=` on the DOM (not `title=`) so the manifest's
   // window title doesn't become a native browser tooltip on every
   // descendant — `title` is the identity attribute we used to use,
@@ -427,12 +438,20 @@ async function doMountWindow(manifest) {
   if (manifest.modal) {
     // Modal: host inside a native <dialog>. cb-window provides chrome; the
     // host provides modality. Teardown + dismiss wiring is attached to the
-    // window so the close path (and the dialog helper, later) can reach it.
-    win._modalTeardown = hostModal(win, { onDismiss: () => win._onModalDismiss?.() });
+    // window so the close path (and the dialog helper) can reach it.
+    const w = /** @type {any} */ (win);
+    w._modalTeardown = hostModal(win, { onDismiss: () => w._onModalDismiss?.() });
   } else {
     const host = document.getElementById('content');
     if (!host) throw new Error('mountWindow: #content not found');
     host.appendChild(win);
+    // Sheet: a non-modal window visually attached to a parent window (dim +
+    // inert parent body + geometry-follow). Dismiss/teardown wiring mirrors
+    // the modal path so the dialog helper handles both uniformly.
+    if (manifest.sheet) {
+      const w = /** @type {any} */ (win);
+      w._sheetTeardown = attachSheet(win, manifest.sheet, { onGone: () => w._onModalDismiss?.() });
+    }
   }
 
   // Document-menu click handler. The titlebar is stamped in cb-window's

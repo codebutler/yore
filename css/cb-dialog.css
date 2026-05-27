@@ -2,52 +2,34 @@
    covers everything else; the dialog itself shares cb-window's chrome
    vocabulary (VT323, accent borders, scanline texture). */
 
-/* The native <dialog> element — reset UA chrome, keep it display:flex
-   column when open. Closed dialogs are display:none via the UA sheet. */
-.cb-dialog {
-  margin: auto;
-  padding: 0;
-  border: 1px solid rgb(var(--c-accent) / 0.6);
+/* Dialogs are mountWindow windows tagged `.cb-dialog`: the frame, titlebar,
+   close glyph, border, and scanline texture all come from cb-window.css. A
+   parentless dialog is `modal: true` (hosted in a native <dialog> — see
+   .cb-modal-host below); a parented one is `sheet: parentWin`. These rules add
+   only the dialog-specific bits on top of the window chrome.
+
+   Sizing: shrink-to-fit (noResize) but clamped so alerts aren't too narrow
+   and long messages don't run edge-to-edge. The file picker widens this via
+   .cb-dialog:has(.cb-file-picker) in cb-file-picker.css. */
+cb-window.cb-dialog {
   min-width: 280px;
   max-width: 440px;
   max-height: calc(100vh - 32px);
-  background: var(--bg-window);
-  box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.2);
-  font-family: 'VT323', monospace;
-  color: rgb(var(--c-fg) / 0.95);
-  background-image: repeating-linear-gradient(
-    0deg,
-    transparent 0px, transparent 1px,
-    rgb(var(--c-accent) / 0.03) 1px, rgb(var(--c-accent) / 0.03) 2px
-  );
-  overflow: hidden;
-  transform: scale(0.96);
-  opacity: 0;
-  transition: transform 120ms ease-out, opacity 120ms ease-out;
 }
-.cb-dialog[open] {
-  display: flex;
-  flex-direction: column;
-}
-.cb-dialog.open    { transform: scale(1); opacity: 1; }
-.cb-dialog.closing { transform: scale(0.96); opacity: 0; }
 
-/* Full-viewport dim for the native modal backdrop. Fades in/out with the
-   dialog box so the backdrop and box animate together. */
-.cb-dialog::backdrop {
-  background: rgba(0, 0, 0, 0.35);
-  opacity: 0;
-  transition: opacity 120ms ease-out;
-}
-.cb-dialog.open::backdrop    { opacity: 1; }
-.cb-dialog.closing::backdrop { opacity: 0; }
+/* The titlebar is NOT a drag handle (modals are centered; sheets follow their
+   parent), so drop the grab cursor the window titlebar carries. */
+cb-window.cb-dialog cb-titlebar { cursor: var(--cursor-default); }
 
-/* Titlebar — dialogs reuse the window chrome (<cb-titlebar> + <cb-close> +
-   .cb-title), so the band, title chip, and close glyph are all styled once
-   in cb-window.css. The only dialog-specific bit: the titlebar is NOT a
-   drag handle (sheets follow their parent; full-screen dialogs don't move),
-   so drop the grab cursor the window titlebar carries. */
-.cb-dialog cb-titlebar { cursor: var(--cursor-default); }
+/* No roll-up affordance on a dialog — cb-window always stamps <cb-collapse>,
+   so suppress it (same approach Butler uses). Close is the only chrome button
+   (minimize/maximize are suppressed at mount via noMinimize/noMaximize). */
+cb-window.cb-dialog cb-collapse { display: none; }
+
+/* Modal centering: the cb-window inside the .cb-modal-host <dialog> must be
+   in-flow so the host (margin:auto) centers it in the viewport — cb-window's
+   default position:absolute would take it out of flow and offset it. */
+.cb-modal-host cb-window { position: static; }
 
 .cb-dialog-body {
   padding: 16px 16px 18px;
@@ -112,6 +94,9 @@ html.mobile .cb-dialog {
 }
 html.mobile .cb-dialog.open    { transform: none; }
 html.mobile .cb-dialog.closing { transform: none; }
+/* The generic mobile rule hides every cb-window titlebar; a dialog still
+   needs its close X, so re-show it (higher specificity than the hide rule). */
+html.mobile cb-window.cb-dialog > cb-titlebar { display: flex; }
 html.mobile .cb-dialog cb-titlebar {
   height: 44px;
   padding: 0 8px;
@@ -171,20 +156,15 @@ html.mobile .cb-dialog-btn {
 .cb-dialog-sheet-dim.open    { opacity: 1; }
 .cb-dialog-sheet-dim.closing { opacity: 0; }
 
-/* The sheet itself — absolutely positioned in #content by JS, centered
-   on the window via translateX(-50%). Natural content size (NOT shrunk
-   to the window); capped to the viewport. Drops in + fades. */
-.cb-dialog.cb-dialog-sheet {
+/* Sheet — a cb-window attached to a parent window. dialog-host.js sets
+   left/top/z each frame (centered on the parent's top edge, viewport-clamped);
+   we only cap the size here. NO transform: cb-window owns `transform` for its
+   fade-in, so the JS sets the real left edge rather than translateX(-50%). */
+cb-window.cb-dialog-sheet {
   position: absolute;
-  margin: 0;
   max-width: calc(100vw - 24px);
   max-height: calc(100vh - 24px);
-  transform: translateX(-50%) translateY(-12px);
-  opacity: 0;
-  transition: transform 140ms ease-out, opacity 140ms ease-out;
 }
-.cb-dialog.cb-dialog-sheet.open    { transform: translateX(-50%) translateY(0);   opacity: 1; }
-.cb-dialog.cb-dialog-sheet.closing { transform: translateX(-50%) translateY(-12px); opacity: 0; }
 
 /* Modal host — a chrome-less native <dialog> that only provides modality
    (top-layer, ::backdrop, focus trap, Esc). The cb-window child carries all

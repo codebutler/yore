@@ -8,6 +8,10 @@
 // <dialog>, show it, and return a teardown fn. onDismiss fires for Esc /
 // backdrop-click (the user-initiated cancel paths); the caller decides what
 // value that resolves to and then calls teardown().
+/**
+ * @param {HTMLElement} win
+ * @param {{ onDismiss?: () => void }} [opts]
+ */
 export function hostModal(win, { onDismiss } = {}) {
   const host = document.createElement('dialog');
   host.className = 'cb-modal-host';
@@ -33,5 +37,77 @@ export function hostModal(win, { onDismiss } = {}) {
       try { if (host.open) host.close(); } catch {}
       host.remove();
     }, 140);
+  };
+}
+
+// attachSheet(win, parentWin, { onGone }) — visually attach an already-mounted
+// cb-window (a sibling in #content) to parentWin as a sheet: a dim over the
+// parent's body region (with the body made inert so it can't be interacted
+// with), and a rAF loop that anchors the sheet centered on the parent's top
+// edge and clamps it to the viewport so it tracks the parent's drags/resizes/
+// raises. onGone fires if the parent leaves the DOM. Returns a teardown fn
+// that animates the sheet + dim out, removes them, and clears the inert flag.
+//
+// Unlike the old <dialog>-based sheet, the window is centered by computing its
+// real left edge (cx - width/2) rather than `left: cx` + translateX(-50%) —
+// cb-window already owns `transform` for its fade-in, so we must not fight it.
+/**
+ * @param {HTMLElement} win
+ * @param {HTMLElement} parentWin
+ * @param {{ onGone?: () => void }} [opts]
+ */
+export function attachSheet(win, parentWin, { onGone } = {}) {
+  const layer = document.getElementById('content') || document.body;
+  const dim = document.createElement('div');
+  dim.className = 'cb-dialog-sheet-dim';
+  layer.appendChild(dim);
+  win.classList.add('cb-dialog-sheet');
+
+  const cbBody = parentWin.querySelector('cb-body');
+  if (cbBody) /** @type {any} */ (cbBody).inert = true;
+
+  let raf = 0;
+  function syncGeom() {
+    const tbEl = /** @type {HTMLElement|null} */ (parentWin.querySelector('cb-titlebar'));
+    const tbH = tbEl ? tbEl.offsetHeight : 0;
+    const left = parentWin.offsetLeft;
+    const top = parentWin.offsetTop;
+    const w = parentWin.offsetWidth;
+    const h = parentWin.offsetHeight;
+    const z = parseInt(getComputedStyle(parentWin).zIndex, 10) || 0;
+    dim.style.left = left + 'px';
+    dim.style.top = (top + tbH) + 'px';
+    dim.style.width = w + 'px';
+    dim.style.height = Math.max(0, h - tbH) + 'px';
+    dim.style.zIndex = String(z);
+    // Center the sheet on the parent's top edge, clamped to the viewport.
+    // #content is fixed inset:0, so its coords == viewport coords.
+    const M = 12;
+    const sw = win.offsetWidth;
+    const center = left + w / 2;
+    let cx = Math.min(Math.max(center, M + sw / 2), window.innerWidth - M - sw / 2);
+    if (M + sw / 2 > window.innerWidth - M - sw / 2) cx = window.innerWidth / 2;
+    let ty = top + tbH;
+    ty = Math.min(Math.max(ty, M), Math.max(M, window.innerHeight - M - win.offsetHeight));
+    win.style.left = Math.round(cx - sw / 2) + 'px';
+    win.style.top = Math.round(ty) + 'px';
+    win.style.zIndex = String(z);
+    raf = requestAnimationFrame(syncGeom);
+  }
+  syncGeom();
+  requestAnimationFrame(() => dim.classList.add('open'));
+
+  const obs = new MutationObserver(() => {
+    if (!document.body.contains(parentWin)) onGone?.();
+  });
+  obs.observe(parentWin.parentNode || document.body, { childList: true });
+
+  return function teardownSheet() {
+    if (raf) cancelAnimationFrame(raf);
+    obs.disconnect();
+    if (cbBody) /** @type {any} */ (cbBody).inert = false;
+    dim.classList.add('closing');
+    win.classList.remove('visible'); // cb-window fade-out
+    setTimeout(() => { dim.remove(); win.remove(); }, 140);
   };
 }

@@ -1,8 +1,0 @@
-License for @diffusionstudio/vits-web
-=====================================
-
-MIT License (per the package metadata; no standalone LICENSE file shipped
-in the npm tarball). Upstream: https://github.com/diffusionstudio/vits-web
-
-Bundles onnxruntime-web (MIT, Microsoft) and fetches piper-wasm + Piper
-voice models (MIT, the Piper / rhasspy project) at runtime.

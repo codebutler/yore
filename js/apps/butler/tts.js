@@ -5,10 +5,10 @@
 // destination), which lets the robot's mouth draw the actual waveform.
 //
 // The engine is pluggable — see voices/index.js for the registry (SAM,
-// eSpeak, and the neural Piper/Kokoro). createButlerVoice() owns the audio
-// graph + the currently-selected engine; setEngine() lazily loads a
-// different one. The app holds the returned object in its closure state
-// (built in setup, dropped in onQuit). No module-level mutable state here.
+// eSpeak, DECtalk). createButlerVoice() owns the audio graph + the
+// currently-selected engine; setEngine() lazily loads a different one. The
+// app holds the returned object in its closure state (built in setup,
+// dropped in onQuit). No module-level mutable state here.
 
 import { engineEntry, DEFAULT_ENGINE } from "./voices/index.js";
 
@@ -39,39 +39,28 @@ export function createButlerVoice() {
     return ctx;
   }
 
-  // Lazily import + (for neural engines) preload the engine for `id`.
-  // Memoized in enginePromise so repeated speak()s don't re-import.
-  // onProgress is forwarded to engine.load() so the picker can show model-
-  // download progress; resolves to the engine object.
-  function loadEngine(id, onProgress) {
+  // Lazily import + warm the engine for `id`, memoized in enginePromise so
+  // repeated speak()s don't re-import. Resolves to the engine object.
+  function loadEngine(id) {
     const entry = engineEntry(id);
     engineId = entry.id;
     enginePromise = entry.load().then(async (mod) => {
       const engine = mod.default;
-      if (engine.load) await engine.load(onProgress);
+      if (engine.load) await engine.load();
       return engine;
     });
     return enginePromise;
   }
 
-  // Switch engines cheaply — just record the id and drop the cached
-  // promise so the next speak() (or preload) lazily imports the new one.
-  // Avoids eagerly downloading a heavy (neural) bundle the user may not
-  // speak with yet.
+  // Switch engines cheaply — just record the id and drop the cached promise
+  // so the next speak() lazily imports the new one (avoids loading a bundle
+  // the user may not speak with yet).
   function setEngine(id) {
     const entry = engineEntry(id);
     if (entry.id !== engineId) {
       engineId = entry.id;
       enginePromise = null;
     }
-  }
-
-  // Force the current engine to import + (neural) fetch its model now,
-  // forwarding download progress. Used by the Settings picker so a neural
-  // voice is ready before the first utterance instead of stalling it.
-  function preload(onProgress) {
-    if (!enginePromise) loadEngine(engineId, onProgress);
-    return enginePromise;
   }
 
   function currentEngineId() {
@@ -199,7 +188,6 @@ export function createButlerVoice() {
     getWaveform,
     dispose,
     setEngine,
-    preload,
     currentEngineId,
   };
 }

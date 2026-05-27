@@ -67,3 +67,23 @@ export async function idbEntries(store) {
     r.onerror = () => reject(r.error);
   });
 }
+
+export async function idbDelete(store, key) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const t = db.transaction(store, "readwrite");
+    t.objectStore(store).delete(key);
+    t.oncomplete = () => resolve();
+    t.onerror = () => reject(t.error);
+  });
+}
+
+export async function idbClear(store) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const t = db.transaction(store, "readwrite");
+    t.objectStore(store).clear();
+    t.oncomplete = () => resolve();
+    t.onerror = () => reject(t.error);
+  });
+}

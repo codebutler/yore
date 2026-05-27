@@ -7,7 +7,7 @@
 // Values are whatever a script stores — numbers or short strings. Keys
 // are script-chosen identifiers.
 
-import { idbGet, idbPut, idbEntries } from "./db.js";
+import { idbGet, idbPut, idbEntries, idbDelete, idbClear } from "./db.js";
 
 const STORE = "kv";
 
@@ -17,6 +17,16 @@ export async function kvGet(key) {
 
 export async function kvSet(key, value) {
   return idbPut(STORE, String(key), value);
+}
+
+// Used by Composer's Store inspector (a dev tool) to delete a single key or
+// wipe the whole store — e.g. reset the hit counter or clear the guestbook.
+export async function kvDelete(key) {
+  return idbDelete(STORE, String(key));
+}
+
+export async function kvClear() {
+  return idbClear(STORE);
 }
 
 // Snapshot of the whole store as a plain object — render.js injects this

@@ -61,11 +61,10 @@ function starterIndex(hostname) {
 
 This is the home page of my site. Edit it in Weave — it's plain Markdown.
 
-**You are visitor number <?wren
-  var n = (Store.get("hits") || 0) + 1
-  Store.set("hits", n)
-  System.write("%(n)")
-?>.**
+<?wren
+var n = (Store.get("hits") || 0) + 1
+Store.set("hits", n)
+?>**You are visitor number <?= n ?>.**
 
 The counter above is a \`<?wren ?>\` script. It runs on this machine every
 time the page is served, and keeps its tally in a sandboxed store.

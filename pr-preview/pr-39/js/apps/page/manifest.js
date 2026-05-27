@@ -1,7 +1,7 @@
 export const manifest = {
   label: "Page",
   kind: "app",
-  category: "work",
+  category: "desk",
   icon: "px-pen-square",
   fileIcon: "px-file-text",
   description: "Rich-text word processor.",

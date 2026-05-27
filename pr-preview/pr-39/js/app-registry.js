@@ -939,7 +939,8 @@ const CATEGORY_PATHS = {
   game: "/Apps/Games/",
   internet: "/Apps/Internet/",
   media: "/Apps/Media/",
-  work: "/Apps/Work/",
+  studio: "/Apps/Studio/",
+  desk: "/Apps/Desk/",
   setting: "/System/Settings/",
 };
 export function appPath(id) {

@@ -577,7 +577,7 @@ export function create() {
 
   function updateStatus() {
     const n = pages.length;
-    els.statusText.textContent = `${SITE_ROOT} · ${n} page${n === 1 ? "" : "s"}`;
+    els.statusText.textContent = `${n} page${n === 1 ? "" : "s"}`;
   }
 
   function markStatus(text) {

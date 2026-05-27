@@ -179,15 +179,13 @@ export function createButlerVoice() {
     return !!source;
   }
 
-  // Fraction (0..1) of the current utterance that has actually been *heard*,
-  // off the audio clock. Subtracts the output latency so the caller's text
-  // reveal tracks the sound coming out of the speakers, not the moment the
-  // buffer was scheduled (which leads it by tens–hundreds of ms). 1 = idle.
+  // Fraction (0..1) of the current utterance elapsed, off the audio clock
+  // (so it can't drift from playback the way wall-clock can). Tracks the
+  // scheduled playback position — reads as aligned-to-slightly-ahead of the
+  // heard audio, which is the natural feel for reading along. 1 = idle.
   function progress() {
     if (!ctx || !source || !playDuration) return source ? 0 : 1;
-    const latency = ctx.outputLatency || ctx.baseLatency || 0;
-    const heard = ctx.currentTime - playStartedAt - latency;
-    return Math.max(0, Math.min(1, heard / playDuration));
+    return Math.max(0, Math.min(1, (ctx.currentTime - playStartedAt) / playDuration));
   }
 
   // Current time-domain waveform (0..255 centered on 128) into a reused

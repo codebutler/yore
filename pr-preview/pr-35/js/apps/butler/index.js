@@ -13,9 +13,19 @@
 // on the tray icon for the mute / settings menu.
 
 import { importCss } from "../../css-import.js";
-// Adopted into the window's shadow root by mountWindow (manifest `styles`),
-// not the global document — the window is isolated.
+// Adopted into the window's shadow root via mountWindow's `styles` (the
+// isolated body) AND into the global document. The two top-level chrome
+// rules — hide cb-collapse, narrow the .cb-title reserve — target the
+// light-DOM titlebar, which a shadow-only copy can't reach (that's why they
+// were silently dead). Same dual-adopt as stickies/amp; the body rules in
+// the global copy match nothing (the body lives in the shadow), so nothing
+// leaks.
 const styleSheet = importCss(import.meta.url, "./style.css");
+styleSheet.then((sheet) => {
+  if (!document.adoptedStyleSheets.includes(sheet)) {
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  }
+}).catch((e) => console.error("[butler] chrome stylesheet adopt failed:", e));
 
 import { mountWindow, getSingletonWindow } from "../../app-mount.js";
 import { loadTemplate } from "../../template-loader.js";

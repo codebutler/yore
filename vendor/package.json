@@ -4,22 +4,26 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@mlc-ai/web-llm":      "0.2.83",
-    "@browser-ai/web-llm":  "2.1.7",
-    "ai":                   "6.0.0",
-    "zod":                  "4.0.5",
+    "@mlc-ai/web-llm": "0.2.83",
+    "@browser-ai/web-llm": "2.1.7",
+    "ai": "6.0.0",
+    "zod": "4.0.5",
     "@tanstack/table-core": "8.21.3",
-    "marked":               "18.0.4",
-    "mespeak":              "2.0.2",
-    "pdfjs-dist":           "5.7.284",
-    "sam-js":               "0.3.1",
-    "@trystero-p2p/nostr":  "0.24.0",
-    "@trystero-p2p/core":   "0.24.0",
-    "@noble/secp256k1":     "3.1.0",
-    "y-protocols":          "1.0.7",
-    "yjs":                  "13.6.30",
-    "jspdf":                "2.5.2",
-    "html2canvas":          "1.4.1",
-    "@dectalk/dectalk":     "1.0.4"
+    "marked": "18.0.4",
+    "mespeak": "2.0.2",
+    "pdfjs-dist": "5.7.284",
+    "sam-js": "0.3.1",
+    "@trystero-p2p/nostr": "0.24.0",
+    "@trystero-p2p/core": "0.24.0",
+    "@noble/secp256k1": "3.1.0",
+    "y-protocols": "1.0.7",
+    "yjs": "13.6.30",
+    "jspdf": "2.5.2",
+    "html2canvas": "1.4.1",
+    "@dectalk/dectalk": "1.0.4",
+    "@echogarden/svoxpico-wasm": "0.2.0"
+  },
+  "patchedDependencies": {
+    "@echogarden/svoxpico-wasm@0.2.0": "patches/@echogarden%2Fsvoxpico-wasm@0.2.0.patch"
   }
 }

@@ -26,6 +26,7 @@ export const VOICE_ENGINES = [
   { id: "espeak-whisper", label: "eSpeak — whisper", load: espeak,
     config: { variant: "whisper" } },
   { id: "dectalk", label: "DECtalk — '90s (Paul)", load: () => import("./dectalk.js") },
+  { id: "pico", label: "SVOX Pico — early Android", load: () => import("./pico.js") },
 ];
 
 export const DEFAULT_ENGINE = "espeak";

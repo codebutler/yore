@@ -187,6 +187,12 @@ cb-window.cb-dialog-sheet {
   max-height: calc(100vh - 24px);
 }
 
+/* Early-Mac-OS-X sheets have no titlebar of their own — they slide out of the
+   PARENT's titlebar as a borderless panel. Hide the sheet's titlebar entirely;
+   a sheet is dismissed via its own buttons, Esc, or clicking the dimmed parent
+   area (buttonless sheets rely on the latter two). */
+cb-window.cb-dialog-sheet cb-titlebar { display: none; }
+
 /* Modal host — a chrome-less native <dialog> that only provides modality
    (top-layer, ::backdrop, focus trap, Esc). The cb-window child carries all
    chrome, so the host itself is just a transparent centering container. */

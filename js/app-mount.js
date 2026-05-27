@@ -450,7 +450,7 @@ async function doMountWindow(manifest) {
     // the modal path so the dialog helper handles both uniformly.
     if (manifest.sheet) {
       const w = /** @type {any} */ (win);
-      w._sheetTeardown = attachSheet(win, manifest.sheet, { onGone: () => w._onDialogDismiss?.() });
+      w._sheetTeardown = attachSheet(win, manifest.sheet, { onDismiss: () => w._onDialogDismiss?.() });
     }
   }
 

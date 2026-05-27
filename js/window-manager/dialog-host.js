@@ -45,7 +45,9 @@ export function hostModal(win, { onDismiss } = {}) {
 // parent's body region (with the body made inert so it can't be interacted
 // with), and a rAF loop that anchors the sheet centered on the parent's top
 // edge and clamps it to the viewport so it tracks the parent's drags/resizes/
-// raises. onGone fires if the parent leaves the DOM. Returns a teardown fn
+// raises. onDismiss fires if the parent leaves the DOM OR the user clicks the
+// dimmed parent area (sheets have no titlebar/close, so the dim is the
+// click-away dismiss — important for buttonless sheets). Returns a teardown fn
 // that animates the sheet + dim out, removes them, and clears the inert flag.
 //
 // Unlike the old <dialog>-based sheet, the window is centered by computing its
@@ -54,9 +56,9 @@ export function hostModal(win, { onDismiss } = {}) {
 /**
  * @param {HTMLElement} win
  * @param {HTMLElement} parentWin
- * @param {{ onGone?: () => void }} [opts]
+ * @param {{ onDismiss?: () => void }} [opts]
  */
-export function attachSheet(win, parentWin, { onGone } = {}) {
+export function attachSheet(win, parentWin, { onDismiss } = {}) {
   const layer = document.getElementById('content') || document.body;
   const dim = document.createElement('div');
   dim.className = 'cb-dialog-sheet-dim';
@@ -65,6 +67,8 @@ export function attachSheet(win, parentWin, { onGone } = {}) {
   // order is the tiebreaker — append-after would bury the sheet under its
   // own dim and make it unclickable.
   layer.insertBefore(dim, win);
+  // Click the dimmed parent area to dismiss (the sheet has no close button).
+  dim.addEventListener('mousedown', () => onDismiss?.());
   win.classList.add('cb-dialog-sheet');
 
   const cbBody = parentWin.querySelector('cb-body');
@@ -102,7 +106,7 @@ export function attachSheet(win, parentWin, { onGone } = {}) {
   requestAnimationFrame(() => dim.classList.add('open'));
 
   const obs = new MutationObserver(() => {
-    if (!document.body.contains(parentWin)) onGone?.();
+    if (!document.body.contains(parentWin)) onDismiss?.();
   });
   obs.observe(parentWin.parentNode || document.body, { childList: true });
 

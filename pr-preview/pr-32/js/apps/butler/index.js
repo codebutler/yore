@@ -390,24 +390,19 @@ export function create() {
 
       if (!voiceOn() || !state?.voice) return resolve();
 
-      // Voice on: collapse to empty, then reveal progressively. SAM emits
-      // no word-boundary events, so the reveal is paced by wall-clock
-      // against the utterance duration (reported by speak's onStart) —
-      // independent of the AudioContext clock, so the text still scrolls
-      // even if autoplay policy delays the audio.
+      // Voice on: collapse to empty, then reveal progressively in step with
+      // playback. The engines emit no word-boundary events, so we pace the
+      // reveal by voice.progress() — the fraction actually *heard* off the
+      // audio clock (latency-compensated) — so the text tracks the sound
+      // rather than leading it.
       for (const s of segments) s.node.nodeValue = "";
       stopSpeaking();
 
       const trace = mouthTrace();
-      let startMs = 0;
-      let durMs = 0;
       const tick = () => {
         if (!state?.speaking) return;
         drawMouth(state.voice.getWaveform(), trace);
-        if (durMs > 0) {
-          const frac = Math.min(1, (performance.now() - startMs) / durMs);
-          revealTo(Math.round(frac * text.length));
-        }
+        revealTo(Math.round(state.voice.progress() * text.length));
         state.mouthRaf = requestAnimationFrame(tick);
       };
 
@@ -421,10 +416,8 @@ export function create() {
               updateStatus();
             }
           },
-          onStart: (duration) => {
+          onStart: () => {
             if (!state) return;
-            startMs = performance.now();
-            durMs = duration * 1000;
             state.synth = false;
             state.speaking = true;
             updateStatus();

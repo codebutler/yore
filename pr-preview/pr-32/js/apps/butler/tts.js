@@ -19,6 +19,8 @@ export function createButlerVoice() {
   let gain = /** @type {GainNode | null} */ (null);
   let source = /** @type {AudioBufferSourceNode | null} */ (null);
   let waveBuf = /** @type {Uint8Array<ArrayBuffer> | null} */ (null);
+  let playStartedAt = 0;
+  let playDuration = 0;
 
   let engineId = DEFAULT_ENGINE;
   let enginePromise = /** @type {Promise<any> | null} */ (null);
@@ -144,6 +146,10 @@ export function createButlerVoice() {
       };
       src.onended = finish;
       timer = setTimeout(finish, duration * 1000 + 300);
+      // Pace the caller's text reveal off the real audio clock (set just
+      // before start), not wall-clock — see progress().
+      playDuration = duration;
+      playStartedAt = audio.currentTime;
       onStart?.(duration);
       src.start();
     });
@@ -171,6 +177,17 @@ export function createButlerVoice() {
 
   function isSpeaking() {
     return !!source;
+  }
+
+  // Fraction (0..1) of the current utterance that has actually been *heard*,
+  // off the audio clock. Subtracts the output latency so the caller's text
+  // reveal tracks the sound coming out of the speakers, not the moment the
+  // buffer was scheduled (which leads it by tens–hundreds of ms). 1 = idle.
+  function progress() {
+    if (!ctx || !source || !playDuration) return source ? 0 : 1;
+    const latency = ctx.outputLatency || ctx.baseLatency || 0;
+    const heard = ctx.currentTime - playStartedAt - latency;
+    return Math.max(0, Math.min(1, heard / playDuration));
   }
 
   // Current time-domain waveform (0..255 centered on 128) into a reused
@@ -202,6 +219,7 @@ export function createButlerVoice() {
     unlock,
     isSpeaking,
     getWaveform,
+    progress,
     dispose,
     setEngine,
     currentEngineId,

@@ -55,7 +55,21 @@ export default {
     }
     try {
       m._tts_reset();
-      if (m._tts_speak(clean, FORMAT_11KHZ) !== 0) return null;
+      // _tts_speak takes a UTF-8 *pointer*, not a JS string. Passing the
+      // string straight in coerces it to a bogus address, so DECtalk just
+      // re-speaks the same fixed garbage every time (the "emsci" bug — and
+      // the upstream node wrapper has it too). Marshal into the heap by
+      // hand: the build doesn't export stringToUTF8/HEAPU8, but _malloc and
+      // HEAP16.buffer are reachable, so write the bytes through our own
+      // view (taken after _malloc, which may have grown memory).
+      const bytes = new TextEncoder().encode(clean);
+      const strPtr = m._malloc(bytes.length + 1);
+      const heap = new Uint8Array(m.HEAP16.buffer);
+      heap.set(bytes, strPtr);
+      heap[strPtr + bytes.length] = 0;
+      const code = m._tts_speak(strPtr, FORMAT_11KHZ);
+      m._free(strPtr);
+      if (code !== 0) return null;
       const ptr = m._tts_get_buffer();
       const len = m._tts_get_buffer_length();
       if (!len) return null;

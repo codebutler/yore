@@ -3,13 +3,47 @@
 // (Surf's `surf://<pubkey>/…` scheme). A future "ports" concept could allow
 // multiple sites; for now there is exactly one.
 //
+// The one knob is a master on/off (servingEnabled, default on) — parity with
+// file-sharing's toggle. When off we don't announce and the host refuses
+// requests (EDISABLED), so peers see a real "not sharing" error.
+//
 // The machine identity peers see (hostname for display, pubkey for address)
 // is shared with file-sharing via js/net-fs/identity.js. The sandboxed
 // page-script Store lives in the cb-netweb `kv` store (see storage.js).
 
+import { property as busProperty } from "../bus.js";
 import { getIdentity } from "../net-fs/identity.js";
 
 export const SITE_ROOT = "/Home/Site";
+
+// Master switch, persisted in localStorage so it's a synchronous read (the
+// lobby presence builder, the host, and Task Manager all need it sync).
+const SERVING_KEY = "cb.netweb.serving";
+export const TOPIC_SERVING_ENABLED = "cb.netweb.enabled";
+
+function readServing() {
+  try {
+    return localStorage.getItem(SERVING_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+export const servingEnabledProp = busProperty(TOPIC_SERVING_ENABLED, readServing());
+
+export function getServingEnabledSync() {
+  return servingEnabledProp.get();
+}
+
+export function setServingEnabled(on) {
+  try {
+    localStorage.setItem(SERVING_KEY, on ? "1" : "0");
+  } catch {
+    /* private mode */
+  }
+  servingEnabledProp.set(!!on);
+  return !!on;
+}
 
 // Machine identity for presence + self-detection. Thin pass-through to
 // net-fs: hostname (the computer name, shown as the server label) + pubkey

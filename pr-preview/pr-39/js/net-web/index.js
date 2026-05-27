@@ -12,11 +12,34 @@
 // service, like net-fs); this module is the read surface apps use.
 
 import * as client from "./client.js";
-import { getRoster, TOPIC_ROSTER_CHANGED } from "./lobby.js";
+import { getRoster, getActions, TOPIC_ROSTER_CHANGED, TOPIC_READY } from "./lobby.js";
 import { on as busOn } from "../bus.js";
 import { getIdentitySync } from "../net-fs/identity.js";
+import { getServingEnabledSync } from "./config.js";
 
 export { TOPIC_ROSTER_CHANGED };
+
+// Our own serving switch (sync) — Surf shows a real "sharing off" state.
+export function isServingSync() {
+  return getServingEnabledSync();
+}
+
+// True once the room is joined and request/response handlers are wired, so a
+// fetch can actually reach a peer (or loop back to self).
+export function isReady() {
+  return getActions() != null;
+}
+
+// Fires when the web becomes reachable (room joined) or the roster changes
+// (a peer appeared) — Surf retries a pending load on either.
+export function onReady(fn) {
+  const u1 = busOn(TOPIC_READY, fn);
+  const u2 = busOn(TOPIC_ROSTER_CHANGED, fn);
+  return () => {
+    u1();
+    u2();
+  };
+}
 // Re-exported so apps have a single net-web import surface; the lazy
 // network-dial helper lives in bootstrap.js.
 export { ensureNetworkForBrowse } from "./bootstrap.js";

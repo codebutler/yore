@@ -35,7 +35,10 @@ import {
   hostnameFor,
   fetchPage,
   ensureNetworkForBrowse,
+  isReady,
+  onReady,
 } from "../../net-web/index.js";
+import { networkState } from "../../network/index.js";
 import { renderPage } from "../../net-web/render.js";
 
 // ── URL helpers ─────────────────────────────────────────────────────────
@@ -108,6 +111,9 @@ function wireUpInstance(win, root) {
   const forward = [];
   let current = null;
   let pendingLoad = false;
+  // A surf:// url awaiting connectivity — re-loaded automatically when the
+  // web becomes reachable (see onReady / networkState subscriptions below).
+  let pendingReload = null;
 
   // The URL bar shows a friendly form (surf://<hostname>/…) when blurred and
   // the real underlying address (surf://<pubkey>/…) when focused — like a
@@ -259,7 +265,15 @@ function wireUpInstance(win, root) {
     ensureNetworkForBrowse();
     const pubkey = resolveHost(authority);
     if (!pubkey) {
-      showServerOffline(authority);
+      // Can't resolve yet. While the web is still joining it's transient —
+      // show Connecting and retry on ready; once ready it's a real miss.
+      if (!isReady()) {
+        pendingReload = url;
+        showConnecting(authority);
+      } else {
+        pendingReload = null;
+        showServerOffline(authority);
+      }
       setLoading(false);
       return;
     }
@@ -277,6 +291,7 @@ function wireUpInstance(win, root) {
     setLabel(current?.hostname || authority);
     try {
       const page = await fetchPage(pubkey, path, query);
+      pendingReload = null;
       if (current && page && typeof page.hostname === "string") {
         current.hostname = page.hostname; // server tells us its hostname
         paintUrlBar();
@@ -284,7 +299,20 @@ function wireUpInstance(win, root) {
       setLabel(current?.hostname || authority);
       renderMarkdown(typeof page?.body === "string" ? page.body : "");
     } catch (e) {
-      showError(authority, e);
+      const code = (e && e.code) || "";
+      const label = current?.hostname || authority;
+      if (code === "EOFFLINE" || code === "ESEND") {
+        // Room still joining → Connecting + retry when ready.
+        pendingReload = url;
+        showConnecting(label);
+      } else if (code === "EDISABLED") {
+        const self = getServers().find((s) => s.isSelf);
+        pendingReload = null;
+        showDisabled(label, !!self && self.pubkey === pubkey);
+      } else {
+        pendingReload = null;
+        showError(label, e);
+      }
     } finally {
       setLoading(false);
     }
@@ -396,6 +424,30 @@ function wireUpInstance(win, root) {
       messageDoc(
         "Couldn’t load page",
         `<code>${escapeHtml(host)}</code> returned <code>${escapeHtml((e && e.code) || "an error")}</code>.`,
+      ),
+    );
+  }
+  function showConnecting(label) {
+    setLabel("Connecting…");
+    setSrcdoc(
+      messageDoc(
+        "Connecting…",
+        `Joining the network — <code>${escapeHtml(label)}</code> will load automatically once you're connected.`,
+      ),
+    );
+  }
+  function showOffline() {
+    setLabel("Offline");
+    setSrcdoc(messageDoc("You're offline", "Connect to the network to browse the in-world web."));
+  }
+  function showDisabled(label, isSelf) {
+    setLabel("Not sharing");
+    setSrcdoc(
+      messageDoc(
+        "Not sharing",
+        isSelf
+          ? "Your web site isn't being served. Turn on <b>Serve my web site</b> in Sharing settings."
+          : `<code>${escapeHtml(label)}</code> isn't sharing a web site right now.`,
       ),
     );
   }
@@ -534,6 +586,30 @@ function wireUpInstance(win, root) {
       return;
     }
     renderSidebar();
+  });
+
+  // Auto-retry a pending load when the web becomes reachable (room joined or
+  // a peer appeared).
+  const unsubReady = onReady(() => {
+    if (!win.isConnected) {
+      unsubReady();
+      return;
+    }
+    if (pendingReload) load(pendingReload);
+  });
+  // A cancelled/failed dial turns a pending "Connecting…" into a real offline
+  // error; coming online retries the pending load.
+  const unsubNet = networkState.on((next, prev) => {
+    if (!win.isConnected) {
+      unsubNet();
+      return;
+    }
+    if (prev === undefined) return;
+    if (next === "online" && pendingReload) load(pendingReload);
+    else if (next === "offline" && pendingReload) {
+      pendingReload = null;
+      showOffline();
+    }
   });
 
   updateNavButtons();

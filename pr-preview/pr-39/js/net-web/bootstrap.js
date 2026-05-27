@@ -1,25 +1,30 @@
 // Net-web bootstrap. Called once at desktop init; wires the lobby to the
 // network state machine. Joins the cb-netweb room whenever the network is
-// online — so you discover peers' sites and serve your own auto-created
-// /Home/Site — and tears down when the network goes away.
+// online — so you discover peers' sites and serve your own /Home/Site — and
+// tears down when the network goes away.
 //
-// Does NOT auto-dial. Surf calls ensureNetworkForBrowse() when it opens so
-// entering the app brings the network up.
+// Does NOT auto-dial. Surf calls ensureNetworkForBrowse() when it opens.
 
 import { getState, ensureOnline, networkState } from "../network/index.js";
 import { registerService, notifyServicesChanged } from "../app-registry.js";
-import { getWebIdentity } from "./config.js";
+import { emit as busEmit } from "../bus.js";
+import {
+  getWebIdentity,
+  servingEnabledProp,
+  getServingEnabledSync,
+  setServingEnabled,
+} from "./config.js";
 import * as lobby from "./lobby.js";
+import { TOPIC_READY } from "./lobby.js";
 import * as host from "./host.js";
 import * as client from "./client.js";
 
 let booted = false;
 let pendingEnsure = null;
 
-// Active whenever the network is up — every online machine serves its one
-// auto-created site.
+// Active = serving switch on AND the network up so peers can reach us.
 function isWebActive() {
-  return getState() === "online";
+  return getServingEnabledSync() && getState() === "online";
 }
 
 export async function start() {
@@ -30,7 +35,11 @@ export async function start() {
   // loopback self-detection work before the first announce.
   await getWebIdentity().catch((e) => console.warn("[net-web] identity load failed:", e));
 
-  registerService("web-server", { label: "Web Server", isActive: isWebActive });
+  registerService("web-server", {
+    label: "Web Server",
+    isActive: isWebActive,
+    quit: () => setServingEnabled(false),
+  });
 
   networkState.on((next, prev) => {
     if (prev === undefined) return;
@@ -38,6 +47,13 @@ export async function start() {
       startAll().catch((e) => console.warn("[net-web] start failed:", e));
     }
     if (prev === "online" && next !== "online") stopAll();
+  });
+
+  // Re-announce + refresh the Task Manager row when serving is toggled.
+  servingEnabledProp.on((_v, prev) => {
+    if (prev === undefined) return;
+    notifyServicesChanged();
+    if (lobby.isStarted()) lobby.broadcastHello();
   });
 
   if (getState() === "online") await startAll();
@@ -49,6 +65,9 @@ async function startAll() {
     host.start();
     client.start();
     notifyServicesChanged();
+    // Signal readiness so a pending Surf load can retry now that the room is
+    // joined and the request/response handlers are wired.
+    busEmit(TOPIC_READY);
   } catch (e) {
     console.error("[net-web] bootstrap failed:", e);
   }

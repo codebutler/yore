@@ -14,7 +14,7 @@
 import { stat as vfsStat, list as vfsList } from "../vfs/index.js";
 import { KIND_INFO, KIND_GET, MAX_BYTES, PROTOCOL_VERSION } from "./protocol.js";
 import { getActions } from "./lobby.js";
-import { SITE_ROOT, getWebIdentity } from "./config.js";
+import { SITE_ROOT, getWebIdentity, getServingEnabledSync } from "./config.js";
 import { renderPage } from "./render.js";
 
 let started = false;
@@ -36,6 +36,7 @@ export function stop() {
 // peer's request and your own self-request run the exact same path.
 async function serve(payload) {
   if (!payload || payload.v !== PROTOCOL_VERSION) return { ok: false, error: "EPROTO" };
+  if (!getServingEnabledSync()) return { ok: false, error: "EDISABLED" };
   switch (payload.kind) {
     case KIND_INFO:
       return doInfo();

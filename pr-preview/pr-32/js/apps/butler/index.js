@@ -153,7 +153,6 @@ export function create() {
       voice: createButlerVoice(),
       mouthRaf: 0,
       synth: false,
-      voiceLoading: /** @type {number|null} */ (null),
       els: {
         shell: /** @type {HTMLElement}         */ (
           win.querySelector(".butler-shell")
@@ -582,17 +581,15 @@ export function create() {
     const spinner = spinnerFrames[(state.thinkingTick ?? 0) % spinnerFrames.length];
     label.textContent = state.loading
       ? `Loading${loadPct}`
-      : state.voiceLoading != null
-        ? `Voice ${state.voiceLoading}%`
-        : state.generating
-          ? `${spinner} Thinking`
-          : state.synth
-            ? "Synthesizing"
-            : state.speaking
-              ? "Speaking"
-              : ready
-                ? "Ready"
-                : "Asleep";
+      : state.generating
+        ? `${spinner} Thinking`
+        : state.synth
+          ? "Synthesizing"
+          : state.speaking
+            ? "Speaking"
+            : ready
+              ? "Ready"
+              : "Asleep";
     // Tick the "Thinking" dots every 400ms while generating; stop when
     // we transition out of generating to avoid a leaked interval.
     if (state.generating && !state._thinkingInterval) {
@@ -876,7 +873,7 @@ export function create() {
       engineSel = document.createElement("cb-select");
       engineSel.options = VOICE_ENGINES.map((e) => ({
         value: e.id,
-        label: e.sizeMb ? `${e.label} — ${formatSize(e.sizeMb)}` : e.label,
+        label: e.label,
       }));
       engineSel.value = state.voice.currentEngineId();
       engineLabel.append(engineLabelText, engineSel);
@@ -953,11 +950,8 @@ export function create() {
       // turned it OFF, matching toggleVoice() and the loadPrefs check.
       state.chat.voice = newVoiceOn ? undefined : false;
       if (!newVoiceOn) stopSpeaking();
-      // Switch the voice engine and remember the choice. Then warm it in
-      // the background (preload), surfacing model-download progress on the
-      // status label — neural engines (Piper/Kokoro) fetch a sizeable
-      // model on first use; SAM/eSpeak report no progress so stay quiet.
-      const engineChanged = engineSel.value !== state.voice.currentEngineId();
+      // Switch the voice engine (loads lazily on the next utterance — the
+      // remaining engines are small) and remember the choice.
       state.voice.setEngine(engineSel.value);
       savePrefs({
         model: state.chat.model,
@@ -965,19 +959,6 @@ export function create() {
         tools: state.chat.tools,
         engine: state.voice.currentEngineId(),
       });
-      if (engineChanged && voiceOn()) {
-        const done = () => {
-          if (state) state.voiceLoading = null;
-          updateStatus();
-        };
-        state.voice
-          .preload((frac) => {
-            if (state) state.voiceLoading = Math.round(frac * 100);
-            updateStatus();
-          })
-          .then(done)
-          .catch(done);
-      }
 
       if (modelChanged) {
         if (llm.isLoaded()) llm.unload();

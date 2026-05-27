@@ -1,5 +1,0 @@
-{
-  "packages": ["kokoro-js"],
-  "expects": ["KokoroTTS"],
-  "tsNoCheck": true
-}

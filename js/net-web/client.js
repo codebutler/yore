@@ -6,8 +6,8 @@
 // real request, so the host's hit counter ticks once per genuine view.
 
 import { getActions, findPeerByPubkey } from './lobby.js';
-import * as host from './host.js';
 import { getIdentitySync } from '../net-fs/identity.js';
+import { SELF } from '../network/index.js';
 import {
   KIND_INFO, KIND_GET,
   PROTOCOL_VERSION, REQ_TIMEOUT_MS,
@@ -53,16 +53,12 @@ export function evictForPubkey(pubkey) {
 }
 
 function sendAndWait(pubkey, body) {
-  // Loopback: a request addressed to our own site never touches the
-  // network — run it through the local host so self-browsing uses the same
-  // serve path (and Store) a peer's request would, and works offline.
+  // A request addressed to our own pubkey routes to the network layer's
+  // SELF target, which loops it back to our own host handler — the full
+  // req→serve→resp path a peer would take, no special-case here.
   const self = getIdentitySync();
-  if (self && pubkey === self.pubkey) {
-    return host.handleLocal({ ...body, v: PROTOCOL_VERSION, reqId: newReqId() });
-  }
-
-  const peerId = findPeerByPubkey(pubkey);
-  if (!peerId) return Promise.resolve({ ok: false, error: 'EOFFLINE' });
+  const target = self && pubkey === self.pubkey ? SELF : findPeerByPubkey(pubkey);
+  if (!target) return Promise.resolve({ ok: false, error: 'EOFFLINE' });
   const actions = getActions();
   if (!actions) return Promise.resolve({ ok: false, error: 'EOFFLINE' });
 
@@ -74,7 +70,7 @@ function sendAndWait(pubkey, body) {
       resolve({ ok: false, error: 'ETIMEDOUT' });
     }, REQ_TIMEOUT_MS);
     pending.set(reqId, { resolve, timer });
-    try { actions.sendReq(req, peerId); }
+    try { actions.sendReq(req, target); }
     catch (e) {
       clearTimeout(timer);
       pending.delete(reqId);

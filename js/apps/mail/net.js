@@ -1,4 +1,4 @@
-import { ensureOnline, getTrystero } from '../../network/index.js';
+import { ensureOnline, getTrystero, SELF } from '../../network/index.js';
 import { installPresenceProtocol } from '../../network/presence.js';
 import { emit as busEmit } from '../../bus.js';
 import { current as currentIdentity, loadOrCreate as loadIdentity } from './identity.js';
@@ -156,16 +156,26 @@ async function handleAck(payload, peerId) {
   notifyOutbox();
 }
 
+// Resolve an envelope's recipient to a send target. Mail to your own
+// address has no peer presence to wait on, so it routes to the network
+// layer's SELF target, which loops it back through handleMail (Inbox) and
+// the ack back through handleAck (Outbox → Sent) — the same path a peer's
+// message takes.
+function resolveTarget(toPubkey) {
+  if (toPubkey === currentIdentity().signingPubkey) return SELF;
+  return pubkeyIndex.get(toPubkey) || null;
+}
+
 async function attemptDelivery(outboxId, envelope) {
   if (!actions) return;
   if (pendingAcks.has(envelope.msgId)) return;
-  const peerId = pubkeyIndex.get(envelope.to);
-  if (!peerId) return;
+  const target = resolveTarget(envelope.to);
+  if (!target) return;
   await updateEnvelope(outboxId, {
     attempts: (envelope.attempts || 0) + 1,
     lastAttemptAt: Date.now(),
   });
-  try { actions.sendMail(envelope, peerId); }
+  try { actions.sendMail(envelope, target); }
   catch (e) {
     console.warn('[mail] sendMail threw:', e);
     return;
@@ -193,7 +203,7 @@ export async function retryAllPending() {
   const items = await findOutboxEnvelopes();
   for (const item of items) {
     if (pendingAcks.has(item.envelope.msgId)) continue;
-    if (!pubkeyIndex.has(item.envelope.to)) continue;
+    if (!resolveTarget(item.envelope.to)) continue;
     attemptDelivery(item.id, item.envelope).catch(e => console.error('[mail] retry all:', e));
   }
 }

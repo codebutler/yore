@@ -74,6 +74,25 @@ export function getTrystero() {
   return trysteroProxy ||= makeTrysteroProxy(trysteroMod);
 }
 
+// Loopback target sentinel. Pass it as the `target` of a wrapped
+// makeAction send (`send(payload, SELF)`) to deliver the message to THIS
+// peer's own receive handler for that action. Trystero never echoes your
+// own messages, so apps that need "talk to myself" (mail to your own
+// address, a page served to yourself) route here. Delivery is deferred +
+// structured-cloned so it behaves exactly like a real inbound message, and
+// it is NOT counted as network traffic. Opt-in per send — broadcasts are
+// untouched, so the "I never see myself" assumption other apps rely on
+// stays intact.
+export const SELF = Symbol('cb.network.self');
+
+function cloneForLoopback(data) {
+  try { return structuredClone(data); }
+  catch {
+    try { return JSON.parse(JSON.stringify(data)); }
+    catch { return data; }
+  }
+}
+
 // ── Room + peer tracking ───────────────────────────────────────────────
 // We wrap trystero.joinRoom so every room any app creates registers with
 // us. Onpeer-join / onpeer-leave hooks update a central peer-count
@@ -178,7 +197,20 @@ function instrumentedJoinRoom(...args) {
     room.makeAction = (...mkArgs) => {
       const actionName = typeof mkArgs[0] === 'string' ? mkArgs[0] : '(unnamed)';
       const [send, recv] = realMakeAction(...mkArgs);
+      // Captured so a loopback send (target === SELF) can hand the payload
+      // straight to this action's own receive handler.
+      let localHandler = null;
       const wrappedSend = (data, target, meta) => {
+        if (target === SELF) {
+          if (localHandler) {
+            const copy = cloneForLoopback(data);
+            queueMicrotask(() => {
+              try { localHandler(copy, SELF, meta); }
+              catch (e) { console.error('[network] loopback handler threw:', actionName, e); }
+            });
+          }
+          return undefined;
+        }
         txMsgs += 1;
         const size = approxByteSize(data);
         txBytes += size;
@@ -189,17 +221,20 @@ function instrumentedJoinRoom(...args) {
         });
         return send(data, target, meta);
       };
-      const wrappedRecv = (handler) => recv((data, peerId, metadata) => {
-        rxMsgs += 1;
-        const size = approxByteSize(data);
-        rxBytes += size;
-        recordMessage({
-          direction: 'rx', action: actionName, roomId,
-          peerId, target: null,
-          size, payload: data, meta: metadata ?? null,
+      const wrappedRecv = (handler) => {
+        localHandler = handler;
+        return recv((data, peerId, metadata) => {
+          rxMsgs += 1;
+          const size = approxByteSize(data);
+          rxBytes += size;
+          recordMessage({
+            direction: 'rx', action: actionName, roomId,
+            peerId, target: null,
+            size, payload: data, meta: metadata ?? null,
+          });
+          return handler(data, peerId, metadata);
         });
-        return handler(data, peerId, metadata);
-      });
+      };
       return [wrappedSend, wrappedRecv];
     };
   }

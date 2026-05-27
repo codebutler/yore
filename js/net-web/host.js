@@ -57,14 +57,6 @@ async function handleRequest(payload, peerId) {
   catch (e) { console.warn('[net-web/host] resp send failed:', e); }
 }
 
-// Loopback entry: serve our own request in-process, no network involved.
-// client.js routes here when the target pubkey is us, so self-browsing
-// works identically to (and as offline-tolerant as) a local file render.
-export async function handleLocal(payload) {
-  try { return await serve(payload); }
-  catch (e) { console.warn('[net-web/host] local handler threw:', e); return { ok: false, error: 'EINTERNAL' }; }
-}
-
 // Site-relative path → cleaned '/...'; rejects `..` escapes. '' / '/' map
 // to the site root.
 function normalizeRel(p) {

@@ -1,0 +1,23 @@
+<template id="tpl-composer">
+  <div class="composer-body">
+    <cb-toolbar class="composer-toolbar">
+      <cb-tool-button icon act="new" data-tooltip="New page"><span class="px-icon px-plus"></span></cb-tool-button>
+      <cb-tool-button icon act="preview" data-tooltip="Preview"><span class="px-icon px-eye"></span></cb-tool-button>
+      <span class="composer-spacer"></span>
+      <cb-tool-button icon act="view" data-tooltip="Open in Surf"><span class="px-icon px-external-link"></span></cb-tool-button>
+    </cb-toolbar>
+    <div class="composer-main">
+      <cb-sidebar class="composer-pages"></cb-sidebar>
+      <div class="composer-edit">
+        <textarea class="composer-text" spellcheck="false" placeholder="Write your page in Markdown. Embed a script with &lt;?wren … ?&gt;."></textarea>
+        <iframe class="composer-preview" sandbox="allow-same-origin" hidden></iframe>
+      </div>
+      <div class="composer-empty" hidden>
+        <p class="composer-empty-title">You don't have a site yet.</p>
+        <p>Create one and Composer will set up a home page and start serving it on the network.</p>
+        <button class="composer-create-btn" type="button">Create my site</button>
+      </div>
+    </div>
+    <cb-statusbar class="composer-status cb-selectable"></cb-statusbar>
+  </div>
+</template>

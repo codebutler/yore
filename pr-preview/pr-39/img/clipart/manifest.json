@@ -1,0 +1,244 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "id": "heart",
+      "file": "heart.svg",
+      "title": "Heart",
+      "tags": [
+        "love",
+        "valentine",
+        "red"
+      ]
+    },
+    {
+      "id": "star",
+      "file": "star.svg",
+      "title": "Star",
+      "tags": [
+        "favorite",
+        "rating",
+        "gold"
+      ]
+    },
+    {
+      "id": "sun",
+      "file": "sun.svg",
+      "title": "Sun",
+      "tags": [
+        "weather",
+        "sunny",
+        "sky"
+      ]
+    },
+    {
+      "id": "moon",
+      "file": "moon.svg",
+      "title": "Moon",
+      "tags": [
+        "night",
+        "sky",
+        "crescent"
+      ]
+    },
+    {
+      "id": "cloud",
+      "file": "cloud.svg",
+      "title": "Cloud",
+      "tags": [
+        "weather",
+        "sky"
+      ]
+    },
+    {
+      "id": "lightning",
+      "file": "lightning.svg",
+      "title": "Lightning Bolt",
+      "tags": [
+        "weather",
+        "storm",
+        "power"
+      ]
+    },
+    {
+      "id": "snowflake",
+      "file": "snowflake.svg",
+      "title": "Snowflake",
+      "tags": [
+        "weather",
+        "winter",
+        "cold"
+      ]
+    },
+    {
+      "id": "tree",
+      "file": "tree.svg",
+      "title": "Tree",
+      "tags": [
+        "nature",
+        "plant",
+        "forest"
+      ]
+    },
+    {
+      "id": "leaf",
+      "file": "leaf.svg",
+      "title": "Leaf",
+      "tags": [
+        "nature",
+        "plant",
+        "green"
+      ]
+    },
+    {
+      "id": "flower",
+      "file": "flower.svg",
+      "title": "Flower",
+      "tags": [
+        "nature",
+        "plant",
+        "spring"
+      ]
+    },
+    {
+      "id": "cat",
+      "file": "cat.svg",
+      "title": "Cat",
+      "tags": [
+        "animal",
+        "pet",
+        "feline"
+      ]
+    },
+    {
+      "id": "dog",
+      "file": "dog.svg",
+      "title": "Dog",
+      "tags": [
+        "animal",
+        "pet",
+        "puppy"
+      ]
+    },
+    {
+      "id": "fish",
+      "file": "fish.svg",
+      "title": "Fish",
+      "tags": [
+        "animal",
+        "sea",
+        "aquatic"
+      ]
+    },
+    {
+      "id": "bird",
+      "file": "bird.svg",
+      "title": "Bird",
+      "tags": [
+        "animal",
+        "sky",
+        "wing"
+      ]
+    },
+    {
+      "id": "apple",
+      "file": "apple.svg",
+      "title": "Apple",
+      "tags": [
+        "food",
+        "fruit",
+        "red"
+      ]
+    },
+    {
+      "id": "coffee",
+      "file": "coffee.svg",
+      "title": "Coffee",
+      "tags": [
+        "drink",
+        "cafe",
+        "morning"
+      ]
+    },
+    {
+      "id": "arrow-right",
+      "file": "arrow-right.svg",
+      "title": "Arrow Right",
+      "tags": [
+        "symbol",
+        "direction",
+        "next"
+      ]
+    },
+    {
+      "id": "check",
+      "file": "check.svg",
+      "title": "Checkmark",
+      "tags": [
+        "symbol",
+        "ok",
+        "done"
+      ]
+    },
+    {
+      "id": "x-mark",
+      "file": "x-mark.svg",
+      "title": "X",
+      "tags": [
+        "symbol",
+        "no",
+        "cancel"
+      ]
+    },
+    {
+      "id": "gear",
+      "file": "gear.svg",
+      "title": "Gear",
+      "tags": [
+        "tool",
+        "settings",
+        "machine"
+      ]
+    },
+    {
+      "id": "key",
+      "file": "key.svg",
+      "title": "Key",
+      "tags": [
+        "tool",
+        "unlock",
+        "security"
+      ]
+    },
+    {
+      "id": "lock",
+      "file": "lock.svg",
+      "title": "Lock",
+      "tags": [
+        "tool",
+        "security",
+        "private"
+      ]
+    },
+    {
+      "id": "envelope",
+      "file": "envelope.svg",
+      "title": "Envelope",
+      "tags": [
+        "mail",
+        "message",
+        "letter"
+      ]
+    },
+    {
+      "id": "globe",
+      "file": "globe.svg",
+      "title": "Globe",
+      "tags": [
+        "earth",
+        "world",
+        "planet"
+      ]
+    }
+  ]
+}

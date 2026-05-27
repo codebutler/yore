@@ -1,0 +1,574 @@
+// Surf — a browser for the in-world web. Closed-loop: there is no real
+// internet here. The URL bar accepts:
+//   - surf://<host>/<path>   → a page served by a peer's web server
+//                              (js/net-web). The host runs any `<?wren ?>`
+//                              blocks before sending, so we only ever
+//                              receive rendered markdown.
+//   - file:///Home/…         → a local page (your own site, or any webpage
+//                              record). Script blocks run locally so you
+//                              see your hit counter tick while editing.
+//   - a bare name            → treated as surf://<name>/
+// A `/path` typed in the bar is normalized to file:// for display.
+//
+// The sidebar lists your own site plus every server discovered on the
+// network (live). Authoring lives in a separate editor app — Surf is the
+// read side.
+//
+// Multi-instance: every Start-menu launch / openFile / surf: link opens a
+// fresh window with its own history + sidebar.
+
+import { importCss } from "../../css-import.js";
+// Adopted into the window's shadow root by mountWindow (via the manifest's
+// `styles`), not the global document — the window is isolated.
+const styleSheet = importCss(import.meta.url, "./style.css");
+
+import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
+import { mountWindow } from "../../app-mount.js";
+import { appWindows } from "../../app-registry.js";
+import { loadTemplate } from "../../template-loader.js";
+import { resolveAlias, stat as vfsStat, list as vfsList } from "../../vfs/index.js";
+import { escapeHtml, mdToHtml, wrapMarkdownHtml } from "../../markdown.js";
+import {
+  getServers,
+  onServersChanged,
+  resolveHost,
+  hostnameFor,
+  fetchPage,
+  ensureNetworkForBrowse,
+} from "../../net-web/index.js";
+import { renderPage } from "../../net-web/render.js";
+
+// ── URL helpers ─────────────────────────────────────────────────────────
+
+function vfsToFileUrl(path) {
+  return "file://" + path;
+}
+
+function fileUrlToVfs(url) {
+  if (url.startsWith("file:///")) return "/" + url.slice("file:///".length);
+  if (url.startsWith("file://")) return url.slice("file://".length) || "/";
+  if (url.startsWith("/")) return url;
+  return null;
+}
+
+function isSurf(url) {
+  return /^surf:\/\//i.test(url);
+}
+function isHttp(url) {
+  return /^https?:\/\//i.test(url);
+}
+function hasScheme(url) {
+  return /^[a-z][a-z0-9+.-]*:/i.test(url);
+}
+
+// ── Per-window instance factory ─────────────────────────────────────────
+
+async function makeBrowserInstance(initialUrl) {
+  const win = await mountWindow({
+    app: "surf",
+    title: "Surf",
+    width: 760,
+    height: 520,
+    isolated: true,
+    styles: [styleSheet],
+    body: () => loadTemplate("js/apps/surf/template.html", "tpl-surf"),
+    setup: (mountedWin, root) => {
+      mountedWin._surfInstance = wireUpInstance(mountedWin, root);
+      mountedWin._surfInstance.setBlank();
+    },
+  });
+  const inst = win._surfInstance;
+  if (initialUrl) await inst.navigate(initialUrl);
+  return inst;
+}
+
+function wireUpInstance(win, root) {
+  const frame = /** @type {HTMLIFrameElement} */ (root.querySelector(".browser-frame"));
+  const urlInput = /** @type {HTMLInputElement} */ (root.querySelector(".browser-url"));
+  const backBtn = root.querySelector('cb-tool-button[act="back"]');
+  const forwardBtn = root.querySelector('cb-tool-button[act="forward"]');
+  const form = root.querySelector(".browser-url-form");
+  const throbber = /** @type {HTMLElement} */ (root.querySelector(".browser-throbber"));
+  const sidebar = /** @type {any} */ (root.querySelector(".browser-sidebar"));
+
+  // srcdoc content gets allow-same-origin (but NOT allow-scripts) so the
+  // page can't run JS yet we can still read its DOM to intercept in-page
+  // link clicks and route them through our own navigation.
+  const SRCDOC_SANDBOX = "allow-same-origin";
+  const ASSET_SANDBOX = "";
+
+  let activeValue = null; // sidebar selection: <pubkey>
+
+  function setLoading(isLoading) {
+    throbber?.classList.toggle("is-loading", isLoading);
+    throbber?.setAttribute("data-tooltip", isLoading ? "Loading…" : "Idle");
+  }
+
+  const back = [];
+  const forward = [];
+  let current = null;
+  let pendingLoad = false;
+
+  function setSrc(url) {
+    frame.setAttribute("sandbox", ASSET_SANDBOX);
+    frame.removeAttribute("srcdoc");
+    frame.src = url;
+  }
+  function setSrcdoc(html) {
+    frame.setAttribute("sandbox", SRCDOC_SANDBOX);
+    frame.removeAttribute("src");
+    frame.srcdoc = html;
+  }
+
+  function setLabel(label) {
+    const next = label || "Surf";
+    const titleEl = win.querySelector(".cb-title-label");
+    if (titleEl?.firstChild) titleEl.firstChild.nodeValue = next;
+    win.setAttribute("label", next);
+  }
+
+  function updateNavButtons() {
+    backBtn.toggleAttribute("disabled", back.length === 0);
+    forwardBtn.toggleAttribute("disabled", forward.length === 0);
+  }
+
+  function renderMarkdown(text) {
+    setSrcdoc(wrapMarkdownHtml(mdToHtml(text)));
+  }
+
+  // ── Sidebar (server discovery) ──────────────────────────────────────
+
+  function makeSection(header) {
+    const sec = document.createElement("cb-sidebar-section");
+    if (header) sec.setAttribute("header", header);
+    return sec;
+  }
+  function makeItem(value, label, subtitle) {
+    const it = document.createElement("cb-sidebar-item");
+    it.setAttribute("value", value);
+    const lbl = document.createElement("span");
+    lbl.className = "browser-server-name";
+    lbl.textContent = label;
+    it.appendChild(lbl);
+    if (subtitle && subtitle !== label) {
+      const sub = document.createElement("span");
+      sub.className = "browser-server-host";
+      sub.textContent = subtitle;
+      it.appendChild(sub);
+    }
+    return it;
+  }
+
+  function renderSidebar() {
+    while (sidebar.firstChild) sidebar.removeChild(sidebar.firstChild);
+
+    const all = getServers();
+    const me = all.find((s) => s.isSelf);
+    const peers = all
+      .filter((s) => !s.isSelf)
+      .sort((a, b) => (a.siteName || a.hostname).localeCompare(b.siteName || b.hostname));
+
+    if (me) {
+      const mine = makeSection("My Site");
+      mine.appendChild(makeItem(me.pubkey, me.siteName || me.hostname, me.hostname));
+      sidebar.appendChild(mine);
+    }
+
+    const sec = makeSection("Servers");
+    if (peers.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "browser-sidebar-empty";
+      empty.textContent = "No servers found.";
+      sec.appendChild(empty);
+    } else {
+      for (const s of peers)
+        sec.appendChild(makeItem(s.pubkey, s.siteName || s.hostname, s.hostname));
+    }
+    sidebar.appendChild(sec);
+
+    if (activeValue) sidebar.value = activeValue;
+  }
+
+  // Every sidebar entry — including your own "My Site" — is just a pubkey;
+  // navigation is uniform surf://<host>/, and self-requests loop back in
+  // the net-web layer (no special-casing here).
+  sidebar.addEventListener("sidebar-change", (/** @type {CustomEvent} */ e) => {
+    const host = hostnameFor(e.detail.value);
+    if (host) navigate("surf://" + host + "/");
+  });
+
+  // ── Loading ─────────────────────────────────────────────────────────
+
+  async function load(url) {
+    urlInput.value = url;
+    pendingLoad = true;
+    setLoading(true);
+    syncSidebarSelection(url);
+
+    if (isSurf(url)) {
+      await loadSurf(url);
+      return;
+    }
+    if (isHttp(url)) {
+      showUnsupported(url);
+      setLoading(false);
+      return;
+    }
+    const vfsPath = fileUrlToVfs(url);
+    if (vfsPath) {
+      await loadLocal(url, vfsPath);
+      return;
+    }
+    // Bare token with some other scheme we don't handle.
+    showUnsupported(url);
+    setLoading(false);
+  }
+
+  async function loadSurf(url) {
+    let u;
+    try {
+      u = new URL(url);
+    } catch {
+      showNotFound(url);
+      setLoading(false);
+      return;
+    }
+    const host = decodeURIComponent(u.hostname || u.pathname || "");
+    const path = u.pathname && u.pathname !== "" ? u.pathname : "/";
+    const query = {};
+    for (const [k, v] of u.searchParams) query[k] = v;
+
+    ensureNetworkForBrowse();
+    const pubkey = resolveHost(host);
+    if (!pubkey) {
+      showServerOffline(host);
+      setLoading(false);
+      return;
+    }
+
+    setLabel(host);
+    try {
+      const page = await fetchPage(pubkey, path, query);
+      setLabel(page && page.name ? host + " — " + page.name : host);
+      renderMarkdown(typeof page?.body === "string" ? page.body : "");
+    } catch (e) {
+      showError(host, e);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function loadLocal(url, vfsPath) {
+    let entry = null;
+    try {
+      entry = (await resolveAlias(vfsPath)) ?? (await vfsStat(vfsPath));
+    } catch {
+      /* fall through */
+    }
+
+    if (entry && entry.type === "folder") {
+      const home = await resolveLocalHome(vfsPath);
+      if (home) {
+        entry = home;
+        vfsPath = home.path || vfsPath;
+      }
+    }
+
+    if (entry && (entry.type === "webpage" || entry.type === "note")) {
+      setLabel(entry.title || entry.name);
+      const rel = "/" + (vfsPath.split("/").pop() || "");
+      if (typeof entry.body === "string") {
+        await renderLocal(entry.body, rel);
+      } else if (entry.file && entry.file.endsWith(".md")) {
+        const text = await fetchText(entry.file);
+        if (text == null) {
+          showNotFound(url);
+        } else await renderLocal(text, rel);
+      } else if (entry.file) {
+        setSrc(entry.file);
+      } else {
+        await renderLocal("", rel);
+      }
+      setLoading(false);
+      return;
+    }
+    showNotFound(url);
+    setLoading(false);
+  }
+
+  // Run a local page's scripts against our own Store (so the counter ticks
+  // when previewing our own site), then render the markdown.
+  async function renderLocal(body, rel) {
+    let out = body;
+    try {
+      out = await renderPage(body, { path: rel, query: {} });
+    } catch (e) {
+      console.warn("[surf] local render failed:", e);
+    }
+    renderMarkdown(out);
+  }
+
+  async function resolveLocalHome(folderPath) {
+    let entries = [];
+    try {
+      entries = await vfsList(folderPath);
+    } catch {
+      return null;
+    }
+    const pages = entries.filter((e) => e.type === "webpage" || e.type === "note");
+    const idx = pages.find((e) => /^index(\.\w+)?$/i.test(e.name));
+    const pick = idx || pages[0];
+    if (!pick) return null;
+    try {
+      return await vfsStat(pick.path);
+    } catch {
+      return null;
+    }
+  }
+
+  async function fetchText(fileUrl) {
+    try {
+      const res = await fetch(fileUrl);
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      return await res.text();
+    } catch {
+      return null;
+    }
+  }
+
+  function showNotFound(url) {
+    setLabel("Not found");
+    setSrcdoc(messageDoc("Not found", `<code>${escapeHtml(url)}</code> could not be loaded.`));
+  }
+  function showServerOffline(host) {
+    setLabel("Server offline");
+    setSrcdoc(
+      messageDoc(
+        "Server offline",
+        `No server named <code>${escapeHtml(host)}</code> is online right now. It may be offline, or you may still be connecting.`,
+      ),
+    );
+  }
+  function showUnsupported(url) {
+    setLabel("Surf");
+    setSrcdoc(
+      messageDoc(
+        "Closed-loop web",
+        `Surf only browses the in-world web. <code>${escapeHtml(url)}</code> points outside it.`,
+      ),
+    );
+  }
+  function showError(host, e) {
+    setLabel("Error");
+    setSrcdoc(
+      messageDoc(
+        "Couldn’t load page",
+        `<code>${escapeHtml(host)}</code> returned <code>${escapeHtml((e && e.code) || "an error")}</code>.`,
+      ),
+    );
+  }
+
+  function setBlank() {
+    setSrcdoc(blankDoc());
+    urlInput.value = "";
+    setLabel(null);
+    current = null;
+    activeValue = null;
+    updateNavButtons();
+  }
+
+  // ── Navigation / history ────────────────────────────────────────────
+
+  function normalizeInput(url) {
+    if (url.startsWith("/")) return vfsToFileUrl(url);
+    if (!hasScheme(url))
+      return "surf://" + url.replace(/^\/+/, "") + (url.includes("/") ? "" : "/");
+    return url;
+  }
+
+  async function navigate(url) {
+    url = normalizeInput(url);
+    if (current && current.url !== url) {
+      back.push(current);
+      forward.length = 0;
+    }
+    current = { url };
+    updateNavButtons();
+    await load(url);
+  }
+
+  async function goBack() {
+    if (back.length === 0) return;
+    if (current) forward.push(current);
+    current = back.pop();
+    updateNavButtons();
+    await load(current.url);
+  }
+  async function goForward() {
+    if (forward.length === 0) return;
+    if (current) back.push(current);
+    current = forward.pop();
+    updateNavButtons();
+    await load(current.url);
+  }
+
+  function submit() {
+    const value = urlInput.value.trim();
+    if (!value) return;
+    navigate(value);
+  }
+
+  // Highlight the matching sidebar item for the current URL.
+  function syncSidebarSelection(url) {
+    if (isSurf(url)) {
+      try {
+        const host = decodeURIComponent(new URL(url).hostname || "");
+        activeValue = resolveHost(host);
+      } catch {
+        activeValue = null;
+      }
+    } else {
+      activeValue = null;
+    }
+    if (activeValue) sidebar.value = activeValue;
+  }
+
+  // In-page link interception: srcdoc is same-origin (no scripts), so we
+  // can read the document and route <a> clicks through our navigator.
+  frame.addEventListener("load", () => {
+    setLoading(false);
+    if (pendingLoad) {
+      pendingLoad = false;
+    }
+    let doc;
+    try {
+      doc = frame.contentDocument;
+    } catch {
+      return;
+    }
+    if (!doc) return;
+    doc.addEventListener("click", (e) => {
+      const target = /** @type {HTMLElement} */ (e.target);
+      const a = target.closest && target.closest("a[href]");
+      if (!a) return;
+      e.preventDefault();
+      const href = a.getAttribute("href");
+      if (href) onLinkClick(href);
+    });
+  });
+
+  function onLinkClick(href) {
+    if (isHttp(href)) {
+      showUnsupported(href);
+      return;
+    }
+    let resolved = href;
+    try {
+      resolved = new URL(href, current?.url || "").href;
+    } catch {
+      /* keep raw */
+    }
+    navigate(resolved);
+  }
+
+  root
+    .querySelector(".browser-toolbar")
+    .addEventListener("toolbar-action", (/** @type {CustomEvent} */ e) => {
+      switch (e.detail.act) {
+        case "back":
+          goBack();
+          break;
+        case "forward":
+          goForward();
+          break;
+        case "reload":
+          if (current) load(current.url);
+          break;
+        case "go":
+          submit();
+          break;
+      }
+    });
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    submit();
+  });
+
+  // Initial sidebar + live updates (self-cleaning once the window closes).
+  renderSidebar();
+  const unsub = onServersChanged(() => {
+    if (!win.isConnected) {
+      unsub();
+      return;
+    }
+    renderSidebar();
+  });
+
+  updateNavButtons();
+
+  return {
+    win,
+    navigate,
+    setBlank,
+    get current() {
+      return current;
+    },
+  };
+}
+
+// ── Public surface ──────────────────────────────────────────────────────
+
+export function create() {
+  function isVisible() {
+    return appWindows("surf").some((w) => !w.classList.contains("minimized"));
+  }
+
+  async function show(opts) {
+    ensureNetworkForBrowse();
+    const inst = await makeBrowserInstance(opts?.url);
+    showWindowGroup(inst.win);
+  }
+
+  function hide() {
+    for (const w of appWindows("surf")) {
+      if (!w.classList.contains("minimized")) hideWindowGroup(w);
+    }
+  }
+
+  async function openFile(entry) {
+    const url = entry?.path ? vfsToFileUrl(entry.path) : entry?.file;
+    if (!url) return;
+    const inst = await makeBrowserInstance(url);
+    showWindowGroup(inst.win);
+  }
+
+  // surf:// scheme entry point (js/url-schemes.js). Opens a fresh window
+  // pointed at the link's target.
+  async function openUrl(url) {
+    const raw = typeof url === "string" ? url : (url && url.href) || "";
+    ensureNetworkForBrowse();
+    const inst = await makeBrowserInstance(raw);
+    showWindowGroup(inst.win);
+  }
+
+  return { show, hide, isVisible, openFile, openUrl };
+}
+
+function blankDoc() {
+  return messageDoc(
+    "The in-world web",
+    "Pick a server from the sidebar to visit it, type a computer name in the address bar, or open your own site under <b>My Site</b>.",
+  );
+}
+
+function messageDoc(heading, html) {
+  return `<!doctype html><html><head><meta charset="utf-8"><style>
+    body { font-family: 'Geist Mono', monospace; padding: 32px 40px; color: rgb(40 60 120 / 0.75); background: #f2f6fa; line-height: 1.5; max-width: 640px; }
+    h2 { font-weight: 600; margin: 0 0 12px; }
+    code { background: rgb(40 70 140 / 0.08); padding: 2px 6px; border-radius: 2px; }
+    @media (prefers-color-scheme: dark) {
+      body { color: rgb(180 215 255 / 0.85); background: #151e2c; }
+      code { background: rgb(120 180 255 / 0.12); }
+    }
+  </style></head><body><h2>${heading}</h2><p>${html}</p></body></html>`;
+}

@@ -5,6 +5,10 @@
 //   <?wren … ?>   a full statement block; emit with System.print / write
 //   <?= expr ?>   short echo — substitutes (expr).toString, like PHP's <?=
 //
+// All of a page's blocks run in ONE VM in document order and share top-level
+// scope, so a value computed in a <?wren ?> block can be echoed by a <?= … ?>
+// further down — the usual "compute up top, print inline below" PHP shape.
+//
 // What a page script can do, and nothing more:
 //   • read request info        — Req.path, Req.method, Req.query("k"),
 //                                Req.post("k") (form fields on a POST)
@@ -43,6 +47,11 @@ const BLOCK_RE = /<\?(=|wren\b)([\s\S]*?)\?>/g;
 const RS = String.fromCharCode(30);
 const US = String.fromCharCode(31);
 const SET_RE = new RegExp(RS + "S" + US + "([^" + US + "]*)" + US + "([\\s\\S]*?)" + RS, "g");
+
+// Group separator — written after each block's output in the single combined
+// run so the per-block outputs can be split apart and spliced back between
+// the page's literal text segments. Like RS/US, real page text never has it.
+const GS = String.fromCharCode(29);
 
 export function hasScript(body) {
   return typeof body === "string" && /<\?(=|wren\b)/.test(body);
@@ -113,20 +122,26 @@ function inertHost(collect) {
   };
 }
 
-// Run one block against the current store snapshot. Applies any Store.set
-// writes to both the in-memory snapshot (so later reads in the same render
-// see them) and persistent storage, then returns the visible output with
-// sentinels stripped.
-async function runBlock(code, ctx, store) {
+// Run every block of a page in ONE VM, in document order, so a top block's
+// top-level `var`s are visible to later blocks (compute up top, echo with
+// <?= … ?> below). Each block's output is terminated by a GS separator so
+// the caller can splice the pieces back between the literal text segments.
+// Store.set writes ride out through the RS/US sentinel; they're applied to
+// the in-memory snapshot (so later reads in the same render see them) and
+// persisted. Returns one output string per block, in order.
+async function runBlocks(codes, ctx, store) {
   const collect = { out: "", errors: [] };
   const kv = wrenKeysVals(store);
   const q = wrenKeysVals(ctx.query || {});
   const b = wrenKeysVals(ctx.post || {});
-  const prelude =
+  let program =
     RUNTIME +
     `\nStore.prime(${kv.keys}, ${kv.vals})` +
     `\nReq.prime(${wrenStrExpr(ctx.path || "/")}, ${wrenStrExpr(ctx.method || "GET")}, ${q.keys}, ${q.vals}, ${b.keys}, ${b.vals})\n`;
-  await runWren(prelude + code, inertHost(collect));
+  for (const code of codes) {
+    program += "\n" + code + `\nSystem.write("${GS}")\n`;
+  }
+  await runWren(program, inertHost(collect));
 
   const writes = [];
   const visible = collect.out.replace(SET_RE, (_, k, v) => {
@@ -143,7 +158,7 @@ async function runBlock(code, ctx, store) {
       console.warn("[net-web] kvSet failed:", e);
     }
   }
-  return visible;
+  return visible.split(GS);
 }
 
 // Renders are serialized through this tail so a script's read-modify-write
@@ -172,27 +187,36 @@ export function renderPage(body, ctx = {}) {
 async function renderScripted(body, ctx) {
   const store = await kvSnapshot().catch(() => ({}));
 
-  const blocks = [];
+  // Split the body into literal text segments and the blocks between them.
+  // segments has exactly one more entry than codes: text, block, text, …,
+  // text — so block i's output slots between segment i and segment i+1.
+  const segments = [];
+  const codes = [];
   BLOCK_RE.lastIndex = 0;
   let m;
+  let last = 0;
   while ((m = BLOCK_RE.exec(body)) !== null) {
+    segments.push(body.slice(last, m.index));
     // <?= expr ?> is sugar for a block that writes the expression's string
     // form; <?wren … ?> runs its body verbatim.
-    const code = m[1] === "=" ? `System.write((${m[2]}).toString)` : m[2];
-    blocks.push({ start: m.index, end: BLOCK_RE.lastIndex, code });
+    codes.push(m[1] === "=" ? `System.write((${m[2]}).toString)` : m[2]);
+    last = BLOCK_RE.lastIndex;
+  }
+  segments.push(body.slice(last));
+  if (codes.length === 0) return body;
+
+  let outputs;
+  try {
+    outputs = await runBlocks(codes, ctx, store);
+  } catch (e) {
+    console.warn("[net-web] page script failed:", e);
+    outputs = [];
   }
 
   let result = "";
-  let last = 0;
-  for (const b of blocks) {
-    result += body.slice(last, b.start);
-    try {
-      result += await runBlock(b.code, ctx, store);
-    } catch (e) {
-      console.warn("[net-web] script block failed:", e);
-    }
-    last = b.end;
+  for (let i = 0; i < segments.length; i++) {
+    result += segments[i];
+    if (i < outputs.length) result += outputs[i];
   }
-  result += body.slice(last);
   return result;
 }

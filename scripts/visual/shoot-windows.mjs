@@ -182,12 +182,16 @@ const SCENES = [
   { name: 'sys-start-menu', shoot: 'cb-start-menu, .cb-start-menu', open: async () => { (document.querySelector('cb-start-button') || document.querySelector('.cb-start-button'))?.click(); } },
   // The Network dial-up modal. ensureOnline() opens it; with no network it
   // settles to 'error', so force the canonical 'offline' state (Connect
-  // button, no progress/error/stats) for a stable shot.
+  // button, no progress/error/stats) for a stable shot. The modal is a
+  // SINGLETON — an earlier scene/app may already have opened it, in which
+  // case it carries the data-pre-scene tag; clear that so the scene
+  // selector captures it (and un-minimize it) regardless.
   { name: 'sys-network-dialup', win: true, open: async () => {
     const n = await import('/js/network/index.js');
     n.ensureOnline().catch(() => {});
     await new Promise((r) => setTimeout(r, 350));
     const w = /** @type {any} */ (document.querySelector('cb-window[app="network"]'));
+    if (w) { w.removeAttribute('data-pre-scene'); w.classList.remove('minimized'); }
     const root = w && w.$root;
     if (root) {
       const q = (s) => root.querySelector(s);

@@ -445,6 +445,11 @@ export async function initDesktop() {
   import('../net-fs/bootstrap.js')
     .then((m) => m.start())
     .catch((e) => console.warn('[desktop] net-fs bootstrap failed:', e));
+  // Same deal for the in-world web (net-web): joins its room once online so
+  // Surf can discover peers' servers, and serves our own site if configured.
+  import('../net-web/bootstrap.js')
+    .then((m) => m.start())
+    .catch((e) => console.warn('[desktop] net-web bootstrap failed:', e));
   await rerender();
   // Clicks anywhere outside a desktop icon deselect the desktop's
   // selection. Document-level so clicking into a window also clears

@@ -19,6 +19,11 @@ import { randomHostname } from '../../net-fs/hostnames.js';
 import { broadcastHello, isStarted } from '../../net-fs/lobby.js';
 import { invalidate as vfsInvalidate } from '../../vfs/index.js';
 import { pickPath } from '../../file-picker.js';
+import {
+  getSiteRoot, setSiteRoot, getSiteName, setSiteName,
+  getServingEnabled, setServingEnabled,
+} from '../../net-web/config.js';
+import { broadcastHello as broadcastWebHello } from '../../net-web/lobby.js';
 
 // Post-pick guard: the picker shows everything, so we refuse these
 // system / owner-private slots after the user picks. Keep paths
@@ -82,6 +87,13 @@ export function create() {
       else if (e.key === 'Escape') { e.preventDefault(); hide(); }
     });
     els.addBtn.addEventListener('click', onAddFolder);
+    els.webEnabledToggle.addEventListener('change', onToggleWebEnabled);
+    els.saveSiteNameBtn.addEventListener('click', saveSiteName);
+    els.siteNameInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); saveSiteName(); }
+      else if (e.key === 'Escape') { e.preventDefault(); hide(); }
+    });
+    els.changeFolderBtn.addEventListener('click', onChooseSiteFolder);
   }
 
   function buildBody() {
@@ -165,11 +177,80 @@ export function create() {
 
     root.appendChild(gated);
 
+    // ── Web site (net-web) ─────────────────────────────────────────────
+    const webDivider = document.createElement('div');
+    webDivider.className = 'cb-sharing-divider';
+    root.appendChild(webDivider);
+
+    const webEnabledRow = document.createElement('label');
+    webEnabledRow.className = 'cb-sharing-enabled-row';
+    const webEnabledToggle = document.createElement('input');
+    webEnabledToggle.type = 'checkbox';
+    webEnabledToggle.className = 'cb-sharing-enabled';
+    const webEnabledLabel = document.createElement('span');
+    webEnabledLabel.textContent = 'Serve a web site';
+    webEnabledRow.append(webEnabledToggle, webEnabledLabel);
+    root.appendChild(webEnabledRow);
+
+    const webBlurb = document.createElement('div');
+    webBlurb.className = 'cb-sharing-blurb';
+    webBlurb.append(
+      'When on, the folder below is served as your site — peers find it in ',
+      Object.assign(document.createElement('b'), { textContent: 'Surf' }),
+      '. Build pages with Composer.',
+    );
+    root.appendChild(webBlurb);
+
+    const webGated = document.createElement('div');
+    webGated.className = 'cb-sharing-gated';
+
+    const siteNameRow = document.createElement('label');
+    siteNameRow.className = 'cb-sharing-row';
+    const siteNameLabel = document.createElement('span');
+    siteNameLabel.className = 'cb-sharing-label';
+    siteNameLabel.textContent = 'Site Name';
+    const siteNameInput = document.createElement('input');
+    siteNameInput.className = 'cb-sharing-hostname';
+    siteNameInput.type = 'text';
+    siteNameInput.maxLength = 64;
+    siteNameInput.spellcheck = false;
+    siteNameInput.autocomplete = 'off';
+    const saveSiteNameBtn = document.createElement('button');
+    saveSiteNameBtn.className = 'cb-sharing-save';
+    saveSiteNameBtn.textContent = 'Save';
+    const siteNameInputRow = document.createElement('div');
+    siteNameInputRow.className = 'cb-sharing-host-input-row';
+    siteNameInputRow.append(siteNameInput, saveSiteNameBtn);
+    siteNameRow.append(siteNameLabel, siteNameInputRow);
+    webGated.appendChild(siteNameRow);
+
+    const siteFolderRow = document.createElement('div');
+    siteFolderRow.className = 'cb-sharing-row';
+    const siteFolderLabel = document.createElement('span');
+    siteFolderLabel.className = 'cb-sharing-label';
+    siteFolderLabel.textContent = 'Site Folder';
+    const siteFolderInputRow = document.createElement('div');
+    siteFolderInputRow.className = 'cb-sharing-host-input-row';
+    const siteFolderValue = document.createElement('span');
+    siteFolderValue.className = 'cb-sharing-folder-name cb-sharing-site-folder';
+    const changeFolderBtn = document.createElement('button');
+    changeFolderBtn.className = 'cb-sharing-save';
+    changeFolderBtn.type = 'button';
+    changeFolderBtn.textContent = 'Choose…';
+    siteFolderInputRow.append(siteFolderValue, changeFolderBtn);
+    siteFolderRow.append(siteFolderLabel, siteFolderInputRow);
+    webGated.appendChild(siteFolderRow);
+
+    root.appendChild(webGated);
+
     els = {
       enabledToggle, gated,
       hostnameInput, shuffleHostBtn, saveHostBtn,
       sharedList, addBtn,
       status,
+      webEnabledToggle, webGated,
+      siteNameInput, saveSiteNameBtn,
+      siteFolderValue, changeFolderBtn,
     };
     return root;
   }
@@ -181,6 +262,11 @@ export function create() {
     applyEnabledState(enabled);
     els.hostnameInput.value = id.hostname;
     await renderFolders();
+    const webEnabled = await getServingEnabled();
+    els.webEnabledToggle.checked = webEnabled;
+    applyWebEnabledState(webEnabled);
+    els.siteNameInput.value = (await getSiteName()) || '';
+    renderSiteFolder(await getSiteRoot());
     setStatus('');
   }
 
@@ -219,6 +305,43 @@ export function create() {
 
   function applyEnabledState(enabled) {
     els.gated.classList.toggle('is-disabled', !enabled);
+  }
+
+  function applyWebEnabledState(enabled) {
+    els.webGated.classList.toggle('is-disabled', !enabled);
+  }
+
+  function renderSiteFolder(root) {
+    els.siteFolderValue.textContent = root || '(none chosen)';
+  }
+
+  async function onToggleWebEnabled() {
+    const next = els.webEnabledToggle.checked;
+    await setServingEnabled(next);
+    applyWebEnabledState(next);
+    broadcastWebHello();
+    setStatus(next ? 'Web site on.' : 'Web site off.');
+  }
+
+  async function saveSiteName() {
+    await setSiteName(els.siteNameInput.value.trim());
+    broadcastWebHello();
+    setStatus('Saved.');
+  }
+
+  async function onChooseSiteFolder() {
+    const picked = await pickPath({
+      title: 'Choose Site Folder',
+      mode: 'directory',
+      startPath: '/Home',
+      okLabel: 'Use Folder',
+    });
+    if (!picked) return;
+    if (isReserved(picked)) { setStatus("Can't use " + picked + '.'); return; }
+    await setSiteRoot(picked);
+    renderSiteFolder(picked);
+    broadcastWebHello();
+    setStatus('Site folder set.');
   }
 
   async function onToggleEnabled() {

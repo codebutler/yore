@@ -11,6 +11,7 @@
 import { list, stat, remove, write, patch, mkAlias, move, mkdir, appFolderIcon } from './vfs/index.js';
 import { getIdentity, getSharedPaths, setSharedPaths } from './net-fs/identity.js';
 import { DEFAULT_SHARED } from './net-fs/protocol.js';
+import { getSiteRoot, setSiteRoot, setSiteName, setServingEnabled } from './net-web/config.js';
 
 // Bump when the default desktop layout changes shape (icons added,
 // removed, repositioned).
@@ -20,6 +21,8 @@ const QUICKLAUNCH_SEED_VERSION = 10;
 const QUICKLAUNCH_SEED_VERSION_KEY = 'cb.quicklaunch-seed-version';
 const SHARED_SEED_VERSION = 1;
 const SHARED_SEED_VERSION_KEY = 'cb.shared-seed-version';
+const SITE_SEED_VERSION = 1;
+const SITE_SEED_VERSION_KEY = 'cb.site-seed-version';
 const STARTUP_SEED_VERSION = 4;
 const STARTUP_SEED_VERSION_KEY = 'cb.startup-seed-version';
 const STICKIES_SEED_VERSION = 2;
@@ -246,6 +249,74 @@ under \`/Network/<your hostname>/Shared\`.
   catch { /* private mode */ }
 }
 
+// One-time seed for /Home/Sites — a starter home page for the in-world web
+// (served by net-web, browsed in Surf). The index ships the classic CGI-era
+// hit counter written as a `<?wren ?>` block, so the server-side scripting +
+// the Store sandbox are demonstrated out of the box. Points the web server
+// at the new site and switches serving on, so a fresh install is immediately
+// discoverable by peers — unless the user already chose a different docroot.
+async function seedSite() {
+  const stored = parseInt(localStorage.getItem(SITE_SEED_VERSION_KEY) || '0', 10);
+  if (stored === SITE_SEED_VERSION) return;
+  let identity;
+  try { identity = await getIdentity(); }
+  catch (err) {
+    console.warn('[system-defaults] site seed deferred — no identity:', err);
+    return;
+  }
+  const hostname = identity.hostname || 'MY-COMPUTER';
+  const siteDir = '/Home/Sites/' + hostname;
+  const indexPath = siteDir + '/index.md';
+  try {
+    await mkdir('/Home/Sites', { icon: appFolderIcon('px-globe') }).catch(() => {});
+    await mkdir(siteDir, { icon: appFolderIcon('px-globe') }).catch(() => {});
+  } catch (err) {
+    console.warn('[system-defaults] site mkdir failed:', err);
+  }
+  const body =
+`# Welcome to ${hostname}
+
+You've reached my little corner of the in-world web. Thanks for surfing by!
+
+**You are visitor number <?wren
+  var n = (Store.get("hits") || 0) + 1
+  Store.set("hits", n)
+  System.write("%(n)")
+?>.**
+
+## About this page
+
+- It's served by Surf's built-in web server, running right on this machine.
+- The counter above is a real \`<?wren ?>\` script — it runs on the host every
+  time the page is loaded, just like an old-school CGI hit counter, and keeps
+  its tally in a sandboxed store (no files harmed).
+
+*Best viewed in Surf. Sign my guestbook!*
+`;
+  try {
+    if (!(await stat(indexPath).catch(() => null))) {
+      await write(indexPath, { type: 'webpage', icon: 'px-file-text', title: 'Home', body });
+    }
+  } catch (err) {
+    console.warn('[system-defaults] site index write failed:', err);
+    return;
+  }
+  // Adopt the seeded site only if the user hasn't already pointed the web
+  // server somewhere of their own.
+  try {
+    const current = await getSiteRoot();
+    if (!current) {
+      await setSiteRoot(siteDir);
+      await setSiteName(hostname);
+      await setServingEnabled(true);
+    }
+  } catch (err) {
+    console.warn('[system-defaults] site config failed:', err);
+  }
+  try { localStorage.setItem(SITE_SEED_VERSION_KEY, String(SITE_SEED_VERSION)); }
+  catch { /* private mode */ }
+}
+
 // Seed the curated music + movies libraries into userFS so /Home/Music
 // and /Home/Movies are plain user folders. Idempotent and non-wiping:
 // each manifest entry is written only if no record exists at its target
@@ -429,6 +500,7 @@ export async function seedSystemDefaults() {
   await seedStickies();
   await seedStartup();
   await seedShared();
+  await seedSite();
   await seedMusic();
   await seedMovies();
   await seedDocuments();

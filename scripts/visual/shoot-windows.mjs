@@ -33,7 +33,7 @@ const ONLY = arg('only', '');
 const SKIP = new Set((arg('skip', 'doom,snake,arkanoid,chomp,invaders,mines,walls') || '').split(',').filter(Boolean));
 const SCREEN_NAME = 'Screenshot Bot';
 const MOCK_PUBKEY = 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2'; // 64 hex
-const FREEZE = `*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}`;
+const FREEZE = `*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}::selection{background:transparent!important;color:inherit!important}`;
 
 await mkdir(OUT, { recursive: true });
 const browser = await chromium.launch({ args: ['--no-sandbox', '--disable-gpu'] });

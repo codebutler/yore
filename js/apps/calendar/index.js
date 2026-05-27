@@ -5,8 +5,11 @@
 // plan).
 
 import { importCss } from '../../css-import.js';
-const styles = await importCss(import.meta.url, './style.css');
-document.adoptedStyleSheets.push(styles);
+// Adopted into this window's shadow root by mountWindow (manifest `styles`),
+// not the global document — the window is isolated. Shared with the editor
+// window (same cached sheet). Tokens/cursor vars still inherit through the
+// shadow boundary.
+const styleSheet = importCss(import.meta.url, './style.css');
 
 import { mountWindow, getSingletonWindow } from '../../app-mount.js';
 import { isMobile } from '../../mobile.js';
@@ -80,6 +83,8 @@ export function create() {
       minimized: true,
       minWidth: 640,
       minHeight: 420,
+      isolated: true,
+      styles: [styleSheet],
       body: () => loadTemplate('js/apps/calendar/template.html', 'tpl-calendar'),
       setup: wireUp,
     });
@@ -98,22 +103,24 @@ export function create() {
     storeUnsub = null;
   }
 
-  function wireUp(w) {
+  function wireUp(w, root) {
     mainWin = w;
     if (!isMobile()) {
       mainWin.style.width = '820px';
       mainWin.style.height = '540px';
     }
 
-    els.tabs       = mainWin.querySelector('cb-tabs.cal-view-tabs');
-    els.titleLabel = mainWin.querySelector('.cal-title-label');
-    els.todayBtn   = mainWin.querySelector('.cal-nav-today');
-    els.prevBtn    = mainWin.querySelector('.cal-nav-prev');
-    els.nextBtn    = mainWin.querySelector('.cal-nav-next');
-    els.newBtn     = mainWin.querySelector('.cal-new-btn');
-    els.viewHost   = mainWin.querySelector('.cal-view-host');
+    // Body content lives in the window's content root (shadow root when
+    // isolated); query it, not the window element.
+    els.tabs       = root.querySelector('cb-tabs.cal-view-tabs');
+    els.titleLabel = root.querySelector('.cal-title-label');
+    els.todayBtn   = root.querySelector('.cal-nav-today');
+    els.prevBtn    = root.querySelector('.cal-nav-prev');
+    els.nextBtn    = root.querySelector('.cal-nav-next');
+    els.newBtn     = root.querySelector('.cal-new-btn');
+    els.viewHost   = root.querySelector('.cal-view-host');
 
-    els.tabs?.addEventListener('tab-change', (e) => switchView(e.detail.value));
+    els.tabs?.addEventListener('tab-change', (/** @type {any} */ e) => switchView(e.detail.value));
     els.todayBtn.addEventListener('click', () => {
       focusDate = startOfMonth(now());
       sidebar?.setBrowsing(focusDate);
@@ -125,7 +132,7 @@ export function create() {
       openEditor({ defaultDate: focusDate }).catch((e) => console.error('[calendar] open editor:', e));
     });
 
-    sidebar = mountSidebar(mainWin, {
+    sidebar = mountSidebar(root, {
       onPick: (d) => { focusDate = d; renderCurrentView(); },
       onFilterChange: (set) => {
         activeCategories = set;

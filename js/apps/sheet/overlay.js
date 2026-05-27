@@ -11,6 +11,7 @@
 // One popover per Sheet window, lazy-created on first selection.
 
 import { scheduleSave, recordHistory, colLetter, DEFAULT_COLS, DEFAULT_ROWS, DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from './index.js';
+import { tooltip } from '../../tooltip.js';
 
 const HEADER_COL_WIDTH = 36;
 const HEADER_ROW_HEIGHT = 22;   // matches DEFAULT_ROW_HEIGHT for the header
@@ -377,7 +378,7 @@ function ensurePopover(entry, el) {
     const editIcon = document.createElement('span');
     editIcon.className = 'px-icon px-pencil';
     editBtn.appendChild(editIcon);
-    editBtn.title = 'Edit FancyText';
+    tooltip(editBtn, 'Edit FancyText');
     const delBtn = document.createElement('button');
     delBtn.type = 'button';
     delBtn.className = 'sheet-image-btn';
@@ -385,7 +386,7 @@ function ensurePopover(entry, el) {
     const delIcon = document.createElement('span');
     delIcon.className = 'px-icon px-trash';
     delBtn.appendChild(delIcon);
-    delBtn.title = 'Delete (Backspace)';
+    tooltip(delBtn, 'Delete (Backspace)');
     pop.append(editBtn, delBtn);
     entry.overlay.appendChild(pop);
     entry.imagePopover = { el: pop, target: null };

@@ -1,9 +1,11 @@
 /* Cards — Windows 1.0 Cardfile-style rolodex. Left pane lists card titles; right
    pane shows the selected card on a "paper-cream" stack against the window
    background. Theme-aware via the standard rgb(var(--c-*)) tokens so it
-   flips with light/dark mode. */
+   flips with light/dark mode.
 
-@scope (cb-window[app="cards"]) {
+   Adopted into the window's shadow root (the app is isolated) — rules apply
+   directly, no @scope wrapper. */
+
   .cards-body {
     display: flex;
     flex-direction: column;
@@ -215,4 +217,3 @@
   .cards-list-dot[data-online="1"] {
     background: rgb(60 200 100 / 0.95);
   }
-}

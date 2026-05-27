@@ -4,8 +4,9 @@
 // browser reports, with the year forced.
 
 import { importCss } from '../../css-import.js';
-const styles = await importCss(import.meta.url, './style.css');
-document.adoptedStyleSheets.push(styles);
+// Adopted into the window's shadow root by mountWindow (manifest `styles`),
+// not the global document — the window is isolated.
+const styleSheet = importCss(import.meta.url, './style.css');
 
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { mountWindow } from '../../app-mount.js';
@@ -53,6 +54,8 @@ export function create() {
       minHeight: 340,
       width: 240,
       height: 420,
+      isolated: true,
+      styles: [styleSheet],
       body: () => loadTemplate('js/apps/clock/template.html', 'tpl-clock'),
       setup: wireUp,
     });
@@ -69,17 +72,17 @@ export function create() {
     stopTicking();
   }
 
-  function wireUp(mountedWin) {
+  function wireUp(mountedWin, root) {
     win = mountedWin;
     if (typeof win.applyHeight === 'function') win.applyHeight(420);
 
-    canvas      = win.querySelector('.clock-face');
-    timeEl      = win.querySelector('.clock-time');
-    dateEl      = win.querySelector('.clock-date');
-    calTitleEl  = win.querySelector('.clock-cal-title');
-    calGridEl   = win.querySelector('.clock-cal-grid');
+    canvas      = root.querySelector('.clock-face');
+    timeEl      = root.querySelector('.clock-time');
+    dateEl      = root.querySelector('.clock-date');
+    calTitleEl  = root.querySelector('.clock-cal-title');
+    calGridEl   = root.querySelector('.clock-cal-grid');
 
-    win.querySelectorAll('.clock-cal-nav').forEach((/** @type {HTMLElement} */ btn) => {
+    root.querySelectorAll('.clock-cal-nav').forEach((/** @type {HTMLElement} */ btn) => {
       btn.addEventListener('click', () => {
         const dir = parseInt(btn.dataset.dir, 10) || 0;
         viewMonth += dir;

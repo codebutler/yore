@@ -5,10 +5,12 @@
 // name immediately.
 
 import { importCss } from '../../css-import.js';
-const styles = await importCss(import.meta.url, './style.css');
-document.adoptedStyleSheets.push(styles);
+// Adopted into the window's shadow root by mountWindow (via the manifest's
+// `styles`), not the global document — the window is isolated.
+const styleSheet = importCss(import.meta.url, './style.css');
 
 import { mountWindow } from '../../app-mount.js';
+import { tooltip } from '../../tooltip.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import {
   getIdentity, setHostname,
@@ -54,6 +56,8 @@ export function create() {
       noMinimize: true,
       noMaximize: true,
       noResize: true,
+      isolated: true,
+      styles: [styleSheet],
       body: buildBody,
       setup: wireUp,
     });
@@ -128,7 +132,7 @@ export function create() {
     const shuffleHostBtn = document.createElement('button');
     shuffleHostBtn.type = 'button';
     shuffleHostBtn.className = 'cb-sharing-shuffle';
-    shuffleHostBtn.dataset.tooltip = 'Generate a new name';
+    tooltip(shuffleHostBtn, 'Generate a new name');
     const shuffleIcon = document.createElement('span');
     shuffleIcon.className = 'px-icon px-reload';
     shuffleHostBtn.appendChild(shuffleIcon);

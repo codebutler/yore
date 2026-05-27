@@ -5,8 +5,9 @@
 // next, which is what people expect from an HP/Casio-style calculator.
 
 import { importCss } from '../../css-import.js';
-const styles = await importCss(import.meta.url, './style.css');
-document.adoptedStyleSheets.push(styles);
+// Adopted into the window's shadow root by mountWindow (via the manifest's
+// `styles`), not the global document — the window is isolated.
+const styleSheet = importCss(import.meta.url, './style.css');
 
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { activateWindow } from '../../windows.js';
@@ -29,6 +30,10 @@ export function create() {
     freshOperand: true,   // next digit replaces display instead of appending
   };
 
+  // Content root (the window's shadow root) — captured in setup, used for
+  // all body queries since the window is isolated.
+  let bodyRoot = null;
+
   function calcWin() { return getSingletonWindow('calc'); }
 
   function isVisible() {
@@ -44,6 +49,8 @@ export function create() {
       minimized: true,
       noResize: true,
       noMaximize: true,
+      isolated: true,
+      styles: [styleSheet],
       body: () => loadTemplate('js/apps/calc/template.html', 'tpl-calc'),
       setup: wireUp,
     });
@@ -56,13 +63,13 @@ export function create() {
   }
 
   function render() {
-    const w = calcWin();
-    const el = w?.querySelector('#calc-display');
+    if (!bodyRoot) return;
+    const el = bodyRoot.querySelector('#calc-display');
     if (!el) return;
     el.textContent = calc.display;
     // Toggle pressed-style on the active operator key so the user sees what's
     // queued. There's no pending op once = has been pressed.
-    for (const b of w.querySelectorAll('#calc-keys .calc-key[data-op]')) {
+    for (const b of bodyRoot.querySelectorAll('#calc-keys .calc-key[data-op]')) {
       const isActive = !calc.justEvaluated && b.dataset.op === calc.op;
       b.classList.toggle('is-pending', isActive);
     }
@@ -204,8 +211,9 @@ export function create() {
     return false;
   }
 
-  function wireUp(win) {
-    win.querySelector('#calc-keys').addEventListener('click', (e) => {
+  function wireUp(win, root) {
+    bodyRoot = root;
+    root.querySelector('#calc-keys').addEventListener('click', (e) => {
       const b = /** @type {HTMLElement} */ (e.target).closest('.calc-key');
       if (!b) return;
       activateWindow(win);

@@ -12,8 +12,9 @@
 // dispatcher only delivers keys to us when we're the active window.
 
 import { importCss } from '../../css-import.js';
-const styles = await importCss(import.meta.url, './style.css');
-document.adoptedStyleSheets.push(styles);
+// Adopted into the window's shadow root by mountWindow (manifest `styles`),
+// not the global document — the window is isolated.
+const styleSheet = importCss(import.meta.url, './style.css');
 
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
 import { on as busOn } from '../../bus.js';
@@ -108,6 +109,8 @@ export function create() {
       minHeight: 320,
       width: 640,
       height: 420,
+      isolated: true,
+      styles: [styleSheet],
       body: () => loadTemplate('js/apps/cards/template.html', 'tpl-cards'),
       setup: buildDeckEntry,
     });
@@ -145,25 +148,26 @@ export function create() {
     }
   }
 
-  async function buildDeckEntry(win) {
+  async function buildDeckEntry(win, root) {
     const entry = {
       win,
+      root,
       deck: [],
       activeId: null,
       saveTimer: null,
       els: {
-        list:        win.querySelector('.cards-list'),
-        titleInput:  win.querySelector('.cards-title'),
-        textArea:    win.querySelector('.cards-text'),
-        jumpInput:   win.querySelector('.cards-jump'),
-        toolbar:     win.querySelector('.cards-toolbar'),
-        buddiesInput: win.querySelector('.cards-link-buddies'),
-        mailInput:    win.querySelector('.cards-link-mail'),
-        onlineDot:    win.querySelector('.cards-online-dot'),
-        btnMail:      win.querySelector('.cards-action-mail'),
-        btnChat:      win.querySelector('.cards-action-chat'),
-        btnCopyB:     win.querySelector('.cards-action-copy-b'),
-        btnCopyM:     win.querySelector('.cards-action-copy-m'),
+        list:        root.querySelector('.cards-list'),
+        titleInput:  root.querySelector('.cards-title'),
+        textArea:    root.querySelector('.cards-text'),
+        jumpInput:   root.querySelector('.cards-jump'),
+        toolbar:     root.querySelector('.cards-toolbar'),
+        buddiesInput: root.querySelector('.cards-link-buddies'),
+        mailInput:    root.querySelector('.cards-link-mail'),
+        onlineDot:    root.querySelector('.cards-online-dot'),
+        btnMail:      root.querySelector('.cards-action-mail'),
+        btnChat:      root.querySelector('.cards-action-chat'),
+        btnCopyB:     root.querySelector('.cards-action-copy-b'),
+        btnCopyM:     root.querySelector('.cards-action-copy-m'),
       },
     };
     decks.set('default', entry);
@@ -367,8 +371,9 @@ export function create() {
     entry.activeId = id;
     render(entry);
     // Don't steal focus from the user mid-type — only refocus if they
-    // weren't already in a control (e.g. clicking the list pane).
-    const active = entry.win.contains(document.activeElement) ? document.activeElement : null;
+    // weren't already in a control (e.g. clicking the list pane). The
+    // focused field lives in the shadow, so read the root's activeElement.
+    const active = entry.root.activeElement;
     if (!active || (active !== entry.els.titleInput && active !== entry.els.textArea)) {
       entry.els.titleInput.focus();
       entry.els.titleInput.select();
@@ -493,16 +498,16 @@ export function create() {
     mailInput.disabled    = false;
     // Only write back if it changed, so we don't blow away the user's
     // selection/caret while they're typing.
-    if (document.activeElement !== titleInput && titleInput.value !== card.title) {
+    if (entry.root.activeElement !== titleInput && titleInput.value !== card.title) {
       titleInput.value = card.title || '';
     }
-    if (document.activeElement !== textArea && textArea.value !== card.body) {
+    if (entry.root.activeElement !== textArea && textArea.value !== card.body) {
       textArea.value = card.body || '';
     }
-    if (document.activeElement !== buddiesInput && buddiesInput.value !== (card.buddiesPubkey || '')) {
+    if (entry.root.activeElement !== buddiesInput && buddiesInput.value !== (card.buddiesPubkey || '')) {
       buddiesInput.value = card.buddiesPubkey || '';
     }
-    if (document.activeElement !== mailInput && mailInput.value !== (card.mailPubkey || '')) {
+    if (entry.root.activeElement !== mailInput && mailInput.value !== (card.mailPubkey || '')) {
       mailInput.value = card.mailPubkey || '';
     }
     buddiesInput.classList.remove('invalid');

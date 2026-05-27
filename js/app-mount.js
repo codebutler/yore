@@ -415,6 +415,15 @@ async function doMountWindow(manifest) {
     win.appendChild(bodyNode);
   }
 
+  // Every window's body renders in a shadow root on cb-body; resolve its
+  // adopted stylesheet set before connect (connectedCallback reads
+  // _appSheets when it attaches the shadow, so this must land before
+  // host.appendChild fires it). The shared base (base/icons/cb-window CSS,
+  // tokens/cursors inherit for free) is prepended to the app's own sheet(s)
+  // from manifest.styles; an app with no styles gets just the base.
+  const { resolveAppSheets } = await import('./app-styles.js');
+  win._appSheets = await resolveAppSheets(manifest.styles);
+
   const host = document.getElementById('content');
   if (!host) throw new Error('mountWindow: #content not found');
   host.appendChild(win);
@@ -539,7 +548,7 @@ async function doMountWindow(manifest) {
     maximizeWindow(win);
   }
   if (typeof manifest.setup === 'function') {
-    await manifest.setup(win);
+    await manifest.setup(win, win.$root);
   }
   return win;
 }

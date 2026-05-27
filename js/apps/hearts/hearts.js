@@ -289,11 +289,11 @@ export function mount(boardEl, ctx) {
       if (!card) return;
       if (selected.has(id)) {
         selected.delete(id);
-        document.querySelector(`.card[data-id="${id}"]`)?.classList.remove('hearts-selected');
+        boardEl.querySelector(`.card[data-id="${id}"]`)?.classList.remove('hearts-selected');
       } else {
         if (selected.size >= 3) return;
         selected.add(id);
-        document.querySelector(`.card[data-id="${id}"]`)?.classList.add('hearts-selected');
+        boardEl.querySelector(`.card[data-id="${id}"]`)?.classList.add('hearts-selected');
       }
       updateStatus();
       return;

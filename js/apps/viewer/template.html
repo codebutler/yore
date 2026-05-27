@@ -1,29 +1,29 @@
 <template id="tpl-viewer">
   <div class="viewer-body">
     <cb-toolbar class="viewer-toolbar">
-      <button class="viewer-btn viewer-sidebar-toggle" data-tooltip="Show / hide panel">
+      <button class="viewer-btn viewer-sidebar-toggle" aria-label="Show / hide panel">
         <span class="px-icon px-list-box"></span>
       </button>
       <span class="viewer-divider"></span>
-      <button class="viewer-btn viewer-prev" data-tooltip="Previous page (↑)">
+      <button class="viewer-btn viewer-prev" aria-label="Previous page">
         <span class="px-icon px-chevron-up"></span>
       </button>
       <input class="viewer-page-input" type="text" inputmode="numeric" value="1"
-        autocomplete="off" spellcheck="false" data-tooltip="Page number" aria-label="Page number">
+        autocomplete="off" spellcheck="false" aria-label="Page number">
       <span class="viewer-page-total">of 1</span>
-      <button class="viewer-btn viewer-next" data-tooltip="Next page (↓)">
+      <button class="viewer-btn viewer-next" aria-label="Next page">
         <span class="px-icon px-chevron-down"></span>
       </button>
       <span class="viewer-divider"></span>
-      <button class="viewer-btn viewer-zoom-out" data-tooltip="Zoom out (−)">
+      <button class="viewer-btn viewer-zoom-out" aria-label="Zoom out">
         <span class="px-icon px-minus"></span>
       </button>
-      <cb-select class="viewer-zoom-select" data-tooltip="Zoom"></cb-select>
-      <button class="viewer-btn viewer-zoom-in" data-tooltip="Zoom in (+)">
+      <cb-select class="viewer-zoom-select" aria-label="Zoom"></cb-select>
+      <button class="viewer-btn viewer-zoom-in" aria-label="Zoom in">
         <span class="px-icon px-plus"></span>
       </button>
       <span class="viewer-spacer"></span>
-      <button class="viewer-btn viewer-find-btn" data-tooltip="Find (Ctrl/⌘+F)">
+      <button class="viewer-btn viewer-find-btn" aria-label="Find">
         <span class="px-icon px-search"></span>
       </button>
     </cb-toolbar>

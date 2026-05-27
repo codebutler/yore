@@ -2,8 +2,16 @@
 // of the cb-window with no external obstacles, just locked-walls and
 // captured territory.
 
+import { importCss } from '../../css-import.js';
+// The toy-shell layout (.toy-shell flex column + .toy-area canvas host)
+// lives in lib/toy-shell.css. toy-shell.js adopts it into the *global*
+// document, which doesn't cross into an isolated window's shadow root —
+// so adopt it into this window's shadow root too via the manifest `styles`.
+const shellSheet = importCss(import.meta.url, '../lib/toy-shell.css');
+
 import { mountWindow, getSingletonWindow } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
+import { tooltip } from '../../tooltip.js';
 import { buildToyShell, makeWindowedHost } from '../lib/toy-shell.js';
 import { createGame } from './game.js';
 
@@ -66,7 +74,7 @@ export function create() {
     restartBtn.textContent = 'New Game';
     dirBtn = document.createElement('button');
     dirBtn.className = 'cb-toolbar-btn';
-    dirBtn.title = 'Toggle wall direction (Space)';
+    tooltip(dirBtn, 'Toggle wall direction (Space)');
     dirBtn.textContent = 'DIR ↕';
     toolbar.append(restartBtn, dirBtn);
 
@@ -85,6 +93,8 @@ export function create() {
       title: TITLE,
       singleton: true,
       minimized: true,
+      isolated: true,
+      styles: [shellSheet],
       minWidth: 360,
       minHeight: 320,
       width: 640,

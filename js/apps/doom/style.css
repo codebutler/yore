@@ -2,152 +2,150 @@
    <canvas>. The mode picker lives in an overlay placeholder inside the
    same window; there is no separate lobby cb-window. */
 
-@scope (cb-window[app="doom"]) {
-  cb-body { padding: 0; }
+cb-body { padding: 0; }
 
-  /* Stage centers a pixel-perfect 640×480 canvas. We do NOT let CSS
-     scale the canvas — DOOM is launched with -2 + aspect_ratio_correct
-     so SDL creates a 640×480 window. !important beats SDL2's inline
-     style.width/height writes. */
-  .doom-stage {
-    position: relative;
-    overflow: hidden;
-    background: #000;
-    width: 640px;
-    height: 480px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-  .doom-canvas {
-    display: block;
-    width: 640px !important;
-    height: 480px !important;
-    image-rendering: pixelated;
-    image-rendering: crisp-edges;
-    background: #000;
-    outline: 0;
-  }
+/* Stage centers a pixel-perfect 640×480 canvas. We do NOT let CSS
+   scale the canvas — DOOM is launched with -2 + aspect_ratio_correct
+   so SDL creates a 640×480 window. !important beats SDL2's inline
+   style.width/height writes. */
+.doom-stage {
+  position: relative;
+  overflow: hidden;
+  background: #000;
+  width: 640px;
+  height: 480px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.doom-canvas {
+  display: block;
+  width: 640px !important;
+  height: 480px !important;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  background: #000;
+  outline: 0;
+}
 
-  /* Placeholder visibility:
-     - engine ready  → all placeholders hidden, canvas visible
-     - vendor missing → "empty" placeholder shown
-     - vendor present, no mode picked → "pick" placeholder shown */
-  .doom-stage[data-engine="ready"] .doom-placeholder { display: none; }
-  .doom-stage:not([data-engine="ready"]) .doom-canvas { visibility: hidden; }
-  .doom-stage:not([data-engine="ready"]) .doom-placeholder[data-state="empty"] { display: flex; }
-  .doom-stage:not([data-engine="ready"]) .doom-placeholder[data-state="pick"]  { display: none; }
-  .doom-stage[data-mode="pick"]:not([data-engine="ready"]) .doom-placeholder[data-state="empty"] { display: none; }
-  .doom-stage[data-mode="pick"]:not([data-engine="ready"]) .doom-placeholder[data-state="pick"]  { display: flex; }
+/* Placeholder visibility:
+   - engine ready  → all placeholders hidden, canvas visible
+   - vendor missing → "empty" placeholder shown
+   - vendor present, no mode picked → "pick" placeholder shown */
+.doom-stage[data-engine="ready"] .doom-placeholder { display: none; }
+.doom-stage:not([data-engine="ready"]) .doom-canvas { visibility: hidden; }
+.doom-stage:not([data-engine="ready"]) .doom-placeholder[data-state="empty"] { display: flex; }
+.doom-stage:not([data-engine="ready"]) .doom-placeholder[data-state="pick"]  { display: none; }
+.doom-stage[data-mode="pick"]:not([data-engine="ready"]) .doom-placeholder[data-state="empty"] { display: none; }
+.doom-stage[data-mode="pick"]:not([data-engine="ready"]) .doom-placeholder[data-state="pick"]  { display: flex; }
 
-  .doom-placeholder {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    text-align: center;
-    padding: 24px;
-    background:
-      radial-gradient(ellipse at center, rgb(80 8 8 / 0.45), rgb(0 0 0 / 0.85) 60%),
-      #050000;
-    color: #eee;
-    font-family: 'VT323', monospace;
-  }
-  .doom-placeholder-title {
-    font-family: 'Workbench', monospace;
-    font-size: 42px;
-    letter-spacing: 0.18em;
-    color: #d83b2c;
-    text-shadow: 0 2px 0 rgb(0 0 0 / 0.7);
-  }
-  .doom-placeholder-line { font-size: 16px; opacity: 0.85; }
-  .doom-placeholder-line.doom-placeholder-hint { opacity: 0.6; font-size: 14px; }
-  .doom-placeholder code {
-    font-family: 'Geist Mono', monospace;
-    font-size: 12px;
-    padding: 1px 4px;
-    background: rgb(255 255 255 / 0.08);
-    border-radius: 2px;
-  }
+.doom-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-align: center;
+  padding: 24px;
+  background:
+    radial-gradient(ellipse at center, rgb(80 8 8 / 0.45), rgb(0 0 0 / 0.85) 60%),
+    #050000;
+  color: #eee;
+  font-family: 'VT323', monospace;
+}
+.doom-placeholder-title {
+  font-family: 'Workbench', monospace;
+  font-size: 42px;
+  letter-spacing: 0.18em;
+  color: #d83b2c;
+  text-shadow: 0 2px 0 rgb(0 0 0 / 0.7);
+}
+.doom-placeholder-line { font-size: 16px; opacity: 0.85; }
+.doom-placeholder-line.doom-placeholder-hint { opacity: 0.6; font-size: 14px; }
+.doom-placeholder code {
+  font-family: 'Geist Mono', monospace;
+  font-size: 12px;
+  padding: 1px 4px;
+  background: rgb(255 255 255 / 0.08);
+  border-radius: 2px;
+}
 
-  /* ── Mode picker state machine ──────────────────────────────────── */
+/* ── Mode picker state machine ──────────────────────────────────── */
 
-  .doom-modes-buttons {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    margin-top: 18px;
-    min-width: 220px;
-  }
-  /* Show only the section matching the current data-modes-state. */
-  .doom-modes[data-modes-state="root"] [data-when]:not([data-when="root"]) { display: none; }
-  .doom-modes[data-modes-state="mp"]   [data-when]:not([data-when="mp"])   { display: none; }
-  .doom-modes[data-modes-state="join"] [data-when]:not([data-when="join"]) { display: none; }
+.doom-modes-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 18px;
+  min-width: 220px;
+}
+/* Show only the section matching the current data-modes-state. */
+.doom-modes[data-modes-state="root"] [data-when]:not([data-when="root"]) { display: none; }
+.doom-modes[data-modes-state="mp"]   [data-when]:not([data-when="mp"])   { display: none; }
+.doom-modes[data-modes-state="join"] [data-when]:not([data-when="join"]) { display: none; }
 
-  .doom-modes-label {
-    font-family: 'Geist Mono', monospace;
-    font-size: 11px;
-    letter-spacing: 0.1em;
-    opacity: 0.7;
-    text-align: center;
-  }
-  .doom-modes-label[data-status="online"]  { color: #79c46a; opacity: 1; }
-  .doom-modes-label[data-status="error"]   { color: #d83b2c; }
+.doom-modes-label {
+  font-family: 'Geist Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  opacity: 0.7;
+  text-align: center;
+}
+.doom-modes-label[data-status="online"]  { color: #79c46a; opacity: 1; }
+.doom-modes-label[data-status="error"]   { color: #d83b2c; }
 
-  .doom-modes-matches {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    max-height: 160px;
-    overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 260px;
-    border: 1px solid rgb(216 59 44 / 0.4);
-    background: rgb(0 0 0 / 0.4);
-  }
-  .doom-modes-matches li {
-    padding: 4px 8px;
-    cursor: var(--cursor-pointer);
-    text-align: left;
-  }
-  .doom-modes-matches li:hover:not(.doom-modes-empty) {
-    background: rgb(216 59 44 / 0.25);
-  }
-  .doom-modes-empty {
-    opacity: 0.5;
-    font-style: italic;
-    cursor: var(--cursor-default) !important;
-    text-align: center !important;
-  }
+.doom-modes-matches {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 160px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 260px;
+  border: 1px solid rgb(216 59 44 / 0.4);
+  background: rgb(0 0 0 / 0.4);
+}
+.doom-modes-matches li {
+  padding: 4px 8px;
+  cursor: var(--cursor-pointer);
+  text-align: left;
+}
+.doom-modes-matches li:hover:not(.doom-modes-empty) {
+  background: rgb(216 59 44 / 0.25);
+}
+.doom-modes-empty {
+  opacity: 0.5;
+  font-style: italic;
+  cursor: var(--cursor-default) !important;
+  text-align: center !important;
+}
 
-  /* Buttons */
-  .doom-btn {
-    font-family: 'VT323', monospace;
-    font-size: 15px;
-    padding: 9px 14px;
-    background: rgb(216 59 44 / 0.18);
-    border: 1px solid rgb(216 59 44 / 0.55);
-    color: #eee;
-    cursor: var(--cursor-pointer);
-    letter-spacing: 0.05em;
-    text-align: center;
-  }
-  .doom-btn:hover:not(:disabled) { background: rgb(216 59 44 / 0.32); }
-  .doom-btn:disabled { opacity: 0.4; cursor: var(--cursor-not-allowed); }
-  .doom-btn--primary { background: rgb(216 59 44 / 0.35); font-weight: 600; }
-  .doom-btn--primary:hover:not(:disabled) { background: rgb(216 59 44 / 0.55); }
-  .doom-btn--secondary {
-    background: transparent;
-    border-color: rgb(255 255 255 / 0.25);
-    opacity: 0.75;
-  }
-  .doom-btn--secondary:hover:not(:disabled) {
-    background: rgb(255 255 255 / 0.08);
-    opacity: 1;
-  }
+/* Buttons */
+.doom-btn {
+  font-family: 'VT323', monospace;
+  font-size: 15px;
+  padding: 9px 14px;
+  background: rgb(216 59 44 / 0.18);
+  border: 1px solid rgb(216 59 44 / 0.55);
+  color: #eee;
+  cursor: var(--cursor-pointer);
+  letter-spacing: 0.05em;
+  text-align: center;
+}
+.doom-btn:hover:not(:disabled) { background: rgb(216 59 44 / 0.32); }
+.doom-btn:disabled { opacity: 0.4; cursor: var(--cursor-not-allowed); }
+.doom-btn--primary { background: rgb(216 59 44 / 0.35); font-weight: 600; }
+.doom-btn--primary:hover:not(:disabled) { background: rgb(216 59 44 / 0.55); }
+.doom-btn--secondary {
+  background: transparent;
+  border-color: rgb(255 255 255 / 0.25);
+  opacity: 0.75;
+}
+.doom-btn--secondary:hover:not(:disabled) {
+  background: rgb(255 255 255 / 0.08);
+  opacity: 1;
 }

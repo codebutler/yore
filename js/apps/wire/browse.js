@@ -2,6 +2,14 @@
 // of a peer's shared folders. Click a folder to navigate; click a file
 // to queue a download.
 
+import { importCss } from '../../css-import.js';
+// Adopted into this browse window's shadow root by mountWindow (manifest
+// `styles`), not the global document — the window is isolated. importCss is
+// per-URL cached, so these resolve to the same shared sheets index.js adopts;
+// the browse markup embeds <cb-table>, so the table chrome is adopted too.
+const styleSheet = importCss(import.meta.url, './style.css');
+const tableSheet = importCss(import.meta.url, '../../../css/cb-table.css');
+
 import { mountWindow } from '../../app-mount.js';
 import { loadTemplate } from '../../template-loader.js';
 import { showWindowGroup } from '../../window-actions.js';
@@ -28,6 +36,8 @@ export async function openFor(pubkey) {
     title: 'Files of ' + (peer.screenName || 'anon'),
     minWidth: 420,
     minHeight: 300,
+    isolated: true,
+    styles: [styleSheet, tableSheet],
     body: () => loadTemplate('js/apps/wire/template.html', 'tpl-wire-browse'),
   });
   openWindows.set(pubkey, win);
@@ -48,8 +58,9 @@ export async function openFor(pubkey) {
 async function navigate(win, state, path) {
   state.path = path;
   renderPath(win, state);
-  const table = /** @type {any} */ (win.querySelector('.swap-browse-list'));
-  const empty = win.querySelector('.swap-browse-empty');
+  const root = /** @type {any} */ (win.$root);
+  const table = /** @type {any} */ (root.querySelector('.swap-browse-list'));
+  const empty = root.querySelector('.swap-browse-empty');
   if (!table.columns?.length) {
     table.columns = [
       { id: 'name', header: 'Name', accessor: (r) => r.name, sortable: true, width: 260,
@@ -111,7 +122,8 @@ async function navigate(win, state, path) {
 }
 
 function renderPath(win, state) {
-  const wrap = win.querySelector('.swap-browse-crumb-list');
+  const contentRoot = /** @type {any} */ (win.$root);
+  const wrap = contentRoot.querySelector('.swap-browse-crumb-list');
   wrap.innerHTML = '';
   const segs = state.path === '/' ? [] : state.path.split('/').filter(Boolean);
   const root = document.createElement('span');

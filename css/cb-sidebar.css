@@ -1,7 +1,17 @@
 /* cb-sidebar + cb-sidebar-section + cb-sidebar-item — left-rail nav
-   primitive. See cb-sidebar.js for the component contract. */
+   primitive. See cb-sidebar.js for the component contract.
 
-cb-sidebar {
+   Adopted into each element's OWN shadow root (sidebar, section and item
+   are all self-contained). The nesting is sidebar > section > item, one
+   level per element, so `::slotted()` from the sidebar's shadow root can't
+   reach the items (it only matches the directly-distributed node, never its
+   descendants). Each element instead styles its own `:host`, which works at
+   any depth and in any context. App overrides still target the elements
+   from the app's own light-tree sheet (`.glyphs-sidebar`,
+   `.glyphs-sidebar-count`, `cb-sidebar.foo cb-sidebar-item { … }`) and win
+   over these `:host` rules on the cascade. */
+
+:host(cb-sidebar) {
   display: flex;
   flex-direction: column;
   overflow-y: auto;
@@ -13,11 +23,11 @@ cb-sidebar {
   min-width: 0;
 }
 
-cb-sidebar-section {
+:host(cb-sidebar-section) {
   display: flex;
   flex-direction: column;
 }
-cb-sidebar-section[header]::before {
+:host(cb-sidebar-section[header])::before {
   content: attr(header);
   font-size: 11px;
   text-transform: uppercase;
@@ -26,7 +36,7 @@ cb-sidebar-section[header]::before {
   padding: 8px 12px 2px;
 }
 
-cb-sidebar-item {
+:host(cb-sidebar-item) {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -37,17 +47,17 @@ cb-sidebar-item {
   font-size: 13px;
   outline: none;
 }
-cb-sidebar-item:hover { background: rgb(var(--c-accent) / 0.08); }
-cb-sidebar-item:focus-visible {
+:host(cb-sidebar-item:hover) { background: rgb(var(--c-accent) / 0.08); }
+:host(cb-sidebar-item:focus-visible) {
   outline: 1px dotted rgb(var(--c-accent) / 0.85);
   outline-offset: -3px;
 }
-cb-sidebar-item[active] {
+:host(cb-sidebar-item[active]) {
   background: rgb(var(--c-accent) / 0.22);
   color: rgb(var(--c-fg));
   font-weight: 600;
 }
-cb-sidebar-item[disabled] {
+:host(cb-sidebar-item[disabled]) {
   opacity: 0.4;
   pointer-events: none;
 }

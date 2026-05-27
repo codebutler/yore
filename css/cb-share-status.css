@@ -1,10 +1,14 @@
 /* cb-share-status — collaborative-session indicator in the statusbar.
+   Adopted into the element's own shadow root (see cb-share-status.js)
+   alongside icons.css (the handshake glyph is a .px-icon, which needs its
+   mask rule present inside the shadow). Selectors target :host; the inner
+   glyph + label are real shadow children.
+
    A standout badge (tinted background + border) rather than dim status
    text: the live --c-share teal-green normally, the amber --c-warn token
-   when the host has dropped. Right-aligned and clickable (toggles the
-   share-info dialog). All colors are theme tokens — no hand-rolled palette. */
+   when the host has dropped. All colors are theme tokens. */
 
-cb-share-status {
+:host {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -20,19 +24,19 @@ cb-share-status {
   padding: 1px 6px;
 }
 
-cb-share-status:hover { background: rgb(var(--c-share) / 0.25); }
+:host(:hover) { background: rgb(var(--c-share) / 0.25); }
 
-cb-share-status .px-icon {
+.px-icon {
   width: 14px;
   height: 14px;
 }
 
-cb-share-status .cb-share-status-label {
+.cb-share-status-label {
   font-size: 12px;
 }
 
 /* Peer still negotiating — subdued. */
-cb-share-status[data-state="connecting"] {
+:host([data-state="connecting"]) {
   color: rgb(var(--c-share) / 0.7);
   background: rgb(var(--c-share) / 0.08);
   border-color: rgb(var(--c-share) / 0.25);
@@ -40,11 +44,11 @@ cb-share-status[data-state="connecting"] {
 }
 
 /* Host dropped — amber alarm. */
-cb-share-status[data-state="disconnected"] {
+:host([data-state="disconnected"]) {
   color: rgb(var(--c-warn));
   background: rgb(var(--c-warn) / 0.15);
   border-color: rgb(var(--c-warn) / 0.45);
 }
-cb-share-status[data-state="disconnected"]:hover { background: rgb(var(--c-warn) / 0.25); }
+:host([data-state="disconnected"]:hover) { background: rgb(var(--c-warn) / 0.25); }
 
-cb-share-status[hidden] { display: none; }
+:host([hidden]) { display: none; }

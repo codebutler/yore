@@ -12,8 +12,26 @@
 // creator.
 
 import { importCss } from '../../css-import.js';
-const styles = await importCss(import.meta.url, './style.css');
-document.adoptedStyleSheets.push(styles);
+// Stickies' single stylesheet is adopted in TWO places (see the long note
+// at the top of style.css for the why):
+//   1. Into each sticky window's shadow root, via the manifest's `styles` —
+//      this is what styles the BODY (.sticky-body / .sticky-banner /
+//      .sticky-area), which lives inside the isolated window's shadow.
+//   2. Into the global document, just below — this is what styles the
+//      window CHROME (cb-titlebar / cb-close / cb-resize / .cb-title) and the
+//      right-click color SWATCHES, which live in light DOM / document.body,
+//      OUTSIDE every shadow root (a shadow-adopted sheet can't reach a
+//      sibling of its host). It also declares the per-paper custom
+//      properties (--c-accent / --sticky-paper / --sticky-ink / …) on the
+//      cb-window host; those inherit across the boundary so the shadow body
+//      rules read them with var(). Kept as a promise; resolveAppSheets awaits
+//      the manifest copy.
+const styleSheet = importCss(import.meta.url, './style.css');
+styleSheet.then((sheet) => {
+  if (!document.adoptedStyleSheets.includes(sheet)) {
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  }
+}).catch((e) => console.error('[stickies] chrome stylesheet adopt failed:', e));
 
 import {
   stat as vfsStat,
@@ -362,9 +380,11 @@ function buildInstance() {
       // Stickies persists geom into the VFS record (so it round-trips
       // across peers / reloads via the file itself, not localStorage).
       rememberGeom: false,
+      isolated: true,
+      styles: [styleSheet],
       onClose: (closedWin) => confirmDelete(closedWin),
       body: () => loadTemplate('js/apps/stickies/template.html', 'tpl-sticky'),
-      setup: (mountedWin) => {
+      setup: (mountedWin, root) => {
         // Persisted geometry is the ACTIVE size + position. Newly
         // mounted windows start inactive, so apply the titlebar
         // offset immediately: top moves down by TITLEBAR_H and height
@@ -374,7 +394,7 @@ function buildInstance() {
         mountedWin.style.height = (initialH - TITLEBAR_H) + 'px';
         applyColor(mountedWin, rec?.color);
         const entry = {
-          win: mountedWin, area: null, banner: null,
+          win: mountedWin, root, area: null, banner: null,
           saveTimer: null, geomObserver: null, activeObserver: null,
           id, path: entryStat.path,
           // Last persisted geometry — used by the observer to debounce.
@@ -562,8 +582,8 @@ function buildInstance() {
   }
 
   async function wireStickyWindow(entry) {
-    entry.area   = entry.win.querySelector('.sticky-area');
-    entry.banner = entry.win.querySelector('.sticky-banner');
+    entry.area   = entry.root.querySelector('.sticky-area');
+    entry.banner = entry.root.querySelector('.sticky-banner');
     applyWritability(entry);
     await loadInto(entry);
     entry.area.addEventListener('input', () => scheduleSave(entry));
@@ -611,15 +631,12 @@ function buildInstance() {
       onPath: (newPath) => {
         if (!newPath.startsWith(STICKIES_DIR + '/')) return;
         entry.path = newPath;
-        const label = pathLabel(newPath);
-        entry.win.setAttribute('label', label);
-        const titleEl = entry.win.querySelector('.cb-title-label');
-        if (titleEl?.firstChild) titleEl.firstChild.nodeValue = label;
+        entry.win.setTitle(pathLabel(newPath));
         applyWritability(entry);
       },
       onChange: (fresh) => {
         if (!fresh || !entry.area) return;
-        if (document.activeElement === entry.area) return;
+        if (entry.root.activeElement === entry.area) return;
         const incoming = fresh.body || '';
         if (incoming !== entry.area.value) entry.area.value = incoming;
         if ('color' in fresh) applyColor(entry.win, fresh.color);

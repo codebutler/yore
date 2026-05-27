@@ -322,10 +322,13 @@ function nearestInDirection(current, tiles, dir) {
 // surface-specific class names (.cb-desktop-name vs .cb-filer-name).
 /**
  * @param {string} entryPath
- * @param {{ onCommit?: any }} [opts]
+ * @param {{ onCommit?: any, root?: any }} [opts]
  */
-export function startInlineRename(entryPath, { onCommit } = {}) {
-  const tile = document.querySelector(`[data-path="${cssEscape(entryPath)}"]`);
+export function startInlineRename(entryPath, { onCommit, root } = {}) {
+  // `root` is the tile's root node — a ShadowRoot for isolated app windows
+  // (where document.querySelector can't reach the tile) or document for
+  // light-DOM surfaces like the desktop. Both expose querySelector.
+  const tile = (root || document).querySelector(`[data-path="${cssEscape(entryPath)}"]`);
   if (!tile) return;
   const label = tile.querySelector('[data-role="name"]');
   if (!label) return;

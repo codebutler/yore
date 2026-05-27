@@ -12,6 +12,9 @@
 // stripFindHighlights() in index.js's save path removes them before
 // writeById. Closing the panel also unwraps them.
 
+import { editorSelection, savedRangeWithin, restoreRange } from '../../shadow-selection.js';
+import { tooltip } from '../../tooltip.js';
+
 const PANEL_CLASS = 'write-find-panel';
 const HIT_CLASS = 'write-find-hit';
 const ACTIVE_CLASS = 'active';
@@ -22,10 +25,11 @@ export function openFind(entry, { focusReplace = false } = {}) {
   let state = panels.get(entry);
   if (!state) state = mountPanel(entry);
   state.panel.hidden = false;
-  // Seed the search from the current selection when it's plain text.
-  const sel = window.getSelection();
-  const selText = sel && sel.rangeCount > 0 && entry.editor.contains(sel.anchorNode)
-    ? sel.toString().trim() : '';
+  // Seed the search from the current selection when it's plain text. The
+  // editor lives in the window's shadow root, so resolve the selection
+  // shadow-aware (document.getSelection() reports the host on Safari/Firefox).
+  const selText = savedRangeWithin(entry.root, entry.editor)
+    ? editorSelection(entry.root).toString().trim() : '';
   if (selText && selText.length <= 120) {
     state.searchInput.value = selText;
     runSearch(entry, state);
@@ -61,7 +65,11 @@ function el(tag, attrs = {}, text) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
     if (k === 'class') node.className = v;
-    else if (k === 'type' || k === 'placeholder' || k === 'title') node.setAttribute(k, v);
+    // The find panel mounts inside the window's shadow root, so use the
+    // shadow-aware tooltip() instead of a native title= (the global tooltip
+    // scraper can't see shadow nodes, and native titles break the OS look).
+    else if (k === 'title') tooltip(node, v);
+    else if (k === 'type' || k === 'placeholder') node.setAttribute(k, v);
     else node[k] = v;
   }
   if (text != null) node.textContent = text;
@@ -130,7 +138,7 @@ function runSearch(entry, state) {
   const q = state.searchInput.value;
   if (!q) { updateCount(state); return; }
   highlightMatches(entry.editor, q, state.caseToggle.checked, state);
-  if (state.matches.length > 0) setActive(state, 0, entry.editor);
+  if (state.matches.length > 0) setActive(state, 0, entry.root);
   updateCount(state);
 }
 
@@ -171,7 +179,7 @@ function clearHighlights(root) {
   stripFindHighlights(root);
 }
 
-function setActive(state, idx, editor) {
+function setActive(state, idx, root) {
   if (state.activeIdx >= 0 && state.matches[state.activeIdx]) {
     state.matches[state.activeIdx].classList.remove(ACTIVE_CLASS);
   }
@@ -181,11 +189,11 @@ function setActive(state, idx, editor) {
   span.classList.add(ACTIVE_CLASS);
   span.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   // Place the editor selection on the active match so Replace acts on it.
+  // The span lives in the editor's shadow root, so the Range is built from
+  // shadow nodes and re-selected through the shadow-aware helper.
   const range = document.createRange();
   range.selectNodeContents(span);
-  const sel = window.getSelection();
-  sel.removeAllRanges();
-  sel.addRange(range);
+  restoreRange(root, range);
   updateCount(state);
 }
 
@@ -193,7 +201,7 @@ function step(entry, state, dir) {
   if (state.matches.length === 0) return;
   const n = state.matches.length;
   const next = (state.activeIdx + dir + n) % n;
-  setActive(state, next, entry.editor);
+  setActive(state, next, entry.root);
 }
 
 function updateCount(state) {

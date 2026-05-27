@@ -6,8 +6,12 @@
 // stylesheet churn.)
 
 import { importCss } from '../../css-import.js';
-const styles = await importCss(import.meta.url, './style.css');
-document.adoptedStyleSheets.push(styles);
+// Adopted into this window's shadow root by mountWindow (via the manifest's
+// `styles`), not the global document — the window is isolated, so the page's
+// CSS can't leak in and ours can't leak out. Tokens/cursor vars still inherit
+// through the boundary; the shared base + glyphs come from js/app-styles.js.
+// Kept as a promise; resolveAppSheets awaits it.
+const styleSheet = importCss(import.meta.url, './style.css');
 
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
 import { on as busOn } from '../../bus.js';
@@ -16,11 +20,13 @@ import { loadTemplate } from '../../template-loader.js';
 import { stat as vfsStat, readById, writeById, write as vfsWrite, mkdir as vfsMkdir, isWritablePath } from '../../vfs/index.js';
 import { followById } from '../../follow-by-id.js';
 import { customDialog } from '../../dialog.js';
+import { tooltip } from '../../tooltip.js';
 import { parseSchemeUrl, hasScheme, dispatchUrl } from '../../url-schemes.js';
 import { markDocumentEdited } from '../../document-window.js';
 import { makeShareInfo } from '../../collab/share-dialogs.js';
 import { buildJoinUrl } from '../../collab/invite.js';
 import { createHistory, historyKeydown } from '../../undo-history.js';
+import { editorSelection, savedRangeWithin, restoreRange, selectionInside } from '../../shadow-selection.js';
 
 const SAVE_DEBOUNCE_MS = 400;
 
@@ -109,9 +115,7 @@ export function create() {
   // session and becomes the window title.
   function setPeerTitle(entry, name) {
     if (!entry.win || !name) return;
-    entry.win.setAttribute('label', name);
-    const titleEl = entry.win.querySelector('.cb-title-label');
-    if (titleEl?.firstChild) titleEl.firstChild.nodeValue = name;
+    entry.win.setTitle(name);
   }
 
   // Mount a transient fileless window for a joining peer. No instanceKey →
@@ -126,9 +130,11 @@ export function create() {
       minimized: true,
       width: 720,
       height: 540,
+      isolated: true,
+      styles: [styleSheet],
       body: () => loadTemplate('js/apps/page/template.html', 'tpl-page'),
-      setup: (mountedWin) => {
-        const entry = { win: mountedWin, editor: null, status: null, banner: null, saveTimer: null, id: null, path: null, isPeer: true };
+      setup: (mountedWin, root) => {
+        const entry = { win: mountedWin, root, editor: null, status: null, banner: null, saveTimer: null, id: null, path: null, isPeer: true };
         mountedWin._instance = entry;
         wirePageWindow(entry, { peer: true });
         entry.ready = (async () => {
@@ -218,9 +224,11 @@ export function create() {
       minimized: true,
       width: 720,
       height: 540,
+      isolated: true,
+      styles: [styleSheet],
       body: () => loadTemplate('js/apps/page/template.html', 'tpl-page'),
-      setup: (mountedWin) => {
-        const entry = { win: mountedWin, editor: null, status: null, banner: null, saveTimer: null, id, path: entryStat.path };
+      setup: (mountedWin, root) => {
+        const entry = { win: mountedWin, root, editor: null, status: null, banner: null, saveTimer: null, id, path: entryStat.path };
         mountedWin._instance = entry;
         wirePageWindow(entry);
       },
@@ -254,18 +262,18 @@ export function create() {
 }
 
 function wirePageWindow(entry, opts = {}) {
-  entry.editor   = entry.win.querySelector('#write-editor');
-  entry.banner   = entry.win.querySelector('.write-banner');
-  entry.status   = entry.win.querySelector('.write-status');
+  entry.editor   = entry.root.querySelector('#write-editor');
+  entry.banner   = entry.root.querySelector('.write-banner');
+  entry.status   = entry.root.querySelector('.write-status');
   // The toolbar split into two cb-toolbars (text format + paragraph/doc),
   // so scope toolbar queries to the wrapping .write-body. All toolbar
   // classes are unique within the body so the single-element querySelector
   // calls still resolve correctly.
-  entry.toolbar  = entry.win.querySelector('.write-body');
+  entry.toolbar  = entry.root.querySelector('.write-body');
   // Collab status chip — hidden until a session starts; click toggles the
   // collab-info dialog. collabRead/collabWrite let the binding read/apply
   // the editor body through the app's own sanitizer.
-  entry.shareStatus = entry.win.querySelector('cb-share-status');
+  entry.shareStatus = entry.root.querySelector('cb-share-status');
   entry.shareStatus?.addEventListener('click', () => entry.shareInfo?.toggle());
   entry.collabRead  = () => serializeBody(entry.editor);
   entry.collabWrite = (html) => { setEditorContent(entry.editor, html); updateStatus(entry); };
@@ -313,6 +321,45 @@ function wirePageWindow(entry, opts = {}) {
   }));
 }
 
+// Toolbar tooltips. The window is isolated, so the global `data-tooltip`
+// scraper (which delegates on the document) can't see elements inside the
+// shadow root — wire each one directly via the per-element tooltip() API.
+// Keyed by selector so the text lives here, not as `data-tooltip` attrs in
+// the (shadow-sealed) template.
+const TOOLBAR_TOOLTIPS = [
+  ['.write-block-style', 'Paragraph style'],
+  ['.write-font-family', 'Font'],
+  ['.write-font-size', 'Size'],
+  ['.write-btn[data-cmd="bold"]', 'Bold'],
+  ['.write-btn[data-cmd="italic"]', 'Italic'],
+  ['.write-btn[data-cmd="underline"]', 'Underline'],
+  ['.write-btn[data-cmd="strikeThrough"]', 'Strikethrough'],
+  ['.write-btn[data-cmd="subscript"]', 'Subscript'],
+  ['.write-btn[data-cmd="superscript"]', 'Superscript'],
+  ['.write-color', 'Color'],
+  ['.write-btn[data-cmd="justifyLeft"]', 'Align left'],
+  ['.write-btn[data-cmd="justifyCenter"]', 'Align center'],
+  ['.write-btn[data-cmd="justifyRight"]', 'Align right'],
+  ['.write-btn[data-cmd="insertUnorderedList"]', 'Bulleted list'],
+  ['.write-btn[data-cmd="insertOrderedList"]', 'Numbered list'],
+  ['.write-btn[data-cmd="outdent"]', 'Decrease indent'],
+  ['.write-btn[data-cmd="indent"]', 'Increase indent'],
+  ['.write-link-btn', 'Insert / edit link'],
+  ['.write-fancytext-btn', 'Insert FancyText'],
+  ['.write-clipart-btn', 'Insert Clipart'],
+  ['.write-btn[data-cmd="undo"]', 'Undo'],
+  ['.write-btn[data-cmd="redo"]', 'Redo'],
+  ['.write-find-btn', 'Find & replace (Ctrl/⌘+F)'],
+  ['.write-print-btn', 'Print (Ctrl/⌘+P)'],
+];
+
+function wireToolbarTooltips(tb) {
+  for (const [sel, text] of TOOLBAR_TOOLTIPS) {
+    const el = tb.querySelector(sel);
+    if (el) tooltip(el, text);
+  }
+}
+
 // Toolbar uses document.execCommand — deprecated but still universally
 // supported, and the only zero-build option for inline rich-text editing.
 // Each button keeps focus on the editor so the command runs against the
@@ -322,6 +369,8 @@ function wireToolbar(entry) {
   const tb = entry.toolbar;
   if (!tb) return;
   const editor = entry.editor;
+
+  wireToolbarTooltips(tb);
 
   for (const btn of tb.querySelectorAll('.write-btn[data-cmd]')) {
     const cmd = btn.dataset.cmd;
@@ -362,17 +411,14 @@ function wireToolbar(entry) {
   const ftBtn = tb.querySelector('.write-fancytext-btn');
   ftBtn?.addEventListener('click', async () => {
     // Save the current Range before the dialog steals focus.
-    const sel = window.getSelection();
-    const savedRange = sel && sel.rangeCount > 0 && editor.contains(sel.anchorNode)
-      ? sel.getRangeAt(0).cloneRange()
-      : null;
+    const savedRange = savedRangeWithin(entry.root, editor);
     const { openFancyTextPicker, renderFancyText } = await import('../../fancytext.js');
     const result = await openFancyTextPicker({ initialText: '', initialStyle: null });
     if (!result) { editor.focus(); return; }
     const svg = renderFancyText(result.text, result.styleId);
     if (!svg) return;
     editor.focus();
-    insertNodeAtRange(editor, svg, savedRange);
+    insertNodeAtRange(entry.root, editor, svg, savedRange);
     scheduleSave(entry);
     updateStatus(entry);
   });
@@ -414,10 +460,7 @@ function wireToolbar(entry) {
 
   const cpBtn = tb.querySelector('.write-clipart-btn');
   cpBtn?.addEventListener('click', async () => {
-    const sel = window.getSelection();
-    const savedRange = sel && sel.rangeCount > 0 && editor.contains(sel.anchorNode)
-      ? sel.getRangeAt(0).cloneRange()
-      : null;
+    const savedRange = savedRangeWithin(entry.root, editor);
     const { openClipartPicker } = await import('../../clipart.js');
     const result = await openClipartPicker();
     if (!result) { editor.focus(); return; }
@@ -427,16 +470,14 @@ function wireToolbar(entry) {
     img.className = 'clipart';
     img.setAttribute('data-clipart-id', result.id);
     editor.focus();
-    insertNodeAtRange(editor, img, savedRange);
+    insertNodeAtRange(entry.root, editor, img, savedRange);
     scheduleSave(entry);
     updateStatus(entry);
   });
 
   document.addEventListener('selectionchange', () => {
     if (!editor.isConnected) return;
-    const sel = window.getSelection();
-    if (!sel || sel.rangeCount === 0) return;
-    if (!editor.contains(sel.anchorNode)) return;
+    if (!selectionInside(entry.root, editor)) return;
     refreshActiveState(entry);
   });
 
@@ -461,14 +502,16 @@ function wireToolbar(entry) {
     e.preventDefault();
     const frag = sanitizeFragment(html);
     if (!frag.firstChild) return;
-    const sel = window.getSelection();
-    if (sel.rangeCount === 0) {
+    // savedRangeWithin pierces the shadow boundary on Safari/Firefox; fall
+    // back to appending when the caret isn't inside the editor.
+    const r = savedRangeWithin(entry.root, editor);
+    if (!r) {
       editor.appendChild(frag);
     } else {
-      const r = sel.getRangeAt(0);
       r.deleteContents();
       r.insertNode(frag);
       r.collapse(false);
+      restoreRange(entry.root, r);
     }
     scheduleSave(entry);
     updateStatus(entry);
@@ -545,10 +588,7 @@ function wireToolbar(entry) {
 //   3. Empty selection, no link              → insert "<a>text</a>" at cursor.
 async function openLinkDialog(entry) {
   const editor = entry.editor;
-  const sel = window.getSelection();
-  const savedRange = sel && sel.rangeCount > 0 && editor.contains(sel.anchorNode)
-    ? sel.getRangeAt(0).cloneRange()
-    : null;
+  const savedRange = savedRangeWithin(entry.root, editor);
 
   const anchor = savedRange ? findAncestorAnchor(savedRange.startContainer, editor) : null;
   const selectionText = savedRange ? savedRange.toString() : '';
@@ -606,7 +646,7 @@ async function openLinkDialog(entry) {
   const text = (textInput.value || url).trim();
 
   editor.focus();
-  restoreRange(savedRange);
+  restoreRange(entry.root, savedRange);
 
   if (anchor) {
     anchor.setAttribute('href', url);
@@ -619,7 +659,7 @@ async function openLinkDialog(entry) {
     a.setAttribute('target', '_blank');
     a.setAttribute('rel', 'noopener noreferrer');
     a.textContent = text;
-    insertNodeAtRange(editor, a, savedRange);
+    insertNodeAtRange(entry.root, editor, a, savedRange);
   }
   scheduleSave(entry);
   updateStatus(entry);
@@ -632,13 +672,6 @@ function findAncestorAnchor(node, editor) {
     cur = cur.parentNode;
   }
   return null;
-}
-
-function restoreRange(range) {
-  if (!range) return;
-  const sel = window.getSelection();
-  sel.removeAllRanges();
-  sel.addRange(range);
 }
 
 // Allowlist of safe link protocols. Anything else (javascript:, data:,
@@ -656,17 +689,80 @@ function sanitizeLinkUrl(raw) {
   return null;
 }
 
+// Document-level (light-DOM) half of the print stylesheet. The app's own
+// style.css is adopted into the window's shadow root, so it can only reach
+// the editor body + chrome inside the shadow (those rules use :host(.printing)
+// — see the @media print block there). The rules below target nodes that live
+// OUTSIDE the shadow — <html>, <body>, sibling windows/desktop chrome, the
+// light-DOM cb-titlebar, the cb-window frame, and the cb-body shadow host —
+// so they can't be expressed from inside the shadow and have to be injected
+// at the document level. Idempotent: only added once, the first time a page
+// window prints.
+const PRINT_STYLE_ID = 'cb-page-print-style';
+const PRINT_DOC_CSS = `
+@media print {
+  html.write-printing,
+  html.write-printing body {
+    background: #fff !important;
+    overflow: visible !important;
+  }
+  html.write-printing body > *:not(cb-window),
+  html.write-printing cb-window:not(.printing) {
+    display: none !important;
+  }
+  html.write-printing cb-window.printing {
+    position: static !important;
+    width: auto !important;
+    height: auto !important;
+    max-width: none !important;
+    max-height: none !important;
+    box-shadow: none !important;
+    border: none !important;
+    background: #fff !important;
+    overflow: visible !important;
+    transform: none !important;
+  }
+  html.write-printing cb-window.printing cb-titlebar {
+    display: none !important;
+  }
+  /* Let the cb-body shadow host (and its chrome) flow naturally so the
+     editor content paginates instead of being clipped to the window box. */
+  html.write-printing cb-window.printing cb-body {
+    display: block !important;
+    position: static !important;
+    width: auto !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+  @page { margin: 0.75in; }
+}`;
+
+function ensurePrintStyle() {
+  if (document.getElementById(PRINT_STYLE_ID)) return;
+  const style = document.createElement('style');
+  style.id = PRINT_STYLE_ID;
+  style.textContent = PRINT_DOC_CSS;
+  document.head.appendChild(style);
+}
+
 // Mark the window as the print target, fire the browser dialog, and
 // drop the marker once printing finishes (or the dialog is dismissed).
-// The print stylesheet in style.css uses .printing to hide every other
-// window + the desktop chrome so the editor body is the only thing on
-// the printed pages.
+// Two layers cooperate: `.write-printing` on <html> + `.printing` on the
+// cb-window drive the document-level sheet (hide everything else, flatten
+// the window frame); `.printing` on the cb-body shadow host activates the
+// shadow-adopted :host(.printing) rules that style the editor body.
 function printEntry(entry) {
   if (!entry.win) return;
+  ensurePrintStyle();
+  const host = entry.root?.host || null; // cb-body (shadow host)
   entry.win.classList.add('printing');
+  host?.classList.add('printing');
   document.documentElement.classList.add('write-printing');
   const cleanup = () => {
     entry.win.classList.remove('printing');
+    host?.classList.remove('printing');
     document.documentElement.classList.remove('write-printing');
     window.removeEventListener('afterprint', cleanup);
   };
@@ -688,9 +784,12 @@ function clearImageSelection(editor) {
 // or no longer valid). Surrounds the node with zero-width-space sentinels
 // so the caret can land on either side — contenteditable otherwise
 // refuses to place the caret adjacent to an inline SVG block.
-function insertNodeAtRange(editor, node, range) {
+// `root` is the editor's content root (the window's shadow root) so the
+// Selection is resolved shadow-aware on Safari/Firefox — document.getSelection
+// would otherwise report the shadow host, not the in-editor caret.
+function insertNodeAtRange(root, editor, node, range) {
   const useRange = range && editor.contains(range.startContainer) ? range : null;
-  const sel = window.getSelection();
+  const sel = editorSelection(root);
   if (useRange) {
     sel.removeAllRanges();
     sel.addRange(useRange);
@@ -755,10 +854,7 @@ function applyWritability(entry) {
 
 function updateTitle(entry) {
   if (!entry.win) return;
-  const label = pathLabel(entry.path);
-  entry.win.setAttribute('label', label);
-  const titleEl = entry.win.querySelector('.cb-title-label');
-  if (titleEl?.firstChild) titleEl.firstChild.nodeValue = label;
+  entry.win.setTitle(pathLabel(entry.path));
 }
 
 async function loadInto(entry) {

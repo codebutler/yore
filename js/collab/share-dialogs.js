@@ -21,6 +21,9 @@ import { mountWindow } from '../app-mount.js';
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../window-actions.js';
 import { on as busOn } from '../bus.js';
 import { copyText } from '../clipboard.js';
+import { importCss } from '../css-import.js';
+// Adopted into the dialog's shadow root (it's an isolated cb-window now).
+const styleSheet = importCss(import.meta.url, '../../css/cb-shareinfo.css');
 
 /**
  * @param {{ app: string, role: 'host'|'peer', link: string, parentWin?: any, onStop?: () => void }} opts
@@ -98,6 +101,7 @@ export function makeShareInfo({ app, role, link, parentWin, onStop }) {
     win = await mountWindow({
       app, title: 'Collab', utility: true,
       noMinimize: true, noMaximize: true, noResize: true, noTaskButton: true,
+      isolated: true, styles: [styleSheet],
       width: 260, height: 260, body: root,
       // The × hides (like toggling the chip), it doesn't end the session —
       // reopen from the statusbar. Real teardown happens in close().

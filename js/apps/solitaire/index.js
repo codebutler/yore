@@ -10,8 +10,9 @@
 // (visible only when Spider is active).
 
 import { importCss } from '../../css-import.js';
-const styles = await importCss(import.meta.url, './style.css');
-document.adoptedStyleSheets.push(styles);
+// Adopted into the window's shadow root by mountWindow (manifest `styles`),
+// not the global document — the window is isolated.
+const styleSheet = importCss(import.meta.url, './style.css');
 
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { activateWindow } from '../../windows.js';
@@ -50,6 +51,7 @@ export function create() {
   let statsBtn = null;
   let statsPanel = null;
   let win = null;
+  let bodyRoot = null;   // window's shadow root (content lives here)
   let resumeToast = null;
   let resumeToastTimer = null;
 
@@ -68,6 +70,8 @@ export function create() {
       title: 'Solitaire',
       singleton: true,
       minimized: true,
+      isolated: true,
+      styles: [styleSheet],
       body: () => loadTemplate('js/apps/solitaire/template.html', 'tpl-solitaire'),
       setup: wireUp,
     });
@@ -173,7 +177,7 @@ export function create() {
     });
     resumeToast.appendChild(txt);
     resumeToast.appendChild(btn);
-    win.appendChild(resumeToast);
+    bodyRoot.appendChild(resumeToast);
     resumeToastTimer = setTimeout(dismissResumeToast, 5000);
   }
   function dismissResumeToast() {
@@ -253,7 +257,10 @@ export function create() {
       // Dismiss on next outside-click
       setTimeout(() => {
         const off = (ev) => {
-          if (statsPanel.contains(ev.target) || statsBtn.contains(ev.target)) return;
+          // ev.target retargets to the shadow host at the document level, so
+          // walk the composed path to test for clicks inside the panel/button.
+          const path = ev.composedPath();
+          if (path.includes(statsPanel) || path.includes(statsBtn)) return;
           statsPanel.hidden = true;
           document.removeEventListener('pointerdown', off, true);
         };
@@ -302,21 +309,24 @@ export function create() {
     return false;
   }
 
-  function wireUp(mountedWin) {
+  function wireUp(mountedWin, root) {
     win = mountedWin;
-    boardEl = win.querySelector('#solitaire-board');
-    menuEl = win.querySelector('.solitaire-menu');
-    undoBtn = win.querySelector('#solitaire-undo');
-    muteBtn = win.querySelector('#solitaire-mute');
-    diffBtn = win.querySelector('#solitaire-difficulty');
-    statsBtn = win.querySelector('#solitaire-stats');
-    const newBtn = win.querySelector('#solitaire-new');
+    bodyRoot = root;
+    boardEl = root.querySelector('#solitaire-board');
+    menuEl = root.querySelector('.solitaire-menu');
+    undoBtn = root.querySelector('#solitaire-undo');
+    muteBtn = root.querySelector('#solitaire-mute');
+    diffBtn = root.querySelector('#solitaire-difficulty');
+    statsBtn = root.querySelector('#solitaire-stats');
+    const newBtn = root.querySelector('#solitaire-new');
 
     // Stats popover floats below the menu strip. Hidden until requested.
+    // Appended into the shadow root (not the window) so the app's adopted
+    // styles reach it and it sits inside the body.
     statsPanel = document.createElement('div');
     statsPanel.className = 'solitaire-stats-panel';
     statsPanel.hidden = true;
-    win.appendChild(statsPanel);
+    root.appendChild(statsPanel);
 
     menuEl.addEventListener('click', onMenuClick);
     newBtn.addEventListener('click', onNewClick);

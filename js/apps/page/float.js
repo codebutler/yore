@@ -8,6 +8,8 @@
 // Repositioned on selection change, on editor scroll, and on window
 // resize.
 
+import { tooltip } from '../../tooltip.js';
+
 const FLOAT_LEFT  = 'left';
 const FLOAT_RIGHT = 'right';
 const FLOAT_NONE  = 'none';
@@ -41,7 +43,9 @@ function ensurePopover(entry) {
     b.type = 'button';
     b.className = 'write-float-btn';
     b.dataset.float = key;
-    b.title = title;
+    // Shadow-aware tooltip — the global data-tooltip/native-title scraper
+    // can't see buttons inside the window's shadow root.
+    tooltip(b, title);
     if (iconClass) {
       const ic = document.createElement('span');
       ic.className = 'px-icon ' + iconClass;
@@ -93,11 +97,17 @@ function ensurePopover(entry) {
   // the editor (toolbar, status bar, other windows, desktop) so the
   // popover doesn't linger when focus moves elsewhere. Clicks inside
   // the popover itself are exempt.
+  //
+  // The popover + editor live inside the window's shadow root, so a
+  // document-level e.target retargets to the shadow HOST — contains()
+  // on the in-shadow nodes would then miss every in-editor click and
+  // dismiss the popover the instant it opens. Walk the composed path
+  // (which crosses the boundary and carries the real target) instead.
   document.addEventListener('mousedown', (e) => {
     if (state.popover.hidden) return;
-    const target = /** @type {Node} */ (e.target);
-    if (state.popover.contains(target)) return;
-    if (entry.editor.contains(target)) return;
+    const path = e.composedPath();
+    if (path.includes(state.popover)) return;
+    if (path.includes(entry.editor)) return;
     dismiss(state);
   });
 

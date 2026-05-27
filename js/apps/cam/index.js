@@ -7,8 +7,9 @@
 // minimized/closed — keeps the hardware indicator honest.
 
 import { importCss } from '../../css-import.js';
-const styles = await importCss(import.meta.url, './style.css');
-document.adoptedStyleSheets.push(styles);
+// Adopted into the window's shadow root by mountWindow (manifest `styles`),
+// not the global document — the window is isolated.
+const styleSheet = importCss(import.meta.url, './style.css');
 
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
 import { on as busOn } from '../../bus.js';
@@ -68,22 +69,25 @@ async function build() {
     label: 'Cam',
     minimized: true,
     noMaximize: true,
+    isolated: true,
+    styles: [styleSheet],
     body: () => loadTemplate('js/apps/cam/template.html', 'tpl-cam'),
   });
 
   const win = cam.win;
-  cam.view        = win.querySelector('.cam-view');
-  cam.canvas      = win.querySelector('.cam-canvas');
+  const root = /** @type {any} */ (win.$root);
+  cam.view        = root.querySelector('.cam-view');
+  cam.canvas      = root.querySelector('.cam-canvas');
   cam.ctx         = cam.canvas.getContext('2d');
-  cam.video       = win.querySelector('.cam-video');
-  cam.status      = win.querySelector('.cam-status');
-  cam.filterBtn   = win.querySelector('.cam-filter');
-  cam.filterLabel = win.querySelector('.cam-filter-label');
+  cam.video       = root.querySelector('.cam-video');
+  cam.status      = root.querySelector('.cam-status');
+  cam.filterBtn   = root.querySelector('.cam-filter');
+  cam.filterLabel = root.querySelector('.cam-filter-label');
 
   const samplerCanvas = document.createElement('canvas');
   cam.sampler = { canvas: samplerCanvas, ctx: samplerCanvas.getContext('2d', { willReadFrequently: true }) };
 
-  win.querySelector('.cam-toolbar').addEventListener('toolbar-action', (e) => {
+  root.querySelector('.cam-toolbar').addEventListener('toolbar-action', (e) => {
     if (e.detail.act === 'snapshot') snapshot();
   });
 
@@ -105,7 +109,7 @@ async function build() {
     return items;
   };
 
-  const range = win.querySelector('.cam-density input[type="range"]');
+  const range = root.querySelector('.cam-density input[type="range"]');
   range.addEventListener('input', () => {
     cam.detail = Number(range.value) || 96;
   });

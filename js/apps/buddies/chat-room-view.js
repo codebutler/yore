@@ -19,8 +19,10 @@ import { identiconImg } from './identicon.js';
 import { wireComposer } from './composer.js';
 import { openPopover, closePopover } from './popover.js';
 import { renderMentions, containsMentionOf, getMentionContext, commitMention } from './mentions.js';
+// Shared per-window stylesheet, adopted into each room window's shadow root.
+import { styleSheet } from './index.js';
 
-const windows = new Map(); // slug -> { win, elements, unsub, slug }
+const windows = new Map(); // slug -> { win, root, elements, unsub, slug }
 let onOpenIm = null;
 let onOpenGetInfo = null;
 let onSendInvite = null;
@@ -44,23 +46,27 @@ export function setCallbacks(cbs) {
   if (cbs.onSendInvite) onSendInvite = cbs.onSendInvite;
 }
 
-function captureElements(win) {
+// `contentRoot` is the window's shadow content root (captured in openFor's
+// setup). All body queries route through it — the window element only owns
+// the light-DOM chrome. Note `els.root` is the `.cb-talk-room` body wrapper
+// (used for the mobile members-drawer toggle), not the shadow root.
+function captureElements(contentRoot) {
   return {
-    root:    win.querySelector('.cb-talk-room'),
-    topic:   win.querySelector('.cb-talk-room-topic'),
-    log:     win.querySelector('.cb-talk-room-log'),
-    members: win.querySelector('.cb-talk-room-members-list'),
-    membersPanel: win.querySelector('.cb-talk-room-members'),
-    membersBtn:   win.querySelector('.cb-talk-room-members-btn'),
-    membersClose: win.querySelector('.cb-talk-room-members-close'),
-    text:    win.querySelector('.cb-talk-room-textarea'),
-    send:    win.querySelector('.cb-talk-room-send'),
-    topicBtn: win.querySelector('.cb-talk-room-topic-btn'),
-    fmtBold: win.querySelector('[data-fmt="bold"]'),
-    fmtItalic: win.querySelector('[data-fmt="italic"]'),
-    fmtUnderline: win.querySelector('[data-fmt="underline"]'),
-    color: win.querySelector('.cb-talk-tool-color input'),
-    smileyBtn: win.querySelector('.cb-talk-smiley-btn'),
+    root:    contentRoot.querySelector('.cb-talk-room'),
+    topic:   contentRoot.querySelector('.cb-talk-room-topic'),
+    log:     contentRoot.querySelector('.cb-talk-room-log'),
+    members: contentRoot.querySelector('.cb-talk-room-members-list'),
+    membersPanel: contentRoot.querySelector('.cb-talk-room-members'),
+    membersBtn:   contentRoot.querySelector('.cb-talk-room-members-btn'),
+    membersClose: contentRoot.querySelector('.cb-talk-room-members-close'),
+    text:    contentRoot.querySelector('.cb-talk-room-textarea'),
+    send:    contentRoot.querySelector('.cb-talk-room-send'),
+    topicBtn: contentRoot.querySelector('.cb-talk-room-topic-btn'),
+    fmtBold: contentRoot.querySelector('[data-fmt="bold"]'),
+    fmtItalic: contentRoot.querySelector('[data-fmt="italic"]'),
+    fmtUnderline: contentRoot.querySelector('[data-fmt="underline"]'),
+    color: contentRoot.querySelector('.cb-talk-tool-color input'),
+    smileyBtn: contentRoot.querySelector('.cb-talk-smiley-btn'),
   };
 }
 
@@ -375,6 +381,8 @@ export async function openFor(slug, password = null) {
     showWindowGroup(s.win);
     return s;
   }
+  // Capture the shadow content root in setup; body queries route through it.
+  let root = null;
   const win = await mountWindow({
     app: 'buddies',
     title: slug.startsWith('#') ? slug : '#' + slug,
@@ -384,7 +392,10 @@ export async function openFor(slug, password = null) {
     // resize start — no hand-picked pixel floor required.
     minWidth: 'content',
     minHeight: 'content',
+    isolated: true,
+    styles: [styleSheet],
     body: () => loadTemplate('js/apps/buddies/template.html', 'tpl-talk-room'),
+    setup: (_win, contentRoot) => { root = contentRoot; },
   });
   // Desktop opens at a comfortable 600×420; on mobile the auto-maximize
   // from app-mount fills the viewport and we shouldn't clobber it.
@@ -395,8 +406,8 @@ export async function openFor(slug, password = null) {
   // Tag the window so the global TOPIC_BEFORE_MINIMIZE listener can identify
   // it and translate close → leaveRoom.
   win.dataset.roomSlug = slug;
-  const elements = captureElements(win);
-  const state = { win, elements, slug, unsub: null };
+  const elements = captureElements(root);
+  const state = { win, root, elements, slug, unsub: null };
   windows.set(slug, state);
   attachHandlers(state);
   await joinRoom(slug, password);

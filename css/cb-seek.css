@@ -3,7 +3,7 @@
    simple pointer-scrubbed bar. Host wraps it in whatever chrome they
    want (toolbar row, strip, etc.); the bar fills 100% width. */
 
-.cb-seek {
+:host {
   position: relative;
   height: 12px;
   border: 1px solid rgb(var(--c-accent) / 0.4);
@@ -12,7 +12,7 @@
   touch-action: none;
   box-sizing: border-box;
 }
-.cb-seek.is-scrubbing { background: rgb(var(--c-accent) / 0.08); }
+:host(.is-scrubbing) { background: rgb(var(--c-accent) / 0.08); }
 .cb-seek-fill {
   position: absolute;
   top: 0;
@@ -22,4 +22,4 @@
   background: rgb(var(--c-accent) / 0.45);
   pointer-events: none;
 }
-.cb-seek:hover .cb-seek-fill { background: rgb(var(--c-accent) / 0.55); }
+:host(:hover) .cb-seek-fill { background: rgb(var(--c-accent) / 0.55); }

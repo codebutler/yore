@@ -1,10 +1,10 @@
 <template id="tpl-mail">
   <div class="mail-body">
     <cb-toolbar class="mail-toolbar">
-      <button class="mail-btn mail-compose-btn" title="Compose new message" aria-label="Compose new message"><span class="px-icon px-pen-square"></span></button>
-      <button class="mail-btn mail-reply-btn" title="Reply" aria-label="Reply" disabled><span class="px-icon px-undo"></span></button>
-      <button class="mail-btn mail-forward-btn" title="Forward" aria-label="Forward" disabled><span class="px-icon px-forward"></span></button>
-      <button class="mail-btn mail-delete-btn" title="Delete" aria-label="Delete" disabled><span class="px-icon px-delete"></span></button>
+      <button class="mail-btn mail-compose-btn" aria-label="Compose new message"><span class="px-icon px-pen-square"></span></button>
+      <button class="mail-btn mail-reply-btn" aria-label="Reply" disabled><span class="px-icon px-undo"></span></button>
+      <button class="mail-btn mail-forward-btn" aria-label="Forward" disabled><span class="px-icon px-forward"></span></button>
+      <button class="mail-btn mail-delete-btn" aria-label="Delete" disabled><span class="px-icon px-delete"></span></button>
     </cb-toolbar>
     <div class="mail-main">
       <div class="mail-folders">
@@ -46,10 +46,10 @@
       </div>
     </div>
     <cb-statusbar class="mail-statusbar">
-      <div class="mail-identity" title="Your Mail address — share this so others can write to you">
+      <div class="mail-identity">
         <span class="mail-identity-label">Your address:</span>
         <span class="mail-identity-value"></span>
-        <button type="button" class="mail-btn mail-identity-copy" title="Copy full pubkey" aria-label="Copy address"><span class="px-icon px-copy"></span></button>
+        <button type="button" class="mail-btn mail-identity-copy" aria-label="Copy address"><span class="px-icon px-copy"></span></button>
       </div>
     </cb-statusbar>
   </div>

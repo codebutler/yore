@@ -11,8 +11,23 @@
 // actually deleted.
 
 import { importCss } from '../../css-import.js';
-const styles = await importCss(import.meta.url, './style.css');
-document.adoptedStyleSheets.push(styles);
+// Adopted into each window's shadow root by mountWindow (manifest `styles`),
+// not the global document — the window is isolated, so the page's CSS can't
+// leak in and ours can't leak out. Kept as promises; resolveAppSheets awaits
+// them. Filer's body is the shared folder-view (grid/list) + path bar +
+// view/sidebar toggles, so the sheets that style those shared widgets are
+// adopted alongside Filer's own style.css:
+//   cb-path-bar     — the Back/Forward/Up + breadcrumb toolbar
+//   cb-folder-view  — the icon grid / list-table listing body
+//   cb-view-toggle  — the list|icons + sidebar segmented buttons
+//   cb-desktop-icon — supplies .cb-marquee (rubber-band) + .cb-tile-rename,
+//                     both of which mount inside the grid (shadow). Its
+//                     desktop-specific selectors simply don't match here.
+const styleSheet     = importCss(import.meta.url, './style.css');
+const pathBarSheet   = importCss(import.meta.url, '../../../css/cb-path-bar.css');
+const folderSheet    = importCss(import.meta.url, '../../../css/cb-folder-view.css');
+const viewToggleSheet = importCss(import.meta.url, '../../../css/cb-view-toggle.css');
+const desktopIconSheet = importCss(import.meta.url, '../../../css/cb-desktop-icon.css');
 
 import { mountWindow, getInstanceWindow, clearInstanceCache } from '../../app-mount.js';
 import { appWindows } from '../../app-registry.js';
@@ -96,9 +111,15 @@ export async function openFiler(path = '/') {
     // Stub body — refresh() fills it after history + nav are wired.
     width: 420,
     height: 320,
+    isolated: true,
+    styles: [styleSheet, pathBarSheet, folderSheet, viewToggleSheet, desktopIconSheet],
     body: () => document.createElement('div'),
   });
   if (typeof win.applyHeight === 'function') win.applyHeight(320);
+  // Content root: the cb-body shadow root for this isolated window. All
+  // body queries (grid tiles, path bar, sidebar) go through here; chrome
+  // (titlebar, taskbar) stays on `win`.
+  /** @type {any} */ (win)._filerRoot = win.$root;
 
   // History tracks inode ids; the current path is derived for display.
   win._filerHistory = [start.id];
@@ -128,9 +149,11 @@ export async function openFiler(path = '/') {
   // refresh); we just delegate so Filer and the file picker share it.
   win.setKeyHandler((e) => {
     if (isTextInput(e)) return false;
+    // Body lives in the shadow root — query tiles through it, not `win`.
+    const root = /** @type {any} */ (win)._filerRoot;
     // Enter: open the selected tile (same as double-click).
     if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
-      const sel = /** @type {any} */ (win.querySelector('.cb-folder-view-tile.is-selected'));
+      const sel = /** @type {any} */ (root.querySelector('.cb-folder-view-tile.is-selected'));
       if (sel?._tileOpen) { sel._tileOpen(); return true; }
       return false;
     }
@@ -139,7 +162,7 @@ export async function openFiler(path = '/') {
     // key). Quick Look's own pushHandler owns dismissal once it's open.
     if ((e.key === ' ' || e.code === 'Space') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
       if (isQuickLookOpen()) { closeQuickLook(); return true; }
-      const selected = /** @type {HTMLElement | null} */ (win.querySelector('.cb-folder-view-tile.is-selected'));
+      const selected = /** @type {HTMLElement | null} */ (root.querySelector('.cb-folder-view-tile.is-selected'));
       if (!selected) return false;
       const path = selected.dataset.path;
       if (!path) return false;
@@ -151,7 +174,7 @@ export async function openFiler(path = '/') {
     // AND re-target the preview — matches macOS Quick Look's "browse
     // through files" behavior.
     if (consumed && isQuickLookOpen()) {
-      const sel = /** @type {HTMLElement | null} */ (win.querySelector('.cb-folder-view-tile.is-selected'));
+      const sel = /** @type {HTMLElement | null} */ (root.querySelector('.cb-folder-view-tile.is-selected'));
       const p = sel?.dataset.path;
       if (p) vfsStat(p).then((entry) => { if (entry) openQuickLook(entry); }).catch(() => {});
     }
@@ -221,26 +244,30 @@ async function refresh(win, path, idOverride, onIdChange) {
     // window was originally opened with. See app-mount.js geom notes.
     win._geomKey = `filer:${idOverride}`;
   }
-  const body = win.querySelector('cb-body');
-  if (!body) return;
+  // Body content lives in the shadow root for this isolated window — the
+  // stub <div> from mount, then each render's .cb-filer, is appended here
+  // (not into cb-body's light DOM).
+  const root = /** @type {any} */ (win)._filerRoot || win.$root;
+  if (!root) return;
   // Destroy the prior folder-view (unwires its marquee listener) and path
   // bar (pops a pending path-edit keyboard handler) before swapping in the
   // new render. The tree sidebar element is held by win._filerTree and
   // re-parented into the fresh markup, so clearing the body is safe.
   /** @type {any} */ (win)._filerView?.destroy?.();
   /** @type {any} */ (win)._filerPathBar?.destroy?.();
-  while (body.firstChild) body.removeChild(body.firstChild);
+  while (root.firstChild) root.removeChild(root.firstChild);
   const rendered = await renderFiler(path, buildNav(win), {
+    win,
     selectedPaths,
     treeEl: /** @type {any} */ (win)._filerTree?.el,
   });
   /** @type {any} */ (win)._filerView = /** @type {any} */ (rendered)._folderView || null;
   /** @type {any} */ (win)._filerPathBar = /** @type {any} */ (rendered)._pathBar || null;
-  body.appendChild(rendered);
+  root.appendChild(rendered);
   const newLabel = pathLabel(path);
-  const title = win.querySelector('.cb-title-label');
-  if (title?.firstChild) title.firstChild.nodeValue = newLabel;
-  win.setAttribute('label', newLabel);
+  // Retitle through the window helper — the titlebar lives in light DOM,
+  // and setTitle reflows the rendered label + keeps the attribute in sync.
+  win.setTitle(newLabel);
   // Taskbar reflects the current view, not just the launcher. The root
   // gets the computer glyph (no entry exists for '/' itself); every
   // other path goes through the shared resolver so curated synthetic

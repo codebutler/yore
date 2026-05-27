@@ -169,10 +169,17 @@
 }
 /* On mobile the cluster is stacked vertically with no chrome between
    panels — without a stronger backing the canvas reads as a blank gap
-   when no audio is playing. */
-html.mobile cb-window[app="amp"] .amp-viz {
+   when no audio is playing. The body lives in the isolated window's
+   shadow, so the mobile flag arrives as the `mobile` attribute mirrored
+   onto the shadow host (cb-body) — target it with :host([mobile]). */
+:host([mobile]) .amp-viz {
     background: rgb(var(--c-accent) / 0.18);
 }
+/* CHROME (document-adopted copy only): the Viz subordinate's top border
+   lives on the cb-window host in light DOM, outside every shadow root, so
+   it can't be reached from a shadow-adopted sheet (:host here is cb-body,
+   not cb-window). This rule does nothing in the shadow copy and applies
+   via the global-document copy adopted in index.js. */
 html.mobile cb-window[app="amp"][title="Viz"] {
     border-top-color: rgb(var(--c-accent) / 0.55) !important;
 }
@@ -346,7 +353,11 @@ html.mobile cb-window[app="amp"][title="Viz"] {
    global cb-window rule hides chrome on non-lead group members; this
    re-enables ONLY the close. Minimize/maximize stay hidden — the
    cluster minimizes as a unit. Size matches the cb-collapse on the
-   small subordinate titlebar (8×8). */
+   small subordinate titlebar (8×8).
+   CHROME (document-adopted copy only): cb-close lives on the cb-window
+   host in light DOM, outside every shadow root, so this is applied via
+   the global-document copy of this sheet adopted in index.js — it matches
+   nothing inside a window's shadow root. */
 cb-window[group="amp"]:not([group-lead]) cb-close {
     display: block;
     width: 8px;

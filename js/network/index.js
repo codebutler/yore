@@ -16,8 +16,9 @@
 // once from main.js, exports a small public API, manages its own state.
 
 import { importCss } from '../css-import.js';
-const styles = await importCss(import.meta.url, './style.css');
-document.adoptedStyleSheets.push(styles);
+// Dial-up modal styles are adopted into that window's shadow root (it's
+// isolated like every cb-window), not the global document.
+const styleSheet = importCss(import.meta.url, './style.css');
 
 import { add as addTray, update as updateTray, flashActivity as flashTrayActivity } from '../taskbar/tray.js';
 import { mountWindow } from '../app-mount.js';
@@ -386,7 +387,16 @@ function probeOnce(timeoutMs, opts) {
   });
 }
 
+// Dev/test seam: `?mocknet=1` forces the connect sequence to succeed without
+// real signaling relays (which need the internet), so the online state and
+// the post-connect UI (stats panel, auto-close) can be exercised headless /
+// in the visual harness. Only the reachability probes short-circuit; the rest
+// of runConnect — phase pacing, setState('online'), the auto-close timer —
+// runs unchanged. Strictly opt-in via the query param; no effect otherwise.
+const MOCK_NET = (() => { try { return new URLSearchParams(location.search).get('mocknet') === '1'; } catch { return false; } })();
+
 async function probeWebrtc(opts) {
+  if (MOCK_NET) return true;
   const { timeoutMs = 5000, attempts = 2, onHost, onSrflx } = /** @type {{ timeoutMs?: number, attempts?: number, onHost?: () => void, onSrflx?: (s: string) => void }} */ (opts || {});
   for (let i = 0; i < attempts; i++) {
     const result = await probeOnce(timeoutMs, { onHost, onSrflx });
@@ -405,6 +415,7 @@ async function probeWebrtc(opts) {
 // slug means the probe room is effectively private.
 async function probeRelays(trystero, opts) {
   const { timeoutMs = 4000, onProgress } = /** @type {{ timeoutMs?: number, onProgress?: (p: { openCount: number, total: number }) => void }} */ (opts || {});
+  if (MOCK_NET) { try { onProgress?.({ openCount: 3, total: 3 }); } catch {} return true; }
   if (typeof trystero.getRelaySockets !== 'function') return true; // can't introspect — assume ok
   const slug = 'probe-' + Math.random().toString(36).slice(2, 12);
   let probeRoom;
@@ -705,6 +716,7 @@ function trayContext(e) {
 
 let modalWin = null;
 let modalEls = null;
+let modalPromise = null;  // in-flight ensureModal() mount, shared by concurrent callers
 // True when the user explicitly opened the modal (tray click or
 // "Status…" from the context menu). Suppresses the auto-close that
 // fires when ensureOnline()'s auto-opened dialog reaches "Connected!"
@@ -713,44 +725,63 @@ let userOpenedModal = false;
 
 async function ensureModal() {
   if (modalWin) return modalWin;
-  modalWin = await mountWindow({
-    app: 'network',
-    title: 'Network',
-    minimized: true,
-    utility: true,
-    noMinimize: true,
-    noMaximize: true,
-    noTaskButton: true,
-    noResize: true,
-    center: true,
-    body: () => loadTemplate('js/network/template.html', 'tpl-network-dialup'),
-  });
-  // 'network' isn't in the app registry (it's a system service), so
-  // glyphForApp returns null. Pin the modem glyph directly on the window
-  // so the switcher's icon slot resolves it via win.getAttribute('icon').
-  modalWin.setAttribute('icon', 'px-modem');
-  modalEls = {
-    status:   modalWin.querySelector('.cb-network-status'),
-    progressWrap: modalWin.querySelector('.cb-network-progress'),
-    progress: modalWin.querySelector('.cb-network-progress-bar'),
-    error:    modalWin.querySelector('.cb-network-error'),
-    connect:  modalWin.querySelector('.cb-network-connect'),
-    cancel:   modalWin.querySelector('.cb-network-cancel'),
-    retry:    modalWin.querySelector('.cb-network-retry'),
-    disconnect: modalWin.querySelector('.cb-network-disconnect'),
-    stats:    modalWin.querySelector('.cb-network-stats'),
-    statPeers:    modalWin.querySelector('.cb-network-stat-peers'),
-    statRooms:    modalWin.querySelector('.cb-network-stat-rooms'),
-    statRelays:   modalWin.querySelector('.cb-network-stat-relays'),
-    statTx:       modalWin.querySelector('.cb-network-stat-tx'),
-    statRx:       modalWin.querySelector('.cb-network-stat-rx'),
-  };
-  modalEls.connect.addEventListener('click', () => ensureOnline().catch(() => {}));
-  modalEls.retry.addEventListener('click',   () => ensureOnline().catch(() => {}));
-  modalEls.cancel.addEventListener('click',  () => { cancelRequested = true; });
-  modalEls.disconnect.addEventListener('click', () => disconnect());
-  updateModalForState();
-  return modalWin;
+  // ensureOnline() fires showModal() and runConnect() WITHOUT awaiting, and
+  // both await ensureModal(). mountWindow is async (it adopts the shadow
+  // stylesheet), so a plain `if (modalWin)` guard races: both calls pass it
+  // before modalWin is set and each mounts a window, leaving an orphan that
+  // never closes (auto-close only hides the one modalWin points at). Cache
+  // the in-flight promise so concurrent callers share a single mount.
+  if (modalPromise) return modalPromise;
+  modalPromise = (async () => {
+    const win = await mountWindow({
+      app: 'network',
+      title: 'Network',
+      minimized: true,
+      utility: true,
+      noMinimize: true,
+      noMaximize: true,
+      noTaskButton: true,
+      noResize: true,
+      center: true,
+      isolated: true,
+      styles: [styleSheet],
+      body: () => loadTemplate('js/network/template.html', 'tpl-network-dialup'),
+    });
+    // 'network' isn't in the app registry (it's a system service), so
+    // glyphForApp returns null. Pin the modem glyph directly on the window
+    // so the switcher's icon slot resolves it via win.getAttribute('icon').
+    win.setAttribute('icon', 'px-modem');
+    // Route the titlebar × through hideModal() so it clears userOpenedModal
+    // like every other close path. Without this, closing a user-opened modal
+    // via × leaves the flag stuck true, which then suppresses the auto-close
+    // on the next app-triggered (ensureOnline) connect.
+    win._closeAction = () => hideModal();
+    const root = /** @type {any} */ (win.$root);
+    modalEls = {
+      status:   root.querySelector('.cb-network-status'),
+      progressWrap: root.querySelector('.cb-network-progress'),
+      progress: root.querySelector('.cb-network-progress-bar'),
+      error:    root.querySelector('.cb-network-error'),
+      connect:  root.querySelector('.cb-network-connect'),
+      cancel:   root.querySelector('.cb-network-cancel'),
+      retry:    root.querySelector('.cb-network-retry'),
+      disconnect: root.querySelector('.cb-network-disconnect'),
+      stats:    root.querySelector('.cb-network-stats'),
+      statPeers:    root.querySelector('.cb-network-stat-peers'),
+      statRooms:    root.querySelector('.cb-network-stat-rooms'),
+      statRelays:   root.querySelector('.cb-network-stat-relays'),
+      statTx:       root.querySelector('.cb-network-stat-tx'),
+      statRx:       root.querySelector('.cb-network-stat-rx'),
+    };
+    modalEls.connect.addEventListener('click', () => ensureOnline().catch(() => {}));
+    modalEls.retry.addEventListener('click',   () => ensureOnline().catch(() => {}));
+    modalEls.cancel.addEventListener('click',  () => { cancelRequested = true; });
+    modalEls.disconnect.addEventListener('click', () => disconnect());
+    modalWin = win;  // publish only once fully wired
+    updateModalForState();
+    return win;
+  })();
+  return modalPromise;
 }
 
 async function showModal() {

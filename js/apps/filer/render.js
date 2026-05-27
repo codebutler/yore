@@ -6,6 +6,7 @@
 
 import { createFolderView } from '../../folder-view.js';
 import { createPathBar } from '../../path-bar.js';
+import { tooltip } from '../../tooltip.js';
 
 const VIEW_KEY = 'filer.viewMode';
 function getViewMode() {
@@ -30,11 +31,15 @@ function setSidebarVisible(on) {
 /**
  * @param {string} path
  * @param {any} navigate
- * @param {{ selectedPaths?: Set<string>, treeEl?: HTMLElement }} [opts]
+ * @param {{ win?: any, selectedPaths?: Set<string>, treeEl?: HTMLElement }} [opts]
  */
 export async function renderFiler(path, navigate, opts = {}) {
   const selectedPaths = opts.selectedPaths || new Set();
   const treeEl = opts.treeEl || null;
+  // The host window. Passed explicitly because the body now lives in a
+  // shadow root — root.closest('cb-window') can't cross the boundary, so
+  // the selection callback would never reach the window otherwise.
+  const win = opts.win || null;
   const root = document.createElement('div');
   root.className = 'cb-filer';
 
@@ -89,7 +94,9 @@ export async function renderFiler(path, navigate, opts = {}) {
     glyph.className = 'px-icon ' + (v === 'list' ? 'px-bulletlist' : 'px-grid-2x2');
     btn.appendChild(glyph);
     const viewLabel = v === 'list' ? 'List view' : 'Icon view';
-    btn.dataset.tooltip = viewLabel;
+    // Direct per-element tooltip (the global data-tooltip delegate can't
+    // see elements inside the window's shadow root).
+    tooltip(btn, viewLabel);
     btn.setAttribute('aria-label', viewLabel);
     btn.addEventListener('click', () => {
       if (mode === v) return;
@@ -117,14 +124,15 @@ export async function renderFiler(path, navigate, opts = {}) {
     const glyph = document.createElement('span');
     glyph.className = 'px-icon px-sidebar';
     sb.appendChild(glyph);
-    sb.dataset.tooltip = label();
+    // Direct per-element tooltip (shadow-root safe — see view toggle above).
+    tooltip(sb, label());
     sb.setAttribute('aria-label', label());
     sb.addEventListener('click', () => {
       visible = !visible;
       setSidebarVisible(visible);
       sideAside.hidden = !visible;
       sb.classList.toggle('is-selected', visible);
-      sb.dataset.tooltip = label();
+      tooltip(sb, label());
       sb.setAttribute('aria-label', label());
     });
     group.appendChild(sb);
@@ -149,7 +157,6 @@ export async function renderFiler(path, navigate, opts = {}) {
       openEntry(entry);
     },
     onSelectionChange: (paths) => {
-      const win = root.closest('cb-window');
       if (win) /** @type {any} */ (win)._filerSelectedPaths = paths;
     },
     onListChange: (entries) => {

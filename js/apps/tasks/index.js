@@ -4,8 +4,9 @@
 // Active / Completed), inline rename, and a due-date menu round it out.
 
 import { importCss } from '../../css-import.js';
-const styles = await importCss(import.meta.url, './style.css');
-document.adoptedStyleSheets.push(styles);
+// Adopted into the window's shadow root by mountWindow (via the manifest's
+// `styles`), not the global document — the window is isolated.
+const styleSheet = importCss(import.meta.url, './style.css');
 
 import { mountWindow } from '../../app-mount.js';
 import { isMobile } from '../../mobile.js';
@@ -25,6 +26,9 @@ import { toDateStr, addDays, formatDue, dueClass } from './dates.js';
 
 export function create() {
   let mainWin = null;
+  // Content root (the window's shadow root) — captured in setup, used for
+  // all body queries since the window is isolated.
+  let bodyRoot = null;
   const els = {};
   let filter = 'all';          // 'all' | 'active' | 'done'
   let editingId = null;        // task id currently being inline-edited
@@ -47,6 +51,8 @@ export function create() {
       height: 480,
       minWidth: 300,
       minHeight: 260,
+      isolated: true,
+      styles: [styleSheet],
       body: () => loadTemplate('js/apps/tasks/template.html', 'tpl-tasks'),
       setup: wireUp,
     });
@@ -68,15 +74,16 @@ export function create() {
     storeUnsub = null;
   }
 
-  function wireUp(win) {
+  function wireUp(win, root) {
     mainWin = win;
-    els.input  = win.querySelector('.tasks-input');
-    els.addBtn = win.querySelector('.tasks-add-btn');
-    els.tabs   = win.querySelector('.tasks-filter');
-    els.list   = win.querySelector('.tasks-list');
-    els.empty  = win.querySelector('.tasks-empty');
-    els.count  = win.querySelector('.tasks-count');
-    els.clear  = win.querySelector('.tasks-clear');
+    bodyRoot = root;
+    els.input  = root.querySelector('.tasks-input');
+    els.addBtn = root.querySelector('.tasks-add-btn');
+    els.tabs   = root.querySelector('.tasks-filter');
+    els.list   = root.querySelector('.tasks-list');
+    els.empty  = root.querySelector('.tasks-empty');
+    els.count  = root.querySelector('.tasks-count');
+    els.clear  = root.querySelector('.tasks-clear');
 
     els.input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') { e.preventDefault(); addFromInput(); }
@@ -191,13 +198,22 @@ export function create() {
   // Native <input type="date"> inside a system dialog. The bespoke date
   // primitive is a known gap (see CLAUDE.md); Calendar's editor uses the
   // native control the same way, and it stays contained to this dialog.
+  // customDialog renders the body OUTSIDE the window (a sibling in #content,
+  // not inside the window's shadow root), so the app's adopted stylesheet
+  // can't reach it — these few styles are set inline. Theme tokens still
+  // resolve here since they're inherited :root custom properties.
   async function pickDate(id) {
     const t = getTask(id);
     const body = document.createElement('div');
     body.className = 'tasks-datepick';
+    body.style.cssText = 'display:flex;justify-content:center;padding:4px 0;';
     const input = document.createElement('input');
     input.type = 'date';
     input.className = 'tasks-date-input';
+    input.style.cssText =
+      'background:var(--bg-input);color:rgb(var(--c-fg));' +
+      'border:1px solid rgb(var(--c-accent) / 0.5);' +
+      "font-family:'VT323', monospace;font-size:16px;padding:4px 8px;";
     input.value = t?.due || toDateStr(now());
     body.appendChild(input);
     setTimeout(() => input.focus(), 0);

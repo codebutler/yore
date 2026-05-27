@@ -38,7 +38,19 @@
 //                                // the label (e.g. 'px-folder')
 //     title?:string }            // optional tooltip on the row
 //
-// Styling: see css/cb-tree.css.
+// Styling: see css/cb-tree.css. Self-contained — renders its rows into its
+// own shadow root and adopts both icons.css (the expand/collapse twist + any
+// node `icon` is a mask-based .px-icon, whose rule must live inside the shadow)
+// and its own sheet, so it styles correctly in a legacy light-DOM app or
+// inside an isolated app's shadow root. icons.css is adopted first so the
+// component's own glyph sizing overrides win.
+
+import { importCss } from '../css-import.js';
+
+const sheets = await Promise.all([
+  importCss(import.meta.url, '../../css/icons.css'),
+  importCss(import.meta.url, '../../css/cb-tree.css'),
+]);
 
 class CbTree extends HTMLElement {
   constructor() {
@@ -52,6 +64,8 @@ class CbTree extends HTMLElement {
     if (this._init) return;
     this._init = true;
     if (!this.hasAttribute('role')) this.setAttribute('role', 'tree');
+    this._root = this.attachShadow({ mode: 'open' });
+    this._root.adoptedStyleSheets = sheets;
     this._render();
   }
 
@@ -92,14 +106,15 @@ class CbTree extends HTMLElement {
   }
 
   _render() {
-    while (this.firstChild) this.removeChild(this.firstChild);
+    const root = this._root;
+    while (root.firstChild) root.removeChild(root.firstChild);
     this._renderNodes(this._nodes, 0);
   }
 
   _renderNodes(nodes, depth) {
     for (const node of nodes) {
       const isBranch = Array.isArray(node.children);
-      this.appendChild(this._buildRow(node, depth, isBranch));
+      this._root.appendChild(this._buildRow(node, depth, isBranch));
       if (isBranch && this._expanded.has(node.id)) {
         this._renderNodes(node.children, depth + 1);
       }
@@ -163,6 +178,7 @@ class CbTree extends HTMLElement {
       this.dispatchEvent(new CustomEvent('tree-select', {
         detail: { id: node.id, node, kind: isBranch ? 'branch' : 'leaf' },
         bubbles: true,
+        composed: true,
       }));
       // Auto-expand a collapsed branch when its label is clicked — the
       // user's intent is "show me what's in here", same as Finder.
@@ -182,6 +198,7 @@ class CbTree extends HTMLElement {
     this.dispatchEvent(new CustomEvent('tree-toggle', {
       detail: { id: node.id, node, expanded: willExpand },
       bubbles: true,
+      composed: true,
     }));
   }
 }

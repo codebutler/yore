@@ -96,12 +96,14 @@ async function makeAlias(entry) {
   }
 }
 
-function renameEntry(entry) {
+function renameEntry(entry, root) {
   // Inline rename — the tile's name label flips to a text input,
   // commit/cancel via Enter/Escape (or blur). Renames by inode id
   // (id stays the same; only `name` changes), so any open editor /
-  // Properties window holding this id stays attached.
+  // Properties window holding this id stays attached. `root` scopes the
+  // tile lookup to the right tree (a window's shadow root, or document).
   startInlineRename(entry.path, {
+    root,
     onCommit: async (next) => {
       try { await vfsRenameById(entry.id, { name: next, parentId: undefined }); }
       catch (err) { console.error('[icon-menu] rename failed:', err); }
@@ -138,9 +140,9 @@ function pinTargetFor(entry) {
  * @param {number} x
  * @param {number} y
  * @param {*} entry
- * @param {{ onOpen?: any }} [opts]
+ * @param {{ onOpen?: any, root?: any }} [opts]
  */
-export async function openIconMenu(x, y, entry, { onOpen } = {}) {
+export async function openIconMenu(x, y, entry, { onOpen, root } = {}) {
   const writable = isWritableEntry(entry);
   const inTrash  = isInTrash(entry.path);
   // Items in the trash get Restore instead of Move to Trash.
@@ -170,7 +172,7 @@ export async function openIconMenu(x, y, entry, { onOpen } = {}) {
     { label: 'Open',       action: () => onOpen?.(entry) },
     { label: 'Quick Look', action: () => openQuickLook(entry) },
     { separator: true },
-    { label: 'Rename',         action: () => renameEntry(entry), disabled: !writable || inTrash },
+    { label: 'Rename',         action: () => renameEntry(entry, root), disabled: !writable || inTrash },
     { label: 'Make Alias',     action: () => makeAlias(entry), disabled: !canMakeAlias },
     ...(pinItem ? [pinItem] : []),
     inTrash

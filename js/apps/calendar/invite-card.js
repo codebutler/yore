@@ -7,12 +7,32 @@
 // registered for the envelope's kind. This file imports nothing from
 // Mail at module scope so the Mail side has no Calendar dependency.
 
+import { importCss } from '../../css-import.js';
 import { current as currentMailIdentity, loadOrCreate as loadMailIdentity } from '../mail/identity.js';
 import { respondToInvite } from './invites.js';
 import { categoryColor, categoryFor } from './categories.js';
 import { formatDateLong, formatTimeRange } from './util/date.js';
 
+// The card renders inside Mail's window, which is an isolated shadow root —
+// so its CSS must be adopted into whatever root the card lands in (Mail's
+// ShadowRoot when isolated, or `document` otherwise; both expose
+// adoptedStyleSheets), NOT into Calendar's own shadow. Adopt once per root.
+const inviteSheet = importCss(import.meta.url, './invite-card.css');
+const adoptedRoots = new WeakSet();
+
+function ensureInviteSheet(host) {
+  const root = host.getRootNode();
+  if (!root || adoptedRoots.has(root)) return;
+  adoptedRoots.add(root);
+  inviteSheet.then((sheet) => {
+    if (!root.adoptedStyleSheets.includes(sheet)) {
+      root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
+    }
+  });
+}
+
 export function renderInviteCard(env, host) {
+  ensureInviteSheet(host);
   host.replaceChildren();
   host.classList.add('cal-invite-card-host');
 

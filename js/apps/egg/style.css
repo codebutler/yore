@@ -2,7 +2,7 @@
  * The silhouette is two stacked rounded shapes: a wider top with the
  * LCD bezel inset, and a narrower bottom holding the three buttons. */
 
-@scope (cb-window[app="egg"]) {
+/* Isolated — the shadow root is the scope; rules apply directly. */
   .tama-body {
     padding: 14px 18px 18px;
     display: flex;
@@ -116,7 +116,6 @@
         radial-gradient(ellipse at 50% 40%, #aac28a 0%, #7c9268 75%, #647a52 100%);
     }
   }
-}
 
 /* Tray attention overlay used to live here when Egg was the first
    app to wire up an attention dot. The dot now lives in
@@ -128,7 +127,7 @@
    axis stretch is the default. Pin the device to its content height by
    aligning items at top instead of stretching. Outside @scope so the
    `html.mobile` selector can reach in. */
-html.mobile cb-window[app="egg"] .tama-body {
+:host([mobile]) .tama-body {
   align-items: flex-start;
   padding-top: 24px;
 }

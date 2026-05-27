@@ -3,8 +3,11 @@
 // itself owns its own status/score/pass UI inside the board.
 
 import { importCss } from '../../css-import.js';
-const styles = await importCss(import.meta.url, './style.css');
-document.adoptedStyleSheets.push(styles);
+import { tooltip } from '../../tooltip.js';
+// Adopted into this window's shadow root by mountWindow (via the manifest's
+// `styles`), not the global document — the window is isolated. Kept as a
+// promise; resolveAppSheets awaits it.
+const styleSheet = importCss(import.meta.url, './style.css');
 
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
 import { activateWindow } from '../../windows.js';
@@ -37,6 +40,8 @@ export function create() {
       title: 'Hearts',
       singleton: true,
       minimized: true,
+      isolated: true,
+      styles: [styleSheet],
       body: () => loadTemplate('js/apps/hearts/template.html', 'tpl-hearts'),
       setup: wireUp,
     });
@@ -97,15 +102,18 @@ export function create() {
     return false;
   }
 
-  function wireUp(mountedWin) {
+  function wireUp(mountedWin, root) {
     win = mountedWin;
-    boardEl = /** @type {HTMLElement} */ (win.querySelector('#hearts-board'));
-    newBtn  = win.querySelector('#hearts-new');
-    muteBtn = win.querySelector('#hearts-mute');
+    boardEl = /** @type {HTMLElement} */ (root.querySelector('#hearts-board'));
+    newBtn  = root.querySelector('#hearts-new');
+    muteBtn = root.querySelector('#hearts-mute');
 
     const min = hearts.MIN_W && hearts.MIN_H ? { w: hearts.MIN_W, h: hearts.MIN_H } : { w: 720, h: 500 };
     boardEl.style.width  = min.w + 'px';
     boardEl.style.height = min.h + 'px';
+
+    tooltip(newBtn, 'New game (N)');
+    tooltip(muteBtn, 'Mute (M)');
 
     newBtn.addEventListener('click', onNewClick);
     muteBtn.addEventListener('click', onMuteClick);

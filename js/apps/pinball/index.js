@@ -22,8 +22,9 @@
 //   Space              — hold to charge plunger, release to launch
 
 import { importCss } from '../../css-import.js';
-const styles = await importCss(import.meta.url, './style.css');
-document.adoptedStyleSheets.push(styles);
+// Adopted into the window's shadow root by mountWindow (manifest `styles`),
+// not the global document — the window is isolated.
+const styleSheet = importCss(import.meta.url, './style.css');
 
 import { mountWindow, getSingletonWindow } from '../../app-mount.js';
 import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
@@ -562,6 +563,8 @@ export function create() {
       minimized: true,
       noResize: true,
       noMaximize: true,
+      isolated: true,
+      styles: [styleSheet],
       minWidth: PF_W,
       minHeight: PF_H + 60,
       body: () => loadTemplate('js/apps/pinball/template.html', 'tpl-pinball'),
@@ -606,16 +609,16 @@ export function create() {
     render();
   }
 
-  function wireUp(mountedWin) {
+  function wireUp(mountedWin, root) {
     win = mountedWin;
-    canvas    = /** @type {HTMLCanvasElement} */ (win.querySelector('#pinball-canvas'));
+    canvas    = /** @type {HTMLCanvasElement} */ (root.querySelector('#pinball-canvas'));
     ctx       = canvas.getContext('2d');
-    scoreEl   = win.querySelector('#pinball-score');
-    ballsEl   = win.querySelector('#pinball-balls');
-    overlayEl = win.querySelector('#pinball-overlay');
+    scoreEl   = root.querySelector('#pinball-score');
+    ballsEl   = root.querySelector('#pinball-balls');
+    overlayEl = root.querySelector('#pinball-overlay');
 
     overlayEl.addEventListener('click', onOverlayClick);
-    win.querySelector('[data-act="new-game"]')?.addEventListener('click', () => startNewGame());
+    root.querySelector('[data-act="new-game"]')?.addEventListener('click', () => startNewGame());
     win.setKeyHandler(onKeyDown);
 
     buildPlayfield();

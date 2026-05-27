@@ -4,8 +4,19 @@
 // to the right view modules.
 
 import { importCss } from '../../css-import.js';
-const styles = await importCss(import.meta.url, './style.css');
-document.adoptedStyleSheets.push(styles);
+// Per-window content styles are adopted into each window's shadow root by
+// mountWindow (manifest `styles`), not the global document — every buddies
+// window is isolated. Kept as a promise; resolveAppSheets awaits it. The
+// view modules import this same promise so all windows share one sheet.
+export const styleSheet = importCss(import.meta.url, './style.css');
+// Popover/context-menu styles, on the other hand, are appended to
+// document.body by js/apps/buddies/popover.js (right-click menus, the
+// smiley picker, @-mention autocomplete) — they live OUTSIDE every
+// window's shadow, so their CSS must stay on the global document. This is
+// the same "global-by-design" exception other apps use for body-mounted
+// floaters. Push once at module load.
+const popoverStyles = await importCss(import.meta.url, './popover-styles.css');
+document.adoptedStyleSheets.push(popoverStyles);
 
 import * as signon from './signon-view.js';
 import * as buddyList from './buddy-list-view.js';

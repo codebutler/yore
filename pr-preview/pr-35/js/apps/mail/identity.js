@@ -7,6 +7,7 @@ const KEY = 'me';
 
 let dbPromise = null;
 let cached = null;
+let loadPromise = null;  // in-flight loadOrCreate(), shared by concurrent callers
 
 function openDb() {
   if (dbPromise) return dbPromise;
@@ -70,20 +71,26 @@ async function generateKeypair() {
 
 export async function loadOrCreate() {
   if (cached) return cached;
-  const store = await tx();
-  let rec = await reqP(store.get(KEY));
-  if (!rec) {
-    const kp = await generateKeypair();
-    rec = {
-      ...kp,
-      screenName: autogenScreenName(),
-      createdTs: Date.now(),
-    };
-    const w = await tx('readwrite');
-    await reqP(w.put(rec, KEY));
-  }
-  cached = await rehydrate(rec);
-  return cached;
+  // Share one in-flight load across concurrent callers; otherwise a first-run
+  // race generates two keypairs and the last put() wins (mail identity churn).
+  if (loadPromise) return loadPromise;
+  loadPromise = (async () => {
+    const store = await tx();
+    let rec = await reqP(store.get(KEY));
+    if (!rec) {
+      const kp = await generateKeypair();
+      rec = {
+        ...kp,
+        screenName: autogenScreenName(),
+        createdTs: Date.now(),
+      };
+      const w = await tx('readwrite');
+      await reqP(w.put(rec, KEY));
+    }
+    cached = await rehydrate(rec);
+    return cached;
+  })();
+  return loadPromise;
 }
 
 async function rehydrate(rec) {

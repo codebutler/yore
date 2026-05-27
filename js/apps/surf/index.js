@@ -96,7 +96,7 @@ function wireUpInstance(win, root) {
   // srcdoc content gets allow-same-origin (but NOT allow-scripts) so the
   // page can't run JS yet we can still read its DOM to intercept in-page
   // link clicks and route them through our own navigation.
-  const SRCDOC_SANDBOX = "allow-same-origin";
+  const SRCDOC_SANDBOX = "allow-same-origin allow-forms";
   const ASSET_SANDBOX = "";
 
   let activeValue = null; // sidebar selection: <pubkey>
@@ -528,7 +528,40 @@ function wireUpInstance(win, root) {
       const href = a.getAttribute("href");
       if (href) onLinkClick(href);
     });
+    doc.addEventListener("submit", (e) => {
+      const t = /** @type {HTMLElement} */ (e.target);
+      const formEl = t && t.closest ? t.closest("form") : null;
+      if (!formEl) return;
+      e.preventDefault();
+      const params = new URLSearchParams();
+      for (const [k, v] of new FormData(/** @type {HTMLFormElement} */ (formEl))) {
+        params.set(k, typeof v === "string" ? v : "");
+      }
+      onFormSubmit(params);
+    });
   });
+
+  // A GET form in a page re-loads the current page with the field values as
+  // the query string, so a `<?wren ?>` block reads them via Req.query("…").
+  // After the write we drop the query so a reload won't re-submit (a small
+  // POST/redirect/GET).
+  async function onFormSubmit(params) {
+    if (!current || !current.url) return;
+    let u;
+    try {
+      u = new URL(current.url);
+    } catch {
+      return;
+    }
+    const cleanPath = u.pathname || "/";
+    u.search = params.toString();
+    await navigate(u.href);
+    if (current && current.pubkey) {
+      current.url = "surf://" + current.pubkey + cleanPath;
+      current.path = cleanPath;
+      paintUrlBar();
+    }
+  }
 
   function onLinkClick(href) {
     if (isHttp(href)) {

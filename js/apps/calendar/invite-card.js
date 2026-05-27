@@ -4,11 +4,12 @@
 // into invites.respondToInvite to handle the RSVP + local materialization.
 //
 // Mail stays kind-agnostic — it just calls whatever renderer is
-// registered for the envelope's kind. This file imports nothing from
-// Mail at module scope so the Mail side has no Calendar dependency.
+// registered for the envelope's kind. This file imports only the shared
+// mail service (identity), never the Mail app module, so the Mail app
+// carries no Calendar dependency.
 
 import { importCss } from '../../css-import.js';
-import { current as currentMailIdentity, loadOrCreate as loadMailIdentity } from '../mail/identity.js';
+import { current as currentMailIdentity, loadOrCreate as loadMailIdentity } from '../../mail/identity.js';
 import { respondToInvite } from './invites.js';
 import { categoryColor, categoryFor } from './categories.js';
 import { formatDateLong, formatTimeRange } from './util/date.js';

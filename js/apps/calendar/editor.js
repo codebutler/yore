@@ -359,7 +359,7 @@ async function populateAttendeePicker(els, selected, newlyInvited, onChange) {
   // ever invoking Mail doesn't fail.
   let peers = [];
   try {
-    const { getKnownPeers } = await import('../mail/net.js');
+    const { getKnownPeers } = await import('../../mail/net.js');
     peers = getKnownPeers().sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
   } catch (e) {
     console.warn('[calendar] could not load peer roster:', e);

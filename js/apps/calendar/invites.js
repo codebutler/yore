@@ -10,11 +10,11 @@
 // can choose to materialize a local copy on Accept (organizer's id is
 // preserved so future RSVPs reach the right calendar).
 
-import { sendEnvelope } from '../mail/api.js';
+import { sendEnvelope } from '../../mail/api.js';
 import { on as busOn } from '../../bus.js';
-import { TOPIC_RECEIVED } from '../mail/net.js';
+import { TOPIC_RECEIVED } from '../../mail/net.js';
 import { getEvent, updateEvent, createEvent } from './store.js';
-import { current as currentMailIdentity, loadOrCreate as loadMailIdentity } from '../mail/identity.js';
+import { current as currentMailIdentity, loadOrCreate as loadMailIdentity } from '../../mail/identity.js';
 
 const INVITE_KIND = 'calendar-invite';
 const RSVP_KIND   = 'calendar-rsvp';

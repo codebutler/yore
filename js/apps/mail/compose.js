@@ -16,16 +16,16 @@ import {
   writeMessage,
   updateEnvelope,
   readEnvelope,
-} from './store.js';
-import { current as currentIdentity, loadOrCreate as loadIdentity } from './identity.js';
-import { signEnvelope, newMsgId } from './protocol.js';
+} from '../../mail/store.js';
+import { current as currentIdentity, loadOrCreate as loadIdentity } from '../../mail/identity.js';
+import { signEnvelope, newMsgId } from '../../mail/protocol.js';
 import {
   getKnownPeers,
   registerKnownPeer,
   retryAllPending,
   TOPIC_ROSTER,
   TOPIC_OUTBOX,
-} from './net.js';
+} from '../../mail/net.js';
 
 const AUTOSAVE_MS = 400;
 const composeWindows = new Map();   // sessionId → entry

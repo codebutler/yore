@@ -1,9 +1,11 @@
 // Web Audio plumbing: a single AudioContext, a master gain that backends
 // route into, and two analyser nodes the visualizer reads from.
 //
-// All backend-specific logic (instrument loading, drum synthesis, GM patch
-// mapping, FluidSynth/SoundFont init) lives in js/backend-*.js — this
-// module is intentionally tiny.
+// All backend-specific synthesis logic (instrument loading, drum synthesis,
+// GM patch mapping, FluidSynth/SoundFont init) lives in the MIDI backend
+// modules (js/midi-fluidsynth.js + js/apps/amp/backend-*.js) — this module is
+// intentionally tiny. It does host the shared script/worklet loaders those
+// backends bootstrap from (see loadScript / loadWorkletModule below).
 
 import { storage } from './app-state.js';
 import { property as busProperty } from './bus.js';
@@ -62,4 +64,36 @@ export function ensureAudio() {
   analyserWave.fftSize = 4096;
   masterGain.connect(analyserFFT);
   masterGain.connect(analyserWave);
+}
+
+// Lazy <script> loader for the synth UMD bundles. Cached per URL so a backend
+// can call it freely during init without re-injecting the tag.
+const _loadedScripts = new Map(); // url -> Promise
+
+export function loadScript(url) {
+  if (_loadedScripts.has(url)) return _loadedScripts.get(url);
+  const p = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = url;
+    s.onload = () => resolve();
+    s.onerror = () => reject(new Error('Failed to load: ' + url));
+    document.head.appendChild(s);
+  });
+  _loadedScripts.set(url, p);
+  return p;
+}
+
+// audioWorklet.addModule throws if called twice for the same URL on the same
+// context. Cache per (ctx, url) so backends can call it freely during init.
+const _loadedWorkletModules = new WeakMap();
+export function loadWorkletModule(audioCtx, url) {
+  let perCtx = _loadedWorkletModules.get(audioCtx);
+  if (!perCtx) {
+    perCtx = new Map();
+    _loadedWorkletModules.set(audioCtx, perCtx);
+  }
+  if (perCtx.has(url)) return perCtx.get(url);
+  const p = audioCtx.audioWorklet.addModule(url);
+  perCtx.set(url, p);
+  return p;
 }

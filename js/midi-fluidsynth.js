@@ -4,13 +4,12 @@
 // drags, viz spikes, layout thrash). We just hand the .mid bytes to the
 // SMF player and call playPlayer/stopPlayer/seekPlayer.
 
-import { getAudioCtx } from '../../audio.js';
-import { loadScript, loadWorkletModule } from './backend.js';
+import { getAudioCtx, loadScript, loadWorkletModule } from './audio.js';
 
 // SoundFont can be overridden at runtime via localStorage. Read fresh on
 // each init() so a hot backend-swap picks up the new file without a full
 // module re-import.
-import { storage } from '../../app-state.js';
+import { storage } from './app-state.js';
 
 const DEFAULT_SOUNDFONT_URL = 'soundfonts/GeneralUser-GS.sf2';
 function getSoundFontUrl() {

@@ -49,8 +49,8 @@ async function installMailIntegration() {
   if (mailIntegrationInstalled) return;
   mailIntegrationInstalled = true;
   try {
-    const mail = await import('../mail/index.js');
-    mail.registerPreviewRenderer(INVITE_KIND, renderInviteCard);
+    const { registerPreviewRenderer } = await import('../../mail/preview-renderers.js');
+    registerPreviewRenderer(INVITE_KIND, renderInviteCard);
   } catch (e) {
     console.warn('[calendar] could not register Mail preview renderer:', e);
   }

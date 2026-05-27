@@ -1,7 +1,7 @@
 export const manifest = {
   label: "Sheet",
   kind: "app",
-  category: "work",
+  category: "desk",
   icon: "px-grid-2x2",
   fileIcon: "px-grid-2x2",
   description: "Spreadsheet with cells and formulas.",

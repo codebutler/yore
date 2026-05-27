@@ -1,7 +1,7 @@
 export const manifest = {
   label: "Slide",
   kind: "app",
-  category: "work",
+  category: "desk",
   icon: "px-presentation",
   fileIcon: "px-card",
   description: "HyperCard-style stack of cards.",

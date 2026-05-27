@@ -96,10 +96,13 @@ async function freezeShadows() {
 const HIDE_CLUTTER = `(doSolo) => {
   window.__shootHidden = window.__shootHidden || [];
   const hide = (el) => { if (el.__shootHid) return; el.__shootHid = 1; window.__shootHidden.push([el, el.style.visibility]); el.style.visibility = 'hidden'; };
-  document.querySelectorAll('.cb-tooltip, .cb-dialog-sheet-dim, .cb-network-dialup').forEach(hide);
+  // Light-DOM floaters solo can't reach: a stale hover tooltip and the
+  // Network dial-up modal's full-width backdrop dim-sheet (the modal
+  // auto-opens when the harness has no network).
+  document.querySelectorAll('.cb-tooltip, .cb-dialog-sheet-dim').forEach(hide);
+  // The dial-up modal window itself — unless it's the shoot target (the
+  // sys-network-dialup scene captures it deliberately).
   document.querySelectorAll('cb-window[app="network"]:not([data-shoot-target])').forEach(hide);
-  // The dial-up modal is a cb-window holding .cb-network-dialup; hide it too.
-  document.querySelectorAll('cb-window').forEach((w) => { if (!w.hasAttribute('data-shoot-target') && w.querySelector('.cb-network-dialup')) hide(w); });
   if (doSolo) document.querySelectorAll('cb-window:not([data-shoot-target])').forEach(hide);
 }`;
 
@@ -177,6 +180,22 @@ const SCENES = [
   { name: 'sys-dialog-prompt', shoot: 'dialog.cb-dialog', open: async () => { (await import('/js/dialog.js')).promptDialog('New name:', { title: 'Rename', defaultValue: 'untitled.txt' }); } },
   { name: 'sys-context-menu', shoot: '.cb-context-menu', open: async () => { (await import('/js/context-menu.js')).openContextMenu(420, 320, [{ label: 'Open' }, { label: 'Get Info' }, { separator: true }, { label: 'Move to Trash' }]); } },
   { name: 'sys-start-menu', shoot: 'cb-start-menu, .cb-start-menu', open: async () => { (document.querySelector('cb-start-button') || document.querySelector('.cb-start-button'))?.click(); } },
+  // The Network dial-up modal. ensureOnline() opens it; with no network it
+  // settles to 'error', so force the canonical 'offline' state (Connect
+  // button, no progress/error/stats) for a stable shot.
+  { name: 'sys-network-dialup', win: true, open: async () => {
+    const n = await import('/js/network/index.js');
+    n.ensureOnline().catch(() => {});
+    await new Promise((r) => setTimeout(r, 350));
+    const w = /** @type {any} */ (document.querySelector('cb-window[app="network"]'));
+    const root = w && w.$root;
+    if (root) {
+      const q = (s) => root.querySelector(s);
+      q('.cb-network-status').textContent = 'Not connected.';
+      for (const s of ['.cb-network-progress', '.cb-network-error', '.cb-network-stats', '.cb-network-cancel', '.cb-network-retry', '.cb-network-disconnect']) { const el = q(s); if (el) el.hidden = true; }
+      q('.cb-network-connect').hidden = false;
+    }
+  } },
   { name: 'mail-compose', win: true, open: async () => { const r = await import('/js/app-registry.js'); await r.openApp('mail'); const c = await import('/js/apps/mail/compose.js'); await c.openCompose({ to: 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2', toName: 'Ada Lovelace', subject: 'Lunch Thursday?', body: 'Are you free around noon?' }); } },
   { name: 'calendar-editor', win: true, open: async () => { const r = await import('/js/app-registry.js'); await r.openApp('calendar'); const e = await import('/js/apps/calendar/editor.js'); await e.open({}); } },
   { name: 'buddies-im', win: true, open: async () => { const r = await import('/js/app-registry.js'); await r.openApp('buddies'); const im = await import('/js/apps/buddies/im-window-view.js'); await im.openFor('a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2'); } },

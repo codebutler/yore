@@ -2,27 +2,29 @@
    cb-dialog backdrop), so no @scope — every selector is prefixed
    with .cb-file-picker. Tone matches css/cb-dialog.css. */
 
-/* The picker needs more horizontal room than cb-dialog's default 440px
-   cap allows — and the user expects to drag the dialog's SE corner to
-   resize it, so the resize handle lives on the dialog itself (not on
-   the inner picker wrap). When the dialog hosts a picker we switch its
-   layout to flex-column so the picker body grows to fill the space
-   between the titlebar and button row. */
-.cb-dialog:has(.cb-file-picker) {
-  width: 720px;
-  height: 560px;
+/* The picker is a resizable dialog — a cb-window tagged .cb-dialog (wider than
+   the 440px default cap). cb-window already lays out as a flex column (titlebar
+   + cb-body, with cb-body filling); we make cb-body a flex column too so the
+   picker body grows to fill the height with the button row pinned below it, and
+   the whole thing reflows when the user drags the resize grip. `resize` shows
+   its grip because cb-window has `overflow: hidden`; min-* are the resize
+   floor. */
+cb-window.cb-dialog:has(.cb-file-picker) {
+  width: 600px;
+  height: 460px;
   max-width: calc(100vw - 24px);
   max-height: calc(100vh - 32px);
-  min-width: 520px;
-  min-height: 360px;
+  min-width: 480px;
+  min-height: 340px;
   resize: both;
-  overflow: hidden;
+}
+cb-window.cb-dialog:has(.cb-file-picker) cb-body {
   display: flex;
   flex-direction: column;
+  min-height: 0;
 }
-/* Inside the resizable dialog, the body has to grow and the picker
-   has to fill the body. */
-.cb-dialog:has(.cb-file-picker) .cb-dialog-body {
+/* The body grows to fill cb-body and the picker fills the body. */
+cb-window.cb-dialog:has(.cb-file-picker) .cb-dialog-body {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
@@ -54,8 +56,6 @@
   flex: 0 0 92px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 6px 4px;
   border: 1px solid rgb(var(--c-accent) / 0.35);
   background: rgb(var(--c-accent) / 0.06);
   overflow-y: auto;

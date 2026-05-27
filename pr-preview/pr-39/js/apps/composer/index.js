@@ -29,6 +29,26 @@ import { getIdentity } from "../../net-fs/identity.js";
 import { SITE_ROOT } from "../../net-web/config.js";
 import { renderPage } from "../../net-web/render.js";
 import { mdToHtml, wrapMarkdownHtml } from "../../markdown.js";
+import { tooltip } from "../../tooltip.js";
+import { wireSplitter } from "../../splitter.js";
+
+const PREVIEW_DEBOUNCE_MS = 250;
+// Editor/preview split as the editor's fraction of the row width, so it
+// adapts to window resizes (mirrors the Text app).
+const SPLIT_KEY = "cb.composer.previewSplit";
+const SPLIT_MIN = 0.2;
+const SPLIT_MAX = 0.8;
+function clampSplit(r) {
+  return Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, r));
+}
+function storedSplit() {
+  try {
+    const r = parseFloat(localStorage.getItem(SPLIT_KEY) || "");
+    return Number.isFinite(r) ? clampSplit(r) : 0.5;
+  } catch {
+    return 0.5;
+  }
+}
 
 function starterIndex(hostname) {
   return `# Welcome to ${hostname}
@@ -54,6 +74,7 @@ export function create() {
   let previewing = false;
   let saveTimer = null;
   let statusTimer = null;
+  let previewTimer = null;
 
   function isVisible() {
     return !!(win && win.isConnected && !win.classList.contains("minimized"));
@@ -82,6 +103,7 @@ export function create() {
   function onQuit() {
     clearTimeout(saveTimer);
     clearTimeout(statusTimer);
+    clearTimeout(previewTimer);
     win = null;
     els = null;
     pages = [];
@@ -94,19 +116,44 @@ export function create() {
     els = {
       pages: root.querySelector(".composer-pages"),
       text: /** @type {HTMLTextAreaElement} */ (root.querySelector(".composer-text")),
-      preview: /** @type {HTMLIFrameElement} */ (root.querySelector(".composer-preview")),
-      status: root.querySelector(".composer-status"),
-      previewBtn: root.querySelector('cb-tool-button[act="preview"]'),
+      edit: /** @type {HTMLElement} */ (root.querySelector(".composer-edit")),
+      areaWrap: /** @type {HTMLElement} */ (root.querySelector(".composer-area-wrap")),
+      splitter: /** @type {HTMLElement} */ (root.querySelector(".composer-splitter")),
+      preview: /** @type {HTMLElement} */ (root.querySelector(".composer-preview")),
+      previewFrame: /** @type {HTMLIFrameElement} */ (
+        root.querySelector(".composer-preview-frame")
+      ),
+      statusText: root.querySelector(".composer-status-text"),
+      previewToggle: /** @type {HTMLButtonElement} */ (
+        root.querySelector(".composer-preview-toggle")
+      ),
       toolbar: root.querySelector(".composer-toolbar"),
     };
-    els.text.addEventListener("input", scheduleSave);
+    els.text.addEventListener("input", () => {
+      scheduleSave();
+      schedulePreview();
+    });
+    els.previewToggle.addEventListener("click", () => {
+      previewing = !previewing;
+      syncPreview();
+    });
+    wireSplitter(els.splitter, {
+      axis: "x",
+      getSize: () => els.areaWrap.getBoundingClientRect().width,
+      setSize: (px) => {
+        const total = els.edit.getBoundingClientRect().width;
+        if (total <= 0) return;
+        const ratio = clampSplit(px / total);
+        applySplit(ratio);
+        try {
+          localStorage.setItem(SPLIT_KEY, ratio.toFixed(4));
+        } catch {}
+      },
+    });
     els.toolbar.addEventListener("toolbar-action", (/** @type {CustomEvent} */ e) => {
       switch (e.detail.act) {
         case "new":
           newPage();
-          break;
-        case "preview":
-          togglePreview();
           break;
         case "view":
           viewInSurf();
@@ -114,9 +161,9 @@ export function create() {
       }
     });
     els.pages.addEventListener("sidebar-change", (/** @type {CustomEvent} */ e) => {
-      if (previewing) setPreview(false);
       selectPage(e.detail.value);
     });
+    updateToggleButton();
   }
 
   // The one site is auto-created if missing — no UI, no "create" step.
@@ -193,7 +240,7 @@ export function create() {
     } catch {}
     els.text.value = rec && typeof rec.body === "string" ? rec.body : "";
     els.text.disabled = false;
-    setPreview(false);
+    if (previewing) doPreview();
     updateStatus();
   }
 
@@ -240,20 +287,47 @@ export function create() {
     els.text.focus();
   }
 
-  function togglePreview() {
-    setPreview(!previewing);
-  }
-
-  function setPreview(on) {
-    previewing = on;
-    els.text.hidden = on;
+  // Reconcile the preview chrome with the toggle state: show/hide the pane
+  // and splitter side by side with the editor, and (re)render when on.
+  function syncPreview() {
+    const on = previewing;
     els.preview.hidden = !on;
-    els.previewBtn?.toggleAttribute("data-active", on);
-    els.previewBtn?.setAttribute("data-tooltip", on ? "Edit" : "Preview");
-    if (on) doPreview();
+    els.splitter.hidden = !on;
+    updateToggleButton();
+    if (on) {
+      applySplit(storedSplit());
+      doPreview();
+    } else {
+      els.areaWrap.style.flex = "";
+    }
   }
 
+  // Editor fraction of the row, applied as a percentage so it tracks window
+  // resizes; the preview pane (flex: 1 1 0) takes the remainder.
+  function applySplit(ratio) {
+    els.areaWrap.style.flex = `0 0 ${(ratio * 100).toFixed(2)}%`;
+  }
+
+  function updateToggleButton() {
+    const btn = els.previewToggle;
+    if (!btn) return;
+    btn.setAttribute("aria-pressed", previewing ? "true" : "false");
+    btn.classList.toggle("is-active", previewing);
+    tooltip(btn, previewing ? "Hide preview" : "Show preview");
+    const icon = btn.querySelector(".px-icon");
+    if (icon) icon.className = "px-icon " + (previewing ? "px-eye" : "px-eye-off");
+  }
+
+  function schedulePreview() {
+    if (!previewing) return;
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(doPreview, PREVIEW_DEBOUNCE_MS);
+  }
+
+  // The preview runs the page through the SAME renderer the host uses, so
+  // <?wren ?> scripts execute exactly as a visitor would see them.
   async function doPreview() {
+    if (!previewing || !els.previewFrame) return;
     const rel = "/" + (currentPath ? currentPath.split("/").pop() : "");
     let out = els.text.value;
     try {
@@ -261,20 +335,32 @@ export function create() {
     } catch (e) {
       console.warn("[composer] preview render failed:", e);
     }
-    els.preview.srcdoc = wrapMarkdownHtml(mdToHtml(out));
+    els.previewFrame.srcdoc = wrapMarkdownHtml(mdToHtml(out));
   }
 
-  function viewInSurf() {
-    if (currentPath) openApp("surf", { url: "file://" + currentPath });
+  // Open the current page in Surf at its real surf:// address, so it loads
+  // through the loopback web server (scripts run) — not the raw file view.
+  async function viewInSurf() {
+    if (!currentPath) return;
+    await doSave();
+    let pubkey = null;
+    try {
+      pubkey = (await getIdentity()).pubkey;
+    } catch {}
+    if (!pubkey) return;
+    const rel = currentPath.startsWith(SITE_ROOT)
+      ? currentPath.slice(SITE_ROOT.length)
+      : "/" + currentPath.split("/").pop();
+    openApp("surf", { url: "surf://" + pubkey + rel });
   }
 
   function updateStatus() {
     const n = pages.length;
-    els.status.textContent = `${SITE_ROOT} · ${n} page${n === 1 ? "" : "s"}`;
+    els.statusText.textContent = `${SITE_ROOT} · ${n} page${n === 1 ? "" : "s"}`;
   }
 
   function markStatus(text) {
-    els.status.textContent = text;
+    els.statusText.textContent = text;
     clearTimeout(statusTimer);
     statusTimer = setTimeout(updateStatus, 1200);
   }

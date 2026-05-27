@@ -153,6 +153,7 @@ export function create() {
       voice: createButlerVoice(),
       mouthRaf: 0,
       synth: false,
+      voiceLoading: /** @type {number|null} */ (null),
       els: {
         shell: /** @type {HTMLElement}         */ (
           win.querySelector(".butler-shell")
@@ -581,15 +582,17 @@ export function create() {
     const spinner = spinnerFrames[(state.thinkingTick ?? 0) % spinnerFrames.length];
     label.textContent = state.loading
       ? `Loading${loadPct}`
-      : state.generating
-        ? `${spinner} Thinking`
-        : state.synth
-          ? "Synthesizing"
-          : state.speaking
-            ? "Speaking"
-            : ready
-              ? "Ready"
-              : "Asleep";
+      : state.voiceLoading != null
+        ? `Voice ${state.voiceLoading}%`
+        : state.generating
+          ? `${spinner} Thinking`
+          : state.synth
+            ? "Synthesizing"
+            : state.speaking
+              ? "Speaking"
+              : ready
+                ? "Ready"
+                : "Asleep";
     // Tick the "Thinking" dots every 400ms while generating; stop when
     // we transition out of generating to avoid a leaked interval.
     if (state.generating && !state._thinkingInterval) {
@@ -963,12 +966,17 @@ export function create() {
         engine: state.voice.currentEngineId(),
       });
       if (engineChanged && voiceOn()) {
+        const done = () => {
+          if (state) state.voiceLoading = null;
+          updateStatus();
+        };
         state.voice
-          .preload((frac) =>
-            updateStatus(`Fetching voice… ${Math.round(frac * 100)}%`),
-          )
-          .then(() => updateStatus())
-          .catch(() => updateStatus());
+          .preload((frac) => {
+            if (state) state.voiceLoading = Math.round(frac * 100);
+            updateStatus();
+          })
+          .then(done)
+          .catch(done);
       }
 
       if (modelChanged) {

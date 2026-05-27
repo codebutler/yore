@@ -52,12 +52,12 @@
 //                   provides top-layer stacking, ::backdrop, focus trap,
 //                   and Esc. cb-window still provides all chrome. The
 //                   teardown fn lands on win._modalTeardown and Esc /
-//                   backdrop-click route to win._onModalDismiss (set by
+//                   backdrop-click route to win._onDialogDismiss (set by
 //                   the dialog helper). See window-manager/dialog-host.js.
 //   sheet         — a cb-window (the value) to attach this window to as a
 //                   sheet: appended to #content, dims the parent's body
 //                   (inert), and follows its geometry. Dismiss-on-parent-gone
-//                   routes to win._onModalDismiss; teardown lands on
+//                   routes to win._onDialogDismiss; teardown lands on
 //                   win._sheetTeardown. Mutually exclusive with `modal`.
 //   classNames    — extra space-separated CSS classes to add to the
 //                   cb-window (e.g. 'cb-dialogwin' for dialog styling).
@@ -440,7 +440,7 @@ async function doMountWindow(manifest) {
     // host provides modality. Teardown + dismiss wiring is attached to the
     // window so the close path (and the dialog helper) can reach it.
     const w = /** @type {any} */ (win);
-    w._modalTeardown = hostModal(win, { onDismiss: () => w._onModalDismiss?.() });
+    w._modalTeardown = hostModal(win, { onDismiss: () => w._onDialogDismiss?.() });
   } else {
     const host = document.getElementById('content');
     if (!host) throw new Error('mountWindow: #content not found');
@@ -450,7 +450,7 @@ async function doMountWindow(manifest) {
     // the modal path so the dialog helper handles both uniformly.
     if (manifest.sheet) {
       const w = /** @type {any} */ (win);
-      w._sheetTeardown = attachSheet(win, manifest.sheet, { onGone: () => w._onModalDismiss?.() });
+      w._sheetTeardown = attachSheet(win, manifest.sheet, { onGone: () => w._onDialogDismiss?.() });
     }
   }
 

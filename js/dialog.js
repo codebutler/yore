@@ -115,7 +115,7 @@ function openDialog({ title, message, body: bodyNode, okLabel, cancelLabel, mode
       win = w;
       if (settled) { win._sheetTeardown?.(); win._modalTeardown?.(); return; }
       // Esc / backdrop-click (modal) and parent-gone (sheet) → cancel.
-      win._onModalDismiss = () => resolveWith(cancelValue);
+      win._onDialogDismiss = () => resolveWith(cancelValue);
       // Titlebar × → closeWindow → this action.
       win._closeAction = () => resolveWith(cancelValue);
       // Enter accepts; Escape cancels (sheets only respond while their parent
@@ -188,9 +188,8 @@ export async function promptDialog(message, opts = {}) {
   input.style.width = '100%';
   input.style.boxSizing = 'border-box';
   body.appendChild(input);
-  // Enter inside the input should accept the dialog. The dialog's own
-  // Enter handler does this, but only if the input doesn't intercept it.
-  setTimeout(() => { input.focus(); input.select(); }, 0);
+  // openDialog focuses + selects the first input field once the dialog is
+  // mounted, so no focus handling is needed here.
   const ok = await customDialog({
     title: opts.title, body,
     okLabel: opts.okLabel, cancelLabel: opts.cancelLabel,

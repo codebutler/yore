@@ -6,85 +6,232 @@
 // All input scoped via the cb-window's setKeyHandler so unfocused
 // windows don't steal the keys.
 
-import * as music from './audio.js';
+import * as music from "./audio.js";
 
 const COLS = 10;
 const ROWS = 20;
-const PLAYFIELD_W = 220;  // 22px cells × 10
-const PLAYFIELD_H = 440;  // 22px cells × 20
+const PLAYFIELD_W = 220; // 22px cells × 10
+const PLAYFIELD_H = 440; // 22px cells × 20
 const PANEL_W = 140;
 const PANEL_GAP = 10;
-const DESIGN_W = PLAYFIELD_W + PANEL_GAP + PANEL_W;  // 370
-const DESIGN_H = PLAYFIELD_H;                         // 440
+const DESIGN_W = PLAYFIELD_W + PANEL_GAP + PANEL_W; // 370
+const DESIGN_H = PLAYFIELD_H; // 440
 const CELL = 22;
 
 const LOCK_DELAY_MS = 500;
-const MOVE_RESET_LIMIT = 15;  // SRS-ish: limit moves that refresh lock delay
+const MOVE_RESET_LIMIT = 15; // SRS-ish: limit moves that refresh lock delay
 
 // Piece shapes — each is { color, rots: [4 rotations of 4 cells each as [x,y]] }.
 // Origin is the top-left of each piece's bounding box.
 const PIECES = {
   I: {
-    id: 1, color: '#22d3ee',
+    id: 1,
+    color: "#22d3ee",
     rots: [
-      [[0,1],[1,1],[2,1],[3,1]],
-      [[2,0],[2,1],[2,2],[2,3]],
-      [[0,2],[1,2],[2,2],[3,2]],
-      [[1,0],[1,1],[1,2],[1,3]],
+      [
+        [0, 1],
+        [1, 1],
+        [2, 1],
+        [3, 1],
+      ],
+      [
+        [2, 0],
+        [2, 1],
+        [2, 2],
+        [2, 3],
+      ],
+      [
+        [0, 2],
+        [1, 2],
+        [2, 2],
+        [3, 2],
+      ],
+      [
+        [1, 0],
+        [1, 1],
+        [1, 2],
+        [1, 3],
+      ],
     ],
   },
   O: {
-    id: 2, color: '#fde047',
+    id: 2,
+    color: "#fde047",
     rots: [
-      [[1,0],[2,0],[1,1],[2,1]],
-      [[1,0],[2,0],[1,1],[2,1]],
-      [[1,0],[2,0],[1,1],[2,1]],
-      [[1,0],[2,0],[1,1],[2,1]],
+      [
+        [1, 0],
+        [2, 0],
+        [1, 1],
+        [2, 1],
+      ],
+      [
+        [1, 0],
+        [2, 0],
+        [1, 1],
+        [2, 1],
+      ],
+      [
+        [1, 0],
+        [2, 0],
+        [1, 1],
+        [2, 1],
+      ],
+      [
+        [1, 0],
+        [2, 0],
+        [1, 1],
+        [2, 1],
+      ],
     ],
   },
   T: {
-    id: 3, color: '#c084fc',
+    id: 3,
+    color: "#c084fc",
     rots: [
-      [[1,0],[0,1],[1,1],[2,1]],
-      [[1,0],[1,1],[2,1],[1,2]],
-      [[0,1],[1,1],[2,1],[1,2]],
-      [[1,0],[0,1],[1,1],[1,2]],
+      [
+        [1, 0],
+        [0, 1],
+        [1, 1],
+        [2, 1],
+      ],
+      [
+        [1, 0],
+        [1, 1],
+        [2, 1],
+        [1, 2],
+      ],
+      [
+        [0, 1],
+        [1, 1],
+        [2, 1],
+        [1, 2],
+      ],
+      [
+        [1, 0],
+        [0, 1],
+        [1, 1],
+        [1, 2],
+      ],
     ],
   },
   S: {
-    id: 4, color: '#4ade80',
+    id: 4,
+    color: "#4ade80",
     rots: [
-      [[1,0],[2,0],[0,1],[1,1]],
-      [[1,0],[1,1],[2,1],[2,2]],
-      [[1,1],[2,1],[0,2],[1,2]],
-      [[0,0],[0,1],[1,1],[1,2]],
+      [
+        [1, 0],
+        [2, 0],
+        [0, 1],
+        [1, 1],
+      ],
+      [
+        [1, 0],
+        [1, 1],
+        [2, 1],
+        [2, 2],
+      ],
+      [
+        [1, 1],
+        [2, 1],
+        [0, 2],
+        [1, 2],
+      ],
+      [
+        [0, 0],
+        [0, 1],
+        [1, 1],
+        [1, 2],
+      ],
     ],
   },
   Z: {
-    id: 5, color: '#f87171',
+    id: 5,
+    color: "#f87171",
     rots: [
-      [[0,0],[1,0],[1,1],[2,1]],
-      [[2,0],[1,1],[2,1],[1,2]],
-      [[0,1],[1,1],[1,2],[2,2]],
-      [[1,0],[0,1],[1,1],[0,2]],
+      [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [2, 1],
+      ],
+      [
+        [2, 0],
+        [1, 1],
+        [2, 1],
+        [1, 2],
+      ],
+      [
+        [0, 1],
+        [1, 1],
+        [1, 2],
+        [2, 2],
+      ],
+      [
+        [1, 0],
+        [0, 1],
+        [1, 1],
+        [0, 2],
+      ],
     ],
   },
   J: {
-    id: 6, color: '#60a5fa',
+    id: 6,
+    color: "#60a5fa",
     rots: [
-      [[0,0],[0,1],[1,1],[2,1]],
-      [[1,0],[2,0],[1,1],[1,2]],
-      [[0,1],[1,1],[2,1],[2,2]],
-      [[1,0],[1,1],[0,2],[1,2]],
+      [
+        [0, 0],
+        [0, 1],
+        [1, 1],
+        [2, 1],
+      ],
+      [
+        [1, 0],
+        [2, 0],
+        [1, 1],
+        [1, 2],
+      ],
+      [
+        [0, 1],
+        [1, 1],
+        [2, 1],
+        [2, 2],
+      ],
+      [
+        [1, 0],
+        [1, 1],
+        [0, 2],
+        [1, 2],
+      ],
     ],
   },
   L: {
-    id: 7, color: '#fb923c',
+    id: 7,
+    color: "#fb923c",
     rots: [
-      [[2,0],[0,1],[1,1],[2,1]],
-      [[1,0],[1,1],[1,2],[2,2]],
-      [[0,1],[1,1],[2,1],[0,2]],
-      [[0,0],[1,0],[1,1],[1,2]],
+      [
+        [2, 0],
+        [0, 1],
+        [1, 1],
+        [2, 1],
+      ],
+      [
+        [1, 0],
+        [1, 1],
+        [1, 2],
+        [2, 2],
+      ],
+      [
+        [0, 1],
+        [1, 1],
+        [2, 1],
+        [0, 2],
+      ],
+      [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [1, 2],
+      ],
     ],
   },
 };
@@ -93,7 +240,14 @@ const COLORS_BY_ID = {};
 for (const name of PIECE_NAMES) COLORS_BY_ID[PIECES[name].id] = PIECES[name].color;
 
 // Wall-kick offsets to try after a rotation (simple, not full SRS tables).
-const KICKS = [[0,0],[-1,0],[1,0],[-2,0],[2,0],[0,-1]];
+const KICKS = [
+  [0, 0],
+  [-1, 0],
+  [1, 0],
+  [-2, 0],
+  [2, 0],
+  [0, -1],
+];
 
 const LINE_SCORES = [0, 40, 100, 300, 1200];
 
@@ -114,14 +268,14 @@ export function createGame(host, opts = {}) {
   const onState = opts.onState || null;
   let board = new Uint8Array(COLS * ROWS);
   let bag = [];
-  let queue = [];      // upcoming piece names, refilled from bag
-  let current = null;  // { name, rot, x, y }
-  let hold = null;     // name | null
+  let queue = []; // upcoming piece names, refilled from bag
+  let current = null; // { name, rot, x, y }
+  let hold = null; // name | null
   let holdLocked = false;
   let score = 0;
   let lines = 0;
   let level = 1;
-  let phase = 'play';  // 'play' | 'paused' | 'gameover'
+  let phase = "play"; // 'play' | 'paused' | 'gameover'
   let fallAccumMs = 0;
   let lockTimerMs = 0;
   let lockResets = 0;
@@ -141,7 +295,9 @@ export function createGame(host, opts = {}) {
     }
   }
 
-  function cellsFor(name, rot) { return PIECES[name].rots[rot & 3]; }
+  function cellsFor(name, rot) {
+    return PIECES[name].rots[rot & 3];
+  }
 
   function collides(name, rot, x, y) {
     const cells = cellsFor(name, rot);
@@ -156,11 +312,11 @@ export function createGame(host, opts = {}) {
   }
 
   function spawn(name) {
-    const startX = name === 'O' ? 4 : 3;
+    const startX = name === "O" ? 4 : 3;
     const piece = { name, rot: 0, x: startX, y: -1 };
     if (collides(piece.name, piece.rot, piece.x, piece.y)) {
       current = piece;
-      phase = 'gameover';
+      phase = "gameover";
       publishState();
       return;
     }
@@ -184,7 +340,7 @@ export function createGame(host, opts = {}) {
     score = 0;
     lines = 0;
     level = 1;
-    phase = 'play';
+    phase = "play";
     nextPiece();
     publishState();
   }
@@ -196,14 +352,14 @@ export function createGame(host, opts = {}) {
       const bx = current.x + cx;
       const by = current.y + cy;
       if (by < 0) {
-        phase = 'gameover';
+        phase = "gameover";
         publishState();
         return;
       }
       board[by * COLS + bx] = id;
     }
     clearLines();
-    if (phase !== 'gameover') nextPiece();
+    if (phase !== "gameover") nextPiece();
   }
 
   function clearLines() {
@@ -211,7 +367,10 @@ export function createGame(host, opts = {}) {
     for (let y = ROWS - 1; y >= 0; y--) {
       let full = true;
       for (let x = 0; x < COLS; x++) {
-        if (!board[y * COLS + x]) { full = false; break; }
+        if (!board[y * COLS + x]) {
+          full = false;
+          break;
+        }
       }
       if (full) {
         // Shift rows above down by 1.
@@ -222,7 +381,7 @@ export function createGame(host, opts = {}) {
         }
         for (let x = 0; x < COLS; x++) board[x] = 0;
         cleared++;
-        y++;  // re-check this row index
+        y++; // re-check this row index
       }
     }
     if (cleared > 0) {
@@ -308,7 +467,7 @@ export function createGame(host, opts = {}) {
   }
 
   function tick(dtMs) {
-    if (phase !== 'play') return;
+    if (phase !== "play") return;
     if (isResting()) {
       lockTimerMs += dtMs;
       if (lockTimerMs >= LOCK_DELAY_MS) {
@@ -348,10 +507,10 @@ export function createGame(host, opts = {}) {
     ctx.fillStyle = color;
     ctx.fillRect(px, py, size, size);
     // Inset highlight + shadow for a chunky 3d feel.
-    ctx.fillStyle = 'rgba(255,255,255,0.28)';
+    ctx.fillStyle = "rgba(255,255,255,0.28)";
     ctx.fillRect(px, py, size, Math.max(1, size * 0.18));
     ctx.fillRect(px, py, Math.max(1, size * 0.18), size);
-    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.fillStyle = "rgba(0,0,0,0.28)";
     ctx.fillRect(px, py + size - Math.max(1, size * 0.18), size, Math.max(1, size * 0.18));
     ctx.fillRect(px + size - Math.max(1, size * 0.18), py, Math.max(1, size * 0.18), size);
     ctx.globalAlpha = 1;
@@ -373,7 +532,10 @@ export function createGame(host, opts = {}) {
     // center it in the preview box regardless of which rotation table
     // entry has the cells.
     const cells = cellsFor(name, 0);
-    let minX = 4, maxX = -1, minY = 4, maxY = -1;
+    let minX = 4,
+      maxX = -1,
+      minY = 4,
+      maxY = -1;
     for (const [cx, cy] of cells) {
       if (cx < minX) minX = cx;
       if (cx > maxX) maxX = cx;
@@ -397,13 +559,13 @@ export function createGame(host, opts = {}) {
     // Palette mirrors tokens.css (--c-fg / --c-accent / --bg-window) so
     // Tetris reads as part of the same theme as the rest of the desktop.
     const dark = host.isDark();
-    const bg         = dark ? '#0b1220'              : '#f2f6fa';
-    const wellBg     = dark ? '#020617'              : '#e1e8f1';
-    const grid       = dark ? 'rgba(148,163,184,0.10)' : 'rgba(40,60,120,0.10)';
-    const text       = dark ? '#e2e8f0'              : '#1e3a5f';
-    const muted      = dark ? 'rgba(226,232,240,0.65)' : 'rgba(40,60,120,0.55)';
-    const panelBg    = dark ? 'rgba(15,23,42,0.85)'  : 'rgba(255,255,255,0.85)';
-    const panelBorder = dark ? 'rgba(148,163,184,0.35)' : 'rgba(40,60,120,0.30)';
+    const bg = dark ? "#0b1220" : "#f2f6fa";
+    const wellBg = dark ? "#020617" : "#e1e8f1";
+    const grid = dark ? "rgba(148,163,184,0.10)" : "rgba(40,60,120,0.10)";
+    const text = dark ? "#e2e8f0" : "#1e3a5f";
+    const muted = dark ? "rgba(226,232,240,0.65)" : "rgba(40,60,120,0.55)";
+    const panelBg = dark ? "rgba(15,23,42,0.85)" : "rgba(255,255,255,0.85)";
+    const panelBorder = dark ? "rgba(148,163,184,0.35)" : "rgba(40,60,120,0.30)";
 
     // Window background (letterbox area).
     ctx.fillStyle = bg;
@@ -442,7 +604,7 @@ export function createGame(host, opts = {}) {
     }
 
     // Ghost piece + current piece.
-    if (current && phase !== 'gameover') {
+    if (current && phase !== "gameover") {
       const color = PIECES[current.name].color;
       const gy = ghostY();
       const cells = cellsFor(current.name, current.rot);
@@ -476,19 +638,19 @@ export function createGame(host, opts = {}) {
       ctx.strokeRect(panelX + 0.5, yTop + 0.5, PANEL_W - 1, previewBoxH + labelGap - 1);
       ctx.fillStyle = muted;
       ctx.font = `12px "VT323", monospace`;
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
       ctx.fillText(label, panelX + 8, yTop + 4);
       drawInside(yTop + labelGap);
     }
 
-    drawPanelSection(0, 'NEXT', (innerY) => {
+    drawPanelSection(0, "NEXT", (innerY) => {
       ensureQueue();
       const nextName = queue[0];
       if (nextName) drawPiecePreview(ctx, nextName, panelX, innerY, PANEL_W, previewBoxH);
     });
 
-    drawPanelSection(previewBoxH + labelGap + 8, 'HOLD', (innerY) => {
+    drawPanelSection(previewBoxH + labelGap + 8, "HOLD", (innerY) => {
       if (hold) {
         const a = holdLocked ? 0.4 : 1;
         ctx.globalAlpha = a;
@@ -505,53 +667,79 @@ export function createGame(host, opts = {}) {
 
     // Overlays (in screen-space so text stays crisp). Scrim flips with
     // mode so the text underneath stays readable.
-    if (phase === 'paused' || phase === 'gameover') {
-      ctx.fillStyle = dark ? 'rgba(2,6,23,0.65)' : 'rgba(255,255,255,0.7)';
+    if (phase === "paused" || phase === "gameover") {
+      ctx.fillStyle = dark ? "rgba(2,6,23,0.65)" : "rgba(255,255,255,0.7)";
       ctx.fillRect(offX, offY, PLAYFIELD_W * scale, PLAYFIELD_H * scale);
       ctx.fillStyle = text;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
       ctx.font = `${Math.round(40 * scale)}px "VT323", monospace`;
       const cx = offX + (PLAYFIELD_W * scale) / 2;
       const cy = offY + (PLAYFIELD_H * scale) / 2;
-      if (phase === 'paused') {
-        ctx.fillText('PAUSED', cx, cy - 10 * scale);
+      if (phase === "paused") {
+        ctx.fillText("PAUSED", cx, cy - 10 * scale);
         ctx.font = `${Math.round(16 * scale)}px "VT323", monospace`;
-        ctx.fillText('Press P to resume', cx, cy + 18 * scale);
+        ctx.fillText("Press P to resume", cx, cy + 18 * scale);
       } else {
-        ctx.fillText('GAME OVER', cx, cy - 14 * scale);
+        ctx.fillText("GAME OVER", cx, cy - 14 * scale);
         ctx.font = `${Math.round(18 * scale)}px "VT323", monospace`;
-        ctx.fillText('Score: ' + score, cx, cy + 14 * scale);
+        ctx.fillText("Score: " + score, cx, cy + 14 * scale);
         ctx.font = `${Math.round(14 * scale)}px "VT323", monospace`;
-        ctx.fillText('Press R to restart', cx, cy + 38 * scale);
+        ctx.fillText("Press R to restart", cx, cy + 38 * scale);
       }
     }
   }
 
   // ── Input ────────────────────────────────────────────────────────────
   function onKey(e) {
-    if (e.type !== 'keydown') return false;
-    if (e.key === 'Escape') { host.requestQuit?.(); return true; }
-    if (e.key === 'r' || e.key === 'R') { reset(); return true; }
-    if (e.key === 'm' || e.key === 'M') { music.toggle(); return true; }
-    if (e.key === 'p' || e.key === 'P') {
-      if (phase === 'play') phase = 'paused';
-      else if (phase === 'paused') phase = 'play';
+    if (e.type !== "keydown") return false;
+    if (e.key === "Escape") {
+      host.requestQuit?.();
+      return true;
+    }
+    if (e.key === "r" || e.key === "R") {
+      reset();
+      return true;
+    }
+    if (e.key === "m" || e.key === "M") {
+      music.toggle();
+      return true;
+    }
+    if (e.key === "p" || e.key === "P") {
+      if (phase === "play") phase = "paused";
+      else if (phase === "paused") phase = "play";
       publishState();
       return true;
     }
-    if (phase !== 'play') return false;
-    if (e.key === 'ArrowLeft')  { tryMove(-1, 0); return true; }
-    if (e.key === 'ArrowRight') { tryMove(1, 0);  return true; }
-    if (e.key === 'ArrowDown')  { softDrop();     return true; }
-    if (e.key === 'ArrowUp' || e.key === 'x' || e.key === 'X') {
-      tryRotate(1); return true;
+    if (phase !== "play") return false;
+    if (e.key === "ArrowLeft") {
+      tryMove(-1, 0);
+      return true;
     }
-    if (e.key === 'z' || e.key === 'Z' || e.key === 'Control') {
-      tryRotate(-1); return true;
+    if (e.key === "ArrowRight") {
+      tryMove(1, 0);
+      return true;
     }
-    if (e.key === ' ') { hardDrop(); return true; }
-    if (e.key === 'Shift' || e.key === 'c' || e.key === 'C') { doHold(); return true; }
+    if (e.key === "ArrowDown") {
+      softDrop();
+      return true;
+    }
+    if (e.key === "ArrowUp" || e.key === "x" || e.key === "X") {
+      tryRotate(1);
+      return true;
+    }
+    if (e.key === "z" || e.key === "Z" || e.key === "Control") {
+      tryRotate(-1);
+      return true;
+    }
+    if (e.key === " ") {
+      hardDrop();
+      return true;
+    }
+    if (e.key === "Shift" || e.key === "c" || e.key === "C") {
+      doHold();
+      return true;
+    }
     return false;
   }
 
@@ -565,8 +753,10 @@ export function createGame(host, opts = {}) {
   }
 
   reset();
-  host.onResize(() => { /* layout is recomputed every render */ });
-  host.registerKeyHandler('tetris', onKey);
+  host.onResize(() => {
+    /* layout is recomputed every render */
+  });
+  host.registerKeyHandler("tetris", onKey);
 
   lastT = performance.now();
   rafId = requestAnimationFrame(loop);
@@ -575,14 +765,22 @@ export function createGame(host, opts = {}) {
     destroy() {
       if (destroyed) return;
       destroyed = true;
-      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
       music.dispose();
     },
-    restart() { reset(); },
+    restart() {
+      reset();
+    },
     togglePause() {
-      if (phase === 'gameover') { reset(); return; }
-      if (phase === 'play') phase = 'paused';
-      else if (phase === 'paused') phase = 'play';
+      if (phase === "gameover") {
+        reset();
+        return;
+      }
+      if (phase === "play") phase = "paused";
+      else if (phase === "paused") phase = "play";
       publishState();
     },
   };

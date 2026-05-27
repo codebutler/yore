@@ -2,12 +2,12 @@
 // scheme `asteroids:` so links open the windowed app. See
 // js/url-schemes.js.
 export const appManifest = {
-  label: 'Asteroids',
-  kind: 'app',
-  category: 'game',
-  icon: 'px-asteroid',
-  description: 'Asteroids spaceship shooter.',
-  keywords: ['asteroids', 'shooter', 'arcade', 'spaceship', 'space', 'game'],
-  scheme: 'asteroids',
-  module: () => import('./app.js'),
+  label: "Asteroids",
+  kind: "app",
+  category: "game",
+  icon: "px-asteroid",
+  description: "Asteroids spaceship shooter.",
+  keywords: ["asteroids", "shooter", "arcade", "spaceship", "space", "game"],
+  scheme: "asteroids",
+  module: () => import("./app.js"),
 };

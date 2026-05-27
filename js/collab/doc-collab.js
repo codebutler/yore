@@ -27,11 +27,11 @@
 //   collab.stopSharing(entry); collab.stopActive();
 //   collab.isSharing(entry)
 
-import { Y, awarenessProtocol } from '../../vendor/yjs/yjs.mjs';
-import { joinSession } from './y-session.js';
-import { randomSecret, roomIdForSecret, buildJoinUrl } from './invite.js';
-import { current as currentIdentity, loadOrCreate as loadIdentity } from '../identity.js';
-import { networkState } from '../network/index.js';
+import { Y, awarenessProtocol } from "../../vendor/yjs/yjs.mjs";
+import { joinSession } from "./y-session.js";
+import { randomSecret, roomIdForSecret, buildJoinUrl } from "./invite.js";
+import { current as currentIdentity, loadOrCreate as loadIdentity } from "../identity.js";
+import { networkState } from "../network/index.js";
 
 export function createDocCollab({ appId, scheme, createBinding }) {
   // At most one window may collaborate at a time within this app module.
@@ -46,8 +46,8 @@ export function createDocCollab({ appId, scheme, createBinding }) {
     const id = currentIdentity();
     awareness.setLocalState({
       user: {
-        pubkey: id?.signingPubkey || 'anon',
-        name: id?.screenName || 'Anonymous',
+        pubkey: id?.signingPubkey || "anon",
+        name: id?.screenName || "Anonymous",
       },
     });
   }
@@ -57,7 +57,8 @@ export function createDocCollab({ appId, scheme, createBinding }) {
     if (session) await leaveSession();
     await loadIdentity();
     const id = currentIdentity();
-    if (!id?.signingPubkey) throw new Error(`[${scheme}/collab] identity unavailable — cannot start collab`);
+    if (!id?.signingPubkey)
+      throw new Error(`[${scheme}/collab] identity unavailable — cannot start collab`);
     const secret = randomSecret();
     const roomId = await roomIdForSecret(secret);
     const ydoc = new Y.Doc();
@@ -65,10 +66,21 @@ export function createDocCollab({ appId, scheme, createBinding }) {
     setLocalAwarenessUser(awareness);
     const binding = createBinding({ ydoc, awareness, entry });
     binding.seed?.();
-    await beginSession(entry, { roomId, password: secret, role: 'host' }, ydoc, awareness, binding, hooks);
+    await beginSession(
+      entry,
+      { roomId, password: secret, role: "host" },
+      ydoc,
+      awareness,
+      binding,
+      hooks,
+    );
     const link = buildJoinUrl({ scheme, secret, hostPubkey: id?.signingPubkey });
-    if (typeof hooks.onStart === 'function') {
-      try { hooks.onStart(link); } catch (e) { console.error(`[${scheme}/collab] onStart threw:`, e); }
+    if (typeof hooks.onStart === "function") {
+      try {
+        hooks.onStart(link);
+      } catch (e) {
+        console.error(`[${scheme}/collab] onStart threw:`, e);
+      }
     }
     return link;
   }
@@ -81,18 +93,31 @@ export function createDocCollab({ appId, scheme, createBinding }) {
     const awareness = new awarenessProtocol.Awareness(ydoc);
     setLocalAwarenessUser(awareness);
     const binding = createBinding({ ydoc, awareness, entry });
-    await beginSession(entry, {
-      roomId: descriptor.roomId, password: descriptor.secret,
-      role: 'peer', expectHostPubkey: descriptor.hostPubkey,
-    }, ydoc, awareness, binding, hooks);
+    await beginSession(
+      entry,
+      {
+        roomId: descriptor.roomId,
+        password: descriptor.secret,
+        role: "peer",
+        expectHostPubkey: descriptor.hostPubkey,
+      },
+      ydoc,
+      awareness,
+      binding,
+      hooks,
+    );
   }
 
   async function stopSharing(entry) {
     if (sharedEntry !== entry) return;
     const hooks = session?.hooks;
     await leaveSession();
-    if (typeof hooks?.onStop === 'function') {
-      try { hooks.onStop(); } catch (e) { console.error(`[${scheme}/collab] onStop threw:`, e); }
+    if (typeof hooks?.onStop === "function") {
+      try {
+        hooks.onStop();
+      } catch (e) {
+        console.error(`[${scheme}/collab] onStop threw:`, e);
+      }
     }
   }
 
@@ -107,26 +132,36 @@ export function createDocCollab({ appId, scheme, createBinding }) {
   // scheduleSave. No-op unless this entry is the active session.
   function pushLocal(entry) {
     if (sharedEntry !== entry || !session) return;
-    try { session.binding.push?.(); }
-    catch (e) { console.error(`[${scheme}/collab] push threw:`, e); }
+    try {
+      session.binding.push?.();
+    } catch (e) {
+      console.error(`[${scheme}/collab] push threw:`, e);
+    }
   }
 
   async function beginSession(entry, conn, ydoc, awareness, binding, hooks) {
     sharedEntry = entry;
     binding.observe?.();
     session = {
-      ydoc, awareness, binding, role: conn.role,
+      ydoc,
+      awareness,
+      binding,
+      role: conn.role,
       transport: null,
       memberCount: 1,
-      state: conn.role === 'host' ? 'connected' : 'connecting',
+      state: conn.role === "host" ? "connected" : "connecting",
       leaving: false,
       hooks,
     };
     session.transport = await joinSession({
-      roomId: conn.roomId, appId, password: conn.password,
-      role: conn.role, expectHostPubkey: conn.expectHostPubkey,
-      docName: conn.role === 'host' ? (entry.win?.getAttribute('label') || '') : '',
-      ydoc, awareness,
+      roomId: conn.roomId,
+      appId,
+      password: conn.password,
+      role: conn.role,
+      expectHostPubkey: conn.expectHostPubkey,
+      docName: conn.role === "host" ? entry.win?.getAttribute("label") || "" : "",
+      ydoc,
+      awareness,
       hooks: {
         onStatusChange: (s) => {
           if (!session) return;
@@ -140,7 +175,11 @@ export function createDocCollab({ appId, scheme, createBinding }) {
           if (!session || session.leaving) return;
           if (sharedEntry) {
             leaveSession().then(() => {
-              if (typeof hooks.onStop === 'function') { try { hooks.onStop(); } catch {} }
+              if (typeof hooks.onStop === "function") {
+                try {
+                  hooks.onStop();
+                } catch {}
+              }
             });
           }
         },
@@ -151,10 +190,18 @@ export function createDocCollab({ appId, scheme, createBinding }) {
   async function leaveSession() {
     if (!session || session.leaving) return;
     session.leaving = true;
-    try { session.binding.unobserve?.(); } catch {}
-    try { await session.transport.leave(); } catch {}
-    try { session.awareness.destroy(); } catch {}
-    try { session.ydoc.destroy(); } catch {}
+    try {
+      session.binding.unobserve?.();
+    } catch {}
+    try {
+      await session.transport.leave();
+    } catch {}
+    try {
+      session.awareness.destroy();
+    } catch {}
+    try {
+      session.ydoc.destroy();
+    } catch {}
     session = null;
     sharedEntry = null;
   }
@@ -164,7 +211,7 @@ export function createDocCollab({ appId, scheme, createBinding }) {
   // case — no auto-rejoin in v1.
   networkState.on((next, prev) => {
     if (prev === undefined) return;
-    if (prev === 'online' && next !== 'online' && sharedEntry) leaveSession();
+    if (prev === "online" && next !== "online" && sharedEntry) leaveSession();
   });
 
   return { isSharing, startHost, startPeer, stopSharing, stopActive, pushLocal };

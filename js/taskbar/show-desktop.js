@@ -7,7 +7,7 @@
 // already expand a member to its full group. We snapshot only the lead
 // (or any single member) per cluster to avoid double work.
 
-import { minimizeWindow, restoreWindow } from '../window-actions.js';
+import { minimizeWindow, restoreWindow } from "../window-actions.js";
 
 let snapshot = null; // Array<cb-window> or null when no "desktop shown" state
 
@@ -15,13 +15,13 @@ let snapshot = null; // Array<cb-window> or null when no "desktop shown" state
 // the user wants to clear out of the way. Skip them so a Show Desktop
 // click leaves the sticky notes in place.
 function isDesktopWidget(win) {
-  return win.getAttribute('app') === 'stickies';
+  return win.getAttribute("app") === "stickies";
 }
 
 function isVisible(win) {
-  return !win.classList.contains('minimized')
-      && win.dataset.closed !== '1'
-      && !isDesktopWidget(win);
+  return (
+    !win.classList.contains("minimized") && win.dataset.closed !== "1" && !isDesktopWidget(win)
+  );
 }
 
 // Pick one cb-window per cluster. Non-grouped windows are their own
@@ -30,8 +30,11 @@ function uniqueClusterMembers(wins) {
   const seenGroups = new Set();
   const out = [];
   for (const w of wins) {
-    const g = w.getAttribute('group');
-    if (!g) { out.push(w); continue; }
+    const g = w.getAttribute("group");
+    if (!g) {
+      out.push(w);
+      continue;
+    }
     if (seenGroups.has(g)) continue;
     seenGroups.add(g);
     out.push(w);
@@ -40,9 +43,7 @@ function uniqueClusterMembers(wins) {
 }
 
 function visibleWindows() {
-  return uniqueClusterMembers(
-    [...document.querySelectorAll('cb-window')].filter(isVisible)
-  );
+  return uniqueClusterMembers([...document.querySelectorAll("cb-window")].filter(isVisible));
 }
 
 function showDesktop() {
@@ -63,9 +64,9 @@ function restoreSnapshot() {
 }
 
 export function initShowDesktop() {
-  const btn = document.querySelector('cb-show-desktop');
+  const btn = document.querySelector("cb-show-desktop");
   if (!btn) return;
-  btn.addEventListener('click', () => {
+  btn.addEventListener("click", () => {
     if (snapshot) restoreSnapshot();
     else showDesktop();
   });

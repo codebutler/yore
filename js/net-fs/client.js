@@ -4,12 +4,16 @@
 // Cache TTLs are short (5 s for listings) so the /Network folder feels
 // live without hammering the network on every focus event or keystroke.
 
-import { getActions, findPeerByPubkey } from './lobby.js';
+import { getActions, findPeerByPubkey } from "./lobby.js";
 import {
-  KIND_LIST, KIND_STAT, KIND_READ, KIND_WRITE,
-  PROTOCOL_VERSION, REQ_TIMEOUT_MS,
+  KIND_LIST,
+  KIND_STAT,
+  KIND_READ,
+  KIND_WRITE,
+  PROTOCOL_VERSION,
+  REQ_TIMEOUT_MS,
   newReqId,
-} from './protocol.js';
+} from "./protocol.js";
 
 const LIST_TTL_MS = 5000;
 const STAT_TTL_MS = 5000;
@@ -30,9 +34,9 @@ export function start() {
   const actions = getActions();
   if (!actions) return;
   actions.recvResp((payload) => {
-    if (!payload || typeof payload !== 'object') return;
+    if (!payload || typeof payload !== "object") return;
     const entry = pending.get(payload.reqId);
-    if (!entry) return;             // late / unmatched
+    if (!entry) return; // late / unmatched
     clearTimeout(entry.timer);
     pending.delete(payload.reqId);
     entry.resolve(payload);
@@ -43,7 +47,7 @@ export function start() {
 export function stop() {
   for (const entry of pending.values()) {
     clearTimeout(entry.timer);
-    entry.resolve({ ok: false, error: 'ECANCELLED' });
+    entry.resolve({ ok: false, error: "ECANCELLED" });
   }
   pending.clear();
   listCache.clear();
@@ -53,31 +57,32 @@ export function stop() {
 }
 
 export function evictForPubkey(pubkey) {
-  const prefix = pubkey + '|';
-  for (const k of [...listCache.keys()])  if (k.startsWith(prefix)) listCache.delete(k);
-  for (const k of [...statCache.keys()])  if (k.startsWith(prefix)) statCache.delete(k);
-  for (const k of [...readCache.keys()])  if (k.startsWith(prefix)) readCache.delete(k);
+  const prefix = pubkey + "|";
+  for (const k of Array.from(listCache.keys())) if (k.startsWith(prefix)) listCache.delete(k);
+  for (const k of Array.from(statCache.keys())) if (k.startsWith(prefix)) statCache.delete(k);
+  for (const k of Array.from(readCache.keys())) if (k.startsWith(prefix)) readCache.delete(k);
 }
 
 function sendAndWait(pubkey, body) {
   const peerId = findPeerByPubkey(pubkey);
-  if (!peerId) return Promise.resolve({ ok: false, error: 'EOFFLINE' });
+  if (!peerId) return Promise.resolve({ ok: false, error: "EOFFLINE" });
   const actions = getActions();
-  if (!actions) return Promise.resolve({ ok: false, error: 'EOFFLINE' });
+  if (!actions) return Promise.resolve({ ok: false, error: "EOFFLINE" });
 
   const reqId = newReqId();
   const req = { ...body, v: PROTOCOL_VERSION, reqId };
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
       pending.delete(reqId);
-      resolve({ ok: false, error: 'ETIMEDOUT' });
+      resolve({ ok: false, error: "ETIMEDOUT" });
     }, REQ_TIMEOUT_MS);
     pending.set(reqId, { resolve, timer });
-    try { actions.sendReq(req, peerId); }
-    catch (e) {
+    try {
+      actions.sendReq(req, peerId);
+    } catch {
       clearTimeout(timer);
       pending.delete(reqId);
-      resolve({ ok: false, error: 'ESEND' });
+      resolve({ ok: false, error: "ESEND" });
     }
   });
 }
@@ -85,7 +90,7 @@ function sendAndWait(pubkey, body) {
 // ── Public API ──────────────────────────────────────────────────────
 
 export async function list(pubkey, remotePath) {
-  const key = pubkey + '|' + remotePath;
+  const key = pubkey + "|" + remotePath;
   const hit = listCache.get(key);
   if (hit && Date.now() - hit.ts < LIST_TTL_MS) return hit.data;
   const resp = await sendAndWait(pubkey, { kind: KIND_LIST, path: remotePath });
@@ -96,12 +101,12 @@ export async function list(pubkey, remotePath) {
 }
 
 export async function stat(pubkey, remotePath) {
-  const key = pubkey + '|' + remotePath;
+  const key = pubkey + "|" + remotePath;
   const hit = statCache.get(key);
   if (hit && Date.now() - hit.ts < STAT_TTL_MS) return hit.data;
   const resp = await sendAndWait(pubkey, { kind: KIND_STAT, path: remotePath });
   if (!resp.ok) {
-    if (resp.error === 'ENOENT') {
+    if (resp.error === "ENOENT") {
       statCache.set(key, { data: null, ts: Date.now() });
       return null;
     }
@@ -112,7 +117,7 @@ export async function stat(pubkey, remotePath) {
 }
 
 export async function read(pubkey, remotePath) {
-  const key = pubkey + '|' + remotePath;
+  const key = pubkey + "|" + remotePath;
   const hit = readCache.get(key);
   if (hit) {
     // LRU touch.
@@ -138,7 +143,7 @@ export async function write(pubkey, remotePath, record) {
   });
   if (!resp.ok) throw makeErr(resp.error, remotePath);
   // Bust the parent listing so the new file shows up on the next refresh.
-  const parent = remotePath.slice(0, remotePath.lastIndexOf('/')) || '/';
+  const parent = remotePath.slice(0, remotePath.lastIndexOf("/")) || "/";
   invalidate(pubkey, parent);
   return resp.data;
 }
@@ -146,14 +151,14 @@ export async function write(pubkey, remotePath, record) {
 // Bust local caches so the next call refetches. Used after a successful
 // write so the new file becomes visible on the next list/stat.
 export function invalidate(pubkey, remotePath) {
-  const key = pubkey + '|' + remotePath;
+  const key = pubkey + "|" + remotePath;
   listCache.delete(key);
   statCache.delete(key);
   readCache.delete(key);
 }
 
 function makeErr(code, path) {
-  const e = new Error((code || 'EIO') + ': ' + path);
-  e.code = code || 'EIO';
+  const e = new Error((code || "EIO") + ": " + path);
+  e.code = code || "EIO";
   return e;
 }

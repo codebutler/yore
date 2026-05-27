@@ -6,31 +6,31 @@
 // with their glow baked in — the per-frame draw becomes a cheap
 // drawImage instead of fillText + shadowBlur. Press Escape to stop.
 
-import { registerLayer } from '../../canvas-grid.js';
-import { pushHandler } from '../../keyboard.js';
+import { registerLayer } from "../../canvas-grid.js";
+import { pushHandler } from "../../keyboard.js";
 
 const TRAIL_MIN = 8;
 const TRAIL_MAX = 22;
-const SPEED_MIN = 3;     // scale-cells/sec; pixel velocity scales with depth
+const SPEED_MIN = 3; // scale-cells/sec; pixel velocity scales with depth
 const SPEED_MAX = 11;
 const HEAD_ALPHA = 1.0;
 const TRAIL_MAX_ALPHA = 0.55;
-const MUTATE_RATE = 0.45;    // per trail cell, per second — quiet shimmer
-const MUTATE_DEPTH = 4;      // only the N cells closest to the head re-roll
+const MUTATE_RATE = 0.45; // per trail cell, per second — quiet shimmer
+const MUTATE_DEPTH = 4; // only the N cells closest to the head re-roll
 const MAX_STRANDS_PER_COL = 3;
-const SPAWN_RATE = 0.45;     // expected new strands/sec per non-full column
+const SPAWN_RATE = 0.45; // expected new strands/sec per non-full column
 const COLD_RESPAWN_PROB = 0.04;
 const SCALE_MIN = 1.0;
 const SCALE_MAX = 2.6;
 const DEPTH_BIAS = 1.6;
 const FAR_ALPHA = 0.32;
-const ATLAS_GLOW_BLUR = 10;  // px, baked into the atlas
-const ATLAS_PADDING = 14;    // px around each glyph to contain the glow
+const ATLAS_GLOW_BLUR = 10; // px, baked into the atlas
+const ATLAS_PADDING = 14; // px around each glyph to contain the glow
 
 // Canonical Matrix code mix: mostly mirrored halfwidth katakana, a few
 // digits, the lone Latin letter Z, and a couple of punctuation marks.
-const KATAKANA = 'ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ';
-const OTHERS  = '0123456789Z:=.-';
+const KATAKANA = "ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ";
+const OTHERS = "0123456789Z:=.-";
 // Atlas holds each unique glyph exactly once; the weighted pick pool
 // repeats katakana so they show up ~3× as often as anything else.
 const CHARS = [...KATAKANA, ...OTHERS];
@@ -40,10 +40,12 @@ CHARS.forEach((ch, i) => CHAR_INDEX.set(ch, i));
 
 function isKatakana(ch) {
   const code = ch.charCodeAt(0);
-  return code >= 0xFF66 && code <= 0xFF9D;
+  return code >= 0xff66 && code <= 0xff9d;
 }
 
-function rgb(c) { return `rgb(${c[0]},${c[1]},${c[2]})`; }
+function rgb(c) {
+  return `rgb(${c[0]},${c[1]},${c[2]})`;
+}
 
 export function create() {
   let active = false;
@@ -59,9 +61,15 @@ export function create() {
     active = true;
     columns = [];
     paused = false;
-    unregisterKey = pushHandler('matrix', (e) => {
-      if (e.key === 'Escape') { stop(); return true; }
-      if (e.key === ' ') { paused = !paused; return true; }
+    unregisterKey = pushHandler("matrix", (e) => {
+      if (e.key === "Escape") {
+        stop();
+        return true;
+      }
+      if (e.key === " ") {
+        paused = !paused;
+        return true;
+      }
       return false;
     });
     unregister = registerLayer(draw);
@@ -70,12 +78,20 @@ export function create() {
   function stop() {
     if (!active) return;
     active = false;
-    if (unregister) { unregister(); unregister = null; }
-    if (unregisterKey) { unregisterKey(); unregisterKey = null; }
+    if (unregister) {
+      unregister();
+      unregister = null;
+    }
+    if (unregisterKey) {
+      unregisterKey();
+      unregisterKey = null;
+    }
     columns = [];
   }
 
-  function isActive() { return active; }
+  function isActive() {
+    return active;
+  }
 
   function newStrand() {
     const depth = Math.pow(Math.random(), DEPTH_BIAS);
@@ -102,13 +118,13 @@ export function create() {
   function buildAtlas(CELL, color) {
     const fontSize = Math.ceil((CELL + 2) * SCALE_MAX);
     const cellSize = fontSize + ATLAS_PADDING * 2;
-    const canvas = document.createElement('canvas');
+    const canvas = document.createElement("canvas");
     canvas.width = cellSize * CHARS.length;
     canvas.height = cellSize;
-    const c = canvas.getContext('2d');
+    const c = canvas.getContext("2d");
     c.font = `${fontSize}px "Share Tech Mono", "VT323", monospace`;
-    c.textBaseline = 'middle';
-    c.textAlign = 'center';
+    c.textBaseline = "middle";
+    c.textAlign = "center";
     c.fillStyle = rgb(color);
 
     // Katakana glyphs render mirrored — the canonical "Matrix font" detail.
@@ -140,7 +156,7 @@ export function create() {
 
   function ensureAtlas(theme, CELL) {
     // Atlas is keyed by accent color + cell size so a theme change rebuilds it.
-    const key = theme.crosshair.join(',') + ':' + CELL;
+    const key = theme.crosshair.join(",") + ":" + CELL;
     if (atlas && atlasKey === key) return;
     atlas = buildAtlas(CELL, theme.crosshair);
     atlasKey = key;
@@ -201,14 +217,23 @@ export function create() {
           if (!ch) continue;
           const idx = CHAR_INDEX.get(ch);
           if (idx === undefined) continue;
-          const alpha = t === 0
-            ? HEAD_ALPHA * s.alphaMul
-            : TRAIL_MAX_ALPHA * (1 - t / s.trail) * s.alphaMul;
+          const alpha =
+            t === 0 ? HEAD_ALPHA * s.alphaMul : TRAIL_MAX_ALPHA * (1 - t / s.trail) * s.alphaMul;
           // Center the (padded) atlas cell on the row's vertical midpoint so
           // the glyph + its baked glow halo sit visually inside the row.
           const destY = rowYTop + cellPx / 2 - destSize / 2;
           ctx.globalAlpha = alpha;
-          ctx.drawImage(sourceCanvas, idx * aSize, 0, aSize, aSize, destX, destY, destSize, destSize);
+          ctx.drawImage(
+            sourceCanvas,
+            idx * aSize,
+            0,
+            aSize,
+            aSize,
+            destX,
+            destY,
+            destSize,
+            destSize,
+          );
         }
         if ((s.pos - s.trail) * cellPx > H) {
           col.strands.splice(si, 1);

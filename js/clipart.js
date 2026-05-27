@@ -8,23 +8,30 @@
 // the openclipart.org curation flow. The picker doesn't care where
 // the SVGs come from; it just reads manifest.json.
 
-import { customDialog } from './dialog.js';
-import { importCss } from './css-import.js';
+import { customDialog } from "./dialog.js";
+import { importCss } from "./css-import.js";
 
-const stylesPromise = importCss(import.meta.url, '../css/clipart.css')
-  .then((sheet) => { document.adoptedStyleSheets.push(sheet); });
+const stylesPromise = importCss(import.meta.url, "../css/clipart.css").then((sheet) => {
+  document.adoptedStyleSheets.push(sheet);
+});
 
 // Document-relative (no leading slash) so the bundle resolves correctly when
 // the app is served under a subpath, not just at the origin root.
-const MANIFEST_URL = 'img/clipart/manifest.json';
-const BUNDLE_BASE  = 'img/clipart/';
+const MANIFEST_URL = "img/clipart/manifest.json";
+const BUNDLE_BASE = "img/clipart/";
 
 let manifestPromise = null;
 function loadManifest() {
   if (!manifestPromise) {
     manifestPromise = fetch(MANIFEST_URL)
-      .then((r) => { if (!r.ok) throw new Error('manifest fetch failed: ' + r.status); return r.json(); })
-      .catch((err) => { manifestPromise = null; throw err; });
+      .then((r) => {
+        if (!r.ok) throw new Error("manifest fetch failed: " + r.status);
+        return r.json();
+      })
+      .catch((err) => {
+        manifestPromise = null;
+        throw err;
+      });
   }
   return manifestPromise;
 }
@@ -34,12 +41,12 @@ function loadManifest() {
 // TextEncoder dance so multibyte characters survive.
 async function svgToDataUrl(file) {
   const r = await fetch(BUNDLE_BASE + file);
-  if (!r.ok) throw new Error('clipart fetch failed: ' + file);
+  if (!r.ok) throw new Error("clipart fetch failed: " + file);
   const text = await r.text();
   const bytes = new TextEncoder().encode(text);
-  let bin = '';
+  let bin = "";
   for (const b of bytes) bin += String.fromCharCode(b);
-  return 'data:image/svg+xml;base64,' + btoa(bin);
+  return "data:image/svg+xml;base64," + btoa(bin);
 }
 
 function matches(item, q) {
@@ -60,58 +67,60 @@ export async function openClipartPicker() {
   try {
     manifest = await loadManifest();
   } catch (err) {
-    console.error('[clipart] manifest load failed:', err);
+    console.error("[clipart] manifest load failed:", err);
     return null;
   }
 
-  const wrap = document.createElement('div');
-  wrap.className = 'cp-picker';
+  const wrap = document.createElement("div");
+  wrap.className = "cp-picker";
 
-  const label = document.createElement('label');
-  label.className = 'cp-label';
-  label.textContent = 'Search';
+  const label = document.createElement("label");
+  label.className = "cp-label";
+  label.textContent = "Search";
   wrap.appendChild(label);
 
-  const input = document.createElement('input');
-  input.className = 'cp-search';
-  input.type = 'search';
-  input.placeholder = 'cat, heart, gear…';
+  const input = document.createElement("input");
+  input.className = "cp-search";
+  input.type = "search";
+  input.placeholder = "cat, heart, gear…";
   wrap.appendChild(input);
 
-  const grid = document.createElement('div');
-  grid.className = 'cp-grid';
+  const grid = document.createElement("div");
+  grid.className = "cp-grid";
   wrap.appendChild(grid);
 
-  const empty = document.createElement('div');
-  empty.className = 'cp-empty';
-  empty.textContent = 'No matches.';
+  const empty = document.createElement("div");
+  empty.className = "cp-empty";
+  empty.textContent = "No matches.";
   empty.hidden = true;
   wrap.appendChild(empty);
 
   let selectedId = null;
 
   function buildTile(item) {
-    const tile = document.createElement('button');
-    tile.type = 'button';
-    tile.className = 'cp-tile';
+    const tile = document.createElement("button");
+    tile.type = "button";
+    tile.className = "cp-tile";
     tile.dataset.id = item.id;
     tile.title = item.title;
-    const img = document.createElement('img');
+    const img = document.createElement("img");
     img.src = BUNDLE_BASE + item.file;
     img.alt = item.title;
     img.draggable = false;
     tile.appendChild(img);
-    tile.addEventListener('click', () => selectTile(item.id));
-    tile.addEventListener('dblclick', () => {
+    tile.addEventListener("click", () => selectTile(item.id));
+    tile.addEventListener("dblclick", () => {
       selectTile(item.id);
-      /** @type {HTMLElement | null} */ (document.querySelector('.cb-dialog .cb-dialog-btn.primary'))?.click();
+      /** @type {HTMLElement | null} */ (
+        document.querySelector(".cb-dialog .cb-dialog-btn.primary")
+      )?.click();
     });
     return tile;
   }
 
   function selectTile(id) {
     selectedId = id;
-    for (const el of grid.querySelectorAll('.cp-tile')) {
+    for (const el of grid.querySelectorAll(".cp-tile")) {
       const t = /** @type {HTMLElement} */ (el);
       t.dataset.active = String(t.dataset.id === id);
     }
@@ -134,10 +143,10 @@ export async function openClipartPicker() {
     }
   }
 
-  input.addEventListener('input', refresh);
+  input.addEventListener("input", refresh);
   refresh();
 
-  const ok = await customDialog({ title: 'Insert Clipart', body: wrap });
+  const ok = await customDialog({ title: "Insert Clipart", body: wrap });
   if (!ok || !selectedId) return null;
 
   const item = manifest.items.find((i) => i.id === selectedId);
@@ -146,7 +155,7 @@ export async function openClipartPicker() {
     const dataUrl = await svgToDataUrl(item.file);
     return { dataUrl, title: item.title, id: item.id };
   } catch (err) {
-    console.error('[clipart] insert failed:', err);
+    console.error("[clipart] insert failed:", err);
     return null;
   }
 }

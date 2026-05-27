@@ -16,13 +16,13 @@ function basename(label, ext) {
 
 // Where each category's entries live in the VFS tree.
 const CATEGORY_PATHS = {
-  app:         '/Apps/',
-  tool:        '/Apps/Tools/',
-  game:        '/Apps/Games/',
-  internet:    '/Apps/Internet/',
-  media:       '/Apps/Media/',
-  work:        '/Apps/Work/',
-  setting:     '/System/Settings/',
+  app: "/Apps/",
+  tool: "/Apps/Tools/",
+  game: "/Apps/Games/",
+  internet: "/Apps/Internet/",
+  media: "/Apps/Media/",
+  work: "/Apps/Work/",
+  setting: "/System/Settings/",
 };
 
 export function appEntry(row) {
@@ -30,7 +30,7 @@ export function appEntry(row) {
   // placement in the VFS tree. Cards is type:'app' (windowed) but
   // category:'game' so it lives in /Apps/Games.
   const cat = row.category || row.kind;
-  const name = basename(row.label, '.app');
+  const name = basename(row.label, ".app");
   const base = CATEGORY_PATHS[cat] || CATEGORY_PATHS.app;
   return {
     type: row.kind,
@@ -46,25 +46,24 @@ export function appEntry(row) {
 
 export function wpEntry(row) {
   return {
-    type: 'wallpaper',
-    name: basename(row.label, '.wp'),
-    path: '/System/Toys/' + basename(row.label, '.wp'),
+    type: "wallpaper",
+    name: basename(row.label, ".wp"),
+    path: "/System/Toys/" + basename(row.label, ".wp"),
     appId: row.id,
     label: row.label,
     icon: row.icon || null,
-    kind: 'wallpaper',
+    kind: "wallpaper",
   };
 }
 
 export function saverEntry(row) {
   return {
-    type: 'saver',
-    name: basename(row.label, '.sav'),
-    path: '/System/Savers/' + basename(row.label, '.sav'),
+    type: "saver",
+    name: basename(row.label, ".sav"),
+    path: "/System/Savers/" + basename(row.label, ".sav"),
     appId: row.id,
     label: row.label,
     icon: row.icon || null,
-    kind: 'saver',
+    kind: "saver",
   };
 }
-

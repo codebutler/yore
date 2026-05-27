@@ -21,31 +21,33 @@
 // reached through build(), which the apps dynamic-import, so it stays off
 // the boot path.
 
-import { pickPath } from './file-picker.js';
-import { alertDialog, confirmDialog } from './dialog.js';
-import { write as vfsWrite, stat as vfsStat, pathFor as vfsPathFor } from './vfs/index.js';
+import { pickPath } from "./file-picker.js";
+import { alertDialog, confirmDialog } from "./dialog.js";
+import { write as vfsWrite, stat as vfsStat, pathFor as vfsPathFor } from "./vfs/index.js";
 
 // `record` tells the VFS writer how to store the payload:
 //   'file'  → binary/opaque blob record (PDF, HTML, CSV)
 //   'txt'   → editable plaintext record (Markdown, plain text)
 //   'image' → image record backed by a data: URL (PNG)
 const FORMAT_META = {
-  pdf:  { label: 'PDF',        ext: 'pdf',  mime: 'application/pdf', record: 'file' },
-  md:   { label: 'Markdown',   ext: 'md',   mime: 'text/markdown',   record: 'txt' },
-  txt:  { label: 'Plain Text', ext: 'txt',  mime: 'text/plain',      record: 'txt' },
-  html: { label: 'Web Page',   ext: 'html', mime: 'text/html',       record: 'file' },
-  csv:  { label: 'CSV',        ext: 'csv',  mime: 'text/csv',        record: 'file' },
-  png:  { label: 'PNG Image',  ext: 'png',  mime: 'image/png',       record: 'image' },
+  pdf: { label: "PDF", ext: "pdf", mime: "application/pdf", record: "file" },
+  md: { label: "Markdown", ext: "md", mime: "text/markdown", record: "txt" },
+  txt: { label: "Plain Text", ext: "txt", mime: "text/plain", record: "txt" },
+  html: { label: "Web Page", ext: "html", mime: "text/html", record: "file" },
+  csv: { label: "CSV", ext: "csv", mime: "text/csv", record: "file" },
+  png: { label: "PNG Image", ext: "png", mime: "image/png", record: "image" },
 };
 
-function basename(p) { return p ? p.slice(p.lastIndexOf('/') + 1) : ''; }
+function basename(p) {
+  return p ? p.slice(p.lastIndexOf("/") + 1) : "";
+}
 function dirname(p) {
-  if (!p) return '';
-  const i = p.lastIndexOf('/');
-  return i <= 0 ? '/' : p.slice(0, i);
+  if (!p) return "";
+  const i = p.lastIndexOf("/");
+  return i <= 0 ? "/" : p.slice(0, i);
 }
 function stripExt(name) {
-  const dot = name.lastIndexOf('.');
+  const dot = name.lastIndexOf(".");
   return dot > 0 ? name.slice(0, dot) : name;
 }
 
@@ -54,13 +56,17 @@ function stripExt(name) {
 async function currentPath(win) {
   const id = win?.dataset?.instanceKey;
   if (!id) return null;
-  try { return await vfsPathFor(id); } catch { return null; }
+  try {
+    return await vfsPathFor(id);
+  } catch {
+    return null;
+  }
 }
 
 function formatIds(documentCfg, win) {
   const ex = documentCfg?.exporter;
   if (!ex) return [];
-  const ids = typeof ex.formats === 'function' ? ex.formats(win) : ex.formats;
+  const ids = typeof ex.formats === "function" ? ex.formats(win) : ex.formats;
   return (ids || []).filter((id) => FORMAT_META[id]);
 }
 
@@ -72,10 +78,13 @@ export function buildExportMenuItem(win, documentCfg) {
   if (ids.length === 0) return null;
   if (ids.length === 1) {
     const id = ids[0];
-    return { label: `Export to ${FORMAT_META[id].label}…`, action: () => runExport(win, documentCfg, id) };
+    return {
+      label: `Export to ${FORMAT_META[id].label}…`,
+      action: () => runExport(win, documentCfg, id),
+    };
   }
   return {
-    label: 'Export',
+    label: "Export",
     items: ids.map((id) => ({
       label: FORMAT_META[id].label,
       action: () => runExport(win, documentCfg, id),
@@ -88,42 +97,46 @@ export function buildExportMenuItem(win, documentCfg) {
 export async function runExport(win, documentCfg, formatId) {
   const meta = FORMAT_META[formatId];
   const ex = documentCfg?.exporter;
-  if (!meta || typeof ex?.build !== 'function') return;
+  if (!meta || typeof ex?.build !== "function") return;
 
   const srcPath = await currentPath(win);
-  const stem = stripExt(basename(srcPath || '')) || documentCfg.appLabel || 'Document';
+  const stem = stripExt(basename(srcPath || "")) || documentCfg.appLabel || "Document";
   const defaultName = `${stem}.${meta.ext}`;
   // Start the picker in the document's own folder, except for drafts —
   // those live in the hidden Library tree, so steer to Documents instead.
-  let startPath = srcPath ? dirname(srcPath) : '/Home/Documents';
-  if (!startPath || startPath.startsWith('/Home/Library')) startPath = '/Home/Documents';
+  let startPath = srcPath ? dirname(srcPath) : "/Home/Documents";
+  if (!startPath || startPath.startsWith("/Home/Library")) startPath = "/Home/Documents";
 
   // Ask for the destination first so the dialog opens instantly; the
   // (possibly slow) rasterization happens only after the user commits.
   const target = await pickPath({
-    mode: 'save',
+    mode: "save",
     defaultName,
     startPath,
     title: `Export as ${meta.label}`,
-    okLabel: 'Export',
+    okLabel: "Export",
   });
   if (!target) return;
 
   try {
     if (await vfsStat(target)) {
       const ok = await confirmDialog(`"${basename(target)}" already exists. Replace it?`, {
-        title: 'Export', okLabel: 'Replace', cancelLabel: 'Cancel',
+        title: "Export",
+        okLabel: "Replace",
+        cancelLabel: "Cancel",
       });
       if (!ok) return;
     }
-  } catch { /* stat miss → fresh write */ }
+  } catch {
+    /* stat miss → fresh write */
+  }
 
   let content;
   try {
     content = await ex.build(win, formatId);
   } catch (e) {
-    console.error('[export] build failed:', e);
-    await alertDialog('Could not prepare the export.', { title: 'Export failed' });
+    console.error("[export] build failed:", e);
+    await alertDialog("Could not prepare the export.", { title: "Export failed" });
     return;
   }
   if (content == null) return;
@@ -131,22 +144,30 @@ export async function runExport(win, documentCfg, formatId) {
   try {
     await vfsWrite(target, recordFor(meta, content, basename(target)));
   } catch (e) {
-    console.error('[export] write failed:', e);
-    await alertDialog('Could not save the export.', { title: 'Export failed' });
+    console.error("[export] write failed:", e);
+    await alertDialog("Could not save the export.", { title: "Export failed" });
   }
 }
 
 // Shape a VFS record for the chosen format from whatever build() returned.
 function recordFor(meta, content, name) {
-  if (meta.record === 'image') {
-    return { type: 'image', creator: 'export', body: String(content) };
+  if (meta.record === "image") {
+    return { type: "image", creator: "export", body: String(content) };
   }
-  if (meta.record === 'txt') {
-    return { type: 'txt', creator: 'export', body: String(content ?? '') };
+  if (meta.record === "txt") {
+    return { type: "txt", creator: "export", body: String(content ?? "") };
   }
   // 'file' — opaque blob record (the VFS catch-all type for PDFs etc.).
-  const blob = content instanceof Blob
-    ? content
-    : new Blob([String(content ?? '')], { type: `${meta.mime};charset=utf-8` });
-  return { type: 'file', blob, mime: meta.mime, size: blob.size, origName: name, icon: 'px-file-text' };
+  const blob =
+    content instanceof Blob
+      ? content
+      : new Blob([String(content ?? "")], { type: `${meta.mime};charset=utf-8` });
+  return {
+    type: "file",
+    blob,
+    mime: meta.mime,
+    size: blob.size,
+    origName: name,
+    icon: "px-file-text",
+  };
 }

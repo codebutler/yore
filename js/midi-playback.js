@@ -23,11 +23,13 @@ export function unwrapRiffMidi(buffer) {
   let i = 12; // skip 'RIFF' + size + 'RMID'
   while (i + 8 < view.byteLength) {
     const tag = String.fromCharCode(
-      view.getUint8(i), view.getUint8(i + 1),
-      view.getUint8(i + 2), view.getUint8(i + 3),
+      view.getUint8(i),
+      view.getUint8(i + 1),
+      view.getUint8(i + 2),
+      view.getUint8(i + 3),
     );
     const size = view.getUint32(i + 4, true);
-    if (tag === 'data') return buffer.slice(i + 8, i + 8 + size);
+    if (tag === "data") return buffer.slice(i + 8, i + 8 + size);
     i += 8 + size;
   }
   return buffer;
@@ -50,10 +52,10 @@ export function firstNoteSec(midi) {
 // network or parse failure — callers should surface a user-visible error.
 export async function loadMidiFile(url) {
   const res = await fetch(url);
-  if (!res.ok) throw new Error('MIDI fetch failed: ' + res.status + ' ' + url);
+  if (!res.ok) throw new Error("MIDI fetch failed: " + res.status + " " + url);
   const buffer = unwrapRiffMidi(await res.arrayBuffer());
-  if (typeof window.Midi !== 'function') {
-    throw new Error('@tonejs/midi global Midi not loaded');
+  if (typeof window.Midi !== "function") {
+    throw new Error("@tonejs/midi global Midi not loaded");
   }
   const midi = new window.Midi(buffer);
   return { midi, buffer, skipToSec: firstNoteSec(midi) };
@@ -76,11 +78,17 @@ export function startPlaybackLoop({ backend, midi, onTick, onEnd }) {
     if (stopped) return;
     // Backend stopped externally (pause/stop/seek-then-pause): bail out
     // without firing onEnd — that's reserved for natural track end.
-    if (!backend.playing) { rafId = null; return; }
+    if (!backend.playing) {
+      rafId = null;
+      return;
+    }
     const pos = backend.getPositionSec();
     if (pos >= midi.duration) {
       rafId = null;
-      if (!ended) { ended = true; onEnd?.(); }
+      if (!ended) {
+        ended = true;
+        onEnd?.();
+      }
       return;
     }
     onTick?.(pos);

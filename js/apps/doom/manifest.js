@@ -4,11 +4,11 @@
 // the existing Trystero stack via a WebSocket polyfill (see
 // js/apps/doom/net.js once it lands).
 export const manifest = {
-  label: 'DOOM',
-  kind: 'app',
-  category: 'game',
-  icon: 'px-gun',
-  description: 'DOOM (chocolate-doom WASM port).',
-  keywords: ['doom', 'fps', 'shooter', 'first person', 'demons', 'id software', 'game'],
-  module: () => import('./index.js'),
+  label: "DOOM",
+  kind: "app",
+  category: "game",
+  icon: "px-gun",
+  description: "DOOM (chocolate-doom WASM port).",
+  keywords: ["doom", "fps", "shooter", "first person", "demons", "id software", "game"],
+  module: () => import("./index.js"),
 };

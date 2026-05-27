@@ -10,7 +10,7 @@ import {
   TextLayer,
   setLayerDimensions,
   RenderingCancelledException,
-} from '../../../vendor/pdfjs/pdfjs.mjs';
+} from "../../../vendor/pdfjs/pdfjs.mjs";
 
 // pdf.js 5.x calls Map.prototype.getOrInsertComputed (the TC39 "upsert"
 // proposal) on its render-intent cache, with no bundled fallback. That
@@ -18,29 +18,30 @@ import {
 // spec-minimal shim — otherwise rendering throws on slightly older
 // browsers even though parsing (in the worker) succeeds. Installed at
 // module-eval time, well before the first loadDocument() call.
-if (typeof Map.prototype.getOrInsertComputed !== 'function') {
-  Object.defineProperty(Map.prototype, 'getOrInsertComputed', {
+if (typeof Map.prototype.getOrInsertComputed !== "function") {
+  Object.defineProperty(Map.prototype, "getOrInsertComputed", {
     value(key, callback) {
       if (this.has(key)) return this.get(key);
       const value = callback(key);
       this.set(key, value);
       return value;
     },
-    writable: true, configurable: true,
+    writable: true,
+    configurable: true,
   });
 }
 
 // The worker + lazily-fetched decoders/fonts/ICC profiles sit alongside
 // the bundle (copied verbatim by vendor/build.sh). Resolve them off this
 // module's URL so it works regardless of where the SPA is served from.
-const VENDOR = new URL('../../../vendor/pdfjs/', import.meta.url);
+const VENDOR = new URL("../../../vendor/pdfjs/", import.meta.url);
 
-GlobalWorkerOptions.workerSrc = new URL('pdf.worker.mjs', VENDOR).href;
+GlobalWorkerOptions.workerSrc = new URL("pdf.worker.mjs", VENDOR).href;
 
 const ASSET_URLS = {
-  wasmUrl: new URL('wasm/', VENDOR).href,
-  iccUrl: new URL('iccs/', VENDOR).href,
-  standardFontDataUrl: new URL('standard_fonts/', VENDOR).href,
+  wasmUrl: new URL("wasm/", VENDOR).href,
+  iccUrl: new URL("iccs/", VENDOR).href,
+  standardFontDataUrl: new URL("standard_fonts/", VENDOR).href,
 };
 
 // Load a PDF from raw bytes. `onPassword` (updatePassword, reason) is

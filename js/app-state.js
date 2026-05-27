@@ -13,13 +13,23 @@
 // user's saved state for no clear win.
 
 function safeGet(k) {
-  try { return localStorage.getItem(k); } catch (e) { return null; }
+  try {
+    return localStorage.getItem(k);
+  } catch {
+    return null;
+  }
 }
 function safeSet(k, v) {
-  try { localStorage.setItem(k, v); } catch (e) { /* quota / private mode */ }
+  try {
+    localStorage.setItem(k, v);
+  } catch {
+    /* quota / private mode */
+  }
 }
 function safeRemove(k) {
-  try { localStorage.removeItem(k); } catch (e) {}
+  try {
+    localStorage.removeItem(k);
+  } catch {}
 }
 
 export const storage = {
@@ -28,17 +38,23 @@ export const storage = {
     const v = safeGet(key);
     return v === null ? defaultValue : v;
   },
-  set(key, value) { safeSet(key, String(value)); },
-  remove(key)     { safeRemove(key); },
+  set(key, value) {
+    safeSet(key, String(value));
+  },
+  remove(key) {
+    safeRemove(key);
+  },
 
   // Boolean — stored as '1' / '0' for compactness; '0' / '' / 'false' all
   // read as false so legacy data round-trips cleanly.
   getBool(key, defaultValue = false) {
     const v = safeGet(key);
     if (v === null) return defaultValue;
-    return v === '1' || v === 'true';
+    return v === "1" || v === "true";
   },
-  setBool(key, value) { safeSet(key, value ? '1' : '0'); },
+  setBool(key, value) {
+    safeSet(key, value ? "1" : "0");
+  },
 
   // Number — defaults if absent or unparseable.
   getNumber(key, defaultValue = 0) {
@@ -47,13 +63,21 @@ export const storage = {
     const n = parseFloat(v);
     return Number.isFinite(n) ? n : defaultValue;
   },
-  setNumber(key, value) { safeSet(key, String(value)); },
+  setNumber(key, value) {
+    safeSet(key, String(value));
+  },
 
   // JSON — defaults if absent or malformed.
   getJson(key, defaultValue = null) {
     const v = safeGet(key);
     if (v === null) return defaultValue;
-    try { return JSON.parse(v); } catch (e) { return defaultValue; }
+    try {
+      return JSON.parse(v);
+    } catch {
+      return defaultValue;
+    }
   },
-  setJson(key, value) { safeSet(key, JSON.stringify(value)); },
+  setJson(key, value) {
+    safeSet(key, JSON.stringify(value));
+  },
 };

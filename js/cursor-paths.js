@@ -25,8 +25,11 @@ function absolutize(value, base) {
   return value.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g, (m, quote, ref) => {
     const target = ref.trim();
     if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|\/|#)/i.test(target)) return m;
-    try { return `url(${quote}${new URL(target, base).href}${quote})`; }
-    catch { return m; }
+    try {
+      return `url(${quote}${new URL(target, base).href}${quote})`;
+    } catch {
+      return m;
+    }
   });
 }
 
@@ -38,10 +41,17 @@ function findCursorsSheet() {
     if (!sheet || seen.has(sheet)) return null;
     seen.add(sheet);
     let rules;
-    try { rules = sheet.cssRules; } catch { return null; }
-    if (sheet.href && sheet.href.endsWith('css/cursors.css') && rules.length) return sheet;
+    try {
+      rules = sheet.cssRules;
+    } catch {
+      return null;
+    }
+    if (sheet.href && sheet.href.endsWith("css/cursors.css") && rules.length) return sheet;
     for (const rule of rules) {
-      if (rule.styleSheet) { const found = scan(rule.styleSheet); if (found) return found; }
+      if (rule.styleSheet) {
+        const found = scan(rule.styleSheet);
+        if (found) return found;
+      }
     }
     return null;
   };
@@ -57,26 +67,26 @@ function findCursorsSheet() {
 // `cursor: var(--cursor-X)` usage rules), so the override stays minimal.
 function cursorDecls(styleRule, base) {
   const style = styleRule.style;
-  let body = '';
+  let body = "";
   for (let i = 0; i < style.length; i++) {
     const prop = style[i];
-    if (!prop.startsWith('--cursor')) continue;
+    if (!prop.startsWith("--cursor")) continue;
     body += `${prop}:${absolutize(style.getPropertyValue(prop), base)};`;
   }
-  return body ? `${styleRule.selectorText}{${body}}` : '';
+  return body ? `${styleRule.selectorText}{${body}}` : "";
 }
 
 function apply() {
   if (done) return true;
   const sheet = findCursorsSheet();
   if (!sheet) return false;
-  let css = '';
+  let css = "";
   for (const rule of sheet.cssRules) {
     if (rule.selectorText) {
       css += cursorDecls(rule, sheet.href);
     } else if (rule.media) {
       // prefers-color-scheme: dark variants
-      let inner = '';
+      let inner = "";
       for (const sub of rule.cssRules) if (sub.selectorText) inner += cursorDecls(sub, sheet.href);
       if (inner) css += `@media ${rule.media.mediaText}{${inner}}`;
     }

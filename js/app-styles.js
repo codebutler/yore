@@ -28,13 +28,9 @@
 //   - Self-contained components (cb-table, cb-tabs, …) carry their own CSS
 //     in their own shadow roots, so apps don't adopt those either.
 
-import { importCss } from './css-import.js';
+import { importCss } from "./css-import.js";
 
-const BASE_FILES = [
-  '../css/base.css',
-  '../css/icons.css',
-  '../css/cb-window.css',
-];
+const BASE_FILES = ["../css/base.css", "../css/icons.css", "../css/cb-window.css"];
 
 let basePromise = null;
 

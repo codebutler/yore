@@ -1,35 +1,35 @@
 // @ts-nocheck
-import { test, expect, describe } from 'bun:test';
-import { computeTextDiff, applyTextDiff, adjustCaretAcrossDelta } from './text-diff.js';
+import { test, expect, describe } from "bun:test";
+import { computeTextDiff, applyTextDiff, adjustCaretAcrossDelta } from "./text-diff.js";
 
-describe('computeTextDiff', () => {
-  test('identical strings → null', () => {
-    expect(computeTextDiff('hello', 'hello')).toBeNull();
-    expect(computeTextDiff('', '')).toBeNull();
+describe("computeTextDiff", () => {
+  test("identical strings → null", () => {
+    expect(computeTextDiff("hello", "hello")).toBeNull();
+    expect(computeTextDiff("", "")).toBeNull();
   });
 
-  test('pure append', () => {
-    expect(computeTextDiff('ab', 'abcd')).toEqual({ start: 2, delLen: 0, insStr: 'cd' });
+  test("pure append", () => {
+    expect(computeTextDiff("ab", "abcd")).toEqual({ start: 2, delLen: 0, insStr: "cd" });
   });
 
-  test('pure prefix insert', () => {
-    expect(computeTextDiff('cd', 'abcd')).toEqual({ start: 0, delLen: 0, insStr: 'ab' });
+  test("pure prefix insert", () => {
+    expect(computeTextDiff("cd", "abcd")).toEqual({ start: 0, delLen: 0, insStr: "ab" });
   });
 
-  test('middle insert', () => {
-    expect(computeTextDiff('ad', 'abcd')).toEqual({ start: 1, delLen: 0, insStr: 'bc' });
+  test("middle insert", () => {
+    expect(computeTextDiff("ad", "abcd")).toEqual({ start: 1, delLen: 0, insStr: "bc" });
   });
 
-  test('middle delete', () => {
-    expect(computeTextDiff('abcd', 'ad')).toEqual({ start: 1, delLen: 2, insStr: '' });
+  test("middle delete", () => {
+    expect(computeTextDiff("abcd", "ad")).toEqual({ start: 1, delLen: 2, insStr: "" });
   });
 
-  test('replace', () => {
-    expect(computeTextDiff('axxd', 'abcd')).toEqual({ start: 1, delLen: 2, insStr: 'bc' });
+  test("replace", () => {
+    expect(computeTextDiff("axxd", "abcd")).toEqual({ start: 1, delLen: 2, insStr: "bc" });
   });
 
-  test('clear to empty', () => {
-    expect(computeTextDiff('abc', '')).toEqual({ start: 0, delLen: 3, insStr: '' });
+  test("clear to empty", () => {
+    expect(computeTextDiff("abc", "")).toEqual({ start: 0, delLen: 3, insStr: "" });
   });
 });
 
@@ -38,21 +38,29 @@ describe('computeTextDiff', () => {
 function fakeYText(initial) {
   const t = {
     s: initial,
-    delete(start, len) { t.s = t.s.slice(0, start) + t.s.slice(start + len); },
-    insert(start, str) { t.s = t.s.slice(0, start) + str + t.s.slice(start); },
+    delete(start, len) {
+      t.s = t.s.slice(0, start) + t.s.slice(start + len);
+    },
+    insert(start, str) {
+      t.s = t.s.slice(0, start) + str + t.s.slice(start);
+    },
   };
-  t.doc = { transact(fn) { fn(); } };
+  t.doc = {
+    transact(fn) {
+      fn();
+    },
+  };
   return t;
 }
 
-describe('applyTextDiff', () => {
+describe("applyTextDiff", () => {
   for (const [prev, next] of [
-    ['', 'hello world'],
-    ['hello world', 'hello brave world'],
-    ['hello brave world', 'hello world'],
-    ['the quick brown fox', 'the slow brown fox'],
-    ['abc', ''],
-    ['<p>hi</p>', '<p>hi there</p>'],
+    ["", "hello world"],
+    ["hello world", "hello brave world"],
+    ["hello brave world", "hello world"],
+    ["the quick brown fox", "the slow brown fox"],
+    ["abc", ""],
+    ["<p>hi</p>", "<p>hi there</p>"],
   ]) {
     test(`${JSON.stringify(prev)} → ${JSON.stringify(next)}`, () => {
       const yt = fakeYText(prev);
@@ -61,36 +69,39 @@ describe('applyTextDiff', () => {
     });
   }
 
-  test('no-op on identical', () => {
+  test("no-op on identical", () => {
     let transacts = 0;
-    const yt = fakeYText('same');
-    yt.doc.transact = (fn) => { transacts++; fn(); };
-    applyTextDiff(yt, 'same', 'same');
+    const yt = fakeYText("same");
+    yt.doc.transact = (fn) => {
+      transacts++;
+      fn();
+    };
+    applyTextDiff(yt, "same", "same");
     expect(transacts).toBe(0);
-    expect(yt.s).toBe('same');
+    expect(yt.s).toBe("same");
   });
 });
 
-describe('adjustCaretAcrossDelta', () => {
-  test('insert before caret shifts both ends right', () => {
+describe("adjustCaretAcrossDelta", () => {
+  test("insert before caret shifts both ends right", () => {
     // Insert 3 chars at pos 0, caret was at [5,5].
-    expect(adjustCaretAcrossDelta(5, 5, [{ insert: 'abc' }])).toEqual([8, 8]);
+    expect(adjustCaretAcrossDelta(5, 5, [{ insert: "abc" }])).toEqual([8, 8]);
   });
 
-  test('insert after caret leaves caret put', () => {
-    expect(adjustCaretAcrossDelta(2, 2, [{ retain: 5 }, { insert: 'xyz' }])).toEqual([2, 2]);
+  test("insert after caret leaves caret put", () => {
+    expect(adjustCaretAcrossDelta(2, 2, [{ retain: 5 }, { insert: "xyz" }])).toEqual([2, 2]);
   });
 
-  test('delete before caret pulls it left', () => {
+  test("delete before caret pulls it left", () => {
     expect(adjustCaretAcrossDelta(6, 6, [{ delete: 2 }])).toEqual([4, 4]);
   });
 
-  test('delete spanning caret clamps to deletion start', () => {
+  test("delete spanning caret clamps to deletion start", () => {
     expect(adjustCaretAcrossDelta(3, 3, [{ delete: 10 }])).toEqual([0, 0]);
   });
 
-  test('selection range tracked across a mid insert', () => {
+  test("selection range tracked across a mid insert", () => {
     // caret [2,6], insert 2 chars at pos 4 → end shifts, start stays.
-    expect(adjustCaretAcrossDelta(2, 6, [{ retain: 4 }, { insert: 'ab' }])).toEqual([2, 8]);
+    expect(adjustCaretAcrossDelta(2, 6, [{ retain: 4 }, { insert: "ab" }])).toEqual([2, 8]);
   });
 });

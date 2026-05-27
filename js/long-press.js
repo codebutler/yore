@@ -7,7 +7,7 @@
 //
 // Self-installs only when isMobile(). On desktop the import is a no-op.
 
-import { isMobile } from './mobile.js';
+import { isMobile } from "./mobile.js";
 
 const HOLD_MS = 500;
 const MOVE_TOLERANCE_PX = 8;
@@ -30,40 +30,48 @@ function install() {
     pointerId = null;
   }
 
-  document.addEventListener('pointerdown', (e) => {
-    if (e.pointerType !== 'touch') return;
-    if (e.button !== 0 && e.button !== -1) return;
-    cancel();
-    startX = e.clientX;
-    startY = e.clientY;
-    target = e.target;
-    pointerId = e.pointerId;
-    timer = setTimeout(() => {
-      timer = null;
-      if (!target) return;
-      const ev = new PointerEvent('contextmenu', {
-        bubbles: true,
-        cancelable: true,
-        clientX: startX,
-        clientY: startY,
-        pointerType: 'touch',
-        button: 2,
-      });
-      target.dispatchEvent(ev);
-      target = null;
-      pointerId = null;
-    }, HOLD_MS);
-  }, true);
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (e.pointerType !== "touch") return;
+      if (e.button !== 0 && e.button !== -1) return;
+      cancel();
+      startX = e.clientX;
+      startY = e.clientY;
+      target = e.target;
+      pointerId = e.pointerId;
+      timer = setTimeout(() => {
+        timer = null;
+        if (!target) return;
+        const ev = new PointerEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true,
+          clientX: startX,
+          clientY: startY,
+          pointerType: "touch",
+          button: 2,
+        });
+        target.dispatchEvent(ev);
+        target = null;
+        pointerId = null;
+      }, HOLD_MS);
+    },
+    true,
+  );
 
-  document.addEventListener('pointermove', (e) => {
-    if (pointerId == null || e.pointerId !== pointerId) return;
-    const dx = e.clientX - startX;
-    const dy = e.clientY - startY;
-    if (dx * dx + dy * dy > MOVE_TOLERANCE_PX * MOVE_TOLERANCE_PX) cancel();
-  }, true);
+  document.addEventListener(
+    "pointermove",
+    (e) => {
+      if (pointerId == null || e.pointerId !== pointerId) return;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      if (dx * dx + dy * dy > MOVE_TOLERANCE_PX * MOVE_TOLERANCE_PX) cancel();
+    },
+    true,
+  );
 
-  document.addEventListener('pointerup', cancel, true);
-  document.addEventListener('pointercancel', cancel, true);
+  document.addEventListener("pointerup", cancel, true);
+  document.addEventListener("pointercancel", cancel, true);
   // Native contextmenu (e.g. mouse right-click on a hybrid device) wins.
-  document.addEventListener('contextmenu', cancel, true);
+  document.addEventListener("contextmenu", cancel, true);
 }

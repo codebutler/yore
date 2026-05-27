@@ -17,14 +17,14 @@ import {
   write as vfsWrite,
   mkdir as vfsMkdir,
   patch as vfsPatch,
-} from './vfs/index.js';
+} from "./vfs/index.js";
 
 async function uniqueName(parentPath, base) {
   const items = await vfsList(parentPath);
   const names = new Set(items.map((i) => i.name));
   if (!names.has(base)) return base;
-  const ext = base.includes('.') ? base.match(/(\.[^.]+)?$/)[0] : '';
-  const stem = base.replace(/(\.[^.]+)?$/, '');
+  const ext = base.includes(".") ? base.match(/(\.[^.]+)?$/)[0] : "";
+  const stem = base.replace(/(\.[^.]+)?$/, "");
   let n = 2;
   while (names.has(`${stem} ${n}${ext}`)) n++;
   return `${stem} ${n}${ext}`;
@@ -37,14 +37,14 @@ async function uniqueName(parentPath, base) {
 //
 // Returns the full path of the newly-created entry.
 export async function createFile(spec, parentPath, extras = {}) {
-  if (typeof spec.create === 'function') {
+  if (typeof spec.create === "function") {
     return spec.create(parentPath, extras);
   }
-  const name = await uniqueName(parentPath, spec.defaultName || 'New File');
-  const path = parentPath.replace(/\/+$/, '') + '/' + name;
+  const name = await uniqueName(parentPath, spec.defaultName || "New File");
+  const path = parentPath.replace(/\/+$/, "") + "/" + name;
   const base = spec.defaultRecord || { type: spec.type };
   const record = { ...base, ...extras };
-  if (spec.type === 'folder') {
+  if (spec.type === "folder") {
     await vfsMkdir(path);
     // mkdir only writes { type:'folder' } — patch in any extras (x/y).
     const extraKeys = Object.keys(extras);

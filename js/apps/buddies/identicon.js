@@ -9,7 +9,7 @@
 const svgCache = new Map();
 
 async function sha256(bytes) {
-  const buf = await crypto.subtle.digest('SHA-256', bytes);
+  const buf = await crypto.subtle.digest("SHA-256", bytes);
   return new Uint8Array(buf);
 }
 
@@ -22,7 +22,7 @@ function hexToBytes(hex) {
 }
 
 export async function identiconSvg(pubkeyHex, size = 32) {
-  const cacheKey = pubkeyHex + ':' + size;
+  const cacheKey = pubkeyHex + ":" + size;
   if (svgCache.has(cacheKey)) return svgCache.get(cacheKey);
 
   const hash = await sha256(hexToBytes(pubkeyHex));
@@ -31,8 +31,8 @@ export async function identiconSvg(pubkeyHex, size = 32) {
   const bits = (hash[0] << 16) | (hash[1] << 8) | hash[2];
 
   // Color: HSL from later hash bytes. Constrain to vivid but not eye-melting.
-  const hue = (hash[3] * 360 / 256) | 0;
-  const sat = 55 + (hash[4] % 25);   // 55-80%
+  const hue = ((hash[3] * 360) / 256) | 0;
+  const sat = 55 + (hash[4] % 25); // 55-80%
   const light = 38 + (hash[5] % 18); // 38-56%
   const fill = `hsl(${hue} ${sat}% ${light}%)`;
   const bg = `hsl(${hue} 30% 94%)`;
@@ -62,16 +62,16 @@ export async function identiconSvg(pubkeyHex, size = 32) {
   return svg;
 }
 
-export function identiconImg(pubkeyHex, size = 32, alt = '') {
+export function identiconImg(pubkeyHex, size = 32, alt = "") {
   // Returns an <img> element with the SVG inlined via data URI. Async
   // because the SVG itself is async.
-  const img = document.createElement('img');
-  img.className = 'cb-talk-identicon';
+  const img = document.createElement("img");
+  img.className = "cb-talk-identicon";
   img.width = size;
   img.height = size;
   img.alt = alt;
-  identiconSvg(pubkeyHex, size).then(svg => {
-    img.src = 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+  identiconSvg(pubkeyHex, size).then((svg) => {
+    img.src = "data:image/svg+xml;utf8," + encodeURIComponent(svg);
   });
   return img;
 }

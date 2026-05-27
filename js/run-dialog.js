@@ -5,13 +5,13 @@
 //
 // Triggers: F2 (global, no modifier), and the Start menu's "Run…" entry.
 
-import { pushHandler, isTextInput } from './keyboard.js';
-import { APPS, openApp, loadAppModule } from './app-registry.js';
-import { stat as vfsStat, list as vfsList } from './vfs/index.js';
-import { openEntry } from './file-opener.js';
-import { paintGlyph, glyphForEntry } from './icon-glyph.js';
-import { parseSchemeUrl, hasScheme, dispatchUrl } from './url-schemes.js';
-import { pickPath } from './file-picker.js';
+import { pushHandler, isTextInput } from "./keyboard.js";
+import { APPS, openApp, loadAppModule } from "./app-registry.js";
+import { stat as vfsStat, list as vfsList } from "./vfs/index.js";
+import { openEntry } from "./file-opener.js";
+import { paintGlyph, glyphForEntry } from "./icon-glyph.js";
+import { parseSchemeUrl, hasScheme, dispatchUrl } from "./url-schemes.js";
+import { pickPath } from "./file-picker.js";
 
 const MAX_SUGGESTIONS = 8;
 
@@ -22,9 +22,12 @@ let activeKeyUnregister = null;
 let activeOutsideListener = null;
 
 function close() {
-  if (activeKeyUnregister) { activeKeyUnregister(); activeKeyUnregister = null; }
+  if (activeKeyUnregister) {
+    activeKeyUnregister();
+    activeKeyUnregister = null;
+  }
   if (activeOutsideListener) {
-    document.removeEventListener('pointerdown', activeOutsideListener, true);
+    document.removeEventListener("pointerdown", activeOutsideListener, true);
     activeOutsideListener = null;
   }
   closePopup();
@@ -32,8 +35,8 @@ function close() {
     const el = activeBox;
     activeBox = null;
     activeInput = null;
-    el.classList.remove('open');
-    el.classList.add('closing');
+    el.classList.remove("open");
+    el.classList.add("closing");
     setTimeout(() => el.remove(), 140);
   }
 }
@@ -42,8 +45,8 @@ function closePopup() {
   if (!activePopup) return;
   const el = activePopup;
   activePopup = null;
-  el.classList.remove('open');
-  el.classList.add('closing');
+  el.classList.remove("open");
+  el.classList.add("closing");
   setTimeout(() => el.remove(), 120);
 }
 
@@ -53,7 +56,7 @@ function closePopup() {
 function appCandidates() {
   const out = [];
   for (const [id, entry] of Object.entries(APPS)) {
-    if (entry.kind !== 'app') continue;
+    if (entry.kind !== "app") continue;
     out.push({ id, label: entry.label || id, icon: entry.icon || null });
   }
   return out;
@@ -80,20 +83,23 @@ async function matchPath(q) {
   // Treat the user's input as "directory part + basename prefix" so
   // typing "/Apps/T" lists everything under /Apps that starts with T,
   // and "/Apps/" lists the folder contents.
-  const slash = q.lastIndexOf('/');
+  const slash = q.lastIndexOf("/");
   if (slash < 0) return [];
-  const dir = slash === 0 ? '/' : q.slice(0, slash);
+  const dir = slash === 0 ? "/" : q.slice(0, slash);
   const prefix = q.slice(slash + 1).toLowerCase();
   let entries;
-  try { entries = await vfsList(dir); }
-  catch { return []; }
+  try {
+    entries = await vfsList(dir);
+  } catch {
+    return [];
+  }
   const out = [];
   for (const e of entries) {
-    const name = (e.name || '').toLowerCase();
-    const label = (e.label || '').toLowerCase();
+    const name = (e.name || "").toLowerCase();
+    const label = (e.label || "").toLowerCase();
     if (prefix && !name.startsWith(prefix) && !label.startsWith(prefix)) continue;
     out.push({
-      kind: 'path',
+      kind: "path",
       entry: e,
       label: e.label || e.name,
       icon: glyphForEntry(e),
@@ -111,7 +117,7 @@ async function dispatch(raw) {
 
   // 1. http(s) URL → Surf app, always navigate (don't toggle).
   if (/^https?:\/\//i.test(value)) {
-    const mod = await loadAppModule('surf');
+    const mod = await loadAppModule("surf");
     await mod.show({ url: value });
     return true;
   }
@@ -123,10 +129,13 @@ async function dispatch(raw) {
   }
 
   // 3. VFS path.
-  if (value.startsWith('/')) {
+  if (value.startsWith("/")) {
     let entry;
-    try { entry = await vfsStat(value); }
-    catch { entry = null; }
+    try {
+      entry = await vfsStat(value);
+    } catch {
+      entry = null;
+    }
     if (!entry) return false;
     await openEntry(entry);
     return true;
@@ -135,16 +144,16 @@ async function dispatch(raw) {
   // 4. App id or label, exact case-insensitive match.
   const needle = value.toLowerCase();
   for (const [id, entry] of Object.entries(APPS)) {
-    if (entry.kind !== 'app') continue;
-    if (id.toLowerCase() === needle || (entry.label || '').toLowerCase() === needle) {
+    if (entry.kind !== "app") continue;
+    if (id.toLowerCase() === needle || (entry.label || "").toLowerCase() === needle) {
       await openApp(id);
       return true;
     }
   }
 
   // 5. Fallback: treat as a bare URL token. Mirrors Surf's own URL bar.
-  const mod = await loadAppModule('surf');
-  await mod.show({ url: 'https://' + value });
+  const mod = await loadAppModule("surf");
+  await mod.show({ url: "https://" + value });
   return true;
 }
 
@@ -154,7 +163,7 @@ async function activate(state) {
   const selected = state.suggestions[state.selectedIndex];
   if (selected) {
     close();
-    if (selected.kind === 'path') {
+    if (selected.kind === "path") {
       await openEntry(selected.entry);
     } else {
       await openApp(selected.id);
@@ -168,83 +177,89 @@ async function activate(state) {
   else state.showError(`Can’t find “${value}”.`);
 }
 
-export function openRunDialog(initialValue = '') {
+export function openRunDialog(initialValue = "") {
   if (activeBox) {
     activeInput?.focus();
     activeInput?.select();
     return;
   }
 
-  const box = document.createElement('div');
-  box.className = 'cb-dialog cb-run-dialog';
+  const box = document.createElement("div");
+  box.className = "cb-dialog cb-run-dialog";
   activeBox = box;
 
-  const tb = document.createElement('div');
-  tb.className = 'cb-dialog-titlebar';
-  const tbTitle = document.createElement('span');
-  tbTitle.className = 'cb-title';
+  const tb = document.createElement("div");
+  tb.className = "cb-dialog-titlebar";
+  const tbTitle = document.createElement("span");
+  tbTitle.className = "cb-title";
   // Casing kept natural in source — CSS uppercases for chrome.
-  tbTitle.textContent = 'Run';
+  tbTitle.textContent = "Run";
   tb.appendChild(tbTitle);
-  const closeBtn = document.createElement('button');
-  closeBtn.type = 'button';
-  closeBtn.className = 'cb-dialog-close';
-  closeBtn.setAttribute('aria-label', 'Close');
-  closeBtn.addEventListener('click', () => close());
+  const closeBtn = document.createElement("button");
+  closeBtn.type = "button";
+  closeBtn.className = "cb-dialog-close";
+  closeBtn.setAttribute("aria-label", "Close");
+  closeBtn.addEventListener("click", () => close());
   tb.appendChild(closeBtn);
   box.appendChild(tb);
 
-  const body = document.createElement('div');
-  body.className = 'cb-dialog-body cb-run-body';
+  const body = document.createElement("div");
+  body.className = "cb-dialog-body cb-run-body";
 
-  const hint = document.createElement('div');
-  hint.className = 'cb-run-hint';
-  hint.textContent = 'Type an app name, VFS path, or URL.';
+  const hint = document.createElement("div");
+  hint.className = "cb-run-hint";
+  hint.textContent = "Type an app name, VFS path, or URL.";
   body.appendChild(hint);
 
-  const input = document.createElement('input');
-  input.className = 'cb-run-input';
-  input.type = 'text';
+  const input = document.createElement("input");
+  input.className = "cb-run-input";
+  input.type = "text";
   input.spellcheck = false;
-  input.autocomplete = 'off';
+  input.autocomplete = "off";
   if (initialValue) input.value = initialValue;
   body.appendChild(input);
   activeInput = input;
 
-  const error = document.createElement('div');
-  error.className = 'cb-run-error';
+  const error = document.createElement("div");
+  error.className = "cb-run-error";
   body.appendChild(error);
 
   box.appendChild(body);
 
-  const btns = document.createElement('div');
-  btns.className = 'cb-actions cb-dialog-buttons';
+  const btns = document.createElement("div");
+  btns.className = "cb-actions cb-dialog-buttons";
   // Browse… sits far-left (margin-right:auto in CSS) — opens the file
   // picker and reloads the dialog with the chosen path pre-filled. We
   // close the Run dialog for the round-trip rather than overlaying the
   // picker: the picker is a cb-dialog too, so its primary-button query
   // (document.querySelector('.cb-dialog .cb-dialog-btn.primary')) would
   // otherwise collide with our own Run button.
-  const browse = document.createElement('button');
-  browse.className = 'cb-dialog-btn cb-run-browse';
-  browse.textContent = 'Browse…';
-  browse.addEventListener('mousedown', async (e) => {
+  const browse = document.createElement("button");
+  browse.className = "cb-dialog-btn cb-run-browse";
+  browse.textContent = "Browse…";
+  browse.addEventListener("mousedown", async (e) => {
     e.preventDefault();
     const current = input.value;
     close();
-    const picked = await pickPath({ title: 'Browse', mode: 'any', startPath: '/Home' });
+    const picked = await pickPath({ title: "Browse", mode: "any", startPath: "/Home" });
     openRunDialog(picked || current);
   });
   btns.appendChild(browse);
-  const cancel = document.createElement('button');
-  cancel.className = 'cb-dialog-btn';
-  cancel.textContent = 'Cancel';
-  cancel.addEventListener('mousedown', (e) => { e.preventDefault(); close(); });
+  const cancel = document.createElement("button");
+  cancel.className = "cb-dialog-btn";
+  cancel.textContent = "Cancel";
+  cancel.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+    close();
+  });
   btns.appendChild(cancel);
-  const ok = document.createElement('button');
-  ok.className = 'cb-dialog-btn primary';
-  ok.textContent = 'Run';
-  ok.addEventListener('mousedown', (e) => { e.preventDefault(); activate(state); });
+  const ok = document.createElement("button");
+  ok.className = "cb-dialog-btn primary";
+  ok.textContent = "Run";
+  ok.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+    activate(state);
+  });
   btns.appendChild(ok);
   box.appendChild(btns);
 
@@ -257,13 +272,16 @@ export function openRunDialog(initialValue = '') {
     suggestions: /** @type {Array<any>} */ ([]),
     selectedIndex: -1,
     showError(msg) {
-      error.textContent = msg || '';
-      error.classList.toggle('visible', !!msg);
+      error.textContent = msg || "";
+      error.classList.toggle("visible", !!msg);
     },
   };
 
   function renderSuggestions() {
-    if (state.suggestions.length === 0) { closePopup(); return; }
+    if (state.suggestions.length === 0) {
+      closePopup();
+      return;
+    }
 
     // Reuse the popup element across renders so typing doesn't strobe
     // open/close animations. The popup styling is borrowed from
@@ -271,32 +289,32 @@ export function openRunDialog(initialValue = '') {
     let popup = activePopup;
     let isNew = false;
     if (!popup) {
-      popup = document.createElement('div');
-      popup.className = 'cb-context-menu cb-run-popup';
+      popup = document.createElement("div");
+      popup.className = "cb-context-menu cb-run-popup";
       activePopup = popup;
       isNew = true;
     }
     popup.replaceChildren();
 
     state.suggestions.forEach((s, i) => {
-      const row = document.createElement('div');
-      row.className = 'cb-context-menu-item cb-run-suggestion';
-      if (i === state.selectedIndex) row.classList.add('is-highlighted');
-      const icoBox = document.createElement('span');
-      icoBox.className = 'cb-run-suggestion-icon';
+      const row = document.createElement("div");
+      row.className = "cb-context-menu-item cb-run-suggestion";
+      if (i === state.selectedIndex) row.classList.add("is-highlighted");
+      const icoBox = document.createElement("span");
+      icoBox.className = "cb-run-suggestion-icon";
       if (s.icon) paintGlyph(icoBox, s.icon);
       row.appendChild(icoBox);
-      const lab = document.createElement('span');
-      lab.className = 'cb-run-suggestion-label';
+      const lab = document.createElement("span");
+      lab.className = "cb-run-suggestion-label";
       lab.textContent = s.label;
       row.appendChild(lab);
-      if (s.kind === 'path' && s.entry?.path) {
-        const path = document.createElement('span');
-        path.className = 'cb-run-suggestion-hint';
+      if (s.kind === "path" && s.entry?.path) {
+        const path = document.createElement("span");
+        path.className = "cb-run-suggestion-hint";
         path.textContent = s.entry.path;
         row.appendChild(path);
       }
-      row.addEventListener('mousemove', () => {
+      row.addEventListener("mousemove", () => {
         if (state.selectedIndex !== i) {
           state.selectedIndex = i;
           updateHighlight();
@@ -304,7 +322,7 @@ export function openRunDialog(initialValue = '') {
       });
       // mousedown so we beat the input's blur + the outside-click
       // listener; preventDefault keeps focus on the input.
-      row.addEventListener('mousedown', (e) => {
+      row.addEventListener("mousedown", (e) => {
         e.preventDefault();
         state.selectedIndex = i;
         activate(state);
@@ -314,17 +332,17 @@ export function openRunDialog(initialValue = '') {
 
     if (isNew) {
       document.body.appendChild(popup);
-      requestAnimationFrame(() => popup.classList.add('open'));
+      requestAnimationFrame(() => popup.classList.add("open"));
     }
     positionPopup(popup);
   }
 
   function updateHighlight() {
     if (!activePopup) return;
-    const rows = activePopup.querySelectorAll('.cb-run-suggestion');
-    rows.forEach((r, i) => r.classList.toggle('is-highlighted', i === state.selectedIndex));
+    const rows = activePopup.querySelectorAll(".cb-run-suggestion");
+    rows.forEach((r, i) => r.classList.toggle("is-highlighted", i === state.selectedIndex));
     const sel = /** @type {HTMLElement | undefined} */ (rows[state.selectedIndex]);
-    sel?.scrollIntoView({ block: 'nearest' });
+    sel?.scrollIntoView({ block: "nearest" });
   }
 
   // Position the popup directly above the text input — left edge aligned
@@ -332,33 +350,33 @@ export function openRunDialog(initialValue = '') {
   // tracks the input so suggestion icons line up with the caret column.
   function positionPopup(popup) {
     const inRect = input.getBoundingClientRect();
-    popup.style.minWidth = inRect.width + 'px';
-    popup.style.left = inRect.left + 'px';
+    popup.style.minWidth = inRect.width + "px";
+    popup.style.left = inRect.left + "px";
     // offsetHeight is the LAYOUT height — unaffected by the open/closing
     // scale transform. getBoundingClientRect() returns the transformed
     // rect, which under scale(0.94) would short the popup by ~6% and
     // park the bottom edge underneath the input.
-    popup.style.top = '0px';
+    popup.style.top = "0px";
     const popH = popup.offsetHeight;
     // Just enough to clear the popup's 2px shadow + input's 1px focus ring.
     const GAP = 4;
     const above = inRect.top - popH - GAP;
     if (above >= 8) {
-      popup.style.top = above + 'px';
+      popup.style.top = above + "px";
     } else {
-      popup.style.top = (inRect.bottom + GAP) + 'px';
+      popup.style.top = inRect.bottom + GAP + "px";
     }
   }
 
   let updateToken = 0;
   async function updateSuggestions() {
     const my = ++updateToken;
-    state.showError('');
+    state.showError("");
     const raw = input.value;
     const q = raw.trim();
     let next = [];
     const schemeMatch = parseSchemeUrl(q);
-    if (q.startsWith('/')) {
+    if (q.startsWith("/")) {
       next = await matchPath(q);
     } else if (schemeMatch && hasScheme(schemeMatch.scheme)) {
       // Suppress app suggestions — Enter would otherwise launch the app
@@ -375,32 +393,33 @@ export function openRunDialog(initialValue = '') {
     renderSuggestions();
   }
 
-  input.addEventListener('input', updateSuggestions);
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
+  input.addEventListener("input", updateSuggestions);
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
       e.preventDefault();
       activate(state);
       return;
     }
-    if (e.key === 'ArrowDown') {
+    if (e.key === "ArrowDown") {
       e.preventDefault();
       if (state.suggestions.length === 0) return;
       state.selectedIndex = (state.selectedIndex + 1) % state.suggestions.length;
       updateHighlight();
       return;
     }
-    if (e.key === 'ArrowUp') {
+    if (e.key === "ArrowUp") {
       e.preventDefault();
       if (state.suggestions.length === 0) return;
-      state.selectedIndex = (state.selectedIndex - 1 + state.suggestions.length) % state.suggestions.length;
+      state.selectedIndex =
+        (state.selectedIndex - 1 + state.suggestions.length) % state.suggestions.length;
       updateHighlight();
       return;
     }
-    if (e.key === 'Tab') {
+    if (e.key === "Tab") {
       const sel = state.suggestions[state.selectedIndex];
       if (!sel) return;
       e.preventDefault();
-      input.value = sel.kind === 'path' ? sel.entry.path : sel.label;
+      input.value = sel.kind === "path" ? sel.entry.path : sel.label;
       updateSuggestions();
       return;
     }
@@ -417,26 +436,29 @@ export function openRunDialog(initialValue = '') {
   // doesn't immediately close it.
   setTimeout(() => {
     if (activeOutsideListener) {
-      document.addEventListener('pointerdown', activeOutsideListener, true);
+      document.addEventListener("pointerdown", activeOutsideListener, true);
     }
   }, 0);
 
   // Global Escape fallback (e.g. focus moved off the input).
-  activeKeyUnregister = pushHandler('cb-run-dialog', (e) => {
-    if (e.key === 'Escape') { close(); return true; }
+  activeKeyUnregister = pushHandler("cb-run-dialog", (e) => {
+    if (e.key === "Escape") {
+      close();
+      return true;
+    }
     return false;
   });
 
   requestAnimationFrame(() => {
-    box.classList.add('open');
+    box.classList.add("open");
     input.focus();
     if (initialValue) input.select();
   });
 }
 
 export function initRunDialog() {
-  pushHandler('run-dialog-launcher', (e) => {
-    if (e.key !== 'F2') return false;
+  pushHandler("run-dialog-launcher", (e) => {
+    if (e.key !== "F2") return false;
     if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return false;
     if (isTextInput(e)) return false;
     openRunDialog();

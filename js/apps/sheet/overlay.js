@@ -10,11 +10,19 @@
 //
 // One popover per Sheet window, lazy-created on first selection.
 
-import { scheduleSave, recordHistory, colLetter, DEFAULT_COLS, DEFAULT_ROWS, DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from './index.js';
-import { tooltip } from '../../tooltip.js';
+import {
+  scheduleSave,
+  recordHistory,
+  colLetter,
+  DEFAULT_COLS,
+  DEFAULT_ROWS,
+  DEFAULT_COL_WIDTH,
+  DEFAULT_ROW_HEIGHT,
+} from "./index.js";
+import { tooltip } from "../../tooltip.js";
 
 const HEADER_COL_WIDTH = 36;
-const HEADER_ROW_HEIGHT = 22;   // matches DEFAULT_ROW_HEIGHT for the header
+const HEADER_ROW_HEIGHT = 22; // matches DEFAULT_ROW_HEIGHT for the header
 const DEFAULT_IMAGE_W = 120;
 const DEFAULT_IMAGE_H = 90;
 
@@ -52,24 +60,33 @@ function anchorToPixels(state, anchor) {
 // pixel offset within that cell. Used when an image is dropped/resized
 // so the anchor stays tied to a sensible cell.
 function pixelsToAnchor(state, x, y) {
-  let cx = HEADER_COL_WIDTH, col = 1;
+  let cx = HEADER_COL_WIDTH,
+    col = 1;
   for (let c = 1; c <= DEFAULT_COLS; c++) {
     const w = state.cols[colLetter(c)] || DEFAULT_COL_WIDTH;
-    if (cx + w > x) { col = c; break; }
+    if (cx + w > x) {
+      col = c;
+      break;
+    }
     cx += w;
     col = c + 1;
   }
   col = Math.min(DEFAULT_COLS, col);
-  let cy = HEADER_ROW_HEIGHT, row = 1;
+  let cy = HEADER_ROW_HEIGHT,
+    row = 1;
   for (let r = 1; r <= DEFAULT_ROWS; r++) {
     const h = state.rows[String(r)] || DEFAULT_ROW_HEIGHT;
-    if (cy + h > y) { row = r; break; }
+    if (cy + h > y) {
+      row = r;
+      break;
+    }
     cy += h;
     row = r + 1;
   }
   row = Math.min(DEFAULT_ROWS, row);
   return {
-    col, row,
+    col,
+    row,
     dx: Math.max(0, x - colX(state, col)),
     dy: Math.max(0, y - rowY(state, row)),
   };
@@ -82,7 +99,7 @@ export async function mountOverlay(entry) {
   entry.images = new Map();
   // If the sheet already has FancyText records, pre-load the renderer
   // so the first paint has visible content instead of a placeholder.
-  if (entry.state.images.some((im) => im.kind === 'fancytext')) {
+  if (entry.state.images.some((im) => im.kind === "fancytext")) {
     await ensureFancyTextRenderer();
   }
   renderAll(entry);
@@ -102,24 +119,24 @@ export function renderAll(entry) {
 function repositionAll(entry) {
   for (const { record, el } of entry.images.values()) {
     const { x, y } = anchorToPixels(entry.state, record.anchor);
-    el.style.left = x + 'px';
-    el.style.top  = y + 'px';
+    el.style.left = x + "px";
+    el.style.top = y + "px";
   }
 }
 
 function mountImage(entry, record) {
-  const el = document.createElement('div');
-  el.className = 'sheet-image';
+  const el = document.createElement("div");
+  el.className = "sheet-image";
   el.dataset.id = record.id;
   const { x, y } = anchorToPixels(entry.state, record.anchor);
-  el.style.left = x + 'px';
-  el.style.top  = y + 'px';
-  el.style.width  = record.w + 'px';
-  el.style.height = record.h + 'px';
+  el.style.left = x + "px";
+  el.style.top = y + "px";
+  el.style.width = record.w + "px";
+  el.style.height = record.h + "px";
   el.appendChild(renderInner(record));
-  el.addEventListener('pointerdown', (e) => onImagePointerDown(entry, record, el, e));
-  el.addEventListener('dblclick', (e) => {
-    if (record.kind !== 'fancytext') return;
+  el.addEventListener("pointerdown", (e) => onImagePointerDown(entry, record, el, e));
+  el.addEventListener("dblclick", (e) => {
+    if (record.kind !== "fancytext") return;
     e.preventDefault();
     editImage(entry, el);
   });
@@ -129,18 +146,18 @@ function mountImage(entry, record) {
 }
 
 function renderInner(record) {
-  if (record.kind === 'clipart') {
-    const img = document.createElement('img');
+  if (record.kind === "clipart") {
+    const img = document.createElement("img");
     img.src = record.src;
-    img.alt = record.title || 'Clipart';
+    img.alt = record.title || "Clipart";
     img.draggable = false;
     return img;
   }
   // FancyText branch is wired in task #6; renderInner is called again
   // via remountImage when the user edits the text/style.
-  if (record.kind === 'fancytext') return renderFancyTextNode(record);
-  const fallback = document.createElement('span');
-  fallback.textContent = '[?]';
+  if (record.kind === "fancytext") return renderFancyTextNode(record);
+  const fallback = document.createElement("span");
+  fallback.textContent = "[?]";
   return fallback;
 }
 
@@ -154,7 +171,7 @@ let _renderFancyTextLoading = null;
 async function ensureFancyTextRenderer() {
   if (_renderFancyText) return _renderFancyText;
   if (!_renderFancyTextLoading) {
-    _renderFancyTextLoading = import('../../fancytext.js').then((m) => {
+    _renderFancyTextLoading = import("../../fancytext.js").then((m) => {
       _renderFancyText = m.renderFancyText;
       return _renderFancyText;
     });
@@ -164,14 +181,14 @@ async function ensureFancyTextRenderer() {
 
 function renderFancyTextNode(record) {
   if (_renderFancyText) {
-    const real = _renderFancyText(record.text || '', record.styleId);
+    const real = _renderFancyText(record.text || "", record.styleId);
     if (real) return real;
   }
   // Placeholder used only when the renderer hasn't loaded yet — every
   // sync path that touches FancyText (insert, edit) awaits the renderer
   // before mounting, so this is rarely seen in practice.
-  const ph = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  ph.setAttribute('viewBox', '0 0 100 30');
+  const ph = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  ph.setAttribute("viewBox", "0 0 100 30");
   return ph;
 }
 
@@ -181,24 +198,24 @@ function remountImage(entry, record) {
   while (old.el.firstChild) old.el.removeChild(old.el.firstChild);
   old.el.appendChild(renderInner(record));
   const { x, y } = anchorToPixels(entry.state, record.anchor);
-  old.el.style.left = x + 'px';
-  old.el.style.top  = y + 'px';
-  old.el.style.width  = record.w + 'px';
-  old.el.style.height = record.h + 'px';
+  old.el.style.left = x + "px";
+  old.el.style.top = y + "px";
+  old.el.style.width = record.w + "px";
+  old.el.style.height = record.h + "px";
   if (entry.imagePopover && entry.imagePopover.target === old.el) addHandles(entry, old.el);
 }
 
 // ── Inserts ───────────────────────────────────────────────────────────
 
 export async function insertClipart(entry) {
-  const { openClipartPicker } = await import('../../clipart.js');
+  const { openClipartPicker } = await import("../../clipart.js");
   const result = await openClipartPicker();
   if (!result) return;
   recordHistory(entry);
   const anchor = { col: entry.active.col, row: entry.active.row, dx: 4, dy: 4 };
   const record = {
-    id: 'img_' + (++nextId).toString(36),
-    kind: 'clipart',
+    id: "img_" + (++nextId).toString(36),
+    kind: "clipart",
     anchor,
     w: DEFAULT_IMAGE_W,
     h: DEFAULT_IMAGE_H,
@@ -214,14 +231,14 @@ export async function insertClipart(entry) {
 
 export async function insertFancyText(entry) {
   await ensureFancyTextRenderer();
-  const { openFancyTextPicker } = await import('../../fancytext.js');
-  const result = await openFancyTextPicker({ initialText: '', initialStyle: null });
+  const { openFancyTextPicker } = await import("../../fancytext.js");
+  const result = await openFancyTextPicker({ initialText: "", initialStyle: null });
   if (!result) return;
   recordHistory(entry);
   const anchor = { col: entry.active.col, row: entry.active.row, dx: 4, dy: 4 };
   const record = {
-    id: 'img_' + (++nextId).toString(36),
-    kind: 'fancytext',
+    id: "img_" + (++nextId).toString(36),
+    kind: "fancytext",
     anchor,
     w: 240,
     h: 70,
@@ -239,56 +256,61 @@ export async function insertFancyText(entry) {
 function onImagePointerDown(entry, record, el, e) {
   // Resize handle's own pointerdown beats us via stopPropagation; we
   // only handle body drag here. Click → select; drag → move.
-  if (e.target.classList.contains('sheet-handle')) return;
+  if (e.target.classList.contains("sheet-handle")) return;
   e.preventDefault();
   selectImage(entry, el);
-  const startX = e.clientX, startY = e.clientY;
-  const startLeft = el.offsetLeft, startTop = el.offsetTop;
+  const startX = e.clientX,
+    startY = e.clientY;
+  const startLeft = el.offsetLeft,
+    startTop = el.offsetTop;
   let moved = false;
   let recorded = false;
-  el.classList.add('dragging');
+  el.classList.add("dragging");
 
   const move = (mv) => {
     const dx = mv.clientX - startX;
     const dy = mv.clientY - startY;
     if (!moved && Math.abs(dx) + Math.abs(dy) > 2) {
       moved = true;
-      if (!recorded) { recordHistory(entry); recorded = true; }
+      if (!recorded) {
+        recordHistory(entry);
+        recorded = true;
+      }
     }
-    el.style.left = (startLeft + dx) + 'px';
-    el.style.top  = (startTop  + dy) + 'px';
+    el.style.left = startLeft + dx + "px";
+    el.style.top = startTop + dy + "px";
     positionPopover(entry, el);
   };
   const up = () => {
-    document.removeEventListener('pointermove', move);
-    document.removeEventListener('pointerup', up);
-    el.classList.remove('dragging');
+    document.removeEventListener("pointermove", move);
+    document.removeEventListener("pointerup", up);
+    el.classList.remove("dragging");
     if (!moved) return;
     record.anchor = pixelsToAnchor(entry.state, el.offsetLeft, el.offsetTop);
     // Snap visual position to the new anchor (rounding so the on-
     // screen left/top match the saved offsets exactly).
     const snapped = anchorToPixels(entry.state, record.anchor);
-    el.style.left = snapped.x + 'px';
-    el.style.top  = snapped.y + 'px';
+    el.style.left = snapped.x + "px";
+    el.style.top = snapped.y + "px";
     positionPopover(entry, el);
     scheduleSave(entry);
   };
-  document.addEventListener('pointermove', move);
-  document.addEventListener('pointerup', up);
+  document.addEventListener("pointermove", move);
+  document.addEventListener("pointerup", up);
 }
 
 function selectImage(entry, el) {
   clearSelectedImage(entry);
-  el.classList.add('selected');
+  el.classList.add("selected");
   addHandles(entry, el);
   ensurePopover(entry, el);
   positionPopover(entry, el);
 }
 
 function clearSelectedImage(entry) {
-  for (const img of entry.overlay.querySelectorAll('.sheet-image.selected')) {
-    img.classList.remove('selected');
-    for (const h of img.querySelectorAll('.sheet-handle')) h.remove();
+  for (const img of entry.overlay.querySelectorAll(".sheet-image.selected")) {
+    img.classList.remove("selected");
+    for (const h of img.querySelectorAll(".sheet-handle")) h.remove();
   }
   if (entry.imagePopover) {
     entry.imagePopover.el.hidden = true;
@@ -297,12 +319,12 @@ function clearSelectedImage(entry) {
 }
 
 function addHandles(entry, el) {
-  for (const h of el.querySelectorAll('.sheet-handle')) h.remove();
-  for (const corner of ['nw', 'ne', 'sw', 'se']) {
-    const h = document.createElement('div');
-    h.className = 'sheet-handle ' + corner;
+  for (const h of el.querySelectorAll(".sheet-handle")) h.remove();
+  for (const corner of ["nw", "ne", "sw", "se"]) {
+    const h = document.createElement("div");
+    h.className = "sheet-handle " + corner;
     h.dataset.corner = corner;
-    h.addEventListener('pointerdown', (e) => onResizeHandlePointerDown(entry, el, corner, e));
+    h.addEventListener("pointerdown", (e) => onResizeHandlePointerDown(entry, el, corner, e));
     el.appendChild(h);
   }
 }
@@ -313,25 +335,35 @@ function onResizeHandlePointerDown(entry, el, corner, e) {
   const id = el.dataset.id;
   const record = entry.state.images.find((im) => im.id === id);
   if (!record) return;
-  const startX = e.clientX, startY = e.clientY;
-  const startW = el.offsetWidth, startH = el.offsetHeight;
-  const startLeft = el.offsetLeft, startTop = el.offsetTop;
-  const minW = 20, minH = 20;
+  const startX = e.clientX,
+    startY = e.clientY;
+  const startW = el.offsetWidth,
+    startH = el.offsetHeight;
+  const startLeft = el.offsetLeft,
+    startTop = el.offsetTop;
+  const minW = 20,
+    minH = 20;
   let recorded = false;
 
   const move = (mv) => {
-    if (!recorded) { recordHistory(entry); recorded = true; }
+    if (!recorded) {
+      recordHistory(entry);
+      recorded = true;
+    }
     const dx = mv.clientX - startX;
     const dy = mv.clientY - startY;
-    let left = startLeft, top = startTop, w = startW, h = startH;
-    if (corner.includes('e')) w = Math.max(minW, startW + dx);
-    if (corner.includes('s')) h = Math.max(minH, startH + dy);
-    if (corner.includes('w')) {
+    let left = startLeft,
+      top = startTop,
+      w = startW,
+      h = startH;
+    if (corner.includes("e")) w = Math.max(minW, startW + dx);
+    if (corner.includes("s")) h = Math.max(minH, startH + dy);
+    if (corner.includes("w")) {
       const newW = Math.max(minW, startW - dx);
       left = startLeft + (startW - newW);
       w = newW;
     }
-    if (corner.includes('n')) {
+    if (corner.includes("n")) {
       const newH = Math.max(minH, startH - dy);
       top = startTop + (startH - newH);
       h = newH;
@@ -340,69 +372,69 @@ function onResizeHandlePointerDown(entry, el, corner, e) {
       // Aspect-ratio lock keyed off the longer-edge change.
       const ratio = startW / startH;
       if (w / h > ratio) w = h * ratio;
-      else                h = w / ratio;
+      else h = w / ratio;
     }
-    el.style.left = left + 'px';
-    el.style.top  = top  + 'px';
-    el.style.width  = w + 'px';
-    el.style.height = h + 'px';
+    el.style.left = left + "px";
+    el.style.top = top + "px";
+    el.style.width = w + "px";
+    el.style.height = h + "px";
     positionPopover(entry, el);
   };
   const up = () => {
-    document.removeEventListener('pointermove', move);
-    document.removeEventListener('pointerup', up);
+    document.removeEventListener("pointermove", move);
+    document.removeEventListener("pointerup", up);
     record.w = el.offsetWidth;
     record.h = el.offsetHeight;
     record.anchor = pixelsToAnchor(entry.state, el.offsetLeft, el.offsetTop);
     const snapped = anchorToPixels(entry.state, record.anchor);
-    el.style.left = snapped.x + 'px';
-    el.style.top  = snapped.y + 'px';
+    el.style.left = snapped.x + "px";
+    el.style.top = snapped.y + "px";
     positionPopover(entry, el);
     scheduleSave(entry);
   };
-  document.addEventListener('pointermove', move);
-  document.addEventListener('pointerup', up);
+  document.addEventListener("pointermove", move);
+  document.addEventListener("pointerup", up);
 }
 
 // ── Popover ────────────────────────────────────────────────────────────
 
 function ensurePopover(entry, el) {
   if (!entry.imagePopover) {
-    const pop = document.createElement('div');
-    pop.className = 'sheet-image-popover';
+    const pop = document.createElement("div");
+    pop.className = "sheet-image-popover";
     pop.hidden = true;
-    const editBtn = document.createElement('button');
-    editBtn.type = 'button';
-    editBtn.className = 'sheet-image-btn';
-    editBtn.dataset.action = 'edit';
-    const editIcon = document.createElement('span');
-    editIcon.className = 'px-icon px-pencil';
+    const editBtn = document.createElement("button");
+    editBtn.type = "button";
+    editBtn.className = "sheet-image-btn";
+    editBtn.dataset.action = "edit";
+    const editIcon = document.createElement("span");
+    editIcon.className = "px-icon px-pencil";
     editBtn.appendChild(editIcon);
-    tooltip(editBtn, 'Edit FancyText');
-    const delBtn = document.createElement('button');
-    delBtn.type = 'button';
-    delBtn.className = 'sheet-image-btn';
-    delBtn.dataset.action = 'delete';
-    const delIcon = document.createElement('span');
-    delIcon.className = 'px-icon px-trash';
+    tooltip(editBtn, "Edit FancyText");
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "sheet-image-btn";
+    delBtn.dataset.action = "delete";
+    const delIcon = document.createElement("span");
+    delIcon.className = "px-icon px-trash";
     delBtn.appendChild(delIcon);
-    tooltip(delBtn, 'Delete (Backspace)');
+    tooltip(delBtn, "Delete (Backspace)");
     pop.append(editBtn, delBtn);
     entry.overlay.appendChild(pop);
     entry.imagePopover = { el: pop, target: null };
 
-    pop.addEventListener('pointerdown', (e) => {
+    pop.addEventListener("pointerdown", (e) => {
       const evtTarget = /** @type {HTMLElement} */ (e.target);
-      const btn = /** @type {HTMLElement | null} */ (evtTarget.closest('button[data-action]'));
+      const btn = /** @type {HTMLElement | null} */ (evtTarget.closest("button[data-action]"));
       if (!btn) return;
       e.preventDefault();
       e.stopPropagation();
       const action = btn.dataset.action;
       const target = entry.imagePopover.target;
       if (!target) return;
-      if (action === 'delete') {
+      if (action === "delete") {
         deleteImage(entry, target);
-      } else if (action === 'edit') {
+      } else if (action === "edit") {
         editImage(entry, target);
       }
     });
@@ -412,7 +444,7 @@ function ensurePopover(entry, el) {
   const rec = recordFor(entry, el);
   // Edit button only meaningful for FancyText for now.
   const editBtn = entry.imagePopover.el.querySelector('[data-action="edit"]');
-  if (editBtn) editBtn.style.display = rec?.kind === 'fancytext' ? '' : 'none';
+  if (editBtn) editBtn.style.display = rec?.kind === "fancytext" ? "" : "none";
 }
 
 function positionPopover(entry, el) {
@@ -421,11 +453,11 @@ function positionPopover(entry, el) {
   // Anchor above the image, falling below if there's no room.
   const w = pop.el.offsetWidth || 56;
   const h = pop.el.offsetHeight || 26;
-  const left = el.offsetLeft + (el.offsetWidth / 2) - (w / 2);
+  const left = el.offsetLeft + el.offsetWidth / 2 - w / 2;
   let top = el.offsetTop - h - 4;
   if (top < 0) top = el.offsetTop + el.offsetHeight + 4;
-  pop.el.style.left = Math.max(0, left) + 'px';
-  pop.el.style.top  = Math.max(0, top)  + 'px';
+  pop.el.style.left = Math.max(0, left) + "px";
+  pop.el.style.top = Math.max(0, top) + "px";
 }
 
 function recordFor(entry, el) {
@@ -436,10 +468,10 @@ function recordFor(entry, el) {
 
 async function editImage(entry, el) {
   const rec = recordFor(entry, el);
-  if (!rec || rec.kind !== 'fancytext') return;
-  const { openFancyTextPicker } = await import('../../fancytext.js');
+  if (!rec || rec.kind !== "fancytext") return;
+  const { openFancyTextPicker } = await import("../../fancytext.js");
   const result = await openFancyTextPicker({
-    initialText: rec.text || '',
+    initialText: rec.text || "",
     initialStyle: rec.styleId || null,
   });
   if (!result) return;
@@ -466,12 +498,12 @@ export function deleteImage(entry, el) {
 // Public hook: called by the grid keydown handler when Backspace fires
 // and an image is selected.
 export function deleteSelectedImage(entry) {
-  const sel = entry.overlay.querySelector('.sheet-image.selected');
+  const sel = entry.overlay.querySelector(".sheet-image.selected");
   if (sel) deleteImage(entry, sel);
 }
 
 export function hasSelectedImage(entry) {
-  return !!entry.overlay.querySelector('.sheet-image.selected');
+  return !!entry.overlay.querySelector(".sheet-image.selected");
 }
 
 // Public hook: clears selection when user clicks outside the overlay.

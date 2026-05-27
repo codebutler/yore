@@ -13,8 +13,14 @@ export function makeHistory(limit = 200) {
     undo() {
       return stack.length ? stack.pop() : null;
     },
-    canUndo() { return stack.length > 0; },
-    clear() { stack.length = 0; },
-    size() { return stack.length; },
+    canUndo() {
+      return stack.length > 0;
+    },
+    clear() {
+      stack.length = 0;
+    },
+    size() {
+      return stack.length;
+    },
   };
 }

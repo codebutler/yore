@@ -16,16 +16,16 @@ import {
   isWritablePath,
   stat as vfsStat,
   uniqueName,
-} from './vfs/index.js';
+} from "./vfs/index.js";
 
 function basename(path) {
-  if (!path || path === '/') return '';
-  return path.slice(path.lastIndexOf('/') + 1);
+  if (!path || path === "/") return "";
+  return path.slice(path.lastIndexOf("/") + 1);
 }
 function dirname(path) {
-  if (path === '/' || !path) return '/';
-  const i = path.lastIndexOf('/');
-  return i <= 0 ? '/' : path.slice(0, i);
+  if (path === "/" || !path) return "/";
+  const i = path.lastIndexOf("/");
+  return i <= 0 ? "/" : path.slice(0, i);
 }
 
 // `srcPath` is the absolute path of the source file (whatever was on
@@ -38,8 +38,8 @@ export async function dropOnFolder(srcPath, targetFolderPath) {
   // Reject self / same-folder drops.
   if (dirname(srcPath) === targetFolderPath) return false;
   // Reject dropping a folder onto itself or a descendant.
-  if (srcPath === targetFolderPath || targetFolderPath.startsWith(srcPath + '/')) return false;
-  let dst = targetFolderPath === '/' ? '/' + name : targetFolderPath + '/' + name;
+  if (srcPath === targetFolderPath || targetFolderPath.startsWith(srcPath + "/")) return false;
+  let dst = targetFolderPath === "/" ? "/" + name : targetFolderPath + "/" + name;
   if (dst === srcPath) return false;
   if (!isWritablePath(targetFolderPath)) {
     showDropToast(`Can't drop into "${basename(targetFolderPath)}" — read only.`);
@@ -52,17 +52,18 @@ export async function dropOnFolder(srcPath, targetFolderPath) {
   let finalName = name;
   if (await vfsStat(dst)) {
     finalName = await uniqueName(targetFolderPath, name);
-    dst = targetFolderPath === '/' ? '/' + finalName : targetFolderPath + '/' + finalName;
+    dst = targetFolderPath === "/" ? "/" + finalName : targetFolderPath + "/" + finalName;
   }
   try {
     await vfsMove(srcPath, dst);
     if (finalName !== name) showDropToast(`Renamed to "${finalName}" — "${name}" already exists.`);
     return true;
   } catch (err) {
-    if (err && (err.code === 'EXDEV' || err.code === 'EROFS')) {
+    if (err && (err.code === "EXDEV" || err.code === "EROFS")) {
       try {
         await vfsCopy(srcPath, dst);
-        if (finalName !== name) showDropToast(`Copied as "${finalName}" — "${name}" already exists.`);
+        if (finalName !== name)
+          showDropToast(`Copied as "${finalName}" — "${name}" already exists.`);
         return true;
       } catch (copyErr) {
         showDropToast(`Couldn't copy "${name}": ${describe(copyErr)}`);
@@ -75,13 +76,13 @@ export async function dropOnFolder(srcPath, targetFolderPath) {
 }
 
 function describe(err) {
-  if (!err) return 'unknown error';
+  if (!err) return "unknown error";
   return err.message || err.code || String(err);
 }
 
 function showDropToast(text) {
-  const toast = document.createElement('div');
-  toast.className = 'cb-toast';
+  const toast = document.createElement("div");
+  toast.className = "cb-toast";
   toast.textContent = text;
   document.body.appendChild(toast);
   setTimeout(() => toast.remove(), 4000);

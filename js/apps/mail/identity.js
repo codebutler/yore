@@ -1,13 +1,13 @@
-import { autogenScreenName } from '../../screen-names.js';
+import { autogenScreenName } from "../../screen-names.js";
 
-const DB_NAME = 'cb-mail';
+const DB_NAME = "cb-mail";
 const DB_VERSION = 1;
-const STORE = 'identity';
-const KEY = 'me';
+const STORE = "identity";
+const KEY = "me";
 
 let dbPromise = null;
 let cached = null;
-let loadPromise = null;  // in-flight loadOrCreate(), shared by concurrent callers
+let loadPromise = null; // in-flight loadOrCreate(), shared by concurrent callers
 
 function openDb() {
   if (dbPromise) return dbPromise;
@@ -23,7 +23,7 @@ function openDb() {
   return dbPromise;
 }
 
-async function tx(mode = 'readonly') {
+async function tx(mode = "readonly") {
   const db = await openDb();
   return db.transaction(STORE, mode).objectStore(STORE);
 }
@@ -36,7 +36,7 @@ function reqP(req) {
 }
 
 function bytesToHex(bytes) {
-  return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 function hexToBytes(hex) {
@@ -46,21 +46,19 @@ function hexToBytes(hex) {
 }
 
 async function exportRaw(key) {
-  const buf = await crypto.subtle.exportKey('raw', key);
+  const buf = await crypto.subtle.exportKey("raw", key);
   return new Uint8Array(buf);
 }
 
 async function exportPkcs8(key) {
-  const buf = await crypto.subtle.exportKey('pkcs8', key);
+  const buf = await crypto.subtle.exportKey("pkcs8", key);
   return new Uint8Array(buf);
 }
 
 async function generateKeypair() {
-  const kp = /** @type {CryptoKeyPair} */ (await crypto.subtle.generateKey(
-    { name: 'Ed25519' },
-    true,
-    ['sign', 'verify']
-  ));
+  const kp = /** @type {CryptoKeyPair} */ (
+    await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])
+  );
   const pub = await exportRaw(kp.publicKey);
   const priv = await exportPkcs8(kp.privateKey);
   return {
@@ -84,7 +82,7 @@ export async function loadOrCreate() {
         screenName: autogenScreenName(),
         createdTs: Date.now(),
       };
-      const w = await tx('readwrite');
+      const w = await tx("readwrite");
       await reqP(w.put(rec, KEY));
     }
     cached = await rehydrate(rec);
@@ -95,11 +93,11 @@ export async function loadOrCreate() {
 
 async function rehydrate(rec) {
   const signingPrivateKey = await crypto.subtle.importKey(
-    'pkcs8',
+    "pkcs8",
     rec.signingPrivKey,
-    { name: 'Ed25519' },
+    { name: "Ed25519" },
     false,
-    ['sign']
+    ["sign"],
   );
   return {
     signingPubkey: rec.signingPubkey,
@@ -109,7 +107,7 @@ async function rehydrate(rec) {
 }
 
 export function current() {
-  if (!cached) throw new Error('mail identity not loaded — call loadOrCreate first');
+  if (!cached) throw new Error("mail identity not loaded — call loadOrCreate first");
   return cached;
 }
 

@@ -4,20 +4,20 @@
 //                       short URL scheme `chomp:` for the windowed
 //                       app. See js/url-schemes.js.
 export const wallpaperManifest = {
-  label: 'Chomp',
-  kind: 'game',
-  category: 'wallpaper',
-  icon: 'px-ghost',
-  module: () => import('./index.js'),
+  label: "Chomp",
+  kind: "game",
+  category: "wallpaper",
+  icon: "px-ghost",
+  module: () => import("./index.js"),
 };
 
 export const appManifest = {
-  label: 'Chomp',
-  kind: 'app',
-  category: 'game',
-  icon: 'px-ghost',
-  description: 'Pac-Man-style maze chase game.',
-  keywords: ['chomp', 'pacman', 'pac-man', 'arcade', 'maze', 'ghosts', 'game'],
-  scheme: 'chomp',
-  module: () => import('./app.js'),
+  label: "Chomp",
+  kind: "app",
+  category: "game",
+  icon: "px-ghost",
+  description: "Pac-Man-style maze chase game.",
+  keywords: ["chomp", "pacman", "pac-man", "arcade", "maze", "ghosts", "game"],
+  scheme: "chomp",
+  module: () => import("./app.js"),
 };

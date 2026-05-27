@@ -52,12 +52,9 @@ export default {
         new ConsoleStdout(() => {}), // stderr
         root,
       ];
-      const wasi = new WASI(
-        ["flite", "-voice", VOICE, ` ${clean} `, "out.wav"],
-        [],
-        fds,
-        { debug: false },
-      );
+      const wasi = new WASI(["flite", "-voice", VOICE, ` ${clean} `, "out.wav"], [], fds, {
+        debug: false,
+      });
       const inst = await WebAssembly.instantiate(mod, {
         wasi_snapshot_preview1: wasi.wasiImport,
       });

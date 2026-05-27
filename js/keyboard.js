@@ -37,7 +37,7 @@ export function pushHandler(name, handler) {
 export function isTextInput(e) {
   const t = e.target;
   if (!t) return false;
-  if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT') return true;
+  if (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT") return true;
   if (t.isContentEditable) return true;
   return false;
 }
@@ -45,24 +45,28 @@ export function isTextInput(e) {
 // Single global listener in the capture phase so we run BEFORE any direct
 // window/document listeners other modules may still have. Walks the stack
 // top-down; first handler returning true consumes.
-window.addEventListener('keydown', (e) => {
-  for (let i = stack.length - 1; i >= 0; i--) {
-    let consumed = false;
-    try {
-      consumed = stack[i].handler(e) === true;
-    } catch (err) {
-      console.error('[keyboard] handler "' + stack[i].name + '" threw:', err);
+window.addEventListener(
+  "keydown",
+  (e) => {
+    for (let i = stack.length - 1; i >= 0; i--) {
+      let consumed = false;
+      try {
+        consumed = stack[i].handler(e) === true;
+      } catch (err) {
+        console.error('[keyboard] handler "' + stack[i].name + '" threw:', err);
+      }
+      if (consumed) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
     }
-    if (consumed) {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      return;
-    }
-  }
-}, true);
+  },
+  true,
+);
 
 // Debug hook — `window.__kbStack()` in DevTools lists currently-active
 // handlers from top (first to receive) to bottom.
-if (typeof window !== 'undefined') {
-  /** @type {any} */ (window).__kbStack = () => stack.map(s => s.name).reverse();
+if (typeof window !== "undefined") {
+  /** @type {any} */ (window).__kbStack = () => stack.map((s) => s.name).reverse();
 }

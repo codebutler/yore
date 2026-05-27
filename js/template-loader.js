@@ -18,9 +18,9 @@ async function loadDoc(url) {
   if (p) return p;
   p = (async () => {
     const res = await fetch(url);
-    if (!res.ok) throw new Error('Template fetch failed: ' + res.status + ' ' + url);
+    if (!res.ok) throw new Error("Template fetch failed: " + res.status + " " + url);
     const text = await res.text();
-    return new DOMParser().parseFromString(text, 'text/html');
+    return new DOMParser().parseFromString(text, "text/html");
   })();
   docCache.set(url, p);
   return p;

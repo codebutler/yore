@@ -5,45 +5,45 @@
 // Global crash screen — registers window 'error' + 'unhandledrejection'
 // handlers. Loaded first so it covers faults thrown during the rest of
 // the bootstrap sequence.
-import './bsod.js';
+import "./bsod.js";
 
 // Mobile gate. Sets html.mobile from (pointer: coarse) on import — must
 // run before any consumer reads the class. long-press.js is gated by it.
-import './mobile.js';
-import './long-press.js';
+import "./mobile.js";
+import "./long-press.js";
 
 // Meta-tracker must register its window-capture key listeners BEFORE
 // the keyboard broker (which can stopImmediatePropagation chord keys).
 // Module-load order = listener-registration order on the same node.
-import './meta-tracker.js';
-import { installCursorPaths } from './cursor-paths.js';
-import './canvas-grid.js';
-import './keyboard.js';
-import './components/cb-window.js';
-import './components/cb-tabs.js';
-import './components/cb-table.js';
-import './components/cb-empty.js';
-import './components/cb-sidebar.js';
-import './components/cb-tree.js';
-import './components/cb-toolbar.js';
-import './components/cb-taskbar.js';
-import './components/cb-start-menu.js';
-import './components/cb-desktop.js';
-import { initWindows } from './windows.js';
-import { initTaskbar } from './taskbar/index.js';
-import { initDesktop } from './desktop/index.js';
-import { initDesktopContextMenu } from './desktop/context-menu.js';
-import { initWindowShortcuts } from './window-shortcuts.js';
-import { initRunDialog } from './run-dialog.js';
-import { runStartupItems } from './startup.js';
-import { initScreensaver } from './screensaver-orchestrator.js';
-import { initClipboard } from './clipboard.js';
-import { consumeLinkOnBoot } from './url-schemes.js';
-import { mountBootCurtain, runBootSession } from './boot-session.js';
-import { initNetwork } from './network/index.js';
-import { init as initVFS } from './vfs/index.js';
-import { seedSystemDefaults } from './system-defaults.js';
-import { finishBootstrap as finishTrayBootstrap } from './taskbar/tray.js';
+import "./meta-tracker.js";
+import { installCursorPaths } from "./cursor-paths.js";
+import "./canvas-grid.js";
+import "./keyboard.js";
+import "./components/cb-window.js";
+import "./components/cb-tabs.js";
+import "./components/cb-table.js";
+import "./components/cb-empty.js";
+import "./components/cb-sidebar.js";
+import "./components/cb-tree.js";
+import "./components/cb-toolbar.js";
+import "./components/cb-taskbar.js";
+import "./components/cb-start-menu.js";
+import "./components/cb-desktop.js";
+import { initWindows } from "./windows.js";
+import { initTaskbar } from "./taskbar/index.js";
+import { initDesktop } from "./desktop/index.js";
+import { initDesktopContextMenu } from "./desktop/context-menu.js";
+import { initWindowShortcuts } from "./window-shortcuts.js";
+import { initRunDialog } from "./run-dialog.js";
+import { runStartupItems } from "./startup.js";
+import { initScreensaver } from "./screensaver-orchestrator.js";
+import { initClipboard } from "./clipboard.js";
+import { consumeLinkOnBoot } from "./url-schemes.js";
+import { mountBootCurtain, runBootSession } from "./boot-session.js";
+import { initNetwork } from "./network/index.js";
+import { init as initVFS } from "./vfs/index.js";
+import { seedSystemDefaults } from "./system-defaults.js";
+import { finishBootstrap as finishTrayBootstrap } from "./taskbar/tray.js";
 // Cover the screen before anything renders; the desktop builds behind it.
 mountBootCurtain();
 // Rewrite the custom cursor URLs to absolute so they survive subpath hosting
@@ -85,10 +85,10 @@ finishTrayBootstrap();
 
 // Auto-set window title from inner card-title text for any grid-highlight
 // element that doesn't already have one. Used by the canvas-grid hover label.
-document.querySelectorAll('.grid-highlight').forEach(elem => {
+document.querySelectorAll(".grid-highlight").forEach((elem) => {
   const el = /** @type {HTMLElement} */ (elem);
   if (!el.title) {
-    const t = el.querySelector('.card-title');
+    const t = el.querySelector(".card-title");
     if (t) el.title = t.textContent;
   }
 });
@@ -96,9 +96,9 @@ document.querySelectorAll('.grid-highlight').forEach(elem => {
 // Fade-in: hide content until fonts are ready, then stagger:
 // watermark → windows
 document.fonts.ready.then(() => {
-  document.getElementById('content').classList.add('fonts-loaded');
+  document.getElementById("content").classList.add("fonts-loaded");
   setTimeout(() => {
-    document.querySelectorAll('cb-window.fade-in').forEach(el => el.classList.add('visible'));
+    document.querySelectorAll("cb-window.fade-in").forEach((el) => el.classList.add("visible"));
   }, 500);
 });
 

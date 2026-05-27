@@ -13,11 +13,11 @@
 // Master mute lives in localStorage as cb-cards-muted. App's "mute"
 // toggle just calls setMuted(); state survives reloads.
 
-import { storage } from '../app-state.js';
+import { storage } from "../app-state.js";
 
 let ctx = null;
 let master = null;
-let muted = storage.getBool('cb-cards-muted', false);
+let muted = storage.getBool("cb-cards-muted", false);
 
 function ensureCtx() {
   if (ctx) return ctx;
@@ -26,16 +26,18 @@ function ensureCtx() {
     master = ctx.createGain();
     master.gain.value = muted ? 0 : 0.5;
     master.connect(ctx.destination);
-  } catch (e) {
+  } catch {
     ctx = null;
   }
   return ctx;
 }
 
-export function isMuted() { return muted; }
+export function isMuted() {
+  return muted;
+}
 export function setMuted(m) {
   muted = !!m;
-  storage.setBool('cb-cards-muted', muted);
+  storage.setBool("cb-cards-muted", muted);
   if (master) master.gain.value = muted ? 0 : 0.5;
 }
 
@@ -48,15 +50,17 @@ function envGain(start, attack, peak, decay, end) {
   return g;
 }
 
-function noiseBuffer(durationSec, type = 'white') {
+function noiseBuffer(durationSec, type = "white") {
   const sr = ctx.sampleRate;
   const len = Math.max(1, Math.floor(durationSec * sr));
   const buf = ctx.createBuffer(1, len, sr);
   const data = buf.getChannelData(0);
-  if (type === 'white') {
+  if (type === "white") {
     for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
-  } else if (type === 'pink') {
-    let b0 = 0, b1 = 0, b2 = 0;
+  } else if (type === "pink") {
+    let b0 = 0,
+      b1 = 0,
+      b2 = 0;
     for (let i = 0; i < len; i++) {
       const w = Math.random() * 2 - 1;
       b0 = 0.99 * b0 + 0.0555 * w;
@@ -68,7 +72,7 @@ function noiseBuffer(durationSec, type = 'white') {
   return buf;
 }
 
-function playTone(freq, dur, type = 'sine', vol = 0.2) {
+function playTone(freq, dur, type = "sine", vol = 0.2) {
   if (!ensureCtx() || muted) return;
   const o = ctx.createOscillator();
   o.type = type;
@@ -79,12 +83,12 @@ function playTone(freq, dur, type = 'sine', vol = 0.2) {
   o.stop(ctx.currentTime + 0.005 + dur + 0.02);
 }
 
-function playNoise(durationSec, filterFreq, vol = 0.2, type = 'white') {
+function playNoise(durationSec, filterFreq, vol = 0.2, type = "white") {
   if (!ensureCtx() || muted) return;
   const src = ctx.createBufferSource();
   src.buffer = noiseBuffer(durationSec, type);
   const filt = ctx.createBiquadFilter();
-  filt.type = 'bandpass';
+  filt.type = "bandpass";
   filt.frequency.value = filterFreq;
   filt.Q.value = 1.2;
   const g = envGain(0, 0.003, vol, durationSec, 0.0001);
@@ -95,36 +99,36 @@ function playNoise(durationSec, filterFreq, vol = 0.2, type = 'white') {
 
 export function play(cue) {
   if (!ensureCtx() || muted) return;
-  if (ctx.state === 'suspended') ctx.resume();
+  if (ctx.state === "suspended") ctx.resume();
   switch (cue) {
-    case 'deal':
-      playTone(440, 0.06, 'triangle', 0.12);
+    case "deal":
+      playTone(440, 0.06, "triangle", 0.12);
       playNoise(0.05, 2400, 0.08);
       break;
-    case 'flip':
-      playNoise(0.06, 3500, 0.14, 'pink');
+    case "flip":
+      playNoise(0.06, 3500, 0.14, "pink");
       break;
-    case 'place':
-      playTone(700, 0.04, 'square', 0.06);
-      playTone(280, 0.08, 'sine', 0.10);
+    case "place":
+      playTone(700, 0.04, "square", 0.06);
+      playTone(280, 0.08, "sine", 0.1);
       break;
-    case 'invalid':
+    case "invalid":
       // descending chirp
       {
         const o = ctx.createOscillator();
-        o.type = 'sawtooth';
+        o.type = "sawtooth";
         o.frequency.setValueAtTime(360, ctx.currentTime);
         o.frequency.exponentialRampToValueAtTime(120, ctx.currentTime + 0.15);
-        const g = envGain(0, 0.005, 0.10, 0.15, 0.0001);
+        const g = envGain(0, 0.005, 0.1, 0.15, 0.0001);
         o.connect(g).connect(master);
         o.start();
         o.stop(ctx.currentTime + 0.18);
       }
       break;
-    case 'win':
+    case "win":
       // Major arpeggio C-E-G-C
-      [523.25, 659.25, 783.99, 1046.50].forEach((f, i) => {
-        setTimeout(() => playTone(f, 0.18, 'triangle', 0.16), i * 90);
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+        setTimeout(() => playTone(f, 0.18, "triangle", 0.16), i * 90);
       });
       break;
   }

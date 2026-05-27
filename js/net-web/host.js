@@ -30,30 +30,39 @@ export function stop() {
   started = false;
 }
 
+// Core request logic — returns a response object. Shared by the wire
+// handler (handleRequest) and the in-process loopback (handleLocal), so a
+// peer's request and your own self-request run the exact same path.
+async function serve(payload) {
+  if (!payload || payload.v !== PROTOCOL_VERSION) return { ok: false, error: 'EPROTO' };
+  if (!(await getServingEnabled())) return { ok: false, error: 'EOFFLINE' };
+  const root = await getSiteRoot();
+  if (!root) return { ok: false, error: 'EOFFLINE' };
+  switch (payload.kind) {
+    case KIND_INFO: return doInfo(root);
+    case KIND_GET:  return doGet(root, payload.path, payload.query);
+    default:        return { ok: false, error: 'EINVAL' };
+  }
+}
+
 async function handleRequest(payload, peerId) {
   const actions = getActions();
   if (!actions) return;
   const reqId = payload && payload.reqId;
   if (!reqId) return;
-  const respond = (resp) => {
-    try { actions.sendResp({ ...resp, v: PROTOCOL_VERSION, reqId }, peerId); }
-    catch (e) { console.warn('[net-web/host] resp send failed:', e); }
-  };
-  try {
-    if (!payload || payload.v !== PROTOCOL_VERSION) return respond({ ok: false, error: 'EPROTO' });
-    if (!(await getServingEnabled())) return respond({ ok: false, error: 'EOFFLINE' });
-    const root = await getSiteRoot();
-    if (!root) return respond({ ok: false, error: 'EOFFLINE' });
+  let resp;
+  try { resp = await serve(payload); }
+  catch (e) { console.warn('[net-web/host] handler threw:', e); resp = { ok: false, error: 'EINTERNAL' }; }
+  try { actions.sendResp({ ...resp, v: PROTOCOL_VERSION, reqId }, peerId); }
+  catch (e) { console.warn('[net-web/host] resp send failed:', e); }
+}
 
-    switch (payload.kind) {
-      case KIND_INFO: return respond(await doInfo(root));
-      case KIND_GET:  return respond(await doGet(root, payload.path, payload.query));
-      default:        return respond({ ok: false, error: 'EINVAL' });
-    }
-  } catch (e) {
-    console.warn('[net-web/host] handler threw:', e);
-    respond({ ok: false, error: 'EINTERNAL' });
-  }
+// Loopback entry: serve our own request in-process, no network involved.
+// client.js routes here when the target pubkey is us, so self-browsing
+// works identically to (and as offline-tolerant as) a local file render.
+export async function handleLocal(payload) {
+  try { return await serve(payload); }
+  catch (e) { console.warn('[net-web/host] local handler threw:', e); return { ok: false, error: 'EINTERNAL' }; }
 }
 
 // Site-relative path → cleaned '/...'; rejects `..` escapes. '' / '/' map

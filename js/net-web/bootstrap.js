@@ -11,7 +11,7 @@
 import { getState, ensureOnline, networkState } from '../network/index.js';
 import { registerService, notifyServicesChanged } from '../app-registry.js';
 import {
-  getConfig,
+  getWebIdentity,
   isServingSync,
   setServingEnabled,
   servingEnabledProp,
@@ -39,9 +39,10 @@ export async function start() {
   if (booted) return;
   booted = true;
 
-  // Prime the bus props from persisted config so isServingSync() and the
-  // Task Manager row are accurate before the first announce.
-  await getConfig().catch((e) => console.warn('[net-web] config load failed:', e));
+  // Prime config + machine identity so isServingSync(), the Task Manager
+  // row, and self-listing (getServers includes us) are accurate before the
+  // first announce — and so loopback can recognize our own pubkey.
+  await getWebIdentity().catch((e) => console.warn('[net-web] identity load failed:', e));
 
   registerService('web-server', {
     label: 'Web Server',

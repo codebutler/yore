@@ -31,7 +31,6 @@ import {
   getServers, onServersChanged, resolveHost, hostnameFor, fetchPage,
   ensureNetworkForBrowse,
 } from '../../net-web/index.js';
-import { getWebIdentity } from '../../net-web/config.js';
 import { renderPage } from '../../net-web/render.js';
 
 // ── URL helpers ─────────────────────────────────────────────────────────
@@ -83,8 +82,7 @@ function wireUpInstance(win) {
   const SRCDOC_SANDBOX = 'allow-same-origin';
   const ASSET_SANDBOX = '';
 
-  let myIdentity = null;   // { hostname, pubkey, siteName, siteRoot }
-  let activeValue = null;  // sidebar selection: 'self' | <pubkey>
+  let activeValue = null;  // sidebar selection: <pubkey>
 
   function setLoading(isLoading) {
     throbber?.classList.toggle('is-loading', isLoading);
@@ -149,36 +147,37 @@ function wireUpInstance(win) {
   function renderSidebar() {
     while (sidebar.firstChild) sidebar.removeChild(sidebar.firstChild);
 
-    if (myIdentity && myIdentity.siteRoot) {
+    const all = getServers();
+    const me = all.find((s) => s.isSelf);
+    const peers = all.filter((s) => !s.isSelf)
+      .sort((a, b) => (a.siteName || a.hostname).localeCompare(b.siteName || b.hostname));
+
+    if (me) {
       const mine = makeSection('My Site');
-      mine.appendChild(makeItem('self', myIdentity.siteName || myIdentity.hostname || 'My Site'));
+      mine.appendChild(makeItem(me.pubkey, me.siteName || me.hostname, me.hostname));
       sidebar.appendChild(mine);
     }
 
-    const servers = getServers()
-      .sort((a, b) => (a.siteName || a.hostname).localeCompare(b.siteName || b.hostname));
     const sec = makeSection('Servers');
-    if (servers.length === 0) {
+    if (peers.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'browser-sidebar-empty';
       empty.textContent = 'No servers found.';
       sec.appendChild(empty);
     } else {
-      for (const s of servers) sec.appendChild(makeItem(s.pubkey, s.siteName || s.hostname, s.hostname));
+      for (const s of peers) sec.appendChild(makeItem(s.pubkey, s.siteName || s.hostname, s.hostname));
     }
     sidebar.appendChild(sec);
 
     if (activeValue) sidebar.value = activeValue;
   }
 
+  // Every sidebar entry — including your own "My Site" — is just a pubkey;
+  // navigation is uniform surf://<host>/, and self-requests loop back in
+  // the net-web layer (no special-casing here).
   sidebar.addEventListener('sidebar-change', (/** @type {CustomEvent} */ e) => {
-    const value = e.detail.value;
-    if (value === 'self') {
-      if (myIdentity?.siteRoot) navigate(vfsToFileUrl(myIdentity.siteRoot));
-    } else {
-      const host = hostnameFor(value);
-      if (host) navigate('surf://' + host + '/');
-    }
+    const host = hostnameFor(e.detail.value);
+    if (host) navigate('surf://' + host + '/');
   });
 
   // ── Loading ─────────────────────────────────────────────────────────
@@ -338,8 +337,6 @@ function wireUpInstance(win) {
         const host = decodeURIComponent(new URL(url).hostname || '');
         activeValue = resolveHost(host);
       } catch { activeValue = null; }
-    } else if (myIdentity?.siteRoot && (fileUrlToVfs(url) || '').startsWith(myIdentity.siteRoot)) {
-      activeValue = 'self';
     } else {
       activeValue = null;
     }
@@ -387,10 +384,6 @@ function wireUpInstance(win) {
     if (!win.isConnected) { unsub(); return; }
     renderSidebar();
   });
-  getWebIdentity().then((id) => {
-    myIdentity = id;
-    if (win.isConnected) renderSidebar();
-  }).catch(() => {});
 
   updateNavButtons();
 

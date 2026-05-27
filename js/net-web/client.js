@@ -6,6 +6,8 @@
 // real request, so the host's hit counter ticks once per genuine view.
 
 import { getActions, findPeerByPubkey } from './lobby.js';
+import * as host from './host.js';
+import { getIdentitySync } from '../net-fs/identity.js';
 import {
   KIND_INFO, KIND_GET,
   PROTOCOL_VERSION, REQ_TIMEOUT_MS,
@@ -51,6 +53,14 @@ export function evictForPubkey(pubkey) {
 }
 
 function sendAndWait(pubkey, body) {
+  // Loopback: a request addressed to our own site never touches the
+  // network — run it through the local host so self-browsing uses the same
+  // serve path (and Store) a peer's request would, and works offline.
+  const self = getIdentitySync();
+  if (self && pubkey === self.pubkey) {
+    return host.handleLocal({ ...body, v: PROTOCOL_VERSION, reqId: newReqId() });
+  }
+
   const peerId = findPeerByPubkey(pubkey);
   if (!peerId) return Promise.resolve({ ok: false, error: 'EOFFLINE' });
   const actions = getActions();

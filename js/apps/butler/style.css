@@ -67,17 +67,6 @@ cb-window[app="butler"]
         height: 64px;
         flex: 0 0 auto;
     }
-    /* The robot.svg fills its viewBox edge-to-edge, unlike the pixelarticons
-       (e.g. Stickies' sticker is 20 of 24 units → 8.3% padding a side). Keep
-       the 64px viewport but scale the contents (sprite + mouth, as one unit
-       so they stay aligned) to 20/24 so the robot carries the same inset as
-       the rest of the icon set. */
-    .butler-face-scale {
-        position: absolute;
-        inset: 0;
-        transform: scale(calc(20 / 24));
-        transform-origin: center;
-    }
     .butler-character {
         width: 64px;
         height: 64px;
@@ -92,12 +81,15 @@ cb-window[app="butler"]
        top lip + its flipped copy) enclosing a --bg-window fill, so the
        opening reads as a cut-out matching the eyes and bulges with the
        voice. A thin slit when idle. Transparent canvas elsewhere. */
+    /* Coords track the robot's mouth area now that robot.svg carries 8.3%
+       padding in its viewBox (content sits at ~53px centred in the 64px
+       box), so the mouth is inset + scaled to match the sprite. */
     .butler-mouth {
         position: absolute;
-        left: 18px;
-        top: 20px;
-        width: 28px;
-        height: 16px;
+        left: 20px;
+        top: 22px;
+        width: 23px;
+        height: 13px;
         pointer-events: none;
     }
     .butler-shell.is-asleep .butler-mouth {

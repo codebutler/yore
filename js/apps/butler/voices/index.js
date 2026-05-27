@@ -27,6 +27,7 @@ export const VOICE_ENGINES = [
     config: { variant: "whisper" } },
   { id: "dectalk", label: "DECtalk — '90s (Paul)", load: () => import("./dectalk.js") },
   { id: "pico", label: "SVOX Pico — early Android", load: () => import("./pico.js") },
+  { id: "flite", label: "Flite — diphone (SLT)", load: () => import("./flite.js") },
 ];
 
 export const DEFAULT_ENGINE = "espeak";

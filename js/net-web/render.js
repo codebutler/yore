@@ -4,7 +4,8 @@
 // rendered content and never the script source.
 //
 // What a page script can do, and nothing more:
-//   • read request info        — Req.path, Req.query("k")
+//   • read request info        — Req.path, Req.method, Req.query("k"),
+//                                Req.post("k") (form fields on a POST)
 //   • read/write a sandbox KV  — Store.get("k") / Store.set("k", v),
 //                                backed by js/net-web/storage.js (NOT the
 //                                VFS — a script physically cannot write an
@@ -66,14 +67,20 @@ class Store {
   }
 }
 class Req {
-  static prime(p, qk, qv) {
+  static prime(p, mth, qk, qv, bk, bv) {
     __p = p
+    __m = mth
     __q = {}
     for (i in 0...qk.count) { __q[qk[i]] = qv[i] }
+    __b = {}
+    for (i in 0...bk.count) { __b[bk[i]] = bv[i] }
   }
   static path { __p }
+  static method { __m }
   static query { __q }
   static query(k) { (__q && __q.containsKey(k)) ? __q[k] : null }
+  static post { __b }
+  static post(k) { (__b && __b.containsKey(k)) ? __b[k] : null }
 }
 `;
 
@@ -109,10 +116,11 @@ async function runBlock(code, ctx, store) {
   const collect = { out: "", errors: [] };
   const kv = wrenKeysVals(store);
   const q = wrenKeysVals(ctx.query || {});
+  const b = wrenKeysVals(ctx.post || {});
   const prelude =
     RUNTIME +
     `\nStore.prime(${kv.keys}, ${kv.vals})` +
-    `\nReq.prime(${wrenStrExpr(ctx.path || "/")}, ${q.keys}, ${q.vals})\n`;
+    `\nReq.prime(${wrenStrExpr(ctx.path || "/")}, ${wrenStrExpr(ctx.method || "GET")}, ${q.keys}, ${q.vals}, ${b.keys}, ${b.vals})\n`;
   await runWren(prelude + code, inertHost(collect));
 
   const writes = [];
@@ -133,11 +141,30 @@ async function runBlock(code, ctx, store) {
   return visible;
 }
 
+// Renders are serialized through this tail so a script's read-modify-write
+// of the Store is atomic: each render snapshots the store, mutates it, and
+// flushes its writes before the next render snapshots. Without this, two
+// concurrent POSTs (e.g. two peers signing the guestbook at once) would
+// both read the pre-write snapshot and the later write would clobber the
+// earlier — a lost update. Static pages (no script) skip the queue.
+let renderTail = Promise.resolve();
+
 // Render a page body to its served form. Returns the body unchanged (no
 // VM load) when there are no script blocks — static pages pay nothing.
-// ctx: { path, query }.
-export async function renderPage(body, ctx = {}) {
-  if (!hasScript(body)) return body;
+// ctx: { path, query, method, post }.
+export function renderPage(body, ctx = {}) {
+  if (!hasScript(body)) return Promise.resolve(body);
+  const run = renderTail.then(() => renderScripted(body, ctx));
+  // The tail is a sequencing gate only — discard the value and swallow
+  // rejections so a failed page never wedges the queue for the next request.
+  renderTail = run.then(
+    () => {},
+    () => {},
+  );
+  return run;
+}
+
+async function renderScripted(body, ctx) {
   const store = await kvSnapshot().catch(() => ({}));
 
   const blocks = [];

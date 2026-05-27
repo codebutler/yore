@@ -4,7 +4,7 @@
 //   hello   — broadcast presence { hostname, pubkey }.
 //             Receivers build the server roster Surf shows in its sidebar;
 //             a `serving: false` hello drops the sender from the roster.
-//   webReq  — targeted page request (info / get).
+//   webReq  — targeted page request (info / get / post).
 //   webResp — targeted response correlated by reqId.
 //
 // Pages are served PHP-style: a page body may embed `<?wren … ?>` blocks
@@ -25,6 +25,7 @@ export const PROTOCOL_VERSION = 1;
 // Request kinds. Host rejects anything else.
 export const KIND_INFO = "info"; // hostname + home path + page list
 export const KIND_GET = "get"; // one rendered page by site-relative path
+export const KIND_POST = "post"; // submit form fields → render (the page mutates state)
 
 // Host-enforced limits.
 export const MAX_BYTES = 1024 * 1024; // 1 MB per page (post-render)

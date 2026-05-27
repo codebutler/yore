@@ -98,6 +98,22 @@ async function shootEl(handle, name, { solo = false } = {}) {
     if (doSolo) document.querySelectorAll('cb-window:not([data-shoot-target])').forEach(hide);
     window.__shootHidden = hidden;
   }, solo).catch(() => {});
+  // Blur any focused field + collapse its selection (recursing into shadow
+  // roots — document.activeElement only sees the host). A focused textarea/
+  // input shows a native selection highlight that isn't a caret, so FREEZE
+  // can't hide it; e.g. Mail compose's body was a moving grey band → 35%.
+  await page.evaluate(() => {
+    const defocus = (root) => {
+      const ae = root.activeElement;
+      if (ae && ae !== document.body) {
+        try { if (typeof ae.setSelectionRange === 'function' && ae.value != null) ae.setSelectionRange(0, 0); } catch {}
+        if (ae.shadowRoot) defocus(ae.shadowRoot);
+        try { ae.blur(); } catch {}
+      }
+    };
+    defocus(document);
+    try { window.getSelection().removeAllRanges(); } catch {}
+  }).catch(() => {});
   await handle.scrollIntoViewIfNeeded().catch(() => {});
   await handle.screenshot({ path: `${OUT}/${name}.png` });
   shot.push(name);

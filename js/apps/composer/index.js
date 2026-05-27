@@ -365,7 +365,8 @@ export function create() {
     if (!previewing || !els.previewFrame) return;
     const rel = "/" + (currentPath ? currentPath.split("/").pop() : "");
     const sim = readSimulator(rel);
-    const errors = [];
+    // Logs and errors collected in call order so the console reads chronologically.
+    const entries = [];
     let out = els.text.value;
     try {
       out = await renderPage(els.text.value, {
@@ -374,13 +375,14 @@ export function create() {
         method: sim.method,
         post: sim.post,
         preview: true,
-        onError: (e) => errors.push(e),
+        onError: (e) => entries.push({ kind: "error", ...e }),
+        onLog: (msg) => entries.push({ kind: "log", message: msg }),
       });
     } catch (e) {
       console.warn("[composer] preview render failed:", e);
     }
     els.previewFrame.srcdoc = wrapMarkdownHtml(mdToHtml(out));
-    renderConsole(errors);
+    renderConsole(entries);
   }
 
   // Build the request context from the Request-simulator fields, mirroring how
@@ -410,27 +412,33 @@ export function create() {
     return out;
   }
 
-  // Console tab: list of script errors from the last render (line numbers are
-  // page-relative). Clean render → a quiet "No errors." The tab shows a count
-  // badge so problems are visible even from another tab.
-  function renderConsole(errors) {
+  // Console tab: Console.log(…) output and script errors from the last render,
+  // in order. Error line numbers are page-relative. The badge counts errors
+  // only (logs aren't problems), so issues are visible from another tab.
+  function renderConsole(entries) {
+    const errorCount = entries.filter((e) => e.kind === "error").length;
     if (els.consoleBadge) {
-      els.consoleBadge.textContent = errors.length ? String(errors.length) : "";
-      els.consoleBadge.hidden = errors.length === 0;
+      els.consoleBadge.textContent = errorCount ? String(errorCount) : "";
+      els.consoleBadge.hidden = errorCount === 0;
     }
     els.console.replaceChildren();
-    if (errors.length === 0) {
+    if (entries.length === 0) {
       const ok = document.createElement("div");
       ok.className = "console-ok";
-      ok.textContent = "No errors.";
+      ok.textContent = "No output yet — call Console.log(…) in a script to print here.";
       els.console.appendChild(ok);
       return;
     }
-    for (const e of errors) {
-      const kind = e.type === 0 ? "compile" : e.type === 1 ? "runtime" : "trace";
+    for (const e of entries) {
       const row = document.createElement("div");
-      row.className = "console-error";
-      row.textContent = `${kind} error · line ${e.line}\n${e.message}`;
+      if (e.kind === "log") {
+        row.className = "console-log";
+        row.textContent = e.message;
+      } else {
+        const kind = e.type === 0 ? "compile" : e.type === 1 ? "runtime" : "trace";
+        row.className = "console-error";
+        row.textContent = `${kind} error · line ${e.line}\n${e.message}`;
+      }
       els.console.appendChild(row);
     }
   }

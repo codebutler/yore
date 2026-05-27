@@ -21,6 +21,35 @@ export function createButlerVoice() {
   let waveBuf = /** @type {Uint8Array<ArrayBuffer> | null} */ (null);
   let playStartedAt = 0;
   let playDuration = 0;
+  // Cumulative-energy curve of the current utterance, bucketed by time
+  // (lut[i] = fraction of total |amplitude| emitted by time i/BUCKETS).
+  // progress() maps elapsed time → speech-emitted, so the text reveal
+  // pauses through silence and tracks the actual talking instead of a flat
+  // chars-per-second pace.
+  let energyLUT = /** @type {Float32Array | null} */ (null);
+  const ENERGY_BUCKETS = 256;
+
+  function buildEnergyLUT(pcm) {
+    const n = pcm.length;
+    const buckets = new Float64Array(ENERGY_BUCKETS);
+    for (let i = 0; i < n; i++) {
+      const b = ((i / n) * ENERGY_BUCKETS) | 0;
+      buckets[b < ENERGY_BUCKETS ? b : ENERGY_BUCKETS - 1] += Math.abs(pcm[i]);
+    }
+    let total = 0;
+    for (let b = 0; b < ENERGY_BUCKETS; b++) total += buckets[b];
+    const lut = new Float32Array(ENERGY_BUCKETS + 1);
+    if (total <= 0) {
+      for (let b = 0; b <= ENERGY_BUCKETS; b++) lut[b] = b / ENERGY_BUCKETS; // linear fallback
+      return lut;
+    }
+    let cum = 0;
+    for (let b = 0; b < ENERGY_BUCKETS; b++) {
+      cum += buckets[b];
+      lut[b + 1] = cum / total;
+    }
+    return lut;
+  }
 
   let engineId = DEFAULT_ENGINE;
   let enginePromise = /** @type {Promise<any> | null} */ (null);
@@ -112,6 +141,7 @@ export function createButlerVoice() {
     const { pcm, sampleRate } = result;
     const audio = ensureCtx();
     if (audio.state === "suspended") audio.resume().catch(() => {});
+    energyLUT = buildEnergyLUT(pcm);
     // Engine-specified low-pass cutoff (Hz), else Nyquist = pass-through.
     /** @type {BiquadFilterNode} */ (lowpass).frequency.value =
       result.lowpass || audio.sampleRate / 2;
@@ -179,13 +209,17 @@ export function createButlerVoice() {
     return !!source;
   }
 
-  // Fraction (0..1) of the current utterance elapsed, off the audio clock
-  // (so it can't drift from playback the way wall-clock can). Tracks the
-  // scheduled playback position — reads as aligned-to-slightly-ahead of the
-  // heard audio, which is the natural feel for reading along. 1 = idle.
+  // Fraction (0..1) of the utterance's *speech* emitted so far — not raw
+  // elapsed time. Take the audio-clock time position, then map it through
+  // the cumulative-energy curve, so the reveal pauses during silence
+  // (trailing padding, comma pauses) and tracks the actual talking. 1 = idle.
   function progress() {
     if (!ctx || !source || !playDuration) return source ? 0 : 1;
-    return Math.max(0, Math.min(1, (ctx.currentTime - playStartedAt) / playDuration));
+    const t = Math.max(0, Math.min(1, (ctx.currentTime - playStartedAt) / playDuration));
+    if (!energyLUT) return t;
+    const x = t * ENERGY_BUCKETS;
+    const i = Math.min(ENERGY_BUCKETS - 1, x | 0);
+    return energyLUT[i] + (energyLUT[i + 1] - energyLUT[i]) * (x - i);
   }
 
   // Current time-domain waveform (0..255 centered on 128) into a reused

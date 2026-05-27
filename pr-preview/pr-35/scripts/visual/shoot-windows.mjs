@@ -1,109 +1,159 @@
-// Screenshot every windowed app in the pc desktop, for visual-regression
-// diffing. Drives a running dev server with Playwright: boots the desktop,
-// launches each registered windowed app (kind 'app' + 'game') via the app
-// registry, and screenshots each of its cb-window(s).
+// Screenshot every window in the pc desktop — app windows AND the
+// secondary / system windows and overlays — for visual-regression diffing.
 //
 //   bun shoot-windows.mjs --url http://localhost:8000 --out ./shots/after
 //
-// Output: <out>/<app-id>.png  (or <app-id>__2.png for multi-window apps
-// like the Amp cluster / Buddies). A manifest.json lists what was shot and
-// any per-app errors. Pair with png-diff.mjs to compare two runs, or use
-// run.sh to do the whole before/after dance across two git revs.
+// Phases:
+//   1. Every windowed app (kind 'app'/'game') via the registry's openApp().
+//   2. A SCENE CATALOG of secondary windows + system dialogs/menus/overlays
+//      that only open on interaction (Mail compose, Calendar editor, Buddies
+//      IM/Get-Info/Prefs/Invite/Away, Properties, Run, Quick Look, the file
+//      picker, alert/confirm/prompt dialogs, a context menu, the Start menu,
+//      the share-info dialog). These are driven with MOCK data (a dummy
+//      64-hex pubkey, a real VFS entry from vfs.stat, throwaway menu items).
+//
+// Boot: the first-run "Log On" panel is skipped by calling the app's own
+// identity.setScreenName() then reloading (the screen name persists in the
+// cb-identity IndexedDB, so boot no longer prompts). Animations/transitions
+// are frozen — including inside each window's shadow root — so shots are
+// stable. See scripts/visual/README.md + CLAUDE.md ("Playwright") for notes.
+//
+// Output: <out>/<name>.png + manifest.json (what shot, what was skipped/failed).
 
 import { chromium } from 'playwright';
 import { mkdir, writeFile } from 'node:fs/promises';
 
-function arg(name, def) {
-  const i = process.argv.indexOf(`--${name}`);
-  return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : def;
-}
-
+const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : d; };
 const BASE = arg('url', 'http://localhost:8000').replace(/\/$/, '');
 const OUT = arg('out', './shots/out');
-const ONLY = arg('only', '');               // optional comma-list of app ids
-const VIEWPORT = { width: 1280, height: 860 };
-
-// Apps that legitimately need no window / can't render headless are skipped
-// rather than logged as failures (cam needs getUserMedia, doom loads WASM).
-const SKIP = new Set((arg('skip', 'doom') || '').split(',').filter(Boolean));
+const ONLY = arg('only', '');
+// `doom` hangs loading WASM headless. snake/arkanoid/chomp/invaders/mines/
+// walls are wallpaper/visual registry entries with no window — their
+// windowed counterparts are registered as `<id>-app` and shoot normally.
+const SKIP = new Set((arg('skip', 'doom,snake,arkanoid,chomp,invaders,mines,walls') || '').split(',').filter(Boolean));
+const SCREEN_NAME = 'Screenshot Bot';
+const MOCK_PUBKEY = 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2'; // 64 hex
+const FREEZE = `*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}`;
 
 await mkdir(OUT, { recursive: true });
-
 const browser = await chromium.launch({ args: ['--no-sandbox', '--disable-gpu'] });
-const page = await browser.newPage({ viewport: VIEWPORT, deviceScaleFactor: 1 });
+const page = await browser.newPage({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: 1 });
 page.setDefaultTimeout(10000);
-
 const errors = {};
 const shot = [];
 
-await page.goto(BASE, { waitUntil: 'domcontentloaded' });
+// ── Boot + skip the login ────────────────────────────────────────────
+// `?user=<name>` skips the first-run Log On panel on app versions that
+// support it (js/boot-session.js). For older revs (e.g. the "before" side
+// of a regression diff, predating that param) we fall back to seeding the
+// screen name via the identity module + reloading.
+await page.addInitScript(() => { try { localStorage.setItem('cb.boot.mobileWarningDismissed', '1'); } catch {} });
+const ready = () => page.waitForFunction(async () => { try { const r = await import('/js/app-registry.js'); return r.appsByKind('app').length > 0; } catch { return false; } }, null, { timeout: 20000 });
+await page.goto(`${BASE}/?user=${encodeURIComponent(SCREEN_NAME)}`, { waitUntil: 'domcontentloaded' });
+await ready();
+const loginUp = await page.evaluate(() => !![...document.querySelectorAll('button.cb-dialog-btn.primary')].find((b) => /log on/i.test(b.textContent)));
+if (loginUp) {
+  await page.evaluate(async (name) => { const id = await import('/js/identity.js'); await id.setScreenName(name); }, SCREEN_NAME);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await ready();
+}
+await page.addStyleTag({ content: FREEZE }).catch(() => {});
+await page.waitForTimeout(300);
 
-// Wait for boot: the registry must be importable and populated. Dynamic
-// import of the same URL returns the live module the app itself uses, so
-// openApp/appWindows here drive the real running instance.
-await page.waitForFunction(async () => {
-  try {
-    const r = await import('/js/app-registry.js');
-    return r.appsByKind('app').length > 0;
-  } catch { return false; }
-}, null, { timeout: 20000 });
+// Freeze animations inside every window's shadow root (the document-level
+// sheet above can't cross the boundary). Re-run before each shot.
+async function freezeShadows() {
+  await page.evaluate((css) => {
+    for (const body of document.querySelectorAll('cb-body')) {
+      const root = body.shadowRoot;
+      if (!root || root.__frozen) continue;
+      const s = new CSSStyleSheet(); s.replaceSync(css);
+      root.adoptedStyleSheets = [...root.adoptedStyleSheets, s];
+      root.__frozen = true;
+    }
+  }, FREEZE).catch(() => {});
+}
 
-// Kill animations on the document chrome so shots are stable (app shadow
-// content settles via the per-app delay below).
-await page.addStyleTag({ content: `*,*::before,*::after{transition:none!important;animation:none!important;}` }).catch(() => {});
+async function snap(handle, name) {
+  await handle.scrollIntoViewIfNeeded().catch(() => {});
+  await handle.screenshot({ path: `${OUT}/${name}.png` });
+  shot.push(name);
+}
 
+// ── Phase 1: every windowed app ──────────────────────────────────────
 const apps = await page.evaluate(async () => {
   const r = await import('/js/app-registry.js');
-  const seen = new Set();
-  const out = [];
-  for (const kind of ['app', 'game']) {
-    for (const a of r.appsByKind(kind)) {
-      if (seen.has(a.id)) continue;
-      seen.add(a.id);
-      out.push({ id: a.id, label: a.label });
-    }
-  }
+  const seen = new Set(); const out = [];
+  for (const kind of ['app', 'game']) for (const a of r.appsByKind(kind)) { if (!seen.has(a.id)) { seen.add(a.id); out.push({ id: a.id }); } }
   return out;
 });
-
 const wanted = ONLY ? new Set(ONLY.split(',')) : null;
 
-for (const app of apps) {
-  if (wanted && !wanted.has(app.id)) continue;
-  if (SKIP.has(app.id)) { errors[app.id] = 'skipped'; continue; }
-
+for (const { id } of apps) {
+  if (wanted && !wanted.has(id)) continue;
+  if (SKIP.has(id)) { errors[id] = 'skipped'; continue; }
   try {
-    await page.evaluate(async (id) => {
-      const r = await import('/js/app-registry.js');
-      await r.openApp(id);
-    }, app.id);
+    await page.evaluate(async (i) => { const r = await import('/js/app-registry.js'); await r.openApp(i); }, id);
+    await page.waitForSelector(`cb-window[app="${id}"]:not(.minimized)`, { timeout: 7000 });
+    await page.waitForTimeout(450); await freezeShadows(); await page.waitForTimeout(120);
+    const handles = await page.$$(`cb-window[app="${id}"]:not(.minimized)`);
+    if (!handles.length) errors[id] = 'no window';
+    for (let i = 0; i < handles.length; i++) await snap(handles[i], i === 0 ? id : `${id}__${i + 1}`);
+  } catch (e) { errors[id] = String(e?.message || e).split('\n')[0]; }
+  finally {
+    await page.evaluate(async (i) => { const r = await import('/js/app-registry.js'); try { r.killApp(i); } catch {} }, id).catch(() => {});
+    await page.waitForTimeout(100);
+  }
+}
 
-    // Wait for at least one non-minimized window for this app.
-    await page.waitForSelector(`cb-window[app="${app.id}"]:not(.minimized)`, { timeout: 8000 });
-    await page.waitForTimeout(500); // settle async render (fonts, canvas, lists)
+// ── Phase 2: secondary windows + system overlays (mock data) ─────────
+// `win:true` → screenshot the newest cb-window (tag-and-diff). `shoot` →
+// screenshot that floater selector. `open` runs in the page with mock args.
+const SCENES = [
+  { name: 'sys-properties', win: true, open: async () => { const v = await import('/js/vfs/index.js'); const p = await import('/js/properties-window.js'); await p.showProperties(await v.stat('/Home/Documents')); } },
+  { name: 'sys-run', shoot: '.cb-run-dialog', open: async () => { (await import('/js/run-dialog.js')).openRunDialog('https://example.com'); } },
+  { name: 'sys-file-picker', shoot: '.cb-file-picker', open: async () => { (await import('/js/file-picker.js')).pickPath({ title: 'Choose a file', startPath: '/Home' }); } },
+  { name: 'sys-quick-look', shoot: '.cb-ql-backdrop', open: async () => { const v = await import('/js/vfs/index.js'); const q = await import('/js/quick-look.js'); await q.openQuickLook(await v.stat('/Home/Documents')); } },
+  { name: 'sys-dialog-alert', shoot: 'dialog.cb-dialog', open: async () => { (await import('/js/dialog.js')).alertDialog('Your changes have been saved.', { title: 'Saved' }); } },
+  { name: 'sys-dialog-confirm', shoot: 'dialog.cb-dialog', open: async () => { (await import('/js/dialog.js')).confirmDialog('Move this item to the Trash?', { title: 'Confirm' }); } },
+  { name: 'sys-dialog-prompt', shoot: 'dialog.cb-dialog', open: async () => { (await import('/js/dialog.js')).promptDialog('New name:', { title: 'Rename', defaultValue: 'untitled.txt' }); } },
+  { name: 'sys-context-menu', shoot: '.cb-context-menu', open: async () => { (await import('/js/context-menu.js')).openContextMenu(420, 320, [{ label: 'Open' }, { label: 'Get Info' }, { separator: true }, { label: 'Move to Trash' }]); } },
+  { name: 'sys-start-menu', shoot: 'cb-start-menu, .cb-start-menu', open: async () => { (document.querySelector('cb-start-button') || document.querySelector('.cb-start-button'))?.click(); } },
+  { name: 'mail-compose', win: true, open: async () => { const r = await import('/js/app-registry.js'); await r.openApp('mail'); const c = await import('/js/apps/mail/compose.js'); await c.openCompose({ to: 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2', toName: 'Ada Lovelace', subject: 'Lunch Thursday?', body: 'Are you free around noon?' }); } },
+  { name: 'calendar-editor', win: true, open: async () => { const r = await import('/js/app-registry.js'); await r.openApp('calendar'); const e = await import('/js/apps/calendar/editor.js'); await e.open({}); } },
+  { name: 'buddies-im', win: true, open: async () => { const r = await import('/js/app-registry.js'); await r.openApp('buddies'); const im = await import('/js/apps/buddies/im-window-view.js'); await im.openFor('a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2'); } },
+  { name: 'buddies-getinfo', win: true, open: async () => { const g = await import('/js/apps/buddies/getinfo-view.js'); await g.open('a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2'); } },
+  { name: 'buddies-prefs', win: true, open: async () => { const p = await import('/js/apps/buddies/prefs-view.js'); await (p.open || p.show)?.(); } },
+  { name: 'buddies-away', win: true, open: async () => { await (await import('/js/apps/buddies/away-view.js')).open(); } },
+  { name: 'buddies-invite', win: true, open: async () => { const i = await import('/js/apps/buddies/invite-view.js'); await i.showInvite({ fromName: 'Ada Lovelace', fromPubkey: 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2', roomSlug: 'analytical-engine', password: null }); } },
+  { name: 'share-info', win: true, open: async () => { const s = await import('/js/collab/share-dialogs.js'); s.makeShareInfo({ app: 'text', role: 'host', link: 'cb://join?s=demo&k=demo', parentWin: null, onStop: () => {} }).open(); } },
+];
 
-    const handles = await page.$$(`cb-window[app="${app.id}"]:not(.minimized)`);
-    if (handles.length === 0) { errors[app.id] = 'no window'; }
-    for (let i = 0; i < handles.length; i++) {
-      const name = i === 0 ? `${app.id}.png` : `${app.id}__${i + 1}.png`;
-      await handles[i].scrollIntoViewIfNeeded().catch(() => {});
-      await handles[i].screenshot({ path: `${OUT}/${name}` });
-      shot.push(name);
-    }
-  } catch (e) {
-    errors[app.id] = String(e?.message || e).split('\n')[0];
-  } finally {
-    // Reset so the next app's window isn't overlapped by this one.
-    await page.evaluate(async (id) => {
-      const r = await import('/js/app-registry.js');
-      try { r.killApp(id); } catch {}
-    }, app.id).catch(() => {});
-    await page.waitForTimeout(120);
+for (const sc of SCENES) {
+  if (wanted && !wanted.has(sc.name)) continue;
+  try {
+    await page.evaluate(() => document.querySelectorAll('cb-window').forEach((w) => w.setAttribute('data-pre-scene', '')));
+    await page.evaluate(sc.open);
+    const sel = sc.win ? 'cb-window:not([data-pre-scene]):not(.minimized)' : sc.shoot;
+    await page.waitForSelector(sel, { timeout: 6000 });
+    await page.waitForTimeout(450); await freezeShadows(); await page.waitForTimeout(120);
+    const handle = await page.$(sel);
+    if (handle) await snap(handle, sc.name); else errors[sc.name] = 'no element';
+  } catch (e) { errors[sc.name] = String(e?.message || e).split('\n')[0]; }
+  finally {
+    // Close floaters/dialogs/menus + any windows opened by the scene.
+    await page.keyboard.press('Escape').catch(() => {});
+    await page.evaluate(() => {
+      document.querySelectorAll('dialog.cb-dialog').forEach((d) => d.remove());
+      document.querySelectorAll('.cb-context-menu,.cb-file-picker,.cb-ql-backdrop,cb-start-menu,.cb-start-menu').forEach((e) => e.remove());
+      document.querySelectorAll('cb-window:not([data-pre-scene])').forEach((w) => w.remove());
+      document.querySelectorAll('cb-window[data-pre-scene]').forEach((w) => w.removeAttribute('data-pre-scene'));
+    }).catch(() => {});
+    await page.waitForTimeout(100);
   }
 }
 
 await writeFile(`${OUT}/manifest.json`, JSON.stringify({ base: BASE, count: shot.length, shot, errors }, null, 2));
 await browser.close();
-
 const errCount = Object.keys(errors).length;
-console.log(`shot ${shot.length} window(s) → ${OUT}` + (errCount ? `  (${errCount} app(s) skipped/failed — see manifest.json)` : ''));
+console.log(`shot ${shot.length} window(s) → ${OUT}` + (errCount ? `  (${errCount} skipped/failed — see manifest.json)` : ''));

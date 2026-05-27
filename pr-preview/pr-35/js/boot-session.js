@@ -224,6 +224,17 @@ export async function runBootSession() {
     console.error('boot-session: identity load failed; skipping login', e);
   }
   if (id && !id.screenName) {
+    // Automation shortcut: `?user=<name>` seeds the screen name on boot and
+    // skips the first-run Log On panel (used by the visual-regression
+    // harness — see scripts/visual/). Only acts when the param is present
+    // and a name is still needed.
+    const bootUser = new URLSearchParams(location.search).get('user');
+    if (bootUser && bootUser.trim()) {
+      try { await setScreenName(bootUser.trim()); id.screenName = bootUser.trim(); }
+      catch (e) { console.error('boot-session: ?user= seed failed', e); }
+    }
+  }
+  if (id && !id.screenName) {
     await showLogin({ required: true, curtain: c });
   }
   removeCurtain(c);

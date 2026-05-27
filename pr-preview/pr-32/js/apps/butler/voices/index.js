@@ -10,14 +10,18 @@
 
 // `sizeMb` is the rough first-use download (the picker surfaces it). Only
 // set it where there's a sizeable fetch — SAM/eSpeak/DECtalk are tiny or
-// bundled and effectively instant, so they're left blank; the neural
-// engines pull a model from HuggingFace on first use.
+// bundled and effectively instant, so they're left blank; Piper pulls a
+// model from HuggingFace on first use.
+//
+// Kokoro (kokoro-js) is intentionally not listed: its espeak-ng phonemizer
+// runs in a Web Worker whose data file doesn't survive bundling into a
+// single .mjs, so it feeds the model garbage phonemes ("fake Chinese"
+// babble). The vendor/kokoro bundle is kept for now in case we revisit it.
 export const VOICE_ENGINES = [
   { id: "sam", label: "SAM — 1982 retro robot", load: () => import("./sam.js") },
   { id: "espeak", label: "eSpeak — classic synth", load: () => import("./espeak.js") },
   { id: "dectalk", label: "DECtalk — '90s (Paul)", load: () => import("./dectalk.js") },
   { id: "piper", label: "Piper — neural (natural)", sizeMb: 63, load: () => import("./piper.js") },
-  { id: "kokoro", label: "Kokoro — neural (best)", sizeMb: 86, load: () => import("./kokoro.js") },
 ];
 
 export const DEFAULT_ENGINE = "sam";

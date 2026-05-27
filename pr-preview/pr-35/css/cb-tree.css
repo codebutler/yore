@@ -1,0 +1,68 @@
+/* cb-tree — generic tree view. See cb-tree.js for the component
+   contract. Self-contained: adopted into the element's own shadow root
+   (alongside icons.css, since the twist + node icons are .px-icon masks).
+   The host selector is :host; the rows/twists/labels it renders into the
+   shadow are real shadow children, so they stay plain class selectors.
+   Apps style the host (background, border, scrollbar gutter) per their
+   layout; this file only owns the row chrome. */
+
+:host {
+  display: block;
+  overflow: auto;
+  font-family: 'VT323', monospace;
+  font-size: 14px;
+  user-select: none;
+}
+
+.cb-tree-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 4px;
+  /* Indent steps with depth. Apps can override --cb-tree-indent. */
+  padding-left: calc(4px + var(--cb-tree-depth, 0) * var(--cb-tree-indent, 12px));
+  cursor: var(--cursor-pointer);
+  white-space: nowrap;
+}
+.cb-tree-row:hover { background: rgb(var(--c-accent) / 0.08); }
+.cb-tree-row.is-selected { background: rgb(var(--c-accent) / 0.22); }
+
+.cb-tree-twist,
+.cb-tree-leaf-spacer {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+}
+.cb-tree-twist {
+  opacity: 0.7;
+}
+.cb-tree-twist:hover {
+  opacity: 1;
+}
+
+.cb-tree-icon {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+}
+
+.cb-tree-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Branch labels are emphasized by default. Apps can flatten the emphasis
+   without reaching into the shadow by setting --cb-tree-branch-weight on
+   the host (e.g. Filer sets it to `normal`). */
+.cb-tree-row.is-branch .cb-tree-label { font-weight: var(--cb-tree-branch-weight, 600); }
+
+.cb-tree-count {
+  opacity: 0.55;
+  font-size: 12px;
+  margin-left: 2px;
+  font-variant-numeric: tabular-nums;
+  flex: 0 0 auto;
+}

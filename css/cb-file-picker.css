@@ -53,13 +53,18 @@ cb-window.cb-dialog:has(.cb-file-picker) .cb-dialog-body {
 
 /* ── Sidebar ─────────────────────────────────────────────────────── */
 .cb-file-picker-sidebar {
-  flex: 0 0 92px;
+  flex: 0 0 70px;
   display: flex;
   flex-direction: column;
   border: 1px solid rgb(var(--c-accent) / 0.35);
   background: rgb(var(--c-accent) / 0.06);
   overflow-y: auto;
 }
+/* Slim 10px scrollbar (same as Amp's clustered subordinates / Butler) instead
+   of the default 16px — the narrow places rail can't spare the width. */
+.cb-file-picker-sidebar::-webkit-scrollbar { width: 10px; height: 10px; }
+.cb-file-picker-sidebar::-webkit-scrollbar-button:vertical:start:decrement,
+.cb-file-picker-sidebar::-webkit-scrollbar-button:vertical:end:increment { height: 10px; }
 
 /* Each place is a single-column variant of the grid-view tile: glyph
    stacked over a centered label (classic Windows "Places bar" look). */
@@ -85,15 +90,20 @@ cb-window.cb-dialog:has(.cb-file-picker) .cb-dialog-body {
   outline: 1px dashed rgb(var(--c-accent) / 0.55);
   outline-offset: -1px;
 }
-/* Match the grid tile glyph footprint. */
+/* Match the desktop icon footprint (32×32). */
 .cb-file-picker-place-glyph {
-  --cb-glyph-size: 34px;
-  --cb-glyph-icon: 30px;
+  --cb-glyph-size: 32px;
+  --cb-glyph-icon: 28px;
 }
+/* One line, ellipsised — never wrap (a wrapped label blows up the tile and
+   misaligns the rail). */
 .cb-file-picker-place-label {
   width: 100%;
+  font-size: 13px;
   text-align: center;
-  word-break: break-word;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   line-height: 1.1;
 }
 

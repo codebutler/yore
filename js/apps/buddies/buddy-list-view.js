@@ -25,6 +25,7 @@ let win = null;
 // go through it — win.querySelector now only sees the light-DOM chrome.
 let root = null;
 let elements = null;
+let mountPromise = null;
 let onSignOff = null;
 let onOpenIm = null;
 let onOpenRoom = null;
@@ -381,8 +382,13 @@ export function showBanner(text, kind = 'info') {
   elements.banner.className = 'cb-talk-buddy-list-banner cb-talk-banner-' + kind;
 }
 
+// Concurrent open() calls share one mount (mountWindow is async; a bare
+// win-guard races and double-mounts — the network-modal bug).
 export async function mount() {
   if (win) return win;
+  return (mountPromise ||= buildWindow());
+}
+async function buildWindow() {
   win = await mountWindow({
     app: 'buddies',
     title: 'Buzz',

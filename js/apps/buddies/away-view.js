@@ -15,9 +15,15 @@ let win = null;
 // Shadow content root (body queries go through it).
 let root = null;
 let textarea = null;
+let mountPromise = null;
 
+// Concurrent open() calls share one mount (mountWindow is async; a bare
+// win-guard races and double-mounts — the network-modal bug).
 async function mount() {
   if (win) return win;
+  return (mountPromise ||= buildWindow());
+}
+async function buildWindow() {
   win = await mountWindow({
     app: 'buddies',
     title: 'Edit Away Message',

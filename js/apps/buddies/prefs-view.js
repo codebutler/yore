@@ -15,9 +15,16 @@ import { styleSheet } from './index.js';
 let win = null;
 // Shadow content root for this window (body queries go through it).
 let root = null;
+let mountPromise = null;
 
+// Concurrent open() calls must share one mount: mountWindow is async, so a
+// bare `if (win)` guard races and double-mounts (the bug that hit the network
+// modal). Cache the in-flight build promise.
 async function mount() {
   if (win) return win;
+  return (mountPromise ||= buildWindow());
+}
+async function buildWindow() {
   win = await mountWindow({
     app: 'buddies',
     title: 'Buzz Preferences',

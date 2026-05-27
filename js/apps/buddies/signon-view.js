@@ -20,6 +20,7 @@ let win = null;
 let root = null;
 let onSignedOn = null;
 let onActionsReady = null;
+let mountPromise = null;
 let elements = null;
 
 function captureElements() {
@@ -112,8 +113,13 @@ async function doSignOn() {
   }
 }
 
+// Concurrent open() calls share one mount (mountWindow is async; a bare
+// win-guard races and double-mounts — the network-modal bug).
 export async function mount() {
   if (win) return win;
+  return (mountPromise ||= buildWindow());
+}
+async function buildWindow() {
   win = await mountWindow({
     app: 'buddies',
     title: 'Sign On',

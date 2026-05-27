@@ -87,22 +87,31 @@ async function freezeShadows() {
 // overlapping neighbour doesn't bleed into this element's box. We toggle
 // `visibility` (not `display`) so layout — and the target's on-screen
 // position — is preserved, then restore it after the shot.
+// Hide clutter that bleeds into a shot. Idempotent (skips already-hidden) so
+// it can run again right before the screenshot — the Network dial-up modal
+// opens ASYNC when the harness has no network, often after the first pass.
+// Solo only hides cb-windows; the dial-up DIM SHEET is a body floater, so it
+// (and the modal body) must be named explicitly. Hidden via `visibility` to
+// preserve layout; restored in unhideClutter().
+const HIDE_CLUTTER = `(doSolo) => {
+  window.__shootHidden = window.__shootHidden || [];
+  const hide = (el) => { if (el.__shootHid) return; el.__shootHid = 1; window.__shootHidden.push([el, el.style.visibility]); el.style.visibility = 'hidden'; };
+  document.querySelectorAll('.cb-tooltip, .cb-dialog-sheet-dim, .cb-network-dialup').forEach(hide);
+  document.querySelectorAll('cb-window[app="network"]:not([data-shoot-target])').forEach(hide);
+  // The dial-up modal is a cb-window holding .cb-network-dialup; hide it too.
+  document.querySelectorAll('cb-window').forEach((w) => { if (!w.hasAttribute('data-shoot-target') && w.querySelector('.cb-network-dialup')) hide(w); });
+  if (doSolo) document.querySelectorAll('cb-window:not([data-shoot-target])').forEach(hide);
+}`;
+
 async function shootEl(handle, name, { solo = false } = {}) {
   if (!handle) { errors[name] = 'no element'; return; }
   await handle.evaluate((el) => el.setAttribute('data-shoot-target', '')).catch(() => {});
-  await page.evaluate((doSolo) => {
-    const hidden = [];
-    const hide = (el) => { hidden.push([el, el.style.visibility]); el.style.visibility = 'hidden'; };
-    document.querySelectorAll('.cb-tooltip').forEach(hide);
-    document.querySelectorAll('cb-window[app="network"]:not([data-shoot-target])').forEach(hide);
-    if (doSolo) document.querySelectorAll('cb-window:not([data-shoot-target])').forEach(hide);
-    window.__shootHidden = hidden;
-  }, solo).catch(() => {});
+  await page.evaluate(`(${HIDE_CLUTTER})(${solo})`).catch(() => {});
   // Blur any focused field + collapse its selection (recursing into shadow
-  // roots — document.activeElement only sees the host). A focused textarea/
-  // input shows a native selection highlight that isn't a caret, so FREEZE
-  // can't hide it; e.g. Mail compose's body was a moving grey band → 35%.
+  // roots — document.activeElement only sees the host) so a native field
+  // selection highlight, which FREEZE's caret rule can't hide, doesn't show.
   await page.evaluate(() => {
+    const clearSel = (s) => { try { s && s.removeAllRanges(); } catch {} };
     const defocus = (root) => {
       const ae = root.activeElement;
       if (ae && ae !== document.body) {
@@ -112,13 +121,18 @@ async function shootEl(handle, name, { solo = false } = {}) {
       }
     };
     defocus(document);
-    try { window.getSelection().removeAllRanges(); } catch {}
+    // Each shadow root keeps its own selection in Chromium; clear the
+    // document's and every shadow's so a stale range can't paint a band.
+    const walk = (root) => { if (root.getSelection) clearSel(root.getSelection()); root.querySelectorAll('*').forEach((el) => { if (el.shadowRoot) walk(el.shadowRoot); }); };
+    walk(document);
   }).catch(() => {});
+  // Re-hide: the dial-up modal may have opened during the waits above.
+  await page.evaluate(`(${HIDE_CLUTTER})(${solo})`).catch(() => {});
   await handle.scrollIntoViewIfNeeded().catch(() => {});
   await handle.screenshot({ path: `${OUT}/${name}.png` });
   shot.push(name);
   await page.evaluate(() => {
-    (window.__shootHidden || []).forEach(([el, v]) => { el.style.visibility = v; });
+    (window.__shootHidden || []).forEach(([el, v]) => { el.style.visibility = v; delete el.__shootHid; });
     window.__shootHidden = null;
     document.querySelectorAll('[data-shoot-target]').forEach((el) => el.removeAttribute('data-shoot-target'));
   }).catch(() => {});

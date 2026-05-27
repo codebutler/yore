@@ -1,7 +1,7 @@
 // Sign / verify message envelopes, and the ECDH-derived AES-GCM helpers
 // used by encrypted invites and private rooms.
 
-import { bytesToHex, hexToBytes } from "../../identity.js";
+import { bytesToHex, hexToBytes } from "../identity.js";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();

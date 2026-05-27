@@ -6,7 +6,7 @@
 
 import { mountWindow, getSingletonWindow } from "../../app-mount.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
-import { buildToyShell, makeWindowedHost } from "../lib/toy-shell.js";
+import { buildToyShell, makeWindowedHost } from "../../lib/toy-shell.js";
 import { importCss } from "../../css-import.js";
 import { createGame } from "./game.js";
 import * as music from "./audio.js";
@@ -15,7 +15,7 @@ import * as music from "./audio.js";
 // that buildToyShell adopts into `document` doesn't reach the shadow root.
 // Adopt the same sheet into the root via the `styles` manifest field —
 // importCss is per-URL cached, so this shares the one sheet, no duplication.
-const shellStyleSheet = importCss(import.meta.url, "../lib/toy-shell.css");
+const shellStyleSheet = importCss(import.meta.url, "../../lib/toy-shell.css");
 
 const TITLE = "Tetris";
 const APP_ID = "tetris-app";

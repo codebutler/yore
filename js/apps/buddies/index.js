@@ -36,7 +36,7 @@ import {
   rejoinLobby as netRejoinLobby,
   sign,
   newMsgId,
-} from "./net.js";
+} from "../../buddies/net.js";
 import {
   start as startPresence,
   stop as stopPresence,
@@ -45,17 +45,17 @@ import {
   getRecord,
   broadcastPresence,
   TOPIC_PRESENCE_CHANGED,
-} from "./presence.js";
+} from "../../buddies/presence.js";
 import { on as busOn } from "../../bus.js";
-import { verify, encryptForPeer, decryptFromPeer } from "./protocol.js";
+import { verify, encryptForPeer, decryptFromPeer } from "../../buddies/protocol.js";
 import { issueWarn, handleIncomingWarn } from "./warnings.js";
-import { doorOpen, doorSlam } from "./sounds.js";
+import { doorOpen, doorSlam } from "../../buddies/sounds.js";
 import { isInRoom } from "./rooms.js";
-import { beginAutoAway, endAutoAway, getStatus as getMyStatus } from "./presence.js";
+import { beginAutoAway, endAutoAway, getStatus as getMyStatus } from "../../buddies/presence.js";
 import { screensaverActive } from "../../screensaver-orchestrator.js";
-import { log, dbg, warn, shortPub, installDumper } from "./debug.js";
-import { getRoster as rosterDump } from "./presence.js";
-import { listJoinedRooms } from "./net.js";
+import { log, dbg, warn, shortPub, installDumper } from "../../buddies/debug.js";
+import { getRoster as rosterDump } from "../../buddies/presence.js";
+import { listJoinedRooms } from "../../buddies/net.js";
 import { add as addTray, remove as removeTray, update as updateTray } from "../../taskbar/tray.js";
 import { openContextMenu } from "../../context-menu.js";
 import { alertDialog, confirmDialog, promptDialog } from "../../dialog.js";
@@ -247,7 +247,7 @@ const onlineNow = new Set();
 function setupPendingFlush() {
   onlineNow.clear();
   unsubPendingFlush = (async () => {
-    const { getRoster } = await import("./presence.js");
+    const { getRoster } = await import("../../buddies/presence.js");
     return busOn(TOPIC_PRESENCE_CHANGED, () => {
       const myPub = currentIdentity().signingPubkey;
       const current = new Set(
@@ -305,7 +305,7 @@ function setupDisconnectionDetection() {
   document.addEventListener("visibilitychange", onVisibilityChange);
   // Watch presence: any verified inbound presence updates lastInboundTs.
   // Also note when we first see a peer in the roster.
-  import("./presence.js").then(({ getRoster }) => {
+  import("../../buddies/presence.js").then(({ getRoster }) => {
     unsubInbound = busOn(TOPIC_PRESENCE_CHANGED, () => {
       const r = getRoster();
       if (r.length > 0) {
@@ -553,8 +553,8 @@ async function maybeAutoReplyAway(targetPubkey, peerId) {
   // Need an away status + a non-empty away message.
   const id = currentIdentity();
   // Read live status from presence.
-  const myStatus = (await import("./presence.js")).getStatus();
-  const myAwayMsg = (await import("./presence.js")).getAwayMessage();
+  const myStatus = (await import("../../buddies/presence.js")).getStatus();
+  const myAwayMsg = (await import("../../buddies/presence.js")).getAwayMessage();
   if (myStatus !== "away") return;
   if (!myAwayMsg) return;
   if (autoRepliedThisSession.has(targetPubkey)) return;

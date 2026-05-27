@@ -3,13 +3,13 @@
 // presence within the room), the latest topic, room-meta (founder + ops),
 // password (for private rooms), and an event bus for the view layer.
 
-import { joinChatRoom, leaveChatRoom, sign, verify, newMsgId } from "./net.js";
+import { joinChatRoom, leaveChatRoom, sign, verify, newMsgId } from "../../buddies/net.js";
 import { current as currentIdentity } from "../../identity.js";
 import { addMessage, messagesFor, getRoomMeta, setRoomMeta } from "./storage.js";
-import { passwordKey, encryptWithKey, decryptWithKey } from "./protocol.js";
+import { passwordKey, encryptWithKey, decryptWithKey } from "../../buddies/protocol.js";
 import { isCurated, curatedOwner } from "./curated-rooms.js";
-import { setRoomList } from "./presence.js";
-import { messageDing } from "./sounds.js";
+import { setRoomList } from "../../buddies/presence.js";
+import { messageDing } from "../../buddies/sounds.js";
 import { installPresenceProtocol } from "../../network/presence.js";
 
 const rooms = new Map(); // slug -> RoomState

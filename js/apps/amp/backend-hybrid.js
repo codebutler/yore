@@ -10,8 +10,7 @@
 // mid-song are NOT re-routed — if a "vocal" channel later switches to a piano
 // program, you'll hear it as cat-piano, which is on-brand for this mode.
 
-import { getAudioCtx } from "../../audio.js";
-import { loadScript, loadWorkletModule } from "./backend.js";
+import { getAudioCtx, loadScript, loadWorkletModule } from "../../audio.js";
 import { storage } from "../../app-state.js";
 
 const MAIN_SF_URL = "soundfonts/GeneralUser-GS.sf2";

@@ -8,7 +8,7 @@ import { loadTemplate } from "../../template-loader.js";
 import { loadOrCreate as loadIdentity, setScreenName } from "../../identity.js";
 import { ensureOnline } from "../../network/index.js";
 import { quitApp } from "../../app-registry.js";
-import { joinLobby } from "./net.js";
+import { joinLobby } from "../../buddies/net.js";
 import { autogenScreenName } from "../../screen-names.js";
 // Shared per-window stylesheet (one constructable sheet, dedup'd by URL),
 // adopted into this window's shadow root via the manifest `styles`.

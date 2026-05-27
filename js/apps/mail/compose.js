@@ -12,16 +12,16 @@ import { on as busOn, emit as busEmit } from "../../bus.js";
 import { removeById, pathFor, move as vfsMove, stat as vfsStat } from "../../vfs/index.js";
 import { openContextMenu } from "../../context-menu.js";
 import { customDialog } from "../../dialog.js";
-import { writeMessage, updateEnvelope, readEnvelope } from "./store.js";
-import { current as currentIdentity, loadOrCreate as loadIdentity } from "./identity.js";
-import { signEnvelope, newMsgId } from "./protocol.js";
+import { writeMessage, updateEnvelope, readEnvelope } from "../../mail/store.js";
+import { current as currentIdentity, loadOrCreate as loadIdentity } from "../../mail/identity.js";
+import { signEnvelope, newMsgId } from "../../mail/protocol.js";
 import {
   getKnownPeers,
   registerKnownPeer,
   retryAllPending,
   TOPIC_ROSTER,
   TOPIC_OUTBOX,
-} from "./net.js";
+} from "../../mail/net.js";
 
 const AUTOSAVE_MS = 400;
 const composeWindows = new Map(); // sessionId → entry

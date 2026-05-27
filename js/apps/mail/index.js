@@ -14,30 +14,19 @@ import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { toggleAppVisibility } from "../../app-registry.js";
 import { on as busOn } from "../../bus.js";
 import { moveToTrash, pathFor } from "../../vfs/index.js";
-import { listFolder, markRead, ensureAllFolders, seedDefaultsIfNeeded } from "./store.js";
+import { listFolder, markRead, ensureAllFolders, seedDefaultsIfNeeded } from "../../mail/store.js";
 import {
   start as startNet,
   registerKnownPeer,
   TOPIC_RECEIVED,
   TOPIC_SENT,
   TOPIC_OUTBOX,
-} from "./net.js";
-import { current as currentIdentity, loadOrCreate as loadIdentity } from "./identity.js";
+} from "../../mail/net.js";
+import { current as currentIdentity, loadOrCreate as loadIdentity } from "../../mail/identity.js";
+import { getPreviewRenderer } from "../../mail/preview-renderers.js";
 import { openCompose } from "./compose.js";
 import { ensureTray, updateUnread } from "./tray.js";
 import { wireSplitter } from "../../splitter.js";
-
-// Preview-renderer registry. Other apps (e.g. Calendar) register a
-// renderer for a specific envelope `kind` to inject custom UI into the
-// preview pane — Accept/Decline buttons on an invite, for instance.
-// Lives at module scope (not on the instance) so registrations from
-// other apps survive close-and-reopen cycles without re-binding.
-const previewRenderers = new Map();
-
-export function registerPreviewRenderer(kind, fn) {
-  if (typeof kind !== "string" || typeof fn !== "function") return;
-  previewRenderers.set(kind, fn);
-}
 
 export function create() {
   let mainWin = null;
@@ -319,7 +308,7 @@ export function create() {
     els.previewTime.textContent = new Date(env.sentAt).toLocaleString();
     // Custom-kind renderer (e.g. calendar-invite). The renderer owns the
     // body's DOM — Mail just hands over the container and the envelope.
-    const renderer = env.kind ? previewRenderers.get(env.kind) : null;
+    const renderer = env.kind ? getPreviewRenderer(env.kind) : null;
     els.previewBody.replaceChildren();
     if (renderer) {
       try {
@@ -486,7 +475,10 @@ export function create() {
     }
   }
 
-  return { show, hide, isVisible, openFile, onQuit };
+  // openCompose is exposed on the instance as the registry-level "compose
+  // mail" intent: other apps open a compose window via
+  // loadAppModule("mail").openCompose(...) instead of importing compose.js.
+  return { show, hide, isVisible, openFile, onQuit, openCompose };
 }
 
 function shortPub(p) {

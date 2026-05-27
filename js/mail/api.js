@@ -15,7 +15,7 @@
 // NOT signed, so any integrity-sensitive payload must go in `body`
 // (which is signed).
 
-import { emit as busEmit } from "../../bus.js";
+import { emit as busEmit } from "../bus.js";
 import { current as currentIdentity, loadOrCreate as loadIdentity } from "./identity.js";
 import { signEnvelope, newMsgId } from "./protocol.js";
 import { writeMessage } from "./store.js";

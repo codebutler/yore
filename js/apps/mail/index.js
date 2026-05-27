@@ -475,7 +475,10 @@ export function create() {
     }
   }
 
-  return { show, hide, isVisible, openFile, onQuit };
+  // openCompose is exposed on the instance as the registry-level "compose
+  // mail" intent: other apps open a compose window via
+  // loadAppModule("mail").openCompose(...) instead of importing compose.js.
+  return { show, hide, isVisible, openFile, onQuit, openCompose };
 }
 
 function shortPub(p) {

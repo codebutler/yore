@@ -3,7 +3,7 @@
 // is loaded lazily on first sound play so users who never sign on
 // don't pay for it.
 
-import { current as currentIdentity } from "../../identity.js";
+import { current as currentIdentity } from "../identity.js";
 
 // Tone.js is loaded lazily on first sound play. If the CDN flakes
 // (network drop, transient 5xx, mid-deploy), sounds silently no-op

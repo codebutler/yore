@@ -8,7 +8,7 @@ import { isMobile } from "../../mobile.js";
 import { tooltip } from "../../tooltip.js";
 import { loadTemplate } from "../../template-loader.js";
 import { current as currentIdentity } from "../../identity.js";
-import { getRoster, getStatus, setStatus, TOPIC_PRESENCE_CHANGED } from "./presence.js";
+import { getRoster, getStatus, setStatus, TOPIC_PRESENCE_CHANGED } from "../../buddies/presence.js";
 import { on as busOn } from "../../bus.js";
 import { activityProp } from "../../activity.js";
 import { identiconImg, identiconSvg } from "./identicon.js";

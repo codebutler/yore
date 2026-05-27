@@ -7,7 +7,7 @@ import { mountWindow } from "../../app-mount.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { loadTemplate } from "../../template-loader.js";
 import { current as currentIdentity, setPref } from "../../identity.js";
-import { setStatus } from "./presence.js";
+import { setStatus } from "../../buddies/presence.js";
 // Shared per-window stylesheet, adopted into this window's shadow root.
 import { styleSheet } from "./index.js";
 

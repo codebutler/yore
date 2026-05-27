@@ -5,7 +5,7 @@ import { mountWindow } from "../../app-mount.js";
 import { showWindowGroup } from "../../window-actions.js";
 import { loadTemplate } from "../../template-loader.js";
 import { identiconSvg } from "./identicon.js";
-import { findPeerByPubkey, getRecord } from "./presence.js";
+import { findPeerByPubkey, getRecord } from "../../buddies/presence.js";
 import { warnLevel } from "./warnings.js";
 // Shared per-window stylesheet, adopted into this window's shadow root.
 import { styleSheet } from "./index.js";

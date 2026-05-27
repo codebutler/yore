@@ -1,7 +1,9 @@
-// PHP-style page renderer. A page body may contain `<?wren … ?>` blocks;
-// this runs each block via the shared Wren VM (js/wren/index.js) and
-// substitutes its printed output in place, so a requester receives
-// rendered content and never the script source.
+// PHP-style page renderer. A page body may contain script tags in two
+// forms, both run through the shared Wren VM (js/wren/index.js) with their
+// output substituted in place (so a requester receives rendered content,
+// never the script source):
+//   <?wren … ?>   a full statement block; emit with System.print / write
+//   <?= expr ?>   short echo — substitutes (expr).toString, like PHP's <?=
 //
 // What a page script can do, and nothing more:
 //   • read request info        — Req.path, Req.method, Req.query("k"),
@@ -29,7 +31,10 @@ import { runWren } from "../wren/index.js";
 import { kvSnapshot, kvSet } from "./storage.js";
 import { wrenStrExpr, wrenKeysVals } from "./wren-encode.js";
 
-const BLOCK_RE = /<\?wren\b([\s\S]*?)\?>/g;
+// Either tag form. Group 1 is the marker ("=" for short echo, "wren" for a
+// full block); group 2 is the body. The echo form's body is an expression
+// wrapped in a System.write at scan time (see renderScripted).
+const BLOCK_RE = /<\?(=|wren\b)([\s\S]*?)\?>/g;
 
 // Separator control chars (RS / US) used to smuggle Store.set() back out
 // through the one channel a script has — System.write. Built via char
@@ -40,7 +45,7 @@ const US = String.fromCharCode(31);
 const SET_RE = new RegExp(RS + "S" + US + "([^" + US + "]*)" + US + "([\\s\\S]*?)" + RS, "g");
 
 export function hasScript(body) {
-  return typeof body === "string" && /<\?wren\b/.test(body);
+  return typeof body === "string" && /<\?(=|wren\b)/.test(body);
 }
 
 // Class defs are static + safe; only the prime() lines (built below) carry
@@ -171,7 +176,10 @@ async function renderScripted(body, ctx) {
   BLOCK_RE.lastIndex = 0;
   let m;
   while ((m = BLOCK_RE.exec(body)) !== null) {
-    blocks.push({ start: m.index, end: BLOCK_RE.lastIndex, code: m[1] });
+    // <?= expr ?> is sugar for a block that writes the expression's string
+    // form; <?wren … ?> runs its body verbatim.
+    const code = m[1] === "=" ? `System.write((${m[2]}).toString)` : m[2];
+    blocks.push({ start: m.index, end: BLOCK_RE.lastIndex, code });
   }
 
   let result = "";

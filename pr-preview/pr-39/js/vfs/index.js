@@ -76,7 +76,7 @@ const MOUNTS = [
         "/Internet": { icon: "px-cloud" },
         "/Media": { icon: "px-media" },
         "/Tools": { icon: "px-toolcase" },
-        "/Studio": { icon: "px-paint" },
+        "/Studio": { icon: "px-image" },
         "/Desk": { icon: "px-file-text" },
       },
     }),

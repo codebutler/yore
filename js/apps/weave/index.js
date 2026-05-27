@@ -23,13 +23,13 @@ import {
   mkdir,
   appFolderIcon,
 } from "../../vfs/index.js";
-import { promptDialog, confirmDialog } from "../../dialog.js";
+import { promptDialog, confirmDialog, customDialog } from "../../dialog.js";
 import { openApp } from "../../app-registry.js";
 import { getIdentity } from "../../net-fs/identity.js";
 import { SITE_ROOT } from "../../net-web/config.js";
 import { renderPage } from "../../net-web/render.js";
 import { kvSnapshot, kvSet, kvDelete, kvClear } from "../../net-web/storage.js";
-import { mdToHtml, wrapMarkdownHtml } from "../../markdown.js";
+import { wrapPageDoc, isHtmlPath } from "../../markdown.js";
 import { tooltip } from "../../tooltip.js";
 import { wireSplitter } from "../../splitter.js";
 
@@ -291,21 +291,56 @@ export function create() {
   }
 
   async function newPage() {
-    const title = await promptDialog("Page title", {
-      title: "New Page",
-      okLabel: "Create",
-      trim: true,
-    });
-    if (title == null) return;
+    // Title + format (Markdown or HTML). The format picks the file extension
+    // and starter; HTML pages are authored + rendered as raw HTML (the chrome
+    // wrapper still applies), Markdown pages go through the converter.
+    const body = document.createElement("div");
+    body.className = "cb-prompt-body";
+    const label = document.createElement("div");
+    label.className = "cb-prompt-label";
+    label.textContent = "Page title";
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "cb-input-flat";
+    input.style.width = "100%";
+    input.style.boxSizing = "border-box";
+    const fmtRow = document.createElement("label");
+    fmtRow.style.cssText = "display:flex;align-items:center;gap:8px;margin-top:10px;";
+    const fmtLabel = document.createElement("span");
+    fmtLabel.textContent = "Format";
+    const select = document.createElement("cb-select");
+    for (const [value, text] of [
+      ["md", "Markdown"],
+      ["html", "HTML"],
+    ]) {
+      const opt = document.createElement("option");
+      opt.value = value;
+      opt.textContent = text;
+      select.appendChild(opt);
+    }
+    fmtRow.append(fmtLabel, select);
+    body.append(label, input, fmtRow);
+    setTimeout(() => input.focus(), 0);
+
+    const ok = await customDialog({ title: "New Page", body, okLabel: "Create" });
+    if (!ok) return;
+    const ext = /** @type {any} */ (select).value === "html" ? ".html" : ".md";
     await doSave();
-    const path = await uniquePagePath(SITE_ROOT, title);
-    const name = path.split("/").pop().replace(/\.md$/, "");
+    const path = await uniquePagePath(SITE_ROOT, input.value.trim(), ext);
+    const name = path
+      .split("/")
+      .pop()
+      .replace(/\.\w+$/, "");
+    const starter =
+      ext === ".html"
+        ? "<h1>" + (name || "New Page") + "</h1>\n<p></p>\n"
+        : "# " + (name || "New Page") + "\n\n";
     try {
       await vfsWrite(path, {
         type: "webpage",
         icon: "px-file-text",
         title: name,
-        body: "# " + (name || "New Page") + "\n\n",
+        body: starter,
       });
     } catch (e) {
       console.warn("[weave] new page failed:", e);
@@ -377,7 +412,7 @@ export function create() {
     } catch (e) {
       console.warn("[weave] preview render failed:", e);
     }
-    els.previewFrame.srcdoc = wrapMarkdownHtml(mdToHtml(out));
+    els.previewFrame.srcdoc = wrapPageDoc(out, { html: isHtmlPath(currentPath) });
     renderConsole(entries);
   }
 
@@ -551,17 +586,19 @@ export function create() {
     statusTimer = setTimeout(updateStatus, 1200);
   }
 
-  async function uniquePagePath(root, title) {
+  async function uniquePagePath(root, title, ext = ".md") {
     const cleaned =
       String(title || "")
         .replace(/[/\\]/g, "-")
         .trim() || "Untitled";
-    const stem = cleaned.replace(/\.md$/i, "");
-    let name = stem + ".md";
+    // Strip a known page extension the user may have typed; the format
+    // dropdown owns the real extension. (Leaves names like "v1.2" intact.)
+    const stem = cleaned.replace(/\.(md|html?|markdown)$/i, "");
+    let name = stem + ext;
     let path = root + "/" + name;
     let n = 2;
     while (await vfsStat(path).catch(() => null)) {
-      name = stem + " " + n + ".md";
+      name = stem + " " + n + ext;
       path = root + "/" + name;
       n++;
     }

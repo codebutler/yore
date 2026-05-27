@@ -108,3 +108,17 @@ ${bodyHtml}
 </body>
 </html>`;
 }
+
+// True for .html / .htm paths. Pages with these extensions are authored as
+// raw HTML and rendered without the Markdown pass (the chrome wrapper still
+// applies); anything else is treated as Markdown.
+export function isHtmlPath(path) {
+  return /\.html?$/i.test(String(path || ""));
+}
+
+// Wrap a page body in the standard chrome. Markdown bodies go through the
+// converter; HTML bodies are inserted as-is — their `<?wren ?>` scripts have
+// already run server-side by the time we get here, so this is pure display.
+export function wrapPageDoc(body, { html = false } = {}) {
+  return wrapMarkdownHtml(html ? body : mdToHtml(body));
+}

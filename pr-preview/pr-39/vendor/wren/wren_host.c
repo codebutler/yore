@@ -1,114 +1,107 @@
-// Embedder shim that bridges the Wren VM's foreign-function interface to a
-// JS host object (`globalThis.__wrenHost`, installed by js/wren/index.js).
+// Embedder shim for the Wren VM (compiled to WASM by build.sh). It exposes a
+// small *persistent, multi-VM* API to JS:
 //
-// Compiled to WebAssembly by build.sh alongside the upstream Wren VM
-// sources. The only export the app calls is `wren_run(const char* source)`;
-// everything else is internal plumbing.
+//   wren_vm_new()                 -> int id   (a fresh, isolated VM)
+//   wren_vm_interpret(id, source) -> int      (0 ok / 1 compile / 2 runtime)
+//   wren_vm_free(id)              -> void
 //
-// Async note: `answer` and `wait` block the running Wren fiber until a JS
-// promise resolves. That works because the whole module is built with
-// Emscripten ASYNCIFY — EM_ASYNC_JS unwinds the C stack at the `await`,
-// returns control to the browser event loop, then rewinds and resumes the
-// fiber when the promise settles. The host serialises runs so only one
-// suspended stack is ever live.
+// Each VM is an independent WrenVM with its own modules, variables and heap
+// objects, so VMs never share state. Interpreting more source into the same
+// VM reuses its "main" module, so a `var` from one interpret is visible to
+// the next — that's how a caller runs a page's blocks one at a time while
+// they share scope.
+//
+// There are NO per-method C bindings. Every host call funnels through ONE
+// generic foreign method, `__Host.call(name, arg)`; the C side just forwards
+// (vmId, name, arg) to JS and returns whatever string JS hands back. Output
+// and errors are forwarded the same way. The VM's integer id is stashed in
+// its userData and passed on every callback so JS routes to the right VM's
+// host (globalThis.__wrenHosts in js/wren/index.js). The nice-looking host
+// APIs (Slide.*, etc.) are pure-Wren sugar a caller layers on top.
 
 #include <emscripten.h>
+#include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 #include "wren.h"
 
-// ── Synchronous bridges (fire-and-forget / value-returning) ───────────────
-EM_JS(void, host_goto,      (int index),              { globalThis.__wrenHost.goTo(index); });
-EM_JS(int,  host_count,     (void),                   { return globalThis.__wrenHost.count(); });
-EM_JS(int,  host_index,     (void),                   { return globalThis.__wrenHost.index(); });
-EM_JS(void, host_beep,      (void),                   { globalThis.__wrenHost.beep(); });
-EM_JS(void, host_open_url,  (const char* url),        { globalThis.__wrenHost.openUrl(UTF8ToString(url)); });
-EM_JS(void, host_open_file, (const char* path),       { globalThis.__wrenHost.openFile(UTF8ToString(path)); });
-EM_JS(void, host_write,     (const char* text),       { globalThis.__wrenHost.write(UTF8ToString(text)); });
-EM_JS(void, host_error,     (int type, const char* module, int line, const char* message), {
-  globalThis.__wrenHost.error(type, UTF8ToString(module), line, UTF8ToString(message));
+// ── JS bridges (their bodies are JavaScript, compiled in by Emscripten) ───
+// write/error are fire-and-forget. call is async (EM_ASYNC_JS) so a host
+// method may block the Wren fiber on a promise (a dialog, a sleep); it
+// returns a freshly malloc'd UTF-8 string the C side must free.
+EM_JS(void, host_write, (int id, const char* text), {
+  globalThis.__wrenHosts.write(id, UTF8ToString(text));
+});
+EM_JS(void, host_error, (int id, int type, const char* module, int line, const char* message), {
+  globalThis.__wrenHosts.error(id, type, UTF8ToString(module), line, UTF8ToString(message));
+});
+EM_ASYNC_JS(char*, host_call, (int id, const char* name, const char* arg), {
+  const result = await globalThis.__wrenHosts.call(id, UTF8ToString(name), UTF8ToString(arg));
+  return stringToNewUTF8(result == null ? "" : String(result));
 });
 
-// ── Asynchronous bridges (suspend the fiber until the promise resolves) ───
-EM_ASYNC_JS(void, host_answer, (const char* message), { await globalThis.__wrenHost.answer(UTF8ToString(message)); });
-EM_ASYNC_JS(void, host_wait,   (double seconds),      { await globalThis.__wrenHost.wait(seconds); });
-
-// ── Foreign methods bound onto the "slide" module's `Slide` class ─────────
-static void fn_goto(WrenVM* vm)     { host_goto((int)wrenGetSlotDouble(vm, 1)); }
-static void fn_count(WrenVM* vm)    { wrenSetSlotDouble(vm, 0, (double)host_count()); }
-static void fn_index(WrenVM* vm)    { wrenSetSlotDouble(vm, 0, (double)host_index()); }
-static void fn_answer(WrenVM* vm)   { host_answer(wrenGetSlotString(vm, 1)); }
-static void fn_beep(WrenVM* vm)     { (void)vm; host_beep(); }
-static void fn_wait(WrenVM* vm)     { host_wait(wrenGetSlotDouble(vm, 1)); }
-static void fn_open_url(WrenVM* vm) { host_open_url(wrenGetSlotString(vm, 1)); }
-static void fn_open_file(WrenVM* vm){ host_open_file(wrenGetSlotString(vm, 1)); }
+// ── The one generic foreign method: __Host.call(name, arg) -> String ──────
+static void fn_call(WrenVM* vm) {
+  int id = (int)(intptr_t)wrenGetUserData(vm);
+  const char* name = wrenGetSlotType(vm, 1) == WREN_TYPE_STRING ? wrenGetSlotString(vm, 1) : "";
+  const char* arg = wrenGetSlotType(vm, 2) == WREN_TYPE_STRING ? wrenGetSlotString(vm, 2) : "";
+  char* result = host_call(id, name, arg);
+  wrenSetSlotString(vm, 0, result ? result : "");
+  free(result);
+}
 
 static WrenForeignMethodFn bindMethod(WrenVM* vm, const char* module,
     const char* className, bool isStatic, const char* signature) {
   (void)vm;
-  if (strcmp(module, "slide") != 0 || strcmp(className, "Slide") != 0 || !isStatic) return NULL;
-  if (strcmp(signature, "goTo(_)")     == 0) return fn_goto;
-  if (strcmp(signature, "count")       == 0) return fn_count;
-  if (strcmp(signature, "index")       == 0) return fn_index;
-  if (strcmp(signature, "answer(_)")   == 0) return fn_answer;
-  if (strcmp(signature, "beep()")      == 0) return fn_beep;
-  if (strcmp(signature, "wait(_)")     == 0) return fn_wait;
-  if (strcmp(signature, "openUrl(_)")  == 0) return fn_open_url;
-  if (strcmp(signature, "openFile(_)") == 0) return fn_open_file;
+  (void)module;
+  (void)className;
+  if (isStatic && strcmp(signature, "call(_,_)") == 0) return fn_call;
   return NULL;
 }
 
-// The "slide" standard module. Foreign primitives are bound above; the rest
-// are pure-Wren conveniences so button scripts read like HyperCard verbs
-// (Slide.next, Slide.go(3), …). `go`/`current` are 1-based for authors;
-// `goTo`/`index` are 0-based to match the host's card array.
-static const char* slideModuleSource =
-  "class Slide {\n"
-  "  foreign static goTo(n)\n"
-  "  foreign static count\n"
-  "  foreign static index\n"
-  "  foreign static answer(message)\n"
-  "  foreign static beep()\n"
-  "  foreign static wait(seconds)\n"
-  "  foreign static openUrl(url)\n"
-  "  foreign static openFile(path)\n"
-  "\n"
-  "  static current { index + 1 }\n"
-  "  static go(n) { goTo(n - 1) }\n"
-  "  static next() { goTo(index + 1) }\n"
-  "  static previous() { goTo(index - 1) }\n"
-  "  static prev() { previous() }\n"
-  "  static first() { goTo(0) }\n"
-  "  static last() { goTo(count - 1) }\n"
-  "}\n";
-
-static WrenLoadModuleResult loadModule(WrenVM* vm, const char* name) {
-  (void)vm;
-  WrenLoadModuleResult result = {0};
-  if (strcmp(name, "slide") == 0) result.source = slideModuleSource;
-  return result;  // source is a static literal; no onComplete free needed
+static void writeFn(WrenVM* vm, const char* text) {
+  host_write((int)(intptr_t)wrenGetUserData(vm), text);
 }
-
-static void writeFn(WrenVM* vm, const char* text) { (void)vm; host_write(text); }
 
 static void errorFn(WrenVM* vm, WrenErrorType type, const char* module,
     int line, const char* message) {
-  (void)vm;
-  host_error((int)type, module ? module : "", line, message ? message : "");
+  host_error((int)(intptr_t)wrenGetUserData(vm), (int)type,
+      module ? module : "", line, message ? message : "");
 }
 
-// Compile and run [source] as the module "main" in a throwaway VM. Returns a
-// WrenInterpretResult (0 = success, 1 = compile error, 2 = runtime error).
-EMSCRIPTEN_KEEPALIVE
-int wren_run(const char* source) {
-  WrenConfiguration config;
-  wrenInitConfiguration(&config);
-  config.writeFn = writeFn;
-  config.errorFn = errorFn;
-  config.bindForeignMethodFn = bindMethod;
-  config.loadModuleFn = loadModule;
+// ── Persistent, isolated VM table ─────────────────────────────────────────
+// Slot index == the id handed to JS and stashed in the VM's userData. Each
+// slot holds an independent WrenVM; freeing a slot makes the id reusable.
+#define MAX_VMS 256
+static WrenVM* g_vms[MAX_VMS];
 
-  WrenVM* vm = wrenNewVM(&config);
-  WrenInterpretResult result = wrenInterpret(vm, "main", source);
-  wrenFreeVM(vm);
-  return (int)result;
+EMSCRIPTEN_KEEPALIVE
+int wren_vm_new(void) {
+  for (int id = 0; id < MAX_VMS; id++) {
+    if (g_vms[id] == NULL) {
+      WrenConfiguration config;
+      wrenInitConfiguration(&config);
+      config.writeFn = writeFn;
+      config.errorFn = errorFn;
+      config.bindForeignMethodFn = bindMethod;
+      WrenVM* vm = wrenNewVM(&config);
+      wrenSetUserData(vm, (void*)(intptr_t)id);
+      g_vms[id] = vm;
+      return id;
+    }
+  }
+  return -1; // table full
+}
+
+EMSCRIPTEN_KEEPALIVE
+int wren_vm_interpret(int id, const char* source) {
+  if (id < 0 || id >= MAX_VMS || g_vms[id] == NULL) return (int)WREN_RESULT_RUNTIME_ERROR;
+  return (int)wrenInterpret(g_vms[id], "main", source);
+}
+
+EMSCRIPTEN_KEEPALIVE
+void wren_vm_free(int id) {
+  if (id < 0 || id >= MAX_VMS || g_vms[id] == NULL) return;
+  wrenFreeVM(g_vms[id]);
+  g_vms[id] = NULL;
 }

@@ -31,7 +31,7 @@
 // Shared by host.js (serving peers) and Surf (previewing your own pages),
 // so the hit counter ticks identically whether you or a visitor loads it.
 
-import { runWren } from "../wren/index.js";
+import { createVM } from "../wren/index.js";
 import { kvSnapshot, kvSet } from "./storage.js";
 import { wrenStrExpr, wrenKeysVals } from "./wren-encode.js";
 
@@ -93,34 +93,6 @@ class Req {
 }
 `;
 
-// Host for a page run. The Wren VM is shared with the Slide app, so its
-// foreign `Slide` class is always bound — but a web page has no slideshow to
-// drive, so every Slide method is an inert no-op here. write() accumulates
-// the program's output (which is the whole rendered page — see renderScripted).
-function pageHost(collect) {
-  return {
-    goTo() {},
-    count() {
-      return 0;
-    },
-    index() {
-      return 0;
-    },
-    beep() {},
-    wait() {},
-    answer() {},
-    openUrl() {},
-    openFile() {},
-    write(text) {
-      collect.out += text;
-    },
-    error(type, mod, line, message) {
-      collect.errors.push({ type, mod, line, message });
-      console.warn("[net-web/wren]", mod + ":" + line, message);
-    },
-  };
-}
-
 // Renders are serialized through this tail so a script's read-modify-write
 // of the Store is atomic: each render snapshots the store, mutates it, and
 // flushes its writes before the next render snapshots. Without this, two
@@ -150,60 +122,77 @@ async function renderScripted(body, ctx) {
   const q = wrenKeysVals(ctx.query || {});
   const b = wrenKeysVals(ctx.post || {});
 
-  // Compile the WHOLE page into one Wren program: the literal text between
-  // blocks is emitted with System.write too (code-point encoded, so a stray
-  // % or quote in the page can't break the script), and each block runs
-  // inline where it sits. The program's single output stream is therefore
-  // the finished page — no per-block demux, no separators. And because it's
-  // one module, a `var` from a <?wren ?> block up top is in scope for a
-  // <?= … ?> further down.
-  let program =
-    RUNTIME +
-    `\nStore.prime(${kv.keys}, ${kv.vals})` +
-    `\nReq.prime(${wrenStrExpr(ctx.path || "/")}, ${wrenStrExpr(ctx.method || "GET")}, ${q.keys}, ${q.vals}, ${b.keys}, ${b.vals})\n`;
-  let literalsOnly = "";
+  // Split the body into literal text segments and the script blocks between
+  // them. `segments` has one more entry than `codes`: text, block, …, text,
+  // so block i's output slots between segment i and segment i+1.
+  const segments = [];
+  const codes = [];
   BLOCK_RE.lastIndex = 0;
   let m;
   let last = 0;
   while ((m = BLOCK_RE.exec(body)) !== null) {
-    const text = body.slice(last, m.index);
-    literalsOnly += text;
-    program += `\nSystem.write(${wrenStrExpr(text)})\n`;
+    segments.push(body.slice(last, m.index));
     // <?= expr ?> echoes the expression's string form; <?wren … ?> runs verbatim.
-    program += (m[1] === "=" ? `System.write((${m[2]}).toString)` : m[2]) + "\n";
+    codes.push(m[1] === "=" ? `System.write((${m[2]}).toString)` : m[2]);
     last = BLOCK_RE.lastIndex;
   }
-  const tailText = body.slice(last);
-  literalsOnly += tailText;
-  program += `\nSystem.write(${wrenStrExpr(tailText)})\n`;
+  segments.push(body.slice(last));
+  if (codes.length === 0) return body;
 
-  const collect = { out: "", errors: [] };
-  let code = 1;
+  // A fresh, isolated VM for this one request, torn down when the page is
+  // done. Define the runtime (Dec/Store/Req) and prime the request + store
+  // snapshot once; then interpret each block into the SAME VM, so a `var`
+  // from a block up top is in scope for a <?= … ?> below. Each block's output
+  // is captured on its own — no separators, no merged stream.
+  let buf = "";
+  const outputs = [];
+  const vm = await createVM({
+    write: (t) => {
+      buf += t;
+    },
+    onError: (type, mod, line, message) => {
+      console.warn("[net-web/wren]", (mod || "main") + ":" + line, message);
+    },
+  });
   try {
-    code = await runWren(program, pageHost(collect));
+    await vm.interpret(
+      RUNTIME +
+        `\nStore.prime(${kv.keys}, ${kv.vals})` +
+        `\nReq.prime(${wrenStrExpr(ctx.path || "/")}, ${wrenStrExpr(ctx.method || "GET")}, ${q.keys}, ${q.vals}, ${b.keys}, ${b.vals})\n`,
+    );
+    for (const code of codes) {
+      buf = "";
+      await vm.interpret(code);
+      outputs.push(buf);
+    }
   } catch (e) {
     console.warn("[net-web] page script failed:", e);
+  } finally {
+    vm.dispose();
   }
 
-  // Store.set rides out through the RS/US sentinel; strip those from the
-  // visible output and persist the writes (and mirror them into the snapshot).
+  // Store.set rides out through the RS/US sentinel; strip those from each
+  // block's output, persist the writes, and splice the rest between the
+  // literal segments.
   const writes = [];
-  const visible = collect.out.replace(SET_RE, (_, k, v) => {
-    writes.push([k, v]);
-    return "";
-  });
+  let result = "";
+  for (let i = 0; i < segments.length; i++) {
+    result += segments[i];
+    if (i < outputs.length) {
+      result += outputs[i].replace(SET_RE, (_, k, v) => {
+        writes.push([k, v]);
+        return "";
+      });
+    }
+  }
   for (const [k, raw] of writes) {
     const n = Number(raw);
     const val = raw !== "" && !Number.isNaN(n) && String(n) === raw ? n : raw;
-    store[k] = val;
     try {
       await kvSet(k, val);
     } catch (e) {
       console.warn("[net-web] kvSet failed:", e);
     }
   }
-
-  // A compile error produces no output; fall back to the page's literal text
-  // so it still renders (minus the dynamic bits) instead of going blank.
-  return visible === "" && code !== 0 ? literalsOnly : visible;
+  return result;
 }

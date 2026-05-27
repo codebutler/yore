@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+# New pushes to the same ref supersede in-flight runs.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    strategy:
+      # Run every gate even if one fails, so a PR shows all problems at once.
+      fail-fast: false
+      matrix:
+        # Each maps to a script in package.json:
+        #   typecheck = tsc -p jsconfig.json (checked-JS)
+        #   lint = oxlint (zero warnings tolerated)
+        #   format:check = oxfmt --check
+        #   test = bun test (pure-logic unit tests)
+        task:
+          - "typecheck"
+          - "lint"
+          - "format:check"
+          - "test"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.11
+      - run: bun install --frozen-lockfile
+      - run: bun run ${{ matrix.task }}

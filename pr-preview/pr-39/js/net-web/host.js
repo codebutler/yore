@@ -82,53 +82,83 @@ function normalizeRel(p) {
   return "/" + out.join("/");
 }
 
-// Pages = the markdown-ish records directly in the site root (flat site
-// in v1). Returned paths are site-relative.
-async function listPages(root) {
+// Pages (markdown-ish records) directly in `dir` — site-relative paths.
+// Used for the info response's page list.
+async function listPages(dir) {
   let entries = [];
   try {
-    entries = await vfsList(root);
+    entries = await vfsList(dir);
   } catch {
     return [];
   }
   return entries
     .filter((e) => e.type === "webpage" || e.type === "note")
-    .map((e) => ({ name: e.name, path: "/" + e.name }));
+    .map((e) => ({ name: e.name, path: e.path.slice(SITE_ROOT.length) }));
 }
 
-function pickHome(pages) {
-  const idx = pages.find((p) => /^\/index(\.\w+)?$/i.test(p.path));
-  return idx ? idx.path : pages[0] ? pages[0].path : null;
+// A folder's landing page: `index.*` if present, else the first page (so a
+// populated folder still resolves), else null. Returns the full VFS path.
+// This is the directory-index rule — requesting "/" or "/blog/" serves the
+// index inside that folder.
+async function folderIndex(fullDir) {
+  let entries = [];
+  try {
+    entries = await vfsList(fullDir);
+  } catch {
+    return null;
+  }
+  const pages = entries
+    .filter((e) => e.type === "webpage" || e.type === "note")
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const idx = pages.find((e) => /^index(\.\w+)?$/i.test(e.name));
+  return (idx || pages[0])?.path ?? null;
 }
 
 async function doInfo() {
   const { hostname } = await getWebIdentity();
-  const pages = await listPages(SITE_ROOT);
-  return { ok: true, data: { hostname, home: pickHome(pages), pages } };
+  const home = await folderIndex(SITE_ROOT);
+  return {
+    ok: true,
+    data: {
+      hostname,
+      home: home ? home.slice(SITE_ROOT.length) : null,
+      pages: await listPages(SITE_ROOT),
+    },
+  };
 }
 
 // Render the page at relPath with the request context (query / method /
 // post). Shared by GET and POST — the only difference is what data the
 // page's scripts see (POST carries a body; GET doesn't), so a reload (GET,
 // no body) re-runs read-only and never repeats a POST's mutation.
+//
+// A request that resolves to a folder (the root, or any subfolder like
+// "/blog/") serves that folder's index page, so surf://host/ and
+// surf://host/blog/ both land on a page.
 async function servePage(relPath, reqCtx) {
-  let rel = normalizeRel(relPath);
-  if (rel == null) return { ok: false, error: "EINVAL" };
-  if (rel === "/") {
-    const home = pickHome(await listPages(SITE_ROOT));
-    if (!home) return { ok: false, error: "ENOENT" };
-    rel = home;
-  }
-  const full = SITE_ROOT + rel;
+  const rel0 = normalizeRel(relPath);
+  if (rel0 == null) return { ok: false, error: "EINVAL" };
+  let full = rel0 === "/" ? SITE_ROOT : SITE_ROOT + rel0;
   let rec;
   try {
     rec = await vfsStat(full);
   } catch {
     return { ok: false, error: "ENOENT" };
   }
+  if (rec && rec.type === "folder") {
+    const indexPath = await folderIndex(full);
+    if (!indexPath) return { ok: false, error: "ENOENT" };
+    full = indexPath;
+    try {
+      rec = await vfsStat(full);
+    } catch {
+      return { ok: false, error: "ENOENT" };
+    }
+  }
   if (!rec || (rec.type !== "webpage" && rec.type !== "note"))
     return { ok: false, error: "ENOENT" };
 
+  const rel = full.slice(SITE_ROOT.length) || "/";
   const body = typeof rec.body === "string" ? rec.body : "";
   let rendered;
   try {

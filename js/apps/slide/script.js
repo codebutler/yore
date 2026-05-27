@@ -20,7 +20,32 @@
 // and `current` so the same script behaves correctly from the author window,
 // windowed Play, and fullscreen Present without re-rendering the wrong view.
 
-import { runWren } from "../../wren/index.js";
+import { createVM } from "../../wren/index.js";
+
+// The `Slide` API authors write against, defined as pure Wren over the VM's
+// generic Host.call(name, arg) bridge — no C, no foreign declarations beyond
+// the one Host primitive the runtime provides. Args/returns cross as strings;
+// count/index parse back to numbers. Interpreted into the VM before the script.
+const SLIDE_PRELUDE = `
+class Slide {
+  static goTo(n) { Host.call("goTo", n.toString) }
+  static count { Num.fromString(Host.call("count", "")) }
+  static index { Num.fromString(Host.call("index", "")) }
+  static answer(message) { Host.call("answer", message.toString) }
+  static beep() { Host.call("beep", "") }
+  static wait(seconds) { Host.call("wait", seconds.toString) }
+  static openUrl(url) { Host.call("openUrl", url.toString) }
+  static openFile(path) { Host.call("openFile", path.toString) }
+
+  static current { index + 1 }
+  static go(n) { goTo(n - 1) }
+  static next() { goTo(index + 1) }
+  static previous() { goTo(index - 1) }
+  static prev() { previous() }
+  static first() { goTo(0) }
+  static last() { goTo(count - 1) }
+}
+`;
 
 export async function runScript(src, api) {
   const count = Math.max(1, api.count | 0);
@@ -36,12 +61,13 @@ export async function runScript(src, api) {
     }
   };
 
-  const host = {
-    goTo: (i) => api.go(clamp(i)),
+  // Host methods, dispatched by name from Slide.* (arg arrives as a string).
+  const methods = {
+    goTo: (i) => api.go(clamp(Number(i))),
     count: () => count,
     index: () => api.current(),
-    beep,
-    wait: (seconds) => sleep(seconds * 1000),
+    beep: () => beep(),
+    wait: (seconds) => sleep(Number(seconds) * 1000),
     answer: async (message) => {
       const { alertDialog } = await import("../../dialog.js");
       await alertDialog(String(message));
@@ -56,18 +82,25 @@ export async function runScript(src, api) {
       const entry = await stat(String(path).trim()).catch(() => null);
       if (entry) openEntry(entry);
     },
-    write: flush,
-    error: (type, module, line, message) => {
-      const kind = type === 0 ? "compile" : type === 1 ? "runtime" : "trace";
-      const where = line >= 0 ? `${module || "main"}:${line}` : module || "main";
-      console.warn(`[slide:wren] ${kind} error at ${where} — ${message}`);
-    },
   };
 
+  let vm;
   try {
-    await runWren(src, host);
+    vm = await createVM({
+      write: flush,
+      methods,
+      onError: (type, module, line, message) => {
+        const kind = type === 0 ? "compile" : type === 1 ? "runtime" : "trace";
+        const where = line >= 0 ? `${module || "main"}:${line}` : module || "main";
+        console.warn(`[slide:wren] ${kind} error at ${where} — ${message}`);
+      },
+    });
+    await vm.interpret(SLIDE_PRELUDE);
+    await vm.interpret(src);
   } catch (err) {
     console.warn("[slide] wren run failed:", err);
+  } finally {
+    if (vm) vm.dispose();
   }
 }
 

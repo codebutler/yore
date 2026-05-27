@@ -103,9 +103,11 @@ let renderTail = Promise.resolve();
 
 // Render a page body to its served form. Returns the body unchanged (no
 // VM load) when there are no script blocks — static pages pay nothing.
-// ctx: { path, query, method, post, preview }. `preview: true` runs the
-// scripts but discards their Store.set writes (Composer's live pane), so the
-// page renders correctly without the hit counter ticking on every keystroke.
+// ctx: { path, query, method, post, preview, onError }. `preview: true` runs
+// the scripts but discards their Store.set writes (Composer's live pane), so
+// the page renders without the hit counter ticking on every keystroke.
+// `onError({ type, line, message })` is called per script error (line mapped
+// to the page) — Composer's error console uses it.
 export function renderPage(body, ctx = {}) {
   if (!hasScript(body)) return Promise.resolve(body);
   const run = renderTail.then(() => renderScripted(body, ctx));
@@ -129,6 +131,7 @@ async function renderScripted(body, ctx) {
   // so block i's output slots between segment i and segment i+1.
   const segments = [];
   const codes = [];
+  const startLines = []; // page line where each block's code begins (for errors)
   BLOCK_RE.lastIndex = 0;
   let m;
   let last = 0;
@@ -136,6 +139,10 @@ async function renderScripted(body, ctx) {
     segments.push(body.slice(last, m.index));
     // <?= expr ?> echoes the expression's string form; <?wren … ?> runs verbatim.
     codes.push(m[1] === "=" ? `System.write((${m[2]}).toString)` : m[2]);
+    // The body starts after "<?" + marker ("=" or "wren"); count newlines up to
+    // there so a script error can be reported at its real line in the page.
+    const bodyStart = m.index + 2 + m[1].length;
+    startLines.push(1 + (body.slice(0, bodyStart).match(/\n/g) || []).length);
     last = BLOCK_RE.lastIndex;
   }
   segments.push(body.slice(last));
@@ -147,6 +154,7 @@ async function renderScripted(body, ctx) {
   // from a block up top is in scope for a <?= … ?> below. Each block's output
   // is captured on its own — no separators, no merged stream.
   let buf = "";
+  let base = 0; // page line where the block now running starts (0 = prelude)
   const outputs = [];
   const vm = await createVM({
     write: (t) => {
@@ -154,6 +162,12 @@ async function renderScripted(body, ctx) {
     },
     onError: (type, mod, line, message) => {
       console.warn("[net-web/wren]", (mod || "main") + ":" + line, message);
+      // Map the block-local line back to the page line for the caller (e.g.
+      // Composer's error console). Prelude errors (base 0) report as-is.
+      if (ctx.onError) {
+        const pageLine = base > 0 && line > 0 ? base + (line - 1) : line;
+        ctx.onError({ type, line: pageLine, message });
+      }
     },
   });
   try {
@@ -162,9 +176,10 @@ async function renderScripted(body, ctx) {
         `\nStore.prime(${kv.keys}, ${kv.vals})` +
         `\nReq.prime(${wrenStrExpr(ctx.path || "/")}, ${wrenStrExpr(ctx.method || "GET")}, ${q.keys}, ${q.vals}, ${b.keys}, ${b.vals})\n`,
     );
-    for (const code of codes) {
+    for (let i = 0; i < codes.length; i++) {
       buf = "";
-      await vm.interpret(code);
+      base = startLines[i];
+      await vm.interpret(codes[i]);
       outputs.push(buf);
     }
   } catch (e) {

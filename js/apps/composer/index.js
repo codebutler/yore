@@ -23,11 +23,12 @@ import {
   mkdir,
   appFolderIcon,
 } from "../../vfs/index.js";
-import { promptDialog } from "../../dialog.js";
+import { promptDialog, confirmDialog } from "../../dialog.js";
 import { openApp } from "../../app-registry.js";
 import { getIdentity } from "../../net-fs/identity.js";
 import { SITE_ROOT } from "../../net-web/config.js";
 import { renderPage } from "../../net-web/render.js";
+import { kvSnapshot, kvSet, kvDelete, kvClear } from "../../net-web/storage.js";
 import { mdToHtml, wrapMarkdownHtml } from "../../markdown.js";
 import { tooltip } from "../../tooltip.js";
 import { wireSplitter } from "../../splitter.js";
@@ -128,6 +129,15 @@ export function create() {
         root.querySelector(".composer-preview-toggle")
       ),
       toolbar: root.querySelector(".composer-toolbar"),
+      devtabs: root.querySelector(".composer-devtabs"),
+      store: /** @type {HTMLElement} */ (root.querySelector(".composer-store")),
+      request: /** @type {HTMLElement} */ (root.querySelector(".composer-request")),
+      console: /** @type {HTMLElement} */ (root.querySelector(".composer-console")),
+      consoleBadge: /** @type {HTMLElement} */ (root.querySelector(".console-badge")),
+      reqMethod: /** @type {any} */ (root.querySelector(".req-method")),
+      reqPath: /** @type {HTMLInputElement} */ (root.querySelector(".req-path")),
+      reqQuery: /** @type {HTMLInputElement} */ (root.querySelector(".req-query")),
+      reqPost: /** @type {HTMLTextAreaElement} */ (root.querySelector(".req-post")),
     };
     els.text.addEventListener("input", () => {
       scheduleSave();
@@ -163,7 +173,30 @@ export function create() {
     els.pages.addEventListener("sidebar-change", (/** @type {CustomEvent} */ e) => {
       selectPage(e.detail.value);
     });
+    // Dev-pane tabs: Preview (iframe) / Store / Request / Console.
+    els.devtabs.addEventListener("tab-change", (/** @type {CustomEvent} */ e) => {
+      showDevView(e.detail.value);
+    });
+    // Changing any request-simulator field re-renders the preview with the
+    // simulated request context.
+    for (const el of [els.reqPath, els.reqQuery, els.reqPost]) {
+      el.addEventListener("input", schedulePreview);
+    }
+    els.reqMethod.addEventListener("change", schedulePreview);
     updateToggleButton();
+  }
+
+  // Show one dev view, hide the rest. The iframe ("preview") keeps its content
+  // across switches; the Store view is rebuilt each time it's shown.
+  function showDevView(value) {
+    const views = {
+      preview: els.previewFrame,
+      store: els.store,
+      request: els.request,
+      console: els.console,
+    };
+    for (const [name, el] of Object.entries(views)) el.hidden = name !== value;
+    if (value === "store") renderStore();
   }
 
   // The one site is auto-created if missing — no UI, no "create" step.
@@ -325,17 +358,166 @@ export function create() {
   }
 
   // The preview runs the page through the SAME renderer the host uses, so
-  // <?wren ?> scripts execute exactly as a visitor would see them.
+  // <?wren ?> scripts execute exactly as a visitor would see them — but with
+  // the Request-simulator context, and never persisting (preview: true). Any
+  // script errors are collected and shown in the Console tab.
   async function doPreview() {
     if (!previewing || !els.previewFrame) return;
     const rel = "/" + (currentPath ? currentPath.split("/").pop() : "");
+    const sim = readSimulator(rel);
+    const errors = [];
     let out = els.text.value;
     try {
-      out = await renderPage(els.text.value, { path: rel, query: {}, preview: true });
+      out = await renderPage(els.text.value, {
+        path: sim.path,
+        query: sim.query,
+        method: sim.method,
+        post: sim.post,
+        preview: true,
+        onError: (e) => errors.push(e),
+      });
     } catch (e) {
       console.warn("[composer] preview render failed:", e);
     }
     els.previewFrame.srcdoc = wrapMarkdownHtml(mdToHtml(out));
+    renderConsole(errors);
+  }
+
+  // Build the request context from the Request-simulator fields, mirroring how
+  // the host splits GET vs POST (a GET carries query + no body, a POST the
+  // reverse). Empty fields → a plain GET of the current page.
+  function readSimulator(rel) {
+    const method = (els.reqMethod.value || "GET").toUpperCase();
+    const path = els.reqPath.value.trim() || rel;
+    return {
+      method,
+      path,
+      query: method === "POST" ? {} : parsePairs(els.reqQuery.value),
+      post: method === "POST" ? parsePairs(els.reqPost.value) : {},
+    };
+  }
+
+  // Parse "key=value" pairs separated by newlines or "&" into an object.
+  function parsePairs(str) {
+    const out = {};
+    for (const part of String(str || "").split(/[\n&]+/)) {
+      const t = part.trim();
+      if (!t) continue;
+      const eq = t.indexOf("=");
+      if (eq < 0) out[t] = "";
+      else out[t.slice(0, eq).trim()] = t.slice(eq + 1);
+    }
+    return out;
+  }
+
+  // Console tab: list of script errors from the last render (line numbers are
+  // page-relative). Clean render → a quiet "No errors." The tab shows a count
+  // badge so problems are visible even from another tab.
+  function renderConsole(errors) {
+    if (els.consoleBadge) {
+      els.consoleBadge.textContent = errors.length ? String(errors.length) : "";
+      els.consoleBadge.hidden = errors.length === 0;
+    }
+    els.console.replaceChildren();
+    if (errors.length === 0) {
+      const ok = document.createElement("div");
+      ok.className = "console-ok";
+      ok.textContent = "No errors.";
+      els.console.appendChild(ok);
+      return;
+    }
+    for (const e of errors) {
+      const kind = e.type === 0 ? "compile" : e.type === 1 ? "runtime" : "trace";
+      const row = document.createElement("div");
+      row.className = "console-error";
+      row.textContent = `${kind} error · line ${e.line}\n${e.message}`;
+      els.console.appendChild(row);
+    }
+  }
+
+  // Store inspector: a live view of the sandboxed KV the page scripts read and
+  // write. Values are click-to-edit; rows delete; "Clear all" wipes it. Any
+  // mutation re-renders the preview, since the counter/guestbook depend on it.
+  async function renderStore() {
+    els.store.replaceChildren();
+    let snap = {};
+    try {
+      snap = await kvSnapshot();
+    } catch {}
+
+    const bar = document.createElement("div");
+    bar.className = "store-bar";
+    bar.appendChild(mkButton("Refresh", "px-reload", renderStore));
+    bar.appendChild(
+      mkButton("Clear all", "px-trash", async () => {
+        if (await confirmDialog("Clear the entire script store for this machine?")) {
+          await kvClear();
+          await renderStore();
+          schedulePreview();
+        }
+      }),
+    );
+    els.store.appendChild(bar);
+
+    const keys = Object.keys(snap).sort();
+    if (keys.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "console-ok";
+      empty.textContent = "Store is empty.";
+      els.store.appendChild(empty);
+      return;
+    }
+
+    const table = document.createElement("table");
+    table.className = "store-table";
+    for (const k of keys) {
+      const tr = document.createElement("tr");
+      const tdKey = document.createElement("td");
+      tdKey.className = "store-key";
+      tdKey.textContent = k;
+      const tdVal = document.createElement("td");
+      tdVal.className = "store-val";
+      tdVal.textContent = String(snap[k]);
+      tooltip(tdVal, "Click to edit");
+      tdVal.addEventListener("click", async () => {
+        const next = await promptDialog(`Value for "${k}"`, { defaultValue: String(snap[k]) });
+        if (next == null) return;
+        await kvSet(k, coerceValue(next));
+        await renderStore();
+        schedulePreview();
+      });
+      const tdDel = document.createElement("td");
+      tdDel.className = "store-del";
+      tdDel.appendChild(
+        mkButton("", "px-close", async () => {
+          await kvDelete(k);
+          await renderStore();
+          schedulePreview();
+        }),
+      );
+      tr.append(tdKey, tdVal, tdDel);
+      table.appendChild(tr);
+    }
+    els.store.appendChild(table);
+  }
+
+  // Mirror render.js's read-back coercion: a clean integer string round-trips
+  // as a number, everything else stays a string.
+  function coerceValue(raw) {
+    const n = Number(raw);
+    return raw !== "" && !Number.isNaN(n) && String(n) === raw ? n : raw;
+  }
+
+  function mkButton(label, iconClass, onClick) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    const icon = document.createElement("span");
+    icon.className = "px-icon " + iconClass;
+    btn.appendChild(icon);
+    if (label) btn.appendChild(document.createTextNode(label));
+    else tooltip(btn, "Delete");
+    btn.addEventListener("click", onClick);
+    return btn;
   }
 
   // Open the current page in Surf at its real surf:// address, so it loads

@@ -2,8 +2,9 @@
 // internet here. The URL bar accepts:
 //   - surf://<host>/<path>   → a page served by a peer's web server
 //                              (js/net-web). The host runs any `<?wren ?>`
-//                              blocks before sending, so we only ever
-//                              receive rendered markdown.
+//                              blocks before sending, so we only ever receive
+//                              rendered output — markdown, or raw HTML for
+//                              .html pages — never script source.
 //   - file:///Home/…         → a local page (your own site, or any webpage
 //                              record). Script blocks run locally so you
 //                              see your hit counter tick while editing.
@@ -27,7 +28,7 @@ import { mountWindow } from "../../app-mount.js";
 import { appWindows } from "../../app-registry.js";
 import { loadTemplate } from "../../template-loader.js";
 import { resolveAlias, stat as vfsStat, list as vfsList } from "../../vfs/index.js";
-import { escapeHtml, mdToHtml, wrapMarkdownHtml } from "../../markdown.js";
+import { escapeHtml, wrapPageDoc, isHtmlPath } from "../../markdown.js";
 import {
   getServers,
   onServersChanged,
@@ -161,8 +162,10 @@ function wireUpInstance(win, root) {
     forwardBtn.toggleAttribute("disabled", forward.length === 0);
   }
 
-  function renderMarkdown(text) {
-    setSrcdoc(wrapMarkdownHtml(mdToHtml(text)));
+  // Render a page body into the frame. `isHtml` pages (.html) skip the
+  // Markdown pass — the body is already HTML; the chrome wrapper still applies.
+  function renderMarkdown(text, isHtml = false) {
+    setSrcdoc(wrapPageDoc(text, { html: isHtml }));
   }
 
   // ── Sidebar (server discovery) ──────────────────────────────────────
@@ -297,7 +300,10 @@ function wireUpInstance(win, root) {
         paintUrlBar();
       }
       setLabel(current?.hostname || authority);
-      renderMarkdown(typeof page?.body === "string" ? page.body : "");
+      renderMarkdown(
+        typeof page?.body === "string" ? page.body : "",
+        isHtmlPath(page?.path || path),
+      );
     } catch (e) {
       const code = (e && e.code) || "";
       const label = current?.hostname || authority;
@@ -341,7 +347,7 @@ function wireUpInstance(win, root) {
       // the host the same way a peer's request does.
       setLabel(entry.title || entry.name);
       if (typeof entry.body === "string") {
-        renderMarkdown(entry.body);
+        renderMarkdown(entry.body, isHtmlPath(entry.path || entry.name || vfsPath));
       } else if (entry.file && entry.file.endsWith(".md")) {
         const text = await fetchText(entry.file);
         if (text == null) showNotFound(url);
@@ -580,7 +586,10 @@ function wireUpInstance(win, root) {
         current.hostname = page.hostname;
         paintUrlBar();
       }
-      renderMarkdown(typeof page?.body === "string" ? page.body : "");
+      renderMarkdown(
+        typeof page?.body === "string" ? page.body : "",
+        isHtmlPath(page?.path || path),
+      );
     } catch (e) {
       const code = (e && e.code) || "";
       const label = current?.hostname || path;

@@ -6,8 +6,7 @@
 import { stripMarkup } from "./text.js";
 import { parseWav } from "./wav.js";
 
-let speakToWav =
-  /** @type {((t: string, o?: object) => ArrayBuffer | null) | null} */ (null);
+let speakToWav = /** @type {((t: string, o?: object) => ArrayBuffer | null) | null} */ (null);
 
 // meSpeak voice options (e.g. { variant: 'f2' } / { variant: 'whisper' }),
 // set by configure() so the registry's eSpeak variants share this engine.

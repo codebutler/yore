@@ -26,15 +26,18 @@
 // onAny(fn) + snapshotProperties() + debug() are the introspection
 // surface used by the Internals app's Bus tab and window.cbBus in DevTools.
 
-const signalHandlers = new Map();   // topic → Set<fn>
-const propertyCells  = new Map();   // topic → { value, handlers: Set<fn> }
-const anyHandlers    = new Set();   // fn(topic, payload, kind)
+const signalHandlers = new Map(); // topic → Set<fn>
+const propertyCells = new Map(); // topic → { value, handlers: Set<fn> }
+const anyHandlers = new Set(); // fn(topic, payload, kind)
 
 // ── Signals ──────────────────────────────────────────────────────────
 
 export function on(topic, fn) {
   let set = signalHandlers.get(topic);
-  if (!set) { set = new Set(); signalHandlers.set(topic, set); }
+  if (!set) {
+    set = new Set();
+    signalHandlers.set(topic, set);
+  }
   set.add(fn);
   return () => set.delete(fn);
 }
@@ -43,11 +46,14 @@ export function emit(topic, payload) {
   const set = signalHandlers.get(topic);
   if (set) {
     for (const fn of set) {
-      try { fn(payload); }
-      catch (e) { console.error('[bus] handler for', topic, 'threw:', e); }
+      try {
+        fn(payload);
+      } catch (e) {
+        console.error("[bus] handler for", topic, "threw:", e);
+      }
     }
   }
-  fireAny(topic, payload, 'signal');
+  fireAny(topic, payload, "signal");
 }
 
 // ── Properties ───────────────────────────────────────────────────────
@@ -61,23 +67,31 @@ export function property(topic, initial) {
     propertyCells.set(topic, cell);
   }
   return {
-    get() { return cell.value; },
+    get() {
+      return cell.value;
+    },
     set(next) {
       const prev = cell.value;
       if (Object.is(prev, next)) return;
       cell.value = next;
       for (const fn of cell.handlers) {
-        try { fn(next, prev); }
-        catch (e) { console.error('[bus] property handler for', topic, 'threw:', e); }
+        try {
+          fn(next, prev);
+        } catch (e) {
+          console.error("[bus] property handler for", topic, "threw:", e);
+        }
       }
-      fireAny(topic, next, 'property');
+      fireAny(topic, next, "property");
     },
     on(fn) {
       cell.handlers.add(fn);
       // Fire immediately with current value so subscribers don't have
       // to call .get() themselves to bootstrap.
-      try { fn(cell.value, undefined); }
-      catch (e) { console.error('[bus] property handler for', topic, 'threw:', e); }
+      try {
+        fn(cell.value, undefined);
+      } catch (e) {
+        console.error("[bus] property handler for", topic, "threw:", e);
+      }
       return () => cell.handlers.delete(fn);
     },
   };
@@ -96,8 +110,11 @@ export function onAny(fn) {
 
 function fireAny(topic, payload, kind) {
   for (const fn of anyHandlers) {
-    try { fn(topic, payload, kind); }
-    catch (e) { console.error('[bus] onAny handler threw:', e); }
+    try {
+      fn(topic, payload, kind);
+    } catch (e) {
+      console.error("[bus] onAny handler threw:", e);
+    }
   }
 }
 
@@ -115,12 +132,12 @@ export function snapshotProperties() {
 // — emitting into the void doesn't pollute the listing.
 export function debug() {
   return {
-    signals:    [...signalHandlers.keys()].sort(),
+    signals: [...signalHandlers.keys()].sort(),
     properties: [...propertyCells.keys()].sort(),
     counts: {
-      signalSubs:   sumSizes(signalHandlers),
+      signalSubs: sumSizes(signalHandlers),
       propertySubs: sumSizes(propertyCells, (c) => c.handlers.size),
-      anySubs:      anyHandlers.size,
+      anySubs: anyHandlers.size,
     },
   };
 }
@@ -133,6 +150,6 @@ function sumSizes(map, sizeOf) {
 
 // Dev convenience: window.cbBus exposes the whole bus surface in the
 // browser console.
-if (typeof window !== 'undefined') {
+if (typeof window !== "undefined") {
   window.cbBus = { on, emit, property, onAny, snapshotProperties, debug };
 }

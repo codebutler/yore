@@ -3,9 +3,9 @@
 // bounded. The LCD's graveyard screen is a tiny ASCII-ish list rendered
 // directly to the canvas via the drawing helpers passed in from render.js.
 
-import { storage } from '../../app-state.js';
+import { storage } from "../../app-state.js";
 
-const STORAGE_KEY = 'cb-tama-graveyard';
+const STORAGE_KEY = "cb-tama-graveyard";
 const MAX_PETS = 50;
 
 export function listPets() {
@@ -47,29 +47,17 @@ export function drawGraveyardScreen(ctx, _state, { blit, drawNumber }) {
 // Tiny glyphs (5×5 / 3×5). Each is a 2D 0/1 array compatible with the
 // `blit` helper from render.js.
 function px(rows) {
-  return rows.map(row => row.split('').map(c => c === '#' ? 1 : 0));
+  return rows.map((row) => row.split("").map((c) => (c === "#" ? 1 : 0)));
 }
 
-const MINI_TOMB = px([
-  '.###.',
-  '#####',
-  '#.#.#',
-  '#####',
-  '#####',
-]);
+const MINI_TOMB = px([".###.", "#####", "#.#.#", "#####", "#####"]);
 
-const MINI_HEART = px([
-  '.#.#.',
-  '#####',
-  '#####',
-  '.###.',
-  '..#..',
-]);
+const MINI_HEART = px([".#.#.", "#####", "#####", ".###.", "..#.."]);
 
 const STAGE_LETTER = {
-  baby:   px(['###', '#..', '###', '#..', '###']),    // B
-  child:  px(['###', '#..', '#..', '#..', '###']),    // C
-  teen:   px(['###', '.#.', '.#.', '.#.', '.#.']),    // T
-  adult:  px(['.#.', '###', '#.#', '#.#', '#.#']),    // A
-  senior: px(['###', '#..', '###', '..#', '###']),    // S
+  baby: px(["###", "#..", "###", "#..", "###"]), // B
+  child: px(["###", "#..", "#..", "#..", "###"]), // C
+  teen: px(["###", ".#.", ".#.", ".#.", ".#."]), // T
+  adult: px([".#.", "###", "#.#", "#.#", "#.#"]), // A
+  senior: px(["###", "#..", "###", "..#", "###"]), // S
 };

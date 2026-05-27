@@ -19,12 +19,12 @@ import {
   mkdir as vfsMkdir,
   appFolderIcon,
   subscribe as vfsSubscribe,
-} from '../../vfs/index.js';
-import { emit as busEmit, on as busOn } from '../../bus.js';
+} from "../../vfs/index.js";
+import { emit as busEmit, on as busOn } from "../../bus.js";
 
-const ROOT = '/Home/Library/Calendar';
-const ROOT_ICON = appFolderIcon('px-calendar-2');
-export const TOPIC_EVENTS_CHANGED = 'cb.calendar.events.changed';
+const ROOT = "/Home/Library/Calendar";
+const ROOT_ICON = appFolderIcon("px-calendar-2");
+export const TOPIC_EVENTS_CHANGED = "cb.calendar.events.changed";
 
 // id → { id, inodeId, event }
 const cache = new Map();
@@ -32,9 +32,10 @@ let loaded = false;
 let loading = null;
 
 async function ensureRoot() {
-  try { await vfsMkdir(ROOT, { icon: ROOT_ICON }); }
-  catch (err) {
-    if (err?.code === 'EEXIST' || err?.code === 'EISDIR') return;
+  try {
+    await vfsMkdir(ROOT, { icon: ROOT_ICON });
+  } catch (err) {
+    if (err?.code === "EEXIST" || err?.code === "EISDIR") return;
     const existing = await vfsStat(ROOT).catch(() => null);
     if (!existing) throw err;
   }
@@ -42,20 +43,27 @@ async function ensureRoot() {
 
 function recordFor(event) {
   return {
-    type: 'event',
-    creator: 'calendar',
-    name: event.title || '(untitled)',
+    type: "event",
+    creator: "calendar",
+    name: event.title || "(untitled)",
     body: JSON.stringify(event),
   };
 }
 
 function eventFromRecord(rec) {
-  try { return JSON.parse(rec?.body || '{}'); }
-  catch { return null; }
+  try {
+    return JSON.parse(rec?.body || "{}");
+  } catch {
+    return null;
+  }
 }
 
 function sanitizeName(s) {
-  return String(s || 'event').replace(/[\/\\:*?"<>|\n\r\t]+/g, ' ').trim() || 'event';
+  return (
+    String(s || "event")
+      .replace(/[/\\:*?"<>|\n\r\t]+/g, " ")
+      .trim() || "event"
+  );
 }
 
 async function uniquePath(base) {
@@ -71,7 +79,7 @@ export function newId() {
   if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
   // Fallback for older runtimes — the desktop targets modern browsers
   // but this keeps things working in tests.
-  return 'evt-' + Math.random().toString(36).slice(2, 10) + '-' + Date.now().toString(36);
+  return "evt-" + Math.random().toString(36).slice(2, 10) + "-" + Date.now().toString(36);
 }
 
 export async function loadAll() {
@@ -81,13 +89,15 @@ export async function loadAll() {
     await ensureRoot();
     const items = await vfsList(ROOT).catch(() => []);
     for (const entry of items) {
-      if (entry.type === 'folder') continue;
+      if (entry.type === "folder") continue;
       try {
         const rec = await readById(entry.id);
         const event = eventFromRecord(rec);
         if (!event || !event.id) continue;
         cache.set(event.id, { id: event.id, inodeId: entry.id, event });
-      } catch { /* skip unreadable entries */ }
+      } catch {
+        /* skip unreadable entries */
+      }
     }
     loaded = true;
     loading = null;
@@ -112,27 +122,31 @@ export async function createEvent(partial) {
   const path = await uniquePath(`${ROOT}/${name}`);
   const entry = await vfsWrite(path, recordFor(event));
   cache.set(id, { id, inodeId: entry.id, event });
-  busEmit(TOPIC_EVENTS_CHANGED, { kind: 'create', id, event });
+  busEmit(TOPIC_EVENTS_CHANGED, { kind: "create", id, event });
   return event;
 }
 
 export async function updateEvent(id, partial) {
   const slot = cache.get(id);
-  if (!slot) throw new Error('Unknown event: ' + id);
+  if (!slot) throw new Error("Unknown event: " + id);
   const next = { ...slot.event, ...partial, id };
   await writeById(slot.inodeId, recordFor(next));
   slot.event = next;
-  busEmit(TOPIC_EVENTS_CHANGED, { kind: 'update', id, event: next });
+  busEmit(TOPIC_EVENTS_CHANGED, { kind: "update", id, event: next });
   return next;
 }
 
 export async function deleteEvent(id) {
   const slot = cache.get(id);
   if (!slot) return;
-  try { await removeById(slot.inodeId); }
-  catch (err) { console.error('[calendar] delete failed:', err); throw err; }
+  try {
+    await removeById(slot.inodeId);
+  } catch (err) {
+    console.error("[calendar] delete failed:", err);
+    throw err;
+  }
   cache.delete(id);
-  busEmit(TOPIC_EVENTS_CHANGED, { kind: 'delete', id });
+  busEmit(TOPIC_EVENTS_CHANGED, { kind: "delete", id });
 }
 
 export function onChange(fn) {
@@ -153,6 +167,6 @@ export function watchVfs() {
     cache.clear();
     loaded = false;
     await loadAll();
-    busEmit(TOPIC_EVENTS_CHANGED, { kind: 'reload' });
+    busEmit(TOPIC_EVENTS_CHANGED, { kind: "reload" });
   });
 }

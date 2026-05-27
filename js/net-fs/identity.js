@@ -7,20 +7,20 @@
 // key `'me'`) so wiping Buddies doesn't wipe the network-share identity
 // and vice versa.
 
-import { randomHostname } from './hostnames.js';
-import { DEFAULT_SHARED } from './protocol.js';
-import { property as busProperty } from '../bus.js';
+import { randomHostname } from "./hostnames.js";
+import { DEFAULT_SHARED } from "./protocol.js";
+import { property as busProperty } from "../bus.js";
 
-const DB_NAME = 'cb-netfs';
+const DB_NAME = "cb-netfs";
 const DB_VERSION = 1;
-const STORE = 'identity';
-const KEY = 'me';
+const STORE = "identity";
+const KEY = "me";
 
 // Bus properties mirroring the persisted state. Initial values match the
 // defaults applied when no identity record exists yet; getIdentity()
 // updates them once the IDB record is loaded.
-export const TOPIC_SHARED_PATHS = 'cb.netfs.shared-paths';
-export const TOPIC_SHARING_ENABLED = 'cb.netfs.enabled';
+export const TOPIC_SHARED_PATHS = "cb.netfs.shared-paths";
+export const TOPIC_SHARING_ENABLED = "cb.netfs.enabled";
 export const sharedPathsProp = busProperty(TOPIC_SHARED_PATHS, [DEFAULT_SHARED]);
 export const sharingEnabledProp = busProperty(TOPIC_SHARING_ENABLED, true);
 
@@ -36,22 +36,15 @@ function openDB() {
       if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
     };
     req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error || new Error('IDB open failed'));
+    req.onerror = () => reject(req.error || new Error("IDB open failed"));
   });
   return dbPromise;
-}
-
-function reqAsync(req) {
-  return new Promise((resolve, reject) => {
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
 }
 
 async function readRecord() {
   const db = await openDB();
   return new Promise((resolve, reject) => {
-    const t = db.transaction(STORE, 'readonly');
+    const t = db.transaction(STORE, "readonly");
     const r = t.objectStore(STORE).get(KEY);
     r.onsuccess = () => resolve(r.result || null);
     r.onerror = () => reject(r.error);
@@ -61,7 +54,7 @@ async function readRecord() {
 async function writeRecord(rec) {
   const db = await openDB();
   return new Promise((resolve, reject) => {
-    const t = db.transaction(STORE, 'readwrite');
+    const t = db.transaction(STORE, "readwrite");
     t.objectStore(STORE).put(rec, KEY);
     t.oncomplete = () => resolve();
     t.onerror = () => reject(t.error);
@@ -74,7 +67,7 @@ async function writeRecord(rec) {
 function freshPubkey() {
   const buf = new Uint8Array(16);
   crypto.getRandomValues(buf);
-  return Array.from(buf, (b) => b.toString(16).padStart(2, '0')).join('');
+  return Array.from(buf, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 export async function getIdentity() {
@@ -91,8 +84,14 @@ export async function getIdentity() {
     await writeRecord(rec);
   } else {
     let dirty = false;
-    if (!Array.isArray(rec.sharedPaths)) { rec.sharedPaths = [DEFAULT_SHARED]; dirty = true; }
-    if (typeof rec.sharingEnabled !== 'boolean') { rec.sharingEnabled = true; dirty = true; }
+    if (!Array.isArray(rec.sharedPaths)) {
+      rec.sharedPaths = [DEFAULT_SHARED];
+      dirty = true;
+    }
+    if (typeof rec.sharingEnabled !== "boolean") {
+      rec.sharingEnabled = true;
+      dirty = true;
+    }
     if (dirty) await writeRecord(rec);
   }
   cached = rec;
@@ -158,10 +157,10 @@ export async function setSharingEnabled(enabled) {
 }
 
 function normalizeSharedPath(p) {
-  if (typeof p !== 'string') return null;
+  if (typeof p !== "string") return null;
   const trimmed = p.trim();
   if (!trimmed) return null;
-  const withSlash = trimmed.startsWith('/') ? trimmed : '/' + trimmed;
-  const collapsed = withSlash.replace(/\/+/g, '/').replace(/\/+$/, '');
+  const withSlash = trimmed.startsWith("/") ? trimmed : "/" + trimmed;
+  const collapsed = withSlash.replace(/\/+/g, "/").replace(/\/+$/, "");
   return collapsed || null;
 }

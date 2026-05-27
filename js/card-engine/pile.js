@@ -14,10 +14,19 @@
 // pile.push(), pile.pop(), pile.moveTo(otherPile, count) and then
 // pile.relayout() to commit positions.
 
-import { CARD_W, CARD_H, makeCardEl } from './card-el.js';
-import { moveTo } from './anim.js';
+import { CARD_W, CARD_H, makeCardEl } from "./card-el.js";
+import { moveTo } from "./anim.js";
 
-export const PILE_TYPES = ['stock', 'waste', 'tableau', 'foundation', 'cell', 'pyramid', 'hand', 'trick'];
+export const PILE_TYPES = [
+  "stock",
+  "waste",
+  "tableau",
+  "foundation",
+  "cell",
+  "pyramid",
+  "hand",
+  "trick",
+];
 
 const DEFAULT_FAN = {
   stock: 0,
@@ -35,29 +44,32 @@ const DOWN_FAN = 8;
 
 export function makePile(opts) {
   const {
-    id, type, x, y,
+    id,
+    type,
+    x,
+    y,
     fan = DEFAULT_FAN[type] ?? 0,
     fanX = 0,
     accept = () => false,
     onClick = null,
     onDoubleClick = null,
-    label = '',
-    labelIcon = '',
+    label = "",
+    labelIcon = "",
   } = opts;
-  const el = document.createElement('div');
-  el.className = 'pile pile-' + type;
+  const el = document.createElement("div");
+  el.className = "pile pile-" + type;
   el.dataset.pileId = id;
-  el.style.position = 'absolute';
-  el.style.left = x + 'px';
-  el.style.top = y + 'px';
-  el.style.width = CARD_W + 'px';
-  el.style.height = CARD_H + 'px';
+  el.style.position = "absolute";
+  el.style.left = x + "px";
+  el.style.top = y + "px";
+  el.style.width = CARD_W + "px";
+  el.style.height = CARD_H + "px";
   if (label || labelIcon) {
-    const lbl = document.createElement('div');
-    lbl.className = 'pile-label';
+    const lbl = document.createElement("div");
+    lbl.className = "pile-label";
     if (labelIcon) {
-      const ic = document.createElement('span');
-      ic.className = 'px-icon ' + labelIcon;
+      const ic = document.createElement("span");
+      ic.className = "px-icon " + labelIcon;
       lbl.appendChild(ic);
     } else {
       lbl.textContent = label;
@@ -65,9 +77,17 @@ export function makePile(opts) {
     el.appendChild(lbl);
   }
   return {
-    id, type, el, fan, fanX, accept, onClick, onDoubleClick,
+    id,
+    type,
+    el,
+    fan,
+    fanX,
+    accept,
+    onClick,
+    onDoubleClick,
     cards: [],
-    x, y,
+    x,
+    y,
   };
 }
 
@@ -108,8 +128,9 @@ function effectiveFan(pile) {
 
 // Compute the (x,y) where a card at index i in this pile should sit on
 // the board. Useful for animating cards into place.
-export function pileSlotPos(pile, index, faceUp = true) {
-  let dy = 0, dx = 0;
+export function pileSlotPos(pile, index, _faceUp = true) {
+  let dy = 0,
+    dx = 0;
   if (pile.fan !== 0 || pile.fanX !== 0) {
     const fan = effectiveFan(pile);
     for (let i = 0; i < index; i++) {
@@ -127,11 +148,13 @@ export function pileSlotPos(pile, index, faceUp = true) {
 export function relayout(pile) {
   for (let i = 0; i < pile.cards.length; i++) {
     const card = pile.cards[i];
-    const el = /** @type {HTMLElement | null} */ (document.querySelector(`.card[data-id="${card.id}"]`));
+    const el = /** @type {HTMLElement | null} */ (
+      document.querySelector(`.card[data-id="${card.id}"]`)
+    );
     if (!el) continue;
     const { x, y } = pileSlotPos(pile, i, card.faceUp);
-    el.style.left = x + 'px';
-    el.style.top = y + 'px';
+    el.style.left = x + "px";
+    el.style.top = y + "px";
     el.style.zIndex = String(100 + i);
     el.dataset.pile = pile.id;
   }
@@ -149,7 +172,9 @@ export function relayoutAll(piles) {
 export function animateToSlot(pile, index, ms) {
   const card = pile.cards[index];
   if (!card) return Promise.resolve();
-  const el = /** @type {HTMLElement | null} */ (document.querySelector(`.card[data-id="${card.id}"]`));
+  const el = /** @type {HTMLElement | null} */ (
+    document.querySelector(`.card[data-id="${card.id}"]`)
+  );
   if (!el) return Promise.resolve();
   const { x, y } = pileSlotPos(pile, index, card.faceUp);
   el.dataset.pile = pile.id;

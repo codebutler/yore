@@ -21,11 +21,11 @@
 // viewport pushes the boundary up and makes the main section wrap into
 // more columns rather than colliding with the Trash.
 
-export const MARGIN = 40;   // gap from the working-area top/right edges
-export const COL_W  = 96;   // horizontal pitch between columns
-export const ROW_H  = 80;   // vertical pitch between icons in a column
-export const ICON_W = 88;   // icon box width  (matches cb-desktop-icon.css)
-export const ICON_H = 80;   // icon box height (approx; used for clamping)
+export const MARGIN = 40; // gap from the working-area top/right edges
+export const COL_W = 96; // horizontal pitch between columns
+export const ROW_H = 80; // vertical pitch between icons in a column
+export const ICON_W = 88; // icon box width  (matches cb-desktop-icon.css)
+export const ICON_H = 80; // icon box height (approx; used for clamping)
 
 // Top-offset where the trash band begins: one cell above the bottom
 // edge, but never above the top margin (degenerate tiny viewports).
@@ -67,7 +67,7 @@ export function cellOf({ x, y }) {
 }
 export function cellKey(pos) {
   const { col, row } = cellOf(pos);
-  return col + ',' + row;
+  return col + "," + row;
 }
 export function cellPosition(col, row) {
   return { x: MARGIN + col * COL_W, y: MARGIN + row * ROW_H };
@@ -83,7 +83,7 @@ export function nextFreeSlot(occupied, area) {
   const maxCols = Math.max(1, Math.floor((area.width - MARGIN) / COL_W));
   for (let col = 0; col < maxCols; col++) {
     for (let row = 0; row < rows; row++) {
-      if (!occupied.has(col + ',' + row)) return cellPosition(col, row);
+      if (!occupied.has(col + "," + row)) return cellPosition(col, row);
     }
   }
   return cellPosition(0, 0);
@@ -113,13 +113,16 @@ export function nextFreeSlot(occupied, area) {
 // Returns an array of {x,y} parallel to `items`.
 export function resolvePositions(items, area) {
   const occupied = new Set();
-  const positions = new Array(items.length);
+  const positions = Array.from({ length: items.length });
   const deferred = [];
 
   // Claim `pos`'s cell for item `i` when free; defer the item otherwise.
   const place = (i, pos) => {
     const key = cellKey(pos);
-    if (occupied.has(key)) { deferred.push(i); return; }
+    if (occupied.has(key)) {
+      deferred.push(i);
+      return;
+    }
     occupied.add(key);
     positions[i] = pos;
   };
@@ -128,7 +131,10 @@ export function resolvePositions(items, area) {
   // anything else so a nudged/flowed icon can never bump them.
   const nudged = [];
   items.forEach((item, i) => {
-    if (!item.savedPos) { deferred.push(i); return; }
+    if (!item.savedPos) {
+      deferred.push(i);
+      return;
+    }
     const clamped = clampToMain(item.savedPos, area);
     if (clamped.x === item.savedPos.x && clamped.y === item.savedPos.y) place(i, clamped);
     else nudged.push([i, clamped]);

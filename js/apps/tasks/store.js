@@ -22,12 +22,12 @@ import {
   mkdir as vfsMkdir,
   appFolderIcon,
   subscribe as vfsSubscribe,
-} from '../../vfs/index.js';
-import { emit as busEmit, on as busOn } from '../../bus.js';
+} from "../../vfs/index.js";
+import { emit as busEmit, on as busOn } from "../../bus.js";
 
-const ROOT = '/Home/Library/Tasks';
-const ROOT_ICON = appFolderIcon('px-checklist');
-export const TOPIC_TASKS_CHANGED = 'cb.tasks.changed';
+const ROOT = "/Home/Library/Tasks";
+const ROOT_ICON = appFolderIcon("px-checklist");
+export const TOPIC_TASKS_CHANGED = "cb.tasks.changed";
 
 // id → { id, inodeId, task }
 const cache = new Map();
@@ -35,9 +35,10 @@ let loaded = false;
 let loading = null;
 
 async function ensureRoot() {
-  try { await vfsMkdir(ROOT, { icon: ROOT_ICON }); }
-  catch (err) {
-    if (err?.code === 'EEXIST' || err?.code === 'EISDIR') return;
+  try {
+    await vfsMkdir(ROOT, { icon: ROOT_ICON });
+  } catch (err) {
+    if (err?.code === "EEXIST" || err?.code === "EISDIR") return;
     const existing = await vfsStat(ROOT).catch(() => null);
     if (!existing) throw err;
   }
@@ -45,25 +46,30 @@ async function ensureRoot() {
 
 function recordFor(task) {
   return {
-    type: 'task',
-    creator: 'tasks',
+    type: "task",
+    creator: "tasks",
     name: fileName(task.text),
     body: JSON.stringify(task),
   };
 }
 
 function taskFromRecord(rec) {
-  try { return JSON.parse(rec?.body || '{}'); }
-  catch { return null; }
+  try {
+    return JSON.parse(rec?.body || "{}");
+  } catch {
+    return null;
+  }
 }
 
 // Derive a tidy, filesystem-safe file name from the task text. Tasks can be
 // long free text; keep the inode name short and stripped of path-hostile
 // characters (the canonical text lives in the JSON body regardless).
 function fileName(text) {
-  const clean = String(text || 'Task').replace(/[\/\\:*?"<>|\n\r\t]+/g, ' ').trim();
+  const clean = String(text || "Task")
+    .replace(/[/\\:*?"<>|\n\r\t]+/g, " ")
+    .trim();
   const short = clean.slice(0, 60).trim();
-  return short || 'Task';
+  return short || "Task";
 }
 
 async function uniquePath(base) {
@@ -77,7 +83,7 @@ async function uniquePath(base) {
 
 export function newId() {
   if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
-  return 'task-' + Math.random().toString(36).slice(2, 10) + '-' + Date.now().toString(36);
+  return "task-" + Math.random().toString(36).slice(2, 10) + "-" + Date.now().toString(36);
 }
 
 export async function loadAll() {
@@ -87,13 +93,15 @@ export async function loadAll() {
     await ensureRoot();
     const items = await vfsList(ROOT).catch(() => []);
     for (const entry of items) {
-      if (entry.type === 'folder') continue;
+      if (entry.type === "folder") continue;
       try {
         const rec = await readById(entry.id);
         const task = taskFromRecord(rec);
         if (!task || !task.id) continue;
         cache.set(task.id, { id: task.id, inodeId: entry.id, task });
-      } catch { /* skip unreadable entries */ }
+      } catch {
+        /* skip unreadable entries */
+      }
     }
     loaded = true;
     loading = null;
@@ -114,7 +122,7 @@ export async function createTask(partial) {
   await ensureRoot();
   const id = partial.id || newId();
   const task = {
-    text: '',
+    text: "",
     done: false,
     due: null,
     completedAt: null,
@@ -125,17 +133,17 @@ export async function createTask(partial) {
   const path = await uniquePath(`${ROOT}/${fileName(task.text)}`);
   const entry = await vfsWrite(path, recordFor(task));
   cache.set(id, { id, inodeId: entry.id, task });
-  busEmit(TOPIC_TASKS_CHANGED, { kind: 'create', id, task });
+  busEmit(TOPIC_TASKS_CHANGED, { kind: "create", id, task });
   return task;
 }
 
 export async function updateTask(id, partial) {
   const slot = cache.get(id);
-  if (!slot) throw new Error('Unknown task: ' + id);
+  if (!slot) throw new Error("Unknown task: " + id);
   const next = { ...slot.task, ...partial, id };
   await writeById(slot.inodeId, recordFor(next));
   slot.task = next;
-  busEmit(TOPIC_TASKS_CHANGED, { kind: 'update', id, task: next });
+  busEmit(TOPIC_TASKS_CHANGED, { kind: "update", id, task: next });
   return next;
 }
 
@@ -148,10 +156,14 @@ export async function setDone(id, done) {
 export async function deleteTask(id) {
   const slot = cache.get(id);
   if (!slot) return;
-  try { await removeById(slot.inodeId); }
-  catch (err) { console.error('[tasks] delete failed:', err); throw err; }
+  try {
+    await removeById(slot.inodeId);
+  } catch (err) {
+    console.error("[tasks] delete failed:", err);
+    throw err;
+  }
   cache.delete(id);
-  busEmit(TOPIC_TASKS_CHANGED, { kind: 'delete', id });
+  busEmit(TOPIC_TASKS_CHANGED, { kind: "delete", id });
 }
 
 // Remove every completed task in one sweep. Emits a single change event
@@ -160,10 +172,14 @@ export async function clearCompleted() {
   const done = [...cache.values()].filter((e) => e.task.done);
   if (!done.length) return 0;
   for (const slot of done) {
-    try { await removeById(slot.inodeId); cache.delete(slot.id); }
-    catch (err) { console.error('[tasks] clearCompleted failed:', err); }
+    try {
+      await removeById(slot.inodeId);
+      cache.delete(slot.id);
+    } catch (err) {
+      console.error("[tasks] clearCompleted failed:", err);
+    }
   }
-  busEmit(TOPIC_TASKS_CHANGED, { kind: 'clear-completed' });
+  busEmit(TOPIC_TASKS_CHANGED, { kind: "clear-completed" });
   return done.length;
 }
 
@@ -182,6 +198,6 @@ export function watchVfs() {
     cache.clear();
     loaded = false;
     await loadAll();
-    busEmit(TOPIC_TASKS_CHANGED, { kind: 'reload' });
+    busEmit(TOPIC_TASKS_CHANGED, { kind: "reload" });
   });
 }

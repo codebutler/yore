@@ -4,20 +4,20 @@
 //                       short URL scheme `walls:` for the windowed
 //                       app. See js/url-schemes.js.
 export const wallpaperManifest = {
-  label: 'Walls',
-  kind: 'game',
-  category: 'wallpaper',
-  icon: 'px-volleyball',
-  module: () => import('./index.js'),
+  label: "Walls",
+  kind: "game",
+  category: "wallpaper",
+  icon: "px-volleyball",
+  module: () => import("./index.js"),
 };
 
 export const appManifest = {
-  label: 'Walls',
-  kind: 'app',
-  category: 'game',
-  icon: 'px-volleyball',
-  description: 'Pong-style paddle game.',
-  keywords: ['walls', 'pong', 'paddle', 'ball', 'arcade', 'game'],
-  scheme: 'walls',
-  module: () => import('./app.js'),
+  label: "Walls",
+  kind: "app",
+  category: "game",
+  icon: "px-volleyball",
+  description: "Pong-style paddle game.",
+  keywords: ["walls", "pong", "paddle", "ball", "arcade", "game"],
+  scheme: "walls",
+  module: () => import("./app.js"),
 };

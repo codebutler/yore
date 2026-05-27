@@ -8,29 +8,29 @@
 // shipping the drums first so the foundation (transport, scheduler, grid
 // UI, voice library) is exercised before layering more on.
 
-import { importCss } from '../../css-import.js';
+import { importCss } from "../../css-import.js";
 // Adopted into the window's shadow root by mountWindow (manifest `styles`),
 // not the global document — the window is isolated.
-const styleSheet = importCss(import.meta.url, './style.css');
+const styleSheet = importCss(import.meta.url, "./style.css");
 
-import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
-import { on as busOn } from '../../bus.js';
-import { mountWindow } from '../../app-mount.js';
-import { loadTemplate } from '../../template-loader.js';
-import { ensureAudio, getAudioCtx, getMasterGain } from '../../audio.js';
-import { storage } from '../../app-state.js';
-import { VOICES } from './drums.js';
+import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.js";
+import { on as busOn } from "../../bus.js";
+import { mountWindow } from "../../app-mount.js";
+import { loadTemplate } from "../../template-loader.js";
+import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.js";
+import { storage } from "../../app-state.js";
+import { VOICES } from "./drums.js";
 
 const STEP_COUNT = 16;
-const LOOKAHEAD_MS = 25;       // scheduler tick interval
-const SCHEDULE_AHEAD_S = 0.1;  // how far ahead we queue (100ms)
-const STORAGE_KEY = 'cb-groove-state';
+const LOOKAHEAD_MS = 25; // scheduler tick interval
+const SCHEDULE_AHEAD_S = 0.1; // how far ahead we queue (100ms)
+const STORAGE_KEY = "cb-groove-state";
 
-let g = null;        // singleton state
+let g = null; // singleton state
 let mountPromise = null;
 
 function isWinVisible(win) {
-  return !win.classList.contains('minimized') && !win.dataset.closed;
+  return !win.classList.contains("minimized") && !win.dataset.closed;
 }
 
 export function isVisible() {
@@ -50,15 +50,19 @@ async function ensureWindow() {
   if (g) return mountPromise;
   const saved = loadState();
   g = {
-    win: null, grid: null, playBtn: null, bpmInput: null, readout: null,
-    cells: [],                 // [voiceIdx][stepIdx] → cell element
-    pattern: saved.pattern,    // [voiceIdx][stepIdx] → bool
+    win: null,
+    grid: null,
+    playBtn: null,
+    bpmInput: null,
+    readout: null,
+    cells: [], // [voiceIdx][stepIdx] → cell element
+    pattern: saved.pattern, // [voiceIdx][stepIdx] → bool
     bpm: saved.bpm,
     playing: false,
     currentStep: 0,
     nextNoteTime: 0,
     schedTimer: null,
-    uiTimer: null,             // rAF id for playhead repaint
+    uiTimer: null, // rAF id for playhead repaint
   };
   mountPromise = build();
   return mountPromise;
@@ -66,36 +70,36 @@ async function ensureWindow() {
 
 async function build() {
   g.win = await mountWindow({
-    app: 'groove',
-    title: 'Groove',
-    label: 'Groove',
+    app: "groove",
+    title: "Groove",
+    label: "Groove",
     minimized: true,
     isolated: true,
     styles: [styleSheet],
-    body: () => loadTemplate('js/apps/groove/template.html', 'tpl-groove'),
+    body: () => loadTemplate("js/apps/groove/template.html", "tpl-groove"),
   });
 
   const win = g.win;
   const root = /** @type {any} */ (win.$root);
-  g.grid     = root.querySelector('.groove-grid');
-  g.playBtn  = root.querySelector('cb-tool-button[act="play"]');
-  g.bpmInput = root.querySelector('.groove-bpm input');
-  g.readout  = root.querySelector('.groove-step-readout');
+  g.grid = root.querySelector(".groove-grid");
+  g.playBtn = root.querySelector('cb-tool-button[act="play"]');
+  g.bpmInput = root.querySelector(".groove-bpm input");
+  g.readout = root.querySelector(".groove-step-readout");
 
   g.bpmInput.value = g.bpm;
 
   buildGrid();
 
-  root.querySelector('.groove-toolbar').addEventListener('toolbar-action', (e) => {
-    if (e.detail.act === 'play')  togglePlay();
-    if (e.detail.act === 'clear') clearPattern();
+  root.querySelector(".groove-toolbar").addEventListener("toolbar-action", (e) => {
+    if (e.detail.act === "play") togglePlay();
+    if (e.detail.act === "clear") clearPattern();
   });
-  g.bpmInput.addEventListener('input', () => {
+  g.bpmInput.addEventListener("input", () => {
     const v = clampBpm(Number(g.bpmInput.value));
     g.bpm = v;
     saveState();
   });
-  g.bpmInput.addEventListener('change', () => {
+  g.bpmInput.addEventListener("change", () => {
     g.bpmInput.value = g.bpm;
   });
 
@@ -103,8 +107,11 @@ async function build() {
 }
 
 function onKey(e) {
-  if (e.type !== 'keydown') return;
-  if (e.key === ' ') { togglePlay(); e.preventDefault(); }
+  if (e.type !== "keydown") return;
+  if (e.key === " ") {
+    togglePlay();
+    e.preventDefault();
+  }
 }
 
 // ── Grid ────────────────────────────────────────────────────────────
@@ -113,20 +120,20 @@ function buildGrid() {
   g.grid.replaceChildren();
   g.cells = [];
   for (let v = 0; v < VOICES.length; v++) {
-    const label = document.createElement('div');
-    label.className = 'groove-row-label';
+    const label = document.createElement("div");
+    label.className = "groove-row-label";
     label.textContent = VOICES[v].label;
     g.grid.appendChild(label);
 
     const row = [];
     for (let s = 0; s < STEP_COUNT; s++) {
-      const cell = document.createElement('div');
-      cell.className = 'groove-cell';
+      const cell = document.createElement("div");
+      cell.className = "groove-cell";
       cell.dataset.voice = String(v);
       cell.dataset.step = String(s);
-      cell.dataset.beat = (s % 4 === 0) ? '1' : '0';
-      if (g.pattern[v][s]) cell.classList.add('is-on');
-      cell.addEventListener('mousedown', (e) => {
+      cell.dataset.beat = s % 4 === 0 ? "1" : "0";
+      if (g.pattern[v][s]) cell.classList.add("is-on");
+      cell.addEventListener("mousedown", (e) => {
         if (e.button !== 0) return;
         toggleStep(v, s);
         e.preventDefault();
@@ -141,7 +148,7 @@ function buildGrid() {
 function toggleStep(v, s) {
   const on = !g.pattern[v][s];
   g.pattern[v][s] = on;
-  g.cells[v][s].classList.toggle('is-on', on);
+  g.cells[v][s].classList.toggle("is-on", on);
   saveState();
   // Audition the voice when turning it on — instant feedback while the
   // transport isn't running, otherwise rely on the next step trigger.
@@ -155,7 +162,7 @@ function clearPattern() {
   for (let v = 0; v < VOICES.length; v++) {
     for (let s = 0; s < STEP_COUNT; s++) {
       g.pattern[v][s] = false;
-      g.cells[v][s].classList.remove('is-on');
+      g.cells[v][s].classList.remove("is-on");
     }
   }
   saveState();
@@ -176,25 +183,31 @@ function togglePlay() {
 function start() {
   ensureAudio();
   const ctx = getAudioCtx();
-  if (ctx.state === 'suspended') ctx.resume();
+  if (ctx.state === "suspended") ctx.resume();
   g.playing = true;
   g.currentStep = 0;
   g.nextNoteTime = ctx.currentTime + 0.05;
-  g.playBtn.classList.add('is-playing');
-  g.playBtn.querySelector('.groove-play-icon').className = 'groove-play-icon px-icon px-stop';
+  g.playBtn.classList.add("is-playing");
+  g.playBtn.querySelector(".groove-play-icon").className = "groove-play-icon px-icon px-stop";
   g.schedTimer = setInterval(scheduler, LOOKAHEAD_MS);
   startPlayheadLoop();
 }
 
 function stop() {
   g.playing = false;
-  if (g.schedTimer) { clearInterval(g.schedTimer); g.schedTimer = null; }
-  if (g.uiTimer) { cancelAnimationFrame(g.uiTimer); g.uiTimer = null; }
-  g.playBtn.classList.remove('is-playing');
-  g.playBtn.querySelector('.groove-play-icon').className = 'groove-play-icon px-icon px-play';
+  if (g.schedTimer) {
+    clearInterval(g.schedTimer);
+    g.schedTimer = null;
+  }
+  if (g.uiTimer) {
+    cancelAnimationFrame(g.uiTimer);
+    g.uiTimer = null;
+  }
+  g.playBtn.classList.remove("is-playing");
+  g.playBtn.querySelector(".groove-play-icon").className = "groove-play-icon px-icon px-play";
   // Clear playhead highlight.
-  for (const row of g.cells) for (const c of row) c.classList.remove('is-current');
-  if (g.readout) g.readout.textContent = '1/16';
+  for (const row of g.cells) for (const c of row) c.classList.remove("is-current");
+  if (g.readout) g.readout.textContent = "1/16";
 }
 
 function scheduler() {
@@ -242,7 +255,7 @@ function paintPlayhead(step) {
   for (let v = 0; v < VOICES.length; v++) {
     const row = g.cells[v];
     for (let s = 0; s < STEP_COUNT; s++) {
-      row[s].classList.toggle('is-current', s === step);
+      row[s].classList.toggle("is-current", s === step);
     }
   }
   if (g.readout) g.readout.textContent = `${step + 1}/16`;
@@ -285,7 +298,7 @@ busOn(TOPIC_BEFORE_CLOSE, (win) => {
   if (g?.win === win) stop();
 });
 
-window.addEventListener('pagehide', () => {
+window.addEventListener("pagehide", () => {
   if (g) stop();
 });
 

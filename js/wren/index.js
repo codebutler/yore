@@ -10,7 +10,7 @@
 // overlapping runs would corrupt each other. We chain runs through `tail` to
 // guarantee one at a time.
 
-import createWrenModule from '../../vendor/wren/wren.mjs';
+import createWrenModule from "../../vendor/wren/wren.mjs";
 
 // Every script is compiled with this line prepended, so a button script can
 // be a bare `Slide.next()` rather than boilerplate. Errors reported in the
@@ -47,16 +47,19 @@ let tail = Promise.resolve();
 export function runWren(source, host) {
   const job = () => execute(source, host);
   const p = tail.then(job, job);
-  tail = p.then(() => {}, () => {});  // keep the chain alive past failures
+  tail = p.then(
+    () => {},
+    () => {},
+  ); // keep the chain alive past failures
   return p;
 }
 
 async function execute(source, host) {
   const Module = await loadModule();
   globalThis.__wrenHost = adapt(host);
-  const ptr = allocUtf8(Module, PRELUDE + String(source ?? ''));
+  const ptr = allocUtf8(Module, PRELUDE + String(source ?? ""));
   try {
-    return await Module.ccall('wren_run', 'number', ['number'], [ptr], { async: true });
+    return await Module.ccall("wren_run", "number", ["number"], [ptr], { async: true });
   } finally {
     Module._free(ptr);
     globalThis.__wrenHost = null;
@@ -68,19 +71,23 @@ async function execute(source, host) {
 // supplying console-logging defaults for write/error.
 function adapt(host) {
   return {
-    goTo:     (i) => host.goTo(i | 0),
-    count:    () => host.count() | 0,
-    index:    () => host.index() | 0,
-    beep:     () => host.beep(),
-    openUrl:  (url) => host.openUrl(url),
+    goTo: (i) => host.goTo(i | 0),
+    count: () => host.count() | 0,
+    index: () => host.index() | 0,
+    beep: () => host.beep(),
+    openUrl: (url) => host.openUrl(url),
     openFile: (path) => host.openFile(path),
-    answer:   (message) => Promise.resolve(host.answer(message)),
-    wait:     (seconds) => Promise.resolve(host.wait(seconds)),
-    write:    host.write || ((text) => { if (text !== '\n') console.log('[wren]', String(text).replace(/\n$/, '')); }),
-    error:    (type, module, line, message) => {
-      const adjusted = module === 'main' && line >= 0 ? line - PRELUDE_LINES : line;
+    answer: (message) => Promise.resolve(host.answer(message)),
+    wait: (seconds) => Promise.resolve(host.wait(seconds)),
+    write:
+      host.write ||
+      ((text) => {
+        if (text !== "\n") console.log("[wren]", String(text).replace(/\n$/, ""));
+      }),
+    error: (type, module, line, message) => {
+      const adjusted = module === "main" && line >= 0 ? line - PRELUDE_LINES : line;
       if (host.error) host.error(type, module, adjusted, message);
-      else console.warn('[wren] error', module, adjusted, message);
+      else console.warn("[wren] error", module, adjusted, message);
     },
   };
 }

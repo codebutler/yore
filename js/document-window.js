@@ -39,26 +39,26 @@ import {
   moveToTrash as vfsMoveToTrash,
   uniqueName as vfsUniqueName,
   isWritablePath,
-} from './vfs/index.js';
-import { openMenu } from './menu.js';
-import { confirmDialog, promptDialog, alertDialog } from './dialog.js';
-import { pickPath } from './file-picker.js';
-import { hideWindowGroup, setWindowDirty } from './window-actions.js';
-import { followById } from './follow-by-id.js';
-import { getInstanceWindow } from './app-mount.js';
-import { buildExportMenuItem } from './doc-export.js';
+} from "./vfs/index.js";
+import { openMenu } from "./menu.js";
+import { confirmDialog, promptDialog, alertDialog } from "./dialog.js";
+import { pickPath } from "./file-picker.js";
+import { hideWindowGroup, setWindowDirty } from "./window-actions.js";
+import { followById } from "./follow-by-id.js";
+import { getInstanceWindow } from "./app-mount.js";
+import { buildExportMenuItem } from "./doc-export.js";
 
 function basename(p) {
-  if (!p) return '';
-  return p.slice(p.lastIndexOf('/') + 1);
+  if (!p) return "";
+  return p.slice(p.lastIndexOf("/") + 1);
 }
 function dirname(p) {
-  if (!p) return '';
-  const i = p.lastIndexOf('/');
-  return i <= 0 ? '/' : p.slice(0, i);
+  if (!p) return "";
+  const i = p.lastIndexOf("/");
+  return i <= 0 ? "/" : p.slice(0, i);
 }
 
-const LIBRARY_ROOT = '/Home/Library';
+const LIBRARY_ROOT = "/Home/Library";
 
 function draftsDir(appLabel) {
   return `${LIBRARY_ROOT}/${appLabel}/Drafts`;
@@ -76,18 +76,17 @@ function draftsDir(appLabel) {
 // the first time the document app launches after this lands.
 async function ensureDraftsDir(documentCfg) {
   const { appLabel, folderIcon } = documentCfg;
-  const segments = ['Home', 'Library', appLabel, 'Drafts'];
+  const segments = ["Home", "Library", appLabel, "Drafts"];
   const iconedIndex = segments.length - 2; // /Home/Library/<appLabel>
-  let cur = '';
+  let cur = "";
   for (let i = 0; i < segments.length; i++) {
-    cur += '/' + segments[i];
-    if (cur === '/Home') continue;
-    const opts = (folderIcon && i === iconedIndex)
-      ? { icon: appFolderIcon(folderIcon) }
-      : undefined;
-    try { await vfsMkdir(cur, opts); }
-    catch (err) {
-      if (err?.code !== 'EEXIST' && err?.code !== 'EISDIR') throw err;
+    cur += "/" + segments[i];
+    if (cur === "/Home") continue;
+    const opts = folderIcon && i === iconedIndex ? { icon: appFolderIcon(folderIcon) } : undefined;
+    try {
+      await vfsMkdir(cur, opts);
+    } catch (err) {
+      if (err?.code !== "EEXIST" && err?.code !== "EISDIR") throw err;
     }
   }
   return draftsDir(appLabel);
@@ -100,9 +99,13 @@ async function ensureDraftsDir(documentCfg) {
 export async function nextDraftName(appLabel) {
   const dir = draftsDir(appLabel);
   let entries = [];
-  try { entries = await vfsList(dir); } catch { entries = []; }
+  try {
+    entries = await vfsList(dir);
+  } catch {
+    entries = [];
+  }
   const used = new Set(entries.map((e) => e.name));
-  if (!used.has('Draft')) return 'Draft';
+  if (!used.has("Draft")) return "Draft";
   for (let n = 2; n < 10000; n++) {
     const candidate = `Draft ${n}`;
     if (!used.has(candidate)) return candidate;
@@ -118,9 +121,8 @@ export async function createDraft(documentCfg) {
   const dir = draftsDir(documentCfg.appLabel);
   const name = await nextDraftName(documentCfg.appLabel);
   const path = `${dir}/${name}`;
-  const body = typeof documentCfg.draftBody === 'function'
-    ? documentCfg.draftBody()
-    : documentCfg.draftBody;
+  const body =
+    typeof documentCfg.draftBody === "function" ? documentCfg.draftBody() : documentCfg.draftBody;
   await vfsWrite(path, body);
   return path;
 }
@@ -132,8 +134,11 @@ export async function createDraft(documentCfg) {
 export async function currentPath(win) {
   const id = win?.dataset?.instanceKey;
   if (!id) return null;
-  try { return await vfsPathFor(id); }
-  catch { return null; }
+  try {
+    return await vfsPathFor(id);
+  } catch {
+    return null;
+  }
 }
 
 // Opens the document-window menu anchored to the clicked title region.
@@ -150,13 +155,16 @@ export async function openDocumentMenu(win, documentCfg, anchorEl) {
   const rect = anchorEl.getBoundingClientRect();
   /** @type {any[]} */
   const items = [
-    { label: 'New',       action: () => doNew(documentCfg) },
-    { label: 'Open…',     action: () => doOpen(documentCfg) },
-    { label: 'Recents',   disabled: recents.length === 0,
+    { label: "New", action: () => doNew(documentCfg) },
+    { label: "Open…", action: () => doOpen(documentCfg) },
+    {
+      label: "Recents",
+      disabled: recents.length === 0,
       items: recents.map((p) => ({
         label: basename(p),
         action: () => documentCfg.open(p),
-      })) },
+      })),
+    },
     { separator: true },
   ];
   // Undo/Redo — present for any document app that has installed a history
@@ -165,31 +173,28 @@ export async function openDocumentMenu(win, documentCfg, anchorEl) {
   // session) through the manager's enabled() predicate.
   if (win._history) {
     items.push(
-      { label: 'Undo', disabled: !win._history.canUndo(), action: () => win._history.undo() },
-      { label: 'Redo', disabled: !win._history.canRedo(), action: () => win._history.redo() },
+      { label: "Undo", disabled: !win._history.canUndo(), action: () => win._history.undo() },
+      { label: "Redo", disabled: !win._history.canRedo(), action: () => win._history.redo() },
       { separator: true },
     );
   }
   if (draft) {
-    items.push({ label: 'Save…', disabled: !path,
-      action: () => doSave(win, documentCfg) });
+    items.push({ label: "Save…", disabled: !path, action: () => doSave(win, documentCfg) });
   } else {
-    items.push({ label: 'Move…', disabled: !path || !writable,
-      action: () => doMove(win) });
+    items.push({ label: "Move…", disabled: !path || !writable, action: () => doMove(win) });
   }
   // Export (PDF + per-app formats) — saves a converted copy into the VFS.
   // Apps opt in via documentCfg.exporter; absent it, no item is added.
   const exportItem = buildExportMenuItem(win, documentCfg);
   if (exportItem) items.push(exportItem);
-  items.push({ label: 'Duplicate', disabled: !path,
-    action: () => doDuplicate(win, documentCfg) });
+  items.push({ label: "Duplicate", disabled: !path, action: () => doDuplicate(win, documentCfg) });
   // Optional per-app extension: extraMenuItems(win) → extra items appended
   // after the built-in set. Field is omitted by most apps; skipping it
   // produces the same menu as before.
-  if (typeof documentCfg.extraMenuItems === 'function') {
+  if (typeof documentCfg.extraMenuItems === "function") {
     const extras = documentCfg.extraMenuItems(win);
     for (const item of extras) {
-      if (item.type === 'separator' || item.separator) items.push({ separator: true });
+      if (item.type === "separator" || item.separator) items.push({ separator: true });
       else items.push({ label: item.label, action: item.action, disabled: item.disabled });
     }
   }
@@ -203,13 +208,16 @@ async function doNew(documentCfg) {
 
 async function doOpen(documentCfg) {
   let start = `${LIBRARY_ROOT}/${documentCfg.appLabel}/Drafts`;
-  try { await ensureDraftsDir(documentCfg); }
-  catch { start = '/Home'; }
+  try {
+    await ensureDraftsDir(documentCfg);
+  } catch {
+    start = "/Home";
+  }
   const picked = await pickPath({
     title: `Open ${documentCfg.appLabel}`,
-    mode: 'file',
+    mode: "file",
     startPath: start,
-    okLabel: 'Open',
+    okLabel: "Open",
   });
   if (!picked) return;
   documentCfg.open(picked);
@@ -218,16 +226,19 @@ async function doOpen(documentCfg) {
 async function doSave(win, documentCfg) {
   const path = await currentPath(win);
   if (!path || !isDraftPath(documentCfg, path)) return;
-  const next = await promptDialog('Save as:', { title: 'Save', okLabel: 'Save' });
+  const next = await promptDialog("Save as:", { title: "Save", okLabel: "Save" });
   if (next == null) return;
   const trimmed = next.trim();
   if (!trimmed) return;
-  if (trimmed.includes('/')) {
-    await alertDialog('Name cannot contain "/".', { title: 'Save' });
+  if (trimmed.includes("/")) {
+    await alertDialog('Name cannot contain "/".', { title: "Save" });
     return;
   }
-  try { await promoteDraftToDocuments(documentCfg, path, trimmed); }
-  catch (e) { console.warn('[document] save failed:', e); }
+  try {
+    await promoteDraftToDocuments(documentCfg, path, trimmed);
+  } catch (e) {
+    console.warn("[document] save failed:", e);
+  }
 }
 
 // Move a draft into /Home/Documents/<AppLabel>/<unique name>. Returns
@@ -246,14 +257,14 @@ async function doMove(win) {
   if (!path) return;
   const picked = await pickPath({
     title: `Move ${basename(path)}`,
-    mode: 'directory',
+    mode: "directory",
     startPath: dirname(path),
-    okLabel: 'Move',
+    okLabel: "Move",
   });
   if (!picked) return;
   if (picked === dirname(path)) return;
   const name = basename(path);
-  const target = `${picked === '/' ? '' : picked}/${name}`;
+  const target = `${picked === "/" ? "" : picked}/${name}`;
   await vfsMove(path, target);
 }
 
@@ -272,13 +283,15 @@ async function doDuplicate(win, documentCfg) {
   // any other edited draft. If the source was clean (untouched draft
   // or saved file), the duplicate is just a copy of on-disk content —
   // nothing to lose on close.
-  if (!win.hasAttribute('data-dirty')) return;
+  if (!win.hasAttribute("data-dirty")) return;
   try {
     const s = await vfsStat(target);
-    const appId = win.getAttribute('app');
+    const appId = win.getAttribute("app");
     const newWin = getInstanceWindow(appId, s.id);
     if (newWin) markDocumentEdited(newWin);
-  } catch (e) { console.warn('[document] mark duplicate edited failed:', e); }
+  } catch (e) {
+    console.warn("[document] mark duplicate edited failed:", e);
+  }
 }
 
 // True when `path` lives inside the drafts dir for `documentCfg.appLabel`.
@@ -307,20 +320,23 @@ export function isDraftPath(documentCfg, path) {
 const pendingRestoredEdited = new Set();
 
 function defaultDraftBody(documentCfg) {
-  const b = typeof documentCfg.draftBody === 'function'
-    ? documentCfg.draftBody()
-    : documentCfg.draftBody;
+  const b =
+    typeof documentCfg.draftBody === "function" ? documentCfg.draftBody() : documentCfg.draftBody;
   return b?.body;
 }
 
 export async function restoreDrafts(documentCfg) {
   const dir = `${LIBRARY_ROOT}/${documentCfg.appLabel}/Drafts`;
   let entries = [];
-  try { entries = await vfsList(dir); } catch { return 0; }
+  try {
+    entries = await vfsList(dir);
+  } catch {
+    return 0;
+  }
   const defaultBody = defaultDraftBody(documentCfg);
   let opened = 0;
   for (const e of entries) {
-    if (e.type === 'folder') continue;
+    if (e.type === "folder") continue;
     const path = `${dir}/${e.name}`;
     try {
       const rec = await vfsRead(path);
@@ -332,7 +348,7 @@ export async function restoreDrafts(documentCfg) {
       // hook only checks inode id, so this branch is a no-op there
       // and the worst case is "untouched draft on restore got silent
       // delete" which matches today's behavior.
-      console.warn('[document] restoreDrafts read failed:', err);
+      console.warn("[document] restoreDrafts read failed:", err);
     }
     documentCfg.open(path);
     opened++;
@@ -353,10 +369,10 @@ export function installDocumentClose(win, documentCfg) {
     // Untouched draft → silently delete on close. The user never typed
     // anything; nothing to lose.
     if (!win._documentEdited) return true;
-    const ok = await confirmDialog('Delete this draft?', {
-      title: 'Close Draft',
-      okLabel: 'Delete',
-      cancelLabel: 'Cancel',
+    const ok = await confirmDialog("Delete this draft?", {
+      title: "Close Draft",
+      okLabel: "Delete",
+      cancelLabel: "Cancel",
     });
     return ok;
   };
@@ -369,7 +385,9 @@ export function installDocumentClose(win, documentCfg) {
         // recover from an accidental Delete.
         if (win._documentEdited) await vfsMoveToTrash(path);
         else await vfsRemove(path);
-      } catch (e) { console.warn('[document] delete failed:', e); }
+      } catch (e) {
+        console.warn("[document] delete failed:", e);
+      }
     }
     // closeWindow already ran the dirty-cluster check before invoking
     // _closeAction; skipping here avoids re-prompting the user.
@@ -417,12 +435,16 @@ function recentsKey(documentCfg) {
   return `cb.document.recents:${documentCfg.appLabel}`;
 }
 function loadRecents(documentCfg) {
-  try { return JSON.parse(localStorage.getItem(recentsKey(documentCfg)) || '[]'); }
-  catch { return []; }
+  try {
+    return JSON.parse(localStorage.getItem(recentsKey(documentCfg)) || "[]");
+  } catch {
+    return [];
+  }
 }
 function saveRecents(documentCfg, list) {
-  try { localStorage.setItem(recentsKey(documentCfg), JSON.stringify(list)); }
-  catch {}
+  try {
+    localStorage.setItem(recentsKey(documentCfg), JSON.stringify(list));
+  } catch {}
 }
 function noteRecent(documentCfg, path) {
   if (!path || isDraftPath(documentCfg, path)) return;
@@ -443,22 +465,21 @@ export function markDocumentEdited(win) {
   win._documentApplyDirty?.();
 }
 
-const DOCUMENTS_ROOT = '/Home/Documents';
+const DOCUMENTS_ROOT = "/Home/Documents";
 
 async function ensureDocumentsDir(documentCfg) {
   const { appLabel, folderIcon } = documentCfg;
-  const segments = ['Home', 'Documents', appLabel];
+  const segments = ["Home", "Documents", appLabel];
   const iconedIndex = segments.length - 1; // /Home/Documents/<appLabel>
-  let cur = '';
+  let cur = "";
   for (let i = 0; i < segments.length; i++) {
-    cur += '/' + segments[i];
-    if (cur === '/Home') continue;
-    const opts = (folderIcon && i === iconedIndex)
-      ? { icon: appFolderIcon(folderIcon) }
-      : undefined;
-    try { await vfsMkdir(cur, opts); }
-    catch (err) {
-      if (err?.code !== 'EEXIST' && err?.code !== 'EISDIR') throw err;
+    cur += "/" + segments[i];
+    if (cur === "/Home") continue;
+    const opts = folderIcon && i === iconedIndex ? { icon: appFolderIcon(folderIcon) } : undefined;
+    try {
+      await vfsMkdir(cur, opts);
+    } catch (err) {
+      if (err?.code !== "EEXIST" && err?.code !== "EISDIR") throw err;
     }
   }
   return `${DOCUMENTS_ROOT}/${appLabel}`;
@@ -471,9 +492,9 @@ async function ensureDocumentsDir(documentCfg) {
 // Saved files are renamed in place. followById on the app side picks up
 // the new path and refreshes the displayed label.
 export function installDocumentRename(win, documentCfg) {
-  const labelEl = win.querySelector('cb-titlebar > .cb-title > .cb-title-label');
+  const labelEl = win.querySelector("cb-titlebar > .cb-title > .cb-title-label");
   if (!labelEl) return;
-  labelEl.addEventListener('dblclick', async (e) => {
+  labelEl.addEventListener("dblclick", async (e) => {
     if (labelEl.isContentEditable) return;
     e.stopPropagation();
     e.preventDefault();
@@ -490,13 +511,13 @@ export function installDocumentRename(win, documentCfg) {
 }
 
 function beginRename(win, documentCfg, labelEl) {
-  const originalText = labelEl.textContent || '';
+  const originalText = labelEl.textContent || "";
   // Strip the leading dirty marker ("• ") so the user edits the bare
   // filename. The app's own updateTitle re-adds the marker if needed
   // after the rename completes.
-  const editingFrom = originalText.replace(/^•\s*/, '');
+  const editingFrom = originalText.replace(/^•\s*/, "");
   labelEl.textContent = editingFrom;
-  labelEl.setAttribute('contenteditable', 'plaintext-only');
+  labelEl.setAttribute("contenteditable", "plaintext-only");
 
   const sel = window.getSelection();
   const range = document.createRange();
@@ -507,9 +528,9 @@ function beginRename(win, documentCfg, labelEl) {
 
   let committed = false;
   const cleanup = () => {
-    labelEl.removeAttribute('contenteditable');
-    labelEl.removeEventListener('keydown', onKey);
-    labelEl.removeEventListener('blur', onBlur);
+    labelEl.removeAttribute("contenteditable");
+    labelEl.removeEventListener("keydown", onKey);
+    labelEl.removeEventListener("blur", onBlur);
   };
   const cancel = () => {
     if (committed) return;
@@ -521,8 +542,8 @@ function beginRename(win, documentCfg, labelEl) {
     if (committed) return;
     committed = true;
     cleanup();
-    const next = (labelEl.textContent || '').trim();
-    if (!next || next === editingFrom || next.includes('/')) {
+    const next = (labelEl.textContent || "").trim();
+    if (!next || next === editingFrom || next.includes("/")) {
       labelEl.textContent = originalText;
       return;
     }
@@ -536,20 +557,27 @@ function beginRename(win, documentCfg, labelEl) {
         await promoteDraftToDocuments(documentCfg, path, next);
       } else {
         const parent = dirname(path);
-        await vfsMove(path, `${parent === '/' ? '' : parent}/${next}`);
+        await vfsMove(path, `${parent === "/" ? "" : parent}/${next}`);
       }
       // followById in the app fires updateTitle, which rewrites the
       // label. No manual textContent set needed here.
     } catch (e) {
-      console.warn('[document] rename failed:', e);
+      console.warn("[document] rename failed:", e);
       labelEl.textContent = originalText;
     }
   };
   const onKey = (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); commit(); }
-    else if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+    if (e.key === "Enter") {
+      e.preventDefault();
+      commit();
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      cancel();
+    }
   };
-  const onBlur = () => { commit(); };
-  labelEl.addEventListener('keydown', onKey);
-  labelEl.addEventListener('blur', onBlur);
+  const onBlur = () => {
+    commit();
+  };
+  labelEl.addEventListener("keydown", onKey);
+  labelEl.addEventListener("blur", onBlur);
 }

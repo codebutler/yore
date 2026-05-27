@@ -11,26 +11,33 @@
  * } }} opts
  */
 export function createVideoBackend({ stage, callbacks }) {
-  const el = document.createElement('video');
-  el.className = 'flick-video';
+  const el = document.createElement("video");
+  el.className = "flick-video";
   el.playsInline = true;
-  el.preload = 'metadata';
+  el.preload = "metadata";
   stage.appendChild(el);
 
-  el.addEventListener('loadedmetadata', () => callbacks.onLoaded?.());
-  el.addEventListener('timeupdate',     () => callbacks.onProgress?.());
-  el.addEventListener('play',  () => callbacks.onPlayingChange?.(true));
-  el.addEventListener('pause', () => callbacks.onPlayingChange?.(false));
-  el.addEventListener('ended', () => callbacks.onPlayingChange?.(false));
+  el.addEventListener("loadedmetadata", () => callbacks.onLoaded?.());
+  el.addEventListener("timeupdate", () => callbacks.onProgress?.());
+  el.addEventListener("play", () => callbacks.onPlayingChange?.(true));
+  el.addEventListener("pause", () => callbacks.onPlayingChange?.(false));
+  el.addEventListener("ended", () => callbacks.onPlayingChange?.(false));
 
-  async function load({ url }) { el.src = url; }
-
-  async function play() {
-    try { await el.play(); }
-    catch (err) { console.warn('[flick] video play failed:', err); }
+  async function load({ url }) {
+    el.src = url;
   }
 
-  function pause() { el.pause(); }
+  async function play() {
+    try {
+      await el.play();
+    } catch (err) {
+      console.warn("[flick] video play failed:", err);
+    }
+  }
+
+  function pause() {
+    el.pause();
+  }
 
   // Video seeks in ms — seek bar max is duration in ms.
   function seek(ms) {
@@ -38,22 +45,43 @@ export function createVideoBackend({ stage, callbacks }) {
     callbacks.onProgress?.();
   }
 
-  function isPlaying() { return !el.paused && !el.ended; }
-  function getCurrentMs() { return (el.currentTime || 0) * 1000; }
-  function getDurationMs() { return (el.duration   || 0) * 1000; }
-  function getSeekMax() { return getDurationMs(); }
-  function getSeekValue() { return getCurrentMs(); }
+  function isPlaying() {
+    return !el.paused && !el.ended;
+  }
+  function getCurrentMs() {
+    return (el.currentTime || 0) * 1000;
+  }
+  function getDurationMs() {
+    return (el.duration || 0) * 1000;
+  }
+  function getSeekMax() {
+    return getDurationMs();
+  }
+  function getSeekValue() {
+    return getCurrentMs();
+  }
 
   function dispose() {
-    try { el.pause(); el.src = ''; el.remove(); }
-    catch { /* best-effort */ }
+    try {
+      el.pause();
+      el.src = "";
+      el.remove();
+    } catch {
+      /* best-effort */
+    }
   }
 
   return {
-    kind: 'video',
-    load, play, pause, seek,
-    isPlaying, getCurrentMs, getDurationMs,
-    getSeekMax, getSeekValue,
+    kind: "video",
+    load,
+    play,
+    pause,
+    seek,
+    isPlaying,
+    getCurrentMs,
+    getDurationMs,
+    getSeekMax,
+    getSeekValue,
     dispose,
   };
 }

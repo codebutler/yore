@@ -6,21 +6,20 @@
 // js/time.js `now()`, which pins the year) — these functions never read the
 // wall clock, which keeps them deterministic and testable.
 
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-                'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** Format a Date as a local 'YYYY-MM-DD' string. */
 export function toDateStr(d) {
   const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
   return `${y}-${m}-${day}`;
 }
 
 /** Parse 'YYYY-MM-DD' into a Date at local midnight, or null if invalid. */
 export function parseDateStr(s) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s ?? ''));
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s ?? ""));
   if (!m) return null;
   const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
   return Number.isNaN(d.getTime()) ? null : d;
@@ -44,11 +43,11 @@ export function dayDiff(aStr, bStr) {
 /** Human label for a due date relative to `todayStr` ('' if no/invalid date). */
 export function formatDue(dueStr, todayStr) {
   const d = parseDateStr(dueStr);
-  if (!d) return '';
+  if (!d) return "";
   const diff = dayDiff(dueStr, todayStr);
-  if (diff === 0) return 'Today';
-  if (diff === 1) return 'Tomorrow';
-  if (diff === -1) return 'Yesterday';
+  if (diff === 0) return "Today";
+  if (diff === 1) return "Tomorrow";
+  if (diff === -1) return "Yesterday";
   if (diff > 1 && diff <= 6) return WEEKDAYS[d.getDay()];
   const today = parseDateStr(todayStr);
   const label = `${MONTHS[d.getMonth()]} ${d.getDate()}`;
@@ -61,10 +60,10 @@ export function formatDue(dueStr, todayStr) {
 /** CSS state class for a due chip: 'is-overdue', 'is-today', or ''. */
 export function dueClass(dueStr, todayStr) {
   const diff = dayDiff(dueStr, todayStr);
-  if (Number.isNaN(diff)) return '';
-  if (diff < 0) return 'is-overdue';
-  if (diff === 0) return 'is-today';
-  return '';
+  if (Number.isNaN(diff)) return "";
+  if (diff < 0) return "is-overdue";
+  if (diff === 0) return "is-today";
+  return "";
 }
 
 /** True when an (active) task's due date wants attention: overdue or today. */

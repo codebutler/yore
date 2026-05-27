@@ -4,5 +4,5 @@
 
 class CbDesktop extends HTMLElement {}
 class CbDesktopIcon extends HTMLElement {}
-customElements.define('cb-desktop', CbDesktop);
-customElements.define('cb-desktop-icon', CbDesktopIcon);
+customElements.define("cb-desktop", CbDesktop);
+customElements.define("cb-desktop-icon", CbDesktopIcon);

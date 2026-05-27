@@ -15,18 +15,18 @@
 // NOT signed, so any integrity-sensitive payload must go in `body`
 // (which is signed).
 
-import { emit as busEmit } from '../../bus.js';
-import { current as currentIdentity, loadOrCreate as loadIdentity } from './identity.js';
-import { signEnvelope, newMsgId } from './protocol.js';
-import { writeMessage } from './store.js';
-import { retryAllPending, TOPIC_OUTBOX } from './net.js';
+import { emit as busEmit } from "../../bus.js";
+import { current as currentIdentity, loadOrCreate as loadIdentity } from "./identity.js";
+import { signEnvelope, newMsgId } from "./protocol.js";
+import { writeMessage } from "./store.js";
+import { retryAllPending, TOPIC_OUTBOX } from "./net.js";
 
 // sendEnvelope({ to, subject, body, kind?, extras? })
 // → { id, msgId } once queued. Does NOT wait for delivery.
 /** @param {{ to: string, subject?: string, body?: string, kind?: string, extras?: object }} envelope */
-export async function sendEnvelope({ to, subject = '', body = '', kind, extras }) {
-  if (typeof to !== 'string' || !/^[0-9a-f]{64}$/i.test(to)) {
-    throw new Error('sendEnvelope: `to` must be a 64-char hex pubkey');
+export async function sendEnvelope({ to, subject = "", body = "", kind, extras }) {
+  if (typeof to !== "string" || !/^[0-9a-f]{64}$/i.test(to)) {
+    throw new Error("sendEnvelope: `to` must be a 64-char hex pubkey");
   }
   await loadIdentity();
   const me = currentIdentity();
@@ -36,18 +36,18 @@ export async function sendEnvelope({ to, subject = '', body = '', kind, extras }
     from: me.signingPubkey,
     fromName: me.screenName,
     to,
-    toName: '',
-    subject: String(subject || ''),
-    body: String(body || ''),
+    toName: "",
+    subject: String(subject || ""),
+    body: String(body || ""),
     sentAt: Date.now(),
     attempts: 0,
     lastAttemptAt: 0,
   };
   if (kind) envelope.kind = kind;
-  if (extras && typeof extras === 'object') Object.assign(envelope, extras);
+  if (extras && typeof extras === "object") Object.assign(envelope, extras);
   envelope.sig = await signEnvelope(envelope, me.signingPrivateKey);
-  const { id } = await writeMessage('Outbox', envelope);
+  const { id } = await writeMessage("Outbox", envelope);
   busEmit(TOPIC_OUTBOX);
-  retryAllPending().catch((e) => console.error('[mail] retry from sendEnvelope:', e));
+  retryAllPending().catch((e) => console.error("[mail] retry from sendEnvelope:", e));
   return { id, msgId: envelope.msgId };
 }

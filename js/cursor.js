@@ -6,10 +6,14 @@
 // preventDefault — see canvas-grid.js's pointermove note) and right
 // up through click handlers.
 
-let x = 0, y = 0;
-function track(e) { x = e.clientX; y = e.clientY; }
-window.addEventListener('pointermove', track, { capture: true, passive: true });
-window.addEventListener('pointerdown', track, { capture: true, passive: true });
+let x = 0,
+  y = 0;
+function track(e) {
+  x = e.clientX;
+  y = e.clientY;
+}
+window.addEventListener("pointermove", track, { capture: true, passive: true });
+window.addEventListener("pointerdown", track, { capture: true, passive: true });
 
 export function cursorPosition() {
   return { x, y };

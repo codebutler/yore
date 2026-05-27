@@ -26,13 +26,13 @@
 // looked up at call time so apps can register before/after the taskbar
 // mounts (the registration is buffered until the container exists).
 
-import { registerTrayIcon, unregisterTrayIcon } from '../app-registry.js';
-import { refreshIfShowing as refreshTooltipIfShowing } from '../tooltip.js';
+import { registerTrayIcon, unregisterTrayIcon } from "../app-registry.js";
+import { refreshIfShowing as refreshTooltipIfShowing } from "../tooltip.js";
 
-const icons = new Map();   // id → { label, icon, attention, onClick, onContextMenu }
+const icons = new Map(); // id → { label, icon, attention, onClick, onContextMenu }
 
 function trayEl() {
-  return document.querySelector('cb-tray');
+  return document.querySelector("cb-tray");
 }
 
 // Toggle the .is-empty class on the container so the strip itself
@@ -41,19 +41,19 @@ function trayEl() {
 function syncEmptyState() {
   const tray = trayEl();
   if (!tray) return;
-  const hasAny = tray.querySelector('cb-tray-icon:not(.leaving)');
-  tray.classList.toggle('is-empty', !hasAny);
+  const hasAny = tray.querySelector("cb-tray-icon:not(.leaving)");
+  tray.classList.toggle("is-empty", !hasAny);
 }
 
 function setGlyph(node, icon) {
   // node is the inner cb-tray-glyph span. Replace its content.
-  node.textContent = '';
+  node.textContent = "";
   if (!icon) return;
-  if (typeof icon === 'string') {
+  if (typeof icon === "string") {
     // Pixelarticon class
-    node.className = 'cb-tray-glyph px-icon ' + icon;
+    node.className = "cb-tray-glyph px-icon " + icon;
   } else if (icon instanceof Node) {
-    node.className = 'cb-tray-glyph';
+    node.className = "cb-tray-glyph";
     node.appendChild(icon);
   }
 }
@@ -63,47 +63,51 @@ function render(id) {
   if (!tray) return;
   const spec = icons.get(id);
   if (!spec) return;
-  let el = /** @type {HTMLElement & { _clickWired?: boolean, _ctxWired?: boolean }} */ (tray.querySelector(`cb-tray-icon[data-id="${id}"]`));
+  let el = /** @type {HTMLElement & { _clickWired?: boolean, _ctxWired?: boolean }} */ (
+    tray.querySelector(`cb-tray-icon[data-id="${id}"]`)
+  );
   if (!el) {
-    el = /** @type {HTMLElement & { _clickWired?: boolean, _ctxWired?: boolean }} */ (document.createElement('cb-tray-icon'));
+    el = /** @type {HTMLElement & { _clickWired?: boolean, _ctxWired?: boolean }} */ (
+      document.createElement("cb-tray-icon")
+    );
     el.dataset.id = id;
     // Enter animation: starts collapsed (width 0, opacity 0) and
     // transitions to natural width on the next frame.
-    el.classList.add('entering');
+    el.classList.add("entering");
     tray.appendChild(el);
     registerTrayIcon(id, el);
     // Drop the is-empty class FIRST so the container re-expands in the
     // same frame the icon starts sliding in.
     syncEmptyState();
-    requestAnimationFrame(() => el.classList.remove('entering'));
+    requestAnimationFrame(() => el.classList.remove("entering"));
   }
   // data-tooltip drives the custom hover tooltip (see js/tooltip.js).
   // We deliberately do NOT set the `title` attribute — the browser's
   // native tooltip would race with ours.
   el.dataset.tooltip = spec.label || id;
-  el.setAttribute('aria-label', spec.label || id);
+  el.setAttribute("aria-label", spec.label || id);
   // If the tooltip is already visible for this icon, refresh its text
   // in place so updates (e.g. Amp's now-playing change) don't wait
   // for a re-hover.
   refreshTooltipIfShowing(el);
-  if (spec.attention) el.setAttribute('attention', '');
-  else el.removeAttribute('attention');
-  if (spec.playing) el.setAttribute('playing', '');
-  else el.removeAttribute('playing');
+  if (spec.attention) el.setAttribute("attention", "");
+  else el.removeAttribute("attention");
+  if (spec.playing) el.setAttribute("playing", "");
+  else el.removeAttribute("playing");
 
-  const glyph = el.querySelector('.cb-tray-glyph');
+  const glyph = el.querySelector(".cb-tray-glyph");
   if (glyph) setGlyph(glyph, spec.icon);
 
   if (spec.onClick && !el._clickWired) {
     el._clickWired = true;
-    el.addEventListener('click', (e) => {
+    el.addEventListener("click", (e) => {
       e.preventDefault();
       spec.onClick(e);
     });
   }
   if (spec.onContextMenu && !el._ctxWired) {
     el._ctxWired = true;
-    el.addEventListener('contextmenu', (e) => {
+    el.addEventListener("contextmenu", (e) => {
       e.preventDefault();
       spec.onContextMenu(e);
     });
@@ -111,7 +115,7 @@ function render(id) {
 }
 
 export function add(spec) {
-  if (!spec || !spec.id) throw new Error('tray.add: id required');
+  if (!spec || !spec.id) throw new Error("tray.add: id required");
   icons.set(spec.id, { ...spec });
   render(spec.id);
 }
@@ -128,13 +132,15 @@ export function has(id) {
 export function flashActivity(id) {
   const tray = trayEl();
   if (!tray) return;
-  const el = /** @type {HTMLElement | null} */ (tray.querySelector(`cb-tray-icon[data-id="${id}"]`));
+  const el = /** @type {HTMLElement | null} */ (
+    tray.querySelector(`cb-tray-icon[data-id="${id}"]`)
+  );
   if (!el) return;
-  const glyph = /** @type {HTMLElement | null} */ (el.querySelector('.cb-tray-glyph'));
+  const glyph = /** @type {HTMLElement | null} */ (el.querySelector(".cb-tray-glyph"));
   if (!glyph) return;
-  glyph.classList.remove('is-active');
+  glyph.classList.remove("is-active");
   void glyph.offsetWidth;
-  glyph.classList.add('is-active');
+  glyph.classList.add("is-active");
 }
 
 // Set CSS custom properties on a tray icon's DOM element. Used by apps
@@ -146,7 +152,9 @@ export function flashActivity(id) {
 export function setStyleVars(id, vars) {
   const tray = trayEl();
   if (!tray) return;
-  const el = /** @type {HTMLElement | null} */ (tray.querySelector(`cb-tray-icon[data-id="${id}"]`));
+  const el = /** @type {HTMLElement | null} */ (
+    tray.querySelector(`cb-tray-icon[data-id="${id}"]`)
+  );
   if (!el) return;
   for (const prop in vars) {
     el.style.setProperty(prop, vars[prop]);
@@ -173,7 +181,7 @@ export function remove(id) {
   // Leave animation: collapse width + fade, then yank from the DOM.
   // syncEmptyState skips .leaving icons, so the strip collapse animates
   // in parallel with the last icon's slide-out.
-  el.classList.add('leaving');
+  el.classList.add("leaving");
   syncEmptyState();
   setTimeout(() => el.remove(), 200);
 }
@@ -198,7 +206,6 @@ export function finishBootstrap() {
   const tray = trayEl();
   if (!tray) return;
   requestAnimationFrame(() => {
-    requestAnimationFrame(() => tray.classList.remove('bootstrapping'));
+    requestAnimationFrame(() => tray.classList.remove("bootstrapping"));
   });
 }
-

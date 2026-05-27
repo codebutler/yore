@@ -21,26 +21,26 @@
 // who the packet's from and what it contains. UID 1 = the chocolate-
 // doom server. UID 0 = broadcast.
 
-import { ensureOnline, getTrystero } from '../../network/index.js';
-import { installPresenceProtocol } from '../../network/presence.js';
-import { current as currentIdentity } from '../../identity.js';
-import { syncBuddiesRoom } from './buddies-bridge.js';
+import { ensureOnline, getTrystero } from "../../network/index.js";
+import { installPresenceProtocol } from "../../network/presence.js";
+import { current as currentIdentity } from "../../identity.js";
+import { syncBuddiesRoom } from "./buddies-bridge.js";
 
-const APP_ID            = 'cb-doom';
-const LOBBY_ROOM        = 'cb-doom-lobby';
-const MATCH_ROOM_PREFIX = 'cb-doom-match-';
+const APP_ID = "cb-doom";
+const LOBBY_ROOM = "cb-doom-lobby";
+const MATCH_ROOM_PREFIX = "cb-doom-match-";
 // Stub URL chocolate-doom is launched with (see index.js -wss flag).
 // The polyfill ONLY intercepts WebSocket constructions to this exact
 // URL; anything else (e.g. Trystero's BitTorrent tracker connections)
 // passes through to the real WebSocket. Without this gate, Trystero
 // itself can't talk to its trackers because our polyfill swallows the
 // JSON announces it tries to send.
-const DOOM_WSS_URL = 'ws://router/';
+const DOOM_WSS_URL = "ws://router/";
 
 // ── State ──────────────────────────────────────────────────────────────
 
-let lobby    = null; // { room, actions, peers: Map<peerId,{pubkey,screenName,ts}>, listeners }
-let match    = null; // { room, actions, role, uidMap, localWs, ... }
+let lobby = null; // { room, actions, peers: Map<peerId,{pubkey,screenName,ts}>, listeners }
+let match = null; // { room, actions, role, uidMap, localWs, ... }
 let installed = false;
 
 // ── WebSocket polyfill ─────────────────────────────────────────────────
@@ -55,20 +55,20 @@ function WebSocketProxy(url, protocols) {
   if (url === DOOM_WSS_URL) return new DoomWebSocket(url, protocols);
   return new realWebSocket(url, protocols);
 }
-WebSocketProxy.prototype  = realWebSocket.prototype;
+WebSocketProxy.prototype = realWebSocket.prototype;
 WebSocketProxy.CONNECTING = realWebSocket.CONNECTING;
-WebSocketProxy.OPEN       = realWebSocket.OPEN;
-WebSocketProxy.CLOSING    = realWebSocket.CLOSING;
-WebSocketProxy.CLOSED     = realWebSocket.CLOSED;
+WebSocketProxy.OPEN = realWebSocket.OPEN;
+WebSocketProxy.CLOSING = realWebSocket.CLOSING;
+WebSocketProxy.CLOSED = realWebSocket.CLOSED;
 
 class DoomWebSocket extends EventTarget {
-  constructor(url, protocols) {
+  constructor(url, _protocols) {
     super();
     this.url = url;
-    this.protocol = '';
-    this.binaryType = 'arraybuffer';
+    this.protocol = "";
+    this.binaryType = "arraybuffer";
     this.bufferedAmount = 0;
-    this.extensions = '';
+    this.extensions = "";
     this.readyState = DoomWebSocket.CONNECTING;
 
     // chocolate-doom's net_websockets.c spins on `readyState === 0` for
@@ -79,21 +79,25 @@ class DoomWebSocket extends EventTarget {
     queueMicrotask(() => {
       if (match) match.localWs = this;
       this.readyState = DoomWebSocket.OPEN;
-      this._fire('open', {});
+      this._fire("open", {});
     });
   }
 
   send(data) {
     if (this.readyState !== DoomWebSocket.OPEN) {
-      console.warn('[doom-ws] send() before OPEN; dropping');
+      console.warn("[doom-ws] send() before OPEN; dropping");
       return;
     }
     // chocolate-doom only ever sends binary frames. Coerce to Uint8Array.
     let bytes;
     if (data instanceof Uint8Array) bytes = data;
     else if (data instanceof ArrayBuffer) bytes = new Uint8Array(data);
-    else if (ArrayBuffer.isView(data)) bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
-    else { console.warn('[doom-ws] send() with non-binary data; dropping'); return; }
+    else if (ArrayBuffer.isView(data))
+      bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+    else {
+      console.warn("[doom-ws] send() with non-binary data; dropping");
+      return;
+    }
 
     if (!match) return; // no active match; packets evaporate
     routeOutbound(bytes);
@@ -102,36 +106,36 @@ class DoomWebSocket extends EventTarget {
   close(code, reason) {
     if (this.readyState === DoomWebSocket.CLOSED) return;
     this.readyState = DoomWebSocket.CLOSED;
-    this._fire('close', { code: code ?? 1000, reason: reason ?? '', wasClean: true });
+    this._fire("close", { code: code ?? 1000, reason: reason ?? "", wasClean: true });
   }
 
   // Internal: deliver a `[from-ip][payload]` envelope to chocolate-doom.
   _deliver(bytes) {
     if (this.readyState !== DoomWebSocket.OPEN) return;
     const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-    this._fire('message', { data: buffer });
+    this._fire("message", { data: buffer });
   }
 
   _fire(type, init) {
     let ev;
-    if (type === 'message')      ev = new MessageEvent('message', init);
-    else if (type === 'close')   ev = new CloseEvent('close', init);
-    else                         ev = new Event(type);
+    if (type === "message") ev = new MessageEvent("message", init);
+    else if (type === "close") ev = new CloseEvent("close", init);
+    else ev = new Event(type);
     this.dispatchEvent(ev);
-    const handler = this['on' + type];
-    if (typeof handler === 'function') handler.call(this, ev);
+    const handler = this["on" + type];
+    if (typeof handler === "function") handler.call(this, ev);
   }
 }
 DoomWebSocket.CONNECTING = 0;
-DoomWebSocket.OPEN       = 1;
-DoomWebSocket.CLOSING    = 2;
-DoomWebSocket.CLOSED     = 3;
+DoomWebSocket.OPEN = 1;
+DoomWebSocket.CLOSING = 2;
+DoomWebSocket.CLOSED = 3;
 
 export function installPolyfill() {
   if (installed) return;
   installed = true;
   globalThis.WebSocket = /** @type {any} */ (WebSocketProxy);
-  console.log('[doom-net] WebSocket polyfill installed (gated to', DOOM_WSS_URL + ')');
+  console.log("[doom-net] WebSocket polyfill installed (gated to", DOOM_WSS_URL + ")");
 }
 
 export function uninstallPolyfill() {
@@ -147,7 +151,7 @@ export function uninstallPolyfill() {
 // to the router peer over Trystero.
 function routeOutbound(bytes) {
   if (!match || bytes.length < 8) return;
-  const toIp   = readU32LE(bytes, 0);
+  const toIp = readU32LE(bytes, 0);
   const fromIp = readU32LE(bytes, 4);
   const payload = bytes.subarray(8);
 
@@ -155,13 +159,13 @@ function routeOutbound(bytes) {
   // packets-to-self correctly when we're the router-and-server.
   if (fromIp !== 0 && match.localUid == null) match.localUid = fromIp;
 
-  if (match.role === 'router') {
+  if (match.role === "router") {
     routerDispatch(toIp, fromIp, payload);
   } else {
     if (match.routerPeerId) {
       match.actions.sendPacket(bytes, match.routerPeerId);
     } else {
-      console.warn('[doom-net] no router peer yet; dropping outbound packet');
+      console.warn("[doom-net] no router peer yet; dropping outbound packet");
     }
   }
 }
@@ -194,7 +198,7 @@ function routerDispatch(toIp, fromIp, payload) {
   } else {
     // Don't know this UID yet — drop. chocolate-doom has retry logic
     // for connect handshakes so this is recoverable.
-    if (match.debug) console.log('[doom-net] router drop, unknown UID', toIp);
+    if (match.debug) console.log("[doom-net] router drop, unknown UID", toIp);
   }
 }
 
@@ -212,14 +216,14 @@ export async function hostMatch(matchId) {
   // matches map stays empty even though the match room exists.
   await joinLobby();
   startAnnouncingMatch(matchId);
-  syncBuddiesRoom('in-match');
+  syncBuddiesRoom("in-match");
   return match;
 }
 
 export async function joinMatch(matchId, routerPubkey) {
   installPolyfill();
   await beginMatch(matchId, /* asRouter */ false, routerPubkey);
-  syncBuddiesRoom('in-match');
+  syncBuddiesRoom("in-match");
   return match;
 }
 
@@ -230,16 +234,16 @@ async function beginMatch(matchId, asRouter, routerPubkey = null) {
   const trystero = getTrystero();
   const room = trystero.joinRoom({ appId: APP_ID }, MATCH_ROOM_PREFIX + matchId);
 
-  const [sendPacket, recvPacket] = room.makeAction('p');
+  const [sendPacket, recvPacket] = room.makeAction("p");
 
   match = {
     matchId,
     room,
     actions: { sendPacket },
-    role: asRouter ? 'router' : 'client',
-    routerPubkey,        // who we expect to be the router (clients only)
-    routerPeerId: null,  // Trystero peerId of router (clients only)
-    uidMap: new Map(),   // UID → Trystero peerId. UID 1 lives on router.
+    role: asRouter ? "router" : "client",
+    routerPubkey, // who we expect to be the router (clients only)
+    routerPeerId: null, // Trystero peerId of router (clients only)
+    uidMap: new Map(), // UID → Trystero peerId. UID 1 lives on router.
     localUid: asRouter ? 1 : null,
     localWs: null,
     debug: false,
@@ -250,7 +254,7 @@ async function beginMatch(matchId, asRouter, routerPubkey = null) {
     if (asRouter) {
       // Incoming `[to][from][payload]` envelope from a client.
       if (data.length < 8) return;
-      const toIp   = readU32LE(data, 0);
+      const toIp = readU32LE(data, 0);
       const fromIp = readU32LE(data, 4);
       const payload = data.subarray(8);
       if (fromIp !== 0) match.uidMap.set(fromIp, peerId);
@@ -266,7 +270,7 @@ async function beginMatch(matchId, asRouter, routerPubkey = null) {
   // pubkey matches routerPubkey (announced ahead of time via the lobby).
   // For routers, every peer is a client to learn UIDs for.
   room.onPeerJoin((id) => {
-    console.log('[doom-net] peer joined match:', id);
+    console.log("[doom-net] peer joined match:", id);
     if (!asRouter && !match.routerPeerId) {
       // Simplification for first cut: assume the first peer we see IS
       // the router. Phase D will improve this by passing pubkey + doing
@@ -275,24 +279,26 @@ async function beginMatch(matchId, asRouter, routerPubkey = null) {
     }
   });
   room.onPeerLeave((id) => {
-    console.log('[doom-net] peer left match:', id);
+    console.log("[doom-net] peer left match:", id);
     if (!asRouter && id === match.routerPeerId) {
-      console.warn('[doom-net] router peer left; match is dead');
+      console.warn("[doom-net] router peer left; match is dead");
     }
     for (const [uid, mappedPeer] of match.uidMap) {
       if (mappedPeer === id) match.uidMap.delete(uid);
     }
   });
 
-  console.log('[doom-net] match started as', match.role, 'in room', MATCH_ROOM_PREFIX + matchId);
+  console.log("[doom-net] match started as", match.role, "in room", MATCH_ROOM_PREFIX + matchId);
   return match;
 }
 
 export async function leaveMatch() {
   if (!match) return;
   stopAnnouncingMatch();
-  try { match.room.leave(); } catch {}
-  if (match.localWs) match.localWs.close(1000, 'match ended');
+  try {
+    match.room.leave();
+  } catch {}
+  if (match.localWs) match.localWs.close(1000, "match ended");
   match = null;
 }
 
@@ -305,7 +311,7 @@ function startAnnouncingMatch(matchId) {
   stopAnnouncingMatch();
   if (!lobby) return;
   matchAnnouncer = installPresenceProtocol(lobby.room, {
-    action: 'match',
+    action: "match",
     // 3s heartbeat matches the cadence the lobby-side scan poll uses
     // for the matches list (every 500ms). 3s is plenty fresh.
     heartbeatMs: 3000,
@@ -315,7 +321,7 @@ function startAnnouncingMatch(matchId) {
       return {
         matchId,
         hostPubkey: id?.signingPubkey || null,
-        label: (id?.screenName ? id.screenName + "'s game" : 'DOOM match'),
+        label: id?.screenName ? id.screenName + "'s game" : "DOOM match",
         currentPlayers: 1,
         maxPlayers: 4,
         ts: Date.now(),
@@ -324,11 +330,18 @@ function startAnnouncingMatch(matchId) {
   });
 }
 function stopAnnouncingMatch() {
-  if (matchAnnouncer) { matchAnnouncer.stop(); matchAnnouncer = null; }
+  if (matchAnnouncer) {
+    matchAnnouncer.stop();
+    matchAnnouncer = null;
+  }
 }
 
-export function getMatch() { return match; }
-export function isInMatch() { return match != null; }
+export function getMatch() {
+  return match;
+}
+export function isInMatch() {
+  return match != null;
+}
 
 // ── Lobby (peer discovery — Phase D will build the UI on top) ─────────
 
@@ -340,24 +353,24 @@ export async function joinLobby() {
 
   // 'match' action: recv only here; the host installs its own sender
   // via startAnnouncingMatch when entering host mode.
-  const [, recvMatchAnnounce] = room.makeAction('match');
+  const [, recvMatchAnnounce] = room.makeAction("match");
 
   lobby = {
     room,
     peers: new Map(),
     matches: new Map(),
-    presence: null,  // set below
+    presence: null, // set below
   };
 
   recvMatchAnnounce((payload, peerId) => {
-    if (!payload || typeof payload !== 'object' || !payload.matchId) return;
+    if (!payload || typeof payload !== "object" || !payload.matchId) return;
     lobby.matches.set(payload.matchId, { ...payload, hostPeerId: peerId });
   });
 
   // Shared presence protocol owns the 'presence' action + the targeted-
   // on-join / retry / heartbeat cadence. recv is wired here.
   lobby.presence = installPresenceProtocol(room, {
-    action: 'presence',
+    action: "presence",
     build: () => {
       const id = currentIdentity();
       if (!id) return null;
@@ -369,35 +382,48 @@ export async function joinLobby() {
       };
     },
     recv: (payload, peerId) => {
-      if (!payload || typeof payload !== 'object') return;
+      if (!payload || typeof payload !== "object") return;
       lobby.peers.set(peerId, { ...payload, peerId });
     },
   });
 
   room.onPeerLeave((id) => lobby.peers.delete(id));
 
-  syncBuddiesRoom('in-lobby');
+  syncBuddiesRoom("in-lobby");
   return lobby;
 }
 
 export async function leaveLobby() {
   if (!lobby) return;
-  if (lobby.presence) { lobby.presence.stop(); lobby.presence = null; }
-  try { lobby.room.leave(); } catch {}
+  if (lobby.presence) {
+    lobby.presence.stop();
+    lobby.presence = null;
+  }
+  try {
+    lobby.room.leave();
+  } catch {}
   lobby = null;
-  syncBuddiesRoom('idle');
+  syncBuddiesRoom("idle");
 }
 
-export function getLobby() { return lobby; }
+export function getLobby() {
+  return lobby;
+}
 
 // ── Helpers ────────────────────────────────────────────────────────────
 
 function readU32LE(bytes, offset) {
-  return (bytes[offset] | (bytes[offset+1] << 8) | (bytes[offset+2] << 16) | (bytes[offset+3] << 24)) >>> 0;
+  return (
+    (bytes[offset] |
+      (bytes[offset + 1] << 8) |
+      (bytes[offset + 2] << 16) |
+      (bytes[offset + 3] << 24)) >>>
+    0
+  );
 }
 function writeU32LE(bytes, offset, value) {
-  bytes[offset]   = value         & 0xff;
-  bytes[offset+1] = (value >>>  8) & 0xff;
-  bytes[offset+2] = (value >>> 16) & 0xff;
-  bytes[offset+3] = (value >>> 24) & 0xff;
+  bytes[offset] = value & 0xff;
+  bytes[offset + 1] = (value >>> 8) & 0xff;
+  bytes[offset + 2] = (value >>> 16) & 0xff;
+  bytes[offset + 3] = (value >>> 24) & 0xff;
 }

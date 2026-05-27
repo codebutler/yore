@@ -11,20 +11,22 @@ const rand = () => Math.random().toString(36).slice(2, 10);
 // Card-entry visual effects. Pure data — play/present map these ids to
 // Web Animations in transition.js. Stored per-card as `card.transition`.
 export const TRANSITIONS = [
-  { id: 'none',     label: 'None' },
-  { id: 'dissolve', label: 'Dissolve' },
-  { id: 'wipe',     label: 'Wipe' },
-  { id: 'iris',     label: 'Iris' },
+  { id: "none", label: "None" },
+  { id: "dissolve", label: "Dissolve" },
+  { id: "wipe", label: "Wipe" },
+  { id: "iris", label: "Iris" },
 ];
-const TRANSITION_IDS = new Set(TRANSITIONS.map(t => t.id));
-export function isTransition(id) { return typeof id === 'string' && TRANSITION_IDS.has(id); }
+const TRANSITION_IDS = new Set(TRANSITIONS.map((t) => t.id));
+export function isTransition(id) {
+  return typeof id === "string" && TRANSITION_IDS.has(id);
+}
 
 export function newBackground() {
-  return { id: 'bg-' + rand(), paint: '', objects: [] };
+  return { id: "bg-" + rand(), paint: "", objects: [] };
 }
 
 export function newCard(bgId) {
-  return { id: 'card-' + rand(), bgId, transition: 'none', paint: '', objects: [] };
+  return { id: "card-" + rand(), bgId, transition: "none", paint: "", objects: [] };
 }
 
 export function newStack() {
@@ -41,27 +43,32 @@ export function newStack() {
 
 export function parseStack(body) {
   let raw;
-  try { raw = typeof body === 'string' ? JSON.parse(body) : body; }
-  catch { raw = null; }
-  if (!raw || typeof raw !== 'object') return newStack();
+  try {
+    raw = typeof body === "string" ? JSON.parse(body) : body;
+  } catch {
+    raw = null;
+  }
+  if (!raw || typeof raw !== "object") return newStack();
 
   // Backgrounds: migrate v1 (no `backgrounds`) by creating one empty bg.
-  let backgrounds = Array.isArray(raw.backgrounds) && raw.backgrounds.length
-    ? raw.backgrounds.map(normalizeBackground)
-    : [newBackground()];
+  let backgrounds =
+    Array.isArray(raw.backgrounds) && raw.backgrounds.length
+      ? raw.backgrounds.map(normalizeBackground)
+      : [newBackground()];
 
   // Cards: every card needs a valid bgId pointing into backgrounds.
   // If missing or stale, fall back to the first bg.
-  const validBgIds = new Set(backgrounds.map(b => b.id));
+  const validBgIds = new Set(backgrounds.map((b) => b.id));
   const fallbackBgId = backgrounds[0].id;
-  const cards = Array.isArray(raw.cards) && raw.cards.length
-    ? raw.cards.map(c => normalizeCard(c, validBgIds, fallbackBgId))
-    : [newCard(fallbackBgId)];
+  const cards =
+    Array.isArray(raw.cards) && raw.cards.length
+      ? raw.cards.map((c) => normalizeCard(c, validBgIds, fallbackBgId))
+      : [newCard(fallbackBgId)];
 
   return {
     version: 2,
-    width:   Number.isFinite(raw.width)  ? raw.width  : DEFAULT_W,
-    height:  Number.isFinite(raw.height) ? raw.height : DEFAULT_H,
+    width: Number.isFinite(raw.width) ? raw.width : DEFAULT_W,
+    height: Number.isFinite(raw.height) ? raw.height : DEFAULT_H,
     current: clamp(raw.current ?? 0, 0, cards.length - 1),
     backgrounds,
     cards,
@@ -70,50 +77,67 @@ export function parseStack(body) {
 
 function normalizeBackground(b) {
   return {
-    id:    typeof b?.id === 'string'    ? b.id    : 'bg-' + rand(),
-    paint: typeof b?.paint === 'string' ? b.paint : '',
+    id: typeof b?.id === "string" ? b.id : "bg-" + rand(),
+    paint: typeof b?.paint === "string" ? b.paint : "",
     objects: Array.isArray(b?.objects) ? b.objects.filter(isValidObject) : [],
   };
 }
 
 function normalizeCard(c, validBgIds, fallbackBgId) {
-  const bgId = typeof c?.bgId === 'string' && validBgIds.has(c.bgId) ? c.bgId : fallbackBgId;
+  const bgId = typeof c?.bgId === "string" && validBgIds.has(c.bgId) ? c.bgId : fallbackBgId;
   return {
-    id:    typeof c?.id === 'string'    ? c.id    : 'card-' + rand(),
+    id: typeof c?.id === "string" ? c.id : "card-" + rand(),
     bgId,
-    transition: isTransition(c?.transition) ? c.transition : 'none',
-    paint: typeof c?.paint === 'string' ? c.paint : '',
+    transition: isTransition(c?.transition) ? c.transition : "none",
+    paint: typeof c?.paint === "string" ? c.paint : "",
     objects: Array.isArray(c?.objects) ? c.objects.filter(isValidObject) : [],
   };
 }
 
 function isValidObject(o) {
-  return o && typeof o === 'object'
-    && (o.kind === 'text' || o.kind === 'button' || o.kind === 'image' || o.kind === 'shape')
-    && Number.isFinite(o.x) && Number.isFinite(o.y)
-    && Number.isFinite(o.w) && Number.isFinite(o.h);
+  return (
+    o &&
+    typeof o === "object" &&
+    (o.kind === "text" || o.kind === "button" || o.kind === "image" || o.kind === "shape") &&
+    Number.isFinite(o.x) &&
+    Number.isFinite(o.y) &&
+    Number.isFinite(o.w) &&
+    Number.isFinite(o.h)
+  );
 }
 
-export function serializeStack(stack) { return JSON.stringify(stack); }
+export function serializeStack(stack) {
+  return JSON.stringify(stack);
+}
 
 export function newObject(kind, props = {}) {
-  const base = { id: 'obj-' + rand(), kind, x: 0, y: 0, w: 100, h: 30 };
-  if (kind === 'text')   return { ...base, content: '', ...props };
-  if (kind === 'button') return { ...base, label: 'Button', link: { kind: 'rel', dir: 'next' }, ...props };
-  if (kind === 'image')  return { ...base, src: '', ...props };
-  if (kind === 'shape')  return { ...base, h: 100, shape: 'rect', stroke: '#000000', strokeWidth: 2, fill: 'none', ...props };
-  throw new Error('unknown object kind: ' + kind);
+  const base = { id: "obj-" + rand(), kind, x: 0, y: 0, w: 100, h: 30 };
+  if (kind === "text") return { ...base, content: "", ...props };
+  if (kind === "button")
+    return { ...base, label: "Button", link: { kind: "rel", dir: "next" }, ...props };
+  if (kind === "image") return { ...base, src: "", ...props };
+  if (kind === "shape")
+    return {
+      ...base,
+      h: 100,
+      shape: "rect",
+      stroke: "#000000",
+      strokeWidth: 2,
+      fill: "none",
+      ...props,
+    };
+  throw new Error("unknown object kind: " + kind);
 }
 
 // Background of the currently-visible card. Always returns a bg
 // (parseStack guarantees at least one bg + every card has a valid bgId).
 export function currentBg(stack) {
   const card = stack.cards[stack.current];
-  return stack.backgrounds.find(b => b.id === card.bgId) ?? stack.backgrounds[0];
+  return stack.backgrounds.find((b) => b.id === card.bgId) ?? stack.backgrounds[0];
 }
 
 export function bgForCard(stack, card) {
-  return stack.backgrounds.find(b => b.id === card.bgId) ?? stack.backgrounds[0];
+  return stack.backgrounds.find((b) => b.id === card.bgId) ?? stack.backgrounds[0];
 }
 
 export function addCardAfter(stack, index) {
@@ -147,8 +171,8 @@ export function deleteCard(stack, index) {
 // background (we still need a target for the surviving card[s]).
 export function cleanupOrphanBgs(stack) {
   if (stack.backgrounds.length <= 1) return;
-  const used = new Set(stack.cards.map(c => c.bgId));
-  stack.backgrounds = stack.backgrounds.filter(b => used.has(b.id));
+  const used = new Set(stack.cards.map((c) => c.bgId));
+  stack.backgrounds = stack.backgrounds.filter((b) => used.has(b.id));
   if (stack.backgrounds.length === 0) {
     // Defensive: should never happen given the early-return above plus
     // the card-list-not-empty invariant, but if it does, recreate one
@@ -165,7 +189,7 @@ export function cleanupOrphanBgs(stack) {
 export function assignBg(stack, cardIndex, bgId) {
   const card = stack.cards[cardIndex];
   if (!card) return;
-  if (!stack.backgrounds.some(b => b.id === bgId)) return;
+  if (!stack.backgrounds.some((b) => b.id === bgId)) return;
   card.bgId = bgId;
   cleanupOrphanBgs(stack);
 }
@@ -173,11 +197,11 @@ export function assignBg(stack, cardIndex, bgId) {
 export function duplicateCard(stack, index) {
   const src = stack.cards[index];
   const clone = {
-    id: 'card-' + rand(),
+    id: "card-" + rand(),
     bgId: src.bgId,
-    transition: src.transition || 'none',
+    transition: src.transition || "none",
     paint: src.paint,
-    objects: src.objects.map(o => ({ ...o, id: 'obj-' + rand() })),
+    objects: src.objects.map((o) => ({ ...o, id: "obj-" + rand() })),
   };
   stack.cards.splice(index + 1, 0, clone);
   stack.current = index + 1;

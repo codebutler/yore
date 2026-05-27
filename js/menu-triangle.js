@@ -26,8 +26,7 @@ let active = null;
 let pendingTimer = null;
 
 function pointInTriangle(p, a, b, c) {
-  const sign = (p1, p2, p3) =>
-    (p1.x - p3.x) * (p2.y - p3.y) - (p2.x - p3.x) * (p1.y - p3.y);
+  const sign = (p1, p2, p3) => (p1.x - p3.x) * (p2.y - p3.y) - (p2.x - p3.x) * (p1.y - p3.y);
   const d1 = sign(p, a, b);
   const d2 = sign(p, b, c);
   const d3 = sign(p, c, a);
@@ -36,25 +35,28 @@ function pointInTriangle(p, a, b, c) {
   return !(hasNeg && hasPos);
 }
 
-export function beginSafeZone({ submenuEl, parentMenuEl, cursorX, cursorY, side = 'right' }) {
+export function beginSafeZone({ submenuEl, parentMenuEl, cursorX, cursorY, side = "right" }) {
   endSafeZone();
   if (!submenuEl) return;
   const rect = submenuEl.getBoundingClientRect();
-  const edgeX = side === 'right' ? rect.left : rect.right;
+  const edgeX = side === "right" ? rect.left : rect.right;
   active = {
     origin: { x: cursorX, y: cursorY },
-    a:      { x: edgeX,   y: rect.top },
-    b:      { x: edgeX,   y: rect.bottom },
+    a: { x: edgeX, y: rect.top },
+    b: { x: edgeX, y: rect.bottom },
     parentMenuEl,
   };
   // Mark the parent menu so CSS can suppress :hover highlights on
   // sibling rows while the cursor sweeps toward the submenu.
-  parentMenuEl?.classList.add('safe-zone-active');
+  parentMenuEl?.classList.add("safe-zone-active");
 }
 
 export function endSafeZone() {
-  if (pendingTimer) { clearTimeout(pendingTimer); pendingTimer = null; }
-  active?.parentMenuEl?.classList.remove('safe-zone-active');
+  if (pendingTimer) {
+    clearTimeout(pendingTimer);
+    pendingTimer = null;
+  }
+  active?.parentMenuEl?.classList.remove("safe-zone-active");
   active = null;
 }
 
@@ -64,12 +66,16 @@ export function endSafeZone() {
 //   - Otherwise, `action` is deferred by `delay` ms. Caller is expected
 //     to call cancelPending() on pointerleave to abort the deferred run.
 export function safeOpen(cursorX, cursorY, action, { delay = 300 } = {}) {
-  if (pendingTimer) { clearTimeout(pendingTimer); pendingTimer = null; }
-  const inside = active && pointInTriangle(
-    { x: cursorX, y: cursorY },
-    active.origin, active.a, active.b,
-  );
-  if (!inside) { action(); return; }
+  if (pendingTimer) {
+    clearTimeout(pendingTimer);
+    pendingTimer = null;
+  }
+  const inside =
+    active && pointInTriangle({ x: cursorX, y: cursorY }, active.origin, active.a, active.b);
+  if (!inside) {
+    action();
+    return;
+  }
   pendingTimer = setTimeout(() => {
     pendingTimer = null;
     action();
@@ -77,5 +83,8 @@ export function safeOpen(cursorX, cursorY, action, { delay = 300 } = {}) {
 }
 
 export function cancelPending() {
-  if (pendingTimer) { clearTimeout(pendingTimer); pendingTimer = null; }
+  if (pendingTimer) {
+    clearTimeout(pendingTimer);
+    pendingTimer = null;
+  }
 }

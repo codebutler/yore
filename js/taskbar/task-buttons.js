@@ -12,24 +12,19 @@
 // today (those still belong to dock.js until step 7 swaps them out for
 // the WM lifecycle ops and the FLIP morph targets these buttons).
 
-import { listWindows, bringToFront, TOPIC_WINDOWS_CHANGED } from '../window-manager/index.js';
-import { on as busOn } from '../bus.js';
-import {
-  closeWindow,
-  minimizeWindow,
-  restoreWindow,
-  toggleMaximize,
-} from '../window-actions.js';
-import { openContextMenu } from '../context-menu.js';
-import { APPS, appPath } from '../app-registry.js';
-import { glyphForApp, paintGlyph } from '../icon-glyph.js';
-import { isMobile } from '../mobile.js';
+import { listWindows, bringToFront, TOPIC_WINDOWS_CHANGED } from "../window-manager/index.js";
+import { on as busOn } from "../bus.js";
+import { closeWindow, minimizeWindow, restoreWindow, toggleMaximize } from "../window-actions.js";
+import { openContextMenu } from "../context-menu.js";
+import { APPS, appPath } from "../app-registry.js";
+import { glyphForApp, paintGlyph } from "../icon-glyph.js";
+import { isMobile } from "../mobile.js";
 import {
   isPinned as isQlPinned,
   pinToQuickLaunch,
   unpinFromQuickLaunch,
   findPinByTarget,
-} from './quick-launch.js';
+} from "./quick-launch.js";
 
 let stripEl = null;
 
@@ -37,7 +32,7 @@ let stripEl = null;
 // this; rebuild() sorts the live wins by it. In-memory only — task
 // buttons disappear with their windows, so there's no point persisting.
 const userOrder = [];
-const REORDER_MIME = 'application/x-cb-task-reorder';
+const REORDER_MIME = "application/x-cb-task-reorder";
 
 function isLead(win) {
   // Tray-only windows (e.g. Egg) opt out of task buttons on desktop —
@@ -47,25 +42,27 @@ function isLead(win) {
   // but only while they're actually visible. Once a utility minimizes
   // itself (e.g. Network's dial-up auto-hides after Connected), it's not
   // something the user is meant to dig back up from the switcher.
-  if (win.hasAttribute('no-task-button')) {
+  if (win.hasAttribute("no-task-button")) {
     if (!isMobile()) return false;
-    if (win.classList.contains('minimized')) return false;
+    if (win.classList.contains("minimized")) return false;
   }
   // Closed windows lose their task button entirely (re-launch via
   // Start / desktop creates a fresh button).
   if (win.dataset.closed) return false;
-  const group = win.getAttribute('group');
-  return !group || win.hasAttribute('group-lead');
+  const group = win.getAttribute("group");
+  return !group || win.hasAttribute("group-lead");
 }
 
 function titleFor(win) {
   // `task-label` overrides just the taskbar button (and mobile switcher),
   // leaving the titlebar text alone. Amp uses this to show the playing
   // track in the taskbar while the titlebar stays "Amp".
-  return win.getAttribute('task-label')
-      || win.getAttribute('label')
-      || win.getAttribute('name')
-      || 'Window';
+  return (
+    win.getAttribute("task-label") ||
+    win.getAttribute("label") ||
+    win.getAttribute("name") ||
+    "Window"
+  );
 }
 
 // Glyph for a task button. Precedence:
@@ -78,7 +75,7 @@ function titleFor(win) {
 //   3. App-registry launcher glyph for the owning app id.
 function glyphForWindow(win) {
   if (win.dataset.iconImg) return { avatarImg: win.dataset.iconImg };
-  return win.getAttribute('icon') || glyphForApp(win.getAttribute('app'));
+  return win.getAttribute("icon") || glyphForApp(win.getAttribute("app"));
 }
 
 function targetIdFor(win) {
@@ -106,7 +103,7 @@ function rebuild() {
   // were appended to userOrder by syncUserOrder, so they land at the end.
   const wins = userOrder.map((id) => byId.get(id)).filter(Boolean);
   const have = new Map();
-  for (const btn of stripEl.querySelectorAll('cb-task-button')) {
+  for (const btn of stripEl.querySelectorAll("cb-task-button")) {
     have.set(btn.dataset.target, btn);
   }
   const want = new Set();
@@ -118,7 +115,7 @@ function rebuild() {
   for (const [id, btn] of have) {
     if (want.has(id) || btn._leaving) continue;
     btn._leaving = true;
-    btn.classList.add('leaving');
+    btn.classList.add("leaving");
     setTimeout(() => btn.remove(), 200);
   }
   // Cursor walks the strip so we can place each live button in the right
@@ -132,20 +129,20 @@ function rebuild() {
     const label = titleFor(win);
     let btn = have.get(id);
     if (!btn) {
-      btn = document.createElement('cb-task-button');
+      btn = document.createElement("cb-task-button");
       btn.dataset.target = id;
-      btn.setAttribute('label', label);
-      btn.setAttribute('data-tooltip', label);
+      btn.setAttribute("label", label);
+      btn.setAttribute("data-tooltip", label);
       // Enter animation: starts at zero width, transitions to natural
       // width on the next frame. CSS owns the actual transition.
-      btn.classList.add('entering');
+      btn.classList.add("entering");
       stripEl.insertBefore(btn, cursor);
       // setIcon needs the inner glyph span — connectedCallback has run
       // synchronously by this point because we inserted above.
       btn.setIcon?.(glyphForWindow(win));
-      requestAnimationFrame(() => btn.classList.remove('entering'));
-      btn.addEventListener('click', () => clickButton(win));
-      btn.addEventListener('contextmenu', (e) => {
+      requestAnimationFrame(() => btn.classList.remove("entering"));
+      btn.addEventListener("click", () => clickButton(win));
+      btn.addEventListener("contextmenu", (e) => {
         e.preventDefault();
         e.stopPropagation();
         openButtonContextMenu(e.clientX, e.clientY, win);
@@ -153,7 +150,7 @@ function rebuild() {
       wireDragReorder(btn);
     } else {
       btn.setLabel?.(label);
-      btn.setAttribute('data-tooltip', label);
+      btn.setAttribute("data-tooltip", label);
       btn.setIcon?.(glyphForWindow(win));
       if (cursor !== btn) stripEl.insertBefore(btn, cursor);
     }
@@ -162,11 +159,11 @@ function rebuild() {
     //   .pressed   → window is visible+active
     //   .min       → window is minimized
     //   .attention → window has requested attention (pulse animation)
-    const minimized = win.classList.contains('minimized');
-    const active = win.classList.contains('active');
-    btn.classList.toggle('pressed', !minimized && active);
-    btn.classList.toggle('min', minimized);
-    btn.classList.toggle('attention', win.hasAttribute('attention'));
+    const minimized = win.classList.contains("minimized");
+    const active = win.classList.contains("active");
+    btn.classList.toggle("pressed", !minimized && active);
+    btn.classList.toggle("min", minimized);
+    btn.classList.toggle("attention", win.hasAttribute("attention"));
   }
 }
 
@@ -184,8 +181,10 @@ function syncUserOrder(byId) {
 
 function clearDropIndicators() {
   if (!stripEl) return;
-  for (const el of stripEl.querySelectorAll('cb-task-button.drop-before, cb-task-button.drop-after')) {
-    el.classList.remove('drop-before', 'drop-after');
+  for (const el of stripEl.querySelectorAll(
+    "cb-task-button.drop-before, cb-task-button.drop-after",
+  )) {
+    el.classList.remove("drop-before", "drop-after");
   }
 }
 
@@ -196,36 +195,36 @@ function clearDropIndicators() {
 // (drop on the right half of the rightmost button = move to end).
 function wireDragReorder(btn) {
   btn.draggable = true;
-  btn.addEventListener('dragstart', (ev) => {
+  btn.addEventListener("dragstart", (ev) => {
     ev.dataTransfer.setData(REORDER_MIME, btn.dataset.target);
-    ev.dataTransfer.effectAllowed = 'move';
-    btn.classList.add('dragging');
+    ev.dataTransfer.effectAllowed = "move";
+    btn.classList.add("dragging");
   });
-  btn.addEventListener('dragend', () => {
-    btn.classList.remove('dragging');
+  btn.addEventListener("dragend", () => {
+    btn.classList.remove("dragging");
     clearDropIndicators();
   });
-  btn.addEventListener('dragover', (ev) => {
+  btn.addEventListener("dragover", (ev) => {
     if (!ev.dataTransfer.types.includes(REORDER_MIME)) return;
     ev.preventDefault();
-    ev.dataTransfer.dropEffect = 'move';
+    ev.dataTransfer.dropEffect = "move";
     const rect = btn.getBoundingClientRect();
-    const after = (ev.clientX - rect.left) > rect.width / 2;
+    const after = ev.clientX - rect.left > rect.width / 2;
     clearDropIndicators();
-    btn.classList.toggle('drop-after', after);
-    btn.classList.toggle('drop-before', !after);
+    btn.classList.toggle("drop-after", after);
+    btn.classList.toggle("drop-before", !after);
   });
-  btn.addEventListener('dragleave', (ev) => {
+  btn.addEventListener("dragleave", (ev) => {
     // Only clear if leaving the button entirely, not entering a child.
     if (btn.contains(ev.relatedTarget)) return;
-    btn.classList.remove('drop-before', 'drop-after');
+    btn.classList.remove("drop-before", "drop-after");
   });
-  btn.addEventListener('drop', (ev) => {
+  btn.addEventListener("drop", (ev) => {
     if (!ev.dataTransfer.types.includes(REORDER_MIME)) return;
     ev.preventDefault();
     ev.stopPropagation();
     const srcId = ev.dataTransfer.getData(REORDER_MIME);
-    const after = btn.classList.contains('drop-after');
+    const after = btn.classList.contains("drop-after");
     clearDropIndicators();
     if (!srcId || srcId === btn.dataset.target) return;
     reorderTask(srcId, btn.dataset.target, after);
@@ -248,8 +247,8 @@ function reorderTask(srcId, targetId, after) {
 }
 
 function clickButton(win) {
-  const minimized = win.classList.contains('minimized');
-  const active = win.classList.contains('active');
+  const minimized = win.classList.contains("minimized");
+  const active = win.classList.contains("active");
   if (minimized) {
     restoreWindow(win);
   } else if (active) {
@@ -266,33 +265,36 @@ function clickButton(win) {
 // shared openContextMenu helper, which owns animation, keyboard nav,
 // click-outside, and viewport clamping.
 async function openButtonContextMenu(x, y, win) {
-  const minimized = win.classList.contains('minimized');
-  const maximized = win.classList.contains('maximized');
-  const active    = win.classList.contains('active');
-  const canMin    = !win.hasAttribute('no-minimize');
-  const canMax    = !win.hasAttribute('no-maximize');
-  const canClose  = !win.hasAttribute('no-close');
+  const minimized = win.classList.contains("minimized");
+  const maximized = win.classList.contains("maximized");
+  const active = win.classList.contains("active");
+  const canMin = !win.hasAttribute("no-minimize");
+  const canMax = !win.hasAttribute("no-maximize");
+  const canClose = !win.hasAttribute("no-close");
 
   // Pin/Unpin row — only when the window's owning app has a canonical
   // .app path under /Apps (shell apps like PC and visual kinds skip).
-  const appId     = win.getAttribute('app');
+  const appId = win.getAttribute("app");
   const pinTarget = appId ? appPath(appId) : null;
-  const pinned    = pinTarget ? await isQlPinned(pinTarget) : false;
+  const pinned = pinTarget ? await isQlPinned(pinTarget) : false;
 
   /** @type {Array<{ label?: string, action?: () => unknown, disabled?: boolean, separator?: boolean }>} */
   const items = [
     {
-      label: 'Restore',
-      action: () => { if (minimized) restoreWindow(win); else bringToFront(win); },
+      label: "Restore",
+      action: () => {
+        if (minimized) restoreWindow(win);
+        else bringToFront(win);
+      },
       disabled: active && !minimized && !maximized,
     },
     {
-      label: 'Minimize',
+      label: "Minimize",
       action: () => minimizeWindow(win),
       disabled: !canMin || minimized,
     },
     {
-      label: maximized ? 'Unmaximize' : 'Maximize',
+      label: maximized ? "Unmaximize" : "Maximize",
       action: () => toggleMaximize(win),
       disabled: !canMax,
     },
@@ -300,7 +302,7 @@ async function openButtonContextMenu(x, y, win) {
   if (pinTarget) {
     items.push({ separator: true });
     items.push({
-      label: pinned ? 'Unpin from Taskbar' : 'Pin to Taskbar',
+      label: pinned ? "Unpin from Taskbar" : "Pin to Taskbar",
       action: async () => {
         if (pinned) {
           const pinPath = await findPinByTarget(pinTarget);
@@ -317,7 +319,7 @@ async function openButtonContextMenu(x, y, win) {
     });
   }
   items.push({ separator: true });
-  items.push({ label: 'Close', action: () => closeWindow(win), disabled: !canClose });
+  items.push({ label: "Close", action: () => closeWindow(win), disabled: !canClose });
 
   openContextMenu(x, y, items);
 }
@@ -339,9 +341,11 @@ function activeWindow(wins) {
   // Only return a window that's actually onscreen — when everything is
   // minimized (e.g. just after Show Desktop), the switcher should fall to
   // its empty state and hide, not paint the last visible window's label.
-  return wins.find((w) => w.classList.contains('active') && !w.classList.contains('minimized'))
-      || wins.find((w) => !w.classList.contains('minimized'))
-      || null;
+  return (
+    wins.find((w) => w.classList.contains("active") && !w.classList.contains("minimized")) ||
+    wins.find((w) => !w.classList.contains("minimized")) ||
+    null
+  );
 }
 
 // Track which window the inline X currently targets so its click handler
@@ -358,18 +362,18 @@ function rebuildMobile() {
 function ensureSwitcherButton() {
   if (switcherBtn && switcherBtn.isConnected) return;
   stripEl.replaceChildren();
-  switcherBtn = document.createElement('cb-task-button');
-  switcherBtn.classList.add('switcher');
-  switcherBtn.addEventListener('click', toggleDrawer);
+  switcherBtn = document.createElement("cb-task-button");
+  switcherBtn.classList.add("switcher");
+  switcherBtn.addEventListener("click", toggleDrawer);
   stripEl.appendChild(switcherBtn);
   // Inline close-X for the currently-shown lead window. Sits at the
   // trailing edge of the switcher tab; tap closes that window without
   // opening the drawer. Hidden via CSS when the switcher is .empty.
-  const close = document.createElement('button');
-  close.className = 'cb-switcher-close';
-  close.type = 'button';
-  close.setAttribute('aria-label', 'Close window');
-  close.addEventListener('click', (e) => {
+  const close = document.createElement("button");
+  close.className = "cb-switcher-close";
+  close.type = "button";
+  close.setAttribute("aria-label", "Close window");
+  close.addEventListener("click", (e) => {
     e.stopPropagation();
     if (switcherActiveWin) closeWindow(switcherActiveWin);
   });
@@ -379,7 +383,7 @@ function ensureSwitcherButton() {
 function paintSwitcher(win, totalWins) {
   if (!switcherBtn) return;
   switcherActiveWin = win || null;
-  switcherBtn.classList.remove('empty', 'all-min');
+  switcherBtn.classList.remove("empty", "all-min");
   if (win) {
     switcherBtn.setLabel?.(titleFor(win));
     switcherBtn.setIcon?.(glyphForWindow(win));
@@ -388,15 +392,15 @@ function paintSwitcher(win, totalWins) {
     // keep the switcher live so the user can pop the drawer and restore,
     // but drop to a generic label so we don't lie about which window is
     // active. Count surfaces how much state is hiding under the tap.
-    switcherBtn.setLabel?.(totalWins === 1 ? '1 window' : totalWins + ' windows');
+    switcherBtn.setLabel?.(totalWins === 1 ? "1 window" : totalWins + " windows");
     switcherBtn.setIcon?.(null);
-    switcherBtn.classList.add('all-min');
+    switcherBtn.classList.add("all-min");
   } else {
-    switcherBtn.setLabel?.('—');
+    switcherBtn.setLabel?.("—");
     switcherBtn.setIcon?.(null);
-    switcherBtn.classList.add('empty');
+    switcherBtn.classList.add("empty");
   }
-  switcherBtn.classList.toggle('pressed', drawerOpen);
+  switcherBtn.classList.toggle("pressed", drawerOpen);
 }
 
 function toggleDrawer() {
@@ -407,14 +411,14 @@ function toggleDrawer() {
 function openDrawer() {
   if (drawerOpen) return;
   if (!drawerEl) {
-    drawerEl = document.createElement('div');
-    drawerEl.className = 'cb-switcher-drawer';
-    document.querySelector('cb-taskbar')?.appendChild(drawerEl);
+    drawerEl = document.createElement("div");
+    drawerEl.className = "cb-switcher-drawer";
+    document.querySelector("cb-taskbar")?.appendChild(drawerEl);
   }
   drawerOpen = true;
   renderDrawerRows(listWindows().filter(isLead));
-  drawerEl.classList.add('open');
-  switcherBtn?.classList.add('pressed');
+  drawerEl.classList.add("open");
+  switcherBtn?.classList.add("pressed");
   // Close on any outside tap. Capture phase so listeners inside the
   // drawer can stopPropagation if they need to.
   drawerOutsideHandler = (e) => {
@@ -422,16 +426,16 @@ function openDrawer() {
     if (switcherBtn?.contains(e.target)) return;
     closeDrawer();
   };
-  setTimeout(() => document.addEventListener('pointerdown', drawerOutsideHandler, true), 0);
+  setTimeout(() => document.addEventListener("pointerdown", drawerOutsideHandler, true), 0);
 }
 
 function closeDrawer() {
   if (!drawerOpen) return;
   drawerOpen = false;
-  drawerEl?.classList.remove('open');
-  switcherBtn?.classList.remove('pressed');
+  drawerEl?.classList.remove("open");
+  switcherBtn?.classList.remove("pressed");
   if (drawerOutsideHandler) {
-    document.removeEventListener('pointerdown', drawerOutsideHandler, true);
+    document.removeEventListener("pointerdown", drawerOutsideHandler, true);
     drawerOutsideHandler = null;
   }
 }
@@ -450,54 +454,54 @@ function renderDrawerRows(wins) {
   // element's click handler to reuse the snapshot/restore logic instead
   // of duplicating it.
   if (wins.length) {
-    const sd = document.createElement('div');
-    sd.className = 'cb-switcher-row cb-switcher-row-action';
-    const sdGlyph = document.createElement('span');
-    sdGlyph.className = 'cb-switcher-glyph px-icon px-grid-2x2';
-    const sdLabel = document.createElement('span');
-    sdLabel.className = 'cb-switcher-label';
-    sdLabel.textContent = 'Show desktop';
+    const sd = document.createElement("div");
+    sd.className = "cb-switcher-row cb-switcher-row-action";
+    const sdGlyph = document.createElement("span");
+    sdGlyph.className = "cb-switcher-glyph px-icon px-grid-2x2";
+    const sdLabel = document.createElement("span");
+    sdLabel.className = "cb-switcher-label";
+    sdLabel.textContent = "Show desktop";
     sd.appendChild(sdGlyph);
     sd.appendChild(sdLabel);
-    sd.addEventListener('click', () => {
-      /** @type {HTMLElement|null} */ (document.querySelector('cb-show-desktop'))?.click();
+    sd.addEventListener("click", () => {
+      /** @type {HTMLElement|null} */ (document.querySelector("cb-show-desktop"))?.click();
       closeDrawer();
     });
     drawerEl.appendChild(sd);
   }
   if (!wins.length) {
-    const empty = document.createElement('div');
-    empty.className = 'cb-switcher-empty';
-    empty.textContent = 'No open windows';
+    const empty = document.createElement("div");
+    empty.className = "cb-switcher-empty";
+    empty.textContent = "No open windows";
     drawerEl.appendChild(empty);
     return;
   }
   for (const win of wins) {
-    const row = document.createElement('div');
-    row.className = 'cb-switcher-row';
-    const minimized = win.classList.contains('minimized');
-    if (win.classList.contains('active') && !minimized) row.classList.add('active');
-    if (minimized) row.classList.add('min');
-    const glyph = document.createElement('span');
-    glyph.className = 'cb-switcher-glyph';
+    const row = document.createElement("div");
+    row.className = "cb-switcher-row";
+    const minimized = win.classList.contains("minimized");
+    if (win.classList.contains("active") && !minimized) row.classList.add("active");
+    if (minimized) row.classList.add("min");
+    const glyph = document.createElement("span");
+    glyph.className = "cb-switcher-glyph";
     paintGlyph(glyph, glyphForWindow(win));
-    const label = document.createElement('span');
-    label.className = 'cb-switcher-label';
+    const label = document.createElement("span");
+    label.className = "cb-switcher-label";
     label.textContent = titleFor(win);
-    const close = document.createElement('button');
-    close.className = 'cb-switcher-close';
-    close.type = 'button';
-    close.setAttribute('aria-label', 'Close ' + titleFor(win));
-    close.addEventListener('click', (e) => {
+    const close = document.createElement("button");
+    close.className = "cb-switcher-close";
+    close.type = "button";
+    close.setAttribute("aria-label", "Close " + titleFor(win));
+    close.addEventListener("click", (e) => {
       e.stopPropagation();
       // Fade + collapse the row before closing the underlying window so
       // the drawer doesn't snap. The next TOPIC_WINDOWS_CHANGED rebuild
       // refreshes the drawer with the row already gone.
-      row.classList.add('leaving');
+      row.classList.add("leaving");
       setTimeout(() => closeWindow(win), 180);
     });
-    row.addEventListener('click', () => {
-      if (win.classList.contains('minimized')) restoreWindow(win);
+    row.addEventListener("click", () => {
+      if (win.classList.contains("minimized")) restoreWindow(win);
       else bringToFront(win);
       closeDrawer();
     });
@@ -509,7 +513,7 @@ function renderDrawerRows(wins) {
 }
 
 export function initTaskButtons() {
-  stripEl = document.querySelector('.cb-tasks');
+  stripEl = document.querySelector(".cb-tasks");
   if (!stripEl) return;
   busOn(TOPIC_WINDOWS_CHANGED, rebuild);
   // Live attribute changes (Filer setting `label` / `icon` per folder,
@@ -519,13 +523,16 @@ export function initTaskButtons() {
   const obs = new MutationObserver((records) => {
     for (const r of records) {
       const t = /** @type {Element | null} */ (r.target);
-      if (t?.tagName === 'CB-WINDOW') { rebuild(); return; }
+      if (t?.tagName === "CB-WINDOW") {
+        rebuild();
+        return;
+      }
     }
   });
   obs.observe(document.body, {
     subtree: true,
     attributes: true,
-    attributeFilter: ['label', 'task-label', 'icon', 'data-icon-img', 'attention'],
+    attributeFilter: ["label", "task-label", "icon", "data-icon-img", "attention"],
   });
   rebuild();
 }

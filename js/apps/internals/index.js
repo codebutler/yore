@@ -15,18 +15,18 @@
 // when the cooperative quit() never runs. Tab controllers (mount/unmount)
 // gate work to the active tab so background tabs don't churn.
 
-import { importCss } from '../../css-import.js';
+import { importCss } from "../../css-import.js";
 // Adopted into the window's shadow root by mountWindow (manifest `styles`),
 // not the global document — the window is isolated. cb-table is NOT a
 // self-contained component, so its CSS must travel into the shadow too;
 // cb-tree is self-contained and supplies its own.
-const styleSheet = importCss(import.meta.url, './style.css');
-const tableSheet = importCss(import.meta.url, '../../../css/cb-table.css');
+const styleSheet = importCss(import.meta.url, "./style.css");
+const tableSheet = importCss(import.meta.url, "../../../css/cb-table.css");
 
-import { mountWindow, getSingletonWindow } from '../../app-mount.js';
-import { tooltip } from '../../tooltip.js';
-import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
-import { alertDialog, confirmDialog, promptDialog } from '../../dialog.js';
+import { mountWindow, getSingletonWindow } from "../../app-mount.js";
+import { tooltip } from "../../tooltip.js";
+import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
+import { alertDialog, confirmDialog, promptDialog } from "../../dialog.js";
 import {
   APPS,
   listRunningProcesses,
@@ -37,20 +37,20 @@ import {
   getProc,
   TOPIC_PROCESSES_CHANGED,
   TOPIC_SERVICES_CHANGED,
-} from '../../app-registry.js';
-import { listSchemes, appForScheme } from '../../url-schemes.js';
-import { listMounts as listVfsMounts } from '../../vfs/index.js';
-import { onAny, snapshotProperties, debug as busDebug } from '../../bus.js';
+} from "../../app-registry.js";
+import { listSchemes, appForScheme } from "../../url-schemes.js";
+import { listMounts as listVfsMounts } from "../../vfs/index.js";
+import { onAny, snapshotProperties, debug as busDebug } from "../../bus.js";
 import {
   peerStatsProp,
   getConnections,
   getMessageLog,
   clearMessageLog,
   TOPIC_NETWORK_MESSAGE,
-} from '../../network/index.js';
+} from "../../network/index.js";
 
-const TITLE = 'Internals';
-const APP_ID = 'internals';
+const TITLE = "Internals";
+const APP_ID = "internals";
 // proc handle is keyed by app id at the registry — safe to live at
 // module level. quit/kill teardown still releases its resources.
 const proc = getProc(APP_ID);
@@ -67,29 +67,29 @@ function el(tag, className, text) {
 }
 
 function iconBtn(iconClass, tip, onClick) {
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = 'mon-iconbtn';
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "mon-iconbtn";
   // Per-element tooltip — the global data-tooltip scraper can't see into
   // the window's shadow root, so wire each element directly.
   tooltip(btn, tip);
-  const ic = document.createElement('span');
-  ic.className = 'px-icon ' + iconClass;
+  const ic = document.createElement("span");
+  ic.className = "px-icon " + iconClass;
   btn.appendChild(ic);
-  if (onClick) btn.addEventListener('click', onClick);
+  if (onClick) btn.addEventListener("click", onClick);
   return btn;
 }
 
 function setBtnIcon(btn, iconClass, tip) {
-  const ic = btn.querySelector('.px-icon');
-  if (ic) ic.className = 'px-icon ' + iconClass;
+  const ic = btn.querySelector(".px-icon");
+  if (ic) ic.className = "px-icon " + iconClass;
   if (tip != null) tooltip(btn, tip);
 }
 
 function makeActionBtn(label, cls, onClick) {
-  const b = el('button', 'mon-btn ' + cls, label);
-  b.type = 'button';
-  b.addEventListener('click', onClick);
+  const b = el("button", "mon-btn " + cls, label);
+  b.type = "button";
+  b.addEventListener("click", onClick);
   return b;
 }
 
@@ -97,122 +97,135 @@ function makeActionBtn(label, cls, onClick) {
 // list of row objects (apps + services with a discriminator) and these
 // build the label / actions DOM per row.
 function buildProcLabelCell(row) {
-  const wrap = document.createElement('span');
-  if (row._kind === 'service') {
+  const wrap = document.createElement("span");
+  if (row._kind === "service") {
     wrap.appendChild(document.createTextNode(row.label));
-    wrap.appendChild(el('span', 'mon-kind-tag', 'service'));
+    wrap.appendChild(el("span", "mon-kind-tag", "service"));
     return wrap;
   }
-  if (row.icon) wrap.appendChild(el('span', 'mon-icon px-icon ' + row.icon));
+  if (row.icon) wrap.appendChild(el("span", "mon-icon px-icon " + row.icon));
   wrap.appendChild(document.createTextNode(row.label));
-  if (row.isVisual) wrap.appendChild(el('span', 'mon-kind-tag', row.kind));
+  if (row.isVisual) wrap.appendChild(el("span", "mon-kind-tag", row.kind));
   return wrap;
 }
 function buildProcActionsCell(row) {
-  const wrap = document.createElement('span');
-  if (row._kind === 'service') {
-    if (typeof row._serviceQuit === 'function') {
-      wrap.appendChild(makeActionBtn('Stop', 'mon-btn-quit', () => {
-        try { row._serviceQuit(); }
-        catch (e) { console.error('[internals] service quit threw:', row.id, e); }
-      }));
+  const wrap = document.createElement("span");
+  if (row._kind === "service") {
+    if (typeof row._serviceQuit === "function") {
+      wrap.appendChild(
+        makeActionBtn("Stop", "mon-btn-quit", () => {
+          try {
+            row._serviceQuit();
+          } catch (e) {
+            console.error("[internals] service quit threw:", row.id, e);
+          }
+        }),
+      );
     }
     return wrap;
   }
-  wrap.appendChild(makeActionBtn('Quit', 'mon-btn-quit', () => quitApp(row.id)));
-  wrap.appendChild(makeActionBtn('Kill', 'mon-btn-kill', () => killApp(row.id)));
+  wrap.appendChild(makeActionBtn("Quit", "mon-btn-quit", () => quitApp(row.id)));
+  wrap.appendChild(makeActionBtn("Kill", "mon-btn-kill", () => killApp(row.id)));
   return wrap;
 }
 
 function buildLogRow(evt, onSelect) {
-  const row = el('div', 'mon-bus-row mon-bus-row-' + evt.kind);
+  const row = el("div", "mon-bus-row mon-bus-row-" + evt.kind);
   row.dataset.evtId = String(evt.id);
-  row.appendChild(el('span', 'mon-bus-ts', formatTs(evt.ts)));
-  row.appendChild(el('span', 'mon-bus-kind', evt.kind === 'property' ? 'prop' : 'sig '));
-  row.appendChild(el('span', 'mon-bus-topic', evt.topic));
-  row.appendChild(el('span', 'mon-bus-preview', previewPayload(evt.payload)));
-  row.addEventListener('click', () => onSelect?.(evt));
+  row.appendChild(el("span", "mon-bus-ts", formatTs(evt.ts)));
+  row.appendChild(el("span", "mon-bus-kind", evt.kind === "property" ? "prop" : "sig "));
+  row.appendChild(el("span", "mon-bus-topic", evt.topic));
+  row.appendChild(el("span", "mon-bus-preview", previewPayload(evt.payload)));
+  row.addEventListener("click", () => onSelect?.(evt));
   return row;
 }
 
 function buildPropRow(topic, value, onSelect) {
-  const row = el('div', 'mon-bus-prop-row');
+  const row = el("div", "mon-bus-prop-row");
   row.dataset.topic = topic;
-  row.appendChild(el('div', 'mon-bus-prop-topic', topic));
-  row.appendChild(el('div', 'mon-bus-prop-value', previewPayload(value)));
-  row.addEventListener('click', () => onSelect?.(topic));
+  row.appendChild(el("div", "mon-bus-prop-topic", topic));
+  row.appendChild(el("div", "mon-bus-prop-value", previewPayload(value)));
+  row.addEventListener("click", () => onSelect?.(topic));
   return row;
 }
 
 function formatTs(ms) {
-  return (Math.floor(ms) / 1000).toFixed(2).padStart(8, ' ');
+  return (Math.floor(ms) / 1000).toFixed(2).padStart(8, " ");
 }
 
 function previewPayload(payload) {
-  if (payload === undefined) return '';
-  if (payload === null) return 'null';
-  if (typeof payload === 'string') return JSON.stringify(payload);
-  if (typeof payload === 'number' || typeof payload === 'boolean') return String(payload);
+  if (payload === undefined) return "";
+  if (payload === null) return "null";
+  if (typeof payload === "string") return JSON.stringify(payload);
+  if (typeof payload === "number" || typeof payload === "boolean") return String(payload);
   if (payload instanceof HTMLElement) {
     const tag = payload.tagName.toLowerCase();
-    const id = payload.getAttribute('app') || payload.getAttribute('name') || '';
-    return `<${tag}${id ? ' ' + id : ''}>`;
+    const id = payload.getAttribute("app") || payload.getAttribute("name") || "";
+    return `<${tag}${id ? " " + id : ""}>`;
   }
   try {
     const s = JSON.stringify(payload);
-    return s && s.length > 120 ? s.slice(0, 117) + '…' : s;
-  } catch { return '[unserializable]'; }
+    return s && s.length > 120 ? s.slice(0, 117) + "…" : s;
+  } catch {
+    return "[unserializable]";
+  }
 }
 
 function formatPayload(payload) {
-  if (payload === undefined) return '(no payload)';
+  if (payload === undefined) return "(no payload)";
   if (payload instanceof HTMLElement) return payload.outerHTML.slice(0, 400);
-  try { return JSON.stringify(payload, null, 2); }
-  catch { return String(payload); }
+  try {
+    return JSON.stringify(payload, null, 2);
+  } catch {
+    return String(payload);
+  }
 }
 
 function buildNetLogRow(evt, onSelect) {
-  const row = el('div', 'mon-net-row mon-net-row-' + evt.direction);
+  const row = el("div", "mon-net-row mon-net-row-" + evt.direction);
   if (evt.id != null) row.dataset.envId = String(evt.id);
-  row.appendChild(el('span', 'mon-net-ts', formatTs(evt.ts)));
-  row.appendChild(el('span', 'mon-net-dir', evt.direction === 'tx' ? '→' : '←'));
-  row.appendChild(el('span', 'mon-net-action', evt.action));
-  const who = evt.direction === 'tx'
-    ? (evt.target ? 'to ' + shortPeer(evt.target) : '(broadcast)')
-    : 'from ' + shortPeer(evt.peerId);
-  row.appendChild(el('span', 'mon-net-who', who));
-  row.appendChild(el('span', 'mon-net-size', formatBytes(evt.size)));
-  row.appendChild(el('span', 'mon-net-room', evt.roomId || ''));
-  row.addEventListener('click', () => onSelect?.(evt));
+  row.appendChild(el("span", "mon-net-ts", formatTs(evt.ts)));
+  row.appendChild(el("span", "mon-net-dir", evt.direction === "tx" ? "→" : "←"));
+  row.appendChild(el("span", "mon-net-action", evt.action));
+  const who =
+    evt.direction === "tx"
+      ? evt.target
+        ? "to " + shortPeer(evt.target)
+        : "(broadcast)"
+      : "from " + shortPeer(evt.peerId);
+  row.appendChild(el("span", "mon-net-who", who));
+  row.appendChild(el("span", "mon-net-size", formatBytes(evt.size)));
+  row.appendChild(el("span", "mon-net-room", evt.roomId || ""));
+  row.addEventListener("click", () => onSelect?.(evt));
   return row;
 }
 
 function shortPeer(p) {
-  if (p == null) return '?';
-  if (Array.isArray(p)) return p.map(shortPeer).join(', ');
+  if (p == null) return "?";
+  if (Array.isArray(p)) return p.map(shortPeer).join(", ");
   const s = String(p);
-  return s.length > 10 ? s.slice(0, 6) + '…' + s.slice(-2) : s;
+  return s.length > 10 ? s.slice(0, 6) + "…" + s.slice(-2) : s;
 }
 
 function formatBytes(n) {
-  if (!n) return '0 B';
-  if (n < 1024) return n + ' B';
-  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
-  return (n / (1024 * 1024)).toFixed(1) + ' MB';
+  if (!n) return "0 B";
+  if (n < 1024) return n + " B";
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " KB";
+  return (n / (1024 * 1024)).toFixed(1) + " MB";
 }
 
 function formatAgo(ts) {
   const dt = Date.now() - ts;
-  if (dt < 60_000) return Math.floor(dt / 1000) + 's ago';
-  if (dt < 3_600_000) return Math.floor(dt / 60_000) + 'm ago';
-  return Math.floor(dt / 3_600_000) + 'h ago';
+  if (dt < 60_000) return Math.floor(dt / 1000) + "s ago";
+  if (dt < 3_600_000) return Math.floor(dt / 60_000) + "m ago";
+  return Math.floor(dt / 3_600_000) + "h ago";
 }
 
 function explicitSchemes(app) {
   const out = [];
   if (app.scheme) out.push(...[].concat(app.scheme));
   if (app.schemes) out.push(...[].concat(app.schemes));
-  return out.join(', ');
+  return out.join(", ");
 }
 
 function collectFileTypeHandlers() {
@@ -235,14 +248,14 @@ function schemeIsExplicit(app, scheme) {
 
 export function create() {
   let win = null;
-  let activeTab = 'processes';
+  let activeTab = "processes";
   let tabBody = null;
-  let tabsEl = null;          // <cb-tabs>
-  let tabController = null;   // { unmount() } for the live tab
+  let tabsEl = null; // <cb-tabs>
+  let tabController = null; // { unmount() } for the live tab
 
   function isVisible() {
     const w = win || getSingletonWindow(APP_ID);
-    return !!(w && !w.classList.contains('minimized') && !w.dataset.closed);
+    return !!(w && !w.classList.contains("minimized") && !w.dataset.closed);
   }
 
   async function show() {
@@ -258,7 +271,9 @@ export function create() {
       isolated: true,
       styles: [styleSheet, tableSheet],
       body: buildBody,
-      setup: (w) => { win = w; },
+      setup: (w) => {
+        win = w;
+      },
     });
     win = mounted;
     showWindowGroup(win);
@@ -267,44 +282,50 @@ export function create() {
 
   function hide() {
     if (win) hideWindowGroup(win);
-    if (tabController) { tabController.unmount(); tabController = null; }
+    if (tabController) {
+      tabController.unmount();
+      tabController = null;
+    }
   }
 
   // Cooperative quit. The registry's proc.* tracking means kill catches
   // everything anyway; this just hides the window and lets the auto-evict
   // path drop the record.
   function onQuit() {
-    if (tabController) { tabController.unmount(); tabController = null; }
+    if (tabController) {
+      tabController.unmount();
+      tabController = null;
+    }
     if (win) hideWindowGroup(win);
   }
 
   function buildBody() {
-    const root = document.createElement('div');
-    root.className = 'mon-body';
+    const root = document.createElement("div");
+    root.className = "mon-body";
 
     // Tab bar.
-    const tabs = document.createElement('cb-tabs');
+    const tabs = document.createElement("cb-tabs");
     for (const [id, label] of [
-      ['processes',   'Processes'],
-      ['performance', 'Performance'],
-      ['vfs',         'File System'],
-      ['bus',         'Bus'],
-      ['network',     'Network'],
-      ['catalog',     'Catalog'],
-      ['registry',    'Registry'],
+      ["processes", "Processes"],
+      ["performance", "Performance"],
+      ["vfs", "File System"],
+      ["bus", "Bus"],
+      ["network", "Network"],
+      ["catalog", "Catalog"],
+      ["registry", "Registry"],
     ]) {
-      const t = document.createElement('cb-tab');
-      t.setAttribute('value', id);
+      const t = document.createElement("cb-tab");
+      t.setAttribute("value", id);
       t.textContent = label;
       tabs.appendChild(t);
     }
-    tabs.addEventListener('tab-change', (e) => switchTab(/** @type {any} */ (e).detail.value));
+    tabs.addEventListener("tab-change", (e) => switchTab(/** @type {any} */ (e).detail.value));
     tabsEl = tabs;
     root.appendChild(tabs);
 
     // Tab body — the active controller owns this element's children.
-    tabBody = document.createElement('div');
-    tabBody.className = 'mon-tab-body';
+    tabBody = document.createElement("div");
+    tabBody.className = "mon-tab-body";
     root.appendChild(tabBody);
 
     return root;
@@ -314,28 +335,31 @@ export function create() {
     activeTab = id;
     if (!tabBody) return;
     if (tabsEl) /** @type {any} */ (tabsEl).value = id;
-    if (tabController) { tabController.unmount(); tabController = null; }
+    if (tabController) {
+      tabController.unmount();
+      tabController = null;
+    }
     while (tabBody.firstChild) tabBody.removeChild(tabBody.firstChild);
-    if (id === 'processes') tabController = mountProcessesTab(tabBody);
-    else if (id === 'performance') tabController = mountPerformanceTab(tabBody);
-    else if (id === 'bus')      tabController = mountBusTab(tabBody);
-    else if (id === 'network')  tabController = mountNetworkTab(tabBody);
-    else if (id === 'catalog')  tabController = mountCatalogTab(tabBody);
-    else if (id === 'vfs')      tabController = mountVfsTab(tabBody);
-    else if (id === 'registry') tabController = mountRegistryTab(tabBody);
+    if (id === "processes") tabController = mountProcessesTab(tabBody);
+    else if (id === "performance") tabController = mountPerformanceTab(tabBody);
+    else if (id === "bus") tabController = mountBusTab(tabBody);
+    else if (id === "network") tabController = mountNetworkTab(tabBody);
+    else if (id === "catalog") tabController = mountCatalogTab(tabBody);
+    else if (id === "vfs") tabController = mountVfsTab(tabBody);
+    else if (id === "registry") tabController = mountRegistryTab(tabBody);
   }
 
   // ── Processes tab ─────────────────────────────────────────────────────
 
   function mountProcessesTab(host) {
-    const body = el('div', 'mon-proc-body cb-selectable');
+    const body = el("div", "mon-proc-body cb-selectable");
 
-    const table = /** @type {any} */ (document.createElement('cb-table'));
-    table.setAttribute('persist', 'internals.processes');
+    const table = /** @type {any} */ (document.createElement("cb-table"));
+    table.setAttribute("persist", "internals.processes");
     table.columns = [
       {
-        id: 'label',
-        header: 'App',
+        id: "label",
+        header: "App",
         accessor: (r) => r.label,
         cell: buildProcLabelCell,
         sortable: true,
@@ -343,39 +367,39 @@ export function create() {
         minWidth: 120,
       },
       {
-        id: 'windows',
-        header: 'Windows',
-        accessor: (r) => (r.isVisual || r._kind === 'service') ? -1 : r.windowCount,
-        cell: (r) => (r.isVisual || r._kind === 'service') ? '—' : String(r.windowCount),
-        align: 'right',
+        id: "windows",
+        header: "Windows",
+        accessor: (r) => (r.isVisual || r._kind === "service" ? -1 : r.windowCount),
+        cell: (r) => (r.isVisual || r._kind === "service" ? "—" : String(r.windowCount)),
+        align: "right",
         sortable: true,
         width: 100,
       },
       {
-        id: 'tray',
-        header: 'Tray',
-        accessor: (r) => (r.isVisual || r._kind === 'service') ? -1 : (r.hasTray ? 1 : 0),
-        cell: (r) => (r.isVisual || r._kind === 'service') ? '—' : (r.hasTray ? 'yes' : '—'),
-        align: 'right',
+        id: "tray",
+        header: "Tray",
+        accessor: (r) => (r.isVisual || r._kind === "service" ? -1 : r.hasTray ? 1 : 0),
+        cell: (r) => (r.isVisual || r._kind === "service" ? "—" : r.hasTray ? "yes" : "—"),
+        align: "right",
         sortable: true,
         width: 80,
       },
       {
-        id: 'actions',
-        header: 'Actions',
+        id: "actions",
+        header: "Actions",
         cell: buildProcActionsCell,
         sortable: false,
         resizable: false,
-        align: 'right',
+        align: "right",
         width: 140,
       },
     ];
     body.appendChild(table);
 
-    const emptyEl = el('cb-empty', 'mon-empty', 'Nothing running.');
+    const emptyEl = el("cb-empty", "mon-empty", "Nothing running.");
     body.appendChild(emptyEl);
 
-    const footer = el('cb-statusbar', 'mon-footer');
+    const footer = el("cb-statusbar", "mon-footer");
     body.appendChild(footer);
 
     host.appendChild(body);
@@ -384,36 +408,42 @@ export function create() {
       const apps = listRunningProcesses();
       const services = listActiveServices();
       const rows = [
-        ...apps.map((a) => ({ ...a, _kind: 'process' })),
+        ...apps.map((a) => ({ ...a, _kind: "process" })),
         ...services.map((s) => ({
-          id: 'service:' + s.id,
+          id: "service:" + s.id,
           label: s.label,
           icon: null,
-          kind: 'service',
+          kind: "service",
           isVisual: false,
           windowCount: 0,
           hasTray: false,
-          _kind: 'service',
+          _kind: "service",
           _serviceQuit: s.quit,
         })),
       ];
       table.data = rows;
       const total = apps.length + services.length;
-      body.dataset.empty = total === 0 ? '1' : '0';
-      const appStr = `${apps.length} process${apps.length === 1 ? '' : 'es'}`;
-      const svcStr = services.length ? `, ${services.length} service${services.length === 1 ? '' : 's'}` : '';
+      body.dataset.empty = total === 0 ? "1" : "0";
+      const appStr = `${apps.length} process${apps.length === 1 ? "" : "es"}`;
+      const svcStr = services.length
+        ? `, ${services.length} service${services.length === 1 ? "" : "s"}`
+        : "";
       footer.textContent = `${appStr}${svcStr} running.`;
     }
 
     const unsubProc = proc.onBus(TOPIC_PROCESSES_CHANGED, render);
-    const unsubSvc  = proc.onBus(TOPIC_SERVICES_CHANGED, render);
+    const unsubSvc = proc.onBus(TOPIC_SERVICES_CHANGED, render);
     const tick = proc.setInterval(render, 1000);
     render();
 
     return {
       unmount() {
-        try { unsubProc(); } catch {}
-        try { unsubSvc();  } catch {}
+        try {
+          unsubProc();
+        } catch {}
+        try {
+          unsubSvc();
+        } catch {}
         proc.clearInterval(tick);
         while (host.firstChild) host.removeChild(host.firstChild);
       },
@@ -435,31 +465,31 @@ export function create() {
   // → Status sub-tab.
 
   function mountPerformanceTab(host) {
-    const body = el('div', 'mon-perf-body');
-    const scroll = el('div', 'mon-perf-scroll cb-selectable');
+    const body = el("div", "mon-perf-body");
+    const scroll = el("div", "mon-perf-scroll cb-selectable");
     body.appendChild(scroll);
 
     function makePanel(title) {
-      const panel = el('div', 'cb-panel mon-perf-panel');
-      panel.appendChild(el('div', 'cb-panel-title', title));
-      const row = el('div', 'mon-perf-row');
-      const vmeter = document.createElement('canvas');
-      vmeter.className = 'mon-perf-vmeter';
-      const spark = document.createElement('canvas');
-      spark.className = 'mon-perf-spark';
+      const panel = el("div", "cb-panel mon-perf-panel");
+      panel.appendChild(el("div", "cb-panel-title", title));
+      const row = el("div", "mon-perf-row");
+      const vmeter = document.createElement("canvas");
+      vmeter.className = "mon-perf-vmeter";
+      const spark = document.createElement("canvas");
+      spark.className = "mon-perf-spark";
       row.appendChild(vmeter);
       row.appendChild(spark);
       panel.appendChild(row);
-      const stats = el('div', 'mon-perf-stats', '—');
+      const stats = el("div", "mon-perf-stats", "—");
       panel.appendChild(stats);
       scroll.appendChild(panel);
       return { vmeter, spark, stats };
     }
 
-    const cpu = makePanel('CPU (frame time)');
-    const mem = makePanel('Memory');
+    const cpu = makePanel("CPU (frame time)");
+    const mem = makePanel("Memory");
 
-    const footer = el('cb-statusbar', 'mon-bus-footer');
+    const footer = el("cb-statusbar", "mon-bus-footer");
     body.appendChild(footer);
 
     host.appendChild(body);
@@ -468,11 +498,11 @@ export function create() {
     // Each history slot is the worst-case sample observed during a 500ms
     // window — gives 60s of history and a steady 2 Hz scroll cadence.
     // Max-per-bucket (rather than average) keeps brief spikes visible.
-    const BUCKET_MS  = 500;
-    const FRAME_BUF  = 120;
-    const frames    = new Float32Array(FRAME_BUF);    // ms per frame (bucket max)
-    const memHist   = new Float32Array(FRAME_BUF);    // heap fraction 0..1
-    let frameIdx   = 0;
+    const BUCKET_MS = 500;
+    const FRAME_BUF = 120;
+    const frames = new Float32Array(FRAME_BUF); // ms per frame (bucket max)
+    const memHist = new Float32Array(FRAME_BUF); // heap fraction 0..1
+    let frameIdx = 0;
     let frameCount = 0;
     let lastT = performance.now();
     let bucketStart = lastT;
@@ -491,7 +521,7 @@ export function create() {
       frames[frameIdx] = bucketMax;
       memHist[frameIdx] = heap;
       shownFrameTime = bucketMax;
-      shownHeapPct   = heap;
+      shownHeapPct = heap;
       frameIdx = (frameIdx + 1) % FRAME_BUF;
       frameCount++;
       bucketMax = 0;
@@ -522,14 +552,16 @@ export function create() {
 
     // Long Tasks API — main-thread tasks >50ms.
     let longTaskObs = null;
-    if (typeof PerformanceObserver === 'function') {
+    if (typeof PerformanceObserver === "function") {
       try {
         longTaskObs = new PerformanceObserver((list) => {
           longTaskCount += list.getEntries().length;
         });
-        longTaskObs.observe({ entryTypes: ['longtask'] });
+        longTaskObs.observe({ entryTypes: ["longtask"] });
         proc.observe(longTaskObs);
-      } catch { longTaskObs = null; }
+      } catch {
+        longTaskObs = null;
+      }
     }
 
     // ── Canvas helpers ────────────────────────────────────────────────
@@ -547,7 +579,7 @@ export function create() {
     // Vertical bar meter with horizontal grid lines, fills bottom-up.
     function drawVMeter(canvas, pct, color) {
       sizeCanvas(canvas, 96);
-      const ctx = canvas.getContext('2d');
+      const ctx = canvas.getContext("2d");
       const w = canvas.width;
       const h = canvas.height;
       ctx.clearRect(0, 0, w, h);
@@ -555,7 +587,7 @@ export function create() {
       ctx.fillStyle = color;
       ctx.fillRect(2, h - bh, w - 4, bh);
       // Tick lines at 25/50/75% — Task Manager style.
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.15)";
       ctx.lineWidth = 1;
       for (const r of [0.25, 0.5, 0.75]) {
         const y = h - r * h;
@@ -568,7 +600,7 @@ export function create() {
 
     function drawSpark(canvas, buf, valueToPct, colorFor) {
       sizeCanvas(canvas, 96);
-      const ctx = canvas.getContext('2d');
+      const ctx = canvas.getContext("2d");
       const w = canvas.width;
       const h = canvas.height;
       ctx.clearRect(0, 0, w, h);
@@ -588,14 +620,18 @@ export function create() {
     // ── CPU drawing ───────────────────────────────────────────────────
     const CPU_MAX_MS = 50;
     function cpuColor(ft) {
-      return ft < 20 ? 'rgba(80, 200, 120, 0.75)'
-           : ft < 33 ? 'rgba(220, 180, 80, 0.85)'
-           :           'rgba(220, 80, 80, 0.9)';
+      return ft < 20
+        ? "rgba(80, 200, 120, 0.75)"
+        : ft < 33
+          ? "rgba(220, 180, 80, 0.85)"
+          : "rgba(220, 80, 80, 0.9)";
     }
     function memColor(pct) {
-      return pct < 0.5 ? 'rgba(80, 160, 220, 0.75)'
-           : pct < 0.8 ? 'rgba(220, 180, 80, 0.85)'
-           :             'rgba(220, 80, 80, 0.9)';
+      return pct < 0.5
+        ? "rgba(80, 160, 220, 0.75)"
+        : pct < 0.8
+          ? "rgba(220, 180, 80, 0.85)"
+          : "rgba(220, 80, 80, 0.9)";
     }
 
     function drawAll() {
@@ -607,23 +643,23 @@ export function create() {
 
     // ── Periodic refresh of the numeric strips ────────────────────────
     function refreshNumbers() {
-      const cores = navigator.hardwareConcurrency || '?';
+      const cores = navigator.hardwareConcurrency || "?";
       let peak = 0;
       for (let i = 0; i < frameCount && i < FRAME_BUF; i++) {
         if (frames[i] > peak) peak = frames[i];
       }
-      const fps = lastFrame > 0 ? (1000 / lastFrame) : 0;
+      const fps = lastFrame > 0 ? 1000 / lastFrame : 0;
       cpu.stats.textContent =
         `frame ${lastFrame.toFixed(1)}ms (${fps.toFixed(0)} fps) · ` +
         `60s peak ${peak.toFixed(1)}ms · ${cores} cores · ` +
-        `${longTaskCount} long task${longTaskCount === 1 ? '' : 's'}`;
+        `${longTaskCount} long task${longTaskCount === 1 ? "" : "s"}`;
 
       const m = /** @type {any} */ (performance).memory;
       if (m && m.totalJSHeapSize) {
-        const used    = m.usedJSHeapSize;
-        const total   = m.totalJSHeapSize;
-        const limit   = m.jsHeapSizeLimit;
-        const pct     = total ? used / total : 0;
+        const used = m.usedJSHeapSize;
+        const total = m.totalJSHeapSize;
+        const limit = m.jsHeapSizeLimit;
+        const pct = total ? used / total : 0;
         mem.stats.textContent =
           `${formatBytes(used)} used / ${formatBytes(total)} committed ` +
           `(${(pct * 100).toFixed(1)}%) · ${formatBytes(limit)} cap`;
@@ -631,11 +667,12 @@ export function create() {
         const dm = /** @type {any} */ (navigator).deviceMemory;
         mem.stats.textContent = dm
           ? `~${dm} GB device memory · JS heap stats unavailable in this browser`
-          : 'memory stats unavailable in this browser';
+          : "memory stats unavailable in this browser";
       }
     }
 
-    footer.textContent = 'Live samples · "frame time" measures main-thread responsiveness, not OS CPU';
+    footer.textContent =
+      'Live samples · "frame time" measures main-thread responsiveness, not OS CPU';
 
     nextRaf = proc.rAF(tick);
     drawAll();
@@ -646,7 +683,11 @@ export function create() {
       unmount() {
         if (nextRaf != null) proc.cancelRAF(nextRaf);
         proc.clearInterval(numTick);
-        if (longTaskObs) { try { longTaskObs.disconnect(); } catch {} }
+        if (longTaskObs) {
+          try {
+            longTaskObs.disconnect();
+          } catch {}
+        }
         while (host.firstChild) host.removeChild(host.firstChild);
       },
     };
@@ -655,31 +696,34 @@ export function create() {
   // ── Bus tab ───────────────────────────────────────────────────────────
 
   function mountBusTab(host) {
-    const body = el('div', 'mon-bus-body');
+    const body = el("div", "mon-bus-body");
 
-    const subTabs = document.createElement('cb-tabs');
-    subTabs.setAttribute('variant', 'subtle');
-    for (const [id, label] of [['events', 'Events'], ['properties', 'Properties']]) {
-      const t = document.createElement('cb-tab');
-      t.setAttribute('value', id);
+    const subTabs = document.createElement("cb-tabs");
+    subTabs.setAttribute("variant", "subtle");
+    for (const [id, label] of [
+      ["events", "Events"],
+      ["properties", "Properties"],
+    ]) {
+      const t = document.createElement("cb-tab");
+      t.setAttribute("value", id);
       t.textContent = label;
       subTabs.appendChild(t);
     }
-    subTabs.addEventListener('tab-change', (e) => switchSub(/** @type {any} */ (e).detail.value));
+    subTabs.addEventListener("tab-change", (e) => switchSub(/** @type {any} */ (e).detail.value));
     body.appendChild(subTabs);
 
-    const subBody = el('div', 'mon-bus-subbody');
+    const subBody = el("div", "mon-bus-subbody");
     body.appendChild(subBody);
 
-    const footer = el('cb-statusbar', 'mon-bus-footer');
+    const footer = el("cb-statusbar", "mon-bus-footer");
     body.appendChild(footer);
 
     host.appendChild(body);
 
     const log = [];
     let paused = false;
-    let filterText = '';
-    let activeSub = 'events';
+    let filterText = "";
+    let activeSub = "events";
     let subEl = null;
     let evtSeq = 0;
 
@@ -692,8 +736,7 @@ export function create() {
       const visible = filterText
         ? log.filter((e) => e.topic.toLowerCase().includes(filterText)).length
         : log.length;
-      footer.textContent =
-        `${visible}/${log.length} events · ${d.signals.length} signals · ${d.properties.length} properties`;
+      footer.textContent = `${visible}/${log.length} events · ${d.signals.length} signals · ${d.properties.length} properties`;
     }
 
     function switchSub(id) {
@@ -701,28 +744,24 @@ export function create() {
       /** @type {any} */ (subTabs).value = id;
       if (subEl?.unmount) subEl.unmount();
       while (subBody.firstChild) subBody.removeChild(subBody.firstChild);
-      if (id === 'events') subEl = mountEventsSub(subBody);
-      else                 subEl = mountPropertiesSub(subBody);
+      if (id === "events") subEl = mountEventsSub(subBody);
+      else subEl = mountPropertiesSub(subBody);
       renderFooter();
     }
 
     function mountEventsSub(parent) {
-      const sub = el('div', 'mon-events-sub');
+      const sub = el("div", "mon-events-sub");
 
-      const toolbar = el('div', 'mon-bus-toolbar');
-      const pauseBtn = iconBtn(
-        paused ? 'px-play' : 'px-pause',
-        paused ? 'Resume' : 'Pause',
-        () => {
-          paused = !paused;
-          setBtnIcon(pauseBtn, paused ? 'px-play' : 'px-pause', paused ? 'Resume' : 'Pause');
-          pauseBtn.classList.toggle('is-active', paused);
-        },
-      );
-      if (paused) pauseBtn.classList.add('is-active');
+      const toolbar = el("div", "mon-bus-toolbar");
+      const pauseBtn = iconBtn(paused ? "px-play" : "px-pause", paused ? "Resume" : "Pause", () => {
+        paused = !paused;
+        setBtnIcon(pauseBtn, paused ? "px-play" : "px-pause", paused ? "Resume" : "Pause");
+        pauseBtn.classList.toggle("is-active", paused);
+      });
+      if (paused) pauseBtn.classList.add("is-active");
       toolbar.appendChild(pauseBtn);
 
-      const clearBtn = iconBtn('px-trash', 'Clear', () => {
+      const clearBtn = iconBtn("px-trash", "Clear", () => {
         log.length = 0;
         selectedId = null;
         rebuild();
@@ -731,13 +770,13 @@ export function create() {
       });
       toolbar.appendChild(clearBtn);
 
-      const filterInput = document.createElement('input');
-      filterInput.type = 'text';
-      filterInput.className = 'mon-bus-filter';
-      filterInput.placeholder = 'filter topic…';
+      const filterInput = document.createElement("input");
+      filterInput.type = "text";
+      filterInput.className = "mon-bus-filter";
+      filterInput.placeholder = "filter topic…";
       filterInput.spellcheck = false;
       filterInput.value = filterText;
-      filterInput.addEventListener('input', () => {
+      filterInput.addEventListener("input", () => {
         filterText = filterInput.value.trim().toLowerCase();
         rebuild();
         renderFooter();
@@ -749,9 +788,9 @@ export function create() {
       // Two-pane split (log + detail sidebar). Same pattern as the
       // Network → Messages tab — selecting a row highlights it and
       // surfaces the full payload on the right.
-      const split = el('div', 'cb-detail-split mon-bus-events-split');
-      const logList = el('div', 'mon-bus-log cb-selectable');
-      const detailPanel = el('pre', 'mon-bus-detail-panel cb-selectable');
+      const split = el("div", "cb-detail-split mon-bus-events-split");
+      const logList = el("div", "mon-bus-log cb-selectable");
+      const detailPanel = el("pre", "mon-bus-detail-panel cb-selectable");
       split.appendChild(logList);
       split.appendChild(detailPanel);
       sub.appendChild(split);
@@ -762,7 +801,7 @@ export function create() {
       function selectEvent(evt) {
         selectedId = evt?.id ?? null;
         for (const r of logList.children) {
-          r.classList.toggle('is-selected', Number(r.dataset.evtId) === selectedId);
+          r.classList.toggle("is-selected", Number(r.dataset.evtId) === selectedId);
         }
         renderDetail();
       }
@@ -770,17 +809,17 @@ export function create() {
       function renderDetail() {
         const evt = selectedId == null ? null : log.find((e) => e.id === selectedId);
         if (!evt) {
-          detailPanel.textContent = '(select an event)';
-          detailPanel.classList.add('is-empty');
+          detailPanel.textContent = "(select an event)";
+          detailPanel.classList.add("is-empty");
           return;
         }
-        detailPanel.classList.remove('is-empty');
+        detailPanel.classList.remove("is-empty");
         detailPanel.textContent = formatPayload(evt.payload);
       }
 
       function makeRow(evt) {
         const row = buildLogRow(evt, selectEvent);
-        if (evt.id === selectedId) row.classList.add('is-selected');
+        if (evt.id === selectedId) row.classList.add("is-selected");
         return row;
       }
 
@@ -809,10 +848,10 @@ export function create() {
     }
 
     function mountPropertiesSub(parent) {
-      const sub = el('div', 'mon-props-sub');
-      const split = el('div', 'cb-detail-split mon-bus-props-split');
-      const propsList = el('div', 'mon-bus-props');
-      const detailPanel = el('pre', 'mon-bus-detail-panel cb-selectable');
+      const sub = el("div", "mon-props-sub");
+      const split = el("div", "cb-detail-split mon-bus-props-split");
+      const propsList = el("div", "mon-bus-props");
+      const detailPanel = el("pre", "mon-bus-detail-panel cb-selectable");
       split.appendChild(propsList);
       split.appendChild(detailPanel);
       sub.appendChild(split);
@@ -823,24 +862,24 @@ export function create() {
       function selectTopic(topic) {
         selectedTopic = topic;
         for (const r of propsList.children) {
-          r.classList.toggle('is-selected', r.dataset.topic === selectedTopic);
+          r.classList.toggle("is-selected", r.dataset.topic === selectedTopic);
         }
         renderDetail();
       }
 
       function renderDetail() {
         if (!selectedTopic) {
-          detailPanel.textContent = '(select a property)';
-          detailPanel.classList.add('is-empty');
+          detailPanel.textContent = "(select a property)";
+          detailPanel.classList.add("is-empty");
           return;
         }
         const snap = snapshotProperties();
         if (!(selectedTopic in snap)) {
-          detailPanel.textContent = '(property no longer registered)';
-          detailPanel.classList.add('is-empty');
+          detailPanel.textContent = "(property no longer registered)";
+          detailPanel.classList.add("is-empty");
           return;
         }
-        detailPanel.classList.remove('is-empty');
+        detailPanel.classList.remove("is-empty");
         detailPanel.textContent = formatPayload(snap[selectedTopic]);
       }
 
@@ -853,11 +892,11 @@ export function create() {
         }
         if (topics.length === 0) {
           while (propsList.firstChild) propsList.removeChild(propsList.firstChild);
-          propsList.appendChild(el('cb-empty', 'mon-bus-prop-empty', '(no properties registered)'));
+          propsList.appendChild(el("cb-empty", "mon-bus-prop-empty", "(no properties registered)"));
           renderDetail();
           return;
         }
-        const empty = propsList.querySelector('.mon-bus-prop-empty');
+        const empty = propsList.querySelector(".mon-bus-prop-empty");
         if (empty) empty.remove();
         let cursor = 0;
         const touched = new Set();
@@ -866,11 +905,11 @@ export function create() {
           let row = existing.get(topic);
           if (!row) {
             row = buildPropRow(topic, snap[topic], selectTopic);
-            if (topic === selectedTopic) row.classList.add('is-selected');
+            if (topic === selectedTopic) row.classList.add("is-selected");
             const ref = propsList.children[cursor] || null;
             propsList.insertBefore(row, ref);
           } else {
-            const valEl = row.querySelector('.mon-bus-prop-value');
+            const valEl = row.querySelector(".mon-bus-prop-value");
             if (valEl) valEl.textContent = previewPayload(snap[topic]);
           }
           cursor++;
@@ -890,17 +929,23 @@ export function create() {
       const evt = { id: ++evtSeq, ts: performance.now(), topic, payload, kind };
       log.push(evt);
       if (log.length > LOG_CAP) log.shift();
-      if (activeSub === 'events'     && subEl?.append)  subEl.append(evt);
-      if (activeSub === 'properties' && kind === 'property' && subEl?.refresh) subEl.refresh();
+      if (activeSub === "events" && subEl?.append) subEl.append(evt);
+      if (activeSub === "properties" && kind === "property" && subEl?.refresh) subEl.refresh();
       renderFooter();
     });
-    const disposeTeardown = proc.registerTeardown(() => { try { unsubAny(); } catch {} });
+    const disposeTeardown = proc.registerTeardown(() => {
+      try {
+        unsubAny();
+      } catch {}
+    });
 
-    switchSub('events');
+    switchSub("events");
 
     return {
       unmount() {
-        try { unsubAny(); } catch {}
+        try {
+          unsubAny();
+        } catch {}
         disposeTeardown();
         if (subEl?.unmount) subEl.unmount();
         while (host.firstChild) host.removeChild(host.firstChild);
@@ -911,34 +956,34 @@ export function create() {
   // ── Network tab ───────────────────────────────────────────────────────
 
   function mountNetworkTab(host) {
-    const body = el('div', 'mon-net-body');
+    const body = el("div", "mon-net-body");
 
-    const subTabs = document.createElement('cb-tabs');
-    subTabs.setAttribute('variant', 'subtle');
+    const subTabs = document.createElement("cb-tabs");
+    subTabs.setAttribute("variant", "subtle");
     for (const [id, label] of [
-      ['status',   'Status'],
-      ['messages', 'Messages'],
+      ["status", "Status"],
+      ["messages", "Messages"],
     ]) {
-      const t = document.createElement('cb-tab');
-      t.setAttribute('value', id);
+      const t = document.createElement("cb-tab");
+      t.setAttribute("value", id);
       t.textContent = label;
       subTabs.appendChild(t);
     }
-    subTabs.addEventListener('tab-change', (e) => switchSub(/** @type {any} */ (e).detail.value));
+    subTabs.addEventListener("tab-change", (e) => switchSub(/** @type {any} */ (e).detail.value));
     body.appendChild(subTabs);
 
-    const subBody = el('div', 'mon-bus-subbody');
+    const subBody = el("div", "mon-bus-subbody");
     body.appendChild(subBody);
 
-    const footer = el('cb-statusbar', 'mon-bus-footer');
+    const footer = el("cb-statusbar", "mon-bus-footer");
     body.appendChild(footer);
 
     host.appendChild(body);
 
     const log = getMessageLog();
     let paused = false;
-    let filterText = '';
-    let activeSub = 'status';
+    let filterText = "";
+    let activeSub = "status";
     let subEl = null;
 
     function rowMatchesFilter(evt) {
@@ -955,8 +1000,8 @@ export function create() {
       const stats = peerStatsProp.get();
       const visible = filterText ? log.filter(rowMatchesFilter).length : log.length;
       footer.textContent =
-        `${stats.peerCount} peer${stats.peerCount === 1 ? '' : 's'} · ` +
-        `${stats.roomCount} room${stats.roomCount === 1 ? '' : 's'} · ` +
+        `${stats.peerCount} peer${stats.peerCount === 1 ? "" : "s"} · ` +
+        `${stats.roomCount} room${stats.roomCount === 1 ? "" : "s"} · ` +
         `${visible}/${log.length} messages · ` +
         `tx ${stats.txMsgs} · rx ${stats.rxMsgs}`;
     }
@@ -966,33 +1011,61 @@ export function create() {
       /** @type {any} */ (subTabs).value = id;
       if (subEl?.unmount) subEl.unmount();
       while (subBody.firstChild) subBody.removeChild(subBody.firstChild);
-      if (id === 'status')        subEl = mountStatusSub(subBody);
-      else                        subEl = mountMessagesSub(subBody);
+      if (id === "status") subEl = mountStatusSub(subBody);
+      else subEl = mountMessagesSub(subBody);
       renderFooter();
     }
 
     function mountStatusSub(parent) {
-      const sub = el('div', 'mon-net-status-sub');
+      const sub = el("div", "mon-net-status-sub");
 
-      const summary = el('div', 'mon-net-stats-summary');
+      const summary = el("div", "mon-net-stats-summary");
       sub.appendChild(summary);
 
-      sub.appendChild(el('div', 'mon-net-stats-title', 'Connections'));
-      const list = el('div', 'mon-net-conns');
+      sub.appendChild(el("div", "mon-net-stats-title", "Connections"));
+      const list = el("div", "mon-net-conns");
       sub.appendChild(list);
 
-      sub.appendChild(el('div', 'mon-net-stats-title', 'Per-action breakdown'));
-      const breakdownTable = /** @type {any} */ (document.createElement('cb-table'));
-      breakdownTable.classList.add('mon-net-breakdown');
-      breakdownTable.setAttribute('persist', 'internals.network.breakdown');
+      sub.appendChild(el("div", "mon-net-stats-title", "Per-action breakdown"));
+      const breakdownTable = /** @type {any} */ (document.createElement("cb-table"));
+      breakdownTable.classList.add("mon-net-breakdown");
+      breakdownTable.setAttribute("persist", "internals.network.breakdown");
       breakdownTable.columns = [
-        { id: 'action',  header: 'Action',   accessor: (r) => r.action,  sortable: true, width: 200 },
-        { id: 'tx',      header: 'TX',       accessor: (r) => r.tx,      sortable: true, width: 70,  align: 'right' },
-        { id: 'rx',      header: 'RX',       accessor: (r) => r.rx,      sortable: true, width: 70,  align: 'right' },
-        { id: 'txBytes', header: 'TX bytes', accessor: (r) => r.txBytes, sortable: true, width: 90,  align: 'right',
-          cell: (r) => formatBytes(r.txBytes) },
-        { id: 'rxBytes', header: 'RX bytes', accessor: (r) => r.rxBytes, sortable: true, width: 90,  align: 'right',
-          cell: (r) => formatBytes(r.rxBytes) },
+        { id: "action", header: "Action", accessor: (r) => r.action, sortable: true, width: 200 },
+        {
+          id: "tx",
+          header: "TX",
+          accessor: (r) => r.tx,
+          sortable: true,
+          width: 70,
+          align: "right",
+        },
+        {
+          id: "rx",
+          header: "RX",
+          accessor: (r) => r.rx,
+          sortable: true,
+          width: 70,
+          align: "right",
+        },
+        {
+          id: "txBytes",
+          header: "TX bytes",
+          accessor: (r) => r.txBytes,
+          sortable: true,
+          width: 90,
+          align: "right",
+          cell: (r) => formatBytes(r.txBytes),
+        },
+        {
+          id: "rxBytes",
+          header: "RX bytes",
+          accessor: (r) => r.rxBytes,
+          sortable: true,
+          width: 90,
+          align: "right",
+          cell: (r) => formatBytes(r.rxBytes),
+        },
       ];
       sub.appendChild(breakdownTable);
 
@@ -1003,21 +1076,21 @@ export function create() {
         const conn = /** @type {any} */ (navigator).connection;
         while (summary.firstChild) summary.removeChild(summary.firstChild);
         const cells = [
-          ['Status',   navigator.onLine ? 'online' : 'offline'],
-          ['Type',     conn?.effectiveType || '—'],
-          ['Downlink', conn?.downlink ? `${conn.downlink} Mbps` : '—'],
-          ['RTT',      conn?.rtt ? `${conn.rtt} ms` : '—'],
-          ['Peers',    String(stats.peerCount)],
-          ['Rooms',    String(stats.roomCount)],
-          ['TX msgs',  String(stats.txMsgs)],
-          ['RX msgs',  String(stats.rxMsgs)],
-          ['TX bytes', formatBytes(stats.txBytes)],
-          ['RX bytes', formatBytes(stats.rxBytes)],
+          ["Status", navigator.onLine ? "online" : "offline"],
+          ["Type", conn?.effectiveType || "—"],
+          ["Downlink", conn?.downlink ? `${conn.downlink} Mbps` : "—"],
+          ["RTT", conn?.rtt ? `${conn.rtt} ms` : "—"],
+          ["Peers", String(stats.peerCount)],
+          ["Rooms", String(stats.roomCount)],
+          ["TX msgs", String(stats.txMsgs)],
+          ["RX msgs", String(stats.rxMsgs)],
+          ["TX bytes", formatBytes(stats.txBytes)],
+          ["RX bytes", formatBytes(stats.rxBytes)],
         ];
         for (const [k, v] of cells) {
-          const cell = el('div', 'cb-stat');
-          cell.appendChild(el('div', 'cb-stat-label', k));
-          cell.appendChild(el('div', 'cb-stat-value', v));
+          const cell = el("div", "cb-stat");
+          cell.appendChild(el("div", "cb-stat-label", k));
+          cell.appendChild(el("div", "cb-stat-value", v));
           summary.appendChild(cell);
         }
       }
@@ -1026,20 +1099,25 @@ export function create() {
         const conns = getConnections();
         while (list.firstChild) list.removeChild(list.firstChild);
         if (conns.length === 0) {
-          list.appendChild(el('cb-empty', 'mon-net-empty', 'No rooms joined.'));
+          list.appendChild(el("cb-empty", "mon-net-empty", "No rooms joined."));
           return;
         }
         for (const c of conns) {
-          const card = el('div', 'mon-net-conn');
-          const head = el('div', 'mon-net-conn-head');
-          head.appendChild(el('span', 'mon-net-conn-room', c.roomId));
-          head.appendChild(el('span', 'mon-net-conn-meta',
-            `${c.peers.length} peer${c.peers.length === 1 ? '' : 's'} · joined ${formatAgo(c.joinedAt)}`));
+          const card = el("div", "mon-net-conn");
+          const head = el("div", "mon-net-conn-head");
+          head.appendChild(el("span", "mon-net-conn-room", c.roomId));
+          head.appendChild(
+            el(
+              "span",
+              "mon-net-conn-meta",
+              `${c.peers.length} peer${c.peers.length === 1 ? "" : "s"} · joined ${formatAgo(c.joinedAt)}`,
+            ),
+          );
           card.appendChild(head);
           if (c.peers.length > 0) {
-            const peerList = el('div', 'mon-net-peers');
+            const peerList = el("div", "mon-net-peers");
             for (const p of c.peers) {
-              peerList.appendChild(el('div', 'mon-net-peer cb-selectable', p));
+              peerList.appendChild(el("div", "mon-net-peer cb-selectable", p));
             }
             card.appendChild(peerList);
           }
@@ -1050,38 +1128,46 @@ export function create() {
       function renderBreakdown() {
         const byAction = new Map();
         for (const m of log) {
-          const k = m.action || '(none)';
+          const k = m.action || "(none)";
           let r = byAction.get(k);
-          if (!r) { r = { action: k, tx: 0, rx: 0, txBytes: 0, rxBytes: 0 }; byAction.set(k, r); }
-          if (m.direction === 'tx') { r.tx++; r.txBytes += m.size; }
-          else                       { r.rx++; r.rxBytes += m.size; }
+          if (!r) {
+            r = { action: k, tx: 0, rx: 0, txBytes: 0, rxBytes: 0 };
+            byAction.set(k, r);
+          }
+          if (m.direction === "tx") {
+            r.tx++;
+            r.txBytes += m.size;
+          } else {
+            r.rx++;
+            r.rxBytes += m.size;
+          }
         }
-        const rows = [...byAction.values()].sort((a, b) => (b.tx + b.rx) - (a.tx + a.rx));
+        const rows = [...byAction.values()].sort((a, b) => b.tx + b.rx - (a.tx + a.rx));
         breakdownTable.data = rows;
       }
 
-      function refresh() { renderSummary(); renderConns(); renderBreakdown(); }
+      function refresh() {
+        renderSummary();
+        renderConns();
+        renderBreakdown();
+      }
       refresh();
       return { refresh, unmount() {} };
     }
 
     function mountMessagesSub(parent) {
-      const sub = el('div', 'mon-events-sub');
+      const sub = el("div", "mon-events-sub");
 
-      const toolbar = el('div', 'mon-bus-toolbar');
-      const pauseBtn = iconBtn(
-        paused ? 'px-play' : 'px-pause',
-        paused ? 'Resume' : 'Pause',
-        () => {
-          paused = !paused;
-          setBtnIcon(pauseBtn, paused ? 'px-play' : 'px-pause', paused ? 'Resume' : 'Pause');
-          pauseBtn.classList.toggle('is-active', paused);
-        },
-      );
-      if (paused) pauseBtn.classList.add('is-active');
+      const toolbar = el("div", "mon-bus-toolbar");
+      const pauseBtn = iconBtn(paused ? "px-play" : "px-pause", paused ? "Resume" : "Pause", () => {
+        paused = !paused;
+        setBtnIcon(pauseBtn, paused ? "px-play" : "px-pause", paused ? "Resume" : "Pause");
+        pauseBtn.classList.toggle("is-active", paused);
+      });
+      if (paused) pauseBtn.classList.add("is-active");
       toolbar.appendChild(pauseBtn);
 
-      const clearBtn = iconBtn('px-trash', 'Clear', () => {
+      const clearBtn = iconBtn("px-trash", "Clear", () => {
         log.length = 0;
         clearMessageLog();
         selectedId = null;
@@ -1091,13 +1177,13 @@ export function create() {
       });
       toolbar.appendChild(clearBtn);
 
-      const filterInput = document.createElement('input');
-      filterInput.type = 'text';
-      filterInput.className = 'mon-bus-filter';
-      filterInput.placeholder = 'filter action / room / peer / tx|rx…';
+      const filterInput = document.createElement("input");
+      filterInput.type = "text";
+      filterInput.className = "mon-bus-filter";
+      filterInput.placeholder = "filter action / room / peer / tx|rx…";
       filterInput.spellcheck = false;
       filterInput.value = filterText;
-      filterInput.addEventListener('input', () => {
+      filterInput.addEventListener("input", () => {
         filterText = filterInput.value.trim().toLowerCase();
         rebuild();
         renderFooter();
@@ -1106,9 +1192,9 @@ export function create() {
 
       sub.appendChild(toolbar);
 
-      const split = el('div', 'cb-detail-split mon-net-messages-split');
-      const logList = el('div', 'mon-net-log cb-selectable');
-      const detailPanel = el('pre', 'mon-net-detail-panel cb-selectable');
+      const split = el("div", "cb-detail-split mon-net-messages-split");
+      const logList = el("div", "mon-net-log cb-selectable");
+      const detailPanel = el("pre", "mon-net-detail-panel cb-selectable");
       split.appendChild(logList);
       split.appendChild(detailPanel);
       sub.appendChild(split);
@@ -1119,27 +1205,25 @@ export function create() {
       function selectEnvelope(envelope) {
         selectedId = envelope?.id ?? null;
         for (const r of logList.children) {
-          r.classList.toggle('is-selected', Number(r.dataset.envId) === selectedId);
+          r.classList.toggle("is-selected", Number(r.dataset.envId) === selectedId);
         }
         renderDetail();
       }
 
       function renderDetail() {
-        const evt = selectedId == null
-          ? null
-          : log.find((e) => e.id === selectedId);
+        const evt = selectedId == null ? null : log.find((e) => e.id === selectedId);
         if (!evt) {
-          detailPanel.textContent = '(select a message)';
-          detailPanel.classList.add('is-empty');
+          detailPanel.textContent = "(select a message)";
+          detailPanel.classList.add("is-empty");
           return;
         }
-        detailPanel.classList.remove('is-empty');
+        detailPanel.classList.remove("is-empty");
         detailPanel.textContent = formatPayload(evt.payload);
       }
 
       function makeRow(evt) {
         const row = buildNetLogRow(evt, selectEnvelope);
-        if (evt.id === selectedId) row.classList.add('is-selected');
+        if (evt.id === selectedId) row.classList.add("is-selected");
         return row;
       }
 
@@ -1171,37 +1255,47 @@ export function create() {
       if (paused) return;
       log.push(envelope);
       if (log.length > NET_LOG_CAP) log.shift();
-      if (activeSub === 'messages' && subEl?.append) subEl.append(envelope);
-      if (activeSub === 'status'   && subEl?.refresh) subEl.refresh();
+      if (activeSub === "messages" && subEl?.append) subEl.append(envelope);
+      if (activeSub === "status" && subEl?.refresh) subEl.refresh();
       renderFooter();
     });
     const unsubStats = peerStatsProp.on(() => {
-      if (activeSub === 'status' && subEl?.refresh) subEl.refresh();
+      if (activeSub === "status" && subEl?.refresh) subEl.refresh();
       renderFooter();
     });
     const tick = proc.setInterval(() => {
-      if (activeSub === 'status' && subEl?.refresh) subEl.refresh();
+      if (activeSub === "status" && subEl?.refresh) subEl.refresh();
     }, 1000);
     const refreshStatus = () => {
-      if (activeSub === 'status' && subEl?.refresh) subEl.refresh();
+      if (activeSub === "status" && subEl?.refresh) subEl.refresh();
     };
-    const offOnline  = proc.addListener(window, 'online',  refreshStatus);
-    const offOffline = proc.addListener(window, 'offline', refreshStatus);
+    const offOnline = proc.addListener(window, "online", refreshStatus);
+    const offOffline = proc.addListener(window, "offline", refreshStatus);
     let offConn = () => {};
     const conn = /** @type {any} */ (navigator).connection;
     if (conn?.addEventListener) {
-      offConn = proc.addListener(conn, 'change', refreshStatus);
+      offConn = proc.addListener(conn, "change", refreshStatus);
     }
 
-    switchSub('status');
+    switchSub("status");
 
     return {
       unmount() {
-        try { unsubMsg(); } catch {}
-        try { unsubStats(); } catch {}
-        try { offOnline(); } catch {}
-        try { offOffline(); } catch {}
-        try { offConn(); } catch {}
+        try {
+          unsubMsg();
+        } catch {}
+        try {
+          unsubStats();
+        } catch {}
+        try {
+          offOnline();
+        } catch {}
+        try {
+          offOffline();
+        } catch {}
+        try {
+          offConn();
+        } catch {}
         proc.clearInterval(tick);
         if (subEl?.unmount) subEl.unmount();
         while (host.firstChild) host.removeChild(host.firstChild);
@@ -1212,32 +1306,32 @@ export function create() {
   // ── Catalog tab ───────────────────────────────────────────────────────
 
   function mountCatalogTab(host) {
-    const body = el('div', 'mon-apps-body');
+    const body = el("div", "mon-apps-body");
 
-    const subTabs = document.createElement('cb-tabs');
-    subTabs.setAttribute('variant', 'subtle');
+    const subTabs = document.createElement("cb-tabs");
+    subTabs.setAttribute("variant", "subtle");
     for (const [id, label] of [
-      ['apps',    'Apps'],
-      ['types',   'File types'],
-      ['schemes', 'URL schemes'],
+      ["apps", "Apps"],
+      ["types", "File types"],
+      ["schemes", "URL schemes"],
     ]) {
-      const t = document.createElement('cb-tab');
-      t.setAttribute('value', id);
+      const t = document.createElement("cb-tab");
+      t.setAttribute("value", id);
       t.textContent = label;
       subTabs.appendChild(t);
     }
-    subTabs.addEventListener('tab-change', (e) => switchSub(/** @type {any} */ (e).detail.value));
+    subTabs.addEventListener("tab-change", (e) => switchSub(/** @type {any} */ (e).detail.value));
     body.appendChild(subTabs);
 
-    const subBody = el('div', 'mon-bus-subbody');
+    const subBody = el("div", "mon-bus-subbody");
     body.appendChild(subBody);
 
-    const footer = el('cb-statusbar', 'mon-bus-footer');
+    const footer = el("cb-statusbar", "mon-bus-footer");
     body.appendChild(footer);
 
     host.appendChild(body);
 
-    let activeSub = 'apps';
+    let _activeSub = "apps";
     let subEl = null;
 
     function renderFooter() {
@@ -1245,22 +1339,22 @@ export function create() {
       const typeCount = collectFileTypeHandlers().size;
       const schemeCount = listSchemes().length;
       footer.textContent =
-        `${appCount} app${appCount === 1 ? '' : 's'} · ` +
-        `${typeCount} file type${typeCount === 1 ? '' : 's'} · ` +
-        `${schemeCount} URL scheme${schemeCount === 1 ? '' : 's'}`;
+        `${appCount} app${appCount === 1 ? "" : "s"} · ` +
+        `${typeCount} file type${typeCount === 1 ? "" : "s"} · ` +
+        `${schemeCount} URL scheme${schemeCount === 1 ? "" : "s"}`;
     }
 
     function switchSub(id) {
-      activeSub = id;
+      _activeSub = id;
       /** @type {any} */ (subTabs).value = id;
       if (subEl?.unmount) subEl.unmount();
       while (subBody.firstChild) subBody.removeChild(subBody.firstChild);
-      if (id === 'apps')         subEl = mountAppsSub(subBody);
-      else if (id === 'types')   subEl = mountFileTypesSub(subBody);
-      else                       subEl = mountSchemesSub(subBody);
+      if (id === "apps") subEl = mountAppsSub(subBody);
+      else if (id === "types") subEl = mountFileTypesSub(subBody);
+      else subEl = mountSchemesSub(subBody);
     }
 
-    switchSub('apps');
+    switchSub("apps");
     renderFooter();
 
     return {
@@ -1272,76 +1366,105 @@ export function create() {
   }
 
   function mountAppsSub(parent) {
-    const table = /** @type {any} */ (document.createElement('cb-table'));
-    table.setAttribute('persist', 'internals.catalog.apps');
+    const table = /** @type {any} */ (document.createElement("cb-table"));
+    table.setAttribute("persist", "internals.catalog.apps");
     table.columns = [
-      { id: 'icon', header: '', sortable: false, resizable: false, width: 32,
-        cell: (r) => r.icon ? el('span', 'mon-icon px-icon ' + r.icon) : '' },
-      { id: 'id', header: 'ID', accessor: (r) => r.id, sortable: true, width: 160,
+      {
+        id: "icon",
+        header: "",
+        sortable: false,
+        resizable: false,
+        width: 32,
+        cell: (r) => (r.icon ? el("span", "mon-icon px-icon " + r.icon) : ""),
+      },
+      {
+        id: "id",
+        header: "ID",
+        accessor: (r) => r.id,
+        sortable: true,
+        width: 160,
         cell: (r) => {
-          const b = el('button', 'mon-apps-launch', r.id);
-          b.type = 'button';
+          const b = el("button", "mon-apps-launch", r.id);
+          b.type = "button";
           tooltip(b, `Launch ${r.id}`);
-          b.addEventListener('click', () => { openApp(r.id); });
+          b.addEventListener("click", () => {
+            openApp(r.id);
+          });
           return b;
         },
       },
-      { id: 'label',   header: 'Label',    accessor: (r) => r.label || '',       sortable: true, width: 160 },
-      { id: 'kind',    header: 'Kind',     accessor: (r) => r.kind || '',        sortable: true, width: 90 },
-      { id: 'cat',     header: 'Category', accessor: (r) => r.category || '',    sortable: true, width: 110 },
-      { id: 'opens',   header: 'Opens',    accessor: (r) => r.opensStr,          sortable: true, width: 140 },
-      { id: 'schemes', header: 'Schemes',  accessor: (r) => r.schemesStr,        sortable: true, width: 140 },
+      { id: "label", header: "Label", accessor: (r) => r.label || "", sortable: true, width: 160 },
+      { id: "kind", header: "Kind", accessor: (r) => r.kind || "", sortable: true, width: 90 },
+      {
+        id: "cat",
+        header: "Category",
+        accessor: (r) => r.category || "",
+        sortable: true,
+        width: 110,
+      },
+      { id: "opens", header: "Opens", accessor: (r) => r.opensStr, sortable: true, width: 140 },
+      {
+        id: "schemes",
+        header: "Schemes",
+        accessor: (r) => r.schemesStr,
+        sortable: true,
+        width: 140,
+      },
     ];
-    table.data = Object.keys(APPS).sort().map((id) => {
-      const app = APPS[id];
-      return {
-        id,
-        icon: app.icon || null,
-        label: app.label,
-        kind: app.kind,
-        category: app.category,
-        opensStr: Array.isArray(app.opens) ? app.opens.join(', ') : '',
-        schemesStr: explicitSchemes(app),
-      };
-    });
+    table.data = Object.keys(APPS)
+      .sort()
+      .map((id) => {
+        const app = APPS[id];
+        return {
+          id,
+          icon: app.icon || null,
+          label: app.label,
+          kind: app.kind,
+          category: app.category,
+          opensStr: Array.isArray(app.opens) ? app.opens.join(", ") : "",
+          schemesStr: explicitSchemes(app),
+        };
+      });
     parent.appendChild(table);
     return { unmount() {} };
   }
 
   function mountFileTypesSub(parent) {
-    const table = /** @type {any} */ (document.createElement('cb-table'));
-    table.setAttribute('persist', 'internals.catalog.types');
+    const table = /** @type {any} */ (document.createElement("cb-table"));
+    table.setAttribute("persist", "internals.catalog.types");
     table.columns = [
-      { id: 'type',    header: 'Type',       accessor: (r) => r.type,    sortable: true, width: 140 },
-      { id: 'handler', header: 'Handler',    accessor: (r) => r.handler, sortable: true, width: 180 },
-      { id: 'others',  header: 'Also opens', accessor: (r) => r.others,  sortable: true, width: 240 },
+      { id: "type", header: "Type", accessor: (r) => r.type, sortable: true, width: 140 },
+      { id: "handler", header: "Handler", accessor: (r) => r.handler, sortable: true, width: 180 },
+      { id: "others", header: "Also opens", accessor: (r) => r.others, sortable: true, width: 240 },
     ];
     const handlers = collectFileTypeHandlers();
     table.data = [...handlers.keys()].sort().map((type) => {
       const ids = handlers.get(type);
-      return { type, handler: ids[0], others: ids.slice(1).join(', ') };
+      return { type, handler: ids[0], others: ids.slice(1).join(", ") };
     });
     parent.appendChild(table);
     return { unmount() {} };
   }
 
   function mountSchemesSub(parent) {
-    const table = /** @type {any} */ (document.createElement('cb-table'));
-    table.setAttribute('persist', 'internals.catalog.schemes');
+    const table = /** @type {any} */ (document.createElement("cb-table"));
+    table.setAttribute("persist", "internals.catalog.schemes");
     table.columns = [
-      { id: 'scheme',  header: 'Scheme',  accessor: (r) => r.scheme,  sortable: true, width: 140 },
-      { id: 'handler', header: 'Handler', accessor: (r) => r.handler, sortable: true, width: 180 },
-      { id: 'source',  header: 'Source',  accessor: (r) => r.source,  sortable: true, width: 120 },
+      { id: "scheme", header: "Scheme", accessor: (r) => r.scheme, sortable: true, width: 140 },
+      { id: "handler", header: "Handler", accessor: (r) => r.handler, sortable: true, width: 180 },
+      { id: "source", header: "Source", accessor: (r) => r.source, sortable: true, width: 120 },
     ];
-    table.data = listSchemes().sort().map((scheme) => {
-      const appId = appForScheme(scheme);
-      const explicit = appId && schemeIsExplicit(APPS[appId], scheme);
-      return {
-        scheme: scheme + ':',
-        handler: appId || '',
-        source: explicit ? 'declared' : 'implicit',
-      };
-    });
+    table.data = listSchemes()
+      .sort()
+      .map((scheme) => {
+        const appId = appForScheme(scheme);
+        const explicit = appId && schemeIsExplicit(APPS[appId], scheme);
+        return {
+          scheme: scheme + ":",
+          handler: appId || "",
+          source: explicit ? "declared" : "implicit",
+        };
+      });
     parent.appendChild(table);
     return { unmount() {} };
   }
@@ -1349,58 +1472,65 @@ export function create() {
   // ── VFS tab ───────────────────────────────────────────────────────────
 
   function mountVfsTab(host) {
-    const body = el('div', 'mon-apps-body');
+    const body = el("div", "mon-apps-body");
 
     // Storage usage header — navigator.storage.estimate() reports the
     // origin's quota and bytes-in-use across IndexedDB + caches. The VFS
     // sits in IndexedDB, so this is effectively the VFS footprint.
-    const storWrap = el('div', 'cb-panel mon-vfs-storage');
-    storWrap.appendChild(el('div', 'cb-panel-title', 'Storage usage'));
-    const storBar = el('div', 'mon-vfs-bar');
-    const storFill = el('div', 'mon-vfs-bar-fill');
+    const storWrap = el("div", "cb-panel mon-vfs-storage");
+    storWrap.appendChild(el("div", "cb-panel-title", "Storage usage"));
+    const storBar = el("div", "mon-vfs-bar");
+    const storFill = el("div", "mon-vfs-bar-fill");
     storBar.appendChild(storFill);
     storWrap.appendChild(storBar);
-    const storStats = el('div', 'mon-perf-stats cb-selectable', '—');
+    const storStats = el("div", "mon-perf-stats cb-selectable", "—");
     storWrap.appendChild(storStats);
     body.appendChild(storWrap);
 
-    const mounts = listVfsMounts().slice().sort((a, b) => a.path.localeCompare(b.path));
-    const table = /** @type {any} */ (document.createElement('cb-table'));
-    table.setAttribute('persist', 'internals.vfs');
+    const mounts = listVfsMounts()
+      .slice()
+      .sort((a, b) => a.path.localeCompare(b.path));
+    const table = /** @type {any} */ (document.createElement("cb-table"));
+    table.setAttribute("persist", "internals.vfs");
     table.columns = [
-      { id: 'path',     header: 'Path',     accessor: (r) => r.path,     sortable: true, width: 280 },
-      { id: 'backend',  header: 'Backend',  accessor: (r) => r.backend,  sortable: true, width: 140 },
-      { id: 'writable', header: 'Writable', accessor: (r) => r.writable, sortable: true, width: 120 },
+      { id: "path", header: "Path", accessor: (r) => r.path, sortable: true, width: 280 },
+      { id: "backend", header: "Backend", accessor: (r) => r.backend, sortable: true, width: 140 },
+      {
+        id: "writable",
+        header: "Writable",
+        accessor: (r) => r.writable,
+        sortable: true,
+        width: 120,
+      },
     ];
     table.data = mounts;
     body.appendChild(table);
 
-    const footer = el('cb-statusbar', 'mon-bus-footer');
-    const backendCount = mounts.filter((m) => m.backend !== 'listing').length;
+    const footer = el("cb-statusbar", "mon-bus-footer");
+    const backendCount = mounts.filter((m) => m.backend !== "listing").length;
     const listingCount = mounts.length - backendCount;
-    footer.textContent = `${mounts.length} mount${mounts.length === 1 ? '' : 's'} · ${backendCount} backend · ${listingCount} listing`;
+    footer.textContent = `${mounts.length} mount${mounts.length === 1 ? "" : "s"} · ${backendCount} backend · ${listingCount} listing`;
     body.appendChild(footer);
 
     host.appendChild(body);
 
     async function refreshStorage() {
       if (!navigator.storage?.estimate) {
-        storBar.style.display = 'none';
-        storStats.textContent = 'storage estimate unavailable in this browser';
+        storBar.style.display = "none";
+        storStats.textContent = "storage estimate unavailable in this browser";
         return;
       }
       try {
         const est = await navigator.storage.estimate();
-        const used  = est.usage || 0;
+        const used = est.usage || 0;
         const quota = est.quota || 0;
         const pct = quota ? used / quota : 0;
-        storBar.style.display = '';
-        storFill.style.width = (pct * 100).toFixed(2) + '%';
-        storStats.textContent =
-          `${formatBytes(used)} / ${formatBytes(quota)} (${(pct * 100).toFixed(2)}%)`;
+        storBar.style.display = "";
+        storFill.style.width = (pct * 100).toFixed(2) + "%";
+        storStats.textContent = `${formatBytes(used)} / ${formatBytes(quota)} (${(pct * 100).toFixed(2)}%)`;
       } catch (e) {
-        storBar.style.display = 'none';
-        storStats.textContent = 'storage estimate failed: ' + e.message;
+        storBar.style.display = "none";
+        storStats.textContent = "storage estimate failed: " + e.message;
       }
     }
     refreshStorage();
@@ -1422,36 +1552,40 @@ export function create() {
       selectionKey: null,
       selectionPath: null,
       editing: false,
-      tree: null,   // Map-tree built from localStorage keys
+      tree: null, // Map-tree built from localStorage keys
     };
 
-    const body = el('div', 'mon-reg-body');
+    const body = el("div", "mon-reg-body");
 
-    const toolbar = el('div', 'mon-reg-toolbar');
-    for (const [action, label] of [['new', 'New Key'], ['delete', 'Delete'], ['refresh', 'Refresh']]) {
-      const b = el('button', 'mon-btn', label);
-      b.type = 'button';
+    const toolbar = el("div", "mon-reg-toolbar");
+    for (const [action, label] of [
+      ["new", "New Key"],
+      ["delete", "Delete"],
+      ["refresh", "Refresh"],
+    ]) {
+      const b = el("button", "mon-btn", label);
+      b.type = "button";
       b.dataset.action = action;
       toolbar.appendChild(b);
     }
-    const countEl = el('div', 'mon-reg-count');
+    const countEl = el("div", "mon-reg-count");
     toolbar.appendChild(countEl);
     body.appendChild(toolbar);
     const delBtn = toolbar.querySelector('[data-action="delete"]');
 
-    const panes = el('div', 'mon-reg-panes');
-    const treeEl = /** @type {any} */ (document.createElement('cb-tree'));
-    treeEl.classList.add('mon-reg-tree');
+    const panes = el("div", "mon-reg-panes");
+    const treeEl = /** @type {any} */ (document.createElement("cb-tree"));
+    treeEl.classList.add("mon-reg-tree");
     panes.appendChild(treeEl);
-    const detailPane = el('div', 'mon-reg-detail');
+    const detailPane = el("div", "mon-reg-detail");
     panes.appendChild(detailPane);
     body.appendChild(panes);
 
     host.appendChild(body);
 
-    treeEl.addEventListener('tree-select', (e) => {
+    treeEl.addEventListener("tree-select", (e) => {
       const { id, kind } = /** @type {any} */ (e).detail;
-      if (kind === 'branch') selectBranch(id);
+      if (kind === "branch") selectBranch(id);
       else selectLeaf(id);
     });
 
@@ -1464,9 +1598,9 @@ export function create() {
       return keys.sort();
     }
     function pickSep(s) {
-      if (s.includes('.')) return '.';
-      if (s.includes(':')) return ':';
-      if (s.includes('/')) return '/';
+      if (s.includes(".")) return ".";
+      if (s.includes(":")) return ":";
+      if (s.includes("/")) return "/";
       return null;
     }
     function buildTree(items) {
@@ -1474,7 +1608,10 @@ export function create() {
       const groups = new Map();
       for (const it of items) {
         const sep = pickSep(it.remainder);
-        if (!sep) { node.leaves.push(it.fullKey); continue; }
+        if (!sep) {
+          node.leaves.push(it.fullKey);
+          continue;
+        }
         const idx = it.remainder.indexOf(sep);
         const head = it.remainder.slice(0, idx);
         const tail = it.remainder.slice(idx + 1);
@@ -1494,10 +1631,16 @@ export function create() {
     }
     function leavesUnder(root, branchPath) {
       const out = [];
-      if (!branchPath) { collectLeaves(root, out); return out.sort(); }
-      const segs = branchPath.split('|');
+      if (!branchPath) {
+        collectLeaves(root, out);
+        return out.sort();
+      }
+      const segs = branchPath.split("|");
       let cur = root;
-      for (const s of segs) { cur = cur?.branches.get(s); if (!cur) return []; }
+      for (const s of segs) {
+        cur = cur?.branches.get(s);
+        if (!cur) return [];
+      }
       collectLeaves(cur, out);
       return out.sort();
     }
@@ -1508,13 +1651,16 @@ export function create() {
 
     function renderTree() {
       const keys = readKeys();
-      state.tree = buildTree(keys.map(k => ({ fullKey: k, remainder: k })));
-      countEl.textContent = `${keys.length} key${keys.length === 1 ? '' : 's'}`;
-      treeEl.nodes = toCbTreeNodes(state.tree, '');
-      treeEl.value = state.selectionKind === 'leaf'   ? state.selectionKey
-                   : state.selectionKind === 'branch' ? state.selectionPath
-                   : null;
-      delBtn.disabled = state.selectionKind !== 'leaf';
+      state.tree = buildTree(keys.map((k) => ({ fullKey: k, remainder: k })));
+      countEl.textContent = `${keys.length} key${keys.length === 1 ? "" : "s"}`;
+      treeEl.nodes = toCbTreeNodes(state.tree, "");
+      treeEl.value =
+        state.selectionKind === "leaf"
+          ? state.selectionKey
+          : state.selectionKind === "branch"
+            ? state.selectionPath
+            : null;
+      delBtn.disabled = state.selectionKind !== "leaf";
     }
 
     // Convert the localStorage Map-tree into cb-tree's flat array of
@@ -1544,19 +1690,19 @@ export function create() {
 
     function displayLeafLabel(fullKey, branchPathId) {
       if (!branchPathId) return fullKey;
-      const segs = branchPathId.split('|');
+      const segs = branchPathId.split("|");
       let s = fullKey;
       for (const seg of segs) {
         const idx = s.indexOf(seg);
         if (idx !== 0) break;
         s = s.slice(seg.length);
-        if (s[0] === '.' || s[0] === ':' || s[0] === '/') s = s.slice(1);
+        if (s[0] === "." || s[0] === ":" || s[0] === "/") s = s.slice(1);
       }
       return s || fullKey;
     }
 
     function selectLeaf(key) {
-      state.selectionKind = 'leaf';
+      state.selectionKind = "leaf";
       state.selectionKey = key;
       state.selectionPath = null;
       state.editing = false;
@@ -1564,7 +1710,7 @@ export function create() {
       renderDetail();
     }
     function selectBranch(path) {
-      state.selectionKind = 'branch';
+      state.selectionKind = "branch";
       state.selectionPath = path;
       state.selectionKey = null;
       state.editing = false;
@@ -1573,32 +1719,48 @@ export function create() {
     }
 
     function tryParseJson(s) {
-      if (typeof s !== 'string') return undefined;
+      if (typeof s !== "string") return undefined;
       const t = s.trim();
       if (!t) return undefined;
       const first = t[0];
-      if (first !== '{' && first !== '[' && first !== '"' &&
-          !(t === 'true' || t === 'false' || t === 'null') &&
-          !/^-?\d/.test(t)) return undefined;
-      try { return JSON.parse(t); } catch { return undefined; }
+      if (
+        first !== "{" &&
+        first !== "[" &&
+        first !== '"' &&
+        !(t === "true" || t === "false" || t === "null") &&
+        !/^-?\d/.test(t)
+      )
+        return undefined;
+      try {
+        return JSON.parse(t);
+      } catch {
+        return undefined;
+      }
     }
 
     function renderDetail() {
       while (detailPane.firstChild) detailPane.removeChild(detailPane.firstChild);
-      if (state.selectionKind === 'branch') return renderBranchDetail();
-      if (state.selectionKind === 'leaf')   return renderLeafDetail();
-      detailPane.appendChild(el('cb-empty', 'mon-reg-empty', 'Select a key to view its value.'));
+      if (state.selectionKind === "branch") return renderBranchDetail();
+      if (state.selectionKind === "leaf") return renderLeafDetail();
+      detailPane.appendChild(el("cb-empty", "mon-reg-empty", "Select a key to view its value."));
     }
     function renderBranchDetail() {
-      detailPane.appendChild(el('div', 'mon-reg-keypath', state.selectionPath.split('|').join(' › ')));
+      detailPane.appendChild(
+        el("div", "mon-reg-keypath", state.selectionPath.split("|").join(" › ")),
+      );
       const leaves = leavesUnder(state.tree, state.selectionPath);
-      detailPane.appendChild(el('div', 'mon-reg-meta',
-        `${leaves.length} key${leaves.length === 1 ? '' : 's'} under this branch`));
-      const list = el('ul', 'mon-reg-branch-list');
+      detailPane.appendChild(
+        el(
+          "div",
+          "mon-reg-meta",
+          `${leaves.length} key${leaves.length === 1 ? "" : "s"} under this branch`,
+        ),
+      );
+      const list = el("ul", "mon-reg-branch-list");
       for (const k of leaves) {
-        const li = el('li', null, k);
+        const li = el("li", null, k);
         li.title = k;
-        li.addEventListener('click', () => selectLeaf(k));
+        li.addEventListener("click", () => selectLeaf(k));
         list.appendChild(li);
       }
       detailPane.appendChild(list);
@@ -1606,39 +1768,46 @@ export function create() {
     function renderLeafDetail() {
       const key = state.selectionKey;
       const raw = localStorage.getItem(key);
-      detailPane.appendChild(el('div', 'mon-reg-keypath', key));
+      detailPane.appendChild(el("div", "mon-reg-keypath", key));
       if (raw == null) {
-        detailPane.appendChild(el('div', 'mon-reg-meta', '(key no longer exists)'));
+        detailPane.appendChild(el("div", "mon-reg-meta", "(key no longer exists)"));
         return;
       }
-      detailPane.appendChild(el('div', 'mon-reg-meta', `${raw.length.toLocaleString()} chars`));
+      detailPane.appendChild(el("div", "mon-reg-meta", `${raw.length.toLocaleString()} chars`));
 
       if (state.editing) {
-        const ta = document.createElement('textarea');
-        ta.className = 'mon-reg-edit';
+        const ta = document.createElement("textarea");
+        ta.className = "mon-reg-edit";
         ta.value = raw;
         ta.spellcheck = false;
         detailPane.appendChild(ta);
-        const actions = el('div', 'cb-actions mon-reg-actions');
-        const save = el('button', 'mon-btn', 'Save');
-        save.type = 'button';
-        save.addEventListener('click', async () => {
-          try { localStorage.setItem(key, ta.value); }
-          catch (err) { await alertDialog(`Failed to save: ${err.message}`, { title: 'Error' }); return; }
+        const actions = el("div", "cb-actions mon-reg-actions");
+        const save = el("button", "mon-btn", "Save");
+        save.type = "button";
+        save.addEventListener("click", async () => {
+          try {
+            localStorage.setItem(key, ta.value);
+          } catch (err) {
+            await alertDialog(`Failed to save: ${err.message}`, { title: "Error" });
+            return;
+          }
           state.editing = false;
           refresh();
         });
         actions.appendChild(save);
-        const cancel = el('button', 'mon-btn', 'Cancel');
-        cancel.type = 'button';
-        cancel.addEventListener('click', () => { state.editing = false; renderDetail(); });
+        const cancel = el("button", "mon-btn", "Cancel");
+        cancel.type = "button";
+        cancel.addEventListener("click", () => {
+          state.editing = false;
+          renderDetail();
+        });
         actions.appendChild(cancel);
         detailPane.appendChild(actions);
         proc.setTimeout(() => ta.focus(), 0);
         return;
       }
 
-      const pre = el('pre', 'mon-reg-value');
+      const pre = el("pre", "mon-reg-value");
       if (raw.length > REG_LARGE_THRESHOLD) {
         pre.textContent = `(large value — ${raw.length.toLocaleString()} chars; click Edit to inspect)`;
       } else {
@@ -1646,17 +1815,19 @@ export function create() {
         pre.textContent = parsed !== undefined ? JSON.stringify(parsed, null, 2) : raw;
       }
       detailPane.appendChild(pre);
-      const actions = el('div', 'cb-actions mon-reg-actions');
-      const edit = el('button', 'mon-btn', 'Edit');
-      edit.type = 'button';
-      edit.addEventListener('click', () => { state.editing = true; renderDetail(); });
+      const actions = el("div", "cb-actions mon-reg-actions");
+      const edit = el("button", "mon-btn", "Edit");
+      edit.type = "button";
+      edit.addEventListener("click", () => {
+        state.editing = true;
+        renderDetail();
+      });
       actions.appendChild(edit);
       detailPane.appendChild(actions);
     }
 
     function refresh() {
-      if (state.selectionKind === 'leaf' &&
-          localStorage.getItem(state.selectionKey) == null) {
+      if (state.selectionKind === "leaf" && localStorage.getItem(state.selectionKey) == null) {
         state.selectionKind = null;
         state.selectionKey = null;
         state.editing = false;
@@ -1666,21 +1837,29 @@ export function create() {
     }
 
     async function onNewKey() {
-      const trimmed = await promptDialog('New key (full path):', {
-        title: 'New key', okLabel: 'Create',
+      const trimmed = await promptDialog("New key (full path):", {
+        title: "New key",
+        okLabel: "Create",
       });
       if (!trimmed) return;
-      if (localStorage.getItem(trimmed) != null &&
-          !(await confirmDialog(`Key "${trimmed}" already exists. Overwrite with empty value?`))) return;
-      try { localStorage.setItem(trimmed, ''); }
-      catch (err) { await alertDialog(`Failed to create key: ${err.message}`, { title: 'Error' }); return; }
+      if (
+        localStorage.getItem(trimmed) != null &&
+        !(await confirmDialog(`Key "${trimmed}" already exists. Overwrite with empty value?`))
+      )
+        return;
+      try {
+        localStorage.setItem(trimmed, "");
+      } catch (err) {
+        await alertDialog(`Failed to create key: ${err.message}`, { title: "Error" });
+        return;
+      }
       expandAncestorsFor(trimmed);
       selectLeaf(trimmed);
       refresh();
     }
     function expandAncestorsFor(key) {
       let remainder = key;
-      let pathId = '';
+      let pathId = "";
       while (true) {
         const sep = pickSep(remainder);
         if (!sep) break;
@@ -1692,31 +1871,48 @@ export function create() {
       }
     }
     async function onDelete() {
-      if (state.selectionKind !== 'leaf') return;
+      if (state.selectionKind !== "leaf") return;
       const key = state.selectionKey;
-      if (!(await confirmDialog(`Delete key "${key}"? This cannot be undone.`, {
-        title: 'Delete key', okLabel: 'Delete',
-      }))) return;
-      try { localStorage.removeItem(key); }
-      catch (err) { await alertDialog(`Failed to delete: ${err.message}`, { title: 'Error' }); return; }
+      if (
+        !(await confirmDialog(`Delete key "${key}"? This cannot be undone.`, {
+          title: "Delete key",
+          okLabel: "Delete",
+        }))
+      )
+        return;
+      try {
+        localStorage.removeItem(key);
+      } catch (err) {
+        await alertDialog(`Failed to delete: ${err.message}`, { title: "Error" });
+        return;
+      }
       state.selectionKind = null;
       state.selectionKey = null;
       state.editing = false;
       refresh();
     }
 
-    toolbar.addEventListener('click', (e) => {
-      const b = e.target.closest('.mon-btn');
+    toolbar.addEventListener("click", (e) => {
+      const b = e.target.closest(".mon-btn");
       if (!b) return;
       switch (b.dataset.action) {
-        case 'new':     onNewKey(); break;
-        case 'delete':  onDelete(); break;
-        case 'refresh': refresh(); break;
+        case "new":
+          onNewKey();
+          break;
+        case "delete":
+          onDelete();
+          break;
+        case "refresh":
+          refresh();
+          break;
       }
     });
 
-    const storageDispose = proc.addListener(window, 'storage', () => {
-      if (state.editing) { renderTree(); return; }
+    const storageDispose = proc.addListener(window, "storage", () => {
+      if (state.editing) {
+        renderTree();
+        return;
+      }
       refresh();
     });
 
@@ -1724,7 +1920,9 @@ export function create() {
 
     return {
       unmount() {
-        try { storageDispose(); } catch {}
+        try {
+          storageDispose();
+        } catch {}
         while (host.firstChild) host.removeChild(host.firstChild);
       },
     };

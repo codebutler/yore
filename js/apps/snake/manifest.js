@@ -4,20 +4,20 @@
 //                       short URL scheme so `snake:` opens the windowed
 //                       app, not the takeover. See js/url-schemes.js.
 export const wallpaperManifest = {
-  label: 'Snake',
-  kind: 'game',
-  category: 'wallpaper',
-  icon: 'px-spiral',
-  module: () => import('./index.js'),
+  label: "Snake",
+  kind: "game",
+  category: "wallpaper",
+  icon: "px-spiral",
+  module: () => import("./index.js"),
 };
 
 export const appManifest = {
-  label: 'Snake',
-  kind: 'app',
-  category: 'game',
-  icon: 'px-spiral',
-  description: 'Classic snake game in a window.',
-  keywords: ['snake', 'nibbles', 'arcade', 'classic', 'game'],
-  scheme: 'snake',
-  module: () => import('./app.js'),
+  label: "Snake",
+  kind: "app",
+  category: "game",
+  icon: "px-spiral",
+  description: "Classic snake game in a window.",
+  keywords: ["snake", "nibbles", "arcade", "classic", "game"],
+  scheme: "snake",
+  module: () => import("./app.js"),
 };

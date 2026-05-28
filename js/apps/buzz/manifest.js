@@ -18,4 +18,12 @@ export const manifest = {
     "talk",
   ],
   module: () => import("./index.js"),
+
+  // Scriptable surface — see docs/cross-app-scripting.md §7.
+  verbs: {
+    openIm: {
+      description: "Open an IM window with the given peer.",
+      args: { pubkey: { type: "string" } },
+    },
+  },
 };

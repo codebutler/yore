@@ -12,7 +12,7 @@ import { tooltip } from "../../tooltip.js";
 import { loadTemplate } from "../../template-loader.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { toggleAppVisibility } from "../../app-registry.js";
-import { on as busOn } from "../../bus.js";
+import { on as busOn, emit as busEmit } from "../../bus.js";
 import { moveToTrash, pathFor } from "../../vfs/index.js";
 import { listFolder, markRead, ensureAllFolders, seedDefaultsIfNeeded } from "../../mail/store.js";
 import {
@@ -186,6 +186,14 @@ export function create() {
         if (envelope?.from) registerKnownPeer(envelope.from, envelope.fromName || "");
         await refreshUnread();
         if (isVisible() && currentFolder === "Inbox") await refreshList();
+        // Re-emit on the script-public topic declared in the manifest.
+        // Internal TOPIC_RECEIVED carries the full envelope JS object;
+        // we strip to the declared payload shape (string-only fields).
+        busEmit("mail.received", {
+          from: envelope?.from || "",
+          subject: envelope?.subject || "",
+          body: typeof envelope?.body === "string" ? envelope.body : "",
+        });
       }),
     );
     busUnsubs.push(

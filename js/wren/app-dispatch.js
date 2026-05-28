@@ -7,15 +7,18 @@
 // is back-compat with the existing ad-hoc intent methods (Mail.openCompose,
 // Buzz.openIm, …) — any callable on the instance is fair game.
 //
-// Three deps that are deliberately injected (not imported here) so
+// Deps that are deliberately injected (not imported here) so
 // app-dispatch.test.js can exercise the dispatch logic against stubs
 // without booting the real app registry:
 //
-//   registry — { APPS, openApp, quitApp, killApp, loadAppModule,
-//                appWindows, listRunningProcesses, isAppActive }
-//   wm       — { activateWindow }            (window-manager bringToFront)
-//   serialize(value) → JSON-able            (drops DOM nodes etc.; falls
-//                                            back to null on cycles)
+//   registry  — { APPS, openApp, quitApp, killApp, loadAppModule,
+//                 appWindows, listRunningProcesses, isAppActive }
+//   wm        — { activateWindow }           (window-manager bringToFront)
+//   serialize(value) → JSON-able             (drops DOM nodes etc.; falls
+//                                             back to null on cycles)
+//   dictionary — optional { getVerbDecl(apps, appId, verb), validateArgs }
+//                (real impl from js/scripting/dictionary.js; tests pass
+//                 stubs or omit to exercise the back-compat path)
 //
 // The dispatcher throws Error instances with a `.code` string so the
 // stdlib glue can wrap them in the {__err:{code, message}} envelope every
@@ -83,7 +86,7 @@ export function isStandardVerb(verb) {
  * Build a dispatcher bound to a particular registry/wm/serialize triple.
  * The stdlib glue passes the real implementations; the test passes stubs.
  */
-export function createAppDispatcher({ registry, wm, serialize = (v) => v }) {
+export function createAppDispatcher({ registry, wm, serialize = (v) => v, dictionary = null }) {
   // ── Registry queries ───────────────────────────────────────────────
   function listApps() {
     const running = new Set();
@@ -192,24 +195,41 @@ export function createAppDispatcher({ registry, wm, serialize = (v) => v }) {
   }
 
   // ── Generic tell ───────────────────────────────────────────────────
-  // Standard Suite is checked first so an app can't shadow `launch`/`quit`
-  // with an identically-named intent method. Otherwise the dispatcher
-  // looks up the instance method by name — back-compat with the existing
-  // intent-method pattern (mail.openCompose etc.) until dictionaries
-  // land in PR C.
+  // Standard Suite checked first so an app can't shadow `launch`/`quit`
+  // with an identically-named intent method. Then the dictionary: if the
+  // manifest declares this verb, validate args against the schema and
+  // route to the JS method (verb name or jsMethod override). Otherwise
+  // fall back to PR A's behavior — call any callable method by name —
+  // so apps with intent methods but no manifest dictionary still work.
   async function tell(id, verb, args) {
     entryOrThrow(registry, id);
     if (STANDARD_VERBS.has(verb)) {
       return await standardCall(id, verb, args);
     }
     const mod = await registry.loadAppModule(id);
-    const fn = mod[verb];
-    if (typeof fn !== "function") {
-      fail("UNKNOWN_VERB", `${id} doesn't respond to "${verb}"`);
+    const decl = dictionary?.getVerbDecl
+      ? dictionary.getVerbDecl(registry.APPS, id, verb)
+      : null;
+    let fn;
+    let validatedArgs = args;
+    if (decl) {
+      const jsMethod = decl.jsMethod || verb;
+      fn = mod[jsMethod];
+      if (typeof fn !== "function") {
+        fail(
+          "VERB_NOT_IMPLEMENTED",
+          `${id}'s manifest declares "${verb}" but instance doesn't export ${jsMethod}()`,
+        );
+      }
+      validatedArgs = dictionary.validateArgs(decl, args, `${id}.${verb}`);
+    } else {
+      // Back-compat path — preserves PR A behaviour.
+      fn = mod[verb];
+      if (typeof fn !== "function") {
+        fail("UNKNOWN_VERB", `${id} doesn't respond to "${verb}"`);
+      }
     }
-    // Most existing intent methods take a single options object; pass
-    // args through as-is. A future dictionary layer will validate shape.
-    const result = await fn(args);
+    const result = await fn(validatedArgs);
     return serialize(result);
   }
 

@@ -19,7 +19,8 @@ import {
   TOPIC_WINDOW_CLOSED,
   TOPIC_BEFORE_MINIMIZE,
 } from "../window-actions.js";
-import { TOPIC_PROCESSES_CHANGED } from "../app-registry.js";
+import { TOPIC_PROCESSES_CHANGED, APPS } from "../app-registry.js";
+import { listOwnedTopics } from "./dictionary.js";
 
 // Each entry's `payload` describes the runtime shape scripts see;
 // `description` is what Scribe's Dictionary tab will render (PR C).
@@ -68,15 +69,15 @@ export function isPublicTopic(topic) {
 }
 
 // True when scripts are forbidden from emitting on this topic. Per
-// decision §16(6): apps own the topics declared as their events; scripts
-// can emit on anything else (including PUBLIC_TOPICS that aren't
-// app-owned — useful for testing, though usually noisy). Today the only
-// owned-by-app topics are these system ones; PR C extends the check
-// with manifest-declared events.
+// decision §16(6): scripts can emit anything NOT owned by an app or
+// the system. Owned set = curated PUBLIC_TOPICS ∪ every topic declared
+// by an app's `events:` block.
 const SYSTEM_OWNED = new Set(Object.keys(PUBLIC_TOPICS));
 
 export function isEmittableByScript(topic) {
-  return !SYSTEM_OWNED.has(topic);
+  if (SYSTEM_OWNED.has(topic)) return false;
+  if (listOwnedTopics(APPS).has(topic)) return false;
+  return true;
 }
 
 // Snapshot a cb-window into the shape scripts see in window.* payloads.

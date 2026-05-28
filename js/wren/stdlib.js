@@ -42,6 +42,11 @@ import {
   isPublicTopic,
   isEmittableByScript,
 } from "../scripting/system-events.js";
+import {
+  getVerbDecl,
+  validateArgs,
+  synthesizeAppClasses,
+} from "../scripting/dictionary.js";
 
 const STDLIB_FILES = [
   "host.wren",
@@ -85,6 +90,7 @@ function appMethods() {
     registry,
     wm: { activateWindow },
     serialize: safeJsonable,
+    dictionary: { getVerbDecl, validateArgs },
   });
 
   const wrap = (fn) => async (json) => {
@@ -92,7 +98,9 @@ function appMethods() {
       const result = await fn(json);
       return JSON.stringify(result == null ? null : result);
     } catch (e) {
-      const code = e instanceof DispatchError ? e.code : "UNKNOWN";
+      // Any error with a `.code` string property (DispatchError, BusError,
+      // ValidationError) surfaces that code; otherwise UNKNOWN.
+      const code = typeof e?.code === "string" ? e.code : "UNKNOWN";
       const message = e && e.message ? String(e.message) : String(e);
       return JSON.stringify({ __appErr: { code, message } });
     }
@@ -149,6 +157,10 @@ export async function loadStdlibSource() {
       }),
     ),
   );
+  // Append synthesized per-app classes — one class per manifest with a
+  // `verbs:` block. Boot-time collision detection lives inside
+  // synthesizeAppClasses (loud failure beats silent stomp, decision §16.4).
+  parts.push(synthesizeAppClasses(registry.APPS));
   cachedSource = parts.join("\n");
   return cachedSource;
 }

@@ -269,7 +269,12 @@ export function create() {
     window.removeEventListener("pagehide", onPageHide);
   }
 
-  async function wireTextWindow(entry) {
+  // The chrome (statusbar fields, split/splitter, preview-toggle click,
+  // share-status click) shared by owner and peer windows. Both callers
+  // diverge after this — owner loads the file + sets up history/followById,
+  // peer brings up the share session — so the helper only covers what's
+  // identical between them.
+  function wireWindowChrome(entry) {
     entry.editorMount = entry.root.querySelector(".text-area-wrap");
     entry.banner = entry.root.querySelector(".text-banner");
     entry.lineCol = entry.root.querySelector(".text-linecol");
@@ -302,6 +307,10 @@ export function create() {
     // it toggles the share-info dialog (created when sharing starts).
     entry.shareStatus = entry.root.querySelector("cb-share-status");
     entry.shareStatus?.addEventListener("click", () => entry.shareInfo?.toggle());
+  }
+
+  async function wireTextWindow(entry) {
+    wireWindowChrome(entry);
 
     // Load the file BEFORE mounting CM so the initial doc is the file's
     // content (avoids one "" → body setValue churn). loadFileBody is
@@ -627,36 +636,7 @@ export function create() {
   }
 
   async function wirePeerWindow(entry, descriptor) {
-    entry.editorMount = entry.root.querySelector(".text-area-wrap");
-    entry.banner = entry.root.querySelector(".text-banner");
-    entry.lineCol = entry.root.querySelector(".text-linecol");
-    entry.words = entry.root.querySelector(".text-words");
-    entry.chars = entry.root.querySelector(".text-chars");
-    entry.split = entry.root.querySelector(".text-split");
-    entry.areaWrap = entry.editorMount;
-    entry.splitter = entry.root.querySelector(".text-splitter");
-    entry.preview = entry.root.querySelector(".text-preview");
-    entry.previewFrame = entry.root.querySelector(".text-preview-frame");
-    entry.previewToggle = entry.root.querySelector(".text-preview-toggle");
-    entry.previewToggle?.addEventListener("click", () => {
-      entry.previewOn = !entry.previewOn;
-      syncPreview(entry);
-    });
-    wireSplitter(entry.splitter, {
-      axis: "x",
-      getSize: () => entry.areaWrap.getBoundingClientRect().width,
-      setSize: (px) => {
-        const total = entry.split.getBoundingClientRect().width;
-        if (total <= 0) return;
-        const ratio = clampSplit(px / total);
-        applySplit(entry, ratio);
-        try {
-          localStorage.setItem(SPLIT_KEY, ratio.toFixed(4));
-        } catch {}
-      },
-    });
-    entry.shareStatus = entry.root.querySelector("cb-share-status");
-    entry.shareStatus?.addEventListener("click", () => entry.shareInfo?.toggle());
+    wireWindowChrome(entry);
     entry.shareInfo = makeShareInfo({
       app: "text",
       role: "peer",

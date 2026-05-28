@@ -96,6 +96,14 @@ export function create() {
   let saveTimer = null;
   let statusTimer = null;
   let previewTimer = null;
+  // The "Preview store" — an in-memory shadow of the real IDB that backs
+  // sandboxed renders. Lazily seeded from kvSnapshot on first sandboxed use;
+  // sandboxed renders + Store-tab edits/deletes/clears all operate against
+  // it instead of the real DB. Live mode reads + writes the real DB and
+  // ignores this map entirely. The map survives mode flips so the user's
+  // accumulated preview state isn't lost when toggling.
+  const previewStore = new Map();
+  let previewStoreSeeded = false;
   // Tree state: which folders are open, and the folder new items land in
   // (a selected folder, else the open page's folder, else the site root).
   const expanded = new Set();
@@ -145,6 +153,26 @@ export function create() {
     previewing = false;
     selectedFolder = null;
     expanded.clear();
+    previewStore.clear();
+    previewStoreSeeded = false;
+  }
+
+  // Seed the preview store from the real IDB the first time sandboxed mode
+  // is exercised. Idempotent — subsequent sandboxed renders read + write the
+  // accumulated overlay (re-seeding would clobber the user's in-flight test).
+  async function ensurePreviewStore() {
+    if (previewStoreSeeded) return;
+    previewStoreSeeded = true;
+    try {
+      const real = await kvSnapshot();
+      for (const [k, v] of Object.entries(real)) previewStore.set(k, v);
+    } catch (e) {
+      console.warn("[weave] preview store seed failed:", e);
+    }
+  }
+
+  function isSandboxed() {
+    return els && els.persistSel && els.persistSel.value !== "live";
   }
 
   function wireUp(mountedWin, root) {
@@ -294,7 +322,12 @@ export function create() {
       els.reqQuery.value = pairs.join("&");
       els.reqPost.value = "";
     }
-    if (action) els.reqPath.value = action;
+    // Empty action means "submit to the current document URL" — for the
+    // preview that's the page being rendered. Clear reqPath so the renderer
+    // falls back to the current page's rel; without this a stale path from
+    // a prior submit (or from a different page) would route the POST to the
+    // wrong page.
+    els.reqPath.value = action || "";
     doPreview();
   }
 
@@ -400,8 +433,23 @@ export function create() {
     editor.setValue(rec && typeof rec.body === "string" ? rec.body : "");
     editor.setLanguage(isHtmlPath(path) ? "html" : "markdown");
     editor.setReadOnly(false);
+    // Page-specific simulator state (a stale POST body from a form submit on
+    // the previous page, an explicit path/query override) doesn't apply to
+    // the new page — reset so the preview starts as a plain GET of it.
+    resetSimulator();
     if (previewing) doPreview();
     updateStatus();
+  }
+
+  // Reset the request simulator to a plain GET of the current page. Programmatic
+  // value sets on cb-select / <input> / <textarea> don't fire change events, so
+  // this is a silent setter — the caller decides whether to re-render.
+  function resetSimulator() {
+    if (!els) return;
+    els.reqMethod.value = "GET";
+    els.reqPath.value = "";
+    els.reqQuery.value = "";
+    els.reqPost.value = "";
   }
 
   function scheduleSave() {
@@ -754,7 +802,8 @@ export function create() {
     if (!previewing || !els.previewFrame) return;
     const rel = "/" + (currentPath ? currentPath.split("/").pop() : "");
     const sim = readSimulator(rel);
-    const sandboxed = els.persistSel.value !== "live";
+    const sandboxed = isSandboxed();
+    if (sandboxed) await ensurePreviewStore();
     // Logs and errors collected in call order so the console reads chronologically.
     const entries = [];
     let out = editor.getValue();
@@ -765,6 +814,7 @@ export function create() {
         method: sim.method,
         post: sim.post,
         preview: sandboxed,
+        storeOverlay: sandboxed ? previewStore : undefined,
         onError: (e) => entries.push({ kind: "error", ...e }),
         onLog: (msg) => entries.push({ kind: "log", message: msg }),
       });
@@ -773,6 +823,9 @@ export function create() {
     }
     els.previewFrame.srcdoc = wrapPageDoc(out, { html: isHtmlPath(currentPath) });
     renderConsole(entries);
+    // Sandboxed writes land in previewStore; refresh the Store inspector if
+    // it's open so the user sees the just-submitted entry there too.
+    if (sandboxed && els.store && !els.store.hidden) renderStore();
   }
 
   // Build the request context from the Request-simulator fields, mirroring how
@@ -833,28 +886,58 @@ export function create() {
     }
   }
 
-  // Store inspector: a live view of the sandboxed KV the page scripts read and
-  // write. Values are click-to-edit; rows delete; "Clear all" wipes it. Any
-  // mutation re-renders the preview, since the counter/guestbook depend on it.
+  // Store inspector: a live view of whichever KV is currently active — the
+  // in-memory preview store when Sandboxed, the real IDB when Live. Values
+  // are click-to-edit; rows delete; "Clear all" wipes the active store; in
+  // Sandboxed there's also "Reseed from live" to re-snapshot the real DB.
+  // Any mutation re-renders the preview so the counter/guestbook reflect it.
   async function renderStore() {
     els.store.replaceChildren();
+    const sandboxed = isSandboxed();
     let snap = {};
-    try {
-      snap = await kvSnapshot();
-    } catch {}
+    if (sandboxed) {
+      await ensurePreviewStore();
+      snap = Object.fromEntries(previewStore);
+    } else {
+      try {
+        snap = await kvSnapshot();
+      } catch {}
+    }
+
+    const banner = document.createElement("div");
+    banner.className = "store-banner";
+    banner.textContent = sandboxed
+      ? "Viewing preview store — edits stay sandboxed."
+      : "Viewing live store — edits hit the real IDB.";
+    els.store.appendChild(banner);
 
     const bar = document.createElement("div");
     bar.className = "store-bar";
     bar.appendChild(mkButton("Refresh", "px-reload", renderStore));
     bar.appendChild(
       mkButton("Clear all", "px-trash", async () => {
-        if (await confirmDialog("Clear the entire script store for this machine?")) {
-          await kvClear();
+        const msg = sandboxed
+          ? "Clear the preview store? (The live store is untouched.)"
+          : "Clear the entire script store for this machine?";
+        if (await confirmDialog(msg)) {
+          if (sandboxed) previewStore.clear();
+          else await kvClear();
           await renderStore();
           schedulePreview();
         }
       }),
     );
+    if (sandboxed) {
+      bar.appendChild(
+        mkButton("Reseed from live", "px-download", async () => {
+          previewStore.clear();
+          previewStoreSeeded = false;
+          await ensurePreviewStore();
+          await renderStore();
+          schedulePreview();
+        }),
+      );
+    }
     els.store.appendChild(bar);
 
     const keys = Object.keys(snap).sort();
@@ -865,6 +948,9 @@ export function create() {
       els.store.appendChild(empty);
       return;
     }
+
+    const setValue = async (k, val) => (sandboxed ? previewStore.set(k, val) : await kvSet(k, val));
+    const deleteKey = async (k) => (sandboxed ? previewStore.delete(k) : await kvDelete(k));
 
     const table = document.createElement("table");
     table.className = "store-table";
@@ -880,7 +966,7 @@ export function create() {
       tdVal.addEventListener("click", async () => {
         const next = await promptDialog(`Value for "${k}"`, { defaultValue: String(snap[k]) });
         if (next == null) return;
-        await kvSet(k, coerceValue(next));
+        await setValue(k, coerceValue(next));
         await renderStore();
         schedulePreview();
       });
@@ -888,7 +974,7 @@ export function create() {
       tdDel.className = "store-del";
       tdDel.appendChild(
         mkButton("", "px-close", async () => {
-          await kvDelete(k);
+          await deleteKey(k);
           await renderStore();
           schedulePreview();
         }),

@@ -247,11 +247,37 @@ export function assertNoClassCollisions(apps) {
   }
 }
 
+// Standard Suite verbs every synthesized class also gets — same set
+// the dispatcher's standardCall implements (js/wren/app-dispatch.js#
+// STANDARD_VERBS). Listed by (name, isNoOp) so the synthesizer can emit
+// the right App.<verb>(id) sugar.
+const STANDARD_SUITE_PROXIES = [
+  "launch",
+  "activate",
+  "quit",
+  "kill",
+  "show",
+  "hide",
+  "isVisible",
+  "isRunning",
+  "windows",
+  "windowCount",
+];
+
 /**
  * Generate the Wren source for every app's synthesized class. One class
  * per app with verbs declared; methods route through App.tell. Verb
- * overloads cover the no-arg and with-arg cases. Skips apps without
- * `verbs:`.
+ * overloads cover the no-arg and with-arg cases. Every synthesized class
+ * ALSO carries the Standard Suite (launch/activate/quit/show/hide/...)
+ * forwarded to App.<verb>(id) so scripts can stay inside the per-app
+ * class (e.g. `Calc.activate(); Calc.press(...)`) without switching to
+ * the generic App namespace mid-flow.
+ *
+ * Standard-Suite names declared by an app's own `verbs:` block win over
+ * the synthesized proxy — the dispatcher already shadows-rejects them,
+ * but adding the proxy after the declared overload would compile-fail
+ * with "method already defined." So we filter the proxies against the
+ * declared set per app.
  */
 export function synthesizeAppClasses(apps) {
   assertNoClassCollisions(apps);
@@ -263,14 +289,20 @@ export function synthesizeAppClasses(apps) {
     if (!entry.verbs) continue;
     const className = scriptClassFor(apps, appId);
     parts.push(`class ${className} {`);
-    for (const verb of Object.keys(entry.verbs)) {
-      // Two overloads: no-arg + with-args. Both route through App.tell.
+    const declared = new Set(Object.keys(entry.verbs));
+    for (const verb of declared) {
       parts.push(
         `  static ${verb}() { App.tell(${JSON.stringify(appId)}, ${JSON.stringify(verb)}) }`,
       );
       parts.push(
         `  static ${verb}(args) { App.tell(${JSON.stringify(appId)}, ${JSON.stringify(verb)}, args) }`,
       );
+    }
+    // Standard Suite forwarders — only those NOT already declared (so
+    // an app that legitimately defines its own `launch` verb wins).
+    for (const verb of STANDARD_SUITE_PROXIES) {
+      if (declared.has(verb)) continue;
+      parts.push(`  static ${verb}() { App.${verb}(${JSON.stringify(appId)}) }`);
     }
     parts.push(`}`);
   }

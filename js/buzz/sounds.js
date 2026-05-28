@@ -28,7 +28,7 @@ function getTone() {
         lastErr = e;
       }
     }
-    console.warn("[Buddies] Tone.js failed to load — sounds disabled.", lastErr);
+    console.warn("[Buzz] Tone.js failed to load — sounds disabled.", lastErr);
     return null;
   })();
   return TonePromise;
@@ -43,7 +43,7 @@ async function ensureStarted() {
       await Tone.start();
       started = true;
     } catch (e) {
-      console.warn("[Buddies] Tone.start() failed — sounds disabled.", e);
+      console.warn("[Buzz] Tone.start() failed — sounds disabled.", e);
       return null;
     }
   }
@@ -75,7 +75,7 @@ export async function doorOpen() {
     synth.triggerAttackRelease("G5", 0.22, now + 0.12);
     setTimeout(() => synth.dispose(), 600);
   } catch (e) {
-    console.warn("[Buddies] doorOpen failed", e);
+    console.warn("[Buzz] doorOpen failed", e);
   }
 }
 
@@ -94,7 +94,7 @@ export async function doorSlam() {
     synth.triggerAttackRelease("C5", 0.22, now + 0.12);
     setTimeout(() => synth.dispose(), 600);
   } catch (e) {
-    console.warn("[Buddies] doorSlam failed", e);
+    console.warn("[Buzz] doorSlam failed", e);
   }
 }
 
@@ -113,7 +113,7 @@ export async function messageDing() {
     synth.triggerAttackRelease("D6", 0.12, now + 0.09);
     setTimeout(() => synth.dispose(), 500);
   } catch (e) {
-    console.warn("[Buddies] messageDing failed", e);
+    console.warn("[Buzz] messageDing failed", e);
   }
 }
 
@@ -143,6 +143,6 @@ export async function knock() {
       gain.dispose();
     }, 500);
   } catch (e) {
-    console.warn("[Buddies] knock failed", e);
+    console.warn("[Buzz] knock failed", e);
   }
 }

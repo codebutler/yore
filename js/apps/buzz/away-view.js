@@ -7,7 +7,7 @@ import { mountWindow } from "../../app-mount.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { loadTemplate } from "../../template-loader.js";
 import { current as currentIdentity, setPref } from "../../identity.js";
-import { setStatus } from "../../buddies/presence.js";
+import { setStatus } from "../../buzz/presence.js";
 // Shared per-window stylesheet, adopted into this window's shadow root.
 import { styleSheet } from "./index.js";
 
@@ -25,21 +25,21 @@ async function mount() {
 }
 async function buildWindow() {
   win = await mountWindow({
-    app: "buddies",
+    app: "buzz",
     title: "Edit Away Message",
     minimized: true,
     noMaximize: true,
     noResize: true,
     isolated: true,
     styles: [styleSheet],
-    body: () => loadTemplate("js/apps/buddies/template.html", "tpl-talk-away"),
+    body: () => loadTemplate("js/apps/buzz/template.html", "tpl-buzz-away"),
     setup: (_win, contentRoot) => {
       root = contentRoot;
     },
   });
-  textarea = root.querySelector(".cb-talk-away-message");
-  root.querySelector(".cb-talk-away-cancel").addEventListener("click", () => hideWindowGroup(win));
-  root.querySelector(".cb-talk-away-go").addEventListener("click", confirmAway);
+  textarea = root.querySelector(".cb-buzz-away-message");
+  root.querySelector(".cb-buzz-away-cancel").addEventListener("click", () => hideWindowGroup(win));
+  root.querySelector(".cb-buzz-away-go").addEventListener("click", confirmAway);
   textarea.addEventListener(
     "keydown",
     /** @param {KeyboardEvent} e */ (e) => {

@@ -12,8 +12,8 @@ import {
 import { isMobile } from "../../mobile.js";
 import { loadTemplate } from "../../template-loader.js";
 import { current as currentIdentity } from "../../identity.js";
-import { getLobbyActions, sign, newMsgId } from "../../buddies/net.js";
-import { findPeerByPubkey, getRecord, TOPIC_PRESENCE_CHANGED } from "../../buddies/presence.js";
+import { getLobbyActions, sign, newMsgId } from "../../buzz/net.js";
+import { findPeerByPubkey, getRecord, TOPIC_PRESENCE_CHANGED } from "../../buzz/presence.js";
 import { SELF } from "../../network/index.js";
 import { on as busOn } from "../../bus.js";
 import {
@@ -26,7 +26,7 @@ import {
   removeBuddy,
 } from "./storage.js";
 import { smileyize } from "./smileys.js";
-import { messageDing } from "../../buddies/sounds.js";
+import { messageDing } from "../../buzz/sounds.js";
 import { identiconSvg } from "./identicon.js";
 import { wireComposer } from "./composer.js";
 import * as buddyList from "./buddy-list-view.js";
@@ -71,7 +71,7 @@ function receiptIcon(state) {
 }
 
 async function buildBody() {
-  return loadTemplate("js/apps/buddies/template.html", "tpl-talk-im");
+  return loadTemplate("js/apps/buzz/template.html", "tpl-buzz-im");
 }
 
 // `root` is the window's shadow content root (captured in openFor's setup).
@@ -79,21 +79,21 @@ async function buildBody() {
 // light-DOM chrome now.
 function captureElements(root) {
   return {
-    log: root.querySelector(".cb-talk-im-log"),
-    typing: root.querySelector(".cb-talk-im-typing"),
-    text: root.querySelector(".cb-talk-im-textarea"),
-    send: root.querySelector(".cb-talk-im-send"),
-    warnBtn: root.querySelector(".cb-talk-im-warn"),
-    blockBtn: root.querySelector(".cb-talk-im-block"),
-    addBuddyBtn: root.querySelector(".cb-talk-im-addbuddy"),
-    infoBtn: root.querySelector(".cb-talk-im-getinfo"),
-    avatar: root.querySelector(".cb-talk-im-avatar"),
-    avatarImg: root.querySelector(".cb-talk-im-avatar-img"),
-    smileyBtn: root.querySelector(".cb-talk-smiley-btn"),
+    log: root.querySelector(".cb-buzz-im-log"),
+    typing: root.querySelector(".cb-buzz-im-typing"),
+    text: root.querySelector(".cb-buzz-im-textarea"),
+    send: root.querySelector(".cb-buzz-im-send"),
+    warnBtn: root.querySelector(".cb-buzz-im-warn"),
+    blockBtn: root.querySelector(".cb-buzz-im-block"),
+    addBuddyBtn: root.querySelector(".cb-buzz-im-addbuddy"),
+    infoBtn: root.querySelector(".cb-buzz-im-getinfo"),
+    avatar: root.querySelector(".cb-buzz-im-avatar"),
+    avatarImg: root.querySelector(".cb-buzz-im-avatar-img"),
+    smileyBtn: root.querySelector(".cb-buzz-smiley-btn"),
     fmtBold: root.querySelector('[data-fmt="bold"]'),
     fmtItalic: root.querySelector('[data-fmt="italic"]'),
     fmtUnderline: root.querySelector('[data-fmt="underline"]'),
-    color: root.querySelector(".cb-talk-tool-color input"),
+    color: root.querySelector(".cb-buzz-tool-color input"),
   };
 }
 
@@ -113,18 +113,18 @@ function renderText(body) {
 
 function rowFor(state, fromSelf, screenName, body, ts, msgId) {
   const row = document.createElement("div");
-  row.className = "cb-talk-msg " + (fromSelf ? "cb-talk-msg-self" : "cb-talk-msg-other");
+  row.className = "cb-buzz-msg " + (fromSelf ? "cb-buzz-msg-self" : "cb-buzz-msg-other");
   if (msgId) row.dataset.msgId = msgId;
   row.title = new Date(ts).toLocaleString();
   const who = document.createElement("span");
-  who.className = "cb-talk-msg-who";
+  who.className = "cb-buzz-msg-who";
   who.textContent = screenName + ":";
   row.appendChild(who);
   row.appendChild(document.createTextNode(" "));
   row.appendChild(renderText(body));
   if (fromSelf) {
     const receipt = document.createElement("span");
-    receipt.className = "cb-talk-msg-receipt";
+    receipt.className = "cb-buzz-msg-receipt";
     receipt.dataset.state = state || "sending";
     receipt.appendChild(receiptIcon(state));
     row.appendChild(receipt);
@@ -195,13 +195,13 @@ async function deliverNow({ msgId, body, ts, peerId, signingPrivateKey }) {
   try {
     await actions.sendIm({ ...payload, sig }, peerId);
   } catch (e) {
-    console.warn("[Buddies] im send failed", e);
+    console.warn("[Buzz] im send failed", e);
   }
 }
 
 function setReceiptTooltip(state, msgId, text) {
   const r = state?.elements?.log?.querySelector(
-    `.cb-talk-msg[data-msg-id="${msgId}"] .cb-talk-msg-receipt`,
+    `.cb-buzz-msg[data-msg-id="${msgId}"] .cb-buzz-msg-receipt`,
   );
   if (r) r.title = text;
 }
@@ -209,7 +209,7 @@ function setReceiptTooltip(state, msgId, text) {
 function setStuckSendHint(state, msgId) {
   setTimeout(() => {
     const r = state?.elements?.log?.querySelector(
-      `.cb-talk-msg[data-msg-id="${msgId}"] .cb-talk-msg-receipt`,
+      `.cb-buzz-msg[data-msg-id="${msgId}"] .cb-buzz-msg-receipt`,
     );
     if (r && r.dataset.state === "sending") {
       r.title = "Couldn't connect to this user — they may be behind a firewall.";
@@ -229,7 +229,7 @@ export async function flushPendingFor(pubkey) {
     (m) => m.direction === "out" && (m.state === "pending" || m.state === "sending"),
   );
   if (stuck.length === 0) return;
-  console.log("[Buddies] flushing", stuck.length, "pending message(s) to", pubkey.slice(0, 12));
+  console.log("[Buzz] flushing", stuck.length, "pending message(s) to", pubkey.slice(0, 12));
   for (const m of stuck) {
     await deliverNow({
       msgId: m.msgId,
@@ -253,7 +253,7 @@ export async function flushPendingFor(pubkey) {
 // each receipt with data-state; updateReceipt mutates the same element.)
 function updateReceipt(state, fromSelf, msgId, newState) {
   const r = state.elements.log.querySelector(
-    `.cb-talk-msg[data-msg-id="${msgId}"] .cb-talk-msg-receipt`,
+    `.cb-buzz-msg[data-msg-id="${msgId}"] .cb-buzz-msg-receipt`,
   );
   if (!r) return;
   if (r.dataset.state === "read" && newState !== "read") return;
@@ -281,7 +281,7 @@ async function onTypingDetected(state) {
   try {
     await actions.sendTyping({ ...payload, sig }, peerId);
   } catch (e) {
-    console.warn("[Buddies] typing send failed", e);
+    console.warn("[Buzz] typing send failed", e);
   }
 }
 
@@ -351,8 +351,8 @@ async function refreshBuddyButton(state) {
     icon.classList.toggle("px-user-plus", !isBuddy);
     icon.classList.toggle("px-user-x", isBuddy);
   }
-  if (label) label.textContent = isBuddy ? "Remove Buddy" : "Add Buddy";
-  btn.title = isBuddy ? "Remove from buddy list" : "Add to buddy list";
+  if (label) label.textContent = isBuddy ? "Remove Contact" : "Add Contact";
+  btn.title = isBuddy ? "Remove from contact list" : "Add to contact list";
 }
 
 async function toggleBuddy(state) {
@@ -384,7 +384,7 @@ export async function openFor(pubkey, { focusInput = true, bringToFront = true }
   let state = windows.get(pubkey);
   if (state) {
     showWindowGroup(state.win, { bringToFront });
-    if (focusInput && bringToFront) state.root.querySelector(".cb-talk-im-textarea")?.focus();
+    if (focusInput && bringToFront) state.root.querySelector(".cb-buzz-im-textarea")?.focus();
     return state;
   }
   const record = getRecord(findPeerByPubkey(pubkey));
@@ -393,7 +393,7 @@ export async function openFor(pubkey, { focusInput = true, bringToFront = true }
   // through it (the window element only owns the light-DOM chrome).
   let root = null;
   const win = await mountWindow({
-    app: "buddies",
+    app: "buzz",
     title: screenName,
     minimized: true,
     noMaximize: true,
@@ -474,7 +474,7 @@ async function emitReadReceipts(state) {
   const isSelf = state.pubkey === id.signingPubkey;
   const peerId = isSelf ? SELF : findPeerByPubkey(state.pubkey);
   if (!peerId) return;
-  const rows = state.elements.log.querySelectorAll(".cb-talk-msg-other[data-msg-id]");
+  const rows = state.elements.log.querySelectorAll(".cb-buzz-msg-other[data-msg-id]");
   const msgIds = [];
   for (const r of rows) {
     if (r.dataset.readSent === "1") continue;
@@ -602,7 +602,7 @@ function renameWindow(win, screenName) {
 
 function appendSystemRow(state, text) {
   const row = document.createElement("div");
-  row.className = "cb-talk-msg-system";
+  row.className = "cb-buzz-msg-system";
   row.textContent = text;
   state.elements.log.appendChild(row);
   state.elements.log.scrollTop = state.elements.log.scrollHeight;

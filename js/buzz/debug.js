@@ -1,9 +1,9 @@
-// Diagnostic logging for the Talk app. Routes through console.debug so
+// Diagnostic logging for the Buzz app. Routes through console.debug so
 // you can filter the dev-tools console to just our chatter
-// ("[Buddies]" in the filter box). Important state-transition events go
+// ("[Buzz]" in the filter box). Important state-transition events go
 // through console.log so they show without filtering.
 
-const PREFIX = "[Buddies]";
+const PREFIX = "[Buzz]";
 
 export function log(...args) {
   console.log(PREFIX, ...args);
@@ -35,10 +35,10 @@ export function payloadSize(p) {
 }
 
 // State dumper. Installed onto window when the chat boots so users (or
-// support) can call `__talkDiag()` from the console and paste the result.
+// support) can call `__buzzDiag()` from the console and paste the result.
 export function installDumper(getState) {
   if (typeof window === "undefined") return;
-  window.__talkDiag = () => {
+  window.__buzzDiag = () => {
     const s = getState();
     console.log(PREFIX, "diag dump:", s);
     return s;

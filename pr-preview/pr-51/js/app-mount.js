@@ -616,7 +616,7 @@ async function doMountWindow(manifest) {
 
 // Set (or clear) a custom raster icon for a window. Used by apps whose
 // individual windows need per-window glyphs that aren't the app's
-// launcher icon — Buddies IM windows use the buddy's identicon so each
+// launcher icon — Buzz IM windows use the buddy's identicon so each
 // task button carries the buddy's avatar.
 //
 // Task-buttons (and any future window-list renderer) read this via a

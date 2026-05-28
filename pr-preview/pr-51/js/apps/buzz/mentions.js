@@ -40,8 +40,8 @@ export function containsMentionOf(text, screenName) {
 }
 
 // Render `text` into a DocumentFragment, wrapping each mention in a
-// <span class="cb-talk-mention">. Mentions that match `selfScreenName`
-// get an extra .cb-talk-mention-self class so the recipient sees their
+// <span class="cb-buzz-mention">. Mentions that match `selfScreenName`
+// get an extra .cb-buzz-mention-self class so the recipient sees their
 // own callouts highlighted distinctly.
 //
 // `inner` is an optional function (substring) => Node that turns the
@@ -59,8 +59,8 @@ export function renderMentions(text, { selfScreenName = null, inner = null } = {
       frag.appendChild(inner ? inner(before) : document.createTextNode(before));
     }
     const span = document.createElement("span");
-    span.className = "cb-talk-mention";
-    if (me && m.name.toLowerCase() === me) span.classList.add("cb-talk-mention-self");
+    span.className = "cb-buzz-mention";
+    if (me && m.name.toLowerCase() === me) span.classList.add("cb-buzz-mention-self");
     span.textContent = "@" + m.name;
     frag.appendChild(span);
     cursor = m.index + m.length;

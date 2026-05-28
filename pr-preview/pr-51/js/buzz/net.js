@@ -1,4 +1,4 @@
-// Buddies-specific lobby + per-chat-room joins on top of the shared
+// Buzz-specific lobby + per-chat-room joins on top of the shared
 // Network service. Generic p2p concerns (Trystero loading, WebRTC
 // probe) live in js/network.js — apps just await network.ensureOnline()
 // and then call network.getTrystero() to join rooms.
@@ -8,15 +8,15 @@ import { ensureOnline, getTrystero, noteActivity } from "../network/index.js";
 import { sign, verify, newMsgId } from "./protocol.js";
 import { log, dbg, warn, payloadSize } from "./debug.js";
 
-const LOBBY_ID = "cb-talk-lobby";
-const ROOM_PREFIX = "cb-talk-room-";
-const APP_ID = "cb-talk";
+const LOBBY_ID = "cb-buzz-lobby";
+const ROOM_PREFIX = "cb-buzz-room-";
+const APP_ID = "cb-buzz";
 
 let lobby = null;
 let lobbyActions = null;
 const joinedRooms = new Map(); // slug -> { room, actions, listeners }
 
-// Join the Buddies lobby. Requires the network service to be online —
+// Join the Buzz lobby. Requires the network service to be online —
 // caller should `await ensureOnline()` (or pass ensureNetwork: true to
 // have us do it). The onActionsReady callback fires AS SOON AS the room
 // is joined and actions are registered, so recv handlers land before
@@ -59,7 +59,7 @@ export async function joinLobby({ onActionsReady = null, ensureNetwork = false }
     try {
       onActionsReady(room, lobbyActions);
     } catch (e) {
-      console.error("[Buddies] onActionsReady threw:", e);
+      console.error("[Buzz] onActionsReady threw:", e);
     }
   }
 
@@ -97,7 +97,7 @@ export async function rejoinLobby({ onActionsReady = null } = {}) {
     try {
       onActionsReady(room, lobbyActions);
     } catch (e) {
-      console.error("[Buddies] onActionsReady threw:", e);
+      console.error("[Buzz] onActionsReady threw:", e);
     }
   }
   return { room, actions: lobbyActions };
@@ -224,7 +224,7 @@ export async function joinChatRoom(slug) {
   await ensureOnline();
   const trystero = getTrystero();
   const room = trystero.joinRoom({ appId: APP_ID }, ROOM_PREFIX + slug);
-  console.log("[Buddies] joined room", slug);
+  console.log("[Buzz] joined room", slug);
   const [sendChat, recvChat] = room.makeAction("chat");
   const [sendPresence, recvPresence] = room.makeAction("presence");
   const [sendTopic, recvTopic] = room.makeAction("topic");

@@ -22,7 +22,7 @@
 //
 // openUrl(url, parsed):
 //   url    — a URL object if the input parsed (covers both opaque
-//            `buddies:xyz` and authority `buddies://host/p` forms), or
+//            `buzz:xyz` and authority `buzz://host/p` forms), or
 //            the raw string if URL() rejected it.
 //   parsed — { scheme, url, rest } where `rest` is everything after
 //            the leading `scheme:`. Useful for apps that want a quick

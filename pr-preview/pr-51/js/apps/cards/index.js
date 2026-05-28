@@ -1,6 +1,6 @@
 // Cards — Windows 1.0 Cardfile-style rolodex. Backed by js/address-book.js,
 // which persists the deck to /Home/Library/Cards/Address Book and exposes lookup
-// helpers other apps (Buddies, Mail) can lazy-import.
+// helpers other apps (Buzz, Mail) can lazy-import.
 //
 // UI: toolbar (prev/next/jump-to-letter/add/delete) + left card list +
 // right "paper card" editor (title input + body textarea). Edits debounce
@@ -28,12 +28,12 @@ import {
 } from "../../address-book.js";
 import { loadAppModule } from "../../app-registry.js";
 
-// Buddies' presence module is the source of "this pubkey is online right
+// Buzz's presence module is the source of "this pubkey is online right
 // now." We import the module lazily (the topic name is a string we don't
 // need the symbol for) and subscribe to TOPIC_PRESENCE_CHANGED via the
-// bus. Cards still works if Buddies hasn't been loaded — the set stays
+// bus. Cards still works if Buzz hasn't been loaded — the set stays
 // empty and dots all read grey.
-const TOPIC_PRESENCE_CHANGED = "cb.buddies.presence.changed";
+const TOPIC_PRESENCE_CHANGED = "cb.buzz.presence.changed";
 
 const TITLE = "Cards";
 const SAVE_DEBOUNCE_MS = 250;
@@ -62,7 +62,7 @@ export function create() {
 
   async function refreshOnlineRoster() {
     try {
-      const presence = await import("../../buddies/presence.js");
+      const presence = await import("../../buzz/presence.js");
       const next = new Set();
       for (const p of presence.getRoster()) {
         if (!p.pubkey) continue;
@@ -208,7 +208,7 @@ export function create() {
     });
 
     render(entry);
-    // Best-effort initial roster pull — if Buddies is already loaded, we
+    // Best-effort initial roster pull — if Buzz is already loaded, we
     // get the green dots on first paint; if not, we'll repaint when the
     // first TOPIC_PRESENCE_CHANGED fires.
     refreshOnlineRoster();
@@ -286,7 +286,7 @@ export function create() {
     const card = activeCard(entry);
     if (!card?.buddiesPubkey) return;
     flushSave(entry);
-    const mod = await loadAppModule("buddies");
+    const mod = await loadAppModule("buzz");
     if (!mod.isVisible()) await mod.show();
     if (typeof mod.openIm === "function") mod.openIm(card.buddiesPubkey);
   }

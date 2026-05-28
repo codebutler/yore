@@ -13,7 +13,7 @@ interface Window {
   SelfieSegmentation?: any; // MediaPipe Selfie Segmentation (Cam)
   Module?: any; // Emscripten module shim (DOOM)
   __bsod?: any; // BSOD debug hook
-  __talkDiag?: any; // Buddies debug hook
+  __buzzDiag?: any; // Buzz debug hook
   cbBus?: any; // js/bus.js DevTools surface
 
   // App-specific globals attached at runtime.

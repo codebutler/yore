@@ -1,5 +1,0 @@
-{
-  "packages": ["preact", "@preact/signals", "@preact/signals-core", "htm"],
-  "expects": ["h", "render", "Fragment", "useState", "useEffect", "useRef", "useMemo", "useCallback", "signal", "computed", "effect", "useSignal", "useSignalEffect", "useComputed", "htm"],
-  "tsNoCheck": true
-}

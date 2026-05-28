@@ -87,7 +87,6 @@ import { manifest as grooveManifest } from "./apps/groove/manifest.js";
 import { manifest as flickManifest } from "./apps/flick/manifest.js";
 import { manifest as viewerManifest } from "./apps/viewer/manifest.js";
 import { manifest as calcManifest } from "./apps/calc/manifest.js";
-import { manifest as calcVanManifest } from "./apps/calc-van/manifest.js";
 import { manifest as stickiesManifest } from "./apps/stickies/manifest.js";
 import { manifest as textManifest } from "./apps/text/manifest.js";
 import { manifest as pageManifest } from "./apps/page/manifest.js";
@@ -98,19 +97,8 @@ import { manifest as solitaireManifest } from "./apps/solitaire/manifest.js";
 import { manifest as heartsManifest } from "./apps/hearts/manifest.js";
 import { manifest as paintManifest } from "./apps/paint/manifest.js";
 import { manifest as clockManifest } from "./apps/clock/manifest.js";
-import { manifest as clockPreactManifest } from "./apps/clock-preact/manifest.js";
-import { manifest as clockLitManifest } from "./apps/clock-lit/manifest.js";
-import { manifest as clockSolidManifest } from "./apps/clock-solid/manifest.js";
-import { manifest as calcPcuiLitManifest } from "./apps/calc-pcui-lit/manifest.js";
-import { manifest as calcPcuiSolidManifest } from "./apps/calc-pcui-solid/manifest.js";
-import { manifest as calcPcfnSolidStockManifest } from "./apps/calc-pcfn-solid-stock/manifest.js";
-import { manifest as calcPcfnSolidUniversalManifest } from "./apps/calc-pcfn-solid-universal/manifest.js";
-import { manifest as clockPcfnSolidStockManifest } from "./apps/clock-pcfn-solid-stock/manifest.js";
-import { manifest as clockPcfnSolidUniversalManifest } from "./apps/clock-pcfn-solid-universal/manifest.js";
-import { manifest as calcPcfnPreactManifest } from "./apps/calc-pcfn-preact/manifest.js";
-import { manifest as clockPcfnPreactManifest } from "./apps/clock-pcfn-preact/manifest.js";
-import { manifest as calcPcfnReactManifest } from "./apps/calc-pcfn-react/manifest.js";
-import { manifest as clockPcfnReactManifest } from "./apps/clock-pcfn-react/manifest.js";
+import { manifest as calcPcuiManifest } from "./apps/calc-pcui/manifest.js";
+import { manifest as clockPcuiManifest } from "./apps/clock-pcui/manifest.js";
 import { manifest as calendarManifest } from "./apps/calendar/manifest.js";
 import { manifest as tasksManifest } from "./apps/tasks/manifest.js";
 import { manifest as cardsManifest } from "./apps/cards/manifest.js";
@@ -179,7 +167,6 @@ export const APPS = {
   flick: flickManifest,
   viewer: viewerManifest,
   calc: calcManifest,
-  "calc-van": calcVanManifest,
   stickies: stickiesManifest,
   text: textManifest,
   page: pageManifest,
@@ -190,19 +177,8 @@ export const APPS = {
   hearts: heartsManifest,
   paint: paintManifest,
   clock: clockManifest,
-  "clock-preact": clockPreactManifest,
-  "clock-lit": clockLitManifest,
-  "clock-solid": clockSolidManifest,
-  "calc-pcui-lit": calcPcuiLitManifest,
-  "calc-pcui-solid": calcPcuiSolidManifest,
-  "calc-pcfn-solid-stock": calcPcfnSolidStockManifest,
-  "calc-pcfn-solid-universal": calcPcfnSolidUniversalManifest,
-  "clock-pcfn-solid-stock": clockPcfnSolidStockManifest,
-  "clock-pcfn-solid-universal": clockPcfnSolidUniversalManifest,
-  "calc-pcfn-preact": calcPcfnPreactManifest,
-  "clock-pcfn-preact": clockPcfnPreactManifest,
-  "calc-pcfn-react": calcPcfnReactManifest,
-  "clock-pcfn-react": clockPcfnReactManifest,
+  "calc-pcui": calcPcuiManifest,
+  "clock-pcui": clockPcuiManifest,
   calendar: calendarManifest,
   tasks: tasksManifest,
   cards: cardsManifest,

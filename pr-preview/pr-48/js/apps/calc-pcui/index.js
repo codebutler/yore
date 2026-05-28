@@ -1,12 +1,17 @@
-// Calculator on pc-ui-solid — desktop primitives over Solid. No HTML, no CSS,
-// no DOM. The app describes state + UI in widget terms; pc-ui owns all
-// rendering.
+// Calc — pc-ui proof-of-concept (single Solid function component,
+// pc-ui-dom widgets, openly uses Solid primitives).
 //
-// Body code below is IDENTICAL to calc-pcui-lit/index.js modulo the
-// import path — that's the test of whether the pc-ui surface is a viable
-// universal API for pc apps.
+// See docs/pc-ui-plan.md for the architectural picture this implements.
 
-import { defineApp, VStack, Grid, Label, Button } from "../../lib/pc-ui-solid/index.js";
+import { createMutable } from "../../../vendor/solid/solid.mjs";
+import {
+  defineApp,
+  VStack,
+  Grid,
+  Label,
+  Button,
+  useKeyHandler,
+} from "../../lib/pc-ui-dom/index.js";
 
 const MAX_DIGITS = 12;
 
@@ -34,9 +39,8 @@ function apply(a, b, op) {
   return b;
 }
 
-// Actions take the reactive state as first arg so body's onClick handlers
-// AND the keyboard handler can share the same implementations. Without
-// this extraction we'd duplicate digit/op/etc. logic.
+// Action functions take the reactive state as first arg so both the
+// body's onClick handlers and the keyboard handler can share them.
 
 function inputDigit(s, d) {
   if (s.justEval) {
@@ -58,16 +62,13 @@ function inputDot(s) {
     s.display = "0.";
     s.fresh = false;
     s.justEval = false;
-  } else if (!s.display.includes(".")) {
-    s.display += ".";
-  }
+  } else if (!s.display.includes(".")) s.display += ".";
 }
 
 function inputOp(s, op) {
   const cur = parseFloat(s.display);
-  if (s.acc === null) {
-    s.acc = cur;
-  } else if (!s.fresh) {
+  if (s.acc === null) s.acc = cur;
+  else if (!s.fresh) {
     s.acc = apply(s.acc, cur, s.op);
     s.display = fmt(s.acc);
   }
@@ -106,60 +107,16 @@ function inputPercent(s) {
   s.fresh = false;
 }
 
-export const { create } = defineApp({
-  id: "calc-pcui-solid",
-  title: "Calc (pc-ui Solid)",
-  size: [200, 280],
-  noResize: true,
-
-  init: () => ({
+function Calc() {
+  const s = createMutable({
     display: "0",
     acc: /** @type {number|null} */ (null),
     op: /** @type {string|null} */ (null),
     justEval: false,
     fresh: true,
-  }),
+  });
 
-  // active reads are passed as functions so both backends can track them
-  // (Lit's re-render reads value, Solid's signal tracks the function).
-  body: (s) => {
-    const isOp = (op) => () => !s.justEval && s.op === op;
-    return VStack(
-      { padding: 10, gap: 8 },
-      Label(() => s.display, { variant: "display" }),
-      Grid(
-        { cols: 4, gap: 4 },
-        Button("C", { onClick: () => inputClear(s) }),
-        Button("±", { onClick: () => inputNegate(s) }),
-        Button("%", { onClick: () => inputPercent(s) }),
-        Button("÷", { variant: "op", active: isOp("/"), onClick: () => inputOp(s, "/") }),
-
-        Button("7", { onClick: () => inputDigit(s, "7") }),
-        Button("8", { onClick: () => inputDigit(s, "8") }),
-        Button("9", { onClick: () => inputDigit(s, "9") }),
-        Button("×", { variant: "op", active: isOp("*"), onClick: () => inputOp(s, "*") }),
-
-        Button("4", { onClick: () => inputDigit(s, "4") }),
-        Button("5", { onClick: () => inputDigit(s, "5") }),
-        Button("6", { onClick: () => inputDigit(s, "6") }),
-        Button("−", { variant: "op", active: isOp("-"), onClick: () => inputOp(s, "-") }),
-
-        Button("1", { onClick: () => inputDigit(s, "1") }),
-        Button("2", { onClick: () => inputDigit(s, "2") }),
-        Button("3", { onClick: () => inputDigit(s, "3") }),
-        Button("+", { variant: "op", active: isOp("+"), onClick: () => inputOp(s, "+") }),
-
-        Button("0", { span: 2, onClick: () => inputDigit(s, "0") }),
-        Button(".", { onClick: () => inputDot(s) }),
-        Button("=", { variant: "eq", onClick: () => inputEquals(s) }),
-      ),
-    );
-  },
-
-  // Keyboard handler — same shape as the existing calc apps. The library
-  // wires it up via win.setKeyHandler and gates on isTextInput. Shares
-  // the module-level input* helpers with the body's click handlers.
-  keyboard: (e, s) => {
+  useKeyHandler((e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return false;
     const k = e.key;
     if (k >= "0" && k <= "9") {
@@ -195,5 +152,47 @@ export const { create } = defineApp({
       return true;
     }
     return false;
-  },
+  });
+
+  const isOp = (op) => () => !s.justEval && s.op === op;
+
+  return VStack(
+    { padding: 10, gap: 8 },
+    Label({ text: () => s.display, variant: "display" }),
+    Grid(
+      { cols: 4, gap: 4 },
+      Button({ label: "C", onClick: () => inputClear(s) }),
+      Button({ label: "±", onClick: () => inputNegate(s) }),
+      Button({ label: "%", onClick: () => inputPercent(s) }),
+      Button({ label: "÷", variant: "op", active: isOp("/"), onClick: () => inputOp(s, "/") }),
+
+      Button({ label: "7", onClick: () => inputDigit(s, "7") }),
+      Button({ label: "8", onClick: () => inputDigit(s, "8") }),
+      Button({ label: "9", onClick: () => inputDigit(s, "9") }),
+      Button({ label: "×", variant: "op", active: isOp("*"), onClick: () => inputOp(s, "*") }),
+
+      Button({ label: "4", onClick: () => inputDigit(s, "4") }),
+      Button({ label: "5", onClick: () => inputDigit(s, "5") }),
+      Button({ label: "6", onClick: () => inputDigit(s, "6") }),
+      Button({ label: "−", variant: "op", active: isOp("-"), onClick: () => inputOp(s, "-") }),
+
+      Button({ label: "1", onClick: () => inputDigit(s, "1") }),
+      Button({ label: "2", onClick: () => inputDigit(s, "2") }),
+      Button({ label: "3", onClick: () => inputDigit(s, "3") }),
+      Button({ label: "+", variant: "op", active: isOp("+"), onClick: () => inputOp(s, "+") }),
+
+      Button({ label: "0", span: 2, onClick: () => inputDigit(s, "0") }),
+      Button({ label: ".", onClick: () => inputDot(s) }),
+      Button({ label: "=", variant: "eq", onClick: () => inputEquals(s) }),
+    ),
+  );
+}
+
+export const { create } = defineApp({
+  id: "calc-pcui",
+  title: "Calc (pc-ui)",
+  size: [200, 280],
+  noResize: true,
+  noMaximize: true,
+  component: Calc,
 });

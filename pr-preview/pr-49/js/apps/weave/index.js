@@ -50,11 +50,8 @@ const TREE_SHOWN_KEY = "cb.weave.treeShown";
 // Persistence mode for the preview's Store.set writes. "sandboxed" (default)
 // discards them so the hit counter doesn't tick on every keystroke; "live"
 // flushes to the real store so form submissions can be round-tripped end-to-end.
+// Surfaced as the Preview-store / Live-store dropdown in the preview toolbar.
 const PERSIST_KEY = "cb.weave.persist";
-const HINT_SANDBOXED =
-  "POST handlers run against a snapshot — writes never persist. Switch to Live to round-trip a form submission into the real store.";
-const HINT_LIVE =
-  "Writes hit the real store. Form submissions persist; passive renders (each keystroke) also tick counters. Switch to Sandboxed to test safely.";
 function clampSplit(r) {
   return Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, r));
 }
@@ -174,11 +171,9 @@ export function create() {
       reqPath: /** @type {HTMLInputElement} */ (root.querySelector(".req-path")),
       reqQuery: /** @type {HTMLInputElement} */ (root.querySelector(".req-query")),
       reqPost: /** @type {HTMLTextAreaElement} */ (root.querySelector(".req-post")),
-      reqPersist: /** @type {any} */ (root.querySelector(".req-persist")),
-      reqHint: /** @type {HTMLElement} */ (root.querySelector(".req-hint")),
+      persistSel: /** @type {any} */ (root.querySelector(".weave-persist")),
     };
-    els.reqPersist.value = storedPersist();
-    syncPersistHint();
+    els.persistSel.value = storedPersist();
     editor = createCodeEditor({
       parent: els.text,
       language: "markdown",
@@ -269,12 +264,12 @@ export function create() {
       el.addEventListener("input", schedulePreview);
     }
     els.reqMethod.addEventListener("change", schedulePreview);
-    els.reqPersist.addEventListener("change", () => {
+    els.persistSel.addEventListener("change", () => {
       try {
-        localStorage.setItem(PERSIST_KEY, els.reqPersist.value);
+        localStorage.setItem(PERSIST_KEY, els.persistSel.value);
       } catch {}
-      syncPersistHint();
       schedulePreview();
+      if (els.store && !els.store.hidden) renderStore();
     });
     // Forms inside the preview iframe go nowhere on their own (the srcdoc
     // doc has no real URL). The shared iframe-nav helper intercepts the
@@ -301,11 +296,6 @@ export function create() {
     }
     if (action) els.reqPath.value = action;
     doPreview();
-  }
-
-  function syncPersistHint() {
-    if (!els.reqHint) return;
-    els.reqHint.textContent = els.reqPersist.value === "live" ? HINT_LIVE : HINT_SANDBOXED;
   }
 
   // Show one dev view, hide the rest. The iframe ("preview") keeps its content
@@ -764,7 +754,7 @@ export function create() {
     if (!previewing || !els.previewFrame) return;
     const rel = "/" + (currentPath ? currentPath.split("/").pop() : "");
     const sim = readSimulator(rel);
-    const sandboxed = els.reqPersist.value !== "live";
+    const sandboxed = els.persistSel.value !== "live";
     // Logs and errors collected in call order so the console reads chronologically.
     const entries = [];
     let out = editor.getValue();

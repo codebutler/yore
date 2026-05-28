@@ -63,9 +63,10 @@ function pathLabel(path) {
   return base || "Text";
 }
 
-// Which kind of live preview a path warrants, by extension. `.md` renders
+// Which kind of live preview a name warrants, by extension. `.md` renders
 // through the shared markdown converter; `.html` is shown verbatim. Any
-// other extension (or no path, e.g. collab peer windows) → no preview.
+// other extension (or empty) → no preview. Works on either a full VFS
+// path or a bare filename — collab peers pass the host's docName here.
 function previewKindForPath(path) {
   if (!path) return null;
   const lower = path.toLowerCase();
@@ -268,7 +269,12 @@ export function create() {
     window.removeEventListener("pagehide", onPageHide);
   }
 
-  async function wireTextWindow(entry) {
+  // The chrome (statusbar fields, split/splitter, preview-toggle click,
+  // share-status click) shared by owner and peer windows. Both callers
+  // diverge after this — owner loads the file + sets up history/followById,
+  // peer brings up the share session — so the helper only covers what's
+  // identical between them.
+  function wireWindowChrome(entry) {
     entry.editorMount = entry.root.querySelector(".text-area-wrap");
     entry.banner = entry.root.querySelector(".text-banner");
     entry.lineCol = entry.root.querySelector(".text-linecol");
@@ -301,6 +307,10 @@ export function create() {
     // it toggles the share-info dialog (created when sharing starts).
     entry.shareStatus = entry.root.querySelector("cb-share-status");
     entry.shareStatus?.addEventListener("click", () => entry.shareInfo?.toggle());
+  }
+
+  async function wireTextWindow(entry) {
+    wireWindowChrome(entry);
 
     // Load the file BEFORE mounting CM so the initial doc is the file's
     // content (avoids one "" → body setValue churn). loadFileBody is
@@ -407,8 +417,6 @@ export function create() {
     btn.setAttribute("aria-pressed", on ? "true" : "false");
     tooltip(btn, on ? "Hide preview" : "Show preview");
     btn.classList.toggle("is-active", on);
-    const icon = btn.querySelector(".px-icon");
-    if (icon) icon.className = "px-icon " + (on ? "px-eye" : "px-eye-off");
   }
 
   function schedulePreview(entry) {
@@ -460,7 +468,14 @@ export function create() {
     entry.shareStatus?.set({ role, state, memberCount, hostName });
     entry.shareInfo?.update(s);
     if (role !== "peer") return;
-    if (hostDocName) setPeerTitle(entry, hostDocName);
+    if (hostDocName && entry.path !== hostDocName) {
+      setPeerTitle(entry, hostDocName);
+      // Host's filename drives the preview kind + editor syntax. previewKindForPath
+      // doesn't care that this is a bare name, not a VFS path — only the extension.
+      entry.path = hostDocName;
+      entry.editor?.setLanguage(languageForPath(hostDocName));
+      syncPreview(entry);
+    }
     const editable = state === "connected";
     entry.editor?.setReadOnly(!editable);
     setBanner(
@@ -595,6 +610,15 @@ export function create() {
           lineCol: null,
           words: null,
           chars: null,
+          split: null,
+          areaWrap: null,
+          splitter: null,
+          preview: null,
+          previewFrame: null,
+          previewTimer: null,
+          lastPreview: null,
+          previewToggle: null,
+          previewOn: true,
           saveTimer: null,
           id: null,
           path: null,
@@ -612,13 +636,7 @@ export function create() {
   }
 
   async function wirePeerWindow(entry, descriptor) {
-    entry.editorMount = entry.root.querySelector(".text-area-wrap");
-    entry.banner = entry.root.querySelector(".text-banner");
-    entry.lineCol = entry.root.querySelector(".text-linecol");
-    entry.words = entry.root.querySelector(".text-words");
-    entry.chars = entry.root.querySelector(".text-chars");
-    entry.shareStatus = entry.root.querySelector("cb-share-status");
-    entry.shareStatus?.addEventListener("click", () => entry.shareInfo?.toggle());
+    wireWindowChrome(entry);
     entry.shareInfo = makeShareInfo({
       app: "text",
       role: "peer",
@@ -638,7 +656,10 @@ export function create() {
       doc: "",
       language: null,
       readOnly: true,
-      onChange: () => updateStatus(entry),
+      onChange: () => {
+        updateStatus(entry);
+        schedulePreview(entry);
+      },
       onSelectionChange: () => updateStatus(entry),
     });
     updateStatus(entry);

@@ -1,0 +1,11 @@
+/* Body wrapper for pc-ui apps. defineApp creates a .pcui-app-body div
+   inside the cb-body shadow root and renders the component tree into
+   it. Reset inherited margins, pin the UI typeface, set the base text
+   color; per-widget sheets handle everything below. */
+
+.pcui-app-body {
+  margin: 0;
+  font-family: 'VT323', monospace;
+  color: rgb(var(--c-fg) / 0.9);
+  display: block;
+}

@@ -1,0 +1,2 @@
+.pcui-zstack { display: grid; min-width: 0; }
+.pcui-zstack > * { grid-area: 1 / 1; }

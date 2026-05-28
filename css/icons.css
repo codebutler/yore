@@ -189,6 +189,12 @@
 .px-clapperboard  { --icon: url(../img/icons/pixelarticons/clapperboard.svg); }
 .px-paint-brush   { --icon: url(../img/icons/hackernoon/regular/paint-brush.svg); }
 .px-brush         { --icon: url(../img/icons/pixelarticons/brush.svg); }
+/* Paint tool icons — pixelarticons doesn't ship eraser / bucket /
+   eyedropper / diagonal-line glyphs, so they live in pc/. */
+.px-paint-eraser     { --icon: url(../img/icons/pc/paint-eraser.svg); }
+.px-paint-bucket     { --icon: url(../img/icons/pc/paint-bucket.svg); }
+.px-paint-eyedropper { --icon: url(../img/icons/pc/paint-eyedropper.svg); }
+.px-paint-line       { --icon: url(../img/icons/pc/paint-line.svg); }
 .px-bug           { --icon: url(../img/icons/pixelarticons/bug.svg); }
 .px-egg           { --icon: url(../img/icons/noun-project/pixel-pet.svg); }
 .px-volleyball    { --icon: url(../img/icons/noun-project/volleyball.svg); }

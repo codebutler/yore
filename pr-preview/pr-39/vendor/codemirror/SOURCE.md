@@ -1,7 +1,6 @@
-# Vendored @codemirror/state, @codemirror/view, @codemirror/language, @codemirror/commands, @lezer/highlight — provenance
+# Vendored @codemirror/state, @codemirror/view, @codemirror/language, @codemirror/commands, @codemirror/lang-markdown, @codemirror/lang-html, @lezer/highlight, @lezer/common — provenance
 
-Vendored by `vendor/build.sh` (CodeMirror 6, lean build) — bundled to a
-self-contained ESM module; pc has no app-level build step.
+Vendored by `vendor/build.sh` on 2026-05-28T01:57:20.401Z.
 
 **Do not hand-edit `codemirror.mjs` — re-run `vendor/build.sh`.**
 
@@ -11,13 +10,17 @@ self-contained ESM module; pc has no app-level build step.
 | `@codemirror/view` | 6.43.0 |
 | `@codemirror/language` | 6.12.3 |
 | `@codemirror/commands` | 6.10.3 |
+| `@codemirror/lang-markdown` | 6.3.4 |
+| `@codemirror/lang-html` | 6.4.10 |
 | `@lezer/highlight` | 1.2.3 |
+| `@lezer/common` | 1.5.2 |
 
 Layout:
 - `entry.mjs`  — re-export surface (the API our app code uses).
 - `codemirror.mjs` — bundled output, self-contained (no bare imports).
 - `LICENSE`     — concatenated licenses from each upstream package.
-- `build.json`  — package list + required export symbols (for the verifier).
+- `build.json`  — package list + required export symbols (for
+                  the build-time verifier).
 
 Reproduce:
 ```

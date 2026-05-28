@@ -4,7 +4,10 @@
     "@codemirror/view",
     "@codemirror/language",
     "@codemirror/commands",
-    "@lezer/highlight"
+    "@codemirror/lang-markdown",
+    "@codemirror/lang-html",
+    "@lezer/highlight",
+    "@lezer/common"
   ],
   "expects": [
     "EditorState",
@@ -13,11 +16,20 @@
     "drawSelection",
     "rectangularSelection",
     "StreamLanguage",
+    "LRLanguage",
+    "Language",
+    "LanguageSupport",
     "HighlightStyle",
     "syntaxHighlighting",
     "defaultKeymap",
     "history",
-    "tags"
+    "tags",
+    "Tag",
+    "parseMixed",
+    "markdown",
+    "markdownLanguage",
+    "html",
+    "htmlLanguage"
   ],
   "tsNoCheck": true
 }

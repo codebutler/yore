@@ -28,7 +28,10 @@
     "@codemirror/view":          "6.43.0",
     "@codemirror/language":      "6.12.3",
     "@codemirror/commands":      "6.10.3",
-    "@lezer/highlight":          "1.2.3"
+    "@codemirror/lang-markdown": "6.3.4",
+    "@codemirror/lang-html":     "6.4.10",
+    "@lezer/highlight":          "1.2.3",
+    "@lezer/common":             "1.5.2"
   },
   "patchedDependencies": {
     "@echogarden/svoxpico-wasm@0.2.0": "patches/@echogarden%2Fsvoxpico-wasm@0.2.0.patch"

@@ -1,15 +1,11 @@
-// Saver configuration window — Van/VanX rendering. Lists every entry from
-// the registry whose kind is 'wallpaper' or 'saver', with a checkbox for
-// inclusion in the idle pool, a timeout selector, and a Preview button.
+// Saver configuration window. Lists every entry from the registry whose
+// kind is 'wallpaper' or 'saver', with a checkbox for inclusion in the
+// idle pool, a timeout selector, and a Preview button.
 //
 // Config reads/writes flow through the orchestrator
 // (`getConfig` / `setConfig` / `previewSaver`), which owns persistence
-// to localStorage — this window mirrors orchestrator state into a small
-// reactive object and writes back through `setConfig`. Reactive bindings
-// (empty-hint visibility, Preview-button disabled state) re-run when the
-// fields they read change; the rest is one-shot at build time.
+// to localStorage — this window is just a view onto orchestrator state.
 
-import { van, vanX } from "../../../vendor/van/van.mjs";
 import { mountWindow } from "../../app-mount.js";
 import { importCss } from "../../css-import.js";
 // This window's styles live in the shared cb-screensaver.css. The window is
@@ -19,8 +15,6 @@ const styleSheet = importCss(import.meta.url, "../../../css/cb-screensaver.css")
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { APPS, eligibleSaverIds } from "../../app-registry.js";
 import { getConfig, setConfig, previewSaver } from "../../screensaver-orchestrator.js";
-
-const { div, span, button, label, input, select, option } = van.tags;
 
 const TIMEOUT_OPTIONS = [
   [15, "15 seconds"],
@@ -35,21 +29,7 @@ const TIMEOUT_OPTIONS = [
 
 export function create() {
   let win = null;
-
-  // Eligible saver IDs are static at boot — sort once. The reactive state
-  // mirrors only what bindings actually depend on: which checkboxes are on
-  // (drives the empty-hint banner) and which radio is selected (drives the
-  // Preview button's disabled state).
-  const ids = eligibleSaverIds().sort((a, b) => APPS[a].label.localeCompare(APPS[b].label));
-  const initialCfg = getConfig();
-  const state = vanX.reactive({
-    enabled: /** @type {Record<string, boolean>} */ (
-      Object.fromEntries(ids.map((id) => [id, initialCfg.enabled[id] !== false]))
-    ),
-    selectedId: /** @type {string|null} */ (
-      ids.find((id) => initialCfg.enabled[id] !== false) ?? null
-    ),
-  });
+  let currentSelectedId = null;
 
   function isVisible() {
     return !!(win && win.isConnected && !win.classList.contains("minimized"));
@@ -70,6 +50,7 @@ export function create() {
         win = w;
       },
     });
+    refresh();
     showWindowGroup(win);
   }
 
@@ -79,84 +60,122 @@ export function create() {
 
   function onQuit() {
     win = null;
+    currentSelectedId = null;
   }
 
   function buildBody() {
-    const cfg = getConfig();
-    return div(
-      { class: "settings-screensaver-body" },
-      div(
-        { class: "row" },
-        span("Idle timeout"),
-        select(
-          {
-            onchange: (e) => {
-              const raw = e.target.value;
-              setConfig({ timeoutSec: raw === "null" ? null : Number(raw) });
-            },
-          },
-          TIMEOUT_OPTIONS.map(([val, optLabel]) =>
-            option(
-              {
-                value: val == null ? "null" : String(val),
-                selected: (cfg.timeoutSec ?? null) === val ? "selected" : null,
-              },
-              String(optLabel),
-            ),
-          ),
-        ),
-      ),
-      div({ class: "pool" }, ids.map(saverRow)),
-      // Reactive `hidden` IDL attr: re-runs when any state.enabled[id] flips.
-      // No separate updateEmptyHint() helper / no DOM query.
-      div(
-        {
-          class: "empty-hint",
-          hidden: () => (Object.values(state.enabled).some(Boolean) ? "hidden" : null),
-        },
-        "Enable at least one saver.",
-      ),
-      div(
-        { class: "row" },
-        button(
-          {
-            disabled: () => (state.selectedId === null ? "disabled" : null),
-            onclick: () => {
-              if (!state.selectedId) return;
-              hide();
-              previewSaver(state.selectedId);
-            },
-          },
-          "Preview",
-        ),
-      ),
-    );
+    const root = document.createElement("div");
+    root.className = "settings-screensaver-body";
+
+    // Timeout row
+    const timeoutRow = document.createElement("div");
+    timeoutRow.className = "row";
+    const tLabel = document.createElement("span");
+    tLabel.textContent = "Idle timeout";
+    const tSel = document.createElement("select");
+    tSel.id = "saver-timeout-sel";
+    for (const [val, label] of TIMEOUT_OPTIONS) {
+      const opt = document.createElement("option");
+      opt.value = val == null ? "null" : String(val);
+      opt.textContent = String(label);
+      tSel.appendChild(opt);
+    }
+    tSel.addEventListener("change", () => {
+      const raw = tSel.value;
+      setConfig({ timeoutSec: raw === "null" ? null : Number(raw) });
+    });
+    timeoutRow.appendChild(tLabel);
+    timeoutRow.appendChild(tSel);
+    root.appendChild(timeoutRow);
+
+    // Pool list (populated by refresh())
+    const pool = document.createElement("div");
+    pool.className = "pool";
+    pool.id = "saver-pool";
+    root.appendChild(pool);
+
+    // Empty-pool hint
+    const emptyHint = document.createElement("div");
+    emptyHint.className = "empty-hint";
+    emptyHint.id = "saver-empty-hint";
+    emptyHint.textContent = "Enable at least one saver.";
+    emptyHint.style.display = "none";
+    root.appendChild(emptyHint);
+
+    // Preview button row
+    const previewRow = document.createElement("div");
+    previewRow.className = "row";
+    const previewBtn = document.createElement("button");
+    previewBtn.id = "saver-preview-btn";
+    previewBtn.textContent = "Preview";
+    previewBtn.addEventListener("click", () => {
+      if (!currentSelectedId) return;
+      hide();
+      previewSaver(currentSelectedId);
+    });
+    previewRow.appendChild(previewBtn);
+    root.appendChild(previewRow);
+
+    return root;
   }
 
-  function saverRow(id) {
-    return label(
-      { class: "saver-row" },
-      input({
-        type: "checkbox",
-        checked: state.enabled[id] ? "checked" : null,
-        onchange: (e) => {
-          state.enabled[id] = e.target.checked;
-          setConfig({ enabled: { [id]: e.target.checked } });
-        },
-      }),
-      input({
-        type: "radio",
-        name: "saver-preview-sel",
-        // Radios in the same name= group auto-unchecking each other is enough;
-        // we only need an initial-checked attribute on whichever id matched
-        // selectedId at build time.
-        checked: state.selectedId === id ? "checked" : null,
-        onchange: (e) => {
-          if (e.target.checked) state.selectedId = id;
-        },
-      }),
-      span(APPS[id].label),
-    );
+  function refresh() {
+    if (!win) return;
+    // Body content lives in the window's shadow root (isolated window) —
+    // query through $root, not the window element.
+    const root = /** @type {any} */ (win.$root);
+    const cfg = getConfig();
+
+    const tSel = root.querySelector("#saver-timeout-sel");
+    tSel.value = cfg.timeoutSec == null ? "null" : String(cfg.timeoutSec);
+
+    const pool = root.querySelector("#saver-pool");
+    while (pool.firstChild) pool.removeChild(pool.firstChild);
+
+    const ids = eligibleSaverIds();
+    ids.sort((a, b) => APPS[a].label.localeCompare(APPS[b].label));
+    let firstEnabled = null;
+    for (const id of ids) {
+      const label = document.createElement("label");
+      label.className = "saver-row";
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.checked = cfg.enabled[id] !== false;
+      cb.addEventListener("change", () => {
+        setConfig({ enabled: { [id]: cb.checked } });
+        updateEmptyHint();
+      });
+      const radio = document.createElement("input");
+      radio.type = "radio";
+      radio.name = "saver-preview-sel";
+      radio.value = id;
+      radio.addEventListener("change", () => {
+        if (radio.checked) currentSelectedId = id;
+      });
+      const text = document.createElement("span");
+      text.textContent = APPS[id].label;
+      label.appendChild(cb);
+      label.appendChild(radio);
+      label.appendChild(text);
+      pool.appendChild(label);
+
+      if (cb.checked && firstEnabled == null) firstEnabled = { id, radio };
+    }
+    if (firstEnabled) {
+      firstEnabled.radio.checked = true;
+      currentSelectedId = firstEnabled.id;
+    } else {
+      currentSelectedId = null;
+    }
+    updateEmptyHint();
+  }
+
+  function updateEmptyHint() {
+    if (!win) return;
+    const root = /** @type {any} */ (win.$root);
+    const cfg = getConfig();
+    const anyOn = Object.values(cfg.enabled).some(Boolean);
+    root.querySelector("#saver-empty-hint").style.display = anyOn ? "none" : "";
   }
 
   return { show, hide, isVisible, onQuit };

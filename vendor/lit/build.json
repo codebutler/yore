@@ -1,5 +1,0 @@
-{
-  "packages": ["lit"],
-  "expects": ["LitElement", "html", "css", "nothing", "render", "ref", "createRef", "repeat", "classMap", "when"],
-  "tsNoCheck": true
-}

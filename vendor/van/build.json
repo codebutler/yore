@@ -1,5 +1,0 @@
-{
-  "packages": ["vanjs-core", "vanjs-ext"],
-  "expects": ["van", "vanX"],
-  "tsNoCheck": true
-}

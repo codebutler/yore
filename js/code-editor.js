@@ -79,9 +79,27 @@ const wrenParser = StreamLanguage.define(wrenStreamParser).parser;
 // (ProcessingInst) and @lezer/markdown (block + inline). parseMixed mounts the
 // Wren tokenizer over each.
 const PI_NODES = new Set(["ProcessingInst", "ProcessingInstruction", "ProcessingInstructionBlock"]);
+// Markdown nodes that carry raw HTML — @lezer/markdown leaves these untagged
+// internally, so without a nested HTML parser tags/attrs render as plain text.
+// The official `markdown()` factory does this same nesting; we replicate it
+// here because we use `markdownLanguage` directly (to stack our Wren wrap on
+// top).
+const HTML_NODES = new Set(["HTMLBlock", "HTMLTag", "CommentBlock"]);
+
 const wrenWrap = parseMixed((node) =>
   PI_NODES.has(node.type.name) ? { parser: wrenParser } : null,
 );
+
+// HTML parser with Wren nested inside its <?…?> regions — used both as the
+// .html-page parser and as the inner parser for raw-HTML regions in .md pages.
+const htmlParserWithWren = htmlLanguage.parser.configure({ wrap: wrenWrap });
+
+const mdMixedWrap = parseMixed((node) => {
+  const name = node.type.name;
+  if (PI_NODES.has(name)) return { parser: wrenParser };
+  if (HTML_NODES.has(name)) return { parser: htmlParserWithWren };
+  return null;
+});
 
 // .html pages — LRLanguage.configure threads the wrap through while keeping the
 // language's data (comment tokens, indentation) intact.
@@ -92,7 +110,7 @@ const htmlWren = new LanguageSupport(htmlLanguage.configure({ wrap: wrenWrap }))
 const mdWren = new LanguageSupport(
   new Language(
     markdownLanguage.data,
-    markdownLanguage.parser.configure({ wrap: wrenWrap }),
+    markdownLanguage.parser.configure({ wrap: mdMixedWrap }),
     [],
     "markdown",
   ),

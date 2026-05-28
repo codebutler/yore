@@ -108,7 +108,7 @@ export async function createVM(opts = {}) {
   const Module = await loadModule();
   const id = Module.ccall("wren_vm_new", "number", [], []);
   if (id < 0) throw new Error("wren: VM table full");
-  const methods = opts.stdlib ? { ...stdlibMethods(), ...(opts.methods || {}) } : opts.methods || {};
+  const methods = opts.stdlib ? { ...stdlibMethods(), ...opts.methods } : opts.methods || {};
   hosts.set(id, {
     write: opts.write || noop,
     methods,

@@ -18,6 +18,7 @@ import { pushHandler } from "./keyboard.js";
 import { autogenScreenName } from "./screen-names.js";
 import { mountWindow } from "./app-mount.js";
 import { importCss } from "./css-import.js";
+import { loginChime, logoutChime } from "./system-sounds.js";
 
 // Boot panels render their body (login form / warning) in the modal window's
 // shadow root, so the body styling — cb-dialog.css (.cb-dialog-body / buttons)
@@ -92,6 +93,10 @@ function mountPanel({ title, bodyEl, btns, noClose = false, onDismiss = null }) 
 export function showLogin({ required = true, curtain = null } = {}) {
   const ownCurtain = !curtain;
   const c = curtain || makeCurtain();
+  // Log Off path: play the logoff chime the moment we put the curtain up,
+  // BEFORE the relog panel paints. Boot path uses an existing curtain and
+  // doesn't trigger logoff audio (nothing is being logged out of).
+  if (ownCurtain) logoutChime();
   return new Promise((resolve) => {
     const bodyEl = document.createElement("div");
     bodyEl.className = "cb-dialog-body";
@@ -161,7 +166,10 @@ export function showLogin({ required = true, curtain = null } = {}) {
         if (!name) return; // refuse an empty name without locking the dialog
       }
       finished = true;
-      if (commit) await setScreenName(name);
+      if (commit) {
+        await setScreenName(name);
+        loginChime(); // fire-and-forget; plays as the panel closes / curtain lifts
+      }
       if (off) off();
       win?._modalTeardown?.(); // close the login modal
       if (ownCurtain) removeCurtain(c); // Log Off: lift its own curtain

@@ -1,0 +1,16 @@
+[
+  { "file": "music/now-youre-gone.mid",     "title": "Boten Anna (Now You're Gone)", "artist": "Basshunter" },
+  { "file": "music/a-thousand-miles.mid",   "title": "A Thousand Miles",             "artist": "Vanessa Carlton" },
+  { "file": "music/bring-me-to-life.mid",   "title": "Bring Me to Life",             "artist": "Evanescence" },
+  { "file": "music/everytime-we-touch.mid", "title": "Everytime We Touch",           "artist": "Cascada" },
+  { "file": "music/hanging-by-a-moment.mid","title": "Hanging by a Moment",          "artist": "Lifehouse" },
+  { "file": "music/how-you-remind-me.mid",  "title": "How You Remind Me",            "artist": "Nickelback" },
+  { "file": "music/in-the-end.mid",         "title": "In the End",                   "artist": "Linkin Park" },
+  { "file": "music/numb.mid",               "title": "Numb",                         "artist": "Linkin Park" },
+  { "file": "music/sandstorm.mid",          "title": "Sandstorm",                    "artist": "Darude" },
+  { "file": "music/my-immortal.mid",        "title": "My Immortal",                  "artist": "Evanescence" },
+  { "file": "music/since-u-been-gone.mid",  "title": "Since U Been Gone",            "artist": "Kelly Clarkson" },
+  { "file": "music/blue-da-ba-dee.mid",     "title": "Blue (Da Ba Dee)",             "artist": "Eiffel 65" },
+  { "file": "music/barbie-girl.mid",        "title": "Barbie Girl",                  "artist": "Aqua" },
+  { "file": "music/learn-to-fly.mid",       "title": "Learn to Fly",                 "artist": "Foo Fighters" }
+]

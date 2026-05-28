@@ -18,6 +18,7 @@ import {
   untrack,
 } from "solid-js";
 import { render, For, Show, Index } from "solid-js/web";
+import { createMutable, createStore, produce } from "solid-js/store";
 import html from "solid-js/html";
 
 export {
@@ -31,5 +32,8 @@ export {
   For,
   Show,
   Index,
+  createMutable,
+  createStore,
+  produce,
   html,
 };

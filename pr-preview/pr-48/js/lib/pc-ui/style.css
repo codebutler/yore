@@ -1,0 +1,80 @@
+/* pc-ui design language — the visual language for apps that opt out of
+   touching DOM/CSS directly. This sheet is adopted into the cb-body shadow
+   by defineApp(); apps NEVER bring their own style.css.
+
+   Variants are the primary override mechanism. Apps express what something
+   IS ("display label", "operator button"); the library decides what it
+   looks like. An app needing a visual that doesn't exist in the library
+   should propose a new variant rather than reach into CSS. */
+
+/* ── Body ────────────────────────────────────────────────────────── */
+
+.pcui-app-body {
+  margin: 0;
+  font-family: 'VT323', monospace;
+  color: rgb(var(--c-fg) / 0.9);
+  display: block;
+}
+
+/* ── Layout primitives ───────────────────────────────────────────── */
+
+.pcui-vstack { display: flex; flex-direction: column; min-width: 0; }
+.pcui-hstack { display: flex; flex-direction: row; min-width: 0; }
+.pcui-grid   { display: grid; min-width: 0; }
+
+/* ── Label ───────────────────────────────────────────────────────── */
+
+.pcui-label {
+  display: block;
+  font-family: inherit;
+  min-width: 0;
+}
+.pcui-label--display {
+  font-family: 'Bitcount Single Ink', 'VT323', monospace;
+  font-size: 26px;
+  line-height: 1.05;
+  text-align: right;
+  padding: 8px 10px;
+  border: 1px solid rgb(var(--c-accent) / 0.3);
+  background: rgb(var(--c-accent) / 0.04);
+  color: rgb(var(--c-fg) / 0.9);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* ── Button ──────────────────────────────────────────────────────── */
+
+.pcui-button {
+  font-family: 'VT323', monospace;
+  font-size: 18px;
+  padding: 8px 0;
+  border: 1px solid rgb(var(--c-accent) / 0.4);
+  background: var(--bg-button);
+  color: rgb(var(--c-fg) / 0.9);
+  cursor: var(--cursor-pointer);
+  text-align: center;
+  user-select: none;
+}
+.pcui-button:hover  { background: rgb(var(--c-accent) / 0.1); }
+.pcui-button:active { background: rgb(var(--c-accent) / 0.18); }
+
+.pcui-button--op {
+  background: rgb(var(--c-accent) / 0.07);
+  font-weight: 600;
+}
+.pcui-button--op:hover { background: rgb(var(--c-accent) / 0.16); }
+.pcui-button--op.is-active {
+  background: rgb(var(--c-accent) / 0.28);
+  color: rgb(var(--c-fg) / 1);
+}
+
+.pcui-button--eq {
+  background: rgb(var(--c-accent) / 0.18);
+  font-weight: 600;
+}
+.pcui-button--eq:hover { background: rgb(var(--c-accent) / 0.28); }
+
+/* ── Mobile: scale up touch targets ──────────────────────────────── */
+
+:host([mobile]) .pcui-button { font-size: 24px; padding: 12px 0; min-height: 56px; }
+:host([mobile]) .pcui-label--display { font-size: 36px; padding: 12px 16px; }

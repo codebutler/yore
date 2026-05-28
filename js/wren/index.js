@@ -108,7 +108,15 @@ export async function createVM(opts = {}) {
   const Module = await loadModule();
   const id = Module.ccall("wren_vm_new", "number", [], []);
   if (id < 0) throw new Error("wren: VM table full");
-  const methods = opts.stdlib ? { ...stdlibMethods(), ...opts.methods } : opts.methods || {};
+  // vmRef gives stdlib methods (Bus, future) a handle they can fill in
+  // after createVM completes — at the time stdlibMethods() runs, the
+  // VM's interpret/dispose closures don't exist yet. `disposers` is the
+  // teardown hook list run before wren_vm_free; stdlib registers per-VM
+  // cleanup (bus unsubs, etc.) into it.
+  const vmRef = { id, vm: null, disposers: [] };
+  const methods = opts.stdlib
+    ? { ...stdlibMethods({ vmRef }), ...opts.methods }
+    : opts.methods || {};
   hosts.set(id, {
     write: opts.write || noop,
     methods,
@@ -116,14 +124,24 @@ export async function createVM(opts = {}) {
   });
   const bootstrap = opts.stdlib ? await loadStdlibSource() : HOST_CLASS;
   await enqueue(() => interpret(Module, id, bootstrap));
-  return {
+  const vm = {
     id,
     interpret: (source) => enqueue(() => interpret(Module, id, source)),
     dispose() {
+      for (const fn of vmRef.disposers) {
+        try {
+          fn();
+        } catch (e) {
+          console.warn("[wren] disposer threw:", e);
+        }
+      }
+      vmRef.disposers.length = 0;
       Module.ccall("wren_vm_free", null, ["number"], [id]);
       hosts.delete(id);
     },
   };
+  vmRef.vm = vm;
+  return vm;
 }
 
 function allocUtf8(Module, str) {

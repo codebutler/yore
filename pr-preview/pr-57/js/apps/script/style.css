@@ -1,0 +1,132 @@
+.script-root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.script-split {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+  background: var(--bg-input, var(--bg-window));
+}
+
+.script-editor-pane {
+  flex: 1 1 60%;
+  min-height: 60px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.script-editor {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+}
+
+.script-editor > .cm-editor {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.script-splitter {
+  flex: 0 0 5px;
+  background: rgb(var(--c-fg) / 0.15);
+  cursor: var(--cursor-row-resize);
+  position: relative;
+}
+
+.script-splitter::before {
+  content: "";
+  position: absolute;
+  inset: -3px 0;
+}
+
+.script-splitter:hover {
+  background: rgb(var(--c-accent) / 0.4);
+}
+
+.script-repl-pane {
+  flex: 1 1 40%;
+  min-height: 60px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-top: 1px solid rgb(var(--c-fg) / 0.15);
+}
+
+.script-output {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 10px;
+  font-family: 'Geist Mono', monospace;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: rgb(var(--c-fg));
+}
+
+.script-output .script-line-in {
+  color: rgb(var(--c-accent));
+}
+
+.script-output .script-line-out {
+  color: rgb(var(--c-fg) / 0.95);
+}
+
+.script-output .script-line-err {
+  color: rgb(var(--c-warn));
+}
+
+.script-output .script-line-info {
+  color: rgb(var(--c-fg) / 0.55);
+  font-style: italic;
+}
+
+.script-prompt-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 6px;
+  border-top: 1px dashed rgb(var(--c-fg) / 0.12);
+  background: rgb(var(--c-fg) / 0.03);
+}
+
+.script-prompt {
+  color: rgb(var(--c-accent));
+  font-family: 'Geist Mono', monospace;
+  font-size: 13px;
+}
+
+.script-prompt[data-cont="1"] {
+  color: rgb(var(--c-fg) / 0.45);
+}
+
+.script-input {
+  flex: 1 1 0;
+  background: transparent;
+  border: 0;
+  outline: none;
+  font-family: 'Geist Mono', monospace;
+  font-size: 13px;
+  color: rgb(var(--c-fg));
+  padding: 2px 0;
+}
+
+.script-status-vm[data-state="running"] {
+  color: rgb(var(--c-accent));
+}
+
+.script-status-vm[data-state="error"] {
+  color: rgb(var(--c-warn));
+}
+
+.script-status-sep {
+  margin: 0 8px;
+  opacity: 0.4;
+}

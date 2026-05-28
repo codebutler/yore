@@ -119,10 +119,15 @@ function openDialog({ title, message, body: bodyNode, okLabel, cancelLabel, mode
       win._onDialogDismiss = () => resolveWith(cancelValue);
       // Titlebar × → closeWindow → this action.
       win._closeAction = () => resolveWith(cancelValue);
-      // Enter accepts; Escape cancels (sheets only respond while their parent
-      // window is active, so a background sheet doesn't eat the keystroke).
+      // Enter accepts; Escape cancels. A sheet only responds while its parent
+      // is the active window (so a background sheet doesn't eat the keystroke)
+      // — EXCEPT when the parent is a transient no-activate overlay (e.g. Run),
+      // which is never `.active` but IS the focus while its sheet is open. The
+      // sheet must consume Esc here, or it would fall through to the parent's
+      // own Escape handler and close the parent out from under the sheet.
       offKeys = pushHandler('cb-dialog', (e) => {
-        if (parentWin && !parentWin.classList.contains('active')) return false;
+        if (parentWin && !parentWin.classList.contains('active') &&
+            !parentWin.hasAttribute('no-activate')) return false;
         if (e.key === 'Escape') { resolveWith(cancelValue); return true; }
         if (e.key === 'Enter')  { resolveWith(okValue);     return true; }
         return false;

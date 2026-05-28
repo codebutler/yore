@@ -1,0 +1,43 @@
+<template id="tpl-doom">
+  <!-- Single window — everything is in here. Mode picker overlays the
+       canvas as a placeholder until the engine boots, then hides. -->
+  <div class="doom-stage">
+    <canvas class="doom-canvas" id="doom-canvas" width="640" height="480"
+            tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+
+    <!-- Shown when the wasm artifacts aren't vendored at all. -->
+    <div class="doom-placeholder" data-state="empty">
+      <div class="doom-placeholder-title">DOOM</div>
+      <div class="doom-placeholder-line">Engine artifacts not vendored.</div>
+      <div class="doom-placeholder-line doom-placeholder-hint">See <code>vendor/doom/README.md</code></div>
+    </div>
+
+    <!-- Mode picker. Three steps:
+           data-modes-state="root"     → Single Player / Multi Player
+           data-modes-state="mp"       → Host Game / Join Game / Back
+           data-modes-state="join"     → match list (live) / Back
+         Network connection only fires when Host or Join is clicked. -->
+    <div class="doom-placeholder doom-modes" data-state="pick" data-modes-state="root">
+      <div class="doom-placeholder-title">DOOM</div>
+
+      <div class="doom-modes-buttons" data-when="root">
+        <button class="doom-btn doom-btn--primary" data-action="sp">Single Player</button>
+        <button class="doom-btn"                    data-action="mp-menu">Multi Player</button>
+      </div>
+
+      <div class="doom-modes-buttons" data-when="mp">
+        <button class="doom-btn doom-btn--primary" data-action="host">Host Game</button>
+        <button class="doom-btn"                    data-action="join-menu">Join Game</button>
+        <button class="doom-btn doom-btn--secondary" data-action="back-root">Back</button>
+      </div>
+
+      <div class="doom-modes-buttons" data-when="join">
+        <div class="doom-modes-label" data-status="connecting">Connecting…</div>
+        <ul class="doom-modes-matches">
+          <li class="doom-modes-empty">No matches yet…</li>
+        </ul>
+        <button class="doom-btn doom-btn--secondary" data-action="back-mp">Back</button>
+      </div>
+    </div>
+  </div>
+</template>

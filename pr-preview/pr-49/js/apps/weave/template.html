@@ -1,0 +1,66 @@
+<template id="tpl-weave">
+  <div class="weave-body">
+    <cb-toolbar class="weave-toolbar">
+      <cb-tool-button icon act="new" data-tooltip="New page"><span class="px-icon px-plus"></span></cb-tool-button>
+      <cb-tool-button icon act="new-folder" data-tooltip="New folder"><span class="px-icon px-folder"></span></cb-tool-button>
+      <span class="weave-spacer"></span>
+      <cb-tool-button icon act="view" data-tooltip="Open in Surf"><span class="px-icon px-external-link"></span></cb-tool-button>
+    </cb-toolbar>
+    <div class="weave-main">
+      <cb-tree class="weave-pages"></cb-tree>
+      <div class="weave-pages-splitter"></div>
+      <div class="weave-edit">
+        <div class="weave-area-wrap">
+          <div class="weave-text"></div>
+        </div>
+        <div class="weave-splitter" hidden></div>
+        <div class="weave-preview" hidden>
+          <cb-tabs class="weave-devtabs" variant="subtle">
+            <cb-tab value="preview" active>Preview</cb-tab>
+            <cb-tab value="store">Store</cb-tab>
+            <cb-tab value="request">Request</cb-tab>
+            <cb-tab value="console">Console<span class="console-badge" hidden></span></cb-tab>
+          </cb-tabs>
+          <div class="weave-dev-views">
+            <iframe class="weave-preview-frame" sandbox="allow-same-origin allow-forms" aria-label="Preview"></iframe>
+            <div class="weave-store dev-view" hidden></div>
+            <div class="weave-request dev-view" hidden>
+              <label class="req-row"><span>Persistence</span>
+                <cb-select class="req-persist">
+                  <option value="sandboxed">Sandboxed</option>
+                  <option value="live">Live</option>
+                </cb-select>
+              </label>
+              <label class="req-row"><span>Method</span>
+                <cb-select class="req-method">
+                  <option value="GET">GET</option>
+                  <option value="POST">POST</option>
+                </cb-select>
+              </label>
+              <label class="req-row"><span>Path</span>
+                <input class="req-path" type="text" spellcheck="false" placeholder="/index.md">
+              </label>
+              <label class="req-row"><span>Query</span>
+                <input class="req-query" type="text" spellcheck="false" placeholder="name=World&amp;sort=asc">
+              </label>
+              <label class="req-row req-row-area"><span>POST body</span>
+                <textarea class="req-post" spellcheck="false" placeholder="entry=Hello"></textarea>
+              </label>
+              <p class="req-hint"></p>
+            </div>
+            <div class="weave-console dev-view" hidden></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <cb-statusbar class="weave-status cb-selectable">
+      <button class="weave-tree-toggle" type="button" aria-pressed="true">
+        <span class="px-icon px-sidebar" aria-hidden="true"></span>
+      </button>
+      <span class="weave-status-text"></span>
+      <button class="weave-preview-toggle" type="button" aria-pressed="false">
+        <span class="px-icon px-eye" aria-hidden="true"></span>
+      </button>
+    </cb-statusbar>
+  </div>
+</template>

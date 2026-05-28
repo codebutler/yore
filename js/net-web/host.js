@@ -19,6 +19,7 @@ import { KIND_INFO, KIND_GET, KIND_POST, MAX_BYTES, PROTOCOL_VERSION } from "./p
 import { getActions } from "./lobby.js";
 import { PUBLIC_ROOT, getWebIdentity, getServingEnabledSync } from "./config.js";
 import { renderPage } from "./render.js";
+import { logRequest } from "./request-log.js";
 
 let started = false;
 
@@ -57,6 +58,7 @@ async function handleRequest(payload, peerId) {
   if (!actions) return;
   const reqId = payload && payload.reqId;
   if (!reqId) return;
+  const t0 = performance.now();
   let resp;
   try {
     resp = await serve(payload);
@@ -64,6 +66,15 @@ async function handleRequest(payload, peerId) {
     console.warn("[net-web/host] handler threw:", e);
     resp = { ok: false, error: "EINTERNAL" };
   }
+  logRequest({
+    time: Date.now(),
+    peer: peerId || "self",
+    kind: payload?.kind ?? "?",
+    path: payload?.path || "",
+    ok: !!resp.ok,
+    error: resp.error,
+    ms: Math.round(performance.now() - t0),
+  });
   try {
     actions.sendResp({ ...resp, v: PROTOCOL_VERSION, reqId }, peerId);
   } catch (e) {

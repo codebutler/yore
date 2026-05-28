@@ -8,6 +8,10 @@ import { workingArea } from './index.js';
 
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
 
+// Parent slide when a sheet makes room (and the slide back on close).
+const SLIDE_MS = 180;
+const SLIDE = `left ${SLIDE_MS}ms ease-out, top ${SLIDE_MS}ms ease-out`;
+
 // hostModal(win, { onDismiss }) — wrap an already-built cb-window in a modal
 // <dialog>, show it, and return a teardown fn. onDismiss fires for Esc /
 // backdrop-click (the user-initiated cancel paths); the caller decides what
@@ -97,6 +101,13 @@ export function attachSheet(win, parentWin, { onDismiss } = {}) {
     const sh = win.offsetHeight;
     const wa = workingArea();
     const M = 12;
+    // Read the parent's position BEFORE the (possible) one-time move below, and
+    // glue to that. On the move frame this is the pre-move position, so the
+    // sheet starts there and rides the parent's transition rather than jumping
+    // to the target and snapping back. Subsequent frames read the interpolating
+    // position, so the pair slides together.
+    const left = parentWin.offsetLeft;
+    const top = parentWin.offsetTop;
 
     // One-time, once the sheet has a measured size: decide where the sheet
     // should sit (centered below the parent's titlebar, clamped to the working
@@ -105,16 +116,19 @@ export function attachSheet(win, parentWin, { onDismiss } = {}) {
     if (!positioned && sw && sh) {
       const sheetCx = clamp(origLeft + w / 2, wa.left + M + sw / 2, wa.right - M - sw / 2);
       const sheetTop = clamp(origTop + tbH, wa.top + M, wa.bottom - M - sh);
+      // Slide the parent into place (Mac sheet slide). The per-frame sheet glue
+      // below reads the parent's interpolated position, so the sheet rides
+      // along. Clear the transition after so a later user drag isn't laggy.
+      parentWin.style.transition = SLIDE;
       parentWin.style.left = Math.round(clamp(sheetCx - w / 2, wa.left + M, wa.right - M - w)) + 'px';
       parentWin.style.top  = Math.round(clamp(sheetTop - tbH, wa.top + M, wa.bottom - M - h)) + 'px';
+      setTimeout(() => { parentWin.style.transition = ''; }, SLIDE_MS);
       positioned = true;
     }
 
     // Glue the sheet directly below the parent's titlebar, centered on it, and
     // dim the parent's body region. Follows the parent every frame (so dragging
     // the parent moves the pair as a unit).
-    const left = parentWin.offsetLeft;
-    const top = parentWin.offsetTop;
     const z = parseInt(getComputedStyle(parentWin).zIndex, 10) || 0;
     dim.style.left = left + 'px';
     dim.style.top = (top + tbH) + 'px';
@@ -135,14 +149,20 @@ export function attachSheet(win, parentWin, { onDismiss } = {}) {
   obs.observe(parentWin.parentNode || document.body, { childList: true });
 
   return function teardownSheet() {
-    if (raf) cancelAnimationFrame(raf);
     obs.disconnect();
     if (cbBody) /** @type {any} */ (cbBody).inert = false;
-    // Put the parent back where it was before the sheet moved it.
+    // Slide the parent back to where it was; keep the rAF gluing the sheet to
+    // it so the pair slides together, then stop + remove once it's home.
+    parentWin.style.transition = SLIDE;
     parentWin.style.left = origLeft + 'px';
     parentWin.style.top = origTop + 'px';
     dim.classList.add('closing');
     win.classList.remove('visible'); // cb-window fade-out
-    setTimeout(() => { dim.remove(); win.remove(); }, 140);
+    setTimeout(() => {
+      if (raf) cancelAnimationFrame(raf);
+      parentWin.style.transition = '';
+      dim.remove();
+      win.remove();
+    }, SLIDE_MS);
   };
 }

@@ -68,6 +68,7 @@ function cssEscape(s) {
  *   onOpen?: (entry: any) => void,
  *   onSelectionChange?: (paths: Set<string>) => void,
  *   onListChange?: (entries: any[]) => void,
+ *   entries?: any[] | null,
  * }} opts
  */
 export function createFolderView(opts) {
@@ -88,6 +89,12 @@ export function createFolderView(opts) {
   // Called after each listing fetch+sort with the entries — lets a
   // consumer drive its own status bar without re-fetching the directory.
   const onListChange = opts.onListChange || (() => {});
+  // Explicit entries override — when non-null, render these instead of
+  // calling vfsList(currentPath). Used by Filer's Find to show recursive
+  // search results. setEntries() swaps the override and re-renders;
+  // pass null to drop back to path-based listing.
+  /** @type {any[] | null} */
+  let entriesOverride = Array.isArray(opts.entries) ? opts.entries : null;
 
   const root = document.createElement("div");
   root.className = "cb-folder-view";
@@ -119,10 +126,16 @@ export function createFolderView(opts) {
     while (root.firstChild) root.removeChild(root.firstChild);
     let entries = [];
     let listErr = null;
-    try {
-      entries = await vfsList(currentPath);
-    } catch (e) {
-      listErr = /** @type {Error} */ (e);
+    if (entriesOverride) {
+      // Caller-supplied entries (e.g. Filer's Find results). Sort is still
+      // applied so folders cluster at the top — matches the listing path.
+      entries = entriesOverride;
+    } else {
+      try {
+        entries = await vfsList(currentPath);
+      } catch (e) {
+        listErr = /** @type {Error} */ (e);
+      }
     }
     entries = sortEntries(entries);
     onListChange(entries);
@@ -141,7 +154,14 @@ export function createFolderView(opts) {
     const grid = document.createElement("div");
     grid.className = "cb-folder-view-grid";
 
-    const folderWritable = isWritablePath(currentPath) && !isUserReadOnly(currentPath) && !readOnly;
+    // Drop-into-folder targets the *current* folder — for search results
+    // (entriesOverride) the visible entries don't share a parent, so the
+    // grid background isn't a meaningful drop target.
+    const folderWritable =
+      !entriesOverride &&
+      isWritablePath(currentPath) &&
+      !isUserReadOnly(currentPath) &&
+      !readOnly;
     if (folderWritable) {
       grid.dataset.folderDropPath = currentPath;
       makeFolderDropTarget(
@@ -319,7 +339,13 @@ export function createFolderView(opts) {
     const wrap = document.createElement("div");
     wrap.className = "cb-folder-view-list-wrap";
 
-    const folderWritable = isWritablePath(currentPath) && !isUserReadOnly(currentPath) && !readOnly;
+    // See buildIconBody — no drop-into-folder when displaying override
+    // entries (search results don't share a parent folder).
+    const folderWritable =
+      !entriesOverride &&
+      isWritablePath(currentPath) &&
+      !isUserReadOnly(currentPath) &&
+      !readOnly;
     if (folderWritable) {
       wrap.dataset.folderDropPath = currentPath;
       makeFolderDropTarget(
@@ -568,6 +594,17 @@ export function createFolderView(opts) {
     render();
   }
 
+  // Swap the entries override (array of VFS entries) and re-render. Pass
+  // null to revert to the path-based listing. Used by Filer's Find to flip
+  // the view between recursive search results and the live folder.
+  function setEntries(next) {
+    entriesOverride = Array.isArray(next) ? next : null;
+    selectionSet.clear();
+    _anchor = null;
+    notifySelection();
+    render();
+  }
+
   function destroy() {
     if (unwireMarquee) {
       unwireMarquee();
@@ -584,6 +621,7 @@ export function createFolderView(opts) {
     setViewMode,
     getSelection,
     setSelection,
+    setEntries,
     handleArrowKey,
     destroy,
   };

@@ -51,4 +51,98 @@ export const TOOLS = {
       }
     },
   }),
+
+  // ── Cross-app scripting bridge ────────────────────────────────────────
+  // See docs/cross-app-scripting.md. Apps that declare a `verbs:` block
+  // in their manifest become driveable through tell_app; this gives the
+  // LLM the same automation surface every Wren script gets, without
+  // having to write Wren.
+
+  list_app_dictionary: tool({
+    description:
+      "List every app's scriptable surface — declared verbs (with arg schemas) and events. Use this BEFORE tell_app to discover what verbs an app exposes and what args they expect. Also returns the Standard Suite (launch / activate / quit / show / hide / windows) which every app supports via tell_app.",
+    inputSchema: z.object({}),
+    execute: async () => {
+      const { APPS } = await import("../../app-registry.js");
+      const { listDictionaries } = await import("../../scripting/dictionary.js");
+      const dicts = listDictionaries(APPS);
+      const standardSuite = [
+        "launch", "activate", "quit", "kill",
+        "show", "hide", "isVisible", "isRunning",
+        "windows", "windowCount",
+      ];
+      return JSON.stringify({
+        standardSuite: {
+          description: "Verbs available on every windowed app via tell_app.",
+          verbs: standardSuite,
+        },
+        apps: dicts.map((d) => ({
+          appId: d.appId,
+          label: d.label,
+          description: d.description,
+          verbs: Object.fromEntries(
+            Object.entries(d.verbs).map(([name, decl]) => [
+              name,
+              {
+                description: decl.description,
+                args: Object.fromEntries(
+                  Object.entries(decl.args || {}).map(([n, s]) => [
+                    n,
+                    s.optional ? `${s.type}?` : s.type,
+                  ]),
+                ),
+              },
+            ]),
+          ),
+          events: Object.fromEntries(
+            Object.entries(d.events).map(([name, decl]) => [
+              decl.topic,
+              decl.description,
+            ]),
+          ),
+        })),
+      });
+    },
+  }),
+
+  tell_app: tool({
+    description:
+      "Invoke a verb on an app (e.g. tell_app('mail', 'compose', {to: 'alice'}) or tell_app('filer', 'showDesktop')). Use list_app_dictionary first to find available verbs and their arg shapes. Standard Suite verbs (launch / activate / quit / show / hide / windows / windowCount / isVisible / isRunning) work on every app. App-specific verbs need to appear in the dictionary.",
+    inputSchema: z.object({
+      app: z
+        .string()
+        .describe("The app id (lowercase — 'mail', 'buzz', 'filer'). Use list_apps to look up."),
+      verb: z
+        .string()
+        .describe("The verb name (e.g. 'compose', 'showDesktop', 'launch')."),
+      args: z
+        .record(z.string(), z.any())
+        .optional()
+        .describe("Verb arguments as a JSON object. Omit for no-arg verbs."),
+    }),
+    execute: async ({ app, verb, args }) => {
+      const registry = await import("../../app-registry.js");
+      const { activateWindow } = await import("../../windows.js");
+      const { createAppDispatcher } = await import("../../wren/app-dispatch.js");
+      const dictionary = await import("../../scripting/dictionary.js");
+      const { safeJsonable } = await import("../../scripting/safe-jsonable.js");
+      const dispatch = createAppDispatcher({
+        registry,
+        wm: { activateWindow },
+        serialize: safeJsonable,
+        dictionary: {
+          getVerbDecl: dictionary.getVerbDecl,
+          validateArgs: dictionary.validateArgs,
+        },
+      });
+      try {
+        const result = await dispatch.tell(app, verb, args || null);
+        if (result == null) return `OK: ${app}.${verb} succeeded.`;
+        return JSON.stringify(result);
+      } catch (e) {
+        const code = e?.code || "UNKNOWN";
+        return `Error: ${code}: ${e?.message || String(e)}`;
+      }
+    },
+  }),
 };

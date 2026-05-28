@@ -47,6 +47,7 @@ import {
   validateArgs,
   synthesizeAppClasses,
 } from "../scripting/dictionary.js";
+import { safeJsonable } from "../scripting/safe-jsonable.js";
 
 const STDLIB_FILES = [
   "host.wren",
@@ -60,26 +61,6 @@ const STDLIB_FILES = [
   "app.wren",
   "bus.wren",
 ];
-
-// Drop non-JSONable shapes (DOM nodes, functions, cycles) so a verb's
-// return value can cross the Wren bridge without exploding. Replacer
-// returns `undefined` for the offending values so JSON.stringify omits
-// them.
-function jsonReplacer(_key, value) {
-  if (value == null) return value;
-  if (value instanceof Element || value instanceof Node) return undefined;
-  if (typeof value === "function") return undefined;
-  if (typeof value === "bigint") return value.toString();
-  return value;
-}
-
-function safeJsonable(value) {
-  try {
-    return JSON.parse(JSON.stringify(value, jsonReplacer));
-  } catch {
-    return null;
-  }
-}
 
 // Glue between the JS app-dispatcher and the host-call envelope. Each
 // "app.*" method JSON-decodes its arg, runs the dispatch, and JSON-encodes

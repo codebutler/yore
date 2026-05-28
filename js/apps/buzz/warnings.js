@@ -3,8 +3,8 @@
 // hours. We rate-limit (locally) at one warn per target per hour.
 
 import { recordWarning, warningsFor } from "./storage.js";
-import { sign, verify } from "../../buddies/protocol.js";
-import { getLobbyActions } from "../../buddies/net.js";
+import { sign, verify } from "../../buzz/protocol.js";
+import { getLobbyActions } from "../../buzz/net.js";
 import { current as currentIdentity } from "../../identity.js";
 
 const HOUR = 3_600_000;

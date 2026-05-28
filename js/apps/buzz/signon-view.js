@@ -8,7 +8,7 @@ import { loadTemplate } from "../../template-loader.js";
 import { loadOrCreate as loadIdentity, setScreenName } from "../../identity.js";
 import { ensureOnline } from "../../network/index.js";
 import { quitApp } from "../../app-registry.js";
-import { joinLobby } from "../../buddies/net.js";
+import { joinLobby } from "../../buzz/net.js";
 import { autogenScreenName } from "../../screen-names.js";
 // Shared per-window stylesheet (one constructable sheet, dedup'd by URL),
 // adopted into this window's shadow root via the manifest `styles`.
@@ -25,11 +25,11 @@ let elements = null;
 
 function captureElements() {
   elements = {
-    name: root.querySelector(".cb-talk-signon-name"),
-    status: root.querySelector(".cb-talk-signon-status"),
-    progress: root.querySelector(".cb-talk-signon-progress"),
-    error: root.querySelector(".cb-talk-signon-error"),
-    go: root.querySelector(".cb-talk-signon-go"),
+    name: root.querySelector(".cb-buzz-signon-name"),
+    status: root.querySelector(".cb-buzz-signon-status"),
+    progress: root.querySelector(".cb-buzz-signon-progress"),
+    error: root.querySelector(".cb-buzz-signon-error"),
+    go: root.querySelector(".cb-buzz-signon-go"),
   };
 }
 
@@ -123,7 +123,7 @@ export async function mount() {
 }
 async function buildWindow() {
   win = await mountWindow({
-    app: "buddies",
+    app: "buzz",
     title: "Sign On",
     minimized: true,
     noMaximize: true,
@@ -133,9 +133,9 @@ async function buildWindow() {
     styles: [styleSheet],
     // × on the sign-on screen = full quit. The user isn't connected yet,
     // so there's nothing to "hide to" — the only sensible non-sign-on
-    // state at this point is "Buddies is closed".
-    onClose: () => quitApp("buddies"),
-    body: () => loadTemplate("js/apps/buddies/template.html", "tpl-talk-signon"),
+    // state at this point is "Buzz is closed".
+    onClose: () => quitApp("buzz"),
+    body: () => loadTemplate("js/apps/buzz/template.html", "tpl-buzz-signon"),
     setup: (_win, contentRoot) => {
       root = contentRoot;
     },
@@ -143,7 +143,7 @@ async function buildWindow() {
   captureElements();
   const id = await loadIdentity();
   // Identity creates new records with screenName: null — fill a default
-  // here (Buddies owns the autogen) so the user sees a name pre-filled
+  // here (Buzz owns the autogen) so the user sees a name pre-filled
   // even on first sign-on. They can edit it before clicking Sign On.
   elements.name.value = id.screenName || autogenScreenName();
   elements.go.addEventListener("click", doSignOn);

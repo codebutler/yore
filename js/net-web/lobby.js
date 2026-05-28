@@ -2,7 +2,7 @@
 // presence (hostname + pubkey + site name) on join + heartbeat, and
 // maintains the server roster Surf renders in its sidebar.
 //
-// Independent from net-fs / Buddies — same Trystero singleton, separate
+// Independent from net-fs / Buzz — same Trystero singleton, separate
 // room. We join the room even when not serving (so we can discover and
 // browse other people's servers); the presence payload carries a
 // `serving` flag so peers only list machines that actually have a site,

@@ -1,4 +1,4 @@
-// Small synth sounds via Tone.js. Loader mirrors js/apps/buddies/sounds.js:
+// Small synth sounds via Tone.js. Loader mirrors js/apps/buzz/sounds.js:
 // multi-CDN fallback, all sounds silently no-op if the import fails.
 //
 // Respects document.hidden (don't beep at background tabs) and the global

@@ -612,7 +612,7 @@ function wireToolbar(entry) {
   // clicking anywhere else clears the selection and hides the popover.
   editor.addEventListener("click", async (e) => {
     // Anchors with a registered custom scheme — browsers won't follow
-    // `buddies:xyz` natively, so route through the in-app dispatcher.
+    // `buzz:xyz` natively, so route through the in-app dispatcher.
     const anchor = e.target.closest("a[href]");
     if (anchor) {
       const href = anchor.getAttribute("href");

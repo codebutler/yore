@@ -9,7 +9,7 @@ import {
   mkdir as vfsMkdir,
   appFolderIcon,
   pathFor,
-} from "../../vfs/index.js";
+} from "../vfs/index.js";
 
 const ROOT = "/Home/Library/Mail";
 const ROOT_ICON = appFolderIcon("px-mail");
@@ -41,7 +41,7 @@ export async function ensureAllFolders() {
 
 function sanitizeName(s) {
   const out = String(s || "")
-    .replace(/[\/\\:*?"<>|\n\r\t]+/g, " ")
+    .replace(/[/\\:*?"<>|\n\r\t]+/g, " ")
     .trim();
   return out || "(no subject)";
 }

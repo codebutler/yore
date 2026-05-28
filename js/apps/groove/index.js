@@ -9,8 +9,9 @@
 // UI, voice library) is exercised before layering more on.
 
 import { importCss } from "../../css-import.js";
-const styles = await importCss(import.meta.url, "./style.css");
-document.adoptedStyleSheets.push(styles);
+// Adopted into the window's shadow root by mountWindow (manifest `styles`),
+// not the global document — the window is isolated.
+const styleSheet = importCss(import.meta.url, "./style.css");
 
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.js";
 import { on as busOn } from "../../bus.js";
@@ -73,20 +74,23 @@ async function build() {
     title: "Groove",
     label: "Groove",
     minimized: true,
+    isolated: true,
+    styles: [styleSheet],
     body: () => loadTemplate("js/apps/groove/template.html", "tpl-groove"),
   });
 
   const win = g.win;
-  g.grid = win.querySelector(".groove-grid");
-  g.playBtn = win.querySelector('cb-tool-button[act="play"]');
-  g.bpmInput = win.querySelector(".groove-bpm input");
-  g.readout = win.querySelector(".groove-step-readout");
+  const root = /** @type {any} */ (win.$root);
+  g.grid = root.querySelector(".groove-grid");
+  g.playBtn = root.querySelector('cb-tool-button[act="play"]');
+  g.bpmInput = root.querySelector(".groove-bpm input");
+  g.readout = root.querySelector(".groove-step-readout");
 
   g.bpmInput.value = g.bpm;
 
   buildGrid();
 
-  win.querySelector(".groove-toolbar").addEventListener("toolbar-action", (e) => {
+  root.querySelector(".groove-toolbar").addEventListener("toolbar-action", (e) => {
     if (e.detail.act === "play") togglePlay();
     if (e.detail.act === "clear") clearPattern();
   });

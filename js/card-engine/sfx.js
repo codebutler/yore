@@ -26,7 +26,7 @@ function ensureCtx() {
     master = ctx.createGain();
     master.gain.value = muted ? 0 : 0.5;
     master.connect(ctx.destination);
-  } catch (e) {
+  } catch {
     ctx = null;
   }
   return ctx;

@@ -66,7 +66,7 @@ function taskFromRecord(rec) {
 // characters (the canonical text lives in the JSON body regardless).
 function fileName(text) {
   const clean = String(text || "Task")
-    .replace(/[\/\\:*?"<>|\n\r\t]+/g, " ")
+    .replace(/[/\\:*?"<>|\n\r\t]+/g, " ")
     .trim();
   const short = clean.slice(0, 60).trim();
   return short || "Task";

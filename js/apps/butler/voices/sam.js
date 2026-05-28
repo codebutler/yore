@@ -37,7 +37,7 @@ export default {
   label: "SAM — 1982 retro robot",
   // Apply a preset (speed/pitch/throat/mouth); rebuilds on next render.
   configure(cfg) {
-    voice = { ...DEFAULT_VOICE, ...(cfg || {}) };
+    voice = { ...DEFAULT_VOICE, ...cfg };
     sam = null;
   },
   /** @returns {Promise<{ pcm: Float32Array, sampleRate: number, lowpass?: number } | null>} */

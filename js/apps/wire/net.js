@@ -240,7 +240,7 @@ export function lsReq(peerId, path) {
     pendingLs.set(reqId, { resolve, timer });
     try {
       send.lsReq({ v: PROTOCOL_VERSION, reqId, path }, peerId);
-    } catch (e) {
+    } catch {
       clearTimeout(timer);
       pendingLs.delete(reqId);
       resolve({ ok: false, error: "ESEND" });

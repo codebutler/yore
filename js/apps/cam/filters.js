@@ -14,8 +14,6 @@
 //
 // All filters mirror horizontally (selfie convention).
 
-import * as seg from "./segmenter.js";
-
 const ASCII_RAMP = " .,:;i1tfLCG08@";
 
 function ensureSize(canvas, w, h) {

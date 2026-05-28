@@ -10,7 +10,6 @@
 // only the missing tail.
 
 import { read as vfsRead, write as vfsWrite, uniqueName } from "../../vfs/index.js";
-import { current as currentIdentity } from "../../identity.js";
 import * as peerState from "./peer-state.js";
 import * as library from "./library.js";
 import * as partialsDb from "./partials-db.js";
@@ -169,7 +168,7 @@ async function streamUpload(reqId, peerId, path, offset, length, expectedHash) {
       return;
     }
     bytes = await materializeBytes(rec);
-  } catch (e) {
+  } catch {
     sendErr(reqId, peerId, "ENOENT");
     return;
   }
@@ -236,7 +235,7 @@ async function streamUpload(reqId, peerId, path, offset, length, expectedHash) {
         },
         peerId,
       );
-    } catch (e) {
+    } catch {
       up.status = "failed";
       notify();
       return;
@@ -290,7 +289,7 @@ export function download({ peerPubkey, peerScreenName, path, name, size, hash })
   armTimer(dl);
   try {
     net.send.xfReq({ v: PROTOCOL_VERSION, reqId, path, hash: hash || undefined }, peerId);
-  } catch (e) {
+  } catch {
     dl.status = "failed";
     notify();
   }
@@ -358,7 +357,7 @@ function failDownload(reqId, code) {
   notify();
 }
 
-export function handleIncomingError(payload, peerId) {
+export function handleIncomingError(payload, _peerId) {
   // Could be a response to either an upload we're streaming or a
   // download we initiated. Look in both maps.
   const dl = downloads.get(payload?.reqId);

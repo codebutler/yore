@@ -10,8 +10,7 @@
 // mid-song are NOT re-routed — if a "vocal" channel later switches to a piano
 // program, you'll hear it as cat-piano, which is on-brand for this mode.
 
-import { getAudioCtx } from "../../audio.js";
-import { loadScript, loadWorkletModule } from "./backend.js";
+import { getAudioCtx, loadScript, loadWorkletModule } from "../../audio.js";
 import { storage } from "../../app-state.js";
 
 const MAIN_SF_URL = "soundfonts/GeneralUser-GS.sf2";
@@ -208,16 +207,16 @@ export class HybridBackend {
       if (!s) continue;
       try {
         s.synth.stopPlayer();
-      } catch (e) {}
+      } catch {}
       try {
         s.synth.resetPlayer();
-      } catch (e) {}
+      } catch {}
       try {
         s.node.disconnect();
-      } catch (e) {}
+      } catch {}
       try {
         s.synth.close();
-      } catch (e) {}
+      } catch {}
     }
     this.main = null;
     this.cat = null;
@@ -270,14 +269,14 @@ export class HybridBackend {
     for (const s of [this.main, this.cat]) {
       try {
         await s.synth.stopPlayer();
-      } catch (e) {}
+      } catch {}
       try {
         await s.synth.resetPlayer();
-      } catch (e) {}
+      } catch {}
       for (let c = 0; c < 16; c++) {
         try {
           s.synth.midiAllSoundsOff(c);
-        } catch (e) {}
+        } catch {}
       }
       await s.synth.addSMFDataToPlayer(midiArrayBuffer);
     }
@@ -297,10 +296,10 @@ export class HybridBackend {
       const catVol = isMuted ? 0 : isVocal ? 127 : 0;
       try {
         this.main.synth.midiControl(c, 7, mainVol);
-      } catch (e) {}
+      } catch {}
       try {
         this.cat.synth.midiControl(c, 7, catVol);
-      } catch (e) {}
+      } catch {}
     }
   }
 
@@ -310,7 +309,7 @@ export class HybridBackend {
     for (const s of [this.main, this.cat]) {
       try {
         await s.synth.seekPlayer(fromSec > 0.01 ? tick : 0);
-      } catch (e) {}
+      } catch {}
     }
     this._applyChannelRouting();
     this.playStartTime = getAudioCtx().currentTime - fromSec;
@@ -328,11 +327,11 @@ export class HybridBackend {
     for (const s of [this.main, this.cat]) {
       try {
         s.synth.stopPlayer();
-      } catch (e) {}
+      } catch {}
       for (let c = 0; c < 16; c++) {
         try {
           s.synth.midiAllSoundsOff(c);
-        } catch (e) {}
+        } catch {}
       }
     }
   }
@@ -344,14 +343,14 @@ export class HybridBackend {
     for (const s of [this.main, this.cat]) {
       try {
         s.synth.stopPlayer();
-      } catch (e) {}
+      } catch {}
       try {
         s.synth.seekPlayer(0);
-      } catch (e) {}
+      } catch {}
       for (let c = 0; c < 16; c++) {
         try {
           s.synth.midiAllSoundsOff(c);
-        } catch (e) {}
+        } catch {}
       }
     }
   }
@@ -363,25 +362,25 @@ export class HybridBackend {
     for (const s of [this.main, this.cat]) {
       try {
         s.synth.stopPlayer();
-      } catch (e) {}
+      } catch {}
       for (let c = 0; c < 16; c++) {
         try {
           s.synth.midiAllSoundsOff(c);
-        } catch (e) {}
+        } catch {}
       }
       try {
         s.synth.seekPlayer(tick);
-      } catch (e) {}
+      } catch {}
     }
     this._applyChannelRouting();
     if (wasPlaying) {
       this.playStartTime = getAudioCtx().currentTime - toSec;
       try {
         this.main.synth.playPlayer();
-      } catch (e) {}
+      } catch {}
       try {
         this.cat.synth.playPlayer();
-      } catch (e) {}
+      } catch {}
     } else {
       this.pausedAt = toSec;
     }
@@ -412,10 +411,10 @@ export class HybridBackend {
     if (muted && this.main && this.cat) {
       try {
         this.main.synth.midiAllNotesOff(channel);
-      } catch (e) {}
+      } catch {}
       try {
         this.cat.synth.midiAllNotesOff(channel);
-      } catch (e) {}
+      } catch {}
     }
   }
 }

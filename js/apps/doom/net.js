@@ -62,7 +62,7 @@ WebSocketProxy.CLOSING = realWebSocket.CLOSING;
 WebSocketProxy.CLOSED = realWebSocket.CLOSED;
 
 class DoomWebSocket extends EventTarget {
-  constructor(url, protocols) {
+  constructor(url, _protocols) {
     super();
     this.url = url;
     this.protocol = "";

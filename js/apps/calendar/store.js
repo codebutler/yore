@@ -61,7 +61,7 @@ function eventFromRecord(rec) {
 function sanitizeName(s) {
   return (
     String(s || "event")
-      .replace(/[\/\\:*?"<>|\n\r\t]+/g, " ")
+      .replace(/[/\\:*?"<>|\n\r\t]+/g, " ")
       .trim() || "event"
   );
 }

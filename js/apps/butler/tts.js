@@ -162,12 +162,12 @@ export function createButlerVoice() {
         if (source === src) source = null;
         try {
           src.stop();
-        } catch (e) {
+        } catch {
           /* already stopped/ended */
         }
         try {
           src.disconnect();
-        } catch (e) {
+        } catch {
           /* already disconnected */
         }
         onEnd?.();
@@ -199,7 +199,7 @@ export function createButlerVoice() {
     source = null;
     try {
       s.stop(); // → onended → finish() resolves the pending speak promise
-    } catch (e) {
+    } catch {
       /* already stopped */
     }
   }

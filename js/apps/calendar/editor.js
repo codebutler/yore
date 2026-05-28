@@ -7,6 +7,12 @@
 // because skipping a single occurrence (via exdate) is the common case
 // recurring users want.
 
+import { importCss } from "../../css-import.js";
+// Adopted into this window's shadow root by mountWindow (manifest `styles`),
+// not the global document — the window is isolated. Same cached sheet the
+// main Calendar window uses (importCss is per-URL cached).
+const styleSheet = importCss(import.meta.url, "./style.css");
+
 import { mountWindow } from "../../app-mount.js";
 import { isMobile } from "../../mobile.js";
 import { loadTemplate } from "../../template-loader.js";
@@ -53,8 +59,13 @@ export async function open(opts) {
     noMaximize: true,
     minWidth: 460,
     minHeight: 420,
+    isolated: true,
+    styles: [styleSheet],
     body: () => loadTemplate("js/apps/calendar/template.html", "tpl-calendar-editor"),
   });
+  // Body content lives in the window's content root (shadow root when
+  // isolated). Query through it rather than the window element.
+  const root = win.$root;
   if (!isMobile()) {
     win.style.width = "520px";
     win.style.height = "620px";
@@ -66,33 +77,33 @@ export async function open(opts) {
   }
 
   const els = {
-    title: win.querySelector(".cal-editor-title"),
-    startDate: win.querySelector(".cal-editor-start-date"),
-    startTime: win.querySelector(".cal-editor-start-time"),
-    endDate: win.querySelector(".cal-editor-end-date"),
-    endTime: win.querySelector(".cal-editor-end-time"),
-    allDay: win.querySelector(".cal-editor-allday"),
-    category: win.querySelector(".cal-editor-category"),
-    location: win.querySelector(".cal-editor-location"),
-    notes: win.querySelector(".cal-editor-notes"),
-    save: win.querySelector(".cal-editor-save"),
-    cancel: win.querySelector(".cal-editor-cancel"),
-    delete: win.querySelector(".cal-editor-delete"),
-    freq: win.querySelector(".cal-editor-freq"),
-    intervalWrap: win.querySelector(".cal-editor-interval-wrap"),
-    interval: win.querySelector(".cal-editor-interval"),
-    intervalUnit: win.querySelector(".cal-editor-interval-unit"),
-    rowByday: win.querySelector(".cal-editor-row-byday"),
-    byday: win.querySelector(".cal-editor-byday"),
-    rowRend: win.querySelector(".cal-editor-row-rend"),
-    rendInputs: win.querySelectorAll(
+    title: root.querySelector(".cal-editor-title"),
+    startDate: root.querySelector(".cal-editor-start-date"),
+    startTime: root.querySelector(".cal-editor-start-time"),
+    endDate: root.querySelector(".cal-editor-end-date"),
+    endTime: root.querySelector(".cal-editor-end-time"),
+    allDay: root.querySelector(".cal-editor-allday"),
+    category: root.querySelector(".cal-editor-category"),
+    location: root.querySelector(".cal-editor-location"),
+    notes: root.querySelector(".cal-editor-notes"),
+    save: root.querySelector(".cal-editor-save"),
+    cancel: root.querySelector(".cal-editor-cancel"),
+    delete: root.querySelector(".cal-editor-delete"),
+    freq: root.querySelector(".cal-editor-freq"),
+    intervalWrap: root.querySelector(".cal-editor-interval-wrap"),
+    interval: root.querySelector(".cal-editor-interval"),
+    intervalUnit: root.querySelector(".cal-editor-interval-unit"),
+    rowByday: root.querySelector(".cal-editor-row-byday"),
+    byday: root.querySelector(".cal-editor-byday"),
+    rowRend: root.querySelector(".cal-editor-row-rend"),
+    rendInputs: root.querySelectorAll(
       'input[type="radio"][value="never"], input[type="radio"][value="on"], input[type="radio"][value="after"]',
     ),
-    until: win.querySelector(".cal-editor-until"),
-    count: win.querySelector(".cal-editor-count"),
-    attendeeChips: win.querySelector(".cal-editor-attendee-chips"),
-    attendeeList: win.querySelector(".cal-editor-attendee-list"),
-    attendeeDetails: win.querySelector(".cal-editor-attendee-picker"),
+    until: root.querySelector(".cal-editor-until"),
+    count: root.querySelector(".cal-editor-count"),
+    attendeeChips: root.querySelector(".cal-editor-attendee-chips"),
+    attendeeList: root.querySelector(".cal-editor-attendee-list"),
+    attendeeDetails: root.querySelector(".cal-editor-attendee-picker"),
   };
 
   // Selected attendees for this edit session — pubkey → name. Mutating
@@ -380,7 +391,7 @@ async function populateAttendeePicker(els, selected, newlyInvited, onChange) {
   // ever invoking Mail doesn't fail.
   let peers = [];
   try {
-    const { getKnownPeers } = await import("../mail/net.js");
+    const { getKnownPeers } = await import("../../mail/net.js");
     peers = getKnownPeers().sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
   } catch (e) {
     console.warn("[calendar] could not load peer roster:", e);

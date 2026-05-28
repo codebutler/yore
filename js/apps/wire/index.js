@@ -7,8 +7,14 @@
 // — only quit() tears them down.
 
 import { importCss } from "../../css-import.js";
-const styles = await importCss(import.meta.url, "./style.css");
-document.adoptedStyleSheets.push(styles);
+import { tooltip } from "../../tooltip.js";
+// Adopted into this window's shadow root by mountWindow (via the manifest's
+// `styles`), not the global document — the window is isolated. The browse
+// + main windows embed <cb-table>, whose light-DOM markup needs the shared
+// table chrome inside the shadow boundary, so cb-table.css is adopted too.
+// Kept as promises; resolveAppSheets awaits them.
+const styleSheet = importCss(import.meta.url, "./style.css");
+const tableSheet = importCss(import.meta.url, "../../../css/cb-table.css");
 
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { mountWindow, getSingletonWindow } from "../../app-mount.js";
@@ -18,7 +24,7 @@ import { pickPath } from "../../file-picker.js";
 import { alertDialog, confirmDialog } from "../../dialog.js";
 import { openMenu } from "../../menu.js";
 import { add as addTray, remove as removeTray } from "../../taskbar/tray.js";
-import { toggleAppVisibility, quitApp } from "../../app-registry.js";
+import { toggleAppVisibility, quitApp, loadAppModule } from "../../app-registry.js";
 import { openContextMenu } from "../../context-menu.js";
 
 import * as settings from "./settings.js";
@@ -35,7 +41,10 @@ export function create() {
   // ── State ──────────────────────────────────────────────────────────
 
   let win = null;
-  let activeTab = "search";
+  // The window's shadow content root — every body query goes through this,
+  // not the cb-window element (whose light DOM only holds chrome).
+  let contentRoot = null;
+  let _activeTab = "search";
   let libraryReady = false;
   let netReady = false;
   let bootstrapPromise = null;
@@ -81,6 +90,8 @@ export function create() {
       singleton: true,
       minWidth: 580,
       minHeight: 380,
+      isolated: true,
+      styles: [styleSheet, tableSheet],
       body: () => loadTemplate("js/apps/wire/template.html", "tpl-wire-main"),
       setup: wireUp,
     });
@@ -122,6 +133,7 @@ export function create() {
     const w = wireWin();
     if (w) w.remove();
     win = null;
+    contentRoot = null;
     removeTray("wire");
   }
 
@@ -129,7 +141,7 @@ export function create() {
     if (libraryReady) return;
     libraryReady = true;
     unsubLibrary = library.subscribe(() => {
-      if (win) renderLibrary(win);
+      if (contentRoot) renderLibrary(contentRoot);
       if (netReady)
         try {
           net.announceLibrary();
@@ -155,9 +167,9 @@ export function create() {
         await transfer.restoreFromIdb();
         let lastPeerCount = -1;
         unsubPeerState = peerState.subscribe(() => {
-          if (!win) return;
-          renderHotList(win);
-          renderLobbyMembers(win);
+          if (!contentRoot) return;
+          renderHotList(contentRoot);
+          renderLobbyMembers(contentRoot);
           const n = peerState.all().length;
           if (n > lastPeerCount) {
             lastPeerCount = n;
@@ -174,19 +186,20 @@ export function create() {
 
   // ── Mount ──────────────────────────────────────────────────────────
 
-  function wireUp(mountedWin) {
+  function wireUp(mountedWin, root) {
     win = mountedWin;
+    contentRoot = root;
     if (!isMobile()) {
       win.style.width = "760px";
       win.style.height = "520px";
     }
-    initTabs(win);
-    initSearch(win);
-    initHotList(win);
-    initLibrary(win);
-    initTransfer(win);
-    initLobby(win);
-    initWishlist(win);
+    initTabs(root);
+    initSearch(root);
+    initHotList(root);
+    initLibrary(root);
+    initTransfer(root);
+    initLobby(root);
+    initWishlist(root);
   }
 
   // ── Tab switching ──────────────────────────────────────────────────
@@ -199,7 +212,7 @@ export function create() {
   }
 
   function switchTab(root, name) {
-    activeTab = name;
+    _activeTab = name;
     const tabs = root.querySelector("cb-tabs");
     if (tabs) /** @type {any} */ (tabs).value = name;
     root.querySelectorAll(".swap-pane").forEach((p) => {
@@ -402,7 +415,7 @@ export function create() {
     const td = document.createElement("td");
     td.className = "swap-c-user";
     td.textContent = primary?.screenName || "?";
-    td.title = "Right-click for actions";
+    tooltip(td, "Right-click for actions");
     td.addEventListener("contextmenu", (e) => {
       e.preventDefault();
       openPeerMenu(e, primary?.fromPubkey, primary?.screenName, group);
@@ -429,7 +442,7 @@ export function create() {
       if (live) li.classList.add("online");
       const dot = document.createElement("span");
       dot.className = "dot";
-      dot.title = live ? "Online" : "Offline";
+      tooltip(dot, live ? "Online" : "Offline");
       const name = document.createElement("span");
       name.className = "name";
       name.textContent = live?.screenName || b.screenName || "anon";
@@ -439,7 +452,7 @@ export function create() {
       const rm = document.createElement("button");
       rm.className = "remove";
       rm.textContent = "×";
-      rm.title = "Remove from Hot List";
+      tooltip(rm, "Remove from Hot List");
       rm.addEventListener("click", () => {
         const next = settings.getHotList().filter((x) => x.pubkey !== b.pubkey);
         settings.setHotList(next);
@@ -692,7 +705,7 @@ export function create() {
       size: 0,
       hash: null,
     });
-    if (win) switchTab(win, "transfer");
+    if (contentRoot) switchTab(contentRoot, "transfer");
   }
 
   function addToHotList(pubkey, screenName) {
@@ -700,7 +713,7 @@ export function create() {
     if (list.some((b) => b.pubkey === pubkey)) return;
     list.push({ pubkey, screenName: screenName || "anon" });
     settings.setHotList(list);
-    if (win) renderHotList(win);
+    if (contentRoot) renderHotList(contentRoot);
   }
 
   function renderLobbyMembers(root) {
@@ -802,7 +815,7 @@ export function create() {
       const text = document.createElement("span");
       text.className = "wish-text";
       text.textContent = w.kind ? `${w.query} · ${w.kind}` : w.query;
-      text.title = "Click to run this search";
+      tooltip(text, "Click to run this search");
       text.addEventListener("click", () => {
         const q = root.querySelector(".swap-q");
         const k = root.querySelector(".swap-kind");
@@ -823,7 +836,7 @@ export function create() {
       const rm = document.createElement("button");
       rm.className = "wish-remove";
       rm.textContent = "×";
-      rm.title = "Remove";
+      tooltip(rm, "Remove");
       rm.addEventListener("click", () => wishlist.remove(w.id));
       li.appendChild(rm);
       list.appendChild(li);
@@ -916,7 +929,7 @@ async function openSavedFile(savePath) {
 }
 async function openImInBuddies(pubkey) {
   try {
-    const buddies = await import("../buddies/index.js");
+    const buddies = await loadAppModule("buddies");
     if (typeof buddies.openIm === "function") buddies.openIm(pubkey);
     else if (typeof buddies.show === "function") await buddies.show();
   } catch (e) {

@@ -55,7 +55,7 @@ function loadConfig() {
     const parsed = JSON.parse(raw);
     if (typeof parsed !== "object" || parsed === null) return null;
     return parsed;
-  } catch (e) {
+  } catch {
     return null;
   }
 }
@@ -69,7 +69,7 @@ function saveConfig() {
         enabled: state.enabled,
       }),
     );
-  } catch (e) {
+  } catch {
     // quota / private mode — non-fatal
   }
 }

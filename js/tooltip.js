@@ -24,10 +24,16 @@ function ensureEl() {
   return tooltipEl;
 }
 
+function tooltipText(target) {
+  // The proper API stashes text on the element; the legacy global scraper
+  // reads the data-tooltip attribute. Support both from one place.
+  return target.__cbTooltip != null ? target.__cbTooltip : target.dataset.tooltip;
+}
+
 function place(target) {
   if (!target.isConnected) return hideNow();
   const el = ensureEl();
-  const text = target.dataset.tooltip;
+  const text = tooltipText(target);
   if (!text) return hideNow();
   el.textContent = text;
   // Measure invisibly, then snap into the final position so the first
@@ -65,7 +71,51 @@ function hideNow() {
 export function refreshIfShowing(target) {
   if (currentTarget !== target || !tooltipEl) return;
   if (!tooltipEl.classList.contains("open")) return;
-  tooltipEl.textContent = target.dataset.tooltip || "";
+  tooltipEl.textContent = tooltipText(target) || "";
+}
+
+// Proper per-element tooltip API. Replaces the `data-tooltip` + global
+// scraper pattern for elements that live inside a shadow root: the global
+// pointerover delegate can't see them (events retarget to the shadow host),
+// so behavior is wired directly on the element instead.
+//
+//   tooltip(btn, 'Save');        // set / update
+//   tooltip(btn, null);          // clear (text only; listeners stay)
+//   const off = tooltip(btn, 'Save'); off();   // fully unwire
+//
+// Idempotent: calling again with new text just updates it. Listeners are
+// attached once per element. The shared popup <div> and placement logic are
+// reused, so styling matches the legacy path exactly.
+export function tooltip(el, text) {
+  if (!el) return () => {};
+  el.__cbTooltip = text == null ? null : String(text);
+  if (currentTarget === el) refreshIfShowing(el);
+  if (el.__cbTooltipWired) return el.__cbTooltipDispose;
+  el.__cbTooltipWired = true;
+  const onEnter = () => {
+    if (el.__cbTooltip == null) return;
+    hideNow();
+    currentTarget = el;
+    tooltipShowTimer = setTimeout(() => place(el), SHOW_DELAY_MS);
+  };
+  const onLeave = (e) => {
+    if (currentTarget !== el) return;
+    if (e.relatedTarget && el.contains(/** @type {Node} */ (e.relatedTarget))) return;
+    hideNow();
+  };
+  el.addEventListener("pointerenter", onEnter);
+  el.addEventListener("pointerleave", onLeave);
+  el.addEventListener("pointerdown", hideNow);
+  const dispose = () => {
+    el.removeEventListener("pointerenter", onEnter);
+    el.removeEventListener("pointerleave", onLeave);
+    el.removeEventListener("pointerdown", hideNow);
+    el.__cbTooltipWired = false;
+    el.__cbTooltip = null;
+    if (currentTarget === el) hideNow();
+  };
+  el.__cbTooltipDispose = dispose;
+  return dispose;
 }
 
 let installed = false;

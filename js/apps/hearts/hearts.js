@@ -61,7 +61,7 @@ export function mount(boardEl, ctx) {
   let trick = []; // [{seat, card}]
   let heartsBroken = false;
   let selected = new Set(); // card ids selected for passing
-  let pendingPasses = null; // outgoing passes during pass-wait
+  let _pendingPasses = null; // outgoing passes during pass-wait
   let passDir = "left";
   let piles = {};
   let statusEl = null;
@@ -145,7 +145,7 @@ export function mount(boardEl, ctx) {
     trick = [];
     heartsBroken = false;
     selected.clear();
-    pendingPasses = null;
+    _pendingPasses = null;
     passDir = passDirFor(handNum);
 
     // remove existing card DOM
@@ -293,17 +293,17 @@ export function mount(boardEl, ctx) {
     maybeAiTurn();
   }
 
-  function onHumanClick(id, e) {
+  function onHumanClick(id, _e) {
     if (phase === "pass-select") {
       const card = players.S.hand.find((c) => c.id === id);
       if (!card) return;
       if (selected.has(id)) {
         selected.delete(id);
-        document.querySelector(`.card[data-id="${id}"]`)?.classList.remove("hearts-selected");
+        boardEl.querySelector(`.card[data-id="${id}"]`)?.classList.remove("hearts-selected");
       } else {
         if (selected.size >= 3) return;
         selected.add(id);
-        document.querySelector(`.card[data-id="${id}"]`)?.classList.add("hearts-selected");
+        boardEl.querySelector(`.card[data-id="${id}"]`)?.classList.add("hearts-selected");
       }
       updateStatus();
       return;
@@ -522,7 +522,7 @@ export function mount(boardEl, ctx) {
 
   // ── AI ─────────────────────────────────────────────────────────────
 
-  function aiPickPass(seat, dir) {
+  function aiPickPass(seat, _dir) {
     const hand = players[seat].hand.slice();
     const chosen = [];
     // Q♠ is liability if you have <4 spades or no low spades to push it
@@ -662,63 +662,6 @@ export function mount(boardEl, ctx) {
   }
 
   // ── Lifecycle ──────────────────────────────────────────────────────
-
-  function snapshot() {
-    return {
-      players: Object.fromEntries(
-        SEATS.map((s) => [
-          s,
-          {
-            hand: players[s].hand.map((c) => ({
-              id: c.id,
-              suit: c.suit,
-              rank: c.rank,
-              faceUp: c.faceUp,
-            })),
-            score: players[s].score,
-            takenThisHand: players[s].takenThisHand.map((c) => ({
-              id: c.id,
-              suit: c.suit,
-              rank: c.rank,
-            })),
-          },
-        ]),
-      ),
-      handNum,
-      phase,
-      leadSeat,
-      heartsBroken,
-      passDir,
-      trick: trick.map((t) => ({
-        seat: t.seat,
-        card: { id: t.card.id, suit: t.card.suit, rank: t.card.rank },
-      })),
-    };
-  }
-
-  function restore(snap) {
-    // Mid-hand restore is intentionally not exercised — serialize() only
-    // returns cumulative scores + handNum, and the mount path starts a
-    // fresh hand at those scores. This function is kept for completeness
-    // but games-in-progress are not resumed on reload.
-    for (const el of boardEl.querySelectorAll(".card")) el.remove();
-    for (const seat of SEATS) {
-      players[seat].hand = snap.players[seat].hand.map((c) => ({ ...c, faceUp: seat === "S" }));
-      players[seat].score = snap.players[seat].score;
-      players[seat].takenThisHand = snap.players[seat].takenThisHand.slice();
-      piles[seat].cards = [];
-      for (const c of players[seat].hand) pushCard(piles[seat], c, boardEl);
-    }
-    handNum = snap.handNum;
-    phase = snap.phase;
-    leadSeat = snap.leadSeat;
-    heartsBroken = snap.heartsBroken;
-    passDir = snap.passDir;
-    trick = snap.trick.map((t) => ({ seat: t.seat, card: { ...t.card, faceUp: true } }));
-    relayoutAll(piles);
-    renderScore();
-    updateStatus();
-  }
 
   function newGame() {
     for (const seat of SEATS) {

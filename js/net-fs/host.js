@@ -156,7 +156,7 @@ async function doList(remotePath, shared) {
   let entries;
   try {
     entries = await vfsList(toLocal(remotePath));
-  } catch (e) {
+  } catch {
     return { ok: false, error: "ENOENT" };
   }
   return { ok: true, data: entries.map((e) => sanitizeEntry(e, HOME.length)) };

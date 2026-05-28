@@ -40,7 +40,6 @@ const LEVEL_START_COUNT = 4; // large asteroids on level 1
 const LEVEL_COUNT_PER_STEP = 1; // +1 per level
 const LEVEL_MAX_LARGE = 11;
 
-const HYPERSPACE_MS = 350;
 const HYPERSPACE_FAIL_CHANCE = 0.1;
 
 function rand(a, b) {
@@ -109,7 +108,7 @@ export function createGame(host, opts = {}) {
   function regenStars() {
     const density = 1 / 5000; // stars per px²
     const count = Math.max(40, Math.floor(W * H * density));
-    stars = new Array(count);
+    stars = Array.from({ length: count });
     for (let i = 0; i < count; i++) {
       stars[i] = {
         x: Math.random() * W,

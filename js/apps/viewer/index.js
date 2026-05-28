@@ -6,8 +6,12 @@
 // zoom/search math lives in viewer-util.js.
 
 import { importCss } from "../../css-import.js";
-const styles = await importCss(import.meta.url, "./style.css");
-document.adoptedStyleSheets.push(styles);
+import { tooltip } from "../../tooltip.js";
+// Adopted into this window's shadow root by mountWindow (via the manifest's
+// `styles`), not the global document — the window is isolated, so the page's
+// CSS can't leak in and ours can't leak out. Tokens/cursor vars still inherit
+// through the boundary. Kept as a promise; resolveAppSheets awaits it.
+const styleSheet = importCss(import.meta.url, "./style.css");
 
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { mountWindow, getSingletonWindow } from "../../app-mount.js";
@@ -16,7 +20,7 @@ import { readBlob, stat } from "../../vfs/index.js";
 import { pickPath } from "../../file-picker.js";
 import { alertDialog, promptDialog } from "../../dialog.js";
 import { isTextInput } from "../../keyboard.js";
-import { loadDocument, TextLayer, RenderingCancelledException } from "./pdf-engine.js";
+import { loadDocument, TextLayer } from "./pdf-engine.js";
 import {
   clampScale,
   nextZoom,
@@ -93,6 +97,8 @@ export function create() {
       height: 680,
       minWidth: 480,
       minHeight: 360,
+      isolated: true,
+      styles: [styleSheet],
       body: () => loadTemplate("js/apps/viewer/template.html", "tpl-viewer"),
       setup: wireUp,
     });
@@ -117,15 +123,16 @@ export function create() {
 
   // ── Setup / wiring ──────────────────────────────────────────────
 
-  function wireUp(w) {
-    const q = (s) => w.querySelector(s);
+  function wireUp(w, root) {
+    const q = (s) => root.querySelector(s);
     v.els = {
       win: w,
+      root,
       scroll: q(".viewer-scroll"),
       pages: q(".viewer-pages"),
       sidebar: q(".viewer-sidebar"),
       tabs: q(".viewer-tabs"),
-      panels: w.querySelectorAll(".viewer-panel"),
+      panels: root.querySelectorAll(".viewer-panel"),
       thumbs: q(".viewer-thumbs"),
       outline: q(".viewer-outline"),
       outlineEmpty: q(".viewer-outline-empty"),
@@ -143,13 +150,30 @@ export function create() {
       loading: q(".viewer-loading"),
     };
 
-    q(".viewer-sidebar-toggle").addEventListener("click", toggleSidebar);
-    q(".viewer-prev").addEventListener("click", () => goToPage(v.currentPage - 1));
-    q(".viewer-next").addEventListener("click", () => goToPage(v.currentPage + 1));
-    q(".viewer-zoom-out").addEventListener("click", zoomOut);
-    q(".viewer-zoom-in").addEventListener("click", zoomIn);
-    q(".viewer-find-btn").addEventListener("click", openFind);
+    const sidebarToggle = q(".viewer-sidebar-toggle");
+    const prevBtn = q(".viewer-prev");
+    const nextBtn = q(".viewer-next");
+    const zoomOutBtn = q(".viewer-zoom-out");
+    const zoomInBtn = q(".viewer-zoom-in");
+    const findBtn = q(".viewer-find-btn");
+    sidebarToggle.addEventListener("click", toggleSidebar);
+    prevBtn.addEventListener("click", () => goToPage(v.currentPage - 1));
+    nextBtn.addEventListener("click", () => goToPage(v.currentPage + 1));
+    zoomOutBtn.addEventListener("click", zoomOut);
+    zoomInBtn.addEventListener("click", zoomIn);
+    findBtn.addEventListener("click", openFind);
     q(".viewer-open-btn").addEventListener("click", openViaPicker);
+
+    // Tooltips: the global data-tooltip scraper can't see into the shadow
+    // root (pointer events retarget to the host), so wire each per-element.
+    tooltip(sidebarToggle, "Show / hide panel");
+    tooltip(prevBtn, "Previous page (↑)");
+    tooltip(v.els.pageInput, "Page number");
+    tooltip(nextBtn, "Next page (↓)");
+    tooltip(zoomOutBtn, "Zoom out (−)");
+    tooltip(v.els.zoomSelect, "Zoom");
+    tooltip(zoomInBtn, "Zoom in (+)");
+    tooltip(findBtn, "Find (Ctrl/⌘+F)");
 
     v.els.pageInput.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
@@ -303,7 +327,7 @@ export function create() {
   }
 
   async function computeBaseDims(pdf) {
-    const dims = new Array(pdf.numPages);
+    const dims = Array.from({ length: pdf.numPages });
     for (let i = 0; i < pdf.numPages; i++) {
       const page = await pdf.getPage(i + 1);
       const vp = page.getViewport({ scale: 1 });
@@ -559,7 +583,7 @@ export function create() {
     idx = Math.max(0, Math.min(v.numPages - 1, idx));
     v.currentPage = idx;
     if (!v.els) return;
-    if (document.activeElement !== v.els.pageInput) v.els.pageInput.value = String(idx + 1);
+    if (v.els.root.activeElement !== v.els.pageInput) v.els.pageInput.value = String(idx + 1);
     v.els.statusPage.textContent = `Page ${idx + 1} of ${v.numPages}`;
     updateThumbActive();
   }
@@ -865,7 +889,7 @@ export function create() {
     }
     const offs = findMatches(full, query);
     const qlen = query.length;
-    const marks = new Array(offs.length);
+    const marks = Array.from({ length: offs.length });
     for (let r = offs.length - 1; r >= 0; r--) {
       const mark = wrapRange(nodes, offs[r], offs[r] + qlen);
       if (mark) {
@@ -947,9 +971,7 @@ export function create() {
     v.title = name;
     const w = v.els?.win;
     if (!w) return;
-    w.setAttribute("label", name);
-    const el = w.querySelector(".cb-title-label");
-    if (el?.firstChild) el.firstChild.nodeValue = name;
+    w.setTitle(name);
   }
 
   function onKey(e) {

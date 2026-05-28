@@ -154,6 +154,15 @@ function parseID3v2(bytes, version) {
   return out;
 }
 
+// Strip trailing NUL (U+0000) padding from a decoded tag string. ID3
+// fields are zero-padded to a fixed width; trailing NULs are not part of
+// the value. Done by codepoint so the source carries no control char.
+function stripTrailingNul(s) {
+  let end = s.length;
+  while (end > 0 && s.charCodeAt(end - 1) === 0) end--;
+  return s.slice(0, end);
+}
+
 function readId3Text(data) {
   if (!data.byteLength) return "";
   const enc = data[0];
@@ -175,7 +184,7 @@ function readId3Text(data) {
   else if (enc === 3) label = "utf-8";
   else label = "iso-8859-1";
   try {
-    return new TextDecoder(label).decode(buf).replace(/\0+$/g, "").trim();
+    return stripTrailingNul(new TextDecoder(label).decode(buf)).trim();
   } catch {
     return "";
   }
@@ -184,7 +193,7 @@ function readId3Text(data) {
 function parseID3v1(tail) {
   // 128-byte fixed-offset record. ASCII/Latin-1.
   const dec = new TextDecoder("iso-8859-1");
-  const trim = (s) => s.replace(/\0+$/g, "").trim();
+  const trim = (s) => stripTrailingNul(s).trim();
   const title = trim(dec.decode(tail.subarray(3, 33)));
   const artist = trim(dec.decode(tail.subarray(33, 63)));
   const album = trim(dec.decode(tail.subarray(63, 93)));

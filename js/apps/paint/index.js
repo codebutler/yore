@@ -13,9 +13,14 @@
 // so the latest pixels survive a crash/reload.
 
 import { importCss } from "../../css-import.js";
-const styles = await importCss(import.meta.url, "./style.css");
-document.adoptedStyleSheets.push(styles);
+// Adopted into this window's shadow root by mountWindow (via the manifest's
+// `styles`), not the global document — the window is isolated, so the
+// page's CSS can't leak in and ours can't leak out. Tokens/cursor vars
+// still inherit through the boundary; the shared base + glyphs come from
+// js/app-styles.js. Kept as a promise; resolveAppSheets awaits it.
+const styleSheet = importCss(import.meta.url, "./style.css");
 
+import { tooltip } from "../../tooltip.js";
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.js";
 import { on as busOn } from "../../bus.js";
 import { activateWindow } from "../../windows.js";
@@ -137,10 +142,13 @@ export function create() {
       minHeight: 260,
       width: 580,
       height: 440,
+      isolated: true,
+      styles: [styleSheet],
       body: () => loadTemplate("js/apps/paint/template.html", "tpl-paint"),
-      setup: (mountedWin) => {
+      setup: (mountedWin, root) => {
         const entry = newEntry(null);
         entry.win = mountedWin;
+        entry.root = root;
         entry.isPeer = true;
         entry.readOnly = true; // view-only until a host is present
         mountedWin._instance = entry;
@@ -238,10 +246,13 @@ export function create() {
       minHeight: 260,
       width: 580,
       height: 440,
+      isolated: true,
+      styles: [styleSheet],
       body: () => loadTemplate("js/apps/paint/template.html", "tpl-paint"),
-      setup: (mountedWin) => {
+      setup: (mountedWin, root) => {
         const entry = newEntry(entryStat.path);
         entry.win = mountedWin;
+        entry.root = root;
         entry.id = id;
         mountedWin._instance = entry;
         entry.ready = wirePaintWindow(entry);
@@ -293,6 +304,10 @@ export function create() {
 function newEntry(path) {
   return {
     win: null,
+    // Shadow root of this window's cb-body — captured in the setup
+    // callback. All body queries go through this (the window is isolated),
+    // never `entry.win.querySelector`.
+    root: null,
     path,
     // Canvas refs filled in by buildPaintWindow.
     base: null,
@@ -343,12 +358,13 @@ function pathLabel(path) {
 // window menu (paintDocumentCfg.extraMenuItems), not from here.
 async function wirePaintWindow(entry) {
   const win = entry.win;
-  entry.base = win.querySelector(".paint-canvas");
+  const root = entry.root;
+  entry.base = root.querySelector(".paint-canvas");
   entry.baseCtx = entry.base.getContext("2d");
-  entry.preview = win.querySelector(".paint-preview");
+  entry.preview = root.querySelector(".paint-preview");
   entry.previewCtx = entry.preview.getContext("2d");
-  entry.cursors = win.querySelector(".paint-cursors");
-  entry.shareStatus = win.querySelector("cb-share-status");
+  entry.cursors = root.querySelector(".paint-cursors");
+  entry.shareStatus = root.querySelector("cb-share-status");
   entry.shareStatus?.addEventListener("click", () => entry.shareInfo?.toggle());
   entry.baseCtx.imageSmoothingEnabled = false;
   entry.previewCtx.imageSmoothingEnabled = false;
@@ -379,7 +395,7 @@ async function wirePaintWindow(entry) {
   entry.win._history = entry.history;
 
   // Tool palette
-  win.querySelector(".paint-tools").addEventListener("click", (e) => {
+  root.querySelector(".paint-tools").addEventListener("click", (e) => {
     const b = e.target.closest(".paint-tool");
     if (!b) return;
     activateWindow(win);
@@ -387,7 +403,7 @@ async function wirePaintWindow(entry) {
   });
 
   // Brush sizes
-  win.querySelector(".paint-sizes").addEventListener("click", (e) => {
+  root.querySelector(".paint-sizes").addEventListener("click", (e) => {
     const b = e.target.closest(".paint-size");
     if (!b) return;
     activateWindow(win);
@@ -395,7 +411,7 @@ async function wirePaintWindow(entry) {
   });
 
   // Color palette
-  const palette = win.querySelector(".paint-palette");
+  const palette = root.querySelector(".paint-palette");
   buildPalette(palette);
   palette.addEventListener("mousedown", (e) => {
     const b = e.target.closest("button[data-color]");
@@ -408,7 +424,7 @@ async function wirePaintWindow(entry) {
   palette.addEventListener("contextmenu", (e) => e.preventDefault());
 
   // Click the swatch stack to swap fg/bg.
-  win.querySelector(".paint-current").addEventListener("click", () => {
+  root.querySelector(".paint-current").addEventListener("click", () => {
     const t = entry.fg;
     setFg(entry, entry.bg);
     setBg(entry, t);
@@ -454,10 +470,7 @@ async function wirePaintWindow(entry) {
 }
 
 function updateTitle(entry) {
-  const label = pathLabel(entry.path);
-  entry.win.setAttribute("label", label);
-  const titleEl = entry.win.querySelector(".cb-title-label");
-  if (titleEl?.firstChild) titleEl.firstChild.nodeValue = label;
+  entry.win.setTitle(pathLabel(entry.path));
 }
 
 // ── Persistence ──────────────────────────────────────────────────────
@@ -466,7 +479,7 @@ async function loadInto(entry) {
   try {
     const rec = await readById(entry.id);
     body = rec.body || "";
-  } catch (e) {
+  } catch {
     body = "";
   }
   if (!body) return;
@@ -540,10 +553,10 @@ const CANVAS_INSET = 1;
 const HANDLE_HALF = 4; // half of handle box (7px + 1px border) ~ 4
 
 function positionHandles(entry) {
-  if (!entry.win) return;
+  if (!entry.root) return;
   const w = entry.base.width;
   const h = entry.base.height;
-  const handles = entry.win.querySelectorAll(".paint-handle");
+  const handles = entry.root.querySelectorAll(".paint-handle");
   for (const handle of handles) {
     const edge = handle.dataset.edge;
     if (edge === "right") {
@@ -560,14 +573,14 @@ function positionHandles(entry) {
 }
 
 function showResizeOutline(entry, w, h) {
-  const o = entry.win?.querySelector(".paint-resize-outline");
+  const o = entry.root?.querySelector(".paint-resize-outline");
   if (!o) return;
   o.hidden = false;
   o.style.width = w + "px";
   o.style.height = h + "px";
 }
 function hideResizeOutline(entry) {
-  const o = entry.win?.querySelector(".paint-resize-outline");
+  const o = entry.root?.querySelector(".paint-resize-outline");
   if (o) o.hidden = true;
 }
 
@@ -583,9 +596,9 @@ function clampDim(v) {
 // from the edges.
 const HANDLE_NEAR_PX = 28;
 function wireHandleProximity(entry) {
-  const wrap = entry.win.querySelector(".paint-canvas-wrap");
+  const wrap = entry.root.querySelector(".paint-canvas-wrap");
   if (!wrap) return;
-  const handles = [...entry.win.querySelectorAll(".paint-handle")];
+  const handles = [...entry.root.querySelectorAll(".paint-handle")];
   const update = (cx, cy) => {
     for (const h of handles) {
       const r = h.getBoundingClientRect();
@@ -606,14 +619,21 @@ function wireHandleProximity(entry) {
   });
 }
 
+// Per-edge resize-handle tooltips. The handles live inside the shadow root,
+// where the global `data-tooltip` pointerover delegate (which closest()s
+// from a retargeted document event) can't see them — so wire each via the
+// direct tooltip() API instead of a template attribute.
+const HANDLE_TOOLTIPS = { right: "Resize width", bottom: "Resize height", corner: "Resize canvas" };
+
 function wireResizeHandles(entry) {
-  for (const handle of entry.win.querySelectorAll(".paint-handle")) {
+  for (const handle of entry.root.querySelectorAll(".paint-handle")) {
     const edge = handle.dataset.edge;
+    tooltip(handle, HANDLE_TOOLTIPS[edge] || "Resize canvas");
     handle.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       activateWindow(entry.win);
       handle.setPointerCapture(e.pointerId);
-      const wrap = entry.win.querySelector(".paint-canvas-wrap");
+      const wrap = entry.root.querySelector(".paint-canvas-wrap");
       wrap?.classList.add("is-resizing");
       const startW = entry.base.width;
       const startH = entry.base.height;
@@ -691,11 +711,11 @@ function activeColor(entry) {
 }
 
 function setStatus(entry, text) {
-  const s = entry.win?.querySelector(".paint-status");
+  const s = entry.root?.querySelector(".paint-status");
   if (s) s.textContent = text;
 }
 function setCoords(entry, x, y) {
-  const c = entry.win?.querySelector(".paint-coords");
+  const c = entry.root?.querySelector(".paint-coords");
   if (c) c.textContent = `${x}, ${y}`;
 }
 
@@ -863,7 +883,7 @@ function broadcastDraft(entry, draft) {
 // ── UI plumbing ──────────────────────────────────────────────────────
 function setTool(entry, tool) {
   entry.tool = tool;
-  entry.win.querySelectorAll(".paint-tool").forEach((b) => {
+  entry.root.querySelectorAll(".paint-tool").forEach((b) => {
     b.classList.toggle("is-active", b.dataset.tool === tool);
   });
   const canvas = entry.base;
@@ -878,19 +898,19 @@ function setTool(entry, tool) {
 
 function setSize(entry, size) {
   entry.size = size;
-  entry.win.querySelectorAll(".paint-size").forEach((b) => {
+  entry.root.querySelectorAll(".paint-size").forEach((b) => {
     b.classList.toggle("is-active", Number(b.dataset.size) === size);
   });
 }
 
 function setFg(entry, hex) {
   entry.fg = hex;
-  const el = entry.win?.querySelector(".paint-swatch-fg");
+  const el = entry.root?.querySelector(".paint-swatch-fg");
   if (el) el.style.background = hex;
 }
 function setBg(entry, hex) {
   entry.bg = hex;
-  const el = entry.win?.querySelector(".paint-swatch-bg");
+  const el = entry.root?.querySelector(".paint-swatch-bg");
   if (el) el.style.background = hex;
 }
 
@@ -1043,13 +1063,8 @@ function onShareStatus(entry, s) {
   if (role !== "peer") return;
   entry.readOnly = state !== "connected";
   // Peer windows have no file — title them with the host's document name
-  // once it arrives. cb-window reads `label` at build time, so update the
-  // rendered title element directly too.
-  if (hostDocName && entry.win) {
-    entry.win.setAttribute("label", hostDocName);
-    const titleEl = entry.win.querySelector(".cb-title-label");
-    if (titleEl?.firstChild) titleEl.firstChild.nodeValue = hostDocName;
-  }
+  // once it arrives.
+  if (hostDocName && entry.win) entry.win.setTitle(hostDocName);
 }
 
 // (Lifecycle listeners — TOPIC_BEFORE_CLOSE and pagehide — are registered

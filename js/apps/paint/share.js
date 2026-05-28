@@ -19,7 +19,6 @@
 import { Y, awarenessProtocol } from "../../../vendor/yjs/yjs.mjs";
 import { joinSession } from "../../collab/y-session.js";
 import { randomSecret, roomIdForSecret, buildJoinUrl } from "../../collab/invite.js";
-import { log, warn } from "../buddies/debug.js";
 import { current as currentIdentity, loadOrCreate as loadIdentity } from "../../identity.js";
 import { applyStroke, newStrokeId } from "./strokes.js";
 import { cursorColorForPubkey } from "../../cursor-colors.js";

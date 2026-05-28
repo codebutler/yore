@@ -37,7 +37,7 @@ import { isGameActive } from "../app-registry.js";
 import { createGlyph, glyphForEntry, glyphForPath } from "../icon-glyph.js";
 import { wireDesktopIconDrag } from "./icon-drag.js";
 import { makeFolderDropTarget, DRAG_TYPE, readDragPaths } from "../drop-targets.js";
-import { wireTileBehaviors, wireGridDeselect, wireMarquee, arrowKeyTileNav } from "../icon-tile.js";
+import { wireTileBehaviors, wireMarquee, arrowKeyTileNav } from "../icon-tile.js";
 import { pushHandler, isTextInput } from "../keyboard.js";
 import { restoreWallpaper } from "./wallpaper.js";
 import { openIconMenu } from "../icon-menu.js";

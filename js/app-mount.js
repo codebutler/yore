@@ -51,16 +51,16 @@
 //                   instead of appending to #content. The browser then
 //                   provides top-layer stacking, ::backdrop, focus trap,
 //                   and Esc. cb-window still provides all chrome. The
-//                   teardown fn lands on win._modalTeardown and Esc /
-//                   backdrop-click route to win._onDialogDismiss (set by
-//                   the dialog helper). See window-manager/dialog-host.js.
+//                   teardown fn lands on win._modalTeardown; Esc / backdrop
+//                   route to win._onDialogDismiss (set by the dialog helper).
+//                   See window-manager/dialog-host.js.
 //   sheet         — a cb-window (the value) to attach this window to as a
 //                   sheet: appended to #content, dims the parent's body
 //                   (inert), and follows its geometry. Dismiss-on-parent-gone
 //                   routes to win._onDialogDismiss; teardown lands on
 //                   win._sheetTeardown. Mutually exclusive with `modal`.
-//   classNames    — extra space-separated CSS classes to add to the
-//                   cb-window (e.g. 'cb-dialogwin' for dialog styling).
+//   classNames    — extra space-separated CSS classes added to the
+//                   cb-window (e.g. 'cb-dialog' for dialog styling/sizing).
 //   noActivate    — opt out of the window activation stack (boolean). The
 //                   window never becomes .active, doesn't bringToFront on
 //                   pointerdown, and doesn't swallow the first click on a
@@ -193,7 +193,6 @@ import "./components/cb-share-status.js";
 import { CELL } from "./state.js";
 import { isMobile } from "./mobile.js";
 import { maximizeWindow } from "./window-actions.js";
-import { workingArea } from "./window-manager/index.js";
 import { hostModal, attachSheet } from "./window-manager/dialog-host.js";
 import { APPS, registerWindow } from "./app-registry.js";
 import { loadGeom, saveGeom } from "./window-geom-store.js";
@@ -331,10 +330,12 @@ export async function mountWindow(manifest) {
 async function doMountWindow(manifest) {
   const win = document.createElement("cb-window");
   setAttr(win, "app", manifest.app);
-  // Extra CSS classes (e.g. dialog windows tag themselves 'cb-dialogwin' so
-  // the shared dialog body/button styling + sizing applies).
+  // Extra CSS classes (e.g. dialog windows tag themselves 'cb-dialog' so the
+  // shared dialog body/button styling + sizing applies).
   if (manifest.classNames) {
-    for (const c of String(manifest.classNames).split(/\s+/)) if (c) win.classList.add(c);
+    for (const c of String(manifest.classNames).split(/\s+/)) {
+      if (c) win.classList.add(c);
+    }
   }
   // Stored as `name=` on the DOM (not `title=`) so the manifest's
   // window title doesn't become a native browser tooltip on every
@@ -447,10 +448,20 @@ async function doMountWindow(manifest) {
     win.appendChild(bodyNode);
   }
 
+  // Every window's body renders in a shadow root on cb-body; resolve its
+  // adopted stylesheet set before connect (connectedCallback reads
+  // _appSheets when it attaches the shadow, so this must land before
+  // host.appendChild fires it). The shared base (base/icons/cb-window CSS,
+  // tokens/cursors inherit for free) is prepended to the app's own sheet(s)
+  // from manifest.styles; an app with no styles gets just the base.
+  const { resolveAppSheets } = await import("./app-styles.js");
+  win._appSheets = await resolveAppSheets(manifest.styles);
+
   if (manifest.modal) {
     // Modal: host inside a native <dialog>. cb-window provides chrome; the
-    // host provides modality. Teardown + dismiss wiring is attached to the
-    // window so the close path (and the dialog helper) can reach it.
+    // host provides modality (top-layer stacking, ::backdrop, focus trap,
+    // Esc). Teardown + dismiss wiring lands on the window so the close path
+    // (and the dialog helper) can reach it.
     const w = /** @type {any} */ (win);
     w._modalTeardown = hostModal(win, { onDismiss: () => w._onDialogDismiss?.() });
   } else {
@@ -543,10 +554,9 @@ async function doMountWindow(manifest) {
   // fallback they all stack at the top-left corner. Apply a cascade so
   // each successive new window lands offset from the last.
   //
-  // Skip modals: they're positioned by the host (centered via the
-  // <dialog>'s margin:auto on desktop, edge-to-edge via `inset:0` on
-  // mobile), so an inline cascade left/top would override that — on mobile
-  // the inline `top` beats the stylesheet `inset:0` and offsets the dialog.
+  // Skip modals: the host centers them (the <dialog>'s margin:auto on
+  // desktop, inset:0 on mobile), so an inline cascade left/top would
+  // override that — on mobile the inline top beats the stylesheet inset:0.
   if (!manifest.modal && !win.style.left && !win.style.top) {
     if (manifest.center) {
       // Centering needs the window's measured dimensions. Most center-
@@ -599,7 +609,7 @@ async function doMountWindow(manifest) {
     maximizeWindow(win);
   }
   if (typeof manifest.setup === "function") {
-    await manifest.setup(win);
+    await manifest.setup(win, win.$root);
   }
   return win;
 }

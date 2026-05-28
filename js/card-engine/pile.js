@@ -128,7 +128,7 @@ function effectiveFan(pile) {
 
 // Compute the (x,y) where a card at index i in this pile should sit on
 // the board. Useful for animating cards into place.
-export function pileSlotPos(pile, index, faceUp = true) {
+export function pileSlotPos(pile, index, _faceUp = true) {
   let dy = 0,
     dx = 0;
   if (pile.fan !== 0 || pile.fanX !== 0) {

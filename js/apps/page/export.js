@@ -198,7 +198,7 @@ function walkChildren(node, out, ctx) {
 // construct mid-text. Aggressive escaping (every *, _, etc.) bloats
 // output and hurts readability.
 function escapeMd(text) {
-  return text.replace(/\\/g, "\\\\").replace(/([\[\]`*_])/g, "\\$1");
+  return text.replace(/\\/g, "\\\\").replace(/([[\]`*_])/g, "\\$1");
 }
 
 function escapeHtml(text) {

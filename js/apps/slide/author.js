@@ -4,9 +4,19 @@
 
 import { renderCard } from "./render.js";
 import { newObject, bgForCard } from "./model.js";
+import { savedRangeWithin, restoreRange } from "../../shadow-selection.js";
+import { tooltip } from "../../tooltip.js";
 
-export function attachAuthor(win, { scheduleSave }) {
-  const cardEl = win.querySelector(".slide-card");
+// `root` is the window's content root — a ShadowRoot for isolated windows
+// (win.$root) — so body queries pierce the boundary and the inline-text
+// selection helpers operate on the right Selection across engines.
+export function attachAuthor(win, root, { scheduleSave }) {
+  const cardEl = root.querySelector(".slide-card");
+  // Window-state classes (slide-play-active, slide-edit-bg) live on the
+  // shadow host (cb-body) so the shadow-adopted CSS can react to them via
+  // :host(...). `root.host` is that element; fall back to win for any
+  // (now-defunct) non-isolated path.
+  const host = /** @type {HTMLElement} */ (root.host || win);
   // The card must be focusable so it can hold keyboard focus after a
   // pointer interaction — that's what lets the window-level Ctrl+Z / Delete
   // handlers receive keydowns once you've dragged an object (see the
@@ -19,7 +29,7 @@ export function attachAuthor(win, { scheduleSave }) {
     const prev = tool;
     tool = name;
     cardEl.dataset.tool = name;
-    win.querySelectorAll(".slide-tool").forEach((b) => {
+    root.querySelectorAll(".slide-tool").forEach((b) => {
       if (b.dataset.tool === name) b.setAttribute("data-active", "");
       else b.removeAttribute("data-active");
     });
@@ -31,7 +41,7 @@ export function attachAuthor(win, { scheduleSave }) {
       rerender();
     }
   }
-  win.querySelectorAll(".slide-tool").forEach((b) => {
+  root.querySelectorAll(".slide-tool").forEach((b) => {
     b.addEventListener("click", () => setTool(b.dataset.tool));
   });
   setTool("pointer");
@@ -40,9 +50,9 @@ export function attachAuthor(win, { scheduleSave }) {
   // between 'card' and 'bg'. Clears selection on flip — selection IDs are
   // not unique across layers, so the previous selectedId may belong to
   // the now-hidden-from-editing layer.
-  const bgToggleBtn = win.querySelector(".slide-bg-toggle");
+  const bgToggleBtn = root.querySelector(".slide-bg-toggle");
   bgToggleBtn?.addEventListener("click", () => {
-    if (win.classList.contains("slide-play-active")) return;
+    if (host.classList.contains("slide-play-active")) return;
     const entry = win._instance;
     // Order matters when paint is active: deactivate FIRST (commits the
     // OLD layer's canvas to the OLD layer's .paint), THEN flip, THEN
@@ -59,18 +69,18 @@ export function attachAuthor(win, { scheduleSave }) {
   function syncLayerUI() {
     const { editLayer } = win._instance;
     if (editLayer === "bg") {
-      win.classList.add("slide-edit-bg");
+      host.classList.add("slide-edit-bg");
       bgToggleBtn?.setAttribute("data-active", "");
     } else {
-      win.classList.remove("slide-edit-bg");
+      host.classList.remove("slide-edit-bg");
       bgToggleBtn?.removeAttribute("data-active");
     }
   }
   // Default state.
   syncLayerUI();
 
-  win.querySelector(".slide-clipart")?.addEventListener("click", async () => {
-    if (win.classList.contains("slide-play-active")) return;
+  root.querySelector(".slide-clipart")?.addEventListener("click", async () => {
+    if (host.classList.contains("slide-play-active")) return;
     setTool("pointer");
     const { openClipartPicker } = await import("../../clipart.js");
     const result = await openClipartPicker();
@@ -123,7 +133,7 @@ export function attachAuthor(win, { scheduleSave }) {
 
   cardEl.addEventListener("pointerdown", (e) => {
     // Play mode owns clicks while active — bail.
-    if (win.classList.contains("slide-play-active")) return;
+    if (host.classList.contains("slide-play-active")) return;
     // While a text field is being edited, let the browser handle caret
     // placement and drag-selection (so you can select a word to format)
     // instead of starting an object move — and don't steal its focus.
@@ -252,7 +262,7 @@ export function attachAuthor(win, { scheduleSave }) {
   // floating Bold/Italic/Underline bar. On blur the contenteditable DOM
   // is serialized back into rich runs (never stored as raw HTML).
   cardEl.addEventListener("dblclick", (e) => {
-    if (win.classList.contains("slide-play-active")) return;
+    if (host.classList.contains("slide-play-active")) return;
     const objEl = /** @type {HTMLElement | null} */ (
       /** @type {HTMLElement} */ (e.target).closest(".slide-obj-text")
     );
@@ -261,10 +271,12 @@ export function attachAuthor(win, { scheduleSave }) {
     if (!obj) return;
     objEl.setAttribute("contenteditable", "true");
     objEl.focus();
+    editingEl = objEl;
     showFormatBar(obj);
     const endEdit = async () => {
       objEl.removeEventListener("blur", endEdit);
       objEl.removeAttribute("contenteditable");
+      if (editingEl === objEl) editingEl = null;
       hideFormatBar();
       const { serializeRich, hasFormatting, richToPlain } = await import("./rich.js");
       const rich = serializeRich(objEl);
@@ -280,23 +292,38 @@ export function attachAuthor(win, { scheduleSave }) {
 
   // Floating text-format bar — created once, parked in the card frame
   // (which survives card re-renders, unlike the card element itself).
+  // `editingEl` is the contenteditable text object currently being edited;
+  // the format buttons read/restore its selection through the shadow-aware
+  // helper so execCommand formats the right run on Safari/Firefox (where
+  // document.getSelection() reports the shadow host, not the editor).
   let formatBar = null;
+  let editingEl = null;
   function ensureFormatBar() {
     if (formatBar) return formatBar;
-    const frame = win.querySelector(".slide-card-frame");
+    const frame = root.querySelector(".slide-card-frame");
     const bar = document.createElement("div");
     bar.className = "slide-text-format";
     const mkBtn = (cmd, icon, tip) => {
       const b = document.createElement("button");
       b.type = "button";
-      b.dataset.tooltip = tip;
       const ic = document.createElement("span");
       ic.className = "px-icon " + icon;
       b.appendChild(ic);
+      // Tooltip via the per-element API — the global data-tooltip scraper
+      // is a document-level delegate that can't see into the shadow root.
+      tooltip(b, tip);
       // mousedown + preventDefault keeps the contenteditable selection so
       // execCommand formats the highlighted run instead of losing focus.
+      // Re-assert that selection on the editor's root first: across engines
+      // execCommand acts on the active Selection, which inside a shadow must
+      // be restored from the shadow-spanning range (Safari/Firefox).
       b.addEventListener("mousedown", (ev) => {
         ev.preventDefault();
+        if (editingEl) {
+          const range = savedRangeWithin(root, editingEl);
+          editingEl.focus();
+          restoreRange(root, range);
+        }
         document.execCommand(cmd);
       });
       return b;
@@ -322,7 +349,7 @@ export function attachAuthor(win, { scheduleSave }) {
 
   // Double-click on a button → open properties dialog.
   cardEl.addEventListener("dblclick", async (e) => {
-    if (win.classList.contains("slide-play-active")) return;
+    if (host.classList.contains("slide-play-active")) return;
     const objEl = e.target.closest(".slide-obj-button");
     if (!objEl) return;
     const obj = findObj(objEl.dataset.id);
@@ -333,7 +360,7 @@ export function attachAuthor(win, { scheduleSave }) {
 
   // Double-click on a shape → open shape properties dialog.
   cardEl.addEventListener("dblclick", async (e) => {
-    if (win.classList.contains("slide-play-active")) return;
+    if (host.classList.contains("slide-play-active")) return;
     const objEl = /** @type {HTMLElement | null} */ (
       /** @type {HTMLElement} */ (e.target).closest(".slide-obj-shape")
     );
@@ -615,11 +642,17 @@ export function attachAuthor(win, { scheduleSave }) {
   }
 
   // Delete / Backspace removes current selection (but not while editing text).
+  // The listener is on the light-DOM cb-window, so a keydown from inside the
+  // shadow retargets its `target` to the host — walk the composed path to
+  // find the real contenteditable (e.target.closest can't see into the shadow).
   win.addEventListener("keydown", (e) => {
     if (e.key !== "Delete" && e.key !== "Backspace") return;
     if (!selectedId) return;
-    if (win.classList.contains("slide-play-active")) return;
-    if (e.target.closest('[contenteditable="true"]')) return;
+    if (host.classList.contains("slide-play-active")) return;
+    if (
+      e.composedPath().some((el) => el instanceof Element && el.matches('[contenteditable="true"]'))
+    )
+      return;
     const layer = currentLayer();
     layer.objects = layer.objects.filter((o) => o.id !== selectedId);
     select(null);

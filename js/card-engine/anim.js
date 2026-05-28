@@ -113,7 +113,7 @@ export function shake(el) {
 // the board with a random horizontal velocity, falls under gravity,
 // bounces off the bottom edge. We use rAF directly (not WAAPI) because
 // the trajectory is computed per-frame.
-export function winWaterfall(boardEl, cardEls, opts = {}) {
+export function winWaterfall(boardEl, cardEls, _opts = {}) {
   if (!boardEl || cardEls.length === 0) return Promise.resolve();
   if (reduceMotion()) return Promise.resolve();
   const board = boardEl.getBoundingClientRect();

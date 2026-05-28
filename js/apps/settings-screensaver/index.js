@@ -7,6 +7,11 @@
 // to localStorage — this window is just a view onto orchestrator state.
 
 import { mountWindow } from "../../app-mount.js";
+import { importCss } from "../../css-import.js";
+// This window's styles live in the shared cb-screensaver.css. The window is
+// isolated, so adopt that sheet into its shadow root instead of relying on
+// the global document copy (which can't reach across the boundary).
+const styleSheet = importCss(import.meta.url, "../../../css/cb-screensaver.css");
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { APPS, eligibleSaverIds } from "../../app-registry.js";
 import { getConfig, setConfig, previewSaver } from "../../screensaver-orchestrator.js";
@@ -38,6 +43,8 @@ export function create() {
       minimized: true,
       noResize: true,
       noMaximize: true,
+      isolated: true,
+      styles: [styleSheet],
       body: buildBody,
       setup: (w) => {
         win = w;
@@ -114,12 +121,15 @@ export function create() {
 
   function refresh() {
     if (!win) return;
+    // Body content lives in the window's shadow root (isolated window) —
+    // query through $root, not the window element.
+    const root = /** @type {any} */ (win.$root);
     const cfg = getConfig();
 
-    const tSel = win.querySelector("#saver-timeout-sel");
+    const tSel = root.querySelector("#saver-timeout-sel");
     tSel.value = cfg.timeoutSec == null ? "null" : String(cfg.timeoutSec);
 
-    const pool = win.querySelector("#saver-pool");
+    const pool = root.querySelector("#saver-pool");
     while (pool.firstChild) pool.removeChild(pool.firstChild);
 
     const ids = eligibleSaverIds();
@@ -162,9 +172,10 @@ export function create() {
 
   function updateEmptyHint() {
     if (!win) return;
+    const root = /** @type {any} */ (win.$root);
     const cfg = getConfig();
     const anyOn = Object.values(cfg.enabled).some(Boolean);
-    win.querySelector("#saver-empty-hint").style.display = anyOn ? "none" : "";
+    root.querySelector("#saver-empty-hint").style.display = anyOn ? "none" : "";
   }
 
   return { show, hide, isVisible, onQuit };

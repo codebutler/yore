@@ -15,21 +15,21 @@
 function safeGet(k) {
   try {
     return localStorage.getItem(k);
-  } catch (e) {
+  } catch {
     return null;
   }
 }
 function safeSet(k, v) {
   try {
     localStorage.setItem(k, v);
-  } catch (e) {
+  } catch {
     /* quota / private mode */
   }
 }
 function safeRemove(k) {
   try {
     localStorage.removeItem(k);
-  } catch (e) {}
+  } catch {}
 }
 
 export const storage = {
@@ -73,7 +73,7 @@ export const storage = {
     if (v === null) return defaultValue;
     try {
       return JSON.parse(v);
-    } catch (e) {
+    } catch {
       return defaultValue;
     }
   },

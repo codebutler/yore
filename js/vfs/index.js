@@ -171,7 +171,7 @@ function notifyChange(path, extra) {
   for (const s of subscribers) {
     if (path.startsWith(s.prefix)) {
       try {
-        s.fn({ path, ...(extra || {}) });
+        s.fn({ path, ...extra });
       } catch (e) {
         console.error("[vfs] subscriber:", e);
       }
@@ -258,7 +258,7 @@ function derivedFolders(path) {
         type: "folder",
         name: firstSeg,
         path: full,
-        ...(mountXattrs(m, "/") || {}),
+        ...mountXattrs(m, "/"),
       });
     }
   }
@@ -270,10 +270,6 @@ function mergeDerived(path, ownChildren) {
   if (subs.length === 0) return ownChildren;
   const names = new Set(ownChildren.map((e) => e.name));
   return [...ownChildren, ...subs.filter((s) => !names.has(s.name))];
-}
-
-function isReadOnly(path) {
-  return !backendFor(path);
 }
 
 function erofs(op, path) {
@@ -326,7 +322,7 @@ function reshape(backend, records) {
       path: fullPath,
       parent: r.parent != null ? backend.path + (r.parent === "/" ? "" : r.parent) : undefined,
       writable,
-      ...(fill || {}),
+      ...fill,
     };
   });
 }

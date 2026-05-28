@@ -38,7 +38,7 @@ import { alertDialog } from "./dialog.js";
 const VISUAL_KINDS = new Set(["game", "wallpaper", "saver"]);
 
 // RFC 3986 scheme grammar.
-const SCHEME_RE = /^([a-z][a-z0-9+.\-]*):/i;
+const SCHEME_RE = /^([a-z][a-z0-9+.-]*):/i;
 
 export function parseSchemeUrl(raw) {
   if (typeof raw !== "string") return null;

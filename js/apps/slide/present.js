@@ -3,8 +3,27 @@ import { executeLink } from "./link.js";
 import { bgForCard } from "./model.js";
 import { playTransition } from "./transition.js";
 import { runScript } from "./script.js";
+import { importCss } from "../../css-import.js";
+
+// The overlay is appended to <body>, outside the slide window's shadow root,
+// so its CSS must be global — not the shadow-adopted style.css. Adopt the
+// .slide-present-overlay-scoped sheet into document.adoptedStyleSheets once.
+let overlayCssAdopted = false;
+async function ensureOverlayCss() {
+  if (overlayCssAdopted) return;
+  overlayCssAdopted = true;
+  try {
+    const sheet = await importCss(import.meta.url, "./present.css");
+    if (!document.adoptedStyleSheets.includes(sheet)) {
+      document.adoptedStyleSheets.push(sheet);
+    }
+  } catch (e) {
+    console.error("[slide] present.css load failed:", e);
+  }
+}
 
 export function startPresentation(win) {
+  ensureOverlayCss();
   const { stack } = win._instance;
   let idx = stack.current;
 

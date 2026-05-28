@@ -13,13 +13,14 @@
 // render loop starts/stops correctly across all three paths.
 
 import { importCss } from "../../css-import.js";
-const styles = await importCss(import.meta.url, "./style.css");
-document.adoptedStyleSheets.push(styles);
+// Adopted into the window's shadow root by mountWindow (manifest `styles`),
+// not the global document — the window is isolated.
+const styleSheet = importCss(import.meta.url, "./style.css");
 
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { activateWindow } from "../../windows.js";
 import { isTextInput } from "../../keyboard.js";
-import { mountWindow, getSingletonWindow } from "../../app-mount.js";
+import { mountWindow } from "../../app-mount.js";
 import { loadTemplate } from "../../template-loader.js";
 import { hasState, newEggState, setState, getState } from "./state.js";
 import { ensureSimRunning, runTickNow, stopSim } from "./sim.js";
@@ -62,6 +63,8 @@ export function create() {
       noMaximize: true,
       noTaskButton: true, // tray-only — minimize FLIPs to the tray icon
       trayId: "egg",
+      isolated: true,
+      styles: [styleSheet],
       body: () => loadTemplate("js/apps/egg/template.html", "tpl-egg"),
       setup: wireUp,
     });
@@ -99,11 +102,11 @@ export function create() {
     return false;
   }
 
-  function wireUp(mountedWin) {
+  function wireUp(mountedWin, root) {
     win = mountedWin;
-    canvas = win.querySelector("#tama-lcd");
+    canvas = root.querySelector("#tama-lcd");
 
-    win.querySelectorAll(".tama-btn").forEach((/** @type {HTMLElement} */ btn) => {
+    root.querySelectorAll(".tama-btn").forEach((/** @type {HTMLElement} */ btn) => {
       btn.addEventListener("click", () => onButton(btn.dataset.btn));
     });
     win.setKeyHandler(onKey);

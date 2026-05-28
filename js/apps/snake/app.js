@@ -7,9 +7,16 @@
 // the wallpaper-mode game and vice versa (separate host + separate
 // createGame instance).
 
+import { importCss } from "../../css-import.js";
+// The toy-shell layout (.toy-shell flex column + .toy-area canvas host)
+// lives in lib/toy-shell.css. toy-shell.js adopts it into the *global*
+// document, which doesn't cross into an isolated window's shadow root —
+// so adopt it into this window's shadow root too via the manifest `styles`.
+const shellSheet = importCss(import.meta.url, "../../lib/toy-shell.css");
+
 import { mountWindow, getSingletonWindow } from "../../app-mount.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
-import { buildToyShell, makeWindowedHost } from "../lib/toy-shell.js";
+import { buildToyShell, makeWindowedHost } from "../../lib/toy-shell.js";
 import { createGame } from "./game.js";
 
 const TITLE = "Snake";
@@ -90,6 +97,8 @@ export function create() {
       title: TITLE,
       singleton: true,
       minimized: true,
+      isolated: true,
+      styles: [shellSheet],
       minWidth: 320,
       minHeight: 280,
       width: 640,

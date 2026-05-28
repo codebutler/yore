@@ -1,6 +1,5 @@
-// Sidebar navigation primitive. Light-DOM custom elements, same
-// convention as cb-tabs/cb-toolbar. Used for left-side category/folder/
-// peer/buddy/room navigation panels.
+// Sidebar navigation primitive. Same convention as cb-tabs/cb-toolbar.
+// Used for left-side category/folder/peer/buddy/room navigation panels.
 //
 //   <cb-sidebar>
 //     <cb-sidebar-section header="Pixelarticons">
@@ -20,11 +19,32 @@
 //
 // Sections without a `header` attribute render their items without a
 // label heading (use for the top-of-list "All" entry).
+//
+// Self-contained: cb-sidebar, cb-sidebar-section and cb-sidebar-item each
+// render a <slot> in their own shadow root and adopt cb-sidebar.css, so the
+// rail + sections + items style themselves from their own `:host` rules in
+// any context — including an isolated app's shadow root — without the app
+// importing sidebar CSS. Each element only nests one level deep at a time
+// (sidebar > section > item), so `::slotted()` (which matches only the
+// directly-distributed node, never its descendants) couldn't style the
+// items from the sidebar's shadow root; giving every element its own
+// `:host` styling sidesteps that entirely. All three stay in the host's
+// light tree relative to each other, so the click delegation, the
+// querySelector-based `.value`, and per-app overrides (`.glyphs-sidebar`,
+// `.glyphs-sidebar-count`, `cb-sidebar.foo cb-sidebar-item { … }`) keep
+// working unchanged.
+
+import { importCss } from "../css-import.js";
+
+const sheet = await importCss(import.meta.url, "../../css/cb-sidebar.css");
 
 class CbSidebar extends HTMLElement {
   connectedCallback() {
     if (this._init) return;
     this._init = true;
+    const root = this.attachShadow({ mode: "open" });
+    root.adoptedStyleSheets = [sheet];
+    root.appendChild(document.createElement("slot"));
     if (!this.hasAttribute("role")) this.setAttribute("role", "navigation");
     this.addEventListener("click", (e) => {
       const item = /** @type {HTMLElement} */ (e.target).closest("cb-sidebar-item");
@@ -36,6 +56,7 @@ class CbSidebar extends HTMLElement {
         new CustomEvent("sidebar-change", {
           detail: { value, item },
           bubbles: true,
+          composed: true,
         }),
       );
     });
@@ -67,6 +88,9 @@ class CbSidebarSection extends HTMLElement {
   connectedCallback() {
     if (this._init) return;
     this._init = true;
+    const root = this.attachShadow({ mode: "open" });
+    root.adoptedStyleSheets = [sheet];
+    root.appendChild(document.createElement("slot"));
     if (!this.hasAttribute("role")) this.setAttribute("role", "group");
   }
 }
@@ -76,6 +100,9 @@ class CbSidebarItem extends HTMLElement {
   connectedCallback() {
     if (this._init) return;
     this._init = true;
+    const root = this.attachShadow({ mode: "open" });
+    root.adoptedStyleSheets = [sheet];
+    root.appendChild(document.createElement("slot"));
     if (!this.hasAttribute("role")) this.setAttribute("role", "button");
     if (!this.hasAttribute("tabindex") && !this.hasAttribute("disabled")) {
       this.setAttribute("tabindex", "0");

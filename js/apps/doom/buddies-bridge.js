@@ -18,8 +18,8 @@ const SENTINEL_PREFIX = "🎮 DOOM";
 
 export async function syncBuddiesRoom(state) {
   try {
-    const presenceMod = await import("../buddies/presence.js");
-    const netMod = await import("../buddies/net.js");
+    const presenceMod = await import("../../buddies/presence.js");
+    const netMod = await import("../../buddies/net.js");
 
     // If Buddies isn't signed on, there's no lobby actions yet and
     // setRoomList queues a broadcast that goes nowhere. That's fine —
@@ -33,7 +33,7 @@ export async function syncBuddiesRoom(state) {
     else if (state === "in-lobby") sentinel = SENTINEL_PREFIX;
 
     presenceMod.setRoomList(sentinel ? [...others, sentinel] : others);
-  } catch (err) {
+  } catch {
     // Buddies module not available — totally fine. Don't log; this
     // path is the steady-state for users who never open Buddies.
   }

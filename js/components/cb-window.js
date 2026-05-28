@@ -47,7 +47,7 @@ const SETTLE_MS = 200;
 // browser resolves the natural minimum, then restores. The measurement
 // is synchronous (no layout flush between read and restore) so it never
 // paints the intermediate state.
-function measureContentMin(win, body, titlebar) {
+function measureContentMin(win, body, _titlebar) {
   if (!body) return { w: 220, h: 60 };
   const prev = {
     bodyW: body.style.width,
@@ -393,6 +393,33 @@ class CbWindow extends HTMLElement {
     syncWindowKeyHandler(this);
   }
 
+  // The shadow root on cb-body where the app's content lives, sealed off
+  // from the page. Apps capture it in their setup callback —
+  // `setup(win, root)` — and use `root.querySelector(...)` rather than
+  // reaching through the window element. Falls back to the window itself
+  // before connect (so early access never throws).
+  get $root() {
+    return this._contentRoot || this;
+  }
+
+  // Retitle a live window. The titlebar label is stamped from the `label`
+  // attribute only at build time, so a plain setAttribute doesn't reflow
+  // the rendered text — this updates both. Replaces the old pattern of
+  // apps reaching into `.cb-title-label.firstChild.nodeValue` by hand
+  // (rename, peer-title, now-playing, etc.). Preserves any .cb-title-suffix.
+  setTitle(label) {
+    const text = label == null ? "" : String(label);
+    this.setAttribute("label", text);
+    const labelEl = this.querySelector("cb-titlebar .cb-title-label");
+    if (!labelEl) return;
+    const first = labelEl.firstChild;
+    if (first && first.nodeType === Node.TEXT_NODE) {
+      first.nodeValue = text;
+    } else {
+      labelEl.insertBefore(document.createTextNode(text), labelEl.firstChild);
+    }
+  }
+
   connectedCallback() {
     if (this._built) {
       registerWindow(this);
@@ -489,8 +516,21 @@ class CbWindow extends HTMLElement {
     }
 
     // Body ----------------------------------------------------------------
+    // Every window renders its content inside a shadow root on cb-body, so
+    // the page's selector-based CSS can't leak in and the app's DOM is
+    // sealed from outside querying. The app's adopted stylesheets are set on
+    // `_appSheets` by app-mount before connect (the shared base + the app's
+    // own sheet); theme tokens + cursor vars still inherit through the
+    // boundary. Apps read their content via `setup(win, root)` / `win.$root`.
     const body = document.createElement("cb-body");
-    for (const c of bodyChildren) body.appendChild(c);
+    const shadow = body.attachShadow({ mode: "open" });
+    if (this._appSheets) shadow.adoptedStyleSheets = this._appSheets;
+    // `html.mobile` selectors can't cross the shadow boundary, so mirror the
+    // mobile flag onto the body host. App shadow sheets target mobile
+    // overrides with `:host([mobile]) …`.
+    if (isMobile()) body.setAttribute("mobile", "");
+    for (const c of bodyChildren) shadow.appendChild(c);
+    this._contentRoot = shadow;
     this.appendChild(body);
 
     // Resize handle (unless suppressed) ----------------------------------
@@ -589,13 +629,16 @@ class CbWindow extends HTMLElement {
       const t = /** @type {HTMLElement} */ (e.target);
       if (t.closest("cb-close, cb-minimize, cb-maximize, cb-collapse, [data-document-title]"))
         return;
-      if (
-        noTitlebar &&
-        t.closest(
-          'textarea, input, button, select, [contenteditable=""], [contenteditable="true"], cb-resize, [data-no-drag]',
-        )
-      )
-        return;
+      // Whole-window drag (no-titlebar / drag-anywhere): skip interactive
+      // surfaces so a click on the body's textarea/buttons doesn't start a
+      // drag. For isolated windows the body lives in a shadow root and
+      // e.target retargets to the host, so walk the composed path (which
+      // crosses the boundary) instead of closest() on the retargeted target.
+      if (noTitlebar) {
+        const interactive =
+          'textarea, input, button, select, [contenteditable=""], [contenteditable="true"], cb-resize, [data-no-drag]';
+        if (e.composedPath().some((el) => el instanceof Element && el.matches(interactive))) return;
+      }
       e.preventDefault();
       const startX = e.clientX;
       const startY = e.clientY;
@@ -813,46 +856,13 @@ class CbWindow extends HTMLElement {
   // Inner content height ------------------------------------------------
 
   applyHeight(h) {
-    // Mobile windows fill the screen via flex layout on cb-body —
-    // applyHeight's chrome math doesn't know about per-app toolbar
-    // classes (.cb-filer-toolbar etc.) and would set an inner grid
-    // height that conflicts with the maximize. Apps (Filer, Registry,
-    // Clock) call applyHeight directly after mountWindow; on mobile those
-    // calls would shrink the body to ~half height. Utility windows are
-    // also maximized on mobile, so they get the same bypass.
+    // Mobile windows fill the screen via flex layout on cb-body — bypass.
     if (isMobile()) return;
-    const scroll = /** @type {HTMLElement | null} */ (this.querySelector(".cb-scroll"));
-    const titlebar = /** @type {HTMLElement | null} */ (this.querySelector("cb-titlebar"));
-    const toolbar = /** @type {HTMLElement | null} */ (this.querySelector("cb-toolbar"));
-    const statusbar = /** @type {HTMLElement | null} */ (this.querySelector("cb-statusbar"));
-    const chrome =
-      (titlebar?.offsetHeight || 0) +
-      (toolbar?.offsetHeight || 0) +
-      (statusbar?.offsetHeight || 0) +
-      2;
-    const innerH = Math.max(80, h - chrome);
-    if (scroll) {
-      scroll.style.height = innerH + "px";
-      return;
-    }
-    const grids = /** @type {NodeListOf<HTMLElement>} */ (this.querySelectorAll(".file-grid"));
-    if (grids.length) {
-      grids.forEach((g) => (g.style.height = innerH + "px"));
-      return;
-    }
-    const inner = /** @type {HTMLElement | null} */ (this.querySelector(".cb-body-inner"));
-    if (inner) {
-      inner.style.height = innerH + "px";
-      inner.style.overflowY = "auto";
-      return;
-    }
-    // Fallback for flex-based apps (Talk's chat/IM/buddy-list windows)
-    // whose body fills its parent with `height: 100%` rather than via
-    // an inner scroll/grid element. Size the outer cb-window directly
-    // and let cb-body's `flex: 1 1 auto` carry the new height down.
+    // The body content lives in a shadow root laid out as a flex column
+    // (see `cb-window > cb-body` in cb-window.css), so a height:100% / flex
+    // child fills the space between chrome on its own. Set the outer height
+    // and let it flow down — no reaching into the (sealed) shadow.
     this.style.height = h + "px";
-    const body = /** @type {HTMLElement | null} */ (this.querySelector("cb-body"));
-    if (body && titlebar) body.style.height = h - titlebar.offsetHeight + "px";
   }
 
   // Public API used by cb-close, cb-collapse, archive toggle ------------
@@ -921,7 +931,7 @@ class CbWindow extends HTMLElement {
       const stored = parseFloat(this.dataset.collapsedFromHeight || "");
       const target = stored ? Math.max(0, stored - collapsedH) : body.scrollHeight;
       body.style.height = "0px";
-      body.offsetHeight;
+      void body.offsetHeight;
       body.style.height = target + "px";
       shiftMembers(target);
       if (hadHeight) {
@@ -945,7 +955,7 @@ class CbWindow extends HTMLElement {
       // Shift below-cluster members by the OUTER window's height change.
       const delta = fullOuterH - collapsedH;
       body.style.height = oldH + "px";
-      body.offsetHeight;
+      void body.offsetHeight;
       this.classList.add("collapsed");
       body.style.height = "0px";
       shiftMembers(-delta);

@@ -24,7 +24,7 @@ function loadScript() {
     s.src = `${CDN}/selfie_segmentation.js`;
     s.crossOrigin = "anonymous";
     s.onload = () => resolve();
-    s.onerror = (e) => reject(new Error("Failed to load selfie_segmentation.js"));
+    s.onerror = (_e) => reject(new Error("Failed to load selfie_segmentation.js"));
     document.head.appendChild(s);
   });
   return scriptPromise;
@@ -75,7 +75,7 @@ function pump() {
     inFlight = true;
     try {
       await segmenter.send({ image: videoEl });
-    } catch (err) {
+    } catch {
       /* transient errors are common during teardown */
     }
     inFlight = false;

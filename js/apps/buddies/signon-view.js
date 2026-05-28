@@ -8,21 +8,28 @@ import { loadTemplate } from "../../template-loader.js";
 import { loadOrCreate as loadIdentity, setScreenName } from "../../identity.js";
 import { ensureOnline } from "../../network/index.js";
 import { quitApp } from "../../app-registry.js";
-import { joinLobby } from "./net.js";
+import { joinLobby } from "../../buddies/net.js";
 import { autogenScreenName } from "../../screen-names.js";
+// Shared per-window stylesheet (one constructable sheet, dedup'd by URL),
+// adopted into this window's shadow root via the manifest `styles`.
+import { styleSheet } from "./index.js";
 
 let win = null;
+// The window's shadow content root, captured in setup. Body queries go
+// through it (win.querySelector only sees the light-DOM chrome now).
+let root = null;
 let onSignedOn = null;
 let onActionsReady = null;
+let mountPromise = null;
 let elements = null;
 
 function captureElements() {
   elements = {
-    name: win.querySelector(".cb-talk-signon-name"),
-    status: win.querySelector(".cb-talk-signon-status"),
-    progress: win.querySelector(".cb-talk-signon-progress"),
-    error: win.querySelector(".cb-talk-signon-error"),
-    go: win.querySelector(".cb-talk-signon-go"),
+    name: root.querySelector(".cb-talk-signon-name"),
+    status: root.querySelector(".cb-talk-signon-status"),
+    progress: root.querySelector(".cb-talk-signon-progress"),
+    error: root.querySelector(".cb-talk-signon-error"),
+    go: root.querySelector(".cb-talk-signon-go"),
   };
 }
 
@@ -108,8 +115,13 @@ async function doSignOn() {
   }
 }
 
+// Concurrent open() calls share one mount (mountWindow is async; a bare
+// win-guard races and double-mounts — the network-modal bug).
 export async function mount() {
   if (win) return win;
+  return (mountPromise ||= buildWindow());
+}
+async function buildWindow() {
   win = await mountWindow({
     app: "buddies",
     title: "Sign On",
@@ -117,11 +129,16 @@ export async function mount() {
     noMaximize: true,
     noResize: true,
     center: true,
+    isolated: true,
+    styles: [styleSheet],
     // × on the sign-on screen = full quit. The user isn't connected yet,
     // so there's nothing to "hide to" — the only sensible non-sign-on
     // state at this point is "Buddies is closed".
     onClose: () => quitApp("buddies"),
     body: () => loadTemplate("js/apps/buddies/template.html", "tpl-talk-signon"),
+    setup: (_win, contentRoot) => {
+      root = contentRoot;
+    },
   });
   captureElements();
   const id = await loadIdentity();

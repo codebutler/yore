@@ -58,9 +58,9 @@ export function stop() {
 
 export function evictForPubkey(pubkey) {
   const prefix = pubkey + "|";
-  for (const k of [...listCache.keys()]) if (k.startsWith(prefix)) listCache.delete(k);
-  for (const k of [...statCache.keys()]) if (k.startsWith(prefix)) statCache.delete(k);
-  for (const k of [...readCache.keys()]) if (k.startsWith(prefix)) readCache.delete(k);
+  for (const k of Array.from(listCache.keys())) if (k.startsWith(prefix)) listCache.delete(k);
+  for (const k of Array.from(statCache.keys())) if (k.startsWith(prefix)) statCache.delete(k);
+  for (const k of Array.from(readCache.keys())) if (k.startsWith(prefix)) readCache.delete(k);
 }
 
 function sendAndWait(pubkey, body) {
@@ -79,7 +79,7 @@ function sendAndWait(pubkey, body) {
     pending.set(reqId, { resolve, timer });
     try {
       actions.sendReq(req, peerId);
-    } catch (e) {
+    } catch {
       clearTimeout(timer);
       pending.delete(reqId);
       resolve({ ok: false, error: "ESEND" });

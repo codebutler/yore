@@ -17,8 +17,9 @@
 // window — same pattern as Player's main window.
 
 import { importCss } from "../../css-import.js";
-const styles = await importCss(import.meta.url, "./style.css");
-document.adoptedStyleSheets.push(styles);
+// Adopted into the window's shadow root by mountWindow (via the manifest's
+// `styles`), not the global document — the window is isolated.
+const styleSheet = importCss(import.meta.url, "./style.css");
 
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.js";
 import { on as busOn } from "../../bus.js";
@@ -28,6 +29,7 @@ import { FRAME_ROWS } from "./asciimation.js";
 import { createAsciimationBackend } from "./asciimation-backend.js";
 import { createVideoBackend } from "./video-backend.js";
 import { createSeekBar } from "../../components/seek-bar.js";
+import { tooltip } from "../../tooltip.js";
 import { storage } from "../../app-state.js";
 import { readURL as vfsReadURL } from "../../vfs/index.js";
 
@@ -119,14 +121,17 @@ async function build() {
     title: "Flick",
     label: "Flick",
     minimized: true,
+    isolated: true,
+    styles: [styleSheet],
     body: () => loadTemplate("js/apps/flick/template.html", "tpl-flick"),
   });
 
   const win = f.win;
-  f.stage = win.querySelector(".flick-stage");
-  f.screen = win.querySelector(".flick-screen");
-  f.playBtn = win.querySelector('[data-act="play"]');
-  f.progressEl = win.querySelector(".flick-progress");
+  const root = /** @type {any} */ (win.$root);
+  f.stage = root.querySelector(".flick-stage");
+  f.screen = root.querySelector(".flick-screen");
+  f.playBtn = root.querySelector('[data-act="play"]');
+  f.progressEl = root.querySelector(".flick-progress");
 
   f.seek = createSeekBar({
     ariaLabel: "Seek",
@@ -141,16 +146,17 @@ async function build() {
       if (f.wasPlayingBeforeScrub) f.backend?.play();
     },
   });
-  win.querySelector(".flick-seek-slot").appendChild(f.seek.el);
+  root.querySelector(".flick-seek-slot").appendChild(f.seek.el);
 
-  win.querySelector(".flick-transport").addEventListener("click", (e) => {
+  root.querySelector(".flick-transport").addEventListener("click", (e) => {
     const b = e.target.closest(".flick-btn");
     if (!b) return;
     if (b.dataset.act === "play") togglePlay();
     if (b.dataset.act === "restart") restart();
   });
 
-  f.progressEl.title = "Click to toggle time / frames";
+  tooltip(f.playBtn, "Play / Pause");
+  tooltip(f.progressEl, "Click to toggle time / frames");
   f.progressEl.addEventListener("click", toggleProgressMode);
   win.setKeyHandler((e) => {
     if (e.type !== "keydown") return;
@@ -247,10 +253,7 @@ async function openWithBackend(opts) {
 
 function setWindowTitle(title) {
   if (!f.win) return;
-  const label = title || "Flick";
-  f.win.setAttribute("label", label);
-  const el = f.win.querySelector(".cb-title-label");
-  if (el?.firstChild) el.firstChild.nodeValue = label;
+  f.win.setTitle(title || "Flick");
 }
 
 // ── Playback ────────────────────────────────────────────────────────

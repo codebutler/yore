@@ -1,4 +1,9 @@
-@scope (cb-window[app="calendar"]) {
+/* Calendar — month/week/day/agenda chrome for the main window + the event
+   editor. Adopted into each window's shadow root (the app is isolated) —
+   rules apply directly, no @scope wrapper. The Mail-side invite card's CSS
+   lives separately in invite-card.css (it renders inside Mail's shadow root,
+   not Calendar's). */
+
   .cal-body, .cal-editor-body {
     width: 100%;
     height: 100%;
@@ -658,77 +663,3 @@
     color: rgb(var(--c-fg) / 0.6);
     font-size: 12px;
   }
-}
-
-/* Mail-side invite card. Lives outside the calendar @scope because
-   Mail's preview pane is inside cb-window[app="mail"], not "calendar".
-   Selectors stay specific enough to not collide with Mail's own styles. */
-.cal-invite-card-host { padding: 8px 0; }
-.cal-invite-card {
-  --cal-invite-color: #3a7dff;
-  border-left: 3px solid var(--cal-invite-color);
-  background: rgb(58 125 255 / 0.04);
-  padding: 8px 12px;
-  font-family: 'VT323', monospace;
-  font-size: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.cal-invite-banner {
-  font-size: 11px;
-  text-transform: uppercase;
-  color: var(--cal-invite-color);
-  letter-spacing: 0.05em;
-  font-weight: bold;
-}
-.cal-invite-title {
-  font-size: 17px;
-  font-weight: bold;
-}
-.cal-invite-row {
-  display: grid;
-  grid-template-columns: 70px 1fr;
-  gap: 6px;
-  font-size: 13px;
-}
-.cal-invite-label {
-  color: rgba(0, 0, 0, 0.5);
-  font-size: 12px;
-}
-.cal-invite-cat-swatch {
-  display: inline-block;
-  width: 10px; height: 10px;
-  border-radius: 2px;
-  vertical-align: middle;
-  margin-right: 2px;
-}
-.cal-invite-notes {
-  margin-top: 4px;
-  padding: 4px 8px;
-  background: rgba(0, 0, 0, 0.04);
-  font-size: 13px;
-  white-space: pre-wrap;
-}
-.cal-invite-status {
-  font-size: 12px;
-  color: rgba(0, 0, 0, 0.55);
-  min-height: 16px;
-}
-.cal-invite-actions {
-  display: flex;
-  gap: 6px;
-  margin-top: 4px;
-}
-.cal-invite-accept {
-  background: rgb(44 168 95 / 0.18) !important;
-  border-color: rgb(44 168 95 / 0.5) !important;
-}
-.cal-invite-decline {
-  background: rgb(201 58 58 / 0.12) !important;
-  border-color: rgb(201 58 58 / 0.4) !important;
-}
-.cal-invite-error {
-  color: rgb(201 58 58);
-  font-style: italic;
-}

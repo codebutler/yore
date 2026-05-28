@@ -29,7 +29,7 @@ import { openRunDialog } from "../run-dialog.js";
 
 let menuEl = null;
 let activeUnregister = null;
-let activeOnClose = null;
+let _activeOnClose = null;
 
 function closeMenu() {
   if (activeUnregister) {
@@ -57,7 +57,7 @@ function closeMenu() {
   removeAllSubmenus();
   document.querySelector("cb-start-button")?.classList.remove("open");
   document.removeEventListener("pointerdown", onOutsidePointer, true);
-  activeOnClose = null;
+  _activeOnClose = null;
 }
 
 function onOutsidePointer(e) {
@@ -176,7 +176,7 @@ async function openMenu() {
   // transition starts from the pre-state.
   requestAnimationFrame(() => menuEl?.classList.add("open"));
   activeUnregister = wireContextMenuKeyboard(menuEl, kbItems, closeMenu);
-  activeOnClose = closeMenu;
+  _activeOnClose = closeMenu;
 
   // Defer the outside-click listener so the same pointerdown that
   // opened the menu doesn't immediately close it.

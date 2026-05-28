@@ -3,8 +3,7 @@
 // synthesised since the soundfont collection has no drum kit, only melodic
 // instruments.
 
-import { getAudioCtx } from "../../audio.js";
-import { loadScript } from "./backend.js";
+import { getAudioCtx, loadScript } from "../../audio.js";
 
 const SOUNDFONT_PLAYER_URL = "https://unpkg.com/soundfont-player@0.12.0/dist/soundfont-player.js";
 
@@ -252,7 +251,7 @@ export class SoundfontBackend {
               gain: note.velocity,
             });
             if (handle) this.scheduledNodes.push(handle);
-          } catch (e) {}
+          } catch {}
         }
         cursor++;
       }
@@ -332,14 +331,14 @@ export class SoundfontBackend {
     this.scheduledNodes.forEach((n) => {
       try {
         n.stop();
-      } catch (e) {}
+      } catch {}
     });
     this.scheduledNodes = [];
     this.instruments.forEach((inst) => {
       if (inst && inst.stop) {
         try {
           inst.stop();
-        } catch (e) {}
+        } catch {}
       }
     });
   }
@@ -353,7 +352,7 @@ export class SoundfontBackend {
       if (inst && inst.out && inst.out.disconnect) {
         try {
           inst.out.disconnect();
-        } catch (e) {}
+        } catch {}
       }
     });
     this.instruments.clear();

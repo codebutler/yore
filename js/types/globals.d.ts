@@ -39,6 +39,25 @@ interface HTMLElement {
   setKeyHandler?(fn: (e: KeyboardEvent) => void): void;
   applyHeight?(h: number): void;
 
+  // Isolated-window plumbing. `$root` is where the app's body content lives
+  // — the shadow root on cb-body for isolated windows, the window itself
+  // otherwise. `setTitle` retitles a live window (label attr + rendered
+  // titlebar text). `_appSheets`/`_contentRoot` are internal wiring.
+  $root?: DocumentFragment | HTMLElement | ShadowRoot;
+  setTitle?(label: string): void;
+  _appSheets?: CSSStyleSheet[];
+  _contentRoot?: ShadowRoot | HTMLElement;
+
+  // Per-window app state apps stash on the cb-window element so it survives
+  // window-cache hits (instanceKey caching). _instance is the app's own
+  // record; _history an undo-history handle; the rest are internal timers /
+  // override hooks read by app-mount + the document-window helper.
+  _instance?: any;
+  _history?: any;
+  _docClickTimer?: any;
+  _geomKey?: string | null;
+  _closePrompt?: (win: HTMLElement) => boolean;
+
   // Filer stashes navigation state on the window element.
   _filerCurrentId?: string | null;
   _filerCurrentPath?: string | null;
@@ -61,6 +80,12 @@ interface HTMLElement {
 // concrete class so its internal _collectItems() typechecks.
 interface CbMenuButton extends HTMLElement {
   items?: any;
+}
+
+// navigator.userAgentData (UA Client Hints) isn't in TS's DOM lib yet;
+// Butler's mobile-detection probes it behind optional chaining.
+interface Navigator {
+  userAgentData?: any;
 }
 
 // We throw errors with a `code` property in a few places (e.g. VFS

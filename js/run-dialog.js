@@ -13,8 +13,18 @@ import { openEntry } from "./file-opener.js";
 import { paintGlyph, glyphForEntry } from "./icon-glyph.js";
 import { parseSchemeUrl, hasScheme, dispatchUrl } from "./url-schemes.js";
 import { pickPath } from "./file-picker.js";
+import { importCss } from "./css-import.js";
 
 const MAX_SUGGESTIONS = 8;
+
+// Run's body renders in its window's shadow root, so the styling for its body
+// content — cb-dialog.css (.cb-dialog-body / buttons) and cb-run-dialog.css
+// (.cb-run-input / hint / error) — is adopted there via `styles`. (The
+// autocomplete popup is appended to document.body, so it's styled globally.)
+const runSheets = [
+  importCss(import.meta.url, "../css/cb-dialog.css"),
+  importCss(import.meta.url, "../css/cb-run-dialog.css"),
+];
 
 let activeWin = null;
 let activePopup = null;
@@ -421,6 +431,7 @@ export async function openRunDialog(initialValue = "") {
     noTaskButton: true,
     rememberGeom: false,
     width: 360,
+    styles: runSheets,
     body: [body, btns],
     onClose: () => close(),
   });

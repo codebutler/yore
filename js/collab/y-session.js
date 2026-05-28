@@ -16,7 +16,7 @@
 //   - cursor rendering (read from awareness.getStates() on rAF)
 //   - at-most-one-session enforcement (the shim is reentrant)
 
-import { Y, syncProtocol, awarenessProtocol, encoding, decoding } from "../../vendor/yjs/yjs.mjs";
+import { syncProtocol, awarenessProtocol, encoding, decoding } from "../../vendor/yjs/yjs.mjs";
 import { ensureOnline, getTrystero, networkState } from "../network/index.js";
 import { installPresenceProtocol } from "../network/presence.js";
 import { current as currentIdentity, loadOrCreate as loadIdentity } from "../identity.js";

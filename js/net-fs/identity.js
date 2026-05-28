@@ -41,13 +41,6 @@ function openDB() {
   return dbPromise;
 }
 
-function reqAsync(req) {
-  return new Promise((resolve, reject) => {
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
-
 async function readRecord() {
   const db = await openDB();
   return new Promise((resolve, reject) => {

@@ -90,7 +90,7 @@ function animateToTarget(win, targetRect, opts = {}) {
   setTimeout(() => {
     win.style.transformOrigin = "center";
     win.style.transition = `transform ${SHRINK_MS}ms ease`;
-    win.offsetHeight;
+    void win.offsetHeight;
     win.style.transform = `translate(${dx}px, ${dy}px) scale(${scale})`;
 
     setTimeout(() => {
@@ -125,7 +125,7 @@ function animateFromTarget(win, targetRect, opts = {}) {
   win.style.transformOrigin = "center";
   win.style.transition = "none";
   win.style.transform = `translate(${dx}px, ${dy}px) scale(${scale})`;
-  win.offsetHeight;
+  void win.offsetHeight;
 
   win.style.transition = `transform ${SHRINK_MS}ms ease`;
   win.style.transform = "";

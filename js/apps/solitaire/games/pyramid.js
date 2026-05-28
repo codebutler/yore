@@ -55,7 +55,7 @@ export function mount(boardEl, ctx) {
   function build() {
     boardEl.replaceChildren();
     slots = [];
-    for (let r = 0; r < ROWS; r++) slots.push(new Array(r + 1).fill(null));
+    for (let r = 0; r < ROWS; r++) slots.push(Array.from({ length: r + 1 }).fill(null));
     stock = [];
     waste = [];
     selectedId = null;

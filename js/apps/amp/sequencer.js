@@ -20,9 +20,7 @@
 const PX_PER_SEC = 60;
 const PLAYHEAD_FRAC = 0.5;
 const ROW_HEIGHT = 20;
-const LABEL_WIDTH = 90;
 const ROW_GAP = 2;
-const DOT_R = 5;
 
 // Deterministic-but-distinct hue per track index. Golden-angle spacing
 // keeps adjacent tracks visually separable.

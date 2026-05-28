@@ -13,6 +13,7 @@
 import { getIdentity, setIdentity } from "./identity-storage.js";
 
 let cached = null;
+let loadPromise = null; // in-flight loadOrCreate(), shared by concurrent callers
 
 function bytesToHex(bytes) {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
@@ -62,22 +63,31 @@ const DEFAULT_PREFS = {
 
 export async function loadOrCreate() {
   if (cached) return cached;
-  let rec = await getIdentity();
-  if (!rec) {
-    const kp = await generateKeypair();
-    rec = {
-      ...kp,
-      screenName: null,
-      profile: "",
-      prefs: { ...DEFAULT_PREFS },
-      createdTs: Date.now(),
-    };
-    await setIdentity(rec);
-  } else if (!rec.prefs) {
-    rec.prefs = { ...DEFAULT_PREFS };
-  }
-  cached = await rehydrate(rec);
-  return cached;
+  // Concurrent callers must share ONE load. Otherwise two callers that both
+  // arrive before `cached` is set each run getIdentity() → find no record on
+  // first boot → generate a SEPARATE keypair → last setIdentity() wins, so the
+  // identity churns (and anything derived from the discarded key is wrong).
+  // Cache the in-flight promise so everyone awaits the same load.
+  if (loadPromise) return loadPromise;
+  loadPromise = (async () => {
+    let rec = await getIdentity();
+    if (!rec) {
+      const kp = await generateKeypair();
+      rec = {
+        ...kp,
+        screenName: null,
+        profile: "",
+        prefs: { ...DEFAULT_PREFS },
+        createdTs: Date.now(),
+      };
+      await setIdentity(rec);
+    } else if (!rec.prefs) {
+      rec.prefs = { ...DEFAULT_PREFS };
+    }
+    cached = await rehydrate(rec);
+    return cached;
+  })();
+  return loadPromise;
 }
 
 async function rehydrate(rec) {

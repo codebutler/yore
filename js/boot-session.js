@@ -17,6 +17,16 @@ import { loadOrCreate, setScreenName, current } from "./identity.js";
 import { pushHandler } from "./keyboard.js";
 import { autogenScreenName } from "./screen-names.js";
 import { mountWindow } from "./app-mount.js";
+import { importCss } from "./css-import.js";
+
+// Boot panels render their body (login form / warning) in the modal window's
+// shadow root, so the body styling — cb-dialog.css (.cb-dialog-body / buttons)
+// and boot-session.css (.boot-field / checkbox / shuffle) — is adopted there
+// via `styles`. The curtain itself is light-DOM, styled globally.
+const bootSheets = [
+  importCss(import.meta.url, "../css/cb-dialog.css"),
+  importCss(import.meta.url, "../css/boot-session.css"),
+];
 
 const MOBILE_WARN_KEY = "cb.boot.mobileWarningDismissed";
 
@@ -64,6 +74,7 @@ function mountPanel({ title, bodyEl, btns, noClose = false, onDismiss = null }) 
     noTaskButton: true,
     noActivate: true,
     noClose,
+    styles: bootSheets,
     body: [bodyEl, btns],
   }).then((win) => {
     /** @type {any} */ (win)._onDialogDismiss = onDismiss || (() => {});
@@ -278,6 +289,21 @@ export async function runBootSession() {
     id = await loadOrCreate();
   } catch (e) {
     console.error("boot-session: identity load failed; skipping login", e);
+  }
+  if (id && !id.screenName) {
+    // Automation shortcut: `?user=<name>` seeds the screen name on boot and
+    // skips the first-run Log On panel (used by the visual-regression
+    // harness — see scripts/visual/). Only acts when the param is present
+    // and a name is still needed.
+    const bootUser = new URLSearchParams(location.search).get("user");
+    if (bootUser && bootUser.trim()) {
+      try {
+        await setScreenName(bootUser.trim());
+        id.screenName = bootUser.trim();
+      } catch (e) {
+        console.error("boot-session: ?user= seed failed", e);
+      }
+    }
   }
   if (id && !id.screenName) {
     await showLogin({ required: true, curtain: c });

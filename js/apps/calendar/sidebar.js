@@ -22,7 +22,6 @@ export function mount(root, opts) {
   const onFilterChange = opts?.onFilterChange || (() => {});
   const getFocus = opts?.getFocus || (() => now());
 
-  const mmRoot = root.querySelector(".cal-minimonth");
   const mmLabel = root.querySelector(".cal-mm-label");
   const mmGrid = root.querySelector(".cal-mm-grid");
   const mmPrev = root.querySelector(".cal-mm-prev");

@@ -305,7 +305,7 @@ under \`/Network/<your hostname>/Shared\`.
 // path. User-dropped files alongside the seed are preserved on subsequent
 // boots; user-deleted seed entries get re-added if the seed version is
 // bumped (i.e. the dev shipped a refresh).
-async function seedFromManifest({ url, folder, versionKey, version, makeRecord }) {
+async function seedFromManifest({ url, folder: _folder, versionKey, version, makeRecord }) {
   const stored = parseInt(localStorage.getItem(versionKey) || "0", 10);
   if (stored === version) return;
   let manifest;

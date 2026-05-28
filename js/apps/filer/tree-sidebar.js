@@ -163,7 +163,7 @@ export function createFilerTree({ onNavigate } = {}) {
         for (const k of node.children) if (keepExpanded.has(k.id)) queue.push(k.id);
       }
     }
-    for (const id of [...expanded]) if (!nodesById.has(id)) expanded.delete(id);
+    for (const id of Array.from(expanded)) if (!nodesById.has(id)) expanded.delete(id);
     if (!destroyed) rerender();
   }
 

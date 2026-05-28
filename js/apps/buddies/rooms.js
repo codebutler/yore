@@ -3,13 +3,13 @@
 // presence within the room), the latest topic, room-meta (founder + ops),
 // password (for private rooms), and an event bus for the view layer.
 
-import { joinChatRoom, leaveChatRoom, sign, verify, newMsgId, getJoinedRoom } from "./net.js";
+import { joinChatRoom, leaveChatRoom, sign, verify, newMsgId } from "../../buddies/net.js";
 import { current as currentIdentity } from "../../identity.js";
 import { addMessage, messagesFor, getRoomMeta, setRoomMeta } from "./storage.js";
-import { passwordKey, encryptWithKey, decryptWithKey } from "./protocol.js";
-import { CURATED_ROOMS, isCurated, curatedOwner } from "./curated-rooms.js";
-import { setRoomList } from "./presence.js";
-import { messageDing } from "./sounds.js";
+import { passwordKey, encryptWithKey, decryptWithKey } from "../../buddies/protocol.js";
+import { isCurated, curatedOwner } from "./curated-rooms.js";
+import { setRoomList } from "../../buddies/presence.js";
+import { messageDing } from "../../buddies/sounds.js";
 import { installPresenceProtocol } from "../../network/presence.js";
 
 const rooms = new Map(); // slug -> RoomState
@@ -242,7 +242,7 @@ async function handlePresence(state, payload, peerId) {
   emit(state, "members");
 }
 
-async function handleChat(state, payload, peerId) {
+async function handleChat(state, payload, _peerId) {
   if (!payload) return;
   // Private rooms wrap inside encrypted envelope, but the outer envelope
   // is still signed.
@@ -337,7 +337,7 @@ async function handleBackfillReq(state, payload, peerId) {
   } catch {}
 }
 
-async function handleBackfillResp(state, payload, peerId) {
+async function handleBackfillResp(state, payload, _peerId) {
   if (!payload) return;
   state.receivedAnyBackfill = true;
   if (payload.roomMeta && !state.meta.founderPubkey) {
@@ -444,10 +444,10 @@ export async function sendChatMessage(slug, text, style = {}) {
   if (!state) return;
   const id = currentIdentity();
   const body = { text };
-  if (style.bold) body.style = { ...(body.style || {}), bold: true };
-  if (style.italic) body.style = { ...(body.style || {}), italic: true };
-  if (style.underline) body.style = { ...(body.style || {}), underline: true };
-  if (style.color) body.style = { ...(body.style || {}), color: style.color };
+  if (style.bold) body.style = { ...body.style, bold: true };
+  if (style.italic) body.style = { ...body.style, italic: true };
+  if (style.underline) body.style = { ...body.style, underline: true };
+  if (style.color) body.style = { ...body.style, color: style.color };
   const msgId = newMsgId();
   const ts = Date.now();
   const inner = {

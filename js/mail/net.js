@@ -1,6 +1,6 @@
-import { ensureOnline, getTrystero } from "../../network/index.js";
-import { installPresenceProtocol } from "../../network/presence.js";
-import { emit as busEmit } from "../../bus.js";
+import { ensureOnline, getTrystero } from "../network/index.js";
+import { installPresenceProtocol } from "../network/presence.js";
+import { emit as busEmit } from "../bus.js";
 import { current as currentIdentity, loadOrCreate as loadIdentity } from "./identity.js";
 import { verifyEnvelope } from "./protocol.js";
 import {
@@ -106,7 +106,7 @@ export function stop() {
 
 function handlePresence(payload, peerId) {
   if (!payload || typeof payload !== "object") return;
-  const { pubkey, screenName, ts } = payload;
+  const { pubkey, screenName } = payload;
   if (typeof pubkey !== "string" || pubkey.length === 0) return;
   const now = Date.now();
   roster.set(peerId, { peerId, pubkey, screenName: String(screenName || ""), lastSeen: now });
@@ -164,7 +164,7 @@ function sendAckFor(msgId, peerId) {
   }
 }
 
-async function handleAck(payload, peerId) {
+async function handleAck(payload, _peerId) {
   if (!payload || typeof payload.msgId !== "string") return;
   const pending = pendingAcks.get(payload.msgId);
   if (!pending) return;

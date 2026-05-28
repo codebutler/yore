@@ -219,7 +219,7 @@ export function stopSaver() {
   if (restoreTarget && restoreTarget.isConnected && typeof restoreTarget.focus === "function") {
     try {
       restoreTarget.focus({ preventScroll: true });
-    } catch (e) {
+    } catch {
       /* ignore */
     }
   }

@@ -155,7 +155,7 @@ function handleHello(payload, peerId) {
 function sweepStale() {
   const now = Date.now();
   let changed = false;
-  for (const [peerId, rec] of [...roster.entries()]) {
+  for (const [peerId, rec] of Array.from(roster.entries())) {
     if (now - rec.ts > STALE_MS) {
       roster.delete(peerId);
       if (byPubkey.get(rec.pubkey) === peerId) byPubkey.delete(rec.pubkey);

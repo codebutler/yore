@@ -21,11 +21,25 @@
 //
 // Overflow behavior: the strip never wraps. When tabs don't fit, the
 // container scrolls horizontally — same as a real OS tab control.
+//
+// Self-contained: renders a <slot> in its own shadow root and adopts its
+// own stylesheet (cb-tabs.css), so it styles itself + its slotted cb-tab
+// children via ::slotted() in any context, including an isolated app's
+// shadow root. The cb-tab children stay in the host's light tree, so the
+// click delegation + .value querySelector below work unchanged, and apps
+// can still override per-tab via `cb-tabs.your-class cb-tab { … }`.
+
+import { importCss } from "../css-import.js";
+
+const sheet = await importCss(import.meta.url, "../../css/cb-tabs.css");
 
 class CbTabs extends HTMLElement {
   connectedCallback() {
     if (this._init) return;
     this._init = true;
+    const root = this.attachShadow({ mode: "open" });
+    root.adoptedStyleSheets = [sheet];
+    root.appendChild(document.createElement("slot"));
     if (!this.hasAttribute("role")) this.setAttribute("role", "tablist");
     this.addEventListener("click", (e) => {
       const tab = /** @type {HTMLElement} */ (e.target).closest("cb-tab");

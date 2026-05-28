@@ -113,7 +113,7 @@ export function nextFreeSlot(occupied, area) {
 // Returns an array of {x,y} parallel to `items`.
 export function resolvePositions(items, area) {
   const occupied = new Set();
-  const positions = new Array(items.length);
+  const positions = Array.from({ length: items.length });
   const deferred = [];
 
   // Claim `pos`'s cell for item `i` when free; defer the item otherwise.

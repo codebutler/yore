@@ -151,8 +151,11 @@ function installCursorOverlay(entry, awareness) {
 
   // Push our local caret + selection into awareness whenever it
   // moves. selectionchange fires document-wide; filter to our textarea.
+  // The textarea lives in the window's shadow root, so the focused node is
+  // reported by the root's activeElement (document.activeElement would be
+  // the shadow host).
   const onSel = () => {
-    if (document.activeElement !== entry.area) return;
+    if (entry.root.activeElement !== entry.area) return;
     const s = entry.area.selectionStart;
     const e = entry.area.selectionEnd;
     const state = awareness.getLocalState() || {};

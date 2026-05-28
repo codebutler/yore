@@ -3,8 +3,8 @@
 // probe) live in js/network.js — apps just await network.ensureOnline()
 // and then call network.getTrystero() to join rooms.
 
-import { current as currentIdentity, loadOrCreate as loadIdentity } from "../../identity.js";
-import { ensureOnline, getTrystero, noteActivity } from "../../network/index.js";
+import { loadOrCreate as loadIdentity } from "../identity.js";
+import { ensureOnline, getTrystero, noteActivity } from "../network/index.js";
 import { sign, verify, newMsgId } from "./protocol.js";
 import { log, dbg, warn, payloadSize } from "./debug.js";
 
@@ -35,7 +35,7 @@ export async function joinLobby({ onActionsReady = null, ensureNetwork = false }
 
   try {
     await loadIdentity();
-  } catch (e) {
+  } catch {
     throw Object.assign(new Error("storage-unavailable"), { code: "storage-unavailable" });
   }
 
@@ -43,7 +43,7 @@ export async function joinLobby({ onActionsReady = null, ensureNetwork = false }
   let room;
   try {
     room = trystero.joinRoom({ appId: APP_ID }, LOBBY_ID);
-  } catch (e) {
+  } catch {
     throw Object.assign(new Error("relays-unreachable"), { code: "relays-unreachable" });
   }
   log("joined lobby room", LOBBY_ID);
@@ -85,7 +85,7 @@ export async function rejoinLobby({ onActionsReady = null } = {}) {
   let room;
   try {
     room = trystero.joinRoom({ appId: APP_ID }, LOBBY_ID);
-  } catch (e) {
+  } catch {
     throw Object.assign(new Error("relays-unreachable"), { code: "relays-unreachable" });
   }
   log("rejoin: joined lobby room", LOBBY_ID);

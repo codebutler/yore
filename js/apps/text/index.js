@@ -4,8 +4,13 @@
 // counts. Replaces the role Notes used to play for plain `.txt` files.
 
 import { importCss } from "../../css-import.js";
-const styles = await importCss(import.meta.url, "./style.css");
-document.adoptedStyleSheets.push(styles);
+import { tooltip } from "../../tooltip.js";
+// Adopted into this window's shadow root by mountWindow (via the manifest's
+// `styles`), not the global document — the window is isolated, so the
+// page's CSS can't leak in and ours can't leak out. Tokens/cursor vars
+// still inherit through the boundary; the shared base + glyphs come from
+// js/app-styles.js. Kept as a promise; resolveAppSheets awaits it.
+const styleSheet = importCss(import.meta.url, "./style.css");
 
 import {
   stat as vfsStat,
@@ -184,10 +189,13 @@ export function create() {
       minimized: true,
       width: wide ? 760 : 480,
       height: wide ? 460 : 360,
+      isolated: true,
+      styles: [styleSheet],
       body: () => loadTemplate("js/apps/text/template.html", "tpl-text"),
-      setup: (mountedWin) => {
+      setup: (mountedWin, root) => {
         const entry = {
           win: mountedWin,
+          root,
           area: null,
           banner: null,
           lineCol: null,
@@ -246,17 +254,17 @@ export function create() {
   }
 
   async function wireTextWindow(entry) {
-    entry.area = entry.win.querySelector(".text-area");
-    entry.banner = entry.win.querySelector(".text-banner");
-    entry.lineCol = entry.win.querySelector(".text-linecol");
-    entry.words = entry.win.querySelector(".text-words");
-    entry.chars = entry.win.querySelector(".text-chars");
-    entry.split = entry.win.querySelector(".text-split");
-    entry.areaWrap = entry.win.querySelector(".text-area-wrap");
-    entry.splitter = entry.win.querySelector(".text-splitter");
-    entry.preview = entry.win.querySelector(".text-preview");
-    entry.previewFrame = entry.win.querySelector(".text-preview-frame");
-    entry.previewToggle = entry.win.querySelector(".text-preview-toggle");
+    entry.area = entry.root.querySelector(".text-area");
+    entry.banner = entry.root.querySelector(".text-banner");
+    entry.lineCol = entry.root.querySelector(".text-linecol");
+    entry.words = entry.root.querySelector(".text-words");
+    entry.chars = entry.root.querySelector(".text-chars");
+    entry.split = entry.root.querySelector(".text-split");
+    entry.areaWrap = entry.root.querySelector(".text-area-wrap");
+    entry.splitter = entry.root.querySelector(".text-splitter");
+    entry.preview = entry.root.querySelector(".text-preview");
+    entry.previewFrame = entry.root.querySelector(".text-preview-frame");
+    entry.previewToggle = entry.root.querySelector(".text-preview-toggle");
     entry.previewToggle?.addEventListener("click", () => {
       entry.previewOn = !entry.previewOn;
       syncPreview(entry);
@@ -276,7 +284,7 @@ export function create() {
     });
     // Session status indicator — hidden until a session starts. Clicking
     // it toggles the share-info dialog (created when sharing starts).
-    entry.shareStatus = entry.win.querySelector("cb-share-status");
+    entry.shareStatus = entry.root.querySelector("cb-share-status");
     entry.shareStatus?.addEventListener("click", () => entry.shareInfo?.toggle());
     applyWritability(entry);
     await loadInto(entry);
@@ -322,7 +330,7 @@ export function create() {
     // selectionchange fires document-wide; only react when the active
     // selection is in our textarea.
     const onSelChange = () => {
-      if (document.activeElement === entry.area) updateStatus(entry);
+      if (entry.root.activeElement === entry.area) updateStatus(entry);
     };
     document.addEventListener("selectionchange", onSelChange);
     entry.removeSelListener = () => document.removeEventListener("selectionchange", onSelChange);
@@ -380,7 +388,7 @@ export function create() {
     if (!btn) return;
     const on = entry.previewOn;
     btn.setAttribute("aria-pressed", on ? "true" : "false");
-    btn.dataset.tooltip = on ? "Hide preview" : "Show preview";
+    tooltip(btn, on ? "Hide preview" : "Show preview");
     btn.classList.toggle("is-active", on);
     const icon = btn.querySelector(".px-icon");
     if (icon) icon.className = "px-icon " + (on ? "px-eye" : "px-eye-off");
@@ -460,16 +468,11 @@ export function create() {
   // only at build time, so update the rendered title element directly too.
   function setPeerTitle(entry, name) {
     if (!entry.win || !name) return;
-    entry.win.setAttribute("label", name);
-    const titleEl = entry.win.querySelector(".cb-title-label");
-    if (titleEl?.firstChild) titleEl.firstChild.nodeValue = name;
+    entry.win.setTitle(name);
   }
 
   function updateTitle(entry) {
-    const label = pathLabel(entry.path);
-    entry.win.setAttribute("label", label);
-    const titleEl = entry.win.querySelector(".cb-title-label");
-    if (titleEl?.firstChild) titleEl.firstChild.nodeValue = label;
+    entry.win.setTitle(pathLabel(entry.path));
   }
 
   async function loadInto(entry) {
@@ -564,10 +567,13 @@ export function create() {
       minimized: true,
       width: 480,
       height: 360,
+      isolated: true,
+      styles: [styleSheet],
       body: () => loadTemplate("js/apps/text/template.html", "tpl-text"),
-      setup: (mountedWin) => {
+      setup: (mountedWin, root) => {
         const entry = {
           win: mountedWin,
+          root,
           area: null,
           banner: null,
           lineCol: null,
@@ -590,12 +596,12 @@ export function create() {
   }
 
   async function wirePeerWindow(entry, descriptor) {
-    entry.area = entry.win.querySelector(".text-area");
-    entry.banner = entry.win.querySelector(".text-banner");
-    entry.lineCol = entry.win.querySelector(".text-linecol");
-    entry.words = entry.win.querySelector(".text-words");
-    entry.chars = entry.win.querySelector(".text-chars");
-    entry.shareStatus = entry.win.querySelector("cb-share-status");
+    entry.area = entry.root.querySelector(".text-area");
+    entry.banner = entry.root.querySelector(".text-banner");
+    entry.lineCol = entry.root.querySelector(".text-linecol");
+    entry.words = entry.root.querySelector(".text-words");
+    entry.chars = entry.root.querySelector(".text-chars");
+    entry.shareStatus = entry.root.querySelector("cb-share-status");
     entry.shareStatus?.addEventListener("click", () => entry.shareInfo?.toggle());
     entry.shareInfo = makeShareInfo({
       app: "text",
@@ -613,7 +619,7 @@ export function create() {
     entry.area.readOnly = true;
     entry.area.addEventListener("input", () => updateStatus(entry));
     const onSelChange = () => {
-      if (document.activeElement === entry.area) updateStatus(entry);
+      if (entry.root.activeElement === entry.area) updateStatus(entry);
     };
     document.addEventListener("selectionchange", onSelChange);
     entry.removeSelListener = () => document.removeEventListener("selectionchange", onSelChange);

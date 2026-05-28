@@ -2,7 +2,7 @@
 // growing walls and ball collisions, letting walls lean against window
 // edges.
 
-import { makeWallpaperHost } from "../lib/toy-shell.js";
+import { makeWallpaperHost } from "../../lib/toy-shell.js";
 import { createGame } from "./game.js";
 
 export function create() {

@@ -120,7 +120,7 @@ function audioContextOf(m) {
   return m?.SDL2?.audioContext || m?.audioContext || null;
 }
 
-export async function bootEngine({ canvas = null, stage = null, extraArgs = [] } = {}) {
+export async function bootEngine({ canvas = null, stage: _stage = null, extraArgs = [] } = {}) {
   if (engineHandle) return engineHandle;
   if (bootPromise) return bootPromise;
   if (!canvas) throw new Error("bootEngine: canvas is required");
@@ -268,10 +268,19 @@ export async function bootEngine({ canvas = null, stage = null, extraArgs = [] }
     // focus off the canvas and arrows/letters mysteriously stop
     // working until the user clicks back on the canvas itself.
     canvas.focus();
-    const win = canvas.closest("cb-window");
+    // The canvas lives inside the cb-window's shadow root (isolated apps
+    // mount their body into a shadow on cb-body), so closest() can't walk
+    // out to the cb-window directly. Cross the boundary via the canvas's
+    // root host (the cb-body), then closest() from light DOM finds the
+    // window. Falls back to a plain closest() for the non-isolated case.
+    const canvasRoot = /** @type {any} */ (canvas.getRootNode());
+    const win = (canvasRoot.host || canvas).closest("cb-window");
     if (win) {
-      const refocus = (e) => {
-        if (canvas.isConnected && document.activeElement !== canvas) {
+      const refocus = (_e) => {
+        // activeElement on `document` only ever resolves to the shadow
+        // HOST when focus is inside a shadow root — compare against the
+        // canvas's own root's activeElement so we don't endlessly refocus.
+        if (canvas.isConnected && canvasRoot.activeElement !== canvas) {
           canvas.focus({ preventScroll: true });
         }
       };

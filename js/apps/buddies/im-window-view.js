@@ -12,8 +12,8 @@ import {
 import { isMobile } from "../../mobile.js";
 import { loadTemplate } from "../../template-loader.js";
 import { current as currentIdentity } from "../../identity.js";
-import { getLobbyActions, sign, newMsgId } from "./net.js";
-import { findPeerByPubkey, getRecord, getRoster, TOPIC_PRESENCE_CHANGED } from "./presence.js";
+import { getLobbyActions, sign, newMsgId } from "../../buddies/net.js";
+import { findPeerByPubkey, getRecord, TOPIC_PRESENCE_CHANGED } from "../../buddies/presence.js";
 import { on as busOn } from "../../bus.js";
 import {
   addMessage,
@@ -24,10 +24,12 @@ import {
   removeBuddy,
 } from "./storage.js";
 import { smileyize } from "./smileys.js";
-import { messageDing } from "./sounds.js";
+import { messageDing } from "../../buddies/sounds.js";
 import { identiconSvg } from "./identicon.js";
 import { wireComposer } from "./composer.js";
 import * as buddyList from "./buddy-list-view.js";
+// Shared per-window stylesheet, adopted into each IM window's shadow root.
+import { styleSheet } from "./index.js";
 
 const windows = new Map(); // pubkey -> { win, elements, ui state }
 
@@ -70,23 +72,26 @@ async function buildBody() {
   return loadTemplate("js/apps/buddies/template.html", "tpl-talk-im");
 }
 
-function captureElements(win) {
+// `root` is the window's shadow content root (captured in openFor's setup).
+// All body queries go through it — the window element only owns the
+// light-DOM chrome now.
+function captureElements(root) {
   return {
-    log: win.querySelector(".cb-talk-im-log"),
-    typing: win.querySelector(".cb-talk-im-typing"),
-    text: win.querySelector(".cb-talk-im-textarea"),
-    send: win.querySelector(".cb-talk-im-send"),
-    warnBtn: win.querySelector(".cb-talk-im-warn"),
-    blockBtn: win.querySelector(".cb-talk-im-block"),
-    addBuddyBtn: win.querySelector(".cb-talk-im-addbuddy"),
-    infoBtn: win.querySelector(".cb-talk-im-getinfo"),
-    avatar: win.querySelector(".cb-talk-im-avatar"),
-    avatarImg: win.querySelector(".cb-talk-im-avatar-img"),
-    smileyBtn: win.querySelector(".cb-talk-smiley-btn"),
-    fmtBold: win.querySelector('[data-fmt="bold"]'),
-    fmtItalic: win.querySelector('[data-fmt="italic"]'),
-    fmtUnderline: win.querySelector('[data-fmt="underline"]'),
-    color: win.querySelector(".cb-talk-tool-color input"),
+    log: root.querySelector(".cb-talk-im-log"),
+    typing: root.querySelector(".cb-talk-im-typing"),
+    text: root.querySelector(".cb-talk-im-textarea"),
+    send: root.querySelector(".cb-talk-im-send"),
+    warnBtn: root.querySelector(".cb-talk-im-warn"),
+    blockBtn: root.querySelector(".cb-talk-im-block"),
+    addBuddyBtn: root.querySelector(".cb-talk-im-addbuddy"),
+    infoBtn: root.querySelector(".cb-talk-im-getinfo"),
+    avatar: root.querySelector(".cb-talk-im-avatar"),
+    avatarImg: root.querySelector(".cb-talk-im-avatar-img"),
+    smileyBtn: root.querySelector(".cb-talk-smiley-btn"),
+    fmtBold: root.querySelector('[data-fmt="bold"]'),
+    fmtItalic: root.querySelector('[data-fmt="italic"]'),
+    fmtUnderline: root.querySelector('[data-fmt="underline"]'),
+    color: root.querySelector(".cb-talk-tool-color input"),
   };
 }
 
@@ -373,11 +378,14 @@ export async function openFor(pubkey, { focusInput = true, bringToFront = true }
   let state = windows.get(pubkey);
   if (state) {
     showWindowGroup(state.win, { bringToFront });
-    if (focusInput && bringToFront) state.win.querySelector(".cb-talk-im-textarea")?.focus();
+    if (focusInput && bringToFront) state.root.querySelector(".cb-talk-im-textarea")?.focus();
     return state;
   }
   const record = getRecord(findPeerByPubkey(pubkey));
   const screenName = record?.screenName || "(unknown)";
+  // Capture the shadow content root in setup; all body queries route
+  // through it (the window element only owns the light-DOM chrome).
+  let root = null;
   const win = await mountWindow({
     app: "buddies",
     title: screenName,
@@ -388,7 +396,12 @@ export async function openFor(pubkey, { focusInput = true, bringToFront = true }
     // hand-pick pixels that track with content changes.
     minWidth: "content",
     minHeight: "content",
+    isolated: true,
+    styles: [styleSheet],
     body: buildBody,
+    setup: (_win, contentRoot) => {
+      root = contentRoot;
+    },
   });
   // Desktop opens at 440×380; mobile auto-maximize from app-mount fills
   // the viewport, so don't clobber its dimensions there.
@@ -399,9 +412,10 @@ export async function openFor(pubkey, { focusInput = true, bringToFront = true }
   // Tag the window so the TOPIC_BEFORE_CLOSE listener at the top of this
   // file can identify which Map entry to drop when the user clicks ×.
   win.dataset.pubkey = pubkey;
-  const elements = captureElements(win);
+  const elements = captureElements(root);
   state = {
     win,
+    root,
     elements,
     pubkey,
     screenName,
@@ -563,13 +577,12 @@ export function startWatchingPresence() {
   });
 }
 
-// Update the window's title attribute *and* the live title-bar text so a
-// rename propagates to both the taskbar (via window-manager's mutation
-// observer) and the visible chrome.
+// Update the window's title so a rename propagates to both the taskbar
+// (via window-manager's mutation observer) and the visible chrome.
+// setTitle stores the name in natural case (CSS uppercases .cb-title for
+// the chrome) and reflows the rendered title-bar label.
 function renameWindow(win, screenName) {
-  win.setAttribute("title", screenName);
-  const titleEl = win.querySelector(".cb-title-label");
-  if (titleEl?.firstChild) titleEl.firstChild.nodeValue = screenName.toUpperCase();
+  win.setTitle(screenName);
 }
 
 function appendSystemRow(state, text) {

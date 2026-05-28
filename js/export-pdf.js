@@ -28,7 +28,7 @@ const RASTER_SCALE = 2; // html2canvas oversample for legible text
 // ── Plain text (Text) ────────────────────────────────────────────────
 // Lays out the text as real PDF text (Courier) with word-wrap +
 // pagination. Output is selectable + tiny, unlike a rasterized capture.
-export function pdfFromText(text, opts = {}) {
+export function pdfFromText(text, _opts = {}) {
   const doc = new JsPdf({ unit: "pt", format: "letter", orientation: "portrait" });
   doc.setFont("courier", "normal");
   doc.setFontSize(11);

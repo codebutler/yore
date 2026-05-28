@@ -2,9 +2,14 @@ import { stampLine, strokeRect, strokeEllipse, floodFill } from "../../pixel-dra
 
 const ERASER = "#ffffff";
 
-export function attachPaintTool(win, { scheduleSave }) {
-  const cardEl = win.querySelector(".slide-card");
-  const subbar = win.querySelector(".slide-paint-toolbar");
+// `root` is the window's content root (a ShadowRoot for isolated windows)
+// so the toolbar + card queries pierce the boundary.
+export function attachPaintTool(win, root, { scheduleSave }) {
+  const cardEl = root.querySelector(".slide-card");
+  const subbar = root.querySelector(".slide-paint-toolbar");
+  // slide-paint-active lives on the shadow host (cb-body) so the
+  // shadow-adopted CSS reacts to it via :host(.slide-paint-active).
+  const host = /** @type {HTMLElement} */ (root.host || win);
   let ptool = "pencil";
   let color = "#000000";
   let size = 1;
@@ -17,7 +22,7 @@ export function attachPaintTool(win, { scheduleSave }) {
     startY = 0;
   let snapshot = null;
 
-  win.querySelectorAll(".slide-paint-tool").forEach((b) => {
+  root.querySelectorAll(".slide-paint-tool").forEach((b) => {
     b.addEventListener("click", () => {
       ptool = b.dataset.ptool;
       subbar.querySelectorAll("button").forEach((x) => {
@@ -36,14 +41,14 @@ export function attachPaintTool(win, { scheduleSave }) {
   function activate() {
     if (active) return;
     active = true;
-    win.classList.add("slide-paint-active");
+    host.classList.add("slide-paint-active");
     const layer = win._instance.editLayer;
     const canvas = /** @type {HTMLCanvasElement | null} */ (
       cardEl.querySelector(`canvas.slide-paint[data-layer="${layer}"]`)
     );
     if (!canvas) {
       active = false;
-      win.classList.remove("slide-paint-active");
+      host.classList.remove("slide-paint-active");
       return;
     }
     ctx = canvas.getContext("2d");
@@ -57,7 +62,7 @@ export function attachPaintTool(win, { scheduleSave }) {
   function deactivate() {
     if (!active) return;
     active = false;
-    win.classList.remove("slide-paint-active");
+    host.classList.remove("slide-paint-active");
     commit();
   }
 

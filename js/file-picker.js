@@ -40,8 +40,22 @@ import { createFolderView } from "./folder-view.js";
 import { createGlyph } from "./icon-glyph.js";
 import { createPathBar } from "./path-bar.js";
 import { pushHandler, isTextInput } from "./keyboard.js";
+import { importCss } from "./css-import.js";
 
 const VIEW_KEY = "cb.file-picker.view";
+
+// The picker body renders inside the dialog's shadow root, so its styling must
+// be adopted there (global stylesheets can't reach the shadow). It composes
+// the same widgets Filer does — path bar, folder view (grid/list), view-toggle
+// segmented buttons, desktop-icon tiles — so it adopts the same sheet set plus
+// its own cb-file-picker.css. Passed to customDialog's `styles`.
+const pickerSheets = [
+  importCss(import.meta.url, "../css/cb-file-picker.css"),
+  importCss(import.meta.url, "../css/cb-path-bar.css"),
+  importCss(import.meta.url, "../css/cb-folder-view.css"),
+  importCss(import.meta.url, "../css/cb-view-toggle.css"),
+  importCss(import.meta.url, "../css/cb-desktop-icon.css"),
+];
 
 const SHORTCUTS = [
   { path: "/", icon: "px-pc-case", label: "PC" },
@@ -389,6 +403,7 @@ export async function pickPath({
     okLabel,
     cancelLabel: "Cancel",
     parent,
+    styles: pickerSheets,
   });
   offKeyNav();
   pathBar.destroy(); // pop the path-edit handler if the dialog closed mid-edit

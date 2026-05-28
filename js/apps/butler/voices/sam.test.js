@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { test, expect } from "bun:test";
 import { sanitizeForSam } from "./sam.js";
 

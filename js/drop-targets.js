@@ -167,13 +167,6 @@ export function makeDraggable(
   // → drag still works internally, just no host-OS download.
   let dragOutEntry = null;
   let dragOutBlobUrl = null;
-  function revokeDragOutUrl() {
-    if (dragOutBlobUrl) {
-      URL.revokeObjectURL(dragOutBlobUrl);
-      dragOutBlobUrl = null;
-    }
-    dragOutEntry = null;
-  }
   if (srcPath) {
     let prepInFlight = false;
     async function prepareDragOut() {

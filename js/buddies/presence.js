@@ -4,11 +4,11 @@
 
 import { getLobbyActions } from "./net.js";
 import { sign, verify } from "./protocol.js";
-import { current as currentIdentity } from "../../identity.js";
+import { current as currentIdentity } from "../identity.js";
 import { log, dbg, warn, shortPub } from "./debug.js";
 import { doorOpen, doorSlam } from "./sounds.js";
-import { activityProp } from "../../activity.js";
-import { emit as busEmit } from "../../bus.js";
+import { activityProp } from "../activity.js";
+import { emit as busEmit } from "../bus.js";
 
 export const TOPIC_PRESENCE_CHANGED = "cb.buddies.presence.changed";
 

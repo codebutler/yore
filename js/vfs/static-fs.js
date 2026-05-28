@@ -65,7 +65,7 @@ export function staticFs({ mountPath, subtree, xattrs = {} }) {
         type: "folder",
         name,
         path: fullSub,
-        ...(xattrs[fullSub] || {}),
+        ...xattrs[fullSub],
       });
     });
   }
@@ -75,7 +75,7 @@ export function staticFs({ mountPath, subtree, xattrs = {} }) {
       type: "folder",
       name: basename(sub),
       path: sub,
-      ...(xattrs[sub] || {}),
+      ...xattrs[sub],
     });
   }
 

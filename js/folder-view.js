@@ -76,7 +76,7 @@ export function createFolderView(opts) {
   /** @type {Set<string>} */
   let selectionSet = new Set(opts.selection || []);
   /** @type {string | null} */
-  let anchor = null;
+  let _anchor = null;
   const multi = !!opts.multi;
   const selectableTypes = opts.selectableTypes || null;
   // When false, folder tiles are non-selectable (e.g. picker 'file' mode).
@@ -261,6 +261,9 @@ export function createFolderView(opts) {
         onContextMenu: (e) =>
           openIconMenu(e.clientX, e.clientY, entry, {
             onOpen: (en) => onOpen(en),
+            // Scope inline-rename's tile lookup to this view's root (a shadow
+            // root when the host app is isolated, e.g. Filer).
+            root: /** @type {any} */ (e.target).getRootNode(),
           }),
       }),
     );
@@ -401,7 +404,7 @@ export function createFolderView(opts) {
 
     function commitSelection() {
       selectionSet = new Set(sel);
-      anchor = anch;
+      _anchor = anch;
       notifySelection();
       table.refresh();
     }
@@ -461,7 +464,10 @@ export function createFolderView(opts) {
       const entry = rows[idx]?.original;
       if (!entry) return;
       e.preventDefault();
-      openIconMenu(e.clientX, e.clientY, entry, { onOpen: (en) => onOpen(en) });
+      openIconMenu(e.clientX, e.clientY, entry, {
+        onOpen: (en) => onOpen(en),
+        root: /** @type {any} */ (e.target).getRootNode(),
+      });
     });
 
     table.onRowEl = (tr, entry) => {
@@ -542,7 +548,7 @@ export function createFolderView(opts) {
   function navigate(path) {
     currentPath = path;
     selectionSet.clear();
-    anchor = null;
+    _anchor = null;
     notifySelection();
     render();
   }
@@ -557,7 +563,7 @@ export function createFolderView(opts) {
 
   function setSelection(set) {
     selectionSet = new Set(set);
-    anchor = null;
+    _anchor = null;
     notifySelection();
     render();
   }

@@ -1,263 +1,266 @@
-/* Page — rich-text word processor with FancyText. Scoped on the stable
-   `app` attribute (titles vary per file path). Uses the project's
+/* Page — rich-text word processor with FancyText. Uses the project's
    --c-accent / --c-fg / --bg-* tokens (css/tokens.css) so the chrome
    matches cb-window and adopts dark mode without separate overrides.
    Internal class names keep the `write-*` prefix — historical, predates
-   the Write → Doc → Page rename; kept to avoid a sprawling CSS churn. */
+   the Write → Doc → Page rename; kept to avoid a sprawling CSS churn.
 
-@scope (cb-window[app="page"]) {
-  .write-body {
-    width: 100%;
-    height: 100%;
-    min-width: 480px;
-    min-height: 360px;
-    box-sizing: border-box;
-    display: flex;
-    flex-direction: column;
-    background: var(--bg-window);
-    color: rgb(var(--c-fg));
-  }
+   This app is isolated (shadow DOM): style.css is adopted into the window's
+   shadow root, so the boundary IS the scope — rules are written bare, with no
+   scope wrapper. The body-appended dialog/print rules below still live at the
+   top level (they target nodes outside the shadow). */
 
-  .write-banner {
-    flex: 0 0 auto;
-    padding: 4px 10px;
-    background: rgb(var(--c-accent) / 0.08);
-    border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
-    color: rgb(var(--c-fg));
-    font-size: 12px;
-  }
+.write-body {
+  width: 100%;
+  height: 100%;
+  min-width: 480px;
+  min-height: 360px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-window);
+  color: rgb(var(--c-fg));
+}
 
-  /* Wrap onto a second row when the window is narrow — the only piece
-     of layout that diverges from the shared cb-toolbar baseline. */
-  .write-toolbar {
-    flex-wrap: wrap;
-    row-gap: 4px;
-    font-size: 12px;
-  }
-  .write-toolbar .write-divider {
-    width: 1px;
-    align-self: stretch;
-    background: rgb(var(--c-accent) / 0.3);
-    margin: 2px 2px;
-  }
+.write-banner {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  background: rgb(var(--c-accent) / 0.08);
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
+  color: rgb(var(--c-fg));
+  font-size: 12px;
+}
 
-  /* Toolbar <button>s inherit shared cb-toolbar > button rules
-     (flex centering, border, hover, [data-active]) from base.css. */
-  .write-toolbar select,
-  .write-toolbar .write-btn,
-  .write-toolbar input[type="color"] {
-    height: 22px;
-    font-size: 12px;
-  }
-  .write-toolbar cb-select {
-    height: 22px;
-    font-size: 12px;
-    padding-top: 0;
-    padding-bottom: 0;
-  }
-  .write-toolbar input[type="color"] {
-    width: 30px;
-    padding: 1px;
-  }
-  .write-toolbar .write-spacer { flex: 1 1 auto; }
+/* Wrap onto a second row when the window is narrow — the only piece
+   of layout that diverges from the shared cb-toolbar baseline. */
+.write-toolbar {
+  flex-wrap: wrap;
+  row-gap: 4px;
+  font-size: 12px;
+}
+.write-toolbar .write-divider {
+  width: 1px;
+  align-self: stretch;
+  background: rgb(var(--c-accent) / 0.3);
+  margin: 2px 2px;
+}
 
-  .write-editor {
-    flex: 1 1 auto;
-    overflow-y: auto;
-    padding: 16px 20px;
-    font-family: 'Times New Roman', Times, serif;
-    font-size: 14px;
-    line-height: 1.5;
-    background: var(--bg-input);
-    color: rgb(var(--c-fg));
-    outline: 0;
-  }
-  .write-editor:empty::before {
-    content: 'Start typing…';
-    color: rgb(var(--c-fg) / 0.45);
-    pointer-events: none;
-  }
-  .write-editor[contenteditable="false"] {
-    background: rgb(var(--c-accent) / 0.04);
-    cursor: var(--cursor-default);
-  }
+/* Toolbar <button>s inherit shared cb-toolbar > button rules
+   (flex centering, border, hover, [data-active]) from base.css. */
+.write-toolbar select,
+.write-toolbar .write-btn,
+.write-toolbar input[type="color"] {
+  height: 22px;
+  font-size: 12px;
+}
+.write-toolbar cb-select {
+  height: 22px;
+  font-size: 12px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.write-toolbar input[type="color"] {
+  width: 30px;
+  padding: 1px;
+}
+.write-toolbar .write-spacer { flex: 1 1 auto; }
 
-  .write-status { justify-content: space-between; gap: 12px; }
-  .write-status .write-count {
-    display: inline-flex;
-    gap: 12px;
-  }
-  .write-status .write-path {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
+.write-editor {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 16px 20px;
+  font-family: 'Times New Roman', Times, serif;
+  font-size: 14px;
+  line-height: 1.5;
+  background: var(--bg-input);
+  color: rgb(var(--c-fg));
+  outline: 0;
+}
+.write-editor:empty::before {
+  content: 'Start typing…';
+  color: rgb(var(--c-fg) / 0.45);
+  pointer-events: none;
+}
+.write-editor[contenteditable="false"] {
+  background: rgb(var(--c-accent) / 0.04);
+  cursor: var(--cursor-default);
+}
 
-  /* Find/Replace panel — slots between the toolbar and the editor.
-     Hidden by default; openFind() unhides. Two stacked rows of inputs
-     + buttons. */
-  .write-find-panel {
-    flex: 0 0 auto;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding: 4px 6px;
-    background: rgb(var(--c-accent) / 0.06);
-    border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
-  }
-  .write-find-panel .write-find-row {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-  }
-  /* Visual chrome from global input[type=text/search] in base.css. Only
-     the find-panel-specific overrides (compact height, mono typeface,
-     tighter padding, flex behavior) live here. */
-  .write-find-panel input[type="search"],
-  .write-find-panel input[type="text"] {
-    flex: 1 1 auto;
-    min-width: 80px;
-    height: 22px;
-    padding: 0 6px;
-    font-family: 'Geist Mono', monospace;
-    font-size: 12px;
-  }
-  .write-find-panel button {
-    height: 22px;
-    border: 1px solid rgb(var(--c-accent) / 0.35);
-    background: var(--bg-button);
-    color: rgb(var(--c-fg) / 0.85);
-    padding: 0 8px;
-    font-family: 'Geist Mono', monospace;
-    font-size: 12px;
-    cursor: var(--cursor-pointer);
-  }
-  .write-find-panel button:hover { background: rgb(var(--c-accent) / 0.1); }
-  .write-find-panel .write-find-count {
-    min-width: 44px;
-    text-align: right;
-    font-family: 'Geist Mono', monospace;
-    font-size: 11px;
-    color: rgb(var(--c-fg) / 0.6);
-  }
-  .write-find-panel .write-find-toggle {
-    font-family: 'Geist Mono', monospace;
-    font-size: 11px;
-    color: rgb(var(--c-fg) / 0.7);
-  }
+.write-status { justify-content: space-between; gap: 12px; }
+.write-status .write-count {
+  display: inline-flex;
+  gap: 12px;
+}
+.write-status .write-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
-  /* Highlight in the editor for find matches. The .active match is the
-     one Replace will act on next, so it gets a stronger color. */
-  .write-editor span.write-find-hit {
-    background: rgb(var(--c-accent) / 0.25);
-    border-radius: 1px;
-  }
-  .write-editor span.write-find-hit.active {
-    background: rgb(var(--c-accent) / 0.5);
-    color: rgb(var(--c-fg));
-  }
+/* Find/Replace panel — slots between the toolbar and the editor.
+   Hidden by default; openFind() unhides. Two stacked rows of inputs
+   + buttons. */
+.write-find-panel {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 6px;
+  background: rgb(var(--c-accent) / 0.06);
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
+}
+.write-find-panel .write-find-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+/* Visual chrome from global input[type=text/search] in base.css. Only
+   the find-panel-specific overrides (compact height, mono typeface,
+   tighter padding, flex behavior) live here. */
+.write-find-panel input[type="search"],
+.write-find-panel input[type="text"] {
+  flex: 1 1 auto;
+  min-width: 80px;
+  height: 22px;
+  padding: 0 6px;
+  font-family: 'Geist Mono', monospace;
+  font-size: 12px;
+}
+.write-find-panel button {
+  height: 22px;
+  border: 1px solid rgb(var(--c-accent) / 0.35);
+  background: var(--bg-button);
+  color: rgb(var(--c-fg) / 0.85);
+  padding: 0 8px;
+  font-family: 'Geist Mono', monospace;
+  font-size: 12px;
+  cursor: var(--cursor-pointer);
+}
+.write-find-panel button:hover { background: rgb(var(--c-accent) / 0.1); }
+.write-find-panel .write-find-count {
+  min-width: 44px;
+  text-align: right;
+  font-family: 'Geist Mono', monospace;
+  font-size: 11px;
+  color: rgb(var(--c-fg) / 0.6);
+}
+.write-find-panel .write-find-toggle {
+  font-family: 'Geist Mono', monospace;
+  font-size: 11px;
+  color: rgb(var(--c-fg) / 0.7);
+}
 
-  /* FancyText selected state inside the editor — outline + draws attention
-     without modifying layout. Backspace/Delete on a selected FancyText
-     removes it (handled in index.js). */
-  svg.fancytext {
-    margin: 0 2px;
-    max-width: 100%;
-  }
-  svg.fancytext.selected {
-    outline: 2px dashed rgb(var(--c-accent));
-    outline-offset: 2px;
-    border-radius: 2px;
-  }
+/* Highlight in the editor for find matches. The .active match is the
+   one Replace will act on next, so it gets a stronger color. */
+.write-editor span.write-find-hit {
+  background: rgb(var(--c-accent) / 0.25);
+  border-radius: 1px;
+}
+.write-editor span.write-find-hit.active {
+  background: rgb(var(--c-accent) / 0.5);
+  color: rgb(var(--c-fg));
+}
 
-  /* Inserted clipart inherits paragraph baseline so it sits inline with
-     surrounding text. Size cap keeps a giant SVG from blowing out the
-     page; users can resize via CSS later if a per-item handle lands.
-     The .selected outline mirrors svg.fancytext.selected; the float
-     popover commits to inline `style` so margins set there override
-     the defaults below. */
-  img.clipart {
-    display: inline-block;
-    vertical-align: middle;
-    max-width: 160px;
-    max-height: 120px;
-    margin: 0 2px;
-  }
-  img.clipart.selected {
-    outline: 2px dashed rgb(var(--c-accent));
-    outline-offset: 2px;
-    border-radius: 2px;
-  }
+/* FancyText selected state inside the editor — outline + draws attention
+   without modifying layout. Backspace/Delete on a selected FancyText
+   removes it (handled in index.js). */
+svg.fancytext {
+  margin: 0 2px;
+  max-width: 100%;
+}
+svg.fancytext.selected {
+  outline: 2px dashed rgb(var(--c-accent));
+  outline-offset: 2px;
+  border-radius: 2px;
+}
 
-  /* Float popover — small toolbar that appears above a selected
-     floatable element. Positioned absolutely inside .write-body via
-     float.js, so .write-body needs position:relative (set inline by
-     float.js when missing). Sits above the editor at z-index 5 — far
-     below cb-dialog (10000+) but above editor content. */
-  .write-float-popover {
-    position: absolute;
-    z-index: 5;
-    display: flex;
-    gap: 2px;
-    padding: 2px;
-    background: var(--bg-window);
-    border: 1px solid rgb(var(--c-accent) / 0.5);
-    border-radius: 4px;
-    box-shadow: 0 2px 8px rgb(0 0 0 / 0.3);
-    color: rgb(var(--c-fg));
-  }
-  .write-float-popover .write-float-btn {
-    border: none;
-    background: transparent;
-    color: rgb(var(--c-fg) / 0.85);
-    width: 26px;
-    height: 24px;
-    font-size: 14px;
-    line-height: 1;
-    cursor: var(--cursor-pointer);
-    border-radius: 3px;
-  }
-  .write-float-popover .write-float-btn:hover {
-    background: rgb(var(--c-accent) / 0.15);
-    color: rgb(var(--c-fg));
-  }
-  .write-float-popover .write-float-btn[data-active="true"] {
-    background: rgb(var(--c-accent) / 0.3);
-    color: rgb(var(--c-fg));
-  }
+/* Inserted clipart inherits paragraph baseline so it sits inline with
+   surrounding text. Size cap keeps a giant SVG from blowing out the
+   page; users can resize via CSS later if a per-item handle lands.
+   The .selected outline mirrors svg.fancytext.selected; the float
+   popover commits to inline `style` so margins set there override
+   the defaults below. */
+img.clipart {
+  display: inline-block;
+  vertical-align: middle;
+  max-width: 160px;
+  max-height: 120px;
+  margin: 0 2px;
+}
+img.clipart.selected {
+  outline: 2px dashed rgb(var(--c-accent));
+  outline-offset: 2px;
+  border-radius: 2px;
+}
 
-  /* Block-style defaults. The editor inherits font-family/size from
-     .write-editor, but headings/quote/pre need visual weight or they
-     look identical to a paragraph (and the user can't tell whether
-     formatBlock actually applied). */
-  .write-editor h1 { font-size: 1.8em; margin: 0.5em 0 0.3em; font-weight: 700; }
-  .write-editor h2 { font-size: 1.45em; margin: 0.5em 0 0.3em; font-weight: 700; }
-  .write-editor h3 { font-size: 1.2em; margin: 0.5em 0 0.3em; font-weight: 700; }
-  .write-editor blockquote {
-    margin: 0.5em 0 0.5em 0;
-    padding: 4px 0 4px 12px;
-    border-left: 3px solid rgb(var(--c-accent) / 0.4);
-    color: rgb(var(--c-fg) / 0.7);
-    font-style: italic;
-  }
-  .write-editor pre {
-    margin: 0.5em 0;
-    padding: 8px 10px;
-    background: rgb(var(--c-accent) / 0.06);
-    border: 1px solid rgb(var(--c-accent) / 0.3);
-    font-family: 'Geist Mono', Menlo, monospace;
-    font-size: 13px;
-    white-space: pre-wrap;
-  }
-  .write-editor a {
-    color: rgb(var(--c-accent));
-    text-decoration: underline;
-    cursor: var(--cursor-pointer);
-  }
+/* Float popover — small toolbar that appears above a selected
+   floatable element. Positioned absolutely inside .write-body via
+   float.js, so .write-body needs position:relative (set inline by
+   float.js when missing). Sits above the editor at z-index 5 — far
+   below cb-dialog (10000+) but above editor content. */
+.write-float-popover {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  background: var(--bg-window);
+  border: 1px solid rgb(var(--c-accent) / 0.5);
+  border-radius: 4px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.3);
+  color: rgb(var(--c-fg));
+}
+.write-float-popover .write-float-btn {
+  border: none;
+  background: transparent;
+  color: rgb(var(--c-fg) / 0.85);
+  width: 26px;
+  height: 24px;
+  font-size: 14px;
+  line-height: 1;
+  cursor: var(--cursor-pointer);
+  border-radius: 3px;
+}
+.write-float-popover .write-float-btn:hover {
+  background: rgb(var(--c-accent) / 0.15);
+  color: rgb(var(--c-fg));
+}
+.write-float-popover .write-float-btn[data-active="true"] {
+  background: rgb(var(--c-accent) / 0.3);
+  color: rgb(var(--c-fg));
+}
+
+/* Block-style defaults. The editor inherits font-family/size from
+   .write-editor, but headings/quote/pre need visual weight or they
+   look identical to a paragraph (and the user can't tell whether
+   formatBlock actually applied). */
+.write-editor h1 { font-size: 1.8em; margin: 0.5em 0 0.3em; font-weight: 700; }
+.write-editor h2 { font-size: 1.45em; margin: 0.5em 0 0.3em; font-weight: 700; }
+.write-editor h3 { font-size: 1.2em; margin: 0.5em 0 0.3em; font-weight: 700; }
+.write-editor blockquote {
+  margin: 0.5em 0 0.5em 0;
+  padding: 4px 0 4px 12px;
+  border-left: 3px solid rgb(var(--c-accent) / 0.4);
+  color: rgb(var(--c-fg) / 0.7);
+  font-style: italic;
+}
+.write-editor pre {
+  margin: 0.5em 0;
+  padding: 8px 10px;
+  background: rgb(var(--c-accent) / 0.06);
+  border: 1px solid rgb(var(--c-accent) / 0.3);
+  font-family: 'Geist Mono', Menlo, monospace;
+  font-size: 13px;
+  white-space: pre-wrap;
+}
+.write-editor a {
+  color: rgb(var(--c-accent));
+  text-decoration: underline;
+  cursor: var(--cursor-pointer);
 }
 
 /* FancyText picker dialog — rendered inside .cb-dialog appended to <body>,
-   so these rules MUST live outside the @scope block. The base
+   so these rules MUST stay at the top level (the dialog is NOT inside the
+   app's shadow root, so the adopted app styles can't reach it). The base
    .cb-dialog has max-width: 440px which is too narrow for the 6-column
    tile grid; widen it when the picker is the dialog body. */
 .cb-dialog:has(.ft-picker) {
@@ -360,45 +363,25 @@
   background: rgb(var(--c-accent) / 0.1);
 }
 
-/* Print stylesheet. When a Write window is set to .printing (by
-   printEntry in index.js) and html gets .write-printing, hide every
-   other window + the desktop chrome and let the editor body flow over
-   pages naturally. Lives at top level (not in @scope) because print
-   rules need to target html/body and siblings of the target window. */
+/* Print stylesheet — shadow-internal half. This sheet is adopted into the
+   window's shadow root, so it can only reach nodes INSIDE the shadow (the
+   editor body + chrome). The light-DOM half — hiding other windows, the
+   desktop, and the titlebar, and neutralizing the cb-window frame — lives in
+   a document-level sheet injected by printEntry in index.js (the shadow host
+   gets a `.printing` class so :host(.printing) below activates in step).
+   `:host` here is the cb-body shadow host that printEntry tags. */
 @media print {
-  html.write-printing,
-  html.write-printing body {
-    background: #fff !important;
-    overflow: visible !important;
-  }
-  html.write-printing body > *:not(cb-window),
-  html.write-printing cb-window:not(.printing) {
+  :host(.printing) .write-toolbar,
+  :host(.printing) .write-status,
+  :host(.printing) .write-banner,
+  :host(.printing) .write-find-panel {
     display: none !important;
   }
-  html.write-printing cb-window.printing {
-    position: static !important;
-    width: auto !important;
-    height: auto !important;
-    max-width: none !important;
-    max-height: none !important;
-    box-shadow: none !important;
-    border: none !important;
-    background: #fff !important;
-    overflow: visible !important;
-    transform: none !important;
-  }
-  html.write-printing cb-window.printing .cb-titlebar,
-  html.write-printing cb-window.printing .write-toolbar,
-  html.write-printing cb-window.printing .write-status,
-  html.write-printing cb-window.printing .write-banner,
-  html.write-printing cb-window.printing .write-find-panel {
-    display: none !important;
-  }
-  html.write-printing cb-window.printing .write-body {
+  :host(.printing) .write-body {
     display: block !important;
     background: #fff !important;
   }
-  html.write-printing cb-window.printing .write-editor {
+  :host(.printing) .write-editor {
     position: static !important;
     width: auto !important;
     height: auto !important;
@@ -411,9 +394,8 @@
     line-height: 1.5;
   }
   /* Keep links underlined and visible — useful for printed reference. */
-  html.write-printing cb-window.printing .write-editor a {
+  :host(.printing) .write-editor a {
     color: #000 !important;
     text-decoration: underline !important;
   }
-  @page { margin: 0.75in; }
 }

@@ -7,7 +7,7 @@
 // a boot-time hook; the OS just opens whatever the user has placed in
 // the Startup folder.
 
-import { list as vfsList, stat as vfsStat, mkdir as vfsMkdir } from "./vfs/index.js";
+import { list as vfsList, mkdir as vfsMkdir } from "./vfs/index.js";
 import { openEntry } from "./file-opener.js";
 
 const STARTUP_DIR = "/Home/Library/Startup";

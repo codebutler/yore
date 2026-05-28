@@ -50,7 +50,6 @@ const SLEEP_WINDOW = {
 // Thresholds for "the pet's been ignored long enough that this counts
 // against you" — used when accumulating careMistakes.
 const NEGLECT_THRESHOLD_MS = 60 * 60 * 1000; // 1 h at 0
-const SICK_THRESHOLD_MS = 2 * 60 * 60 * 1000; // 2 h sick = could die
 
 // Poop / sick random rolls, gated so we only check once per minute and
 // the probability is calibrated for that cadence.

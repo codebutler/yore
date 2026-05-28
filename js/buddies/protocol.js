@@ -1,7 +1,7 @@
 // Sign / verify message envelopes, and the ECDH-derived AES-GCM helpers
 // used by encrypted invites and private rooms.
 
-import { bytesToHex, hexToBytes } from "../../identity.js";
+import { bytesToHex, hexToBytes } from "../identity.js";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -37,7 +37,7 @@ export async function verify(payload, sigHex, signerPubkeyHex) {
     const sig = hexToBytes(sigHex);
     const key = await importVerifyKey(signerPubkeyHex);
     return await crypto.subtle.verify({ name: "Ed25519" }, key, sig, bytes);
-  } catch (e) {
+  } catch {
     return false;
   }
 }

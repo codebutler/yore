@@ -7,7 +7,11 @@
 // deleted the window closes itself.
 
 import { mountWindow } from "./app-mount.js";
-import { statById, restoreFromTrash, isSharedPath } from "./vfs/index.js";
+import { importCss } from "./css-import.js";
+// Properties body is isolated like every app window; adopt its own sheet
+// into the shadow root (it's no longer reachable from the global document).
+const styleSheet = importCss(import.meta.url, "../css/cb-properties.css");
+import { restoreFromTrash, isSharedPath } from "./vfs/index.js";
 import { closeWindow } from "./window-actions.js";
 import { followById } from "./follow-by-id.js";
 import { createGlyph, glyphForEntry } from "./icon-glyph.js";
@@ -171,14 +175,11 @@ function buildBody(entry, { onRestore } = {}) {
 }
 
 function repaint(win, entry, opts) {
-  const body = win.querySelector("cb-body");
-  if (!body) return;
-  while (body.firstChild) body.removeChild(body.firstChild);
-  body.appendChild(buildBody(entry, opts));
-  const label = (entry.label || entry.name || "Info").toUpperCase();
-  win.setAttribute("label", label);
-  const titleEl = win.querySelector(".cb-title-label");
-  if (titleEl?.firstChild) titleEl.firstChild.nodeValue = label;
+  const root = win.$root;
+  if (!root) return;
+  while (root.firstChild) root.removeChild(root.firstChild);
+  root.appendChild(buildBody(entry, opts));
+  win.setTitle((entry.label || entry.name || "Info").toUpperCase());
 }
 
 export async function showProperties(entry) {
@@ -204,6 +205,8 @@ export async function showProperties(entry) {
     minHeight: 240,
     width: 360,
     height: 360,
+    isolated: true,
+    styles: [styleSheet],
     body: () => buildBody(currentEntry, { onRestore }),
   });
 

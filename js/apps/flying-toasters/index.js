@@ -27,7 +27,6 @@ function spawn(W, H) {
   // Spawn off the top/right edges so items appear to fly in from sky.
   const fromTop = Math.random() < 0.5;
   const scale = 0.7 + Math.random() * 0.9;
-  const w = SPRITE_W * scale;
   const h = SPRITE_H * scale;
   let x, y;
   if (fromTop) {
@@ -67,12 +66,12 @@ function drawToaster(ctx, x, y, scale, flap) {
 
   // Two bread slices peeking up out of the slot.
   ctx.fillStyle = "#d8a050";
-  ctx.fillRect(x + px(5 * s), y + px(0 * s), px(10 * s), px(7 * s));
-  ctx.fillRect(x + px(17 * s), y + px(0 * s), px(10 * s), px(7 * s));
+  ctx.fillRect(x + px(5 * s), y + px(0), px(10 * s), px(7 * s));
+  ctx.fillRect(x + px(17 * s), y + px(0), px(10 * s), px(7 * s));
   // Bread crust shading.
   ctx.fillStyle = "#a87530";
-  ctx.fillRect(x + px(5 * s), y + px(0 * s), px(10 * s), px(1 * s));
-  ctx.fillRect(x + px(17 * s), y + px(0 * s), px(10 * s), px(1 * s));
+  ctx.fillRect(x + px(5 * s), y + px(0), px(10 * s), px(1 * s));
+  ctx.fillRect(x + px(17 * s), y + px(0), px(10 * s), px(1 * s));
 
   // Lever / knob on the right side.
   ctx.fillStyle = "#4a4f57";

@@ -301,7 +301,7 @@ export function mount(boardEl, ctx) {
     afterMove();
   }
 
-  function onTap(card, pile, idx) {
+  function onTap(card, pile, _idx) {
     if (pile.type === "stock") {
       onStockClick(pile);
       return;

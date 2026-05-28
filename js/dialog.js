@@ -15,6 +15,7 @@
 
 import { pushHandler } from "./keyboard.js";
 import { activeWindow } from "./window-manager/index.js";
+import { importCss } from "./css-import.js";
 
 // Dialogs are now mountWindow windows: a parentless dialog is `modal: true`
 // (hosted in a native <dialog> for backdrop/focus-trap/Esc), a parented one
@@ -22,6 +23,15 @@ import { activeWindow } from "./window-manager/index.js";
 // from cb-window; the teardown (host removal, dim removal, inert restore) is
 // owned by window-manager/dialog-host.js and lands on win._modalTeardown /
 // win._sheetTeardown. This module only adds button/Esc/Enter resolution.
+//
+// Body styling under shadow-DOM isolation: a dialog's body renders inside the
+// window's shadow root, so the global cb-dialog.css (which styles the
+// light-DOM chrome: .cb-modal-host, cb-window.cb-dialog, the sheet dim) can't
+// reach .cb-dialog-body / .cb-dialog-buttons / .cb-dialog-btn there. We adopt
+// cb-dialog.css into every dialog shadow via `styles`. Callers whose body has
+// its own markup (the file picker, butler's settings) pass their own sheet in
+// `styles` the same way — exactly how any isolated app declares CSS.
+const dialogSheet = importCss(import.meta.url, "../css/cb-dialog.css");
 //
 // Concurrency: one full-screen modal at a time (this slot); one sheet per
 // parent window (tracked on parentWin._cbSheet). Each slot holds { reject }.
@@ -31,7 +41,7 @@ let screenDialog = null;
 /**
  * @param {{ title?: any, message?: any, body?: any, okLabel?: any,
  *           cancelLabel?: any, mode?: any, parent?: any,
- *           cancel?: boolean }} opts
+ *           cancel?: boolean, styles?: any[] }} opts
  */
 function openDialog({
   title,
@@ -42,6 +52,7 @@ function openDialog({
   mode,
   parent,
   cancel: showCancel = true,
+  styles,
 }) {
   return new Promise((resolve) => {
     const cancelValue = mode === "confirm" || mode === "custom" ? false : undefined;
@@ -123,6 +134,7 @@ function openDialog({
           noResize: true,
           noTaskButton: true,
           noActivate: true,
+          styles: [dialogSheet, ...(styles || [])],
           ...(parentWin ? { sheet: parentWin } : { modal: true }),
           body: content,
         }),
@@ -185,12 +197,15 @@ export function confirmDialog(message, opts = {}) {
 // backdrop. Use for pickers, forms, anything that needs richer markup
 // than a text message. Pass `cancel: false` for a single-button dialog (e.g.
 // an auto-apply form: one "Done" button, no Cancel) — set okLabel to taste.
+// `styles` adopts extra stylesheets (CSSStyleSheet | Promise) into the
+// dialog's shadow root so body markup that needs its own CSS is styled —
+// e.g. the file picker passes cb-file-picker.css, butler its settings sheet.
 /**
  * @param {{ title?: any, body?: any, okLabel?: any, cancelLabel?: any,
- *           parent?: any, cancel?: boolean }} [opts]
+ *           parent?: any, cancel?: boolean, styles?: any[] }} [opts]
  */
-export function customDialog({ title, body, okLabel, cancelLabel, parent, cancel } = {}) {
-  return openDialog({ title, body, okLabel, cancelLabel, parent, cancel, mode: "custom" });
+export function customDialog({ title, body, okLabel, cancelLabel, parent, cancel, styles } = {}) {
+  return openDialog({ title, body, okLabel, cancelLabel, parent, cancel, styles, mode: "custom" });
 }
 
 // promptDialog — single-line text input. Drop-in replacement for

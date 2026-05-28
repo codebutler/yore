@@ -13,8 +13,9 @@
 // Single-player never touches the network.
 
 import { importCss } from "../../css-import.js";
-const styles = await importCss(import.meta.url, "./style.css");
-document.adoptedStyleSheets.push(styles);
+// Adopted into the window's shadow root by mountWindow (via the manifest's
+// `styles`), not the global document — the window is isolated.
+const styleSheet = importCss(import.meta.url, "./style.css");
 
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { mountWindow } from "../../app-mount.js";
@@ -24,6 +25,14 @@ import * as net from "./net.js";
 
 function doomWin() {
   return document.querySelector('cb-window[app="doom"]');
+}
+
+// Content root for a doom window — the shadow root on isolated windows.
+// All body queries (canvas, stage, picker, match list) go through this;
+// the window element itself only holds chrome.
+function doomRoot() {
+  const w = doomWin();
+  return w ? /** @type {any} */ (w).$root : null;
 }
 
 export function isVisible() {
@@ -49,7 +58,7 @@ let joinScanStop = null;
 export async function show() {
   await ensureMounted();
   showWindowGroup(doomWin());
-  const stage = doomWin()?.querySelector(".doom-stage");
+  const stage = doomRoot()?.querySelector(".doom-stage");
   if (stage && !bootStarted) stage.setAttribute("data-mode", "pick");
 }
 
@@ -181,9 +190,9 @@ if (typeof window !== "undefined") {
     // Re-mount + boot directly, skipping the picker.
     await ensureMounted();
     showWindowGroup(doomWin());
-    const stage = /** @type {HTMLElement | null} */ (doomWin()?.querySelector(".doom-stage"));
+    const stage = /** @type {HTMLElement | null} */ (doomRoot()?.querySelector(".doom-stage"));
     const canvas = /** @type {HTMLCanvasElement | null} */ (
-      doomWin()?.querySelector(".doom-canvas")
+      doomRoot()?.querySelector(".doom-canvas")
     );
     if (!stage || !canvas) return;
     // Special-case the upstream recipe: resize the window and canvas to
@@ -220,6 +229,8 @@ async function mount() {
     title: "DOOM",
     minWidth: 420,
     minHeight: 340,
+    isolated: true,
+    styles: [styleSheet],
     body: () => loadTemplate("js/apps/doom/template.html", "tpl-doom"),
   });
   // DOOM launches with `-2` + aspect-correction → 640×480 SDL window.
@@ -233,7 +244,10 @@ async function mount() {
     win.style.height = "502px";
   }
 
-  win.addEventListener("click", (e) => {
+  // Listen on the content root so clicks on shadow-internal picker buttons
+  // aren't retargeted to the cb-body host (which would defeat `closest`).
+  const root = /** @type {any} */ (win.$root);
+  root.addEventListener("click", (e) => {
     const target = /** @type {HTMLElement} */ (e.target);
     const btn = /** @type {HTMLButtonElement | null} */ (target.closest(".doom-btn"));
     if (btn && !btn.disabled) return onPickerButton(win, btn.dataset.action);
@@ -246,7 +260,8 @@ async function mount() {
 }
 
 function setModesState(win, modesState) {
-  win.querySelector(".doom-modes")?.setAttribute("data-modes-state", modesState);
+  const root = /** @type {any} */ (win).$root;
+  root.querySelector(".doom-modes")?.setAttribute("data-modes-state", modesState);
 }
 
 async function onPickerButton(win, action) {
@@ -294,8 +309,9 @@ async function onJoinPick(win, li) {
 // The user can Back out (stopJoinScan) without ever joining anything.
 async function startJoinScan(win) {
   stopJoinScan();
-  const status = win.querySelector('.doom-modes [data-when="join"] .doom-modes-label');
-  const matchesUl = win.querySelector('.doom-modes [data-when="join"] .doom-modes-matches');
+  const root = /** @type {any} */ (win).$root;
+  const status = root.querySelector('.doom-modes [data-when="join"] .doom-modes-label');
+  const matchesUl = root.querySelector('.doom-modes [data-when="join"] .doom-modes-matches');
   if (!status || !matchesUl) return;
 
   status.textContent = "Connecting…";
@@ -366,9 +382,9 @@ async function bootEngineWhenReady(mode) {
   stopJoinScan();
 
   await ensureMounted();
-  const win = doomWin();
-  const stage = /** @type {HTMLElement | null} */ (win?.querySelector(".doom-stage"));
-  const canvas = /** @type {HTMLCanvasElement | null} */ (win?.querySelector(".doom-canvas"));
+  const root = doomRoot();
+  const stage = /** @type {HTMLElement | null} */ (root?.querySelector(".doom-stage"));
+  const canvas = /** @type {HTMLCanvasElement | null} */ (root?.querySelector(".doom-canvas"));
   if (!stage || !canvas) {
     bootStarted = false;
     bootMode = null;

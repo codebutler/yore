@@ -4,13 +4,12 @@
 // drags, viz spikes, layout thrash). We just hand the .mid bytes to the
 // SMF player and call playPlayer/stopPlayer/seekPlayer.
 
-import { getAudioCtx } from "../../audio.js";
-import { loadScript, loadWorkletModule } from "./backend.js";
+import { getAudioCtx, loadScript, loadWorkletModule } from "./audio.js";
 
 // SoundFont can be overridden at runtime via localStorage. Read fresh on
 // each init() so a hot backend-swap picks up the new file without a full
 // module re-import.
-import { storage } from "../../app-state.js";
+import { storage } from "./app-state.js";
 
 const DEFAULT_SOUNDFONT_URL = "soundfonts/GeneralUser-GS.sf2";
 function getSoundFontUrl() {
@@ -58,16 +57,16 @@ export class FluidSynthBackend {
   dispose() {
     try {
       this.synth?.stopPlayer();
-    } catch (e) {}
+    } catch {}
     try {
       this.synth?.resetPlayer();
-    } catch (e) {}
+    } catch {}
     try {
       this.synthNode?.disconnect();
-    } catch (e) {}
+    } catch {}
     try {
       this.synth?.close();
-    } catch (e) {}
+    } catch {}
     this.synth = null;
     this.synthNode = null;
     this.currentMidi = null;
@@ -80,14 +79,14 @@ export class FluidSynthBackend {
     // Reset both the player and any sustained notes from the prior track.
     try {
       await this.synth.stopPlayer();
-    } catch (e) {}
+    } catch {}
     try {
       await this.synth.resetPlayer();
-    } catch (e) {}
+    } catch {}
     for (let c = 0; c < 16; c++) {
       try {
         this.synth.midiAllSoundsOff(c);
-      } catch (e) {}
+      } catch {}
     }
     await this.synth.addSMFDataToPlayer(midiArrayBuffer);
     this.pausedAt = 0;
@@ -108,11 +107,11 @@ export class FluidSynthBackend {
     if (fromSec > 0.01) {
       try {
         await this.synth.seekPlayer(this._secToTick(fromSec));
-      } catch (e) {}
+      } catch {}
     } else {
       try {
         await this.synth.seekPlayer(0);
-      } catch (e) {}
+      } catch {}
     }
     this.playStartTime = getAudioCtx().currentTime - fromSec;
     this.playing = true;
@@ -125,11 +124,11 @@ export class FluidSynthBackend {
     this.playing = false;
     try {
       this.synth.stopPlayer();
-    } catch (e) {}
+    } catch {}
     for (let c = 0; c < 16; c++) {
       try {
         this.synth.midiAllSoundsOff(c);
-      } catch (e) {}
+      } catch {}
     }
   }
 
@@ -139,14 +138,14 @@ export class FluidSynthBackend {
     if (!this.synth) return;
     try {
       this.synth.stopPlayer();
-    } catch (e) {}
+    } catch {}
     try {
       this.synth.seekPlayer(0);
-    } catch (e) {}
+    } catch {}
     for (let c = 0; c < 16; c++) {
       try {
         this.synth.midiAllSoundsOff(c);
-      } catch (e) {}
+      } catch {}
     }
   }
 
@@ -155,20 +154,20 @@ export class FluidSynthBackend {
     const wasPlaying = this.playing;
     try {
       this.synth.stopPlayer();
-    } catch (e) {}
+    } catch {}
     for (let c = 0; c < 16; c++) {
       try {
         this.synth.midiAllSoundsOff(c);
-      } catch (e) {}
+      } catch {}
     }
     try {
       this.synth.seekPlayer(this._secToTick(toSec));
-    } catch (e) {}
+    } catch {}
     if (wasPlaying) {
       this.playStartTime = getAudioCtx().currentTime - toSec;
       try {
         this.synth.playPlayer();
-      } catch (e) {}
+      } catch {}
     } else {
       this.pausedAt = toSec;
     }
@@ -196,11 +195,11 @@ export class FluidSynthBackend {
     if (!this.synth || channel < 0 || channel > 15) return;
     try {
       this.synth.midiControl(channel, 7, muted ? 0 : 127);
-    } catch (e) {}
+    } catch {}
     if (muted) {
       try {
         this.synth.midiAllNotesOff(channel);
-      } catch (e) {}
+      } catch {}
     }
   }
 }

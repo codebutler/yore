@@ -66,7 +66,7 @@ export function createGame(host, opts = {}) {
     const rows = Math.floor(host.getHeight() / GCELL);
     const obstacles = host.getObstacleRects();
 
-    const cells = new Array(cols * rows);
+    const cells = Array.from({ length: cols * rows });
     let openCount = 0;
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {

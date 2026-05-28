@@ -166,7 +166,7 @@ export async function scan({ roots } = {}) {
       catalog = [...next.values()];
     } else {
       const next = new Map(catalogById);
-      for (const [id, row] of [...next]) {
+      for (const [id, row] of Array.from(next)) {
         if (walkRoots.includes(row.root)) next.delete(id);
       }
       for (const [id, row] of collected) next.set(id, mergeFromPrev(id, row));

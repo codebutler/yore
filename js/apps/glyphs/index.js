@@ -16,14 +16,16 @@
 // reopening preserves it.
 
 import { importCss } from "../../css-import.js";
-const styles = await importCss(import.meta.url, "./style.css");
-document.adoptedStyleSheets.push(styles);
+// Adopted into the window's shadow root by mountWindow (manifest `styles`),
+// not the global document — the window is isolated.
+const styleSheet = importCss(import.meta.url, "./style.css");
 
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { activateWindow } from "../../windows.js";
 import { mountWindow, getSingletonWindow } from "../../app-mount.js";
 import { loadTemplate } from "../../template-loader.js";
 import { isTextInput } from "../../keyboard.js";
+import { tooltip } from "../../tooltip.js";
 
 const ICONS_ROOT = "img/icons/";
 
@@ -168,6 +170,13 @@ export function create() {
     return getSingletonWindow("glyphs");
   }
 
+  // The window is isolated, so the app's template content lives in the
+  // window's shadow root. All body queries route through here; chrome
+  // (titlebar, close button) is NOT in this root.
+  function rootOf(win) {
+    return /** @type {any} */ (win.$root);
+  }
+
   function isVisible() {
     const w = glyphsWin();
     return !!(w && !w.classList.contains("minimized"));
@@ -183,13 +192,20 @@ export function create() {
       minHeight: 320,
       width: 640,
       height: 540,
+      isolated: true,
+      styles: [styleSheet],
       body: () => loadTemplate("js/apps/glyphs/template.html", "tpl-glyphs"),
       setup: wireUp,
     });
     // If hide() cleared the grid for memory reasons, repopulate it now
     // — the tab/search/selection state still lives in `state`, so the
     // user sees the same view they left.
-    if (win && !win.querySelector(".glyphs-tile") && !win.querySelector("cb-empty.glyphs-empty")) {
+    const root = rootOf(win);
+    if (
+      win &&
+      !root.querySelector(".glyphs-tile") &&
+      !root.querySelector("cb-empty.glyphs-empty")
+    ) {
       renderGrid(win);
     }
     showWindowGroup(win);
@@ -205,7 +221,7 @@ export function create() {
       tileObserver.disconnect();
       tileObserver = null;
     }
-    const grid = w.querySelector("#glyphs-grid");
+    const grid = rootOf(w).querySelector("#glyphs-grid");
     if (grid) while (grid.firstChild) grid.removeChild(grid.firstChild);
     hideWindowGroup(w);
   }
@@ -283,7 +299,7 @@ export function create() {
   ];
 
   function renderSidebar(win) {
-    const sidebar = win.querySelector("#glyphs-sidebar");
+    const sidebar = rootOf(win).querySelector("#glyphs-sidebar");
     while (sidebar.firstChild) sidebar.removeChild(sidebar.firstChild);
     function makeItem(id, label, count) {
       const it = document.createElement("cb-sidebar-item");
@@ -314,14 +330,15 @@ export function create() {
   }
 
   function wireEvents(win) {
-    const sidebar = win.querySelector("#glyphs-sidebar");
+    const root = rootOf(win);
+    const sidebar = root.querySelector("#glyphs-sidebar");
     sidebar.addEventListener("sidebar-change", (e) => {
       state.active = /** @type {any} */ (e).detail.value;
       activateWindow(win);
       renderGrid(win);
     });
 
-    const search = /** @type {HTMLInputElement} */ (win.querySelector("#glyphs-search"));
+    const search = /** @type {HTMLInputElement} */ (root.querySelector("#glyphs-search"));
     // Debounce — rebuilding 2000+ tiles per keystroke is what makes
     // typing into the filter feel like quicksand. 120ms is the typical
     // typeahead sweet spot (slower than perception, faster than annoying).
@@ -335,7 +352,7 @@ export function create() {
       }, 120);
     });
 
-    const grid = win.querySelector("#glyphs-grid");
+    const grid = root.querySelector("#glyphs-grid");
     grid.addEventListener("click", (e) => {
       const tile = /** @type {HTMLElement} */ (e.target).closest(".glyphs-tile");
       if (!tile) return;
@@ -377,7 +394,7 @@ export function create() {
   // Move the selection one step (or to an endpoint) in the rendered grid.
   // Returns true if handled so the keyHandler swallows the keystroke.
   function navGrid(win, key) {
-    const grid = win.querySelector("#glyphs-grid");
+    const grid = rootOf(win).querySelector("#glyphs-grid");
     const tiles = /** @type {HTMLElement[]} */ ([...grid.querySelectorAll(".glyphs-tile")]);
     if (!tiles.length) return false;
     // Column count is the live count of resolved track sizes — accurate
@@ -419,7 +436,7 @@ export function create() {
   }
 
   function renderGrid(win) {
-    const grid = win.querySelector("#glyphs-grid");
+    const grid = rootOf(win).querySelector("#glyphs-grid");
     const q = state.search;
     const isAll = state.active === ALL_SET_ID;
 
@@ -488,9 +505,11 @@ export function create() {
     tile.dataset.setId = set.id;
     tile.dataset.file = file;
     // Hover tooltip: filename stem for icon sets, the emoji character
-    // for dotto. Same identifier the statusbar surfaces on select.
+    // for dotto. Same identifier the statusbar surfaces on select. The
+    // tile lives in the window's shadow root, so the global data-tooltip
+    // scraper can't see it — wire the tooltip directly on the element.
     const stem = file.replace(/\.svg$/, "");
-    tile.dataset.tooltip = set.id === "dotto" ? dottoFileToEmoji[file] || stem : stem;
+    tooltip(tile, set.id === "dotto" ? dottoFileToEmoji[file] || stem : stem);
     // Stash the URL on dataset; the observer reads it when the tile
     // enters viewport.
     tile.dataset.iconUrl = `${set.root || ICONS_ROOT}${set.dir}/${file}`;
@@ -583,7 +602,7 @@ export function create() {
     const isSame =
       state.selection && state.selection.setId === setId && state.selection.file === file;
     state.selection = isSame ? null : { setId, file };
-    win
+    rootOf(win)
       .querySelectorAll(".glyphs-tile.is-selected")
       .forEach((t) => t.classList.remove("is-selected"));
     if (state.selection) tile.classList.add("is-selected");
@@ -596,7 +615,7 @@ export function create() {
   // active set's label can always be a real hyperlink to its upstream
   // source, whether or not a tile is selected.
   function renderStatusbar(win, filteredCount, totalCount, isAll) {
-    const status = win.querySelector("#glyphs-status");
+    const status = rootOf(win).querySelector("#glyphs-status");
     if (!status) return;
     status.replaceChildren();
 

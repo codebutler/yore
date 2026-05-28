@@ -20,8 +20,13 @@
 // links, inline images.
 
 import { importCss } from "../../css-import.js";
-const styles = await importCss(import.meta.url, "./style.css");
-document.adoptedStyleSheets.push(styles);
+import { tooltip } from "../../tooltip.js";
+// Adopted into each window's shadow root by mountWindow (via the manifest's
+// `styles`), not the global document — Surf windows are isolated, so the
+// loaded page's CSS can't leak into our chrome and ours can't leak out.
+// Tokens/cursor vars still inherit through the shadow boundary. Kept as a
+// promise; resolveAppSheets awaits it.
+const styleSheet = importCss(import.meta.url, "./style.css");
 
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { mountWindow } from "../../app-mount.js";
@@ -69,9 +74,11 @@ async function makeBrowserInstance(initialUrl) {
     title: "Surf",
     width: 720,
     height: 480,
+    isolated: true,
+    styles: [styleSheet],
     body: () => loadTemplate("js/apps/surf/template.html", "tpl-surf"),
-    setup: (mountedWin) => {
-      mountedWin._surfInstance = wireUpInstance(mountedWin);
+    setup: (mountedWin, root) => {
+      mountedWin._surfInstance = wireUpInstance(mountedWin, root);
       mountedWin._surfInstance.setBlank();
     },
   });
@@ -80,19 +87,31 @@ async function makeBrowserInstance(initialUrl) {
   return inst;
 }
 
-function wireUpInstance(win) {
-  const frame = /** @type {HTMLIFrameElement} */ (win.querySelector(".browser-frame"));
-  const urlInput = /** @type {HTMLInputElement} */ (win.querySelector(".browser-url"));
-  const backBtn = win.querySelector('cb-tool-button[act="back"]');
-  const forwardBtn = win.querySelector('cb-tool-button[act="forward"]');
-  const reloadBtn = win.querySelector('cb-tool-button[act="reload"]');
-  const goBtn = win.querySelector('cb-tool-button[act="go"]');
-  const form = win.querySelector(".browser-url-form");
-  const throbber = /** @type {HTMLElement} */ (win.querySelector(".browser-throbber"));
+function wireUpInstance(win, root) {
+  // Each Surf window owns its own captured shadow root — body queries go
+  // through `root`, never `win.querySelector`, so one window can't reach
+  // into another's content. Chrome (titlebar) still lives in the light DOM.
+  const frame = /** @type {HTMLIFrameElement} */ (root.querySelector(".browser-frame"));
+  const urlInput = /** @type {HTMLInputElement} */ (root.querySelector(".browser-url"));
+  const backBtn = root.querySelector('cb-tool-button[act="back"]');
+  const forwardBtn = root.querySelector('cb-tool-button[act="forward"]');
+  const reloadBtn = root.querySelector('cb-tool-button[act="reload"]');
+  const goBtn = root.querySelector('cb-tool-button[act="go"]');
+  const form = root.querySelector(".browser-url-form");
+  const throbber = /** @type {HTMLElement} */ (root.querySelector(".browser-throbber"));
+
+  // Tooltips: these elements live in the shadow root, so the global
+  // data-tooltip scraper (which delegates off document) can't see them —
+  // wire each directly via the per-element tooltip() API instead.
+  if (throbber) tooltip(throbber, "Idle");
+  if (backBtn) tooltip(backBtn, "Back");
+  if (forwardBtn) tooltip(forwardBtn, "Forward");
+  if (reloadBtn) tooltip(reloadBtn, "Reload");
+  if (goBtn) tooltip(goBtn, "Go");
 
   function setLoading(isLoading) {
     throbber?.classList.toggle("is-loading", isLoading);
-    throbber?.setAttribute("data-tooltip", isLoading ? "Loading…" : "Idle");
+    if (throbber) tooltip(throbber, isLoading ? "Loading…" : "Idle");
   }
 
   const back = [];
@@ -127,13 +146,10 @@ function wireUpInstance(win) {
     // Page title / URL only — the "Surf" app name reads in the taskbar
     // app icon, so doubling it up in the titlebar is just chrome noise.
     // Fall back to "Surf" only when there's literally nothing to show
-    // (fresh blank page, pre-navigation).
-    const next = label || "Surf";
-    const titleEl = win.querySelector(".cb-title-label");
-    if (titleEl?.firstChild) titleEl.firstChild.nodeValue = next;
-    // Mirror to the `label` attribute so the taskbar's title observer
-    // picks the change up.
-    win.setAttribute("label", next);
+    // (fresh blank page, pre-navigation). setTitle updates both the
+    // rendered titlebar text and the `label` attribute (which the
+    // taskbar's title observer watches).
+    win.setTitle(label || "Surf");
   }
 
   function updateNavButtons() {
@@ -159,7 +175,7 @@ function wireUpInstance(win) {
       let entry = null;
       try {
         entry = (await resolveAlias(vfsPath)) ?? (await vfsStat(vfsPath));
-      } catch (e) {
+      } catch {
         /* fall through */
       }
       if (entry && entry.type === "webpage" && (entry.body || entry.file)) {
@@ -194,7 +210,7 @@ function wireUpInstance(win) {
       const res = await fetch(fileUrl);
       if (!res.ok) throw new Error("HTTP " + res.status);
       text = await res.text();
-    } catch (err) {
+    } catch {
       showNotFound(fileUrl);
       return;
     }
@@ -273,7 +289,7 @@ function wireUpInstance(win) {
     updateNavButtons();
   });
 
-  win
+  root
     .querySelector(".browser-toolbar")
     .addEventListener("toolbar-action", (/** @type {CustomEvent} */ e) => {
       switch (e.detail.act) {

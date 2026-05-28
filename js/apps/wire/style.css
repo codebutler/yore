@@ -2,14 +2,13 @@
  * with the project's theme tokens so it flips with light/dark mode
  * automatically. No hand-rolled colors. */
 
-@scope (cb-window[app="wire"]) {
-  :scope {
-    font-family: 'VT323', monospace;
-    font-size: 16px;
-    line-height: 1.15;
-  }
+:host {
+  font-family: 'VT323', monospace;
+  font-size: 16px;
+  line-height: 1.15;
+}
 
-  .swap-root {
+.swap-root {
     display: flex;
     flex-direction: column;
     height: 100%;
@@ -336,6 +335,3 @@
   .swap-browse-area:has(cb-table.swap-browse-list tbody tr) cb-empty.swap-browse-empty {
     display: none;
   }
-
-  /* keep the embedded :scope font on browse children too */
-}

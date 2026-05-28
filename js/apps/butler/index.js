@@ -13,8 +13,21 @@
 // on the tray icon for the mute / settings menu.
 
 import { importCss } from "../../css-import.js";
-const styles = await importCss(import.meta.url, "./style.css");
-document.adoptedStyleSheets.push(styles);
+// Adopted into the window's shadow root via mountWindow's `styles` (the
+// isolated body) AND into the global document. The two top-level chrome
+// rules — hide cb-collapse, narrow the .cb-title reserve — target the
+// light-DOM titlebar, which a shadow-only copy can't reach (that's why they
+// were silently dead). Same dual-adopt as stickies/amp; the body rules in
+// the global copy match nothing (the body lives in the shadow), so nothing
+// leaks.
+const styleSheet = importCss(import.meta.url, "./style.css");
+styleSheet
+  .then((sheet) => {
+    if (!document.adoptedStyleSheets.includes(sheet)) {
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+    }
+  })
+  .catch((e) => console.error("[butler] chrome stylesheet adopt failed:", e));
 
 import { mountWindow, getSingletonWindow } from "../../app-mount.js";
 import { loadTemplate } from "../../template-loader.js";
@@ -42,7 +55,7 @@ const PREFS_KEY = "butler:prefs";
 function loadPrefs() {
   try {
     return JSON.parse(localStorage.getItem(PREFS_KEY) ?? "{}");
-  } catch (e) {
+  } catch {
     return {};
   }
 }
@@ -89,6 +102,8 @@ export function create() {
       minWidth: 360,
       minHeight: 120,
       center: true,
+      isolated: true,
+      styles: [styleSheet],
       body: () => loadTemplate("js/apps/butler/template.html", "tpl-butler"),
       setup: wireUp,
     });
@@ -139,9 +154,10 @@ export function create() {
 
   // ── wire-up ────────────────────────────────────────────────────────
 
-  function wireUp(win) {
+  function wireUp(win, root) {
     state = {
       win,
+      root,
       chat: /** @type {import('./storage.js').Chat|null} */ (null),
       generating: false,
       loading: false,
@@ -149,13 +165,13 @@ export function create() {
       mouthRaf: 0,
       synth: false,
       els: {
-        shell: /** @type {HTMLElement}         */ (win.querySelector(".butler-shell")),
-        side: /** @type {HTMLElement}         */ (win.querySelector(".butler-side")),
-        char: /** @type {HTMLElement}         */ (win.querySelector(".butler-character")),
-        mouth: /** @type {HTMLCanvasElement}   */ (win.querySelector("#butler-mouth")),
-        label: /** @type {HTMLElement}         */ (win.querySelector("#butler-state-label")),
-        reply: /** @type {HTMLElement}         */ (win.querySelector("#butler-reply")),
-        input: /** @type {HTMLTextAreaElement} */ (win.querySelector("#butler-input")),
+        shell: /** @type {HTMLElement}         */ (root.querySelector(".butler-shell")),
+        side: /** @type {HTMLElement}         */ (root.querySelector(".butler-side")),
+        char: /** @type {HTMLElement}         */ (root.querySelector(".butler-character")),
+        mouth: /** @type {HTMLCanvasElement}   */ (root.querySelector("#butler-mouth")),
+        label: /** @type {HTMLElement}         */ (root.querySelector("#butler-state-label")),
+        reply: /** @type {HTMLElement}         */ (root.querySelector("#butler-reply")),
+        input: /** @type {HTMLTextAreaElement} */ (root.querySelector("#butler-input")),
       },
       speaking: false,
     };
@@ -203,8 +219,17 @@ export function create() {
   }
 
   function onContextMenu(e) {
-    const t = /** @type {HTMLElement} */ (e.target);
-    if (t.closest("textarea, input")) return;
+    // The window is isolated, so e.target retargets to the shadow host at
+    // the cb-window level — walk the composed path to spot a right-click
+    // that landed inside the input (which keeps the native context menu).
+    const path = /** @type {EventTarget[]} */ (e.composedPath());
+    if (
+      path.some((n) => {
+        const el = /** @type {HTMLElement} */ (n);
+        return el?.tagName === "TEXTAREA" || el?.tagName === "INPUT";
+      })
+    )
+      return;
     e.preventDefault();
     openSettingsMenu(e.clientX, e.clientY);
   }
@@ -521,6 +546,7 @@ export function create() {
 
   // ── state-driven UI ────────────────────────────────────────────────
 
+  /** @param {{ loadingMessage?: string }} [opts] */
   function applyBubbleState({ loadingMessage } = {}) {
     if (!state?.els) return;
     const { shell, reply, input, label } = state.els;
@@ -704,7 +730,7 @@ export function create() {
       // overhead is skipped, so the for-await on textStream doesn't
       // hammer the main thread the way it did when tools were live.
       const toolsEnabled = !!state.chat.tools;
-      const result = streamText({
+      const result = /** @type {any} */ (streamText)({
         model: llm.getModel(),
         system: systemForModel,
         messages: messagesForModel,
@@ -787,10 +813,12 @@ export function create() {
   // ── settings ──────────────────────────────────────────────────────
 
   // Opens Butler's Settings as a sheet attached to the main window (via
-  // customDialog's parent mode): it slides out of the titlebar, dims the
-  // chat body behind it, and follows the window as it moves. There's no
-  // Save/Cancel row — every control auto-applies on change and persists
-  // immediately; the titlebar × (or Esc) dismisses the sheet.
+  // customDialog's parent mode): it slides out of the titlebar, dims the chat
+  // body behind it, and follows the window as it moves. There's no Save/Cancel
+  // row — every control auto-applies on change and persists immediately; the
+  // titlebar × (or Esc / click-away) dismisses the sheet. The sheet's body
+  // lives in its own shadow root, so butler's stylesheet is adopted there via
+  // customDialog's `styles` — the same way the file picker passes its CSS.
   function openSettings() {
     if (!state?.chat) return;
     const win = butlerWin();
@@ -803,7 +831,7 @@ export function create() {
     modelLabel.className = "butler-settings-row";
     const modelLabelText = document.createElement("span");
     modelLabelText.textContent = "Model";
-    const sel = document.createElement("cb-select");
+    const sel = /** @type {any} */ (document.createElement("cb-select"));
     sel.options = MODELS.map((m) => ({
       value: m.id,
       label: `${m.label} — ${formatSize(m.sizeMb)}`,
@@ -812,9 +840,9 @@ export function create() {
     sel.addEventListener("change", () => applyModel(sel.value));
     modelLabel.append(modelLabelText, sel);
 
-    // Tool-calling checkbox — sub-3B models don't reliably emit
-    // function calls and adding the schemas balloons the prompt; off
-    // by default. Best paired with Llama 3.2 3B or larger.
+    // Tool-calling checkbox — sub-3B models don't reliably emit function
+    // calls and adding the schemas balloons the prompt; off by default.
+    // Best paired with Llama 3.2 3B or larger.
     const toolsLabel = document.createElement("label");
     toolsLabel.className = "butler-settings-check";
     const toolsBox = document.createElement("input");
@@ -825,15 +853,14 @@ export function create() {
     toolsLabelText.textContent = "Enable tool calling (recommended only on 3B+ models)";
     toolsLabel.append(toolsBox, toolsLabelText);
 
-    // Voice engine picker — populated from the voices registry. The
-    // engine renders to PCM that drives both the audio and the mouth
-    // waveform; neural engines (Piper/Kokoro) download a model on first
-    // use. Selection persists in prefs.engine.
+    // Voice engine picker — populated from the voices registry. The engine
+    // renders to PCM that drives both the audio and the mouth waveform;
+    // neural engines (Piper/Kokoro) download a model on first use.
     const engineLabel = document.createElement("label");
     engineLabel.className = "butler-settings-row";
     const engineLabelText = document.createElement("span");
     engineLabelText.textContent = "Voice";
-    const engineSel = document.createElement("cb-select");
+    const engineSel = /** @type {any} */ (document.createElement("cb-select"));
     engineSel.options = VOICE_ENGINES.map((e) => ({
       value: e.id,
       label: e.label,
@@ -842,8 +869,8 @@ export function create() {
     engineSel.addEventListener("change", () => applyEngine(engineSel.value));
     engineLabel.append(engineLabelText, engineSel);
 
-    // "Enable voice" mirrors the tray/context-menu Voice toggle — both
-    // write to state.chat.voice and voiceOn() reads it.
+    // "Enable voice" mirrors the tray/context-menu Voice toggle — both write
+    // to state.chat.voice and voiceOn() reads it.
     const voiceOnLabel = document.createElement("label");
     voiceOnLabel.className = "butler-settings-check";
     const voiceOnBox = document.createElement("input");
@@ -910,14 +937,16 @@ export function create() {
       persist();
     }
 
-    // Auto-apply settings: a single "Done" button (no Cancel — every change
-    // commits live as it's made). Done / Esc / click-away all just dismiss.
+    // Auto-apply: a single "Done" button (no Cancel — every change commits
+    // live as it's made). Done / Esc / click-away all just dismiss. butler's
+    // stylesheet is adopted into the sheet's shadow root via `styles`.
     customDialog({
       title: "B.U.T.L.E.R. Settings",
       body: root,
       parent: win,
       okLabel: "Done",
       cancel: false,
+      styles: [styleSheet],
     });
   }
 

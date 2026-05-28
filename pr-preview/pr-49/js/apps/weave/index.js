@@ -305,8 +305,7 @@ export function create() {
 
   function syncPersistHint() {
     if (!els.reqHint) return;
-    els.reqHint.textContent =
-      els.reqPersist.value === "live" ? HINT_LIVE : HINT_SANDBOXED;
+    els.reqHint.textContent = els.reqPersist.value === "live" ? HINT_LIVE : HINT_SANDBOXED;
   }
 
   // Show one dev view, hide the rest. The iframe ("preview") keeps its content

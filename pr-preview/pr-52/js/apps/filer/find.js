@@ -3,7 +3,7 @@
 // (entries override) so all the normal selection / open / drag / icon
 // styling apply unchanged.
 //
-//   const find = createFilerFind({ win, getCurrentPath, onResults, onClose });
+//   const find = createFilerFind({ getCurrentPath, onResults, onClose });
 //   find.open();           // show the bar, focus the input
 //   find.close();          // hide + clear results, return to live listing
 //   find.isOpen();         // boolean
@@ -38,14 +38,13 @@ function shouldSkipChild(path, rootPath) {
 
 /**
  * @param {{
- *   win: any,
  *   getCurrentPath: () => string,
- *   onResults: (entries: any[]) => void,
+ *   onResults: (entries: any[] | null) => void,
  *   onClose: () => void,
  * }} opts
  */
 export function createFilerFind(opts) {
-  const { win, getCurrentPath, onResults, onClose } = opts;
+  const { getCurrentPath, onResults, onClose } = opts;
 
   const bar = document.createElement("div");
   bar.className = "cb-filer-find";
@@ -169,19 +168,26 @@ export function createFilerFind(opts) {
       // 100ms throttle so we don't repaint per-entry on a fast walk.
       setTimeout(flush, Math.max(0, 100 - since));
     }
-    walk(root, q, hits, () => capped, schedule, token, () => walkToken)
-      .then(
-        (wasCapped) => {
-          if (token !== walkToken) return;
-          capped = !!wasCapped;
-          flush();
-        },
-        (err) => {
-          console.error("[filer/find] walk failed:", err);
-          if (token !== walkToken) return;
-          flush();
-        },
-      );
+    walk(
+      root,
+      q,
+      hits,
+      () => capped,
+      schedule,
+      token,
+      () => walkToken,
+    ).then(
+      (wasCapped) => {
+        if (token !== walkToken) return;
+        capped = !!wasCapped;
+        flush();
+      },
+      (err) => {
+        console.error("[filer/find] walk failed:", err);
+        if (token !== walkToken) return;
+        flush();
+      },
+    );
   }
 
   input.addEventListener("input", () => {

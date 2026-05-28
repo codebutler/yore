@@ -132,7 +132,7 @@ async function dispatch(raw) {
     return true;
   }
 
-  // 2. Registered custom scheme (e.g. buddies:xyz) → owning app's openUrl.
+  // 2. Registered custom scheme (e.g. buzz:xyz) → owning app's openUrl.
   const parsed = parseSchemeUrl(value);
   if (parsed && hasScheme(parsed.scheme)) {
     return dispatchUrl(value);

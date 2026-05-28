@@ -1,7 +1,7 @@
-/* Buddies popover / context-menu styles — GLOBAL document scope.
+/* Buzz popover / context-menu styles — GLOBAL document scope.
  *
  * Unlike the rest of the app's CSS (style.css, adopted into each window's
- * shadow root), these rules style content that js/apps/buddies/popover.js
+ * shadow root), these rules style content that js/apps/buzz/popover.js
  * appends to document.body: right-click context menus, the smiley picker,
  * and the @-mention autocomplete. Those floaters live OUTSIDE every window's
  * shadow, so a shadow-scoped sheet can't reach them — the CSS has to stay on
@@ -14,7 +14,7 @@
  */
 
 /* ── context menu ────────────────────────────────────────────────────── */
-.cb-talk-context-menu {
+.cb-buzz-context-menu {
   position: fixed;
   background: var(--bg-window);
   border: 1px solid rgb(var(--c-accent) / 0.55);
@@ -25,18 +25,18 @@
   min-width: 180px;
   padding: 2px 0;
 }
-.cb-talk-context-item {
+.cb-buzz-context-item {
   padding: 3px 14px;
   color: rgb(var(--c-fg) / 0.85);
   cursor: var(--cursor-pointer);
 }
-.cb-talk-context-item:hover {
+.cb-buzz-context-item:hover {
   background: rgb(var(--c-accent) / 0.2);
   color: rgb(var(--c-fg) / 1);
 }
 
 /* ── smiley picker popover ───────────────────────────────────────────── */
-.cb-talk-smiley-popover {
+.cb-buzz-smiley-popover {
   background: var(--bg-window);
   border: 1px solid rgb(var(--c-accent) / 0.55);
   box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.2);
@@ -46,7 +46,7 @@
   gap: 2px;
   z-index: 10000;
 }
-.cb-talk-smiley-choice {
+.cb-buzz-smiley-choice {
   width: 28px;
   height: 28px;
   display: inline-flex;
@@ -57,11 +57,11 @@
   padding: 0;
   cursor: var(--cursor-pointer);
 }
-.cb-talk-smiley-choice:hover {
+.cb-buzz-smiley-choice:hover {
   background: rgb(var(--c-accent) / 0.12);
   border-color: rgb(var(--c-accent) / 0.4);
 }
-.cb-talk-smiley-choice img {
+.cb-buzz-smiley-choice img {
   width: 16px;
   height: 16px;
   image-rendering: pixelated;
@@ -71,7 +71,7 @@
 /* ── @-mention autocomplete popover ──────────────────────────────────────
    Anchored above the composer textarea, shows up to ~8 candidate members.
    Keyboard nav uses .active for the currently-highlighted row. */
-.cb-talk-mention-popover {
+.cb-buzz-mention-popover {
   background: var(--bg-window);
   border: 1px solid rgb(var(--c-accent) / 0.55);
   box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.2);
@@ -81,12 +81,12 @@
   max-height: 200px;
   overflow-y: auto;
 }
-.cb-talk-mention-menu {
+.cb-buzz-mention-menu {
   list-style: none;
   margin: 0;
   padding: 0;
 }
-.cb-talk-mention-item {
+.cb-buzz-mention-item {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -96,12 +96,12 @@
   color: rgb(var(--c-fg) / 0.9);
   cursor: var(--cursor-pointer);
 }
-.cb-talk-mention-item:hover,
-.cb-talk-mention-item.active {
+.cb-buzz-mention-item:hover,
+.cb-buzz-mention-item.active {
   background: rgb(var(--c-accent) / 0.18);
   color: rgb(var(--c-fg) / 1);
 }
-.cb-talk-mention-item img {
+.cb-buzz-mention-item img {
   width: 16px;
   height: 16px;
   image-rendering: pixelated;

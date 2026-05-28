@@ -158,10 +158,7 @@ export function createFolderView(opts) {
     // (entriesOverride) the visible entries don't share a parent, so the
     // grid background isn't a meaningful drop target.
     const folderWritable =
-      !entriesOverride &&
-      isWritablePath(currentPath) &&
-      !isUserReadOnly(currentPath) &&
-      !readOnly;
+      !entriesOverride && isWritablePath(currentPath) && !isUserReadOnly(currentPath) && !readOnly;
     if (folderWritable) {
       grid.dataset.folderDropPath = currentPath;
       makeFolderDropTarget(
@@ -342,10 +339,7 @@ export function createFolderView(opts) {
     // See buildIconBody — no drop-into-folder when displaying override
     // entries (search results don't share a parent folder).
     const folderWritable =
-      !entriesOverride &&
-      isWritablePath(currentPath) &&
-      !isUserReadOnly(currentPath) &&
-      !readOnly;
+      !entriesOverride && isWritablePath(currentPath) && !isUserReadOnly(currentPath) && !readOnly;
     if (folderWritable) {
       wrap.dataset.folderDropPath = currentPath;
       makeFolderDropTarget(

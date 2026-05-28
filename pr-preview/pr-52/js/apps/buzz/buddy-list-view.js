@@ -1,5 +1,5 @@
 // Buddy List window. Three collapsible groups (Online Now, Chat Rooms,
-// Buddies). Renders from the live presence roster + curated rooms +
+// Buzz). Renders from the live presence roster + curated rooms +
 // saved buddies. Right-click → context menu. Double-click → IM window.
 
 import { mountWindow } from "../../app-mount.js";
@@ -8,7 +8,7 @@ import { isMobile } from "../../mobile.js";
 import { tooltip } from "../../tooltip.js";
 import { loadTemplate } from "../../template-loader.js";
 import { current as currentIdentity } from "../../identity.js";
-import { getRoster, getStatus, setStatus, TOPIC_PRESENCE_CHANGED } from "../../buddies/presence.js";
+import { getRoster, getStatus, setStatus, TOPIC_PRESENCE_CHANGED } from "../../buzz/presence.js";
 import { on as busOn } from "../../bus.js";
 import { activityProp } from "../../activity.js";
 import { identiconImg, identiconSvg } from "./identicon.js";
@@ -46,29 +46,30 @@ const STATUS_COLOR = {
 
 function captureElements() {
   elements = {
-    banner: root.querySelector(".cb-talk-buddy-list-banner"),
-    selfIcon: root.querySelector(".cb-talk-self-icon"),
-    selfName: root.querySelector(".cb-talk-self-name"),
-    selfStat: root.querySelector(".cb-talk-self-status"),
-    selfShare: root.querySelector(".cb-talk-self-sharing"),
+    banner: root.querySelector(".cb-buzz-buddy-list-banner"),
+    selfIcon: root.querySelector(".cb-buzz-self-icon"),
+    selfName: root.querySelector(".cb-buzz-self-name"),
+    selfStat: root.querySelector(".cb-buzz-self-status"),
+    selfShare: root.querySelector(".cb-buzz-self-sharing"),
     onlineGroup: root.querySelector('[data-group="online"]'),
-    onlineList: root.querySelector('[data-group="online"] .cb-talk-group-list'),
-    onlineCount: root.querySelector('[data-group="online"] .cb-talk-group-count'),
+    onlineList: root.querySelector('[data-group="online"] .cb-buzz-group-list'),
+    onlineCount: root.querySelector('[data-group="online"] .cb-buzz-group-count'),
     roomsGroup: root.querySelector('[data-group="rooms"]'),
-    roomsList: root.querySelector('[data-group="rooms"] .cb-talk-group-list'),
-    roomsCount: root.querySelector('[data-group="rooms"] .cb-talk-group-count'),
+    roomsList: root.querySelector('[data-group="rooms"] .cb-buzz-group-list'),
+    roomsCount: root.querySelector('[data-group="rooms"] .cb-buzz-group-count'),
     buddiesGroup: root.querySelector('[data-group="buddies"]'),
-    buddiesList: root.querySelector('[data-group="buddies"] .cb-talk-group-list'),
-    buddiesCount: root.querySelector('[data-group="buddies"] .cb-talk-group-count'),
+    buddiesList: root.querySelector('[data-group="buddies"] .cb-buzz-group-list'),
+    buddiesCount: root.querySelector('[data-group="buddies"] .cb-buzz-group-count'),
     offlineGroup: root.querySelector('[data-group="offline"]'),
-    offlineList: root.querySelector('[data-group="offline"] .cb-talk-group-list'),
-    offlineCount: root.querySelector('[data-group="offline"] .cb-talk-group-count'),
-    btnIm: root.querySelector(".cb-talk-bl-im"),
-    btnChat: root.querySelector(".cb-talk-bl-chat"),
-    btnPrefs: root.querySelector(".cb-talk-bl-prefs"),
-    btnSignoff: root.querySelector(".cb-talk-bl-signoff"),
+    offlineList: root.querySelector('[data-group="offline"] .cb-buzz-group-list'),
+    offlineCount: root.querySelector('[data-group="offline"] .cb-buzz-group-count'),
+    btnIm: root.querySelector(".cb-buzz-bl-im"),
+    btnChat: root.querySelector(".cb-buzz-bl-chat"),
+    btnScripts: root.querySelector(".cb-buzz-bl-scripts"),
+    btnPrefs: root.querySelector(".cb-buzz-bl-prefs"),
+    btnSignoff: root.querySelector(".cb-buzz-bl-signoff"),
   };
-  root.querySelectorAll(".cb-talk-group-header").forEach((h) => {
+  root.querySelectorAll(".cb-buzz-group-header").forEach((h) => {
     h.addEventListener("click", () => {
       h.parentElement.classList.toggle("collapsed");
     });
@@ -77,6 +78,7 @@ function captureElements() {
   // data-tooltip scraper can't see them — wire each tooltip directly.
   tooltip(elements.btnIm, "Send Instant Message");
   tooltip(elements.btnChat, "Join a Chat");
+  tooltip(elements.btnScripts, "Scripts");
   tooltip(elements.btnPrefs, "Preferences");
   tooltip(elements.btnSignoff, "Sign Off");
   // Double-click your own name/icon to IM yourself — same gesture as a
@@ -103,28 +105,28 @@ async function warnLevelFor(pubkey) {
 
 async function renderBuddyRow(target, listEl, options = {}) {
   const li = document.createElement("li");
-  li.className = "cb-talk-buddy-row";
+  li.className = "cb-buzz-buddy-row";
   li.dataset.pubkey = target.pubkey;
   if (target.peerId) li.dataset.peerId = target.peerId;
 
   const icon = identiconImg(target.pubkey, 16, target.screenName || "");
-  icon.classList.add("cb-talk-buddy-icon");
+  icon.classList.add("cb-buzz-buddy-icon");
   li.appendChild(icon);
 
   const statusDot = document.createElement("span");
   statusDot.className =
-    "cb-talk-status-dot cb-talk-status-" + (STATUS_COLOR[target.status] || "gray");
+    "cb-buzz-status-dot cb-buzz-status-" + (STATUS_COLOR[target.status] || "gray");
   li.appendChild(statusDot);
 
   const textWrap = document.createElement("div");
-  textWrap.className = "cb-talk-buddy-text";
+  textWrap.className = "cb-buzz-buddy-text";
   const name = document.createElement("span");
-  name.className = "cb-talk-buddy-name";
+  name.className = "cb-buzz-buddy-name";
   name.textContent = target.screenName || "(unknown)";
   textWrap.appendChild(name);
   if (target.nowPlaying) {
     const a = document.createElement("span");
-    a.className = "cb-talk-buddy-activity";
+    a.className = "cb-buzz-buddy-activity";
     const ic = document.createElement("span");
     ic.className = "px-icon px-music";
     a.appendChild(ic);
@@ -133,7 +135,7 @@ async function renderBuddyRow(target, listEl, options = {}) {
   }
   if (target.playingGame) {
     const a = document.createElement("span");
-    a.className = "cb-talk-buddy-activity";
+    a.className = "cb-buzz-buddy-activity";
     const ic = document.createElement("span");
     ic.className = "px-icon px-gamepad";
     a.appendChild(ic);
@@ -145,13 +147,13 @@ async function renderBuddyRow(target, listEl, options = {}) {
   const warn = await warnLevelFor(target.pubkey);
   if (warn > 0) {
     const badge = document.createElement("span");
-    badge.className = "cb-talk-warn-badge";
+    badge.className = "cb-buzz-warn-badge";
     badge.textContent = warn + "%";
     li.appendChild(badge);
-    if (warn >= 60) name.classList.add("cb-talk-warned");
+    if (warn >= 60) name.classList.add("cb-buzz-warned");
   }
 
-  if (options.greyed) li.classList.add("cb-talk-offline-row");
+  if (options.greyed) li.classList.add("cb-buzz-offline-row");
   if (target.awayMsg) li.title = target.awayMsg;
 
   li.addEventListener("dblclick", () => onOpenIm && onOpenIm(target.pubkey));
@@ -169,18 +171,18 @@ async function renderBuddyRow(target, listEl, options = {}) {
 
 function renderRoomRow(slug, info, count) {
   const li = document.createElement("li");
-  li.className = "cb-talk-room-row";
+  li.className = "cb-buzz-room-row";
   li.dataset.slug = slug;
   const icon = document.createElement("span");
-  icon.className = "cb-talk-room-icon px-icon " + (info.isPrivate ? "px-lock" : "px-hash");
+  icon.className = "cb-buzz-room-icon px-icon " + (info.isPrivate ? "px-lock" : "px-hash");
   li.appendChild(icon);
   const name = document.createElement("span");
-  name.className = "cb-talk-room-name";
+  name.className = "cb-buzz-room-name";
   name.textContent = info.label || slug;
   li.appendChild(name);
   if (count) {
     const badge = document.createElement("span");
-    badge.className = "cb-talk-room-count";
+    badge.className = "cb-buzz-room-count";
     badge.textContent = "(" + count + ")";
     li.appendChild(badge);
   }
@@ -199,15 +201,15 @@ async function openContextMenu(x, y, target) {
     { label: "Get Info", action: () => onOpenGetInfo && onOpenGetInfo(target.pubkey) },
     { label: "Warn", action: () => onWarn && onWarn(target.pubkey) },
     isBuddy
-      ? { label: "Remove Buddy", action: () => removeBuddyAction(target) }
-      : { label: "Add Buddy", action: () => addBuddy(target) },
+      ? { label: "Remove Contact", action: () => removeBuddyAction(target) }
+      : { label: "Add Contact", action: () => addBuddy(target) },
     { label: "Add to Address Book", action: () => addToAddressBook(target) },
     { label: "Block", action: () => blockBuddy(target) },
   ];
   const content = document.createElement("div");
   for (const it of items) {
     const el = document.createElement("div");
-    el.className = "cb-talk-context-item";
+    el.className = "cb-buzz-context-item";
     el.textContent = it.label;
     el.addEventListener("click", () => {
       closePopover();
@@ -215,7 +217,7 @@ async function openContextMenu(x, y, target) {
     });
     content.appendChild(el);
   }
-  openPopover({ content, at: { x, y }, className: "cb-talk-context-menu" });
+  openPopover({ content, at: { x, y }, className: "cb-buzz-context-menu" });
 }
 
 async function addBuddy(target) {
@@ -276,10 +278,10 @@ function renderSelfSharing(id) {
     return;
   }
   slot.hidden = false;
-  slot.title = "Visible to other buddies";
+  slot.title = "Visible to other contacts";
   if (musicTitle) {
     const item = document.createElement("span");
-    item.className = "cb-talk-buddy-activity";
+    item.className = "cb-buzz-buddy-activity";
     const ic = document.createElement("span");
     ic.className = "px-icon px-music";
     item.appendChild(ic);
@@ -288,7 +290,7 @@ function renderSelfSharing(id) {
   }
   if (gameLabel) {
     const item = document.createElement("span");
-    item.className = "cb-talk-buddy-activity";
+    item.className = "cb-buzz-buddy-activity";
     const ic = document.createElement("span");
     ic.className = "px-icon px-gamepad";
     item.appendChild(ic);
@@ -369,7 +371,7 @@ async function renderImpl() {
   elements.roomsCount.textContent = "";
   elements.roomsGroup.hidden = seenRooms.size === 0 && activeRooms.size === 0;
 
-  // Buddies (saved) — split into online + offline subsections.
+  // Buzz (saved) — split into online + offline subsections.
   const saved = await allBuddies();
   elements.buddiesList.replaceChildren();
   elements.offlineList.replaceChildren();
@@ -405,7 +407,7 @@ export function showBanner(text, kind = "info") {
   }
   elements.banner.hidden = false;
   elements.banner.textContent = text;
-  elements.banner.className = "cb-talk-buddy-list-banner cb-talk-banner-" + kind;
+  elements.banner.className = "cb-buzz-buddy-list-banner cb-buzz-banner-" + kind;
 }
 
 // Concurrent open() calls share one mount (mountWindow is async; a bare
@@ -416,7 +418,7 @@ export async function mount() {
 }
 async function buildWindow() {
   win = await mountWindow({
-    app: "buddies",
+    app: "buzz",
     title: "Buzz",
     minimized: true,
     noMaximize: true,
@@ -426,7 +428,7 @@ async function buildWindow() {
     minHeight: "content",
     isolated: true,
     styles: [styleSheet],
-    body: () => loadTemplate("js/apps/buddies/template.html", "tpl-talk-buddy-list"),
+    body: () => loadTemplate("js/apps/buzz/template.html", "tpl-buzz-buddy-list"),
     setup: (_win, contentRoot) => {
       root = contentRoot;
     },
@@ -440,10 +442,14 @@ async function buildWindow() {
   captureElements();
   elements.btnSignoff.addEventListener("click", () => onSignOff && onSignOff());
   elements.btnIm.addEventListener("click", () => {
-    const sel = root.querySelector(".cb-talk-buddy-row.is-selected");
+    const sel = root.querySelector(".cb-buzz-buddy-row.is-selected");
     if (sel && onOpenIm) onOpenIm(sel.dataset.pubkey);
   });
   elements.btnChat.addEventListener("click", () => onOpenJoinChat && onOpenJoinChat());
+  elements.btnScripts.addEventListener("click", async () => {
+    const { openScriptsMenu } = await import("./scripts/menu.js");
+    openScriptsMenu(elements.btnScripts);
+  });
   elements.btnPrefs.addEventListener("click", () => onOpenPrefs && onOpenPrefs());
   elements.selfStat.addEventListener("change", () => {
     const v = elements.selfStat.value;

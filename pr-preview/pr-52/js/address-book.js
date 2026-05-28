@@ -1,5 +1,5 @@
 // Address Book — canonical "people directory" data layer. Cards UI consumes
-// this, but Buddies and Mail also lazy-import it for read-only lookups to
+// this, but Buzz and Mail also lazy-import it for read-only lookups to
 // route an incoming pubkey to a human-friendly card. Storage is a single
 // VFS file at /Home/Library/Cards/Address Book.
 

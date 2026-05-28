@@ -150,14 +150,38 @@ export function create() {
     if (isTextInput(e)) return false;
     if (e.metaKey || e.ctrlKey || e.altKey) return false;
     const k = e.key;
-    if (k >= "0" && k <= "9") { inputDigit(k); return true; }
-    if (k === ".") { inputDot(); return true; }
-    if (k === "+" || k === "-") { inputOp(k); return true; }
-    if (k === "*" || k === "x" || k === "X") { inputOp("*"); return true; }
-    if (k === "/") { inputOp("/"); return true; }
-    if (k === "=" || k === "Enter") { inputEquals(); return true; }
-    if (k === "%") { inputPercent(); return true; }
-    if (k === "Escape" || k === "Delete" || k.toLowerCase() === "c") { inputClear(); return true; }
+    if (k >= "0" && k <= "9") {
+      inputDigit(k);
+      return true;
+    }
+    if (k === ".") {
+      inputDot();
+      return true;
+    }
+    if (k === "+" || k === "-") {
+      inputOp(k);
+      return true;
+    }
+    if (k === "*" || k === "x" || k === "X") {
+      inputOp("*");
+      return true;
+    }
+    if (k === "/") {
+      inputOp("/");
+      return true;
+    }
+    if (k === "=" || k === "Enter") {
+      inputEquals();
+      return true;
+    }
+    if (k === "%") {
+      inputPercent();
+      return true;
+    }
+    if (k === "Escape" || k === "Delete" || k.toLowerCase() === "c") {
+      inputClear();
+      return true;
+    }
     if (k === "Backspace") {
       if (!calc.freshOperand && calc.display.length > 1 && calc.display !== "-0") {
         calc.display = calc.display.slice(0, -1);
@@ -180,43 +204,62 @@ export function create() {
   };
 
   function digitKey(d) {
-    return button({
-      class: "calc-key" + (d === "0" ? " calc-key--wide" : ""),
-      onclick: press(() => inputDigit(d)),
-    }, d);
+    return button(
+      {
+        class: "calc-key" + (d === "0" ? " calc-key--wide" : ""),
+        onclick: press(() => inputDigit(d)),
+      },
+      d,
+    );
   }
 
   function opKey(op, label) {
-    return button({
-      // Function-valued attr: re-runs when calc.op / calc.justEvaluated
-      // change. No render() / classList.toggle ceremony.
-      class: () =>
-        "calc-key calc-key--op" +
-        (!calc.justEvaluated && calc.op === op ? " is-pending" : ""),
-      onclick: press(() => inputOp(op)),
-    }, label);
+    return button(
+      {
+        // Function-valued attr: re-runs when calc.op / calc.justEvaluated
+        // change. No render() / classList.toggle ceremony.
+        class: () =>
+          "calc-key calc-key--op" + (!calc.justEvaluated && calc.op === op ? " is-pending" : ""),
+        onclick: press(() => inputOp(op)),
+      },
+      label,
+    );
   }
 
   function actionKey(label, fn, extraCls = "") {
-    return button({
-      class: "calc-key" + (extraCls ? " " + extraCls : ""),
-      onclick: press(fn),
-    }, label);
+    return button(
+      {
+        class: "calc-key" + (extraCls ? " " + extraCls : ""),
+        onclick: press(fn),
+      },
+      label,
+    );
   }
 
   function buildBody() {
-    return div({ class: "calc-body" },
+    return div(
+      { class: "calc-body" },
       // Function-as-child: Van replaces the text node in place when
       // calc.display changes. No #calc-display id, no querySelector.
       div({ class: "calc-display" }, () => calc.display),
-      div({ class: "calc-keys" },
+      div(
+        { class: "calc-keys" },
         actionKey("C", inputClear),
         actionKey("±", inputNegate),
         actionKey("%", inputPercent),
         opKey("/", "÷"),
-        digitKey("7"), digitKey("8"), digitKey("9"), opKey("*", "×"),
-        digitKey("4"), digitKey("5"), digitKey("6"), opKey("-", "−"),
-        digitKey("1"), digitKey("2"), digitKey("3"), opKey("+", "+"),
+        digitKey("7"),
+        digitKey("8"),
+        digitKey("9"),
+        opKey("*", "×"),
+        digitKey("4"),
+        digitKey("5"),
+        digitKey("6"),
+        opKey("-", "−"),
+        digitKey("1"),
+        digitKey("2"),
+        digitKey("3"),
+        opKey("+", "+"),
         digitKey("0"),
         actionKey(".", inputDot),
         actionKey("=", inputEquals, "calc-key--eq"),

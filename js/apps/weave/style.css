@@ -14,6 +14,35 @@
   flex: 1 1 auto;
 }
 
+/* Publish button — labeled because it's a meaningful action ("this puts
+   your edits live"), not just an icon affordance. cb-toolbar > button picks
+   up the shared button styling from base.css; we just add the icon+label
+   layout and a slightly tighter padding so it sits next to the icon-only
+   "Open in Surf" without dominating. */
+.weave-publish {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px 0 6px;
+}
+.weave-publish-label {
+  font-size: 12px;
+  letter-spacing: 0.02em;
+}
+.weave-publish-badge {
+  min-width: 14px;
+  padding: 0 4px;
+  border-radius: 7px;
+  font-size: 10px;
+  line-height: 14px;
+  text-align: center;
+  background: rgb(var(--c-accent) / 0.25);
+  color: rgb(var(--c-fg));
+}
+.weave-publish-badge[hidden] {
+  display: none;
+}
+
 .weave-main {
   flex: 1 1 auto;
   min-height: 0;

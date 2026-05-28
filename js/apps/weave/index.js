@@ -25,13 +25,14 @@ import {
   move as vfsMove,
   copy as vfsCopy,
   moveToTrash,
+  remove as vfsRemove,
   appFolderIcon,
 } from "../../vfs/index.js";
 import { promptDialog, confirmDialog, customDialog } from "../../dialog.js";
 import { openMenu } from "../../menu.js";
 import { openApp } from "../../app-registry.js";
 import { getIdentity } from "../../net-fs/identity.js";
-import { SITE_ROOT } from "../../net-web/config.js";
+import { SITE_ROOT, PUBLIC_ROOT } from "../../net-web/config.js";
 import { renderPage } from "../../net-web/render.js";
 import { kvSnapshot, kvSet, kvDelete, kvClear } from "../../net-web/storage.js";
 import { wireIframeNav } from "../../net-web/iframe-nav.js";
@@ -190,6 +191,7 @@ export function create() {
       statusText: root.querySelector(".weave-status-text"),
       previewToggle: /** @type {HTMLButtonElement} */ (root.querySelector(".weave-preview-toggle")),
       toolbar: root.querySelector(".weave-toolbar"),
+      publishBtn: /** @type {HTMLButtonElement} */ (root.querySelector(".weave-publish")),
       devtabs: root.querySelector(".weave-devtabs"),
       store: /** @type {HTMLElement} */ (root.querySelector(".weave-store")),
       request: /** @type {HTMLElement} */ (root.querySelector(".weave-request")),
@@ -260,6 +262,9 @@ export function create() {
           break;
       }
     });
+    // Publish is a plain <button> (label + icon + dirty badge), so the
+    // cb-toolbar delegate doesn't catch it — wire directly.
+    els.publishBtn.addEventListener("click", publishSite);
     // Pages tree: select to open (leaf) or target (branch); right-click for the
     // context menu; drag a page/folder onto a folder (or empty space) to move.
     els.pages.dnd = true;
@@ -344,28 +349,64 @@ export function create() {
     if (value === "store") renderStore();
   }
 
-  // The one site is auto-created if missing — no UI, no "create" step.
-  async function ensureSite() {
-    try {
-      await mkdir(SITE_ROOT, { icon: appFolderIcon("px-globe") }).catch(() => {});
-    } catch (e) {
-      console.warn("[weave] site mkdir failed:", e);
+  // mkdir each segment of a deep path so the leaf exists. VFS mkdir is
+  // single-level; PUBLIC_ROOT (/Home/Library/Web/Public) needs Library and
+  // Web stamped first or the write throws ENOENT on the parent.
+  async function mkdirp(path, leafIcon) {
+    const parts = path.split("/").filter(Boolean);
+    let acc = "";
+    for (let i = 0; i < parts.length; i++) {
+      acc += "/" + parts[i];
+      const icon = i === parts.length - 1 ? leafIcon : "px-folder";
+      try {
+        await mkdir(acc, { icon: appFolderIcon(icon) });
+      } catch (e) {
+        // EEXIST is fine — anything else is real.
+        if (!String(e?.message || "").includes("EEXIST")) {
+          console.warn("[weave] mkdirp failed at", acc, e);
+        }
+      }
     }
+  }
+
+  // The one site is auto-created if missing — no UI, no "create" step.
+  // Seeds BOTH the authoring tree (SITE_ROOT) and the deployed tree
+  // (PUBLIC_ROOT) with the same starter index.md so the site is reachable
+  // out of the gate. The first explicit Publish has effectively already
+  // happened — net-web serves PUBLIC_ROOT and finds the seed there.
+  async function ensureSite() {
+    await mkdirp(SITE_ROOT, "px-globe");
+    await mkdirp(PUBLIC_ROOT, "px-globe");
     const indexPath = SITE_ROOT + "/index.md";
+    const publicIndexPath = PUBLIC_ROOT + "/index.md";
     if (!(await vfsStat(indexPath).catch(() => null))) {
       let hostname = "MY-COMPUTER";
       try {
         hostname = (await getIdentity()).hostname || hostname;
       } catch {}
+      const body = starterIndex(hostname);
+      const rec = { type: "webpage", icon: "px-file-text", title: "Home", body };
       try {
-        await vfsWrite(indexPath, {
-          type: "webpage",
-          icon: "px-file-text",
-          title: "Home",
-          body: starterIndex(hostname),
-        });
+        await vfsWrite(indexPath, rec);
       } catch (e) {
         console.warn("[weave] index seed failed:", e);
+      }
+    }
+    // Seed the deployed copy if it's missing — even if the SITE_ROOT index
+    // already exists (e.g. older site predating the Public split). One-off
+    // bootstrap so peers see the starter without a manual Publish.
+    if (!(await vfsStat(publicIndexPath).catch(() => null))) {
+      const src = await vfsStat(indexPath).catch(() => null);
+      if (src) {
+        const payload = { ...src };
+        for (const k of ["id", "path", "parent", "parentId", "writable", "modifiedAt", "name"]) {
+          delete payload[k];
+        }
+        try {
+          await vfsWrite(publicIndexPath, payload);
+        } catch (e) {
+          console.warn("[weave] public seed failed:", e);
+        }
       }
     }
   }
@@ -1002,6 +1043,100 @@ export function create() {
     else tooltip(btn, "Delete");
     btn.addEventListener("click", onClick);
     return btn;
+  }
+
+  // Publish: mirror SITE_ROOT → PUBLIC_ROOT so net-web serves the latest
+  // edits to peers. Always a full reset — any file in Public that isn't in
+  // Site is removed. Saves the open page first so its in-memory edits land
+  // on disk before the snapshot. The KV store (Store.set values) is
+  // unaffected — that's runtime data, not authored content.
+  let publishing = false;
+  async function publishSite() {
+    if (publishing) return;
+    publishing = true;
+    els.publishBtn.disabled = true;
+    try {
+      await doSave();
+      try {
+        await mkdir(PUBLIC_ROOT, { icon: appFolderIcon("px-globe") }).catch(() => {});
+      } catch {}
+      const r = await mirrorTree(SITE_ROOT, PUBLIC_ROOT);
+      const parts = [];
+      if (r.written) parts.push(`${r.written} page${r.written === 1 ? "" : "s"}`);
+      if (r.removed) parts.push(`${r.removed} removed`);
+      markStatus(parts.length ? `Published — ${parts.join(", ")}` : "Published");
+    } catch (e) {
+      console.warn("[weave] publish failed:", e);
+      markStatus("Publish failed");
+    } finally {
+      publishing = false;
+      els.publishBtn.disabled = false;
+    }
+  }
+
+  // Full sync — copy every page from srcRoot to dstRoot (writes are
+  // idempotent / overwriting), recurse into folders, and remove anything in
+  // dstRoot that isn't in srcRoot. Folder mkdirs land before file writes;
+  // removals run deepest-first so a folder is empty by the time we delete it.
+  async function mirrorTree(srcRoot, dstRoot) {
+    const srcMap = await collectTree(srcRoot);
+    const dstMap = await collectTree(dstRoot);
+
+    let written = 0;
+    const srcEntries = Array.from(srcMap.entries()).sort(
+      ([a], [b]) => a.split("/").length - b.split("/").length,
+    );
+    for (const [rel, entry] of srcEntries) {
+      const dstPath = dstRoot + rel;
+      if (entry.type === "folder") {
+        if (!dstMap.has(rel)) {
+          await mkdir(dstPath, { icon: entry.icon || "px-folder" }).catch(() => {});
+        }
+        continue;
+      }
+      const srcRec = await vfsStat(srcRoot + rel);
+      if (!srcRec) continue;
+      const payload = { ...srcRec };
+      for (const k of ["id", "path", "parent", "parentId", "writable", "modifiedAt", "name"]) {
+        delete payload[k];
+      }
+      await vfsWrite(dstPath, payload);
+      written++;
+    }
+
+    let removed = 0;
+    const stale = Array.from(dstMap.keys())
+      .filter((rel) => !srcMap.has(rel))
+      .sort((a, b) => b.length - a.length);
+    for (const rel of stale) {
+      try {
+        await vfsRemove(dstRoot + rel);
+        removed++;
+      } catch (e) {
+        console.warn("[weave] publish: remove failed", rel, e);
+      }
+    }
+    return { written, removed };
+  }
+
+  // Walk a tree, returning Map<relPath, entry>. Relative paths start with "/".
+  async function collectTree(rootDir) {
+    const out = new Map();
+    async function walk(dir) {
+      let entries = [];
+      try {
+        entries = await vfsList(dir);
+      } catch {
+        return;
+      }
+      for (const e of entries) {
+        const rel = e.path.slice(rootDir.length);
+        out.set(rel, e);
+        if (e.type === "folder") await walk(e.path);
+      }
+    }
+    await walk(rootDir);
+    return out;
   }
 
   // Open the current page in Surf at its real surf:// address, so it loads

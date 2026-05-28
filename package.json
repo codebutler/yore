@@ -1,4 +1,5 @@
 {
+  "$comment": "The framework packages in devDependencies (vanjs-core, vanjs-ext, preact, htm, lit, solid-js) are TYPE-ONLY at the root level: our vendor/*/<name>.d.mts files re-export their typings so tsc can resolve them under bundler moduleResolution. We don't import them at runtime — the bundled vendor/*/<name>.mjs is self-contained. CI's `bun install --frozen-lockfile` populates them here for typecheck; vendor/build.sh installs its own copy for actual bundling.",
   "name": "pc",
   "private": true,
   "scripts": {
@@ -13,6 +14,12 @@
     "oxfmt": "0.52.0",
     "oxlint": "1.67.0",
     "playwright": "^1.60.0",
-    "typescript": "6.0.2"
+    "typescript": "6.0.2",
+    "vanjs-core": "1.6.0",
+    "vanjs-ext": "0.6.3",
+    "preact": "10.29.2",
+    "htm": "3.1.1",
+    "lit": "3.3.3",
+    "solid-js": "1.9.13"
   }
 }

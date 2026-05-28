@@ -2,21 +2,56 @@
    root (the app is isolated), so rules apply directly — no @scope wrapper. */
 
 .browser-body {
-  /* Sidebar | main split. Fills whatever size the window grants us. */
+  /* Content row over a statusbar. Fills whatever size the window grants us. */
   width: 100%;
   height: 100%;
   min-width: 320px;
   min-height: 220px;
   display: flex;
-  flex-direction: row;
+  flex-direction: column;
   box-sizing: border-box;
 }
 
+/* Sidebar | main split, taking the height above the statusbar. */
+.browser-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: row;
+}
+
 /* cb-sidebar supplies its own border/background/scroll; we just fix the
-   rail width and let server rows stack name-over-host. */
+   rail width and let server rows stack name-over-host. Width is overwritten
+   inline by the splitter drag (and restored from localStorage on mount). */
 .browser-sidebar {
   flex: 0 0 168px;
   width: 168px;
+  min-width: 0;
+}
+.browser-sidebar[hidden] {
+  display: none;
+}
+
+/* Draggable divider between the sidebar and the page (resizes the sidebar;
+   wired via js/splitter.js), mirroring Weave's pages splitter. */
+.browser-sidebar-splitter {
+  flex: 0 0 1px;
+  position: relative;
+  background: rgb(var(--c-fg) / 0.18);
+  cursor: var(--cursor-col-resize);
+  z-index: 1;
+}
+.browser-sidebar-splitter::before {
+  content: "";
+  position: absolute;
+  inset: 0 -4px;
+}
+.browser-sidebar-splitter:hover,
+.browser-sidebar-splitter.is-dragging {
+  background: rgb(var(--c-accent) / 0.6);
+}
+.browser-sidebar-splitter[hidden] {
+  display: none;
 }
 .browser-sidebar cb-sidebar-item {
   flex-direction: column;
@@ -120,4 +155,31 @@
   to {
     transform: rotateX(-12deg) rotateY(360deg);
   }
+}
+
+/* Statusbar: sidebar toggle on the left, server count filling the rest. */
+.browser-status {
+  font-variant-numeric: tabular-nums;
+}
+.browser-sidebar-toggle {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 6px;
+  padding: 1px 3px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: var(--cursor-pointer);
+}
+.browser-sidebar-toggle:hover {
+  color: rgb(var(--c-fg) / 0.85);
+}
+.browser-sidebar-toggle.is-active {
+  color: rgb(var(--c-accent));
+}
+.browser-sidebar-toggle .px-icon {
+  width: 15px;
+  height: 15px;
 }

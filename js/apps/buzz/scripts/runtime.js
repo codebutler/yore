@@ -1,12 +1,30 @@
 // Per-script Wren VM wrapper. loadScript(name, source) creates a fresh,
 // isolated VM, registers a host method table that the prelude calls into,
-// runs the prelude + user source, and returns a handle with a dispose().
-// Step 1 surface: Chat.msg + Sys.print only. Events, aliases, and the
-// identifier getters layer on in subsequent steps.
+// runs the prelude + user source, and returns a handle with fire() +
+// dispose(). Events are dispatched in two phases: the registry stashes
+// the current event in this module via setEvent(), then calls
+// script.fire("text") for each loaded script — the script's prelude
+// __fire walks its handler list and any block that reads Chat.chan /
+// Chat.nick / Chat.text picks up the stashed values via Host.call.
 
 import { createVM } from "../../../wren/index.js";
+import { current as currentIdentity } from "../../../identity.js";
 import { sendChatMessage } from "../rooms.js";
 import { PRELUDE } from "./prelude.js";
+
+// "Current event" — the event currently being dispatched. Set by the
+// registry around each fire() call. All script VMs share this one slot
+// because the JS event loop is single-threaded and we drive one event
+// to completion across all subscribed scripts before moving on.
+let _currentEvent = null;
+
+export function setEvent(evt) {
+  _currentEvent = evt;
+}
+
+export function clearEvent() {
+  _currentEvent = null;
+}
 
 /**
  * @param {string} name script display name (used in log prefixes)
@@ -30,6 +48,10 @@ export async function loadScript(name, source) {
       console.log(`[script:${name}]`, s);
       return "";
     },
+    me: () => currentIdentity()?.screenName ?? "",
+    chan: () => _currentEvent?.chan ?? "",
+    nick: () => _currentEvent?.nick ?? "",
+    text: () => _currentEvent?.text ?? "",
   };
 
   const vm = await createVM({
@@ -49,6 +71,7 @@ export async function loadScript(name, source) {
   return {
     name,
     vm,
+    fire: (event) => vm.interpret(`Chat.dispatch_("${event}")`),
     dispose: () => vm.dispose(),
   };
 }

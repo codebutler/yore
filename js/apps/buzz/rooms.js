@@ -14,6 +14,16 @@ import { installPresenceProtocol } from "../../network/presence.js";
 
 const rooms = new Map(); // slug -> RoomState
 
+// Cross-room listeners — Buzz scripting subscribes here once and
+// receives every event from every joined room. Signature is
+// (slug, event, data); per-room listeners (onRoomEvent) still get
+// (event, data).
+const globalListeners = new Set();
+export function onAnyRoomEvent(fn) {
+  globalListeners.add(fn);
+  return () => globalListeners.delete(fn);
+}
+
 function slugify(name) {
   return name
     .toLowerCase()
@@ -70,6 +80,13 @@ function emit(state, event, data) {
       fn(event, data);
     } catch (e) {
       console.error("[room] listener:", e);
+    }
+  }
+  for (const fn of globalListeners) {
+    try {
+      fn(state.slug, event, data);
+    } catch (e) {
+      console.error("[room] global listener:", e);
     }
   }
 }

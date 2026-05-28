@@ -15,6 +15,7 @@ import { loadScript, setEvent, clearEvent, setAlias, clearAlias } from "./runtim
 import { onAnyRoomEvent } from "../rooms.js";
 import { append as consoleAppend, noteLoaded, noteUnloaded, resetForReload, showConsole } from "./console.js";
 import { SEED_SCRIPTS } from "./seed.js";
+import { parseAlias } from "./parse-alias.js";
 
 export { showConsole };
 
@@ -206,16 +207,6 @@ async function handleRoomEvent(slug, event, data) {
   } finally {
     clearEvent();
   }
-}
-
-// Parse `/name arg1 arg2 ...` from a composer line. Whitespace split for
-// step 3; quoted-string handling can layer on later if scripts need it.
-function parseAlias(text) {
-  if (!text.startsWith("/")) return null;
-  const trimmed = text.slice(1).trim();
-  if (!trimmed) return null;
-  const parts = trimmed.split(/\s+/);
-  return { name: parts[0], args: parts.slice(1) };
 }
 
 /**

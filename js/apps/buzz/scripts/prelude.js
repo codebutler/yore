@@ -25,10 +25,18 @@ class Chat {
     __h.add([event, pattern, fn])
   }
 
+  static alias(name, fn) {
+    if (__a == null) __a = {}
+    __a[name] = fn
+    Host.call("registerAlias", name)
+  }
+
   static me { Host.call("me", "") }
   static chan { Host.call("chan", "") }
   static nick { Host.call("nick", "") }
   static text { Host.call("text", "") }
+  static arg(i) { Host.call("arg", i.toString) }
+  static argCount { Num.fromString(Host.call("argCount", "")) }
 
   static dispatch_(event) {
     if (__h == null) return
@@ -38,6 +46,12 @@ class Chat {
         h[2].call()
       }
     }
+  }
+
+  static runAlias_(name) {
+    if (__a == null) return
+    var fn = __a[name]
+    if (fn != null) fn.call()
   }
 }
 

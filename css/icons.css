@@ -161,6 +161,7 @@
 .px-home          { --icon: url(../img/icons/pixelarticons/home.svg); }
 .px-toolcase      { --icon: url(../img/icons/pixelarticons/tool-case-sharp.svg); }
 .px-terminal      { --icon: url(../img/icons/pixelarticons/terminal.svg); }
+.px-script        { --icon: url(../img/icons/pixelarticons/script.svg); }
 .px-list-box      { --icon: url(../img/icons/pixelarticons/list-box-sharp.svg); }
 .px-blocks        { --icon: url(../img/icons/pixelarticons/blocks.svg); }
 .px-grid-2x2      { --icon: url(../img/icons/pixelarticons/grid-2x2-2.svg); }

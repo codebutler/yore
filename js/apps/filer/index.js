@@ -470,4 +470,13 @@ export function openFile(entry) {
   openFiler(entry?.path || "/");
 }
 
+// "Filer.showDesktop()" verb — minimise every visible cb-window so the
+// desktop is uncovered. Matches the macOS Finder behaviour from the
+// cross-app scripting demos in docs/cross-app-scripting.md.
+export async function showDesktop() {
+  const { minimizeWindow } = await import("../../window-actions.js");
+  const wins = document.querySelectorAll("cb-window:not(.minimized)");
+  for (const win of wins) minimizeWindow(/** @type {any} */ (win));
+}
+
 export { moveToTrash };

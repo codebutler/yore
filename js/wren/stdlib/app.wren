@@ -84,7 +84,10 @@ class App {
 
   static windows(id) {
     Ensure.string(id, "id")
-    return App.invoke_("app.windows", id)
+    var raw = App.invoke_("app.windows", id)
+    var out = []
+    for (r in raw) out.add(Win.new(r))
+    return out
   }
   static windowCount(id) {
     Ensure.string(id, "id")
@@ -101,4 +104,44 @@ class App {
     Ensure.string(verb, "verb")
     return App.invoke_("app.tell", {"app": id, "verb": verb, "args": args})
   }
+}
+
+// Window proxy — returned by App.windows. A Win wraps a snapshot record
+// {app, id, label, group, minimized, focused, bounds} and exposes:
+//   * cached getters (read from the snapshot — fast, may be stale)
+//   * .refresh() — re-fetch a live snapshot from the host
+//   * .close() / .focus() / .minimize() / .restore() — actions
+//
+// Map-style subscript (w["app"]) is preserved so scripts written
+// against App.windows-as-records (PR A) keep working.
+class Win {
+  construct new(ref) { _ref = ref }
+
+  // Map-style access — back-compat with the pre-PR-E shape.
+  [key] { _ref[key] }
+
+  // Cached getters (last-known values from the snapshot)
+  app { _ref["app"] }
+  id  { _ref["id"] }
+  label { _ref["label"] }
+  group { _ref["group"] }
+  minimized { _ref["minimized"] }
+  focused { _ref["focused"] }
+  bounds { _ref["bounds"] }
+
+  // Refetch the snapshot from the host; window props may have changed
+  // since this Win was vended (minimize state, focus, bounds).
+  refresh() {
+    var r = App.invoke_("window.get", _ref)
+    if (r != null) _ref = r
+    return this
+  }
+
+  // Actions — fiber-suspend through the host bridge.
+  close() { App.invoke_("window.act", {"ref": _ref, "method": "close"}) }
+  focus() { App.invoke_("window.act", {"ref": _ref, "method": "focus"}) }
+  minimize() { App.invoke_("window.act", {"ref": _ref, "method": "minimize"}) }
+  restore() { App.invoke_("window.act", {"ref": _ref, "method": "restore"}) }
+
+  toString { "<Win " + _ref["app"] + "#" + _ref["id"] + ">" }
 }

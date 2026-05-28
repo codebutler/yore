@@ -298,6 +298,88 @@ test("tell on unknown app throws UNKNOWN_APP", async () => {
   }
 });
 
+// ── Win proxy operations ────────────────────────────────────────────────
+
+test("windows snapshots stamp a scriptId on uncached cb-window elements", () => {
+  const dataset = {}; // dataset is mutable; ensureWindowId writes scriptId
+  const win = {
+    dataset,
+    getAttribute: (k) => ({ app: "filer", label: "Documents" }[k] ?? null),
+    classList: { contains: () => false },
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 50 }),
+  };
+  const { dispatch } = makeFixture({
+    apps: { filer: { label: "PC", kind: "app" } },
+    windows: { filer: [win] },
+  });
+  const snaps = dispatch.windows("filer");
+  expect(snaps[0].id).toBeTruthy();
+  // The stamped id sticks for subsequent snapshots
+  const snaps2 = dispatch.windows("filer");
+  expect(snaps2[0].id).toBe(snaps[0].id);
+  // ...and lives on the element's dataset
+  expect(dataset.scriptId).toBe(snaps[0].id);
+});
+
+test("windows snapshots prefer existing instanceKey over a fresh scriptId", () => {
+  const dataset = { instanceKey: "42" };
+  const win = {
+    dataset,
+    getAttribute: () => null,
+    classList: { contains: () => false },
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 0, height: 0 }),
+  };
+  const { dispatch } = makeFixture({
+    apps: { text: { label: "Text", kind: "app" } },
+    windows: { text: [win] },
+  });
+  expect(dispatch.windows("text")[0].id).toBe("42");
+  expect(dataset.scriptId).toBeUndefined();
+});
+
+test("getWindow returns a fresh snapshot via the ref", () => {
+  const dataset = { instanceKey: "42" };
+  let mini = false;
+  const win = {
+    dataset,
+    getAttribute: (k) => ({ app: "text", label: "Hello" }[k] ?? null),
+    classList: { contains: (c) => (c === "minimized" ? mini : false) },
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 0, height: 0 }),
+  };
+  const { dispatch } = makeFixture({
+    apps: { text: { label: "Text", kind: "app" } },
+    windows: { text: [win] },
+  });
+  const before = dispatch.getWindow({ app: "text", id: "42" });
+  expect(before.minimized).toBe(false);
+  mini = true;
+  const after = dispatch.getWindow({ app: "text", id: "42" });
+  expect(after.minimized).toBe(true);
+});
+
+test("getWindow throws UNKNOWN_WINDOW when the ref no longer resolves", () => {
+  const { dispatch } = makeFixture({
+    apps: { text: { label: "Text", kind: "app" } },
+    windows: { text: [] },
+  });
+  try {
+    dispatch.getWindow({ app: "text", id: "ghost" });
+    throw new Error("should have thrown");
+  } catch (e) {
+    expect(e.code).toBe("UNKNOWN_WINDOW");
+  }
+});
+
+test("getWindow throws UNKNOWN_WINDOW when ref is malformed", () => {
+  const { dispatch } = makeFixture({});
+  try {
+    dispatch.getWindow({ id: "no-app" });
+    throw new Error("should have thrown");
+  } catch (e) {
+    expect(e.code).toBe("UNKNOWN_WINDOW");
+  }
+});
+
 test("tell uses the serialize hook on return values", async () => {
   const inst = { gimmeStuff: async () => ({ x: 1, fn: () => {} }) };
   const { dispatch } = makeFixture({

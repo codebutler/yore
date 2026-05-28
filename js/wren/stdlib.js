@@ -141,6 +141,12 @@ function appMethods() {
       const { app, verb, args } = JSON.parse(j);
       return await dispatch.tell(app, verb, args);
     }),
+    "window.get": wrap(async (j) => dispatch.getWindow(JSON.parse(j))),
+    "window.act": wrap(async (j) => {
+      const { ref, method } = JSON.parse(j);
+      await dispatch.actOnWindow(ref, method);
+      return null;
+    }),
   };
 }
 

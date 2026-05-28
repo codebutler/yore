@@ -49,15 +49,35 @@ function assertWindowed(entry, id, verb) {
   }
 }
 
-// Lightweight window snapshot — what App.windows() returns. cb-window
-// elements are DOM-only; scripts get plain records and can read/act
-// through future Win proxies (PR D).
+// Stamp a stable id on a cb-window so the Win proxy (App.windows) can
+// re-find it later for property reads and actions. Cached windows
+// (Text/Page/Sheet/Paint/Mail) already carry dataset.instanceKey (the
+// inode); uncached ones (Filer's per-folder, Buzz IM windows) get a
+// fresh `w_<random>` stamped lazily on first snapshot. Stable until the
+// element is removed from the DOM.
+function ensureWindowId(winEl) {
+  if (winEl?.dataset?.instanceKey) return winEl.dataset.instanceKey;
+  if (winEl?.dataset?.scriptId) return winEl.dataset.scriptId;
+  if (winEl?.dataset) {
+    winEl.dataset.scriptId =
+      "w_" + Math.random().toString(36).slice(2, 10);
+    return winEl.dataset.scriptId;
+  }
+  return null;
+}
+
+// Lightweight window snapshot — what App.windows() returns. Wrapped on
+// the Wren side into a Win class (see stdlib/app.wren). The `label`
+// field falls back to `name` because most windowed apps stamp their
+// title there (per-app fixed) — `label` is only set when the per-instance
+// rename overrides it (Filer folders, document apps).
 function snapshotWindow(winEl) {
   const r = winEl.getBoundingClientRect?.() || { left: 0, top: 0, width: 0, height: 0 };
   return {
-    id: winEl.dataset?.instanceKey || winEl.dataset?.scriptId || null,
+    id: ensureWindowId(winEl),
     app: winEl.getAttribute?.("app") || null,
-    label: winEl.getAttribute?.("label") || null,
+    label:
+      winEl.getAttribute?.("label") || winEl.getAttribute?.("name") || "",
     group: winEl.getAttribute?.("group") || null,
     minimized: !!winEl.classList?.contains("minimized"),
     focused: !!winEl.classList?.contains("active"),
@@ -194,6 +214,56 @@ export function createAppDispatcher({ registry, wm, serialize = (v) => v, dictio
     return windows(id).length;
   }
 
+  // ── Win proxy operations ───────────────────────────────────────────
+  // resolveWinRef walks the app's windows looking for a matching id.
+  // The Wren-side Win caches its ref, so the JS side has to handle
+  // "this window has been closed since the ref was minted" gracefully:
+  // missing → UNKNOWN_WINDOW; the script can wrap in Fiber.try() to
+  // tolerate races.
+  function resolveWinRef(ref) {
+    const app = ref?.app;
+    const id = ref?.id;
+    if (!app || id == null) {
+      fail("UNKNOWN_WINDOW", `window ref must carry {app, id} (got ${JSON.stringify(ref)})`);
+    }
+    const all = registry.appWindows(app);
+    for (const w of all) {
+      const wid = ensureWindowId(w);
+      if (wid === id) return w;
+    }
+    fail("UNKNOWN_WINDOW", `${app}#${id} not found (closed since vended?)`);
+  }
+
+  function getWindow(ref) {
+    const winEl = resolveWinRef(ref);
+    return snapshotWindow(winEl);
+  }
+
+  async function actOnWindow(ref, method) {
+    const winEl = resolveWinRef(ref);
+    // Lazy-load to dodge a startup cycle: the window-actions module
+    // depends on a bunch of UI plumbing we don't want at app-dispatch
+    // load time.
+    const wa = await import("../window-actions.js");
+    const wins = await import("../windows.js");
+    switch (method) {
+      case "close":
+        await wa.closeWindow(winEl);
+        return null;
+      case "focus":
+        wins.activateWindow(winEl);
+        return null;
+      case "minimize":
+        wa.minimizeWindow(winEl);
+        return null;
+      case "restore":
+        wa.restoreWindow(winEl);
+        return null;
+      default:
+        fail("UNKNOWN_VERB", `window method "${method}" not supported`);
+    }
+  }
+
   // ── Generic tell ───────────────────────────────────────────────────
   // Standard Suite checked first so an app can't shadow `launch`/`quit`
   // with an identically-named intent method. Then the dictionary: if the
@@ -280,6 +350,8 @@ export function createAppDispatcher({ registry, wm, serialize = (v) => v, dictio
     windows,
     windowCount,
     tell,
+    getWindow,
+    actOnWindow,
   };
 }
 

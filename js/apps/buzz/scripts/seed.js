@@ -46,7 +46,8 @@ const GREET = `Chat.on("join") {
 
 const HIGHLIGHT = `Chat.on("text") {
   if (Chat.text.contains(Chat.me)) {
-    Sys.print("highlighted by %(Chat.nick) in %(Chat.chan): %(Chat.text)")
+    Win.flash(Chat.chan)
+    Sys.beep()
   }
 }
 `;

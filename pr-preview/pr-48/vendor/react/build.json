@@ -1,0 +1,5 @@
+{
+  "packages": ["react", "react-dom"],
+  "expects": ["React", "createElement", "Fragment", "useState", "useEffect", "useRef", "useMemo", "useCallback", "createRoot", "flushSync"],
+  "tsNoCheck": true
+}

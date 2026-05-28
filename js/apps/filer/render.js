@@ -41,11 +41,22 @@ function setSidebarVisible(on) {
 /**
  * @param {string} path
  * @param {any} navigate
- * @param {{ win?: any, selectedPaths?: Set<string>, treeEl?: HTMLElement }} [opts]
+ * @param {{
+ *   win?: any,
+ *   selectedPaths?: Set<string>,
+ *   treeEl?: HTMLElement,
+ *   findEl?: HTMLElement | null,
+ *   findEntries?: any[] | null,
+ * }} [opts]
  */
 export async function renderFiler(path, navigate, opts = {}) {
   const selectedPaths = opts.selectedPaths || new Set();
   const treeEl = opts.treeEl || null;
+  const findEl = opts.findEl || null;
+  // When non-null, the folder-view renders these entries (Filer's Find
+  // results) instead of listing `path`. The find element above the body
+  // is the user surface; this is just the data side.
+  const findEntries = opts.findEntries || null;
   // The host window. Passed explicitly because the body now lives in a
   // shadow root — root.closest('cb-window') can't cross the boundary, so
   // the selection callback would never reach the window otherwise.
@@ -119,7 +130,33 @@ export async function renderFiler(path, navigate, opts = {}) {
   }
   toolbar.appendChild(views);
 
+  // Find toggle — opens the search bar (also bound to Ctrl/Cmd+F via the
+  // window's key handler). Live only when the host hands us the find
+  // element from its persistent instance.
+  if (findEl && win?._filerFind) {
+    const findBtn = document.createElement("button");
+    findBtn.type = "button";
+    findBtn.className = "cb-filer-find-btn";
+    const fg = document.createElement("span");
+    fg.className = "px-icon px-search";
+    fg.setAttribute("aria-hidden", "true");
+    findBtn.appendChild(fg);
+    tooltip(findBtn, "Find (Ctrl/⌘+F)");
+    findBtn.setAttribute("aria-label", "Find");
+    findBtn.addEventListener("click", () => {
+      const f = /** @type {any} */ (win)._filerFind;
+      if (f.isOpen()) f.close();
+      else f.open();
+    });
+    toolbar.appendChild(findBtn);
+  }
+
   root.appendChild(toolbar);
+
+  // Persistent find bar (managed by index.js, re-parented across
+  // refreshes). Sits flush under the toolbar; hidden when find is
+  // inactive so it claims no vertical space.
+  if (findEl) root.appendChild(findEl);
 
   // Status footer — the count is filled by the folder-view's onListChange
   // (it does the single directory fetch; we don't fetch again here). The
@@ -166,6 +203,9 @@ export async function renderFiler(path, navigate, opts = {}) {
     viewMode: mode,
     multi: true,
     selection: selectedPaths,
+    // When find is open we hand the view a pre-fetched result list;
+    // null means use the normal vfsList(path) listing.
+    entries: findEntries,
     onOpen: async (entry) => {
       if (entry.type === "folder") return navigate(entry.path);
       const { openEntry } = await import("./index.js");
@@ -175,7 +215,14 @@ export async function renderFiler(path, navigate, opts = {}) {
       if (win) /** @type {any} */ (win)._filerSelectedPaths = paths;
     },
     onListChange: (entries) => {
-      statusText.textContent = entries.length + " item" + (entries.length === 1 ? "" : "s");
+      // "Search-mode" tracks whether the view is showing override entries
+      // — find can be open with an empty query (which falls back to a
+      // normal listing), and in that case the foot-line should still say
+      // "items", not "0 matches".
+      const showingResults = !!(win && /** @type {any} */ (win)._filerFindResults);
+      const noun = showingResults ? "match" : "item";
+      statusText.textContent =
+        entries.length + " " + noun + (entries.length === 1 ? "" : noun === "match" ? "es" : "s");
     },
   });
 

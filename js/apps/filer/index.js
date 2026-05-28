@@ -46,6 +46,7 @@ import { followById } from "../../follow-by-id.js";
 import { openQuickLook, closeQuickLook, isQuickLookOpen } from "../../quick-look.js";
 import { renderFiler } from "./render.js";
 import { createFilerTree } from "./tree-sidebar.js";
+import { createFilerFind } from "./find.js";
 import { glyphForPath } from "../../icon-glyph.js";
 
 function normalizePath(p) {
@@ -142,12 +143,37 @@ export async function openFiler(path = "/") {
   const tree = createFilerTree({ onNavigate: (p) => nav(p) });
   /** @type {any} */ (win)._filerTree = tree;
 
+  // Find bar — recursive name search rooted at the current folder.
+  // Same persistence shape as the tree: created here, re-parented across
+  // refreshes by renderFiler so the input value + bar visibility survive.
+  // Results land on the live folder-view via the entries override; when
+  // closed, the view drops back to its normal listing.
+  const find = createFilerFind({
+    getCurrentPath: () => /** @type {any} */ (win)._filerCurrentPath,
+    onResults: (entries) => {
+      /** @type {any} */ (win)._filerFindResults = entries;
+      /** @type {any} */ (win)._filerView?.setEntries?.(entries);
+    },
+    onClose: () => {
+      /** @type {any} */ (win)._filerFindResults = null;
+      /** @type {any} */ (win)._filerView?.setEntries?.(null);
+    },
+  });
+  /** @type {any} */ (win)._filerFind = find;
+
   await refresh(win, start.path);
 
   // Arrow keys move the selection through this window's grid. The nav
   // logic + selection-sync lives in the folder-view handle (set on each
   // refresh); we just delegate so Filer and the file picker share it.
   win.setKeyHandler((e) => {
+    // Ctrl/Cmd+F opens (or refocuses) Find. Runs ahead of the text-input
+    // guard so it still triggers when focus is in the path bar or the
+    // find input itself.
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key === "f" || e.key === "F")) {
+      find.open();
+      return true;
+    }
     if (isTextInput(e)) return false;
     // Body lives in the shadow root — query tiles through it, not `win`.
     const root = /** @type {any} */ (win)._filerRoot;
@@ -291,14 +317,23 @@ async function refresh(win, path, idOverride, onIdChange) {
   /** @type {any} */ (win)._filerView?.destroy?.();
   /** @type {any} */ (win)._filerPathBar?.destroy?.();
   while (root.firstChild) root.removeChild(root.firstChild);
+  const find = /** @type {any} */ (win)._filerFind;
+  // If find is still open at refresh time (e.g. an in-folder add/remove
+  // triggered the refresh while the user is searching), keep its results
+  // on the new view; if find is closed, hand the view a normal listing.
+  const findEntries = find?.isOpen() ? /** @type {any} */ (win)._filerFindResults || [] : null;
   const rendered = await renderFiler(path, buildNav(win), {
     win,
     selectedPaths,
     treeEl: /** @type {any} */ (win)._filerTree?.el,
+    findEl: find?.el,
+    findEntries,
   });
   /** @type {any} */ (win)._filerView = /** @type {any} */ (rendered)._folderView || null;
   /** @type {any} */ (win)._filerPathBar = /** @type {any} */ (rendered)._pathBar || null;
   root.appendChild(rendered);
+  // Refresh the find bar's "in <folder>" scope text against the new path.
+  find?.refreshScope?.();
   const newLabel = pathLabel(path);
   // Retitle through the window helper — the titlebar lives in light DOM,
   // and setTitle reflows the rendered label + keeps the attribute in sync.
@@ -323,11 +358,20 @@ async function refresh(win, path, idOverride, onIdChange) {
 // goBack / goForward / goUp methods (and matching can* predicates).
 // Internally tracks history by inode id, not path.
 function buildNav(win) {
+  // Close the find bar (if open) when the user moves to a different
+  // folder — search results are scoped to the previous root and are
+  // stale the moment we navigate away. In-place refreshes (opts.replace
+  // for the view-mode toggle, or same-id back/forward no-ops) keep it.
+  function closeFindOnNavigate(nextId) {
+    if (nextId === win._filerCurrentId) return;
+    /** @type {any} */ (win)._filerFind?.close?.();
+  }
   async function navigate(newPath, opts = {}) {
     newPath = normalizePath(newPath);
     const stat = await vfsStat(newPath).catch(() => null);
     if (!stat) return;
     const id = stat.id;
+    if (!opts.replace) closeFindOnNavigate(id);
     const history = win._filerHistory;
     if (opts.replace) {
       history[win._filerIndex] = id;
@@ -346,6 +390,7 @@ function buildNav(win) {
     const id = win._filerHistory[win._filerIndex];
     const path = await pathFor(id);
     if (!path) return;
+    closeFindOnNavigate(id);
     win._filerCurrentId = id;
     if (win._filerRefresh) win._filerRefresh(path, id);
     else await refresh(win, path, id);
@@ -356,6 +401,7 @@ function buildNav(win) {
     const id = win._filerHistory[win._filerIndex];
     const path = await pathFor(id);
     if (!path) return;
+    closeFindOnNavigate(id);
     win._filerCurrentId = id;
     if (win._filerRefresh) win._filerRefresh(path, id);
     else await refresh(win, path, id);

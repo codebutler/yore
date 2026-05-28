@@ -277,4 +277,108 @@ export function synthesizeAppClasses(apps) {
   return parts.join("\n") + "\n";
 }
 
+// ── UI / discovery helpers ──────────────────────────────────────────────
+
+/**
+ * Flat list of every app that exposes a scriptable surface — verbs
+ * and/or events. The Scribe Dictionary tab renders this; the LLM
+ * tool-list generator (Butler) consumes the same shape.
+ *
+ * @returns Array<{
+ *   appId: string,
+ *   label: string,
+ *   className: string,
+ *   icon: string|null,
+ *   description: string|null,
+ *   verbs: Record<string, ReturnType<typeof normalizeVerb>>,
+ *   events: Record<string, ReturnType<typeof normalizeEvent>>,
+ * }>
+ */
+export function listDictionaries(apps) {
+  const out = [];
+  for (const [appId, entry] of Object.entries(apps)) {
+    const verbs = {};
+    for (const [name, raw] of Object.entries(entry.verbs || {})) {
+      verbs[name] = normalizeVerb(raw);
+    }
+    const events = {};
+    for (const [name, raw] of Object.entries(entry.events || {})) {
+      events[name] = normalizeEvent(raw, `${appId}.${name}`);
+    }
+    if (Object.keys(verbs).length === 0 && Object.keys(events).length === 0) continue;
+    out.push({
+      appId,
+      label: entry.label || appId,
+      className: scriptClassFor(apps, appId),
+      icon: entry.icon || null,
+      description: entry.description || null,
+      verbs,
+      events,
+    });
+  }
+  // Stable alphabetical so Scribe's tree doesn't jitter on rerender.
+  out.sort((a, b) => a.label.localeCompare(b.label));
+  return out;
+}
+
+/**
+ * Build a Wren snippet that calls a declared verb. Empty string literals
+ * are placeholders the user fills in; cursor lands at the first one if
+ * the snippet has args, otherwise at the end. Args appear in
+ * declaration order.
+ */
+export function verbSnippet(className, verb, decl) {
+  const args = Object.entries(decl.args || {});
+  if (args.length === 0) return { text: `${className}.${verb}()`, cursorOffset: null };
+  const fields = args
+    .map(([name, spec]) => `"${name}": ${argPlaceholder(spec)}`)
+    .join(", ");
+  const text = `${className}.${verb}({${fields}})`;
+  // Position cursor between the first pair of "" for strings, or at the
+  // first 0/[] otherwise. Simple find — works for the literal we emit.
+  const firstQuote = text.indexOf('""');
+  return {
+    text,
+    cursorOffset: firstQuote >= 0 ? firstQuote + 1 : null,
+  };
+}
+
+function argPlaceholder(spec) {
+  switch (spec.type) {
+    case "string":
+      return `""`;
+    case "int":
+    case "num":
+      return `0`;
+    case "bool":
+      return `false`;
+    case "list":
+      return `[]`;
+    case "record":
+      return `{}`;
+    default:
+      return `null`;
+  }
+}
+
+/**
+ * Bus.on snippet for an event. Cursor lands inside the handler body
+ * so the user can drop their logic in immediately.
+ */
+export function eventSnippet(topic, decl) {
+  const sample =
+    Object.keys(decl.payload || {})[0] ||
+    null;
+  const handlerBody = sample
+    ? `  System.print(e["${sample}"])`
+    : `  System.print(e)`;
+  const text = `Bus.on("${topic}", Fn.new {|e|\n${handlerBody}\n})`;
+  // Cursor at the System.print line.
+  const lineStart = text.indexOf("System.print");
+  return {
+    text,
+    cursorOffset: lineStart >= 0 ? lineStart + "System.print".length : null,
+  };
+}
+
 export { ValidationError };

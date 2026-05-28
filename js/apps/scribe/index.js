@@ -31,6 +31,8 @@ import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../wind
 import { on as busOn } from "../../bus.js";
 import { mountWindow, getAllInstanceWindows } from "../../app-mount.js";
 import { loadTemplate } from "../../template-loader.js";
+import { APPS } from "../../app-registry.js";
+import { mountDictionaryView } from "./dictionary-view.js";
 import { markDocumentEdited } from "../../document-window.js";
 import { createCodeEditor } from "../../code-editor.js";
 import { wireSplitter } from "../../splitter.js";
@@ -39,8 +41,11 @@ import { needsMore, buildInterpretSource, createHistory } from "../../wren/repl.
 
 const SAVE_DEBOUNCE_MS = 400;
 const SPLIT_KEY = "cb.scribe.editorSplit";
+const DICT_OPEN_KEY = "cb.scribe.dictionaryOpen";
+const DICT_WIDTH_KEY = "cb.scribe.dictionaryWidth";
 const SPLIT_MIN = 0.2;
 const SPLIT_MAX = 0.85;
+const DICT_MIN_PX = 200;
 
 function clampSplit(r) {
   return Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, r));
@@ -52,6 +57,49 @@ function storedSplit() {
   } catch {
     return 0.6;
   }
+}
+
+function storedDictOpen() {
+  try {
+    return localStorage.getItem(DICT_OPEN_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function applyStoredDictWidth(dictPane) {
+  try {
+    const px = parseInt(localStorage.getItem(DICT_WIDTH_KEY) || "", 10);
+    if (Number.isFinite(px) && px >= DICT_MIN_PX) {
+      dictPane.style.flex = `0 0 ${px}px`;
+    }
+  } catch {}
+}
+
+// Insert a Dictionary-supplied snippet. Always at the end of the doc
+// on its own line — predictable, matches AppleScript Script Editor's
+// "Insert" behavior, and avoids the foot-gun where the editor caret is
+// sitting inside a previous snippet's string literal (we'd append
+// inside the quotes). `cursorOffset` is the byte position inside the
+// snippet where the user is most likely to want to edit next — between
+// the first "" for string args, or inside the Bus.on handler body.
+function insertAtCursor(entry, { text, cursorOffset }) {
+  const view = entry.editor?.view;
+  if (!view) return;
+  const docEnd = view.state.doc.length;
+  const lastChar =
+    docEnd === 0 ? "\n" : view.state.doc.sliceString(docEnd - 1, docEnd);
+  const prefix = lastChar === "\n" ? "" : "\n";
+  const insert = prefix + text + "\n";
+  const cursorAt =
+    cursorOffset != null
+      ? docEnd + prefix.length + cursorOffset
+      : docEnd + prefix.length + text.length;
+  view.dispatch({
+    changes: { from: docEnd, insert },
+    selection: { anchor: cursorAt, head: cursorAt },
+  });
+  view.focus();
 }
 
 function pathLabel(path) {
@@ -117,6 +165,10 @@ export function create() {
         entry.editor?.destroy();
       } catch {}
       entry.editor = null;
+      try {
+        entry.dictView?.destroy();
+      } catch {}
+      entry.dictView = null;
     });
   }
 
@@ -211,6 +263,10 @@ export function create() {
     const runBtn = root.querySelector(".scribe-run");
     const resetBtn = root.querySelector(".scribe-reset");
     const clearBtn = root.querySelector(".scribe-clear");
+    const dictBtn = root.querySelector(".scribe-dict-toggle");
+    const dictPane = /** @type {HTMLElement} */ (root.querySelector(".scribe-dict-pane"));
+    const dictSplitter = root.querySelector(".scribe-dict-splitter");
+    const rootEl = /** @type {HTMLElement} */ (root.querySelector(".scribe-root"));
     const statusVm = root.querySelector(".scribe-status-vm");
     const statusLine = root.querySelector(".scribe-status-line");
 
@@ -254,6 +310,45 @@ export function create() {
     resetBtn.addEventListener("click", () => resetVM(entry));
     clearBtn.addEventListener("click", () => {
       output.textContent = "";
+    });
+
+    // ── Dictionary panel ──────────────────────────────────────────────
+    const dictView = mountDictionaryView({
+      container: dictPane,
+      apps: APPS,
+      onInsert: (snippet) => insertAtCursor(entry, snippet),
+    });
+    entry.dictView = dictView;
+
+    if (storedDictOpen()) rootEl.classList.add("scribe-dict-open");
+    applyStoredDictWidth(dictPane);
+
+    dictBtn.addEventListener("click", () => {
+      const open = !rootEl.classList.contains("scribe-dict-open");
+      rootEl.classList.toggle("scribe-dict-open", open);
+      try {
+        localStorage.setItem(DICT_OPEN_KEY, open ? "1" : "0");
+      } catch {}
+      if (open) {
+        setTimeout(() => entry.editor?.focus(), 50);
+      }
+    });
+
+    wireSplitter(dictSplitter, {
+      axis: "x",
+      getSize: () => dictPane.getBoundingClientRect().width,
+      // The splitter sits between the editor and the dict pane; dragging
+      // to the LEFT widens the dict. wireSplitter's setSize receives the
+      // splitter's distance from the container's left edge — convert
+      // that to the dict's width by subtracting from the container width.
+      setSize: (px) => {
+        const totalW = dictSplitter.parentElement.getBoundingClientRect().width;
+        const want = Math.max(DICT_MIN_PX, totalW - px);
+        dictPane.style.flex = `0 0 ${want}px`;
+        try {
+          localStorage.setItem(DICT_WIDTH_KEY, String(Math.round(want)));
+        } catch {}
+      },
     });
 
     input.addEventListener("keydown", (e) => {

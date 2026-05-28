@@ -7,11 +7,14 @@ import {
   getEventDecl,
   listOwnedTopics,
   listEventTopics,
+  listDictionaries,
   validateArgs,
   pascalCaseLabel,
   scriptClassFor,
   assertNoClassCollisions,
   synthesizeAppClasses,
+  verbSnippet,
+  eventSnippet,
   ValidationError,
 } from "./dictionary.js";
 
@@ -249,6 +252,78 @@ test("synthesizeAppClasses honours scriptClass override", () => {
   const src = synthesizeAppClasses(apps);
   expect(src).toContain("class SnakeWin {");
   expect(src).not.toContain("class Snake {");
+});
+
+// ── Discovery / UI helpers ──────────────────────────────────────────────
+
+test("listDictionaries returns sorted entries with verbs + events", () => {
+  const apps = {
+    mail: {
+      label: "Mail",
+      icon: "px-mail",
+      description: "Email client.",
+      verbs: { compose: { args: { to: "string" } } },
+      events: { received: { payload: { from: "string" } } },
+    },
+    apple: { label: "Apple", verbs: { eat: {} } },
+    // Apps without any scriptable surface are omitted entirely.
+    boring: { label: "Boring" },
+  };
+  const list = listDictionaries(apps);
+  expect(list).toHaveLength(2);
+  expect(list[0].label).toBe("Apple"); // sorted alphabetically
+  expect(list[1].label).toBe("Mail");
+  expect(list[1].className).toBe("Mail");
+  expect(list[1].verbs.compose.args.to.type).toBe("string");
+  expect(list[1].events.received.topic).toBe("mail.received");
+});
+
+test("verbSnippet builds a callable with placeholder args", () => {
+  const decl = normalizeVerb({
+    args: { to: "string", subject: "string" },
+  });
+  const { text, cursorOffset } = verbSnippet("Mail", "compose", decl);
+  expect(text).toBe('Mail.compose({"to": "", "subject": ""})');
+  // Cursor lands inside the FIRST "" (between the two quotes)
+  expect(text[cursorOffset - 1]).toBe('"');
+  expect(text[cursorOffset]).toBe('"');
+});
+
+test("verbSnippet for no-arg verbs has null cursor offset", () => {
+  const decl = normalizeVerb({ args: {} });
+  const { text, cursorOffset } = verbSnippet("Finder", "showDesktop", decl);
+  expect(text).toBe("Finder.showDesktop()");
+  expect(cursorOffset).toBeNull();
+});
+
+test("verbSnippet picks the right placeholder for each type", () => {
+  const decl = normalizeVerb({
+    args: { n: "int", flag: "bool", items: "list", meta: "record" },
+  });
+  const { text } = verbSnippet("X", "doit", decl);
+  expect(text).toContain(`"n": 0`);
+  expect(text).toContain(`"flag": false`);
+  expect(text).toContain(`"items": []`);
+  expect(text).toContain(`"meta": {}`);
+});
+
+test("eventSnippet builds a Bus.on with handler stub", () => {
+  const decl = normalizeEvent(
+    { payload: { from: "string", subject: "string" } },
+    "mail.received",
+  );
+  const { text, cursorOffset } = eventSnippet("mail.received", decl);
+  expect(text).toContain(`Bus.on("mail.received"`);
+  expect(text).toContain(`|e|`);
+  // First payload key gets sampled into the handler body
+  expect(text).toContain(`e["from"]`);
+  expect(cursorOffset).toBeGreaterThan(0);
+});
+
+test("eventSnippet handles empty payload shape", () => {
+  const decl = normalizeEvent({ payload: {} }, "x.y");
+  const { text } = eventSnippet("x.y", decl);
+  expect(text).toContain("System.print(e)");
 });
 
 test("synthesizeAppClasses propagates collision error", () => {

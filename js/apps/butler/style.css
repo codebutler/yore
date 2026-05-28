@@ -205,15 +205,16 @@ cb-window[app="butler"] .cb-title {
     opacity: 0.55;
 }
 
-/* Settings panel (a separate cb-window via mountWindow). Used by
-   openSettings() — utility-chrome window with form rows + a
-   Save/Cancel button row. Same app="butler" isolated window, so this
-   app's shadow stylesheet covers both. */
+/* Settings form. Rendered in the settings sheet (customDialog attached to
+   the main window) — this stylesheet is adopted into that sheet's shadow
+   root via customDialog's `styles`, so these top-level rules reach the form.
+   No button row: every control auto-applies on change; the titlebar × / Esc /
+   click-away dismisses. The .cb-dialog-body padding wraps it, so no padding
+   here. */
 .butler-settings {
     display: flex;
     flex-direction: column;
     gap: 10px;
-    padding: 12px;
 }
 .butler-settings-row {
     display: flex;
@@ -224,10 +225,4 @@ cb-window[app="butler"] .cb-title {
     display: flex;
     align-items: center;
     gap: 6px;
-}
-.butler-settings-buttons {
-    display: flex;
-    justify-content: flex-end;
-    gap: 6px;
-    margin-top: 4px;
 }

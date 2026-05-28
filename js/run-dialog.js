@@ -6,16 +6,27 @@
 // Triggers: F2 (global, no modifier), and the Start menu's "Run…" entry.
 
 import { pushHandler, isTextInput } from "./keyboard.js";
+import { mountWindow } from "./app-mount.js";
 import { APPS, openApp, loadAppModule } from "./app-registry.js";
 import { stat as vfsStat, list as vfsList } from "./vfs/index.js";
 import { openEntry } from "./file-opener.js";
 import { paintGlyph, glyphForEntry } from "./icon-glyph.js";
 import { parseSchemeUrl, hasScheme, dispatchUrl } from "./url-schemes.js";
 import { pickPath } from "./file-picker.js";
+import { importCss } from "./css-import.js";
 
 const MAX_SUGGESTIONS = 8;
 
-let activeBox = null;
+// Run's body renders in its window's shadow root, so the styling for its body
+// content — cb-dialog.css (.cb-dialog-body / buttons) and cb-run-dialog.css
+// (.cb-run-input / hint / error) — is adopted there via `styles`. (The
+// autocomplete popup is appended to document.body, so it's styled globally.)
+const runSheets = [
+  importCss(import.meta.url, "../css/cb-dialog.css"),
+  importCss(import.meta.url, "../css/cb-run-dialog.css"),
+];
+
+let activeWin = null;
 let activePopup = null;
 let activeInput = null;
 let activeKeyUnregister = null;
@@ -31,13 +42,12 @@ function close() {
     activeOutsideListener = null;
   }
   closePopup();
-  if (activeBox) {
-    const el = activeBox;
-    activeBox = null;
+  if (activeWin) {
+    const w = activeWin;
+    activeWin = null;
     activeInput = null;
-    el.classList.remove("open");
-    el.classList.add("closing");
-    setTimeout(() => el.remove(), 140);
+    w.classList.remove("visible"); // cb-window fade-out
+    setTimeout(() => w.remove(), 140);
   }
 }
 
@@ -177,32 +187,15 @@ async function activate(state) {
   else state.showError(`Can’t find “${value}”.`);
 }
 
-export function openRunDialog(initialValue = "") {
-  if (activeBox) {
+export async function openRunDialog(initialValue = "") {
+  if (activeWin) {
     activeInput?.focus();
     activeInput?.select();
     return;
   }
 
-  const box = document.createElement("div");
-  box.className = "cb-dialog cb-run-dialog";
-  activeBox = box;
-
-  const tb = document.createElement("div");
-  tb.className = "cb-dialog-titlebar";
-  const tbTitle = document.createElement("span");
-  tbTitle.className = "cb-title";
-  // Casing kept natural in source — CSS uppercases for chrome.
-  tbTitle.textContent = "Run";
-  tb.appendChild(tbTitle);
-  const closeBtn = document.createElement("button");
-  closeBtn.type = "button";
-  closeBtn.className = "cb-dialog-close";
-  closeBtn.setAttribute("aria-label", "Close");
-  closeBtn.addEventListener("click", () => close());
-  tb.appendChild(closeBtn);
-  box.appendChild(tb);
-
+  // Body content only — the titlebar/close/frame come from cb-window once
+  // this is mounted below. Run is a non-modal floating window (no backdrop).
   const body = document.createElement("div");
   body.className = "cb-dialog-body cb-run-body";
 
@@ -224,25 +217,27 @@ export function openRunDialog(initialValue = "") {
   error.className = "cb-run-error";
   body.appendChild(error);
 
-  box.appendChild(body);
-
   const btns = document.createElement("div");
   btns.className = "cb-actions cb-dialog-buttons";
-  // Browse… sits far-left (margin-right:auto in CSS) — opens the file
-  // picker and reloads the dialog with the chosen path pre-filled. We
-  // close the Run dialog for the round-trip rather than overlaying the
-  // picker: the picker is a cb-dialog too, so its primary-button query
-  // (document.querySelector('.cb-dialog .cb-dialog-btn.primary')) would
-  // otherwise collide with our own Run button.
+  // Browse… sits far-left (margin-right:auto in CSS) — opens the file picker
+  // as a SHEET attached to this Run window (it slides out of Run, dimming it),
+  // and fills the input with the chosen path. Run stays open underneath.
   const browse = document.createElement("button");
   browse.className = "cb-dialog-btn cb-run-browse";
   browse.textContent = "Browse…";
   browse.addEventListener("mousedown", async (e) => {
     e.preventDefault();
-    const current = input.value;
-    close();
-    const picked = await pickPath({ title: "Browse", mode: "any", startPath: "/Home" });
-    openRunDialog(picked || current);
+    const picked = await pickPath({
+      title: "Browse",
+      mode: "any",
+      startPath: "/Home",
+      parent: activeWin,
+    });
+    if (picked) {
+      input.value = picked;
+      updateSuggestions();
+    }
+    input.focus();
   });
   btns.appendChild(browse);
   const cancel = document.createElement("button");
@@ -261,9 +256,6 @@ export function openRunDialog(initialValue = "") {
     activate(state);
   });
   btns.appendChild(ok);
-  box.appendChild(btns);
-
-  document.body.appendChild(box);
 
   // Mutable state passed to helpers so they can update selection / read
   // input without closure-juggling.
@@ -425,32 +417,62 @@ export function openRunDialog(initialValue = "") {
     }
   });
 
-  // Click outside both the dialog AND the suggestions popup closes.
-  // pointerdown capture so we beat any in-app handlers.
-  activeOutsideListener = (e) => {
-    if (box.contains(e.target)) return;
-    if (activePopup?.contains(e.target)) return;
-    close();
-  };
-  // Defer so the click that opened the dialog (e.g. Start menu item)
-  // doesn't immediately close it.
-  setTimeout(() => {
-    if (activeOutsideListener) {
-      document.addEventListener("pointerdown", activeOutsideListener, true);
-    }
-  }, 0);
+  // Run is a non-modal floating cb-window (no backdrop): the chrome, drag,
+  // and z-order come from the window machinery. rememberGeom:false + the
+  // explicit bottom-left placement below mean every open resets to the
+  // default corner (dragging it elsewhere never persists).
+  const win = await mountWindow({
+    app: "run",
+    title: "Run",
+    classNames: "cb-run-dialog",
+    noMinimize: true,
+    noMaximize: true,
+    noResize: true,
+    noTaskButton: true,
+    rememberGeom: false,
+    width: 360,
+    styles: runSheets,
+    body: [body, btns],
+    onClose: () => close(),
+  });
+  activeWin = win;
+  // Anchor bottom-left, just above the taskbar. #content is fixed inset:0,
+  // so absolute coords == viewport coords.
+  win.style.left = "16px";
+  win.style.top = Math.max(8, window.innerHeight - win.offsetHeight - 56) + "px";
+  // Run is a normal window for focus purposes: bring it to the front + make it
+  // active on open (and it activates on click like any window). Browse opens
+  // the picker with an explicit `parent`, so Run no longer needs to stay out of
+  // the activation stack.
+  win.activate?.();
 
-  // Global Escape fallback (e.g. focus moved off the input).
+  // A click outside Run dismisses the autocomplete popup but does NOT close
+  // Run itself — Run stays open until Esc / Cancel / Run / a pick. pointerdown
+  // capture so we beat any in-app handlers.
+  activeOutsideListener = (e) => {
+    if (win.contains(e.target)) return;
+    if (activePopup?.contains(e.target)) return;
+    // A dialog/sheet is open on top of Run (e.g. the Browse picker): let it
+    // own input — don't even close the popup from its dim.
+    if (document.querySelector(".cb-dialog, .cb-modal-host, .cb-dialog-sheet-dim")) return;
+    closePopup();
+  };
+  document.addEventListener("pointerdown", activeOutsideListener, true);
+
+  // Escape is staged: an open autocomplete popup swallows the first press
+  // (just dismiss the suggestions), and only a second press — with no popup —
+  // closes Run itself. Matches the usual "Esc backs out one level" feel.
   activeKeyUnregister = pushHandler("cb-run-dialog", (e) => {
-    if (e.key === "Escape") {
-      close();
+    if (e.key !== "Escape") return false;
+    if (activePopup) {
+      closePopup();
       return true;
     }
-    return false;
+    close();
+    return true;
   });
 
   requestAnimationFrame(() => {
-    box.classList.add("open");
     input.focus();
     if (initialValue) input.select();
   });

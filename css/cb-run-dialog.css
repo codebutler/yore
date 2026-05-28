@@ -1,25 +1,13 @@
-/* Run dialog. Reuses .cb-dialog* chrome from cb-dialog.css for the box,
-   and .cb-context-menu* from cb-menu.css for the suggestions popup.
-   No backdrop — the dialog is a small floating box anchored bottom-left,
-   the rest of the desktop stays live underneath. */
+/* Run dialog. A non-modal floating cb-window — the frame, chrome, drag, and
+   z-order all come from the window machinery (mounted via mountWindow). This
+   file styles only the body content + the cb-context-menu*-based suggestions
+   popup. No backdrop: the desktop stays live underneath. run-dialog.js anchors
+   it bottom-left (left:16, above the taskbar) on each open; width comes from
+   the manifest. */
 
-.cb-run-dialog {
-  /* Bottom-left, hovering above the taskbar. Fixed-positioned so it
-     stays put while the desktop underneath scrolls or relayouts. */
-  position: fixed;
-  left: 16px;
-  bottom: 56px;
-  z-index: 100000;
-  width: 360px;
-  /* Bypass .cb-dialog's centering transform (it lived inside a flex
-     backdrop before) — animate scale from the dialog's own corner. */
-  transform-origin: bottom left;
-  transform: scale(0.96);
-  opacity: 0;
-  transition: transform 120ms ease-out, opacity 120ms ease-out;
-}
-.cb-run-dialog.open    { transform: scale(1);    opacity: 1; }
-.cb-run-dialog.closing { transform: scale(0.96); opacity: 0; pointer-events: none; }
+/* No roll-up button — cb-window always stamps <cb-collapse>; suppress it so
+   Run shows only the close button (minimize/maximize suppressed at mount). */
+cb-window.cb-run-dialog cb-collapse { display: none; }
 
 .cb-run-body {
   padding: 10px 12px 12px;

@@ -15,241 +15,176 @@
 
 import { pushHandler } from "./keyboard.js";
 import { activeWindow } from "./window-manager/index.js";
+import { importCss } from "./css-import.js";
 
-// The single full-screen (parentless) dialog slot. Sheet dialogs are
-// tracked per-window on win._cbSheet. Each entry:
-//   { dialog: HTMLDialogElement, reject, offKeys, parent, observer,
-//     dim: HTMLElement | null, raf: number }
+// Dialogs are now mountWindow windows: a parentless dialog is `modal: true`
+// (hosted in a native <dialog> for backdrop/focus-trap/Esc), a parented one
+// is `sheet: parentWin` (attached + dims the parent). The frame/chrome comes
+// from cb-window; the teardown (host removal, dim removal, inert restore) is
+// owned by window-manager/dialog-host.js and lands on win._modalTeardown /
+// win._sheetTeardown. This module only adds button/Esc/Enter resolution.
+//
+// Body styling under shadow-DOM isolation: a dialog's body renders inside the
+// window's shadow root, so the global cb-dialog.css (which styles the
+// light-DOM chrome: .cb-modal-host, cb-window.cb-dialog, the sheet dim) can't
+// reach .cb-dialog-body / .cb-dialog-buttons / .cb-dialog-btn there. We adopt
+// cb-dialog.css into every dialog shadow via `styles`. Callers whose body has
+// its own markup (the file picker, butler's settings) pass their own sheet in
+// `styles` the same way — exactly how any isolated app declares CSS.
+const dialogSheet = importCss(import.meta.url, "../css/cb-dialog.css");
+//
+// Concurrency: one full-screen modal at a time (this slot); one sheet per
+// parent window (tracked on parentWin._cbSheet). Each slot holds { reject }.
 /** @type {any} */
 let screenDialog = null;
 
-// Tear a dialog record down: stop key handling, animate out, remove the
-// <dialog> node, then resolve the caller's promise.
-function teardownRecord(rec, result, resolve) {
-  if (!rec) {
-    resolve(result);
-    return;
-  }
-  rec.offKeys?.();
-  rec.observer?.disconnect();
-  if (rec.raf) {
-    cancelAnimationFrame(rec.raf);
-    rec.raf = 0;
-  }
-  if (rec.parent) {
-    // Sheet: un-block the parent window (inert was set on cb-body).
-    const body = rec.parent.querySelector("cb-body");
-    if (body) /** @type {any} */ (body).inert = false;
-    if (rec.parent._cbSheet === rec) rec.parent._cbSheet = null;
-  } else if (screenDialog === rec) {
-    screenDialog = null;
-  }
-  const dlg = rec.dialog;
-  dlg.classList.add("closing");
-  rec.dim?.classList.add("closing");
-  setTimeout(() => {
-    try {
-      if (dlg.open) dlg.close();
-    } catch {}
-    dlg.remove();
-    rec.dim?.remove();
-  }, 140);
-  resolve(result);
-}
-
 /**
  * @param {{ title?: any, message?: any, body?: any, okLabel?: any,
- *           cancelLabel?: any, mode?: any, parent?: any }} opts
+ *           cancelLabel?: any, mode?: any, parent?: any,
+ *           cancel?: boolean, styles?: any[], windowClass?: string }} opts
  */
-function openDialog({ title, message, body: bodyNode, okLabel, cancelLabel, mode, parent }) {
+function openDialog({
+  title,
+  message,
+  body: bodyNode,
+  okLabel,
+  cancelLabel,
+  mode,
+  parent,
+  cancel: showCancel = true,
+  styles,
+  windowClass,
+}) {
   return new Promise((resolve) => {
     const cancelValue = mode === "confirm" || mode === "custom" ? false : undefined;
     const okValue = mode === "confirm" || mode === "custom" ? true : undefined;
 
     // Resolve the parent window: explicit opt, else the active window.
-    // A connected cb-window → sheet; otherwise full-screen fallback.
+    // A connected cb-window → sheet; otherwise full-screen modal.
     let parentWin = parent || activeWindow();
     // Mobile has no window metaphor — always full-screen, never a sheet.
     if (document.documentElement.classList.contains("mobile")) parentWin = null;
     if (parentWin && (parentWin.tagName !== "CB-WINDOW" || !document.body.contains(parentWin))) {
       parentWin = null;
     }
+    // Concurrency: replace any existing dialog on the same target.
     if (parentWin) {
-      // One sheet per window: replace any existing sheet on this parent.
       if (parentWin._cbSheet) parentWin._cbSheet.reject();
-    } else {
-      if (screenDialog) screenDialog.reject();
-    }
+    } else if (screenDialog) screenDialog.reject();
 
-    const dlg = document.createElement("dialog");
-    dlg.className = "cb-dialog";
-
-    const tb = document.createElement("div");
-    tb.className = "cb-dialog-titlebar";
     const defaultTitle = mode === "confirm" ? "Confirm" : mode === "custom" ? "" : "Alert";
-    const tbTitle = document.createElement("span");
-    tbTitle.className = "cb-title";
-    tbTitle.textContent = title || defaultTitle;
-    tb.appendChild(tbTitle);
-    const closeBtn = document.createElement("button");
-    closeBtn.type = "button";
-    closeBtn.className = "cb-dialog-close";
-    closeBtn.setAttribute("aria-label", "Close");
-    tb.appendChild(closeBtn);
-    dlg.appendChild(tb);
 
-    const body = document.createElement("div");
-    body.className = "cb-dialog-body";
-    if (bodyNode) body.appendChild(bodyNode);
-    else body.textContent = message || "";
-    dlg.appendChild(body);
+    // Content — body + optional action row. cb-window wraps these in its
+    // <cb-body>; the chrome (titlebar + close) is the window's own.
+    const bodyEl = document.createElement("div");
+    bodyEl.className = "cb-dialog-body";
+    if (bodyNode) bodyEl.appendChild(bodyNode);
+    else bodyEl.textContent = message || "";
+    const content = [bodyEl];
 
+    // Action row. Every dialog has at least the primary button; Cancel renders
+    // for confirm/custom unless the caller opts out (`cancel: false`) — e.g. an
+    // auto-apply dialog with a single "Done" button (the changes already
+    // committed live, so there's nothing to cancel).
     const btns = document.createElement("div");
     btns.className = "cb-actions cb-dialog-buttons";
-    if (mode === "confirm" || mode === "custom") {
-      const cancel = document.createElement("button");
-      cancel.className = "cb-dialog-btn";
-      cancel.textContent = cancelLabel || "Cancel";
-      cancel.addEventListener("click", () => teardownRecord(rec, false, resolve));
-      btns.appendChild(cancel);
+    if ((mode === "confirm" || mode === "custom") && showCancel) {
+      const cancelBtn = document.createElement("button");
+      cancelBtn.className = "cb-dialog-btn";
+      cancelBtn.textContent = cancelLabel || "Cancel";
+      cancelBtn.addEventListener("click", () => resolveWith(false));
+      btns.appendChild(cancelBtn);
     }
     const ok = document.createElement("button");
     ok.className = "cb-dialog-btn primary";
     ok.textContent = okLabel || "OK";
-    ok.addEventListener("click", () => teardownRecord(rec, okValue, resolve));
+    ok.addEventListener("click", () => resolveWith(okValue));
     btns.appendChild(ok);
-    dlg.appendChild(btns);
+    content.push(btns);
 
-    /** @type {any} */
-    const rec = {
-      dialog: dlg,
-      parent: null,
-      observer: null,
-      offKeys: null,
-      dim: null,
-      raf: 0,
-      reject: () => teardownRecord(rec, cancelValue, resolve),
-    };
-
-    closeBtn.addEventListener("click", () => teardownRecord(rec, cancelValue, resolve));
-
-    if (parentWin) {
-      // ── Sheet mode ──────────────────────────────────────────────────
-      // Render OUTSIDE the window (sibling in #content) so the window's
-      // overflow:hidden can't clip it and the sheet can be larger than
-      // the window. A rAF loop syncs position + z to the parent so the
-      // sheet follows drags/resizes/raises.
-      rec.parent = parentWin;
-      parentWin._cbSheet = rec;
-      const layer = document.getElementById("content") || document.body;
-
-      // Dim covers the parent's BODY region only (titlebar stays
-      // draggable — the sheet follows the drag). inert on cb-body is the
-      // real interaction block.
-      const dim = document.createElement("div");
-      dim.className = "cb-dialog-sheet-dim";
-      layer.appendChild(dim);
-      dlg.classList.add("cb-dialog-sheet");
-      layer.appendChild(dlg);
-      rec.dim = dim;
-
-      const cbBody = parentWin.querySelector("cb-body");
-      if (cbBody) /** @type {any} */ (cbBody).inert = true;
-      dlg.show(); // non-modal
-
-      // Anchor the dim over the window body and the sheet centered on the
-      // window's top edge (just below the titlebar). Re-run every frame
-      // so it tracks the window's geometry + stacking.
-      function syncGeom() {
-        const tbEl = /** @type {HTMLElement|null} */ (parentWin.querySelector("cb-titlebar"));
-        const tbH = tbEl ? tbEl.offsetHeight : 0;
-        const left = parentWin.offsetLeft;
-        const top = parentWin.offsetTop;
-        const w = parentWin.offsetWidth;
-        const h = parentWin.offsetHeight;
-        const z = parseInt(getComputedStyle(parentWin).zIndex, 10) || 0;
-        dim.style.left = left + "px";
-        dim.style.top = top + tbH + "px";
-        dim.style.width = w + "px";
-        dim.style.height = Math.max(0, h - tbH) + "px";
-        dim.style.zIndex = String(z);
-        // Anchor the sheet centered on the window's top edge, then clamp
-        // to the viewport so a sheet wider/taller than the space (e.g. the
-        // file picker on a small or edge-hugging window) can't spill off
-        // screen. #content is fixed inset:0, so its coords == viewport.
-        const M = 12;
-        const halfW = dlg.offsetWidth / 2;
-        const minX = M + halfW,
-          maxX = window.innerWidth - M - halfW;
-        let cx = left + w / 2;
-        cx = minX > maxX ? window.innerWidth / 2 : Math.min(Math.max(cx, minX), maxX);
-        let ty = top + tbH;
-        const maxTop = window.innerHeight - M - dlg.offsetHeight;
-        if (ty > maxTop) ty = maxTop;
-        if (ty < M) ty = M;
-        dlg.style.left = cx + "px";
-        dlg.style.top = ty + "px";
-        dlg.style.zIndex = String(z);
-        rec.raf = requestAnimationFrame(syncGeom);
-      }
-      syncGeom();
-
-      requestAnimationFrame(() => {
-        dlg.classList.add("open");
-        dim.classList.add("open");
-        ok.focus();
-      });
-
-      const off = pushHandler("cb-sheet", (e) => {
-        if (!parentWin.classList.contains("active")) return false;
-        if (e.key === "Escape") {
-          teardownRecord(rec, cancelValue, resolve);
-          return true;
-        }
-        if (e.key === "Enter") {
-          teardownRecord(rec, okValue, resolve);
-          return true;
-        }
-        return false;
-      });
-      rec.offKeys = off;
-
-      const obs = new MutationObserver(() => {
-        if (!document.body.contains(parentWin)) teardownRecord(rec, cancelValue, resolve);
-      });
-      obs.observe(parentWin.parentNode || document.body, { childList: true });
-      rec.observer = obs;
-    } else {
-      // ── Full-screen modal ───────────────────────────────────────────
-      screenDialog = rec;
-      document.body.appendChild(dlg);
-      dlg.showModal();
-      requestAnimationFrame(() => {
-        dlg.classList.add("open");
-        ok.focus();
-      });
-
-      // Backdrop click cancels (the click lands on the <dialog> element
-      // itself, since the content is inside child elements).
-      dlg.addEventListener("mousedown", (e) => {
-        if (e.target === dlg) teardownRecord(rec, cancelValue, resolve);
-      });
-
-      // ESC: native <dialog> fires `cancel`. Prevent the default close so
-      // our animated teardown owns it. Enter accepts (keydown on dialog).
-      dlg.addEventListener("cancel", (e) => {
-        e.preventDefault();
-        teardownRecord(rec, cancelValue, resolve);
-      });
-      const onKey = (e) => {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          teardownRecord(rec, okValue, resolve);
-        }
-      };
-      dlg.addEventListener("keydown", onKey);
-      rec.offKeys = () => dlg.removeEventListener("keydown", onKey);
+    // Single settle path: clears the concurrency slot, drops the key handler,
+    // tears down the host/sheet (via the hooks set by mountWindow), resolves.
+    let settled = false;
+    let offKeys = /** @type {null | (() => void)} */ (null);
+    let win = /** @type {any} */ (null);
+    const slot = { reject: () => resolveWith(cancelValue) };
+    function resolveWith(value) {
+      if (settled) return;
+      settled = true;
+      offKeys?.();
+      if (parentWin) {
+        if (parentWin._cbSheet === slot) parentWin._cbSheet = null;
+      } else if (screenDialog === slot) screenDialog = null;
+      win?._sheetTeardown?.();
+      win?._modalTeardown?.();
+      resolve(value);
     }
+    if (parentWin) parentWin._cbSheet = slot;
+    else screenDialog = slot;
+
+    // Dynamic import breaks the static cycle dialog → app-mount → window-actions
+    // → dialog. mountWindow is only needed at call time, so this is safe.
+    import("./app-mount.js")
+      .then(({ mountWindow }) =>
+        mountWindow({
+          app: "dialog",
+          title: title || defaultTitle,
+          // windowClass tags the cb-window itself (light DOM) so app/picker CSS
+          // can size/resize it — :has() on shadow body content can't reach the
+          // window across the shadow boundary.
+          classNames: windowClass ? `cb-dialog ${windowClass}` : "cb-dialog",
+          noMinimize: true,
+          noMaximize: true,
+          noResize: true,
+          noTaskButton: true,
+          noActivate: true,
+          styles: [dialogSheet, ...(styles || [])],
+          ...(parentWin ? { sheet: parentWin } : { modal: true }),
+          body: content,
+        }),
+      )
+      .then((w) => {
+        win = w;
+        if (settled) {
+          win._sheetTeardown?.();
+          win._modalTeardown?.();
+          return;
+        }
+        // Esc / backdrop-click (modal) and parent-gone (sheet) → cancel.
+        win._onDialogDismiss = () => resolveWith(cancelValue);
+        // Titlebar × → closeWindow → this action.
+        win._closeAction = () => resolveWith(cancelValue);
+        // Enter accepts; Escape cancels. A sheet only responds while its parent
+        // is the active window (so a background sheet doesn't eat the keystroke)
+        // — EXCEPT when the parent is a transient no-activate overlay (e.g. Run),
+        // which is never `.active` but IS the focus while its sheet is open. The
+        // sheet must consume Esc here, or it would fall through to the parent's
+        // own Escape handler and close the parent out from under the sheet.
+        offKeys = pushHandler("cb-dialog", (e) => {
+          if (
+            parentWin &&
+            !parentWin.classList.contains("active") &&
+            !parentWin.hasAttribute("no-activate")
+          )
+            return false;
+          if (e.key === "Escape") {
+            resolveWith(cancelValue);
+            return true;
+          }
+          if (e.key === "Enter") {
+            resolveWith(okValue);
+            return true;
+          }
+          return false;
+        });
+        requestAnimationFrame(() => {
+          const field = /** @type {HTMLElement|null} */ (
+            bodyEl.querySelector("input, textarea, select")
+          );
+          (field || ok || win).focus?.();
+          if (field && /** @type {any} */ (field).select) /** @type {any} */ (field).select();
+        });
+      });
   });
 }
 
@@ -264,12 +199,40 @@ export function confirmDialog(message, opts = {}) {
 // customDialog — like confirmDialog but accepts a DOM Node as the body
 // instead of plain text. Returns true on OK, false on Cancel/Escape/
 // backdrop. Use for pickers, forms, anything that needs richer markup
-// than a text message.
+// than a text message. Pass `cancel: false` for a single-button dialog (e.g.
+// an auto-apply form: one "Done" button, no Cancel) — set okLabel to taste.
+// `styles` adopts extra stylesheets (CSSStyleSheet | Promise) into the
+// dialog's shadow root so body markup that needs its own CSS is styled —
+// e.g. the file picker passes cb-file-picker.css, butler its settings sheet.
+// `windowClass` adds a class to the cb-window itself (light DOM) for sizing /
+// making it resizable — the file picker uses it to be a 600×460 resizable
+// window instead of a shrink-to-fit dialog.
 /**
- * @param {{ title?: any, body?: any, okLabel?: any, cancelLabel?: any, parent?: any }} [opts]
+ * @param {{ title?: any, body?: any, okLabel?: any, cancelLabel?: any,
+ *           parent?: any, cancel?: boolean, styles?: any[],
+ *           windowClass?: string }} [opts]
  */
-export function customDialog({ title, body, okLabel, cancelLabel, parent } = {}) {
-  return openDialog({ title, body, okLabel, cancelLabel, parent, mode: "custom" });
+export function customDialog({
+  title,
+  body,
+  okLabel,
+  cancelLabel,
+  parent,
+  cancel,
+  styles,
+  windowClass,
+} = {}) {
+  return openDialog({
+    title,
+    body,
+    okLabel,
+    cancelLabel,
+    parent,
+    cancel,
+    styles,
+    windowClass,
+    mode: "custom",
+  });
 }
 
 // promptDialog — single-line text input. Drop-in replacement for
@@ -304,12 +267,8 @@ export async function promptDialog(message, opts = {}) {
   input.style.width = "100%";
   input.style.boxSizing = "border-box";
   body.appendChild(input);
-  // Enter inside the input should accept the dialog. The dialog's own
-  // Enter handler does this, but only if the input doesn't intercept it.
-  setTimeout(() => {
-    input.focus();
-    input.select();
-  }, 0);
+  // openDialog focuses + selects the first input field once the dialog is
+  // mounted, so no focus handling is needed here.
   const ok = await customDialog({
     title: opts.title,
     body,

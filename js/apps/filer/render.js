@@ -54,12 +54,14 @@ export async function renderFiler(path, navigate, opts = {}) {
   root.className = "cb-filer";
 
   // Toolbar: shared hybrid path bar (Back/Forward/Up + breadcrumb/type-a-
-  // path frame — see js/path-bar.js) + view-mode toggle. Built on
-  // <cb-toolbar> so mobile touch-target sizing applies automatically.
-  // Filer owns its history (by inode id), so we hand the bar navigate's
-  // go*/canGo* methods and route crumb clicks / typed paths back through
-  // navigate(). The toolbar spans the full width above the sidebar + view.
-  const toolbar = document.createElement("cb-toolbar");
+  // path frame — see js/path-bar.js) + view-mode toggle. Bare flex row
+  // (matches the file picker's .cb-file-picker-topbar) — using <cb-toolbar>
+  // here adds chrome (background, border-bottom, min-height, padding) that
+  // doesn't match the picker. Filer owns its history (by inode id), so we
+  // hand the bar navigate's go*/canGo* methods and route crumb clicks /
+  // typed paths back through navigate(). The toolbar spans the full width
+  // above the sidebar + view.
+  const toolbar = document.createElement("div");
   toolbar.className = "cb-filer-toolbar";
 
   // Tree sidebar — only when the host hands us its persistent <cb-tree>
@@ -117,44 +119,47 @@ export async function renderFiler(path, navigate, opts = {}) {
   }
   toolbar.appendChild(views);
 
-  // Sidebar toggle — rightmost, built as a single-segment .cb-view-toggle
-  // so it reads as a bordered button matching the view control. Selected
-  // (accent) = sidebar shown; toggling flips the pref + this window's
-  // sidebar in place.
+  root.appendChild(toolbar);
+
+  // Status footer — the count is filled by the folder-view's onListChange
+  // (it does the single directory fetch; we don't fetch again here). The
+  // far-left button toggles the tree sidebar (matches Weave/Surf — see
+  // js/apps/surf/template.html). Count goes into a span so the button
+  // doesn't get clobbered.
+  const status = document.createElement("cb-statusbar");
+  status.className = "cb-filer-status";
+  /** @type {HTMLButtonElement | null} */
+  let sidebarBtn = null;
   if (treeEl && aside) {
     const sideAside = aside;
     let visible = getSidebarVisible();
     const label = () => (visible ? "Hide sidebar" : "Show sidebar");
-    const group = document.createElement("div");
-    group.className = "cb-view-toggle";
-    const sb = document.createElement("button");
-    sb.type = "button";
-    sb.className = "cb-view-toggle-btn cb-filer-toggle-sidebar";
-    sb.classList.toggle("is-selected", visible);
+    sidebarBtn = document.createElement("button");
+    sidebarBtn.type = "button";
+    sidebarBtn.className = "cb-filer-sidebar-toggle";
+    sidebarBtn.classList.toggle("is-active", visible);
+    sidebarBtn.setAttribute("aria-pressed", visible ? "true" : "false");
     const glyph = document.createElement("span");
     glyph.className = "px-icon px-sidebar";
-    sb.appendChild(glyph);
+    glyph.setAttribute("aria-hidden", "true");
+    sidebarBtn.appendChild(glyph);
     // Direct per-element tooltip (shadow-root safe — see view toggle above).
-    tooltip(sb, label());
-    sb.setAttribute("aria-label", label());
-    sb.addEventListener("click", () => {
+    tooltip(sidebarBtn, label());
+    sidebarBtn.setAttribute("aria-label", label());
+    sidebarBtn.addEventListener("click", () => {
       visible = !visible;
       setSidebarVisible(visible);
       sideAside.hidden = !visible;
-      sb.classList.toggle("is-selected", visible);
-      tooltip(sb, label());
-      sb.setAttribute("aria-label", label());
+      sidebarBtn?.classList.toggle("is-active", visible);
+      sidebarBtn?.setAttribute("aria-pressed", visible ? "true" : "false");
+      tooltip(sidebarBtn, label());
+      sidebarBtn?.setAttribute("aria-label", label());
     });
-    group.appendChild(sb);
-    toolbar.appendChild(group);
+    status.appendChild(sidebarBtn);
   }
-
-  root.appendChild(toolbar);
-
-  // Status footer — the count is filled by the folder-view's onListChange
-  // (it does the single directory fetch; we don't fetch again here).
-  const status = document.createElement("cb-statusbar");
-  status.className = "cb-filer-status";
+  const statusText = document.createElement("span");
+  statusText.className = "cb-filer-status-text";
+  status.appendChild(statusText);
 
   const view = createFolderView({
     path,
@@ -170,7 +175,7 @@ export async function renderFiler(path, navigate, opts = {}) {
       if (win) /** @type {any} */ (win)._filerSelectedPaths = paths;
     },
     onListChange: (entries) => {
-      status.textContent = entries.length + " item" + (entries.length === 1 ? "" : "s");
+      statusText.textContent = entries.length + " item" + (entries.length === 1 ? "" : "s");
     },
   });
 

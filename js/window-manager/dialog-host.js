@@ -6,6 +6,8 @@
 
 import { workingArea } from './index.js';
 
+const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+
 // hostModal(win, { onDismiss }) — wrap an already-built cb-window in a modal
 // <dialog>, show it, and return a teardown fn. onDismiss fires for Esc /
 // backdrop-click (the user-initiated cancel paths); the caller decides what
@@ -76,32 +78,51 @@ export function attachSheet(win, parentWin, { onDismiss } = {}) {
   const cbBody = parentWin.querySelector('cb-body');
   if (cbBody) /** @type {any} */ (cbBody).inert = true;
 
+  // The sheet stays glued below the parent's titlebar (centered). If that
+  // placement would push it off the working area, we move the PARENT — not the
+  // sheet — so the sheet is fully visible with the parent's titlebar above it
+  // (classic Mac OS X sheet). The parent's pre-sheet position is restored on
+  // close. Saved here; the actual move happens once the sheet is measured.
+  const origLeft = parentWin.offsetLeft;
+  const origTop = parentWin.offsetTop;
+  let positioned = false;
+
   let raf = 0;
   function syncGeom() {
     const tbEl = /** @type {HTMLElement|null} */ (parentWin.querySelector('cb-titlebar'));
     const tbH = tbEl ? tbEl.offsetHeight : 0;
-    const left = parentWin.offsetLeft;
-    const top = parentWin.offsetTop;
     const w = parentWin.offsetWidth;
     const h = parentWin.offsetHeight;
+    const sw = win.offsetWidth;
+    const sh = win.offsetHeight;
+    const wa = workingArea();
+    const M = 12;
+
+    // One-time, once the sheet has a measured size: decide where the sheet
+    // should sit (centered below the parent's titlebar, clamped to the working
+    // area), then move the parent so the glued sheet lands exactly there. If
+    // the parent didn't need to move, this is a no-op.
+    if (!positioned && sw && sh) {
+      const sheetCx = clamp(origLeft + w / 2, wa.left + M + sw / 2, wa.right - M - sw / 2);
+      const sheetTop = clamp(origTop + tbH, wa.top + M, wa.bottom - M - sh);
+      parentWin.style.left = Math.round(clamp(sheetCx - w / 2, wa.left + M, wa.right - M - w)) + 'px';
+      parentWin.style.top  = Math.round(clamp(sheetTop - tbH, wa.top + M, wa.bottom - M - h)) + 'px';
+      positioned = true;
+    }
+
+    // Glue the sheet directly below the parent's titlebar, centered on it, and
+    // dim the parent's body region. Follows the parent every frame (so dragging
+    // the parent moves the pair as a unit).
+    const left = parentWin.offsetLeft;
+    const top = parentWin.offsetTop;
     const z = parseInt(getComputedStyle(parentWin).zIndex, 10) || 0;
     dim.style.left = left + 'px';
     dim.style.top = (top + tbH) + 'px';
     dim.style.width = w + 'px';
     dim.style.height = Math.max(0, h - tbH) + 'px';
     dim.style.zIndex = String(z);
-    // Center the sheet on the parent's top edge, clamped to the WORKING AREA
-    // (viewport minus the taskbar / chrome struts) so it never tucks under the
-    // taskbar. #content is fixed inset:0, so its coords == viewport coords.
-    const wa = workingArea();
-    const M = 12;
-    const sw = win.offsetWidth;
-    const minX = wa.left + M + sw / 2, maxX = wa.right - M - sw / 2;
-    const cx = minX > maxX ? (wa.left + wa.right) / 2 : Math.min(Math.max(left + w / 2, minX), maxX);
-    const minY = wa.top + M, maxY = Math.max(minY, wa.bottom - M - win.offsetHeight);
-    const ty = Math.min(Math.max(top + tbH, minY), maxY);
-    win.style.left = Math.round(cx - sw / 2) + 'px';
-    win.style.top = Math.round(ty) + 'px';
+    win.style.left = Math.round(left + w / 2 - sw / 2) + 'px';
+    win.style.top = Math.round(top + tbH) + 'px';
     win.style.zIndex = String(z);
     raf = requestAnimationFrame(syncGeom);
   }
@@ -117,6 +138,9 @@ export function attachSheet(win, parentWin, { onDismiss } = {}) {
     if (raf) cancelAnimationFrame(raf);
     obs.disconnect();
     if (cbBody) /** @type {any} */ (cbBody).inert = false;
+    // Put the parent back where it was before the sheet moved it.
+    parentWin.style.left = origLeft + 'px';
+    parentWin.style.top = origTop + 'px';
     dim.classList.add('closing');
     win.classList.remove('visible'); // cb-window fade-out
     setTimeout(() => { dim.remove(); win.remove(); }, 140);

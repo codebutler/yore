@@ -1,0 +1,5 @@
+{
+  "packages": ["preact", "htm"],
+  "expects": ["h", "render", "Fragment", "useState", "useEffect", "useRef", "useMemo", "useCallback", "htm"],
+  "tsNoCheck": true
+}

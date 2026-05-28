@@ -2,29 +2,66 @@
 // their VMs, and the lifecycle hooks the app calls (init on launch,
 // dispose on quit). Subscribes to every joined room once via
 // onAnyRoomEvent and fans inbound chat events out to every loaded
-// script's Wren VM through runtime.fire().
+// script's Wren VM through runtime.fire(), plus intercepts composer
+// /alias lines via maybeRunAlias().
 //
-// Step 2: events (text + join). The test script registers handlers
-// that print on incoming text and joins; subsequent steps add alias
-// interception, the VFS scan, the console window, and the menu.
+// On init, ensures /Home/Library/Buzz/Scripts/ exists and seeds it
+// with starter scripts if empty; subsequent launches keep whatever
+// the user has put there. reload() disposes every VM and re-scans —
+// triggered by the menu in step 6 or programmatically.
 
+import * as vfs from "../../../vfs/index.js";
 import { loadScript, setEvent, clearEvent, setAlias, clearAlias } from "./runtime.js";
 import { onAnyRoomEvent } from "../rooms.js";
+import { append as consoleAppend, noteLoaded, noteUnloaded, resetForReload, showConsole } from "./console.js";
+import { SEED_SCRIPTS } from "./seed.js";
 
-const scripts = new Map(); // name -> ScriptInstance
+export { showConsole };
 
-const TEST_SCRIPT = `
-Chat.on("text") {
-  Sys.print("text in " + Chat.chan + " from " + Chat.nick + ": " + Chat.text)
+export const SCRIPTS_DIR = "/Home/Library/Buzz/Scripts";
+const DISABLED_KEY = "cb.buzz.disabledScripts";
+
+function getDisabledSet() {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(DISABLED_KEY) || "[]"));
+  } catch {
+    return new Set();
+  }
 }
-Chat.on("join") {
-  Sys.print(Chat.nick + " joined " + Chat.chan)
+
+function saveDisabledSet(set) {
+  try {
+    localStorage.setItem(DISABLED_KEY, JSON.stringify([...set]));
+  } catch {
+    /* ignore — Safari private mode, quota, etc. */
+  }
 }
-Chat.alias("echo") {
-  Sys.print("ECHO " + Chat.chan + " arg0=" + Chat.arg(0) + " count=" + Chat.argCount.toString)
+
+/** Lists every .wren file in the scripts dir with its loaded/enabled state. */
+export async function listScripts() {
+  const entries = await vfs.list(SCRIPTS_DIR);
+  const disabled = getDisabledSet();
+  return entries
+    .filter((e) => e.type !== "folder" && e.name.endsWith(".wren"))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((e) => ({
+      name: e.name,
+      path: e.path,
+      enabled: !disabled.has(e.name),
+      loaded: scripts.has(e.name),
+    }));
 }
-Sys.print("scripting runtime: ok (step 3)")
-`;
+
+/** Flip enable/disable for a script. Persists across reloads and re-scans. */
+export async function setEnabled(name, enabled) {
+  const set = getDisabledSet();
+  if (enabled) set.delete(name);
+  else set.add(name);
+  saveDisabledSet(set);
+  await reload();
+}
+
+const scripts = new Map(); // filename -> ScriptInstance
 
 let initialized = false;
 let unsubRooms = null;
@@ -33,8 +70,8 @@ export async function init() {
   if (initialized) return;
   initialized = true;
   try {
-    const inst = await loadScript("test.wren", TEST_SCRIPT);
-    scripts.set("test.wren", inst);
+    await ensureSeedScripts();
+    await scan();
   } catch (e) {
     console.error("[Buzz] script init failed:", e);
   }
@@ -49,12 +86,75 @@ export function dispose() {
   for (const s of scripts.values()) {
     try {
       s.dispose();
+      noteUnloaded();
     } catch {
       /* ignore */
     }
   }
   scripts.clear();
+  resetForReload();
   initialized = false;
+}
+
+export async function reload() {
+  for (const s of scripts.values()) {
+    try {
+      s.dispose();
+      noteUnloaded();
+    } catch {
+      /* ignore */
+    }
+  }
+  scripts.clear();
+  resetForReload();
+  try {
+    await scan();
+  } catch (e) {
+    console.error("[Buzz] script reload failed:", e);
+  }
+}
+
+async function ensureDirChain(path) {
+  const parts = path.split("/").filter(Boolean);
+  let cur = "";
+  for (const p of parts) {
+    cur += "/" + p;
+    await vfs.mkdir(cur);
+  }
+}
+
+async function ensureSeedScripts() {
+  await ensureDirChain(SCRIPTS_DIR);
+  const existing = await vfs.list(SCRIPTS_DIR);
+  if (existing.length > 0) return;
+  for (const [filename, source] of Object.entries(SEED_SCRIPTS)) {
+    await vfs.write(`${SCRIPTS_DIR}/${filename}`, { type: "note", body: source });
+  }
+}
+
+async function scan() {
+  const entries = await vfs.list(SCRIPTS_DIR);
+  const wrenFiles = entries
+    .filter((e) => e.type !== "folder" && e.name.endsWith(".wren"))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const disabled = getDisabledSet();
+  for (const entry of wrenFiles) {
+    if (disabled.has(entry.name)) {
+      consoleAppend(entry.name, "(disabled)");
+      continue;
+    }
+    try {
+      const blob = await vfs.readBlob(entry.path);
+      const source = await blob.text();
+      const inst = await loadScript(entry.name, source);
+      scripts.set(entry.name, inst);
+      noteLoaded();
+      consoleAppend(entry.name, "(loaded)");
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      consoleAppend(entry.name, `load failed: ${msg}`, true);
+    }
+  }
 }
 
 // Map a rooms.js event onto a script event name. Returns null if the

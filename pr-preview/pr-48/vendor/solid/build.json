@@ -1,0 +1,5 @@
+{
+  "packages": ["solid-js"],
+  "expects": ["createSignal", "createEffect", "createMemo", "onCleanup", "onMount", "untrack", "render", "For", "Show", "Index", "html"],
+  "tsNoCheck": true
+}

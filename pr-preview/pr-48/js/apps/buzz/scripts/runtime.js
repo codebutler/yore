@@ -11,6 +11,7 @@ import { createVM } from "../../../wren/index.js";
 import { current as currentIdentity } from "../../../identity.js";
 import { sendChatMessage } from "../rooms.js";
 import { PRELUDE } from "./prelude.js";
+import { append as consoleAppend } from "./console.js";
 
 // "Current event" — the event currently being dispatched. Set by the
 // registry around each fire() call. All script VMs share this one slot
@@ -59,8 +60,28 @@ export async function loadScript(name, source) {
       }
       return "";
     },
+    // No real CTCP-ACTION wire format in our protocol; render as "* text"
+    // (italic) so /me-style scripts look distinct. mIRC convention.
+    action: async (a) => {
+      const i = a.indexOf("\n");
+      if (i < 0) return "";
+      const chan = a.slice(0, i);
+      const text = a.slice(i + 1);
+      try {
+        await sendChatMessage(chan, "* " + text, { italic: true });
+      } catch (e) {
+        console.warn(`[script:${name}] action failed:`, e);
+      }
+      return "";
+    },
+    random: (a) => {
+      const [lo, hi] = a.split("\n").map(Number);
+      const min = Math.min(lo, hi);
+      const max = Math.max(lo, hi);
+      return String(min + Math.floor(Math.random() * (max - min + 1)));
+    },
     print: (s) => {
-      console.log(`[script:${name}]`, s);
+      consoleAppend(name, String(s));
       return "";
     },
     registerAlias: (n) => {
@@ -80,10 +101,10 @@ export async function loadScript(name, source) {
     methods,
     write: (s) => {
       const trimmed = s.replace(/\n$/, "");
-      if (trimmed) console.log(`[script:${name}]`, trimmed);
+      if (trimmed) consoleAppend(name, trimmed);
     },
     onError: (_type, module, line, message) => {
-      console.error(`[script:${name}] ${module}:${line}: ${message}`);
+      consoleAppend(name, `${module}:${line}: ${message}`, true);
     },
   });
 

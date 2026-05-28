@@ -1,7 +1,11 @@
 // Text — a minimal plaintext file editor. One window per open file,
-// keyed by VFS inode id (survives renames via followById). Body is a
-// single <textarea>; the cb-statusbar shows live line/col + word/char
-// counts. Replaces the role Notes used to play for plain `.txt` files.
+// keyed by VFS inode id (survives renames via followById). Body is the
+// shared CodeMirror editor (js/code-editor.js, language: null = plain),
+// the same editor Weave uses for in-world-web page editing — so Text and
+// Weave share one theme, one keymap, one undo/history, one collab path.
+// The cb-statusbar shows live line/col + word/char counts driven off the
+// editor's update listener. Replaces the role Notes used to play for
+// plain `.txt` files.
 
 import { importCss } from "../../css-import.js";
 import { tooltip } from "../../tooltip.js";
@@ -28,7 +32,7 @@ import { loadTemplate } from "../../template-loader.js";
 import { markDocumentEdited } from "../../document-window.js";
 import { mdToHtml, wrapMarkdownHtml } from "../../markdown.js";
 import { wireSplitter } from "../../splitter.js";
-import { createHistory, historyKeydown } from "../../undo-history.js";
+import { createCodeEditor } from "../../code-editor.js";
 import * as share from "./share.js";
 import { makeShareInfo } from "../../collab/share-dialogs.js";
 import { buildJoinUrl } from "../../collab/invite.js";
@@ -105,7 +109,7 @@ export function create() {
     exporter: {
       formats: ["pdf", "md"],
       async build(win, format) {
-        const text = win._instance?.area?.value ?? "";
+        const text = win._instance?.editor?.getValue() ?? "";
         if (format === "md") return text; // already plain text / markdown
         const { pdfFromText } = await import("../../export-pdf.js");
         return pdfFromText(text);
@@ -146,8 +150,14 @@ export function create() {
       }
       // Stop any active share so peers get notified when the owner closes
       // the window (instead of leaving the Trystero room dangling until
-      // page unload).
+      // page unload). leaveSession calls editor.setCollab(null) before
+      // destroying the Y.Doc, so the editor stays usable for the brief
+      // post-close moment — but destroy it next so CM's resources go too.
       if (share.isSharing(entry)) share.stopSharing(entry);
+      try {
+        entry.editor?.destroy();
+      } catch {}
+      entry.editor = null;
     });
     window.addEventListener("pagehide", onPageHide);
   }
@@ -196,7 +206,8 @@ export function create() {
         const entry = {
           win: mountedWin,
           root,
-          area: null,
+          editor: null,
+          editorMount: null,
           banner: null,
           lineCol: null,
           words: null,
@@ -221,11 +232,7 @@ export function create() {
     await win._instance.ready;
     showWindowGroup(win);
     setTimeout(() => {
-      const area = win._instance.area;
-      if (!area) return;
-      area.focus();
-      area.setSelectionRange(0, 0);
-      area.scrollTop = 0;
+      win._instance.editor?.focus();
     }, 80);
   }
 
@@ -254,13 +261,13 @@ export function create() {
   }
 
   async function wireTextWindow(entry) {
-    entry.area = entry.root.querySelector(".text-area");
+    entry.editorMount = entry.root.querySelector(".text-area-wrap");
     entry.banner = entry.root.querySelector(".text-banner");
     entry.lineCol = entry.root.querySelector(".text-linecol");
     entry.words = entry.root.querySelector(".text-words");
     entry.chars = entry.root.querySelector(".text-chars");
     entry.split = entry.root.querySelector(".text-split");
-    entry.areaWrap = entry.root.querySelector(".text-area-wrap");
+    entry.areaWrap = entry.editorMount;
     entry.splitter = entry.root.querySelector(".text-splitter");
     entry.preview = entry.root.querySelector(".text-preview");
     entry.previewFrame = entry.root.querySelector(".text-preview-frame");
@@ -286,54 +293,55 @@ export function create() {
     // it toggles the share-info dialog (created when sharing starts).
     entry.shareStatus = entry.root.querySelector("cb-share-status");
     entry.shareStatus?.addEventListener("click", () => entry.shareInfo?.toggle());
-    applyWritability(entry);
-    await loadInto(entry);
-    updateStatus(entry);
-    syncPreview(entry);
-    // Undo history over the textarea value (+ selection for caret
-    // restore). Edits funnel through scheduleSave → commit(); rapid
-    // typing within ~500ms coalesces into one step. Disabled while a
-    // Share session owns the textarea (the Yjs binding rewrites it, and a
-    // whole-value restore would clobber peers) — historyKeydown then
-    // falls through to the textarea's native undo. sync() adopts the
-    // loaded body as the baseline.
-    entry.history = createHistory({
-      snapshot: () => ({
-        v: entry.area.value,
-        s: entry.area.selectionStart,
-        e: entry.area.selectionEnd,
-      }),
-      restore: (snap) => {
-        entry.area.value = snap.v;
-        try {
-          entry.area.setSelectionRange(snap.s ?? snap.v.length, snap.e ?? snap.v.length);
-        } catch {}
+
+    // Load the file BEFORE mounting CM so the initial doc is the file's
+    // content (avoids one "" → body setValue churn). loadFileBody is
+    // safe to call before the editor exists — it just stashes the body.
+    const initial = await readFileBody(entry);
+
+    // Mount the shared CM editor. Callbacks split three ways:
+    //   onChange       — every doc change (local OR remote yCollab apply),
+    //                    drives save / counts / preview. The editor's own
+    //                    `suppress` flag silences this on the setValue path,
+    //                    so the initial-doc seed (above) doesn't self-fire.
+    //   onUserEdit     — local user-input transactions only, so the dirty
+    //                    flag stays clean during collab (the ySync apply
+    //                    that lands a remote peer's edit is a doc change
+    //                    too, but carries no userEvent).
+    //   onSelectionChange — cursor moves without typing; refreshes the
+    //                    line/col counter.
+    entry.editor = createCodeEditor({
+      parent: entry.editorMount,
+      doc: initial,
+      language: null,
+      readOnly: !isWritablePath(entry.path),
+      onChange: () => {
         scheduleSave(entry);
         updateStatus(entry);
         schedulePreview(entry);
       },
-      equals: (a, b) => a.v === b.v,
-      coalesceMs: 500,
-      max: 100,
-      enabled: () => !isSharing(entry),
+      onUserEdit: () => markDocumentEdited(entry.win),
+      onSelectionChange: () => updateStatus(entry),
     });
-    entry.win._history = entry.history;
-    entry.history.sync();
-    entry.area.addEventListener("input", () => {
-      markDocumentEdited(entry.win);
-      scheduleSave(entry);
-      updateStatus(entry);
-      schedulePreview(entry);
-    });
-    entry.area.addEventListener("keydown", (e) => historyKeydown(entry.history, e));
-    entry.area.addEventListener("blur", () => flushSave(entry));
-    // selectionchange fires document-wide; only react when the active
-    // selection is in our textarea.
-    const onSelChange = () => {
-      if (entry.root.activeElement === entry.area) updateStatus(entry);
+
+    // Document-window menu's Undo/Redo route through win._history (see
+    // js/document-window.js). Disable during a share session — Y.UndoManager
+    // owns undo then, reachable via the Mod-Z keymap (yUndoManagerKeymap),
+    // and a whole-doc CM-history undo would clobber remote peers.
+    entry.win._history = {
+      canUndo: () => !isSharing(entry) && entry.editor.canUndo(),
+      canRedo: () => !isSharing(entry) && entry.editor.canRedo(),
+      undo: () => {
+        if (!isSharing(entry)) entry.editor.undo();
+      },
+      redo: () => {
+        if (!isSharing(entry)) entry.editor.redo();
+      },
     };
-    document.addEventListener("selectionchange", onSelChange);
-    entry.removeSelListener = () => document.removeEventListener("selectionchange", onSelChange);
+
+    applyWritability(entry);
+    updateStatus(entry);
+    syncPreview(entry);
 
     entry.unfollow = followById(
       entry.id,
@@ -349,7 +357,6 @@ export function create() {
         onGone: () => {
           hideWindowGroup(entry.win);
           entry.unfollow?.();
-          entry.removeSelListener?.();
         },
       }),
     );
@@ -409,8 +416,8 @@ export function create() {
   // an .html file's <script> can't run against the app.
   function renderPreview(entry) {
     const kind = previewKindForPath(entry.path);
-    if (!kind || !entry.previewOn || !entry.previewFrame || !entry.area) return;
-    const text = entry.area.value;
+    if (!kind || !entry.previewOn || !entry.previewFrame || !entry.editor) return;
+    const text = entry.editor.getValue();
     const html = kind === "md" ? wrapMarkdownHtml(mdToHtml(text)) : text;
     if (html === entry.lastPreview) return; // avoid reload flicker on no-op
     entry.lastPreview = html;
@@ -419,7 +426,7 @@ export function create() {
 
   function applyWritability(entry) {
     const writable = isWritablePath(entry.path);
-    if (entry.area) entry.area.readOnly = !writable;
+    entry.editor?.setReadOnly(!writable);
     setBanner(entry, writable ? null : "Read only — this file lives on another machine.");
   }
 
@@ -445,7 +452,7 @@ export function create() {
     if (role !== "peer") return;
     if (hostDocName) setPeerTitle(entry, hostDocName);
     const editable = state === "connected";
-    if (entry.area) entry.area.readOnly = !editable;
+    entry.editor?.setReadOnly(!editable);
     setBanner(
       entry,
       state === "connected"
@@ -475,56 +482,54 @@ export function create() {
     entry.win.setTitle(pathLabel(entry.path));
   }
 
-  async function loadInto(entry) {
+  // Read the file body off VFS so wireTextWindow can seed the editor's
+  // initial doc directly (avoids a load-then-setValue round trip that
+  // would briefly show empty content).
+  async function readFileBody(entry) {
     try {
       const rec = await readById(entry.id);
-      entry.area.value = rec?.body || "";
+      return rec?.body || "";
     } catch (e) {
       console.error("[text] load failed:", e);
-      entry.area.value = "";
+      return "";
     }
   }
 
   function scheduleSave(entry) {
-    entry.history?.commit();
     if (!isWritablePath(entry.path)) return;
     if (entry.saveTimer) clearTimeout(entry.saveTimer);
     entry.saveTimer = setTimeout(() => flushSave(entry), SAVE_DEBOUNCE_MS);
   }
 
   function flushSave(entry) {
-    if (!entry?.area) return;
+    if (!entry?.editor) return;
     if (entry.saveTimer) {
       clearTimeout(entry.saveTimer);
       entry.saveTimer = null;
     }
     if (entry.isPeer) return; // peer windows don't own the file
     if (!isWritablePath(entry.path)) return;
-    const body = share.currentText(entry) ?? entry.area.value;
+    const body = share.currentText(entry) ?? entry.editor.getValue();
     writeById(entry.id, { type: "txt", creator: "text", body }).catch((e) => {
       console.error("[text] save failed:", e);
     });
   }
 
   function updateStatus(entry) {
-    const area = entry.area;
-    if (!area) return;
-    const value = area.value;
-    const caret = area.selectionStart ?? 0;
-    let line = 1,
-      col = 1;
-    for (let i = 0; i < caret; i++) {
-      if (value.charCodeAt(i) === 10) {
-        line++;
-        col = 1;
-      } else col++;
-    }
+    const editor = entry.editor;
+    if (!editor) return;
+    const state = editor.view.state;
+    const sel = state.selection.main;
+    const lineObj = state.doc.lineAt(sel.head);
+    const line = lineObj.number;
+    const col = sel.head - lineObj.from + 1;
+    const value = state.doc.toString();
     const trimmed = value.trim();
     const words = trimmed ? trimmed.split(/\s+/).length : 0;
+    const chars = value.length;
     if (entry.lineCol) entry.lineCol.textContent = `Line ${line}, Col ${col}`;
     if (entry.words) entry.words.textContent = `${words} ${words === 1 ? "word" : "words"}`;
-    if (entry.chars)
-      entry.chars.textContent = `${value.length} ${value.length === 1 ? "char" : "chars"}`;
+    if (entry.chars) entry.chars.textContent = `${chars} ${chars === 1 ? "char" : "chars"}`;
   }
 
   function isSharing(entry) {
@@ -574,7 +579,8 @@ export function create() {
         const entry = {
           win: mountedWin,
           root,
-          area: null,
+          editor: null,
+          editorMount: null,
           banner: null,
           lineCol: null,
           words: null,
@@ -596,7 +602,7 @@ export function create() {
   }
 
   async function wirePeerWindow(entry, descriptor) {
-    entry.area = entry.root.querySelector(".text-area");
+    entry.editorMount = entry.root.querySelector(".text-area-wrap");
     entry.banner = entry.root.querySelector(".text-banner");
     entry.lineCol = entry.root.querySelector(".text-linecol");
     entry.words = entry.root.querySelector(".text-words");
@@ -615,26 +621,31 @@ export function create() {
       onStop: () => share.stopSharing(entry),
     });
     // Peer window starts read-only until the host is found; sync brings
-    // down the host's content and onShareStatus flips editability.
-    entry.area.readOnly = true;
-    entry.area.addEventListener("input", () => updateStatus(entry));
-    const onSelChange = () => {
-      if (entry.root.activeElement === entry.area) updateStatus(entry);
-    };
-    document.addEventListener("selectionchange", onSelChange);
-    entry.removeSelListener = () => document.removeEventListener("selectionchange", onSelChange);
+    // down the host's content (via yCollab's ySync) and onShareStatus
+    // flips editability when the host is verified.
+    entry.editor = createCodeEditor({
+      parent: entry.editorMount,
+      doc: "",
+      language: null,
+      readOnly: true,
+      onChange: () => updateStatus(entry),
+      onSelectionChange: () => updateStatus(entry),
+    });
     updateStatus(entry);
 
     await share.startPeerSession(entry, descriptor, {
       onStatus: (s) => onShareStatus(entry, s),
       onStop: () => {
-        // Session ended — close the info dialog + remove the
-        // selectionchange listener before closing the transient window.
+        // Session ended — close the info dialog + tear down the editor
+        // before closing the transient window.
         try {
           entry.shareInfo?.close();
         } catch {}
         entry.shareInfo = null;
-        entry.removeSelListener?.();
+        try {
+          entry.editor?.destroy();
+        } catch {}
+        entry.editor = null;
         try {
           entry.win.dataset.closed = "1";
         } catch {}

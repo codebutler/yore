@@ -1,0 +1,76 @@
+// defineApp — pc shell integration. Returns the standard `{ create }`
+// factory pc's registry calls. Each create() opens a singleton
+// cb-window via mountWindow, renders the component into it via the
+// universal renderer, and tears the Solid root down on quit.
+
+import { importCss } from "../../css-import.js";
+import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
+import { mountWindow } from "../../app-mount.js";
+import { render } from "./renderer.js";
+import { getSheets, registerSheet } from "./sheets.js";
+import { activeWin } from "./active-win.js";
+
+registerSheet(importCss(import.meta.url, "./app-body.css"));
+
+export function defineApp(cfg) {
+  return {
+    create() {
+      let win = /** @type {HTMLElement|null} */ (null);
+      let container = /** @type {HTMLElement|null} */ (null);
+      let dispose = /** @type {(() => void)|null} */ (null);
+
+      function isVisible() {
+        return !!(win && win.isConnected && !win.classList.contains("minimized"));
+      }
+
+      async function show() {
+        await mountWindow({
+          app: cfg.id,
+          title: cfg.title,
+          singleton: true,
+          minimized: true,
+          noResize: cfg.noResize ?? true,
+          noMaximize: cfg.noMaximize ?? true,
+          noMinimize: cfg.noMinimize,
+          utility: cfg.utility,
+          minWidth: cfg.minWidth,
+          minHeight: cfg.minHeight,
+          isolated: true,
+          width: cfg.size?.[0],
+          height: cfg.size?.[1],
+          styles: getSheets(),
+          body: () => {
+            container = document.createElement("div");
+            container.classList.add("pcui-app-body");
+            return container;
+          },
+          setup: (w) => {
+            win = w;
+            activeWin.current = w;
+            try {
+              dispose = render(() => cfg.component(), container);
+            } finally {
+              activeWin.current = null;
+            }
+          },
+        });
+        showWindowGroup(win);
+      }
+
+      function hide() {
+        if (win) hideWindowGroup(win);
+      }
+
+      function onQuit() {
+        // dispose runs all onCleanup callbacks in the Solid tree
+        // (keyboard handler, canvas effects, webview cleanup, …).
+        if (dispose) dispose();
+        dispose = null;
+        win = null;
+        container = null;
+      }
+
+      return { show, hide, isVisible, onQuit };
+    },
+  };
+}

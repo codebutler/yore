@@ -60,6 +60,26 @@ export async function loadScript(name, source) {
       }
       return "";
     },
+    // No real CTCP-ACTION wire format in our protocol; render as "* text"
+    // (italic) so /me-style scripts look distinct. mIRC convention.
+    action: async (a) => {
+      const i = a.indexOf("\n");
+      if (i < 0) return "";
+      const chan = a.slice(0, i);
+      const text = a.slice(i + 1);
+      try {
+        await sendChatMessage(chan, "* " + text, { italic: true });
+      } catch (e) {
+        console.warn(`[script:${name}] action failed:`, e);
+      }
+      return "";
+    },
+    random: (a) => {
+      const [lo, hi] = a.split("\n").map(Number);
+      const min = Math.min(lo, hi);
+      const max = Math.max(lo, hi);
+      return String(min + Math.floor(Math.random() * (max - min + 1)));
+    },
     print: (s) => {
       consoleAppend(name, String(s));
       return "";

@@ -40,9 +40,7 @@ export function wireIframeNav(iframe, { onPost, onGet, onLink } = {}) {
     if (onPost || onGet) {
       doc.addEventListener("submit", (e) => {
         const t = /** @type {HTMLElement} */ (e.target);
-        const form = /** @type {HTMLFormElement} */ (
-          t && t.closest ? t.closest("form") : null
-        );
+        const form = /** @type {HTMLFormElement} */ (t && t.closest ? t.closest("form") : null);
         if (!form) return;
         e.preventDefault();
         /** @type {Record<string, string>} */

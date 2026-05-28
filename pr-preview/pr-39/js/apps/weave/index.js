@@ -35,6 +35,7 @@ import { SITE_ROOT } from "../../net-web/config.js";
 import { renderPage } from "../../net-web/render.js";
 import { kvSnapshot, kvSet, kvDelete, kvClear } from "../../net-web/storage.js";
 import { wrapPageDoc, isHtmlPath } from "../../markdown.js";
+import { createCodeEditor } from "../../code-editor.js";
 import { tooltip } from "../../tooltip.js";
 import { wireSplitter } from "../../splitter.js";
 
@@ -75,6 +76,7 @@ time the page is served, and keeps its tally in a sandboxed store.
 export function create() {
   let win = null;
   let els = null;
+  let editor = null; // CodeMirror instance (createCodeEditor return)
   let pages = [];
   let currentPath = null;
   let previewing = false;
@@ -121,6 +123,8 @@ export function create() {
     clearTimeout(saveTimer);
     clearTimeout(statusTimer);
     clearTimeout(previewTimer);
+    if (editor) editor.destroy();
+    editor = null;
     win = null;
     els = null;
     pages = [];
@@ -155,9 +159,13 @@ export function create() {
       reqQuery: /** @type {HTMLInputElement} */ (root.querySelector(".req-query")),
       reqPost: /** @type {HTMLTextAreaElement} */ (root.querySelector(".req-post")),
     };
-    els.text.addEventListener("input", () => {
-      scheduleSave();
-      schedulePreview();
+    editor = createCodeEditor({
+      parent: els.text,
+      language: "wren-template",
+      onChange: () => {
+        scheduleSave();
+        schedulePreview();
+      },
     });
     els.previewToggle.addEventListener("click", () => {
       previewing = !previewing;
@@ -291,8 +299,8 @@ export function create() {
       if (idx) await selectPage(idx.path);
       else {
         currentPath = null;
-        els.text.value = "";
-        els.text.disabled = true;
+        editor.setValue("");
+        editor.setReadOnly(true);
       }
     }
     updateStatus();
@@ -343,8 +351,8 @@ export function create() {
     try {
       rec = await vfsStat(path);
     } catch {}
-    els.text.value = rec && typeof rec.body === "string" ? rec.body : "";
-    els.text.disabled = false;
+    editor.setValue(rec && typeof rec.body === "string" ? rec.body : "");
+    editor.setReadOnly(false);
     if (previewing) doPreview();
     updateStatus();
   }
@@ -358,7 +366,7 @@ export function create() {
   async function doSave() {
     if (!currentPath) return;
     try {
-      await vfsPatch(currentPath, { body: els.text.value });
+      await vfsPatch(currentPath, { body: editor.getValue() });
       markStatus("Saved");
     } catch (e) {
       console.warn("[weave] save failed:", e);
@@ -425,7 +433,7 @@ export function create() {
     if (dir !== SITE_ROOT) expanded.add(dir);
     await renderPageList();
     await selectPage(path);
-    els.text.focus();
+    editor.focus();
   }
 
   // The folder new items land in: an explicitly selected folder, else the open
@@ -549,8 +557,8 @@ export function create() {
       const idx = pages.find((p) => /^index(\.\w+)?$/i.test(p.name)) || pages[0];
       if (idx) await selectPage(idx.path);
       else {
-        els.text.value = "";
-        els.text.disabled = true;
+        editor.setValue("");
+        editor.setReadOnly(true);
         els.pages.value = null;
       }
     }
@@ -699,9 +707,9 @@ export function create() {
     const sim = readSimulator(rel);
     // Logs and errors collected in call order so the console reads chronologically.
     const entries = [];
-    let out = els.text.value;
+    let out = editor.getValue();
     try {
-      out = await renderPage(els.text.value, {
+      out = await renderPage(editor.getValue(), {
         path: sim.path,
         query: sim.query,
         method: sim.method,

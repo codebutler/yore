@@ -1,0 +1,23 @@
+{
+  "packages": [
+    "@codemirror/state",
+    "@codemirror/view",
+    "@codemirror/language",
+    "@codemirror/commands",
+    "@lezer/highlight"
+  ],
+  "expects": [
+    "EditorState",
+    "EditorView",
+    "keymap",
+    "drawSelection",
+    "rectangularSelection",
+    "StreamLanguage",
+    "HighlightStyle",
+    "syntaxHighlighting",
+    "defaultKeymap",
+    "history",
+    "tags"
+  ],
+  "tsNoCheck": true
+}

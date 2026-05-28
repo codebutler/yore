@@ -1,19 +1,30 @@
-// Scripts registry for the Buddies app. Owns the set of loaded scripts,
+// Scripts registry for the Buzz app. Owns the set of loaded scripts,
 // their VMs, and the lifecycle hooks the app calls (init on launch,
-// dispose on quit).
+// dispose on quit). Subscribes to every joined room once via
+// onAnyRoomEvent and fans inbound chat events out to every loaded
+// script's Wren VM through runtime.fire().
 //
-// Step 1: a single hard-coded test script that proves the runtime + the
-// prelude + the bridge all wire together end-to-end. Subsequent steps
-// add event dispatch (text/join/part), alias interception, the VFS scan,
-// the console window, and the Scripts menu.
+// Step 2: events (text + join). The test script registers handlers
+// that print on incoming text and joins; subsequent steps add alias
+// interception, the VFS scan, the console window, and the menu.
 
-import { loadScript } from "./runtime.js";
+import { loadScript, setEvent, clearEvent } from "./runtime.js";
+import { onAnyRoomEvent } from "../rooms.js";
 
 const scripts = new Map(); // name -> ScriptInstance
 
-const TEST_SCRIPT = `Sys.print("scripting runtime: ok")`;
+const TEST_SCRIPT = `
+Chat.on("text") {
+  Sys.print("text in " + Chat.chan + " from " + Chat.nick + ": " + Chat.text)
+}
+Chat.on("join") {
+  Sys.print(Chat.nick + " joined " + Chat.chan)
+}
+Sys.print("scripting runtime: ok (step 2)")
+`;
 
 let initialized = false;
+let unsubRooms = null;
 
 export async function init() {
   if (initialized) return;
@@ -22,11 +33,16 @@ export async function init() {
     const inst = await loadScript("test.wren", TEST_SCRIPT);
     scripts.set("test.wren", inst);
   } catch (e) {
-    console.error("[Buddies] script init failed:", e);
+    console.error("[Buzz] script init failed:", e);
   }
+  unsubRooms = onAnyRoomEvent(handleRoomEvent);
 }
 
 export function dispose() {
+  if (unsubRooms) {
+    unsubRooms();
+    unsubRooms = null;
+  }
   for (const s of scripts.values()) {
     try {
       s.dispose();
@@ -36,4 +52,55 @@ export function dispose() {
   }
   scripts.clear();
   initialized = false;
+}
+
+// Map a rooms.js event onto a script event name. Returns null if the
+// event should not fire (own messages, non-join system events, etc.).
+function mapEvent(slug, event, data) {
+  if (event === "message") {
+    // Outbound own messages also emit "message" with fromSelf: true —
+    // skip those so a "Chat.on('text') { Chat.msg(...) }" handler can't
+    // trivially infinite-loop on itself. Matches mIRC convention.
+    if (data?.fromSelf) return null;
+    return {
+      kind: "text",
+      chan: slug,
+      nick: data?.screenName ?? "",
+      text: data?.body?.text ?? "",
+    };
+  }
+  if (event === "system" && data?.kind === "joined") {
+    return {
+      kind: "join",
+      chan: slug,
+      nick: data?.screenName ?? "",
+      text: "",
+    };
+  }
+  if (event === "system" && data?.kind === "left") {
+    return {
+      kind: "part",
+      chan: slug,
+      nick: data?.screenName ?? "",
+      text: "",
+    };
+  }
+  return null;
+}
+
+async function handleRoomEvent(slug, event, data) {
+  const evt = mapEvent(slug, event, data);
+  if (!evt) return;
+  setEvent(evt);
+  try {
+    for (const s of scripts.values()) {
+      try {
+        await s.fire(evt.kind);
+      } catch (e) {
+        console.error(`[Buzz] script ${s.name} fire(${evt.kind}) failed:`, e);
+      }
+    }
+  } finally {
+    clearEvent();
+  }
 }

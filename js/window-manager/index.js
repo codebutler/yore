@@ -330,13 +330,27 @@ export function clampToViewport(win, left, top) {
   };
 }
 
+// On a viewport/chrome change (browser resize, taskbar strut change), pull
+// every floating window back FULLY onto the working area so a shrinking
+// screen can't strand a window's body off the bottom/right. This is stronger
+// than the drag-time clampToViewport, which deliberately lets you shove a
+// window mostly off-screen as long as a sliver of titlebar stays grabbable —
+// appropriate when the user is dragging, wrong for a resize they didn't
+// initiate. A window larger than the working area pins to the top-left corner
+// (titlebar reachable) and overflows off the far edges, which is unavoidable.
 function clampAllWindows() {
+  const wa = workingArea();
   for (const win of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('cb-window:not(.minimized)'))) {
     if (win.classList.contains('maximized')) continue;
     const L = parseFloat(win.style.left);
     const T = parseFloat(win.style.top);
     if (Number.isNaN(L) || Number.isNaN(T)) continue;
-    const { left, top } = clampToViewport(win, L, T);
+    const winW = win.offsetWidth || 200;
+    const winH = win.offsetHeight || 100;
+    const maxL = Math.max(wa.left, wa.right - winW);
+    const maxT = Math.max(wa.top, wa.bottom - winH);
+    const left = Math.max(wa.left, Math.min(maxL, L));
+    const top  = Math.max(wa.top,  Math.min(maxT, T));
     if (left !== L) win.style.left = left + 'px';
     if (top !== T)  win.style.top  = top  + 'px';
   }

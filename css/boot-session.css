@@ -24,50 +24,11 @@
 .boot-curtain.visible  { opacity: 1; }
 .boot-curtain.closing  { opacity: 0; }
 
-.boot-panel {
-  min-width: 320px;
-  max-width: 420px;
-  border: 1px solid rgb(var(--c-accent) / 0.6);
-  background: var(--bg-window);
-  box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.25);
-  color: rgb(var(--c-fg) / 0.95);
-  font-family: 'VT323', monospace;
-  background-image: repeating-linear-gradient(
-    0deg,
-    transparent 0px, transparent 1px,
-    rgb(var(--c-accent) / 0.03) 1px, rgb(var(--c-accent) / 0.03) 2px
-  );
-  overflow: hidden;
-}
+/* The login / warning panels are mountWindow modal windows now (chrome +
+   backdrop come from cb-window + the modal host; body/buttons from
+   .cb-dialog-body / .cb-dialog-buttons). Only the curtain and the form-field
+   styling below are boot-specific. */
 
-.boot-panel-titlebar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 20px;
-  padding: 0 6px;
-  border-bottom: 1px solid rgb(var(--c-accent) / 0.55);
-  background: repeating-linear-gradient(
-    0deg,
-    transparent 0px, transparent 1px,
-    rgb(var(--c-accent) / 0.25) 1px, rgb(var(--c-accent) / 0.25) 2px
-  );
-}
-.boot-panel-titlebar .cb-title {
-  font-size: 14px;
-  letter-spacing: 0.05em;
-  padding: 0 10px;
-  height: 18px;
-  line-height: 18px;
-  color: rgb(var(--c-fg) / 0.85);
-  background: var(--bg-button);
-}
-
-.boot-panel-body {
-  padding: 16px 16px 12px;
-  font-size: 17px;
-  line-height: 1.35;
-}
 .boot-text { margin: 0 0 12px; }
 
 .boot-field-label { display: block; margin-bottom: 4px; font-size: 16px; }
@@ -92,12 +53,4 @@
   gap: 6px;
   font-size: 16px;
   cursor: var(--cursor-pointer);
-}
-
-/* Always co-applied with .cb-actions (css/base.css), which supplies display:flex — that is what makes gap take effect here. */
-/* Horizontal inset matches .boot-panel-body so the action buttons line up
-   under the username field + its re-roll button. */
-.boot-panel-actions {
-  gap: 8px;
-  padding: 0 16px 12px;
 }

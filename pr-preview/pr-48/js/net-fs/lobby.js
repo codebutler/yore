@@ -2,7 +2,7 @@
 // `hello` (hostname + pubkey) on join + heartbeat + peer-join, and
 // maintains the host roster.
 //
-// Independent from Buddies — same Trystero singleton, separate room.
+// Independent from Buzz — same Trystero singleton, separate room.
 //
 // Exposes the {sendReq, recvReq, sendResp, recvResp} action handles so
 // host.js and client.js can use them without re-entering Trystero.

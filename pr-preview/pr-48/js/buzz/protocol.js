@@ -47,7 +47,7 @@ export async function verify(payload, sigHex, signerPubkeyHex) {
 async function aesKeyFromBits(bits, contextSalt) {
   const baseKey = await crypto.subtle.importKey("raw", bits, "HKDF", false, ["deriveKey"]);
   return crypto.subtle.deriveKey(
-    { name: "HKDF", hash: "SHA-256", salt: enc.encode(contextSalt), info: enc.encode("cb-talk-1") },
+    { name: "HKDF", hash: "SHA-256", salt: enc.encode(contextSalt), info: enc.encode("cb-buzz-1") },
     baseKey,
     { name: "AES-GCM", length: 128 },
     false,
@@ -110,7 +110,7 @@ export async function passwordKey(password, slug) {
   const key = await crypto.subtle.deriveKey(
     {
       name: "PBKDF2",
-      salt: enc.encode("cb-talk-room:" + slug),
+      salt: enc.encode("cb-buzz-room:" + slug),
       iterations: 100_000,
       hash: "SHA-256",
     },

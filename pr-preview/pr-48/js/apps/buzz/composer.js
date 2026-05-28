@@ -7,12 +7,12 @@
 //
 // Usage:
 //   const composer = wireComposer({
-//     text:        win.querySelector('.cb-talk-im-textarea'),
+//     text:        win.querySelector('.cb-buzz-im-textarea'),
 //     fmtBold:     win.querySelector('[data-fmt="bold"]'),
 //     fmtItalic:   win.querySelector('[data-fmt="italic"]'),
 //     fmtUnderline: win.querySelector('[data-fmt="underline"]'),
-//     color:       win.querySelector('.cb-talk-tool-color input'),
-//     smileyBtn:   win.querySelector('.cb-talk-smiley-btn'),
+//     color:       win.querySelector('.cb-buzz-tool-color input'),
+//     smileyBtn:   win.querySelector('.cb-buzz-smiley-btn'),
 //   }, {
 //     onSend: () => doSend(composer),
 //   });
@@ -115,7 +115,7 @@ function wireSmileyPicker(btn, textarea) {
     for (const item of PICKER_EMOJI) {
       const choice = document.createElement("button");
       choice.type = "button";
-      choice.className = "cb-talk-smiley-choice";
+      choice.className = "cb-buzz-smiley-choice";
       choice.title = item.label + "   " + item.code;
       const img = document.createElement("img");
       img.src = item.src;
@@ -134,7 +134,7 @@ function wireSmileyPicker(btn, textarea) {
       content: grid,
       anchor: btn,
       placement: "above",
-      className: "cb-talk-smiley-popover",
+      className: "cb-buzz-smiley-popover",
       onDismiss: () => btn.setAttribute("aria-expanded", "false"),
     });
   });

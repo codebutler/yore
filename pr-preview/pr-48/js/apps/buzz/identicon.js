@@ -66,7 +66,7 @@ export function identiconImg(pubkeyHex, size = 32, alt = "") {
   // Returns an <img> element with the SVG inlined via data URI. Async
   // because the SVG itself is async.
   const img = document.createElement("img");
-  img.className = "cb-talk-identicon";
+  img.className = "cb-buzz-identicon";
   img.width = size;
   img.height = size;
   img.alt = alt;

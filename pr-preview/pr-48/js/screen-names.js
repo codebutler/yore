@@ -1,9 +1,9 @@
 // Screen-name autogen. Period-correct adjective + noun + 2-digit year
 // patterns like "XtremeSk8r97", "DarkAngel02", "Cheech4209".
 //
-// Shared, browser-free leaf module: the boot login, Buddies sign-on, and
+// Shared, browser-free leaf module: the boot login, Buzz sign-on, and
 // Mail identity all seed a default screen name from here. Hoisted to the
-// top level (out of js/apps/buddies/) so consumers don't reach across the
+// top level (out of js/apps/buzz/) so consumers don't reach across the
 // app boundary — see CLAUDE.md "No cross-app imports".
 
 const ADJ = [

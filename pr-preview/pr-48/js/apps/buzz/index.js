@@ -1,16 +1,16 @@
-// Talk chat app. Registry entry point: exports show/hide/isVisible
+// Buzz chat app. Registry entry point: exports show/hide/isVisible
 // for the app-registry contract, plus wires the sign-on flow → buddy
 // list → IM / chat-room windows, and routes incoming network actions
 // to the right view modules.
 
 import { importCss } from "../../css-import.js";
 // Per-window content styles are adopted into each window's shadow root by
-// mountWindow (manifest `styles`), not the global document — every buddies
+// mountWindow (manifest `styles`), not the global document — every buzz
 // window is isolated. Kept as a promise; resolveAppSheets awaits it. The
 // view modules import this same promise so all windows share one sheet.
 export const styleSheet = importCss(import.meta.url, "./style.css");
 // Popover/context-menu styles, on the other hand, are appended to
-// document.body by js/apps/buddies/popover.js (right-click menus, the
+// document.body by js/apps/buzz/popover.js (right-click menus, the
 // smiley picker, @-mention autocomplete) — they live OUTSIDE every
 // window's shadow, so their CSS must stay on the global document. This is
 // the same "global-by-design" exception other apps use for body-mounted
@@ -26,6 +26,7 @@ import * as joinChat from "./join-chat-view.js";
 import * as prefs from "./prefs-view.js";
 import * as invite from "./invite-view.js";
 import * as getinfo from "./getinfo-view.js";
+import * as buzzScripts from "./scripts/index.js";
 
 import { loadOrCreate as loadIdentity, current as currentIdentity } from "../../identity.js";
 import { ensureOnline, networkState, SELF } from "../../network/index.js";
@@ -36,7 +37,7 @@ import {
   rejoinLobby as netRejoinLobby,
   sign,
   newMsgId,
-} from "../../buddies/net.js";
+} from "../../buzz/net.js";
 import {
   start as startPresence,
   stop as stopPresence,
@@ -45,17 +46,17 @@ import {
   getRecord,
   broadcastPresence,
   TOPIC_PRESENCE_CHANGED,
-} from "../../buddies/presence.js";
+} from "../../buzz/presence.js";
 import { on as busOn } from "../../bus.js";
-import { verify, encryptForPeer, decryptFromPeer } from "../../buddies/protocol.js";
+import { verify, encryptForPeer, decryptFromPeer } from "../../buzz/protocol.js";
 import { issueWarn, handleIncomingWarn } from "./warnings.js";
-import { doorOpen, doorSlam } from "../../buddies/sounds.js";
+import { doorOpen, doorSlam } from "../../buzz/sounds.js";
 import { isInRoom } from "./rooms.js";
-import { beginAutoAway, endAutoAway, getStatus as getMyStatus } from "../../buddies/presence.js";
+import { beginAutoAway, endAutoAway, getStatus as getMyStatus } from "../../buzz/presence.js";
 import { screensaverActive } from "../../screensaver-orchestrator.js";
-import { log, dbg, warn, shortPub, installDumper } from "../../buddies/debug.js";
-import { getRoster as rosterDump } from "../../buddies/presence.js";
-import { listJoinedRooms } from "../../buddies/net.js";
+import { log, dbg, warn, shortPub, installDumper } from "../../buzz/debug.js";
+import { getRoster as rosterDump } from "../../buzz/presence.js";
+import { listJoinedRooms } from "../../buzz/net.js";
 import { add as addTray, remove as removeTray, update as updateTray } from "../../taskbar/tray.js";
 import { openContextMenu } from "../../context-menu.js";
 import { alertDialog, confirmDialog, promptDialog } from "../../dialog.js";
@@ -78,19 +79,19 @@ function trayLabel() {
 
 function refreshTrayLabel() {
   // tray.update silently no-ops when the id isn't registered.
-  updateTray("buddies", { label: trayLabel() });
+  updateTray("buzz", { label: trayLabel() });
 }
 
 let unsubTrayPresence = null;
 function ensureTrayIcon() {
   // tray.add is idempotent.
   addTray({
-    id: "buddies",
+    id: "buzz",
     label: trayLabel(),
     icon: "px-users",
-    onClick: () => toggleAppVisibility("buddies"),
+    onClick: () => toggleAppVisibility("buzz"),
     onContextMenu: (e) =>
-      openContextMenu(e.clientX, e.clientY, [{ label: "Quit", action: () => quitApp("buddies") }]),
+      openContextMenu(e.clientX, e.clientY, [{ label: "Quit", action: () => quitApp("buzz") }]),
   });
   if (!unsubTrayPresence) unsubTrayPresence = busOn(TOPIC_PRESENCE_CHANGED, refreshTrayLabel);
 }
@@ -110,6 +111,7 @@ export async function mount() {
 
 export async function show() {
   ensureTrayIcon();
+  buzzScripts.init();
   await loadIdentity();
   if (!signedOn) {
     await signon.show();
@@ -152,7 +154,8 @@ export function onQuit() {
     unsubTrayPresence();
     unsubTrayPresence = null;
   }
-  removeTray("buddies");
+  buzzScripts.dispose();
+  removeTray("buzz");
 }
 
 let unsubSaver = null;
@@ -182,7 +185,7 @@ async function handleSignedOn() {
   // First-run hint: print pubkey to console so the user can paste it into
   // curated-rooms.js if they want to own the curated lobby.
   const id = currentIdentity();
-  console.log("[Buddies] your signing pubkey is:", id.signingPubkey);
+  console.log("[Buzz] your signing pubkey is:", id.signingPubkey);
   // Re-broadcast presence now that the WebRTC channel is fully proven.
   await broadcastPresence();
   // Bridge the screensaver state to presence: flip to Away while a saver
@@ -217,7 +220,7 @@ async function handleSignOff({ reason = "" } = {}) {
   try {
     await doorSlam();
   } catch (e) {
-    console.warn("[Buddies] doorSlam failed", e);
+    console.warn("[Buzz] doorSlam failed", e);
   }
   try {
     await announceGoodbye();
@@ -247,7 +250,7 @@ const onlineNow = new Set();
 function setupPendingFlush() {
   onlineNow.clear();
   unsubPendingFlush = (async () => {
-    const { getRoster } = await import("../../buddies/presence.js");
+    const { getRoster } = await import("../../buzz/presence.js");
     return busOn(TOPIC_PRESENCE_CHANGED, () => {
       const myPub = currentIdentity().signingPubkey;
       const current = new Set(
@@ -260,9 +263,7 @@ function setupPendingFlush() {
         if (pk === myPub) continue;
         if (onlineNow.has(pk)) continue;
         onlineNow.add(pk);
-        imView
-          .flushPendingFor(pk)
-          .catch((e) => console.warn("[Buddies] flushPendingFor failed", e));
+        imView.flushPendingFor(pk).catch((e) => console.warn("[Buzz] flushPendingFor failed", e));
       }
       // Newly offline → drop from set so a future return triggers flush.
       for (const pk of onlineNow) {
@@ -305,7 +306,7 @@ function setupDisconnectionDetection() {
   document.addEventListener("visibilitychange", onVisibilityChange);
   // Watch presence: any verified inbound presence updates lastInboundTs.
   // Also note when we first see a peer in the roster.
-  import("../../buddies/presence.js").then(({ getRoster }) => {
+  import("../../buzz/presence.js").then(({ getRoster }) => {
     unsubInbound = busOn(TOPIC_PRESENCE_CHANGED, () => {
       const r = getRoster();
       if (r.length > 0) {
@@ -331,7 +332,7 @@ function teardownDisconnectionDetection() {
 }
 
 function onBrowserOffline() {
-  console.warn("[Buddies] browser went offline");
+  console.warn("[Buzz] browser went offline");
   handleSignOff({ reason: "You went offline. Sign on again to reconnect." });
 }
 
@@ -371,7 +372,7 @@ function tickWatchdog() {
         "sec — silent rejoin attempt",
         lonelyRejoinAttempts,
       );
-      reconnect({ silent: true }).catch((e) => console.warn("[Buddies] silent rejoin failed", e));
+      reconnect({ silent: true }).catch((e) => console.warn("[Buzz] silent rejoin failed", e));
     }
     return;
   }
@@ -388,7 +389,7 @@ function tickWatchdog() {
           lastInboundTs = Date.now();
         })
         .catch(() => {
-          console.warn("[Buddies] silent rejoin failed, forcing sign-off");
+          console.warn("[Buzz] silent rejoin failed, forcing sign-off");
           handleSignOff({
             reason: "Lost connection to the chat network. Sign on again to reconnect.",
           });
@@ -564,8 +565,8 @@ async function maybeAutoReplyAway(targetPubkey, peerId) {
   // Need an away status + a non-empty away message.
   const id = currentIdentity();
   // Read live status from presence.
-  const myStatus = (await import("../../buddies/presence.js")).getStatus();
-  const myAwayMsg = (await import("../../buddies/presence.js")).getAwayMessage();
+  const myStatus = (await import("../../buzz/presence.js")).getStatus();
+  const myAwayMsg = (await import("../../buzz/presence.js")).getAwayMessage();
   if (myStatus !== "away") return;
   if (!myAwayMsg) return;
   if (autoRepliedThisSession.has(targetPubkey)) return;
@@ -699,7 +700,7 @@ networkState.on((next, prev) => {
   }
 });
 
-// Diagnostic dumper. Type __talkDiag() in DevTools to see live state.
+// Diagnostic dumper. Type __buzzDiag() in DevTools to see live state.
 installDumper(() => ({
   signedOn,
   myPubkey: currentIdentity()?.signingPubkey,

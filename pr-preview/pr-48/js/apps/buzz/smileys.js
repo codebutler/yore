@@ -71,6 +71,6 @@ export function makeEmojiImg(shortcode) {
   img.src = SHORTCODE_TO_IMG[shortcode] || DEFAULT_SMILEY_SRC;
   img.alt = shortcode;
   img.title = shortcode;
-  img.className = "cb-talk-emoji";
+  img.className = "cb-buzz-emoji";
   return img;
 }

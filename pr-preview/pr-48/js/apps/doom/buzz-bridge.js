@@ -1,12 +1,12 @@
-// Buddies presence bridge for DOOM.
+// Buzz presence bridge for DOOM.
 //
 // When the user opts into multiplayer (or is in a match), append a
-// `🎮 DOOM` sentinel to their Buddies room list so other signed-on
-// buddies can see they're available to play. Buddies' UI already
-// renders the per-peer `rooms` array — no Buddies-side changes needed.
+// `🎮 DOOM` sentinel to their Buzz room list so other signed-on
+// buddies can see they're available to play. Buzz's UI already
+// renders the per-peer `rooms` array — no Buzz-side changes needed.
 //
-// Soft-import: if Buddies hasn't been opened this session (or has been
-// signed off), this is a no-op. We never force-load Buddies just to
+// Soft-import: if Buzz hasn't been opened this session (or has been
+// signed off), this is a no-op. We never force-load Buzz just to
 // announce DOOM presence; that would defeat the lazy module philosophy.
 //
 // States:
@@ -16,12 +16,12 @@
 
 const SENTINEL_PREFIX = "🎮 DOOM";
 
-export async function syncBuddiesRoom(state) {
+export async function syncBuzzRoom(state) {
   try {
-    const presenceMod = await import("../../buddies/presence.js");
-    const netMod = await import("../../buddies/net.js");
+    const presenceMod = await import("../../buzz/presence.js");
+    const netMod = await import("../../buzz/net.js");
 
-    // If Buddies isn't signed on, there's no lobby actions yet and
+    // If Buzz isn't signed on, there's no lobby actions yet and
     // setRoomList queues a broadcast that goes nowhere. That's fine —
     // we still update myRooms so the next sign-on includes the tag.
     const others = (netMod.listJoinedRooms?.() || []).filter(
@@ -34,7 +34,7 @@ export async function syncBuddiesRoom(state) {
 
     presenceMod.setRoomList(sentinel ? [...others, sentinel] : others);
   } catch {
-    // Buddies module not available — totally fine. Don't log; this
-    // path is the steady-state for users who never open Buddies.
+    // Buzz module not available — totally fine. Don't log; this
+    // path is the steady-state for users who never open Buzz.
   }
 }

@@ -26,21 +26,21 @@ async function mount() {
 }
 async function buildWindow() {
   win = await mountWindow({
-    app: "buddies",
+    app: "buzz",
     title: "Join a Chat",
     minimized: true,
     noMaximize: true,
     noResize: true,
     isolated: true,
     styles: [styleSheet],
-    body: () => loadTemplate("js/apps/buddies/template.html", "tpl-talk-join-chat"),
+    body: () => loadTemplate("js/apps/buzz/template.html", "tpl-buzz-join-chat"),
     setup: (_win, contentRoot) => {
       root = contentRoot;
     },
   });
-  const nameEl = /** @type {HTMLInputElement} */ (root.querySelector(".cb-talk-join-name"));
-  const pwEl = /** @type {HTMLInputElement} */ (root.querySelector(".cb-talk-join-pw"));
-  root.querySelector(".cb-talk-join-cancel").addEventListener("click", () => hideWindowGroup(win));
+  const nameEl = /** @type {HTMLInputElement} */ (root.querySelector(".cb-buzz-join-name"));
+  const pwEl = /** @type {HTMLInputElement} */ (root.querySelector(".cb-buzz-join-pw"));
+  root.querySelector(".cb-buzz-join-cancel").addEventListener("click", () => hideWindowGroup(win));
   const go = async () => {
     const raw = nameEl.value.trim();
     if (!raw) return;
@@ -51,7 +51,7 @@ async function buildWindow() {
     pwEl.value = "";
     if (onJoin) onJoin(slug, password);
   };
-  root.querySelector(".cb-talk-join-go").addEventListener("click", go);
+  root.querySelector(".cb-buzz-join-go").addEventListener("click", go);
   nameEl.addEventListener(
     "keydown",
     /** @param {KeyboardEvent} e */ (e) => {
@@ -70,5 +70,5 @@ async function buildWindow() {
 export async function open() {
   await mount();
   showWindowGroup(win);
-  setTimeout(() => root.querySelector(".cb-talk-join-name").focus(), 80);
+  setTimeout(() => root.querySelector(".cb-buzz-join-name").focus(), 80);
 }

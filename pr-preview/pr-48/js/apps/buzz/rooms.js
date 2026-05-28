@@ -3,13 +3,13 @@
 // presence within the room), the latest topic, room-meta (founder + ops),
 // password (for private rooms), and an event bus for the view layer.
 
-import { joinChatRoom, leaveChatRoom, sign, verify, newMsgId } from "../../buddies/net.js";
+import { joinChatRoom, leaveChatRoom, sign, verify, newMsgId } from "../../buzz/net.js";
 import { current as currentIdentity } from "../../identity.js";
 import { addMessage, messagesFor, getRoomMeta, setRoomMeta } from "./storage.js";
-import { passwordKey, encryptWithKey, decryptWithKey } from "../../buddies/protocol.js";
+import { passwordKey, encryptWithKey, decryptWithKey } from "../../buzz/protocol.js";
 import { isCurated, curatedOwner } from "./curated-rooms.js";
-import { setRoomList } from "../../buddies/presence.js";
-import { messageDing } from "../../buddies/sounds.js";
+import { setRoomList } from "../../buzz/presence.js";
+import { messageDing } from "../../buzz/sounds.js";
 import { installPresenceProtocol } from "../../network/presence.js";
 
 const rooms = new Map(); // slug -> RoomState
@@ -422,12 +422,12 @@ async function wireActions(state) {
   a.recvBackfillResp((p, peerId) => handleBackfillResp(state, p, peerId));
   a.recvRoomMeta((p) => handleRoomMeta(state, p));
   state.entry.room.onPeerJoin((peerId) => {
-    console.log("[Buddies] room", state.slug, "peer joined:", peerId);
+    console.log("[Buzz] room", state.slug, "peer joined:", peerId);
     // Targeted hello + retries + heartbeat all handled by the presence
     // protocol installed in joinRoom — no manual rebroadcast needed.
   });
   state.entry.room.onPeerLeave((peerId) => {
-    console.log("[Buddies] room", state.slug, "peer left:", peerId);
+    console.log("[Buzz] room", state.slug, "peer left:", peerId);
     const member = state.members.get(peerId);
     if (!member) return;
     state.members.delete(peerId);

@@ -60,31 +60,31 @@ export function setCallbacks(cbs) {
 
 // `contentRoot` is the window's shadow content root (captured in openFor's
 // setup). All body queries route through it — the window element only owns
-// the light-DOM chrome. Note `els.root` is the `.cb-talk-room` body wrapper
+// the light-DOM chrome. Note `els.root` is the `.cb-buzz-room` body wrapper
 // (used for the mobile members-drawer toggle), not the shadow root.
 function captureElements(contentRoot) {
   return {
-    root: contentRoot.querySelector(".cb-talk-room"),
-    topic: contentRoot.querySelector(".cb-talk-room-topic"),
-    log: contentRoot.querySelector(".cb-talk-room-log"),
-    members: contentRoot.querySelector(".cb-talk-room-members-list"),
-    membersPanel: contentRoot.querySelector(".cb-talk-room-members"),
-    membersBtn: contentRoot.querySelector(".cb-talk-room-members-btn"),
-    membersClose: contentRoot.querySelector(".cb-talk-room-members-close"),
-    text: contentRoot.querySelector(".cb-talk-room-textarea"),
-    send: contentRoot.querySelector(".cb-talk-room-send"),
-    topicBtn: contentRoot.querySelector(".cb-talk-room-topic-btn"),
+    root: contentRoot.querySelector(".cb-buzz-room"),
+    topic: contentRoot.querySelector(".cb-buzz-room-topic"),
+    log: contentRoot.querySelector(".cb-buzz-room-log"),
+    members: contentRoot.querySelector(".cb-buzz-room-members-list"),
+    membersPanel: contentRoot.querySelector(".cb-buzz-room-members"),
+    membersBtn: contentRoot.querySelector(".cb-buzz-room-members-btn"),
+    membersClose: contentRoot.querySelector(".cb-buzz-room-members-close"),
+    text: contentRoot.querySelector(".cb-buzz-room-textarea"),
+    send: contentRoot.querySelector(".cb-buzz-room-send"),
+    topicBtn: contentRoot.querySelector(".cb-buzz-room-topic-btn"),
     fmtBold: contentRoot.querySelector('[data-fmt="bold"]'),
     fmtItalic: contentRoot.querySelector('[data-fmt="italic"]'),
     fmtUnderline: contentRoot.querySelector('[data-fmt="underline"]'),
-    color: contentRoot.querySelector(".cb-talk-tool-color input"),
-    smileyBtn: contentRoot.querySelector(".cb-talk-smiley-btn"),
+    color: contentRoot.querySelector(".cb-buzz-tool-color input"),
+    smileyBtn: contentRoot.querySelector(".cb-buzz-smiley-btn"),
   };
 }
 
 function appendSystem(state, text) {
   const row = document.createElement("div");
-  row.className = "cb-talk-msg-system";
+  row.className = "cb-buzz-msg-system";
   row.textContent = text;
   state.elements.log.appendChild(row);
   state.elements.log.scrollTop = state.elements.log.scrollHeight;
@@ -92,19 +92,19 @@ function appendSystem(state, text) {
 
 function appendLine(state, { fromPubkey, screenName, body, ts, fromSelf }) {
   const row = document.createElement("div");
-  row.className = "cb-talk-room-msg " + (fromSelf ? "cb-talk-msg-self" : "cb-talk-msg-other");
+  row.className = "cb-buzz-room-msg " + (fromSelf ? "cb-buzz-msg-self" : "cb-buzz-msg-other");
   const mySelf = currentIdentity().screenName;
   // Tag the whole row when someone else @-mentions me — used by CSS to
   // give the message a subtle highlight band so I can spot it scrolling.
   const mentionsMe = !fromSelf && containsMentionOf(body.text, mySelf);
-  if (mentionsMe) row.classList.add("cb-talk-msg-mentions-self");
+  if (mentionsMe) row.classList.add("cb-buzz-msg-mentions-self");
   if (fromPubkey) {
     const avatar = identiconImg(fromPubkey, 16, screenName || "");
-    avatar.classList.add("cb-talk-msg-avatar");
+    avatar.classList.add("cb-buzz-msg-avatar");
     row.appendChild(avatar);
   }
   const who = document.createElement("span");
-  who.className = "cb-talk-msg-who";
+  who.className = "cb-buzz-msg-who";
   who.textContent = (screenName || "(unknown)") + ":";
   if (fromPubkey)
     who.addEventListener("contextmenu", (e) => {
@@ -127,7 +127,7 @@ function appendLine(state, { fromPubkey, screenName, body, ts, fromSelf }) {
   }
   row.appendChild(tx);
   const tsEl = document.createElement("span");
-  tsEl.className = "cb-talk-msg-ts";
+  tsEl.className = "cb-buzz-msg-ts";
   tsEl.textContent = new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   row.appendChild(tsEl);
   state.elements.log.appendChild(row);
@@ -150,17 +150,17 @@ function renderMembers(state) {
   for (const m of members) byPubkey.set(m.pubkey, m);
   for (const m of byPubkey.values()) {
     const li = document.createElement("li");
-    li.className = "cb-talk-room-member";
+    li.className = "cb-buzz-room-member";
     li.dataset.pubkey = m.pubkey;
     const icon = identiconImg(m.pubkey, 16, m.screenName || "");
     li.appendChild(icon);
     const name = document.createElement("span");
-    name.className = "cb-talk-member-name";
+    name.className = "cb-buzz-member-name";
     name.textContent = m.screenName || "(unknown)";
     li.appendChild(name);
     if (isOwnerOrOpOf(state.slug, m.pubkey)) {
       const op = document.createElement("span");
-      op.className = "cb-talk-op-badge px-icon px-shield";
+      op.className = "cb-buzz-op-badge px-icon px-shield";
       op.title = "Owner/Op";
       li.appendChild(op);
     }
@@ -200,7 +200,7 @@ function openMemberMenu(state, x, y, pubkey, _screenName) {
   const content = document.createElement("div");
   for (const it of items) {
     const el = document.createElement("div");
-    el.className = "cb-talk-context-item";
+    el.className = "cb-buzz-context-item";
     el.textContent = it.label;
     el.addEventListener("click", () => {
       closePopover();
@@ -208,7 +208,7 @@ function openMemberMenu(state, x, y, pubkey, _screenName) {
     });
     content.appendChild(el);
   }
-  openPopover({ content, at: { x, y }, className: "cb-talk-context-menu" });
+  openPopover({ content, at: { x, y }, className: "cb-buzz-context-menu" });
 }
 
 async function loadHistory(state) {
@@ -308,7 +308,7 @@ function wireMentionAutocomplete(state) {
     menu.items = [];
     candidates.forEach((c, i) => {
       const li = document.createElement("li");
-      li.className = "cb-talk-mention-item" + (i === activeIndex ? " active" : "");
+      li.className = "cb-buzz-mention-item" + (i === activeIndex ? " active" : "");
       const avatar = identiconImg(c.pubkey, 16, c.screenName || "");
       li.appendChild(avatar);
       const name = document.createElement("span");
@@ -331,12 +331,12 @@ function wireMentionAutocomplete(state) {
       return;
     }
     const list = document.createElement("ul");
-    list.className = "cb-talk-mention-menu";
+    list.className = "cb-buzz-mention-menu";
     const handle = openPopover({
       content: list,
       anchor: textarea,
       placement: "above",
-      className: "cb-talk-mention-popover",
+      className: "cb-buzz-mention-popover",
       onDismiss: () => {
         menu = null;
       },
@@ -437,7 +437,7 @@ export async function openFor(slug, password = null) {
   // Capture the shadow content root in setup; body queries route through it.
   let root = null;
   const win = await mountWindow({
-    app: "buddies",
+    app: "buzz",
     title: slug.startsWith("#") ? slug : "#" + slug,
     minimized: true,
     noMaximize: true,
@@ -447,7 +447,7 @@ export async function openFor(slug, password = null) {
     minHeight: "content",
     isolated: true,
     styles: [styleSheet],
-    body: () => loadTemplate("js/apps/buddies/template.html", "tpl-talk-room"),
+    body: () => loadTemplate("js/apps/buzz/template.html", "tpl-buzz-room"),
     setup: (_win, contentRoot) => {
       root = contentRoot;
     },

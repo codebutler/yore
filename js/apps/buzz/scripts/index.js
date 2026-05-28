@@ -10,6 +10,9 @@
 
 import { loadScript, setEvent, clearEvent, setAlias, clearAlias } from "./runtime.js";
 import { onAnyRoomEvent } from "../rooms.js";
+import { noteLoaded, noteUnloaded, resetForReload, showConsole } from "./console.js";
+
+export { showConsole };
 
 const scripts = new Map(); // name -> ScriptInstance
 
@@ -35,6 +38,7 @@ export async function init() {
   try {
     const inst = await loadScript("test.wren", TEST_SCRIPT);
     scripts.set("test.wren", inst);
+    noteLoaded();
   } catch (e) {
     console.error("[Buzz] script init failed:", e);
   }
@@ -49,11 +53,13 @@ export function dispose() {
   for (const s of scripts.values()) {
     try {
       s.dispose();
+      noteUnloaded();
     } catch {
       /* ignore */
     }
   }
   scripts.clear();
+  resetForReload();
   initialized = false;
 }
 

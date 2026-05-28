@@ -11,6 +11,7 @@ import { createVM } from "../../../wren/index.js";
 import { current as currentIdentity } from "../../../identity.js";
 import { sendChatMessage } from "../rooms.js";
 import { PRELUDE } from "./prelude.js";
+import { append as consoleAppend } from "./console.js";
 
 // "Current event" — the event currently being dispatched. Set by the
 // registry around each fire() call. All script VMs share this one slot
@@ -60,7 +61,7 @@ export async function loadScript(name, source) {
       return "";
     },
     print: (s) => {
-      console.log(`[script:${name}]`, s);
+      consoleAppend(name, String(s));
       return "";
     },
     registerAlias: (n) => {
@@ -80,10 +81,10 @@ export async function loadScript(name, source) {
     methods,
     write: (s) => {
       const trimmed = s.replace(/\n$/, "");
-      if (trimmed) console.log(`[script:${name}]`, trimmed);
+      if (trimmed) consoleAppend(name, trimmed);
     },
     onError: (_type, module, line, message) => {
-      console.error(`[script:${name}] ${module}:${line}: ${message}`);
+      consoleAppend(name, `${module}:${line}: ${message}`, true);
     },
   });
 

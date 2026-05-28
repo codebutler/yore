@@ -1,0 +1,1 @@
+{ "packages": ["@bjorn3/browser_wasi_shim", "@echogarden/flite-wasi"], "expects": ["WASI", "PreopenDirectory"], "tsNoCheck": true }

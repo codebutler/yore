@@ -89,6 +89,7 @@ import { manifest as viewerManifest } from "./apps/viewer/manifest.js";
 import { manifest as calcManifest } from "./apps/calc/manifest.js";
 import { manifest as stickiesManifest } from "./apps/stickies/manifest.js";
 import { manifest as textManifest } from "./apps/text/manifest.js";
+import { manifest as scriptManifest } from "./apps/script/manifest.js";
 import { manifest as pageManifest } from "./apps/page/manifest.js";
 import { manifest as sheetManifest } from "./apps/sheet/manifest.js";
 import { manifest as slideManifest } from "./apps/slide/manifest.js";
@@ -167,6 +168,7 @@ export const APPS = {
   calc: calcManifest,
   stickies: stickiesManifest,
   text: textManifest,
+  script: scriptManifest,
   page: pageManifest,
   sheet: sheetManifest,
   slide: slideManifest,

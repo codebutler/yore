@@ -1,8 +1,9 @@
 // Shared CodeMirror 6 editor for the in-world-web page editors (Weave, and
 // Text). A lean assembly — editing + history + multi-selection + syntax
 // highlighting — themed from our --c-* tokens so it flips with light/dark, and
-// transparent so it sits on the app background. Multi-selection is enabled now
-// so Collab (y-codemirror.next) can light up remote cursors later.
+// transparent so it sits on the app background. Multi-selection is on because
+// Collab (y-codemirror.next, wired via setCollab) lights up remote cursors as
+// additional selection ranges.
 //
 // Host languages are the OFFICIAL grammars: @codemirror/lang-markdown for .md
 // pages (with inline raw HTML) and @codemirror/lang-html for .html pages (with
@@ -25,6 +26,10 @@ import {
   historyKeymap,
   defaultKeymap,
   indentWithTab,
+  undo,
+  redo,
+  undoDepth,
+  redoDepth,
   StreamLanguage,
   Language,
   LanguageSupport,
@@ -151,13 +156,27 @@ const LANGS = { markdown: mdWren, html: htmlWren };
 /**
  * Mount a CodeMirror editor into `parent`.
  *
+ * `onChange` fires on EVERY doc change that wasn't a `setValue` (file load),
+ * including changes pushed in by a collab binding — so save/counts stay in
+ * sync with remote edits. `onUserEdit` is a strict subset: fires only when
+ * a local user input/delete transaction is what changed the doc, so callers
+ * can flip a "dirty" flag without remote ySync transactions tripping it.
+ *
+ * `setCollab(ext)` installs (or clears with `null`) a collab extension —
+ * typically the array returned by `yCollab(yText, awareness, …)`. It rides
+ * its own Compartment so collab can come and go during a session without
+ * rebuilding the editor.
+ *
  * @param {{
  *   parent: HTMLElement,
  *   doc?: string,
  *   language?: string | null,        // 'markdown' | 'html' | null (plain)
  *   onChange?: (value: string) => void,
+ *   onUserEdit?: () => void,
+ *   onSelectionChange?: () => void,
  *   onFocus?: () => void,
  *   readOnly?: boolean,
+ *   extensions?: any[],
  * }} opts
  */
 export function createCodeEditor({
@@ -165,11 +184,15 @@ export function createCodeEditor({
   doc = "",
   language = null,
   onChange,
+  onUserEdit,
+  onSelectionChange,
   onFocus,
   readOnly = false,
+  extensions = [],
 }) {
   const langCompartment = new Compartment();
   const roCompartment = new Compartment();
+  const collabCompartment = new Compartment();
   // setValue marks the transaction so loading a file doesn't look like typing.
   let suppress = false;
 
@@ -193,8 +216,23 @@ export function createCodeEditor({
         baseTheme,
         langCompartment.of(LANGS[language] || []),
         roCompartment.of(EditorState.readOnly.of(readOnly)),
+        collabCompartment.of([]),
+        ...extensions,
         EditorView.updateListener.of((u) => {
-          if (u.docChanged && !suppress && onChange) onChange(view.state.doc.toString());
+          if (u.docChanged && !suppress) {
+            if (onChange) onChange(view.state.doc.toString());
+            // Local user edit = a transaction with a CM "input" or "delete"
+            // userEvent. Remote applies from y-codemirror's ySync dispatch
+            // carry no userEvent (just a ySyncAnnotation), so they don't
+            // count — that's what keeps the dirty flag clean during collab.
+            if (
+              onUserEdit &&
+              u.transactions.some((tr) => tr.isUserEvent("input") || tr.isUserEvent("delete"))
+            ) {
+              onUserEdit();
+            }
+          }
+          if (u.selectionSet && onSelectionChange) onSelectionChange();
           if (u.focusChanged && view.hasFocus && onFocus) onFocus();
         }),
       ],
@@ -214,6 +252,13 @@ export function createCodeEditor({
       view.dispatch({ effects: roCompartment.reconfigure(EditorState.readOnly.of(ro)) }),
     setLanguage: (lang) =>
       view.dispatch({ effects: langCompartment.reconfigure(LANGS[lang] || []) }),
+    setCollab: (ext) => view.dispatch({ effects: collabCompartment.reconfigure(ext || []) }),
+    // CM history queries / commands surfaced for the document-window menu
+    // (Undo / Redo items) and any app that wants menu-driven history.
+    canUndo: () => undoDepth(view.state) > 0,
+    canRedo: () => redoDepth(view.state) > 0,
+    undo: () => undo({ state: view.state, dispatch: (tr) => view.dispatch(tr) }),
+    redo: () => redo({ state: view.state, dispatch: (tr) => view.dispatch(tr) }),
     destroy: () => view.destroy(),
   };
 }

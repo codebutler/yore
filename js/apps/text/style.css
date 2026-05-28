@@ -1,5 +1,5 @@
-/* Text — minimal plaintext editor. Body is a single textarea with the
-   global VT323 font, normal window chrome. Status fields sit in
+/* Text — plaintext editor backed by the shared CodeMirror editor
+   (createCodeEditor in js/code-editor.js). Status fields sit in
    <cb-statusbar>, which already owns its own height/padding/font.
 
    Adopted into the window's shadow root (the app is isolated), so rules
@@ -33,10 +33,12 @@
   min-height: 0;
 }
 
+/* CodeMirror mounts its .cm-editor as a direct child here; baseTheme
+   gives .cm-editor { height: 100% }, so we just need a positioned box
+   with intrinsic height (the flex row item gives that). */
 .text-area-wrap {
   flex: 1 1 0;
   position: relative;
-  display: flex;
   min-height: 0;
   min-width: 0;
 }
@@ -44,8 +46,7 @@
 /* Draggable divider between editor and preview (wired in index.js via
    js/splitter.js). It stays exactly 1px wide at all times — hover/drag
    only re-tint it, never resize it (no layout reflow). A wider invisible
-   ::before grab strip keeps the 1px line easy to grab; it sits within the
-   textarea's right padding so it never steals clicks from text. */
+   ::before grab strip keeps the 1px line easy to grab. */
 .text-splitter {
   flex: 0 0 1px;
   position: relative;
@@ -99,59 +100,25 @@
   background: var(--bg-window);
 }
 
-.text-area {
-  flex: 1;
-  width: 100%;
-  border: 0;
-  outline: 0;
-  resize: none;
-  box-sizing: border-box;
-  padding: 8px 10px;
-  background: var(--bg-input);
-  color: rgb(var(--c-fg));
-  font-family: 'VT323', monospace;
-  font-size: 16px;
-  line-height: 1.35;
-  /* Long lines wrap visually instead of running off the right edge —
-     same default as a typical Notepad / TextEdit window. */
-  white-space: pre-wrap;
-  word-break: break-word;
-  position: relative;
-  z-index: 1;
-}
-.text-area:focus { outline: 0; }
-
-.text-cursors {
-  position: absolute; inset: 0;
-  pointer-events: none; z-index: 2;
-  overflow: hidden;
-}
-.text-cursor {
-  position: absolute; width: 2px; height: 1.2em;
-  /* color set inline per peer */
-}
-.text-cursor-label {
-  position: absolute; transform: translateY(-100%);
-  padding: 1px 4px; font-family: VT323, monospace; font-size: 12px;
-  color: #fff; white-space: nowrap;
-  /* background set inline per peer */
-}
-.text-cursor-selection {
-  position: absolute; opacity: 0.25; pointer-events: none;
-  /* background set inline per peer */
-}
-.text-cursor-mirror {
-  position: absolute; inset: 0;
-  visibility: hidden; pointer-events: none;
-  white-space: pre-wrap; word-wrap: break-word;
-  overflow: hidden;
-  /* Computed font/padding/box-sizing copied from the textarea in JS. */
-}
-
 .text-sep {
   opacity: 0.45;
   padding: 0 2px;
 }
 .text-linecol, .text-chars {
   font-variant-numeric: tabular-nums;
+}
+
+/* Remote cursors + selections from y-codemirror.next. yRemoteSelections
+   sets per-peer color via INLINE style on each widget (background-color =
+   user.color, border-color = user.color for the caret, colorLight = color
+   + '33' for the range fill). What we own here is the everything-else: the
+   name label's font (CM ships serif; we want the OS-wide VT323 monospace
+   to match the rest of the UI) and a slightly tighter caret. Must live in
+   the app's shadow-adopted sheet — y-codemirror's own baseTheme already
+   attaches to the CM editor (it crosses into the shadow because CM
+   adopts its StyleModule onto the editor's root), but our overrides are
+   app-level and don't belong in any global sheet. */
+.cm-ySelectionInfo {
+  font-family: 'VT323', monospace;
+  font-size: 13px;
 }

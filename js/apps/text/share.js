@@ -1,11 +1,18 @@
-// Text's sharing surface. Owns the Y.Doc + Awareness lifecycle, the
-// textarea↔Y.Text binding, and the transient peer window. Hands sync
-// transport off to js/collab/y-session.js.
+// Text's sharing surface. Owns the Y.Doc + Awareness lifecycle and installs
+// the official CodeMirror⇆Yjs binding (y-codemirror.next's yCollab) into the
+// shared editor. Hands sync transport off to js/collab/y-session.js.
 //
-// At most one share per process — matches Paint's posture. Trying to
-// share a second window while one is active leaves the first.
+// At most one share per process — matches Paint's posture. Trying to share a
+// second window while one is active leaves the first.
+//
+// yCollab subsumes everything the textarea-era binding hand-rolled here:
+// the Y.Text⇆editor diff (was diffApply + onObserve), the local-caret →
+// awareness push, and the remote-cursor rendering (was a textarea clone +
+// per-character caret coords math). All gone — y-codemirror owns those.
 
 import { Y, awarenessProtocol } from "../../../vendor/yjs/yjs.mjs";
+import { keymap, Prec } from "../../../vendor/codemirror/codemirror.mjs";
+import { yCollab, yUndoManagerKeymap } from "../../../vendor/y-codemirror/y-codemirror.mjs";
 import { joinSession } from "../../collab/y-session.js";
 import { randomSecret, roomIdForSecret, buildJoinUrl } from "../../collab/invite.js";
 import { current as currentIdentity, loadOrCreate as loadIdentity } from "../../identity.js";
@@ -21,14 +28,12 @@ let sharedEntry = null;
  *   ydoc: any,
  *   yText: any,
  *   awareness: any,
- *   transport: { leave: () => Promise<void> },
- *   lastSnapshot: string,
+ *   undoManager: any,
+ *   transport: { leave: () => Promise<void> } | null,
  *   memberCount: number,
  *   state: string,
  *   role: string,
  *   leaving: boolean,
- *   handlers: { onInput: () => void, onObserve: (event: any) => void },
- *   teardownOverlay: (() => void) | null,
  *   hooks: object,
  * } | null}
  */
@@ -38,9 +43,11 @@ export function isSharing(entry) {
   return sharedEntry === entry && session !== null;
 }
 
-// Read the current owner-side text from the Y.Text. Used by the
-// debounced VFS save in index.js so saves reflect collaborative
-// edits, not just the textarea (which only the owner sees).
+// Read the current owner-side text from the Y.Text. Used by the debounced
+// VFS save in index.js so saves reflect collaborative edits, not just the
+// editor's local view (the editor's value already mirrors yText through
+// yCollab, but reading from yText is authoritative and lets index.js skip a
+// dispatch round-trip).
 export function currentText(entry) {
   if (sharedEntry !== entry || !session) return null;
   return session.yText.toString();
@@ -48,8 +55,8 @@ export function currentText(entry) {
 
 // ── Public API ─────────────────────────────────────────────────────────
 
-// Start sharing `entry`'s textarea. Mints a fresh secret, derives the
-// room id, seeds the Y.Doc from the current textarea content, and joins
+// Start sharing `entry`'s editor. Mints a fresh secret, derives the
+// room id, seeds the Y.Doc from the current editor content, and joins
 // as host. Returns the invite link.
 export async function startSharing(entry, hooks = {}) {
   if (sharedEntry && sharedEntry !== entry) await stopSharing(sharedEntry);
@@ -62,7 +69,7 @@ export async function startSharing(entry, hooks = {}) {
   const roomId = await roomIdForSecret(secret);
   const ydoc = new Y.Doc();
   const yText = ydoc.getText("content");
-  const initial = entry.area.value;
+  const initial = entry.editor.getValue();
   if (initial)
     ydoc.transact(() => {
       yText.insert(0, initial);
@@ -88,8 +95,10 @@ export async function startSharing(entry, hooks = {}) {
   return link;
 }
 
-// Start a peer session — joins WITHOUT seeding the Y.Text; sync step
-// 2 will populate it from the owner. `descriptor` is { roomId, secret, hostPubkey }.
+// Start a peer session — joins WITHOUT seeding the Y.Text; sync step 2 will
+// populate it from the owner, and yCollab's ySync will drop the host's
+// content into the editor as it lands. `descriptor` is { roomId, secret,
+// hostPubkey }.
 export async function startPeerSession(entry, descriptor, hooks = {}) {
   if (sharedEntry && sharedEntry !== entry) await stopSharing(sharedEntry);
   if (session) await leaveSession();
@@ -135,187 +144,20 @@ export async function stopActiveSession() {
   await stopSharing(sharedEntry);
 }
 
-// ── Cursor overlay ─────────────────────────────────────────────────────
-
-function installCursorOverlay(entry, awareness) {
-  const wrap = entry.area.closest(".text-area-wrap");
-  if (!wrap) return null;
-  const layer = wrap.querySelector(".text-cursors");
-  const mirror = wrap.querySelector(".text-cursor-mirror");
-  if (!layer || !mirror) return null;
-
-  copyTextareaStyleToMirror(entry.area, mirror);
-
-  let rafId = null;
-  let stopped = false;
-
-  // Push our local caret + selection into awareness whenever it
-  // moves. selectionchange fires document-wide; filter to our textarea.
-  // The textarea lives in the window's shadow root, so the focused node is
-  // reported by the root's activeElement (document.activeElement would be
-  // the shadow host).
-  const onSel = () => {
-    if (entry.root.activeElement !== entry.area) return;
-    const s = entry.area.selectionStart;
-    const e = entry.area.selectionEnd;
-    const state = awareness.getLocalState() || {};
-    awareness.setLocalState({
-      ...state,
-      cursor: { anchor: s, head: e },
-    });
-  };
-  document.addEventListener("selectionchange", onSel);
-
-  const tick = () => {
-    if (stopped) return;
-    rafId = requestAnimationFrame(tick);
-    render();
-  };
-
-  function render() {
-    mirror.textContent = entry.area.value;
-    mirror.scrollTop = entry.area.scrollTop;
-    mirror.scrollLeft = entry.area.scrollLeft;
-    const states = awareness.getStates();
-    const localId = awareness.clientID;
-    const fragment = document.createDocumentFragment();
-    for (const [clientId, st] of states) {
-      if (clientId === localId) continue;
-      const cursor = st?.cursor;
-      const user = st?.user;
-      if (!cursor || !user) continue;
-      const color = cursorColorForPubkey(user.pubkey || String(clientId));
-      const { anchor, head } = cursor;
-      const a = Math.min(anchor, head),
-        h = Math.max(anchor, head);
-      // Caret at head
-      const caretRect = positionFor(mirror, head);
-      if (caretRect) {
-        const caret = document.createElement("div");
-        caret.className = "text-cursor";
-        caret.style.left = caretRect.left + "px";
-        caret.style.top = caretRect.top + "px";
-        caret.style.height = caretRect.height + "px";
-        caret.style.background = color;
-        fragment.appendChild(caret);
-
-        const label = document.createElement("div");
-        label.className = "text-cursor-label";
-        label.textContent = user.name || "Anon";
-        label.style.left = caretRect.left + "px";
-        label.style.top = caretRect.top + "px";
-        label.style.background = color;
-        fragment.appendChild(label);
-      }
-      // Selection range
-      if (a !== h) {
-        const rects = selectionRects(mirror, a, h);
-        for (const r of rects) {
-          const sel = document.createElement("div");
-          sel.className = "text-cursor-selection";
-          sel.style.left = r.left + "px";
-          sel.style.top = r.top + "px";
-          sel.style.width = r.width + "px";
-          sel.style.height = r.height + "px";
-          sel.style.background = color;
-          fragment.appendChild(sel);
-        }
-      }
-    }
-    layer.replaceChildren(fragment);
-  }
-
-  rafId = requestAnimationFrame(tick);
-
-  return () => {
-    stopped = true;
-    if (rafId) cancelAnimationFrame(rafId);
-    document.removeEventListener("selectionchange", onSel);
-    layer.replaceChildren();
-  };
-}
-
-// Copy enough of the textarea's computed style to the mirror that
-// per-character positions match. Re-call on resize if you observe drift.
-function copyTextareaStyleToMirror(textarea, mirror) {
-  const cs = getComputedStyle(textarea);
-  const props = [
-    "font",
-    "fontKerning",
-    "letterSpacing",
-    "wordSpacing",
-    "lineHeight",
-    "tabSize",
-    "paddingTop",
-    "paddingRight",
-    "paddingBottom",
-    "paddingLeft",
-    "borderTopWidth",
-    "borderRightWidth",
-    "borderBottomWidth",
-    "borderLeftWidth",
-    "boxSizing",
-    "width",
-    "height",
-  ];
-  for (const p of props) mirror.style[p] = cs[p];
-  mirror.style.borderStyle = "solid";
-  mirror.style.borderColor = "transparent";
-}
-
-// Position of the character boundary at `offset` within the mirror,
-// returned in textarea-local coords.
-function positionFor(mirror, offset) {
-  const text = mirror.textContent;
-  const pre = text.slice(0, offset);
-  const post = text.slice(offset);
-  mirror.textContent = "";
-  mirror.appendChild(document.createTextNode(pre));
-  const marker = document.createElement("span");
-  marker.textContent = "​"; // zero-width to take a layout slot
-  mirror.appendChild(marker);
-  mirror.appendChild(document.createTextNode(post));
-  const mrect = mirror.getBoundingClientRect();
-  const r = marker.getBoundingClientRect();
-  mirror.textContent = text;
-  return {
-    left: r.left - mrect.left,
-    top: r.top - mrect.top,
-    height: r.height,
-  };
-}
-
-// One rect per visual line covering [start, end].
-function selectionRects(mirror, start, end) {
-  const text = mirror.textContent;
-  const pre = text.slice(0, start);
-  const sel = text.slice(start, end);
-  const post = text.slice(end);
-  mirror.textContent = "";
-  mirror.appendChild(document.createTextNode(pre));
-  const span = document.createElement("span");
-  span.textContent = sel;
-  mirror.appendChild(span);
-  mirror.appendChild(document.createTextNode(post));
-  const mrect = mirror.getBoundingClientRect();
-  const rects = [...span.getClientRects()].map((r) => ({
-    left: r.left - mrect.left,
-    top: r.top - mrect.top,
-    width: r.width,
-    height: r.height,
-  }));
-  mirror.textContent = text;
-  return rects;
-}
-
 // ── Internals ──────────────────────────────────────────────────────────
 
 function setLocalAwarenessUser(awareness) {
   const id = currentIdentity();
+  const pubkey = id?.signingPubkey || "anon";
+  // yRemoteSelections reads state.user.color / state.user.name to render
+  // remote carets + selection highlights, so seed both off the existing
+  // per-peer color identity. colorLight defaults to color+'33' (≈20% alpha)
+  // inside y-codemirror — fine for a translucent selection background.
   awareness.setLocalState({
     user: {
-      pubkey: id?.signingPubkey || "anon",
+      pubkey,
       name: id?.screenName || "Anonymous",
+      color: cursorColorForPubkey(pubkey),
     },
   });
 }
@@ -326,48 +168,31 @@ function setLocalAwarenessUser(awareness) {
 async function beginSession(entry, conn, ydoc, yText, awareness, hooks) {
   sharedEntry = entry;
 
-  const onInput = () => {
-    if (!session) return;
-    const next = entry.area.value;
-    diffApply(yText, session.lastSnapshot, next);
-    session.lastSnapshot = next;
-  };
-  const onObserve = (event) => {
-    if (!session) return;
-    // Walk the delta; rebuild a target string and reset textarea +
-    // caret. (Simple impl — fine for v1; a smarter impl would only
-    // splice the changed range.)
-    const next = yText.toString();
-    if (entry.area.value === next) return;
-    const before = entry.area.selectionStart;
-    const after = entry.area.selectionEnd;
-    const delta = event.changes?.delta || [];
-    const [newBefore, newAfter] = adjustCaretAcrossDelta(before, after, delta);
-    entry.area.value = next;
-    try {
-      entry.area.setSelectionRange(newBefore, newAfter);
-    } catch {}
-    session.lastSnapshot = next;
-  };
+  // yCollab default-creates a Y.UndoManager(ytext) per binding; we pass one in
+  // so leaveSession can destroy it explicitly (a leaked UndoManager would keep
+  // the Y.Doc alive across share/stop/share cycles).
+  const undoManager = new Y.UndoManager(yText);
 
-  entry.area.addEventListener("input", onInput);
-  yText.observe(onObserve);
+  // The collab extension array. Prec.high pins yUndoManagerKeymap above the
+  // editor's base historyKeymap so Mod-Z routes to Y.UndoManager (tracks only
+  // local-origin changes) instead of CM's history() (which would treat remote
+  // ySync transactions as undoable — undoing a peer's edit is wrong).
+  const collabExt = [
+    yCollab(yText, awareness, { undoManager }),
+    Prec.high(keymap.of(yUndoManagerKeymap)),
+  ];
+  entry.editor.setCollab(collabExt);
 
-  const teardownOverlay = installCursorOverlay(entry, awareness);
-
-  const handlers = { onInput, onObserve };
   session = {
     ydoc,
     yText,
     awareness,
+    undoManager,
     role: conn.role,
     transport: null,
-    lastSnapshot: entry.area.value,
     memberCount: 1,
     state: conn.role === "host" ? "connected" : "connecting",
     leaving: false,
-    handlers,
-    teardownOverlay,
     hooks,
   };
 
@@ -391,7 +216,7 @@ async function beginSession(entry, conn, ydoc, yText, awareness, hooks) {
       },
       onTeardown: () => {
         // Guard: if stopSharing already kicked off leaveSession, skip to
-        // prevent double-firing onStop (Bug 1).
+        // prevent double-firing onStop.
         if (!session || session.leaving) return;
         if (sharedEntry) {
           leaveSession().then(() => {
@@ -410,18 +235,18 @@ async function beginSession(entry, conn, ydoc, yText, awareness, hooks) {
 async function leaveSession() {
   if (!session || session.leaving) return;
   session.leaving = true;
-  const { ydoc, awareness, handlers } = session;
+  const { ydoc, awareness, undoManager } = session;
+  // Clear the collab extension BEFORE destroying the Y.Doc so yCollab's
+  // ViewPlugin destroy() runs against still-live objects (its destroy
+  // unobserves ytext and unsubscribes awareness).
   try {
-    sharedEntry?.area.removeEventListener("input", handlers.onInput);
+    sharedEntry?.editor?.setCollab(null);
   } catch {}
   try {
-    session.yText.unobserve(handlers.onObserve);
+    await session.transport?.leave();
   } catch {}
   try {
-    session.teardownOverlay?.();
-  } catch {}
-  try {
-    await session.transport.leave();
+    undoManager?.destroy();
   } catch {}
   try {
     awareness.destroy();
@@ -433,63 +258,11 @@ async function leaveSession() {
   sharedEntry = null;
 }
 
-// Apply the minimal diff between prev and next to yText. Walks from
-// both ends to find the common prefix + suffix.
-function diffApply(yText, prev, next) {
-  if (prev === next) return;
-  let start = 0;
-  const minLen = Math.min(prev.length, next.length);
-  while (start < minLen && prev.charCodeAt(start) === next.charCodeAt(start)) start++;
-  let endPrev = prev.length,
-    endNext = next.length;
-  while (
-    endPrev > start &&
-    endNext > start &&
-    prev.charCodeAt(endPrev - 1) === next.charCodeAt(endNext - 1)
-  ) {
-    endPrev--;
-    endNext--;
-  }
-  const delLen = endPrev - start;
-  const insStr = next.slice(start, endNext);
-  yText.doc.transact(() => {
-    if (delLen > 0) yText.delete(start, delLen);
-    if (insStr) yText.insert(start, insStr);
-  }, "local");
-}
-
-// Walk a Y.Text delta event and adjust [selStart, selEnd] so the local
-// caret tracks remote edits. Delta ops: { retain }, { insert: <str> }, { delete: <n> }
-function adjustCaretAcrossDelta(selStart, selEnd, delta) {
-  let pos = 0;
-  let newStart = selStart,
-    newEnd = selEnd;
-  for (const op of delta) {
-    if (op.retain != null) {
-      pos += op.retain;
-    } else if (op.insert != null) {
-      const insLen = typeof op.insert === "string" ? op.insert.length : 1;
-      if (pos <= newStart) newStart += insLen;
-      if (pos <= newEnd) newEnd += insLen;
-      pos += insLen;
-    } else if (op.delete != null) {
-      const delLen = op.delete;
-      // Caret strictly before deletion → unchanged
-      // Caret inside or after deletion → shift / clamp
-      if (newStart > pos) newStart = Math.max(pos, newStart - delLen);
-      if (newEnd > pos) newEnd = Math.max(pos, newEnd - delLen);
-      // pos stays the same (we don't advance over deleted content)
-    }
-  }
-  return [newStart, newEnd];
-}
-
-// Re-arm awareness if network state changes during a session. The
-// y-session shim tears the room down on network drop and fires
-// onTeardown — which lands at leaveSession() via beginSession's hook
-// — so this listener mostly handles the symmetric case (network was
-// already offline and just came back; the user has to re-share). No
-// auto-rejoin in v1.
+// Re-arm awareness if network state changes during a session. The y-session
+// shim tears the room down on network drop and fires onTeardown — which lands
+// at leaveSession() via beginSession's hook — so this listener mostly handles
+// the symmetric case (network was already offline and just came back; the
+// user has to re-share). No auto-rejoin in v1.
 networkState.on((next, prev) => {
   if (prev === undefined) return;
   if (prev === "online" && next !== "online" && sharedEntry) {

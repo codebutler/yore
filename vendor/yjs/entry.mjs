@@ -14,3 +14,19 @@ import * as encoding from 'lib0/encoding';
 import * as decoding from 'lib0/decoding';
 
 export { Y, syncProtocol, awarenessProtocol, encoding, decoding };
+
+// Explicit re-exports of every yjs symbol y-codemirror.next reads off its
+// `import * as Y from 'yjs'` namespace. vendor/y-codemirror redirects that
+// external import HERE, and bun resolves `Y.UndoManager` etc. against this
+// bundle's top-level named exports — so they have to BE top-level, not just
+// nested under `Y`. (We can't use `export * from 'yjs'`: bun's bundler drops
+// it once `Y` namespace-imports the same source. Keep this list in sync with
+// the namespace usages in vendor/y-codemirror/node_modules/y-codemirror.next/src/.)
+export {
+  UndoManager,
+  createRelativePositionFromTypeIndex,
+  createAbsolutePositionFromRelativePosition,
+  createRelativePositionFromJSON,
+  compareRelativePositions,
+  relativePositionToJSON,
+} from 'yjs';

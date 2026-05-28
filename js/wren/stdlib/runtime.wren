@@ -9,7 +9,7 @@ class Runtime {
   static WREN_VERSION { "0.4.0" }
   static VERSION { "0.1.0" }
   static capabilities {
-    return ["json", "ensure", "vfs", "dialog", "clipboard", "time"]
+    return ["json", "ensure", "vfs", "dialog", "clipboard", "time", "app"]
   }
   static hasCapability(c) { capabilities.contains(c) }
   static details {

@@ -1,14 +1,14 @@
 # Cross-app scripting — design
 
 Design for an AppleScript-equivalent automation surface on top of pc's Wren
-runtime. Any user script (Script Editor file, droplet, future folder action)
+runtime. Any user script (Scribe file, droplet, future folder action)
 can launch, query, drive, and observe any windowed app in the system through
 one published verb-and-event vocabulary per app. The natural-language syntax
 of AppleScript is NOT a goal — we want the capability set ("tell Finder to
 show desktop", "on mail received, do X", "for every Filer window whose label
 starts with Trash, close it") expressed in idiomatic Wren.
 
-**Layered on top of:** PR #57 (Wren stdlib + Script Editor). This document
+**Layered on top of:** PR #57 (Wren stdlib + Scribe). This document
 extends that stdlib with two new namespaces (`App`, `Bus`), adds a
 manifest-level dictionary (`verbs:`, `events:`), and synthesises per-app Wren
 classes (`Mail`, `Finder`, `Calc`…) from the dictionary at VM boot.
@@ -26,7 +26,7 @@ classes (`Mail`, `Finder`, `Calc`…) from the dictionary at VM boot.
 9. [Window proxies](#9-window-proxies)
 10. [Lifecycle & cleanup](#10-lifecycle--cleanup)
 11. [Error handling](#11-error-handling)
-12. [Script Editor "Dictionary" tab](#12-script-editor-dictionary-tab)
+12. [Scribe "Dictionary" tab](#12-script-editor-dictionary-tab)
 13. [Demo scripts](#13-demo-scripts)
 14. [Build order](#14-build-order)
 15. [Testing strategy](#15-testing-strategy)
@@ -45,7 +45,7 @@ classes (`Mail`, `Finder`, `Calc`…) from the dictionary at VM boot.
 - **Cross-app event subscription.** A script can observe declared events:
   `Bus.on("mail.received", fn)`, `Bus.on("vfs.itemAdded", fn)`.
 - **Dictionary as contract.** Each app declares its scriptable surface
-  (verbs + events) in its manifest. Scripts, the Script Editor's Dictionary
+  (verbs + events) in its manifest. Scripts, the Scribe's Dictionary
   tab, and Butler's tool list all read from the same source.
 - **Wren-native syntax.** No DSL. Verb calls are method calls on synthesised
   classes; event handlers are Wren closures; collections are iterated with
@@ -80,7 +80,7 @@ dictionary layer is missing.
 | AppleScript piece | pc analogue (today) | Gap |
 |---|---|---|
 | `osascript` runtime | Wren VM (`js/wren/index.js`) | — |
-| Script Editor.app | `js/apps/script/` (PR #57) | — |
+| Scribe.app | `js/apps/scribe/` (PR #57) | — |
 | Standard Additions (display dialog, choose file, clipboard, current date) | `Dialog`, `Clipboard`, `Time`, `VFS` (PR #57 stdlib) | — |
 | Application object | `loadAppModule(id)` returns the instance | No `tell` syntax exposed to scripts |
 | `tell application "X" to launch / activate / quit` | `openApp(id)` / `quitApp(id)` / `killApp(id)` | Not exposed to scripts |
@@ -98,7 +98,7 @@ dictionary layer is missing.
 - Fiber-suspending host methods (ASYNCIFY), so blocking calls
   (`Dialog.confirm`, `Time.sleep`) read sequentially in Wren.
 - Per-VM `methods` table, mergeable with caller-supplied overrides.
-- Script Editor with persistent VM, multi-line REPL, file-backed via the
+- Scribe with persistent VM, multi-line REPL, file-backed via the
   document-window flow.
 
 This document adds **two namespaces** (`App`, `Bus`), **one new manifest
@@ -145,7 +145,7 @@ mail rules, calendar alarms are all subscriptions; we already have the
 bus, we just need to expose it to Wren and curate which topics are public.
 
 **The dictionary** (per-app `verbs:` + `events:`) is the schema both halves
-share. It's what Script Editor renders in its "Dictionary" tab, what Butler
+share. It's what Scribe renders in its "Dictionary" tab, what Butler
 auto-generates LLM tools from, and what a future isolation refactor would
 use as the JSON-RPC wire contract.
 
@@ -560,7 +560,7 @@ non-null default.
 
 The Standard Suite (§8) is implicit on every app — apps don't list it in
 their dictionary. `App.dictionary(id)` exposes both the declared verbs
-AND the standard ones, marked `standard: true`, so the Script Editor's
+AND the standard ones, marked `standard: true`, so the Scribe's
 Dictionary tab can group them.
 
 ### Public topics
@@ -662,11 +662,11 @@ class — too much surface for v1.
 
 Every VM gets a `vmRef = { vm, subs: new Map(), winRefs: new Set() }`
 stashed in `hosts`. `subs` tracks `Bus.on` registrations so VM disposal
-unsubscribes them. Without this, a Script Editor window closes, the user's
+unsubscribes them. Without this, a Scribe window closes, the user's
 `Bus.on("vfs.itemAdded", fn)` keeps firing, and the bridge tries to
 `vm.interpret(...)` into a freed VM.
 
-PR #57's Script Editor `beforeCloseUnsub` already calls `vm.dispose()`;
+PR #57's Scribe `beforeCloseUnsub` already calls `vm.dispose()`;
 that's where the cleanup hooks in. New helper:
 
 ```js
@@ -701,7 +701,7 @@ app has a visible window (e.g. `Mail.send` works headless).
 
 ### Quit safety
 
-`App.quit("script")` from inside a Script Editor window is a foot-gun: the
+`App.quit("scribe")` from inside a Scribe window is a foot-gun: the
 script is running inside the window it's quitting. We guard: if the
 target id matches the VM's owning app id (via a stamped `vmRef.appId`),
 the dispatcher defers the quit to the next tick so the interpret can
@@ -772,14 +772,14 @@ if (err != null) {
 
 No `with timeout` equivalent in v1 — Wren has no preemption and we don't
 want to introduce hard cancellation. If a verb implementation hangs, the
-fiber hangs; the user closes the Script Editor window and `vm.dispose()`
+fiber hangs; the user closes the Scribe window and `vm.dispose()`
 unwedges. Document this as a known limitation. v2 could add
 `App.tell(id, verb, args, {"timeout": 5000})` that races against
 `setTimeout` and throws `TIMEOUT`.
 
-## 12. Script Editor "Dictionary" tab
+## 12. Scribe "Dictionary" tab
 
-The Script Editor (PR #57) gets a new right-rail tab or a separate panel
+The Scribe (PR #57) gets a new right-rail tab or a separate panel
 listing every app + its verbs/events. Click an app, see:
 
 ```
@@ -801,7 +801,7 @@ Mail.app                                          ▾
 
 Implementation:
 
-- New `js/apps/script/dictionary-view.js` rendered into a side panel.
+- New `js/apps/scribe/dictionary-view.js` rendered into a side panel.
 - Reads `APPS` + `appsByKind` from `js/app-registry.js`.
 - "Insert" button per verb drops a callable snippet into the editor at
   the caret (`Mail.compose({"to": "█"})` with cursor at █).
@@ -961,10 +961,10 @@ their existing intent methods become declared verbs.
   verbs to Calc's instance methods.
 - `js/apps/filer/manifest.js` — same; plus `showDesktop` verb implementation.
 - `js/apps/slide/manifest.js` — same.
-- `js/apps/script/dictionary-view.js` — the panel (§12).
-- `js/apps/script/index.js` — wire the panel into the right rail.
+- `js/apps/scribe/dictionary-view.js` — the panel (§12).
+- `js/apps/scribe/index.js` — wire the panel into the right rail.
 
-**Demo:** `Mail.compose(...)` reads naturally; the Script Editor's
+**Demo:** `Mail.compose(...)` reads naturally; the Scribe's
 Dictionary panel lists every app's verbs; clicking "Insert" drops a
 snippet.
 
@@ -1000,13 +1000,13 @@ parameter for the test path, defaults to the real one in production.
 
 In a Chromium driven from `dev-server.py`:
 
-1. Open Script Editor, paste `App.launch("calc")`, hit Run — Calc opens.
+1. Open Scribe, paste `App.launch("calc")`, hit Run — Calc opens.
 2. Paste the §13 auto-reply script, run, fake-emit a mail.received
    payload via `bus.emit` from `page.evaluate`, watch a draft + send
    verb fire on Mail's instance.
 3. Open Mail's compose window via `Mail.compose({to: "x"})`, screenshot
    for the PR (before/after the dictionary lands).
-4. Sub/unsub lifecycle — open Script Editor with a `Bus.on` script,
+4. Sub/unsub lifecycle — open Scribe with a `Bus.on` script,
    close the window, fire the topic, assert no `vm.interpret` was
    attempted (no console error).
 

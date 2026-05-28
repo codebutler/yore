@@ -19,6 +19,7 @@ import {
 } from "solid-js";
 import { render, For, Show, Index } from "solid-js/web";
 import { createMutable, createStore, produce } from "solid-js/store";
+import { createRenderer } from "solid-js/universal";
 import html from "solid-js/html";
 
 export {
@@ -35,5 +36,6 @@ export {
   createMutable,
   createStore,
   produce,
+  createRenderer,
   html,
 };

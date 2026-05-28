@@ -27,6 +27,8 @@ import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { mountWindow } from "../../app-mount.js";
 import { appWindows } from "../../app-registry.js";
 import { loadTemplate } from "../../template-loader.js";
+import { wireSplitter } from "../../splitter.js";
+import { tooltip } from "../../tooltip.js";
 import { resolveAlias, stat as vfsStat, list as vfsList } from "../../vfs/index.js";
 import { escapeHtml, wrapPageDoc, isHtmlPath } from "../../markdown.js";
 import {
@@ -54,6 +56,11 @@ function fileUrlToVfs(url) {
   if (url.startsWith("/")) return url;
   return null;
 }
+
+// Sidebar visibility persists across windows (Surf is multi-instance, so this
+// is global rather than per-window). The drag width persists via the splitter's
+// own `persistKey`.
+const SIDEBAR_SHOWN_KEY = "cb.surf.sidebarShown";
 
 function isSurf(url) {
   return /^surf:\/\//i.test(url);
@@ -94,6 +101,13 @@ function wireUpInstance(win, root) {
   const form = root.querySelector(".browser-url-form");
   const throbber = /** @type {HTMLElement} */ (root.querySelector(".browser-throbber"));
   const sidebar = /** @type {any} */ (root.querySelector(".browser-sidebar"));
+  const sidebarSplitter = /** @type {HTMLElement} */ (
+    root.querySelector(".browser-sidebar-splitter")
+  );
+  const sidebarToggle = /** @type {HTMLButtonElement} */ (
+    root.querySelector(".browser-sidebar-toggle")
+  );
+  const statusText = /** @type {HTMLElement} */ (root.querySelector(".browser-status-text"));
 
   // srcdoc content gets allow-same-origin (but NOT allow-scripts) so the
   // page can't run JS yet we can still read its DOM to intercept in-page
@@ -102,6 +116,13 @@ function wireUpInstance(win, root) {
   const ASSET_SANDBOX = "";
 
   let activeValue = null; // sidebar selection: <pubkey>
+  let sidebarVisible = (() => {
+    try {
+      return localStorage.getItem(SIDEBAR_SHOWN_KEY) !== "0";
+    } catch {
+      return true;
+    }
+  })();
 
   function setLoading(isLoading) {
     throbber?.classList.toggle("is-loading", isLoading);
@@ -216,7 +237,45 @@ function wireUpInstance(win, root) {
     sidebar.appendChild(sec);
 
     if (activeValue) sidebar.value = activeValue;
+    updateStatus(peers.length);
   }
+
+  // Statusbar count of discovered servers (peers, excluding your own site),
+  // mirroring the sidebar's "Servers" section.
+  function updateStatus(count) {
+    const n = count ?? getServers().filter((s) => !s.isSelf).length;
+    statusText.textContent = `${n} server${n === 1 ? "" : "s"}`;
+  }
+
+  // Show/hide the sidebar (+ its splitter) and reflect it on the toggle.
+  function syncSidebar() {
+    sidebar.hidden = !sidebarVisible;
+    sidebarSplitter.hidden = !sidebarVisible;
+    sidebarToggle.classList.toggle("is-active", sidebarVisible);
+    sidebarToggle.setAttribute("aria-pressed", sidebarVisible ? "true" : "false");
+    tooltip(sidebarToggle, sidebarVisible ? "Hide sidebar" : "Show sidebar");
+  }
+
+  // Resizable sidebar (persisted px width, shared across windows).
+  wireSplitter(sidebarSplitter, {
+    axis: "x",
+    getSize: () => sidebar.getBoundingClientRect().width,
+    setSize: (px) => {
+      sidebar.style.flex = `0 0 ${px}px`;
+      sidebar.style.width = px + "px";
+    },
+    min: 120,
+    max: 360,
+    persistKey: "surf.sidebar.w",
+  });
+  sidebarToggle.addEventListener("click", () => {
+    sidebarVisible = !sidebarVisible;
+    try {
+      localStorage.setItem(SIDEBAR_SHOWN_KEY, sidebarVisible ? "1" : "0");
+    } catch {}
+    syncSidebar();
+  });
+  syncSidebar();
 
   // Each sidebar entry is a pubkey; navigate by pubkey (collision-free).
   // Self-requests loop back in the net-web layer (no special-casing here).

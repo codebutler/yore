@@ -1,20 +1,29 @@
 <template id="tpl-surf">
   <div class="browser-body">
-    <cb-sidebar class="browser-sidebar"></cb-sidebar>
-    <div class="browser-main">
-      <div class="browser-topbar">
-        <cb-toolbar class="browser-toolbar">
-          <cb-tool-button icon act="back" class="browser-nav" data-tooltip="Back" aria-label="Back"><span class="px-icon px-arrow-left"></span></cb-tool-button>
-          <cb-tool-button icon act="forward" class="browser-nav" data-tooltip="Forward" aria-label="Forward"><span class="px-icon px-arrow-right"></span></cb-tool-button>
-          <cb-tool-button icon act="reload" class="browser-nav" data-tooltip="Reload"><span class="px-icon px-reload"></span></cb-tool-button>
-          <form class="browser-url-form">
-            <input class="cb-input-flat browser-url" type="text" spellcheck="false" autocomplete="off" placeholder="Enter a server name or surf:// address">
-          </form>
-          <cb-tool-button icon act="go" class="browser-nav" data-tooltip="Go"><span class="px-icon px-enter-key"></span></cb-tool-button>
-        </cb-toolbar>
-        <span class="browser-throbber" data-tooltip="Idle"><span class="px-icon px-globe"></span></span>
+    <div class="browser-content">
+      <cb-sidebar class="browser-sidebar"></cb-sidebar>
+      <div class="browser-sidebar-splitter"></div>
+      <div class="browser-main">
+        <div class="browser-topbar">
+          <cb-toolbar class="browser-toolbar">
+            <cb-tool-button icon act="back" class="browser-nav" data-tooltip="Back" aria-label="Back"><span class="px-icon px-arrow-left"></span></cb-tool-button>
+            <cb-tool-button icon act="forward" class="browser-nav" data-tooltip="Forward" aria-label="Forward"><span class="px-icon px-arrow-right"></span></cb-tool-button>
+            <cb-tool-button icon act="reload" class="browser-nav" data-tooltip="Reload"><span class="px-icon px-reload"></span></cb-tool-button>
+            <form class="browser-url-form">
+              <input class="cb-input-flat browser-url" type="text" spellcheck="false" autocomplete="off" placeholder="Enter a server name or surf:// address">
+            </form>
+            <cb-tool-button icon act="go" class="browser-nav" data-tooltip="Go"><span class="px-icon px-enter-key"></span></cb-tool-button>
+          </cb-toolbar>
+          <span class="browser-throbber" data-tooltip="Idle"><span class="px-icon px-globe"></span></span>
+        </div>
+        <iframe class="browser-frame" referrerpolicy="no-referrer" sandbox=""></iframe>
       </div>
-      <iframe class="browser-frame" referrerpolicy="no-referrer" sandbox=""></iframe>
     </div>
+    <cb-statusbar class="browser-status cb-selectable">
+      <button class="browser-sidebar-toggle" type="button" aria-pressed="true">
+        <span class="px-icon px-sidebar" aria-hidden="true"></span>
+      </button>
+      <span class="browser-status-text"></span>
+    </cb-statusbar>
   </div>
 </template>

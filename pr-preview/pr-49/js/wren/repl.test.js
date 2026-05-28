@@ -1,11 +1,6 @@
 // @ts-nocheck
 import { test, expect } from "bun:test";
-import {
-  needsMore,
-  looksLikeExpression,
-  buildInterpretSource,
-  createHistory,
-} from "./repl.js";
+import { needsMore, looksLikeExpression, buildInterpretSource, createHistory } from "./repl.js";
 
 test("needsMore: balanced single line", () => {
   expect(needsMore("System.print(1 + 1)")).toBe(false);

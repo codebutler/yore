@@ -13,7 +13,13 @@
 import * as vfs from "../../../vfs/index.js";
 import { loadScript, setEvent, clearEvent, setAlias, clearAlias } from "./runtime.js";
 import { onAnyRoomEvent } from "../rooms.js";
-import { append as consoleAppend, noteLoaded, noteUnloaded, resetForReload, showConsole } from "./console.js";
+import {
+  append as consoleAppend,
+  noteLoaded,
+  noteUnloaded,
+  resetForReload,
+  showConsole,
+} from "./console.js";
 import { SEED_SCRIPTS } from "./seed.js";
 import { parseAlias } from "./parse-alias.js";
 

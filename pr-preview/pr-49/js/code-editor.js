@@ -168,8 +168,15 @@ const baseTheme = EditorView.theme({
   ".cm-activeLine": { background: "rgb(var(--c-fg) / 0.04)" },
 });
 
-// Language keys are file-shaped: 'markdown' for .md pages, 'html' for .html.
-const LANGS = { markdown: mdWren, html: htmlWren };
+// Standalone Wren highlighting — the same StreamLanguage tokenizer used by
+// the <?wren …?> nested mode, exposed as a top-level language for Script
+// Editor. The tokenizer's delimiter rules harmlessly never match on pure
+// Wren source (there's no <?wren or ?> in a .wren file).
+const wrenLang = new LanguageSupport(StreamLanguage.define(wrenStreamParser));
+
+// Language keys are file-shaped: 'markdown' for .md pages, 'html' for .html,
+// 'wren' for .wren scripts.
+const LANGS = { markdown: mdWren, html: htmlWren, wren: wrenLang };
 
 /**
  * Mount a CodeMirror editor into `parent`.

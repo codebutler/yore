@@ -59,5 +59,10 @@ class Chat {
 class Sys {
   static print(s) { Host.call("print", s.toString) }
   static random(lo, hi) { Num.fromString(Host.call("random", "%(lo)\n%(hi)")) }
+  static beep() { Host.call("beep", "") }
+}
+
+class Win {
+  static flash(chan) { Host.call("flash", chan) }
 }
 `;

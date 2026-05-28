@@ -65,6 +65,7 @@ function captureElements() {
     offlineCount: root.querySelector('[data-group="offline"] .cb-buzz-group-count'),
     btnIm: root.querySelector(".cb-buzz-bl-im"),
     btnChat: root.querySelector(".cb-buzz-bl-chat"),
+    btnScripts: root.querySelector(".cb-buzz-bl-scripts"),
     btnPrefs: root.querySelector(".cb-buzz-bl-prefs"),
     btnSignoff: root.querySelector(".cb-buzz-bl-signoff"),
   };
@@ -77,6 +78,7 @@ function captureElements() {
   // data-tooltip scraper can't see them — wire each tooltip directly.
   tooltip(elements.btnIm, "Send Instant Message");
   tooltip(elements.btnChat, "Join a Chat");
+  tooltip(elements.btnScripts, "Scripts");
   tooltip(elements.btnPrefs, "Preferences");
   tooltip(elements.btnSignoff, "Sign Off");
   // Double-click your own name/icon to IM yourself — same gesture as a
@@ -444,6 +446,10 @@ async function buildWindow() {
     if (sel && onOpenIm) onOpenIm(sel.dataset.pubkey);
   });
   elements.btnChat.addEventListener("click", () => onOpenJoinChat && onOpenJoinChat());
+  elements.btnScripts.addEventListener("click", async () => {
+    const { openScriptsMenu } = await import("./scripts/menu.js");
+    openScriptsMenu(elements.btnScripts);
+  });
   elements.btnPrefs.addEventListener("click", () => onOpenPrefs && onOpenPrefs());
   elements.selfStat.addEventListener("change", () => {
     const v = elements.selfStat.value;

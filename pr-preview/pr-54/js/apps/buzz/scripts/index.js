@@ -15,10 +15,52 @@ import { loadScript, setEvent, clearEvent, setAlias, clearAlias } from "./runtim
 import { onAnyRoomEvent } from "../rooms.js";
 import { append as consoleAppend, noteLoaded, noteUnloaded, resetForReload, showConsole } from "./console.js";
 import { SEED_SCRIPTS } from "./seed.js";
+import { parseAlias } from "./parse-alias.js";
 
 export { showConsole };
 
-const SCRIPTS_DIR = "/Home/Library/Buzz/Scripts";
+export const SCRIPTS_DIR = "/Home/Library/Buzz/Scripts";
+const DISABLED_KEY = "cb.buzz.disabledScripts";
+
+function getDisabledSet() {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(DISABLED_KEY) || "[]"));
+  } catch {
+    return new Set();
+  }
+}
+
+function saveDisabledSet(set) {
+  try {
+    localStorage.setItem(DISABLED_KEY, JSON.stringify([...set]));
+  } catch {
+    /* ignore — Safari private mode, quota, etc. */
+  }
+}
+
+/** Lists every .wren file in the scripts dir with its loaded/enabled state. */
+export async function listScripts() {
+  const entries = await vfs.list(SCRIPTS_DIR);
+  const disabled = getDisabledSet();
+  return entries
+    .filter((e) => e.type !== "folder" && e.name.endsWith(".wren"))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((e) => ({
+      name: e.name,
+      path: e.path,
+      enabled: !disabled.has(e.name),
+      loaded: scripts.has(e.name),
+    }));
+}
+
+/** Flip enable/disable for a script. Persists across reloads and re-scans. */
+export async function setEnabled(name, enabled) {
+  const set = getDisabledSet();
+  if (enabled) set.delete(name);
+  else set.add(name);
+  saveDisabledSet(set);
+  await reload();
+}
 
 const scripts = new Map(); // filename -> ScriptInstance
 
@@ -96,7 +138,12 @@ async function scan() {
   const wrenFiles = entries
     .filter((e) => e.type !== "folder" && e.name.endsWith(".wren"))
     .sort((a, b) => a.name.localeCompare(b.name));
+  const disabled = getDisabledSet();
   for (const entry of wrenFiles) {
+    if (disabled.has(entry.name)) {
+      consoleAppend(entry.name, "(disabled)");
+      continue;
+    }
     try {
       const blob = await vfs.readBlob(entry.path);
       const source = await blob.text();
@@ -160,16 +207,6 @@ async function handleRoomEvent(slug, event, data) {
   } finally {
     clearEvent();
   }
-}
-
-// Parse `/name arg1 arg2 ...` from a composer line. Whitespace split for
-// step 3; quoted-string handling can layer on later if scripts need it.
-function parseAlias(text) {
-  if (!text.startsWith("/")) return null;
-  const trimmed = text.slice(1).trim();
-  if (!trimmed) return null;
-  const parts = trimmed.split(/\s+/);
-  return { name: parts[0], args: parts.slice(1) };
 }
 
 /**

@@ -82,6 +82,27 @@ export function ensureAudio() {
   masterGain.connect(analyserWave);
 }
 
+// Short one-shot tone — square-wave "system beep" for scripts, alerts,
+// etc. Routes through the master gain so the user's volume / mute
+// settings apply. Safe to call before any user-gesture audio unlock —
+// browsers that block autoplay just suspend until the next interaction.
+export function beep({ freq = 880, duration = 0.12, volume = 0.05 } = {}) {
+  try {
+    ensureAudio();
+    const ctx = /** @type {AudioContext} */ (audioCtx);
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "square";
+    osc.frequency.value = freq;
+    gain.gain.value = volume;
+    osc.connect(gain).connect(/** @type {GainNode} */ (masterGain));
+    osc.start();
+    osc.stop(ctx.currentTime + duration);
+  } catch {
+    /* ignore — no audio, autoplay blocked, etc. */
+  }
+}
+
 // Lazy <script> loader for the synth UMD bundles. Cached per URL so a backend
 // can call it freely during init without re-injecting the tag.
 const _loadedScripts = new Map(); // url -> Promise

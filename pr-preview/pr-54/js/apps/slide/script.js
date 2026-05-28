@@ -21,6 +21,7 @@
 // windowed Play, and fullscreen Present without re-rendering the wrong view.
 
 import { createVM } from "../../wren/index.js";
+import { beep } from "../../audio.js";
 
 // The `Slide` API authors write against, defined as pure Wren over the VM's
 // generic Host.call(name, arg) bridge — no C, no foreign declarations beyond
@@ -108,21 +109,3 @@ function sleep(ms) {
   return new Promise((r) => setTimeout(r, Math.max(0, ms)));
 }
 
-function beep() {
-  try {
-    const Ctx = window.AudioContext || /** @type {any} */ (window).webkitAudioContext;
-    if (!Ctx) return;
-    const ctx = new Ctx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = "square";
-    osc.frequency.value = 880;
-    gain.gain.value = 0.05;
-    osc.connect(gain).connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.12);
-    osc.onended = () => ctx.close();
-  } catch {
-    /* no audio — ignore */
-  }
-}

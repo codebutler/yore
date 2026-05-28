@@ -149,7 +149,6 @@ export async function openFiler(path = "/") {
   // Results land on the live folder-view via the entries override; when
   // closed, the view drops back to its normal listing.
   const find = createFilerFind({
-    win,
     getCurrentPath: () => /** @type {any} */ (win)._filerCurrentPath,
     onResults: (entries) => {
       /** @type {any} */ (win)._filerFindResults = entries;

@@ -404,6 +404,7 @@ export async function pickPath({
     cancelLabel: "Cancel",
     parent,
     styles: pickerSheets,
+    windowClass: "cb-file-picker-dialog",
   });
   offKeyNav();
   pathBar.destroy(); // pop the path-edit handler if the dialog closed mid-edit

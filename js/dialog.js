@@ -41,7 +41,7 @@ let screenDialog = null;
 /**
  * @param {{ title?: any, message?: any, body?: any, okLabel?: any,
  *           cancelLabel?: any, mode?: any, parent?: any,
- *           cancel?: boolean, styles?: any[] }} opts
+ *           cancel?: boolean, styles?: any[], windowClass?: string }} opts
  */
 function openDialog({
   title,
@@ -53,6 +53,7 @@ function openDialog({
   parent,
   cancel: showCancel = true,
   styles,
+  windowClass,
 }) {
   return new Promise((resolve) => {
     const cancelValue = mode === "confirm" || mode === "custom" ? false : undefined;
@@ -128,7 +129,10 @@ function openDialog({
         mountWindow({
           app: "dialog",
           title: title || defaultTitle,
-          classNames: "cb-dialog",
+          // windowClass tags the cb-window itself (light DOM) so app/picker CSS
+          // can size/resize it — :has() on shadow body content can't reach the
+          // window across the shadow boundary.
+          classNames: windowClass ? `cb-dialog ${windowClass}` : "cb-dialog",
           noMinimize: true,
           noMaximize: true,
           noResize: true,
@@ -200,12 +204,35 @@ export function confirmDialog(message, opts = {}) {
 // `styles` adopts extra stylesheets (CSSStyleSheet | Promise) into the
 // dialog's shadow root so body markup that needs its own CSS is styled —
 // e.g. the file picker passes cb-file-picker.css, butler its settings sheet.
+// `windowClass` adds a class to the cb-window itself (light DOM) for sizing /
+// making it resizable — the file picker uses it to be a 600×460 resizable
+// window instead of a shrink-to-fit dialog.
 /**
  * @param {{ title?: any, body?: any, okLabel?: any, cancelLabel?: any,
- *           parent?: any, cancel?: boolean, styles?: any[] }} [opts]
+ *           parent?: any, cancel?: boolean, styles?: any[],
+ *           windowClass?: string }} [opts]
  */
-export function customDialog({ title, body, okLabel, cancelLabel, parent, cancel, styles } = {}) {
-  return openDialog({ title, body, okLabel, cancelLabel, parent, cancel, styles, mode: "custom" });
+export function customDialog({
+  title,
+  body,
+  okLabel,
+  cancelLabel,
+  parent,
+  cancel,
+  styles,
+  windowClass,
+} = {}) {
+  return openDialog({
+    title,
+    body,
+    okLabel,
+    cancelLabel,
+    parent,
+    cancel,
+    styles,
+    windowClass,
+    mode: "custom",
+  });
 }
 
 // promptDialog — single-line text input. Drop-in replacement for

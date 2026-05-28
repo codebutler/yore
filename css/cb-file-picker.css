@@ -1,15 +1,19 @@
-/* File / directory picker overlay. Body-attached (lives inside the
-   cb-dialog backdrop), so no @scope — every selector is prefixed
-   with .cb-file-picker. Tone matches css/cb-dialog.css. */
+/* File / directory picker overlay. The picker body renders inside the dialog
+   window's shadow root, so this sheet is adopted there (and stays global for
+   the window-level rules below). Every body selector is prefixed
+   .cb-file-picker. Tone matches css/cb-dialog.css. */
 
-/* The picker is a resizable dialog — a cb-window tagged .cb-dialog (wider than
-   the 440px default cap). cb-window already lays out as a flex column (titlebar
-   + cb-body, with cb-body filling); we make cb-body a flex column too so the
-   picker body grows to fill the height with the button row pinned below it, and
-   the whole thing reflows when the user drags the resize grip. `resize` shows
-   its grip because cb-window has `overflow: hidden`; min-* are the resize
-   floor. */
-cb-window.cb-dialog:has(.cb-file-picker) {
+/* The picker is a resizable dialog — the cb-window is tagged
+   `.cb-file-picker-dialog` (customDialog's windowClass) so we can size it
+   wider than the 440px default cap and let it resize. We target that marker
+   class on the window (light DOM) rather than `:has(.cb-file-picker)`, because
+   the picker body now lives in the window's shadow root and `:has()` can't
+   pierce the shadow boundary. cb-window already lays out as a flex column
+   (titlebar + cb-body, cb-body filling); we make cb-body a flex column too so
+   the picker body grows with the button row pinned below it, and the whole
+   thing reflows when the user drags the resize grip. `resize` shows its grip
+   because cb-window has `overflow: hidden`; min-* are the resize floor. */
+cb-window.cb-file-picker-dialog {
   width: 600px;
   height: 460px;
   max-width: calc(100vw - 24px);
@@ -18,13 +22,15 @@ cb-window.cb-dialog:has(.cb-file-picker) {
   min-height: 340px;
   resize: both;
 }
-cb-window.cb-dialog:has(.cb-file-picker) cb-body {
+cb-window.cb-file-picker-dialog cb-body {
   display: flex;
   flex-direction: column;
   min-height: 0;
 }
-/* The body grows to fill cb-body and the picker fills the body. */
-cb-window.cb-dialog:has(.cb-file-picker) .cb-dialog-body {
+/* The body grows to fill cb-body and the picker fills the body. Self-scoped
+   via :has (both nodes are in the same shadow root, where :has works) so it
+   only hits the picker's own dialog body wherever this sheet is adopted. */
+.cb-dialog-body:has(.cb-file-picker) {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;

@@ -78,7 +78,7 @@
 // ── Lazy app windows ─────────────────────────────────────────────────
 import { manifest as surfManifest } from "./apps/surf/manifest.js";
 import { manifest as weaveManifest } from "./apps/weave/manifest.js";
-import { manifest as buddiesManifest } from "./apps/buddies/manifest.js";
+import { manifest as buzzManifest } from "./apps/buzz/manifest.js";
 import { manifest as butlerManifest } from "./apps/butler/manifest.js";
 import { manifest as wireManifest } from "./apps/wire/manifest.js";
 import { manifest as ampManifest } from "./apps/amp/manifest.js";
@@ -89,6 +89,7 @@ import { manifest as viewerManifest } from "./apps/viewer/manifest.js";
 import { manifest as calcManifest } from "./apps/calc/manifest.js";
 import { manifest as stickiesManifest } from "./apps/stickies/manifest.js";
 import { manifest as textManifest } from "./apps/text/manifest.js";
+import { manifest as scribeManifest } from "./apps/scribe/manifest.js";
 import { manifest as pageManifest } from "./apps/page/manifest.js";
 import { manifest as sheetManifest } from "./apps/sheet/manifest.js";
 import { manifest as slideManifest } from "./apps/slide/manifest.js";
@@ -156,7 +157,7 @@ import { manifest as flyingToastersManifest } from "./apps/flying-toasters/manif
 export const APPS = {
   surf: surfManifest,
   weave: weaveManifest,
-  buddies: buddiesManifest,
+  buzz: buzzManifest,
   butler: butlerManifest,
   wire: wireManifest,
   amp: ampManifest,
@@ -167,6 +168,7 @@ export const APPS = {
   calc: calcManifest,
   stickies: stickiesManifest,
   text: textManifest,
+  scribe: scribeManifest,
   page: pageManifest,
   sheet: sheetManifest,
   slide: slideManifest,

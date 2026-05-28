@@ -41,11 +41,22 @@ function setSidebarVisible(on) {
 /**
  * @param {string} path
  * @param {any} navigate
- * @param {{ win?: any, selectedPaths?: Set<string>, treeEl?: HTMLElement }} [opts]
+ * @param {{
+ *   win?: any,
+ *   selectedPaths?: Set<string>,
+ *   treeEl?: HTMLElement,
+ *   findEl?: HTMLElement | null,
+ *   findEntries?: any[] | null,
+ * }} [opts]
  */
 export async function renderFiler(path, navigate, opts = {}) {
   const selectedPaths = opts.selectedPaths || new Set();
   const treeEl = opts.treeEl || null;
+  const findEl = opts.findEl || null;
+  // When non-null, the folder-view renders these entries (Filer's Find
+  // results) instead of listing `path`. The find element above the body
+  // is the user surface; this is just the data side.
+  const findEntries = opts.findEntries || null;
   // The host window. Passed explicitly because the body now lives in a
   // shadow root — root.closest('cb-window') can't cross the boundary, so
   // the selection callback would never reach the window otherwise.
@@ -54,12 +65,14 @@ export async function renderFiler(path, navigate, opts = {}) {
   root.className = "cb-filer";
 
   // Toolbar: shared hybrid path bar (Back/Forward/Up + breadcrumb/type-a-
-  // path frame — see js/path-bar.js) + view-mode toggle. Built on
-  // <cb-toolbar> so mobile touch-target sizing applies automatically.
-  // Filer owns its history (by inode id), so we hand the bar navigate's
-  // go*/canGo* methods and route crumb clicks / typed paths back through
-  // navigate(). The toolbar spans the full width above the sidebar + view.
-  const toolbar = document.createElement("cb-toolbar");
+  // path frame — see js/path-bar.js) + view-mode toggle. Bare flex row
+  // (matches the file picker's .cb-file-picker-topbar) — using <cb-toolbar>
+  // here adds chrome (background, border-bottom, min-height, padding) that
+  // doesn't match the picker. Filer owns its history (by inode id), so we
+  // hand the bar navigate's go*/canGo* methods and route crumb clicks /
+  // typed paths back through navigate(). The toolbar spans the full width
+  // above the sidebar + view.
+  const toolbar = document.createElement("div");
   toolbar.className = "cb-filer-toolbar";
 
   // Tree sidebar — only when the host hands us its persistent <cb-tree>
@@ -117,50 +130,82 @@ export async function renderFiler(path, navigate, opts = {}) {
   }
   toolbar.appendChild(views);
 
-  // Sidebar toggle — rightmost, built as a single-segment .cb-view-toggle
-  // so it reads as a bordered button matching the view control. Selected
-  // (accent) = sidebar shown; toggling flips the pref + this window's
-  // sidebar in place.
-  if (treeEl && aside) {
-    const sideAside = aside;
-    let visible = getSidebarVisible();
-    const label = () => (visible ? "Hide sidebar" : "Show sidebar");
-    const group = document.createElement("div");
-    group.className = "cb-view-toggle";
-    const sb = document.createElement("button");
-    sb.type = "button";
-    sb.className = "cb-view-toggle-btn cb-filer-toggle-sidebar";
-    sb.classList.toggle("is-selected", visible);
-    const glyph = document.createElement("span");
-    glyph.className = "px-icon px-sidebar";
-    sb.appendChild(glyph);
-    // Direct per-element tooltip (shadow-root safe — see view toggle above).
-    tooltip(sb, label());
-    sb.setAttribute("aria-label", label());
-    sb.addEventListener("click", () => {
-      visible = !visible;
-      setSidebarVisible(visible);
-      sideAside.hidden = !visible;
-      sb.classList.toggle("is-selected", visible);
-      tooltip(sb, label());
-      sb.setAttribute("aria-label", label());
+  // Find toggle — opens the search bar (also bound to Ctrl/Cmd+F via the
+  // window's key handler). Live only when the host hands us the find
+  // element from its persistent instance.
+  if (findEl && win?._filerFind) {
+    const findBtn = document.createElement("button");
+    findBtn.type = "button";
+    findBtn.className = "cb-filer-find-btn";
+    const fg = document.createElement("span");
+    fg.className = "px-icon px-search";
+    fg.setAttribute("aria-hidden", "true");
+    findBtn.appendChild(fg);
+    tooltip(findBtn, "Find (Ctrl/⌘+F)");
+    findBtn.setAttribute("aria-label", "Find");
+    findBtn.addEventListener("click", () => {
+      const f = /** @type {any} */ (win)._filerFind;
+      if (f.isOpen()) f.close();
+      else f.open();
     });
-    group.appendChild(sb);
-    toolbar.appendChild(group);
+    toolbar.appendChild(findBtn);
   }
 
   root.appendChild(toolbar);
 
+  // Persistent find bar (managed by index.js, re-parented across
+  // refreshes). Sits flush under the toolbar; hidden when find is
+  // inactive so it claims no vertical space.
+  if (findEl) root.appendChild(findEl);
+
   // Status footer — the count is filled by the folder-view's onListChange
-  // (it does the single directory fetch; we don't fetch again here).
+  // (it does the single directory fetch; we don't fetch again here). The
+  // far-left button toggles the tree sidebar (matches Weave/Surf — see
+  // js/apps/surf/template.html). Count goes into a span so the button
+  // doesn't get clobbered.
   const status = document.createElement("cb-statusbar");
   status.className = "cb-filer-status";
+  /** @type {HTMLButtonElement | null} */
+  let sidebarBtn = null;
+  if (treeEl && aside) {
+    const sideAside = aside;
+    let visible = getSidebarVisible();
+    const label = () => (visible ? "Hide sidebar" : "Show sidebar");
+    sidebarBtn = document.createElement("button");
+    sidebarBtn.type = "button";
+    sidebarBtn.className = "cb-filer-sidebar-toggle";
+    sidebarBtn.classList.toggle("is-active", visible);
+    sidebarBtn.setAttribute("aria-pressed", visible ? "true" : "false");
+    const glyph = document.createElement("span");
+    glyph.className = "px-icon px-sidebar";
+    glyph.setAttribute("aria-hidden", "true");
+    sidebarBtn.appendChild(glyph);
+    // Direct per-element tooltip (shadow-root safe — see view toggle above).
+    tooltip(sidebarBtn, label());
+    sidebarBtn.setAttribute("aria-label", label());
+    sidebarBtn.addEventListener("click", () => {
+      visible = !visible;
+      setSidebarVisible(visible);
+      sideAside.hidden = !visible;
+      sidebarBtn?.classList.toggle("is-active", visible);
+      sidebarBtn?.setAttribute("aria-pressed", visible ? "true" : "false");
+      tooltip(sidebarBtn, label());
+      sidebarBtn?.setAttribute("aria-label", label());
+    });
+    status.appendChild(sidebarBtn);
+  }
+  const statusText = document.createElement("span");
+  statusText.className = "cb-filer-status-text";
+  status.appendChild(statusText);
 
   const view = createFolderView({
     path,
     viewMode: mode,
     multi: true,
     selection: selectedPaths,
+    // When find is open we hand the view a pre-fetched result list;
+    // null means use the normal vfsList(path) listing.
+    entries: findEntries,
     onOpen: async (entry) => {
       if (entry.type === "folder") return navigate(entry.path);
       const { openEntry } = await import("./index.js");
@@ -170,7 +215,14 @@ export async function renderFiler(path, navigate, opts = {}) {
       if (win) /** @type {any} */ (win)._filerSelectedPaths = paths;
     },
     onListChange: (entries) => {
-      status.textContent = entries.length + " item" + (entries.length === 1 ? "" : "s");
+      // "Search-mode" tracks whether the view is showing override entries
+      // — find can be open with an empty query (which falls back to a
+      // normal listing), and in that case the foot-line should still say
+      // "items", not "0 matches".
+      const showingResults = !!(win && /** @type {any} */ (win)._filerFindResults);
+      const noun = showingResults ? "match" : "item";
+      statusText.textContent =
+        entries.length + " " + noun + (entries.length === 1 ? "" : noun === "match" ? "es" : "s");
     },
   });
 

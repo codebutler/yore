@@ -79,9 +79,27 @@ const wrenParser = StreamLanguage.define(wrenStreamParser).parser;
 // (ProcessingInst) and @lezer/markdown (block + inline). parseMixed mounts the
 // Wren tokenizer over each.
 const PI_NODES = new Set(["ProcessingInst", "ProcessingInstruction", "ProcessingInstructionBlock"]);
+// Markdown nodes that carry raw HTML — @lezer/markdown leaves these untagged
+// internally, so without a nested HTML parser tags/attrs render as plain text.
+// The official `markdown()` factory does this same nesting; we replicate it
+// here because we use `markdownLanguage` directly (to stack our Wren wrap on
+// top).
+const HTML_NODES = new Set(["HTMLBlock", "HTMLTag", "CommentBlock"]);
+
 const wrenWrap = parseMixed((node) =>
   PI_NODES.has(node.type.name) ? { parser: wrenParser } : null,
 );
+
+// HTML parser with Wren nested inside its <?…?> regions — used both as the
+// .html-page parser and as the inner parser for raw-HTML regions in .md pages.
+const htmlParserWithWren = htmlLanguage.parser.configure({ wrap: wrenWrap });
+
+const mdMixedWrap = parseMixed((node) => {
+  const name = node.type.name;
+  if (PI_NODES.has(name)) return { parser: wrenParser };
+  if (HTML_NODES.has(name)) return { parser: htmlParserWithWren };
+  return null;
+});
 
 // .html pages — LRLanguage.configure threads the wrap through while keeping the
 // language's data (comment tokens, indentation) intact.
@@ -92,7 +110,7 @@ const htmlWren = new LanguageSupport(htmlLanguage.configure({ wrap: wrenWrap }))
 const mdWren = new LanguageSupport(
   new Language(
     markdownLanguage.data,
-    markdownLanguage.parser.configure({ wrap: wrenWrap }),
+    markdownLanguage.parser.configure({ wrap: mdMixedWrap }),
     [],
     "markdown",
   ),
@@ -150,8 +168,15 @@ const baseTheme = EditorView.theme({
   ".cm-activeLine": { background: "rgb(var(--c-fg) / 0.04)" },
 });
 
-// Language keys are file-shaped: 'markdown' for .md pages, 'html' for .html.
-const LANGS = { markdown: mdWren, html: htmlWren };
+// Standalone Wren highlighting — the same StreamLanguage tokenizer used by
+// the <?wren …?> nested mode, exposed as a top-level language for Script
+// Editor. The tokenizer's delimiter rules harmlessly never match on pure
+// Wren source (there's no <?wren or ?> in a .wren file).
+const wrenLang = new LanguageSupport(StreamLanguage.define(wrenStreamParser));
+
+// Language keys are file-shaped: 'markdown' for .md pages, 'html' for .html,
+// 'wren' for .wren scripts.
+const LANGS = { markdown: mdWren, html: htmlWren, wren: wrenLang };
 
 /**
  * Mount a CodeMirror editor into `parent`.

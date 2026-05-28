@@ -1,0 +1,520 @@
+// Chat-room window. Two-column layout: message log + input on the left,
+// live member list on the right. Topic in the header. Right-click member
+// for IM / Get Info / Kick (owner-only).
+
+import { mountWindow } from "../../app-mount.js";
+import {
+  showWindowGroup,
+  hideWindowGroup,
+  TOPIC_BEFORE_CLOSE,
+  requestAttention,
+} from "../../window-actions.js";
+import { alertDialog, promptDialog } from "../../dialog.js";
+import { isMobile } from "../../mobile.js";
+import { on as busOn } from "../../bus.js";
+import { loadTemplate } from "../../template-loader.js";
+import { current as currentIdentity } from "../../identity.js";
+import { messagesFor } from "./storage.js";
+import {
+  joinRoom,
+  leaveRoom,
+  onRoomEvent,
+  roomMembers,
+  roomTopic,
+  sendChatMessage,
+  setTopic,
+  kickFromRoom,
+  isOwnerOrOpOf,
+} from "./rooms.js";
+import { smileyize } from "./smileys.js";
+import { identiconImg } from "./identicon.js";
+import { wireComposer } from "./composer.js";
+import { openPopover, closePopover } from "./popover.js";
+import { renderMentions, containsMentionOf, getMentionContext, commitMention } from "./mentions.js";
+// Shared per-window stylesheet, adopted into each room window's shadow root.
+import { styleSheet } from "./index.js";
+
+const windows = new Map(); // slug -> { win, root, elements, unsub, slug }
+let onOpenIm = null;
+let onOpenGetInfo = null;
+let onSendInvite = null;
+
+// Closing the window's X means leaving the room (Trystero leave, presence
+// goodbye, drop from our lobby presence's rooms[]). Matches the classic
+// "closing the chat window leaves the chat" behavior. Minimize keeps the
+// user in the room — they just hid the window.
+busOn(TOPIC_BEFORE_CLOSE, (win) => {
+  const slug = win?.dataset?.roomSlug;
+  if (!slug) return;
+  if (!windows.has(slug)) return;
+  // Defer to next microtask so the fade isn't disrupted by synchronous
+  // DOM removal here.
+  Promise.resolve().then(() => closeFor(slug));
+});
+
+export function setCallbacks(cbs) {
+  if (cbs.onOpenIm) onOpenIm = cbs.onOpenIm;
+  if (cbs.onOpenGetInfo) onOpenGetInfo = cbs.onOpenGetInfo;
+  if (cbs.onSendInvite) onSendInvite = cbs.onSendInvite;
+}
+
+// `contentRoot` is the window's shadow content root (captured in openFor's
+// setup). All body queries route through it — the window element only owns
+// the light-DOM chrome. Note `els.root` is the `.cb-buzz-room` body wrapper
+// (used for the mobile members-drawer toggle), not the shadow root.
+function captureElements(contentRoot) {
+  return {
+    root: contentRoot.querySelector(".cb-buzz-room"),
+    topic: contentRoot.querySelector(".cb-buzz-room-topic"),
+    log: contentRoot.querySelector(".cb-buzz-room-log"),
+    members: contentRoot.querySelector(".cb-buzz-room-members-list"),
+    membersPanel: contentRoot.querySelector(".cb-buzz-room-members"),
+    membersBtn: contentRoot.querySelector(".cb-buzz-room-members-btn"),
+    membersClose: contentRoot.querySelector(".cb-buzz-room-members-close"),
+    text: contentRoot.querySelector(".cb-buzz-room-textarea"),
+    send: contentRoot.querySelector(".cb-buzz-room-send"),
+    topicBtn: contentRoot.querySelector(".cb-buzz-room-topic-btn"),
+    fmtBold: contentRoot.querySelector('[data-fmt="bold"]'),
+    fmtItalic: contentRoot.querySelector('[data-fmt="italic"]'),
+    fmtUnderline: contentRoot.querySelector('[data-fmt="underline"]'),
+    color: contentRoot.querySelector(".cb-buzz-tool-color input"),
+    smileyBtn: contentRoot.querySelector(".cb-buzz-smiley-btn"),
+  };
+}
+
+function appendSystem(state, text) {
+  const row = document.createElement("div");
+  row.className = "cb-buzz-msg-system";
+  row.textContent = text;
+  state.elements.log.appendChild(row);
+  state.elements.log.scrollTop = state.elements.log.scrollHeight;
+}
+
+function appendLine(state, { fromPubkey, screenName, body, ts, fromSelf }) {
+  const row = document.createElement("div");
+  row.className = "cb-buzz-room-msg " + (fromSelf ? "cb-buzz-msg-self" : "cb-buzz-msg-other");
+  const mySelf = currentIdentity().screenName;
+  // Tag the whole row when someone else @-mentions me — used by CSS to
+  // give the message a subtle highlight band so I can spot it scrolling.
+  const mentionsMe = !fromSelf && containsMentionOf(body.text, mySelf);
+  if (mentionsMe) row.classList.add("cb-buzz-msg-mentions-self");
+  if (fromPubkey) {
+    const avatar = identiconImg(fromPubkey, 16, screenName || "");
+    avatar.classList.add("cb-buzz-msg-avatar");
+    row.appendChild(avatar);
+  }
+  const who = document.createElement("span");
+  who.className = "cb-buzz-msg-who";
+  who.textContent = (screenName || "(unknown)") + ":";
+  if (fromPubkey)
+    who.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      openMemberMenu(state, e.clientX, e.clientY, fromPubkey, screenName);
+    });
+  row.appendChild(who);
+  const tx = document.createElement("span");
+  tx.appendChild(
+    renderMentions(body.text || "", {
+      selfScreenName: mySelf,
+      inner: (s) => smileyize(s),
+    }),
+  );
+  if (body.style) {
+    if (body.style.bold) tx.style.fontWeight = "bold";
+    if (body.style.italic) tx.style.fontStyle = "italic";
+    if (body.style.underline) tx.style.textDecoration = "underline";
+    if (body.style.color) tx.style.color = body.style.color;
+  }
+  row.appendChild(tx);
+  const tsEl = document.createElement("span");
+  tsEl.className = "cb-buzz-msg-ts";
+  tsEl.textContent = new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  row.appendChild(tsEl);
+  state.elements.log.appendChild(row);
+  state.elements.log.scrollTop = state.elements.log.scrollHeight;
+  // Surface attention if I was @-mentioned and the window isn't focused.
+  // requestAttention is a no-op if the window is already active + visible.
+  if (mentionsMe) requestAttention(state.win);
+}
+
+function renderMembers(state) {
+  const list = state.elements.members;
+  list.replaceChildren();
+  const members = roomMembers(state.slug);
+  // De-duplicate by pubkey (multiple peer-ids per same user). Always
+  // include self, even if our own presence broadcast hasn't arrived back
+  // to us via the action subscription.
+  const byPubkey = new Map();
+  const me = currentIdentity();
+  byPubkey.set(me.signingPubkey, { pubkey: me.signingPubkey, screenName: me.screenName });
+  for (const m of members) byPubkey.set(m.pubkey, m);
+  for (const m of byPubkey.values()) {
+    const li = document.createElement("li");
+    li.className = "cb-buzz-room-member";
+    li.dataset.pubkey = m.pubkey;
+    const icon = identiconImg(m.pubkey, 16, m.screenName || "");
+    li.appendChild(icon);
+    const name = document.createElement("span");
+    name.className = "cb-buzz-member-name";
+    name.textContent = m.screenName || "(unknown)";
+    li.appendChild(name);
+    if (isOwnerOrOpOf(state.slug, m.pubkey)) {
+      const op = document.createElement("span");
+      op.className = "cb-buzz-op-badge px-icon px-shield";
+      op.title = "Owner/Op";
+      li.appendChild(op);
+    }
+    li.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      openMemberMenu(state, e.clientX, e.clientY, m.pubkey, m.screenName);
+    });
+    li.addEventListener("dblclick", () => {
+      if (m.pubkey === currentIdentity().signingPubkey) return;
+      if (onOpenIm) onOpenIm(m.pubkey);
+    });
+    list.appendChild(li);
+  }
+}
+
+function renderTopic(state) {
+  const topic = roomTopic(state.slug);
+  state.elements.topic.textContent = topic ? '"' + topic + '"' : "";
+}
+
+function openMemberMenu(state, x, y, pubkey, _screenName) {
+  const id = currentIdentity();
+  const isSelf = pubkey === id.signingPubkey;
+  const canKick = !isSelf && isOwnerOrOpOf(state.slug, id.signingPubkey);
+  const items = [];
+  // Send IM is allowed to self — a self-IM round-trips through the loopback
+  // (you see it sent and received).
+  items.push({ label: "Send IM", action: () => onOpenIm && onOpenIm(pubkey) });
+  items.push({ label: "Get Info", action: () => onOpenGetInfo && onOpenGetInfo(pubkey) });
+  if (!isSelf)
+    items.push({
+      label: "Send Chat Invitation",
+      action: () => onSendInvite && onSendInvite(pubkey),
+    });
+  if (canKick)
+    items.push({ label: "Kick from room", action: () => kickFromRoom(state.slug, pubkey) });
+  const content = document.createElement("div");
+  for (const it of items) {
+    const el = document.createElement("div");
+    el.className = "cb-buzz-context-item";
+    el.textContent = it.label;
+    el.addEventListener("click", () => {
+      closePopover();
+      it.action();
+    });
+    content.appendChild(el);
+  }
+  openPopover({ content, at: { x, y }, className: "cb-buzz-context-menu" });
+}
+
+async function loadHistory(state) {
+  const sc = "room:" + state.slug;
+  const msgs = await messagesFor(sc, { limit: 200 });
+  state.elements.log.replaceChildren();
+  const myPub = currentIdentity().signingPubkey;
+  for (const m of msgs) {
+    appendLine(state, {
+      fromPubkey: m.fromPubkey,
+      screenName: m.screenName,
+      body: m.body,
+      ts: m.ts,
+      fromSelf: m.fromPubkey === myPub,
+    });
+  }
+}
+
+function attachHandlers(state) {
+  // Wire @-mention autocomplete BEFORE wireComposer so our keydown
+  // handler is registered first and can intercept Enter/Tab/Arrows
+  // while the autocomplete popover is open (composer's Enter-to-send
+  // listener would otherwise win).
+  wireMentionAutocomplete(state);
+  state.composer = wireComposer(state.elements, {
+    onSend: () => doSend(state),
+  });
+  state.elements.send.addEventListener("click", () => doSend(state));
+  state.elements.topicBtn.addEventListener("click", async () => {
+    const id = currentIdentity();
+    if (!isOwnerOrOpOf(state.slug, id.signingPubkey)) {
+      await alertDialog("Only the room owner or an op can set the topic.");
+      return;
+    }
+    const current = roomTopic(state.slug) || "";
+    const next = await promptDialog("Set room topic:", {
+      title: "Topic",
+      defaultValue: current,
+      trim: false,
+    });
+    if (next !== null) await setTopic(state.slug, next);
+  });
+  // Mobile-only Members drawer toggle. The button is hidden on desktop
+  // via CSS; the open class flips the side panel into a slide-in overlay.
+  const { membersBtn, membersClose, root } = state.elements;
+  if (membersBtn && root) {
+    membersBtn.addEventListener("click", () => {
+      root.classList.toggle("cb-show-members");
+    });
+  }
+  if (membersClose && root) {
+    membersClose.addEventListener("click", () => {
+      root.classList.remove("cb-show-members");
+    });
+  }
+}
+
+// Pop up a member-name autocomplete when the user types `@` and is
+// still composing the name. Closes when they leave mention context
+// (whitespace, punctuation, backspace past the `@`). Arrow keys
+// navigate, Enter/Tab commit, Escape dismisses.
+function wireMentionAutocomplete(state) {
+  const textarea = state.elements.text;
+  if (!textarea) return;
+
+  // Local closure state. `menu` is null when no popover is open.
+  let menu = null; // { close, list, items, ctxStart }
+  let activeIndex = 0;
+  let candidates = []; // [{ pubkey, screenName }]
+
+  function memberList() {
+    const me = currentIdentity();
+    const out = [];
+    const seen = new Set();
+    // Include me first so I can self-mention if needed (some apps hide
+    // self — we leave it visible; cheap to filter out later).
+    out.push({ pubkey: me.signingPubkey, screenName: me.screenName });
+    seen.add(me.signingPubkey);
+    for (const m of roomMembers(state.slug)) {
+      if (!m.pubkey || seen.has(m.pubkey)) continue;
+      seen.add(m.pubkey);
+      out.push({ pubkey: m.pubkey, screenName: m.screenName });
+    }
+    return out;
+  }
+
+  function filterCandidates(query) {
+    const q = (query || "").toLowerCase();
+    const all = memberList();
+    if (!q) return all.slice(0, 8);
+    return all.filter((m) => (m.screenName || "").toLowerCase().startsWith(q)).slice(0, 8);
+  }
+
+  function renderList() {
+    if (!menu) return;
+    menu.list.replaceChildren();
+    menu.items = [];
+    candidates.forEach((c, i) => {
+      const li = document.createElement("li");
+      li.className = "cb-buzz-mention-item" + (i === activeIndex ? " active" : "");
+      const avatar = identiconImg(c.pubkey, 16, c.screenName || "");
+      li.appendChild(avatar);
+      const name = document.createElement("span");
+      name.textContent = c.screenName || "(unknown)";
+      li.appendChild(name);
+      li.addEventListener("mousedown", (e) => {
+        // Prevent textarea blur (which would race the close handler).
+        e.preventDefault();
+        pickCandidate(i);
+      });
+      menu.list.appendChild(li);
+      menu.items.push(li);
+    });
+  }
+
+  function ensureOpen(ctxStart) {
+    if (menu) {
+      menu.ctxStart = ctxStart;
+      renderList();
+      return;
+    }
+    const list = document.createElement("ul");
+    list.className = "cb-buzz-mention-menu";
+    const handle = openPopover({
+      content: list,
+      anchor: textarea,
+      placement: "above",
+      className: "cb-buzz-mention-popover",
+      onDismiss: () => {
+        menu = null;
+      },
+    });
+    menu = { close: handle.close, list, items: [], ctxStart };
+    renderList();
+  }
+
+  function pickCandidate(i) {
+    const c = candidates[i];
+    if (!c || !menu) return;
+    const start = menu.ctxStart;
+    menu.close();
+    menu = null;
+    commitMention(textarea, start, c.screenName);
+  }
+
+  function refresh() {
+    const ctx = getMentionContext(textarea);
+    if (!ctx) {
+      if (menu) {
+        menu.close();
+        menu = null;
+      }
+      return;
+    }
+    candidates = filterCandidates(ctx.query);
+    if (!candidates.length) {
+      if (menu) {
+        menu.close();
+        menu = null;
+      }
+      return;
+    }
+    if (activeIndex >= candidates.length) activeIndex = 0;
+    ensureOpen(ctx.start);
+  }
+
+  textarea.addEventListener("input", () => {
+    activeIndex = 0;
+    refresh();
+  });
+  // Caret may move via click/arrow without `input` firing — re-check.
+  textarea.addEventListener("keyup", (e) => {
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "Home" || e.key === "End")
+      refresh();
+  });
+  textarea.addEventListener("blur", () => {
+    if (menu) {
+      menu.close();
+      menu = null;
+    }
+  });
+
+  // Capture-phase keydown so we run before composer's Enter handler.
+  textarea.addEventListener("keydown", (e) => {
+    if (!menu) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      activeIndex = (activeIndex + 1) % candidates.length;
+      renderList();
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      activeIndex = (activeIndex - 1 + candidates.length) % candidates.length;
+      renderList();
+    } else if (e.key === "Enter" || e.key === "Tab") {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      pickCandidate(activeIndex);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      menu.close();
+      menu = null;
+    }
+  });
+}
+
+async function doSend(state) {
+  const text = state.elements.text.value.trim();
+  if (!text) return;
+  const style = state.composer.bodyStyle();
+  // sendChatMessage expects a flat fmt object — translate back from
+  // body.style (the composer's outgoing shape).
+  const flatFmt = style ? { ...style } : {};
+  state.composer.clear();
+  await sendChatMessage(state.slug, text, flatFmt);
+}
+
+export async function openFor(slug, password = null) {
+  if (windows.has(slug)) {
+    const s = windows.get(slug);
+    showWindowGroup(s.win);
+    return s;
+  }
+  // Capture the shadow content root in setup; body queries route through it.
+  let root = null;
+  const win = await mountWindow({
+    app: "buzz",
+    title: slug.startsWith("#") ? slug : "#" + slug,
+    minimized: true,
+    noMaximize: true,
+    // cb-window measures the body's intrinsic min-content size on
+    // resize start — no hand-picked pixel floor required.
+    minWidth: "content",
+    minHeight: "content",
+    isolated: true,
+    styles: [styleSheet],
+    body: () => loadTemplate("js/apps/buzz/template.html", "tpl-buzz-room"),
+    setup: (_win, contentRoot) => {
+      root = contentRoot;
+    },
+  });
+  // Desktop opens at a comfortable 600×420; on mobile the auto-maximize
+  // from app-mount fills the viewport and we shouldn't clobber it.
+  if (!isMobile()) {
+    win.style.width = "600px";
+    win.style.height = "420px";
+  }
+  // Tag the window so the global TOPIC_BEFORE_MINIMIZE listener can identify
+  // it and translate close → leaveRoom.
+  win.dataset.roomSlug = slug;
+  const elements = captureElements(root);
+  const state = { win, root, elements, slug, unsub: null };
+  windows.set(slug, state);
+  attachHandlers(state);
+  await joinRoom(slug, password);
+  state.unsub = onRoomEvent(slug, (event, data) => {
+    if (event === "message") {
+      appendLine(state, {
+        ...data,
+        fromSelf: data.fromSelf || data.fromPubkey === currentIdentity().signingPubkey,
+      });
+    } else if (event === "system") {
+      const text =
+        data.kind === "joined"
+          ? `${data.screenName || "Someone"} has entered the room.`
+          : data.kind === "left"
+            ? `${data.screenName || "Someone"} has left the room.`
+            : "";
+      if (text) appendSystem(state, text);
+      renderMembers(state);
+    } else if (event === "members" || event === "meta" || event === "kick") {
+      renderMembers(state);
+      renderTopic(state);
+    } else if (event === "topic") {
+      renderTopic(state);
+    } else if (event === "history-loaded") {
+      loadHistory(state);
+    } else if (event === "kicked-self") {
+      alertDialog("You've been kicked from " + state.slug + ".");
+      closeFor(state.slug);
+    }
+  });
+  await loadHistory(state);
+  renderMembers(state);
+  renderTopic(state);
+  showWindowGroup(win);
+  setTimeout(() => elements.text.focus(), 80);
+  return state;
+}
+
+export async function closeFor(slug) {
+  const state = windows.get(slug);
+  if (!state) return;
+  if (state.unsub) state.unsub();
+  windows.delete(slug);
+  await leaveRoom(slug);
+  hideWindowGroup(state.win);
+  state.win.remove();
+}
+
+export function closeAll() {
+  for (const slug of Array.from(windows.keys())) closeFor(slug);
+}
+
+export function listOpen() {
+  return [...windows.keys()];
+}

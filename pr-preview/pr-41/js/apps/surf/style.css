@@ -1,0 +1,123 @@
+/* Surf — browser for the in-world web. Adopted into the window's shadow
+   root (the app is isolated), so rules apply directly — no @scope wrapper. */
+
+.browser-body {
+  /* Sidebar | main split. Fills whatever size the window grants us. */
+  width: 100%;
+  height: 100%;
+  min-width: 320px;
+  min-height: 220px;
+  display: flex;
+  flex-direction: row;
+  box-sizing: border-box;
+}
+
+/* cb-sidebar supplies its own border/background/scroll; we just fix the
+   rail width and let server rows stack name-over-host. */
+.browser-sidebar {
+  flex: 0 0 168px;
+  width: 168px;
+}
+.browser-sidebar cb-sidebar-item {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+}
+.browser-server-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.browser-server-host {
+  font-size: 11px;
+  opacity: 0.55;
+  white-space: nowrap;
+}
+.browser-sidebar-empty {
+  padding: 4px 12px;
+  font-size: 12px;
+  font-style: italic;
+  color: rgb(var(--c-fg) / 0.5);
+}
+
+.browser-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Toolbar + throbber as a single horizontal strip. */
+.browser-topbar {
+  display: flex;
+  align-items: stretch;
+  flex: 0 0 auto;
+}
+.browser-toolbar {
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+.browser-nav {
+  font-family: "Geist Mono", monospace;
+  font-size: 16px;
+  line-height: 1;
+}
+.browser-url-form {
+  flex: 1;
+  display: flex;
+  margin: 0;
+}
+.browser-url {
+  flex: 1;
+  font-family: "Geist Mono", monospace;
+  font-size: 13px;
+}
+.browser-frame {
+  flex: 1 1 auto;
+  width: 100%;
+  border: 0;
+  background: var(--bg-window);
+  min-height: 0;
+}
+
+/* Netscape-style throbber pinned to the window's right edge. */
+.browser-throbber {
+  align-self: stretch;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  flex: 0 0 auto;
+  color: rgb(var(--c-accent) / 0.85);
+  background: rgb(var(--c-accent) / 0.1);
+  border-left: 1px solid rgb(var(--c-accent) / 0.4);
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
+  box-sizing: border-box;
+  perspective: 80px;
+}
+.browser-throbber .px-icon {
+  width: 18px;
+  height: 18px;
+  transform-style: preserve-3d;
+}
+.browser-throbber.is-loading .px-icon,
+.browser-throbber:hover .px-icon {
+  animation: surf-throbber-spin 1.6s linear infinite;
+}
+.browser-throbber:hover:not(.is-loading) .px-icon {
+  animation-duration: 0.9s;
+}
+.browser-throbber:hover {
+  cursor: var(--cursor-pointer);
+}
+
+@keyframes surf-throbber-spin {
+  from {
+    transform: rotateX(-12deg) rotateY(0deg);
+  }
+  to {
+    transform: rotateX(-12deg) rotateY(360deg);
+  }
+}

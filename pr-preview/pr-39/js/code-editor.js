@@ -39,11 +39,12 @@ const WREN_KW =
 // <?wren …?> / <?=…?> and back out at ?>. Token names map to highlight tags
 // via tokenTable below.
 const wrenTemplateParser = {
-  startState: () => ({ inWren: false }),
+  startState: () => ({ mode: "host" }),
   token(stream, state) {
-    if (state.inWren) {
+    // Wren sub-mode — inside <?wren … ?> / <?= … ?>.
+    if (state.mode === "wren") {
       if (stream.match(/^\?>/)) {
-        state.inWren = false;
+        state.mode = "host";
         return "delim";
       }
       if (stream.match(/^\/\/.*/)) return "comment";
@@ -54,9 +55,26 @@ const wrenTemplateParser = {
       stream.next();
       return null;
     }
+    // HTML-tag sub-mode — <div class="…"> attributes between < and >.
+    if (state.mode === "tag") {
+      if (stream.match(/^\/?>/)) {
+        state.mode = "host";
+        return null;
+      }
+      if (stream.match(/^"[^"]*"|^'[^']*'/)) return "str";
+      if (stream.match(/^[a-zA-Z_:][-\w:]*/)) return "attr";
+      stream.next();
+      return null;
+    }
+    // Host — Markdown with raw HTML, plus entry into the sub-modes.
     if (stream.match(/^<\?wren\b/) || stream.match(/^<\?=/)) {
-      state.inWren = true;
+      state.mode = "wren";
       return "delim";
+    }
+    if (stream.match(/^<!--[\s\S]*?-->/)) return "comment";
+    if (stream.match(/^<\/?[a-zA-Z][\w-]*/)) {
+      state.mode = "tag";
+      return "tagName";
     }
     if (stream.sol() && stream.match(/^#{1,6}\s.*/)) return "h";
     if (stream.match(/^`[^`\n]*`/)) return "code";
@@ -71,7 +89,9 @@ const wrenTemplateParser = {
     kw: tags.keyword,
     str: tags.string,
     num: tags.number,
-    comment: tags.lineComment,
+    comment: tags.comment,
+    tagName: tags.tagName,
+    attr: tags.attributeName,
     h: tags.heading,
     strong: tags.strong,
     em: tags.emphasis,
@@ -86,9 +106,11 @@ const wrenTemplate = new LanguageSupport(StreamLanguage.define(wrenTemplateParse
 const highlightStyle = HighlightStyle.define([
   { tag: tags.processingInstruction, color: "rgb(var(--c-accent))", fontWeight: "bold" },
   { tag: tags.keyword, color: "rgb(var(--c-accent))" },
+  { tag: tags.tagName, color: "rgb(var(--c-accent))" },
+  { tag: tags.attributeName, color: "rgb(var(--c-fg) / 0.7)" },
   { tag: tags.string, color: "rgb(var(--c-share))" },
   { tag: tags.number, color: "rgb(var(--c-warn))" },
-  { tag: tags.lineComment, color: "rgb(var(--c-fg) / 0.5)", fontStyle: "italic" },
+  { tag: tags.comment, color: "rgb(var(--c-fg) / 0.5)", fontStyle: "italic" },
   { tag: tags.heading, color: "rgb(var(--c-accent))", fontWeight: "bold" },
   { tag: tags.strong, fontWeight: "bold" },
   { tag: tags.emphasis, fontStyle: "italic" },

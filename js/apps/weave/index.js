@@ -34,6 +34,7 @@ import { getIdentity } from "../../net-fs/identity.js";
 import { SITE_ROOT } from "../../net-web/config.js";
 import { renderPage } from "../../net-web/render.js";
 import { kvSnapshot, kvSet, kvDelete, kvClear } from "../../net-web/storage.js";
+import { wireIframeNav } from "../../net-web/iframe-nav.js";
 import { wrapPageDoc, isHtmlPath } from "../../markdown.js";
 import { createCodeEditor } from "../../code-editor.js";
 import { tooltip } from "../../tooltip.js";
@@ -276,40 +277,21 @@ export function create() {
       schedulePreview();
     });
     // Forms inside the preview iframe go nowhere on their own (the srcdoc
-    // doc has no real URL). The sandbox is "allow-same-origin allow-forms"
-    // (no scripts), so we reach in from the parent and intercept submit
-    // here — same pattern Surf uses. We translate the form into the request
-    // simulator (method + POST body / GET query) and re-render so the user
-    // sees the page respond exactly as a visitor would. Whether the
-    // Store.set writes persist is determined by the Persistence toggle.
-    els.previewFrame.addEventListener("load", wirePreviewForms);
+    // doc has no real URL). The shared iframe-nav helper intercepts the
+    // submit, builds the fields, and hands them off here — we translate them
+    // into the request simulator and re-render so the user sees the page
+    // respond exactly as a visitor would. Whether the Store.set writes
+    // persist is determined by the Persistence toggle (Sandboxed / Live).
+    wireIframeNav(els.previewFrame, {
+      onPost: (fields, action) => routeFormToSimulator("POST", fields, action),
+      onGet: (fields, action) => routeFormToSimulator("GET", fields, action),
+    });
     updateToggleButton();
   }
 
-  function wirePreviewForms() {
-    let doc;
-    try {
-      doc = els.previewFrame.contentDocument;
-    } catch {
-      return;
-    }
-    if (!doc) return;
-    doc.addEventListener("submit", onPreviewFormSubmit);
-  }
-
-  function onPreviewFormSubmit(e) {
-    const t = /** @type {HTMLElement} */ (e.target);
-    const formEl = /** @type {HTMLFormElement} */ (t && t.closest ? t.closest("form") : null);
-    if (!formEl) return;
-    e.preventDefault();
-    const fields = [];
-    for (const [k, v] of new FormData(formEl)) {
-      fields.push([k, typeof v === "string" ? v : ""]);
-    }
-    const method = (formEl.getAttribute("method") || "GET").toUpperCase();
-    const action = formEl.getAttribute("action") || "";
-    const pairs = fields.map(([k, v]) => `${k}=${v}`);
-    els.reqMethod.value = method === "POST" ? "POST" : "GET";
+  function routeFormToSimulator(method, fields, action) {
+    const pairs = Object.entries(fields).map(([k, v]) => `${k}=${v}`);
+    els.reqMethod.value = method;
     if (method === "POST") {
       els.reqPost.value = pairs.join("\n");
       els.reqQuery.value = "";

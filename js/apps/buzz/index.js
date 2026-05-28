@@ -26,6 +26,7 @@ import * as joinChat from "./join-chat-view.js";
 import * as prefs from "./prefs-view.js";
 import * as invite from "./invite-view.js";
 import * as getinfo from "./getinfo-view.js";
+import * as buzzScripts from "./scripts/index.js";
 
 import { loadOrCreate as loadIdentity, current as currentIdentity } from "../../identity.js";
 import { ensureOnline, networkState, SELF } from "../../network/index.js";
@@ -110,6 +111,7 @@ export async function mount() {
 
 export async function show() {
   ensureTrayIcon();
+  buzzScripts.init();
   await loadIdentity();
   if (!signedOn) {
     await signon.show();
@@ -152,6 +154,7 @@ export function onQuit() {
     unsubTrayPresence();
     unsubTrayPresence = null;
   }
+  buzzScripts.dispose();
   removeTray("buzz");
 }
 

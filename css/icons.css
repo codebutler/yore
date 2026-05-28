@@ -61,7 +61,7 @@
 .px-expand        { --icon: url(../img/icons/pixelarticons/expand.svg); }
 .px-play          { --icon: url(../img/icons/pixelarticons/play.svg); }
 .px-pause         { --icon: url(../img/icons/pixelarticons/v1/pause.svg); }
-.px-play-solid    { --icon: url(../img/icons/hackernoon/solid/play-solid.svg); }
+.px-play-solid    { --icon: url(../img/icons/pc/play-solid.svg); }
 .px-pause-solid   { --icon: url(../img/icons/hackernoon/solid/pause-solid.svg); }
 .px-stop          { --icon: url(../img/icons/pc/stop.svg); }
 .px-eject         { --icon: url(../img/icons/pc/eject.svg); }

@@ -74,6 +74,14 @@ function previewKindForPath(path) {
   return null;
 }
 
+// Editor language (createCodeEditor's `language` arg / setLanguage) keyed off
+// the file extension — same mapping Weave uses, mirrors previewKindForPath
+// so the editor highlights what the preview pane renders. null = plain text.
+function languageForPath(path) {
+  const kind = previewKindForPath(path);
+  return kind === "md" ? "markdown" : kind === "html" ? "html" : null;
+}
+
 function liveTexts() {
   return getAllInstanceWindows("text");
 }
@@ -313,7 +321,7 @@ export function create() {
     entry.editor = createCodeEditor({
       parent: entry.editorMount,
       doc: initial,
-      language: null,
+      language: languageForPath(entry.path),
       readOnly: !isWritablePath(entry.path),
       onChange: () => {
         scheduleSave(entry);
@@ -351,7 +359,9 @@ export function create() {
           updateTitle(entry);
           applyWritability(entry);
           // A rename can change the extension (e.g. notes.txt → notes.md),
-          // so re-evaluate whether the preview pane should be shown.
+          // so re-evaluate the editor's syntax highlighting AND whether
+          // the preview pane should be shown.
+          entry.editor?.setLanguage(languageForPath(newPath));
           syncPreview(entry);
         },
         onGone: () => {

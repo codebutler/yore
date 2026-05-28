@@ -469,7 +469,7 @@ export function create() {
       li.addEventListener("dblclick", () => browse.openFor(b.pubkey));
       list.appendChild(li);
     }
-    countEl.textContent = `${buddies.length} ${buddies.length === 1 ? "buddy" : "buddies"}`;
+    countEl.textContent = `${buddies.length} ${buddies.length === 1 ? "contact" : "contacts"}`;
     empty.hidden = buddies.length > 0;
   }
 
@@ -670,7 +670,7 @@ export function create() {
     if (!pubkey) return;
     const items = [
       { label: "Browse Files", action: () => browse.openFor(pubkey) },
-      { label: "Message in Buzz", action: () => openImInBuddies(pubkey) },
+      { label: "Message in Buzz", action: () => openImInBuzz(pubkey) },
       { type: "separator" },
       { label: "Add to Hot List", action: () => addToHotList(pubkey, screenName) },
     ];
@@ -927,12 +927,12 @@ async function openSavedFile(savePath) {
     console.warn("[wire] openSavedFile failed", e);
   }
 }
-async function openImInBuddies(pubkey) {
+async function openImInBuzz(pubkey) {
   try {
-    const buddies = await loadAppModule("buddies");
+    const buddies = await loadAppModule("buzz");
     if (typeof buddies.openIm === "function") buddies.openIm(pubkey);
     else if (typeof buddies.show === "function") await buddies.show();
   } catch (e) {
-    console.warn("[wire] could not open Buddies IM", e);
+    console.warn("[wire] could not open Buzz IM", e);
   }
 }

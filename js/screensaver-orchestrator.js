@@ -13,7 +13,7 @@ import {
 } from "./screensaver-runner.js";
 
 // Re-export the runtime's surface so existing importers of this module keep
-// working (buddies subscribes to screensaverActive; others read the flags).
+// working (buzz subscribes to screensaverActive; others read the flags).
 export { isSaverActive, isInputShielded, screensaverActive, TOPIC_SCREENSAVER_ACTIVE };
 
 // ── Tunables ─────────────────────────────────────────────────────────

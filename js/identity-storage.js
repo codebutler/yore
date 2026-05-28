@@ -3,7 +3,7 @@
 // its own `cb-identity` IndexedDB so the core identity layer doesn't
 // reach into app-specific schemas. On first read, transparently
 // migrates the legacy record out of the `cb-chat` DB (where it used
-// to share space with Buddies' buddies/messages/rooms stores) — so
+// to share space with Buzz's buddies/messages/rooms stores) — so
 // existing installs don't lose their keypair.
 
 const DB_NAME = "cb-identity";
@@ -11,10 +11,10 @@ const DB_VERSION = 1;
 const STORE = "identity";
 const KEY = "me";
 
-// Legacy location (Buddies' DB). Kept here as a one-way migration
+// Legacy location (Buzz's DB). Kept here as a one-way migration
 // source, NOT as a permanent dependency. Once an install has a record
 // in cb-identity, the legacy read is bypassed forever. The legacy
-// store can be removed via a schema bump on apps/buddies/storage.js
+// store can be removed via a schema bump on apps/buzz/storage.js
 // in a later pass — leaving it in place costs nothing.
 const LEGACY_DB_NAME = "cb-chat";
 const LEGACY_STORE = "identity";
@@ -45,7 +45,7 @@ function reqP(req) {
 async function readLegacyIdentity() {
   // Probe the legacy DB without triggering its upgrade path — we don't
   // want to create the cb-chat database here if the user has never
-  // opened Buddies. indexedDB.databases() (where supported) tells us
+  // opened Buzz. indexedDB.databases() (where supported) tells us
   // up front whether cb-chat exists; if not, skip the read.
   if (typeof indexedDB.databases === "function") {
     try {
@@ -55,7 +55,7 @@ async function readLegacyIdentity() {
       /* fall through and just try the open */
     }
   }
-  // Open at version 1 to match what Buddies' storage.js uses. If the
+  // Open at version 1 to match what Buzz's storage.js uses. If the
   // user's cb-chat DB is at a higher version, this would fail; the
   // catch below treats that as "no legacy" and we move on.
   try {

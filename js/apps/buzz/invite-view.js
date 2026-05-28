@@ -4,7 +4,7 @@
 import { mountWindow } from "../../app-mount.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { loadTemplate } from "../../template-loader.js";
-import { knock } from "../../buddies/sounds.js";
+import { knock } from "../../buzz/sounds.js";
 // Shared per-window stylesheet, adopted into this window's shadow root.
 import { styleSheet } from "./index.js";
 
@@ -19,32 +19,32 @@ export async function showInvite({ fromName, fromPubkey: _fromPubkey, roomSlug, 
   // `any` so tsc doesn't flag the setup-assigned value as possibly-null.
   let root = /** @type {any} */ (null);
   const win = await mountWindow({
-    app: "buddies",
+    app: "buzz",
     title: "Chat Invitation",
     minimized: true,
     noMaximize: true,
     noResize: true,
     isolated: true,
     styles: [styleSheet],
-    body: () => loadTemplate("js/apps/buddies/template.html", "tpl-talk-invite"),
+    body: () => loadTemplate("js/apps/buzz/template.html", "tpl-buzz-invite"),
     setup: (_win, contentRoot) => {
       root = contentRoot;
     },
   });
-  root.querySelector(".cb-talk-invite-from").textContent = fromName;
-  root.querySelector(".cb-talk-invite-room").textContent = roomSlug.startsWith("#")
+  root.querySelector(".cb-buzz-invite-from").textContent = fromName;
+  root.querySelector(".cb-buzz-invite-room").textContent = roomSlug.startsWith("#")
     ? roomSlug
     : "#" + roomSlug;
-  root.querySelector(".cb-talk-invite-accept").addEventListener("click", () => {
+  root.querySelector(".cb-buzz-invite-accept").addEventListener("click", () => {
     hideWindowGroup(win);
     win.remove();
     if (onAccept) onAccept({ roomSlug, password });
   });
-  root.querySelector(".cb-talk-invite-decline").addEventListener("click", () => {
+  root.querySelector(".cb-buzz-invite-decline").addEventListener("click", () => {
     hideWindowGroup(win);
     win.remove();
   });
-  root.querySelector(".cb-talk-invite-block").addEventListener("click", () => {
+  root.querySelector(".cb-buzz-invite-block").addEventListener("click", () => {
     hideWindowGroup(win);
     win.remove();
     // Block lives in buddy list context; we don't have that wiring here yet.

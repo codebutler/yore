@@ -10,7 +10,7 @@ import { doorOpen, doorSlam } from "./sounds.js";
 import { activityProp } from "../activity.js";
 import { emit as busEmit } from "../bus.js";
 
-export const TOPIC_PRESENCE_CHANGED = "cb.buddies.presence.changed";
+export const TOPIC_PRESENCE_CHANGED = "cb.buzz.presence.changed";
 
 // peerId → { pubkey, ecdhPubkey, screenName, status, awayMsg, profile, rooms,
 //             nowPlaying, playingGame, lastTs }

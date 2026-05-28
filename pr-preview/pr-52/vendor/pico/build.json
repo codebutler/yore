@@ -1,1 +1,0 @@
-{ "packages": ["@echogarden/svoxpico-wasm"], "expects": ["ModuleFactory"], "tsNoCheck": true }

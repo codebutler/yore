@@ -62,27 +62,15 @@
   min-width: 0;
   display: flex;
 }
+/* CodeMirror mount point; the editor's own theme owns font/padding/colors. */
 .weave-text {
   flex: 1 1 auto;
-  width: 100%;
-  border: 0;
-  resize: none;
-  padding: 12px 14px;
-  box-sizing: border-box;
-  font-family: "Geist Mono", monospace;
-  font-size: 13px;
-  line-height: 1.5;
-  color: rgb(var(--c-fg));
-  background: var(--bg-input, var(--bg-window));
-  outline: none;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
 }
-.weave-text:disabled {
-  opacity: 0.5;
-}
-/* No focus ring on the editor (overrides the shared textarea:focus outline). */
-.weave-text:focus,
-.weave-text:focus-visible {
-  outline: none;
+.weave-text .cm-editor {
+  height: 100%;
 }
 
 /* Draggable divider between editor and preview (wired via js/splitter.js);

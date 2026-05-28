@@ -8,6 +8,7 @@
 
 import { mountWindow } from "../../../app-mount.js";
 import { showWindowGroup } from "../../../window-actions.js";
+import { update as updateTray } from "../../../taskbar/tray.js";
 
 const LINE_CAP = 1000;
 const lines = [];
@@ -64,6 +65,9 @@ export function append(scriptName, line, isError = false) {
     if (!autoShownThisSession) {
       autoShownThisSession = true;
       showConsole().catch(() => {});
+      // Pulse the Buzz tray icon so the user notices a script went
+      // sideways even if the console window is hidden behind others.
+      updateTray("buzz", { attention: true });
     }
   }
   appendDom(text, isError);

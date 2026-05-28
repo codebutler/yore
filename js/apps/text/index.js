@@ -63,9 +63,10 @@ function pathLabel(path) {
   return base || "Text";
 }
 
-// Which kind of live preview a path warrants, by extension. `.md` renders
+// Which kind of live preview a name warrants, by extension. `.md` renders
 // through the shared markdown converter; `.html` is shown verbatim. Any
-// other extension (or no path, e.g. collab peer windows) → no preview.
+// other extension (or empty) → no preview. Works on either a full VFS
+// path or a bare filename — collab peers pass the host's docName here.
 function previewKindForPath(path) {
   if (!path) return null;
   const lower = path.toLowerCase();
@@ -407,8 +408,6 @@ export function create() {
     btn.setAttribute("aria-pressed", on ? "true" : "false");
     tooltip(btn, on ? "Hide preview" : "Show preview");
     btn.classList.toggle("is-active", on);
-    const icon = btn.querySelector(".px-icon");
-    if (icon) icon.className = "px-icon " + (on ? "px-eye" : "px-eye-off");
   }
 
   function schedulePreview(entry) {
@@ -460,7 +459,14 @@ export function create() {
     entry.shareStatus?.set({ role, state, memberCount, hostName });
     entry.shareInfo?.update(s);
     if (role !== "peer") return;
-    if (hostDocName) setPeerTitle(entry, hostDocName);
+    if (hostDocName && entry.path !== hostDocName) {
+      setPeerTitle(entry, hostDocName);
+      // Host's filename drives the preview kind + editor syntax. previewKindForPath
+      // doesn't care that this is a bare name, not a VFS path — only the extension.
+      entry.path = hostDocName;
+      entry.editor?.setLanguage(languageForPath(hostDocName));
+      syncPreview(entry);
+    }
     const editable = state === "connected";
     entry.editor?.setReadOnly(!editable);
     setBanner(
@@ -595,6 +601,15 @@ export function create() {
           lineCol: null,
           words: null,
           chars: null,
+          split: null,
+          areaWrap: null,
+          splitter: null,
+          preview: null,
+          previewFrame: null,
+          previewTimer: null,
+          lastPreview: null,
+          previewToggle: null,
+          previewOn: true,
           saveTimer: null,
           id: null,
           path: null,
@@ -617,6 +632,29 @@ export function create() {
     entry.lineCol = entry.root.querySelector(".text-linecol");
     entry.words = entry.root.querySelector(".text-words");
     entry.chars = entry.root.querySelector(".text-chars");
+    entry.split = entry.root.querySelector(".text-split");
+    entry.areaWrap = entry.editorMount;
+    entry.splitter = entry.root.querySelector(".text-splitter");
+    entry.preview = entry.root.querySelector(".text-preview");
+    entry.previewFrame = entry.root.querySelector(".text-preview-frame");
+    entry.previewToggle = entry.root.querySelector(".text-preview-toggle");
+    entry.previewToggle?.addEventListener("click", () => {
+      entry.previewOn = !entry.previewOn;
+      syncPreview(entry);
+    });
+    wireSplitter(entry.splitter, {
+      axis: "x",
+      getSize: () => entry.areaWrap.getBoundingClientRect().width,
+      setSize: (px) => {
+        const total = entry.split.getBoundingClientRect().width;
+        if (total <= 0) return;
+        const ratio = clampSplit(px / total);
+        applySplit(entry, ratio);
+        try {
+          localStorage.setItem(SPLIT_KEY, ratio.toFixed(4));
+        } catch {}
+      },
+    });
     entry.shareStatus = entry.root.querySelector("cb-share-status");
     entry.shareStatus?.addEventListener("click", () => entry.shareInfo?.toggle());
     entry.shareInfo = makeShareInfo({
@@ -638,7 +676,10 @@ export function create() {
       doc: "",
       language: null,
       readOnly: true,
-      onChange: () => updateStatus(entry),
+      onChange: () => {
+        updateStatus(entry);
+        schedulePreview(entry);
+      },
       onSelectionChange: () => updateStatus(entry),
     });
     updateStatus(entry);

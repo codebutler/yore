@@ -1,13 +1,13 @@
-// Script Editor — write Wren, run it, prod the result in a REPL. The
-// editor pane and the REPL pane share ONE persistent VM (lazily created
-// on first Run or first prompt submit), so a class or var declared in
-// the file is visible from the REPL on the next line. Reset VM rebuilds
-// the VM and reseeds the stdlib, dropping all user state.
+// Scribe — write Wren, run it, prod the result in a REPL. The editor
+// pane and the REPL pane share ONE persistent VM (lazily created on
+// first Run or first prompt submit), so a class or var declared in the
+// file is visible from the REPL on the next line. Reset VM rebuilds the
+// VM and reseeds the stdlib, dropping all user state.
 //
 // File-backed via the standard document-window flow: drafts under
-// /Home/Library/Script Editor/Drafts/, saved files under
-// /Home/Documents/Script Editor/. Window cache keyed by inode so a
-// rename in Filer doesn't lose the live VM.
+// /Home/Library/Scribe/Drafts/, saved files under /Home/Documents/Scribe/.
+// Window cache keyed by inode so a rename in Filer doesn't lose the
+// live VM.
 //
 // REPL niceties from js/wren/repl.js: multi-line input detection,
 // auto-print of bare expressions (rewrites to a unique result var so
@@ -38,7 +38,7 @@ import { createVM } from "../../wren/index.js";
 import { needsMore, buildInterpretSource, createHistory } from "../../wren/repl.js";
 
 const SAVE_DEBOUNCE_MS = 400;
-const SPLIT_KEY = "cb.script.editorSplit";
+const SPLIT_KEY = "cb.scribe.editorSplit";
 const SPLIT_MIN = 0.2;
 const SPLIT_MAX = 0.85;
 
@@ -55,13 +55,13 @@ function storedSplit() {
 }
 
 function pathLabel(path) {
-  if (!path) return "Script Editor";
+  if (!path) return "Scribe";
   const base = path.slice(path.lastIndexOf("/") + 1);
-  return base || "Script Editor";
+  return base || "Scribe";
 }
 
-function liveScripts() {
-  return getAllInstanceWindows("script");
+function liveScribes() {
+  return getAllInstanceWindows("scribe");
 }
 
 function isWinVisible(win) {
@@ -83,26 +83,26 @@ async function ensureParentFolders(path) {
 }
 
 export function create() {
-  const scriptDocumentCfg = {
+  const scribeDocumentCfg = {
     type: "wren",
-    appLabel: "Script Editor",
+    appLabel: "Scribe",
     fileIcon: "px-script",
     folderIcon: "px-script",
-    draftBody: { type: "wren", creator: "script", body: "" },
+    draftBody: { type: "wren", creator: "scribe", body: "" },
     open: (p) => show(p),
   };
 
   let beforeCloseUnsub = null;
 
   function isVisible() {
-    return liveScripts().some(isWinVisible);
+    return liveScribes().some(isWinVisible);
   }
 
   function bindLifecycleListeners() {
     if (beforeCloseUnsub) return;
     beforeCloseUnsub = busOn(TOPIC_BEFORE_CLOSE, (win) => {
       const entry = win._instance;
-      if (!entry || win.getAttribute("app") !== "script") return;
+      if (!entry || win.getAttribute("app") !== "scribe") return;
       flushSave(entry);
       entry.unfollow?.();
       if (entry.saveTimer) {
@@ -125,35 +125,35 @@ export function create() {
     let target = path;
     if (!target) {
       const { restoreDrafts, createDraft } = await import("../../document-window.js");
-      if (getAllInstanceWindows("script").length === 0) {
-        const opened = await restoreDrafts(scriptDocumentCfg);
+      if (getAllInstanceWindows("scribe").length === 0) {
+        const opened = await restoreDrafts(scribeDocumentCfg);
         if (opened > 0) return;
       }
-      target = await createDraft(scriptDocumentCfg);
+      target = await createDraft(scribeDocumentCfg);
     }
     let entryStat = await vfsStat(target).catch(() => null);
     if (!entryStat) {
       if (!isWritablePath(target)) {
-        console.warn("[script] cannot open missing read-only file:", target);
+        console.warn("[scribe] cannot open missing read-only file:", target);
         return;
       }
       await ensureParentFolders(target).catch(() => null);
-      const created = await vfsWrite(target, { type: "wren", creator: "script", body: "" });
+      const created = await vfsWrite(target, { type: "wren", creator: "scribe", body: "" });
       entryStat = created;
     }
     const id = entryStat.id;
     const win = await mountWindow({
-      app: "script",
+      app: "scribe",
       instanceKey: id,
-      title: "script:" + id,
+      title: "scribe:" + id,
       label: pathLabel(entryStat.path),
-      document: scriptDocumentCfg,
+      document: scribeDocumentCfg,
       minimized: true,
       width: 640,
       height: 520,
       isolated: true,
       styles: [styleSheet],
-      body: () => loadTemplate("js/apps/script/template.html", "tpl-script"),
+      body: () => loadTemplate("js/apps/scribe/template.html", "tpl-scribe"),
       setup: (mountedWin, root) => {
         const entry = {
           win: mountedWin,
@@ -169,7 +169,7 @@ export function create() {
           path: entryStat.path,
         };
         mountedWin._instance = entry;
-        entry.ready = wireScriptWindow(entry);
+        entry.ready = wireScribeWindow(entry);
       },
     });
     await win._instance.ready;
@@ -180,7 +180,7 @@ export function create() {
   }
 
   function hide() {
-    for (const win of liveScripts()) {
+    for (const win of liveScribes()) {
       if (isWinVisible(win)) {
         flushSave(win._instance);
         hideWindowGroup(win);
@@ -199,20 +199,20 @@ export function create() {
     beforeCloseUnsub = null;
   }
 
-  async function wireScriptWindow(entry) {
+  async function wireScribeWindow(entry) {
     const root = entry.root;
-    const editorMount = root.querySelector(".script-editor");
-    const splitter = root.querySelector(".script-splitter");
-    const editorPane = root.querySelector(".script-editor-pane");
-    const replPane = root.querySelector(".script-repl-pane");
-    const output = root.querySelector(".script-output");
-    const input = /** @type {HTMLInputElement} */ (root.querySelector(".script-input"));
-    const promptEl = root.querySelector(".script-prompt");
-    const runBtn = root.querySelector(".script-run");
-    const resetBtn = root.querySelector(".script-reset");
-    const clearBtn = root.querySelector(".script-clear");
-    const statusVm = root.querySelector(".script-status-vm");
-    const statusLine = root.querySelector(".script-status-line");
+    const editorMount = root.querySelector(".scribe-editor");
+    const splitter = root.querySelector(".scribe-splitter");
+    const editorPane = root.querySelector(".scribe-editor-pane");
+    const replPane = root.querySelector(".scribe-repl-pane");
+    const output = root.querySelector(".scribe-output");
+    const input = /** @type {HTMLInputElement} */ (root.querySelector(".scribe-input"));
+    const promptEl = root.querySelector(".scribe-prompt");
+    const runBtn = root.querySelector(".scribe-run");
+    const resetBtn = root.querySelector(".scribe-reset");
+    const clearBtn = root.querySelector(".scribe-clear");
+    const statusVm = root.querySelector(".scribe-status-vm");
+    const statusLine = root.querySelector(".scribe-status-line");
 
     entry.output = output;
     entry.input = input;
@@ -325,7 +325,7 @@ export function create() {
       const rec = await readById(entry.id);
       return rec?.body || "";
     } catch (e) {
-      console.error("[script] load failed:", e);
+      console.error("[scribe] load failed:", e);
       return "";
     }
   }
@@ -344,15 +344,15 @@ export function create() {
     }
     if (!isWritablePath(entry.path)) return;
     const body = entry.editor.getValue();
-    writeById(entry.id, { type: "wren", creator: "script", body }).catch((e) => {
-      console.error("[script] save failed:", e);
+    writeById(entry.id, { type: "wren", creator: "scribe", body }).catch((e) => {
+      console.error("[scribe] save failed:", e);
     });
   }
 
   function appendOutput(entry, text, kind) {
     if (!entry.output) return;
     const line = document.createElement("div");
-    line.className = "script-line-" + (kind || "out");
+    line.className = "scribe-line-" + (kind || "out");
     line.textContent = text;
     entry.output.appendChild(line);
     entry.output.scrollTop = entry.output.scrollHeight;

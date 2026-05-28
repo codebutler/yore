@@ -1,6 +1,6 @@
 # Vendored yjs, y-protocols — provenance
 
-Vendored by `vendor/build.sh` on 2026-05-24T19:05:57.403Z.
+Vendored by `vendor/build.sh` on 2026-05-28T02:43:28.813Z.
 
 **Do not hand-edit `yjs.mjs` — re-run `vendor/build.sh`.**
 

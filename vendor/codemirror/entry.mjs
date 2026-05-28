@@ -12,7 +12,17 @@
 // Bundled (deps inlined) into vendor/codemirror/codemirror.mjs by
 // vendor/build.sh.
 
-export { EditorState, Compartment } from "@codemirror/state";
+export {
+  EditorState,
+  Compartment,
+  Prec,
+  // Used by y-codemirror.next (redirected here as its external @codemirror/state
+  // so the binding shares this one CM-state copy — see vendor/y-codemirror).
+  Facet,
+  Annotation,
+  EditorSelection,
+  RangeSet,
+} from "@codemirror/state";
 export {
   EditorView,
   keymap,
@@ -21,8 +31,23 @@ export {
   rectangularSelection,
   crosshairCursor,
   highlightActiveLine,
+  // Used by y-codemirror.next (redirected here as its external @codemirror/view).
+  ViewPlugin,
+  WidgetType,
+  Decoration,
 } from "@codemirror/view";
-export { history, historyKeymap, defaultKeymap, indentWithTab } from "@codemirror/commands";
+export {
+  history,
+  historyKeymap,
+  defaultKeymap,
+  indentWithTab,
+  // Surface CM's history commands so the editor wrapper can expose
+  // canUndo/canRedo/undo/redo (the document-window menu reads them).
+  undo,
+  redo,
+  undoDepth,
+  redoDepth,
+} from "@codemirror/commands";
 export {
   StreamLanguage,
   LRLanguage,

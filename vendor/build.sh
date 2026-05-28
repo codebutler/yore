@@ -37,6 +37,11 @@ die() { printf '\033[1;31m[vendor]\033[0m %s\n' "$*" >&2; exit 1; }
 command -v bun  >/dev/null || die "bun missing (install: https://bun.sh)"
 command -v node >/dev/null || die "node missing"
 
+# Optional positional args = subdirs to rebuild (default = all). Lets a
+# focused vendor change rebuild only the affected bundles instead of
+# re-timestamping every SOURCE.md / re-bundling every other subvendor.
+ONLY_SUBDIRS=("$@")
+
 log "installing deps from vendor/package.json"
 bun install --no-save
 
@@ -49,33 +54,50 @@ for build_json in */build.json; do
   [[ -f "$build_json" ]] || continue
   subdir="$(dirname "$build_json")"
   name="$subdir"
+  if [[ ${#ONLY_SUBDIRS[@]} -gt 0 ]]; then
+    skip=1
+    for want in "${ONLY_SUBDIRS[@]}"; do [[ "$subdir" == "$want" ]] && skip=0; done
+    [[ $skip -eq 1 ]] && continue
+  fi
   log "── $name ───────────────────────────────────────"
 
   [[ -f "$subdir/entry.mjs" ]] || die "$subdir missing entry.mjs"
 
   out="$subdir/$name.mjs"
-  log "bundling $subdir/entry.mjs → $out"
-  # --define folds out `process.env.NODE_ENV !== 'production'` dev-mode
-  # guards that some packages (tanstack-table, react-style libs) ship.
-  # Browser has no `process` global; without this the bundled code
-  # would throw ReferenceError at runtime.
-  # DEBUG_SAM gates sam-js's reciter/parser console.log tracing. It's
-  # never set in the browser, so without folding it out the bundled
-  # `process.env.DEBUG_SAM` reference would ReferenceError (no `process`
-  # global) and the un-eliminated branch would also spam the console.
-  # Harmless no-op define for every other subvendor.
-  bun build "$subdir/entry.mjs" \
-    --target=browser \
-    --format=esm \
-    --outfile="$out" \
-    --minify-whitespace \
-    --define "process.env.NODE_ENV='production'" \
-    --define "process.env.DEBUG_SAM='false'"
+  # A subvendor may ship its own build.mjs (programmatic Bun.build) when the
+  # default CLI bundle can't express its needs — e.g. y-codemirror, which keeps
+  # yjs + CodeMirror core EXTERNAL (rewritten to the sibling vendor bundles) so
+  # the binding shares the ONE copy of each singleton instead of inlining a
+  # second. build.mjs writes $out itself and self-checks its remaining (relative)
+  # imports, so the bare-specifier grep below — which would false-fail on those
+  # legit relative sibling imports — is skipped for it.
+  if [[ -f "$subdir/build.mjs" ]]; then
+    log "custom build via $subdir/build.mjs → $out"
+    ( cd "$subdir" && bun run build.mjs )
+  else
+    log "bundling $subdir/entry.mjs → $out"
+    # --define folds out `process.env.NODE_ENV !== 'production'` dev-mode
+    # guards that some packages (tanstack-table, react-style libs) ship.
+    # Browser has no `process` global; without this the bundled code
+    # would throw ReferenceError at runtime.
+    # DEBUG_SAM gates sam-js's reciter/parser console.log tracing. It's
+    # never set in the browser, so without folding it out the bundled
+    # `process.env.DEBUG_SAM` reference would ReferenceError (no `process`
+    # global) and the un-eliminated branch would also spam the console.
+    # Harmless no-op define for every other subvendor.
+    bun build "$subdir/entry.mjs" \
+      --target=browser \
+      --format=esm \
+      --outfile="$out" \
+      --minify-whitespace \
+      --define "process.env.NODE_ENV='production'" \
+      --define "process.env.DEBUG_SAM='false'"
 
-  if grep -qE '^import\s' "$out"; then
-    log "stray bare-specifier imports remain:"
-    grep -nE '^import\s' "$out" >&2
-    die "$out is not self-contained"
+    if grep -qE '^import\s' "$out"; then
+      log "stray bare-specifier imports remain:"
+      grep -nE '^import\s' "$out" >&2
+      die "$out is not self-contained"
+    fi
   fi
 
   # Per-subvendor opt-in: prepend `// @ts-nocheck` to the bundled output.

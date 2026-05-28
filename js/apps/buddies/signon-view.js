@@ -101,7 +101,7 @@ async function doSignOn() {
     setStatus("Authenticating " + name + "…");
     await withFloor(SIGNON_PHASE_FLOOR_MS.authing, joinLobby({ onActionsReady }));
 
-    setStatus("Loading buddy list…");
+    setStatus("Loading contacts…");
     await sleep(SIGNON_PHASE_FLOOR_MS.buddyList);
 
     setStatus("Signed on.");

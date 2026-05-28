@@ -199,8 +199,8 @@ async function openContextMenu(x, y, target) {
     { label: "Get Info", action: () => onOpenGetInfo && onOpenGetInfo(target.pubkey) },
     { label: "Warn", action: () => onWarn && onWarn(target.pubkey) },
     isBuddy
-      ? { label: "Remove Buddy", action: () => removeBuddyAction(target) }
-      : { label: "Add Buddy", action: () => addBuddy(target) },
+      ? { label: "Remove Contact", action: () => removeBuddyAction(target) }
+      : { label: "Add Contact", action: () => addBuddy(target) },
     { label: "Add to Address Book", action: () => addToAddressBook(target) },
     { label: "Block", action: () => blockBuddy(target) },
   ];
@@ -276,7 +276,7 @@ function renderSelfSharing(id) {
     return;
   }
   slot.hidden = false;
-  slot.title = "Visible to other buddies";
+  slot.title = "Visible to other contacts";
   if (musicTitle) {
     const item = document.createElement("span");
     item.className = "cb-talk-buddy-activity";

@@ -351,8 +351,8 @@ async function refreshBuddyButton(state) {
     icon.classList.toggle("px-user-plus", !isBuddy);
     icon.classList.toggle("px-user-x", isBuddy);
   }
-  if (label) label.textContent = isBuddy ? "Remove Buddy" : "Add Buddy";
-  btn.title = isBuddy ? "Remove from buddy list" : "Add to buddy list";
+  if (label) label.textContent = isBuddy ? "Remove Contact" : "Add Contact";
+  btn.title = isBuddy ? "Remove from contact list" : "Add to contact list";
 }
 
 async function toggleBuddy(state) {

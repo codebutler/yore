@@ -15,6 +15,7 @@
 export const PRELUDE = `
 class Chat {
   static msg(chan, text) { Host.call("msg", "%(chan)\n%(text)") }
+  static action(chan, text) { Host.call("action", "%(chan)\n%(text)") }
 
   static on(event, fn) {
     if (__h == null) __h = []
@@ -57,5 +58,6 @@ class Chat {
 
 class Sys {
   static print(s) { Host.call("print", s.toString) }
+  static random(lo, hi) { Num.fromString(Host.call("random", "%(lo)\n%(hi)")) }
 }
 `;

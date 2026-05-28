@@ -161,7 +161,7 @@ export function create() {
     };
     editor = createCodeEditor({
       parent: els.text,
-      language: "wren-template",
+      language: "markdown",
       onChange: () => {
         scheduleSave();
         schedulePreview();
@@ -352,6 +352,7 @@ export function create() {
       rec = await vfsStat(path);
     } catch {}
     editor.setValue(rec && typeof rec.body === "string" ? rec.body : "");
+    editor.setLanguage(isHtmlPath(path) ? "html" : "markdown");
     editor.setReadOnly(false);
     if (previewing) doPreview();
     updateStatus();

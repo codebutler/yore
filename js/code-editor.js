@@ -4,10 +4,12 @@
 // transparent so it sits on the app background. Multi-selection is enabled now
 // so Collab (y-codemirror.next) can light up remote cursors later.
 //
-// The one custom language is "wren-template": Markdown (or HTML) with embedded
-// <?wren … ?> / <?= … ?> blocks — a host language with scriptlets, exactly the
-// PHP-in-HTML shape. It's a StreamLanguage (a small stream tokenizer, no
-// parser-generator build): light markdown + a Wren sub-mode between the tags.
+// Host languages are the OFFICIAL grammars: @codemirror/lang-markdown for .md
+// pages (with inline raw HTML) and @codemirror/lang-html for .html pages (with
+// embedded CSS/JS). Wren is embedded into the <?wren … ?> / <?= … ?>
+// processing-instruction regions via parseMixed — the same mechanism lang-html
+// uses to nest <style>/<script> and lang-php uses to nest <?php … ?>. The Wren
+// side is a small StreamLanguage tokenizer (no parser-generator build).
 
 import {
   EditorState,
@@ -24,98 +26,101 @@ import {
   defaultKeymap,
   indentWithTab,
   StreamLanguage,
+  Language,
   LanguageSupport,
   syntaxHighlighting,
   HighlightStyle,
   bracketMatching,
   indentOnInput,
   tags,
+  Tag,
+  parseMixed,
+  markdownLanguage,
+  htmlLanguage,
 } from "../vendor/codemirror/codemirror.mjs";
 
 const WREN_KW =
   /^(?:var|if|else|for|while|return|class|static|foreign|construct|import|as|is|in|this|super|break|continue|true|false|null)\b/;
 
-// Stream tokenizer: a markdown host that drops into a Wren sub-mode between
-// <?wren …?> / <?=…?> and back out at ?>. Token names map to highlight tags
-// via tokenTable below.
-const wrenTemplateParser = {
-  startState: () => ({ mode: "host" }),
-  token(stream, state) {
-    // Wren sub-mode — inside <?wren … ?> / <?= … ?>.
-    if (state.mode === "wren") {
-      if (stream.match(/^\?>/)) {
-        state.mode = "host";
-        return "delim";
-      }
-      if (stream.match(/^\/\/.*/)) return "comment";
-      if (stream.match(/^"(?:\\.|[^"\\])*"/)) return "str";
-      if (stream.match(/^\d+(?:\.\d+)?\b/)) return "num";
-      if (stream.match(WREN_KW)) return "kw";
-      if (stream.match(/^[A-Za-z_]\w*/)) return null;
-      stream.next();
-      return null;
-    }
-    // HTML-tag sub-mode — <div class="…"> attributes between < and >.
-    if (state.mode === "tag") {
-      if (stream.match(/^\/?>/)) {
-        state.mode = "host";
-        return null;
-      }
-      if (stream.match(/^"[^"]*"|^'[^']*'/)) return "str";
-      if (stream.match(/^[a-zA-Z_:][-\w:]*/)) return "attr";
-      stream.next();
-      return null;
-    }
-    // Host — Markdown with raw HTML, plus entry into the sub-modes.
-    if (stream.match(/^<\?wren\b/) || stream.match(/^<\?=/)) {
-      state.mode = "wren";
-      return "delim";
-    }
-    if (stream.match(/^<!--[\s\S]*?-->/)) return "comment";
-    if (stream.match(/^<\/?[a-zA-Z][\w-]*/)) {
-      state.mode = "tag";
-      return "tagName";
-    }
-    if (stream.sol() && stream.match(/^#{1,6}\s.*/)) return "h";
-    if (stream.match(/^`[^`\n]*`/)) return "code";
-    if (stream.match(/^\*\*[^*\n]+\*\*/)) return "strong";
-    if (stream.match(/^(?:\*[^*\s][^*\n]*\*|_[^_\s][^_\n]*_)/)) return "em";
-    if (stream.match(/^!?\[[^\]\n]*\]\([^)\n]*\)/)) return "link";
+// A tag of our own for the <?wren / <?= / ?> delimiters. We can't reuse
+// tags.processingInstruction: the markdown grammar already tags its structural
+// marks (#, -, >, **) with it, so sharing would repaint every markdown mark.
+const wrenDelim = Tag.define();
+
+// Pure-Wren stream tokenizer. parseMixed hands it only the text inside a
+// processing-instruction node (e.g. `<?wren var n = 1 ?>` or `<?= n ?>`), so it
+// owns the delimiters too — no host/markdown mode here, the official grammar is
+// the host.
+const wrenStreamParser = {
+  token(stream) {
+    if (stream.match(/^<\?wren\b/) || stream.match(/^<\?=/) || stream.match(/^<\?/)) return "delim";
+    if (stream.match(/^\?>/)) return "delim";
+    if (stream.match(/^\/\/.*/)) return "comment";
+    if (stream.match(/^\/\*[\s\S]*?(?:\*\/|$)/)) return "comment";
+    if (stream.match(/^"(?:\\.|[^"\\])*(?:"|$)/)) return "string";
+    if (stream.match(/^\d+(?:\.\d+)?\b/)) return "number";
+    if (stream.match(WREN_KW)) return "keyword";
+    if (stream.match(/^[A-Za-z_]\w*/)) return null;
     stream.next();
     return null;
   },
-  tokenTable: {
-    delim: tags.processingInstruction,
-    kw: tags.keyword,
-    str: tags.string,
-    num: tags.number,
-    comment: tags.comment,
-    tagName: tags.tagName,
-    attr: tags.attributeName,
-    h: tags.heading,
-    strong: tags.strong,
-    em: tags.emphasis,
-    code: tags.monospace,
-    link: tags.link,
-  },
+  tokenTable: { delim: wrenDelim },
 };
 
-const wrenTemplate = new LanguageSupport(StreamLanguage.define(wrenTemplateParser));
+const wrenParser = StreamLanguage.define(wrenStreamParser).parser;
 
-// Restrained, theme-aware palette built from the four color tokens.
+// The host grammars (markdown, html, and html's nested css/js) all surface a
+// <? … ?> region under one of these node names — confirmed against @lezer/html
+// (ProcessingInst) and @lezer/markdown (block + inline). parseMixed mounts the
+// Wren tokenizer over each.
+const PI_NODES = new Set(["ProcessingInst", "ProcessingInstruction", "ProcessingInstructionBlock"]);
+const wrenWrap = parseMixed((node) =>
+  PI_NODES.has(node.type.name) ? { parser: wrenParser } : null,
+);
+
+// .html pages — LRLanguage.configure threads the wrap through while keeping the
+// language's data (comment tokens, indentation) intact.
+const htmlWren = new LanguageSupport(htmlLanguage.configure({ wrap: wrenWrap }));
+
+// .md pages — markdownLanguage is a plain Language (no .configure), so wrap the
+// MarkdownParser and rebuild the Language around it, reusing its data facet.
+const mdWren = new LanguageSupport(
+  new Language(
+    markdownLanguage.data,
+    markdownLanguage.parser.configure({ wrap: wrenWrap }),
+    [],
+    "markdown",
+  ),
+);
+
+// Restrained, theme-aware palette built from the four color tokens. Covers the
+// Wren sub-mode plus the markdown / html / css / js tokens the host grammars
+// emit; anything unmapped falls through to the default editor foreground.
 const highlightStyle = HighlightStyle.define([
-  { tag: tags.processingInstruction, color: "rgb(var(--c-accent))", fontWeight: "bold" },
+  // Wren
+  { tag: wrenDelim, color: "rgb(var(--c-accent))", fontWeight: "bold" },
   { tag: tags.keyword, color: "rgb(var(--c-accent))" },
-  { tag: tags.tagName, color: "rgb(var(--c-accent))" },
-  { tag: tags.attributeName, color: "rgb(var(--c-fg) / 0.7)" },
   { tag: tags.string, color: "rgb(var(--c-share))" },
   { tag: tags.number, color: "rgb(var(--c-warn))" },
   { tag: tags.comment, color: "rgb(var(--c-fg) / 0.5)", fontStyle: "italic" },
+  // Markdown
   { tag: tags.heading, color: "rgb(var(--c-accent))", fontWeight: "bold" },
   { tag: tags.strong, fontWeight: "bold" },
   { tag: tags.emphasis, fontStyle: "italic" },
   { tag: tags.monospace, color: "rgb(var(--c-fg) / 0.75)" },
-  { tag: tags.link, color: "rgb(var(--c-accent))", textDecoration: "underline" },
+  { tag: [tags.link, tags.url], color: "rgb(var(--c-accent))", textDecoration: "underline" },
+  { tag: tags.processingInstruction, color: "rgb(var(--c-fg) / 0.45)" },
+  // HTML / CSS / JS
+  { tag: [tags.tagName, tags.standard(tags.tagName)], color: "rgb(var(--c-accent))" },
+  { tag: tags.angleBracket, color: "rgb(var(--c-fg) / 0.45)" },
+  { tag: tags.attributeName, color: "rgb(var(--c-fg) / 0.7)" },
+  { tag: tags.attributeValue, color: "rgb(var(--c-share))" },
+  { tag: [tags.propertyName, tags.className], color: "rgb(var(--c-fg) / 0.7)" },
+  {
+    tag: [tags.definitionKeyword, tags.controlKeyword, tags.operatorKeyword],
+    color: "rgb(var(--c-accent))",
+  },
+  { tag: tags.variableName, color: "rgb(var(--c-fg))" },
 ]);
 
 const baseTheme = EditorView.theme({
@@ -140,7 +145,8 @@ const baseTheme = EditorView.theme({
   ".cm-activeLine": { background: "rgb(var(--c-fg) / 0.04)" },
 });
 
-const LANGS = { "wren-template": wrenTemplate };
+// Language keys are file-shaped: 'markdown' for .md pages, 'html' for .html.
+const LANGS = { markdown: mdWren, html: htmlWren };
 
 /**
  * Mount a CodeMirror editor into `parent`.
@@ -148,7 +154,7 @@ const LANGS = { "wren-template": wrenTemplate };
  * @param {{
  *   parent: HTMLElement,
  *   doc?: string,
- *   language?: string | null,        // 'wren-template' or null (plain)
+ *   language?: string | null,        // 'markdown' | 'html' | null (plain)
  *   onChange?: (value: string) => void,
  *   onFocus?: () => void,
  *   readOnly?: boolean,

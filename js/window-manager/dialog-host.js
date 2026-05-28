@@ -4,7 +4,7 @@
 // cb-window still provides all chrome. This module is pure DOM: it knows
 // nothing about promises or button semantics (that lives in dialog.js).
 
-import { workingArea } from './index.js';
+import { workingArea } from "./index.js";
 
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
 
@@ -21,28 +21,35 @@ const SLIDE = `left ${SLIDE_MS}ms ease-out, top ${SLIDE_MS}ms ease-out`;
  * @param {{ onDismiss?: () => void }} [opts]
  */
 export function hostModal(win, { onDismiss } = {}) {
-  const host = document.createElement('dialog');
-  host.className = 'cb-modal-host';
+  const host = document.createElement("dialog");
+  host.className = "cb-modal-host";
   host.appendChild(win);
   document.body.appendChild(host);
   host.showModal();
-  requestAnimationFrame(() => host.classList.add('open'));
+  requestAnimationFrame(() => host.classList.add("open"));
 
   // Native Esc fires `cancel`; prevent the default close so our animated
   // teardown owns it, then route to onDismiss.
-  const onCancel = (e) => { e.preventDefault(); onDismiss?.(); };
-  host.addEventListener('cancel', onCancel);
+  const onCancel = (e) => {
+    e.preventDefault();
+    onDismiss?.();
+  };
+  host.addEventListener("cancel", onCancel);
   // Backdrop click: the click lands on the <dialog> itself (content is the
   // cb-window child), mirroring the old full-screen dialog behavior.
-  const onDown = (e) => { if (e.target === host) onDismiss?.(); };
-  host.addEventListener('mousedown', onDown);
+  const onDown = (e) => {
+    if (e.target === host) onDismiss?.();
+  };
+  host.addEventListener("mousedown", onDown);
 
   return function teardownModal() {
-    host.removeEventListener('cancel', onCancel);
-    host.removeEventListener('mousedown', onDown);
-    host.classList.add('closing');
+    host.removeEventListener("cancel", onCancel);
+    host.removeEventListener("mousedown", onDown);
+    host.classList.add("closing");
     setTimeout(() => {
-      try { if (host.open) host.close(); } catch {}
+      try {
+        if (host.open) host.close();
+      } catch {}
       host.remove();
     }, 140);
   };
@@ -67,19 +74,19 @@ export function hostModal(win, { onDismiss } = {}) {
  * @param {{ onDismiss?: () => void }} [opts]
  */
 export function attachSheet(win, parentWin, { onDismiss } = {}) {
-  const layer = document.getElementById('content') || document.body;
-  const dim = document.createElement('div');
-  dim.className = 'cb-dialog-sheet-dim';
+  const layer = document.getElementById("content") || document.body;
+  const dim = document.createElement("div");
+  dim.className = "cb-dialog-sheet-dim";
   // Insert the dim BEFORE the (already-mounted) sheet window so the window
   // paints on top of it. dim + window share the parent's z-index, so DOM
   // order is the tiebreaker — append-after would bury the sheet under its
   // own dim and make it unclickable.
   layer.insertBefore(dim, win);
   // Click the dimmed parent area to dismiss (the sheet has no close button).
-  dim.addEventListener('mousedown', () => onDismiss?.());
-  win.classList.add('cb-dialog-sheet');
+  dim.addEventListener("mousedown", () => onDismiss?.());
+  win.classList.add("cb-dialog-sheet");
 
-  const cbBody = parentWin.querySelector('cb-body');
+  const cbBody = parentWin.querySelector("cb-body");
   if (cbBody) /** @type {any} */ (cbBody).inert = true;
 
   // The sheet stays glued below the parent's titlebar (centered). If that
@@ -93,7 +100,7 @@ export function attachSheet(win, parentWin, { onDismiss } = {}) {
 
   let raf = 0;
   function syncGeom() {
-    const tbEl = /** @type {HTMLElement|null} */ (parentWin.querySelector('cb-titlebar'));
+    const tbEl = /** @type {HTMLElement|null} */ (parentWin.querySelector("cb-titlebar"));
     const tbH = tbEl ? tbEl.offsetHeight : 0;
     const w = parentWin.offsetWidth;
     const h = parentWin.offsetHeight;
@@ -120,9 +127,12 @@ export function attachSheet(win, parentWin, { onDismiss } = {}) {
       // below reads the parent's interpolated position, so the sheet rides
       // along. Clear the transition after so a later user drag isn't laggy.
       parentWin.style.transition = SLIDE;
-      parentWin.style.left = Math.round(clamp(sheetCx - w / 2, wa.left + M, wa.right - M - w)) + 'px';
-      parentWin.style.top  = Math.round(clamp(sheetTop - tbH, wa.top + M, wa.bottom - M - h)) + 'px';
-      setTimeout(() => { parentWin.style.transition = ''; }, SLIDE_MS);
+      parentWin.style.left =
+        Math.round(clamp(sheetCx - w / 2, wa.left + M, wa.right - M - w)) + "px";
+      parentWin.style.top = Math.round(clamp(sheetTop - tbH, wa.top + M, wa.bottom - M - h)) + "px";
+      setTimeout(() => {
+        parentWin.style.transition = "";
+      }, SLIDE_MS);
       positioned = true;
     }
 
@@ -130,18 +140,18 @@ export function attachSheet(win, parentWin, { onDismiss } = {}) {
     // dim the parent's body region. Follows the parent every frame (so dragging
     // the parent moves the pair as a unit).
     const z = parseInt(getComputedStyle(parentWin).zIndex, 10) || 0;
-    dim.style.left = left + 'px';
-    dim.style.top = (top + tbH) + 'px';
-    dim.style.width = w + 'px';
-    dim.style.height = Math.max(0, h - tbH) + 'px';
+    dim.style.left = left + "px";
+    dim.style.top = top + tbH + "px";
+    dim.style.width = w + "px";
+    dim.style.height = Math.max(0, h - tbH) + "px";
     dim.style.zIndex = String(z);
-    win.style.left = Math.round(left + w / 2 - sw / 2) + 'px';
-    win.style.top = Math.round(top + tbH) + 'px';
+    win.style.left = Math.round(left + w / 2 - sw / 2) + "px";
+    win.style.top = Math.round(top + tbH) + "px";
     win.style.zIndex = String(z);
     raf = requestAnimationFrame(syncGeom);
   }
   syncGeom();
-  requestAnimationFrame(() => dim.classList.add('open'));
+  requestAnimationFrame(() => dim.classList.add("open"));
 
   const obs = new MutationObserver(() => {
     if (!document.body.contains(parentWin)) onDismiss?.();
@@ -154,13 +164,13 @@ export function attachSheet(win, parentWin, { onDismiss } = {}) {
     // Slide the parent back to where it was; keep the rAF gluing the sheet to
     // it so the pair slides together, then stop + remove once it's home.
     parentWin.style.transition = SLIDE;
-    parentWin.style.left = origLeft + 'px';
-    parentWin.style.top = origTop + 'px';
-    dim.classList.add('closing');
-    win.classList.remove('visible'); // cb-window fade-out
+    parentWin.style.left = origLeft + "px";
+    parentWin.style.top = origTop + "px";
+    dim.classList.add("closing");
+    win.classList.remove("visible"); // cb-window fade-out
     setTimeout(() => {
       if (raf) cancelAnimationFrame(raf);
-      parentWin.style.transition = '';
+      parentWin.style.transition = "";
       dim.remove();
       win.remove();
     }, SLIDE_MS);

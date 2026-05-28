@@ -10,20 +10,20 @@ declare const Matter: any;
 // Legacy/vendor browser quirks + debug hooks we attach to window.
 interface Window {
   webkitAudioContext?: typeof AudioContext;
-  SelfieSegmentation?: any;   // MediaPipe Selfie Segmentation (Cam)
-  Module?: any;               // Emscripten module shim (DOOM)
-  __bsod?: any;               // BSOD debug hook
-  __talkDiag?: any;           // Buddies debug hook
-  cbBus?: any;                // js/bus.js DevTools surface
+  SelfieSegmentation?: any; // MediaPipe Selfie Segmentation (Cam)
+  Module?: any; // Emscripten module shim (DOOM)
+  __bsod?: any; // BSOD debug hook
+  __talkDiag?: any; // Buddies debug hook
+  cbBus?: any; // js/bus.js DevTools surface
 
   // App-specific globals attached at runtime.
-  DOOM_CFG_OVERRIDE?: any;    // DOOM build-time config override
-  doomHost?: any;             // DOOM multiplayer host hook
-  doomJoin?: any;             // DOOM multiplayer join hook
-  doomTry?: any;              // DOOM debug entry point
-  JSSynth?: any;              // FluidSynth WASM (Player)
-  Midi?: any;                 // @tonejs/midi global (Player/Groove)
-  Soundfont?: any;            // soundfont-player global (Player)
+  DOOM_CFG_OVERRIDE?: any; // DOOM build-time config override
+  doomHost?: any; // DOOM multiplayer host hook
+  doomJoin?: any; // DOOM multiplayer join hook
+  doomTry?: any; // DOOM debug entry point
+  JSSynth?: any; // FluidSynth WASM (Player)
+  Midi?: any; // @tonejs/midi global (Player/Groove)
+  Soundfont?: any; // soundfont-player global (Player)
 
   // Cross-module runtime state we hang off window rather than threading
   // through every callsite (resize gate, VFS handle for DevTools).

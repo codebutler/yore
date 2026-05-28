@@ -16,15 +16,19 @@ import {
   stat as vfsStat,
   write as vfsWrite,
   isWritablePath,
-} from '../vfs/index.js';
+} from "../vfs/index.js";
 import {
-  KIND_LIST, KIND_STAT, KIND_READ, KIND_WRITE,
-  MAX_BYTES, PROTOCOL_VERSION,
-} from './protocol.js';
-import { getActions } from './lobby.js';
-import { getSharedPaths, getSharingEnabled } from './identity.js';
+  KIND_LIST,
+  KIND_STAT,
+  KIND_READ,
+  KIND_WRITE,
+  MAX_BYTES,
+  PROTOCOL_VERSION,
+} from "./protocol.js";
+import { getActions } from "./lobby.js";
+import { getSharedPaths, getSharingEnabled } from "./identity.js";
 
-const HOME = '/Home';
+const HOME = "/Home";
 
 let started = false;
 
@@ -48,57 +52,65 @@ async function handleRequest(payload, peerId) {
   const reqId = payload && payload.reqId;
   if (!reqId) return;
   const respond = (resp) => {
-    try { actions.sendResp({ ...resp, v: PROTOCOL_VERSION, reqId }, peerId); }
-    catch (e) { console.warn('[net-fs/host] resp send failed:', e); }
+    try {
+      actions.sendResp({ ...resp, v: PROTOCOL_VERSION, reqId }, peerId);
+    } catch (e) {
+      console.warn("[net-fs/host] resp send failed:", e);
+    }
   };
   try {
     if (!payload || payload.v !== PROTOCOL_VERSION) {
-      return respond({ ok: false, error: 'EPROTO' });
+      return respond({ ok: false, error: "EPROTO" });
     }
     if (!(await getSharingEnabled())) {
       // Service disabled — every request is denied. We still respond so
       // the peer's UI sees a definitive error instead of timing out.
-      return respond({ ok: false, error: 'EOFFLINE' });
+      return respond({ ok: false, error: "EOFFLINE" });
     }
     const remotePath = normalizeRemote(payload.path);
-    if (remotePath == null) return respond({ ok: false, error: 'EINVAL' });
+    if (remotePath == null) return respond({ ok: false, error: "EINVAL" });
 
     const shared = await getSharedPaths();
 
     switch (payload.kind) {
-      case KIND_LIST:  return respond(await doList(remotePath, shared));
-      case KIND_STAT:  return respond(await doStat(remotePath, shared));
-      case KIND_READ:  return respond(await doRead(remotePath, shared));
-      case KIND_WRITE: return respond(await doWrite(remotePath, payload.payload, shared));
-      default:         return respond({ ok: false, error: 'EINVAL' });
+      case KIND_LIST:
+        return respond(await doList(remotePath, shared));
+      case KIND_STAT:
+        return respond(await doStat(remotePath, shared));
+      case KIND_READ:
+        return respond(await doRead(remotePath, shared));
+      case KIND_WRITE:
+        return respond(await doWrite(remotePath, payload.payload, shared));
+      default:
+        return respond({ ok: false, error: "EINVAL" });
     }
   } catch (e) {
-    console.warn('[net-fs/host] handler threw:', e);
-    respond({ ok: false, error: 'EINTERNAL' });
+    console.warn("[net-fs/host] handler threw:", e);
+    respond({ ok: false, error: "EINTERNAL" });
   }
 }
 
 // Strip /.. segments, reject leading non-slash. Returns null if invalid.
 function normalizeRemote(p) {
-  if (typeof p !== 'string') return null;
-  if (!p.startsWith('/')) return null;
+  if (typeof p !== "string") return null;
+  if (!p.startsWith("/")) return null;
   const out = [];
-  for (const seg of p.split('/')) {
-    if (seg === '' || seg === '.') continue;
-    if (seg === '..') return null;
+  for (const seg of p.split("/")) {
+    if (seg === "" || seg === ".") continue;
+    if (seg === "..") return null;
     out.push(seg);
   }
-  return '/' + out.join('/');
+  return "/" + out.join("/");
 }
 
 function toLocal(remotePath) {
-  return remotePath === '/' ? HOME : HOME + remotePath;
+  return remotePath === "/" ? HOME : HOME + remotePath;
 }
 
 // At-or-under one of the shared roots.
 function isVisible(remotePath, shared) {
   for (const sp of shared) {
-    if (remotePath === sp || remotePath.startsWith(sp + '/')) return true;
+    if (remotePath === sp || remotePath.startsWith(sp + "/")) return true;
   }
   return false;
 }
@@ -107,7 +119,7 @@ function isVisible(remotePath, shared) {
 // Returns the matching shared root, or null.
 function sharedParentOf(remotePath, shared) {
   for (const sp of shared) {
-    if (remotePath.startsWith(sp + '/')) return sp;
+    if (remotePath.startsWith(sp + "/")) return sp;
   }
   return null;
 }
@@ -118,7 +130,7 @@ function sanitizeEntry(e, prefixLen) {
   const out = {
     name: e.name,
     type: e.type,
-    path: e.path.slice(prefixLen) || '/',
+    path: e.path.slice(prefixLen) || "/",
     modifiedAt: e.modifiedAt,
   };
   if (e.icon) out.icon = e.icon;
@@ -128,50 +140,58 @@ function sanitizeEntry(e, prefixLen) {
 
 async function doList(remotePath, shared) {
   // Root: synthesize a listing from the shared roots themselves.
-  if (remotePath === '/') {
+  if (remotePath === "/") {
     const out = [];
     for (const sp of shared) {
       try {
         const s = await vfsStat(toLocal(sp));
-        if (s && s.type === 'folder') out.push(sanitizeEntry(s, HOME.length));
-      } catch { /* skip missing */ }
+        if (s && s.type === "folder") out.push(sanitizeEntry(s, HOME.length));
+      } catch {
+        /* skip missing */
+      }
     }
     return { ok: true, data: out };
   }
-  if (!isVisible(remotePath, shared)) return { ok: false, error: 'ENOENT' };
+  if (!isVisible(remotePath, shared)) return { ok: false, error: "ENOENT" };
   let entries;
   try {
     entries = await vfsList(toLocal(remotePath));
   } catch (e) {
-    return { ok: false, error: 'ENOENT' };
+    return { ok: false, error: "ENOENT" };
   }
   return { ok: true, data: entries.map((e) => sanitizeEntry(e, HOME.length)) };
 }
 
 async function doStat(remotePath, shared) {
-  if (remotePath === '/') {
-    return { ok: true, data: { name: '', type: 'folder', path: '/', modifiedAt: 0 } };
+  if (remotePath === "/") {
+    return { ok: true, data: { name: "", type: "folder", path: "/", modifiedAt: 0 } };
   }
-  if (!isVisible(remotePath, shared)) return { ok: false, error: 'ENOENT' };
+  if (!isVisible(remotePath, shared)) return { ok: false, error: "ENOENT" };
   let s;
-  try { s = await vfsStat(toLocal(remotePath)); }
-  catch { return { ok: false, error: 'ENOENT' }; }
-  if (!s) return { ok: false, error: 'ENOENT' };
+  try {
+    s = await vfsStat(toLocal(remotePath));
+  } catch {
+    return { ok: false, error: "ENOENT" };
+  }
+  if (!s) return { ok: false, error: "ENOENT" };
   return { ok: true, data: sanitizeEntry(s, HOME.length) };
 }
 
 async function doRead(remotePath, shared) {
-  if (!isVisible(remotePath, shared)) return { ok: false, error: 'ENOENT' };
+  if (!isVisible(remotePath, shared)) return { ok: false, error: "ENOENT" };
   let s;
-  try { s = await vfsStat(toLocal(remotePath)); }
-  catch { return { ok: false, error: 'ENOENT' }; }
-  if (!s) return { ok: false, error: 'ENOENT' };
+  try {
+    s = await vfsStat(toLocal(remotePath));
+  } catch {
+    return { ok: false, error: "ENOENT" };
+  }
+  if (!s) return { ok: false, error: "ENOENT" };
   // Cap body size. Doc bodies are utf-8 strings; image bodies are
   // data:image/png;base64,… strings. Either way, .length is an OK
   // approximation for the wire-size guard.
   const body = s.body;
-  if (typeof body === 'string' && body.length > MAX_BYTES) {
-    return { ok: false, error: 'ETOOBIG' };
+  if (typeof body === "string" && body.length > MAX_BYTES) {
+    return { ok: false, error: "ETOOBIG" };
   }
   return {
     ok: true,
@@ -189,41 +209,41 @@ async function doWrite(remotePath, recordPayload, shared) {
   // Writes are scoped to <sharedRoot>/<filename>. No subfolders, no
   // overwrite, sanitized basename.
   const parent = sharedParentOf(remotePath, shared);
-  if (!parent) return { ok: false, error: 'EROFS' };
+  if (!parent) return { ok: false, error: "EROFS" };
   const rel = remotePath.slice(parent.length + 1);
-  if (!rel || rel.includes('/')) return { ok: false, error: 'EROFS' };
-  if (rel === '..' || rel === '.') return { ok: false, error: 'EINVAL' };
+  if (!rel || rel.includes("/")) return { ok: false, error: "EROFS" };
+  if (rel === ".." || rel === ".") return { ok: false, error: "EINVAL" };
 
   const localPath = toLocal(remotePath);
   // Defense in depth: confirm the VFS agrees this is writable.
-  if (!isWritablePath(localPath)) return { ok: false, error: 'EROFS' };
+  if (!isWritablePath(localPath)) return { ok: false, error: "EROFS" };
 
-  if (!recordPayload || typeof recordPayload !== 'object') {
-    return { ok: false, error: 'EINVAL' };
+  if (!recordPayload || typeof recordPayload !== "object") {
+    return { ok: false, error: "EINVAL" };
   }
   const body = recordPayload.body;
-  if (typeof body === 'string' && body.length > MAX_BYTES) {
-    return { ok: false, error: 'ETOOBIG' };
+  if (typeof body === "string" && body.length > MAX_BYTES) {
+    return { ok: false, error: "ETOOBIG" };
   }
 
   // No overwrite: refuse if something already exists at that path. The
   // sender can retry with a different name.
   try {
     const existing = await vfsStat(localPath);
-    if (existing) return { ok: false, error: 'EEXIST' };
+    if (existing) return { ok: false, error: "EEXIST" };
   } catch {}
 
   const record = {
-    type: typeof recordPayload.type === 'string' ? recordPayload.type : 'page',
-    body: body ?? '',
+    type: typeof recordPayload.type === "string" ? recordPayload.type : "page",
+    body: body ?? "",
   };
-  if (typeof recordPayload.creator === 'string') record.creator = recordPayload.creator;
+  if (typeof recordPayload.creator === "string") record.creator = recordPayload.creator;
 
   try {
     await vfsWrite(localPath, record);
     return { ok: true, data: { path: remotePath } };
   } catch (e) {
-    console.warn('[net-fs/host] write failed:', e);
-    return { ok: false, error: e && e.code ? e.code : 'EINTERNAL' };
+    console.warn("[net-fs/host] write failed:", e);
+    return { ok: false, error: e && e.code ? e.code : "EINTERNAL" };
   }
 }

@@ -1,8 +1,8 @@
-import { bytesToHex, hexToBytes } from './identity.js';
+import { bytesToHex, hexToBytes } from "./identity.js";
 
 const enc = new TextEncoder();
 
-const SIGNED_FIELDS = ['v', 'msgId', 'from', 'to', 'subject', 'body', 'sentAt'];
+const SIGNED_FIELDS = ["v", "msgId", "from", "to", "subject", "body", "sentAt"];
 
 function canonicalSigned(envelope) {
   const subset = {};
@@ -12,7 +12,7 @@ function canonicalSigned(envelope) {
 
 export async function signEnvelope(envelope, signingPrivateKey) {
   const bytes = enc.encode(canonicalSigned(envelope));
-  const sig = await crypto.subtle.sign({ name: 'Ed25519' }, signingPrivateKey, bytes);
+  const sig = await crypto.subtle.sign({ name: "Ed25519" }, signingPrivateKey, bytes);
   return bytesToHex(new Uint8Array(sig));
 }
 
@@ -21,13 +21,9 @@ const verifyKeyCache = new Map();
 async function importVerifyKey(pubkeyHex) {
   let key = verifyKeyCache.get(pubkeyHex);
   if (key) return key;
-  key = await crypto.subtle.importKey(
-    'raw',
-    hexToBytes(pubkeyHex),
-    { name: 'Ed25519' },
-    true,
-    ['verify']
-  );
+  key = await crypto.subtle.importKey("raw", hexToBytes(pubkeyHex), { name: "Ed25519" }, true, [
+    "verify",
+  ]);
   verifyKeyCache.set(pubkeyHex, key);
   return key;
 }
@@ -37,7 +33,7 @@ export async function verifyEnvelope(envelope) {
     const bytes = enc.encode(canonicalSigned(envelope));
     const sig = hexToBytes(envelope.sig);
     const key = await importVerifyKey(envelope.from);
-    return await crypto.subtle.verify({ name: 'Ed25519' }, key, sig, bytes);
+    return await crypto.subtle.verify({ name: "Ed25519" }, key, sig, bytes);
   } catch {
     return false;
   }
@@ -48,5 +44,5 @@ export function newMsgId() {
   b[6] = (b[6] & 0x0f) | 0x40;
   b[8] = (b[8] & 0x3f) | 0x80;
   const h = bytesToHex(b);
-  return `${h.substr(0,8)}-${h.substr(8,4)}-${h.substr(12,4)}-${h.substr(16,4)}-${h.substr(20,12)}`;
+  return `${h.substr(0, 8)}-${h.substr(8, 4)}-${h.substr(12, 4)}-${h.substr(16, 4)}-${h.substr(20, 12)}`;
 }

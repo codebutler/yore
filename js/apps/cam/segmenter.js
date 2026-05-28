@@ -7,7 +7,7 @@
 // than esm.run. We append the tag at first use so boot stays cheap for
 // anyone who never picks NO BG.
 
-const CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1';
+const CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1";
 
 let scriptPromise = null;
 let segmenter = null;
@@ -20,11 +20,11 @@ let active = false;
 function loadScript() {
   if (scriptPromise) return scriptPromise;
   scriptPromise = new Promise((resolve, reject) => {
-    const s = document.createElement('script');
+    const s = document.createElement("script");
     s.src = `${CDN}/selfie_segmentation.js`;
-    s.crossOrigin = 'anonymous';
-    s.onload  = () => resolve();
-    s.onerror = (e) => reject(new Error('Failed to load selfie_segmentation.js'));
+    s.crossOrigin = "anonymous";
+    s.onload = () => resolve();
+    s.onerror = (e) => reject(new Error("Failed to load selfie_segmentation.js"));
     document.head.appendChild(s);
   });
   return scriptPromise;
@@ -34,7 +34,7 @@ async function ensureSegmenter() {
   if (segmenter) return segmenter;
   await loadScript();
   const Ctor = window.SelfieSegmentation;
-  if (!Ctor) throw new Error('SelfieSegmentation global missing after load');
+  if (!Ctor) throw new Error("SelfieSegmentation global missing after load");
   segmenter = new Ctor({ locateFile: (file) => `${CDN}/${file}` });
   segmenter.setOptions({ modelSelection: 1 }); // landscape model — faster
   segmenter.onResults((results) => {
@@ -49,8 +49,13 @@ async function ensureSegmenter() {
 export async function start(video) {
   videoEl = video;
   active = true;
-  try { await ensureSegmenter(); }
-  catch (err) { console.warn('[cam/seg] init failed:', err); active = false; return; }
+  try {
+    await ensureSegmenter();
+  } catch (err) {
+    console.warn("[cam/seg] init failed:", err);
+    active = false;
+    return;
+  }
   pump();
 }
 
@@ -68,8 +73,11 @@ function pump() {
       return;
     }
     inFlight = true;
-    try { await segmenter.send({ image: videoEl }); }
-    catch (err) { /* transient errors are common during teardown */ }
+    try {
+      await segmenter.send({ image: videoEl });
+    } catch (err) {
+      /* transient errors are common during teardown */
+    }
     inFlight = false;
     if (active) loopId = setTimeout(tick, 50); // ~20fps segmentation
   };
@@ -78,12 +86,21 @@ function pump() {
 
 export function stop() {
   active = false;
-  if (loopId) { clearTimeout(loopId); loopId = null; }
+  if (loopId) {
+    clearTimeout(loopId);
+    loopId = null;
+  }
   // Keep `segmenter` around so re-enabling NO BG is instant; just drop
   // the cached mask so consumers don't show stale output.
   latestMask = null;
 }
 
-export function getMask() { return latestMask; }
-export function isActive() { return active; }
-export function isLoading() { return !!scriptPromise && !segmenter; }
+export function getMask() {
+  return latestMask;
+}
+export function isActive() {
+  return active;
+}
+export function isLoading() {
+  return !!scriptPromise && !segmenter;
+}

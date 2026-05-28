@@ -7,20 +7,20 @@
 // Filer — see ensureNetworkForBrowse() below for the lazy-dial helper
 // that the netFS backend can call when /Network is first navigated.
 
-import { getState, ensureOnline, networkState } from '../network/index.js';
-import { invalidate as vfsInvalidate } from '../vfs/index.js';
-import { registerService, notifyServicesChanged } from '../app-registry.js';
+import { getState, ensureOnline, networkState } from "../network/index.js";
+import { invalidate as vfsInvalidate } from "../vfs/index.js";
+import { registerService, notifyServicesChanged } from "../app-registry.js";
 import {
   getSharingEnabled,
   getSharingEnabledSync,
   setSharingEnabled,
   sharingEnabledProp,
-} from './identity.js';
-import { on as busOn } from '../bus.js';
-import * as lobby from './lobby.js';
-import { TOPIC_ROSTER_CHANGED } from './lobby.js';
-import * as host from './host.js';
-import * as client from './client.js';
+} from "./identity.js";
+import { on as busOn } from "../bus.js";
+import * as lobby from "./lobby.js";
+import { TOPIC_ROSTER_CHANGED } from "./lobby.js";
+import * as host from "./host.js";
+import * as client from "./client.js";
 
 let booted = false;
 let unsubLobby = null;
@@ -34,31 +34,32 @@ let pendingEnsure = null;
 // truth, so flipping the checkbox makes the row appear/disappear in
 // Task Manager regardless of whether the lobby teardown has settled.
 function isSharingActive() {
-  return getSharingEnabledSync() && getState() === 'online';
+  return getSharingEnabledSync() && getState() === "online";
 }
 
 export async function start() {
   if (booted) return;
   booted = true;
 
-  registerService('sharing', {
-    label: 'Sharing',
+  registerService("sharing", {
+    label: "Sharing",
     isActive: isSharingActive,
     quit: () => setSharingEnabled(false),
   });
 
   // Re-render /Network whenever the host roster changes.
-  unsubLobby = busOn(TOPIC_ROSTER_CHANGED, () => vfsInvalidate('/Network'));
+  unsubLobby = busOn(TOPIC_ROSTER_CHANGED, () => vfsInvalidate("/Network"));
 
   // React to network up / down. property.on fires immediately with the
   // current value, so guard the bootstrap path against that initial call
   // (prev is undefined on the first fire).
   unsubNetwork = networkState.on((next, prev) => {
     if (prev === undefined) return;
-    if (next === 'online' && prev !== 'online') maybeStartLobby().catch((e) => {
-      console.warn('[net-fs] start lobby failed:', e);
-    });
-    if (prev === 'online' && next !== 'online') stopLobby();
+    if (next === "online" && prev !== "online")
+      maybeStartLobby().catch((e) => {
+        console.warn("[net-fs] start lobby failed:", e);
+      });
+    if (prev === "online" && next !== "online") stopLobby();
   });
 
   // React to the user enabling/disabling the service. When toggled on
@@ -72,14 +73,14 @@ export async function start() {
     // call so we don't tear/build the lobby before maybeStartLobby below.
     if (prev === undefined) return;
     notifyServicesChanged();
-    if (enabled && getState() === 'online') {
-      maybeStartLobby().catch((e) => console.warn('[net-fs] start after enable failed:', e));
+    if (enabled && getState() === "online") {
+      maybeStartLobby().catch((e) => console.warn("[net-fs] start after enable failed:", e));
     } else if (!enabled) {
       stopLobby();
     }
   });
 
-  if (getState() === 'online') {
+  if (getState() === "online") {
     await maybeStartLobby();
   }
 }
@@ -96,18 +97,24 @@ async function startLobby() {
     client.start();
     // Roster may already have entries (peers' hellos arrive between
     // joinRoom and our first listener firing) — kick a re-render.
-    vfsInvalidate('/Network');
+    vfsInvalidate("/Network");
     notifyServicesChanged();
   } catch (e) {
-    console.error('[net-fs] bootstrap failed:', e);
+    console.error("[net-fs] bootstrap failed:", e);
   }
 }
 
 function stopLobby() {
-  try { client.stop(); } catch {}
-  try { host.stop(); } catch {}
-  try { lobby.stop(); } catch {}
-  vfsInvalidate('/Network');
+  try {
+    client.stop();
+  } catch {}
+  try {
+    host.stop();
+  } catch {}
+  try {
+    lobby.stop();
+  } catch {}
+  vfsInvalidate("/Network");
   notifyServicesChanged();
 }
 
@@ -117,11 +124,15 @@ function stopLobby() {
 // an empty /Network listing, which is the right UX.
 export function ensureNetworkForBrowse() {
   const state = getState();
-  if (state === 'online' || state === 'connecting') return;
+  if (state === "online" || state === "connecting") return;
   if (pendingEnsure) return;
   pendingEnsure = ensureOnline()
-    .catch(() => { /* user cancelled or dial failed */ })
-    .finally(() => { pendingEnsure = null; });
+    .catch(() => {
+      /* user cancelled or dial failed */
+    })
+    .finally(() => {
+      pendingEnsure = null;
+    });
 }
 
 // Browsing /Network is a read action; clients dial peers even when their

@@ -7,31 +7,35 @@
 // clears `.selected` on its siblings under that container, then adds
 // it to the clicked tile.
 
-import { CELL } from './state.js';
-import { isMobile } from './mobile.js';
+import { CELL } from "./state.js";
+import { isMobile } from "./mobile.js";
 
 /**
  * @param {*} tileEl
  * @param {*} container
  * @param {{ onOpen?: any, onContextMenu?: any, onPointerDown?: any }} [opts]
  */
-export function wireTileBehaviors(tileEl, container, { onOpen, onContextMenu, onPointerDown } = {}) {
+export function wireTileBehaviors(
+  tileEl,
+  container,
+  { onOpen, onContextMenu, onPointerDown } = {},
+) {
   function select() {
     if (!container) return;
-    container.querySelectorAll('.is-selected').forEach((el) => {
-      if (el !== tileEl) el.classList.remove('is-selected');
+    container.querySelectorAll(".is-selected").forEach((el) => {
+      if (el !== tileEl) el.classList.remove("is-selected");
     });
-    tileEl.classList.add('is-selected');
+    tileEl.classList.add("is-selected");
   }
 
-  tileEl.addEventListener('click', (e) => {
+  tileEl.addEventListener("click", (e) => {
     e.stopPropagation();
     select();
     // Mobile: single tap opens. No double-click on touch. (long-press.js
     // synthesizes contextmenu, so right-click parity is preserved.)
     if (isMobile()) onOpen?.(e);
   });
-  tileEl.addEventListener('dblclick', (e) => {
+  tileEl.addEventListener("dblclick", (e) => {
     e.preventDefault();
     select();
     onOpen?.(e);
@@ -39,14 +43,14 @@ export function wireTileBehaviors(tileEl, container, { onOpen, onContextMenu, on
   // Stashed so keyboard handlers (Enter on the selected tile) can
   // trigger the same open path without resynthesizing a dblclick event.
   tileEl._tileOpen = onOpen;
-  tileEl.addEventListener('contextmenu', (e) => {
+  tileEl.addEventListener("contextmenu", (e) => {
     e.preventDefault();
     e.stopPropagation();
     select();
     onContextMenu?.(e);
   });
   if (onPointerDown) {
-    tileEl.addEventListener('pointerdown', onPointerDown);
+    tileEl.addEventListener("pointerdown", onPointerDown);
   }
 }
 
@@ -54,9 +58,9 @@ export function wireTileBehaviors(tileEl, container, { onOpen, onContextMenu, on
 // container (not on a tile) clear the selection.
 export function wireGridDeselect(container, tileSelector) {
   if (!container) return;
-  container.addEventListener('click', (e) => {
+  container.addEventListener("click", (e) => {
     if (e.target.closest(tileSelector)) return;
-    container.querySelectorAll('.is-selected').forEach((el) => el.classList.remove('is-selected'));
+    container.querySelectorAll(".is-selected").forEach((el) => el.classList.remove("is-selected"));
   });
 }
 
@@ -106,17 +110,17 @@ function snap(v, origin = 0) {
 
 function boundsOf(b) {
   if (!b) return null;
-  if (typeof b === 'function') return b();
+  if (typeof b === "function") return b();
   if (b.getBoundingClientRect) {
     const r = b.getBoundingClientRect();
     // clientWidth/Height exclude any vertical/horizontal scrollbar
     // drawn inside the element's border box — so the marquee stops at
     // the content edge instead of overlapping the scrollbar.
     return {
-      left:   r.left,
-      top:    r.top,
-      right:  r.left + b.clientWidth,
-      bottom: r.top  + b.clientHeight,
+      left: r.left,
+      top: r.top,
+      right: r.left + b.clientWidth,
+      bottom: r.top + b.clientHeight,
     };
   }
   return b;
@@ -125,7 +129,14 @@ function boundsOf(b) {
 /**
  * @param {{ trigger: any, getTiles: any, shouldStart?: any, containment?: any, scrollContainer?: any, appendTo?: any }} opts
  */
-export function wireMarquee({ trigger, getTiles, shouldStart, containment, scrollContainer, appendTo }) {
+export function wireMarquee({
+  trigger,
+  getTiles,
+  shouldStart,
+  containment,
+  scrollContainer,
+  appendTo,
+}) {
   if (!trigger) return () => {};
   function onDown(e) {
     if (e.button !== 0) return;
@@ -144,24 +155,30 @@ export function wireMarquee({ trigger, getTiles, shouldStart, containment, scrol
       let y2 = Math.max(startY, ev.clientY);
       const b = boundsOf(containment);
       if (b) {
-        x1 = Math.max(b.left, x1); y1 = Math.max(b.top, y1);
-        x2 = Math.min(b.right, x2); y2 = Math.min(b.bottom, y2);
+        x1 = Math.max(b.left, x1);
+        y1 = Math.max(b.top, y1);
+        x2 = Math.min(b.right, x2);
+        y2 = Math.min(b.bottom, y2);
       }
       // Snap relative to the container's top-left so the marquee lands
       // on the container's local grid lines. Without a container,
       // origin = 0 (system viewport grid).
       const ox = b ? b.left : 0;
-      const oy = b ? b.top  : 0;
-      x1 = snap(x1, ox); y1 = snap(y1, oy);
-      x2 = snap(x2, ox); y2 = snap(y2, oy);
+      const oy = b ? b.top : 0;
+      x1 = snap(x1, ox);
+      y1 = snap(y1, oy);
+      x2 = snap(x2, ox);
+      y2 = snap(y2, oy);
       // Re-clamp post-snap. Math.round can push outward by up to half
       // a cell — the marquee mustn't extend past the scrollbar / next
       // sibling. The re-clamp uses the exact (possibly fractional)
       // bound so the marquee fits snug at the container's content
       // edge, even when clientWidth/Height isn't cell-aligned.
       if (b) {
-        x1 = Math.max(b.left, x1); y1 = Math.max(b.top, y1);
-        x2 = Math.min(b.right, x2); y2 = Math.min(b.bottom, y2);
+        x1 = Math.max(b.left, x1);
+        y1 = Math.max(b.top, y1);
+        x2 = Math.min(b.right, x2);
+        y2 = Math.min(b.bottom, y2);
       }
       return { x1, y1, x2, y2 };
     }
@@ -177,26 +194,30 @@ export function wireMarquee({ trigger, getTiles, shouldStart, containment, scrol
       // box in the wrong place.
       const host = marquee.offsetParent || document.body;
       const hostRect = host.getBoundingClientRect();
-      marquee.style.left   = (x1 - hostRect.left + host.scrollLeft) + 'px';
-      marquee.style.top    = (y1 - hostRect.top  + host.scrollTop)  + 'px';
-      marquee.style.width  = w + 'px';
-      marquee.style.height = h + 'px';
+      marquee.style.left = x1 - hostRect.left + host.scrollLeft + "px";
+      marquee.style.top = y1 - hostRect.top + host.scrollTop + "px";
+      marquee.style.width = w + "px";
+      marquee.style.height = h + "px";
       for (const tile of getTiles()) {
         const r = tile.getBoundingClientRect();
         const hit = r.left < x2 && r.right > x1 && r.top < y2 && r.bottom > y1;
-        tile.classList.toggle('is-selected',hit);
+        tile.classList.toggle("is-selected", hit);
       }
     }
 
     function autoScroll() {
-      if (!dragging) { scrollRaf = null; return; }
+      if (!dragging) {
+        scrollRaf = null;
+        return;
+      }
       if (scrollContainer) {
         const r = scrollContainer.getBoundingClientRect();
-        let dx = 0, dy = 0;
-        if (lastEv.clientY < r.top + AUTOSCROLL_MARGIN_PX)    dy = -AUTOSCROLL_SPEED_PX;
-        else if (lastEv.clientY > r.bottom - AUTOSCROLL_MARGIN_PX) dy =  AUTOSCROLL_SPEED_PX;
-        if (lastEv.clientX < r.left + AUTOSCROLL_MARGIN_PX)   dx = -AUTOSCROLL_SPEED_PX;
-        else if (lastEv.clientX > r.right - AUTOSCROLL_MARGIN_PX)  dx =  AUTOSCROLL_SPEED_PX;
+        let dx = 0,
+          dy = 0;
+        if (lastEv.clientY < r.top + AUTOSCROLL_MARGIN_PX) dy = -AUTOSCROLL_SPEED_PX;
+        else if (lastEv.clientY > r.bottom - AUTOSCROLL_MARGIN_PX) dy = AUTOSCROLL_SPEED_PX;
+        if (lastEv.clientX < r.left + AUTOSCROLL_MARGIN_PX) dx = -AUTOSCROLL_SPEED_PX;
+        else if (lastEv.clientX > r.right - AUTOSCROLL_MARGIN_PX) dx = AUTOSCROLL_SPEED_PX;
         if (dx || dy) {
           scrollContainer.scrollBy(dx, dy);
           paint(); // re-evaluate intersection with newly-visible tiles
@@ -212,37 +233,47 @@ export function wireMarquee({ trigger, getTiles, shouldStart, containment, scrol
       if (!dragging && Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
       if (!dragging) {
         dragging = true;
-        marquee = document.createElement('div');
-        marquee.className = 'cb-marquee';
+        marquee = document.createElement("div");
+        marquee.className = "cb-marquee";
         (appendTo || document.body).appendChild(marquee);
-        document.body.classList.add('cb-marquee-active');
+        document.body.classList.add("cb-marquee-active");
         if (scrollContainer) scrollRaf = requestAnimationFrame(autoScroll);
       }
       paint();
     }
     function onUp() {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
-      if (scrollRaf) { cancelAnimationFrame(scrollRaf); scrollRaf = null; }
-      if (marquee) { marquee.remove(); marquee = null; }
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      if (scrollRaf) {
+        cancelAnimationFrame(scrollRaf);
+        scrollRaf = null;
+      }
+      if (marquee) {
+        marquee.remove();
+        marquee = null;
+      }
       if (dragging) {
-        document.body.classList.remove('cb-marquee-active');
+        document.body.classList.remove("cb-marquee-active");
         // Browsers fire a synthetic `click` after pointerup, which
         // wireGridDeselect interprets as "click on empty area → clear
         // selection" and wipes the marquee result. Swallow that one click.
-        window.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-        }, { capture: true, once: true });
+        window.addEventListener(
+          "click",
+          (ev) => {
+            ev.stopPropagation();
+          },
+          { capture: true, once: true },
+        );
       }
       dragging = false;
     }
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onUp);
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
   }
-  trigger.addEventListener('pointerdown', onDown);
-  return () => trigger.removeEventListener('pointerdown', onDown);
+  trigger.addEventListener("pointerdown", onDown);
+  return () => trigger.removeEventListener("pointerdown", onDown);
 }
 
 // Returns a key handler that maps Arrow{Left,Right,Up,Down} to a
@@ -264,7 +295,7 @@ export function arrowKeyTileNav({ getTiles }) {
     if (!dir) return false;
     const tiles = getTiles();
     if (!tiles.length) return false;
-    const current = tiles.find((t) => t.classList.contains('is-selected'));
+    const current = tiles.find((t) => t.classList.contains("is-selected"));
     let next;
     if (!current) {
       next = tiles[0];
@@ -272,19 +303,19 @@ export function arrowKeyTileNav({ getTiles }) {
       next = nearestInDirection(current, tiles, dir);
     }
     if (!next) return true; // consumed but nothing to move to
-    for (const t of tiles) t.classList.toggle('is-selected',t === next);
-    if (typeof next.scrollIntoView === 'function') {
-      next.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    for (const t of tiles) t.classList.toggle("is-selected", t === next);
+    if (typeof next.scrollIntoView === "function") {
+      next.scrollIntoView({ block: "nearest", inline: "nearest" });
     }
     return true;
   };
 }
 
 const ARROW_DIRS = {
-  ArrowLeft:  'left',
-  ArrowRight: 'right',
-  ArrowUp:    'up',
-  ArrowDown:  'down',
+  ArrowLeft: "left",
+  ArrowRight: "right",
+  ArrowUp: "up",
+  ArrowDown: "down",
 };
 
 function centerOf(el) {
@@ -305,12 +336,15 @@ function nearestInDirection(current, tiles, dir) {
     // Score: distance along the primary axis + 3× the perpendicular
     // offset. The 3× weight keeps "next row" / "next column" picks in
     // the same lane even when a stray tile is geometrically closer.
-    if (dir === 'right' && dx > 0)      score =  dx + 3 * Math.abs(dy);
-    else if (dir === 'left'  && dx < 0) score = -dx + 3 * Math.abs(dy);
-    else if (dir === 'down'  && dy > 0) score =  dy + 3 * Math.abs(dx);
-    else if (dir === 'up'    && dy < 0) score = -dy + 3 * Math.abs(dx);
+    if (dir === "right" && dx > 0) score = dx + 3 * Math.abs(dy);
+    else if (dir === "left" && dx < 0) score = -dx + 3 * Math.abs(dy);
+    else if (dir === "down" && dy > 0) score = dy + 3 * Math.abs(dx);
+    else if (dir === "up" && dy < 0) score = -dy + 3 * Math.abs(dx);
     else continue;
-    if (score < bestScore) { bestScore = score; best = t; }
+    if (score < bestScore) {
+      bestScore = score;
+      best = t;
+    }
   }
   return best;
 }
@@ -331,9 +365,9 @@ export function startInlineRename(entryPath, { onCommit } = {}) {
   if (!label) return;
   const original = label.textContent;
 
-  const input = document.createElement('input');
-  input.type = 'text';
-  input.className = 'cb-tile-rename';
+  const input = document.createElement("input");
+  input.type = "text";
+  input.className = "cb-tile-rename";
   // Match the label class so the input inherits the same font/size/
   // wrap behavior as the label it replaces.
   input.classList.add(...label.classList);
@@ -346,36 +380,45 @@ export function startInlineRename(entryPath, { onCommit } = {}) {
   const rect = label.getBoundingClientRect();
   const computed = getComputedStyle(label);
   const maxW = parseFloat(computed.maxWidth);
-  const w = Number.isFinite(maxW)
-    ? maxW
-    : (label.parentElement?.clientWidth || rect.width);
-  input.style.width      = w + 'px';
-  input.style.height     = rect.height + 'px';
-  input.style.lineHeight = rect.height + 'px';
+  const w = Number.isFinite(maxW) ? maxW : label.parentElement?.clientWidth || rect.width;
+  input.style.width = w + "px";
+  input.style.height = rect.height + "px";
+  input.style.lineHeight = rect.height + "px";
   label.replaceWith(input);
   // Defer focus a tick — pointerdown that opened the menu may still
   // be settling and could blur the input.
-  setTimeout(() => { input.focus(); input.select(); }, 0);
+  setTimeout(() => {
+    input.focus();
+    input.select();
+  }, 0);
 
   let done = false;
   function finish(commit) {
     if (done) return;
     done = true;
-    const next = (input.value || '').trim();
+    const next = (input.value || "").trim();
     label.textContent = commit && next ? next : original;
     input.replaceWith(label);
     if (commit && next && next !== original) {
-      try { onCommit?.(next); } catch (err) { console.error('[icon-tile] rename commit:', err); }
+      try {
+        onCommit?.(next);
+      } catch (err) {
+        console.error("[icon-tile] rename commit:", err);
+      }
     }
   }
-  input.addEventListener('blur',    () => finish(true));
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter')       { e.preventDefault(); finish(true);  }
-    else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+  input.addEventListener("blur", () => finish(true));
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      finish(true);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      finish(false);
+    }
   });
 }
 
 function cssEscape(s) {
-  return (typeof CSS !== 'undefined' && CSS.escape) ? CSS.escape(s) : String(s).replace(/"/g, '\\"');
+  return typeof CSS !== "undefined" && CSS.escape ? CSS.escape(s) : String(s).replace(/"/g, '\\"');
 }
-

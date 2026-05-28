@@ -12,11 +12,11 @@
 // stripFindHighlights() in index.js's save path removes them before
 // writeById. Closing the panel also unwraps them.
 
-const PANEL_CLASS = 'write-find-panel';
-const HIT_CLASS = 'write-find-hit';
-const ACTIVE_CLASS = 'active';
+const PANEL_CLASS = "write-find-panel";
+const HIT_CLASS = "write-find-hit";
+const ACTIVE_CLASS = "active";
 
-const panels = new WeakMap();  // entry → { panel, ...state }
+const panels = new WeakMap(); // entry → { panel, ...state }
 
 export function openFind(entry, { focusReplace = false } = {}) {
   let state = panels.get(entry);
@@ -24,8 +24,8 @@ export function openFind(entry, { focusReplace = false } = {}) {
   state.panel.hidden = false;
   // Seed the search from the current selection when it's plain text.
   const sel = window.getSelection();
-  const selText = sel && sel.rangeCount > 0 && entry.editor.contains(sel.anchorNode)
-    ? sel.toString().trim() : '';
+  const selText =
+    sel && sel.rangeCount > 0 && entry.editor.contains(sel.anchorNode) ? sel.toString().trim() : "";
   if (selText && selText.length <= 120) {
     state.searchInput.value = selText;
     runSearch(entry, state);
@@ -48,7 +48,7 @@ export function closeFind(entry) {
 // nodes so the DOM doesn't fragment forever). Called from the save
 // path so persisted HTML never carries the temporary highlights.
 export function stripFindHighlights(root) {
-  const spans = root.querySelectorAll('span.' + HIT_CLASS);
+  const spans = root.querySelectorAll("span." + HIT_CLASS);
   for (const span of spans) {
     const parent = span.parentNode;
     while (span.firstChild) parent.insertBefore(span.firstChild, span);
@@ -60,8 +60,8 @@ export function stripFindHighlights(root) {
 function el(tag, attrs = {}, text) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
-    if (k === 'class') node.className = v;
-    else if (k === 'type' || k === 'placeholder' || k === 'title') node.setAttribute(k, v);
+    if (k === "class") node.className = v;
+    else if (k === "type" || k === "placeholder" || k === "title") node.setAttribute(k, v);
     else node[k] = v;
   }
   if (text != null) node.textContent = text;
@@ -69,56 +69,87 @@ function el(tag, attrs = {}, text) {
 }
 
 function mountPanel(entry) {
-  const panel = el('div', { class: PANEL_CLASS, hidden: true });
+  const panel = el("div", { class: PANEL_CLASS, hidden: true });
 
   // Row 1: search + count + nav + close.
-  const row1 = el('div', { class: 'write-find-row' });
-  const searchInput  = el('input', { class: 'write-find-search', type: 'search', placeholder: 'Find' });
-  const countEl      = el('span',  { class: 'write-find-count' }, '0/0');
-  const prevBtn      = el('button', { class: 'write-find-prev', type: 'button', title: 'Previous (Shift+Enter)' });
-  prevBtn.appendChild(el('span', { class: 'px-icon px-chevron-up' }));
-  const nextBtn      = el('button', { class: 'write-find-next', type: 'button', title: 'Next (Enter)' });
-  nextBtn.appendChild(el('span', { class: 'px-icon px-chevron-down' }));
-  const closeBtn     = el('button', { class: 'write-find-close', type: 'button', title: 'Close (Esc)' });
-  closeBtn.appendChild(el('span', { class: 'px-icon px-cancel' }));
+  const row1 = el("div", { class: "write-find-row" });
+  const searchInput = el("input", {
+    class: "write-find-search",
+    type: "search",
+    placeholder: "Find",
+  });
+  const countEl = el("span", { class: "write-find-count" }, "0/0");
+  const prevBtn = el("button", {
+    class: "write-find-prev",
+    type: "button",
+    title: "Previous (Shift+Enter)",
+  });
+  prevBtn.appendChild(el("span", { class: "px-icon px-chevron-up" }));
+  const nextBtn = el("button", { class: "write-find-next", type: "button", title: "Next (Enter)" });
+  nextBtn.appendChild(el("span", { class: "px-icon px-chevron-down" }));
+  const closeBtn = el("button", {
+    class: "write-find-close",
+    type: "button",
+    title: "Close (Esc)",
+  });
+  closeBtn.appendChild(el("span", { class: "px-icon px-cancel" }));
   row1.append(searchInput, countEl, prevBtn, nextBtn, closeBtn);
 
   // Row 2: replace + actions + match-case toggle.
-  const row2 = el('div', { class: 'write-find-row' });
-  const replaceInput = el('input', { class: 'write-find-replace', type: 'text', placeholder: 'Replace' });
-  const replOne      = el('button', { class: 'write-find-replace-one', type: 'button' }, 'Replace');
-  const replAll      = el('button', { class: 'write-find-replace-all', type: 'button' }, 'Replace all');
-  const caseLabel    = el('label', { class: 'write-find-toggle' });
-  const caseToggle   = el('input', { class: 'write-find-case', type: 'checkbox' });
-  caseLabel.append(caseToggle, document.createTextNode(' Match case'));
+  const row2 = el("div", { class: "write-find-row" });
+  const replaceInput = el("input", {
+    class: "write-find-replace",
+    type: "text",
+    placeholder: "Replace",
+  });
+  const replOne = el("button", { class: "write-find-replace-one", type: "button" }, "Replace");
+  const replAll = el("button", { class: "write-find-replace-all", type: "button" }, "Replace all");
+  const caseLabel = el("label", { class: "write-find-toggle" });
+  const caseToggle = el("input", { class: "write-find-case", type: "checkbox" });
+  caseLabel.append(caseToggle, document.createTextNode(" Match case"));
   row2.append(replaceInput, replOne, replAll, caseLabel);
 
   panel.append(row1, row2);
   entry.editor.parentNode.insertBefore(panel, entry.editor);
 
-  const state = { panel, searchInput, replaceInput, countEl, caseToggle, matches: [], activeIdx: -1 };
+  const state = {
+    panel,
+    searchInput,
+    replaceInput,
+    countEl,
+    caseToggle,
+    matches: [],
+    activeIdx: -1,
+  };
   panels.set(entry, state);
 
-  searchInput.addEventListener('input', () => runSearch(entry, state));
-  caseToggle.addEventListener('change', () => runSearch(entry, state));
-  searchInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
+  searchInput.addEventListener("input", () => runSearch(entry, state));
+  caseToggle.addEventListener("change", () => runSearch(entry, state));
+  searchInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
       e.preventDefault();
       step(entry, state, e.shiftKey ? -1 : 1);
-    } else if (e.key === 'Escape') {
+    } else if (e.key === "Escape") {
       e.preventDefault();
       closeFind(entry);
       entry.editor.focus();
     }
   });
-  replaceInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { e.preventDefault(); closeFind(entry); entry.editor.focus(); }
+  replaceInput.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      closeFind(entry);
+      entry.editor.focus();
+    }
   });
-  prevBtn.addEventListener('click', () => step(entry, state, -1));
-  nextBtn.addEventListener('click', () => step(entry, state, 1));
-  closeBtn.addEventListener('click', () => { closeFind(entry); entry.editor.focus(); });
-  replOne.addEventListener('click', () => replaceOne(entry, state));
-  replAll.addEventListener('click', () => replaceAll(entry, state));
+  prevBtn.addEventListener("click", () => step(entry, state, -1));
+  nextBtn.addEventListener("click", () => step(entry, state, 1));
+  closeBtn.addEventListener("click", () => {
+    closeFind(entry);
+    entry.editor.focus();
+  });
+  replOne.addEventListener("click", () => replaceOne(entry, state));
+  replAll.addEventListener("click", () => replaceAll(entry, state));
 
   return state;
 }
@@ -128,7 +159,10 @@ function runSearch(entry, state) {
   state.matches = [];
   state.activeIdx = -1;
   const q = state.searchInput.value;
-  if (!q) { updateCount(state); return; }
+  if (!q) {
+    updateCount(state);
+    return;
+  }
   highlightMatches(entry.editor, q, state.caseToggle.checked, state);
   if (state.matches.length > 0) setActive(state, 0, entry.editor);
   updateCount(state);
@@ -152,7 +186,7 @@ function highlightMatches(root, q, caseSensitive, state) {
     let idx;
     while ((idx = hay.indexOf(needle, cursor)) !== -1) {
       if (idx > cursor) pieces.push(document.createTextNode(node.nodeValue.slice(cursor, idx)));
-      const span = el('span', { class: HIT_CLASS });
+      const span = el("span", { class: HIT_CLASS });
       span.textContent = node.nodeValue.slice(idx, idx + q.length);
       pieces.push(span);
       state.matches.push(span);
@@ -160,7 +194,8 @@ function highlightMatches(root, q, caseSensitive, state) {
       if (q.length === 0) break;
     }
     if (pieces.length === 0) continue;
-    if (cursor < node.nodeValue.length) pieces.push(document.createTextNode(node.nodeValue.slice(cursor)));
+    if (cursor < node.nodeValue.length)
+      pieces.push(document.createTextNode(node.nodeValue.slice(cursor)));
     const frag = document.createDocumentFragment();
     for (const p of pieces) frag.appendChild(p);
     /** @type {Text} */ (node).replaceWith(frag);
@@ -179,7 +214,7 @@ function setActive(state, idx, editor) {
   const span = state.matches[idx];
   if (!span) return;
   span.classList.add(ACTIVE_CLASS);
-  span.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  span.scrollIntoView({ block: "nearest", behavior: "smooth" });
   // Place the editor selection on the active match so Replace acts on it.
   const range = document.createRange();
   range.selectNodeContents(span);

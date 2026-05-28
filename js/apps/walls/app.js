@@ -2,13 +2,13 @@
 // of the cb-window with no external obstacles, just locked-walls and
 // captured territory.
 
-import { mountWindow, getSingletonWindow } from '../../app-mount.js';
-import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
-import { buildToyShell, makeWindowedHost } from '../lib/toy-shell.js';
-import { createGame } from './game.js';
+import { mountWindow, getSingletonWindow } from "../../app-mount.js";
+import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
+import { buildToyShell, makeWindowedHost } from "../lib/toy-shell.js";
+import { createGame } from "./game.js";
 
-const TITLE = 'Walls';
-const APP_ID = 'walls-app';
+const TITLE = "Walls";
+const APP_ID = "walls-app";
 
 export function create() {
   let win = null;
@@ -22,7 +22,7 @@ export function create() {
 
   function isVisible() {
     const w = getSingletonWindow(APP_ID);
-    return !!(w && !w.classList.contains('minimized'));
+    return !!(w && !w.classList.contains("minimized"));
   }
 
   async function show() {
@@ -39,18 +39,24 @@ export function create() {
   }
 
   function onQuit() {
-    if (game) { game.destroy(); game = null; }
-    if (host) { host.teardown(); host = null; }
+    if (game) {
+      game.destroy();
+      game = null;
+    }
+    if (host) {
+      host.teardown();
+      host = null;
+    }
     win = null;
     levelEl = coverageEl = livesEl = dirBtn = null;
     mountPromise = null;
   }
 
   function applyState(state) {
-    if (levelEl) levelEl.textContent = 'LV ' + state.level;
-    if (coverageEl) coverageEl.textContent = state.coveragePct + '% / ' + state.targetPct + '%';
-    if (livesEl) livesEl.textContent = 'LIVES ' + state.lives;
-    if (dirBtn) dirBtn.textContent = state.direction === 'v' ? 'DIR ↕' : 'DIR ↔';
+    if (levelEl) levelEl.textContent = "LV " + state.level;
+    if (coverageEl) coverageEl.textContent = state.coveragePct + "% / " + state.targetPct + "%";
+    if (livesEl) livesEl.textContent = "LIVES " + state.lives;
+    if (dirBtn) dirBtn.textContent = state.direction === "v" ? "DIR ↕" : "DIR ↔";
   }
 
   function ensureMounted() {
@@ -61,23 +67,23 @@ export function create() {
   async function buildWindow() {
     const { wrapper, toolbar, area, statusbar } = buildToyShell();
 
-    const restartBtn = document.createElement('button');
-    restartBtn.className = 'cb-toolbar-btn';
-    restartBtn.textContent = 'New Game';
-    dirBtn = document.createElement('button');
-    dirBtn.className = 'cb-toolbar-btn';
-    dirBtn.title = 'Toggle wall direction (Space)';
-    dirBtn.textContent = 'DIR ↕';
+    const restartBtn = document.createElement("button");
+    restartBtn.className = "cb-toolbar-btn";
+    restartBtn.textContent = "New Game";
+    dirBtn = document.createElement("button");
+    dirBtn.className = "cb-toolbar-btn";
+    dirBtn.title = "Toggle wall direction (Space)";
+    dirBtn.textContent = "DIR ↕";
     toolbar.append(restartBtn, dirBtn);
 
-    levelEl = document.createElement('span');
-    levelEl.textContent = 'LV 1';
-    coverageEl = document.createElement('span');
-    coverageEl.textContent = '0% / 75%';
-    livesEl = document.createElement('span');
-    livesEl.textContent = 'LIVES 3';
-    const spacer = document.createElement('span');
-    spacer.className = 'spacer';
+    levelEl = document.createElement("span");
+    levelEl.textContent = "LV 1";
+    coverageEl = document.createElement("span");
+    coverageEl.textContent = "0% / 75%";
+    livesEl = document.createElement("span");
+    livesEl.textContent = "LIVES 3";
+    const spacer = document.createElement("span");
+    spacer.className = "spacer";
     statusbar.append(levelEl, coverageEl, spacer, livesEl);
 
     win = await mountWindow({
@@ -92,10 +98,10 @@ export function create() {
       body: wrapper,
     });
 
-    restartBtn.addEventListener('click', () => game?.restart());
-    dirBtn.addEventListener('click', () => game?.toggleDirection());
+    restartBtn.addEventListener("click", () => game?.restart());
+    dirBtn.addEventListener("click", () => game?.toggleDirection());
 
-    host = makeWindowedHost({ root: area, win, pointerEvents: 'auto' });
+    host = makeWindowedHost({ root: area, win, pointerEvents: "auto" });
   }
 
   return { show, hide, isVisible, onQuit };

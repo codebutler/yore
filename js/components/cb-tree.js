@@ -51,7 +51,7 @@ class CbTree extends HTMLElement {
   connectedCallback() {
     if (this._init) return;
     this._init = true;
-    if (!this.hasAttribute('role')) this.setAttribute('role', 'tree');
+    if (!this.hasAttribute("role")) this.setAttribute("role", "tree");
     this._render();
   }
 
@@ -59,16 +59,18 @@ class CbTree extends HTMLElement {
     this._nodes = Array.isArray(v) ? v : [];
     if (this._init) this._render();
   }
-  get nodes() { return this._nodes; }
+  get nodes() {
+    return this._nodes;
+  }
 
   set expanded(v) {
-    this._expanded = v instanceof Set
-      ? new Set(v)
-      : new Set(Array.isArray(v) ? v : []);
+    this._expanded = v instanceof Set ? new Set(v) : new Set(Array.isArray(v) ? v : []);
     if (this._init) this._render();
   }
   /** Returns a copy — mutate the returned Set freely. */
-  get expanded() { return new Set(this._expanded); }
+  get expanded() {
+    return new Set(this._expanded);
+  }
 
   set value(v) {
     const next = v == null ? null : String(v);
@@ -76,7 +78,9 @@ class CbTree extends HTMLElement {
     this._value = next;
     if (this._init) this._render();
   }
-  get value() { return this._value; }
+  get value() {
+    return this._value;
+  }
 
   /** Expand the given branch id (no-op if already expanded or missing). */
   expand(id) {
@@ -107,51 +111,52 @@ class CbTree extends HTMLElement {
   }
 
   _buildRow(node, depth, isBranch) {
-    const row = document.createElement('div');
-    row.className = 'cb-tree-row ' + (isBranch ? 'is-branch' : 'is-leaf');
+    const row = document.createElement("div");
+    row.className = "cb-tree-row " + (isBranch ? "is-branch" : "is-leaf");
     row.dataset.nodeId = node.id;
-    row.style.setProperty('--cb-tree-depth', String(depth));
+    row.style.setProperty("--cb-tree-depth", String(depth));
     if (node.title) row.title = node.title;
-    if (node.id === this._value) row.classList.add('is-selected');
-    row.setAttribute('role', 'treeitem');
-    if (isBranch) row.setAttribute('aria-expanded', this._expanded.has(node.id) ? 'true' : 'false');
+    if (node.id === this._value) row.classList.add("is-selected");
+    row.setAttribute("role", "treeitem");
+    if (isBranch) row.setAttribute("aria-expanded", this._expanded.has(node.id) ? "true" : "false");
 
     if (isBranch) {
-      const twist = document.createElement('span');
+      const twist = document.createElement("span");
       const isOpen = this._expanded.has(node.id);
-      twist.className = 'cb-tree-twist px-icon ' + (isOpen ? 'px-chevron-down' : 'px-chevron-right');
-      twist.dataset.role = 'twist';
+      twist.className =
+        "cb-tree-twist px-icon " + (isOpen ? "px-chevron-down" : "px-chevron-right");
+      twist.dataset.role = "twist";
       row.appendChild(twist);
     } else {
       // Reserve the same width as the twist so labels align across
       // branches and leaves at the same depth.
-      const spacer = document.createElement('span');
-      spacer.className = 'cb-tree-leaf-spacer';
+      const spacer = document.createElement("span");
+      spacer.className = "cb-tree-leaf-spacer";
       row.appendChild(spacer);
     }
 
     if (node.icon) {
-      const icon = document.createElement('span');
-      icon.className = 'cb-tree-icon px-icon ' + node.icon;
+      const icon = document.createElement("span");
+      icon.className = "cb-tree-icon px-icon " + node.icon;
       row.appendChild(icon);
     }
 
-    const label = document.createElement('span');
-    label.className = 'cb-tree-label';
-    label.textContent = node.label || '';
+    const label = document.createElement("span");
+    label.className = "cb-tree-label";
+    label.textContent = node.label || "";
     row.appendChild(label);
 
     if (node.count != null) {
-      const count = document.createElement('span');
-      count.className = 'cb-tree-count';
+      const count = document.createElement("span");
+      count.className = "cb-tree-count";
       count.textContent = `(${node.count})`;
       row.appendChild(count);
     }
 
-    row.addEventListener('click', (e) => {
+    row.addEventListener("click", (e) => {
       e.stopPropagation();
       const target = /** @type {HTMLElement} */ (e.target);
-      const onTwist = target.dataset?.role === 'twist';
+      const onTwist = target.dataset?.role === "twist";
       if (isBranch && onTwist) {
         this._toggle(node);
         return;
@@ -160,10 +165,12 @@ class CbTree extends HTMLElement {
       // consumers can use the event as an "activate" signal.
       this._value = node.id;
       this._render();
-      this.dispatchEvent(new CustomEvent('tree-select', {
-        detail: { id: node.id, node, kind: isBranch ? 'branch' : 'leaf' },
-        bubbles: true,
-      }));
+      this.dispatchEvent(
+        new CustomEvent("tree-select", {
+          detail: { id: node.id, node, kind: isBranch ? "branch" : "leaf" },
+          bubbles: true,
+        }),
+      );
       // Auto-expand a collapsed branch when its label is clicked — the
       // user's intent is "show me what's in here", same as Finder.
       if (isBranch && !this._expanded.has(node.id)) {
@@ -177,12 +184,14 @@ class CbTree extends HTMLElement {
   _toggle(node) {
     const willExpand = !this._expanded.has(node.id);
     if (willExpand) this._expanded.add(node.id);
-    else            this._expanded.delete(node.id);
+    else this._expanded.delete(node.id);
     this._render();
-    this.dispatchEvent(new CustomEvent('tree-toggle', {
-      detail: { id: node.id, node, expanded: willExpand },
-      bubbles: true,
-    }));
+    this.dispatchEvent(
+      new CustomEvent("tree-toggle", {
+        detail: { id: node.id, node, expanded: willExpand },
+        bubbles: true,
+      }),
+    );
   }
 }
-customElements.define('cb-tree', CbTree);
+customElements.define("cb-tree", CbTree);

@@ -58,10 +58,10 @@ export function renderMentions(text, { selfScreenName = null, inner = null } = {
       const before = text.slice(cursor, m.index);
       frag.appendChild(inner ? inner(before) : document.createTextNode(before));
     }
-    const span = document.createElement('span');
-    span.className = 'cb-talk-mention';
-    if (me && m.name.toLowerCase() === me) span.classList.add('cb-talk-mention-self');
-    span.textContent = '@' + m.name;
+    const span = document.createElement("span");
+    span.className = "cb-talk-mention";
+    if (me && m.name.toLowerCase() === me) span.classList.add("cb-talk-mention-self");
+    span.textContent = "@" + m.name;
     frag.appendChild(span);
     cursor = m.index + m.length;
   }
@@ -84,12 +84,12 @@ export function renderMentions(text, { selfScreenName = null, inner = null } = {
 // or punctuation after the name immediately exits context.
 export function getMentionContext(textarea) {
   if (!textarea) return null;
-  const value = textarea.value || '';
+  const value = textarea.value || "";
   const caret = textarea.selectionStart ?? value.length;
   let i = caret;
   while (i > 0) {
     const ch = value[i - 1];
-    if (ch === '@') {
+    if (ch === "@") {
       if (i - 1 > 0) {
         const prev = value[i - 2];
         if (/[A-Za-z0-9_]/.test(prev)) return null;
@@ -107,9 +107,9 @@ export function getMentionContext(textarea) {
 // autocomplete popup when the user picks a member.
 export function commitMention(textarea, mentionStart, name) {
   if (!textarea) return;
-  const value = textarea.value || '';
+  const value = textarea.value || "";
   const caret = textarea.selectionStart ?? value.length;
-  const insert = '@' + name + ' ';
+  const insert = "@" + name + " ";
   textarea.value = value.slice(0, mentionStart) + insert + value.slice(caret);
   const next = mentionStart + insert.length;
   textarea.setSelectionRange(next, next);

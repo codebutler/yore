@@ -3,9 +3,9 @@
 // Escape / Arrow / Enter / Tab / first-letter via the global broker so the
 // active game doesn't also see them.
 
-import { pushHandler } from './keyboard.js';
+import { pushHandler } from "./keyboard.js";
 
-const HIGHLIGHT_CLASS = 'is-highlighted';
+const HIGHLIGHT_CLASS = "is-highlighted";
 
 // Wire a freshly-mounted context menu for keyboard navigation. `items` is an
 // array of { el, label, activate, expand? } — the elements live inside
@@ -21,15 +21,18 @@ export function wireContextMenuKeyboard(menuEl, items, onClose, opts = {}) {
   if (items.length === 0) return () => {};
 
   // Start highlight on the first .is-current item if any, else the first.
-  let active = items.findIndex(it => it.el.classList.contains('is-current'));
+  let active = items.findIndex((it) => it.el.classList.contains("is-current"));
   if (active < 0) active = 0;
   applyHighlight(items, active);
 
   // Mouse hover updates the active index so the keyboard and pointer never
   // disagree about which item is "selected".
   items.forEach((it, i) => {
-    it.el.addEventListener('mousemove', () => {
-      if (active !== i) { active = i; applyHighlight(items, active); }
+    it.el.addEventListener("mousemove", () => {
+      if (active !== i) {
+        active = i;
+        applyHighlight(items, active);
+      }
     });
   });
 
@@ -50,41 +53,47 @@ export function wireContextMenuKeyboard(menuEl, items, onClose, opts = {}) {
     return false;
   }
 
-  const unregister = pushHandler('context-menu', (e) => {
-    if (e.key === 'Escape') {
+  const unregister = pushHandler("context-menu", (e) => {
+    if (e.key === "Escape") {
       onClose();
       return true;
     }
-    if (e.key === 'ArrowDown') {
+    if (e.key === "ArrowDown") {
       active = (active + 1) % items.length;
       applyHighlight(items, active);
       return true;
     }
-    if (e.key === 'ArrowUp') {
+    if (e.key === "ArrowUp") {
       active = (active - 1 + items.length) % items.length;
       applyHighlight(items, active);
       return true;
     }
-    if (e.key === 'Home') {
+    if (e.key === "Home") {
       active = 0;
       applyHighlight(items, active);
       return true;
     }
-    if (e.key === 'End') {
+    if (e.key === "End") {
       active = items.length - 1;
       applyHighlight(items, active);
       return true;
     }
-    if (e.key === 'ArrowRight') {
+    if (e.key === "ArrowRight") {
       const it = items[active];
-      if (it && it.expand) { it.expand(); return true; }
+      if (it && it.expand) {
+        it.expand();
+        return true;
+      }
       return false;
     }
-    if (e.key === 'ArrowLeft') {
-      if (opts.onLeft) { opts.onLeft(); return true; }
+    if (e.key === "ArrowLeft") {
+      if (opts.onLeft) {
+        opts.onLeft();
+        return true;
+      }
       return false;
     }
-    if (e.key === 'Enter' || e.key === ' ') {
+    if (e.key === "Enter" || e.key === " ") {
       // activate may return false to opt out of the auto-close (e.g.
       // submenu-parent rows that want the parent to stay visible while
       // the flyout shows).
@@ -92,7 +101,7 @@ export function wireContextMenuKeyboard(menuEl, items, onClose, opts = {}) {
       if (ret !== false) onClose();
       return true;
     }
-    if (e.key === 'Tab') {
+    if (e.key === "Tab") {
       onClose();
       return true;
     }
@@ -112,7 +121,7 @@ function applyHighlight(items, idx) {
   }
   // Scroll the highlighted row into view for long menus.
   const el = items[idx]?.el;
-  if (el && typeof el.scrollIntoView === 'function') {
-    el.scrollIntoView({ block: 'nearest' });
+  if (el && typeof el.scrollIntoView === "function") {
+    el.scrollIntoView({ block: "nearest" });
   }
 }

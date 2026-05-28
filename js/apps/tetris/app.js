@@ -4,14 +4,14 @@
 // Snake/Arkanoid/Mines do. SCORE/LINES/LEVEL live in cb-statusbar;
 // piece previews stay on the canvas side panel.
 
-import { mountWindow, getSingletonWindow } from '../../app-mount.js';
-import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
-import { buildToyShell, makeWindowedHost } from '../lib/toy-shell.js';
-import { createGame } from './game.js';
-import * as music from './audio.js';
+import { mountWindow, getSingletonWindow } from "../../app-mount.js";
+import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
+import { buildToyShell, makeWindowedHost } from "../lib/toy-shell.js";
+import { createGame } from "./game.js";
+import * as music from "./audio.js";
 
-const TITLE = 'Tetris';
-const APP_ID = 'tetris-app';
+const TITLE = "Tetris";
+const APP_ID = "tetris-app";
 
 export function create() {
   let win = null;
@@ -27,7 +27,7 @@ export function create() {
 
   function isVisible() {
     const w = getSingletonWindow(APP_ID);
-    return !!(w && !w.classList.contains('minimized'));
+    return !!(w && !w.classList.contains("minimized"));
   }
 
   async function show() {
@@ -40,7 +40,9 @@ export function create() {
     // Kick the synth + soundfont + MIDI load off in the background so
     // hitting the music button feels instant. Best-effort — failures
     // surface only when the user actually toggles music on.
-    music.preload().catch(() => { /* logged inside preload */ });
+    music.preload().catch(() => {
+      /* logged inside preload */
+    });
   }
 
   function hide() {
@@ -54,23 +56,30 @@ export function create() {
 
   function onQuit() {
     music.stop();
-    if (musicSyncId) { clearInterval(musicSyncId); musicSyncId = null; }
-    if (game) { game.destroy(); game = null; }
-    if (host) { host.teardown(); host = null; }
+    if (musicSyncId) {
+      clearInterval(musicSyncId);
+      musicSyncId = null;
+    }
+    if (game) {
+      game.destroy();
+      game = null;
+    }
+    if (host) {
+      host.teardown();
+      host = null;
+    }
     win = null;
     scoreEl = linesEl = levelEl = pauseBtn = musicBtn = null;
     mountPromise = null;
   }
 
   function applyState(state) {
-    if (scoreEl) scoreEl.textContent = 'SCORE ' + state.score;
-    if (linesEl) linesEl.textContent = 'LINES ' + state.lines;
-    if (levelEl) levelEl.textContent = 'LEVEL ' + state.level;
+    if (scoreEl) scoreEl.textContent = "SCORE " + state.score;
+    if (linesEl) linesEl.textContent = "LINES " + state.lines;
+    if (levelEl) levelEl.textContent = "LEVEL " + state.level;
     if (pauseBtn) {
       pauseBtn.textContent =
-        state.phase === 'gameover' ? 'New Game' :
-        state.phase === 'paused'   ? 'Resume'   :
-        'Pause';
+        state.phase === "gameover" ? "New Game" : state.phase === "paused" ? "Resume" : "Pause";
     }
   }
 
@@ -82,28 +91,28 @@ export function create() {
   async function buildWindow() {
     const { wrapper, toolbar, area, statusbar } = buildToyShell();
 
-    const restartBtn = document.createElement('button');
-    restartBtn.className = 'cb-toolbar-btn';
-    restartBtn.textContent = 'New Game';
-    restartBtn.title = 'Restart (R)';
-    pauseBtn = document.createElement('button');
-    pauseBtn.className = 'cb-toolbar-btn';
-    pauseBtn.textContent = 'Pause';
-    pauseBtn.title = 'Pause (P)';
-    musicBtn = document.createElement('button');
-    musicBtn.className = 'cb-toolbar-btn cb-toolbar-btn--icon';
-    musicBtn.title = 'Music (M)';
-    const musicIcon = document.createElement('span');
-    musicIcon.className = 'px-icon px-music';
+    const restartBtn = document.createElement("button");
+    restartBtn.className = "cb-toolbar-btn";
+    restartBtn.textContent = "New Game";
+    restartBtn.title = "Restart (R)";
+    pauseBtn = document.createElement("button");
+    pauseBtn.className = "cb-toolbar-btn";
+    pauseBtn.textContent = "Pause";
+    pauseBtn.title = "Pause (P)";
+    musicBtn = document.createElement("button");
+    musicBtn.className = "cb-toolbar-btn cb-toolbar-btn--icon";
+    musicBtn.title = "Music (M)";
+    const musicIcon = document.createElement("span");
+    musicIcon.className = "px-icon px-music";
     musicBtn.appendChild(musicIcon);
     toolbar.append(restartBtn, pauseBtn, musicBtn);
 
-    scoreEl = document.createElement('span');
-    scoreEl.textContent = 'SCORE 0';
-    linesEl = document.createElement('span');
-    linesEl.textContent = 'LINES 0';
-    levelEl = document.createElement('span');
-    levelEl.textContent = 'LEVEL 1';
+    scoreEl = document.createElement("span");
+    scoreEl.textContent = "SCORE 0";
+    linesEl = document.createElement("span");
+    linesEl.textContent = "LINES 0";
+    levelEl = document.createElement("span");
+    levelEl.textContent = "LEVEL 1";
     statusbar.append(scoreEl, linesEl, levelEl);
 
     win = await mountWindow({
@@ -119,12 +128,15 @@ export function create() {
     });
     // 10x20 playfield at ~22px cells + ~140px side panel + window chrome.
 
-    restartBtn.addEventListener('click', () => game?.restart());
-    pauseBtn.addEventListener('click', () => game?.togglePause());
-    musicBtn.addEventListener('click', () => { music.toggle(); syncMusicBtn(); });
+    restartBtn.addEventListener("click", () => game?.restart());
+    pauseBtn.addEventListener("click", () => game?.togglePause());
+    musicBtn.addEventListener("click", () => {
+      music.toggle();
+      syncMusicBtn();
+    });
 
     function syncMusicBtn() {
-      if (musicBtn) musicBtn.classList.toggle('is-active', music.isOn());
+      if (musicBtn) musicBtn.classList.toggle("is-active", music.isOn());
     }
     // Re-sync periodically so M-key toggles + external player state
     // changes reflect on the button. Cheap enough that polling beats
@@ -132,7 +144,7 @@ export function create() {
     musicSyncId = setInterval(syncMusicBtn, 500);
     syncMusicBtn();
 
-    host = makeWindowedHost({ root: area, win, pointerEvents: 'auto' });
+    host = makeWindowedHost({ root: area, win, pointerEvents: "auto" });
   }
 
   return { show, hide, isVisible, onQuit };

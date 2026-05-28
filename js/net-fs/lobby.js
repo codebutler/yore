@@ -7,24 +7,28 @@
 // Exposes the {sendReq, recvReq, sendResp, recvResp} action handles so
 // host.js and client.js can use them without re-entering Trystero.
 
-import { getTrystero, noteActivity } from '../network/index.js';
-import { installPresenceProtocol } from '../network/presence.js';
-import { getIdentity } from './identity.js';
-import { emit as busEmit } from '../bus.js';
+import { getTrystero, noteActivity } from "../network/index.js";
+import { installPresenceProtocol } from "../network/presence.js";
+import { getIdentity } from "./identity.js";
+import { emit as busEmit } from "../bus.js";
 import {
-  ROOM, APP_ID,
-  ACT_HELLO, ACT_REQ, ACT_RESP,
-  HEARTBEAT_MS, STALE_MS,
+  ROOM,
+  APP_ID,
+  ACT_HELLO,
+  ACT_REQ,
+  ACT_RESP,
+  HEARTBEAT_MS,
+  STALE_MS,
   PROTOCOL_VERSION,
-} from './protocol.js';
+} from "./protocol.js";
 
 // Bus topic for roster changes. Subscribers re-query getRoster().
-export const TOPIC_ROSTER_CHANGED = 'cb.netfs.roster-changed';
+export const TOPIC_ROSTER_CHANGED = "cb.netfs.roster-changed";
 
 let room = null;
 let actions = null;
 let staleSweepTimer = null;
-let presence = null;         // installPresenceProtocol's handle ({ announce, stop })
+let presence = null; // installPresenceProtocol's handle ({ announce, stop })
 let identity = null;
 
 // peerId → { hostname, pubkey, peerId, ts }
@@ -58,10 +62,10 @@ export async function start() {
   const trystero = getTrystero();
   room = trystero.joinRoom({ appId: APP_ID }, ROOM);
 
-  const [sendReq,   recvReq]   = room.makeAction(ACT_REQ);
-  const [sendResp,  recvResp]  = room.makeAction(ACT_RESP);
+  const [sendReq, recvReq] = room.makeAction(ACT_REQ);
+  const [sendResp, recvResp] = room.makeAction(ACT_RESP);
   actions = {
-    sendReq:  wrapSend(sendReq),
+    sendReq: wrapSend(sendReq),
     recvReq,
     sendResp: wrapSend(sendResp),
     recvResp,
@@ -80,7 +84,7 @@ export async function start() {
       ts: Date.now(),
     }),
     recv: (payload, peerId) => {
-      noteActivity('rx');
+      noteActivity("rx");
       handleHello(payload, peerId);
     },
   });
@@ -103,14 +107,24 @@ export async function start() {
 // runs our build() callback each time, so this picks up whatever
 // identity holds right now.
 export async function broadcastHello() {
-  identity = await getIdentity();  // refresh in case hostname changed
+  identity = await getIdentity(); // refresh in case hostname changed
   presence?.announce();
 }
 
 export function stop() {
-  if (presence) { presence.stop(); presence = null; }
-  if (staleSweepTimer) { clearInterval(staleSweepTimer); staleSweepTimer = null; }
-  if (room) { try { room.leave(); } catch {} }
+  if (presence) {
+    presence.stop();
+    presence = null;
+  }
+  if (staleSweepTimer) {
+    clearInterval(staleSweepTimer);
+    staleSweepTimer = null;
+  }
+  if (room) {
+    try {
+      room.leave();
+    } catch {}
+  }
   room = null;
   actions = null;
   identity = null;
@@ -120,9 +134,9 @@ export function stop() {
 }
 
 function handleHello(payload, peerId) {
-  if (!payload || typeof payload !== 'object') return;
+  if (!payload || typeof payload !== "object") return;
   if (payload.v !== PROTOCOL_VERSION) return;
-  if (typeof payload.hostname !== 'string' || typeof payload.pubkey !== 'string') return;
+  if (typeof payload.hostname !== "string" || typeof payload.pubkey !== "string") return;
   // Ignore our own broadcast if it loops back somehow (Trystero shouldn't,
   // but cheap to guard).
   // (peerId is opaque; identifying self requires comparing pubkey.)
@@ -153,7 +167,7 @@ function sweepStale() {
 
 function wrapSend(fn) {
   return function tracedSend(payload, target) {
-    noteActivity('tx');
+    noteActivity("tx");
     return fn(payload, target);
   };
 }

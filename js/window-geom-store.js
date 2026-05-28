@@ -8,23 +8,29 @@
 // Apps with their own geometry storage (Stickies persists into the VFS
 // record) opt out via `rememberGeom: false` in the mount manifest.
 
-const STORAGE_KEY = 'cb.window-geoms';
+const STORAGE_KEY = "cb.window-geoms";
 
 function readAll() {
-  try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}; }
-  catch { return {}; }
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+  } catch {
+    return {};
+  }
 }
 
 function writeAll(all) {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(all)); }
-  catch { /* private mode, quota, etc. */ }
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
+  } catch {
+    /* private mode, quota, etc. */
+  }
 }
 
 export function loadGeom(key) {
   if (!key) return null;
   const all = readAll();
   const g = all[key];
-  if (!g || typeof g !== 'object') return null;
+  if (!g || typeof g !== "object") return null;
   return g;
 }
 

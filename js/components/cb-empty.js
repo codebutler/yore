@@ -8,4 +8,4 @@
 // a position:absolute container; inline uses just drop it in flow.
 
 class CbEmpty extends HTMLElement {}
-customElements.define('cb-empty', CbEmpty);
+customElements.define("cb-empty", CbEmpty);

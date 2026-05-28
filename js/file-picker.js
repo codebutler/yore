@@ -35,29 +35,31 @@
 // double-check `selectedPaths` after the dialog resolves and return
 // null if there's no selection, so Enter-without-selection cancels.
 
-import { customDialog } from './dialog.js';
-import { createFolderView } from './folder-view.js';
-import { createGlyph } from './icon-glyph.js';
-import { createPathBar } from './path-bar.js';
-import { pushHandler, isTextInput } from './keyboard.js';
+import { customDialog } from "./dialog.js";
+import { createFolderView } from "./folder-view.js";
+import { createGlyph } from "./icon-glyph.js";
+import { createPathBar } from "./path-bar.js";
+import { pushHandler, isTextInput } from "./keyboard.js";
 
-const VIEW_KEY = 'cb.file-picker.view';
+const VIEW_KEY = "cb.file-picker.view";
 
 const SHORTCUTS = [
-  { path: '/',                icon: 'px-pc-case',   label: 'PC' },
-  { path: '/Home',            icon: 'px-home',      label: 'Home' },
-  { path: '/Home/Desktop',    icon: 'px-grid-2x2',  label: 'Desktop' },
-  { path: '/Home/Documents',  icon: 'px-file-text', label: 'Documents' },
-  { path: '/Network',         icon: 'px-cloud',     label: 'Network' },
+  { path: "/", icon: "px-pc-case", label: "PC" },
+  { path: "/Home", icon: "px-home", label: "Home" },
+  { path: "/Home/Desktop", icon: "px-grid-2x2", label: "Desktop" },
+  { path: "/Home/Documents", icon: "px-file-text", label: "Documents" },
+  { path: "/Network", icon: "px-cloud", label: "Network" },
 ];
 
 function defaultTitleFor(mode) {
-  if (mode === 'directory') return 'Choose Folder';
-  if (mode === 'save') return 'Save As';
-  return 'Open File';
+  if (mode === "directory") return "Choose Folder";
+  if (mode === "save") return "Save As";
+  return "Open File";
 }
 
-function basename(p) { return p ? p.slice(p.lastIndexOf('/') + 1) : ''; }
+function basename(p) {
+  return p ? p.slice(p.lastIndexOf("/") + 1) : "";
+}
 
 // Derive a positive-type filter for folder-view from the picker's mode + accept
 // list. Returns an array of type strings to pass as selectableTypes, or null
@@ -65,16 +67,18 @@ function basename(p) { return p ? p.slice(p.lastIndexOf('/') + 1) : ''; }
 // 'file' mode case (exclude folders) because selectableTypes is positive-only.
 function selectableTypesFor(mode, accept) {
   if (accept && accept.length) return accept;
-  if (mode === 'directory') return ['folder'];
+  if (mode === "directory") return ["folder"];
   return null; // 'file' and 'any' with no accept list have no positive filter
 }
 
 function loadView() {
   const v = localStorage.getItem(VIEW_KEY);
-  return /** @type {'list' | 'icons'} */ (v === 'list' ? 'list' : 'icons');
+  return /** @type {'list' | 'icons'} */ (v === "list" ? "list" : "icons");
 }
 function saveView(v) {
-  try { localStorage.setItem(VIEW_KEY, v); } catch {}
+  try {
+    localStorage.setItem(VIEW_KEY, v);
+  } catch {}
 }
 
 // Exact match only — a shortcut highlights when you're *at* that folder,
@@ -87,15 +91,15 @@ function activeShortcut(currentPath) {
 /** @param {{ title?: string, mode?: string, startPath?: string, okLabel?: string, accept?: string[], multi?: boolean, defaultName?: string, parent?: any }} [opts] */
 export async function pickPath({
   title,
-  mode = 'any',
-  startPath = '/',
-  okLabel = 'Choose',
+  mode = "any",
+  startPath = "/",
+  okLabel = "Choose",
   accept,
   multi = false,
-  defaultName = '',
+  defaultName = "",
   parent,
 } = {}) {
-  let currentPath = startPath || '/';
+  let currentPath = startPath || "/";
   let viewMode = loadView();
   let selectedPaths = /** @type {Set<string>} */ (new Set());
   let lastSelectedEntry = /** @type {any} */ (null);
@@ -107,9 +111,15 @@ export async function pickPath({
   const history = [currentPath];
   let cursor = 0;
 
-  function canGoBack()    { return cursor > 0; }
-  function canGoForward() { return cursor < history.length - 1; }
-  function canGoUp()      { return currentPath !== '/'; }
+  function canGoBack() {
+    return cursor > 0;
+  }
+  function canGoForward() {
+    return cursor < history.length - 1;
+  }
+  function canGoUp() {
+    return currentPath !== "/";
+  }
 
   function pushHistory(next) {
     // Truncate forward stack, then push.
@@ -132,8 +142,8 @@ export async function pickPath({
   }
   function goUp() {
     if (!canGoUp()) return;
-    const i = currentPath.lastIndexOf('/');
-    const next = i <= 0 ? '/' : currentPath.slice(0, i);
+    const i = currentPath.lastIndexOf("/");
+    const next = i <= 0 ? "/" : currentPath.slice(0, i);
     navigateTo(next); // navigateTo handles history push + view.navigate
   }
 
@@ -148,41 +158,41 @@ export async function pickPath({
     view.navigate(currentPath);
   }
 
-  const wrap = document.createElement('div');
-  wrap.className = 'cb-file-picker';
+  const wrap = document.createElement("div");
+  wrap.className = "cb-file-picker";
 
-  const body = document.createElement('div');
-  body.className = 'cb-file-picker-body';
+  const body = document.createElement("div");
+  body.className = "cb-file-picker-body";
   wrap.appendChild(body);
 
   // Save mode: a filename field below the listing. Navigate folders to
   // pick a destination directory; clicking a file copies its name into
   // the field (for overwrite).
-  if (mode === 'save') {
-    const savebar = document.createElement('div');
-    savebar.className = 'cb-file-picker-savebar';
-    const label = document.createElement('span');
-    label.className = 'cb-file-picker-savebar-label';
-    label.textContent = 'Save As:';
-    nameInput = document.createElement('input');
-    nameInput.type = 'text';
-    nameInput.className = 'cb-file-picker-name';
-    nameInput.value = defaultName || '';
-    nameInput.addEventListener('input', updatePrimary);
+  if (mode === "save") {
+    const savebar = document.createElement("div");
+    savebar.className = "cb-file-picker-savebar";
+    const label = document.createElement("span");
+    label.className = "cb-file-picker-savebar-label";
+    label.textContent = "Save As:";
+    nameInput = document.createElement("input");
+    nameInput.type = "text";
+    nameInput.className = "cb-file-picker-name";
+    nameInput.value = defaultName || "";
+    nameInput.addEventListener("input", updatePrimary);
     savebar.append(label, nameInput);
     wrap.appendChild(savebar);
   }
 
-  const sidebar = document.createElement('div');
-  sidebar.className = 'cb-file-picker-sidebar';
+  const sidebar = document.createElement("div");
+  sidebar.className = "cb-file-picker-sidebar";
   body.appendChild(sidebar);
 
-  const pane = document.createElement('div');
-  pane.className = 'cb-file-picker-pane';
+  const pane = document.createElement("div");
+  pane.className = "cb-file-picker-pane";
   body.appendChild(pane);
 
-  const topbar = document.createElement('div');
-  topbar.className = 'cb-file-picker-topbar';
+  const topbar = document.createElement("div");
+  topbar.className = "cb-file-picker-topbar";
   pane.appendChild(topbar);
 
   // Nav buttons + breadcrumb/type-a-path hybrid (shared with Filer). The
@@ -190,13 +200,17 @@ export async function pickPath({
   const pathBar = createPathBar({
     path: currentPath,
     onNavigate: navigateTo,
-    goBack, goForward, goUp,
-    canGoBack, canGoForward, canGoUp,
+    goBack,
+    goForward,
+    goUp,
+    canGoBack,
+    canGoForward,
+    canGoUp,
   });
   topbar.appendChild(pathBar.el);
 
-  const views = document.createElement('div');
-  views.className = 'cb-view-toggle';
+  const views = document.createElement("div");
+  views.className = "cb-view-toggle";
   topbar.appendChild(views);
 
   function clear(el) {
@@ -205,20 +219,18 @@ export async function pickPath({
 
   function updatePrimary() {
     const btn = /** @type {HTMLButtonElement | null} */ (
-      document.querySelector('.cb-dialog .cb-dialog-btn.primary')
+      document.querySelector(".cb-dialog .cb-dialog-btn.primary")
     );
     if (!btn) return;
-    const enabled = mode === 'save'
-      ? !!nameInput?.value.trim()
-      : selectedPaths.size > 0;
-    if (enabled) btn.removeAttribute('disabled');
-    else          btn.setAttribute('disabled', '');
+    const enabled = mode === "save" ? !!nameInput?.value.trim() : selectedPaths.size > 0;
+    if (enabled) btn.removeAttribute("disabled");
+    else btn.setAttribute("disabled", "");
   }
 
   function isEntrySelectable(entry) {
-    if (mode === 'directory') return entry.type === 'folder';
-    if (mode === 'file')      return entry.type !== 'folder';
-    if (accept && entry.type !== 'folder') return accept.includes(entry.type);
+    if (mode === "directory") return entry.type === "folder";
+    if (mode === "file") return entry.type !== "folder";
+    if (accept && entry.type !== "folder") return accept.includes(entry.type);
     return true;
   }
 
@@ -227,19 +239,19 @@ export async function pickPath({
     viewMode,
     multi: !!multi,
     selectableTypes: selectableTypesFor(mode, accept),
-    acceptFolders: mode !== 'file',
+    acceptFolders: mode !== "file",
     onOpen: (entry) => {
-      if (entry.type === 'folder') {
+      if (entry.type === "folder") {
         navigateTo(entry.path);
         return;
       }
-      if (mode === 'save') {
+      if (mode === "save") {
         // Double-click an existing file → adopt its name + confirm (the
         // overwrite prompt is handled by the caller).
         if (nameInput) nameInput.value = basename(entry.path);
         updatePrimary();
-        const primary = document.querySelector('.cb-dialog .cb-dialog-btn.primary');
-        if (primary && !primary.hasAttribute('disabled')) {
+        const primary = document.querySelector(".cb-dialog .cb-dialog-btn.primary");
+        if (primary && !primary.hasAttribute("disabled")) {
           /** @type {HTMLButtonElement} */ (primary).click();
         }
         return;
@@ -257,14 +269,14 @@ export async function pickPath({
       selectedPaths = new Set([entry.path]);
       lastSelectedEntry = entry;
       updatePrimary();
-      const primary = document.querySelector('.cb-dialog .cb-dialog-btn.primary');
-      if (primary && !primary.hasAttribute('disabled')) {
+      const primary = document.querySelector(".cb-dialog .cb-dialog-btn.primary");
+      if (primary && !primary.hasAttribute("disabled")) {
         /** @type {HTMLButtonElement} */ (primary).click();
       }
     },
     onSelectionChange: (paths) => {
       selectedPaths = paths;
-      if (mode === 'save') {
+      if (mode === "save") {
         // Selecting a file copies its name into the field; the chosen
         // directory is just wherever the picker is currently parked.
         let last = null;
@@ -289,7 +301,7 @@ export async function pickPath({
   pane.appendChild(view.el);
 
   function navigateTo(nextPath) {
-    const next = nextPath || '/';
+    const next = nextPath || "/";
     if (next === currentPath) return;
     currentPath = next;
     pushHistory(next);
@@ -305,37 +317,37 @@ export async function pickPath({
     clear(sidebar);
     const active = activeShortcut(currentPath);
     for (const sc of SHORTCUTS) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'cb-file-picker-place';
-      if (sc.path === active) btn.classList.add('is-selected');
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "cb-file-picker-place";
+      if (sc.path === active) btn.classList.add("is-selected");
       // Same glyph rendering as the grid-view tiles so the places column
       // reads as a single-column variant of the icon view.
-      btn.appendChild(createGlyph(sc.icon, { className: 'cb-file-picker-place-glyph' }));
-      const label = document.createElement('span');
-      label.className = 'cb-file-picker-place-label';
+      btn.appendChild(createGlyph(sc.icon, { className: "cb-file-picker-place-glyph" }));
+      const label = document.createElement("span");
+      label.className = "cb-file-picker-place-label";
       label.textContent = sc.label;
       btn.appendChild(label);
-      btn.addEventListener('click', () => navigateTo(sc.path));
+      btn.addEventListener("click", () => navigateTo(sc.path));
       sidebar.appendChild(btn);
     }
   }
 
   function renderViewToggle() {
     clear(views);
-    for (const v of /** @type {const} */ (['list', 'icons'])) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'cb-view-toggle-btn';
+    for (const v of /** @type {const} */ (["list", "icons"])) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "cb-view-toggle-btn";
       btn.dataset.view = v;
-      if (v === viewMode) btn.classList.add('is-selected');
-      const glyph = document.createElement('span');
-      glyph.className = 'px-icon ' + (v === 'list' ? 'px-bulletlist' : 'px-grid-2x2');
+      if (v === viewMode) btn.classList.add("is-selected");
+      const glyph = document.createElement("span");
+      glyph.className = "px-icon " + (v === "list" ? "px-bulletlist" : "px-grid-2x2");
       btn.appendChild(glyph);
-      const viewLabel = v === 'list' ? 'List view' : 'Icon view';
+      const viewLabel = v === "list" ? "List view" : "Icon view";
       btn.dataset.tooltip = viewLabel;
-      btn.setAttribute('aria-label', viewLabel);
-      btn.addEventListener('click', () => {
+      btn.setAttribute("aria-label", viewLabel);
+      btn.addEventListener("click", () => {
         if (viewMode === v) return;
         viewMode = v;
         saveView(v);
@@ -359,10 +371,15 @@ export async function pickPath({
   // the keyboard broker BEFORE customDialog opens, so the dialog's own
   // handler (Enter=confirm / Escape=cancel) sits above us and wins those
   // keys; we only claim the arrows it leaves unhandled.
-  const offKeyNav = pushHandler('file-picker-nav', (e) => {
+  const offKeyNav = pushHandler("file-picker-nav", (e) => {
     if (isTextInput(e)) return false;
-    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown' &&
-        e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return false;
+    if (
+      e.key !== "ArrowUp" &&
+      e.key !== "ArrowDown" &&
+      e.key !== "ArrowLeft" &&
+      e.key !== "ArrowRight"
+    )
+      return false;
     return view.handleArrowKey(e);
   });
 
@@ -370,7 +387,7 @@ export async function pickPath({
     title: title || defaultTitleFor(mode),
     body: wrap,
     okLabel,
-    cancelLabel: 'Cancel',
+    cancelLabel: "Cancel",
     parent,
   });
   offKeyNav();
@@ -380,10 +397,10 @@ export async function pickPath({
   // Enter guard: customDialog's Enter handler resolves true even when
   // our primary button is disabled. Treat no-selection as cancel.
   if (!ok) return null;
-  if (mode === 'save') {
-    const fname = (nameInput?.value || '').trim();
-    if (!fname || fname.includes('/')) return null;
-    const dir = currentPath === '/' ? '' : currentPath;
+  if (mode === "save") {
+    const fname = (nameInput?.value || "").trim();
+    if (!fname || fname.includes("/")) return null;
+    const dir = currentPath === "/" ? "" : currentPath;
     return `${dir}/${fname}`;
   }
   if (selectedPaths.size === 0) return null;

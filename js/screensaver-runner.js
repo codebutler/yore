@@ -13,20 +13,20 @@
 // modal host: a modal floats a widget above a dimmed background, whereas a
 // saver's full-screen visual IS the content.
 
-import { startApp, stopApp, currentVisualId } from './app-registry.js';
-import { enterSaverMode, exitSaverMode } from './canvas-grid.js';
-import { pushHandler } from './keyboard.js';
-import { property as busProperty } from './bus.js';
-import { closeAllMenus } from './menu.js';
+import { startApp, stopApp, currentVisualId } from "./app-registry.js";
+import { enterSaverMode, exitSaverMode } from "./canvas-grid.js";
+import { pushHandler } from "./keyboard.js";
+import { property as busProperty } from "./bus.js";
+import { closeAllMenus } from "./menu.js";
 
 // Bus property mirroring the active flag. Subscribers fire with (next, prev) —
 // initial call carries (false, undefined). meta-tracker.js mirrors this topic
 // by STRING (to avoid importing this module's keyboard dependency), so the
 // topic name is load-bearing — don't rename it.
-export const TOPIC_SCREENSAVER_ACTIVE = 'cb.screensaver.active';
+export const TOPIC_SCREENSAVER_ACTIVE = "cb.screensaver.active";
 export const screensaverActive = busProperty(TOPIC_SCREENSAVER_ACTIVE, false);
 
-const POINTERMOVE_THRESHOLD = 5;     // px cumulative before "real" input
+const POINTERMOVE_THRESHOLD = 5; // px cumulative before "real" input
 // After a dismiss, keep the input shield up for this long so the keystroke or
 // click that WOKE the saver can't also fire a shortcut — the trailing key of a
 // combo (Cmd+W, Ctrl+Esc) or the contextmenu that trails a right-click.
@@ -36,32 +36,34 @@ let run = {
   active: false,
   activeId: null,
   isPreview: false,
-  movedSincePicked: 0,    // cumulative px for the pointermove threshold
-  keyHandlerOff: null,    // keyboard-broker shield unregister fn
-  guardTimer: null,       // delayed teardown of the input shield after dismiss
-  dismissedAt: 0,         // performance.now() of the last dismiss
-  priorFocus: null,       // element to refocus after dismiss
-  onDismiss: null,        // called once when the saver stops (for any reason)
+  movedSincePicked: 0, // cumulative px for the pointermove threshold
+  keyHandlerOff: null, // keyboard-broker shield unregister fn
+  guardTimer: null, // delayed teardown of the input shield after dismiss
+  dismissedAt: 0, // performance.now() of the last dismiss
+  priorFocus: null, // element to refocus after dismiss
+  onDismiss: null, // called once when the saver stops (for any reason)
   pointerListeners: null, // {remove} for the dismiss-on-pointer/wheel/touch set
 };
 
 let backdrop = null;
 let contextmenuGuarded = false;
 
-export function isSaverActive() { return run.active; }
+export function isSaverActive() {
+  return run.active;
+}
 
 // True while the saver is up OR within the brief post-dismiss guard window.
 // The contextmenu suppressor consults this so a right-click that wakes the
 // saver doesn't trail a menu over the fading backdrop.
 export function isInputShielded() {
   if (run.active) return true;
-  return (performance.now() - run.dismissedAt) < DISMISS_GUARD_MS;
+  return performance.now() - run.dismissedAt < DISMISS_GUARD_MS;
 }
 
 function ensureBackdrop() {
   if (backdrop) return backdrop;
-  backdrop = document.createElement('div');
-  backdrop.id = 'saver-backdrop';
+  backdrop = document.createElement("div");
+  backdrop.id = "saver-backdrop";
   document.body.appendChild(backdrop);
   return backdrop;
 }
@@ -72,12 +74,16 @@ function ensureBackdrop() {
 function ensureContextmenuGuard() {
   if (contextmenuGuarded) return;
   contextmenuGuarded = true;
-  window.addEventListener('contextmenu', (e) => {
-    if (isInputShielded()) {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-    }
-  }, true);
+  window.addEventListener(
+    "contextmenu",
+    (e) => {
+      if (isInputShielded()) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+    },
+    true,
+  );
 }
 
 // While the saver is up, ANY pointer/wheel/touch input dismisses it (keyboard
@@ -91,20 +97,23 @@ function installPointerDismiss() {
     if (run.movedSincePicked >= POINTERMOVE_THRESHOLD) stopSaver();
   };
   const onPress = () => stopSaver();
-  window.addEventListener('pointermove', onMove, opts);
-  window.addEventListener('pointerdown', onPress, opts);
-  window.addEventListener('wheel',       onPress, opts);
-  window.addEventListener('touchstart',  onPress, opts);
+  window.addEventListener("pointermove", onMove, opts);
+  window.addEventListener("pointerdown", onPress, opts);
+  window.addEventListener("wheel", onPress, opts);
+  window.addEventListener("touchstart", onPress, opts);
   run.pointerListeners = () => {
-    window.removeEventListener('pointermove', onMove, opts);
-    window.removeEventListener('pointerdown', onPress, opts);
-    window.removeEventListener('wheel',       onPress, opts);
-    window.removeEventListener('touchstart',  onPress, opts);
+    window.removeEventListener("pointermove", onMove, opts);
+    window.removeEventListener("pointerdown", onPress, opts);
+    window.removeEventListener("wheel", onPress, opts);
+    window.removeEventListener("touchstart", onPress, opts);
   };
 }
 
 function removePointerDismiss() {
-  if (run.pointerListeners) { run.pointerListeners(); run.pointerListeners = null; }
+  if (run.pointerListeners) {
+    run.pointerListeners();
+    run.pointerListeners = null;
+  }
 }
 
 // runSaver(id, { isPreview, onDismiss }) — take over the screen and run saver
@@ -115,7 +124,10 @@ export async function runSaver(id, { isPreview = false, onDismiss = null } = {})
 
   // A recent dismiss may have left the input shield installed for its guard
   // window; cancel that teardown so we reuse the same handler.
-  if (run.guardTimer) { clearTimeout(run.guardTimer); run.guardTimer = null; }
+  if (run.guardTimer) {
+    clearTimeout(run.guardTimer);
+    run.guardTimer = null;
+  }
 
   // Spec: saver replaces wallpaper. Stop any visual that's already running.
   const cur = currentVisualId();
@@ -125,11 +137,12 @@ export async function runSaver(id, { isPreview = false, onDismiss = null } = {})
   // context menus stamp at a very high z-index, and an open Start menu would
   // reappear stale once the saver is dismissed.
   closeAllMenus();
-  document.dispatchEvent(new CustomEvent('cb-start:close'));
+  document.dispatchEvent(new CustomEvent("cb-start:close"));
 
-  run.priorFocus = (document.activeElement && document.activeElement !== document.body)
-    ? document.activeElement
-    : null;
+  run.priorFocus =
+    document.activeElement && document.activeElement !== document.body
+      ? document.activeElement
+      : null;
   run.active = true;
   run.activeId = id;
   run.isPreview = isPreview;
@@ -139,7 +152,7 @@ export async function runSaver(id, { isPreview = false, onDismiss = null } = {})
   ensureContextmenuGuard();
   ensureBackdrop();
   enterSaverMode();
-  document.body.classList.add('saver-active');
+  document.body.classList.add("saver-active");
   screensaverActive.set(true);
 
   installPointerDismiss();
@@ -148,7 +161,7 @@ export async function runSaver(id, { isPreview = false, onDismiss = null } = {})
   // guard window so a trailing combo key can't fire a shortcut. Reused if a
   // recent dismiss left it installed.
   if (!run.keyHandlerOff) {
-    run.keyHandlerOff = pushHandler('screensaver', () => {
+    run.keyHandlerOff = pushHandler("screensaver", () => {
       if (run.active) stopSaver();
       return true;
     });
@@ -157,7 +170,7 @@ export async function runSaver(id, { isPreview = false, onDismiss = null } = {})
   try {
     await startApp(id);
   } catch (err) {
-    console.error('[screensaver] failed to start', id, err);
+    console.error("[screensaver] failed to start", id, err);
     stopSaver();
   }
 }
@@ -169,7 +182,7 @@ export function stopSaver() {
   const wasPreview = run.isPreview;
   const id = run.activeId;
   if (id) stopApp(id);
-  document.body.classList.remove('saver-active');
+  document.body.classList.remove("saver-active");
   exitSaverMode();
   removePointerDismiss();
   run.active = false;
@@ -185,21 +198,30 @@ export function stopSaver() {
   run.guardTimer = setTimeout(() => {
     run.guardTimer = null;
     if (run.active) return; // re-armed during the guard window
-    if (run.keyHandlerOff) { run.keyHandlerOff(); run.keyHandlerOff = null; }
+    if (run.keyHandlerOff) {
+      run.keyHandlerOff();
+      run.keyHandlerOff = null;
+    }
   }, DISMISS_GUARD_MS);
 
   if (wasPreview) {
     // Reopen the saver config window. Lazy import to avoid a hard dependency
     // before that app exists.
-    import('./app-registry.js')
-      .then((m) => m.openApp('settings-screensaver'))
-      .catch(() => { /* config app may not be installed yet */ });
+    import("./app-registry.js")
+      .then((m) => m.openApp("settings-screensaver"))
+      .catch(() => {
+        /* config app may not be installed yet */
+      });
   }
 
   const restoreTarget = run.priorFocus;
   run.priorFocus = null;
-  if (restoreTarget && restoreTarget.isConnected && typeof restoreTarget.focus === 'function') {
-    try { restoreTarget.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+  if (restoreTarget && restoreTarget.isConnected && typeof restoreTarget.focus === "function") {
+    try {
+      restoreTarget.focus({ preventScroll: true });
+    } catch (e) {
+      /* ignore */
+    }
   }
 
   const cb = run.onDismiss;

@@ -12,9 +12,9 @@
 // the 3B); Phi never produced replies that felt as on-brand as Llama
 // at the same ~2 GB tier.
 export const MODELS = [
-  { id: 'Qwen3-0.6B-q4f16_1-MLC',             label: 'Qwen 3 0.6B',    sizeMb: 400  },
-  { id: 'Llama-3.2-1B-Instruct-q4f16_1-MLC',  label: 'Llama 3.2 1B',   sizeMb: 880  },
-  { id: 'Llama-3.2-3B-Instruct-q4f16_1-MLC',  label: 'Llama 3.2 3B',   sizeMb: 2200 },
+  { id: "Qwen3-0.6B-q4f16_1-MLC", label: "Qwen 3 0.6B", sizeMb: 400 },
+  { id: "Llama-3.2-1B-Instruct-q4f16_1-MLC", label: "Llama 3.2 1B", sizeMb: 880 },
+  { id: "Llama-3.2-3B-Instruct-q4f16_1-MLC", label: "Llama 3.2 3B", sizeMb: 2200 },
 ];
 
 // Mobile Safari (and Android browsers) cap per-tab GPU memory tightly
@@ -33,9 +33,9 @@ function isMobileDevice() {
 }
 
 export const DEFAULT_MODEL_ID = isMobileDevice()
-  ? 'Qwen3-0.6B-q4f16_1-MLC'
-  : 'Llama-3.2-3B-Instruct-q4f16_1-MLC';
+  ? "Qwen3-0.6B-q4f16_1-MLC"
+  : "Llama-3.2-3B-Instruct-q4f16_1-MLC";
 
 export function modelById(id) {
-  return MODELS.find(m => m.id === id) || null;
+  return MODELS.find((m) => m.id === id) || null;
 }

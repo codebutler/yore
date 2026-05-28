@@ -14,12 +14,12 @@
 //
 // All filters mirror horizontally (selfie convention).
 
-import * as seg from './segmenter.js';
+import * as seg from "./segmenter.js";
 
-const ASCII_RAMP = ' .,:;i1tfLCG08@';
+const ASCII_RAMP = " .,:;i1tfLCG08@";
 
 function ensureSize(canvas, w, h) {
-  if (canvas.width !== w)  canvas.width  = w;
+  if (canvas.width !== w) canvas.width = w;
   if (canvas.height !== h) canvas.height = h;
 }
 
@@ -36,7 +36,8 @@ function sampleVideo(sampler, video, cols, rows) {
 
 // ── PHOTO — native frame, mirrored. The "no filter" option. ─────────
 function renderPhoto(out, _sampler, video) {
-  const vw = video.videoWidth, vh = video.videoHeight;
+  const vw = video.videoWidth,
+    vh = video.videoHeight;
   ensureSize(out.canvas, vw, vh);
   const ctx = out.ctx;
   ctx.save();
@@ -53,25 +54,25 @@ function renderAscii(out, sampler, video, detail) {
   const data = sampleVideo(sampler, video, cols, rows);
 
   const fontPx = 14;
-  const cellW = fontPx * 0.60;
+  const cellW = fontPx * 0.6;
   const cellH = fontPx * 0.85;
   ensureSize(out.canvas, Math.ceil(cols * cellW), Math.ceil(rows * cellH));
 
   const ctx = out.ctx;
-  ctx.fillStyle = '#000';
+  ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, out.canvas.width, out.canvas.height);
-  ctx.fillStyle = '#b6ffb6';
+  ctx.fillStyle = "#b6ffb6";
   ctx.font = `${fontPx}px monospace`;
-  ctx.textBaseline = 'top';
+  ctx.textBaseline = "top";
 
   const last = ASCII_RAMP.length - 1;
   let p = 0;
   for (let y = 0; y < rows; y++) {
-    let line = '';
+    let line = "";
     for (let x = 0; x < cols; x++, p += 4) {
       const l = data[p] * 0.2126 + data[p + 1] * 0.7152 + data[p + 2] * 0.0722;
       // Brighter source → sparser glyph (inverted ramp).
-      const idx = last - Math.min(last, (l / 255 * last) | 0);
+      const idx = last - Math.min(last, ((l / 255) * last) | 0);
       line += ASCII_RAMP[idx];
     }
     ctx.fillText(line, 0, y * cellH);
@@ -91,19 +92,14 @@ function renderBlocks(out, sampler, video, detail) {
   let p = 0;
   for (let y = 0; y < rows; y++) {
     for (let x = 0; x < cols; x++, p += 4) {
-      ctx.fillStyle = `rgb(${data[p]},${data[p+1]},${data[p+2]})`;
+      ctx.fillStyle = `rgb(${data[p]},${data[p + 1]},${data[p + 2]})`;
       ctx.fillRect(x * cell, y * cell, cell, cell);
     }
   }
 }
 
 // ── DITHER — 4×4 Bayer ordered dither, 1-bit B&W. Mac Plus vibe. ───
-const BAYER4 = [
-   0,  8,  2, 10,
-  12,  4, 14,  6,
-   3, 11,  1,  9,
-  15,  7, 13,  5,
-].map((v) => (v + 0.5) / 16); // 0..1
+const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16); // 0..1
 
 function renderDither(out, sampler, video, detail) {
   const cols = clamp(detail * 2, 120, 480);
@@ -116,11 +112,11 @@ function renderDither(out, sampler, video, detail) {
   let p = 0;
   for (let y = 0; y < rows; y++) {
     for (let x = 0; x < cols; x++, p += 4) {
-      const l = (data[p] * 0.2126 + data[p+1] * 0.7152 + data[p+2] * 0.0722) / 255;
+      const l = (data[p] * 0.2126 + data[p + 1] * 0.7152 + data[p + 2] * 0.0722) / 255;
       const t = BAYER4[(y & 3) * 4 + (x & 3)];
       const v = l > t ? 255 : 0;
-      dst[p] = dst[p+1] = dst[p+2] = v;
-      dst[p+3] = 255;
+      dst[p] = dst[p + 1] = dst[p + 2] = v;
+      dst[p + 3] = 255;
     }
   }
   out.ctx.putImageData(img, 0, 0);
@@ -128,10 +124,10 @@ function renderDither(out, sampler, video, detail) {
 
 // ── GAMEBOY — 4-shade green palette at ~Game Boy resolution. ──────
 const GB_PALETTE = [
-  [0x0f, 0x38, 0x0f],  // darkest
+  [0x0f, 0x38, 0x0f], // darkest
   [0x30, 0x62, 0x30],
   [0x8b, 0xac, 0x0f],
-  [0x9b, 0xbc, 0x0f],  // lightest
+  [0x9b, 0xbc, 0x0f], // lightest
 ];
 
 function renderGameboy(out, sampler, video, detail) {
@@ -146,12 +142,15 @@ function renderGameboy(out, sampler, video, detail) {
   let p = 0;
   for (let y = 0; y < rows; y++) {
     for (let x = 0; x < cols; x++, p += 4) {
-      const l = data[p] * 0.2126 + data[p+1] * 0.7152 + data[p+2] * 0.0722;
+      const l = data[p] * 0.2126 + data[p + 1] * 0.7152 + data[p + 2] * 0.0722;
       const bucket = Math.min(3, (l / 64) | 0);
       // Invert so bright source maps to lightest green — matches how a
       // backlit GB feels.
       const [r, g, b] = GB_PALETTE[bucket];
-      dst[p] = r; dst[p+1] = g; dst[p+2] = b; dst[p+3] = 255;
+      dst[p] = r;
+      dst[p + 1] = g;
+      dst[p + 2] = b;
+      dst[p + 3] = 255;
     }
   }
   out.ctx.putImageData(img, 0, 0);
@@ -159,7 +158,8 @@ function renderGameboy(out, sampler, video, detail) {
 
 // ── CRT — video at near-native res, scanlines + slight green push. ─
 function renderCRT(out, sampler, video, _detail) {
-  const vw = video.videoWidth, vh = video.videoHeight;
+  const vw = video.videoWidth,
+    vh = video.videoHeight;
   ensureSize(out.canvas, vw, vh);
   const ctx = out.ctx;
   ctx.save();
@@ -168,13 +168,13 @@ function renderCRT(out, sampler, video, _detail) {
   ctx.drawImage(video, 0, 0);
   ctx.restore();
   // Scanlines: dim every other row.
-  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.fillStyle = "rgba(0,0,0,0.35)";
   for (let y = 0; y < vh; y += 2) ctx.fillRect(0, y, vw, 1);
   // Slight green push via screen-blend tint.
-  ctx.globalCompositeOperation = 'screen';
-  ctx.fillStyle = 'rgba(10,40,10,1)';
+  ctx.globalCompositeOperation = "screen";
+  ctx.fillStyle = "rgba(10,40,10,1)";
   ctx.fillRect(0, 0, vw, vh);
-  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalCompositeOperation = "source-over";
 }
 
 function clamp(v, lo, hi) {
@@ -182,12 +182,12 @@ function clamp(v, lo, hi) {
 }
 
 export const FILTERS = [
-  { id: 'photo',   label: 'PHOTO',   pixelated: false, render: renderPhoto },
-  { id: 'ascii',   label: 'ASCII',   pixelated: true,  render: renderAscii },
-  { id: 'blocks',  label: 'BLOCKS',  pixelated: true,  render: renderBlocks },
-  { id: 'dither',  label: 'DITHER',  pixelated: true,  render: renderDither },
-  { id: 'gameboy', label: 'GAMEBOY', pixelated: true,  render: renderGameboy },
-  { id: 'crt',     label: 'CRT',     pixelated: false, render: renderCRT },
+  { id: "photo", label: "PHOTO", pixelated: false, render: renderPhoto },
+  { id: "ascii", label: "ASCII", pixelated: true, render: renderAscii },
+  { id: "blocks", label: "BLOCKS", pixelated: true, render: renderBlocks },
+  { id: "dither", label: "DITHER", pixelated: true, render: renderDither },
+  { id: "gameboy", label: "GAMEBOY", pixelated: true, render: renderGameboy },
+  { id: "crt", label: "CRT", pixelated: false, render: renderCRT },
 ];
 
 // Post-step composited on top of whatever the active filter rendered:
@@ -195,18 +195,19 @@ export const FILTERS = [
 // comes from the unmirrored video, so we mirror it here to align with
 // the filter outputs (which all bake in the selfie horizontal flip).
 export function applyNoBg(out, mask) {
-  const w = out.canvas.width, h = out.canvas.height;
+  const w = out.canvas.width,
+    h = out.canvas.height;
   const ctx = out.ctx;
   ctx.save();
-  ctx.globalCompositeOperation = 'destination-in';
+  ctx.globalCompositeOperation = "destination-in";
   ctx.translate(w, 0);
   ctx.scale(-1, 1);
   ctx.drawImage(mask, 0, 0, w, h);
   ctx.restore();
-  ctx.globalCompositeOperation = 'destination-over';
-  ctx.fillStyle = '#00b140'; // broadcast chroma green
+  ctx.globalCompositeOperation = "destination-over";
+  ctx.fillStyle = "#00b140"; // broadcast chroma green
   ctx.fillRect(0, 0, w, h);
-  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalCompositeOperation = "source-over";
 }
 
 export function filterById(id) {

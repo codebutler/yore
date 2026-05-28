@@ -6,9 +6,9 @@
 // are tuned in px/sec and integrated by the dtMs passed each frame.
 
 const SHIP_RADIUS = 9;
-const SHIP_THRUST = 220;       // px/sec² along facing
+const SHIP_THRUST = 220; // px/sec² along facing
 const SHIP_TURN = Math.PI * 1.8; // rad/sec
-const SHIP_DRAG = 0.55;        // velocity multiplier per sec at unit drag
+const SHIP_DRAG = 0.55; // velocity multiplier per sec at unit drag
 const SHIP_MAX_SPEED = 340;
 const SHIP_RESPAWN_INVUL_MS = 2200;
 const SHIP_DEATH_MS = 1600;
@@ -19,14 +19,14 @@ const BULLET_COOLDOWN_MS = 180;
 const MAX_BULLETS = 4;
 
 const ASTEROID_SIZES = [
-  { r: 42, score:   20, speedMin: 18, speedMax: 50 },  // large
-  { r: 22, score:   50, speedMin: 30, speedMax: 80 },  // medium
-  { r: 11, score:  100, speedMin: 50, speedMax: 130 }, // small
+  { r: 42, score: 20, speedMin: 18, speedMax: 50 }, // large
+  { r: 22, score: 50, speedMin: 30, speedMax: 80 }, // medium
+  { r: 11, score: 100, speedMin: 50, speedMax: 130 }, // small
 ];
 
 const UFO_SIZES = [
-  { r: 18, score: 200, speed: 90,  fireMs: 1100, accuracy: 0.55 }, // large
-  { r: 10, score: 1000, speed: 140, fireMs: 900,  accuracy: 0.92 }, // small
+  { r: 18, score: 200, speed: 90, fireMs: 1100, accuracy: 0.55 }, // large
+  { r: 10, score: 1000, speed: 140, fireMs: 900, accuracy: 0.92 }, // small
 ];
 const UFO_BULLET_SPEED = 380;
 const UFO_BULLET_LIFE_MS = 1400;
@@ -36,16 +36,24 @@ const UFO_TURN_CHANCE_PER_SEC = 0.6;
 
 const EXTRA_LIFE_EVERY = 10000;
 const STARTING_LIVES = 3;
-const LEVEL_START_COUNT = 4;       // large asteroids on level 1
-const LEVEL_COUNT_PER_STEP = 1;    // +1 per level
+const LEVEL_START_COUNT = 4; // large asteroids on level 1
+const LEVEL_COUNT_PER_STEP = 1; // +1 per level
 const LEVEL_MAX_LARGE = 11;
 
 const HYPERSPACE_MS = 350;
-const HYPERSPACE_FAIL_CHANCE = 0.10;
+const HYPERSPACE_FAIL_CHANCE = 0.1;
 
-function rand(a, b) { return a + Math.random() * (b - a); }
-function wrap(v, max) { return ((v % max) + max) % max; }
-function dist2(ax, ay, bx, by) { const dx = ax - bx, dy = ay - by; return dx * dx + dy * dy; }
+function rand(a, b) {
+  return a + Math.random() * (b - a);
+}
+function wrap(v, max) {
+  return ((v % max) + max) % max;
+}
+function dist2(ax, ay, bx, by) {
+  const dx = ax - bx,
+    dy = ay - by;
+  return dx * dx + dy * dy;
+}
 
 // Random-looking asteroid silhouettes: a base circle perturbed by per-vertex
 // radius jitter. Stored as unit-radius polygons; render scales by .r.
@@ -71,13 +79,13 @@ export function createGame(host, opts = {}) {
   let asteroids = [];
   let ufo = null;
   let ufoBullets = [];
-  let particles = [];   // simple line-particle explosions
+  let particles = []; // simple line-particle explosions
 
   let score = 0;
   let lives = STARTING_LIVES;
   let level = 1;
   let nextExtraLife = EXTRA_LIFE_EVERY;
-  let phase = 'play';       // 'play' | 'paused' | 'gameover' | 'dying' | 'respawn'
+  let phase = "play"; // 'play' | 'paused' | 'gameover' | 'dying' | 'respawn'
 
   function publishState() {
     if (!onState) return;
@@ -114,7 +122,10 @@ export function createGame(host, opts = {}) {
 
   function resetShip() {
     ship = {
-      x: W / 2, y: H / 2, vx: 0, vy: 0,
+      x: W / 2,
+      y: H / 2,
+      vx: 0,
+      vy: 0,
       angle: -Math.PI / 2,
       thrusting: false,
       invulMs: SHIP_RESPAWN_INVUL_MS,
@@ -132,7 +143,9 @@ export function createGame(host, opts = {}) {
   // Spawn N large asteroids around the edges, away from the ship.
   function spawnLevelAsteroids(n) {
     for (let i = 0; i < n; i++) {
-      let x, y, tries = 0;
+      let x,
+        y,
+        tries = 0;
       do {
         x = Math.random() * W;
         y = Math.random() * H;
@@ -147,7 +160,9 @@ export function createGame(host, opts = {}) {
     const speed = rand(cfg.speedMin, cfg.speedMax);
     const a = Math.random() * Math.PI * 2;
     return {
-      tier, x, y,
+      tier,
+      x,
+      y,
       vx: vx ?? Math.cos(a) * speed,
       vy: vy ?? Math.sin(a) * speed,
       r: cfg.r,
@@ -158,8 +173,7 @@ export function createGame(host, opts = {}) {
   }
 
   function startLevel() {
-    const n = Math.min(LEVEL_MAX_LARGE,
-                       LEVEL_START_COUNT + (level - 1) * LEVEL_COUNT_PER_STEP);
+    const n = Math.min(LEVEL_MAX_LARGE, LEVEL_START_COUNT + (level - 1) * LEVEL_COUNT_PER_STEP);
     clearWorld();
     spawnLevelAsteroids(n);
     resetShip();
@@ -171,7 +185,7 @@ export function createGame(host, opts = {}) {
     lives = STARTING_LIVES;
     level = 1;
     nextExtraLife = EXTRA_LIFE_EVERY;
-    phase = 'play';
+    phase = "play";
     phaseTimerMs = 0;
     startLevel();
     publishState();
@@ -193,9 +207,12 @@ export function createGame(host, opts = {}) {
       const a = Math.random() * Math.PI * 2;
       const s = speed * (0.4 + Math.random() * 0.8);
       particles.push({
-        x, y,
-        vx: Math.cos(a) * s, vy: Math.sin(a) * s,
-        lifeMs, ageMs: 0,
+        x,
+        y,
+        vx: Math.cos(a) * s,
+        vy: Math.sin(a) * s,
+        lifeMs,
+        ageMs: 0,
         len: 3 + Math.random() * 4,
       });
     }
@@ -203,11 +220,12 @@ export function createGame(host, opts = {}) {
 
   // ── Ship actions ────────────────────────────────────────────────────
   function fireBullet() {
-    if (!ship || phase !== 'play') return;
+    if (!ship || phase !== "play") return;
     if (fireCooldownMs > 0) return;
     if (bullets.length >= MAX_BULLETS) return;
     fireCooldownMs = BULLET_COOLDOWN_MS;
-    const cos = Math.cos(ship.angle), sin = Math.sin(ship.angle);
+    const cos = Math.cos(ship.angle),
+      sin = Math.sin(ship.angle);
     bullets.push({
       x: ship.x + cos * SHIP_RADIUS,
       y: ship.y + sin * SHIP_RADIUS,
@@ -218,7 +236,7 @@ export function createGame(host, opts = {}) {
   }
 
   function hyperspace() {
-    if (!ship || phase !== 'play') return;
+    if (!ship || phase !== "play") return;
     if (hyperspaceCooldownMs > 0) return;
     hyperspaceCooldownMs = 1500;
     ship.x = rand(20, W - 20);
@@ -231,9 +249,9 @@ export function createGame(host, opts = {}) {
   }
 
   function killShip() {
-    if (!ship || phase !== 'play') return;
+    if (!ship || phase !== "play") return;
     spawnExplosion(ship.x, ship.y, 18, 130, 900);
-    phase = 'dying';
+    phase = "dying";
     phaseTimerMs = SHIP_DEATH_MS;
     lives -= 1;
     publishState();
@@ -270,7 +288,8 @@ export function createGame(host, opts = {}) {
       angle = Math.random() * Math.PI * 2;
     }
     ufoBullets.push({
-      x: ufo.x, y: ufo.y,
+      x: ufo.x,
+      y: ufo.y,
       vx: Math.cos(angle) * UFO_BULLET_SPEED,
       vy: Math.sin(angle) * UFO_BULLET_SPEED,
       ageMs: 0,
@@ -281,15 +300,15 @@ export function createGame(host, opts = {}) {
   function tick(dtMs) {
     const dt = dtMs / 1000;
 
-    if (phase === 'paused' || phase === 'gameover') return;
+    if (phase === "paused" || phase === "gameover") return;
 
-    if (phase === 'dying') {
+    if (phase === "dying") {
       phaseTimerMs -= dtMs;
       if (phaseTimerMs <= 0) {
         if (lives <= 0) {
-          phase = 'gameover';
+          phase = "gameover";
         } else {
-          phase = 'play';
+          phase = "play";
           resetShip();
         }
         publishState();
@@ -300,14 +319,14 @@ export function createGame(host, opts = {}) {
     hyperspaceCooldownMs = Math.max(0, hyperspaceCooldownMs - dtMs);
 
     // ── Ship input ────────────────────────────────────────────────────
-    if (ship && phase === 'play') {
-      if (keys.has('ArrowLeft') || keys.has('a') || keys.has('A')) {
+    if (ship && phase === "play") {
+      if (keys.has("ArrowLeft") || keys.has("a") || keys.has("A")) {
         ship.angle -= SHIP_TURN * dt;
       }
-      if (keys.has('ArrowRight') || keys.has('d') || keys.has('D')) {
+      if (keys.has("ArrowRight") || keys.has("d") || keys.has("D")) {
         ship.angle += SHIP_TURN * dt;
       }
-      const thrustNow = keys.has('ArrowUp') || keys.has('w') || keys.has('W');
+      const thrustNow = keys.has("ArrowUp") || keys.has("w") || keys.has("W");
       ship.thrusting = thrustNow;
       if (thrustNow) {
         ship.vx += Math.cos(ship.angle) * SHIP_THRUST * dt;
@@ -342,13 +361,16 @@ export function createGame(host, opts = {}) {
     for (let i = bullets.length - 1; i >= 0; i--) {
       const b = bullets[i];
       b.ageMs += dtMs;
-      if (b.ageMs >= BULLET_LIFE_MS) { bullets.splice(i, 1); continue; }
+      if (b.ageMs >= BULLET_LIFE_MS) {
+        bullets.splice(i, 1);
+        continue;
+      }
       b.x = wrap(b.x + b.vx * dt, W);
       b.y = wrap(b.y + b.vy * dt, H);
     }
 
     // ── UFO ──────────────────────────────────────────────────────────
-    if (!ufo && phase === 'play') {
+    if (!ufo && phase === "play") {
       ufoSpawnTimerMs -= dtMs;
       if (ufoSpawnTimerMs <= 0) spawnUfo();
     }
@@ -363,13 +385,12 @@ export function createGame(host, opts = {}) {
         }
       }
       ufo.fireTimerMs -= dtMs;
-      if (ufo.fireTimerMs <= 0 && phase === 'play') {
+      if (ufo.fireTimerMs <= 0 && phase === "play") {
         ufo.fireTimerMs = UFO_SIZES[ufo.tier].fireMs * (0.7 + Math.random() * 0.6);
         ufoFire();
       }
       // Off-screen on the side it's flying toward → despawn quietly.
-      if ((ufo.vx > 0 && ufo.x > W + ufo.r + 4) ||
-          (ufo.vx < 0 && ufo.x < -ufo.r - 4)) {
+      if ((ufo.vx > 0 && ufo.x > W + ufo.r + 4) || (ufo.vx < 0 && ufo.x < -ufo.r - 4)) {
         ufo = null;
         ufoSpawnTimerMs = rand(UFO_SPAWN_MIN_MS, UFO_SPAWN_MAX_MS);
       }
@@ -378,7 +399,10 @@ export function createGame(host, opts = {}) {
     for (let i = ufoBullets.length - 1; i >= 0; i--) {
       const b = ufoBullets[i];
       b.ageMs += dtMs;
-      if (b.ageMs >= UFO_BULLET_LIFE_MS) { ufoBullets.splice(i, 1); continue; }
+      if (b.ageMs >= UFO_BULLET_LIFE_MS) {
+        ufoBullets.splice(i, 1);
+        continue;
+      }
       b.x = wrap(b.x + b.vx * dt, W);
       b.y = wrap(b.y + b.vy * dt, H);
     }
@@ -387,7 +411,10 @@ export function createGame(host, opts = {}) {
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
       p.ageMs += dtMs;
-      if (p.ageMs >= p.lifeMs) { particles.splice(i, 1); continue; }
+      if (p.ageMs >= p.lifeMs) {
+        particles.splice(i, 1);
+        continue;
+      }
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.vx *= 0.985;
@@ -425,10 +452,10 @@ export function createGame(host, opts = {}) {
     }
 
     // UFO bullet × ship.
-    if (ship && phase === 'play' && ship.invulMs <= 0) {
+    if (ship && phase === "play" && ship.invulMs <= 0) {
       for (let i = ufoBullets.length - 1; i >= 0; i--) {
         const b = ufoBullets[i];
-        if (dist2(b.x, b.y, ship.x, ship.y) <= (SHIP_RADIUS * SHIP_RADIUS)) {
+        if (dist2(b.x, b.y, ship.x, ship.y) <= SHIP_RADIUS * SHIP_RADIUS) {
           ufoBullets.splice(i, 1);
           killShip();
           break;
@@ -437,7 +464,7 @@ export function createGame(host, opts = {}) {
     }
 
     // Asteroid × ship.
-    if (ship && phase === 'play' && ship.invulMs <= 0) {
+    if (ship && phase === "play" && ship.invulMs <= 0) {
       for (let j = asteroids.length - 1; j >= 0; j--) {
         const a = asteroids[j];
         const rr = a.r + SHIP_RADIUS * 0.7;
@@ -450,7 +477,7 @@ export function createGame(host, opts = {}) {
     }
 
     // UFO × ship.
-    if (ship && ufo && phase === 'play' && ship.invulMs <= 0) {
+    if (ship && ufo && phase === "play" && ship.invulMs <= 0) {
       const rr = ufo.r + SHIP_RADIUS * 0.7;
       if (dist2(ufo.x, ufo.y, ship.x, ship.y) <= rr * rr) {
         spawnExplosion(ufo.x, ufo.y, 14, 140, 800);
@@ -461,18 +488,18 @@ export function createGame(host, opts = {}) {
     }
 
     // ── Level clear ──────────────────────────────────────────────────
-    if (asteroids.length === 0 && !ufo && phase === 'play') {
+    if (asteroids.length === 0 && !ufo && phase === "play") {
       level += 1;
       // Brief pause for the wave-clear feel — reuse phaseTimer.
-      phase = 'respawn';
+      phase = "respawn";
       phaseTimerMs = 900;
       publishState();
     }
-    if (phase === 'respawn') {
+    if (phase === "respawn") {
       phaseTimerMs -= dtMs;
       if (phaseTimerMs <= 0) {
         startLevel();
-        phase = 'play';
+        phase = "play";
       }
     }
   }
@@ -488,10 +515,9 @@ export function createGame(host, opts = {}) {
         // Inherit some parent momentum so splits don't drift evenly outward.
         const spread = rand(0.6, 1.2);
         const ang = Math.atan2(a.vy, a.vx) + (i === 0 ? -1 : 1) * rand(0.4, 1.0);
-        const sp = rand(ASTEROID_SIZES[nextTier].speedMin,
-                        ASTEROID_SIZES[nextTier].speedMax) * spread;
-        asteroids.push(makeAsteroid(nextTier, a.x, a.y,
-                                    Math.cos(ang) * sp, Math.sin(ang) * sp));
+        const sp =
+          rand(ASTEROID_SIZES[nextTier].speedMin, ASTEROID_SIZES[nextTier].speedMax) * spread;
+        asteroids.push(makeAsteroid(nextTier, a.x, a.y, Math.cos(ang) * sp, Math.sin(ang) * sp));
       }
     }
   }
@@ -500,12 +526,12 @@ export function createGame(host, opts = {}) {
   function render() {
     const ctx = host.ctx;
     const dark = host.isDark();
-    const bg = dark ? '#020617' : '#0b1220';
-    const fg = '#e2e8f0';
-    const dim = 'rgba(226,232,240,0.55)';
-    const accent = '#a7f3d0';   // ship trail / thrust
-    const ufoColor = '#fca5a5';
-    const ufoBulletColor = '#fbbf24';
+    const bg = dark ? "#020617" : "#0b1220";
+    const fg = "#e2e8f0";
+    const dim = "rgba(226,232,240,0.55)";
+    const accent = "#a7f3d0"; // ship trail / thrust
+    const ufoColor = "#fca5a5";
+    const ufoBulletColor = "#fbbf24";
 
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
@@ -548,7 +574,7 @@ export function createGame(host, opts = {}) {
     }
 
     // Ship.
-    if (ship && phase !== 'gameover' && phase !== 'dying') {
+    if (ship && phase !== "gameover" && phase !== "dying") {
       const blink = ship.invulMs > 0 && Math.floor(ship.invulMs / 110) % 2 === 0;
       if (!blink) {
         ctx.strokeStyle = fg;
@@ -564,7 +590,8 @@ export function createGame(host, opts = {}) {
       const t = p.ageMs / p.lifeMs;
       ctx.globalAlpha = 1 - t;
       const sp = Math.hypot(p.vx, p.vy) || 1;
-      const ux = p.vx / sp, uy = p.vy / sp;
+      const ux = p.vx / sp,
+        uy = p.vy / sp;
       ctx.beginPath();
       ctx.moveTo(p.x, p.y);
       ctx.lineTo(p.x - ux * p.len, p.y - uy * p.len);
@@ -576,23 +603,23 @@ export function createGame(host, opts = {}) {
     drawHud(ctx, fg, dim);
 
     // Overlays.
-    if (phase === 'paused' || phase === 'gameover') {
-      ctx.fillStyle = 'rgba(2,6,23,0.65)';
+    if (phase === "paused" || phase === "gameover") {
+      ctx.fillStyle = "rgba(2,6,23,0.65)";
       ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = fg;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
       ctx.font = `42px "VT323", monospace`;
-      if (phase === 'paused') {
-        ctx.fillText('PAUSED', W / 2, H / 2 - 8);
+      if (phase === "paused") {
+        ctx.fillText("PAUSED", W / 2, H / 2 - 8);
         ctx.font = `18px "VT323", monospace`;
-        ctx.fillText('Press P to resume', W / 2, H / 2 + 22);
+        ctx.fillText("Press P to resume", W / 2, H / 2 + 22);
       } else {
-        ctx.fillText('GAME OVER', W / 2, H / 2 - 12);
+        ctx.fillText("GAME OVER", W / 2, H / 2 - 12);
         ctx.font = `22px "VT323", monospace`;
-        ctx.fillText('Score: ' + score, W / 2, H / 2 + 16);
+        ctx.fillText("Score: " + score, W / 2, H / 2 + 16);
         ctx.font = `16px "VT323", monospace`;
-        ctx.fillText('Press R to restart', W / 2, H / 2 + 42);
+        ctx.fillText("Press R to restart", W / 2, H / 2 + 42);
       }
     }
   }
@@ -601,10 +628,10 @@ export function createGame(host, opts = {}) {
   // entities straddling an edge render whole on the opposite side.
   function drawWrapped(cx, cy, r, draw) {
     draw(cx, cy);
-    if (cx - r < 0)      draw(cx + W, cy);
-    if (cx + r > W)      draw(cx - W, cy);
-    if (cy - r < 0)      draw(cx, cy + H);
-    if (cy + r > H)      draw(cx, cy - H);
+    if (cx - r < 0) draw(cx + W, cy);
+    if (cx + r > W) draw(cx - W, cy);
+    if (cy - r < 0) draw(cx, cy + H);
+    if (cy + r > H) draw(cx, cy - H);
     if (cx - r < 0 && cy - r < 0) draw(cx + W, cy + H);
     if (cx + r > W && cy - r < 0) draw(cx - W, cy + H);
     if (cx - r < 0 && cy + r > H) draw(cx + W, cy - H);
@@ -619,7 +646,8 @@ export function createGame(host, opts = {}) {
     const pts = a.shape;
     for (let i = 0; i < pts.length; i++) {
       const [x, y] = pts[i];
-      const px = x * a.r, py = y * a.r;
+      const px = x * a.r,
+        py = y * a.r;
       if (i === 0) ctx.moveTo(px, py);
       else ctx.lineTo(px, py);
     }
@@ -659,23 +687,23 @@ export function createGame(host, opts = {}) {
     ctx.translate(cx, cy);
     // Bottom hull.
     ctx.beginPath();
-    ctx.moveTo(-r,        0);
-    ctx.lineTo(-r * 0.5,  r * 0.45);
-    ctx.lineTo( r * 0.5,  r * 0.45);
-    ctx.lineTo( r,        0);
+    ctx.moveTo(-r, 0);
+    ctx.lineTo(-r * 0.5, r * 0.45);
+    ctx.lineTo(r * 0.5, r * 0.45);
+    ctx.lineTo(r, 0);
     ctx.closePath();
     ctx.stroke();
     // Mid band.
     ctx.beginPath();
     ctx.moveTo(-r, 0);
-    ctx.lineTo( r, 0);
+    ctx.lineTo(r, 0);
     ctx.stroke();
     // Dome.
     ctx.beginPath();
     ctx.moveTo(-r * 0.55, 0);
-    ctx.lineTo(-r * 0.3,  -r * 0.45);
-    ctx.lineTo( r * 0.3,  -r * 0.45);
-    ctx.lineTo( r * 0.55, 0);
+    ctx.lineTo(-r * 0.3, -r * 0.45);
+    ctx.lineTo(r * 0.3, -r * 0.45);
+    ctx.lineTo(r * 0.55, 0);
     ctx.stroke();
     ctx.restore();
   }
@@ -686,10 +714,10 @@ export function createGame(host, opts = {}) {
     // kept as a stub in case a wallpaper twin lands later.
     if (!host.isWindowed) {
       ctx.fillStyle = fg;
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
       ctx.font = `26px "VT323", monospace`;
-      ctx.fillText(String(score).padStart(5, '0'), 14, 10);
+      ctx.fillText(String(score).padStart(5, "0"), 14, 10);
 
       ctx.strokeStyle = fg;
       ctx.lineWidth = 1.5;
@@ -710,13 +738,17 @@ export function createGame(host, opts = {}) {
 
       ctx.fillStyle = dim;
       ctx.font = `16px "VT323", monospace`;
-      ctx.textAlign = 'right';
-      ctx.fillText('LEVEL ' + level, W - 14, 14);
+      ctx.textAlign = "right";
+      ctx.fillText("LEVEL " + level, W - 14, 14);
 
       ctx.fillStyle = dim;
       ctx.font = `12px "VT323", monospace`;
-      ctx.textAlign = 'left';
-      ctx.fillText('← →  rotate    ↑/W  thrust    SPACE  fire    SHIFT  hyperspace    P  pause', 12, H - 18);
+      ctx.textAlign = "left";
+      ctx.fillText(
+        "← →  rotate    ↑/W  thrust    SPACE  fire    SHIFT  hyperspace    P  pause",
+        12,
+        H - 18,
+      );
     }
   }
 
@@ -727,30 +759,49 @@ export function createGame(host, opts = {}) {
   // to `keys`. For releases (and panic-clear on blur), we attach our own
   // window-level keyup + blur listeners with host.onQuit cleanup.
   const HELD_KEYS = new Set([
-    'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
-    'w', 'W', 'a', 'A', 's', 'S', 'd', 'D',
+    "ArrowUp",
+    "ArrowDown",
+    "ArrowLeft",
+    "ArrowRight",
+    "w",
+    "W",
+    "a",
+    "A",
+    "s",
+    "S",
+    "d",
+    "D",
   ]);
 
   function onKey(e) {
-    if (e.type !== 'keydown') return false;
-    if (e.key === 'Escape') { host.requestQuit?.(); return true; }
-    if (e.key === 'p' || e.key === 'P') {
-      if (phase === 'play') phase = 'paused';
-      else if (phase === 'paused') phase = 'play';
+    if (e.type !== "keydown") return false;
+    if (e.key === "Escape") {
+      host.requestQuit?.();
+      return true;
+    }
+    if (e.key === "p" || e.key === "P") {
+      if (phase === "play") phase = "paused";
+      else if (phase === "paused") phase = "play";
       publishState();
       return true;
     }
-    if (e.key === 'r' || e.key === 'R') {
+    if (e.key === "r" || e.key === "R") {
       // R restarts only when meaningful — mid-game keypresses get
       // claimed by movement otherwise.
-      if (phase === 'gameover' || phase === 'paused') {
+      if (phase === "gameover" || phase === "paused") {
         fullReset();
         return true;
       }
     }
-    if (phase === 'gameover') return false;
-    if (e.key === ' ') { fireBullet(); return true; }
-    if (e.key === 'Shift') { hyperspace(); return true; }
+    if (phase === "gameover") return false;
+    if (e.key === " ") {
+      fireBullet();
+      return true;
+    }
+    if (e.key === "Shift") {
+      hyperspace();
+      return true;
+    }
     if (HELD_KEYS.has(e.key)) {
       keys.add(e.key);
       return true;
@@ -758,13 +809,17 @@ export function createGame(host, opts = {}) {
     return false;
   }
 
-  const onWinKeyUp = (e) => { keys.delete(e.key); };
-  const onWinBlur = () => { keys.clear(); };
-  window.addEventListener('keyup', onWinKeyUp);
-  window.addEventListener('blur', onWinBlur);
+  const onWinKeyUp = (e) => {
+    keys.delete(e.key);
+  };
+  const onWinBlur = () => {
+    keys.clear();
+  };
+  window.addEventListener("keyup", onWinKeyUp);
+  window.addEventListener("blur", onWinBlur);
   host.onQuit(() => {
-    window.removeEventListener('keyup', onWinKeyUp);
-    window.removeEventListener('blur', onWinBlur);
+    window.removeEventListener("keyup", onWinKeyUp);
+    window.removeEventListener("blur", onWinBlur);
   });
 
   function loop(now) {
@@ -785,10 +840,16 @@ export function createGame(host, opts = {}) {
     H = host.getHeight();
     regenStars();
     // Nudge entities inside the new bounds (wrap handles the rest next tick).
-    if (ship) { ship.x = wrap(ship.x, W); ship.y = wrap(ship.y, H); }
-    for (const a of asteroids) { a.x = wrap(a.x, W); a.y = wrap(a.y, H); }
+    if (ship) {
+      ship.x = wrap(ship.x, W);
+      ship.y = wrap(ship.y, H);
+    }
+    for (const a of asteroids) {
+      a.x = wrap(a.x, W);
+      a.y = wrap(a.y, H);
+    }
   });
-  host.registerKeyHandler('asteroids', onKey);
+  host.registerKeyHandler("asteroids", onKey);
 
   lastT = performance.now();
   rafId = requestAnimationFrame(loop);
@@ -797,13 +858,21 @@ export function createGame(host, opts = {}) {
     destroy() {
       if (destroyed) return;
       destroyed = true;
-      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
     },
-    restart() { fullReset(); },
+    restart() {
+      fullReset();
+    },
     togglePause() {
-      if (phase === 'gameover') { fullReset(); return; }
-      if (phase === 'play') phase = 'paused';
-      else if (phase === 'paused') phase = 'play';
+      if (phase === "gameover") {
+        fullReset();
+        return;
+      }
+      if (phase === "play") phase = "paused";
+      else if (phase === "paused") phase = "play";
       publishState();
     },
   };

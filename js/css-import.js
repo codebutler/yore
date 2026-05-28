@@ -23,8 +23,11 @@ function absolutizeUrls(cssText, base) {
     const target = ref.trim();
     if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|\/|#)/i.test(target)) return match;
     let abs;
-    try { abs = new URL(target, base).href; }
-    catch { return match; }
+    try {
+      abs = new URL(target, base).href;
+    } catch {
+      return match;
+    }
     return `url(${quote}${abs}${quote})`;
   });
 }

@@ -1,13 +1,13 @@
 // Invaders windowed entry. No walls; bullets and bombs travel freely
 // between the player and the alien fleet.
 
-import { mountWindow, getSingletonWindow } from '../../app-mount.js';
-import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
-import { buildToyShell, makeWindowedHost } from '../lib/toy-shell.js';
-import { createGame } from './game.js';
+import { mountWindow, getSingletonWindow } from "../../app-mount.js";
+import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
+import { buildToyShell, makeWindowedHost } from "../lib/toy-shell.js";
+import { createGame } from "./game.js";
 
-const TITLE = 'Invaders';
-const APP_ID = 'invaders-app';
+const TITLE = "Invaders";
+const APP_ID = "invaders-app";
 
 export function create() {
   let win = null;
@@ -19,7 +19,7 @@ export function create() {
 
   function isVisible() {
     const w = getSingletonWindow(APP_ID);
-    return !!(w && !w.classList.contains('minimized'));
+    return !!(w && !w.classList.contains("minimized"));
   }
 
   async function show() {
@@ -36,8 +36,14 @@ export function create() {
   }
 
   function onQuit() {
-    if (game) { game.destroy(); game = null; }
-    if (host) { host.teardown(); host = null; }
+    if (game) {
+      game.destroy();
+      game = null;
+    }
+    if (host) {
+      host.teardown();
+      host = null;
+    }
     win = null;
     scoreEl = null;
     livesEl = null;
@@ -45,8 +51,8 @@ export function create() {
   }
 
   function applyState(state) {
-    if (scoreEl) scoreEl.textContent = 'SCORE ' + state.score;
-    if (livesEl) livesEl.textContent = 'LIVES ' + state.lives;
+    if (scoreEl) scoreEl.textContent = "SCORE " + state.score;
+    if (livesEl) livesEl.textContent = "LIVES " + state.lives;
   }
 
   function ensureMounted() {
@@ -57,17 +63,17 @@ export function create() {
   async function buildWindow() {
     const { wrapper, toolbar, area, statusbar } = buildToyShell();
 
-    const restartBtn = document.createElement('button');
-    restartBtn.className = 'cb-toolbar-btn';
-    restartBtn.textContent = 'New Game';
+    const restartBtn = document.createElement("button");
+    restartBtn.className = "cb-toolbar-btn";
+    restartBtn.textContent = "New Game";
     toolbar.append(restartBtn);
 
-    scoreEl = document.createElement('span');
-    scoreEl.textContent = 'SCORE 0';
-    livesEl = document.createElement('span');
-    livesEl.textContent = 'LIVES 3';
-    const spacer = document.createElement('span');
-    spacer.className = 'spacer';
+    scoreEl = document.createElement("span");
+    scoreEl.textContent = "SCORE 0";
+    livesEl = document.createElement("span");
+    livesEl.textContent = "LIVES 3";
+    const spacer = document.createElement("span");
+    spacer.className = "spacer";
     statusbar.append(scoreEl, spacer, livesEl);
 
     win = await mountWindow({
@@ -82,9 +88,9 @@ export function create() {
       body: wrapper,
     });
 
-    restartBtn.addEventListener('click', () => game?.restart());
+    restartBtn.addEventListener("click", () => game?.restart());
 
-    host = makeWindowedHost({ root: area, win, pointerEvents: 'auto' });
+    host = makeWindowedHost({ root: area, win, pointerEvents: "auto" });
   }
 
   return { show, hide, isVisible, onQuit };

@@ -32,22 +32,24 @@
 // openUrl. The module is loaded before openUrl is called, so an app
 // that isn't running yet still receives the URL on its first launch.
 
-import { APPS, loadAppModule, startApp } from './app-registry.js';
-import { alertDialog } from './dialog.js';
+import { APPS, loadAppModule, startApp } from "./app-registry.js";
+import { alertDialog } from "./dialog.js";
 
-const VISUAL_KINDS = new Set(['game', 'wallpaper', 'saver']);
+const VISUAL_KINDS = new Set(["game", "wallpaper", "saver"]);
 
 // RFC 3986 scheme grammar.
 const SCHEME_RE = /^([a-z][a-z0-9+.\-]*):/i;
 
 export function parseSchemeUrl(raw) {
-  if (typeof raw !== 'string') return null;
+  if (typeof raw !== "string") return null;
   const m = SCHEME_RE.exec(raw);
   if (!m) return null;
   const scheme = m[1].toLowerCase();
   const rest = raw.slice(m[0].length);
   let url = null;
-  try { url = new URL(raw); } catch {}
+  try {
+    url = new URL(raw);
+  } catch {}
   return { scheme, url, rest };
 }
 
@@ -64,11 +66,13 @@ function schemeIndex() {
   for (const [id, entry] of Object.entries(APPS)) {
     const decls = [].concat(entry.scheme || [], entry.schemes || []);
     for (const s of decls) {
-      if (typeof s !== 'string' || !s) continue;
+      if (typeof s !== "string" || !s) continue;
       const k = s.toLowerCase();
       const prior = idx.get(k);
       if (prior && prior !== id) {
-        console.warn(`[url-schemes] "${k}:" claimed by both "${prior}" and "${id}"; "${prior}" wins`);
+        console.warn(
+          `[url-schemes] "${k}:" claimed by both "${prior}" and "${id}"; "${prior}" wins`,
+        );
         continue;
       }
       idx.set(k, id);
@@ -105,16 +109,16 @@ export function listSchemes() {
 // but no app claims it.
 export async function dispatchUrl(raw) {
   const unwrapped = fromExternalLink(raw);
-  if (unwrapped) raw = unwrapped;          // accept the web-link form too
+  if (unwrapped) raw = unwrapped; // accept the web-link form too
   const parsed = parseSchemeUrl(raw);
   if (!parsed) return false;
   const appId = appForScheme(parsed.scheme);
   if (!appId) {
-    alertDialog(`No app handles “${parsed.scheme}:” URLs.`, { title: 'Can’t open' });
+    alertDialog(`No app handles “${parsed.scheme}:” URLs.`, { title: "Can’t open" });
     return false;
   }
   const mod = await loadAppModule(appId);
-  if (typeof mod.openUrl === 'function') {
+  if (typeof mod.openUrl === "function") {
     await mod.openUrl(parsed.url || raw, parsed);
     return true;
   }
@@ -122,7 +126,7 @@ export async function dispatchUrl(raw) {
   // export openUrl explicitly; this covers the "just open the app"
   // case so every registry entry participates for free.
   const entry = APPS[appId];
-  if (entry?.kind === 'app' && typeof mod.show === 'function') {
+  if (entry?.kind === "app" && typeof mod.show === "function") {
     mod.show();
     return true;
   }
@@ -130,7 +134,9 @@ export async function dispatchUrl(raw) {
     await startApp(appId);
     return true;
   }
-  console.warn(`[url-schemes] "${parsed.scheme}:" → "${appId}" has no openUrl and no launch surface`);
+  console.warn(
+    `[url-schemes] "${parsed.scheme}:" → "${appId}" has no openUrl and no launch surface`,
+  );
   return false;
 }
 
@@ -152,12 +158,15 @@ export function toExternalLink(internalUrl) {
 // `raw` isn't one of our wrappers or the payload isn't a routable
 // internal URL (so unrelated #fragments are never mangled).
 export function fromExternalLink(raw) {
-  if (typeof raw !== 'string') return null;
-  const hash = raw.indexOf('#link=');
+  if (typeof raw !== "string") return null;
+  const hash = raw.indexOf("#link=");
   if (hash === -1) return null;
   let inner;
-  try { inner = decodeURIComponent(raw.slice(hash + '#link='.length)); }
-  catch { return null; }
+  try {
+    inner = decodeURIComponent(raw.slice(hash + "#link=".length));
+  } catch {
+    return null;
+  }
   return isInternalUrl(inner) ? inner : null;
 }
 
@@ -167,9 +176,10 @@ export function fromExternalLink(raw) {
 export function consumeLinkOnBoot() {
   const inner = fromExternalLink(location.href);
   if (!inner) return;
-  try { history.replaceState(null, '', location.pathname + location.search); } catch {}
+  try {
+    history.replaceState(null, "", location.pathname + location.search);
+  } catch {}
   // A stale/broken invite link is a graceful no-op, not a crash — don't
   // let a dispatch rejection reach the global unhandledrejection handler.
-  dispatchUrl(inner).catch((e) => console.warn('[url-schemes] invite link dispatch failed:', e));
+  dispatchUrl(inner).catch((e) => console.warn("[url-schemes] invite link dispatch failed:", e));
 }
-

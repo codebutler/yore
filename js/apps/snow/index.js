@@ -11,30 +11,28 @@
 // the same cell collapse into one render (deduped via a Set), so a tall
 // pile reads as a clean column of pixels instead of a fuzzy stack.
 
-import { registerLayer } from '../../canvas-grid.js';
-import { pushHandler } from '../../keyboard.js';
-import { getObstacleRects } from '../../desktop-obstacles.js';
+import { registerLayer } from "../../canvas-grid.js";
+import { pushHandler } from "../../keyboard.js";
+import { getObstacleRects } from "../../desktop-obstacles.js";
 
-const OBSTACLE_SELECTORS = [
-  'cb-window:not(.minimized)',
-  'cb-taskbar',
-  'cb-desktop-icon',
-];
+const OBSTACLE_SELECTORS = ["cb-window:not(.minimized)", "cb-taskbar", "cb-desktop-icon"];
 
-const SPAWN_RATE = 70;             // flakes/sec
+const SPAWN_RATE = 70; // flakes/sec
 const MAX_BODIES = 600;
-const FLAKE_SIZE = 7;              // px — slightly smaller than CELL
+const FLAKE_SIZE = 7; // px — slightly smaller than CELL
 const FLAKE_ALPHA = 0.95;
-const SPAWN_FALL_VY = 35;          // initial downward velocity (px/sec)
-const SPAWN_DRIFT_VX = 10;         // initial random horizontal range (px/sec)
+const SPAWN_FALL_VY = 35; // initial downward velocity (px/sec)
+const SPAWN_DRIFT_VX = 10; // initial random horizontal range (px/sec)
 
-function rgba(c, a) { return `rgba(${c[0]},${c[1]},${c[2]},${a})`; }
+function rgba(c, a) {
+  return `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+}
 
 function makeWindowBody(cx, cy, w, h) {
   return Matter.Bodies.rectangle(cx, cy, w, h, {
     isStatic: true,
-    friction: 1.0,           // grippy — snow holds well during slow drags
-    frictionStatic: 2.0,     // even higher static friction so snow has to be "jarred" to start slipping
+    friction: 1.0, // grippy — snow holds well during slow drags
+    frictionStatic: 2.0, // even higher static friction so snow has to be "jarred" to start slipping
     restitution: 0.05,
   });
 }
@@ -47,12 +45,12 @@ export function create() {
   let engine = null;
   let world = null;
   let bodies = [];
-  const windowBodies = new Map();    // el → { body, cx, cy, prevCx, prevCy, w, h }
+  const windowBodies = new Map(); // el → { body, cx, cy, prevCx, prevCy, w, h }
 
   function start() {
     if (active) return;
-    if (typeof Matter === 'undefined') {
-      console.warn('Snow: Matter.js global not loaded');
+    if (typeof Matter === "undefined") {
+      console.warn("Snow: Matter.js global not loaded");
       return;
     }
     active = true;
@@ -64,9 +62,15 @@ export function create() {
     bodies = [];
     windowBodies.clear();
     paused = false;
-    unregisterKey = pushHandler('snow', (e) => {
-      if (e.key === 'Escape') { stop(); return true; }
-      if (e.key === ' ') { paused = !paused; return true; }
+    unregisterKey = pushHandler("snow", (e) => {
+      if (e.key === "Escape") {
+        stop();
+        return true;
+      }
+      if (e.key === " ") {
+        paused = !paused;
+        return true;
+      }
       return false;
     });
     unregister = registerLayer(draw);
@@ -75,15 +79,23 @@ export function create() {
   function stop() {
     if (!active) return;
     active = false;
-    if (unregister) { unregister(); unregister = null; }
-    if (unregisterKey) { unregisterKey(); unregisterKey = null; }
+    if (unregister) {
+      unregister();
+      unregister = null;
+    }
+    if (unregisterKey) {
+      unregisterKey();
+      unregisterKey = null;
+    }
     engine = null;
     world = null;
     bodies = [];
     windowBodies.clear();
   }
 
-  function isActive() { return active; }
+  function isActive() {
+    return active;
+  }
 
   function syncWindows(dt) {
     const seen = new Set();
@@ -145,7 +157,7 @@ export function create() {
       frictionAir: 0.03,
       restitution: 0.05,
       density: 0.0015,
-      slop: 0.01,            // tighter contact tolerance helps stable stacking
+      slop: 0.01, // tighter contact tolerance helps stable stacking
     });
     Matter.Body.setVelocity(body, { x: vxPxS / 1000, y: vyPxS / 1000 });
     Matter.Composite.add(world, body);

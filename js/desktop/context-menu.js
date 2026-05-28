@@ -6,26 +6,30 @@
 // is registry-driven — adding a new createable type means adding a
 // `creates:` entry to the owning app, no changes here.
 
-import { openMenu } from '../menu.js';
-import { appsByCategory, currentVisualId, creatableFiles } from '../app-registry.js';
-import { setWallpaper, getWallpaper } from './wallpaper.js';
-import { createFile } from '../file-creator.js';
-import { cursorPosition } from '../cursor.js';
-import { workingArea } from '../window-manager/index.js';
-import { clampToMain } from './section-layout.js';
+import { openMenu } from "../menu.js";
+import { appsByCategory, currentVisualId, creatableFiles } from "../app-registry.js";
+import { setWallpaper, getWallpaper } from "./wallpaper.js";
+import { createFile } from "../file-creator.js";
+import { cursorPosition } from "../cursor.js";
+import { workingArea } from "../window-manager/index.js";
+import { clampToMain } from "./section-layout.js";
 
-const DESKTOP_GUARD = 'cb-window, cb-taskbar, cb-start-menu, cb-desktop-icon, .cb-context-menu, a, button, input, textarea, select, label, dialog.cb-dialog-sheet, .cb-dialog-sheet-dim';
+const DESKTOP_GUARD =
+  "cb-window, cb-taskbar, cb-start-menu, cb-desktop-icon, .cb-context-menu, a, button, input, textarea, select, label, dialog.cb-dialog-sheet, .cb-dialog-sheet-dim";
 
 // Lazy — re-evaluates currentVisual/savedWp + wallpaper list each open.
 function wallpaperItems() {
   const currentVisual = currentVisualId();
   const currentSaved = getWallpaper();
-  const out = [{
-    label: 'None',
-    current: !currentSaved && !currentVisual,
-    action: () => setWallpaper(null),
-  }];
-  const wallpapers = appsByCategory('wallpaper').slice()
+  const out = [
+    {
+      label: "None",
+      current: !currentSaved && !currentVisual,
+      action: () => setWallpaper(null),
+    },
+  ];
+  const wallpapers = appsByCategory("wallpaper")
+    .slice()
     .sort((a, b) => a.label.localeCompare(b.label));
   for (const w of wallpapers) {
     out.push({
@@ -42,12 +46,17 @@ function wallpaperItems() {
 // clamped into the main section so "New" can't drop a file into the
 // area owned by the Trash.
 const GRID = 40;
-function snap(v) { return Math.round(v / GRID) * GRID; }
+function snap(v) {
+  return Math.round(v / GRID) * GRID;
+}
 function cursorToAnchor(cursor) {
-  return clampToMain({
-    x: Math.max(0, snap(window.innerWidth - cursor.x)),
-    y: Math.max(0, snap(cursor.y)),
-  }, workingArea());
+  return clampToMain(
+    {
+      x: Math.max(0, snap(window.innerWidth - cursor.x)),
+      y: Math.max(0, snap(cursor.y)),
+    },
+    workingArea(),
+  );
 }
 
 // Pull creatable items live from the registry every open so new apps'
@@ -58,16 +67,16 @@ function cursorToAnchor(cursor) {
 function newItems() {
   return creatableFiles().map((spec) => ({
     label: spec.label,
-    icon:  spec.icon,
+    icon: spec.icon,
     action: () => {
       const at = cursorToAnchor(cursorPosition());
-      return createFile(spec, '/Home/Desktop', { x: at.x, y: at.y });
+      return createFile(spec, "/Home/Desktop", { x: at.x, y: at.y });
     },
   }));
 }
 
 export function initDesktopContextMenu() {
-  document.addEventListener('contextmenu', (e) => {
+  document.addEventListener("contextmenu", (e) => {
     const tgt = /** @type {HTMLElement} */ (e.target);
     if (tgt.closest && tgt.closest(DESKTOP_GUARD)) return;
     e.preventDefault();
@@ -75,8 +84,8 @@ export function initDesktopContextMenu() {
       x: e.clientX,
       y: e.clientY,
       items: [
-        { label: 'Toys', items: wallpaperItems },
-        { label: 'New',  items: newItems       },
+        { label: "Toys", items: wallpaperItems },
+        { label: "New", items: newItems },
       ],
     });
   });

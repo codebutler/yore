@@ -10,8 +10,9 @@
 // Wallpaper mode narrows obstacles to windows only so the fleet can march
 // across the dock/watermark. The windowed host ignores selectors (always
 // returns empty), so this is a no-op in app mode but reasonable as default.
-const INVADERS_OBSTACLES = ['cb-window:not(.minimized)'];
-const POINTER_GUARD = 'cb-window, cb-taskbar, cb-desktop-icon, a, button, input, textarea, select, label';
+const INVADERS_OBSTACLES = ["cb-window:not(.minimized)"];
+const POINTER_GUARD =
+  "cb-window, cb-taskbar, cb-desktop-icon, a, button, input, textarea, select, label";
 
 const PIXEL = 4;
 const ALIEN_COUNT = 24;
@@ -42,24 +43,46 @@ const BOMB_INTERVAL_MS = 900;
 const EXPLOSION_LIFE_MS = 360;
 
 const SPRITE_ALIEN_A0 = [
-  '..XXXX..', '.XXXXXX.', 'XXX.XXXX', 'XXXXXXXX',
-  '..X..X..', '.X.XX.X.', 'X.X..X.X', '.X....X.',
+  "..XXXX..",
+  ".XXXXXX.",
+  "XXX.XXXX",
+  "XXXXXXXX",
+  "..X..X..",
+  ".X.XX.X.",
+  "X.X..X.X",
+  ".X....X.",
 ];
 const SPRITE_ALIEN_A1 = [
-  '..XXXX..', '.XXXXXX.', 'XXX.XXXX', 'XXXXXXXX',
-  '..X..X..', '.XX..XX.', 'X.XXXX.X', '.X....X.',
+  "..XXXX..",
+  ".XXXXXX.",
+  "XXX.XXXX",
+  "XXXXXXXX",
+  "..X..X..",
+  ".XX..XX.",
+  "X.XXXX.X",
+  ".X....X.",
 ];
 const SPRITE_ALIEN_B0 = [
-  '...XX...', '..XXXX..', '.XXXXXX.', 'XX.XX.XX',
-  'XXXXXXXX', '.X.XX.X.', 'X.X..X.X', '.X....X.',
+  "...XX...",
+  "..XXXX..",
+  ".XXXXXX.",
+  "XX.XX.XX",
+  "XXXXXXXX",
+  ".X.XX.X.",
+  "X.X..X.X",
+  ".X....X.",
 ];
 const SPRITE_ALIEN_B1 = [
-  '...XX...', '..XXXX..', '.XXXXXX.', 'XX.XX.XX',
-  'XXXXXXXX', '.XX..XX.', 'X..XX..X', 'X.X..X.X',
+  "...XX...",
+  "..XXXX..",
+  ".XXXXXX.",
+  "XX.XX.XX",
+  "XXXXXXXX",
+  ".XX..XX.",
+  "X..XX..X",
+  "X.X..X.X",
 ];
-const SPRITE_SHIP = [
-  '....X....', '....X....', '..XXXXX..', 'XXXXXXXXX', 'XXXXXXXXX',
-];
+const SPRITE_SHIP = ["....X....", "....X....", "..XXXXX..", "XXXXXXXXX", "XXXXXXXXX"];
 
 export function createGame(host, opts = {}) {
   const onState = opts.onState || null;
@@ -73,11 +96,13 @@ export function createGame(host, opts = {}) {
     onState({
       score: game?.score ?? 0,
       lives: game?.player?.lives ?? 0,
-      phase: game?.phase ?? 'play',
+      phase: game?.phase ?? "play",
     });
   }
 
-  function getObstacles() { return host.getObstacleRects(INVADERS_OBSTACLES); }
+  function getObstacles() {
+    return host.getObstacleRects(INVADERS_OBSTACLES);
+  }
 
   function rectsOverlap(a, b) {
     return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
@@ -109,7 +134,9 @@ export function createGame(host, opts = {}) {
         if (!overlapsAnyObstacle(x, y, obstacles)) break;
       }
       out.push({
-        x, y, alive: true,
+        x,
+        y,
+        alive: true,
         type: Math.random() < 0.25 ? 0 : 1,
         dx: Math.random() < 0.5 ? -1 : 1,
         lastStepT: performance.now() + Math.random() * 800,
@@ -122,7 +149,7 @@ export function createGame(host, opts = {}) {
   function resetGame() {
     const W = host.getWidth();
     game = {
-      phase: 'play',
+      phase: "play",
       player: { x: W / 2 - PLAYER_W / 2, lives: PLAYER_LIVES },
       aliens: makeFleet(),
       bullets: [],
@@ -139,7 +166,7 @@ export function createGame(host, opts = {}) {
   }
 
   function update(dt) {
-    if (!game || game.phase !== 'play') return;
+    if (!game || game.phase !== "play") return;
     const W = host.getWidth();
     const H = host.getHeight();
     const now = performance.now();
@@ -147,18 +174,17 @@ export function createGame(host, opts = {}) {
 
     const obstacles = getObstacles();
 
-    const alive = game.aliens.filter(a => a.alive);
+    const alive = game.aliens.filter((a) => a.alive);
     const ratio = alive.length / ALIEN_COUNT;
-    const interval = ALIEN_MIN_INTERVAL_MS +
-      (ALIEN_BASE_INTERVAL_MS - ALIEN_MIN_INTERVAL_MS) * ratio;
+    const interval =
+      ALIEN_MIN_INTERVAL_MS + (ALIEN_BASE_INTERVAL_MS - ALIEN_MIN_INTERVAL_MS) * ratio;
     for (const a of game.aliens) {
       if (!a.alive) continue;
       if (now - a.lastStepT < interval) continue;
       a.lastStepT = now;
       const stepDX = a.dx * ALIEN_STEP_PX;
       const nx = a.x + stepDX;
-      const blocked = nx < 4 || nx + ALIEN_W > W - 4 ||
-                      overlapsAnyObstacle(nx, a.y, obstacles);
+      const blocked = nx < 4 || nx + ALIEN_W > W - 4 || overlapsAnyObstacle(nx, a.y, obstacles);
       if (blocked) {
         a.dx = -a.dx;
         let drop = ALIEN_DROP;
@@ -171,12 +197,18 @@ export function createGame(host, opts = {}) {
         a.x = nx;
       }
       a.frame ^= 1;
-      if (a.y + ALIEN_H >= playerY) { game.phase = 'gameover'; publishState(); return; }
+      if (a.y + ALIEN_H >= playerY) {
+        game.phase = "gameover";
+        publishState();
+        return;
+      }
     }
 
-    if (alive.length > 0 &&
-        game.bombs.length < MAX_BOMBS &&
-        now - game.lastBombT >= BOMB_INTERVAL_MS) {
+    if (
+      alive.length > 0 &&
+      game.bombs.length < MAX_BOMBS &&
+      now - game.lastBombT >= BOMB_INTERVAL_MS
+    ) {
       game.lastBombT = now;
       const shooter = alive[Math.floor(Math.random() * alive.length)];
       game.bombs.push({
@@ -188,11 +220,18 @@ export function createGame(host, opts = {}) {
     for (let i = game.bullets.length - 1; i >= 0; i--) {
       const b = game.bullets[i];
       b.y -= BULLET_SPEED * dt;
-      if (b.y + BULLET_H < 0) { game.bullets.splice(i, 1); continue; }
+      if (b.y + BULLET_H < 0) {
+        game.bullets.splice(i, 1);
+        continue;
+      }
       const br = { left: b.x, right: b.x + BULLET_W, top: b.y, bottom: b.y + BULLET_H };
       let blocked = false;
       for (const o of obstacles) {
-        if (rectsOverlap(br, o)) { game.bullets.splice(i, 1); blocked = true; break; }
+        if (rectsOverlap(br, o)) {
+          game.bullets.splice(i, 1);
+          blocked = true;
+          break;
+        }
       }
       if (blocked) continue;
       for (const a of game.aliens) {
@@ -200,7 +239,8 @@ export function createGame(host, opts = {}) {
         const ar = { left: a.x, right: a.x + ALIEN_W, top: a.y, bottom: a.y + ALIEN_H };
         if (rectsOverlap(br, ar)) {
           a.alive = false;
-          game.score += a.type === 0 ? 30 : 10; publishState();
+          game.score += a.type === 0 ? 30 : 10;
+          publishState();
           game.explosions.push({ x: a.x + ALIEN_W / 2, y: a.y + ALIEN_H / 2, t: now });
           game.bullets.splice(i, 1);
           break;
@@ -211,29 +251,45 @@ export function createGame(host, opts = {}) {
     for (let i = game.bombs.length - 1; i >= 0; i--) {
       const b = game.bombs[i];
       b.y += BOMB_SPEED * dt;
-      if (b.y > H) { game.bombs.splice(i, 1); continue; }
+      if (b.y > H) {
+        game.bombs.splice(i, 1);
+        continue;
+      }
       const br = { left: b.x, right: b.x + BOMB_W, top: b.y, bottom: b.y + BOMB_H };
       let blocked = false;
       for (const o of obstacles) {
-        if (rectsOverlap(br, o)) { game.bombs.splice(i, 1); blocked = true; break; }
+        if (rectsOverlap(br, o)) {
+          game.bombs.splice(i, 1);
+          blocked = true;
+          break;
+        }
       }
       if (blocked) continue;
       const pr = {
-        left: game.player.x, right: game.player.x + PLAYER_W,
-        top: playerY,        bottom: playerY + PLAYER_H,
+        left: game.player.x,
+        right: game.player.x + PLAYER_W,
+        top: playerY,
+        bottom: playerY + PLAYER_H,
       };
       if (rectsOverlap(br, pr)) {
         game.bombs.splice(i, 1);
         game.player.lives--;
-        game.explosions.push({ x: game.player.x + PLAYER_W / 2, y: playerY + PLAYER_H / 2, t: now });
-        if (game.player.lives <= 0) game.phase = 'gameover';
+        game.explosions.push({
+          x: game.player.x + PLAYER_W / 2,
+          y: playerY + PLAYER_H / 2,
+          t: now,
+        });
+        if (game.player.lives <= 0) game.phase = "gameover";
         publishState();
       }
     }
 
-    game.explosions = game.explosions.filter(e => now - e.t < EXPLOSION_LIFE_MS);
+    game.explosions = game.explosions.filter((e) => now - e.t < EXPLOSION_LIFE_MS);
 
-    if (alive.length === 0) { game.phase = 'won'; publishState(); }
+    if (alive.length === 0) {
+      game.phase = "won";
+      publishState();
+    }
   }
 
   function drawSprite(sprite, x, y, scale) {
@@ -241,7 +297,7 @@ export function createGame(host, opts = {}) {
     for (let row = 0; row < sprite.length; row++) {
       const line = sprite[row];
       for (let col = 0; col < line.length; col++) {
-        if (line[col] === 'X') ctx.fillRect(x + col * scale, y + row * scale, scale, scale);
+        if (line[col] === "X") ctx.fillRect(x + col * scale, y + row * scale, scale, scale);
       }
     }
   }
@@ -252,29 +308,34 @@ export function createGame(host, opts = {}) {
     const H = host.getHeight();
     const playerY = H - PLAYER_BOTTOM - PLAYER_H;
     const dark = host.isDark();
-    const accent     = dark ? 'rgba(220, 240, 255, 1)'  : 'rgba(20, 50, 120, 1)';
-    const accentDim  = dark ? 'rgba(220, 240, 255, 0.55)' : 'rgba(20, 50, 120, 0.55)';
-    const panelBg    = dark ? 'rgba(20, 30, 50, 0.85)'  : 'rgba(242, 246, 250, 0.9)';
-    const panelBorder= dark ? 'rgba(140, 195, 255, 0.6)': 'rgba(40, 70, 140, 0.55)';
-    const text       = dark ? 'rgba(200, 225, 255, 0.95)': 'rgba(40, 60, 120, 0.9)';
+    const accent = dark ? "rgba(220, 240, 255, 1)" : "rgba(20, 50, 120, 1)";
+    const accentDim = dark ? "rgba(220, 240, 255, 0.55)" : "rgba(20, 50, 120, 0.55)";
+    const panelBg = dark ? "rgba(20, 30, 50, 0.85)" : "rgba(242, 246, 250, 0.9)";
+    const panelBorder = dark ? "rgba(140, 195, 255, 0.6)" : "rgba(40, 70, 140, 0.55)";
+    const text = dark ? "rgba(200, 225, 255, 0.95)" : "rgba(40, 60, 120, 0.9)";
 
     ctx.clearRect(0, 0, W, H);
 
     ctx.fillStyle = accent;
     for (const a of game.aliens) {
       if (!a.alive) continue;
-      const sprite = a.type === 0
-        ? (a.frame ? SPRITE_ALIEN_A1 : SPRITE_ALIEN_A0)
-        : (a.frame ? SPRITE_ALIEN_B1 : SPRITE_ALIEN_B0);
+      const sprite =
+        a.type === 0
+          ? a.frame
+            ? SPRITE_ALIEN_A1
+            : SPRITE_ALIEN_A0
+          : a.frame
+            ? SPRITE_ALIEN_B1
+            : SPRITE_ALIEN_B0;
       drawSprite(sprite, a.x, a.y, PIXEL);
     }
 
-    if (game.phase !== 'gameover') {
+    if (game.phase !== "gameover") {
       drawSprite(SPRITE_SHIP, game.player.x, playerY, PIXEL);
     }
 
     for (const b of game.bullets) ctx.fillRect(b.x, b.y, BULLET_W, BULLET_H);
-    for (const b of game.bombs)   ctx.fillRect(b.x, b.y, BOMB_W,   BOMB_H);
+    for (const b of game.bombs) ctx.fillRect(b.x, b.y, BOMB_W, BOMB_H);
 
     const now = performance.now();
     for (const e of game.explosions) {
@@ -299,9 +360,9 @@ export function createGame(host, opts = {}) {
       ctx.strokeRect(20.5, 20.5, 280, 36);
       ctx.fillStyle = text;
       ctx.font = '20px "VT323", monospace';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('INVADERS · SCORE ' + game.score, 32, 38);
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText("INVADERS · SCORE " + game.score, 32, 38);
 
       ctx.fillStyle = accentDim;
       for (let i = 0; i < game.player.lives; i++) {
@@ -309,17 +370,17 @@ export function createGame(host, opts = {}) {
       }
     }
 
-    if (game.phase === 'gameover' || game.phase === 'won') {
-      ctx.fillStyle = dark ? 'rgba(0, 0, 0, 0.55)' : 'rgba(255, 255, 255, 0.55)';
+    if (game.phase === "gameover" || game.phase === "won") {
+      ctx.fillStyle = dark ? "rgba(0, 0, 0, 0.55)" : "rgba(255, 255, 255, 0.55)";
       ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = text;
-      ctx.textAlign = 'center';
+      ctx.textAlign = "center";
       ctx.font = '64px "VT323", monospace';
-      ctx.fillText(game.phase === 'won' ? 'EARTH SAVED' : 'GAME OVER', W / 2, H / 2 - 30);
+      ctx.fillText(game.phase === "won" ? "EARTH SAVED" : "GAME OVER", W / 2, H / 2 - 30);
       ctx.font = '28px "VT323", monospace';
-      ctx.fillText('Score: ' + game.score, W / 2, H / 2 + 16);
+      ctx.fillText("Score: " + game.score, W / 2, H / 2 + 16);
       ctx.font = '20px "VT323", monospace';
-      ctx.fillText('Click to restart  ·  ESC to quit', W / 2, H / 2 + 56);
+      ctx.fillText("Click to restart  ·  ESC to quit", W / 2, H / 2 + 56);
     }
   }
 
@@ -345,7 +406,7 @@ export function createGame(host, opts = {}) {
       if (e.target !== host.canvas) return;
     }
     if (e.button !== 0) return;
-    if (game.phase === 'play') {
+    if (game.phase === "play") {
       if (game.bullets.length === 0) {
         const H = host.getHeight();
         const playerY = H - PLAYER_BOTTOM - PLAYER_H;
@@ -359,13 +420,21 @@ export function createGame(host, opts = {}) {
     }
   }
 
-  host.registerKeyHandler('invaders', (e) => {
-    if (e.key === 'Escape') { host.requestQuit?.(); return true; }
+  host.registerKeyHandler("invaders", (e) => {
+    if (e.key === "Escape") {
+      host.requestQuit?.();
+      return true;
+    }
     return false;
   });
-  host.addPointerListener('mousemove', onMove);
-  host.addPointerListener('mousedown', onDown);
-  host.onResize(() => { if (!destroyed) { resetGame(); publishState(); } });
+  host.addPointerListener("mousemove", onMove);
+  host.addPointerListener("mousedown", onDown);
+  host.onResize(() => {
+    if (!destroyed) {
+      resetGame();
+      publishState();
+    }
+  });
 
   resetGame();
   publishState();
@@ -376,9 +445,15 @@ export function createGame(host, opts = {}) {
     destroy() {
       if (destroyed) return;
       destroyed = true;
-      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
       game = null;
     },
-    restart() { resetGame(); publishState(); },
+    restart() {
+      resetGame();
+      publishState();
+    },
   };
 }

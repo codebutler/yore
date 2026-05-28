@@ -4,36 +4,39 @@
 // hello re-broadcast on hostname save so connected peers pick up the new
 // name immediately.
 
-import { importCss } from '../../css-import.js';
-const styles = await importCss(import.meta.url, './style.css');
+import { importCss } from "../../css-import.js";
+const styles = await importCss(import.meta.url, "./style.css");
 document.adoptedStyleSheets.push(styles);
 
-import { mountWindow } from '../../app-mount.js';
-import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
+import { mountWindow } from "../../app-mount.js";
+import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import {
-  getIdentity, setHostname,
-  getSharedPaths, setSharedPaths,
-  getSharingEnabled, setSharingEnabled,
-} from '../../net-fs/identity.js';
-import { randomHostname } from '../../net-fs/hostnames.js';
-import { broadcastHello, isStarted } from '../../net-fs/lobby.js';
-import { invalidate as vfsInvalidate } from '../../vfs/index.js';
-import { pickPath } from '../../file-picker.js';
+  getIdentity,
+  setHostname,
+  getSharedPaths,
+  setSharedPaths,
+  getSharingEnabled,
+  setSharingEnabled,
+} from "../../net-fs/identity.js";
+import { randomHostname } from "../../net-fs/hostnames.js";
+import { broadcastHello, isStarted } from "../../net-fs/lobby.js";
+import { invalidate as vfsInvalidate } from "../../vfs/index.js";
+import { pickPath } from "../../file-picker.js";
 
 // Post-pick guard: the picker shows everything, so we refuse these
 // system / owner-private slots after the user picks. Keep paths
 // fully qualified so a deep-nested look-alike (e.g. /Work/Desktop)
 // wouldn't accidentally match.
-const RESERVED = new Set(['/Home/Trash', '/Home/Desktop']);
+const RESERVED = new Set(["/Home/Trash", "/Home/Desktop"]);
 // Prefix-blocked subtrees: any path inside these can't be shared
 // either. /Home/Library holds Mail/Calendar/Cards data + the
 // taskbar's Launcher pins — sharing those leaks private state and
 // (for Launcher) confuses what "shared" even means.
-const RESERVED_PREFIXES = ['/Home/Library'];
+const RESERVED_PREFIXES = ["/Home/Library"];
 
 function isReserved(path) {
   if (RESERVED.has(path)) return true;
-  return RESERVED_PREFIXES.some((p) => path === p || path.startsWith(p + '/'));
+  return RESERVED_PREFIXES.some((p) => path === p || path.startsWith(p + "/"));
 }
 
 export function create() {
@@ -41,13 +44,13 @@ export function create() {
   let els = null;
 
   function isVisible() {
-    return !!(win && win.isConnected && !win.classList.contains('minimized'));
+    return !!(win && win.isConnected && !win.classList.contains("minimized"));
   }
 
   async function show() {
     await mountWindow({
-      app: 'settings-sharing',
-      title: 'Sharing',
+      app: "settings-sharing",
+      title: "Sharing",
       singleton: true,
       minimized: true,
       utility: true,
@@ -74,101 +77,110 @@ export function create() {
 
   function wireUp(mountedWin) {
     win = mountedWin;
-    els.enabledToggle.addEventListener('change', onToggleEnabled);
-    els.saveHostBtn.addEventListener('click', saveHostname);
-    els.shuffleHostBtn.addEventListener('click', shuffleHostname);
-    els.hostnameInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') { e.preventDefault(); saveHostname(); }
-      else if (e.key === 'Escape') { e.preventDefault(); hide(); }
+    els.enabledToggle.addEventListener("change", onToggleEnabled);
+    els.saveHostBtn.addEventListener("click", saveHostname);
+    els.shuffleHostBtn.addEventListener("click", shuffleHostname);
+    els.hostnameInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        saveHostname();
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        hide();
+      }
     });
-    els.addBtn.addEventListener('click', onAddFolder);
+    els.addBtn.addEventListener("click", onAddFolder);
   }
 
   function buildBody() {
-    const root = document.createElement('div');
-    root.className = 'settings-sharing-body';
+    const root = document.createElement("div");
+    root.className = "settings-sharing-body";
 
     // ── Master switch ──────────────────────────────────────────────────
-    const enabledRow = document.createElement('label');
-    enabledRow.className = 'cb-sharing-enabled-row';
-    const enabledToggle = document.createElement('input');
-    enabledToggle.type = 'checkbox';
-    enabledToggle.className = 'cb-sharing-enabled';
-    const enabledLabel = document.createElement('span');
-    enabledLabel.textContent = 'Enable file sharing';
+    const enabledRow = document.createElement("label");
+    enabledRow.className = "cb-sharing-enabled-row";
+    const enabledToggle = document.createElement("input");
+    enabledToggle.type = "checkbox";
+    enabledToggle.className = "cb-sharing-enabled";
+    const enabledLabel = document.createElement("span");
+    enabledLabel.textContent = "Enable file sharing";
     enabledRow.append(enabledToggle, enabledLabel);
     root.appendChild(enabledRow);
 
-    const blurb = document.createElement('div');
-    blurb.className = 'cb-sharing-blurb';
+    const blurb = document.createElement("div");
+    blurb.className = "cb-sharing-blurb";
     blurb.append(
-      'When on, peers see your computer in their ',
-      Object.assign(document.createElement('b'), { textContent: '/Network' }),
-      ' folder and can browse / drop into the folders below.',
+      "When on, peers see your computer in their ",
+      Object.assign(document.createElement("b"), { textContent: "/Network" }),
+      " folder and can browse / drop into the folders below.",
     );
     root.appendChild(blurb);
 
     // Wraps everything that depends on the master switch — dimmed via CSS
     // when disabled so the relationship reads at a glance.
-    const gated = document.createElement('div');
-    gated.className = 'cb-sharing-gated';
+    const gated = document.createElement("div");
+    gated.className = "cb-sharing-gated";
 
     // ── Computer name ──────────────────────────────────────────────────
-    const hostRow = document.createElement('label');
-    hostRow.className = 'cb-sharing-row';
-    const hostLabel = document.createElement('span');
-    hostLabel.className = 'cb-sharing-label';
-    hostLabel.textContent = 'Computer Name';
-    const hostnameInput = document.createElement('input');
-    hostnameInput.className = 'cb-sharing-hostname';
-    hostnameInput.type = 'text';
+    const hostRow = document.createElement("label");
+    hostRow.className = "cb-sharing-row";
+    const hostLabel = document.createElement("span");
+    hostLabel.className = "cb-sharing-label";
+    hostLabel.textContent = "Computer Name";
+    const hostnameInput = document.createElement("input");
+    hostnameInput.className = "cb-sharing-hostname";
+    hostnameInput.type = "text";
     hostnameInput.maxLength = 64;
     hostnameInput.spellcheck = false;
-    hostnameInput.autocomplete = 'off';
-    const shuffleHostBtn = document.createElement('button');
-    shuffleHostBtn.type = 'button';
-    shuffleHostBtn.className = 'cb-sharing-shuffle';
-    shuffleHostBtn.dataset.tooltip = 'Generate a new name';
-    const shuffleIcon = document.createElement('span');
-    shuffleIcon.className = 'px-icon px-reload';
+    hostnameInput.autocomplete = "off";
+    const shuffleHostBtn = document.createElement("button");
+    shuffleHostBtn.type = "button";
+    shuffleHostBtn.className = "cb-sharing-shuffle";
+    shuffleHostBtn.dataset.tooltip = "Generate a new name";
+    const shuffleIcon = document.createElement("span");
+    shuffleIcon.className = "px-icon px-reload";
     shuffleHostBtn.appendChild(shuffleIcon);
-    const saveHostBtn = document.createElement('button');
-    saveHostBtn.className = 'cb-sharing-save';
-    saveHostBtn.textContent = 'Save';
-    const hostInputRow = document.createElement('div');
-    hostInputRow.className = 'cb-sharing-host-input-row';
+    const saveHostBtn = document.createElement("button");
+    saveHostBtn.className = "cb-sharing-save";
+    saveHostBtn.textContent = "Save";
+    const hostInputRow = document.createElement("div");
+    hostInputRow.className = "cb-sharing-host-input-row";
     hostInputRow.append(hostnameInput, shuffleHostBtn, saveHostBtn);
     hostRow.append(hostLabel, hostInputRow);
     gated.appendChild(hostRow);
 
     // ── Shared folders list ────────────────────────────────────────────
-    const sharedSection = document.createElement('div');
-    sharedSection.className = 'cb-sharing-row';
-    const sharedLabel = document.createElement('span');
-    sharedLabel.className = 'cb-sharing-label';
-    sharedLabel.textContent = 'Shared Folders';
-    const sharedList = document.createElement('ul');
-    sharedList.className = 'cb-sharing-folders';
-    const addRow = document.createElement('div');
-    addRow.className = 'cb-sharing-add-row';
-    const addBtn = document.createElement('button');
-    addBtn.className = 'cb-sharing-add-btn';
-    addBtn.textContent = 'Add Folder…';
+    const sharedSection = document.createElement("div");
+    sharedSection.className = "cb-sharing-row";
+    const sharedLabel = document.createElement("span");
+    sharedLabel.className = "cb-sharing-label";
+    sharedLabel.textContent = "Shared Folders";
+    const sharedList = document.createElement("ul");
+    sharedList.className = "cb-sharing-folders";
+    const addRow = document.createElement("div");
+    addRow.className = "cb-sharing-add-row";
+    const addBtn = document.createElement("button");
+    addBtn.className = "cb-sharing-add-btn";
+    addBtn.textContent = "Add Folder…";
     addRow.append(addBtn);
     sharedSection.append(sharedLabel, sharedList, addRow);
     gated.appendChild(sharedSection);
 
-    const status = document.createElement('div');
-    status.className = 'cb-sharing-status';
+    const status = document.createElement("div");
+    status.className = "cb-sharing-status";
     status.hidden = true;
     gated.appendChild(status);
 
     root.appendChild(gated);
 
     els = {
-      enabledToggle, gated,
-      hostnameInput, shuffleHostBtn, saveHostBtn,
-      sharedList, addBtn,
+      enabledToggle,
+      gated,
+      hostnameInput,
+      shuffleHostBtn,
+      saveHostBtn,
+      sharedList,
+      addBtn,
       status,
     };
     return root;
@@ -181,7 +193,7 @@ export function create() {
     applyEnabledState(enabled);
     els.hostnameInput.value = id.hostname;
     await renderFolders();
-    setStatus('');
+    setStatus("");
   }
 
   function clearChildren(el) {
@@ -192,25 +204,25 @@ export function create() {
     const paths = await getSharedPaths();
     clearChildren(els.sharedList);
     if (paths.length === 0) {
-      const empty = document.createElement('li');
-      empty.className = 'empty-state cb-sharing-folder-empty';
-      empty.textContent = 'No folders shared.';
+      const empty = document.createElement("li");
+      empty.className = "empty-state cb-sharing-folder-empty";
+      empty.textContent = "No folders shared.";
       els.sharedList.appendChild(empty);
     } else {
       for (const p of paths) {
-        const li = document.createElement('li');
-        li.className = 'cb-sharing-folder-row';
-        const name = document.createElement('span');
-        name.className = 'cb-sharing-folder-name';
+        const li = document.createElement("li");
+        li.className = "cb-sharing-folder-row";
+        const name = document.createElement("span");
+        name.className = "cb-sharing-folder-name";
         name.textContent = p;
-        const rm = document.createElement('button');
-        rm.className = 'cb-sharing-folder-rm';
-        rm.type = 'button';
-        const rmIcon = document.createElement('span');
-        rmIcon.className = 'px-icon px-cancel';
+        const rm = document.createElement("button");
+        rm.className = "cb-sharing-folder-rm";
+        rm.type = "button";
+        const rmIcon = document.createElement("span");
+        rmIcon.className = "px-icon px-cancel";
         rm.appendChild(rmIcon);
-        rm.title = 'Stop sharing';
-        rm.addEventListener('click', () => removeFolder(p));
+        rm.title = "Stop sharing";
+        rm.addEventListener("click", () => removeFolder(p));
         li.append(name, rm);
         els.sharedList.appendChild(li);
       }
@@ -218,27 +230,27 @@ export function create() {
   }
 
   function applyEnabledState(enabled) {
-    els.gated.classList.toggle('is-disabled', !enabled);
+    els.gated.classList.toggle("is-disabled", !enabled);
   }
 
   async function onToggleEnabled() {
     const next = els.enabledToggle.checked;
     await setSharingEnabled(next);
     applyEnabledState(next);
-    setStatus(next ? 'Sharing on.' : 'Sharing off.');
+    setStatus(next ? "Sharing on." : "Sharing off.");
   }
 
   function shuffleHostname() {
     els.hostnameInput.value = randomHostname();
     els.hostnameInput.focus();
     els.hostnameInput.select();
-    setStatus('');
+    setStatus("");
   }
 
   async function saveHostname() {
     const next = els.hostnameInput.value.trim();
     if (!next) {
-      setStatus('Name cannot be empty.');
+      setStatus("Name cannot be empty.");
       els.hostnameInput.focus();
       return;
     }
@@ -248,31 +260,37 @@ export function create() {
       // Tell peers right away if the lobby is up; otherwise the new name
       // goes out on the next hello when net-fs comes online.
       if (isStarted()) broadcastHello();
-      vfsInvalidate('/Network');
+      vfsInvalidate("/Network");
     }
-    setStatus('Saved.');
+    setStatus("Saved.");
   }
 
   async function onAddFolder() {
     const picked = await pickPath({
-      title: 'Add Shared Folder',
-      mode: 'directory',
-      startPath: '/Home',
-      okLabel: 'Share',
+      title: "Add Shared Folder",
+      mode: "directory",
+      startPath: "/Home",
+      okLabel: "Share",
     });
     if (!picked) return;
-    if (isReserved(picked)) { setStatus("Can't share " + picked + '.'); return; }
+    if (isReserved(picked)) {
+      setStatus("Can't share " + picked + ".");
+      return;
+    }
     const current = await getSharedPaths();
-    if (current.includes(picked)) { setStatus('Already shared.'); return; }
+    if (current.includes(picked)) {
+      setStatus("Already shared.");
+      return;
+    }
     await setSharedPaths([...current, picked]);
     if (isStarted()) broadcastHello();
     // Desktop subscribers listen on /Home/Desktop; bump both so the
     // shared-folder overlay glyph re-renders alongside Filer.
-    vfsInvalidate('/Home');
-    vfsInvalidate('/Home/Desktop');
-    vfsInvalidate('/Network');
+    vfsInvalidate("/Home");
+    vfsInvalidate("/Home/Desktop");
+    vfsInvalidate("/Network");
     await renderFolders();
-    setStatus('Added ' + picked + '.');
+    setStatus("Added " + picked + ".");
   }
 
   async function removeFolder(path) {
@@ -281,15 +299,15 @@ export function create() {
     if (isStarted()) broadcastHello();
     // Desktop subscribers listen on /Home/Desktop; bump both so the
     // shared-folder overlay glyph re-renders alongside Filer.
-    vfsInvalidate('/Home');
-    vfsInvalidate('/Home/Desktop');
-    vfsInvalidate('/Network');
+    vfsInvalidate("/Home");
+    vfsInvalidate("/Home/Desktop");
+    vfsInvalidate("/Network");
     await renderFolders();
-    setStatus('Removed ' + path + '.');
+    setStatus("Removed " + path + ".");
   }
 
   function setStatus(text) {
-    els.status.textContent = text || '';
+    els.status.textContent = text || "";
     els.status.hidden = !text;
   }
 

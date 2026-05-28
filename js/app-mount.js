@@ -181,26 +181,26 @@
 // Returns the mounted cb-window element. Apps typically capture it to call
 // .setKeyHandler(...) or to query for inner elements.
 
-import './components/cb-window.js';
-import './components/cb-tabs.js';
-import './components/cb-table.js';
-import './components/cb-empty.js';
-import './components/cb-sidebar.js';
-import './components/cb-tree.js';
-import './components/cb-toolbar.js';
-import './components/cb-select.js';
-import './components/cb-share-status.js';
-import { CELL } from './state.js';
-import { isMobile } from './mobile.js';
-import { maximizeWindow } from './window-actions.js';
-import { workingArea } from './window-manager/index.js';
-import { hostModal, attachSheet } from './window-manager/dialog-host.js';
-import { APPS, registerWindow } from './app-registry.js';
-import { loadGeom, saveGeom } from './window-geom-store.js';
+import "./components/cb-window.js";
+import "./components/cb-tabs.js";
+import "./components/cb-table.js";
+import "./components/cb-empty.js";
+import "./components/cb-sidebar.js";
+import "./components/cb-tree.js";
+import "./components/cb-toolbar.js";
+import "./components/cb-select.js";
+import "./components/cb-share-status.js";
+import { CELL } from "./state.js";
+import { isMobile } from "./mobile.js";
+import { maximizeWindow } from "./window-actions.js";
+import { workingArea } from "./window-manager/index.js";
+import { hostModal, attachSheet } from "./window-manager/dialog-host.js";
+import { APPS, registerWindow } from "./app-registry.js";
+import { loadGeom, saveGeom } from "./window-geom-store.js";
 
 function setAttr(el, name, value) {
-  if (value == null || value === false || value === '') return;
-  if (value === true) el.setAttribute(name, '');
+  if (value == null || value === false || value === "") return;
+  if (value === true) el.setAttribute(name, "");
   else el.setAttribute(name, value);
 }
 
@@ -223,12 +223,14 @@ const CASCADE_BASE_Y = 80;
 // author. Picked to roughly match a typical app footprint.
 const DEFAULT_WIDTH = 600;
 const DEFAULT_HEIGHT = 420;
-function snap(v) { return Math.round(v / CELL) * CELL; }
+function snap(v) {
+  return Math.round(v / CELL) * CELL;
+}
 function cascadePosition() {
   const i = cascadeIdx++ % CASCADE_WRAP;
   return {
     left: snap(CASCADE_BASE_X + i * CASCADE_STEP),
-    top:  snap(CASCADE_BASE_Y + i * CASCADE_STEP),
+    top: snap(CASCADE_BASE_Y + i * CASCADE_STEP),
   };
 }
 
@@ -264,7 +266,7 @@ function persistKey(manifest) {
 export function getInstanceWindow(appId, instanceKey) {
   const key = instanceKey != null ? `${appId}:${instanceKey}` : appId;
   const entry = cachedWindows.get(key);
-  if (!entry || typeof entry.then === 'function') return null;
+  if (!entry || typeof entry.then === "function") return null;
   return entry.isConnected ? entry : null;
 }
 
@@ -289,10 +291,10 @@ export function clearInstanceCache(appId, instanceKey) {
 // every open instance (e.g. flushing all paint canvases on pagehide).
 export function getAllInstanceWindows(appId) {
   const out = [];
-  const prefix = appId + ':';
+  const prefix = appId + ":";
   for (const [key, entry] of cachedWindows) {
     if (key !== appId && !key.startsWith(prefix)) continue;
-    if (!entry || typeof entry.then === 'function') continue;
+    if (!entry || typeof entry.then === "function") continue;
     if (entry.isConnected) out.push(entry);
   }
   return out;
@@ -300,7 +302,9 @@ export function getAllInstanceWindows(appId) {
 
 export async function mountWindow(manifest) {
   if (!manifest.app) {
-    throw new Error('mountWindow: `app` is required (drives taskbar icon, CSS @scope, and process registration)');
+    throw new Error(
+      "mountWindow: `app` is required (drives taskbar icon, CSS @scope, and process registration)",
+    );
   }
   const key = cacheKey(manifest);
   if (key) {
@@ -325,8 +329,8 @@ export async function mountWindow(manifest) {
 }
 
 async function doMountWindow(manifest) {
-  const win = document.createElement('cb-window');
-  setAttr(win, 'app', manifest.app);
+  const win = document.createElement("cb-window");
+  setAttr(win, "app", manifest.app);
   // Extra CSS classes (e.g. dialog windows tag themselves 'cb-dialogwin' so
   // the shared dialog body/button styling + sizing applies).
   if (manifest.classNames) {
@@ -336,38 +340,38 @@ async function doMountWindow(manifest) {
   // window title doesn't become a native browser tooltip on every
   // descendant — `title` is the identity attribute we used to use,
   // but HTML's title attribute is inherited as a hover tooltip.
-  setAttr(win, 'name', manifest.title);
+  setAttr(win, "name", manifest.title);
   // Document-window chrome (file icon + chevron in titlebar, click → menu).
   // The attributes drive cb-window's titlebar stamping; the listener
   // bridges title clicks into js/document-window.js so the menu can
   // resolve the current VFS path from win.dataset.instanceKey.
   if (manifest.document) {
-    setAttr(win, 'document', true);
+    setAttr(win, "document", true);
     if (manifest.document.fileIcon) {
-      setAttr(win, 'document-icon', manifest.document.fileIcon);
+      setAttr(win, "document-icon", manifest.document.fileIcon);
     }
   }
   if (manifest.instanceKey != null) {
     win.dataset.instanceKey = String(manifest.instanceKey);
   }
-  setAttr(win, 'label', manifest.label);
-  setAttr(win, 'label-suffix', manifest.labelSuffix);
-  setAttr(win, 'min-id', manifest.minId);
-  setAttr(win, 'minimized', manifest.minimized);
-  setAttr(win, 'no-resize', manifest.noResize);
-  setAttr(win, 'resize-y', manifest.resizeY);
-  setAttr(win, 'no-close', manifest.noClose);
-  setAttr(win, 'no-minimize', manifest.noMinimize);
-  setAttr(win, 'no-maximize', manifest.noMaximize);
-  setAttr(win, 'no-titlebar', manifest.noTitlebar);
-  setAttr(win, 'drag-anywhere', manifest.dragAnywhere);
-  setAttr(win, 'no-task-button', manifest.noTaskButton);
-  setAttr(win, 'no-activate', manifest.noActivate);
-  setAttr(win, 'utility', manifest.utility);
-  setAttr(win, 'sticky', manifest.sticky);
-  setAttr(win, 'always-on-top', manifest.alwaysOnTop);
-  setAttr(win, 'min-width',  manifest.minWidth);
-  setAttr(win, 'min-height', manifest.minHeight);
+  setAttr(win, "label", manifest.label);
+  setAttr(win, "label-suffix", manifest.labelSuffix);
+  setAttr(win, "min-id", manifest.minId);
+  setAttr(win, "minimized", manifest.minimized);
+  setAttr(win, "no-resize", manifest.noResize);
+  setAttr(win, "resize-y", manifest.resizeY);
+  setAttr(win, "no-close", manifest.noClose);
+  setAttr(win, "no-minimize", manifest.noMinimize);
+  setAttr(win, "no-maximize", manifest.noMaximize);
+  setAttr(win, "no-titlebar", manifest.noTitlebar);
+  setAttr(win, "drag-anywhere", manifest.dragAnywhere);
+  setAttr(win, "no-task-button", manifest.noTaskButton);
+  setAttr(win, "no-activate", manifest.noActivate);
+  setAttr(win, "utility", manifest.utility);
+  setAttr(win, "sticky", manifest.sticky);
+  setAttr(win, "always-on-top", manifest.alwaysOnTop);
+  setAttr(win, "min-width", manifest.minWidth);
+  setAttr(win, "min-height", manifest.minHeight);
   // Initial dimensions. Manifest fields are the preferred path — when
   // present we set inline style immediately. Without them, defer the
   // fallback to a microtask so legacy callers that set style.width
@@ -387,8 +391,8 @@ async function doMountWindow(manifest) {
   // manifest-set lead height (unsnapped) and a sibling re-set via
   // setWindowGeom (snapped) can disagree by up to CELL/2, leaving the
   // dock topology a few pixels off-axis.
-  if (manifest.width  != null) win.style.width  = snap(manifest.width)  + 'px';
-  if (manifest.height != null) win.style.height = snap(manifest.height) + 'px';
+  if (manifest.width != null) win.style.width = snap(manifest.width) + "px";
+  if (manifest.height != null) win.style.height = snap(manifest.height) + "px";
   // Restore persisted geometry before the cascade/center fallback so the
   // !win.style.left guard below sees the saved position and skips its
   // default placement. Size restore is gated on a resizable window —
@@ -398,20 +402,22 @@ async function doMountWindow(manifest) {
   if (pKey && !isMobile()) {
     const saved = loadGeom(pKey);
     if (saved) {
-      if (Number.isFinite(saved.left)) win.style.left = saved.left + 'px';
-      if (Number.isFinite(saved.top))  win.style.top  = saved.top  + 'px';
+      if (Number.isFinite(saved.left)) win.style.left = saved.left + "px";
+      if (Number.isFinite(saved.top)) win.style.top = saved.top + "px";
       if (!manifest.noResize) {
-        if (Number.isFinite(saved.width))  win.style.width  = saved.width  + 'px';
-        if (Number.isFinite(saved.height)) win.style.height = saved.height + 'px';
+        if (Number.isFinite(saved.width)) win.style.width = saved.width + "px";
+        if (Number.isFinite(saved.height)) win.style.height = saved.height + "px";
       }
     }
   }
   if (manifest.width == null && manifest.height == null && !isMobile() && !manifest.noResize) {
     queueMicrotask(() => {
       if (!win.style.width && !win.style.height) {
-        win.style.width  = DEFAULT_WIDTH  + 'px';
-        win.style.height = DEFAULT_HEIGHT + 'px';
-        console.warn(`[mountWindow] "${manifest.app}/${manifest.title}" has no width/height — using ${DEFAULT_WIDTH}x${DEFAULT_HEIGHT} fallback. Pass {width, height} to the manifest.`);
+        win.style.width = DEFAULT_WIDTH + "px";
+        win.style.height = DEFAULT_HEIGHT + "px";
+        console.warn(
+          `[mountWindow] "${manifest.app}/${manifest.title}" has no width/height — using ${DEFAULT_WIDTH}x${DEFAULT_HEIGHT} fallback. Pass {width, height} to the manifest.`,
+        );
       }
     });
   }
@@ -420,21 +426,21 @@ async function doMountWindow(manifest) {
   // and as if the user had clicked X. Used by eager-mounted shells that
   // need to exist for layout/render but shouldn't show up in the
   // taskbar until the user actually launches them.
-  if (manifest.startClosed) win.dataset.closed = '1';
-  setAttr(win, 'group', manifest.group);
-  setAttr(win, 'group-lead', manifest.groupLead);
+  if (manifest.startClosed) win.dataset.closed = "1";
+  setAttr(win, "group", manifest.group);
+  setAttr(win, "group-lead", manifest.groupLead);
   if (manifest.dockTo) win.dataset.dockTo = manifest.dockTo;
   if (manifest.dockSide) win.dataset.dockSide = manifest.dockSide;
   if (manifest.dockAlign) win.dataset.dockAlign = manifest.dockAlign;
-  if (manifest.userClosed) win.dataset.userClosed = '1';
-  if (typeof manifest.onClose === 'function') win._closeAction = manifest.onClose;
+  if (manifest.userClosed) win.dataset.userClosed = "1";
+  if (typeof manifest.onClose === "function") win._closeAction = manifest.onClose;
 
   // Resolve the body before connecting to the DOM so cb-window's
   // connectedCallback sees the children and wraps them in a <cb-body>.
   // body can be: a Node, an array of Nodes, a function returning either,
   // or a Promise of either (template loaders are async).
-  let bodyNode = typeof manifest.body === 'function' ? manifest.body() : manifest.body;
-  if (bodyNode && typeof bodyNode.then === 'function') bodyNode = await bodyNode;
+  let bodyNode = typeof manifest.body === "function" ? manifest.body() : manifest.body;
+  if (bodyNode && typeof bodyNode.then === "function") bodyNode = await bodyNode;
   if (Array.isArray(bodyNode)) {
     for (const n of bodyNode) if (n) win.appendChild(n);
   } else if (bodyNode) {
@@ -448,15 +454,17 @@ async function doMountWindow(manifest) {
     const w = /** @type {any} */ (win);
     w._modalTeardown = hostModal(win, { onDismiss: () => w._onDialogDismiss?.() });
   } else {
-    const host = document.getElementById('content');
-    if (!host) throw new Error('mountWindow: #content not found');
+    const host = document.getElementById("content");
+    if (!host) throw new Error("mountWindow: #content not found");
     host.appendChild(win);
     // Sheet: a non-modal window visually attached to a parent window (dim +
     // inert parent body + geometry-follow). Dismiss/teardown wiring mirrors
     // the modal path so the dialog helper handles both uniformly.
     if (manifest.sheet) {
       const w = /** @type {any} */ (win);
-      w._sheetTeardown = attachSheet(win, manifest.sheet, { onDismiss: () => w._onDialogDismiss?.() });
+      w._sheetTeardown = attachSheet(win, manifest.sheet, {
+        onDismiss: () => w._onDialogDismiss?.(),
+      });
     }
   }
 
@@ -464,21 +472,26 @@ async function doMountWindow(manifest) {
   // connectedCallback (which fires synchronously on appendChild above),
   // so .cb-title is already in the DOM by this point.
   if (manifest.document) {
-    const { installDocumentClose, installDocumentRename, installDocumentDirtyTracking, openDocumentMenu } = await import('./document-window.js');
+    const {
+      installDocumentClose,
+      installDocumentRename,
+      installDocumentDirtyTracking,
+      openDocumentMenu,
+    } = await import("./document-window.js");
     installDocumentClose(win, manifest.document);
     installDocumentRename(win, manifest.document);
     installDocumentDirtyTracking(win, manifest.document);
-    const titleEl = win.querySelector('cb-titlebar > .cb-title');
+    const titleEl = win.querySelector("cb-titlebar > .cb-title");
     if (titleEl) {
       // Single click → menu. Double click on the label → rename. The
       // browser fires both click events of a dblclick before dblclick
       // itself, so we defer the menu open by the dblclick window and
       // let the rename handler cancel the pending timer.
-      titleEl.addEventListener('click', (e) => {
+      titleEl.addEventListener("click", (e) => {
         e.stopPropagation();
         // While the label is in edit mode, the user is positioning the
         // text caret. Suppress menu interactions until rename commits.
-        if (titleEl.querySelector('.cb-title-label[contenteditable]')) return;
+        if (titleEl.querySelector(".cb-title-label[contenteditable]")) return;
         if (win._docClickTimer) clearTimeout(win._docClickTimer);
         win._docClickTimer = setTimeout(() => {
           win._docClickTimer = null;
@@ -509,16 +522,16 @@ async function doMountWindow(manifest) {
   // (unmaximizeWindow restores the pre-max rect — that's what we want
   // saved, and the next drag will save it).
   if (pKey && !isMobile()) {
-    win.addEventListener('cb-window-geom-changed', () => {
-      if (win.classList.contains('maximized')) return;
+    win.addEventListener("cb-window-geom-changed", () => {
+      if (win.classList.contains("maximized")) return;
       // Apps with drifting identity (Filer navigating between folders)
       // can override the save key by setting win._geomKey. Falls back
       // to the initial cache-derived key.
       const saveKey = win._geomKey || pKey;
       saveGeom(saveKey, {
-        left:   parseFloat(win.style.left)   || 0,
-        top:    parseFloat(win.style.top)    || 0,
-        width:  parseFloat(win.style.width)  || win.offsetWidth,
+        left: parseFloat(win.style.left) || 0,
+        top: parseFloat(win.style.top) || 0,
+        width: parseFloat(win.style.width) || win.offsetWidth,
         height: parseFloat(win.style.height) || win.offsetHeight,
       });
     });
@@ -545,20 +558,21 @@ async function doMountWindow(manifest) {
       // first successful center; subsequent shows keep wherever the
       // user has dragged it.
       const seed = cascadePosition();
-      win.style.left = seed.left + 'px';
-      win.style.top = seed.top + 'px';
+      win.style.left = seed.left + "px";
+      win.style.top = seed.top + "px";
       const ro = new ResizeObserver(() => {
-        const w = win.offsetWidth, h = win.offsetHeight;
+        const w = win.offsetWidth,
+          h = win.offsetHeight;
         if (!w || !h) return;
-        win.style.left = snap(Math.max(0, (window.innerWidth  - w) / 2)) + 'px';
-        win.style.top  = snap(Math.max(0, (window.innerHeight - h) / 2)) + 'px';
+        win.style.left = snap(Math.max(0, (window.innerWidth - w) / 2)) + "px";
+        win.style.top = snap(Math.max(0, (window.innerHeight - h) / 2)) + "px";
         ro.disconnect();
       });
       ro.observe(win);
     } else {
       const { left, top } = cascadePosition();
-      win.style.left = left + 'px';
-      win.style.top = top + 'px';
+      win.style.left = left + "px";
+      win.style.top = top + "px";
     }
   }
 
@@ -572,10 +586,10 @@ async function doMountWindow(manifest) {
   // state — otherwise the synchronous class adds get coalesced and
   // the browser skips the fade-in transition entirely. showWindowGroup
   // does the same dance for re-shown windows.
-  const contentEl = document.getElementById('content');
-  if (contentEl && contentEl.classList.contains('fonts-loaded')) {
+  const contentEl = document.getElementById("content");
+  if (contentEl && contentEl.classList.contains("fonts-loaded")) {
     void win.offsetWidth;
-    win.classList.add('visible');
+    win.classList.add("visible");
   }
   // Mobile: every window opens maximized — regular apps and utility
   // dialogs alike. CE-style chrome assumes the foreground window owns
@@ -584,7 +598,7 @@ async function doMountWindow(manifest) {
   if (isMobile()) {
     maximizeWindow(win);
   }
-  if (typeof manifest.setup === 'function') {
+  if (typeof manifest.setup === "function") {
     await manifest.setup(win);
   }
   return win;

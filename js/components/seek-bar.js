@@ -17,17 +17,22 @@
 // seconds. setMax(0) disables interaction; we keep no-op clicks silent
 // rather than letting them fire onScrub with NaN.
 
-export function createSeekBar({ onScrubStart, onScrub, onScrubEnd, ariaLabel = 'Seek' } = /** @type {{ onScrubStart?: () => void, onScrub?: (v: number) => void, onScrubEnd?: (v: number) => void, ariaLabel?: string }} */ ({})) {
-  const root = document.createElement('div');
-  root.className = 'cb-seek';
-  root.setAttribute('role', 'slider');
-  root.setAttribute('aria-label', ariaLabel);
-  root.setAttribute('aria-valuemin', '0');
-  root.setAttribute('aria-valuemax', '0');
-  root.setAttribute('aria-valuenow', '0');
+export function createSeekBar({
+  onScrubStart,
+  onScrub,
+  onScrubEnd,
+  ariaLabel = "Seek",
+} = /** @type {{ onScrubStart?: () => void, onScrub?: (v: number) => void, onScrubEnd?: (v: number) => void, ariaLabel?: string }} */ ({})) {
+  const root = document.createElement("div");
+  root.className = "cb-seek";
+  root.setAttribute("role", "slider");
+  root.setAttribute("aria-label", ariaLabel);
+  root.setAttribute("aria-valuemin", "0");
+  root.setAttribute("aria-valuemax", "0");
+  root.setAttribute("aria-valuenow", "0");
 
-  const fill = document.createElement('div');
-  fill.className = 'cb-seek-fill';
+  const fill = document.createElement("div");
+  fill.className = "cb-seek-fill";
   root.appendChild(fill);
 
   let max = 0;
@@ -36,9 +41,9 @@ export function createSeekBar({ onScrubStart, onScrub, onScrubEnd, ariaLabel = '
 
   function paint() {
     const pct = max > 0 ? (value / max) * 100 : 0;
-    fill.style.width = pct + '%';
-    root.setAttribute('aria-valuenow', String(value));
-    root.setAttribute('aria-valuemax', String(max));
+    fill.style.width = pct + "%";
+    root.setAttribute("aria-valuenow", String(value));
+    root.setAttribute("aria-valuemax", String(max));
   }
 
   function valueAt(clientX) {
@@ -48,18 +53,20 @@ export function createSeekBar({ onScrubStart, onScrub, onScrubEnd, ariaLabel = '
     return Math.round(pct * max);
   }
 
-  root.addEventListener('pointerdown', (e) => {
+  root.addEventListener("pointerdown", (e) => {
     if (max <= 0) return;
     e.preventDefault();
-    try { root.setPointerCapture(e.pointerId); } catch {}
+    try {
+      root.setPointerCapture(e.pointerId);
+    } catch {}
     scrubbing = true;
-    root.classList.add('is-scrubbing');
+    root.classList.add("is-scrubbing");
     onScrubStart?.();
     value = valueAt(e.clientX);
     paint();
     onScrub?.(value);
   });
-  root.addEventListener('pointermove', (e) => {
+  root.addEventListener("pointermove", (e) => {
     if (!scrubbing) return;
     value = valueAt(e.clientX);
     paint();
@@ -68,12 +75,14 @@ export function createSeekBar({ onScrubStart, onScrub, onScrubEnd, ariaLabel = '
   const release = (e) => {
     if (!scrubbing) return;
     scrubbing = false;
-    root.classList.remove('is-scrubbing');
-    try { root.releasePointerCapture(e.pointerId); } catch {}
+    root.classList.remove("is-scrubbing");
+    try {
+      root.releasePointerCapture(e.pointerId);
+    } catch {}
     onScrubEnd?.(value);
   };
-  root.addEventListener('pointerup', release);
-  root.addEventListener('pointercancel', release);
+  root.addEventListener("pointerup", release);
+  root.addEventListener("pointercancel", release);
 
   return {
     el: root,
@@ -89,7 +98,11 @@ export function createSeekBar({ onScrubStart, onScrub, onScrubEnd, ariaLabel = '
       value = Math.max(0, Math.min(max, v | 0));
       paint();
     },
-    getValue() { return value; },
-    isScrubbing() { return scrubbing; },
+    getValue() {
+      return value;
+    },
+    isScrubbing() {
+      return scrubbing;
+    },
   };
 }

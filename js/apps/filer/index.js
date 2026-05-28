@@ -10,40 +10,40 @@
 // (walk up to a surviving ancestor) only kicks in when the folder is
 // actually deleted.
 
-import { importCss } from '../../css-import.js';
-const styles = await importCss(import.meta.url, './style.css');
+import { importCss } from "../../css-import.js";
+const styles = await importCss(import.meta.url, "./style.css");
 document.adoptedStyleSheets.push(styles);
 
-import { mountWindow, getInstanceWindow, clearInstanceCache } from '../../app-mount.js';
-import { appWindows } from '../../app-registry.js';
+import { mountWindow, getInstanceWindow, clearInstanceCache } from "../../app-mount.js";
+import { appWindows } from "../../app-registry.js";
 import {
   subscribe as vfsSubscribe,
   stat as vfsStat,
   statById,
   pathFor,
   moveToTrash,
-} from '../../vfs/index.js';
-import { activateWindow } from '../../window-manager/index.js';
-import { showWindowGroup } from '../../window-actions.js';
-import { openEntry as openFileEntry } from '../../file-opener.js';
-import { isTextInput } from '../../keyboard.js';
-import { followById } from '../../follow-by-id.js';
-import { openQuickLook, closeQuickLook, isQuickLookOpen } from '../../quick-look.js';
-import { renderFiler } from './render.js';
-import { createFilerTree } from './tree-sidebar.js';
-import { glyphForPath } from '../../icon-glyph.js';
+} from "../../vfs/index.js";
+import { activateWindow } from "../../window-manager/index.js";
+import { showWindowGroup } from "../../window-actions.js";
+import { openEntry as openFileEntry } from "../../file-opener.js";
+import { isTextInput } from "../../keyboard.js";
+import { followById } from "../../follow-by-id.js";
+import { openQuickLook, closeQuickLook, isQuickLookOpen } from "../../quick-look.js";
+import { renderFiler } from "./render.js";
+import { createFilerTree } from "./tree-sidebar.js";
+import { glyphForPath } from "../../icon-glyph.js";
 
 function normalizePath(p) {
-  if (!p) return '/';
-  if (p === '/') return '/';
-  return p.replace(/\/+$/, '') || '/';
+  if (!p) return "/";
+  if (p === "/") return "/";
+  return p.replace(/\/+$/, "") || "/";
 }
 
 // Find an open filer window currently displaying the inode at `id`,
 // or null. Closed windows are filtered by appWindows() so the next
 // open creates a fresh instance.
 function findFilerForId(id) {
-  for (const win of appWindows('filer')) {
+  for (const win of appWindows("filer")) {
     if (win._filerCurrentId === id) return win;
   }
   return null;
@@ -51,18 +51,18 @@ function findFilerForId(id) {
 
 // Open `path` in Filer. Re-uses an existing window showing the same
 // folder (matched by inode id, so renames don't fork into duplicates).
-export async function openFiler(path = '/') {
+export async function openFiler(path = "/") {
   path = normalizePath(path);
   const start = await vfsStat(path).catch(() => null);
-  if (!start || start.type !== 'folder') {
+  if (!start || start.type !== "folder") {
     // Path doesn't resolve — bail to root.
-    if (path !== '/') return openFiler('/');
+    if (path !== "/") return openFiler("/");
     return null;
   }
 
   const existing = findFilerForId(start.id);
   if (existing) {
-    if (existing.classList.contains('minimized')) {
+    if (existing.classList.contains("minimized")) {
       showWindowGroup(existing);
     } else {
       activateWindow(existing);
@@ -75,13 +75,13 @@ export async function openFiler(path = '/') {
   // (a window that opened here but has since navigated elsewhere),
   // drop it so we mount fresh — otherwise mountWindow's cache hit
   // would hand back the window currently viewing some other folder.
-  if (getInstanceWindow('filer', start.id)) {
-    clearInstanceCache('filer', start.id);
+  if (getInstanceWindow("filer", start.id)) {
+    clearInstanceCache("filer", start.id);
   }
 
   const win = await mountWindow({
-    app: 'filer',
-    title: 'Filer',
+    app: "filer",
+    title: "Filer",
     // Per-folder identity: engages the system's geom persistence
     // (last-used size/position remembered per folder) and lets the
     // cache short-circuit when reopening the same folder. The
@@ -91,14 +91,14 @@ export async function openFiler(path = '/') {
     label: pathLabel(start.path),
     // Address bar + status bar + at least one icon row of grid have to
     // fit, so the user can't shrink the window past where they'd clip.
-    minWidth:  200,
+    minWidth: 200,
     minHeight: 180,
     // Stub body — refresh() fills it after history + nav are wired.
     width: 420,
     height: 320,
-    body: () => document.createElement('div'),
+    body: () => document.createElement("div"),
   });
-  if (typeof win.applyHeight === 'function') win.applyHeight(320);
+  if (typeof win.applyHeight === "function") win.applyHeight(320);
 
   // History tracks inode ids; the current path is derived for display.
   win._filerHistory = [start.id];
@@ -129,21 +129,39 @@ export async function openFiler(path = '/') {
   win.setKeyHandler((e) => {
     if (isTextInput(e)) return false;
     // Enter: open the selected tile (same as double-click).
-    if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
-      const sel = /** @type {any} */ (win.querySelector('.cb-folder-view-tile.is-selected'));
-      if (sel?._tileOpen) { sel._tileOpen(); return true; }
+    if (e.key === "Enter" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+      const sel = /** @type {any} */ (win.querySelector(".cb-folder-view-tile.is-selected"));
+      if (sel?._tileOpen) {
+        sel._tileOpen();
+        return true;
+      }
       return false;
     }
     // Space: Quick Look for the selected tile. Falls through to nav if
     // nothing is selected (so a sweep of empty Filer doesn't trap the
     // key). Quick Look's own pushHandler owns dismissal once it's open.
-    if ((e.key === ' ' || e.code === 'Space') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
-      if (isQuickLookOpen()) { closeQuickLook(); return true; }
-      const selected = /** @type {HTMLElement | null} */ (win.querySelector('.cb-folder-view-tile.is-selected'));
+    if (
+      (e.key === " " || e.code === "Space") &&
+      !e.metaKey &&
+      !e.ctrlKey &&
+      !e.altKey &&
+      !e.shiftKey
+    ) {
+      if (isQuickLookOpen()) {
+        closeQuickLook();
+        return true;
+      }
+      const selected = /** @type {HTMLElement | null} */ (
+        win.querySelector(".cb-folder-view-tile.is-selected")
+      );
       if (!selected) return false;
       const path = selected.dataset.path;
       if (!path) return false;
-      vfsStat(path).then((entry) => { if (entry) openQuickLook(entry); }).catch(() => {});
+      vfsStat(path)
+        .then((entry) => {
+          if (entry) openQuickLook(entry);
+        })
+        .catch(() => {});
       return true;
     }
     const consumed = /** @type {any} */ (win)._filerView?.handleArrowKey(e) ?? false;
@@ -151,42 +169,59 @@ export async function openFiler(path = '/') {
     // AND re-target the preview — matches macOS Quick Look's "browse
     // through files" behavior.
     if (consumed && isQuickLookOpen()) {
-      const sel = /** @type {HTMLElement | null} */ (win.querySelector('.cb-folder-view-tile.is-selected'));
+      const sel = /** @type {HTMLElement | null} */ (
+        win.querySelector(".cb-folder-view-tile.is-selected")
+      );
       const p = sel?.dataset.path;
-      if (p) vfsStat(p).then((entry) => { if (entry) openQuickLook(entry); }).catch(() => {});
+      if (p)
+        vfsStat(p)
+          .then((entry) => {
+            if (entry) openQuickLook(entry);
+          })
+          .catch(() => {});
     }
     return consumed;
   });
 
   // Follow the current folder by id — renames / moves update the
   // path automatically; remove closes / walks-up via recovery.
-  let unfollow = followById(win._filerCurrentId, /** @type {any} */ ({
-    onPath: (newPath) => {
-      win._filerCurrentPath = newPath;
-      refresh(win, newPath);
-    },
-    onGone: () => recoverFromGone(win, nav),
-  }));
+  let unfollow = followById(
+    win._filerCurrentId,
+    /** @type {any} */ ({
+      onPath: (newPath) => {
+        win._filerCurrentPath = newPath;
+        refresh(win, newPath);
+      },
+      onGone: () => recoverFromGone(win, nav),
+    }),
+  );
   // Re-bind followById when the current id changes (navigate to a new
   // folder). buildNav doesn't know about followById; we hook the
   // refresh path here via a wrapper.
-  const origRefresh = win._filerRefresh = (path, id) => refresh(win, path, id, (newId) => {
-    unfollow?.();
-    unfollow = followById(newId, /** @type {any} */ ({
-      onPath: (np) => { win._filerCurrentPath = np; refresh(win, np); },
-      onGone: () => recoverFromGone(win, nav),
+  const origRefresh = (win._filerRefresh = (path, id) =>
+    refresh(win, path, id, (newId) => {
+      unfollow?.();
+      unfollow = followById(
+        newId,
+        /** @type {any} */ ({
+          onPath: (np) => {
+            win._filerCurrentPath = np;
+            refresh(win, np);
+          },
+          onGone: () => recoverFromGone(win, nav),
+        }),
+      );
     }));
-  });
 
   // Also subscribe to broad VFS changes for child updates (a file
   // inside the visible folder was added/removed/modified).
-  const unsub = vfsSubscribe('/', async (evt) => {
+  const unsub = vfsSubscribe("/", async (evt) => {
     const current = win._filerCurrentPath;
     if (!current) return;
     if (!evt.path.startsWith(current) && !current.startsWith(evt.path)) return;
     // Move events whose subject is the current folder are handled by
     // followById above; skip them here.
-    if (evt.kind === 'move' && (evt.id === win._filerCurrentId)) return;
+    if (evt.kind === "move" && evt.id === win._filerCurrentId) return;
     refresh(win, current);
   });
 
@@ -221,7 +256,7 @@ async function refresh(win, path, idOverride, onIdChange) {
     // window was originally opened with. See app-mount.js geom notes.
     win._geomKey = `filer:${idOverride}`;
   }
-  const body = win.querySelector('cb-body');
+  const body = win.querySelector("cb-body");
   if (!body) return;
   // Destroy the prior folder-view (unwires its marquee listener) and path
   // bar (pops a pending path-edit keyboard handler) before swapping in the
@@ -238,22 +273,20 @@ async function refresh(win, path, idOverride, onIdChange) {
   /** @type {any} */ (win)._filerPathBar = /** @type {any} */ (rendered)._pathBar || null;
   body.appendChild(rendered);
   const newLabel = pathLabel(path);
-  const title = win.querySelector('.cb-title-label');
+  const title = win.querySelector(".cb-title-label");
   if (title?.firstChild) title.firstChild.nodeValue = newLabel;
-  win.setAttribute('label', newLabel);
+  win.setAttribute("label", newLabel);
   // Taskbar reflects the current view, not just the launcher. The root
   // gets the computer glyph (no entry exists for '/' itself); every
   // other path goes through the shared resolver so curated synthetic
   // folders (/Apps/Games → px-gamepad, /Network → px-server, etc.) come
   // through as-is.
-  const winIcon = path === '/'
-    ? 'px-computer'
-    : (await glyphForPath(path)) || 'px-folder';
+  const winIcon = path === "/" ? "px-computer" : (await glyphForPath(path)) || "px-folder";
   // glyphForPath returns string|object|null; for the taskbar attribute
   // we only set a string (composed specs don't round-trip through an
   // HTML attribute). Default to the folder glyph for anything that
   // resolves to a composed spec or to nothing at all.
-  win.setAttribute('icon', typeof winIcon === 'string' ? winIcon : 'px-folder');
+  win.setAttribute("icon", typeof winIcon === "string" ? winIcon : "px-folder");
   // Mirror the current folder in the tree sidebar (reveal + highlight).
   /** @type {any} */ (win)._filerTree?.setCurrentPath(path);
   if (onIdChange) onIdChange(win._filerCurrentId);
@@ -302,19 +335,19 @@ function buildNav(win) {
   };
   navigate.goUp = () => {
     const p = win._filerCurrentPath;
-    if (!p || p === '/') return;
+    if (!p || p === "/") return;
     navigate(parentOf(p));
   };
-  navigate.canGoBack    = () => win._filerIndex > 0;
+  navigate.canGoBack = () => win._filerIndex > 0;
   navigate.canGoForward = () => win._filerIndex < win._filerHistory.length - 1;
-  navigate.canGoUp      = () => win._filerCurrentPath && win._filerCurrentPath !== '/';
+  navigate.canGoUp = () => win._filerCurrentPath && win._filerCurrentPath !== "/";
   return navigate;
 }
 
 function parentOf(path) {
-  if (path === '/') return '/';
-  const i = path.lastIndexOf('/');
-  return i <= 0 ? '/' : path.slice(0, i);
+  if (path === "/") return "/";
+  const i = path.lastIndexOf("/");
+  return i <= 0 ? "/" : path.slice(0, i);
 }
 
 // When the current folder's inode is removed entirely, navigate to
@@ -322,10 +355,10 @@ function parentOf(path) {
 async function recoverFromGone(win, nav) {
   const cur = win._filerCurrentPath;
   let p = cur;
-  while (p && p !== '/') {
+  while (p && p !== "/") {
     p = parentOf(p);
     const s = await vfsStat(p).catch(() => null);
-    if (s && s.type === 'folder') break;
+    if (s && s.type === "folder") break;
   }
   // Prune dead ids from history.
   const keep = [];
@@ -334,13 +367,13 @@ async function recoverFromGone(win, nav) {
   }
   win._filerHistory = keep;
   win._filerIndex = Math.max(0, keep.length - 1);
-  nav(p || '/', { replace: true });
+  nav(p || "/", { replace: true });
 }
 
 function pathLabel(path) {
-  if (path === '/') return 'PC';
-  const i = path.lastIndexOf('/');
-  return i < 0 ? path : (path.slice(i + 1) || '/');
+  if (path === "/") return "PC";
+  const i = path.lastIndexOf("/");
+  return i < 0 ? path : path.slice(i + 1) || "/";
 }
 
 // Open an entry (called by render.js on double-click of a row).
@@ -348,14 +381,20 @@ export const openEntry = openFileEntry;
 
 // Standardized registry surface. Filer is multi-instance — show()
 // always opens a new window at /. hide() / isVisible() are no-ops.
-export function show()       { return openFiler('/'); }
-export function hide()       { /* no-op — multi-instance */ }
-export function isVisible()  { return false; }
+export function show() {
+  return openFiler("/");
+}
+export function hide() {
+  /* no-op — multi-instance */
+}
+export function isVisible() {
+  return false;
+}
 
 // File-opener entry point. Called by file-opener.js when a `folder`
 // entry is double-clicked.
 export function openFile(entry) {
-  openFiler(entry?.path || '/');
+  openFiler(entry?.path || "/");
 }
 
 export { moveToTrash };

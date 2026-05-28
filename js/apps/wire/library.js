@@ -8,26 +8,26 @@
 // code path that touches a peer-supplied path (xfReq handler, lsReq
 // handler, resume on the uploader side).
 
-import { list as vfsList, read as vfsRead, subscribe as vfsSubscribe } from '../../vfs/index.js';
-import * as settings from './settings.js';
-import { sniffMagic } from '../../magic.js';
-import { extractMeta } from './meta.js';
-import { MAX_FILE_BYTES } from './protocol.js';
+import { list as vfsList, read as vfsRead, subscribe as vfsSubscribe } from "../../vfs/index.js";
+import * as settings from "./settings.js";
+import { sniffMagic } from "../../magic.js";
+import { extractMeta } from "./meta.js";
+import { MAX_FILE_BYTES } from "./protocol.js";
 
-const MAX_DEPTH        = 4;
-const MAX_FILES        = 5_000;
+const MAX_DEPTH = 4;
+const MAX_FILES = 5_000;
 const SCAN_YIELD_EVERY = 50;
 const WATCH_DEBOUNCE_MS = 250;
 const HASH_CONCURRENCY = 2;
-const IGNORE_PREFIXES  = ['.'];
-const IGNORE_NAMES     = new Set(['.DS_Store', 'Thumbs.db']);
+const IGNORE_PREFIXES = ["."];
+const IGNORE_NAMES = new Set([".DS_Store", "Thumbs.db"]);
 
 const EXT_BY_KIND = {
-  audio:   ['mid','midi','mp3','wav','flac','ogg','m4a','aac','opus','wma'],
-  image:   ['png','jpg','jpeg','gif','webp','bmp','svg','ico'],
-  video:   ['mp4','webm','mov','avi','mkv','m4v','ogv'],
-  doc:     ['txt','md','pdf','rtf','html','htm','json','csv','note','webpage'],
-  archive: ['zip','tar','gz','bz2','7z','rar'],
+  audio: ["mid", "midi", "mp3", "wav", "flac", "ogg", "m4a", "aac", "opus", "wma"],
+  image: ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "ico"],
+  video: ["mp4", "webm", "mov", "avi", "mkv", "m4v", "ogv"],
+  doc: ["txt", "md", "pdf", "rtf", "html", "htm", "json", "csv", "note", "webpage"],
+  archive: ["zip", "tar", "gz", "bz2", "7z", "rar"],
 };
 
 const KIND_BY_EXT = (() => {
@@ -38,16 +38,18 @@ const KIND_BY_EXT = (() => {
   return map;
 })();
 
-export function kindForExt(ext) { return KIND_BY_EXT.get(ext) || 'other'; }
+export function kindForExt(ext) {
+  return KIND_BY_EXT.get(ext) || "other";
+}
 export function extOf(name) {
-  const dot = name.lastIndexOf('.');
-  return dot >= 0 && dot < name.length - 1 ? name.slice(dot + 1).toLowerCase() : '';
+  const dot = name.lastIndexOf(".");
+  return dot >= 0 && dot < name.length - 1 ? name.slice(dot + 1).toLowerCase() : "";
 }
 
 // ── State ──────────────────────────────────────────────────────────
 
-let catalog = [];                // [row, ...]
-let catalogById = new Map();     // id → row
+let catalog = []; // [row, ...]
+let catalogById = new Map(); // id → row
 let lastScanAt = 0;
 let scanning = false;
 let scanToken = 0;
@@ -57,7 +59,11 @@ const subs = new Set();
 
 function notify() {
   for (const fn of subs) {
-    try { fn(); } catch (e) { console.warn('[wire/library] sub failed', e); }
+    try {
+      fn();
+    } catch (e) {
+      console.warn("[wire/library] sub failed", e);
+    }
   }
 }
 
@@ -66,11 +72,21 @@ export function subscribe(fn) {
   return () => subs.delete(fn);
 }
 
-export function getCatalog() { return catalog; }
-export function size() { return catalog.length; }
-export function isScanning() { return scanning; }
-export function lastScan() { return lastScanAt; }
-export function scanProgress() { return progress; }
+export function getCatalog() {
+  return catalog;
+}
+export function size() {
+  return catalog.length;
+}
+export function isScanning() {
+  return scanning;
+}
+export function lastScan() {
+  return lastScanAt;
+}
+export function scanProgress() {
+  return progress;
+}
 
 // Per-kind breakdown for the Library tab stats line.
 export function kindBreakdown() {
@@ -93,12 +109,14 @@ export function rootCounts() {
 
 // ── Path classification ────────────────────────────────────────────
 
-function idFor(root, path) { return root + ':' + path; }
+function idFor(root, path) {
+  return root + ":" + path;
+}
 
 function rootOf(path) {
   const roots = settings.getShareRoots();
   for (const r of roots) {
-    if (path === r || path.startsWith(r + '/')) return r;
+    if (path === r || path.startsWith(r + "/")) return r;
   }
   return null;
 }
@@ -107,8 +125,8 @@ function rootOf(path) {
 // No `..` segments (VFS normalizes, but defence in depth), no traversal
 // outside the configured roots.
 export function isPathShared(path) {
-  if (typeof path !== 'string' || !path.startsWith('/')) return false;
-  if (path.includes('/../') || path.endsWith('/..')) return false;
+  if (typeof path !== "string" || !path.startsWith("/")) return false;
+  if (path.includes("/../") || path.endsWith("/..")) return false;
   return rootOf(path) !== null;
 }
 
@@ -133,7 +151,7 @@ export async function scan({ roots } = {}) {
   notify();
 
   try {
-    const collected = new Map();      // id → row, for the roots we walked
+    const collected = new Map(); // id → row, for the roots we walked
     for (const root of walkRoots) {
       if (myToken !== scanToken) return;
       progress.root = root;
@@ -171,12 +189,15 @@ function mergeFromPrev(id, row) {
   // hooked up in a later commit; for now this just preserves whatever
   // got attached.
   if (prev && prev.size === row.size && prev.mtime === row.mtime) {
-    if (prev.hash) { row.hash = prev.hash; row.indexState = prev.indexState || 'done'; }
+    if (prev.hash) {
+      row.hash = prev.hash;
+      row.indexState = prev.indexState || "done";
+    }
     if (prev.meta) row.meta = prev.meta;
     if (prev.mime) row.mime = prev.mime;
     // If extension matches but indexing already corrected the kind from
     // bytes, keep the corrected kind.
-    if (prev.kind && prev.indexState === 'done') row.kind = prev.kind;
+    if (prev.kind && prev.indexState === "done") row.kind = prev.kind;
   }
   return row;
 }
@@ -187,8 +208,12 @@ async function walk(root, path, depth, into, token) {
   if (token !== scanToken) return;
 
   let entries;
-  try { entries = await vfsList(path); }
-  catch (e) { console.warn('[wire/library] list failed for', path, e); return; }
+  try {
+    entries = await vfsList(path);
+  } catch (e) {
+    console.warn("[wire/library] list failed for", path, e);
+    return;
+  }
 
   for (const e of entries) {
     if (token !== scanToken) return;
@@ -196,7 +221,7 @@ async function walk(root, path, depth, into, token) {
     if (IGNORE_NAMES.has(e.name)) continue;
     if (IGNORE_PREFIXES.some((p) => e.name.startsWith(p))) continue;
 
-    if (e.type === 'folder') {
+    if (e.type === "folder") {
       await walk(root, e.path, depth + 1, into, token);
       continue;
     }
@@ -206,16 +231,16 @@ async function walk(root, path, depth, into, token) {
       id,
       root,
       path: e.path,
-      relPath: e.path.slice(root.length).replace(/^\//, ''),
+      relPath: e.path.slice(root.length).replace(/^\//, ""),
       name: e.name,
       ext,
       kind: kindForExt(ext),
       mime: null,
-      size: typeof e.size === 'number' ? e.size : guessSize(e),
-      oversize: false,           // refined by the indexer
+      size: typeof e.size === "number" ? e.size : guessSize(e),
+      oversize: false, // refined by the indexer
       hash: null,
-      indexState: 'pending',
-      mtime: typeof e.mtime === 'number' ? e.mtime : null,
+      indexState: "pending",
+      mtime: typeof e.mtime === "number" ? e.mtime : null,
       scanTs: Date.now(),
       meta: null,
     };
@@ -223,10 +248,10 @@ async function walk(root, path, depth, into, token) {
     progress.seen = into.size;
 
     if (into.size >= MAX_FILES) {
-      console.warn('[wire/library] reached MAX_FILES =', MAX_FILES);
+      console.warn("[wire/library] reached MAX_FILES =", MAX_FILES);
       return;
     }
-    if ((into.size % SCAN_YIELD_EVERY) === 0) {
+    if (into.size % SCAN_YIELD_EVERY === 0) {
       await new Promise((r) => setTimeout(r, 0));
       if (token !== scanToken) return;
       notify();
@@ -237,58 +262,78 @@ async function walk(root, path, depth, into, token) {
 // ── Indexing (sniff + meta + hash; single read) ────────────────────
 
 function scheduleIndexing(scanTokenAtStart) {
-  const queue = catalog.filter((r) => r.indexState === 'pending' && !r.oversize);
+  const queue = catalog.filter((r) => r.indexState === "pending" && !r.oversize);
   if (!queue.length) return;
   let active = 0;
-  const idle = (cb) => (typeof requestIdleCallback === 'function'
-    ? requestIdleCallback(cb, { timeout: 500 })
-    : setTimeout(cb, 0));
+  const idle = (cb) =>
+    typeof requestIdleCallback === "function"
+      ? requestIdleCallback(cb, { timeout: 500 })
+      : setTimeout(cb, 0);
 
   const next = () => {
     if (scanTokenAtStart !== scanToken) return;
     while (active < HASH_CONCURRENCY && queue.length) {
       const row = queue.shift();
       active++;
-      idle(() => indexOne(row).finally(() => { active--; next(); }));
+      idle(() =>
+        indexOne(row).finally(() => {
+          active--;
+          next();
+        }),
+      );
     }
   };
   next();
 }
 
 async function indexOne(row) {
-  row.indexState = 'indexing';
+  row.indexState = "indexing";
   notify();
   try {
     const rec = await vfsRead(row.path);
-    if (!rec) { row.indexState = 'failed'; return; }
+    if (!rec) {
+      row.indexState = "failed";
+      return;
+    }
     const bytes = await materializeBytesForIndex(rec);
-    if (!bytes) { row.indexState = 'skipped'; return; }
-    if (bytes.byteLength > MAX_FILE_BYTES) { row.oversize = true; row.indexState = 'skipped'; return; }
+    if (!bytes) {
+      row.indexState = "skipped";
+      return;
+    }
+    if (bytes.byteLength > MAX_FILE_BYTES) {
+      row.oversize = true;
+      row.indexState = "skipped";
+      return;
+    }
     row.size = bytes.byteLength;
 
     // (1) Magic-byte classification — overrides the extension hint.
     const sniff = sniffMagic(bytes);
-    if (sniff) { row.kind = sniff.kind; row.mime = sniff.mime; }
+    if (sniff) {
+      row.kind = sniff.kind;
+      row.mime = sniff.mime;
+    }
 
     // (2) Metadata extraction (kind-aware).
     row.meta = await extractMeta(row, bytes);
 
     // (3) Hash.
-    const buf = await crypto.subtle.digest('SHA-256', bytes);
+    const buf = await crypto.subtle.digest("SHA-256", bytes);
     row.hash = bytesToHex(new Uint8Array(buf));
-    row.indexState = 'done';
+    row.indexState = "done";
   } catch (e) {
-    console.warn('[wire/library] index failed for', row.path, e);
-    row.indexState = 'failed';
+    console.warn("[wire/library] index failed for", row.path, e);
+    row.indexState = "failed";
   }
   notify();
 }
 
 async function materializeBytesForIndex(rec) {
   if (rec.body instanceof ArrayBuffer) return new Uint8Array(rec.body);
-  if (ArrayBuffer.isView(rec.body))    return new Uint8Array(rec.body.buffer, rec.body.byteOffset, rec.body.byteLength);
-  if (typeof rec.body === 'string' && rec.body.startsWith('data:')) {
-    const comma = rec.body.indexOf(',');
+  if (ArrayBuffer.isView(rec.body))
+    return new Uint8Array(rec.body.buffer, rec.body.byteOffset, rec.body.byteLength);
+  if (typeof rec.body === "string" && rec.body.startsWith("data:")) {
+    const comma = rec.body.indexOf(",");
     if (comma < 0) return null;
     const head = rec.body.slice(5, comma);
     const isB64 = /;base64/i.test(head);
@@ -301,24 +346,26 @@ async function materializeBytesForIndex(rec) {
     }
     return new TextEncoder().encode(decodeURIComponent(body));
   }
-  if (typeof rec.body === 'string') return new TextEncoder().encode(rec.body);
-  if (typeof rec.file === 'string') {
+  if (typeof rec.body === "string") return new TextEncoder().encode(rec.body);
+  if (typeof rec.file === "string") {
     try {
       const resp = await fetch(rec.file);
       if (!resp.ok) return null;
       return new Uint8Array(await resp.arrayBuffer());
-    } catch { return null; }
+    } catch {
+      return null;
+    }
   }
   return null;
 }
 
 function bytesToHex(u8) {
-  return Array.from(u8, (b) => b.toString(16).padStart(2, '0')).join('');
+  return Array.from(u8, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 function guessSize(entry) {
-  if (typeof entry.size === 'number') return entry.size;
-  if (typeof entry.body === 'string') return new TextEncoder().encode(entry.body).byteLength;
+  if (typeof entry.size === "number") return entry.size;
+  if (typeof entry.body === "string") return new TextEncoder().encode(entry.body).byteLength;
   if (entry.body instanceof ArrayBuffer) return entry.body.byteLength;
   if (ArrayBuffer.isView(entry.body)) return entry.body.byteLength;
   return 0;
@@ -342,7 +389,10 @@ export function reset() {
   lastScanAt = 0;
   progress = { seen: 0, root: null };
   scanToken++;
-  for (const u of watcherUnsubs) try { u(); } catch {}
+  for (const u of watcherUnsubs)
+    try {
+      u();
+    } catch {}
   watcherUnsubs = [];
   notify();
 }
@@ -354,7 +404,10 @@ const dirtyRoots = new Set();
 
 export function installWatchers() {
   // Tear down any prior watchers, then re-subscribe to the current roots.
-  for (const u of watcherUnsubs) try { u(); } catch {}
+  for (const u of watcherUnsubs)
+    try {
+      u();
+    } catch {}
   watcherUnsubs = [];
   for (const root of settings.getShareRoots()) {
     const unsub = vfsSubscribe(root, () => onRootChange(root));
@@ -366,7 +419,9 @@ function onRootChange(root) {
   dirtyRoots.add(root);
   if (watchTimer) return;
   watchTimer = setTimeout(() => {
-    const roots = [...dirtyRoots]; dirtyRoots.clear(); watchTimer = null;
+    const roots = [...dirtyRoots];
+    dirtyRoots.clear();
+    watchTimer = null;
     scan({ roots });
   }, WATCH_DEBOUNCE_MS);
 }
@@ -374,7 +429,7 @@ function onRootChange(root) {
 // ── Search ─────────────────────────────────────────────────────────
 
 export function search(q, kind, cap = 50) {
-  const needle = (q || '').toLowerCase().trim();
+  const needle = (q || "").toLowerCase().trim();
   if (!needle) return [];
   const hits = [];
   for (const row of catalog) {
@@ -382,7 +437,9 @@ export function search(q, kind, cap = 50) {
     // Match filename + extracted metadata fields (title/artist/album).
     const meta = row.meta || {};
     const hay = [row.name, meta.title, meta.artist, meta.album, meta.albumArtist]
-      .filter(Boolean).join('\n').toLowerCase();
+      .filter(Boolean)
+      .join("\n")
+      .toLowerCase();
     if (!hay.includes(needle)) continue;
     hits.push({
       name: row.name,
@@ -405,37 +462,43 @@ export function search(q, kind, cap = 50) {
 //   path === '/' or '' → list configured share roots themselves
 //   otherwise → vfs.list under the appropriate share root
 export async function listTree(path) {
-  if (!path || path === '/') {
+  if (!path || path === "/") {
     return settings.getShareRoots().map((r) => ({
       name: r,
-      kind: 'folder',
+      kind: "folder",
     }));
   }
   if (!isPathShared(path)) {
-    const err = new Error('EFORBIDDEN');
-    err.code = 'EFORBIDDEN';
+    const err = new Error("EFORBIDDEN");
+    err.code = "EFORBIDDEN";
     throw err;
   }
   let entries;
-  try { entries = await vfsList(path); }
-  catch {
-    const err = new Error('ENOENT');
-    err.code = 'ENOENT';
+  try {
+    entries = await vfsList(path);
+  } catch {
+    const err = new Error("ENOENT");
+    err.code = "ENOENT";
     throw err;
   }
   const root = rootOf(path);
   return entries
-    .filter((e) => e && e.name && !IGNORE_NAMES.has(e.name)
-                && !IGNORE_PREFIXES.some((p) => e.name.startsWith(p)))
+    .filter(
+      (e) =>
+        e &&
+        e.name &&
+        !IGNORE_NAMES.has(e.name) &&
+        !IGNORE_PREFIXES.some((p) => e.name.startsWith(p)),
+    )
     .map((e) => {
-      if (e.type === 'folder') return { name: e.name, kind: 'folder' };
+      if (e.type === "folder") return { name: e.name, kind: "folder" };
       const ext = extOf(e.name);
       const id = idFor(root, e.path);
       const row = catalogById.get(id);
       return {
         name: e.name,
-        kind: 'file',
-        size: row?.size ?? (typeof e.size === 'number' ? e.size : 0),
+        kind: "file",
+        size: row?.size ?? (typeof e.size === "number" ? e.size : 0),
         ext,
         hash: row?.hash || null,
       };

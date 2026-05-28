@@ -1,4 +1,4 @@
-import { add as addTray, update as updateTray } from '../../taskbar/tray.js';
+import { add as addTray, update as updateTray } from "../../taskbar/tray.js";
 
 let registered = false;
 let lastCount = 0;
@@ -8,19 +8,19 @@ export function ensureTray({ onClick } = {}) {
   if (registered) return;
   registered = true;
   addTray({
-    id: 'mail',
-    label: 'Mail',
-    icon: 'px-mail',
+    id: "mail",
+    label: "Mail",
+    icon: "px-mail",
     onClick: onClick || (() => {}),
   });
-  updateTray('mail', { attention: lastCount > 0 });
+  updateTray("mail", { attention: lastCount > 0 });
 }
 
 export function updateUnread(count) {
   lastCount = count;
   if (!registered) return;
-  updateTray('mail', {
+  updateTray("mail", {
     attention: count > 0,
-    label: count > 0 ? `Mail — ${count} unread` : 'Mail',
+    label: count > 0 ? `Mail — ${count} unread` : "Mail",
   });
 }

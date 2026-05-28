@@ -5,11 +5,11 @@
 // grid so the rendering reads as the same pixel-art idiom as the rest of
 // the desktop.
 
-import { registerLayer } from '../../canvas-grid.js';
+import { registerLayer } from "../../canvas-grid.js";
 
 const STAR_COUNT = 220;
-const SPEED      = 0.45;     // depth units / sec (smaller = slower warp)
-const COLOR      = [180, 220, 255];
+const SPEED = 0.45; // depth units / sec (smaller = slower warp)
+const COLOR = [180, 220, 255];
 
 function spawnStar(initial = false) {
   return {
@@ -36,11 +36,16 @@ export function create() {
   function stop() {
     if (!active) return;
     active = false;
-    if (unregister) { unregister(); unregister = null; }
+    if (unregister) {
+      unregister();
+      unregister = null;
+    }
     stars = null;
   }
 
-  function isActive() { return active; }
+  function isActive() {
+    return active;
+  }
 
   function draw({ ctx, dt, W, H, CELL }) {
     if (!stars) return;
@@ -69,7 +74,7 @@ export function create() {
 
       // Pixel-art snap. Closer (small depth) stars render slightly bigger
       // so the warp reads as 3D.
-      const size = s.depth < 0.2 ? CELL : (s.depth < 0.5 ? Math.max(2, CELL - 4) : 2);
+      const size = s.depth < 0.2 ? CELL : s.depth < 0.5 ? Math.max(2, CELL - 4) : 2;
       const sx = Math.round(x / CELL) * CELL;
       const sy = Math.round(y / CELL) * CELL;
       const alpha = 0.4 + (1 - s.depth) * 0.6;

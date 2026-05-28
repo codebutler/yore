@@ -6,8 +6,8 @@
 // Windowed-app host: no obstacles, so the playfield is one solid grid
 // filling the window.
 
-import { CELL } from '../../state.js';
-import { isTextInput } from '../../keyboard.js';
+import { CELL } from "../../state.js";
+import { isTextInput } from "../../keyboard.js";
 
 const GCELL = CELL * 4;
 const MINE_DENSITY = 0.12;
@@ -25,7 +25,7 @@ export function createGame(host, opts = {}) {
     onState({
       remaining: state ? state.totalMines - state.flagCount : 0,
       seconds: lastPublishedSec,
-      phase: state?.phase ?? 'fresh',
+      phase: state?.phase ?? "fresh",
     });
   }
 
@@ -41,15 +41,20 @@ export function createGame(host, opts = {}) {
     return false;
   }
 
-  function idx(c, r) { return r * state.cols + c; }
-  function inBounds(c, r) { return c >= 0 && c < state.cols && r >= 0 && r < state.rows; }
+  function idx(c, r) {
+    return r * state.cols + c;
+  }
+  function inBounds(c, r) {
+    return c >= 0 && c < state.cols && r >= 0 && r < state.rows;
+  }
 
   function neighbours(c, r) {
     const out = [];
     for (let dy = -1; dy <= 1; dy++) {
       for (let dx = -1; dx <= 1; dx++) {
         if (dx === 0 && dy === 0) continue;
-        const nc = c + dx, nr = r + dy;
+        const nc = c + dx,
+          nr = r + dy;
         if (inBounds(nc, nr)) out.push([nc, nr]);
       }
     }
@@ -72,12 +77,14 @@ export function createGame(host, opts = {}) {
     }
 
     state = {
-      cols, rows, cells,
+      cols,
+      rows,
+      cells,
       totalOpen: openCount,
       totalMines: Math.max(1, Math.floor(openCount * MINE_DENSITY)),
       revealedCount: 0,
       flagCount: 0,
-      phase: 'fresh',
+      phase: "fresh",
       startedAt: 0,
       endedAt: 0,
       losingIdx: -1,
@@ -97,7 +104,9 @@ export function createGame(host, opts = {}) {
     const want = Math.min(state.totalMines, candidates.length);
     for (let i = 0; i < want; i++) {
       const j = i + Math.floor(Math.random() * (candidates.length - i));
-      const tmp = candidates[i]; candidates[i] = candidates[j]; candidates[j] = tmp;
+      const tmp = candidates[i];
+      candidates[i] = candidates[j];
+      candidates[j] = tmp;
       state.cells[candidates[i]].mine = true;
     }
     state.totalMines = want;
@@ -124,7 +133,7 @@ export function createGame(host, opts = {}) {
       if (!cell || cell.wall || cell.revealed || cell.flagged) continue;
       cell.revealed = true;
       if (cell.mine) {
-        state.phase = 'lost';
+        state.phase = "lost";
         state.losingIdx = idx(cc, rr);
         state.endedAt = performance.now();
         for (const m of state.cells) if (m.mine) m.revealed = true;
@@ -154,7 +163,7 @@ export function createGame(host, opts = {}) {
 
   function handleClick(e, isRight) {
     if (!state) return false;
-    if (state.phase === 'won' || state.phase === 'lost') {
+    if (state.phase === "won" || state.phase === "lost") {
       resetGame();
       return true;
     }
@@ -172,16 +181,20 @@ export function createGame(host, opts = {}) {
     }
     if (cell.flagged) return true;
 
-    if (state.phase === 'fresh') {
+    if (state.phase === "fresh") {
       placeMines(hit.c, hit.r);
-      state.phase = 'playing';
+      state.phase = "playing";
       state.startedAt = performance.now();
     }
     reveal(hit.c, hit.r);
-    if (state.phase !== 'lost' && checkWin()) {
-      state.phase = 'won';
+    if (state.phase !== "lost" && checkWin()) {
+      state.phase = "won";
       state.endedAt = performance.now();
-      for (const m of state.cells) if (m.mine && !m.flagged) { m.flagged = true; state.flagCount++; }
+      for (const m of state.cells)
+        if (m.mine && !m.flagged) {
+          m.flagged = true;
+          state.flagCount++;
+        }
     }
     publishState();
     return true;
@@ -189,15 +202,25 @@ export function createGame(host, opts = {}) {
 
   const NUMBER_COLORS_LIGHT = [
     null,
-    'rgb(31, 95, 191)', 'rgb(47, 138, 58)', 'rgb(201, 48, 48)',
-    'rgb(91, 42, 140)', 'rgb(138, 58, 31)', 'rgb(42, 140, 140)',
-    'rgb(20, 30, 50)',  'rgb(80, 80, 90)',
+    "rgb(31, 95, 191)",
+    "rgb(47, 138, 58)",
+    "rgb(201, 48, 48)",
+    "rgb(91, 42, 140)",
+    "rgb(138, 58, 31)",
+    "rgb(42, 140, 140)",
+    "rgb(20, 30, 50)",
+    "rgb(80, 80, 90)",
   ];
   const NUMBER_COLORS_DARK = [
     null,
-    'rgb(122, 180, 255)', 'rgb(111, 208, 120)', 'rgb(255, 133, 133)',
-    'rgb(195, 155, 255)', 'rgb(255, 174, 124)', 'rgb(123, 228, 228)',
-    'rgb(225, 235, 250)', 'rgb(170, 180, 200)',
+    "rgb(122, 180, 255)",
+    "rgb(111, 208, 120)",
+    "rgb(255, 133, 133)",
+    "rgb(195, 155, 255)",
+    "rgb(255, 174, 124)",
+    "rgb(123, 228, 228)",
+    "rgb(225, 235, 250)",
+    "rgb(170, 180, 200)",
   ];
 
   function elapsedSec() {
@@ -209,9 +232,9 @@ export function createGame(host, opts = {}) {
   function drawGlyph(cx, cy, text, color, sizePx, bold) {
     const ctx = host.ctx;
     ctx.fillStyle = color;
-    ctx.font = (bold ? '700 ' : '') + sizePx + 'px "VT323", monospace';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
+    ctx.font = (bold ? "700 " : "") + sizePx + 'px "VT323", monospace';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
     ctx.fillText(text, cx, cy);
   }
 
@@ -222,9 +245,14 @@ export function createGame(host, opts = {}) {
     const x0 = cx - size / 2;
     const y0 = cy - size / 2;
     const px = (x, y, w, h) => ctx.fillRect(x0 + x * s, y0 + y * s, w * s, h * s);
-    px(8, 8, 8, 2); px(8, 18, 8, 2); px(6, 10, 2, 8); px(16, 10, 2, 8);
+    px(8, 8, 8, 2);
+    px(8, 18, 8, 2);
+    px(6, 10, 2, 8);
+    px(16, 10, 2, 8);
     px(8, 10, 8, 8);
-    px(13, 6, 2, 2); px(14, 4, 2, 2); px(16, 2, 2, 2);
+    px(13, 6, 2, 2);
+    px(14, 4, 2, 2);
+    px(16, 2, 2, 2);
     px(18, 0, 2, 2);
   }
 
@@ -237,7 +265,9 @@ export function createGame(host, opts = {}) {
     const px = (x, y, w, h) => ctx.fillRect(x0 + x * s, y0 + y * s, w * s, h * s);
     px(4, 2, 2, 20);
     px(4, 4, 16, 2);
-    px(16, 6, 2, 2); px(14, 8, 2, 2); px(16, 10, 2, 2);
+    px(16, 6, 2, 2);
+    px(14, 8, 2, 2);
+    px(16, 10, 2, 2);
     px(4, 12, 16, 2);
   }
 
@@ -248,14 +278,14 @@ export function createGame(host, opts = {}) {
     const H = host.getHeight();
     const dark = host.isDark();
     const numberColors = dark ? NUMBER_COLORS_DARK : NUMBER_COLORS_LIGHT;
-    const unrevealedFill = dark ? 'rgba(120, 180, 255, 0.10)' : 'rgba(50, 95, 175, 0.07)';
-    const unrevealedStroke = dark ? 'rgba(120, 180, 255, 0.22)' : 'rgba(50, 95, 175, 0.18)';
-    const revealedFill = dark ? 'rgba(120, 180, 255, 0.03)' : 'rgba(50, 95, 175, 0.025)';
-    const flagColor = dark ? 'rgba(255, 133, 133, 0.95)' : 'rgba(201, 48, 48, 0.9)';
-    const mineHitFill = 'rgba(201, 48, 48, 0.85)';
-    const textColor = dark ? 'rgba(200, 225, 255, 0.95)' : 'rgba(40, 60, 120, 0.9)';
-    const panelBg = dark ? 'rgba(20, 30, 50, 0.85)' : 'rgba(242, 246, 250, 0.9)';
-    const panelBorder = dark ? 'rgba(140, 195, 255, 0.6)' : 'rgba(40, 70, 140, 0.55)';
+    const unrevealedFill = dark ? "rgba(120, 180, 255, 0.10)" : "rgba(50, 95, 175, 0.07)";
+    const unrevealedStroke = dark ? "rgba(120, 180, 255, 0.22)" : "rgba(50, 95, 175, 0.18)";
+    const revealedFill = dark ? "rgba(120, 180, 255, 0.03)" : "rgba(50, 95, 175, 0.025)";
+    const flagColor = dark ? "rgba(255, 133, 133, 0.95)" : "rgba(201, 48, 48, 0.9)";
+    const mineHitFill = "rgba(201, 48, 48, 0.85)";
+    const textColor = dark ? "rgba(200, 225, 255, 0.95)" : "rgba(40, 60, 120, 0.9)";
+    const panelBg = dark ? "rgba(20, 30, 50, 0.85)" : "rgba(242, 246, 250, 0.9)";
+    const panelBorder = dark ? "rgba(140, 195, 255, 0.6)" : "rgba(40, 70, 140, 0.55)";
 
     ctx.clearRect(0, 0, W, H);
 
@@ -268,14 +298,21 @@ export function createGame(host, opts = {}) {
 
         if (cell.revealed) {
           if (cell.mine) {
-            ctx.fillStyle = (idx(c, r) === state.losingIdx) ? mineHitFill : unrevealedFill;
+            ctx.fillStyle = idx(c, r) === state.losingIdx ? mineHitFill : unrevealedFill;
             ctx.fillRect(x, y, GCELL, GCELL);
             drawPixelBomb(x + GCELL / 2, y + GCELL / 2, 22, textColor);
           } else {
             ctx.fillStyle = revealedFill;
             ctx.fillRect(x, y, GCELL, GCELL);
             if (cell.n > 0) {
-              drawGlyph(x + GCELL / 2, y + GCELL / 2, String(cell.n), numberColors[cell.n], 22, true);
+              drawGlyph(
+                x + GCELL / 2,
+                y + GCELL / 2,
+                String(cell.n),
+                numberColors[cell.n],
+                22,
+                true,
+              );
             }
           }
         } else {
@@ -296,7 +333,7 @@ export function createGame(host, opts = {}) {
     // the timer keeps advancing while the windowed game is open.
     if (!host.isWindowed) {
       const remaining = state.totalMines - state.flagCount;
-      const hud = `MINES · ${String(remaining).padStart(3, '0')}  TIME ${String(sec).padStart(3, '0')}  R restart · ESC quit`;
+      const hud = `MINES · ${String(remaining).padStart(3, "0")}  TIME ${String(sec).padStart(3, "0")}  R restart · ESC quit`;
       ctx.font = '20px "VT323", monospace';
       const padX = 12;
       const w = ctx.measureText(hud).width + padX * 2;
@@ -305,25 +342,25 @@ export function createGame(host, opts = {}) {
       ctx.strokeStyle = panelBorder;
       ctx.strokeRect(20.5, 20.5, w, 36);
       ctx.fillStyle = textColor;
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
       ctx.fillText(hud, 20 + padX, 38);
     } else if (sec !== lastPublishedSec) {
       // Timer ticked while playing — push to the statusbar.
       publishState();
     }
 
-    if (state.phase === 'won' || state.phase === 'lost') {
-      ctx.fillStyle = dark ? 'rgba(0, 0, 0, 0.55)' : 'rgba(255, 255, 255, 0.55)';
+    if (state.phase === "won" || state.phase === "lost") {
+      ctx.fillStyle = dark ? "rgba(0, 0, 0, 0.55)" : "rgba(255, 255, 255, 0.55)";
       ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = textColor;
-      ctx.textAlign = 'center';
+      ctx.textAlign = "center";
       ctx.font = '64px "VT323", monospace';
-      ctx.fillText(state.phase === 'won' ? 'CLEARED!' : 'BOOM', W / 2, H / 2 - 30);
+      ctx.fillText(state.phase === "won" ? "CLEARED!" : "BOOM", W / 2, H / 2 - 30);
       ctx.font = '24px "VT323", monospace';
       ctx.fillText(`Time: ${sec}s`, W / 2, H / 2 + 16);
       ctx.font = '20px "VT323", monospace';
-      ctx.fillText('Click anywhere · R · ESC', W / 2, H / 2 + 56);
+      ctx.fillText("Click anywhere · R · ESC", W / 2, H / 2 + 56);
     }
   }
 
@@ -333,29 +370,49 @@ export function createGame(host, opts = {}) {
     rafId = requestAnimationFrame(loop);
   }
 
-  host.registerKeyHandler('mines', (e) => {
+  host.registerKeyHandler("mines", (e) => {
     if (!state) return false;
-    if (e.key === 'Escape') { host.requestQuit?.(); return true; }
-    if ((e.key === 'r' || e.key === 'R') && !isTextInput(e)) { resetGame(); publishState(); return true; }
+    if (e.key === "Escape") {
+      host.requestQuit?.();
+      return true;
+    }
+    if ((e.key === "r" || e.key === "R") && !isTextInput(e)) {
+      resetGame();
+      publishState();
+      return true;
+    }
     return false;
   });
   // Capture-phase so wallpaper mode preempts the desktop context menu
   // before its bubble-phase handler kicks in. In windowed mode the
   // canvas is the target so the desktop menu never fires anyway.
-  host.addPointerListener('click', (e) => {
-    if (e.button !== 0) return;
-    if (handleClick(e, false)) {
-      e.preventDefault();
-      e.stopPropagation();
+  host.addPointerListener(
+    "click",
+    (e) => {
+      if (e.button !== 0) return;
+      if (handleClick(e, false)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    },
+    true,
+  );
+  host.addPointerListener(
+    "contextmenu",
+    (e) => {
+      if (handleClick(e, true)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    },
+    true,
+  );
+  host.onResize(() => {
+    if (!destroyed) {
+      resetGame();
+      publishState();
     }
-  }, true);
-  host.addPointerListener('contextmenu', (e) => {
-    if (handleClick(e, true)) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
-  }, true);
-  host.onResize(() => { if (!destroyed) { resetGame(); publishState(); } });
+  });
 
   resetGame();
   publishState();
@@ -365,9 +422,15 @@ export function createGame(host, opts = {}) {
     destroy() {
       if (destroyed) return;
       destroyed = true;
-      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
       state = null;
     },
-    restart() { resetGame(); publishState(); },
+    restart() {
+      resetGame();
+      publishState();
+    },
   };
 }

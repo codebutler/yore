@@ -16,15 +16,15 @@
 // Cursors ride Yjs awareness: broadcastCursor sets the local cursor state,
 // and the rAF loop in startCursorLoop reads from awareness.getStates().
 
-import { Y, awarenessProtocol } from '../../../vendor/yjs/yjs.mjs';
-import { joinSession } from '../../collab/y-session.js';
-import { randomSecret, roomIdForSecret, buildJoinUrl } from '../../collab/invite.js';
-import { log, warn } from '../buddies/debug.js';
-import { current as currentIdentity, loadOrCreate as loadIdentity } from '../../identity.js';
-import { applyStroke, newStrokeId } from './strokes.js';
-import { cursorColorForPubkey } from '../../cursor-colors.js';
+import { Y, awarenessProtocol } from "../../../vendor/yjs/yjs.mjs";
+import { joinSession } from "../../collab/y-session.js";
+import { randomSecret, roomIdForSecret, buildJoinUrl } from "../../collab/invite.js";
+import { log, warn } from "../buddies/debug.js";
+import { current as currentIdentity, loadOrCreate as loadIdentity } from "../../identity.js";
+import { applyStroke, newStrokeId } from "./strokes.js";
+import { cursorColorForPubkey } from "../../cursor-colors.js";
 
-const APP_ID = 'cb-board';
+const APP_ID = "cb-board";
 
 // Cursor pulses: ~20 fps is smooth enough and keeps the network from being
 // flooded by hundreds of pointermoves a second.
@@ -56,8 +56,8 @@ function setLocalAwarenessUser(awareness) {
   const id = currentIdentity();
   awareness.setLocalState({
     user: {
-      pubkey: id?.signingPubkey || 'anon',
-      name: id?.screenName || 'Anonymous',
+      pubkey: id?.signingPubkey || "anon",
+      name: id?.screenName || "Anonymous",
     },
   });
 }
@@ -69,7 +69,7 @@ async function beginSession(entry, conn, hooks) {
   if (board) await leaveBoard();
 
   const ydoc = new Y.Doc();
-  const yArr = ydoc.getArray('strokes');
+  const yArr = ydoc.getArray("strokes");
   const awareness = new awarenessProtocol.Awareness(ydoc);
   setLocalAwarenessUser(awareness);
 
@@ -85,7 +85,7 @@ async function beginSession(entry, conn, hooks) {
   // historical stroke. Walk the delta: for each `insert` op, iterate
   // the items and applyStroke.
   const yArrObserver = (event, transaction) => {
-    if (transaction.origin === 'local') return;
+    if (transaction.origin === "local") return;
     const delta = event.changes?.delta || [];
     for (const op of delta) {
       if (op.insert != null) {
@@ -100,16 +100,26 @@ async function beginSession(entry, conn, hooks) {
   yArr.observe(yArrObserver);
 
   board = {
-    role: conn.role, state: conn.role === 'host' ? 'connected' : 'connecting',
-    ydoc, yArr, awareness, session: null,
-    yArrObserver, memberCount: 1, leaving: false,
+    role: conn.role,
+    state: conn.role === "host" ? "connected" : "connecting",
+    ydoc,
+    yArr,
+    awareness,
+    session: null,
+    yArrObserver,
+    memberCount: 1,
+    leaving: false,
   };
 
   const session = await joinSession({
-    roomId: conn.roomId, appId: APP_ID, password: conn.password,
-    role: conn.role, expectHostPubkey: conn.expectHostPubkey,
-    docName: conn.role === 'host' ? (entry.win?.getAttribute('label') || '') : '',
-    ydoc, awareness,
+    roomId: conn.roomId,
+    appId: APP_ID,
+    password: conn.password,
+    role: conn.role,
+    expectHostPubkey: conn.expectHostPubkey,
+    docName: conn.role === "host" ? entry.win?.getAttribute("label") || "" : "",
+    ydoc,
+    awareness,
     hooks: {
       onStatusChange: (s) => {
         if (!board) return;
@@ -144,19 +154,26 @@ async function beginSession(entry, conn, hooks) {
 export async function startHost(entry, hooks) {
   await loadIdentity();
   const id = currentIdentity();
-  if (!id?.signingPubkey) throw new Error('[paint/share] identity unavailable — cannot start sharing');
+  if (!id?.signingPubkey)
+    throw new Error("[paint/share] identity unavailable — cannot start sharing");
   const secret = randomSecret();
   const roomId = await roomIdForSecret(secret);
-  await beginSession(entry, { roomId, password: secret, role: 'host' }, hooks);
-  return buildJoinUrl({ scheme: 'paint', secret, hostPubkey: id?.signingPubkey });
+  await beginSession(entry, { roomId, password: secret, role: "host" }, hooks);
+  return buildJoinUrl({ scheme: "paint", secret, hostPubkey: id?.signingPubkey });
 }
 
 // Peer entry point: join an existing board via descriptor { roomId, secret, hostPubkey }.
 export async function startPeer(entry, descriptor, hooks) {
-  await beginSession(entry, {
-    roomId: descriptor.roomId, password: descriptor.secret,
-    role: 'peer', expectHostPubkey: descriptor.hostPubkey,
-  }, hooks);
+  await beginSession(
+    entry,
+    {
+      roomId: descriptor.roomId,
+      password: descriptor.secret,
+      role: "peer",
+      expectHostPubkey: descriptor.hostPubkey,
+    },
+    hooks,
+  );
 }
 
 export async function stopSharing(entry) {
@@ -171,10 +188,18 @@ export async function stopSharing(entry) {
 async function leaveBoard() {
   if (!board || board.leaving) return;
   board.leaving = true;
-  try { board.yArr.unobserve(board.yArrObserver); } catch {}
-  try { await board.session.leave(); } catch {}
-  try { board.awareness.destroy(); } catch {}
-  try { board.ydoc.destroy(); } catch {}
+  try {
+    board.yArr.unobserve(board.yArrObserver);
+  } catch {}
+  try {
+    await board.session.leave();
+  } catch {}
+  try {
+    board.awareness.destroy();
+  } catch {}
+  try {
+    board.ydoc.destroy();
+  } catch {}
   board = null;
 }
 
@@ -194,7 +219,7 @@ export async function broadcastStroke(entry, stroke) {
   };
   board.ydoc.transact(() => {
     board.yArr.push([enriched]);
-  }, 'local');
+  }, "local");
 }
 
 export function broadcastCursor(entry, x, y) {
@@ -211,7 +236,7 @@ export function broadcastCursor(entry, x, y) {
 
 export function startCursorLoop(entry, cursorCanvas) {
   if (!entry.share || entry.share.rafId) return;
-  const ctx = cursorCanvas.getContext('2d');
+  const ctx = cursorCanvas.getContext("2d");
   const tick = () => {
     // Self-terminate if the session ended. stopSharing nulls entry.share
     // before onStop runs stopCursorLoop (intentional, so scheduleSave's
@@ -229,7 +254,7 @@ export function stopCursorLoop(entry, cursorCanvas) {
   if (entry.share?.rafId) cancelAnimationFrame(entry.share.rafId);
   if (entry.share) entry.share.rafId = null;
   if (cursorCanvas) {
-    const ctx = cursorCanvas.getContext('2d');
+    const ctx = cursorCanvas.getContext("2d");
     ctx.clearRect(0, 0, cursorCanvas.width, cursorCanvas.height);
   }
 }
@@ -251,14 +276,14 @@ function renderCursors(entry, canvas, ctx) {
     ctx.lineTo(cursor.x + 4, cursor.y + 10);
     ctx.closePath();
     ctx.fill();
-    const name = user.name || '';
+    const name = user.name || "";
     if (name) {
-      ctx.font = '11px VT323, monospace';
-      ctx.textBaseline = 'top';
+      ctx.font = "11px VT323, monospace";
+      ctx.textBaseline = "top";
       const w = ctx.measureText(name).width + 6;
       ctx.fillStyle = color;
       ctx.fillRect(cursor.x + 10, cursor.y + 10, w, 14);
-      ctx.fillStyle = 'white';
+      ctx.fillStyle = "white";
       ctx.fillText(name, cursor.x + 13, cursor.y + 12);
     }
   }

@@ -21,29 +21,29 @@
 // mount prefix before handing them back to the dispatcher.
 
 function basename(path) {
-  if (path === '/' || path === '') return '';
-  return path.slice(path.lastIndexOf('/') + 1);
+  if (path === "/" || path === "") return "";
+  return path.slice(path.lastIndexOf("/") + 1);
 }
 
 function dirname(path) {
-  if (path === '/' || path === '') return '/';
-  const i = path.lastIndexOf('/');
-  return i <= 0 ? '/' : path.slice(0, i);
+  if (path === "/" || path === "") return "/";
+  const i = path.lastIndexOf("/");
+  return i <= 0 ? "/" : path.slice(0, i);
 }
 
 export function staticFs({ mountPath, subtree, xattrs = {} }) {
   function toSub(path) {
-    if (!path) return '/';
-    if (path === mountPath) return '/';
-    if (path.startsWith(mountPath + '/')) return path.slice(mountPath.length);
+    if (!path) return "/";
+    if (path === mountPath) return "/";
+    if (path.startsWith(mountPath + "/")) return path.slice(mountPath.length);
     return path;
   }
 
   function stampId(entry) {
     if (entry.id) return entry;
-    const sub = entry.path || '/';
-    const full = mountPath + (sub === '/' ? '' : sub);
-    return { ...entry, id: 'listing:' + full };
+    const sub = entry.path || "/";
+    const full = mountPath + (sub === "/" ? "" : sub);
+    return { ...entry, id: "listing:" + full };
   }
 
   function relativize(entries) {
@@ -51,18 +51,18 @@ export function staticFs({ mountPath, subtree, xattrs = {} }) {
   }
 
   function syntheticFolders(sub) {
-    const childPrefix = sub === '/' ? '/' : sub + '/';
+    const childPrefix = sub === "/" ? "/" : sub + "/";
     const names = new Set();
     for (const key of Object.keys(subtree)) {
       if (key === sub || !key.startsWith(childPrefix)) continue;
       const remainder = key.slice(childPrefix.length);
       if (!remainder) continue;
-      names.add(remainder.split('/')[0]);
+      names.add(remainder.split("/")[0]);
     }
     return [...names].map((name) => {
-      const fullSub = childPrefix === '/' ? '/' + name : childPrefix + name;
+      const fullSub = childPrefix === "/" ? "/" + name : childPrefix + name;
       return stampId({
-        type: 'folder',
+        type: "folder",
         name,
         path: fullSub,
         ...(xattrs[fullSub] || {}),
@@ -72,7 +72,7 @@ export function staticFs({ mountPath, subtree, xattrs = {} }) {
 
   function folderEntry(sub) {
     return stampId({
-      type: 'folder',
+      type: "folder",
       name: basename(sub),
       path: sub,
       ...(xattrs[sub] || {}),
@@ -80,10 +80,14 @@ export function staticFs({ mountPath, subtree, xattrs = {} }) {
   }
 
   return {
-    name: 'staticFs',
+    name: "staticFs",
     readOnly: true,
-    isWritablePath() { return false; },
-    xattrsFor(sub) { return xattrs[sub] || null; },
+    isWritablePath() {
+      return false;
+    },
+    xattrsFor(sub) {
+      return xattrs[sub] || null;
+    },
 
     async init() {},
 
@@ -96,16 +100,16 @@ export function staticFs({ mountPath, subtree, xattrs = {} }) {
     },
 
     async stat(sub) {
-      if (sub === '/' || sub === '') return folderEntry('/');
+      if (sub === "/" || sub === "") return folderEntry("/");
       if (subtree[sub]) return folderEntry(sub);
       // Intermediate folder (a prefix of some deeper key).
-      const subPrefix = sub + '/';
+      const subPrefix = sub + "/";
       for (const key of Object.keys(subtree)) {
         if (key.startsWith(subPrefix)) return folderEntry(sub);
       }
       // Leaf inside a known folder.
       const parentSub = dirname(sub);
-      const parentFn = subtree[parentSub === '' ? '/' : parentSub];
+      const parentFn = subtree[parentSub === "" ? "/" : parentSub];
       if (parentFn) {
         const leaves = relativize(await parentFn());
         const hit = leaves.find((e) => e.name === basename(sub));
@@ -116,12 +120,18 @@ export function staticFs({ mountPath, subtree, xattrs = {} }) {
 
     async read(sub) {
       const r = await this.stat(sub);
-      if (!r) throw new Error('ENOENT: ' + sub);
+      if (!r) throw new Error("ENOENT: " + sub);
       return r;
     },
 
-    ownsId() { return false; },
-    async statById() { return null; },
-    async pathFor() { return null; },
+    ownsId() {
+      return false;
+    },
+    async statById() {
+      return null;
+    },
+    async pathFor() {
+      return null;
+    },
   };
 }

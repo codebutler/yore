@@ -5,26 +5,26 @@
 // the resulting DOM back into runs, so we never store or inject raw HTML.
 
 export function hasFormatting(rich) {
-  return Array.isArray(rich) && rich.some(r => r && (r.b || r.i || r.u));
+  return Array.isArray(rich) && rich.some((r) => r && (r.b || r.i || r.u));
 }
 
 export function richToPlain(rich) {
-  if (!Array.isArray(rich)) return '';
-  return rich.map(r => (r && typeof r.text === 'string') ? r.text : '').join('');
+  if (!Array.isArray(rich)) return "";
+  return rich.map((r) => (r && typeof r.text === "string" ? r.text : "")).join("");
 }
 
 export function renderRich(el, rich) {
   el.replaceChildren();
   for (const run of rich) {
-    if (!run || typeof run.text !== 'string') continue;
-    const segments = run.text.split('\n');
+    if (!run || typeof run.text !== "string") continue;
+    const segments = run.text.split("\n");
     segments.forEach((seg, idx) => {
-      if (idx > 0) el.appendChild(document.createElement('br'));
+      if (idx > 0) el.appendChild(document.createElement("br"));
       if (!seg) return;
-      const span = document.createElement('span');
-      if (run.b) span.style.fontWeight = 'bold';
-      if (run.i) span.style.fontStyle = 'italic';
-      if (run.u) span.style.textDecoration = 'underline';
+      const span = document.createElement("span");
+      if (run.b) span.style.fontWeight = "bold";
+      if (run.i) span.style.fontStyle = "italic";
+      if (run.u) span.style.textDecoration = "underline";
       span.textContent = seg;
       el.appendChild(span);
     });
@@ -39,27 +39,37 @@ export function serializeRich(rootEl) {
   const walk = (node, fmt) => {
     node.childNodes.forEach((child) => {
       if (child.nodeType === Node.TEXT_NODE) {
-        const text = child.nodeValue || '';
+        const text = child.nodeValue || "";
         if (text) runs.push({ text, ...fmt });
         return;
       }
       if (child.nodeType !== Node.ELEMENT_NODE) return;
       const elc = /** @type {HTMLElement} */ (child);
       const tag = elc.tagName;
-      if (tag === 'BR') { runs.push({ text: '\n', ...fmt }); return; }
+      if (tag === "BR") {
+        runs.push({ text: "\n", ...fmt });
+        return;
+      }
       const st = elc.style;
-      const weight = st.fontWeight || '';
+      const weight = st.fontWeight || "";
       const next = {
-        b: fmt.b || tag === 'B' || tag === 'STRONG' || weight === 'bold' || parseInt(weight, 10) >= 600,
-        i: fmt.i || tag === 'I' || tag === 'EM' || st.fontStyle === 'italic',
-        u: fmt.u || tag === 'U'
-             || (st.textDecoration || '').includes('underline')
-             || (st.textDecorationLine || '').includes('underline'),
+        b:
+          fmt.b ||
+          tag === "B" ||
+          tag === "STRONG" ||
+          weight === "bold" ||
+          parseInt(weight, 10) >= 600,
+        i: fmt.i || tag === "I" || tag === "EM" || st.fontStyle === "italic",
+        u:
+          fmt.u ||
+          tag === "U" ||
+          (st.textDecoration || "").includes("underline") ||
+          (st.textDecorationLine || "").includes("underline"),
       };
       // contenteditable wraps wrapped lines in <div>/<p>; treat the start
       // of such a block as a line break from the preceding content.
-      if ((tag === 'DIV' || tag === 'P') && runs.length && runs[runs.length - 1].text !== '\n') {
-        runs.push({ text: '\n', ...fmt });
+      if ((tag === "DIV" || tag === "P") && runs.length && runs[runs.length - 1].text !== "\n") {
+        runs.push({ text: "\n", ...fmt });
       }
       walk(elc, next);
     });
@@ -75,6 +85,6 @@ export function serializeRich(rootEl) {
     else merged.push({ ...r });
   }
   // Drop a trailing hard newline left by a block wrapper.
-  if (merged.length && merged[merged.length - 1].text === '\n') merged.pop();
+  if (merged.length && merged[merged.length - 1].text === "\n") merged.pop();
   return merged;
 }

@@ -23,11 +23,7 @@ import { openMenu } from "../../menu.js";
 import { customDialog } from "../../dialog.js";
 import * as tray from "../../taskbar/tray.js";
 import { toggleAppVisibility, quitApp } from "../../app-registry.js";
-import {
-  MODELS,
-  DEFAULT_MODEL_ID,
-  modelById,
-} from "./models.js";
+import { MODELS, DEFAULT_MODEL_ID, modelById } from "./models.js";
 import { makeFreshChat } from "./storage.js";
 import { streamText, stepCountIs } from "../../../vendor/web-llm/web-llm.mjs";
 import { TOOLS } from "./tools.js";
@@ -110,9 +106,7 @@ export function create() {
     // unload). No-op if the model is already loaded — subsequent
     // hide/show cycles via the tray won't re-trigger the greeting.
     if (state?.chat && !llm.isLoaded() && !state.loading) {
-      loadActiveModel().catch((e) =>
-        console.error("[butler] auto-wake failed", e),
-      );
+      loadActiveModel().catch((e) => console.error("[butler] auto-wake failed", e));
     }
   }
 
@@ -155,27 +149,13 @@ export function create() {
       mouthRaf: 0,
       synth: false,
       els: {
-        shell: /** @type {HTMLElement}         */ (
-          win.querySelector(".butler-shell")
-        ),
-        side: /** @type {HTMLElement}         */ (
-          win.querySelector(".butler-side")
-        ),
-        char: /** @type {HTMLElement}         */ (
-          win.querySelector(".butler-character")
-        ),
-        mouth: /** @type {HTMLCanvasElement}   */ (
-          win.querySelector("#butler-mouth")
-        ),
-        label: /** @type {HTMLElement}         */ (
-          win.querySelector("#butler-state-label")
-        ),
-        reply: /** @type {HTMLElement}         */ (
-          win.querySelector("#butler-reply")
-        ),
-        input: /** @type {HTMLTextAreaElement} */ (
-          win.querySelector("#butler-input")
-        ),
+        shell: /** @type {HTMLElement}         */ (win.querySelector(".butler-shell")),
+        side: /** @type {HTMLElement}         */ (win.querySelector(".butler-side")),
+        char: /** @type {HTMLElement}         */ (win.querySelector(".butler-character")),
+        mouth: /** @type {HTMLCanvasElement}   */ (win.querySelector("#butler-mouth")),
+        label: /** @type {HTMLElement}         */ (win.querySelector("#butler-state-label")),
+        reply: /** @type {HTMLElement}         */ (win.querySelector("#butler-reply")),
+        input: /** @type {HTMLTextAreaElement} */ (win.querySelector("#butler-input")),
       },
       speaking: false,
     };
@@ -265,9 +245,7 @@ export function create() {
     // greeting fires on the next wake (same as first load). The
     // generating guard mirrors onCharacterClick's poke behavior.
     if (llm.isLoaded() && !state.generating) {
-      greet({ poked: false }).catch((e) =>
-        console.error("[butler] reset greet failed", e),
-      );
+      greet({ poked: false }).catch((e) => console.error("[butler] reset greet failed", e));
     }
   }
 
@@ -448,17 +426,12 @@ export function create() {
   // in the silhouette (matching the eyes); the lips are stroked in accent.
   function mouthTrace() {
     const el = state?.els?.mouth;
-    const triple = el
-      ? getComputedStyle(el).getPropertyValue("--c-accent").trim()
-      : "";
+    const triple = el ? getComputedStyle(el).getPropertyValue("--c-accent").trim() : "";
     return triple ? `rgb(${triple})` : "rgb(40 70 140)";
   }
   function mouthCutout() {
     const el = state?.els?.mouth;
-    return (
-      (el && getComputedStyle(el).getPropertyValue("--bg-window").trim()) ||
-      "#f2f6fa"
-    );
+    return (el && getComputedStyle(el).getPropertyValue("--bg-window").trim()) || "#f2f6fa";
   }
 
   // Size the backing store to the CSS box × DPR so the trace stays crisp.
@@ -564,9 +537,7 @@ export function create() {
     input.disabled = !ready;
     input.readOnly = ready && busy;
     const loadPct =
-      typeof state.loadProgress === "number"
-        ? ` ${Math.round(state.loadProgress)}%`
-        : "";
+      typeof state.loadProgress === "number" ? ` ${Math.round(state.loadProgress)}%` : "";
     // Animate a braille spinner next to "Thinking" so the user knows
     // generation is still alive while generateText runs silently in
     // the worker. state.thinkingTick advances on a setInterval (set
@@ -619,9 +590,7 @@ export function create() {
   }
 
   function updateStatus(textOverride) {
-    applyBubbleState(
-      typeof textOverride === "string" ? { loadingMessage: textOverride } : {},
-    );
+    applyBubbleState(typeof textOverride === "string" ? { loadingMessage: textOverride } : {});
   }
 
   async function loadActiveModel() {
@@ -917,9 +886,7 @@ export function create() {
       persist();
       // Reload under the new model; loadActiveModel re-greets on success.
       if (llm.isLoaded()) llm.unload();
-      loadActiveModel().catch((e) =>
-        console.error("[butler] reload after model change failed", e),
-      );
+      loadActiveModel().catch((e) => console.error("[butler] reload after model change failed", e));
     }
 
     function applyTools(newTools) {

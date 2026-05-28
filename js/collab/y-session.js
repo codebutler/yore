@@ -16,11 +16,11 @@
 //   - cursor rendering (read from awareness.getStates() on rAF)
 //   - at-most-one-session enforcement (the shim is reentrant)
 
-import { Y, syncProtocol, awarenessProtocol, encoding, decoding } from '../../vendor/yjs/yjs.mjs';
-import { ensureOnline, getTrystero, networkState } from '../network/index.js';
-import { installPresenceProtocol } from '../network/presence.js';
-import { current as currentIdentity, loadOrCreate as loadIdentity } from '../identity.js';
-import { signRoomNonce, verifyRoomNonce, randomNonce } from './invite.js';
+import { Y, syncProtocol, awarenessProtocol, encoding, decoding } from "../../vendor/yjs/yjs.mjs";
+import { ensureOnline, getTrystero, networkState } from "../network/index.js";
+import { installPresenceProtocol } from "../network/presence.js";
+import { current as currentIdentity, loadOrCreate as loadIdentity } from "../identity.js";
+import { signRoomNonce, verifyRoomNonce, randomNonce } from "./invite.js";
 
 // Connection state surfaced to the app via onStatusChange:
 //   'connecting'   — peer joined, no host seen yet (read-only)
@@ -48,13 +48,14 @@ const CONNECT_TIMEOUT_MS = 8000;
  * }} opts
  */
 export async function joinSession(opts) {
-  const role = opts.role === 'peer' ? 'peer' : 'host';
+  const role = opts.role === "peer" ? "peer" : "host";
   const { appId, ydoc, awareness, hooks = {} } = opts;
   const expectHostPubkey = opts.expectHostPubkey || null;
-  const docName = opts.docName || '';   // host's document name, shown to peers
-  if (!appId || !ydoc || !awareness) throw new Error('y-session: appId, ydoc, awareness are required');
+  const docName = opts.docName || ""; // host's document name, shown to peers
+  if (!appId || !ydoc || !awareness)
+    throw new Error("y-session: appId, ydoc, awareness are required");
   const roomId = opts.roomId;
-  if (!roomId) throw new Error('y-session: roomId is required');
+  if (!roomId) throw new Error("y-session: roomId is required");
   const password = opts.password || undefined;
 
   await loadIdentity();
@@ -73,8 +74,8 @@ export async function joinSession(opts) {
 
   // Peer connection state. Host is fixed at 'connected'; peers start
   // 'connecting' and resolve once host presence is known.
-  let status = role === 'host' ? 'connected' : 'connecting';
-  let verifiedHostName = ''; // set once the host passes the challenge/response
+  let status = role === "host" ? "connected" : "connecting";
+  let verifiedHostName = ""; // set once the host passes the challenge/response
   let connectTimer = null;
 
   const memberCount = () => {
@@ -85,8 +86,8 @@ export async function joinSession(opts) {
   };
 
   const hostPresent = () => {
-    if (role === 'host') return true;
-    for (const m of members.values()) if (m.role === 'host') return true;
+    if (role === "host") return true;
+    for (const m of members.values()) if (m.role === "host") return true;
     return false;
   };
 
@@ -94,31 +95,41 @@ export async function joinSession(opts) {
   // remote member de-duped by pubkey (a peer in two tabs = one person).
   const participants = () => {
     const id = currentIdentity();
-    const list = [{ name: id?.screenName || 'You', role, isSelf: true }];
+    const list = [{ name: id?.screenName || "You", role, isSelf: true }];
     const seen = new Set();
     if (id?.signingPubkey) seen.add(id.signingPubkey);
     for (const m of members.values()) {
       if (m.pubkey && seen.has(m.pubkey)) continue;
       if (m.pubkey) seen.add(m.pubkey);
-      list.push({ name: m.screenName || 'Anonymous', role: m.role || 'peer', isSelf: false });
+      list.push({ name: m.screenName || "Anonymous", role: m.role || "peer", isSelf: false });
     }
     return list;
   };
 
   // The (verified) host's document name, for the peer's window title.
   const hostDocName = () => {
-    if (role === 'host') return docName;
+    if (role === "host") return docName;
     for (const m of members.values()) {
-      if (m.role !== 'host') continue;
+      if (m.role !== "host") continue;
       if (expectHostPubkey && m.pubkey !== expectHostPubkey) continue;
-      return m.docName || '';
+      return m.docName || "";
     }
-    return '';
+    return "";
   };
 
   const fireStatus = () => {
-    try { hooks.onStatusChange?.({ state: status, memberCount: memberCount(), role, hostName: verifiedHostName, hostDocName: hostDocName(), participants: participants() }); }
-    catch (e) { console.error('[y-session] onStatusChange threw:', e); }
+    try {
+      hooks.onStatusChange?.({
+        state: status,
+        memberCount: memberCount(),
+        role,
+        hostName: verifiedHostName,
+        hostDocName: hostDocName(),
+        participants: participants(),
+      });
+    } catch (e) {
+      console.error("[y-session] onStatusChange threw:", e);
+    }
   };
 
   // Recompute peer state from membership, then notify. Host stays
@@ -127,10 +138,10 @@ export async function joinSession(opts) {
   // a host reappearing flips back to 'connected' (auto-recover).
   // 'connecting' holds until host appears or the connect timer gives up.
   const recomputeAndFire = () => {
-    if (role === 'peer') {
-      const hostOk = expectHostPubkey ? (hostPresent() && !!verifiedHostName) : hostPresent();
-      if (hostOk) status = 'connected';
-      else if (status === 'connected') status = 'disconnected';
+    if (role === "peer") {
+      const hostOk = expectHostPubkey ? hostPresent() && !!verifiedHostName : hostPresent();
+      if (hostOk) status = "connected";
+      else if (status === "connected") status = "disconnected";
     }
     fireStatus();
   };
@@ -139,23 +150,42 @@ export async function joinSession(opts) {
     if (stopped) return;
     // Announce our departure FIRST — onAwarenessChange must still be
     // active to broadcast it. Then flip `stopped` and tear down.
-    try { awarenessProtocol.removeAwarenessStates(awareness, [awareness.clientID], 'local'); } catch {}
+    try {
+      awarenessProtocol.removeAwarenessStates(awareness, [awareness.clientID], "local");
+    } catch {}
     stopped = true;
-    if (connectTimer) { clearTimeout(connectTimer); connectTimer = null; }
-    if (netUnsub) { netUnsub(); netUnsub = null; }
-    if (presence) { presence.stop(); presence = null; }
-    try { if (onAwarenessChange) awareness.off('update', onAwarenessChange); } catch {}
-    try { if (onYUpdate) ydoc.off('update', onYUpdate); } catch {}
-    try { room.leave(); } catch {}
-    try { hooks.onTeardown?.(); } catch (e) {
-      console.error('[y-session] onTeardown threw:', e);
+    if (connectTimer) {
+      clearTimeout(connectTimer);
+      connectTimer = null;
+    }
+    if (netUnsub) {
+      netUnsub();
+      netUnsub = null;
+    }
+    if (presence) {
+      presence.stop();
+      presence = null;
+    }
+    try {
+      if (onAwarenessChange) awareness.off("update", onAwarenessChange);
+    } catch {}
+    try {
+      if (onYUpdate) ydoc.off("update", onYUpdate);
+    } catch {}
+    try {
+      room.leave();
+    } catch {}
+    try {
+      hooks.onTeardown?.();
+    } catch (e) {
+      console.error("[y-session] onTeardown threw:", e);
     }
   }
 
   // Network drop → tear down. Skip the initial fire (prev === undefined).
   netUnsub = networkState.on((next, prev) => {
     if (prev === undefined) return;
-    if (prev === 'online' && next !== 'online') leave();
+    if (prev === "online" && next !== "online") leave();
   });
 
   // ── Sync ─────────────────────────────────────────────────────────────
@@ -165,7 +195,7 @@ export async function joinSession(opts) {
   // handshake update). syncProtocol.writeSyncStep1/2/Update + lib0/
   // encoding produce the bytes; syncProtocol.readSyncMessage consumes
   // them. Same envelope every y-websocket / y-webrtc connector uses.
-  const [sendSync, recvSync] = room.makeAction('y-sync');
+  const [sendSync, recvSync] = room.makeAction("y-sync");
 
   /** @type {Set<string>} */
   const syncStep1SentTo = new Set();
@@ -178,7 +208,7 @@ export async function joinSession(opts) {
       sendSync(encoding.toUint8Array(enc), peerId);
       syncStep1SentTo.add(peerId);
     } catch (e) {
-      console.warn('[y-session] writeSyncStep1 failed:', e);
+      console.warn("[y-session] writeSyncStep1 failed:", e);
     }
   }
 
@@ -193,14 +223,14 @@ export async function joinSession(opts) {
       //                    pass below), writes nothing
       // We also want to send our own step1 on first contact so peers
       // can reply with what we don't have.
-      const messageType = syncProtocol.readSyncMessage(decoder, replyEnc, ydoc, 'remote');
+      const messageType = syncProtocol.readSyncMessage(decoder, replyEnc, ydoc, "remote");
       if (encoding.length(replyEnc) > 0) {
         sendSync(encoding.toUint8Array(replyEnc), peerId);
       }
       if (!syncStep1SentTo.has(peerId)) sendSyncStep1To(peerId);
       void messageType; // suppress unused-var lint if any
     } catch (e) {
-      console.warn('[y-session] readSyncMessage failed:', e);
+      console.warn("[y-session] readSyncMessage failed:", e);
     }
   });
 
@@ -208,16 +238,16 @@ export async function joinSession(opts) {
   // via readSyncMessage above; don't echo them back.
   onYUpdate = (update, origin) => {
     if (stopped) return;
-    if (origin === 'remote') return;
+    if (origin === "remote") return;
     try {
       const enc = encoding.createEncoder();
       syncProtocol.writeUpdate(enc, update);
       sendSync(encoding.toUint8Array(enc));
     } catch (e) {
-      console.warn('[y-session] writeUpdate failed:', e);
+      console.warn("[y-session] writeUpdate failed:", e);
     }
   };
-  ydoc.on('update', onYUpdate);
+  ydoc.on("update", onYUpdate);
 
   // On peer-join, kick the handshake.
   room.onPeerJoin((peerId) => {
@@ -236,28 +266,28 @@ export async function joinSession(opts) {
   // Pass it as the TOP-LEVEL payload to sendAware (NOT wrapped in an
   // object) — same Trystero binary-only-at-top-level rule as the sync
   // channel above.
-  const [sendAware, recvAware] = room.makeAction('y-aware');
+  const [sendAware, recvAware] = room.makeAction("y-aware");
 
   onAwarenessChange = (changes, origin) => {
     if (stopped) return;
-    if (origin === 'remote') return; // don't echo remote-driven changes
+    if (origin === "remote") return; // don't echo remote-driven changes
     const changedClients = changes.added.concat(changes.updated).concat(changes.removed);
     if (changedClients.length === 0) return;
     try {
       const update = awarenessProtocol.encodeAwarenessUpdate(awareness, changedClients);
       sendAware(update);
     } catch (e) {
-      console.warn('[y-session] awareness broadcast failed:', e);
+      console.warn("[y-session] awareness broadcast failed:", e);
     }
   };
-  awareness.on('update', onAwarenessChange);
+  awareness.on("update", onAwarenessChange);
 
   recvAware((msg) => {
     if (stopped || !(msg instanceof Uint8Array)) return;
     try {
-      awarenessProtocol.applyAwarenessUpdate(awareness, msg, 'remote');
+      awarenessProtocol.applyAwarenessUpdate(awareness, msg, "remote");
     } catch (e) {
-      console.warn('[y-session] applyAwarenessUpdate failed:', e);
+      console.warn("[y-session] applyAwarenessUpdate failed:", e);
     }
   });
 
@@ -270,7 +300,7 @@ export async function joinSession(opts) {
       const update = awarenessProtocol.encodeAwarenessUpdate(awareness, [localId]);
       sendAware(update, peerId);
     } catch (e) {
-      console.warn('[y-session] initial awareness send failed:', e);
+      console.warn("[y-session] initial awareness send failed:", e);
     }
   });
 
@@ -278,7 +308,7 @@ export async function joinSession(opts) {
   // Distinct from awareness — this drives the chrome's "Editing: Alice"
   // badge, not in-text cursors. Same shape Paint has always used.
   presence = installPresenceProtocol(room, {
-    action: 'presence',
+    action: "presence",
     build: () => {
       const id = currentIdentity();
       if (!id) return null;
@@ -295,8 +325,8 @@ export async function joinSession(opts) {
       members.set(peerId, {
         pubkey: payload.pubkey,
         screenName: payload.screenName,
-        role: payload.role === 'host' ? 'host' : 'peer',
-        docName: payload.docName || '',
+        role: payload.role === "host" ? "host" : "peer",
+        docName: payload.docName || "",
         ts: payload.ts || Date.now(),
       });
       recomputeAndFire();
@@ -306,9 +336,9 @@ export async function joinSession(opts) {
 
   room.onPeerLeave((peerId) => {
     challenges.delete(peerId);
-    const wasHost = members.get(peerId)?.role === 'host';
+    const wasHost = members.get(peerId)?.role === "host";
     if (members.delete(peerId)) {
-      if (wasHost) verifiedHostName = '';   // force re-verify if a host reconnects
+      if (wasHost) verifiedHostName = ""; // force re-verify if a host reconnects
       recomputeAndFire();
     }
   });
@@ -317,48 +347,58 @@ export async function joinSession(opts) {
   // Only engaged when a peer was given the host's expected pubkey via the
   // invite link. Defeats a fellow secret-holder spoofing the host: the
   // signature is over a fresh nonce, so it can't be replayed.
-  const [sendChal, recvChal] = room.makeAction('hv-chal');   // peer → host: { nonce }
-  const [sendResp, recvResp] = room.makeAction('hv-resp');   // host → peer: sig bytes (top-level)
+  const [sendChal, recvChal] = room.makeAction("hv-chal"); // peer → host: { nonce }
+  const [sendResp, recvResp] = room.makeAction("hv-resp"); // host → peer: sig bytes (top-level)
   const challenges = new Map(); // peerId → nonce we sent them
 
-  if (role === 'host') {
+  if (role === "host") {
     recvChal(async (msg, peerId) => {
-      if (stopped || !msg || typeof msg.nonce !== 'string') return;
+      if (stopped || !msg || typeof msg.nonce !== "string") return;
       const id = currentIdentity();
       if (!id) return;
       try {
         const sig = await signRoomNonce(id.signingPrivateKey, roomId, msg.nonce);
         sendResp(sig, peerId);
-      } catch (e) { console.warn('[y-session] sign challenge failed:', e); }
+      } catch (e) {
+        console.warn("[y-session] sign challenge failed:", e);
+      }
     });
   }
 
-  if (role === 'peer' && expectHostPubkey) {
+  if (role === "peer" && expectHostPubkey) {
     recvResp(async (sig, peerId) => {
       if (stopped || !(sig instanceof Uint8Array)) return;
       const nonce = challenges.get(peerId);
       const m = members.get(peerId);
-      if (!nonce || !m || m.role !== 'host') return;
+      if (!nonce || !m || m.role !== "host") return;
       if (m.pubkey !== expectHostPubkey) return;
       const ok = await verifyRoomNonce(expectHostPubkey, roomId, nonce, sig);
-      if (ok) { verifiedHostName = m.screenName || ''; recomputeAndFire(); }
+      if (ok) {
+        verifiedHostName = m.screenName || "";
+        recomputeAndFire();
+      }
     });
   }
 
   // Challenge any host we learn about (called from the presence recv handler).
   function maybeChallengeHost(peerId, m) {
-    if (role !== 'peer' || !expectHostPubkey) return;
-    if (!m || m.role !== 'host' || challenges.has(peerId)) return;
+    if (role !== "peer" || !expectHostPubkey) return;
+    if (!m || m.role !== "host" || challenges.has(peerId)) return;
     const nonce = randomNonce();
     challenges.set(peerId, nonce);
-    try { sendChal({ nonce }, peerId); } catch {}
+    try {
+      sendChal({ nonce }, peerId);
+    } catch {}
   }
 
   // A peer that never sees a host gives up 'connecting' → 'disconnected'.
-  if (role === 'peer') {
+  if (role === "peer") {
     connectTimer = setTimeout(() => {
       connectTimer = null;
-      if (!stopped && status === 'connecting') { status = 'disconnected'; fireStatus(); }
+      if (!stopped && status === "connecting") {
+        status = "disconnected";
+        fireStatus();
+      }
     }, CONNECT_TIMEOUT_MS);
   }
 

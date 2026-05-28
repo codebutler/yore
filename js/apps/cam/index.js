@@ -6,27 +6,27 @@
 // browser prompt fires) and released whenever the window goes
 // minimized/closed — keeps the hardware indicator honest.
 
-import { importCss } from '../../css-import.js';
-const styles = await importCss(import.meta.url, './style.css');
+import { importCss } from "../../css-import.js";
+const styles = await importCss(import.meta.url, "./style.css");
 document.adoptedStyleSheets.push(styles);
 
-import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from '../../window-actions.js';
-import { on as busOn } from '../../bus.js';
-import { mountWindow } from '../../app-mount.js';
-import { loadTemplate } from '../../template-loader.js';
-import { write as vfsWrite, stat as vfsStat } from '../../vfs/index.js';
-import { FILTERS, applyNoBg } from './filters.js';
-import * as seg from './segmenter.js';
+import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.js";
+import { on as busOn } from "../../bus.js";
+import { mountWindow } from "../../app-mount.js";
+import { loadTemplate } from "../../template-loader.js";
+import { write as vfsWrite, stat as vfsStat } from "../../vfs/index.js";
+import { FILTERS, applyNoBg } from "./filters.js";
+import * as seg from "./segmenter.js";
 
-const SNAP_DIR = '/Home/Desktop';
+const SNAP_DIR = "/Home/Desktop";
 const FRAME_INTERVAL_MS = 1000 / 18;
-const DEFAULT_FILTER_ID = 'ascii';
+const DEFAULT_FILTER_ID = "ascii";
 
 let cam = null;
 let mountPromise = null;
 
 function isWinVisible(win) {
-  return !win.classList.contains('minimized') && !win.dataset.closed;
+  return !win.classList.contains("minimized") && !win.dataset.closed;
 }
 
 export function isVisible() {
@@ -49,12 +49,24 @@ export function hide() {
 async function ensureWindow() {
   if (cam) return mountPromise;
   cam = {
-    win: null, view: null, canvas: null, ctx: null, video: null,
-    status: null, filterLabel: null,
-    sampler: null, samplerCtx: null,
-    stream: null, detail: 96, fps: 0, lastFrameAt: 0,
+    win: null,
+    view: null,
+    canvas: null,
+    ctx: null,
+    video: null,
+    status: null,
+    filterLabel: null,
+    sampler: null,
+    samplerCtx: null,
+    stream: null,
+    detail: 96,
+    fps: 0,
+    lastFrameAt: 0,
     timerId: null,
-    filterIdx: Math.max(0, FILTERS.findIndex((f) => f.id === DEFAULT_FILTER_ID)),
+    filterIdx: Math.max(
+      0,
+      FILTERS.findIndex((f) => f.id === DEFAULT_FILTER_ID),
+    ),
     noBg: false,
   };
   mountPromise = build();
@@ -63,42 +75,45 @@ async function ensureWindow() {
 
 async function build() {
   cam.win = await mountWindow({
-    app: 'cam',
-    title: 'Cam',
-    label: 'Cam',
+    app: "cam",
+    title: "Cam",
+    label: "Cam",
     minimized: true,
     noMaximize: true,
-    body: () => loadTemplate('js/apps/cam/template.html', 'tpl-cam'),
+    body: () => loadTemplate("js/apps/cam/template.html", "tpl-cam"),
   });
 
   const win = cam.win;
-  cam.view        = win.querySelector('.cam-view');
-  cam.canvas      = win.querySelector('.cam-canvas');
-  cam.ctx         = cam.canvas.getContext('2d');
-  cam.video       = win.querySelector('.cam-video');
-  cam.status      = win.querySelector('.cam-status');
-  cam.filterBtn   = win.querySelector('.cam-filter');
-  cam.filterLabel = win.querySelector('.cam-filter-label');
+  cam.view = win.querySelector(".cam-view");
+  cam.canvas = win.querySelector(".cam-canvas");
+  cam.ctx = cam.canvas.getContext("2d");
+  cam.video = win.querySelector(".cam-video");
+  cam.status = win.querySelector(".cam-status");
+  cam.filterBtn = win.querySelector(".cam-filter");
+  cam.filterLabel = win.querySelector(".cam-filter-label");
 
-  const samplerCanvas = document.createElement('canvas');
-  cam.sampler = { canvas: samplerCanvas, ctx: samplerCanvas.getContext('2d', { willReadFrequently: true }) };
+  const samplerCanvas = document.createElement("canvas");
+  cam.sampler = {
+    canvas: samplerCanvas,
+    ctx: samplerCanvas.getContext("2d", { willReadFrequently: true }),
+  };
 
-  win.querySelector('.cam-toolbar').addEventListener('toolbar-action', (e) => {
-    if (e.detail.act === 'snapshot') snapshot();
+  win.querySelector(".cam-toolbar").addEventListener("toolbar-action", (e) => {
+    if (e.detail.act === "snapshot") snapshot();
   });
 
   cam.filterBtn.items = () => {
     /** @type {Array<any>} */
     const items = FILTERS.map((f, i) => ({
       label: f.label,
-      indicator: 'radio',
+      indicator: "radio",
       current: i === cam.filterIdx,
       action: () => selectFilter(i),
     }));
     items.push({ separator: true });
     items.push({
-      label: 'NO BG',
-      indicator: 'check',
+      label: "NO BG",
+      indicator: "check",
       current: cam.noBg,
       action: () => toggleNoBg(),
     });
@@ -106,12 +121,12 @@ async function build() {
   };
 
   const range = win.querySelector('.cam-density input[type="range"]');
-  range.addEventListener('input', () => {
+  range.addEventListener("input", () => {
     cam.detail = Number(range.value) || 96;
   });
 
   applyFilterChrome();
-  setStatus('CAMERA OFF');
+  setStatus("CAMERA OFF");
 }
 
 // ── Stream lifecycle ────────────────────────────────────────────────
@@ -119,7 +134,7 @@ async function build() {
 async function startStream() {
   if (cam.stream) return;
   if (!navigator.mediaDevices?.getUserMedia) {
-    setNoSignal('NO CAMERA API');
+    setNoSignal("NO CAMERA API");
     return;
   }
   try {
@@ -130,16 +145,23 @@ async function startStream() {
     cam.video.srcObject = cam.stream;
     await new Promise((resolve) => {
       if (cam.video.readyState >= 2) return resolve();
-      cam.video.addEventListener('loadeddata', resolve, { once: true });
+      cam.video.addEventListener("loadeddata", resolve, { once: true });
     });
-    try { await cam.video.play(); } catch { /* overlay handles surfacing */ }
+    try {
+      await cam.video.play();
+    } catch {
+      /* overlay handles surfacing */
+    }
     clearNoSignal();
     syncSegmenter();
   } catch (err) {
-    console.warn('[cam] getUserMedia failed:', err);
-    const reason = err?.name === 'NotAllowedError' ? 'PERMISSION DENIED'
-                 : err?.name === 'NotFoundError'   ? 'NO CAMERA FOUND'
-                 : 'NO SIGNAL';
+    console.warn("[cam] getUserMedia failed:", err);
+    const reason =
+      err?.name === "NotAllowedError"
+        ? "PERMISSION DENIED"
+        : err?.name === "NotFoundError"
+          ? "NO CAMERA FOUND"
+          : "NO SIGNAL";
     setNoSignal(reason);
   }
 }
@@ -152,12 +174,12 @@ function stopStream() {
   }
   if (cam.video) cam.video.srcObject = null;
   seg.stop();
-  setStatus('CAMERA OFF');
+  setStatus("CAMERA OFF");
 }
 
 function setNoSignal(msg) {
-  cam.view.dataset.state = 'no-signal';
-  const msgEl = cam.view.querySelector('.cam-overlay-msg');
+  cam.view.dataset.state = "no-signal";
+  const msgEl = cam.view.querySelector(".cam-overlay-msg");
   if (msgEl) msgEl.textContent = msg;
   setStatus(msg);
 }
@@ -175,7 +197,10 @@ function startLoop() {
 
 function stopLoop() {
   if (!cam) return;
-  if (cam.timerId) { clearInterval(cam.timerId); cam.timerId = null; }
+  if (cam.timerId) {
+    clearInterval(cam.timerId);
+    cam.timerId = null;
+  }
 }
 
 function currentFilter() {
@@ -190,19 +215,20 @@ function tick() {
   try {
     filter.render(out, cam.sampler, cam.video, cam.detail);
   } catch (err) {
-    console.warn('[cam] filter render failed:', filter.id, err);
+    console.warn("[cam] filter render failed:", filter.id, err);
   }
   if (cam.noBg) {
     const mask = seg.getMask();
     if (mask) {
-      try { applyNoBg(out, mask); }
-      catch (err) { console.warn('[cam] no-bg composite failed:', err); }
+      try {
+        applyNoBg(out, mask);
+      } catch (err) {
+        console.warn("[cam] no-bg composite failed:", err);
+      }
     }
   }
   updateFps();
-  const tag = cam.noBg
-    ? (seg.getMask() ? 'NO BG · ' : 'NO BG LOADING · ')
-    : '';
+  const tag = cam.noBg ? (seg.getMask() ? "NO BG · " : "NO BG LOADING · ") : "";
   setStatus(`${tag}${cam.canvas.width}×${cam.canvas.height} · ${cam.fps}fps`);
 }
 
@@ -246,15 +272,15 @@ function syncSegmenter() {
 function applyFilterChrome() {
   const f = currentFilter();
   if (cam.filterLabel) cam.filterLabel.textContent = f.label;
-  if (f.pixelated) cam.view.setAttribute('data-pixelated', '');
-  else cam.view.removeAttribute('data-pixelated');
+  if (f.pixelated) cam.view.setAttribute("data-pixelated", "");
+  else cam.view.removeAttribute("data-pixelated");
 }
 
 // ── Snapshot ────────────────────────────────────────────────────────
 
 async function snapshot() {
   if (!cam.stream || !cam.video.videoWidth) {
-    setStatus('NO SIGNAL — CAN’T SNAP');
+    setStatus("NO SIGNAL — CAN’T SNAP");
     return;
   }
   // Make sure the canvas has the current frame before grabbing bytes —
@@ -262,17 +288,17 @@ async function snapshot() {
   tick();
   const stamp = timestampName();
   const filePath = await uniquePath(`${SNAP_DIR}/Snap-${stamp}`);
-  const body = cam.canvas.toDataURL('image/jpeg', 0.9);
-  await vfsWrite(filePath, { type: 'image', creator: 'paint', body });
+  const body = cam.canvas.toDataURL("image/jpeg", 0.9);
+  await vfsWrite(filePath, { type: "image", creator: "paint", body });
   setStatus(`SAVED ${pathBase(filePath)}`);
 }
 
 async function uniquePath(path) {
   const existing = await vfsStat(path).catch(() => null);
   if (!existing) return path;
-  const dot = path.lastIndexOf('.');
+  const dot = path.lastIndexOf(".");
   const base = dot > 0 ? path.slice(0, dot) : path;
-  const ext  = dot > 0 ? path.slice(dot) : '';
+  const ext = dot > 0 ? path.slice(dot) : "";
   for (let i = 2; i < 1000; i++) {
     const candidate = `${base}-${i}${ext}`;
     const hit = await vfsStat(candidate).catch(() => null);
@@ -282,12 +308,12 @@ async function uniquePath(path) {
 }
 
 function pathBase(path) {
-  return path.slice(path.lastIndexOf('/') + 1);
+  return path.slice(path.lastIndexOf("/") + 1);
 }
 
 function timestampName() {
   const d = new Date();
-  const p = (n) => String(n).padStart(2, '0');
+  const p = (n) => String(n).padStart(2, "0");
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
 }
 
@@ -300,7 +326,7 @@ busOn(TOPIC_BEFORE_CLOSE, (win) => {
   }
 });
 
-window.addEventListener('pagehide', () => {
+window.addEventListener("pagehide", () => {
   stopLoop();
   stopStream();
 });

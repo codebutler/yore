@@ -8,11 +8,11 @@
 // Repositioned on selection change, on editor scroll, and on window
 // resize.
 
-const FLOAT_LEFT  = 'left';
-const FLOAT_RIGHT = 'right';
-const FLOAT_NONE  = 'none';
+const FLOAT_LEFT = "left";
+const FLOAT_RIGHT = "right";
+const FLOAT_NONE = "none";
 
-const popovers = new WeakMap();  // entry → { popover, target, ... }
+const popovers = new WeakMap(); // entry → { popover, target, ... }
 
 export function showFloatPopover(entry, element) {
   const state = ensurePopover(entry);
@@ -32,35 +32,35 @@ function ensurePopover(entry) {
   const existing = popovers.get(entry);
   if (existing) return existing;
 
-  const popover = document.createElement('div');
-  popover.className = 'write-float-popover';
+  const popover = document.createElement("div");
+  popover.className = "write-float-popover";
   popover.hidden = true;
 
   const mk = (key, label, title, iconClass) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'write-float-btn';
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "write-float-btn";
     b.dataset.float = key;
     b.title = title;
     if (iconClass) {
-      const ic = document.createElement('span');
-      ic.className = 'px-icon ' + iconClass;
+      const ic = document.createElement("span");
+      ic.className = "px-icon " + iconClass;
       b.appendChild(ic);
     } else {
       b.textContent = label;
     }
     return b;
   };
-  const leftBtn  = mk(FLOAT_LEFT,  null, 'Float left',  'px-chevron-left');
-  const noneBtn  = mk(FLOAT_NONE,  '·',  'Inline (no float)');
-  const rightBtn = mk(FLOAT_RIGHT, null, 'Float right', 'px-chevron-right');
+  const leftBtn = mk(FLOAT_LEFT, null, "Float left", "px-chevron-left");
+  const noneBtn = mk(FLOAT_NONE, "·", "Inline (no float)");
+  const rightBtn = mk(FLOAT_RIGHT, null, "Float right", "px-chevron-right");
   popover.append(leftBtn, noneBtn, rightBtn);
 
   // Anchor inside .write-body so positioning is relative to a known
   // local origin (not the document, which shifts when cb-windows move).
   const host = entry.editor.parentNode;
-  if (getComputedStyle(host).position === 'static') {
-    host.style.position = 'relative';
+  if (getComputedStyle(host).position === "static") {
+    host.style.position = "relative";
   }
   host.appendChild(popover);
 
@@ -69,9 +69,9 @@ function ensurePopover(entry) {
 
   // Button clicks: pointerdown so the editor doesn't lose its selection
   // before we read state.target.
-  popover.addEventListener('pointerdown', (e) => {
+  popover.addEventListener("pointerdown", (e) => {
     const target = /** @type {HTMLElement} */ (e.target);
-    const btn = /** @type {HTMLElement | null} */ (target.closest('button[data-float]'));
+    const btn = /** @type {HTMLElement | null} */ (target.closest("button[data-float]"));
     if (!btn || !state.target) return;
     e.preventDefault();
     applyFloat(state.target, btn.dataset.float);
@@ -83,9 +83,13 @@ function ensurePopover(entry) {
   // Reposition on editor scroll + window resize so the popover stays
   // glued to its target. Selection-change/click paths refresh too,
   // but scroll happens without a fresh click.
-  const onScroll = () => { if (!state.popover.hidden) position(state); };
-  entry.editor.addEventListener('scroll', onScroll);
-  const ro = new ResizeObserver(() => { if (!state.popover.hidden) position(state); });
+  const onScroll = () => {
+    if (!state.popover.hidden) position(state);
+  };
+  entry.editor.addEventListener("scroll", onScroll);
+  const ro = new ResizeObserver(() => {
+    if (!state.popover.hidden) position(state);
+  });
   ro.observe(entry.editor);
 
   // Document-level dismissal: clicks inside the editor are already
@@ -93,7 +97,7 @@ function ensurePopover(entry) {
   // the editor (toolbar, status bar, other windows, desktop) so the
   // popover doesn't linger when focus moves elsewhere. Clicks inside
   // the popover itself are exempt.
-  document.addEventListener('mousedown', (e) => {
+  document.addEventListener("mousedown", (e) => {
     if (state.popover.hidden) return;
     const target = /** @type {Node} */ (e.target);
     if (state.popover.contains(target)) return;
@@ -109,9 +113,9 @@ function ensurePopover(entry) {
   // handled by the editor's own keydown in index.js — that runs
   // first and removes the element, so dismiss() here is a no-op
   // cleanup.
-  entry.editor.addEventListener('keydown', (e) => {
+  entry.editor.addEventListener("keydown", (e) => {
     if (state.popover.hidden) return;
-    if (e.key === 'Shift' || e.key === 'Control' || e.key === 'Meta' || e.key === 'Alt') return;
+    if (e.key === "Shift" || e.key === "Control" || e.key === "Meta" || e.key === "Alt") return;
     dismiss(state);
   });
 
@@ -120,28 +124,28 @@ function ensurePopover(entry) {
 
 function dismiss(state) {
   state.popover.hidden = true;
-  state.target?.classList.remove('selected');
+  state.target?.classList.remove("selected");
   state.target = null;
 }
 
 function applyFloat(el, mode) {
   if (mode === FLOAT_LEFT) {
-    el.style.float = 'left';
-    el.style.margin = '0 12px 8px 0';
+    el.style.float = "left";
+    el.style.margin = "0 12px 8px 0";
   } else if (mode === FLOAT_RIGHT) {
-    el.style.float = 'right';
-    el.style.margin = '0 0 8px 12px';
+    el.style.float = "right";
+    el.style.margin = "0 0 8px 12px";
   } else {
-    el.style.float = '';
-    el.style.margin = '';
+    el.style.float = "";
+    el.style.margin = "";
   }
-  el.classList.add('selected');
+  el.classList.add("selected");
 }
 
 function syncActive(state) {
   if (!state.target) return;
   const current = state.target.style.float || FLOAT_NONE;
-  for (const btn of state.popover.querySelectorAll('[data-float]')) {
+  for (const btn of state.popover.querySelectorAll("[data-float]")) {
     btn.dataset.active = String(btn.dataset.float === current);
   }
 }
@@ -153,11 +157,11 @@ function position(state) {
   // Offset relative to host. Place above the target; if there's no
   // room (target near the top of the editor), drop below it.
   const popH = state.popover.offsetHeight || 28;
-  const popW = state.popover.offsetWidth  || 110;
-  let top  = targetRect.top - hostRect.top - popH - 4;
+  const popW = state.popover.offsetWidth || 110;
+  let top = targetRect.top - hostRect.top - popH - 4;
   if (top < 4) top = targetRect.bottom - hostRect.top + 4;
-  let left = targetRect.left - hostRect.left + (targetRect.width / 2) - (popW / 2);
+  let left = targetRect.left - hostRect.left + targetRect.width / 2 - popW / 2;
   left = Math.max(4, Math.min(hostRect.width - popW - 4, left));
-  state.popover.style.top  = top  + 'px';
-  state.popover.style.left = left + 'px';
+  state.popover.style.top = top + "px";
+  state.popover.style.left = left + "px";
 }

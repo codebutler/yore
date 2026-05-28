@@ -12,35 +12,38 @@
 // state for the live curtain is intentional (the no-module-state rule is for
 // apps).
 
-import { isMobile } from './mobile.js';
-import { loadOrCreate, setScreenName, current } from './identity.js';
-import { pushHandler } from './keyboard.js';
-import { autogenScreenName } from './screen-names.js';
-import { mountWindow } from './app-mount.js';
+import { isMobile } from "./mobile.js";
+import { loadOrCreate, setScreenName, current } from "./identity.js";
+import { pushHandler } from "./keyboard.js";
+import { autogenScreenName } from "./screen-names.js";
+import { mountWindow } from "./app-mount.js";
 
-const MOBILE_WARN_KEY = 'cb.boot.mobileWarningDismissed';
+const MOBILE_WARN_KEY = "cb.boot.mobileWarningDismissed";
 
 let bootCurtain = null;
 
 // Synchronously mount the opaque boot curtain. Called at the very top of
 // the bootstrap so the desktop builds behind it with no flash.
 export function mountBootCurtain() {
-  bootCurtain = document.createElement('div');
-  bootCurtain.className = 'boot-curtain visible';
+  bootCurtain = document.createElement("div");
+  bootCurtain.className = "boot-curtain visible";
   document.body.appendChild(bootCurtain);
   return bootCurtain;
 }
 
 function removeCurtain(c) {
-  c.classList.add('closing');
+  c.classList.add("closing");
   setTimeout(() => c.remove(), 220);
 }
 
 function makeCurtain() {
-  const c = document.createElement('div');
-  c.className = 'boot-curtain fade-in';
+  const c = document.createElement("div");
+  c.className = "boot-curtain fade-in";
   document.body.appendChild(c);
-  requestAnimationFrame(() => { c.classList.remove('fade-in'); c.classList.add('visible'); });
+  requestAnimationFrame(() => {
+    c.classList.remove("fade-in");
+    c.classList.add("visible");
+  });
   return c;
 }
 
@@ -51,9 +54,9 @@ function makeCurtain() {
 // dismissed except by its own action). noClose hides the titlebar × button.
 function mountPanel({ title, bodyEl, btns, noClose = false, onDismiss = null }) {
   return mountWindow({
-    app: 'boot',
+    app: "boot",
     title,
-    classNames: 'cb-dialog',
+    classNames: "cb-dialog",
     modal: true,
     noMinimize: true,
     noMaximize: true,
@@ -79,37 +82,37 @@ export function showLogin({ required = true, curtain = null } = {}) {
   const ownCurtain = !curtain;
   const c = curtain || makeCurtain();
   return new Promise((resolve) => {
-    const bodyEl = document.createElement('div');
-    bodyEl.className = 'cb-dialog-body';
+    const bodyEl = document.createElement("div");
+    bodyEl.className = "cb-dialog-body";
 
-    const fieldId = 'boot-login-name-' + Math.random().toString(36).slice(2, 8);
-    const label = document.createElement('label');
-    label.className = 'boot-field-label';
-    label.textContent = 'User name:';
+    const fieldId = "boot-login-name-" + Math.random().toString(36).slice(2, 8);
+    const label = document.createElement("label");
+    label.className = "boot-field-label";
+    label.textContent = "User name:";
     label.htmlFor = fieldId;
-    const input = document.createElement('input');
+    const input = document.createElement("input");
     input.id = fieldId;
-    input.type = 'text';
-    input.className = 'cb-input-flat boot-field';
+    input.type = "text";
+    input.className = "cb-input-flat boot-field";
     // Pre-populate: Log Off keeps the current name; first-run boot seeds a
     // random one. Either way the field is non-empty (so Log On is enabled)
     // and selected, so the user can accept or type over it.
-    const existing = !required ? (current()?.screenName || '') : '';
+    const existing = !required ? current()?.screenName || "" : "";
     input.value = existing || autogenScreenName();
 
     // Re-roll button: cycle through period-correct random screen names so the
     // user can shop for one by clicking instead of typing.
-    const shuffle = document.createElement('button');
-    shuffle.type = 'button';
-    shuffle.className = 'cb-dialog-btn boot-shuffle';
-    shuffle.setAttribute('aria-label', 'Random name');
-    shuffle.setAttribute('data-tooltip', 'Random name');
-    const shuffleIcon = document.createElement('span');
-    shuffleIcon.className = 'px-icon px-shuffle-hn';
+    const shuffle = document.createElement("button");
+    shuffle.type = "button";
+    shuffle.className = "cb-dialog-btn boot-shuffle";
+    shuffle.setAttribute("aria-label", "Random name");
+    shuffle.setAttribute("data-tooltip", "Random name");
+    const shuffleIcon = document.createElement("span");
+    shuffleIcon.className = "px-icon px-shuffle-hn";
     shuffle.appendChild(shuffleIcon);
 
-    const fieldRow = document.createElement('div');
-    fieldRow.className = 'boot-field-row';
+    const fieldRow = document.createElement("div");
+    fieldRow.className = "boot-field-row";
     fieldRow.appendChild(input);
     fieldRow.appendChild(shuffle);
 
@@ -117,17 +120,19 @@ export function showLogin({ required = true, curtain = null } = {}) {
     bodyEl.appendChild(label);
     bodyEl.appendChild(fieldRow);
 
-    const btns = document.createElement('div');
-    btns.className = 'cb-actions cb-dialog-buttons';
+    const btns = document.createElement("div");
+    btns.className = "cb-actions cb-dialog-buttons";
 
-    const logOn = document.createElement('button');
-    logOn.className = 'cb-dialog-btn primary';
-    logOn.textContent = 'Log On';
-    const sync = () => { logOn.disabled = input.value.trim() === ''; };
-    input.addEventListener('input', sync);
+    const logOn = document.createElement("button");
+    logOn.className = "cb-dialog-btn primary";
+    logOn.textContent = "Log On";
+    const sync = () => {
+      logOn.disabled = input.value.trim() === "";
+    };
+    input.addEventListener("input", sync);
     sync();
 
-    shuffle.addEventListener('click', () => {
+    shuffle.addEventListener("click", () => {
       input.value = autogenScreenName();
       sync();
       input.focus();
@@ -139,7 +144,7 @@ export function showLogin({ required = true, curtain = null } = {}) {
     let win = /** @type {any} */ (null);
     const finish = async (commit) => {
       if (finished) return;
-      let name = '';
+      let name = "";
       if (commit) {
         name = input.value.trim();
         if (!name) return; // refuse an empty name without locking the dialog
@@ -147,73 +152,87 @@ export function showLogin({ required = true, curtain = null } = {}) {
       finished = true;
       if (commit) await setScreenName(name);
       if (off) off();
-      win?._modalTeardown?.();        // close the login modal
+      win?._modalTeardown?.(); // close the login modal
       if (ownCurtain) removeCurtain(c); // Log Off: lift its own curtain
       // boot: leave the curtain for runBootSession to lift
       resolve();
     };
 
     if (!required) {
-      const cancel = document.createElement('button');
-      cancel.className = 'cb-dialog-btn';
-      cancel.textContent = 'Cancel';
-      cancel.addEventListener('click', () => finish(false));
+      const cancel = document.createElement("button");
+      cancel.className = "cb-dialog-btn";
+      cancel.textContent = "Cancel";
+      cancel.addEventListener("click", () => finish(false));
       btns.appendChild(cancel);
     }
-    logOn.addEventListener('click', () => finish(true));
+    logOn.addEventListener("click", () => finish(true));
     btns.appendChild(logOn);
 
     // required boot login can't be dismissed except by logging on; Log Off can
     // cancel via Esc / backdrop / titlebar ×.
     mountPanel({
-      title: 'Log On to pc',
-      bodyEl, btns,
+      title: "Log On to pc",
+      bodyEl,
+      btns,
       noClose: required,
       onDismiss: required ? null : () => finish(false),
     }).then((w) => {
       win = w;
-      off = pushHandler('boot-login', (e) => {
-        if (e.key === 'Enter') { if (!logOn.disabled) finish(true); return true; }
-        if (e.key === 'Escape' && !required) { finish(false); return true; }
+      off = pushHandler("boot-login", (e) => {
+        if (e.key === "Enter") {
+          if (!logOn.disabled) finish(true);
+          return true;
+        }
+        if (e.key === "Escape" && !required) {
+          finish(false);
+          return true;
+        }
         return false;
       });
-      requestAnimationFrame(() => { input.focus(); input.select(); });
+      requestAnimationFrame(() => {
+        input.focus();
+        input.select();
+      });
     });
   });
 }
 
 function mobileWarningDismissed() {
-  try { return localStorage.getItem(MOBILE_WARN_KEY) === '1'; } catch { return false; }
+  try {
+    return localStorage.getItem(MOBILE_WARN_KEY) === "1";
+  } catch {
+    return false;
+  }
 }
 
 // Retro "your display may be too small" notice. Single OK button plus an
 // unchecked "Don't show this again" checkbox that persists suppression.
 function showMobileWarning() {
   return new Promise((resolve) => {
-    const bodyEl = document.createElement('div');
-    bodyEl.className = 'cb-dialog-body';
+    const bodyEl = document.createElement("div");
+    bodyEl.className = "cb-dialog-body";
 
-    const msg = document.createElement('p');
-    msg.className = 'boot-text';
+    const msg = document.createElement("p");
+    msg.className = "boot-text";
     msg.textContent =
-      'This system is optimized for a display of 800 × 600 or larger. ' +
-      'Your device may not meet the recommended resolution — some windows ' +
-      'may extend beyond the edges of the screen. Click OK to continue anyway.';
+      "This system is optimized for a display of 800 × 600 or larger. " +
+      "Your device may not meet the recommended resolution — some windows " +
+      "may extend beyond the edges of the screen. Click OK to continue anyway.";
     bodyEl.appendChild(msg);
 
-    const cbLabel = document.createElement('label');
-    cbLabel.className = 'boot-checkbox';
-    const cb = document.createElement('input');
-    cb.type = 'checkbox';
+    const cbLabel = document.createElement("label");
+    cbLabel.className = "boot-checkbox";
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
     cbLabel.appendChild(cb);
     cbLabel.appendChild(document.createTextNode("Don't show this again"));
     bodyEl.appendChild(cbLabel);
 
-    const btns = document.createElement('div');
-    btns.className = 'cb-actions cb-dialog-buttons';
-    const ok = document.createElement('button');
-    ok.className = 'cb-dialog-btn primary';
-    ok.textContent = 'OK';
+    const btns = document.createElement("div");
+    btns.className = "cb-actions cb-dialog-buttons";
+    const ok = document.createElement("button");
+    ok.className = "cb-dialog-btn primary";
+    ok.textContent = "OK";
     btns.appendChild(ok);
 
     let off = null;
@@ -222,17 +241,24 @@ function showMobileWarning() {
     const finish = () => {
       if (finished) return;
       finished = true;
-      if (cb.checked) { try { localStorage.setItem(MOBILE_WARN_KEY, '1'); } catch {} }
+      if (cb.checked) {
+        try {
+          localStorage.setItem(MOBILE_WARN_KEY, "1");
+        } catch {}
+      }
       if (off) off();
       win?._modalTeardown?.();
       resolve();
     };
-    ok.addEventListener('click', finish);
+    ok.addEventListener("click", finish);
 
-    mountPanel({ title: 'Display Notice', bodyEl, btns, onDismiss: finish }).then((w) => {
+    mountPanel({ title: "Display Notice", bodyEl, btns, onDismiss: finish }).then((w) => {
       win = w;
-      off = pushHandler('boot-mobile-warning', (e) => {
-        if (e.key === 'Enter' || e.key === 'Escape') { finish(); return true; }
+      off = pushHandler("boot-mobile-warning", (e) => {
+        if (e.key === "Enter" || e.key === "Escape") {
+          finish();
+          return true;
+        }
         return false;
       });
       requestAnimationFrame(() => ok.focus());
@@ -251,7 +277,7 @@ export async function runBootSession() {
   try {
     id = await loadOrCreate();
   } catch (e) {
-    console.error('boot-session: identity load failed; skipping login', e);
+    console.error("boot-session: identity load failed; skipping login", e);
   }
   if (id && !id.screenName) {
     await showLogin({ required: true, curtain: c });

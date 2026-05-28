@@ -9,21 +9,25 @@ import {
   mkdir as vfsMkdir,
   appFolderIcon,
   pathFor,
-} from '../../vfs/index.js';
+} from "../../vfs/index.js";
 
-const ROOT = '/Home/Library/Mail';
-const ROOT_ICON = appFolderIcon('px-mail');
-export const FOLDERS = ['Inbox', 'Outbox', 'Sent', 'Drafts'];
+const ROOT = "/Home/Library/Mail";
+const ROOT_ICON = appFolderIcon("px-mail");
+export const FOLDERS = ["Inbox", "Outbox", "Sent", "Drafts"];
 
 function folderPath(folder) {
   return `${ROOT}/${folder}`;
 }
 
 async function ensureFolder(folder) {
-  for (const [path, opts] of [[ROOT, { icon: ROOT_ICON }], [folderPath(folder), undefined]]) {
-    try { await vfsMkdir(path, opts); }
-    catch (err) {
-      if (err?.code !== 'EEXIST' && err?.code !== 'EISDIR') {
+  for (const [path, opts] of [
+    [ROOT, { icon: ROOT_ICON }],
+    [folderPath(folder), undefined],
+  ]) {
+    try {
+      await vfsMkdir(path, opts);
+    } catch (err) {
+      if (err?.code !== "EEXIST" && err?.code !== "EISDIR") {
         const existing = await vfsStat(path).catch(() => null);
         if (!existing) throw err;
       }
@@ -36,8 +40,10 @@ export async function ensureAllFolders() {
 }
 
 function sanitizeName(s) {
-  const out = String(s || '').replace(/[\/\\:*?"<>|\n\r\t]+/g, ' ').trim();
-  return out || '(no subject)';
+  const out = String(s || "")
+    .replace(/[\/\\:*?"<>|\n\r\t]+/g, " ")
+    .trim();
+  return out || "(no subject)";
 }
 
 async function uniquePath(path) {
@@ -53,15 +59,18 @@ async function uniquePath(path) {
 
 function recordFor(envelope) {
   return {
-    type: 'mail',
-    creator: 'mail',
+    type: "mail",
+    creator: "mail",
     body: JSON.stringify(envelope),
   };
 }
 
 export function envelopeFromRecord(rec) {
-  try { return JSON.parse(rec?.body || '{}'); }
-  catch { return null; }
+  try {
+    return JSON.parse(rec?.body || "{}");
+  } catch {
+    return null;
+  }
 }
 
 export async function listFolder(folder) {
@@ -69,12 +78,14 @@ export async function listFolder(folder) {
   const items = await vfsList(folderPath(folder)).catch(() => []);
   const out = [];
   for (const entry of items) {
-    if (entry.type === 'folder') continue;
+    if (entry.type === "folder") continue;
     let env = null;
     try {
       const rec = await readById(entry.id);
       env = envelopeFromRecord(rec);
-    } catch { continue; }
+    } catch {
+      continue;
+    }
     if (!env || !env.msgId) continue;
     out.push({
       id: entry.id,
@@ -129,7 +140,7 @@ export async function markRead(id, ts = Date.now()) {
 }
 
 export async function findInboxMsgIds() {
-  const items = await listFolder('Inbox');
+  const items = await listFolder("Inbox");
   const set = new Set();
   for (const item of items) set.add(item.envelope.msgId);
   return set;
@@ -140,45 +151,52 @@ export async function findInboxMsgIds() {
 // envelope has no real `from` pubkey — fromName "PC" carries the
 // display label, and the preview pane's "click to add to contacts"
 // affordance is suppressed because env.from is null.
-const SEED_FLAG_KEY = 'mail.seeded';
+const SEED_FLAG_KEY = "mail.seeded";
 
 export async function seedDefaultsIfNeeded(identity) {
-  try { if (localStorage.getItem(SEED_FLAG_KEY)) return; }
-  catch { return; }
-  try { localStorage.setItem(SEED_FLAG_KEY, String(Date.now())); }
-  catch {}
+  try {
+    if (localStorage.getItem(SEED_FLAG_KEY)) return;
+  } catch {
+    return;
+  }
+  try {
+    localStorage.setItem(SEED_FLAG_KEY, String(Date.now()));
+  } catch {}
   const envelope = {
-    msgId: 'pc-welcome-' + Date.now(),
+    msgId: "pc-welcome-" + Date.now(),
     from: null,
-    fromName: 'PC',
+    fromName: "PC",
     to: identity?.signingPubkey || null,
-    toName: identity?.screenName || '',
-    subject: 'Welcome to PC Mail',
+    toName: identity?.screenName || "",
+    subject: "Welcome to PC Mail",
     sentAt: Date.now() - 60_000,
     readAt: null,
     body: [
-      'Hello, and welcome to PC.',
-      '',
-      'This is a peer-to-peer mail client — no servers, no accounts.',
-      'Your address is the long key shown in the status bar below.',
-      'Share it with friends and they can write to you directly.',
-      '',
-      'Some things to try:',
-      '  · Click the compose button to write someone a message',
-      '  · Drag the dividers between panes to resize them',
-      '  · Click a column header to sort the message list',
-      '  · Right-click your address to copy it',
-      '',
-      'Your messages live in /Home/Library/Mail/ in the file system.',
-      'You can drag them around in Filer just like any other file.',
-      '',
-      '— PC',
-    ].join('\n'),
+      "Hello, and welcome to PC.",
+      "",
+      "This is a peer-to-peer mail client — no servers, no accounts.",
+      "Your address is the long key shown in the status bar below.",
+      "Share it with friends and they can write to you directly.",
+      "",
+      "Some things to try:",
+      "  · Click the compose button to write someone a message",
+      "  · Drag the dividers between panes to resize them",
+      "  · Click a column header to sort the message list",
+      "  · Right-click your address to copy it",
+      "",
+      "Your messages live in /Home/Library/Mail/ in the file system.",
+      "You can drag them around in Filer just like any other file.",
+      "",
+      "— PC",
+    ].join("\n"),
   };
-  try { await writeMessage('Inbox', envelope); }
-  catch (e) { console.error('[mail] seed default failed:', e); }
+  try {
+    await writeMessage("Inbox", envelope);
+  } catch (e) {
+    console.error("[mail] seed default failed:", e);
+  }
 }
 
 export async function findOutboxEnvelopes() {
-  return listFolder('Outbox');
+  return listFolder("Outbox");
 }

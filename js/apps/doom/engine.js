@@ -16,8 +16,8 @@
 // pre-populated Module config. Module reads our preRun to populate the
 // in-memory FS with doom1.wad before the engine starts.
 
-const SCRIPT_URL = 'vendor/doom/doom.js';
-const WAD_URL    = 'vendor/doom/doom1.wad';
+const SCRIPT_URL = "vendor/doom/doom.js";
+const WAD_URL = "vendor/doom/doom1.wad";
 
 // Base chocolate-doom args. Netplay callers append
 //   -server -wss <stub-url>      (host / chocolate-doom server, UID=1)
@@ -38,13 +38,15 @@ const WAD_URL    = 'vendor/doom/doom1.wad';
 //                       640×480 4:3). Without this, chocolate-doom asks
 //                       SDL to pick a window size from detected screen
 //                       dimensions; in wasm that returns junk.
-const BASE_ARGS = ['-iwad', 'doom1.wad', '-window', '-nogui', '-nomusic', '-2'];
+const BASE_ARGS = ["-iwad", "doom1.wad", "-window", "-nogui", "-nomusic", "-2"];
 
-let engineHandle = null;        // resolved after first bootEngine()
-let bootPromise  = null;        // in-flight boot, dedup'd across callers
-let loadedScript = null;        // <script> tag we injected; nullable after teardown
+let engineHandle = null; // resolved after first bootEngine()
+let bootPromise = null; // in-flight boot, dedup'd across callers
+let loadedScript = null; // <script> tag we injected; nullable after teardown
 
-export function getEngine() { return engineHandle; }
+export function getEngine() {
+  return engineHandle;
+}
 
 // Fully tear down the wasm so a subsequent bootEngine() starts fresh
 // (mode picker re-shows, etc.). Called from index.js' quit when the
@@ -69,11 +71,17 @@ export function shutdownEngine() {
   if (!engineHandle) return;
   const m = engineHandle.module;
 
-  try { m.pauseMainLoop?.(); } catch (e) { console.warn('[doom] pauseMainLoop:', e); }
+  try {
+    m.pauseMainLoop?.();
+  } catch (e) {
+    console.warn("[doom] pauseMainLoop:", e);
+  }
 
   const ac = audioContextOf(m);
   if (ac) {
-    try { ac.close(); } catch {}
+    try {
+      ac.close();
+    } catch {}
   }
 
   // SDL2's input listeners are attached to canvas + window. Replacing
@@ -89,16 +97,22 @@ export function shutdownEngine() {
   loadedScript = null;
 
   if (window.Module === m) {
-    try { delete window.Module; } catch { window.Module = undefined; }
+    try {
+      delete window.Module;
+    } catch {
+      window.Module = undefined;
+    }
   }
   engineHandle = null;
-  bootPromise  = null;
+  bootPromise = null;
 }
 
 // resumeEngine is no longer needed — every show() that needs the engine
 // boots a fresh one via bootEngine. Kept as a no-op shim because index.js
 // still imports it; removing the import is a separate cleanup.
-export function resumeEngine() { /* no-op after full teardown semantics */ }
+export function resumeEngine() {
+  /* no-op after full teardown semantics */
+}
 
 function audioContextOf(m) {
   // SDL2's emscripten port stashes the AudioContext at Module.SDL2.audioContext.
@@ -108,16 +122,16 @@ function audioContextOf(m) {
 
 export async function bootEngine({ canvas = null, stage = null, extraArgs = [] } = {}) {
   if (engineHandle) return engineHandle;
-  if (bootPromise)  return bootPromise;
-  if (!canvas) throw new Error('bootEngine: canvas is required');
+  if (bootPromise) return bootPromise;
+  if (!canvas) throw new Error("bootEngine: canvas is required");
 
   bootPromise = (async () => {
     // The vendored wasm assumes the canvas has id="canvas" because SDL2's
     // emscripten backend looks it up by id. Our template sets that, but
     // assert here so a future template rename doesn't silently break
     // input routing.
-    if (canvas.id !== 'doom-canvas' && canvas.id !== 'canvas') {
-      console.warn('[doom] canvas id is', canvas.id, '— SDL2 input may not route correctly');
+    if (canvas.id !== "doom-canvas" && canvas.id !== "canvas") {
+      console.warn("[doom] canvas id is", canvas.id, "— SDL2 input may not route correctly");
     }
 
     // Fetch the WAD up front. We hand a Uint8Array to Module via preRun
@@ -139,7 +153,7 @@ export async function bootEngine({ canvas = null, stage = null, extraArgs = [] }
       // Belt-and-suspenders timeout — if the wasm never initializes the
       // UI feedback is the placeholder; surface a console error instead
       // of hanging forever.
-      setTimeout(() => reject(new Error('doom: wasm runtime never initialized')), 30_000);
+      setTimeout(() => reject(new Error("doom: wasm runtime never initialized")), 30_000);
     });
 
     const args = [...BASE_ARGS, ...extraArgs];
@@ -151,11 +165,11 @@ export async function bootEngine({ canvas = null, stage = null, extraArgs = [] }
       // doom.wasm; this locateFile callback rewrites the path so the
       // rename is invisible to the glue.
       locateFile: (path, prefix) => {
-        if (path === 'websockets-doom.wasm') return 'vendor/doom/doom.wasm';
+        if (path === "websockets-doom.wasm") return "vendor/doom/doom.wasm";
         return prefix + path;
       },
       preRun: () => {
-        Module.FS.createDataFile('/', 'doom1.wad', wadBytes, true, false);
+        Module.FS.createDataFile("/", "doom1.wad", wadBytes, true, false);
         // default.cfg pre-seed:
         //   aspect_ratio_correct=1 — with `-2`, builds a 640×480 (4:3)
         //     SDL window instead of 640×400 (8:5). Matches the
@@ -178,9 +192,10 @@ export async function bootEngine({ canvas = null, stage = null, extraArgs = [] }
         //
         // Override default.cfg from window.DOOM_CFG_OVERRIDE if set,
         // so the test harness can swap configs without code edits.
-        const cfg = (typeof window !== 'undefined' && window.DOOM_CFG_OVERRIDE)
-          || 'aspect_ratio_correct      1\n';
-        Module.FS.createDataFile('/', 'default.cfg', cfg, true, true);
+        const cfg =
+          (typeof window !== "undefined" && window.DOOM_CFG_OVERRIDE) ||
+          "aspect_ratio_correct      1\n";
+        Module.FS.createDataFile("/", "default.cfg", cfg, true, true);
         // Force chocolate-doom's textscreen (the netplay waiting-for-
         // players dialog) to use the 8×16 "normal" font. Without this
         // it autodetects high-DPI from window dimensions × DPR and
@@ -190,17 +205,19 @@ export async function bootEngine({ canvas = null, stage = null, extraArgs = [] }
         // `normal` keeps the textscreen at 640×400 with a tiny vertical
         // letterbox. doom.js is a top-level script, so its `var ENV`
         // declaration lands on globalThis — we can mutate it here.
-        if (typeof globalThis.ENV === 'object') {
-          globalThis.ENV.TEXTSCREEN_FONT = 'normal';
+        if (typeof globalThis.ENV === "object") {
+          globalThis.ENV.TEXTSCREEN_FONT = "normal";
         }
       },
       // Fires after wasm instantiates but BEFORE the runtime auto-calls
       // main (see doom.js:9770-9771). Our resolve() unblocks bootEngine;
       // the runtime then runs main(argc, argv) with Module.arguments.
-      onRuntimeInitialized: () => { ready.resolve(); },
-      print:    (text) => console.log('[doom]', text),
-      printErr: (text) => console.warn('[doom]', text),
-      setStatus: () => {},  // suppress emscripten's "Preparing..." noise
+      onRuntimeInitialized: () => {
+        ready.resolve();
+      },
+      print: (text) => console.log("[doom]", text),
+      printErr: (text) => console.warn("[doom]", text),
+      setStatus: () => {}, // suppress emscripten's "Preparing..." noise
       monitorRunDependencies: () => {},
     };
 
@@ -217,14 +234,28 @@ export async function bootEngine({ canvas = null, stage = null, extraArgs = [] }
       // Phase B/C will replace these with real implementations that
       // hook into doomgeneric's tick boundary. For now they're no-ops
       // so callers can write against the surface today.
-      tick()           { /* runs internally; emscripten loop */ },
-      feedKey()        { /* SDL2 captures keys via the canvas */ },
-      getFramebuffer() { return null; /* Phase B: read from Module.HEAPU8 */ },
-      pause()          { /* Phase B: gate the main loop */ },
-      resume()         { /* Phase B */ },
-      reset()          { /* Phase B/C: rebind seed + restart */ },
+      tick() {
+        /* runs internally; emscripten loop */
+      },
+      feedKey() {
+        /* SDL2 captures keys via the canvas */
+      },
+      getFramebuffer() {
+        return null; /* Phase B: read from Module.HEAPU8 */
+      },
+      pause() {
+        /* Phase B: gate the main loop */
+      },
+      resume() {
+        /* Phase B */
+      },
+      reset() {
+        /* Phase B/C: rebind seed + restart */
+      },
       destroy() {
-        try { Module._free?.(0); } catch {}
+        try {
+          Module._free?.(0);
+        } catch {}
         if (window.Module === Module) delete window.Module;
         engineHandle = null;
       },
@@ -237,16 +268,16 @@ export async function bootEngine({ canvas = null, stage = null, extraArgs = [] }
     // focus off the canvas and arrows/letters mysteriously stop
     // working until the user clicks back on the canvas itself.
     canvas.focus();
-    const win = canvas.closest('cb-window');
+    const win = canvas.closest("cb-window");
     if (win) {
       const refocus = (e) => {
         if (canvas.isConnected && document.activeElement !== canvas) {
           canvas.focus({ preventScroll: true });
         }
       };
-      win.addEventListener('pointerdown', refocus, true);
-      win.addEventListener('mousedown',  refocus, true);
-      win.addEventListener('focusin',    refocus, true);
+      win.addEventListener("pointerdown", refocus, true);
+      win.addEventListener("mousedown", refocus, true);
+      win.addEventListener("focusin", refocus, true);
     }
     return engineHandle;
   })().catch((err) => {
@@ -259,21 +290,21 @@ export async function bootEngine({ canvas = null, stage = null, extraArgs = [] }
 
 async function fetchWad() {
   const res = await fetch(WAD_URL);
-  if (!res.ok) throw new Error('doom: WAD fetch failed (' + res.status + ' ' + WAD_URL + ')');
+  if (!res.ok) throw new Error("doom: WAD fetch failed (" + res.status + " " + WAD_URL + ")");
   return new Uint8Array(await res.arrayBuffer());
 }
 
 function loadClassicScript(url) {
   return new Promise((resolve, reject) => {
-    const s = document.createElement('script');
+    const s = document.createElement("script");
     // Bust the per-session module cache so a re-load (after shutdown +
     // re-launch) actually re-executes doom.js with a fresh closure
     // instead of pulling the parsed-and-cached version. The dev-server
     // already sends no-store, but classic <script> caching is messier.
-    s.src = url + '?t=' + Date.now();
+    s.src = url + "?t=" + Date.now();
     s.async = true;
-    s.onload  = () => resolve();
-    s.onerror = () => reject(new Error('doom: script load failed (' + url + ')'));
+    s.onload = () => resolve();
+    s.onerror = () => reject(new Error("doom: script load failed (" + url + ")"));
     document.head.appendChild(s);
     loadedScript = s; // remembered so shutdownEngine() can detach it
   });

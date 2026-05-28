@@ -21,7 +21,7 @@
 // If `persistKey` is set, the helper loads the stored size on mount
 // (calling setSize immediately) and writes back on pointerup.
 
-const PERSIST_PREFIX = 'cb-splitter.';
+const PERSIST_PREFIX = "cb-splitter.";
 
 export function wireSplitter(divider, opts) {
   const { axis, getSize, setSize, min, max, persistKey } = opts;
@@ -35,32 +35,36 @@ export function wireSplitter(divider, opts) {
     } catch {}
   }
 
-  divider.addEventListener('pointerdown', (e) => {
+  divider.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
     e.preventDefault();
     const startSize = getSize();
-    const startPos = axis === 'x' ? e.clientX : e.clientY;
+    const startPos = axis === "x" ? e.clientX : e.clientY;
     divider.setPointerCapture(e.pointerId);
-    divider.classList.add('is-dragging');
+    divider.classList.add("is-dragging");
 
     const onMove = (ev) => {
-      const pos = axis === 'x' ? ev.clientX : ev.clientY;
+      const pos = axis === "x" ? ev.clientX : ev.clientY;
       const next = clamp(startSize + (pos - startPos), min, max);
       setSize(next);
     };
     const onUp = () => {
-      divider.removeEventListener('pointermove', onMove);
-      divider.removeEventListener('pointerup', onUp);
-      divider.removeEventListener('pointercancel', onUp);
-      try { divider.releasePointerCapture(e.pointerId); } catch {}
-      divider.classList.remove('is-dragging');
+      divider.removeEventListener("pointermove", onMove);
+      divider.removeEventListener("pointerup", onUp);
+      divider.removeEventListener("pointercancel", onUp);
+      try {
+        divider.releasePointerCapture(e.pointerId);
+      } catch {}
+      divider.classList.remove("is-dragging");
       if (persistKey) {
-        try { localStorage.setItem(PERSIST_PREFIX + persistKey, String(getSize())); } catch {}
+        try {
+          localStorage.setItem(PERSIST_PREFIX + persistKey, String(getSize()));
+        } catch {}
       }
     };
-    divider.addEventListener('pointermove', onMove);
-    divider.addEventListener('pointerup', onUp);
-    divider.addEventListener('pointercancel', onUp);
+    divider.addEventListener("pointermove", onMove);
+    divider.addEventListener("pointerup", onUp);
+    divider.addEventListener("pointercancel", onUp);
   });
 }
 

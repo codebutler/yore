@@ -17,11 +17,7 @@
 // narrower set — e.g. Invaders only treats windows as walls so its
 // fleet can march over the dock.
 
-const DEFAULT_SELECTORS = [
-  'cb-window:not(.minimized)',
-  'cb-taskbar',
-  'cb-desktop-icon',
-];
+const DEFAULT_SELECTORS = ["cb-window:not(.minimized)", "cb-taskbar", "cb-desktop-icon"];
 
 export function getObstacleRects(selectors = DEFAULT_SELECTORS) {
   const out = [];
@@ -45,7 +41,7 @@ export function getObstacleCellSet(cellSize, selectors = DEFAULT_SELECTORS) {
     const cy0 = Math.floor(r.top / cellSize);
     const cy1 = Math.ceil(r.bottom / cellSize);
     for (let x = cx0; x < cx1; x++) {
-      for (let y = cy0; y < cy1; y++) set.add(x + ',' + y);
+      for (let y = cy0; y < cy1; y++) set.add(x + "," + y);
     }
   }
   return set;

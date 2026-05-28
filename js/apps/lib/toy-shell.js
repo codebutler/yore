@@ -47,15 +47,11 @@
 //   teardown()          — called by the host owner (wallpaper stop / app
 //                         quit) to flush listeners & remove the canvas
 
-import { pushHandler } from '../../keyboard.js';
-import {
-  getObstacleRects,
-  getObstacleCellSet,
-  fillObstacleMask,
-} from '../../desktop-obstacles.js';
-import { getProc } from '../../app-registry.js';
-import { importCss } from '../../css-import.js';
-const shellCss = await importCss(import.meta.url, './toy-shell.css');
+import { pushHandler } from "../../keyboard.js";
+import { getObstacleRects, getObstacleCellSet, fillObstacleMask } from "../../desktop-obstacles.js";
+import { getProc } from "../../app-registry.js";
+import { importCss } from "../../css-import.js";
+const shellCss = await importCss(import.meta.url, "./toy-shell.css");
 
 let cssInstalled = false;
 function ensureShellCss() {
@@ -73,20 +69,20 @@ function ensureShellCss() {
 // mountWindow({ body }), area goes into makeWindowedHost({ root: area, ... }).
 export function buildToyShell() {
   ensureShellCss();
-  const wrapper = document.createElement('div');
-  wrapper.className = 'toy-shell';
-  const toolbar = document.createElement('cb-toolbar');
-  toolbar.className = 'toy-toolbar';
-  const area = document.createElement('div');
-  area.className = 'toy-area';
-  const statusbar = document.createElement('cb-statusbar');
-  statusbar.className = 'toy-statusbar';
+  const wrapper = document.createElement("div");
+  wrapper.className = "toy-shell";
+  const toolbar = document.createElement("cb-toolbar");
+  toolbar.className = "toy-toolbar";
+  const area = document.createElement("div");
+  area.className = "toy-area";
+  const statusbar = document.createElement("cb-statusbar");
+  statusbar.className = "toy-statusbar";
   wrapper.append(toolbar, area, statusbar);
   return { wrapper, toolbar, area, statusbar };
 }
 
 function isDark() {
-  return window.matchMedia('(prefers-color-scheme: dark)').matches;
+  return window.matchMedia("(prefers-color-scheme: dark)").matches;
 }
 
 // ── Wallpaper host ─────────────────────────────────────────────────────
@@ -94,21 +90,20 @@ function isDark() {
 // pointer-events:none by default so windows underneath stay draggable —
 // games that need raw mouse input (Arkanoid) listen at the window level
 // and filter targets themselves.
-export function makeWallpaperHost({ id, pointerEvents = 'none' }) {
+export function makeWallpaperHost({ id, pointerEvents = "none" }) {
   const proc = getProc(id);
-  const canvas = document.createElement('canvas');
-  canvas.id = id + '-canvas';
-  canvas.style.cssText =
-    `position:fixed;inset:0;width:100vw;height:100vh;z-index:10000;pointer-events:${pointerEvents}`;
+  const canvas = document.createElement("canvas");
+  canvas.id = id + "-canvas";
+  canvas.style.cssText = `position:fixed;inset:0;width:100vw;height:100vh;z-index:10000;pointer-events:${pointerEvents}`;
   document.body.appendChild(canvas);
 
   let dpr = window.devicePixelRatio || 1;
-  let ctx = canvas.getContext('2d');
+  let ctx = canvas.getContext("2d");
   function sizeCanvas() {
     dpr = window.devicePixelRatio || 1;
     canvas.width = window.innerWidth * dpr;
     canvas.height = window.innerHeight * dpr;
-    ctx = canvas.getContext('2d');
+    ctx = canvas.getContext("2d");
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
   sizeCanvas();
@@ -119,18 +114,33 @@ export function makeWallpaperHost({ id, pointerEvents = 'none' }) {
   // record). Both paths are idempotent.
   const cleanups = [];
   const resizeCbs = [];
-  const onResize = () => { sizeCanvas(); for (const fn of resizeCbs) fn(); };
-  cleanups.push(proc.addListener(window, 'resize', onResize));
+  const onResize = () => {
+    sizeCanvas();
+    for (const fn of resizeCbs) fn();
+  };
+  cleanups.push(proc.addListener(window, "resize", onResize));
 
   const host = {
     canvas,
     isWindowed: false,
-    get ctx() { return ctx; },
-    getWidth() { return window.innerWidth; },
-    getHeight() { return window.innerHeight; },
-    onResize(fn) { resizeCbs.push(fn); },
-    getObstacleRects(selectors) { return getObstacleRects(selectors); },
-    getObstacleCellSet(cell, selectors) { return getObstacleCellSet(cell, selectors); },
+    get ctx() {
+      return ctx;
+    },
+    getWidth() {
+      return window.innerWidth;
+    },
+    getHeight() {
+      return window.innerHeight;
+    },
+    onResize(fn) {
+      resizeCbs.push(fn);
+    },
+    getObstacleRects(selectors) {
+      return getObstacleRects(selectors);
+    },
+    getObstacleCellSet(cell, selectors) {
+      return getObstacleCellSet(cell, selectors);
+    },
     fillObstacleMask(buf, cell, cols, rows, selectors) {
       fillObstacleMask(buf, cell, cols, rows, selectors);
     },
@@ -140,16 +150,22 @@ export function makeWallpaperHost({ id, pointerEvents = 'none' }) {
       return off;
     },
     addPointerListener(type, fn, opts) {
-      const target = (type === 'click' || type === 'contextmenu') ? document : window;
+      const target = type === "click" || type === "contextmenu" ? document : window;
       const off = proc.addListener(target, type, fn, opts);
       cleanups.push(off);
       return off;
     },
     isDark,
-    onQuit(fn) { cleanups.push(fn); },
+    onQuit(fn) {
+      cleanups.push(fn);
+    },
     teardown() {
       for (const fn of cleanups.splice(0)) {
-        try { fn(); } catch (e) { console.error('[toy-shell] cleanup threw:', e); }
+        try {
+          fn();
+        } catch (e) {
+          console.error("[toy-shell] cleanup threw:", e);
+        }
       }
       if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
     },
@@ -164,16 +180,15 @@ export function makeWallpaperHost({ id, pointerEvents = 'none' }) {
 //
 // Caller (the per-app entry point) handles cb-window mounting; this just
 // wires the canvas + DPR + listeners onto a provided root + win element.
-export function makeWindowedHost({ root, win, pointerEvents = 'auto' }) {
-  const canvas = document.createElement('canvas');
-  canvas.style.cssText =
-    `position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:${pointerEvents}`;
+export function makeWindowedHost({ root, win, pointerEvents = "auto" }) {
+  const canvas = document.createElement("canvas");
+  canvas.style.cssText = `position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:${pointerEvents}`;
   root.appendChild(canvas);
 
   let dpr = window.devicePixelRatio || 1;
   let widthCss = 0;
   let heightCss = 0;
-  let ctx = canvas.getContext('2d');
+  let ctx = canvas.getContext("2d");
   function sizeCanvas() {
     dpr = window.devicePixelRatio || 1;
     const r = canvas.getBoundingClientRect();
@@ -181,7 +196,7 @@ export function makeWindowedHost({ root, win, pointerEvents = 'auto' }) {
     heightCss = Math.max(1, Math.round(r.height));
     canvas.width = widthCss * dpr;
     canvas.height = heightCss * dpr;
-    ctx = canvas.getContext('2d');
+    ctx = canvas.getContext("2d");
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
   sizeCanvas();
@@ -189,7 +204,8 @@ export function makeWindowedHost({ root, win, pointerEvents = 'auto' }) {
   const cleanups = [];
   const resizeCbs = [];
   const ro = new ResizeObserver(() => {
-    const prevW = widthCss, prevH = heightCss;
+    const prevW = widthCss,
+      prevH = heightCss;
     sizeCanvas();
     if (widthCss !== prevW || heightCss !== prevH) {
       for (const fn of resizeCbs) fn();
@@ -201,21 +217,37 @@ export function makeWindowedHost({ root, win, pointerEvents = 'auto' }) {
   const host = {
     canvas,
     isWindowed: true,
-    get ctx() { return ctx; },
-    getWidth() { return widthCss; },
-    getHeight() { return heightCss; },
-    onResize(fn) { resizeCbs.push(fn); },
+    get ctx() {
+      return ctx;
+    },
+    getWidth() {
+      return widthCss;
+    },
+    getHeight() {
+      return heightCss;
+    },
+    onResize(fn) {
+      resizeCbs.push(fn);
+    },
     // No desktop obstacles in windowed mode: empty array / empty set /
     // zeroed mask. Games keep their obstacle-aware code paths but they
     // become no-ops here, so the same draw/update functions work.
-    getObstacleRects() { return []; },
-    getObstacleCellSet() { return new Set(); },
-    fillObstacleMask(buf) { buf.fill(0); },
+    getObstacleRects() {
+      return [];
+    },
+    getObstacleCellSet() {
+      return new Set();
+    },
+    fillObstacleMask(buf) {
+      buf.fill(0);
+    },
     registerKeyHandler(name, fn) {
       // cb-window's setKeyHandler auto-pushes/pops on focus, so the
       // game's keys only fire when the window is active.
       win.setKeyHandler(fn);
-      const off = () => { win.setKeyHandler(null); };
+      const off = () => {
+        win.setKeyHandler(null);
+      };
       cleanups.push(off);
       return off;
     },
@@ -228,10 +260,16 @@ export function makeWindowedHost({ root, win, pointerEvents = 'auto' }) {
       return off;
     },
     isDark,
-    onQuit(fn) { cleanups.push(fn); },
+    onQuit(fn) {
+      cleanups.push(fn);
+    },
     teardown() {
       for (const fn of cleanups.splice(0)) {
-        try { fn(); } catch (e) { console.error('[toy-shell] cleanup threw:', e); }
+        try {
+          fn();
+        } catch (e) {
+          console.error("[toy-shell] cleanup threw:", e);
+        }
       }
       if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
     },

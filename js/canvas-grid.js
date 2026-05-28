@@ -6,41 +6,45 @@
 // label — all live in the Crosshair wallpaper app (js/apps/crosshair/).
 // It's an opt-in toy, not core desktop chrome.
 
-import { CELL } from './state.js';
+import { CELL } from "./state.js";
 
-const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('grid'));
-const ctx = canvas.getContext('2d');
+const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById("grid"));
+const ctx = canvas.getContext("2d");
 
 let W, H, cols, rows;
 let lastDrawTime = 0;
-let dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+let dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
 let dpr = window.devicePixelRatio || 1;
 
 const theme = {
   light: {
-    bg:         '#e4ecf5',
-    minor:      [60, 110, 180],
-    minorA:     0.12,
-    major:      [50, 95, 160],
-    majorA:     0.18,
-    fill:       [30, 70, 150],
-    crosshair:  [40, 80, 160],
-    text:       [60, 100, 170],
+    bg: "#e4ecf5",
+    minor: [60, 110, 180],
+    minorA: 0.12,
+    major: [50, 95, 160],
+    majorA: 0.18,
+    fill: [30, 70, 150],
+    crosshair: [40, 80, 160],
+    text: [60, 100, 170],
   },
   dark: {
-    bg:         '#070e1a',
-    minor:      [70, 145, 230],
-    minorA:     0.09,
-    major:      [80, 160, 245],
-    majorA:     0.14,
-    fill:       [90, 170, 255],
-    crosshair:  [100, 185, 255],
-    text:       [70, 140, 220],
-  }
+    bg: "#070e1a",
+    minor: [70, 145, 230],
+    minorA: 0.09,
+    major: [80, 160, 245],
+    majorA: 0.14,
+    fill: [90, 170, 255],
+    crosshair: [100, 185, 255],
+    text: [70, 140, 220],
+  },
 };
 
-function t() { return dark ? theme.dark : theme.light; }
-function rgba(c, a) { return `rgba(${c[0]},${c[1]},${c[2]},${a})`; }
+function t() {
+  return dark ? theme.dark : theme.light;
+}
+function rgba(c, a) {
+  return `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+}
 
 function resize() {
   dpr = window.devicePixelRatio || 1;
@@ -48,8 +52,8 @@ function resize() {
   H = window.innerHeight;
   canvas.width = W * dpr;
   canvas.height = H * dpr;
-  canvas.style.width = W + 'px';
-  canvas.style.height = H + 'px';
+  canvas.style.width = W + "px";
+  canvas.style.height = H + "px";
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   cols = Math.ceil(W / CELL) + 1;
   rows = Math.ceil(H / CELL) + 1;
@@ -62,7 +66,7 @@ function draw(now) {
   lastDrawTime = now;
 
   if (saverMode) {
-    ctx.fillStyle = '#000';
+    ctx.fillStyle = "#000";
     ctx.fillRect(0, 0, W, H);
     if (layers.length) {
       for (const layer of layers) {
@@ -107,7 +111,9 @@ function draw(now) {
 let layers = [];
 export function registerLayer(fn) {
   layers.push(fn);
-  return () => { layers = layers.filter((l) => l !== fn); };
+  return () => {
+    layers = layers.filter((l) => l !== fn);
+  };
 }
 
 // Saver mode flips two things in draw():
@@ -116,14 +122,20 @@ export function registerLayer(fn) {
 // The CSS z-index lift of #grid above page content is handled
 // separately by the orchestrator via `body.saver-active`.
 let saverMode = false;
-export function enterSaverMode() { saverMode = true; }
-export function exitSaverMode()  { saverMode = false; }
-export function isSaverMode()    { return saverMode; }
+export function enterSaverMode() {
+  saverMode = true;
+}
+export function exitSaverMode() {
+  saverMode = false;
+}
+export function isSaverMode() {
+  return saverMode;
+}
 
-window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => {
   dark = e.matches;
 });
 
-window.addEventListener('resize', resize);
+window.addEventListener("resize", resize);
 resize();
 requestAnimationFrame(draw);

@@ -56,8 +56,7 @@ export function createButlerVoice() {
 
   function ensureCtx() {
     if (ctx) return ctx;
-    const AC =
-      window.AudioContext || /** @type {any} */ (window).webkitAudioContext;
+    const AC = window.AudioContext || /** @type {any} */ (window).webkitAudioContext;
     ctx = new AC();
     analyser = ctx.createAnalyser();
     // 512 samples ≈ 23ms at 22050Hz — short enough that the mouth tracks

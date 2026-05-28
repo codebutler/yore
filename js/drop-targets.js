@@ -15,10 +15,10 @@
 // (multi-select carries the first path); folders are skipped. Only
 // Chromium honors `DownloadURL` — Firefox/Safari silently ignore it.
 
-import * as vfs from './vfs/index.js';
+import * as vfs from "./vfs/index.js";
 
 function basename(path) {
-  const i = path.lastIndexOf('/');
+  const i = path.lastIndexOf("/");
   return i < 0 ? path : path.slice(i + 1);
 }
 
@@ -26,14 +26,18 @@ function basename(path) {
 // relative file paths (static `file:` mounts) need to be resolved
 // against the current origin.
 function absoluteURL(url) {
-  try { return new URL(url, location.href).href; } catch { return url; }
+  try {
+    return new URL(url, location.href).href;
+  } catch {
+    return url;
+  }
 }
 
 // Escape the two characters that act as separators in the DownloadURL
 // payload (`<mime>:<filename>:<url>`). A filename containing `:` would
 // otherwise break parsing on the host side.
 function safeName(name) {
-  return name.replace(/:/g, '_');
+  return name.replace(/:/g, "_");
 }
 
 // VFS records frequently lack a file extension on the name (e.g.
@@ -42,39 +46,39 @@ function safeName(name) {
 // the primary file-type signal. Fall back to this small mime → ext
 // map when a name has no extension; unknown mimes get left alone.
 const MIME_EXT = {
-  'application/json': 'json',
-  'text/plain':       'txt',
-  'text/markdown':    'md',
-  'text/html':        'html',
-  'text/csv':         'csv',
-  'image/png':        'png',
-  'image/jpeg':       'jpg',
-  'image/gif':        'gif',
-  'image/webp':       'webp',
-  'image/svg+xml':    'svg',
-  'audio/midi':       'mid',
-  'audio/mpeg':       'mp3',
-  'audio/wav':        'wav',
-  'audio/ogg':        'ogg',
-  'video/mp4':        'mp4',
-  'video/webm':       'webm',
-  'application/pdf':  'pdf',
-  'application/zip':  'zip',
+  "application/json": "json",
+  "text/plain": "txt",
+  "text/markdown": "md",
+  "text/html": "html",
+  "text/csv": "csv",
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/gif": "gif",
+  "image/webp": "webp",
+  "image/svg+xml": "svg",
+  "audio/midi": "mid",
+  "audio/mpeg": "mp3",
+  "audio/wav": "wav",
+  "audio/ogg": "ogg",
+  "video/mp4": "mp4",
+  "video/webm": "webm",
+  "application/pdf": "pdf",
+  "application/zip": "zip",
 };
 function ensureExtension(name, mime) {
   if (/\.[A-Za-z0-9]+$/.test(name)) return name;
   const ext = MIME_EXT[mime];
-  return ext ? name + '.' + ext : name;
+  return ext ? name + "." + ext : name;
 }
 
 // File drag — carries one source VFS path per line. Multi-select drags
 // emit multiple lines; single drags emit one. Receivers should use
 // readDragPaths() to parse.
-export const DRAG_TYPE = 'application/x-grid-path';
+export const DRAG_TYPE = "application/x-grid-path";
 // Reposition-only drag — used for built-in desktop icons (PC, Network,
 // Trash) so they can be repositioned without folder/trash drop targets
 // trying to consume them as files. Carries no payload.
-export const DRAG_TYPE_ICON = 'application/x-grid-icon';
+export const DRAG_TYPE_ICON = "application/x-grid-icon";
 
 function isGridDrag(dt) {
   if (!dt || !dt.types) return false;
@@ -101,18 +105,19 @@ export function consumeUncaughtDropFlag() {
 // icon — the user dragged into UI that didn't accept the drag, so the
 // drag is effectively cancelled. (Mirrors the chrome guards used in
 // window-manager and desktop file-drop handling.)
-const NON_DESKTOP_GUARD = 'cb-window, cb-taskbar, cb-start-menu, cb-start-button, cb-task-button, cb-tray, cb-tray-icon, .cb-context-menu, .cb-popup';
+const NON_DESKTOP_GUARD =
+  "cb-window, cb-taskbar, cb-start-menu, cb-start-button, cb-task-button, cb-tray, cb-tray-icon, .cb-context-menu, .cb-popup";
 
 // Install the suppression handlers once at module load. Without them
 // the browser plays a "snap back to source" animation on every drop
 // that isn't preventDefault'd somewhere, which manifests as the icon
 // flying back to its old spot before our dragend handler runs.
 function installSuppressors() {
-  document.addEventListener('dragover', (ev) => {
+  document.addEventListener("dragover", (ev) => {
     if (!isGridDrag(ev.dataTransfer)) return;
     ev.preventDefault();
   });
-  document.addEventListener('drop', (ev) => {
+  document.addEventListener("drop", (ev) => {
     if (!isGridDrag(ev.dataTransfer)) return;
     // Folder/trash drop handlers stopPropagation, so we only see drops
     // that nothing claimed. Flag for the source's dragend — but only
@@ -125,7 +130,7 @@ function installSuppressors() {
     lastDropWasUncaught = true;
   });
 }
-if (typeof document !== 'undefined') installSuppressors();
+if (typeof document !== "undefined") installSuppressors();
 
 // Wire `el` as a drag source. The `dragging` class is added for the
 // duration so CSS can dim the source. onDragEnd fires with
@@ -148,7 +153,11 @@ if (typeof document !== 'undefined') installSuppressors();
 // are still wired here; the source-side stays permissive and the
 // drop targets reject as needed (dropOnFolder falls back to copy on
 // EROFS; trash shows a toast).
-export function makeDraggable(el, srcPath, { onDragStart = null, onDragEnd = null, getDragPaths = null } = {}) {
+export function makeDraggable(
+  el,
+  srcPath,
+  { onDragStart = null, onDragEnd = null, getDragPaths = null } = {},
+) {
   el.draggable = true;
   // Pre-fetch the file's bytes on pointerdown so dragstart (sync) can
   // attach a DownloadURL entry. The IDB read is sub-ms in practice, so
@@ -175,16 +184,16 @@ export function makeDraggable(el, srcPath, { onDragStart = null, onDragEnd = nul
       prepInFlight = true;
       try {
         const s = await vfs.stat(srcPath);
-        if (!s || s.type === 'folder' || s.type === 'alias') return;
+        if (!s || s.type === "folder" || s.type === "alias") return;
         const blob = await vfs.readBlob(srcPath);
         if (!blob || blob.size === 0) return;
         const url = URL.createObjectURL(blob);
         dragOutBlobUrl = url;
-        const mime = blob.type || 'application/octet-stream';
-        const name = safeName(ensureExtension(basename(srcPath) || 'file', mime));
+        const mime = blob.type || "application/octet-stream";
+        const name = safeName(ensureExtension(basename(srcPath) || "file", mime));
         dragOutEntry = `${mime}:${name}:${absoluteURL(url)}`;
       } catch (err) {
-        console.warn('[drop-targets] drag-out prep failed for', srcPath, err);
+        console.warn("[drop-targets] drag-out prep failed for", srcPath, err);
       } finally {
         prepInFlight = false;
       }
@@ -193,37 +202,37 @@ export function makeDraggable(el, srcPath, { onDragStart = null, onDragEnd = nul
     // drags. pointerdown is a fallback for users who click without
     // hovering first (keyboard nav + drag, for instance — rare, but
     // still want the entry ready).
-    el.addEventListener('pointerenter', prepareDragOut);
-    el.addEventListener('pointerdown', prepareDragOut);
+    el.addEventListener("pointerenter", prepareDragOut);
+    el.addEventListener("pointerdown", prepareDragOut);
   }
-  el.addEventListener('dragstart', (ev) => {
+  el.addEventListener("dragstart", (ev) => {
     // Reset the uncaught flag so a leftover from a previous drag (e.g.
     // a Filer-tile drag with no onDragEnd) doesn't bleed into this
     // drag's dragend reading.
     lastDropWasUncaught = false;
-    el.classList.add('dragging');
+    el.classList.add("dragging");
     let paths = [];
     if (srcPath) {
-      paths = getDragPaths ? (getDragPaths() || []) : [];
+      paths = getDragPaths ? getDragPaths() || [] : [];
       if (!paths.length) paths = [srcPath];
-      ev.dataTransfer.effectAllowed = 'copyMove';
-      ev.dataTransfer.setData(DRAG_TYPE, paths.join('\n'));
+      ev.dataTransfer.effectAllowed = "copyMove";
+      ev.dataTransfer.setData(DRAG_TYPE, paths.join("\n"));
       // The string fallback lets other surfaces (e.g. browser address
       // bar) see something legible if they accept text drops.
-      ev.dataTransfer.setData('text/plain', paths.join('\n'));
+      ev.dataTransfer.setData("text/plain", paths.join("\n"));
       // Drag-out to host OS (Chromium-only): if hover/pointerdown's
       // prep resolved before the user started dragging, attach the
       // entry. If the read hadn't finished (fast drag), drag-out just
       // doesn't engage this one time — internal drag still works.
-      if (dragOutEntry) ev.dataTransfer.setData('DownloadURL', dragOutEntry);
+      if (dragOutEntry) ev.dataTransfer.setData("DownloadURL", dragOutEntry);
     } else {
-      ev.dataTransfer.effectAllowed = 'move';
-      ev.dataTransfer.setData(DRAG_TYPE_ICON, '1');
+      ev.dataTransfer.effectAllowed = "move";
+      ev.dataTransfer.setData(DRAG_TYPE_ICON, "1");
     }
     if (onDragStart) onDragStart({ paths });
   });
-  el.addEventListener('dragend', (ev) => {
-    el.classList.remove('dragging');
+  el.addEventListener("dragend", (ev) => {
+    el.classList.remove("dragging");
     if (onDragEnd) {
       const uncaught = consumeUncaughtDropFlag();
       onDragEnd({ uncaught, clientX: ev.clientX, clientY: ev.clientY });
@@ -247,7 +256,7 @@ export function readDragPaths(dt) {
   if (!dt) return [];
   const data = dt.getData(DRAG_TYPE);
   if (!data) return [];
-  return data.split('\n').filter(Boolean);
+  return data.split("\n").filter(Boolean);
 }
 
 // Wire `el` as a folder drop target. On a valid app-drag-over, prevent
@@ -263,26 +272,30 @@ export function readDragPaths(dt) {
 // DataTransfer so the handler can do async work like
 // getAsFileSystemHandle. When omitted, external drags are ignored —
 // e.g. Trash doesn't want OS files dropped onto it.
-export function makeFolderDropTarget(el, onDrop, { accept = null, dropEffect = 'copy', onExternalDrop = null } = {}) {
-  el.addEventListener('dragover', (ev) => {
+export function makeFolderDropTarget(
+  el,
+  onDrop,
+  { accept = null, dropEffect = "copy", onExternalDrop = null } = {},
+) {
+  el.addEventListener("dragover", (ev) => {
     const types = ev.dataTransfer && ev.dataTransfer.types;
     if (!types) return;
     const internal = types.includes(DRAG_TYPE);
-    const external = onExternalDrop && types.includes('Files');
+    const external = onExternalDrop && types.includes("Files");
     if (!internal && !external) return;
     ev.preventDefault();
     ev.dataTransfer.dropEffect = dropEffect;
-    el.classList.add('drop-target');
+    el.classList.add("drop-target");
   });
-  el.addEventListener('dragleave', (ev) => {
+  el.addEventListener("dragleave", (ev) => {
     // dragleave fires when leaving a child too — only clear when the
     // pointer actually leaves the target. relatedTarget is the element
     // we're entering; if it's still inside `el`, ignore.
     if (ev.relatedTarget && el.contains(ev.relatedTarget)) return;
-    el.classList.remove('drop-target');
+    el.classList.remove("drop-target");
   });
-  el.addEventListener('drop', (ev) => {
-    el.classList.remove('drop-target');
+  el.addEventListener("drop", (ev) => {
+    el.classList.remove("drop-target");
     const types = ev.dataTransfer ? [...ev.dataTransfer.types] : [];
     if (types.includes(DRAG_TYPE)) {
       const paths = readDragPaths(ev.dataTransfer);
@@ -293,7 +306,7 @@ export function makeFolderDropTarget(el, onDrop, { accept = null, dropEffect = '
       onDrop(paths);
       return;
     }
-    if (onExternalDrop && types.includes('Files')) {
+    if (onExternalDrop && types.includes("Files")) {
       ev.preventDefault();
       ev.stopPropagation();
       onExternalDrop(ev.dataTransfer);

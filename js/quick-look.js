@@ -15,9 +15,9 @@
 // metadata card when the type isn't specifically handled — every entry
 // has at least a glyph + name + a few properties to show.
 
-import { readById, list as vfsList, resolveAlias } from './vfs/index.js';
-import { paintGlyph, glyphForEntry } from './icon-glyph.js';
-import { pushHandler } from './keyboard.js';
+import { readById, list as vfsList, resolveAlias } from "./vfs/index.js";
+import { paintGlyph, glyphForEntry } from "./icon-glyph.js";
+import { pushHandler } from "./keyboard.js";
 
 let currentPanel = null;
 let currentEntry = null;
@@ -34,7 +34,7 @@ export function closeQuickLook() {
   currentEntry = null;
   keyOff?.();
   keyOff = null;
-  p.classList.add('closing');
+  p.classList.add("closing");
   setTimeout(() => p.remove(), 120);
 }
 
@@ -47,8 +47,8 @@ export async function openQuickLook(entry) {
   if (!currentPanel) {
     currentPanel = buildShell();
     document.body.appendChild(currentPanel);
-    keyOff = pushHandler('quick-look', (e) => {
-      if (e.key === 'Escape' || e.key === ' ' || e.code === 'Space') {
+    keyOff = pushHandler("quick-look", (e) => {
+      if (e.key === "Escape" || e.key === " " || e.code === "Space") {
         closeQuickLook();
         return true;
       }
@@ -56,15 +56,15 @@ export async function openQuickLook(entry) {
     });
   }
   paintHeader(currentPanel, entry);
-  const body = currentPanel.querySelector('.cb-ql-body');
+  const body = currentPanel.querySelector(".cb-ql-body");
   while (body.firstChild) body.removeChild(body.firstChild);
   // Show a loading shim while async readers run. Capture the entry we
   // started for — if another openQuickLook() runs before this one's
   // reader resolves, the later call wins and we discard our paint.
   const startedFor = entry;
-  const placeholder = document.createElement('div');
-  placeholder.className = 'cb-ql-loading';
-  placeholder.textContent = '…';
+  const placeholder = document.createElement("div");
+  placeholder.className = "cb-ql-loading";
+  placeholder.textContent = "…";
   body.appendChild(placeholder);
   try {
     const node = await renderForEntry(entry);
@@ -74,16 +74,20 @@ export async function openQuickLook(entry) {
   } catch (err) {
     if (currentEntry !== startedFor) return;
     while (body.firstChild) body.removeChild(body.firstChild);
-    const errEl = document.createElement('div');
-    errEl.className = 'cb-ql-error';
-    errEl.textContent = 'Preview unavailable: ' + (err?.message || err);
+    const errEl = document.createElement("div");
+    errEl.className = "cb-ql-error";
+    errEl.textContent = "Preview unavailable: " + (err?.message || err);
     body.appendChild(errEl);
   }
 }
 
 export function toggleQuickLook(entry) {
-  if (currentPanel && entry && currentEntry &&
-      (entry.id ? entry.id === currentEntry.id : entry.path === currentEntry.path)) {
+  if (
+    currentPanel &&
+    entry &&
+    currentEntry &&
+    (entry.id ? entry.id === currentEntry.id : entry.path === currentEntry.path)
+  ) {
     closeQuickLook();
     return;
   }
@@ -93,74 +97,75 @@ export function toggleQuickLook(entry) {
 // ── Shell ────────────────────────────────────────────────────────────
 
 function buildShell() {
-  const backdrop = document.createElement('div');
-  backdrop.className = 'cb-ql-backdrop';
-  backdrop.addEventListener('pointerdown', (e) => {
+  const backdrop = document.createElement("div");
+  backdrop.className = "cb-ql-backdrop";
+  backdrop.addEventListener("pointerdown", (e) => {
     if (e.target === backdrop) closeQuickLook();
   });
 
-  const panel = document.createElement('div');
-  panel.className = 'cb-ql-panel';
+  const panel = document.createElement("div");
+  panel.className = "cb-ql-panel";
   backdrop.appendChild(panel);
 
-  const head = document.createElement('div');
-  head.className = 'cb-ql-head';
+  const head = document.createElement("div");
+  head.className = "cb-ql-head";
   panel.appendChild(head);
 
-  const glyph = document.createElement('div');
-  glyph.className = 'cb-glyph cb-ql-glyph';
+  const glyph = document.createElement("div");
+  glyph.className = "cb-glyph cb-ql-glyph";
   head.appendChild(glyph);
 
-  const titleWrap = document.createElement('div');
-  titleWrap.className = 'cb-ql-title-wrap';
-  const title = document.createElement('div');
-  title.className = 'cb-ql-title';
-  const sub = document.createElement('div');
-  sub.className = 'cb-ql-sub';
+  const titleWrap = document.createElement("div");
+  titleWrap.className = "cb-ql-title-wrap";
+  const title = document.createElement("div");
+  title.className = "cb-ql-title";
+  const sub = document.createElement("div");
+  sub.className = "cb-ql-sub";
   titleWrap.appendChild(title);
   titleWrap.appendChild(sub);
   head.appendChild(titleWrap);
 
-  const body = document.createElement('div');
-  body.className = 'cb-ql-body';
+  const body = document.createElement("div");
+  body.className = "cb-ql-body";
   panel.appendChild(body);
 
   return backdrop;
 }
 
 function paintHeader(panel, entry) {
-  const title = panel.querySelector('.cb-ql-title');
-  const sub = panel.querySelector('.cb-ql-sub');
-  const glyph = panel.querySelector('.cb-ql-glyph');
+  const title = panel.querySelector(".cb-ql-title");
+  const sub = panel.querySelector(".cb-ql-sub");
+  const glyph = panel.querySelector(".cb-ql-glyph");
   while (glyph.firstChild) glyph.removeChild(glyph.firstChild);
   if (!paintGlyph(glyph, glyphForEntry(entry))) {
     // Last-resort generic icon
-    paintGlyph(glyph, 'px-file');
+    paintGlyph(glyph, "px-file");
   }
-  title.textContent = entry.label || entry.name || '';
+  title.textContent = entry.label || entry.name || "";
   sub.textContent = subtitleFor(entry);
 }
 
 function subtitleFor(entry) {
-  if (!entry) return '';
-  if (entry.type === 'folder') return entry.path || 'Folder';
-  if (entry.type === 'alias')  return 'Alias → ' + (entry.target || '?');
-  if (entry.type === 'shortcut') return 'Shortcut → ' + (entry.target || '?');
-  if (entry.type === 'music')  return [entry.artist, formatDuration(entry.duration)].filter(Boolean).join(' · ');
-  if (entry.type === 'app' || entry.type === 'game') return 'Application';
-  if (entry.type === 'wallpaper') return 'Wallpaper';
-  if (entry.type === 'saver') return 'Screen Saver';
-  if (entry.type === 'webpage') return 'Webpage';
-  if (entry.type === 'page')  return 'Page';
-  if (entry.type === 'image') return 'Image';
-  return entry.type || '';
+  if (!entry) return "";
+  if (entry.type === "folder") return entry.path || "Folder";
+  if (entry.type === "alias") return "Alias → " + (entry.target || "?");
+  if (entry.type === "shortcut") return "Shortcut → " + (entry.target || "?");
+  if (entry.type === "music")
+    return [entry.artist, formatDuration(entry.duration)].filter(Boolean).join(" · ");
+  if (entry.type === "app" || entry.type === "game") return "Application";
+  if (entry.type === "wallpaper") return "Wallpaper";
+  if (entry.type === "saver") return "Screen Saver";
+  if (entry.type === "webpage") return "Webpage";
+  if (entry.type === "page") return "Page";
+  if (entry.type === "image") return "Image";
+  return entry.type || "";
 }
 
 function formatDuration(ms) {
-  if (!ms || !Number.isFinite(ms)) return '';
+  if (!ms || !Number.isFinite(ms)) return "";
   const s = Math.round(ms / 1000);
   const m = Math.floor(s / 60);
-  const sec = String(s % 60).padStart(2, '0');
+  const sec = String(s % 60).padStart(2, "0");
   return `${m}:${sec}`;
 }
 
@@ -171,14 +176,14 @@ function formatDuration(ms) {
 // size, not the data-URL string length, which is what the user expects
 // to see for "file size".
 function byteSize(body) {
-  if (typeof body !== 'string') return 0;
-  if (body.startsWith('data:')) {
-    const comma = body.indexOf(',');
+  if (typeof body !== "string") return 0;
+  if (body.startsWith("data:")) {
+    const comma = body.indexOf(",");
     if (comma >= 0) {
       const data = body.slice(comma + 1);
       // base64 → bytes (approx; trailing '=' padding subtracts up to 2)
-      const pad = data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0;
-      return Math.max(0, Math.floor(data.length * 3 / 4) - pad);
+      const pad = data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0;
+      return Math.max(0, Math.floor((data.length * 3) / 4) - pad);
     }
   }
   // UTF-8 byte length without instantiating a Blob.
@@ -186,46 +191,52 @@ function byteSize(body) {
 }
 
 function formatSize(bytes) {
-  if (!Number.isFinite(bytes) || bytes < 0) return '';
-  if (bytes < 1024) return bytes + ' B';
-  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
-  return (bytes / 1024 / 1024).toFixed(1) + ' MB';
+  if (!Number.isFinite(bytes) || bytes < 0) return "";
+  if (bytes < 1024) return bytes + " B";
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
+  return (bytes / 1024 / 1024).toFixed(1) + " MB";
 }
 
 // ── Per-type renderers ───────────────────────────────────────────────
 
 async function renderForEntry(entry) {
   switch (entry.type) {
-    case 'page':      return renderDoc(entry);
-    case 'image':     return renderImage(entry);
-    case 'webpage':   return renderPage(entry);
-    case 'folder':    return renderFolder(entry);
-    case 'alias':     return renderAlias(entry);
-    default:          return renderNoPreview();
+    case "page":
+      return renderDoc(entry);
+    case "image":
+      return renderImage(entry);
+    case "webpage":
+      return renderPage(entry);
+    case "folder":
+      return renderFolder(entry);
+    case "alias":
+      return renderAlias(entry);
+    default:
+      return renderNoPreview();
   }
 }
 
 function renderNoPreview() {
-  const el = document.createElement('div');
-  el.className = 'cb-ql-no-preview';
-  el.textContent = 'No preview';
+  const el = document.createElement("div");
+  el.className = "cb-ql-no-preview";
+  el.textContent = "No preview";
   return el;
 }
 
 async function renderDoc(entry) {
   const rec = entry.id ? await readById(entry.id).catch(() => null) : null;
-  const body = rec?.body || '';
-  const wrap = document.createElement('div');
-  wrap.className = 'cb-ql-doc-wrap';
-  const meta = document.createElement('div');
-  meta.className = 'cb-ql-size';
+  const body = rec?.body || "";
+  const wrap = document.createElement("div");
+  wrap.className = "cb-ql-doc-wrap";
+  const meta = document.createElement("div");
+  meta.className = "cb-ql-size";
   meta.textContent = formatSize(byteSize(body));
   wrap.appendChild(meta);
-  const box = document.createElement('div');
-  box.className = 'cb-ql-doc';
+  const box = document.createElement("div");
+  box.className = "cb-ql-doc";
   if (!body.trim()) {
-    box.classList.add('cb-ql-empty');
-    box.textContent = '(empty document)';
+    box.classList.add("cb-ql-empty");
+    box.textContent = "(empty document)";
   } else {
     // Plain-text preview. Notes is a textarea app — no rich content —
     // so textContent + pre-wrap matches what the user sees inside the
@@ -238,35 +249,35 @@ async function renderDoc(entry) {
 
 async function renderImage(entry) {
   const rec = entry.id ? await readById(entry.id).catch(() => null) : null;
-  const body = rec?.body || '';
-  const wrap = document.createElement('div');
-  wrap.className = 'cb-ql-image-wrap';
+  const body = rec?.body || "";
+  const wrap = document.createElement("div");
+  wrap.className = "cb-ql-image-wrap";
   if (!body) {
-    const empty = document.createElement('div');
-    empty.className = 'cb-ql-empty';
-    empty.textContent = '(no image data)';
+    const empty = document.createElement("div");
+    empty.className = "cb-ql-empty";
+    empty.textContent = "(no image data)";
     wrap.appendChild(empty);
     return wrap;
   }
-  const meta = document.createElement('div');
-  meta.className = 'cb-ql-size';
+  const meta = document.createElement("div");
+  meta.className = "cb-ql-size";
   meta.textContent = formatSize(byteSize(body));
   wrap.appendChild(meta);
-  const box = document.createElement('div');
-  box.className = 'cb-ql-image';
-  const img = document.createElement('img');
+  const box = document.createElement("div");
+  box.className = "cb-ql-image";
+  const img = document.createElement("img");
   img.src = body;
-  img.alt = '';
+  img.alt = "";
   box.appendChild(img);
   wrap.appendChild(box);
   return wrap;
 }
 
 async function renderPage(entry) {
-  const wrap = document.createElement('div');
-  wrap.className = 'cb-ql-page';
+  const wrap = document.createElement("div");
+  wrap.className = "cb-ql-page";
   if (!entry.file) {
-    wrap.textContent = '(no source)';
+    wrap.textContent = "(no source)";
     return wrap;
   }
   // .md pages get fetched + rendered as readable text; .html pages
@@ -276,19 +287,19 @@ async function renderPage(entry) {
   if (/\.md$/i.test(entry.file)) {
     try {
       const res = await fetch(entry.file);
-      if (!res.ok) throw new Error('HTTP ' + res.status);
+      if (!res.ok) throw new Error("HTTP " + res.status);
       const text = await res.text();
-      const pre = document.createElement('div');
-      pre.className = 'cb-ql-md';
+      const pre = document.createElement("div");
+      pre.className = "cb-ql-md";
       pre.textContent = text;
       wrap.appendChild(pre);
     } catch (err) {
-      wrap.textContent = 'Cannot load: ' + err.message;
+      wrap.textContent = "Cannot load: " + err.message;
     }
   } else {
-    const frame = document.createElement('iframe');
-    frame.className = 'cb-ql-frame';
-    frame.setAttribute('sandbox', 'allow-same-origin');
+    const frame = document.createElement("iframe");
+    frame.className = "cb-ql-frame";
+    frame.setAttribute("sandbox", "allow-same-origin");
     frame.src = entry.file;
     wrap.appendChild(frame);
   }
@@ -296,16 +307,18 @@ async function renderPage(entry) {
 }
 
 async function renderFolder(entry) {
-  const wrap = document.createElement('div');
-  wrap.className = 'cb-ql-folder';
+  const wrap = document.createElement("div");
+  wrap.className = "cb-ql-folder";
   let entries = [];
-  try { entries = await vfsList(entry.path); } catch (err) {
-    wrap.textContent = 'Cannot list ' + entry.path + ': ' + err.message;
+  try {
+    entries = await vfsList(entry.path);
+  } catch (err) {
+    wrap.textContent = "Cannot list " + entry.path + ": " + err.message;
     return wrap;
   }
-  const count = document.createElement('div');
-  count.className = 'cb-ql-folder-count';
-  count.textContent = entries.length + ' item' + (entries.length === 1 ? '' : 's');
+  const count = document.createElement("div");
+  count.className = "cb-ql-folder-count";
+  count.textContent = entries.length + " item" + (entries.length === 1 ? "" : "s");
   wrap.appendChild(count);
   return wrap;
 }
@@ -315,7 +328,11 @@ async function renderFolder(entry) {
 // count, etc.). A broken alias just reports "No preview".
 async function renderAlias(entry) {
   let resolved = null;
-  try { resolved = await resolveAlias(entry.path); } catch { /* broken */ }
+  try {
+    resolved = await resolveAlias(entry.path);
+  } catch {
+    /* broken */
+  }
   if (!resolved) return renderNoPreview();
   return renderForEntry(resolved);
 }

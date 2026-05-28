@@ -11,8 +11,8 @@
 // /Home/Documents/Notes/ records are migrated to the new folder +
 // creator.
 
-import { importCss } from '../../css-import.js';
-const styles = await importCss(import.meta.url, './style.css');
+import { importCss } from "../../css-import.js";
+const styles = await importCss(import.meta.url, "./style.css");
 document.adoptedStyleSheets.push(styles);
 
 import {
@@ -29,25 +29,23 @@ import {
   renameById as vfsRenameById,
   subscribe as vfsSubscribe,
   isWritablePath,
-} from '../../vfs/index.js';
-import { followById } from '../../follow-by-id.js';
-import { showWindowGroup, hideWindowGroup } from '../../window-actions.js';
-import { bringToFront, TOPIC_WINDOWS_CHANGED } from '../../window-manager/index.js';
-import { emit as busEmit } from '../../bus.js';
-import {
-  mountWindow, getAllInstanceWindows,
-} from '../../app-mount.js';
-import { loadTemplate } from '../../template-loader.js';
-import * as tray from '../../taskbar/tray.js';
-import { openMenu } from '../../menu.js';
-import { openApp, quitApp } from '../../app-registry.js';
-import { confirmDialog, customDialog } from '../../dialog.js';
-import { CELL } from '../../state.js';
+} from "../../vfs/index.js";
+import { followById } from "../../follow-by-id.js";
+import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
+import { bringToFront, TOPIC_WINDOWS_CHANGED } from "../../window-manager/index.js";
+import { emit as busEmit } from "../../bus.js";
+import { mountWindow, getAllInstanceWindows } from "../../app-mount.js";
+import { loadTemplate } from "../../template-loader.js";
+import * as tray from "../../taskbar/tray.js";
+import { openMenu } from "../../menu.js";
+import { openApp, quitApp } from "../../app-registry.js";
+import { confirmDialog, customDialog } from "../../dialog.js";
+import { CELL } from "../../state.js";
 
-const STICKIES_DIR = '/Home/Library/Stickies';
-const STICKIES_DIR_ICON = appFolderIcon('px-sticker');
-const LEGACY_DIR = '/Home/Documents/Notes';
-const TRAY_ID = 'stickies';
+const STICKIES_DIR = "/Home/Library/Stickies";
+const STICKIES_DIR_ICON = appFolderIcon("px-sticker");
+const LEGACY_DIR = "/Home/Documents/Notes";
+const TRAY_ID = "stickies";
 const SAVE_DEBOUNCE_MS = 400;
 const DEFAULT_W = 220;
 const DEFAULT_H = 180;
@@ -60,29 +58,33 @@ const PLACEMENT_STEP = 30;
 // contents stay pinned to their current screen position.
 const TITLEBAR_H = 14;
 
-function snap(v) { return Math.round(v / CELL) * CELL; }
+function snap(v) {
+  return Math.round(v / CELL) * CELL;
+}
 
 // Sticky paper palette. Keys are stable record values; the CSS reads
 // them via `data-color`. `yellow` is the default — applied implicitly
 // when no color is set so existing records keep their look.
 const COLORS = [
-  { id: 'yellow', label: 'Yellow' },
-  { id: 'pink',   label: 'Pink'   },
-  { id: 'green',  label: 'Green'  },
-  { id: 'blue',   label: 'Blue'   },
-  { id: 'purple', label: 'Purple' },
-  { id: 'gray',   label: 'Gray'   },
+  { id: "yellow", label: "Yellow" },
+  { id: "pink", label: "Pink" },
+  { id: "green", label: "Green" },
+  { id: "blue", label: "Blue" },
+  { id: "purple", label: "Purple" },
+  { id: "gray", label: "Gray" },
 ];
 
 function pathLabel(path) {
-  if (!path) return 'Sticky';
-  const base = path.slice(path.lastIndexOf('/') + 1);
-  return base || 'Sticky';
+  if (!path) return "Sticky";
+  const base = path.slice(path.lastIndexOf("/") + 1);
+  return base || "Sticky";
 }
 
-function liveStickies() { return getAllInstanceWindows('stickies'); }
+function liveStickies() {
+  return getAllInstanceWindows("stickies");
+}
 function isWinVisible(win) {
-  return !win.classList.contains('minimized') && !win.dataset.closed;
+  return !win.classList.contains("minimized") && !win.dataset.closed;
 }
 
 // ── Migration ────────────────────────────────────────────────────────
@@ -93,16 +95,21 @@ function isWinVisible(win) {
 // but don't stop the rest.
 async function migrateLegacyNotes() {
   const legacy = await vfsStat(LEGACY_DIR).catch(() => null);
-  if (!legacy || legacy.type !== 'folder') return;
+  if (!legacy || legacy.type !== "folder") return;
   const children = await vfsList(LEGACY_DIR).catch(() => []);
   if (!children.length) {
-    try { await vfsRemove(LEGACY_DIR); } catch { /* may not be writable */ }
+    try {
+      await vfsRemove(LEGACY_DIR);
+    } catch {
+      /* may not be writable */
+    }
     return;
   }
-  try { await vfsMkdir(STICKIES_DIR, { icon: STICKIES_DIR_ICON }); }
-  catch (err) {
-    if (err?.code !== 'EEXIST' && err?.code !== 'EISDIR') {
-      console.warn('[stickies] mkdir failed:', err);
+  try {
+    await vfsMkdir(STICKIES_DIR, { icon: STICKIES_DIR_ICON });
+  } catch (err) {
+    if (err?.code !== "EEXIST" && err?.code !== "EISDIR") {
+      console.warn("[stickies] mkdir failed:", err);
     }
   }
   for (const child of children) {
@@ -110,29 +117,35 @@ async function migrateLegacyNotes() {
     // `writeById(id, { body })` which stripped `type` off the record,
     // so some legitimate notes no longer report `type: 'note'` — a
     // type filter here would silently leave them stranded.
-    if (child.type === 'folder') continue;
-    const dst = STICKIES_DIR + '/' + child.name;
+    if (child.type === "folder") continue;
+    const dst = STICKIES_DIR + "/" + child.name;
     try {
       await vfsMove(child.path, dst);
-      await patchById(child.id, { type: 'note', creator: 'stickies' });
+      await patchById(child.id, { type: "note", creator: "stickies" });
     } catch (e) {
-      console.warn('[stickies] migrate failed for', child.path, e);
+      console.warn("[stickies] migrate failed for", child.path, e);
     }
   }
   try {
     const remaining = await vfsList(LEGACY_DIR);
     if (!remaining.length) await vfsRemove(LEGACY_DIR);
-  } catch { /* leave non-empty legacy folder alone */ }
+  } catch {
+    /* leave non-empty legacy folder alone */
+  }
 }
 
 // Pick a fresh name for a new sticky inside STICKIES_DIR.
 async function nextStickyName() {
   let items = [];
-  try { items = await vfsList(STICKIES_DIR); } catch { /* folder not there yet */ }
+  try {
+    items = await vfsList(STICKIES_DIR);
+  } catch {
+    /* folder not there yet */
+  }
   const names = new Set(items.map((i) => i.name));
   let n = 1;
-  while (names.has('Sticky ' + n)) n++;
-  return 'Sticky ' + n;
+  while (names.has("Sticky " + n)) n++;
+  return "Sticky " + n;
 }
 
 // Pick a cascade placement that doesn't directly overlap any open
@@ -140,13 +153,14 @@ async function nextStickyName() {
 function pickPlacement() {
   const taken = new Set();
   for (const w of liveStickies()) {
-    const l = parseFloat(w.style.left), t = parseFloat(w.style.top);
-    if (!Number.isNaN(l) && !Number.isNaN(t)) taken.add(l + ',' + t);
+    const l = parseFloat(w.style.left),
+      t = parseFloat(w.style.top);
+    if (!Number.isNaN(l) && !Number.isNaN(t)) taken.add(l + "," + t);
   }
   for (let i = 0; i < 12; i++) {
     const x = snap(PLACEMENT_BASE_X + i * PLACEMENT_STEP);
     const y = snap(PLACEMENT_BASE_Y + i * PLACEMENT_STEP);
-    if (!taken.has(x + ',' + y)) return { x, y };
+    if (!taken.has(x + "," + y)) return { x, y };
   }
   return { x: snap(PLACEMENT_BASE_X), y: snap(PLACEMENT_BASE_Y) };
 }
@@ -156,7 +170,7 @@ function pickPlacement() {
 // — typically a single stat() that returns null. Idempotent: future
 // imports (after a quit/relaunch cycle re-uses the cached module so
 // this only runs once per page load).
-await migrateLegacyNotes().catch((e) => console.error('[stickies] migration error:', e));
+await migrateLegacyNotes().catch((e) => console.error("[stickies] migration error:", e));
 
 // Custom create() override used by the registry's `creates:` entry.
 // Lands the new record in /Home/Documents/Stickies/ regardless of
@@ -167,23 +181,30 @@ await migrateLegacyNotes().catch((e) => console.error('[stickies] migration erro
 // a right-edge offset (desktop icons use style.right); stickies use
 // style.left, so flip it back here.
 export async function createSticky(_parentPath, extras = {}) {
-  try { await vfsMkdir(STICKIES_DIR, { icon: STICKIES_DIR_ICON }); }
-  catch (err) {
-    if (err?.code !== 'EEXIST' && err?.code !== 'EISDIR') throw err;
+  try {
+    await vfsMkdir(STICKIES_DIR, { icon: STICKIES_DIR_ICON });
+  } catch (err) {
+    if (err?.code !== "EEXIST" && err?.code !== "EISDIR") throw err;
   }
   const name = await nextStickyName();
-  const placement = (extras && Number.isFinite(extras.x) && Number.isFinite(extras.y))
-    ? { x: snap(window.innerWidth - extras.x), y: snap(extras.y) }
-    : pickPlacement();
-  const path = STICKIES_DIR + '/' + name;
+  const placement =
+    extras && Number.isFinite(extras.x) && Number.isFinite(extras.y)
+      ? { x: snap(window.innerWidth - extras.x), y: snap(extras.y) }
+      : pickPlacement();
+  const path = STICKIES_DIR + "/" + name;
   await vfsWrite(path, {
-    type: 'note', creator: 'stickies', body: '',
-    x: placement.x, y: placement.y, w: DEFAULT_W, h: DEFAULT_H,
+    type: "note",
+    creator: "stickies",
+    body: "",
+    x: placement.x,
+    y: placement.y,
+    w: DEFAULT_W,
+    h: DEFAULT_H,
   });
   // Route through openApp so the app's create() factory + lifecycle
   // record stays consistent with how Start menu / file-opener launches
   // work (one shared instance per process).
-  await openApp('stickies', path);
+  await openApp("stickies", path);
   return path;
 }
 
@@ -207,7 +228,7 @@ function buildInstance() {
   function bindLifecycleListeners() {
     if (pageHideBound) return;
     pageHideBound = true;
-    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener("pagehide", onPageHide);
     bindDirWatch();
   }
 
@@ -222,7 +243,7 @@ function buildInstance() {
       if (syncTimer) return;
       syncTimer = setTimeout(() => {
         syncTimer = null;
-        syncAllStickies().catch((e) => console.error('[stickies] watch sync:', e));
+        syncAllStickies().catch((e) => console.error("[stickies] watch sync:", e));
       }, 50);
     });
   }
@@ -235,8 +256,8 @@ function buildInstance() {
     trayRegistered = true;
     tray.add({
       id: TRAY_ID,
-      label: 'Stickies',
-      icon: 'px-sticker',
+      label: "Stickies",
+      icon: "px-sticker",
       onClick: openTrayMenu,
       onContextMenu: openTrayMenu,
     });
@@ -254,17 +275,18 @@ function buildInstance() {
       return;
     }
     const visible = liveStickies().filter(isWinVisible);
-    const label = visible.length ? `Stickies (${visible.length})` : 'Stickies';
+    const label = visible.length ? `Stickies (${visible.length})` : "Stickies";
     tray.update(TRAY_ID, { label });
   }
 
   function openTrayMenu(e) {
-    const x = e?.clientX ?? 0, y = e?.clientY ?? 0;
+    const x = e?.clientX ?? 0,
+      y = e?.clientY ?? 0;
     /** @type {any[]} */
     const items = [
-      { label: 'New Sticky', action: () => createSticky() },
+      { label: "New Sticky", action: () => createSticky() },
       { separator: true },
-      { label: 'Quit', action: () => quitApp('stickies') },
+      { label: "Quit", action: () => quitApp("stickies") },
     ];
     openMenu({ x, y, items });
   }
@@ -283,18 +305,24 @@ function buildInstance() {
     let target = path;
     if (!target) {
       const existing = await vfsList(STICKIES_DIR).catch(() => []);
-      const hasStickies = existing.some((it) => it.type !== 'folder');
+      const hasStickies = existing.some((it) => it.type !== "folder");
       if (!hasStickies) {
-        try { await vfsMkdir(STICKIES_DIR, { icon: STICKIES_DIR_ICON }); }
-        catch (err) {
-          if (err?.code !== 'EEXIST' && err?.code !== 'EISDIR') throw err;
+        try {
+          await vfsMkdir(STICKIES_DIR, { icon: STICKIES_DIR_ICON });
+        } catch (err) {
+          if (err?.code !== "EEXIST" && err?.code !== "EISDIR") throw err;
         }
         const name = await nextStickyName();
-        target = STICKIES_DIR + '/' + name;
+        target = STICKIES_DIR + "/" + name;
         const placement = pickPlacement();
         await vfsWrite(target, {
-          type: 'note', creator: 'stickies', body: '',
-          x: placement.x, y: placement.y, w: DEFAULT_W, h: DEFAULT_H,
+          type: "note",
+          creator: "stickies",
+          body: "",
+          x: placement.x,
+          y: placement.y,
+          w: DEFAULT_W,
+          h: DEFAULT_H,
         });
       }
     }
@@ -308,11 +336,11 @@ function buildInstance() {
   // sit idle in the process list (loadAppModule already built the
   // instance by the time we run; quitApp does the teardown).
   async function openUrl(_url, parsed) {
-    if (parsed?.rest === 'startup') {
+    if (parsed?.rest === "startup") {
       const items = await vfsList(STICKIES_DIR).catch(() => []);
-      const hasStickies = items.some((it) => it.type !== 'folder');
+      const hasStickies = items.some((it) => it.type !== "folder");
       if (!hasStickies) {
-        quitApp('stickies');
+        quitApp("stickies");
         return;
       }
     }
@@ -348,9 +376,9 @@ function buildInstance() {
     // gets a taskbar entry.
     const pinned = rec?.pinned !== false;
     const win = await mountWindow({
-      app: 'stickies',
+      app: "stickies",
       instanceKey: id,
-      title: 'sticky:' + id,
+      title: "sticky:" + id,
       label: pathLabel(entryStat.path),
       sticky: pinned,
       noTaskButton: pinned,
@@ -363,20 +391,25 @@ function buildInstance() {
       // across peers / reloads via the file itself, not localStorage).
       rememberGeom: false,
       onClose: (closedWin) => confirmDelete(closedWin),
-      body: () => loadTemplate('js/apps/stickies/template.html', 'tpl-sticky'),
+      body: () => loadTemplate("js/apps/stickies/template.html", "tpl-sticky"),
       setup: (mountedWin) => {
         // Persisted geometry is the ACTIVE size + position. Newly
         // mounted windows start inactive, so apply the titlebar
         // offset immediately: top moves down by TITLEBAR_H and height
         // shrinks by the same amount. Bottom edge stays at y + h.
-        mountedWin.style.left = initialX + 'px';
-        mountedWin.style.top  = (initialY + TITLEBAR_H) + 'px';
-        mountedWin.style.height = (initialH - TITLEBAR_H) + 'px';
+        mountedWin.style.left = initialX + "px";
+        mountedWin.style.top = initialY + TITLEBAR_H + "px";
+        mountedWin.style.height = initialH - TITLEBAR_H + "px";
         applyColor(mountedWin, rec?.color);
         const entry = {
-          win: mountedWin, area: null, banner: null,
-          saveTimer: null, geomObserver: null, activeObserver: null,
-          id, path: entryStat.path,
+          win: mountedWin,
+          area: null,
+          banner: null,
+          saveTimer: null,
+          geomObserver: null,
+          activeObserver: null,
+          id,
+          path: entryStat.path,
           // Last persisted geometry — used by the observer to debounce.
           // Seeded with the inactive-visual values that we just wrote
           // to style.top/height so the first observer callback (from
@@ -385,8 +418,10 @@ function buildInstance() {
           // The visual style.top/height differ by ±TITLEBAR_H when
           // inactive; flushGeomSave normalizes back to persisted-space
           // before comparing, so these don't carry the offset.
-          lastX: initialX, lastY: initialY,
-          lastW: initialW, lastH: initialH,
+          lastX: initialX,
+          lastY: initialY,
+          lastW: initialW,
+          lastH: initialH,
         };
         mountedWin._instance = entry;
         entry.ready = wireStickyWindow(entry);
@@ -396,7 +431,7 @@ function buildInstance() {
     // Skip the show-fade for already-visible cache hits — re-adding
     // .visible re-triggers the opacity transition and reads as a flash
     // on every dir-watcher pass.
-    if (win.dataset.closed || win.classList.contains('minimized')) {
+    if (win.dataset.closed || win.classList.contains("minimized")) {
       showWindowGroup(win, { bringToFront: wantFocus });
     } else if (wantFocus) {
       bringToFront(win);
@@ -419,7 +454,10 @@ function buildInstance() {
   // do nothing — the window stays exactly as it was.
   async function confirmDelete(win) {
     const entry = win._instance;
-    if (!entry) { hideWindowGroup(win); return; }
+    if (!entry) {
+      hideWindowGroup(win);
+      return;
+    }
     flushSave(entry);
     // An "unloved" sticky — empty body AND still carrying the default
     // `Sticky N` name — hard-deletes without prompting (nothing the
@@ -428,22 +466,28 @@ function buildInstance() {
     // recoverable. The default-name regex matches what nextStickyName
     // produces, so a manual rename to e.g. "Sticky 5" is a false-
     // negative; tolerable, but worth flagging if it ever bites.
-    const body = entry.area?.value?.trim() || '';
+    const body = entry.area?.value?.trim() || "";
     const name = pathLabel(entry.path);
     const unloved = !body && /^Sticky \d+$/.test(name);
     if (unloved) {
-      try { await vfsRemove(entry.path); }
-      catch (e) { console.error('[stickies] delete failed:', e); }
+      try {
+        await vfsRemove(entry.path);
+      } catch (e) {
+        console.error("[stickies] delete failed:", e);
+      }
       return;
     }
     const ok = await confirmDialog(`Move "${name}" to the Trash?`, {
-      title: 'Delete Sticky',
-      okLabel: 'Move to Trash',
-      cancelLabel: 'Cancel',
+      title: "Delete Sticky",
+      okLabel: "Move to Trash",
+      cancelLabel: "Cancel",
     });
     if (!ok) return;
-    try { await vfsMoveToTrash(entry.path); }
-    catch (e) { console.error('[stickies] move-to-trash failed:', e); }
+    try {
+      await vfsMoveToTrash(entry.path);
+    } catch (e) {
+      console.error("[stickies] move-to-trash failed:", e);
+    }
   }
 
   function hide() {
@@ -466,10 +510,16 @@ function buildInstance() {
   // sticks around (only Kill ever removes the app from the process list).
   function onQuit() {
     for (const win of liveStickies()) tearDownWindow(win);
-    window.removeEventListener('pagehide', onPageHide);
+    window.removeEventListener("pagehide", onPageHide);
     pageHideBound = false;
-    if (unsubscribeDir) { unsubscribeDir(); unsubscribeDir = null; }
-    if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
+    if (unsubscribeDir) {
+      unsubscribeDir();
+      unsubscribeDir = null;
+    }
+    if (syncTimer) {
+      clearTimeout(syncTimer);
+      syncTimer = null;
+    }
     if (trayRegistered) {
       tray.remove(TRAY_ID);
       trayRegistered = false;
@@ -480,14 +530,31 @@ function buildInstance() {
     const entry = win._instance;
     if (entry) {
       flushSave(entry);
-      try { entry.unfollow?.(); } catch {}
-      try { entry.geomObserver?.disconnect(); } catch {}
-      try { entry.activeObserver?.disconnect(); } catch {}
-      if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
-      if (entry.geomTimer) { clearTimeout(entry.geomTimer); entry.geomTimer = null; }
-      if (entry.focusTimer) { clearTimeout(entry.focusTimer); entry.focusTimer = null; }
+      try {
+        entry.unfollow?.();
+      } catch {}
+      try {
+        entry.geomObserver?.disconnect();
+      } catch {}
+      try {
+        entry.activeObserver?.disconnect();
+      } catch {}
+      if (entry.saveTimer) {
+        clearTimeout(entry.saveTimer);
+        entry.saveTimer = null;
+      }
+      if (entry.geomTimer) {
+        clearTimeout(entry.geomTimer);
+        entry.geomTimer = null;
+      }
+      if (entry.focusTimer) {
+        clearTimeout(entry.focusTimer);
+        entry.focusTimer = null;
+      }
     }
-    try { win.remove(); } catch {}
+    try {
+      win.remove();
+    } catch {}
   }
 
   // Reconcile the open windows with the contents of STICKIES_DIR:
@@ -500,9 +567,12 @@ function buildInstance() {
   async function syncAllStickies({ focusPath = null } = {}) {
     bindLifecycleListeners();
     let items = [];
-    try { items = await vfsList(STICKIES_DIR); }
-    catch { items = []; /* folder may not exist yet */ }
-    const files = items.filter((it) => it.type !== 'folder');
+    try {
+      items = await vfsList(STICKIES_DIR);
+    } catch {
+      items = []; /* folder may not exist yet */
+    }
+    const files = items.filter((it) => it.type !== "folder");
     const livingIds = new Set(files.map((it) => it.id));
     // Close windows whose record is no longer in the dir.
     for (const win of liveStickies()) {
@@ -520,11 +590,12 @@ function buildInstance() {
       const af = a.lastFocused || 0;
       const bf = b.lastFocused || 0;
       if (af !== bf) return af - bf;
-      return (a.name || '').localeCompare(b.name || '');
+      return (a.name || "").localeCompare(b.name || "");
     });
     for (const it of files) {
-      await openSticky(it.path, { focus: it.path === focusPath })
-        .catch((e) => console.error('[stickies] open failed:', it.path, e));
+      await openSticky(it.path, { focus: it.path === focusPath }).catch((e) =>
+        console.error("[stickies] open failed:", it.path, e),
+      );
     }
     refreshTray();
   }
@@ -551,27 +622,46 @@ function buildInstance() {
     if (entry) entry.detached = true;
     hideWindowGroup(win);
     if (entry) {
-      try { entry.unfollow?.(); } catch {}
-      try { entry.geomObserver?.disconnect(); } catch {}
-      try { entry.activeObserver?.disconnect(); } catch {}
-      if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
-      if (entry.geomTimer) { clearTimeout(entry.geomTimer); entry.geomTimer = null; }
-      if (entry.focusTimer) { clearTimeout(entry.focusTimer); entry.focusTimer = null; }
+      try {
+        entry.unfollow?.();
+      } catch {}
+      try {
+        entry.geomObserver?.disconnect();
+      } catch {}
+      try {
+        entry.activeObserver?.disconnect();
+      } catch {}
+      if (entry.saveTimer) {
+        clearTimeout(entry.saveTimer);
+        entry.saveTimer = null;
+      }
+      if (entry.geomTimer) {
+        clearTimeout(entry.geomTimer);
+        entry.geomTimer = null;
+      }
+      if (entry.focusTimer) {
+        clearTimeout(entry.focusTimer);
+        entry.focusTimer = null;
+      }
     }
-    setTimeout(() => { try { win.remove(); } catch {} }, DETACH_REMOVE_MS);
+    setTimeout(() => {
+      try {
+        win.remove();
+      } catch {}
+    }, DETACH_REMOVE_MS);
   }
 
   async function wireStickyWindow(entry) {
-    entry.area   = entry.win.querySelector('.sticky-area');
-    entry.banner = entry.win.querySelector('.sticky-banner');
+    entry.area = entry.win.querySelector(".sticky-area");
+    entry.banner = entry.win.querySelector(".sticky-banner");
     applyWritability(entry);
     await loadInto(entry);
-    entry.area.addEventListener('input', () => scheduleSave(entry));
-    entry.area.addEventListener('blur', () => flushSave(entry));
+    entry.area.addEventListener("input", () => scheduleSave(entry));
+    entry.area.addEventListener("blur", () => flushSave(entry));
     // Right-click anywhere on the sticky for the paper-color palette
     // and a Delete option. Suppresses the browser-native context menu so
     // we stay on-theme even when the user right-clicks the textarea.
-    entry.win.addEventListener('contextmenu', (e) => {
+    entry.win.addEventListener("contextmenu", (e) => {
       if (!isWritablePath(entry.path)) return;
       e.preventDefault();
       openStickyMenu(entry, e.clientX, e.clientY);
@@ -582,16 +672,16 @@ function buildInstance() {
     // pointerup too). MutationObserver on the style attribute catches
     // both with the same debounce as the body save.
     entry.geomObserver = new MutationObserver(() => scheduleGeomSave(entry));
-    entry.geomObserver.observe(entry.win, { attributes: true, attributeFilter: ['style'] });
+    entry.geomObserver.observe(entry.win, { attributes: true, attributeFilter: ["style"] });
 
     // Toggle the visual titlebar offset when the window's active state
     // flips. Persisted top/height are the active values; inactive
     // shows top + TITLEBAR_H, height - TITLEBAR_H, so the bottom edge
     // and the textarea contents stay pinned in screen space while the
     // 14px chrome strip animates in/out at the top.
-    let wasActive = entry.win.classList.contains('active');
+    let wasActive = entry.win.classList.contains("active");
     entry.activeObserver = new MutationObserver(() => {
-      const isActive = entry.win.classList.contains('active');
+      const isActive = entry.win.classList.contains("active");
       if (isActive === wasActive) return;
       wasActive = isActive;
       applyActiveOffset(entry, isActive);
@@ -601,61 +691,67 @@ function buildInstance() {
       // wrote its own newer timestamp).
       if (isActive) scheduleFocusSave(entry);
     });
-    entry.activeObserver.observe(entry.win, { attributes: true, attributeFilter: ['class'] });
+    entry.activeObserver.observe(entry.win, { attributes: true, attributeFilter: ["class"] });
 
     // Per-sticky subscription is just for live in-place changes —
     // rename within the dir (label) and external body/color edits.
     // The dir watcher (in syncAllStickies) owns open/close decisions,
     // including moves to Trash, deletes, and restores.
-    entry.unfollow = followById(entry.id, /** @type {any} */ ({
-      onPath: (newPath) => {
-        if (!newPath.startsWith(STICKIES_DIR + '/')) return;
-        entry.path = newPath;
-        const label = pathLabel(newPath);
-        entry.win.setAttribute('label', label);
-        const titleEl = entry.win.querySelector('.cb-title-label');
-        if (titleEl?.firstChild) titleEl.firstChild.nodeValue = label;
-        applyWritability(entry);
-      },
-      onChange: (fresh) => {
-        if (!fresh || !entry.area) return;
-        if (document.activeElement === entry.area) return;
-        const incoming = fresh.body || '';
-        if (incoming !== entry.area.value) entry.area.value = incoming;
-        if ('color' in fresh) applyColor(entry.win, fresh.color);
-        if ('pinned' in fresh) {
-          const desired = fresh.pinned !== false;
-          if (desired !== isPinned(entry.win)) applyPinned(entry.win, desired);
-        }
-      },
-    }));
+    entry.unfollow = followById(
+      entry.id,
+      /** @type {any} */ ({
+        onPath: (newPath) => {
+          if (!newPath.startsWith(STICKIES_DIR + "/")) return;
+          entry.path = newPath;
+          const label = pathLabel(newPath);
+          entry.win.setAttribute("label", label);
+          const titleEl = entry.win.querySelector(".cb-title-label");
+          if (titleEl?.firstChild) titleEl.firstChild.nodeValue = label;
+          applyWritability(entry);
+        },
+        onChange: (fresh) => {
+          if (!fresh || !entry.area) return;
+          if (document.activeElement === entry.area) return;
+          const incoming = fresh.body || "";
+          if (incoming !== entry.area.value) entry.area.value = incoming;
+          if ("color" in fresh) applyColor(entry.win, fresh.color);
+          if ("pinned" in fresh) {
+            const desired = fresh.pinned !== false;
+            if (desired !== isPinned(entry.win)) applyPinned(entry.win, desired);
+          }
+        },
+      }),
+    );
   }
 
   function applyColor(win, color) {
     const valid = COLORS.find((c) => c.id === color);
-    if (valid && valid.id !== 'yellow') win.dataset.color = valid.id;
+    if (valid && valid.id !== "yellow") win.dataset.color = valid.id;
     else delete win.dataset.color;
   }
 
   async function setColor(entry, color) {
     applyColor(entry.win, color);
-    try { await patchById(entry.id, { color }); }
-    catch (e) { console.error('[stickies] color save failed:', e); }
+    try {
+      await patchById(entry.id, { color });
+    } catch (e) {
+      console.error("[stickies] color save failed:", e);
+    }
   }
 
   // Default is pinned. The record only stores an explicit `false`; a
   // missing field means "still pinned" so old stickies keep working.
   function isPinned(win) {
-    return !!win.hasAttribute('sticky');
+    return !!win.hasAttribute("sticky");
   }
 
   function applyPinned(win, pinned) {
     if (pinned) {
-      win.setAttribute('sticky', '');
-      win.setAttribute('no-task-button', '');
+      win.setAttribute("sticky", "");
+      win.setAttribute("no-task-button", "");
     } else {
-      win.removeAttribute('sticky');
-      win.removeAttribute('no-task-button');
+      win.removeAttribute("sticky");
+      win.removeAttribute("no-task-button");
     }
     // Re-bump z under the new band (bringToFront branches on the
     // sticky attribute) and tell the taskbar to re-derive its strip
@@ -666,8 +762,11 @@ function buildInstance() {
 
   async function setPinned(entry, pinned) {
     applyPinned(entry.win, pinned);
-    try { await patchById(entry.id, { pinned }); }
-    catch (e) { console.error('[stickies] pin save failed:', e); }
+    try {
+      await patchById(entry.id, { pinned });
+    } catch (e) {
+      console.error("[stickies] pin save failed:", e);
+    }
   }
 
   // Rename via a small text-input dialog. renameById changes only the
@@ -675,47 +774,56 @@ function buildInstance() {
   // handler picks it up and refreshes the titlebar without re-mounting.
   async function renameSticky(entry) {
     const current = pathLabel(entry.path);
-    const body = document.createElement('div');
-    body.className = 'cb-rename-body';
-    const input = document.createElement('input');
-    input.type = 'text';
-    input.className = 'cb-input-flat';
+    const body = document.createElement("div");
+    body.className = "cb-rename-body";
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "cb-input-flat";
     input.value = current;
-    input.style.width = '100%';
-    input.style.boxSizing = 'border-box';
+    input.style.width = "100%";
+    input.style.boxSizing = "border-box";
     body.appendChild(input);
-    setTimeout(() => { input.focus(); input.select(); }, 0);
+    setTimeout(() => {
+      input.focus();
+      input.select();
+    }, 0);
     const ok = await customDialog({
-      title: 'Rename sticky', body, okLabel: 'Rename', cancelLabel: 'Cancel',
+      title: "Rename sticky",
+      body,
+      okLabel: "Rename",
+      cancelLabel: "Cancel",
     });
     if (!ok) return;
     const next = input.value.trim();
     if (!next || next === current) return;
-    try { await vfsRenameById(entry.id, { name: next }); }
-    catch (e) { console.error('[stickies] rename failed:', e); }
+    try {
+      await vfsRenameById(entry.id, { name: next });
+    } catch (e) {
+      console.error("[stickies] rename failed:", e);
+    }
   }
 
   function openStickyMenu(entry, x, y) {
-    const current = entry.win.dataset.color || 'yellow';
+    const current = entry.win.dataset.color || "yellow";
     const pinned = isPinned(entry.win);
     /** @type {any[]} */
     const items = COLORS.map((c) => ({
       label: c.label,
-      icon: 'sticky-swatch sticky-swatch-' + c.id,
-      indicator: 'radio',
+      icon: "sticky-swatch sticky-swatch-" + c.id,
+      indicator: "radio",
       current: c.id === current,
       action: () => setColor(entry, c.id),
     }));
     items.push({ separator: true });
     items.push({
-      label: 'Pin to Desktop',
-      indicator: 'check',
+      label: "Pin to Desktop",
+      indicator: "check",
       current: pinned,
       action: () => setPinned(entry, !pinned),
     });
     items.push({ separator: true });
-    items.push({ label: 'Rename…', action: () => renameSticky(entry) });
-    items.push({ label: 'Delete', action: () => confirmDelete(entry.win) });
+    items.push({ label: "Rename…", action: () => renameSticky(entry) });
+    items.push({ label: "Delete", action: () => confirmDelete(entry.win) });
     openMenu({ x, y, items });
   }
 
@@ -728,12 +836,12 @@ function buildInstance() {
   async function loadInto(entry) {
     try {
       const rec = await readById(entry.id);
-      entry.area.value = rec?.body || '';
+      entry.area.value = rec?.body || "";
       entry.lastSavedBody = entry.area.value;
     } catch (e) {
-      console.error('[stickies] load failed:', e);
-      entry.area.value = '';
-      entry.lastSavedBody = '';
+      console.error("[stickies] load failed:", e);
+      entry.area.value = "";
+      entry.lastSavedBody = "";
     }
   }
 
@@ -750,13 +858,16 @@ function buildInstance() {
   // nothing.
   function flushSave(entry) {
     if (!entry?.area) return;
-    if (entry.saveTimer) { clearTimeout(entry.saveTimer); entry.saveTimer = null; }
+    if (entry.saveTimer) {
+      clearTimeout(entry.saveTimer);
+      entry.saveTimer = null;
+    }
     if (!isWritablePath(entry.path)) return;
     const body = entry.area.value;
     if (body === entry.lastSavedBody) return;
     entry.lastSavedBody = body;
     patchById(entry.id, { body }).catch((e) => {
-      console.error('[stickies] save failed:', e);
+      console.error("[stickies] save failed:", e);
     });
   }
 
@@ -775,7 +886,7 @@ function buildInstance() {
     entry.focusTimer = setTimeout(() => {
       entry.focusTimer = null;
       patchById(entry.id, { lastFocused: Date.now() }).catch((e) => {
-        console.error('[stickies] focus save failed:', e);
+        console.error("[stickies] focus save failed:", e);
       });
     }, SAVE_DEBOUNCE_MS);
   }
@@ -790,26 +901,29 @@ function buildInstance() {
   function applyActiveOffset(entry, isActive) {
     const win = entry.win;
     const top = parseFloat(win.style.top);
-    const h   = parseFloat(win.style.height);
+    const h = parseFloat(win.style.height);
     if (Number.isNaN(top) || Number.isNaN(h)) return;
     const delta = isActive ? -TITLEBAR_H : TITLEBAR_H;
-    win.style.top    = (top + delta) + 'px';
-    win.style.height = (h   - delta) + 'px';
+    win.style.top = top + delta + "px";
+    win.style.height = h - delta + "px";
   }
 
   function flushGeomSave(entry) {
-    if (entry.geomTimer) { clearTimeout(entry.geomTimer); entry.geomTimer = null; }
+    if (entry.geomTimer) {
+      clearTimeout(entry.geomTimer);
+      entry.geomTimer = null;
+    }
     if (!isWritablePath(entry.path)) return;
     const win = entry.win;
     const visualX = parseFloat(win.style.left);
     const visualY = parseFloat(win.style.top);
-    const visualW = parseFloat(win.style.width)  || win.offsetWidth  || DEFAULT_W;
+    const visualW = parseFloat(win.style.width) || win.offsetWidth || DEFAULT_W;
     const visualH = parseFloat(win.style.height) || win.offsetHeight || DEFAULT_H;
     if (Number.isNaN(visualX) || Number.isNaN(visualY)) return;
     // Normalize visual → persisted (active-pose) space. Without this
     // a save scheduled mid-drag but firing post-deactivation would
     // persist the inactive offset as the new "active" pose.
-    const isActive = win.classList.contains('active');
+    const isActive = win.classList.contains("active");
     const x = visualX;
     const y = isActive ? visualY : visualY - TITLEBAR_H;
     const w = visualW;
@@ -819,9 +933,12 @@ function buildInstance() {
     // offset, transitions toggling, .visible class fade, etc.) and
     // we don't want to churn writeById for a no-op.
     if (x === entry.lastX && y === entry.lastY && w === entry.lastW && h === entry.lastH) return;
-    entry.lastX = x; entry.lastY = y; entry.lastW = w; entry.lastH = h;
+    entry.lastX = x;
+    entry.lastY = y;
+    entry.lastW = w;
+    entry.lastH = h;
     patchById(entry.id, { x, y, w, h }).catch((e) => {
-      console.error('[stickies] geom save failed:', e);
+      console.error("[stickies] geom save failed:", e);
     });
   }
 

@@ -14,9 +14,9 @@ let TonePromise = null;
 function getTone() {
   if (TonePromise) return TonePromise;
   const candidates = [
-    'https://esm.run/tone',
-    'https://esm.sh/tone',
-    'https://cdn.jsdelivr.net/npm/tone/+esm',
+    "https://esm.run/tone",
+    "https://esm.sh/tone",
+    "https://cdn.jsdelivr.net/npm/tone/+esm",
   ];
   TonePromise = (async () => {
     let lastErr;
@@ -28,7 +28,7 @@ function getTone() {
         lastErr = e;
       }
     }
-    console.warn('[network-sounds] Tone.js failed to load — modem sounds disabled.', lastErr);
+    console.warn("[network-sounds] Tone.js failed to load — modem sounds disabled.", lastErr);
     return null;
   })();
   return TonePromise;
@@ -43,7 +43,7 @@ async function ensureStarted() {
       await Tone.start();
       started = true;
     } catch (e) {
-      console.warn('[network-sounds] Tone.start() failed — modem sounds disabled.', e);
+      console.warn("[network-sounds] Tone.start() failed — modem sounds disabled.", e);
       return null;
     }
   }
@@ -53,13 +53,13 @@ async function ensureStarted() {
 // DTMF (touch-tone) frequency pairs — Bell System standard. Each digit
 // is the sum of one low-row and one high-row pure sine.
 const DTMF_TONES = {
-  '0': [941, 1336],
-  '3': [697, 1477],
-  '5': [770, 1336],
-  '6': [770, 1477],
-  '7': [852, 1209],
-  '8': [852, 1336],
-  '9': [852, 1477],
+  0: [941, 1336],
+  3: [697, 1477],
+  5: [770, 1336],
+  6: [770, 1477],
+  7: [852, 1209],
+  8: [852, 1336],
+  9: [852, 1477],
 };
 
 // Audio segment durations exported so the network state machine can
@@ -80,14 +80,14 @@ export async function dialTones() {
 
     // Dial 867-5309. 100ms tone + 60ms gap per digit — snappy but
     // clearly resolvable as individual tones.
-    const DIGIT = 0.10;
+    const DIGIT = 0.1;
     const GAP = 0.06;
-    const sequence = '8675309';
+    const sequence = "8675309";
     let t = now;
     for (const d of sequence) {
       const [low, high] = DTMF_TONES[d];
-      const lowOsc = new Tone.Oscillator({ frequency: low, type: 'sine' });
-      const highOsc = new Tone.Oscillator({ frequency: high, type: 'sine' });
+      const lowOsc = new Tone.Oscillator({ frequency: low, type: "sine" });
+      const highOsc = new Tone.Oscillator({ frequency: high, type: "sine" });
       const gain = new Tone.Gain(0).toDestination();
       lowOsc.connect(gain);
       highOsc.connect(gain);
@@ -104,8 +104,15 @@ export async function dialTones() {
     }
 
     const totalSec = t - now + 0.1;
-    setTimeout(() => { for (const n of nodes) n.dispose(); }, totalSec * 1000 + 200);
-  } catch (e) { console.warn('[network-sounds] dialTones failed', e); }
+    setTimeout(
+      () => {
+        for (const n of nodes) n.dispose();
+      },
+      totalSec * 1000 + 200,
+    );
+  } catch (e) {
+    console.warn("[network-sounds] dialTones failed", e);
+  }
 }
 
 export async function modemScreech() {
@@ -124,8 +131,8 @@ export async function modemScreech() {
     // Two-tone alternating carrier. Each oscillator gets its own gain
     // so we can ramp the edges (attack on A, A→B crossfade, decay on B)
     // without click artifacts from abrupt start/stop on the sines.
-    const synthA = new Tone.Oscillator({ frequency: 1080, type: 'sine' });
-    const synthB = new Tone.Oscillator({ frequency: 1750, type: 'sine' });
+    const synthA = new Tone.Oscillator({ frequency: 1080, type: "sine" });
+    const synthB = new Tone.Oscillator({ frequency: 1750, type: "sine" });
     const gainA = new Tone.Gain(0).toDestination();
     const gainB = new Tone.Gain(0).toDestination();
     synthA.connect(gainA);
@@ -145,8 +152,8 @@ export async function modemScreech() {
     synthB.start(t0 + 0.4 - SWAP_FADE).stop(t0 + 0.9 + 0.01);
 
     // Static burst on top — the iconic shhhhh.
-    const noise = new Tone.Noise('pink');
-    const noiseFilter = new Tone.Filter({ frequency: 1500, type: 'bandpass', Q: 1.5 });
+    const noise = new Tone.Noise("pink");
+    const noiseFilter = new Tone.Filter({ frequency: 1500, type: "bandpass", Q: 1.5 });
     const noiseGain = new Tone.Gain(0);
     noise.chain(noiseFilter, noiseGain, Tone.Destination);
     noiseGain.gain.setValueAtTime(0, t0);
@@ -155,11 +162,17 @@ export async function modemScreech() {
     noise.start(t0).stop(t0 + 1.1);
 
     setTimeout(() => {
-      synthA.dispose(); synthB.dispose();
-      gainA.dispose(); gainB.dispose();
-      noise.dispose(); noiseFilter.dispose(); noiseGain.dispose();
+      synthA.dispose();
+      synthB.dispose();
+      gainA.dispose();
+      gainB.dispose();
+      noise.dispose();
+      noiseFilter.dispose();
+      noiseGain.dispose();
     }, 1500);
-  } catch (e) { console.warn('[network-sounds] modemScreech failed', e); }
+  } catch (e) {
+    console.warn("[network-sounds] modemScreech failed", e);
+  }
 }
 
 export async function connectChime() {
@@ -168,15 +181,17 @@ export async function connectChime() {
   try {
     const now = Tone.now();
     const synth = new Tone.PolySynth(Tone.Synth, {
-      oscillator: { type: 'triangle' },
+      oscillator: { type: "triangle" },
       envelope: { attack: 0.01, decay: 0.18, sustain: 0, release: 0.35 },
     }).toDestination();
     synth.volume.value = -8;
-    synth.triggerAttackRelease('E5', 0.18, now);
-    synth.triggerAttackRelease('A5', 0.22, now + 0.10);
-    synth.triggerAttackRelease('E6', 0.28, now + 0.22);
+    synth.triggerAttackRelease("E5", 0.18, now);
+    synth.triggerAttackRelease("A5", 0.22, now + 0.1);
+    synth.triggerAttackRelease("E6", 0.28, now + 0.22);
     setTimeout(() => synth.dispose(), 900);
-  } catch (e) { console.warn('[network-sounds] connectChime failed', e); }
+  } catch (e) {
+    console.warn("[network-sounds] connectChime failed", e);
+  }
 }
 
 export async function hangupTone() {
@@ -185,12 +200,14 @@ export async function hangupTone() {
   try {
     const now = Tone.now();
     const synth = new Tone.Synth({
-      oscillator: { type: 'square' },
+      oscillator: { type: "square" },
       envelope: { attack: 0.005, decay: 0.1, sustain: 0, release: 0.05 },
     }).toDestination();
     synth.volume.value = -16;
-    synth.triggerAttackRelease('A3', 0.12, now);
-    synth.triggerAttackRelease('E3', 0.15, now + 0.13);
+    synth.triggerAttackRelease("A3", 0.12, now);
+    synth.triggerAttackRelease("E3", 0.15, now + 0.13);
     setTimeout(() => synth.dispose(), 500);
-  } catch (e) { console.warn('[network-sounds] hangupTone failed', e); }
+  } catch (e) {
+    console.warn("[network-sounds] hangupTone failed", e);
+  }
 }

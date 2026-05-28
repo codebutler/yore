@@ -13,31 +13,27 @@
 // branch (disclosure twist) only when it actually contains subfolders —
 // each load probes one level deep so childless folders render as leaves.
 
-import {
-  list as vfsList,
-  stat as vfsStat,
-  subscribe as vfsSubscribe,
-} from '../../vfs/index.js';
-import { glyphForEntry } from '../../icon-glyph.js';
+import { list as vfsList, stat as vfsStat, subscribe as vfsSubscribe } from "../../vfs/index.js";
+import { glyphForEntry } from "../../icon-glyph.js";
 
 // Resolve a VFS folder entry to a single px-icon class. Composed specs
 // ({base,inside} / {img}) — used for a few Library subfolders / logo
 // folders — collapse to the plain folder glyph in the tree.
 function folderIcon(entry) {
   const g = glyphForEntry(entry);
-  return typeof g === 'string' ? g : 'px-folder';
+  return typeof g === "string" ? g : "px-folder";
 }
 
 function parentOf(path) {
-  if (!path || path === '/') return '/';
-  const i = path.lastIndexOf('/');
-  return i <= 0 ? '/' : path.slice(0, i);
+  if (!path || path === "/") return "/";
+  const i = path.lastIndexOf("/");
+  return i <= 0 ? "/" : path.slice(0, i);
 }
 
 function baseName(path) {
-  if (path === '/') return 'PC';
-  const i = path.lastIndexOf('/');
-  return i < 0 ? path : (path.slice(i + 1) || path);
+  if (path === "/") return "PC";
+  const i = path.lastIndexOf("/");
+  return i < 0 ? path : path.slice(i + 1) || path;
 }
 
 // Proper ancestors of `path`, root-first.
@@ -45,7 +41,10 @@ function baseName(path) {
 function ancestorsOf(path) {
   const out = [];
   let p = path;
-  while (p && p !== '/') { p = parentOf(p); out.unshift(p); }
+  while (p && p !== "/") {
+    p = parentOf(p);
+    out.unshift(p);
+  }
   return out;
 }
 
@@ -54,15 +53,20 @@ function ancestorsOf(path) {
  * @returns {{ el: HTMLElement, setCurrentPath: (p: string) => Promise<void>, destroy: () => void }}
  */
 export function createFilerTree({ onNavigate } = {}) {
-  const treeEl = /** @type {any} */ (document.createElement('cb-tree'));
-  treeEl.className = 'cb-filer-tree';
+  const treeEl = /** @type {any} */ (document.createElement("cb-tree"));
+  treeEl.className = "cb-filer-tree";
 
-  const rootNode = { id: '/', label: 'PC', icon: 'px-computer', children: /** @type {any[]} */ ([]) };
+  const rootNode = {
+    id: "/",
+    label: "PC",
+    icon: "px-computer",
+    children: /** @type {any[]} */ ([]),
+  };
   /** @type {Map<string, any>} */
-  const nodesById = new Map([['/', rootNode]]);
-  const loaded = new Set();          // folder ids whose children were fetched
-  const expanded = new Set(['/']);   // expanded folder ids (root open by default)
-  let currentPath = '/';
+  const nodesById = new Map([["/", rootNode]]);
+  const loaded = new Set(); // folder ids whose children were fetched
+  const expanded = new Set(["/"]); // expanded folder ids (root open by default)
+  let currentPath = "/";
   let destroyed = false;
 
   // Fetch a folder's subfolders as cb-tree nodes, probing one level deep
@@ -70,18 +74,25 @@ export function createFilerTree({ onNavigate } = {}) {
   // an (initially empty) children array => an expandable branch.
   async function fetchChildren(path) {
     let items = [];
-    try { items = await vfsList(path); } catch { return []; }
+    try {
+      items = await vfsList(path);
+    } catch {
+      return [];
+    }
     const folders = items
-      .filter((e) => e.type === 'folder')
-      .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-    return Promise.all(folders.map(async (e) => {
-      const node = { id: e.path, label: e.name || baseName(e.path), icon: folderIcon(e) };
-      let hasSub = false;
-      try { hasSub = (await vfsList(e.path)).some((c) => c.type === 'folder'); }
-      catch {}
-      if (hasSub) node.children = [];
-      return node;
-    }));
+      .filter((e) => e.type === "folder")
+      .sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+    return Promise.all(
+      folders.map(async (e) => {
+        const node = { id: e.path, label: e.name || baseName(e.path), icon: folderIcon(e) };
+        let hasSub = false;
+        try {
+          hasSub = (await vfsList(e.path)).some((c) => c.type === "folder");
+        } catch {}
+        if (hasSub) node.children = [];
+        return node;
+      }),
+    );
   }
 
   async function ensureLoaded(path) {
@@ -100,15 +111,17 @@ export function createFilerTree({ onNavigate } = {}) {
     treeEl.value = currentPath;
   }
 
-  treeEl.addEventListener('tree-select', (e) => {
+  treeEl.addEventListener("tree-select", (e) => {
     const id = /** @type {any} */ (e).detail?.id;
     if (id) onNavigate?.(id);
   });
 
-  treeEl.addEventListener('tree-toggle', async (e) => {
+  treeEl.addEventListener("tree-toggle", async (e) => {
     const { id, expanded: isExp } = /** @type {any} */ (e).detail;
-    if (isExp) { expanded.add(id); await ensureLoaded(id); }
-    else expanded.delete(id);
+    if (isExp) {
+      expanded.add(id);
+      await ensureLoaded(id);
+    } else expanded.delete(id);
     if (!destroyed) rerender();
   });
 
@@ -123,7 +136,7 @@ export function createFilerTree({ onNavigate } = {}) {
   }
 
   async function setCurrentPath(path) {
-    path = path || '/';
+    path = path || "/";
     const changed = path !== currentPath;
     currentPath = path;
     await reveal(path);
@@ -136,11 +149,12 @@ export function createFilerTree({ onNavigate } = {}) {
   async function reload() {
     const keepExpanded = new Set(expanded);
     nodesById.clear();
-    nodesById.set('/', rootNode);
+    nodesById.set("/", rootNode);
     rootNode.children = [];
     loaded.clear();
-    const queue = ['/'];                 // BFS: load a parent before deciding
-    while (queue.length) {                // whether to descend into it
+    const queue = ["/"]; // BFS: load a parent before deciding
+    while (queue.length) {
+      // whether to descend into it
       const path = /** @type {string} */ (queue.shift());
       await ensureLoaded(path);
       if (destroyed) return;
@@ -156,31 +170,43 @@ export function createFilerTree({ onNavigate } = {}) {
   let reloadTimer = /** @type {any} */ (null);
   function scheduleReload() {
     if (reloadTimer || destroyed) return;
-    reloadTimer = setTimeout(() => { reloadTimer = null; reload(); }, 120);
+    reloadTimer = setTimeout(() => {
+      reloadTimer = null;
+      reload();
+    }, 120);
   }
 
   // Only structural changes to an already-expanded folder affect the tree.
   // A plain write is statted so file saves (which never show in a
   // folder-only tree) don't churn it.
-  const unsub = vfsSubscribe('/', async (evt) => {
+  const unsub = vfsSubscribe("/", async (evt) => {
     if (destroyed) return;
-    const paths = evt.kind === 'move' ? [evt.from, evt.to] : [evt.path];
+    const paths = evt.kind === "move" ? [evt.from, evt.to] : [evt.path];
     if (!paths.some((p) => p && loaded.has(parentOf(p)))) return;
-    if (evt.kind === 'move' || evt.kind === 'remove') { scheduleReload(); return; }
+    if (evt.kind === "move" || evt.kind === "remove") {
+      scheduleReload();
+      return;
+    }
     try {
       const s = await vfsStat(evt.path);
-      if (s && s.type === 'folder') scheduleReload();
+      if (s && s.type === "folder") scheduleReload();
     } catch {}
   });
 
   function destroy() {
     destroyed = true;
-    if (reloadTimer) { clearTimeout(reloadTimer); reloadTimer = null; }
+    if (reloadTimer) {
+      clearTimeout(reloadTimer);
+      reloadTimer = null;
+    }
     unsub?.();
   }
 
   // Initial population (root expanded).
-  (async () => { await ensureLoaded('/'); if (!destroyed) rerender(); })();
+  (async () => {
+    await ensureLoaded("/");
+    if (!destroyed) rerender();
+  })();
 
   return { el: treeEl, setCurrentPath, destroy };
 }

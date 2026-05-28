@@ -11,17 +11,17 @@
 //
 // The currently-selected top-strip icon is drawn inverted so it pops.
 
-import { ICONS, spriteFor, SPR_POOP } from './sprites.js';
-import { displayHunger, displayHappy, getState } from './state.js';
-import { getMenu } from './menu.js';
-import { getMinigame } from './minigame.js';
-import { drawGraveyardScreen } from './graveyard.js';
+import { ICONS, spriteFor, SPR_POOP } from "./sprites.js";
+import { displayHunger, displayHappy, getState } from "./state.js";
+import { getMenu } from "./menu.js";
+import { getMinigame } from "./minigame.js";
+import { drawGraveyardScreen } from "./graveyard.js";
 
 // Parse an ASCII-art block into 0/1 rows ("#" = ink, anything else = off).
 // Same shape as sprites.js — duplicated rather than imported to keep this
 // module standalone for the tiny digit/letter/arrow glyphs below.
 function px(rows) {
-  return rows.map(row => row.split('').map(c => c === '#' ? 1 : 0));
+  return rows.map((row) => row.split("").map((c) => (c === "#" ? 1 : 0)));
 }
 
 // LCD logical resolution.
@@ -30,7 +30,7 @@ const LCD_H = 32;
 
 // Colors: ink dark + LCD-glow transparent (the CSS .tama-screen-glow shows
 // through where we don't paint).
-const INK = '#222';
+const INK = "#222";
 
 // Frame alternation cadence for the two-frame idle animation.
 const FRAME_PERIOD_MS = 600;
@@ -53,7 +53,7 @@ function blit(ctx, sprite, x, y, invert = false) {
 // Single full LCD render. Pure function of (state, frameToggle).
 export function drawLCD(canvas, state, now = Date.now()) {
   if (!canvas || !state) return;
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext("2d");
   // Clear: leave the green LCD glow showing through transparent pixels.
   ctx.clearRect(0, 0, LCD_W, LCD_H);
   ctx.fillStyle = INK;
@@ -72,13 +72,13 @@ export function drawLCD(canvas, state, now = Date.now()) {
   }
 
   // ── Stats screen overlay (when STATS icon was selected with B) ───────
-  if (getMenu().screen === 'stats') {
+  if (getMenu().screen === "stats") {
     drawStats(ctx, state);
     return;
   }
 
   // ── Graveyard overlay ────────────────────────────────────────────────
-  if (getMenu().screen === 'graveyard') {
+  if (getMenu().screen === "graveyard") {
     drawGraveyard(ctx, state);
     return;
   }
@@ -98,7 +98,7 @@ export function drawLCD(canvas, state, now = Date.now()) {
   }
   // Attention "!" in the bottom-right when the pet wants something. Two
   // pixels wide, blinks at ~2Hz.
-  if (state.attention && (Math.floor(now / 500) % 2 === 0)) {
+  if (state.attention && Math.floor(now / 500) % 2 === 0) {
     ctx.fillRect(LCD_W - 3, 24, 2, 5);
     ctx.fillRect(LCD_W - 3, 30, 2, 2);
   }
@@ -119,7 +119,7 @@ function drawIconStrip(ctx, state) {
   const menu = getMenu();
   for (let i = 0; i < ICONS.length; i++) {
     const x = i * 6;
-    const selected = i === menu.cursor && menu.screen === 'icons';
+    const selected = i === menu.cursor && menu.screen === "icons";
     if (selected) {
       // Highlight box behind selected icon.
       ctx.fillRect(x, 0, 6, 6);
@@ -127,7 +127,7 @@ function drawIconStrip(ctx, state) {
       blit(ctx, ICONS[i].icon, x, 0, true);
     } else {
       // Attention icon flashes when the pet needs something.
-      const isAttn = ICONS[i].id === 'attention';
+      const isAttn = ICONS[i].id === "attention";
       if (isAttn && state.attention && Math.floor(Date.now() / 400) % 2 === 0) {
         ctx.fillRect(x, 0, 6, 6);
         blit(ctx, ICONS[i].icon, x, 0, true);
@@ -176,33 +176,21 @@ function drawHearts(ctx, x, y, filled) {
 
 // 3×5 digit glyphs for tiny numbers in the stats screen.
 const DIGIT = [
-  px(['###','#.#','#.#','#.#','###']), // 0
-  px(['.#.','##.','.#.','.#.','###']), // 1
-  px(['###','..#','###','#..','###']), // 2
-  px(['###','..#','###','..#','###']), // 3
-  px(['#.#','#.#','###','..#','..#']), // 4
-  px(['###','#..','###','..#','###']), // 5
-  px(['###','#..','###','#.#','###']), // 6
-  px(['###','..#','..#','..#','..#']), // 7
-  px(['###','#.#','###','#.#','###']), // 8
-  px(['###','#.#','###','..#','###']), // 9
+  px(["###", "#.#", "#.#", "#.#", "###"]), // 0
+  px([".#.", "##.", ".#.", ".#.", "###"]), // 1
+  px(["###", "..#", "###", "#..", "###"]), // 2
+  px(["###", "..#", "###", "..#", "###"]), // 3
+  px(["#.#", "#.#", "###", "..#", "..#"]), // 4
+  px(["###", "#..", "###", "..#", "###"]), // 5
+  px(["###", "#..", "###", "#.#", "###"]), // 6
+  px(["###", "..#", "..#", "..#", "..#"]), // 7
+  px(["###", "#.#", "###", "#.#", "###"]), // 8
+  px(["###", "#.#", "###", "..#", "###"]), // 9
 ];
 
-const LETTER_H = px([
-  '#.#',
-  '#.#',
-  '###',
-  '#.#',
-  '#.#',
-]);
+const LETTER_H = px(["#.#", "#.#", "###", "#.#", "#.#"]);
 
-const LETTER_HEART = px([
-  '#.#',
-  '###',
-  '###',
-  '.#.',
-  '...',
-]);
+const LETTER_HEART = px(["#.#", "###", "###", ".#.", "..."]);
 
 function drawNumber(ctx, n, x, y) {
   const s = String(Math.max(0, Math.min(99, n | 0)));
@@ -221,45 +209,30 @@ function drawMinigame(ctx, mg) {
   if (sprite) blit(ctx, sprite, 16, 9);
   // Direction the pet is actually facing this round — draw as an arrow
   // either above its head (resolved phase) or unknown (guessing phase).
-  if (mg.phase === 'guess') {
+  if (mg.phase === "guess") {
     // Two question marks flanking the pet.
     blit(ctx, Q_MARK, 6, 12);
     blit(ctx, Q_MARK, 38, 12);
-  } else if (mg.phase === 'resolve' || mg.phase === 'result') {
+  } else if (mg.phase === "resolve" || mg.phase === "result") {
     // Arrow pointing the way the pet actually faced.
-    const arrow = mg.facing === 'L' ? ARROW_L : ARROW_R;
-    const ax = mg.facing === 'L' ? 6 : 38;
+    const arrow = mg.facing === "L" ? ARROW_L : ARROW_R;
+    const ax = mg.facing === "L" ? 6 : 38;
     blit(ctx, arrow, ax, 12);
   }
   // Score: small dots at the bottom, filled per win.
   for (let i = 0; i < mg.rounds; i++) {
     const dx = 14 + i * 5;
     if (i < mg.wins) ctx.fillRect(dx, 28, 3, 3);
-    else { ctx.fillRect(dx, 28, 3, 1); ctx.fillRect(dx, 30, 3, 1); }
+    else {
+      ctx.fillRect(dx, 28, 3, 1);
+      ctx.fillRect(dx, 30, 3, 1);
+    }
   }
 }
 
-const Q_MARK = px([
-  '###.',
-  '..#.',
-  '.##.',
-  '....',
-  '.#..',
-]);
-const ARROW_L = px([
-  '..#.',
-  '.##.',
-  '####',
-  '.##.',
-  '..#.',
-]);
-const ARROW_R = px([
-  '.#..',
-  '.##.',
-  '####',
-  '.##.',
-  '.#..',
-]);
+const Q_MARK = px(["###.", "..#.", ".##.", "....", ".#.."]);
+const ARROW_L = px(["..#.", ".##.", "####", ".##.", "..#."]);
+const ARROW_R = px([".#..", ".##.", "####", ".##.", ".#.."]);
 
 function drawGraveyard(ctx, state) {
   drawGraveyardScreen(ctx, state, { blit, drawNumber });

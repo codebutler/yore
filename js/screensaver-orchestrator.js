@@ -3,14 +3,14 @@
 // full-screen takeover (backdrop, input capture, dismiss) lives in
 // screensaver-runner.js; this just drives it via runSaver()/stopSaver().
 
-import { eligibleSaverIds } from './app-registry.js';
+import { eligibleSaverIds } from "./app-registry.js";
 import {
   runSaver,
   isSaverActive,
   isInputShielded,
   screensaverActive,
   TOPIC_SCREENSAVER_ACTIVE,
-} from './screensaver-runner.js';
+} from "./screensaver-runner.js";
 
 // Re-export the runtime's surface so existing importers of this module keep
 // working (buddies subscribes to screensaverActive; others read the flags).
@@ -18,12 +18,12 @@ export { isSaverActive, isInputShielded, screensaverActive, TOPIC_SCREENSAVER_AC
 
 // ── Tunables ─────────────────────────────────────────────────────────
 const DEFAULT_TIMEOUT_SEC = 120;
-const STORAGE_KEY         = 'cb.saver';
+const STORAGE_KEY = "cb.saver";
 // ─────────────────────────────────────────────────────────────────────
 
 let state = {
   timeoutSec: DEFAULT_TIMEOUT_SEC,
-  enabled: {},          // { [saverId]: boolean }; filled at init from registry
+  enabled: {}, // { [saverId]: boolean }; filled at init from registry
   idleTimer: null,
 };
 
@@ -37,7 +37,7 @@ function defaultsEnabledMap() {
 
 function activeEligibleIds() {
   const all = eligibleSaverIds();
-  return all.filter(id => state.enabled[id] !== false); // unknown → enabled
+  return all.filter((id) => state.enabled[id] !== false); // unknown → enabled
 }
 
 function pickRandomSaver() {
@@ -53,7 +53,7 @@ function loadConfig() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    if (typeof parsed !== 'object' || parsed === null) return null;
+    if (typeof parsed !== "object" || parsed === null) return null;
     return parsed;
   } catch (e) {
     return null;
@@ -62,10 +62,13 @@ function loadConfig() {
 
 function saveConfig() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({
-      timeoutSec: state.timeoutSec,
-      enabled: state.enabled,
-    }));
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        timeoutSec: state.timeoutSec,
+        enabled: state.enabled,
+      }),
+    );
   } catch (e) {
     // quota / private mode — non-fatal
   }
@@ -74,15 +77,18 @@ function saveConfig() {
 // ── Idle timer ───────────────────────────────────────────────────────
 
 function clearIdleTimer() {
-  if (state.idleTimer) { clearTimeout(state.idleTimer); state.idleTimer = null; }
+  if (state.idleTimer) {
+    clearTimeout(state.idleTimer);
+    state.idleTimer = null;
+  }
 }
 
 function armIdleTimer() {
   clearIdleTimer();
   if (isSaverActive()) return;
-  if (state.timeoutSec == null) return;            // "Never"
-  if (activeEligibleIds().length === 0) return;    // empty pool
-  if (document.hidden) return;                     // visibility handler re-arms
+  if (state.timeoutSec == null) return; // "Never"
+  if (activeEligibleIds().length === 0) return; // empty pool
+  if (document.hidden) return; // visibility handler re-arms
   state.idleTimer = setTimeout(onIdleFired, state.timeoutSec * 1000);
 }
 
@@ -105,14 +111,16 @@ function startSaver(id, { isPreview = false } = {}) {
 
 function installIdleListeners() {
   const opts = { capture: true, passive: true };
-  const reset = () => { if (!isSaverActive()) armIdleTimer(); };
-  window.addEventListener('pointermove', reset, opts);
-  window.addEventListener('pointerdown', reset, opts);
-  window.addEventListener('wheel',       reset, opts);
-  window.addEventListener('touchstart',  reset, opts);
-  window.addEventListener('keydown',     reset, opts);
+  const reset = () => {
+    if (!isSaverActive()) armIdleTimer();
+  };
+  window.addEventListener("pointermove", reset, opts);
+  window.addEventListener("pointerdown", reset, opts);
+  window.addEventListener("wheel", reset, opts);
+  window.addEventListener("touchstart", reset, opts);
+  window.addEventListener("keydown", reset, opts);
 
-  document.addEventListener('visibilitychange', () => {
+  document.addEventListener("visibilitychange", () => {
     if (document.hidden) clearIdleTimer();
     else armIdleTimer();
   });
@@ -125,7 +133,7 @@ export function initScreensaver() {
   const stored = loadConfig();
   if (stored) {
     if (stored.timeoutSec !== undefined) state.timeoutSec = stored.timeoutSec;
-    if (stored.enabled && typeof stored.enabled === 'object') {
+    if (stored.enabled && typeof stored.enabled === "object") {
       // Only adopt entries whose ids are still in the registry; unknown ids
       // from older versions get dropped silently.
       const known = new Set(eligibleSaverIds());

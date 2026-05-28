@@ -1,9 +1,9 @@
 export const manifest = {
-  label: 'Wire',
-  kind: 'app',
-  category: 'internet',
-  icon: 'px-lime',
-  description: 'P2P chat with named channels.',
-  keywords: ['chat', 'irc', 'channels', 'rooms', 'p2p', 'messaging', 'talk', 'discord', 'slack'],
-  module: () => import('./index.js'),
+  label: "Wire",
+  kind: "app",
+  category: "internet",
+  icon: "px-lime",
+  description: "P2P chat with named channels.",
+  keywords: ["chat", "irc", "channels", "rooms", "p2p", "messaging", "talk", "discord", "slack"],
+  module: () => import("./index.js"),
 };

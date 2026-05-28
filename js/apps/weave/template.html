@@ -15,6 +15,12 @@
         </div>
         <div class="weave-splitter" hidden></div>
         <div class="weave-preview" hidden>
+          <cb-toolbar class="weave-preview-toolbar">
+            <cb-select class="weave-persist" data-tooltip="Store the preview reads &amp; writes">
+              <option value="sandboxed">Preview store</option>
+              <option value="live">Live store</option>
+            </cb-select>
+          </cb-toolbar>
           <cb-tabs class="weave-devtabs" variant="subtle">
             <cb-tab value="preview" active>Preview</cb-tab>
             <cb-tab value="store">Store</cb-tab>
@@ -25,12 +31,6 @@
             <iframe class="weave-preview-frame" sandbox="allow-same-origin allow-forms" aria-label="Preview"></iframe>
             <div class="weave-store dev-view" hidden></div>
             <div class="weave-request dev-view" hidden>
-              <label class="req-row"><span>Persistence</span>
-                <cb-select class="req-persist">
-                  <option value="sandboxed">Sandboxed</option>
-                  <option value="live">Live</option>
-                </cb-select>
-              </label>
               <label class="req-row"><span>Method</span>
                 <cb-select class="req-method">
                   <option value="GET">GET</option>
@@ -46,7 +46,7 @@
               <label class="req-row req-row-area"><span>POST body</span>
                 <textarea class="req-post" spellcheck="false" placeholder="entry=Hello"></textarea>
               </label>
-              <p class="req-hint"></p>
+              <p class="req-hint">Read by <code>Req.method</code> / <code>Req.path</code> / <code>Req.query("…")</code> / <code>Req.post("…")</code>. Persistence (toolbar above) decides whether <code>Store.set</code> writes hit the real store.</p>
             </div>
             <div class="weave-console dev-view" hidden></div>
           </div>

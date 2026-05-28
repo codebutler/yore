@@ -102,6 +102,15 @@
   flex-direction: column;
 }
 .weave-preview[hidden] { display: none; }
+/* Toolbar above the dev tabs. Houses controls that apply pane-wide
+   (Preview / Store / Console / Request all observe them) — currently just
+   the Store dropdown (Preview store vs Live store). The cb-tabs immediately
+   below has its own border-bottom; drop ours to avoid a double rule. */
+.weave-preview-toolbar {
+  min-height: 28px;
+  padding: 2px 6px;
+  border-bottom: 0;
+}
 .weave-devtabs {
   flex: 0 0 auto;
   border-bottom: 1px solid rgb(var(--c-fg) / 0.15);

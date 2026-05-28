@@ -8,7 +8,7 @@
 // that print on incoming text and joins; subsequent steps add alias
 // interception, the VFS scan, the console window, and the menu.
 
-import { loadScript, setEvent, clearEvent } from "./runtime.js";
+import { loadScript, setEvent, clearEvent, setAlias, clearAlias } from "./runtime.js";
 import { onAnyRoomEvent } from "../rooms.js";
 
 const scripts = new Map(); // name -> ScriptInstance
@@ -20,7 +20,10 @@ Chat.on("text") {
 Chat.on("join") {
   Sys.print(Chat.nick + " joined " + Chat.chan)
 }
-Sys.print("scripting runtime: ok (step 2)")
+Chat.alias("echo") {
+  Sys.print("ECHO " + Chat.chan + " arg0=" + Chat.arg(0) + " count=" + Chat.argCount.toString)
+}
+Sys.print("scripting runtime: ok (step 3)")
 `;
 
 let initialized = false;
@@ -103,4 +106,42 @@ async function handleRoomEvent(slug, event, data) {
   } finally {
     clearEvent();
   }
+}
+
+// Parse `/name arg1 arg2 ...` from a composer line. Whitespace split for
+// step 3; quoted-string handling can layer on later if scripts need it.
+function parseAlias(text) {
+  if (!text.startsWith("/")) return null;
+  const trimmed = text.slice(1).trim();
+  if (!trimmed) return null;
+  const parts = trimmed.split(/\s+/);
+  return { name: parts[0], args: parts.slice(1) };
+}
+
+/**
+ * Composer pre-send hook. If `text` looks like `/foo args` and any loaded
+ * script claims `foo` as an alias, the first matching script runs and we
+ * return true so the caller can swallow the literal send. Otherwise
+ * returns false and the caller sends normally.
+ */
+export async function maybeRunAlias(chan, text) {
+  const parsed = parseAlias(text);
+  if (!parsed) return false;
+  let script = null;
+  for (const s of scripts.values()) {
+    if (s.aliases.has(parsed.name)) {
+      script = s;
+      break;
+    }
+  }
+  if (!script) return false;
+  setAlias({ chan, args: parsed.args });
+  try {
+    await script.runAlias(parsed.name);
+  } catch (e) {
+    console.error(`[Buzz] alias /${parsed.name} failed:`, e);
+  } finally {
+    clearAlias();
+  }
+  return true;
 }

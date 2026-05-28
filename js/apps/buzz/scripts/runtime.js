@@ -26,11 +26,26 @@ export function clearEvent() {
   _currentEvent = null;
 }
 
+// "Current alias" — set by the registry around each runAlias() call.
+// Carries the chan the user typed in and the parsed args; reads through
+// Chat.chan / Chat.arg / Chat.argCount Host.call getters.
+let _currentAlias = null;
+
+export function setAlias(a) {
+  _currentAlias = a;
+}
+
+export function clearAlias() {
+  _currentAlias = null;
+}
+
 /**
  * @param {string} name script display name (used in log prefixes)
  * @param {string} source Wren source to run after the prelude
  */
 export async function loadScript(name, source) {
+  const aliases = new Set();
+
   const methods = {
     msg: async (a) => {
       const i = a.indexOf("\n");
@@ -48,10 +63,17 @@ export async function loadScript(name, source) {
       console.log(`[script:${name}]`, s);
       return "";
     },
+    registerAlias: (n) => {
+      aliases.add(n);
+      return "";
+    },
     me: () => currentIdentity()?.screenName ?? "",
-    chan: () => _currentEvent?.chan ?? "",
+    // chan reads from whichever dispatch slot is active (event or alias)
+    chan: () => _currentEvent?.chan ?? _currentAlias?.chan ?? "",
     nick: () => _currentEvent?.nick ?? "",
     text: () => _currentEvent?.text ?? "",
+    arg: (i) => _currentAlias?.args?.[Number(i)] ?? "",
+    argCount: () => String(_currentAlias?.args?.length ?? 0),
   };
 
   const vm = await createVM({
@@ -71,7 +93,9 @@ export async function loadScript(name, source) {
   return {
     name,
     vm,
+    aliases,
     fire: (event) => vm.interpret(`Chat.dispatch_("${event}")`),
+    runAlias: (aliasName) => vm.interpret(`Chat.runAlias_("${aliasName}")`),
     dispose: () => vm.dispose(),
   };
 }

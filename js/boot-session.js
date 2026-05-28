@@ -1,13 +1,32 @@
 // Boot session: the full-screen curtain shown during boot, plus the
-// mobile-resolution warning and the Win2000-style login panel rendered
-// on it. The curtain covers (and disables) the desktop until the user
-// proceeds. This is system chrome, not an app — module-level state for
-// the live curtain is intentional (the no-module-state rule is for apps).
+// mobile-resolution warning and the Win2000-style login panel rendered on it.
+// The curtain covers (and disables) the desktop until the user proceeds.
+//
+// The login + warning panels are mountWindow MODAL windows (hosted in a native
+// <dialog> for the backdrop/focus-trap, sharing the unified window chrome)
+// rendered on top of the opaque curtain — so boot/login uses the same modal
+// primitive as the rest of the OS instead of hand-rolling panel chrome. The
+// curtain itself stays bespoke: it's mounted synchronously at the very top of
+// bootstrap (before anything is built) and is opaque, which the modal's dim
+// backdrop doesn't replace. This is system chrome, not an app — module-level
+// state for the live curtain is intentional (the no-module-state rule is for
+// apps).
 
 import { isMobile } from "./mobile.js";
 import { loadOrCreate, setScreenName, current } from "./identity.js";
 import { pushHandler } from "./keyboard.js";
 import { autogenScreenName } from "./screen-names.js";
+import { mountWindow } from "./app-mount.js";
+import { importCss } from "./css-import.js";
+
+// Boot panels render their body (login form / warning) in the modal window's
+// shadow root, so the body styling — cb-dialog.css (.cb-dialog-body / buttons)
+// and boot-session.css (.boot-field / checkbox / shuffle) — is adopted there
+// via `styles`. The curtain itself is light-DOM, styled globally.
+const bootSheets = [
+  importCss(import.meta.url, "../css/cb-dialog.css"),
+  importCss(import.meta.url, "../css/boot-session.css"),
+];
 
 const MOBILE_WARN_KEY = "cb.boot.mobileWarningDismissed";
 
@@ -38,43 +57,44 @@ function makeCurtain() {
   return c;
 }
 
-// Build an empty Win2000-style panel (titlebar + body + actions row) on
-// the given curtain. Returns the parts the caller fills in.
-function buildPanel(curtain, title) {
-  const panel = document.createElement("div");
-  panel.className = "boot-panel";
-
-  const tb = document.createElement("div");
-  tb.className = "boot-panel-titlebar";
-  const t = document.createElement("span");
-  t.className = "cb-title";
-  t.textContent = title;
-  tb.appendChild(t);
-  panel.appendChild(tb);
-
-  const body = document.createElement("div");
-  body.className = "boot-panel-body";
-  panel.appendChild(body);
-
-  const actions = document.createElement("div");
-  actions.className = "cb-actions boot-panel-actions";
-  panel.appendChild(actions);
-
-  curtain.appendChild(panel);
-  return { panel, body, actions };
+// Mount a boot panel as a modal window (shared chrome + native-dialog backdrop)
+// on top of the opaque curtain. `bodyEl` + `btns` go in the window body; the
+// returned window's teardown is on win._modalTeardown. Dismiss hooks
+// (Esc/backdrop/×) route to onDismiss unless null (a required panel can't be
+// dismissed except by its own action). noClose hides the titlebar × button.
+function mountPanel({ title, bodyEl, btns, noClose = false, onDismiss = null }) {
+  return mountWindow({
+    app: "boot",
+    title,
+    classNames: "cb-dialog",
+    modal: true,
+    noMinimize: true,
+    noMaximize: true,
+    noResize: true,
+    noTaskButton: true,
+    noActivate: true,
+    noClose,
+    styles: bootSheets,
+    body: [bodyEl, btns],
+  }).then((win) => {
+    /** @type {any} */ (win)._onDialogDismiss = onDismiss || (() => {});
+    /** @type {any} */ (win)._closeAction = onDismiss || (() => {});
+    return win;
+  });
 }
 
-// Win2000-style logon. required:true (boot) → no Cancel; field pre-filled
-// with a randomly generated screen name (classic chat-client style) so the
-// user can accept it or type over it. required:false (Log Off) → Cancel
-// button; field pre-filled with the current name. The field is always
-// pre-populated and selected. When called without a curtain (Log Off),
-// creates and tears down its own curtain.
+// Win2000-style logon. required:true (boot) → no Cancel, no titlebar ×, Esc
+// inert; field pre-filled with a randomly generated screen name (classic
+// chat-client style) so the user can accept it or type over it. required:false
+// (Log Off) → Cancel button + dismissable; field pre-filled with the current
+// name. The field is always pre-populated and selected. When called without a
+// curtain (Log Off), creates and tears down its own curtain.
 export function showLogin({ required = true, curtain = null } = {}) {
   const ownCurtain = !curtain;
   const c = curtain || makeCurtain();
   return new Promise((resolve) => {
-    const { panel, body, actions } = buildPanel(c, "Log On to pc");
+    const bodyEl = document.createElement("div");
+    bodyEl.className = "cb-dialog-body";
 
     const fieldId = "boot-login-name-" + Math.random().toString(36).slice(2, 8);
     const label = document.createElement("label");
@@ -91,8 +111,8 @@ export function showLogin({ required = true, curtain = null } = {}) {
     const existing = !required ? current()?.screenName || "" : "";
     input.value = existing || autogenScreenName();
 
-    // Re-roll button: cycle through period-correct random screen names so
-    // the user can shop for one by clicking instead of typing.
+    // Re-roll button: cycle through period-correct random screen names so the
+    // user can shop for one by clicking instead of typing.
     const shuffle = document.createElement("button");
     shuffle.type = "button";
     shuffle.className = "cb-dialog-btn boot-shuffle";
@@ -107,8 +127,12 @@ export function showLogin({ required = true, curtain = null } = {}) {
     fieldRow.appendChild(input);
     fieldRow.appendChild(shuffle);
 
-    body.appendChild(label);
-    body.appendChild(fieldRow);
+    label.htmlFor = fieldId;
+    bodyEl.appendChild(label);
+    bodyEl.appendChild(fieldRow);
+
+    const btns = document.createElement("div");
+    btns.className = "cb-actions cb-dialog-buttons";
 
     const logOn = document.createElement("button");
     logOn.className = "cb-dialog-btn primary";
@@ -128,6 +152,7 @@ export function showLogin({ required = true, curtain = null } = {}) {
 
     let off = null;
     let finished = false;
+    let win = /** @type {any} */ (null);
     const finish = async (commit) => {
       if (finished) return;
       let name = "";
@@ -138,8 +163,9 @@ export function showLogin({ required = true, curtain = null } = {}) {
       finished = true;
       if (commit) await setScreenName(name);
       if (off) off();
-      if (ownCurtain) removeCurtain(c);
-      else panel.remove(); // boot: leave the curtain for runBootSession to lift
+      win?._modalTeardown?.(); // close the login modal
+      if (ownCurtain) removeCurtain(c); // Log Off: lift its own curtain
+      // boot: leave the curtain for runBootSession to lift
       resolve();
     };
 
@@ -148,27 +174,37 @@ export function showLogin({ required = true, curtain = null } = {}) {
       cancel.className = "cb-dialog-btn";
       cancel.textContent = "Cancel";
       cancel.addEventListener("click", () => finish(false));
-      actions.appendChild(cancel);
+      btns.appendChild(cancel);
     }
     logOn.addEventListener("click", () => finish(true));
-    actions.appendChild(logOn);
+    btns.appendChild(logOn);
 
-    off = pushHandler("boot-login", (e) => {
-      if (e.key === "Enter") {
-        if (!logOn.disabled) finish(true);
-        return true;
-      }
-      if (e.key === "Escape" && !required) {
-        finish(false);
-        return true;
-      }
-      return false;
+    // required boot login can't be dismissed except by logging on; Log Off can
+    // cancel via Esc / backdrop / titlebar ×.
+    mountPanel({
+      title: "Log On to pc",
+      bodyEl,
+      btns,
+      noClose: required,
+      onDismiss: required ? null : () => finish(false),
+    }).then((w) => {
+      win = w;
+      off = pushHandler("boot-login", (e) => {
+        if (e.key === "Enter") {
+          if (!logOn.disabled) finish(true);
+          return true;
+        }
+        if (e.key === "Escape" && !required) {
+          finish(false);
+          return true;
+        }
+        return false;
+      });
+      requestAnimationFrame(() => {
+        input.focus();
+        input.select();
+      });
     });
-
-    setTimeout(() => {
-      input.focus();
-      input.select();
-    }, 0);
   });
 }
 
@@ -182,9 +218,10 @@ function mobileWarningDismissed() {
 
 // Retro "your display may be too small" notice. Single OK button plus an
 // unchecked "Don't show this again" checkbox that persists suppression.
-function showMobileWarning(curtain) {
+function showMobileWarning() {
   return new Promise((resolve) => {
-    const { panel, body, actions } = buildPanel(curtain, "Display Notice");
+    const bodyEl = document.createElement("div");
+    bodyEl.className = "cb-dialog-body";
 
     const msg = document.createElement("p");
     msg.className = "boot-text";
@@ -192,7 +229,7 @@ function showMobileWarning(curtain) {
       "This system is optimized for a display of 800 × 600 or larger. " +
       "Your device may not meet the recommended resolution — some windows " +
       "may extend beyond the edges of the screen. Click OK to continue anyway.";
-    body.appendChild(msg);
+    bodyEl.appendChild(msg);
 
     const cbLabel = document.createElement("label");
     cbLabel.className = "boot-checkbox";
@@ -200,14 +237,18 @@ function showMobileWarning(curtain) {
     cb.type = "checkbox";
     cbLabel.appendChild(cb);
     cbLabel.appendChild(document.createTextNode("Don't show this again"));
-    body.appendChild(cbLabel);
+    bodyEl.appendChild(cbLabel);
 
+    const btns = document.createElement("div");
+    btns.className = "cb-actions cb-dialog-buttons";
     const ok = document.createElement("button");
     ok.className = "cb-dialog-btn primary";
     ok.textContent = "OK";
+    btns.appendChild(ok);
 
     let off = null;
     let finished = false;
+    let win = /** @type {any} */ (null);
     const finish = () => {
       if (finished) return;
       finished = true;
@@ -217,21 +258,22 @@ function showMobileWarning(curtain) {
         } catch {}
       }
       if (off) off();
-      panel.remove();
+      win?._modalTeardown?.();
       resolve();
     };
     ok.addEventListener("click", finish);
-    actions.appendChild(ok);
 
-    off = pushHandler("boot-mobile-warning", (e) => {
-      if (e.key === "Enter" || e.key === "Escape") {
-        finish();
-        return true;
-      }
-      return false;
+    mountPanel({ title: "Display Notice", bodyEl, btns, onDismiss: finish }).then((w) => {
+      win = w;
+      off = pushHandler("boot-mobile-warning", (e) => {
+        if (e.key === "Enter" || e.key === "Escape") {
+          finish();
+          return true;
+        }
+        return false;
+      });
+      requestAnimationFrame(() => ok.focus());
     });
-
-    setTimeout(() => ok.focus(), 0);
   });
 }
 
@@ -240,7 +282,7 @@ function showMobileWarning(curtain) {
 export async function runBootSession() {
   const c = bootCurtain || mountBootCurtain();
   if (isMobile() && !mobileWarningDismissed()) {
-    await showMobileWarning(c);
+    await showMobileWarning();
   }
   let id = null;
   try {

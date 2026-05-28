@@ -1,28 +1,36 @@
-/* File / directory picker overlay. Body-attached (lives inside the
-   cb-dialog backdrop), so no @scope — every selector is prefixed
-   with .cb-file-picker. Tone matches css/cb-dialog.css. */
+/* File / directory picker overlay. The picker body renders inside the dialog
+   window's shadow root, so this sheet is adopted there (and stays global for
+   the window-level rules below). Every body selector is prefixed
+   .cb-file-picker. Tone matches css/cb-dialog.css. */
 
-/* The picker needs more horizontal room than cb-dialog's default 440px
-   cap allows — and the user expects to drag the dialog's SE corner to
-   resize it, so the resize handle lives on the dialog itself (not on
-   the inner picker wrap). When the dialog hosts a picker we switch its
-   layout to flex-column so the picker body grows to fill the space
-   between the titlebar and button row. */
-.cb-dialog:has(.cb-file-picker) {
-  width: 720px;
-  height: 560px;
+/* The picker is a resizable dialog — the cb-window is tagged
+   `.cb-file-picker-dialog` (customDialog's windowClass) so we can size it
+   wider than the 440px default cap and let it resize. We target that marker
+   class on the window (light DOM) rather than `:has(.cb-file-picker)`, because
+   the picker body now lives in the window's shadow root and `:has()` can't
+   pierce the shadow boundary. cb-window already lays out as a flex column
+   (titlebar + cb-body, cb-body filling); we make cb-body a flex column too so
+   the picker body grows with the button row pinned below it, and the whole
+   thing reflows when the user drags the resize grip. `resize` shows its grip
+   because cb-window has `overflow: hidden`; min-* are the resize floor. */
+cb-window.cb-file-picker-dialog {
+  width: 600px;
+  height: 460px;
   max-width: calc(100vw - 24px);
   max-height: calc(100vh - 32px);
-  min-width: 520px;
-  min-height: 360px;
+  min-width: 480px;
+  min-height: 340px;
   resize: both;
-  overflow: hidden;
+}
+cb-window.cb-file-picker-dialog cb-body {
   display: flex;
   flex-direction: column;
+  min-height: 0;
 }
-/* Inside the resizable dialog, the body has to grow and the picker
-   has to fill the body. */
-.cb-dialog:has(.cb-file-picker) .cb-dialog-body {
+/* The body grows to fill cb-body and the picker fills the body. Self-scoped
+   via :has (both nodes are in the same shadow root, where :has works) so it
+   only hits the picker's own dialog body wherever this sheet is adopted. */
+.cb-dialog-body:has(.cb-file-picker) {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
@@ -51,15 +59,18 @@
 
 /* ── Sidebar ─────────────────────────────────────────────────────── */
 .cb-file-picker-sidebar {
-  flex: 0 0 92px;
+  flex: 0 0 70px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 6px 4px;
   border: 1px solid rgb(var(--c-accent) / 0.35);
   background: rgb(var(--c-accent) / 0.06);
   overflow-y: auto;
 }
+/* Slim 10px scrollbar (same as Amp's clustered subordinates / Butler) instead
+   of the default 16px — the narrow places rail can't spare the width. */
+.cb-file-picker-sidebar::-webkit-scrollbar { width: 10px; height: 10px; }
+.cb-file-picker-sidebar::-webkit-scrollbar-button:vertical:start:decrement,
+.cb-file-picker-sidebar::-webkit-scrollbar-button:vertical:end:increment { height: 10px; }
 
 /* Each place is a single-column variant of the grid-view tile: glyph
    stacked over a centered label (classic Windows "Places bar" look). */
@@ -85,15 +96,20 @@
   outline: 1px dashed rgb(var(--c-accent) / 0.55);
   outline-offset: -1px;
 }
-/* Match the grid tile glyph footprint. */
+/* Match the desktop icon footprint (32×32). */
 .cb-file-picker-place-glyph {
-  --cb-glyph-size: 34px;
-  --cb-glyph-icon: 30px;
+  --cb-glyph-size: 32px;
+  --cb-glyph-icon: 28px;
 }
+/* One line, ellipsised — never wrap (a wrapped label blows up the tile and
+   misaligns the rail). */
 .cb-file-picker-place-label {
   width: 100%;
+  font-size: 13px;
   text-align: center;
-  word-break: break-word;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   line-height: 1.1;
 }
 

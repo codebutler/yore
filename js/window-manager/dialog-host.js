@@ -4,6 +4,8 @@
 // cb-window still provides all chrome. This module is pure DOM: it knows
 // nothing about promises or button semantics (that lives in dialog.js).
 
+import { workingArea } from './index.js';
+
 // hostModal(win, { onDismiss }) — wrap an already-built cb-window in a modal
 // <dialog>, show it, and return a teardown fn. onDismiss fires for Esc /
 // backdrop-click (the user-initiated cancel paths); the caller decides what
@@ -88,15 +90,16 @@ export function attachSheet(win, parentWin, { onDismiss } = {}) {
     dim.style.width = w + 'px';
     dim.style.height = Math.max(0, h - tbH) + 'px';
     dim.style.zIndex = String(z);
-    // Center the sheet on the parent's top edge, clamped to the viewport.
-    // #content is fixed inset:0, so its coords == viewport coords.
+    // Center the sheet on the parent's top edge, clamped to the WORKING AREA
+    // (viewport minus the taskbar / chrome struts) so it never tucks under the
+    // taskbar. #content is fixed inset:0, so its coords == viewport coords.
+    const wa = workingArea();
     const M = 12;
     const sw = win.offsetWidth;
-    const center = left + w / 2;
-    let cx = Math.min(Math.max(center, M + sw / 2), window.innerWidth - M - sw / 2);
-    if (M + sw / 2 > window.innerWidth - M - sw / 2) cx = window.innerWidth / 2;
-    let ty = top + tbH;
-    ty = Math.min(Math.max(ty, M), Math.max(M, window.innerHeight - M - win.offsetHeight));
+    const minX = wa.left + M + sw / 2, maxX = wa.right - M - sw / 2;
+    const cx = minX > maxX ? (wa.left + wa.right) / 2 : Math.min(Math.max(left + w / 2, minX), maxX);
+    const minY = wa.top + M, maxY = Math.max(minY, wa.bottom - M - win.offsetHeight);
+    const ty = Math.min(Math.max(top + tbH, minY), maxY);
     win.style.left = Math.round(cx - sw / 2) + 'px';
     win.style.top = Math.round(ty) + 'px';
     win.style.zIndex = String(z);

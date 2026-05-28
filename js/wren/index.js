@@ -21,6 +21,7 @@
 // execution is serialised — moot on JS's single thread.)
 
 import createWrenModule from "../../vendor/wren/wren.mjs";
+import { loadStdlibSource, stdlibMethods } from "./stdlib.js";
 
 let modulePromise = null;
 function loadModule() {
@@ -54,6 +55,8 @@ globalThis.__wrenHosts = {
 // The generic foreign primitive every host call funnels through, defined once
 // per VM as the first interpret. Callers' Wren APIs are sugar over it. (Not
 // `__Host` — a leading `__` makes Wren parse the name as a static field.)
+// Used only when `stdlib: false`; the stdlib bundle defines its own richer
+// Host class (with callJSON) on top of the same foreign declaration.
 const HOST_CLASS = "class Host {\n  foreign static call(name, arg)\n}\n";
 
 let tail = Promise.resolve();
@@ -81,10 +84,19 @@ async function interpret(Module, id, source) {
 /**
  * Create an isolated, persistent Wren VM.
  *
+ * With `stdlib: true`, the VM boots with the pc Wren stdlib already
+ * interpreted into its main module: Host.callJSON, JSON, Ensure,
+ * Runtime, VFS, Dialog, Clipboard, Time. Caller's `methods` are merged
+ * over `stdlibMethods()` so a caller can override a stdlib host method
+ * by registering the same name. Default off — existing callers that
+ * register only raw Host.call methods (slide/buzz/surf/weave) are
+ * unaffected and don't pay the stdlib parse cost.
+ *
  * @param {{
  *   write?: (text: string) => void,
  *   methods?: Record<string, (arg: string) => unknown>,
  *   onError?: (type: number, module: string, line: number, message: string) => void,
+ *   stdlib?: boolean,
  * }} [opts]
  * @returns {Promise<{
  *   id: number,
@@ -96,12 +108,14 @@ export async function createVM(opts = {}) {
   const Module = await loadModule();
   const id = Module.ccall("wren_vm_new", "number", [], []);
   if (id < 0) throw new Error("wren: VM table full");
+  const methods = opts.stdlib ? { ...stdlibMethods(), ...(opts.methods || {}) } : opts.methods || {};
   hosts.set(id, {
     write: opts.write || noop,
-    methods: opts.methods || {},
+    methods,
     onError: opts.onError,
   });
-  await enqueue(() => interpret(Module, id, HOST_CLASS));
+  const bootstrap = opts.stdlib ? await loadStdlibSource() : HOST_CLASS;
+  await enqueue(() => interpret(Module, id, bootstrap));
   return {
     id,
     interpret: (source) => enqueue(() => interpret(Module, id, source)),

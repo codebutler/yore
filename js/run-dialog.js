@@ -392,13 +392,6 @@ export async function openRunDialog(initialValue = '') {
     noMaximize: true,
     noResize: true,
     noTaskButton: true,
-    // Run is a transient overlay (like dialogs), not a stack window: it stays
-    // out of the activation stack so it never becomes activeWindow(). Without
-    // this, clicking Browse… would activate Run, the file picker would attach
-    // to it as a sheet, and Run's close() would then dismiss the picker. Its
-    // buttons use mousedown (no reliance on the click noActivate suppresses)
-    // and drag is wired independently, so it stays movable.
-    noActivate: true,
     rememberGeom: false,
     width: 360,
     body: [body, btns],
@@ -409,30 +402,33 @@ export async function openRunDialog(initialValue = '') {
   // so absolute coords == viewport coords.
   win.style.left = '16px';
   win.style.top = Math.max(8, window.innerHeight - win.offsetHeight - 56) + 'px';
+  // Run is a normal window for focus purposes: bring it to the front + make it
+  // active on open (and it activates on click like any window). Browse opens
+  // the picker with an explicit `parent`, so Run no longer needs to stay out of
+  // the activation stack.
+  win.activate?.();
 
-  // Click outside both the window AND the suggestions popup closes.
-  // pointerdown capture so we beat any in-app handlers.
+  // A click outside Run dismisses the autocomplete popup but does NOT close
+  // Run itself — Run stays open until Esc / Cancel / Run / a pick. pointerdown
+  // capture so we beat any in-app handlers.
   activeOutsideListener = (e) => {
     if (win.contains(e.target)) return;
     if (activePopup?.contains(e.target)) return;
-    // A dialog/sheet is open on top of Run (e.g. the Browse picker, which
-    // sheets onto Run). Let it own all input — don't close Run, and don't
-    // close on its dim either, or we'd yank the picker's parent away.
+    // A dialog/sheet is open on top of Run (e.g. the Browse picker): let it
+    // own input — don't even close the popup from its dim.
     if (document.querySelector('.cb-dialog, .cb-modal-host, .cb-dialog-sheet-dim')) return;
-    close();
+    closePopup();
   };
-  // Defer so the click that opened the dialog (e.g. Start menu item)
-  // doesn't immediately close it.
-  setTimeout(() => {
-    if (activeOutsideListener) {
-      document.addEventListener('pointerdown', activeOutsideListener, true);
-    }
-  }, 0);
+  document.addEventListener('pointerdown', activeOutsideListener, true);
 
-  // Global Escape fallback (e.g. focus moved off the input).
+  // Escape is staged: an open autocomplete popup swallows the first press
+  // (just dismiss the suggestions), and only a second press — with no popup —
+  // closes Run itself. Matches the usual "Esc backs out one level" feel.
   activeKeyUnregister = pushHandler('cb-run-dialog', (e) => {
-    if (e.key === 'Escape') { close(); return true; }
-    return false;
+    if (e.key !== 'Escape') return false;
+    if (activePopup) { closePopup(); return true; }
+    close();
+    return true;
   });
 
   requestAnimationFrame(() => {

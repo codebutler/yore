@@ -5,4 +5,6 @@
 
 export { h, render, Fragment } from "preact";
 export { useState, useEffect, useRef, useMemo, useCallback } from "preact/hooks";
+export { signal, computed, effect } from "@preact/signals-core";
+export { useSignal, useSignalEffect, useComputed } from "@preact/signals";
 export { default as htm } from "htm";

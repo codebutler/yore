@@ -107,6 +107,8 @@ import { manifest as calcPcfnSolidStockManifest } from "./apps/calc-pcfn-solid-s
 import { manifest as calcPcfnSolidUniversalManifest } from "./apps/calc-pcfn-solid-universal/manifest.js";
 import { manifest as clockPcfnSolidStockManifest } from "./apps/clock-pcfn-solid-stock/manifest.js";
 import { manifest as clockPcfnSolidUniversalManifest } from "./apps/clock-pcfn-solid-universal/manifest.js";
+import { manifest as calcPcfnPreactManifest } from "./apps/calc-pcfn-preact/manifest.js";
+import { manifest as clockPcfnPreactManifest } from "./apps/clock-pcfn-preact/manifest.js";
 import { manifest as calendarManifest } from "./apps/calendar/manifest.js";
 import { manifest as tasksManifest } from "./apps/tasks/manifest.js";
 import { manifest as cardsManifest } from "./apps/cards/manifest.js";
@@ -195,6 +197,8 @@ export const APPS = {
   "calc-pcfn-solid-universal": calcPcfnSolidUniversalManifest,
   "clock-pcfn-solid-stock": clockPcfnSolidStockManifest,
   "clock-pcfn-solid-universal": clockPcfnSolidUniversalManifest,
+  "calc-pcfn-preact": calcPcfnPreactManifest,
+  "clock-pcfn-preact": clockPcfnPreactManifest,
   calendar: calendarManifest,
   tasks: tasksManifest,
   cards: cardsManifest,

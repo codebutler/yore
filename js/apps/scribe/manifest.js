@@ -1,18 +1,18 @@
 export const manifest = {
-  label: "Script Editor",
+  label: "Scribe",
   kind: "app",
   category: "tool",
   icon: "px-script",
   fileIcon: "px-script",
   description: "Edit and run Wren scripts. Editor + REPL in one window.",
-  keywords: ["script", "wren", "editor", "repl", "code", "run", "applescript"],
+  keywords: ["scribe", "script", "wren", "editor", "repl", "code", "run", "applescript"],
   opens: ["wren"],
   creates: [
     {
       label: "Wren Script",
       type: "wren",
       defaultName: "Untitled.wren",
-      defaultRecord: { type: "wren", creator: "script", body: "" },
+      defaultRecord: { type: "wren", creator: "scribe", body: "" },
     },
   ],
   module: () => import("./index.js"),

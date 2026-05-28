@@ -99,6 +99,8 @@ import { manifest as heartsManifest } from "./apps/hearts/manifest.js";
 import { manifest as paintManifest } from "./apps/paint/manifest.js";
 import { manifest as clockManifest } from "./apps/clock/manifest.js";
 import { manifest as clockPreactManifest } from "./apps/clock-preact/manifest.js";
+import { manifest as clockLitManifest } from "./apps/clock-lit/manifest.js";
+import { manifest as clockSolidManifest } from "./apps/clock-solid/manifest.js";
 import { manifest as calendarManifest } from "./apps/calendar/manifest.js";
 import { manifest as tasksManifest } from "./apps/tasks/manifest.js";
 import { manifest as cardsManifest } from "./apps/cards/manifest.js";
@@ -179,6 +181,8 @@ export const APPS = {
   paint: paintManifest,
   clock: clockManifest,
   "clock-preact": clockPreactManifest,
+  "clock-lit": clockLitManifest,
+  "clock-solid": clockSolidManifest,
   calendar: calendarManifest,
   tasks: tasksManifest,
   cards: cardsManifest,

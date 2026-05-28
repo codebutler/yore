@@ -8,7 +8,7 @@
    needed to prevent cross-app leakage. */
 
 .paint-body {
-  --paint-toolbox-w: 56px;
+  --paint-toolbox-w: 76px;
   --paint-canvas-w: 480px;
   --paint-canvas-h: 320px;
   --paint-chrome: rgb(var(--c-accent) / 0.4);
@@ -64,8 +64,8 @@
   box-shadow:
     inset 1px 1px 0 rgb(var(--c-accent) / 0.05),
     inset -1px -1px 0 rgb(var(--c-accent) / 0.3);
-  width: 22px;
-  height: 22px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   display: flex;
   align-items: center;
@@ -73,10 +73,9 @@
   cursor: var(--cursor-pointer);
   color: rgb(var(--c-fg) / 0.85);
 }
-.paint-tool svg {
-  width: 14px;
-  height: 14px;
-  fill: currentColor;
+.paint-tool .px-icon {
+  width: 22px;
+  height: 22px;
 }
 .paint-tool:hover {
   background: rgb(var(--c-accent) / 0.1);
@@ -100,7 +99,7 @@
   appearance: none;
   background: var(--bg-window);
   border: 1px solid var(--paint-chrome);
-  height: 14px;
+  height: 18px;
   padding: 0 4px;
   display: flex;
   align-items: center;

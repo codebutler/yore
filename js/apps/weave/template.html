@@ -22,9 +22,15 @@
             <cb-tab value="console">Console<span class="console-badge" hidden></span></cb-tab>
           </cb-tabs>
           <div class="weave-dev-views">
-            <iframe class="weave-preview-frame" sandbox="allow-same-origin" aria-label="Preview"></iframe>
+            <iframe class="weave-preview-frame" sandbox="allow-same-origin allow-forms" aria-label="Preview"></iframe>
             <div class="weave-store dev-view" hidden></div>
             <div class="weave-request dev-view" hidden>
+              <label class="req-row"><span>Persistence</span>
+                <cb-select class="req-persist">
+                  <option value="sandboxed">Sandboxed</option>
+                  <option value="live">Live</option>
+                </cb-select>
+              </label>
               <label class="req-row"><span>Method</span>
                 <cb-select class="req-method">
                   <option value="GET">GET</option>
@@ -40,7 +46,7 @@
               <label class="req-row req-row-area"><span>POST body</span>
                 <textarea class="req-post" spellcheck="false" placeholder="entry=Hello"></textarea>
               </label>
-              <p class="req-hint">Read by <code>Req.method</code> / <code>Req.path</code> / <code>Req.query("…")</code> / <code>Req.post("…")</code>. Previews never persist, so POST handlers are safe to test here.</p>
+              <p class="req-hint"></p>
             </div>
             <div class="weave-console dev-view" hidden></div>
           </div>

@@ -46,6 +46,14 @@ const SPLIT_KEY = "cb.weave.previewSplit";
 const SPLIT_MIN = 0.2;
 const SPLIT_MAX = 0.8;
 const TREE_SHOWN_KEY = "cb.weave.treeShown";
+// Persistence mode for the preview's Store.set writes. "sandboxed" (default)
+// discards them so the hit counter doesn't tick on every keystroke; "live"
+// flushes to the real store so form submissions can be round-tripped end-to-end.
+const PERSIST_KEY = "cb.weave.persist";
+const HINT_SANDBOXED =
+  "POST handlers run against a snapshot — writes never persist. Switch to Live to round-trip a form submission into the real store.";
+const HINT_LIVE =
+  "Writes hit the real store. Form submissions persist; passive renders (each keystroke) also tick counters. Switch to Sandboxed to test safely.";
 function clampSplit(r) {
   return Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, r));
 }
@@ -55,6 +63,13 @@ function storedSplit() {
     return Number.isFinite(r) ? clampSplit(r) : 0.5;
   } catch {
     return 0.5;
+  }
+}
+function storedPersist() {
+  try {
+    return localStorage.getItem(PERSIST_KEY) === "live" ? "live" : "sandboxed";
+  } catch {
+    return "sandboxed";
   }
 }
 
@@ -158,7 +173,11 @@ export function create() {
       reqPath: /** @type {HTMLInputElement} */ (root.querySelector(".req-path")),
       reqQuery: /** @type {HTMLInputElement} */ (root.querySelector(".req-query")),
       reqPost: /** @type {HTMLTextAreaElement} */ (root.querySelector(".req-post")),
+      reqPersist: /** @type {any} */ (root.querySelector(".req-persist")),
+      reqHint: /** @type {HTMLElement} */ (root.querySelector(".req-hint")),
     };
+    els.reqPersist.value = storedPersist();
+    syncPersistHint();
     editor = createCodeEditor({
       parent: els.text,
       language: "markdown",
@@ -249,7 +268,63 @@ export function create() {
       el.addEventListener("input", schedulePreview);
     }
     els.reqMethod.addEventListener("change", schedulePreview);
+    els.reqPersist.addEventListener("change", () => {
+      try {
+        localStorage.setItem(PERSIST_KEY, els.reqPersist.value);
+      } catch {}
+      syncPersistHint();
+      schedulePreview();
+    });
+    // Forms inside the preview iframe go nowhere on their own (the srcdoc
+    // doc has no real URL). The sandbox is "allow-same-origin allow-forms"
+    // (no scripts), so we reach in from the parent and intercept submit
+    // here — same pattern Surf uses. We translate the form into the request
+    // simulator (method + POST body / GET query) and re-render so the user
+    // sees the page respond exactly as a visitor would. Whether the
+    // Store.set writes persist is determined by the Persistence toggle.
+    els.previewFrame.addEventListener("load", wirePreviewForms);
     updateToggleButton();
+  }
+
+  function wirePreviewForms() {
+    let doc;
+    try {
+      doc = els.previewFrame.contentDocument;
+    } catch {
+      return;
+    }
+    if (!doc) return;
+    doc.addEventListener("submit", onPreviewFormSubmit);
+  }
+
+  function onPreviewFormSubmit(e) {
+    const t = /** @type {HTMLElement} */ (e.target);
+    const formEl = /** @type {HTMLFormElement} */ (t && t.closest ? t.closest("form") : null);
+    if (!formEl) return;
+    e.preventDefault();
+    const fields = [];
+    for (const [k, v] of new FormData(formEl)) {
+      fields.push([k, typeof v === "string" ? v : ""]);
+    }
+    const method = (formEl.getAttribute("method") || "GET").toUpperCase();
+    const action = formEl.getAttribute("action") || "";
+    const pairs = fields.map(([k, v]) => `${k}=${v}`);
+    els.reqMethod.value = method === "POST" ? "POST" : "GET";
+    if (method === "POST") {
+      els.reqPost.value = pairs.join("\n");
+      els.reqQuery.value = "";
+    } else {
+      els.reqQuery.value = pairs.join("&");
+      els.reqPost.value = "";
+    }
+    if (action) els.reqPath.value = action;
+    doPreview();
+  }
+
+  function syncPersistHint() {
+    if (!els.reqHint) return;
+    els.reqHint.textContent =
+      els.reqPersist.value === "live" ? HINT_LIVE : HINT_SANDBOXED;
   }
 
   // Show one dev view, hide the rest. The iframe ("preview") keeps its content
@@ -699,13 +774,16 @@ export function create() {
   }
 
   // The preview runs the page through the SAME renderer the host uses, so
-  // <?wren ?> scripts execute exactly as a visitor would see them — but with
-  // the Request-simulator context, and never persisting (preview: true). Any
-  // script errors are collected and shown in the Console tab.
+  // <?wren ?> scripts execute exactly as a visitor would see them. By default
+  // (Sandboxed) `preview: true` discards Store.set writes so the hit counter
+  // doesn't tick on every keystroke; flip Persistence to Live in the Request
+  // panel to actually flush writes — needed to round-trip a guestbook entry.
+  // Errors and Console.log calls are collected and shown in the Console tab.
   async function doPreview() {
     if (!previewing || !els.previewFrame) return;
     const rel = "/" + (currentPath ? currentPath.split("/").pop() : "");
     const sim = readSimulator(rel);
+    const sandboxed = els.reqPersist.value !== "live";
     // Logs and errors collected in call order so the console reads chronologically.
     const entries = [];
     let out = editor.getValue();
@@ -715,7 +793,7 @@ export function create() {
         query: sim.query,
         method: sim.method,
         post: sim.post,
-        preview: true,
+        preview: sandboxed,
         onError: (e) => entries.push({ kind: "error", ...e }),
         onLog: (msg) => entries.push({ kind: "log", message: msg }),
       });

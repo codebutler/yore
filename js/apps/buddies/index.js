@@ -28,7 +28,7 @@ import * as invite from "./invite-view.js";
 import * as getinfo from "./getinfo-view.js";
 
 import { loadOrCreate as loadIdentity, current as currentIdentity } from "../../identity.js";
-import { ensureOnline, networkState } from "../../network/index.js";
+import { ensureOnline, networkState, SELF } from "../../network/index.js";
 import {
   getLobby,
   getLobbyActions,
@@ -445,12 +445,23 @@ function wireLobbyHandlers() {
   const actions = getLobbyActions();
   if (!actions) return;
 
+  // Map a peerId to a roster record; the SELF loopback target (used when
+  // you message yourself) resolves to our own identity, since we're never
+  // in our own roster.
+  function recordFor(peerId) {
+    if (peerId === SELF) {
+      const me = currentIdentity();
+      return { pubkey: me.signingPubkey, screenName: me.screenName };
+    }
+    return getRecord(peerId);
+  }
+
   actions.recvIm(async (payload, peerId) => {
     if (!payload || !payload.sig) {
       warn("im: dropped malformed payload from", peerId);
       return;
     }
-    const rec = getRecord(peerId);
+    const rec = recordFor(peerId);
     if (!rec) {
       warn("im: no roster record for peerId", peerId, "— peer arrived before presence?");
       return;
@@ -477,13 +488,13 @@ function wireLobbyHandlers() {
     try {
       await actions.sendAck({ ...ackPayload, sig: ackSig }, peerId);
     } catch {}
-    // Auto-reply if away (once per away session per buddy).
-    await maybeAutoReplyAway(rec.pubkey, peerId);
+    // Auto-reply if away (once per away session per buddy) — never to self.
+    if (peerId !== SELF) await maybeAutoReplyAway(rec.pubkey, peerId);
   });
 
   actions.recvAck(async (payload, peerId) => {
     if (!payload || !payload.sig) return;
-    const rec = getRecord(peerId);
+    const rec = recordFor(peerId);
     if (!rec) return;
     const { sig, ...inner } = payload;
     const ok = await verify(inner, sig, rec.pubkey);
@@ -497,7 +508,7 @@ function wireLobbyHandlers() {
 
   actions.recvRead(async (payload, peerId) => {
     if (!payload || !payload.sig) return;
-    const rec = getRecord(peerId);
+    const rec = recordFor(peerId);
     if (!rec) return;
     const { sig, ...inner } = payload;
     const ok = await verify(inner, sig, rec.pubkey);

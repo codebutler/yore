@@ -1,7 +1,7 @@
 export const manifest = {
   label: "Paint",
   kind: "app",
-  category: "tool",
+  category: "studio",
   icon: "px-paint-brush",
   fileIcon: "px-image",
   description: "Pixel image editor.",

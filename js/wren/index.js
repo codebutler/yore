@@ -1,22 +1,26 @@
-// Wren scripting runtime. Loads the Wren VM compiled to WebAssembly
-// (vendor/wren/, built by vendor/wren/build.sh) and runs a script against a
-// host-supplied `Slide` object. See vendor/wren/wren_host.c for the C side
-// of the bridge — the foreign methods there call into `globalThis.__wrenHost`,
-// which we install for the duration of each run.
+// Wren scripting runtime. Loads the Wren VM (compiled to WASM in vendor/wren/,
+// built by vendor/wren/build.sh) and hands out persistent, isolated VMs.
 //
-// Why a serialised queue: the module is built with Emscripten ASYNCIFY so the
-// `answer`/`wait` foreign methods can block the Wren fiber on a JS promise.
-// ASYNCIFY keeps exactly one suspended call stack per module instance, so two
-// overlapping runs would corrupt each other. We chain runs through `tail` to
-// guarantee one at a time.
+// Each createVM() is an independent WrenVM: its modules, variables and heap
+// are its own, so two VMs never see each other's state. Interpreting more
+// source into the same VM reuses its "main" module, so a `var` from one
+// interpret is visible to the next — that's how a caller runs a program in
+// pieces that share scope.
+//
+// Host interaction is dynamic and lives entirely in JS. A VM is created with a
+// `write` sink, an `onError` callback, and a `methods` table. A script reaches
+// the host through the single generic foreign primitive the shim binds,
+// `__Host.call(name, arg)` (both strings, returns a string); a caller layers
+// any nice Wren API (Slide.*, Store.*, …) on top as plain Wren that calls it.
+// Adding a host method is therefore pure JS — no C, no rebuild.
+//
+// Why interprets are serialised: the module is built with Emscripten ASYNCIFY
+// so a host method can block the Wren fiber on a JS promise. ASYNCIFY keeps
+// one suspended stack per module instance, so interprets run one at a time
+// across ALL VMs via `tail`. (VM *state* is isolated regardless; only
+// execution is serialised — moot on JS's single thread.)
 
 import createWrenModule from "../../vendor/wren/wren.mjs";
-
-// Every script is compiled with this line prepended, so a button script can
-// be a bare `Slide.next()` rather than boilerplate. Errors reported in the
-// "main" module have their line numbers shifted back by this many lines.
-const PRELUDE = 'import "slide" for Slide\n';
-const PRELUDE_LINES = 1;
 
 let modulePromise = null;
 function loadModule() {
@@ -24,70 +28,86 @@ function loadModule() {
   return modulePromise;
 }
 
-let tail = Promise.resolve();
+// id → { write, methods, onError }, keyed by the integer the C side stores in
+// each VM's userData and passes back on every write / error / call.
+const hosts = new Map();
+const noop = () => {};
 
+globalThis.__wrenHosts = {
+  write(id, text) {
+    const h = hosts.get(id);
+    if (h) h.write(text);
+  },
+  error(id, type, module, line, message) {
+    const h = hosts.get(id);
+    if (h && h.onError) h.onError(type, module, line, message);
+  },
+  async call(id, name, arg) {
+    const h = hosts.get(id);
+    const fn = h && h.methods[name];
+    if (!fn) return "";
+    const r = await fn(arg);
+    return r == null ? "" : String(r);
+  },
+};
+
+// The generic foreign primitive every host call funnels through, defined once
+// per VM as the first interpret. Callers' Wren APIs are sugar over it. (Not
+// `__Host` — a leading `__` makes Wren parse the name as a static field.)
+const HOST_CLASS = "class Host {\n  foreign static call(name, arg)\n}\n";
+
+let tail = Promise.resolve();
 /**
- * Run Wren [source] with the foreign `Slide` class bound to [host].
- *
- * @param {string} source
- * @param {{
- *   goTo(index: number): void,
- *   count(): number,
- *   index(): number,
- *   beep(): void,
- *   wait(seconds: number): unknown,
- *   answer(message: string): unknown,
- *   openUrl(url: string): void,
- *   openFile(path: string): void,
- *   write?(text: string): void,
- *   error?(type: number, module: string, line: number, message: string): void,
- * }} host
- * @returns {Promise<number>} Wren result: 0 success, 1 compile error, 2 runtime error.
+ * @param {() => Promise<number>} job
+ * @returns {Promise<number>}
  */
-export function runWren(source, host) {
-  const job = () => execute(source, host);
+function enqueue(job) {
   const p = tail.then(job, job);
-  tail = p.then(
-    () => {},
-    () => {},
-  ); // keep the chain alive past failures
+  tail = p.then(noop, noop); // keep the chain alive past a failed run
   return p;
 }
 
-async function execute(source, host) {
-  const Module = await loadModule();
-  globalThis.__wrenHost = adapt(host);
-  const ptr = allocUtf8(Module, PRELUDE + String(source ?? ""));
+async function interpret(Module, id, source) {
+  const ptr = allocUtf8(Module, String(source ?? ""));
   try {
-    return await Module.ccall("wren_run", "number", ["number"], [ptr], { async: true });
+    return await Module.ccall("wren_vm_interpret", "number", ["number", "number"], [id, ptr], {
+      async: true,
+    });
   } finally {
     Module._free(ptr);
-    globalThis.__wrenHost = null;
   }
 }
 
-// Normalise the host into exactly the shape wren_host.c's EM_JS bridges call,
-// coercing numbers to ints, wrapping the async methods in Promises, and
-// supplying console-logging defaults for write/error.
-function adapt(host) {
+/**
+ * Create an isolated, persistent Wren VM.
+ *
+ * @param {{
+ *   write?: (text: string) => void,
+ *   methods?: Record<string, (arg: string) => unknown>,
+ *   onError?: (type: number, module: string, line: number, message: string) => void,
+ * }} [opts]
+ * @returns {Promise<{
+ *   id: number,
+ *   interpret: (source: string) => Promise<number>,
+ *   dispose: () => void,
+ * }>} interpret resolves to the Wren result (0 ok / 1 compile / 2 runtime).
+ */
+export async function createVM(opts = {}) {
+  const Module = await loadModule();
+  const id = Module.ccall("wren_vm_new", "number", [], []);
+  if (id < 0) throw new Error("wren: VM table full");
+  hosts.set(id, {
+    write: opts.write || noop,
+    methods: opts.methods || {},
+    onError: opts.onError,
+  });
+  await enqueue(() => interpret(Module, id, HOST_CLASS));
   return {
-    goTo: (i) => host.goTo(i | 0),
-    count: () => host.count() | 0,
-    index: () => host.index() | 0,
-    beep: () => host.beep(),
-    openUrl: (url) => host.openUrl(url),
-    openFile: (path) => host.openFile(path),
-    answer: (message) => Promise.resolve(host.answer(message)),
-    wait: (seconds) => Promise.resolve(host.wait(seconds)),
-    write:
-      host.write ||
-      ((text) => {
-        if (text !== "\n") console.log("[wren]", String(text).replace(/\n$/, ""));
-      }),
-    error: (type, module, line, message) => {
-      const adjusted = module === "main" && line >= 0 ? line - PRELUDE_LINES : line;
-      if (host.error) host.error(type, module, adjusted, message);
-      else console.warn("[wren] error", module, adjusted, message);
+    id,
+    interpret: (source) => enqueue(() => interpret(Module, id, source)),
+    dispose() {
+      Module.ccall("wren_vm_free", null, ["number"], [id]);
+      hosts.delete(id);
     },
   };
 }

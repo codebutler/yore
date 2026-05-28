@@ -1,49 +1,53 @@
-// Browser — a windowed web browser. URL bar accepts:
-//   - http(s)://...           → iframe loads via the Wayback Machine at
-//                               2003-MM-DD (today's real month/day, year
-//                               forced to 2003). The URL bar shows the
-//                               original URL; the time-warp is silent.
-//   - file:///Home/Documents/foo.md → markdown rendered via srcdoc. Pages
-//                                     with inline body (e.g. the seeded
-//                                     /Home/Shared welcome) and pages read
-//                                     back from a peer over net-fs both
-//                                     surface this way.
-// Bare VFS paths typed in the bar are accepted as a convenience and
-// normalized to file:// for display.
+// Surf — a browser for the in-world web. Closed-loop: there is no real
+// internet here. The URL bar accepts:
+//   - surf://<host>/<path>   → a page served by a peer's web server
+//                              (js/net-web). The host runs any `<?wren ?>`
+//                              blocks before sending, so we only ever receive
+//                              rendered output — markdown, or raw HTML for
+//                              .html pages — never script source.
+//   - file:///Home/…         → a local page (your own site, or any webpage
+//                              record). Script blocks run locally so you
+//                              see your hit counter tick while editing.
+//   - a bare name            → treated as surf://<name>/
+// A `/path` typed in the bar is normalized to file:// for display.
 //
-// Multi-instance: opening a page (file-opener.openEntry routes here via
-// the registry's `opens: ['webpage']`) always spawns a fresh window. The
-// Start menu's launch toggles a single "registry-owned" window so the
-// icon's active-state has a deterministic answer.
+// The sidebar lists your own site plus every server discovered on the
+// network (live). Authoring lives in a separate editor app — Surf is the
+// read side.
 //
-// Markdown renderer is intentionally minimal — paragraphs, headings, bold,
-// links, inline images.
+// Multi-instance: every Start-menu launch / openFile / surf: link opens a
+// fresh window with its own history + sidebar.
 
 import { importCss } from "../../css-import.js";
-import { tooltip } from "../../tooltip.js";
-// Adopted into each window's shadow root by mountWindow (via the manifest's
-// `styles`), not the global document — Surf windows are isolated, so the
-// loaded page's CSS can't leak into our chrome and ours can't leak out.
-// Tokens/cursor vars still inherit through the shadow boundary. Kept as a
-// promise; resolveAppSheets awaits it.
+// Adopted into the window's shadow root by mountWindow (via the manifest's
+// `styles`), not the global document — the window is isolated.
 const styleSheet = importCss(import.meta.url, "./style.css");
 
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { mountWindow } from "../../app-mount.js";
 import { appWindows } from "../../app-registry.js";
 import { loadTemplate } from "../../template-loader.js";
-import { resolveAlias, stat as vfsStat } from "../../vfs/index.js";
-import { yyyymmdd } from "../../time.js";
-import { escapeHtml, mdToHtml, wrapMarkdownHtml } from "../../markdown.js";
+import { resolveAlias, stat as vfsStat, list as vfsList } from "../../vfs/index.js";
+import { escapeHtml, wrapPageDoc, isHtmlPath } from "../../markdown.js";
+import {
+  getServers,
+  onServersChanged,
+  resolveHost,
+  hostnameFor,
+  fetchPage,
+  fetchPost,
+  ensureNetworkForBrowse,
+  isReady,
+  onReady,
+} from "../../net-web/index.js";
+import { networkState } from "../../network/index.js";
 
 // ── URL helpers ─────────────────────────────────────────────────────────
 
-// VFS path → file:// URL for display.
 function vfsToFileUrl(path) {
   return "file://" + path;
 }
 
-// file:// URL or bare /path → VFS path. Returns null for non-file URLs.
 function fileUrlToVfs(url) {
   if (url.startsWith("file:///")) return "/" + url.slice("file:///".length);
   if (url.startsWith("file://")) return url.slice("file://".length) || "/";
@@ -51,29 +55,24 @@ function fileUrlToVfs(url) {
   return null;
 }
 
+function isSurf(url) {
+  return /^surf:\/\//i.test(url);
+}
 function isHttp(url) {
   return /^https?:\/\//i.test(url);
 }
-
-// Wayback Machine wrapper. The site reads as "browsing the 2003 web" —
-// js/time.js owns the date stamp (real month/day, year pinned to 2003).
-// Wayback redirects to the nearest snapshot if there's no exact match.
-function waybackUrl(url) {
-  return `https://web.archive.org/web/${yyyymmdd()}/${url}`;
+function hasScheme(url) {
+  return /^[a-z][a-z0-9+.-]*:/i.test(url);
 }
 
 // ── Per-window instance factory ─────────────────────────────────────────
-//
-// Surf is multi-window: every Start-menu launch and every openFile call
-// gets a fresh window (no caching). Each window owns its own back/forward
-// history via closures stashed on `win._surfInstance`.
 
 async function makeBrowserInstance(initialUrl) {
   const win = await mountWindow({
     app: "surf",
     title: "Surf",
-    width: 720,
-    height: 480,
+    width: 760,
+    height: 520,
     isolated: true,
     styles: [styleSheet],
     body: () => loadTemplate("js/apps/surf/template.html", "tpl-surf"),
@@ -88,51 +87,60 @@ async function makeBrowserInstance(initialUrl) {
 }
 
 function wireUpInstance(win, root) {
-  // Each Surf window owns its own captured shadow root — body queries go
-  // through `root`, never `win.querySelector`, so one window can't reach
-  // into another's content. Chrome (titlebar) still lives in the light DOM.
   const frame = /** @type {HTMLIFrameElement} */ (root.querySelector(".browser-frame"));
   const urlInput = /** @type {HTMLInputElement} */ (root.querySelector(".browser-url"));
   const backBtn = root.querySelector('cb-tool-button[act="back"]');
   const forwardBtn = root.querySelector('cb-tool-button[act="forward"]');
-  const reloadBtn = root.querySelector('cb-tool-button[act="reload"]');
-  const goBtn = root.querySelector('cb-tool-button[act="go"]');
   const form = root.querySelector(".browser-url-form");
   const throbber = /** @type {HTMLElement} */ (root.querySelector(".browser-throbber"));
+  const sidebar = /** @type {any} */ (root.querySelector(".browser-sidebar"));
 
-  // Tooltips: these elements live in the shadow root, so the global
-  // data-tooltip scraper (which delegates off document) can't see them —
-  // wire each directly via the per-element tooltip() API instead.
-  if (throbber) tooltip(throbber, "Idle");
-  if (backBtn) tooltip(backBtn, "Back");
-  if (forwardBtn) tooltip(forwardBtn, "Forward");
-  if (reloadBtn) tooltip(reloadBtn, "Reload");
-  if (goBtn) tooltip(goBtn, "Go");
+  // srcdoc content gets allow-same-origin (but NOT allow-scripts) so the
+  // page can't run JS yet we can still read its DOM to intercept in-page
+  // link clicks and route them through our own navigation.
+  const SRCDOC_SANDBOX = "allow-same-origin allow-forms";
+  const ASSET_SANDBOX = "";
+
+  let activeValue = null; // sidebar selection: <pubkey>
 
   function setLoading(isLoading) {
     throbber?.classList.toggle("is-loading", isLoading);
-    if (throbber) tooltip(throbber, isLoading ? "Loading…" : "Idle");
+    throbber?.setAttribute("data-tooltip", isLoading ? "Loading…" : "Idle");
   }
 
   const back = [];
   const forward = [];
-  let current = null; // { url } — the canonical URL string in the bar
-  // Set just before any programmatic load() so the resulting iframe
-  // `load` event is recognized as ours, not a user link-click.
+  let current = null;
   let pendingLoad = false;
+  // A surf:// url awaiting connectivity — re-loaded automatically when the
+  // web becomes reachable (see onReady / networkState subscriptions below).
+  let pendingReload = null;
 
-  // Real web pages need both flags so cookies/storage work on the loaded
-  // origin and the page's own scripts run. Chrome warns that this combo
-  // lets the iframe escape its sandbox — only relevant for same-origin
-  // content, which the Wayback proxy is not.
-  const SRC_SANDBOX =
-    "allow-scripts allow-same-origin allow-popups allow-forms allow-popups-to-escape-sandbox";
-  // srcdoc content is same-origin with us, so we deliberately drop
-  // allow-same-origin (and scripts — our generated HTML has none).
-  const SRCDOC_SANDBOX = "";
+  // The URL bar shows a friendly form (surf://<hostname>/…) when blurred and
+  // the real underlying address (surf://<pubkey>/…) when focused — like a
+  // real browser. `current` carries {url, pubkey, hostname, path} for surf
+  // pages; for local/blank pages just {url}.
+  let editing = false;
+  function displayUrl(cur) {
+    if (!cur || !cur.url) return "";
+    if (cur.pubkey && cur.hostname) return "surf://" + cur.hostname + (cur.path || "/");
+    return cur.url;
+  }
+  function paintUrlBar() {
+    if (!editing) urlInput.value = displayUrl(current);
+  }
+  urlInput.addEventListener("focus", () => {
+    editing = true;
+    urlInput.value = current?.url || "";
+    urlInput.select();
+  });
+  urlInput.addEventListener("blur", () => {
+    editing = false;
+    paintUrlBar();
+  });
 
   function setSrc(url) {
-    frame.setAttribute("sandbox", SRC_SANDBOX);
+    frame.setAttribute("sandbox", ASSET_SANDBOX);
     frame.removeAttribute("srcdoc");
     frame.src = url;
   }
@@ -143,83 +151,301 @@ function wireUpInstance(win, root) {
   }
 
   function setLabel(label) {
-    // Page title / URL only — the "Surf" app name reads in the taskbar
-    // app icon, so doubling it up in the titlebar is just chrome noise.
-    // Fall back to "Surf" only when there's literally nothing to show
-    // (fresh blank page, pre-navigation). setTitle updates both the
-    // rendered titlebar text and the `label` attribute (which the
-    // taskbar's title observer watches).
-    win.setTitle(label || "Surf");
+    const next = label || "Surf";
+    const titleEl = win.querySelector(".cb-title-label");
+    if (titleEl?.firstChild) titleEl.firstChild.nodeValue = next;
+    win.setAttribute("label", next);
   }
 
   function updateNavButtons() {
-    // cb-tool-button isn't a form element, so .disabled doesn't reflect
-    // to the attribute or trigger :disabled styling. Use the attribute.
     backBtn.toggleAttribute("disabled", back.length === 0);
     forwardBtn.toggleAttribute("disabled", forward.length === 0);
   }
 
+  // Render a page body into the frame. `isHtml` pages (.html) skip the
+  // Markdown pass — the body is already HTML; the chrome wrapper still applies.
+  function renderMarkdown(text, isHtml = false) {
+    setSrcdoc(wrapPageDoc(text, { html: isHtml }));
+  }
+
+  // ── Sidebar (server discovery) ──────────────────────────────────────
+
+  function makeSection(header) {
+    const sec = document.createElement("cb-sidebar-section");
+    if (header) sec.setAttribute("header", header);
+    return sec;
+  }
+  function makeItem(value, label, subtitle) {
+    const it = document.createElement("cb-sidebar-item");
+    it.setAttribute("value", value);
+    const lbl = document.createElement("span");
+    lbl.className = "browser-server-name";
+    lbl.textContent = label;
+    it.appendChild(lbl);
+    if (subtitle && subtitle !== label) {
+      const sub = document.createElement("span");
+      sub.className = "browser-server-host";
+      sub.textContent = subtitle;
+      it.appendChild(sub);
+    }
+    return it;
+  }
+
+  function renderSidebar() {
+    while (sidebar.firstChild) sidebar.removeChild(sidebar.firstChild);
+
+    const all = getServers();
+    const me = all.find((s) => s.isSelf);
+    const peers = all.filter((s) => !s.isSelf).sort((a, b) => a.hostname.localeCompare(b.hostname));
+
+    if (me) {
+      const mine = makeSection("My Site");
+      mine.appendChild(makeItem(me.pubkey, me.hostname));
+      sidebar.appendChild(mine);
+    }
+
+    const sec = makeSection("Servers");
+    if (peers.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "browser-sidebar-empty";
+      empty.textContent = "No servers found.";
+      sec.appendChild(empty);
+    } else {
+      for (const s of peers) sec.appendChild(makeItem(s.pubkey, s.hostname));
+    }
+    sidebar.appendChild(sec);
+
+    if (activeValue) sidebar.value = activeValue;
+  }
+
+  // Each sidebar entry is a pubkey; navigate by pubkey (collision-free).
+  // Self-requests loop back in the net-web layer (no special-casing here).
+  sidebar.addEventListener("sidebar-change", (/** @type {CustomEvent} */ e) => {
+    if (e.detail.value) navigate("surf://" + e.detail.value + "/");
+  });
+
+  // ── Loading ─────────────────────────────────────────────────────────
+
   async function load(url) {
-    urlInput.value = url;
+    if (!editing) urlInput.value = url;
     pendingLoad = true;
     setLoading(true);
+    syncSidebarSelection(url);
 
-    if (isHttp(url)) {
-      setLabel(url);
-      setSrc(waybackUrl(url));
+    if (isSurf(url)) {
+      await loadSurf(url);
       return;
     }
-
+    if (isHttp(url)) {
+      showUnsupported(url);
+      setLoading(false);
+      return;
+    }
     const vfsPath = fileUrlToVfs(url);
     if (vfsPath) {
-      let entry = null;
-      try {
-        entry = (await resolveAlias(vfsPath)) ?? (await vfsStat(vfsPath));
-      } catch {
-        /* fall through */
-      }
-      if (entry && entry.type === "webpage" && (entry.body || entry.file)) {
-        setLabel(entry.title || entry.name);
-        // Inline body wins over file URL — used by seeded/dynamic content
-        // (e.g. /Home/Shared welcome) and by markdown read back from a
-        // peer's VFS over net-fs (no same-origin URL to fetch).
-        if (typeof entry.body === "string") {
-          renderMarkdown(entry.body);
-        } else if (entry.file.endsWith(".md")) {
-          await loadMarkdown(entry.file);
-        } else {
-          setSrc(entry.file);
-        }
-        return;
-      }
+      await loadLocal(url, vfsPath);
+      return;
+    }
+    // Bare token with some other scheme we don't handle.
+    showUnsupported(url);
+    setLoading(false);
+  }
+
+  async function loadSurf(url) {
+    let u;
+    try {
+      u = new URL(url);
+    } catch {
       showNotFound(url);
+      setLoading(false);
+      return;
+    }
+    const authority = decodeURIComponent(u.hostname || u.pathname || "");
+    const path = u.pathname && u.pathname !== "" ? u.pathname : "/";
+    const query = {};
+    for (const [k, v] of u.searchParams) query[k] = v;
+
+    ensureNetworkForBrowse();
+    const pubkey = resolveHost(authority);
+    if (!pubkey) {
+      // Can't resolve yet. While the web is still joining it's transient —
+      // show Connecting and retry on ready; once ready it's a real miss.
+      if (!isReady()) {
+        pendingReload = url;
+        showConnecting(authority);
+      } else {
+        pendingReload = null;
+        showServerOffline(authority);
+      }
+      setLoading(false);
       return;
     }
 
-    // Bare token — treat as a search-like fallback by trying https://.
-    await navigate("https://" + url);
+    // Canonicalize the bar to the pubkey address; carry the hostname so the
+    // blurred bar + titlebar can show the friendly name.
+    const pathWithQuery = path + (u.search || "");
+    if (current) {
+      current.url = "surf://" + pubkey + pathWithQuery;
+      current.pubkey = pubkey;
+      current.path = pathWithQuery;
+      current.hostname = hostnameFor(pubkey) || null;
+    }
+    paintUrlBar();
+    setLabel(current?.hostname || authority);
+    try {
+      const page = await fetchPage(pubkey, path, query);
+      pendingReload = null;
+      if (current && page && typeof page.hostname === "string") {
+        current.hostname = page.hostname; // server tells us its hostname
+        paintUrlBar();
+      }
+      setLabel(current?.hostname || authority);
+      renderMarkdown(
+        typeof page?.body === "string" ? page.body : "",
+        isHtmlPath(page?.path || path),
+      );
+    } catch (e) {
+      const code = (e && e.code) || "";
+      const label = current?.hostname || authority;
+      if (code === "EOFFLINE" || code === "ESEND") {
+        // Room still joining → Connecting + retry when ready.
+        pendingReload = url;
+        showConnecting(label);
+      } else if (code === "EDISABLED") {
+        const self = getServers().find((s) => s.isSelf);
+        pendingReload = null;
+        showDisabled(label, !!self && self.pubkey === pubkey);
+      } else {
+        pendingReload = null;
+        showError(label, e);
+      }
+    } finally {
+      setLoading(false);
+    }
   }
 
-  function renderMarkdown(text) {
-    setSrcdoc(wrapMarkdownHtml(mdToHtml(text)));
+  async function loadLocal(url, vfsPath) {
+    let entry = null;
+    try {
+      entry = (await resolveAlias(vfsPath)) ?? (await vfsStat(vfsPath));
+    } catch {
+      /* fall through */
+    }
+
+    if (entry && entry.type === "folder") {
+      const home = await resolveLocalHome(vfsPath);
+      if (home) {
+        entry = home;
+        vfsPath = home.path || vfsPath;
+      }
+    }
+
+    if (entry && (entry.type === "webpage" || entry.type === "note")) {
+      // file:// is a raw VFS view — render the stored markdown as-is, never
+      // executing `<?wren ?>`. To run your own site's scripts, view it via
+      // its surf://<pubkey>/ address ("My Site"), which loops back through
+      // the host the same way a peer's request does.
+      setLabel(entry.title || entry.name);
+      if (typeof entry.body === "string") {
+        renderMarkdown(entry.body, isHtmlPath(entry.path || entry.name || vfsPath));
+      } else if (entry.file && entry.file.endsWith(".md")) {
+        const text = await fetchText(entry.file);
+        if (text == null) showNotFound(url);
+        else renderMarkdown(text);
+      } else if (entry.file) {
+        setSrc(entry.file);
+      } else {
+        renderMarkdown("");
+      }
+      setLoading(false);
+      return;
+    }
+    showNotFound(url);
+    setLoading(false);
   }
 
-  async function loadMarkdown(fileUrl) {
-    let text;
+  async function resolveLocalHome(folderPath) {
+    let entries = [];
+    try {
+      entries = await vfsList(folderPath);
+    } catch {
+      return null;
+    }
+    const pages = entries.filter((e) => e.type === "webpage" || e.type === "note");
+    const idx = pages.find((e) => /^index(\.\w+)?$/i.test(e.name));
+    const pick = idx || pages[0];
+    if (!pick) return null;
+    try {
+      return await vfsStat(pick.path);
+    } catch {
+      return null;
+    }
+  }
+
+  async function fetchText(fileUrl) {
     try {
       const res = await fetch(fileUrl);
       if (!res.ok) throw new Error("HTTP " + res.status);
-      text = await res.text();
+      return await res.text();
     } catch {
-      showNotFound(fileUrl);
-      return;
+      return null;
     }
-    renderMarkdown(text);
   }
 
   function showNotFound(url) {
     setLabel("Not found");
-    setSrcdoc(notFoundDoc(url));
+    setSrcdoc(messageDoc("Not found", `<code>${escapeHtml(url)}</code> could not be loaded.`));
+  }
+  function showServerOffline(host) {
+    setLabel("Server offline");
+    setSrcdoc(
+      messageDoc(
+        "Server offline",
+        `No server named <code>${escapeHtml(host)}</code> is online right now. It may be offline, or you may still be connecting.`,
+      ),
+    );
+  }
+  function showUnsupported(url) {
+    setLabel("Surf");
+    setSrcdoc(
+      messageDoc(
+        "Closed-loop web",
+        `Surf only browses the in-world web. <code>${escapeHtml(url)}</code> points outside it.`,
+      ),
+    );
+  }
+  function showError(host, e) {
+    setLabel("Error");
+    setSrcdoc(
+      messageDoc(
+        "Couldn’t load page",
+        `<code>${escapeHtml(host)}</code> returned <code>${escapeHtml((e && e.code) || "an error")}</code>.`,
+      ),
+    );
+  }
+  function showConnecting(label) {
+    setLabel("Connecting…");
+    setSrcdoc(
+      messageDoc(
+        "Connecting…",
+        `Joining the network — <code>${escapeHtml(label)}</code> will load automatically once you're connected.`,
+      ),
+    );
+  }
+  function showOffline() {
+    setLabel("Offline");
+    setSrcdoc(messageDoc("You're offline", "Connect to the network to browse the in-world web."));
+  }
+  function showDisabled(label, isSelf) {
+    setLabel("Not sharing");
+    setSrcdoc(
+      messageDoc(
+        "Not sharing",
+        isSelf
+          ? "Your web site isn't being served. Turn on <b>Serve my web site</b> in Sharing settings."
+          : `<code>${escapeHtml(label)}</code> isn't sharing a web site right now.`,
+      ),
+    );
   }
 
   function setBlank() {
@@ -227,12 +453,21 @@ function wireUpInstance(win, root) {
     urlInput.value = "";
     setLabel(null);
     current = null;
+    activeValue = null;
     updateNavButtons();
   }
 
+  // ── Navigation / history ────────────────────────────────────────────
+
+  function normalizeInput(url) {
+    if (url.startsWith("/")) return vfsToFileUrl(url);
+    if (!hasScheme(url))
+      return "surf://" + url.replace(/^\/+/, "") + (url.includes("/") ? "" : "/");
+    return url;
+  }
+
   async function navigate(url) {
-    // Normalize bare /paths to file:// form so the bar always shows a URL.
-    if (url.startsWith("/")) url = vfsToFileUrl(url);
+    url = normalizeInput(url);
     if (current && current.url !== url) {
       back.push(current);
       forward.length = 0;
@@ -249,7 +484,6 @@ function wireUpInstance(win, root) {
     updateNavButtons();
     await load(current.url);
   }
-
   async function goForward() {
     if (forward.length === 0) return;
     if (current) back.push(current);
@@ -264,30 +498,125 @@ function wireUpInstance(win, root) {
     navigate(value);
   }
 
-  // Sync the URL bar + history when the user clicks a link inside the iframe.
-  // Only works for same-origin pages; cross-origin (Wayback) throws on
-  // contentWindow access and is silently skipped.
-  frame.addEventListener("load", async () => {
+  // Highlight the matching sidebar item for the current URL.
+  function syncSidebarSelection(url) {
+    if (isSurf(url)) {
+      try {
+        const host = decodeURIComponent(new URL(url).hostname || "");
+        activeValue = resolveHost(host);
+      } catch {
+        activeValue = null;
+      }
+    } else {
+      activeValue = null;
+    }
+    if (activeValue) sidebar.value = activeValue;
+  }
+
+  // In-page link interception: srcdoc is same-origin (no scripts), so we
+  // can read the document and route <a> clicks through our navigator.
+  frame.addEventListener("load", () => {
     setLoading(false);
     if (pendingLoad) {
       pendingLoad = false;
-      return;
     }
-    let raw;
+    let doc;
     try {
-      raw = frame.contentWindow.location.href;
+      doc = frame.contentDocument;
     } catch {
       return;
     }
-    if (!raw || raw === "about:blank" || raw === "about:srcdoc") return;
-    if (current && current.url === raw) return;
-    if (current) back.push(current);
-    forward.length = 0;
-    current = { url: raw };
-    urlInput.value = raw;
-    setLabel(raw);
-    updateNavButtons();
+    if (!doc) return;
+    doc.addEventListener("click", (e) => {
+      const target = /** @type {HTMLElement} */ (e.target);
+      const a = target.closest && target.closest("a[href]");
+      if (!a) return;
+      e.preventDefault();
+      const href = a.getAttribute("href");
+      if (href) onLinkClick(href);
+    });
+    doc.addEventListener("submit", (e) => {
+      const t = /** @type {HTMLElement} */ (e.target);
+      const formEl = /** @type {HTMLFormElement} */ (t && t.closest ? t.closest("form") : null);
+      if (!formEl) return;
+      e.preventDefault();
+      const fields = {};
+      for (const [k, v] of new FormData(formEl)) fields[k] = typeof v === "string" ? v : "";
+      const method = (formEl.getAttribute("method") || "get").toLowerCase();
+      onFormSubmit(method, fields);
+    });
   });
+
+  function onFormSubmit(method, fields) {
+    if (method === "post") {
+      submitPost(fields);
+      return;
+    }
+    // GET form: re-load the current page with the fields as the query string
+    // (a safe, bookmarkable read — script sees them via Req.query("…")).
+    if (!current || !current.url) return;
+    let u;
+    try {
+      u = new URL(current.url);
+    } catch {
+      return;
+    }
+    const params = new URLSearchParams();
+    for (const [k, v] of Object.entries(fields)) params.set(k, v);
+    u.search = params.toString();
+    navigate(u.href);
+  }
+
+  // POST sends the fields in the request body and re-renders the same page in
+  // place — the URL never changes and carries no data, so a reload is a plain
+  // GET (no body) that can't repeat the mutation. The script reads the body
+  // via Req.post("…").
+  async function submitPost(fields) {
+    if (!current || !current.pubkey) return;
+    let path = "/";
+    try {
+      path = new URL(current.url).pathname || "/";
+    } catch {
+      /* keep "/" */
+    }
+    setLoading(true);
+    try {
+      const page = await fetchPost(current.pubkey, path, fields);
+      if (page && typeof page.hostname === "string") {
+        current.hostname = page.hostname;
+        paintUrlBar();
+      }
+      renderMarkdown(
+        typeof page?.body === "string" ? page.body : "",
+        isHtmlPath(page?.path || path),
+      );
+    } catch (e) {
+      const code = (e && e.code) || "";
+      const label = current?.hostname || path;
+      if (code === "EDISABLED") {
+        const self = getServers().find((s) => s.isSelf);
+        showDisabled(label, !!self && self.pubkey === current.pubkey);
+      } else {
+        showError(label, e);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function onLinkClick(href) {
+    if (isHttp(href)) {
+      showUnsupported(href);
+      return;
+    }
+    let resolved = href;
+    try {
+      resolved = new URL(href, current?.url || "").href;
+    } catch {
+      /* keep raw */
+    }
+    navigate(resolved);
+  }
 
   root
     .querySelector(".browser-toolbar")
@@ -312,6 +641,40 @@ function wireUpInstance(win, root) {
     submit();
   });
 
+  // Initial sidebar + live updates (self-cleaning once the window closes).
+  renderSidebar();
+  const unsub = onServersChanged(() => {
+    if (!win.isConnected) {
+      unsub();
+      return;
+    }
+    renderSidebar();
+  });
+
+  // Auto-retry a pending load when the web becomes reachable (room joined or
+  // a peer appeared).
+  const unsubReady = onReady(() => {
+    if (!win.isConnected) {
+      unsubReady();
+      return;
+    }
+    if (pendingReload) load(pendingReload);
+  });
+  // A cancelled/failed dial turns a pending "Connecting…" into a real offline
+  // error; coming online retries the pending load.
+  const unsubNet = networkState.on((next, prev) => {
+    if (!win.isConnected) {
+      unsubNet();
+      return;
+    }
+    if (prev === undefined) return;
+    if (next === "online" && pendingReload) load(pendingReload);
+    else if (next === "offline" && pendingReload) {
+      pendingReload = null;
+      showOffline();
+    }
+  });
+
   updateNavButtons();
 
   return {
@@ -325,12 +688,6 @@ function wireUpInstance(win, root) {
 }
 
 // ── Public surface ──────────────────────────────────────────────────────
-//
-// Surf opens a fresh window on every launch — Start menu, taskbar,
-// openFile, all create a new browser instance. The registry tracks the
-// live windows via appWindows('surf'); isVisible reports true when any
-// of them is not minimized + not closed. Quitting the app sweeps every
-// open Surf window via maybeQuit's resource cleanup.
 
 export function create() {
   function isVisible() {
@@ -338,53 +695,51 @@ export function create() {
   }
 
   async function show(opts) {
+    ensureNetworkForBrowse();
     const inst = await makeBrowserInstance(opts?.url);
     showWindowGroup(inst.win);
   }
 
-  // The taskbar "hide" for a multi-instance app like Surf is per-window
-  // (driven by the individual task buttons). The aggregate hide() called
-  // when the Start-menu icon toggles off minimizes every visible window
-  // so re-launching them via the icon makes a fresh one rather than
-  // un-minimizing them.
   function hide() {
     for (const w of appWindows("surf")) {
       if (!w.classList.contains("minimized")) hideWindowGroup(w);
     }
   }
 
-  // File-opener entry point. Called by the registry's openFile adapter
-  // when a `page` type is double-clicked, or when a shortcut whose target
-  // resolves to a page is followed. Same fresh-window path as Start-menu
-  // launch, just with an initial URL.
   async function openFile(entry) {
     const url = entry?.path ? vfsToFileUrl(entry.path) : entry?.file;
     if (!url) return;
-    await makeBrowserInstance(url);
+    const inst = await makeBrowserInstance(url);
+    showWindowGroup(inst.win);
   }
 
-  return { show, hide, isVisible, openFile };
+  // surf:// scheme entry point (js/url-schemes.js). Opens a fresh window
+  // pointed at the link's target.
+  async function openUrl(url) {
+    const raw = typeof url === "string" ? url : (url && url.href) || "";
+    ensureNetworkForBrowse();
+    const inst = await makeBrowserInstance(raw);
+    showWindowGroup(inst.win);
+  }
+
+  return { show, hide, isVisible, openFile, openUrl };
 }
 
 function blankDoc() {
-  return `<!doctype html><html><head><style>
-    body { font-family: 'Geist Mono', monospace; padding: 32px; color: rgb(40 60 120 / 0.6); background: #f2f6fa; }
-    @media (prefers-color-scheme: dark) {
-      body { color: rgb(180 215 255 / 0.7); background: #151e2c; }
-    }
-  </style></head><body>about:blank</body></html>`;
+  return messageDoc(
+    "The in-world web",
+    "Pick a server from the sidebar to visit it, type a computer name in the address bar, or open your own site under <b>My Site</b>.",
+  );
 }
 
-function notFoundDoc(url) {
-  return `<!doctype html><html><head><style>
-    body { font-family: 'Geist Mono', monospace; padding: 32px; color: rgb(40 60 120 / 0.7); background: #f2f6fa; }
+function messageDoc(heading, html) {
+  return `<!doctype html><html><head><meta charset="utf-8"><style>
+    body { font-family: 'Geist Mono', monospace; padding: 32px 40px; color: rgb(40 60 120 / 0.75); background: #f2f6fa; line-height: 1.5; max-width: 640px; }
+    h2 { font-weight: 600; margin: 0 0 12px; }
     code { background: rgb(40 70 140 / 0.08); padding: 2px 6px; border-radius: 2px; }
     @media (prefers-color-scheme: dark) {
       body { color: rgb(180 215 255 / 0.85); background: #151e2c; }
-      code { background: rgb(120 180 255 / 0.1); }
+      code { background: rgb(120 180 255 / 0.12); }
     }
-  </style></head><body>
-    <h2>Not found</h2>
-    <p><code>${escapeHtml(url)}</code> could not be loaded.</p>
-  </body></html>`;
+  </style></head><body><h2>${heading}</h2><p>${html}</p></body></html>`;
 }

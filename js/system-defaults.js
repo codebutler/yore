@@ -21,6 +21,7 @@ import {
 } from "./vfs/index.js";
 import { getIdentity, getSharedPaths, setSharedPaths } from "./net-fs/identity.js";
 import { DEFAULT_SHARED } from "./net-fs/protocol.js";
+import { SITE_ROOT } from "./net-web/config.js";
 
 // Bump when the default desktop layout changes shape (icons added,
 // removed, repositioned).
@@ -30,6 +31,8 @@ const QUICKLAUNCH_SEED_VERSION = 10;
 const QUICKLAUNCH_SEED_VERSION_KEY = "cb.quicklaunch-seed-version";
 const SHARED_SEED_VERSION = 1;
 const SHARED_SEED_VERSION_KEY = "cb.shared-seed-version";
+const SITE_SEED_VERSION = 3;
+const SITE_SEED_VERSION_KEY = "cb.site-seed-version";
 const STARTUP_SEED_VERSION = 4;
 const STARTUP_SEED_VERSION_KEY = "cb.startup-seed-version";
 const STICKIES_SEED_VERSION = 2;
@@ -299,6 +302,93 @@ under \`/Network/<your hostname>/Shared\`.
   }
 }
 
+// One-time seed for /Home/Site — the auto-created home page for the in-world
+// web (served by net-web, browsed in Surf). Ships the classic CGI-era hit
+// counter as a `<?wren ?>` block so server-side scripting + the Store sandbox
+// work out of the box. One fixed site per machine — no name, no config.
+async function seedSite() {
+  const stored = parseInt(localStorage.getItem(SITE_SEED_VERSION_KEY) || "0", 10);
+  if (stored === SITE_SEED_VERSION) return;
+  let hostname = "MY-COMPUTER";
+  try {
+    hostname = (await getIdentity()).hostname || hostname;
+  } catch (err) {
+    console.warn("[system-defaults] site seed deferred — no identity:", err);
+    return;
+  }
+  const indexPath = SITE_ROOT + "/index.md";
+  try {
+    await mkdir(SITE_ROOT, { icon: appFolderIcon("px-globe") }).catch(() => {});
+  } catch (err) {
+    console.warn("[system-defaults] site mkdir failed:", err);
+  }
+  const body = `# Welcome to ${hostname}
+
+You've reached my little corner of the in-world web. Thanks for surfing by!
+
+<?wren
+// Page logic up top: bump the counter, fold in any new guestbook signature,
+// then expose the pieces the markup echoes inline below.
+var n = (Store.get("hits") || 0) + 1
+Store.set("hits", n)
+var padded = n.toString
+while (padded.count < 6) {
+  padded = "0" + padded
+}
+var digits = ""
+for (ch in padded) {
+  digits = digits + "<span class=d>" + ch + "</span>"
+}
+
+var book = Store.get("guestbook") || ""
+var entry = Req.post("entry")
+if (entry != null && entry != "") {
+  book = book + "- " + entry + "\\n"
+  Store.set("guestbook", book)
+}
+var signatures = book == "" ? "_No signatures yet — be the first!_" : book
+?>
+
+<style>
+.hit-counter { display: inline-flex; align-items: center; gap: 10px; margin: 6px 0 22px; font-family: 'VT323', 'Courier New', monospace; }
+.hit-counter .label { font-size: 20px; letter-spacing: 0.12em; text-transform: uppercase; color: rgb(var(--c-fg) / 0.75); }
+.hit-counter .screen { display: inline-flex; gap: 3px; padding: 5px; background: #000; border: 3px ridge #6f6f6f; box-shadow: inset 0 0 8px #000; }
+.hit-counter .d { min-width: 18px; padding: 2px 5px; font-size: 30px; line-height: 1; font-weight: 700; text-align: center; color: #39ff14; background: #051405; border: 1px solid #0c2a0c; text-shadow: 0 0 7px #39ff14, 0 0 3px #39ff14; }
+</style>
+<div class="hit-counter"><span class="label">You are visitor</span><span class="screen"><?= digits ?></span></div>
+
+## Guestbook
+
+Leave a note — it's saved right here on this machine, and everyone who visits sees it.
+
+<form method="post" class="guestbook-form">
+  <input name="entry" placeholder="Sign the guestbook…" autocomplete="off" maxlength="140" required>
+  <button type="submit">Sign</button>
+</form>
+
+<?= signatures ?>
+
+---
+
+*The counter and guestbook are real \`<?wren ?>\` scripts running on this
+machine — reading and writing a sandboxed store. Served by Surf's built-in
+web server.*
+`;
+  try {
+    if (!(await stat(indexPath).catch(() => null))) {
+      await write(indexPath, { type: "webpage", icon: "px-file-text", title: "Home", body });
+    }
+  } catch (err) {
+    console.warn("[system-defaults] site index write failed:", err);
+    return;
+  }
+  try {
+    localStorage.setItem(SITE_SEED_VERSION_KEY, String(SITE_SEED_VERSION));
+  } catch {
+    /* private mode */
+  }
+}
+
 // Seed the curated music + movies libraries into userFS so /Home/Music
 // and /Home/Movies are plain user folders. Idempotent and non-wiping:
 // each manifest entry is written only if no record exists at its target
@@ -508,6 +598,7 @@ export async function seedSystemDefaults() {
   await seedStickies();
   await seedStartup();
   await seedShared();
+  await seedSite();
   await seedMusic();
   await seedMovies();
   await seedDocuments();

@@ -1,32 +1,66 @@
+/* Surf — browser for the in-world web. Adopted into the window's shadow
+   root (the app is isolated), so rules apply directly — no @scope wrapper. */
+
 .browser-body {
-  /* Fill whatever size the window grants us. The cb-window's own
-     dimensions (set inline post-mount for the default 720×480, or by
-     maximize on mobile) drive the actual layout — body is responsive
-     at any size. */
+  /* Sidebar | main split. Fills whatever size the window grants us. */
   width: 100%;
   height: 100%;
-  min-width: 280px;
-  min-height: 200px;
+  min-width: 320px;
+  min-height: 220px;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   box-sizing: border-box;
 }
-/* Wrap the toolbar + throbber as a single horizontal strip. The
-   toolbar fills the available width; the throbber sits flush
-   against the window's right edge with no surrounding padding/gap. */
+
+/* cb-sidebar supplies its own border/background/scroll; we just fix the
+   rail width and let server rows stack name-over-host. */
+.browser-sidebar {
+  flex: 0 0 168px;
+  width: 168px;
+}
+.browser-sidebar cb-sidebar-item {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+}
+.browser-server-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.browser-server-host {
+  font-size: 11px;
+  opacity: 0.55;
+  white-space: nowrap;
+}
+.browser-sidebar-empty {
+  padding: 4px 12px;
+  font-size: 12px;
+  font-style: italic;
+  color: rgb(var(--c-fg) / 0.5);
+}
+
+.browser-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Toolbar + throbber as a single horizontal strip. */
 .browser-topbar {
   display: flex;
   align-items: stretch;
   flex: 0 0 auto;
 }
-/* Container layout is from <cb-toolbar>; this rule just preserves a
-   nowrap line so the trailing Go button stays in view. */
-.browser-toolbar { flex: 1 1 auto; flex-wrap: nowrap; min-width: 0; }
-/* Browser nav buttons use the project's mono glyph stack instead of
-   the toolbar default. Everything else (size, border, hover) comes
-   from .cb-toolbar-btn--icon in base.css. */
+.browser-toolbar {
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
 .browser-nav {
-  font-family: 'Geist Mono', monospace;
+  font-family: "Geist Mono", monospace;
   font-size: 16px;
   line-height: 1;
 }
@@ -35,11 +69,9 @@
   display: flex;
   margin: 0;
 }
-/* URL input uses .cb-input-flat for the flat-until-focus look; this
-   adds Browser-specific font + flex behavior. */
 .browser-url {
   flex: 1;
-  font-family: 'Geist Mono', monospace;
+  font-family: "Geist Mono", monospace;
   font-size: 13px;
 }
 .browser-frame {
@@ -49,10 +81,8 @@
   background: var(--bg-window);
   min-height: 0;
 }
-/* Netscape-style throbber pinned to the window's right edge — sits
-   outside the cb-toolbar so it can ignore the toolbar's padding/gap
-   and butt straight up against the corner. Bottom border mirrors
-   the toolbar's so the strip reads as a single continuous bar. */
+
+/* Netscape-style throbber pinned to the window's right edge. */
 .browser-throbber {
   align-self: stretch;
   display: inline-flex;
@@ -76,17 +106,18 @@
 .browser-throbber:hover .px-icon {
   animation: surf-throbber-spin 1.6s linear infinite;
 }
-/* Hover gets a faster spin so it reads as "you can poke this"
-   rather than mid-load. */
 .browser-throbber:hover:not(.is-loading) .px-icon {
   animation-duration: 0.9s;
 }
-.browser-throbber:hover { cursor: var(--cursor-pointer); }
+.browser-throbber:hover {
+  cursor: var(--cursor-pointer);
+}
 
-/* rotateX(-12deg) keeps the same axial tilt as the idle pose so the spin
-   reads as a globe rotating around a tilted axis; rotateY sweeps a full
-   revolution per cycle. */
 @keyframes surf-throbber-spin {
-  from { transform: rotateX(-12deg) rotateY(0deg); }
-  to   { transform: rotateX(-12deg) rotateY(360deg); }
+  from {
+    transform: rotateX(-12deg) rotateY(0deg);
+  }
+  to {
+    transform: rotateX(-12deg) rotateY(360deg);
+  }
 }

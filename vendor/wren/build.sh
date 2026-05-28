@@ -78,8 +78,8 @@ emcc -O2 \
   -sFILESYSTEM=0 \
   -sALLOW_MEMORY_GROWTH=1 \
   -sSTACK_SIZE=1048576 \
-  -sEXPORTED_FUNCTIONS=_wren_run,_malloc,_free \
-  -sEXPORTED_RUNTIME_METHODS=ccall,UTF8ToString,stringToUTF8,lengthBytesUTF8
+  -sEXPORTED_FUNCTIONS=_wren_vm_new,_wren_vm_interpret,_wren_vm_free,_malloc,_free \
+  -sEXPORTED_RUNTIME_METHODS=ccall,UTF8ToString,stringToUTF8,stringToNewUTF8,lengthBytesUTF8
 
 [[ -f "$VENDOR_DIR/wren.mjs"  ]] || die "build produced no wren.mjs"
 [[ -f "$VENDOR_DIR/wren.wasm" ]] || die "build produced no wren.wasm"

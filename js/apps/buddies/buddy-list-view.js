@@ -79,6 +79,13 @@ function captureElements() {
   tooltip(elements.btnChat, "Join a Chat");
   tooltip(elements.btnPrefs, "Preferences");
   tooltip(elements.btnSignoff, "Sign Off");
+  // Double-click your own name/icon to IM yourself — same gesture as a
+  // buddy row; the message round-trips through the network loopback.
+  for (const el of [elements.selfName, elements.selfIcon]) {
+    if (!el) continue;
+    tooltip(el, "Message yourself");
+    el.addEventListener("dblclick", () => onOpenIm && onOpenIm(currentIdentity().signingPubkey));
+  }
 }
 
 async function warnLevelFor(pubkey) {

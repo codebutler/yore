@@ -103,6 +103,13 @@ export async function getIdentity() {
   return cached;
 }
 
+// Sync read of the loaded identity record (pubkey + hostname), or null
+// before getIdentity() has resolved once. Lets net-web recognize "me"
+// (loopback + listing your own server) without awaiting.
+export function getIdentitySync() {
+  return cached;
+}
+
 export async function setHostname(name) {
   // Mutate the cached record in place so anyone holding a reference
   // (e.g. lobby.js after start()) immediately sees the new hostname.

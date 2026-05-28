@@ -91,6 +91,10 @@ export async function updateMessage(scope, ts, patch) {
   return reqP(store.put({ ...existing, ...patch }));
 }
 
+export async function getMessage(scope, ts) {
+  return reqP((await tx("messages")).get([scope, ts]));
+}
+
 export async function messagesFor(scope, { sinceTs = 0, limit = 1000 } = {}) {
   const store = await tx("messages");
   return new Promise((resolve, reject) => {

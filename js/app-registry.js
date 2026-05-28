@@ -101,6 +101,8 @@ import { manifest as clockManifest } from "./apps/clock/manifest.js";
 import { manifest as clockPreactManifest } from "./apps/clock-preact/manifest.js";
 import { manifest as clockLitManifest } from "./apps/clock-lit/manifest.js";
 import { manifest as clockSolidManifest } from "./apps/clock-solid/manifest.js";
+import { manifest as calcPcuiLitManifest } from "./apps/calc-pcui-lit/manifest.js";
+import { manifest as calcPcuiSolidManifest } from "./apps/calc-pcui-solid/manifest.js";
 import { manifest as calendarManifest } from "./apps/calendar/manifest.js";
 import { manifest as tasksManifest } from "./apps/tasks/manifest.js";
 import { manifest as cardsManifest } from "./apps/cards/manifest.js";
@@ -183,6 +185,8 @@ export const APPS = {
   "clock-preact": clockPreactManifest,
   "clock-lit": clockLitManifest,
   "clock-solid": clockSolidManifest,
+  "calc-pcui-lit": calcPcuiLitManifest,
+  "calc-pcui-solid": calcPcuiSolidManifest,
   calendar: calendarManifest,
   tasks: tasksManifest,
   cards: cardsManifest,

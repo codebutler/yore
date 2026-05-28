@@ -10,4 +10,5 @@ export {
   untrack,
 } from "solid-js";
 export { render, For, Show, Index } from "solid-js/web";
+export { createMutable, createStore, produce } from "solid-js/store";
 export { default as html } from "solid-js/html";

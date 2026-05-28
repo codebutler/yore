@@ -1018,42 +1018,85 @@ Use the REPL pane to feel the API. Common stumbling points to look for:
 - Re-entrancy weirdness in `Bus.on` handlers (document the async
   delivery in the demos).
 
-## 16. Open questions
+## 16. Decisions
 
-These need a decision before/during implementation.
+The seven questions raised during design review and their resolved
+answers. Each chosen for safer-default + cheap-to-revisit.
 
-1. **`App.tell` blocking vs fire-and-forget?** Plan assumes blocking
-   (Wren fiber suspends, AppleScript-equivalent). Confirm: yes.
+1. **`App.tell` is blocking.** Wren fiber suspends until the verb
+   returns, matching the existing stdlib (`Dialog.confirm`, `Time.sleep`
+   already suspend via ASYNCIFY) and AppleScript semantics. Scripts
+   that want fire-and-forget wrap the call in `Fiber.new { ... }` and
+   skip awaiting it — easy escape hatch. The reverse (async default
+   with explicit await) would force every "draft → send" script to
+   chain callbacks. No upside.
 
-2. **Permission gating?** Plan says ungated for v1. Confirm we're
-   comfortable shipping that for a single-user local-only system.
+2. **Permissions: ungated for v1.** Single-user, local-only system, and
+   the existing Wren stdlib already exposes unrestricted
+   `VFS.write("/Home/anything")`, `Dialog.alert`, `Clipboard.write`.
+   Gating `App.tell` while those stay open would be inconsistent. The
+   gating point is one line in `dispatchVerb` (`await
+   checkPermission(app, verb)`); cheap to add when pc grows multi-user
+   or a public script gallery.
 
-3. **Public-topic allowlist scope.** Should EVERY `TOPIC_*` in the
-   codebase be public, or only the curated set? Plan picks curated.
-   Curated avoids accidentally exposing internal implementation details
-   (e.g. `TOPIC_BEFORE_CLOSE` is system internals — if a script
-   subscribes and throws, the close flow might wedge).
+3. **Public topics are curated, not auto-exposed.** Three reasons:
+   - **Stability** — every exposed `TOPIC_*` becomes API; refactors of
+     internal topic names would silently break scripts.
+   - **Safety** — `TOPIC_BEFORE_CLOSE` and `TOPIC_WINDOW_CLOSED`
+     participate in the close-flow control path. A misbehaving script
+     subscriber could wedge close prompts or break auto-quit.
+   - **Discoverability** — 20+ topics with no docs is noise; a curated
+     list with payload schemas in `js/scripting/system-events.js` IS
+     the documentation.
 
-4. **PascalCase collision policy.** Two apps with `label: "Mail"` would
-   collide on the synthesized `Mail` class. `scriptClass:` override is
-   the escape hatch; should we error at boot if collisions exist? Plan
-   says yes (loud failure beats silent stomp).
+   Initial public set: `window.opened`, `window.closed`, `window.focused`,
+   `app.launched`, `app.quit`, plus new `vfs.itemAdded` /
+   `vfs.itemRemoved` / `vfs.itemChanged`. Apps add their own via
+   `events:`.
 
-5. **Window id stability.** Cached windows (`instanceKey`) have stable
-   ids across hide/show. Uncached windows (Filer's per-folder windows)
-   get a synthetic id; if the user closes and reopens a folder, the id
-   changes. Confirm: that's fine.
+4. **Class-name collisions are a loud boot error.** Silent stomp is
+   the worst kind of bug — yesterday's script targets a different app
+   today, with no warning. Boot fails with
+   `scriptClass collision: "mail" and "muledeer" both produce "M..."`.
+   Fix is a one-line `scriptClass: "MuleDeer"` in the loser's manifest.
 
-6. **`Bus.emit` from scripts.** Should scripts be allowed to fake-emit
-   public topics? Useful for testing, weird in production (a script
-   emitting `mail.received` would trigger every other mail-rule script).
-   Plan: yes for v1, document the foot-gun. v2 could add a
-   `Bus.emitPrivate(topic, payload)` that ONLY fires script-side
-   subscribers.
+5. **Window-id instability is accepted and documented.** Cached windows
+   (Text/Page/Sheet/Paint/Mail's singleton) use the inode as id — stable
+   across hide/show/rename. Uncached windows (Filer per-folder, Buzz IM,
+   Amp cluster members) get a synthetic `win_<ts>_<nanoid>` id stamped
+   onto `win.dataset.scriptId` at registration; closing and reopening
+   produces a different id. A script holding a stale `Win` reference
+   gets `UNKNOWN_WINDOW` — explicit, not silent. The `Win` reference
+   documents: *for stable cross-session addressing, prefer apps backed
+   by a file (Text, Paint) — their window id is the inode.*
 
-7. **App-class naming when there's only one verb.** `Mail.compose` is
-   nice; `Snake-app.something` is ugly. Default PascalCase strips
-   non-alnum: `SnakeApp`. Confirm.
+6. **`Bus.emit` from scripts is scoped, not unrestricted.** Scripts can
+   `Bus.emit` on any topic NOT declared by an app's `events:` block.
+   - Apps own their declared events (`mail.received`, `vfs.itemAdded`);
+     letting scripts forge those creates confusing test artefacts and
+     breaks the dictionary's "the app emits this" contract.
+   - Scripts can freely emit on anything else (`my.coolApp.dataReady`)
+     for script-to-script messaging without inventing a separate
+     channel.
+
+   Implementation: `assertEmittable(topic)` rejects topics whose owner
+   is an app (looks up in the same dictionary registry).
+
+7. **App-class naming: strip non-alnum, PascalCase.** Wren identifiers
+   can't contain hyphens, so this is forced.
+
+   ```
+   mail                 → Mail
+   snake-app            → SnakeApp
+   settings-screensaver → SettingsScreensaver
+   ```
+
+   Combined with (4), naming is unambiguous and predictable; the rare
+   case where an app wants a different exported name uses `scriptClass:`.
+
+None of these decisions block PR A; the questions only start mattering
+at PR B (gating, public topics, emit scope) and PR C (collision,
+naming). Revisit any of them as v2 lessons accumulate.
 
 ## 17. Deferred / future
 

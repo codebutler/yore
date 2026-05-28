@@ -36,9 +36,13 @@
     "vanjs-core":                "1.6.0",
     "vanjs-ext":                 "0.6.3",
     "preact":                    "10.29.2",
+    "@preact/signals":           "2.9.1",
+    "@preact/signals-core":      "1.14.2",
     "htm":                       "3.1.1",
     "lit":                       "3.3.3",
-    "solid-js":                  "1.9.13"
+    "solid-js":                  "1.9.13",
+    "react":                     "19.2.6",
+    "react-dom":                 "19.2.6"
   },
   "patchedDependencies": {
     "@echogarden/svoxpico-wasm@0.2.0": "patches/@echogarden%2Fsvoxpico-wasm@0.2.0.patch"

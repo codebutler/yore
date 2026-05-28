@@ -1,12 +1,14 @@
-# Vendored preact, htm — provenance
+# Vendored preact, @preact/signals, @preact/signals-core, htm — provenance
 
-Vendored by `vendor/build.sh` on 2026-05-28T14:30:44.306Z.
+Vendored by `vendor/build.sh` on 2026-05-28T17:24:15.192Z.
 
 **Do not hand-edit `preact.mjs` — re-run `vendor/build.sh`.**
 
 | Package | Version (from vendor/package.json) |
 |---|---|
 | `preact` | 10.29.2 |
+| `@preact/signals` | 2.9.1 |
+| `@preact/signals-core` | 1.14.2 |
 | `htm` | 3.1.1 |
 
 Layout:

@@ -13,6 +13,24 @@
 
 import { h, render, Fragment } from "preact";
 import { useState, useEffect, useRef, useMemo, useCallback } from "preact/hooks";
+import { signal, computed, effect } from "@preact/signals-core";
+import { useSignal, useSignalEffect, useComputed } from "@preact/signals";
 import htm from "htm";
 
-export { h, render, Fragment, useState, useEffect, useRef, useMemo, useCallback, htm };
+export {
+  h,
+  render,
+  Fragment,
+  useState,
+  useEffect,
+  useRef,
+  useMemo,
+  useCallback,
+  signal,
+  computed,
+  effect,
+  useSignal,
+  useSignalEffect,
+  useComputed,
+  htm,
+};

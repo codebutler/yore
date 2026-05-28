@@ -1,0 +1,132 @@
+.scribe-root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.scribe-split {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+  background: var(--bg-input, var(--bg-window));
+}
+
+.scribe-editor-pane {
+  flex: 1 1 60%;
+  min-height: 60px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.scribe-editor {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+}
+
+.scribe-editor > .cm-editor {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.scribe-splitter {
+  flex: 0 0 5px;
+  background: rgb(var(--c-fg) / 0.15);
+  cursor: var(--cursor-row-resize);
+  position: relative;
+}
+
+.scribe-splitter::before {
+  content: "";
+  position: absolute;
+  inset: -3px 0;
+}
+
+.scribe-splitter:hover {
+  background: rgb(var(--c-accent) / 0.4);
+}
+
+.scribe-repl-pane {
+  flex: 1 1 40%;
+  min-height: 60px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-top: 1px solid rgb(var(--c-fg) / 0.15);
+}
+
+.scribe-output {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 10px;
+  font-family: 'Geist Mono', monospace;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: rgb(var(--c-fg));
+}
+
+.scribe-output .scribe-line-in {
+  color: rgb(var(--c-accent));
+}
+
+.scribe-output .scribe-line-out {
+  color: rgb(var(--c-fg) / 0.95);
+}
+
+.scribe-output .scribe-line-err {
+  color: rgb(var(--c-warn));
+}
+
+.scribe-output .scribe-line-info {
+  color: rgb(var(--c-fg) / 0.55);
+  font-style: italic;
+}
+
+.scribe-prompt-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 6px;
+  border-top: 1px dashed rgb(var(--c-fg) / 0.12);
+  background: rgb(var(--c-fg) / 0.03);
+}
+
+.scribe-prompt {
+  color: rgb(var(--c-accent));
+  font-family: 'Geist Mono', monospace;
+  font-size: 13px;
+}
+
+.scribe-prompt[data-cont="1"] {
+  color: rgb(var(--c-fg) / 0.45);
+}
+
+.scribe-input {
+  flex: 1 1 0;
+  background: transparent;
+  border: 0;
+  outline: none;
+  font-family: 'Geist Mono', monospace;
+  font-size: 13px;
+  color: rgb(var(--c-fg));
+  padding: 2px 0;
+}
+
+.scribe-status-vm[data-state="running"] {
+  color: rgb(var(--c-accent));
+}
+
+.scribe-status-vm[data-state="error"] {
+  color: rgb(var(--c-warn));
+}
+
+.scribe-status-sep {
+  margin: 0 8px;
+  opacity: 0.4;
+}

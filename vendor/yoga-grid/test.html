@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Yoga (with css-grid) smoke test</title>
+<style>
+  body { margin: 0; background: #4a90b0; font-family: monospace; color: white; }
+  #info { padding: 8px 12px; font-size: 12px; }
+  #canvas { background: #f2f6fa; display: block; margin: 12px; }
+</style>
+</head>
+<body>
+<div id="info">Yoga grid fork — calc layout via DISPLAY_GRID. Bundle: 211 KB. Layout time: <span id="t"></span> ms.</div>
+<canvas id="canvas" width="200" height="280"></canvas>
+<script type="module">
+const ctx = canvas.getContext("2d");
+const Yoga = (await import("./yoga-grid.mjs")).default;
+const FR = (v) => ({ type: Yoga.GRID_TRACK_TYPE_FR, value: v });
+
+// Build a parallel widget tree — our source of truth. Each widget node
+// owns its Yoga.Node; identity flows through OUR tree, not Yoga's.
+const widget = (kind, label) => ({ kind, label, yoga: Yoga.Node.create(), children: [] });
+const append = (parent, child) => {
+  parent.yoga.insertChild(child.yoga, parent.children.length);
+  parent.children.push(child);
+};
+
+const root = widget("container");
+root.yoga.setFlexDirection(Yoga.FLEX_DIRECTION_COLUMN);
+root.yoga.setPadding(Yoga.EDGE_ALL, 10);
+root.yoga.setGap(Yoga.GUTTER_ALL, 8);
+root.yoga.setWidth(200);
+root.yoga.setHeight(280);
+
+const display = widget("display", "0");
+display.yoga.setHeight(45);
+display.yoga.setFlexShrink(0);
+append(root, display);
+
+const grid = widget("container");
+grid.yoga.setDisplay(Yoga.DISPLAY_GRID);
+grid.yoga.setGridTemplateColumns([FR(1), FR(1), FR(1), FR(1)]);
+grid.yoga.setGridTemplateRows([FR(1), FR(1), FR(1), FR(1), FR(1)]);
+grid.yoga.setGap(Yoga.GUTTER_ALL, 4);
+grid.yoga.setFlexGrow(1);
+append(root, grid);
+
+const buttons = [
+  "C","±","%","÷",
+  "7","8","9","×",
+  "4","5","6","−",
+  "1","2","3","+",
+  "0",".","=",
+];
+for (let i = 0; i < buttons.length; i++) {
+  const label = buttons[i];
+  const kind = i === 18 ? "primary" : [3,7,11,15].includes(i) ? "subtle" : "default";
+  const btn = widget(kind, label);
+  if (i === 16) btn.yoga.setGridColumnStartSpan(2);  // "0" spans 2
+  append(grid, btn);
+}
+
+const t0 = performance.now();
+root.yoga.calculateLayout(200, 280, Yoga.DIRECTION_LTR);
+const t1 = performance.now();
+document.getElementById("t").textContent = (t1 - t0).toFixed(2);
+
+function paint(w, ox, oy) {
+  const y = w.yoga;
+  const x = ox + y.getComputedLeft();
+  const yy = oy + y.getComputedTop();
+  const ww = y.getComputedWidth();
+  const hh = y.getComputedHeight();
+  if (w.kind === "display") {
+    ctx.fillStyle = "rgba(40,70,140,0.04)"; ctx.fillRect(x, yy, ww, hh);
+    ctx.strokeStyle = "rgba(40,70,140,0.3)"; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, yy + 0.5, ww - 1, hh - 1);
+    ctx.fillStyle = "rgba(40,60,120,0.9)";
+    ctx.font = '26px "Bitcount Single Ink", "VT323", monospace';
+    ctx.textAlign = "right"; ctx.textBaseline = "middle";
+    ctx.fillText(w.label, x + ww - 10, yy + hh / 2);
+  } else if (w.label) {
+    const bg = w.kind === "subtle" ? "rgba(40,70,140,0.07)"
+             : w.kind === "primary" ? "rgba(40,70,140,0.18)"
+             : "#e4ecf5";
+    ctx.fillStyle = bg; ctx.fillRect(x, yy, ww, hh);
+    ctx.strokeStyle = "rgba(40,70,140,0.4)"; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, yy + 0.5, ww - 1, hh - 1);
+    ctx.fillStyle = "rgba(40,60,120,0.9)";
+    ctx.font = '18px "VT323", monospace';
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(w.label, x + ww / 2, yy + hh / 2);
+  }
+  for (const c of w.children) paint(c, x, yy);
+}
+
+paint(root, 0, 0);
+console.log("painted");
+</script>
+</body>
+</html>

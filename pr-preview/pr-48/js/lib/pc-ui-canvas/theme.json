@@ -1,0 +1,90 @@
+{
+  "$comment": "Canvas backend theme. Tokens mirror css/tokens.css (light + dark palettes). Widget styles mirror the library CSS in js/lib/pc-ui-styles/ (which the DOM backend uses directly). Apps extend with their own variants via defineApp's `theme` config; the extension deep-merges into the library theme. Color refs: `$accent` resolves to the active palette's accent token; `$accent/0.4` adds alpha; `$bg-window` substitutes the solid hex.",
+
+  "tokens": {
+    "light": {
+      "accent": "40 70 140",
+      "fg": "40 60 120",
+      "warn": "184 78 20",
+      "share": "16 138 96",
+      "bg-window": "#f2f6fa",
+      "bg-button": "#e4ecf5",
+      "bg-input": "#ffffff"
+    },
+    "dark": {
+      "accent": "120 180 255",
+      "fg": "180 215 255",
+      "warn": "255 176 84",
+      "share": "80 214 162",
+      "bg-window": "#151e2c",
+      "bg-button": "#070e1a",
+      "bg-input": "#0c1422"
+    }
+  },
+
+  "widgets": {
+    "window": {
+      "base": {
+        "background": "$bg-window"
+      }
+    },
+
+    "label": {
+      "base": {
+        "fontFamily": "\"VT323\", monospace",
+        "fontSize": 14,
+        "fontWeight": "normal",
+        "color": "$fg/0.9",
+        "textAlign": "left"
+      },
+      "variants": {
+        "display": {
+          "fontFamily": "\"Bitcount Single Ink\", \"VT323\", monospace",
+          "fontSize": 26,
+          "background": "$accent/0.04",
+          "border": { "width": 1, "color": "$accent/0.3" },
+          "color": "$fg/0.9",
+          "textAlign": "right",
+          "padding": { "right": 10 }
+        },
+        "heading": {
+          "fontSize": 18,
+          "fontWeight": "600",
+          "color": "$fg/1"
+        },
+        "caption": {
+          "fontSize": 12,
+          "color": "$fg/0.7"
+        }
+      }
+    },
+
+    "button": {
+      "base": {
+        "background": "$bg-button",
+        "color": "$fg/0.9",
+        "border": { "width": 1, "color": "$accent/0.4" },
+        "fontFamily": "\"VT323\", monospace",
+        "fontSize": 18,
+        "fontWeight": "normal",
+        "textAlign": "center"
+      },
+      "variants": {
+        "subtle": {
+          "background": "$accent/0.07",
+          "fontWeight": "600",
+          "states": {
+            "is-active": {
+              "background": "$accent/0.28",
+              "color": "$fg/1"
+            }
+          }
+        },
+        "primary": {
+          "background": "$accent/0.18",
+          "fontWeight": "600"
+        }
+      }
+    }
+  }
+}

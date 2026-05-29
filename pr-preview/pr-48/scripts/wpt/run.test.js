@@ -86,19 +86,5 @@ test("reftest: nested div compositing equivalent visuals", async () => {
   expect(d.equal).toBe(true);
 });
 
-// ── Real WPT corpus — auto-skip when out of scope ─────────────────────
-
-import { readFileSync } from "node:fs";
-const fixtureDir = new URL("./cases/", import.meta.url).pathname;
-
-test("WPT background-clip-002 → skipped (position absolute)", async () => {
-  const html = readFileSync(fixtureDir + "background-clip-002.html", "utf8");
-  const out = buildBoxTree(html);
-  expect(out.skipReason).toBeTruthy();
-});
-
-test("WPT background-clip-content-box-001 → skipped (position absolute)", async () => {
-  const html = readFileSync(fixtureDir + "background-clip-content-box-001.html", "utf8");
-  const out = buildBoxTree(html);
-  expect(out.skipReason).toBeTruthy();
-});
+// (Real WPT tests + baseline diffing live in wpt.test.js — this file
+// is just the synthetic equivalence smoke tests.)

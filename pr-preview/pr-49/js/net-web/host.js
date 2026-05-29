@@ -68,7 +68,10 @@ async function handleRequest(payload, peerId) {
   }
   logRequest({
     time: Date.now(),
-    peer: peerId || "self",
+    // peerId is a string for real peers, but the network layer's loopback
+    // delivery uses a Symbol (SELF) — normalize so the log's contract stays
+    // "peer is a string". Symbol → "self"; anything else non-string → "self".
+    peer: typeof peerId === "string" ? peerId : "self",
     kind: payload?.kind ?? "?",
     path: payload?.path || "",
     ok: !!resp.ok,

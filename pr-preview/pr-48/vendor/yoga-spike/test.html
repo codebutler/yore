@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Yoga spike — calc layout</title>
+<style>
+  body { margin: 0; background: #4a90b0; font-family: monospace; color: white; }
+  #info { padding: 8px 12px; font-size: 12px; }
+  #canvas { background: #f2f6fa; display: block; margin: 12px; }
+</style>
+</head>
+<body>
+<div id="info">Yoga spike — calc layout via JS API. Bundle: <span id="size"></span>. Layout: <span id="layout-time"></span> ms.</div>
+<canvas id="canvas" width="200" height="280"></canvas>
+<script type="module">
+const ctx = canvas.getContext("2d");
+const Yoga = (await import("./yoga-spike.mjs")).default;
+document.getElementById("size").textContent = `${(130871 / 1024).toFixed(1)} KB`;
+
+// Yoga.Node objects are wasm-wrapped — no arbitrary JS props. Keep metadata
+// in a parallel WeakMap.
+const meta = new WeakMap();
+const node = (label, kind) => {
+  const n = Yoga.Node.create();
+  if (label !== undefined) meta.set(n, { label, kind });
+  return n;
+};
+
+const root = node();
+root.setFlexDirection(Yoga.FLEX_DIRECTION_COLUMN);
+root.setPadding(Yoga.EDGE_ALL, 10);
+root.setGap(Yoga.GUTTER_ALL, 8);
+root.setWidth(200);
+root.setHeight(280);
+
+const display = node("0", "display");
+display.setHeight(45);
+display.setFlexShrink(0);
+root.insertChild(display, 0);
+
+const grid = node();
+grid.setFlexDirection(Yoga.FLEX_DIRECTION_COLUMN);
+grid.setGap(Yoga.GUTTER_ALL, 4);
+grid.setFlexGrow(1);
+root.insertChild(grid, 1);
+
+const rows = [
+  ["C", "±", "%", "÷"],
+  ["7", "8", "9", "×"],
+  ["4", "5", "6", "−"],
+  ["1", "2", "3", "+"],
+  ["0", null, ".", "="],
+];
+
+for (let r = 0; r < 5; r++) {
+  const row = node();
+  row.setFlexDirection(Yoga.FLEX_DIRECTION_ROW);
+  row.setGap(Yoga.GUTTER_ALL, 4);
+  row.setFlexGrow(1);
+  grid.insertChild(row, r);
+
+  let idx = 0;
+  for (let c = 0; c < 4; c++) {
+    const label = rows[r][c];
+    if (label === null) continue;
+    const kind = r === 4 && c === 3 ? "primary"
+               : (c === 3 && r < 4) ? "subtle"
+               : "default";
+    const btn = node(label, kind);
+    btn.setFlexGrow(r === 4 && c === 0 ? 2 : 1);
+    row.insertChild(btn, idx++);
+  }
+}
+
+const t0 = performance.now();
+root.calculateLayout(200, 280, Yoga.DIRECTION_LTR);
+const t1 = performance.now();
+document.getElementById("layout-time").textContent = (t1 - t0).toFixed(2);
+
+function paint(n, ox, oy) {
+  const x = ox + n.getComputedLeft();
+  const y = oy + n.getComputedTop();
+  const w = n.getComputedWidth();
+  const h = n.getComputedHeight();
+  const m = meta.get(n);
+  if (m?.label) console.log(`paint ${m.kind}/${m.label} -> ${x},${y} ${w}x${h}`);
+  if (m?.kind === "display") {
+    ctx.fillStyle = "rgba(40,70,140,0.04)"; ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = "rgba(40,70,140,0.3)"; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+    ctx.fillStyle = "rgba(40,60,120,0.9)";
+    ctx.font = '26px "Bitcount Single Ink", "VT323", monospace';
+    ctx.textAlign = "right"; ctx.textBaseline = "middle";
+    ctx.fillText(m.label, x + w - 10, y + h / 2);
+  } else if (m?.label) {
+    const bg = m.kind === "subtle" ? "rgba(40,70,140,0.07)"
+             : m.kind === "primary" ? "rgba(40,70,140,0.18)"
+             : "#e4ecf5";
+    ctx.fillStyle = bg; ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = "rgba(40,70,140,0.4)"; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+    ctx.fillStyle = "rgba(40,60,120,0.9)";
+    ctx.font = '18px "VT323", monospace';
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(m.label, x + w / 2, y + h / 2);
+  }
+  for (let i = 0; i < n.getChildCount(); i++) paint(n.getChild(i), x, y);
+}
+
+paint(root, 0, 0);
+</script>
+</body>
+</html>

@@ -20,13 +20,13 @@
 // helpers + per-axis placement props come through unchanged from
 // pc-ui-recipes/grid.js.
 
-import Yoga from "yoga-grid";
+import Yoga from "../../../vendor/yoga-grid/yoga-grid.mjs";
 import { FR, PX, PERCENT, MINMAX, AUTO, normalizeGap } from "../pc-ui-recipes/grid.js";
 import { parseTracksString, parsePlacementString, parseGapString } from "./css-parse.js";
 import { getFont } from "./skia.js";
 import { getIcon, loadIcon } from "./icon-cache.js";
 import { resolveIconUrl } from "../pc-ui-recipes/icon.js";
-import { schedulePaint } from "./renderer.js";
+import { schedulePaint } from "./scheduler.js";
 
 export { Yoga };
 
@@ -138,30 +138,57 @@ function parsePaddingShorthand(value) {
   return [parts[0], parts[1], parts[2], parts[3]];
 }
 
+// "100px" → 100, "50%" → "50%" (yoga accepts %-strings), 100 → 100.
+// Returns undefined for unparseable input so the caller can skip the
+// setter rather than passing NaN.
+function toYogaDimension(v) {
+  if (typeof v === "number") return v;
+  if (typeof v !== "string") return undefined;
+  const trimmed = v.trim();
+  if (trimmed.endsWith("%")) return trimmed;
+  if (trimmed === "auto") return "auto";
+  // Strip a px suffix and any other length units we treat as raw px.
+  const m = trimmed.match(/^(-?\d+(?:\.\d+)?)(px)?$/);
+  if (m) return parseFloat(m[1]);
+  return undefined;
+}
+
 // One CSS-like property → the corresponding Yoga call (or no-op for
 // paint-only properties). Centralized so adding a property only
-// touches this switch. Yoga is dimension-friendly: it accepts numbers,
-// "Npx" strings, "N%" strings.
+// touches this switch. Yoga's dimension setters take a number for
+// pixels, a string "N%" for percentages, or "auto".
 function applyStyleProperty(y, name, value) {
   switch (name) {
-    case "width":
-      y.setWidth(value);
+    case "width": {
+      const d = toYogaDimension(value);
+      if (d !== undefined) y.setWidth(d);
       break;
-    case "minWidth":
-      y.setMinWidth(value);
+    }
+    case "minWidth": {
+      const d = toYogaDimension(value);
+      if (d !== undefined) y.setMinWidth(d);
       break;
-    case "maxWidth":
-      y.setMaxWidth(value);
+    }
+    case "maxWidth": {
+      const d = toYogaDimension(value);
+      if (d !== undefined) y.setMaxWidth(d);
       break;
-    case "height":
-      y.setHeight(value);
+    }
+    case "height": {
+      const d = toYogaDimension(value);
+      if (d !== undefined) y.setHeight(d);
       break;
-    case "minHeight":
-      y.setMinHeight(value);
+    }
+    case "minHeight": {
+      const d = toYogaDimension(value);
+      if (d !== undefined) y.setMinHeight(d);
       break;
-    case "maxHeight":
-      y.setMaxHeight(value);
+    }
+    case "maxHeight": {
+      const d = toYogaDimension(value);
+      if (d !== undefined) y.setMaxHeight(d);
       break;
+    }
     case "padding": {
       const p = parsePaddingShorthand(value);
       if (p) {

@@ -12,7 +12,25 @@ import { activeWin } from "./active-win.js";
 import { layout } from "./layout.js";
 import { paintTree } from "./paint.js";
 import { findHit } from "./hit-test.js";
-import { initSkia, loadFont } from "./skia.js";
+import { initSkia, loadFont, getCanvasKit } from "./skia.js";
+import { activeTokens } from "../pc-ui-recipes/tokens.js";
+import { parseRgbColor } from "./skia.js";
+
+// Paint the cb-window's body background — the bg-window theme token,
+// matching the chrome's window CSS. Split out so the surface clear is
+// independent of widget-tree paint (paintTree no longer fills the
+// viewport; that's caller policy).
+function paintWindowBg(skCanvas, w, h) {
+  const ck = getCanvasKit();
+  if (!ck) return;
+  const palette = activeTokens();
+  const bg = parseRgbColor(palette["bg-window"] || "#ffffff") || [1, 1, 1, 1];
+  const paint = new ck.Paint();
+  paint.setColor(ck.Color4f(bg[0], bg[1], bg[2], bg[3]));
+  paint.setStyle(ck.PaintStyle.Fill);
+  skCanvas.drawRect(ck.LTRBRect(0, 0, w, h), paint);
+  paint.delete();
+}
 
 // Default font set — load once per page. Each loadFont call registers
 // the family in skia.js's module-level fontRegistry, which both layout
@@ -96,6 +114,10 @@ export function defineApp(cfg) {
         skCanvas.save();
         const dpr = window.devicePixelRatio || 1;
         skCanvas.scale(dpr, dpr);
+        // Paint the app window's chrome background (per the bg-window
+        // theme token) before the widget tree. paintTree() itself no
+        // longer fills the viewport — that's caller policy.
+        paintWindowBg(skCanvas, logicalW, logicalH);
         paintTree(skCanvas, rootNode, logicalW, logicalH);
         skCanvas.restore();
         skSurface.flush();

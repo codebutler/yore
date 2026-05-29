@@ -17,22 +17,11 @@ import {
   freeYogaTree,
   inferGridRows,
 } from "./yoga-bind.js";
+import { schedulePaint, setPaintCallback } from "./scheduler.js";
 
-let pendingPaint = false;
-let paintCallback = /** @type {(() => void)|null} */ (null);
-
-export function setPaintCallback(cb) {
-  paintCallback = cb;
-}
-
-export function schedulePaint() {
-  if (pendingPaint || !paintCallback) return;
-  pendingPaint = true;
-  requestAnimationFrame(() => {
-    pendingPaint = false;
-    if (paintCallback) paintCallback();
-  });
-}
+// Re-exported for the existing import shape — code historically imports
+// schedulePaint / setPaintCallback from "./renderer.js".
+export { schedulePaint, setPaintCallback };
 
 const renderer = createRenderer({
   createElement(tag) {

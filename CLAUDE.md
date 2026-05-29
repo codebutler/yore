@@ -6,27 +6,8 @@ Desktop-metaphor SPA. Vanilla ES modules served as static files — no build ste
 - **Verify visually before reporting done.** Reload the running Playwright/browser and reproduce the original failure case. Type-clean and lint-clean ≠ feature works. When Eric says "still broken", the previous fix didn't land or didn't address the case — re-reproduce, don't re-theorize.
 - **Verify in a real browser — you can drive it headless from here (cloud/CI sessions included).** If Eric already has a dev server running, ask for the port and reuse it. Otherwise start your own no-store server (`python3 dev-server.py <port>` — see Dev loop), install Playwright once (`bun add -D playwright && bunx playwright install chromium`), then drive headless Chromium: `chromium.launch()` works in the sandbox (add `--no-sandbox` only if it refuses to start). Open shadow roots are pierced by Playwright locators, so `page.locator('cb-window[app="x"] .selector')` reaches app-body content. P2P paths that need real relays/peers (discovery, multi-peer) still can't run in a locked-down sandbox — exercise those on the PR preview deploy.
 - **Always include screenshots when working on UI.** Capture the result with Playwright and surface it via `SendUserFile` as part of reporting the task done — don't just describe what it looks like. For changes to *existing* UI, capture **before AND after** (screenshot the unchanged state first, make the change, screenshot again) so Eric can see the diff at a glance. New UI is after-only.
-- **Screenshots in PR descriptions** go on the orphan-ish `screenshots` branch (one-time setup already done), referenced via `raw.githubusercontent.com`. Path convention: `screenshots/<pr-branch-name>/<sha8>-<basename>` (content-hashed `sha8` so re-uploads of the same bytes are idempotent). The URL is then `https://raw.githubusercontent.com/codebutler/pc/screenshots/screenshots/<pr-branch>/<sha8>-<basename>`. Embed in the PR body with `![alt](url)` (before/after side-by-side via an HTML `<table>` works). The repo is private, so raw URLs only render for viewers signed in to GitHub — that's the actual PR audience, so it's fine.
-  - **Upload with plain git via a temporary index — NOT the GitHub MCP.** `base64 -w 0` of a PNG is too large to pass inline to `mcp__github__create_or_update_file` / `push_files`, and a `git worktree` commit fails this environment's signing wrapper (`code-sign: missing source` — signing is bound to the primary repo at `/home/user/pc`). Instead build the commit with plumbing from the main repo: it never touches your feature branch's HEAD or working tree, handles binaries natively, and needs no signing. Run from `/home/user/pc`:
-    ```sh
-    git fetch origin screenshots
-    export GIT_INDEX_FILE=/tmp/scr.index
-    git read-tree origin/screenshots          # seed the temp index ONCE
-    BR=<pr-branch-name>                        # e.g. claude/gifted-thompson-C9VBn
-    add_shot() {  # add_shot <file> — call once per screenshot, accumulates into the index
-      local f="$1" sha8 dest blob
-      sha8=$(sha256sum "$f" | cut -c1-8); dest="screenshots/$BR/$sha8-$(basename "$f")"
-      blob=$(git hash-object -w "$f")
-      git update-index --add --cacheinfo "100644,$blob,$dest"
-      echo "$dest"
-    }
-    add_shot shots/before.png; add_shot shots/after.png   # repeat per file
-    TREE=$(git write-tree)
-    COMMIT=$(git commit-tree "$TREE" -p origin/screenshots -m "screenshots: <pr-branch>")
-    unset GIT_INDEX_FILE; rm -f /tmp/scr.index
-    git push -u origin "$COMMIT:screenshots"  # pushes the commit object directly; HEAD stays put
-    ```
-    `read-tree` seeds the temp index once; each `add_shot` then accumulates into it, so one `commit-tree` captures every file. The printed `<dest>` maps straight to the raw URL above.
+- **Screenshots in PR descriptions** go on the orphan `screenshots` branch (history-less; holds only the `screenshots/` tree), referenced via `raw.githubusercontent.com`. **Upload with `.claude/upload-screenshots.sh <file>…`** — it stores each file at `screenshots/<pr-branch>/<sha8>-<basename>` (content-hashed so re-uploads are idempotent; defaults the branch to your current one, `-b <name>` to override) and prints the `https://raw.githubusercontent.com/codebutler/pc/screenshots/screenshots/<pr-branch>/<sha8>-<basename>` URL for each. Embed those in the PR body with `![alt](url)` (before/after side-by-side via an HTML `<table>` works). The repo is private, so raw URLs only render for viewers signed in to GitHub — that's the actual PR audience, so it's fine.
+  - **Why a script, not the GitHub MCP:** `base64 -w 0` of a PNG is too large to pass inline to `mcp__github__create_or_update_file` / `push_files`, and a `git worktree` commit fails this environment's signing wrapper (`code-sign: missing source` — signing is bound to the primary repo at `/home/user/pc`). The script builds the commit with git plumbing (temp index → `commit-tree` → push the commit object straight to the ref) from the main repo: it handles binaries natively, needs no signing, and never touches your feature branch's HEAD or working tree.
 - "commit it" / "commit all" / "commit as you go" = stage + short conventional-style message (`feat(cards):`, `fix(chat):`) + commit. No diff review pause.
 - **NEVER `git add -A` / `git add --all` / `git commit -a`.** Always stage files explicitly by path (`git add path/to/file …`) so unrelated changes don't get swept into a commit.
 - "go" / "keep going" / "finish" = continue without re-asking. Skip the brainstorm dance for small follow-ups.

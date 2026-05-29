@@ -1864,9 +1864,9 @@
     },
     {
       "path": "background-image-centered-ref.html",
-      "diffPx": 37400,
+      "diffPx": 37133,
       "total": 480000,
-      "pct": "7.792",
+      "pct": "7.736",
       "maxDelta": 255
     },
     {
@@ -2522,9 +2522,9 @@
     },
     {
       "path": "background-image-centered.html",
-      "diffPx": 37400,
+      "diffPx": 37133,
       "total": 480000,
-      "pct": "7.792",
+      "pct": "7.736",
       "maxDelta": 255
     },
     {

@@ -18,13 +18,19 @@
     "background-size-026.html",
     "background-clip-007.html",
     "background-clip-008.html",
+    "reference/border-top-width-5px-ref.html",
+    "reference/border-top-width-3px-ref.html",
+    "reference/border-right-width-5px-ref.html",
     "reference/box-shadow-border-radius-001-notref.html",
     "reference/background-size-006-ref.html",
+    "reference/border-right-width-1px-ref.html",
     "reference/60x60-green-background.html",
     "reference/background-paint-order-001-ref.html",
     "reference/background-origin-004-ref.html",
     "reference/background-clip-002-ref.html",
+    "reference/border-right-width-3px-ref.html",
     "reference/background-size-002-ref.html",
+    "reference/border-top-width-1px-ref.html",
     "background-clip-color-repaint-ref.html",
     "border-radius-dynamic-from-no-radius-ref.html",
     "bg-color-with-gradient.html",
@@ -2269,20 +2275,6 @@
       "maxDelta": 255
     },
     {
-      "path": "reference/border-top-width-5px-ref.html",
-      "diffPx": 4000,
-      "total": 480000,
-      "pct": "0.833",
-      "maxDelta": 255
-    },
-    {
-      "path": "reference/border-top-width-3px-ref.html",
-      "diffPx": 2400,
-      "total": 480000,
-      "pct": "0.500",
-      "maxDelta": 255
-    },
-    {
       "path": "reference/origin-content-box-ref.html",
       "diffPx": 153472,
       "total": 480000,
@@ -2297,13 +2289,6 @@
       "maxDelta": 255
     },
     {
-      "path": "reference/border-right-width-5px-ref.html",
-      "diffPx": 500,
-      "total": 480000,
-      "pct": "0.104",
-      "maxDelta": 255
-    },
-    {
       "path": "reference/background-image-first-line-ref.html",
       "diffPx": 2154,
       "total": 480000,
@@ -2315,13 +2300,6 @@
       "diffPx": 23791,
       "total": 480000,
       "pct": "4.956",
-      "maxDelta": 255
-    },
-    {
-      "path": "reference/border-right-width-1px-ref.html",
-      "diffPx": 100,
-      "total": 480000,
-      "pct": "0.021",
       "maxDelta": 255
     },
     {
@@ -2364,13 +2342,6 @@
       "diffPx": 43340,
       "total": 480000,
       "pct": "9.029",
-      "maxDelta": 255
-    },
-    {
-      "path": "reference/border-right-width-3px-ref.html",
-      "diffPx": 300,
-      "total": 480000,
-      "pct": "0.063",
       "maxDelta": 255
     },
     {
@@ -2427,13 +2398,6 @@
       "diffPx": 325,
       "total": 480000,
       "pct": "0.068",
-      "maxDelta": 255
-    },
-    {
-      "path": "reference/border-top-width-1px-ref.html",
-      "diffPx": 800,
-      "total": 480000,
-      "pct": "0.167",
       "maxDelta": 255
     },
     {

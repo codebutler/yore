@@ -22,8 +22,10 @@ import CanvasKitInit from "canvaskit-wasm";
 
 // Idempotent CK loader + global injection. Must run before the first
 // pc-ui-canvas import so skia.js sees `globalThis.__pcuiCanvasKit`.
+// Exported so callers that touch image-cache / svg-icon-cache (which
+// transitively call initSkia) can prime CK before the first call.
 let _ckPromise = null;
-async function ensureCK() {
+export async function ensureCK() {
   if (_ckPromise) return _ckPromise;
   _ckPromise = (async () => {
     const ck = await CanvasKitInit({});
@@ -102,7 +104,11 @@ export async function renderBoxTree(input, opts = {}) {
   rootNode.children.push(viewportBox);
 
   layout(viewportBox, { x: 0, y: 0, w, h });
-  paintTree(skCanvas, rootNode, w, h);
+  // `baseUrl` resolves CSS url(...) refs (background-image, etc.)
+  // — paint.js loads the image, caches it, and re-renders on arrival.
+  // Synchronously-rendered tests need the image already in cache; the
+  // WPT runner pre-warms via `loadImage` before calling renderBoxTree.
+  paintTree(skCanvas, rootNode, w, h, opts.baseUrl || null);
   surface.flush();
 
   const img = surface.makeImageSnapshot();

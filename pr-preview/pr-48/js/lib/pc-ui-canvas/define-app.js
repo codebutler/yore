@@ -118,7 +118,11 @@ export function defineApp(cfg) {
         // theme token) before the widget tree. paintTree() itself no
         // longer fills the viewport — that's caller policy.
         paintWindowBg(skCanvas, logicalW, logicalH);
-        paintTree(skCanvas, rootNode, logicalW, logicalH);
+        // Pass the document URL so `background-image: url(foo.png)`
+        // resolves against the running page (per CSS spec — relative
+        // URLs in a stylesheet are resolved against the stylesheet's
+        // location, falling back to the document).
+        paintTree(skCanvas, rootNode, logicalW, logicalH, window.location.href);
         skCanvas.restore();
         skSurface.flush();
         // Reference ck so linter doesn't complain about unused import.

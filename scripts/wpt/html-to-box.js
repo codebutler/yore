@@ -384,12 +384,19 @@ export function buildBoxTree(html) {
     if (FOREIGN_TAGS.has(n.tag) && !foreign) foreign = n.tag;
   });
 
-  // Find body.
+  // Find body. WPT tests often omit <body> entirely; when the HTML
+  // explicitly opens <html> (e.g. `<html class="reftest-wait">`),
+  // HTMLRewriter preserves that wrapper, so the divs are at depth 2
+  // (dom → html → divs) instead of depth 1. Descend into <html> in
+  // that case so the body-level iteration below catches them.
   let body = null;
   walk(dom, (n) => {
     if (n.tag === "body" && !body) body = n;
   });
-  if (!body) body = dom;
+  if (!body) {
+    const html = dom.children.find((c) => c && typeof c === "object" && c.tag === "html");
+    body = html || dom;
+  }
 
   const root = { style: {}, children: [] };
 

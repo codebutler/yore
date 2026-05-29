@@ -27,7 +27,11 @@ export const tokens = {
 };
 
 export function activeTokens() {
-  const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+  // Headless runtimes (bun tests, build tools) have no `window` —
+  // default to the light palette.
+  const dark =
+    typeof window !== "undefined" &&
+    window.matchMedia?.("(prefers-color-scheme: dark)").matches;
   return tokens[dark ? "dark" : "light"];
 }
 

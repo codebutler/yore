@@ -1,5 +1,5 @@
 {
-  "$comment": "The framework packages in devDependencies (solid-js) are TYPE-ONLY at the root level: our vendor/*/<name>.d.mts files re-export their typings so tsc can resolve them under bundler moduleResolution. We don't import them at runtime — the bundled vendor/*/<name>.mjs is self-contained. CI's `bun install --frozen-lockfile` populates them here for typecheck; vendor/build.sh installs its own copy for actual bundling.",
+  "$comment": "The framework packages in devDependencies (solid-js) are TYPE-ONLY at the root level for browser runtime: our vendor/*/<name>.d.mts files re-export their typings so tsc can resolve them under bundler moduleResolution. The browser doesn't import them — the bundled vendor/*/<name>.mjs is self-contained. CI's `bun install --frozen-lockfile` populates them here for typecheck; vendor/build.sh installs its own copy for actual bundling. EXCEPT: `canvaskit-wasm` is also used at test time — scripts/wpt/render-headless.js drives the CPU surface from bun, since the browser-targeted bundle strips the Node loader.",
   "name": "pc",
   "private": true,
   "scripts": {
@@ -12,6 +12,7 @@
   },
   "devDependencies": {
     "@types/css-tree": "^2.3.11",
+    "canvaskit-wasm": "0.40.0",
     "css-tree": "3.1.0",
     "oxfmt": "0.52.0",
     "oxlint": "1.67.0",

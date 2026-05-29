@@ -28,7 +28,7 @@ import { activeTokens, resolveVarRefs } from "../pc-ui-recipes/tokens.js";
 import { getCanvasKit, parseRgbColor, getTypeface } from "./skia.js";
 import { getIcon, loadIcon } from "./icon-cache.js";
 import { fitContain } from "./svg-icon.js";
-import { schedulePaint } from "./renderer.js";
+import { schedulePaint } from "./scheduler.js";
 
 // ── style resolution ──────────────────────────────────────────────────
 
@@ -131,17 +131,18 @@ function makeStrokePaint(ck, color, width) {
 
 // ── tree walk ────────────────────────────────────────────────────────
 
+// Paint the widget tree into the surface. The caller is responsible
+// for clearing/filling the viewport background BEFORE calling paintTree;
+// pc-ui-canvas apps paint the chrome's `bg-window` token, the WPT
+// harness paints white, etc. This matches CSS's separation between
+// the viewport (initial-containing-block) background and the document
+// box tree.
 export function paintTree(skCanvas, root, logicalW, logicalH) {
   const ck = getCanvasKit();
   if (!ck) return;
+  void logicalW;
+  void logicalH;
   const palette = activeTokens();
-
-  // Document-level background — CSS-equivalent of the html/body bg.
-  // Use the bg-window token, matching what tokens.css does for chrome.
-  const bg = parseRgbColor(palette["bg-window"] || "#ffffff") || [1, 1, 1, 1];
-  const bgPaint = makeFillPaint(ck, bg);
-  skCanvas.drawRect(ck.LTRBRect(0, 0, logicalW, logicalH), bgPaint);
-  bgPaint.delete();
 
   // Root is a synthetic container with no style; cascade from a
   // bare-bones initial style (CSS's "user agent" defaults).
@@ -170,8 +171,12 @@ function paintNode(ck, skCanvas, node, inheritedStyle, palette) {
 }
 
 function paintBackground(ck, skCanvas, node, style, palette) {
-  if (!style.background) return;
-  const c = resolveColor(style.background, palette, null);
+  // Accept the CSS-canonical `backgroundColor` (what the WPT adapter +
+  // CSS-camelCased styles emit) as well as our legacy `background`
+  // (which our recipes currently use as a color-only shorthand).
+  const bgValue = style.backgroundColor ?? style.background;
+  if (!bgValue) return;
+  const c = resolveColor(bgValue, palette, null);
   if (!c || c[3] === 0) return;
   const paint = makeFillPaint(ck, c);
   skCanvas.drawRect(ck.LTRBRect(node.x, node.y, node.x + node.w, node.y + node.h), paint);

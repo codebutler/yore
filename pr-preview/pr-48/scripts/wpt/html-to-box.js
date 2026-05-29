@@ -356,11 +356,15 @@ function specificityCmp(a, b) {
 // ── box-tree build ────────────────────────────────────────────────────
 
 // Convert hyphen-case CSS property names to camelCase. Vendor prefixes
-// (-webkit-, -moz-) get dropped — we don't honor them.
+// (-webkit-, -moz-) get dropped — we don't honor them. CSS custom
+// properties (--foo) pass through unchanged, NOT camelCased.
 function toCamel(prop) {
+  if (prop.startsWith("--")) return prop;
   if (prop.startsWith("-")) {
-    // Drop vendor prefix (-webkit-foo → foo).
     const cleaned = prop.replace(/^-[a-z]+-/, "");
+    // The vendor-prefix regex didn't match anything — bail rather than
+    // re-recurse on the same string (e.g. some odd "-x" name).
+    if (cleaned === prop) return prop;
     return toCamel(cleaned);
   }
   return prop.replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());

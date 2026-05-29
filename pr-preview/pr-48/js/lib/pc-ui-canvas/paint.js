@@ -259,15 +259,69 @@ function paintBackground(ck, skCanvas, node, style, palette) {
   if (!bgValue) return;
   const c = resolveColor(bgValue, palette, null);
   if (!c || c[3] === 0) return;
+
+  // `background-clip` controls which box-edge the background paints
+  // out to. Per CSS-backgrounds-3 §4.2:
+  //   border-box (default) — paints to the outer border edge.
+  //   padding-box          — clipped to the inside of the border.
+  //   content-box          — clipped to the inside of border+padding.
+  // The current box's geometry IS its border-box (Yoga lays out
+  // border-box dimensions); we inset by border-width and/or padding
+  // to derive the other clips.
+  const clip = style.backgroundClip || "border-box";
+  // For the clip-rect inset we need the border WIDTH even when we
+  // don't paint the border itself (style=dashed/dotted/etc. — paint
+  // skips, but layout still reserves the space).
+  const borderShorthand = parseBorderShorthand(style.border, "border");
+  const bw = borderShorthand ? borderShorthand.width : 0;
+  let insetL = 0, insetT = 0, insetR = 0, insetB = 0;
+  if (clip === "padding-box" || clip === "content-box") {
+    insetL = insetT = insetR = insetB = bw;
+  }
+  if (clip === "content-box") {
+    const pad = parsePaddingShorthand(style.padding);
+    insetT += pad.top;
+    insetR += pad.right;
+    insetB += pad.bottom;
+    insetL += pad.left;
+  }
+  const w = node.w - insetL - insetR;
+  const h = node.h - insetT - insetB;
+  if (w <= 0 || h <= 0) return; // clip rectangle vanished → no fill
+
+  const l = node.x + insetL;
+  const t = node.y + insetT;
+  const r = l + w;
+  const b = t + h;
+
   const paint = makeFillPaint(ck, c);
-  const radii = clampRadiiToBox(parseBorderRadius(style), node.w, node.h);
+  // Per CSS-backgrounds §5.5, when the box has a border-radius the
+  // background clip's corners are inset by the same amount on each
+  // side. Approximation: shrink each corner radius by the per-side
+  // inset (clamped to 0).
+  const baseRadii = parseBorderRadius(style);
+  let radii = null;
+  if (baseRadii) {
+    radii = {
+      x: [
+        Math.max(0, baseRadii.x[0] - Math.max(insetL, insetT)),
+        Math.max(0, baseRadii.x[1] - Math.max(insetR, insetT)),
+        Math.max(0, baseRadii.x[2] - Math.max(insetR, insetB)),
+        Math.max(0, baseRadii.x[3] - Math.max(insetL, insetB)),
+      ],
+      y: [
+        Math.max(0, baseRadii.y[0] - Math.max(insetL, insetT)),
+        Math.max(0, baseRadii.y[1] - Math.max(insetR, insetT)),
+        Math.max(0, baseRadii.y[2] - Math.max(insetR, insetB)),
+        Math.max(0, baseRadii.y[3] - Math.max(insetL, insetB)),
+      ],
+    };
+    radii = clampRadiiToBox(radii, w, h);
+  }
   if (radii) {
-    skCanvas.drawRRect(
-      makeRRect(ck, node.x, node.y, node.x + node.w, node.y + node.h, radii),
-      paint,
-    );
+    skCanvas.drawRRect(makeRRect(ck, l, t, r, b, radii), paint);
   } else {
-    skCanvas.drawRect(ck.LTRBRect(node.x, node.y, node.x + node.w, node.y + node.h), paint);
+    skCanvas.drawRect(ck.LTRBRect(l, t, r, b), paint);
   }
   paint.delete();
 }

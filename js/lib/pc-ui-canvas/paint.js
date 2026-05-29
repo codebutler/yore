@@ -221,15 +221,6 @@ function makeFillPaint(ck, color) {
   return paint;
 }
 
-function makeStrokePaint(ck, color, width) {
-  const paint = new ck.Paint();
-  paint.setColor(ck.Color4f(color[0], color[1], color[2], color[3]));
-  paint.setStyle(ck.PaintStyle.Stroke);
-  paint.setStrokeWidth(width);
-  paint.setAntiAlias(true);
-  return paint;
-}
-
 // ── tree walk ────────────────────────────────────────────────────────
 
 // Paint the widget tree into the surface. The caller is responsible
@@ -534,6 +525,22 @@ function paintBackgroundImage(ck, skCanvas, node, style, ctx) {
     ? parseBackgroundRepeat(style.backgroundRepeat)
     : { x: "repeat", y: "repeat" };
 
+  // CSS background-repeat: round — adjust the image's drawn size on
+  // each round axis so an integer number of tiles fits the origin area
+  // exactly. n = round(originSize/imageSize), then adjustedSize =
+  // originSize/n.  (Per CSS-backgrounds-3 §3.4 step 3.)
+  if (repeat.x === "round") {
+    const n = Math.max(1, Math.round(origin.w / sized.w));
+    sized.w = origin.w / n;
+  }
+  if (repeat.y === "round") {
+    const n = Math.max(1, Math.round(origin.h / sized.h));
+    sized.h = origin.h / n;
+  }
+  // Re-evaluate the position offset against the possibly-adjusted size.
+  const finalX = origin.x + computePosOffset(posSpec.x, origin.w, sized.w);
+  const finalY = origin.y + computePosOffset(posSpec.y, origin.h, sized.h);
+
   skCanvas.save();
   skCanvas.clipRect(
     ck.LTRBRect(clip.x, clip.y, clip.x + clip.w, clip.y + clip.h),
@@ -545,21 +552,39 @@ function paintBackgroundImage(ck, skCanvas, node, style, ctx) {
     skCanvas.drawImageRect(
       img,
       ck.LTRBRect(0, 0, iw, ih),
-      ck.LTRBRect(tileX0, tileY0, tileX0 + sized.w, tileY0 + sized.h),
+      ck.LTRBRect(finalX, finalY, finalX + sized.w, finalY + sized.h),
       null,
     );
+  } else if (repeat.x === "space" || repeat.y === "space") {
+    // CSS background-repeat: space — natural tiles, pinned to the
+    // edges of the origin area, with leftover space distributed
+    // evenly between adjacent tiles. Per CSS-backgrounds-3 §3.4
+    // step 2. Skia has no native TileMode for this, so emit one
+    // drawImageRect per tile; the per-axis helper handles whatever
+    // mode the OTHER axis is (repeat / round / no-repeat).
+    const tilesX = computeAxisPositions(repeat.x, origin.x, origin.w, sized.w, finalX);
+    const tilesY = computeAxisPositions(repeat.y, origin.y, origin.h, sized.h, finalY);
+    const srcRect = ck.LTRBRect(0, 0, iw, ih);
+    for (const ty of tilesY) {
+      for (const tx of tilesX) {
+        skCanvas.drawImageRect(
+          img,
+          srcRect,
+          ck.LTRBRect(tx, ty, tx + sized.w, ty + sized.h),
+          null,
+        );
+      }
+    }
   } else {
-    // Tile via ImageShader. Repeat → TileMode.Repeat,
-    // no-repeat → TileMode.Decal (transparent outside image bounds).
-    // `space` and `round` aren't directly representable — approximate
-    // both as Repeat (sized adjustment is a follow-up).
+    // Repeat / round / no-repeat in axes that aren't space-handled.
+    // ImageShader handles tile vs decal cleanly via TileMode.
     const tileMode = (mode) =>
       mode === "no-repeat" ? ck.TileMode.Decal : ck.TileMode.Repeat;
     // localMatrix maps shader (image) space → canvas space:
-    //   scale image to `sized`, then translate to (tileX0, tileY0).
+    //   scale image to `sized`, then translate to (finalX, finalY).
     const localMatrix = Float32Array.of(
-      sized.w / iw, 0, tileX0,
-      0, sized.h / ih, tileY0,
+      sized.w / iw, 0, finalX,
+      0, sized.h / ih, finalY,
       0, 0, 1,
     );
     const shader = img.makeShaderOptions(
@@ -577,6 +602,37 @@ function paintBackgroundImage(ck, skCanvas, node, style, ctx) {
   }
 
   skCanvas.restore();
+}
+
+// Compute per-tile top-left coordinates for one axis under each
+// background-repeat mode. Skia handles tile vs decal via TileMode, but
+// the `space` mode needs per-tile placement (no Skia equivalent), so
+// when ANY axis is `space` we route through this for both axes.
+//   no-repeat → [posStart]                            single tile
+//   space     → pinned to origin edges, even gaps     n tiles
+//   round     → already adjusted earlier; tile across n
+//   repeat    → tile across origin, anchored at posStart
+function computeAxisPositions(mode, origStart, origSize, tileSize, posStart) {
+  if (tileSize <= 0 || origSize <= 0) return [posStart];
+  if (mode === "no-repeat") return [posStart];
+  if (mode === "space") {
+    const n = Math.floor(origSize / tileSize);
+    if (n <= 1) return [origStart];
+    const gap = (origSize - n * tileSize) / (n - 1);
+    const out = new Array(n);
+    for (let i = 0; i < n; i++) out[i] = origStart + i * (tileSize + gap);
+    return out;
+  }
+  // repeat (and round, which had its tileSize pre-adjusted). Tile
+  // backward and forward from posStart until the entire origin is
+  // covered. We expand by one tile on either side for safety so the
+  // clipRect handles the visible edges.
+  const before = Math.max(0, Math.ceil((posStart - origStart) / tileSize));
+  const after = Math.max(1, Math.ceil((origStart + origSize - posStart) / tileSize));
+  const total = before + after;
+  const out = new Array(total);
+  for (let i = 0; i < total; i++) out[i] = posStart + (i - before) * tileSize;
+  return out;
 }
 
 function paintTextContent(ck, skCanvas, node, style, palette) {

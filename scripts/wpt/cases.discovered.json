@@ -1689,9 +1689,9 @@
   "mismatch": [
     {
       "path": "background-repeat-round-1e.html",
-      "diffPx": 7673,
+      "diffPx": 7010,
       "total": 480000,
-      "pct": "1.599",
+      "pct": "1.460",
       "maxDelta": 255
     },
     {
@@ -1822,9 +1822,9 @@
     },
     {
       "path": "background-repeat-space-3.html",
-      "diffPx": 10394,
+      "diffPx": 8970,
       "total": 480000,
-      "pct": "2.165",
+      "pct": "1.869",
       "maxDelta": 255
     },
     {
@@ -1836,9 +1836,9 @@
     },
     {
       "path": "background-repeat-space-9.html",
-      "diffPx": 3850,
+      "diffPx": 4435,
       "total": 480000,
-      "pct": "0.802",
+      "pct": "0.924",
       "maxDelta": 255
     },
     {
@@ -1934,9 +1934,9 @@
     },
     {
       "path": "background-repeat-round-1c.html",
-      "diffPx": 6702,
+      "diffPx": 7010,
       "total": 480000,
-      "pct": "1.396",
+      "pct": "1.460",
       "maxDelta": 255
     },
     {
@@ -1948,9 +1948,9 @@
     },
     {
       "path": "background-repeat-space-4.html",
-      "diffPx": 13373,
+      "diffPx": 11012,
       "total": 480000,
-      "pct": "2.786",
+      "pct": "2.294",
       "maxDelta": 255
     },
     {
@@ -1976,9 +1976,9 @@
     },
     {
       "path": "background-repeat-round-2.html",
-      "diffPx": 4427,
+      "diffPx": 4137,
       "total": 480000,
-      "pct": "0.922",
+      "pct": "0.862",
       "maxDelta": 255
     },
     {
@@ -2074,9 +2074,9 @@
     },
     {
       "path": "background-size-029.html",
-      "diffPx": 21107,
+      "diffPx": 15351,
       "total": 480000,
-      "pct": "4.397",
+      "pct": "3.198",
       "maxDelta": 255
     },
     {
@@ -2123,9 +2123,9 @@
     },
     {
       "path": "background-repeat-space-8.html",
-      "diffPx": 20859,
+      "diffPx": 20895,
       "total": 480000,
-      "pct": "4.346",
+      "pct": "4.353",
       "maxDelta": 255
     },
     {
@@ -2193,10 +2193,10 @@
     },
     {
       "path": "background-size-025.html",
-      "diffPx": 28688,
+      "diffPx": 4944,
       "total": 480000,
-      "pct": "5.977",
-      "maxDelta": 255
+      "pct": "1.030",
+      "maxDelta": 16
     },
     {
       "path": "color-behind-images.htm",
@@ -2515,9 +2515,9 @@
     },
     {
       "path": "background-repeat-space-6.html",
-      "diffPx": 30236,
+      "diffPx": 22676,
       "total": 480000,
-      "pct": "6.299",
+      "pct": "4.724",
       "maxDelta": 255
     },
     {
@@ -2543,9 +2543,9 @@
     },
     {
       "path": "background-repeat-round-1a.html",
-      "diffPx": 8375,
+      "diffPx": 7259,
       "total": 480000,
-      "pct": "1.745",
+      "pct": "1.512",
       "maxDelta": 255
     },
     {
@@ -2557,9 +2557,9 @@
     },
     {
       "path": "background-repeat-space-5.html",
-      "diffPx": 13393,
+      "diffPx": 11032,
       "total": 480000,
-      "pct": "2.790",
+      "pct": "2.298",
       "maxDelta": 255
     },
     {
@@ -2599,17 +2599,17 @@
     },
     {
       "path": "background-repeat-space-1c.html",
-      "diffPx": 16123,
+      "diffPx": 11829,
       "total": 480000,
-      "pct": "3.359",
+      "pct": "2.464",
       "maxDelta": 255
     },
     {
       "path": "background-size-027.html",
-      "diffPx": 13344,
+      "diffPx": 3033,
       "total": 480000,
-      "pct": "2.780",
-      "maxDelta": 255
+      "pct": "0.632",
+      "maxDelta": 16
     },
     {
       "path": "local-attachment-rtl-scroll-ref.html",
@@ -2627,9 +2627,9 @@
     },
     {
       "path": "background-repeat-space-2.html",
-      "diffPx": 2594,
+      "diffPx": 2376,
       "total": 480000,
-      "pct": "0.540",
+      "pct": "0.495",
       "maxDelta": 255
     },
     {
@@ -2641,10 +2641,10 @@
     },
     {
       "path": "background-repeat-round-001.html",
-      "diffPx": 20681,
+      "diffPx": 8403,
       "total": 480000,
-      "pct": "4.309",
-      "maxDelta": 255
+      "pct": "1.751",
+      "maxDelta": 26
     },
     {
       "path": "border-radius-applies-to-013.htm",
@@ -2655,9 +2655,9 @@
     },
     {
       "path": "background-repeat-round-4.html",
-      "diffPx": 7900,
+      "diffPx": 7227,
       "total": 480000,
-      "pct": "1.646",
+      "pct": "1.506",
       "maxDelta": 255
     },
     {
@@ -2704,9 +2704,9 @@
     },
     {
       "path": "background-repeat-round-1b.html",
-      "diffPx": 8375,
+      "diffPx": 7259,
       "total": 480000,
-      "pct": "1.745",
+      "pct": "1.512",
       "maxDelta": 255
     },
     {
@@ -2718,9 +2718,9 @@
     },
     {
       "path": "background-repeat-space-1b.html",
-      "diffPx": 17989,
+      "diffPx": 11829,
       "total": 480000,
-      "pct": "3.748",
+      "pct": "2.464",
       "maxDelta": 255
     },
     {
@@ -2739,9 +2739,9 @@
     },
     {
       "path": "background-repeat-round-3.html",
-      "diffPx": 3484,
+      "diffPx": 3960,
       "total": 480000,
-      "pct": "0.726",
+      "pct": "0.825",
       "maxDelta": 255
     },
     {
@@ -2753,9 +2753,9 @@
     },
     {
       "path": "background-repeat-round-1d.html",
-      "diffPx": 7673,
+      "diffPx": 7010,
       "total": 480000,
-      "pct": "1.599",
+      "pct": "1.460",
       "maxDelta": 255
     },
     {
@@ -2865,16 +2865,16 @@
     },
     {
       "path": "background-repeat-space-7.html",
-      "diffPx": 30160,
+      "diffPx": 22600,
       "total": 480000,
-      "pct": "6.283",
+      "pct": "4.708",
       "maxDelta": 255
     },
     {
       "path": "background-repeat-space-1a.html",
-      "diffPx": 16123,
+      "diffPx": 11829,
       "total": 480000,
-      "pct": "3.359",
+      "pct": "2.464",
       "maxDelta": 255
     },
     {
@@ -2921,9 +2921,9 @@
     },
     {
       "path": "background-repeat-space-10.html",
-      "diffPx": 3850,
+      "diffPx": 4435,
       "total": 480000,
-      "pct": "0.802",
+      "pct": "0.924",
       "maxDelta": 255
     },
     {

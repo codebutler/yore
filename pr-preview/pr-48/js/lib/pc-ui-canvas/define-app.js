@@ -14,16 +14,14 @@ import { paintTree } from "./paint.js";
 import { findHit } from "./hit-test.js";
 import { initSkia, loadFont } from "./skia.js";
 
-// Default font set — load once per page so every app shares the same
-// typeface cache. Google Fonts URLs match the UI fonts our recipes
-// reference; the registry is consulted by paint.js when picking a
-// Skia Font per draw call.
+// Default font set — load once per page. Each loadFont call registers
+// the family in skia.js's module-level fontRegistry, which both layout
+// (measureFunc for text leaves) and paint resolve against.
 const DEFAULT_FONTS = [
   ["VT323", "./vendor/canvaskit/fonts/VT323-Regular.ttf"],
   ["Bitcount Single Ink", "./vendor/canvaskit/fonts/BitcountSingleInk.ttf"],
 ];
 
-const fontRegistry = new Map();
 let fontInitPromise = null;
 async function ensureFonts() {
   if (fontInitPromise) return fontInitPromise;
@@ -31,8 +29,7 @@ async function ensureFonts() {
     await initSkia();
     for (const [family, url] of DEFAULT_FONTS) {
       try {
-        const tf = await loadFont(family, url);
-        if (tf) fontRegistry.set(family, tf);
+        await loadFont(family, url);
       } catch (e) {
         // Network/cors hiccup — continue without that face. Skia falls
         // back to its default typeface for text using this family.
@@ -99,7 +96,7 @@ export function defineApp(cfg) {
         skCanvas.save();
         const dpr = window.devicePixelRatio || 1;
         skCanvas.scale(dpr, dpr);
-        paintTree(skCanvas, rootNode, logicalW, logicalH, fontRegistry);
+        paintTree(skCanvas, rootNode, logicalW, logicalH);
         skCanvas.restore();
         skSurface.flush();
         // Reference ck so linter doesn't complain about unused import.
@@ -209,7 +206,7 @@ export function defineApp(cfg) {
             canvas.addEventListener("click", (e) => {
               const { x, y } = pointInCanvas(e);
               const hit = findHit(rootNode, x, y);
-              if (hit && hit.type === "button" && typeof hit.props.onClick === "function") {
+              if (hit && typeof hit.props.onClick === "function") {
                 hit.props.onClick();
               }
             });

@@ -121,19 +121,40 @@ export function getCanvasKit() {
   return _ck;
 }
 
-// Cache of family → Typeface so we only fetch/parse each font once.
-const typefaceCache = new Map();
+// Module-level font registry. Treated as a global font book the way a
+// browser treats system fonts + @font-face declarations: any node in
+// any window can resolve `font-family: "VT323"` against the same map.
+// Layout (yoga measure functions) and paint both read it; defineApp's
+// font init writes to it.
+//
+//   fontFamily → Typeface
+const fontRegistry = new Map();
 
-// Fetch a .ttf URL and produce a CanvasKit Typeface. Idempotent per
-// (family, url) — callers pass a stable family name to key the cache.
+export function getTypeface(family) {
+  return family ? fontRegistry.get(family) || null : null;
+}
+
+// Build a CanvasKit Font for (family, size). Returns null if Skia
+// isn't ready yet (layout/paint should bail in that case). The
+// Typeface arg is nullable — passing null gives CanvasKit's default
+// face (handy fallback when a font hasn't loaded yet).
+export function getFont(family, size) {
+  const ck = getCanvasKit();
+  if (!ck) return null;
+  const tf = getTypeface(family);
+  return new ck.Font(tf || null, size);
+}
+
+// Fetch a .ttf URL and register the Typeface under `family`. Idempotent
+// per (family, url). Returns the Typeface (or null on parse failure).
 export async function loadFont(family, url) {
-  const key = `${family}|${url}`;
-  if (typefaceCache.has(key)) return typefaceCache.get(key);
+  const existing = fontRegistry.get(family);
+  if (existing) return existing;
   const ck = await initSkia();
   const buf = await fetch(url).then((r) => r.arrayBuffer());
   // canvaskit-wasm exposes Typeface.MakeFreeTypeFaceFromData (the
   // FreeType-backed face builder; older versions called this MakeFromData).
   const tf = ck.Typeface.MakeFreeTypeFaceFromData(buf);
-  if (tf) typefaceCache.set(key, tf);
+  if (tf) fontRegistry.set(family, tf);
   return tf;
 }

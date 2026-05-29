@@ -575,16 +575,19 @@ function paintBackgroundImage(ck, skCanvas, node, style, ctx) {
   // Gradient — Skia handles the shader; no async load needed.
   if (layer.type === "gradient") {
     const g = layer.value;
-    if (g?.type === "linear") {
-      paintLinearGradient(ck, skCanvas, node, style, ctx, g);
+    // Repeating variants carry a distinct type name; the shape is
+    // identical to the non-repeating one, just with TileMode.Repeat.
+    const repeating = g?.type?.startsWith("repeating-") || false;
+    if (g?.type === "linear" || g?.type === "repeating-linear") {
+      paintLinearGradient(ck, skCanvas, node, style, ctx, g, repeating);
       return;
     }
-    if (g?.type === "radial") {
-      paintRadialGradient(ck, skCanvas, node, style, ctx, g);
+    if (g?.type === "radial" || g?.type === "repeating-radial") {
+      paintRadialGradient(ck, skCanvas, node, style, ctx, g, repeating);
       return;
     }
-    if (g?.type === "conic") {
-      paintConicGradient(ck, skCanvas, node, style, ctx, g);
+    if (g?.type === "conic" || g?.type === "repeating-conic") {
+      paintConicGradient(ck, skCanvas, node, style, ctx, g, repeating);
       return;
     }
     return; // unknown gradient kind — skip
@@ -717,7 +720,7 @@ function paintBackgroundImage(ck, skCanvas, node, style, ctx) {
 // of the box's projections on the line, |w·sin θ| + |h·cos θ|, so it
 // touches the two corner lines perpendicular to it. Start at -L/2
 // from center; end at +L/2. CSS 0° = "to top" (upward).
-function paintLinearGradient(ck, skCanvas, node, style, ctx, lcg) {
+function paintLinearGradient(ck, skCanvas, node, style, ctx, lcg, repeating) {
   const origin = namedBox(node, style, firstKeyword(style.backgroundOrigin, "padding-box"), ctx.palette);
   if (origin.w <= 0 || origin.h <= 0) return;
   const clip = namedBox(node, style, firstKeyword(style.backgroundClip, "border-box"), ctx.palette);
@@ -732,12 +735,30 @@ function paintLinearGradient(ck, skCanvas, node, style, ctx, lcg) {
   const L = Math.abs(origin.w * sinT) + Math.abs(origin.h * cosT);
   const dx = sinT;
   const dy = -cosT; // CSS y-up vs screen y-down
-  const startX = cx - (L / 2) * dx;
-  const startY = cy - (L / 2) * dy;
-  const endX = cx + (L / 2) * dx;
-  const endY = cy + (L / 2) * dy;
 
-  const stops = resolveGradientStops(lcg.items, L);
+  // For repeating gradients, the gradient line spans first stop's px
+  // position → last stop's px position; Skia's Repeat tile mode then
+  // tiles that segment along the line. For non-repeating, the line
+  // spans the full box extent (line pos 0 → L) with stops normalized.
+  // Working coord: "line pos" — 0 at the box edge where the gradient
+  // STARTS, L at the box edge where it ENDS; screen = center + (linePos - L/2) * dir.
+  const firstLinePos = repeating ? stopPxOrDefault(lcg.items[0]?.position, L, 0) : 0;
+  const lastLinePos = repeating
+    ? stopPxOrDefault(lcg.items[lcg.items.length - 1]?.position, L, L)
+    : L;
+  const span = lastLinePos - firstLinePos;
+  const startX = cx + (firstLinePos - L / 2) * dx;
+  const startY = cy + (firstLinePos - L / 2) * dy;
+  const endX = cx + (lastLinePos - L / 2) * dx;
+  const endY = cy + (lastLinePos - L / 2) * dy;
+
+  // For non-repeating: stops normalize to [0,1] of L → first/last anchor
+  // at the line ends, just as before. For repeating: stops normalize to
+  // [0,1] of the span (last - first), with first → 0 and last → 1 by
+  // construction of the line endpoints above.
+  const stops = repeating
+    ? resolveRepeatingStops(lcg.items, firstLinePos, span)
+    : resolveGradientStops(lcg.items, L);
   const palette = ctx.palette;
   const colors = [];
   const positions = [];
@@ -748,11 +769,7 @@ function paintLinearGradient(ck, skCanvas, node, style, ctx, lcg) {
     positions.push(s.position);
   }
 
-  // lightningcss flags repeating via the gradient type prefix in CSS,
-  // but the typed Image value loses that bit. The caller dispatches —
-  // we currently only get plain linear here. (Repeating support is a
-  // follow-up; we'd thread the flag from the Image variant.)
-  const tileMode = ck.TileMode.Clamp;
+  const tileMode = repeating ? ck.TileMode.Repeat : ck.TileMode.Clamp;
   const shader = ck.Shader.MakeLinearGradient(
     [startX, startY],
     [endX, endY],
@@ -781,7 +798,7 @@ function paintLinearGradient(ck, skCanvas, node, style, ctx, lcg) {
 // Skia's MakeRadialGradient draws a CIRCULAR gradient. For ellipses we
 // pre-scale via a localMatrix that maps the unit circle to the ellipse's
 // (rx, ry) — Skia's gradient then renders as the right ellipse.
-function paintRadialGradient(ck, skCanvas, node, style, ctx, lcg) {
+function paintRadialGradient(ck, skCanvas, node, style, ctx, lcg, repeating) {
   const origin = namedBox(node, style, firstKeyword(style.backgroundOrigin, "padding-box"), ctx.palette);
   if (origin.w <= 0 || origin.h <= 0) return;
   const clip = namedBox(node, style, firstKeyword(style.backgroundClip, "border-box"), ctx.palette);
@@ -791,16 +808,33 @@ function paintRadialGradient(ck, skCanvas, node, style, ctx, lcg) {
   const { rx, ry } = resolveRadialExtent(lcg.shape, cx, cy, origin);
   if (rx <= 0 || ry <= 0) return;
 
-  // Use the SHORTER radius as Skia's circle radius; localMatrix scales
-  // it to (rx, ry). For "longest dimension is rx" the matrix stretches
-  // x; for "longest is ry" it stretches y. Net: we always feed Skia
-  // r = min(rx, ry) and let the matrix turn the circle into the ellipse.
-  const r = Math.min(rx, ry);
-  const sx = rx / r;
-  const sy = ry / r;
+  // For repeating-radial, the gradient extent for Skia is the LAST
+  // stop's px position (relative to the shape's extent), not the shape
+  // extent itself. The shape extent still defines the ellipse aspect
+  // ratio (rx:ry) — we just shrink to the period and let TileMode.Repeat
+  // ring outward from the center.
+  const rShape = Math.min(rx, ry);
+  let r = rShape;
+  let stops;
+  if (repeating) {
+    const lastPx = stopPxOrDefault(lcg.items[lcg.items.length - 1]?.position, rShape, rShape);
+    r = lastPx > 0 ? lastPx : rShape;
+    // Repeating stops normalize within [first_px, last_px]. For the
+    // common "blue, green 20px" pattern the first stop defaults to 0,
+    // span = r, and stops collapse to [0, 1].
+    const firstPx = stopPxOrDefault(lcg.items[0]?.position, rShape, 0);
+    stops = resolveRepeatingStops(lcg.items, firstPx, r - firstPx);
+  } else {
+    stops = resolveGradientStops(lcg.items, rShape);
+  }
+  // Scale the Skia circle (radius r) to the ellipse aspect ratio of
+  // (rx, ry). For repeating, the localMatrix still uses the shape's
+  // rx/ry ratio so the rings stay properly elliptical — they just tile
+  // every r-radius step instead of stopping at rShape.
+  const sx = rx / rShape;
+  const sy = ry / rShape;
 
   const palette = ctx.palette;
-  const stops = resolveGradientStops(lcg.items, r);
   const colors = [];
   const positions = [];
   for (const s of stops) {
@@ -822,7 +856,7 @@ function paintRadialGradient(ck, skCanvas, node, style, ctx, lcg) {
     r,
     colors,
     positions,
-    ck.TileMode.Clamp,
+    repeating ? ck.TileMode.Repeat : ck.TileMode.Clamp,
     localMatrix,
   );
   const paint = new ck.Paint();
@@ -846,7 +880,7 @@ function paintRadialGradient(ck, skCanvas, node, style, ctx, lcg) {
 // Skia's MakeSweepGradient sweeps clockwise starting at 3 o'clock
 // (Skia 0° = +x axis). CSS's `from <angle>` measures from 12 o'clock
 // (CSS 0° = up). We offset by -90° to translate.
-function paintConicGradient(ck, skCanvas, node, style, ctx, lcg) {
+function paintConicGradient(ck, skCanvas, node, style, ctx, lcg, repeating) {
   const origin = namedBox(node, style, firstKeyword(style.backgroundOrigin, "padding-box"), ctx.palette);
   if (origin.w <= 0 || origin.h <= 0) return;
   const clip = namedBox(node, style, firstKeyword(style.backgroundClip, "border-box"), ctx.palette);
@@ -854,12 +888,16 @@ function paintConicGradient(ck, skCanvas, node, style, ctx, lcg) {
 
   const { cx, cy } = resolveTypedPosition(lcg.position, origin);
   const fromDeg = lcg.angle ? angleToDeg(lcg.angle) : 0;
-  // CSS conic positions are angles (0..360 = 0..1 on the sweep). The
-  // stop position resolver treats numeric positions as 0..1; we pass L=1
-  // and let the percentage map work natively. Angle-typed positions
-  // would need different handling — for now we only honor %, which is
-  // the common case.
-  const stops = resolveGradientStops(lcg.items, 1);
+  // CSS conic positions are angles. resolveConicStops converts each
+  // stop's angle (deg/rad/turn/grad) or percentage to a fraction of
+  // the full circle (0..1). For repeating, the sweep spans the first
+  // and last stop's fractions; non-repeating uses [0, 1] (full turn).
+  const items = lcg.items || [];
+  const firstFrac = repeating ? conicStopFrac(items[0]?.position, 0) : 0;
+  const lastFrac = repeating ? conicStopFrac(items[items.length - 1]?.position, 1) : 1;
+  const stops = repeating
+    ? resolveConicRepeatingStops(items, firstFrac, lastFrac - firstFrac)
+    : resolveConicStopsClamped(items);
   const palette = ctx.palette;
   const colors = [];
   const positions = [];
@@ -879,8 +917,15 @@ function paintConicGradient(ck, skCanvas, node, style, ctx, lcg) {
     sinP, cosP, cy - cx * sinP - cy * cosP,
     0, 0, 1,
   );
+  // For repeating-conic, MakeSweepGradient's startAngle/endAngle define
+  // the sweep range that the positions [0,1] map across. We set them
+  // to (firstFrac * 360, lastFrac * 360) so Skia tiles the [first,
+  // last] arc around the remaining circle.
+  const tileMode = repeating ? ck.TileMode.Repeat : ck.TileMode.Clamp;
+  const startAngle = repeating ? firstFrac * 360 : 0;
+  const endAngle = repeating ? lastFrac * 360 : 360;
   const shader = ck.Shader.MakeSweepGradient(
-    cx, cy, colors, positions, ck.TileMode.Clamp, localMatrix,
+    cx, cy, colors, positions, tileMode, localMatrix, 0, startAngle, endAngle,
   );
   const paint = new ck.Paint();
   paint.setShader(shader);
@@ -1004,6 +1049,147 @@ function linearDirectionToDeg(dir) {
     if (v === "top" && h === "left") return 315;
   }
   return 180;
+}
+
+// Resolve a conic stop's position (angle in deg/rad/turn/grad, or a
+// percentage of the full circle) to a fraction of one revolution
+// (0..1). Falls back to `defaultFrac` for null positions or unknown
+// units. Angles are normalized by dividing by 360 deg / 2π rad / 1 turn
+// / 400 grad as appropriate.
+function conicStopFrac(position, defaultFrac) {
+  if (!position) return defaultFrac;
+  if (position.type === "percentage") return position.value;
+  if (position.type === "dimension") {
+    const a = position.value;
+    if (!a) return defaultFrac;
+    switch (a.type) {
+      case "deg": return a.value / 360;
+      case "rad": return a.value / (2 * Math.PI);
+      case "turn": return a.value;
+      case "grad": return a.value / 400;
+    }
+  }
+  return defaultFrac;
+}
+
+// Non-repeating conic: stops resolve to [0, 1] of the full circle.
+// First defaults to 0, last to 1, middle stops auto-distributed.
+function resolveConicStopsClamped(items) {
+  const stops = (items || [])
+    .filter((it) => it.type === "color-stop")
+    .map((it) => ({ color: it.color, position: conicStopFrac(it.position, null) }));
+  return distributeStops(stops, 0, 1);
+}
+
+// Repeating conic: like resolveRepeatingStops but works in fraction-
+// of-circle units (0..1) instead of pixels.
+function resolveConicRepeatingStops(items, firstFrac, spanFrac) {
+  if (spanFrac <= 0) return resolveConicStopsClamped(items);
+  const stops = (items || [])
+    .filter((it) => it.type === "color-stop")
+    .map((it) => ({ color: it.color, position: conicStopFrac(it.position, null) }));
+  const distributed = distributeStops(stops, firstFrac, firstFrac + spanFrac);
+  return distributed.map((s) => ({
+    color: s.color,
+    position: (s.position - firstFrac) / spanFrac,
+  }));
+}
+
+// Shared anchor/clamp/auto-distribute logic for stop arrays.
+// Mutates `stops` in place AND returns it. Stops with `position == null`
+// get filled in: first defaults to `firstAnchor`, last to `lastAnchor`,
+// middles linearly interpolated between known neighbors.
+function distributeStops(stops, firstAnchor, lastAnchor) {
+  if (stops.length === 0) return stops;
+  if (stops[0].position == null) stops[0].position = firstAnchor;
+  if (stops[stops.length - 1].position == null) {
+    stops[stops.length - 1].position = lastAnchor;
+  }
+  let prev = firstAnchor;
+  for (const s of stops) {
+    if (s.position != null) {
+      if (s.position < prev) s.position = prev;
+      prev = s.position;
+    }
+  }
+  let i = 0;
+  while (i < stops.length) {
+    if (stops[i].position != null) { i++; continue; }
+    let j = i;
+    while (j < stops.length && stops[j].position == null) j++;
+    const left = stops[i - 1].position;
+    const right = stops[j].position;
+    const denom = j - (i - 1);
+    for (let k = i; k < j; k++) {
+      stops[k].position = left + ((k - (i - 1)) / denom) * (right - left);
+    }
+    i = j;
+  }
+  return stops;
+}
+
+// Resolve a single stop's position to an absolute px on the gradient
+// line. `defaultPx` is returned when position is null (first stop
+// defaults to 0, last to L). Percentage stops resolve against `L`.
+function stopPxOrDefault(position, L, defaultPx) {
+  if (!position) return defaultPx;
+  if (position.type === "percentage") return position.value * L;
+  if (position.type === "dimension" && position.value?.unit === "px") {
+    return position.value.value;
+  }
+  return defaultPx;
+}
+
+// Like resolveGradientStops, but for repeating-* gradients. The caller
+// has already picked the gradient-line endpoints to span [firstPx,
+// firstPx + span]; this returns stops normalized to [0, 1] WITHIN that
+// span. Skia's TileMode.Repeat then tiles the segment outward.
+//   first stop defaults to firstPx (→ position 0)
+//   last  stop defaults to firstPx + span (→ position 1)
+//   middle stops are auto-distributed if unset
+function resolveRepeatingStops(items, firstPx, span) {
+  if (span <= 0) return resolveGradientStops(items, 1);
+  const totalPx = firstPx + span;
+  const stops = (items || [])
+    .filter((it) => it.type === "color-stop")
+    .map((it) => {
+      let px = null;
+      const p = it.position;
+      if (p) {
+        if (p.type === "percentage") px = p.value * totalPx;
+        else if (p.type === "dimension" && p.value?.unit === "px") {
+          px = p.value.value;
+        }
+      }
+      return { color: it.color, px };
+    });
+  if (stops.length === 0) return stops;
+  if (stops[0].px == null) stops[0].px = firstPx;
+  if (stops[stops.length - 1].px == null) stops[stops.length - 1].px = totalPx;
+  let prev = firstPx;
+  for (const s of stops) {
+    if (s.px != null) {
+      if (s.px < prev) s.px = prev;
+      prev = s.px;
+    }
+  }
+  let i = 0;
+  while (i < stops.length) {
+    if (stops[i].px != null) { i++; continue; }
+    let j = i;
+    while (j < stops.length && stops[j].px == null) j++;
+    const left = stops[i - 1].px;
+    const right = stops[j].px;
+    const denom = j - (i - 1);
+    for (let k = i; k < j; k++) {
+      stops[k].px = left + ((k - (i - 1)) / denom) * (right - left);
+    }
+    i = j;
+  }
+  return stops.map((s) => ({
+    color: s.color,
+    position: (s.px - firstPx) / span,
+  }));
 }
 
 // Resolve CSS gradient stop positions to a non-decreasing 0..1 array.

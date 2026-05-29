@@ -13,8 +13,12 @@
 
 import { buttonRecipe } from "../pc-ui-recipes/button.js";
 import { labelRecipe } from "../pc-ui-recipes/label.js";
+import { resolveIconUrl } from "../pc-ui-recipes/icon.js";
 import { activeTokens, resolveVarRefs } from "../pc-ui-recipes/tokens.js";
 import { getCanvasKit, parseRgbColor, resolveFontFamily } from "./skia.js";
+import { getIcon, loadIcon } from "./icon-cache.js";
+import { fitContain } from "./svg-icon.js";
+import { schedulePaint } from "./renderer.js";
 
 // ── style helpers ────────────────────────────────────────────────────
 
@@ -132,6 +136,9 @@ function paintNode(ck, skCanvas, node, palette, fontRegistry) {
     case "button":
       paintButton(ck, skCanvas, node, palette, fontRegistry);
       break;
+    case "icon":
+      paintIcon(ck, skCanvas, node, palette);
+      break;
   }
 }
 
@@ -215,6 +222,18 @@ function paintButton(ck, skCanvas, node, palette, fontRegistry) {
   paintBorder(ck, skCanvas, style, palette, x, y, w, h);
 
   const color = resolveColor(style.color, palette, BLACK);
+
+  // Icon-only button: drop an SVG glyph in the center, no font work.
+  // (Icon + label combos can layer on top later — the calc app uses
+  // icon-only buttons for the math symbols.)
+  if (props.icon) {
+    const size = parseLen(props.iconSize, Math.min(w, h) * 0.5);
+    const iconX = x + (w - size) / 2;
+    const iconY = y + (h - size) / 2;
+    drawIconAt(ck, skCanvas, props.icon, color, iconX, iconY, size, size);
+    return;
+  }
+
   const fillPaint = makeFillPaint(ck, color);
   const font = pickFont(ck, style, fontRegistry);
 
@@ -230,4 +249,40 @@ function paintButton(ck, skCanvas, node, palette, fontRegistry) {
 
   font.delete();
   fillPaint.delete();
+}
+
+// ── icon paint ───────────────────────────────────────────────────────
+
+function paintIcon(ck, skCanvas, node, palette) {
+  const { x, y, w, h, props } = node;
+  // The widget's own color prop wins; otherwise inherit the document
+  // foreground token. This matches the CSS pipeline where `.px-icon`
+  // sets `background-color: currentColor`.
+  const color =
+    resolveColor(props.color, palette, null) ||
+    resolveColor(`rgb(var(--c-fg))`, palette, BLACK);
+  drawIconAt(ck, skCanvas, props.name, color, x, y, w, h);
+}
+
+// Fetch (lazily) → cache → draw. Both paintIcon and the icon-on-button
+// path land here. If the icon isn't cached yet, kick the async load and
+// schedule a repaint when it lands.
+function drawIconAt(ck, skCanvas, name, color, x, y, w, h) {
+  const url = resolveIconUrl(name);
+  if (!url || w <= 0 || h <= 0) return;
+  const entry = getIcon(url);
+  if (!entry) {
+    loadIcon(url)
+      .then(() => schedulePaint())
+      .catch((e) => console.warn("[pc-ui-canvas] icon load failed:", url, e.message));
+    return;
+  }
+  const fit = fitContain(entry.viewBox, w, h);
+  const paint = makeFillPaint(ck, color);
+  skCanvas.save();
+  skCanvas.translate(x + fit.dx, y + fit.dy);
+  skCanvas.scale(fit.scale, fit.scale);
+  for (const p of entry.paths) skCanvas.drawPath(p, paint);
+  skCanvas.restore();
+  paint.delete();
 }

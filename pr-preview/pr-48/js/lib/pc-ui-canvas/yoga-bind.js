@@ -27,6 +27,7 @@ export { Yoga };
 const INTRINSIC_HEIGHT = {
   label: { display: 45, default: 18 },
   button: 36,
+  icon: 16,
 };
 
 // One structured track → Yoga's {type, value} shape.
@@ -125,6 +126,11 @@ export function createYogaNode(type) {
     case "button":
       y.setHeight(INTRINSIC_HEIGHT.button);
       break;
+    case "icon":
+      y.setWidth(INTRINSIC_HEIGHT.icon);
+      y.setHeight(INTRINSIC_HEIGHT.icon);
+      y.setFlexShrink(0);
+      break;
   }
   return y;
 }
@@ -159,6 +165,12 @@ export function applyYogaProp(node, name, value) {
       if (node.type === "label") {
         const h = INTRINSIC_HEIGHT.label[value] ?? INTRINSIC_HEIGHT.label.default;
         y.setHeight(h);
+      }
+      break;
+    case "size":
+      if (node.type === "icon" && typeof value === "number") {
+        y.setWidth(value);
+        y.setHeight(value);
       }
       break;
     case "span":

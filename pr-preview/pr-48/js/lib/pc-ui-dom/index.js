@@ -31,6 +31,7 @@ export { Spacer } from "./spacer/index.js";
 export { Padding } from "./padding/index.js";
 export { Label } from "./label/index.js";
 export { Button } from "./button/index.js";
+export { Icon } from "./icon/index.js";
 export { Canvas } from "./canvas/index.js";
 export { Webview } from "./webview/index.js";
 

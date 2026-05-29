@@ -37,7 +37,9 @@
     "@emotion/css":              "11.13.5",
     "@emotion/cache":            "11.14.0",
     "css-tree":                  "3.1.0",
-    "canvaskit-wasm":            "0.40.0"
+    "canvaskit-wasm":            "0.40.0",
+    "svg-parser":                "2.0.4",
+    "element-to-path":           "1.2.1"
   },
   "patchedDependencies": {
     "@echogarden/svoxpico-wasm@0.2.0": "patches/@echogarden%2Fsvoxpico-wasm@0.2.0.patch"

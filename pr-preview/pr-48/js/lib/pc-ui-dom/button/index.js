@@ -6,12 +6,24 @@
 import { defineWidget } from "../define-widget.js";
 import { h } from "../renderer.js";
 import { buttonRecipe } from "../../pc-ui-recipes/button.js";
+import { resolveIconClass } from "../../pc-ui-recipes/icon.js";
 import { activeCss } from "../active-emotion.js";
 import { layoutStyleString } from "../layout-props.js";
 
 export const Button = defineWidget((p) => {
   const css = activeCss.current; // captured per-window at construction time
   if (!css) throw new Error("Button: no active emotion css — call inside defineApp's component");
+
+  // Icon-only button: render a `<span class="px-icon px-…">` instead
+  // of the text label. Matches the canvas backend's paint behavior.
+  const renderContents = () => {
+    const icon = typeof p.icon === "function" ? p.icon() : p.icon;
+    if (icon) {
+      const iconCls = resolveIconClass(icon) || "";
+      return h("span", { class: `px-icon ${iconCls}`.trim() });
+    }
+    return p.label;
+  };
 
   return h(
     "button",
@@ -29,6 +41,6 @@ export const Button = defineWidget((p) => {
       style: () => layoutStyleString(p),
       onclick: p.onClick,
     },
-    p.label,
+    renderContents(),
   );
 });

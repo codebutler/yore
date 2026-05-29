@@ -269,6 +269,30 @@ function applyStyleProperty(y, name, value) {
     case "paddingLeft":
       y.setPadding(Yoga.EDGE_LEFT, value);
       break;
+    case "margin": {
+      // Same 4-tuple shape as padding. Yoga's setMargin honors negative
+      // values for pulling siblings — we just hand them through.
+      const m = parsePaddingShorthand(value);
+      if (m) {
+        y.setMargin(Yoga.EDGE_TOP, m[0]);
+        y.setMargin(Yoga.EDGE_RIGHT, m[1]);
+        y.setMargin(Yoga.EDGE_BOTTOM, m[2]);
+        y.setMargin(Yoga.EDGE_LEFT, m[3]);
+      }
+      break;
+    }
+    case "marginTop":
+      y.setMargin(Yoga.EDGE_TOP, toYogaDimension(value) || 0);
+      break;
+    case "marginRight":
+      y.setMargin(Yoga.EDGE_RIGHT, toYogaDimension(value) || 0);
+      break;
+    case "marginBottom":
+      y.setMargin(Yoga.EDGE_BOTTOM, toYogaDimension(value) || 0);
+      break;
+    case "marginLeft":
+      y.setMargin(Yoga.EDGE_LEFT, toYogaDimension(value) || 0);
+      break;
     case "border": {
       // Reserve border space in layout. The actual border paint
       // happens in paint.js; here we just need the WIDTH so the box's
@@ -327,6 +351,19 @@ function applyStyleProperty(y, name, value) {
       } else {
         y.setGap(Yoga.GUTTER_COLUMN, gap.column);
         y.setGap(Yoga.GUTTER_ROW, gap.row);
+      }
+      break;
+    }
+    case "boxSizing": {
+      // `border-box` → setWidth/setHeight cover content+padding+border
+      // (Yoga's native default). `content-box` (CSS default) → those
+      // dimensions are content-area only, padding/border add outward.
+      // Apps using the canvas backend get content-box from createYogaNode;
+      // tests that explicitly want border-box flip back here.
+      const kind = typeof value === "string" ? value : value?.value || value?.type;
+      if (Yoga.BOX_SIZING_BORDER_BOX != null && y.setBoxSizing) {
+        if (kind === "border-box") y.setBoxSizing(Yoga.BOX_SIZING_BORDER_BOX);
+        else y.setBoxSizing(Yoga.BOX_SIZING_CONTENT_BOX);
       }
       break;
     }
@@ -510,7 +547,15 @@ export function createYogaNode(type) {
   // Every non-root node is a box backed by one Yoga node. The node's
   // `type` (`box`, `svg`, etc.) is used by paint dispatch but doesn't
   // drive layout — that's entirely style-driven.
-  return Yoga.Node.create();
+  const n = Yoga.Node.create();
+  // CSS default is `box-sizing: content-box` — setWidth/setHeight
+  // refer to the CONTENT area, with padding+border added outward.
+  // Yoga's default is border-box (everything fits inside setWidth).
+  // We flip to match CSS so layouts match Chrome's reference renders.
+  if (Yoga.BOX_SIZING_CONTENT_BOX != null && n.setBoxSizing) {
+    n.setBoxSizing(Yoga.BOX_SIZING_CONTENT_BOX);
+  }
+  return n;
 }
 
 export function applyYogaProp(node, name, value) {

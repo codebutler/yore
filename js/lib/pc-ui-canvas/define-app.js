@@ -2,22 +2,18 @@
 // pc-ui-dom's defineApp, but the body is a single <canvas>; the
 // reactive widget tree (built by the universal Solid renderer in
 // ./renderer.js) is laid out + painted into that canvas on every
-// reactive update. Styling comes from theme.json (theme.js); no CSS.
+// reactive update. Styling comes from pc-ui-recipes (the same recipes
+// the DOM backend consumes); palette comes from tokens.js.
 
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { mountWindow } from "../../app-mount.js";
 import { render, setPaintCallback, schedulePaint } from "./renderer.js";
-import { extendTheme } from "./theme.js";
 import { activeWin } from "./active-win.js";
 import { layout } from "./layout.js";
 import { paintTree } from "./paint.js";
 import { findHit } from "./hit-test.js";
 
 export function defineApp(cfg) {
-  // App theme extensions register at module-evaluation time (before any
-  // window opens) so the active theme is consistent across all instances.
-  if (cfg.theme) extendTheme(cfg.theme);
-
   return {
     create() {
       let win = /** @type {HTMLElement|null} */ (null);

@@ -6,4 +6,22 @@ export const manifest = {
   description: "Calculator.",
   keywords: ["calculator", "math", "arithmetic", "compute", "numbers", "add", "subtract"],
   module: () => import("./index.js"),
+
+  // Scriptable surface — see docs/cross-app-scripting.md §7.
+  verbs: {
+    press: {
+      description:
+        "Press one key on the calculator. `key` is a digit 0-9, an operator (+ - * /), '=' or 'enter', '.', 'C' or 'clear', '±' or 'negate', or '%' or 'percent'.",
+      args: { key: { type: "string" } },
+    },
+    display: {
+      description: "Return the calculator's current display as a string.",
+      args: {},
+      returns: { type: "string" },
+    },
+    clear: {
+      description: "Reset the calculator to 0.",
+      args: {},
+    },
+  },
 };

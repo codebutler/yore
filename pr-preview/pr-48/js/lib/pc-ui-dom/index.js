@@ -33,3 +33,8 @@ export { Label } from "./label/index.js";
 export { Button } from "./button/index.js";
 export { Canvas } from "./canvas/index.js";
 export { Webview } from "./webview/index.js";
+
+// Grid track-spec helpers. Apps that need richer track templates than
+// `cols: N` (e.g. mixed fr/px/auto, minmax) import these:
+//   Grid({ cols: [fr(1), px(120), minmax(px(100), fr(2)), auto()] }, …)
+export { fr, px, percent, minmax, auto } from "../pc-ui-recipes/grid.js";

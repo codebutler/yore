@@ -12,14 +12,14 @@
 // We use the GRID-enabled Yoga fork (intergalacticspacehighway/yoga
 // @css-grid; vendored at vendor/yoga-grid/). For pc-ui's Grid widget
 // we set DISPLAY_GRID + setGridTemplateColumns + setGridTemplateRows
-// so column spans (calc's "0" button) work natively.
+// so column spans (calc's "0" button) work natively, and child
+// `gridCol` / `gridRow` props translate to the per-axis start / span /
+// end setters.
 
 import Yoga from "yoga-grid";
+import { FR, PX, PERCENT, MINMAX, AUTO, normalizeGap } from "../pc-ui-recipes/grid.js";
 
 export { Yoga };
-
-const FR = (v) => ({ type: Yoga.GRID_TRACK_TYPE_FR, value: v });
-const trackList = (cols) => Array.from({ length: cols }, () => FR(1));
 
 // Intrinsic heights for leaf widgets. Same numbers our hand-rolled
 // layout.js used — text measurement via ctx.measureText is a follow-up.
@@ -28,8 +28,97 @@ const INTRINSIC_HEIGHT = {
   button: 36,
 };
 
-// Called for each new widget node by the renderer's createElement.
-// Allocates a Yoga.Node and applies tag-specific defaults.
+// One track spec → Yoga's {type, value} shape.
+function trackToYoga(track) {
+  if (typeof track === "number") return { type: Yoga.GRID_TRACK_TYPE_FR, value: track };
+  if (typeof track === "string") {
+    if (track === "auto") return { type: Yoga.GRID_TRACK_TYPE_AUTO };
+    const m = track.match(/^([\d.]+)(fr|px|%)$/);
+    if (m) {
+      const v = parseFloat(m[1]);
+      const unit = m[2];
+      return {
+        type:
+          unit === "fr"
+            ? Yoga.GRID_TRACK_TYPE_FR
+            : unit === "px"
+              ? Yoga.GRID_TRACK_TYPE_POINTS
+              : Yoga.GRID_TRACK_TYPE_PERCENT,
+        value: v,
+      };
+    }
+    return { type: Yoga.GRID_TRACK_TYPE_AUTO };
+  }
+  if (track == null) return { type: Yoga.GRID_TRACK_TYPE_AUTO };
+  switch (track.kind) {
+    case FR:
+      return { type: Yoga.GRID_TRACK_TYPE_FR, value: track.value };
+    case PX:
+      return { type: Yoga.GRID_TRACK_TYPE_POINTS, value: track.value };
+    case PERCENT:
+      return { type: Yoga.GRID_TRACK_TYPE_PERCENT, value: track.value };
+    case AUTO:
+      return { type: Yoga.GRID_TRACK_TYPE_AUTO };
+    case MINMAX:
+      return {
+        type: Yoga.GRID_TRACK_TYPE_MINMAX,
+        min: trackToYoga(track.min),
+        max: trackToYoga(track.max),
+      };
+  }
+  return { type: Yoga.GRID_TRACK_TYPE_AUTO };
+}
+
+// Track list value (number | string | array) → Yoga track array.
+// `tracks: 4` → 4 × FR(1); `tracks: ["1fr", "2fr"]` → 2 mapped entries.
+function tracksToYoga(tracks) {
+  if (typeof tracks === "number") {
+    return Array.from({ length: tracks }, () => ({ type: Yoga.GRID_TRACK_TYPE_FR, value: 1 }));
+  }
+  if (typeof tracks === "string") {
+    return tracks.split(/\s+/).map(trackToYoga);
+  }
+  if (Array.isArray(tracks)) return tracks.map(trackToYoga);
+  return [];
+}
+
+// One axis placement → calls into Yoga's setGrid<Column|Row>{Start,StartSpan,End,EndSpan}.
+// Accepts the same shapes as placementToCss for the DOM side, minus
+// the bare CSS string (parsing arbitrary "2 / span 3" is skipped here —
+// authors using the canvas backend pass structured objects).
+function applyPlacement(yoga, axis, value) {
+  if (value == null) return;
+  const start = yoga[`setGrid${axis}Start`].bind(yoga);
+  const startSpan = yoga[`setGrid${axis}StartSpan`].bind(yoga);
+  const end = yoga[`setGrid${axis}End`].bind(yoga);
+  if (typeof value === "number") {
+    start(value);
+    return;
+  }
+  if (typeof value === "string") {
+    // Minimal string handling: just "span N".
+    if (value.startsWith("span ")) {
+      const n = parseInt(value.slice(5), 10);
+      if (n > 0) startSpan(n);
+    }
+    return;
+  }
+  if (value.start != null) start(value.start);
+  if (value.span != null) startSpan(value.span);
+  if (value.end != null) end(value.end);
+}
+
+const ALIGN_SELF = {
+  auto: () => Yoga.ALIGN_AUTO,
+  start: () => Yoga.ALIGN_FLEX_START,
+  "flex-start": () => Yoga.ALIGN_FLEX_START,
+  center: () => Yoga.ALIGN_CENTER,
+  end: () => Yoga.ALIGN_FLEX_END,
+  "flex-end": () => Yoga.ALIGN_FLEX_END,
+  stretch: () => Yoga.ALIGN_STRETCH,
+  baseline: () => Yoga.ALIGN_BASELINE,
+};
+
 export function createYogaNode(type) {
   if (type === "root" || type === "#text") return null;
   const y = Yoga.Node.create();
@@ -54,16 +143,6 @@ export function createYogaNode(type) {
   return y;
 }
 
-// Called by renderer.setProperty for every property change. Updates the
-// Yoga node based on the widget's type + the property being set.
-//
-// Properties we honor:
-//   universal:  padding, gap
-//   grid only:  cols, rows
-//   label only: variant (changes intrinsic height — display=45, else=18)
-//   button:     span (on the grid child — sets grid-column-span)
-//   any:        width, height (explicit sizing)
-//   container:  flexGrow (pass-through)
 export function applyYogaProp(node, name, value) {
   const y = node.yoga;
   if (!y) return;
@@ -71,14 +150,23 @@ export function applyYogaProp(node, name, value) {
     case "padding":
       y.setPadding(Yoga.EDGE_ALL, value ?? 0);
       break;
-    case "gap":
-      y.setGap(Yoga.GUTTER_ALL, value ?? 0);
+    case "gap": {
+      const gap = normalizeGap(value);
+      if (gap == null) {
+        y.setGap(Yoga.GUTTER_ALL, 0);
+      } else if (gap.column === gap.row) {
+        y.setGap(Yoga.GUTTER_ALL, gap.column);
+      } else {
+        y.setGap(Yoga.GUTTER_COLUMN, gap.column);
+        y.setGap(Yoga.GUTTER_ROW, gap.row);
+      }
       break;
+    }
     case "cols":
-      if (node.type === "grid") y.setGridTemplateColumns(trackList(value || 1));
+      if (node.type === "grid") y.setGridTemplateColumns(tracksToYoga(value));
       break;
     case "rows":
-      if (node.type === "grid") y.setGridTemplateRows(trackList(value || 1));
+      if (node.type === "grid") y.setGridTemplateRows(tracksToYoga(value));
       break;
     case "variant":
       if (node.type === "label") {
@@ -87,8 +175,21 @@ export function applyYogaProp(node, name, value) {
       }
       break;
     case "span":
-      if (node.type === "button" && value > 1) y.setGridColumnStartSpan(value);
+      // Legacy: `span: N` → grid-column-start-span N. New code should
+      // use `gridCol: { span: N }`.
+      if (value > 1) y.setGridColumnStartSpan(value);
       break;
+    case "gridCol":
+      applyPlacement(y, "Column", value);
+      break;
+    case "gridRow":
+      applyPlacement(y, "Row", value);
+      break;
+    case "alignSelf": {
+      const lookup = ALIGN_SELF[value];
+      if (lookup) y.setAlignSelf(lookup());
+      break;
+    }
     case "width":
       if (typeof value === "number") y.setWidth(value);
       break;
@@ -103,22 +204,31 @@ export function applyYogaProp(node, name, value) {
 
 // Grid auto-generates rows when not specified. Calc has Grid(cols: 4)
 // with 19 buttons (5 rows). Without explicit rows the cells fall back
-// to "auto" sizing which collapses them. For now we look at the
-// parent's children count and derive row count when the user didn't
-// pass `rows`. Called from renderer.insertNode after each child append.
+// to "auto" sizing which collapses them. We derive an implicit row
+// count from the children's total grid-column span.
 export function inferGridRows(node) {
   if (node.type !== "grid") return;
   if (node.props.rows) return; // user-set, leave alone
-  const cols = node.props.cols || 1;
+  // Use the *declared* cols width (number, array, or string-tracks).
+  const cols =
+    typeof node.props.cols === "number"
+      ? node.props.cols
+      : Array.isArray(node.props.cols)
+        ? node.props.cols.length
+        : typeof node.props.cols === "string"
+          ? node.props.cols.split(/\s+/).length
+          : 1;
   let totalSpan = 0;
-  for (const c of node.children) totalSpan += c.props.span || 1;
+  for (const c of node.children) {
+    const span = c.props.span || (c.props.gridCol && c.props.gridCol.span) || 1;
+    totalSpan += span;
+  }
   const rows = Math.max(1, Math.ceil(totalSpan / cols));
-  node.yoga.setGridTemplateRows(trackList(rows));
+  node.yoga.setGridTemplateRows(
+    Array.from({ length: rows }, () => ({ type: Yoga.GRID_TRACK_TYPE_FR, value: 1 })),
+  );
 }
 
-// Insert + remove keep the Yoga tree in lockstep with the widget tree.
-// The `idx` parameter is the position in the parent's children array
-// (Yoga also accepts indexed insertion).
 export function attachYogaChild(parent, child, idx) {
   if (parent.yoga && child.yoga) parent.yoga.insertChild(child.yoga, idx);
 }
@@ -127,23 +237,15 @@ export function detachYogaChild(parent, child) {
   if (parent.yoga && child.yoga) parent.yoga.removeChild(child.yoga);
 }
 
-// Recursively free a Yoga node and its descendants. Called when the
-// renderer removes a subtree. Wasm memory must be returned to avoid
-// leaks across app open/close cycles.
 export function freeYogaTree(node) {
   if (!node.yoga) return;
   for (const c of node.children) freeYogaTree(c);
-  // Wrapper's freeRecursive() handles child detachment + free.
   node.yoga.freeRecursive();
   node.yoga = null;
 }
 
-// Apply computed layout (after root.yoga.calculateLayout) to widget
-// nodes. Walks the tree converting Yoga's relative coords into the
-// absolute coords paint.js expects.
 export function applyComputedLayout(node, ox = 0, oy = 0) {
   if (!node.yoga) {
-    // Root has no yoga — propagate to children with zero offset.
     for (const c of node.children) applyComputedLayout(c, ox, oy);
     return;
   }

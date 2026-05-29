@@ -2,18 +2,22 @@
 // pc-ui-dom's defineApp, but the body is a single <canvas>; the
 // reactive widget tree (built by the universal Solid renderer in
 // ./renderer.js) is laid out + painted into that canvas on every
-// reactive update.
+// reactive update. Styling comes from theme.json (theme.js); no CSS.
 
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { mountWindow } from "../../app-mount.js";
 import { render, setPaintCallback, schedulePaint } from "./renderer.js";
-import { getSheets } from "./sheets.js";
+import { extendTheme } from "./theme.js";
 import { activeWin } from "./active-win.js";
 import { layout } from "./layout.js";
 import { paintTree } from "./paint.js";
 import { findHit } from "./hit-test.js";
 
 export function defineApp(cfg) {
+  // App theme extensions register at module-evaluation time (before any
+  // window opens) so the active theme is consistent across all instances.
+  if (cfg.theme) extendTheme(cfg.theme);
+
   return {
     create() {
       let win = /** @type {HTMLElement|null} */ (null);
@@ -23,6 +27,8 @@ export function defineApp(cfg) {
       let rootNode = /** @type {any} */ (null);
       let dispose = /** @type {(() => void)|null} */ (null);
       let ro = /** @type {ResizeObserver|null} */ (null);
+      let mq = /** @type {MediaQueryList|null} */ (null);
+      let onThemeChange = /** @type {(() => void)|null} */ (null);
       let logicalW = 0;
       let logicalH = 0;
       let pressed = /** @type {any} */ (null);
@@ -47,7 +53,7 @@ export function defineApp(cfg) {
         const userTree = rootNode.children[0];
         if (!userTree) return;
         layout(userTree, { x: 0, y: 0, w: logicalW, h: logicalH });
-        paintTree(ctx, rootNode, host, logicalW, logicalH);
+        paintTree(ctx, rootNode, logicalW, logicalH);
       }
 
       function pointInCanvas(ev) {
@@ -70,11 +76,9 @@ export function defineApp(cfg) {
           isolated: true,
           width: cfg.size?.[0],
           height: cfg.size?.[1],
-          // Library + app variant CSS adopted into the cb-body shadow
-          // root. paint.js probes hidden elements with those classes to
-          // render variants on canvas without naming any of them in
-          // code. Same single source of truth the DOM backend uses.
-          styles: [...getSheets(), ...(cfg.styles ?? [])],
+          // Canvas backend doesn't adopt CSS into the cb-body shadow:
+          // styling lives in theme.json. cb-window chrome (titlebar,
+          // borders) is system-wide CSS, loaded by the host page.
           body: () => {
             host = document.createElement("div");
             host.style.cssText = "display: block; width: 100%; height: 100%;";
@@ -97,10 +101,6 @@ export function defineApp(cfg) {
               activeWin.current = null;
             }
 
-            // Re-fit when the body host gets a non-zero size (initial
-            // show, theme/font changes, anything that reflows the
-            // cb-body) — handles the "minimized" mount path where
-            // dimensions are 0 until showWindowGroup runs.
             ro = new ResizeObserver((entries) => {
               for (const e of entries) {
                 const { width, height } = e.contentRect;
@@ -111,6 +111,13 @@ export function defineApp(cfg) {
               }
             });
             ro.observe(host);
+
+            // Live light/dark switching — theme.js's activePalette() reads
+            // matchMedia on every resolveColor, but a re-paint must be
+            // explicitly scheduled when the preference flips.
+            mq = window.matchMedia("(prefers-color-scheme: dark)");
+            onThemeChange = () => schedulePaint();
+            mq.addEventListener("change", onThemeChange);
 
             canvas.addEventListener("mousedown", (e) => {
               const { x, y } = pointInCanvas(e);
@@ -166,9 +173,12 @@ export function defineApp(cfg) {
 
       function onQuit() {
         if (ro) ro.disconnect();
+        if (mq && onThemeChange) mq.removeEventListener("change", onThemeChange);
         if (dispose) dispose();
         dispose = null;
         ro = null;
+        mq = null;
+        onThemeChange = null;
         setPaintCallback(null);
         win = null;
         canvas = null;

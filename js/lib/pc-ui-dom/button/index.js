@@ -7,6 +7,7 @@ import { defineWidget } from "../define-widget.js";
 import { h } from "../renderer.js";
 import { buttonRecipe } from "../../pc-ui-recipes/button.js";
 import { activeCss } from "../active-emotion.js";
+import { layoutStyleString } from "../layout-props.js";
 
 export const Button = defineWidget((p) => {
   const css = activeCss.current; // captured per-window at construction time
@@ -25,7 +26,7 @@ export const Button = defineWidget((p) => {
         const variantCls = variant ? `pcui-button pcui-button--${variant}` : "pcui-button";
         return active ? `${recipeCls} ${variantCls} is-active` : `${recipeCls} ${variantCls}`;
       },
-      style: () => (p.span ? `grid-column: span ${p.span}` : ""),
+      style: () => layoutStyleString(p),
       onclick: p.onClick,
     },
     p.label,

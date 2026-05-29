@@ -6,6 +6,7 @@ import { defineWidget } from "../define-widget.js";
 import { h } from "../renderer.js";
 import { labelRecipe } from "../../pc-ui-recipes/label.js";
 import { activeCss } from "../active-emotion.js";
+import { layoutStyleString } from "../layout-props.js";
 
 export const Label = defineWidget((p) => {
   const css = activeCss.current;
@@ -26,6 +27,7 @@ export const Label = defineWidget((p) => {
         const extra = typeof p.className === "function" ? p.className() : p.className;
         return extra ? `${recipeCls} ${variantCls} ${extra}` : `${recipeCls} ${variantCls}`;
       },
+      style: () => layoutStyleString(p),
     },
     p.text,
   );

@@ -30,3 +30,7 @@ export { HStack } from "./hstack/index.js";
 export { Grid } from "./grid/index.js";
 export { Label } from "./label/index.js";
 export { Button } from "./button/index.js";
+
+// Grid track-spec helpers — same shape as pc-ui-dom. Apps stay
+// backend-agnostic.
+export { fr, px, percent, minmax, auto } from "../pc-ui-recipes/grid.js";

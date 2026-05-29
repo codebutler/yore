@@ -7,6 +7,7 @@
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { mountWindow } from "../../app-mount.js";
 import { render, setPaintCallback, schedulePaint } from "./renderer.js";
+import { getSheets } from "./sheets.js";
 import { activeWin } from "./active-win.js";
 import { layout } from "./layout.js";
 import { paintTree } from "./paint.js";
@@ -69,6 +70,11 @@ export function defineApp(cfg) {
           isolated: true,
           width: cfg.size?.[0],
           height: cfg.size?.[1],
+          // Library + app variant CSS adopted into the cb-body shadow
+          // root. paint.js probes hidden elements with those classes to
+          // render variants on canvas without naming any of them in
+          // code. Same single source of truth the DOM backend uses.
+          styles: [...getSheets(), ...(cfg.styles ?? [])],
           body: () => {
             host = document.createElement("div");
             host.style.cssText = "display: block; width: 100%; height: 100%;";

@@ -17,6 +17,12 @@ export { defineApp } from "./define-app.js";
 export { useKeyHandler } from "./use-key-handler.js";
 export { defineWidget } from "./define-widget.js";
 
+// Apps load their own style.css via importCss(import.meta.url, "./style.css")
+// and pass the resulting sheet to defineApp's styles config. App-specific
+// variants live in the app's own CSS — the library only ships universal
+// variants (display/heading/caption on Label, subtle/primary on Button).
+export { importCss } from "../../css-import.js";
+
 export { VStack } from "./vstack/index.js";
 export { HStack } from "./hstack/index.js";
 export { ZStack } from "./zstack/index.js";

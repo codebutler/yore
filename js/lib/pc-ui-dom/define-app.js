@@ -10,7 +10,7 @@ import { render } from "./renderer.js";
 import { getSheets, registerSheet } from "./sheets.js";
 import { activeWin } from "./active-win.js";
 
-registerSheet(importCss(import.meta.url, "./app-body.css"));
+registerSheet(importCss(import.meta.url, "../pc-ui-styles/app-body.css"));
 
 export function defineApp(cfg) {
   return {
@@ -38,7 +38,7 @@ export function defineApp(cfg) {
           isolated: true,
           width: cfg.size?.[0],
           height: cfg.size?.[1],
-          styles: getSheets(),
+          styles: [...getSheets(), ...(cfg.styles ?? [])],
           body: () => {
             container = document.createElement("div");
             container.classList.add("pcui-app-body");

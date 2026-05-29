@@ -2,17 +2,14 @@
 // state via createMutable, mount-only interval via onMount/onCleanup,
 // and the Label / Button / Grid / HStack / VStack widget set.
 
-import { createMutable, onMount, onCleanup } from "../../../vendor/solid/solid.mjs";
-import {
-  defineApp,
-  VStack,
-  HStack,
-  Grid,
-  Label,
-  Button,
-  Canvas,
-} from "../../lib/pc-ui-dom/index.js";
+import { createMutable, onMount, onCleanup } from "solid-js";
+import { defineApp, VStack, HStack, Grid, Label, Button, Canvas, importCss } from "pc-ui";
 import { now } from "../../time.js";
+
+// App-specific variants (cal-*, clock-*, nav, clock-face) live in this
+// app's style.css — adopted into the cb-body shadow root by defineApp's
+// `styles` config. The library only ships universal widget styles.
+const styles = importCss(import.meta.url, "./style.css");
 
 const MONTHS = [
   "January",
@@ -212,5 +209,6 @@ export const { create } = defineApp({
   noMinimize: true,
   minWidth: 240,
   minHeight: 340,
+  styles: [styles],
   component: Clock,
 });

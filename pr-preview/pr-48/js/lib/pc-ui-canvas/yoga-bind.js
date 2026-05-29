@@ -225,7 +225,8 @@ function applyStyleProperty(y, name, value) {
       break;
     }
     case "display":
-      if (value === "grid") y.setDisplay(Yoga.DISPLAY_GRID);
+      if (value === "none") y.setDisplay(Yoga.DISPLAY_NONE);
+      else if (value === "grid") y.setDisplay(Yoga.DISPLAY_GRID);
       else y.setDisplay(Yoga.DISPLAY_FLEX);
       break;
     case "flexDirection": {

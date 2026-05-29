@@ -229,6 +229,123 @@ export function parsePlacementString(value, propName = "gridCol") {
   return Object.keys(out).length > 0 ? out : null;
 }
 
+// --- border shorthand -----------------------------------------------------
+
+// `border: <line-width> || <line-style> || <color>` in any order.
+// Returns { width, style, color } or null. We don't paint stroke
+// styles other than `solid` (dashed/dotted/double would need
+// PathEffect work), but we still surface the style so paint.js can
+// decide whether to draw at all.
+export function parseBorderShorthand(value, propName = "border") {
+  if (typeof value !== "string") return null;
+  let ast;
+  try {
+    ast = parse(value, { context: "value" });
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.warn(`[pc-ui-canvas] '${propName}' — invalid CSS border: ${value}. ${e.message}`);
+    return null;
+  }
+  const STYLE_KEYWORDS = new Set([
+    "none", "hidden", "dotted", "dashed", "solid",
+    "double", "groove", "ridge", "inset", "outset",
+  ]);
+  let width = null;
+  let style = null;
+  let color = null;
+  for (const child of /** @type {any} */ (ast).children) {
+    if (child.type === "Dimension") {
+      if (child.unit === "px") width = parseFloat(child.value);
+      else warnOnce(propName, child.unit, `'${child.unit}' border-width is not supported (use px)`);
+    } else if (child.type === "Number") {
+      // Zero-unit number → 0 width.
+      width = parseFloat(child.value);
+    } else if (child.type === "Identifier") {
+      if (STYLE_KEYWORDS.has(child.name)) style = child.name;
+      else color = child.name; // named color (red / transparent / currentColor / ...)
+    } else if (child.type === "Hash") {
+      color = `#${child.value}`;
+    } else if (child.type === "Function") {
+      // rgb(), rgba(), hsl(), hsla(), color() — reconstruct the call.
+      color = stringifyFunctionToken(child);
+    }
+  }
+  // CSS default border style is `none`. If style is missing OR is none/hidden,
+  // no border paints. If width is missing but style is solid, browsers use
+  // `medium` (~3px) — match that default.
+  if (style == null) style = "none";
+  if (width == null) width = style === "none" || style === "hidden" ? 0 : 3;
+  return { width, style, color };
+}
+
+// Reconstruct a css-tree Function node back to its source text. Used
+// when we need to hand the color value off to our own rgb parser.
+function stringifyFunctionToken(node) {
+  let inner = "";
+  node.children?.forEach((c) => {
+    if (c.type === "Identifier") inner += c.name;
+    else if (c.type === "Number") inner += c.value;
+    else if (c.type === "Dimension") inner += c.value + c.unit;
+    else if (c.type === "Percentage") inner += c.value + "%";
+    else if (c.type === "Hash") inner += "#" + c.value;
+    else if (c.type === "Operator") inner += c.value;
+    else if (c.type === "WhiteSpace") inner += " ";
+    else if (c.type === "String") inner += `"${c.value}"`;
+  });
+  return `${node.name}(${inner.trim()})`;
+}
+
+// --- border-radius parsing ------------------------------------------------
+
+// `border-radius` shorthand, per CSS-backgrounds-3 §5.5:
+//   1-4 horizontal radii, optionally a `/` and 1-4 vertical radii.
+//   Each radius is a <length-percentage>; we only honor px (and 0).
+// Returns { x: [TL, TR, BR, BL], y: [TL, TR, BR, BL] } in px, or null
+// when all corners are zero (caller paints sharp).
+function expandFourCorners(parts) {
+  switch (parts.length) {
+    case 1: return [parts[0], parts[0], parts[0], parts[0]];
+    case 2: return [parts[0], parts[1], parts[0], parts[1]];
+    case 3: return [parts[0], parts[1], parts[2], parts[1]];
+    default: return [parts[0], parts[1], parts[2], parts[3]];
+  }
+}
+
+export function parseBorderRadiusShorthand(value, propName = "border-radius") {
+  if (typeof value !== "string") return null;
+  let ast;
+  try {
+    ast = parse(value, { context: "value" });
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.warn(`[pc-ui-canvas] '${propName}' — invalid CSS border-radius: ${value}. ${e.message}`);
+    return null;
+  }
+  // Split the value's tokens on the `/` operator that separates the
+  // horizontal radii from the vertical radii.
+  const hParts = [];
+  const vParts = [];
+  let seenSlash = false;
+  for (const child of /** @type {any} */ (ast).children) {
+    if (child.type === "Operator" && child.value === "/") { seenSlash = true; continue; }
+    const bucket = seenSlash ? vParts : hParts;
+    if (child.type === "Dimension") {
+      if (child.unit === "px") bucket.push(parseFloat(child.value));
+      else { warnOnce(propName, child.unit, `'${child.unit}' radius is not supported (use px)`); return null; }
+    } else if (child.type === "Number") {
+      bucket.push(parseFloat(child.value));
+    } else if (child.type === "Percentage") {
+      warnOnce(propName, "%", "percentage border-radius is not supported (use px)");
+      return null;
+    }
+  }
+  if (hParts.length === 0) return null;
+  const xs = expandFourCorners(hParts);
+  const ys = vParts.length > 0 ? expandFourCorners(vParts) : xs.slice();
+  if (xs.every((v) => v <= 0) && ys.every((v) => v <= 0)) return null;
+  return { x: xs, y: ys };
+}
+
 // --- gap parsing ----------------------------------------------------------
 
 // "8" / "8px" / "8px 12px" → number or {x, y}

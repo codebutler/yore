@@ -12,6 +12,11 @@
 //   Dialog         — alert/confirm/prompt, suspends the fiber
 //   Clipboard      — read/write
 //   Time           — now (epoch ms), sleep (suspends the fiber)
+//   App            — list/launch/activate/quit/show/hide/windows + tell —
+//                    cross-app automation. See docs/cross-app-scripting.md.
+//   Bus            — on/off/emit/onAny — subscribe to system events
+//                    (window.*, vfs.*, app.changed) and broadcast to
+//                    other scripts. Same doc.
 //
 // Every typed call funnels through Host.callJSON(name, arg) → the JS
 // method registered under the same dotted name (e.g. "vfs.read") does
@@ -22,11 +27,19 @@
 // VM creation and cached. There's no module loader on the C side, so all
 // stdlib classes are interpreted into the VM's "main" module before the
 // caller's source runs — concretely that means stdlib class names
-// (Host, JSON, Ensure, Runtime, VFS, Dialog, Clipboard, Time) are
-// reserved in any script that opts in.
+// (Host, JSON, Ensure, Runtime, VFS, Dialog, Clipboard, Time, App, Bus,
+// BusDispatch_) are reserved in any script that opts in.
 
 import { stat, readBlob, write, list, mkdir, moveToTrash } from "../vfs/index.js";
 import { alertDialog, confirmDialog, promptDialog } from "../dialog.js";
+import * as registry from "../app-registry.js";
+import { activateWindow } from "../windows.js";
+import { on as busOn, emit as busEmit } from "../bus.js";
+import { createAppDispatcher } from "./app-dispatch.js";
+import { createBusBridge, BusError } from "./bus-bridge.js";
+import { PUBLIC_TOPICS, isPublicTopic, isEmittableByScript } from "../scripting/system-events.js";
+import { getVerbDecl, validateArgs, synthesizeAppClasses } from "../scripting/dictionary.js";
+import { safeJsonable } from "../scripting/safe-jsonable.js";
 
 const STDLIB_FILES = [
   "host.wren",
@@ -37,7 +50,78 @@ const STDLIB_FILES = [
   "dialog.wren",
   "clipboard.wren",
   "time.wren",
+  "app.wren",
+  "bus.wren",
 ];
+
+// Glue between the JS app-dispatcher and the host-call envelope. Each
+// "app.*" method JSON-decodes its arg, runs the dispatch, and JSON-encodes
+// either the result OR a {__appErr:{code,message}} envelope that App.wren
+// translates into Fiber.abort.
+function appMethods() {
+  const dispatch = createAppDispatcher({
+    registry,
+    wm: { activateWindow },
+    serialize: safeJsonable,
+    dictionary: { getVerbDecl, validateArgs },
+  });
+
+  const wrap = (fn) => async (json) => {
+    try {
+      const result = await fn(json);
+      return JSON.stringify(result == null ? null : result);
+    } catch (e) {
+      // Any error with a `.code` string property (DispatchError, BusError,
+      // ValidationError) surfaces that code; otherwise UNKNOWN.
+      const code = typeof e?.code === "string" ? e.code : "UNKNOWN";
+      const message = e && e.message ? String(e.message) : String(e);
+      return JSON.stringify({ __appErr: { code, message } });
+    }
+  };
+
+  return {
+    "app.list": wrap(async () => dispatch.listApps()),
+    "app.exists": wrap(async (j) => dispatch.exists(JSON.parse(j))),
+    "app.isRunning": wrap(async (j) => dispatch.isRunning(JSON.parse(j))),
+    "app.launch": wrap(async (j) => {
+      await dispatch.launch(JSON.parse(j));
+      return null;
+    }),
+    "app.activate": wrap(async (j) => {
+      await dispatch.activate(JSON.parse(j));
+      return null;
+    }),
+    "app.quit": wrap(async (j) => {
+      await dispatch.quit(JSON.parse(j));
+      return null;
+    }),
+    "app.kill": wrap(async (j) => {
+      dispatch.kill(JSON.parse(j));
+      return null;
+    }),
+    "app.show": wrap(async (j) => {
+      await dispatch.show(JSON.parse(j));
+      return null;
+    }),
+    "app.hide": wrap(async (j) => {
+      await dispatch.hide(JSON.parse(j));
+      return null;
+    }),
+    "app.isVisible": wrap(async (j) => dispatch.isVisible(JSON.parse(j))),
+    "app.windows": wrap(async (j) => dispatch.windows(JSON.parse(j))),
+    "app.windowCount": wrap(async (j) => dispatch.windowCount(JSON.parse(j))),
+    "app.tell": wrap(async (j) => {
+      const { app, verb, args } = JSON.parse(j);
+      return await dispatch.tell(app, verb, args);
+    }),
+    "window.get": wrap(async (j) => dispatch.getWindow(JSON.parse(j))),
+    "window.act": wrap(async (j) => {
+      const { ref, method } = JSON.parse(j);
+      await dispatch.actOnWindow(ref, method);
+      return null;
+    }),
+  };
+}
 
 let cachedSource = null;
 
@@ -52,16 +136,87 @@ export async function loadStdlibSource() {
       }),
     ),
   );
+  // Append synthesized per-app classes — one class per manifest with a
+  // `verbs:` block. Boot-time collision detection lives inside
+  // synthesizeAppClasses (loud failure beats silent stomp, decision §16.4).
+  parts.push(synthesizeAppClasses(registry.APPS));
   cachedSource = parts.join("\n");
   return cachedSource;
+}
+
+// Glue between the JS bus-bridge and the host-call envelope. Same
+// wrap/error pattern as appMethods; per-VM cleanup hangs off vmRef.disposers
+// so Bus.on subscriptions get released on vm.dispose().
+function busMethods(vmRef) {
+  if (!vmRef) {
+    // Legacy `stdlibMethods()` callers (none today) won't get the Bus
+    // namespace. Bus.on from Wren would fail with UNKNOWN host method,
+    // which the existing call() bridge translates to "" — not ideal but
+    // safe. Modern callers pass vmRef.
+    return {};
+  }
+
+  const bridge = createBusBridge({
+    vmInterpret: (src) => vmRef.vm.interpret(src),
+    bus: { on: busOn, emit: busEmit },
+    isPublic: isPublicTopic,
+    isEmittable: isEmittableByScript,
+    sanitize: safeJsonable,
+  });
+  bridge.setPublicTopicsIterable(() => Object.keys(PUBLIC_TOPICS));
+
+  vmRef.disposers.push(() => bridge.dispose());
+
+  const wrap = (fn) => async (json) => {
+    try {
+      const result = await fn(json);
+      return JSON.stringify(result == null ? null : result);
+    } catch (e) {
+      const code = e instanceof BusError ? e.code : "UNKNOWN";
+      const message = e && e.message ? String(e.message) : String(e);
+      return JSON.stringify({ __appErr: { code, message } });
+    }
+  };
+
+  return {
+    "bus.on": wrap(async (j) => {
+      const { topic, id } = JSON.parse(j);
+      bridge.on(topic, id);
+      return null;
+    }),
+    "bus.off": wrap(async (j) => {
+      bridge.off(JSON.parse(j));
+      return null;
+    }),
+    "bus.offAll": wrap(async () => {
+      bridge.offAll();
+      return null;
+    }),
+    "bus.emit": wrap(async (j) => {
+      const { topic, payload } = JSON.parse(j);
+      bridge.emit(topic, payload);
+      return null;
+    }),
+    "bus.onAny": wrap(async (j) => {
+      const { id } = JSON.parse(j);
+      bridge.onAny(id);
+      return null;
+    }),
+  };
 }
 
 // Each method receives a string (the JSON-encoded arg from Host.callJSON)
 // and returns a string (the JSON-encoded result Wren will parse). For VFS
 // reads we always go through readBlob().text() — binary records would
 // stringify as base64 garbage. See FUTURE.md for the planned callBin path.
-export function stdlibMethods() {
+//
+// `opts.vmRef` is required for the Bus namespace (subscriptions need a
+// per-VM cleanup hook on dispose); appMethods doesn't need it.
+export function stdlibMethods(opts = {}) {
   return {
+    ...appMethods(),
+    ...busMethods(opts.vmRef),
+
     "vfs.read": async (json) => {
       const path = JSON.parse(json);
       const blob = await readBlob(path);

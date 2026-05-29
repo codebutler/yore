@@ -12,28 +12,24 @@
 .pcui-button:hover  { background: rgb(var(--c-accent) / 0.1); }
 .pcui-button:active { background: rgb(var(--c-accent) / 0.18); }
 
-.pcui-button--op {
+/* Universal emphasis taxonomy. Apps that need other looks (icon-only
+   nav, danger, ghost, …) declare their own variants in their app
+   style.css and reference them via the `variant` prop. */
+
+.pcui-button--subtle {
   background: rgb(var(--c-accent) / 0.07);
   font-weight: 600;
 }
-.pcui-button--op:hover { background: rgb(var(--c-accent) / 0.16); }
-.pcui-button--op.is-active {
+.pcui-button--subtle:hover { background: rgb(var(--c-accent) / 0.16); }
+.pcui-button--subtle.is-active {
   background: rgb(var(--c-accent) / 0.28);
   color: rgb(var(--c-fg) / 1);
 }
 
-.pcui-button--eq {
+.pcui-button--primary {
   background: rgb(var(--c-accent) / 0.18);
   font-weight: 600;
 }
-.pcui-button--eq:hover { background: rgb(var(--c-accent) / 0.28); }
-
-/* Compact icon-only nav button (clock's < / > buttons). */
-.pcui-button--nav {
-  font-size: 14px;
-  line-height: 1;
-  padding: 1px 6px;
-  flex: 0 0 auto;
-}
+.pcui-button--primary:hover { background: rgb(var(--c-accent) / 0.28); }
 
 :host([mobile]) .pcui-button { font-size: 24px; padding: 12px 0; min-height: 56px; }

@@ -30,9 +30,17 @@ export function needsMore(src) {
   }
   if (depth > 0) return true;
   const trimmed = s.replace(/[ \t\r\n]+$/, "");
-  if (trimmed.endsWith(",") || trimmed.endsWith("+") || trimmed.endsWith("-") ||
-      trimmed.endsWith("*") || trimmed.endsWith("/") || trimmed.endsWith("&&") ||
-      trimmed.endsWith("||") || trimmed.endsWith("=") || trimmed.endsWith("\\")) {
+  if (
+    trimmed.endsWith(",") ||
+    trimmed.endsWith("+") ||
+    trimmed.endsWith("-") ||
+    trimmed.endsWith("*") ||
+    trimmed.endsWith("/") ||
+    trimmed.endsWith("&&") ||
+    trimmed.endsWith("||") ||
+    trimmed.endsWith("=") ||
+    trimmed.endsWith("\\")
+  ) {
     return true;
   }
   return false;
@@ -101,9 +109,15 @@ export function looksLikeExpression(src) {
     const c = stripped[i];
     if (c === "{" || c === "[" || c === "(") depth++;
     else if (c === "}" || c === "]" || c === ")") depth--;
-    else if (depth === 0 && c === "=" && stripped[i + 1] !== "=" &&
-             stripped[i - 1] !== "=" && stripped[i - 1] !== "!" &&
-             stripped[i - 1] !== "<" && stripped[i - 1] !== ">") {
+    else if (
+      depth === 0 &&
+      c === "=" &&
+      stripped[i + 1] !== "=" &&
+      stripped[i - 1] !== "=" &&
+      stripped[i - 1] !== "!" &&
+      stripped[i - 1] !== "<" &&
+      stripped[i - 1] !== ">"
+    ) {
       return false;
     }
   }

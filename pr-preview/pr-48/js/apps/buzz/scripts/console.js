@@ -20,7 +20,8 @@ let autoShownThisSession = false;
 
 function buildBody() {
   const root = document.createElement("div");
-  root.style.cssText = "display:flex;flex-direction:column;height:100%;background:var(--bg-window);";
+  root.style.cssText =
+    "display:flex;flex-direction:column;height:100%;background:var(--bg-window);";
   root.innerHTML = `
     <pre class="buzz-console-log" style="flex:1;margin:0;padding:8px;overflow:auto;font-family:'VT323',monospace;font-size:14px;white-space:pre-wrap;color:rgb(var(--c-fg));"></pre>
     <cb-statusbar><span class="buzz-console-stats"></span></cb-statusbar>

@@ -170,6 +170,8 @@
 .px-globe         { --icon: url(../img/icons/pixelarticons/globe.svg); }
 .px-external-link { --icon: url(../img/icons/pixelarticons/external-link.svg); }
 .px-server        { --icon: url(../img/icons/pixelarticons/server.svg); }
+.px-cloud-server  { --icon: url(../img/icons/pixelarticons/cloud-server.svg); }
+.px-database      { --icon: url(../img/icons/pixelarticons/database.svg); }
 .px-music         { --icon: url(../img/icons/pixelarticons/music.svg); }
 .px-audio-waveform { --icon: url(../img/icons/pixelarticons/audio-waveform.svg); }
 .px-cat           { --icon: url(../img/icons/noun-project/cat.svg); }
@@ -211,6 +213,7 @@
 .px-lime          { --icon: url(../img/icons/pc/lime.svg); }
 .px-gun           { --icon: url(../img/icons/noun-project/gun.svg); }
 .px-cloud         { --icon: url(../img/icons/pixelarticons/cloud.svg); }
+.px-upload        { --icon: url(../img/icons/pixelarticons/upload.svg); }
 .px-radio         { --icon: url(../img/icons/pixelarticons/radio.svg); }
 .px-radio-on      { --icon: url(../img/icons/pc/radio-on.svg); }
 .px-keyboard-music { --icon: url(../img/icons/pixelarticons/keyboard-music.svg); }

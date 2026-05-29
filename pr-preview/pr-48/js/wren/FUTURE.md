@@ -50,7 +50,7 @@ build (`FILESYSTEM=0`, no libuv, no libc runtime). We deliberately did NOT
 port them — `VFS` already covers the file-shaped use cases via our async
 VFS, and `Time.sleep` covers the timer case. If a future Wren program
 demands a more wren-console-compatible API, the right move is to provide
-wren-console-shaped Wren classes that *delegate* to our existing host
+wren-console-shaped Wren classes that _delegate_ to our existing host
 methods (`io.File.open(path)` → `VFS.read(path)`, etc.), not to pull in
 libuv. Skip the C entirely.
 

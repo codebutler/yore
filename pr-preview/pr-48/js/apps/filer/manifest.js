@@ -25,4 +25,15 @@ export const manifest = {
     },
   ],
   module: () => import("./index.js"),
+
+  // Scriptable surface — see docs/cross-app-scripting.md §7. Class name
+  // is overridden to "Filer" (the registry label "PC" would synthesize
+  // a less obvious "PC" class; scripts read better as "Filer.showDesktop()").
+  scriptClass: "Filer",
+  verbs: {
+    showDesktop: {
+      description: "Minimise every visible window so the desktop is uncovered.",
+      args: {},
+    },
+  },
 };

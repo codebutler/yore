@@ -20,6 +20,11 @@ export { defineApp } from "./define-app.js";
 export { useKeyHandler } from "./use-key-handler.js";
 export { defineWidget } from "./define-widget.js";
 
+// Mirror of pc-ui-dom's importCss re-export. Apps load their own
+// style.css via importCss(import.meta.url, "./style.css") and pass the
+// resulting sheet to defineApp's styles config.
+export { importCss } from "../../css-import.js";
+
 export { VStack } from "./vstack/index.js";
 export { HStack } from "./hstack/index.js";
 export { Grid } from "./grid/index.js";

@@ -100,7 +100,11 @@ export function isVisible() {
   return signon.isVisible() || buddyList.isVisible();
 }
 
-export function openIm(pubkey) {
+// Accepts either a bare pubkey string (legacy intra-OS callers — Cards,
+// Wire) OR the {pubkey} object the cross-app scripting dispatcher passes
+// when invoking the declared verb. See manifest.verbs.openIm.
+export function openIm(arg) {
+  const pubkey = typeof arg === "string" ? arg : arg?.pubkey;
   if (!pubkey) return;
   imView.openFor(pubkey);
 }

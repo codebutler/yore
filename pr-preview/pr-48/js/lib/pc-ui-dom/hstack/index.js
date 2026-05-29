@@ -4,7 +4,7 @@ import { classNameFor, styleStr } from "../style-helpers.js";
 import { importCss } from "../../../css-import.js";
 import { registerSheet } from "../sheets.js";
 
-registerSheet(importCss(import.meta.url, "./style.css"));
+registerSheet(importCss(import.meta.url, "../../pc-ui-styles/hstack.css"));
 
 export const HStack = defineWidget((p) =>
   h(

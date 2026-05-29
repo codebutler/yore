@@ -254,5 +254,46 @@ export function create() {
     render();
   }
 
-  return { show, hide, isVisible };
+  // ── Scriptable verbs (cross-app scripting, see manifest.verbs) ───────
+  //
+  //   Calc.press({key: "2"})  Calc.press({key: "+"})  Calc.press({key: "="})
+  //   Calc.display()          → "4"
+  //   Calc.clear()
+  //
+  // press dispatches one key — same logic the keyboard + UI click handlers
+  // use. Accepts the digit / operator chars users would press, plus the
+  // English aliases ("enter" / "equals" → "=", "clear" → "C").
+  function press(args) {
+    const raw = args?.key;
+    if (typeof raw !== "string" || raw.length === 0) {
+      const err = new Error('Calc.press: arg "key" must be a non-empty string');
+      err.code = "BAD_ARGS";
+      throw err;
+    }
+    const k = raw.length === 1 ? raw : raw.toLowerCase();
+    if (k >= "0" && k <= "9") {
+      inputDigit(k);
+      return;
+    }
+    if (k === ".") return inputDot();
+    if (k === "+" || k === "-" || k === "*" || k === "/") return inputOp(k);
+    if (k === "x" || k === "X") return inputOp("*");
+    if (k === "=" || k === "enter" || k === "equals") return inputEquals();
+    if (k === "C" || k === "c" || k === "clear" || k === "escape") return inputClear();
+    if (k === "±" || k === "negate") return inputNegate();
+    if (k === "%" || k === "percent") return inputPercent();
+    const err = new Error(`Calc.press: unrecognised key "${raw}"`);
+    err.code = "BAD_ARGS";
+    throw err;
+  }
+
+  function display() {
+    return calc.display;
+  }
+
+  function clear() {
+    inputClear();
+  }
+
+  return { show, hide, isVisible, press, display, clear };
 }

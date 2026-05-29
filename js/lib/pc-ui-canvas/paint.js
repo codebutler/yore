@@ -29,6 +29,7 @@ import { getCanvasKit, parseRgbColor, getTypeface } from "./skia.js";
 import { getIcon, loadIcon } from "./icon-cache.js";
 import { fitContain } from "./svg-icon.js";
 import { schedulePaint } from "./scheduler.js";
+import { parseBorderShorthand, parseBorderRadiusShorthand } from "./css-parse.js";
 
 // ── style resolution ──────────────────────────────────────────────────
 
@@ -79,13 +80,20 @@ function parseLen(v, fallback) {
   return fallback;
 }
 
+// Resolve `style.border` into the bits paint needs: width (px), style
+// keyword (we only paint `solid`), and an [r,g,b,a] color. css-tree
+// handles the value-grammar via parseBorderShorthand; we layer on the
+// palette/var resolution + style filter here.
 function parseBorder(value, palette) {
-  if (!value || typeof value !== "string") return null;
-  const m = value.match(/^(\d+(?:\.\d+)?)px\s+(\w+)\s+(.+)$/);
-  if (!m) return null;
-  const color = resolveColor(m[3], palette, null);
+  const sh = parseBorderShorthand(value, "border");
+  if (!sh) return null;
+  if (sh.width <= 0 || sh.style === "none" || sh.style === "hidden") return null;
+  // We only paint `solid`. Dashed/dotted/double/etc. would need
+  // PathEffect — skip silently for now (the layout still happens).
+  if (sh.style !== "solid") return null;
+  const color = resolveColor(sh.color, palette, null);
   if (!color) return null;
-  return { width: parseFloat(m[1]), color };
+  return { width: sh.width, color };
 }
 
 function parsePaddingShorthand(value) {
@@ -106,6 +114,75 @@ function parsePaddingShorthand(value) {
   if (parts.length === 2) return { top: parts[0], right: parts[1], bottom: parts[0], left: parts[1] };
   if (parts.length === 3) return { top: parts[0], right: parts[1], bottom: parts[2], left: parts[1] };
   return { top: parts[0], right: parts[1], bottom: parts[2], left: parts[3] };
+}
+
+// Resolve `border-radius` (shorthand) or the four per-corner longhands
+// into the corner-pair-radii Skia's RRect expects. css-tree parses the
+// shorthand grammar; per-corner longhands (rarely used but valid CSS)
+// override the shorthand.
+//
+// Output: { x: [TL, TR, BR, BL], y: [TL, TR, BR, BL] } in px. Null
+// when all corners are zero (caller paints sharp via drawRect).
+function parseBorderRadius(style) {
+  const tl = style.borderTopLeftRadius;
+  const tr = style.borderTopRightRadius;
+  const br = style.borderBottomRightRadius;
+  const bl = style.borderBottomLeftRadius;
+  if (tl != null || tr != null || br != null || bl != null) {
+    // Per-corner longhands — each is itself a 1- or 2-value group
+    // ("H" for circular or "H V" for elliptical, no slash).
+    const parse1or2 = (v) => {
+      if (v == null) return [0, 0];
+      const sh = parseBorderRadiusShorthand(String(v), "border-radius-corner");
+      if (!sh) return [0, 0];
+      return [sh.x[0], sh.y[0]];
+    };
+    const [tlx, tly] = parse1or2(tl);
+    const [trx, try_] = parse1or2(tr);
+    const [brx, bry] = parse1or2(br);
+    const [blx, bly] = parse1or2(bl);
+    const x = [tlx, trx, brx, blx];
+    const y = [tly, try_, bry, bly];
+    if (x.every((v) => v <= 0) && y.every((v) => v <= 0)) return null;
+    return { x, y };
+  }
+  return parseBorderRadiusShorthand(style.borderRadius, "border-radius");
+}
+
+// Clamp per-corner radii so adjacent radii on the same edge don't
+// exceed the edge length. Per CSS-backgrounds spec section 5.5.
+function clampRadiiToBox(radii, w, h) {
+  if (!radii) return null;
+  const x = radii.x.slice();
+  const y = radii.y.slice();
+  const factors = [
+    w / Math.max(1e-9, x[0] + x[1]), // top edge
+    h / Math.max(1e-9, y[1] + y[2]), // right edge
+    w / Math.max(1e-9, x[3] + x[2]), // bottom edge
+    h / Math.max(1e-9, y[0] + y[3]), // left edge
+  ];
+  const f = Math.min(1, ...factors);
+  if (f < 1) {
+    for (let i = 0; i < 4; i++) {
+      x[i] *= f;
+      y[i] *= f;
+    }
+  }
+  return { x, y };
+}
+
+// Build a Skia RRect (Float32Array of 12 floats) from an LTRB rect +
+// per-corner radii. Order: [L, T, R, B, RX_TL, RY_TL, RX_TR, RY_TR,
+// RX_BR, RY_BR, RX_BL, RY_BL].
+function makeRRect(ck, l, t, r, b, radii) {
+  // CanvasKit accepts a typed array; we hand it raw numbers here.
+  return Float32Array.of(
+    l, t, r, b,
+    radii.x[0], radii.y[0],
+    radii.x[1], radii.y[1],
+    radii.x[2], radii.y[2],
+    radii.x[3], radii.y[3],
+  );
 }
 
 // ── Skia paint factories ─────────────────────────────────────────────
@@ -157,6 +234,10 @@ export function paintTree(skCanvas, root, logicalW, logicalH) {
 function paintNode(ck, skCanvas, node, inheritedStyle, palette) {
   if (!node || node.x == null) return;
   if (node.type === "#text") return; // primitive #text nodes carry the parent's text via props
+  // display: none and any zero-sized box: nothing to paint and nothing
+  // for our drawRRect/drawRect to do (zero-size strokes produce stray
+  // pixel artifacts in Skia).
+  if (node.w <= 0 || node.h <= 0) return;
   const base = node.props.style || {};
   const resolved = resolveStateBranches(base, {
     hover: !!node.props._hover,
@@ -179,7 +260,15 @@ function paintBackground(ck, skCanvas, node, style, palette) {
   const c = resolveColor(bgValue, palette, null);
   if (!c || c[3] === 0) return;
   const paint = makeFillPaint(ck, c);
-  skCanvas.drawRect(ck.LTRBRect(node.x, node.y, node.x + node.w, node.y + node.h), paint);
+  const radii = clampRadiiToBox(parseBorderRadius(style), node.w, node.h);
+  if (radii) {
+    skCanvas.drawRRect(
+      makeRRect(ck, node.x, node.y, node.x + node.w, node.y + node.h, radii),
+      paint,
+    );
+  } else {
+    skCanvas.drawRect(ck.LTRBRect(node.x, node.y, node.x + node.w, node.y + node.h), paint);
+  }
   paint.delete();
 }
 
@@ -188,10 +277,16 @@ function paintBorder(ck, skCanvas, node, style, palette) {
   if (!b || b.color[3] === 0 || b.width <= 0) return;
   const paint = makeStrokePaint(ck, b.color, b.width);
   // Inset by half a pixel — Skia centers strokes on the path.
-  skCanvas.drawRect(
-    ck.LTRBRect(node.x + 0.5, node.y + 0.5, node.x + node.w - 0.5, node.y + node.h - 0.5),
-    paint,
-  );
+  const l = node.x + 0.5;
+  const t = node.y + 0.5;
+  const r = node.x + node.w - 0.5;
+  const bo = node.y + node.h - 0.5;
+  const radii = clampRadiiToBox(parseBorderRadius(style), node.w - 1, node.h - 1);
+  if (radii) {
+    skCanvas.drawRRect(makeRRect(ck, l, t, r, bo, radii), paint);
+  } else {
+    skCanvas.drawRect(ck.LTRBRect(l, t, r, bo), paint);
+  }
   paint.delete();
 }
 

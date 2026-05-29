@@ -26,6 +26,11 @@ import { buildBoxTree } from "./html-to-box.js";
 import { renderBoxTree, diffPixels } from "./render-headless.js";
 import { VIEWPORT_W, VIEWPORT_H, WPT_DIR, BASELINE_DIR } from "./cases.js";
 
+// --rebucket: skip Playwright capture and reuse existing baselines.
+// Used after a renderer change to quickly re-classify cases between
+// PASSING / KNOWN_FAILURES based on the current pipeline output.
+const REBUCKET = process.argv.includes("--rebucket");
+
 const NORMALIZE_CSS = `
   html, body { margin: 0; padding: 0; background: white; }
   body > p { display: none !important; }
@@ -80,11 +85,17 @@ for (const abs of all) {
 console.log(`adapter accepted: ${candidates.length} / ${all.length}`);
 console.log(`adapter skipped:  ${skipped.length}`);
 
-const browser = await chromium.launch({ args: ["--no-sandbox"] });
-const context = await browser.newContext({
-  viewport: { width: VIEWPORT_W, height: VIEWPORT_H },
-  deviceScaleFactor: 1,
-});
+let browser = null;
+let context = null;
+if (!REBUCKET) {
+  browser = await chromium.launch({ args: ["--no-sandbox"] });
+  context = await browser.newContext({
+    viewport: { width: VIEWPORT_W, height: VIEWPORT_H },
+    deviceScaleFactor: 1,
+  });
+} else {
+  console.log("[--rebucket] reusing existing baselines, no Playwright capture");
+}
 
 const matching = [];
 const mismatch = [];
@@ -100,21 +111,31 @@ for (const rel of candidates) {
   const flat = flatName(rel);
   const baselinePath = BASELINE_DIR + flat;
 
-  // Capture baseline.
+  // Capture baseline (or reuse the committed one under --rebucket).
   let pngBytes;
-  try {
-    const page = await context.newPage();
-    await page.goto(`file://${join(WPT_DIR, rel)}`, { waitUntil: "load" });
-    await page.addStyleTag({ content: NORMALIZE_CSS });
-    await page.waitForTimeout(20);
-    pngBytes = await page.screenshot({
-      clip: { x: 0, y: 0, width: VIEWPORT_W, height: VIEWPORT_H },
-      omitBackground: false,
-    });
-    await page.close();
-  } catch (e) {
-    errored.push({ path: rel, stage: "capture", err: e.message });
-    continue;
+  if (REBUCKET) {
+    if (!existsSync(baselinePath)) {
+      // No prior baseline → can't diff. Mark as errored; the next
+      // full discovery run will (re)capture.
+      errored.push({ path: rel, stage: "rebucket-missing-baseline", err: "no committed baseline" });
+      continue;
+    }
+    pngBytes = readFileSync(baselinePath);
+  } else {
+    try {
+      const page = await context.newPage();
+      await page.goto(`file://${join(WPT_DIR, rel)}`, { waitUntil: "load" });
+      await page.addStyleTag({ content: NORMALIZE_CSS });
+      await page.waitForTimeout(20);
+      pngBytes = await page.screenshot({
+        clip: { x: 0, y: 0, width: VIEWPORT_W, height: VIEWPORT_H },
+        omitBackground: false,
+      });
+      await page.close();
+    } catch (e) {
+      errored.push({ path: rel, stage: "capture", err: e.message });
+      continue;
+    }
   }
 
   // Render through our pipeline.
@@ -147,9 +168,9 @@ for (const rel of candidates) {
   img.delete();
 
   // Always save the baseline so a future fix can be verified without
-  // re-capturing. The diff result drives whether it goes into the
-  // passing list or the known-failures map.
-  writeFileSync(baselinePath, pngBytes);
+  // re-capturing. Under --rebucket we read from the existing baseline,
+  // so the write is a no-op (skip to avoid a 209-file mtime churn).
+  if (!REBUCKET) writeFileSync(baselinePath, pngBytes);
 
   const d = diffPixels(ours, theirs, TOLERANCE);
   if (d.equal) {
@@ -175,15 +196,17 @@ for (const rel of matching) {
 }
 
 // Clean up baselines belonging to cases that no longer exist in the
-// corpus (e.g. WPT updates removed them). Don't remove baselines of
-// known-failure cases.
-const expected = new Set([...matching, ...mismatch.map((m) => m.path)].map(flatName));
-for (const f of readdirSync(BASELINE_DIR)) {
-  if (!f.endsWith(".png")) continue;
-  if (!expected.has(f) && existsSync(BASELINE_DIR + f)) unlinkSync(BASELINE_DIR + f);
+// corpus. Under --rebucket we leave every baseline alone (we never
+// captured fresh ones, so we can't authoritatively decide what to drop).
+if (!REBUCKET) {
+  const expected = new Set([...matching, ...mismatch.map((m) => m.path)].map(flatName));
+  for (const f of readdirSync(BASELINE_DIR)) {
+    if (!f.endsWith(".png")) continue;
+    if (!expected.has(f) && existsSync(BASELINE_DIR + f)) unlinkSync(BASELINE_DIR + f);
+  }
 }
 
-await browser.close();
+if (browser) await browser.close();
 
 // Persist the raw discovery report for inspection. generate-cases.mjs
 // reads this and writes scripts/wpt/cases.js — extracted so cases.js

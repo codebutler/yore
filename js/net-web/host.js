@@ -7,15 +7,19 @@
 //   sending, so script source never leaves this machine.
 // • No writes — the web protocol is read-only over the wire.
 //
-// One fixed site per machine at SITE_ROOT (/Home/Site), auto-created — no
-// name, no docroot config. Responses carry our hostname so the client can
-// label this pubkey.
+// One fixed site per machine. The host serves the DEPLOYED copy at
+// PUBLIC_ROOT (/Home/Library/Web/Public) — Weave's authoring source at
+// SITE_ROOT (/Home/Site) is the working tree, and edits don't reach peers
+// until the author hits Publish. Both dirs are seeded at site creation with
+// the same starter, so "never published" isn't a special case here.
+// Responses carry our hostname so the client can label this pubkey.
 
 import { stat as vfsStat, list as vfsList } from "../vfs/index.js";
 import { KIND_INFO, KIND_GET, KIND_POST, MAX_BYTES, PROTOCOL_VERSION } from "./protocol.js";
 import { getActions } from "./lobby.js";
-import { SITE_ROOT, getWebIdentity, getServingEnabledSync } from "./config.js";
+import { PUBLIC_ROOT, getWebIdentity, getServingEnabledSync } from "./config.js";
 import { renderPage } from "./render.js";
+import { logRequest } from "./request-log.js";
 
 let started = false;
 
@@ -54,6 +58,7 @@ async function handleRequest(payload, peerId) {
   if (!actions) return;
   const reqId = payload && payload.reqId;
   if (!reqId) return;
+  const t0 = performance.now();
   let resp;
   try {
     resp = await serve(payload);
@@ -61,6 +66,18 @@ async function handleRequest(payload, peerId) {
     console.warn("[net-web/host] handler threw:", e);
     resp = { ok: false, error: "EINTERNAL" };
   }
+  logRequest({
+    time: Date.now(),
+    // peerId is a string for real peers, but the network layer's loopback
+    // delivery uses a Symbol (SELF) — normalize so the log's contract stays
+    // "peer is a string". Symbol → "self"; anything else non-string → "self".
+    peer: typeof peerId === "string" ? peerId : "self",
+    kind: payload?.kind ?? "?",
+    path: payload?.path || "",
+    ok: !!resp.ok,
+    error: resp.error,
+    ms: Math.round(performance.now() - t0),
+  });
   try {
     actions.sendResp({ ...resp, v: PROTOCOL_VERSION, reqId }, peerId);
   } catch (e) {
@@ -93,7 +110,7 @@ async function listPages(dir) {
   }
   return entries
     .filter((e) => e.type === "webpage" || e.type === "note")
-    .map((e) => ({ name: e.name, path: e.path.slice(SITE_ROOT.length) }));
+    .map((e) => ({ name: e.name, path: e.path.slice(PUBLIC_ROOT.length) }));
 }
 
 // Recognized index filenames, in priority order — html before md is a
@@ -127,13 +144,13 @@ async function folderIndex(fullDir) {
 
 async function doInfo() {
   const { hostname } = await getWebIdentity();
-  const home = await folderIndex(SITE_ROOT);
+  const home = await folderIndex(PUBLIC_ROOT);
   return {
     ok: true,
     data: {
       hostname,
-      home: home ? home.slice(SITE_ROOT.length) : null,
-      pages: await listPages(SITE_ROOT),
+      home: home ? home.slice(PUBLIC_ROOT.length) : null,
+      pages: await listPages(PUBLIC_ROOT),
     },
   };
 }
@@ -149,7 +166,7 @@ async function doInfo() {
 async function servePage(relPath, reqCtx) {
   const rel0 = normalizeRel(relPath);
   if (rel0 == null) return { ok: false, error: "EINVAL" };
-  let full = rel0 === "/" ? SITE_ROOT : SITE_ROOT + rel0;
+  let full = rel0 === "/" ? PUBLIC_ROOT : PUBLIC_ROOT + rel0;
   let rec;
   try {
     rec = await vfsStat(full);
@@ -169,7 +186,7 @@ async function servePage(relPath, reqCtx) {
   if (!rec || (rec.type !== "webpage" && rec.type !== "note"))
     return { ok: false, error: "ENOENT" };
 
-  const rel = full.slice(SITE_ROOT.length) || "/";
+  const rel = full.slice(PUBLIC_ROOT.length) || "/";
   const body = typeof rec.body === "string" ? rec.body : "";
   let rendered;
   try {

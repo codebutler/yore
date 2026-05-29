@@ -42,6 +42,7 @@ import {
   isReady,
   onReady,
 } from "../../net-web/index.js";
+import { wireIframeNav } from "../../net-web/iframe-nav.js";
 import { networkState } from "../../network/index.js";
 
 // ── URL helpers ─────────────────────────────────────────────────────────
@@ -572,59 +573,34 @@ function wireUpInstance(win, root) {
     if (activeValue) sidebar.value = activeValue;
   }
 
-  // In-page link interception: srcdoc is same-origin (no scripts), so we
-  // can read the document and route <a> clicks through our navigator.
+  // Clear the loading indicator when the iframe's new srcdoc has been parsed.
+  // Link/form interception is wired separately via wireIframeNav below.
   frame.addEventListener("load", () => {
     setLoading(false);
-    if (pendingLoad) {
-      pendingLoad = false;
-    }
-    let doc;
-    try {
-      doc = frame.contentDocument;
-    } catch {
-      return;
-    }
-    if (!doc) return;
-    doc.addEventListener("click", (e) => {
-      const target = /** @type {HTMLElement} */ (e.target);
-      const a = target.closest && target.closest("a[href]");
-      if (!a) return;
-      e.preventDefault();
-      const href = a.getAttribute("href");
-      if (href) onLinkClick(href);
-    });
-    doc.addEventListener("submit", (e) => {
-      const t = /** @type {HTMLElement} */ (e.target);
-      const formEl = /** @type {HTMLFormElement} */ (t && t.closest ? t.closest("form") : null);
-      if (!formEl) return;
-      e.preventDefault();
-      const fields = {};
-      for (const [k, v] of new FormData(formEl)) fields[k] = typeof v === "string" ? v : "";
-      const method = (formEl.getAttribute("method") || "get").toLowerCase();
-      onFormSubmit(method, fields);
-    });
+    if (pendingLoad) pendingLoad = false;
   });
 
-  function onFormSubmit(method, fields) {
-    if (method === "post") {
-      submitPost(fields);
-      return;
-    }
-    // GET form: re-load the current page with the fields as the query string
-    // (a safe, bookmarkable read — script sees them via Req.query("…")).
-    if (!current || !current.url) return;
-    let u;
-    try {
-      u = new URL(current.url);
-    } catch {
-      return;
-    }
-    const params = new URLSearchParams();
-    for (const [k, v] of Object.entries(fields)) params.set(k, v);
-    u.search = params.toString();
-    navigate(u.href);
-  }
+  // Route in-page navigation through Surf: links go through the navigator,
+  // POST forms POST to the same peer, GET forms reload with a query string.
+  wireIframeNav(frame, {
+    onLink: onLinkClick,
+    onPost: submitPost,
+    onGet: (fields) => {
+      // GET form: re-load the current page with the fields as the query string
+      // (a safe, bookmarkable read — script sees them via Req.query("…")).
+      if (!current || !current.url) return;
+      let u;
+      try {
+        u = new URL(current.url);
+      } catch {
+        return;
+      }
+      const params = new URLSearchParams();
+      for (const [k, v] of Object.entries(fields)) params.set(k, v);
+      u.search = params.toString();
+      navigate(u.href);
+    },
+  });
 
   // POST sends the fields in the request body and re-renders the same page in
   // place — the URL never changes and carries no data, so a reload is a plain

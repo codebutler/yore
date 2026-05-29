@@ -2,7 +2,7 @@
 // handler with the cb-window that defineApp pinned during setup(), and
 // tears it down via onCleanup when the Solid root disposes.
 
-import { onCleanup } from "../../../vendor/solid/solid.mjs";
+import { onCleanup } from "solid-js";
 import { isTextInput } from "../../keyboard.js";
 import { activeWin } from "./active-win.js";
 

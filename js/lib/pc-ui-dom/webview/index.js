@@ -11,7 +11,7 @@
 // browser features use Webview for that region; the rest of their UI
 // stays in pc-ui widgets and remains portable across backends.
 
-import { onCleanup } from "../../../../vendor/solid/solid.mjs";
+import { onCleanup } from "solid-js";
 import { defineWidget } from "../define-widget.js";
 import { h } from "../renderer.js";
 import { classNameFor, styleStr } from "../style-helpers.js";

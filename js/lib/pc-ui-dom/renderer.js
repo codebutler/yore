@@ -4,7 +4,7 @@
 // children insertion, and prop diffing. Swap the ~12 callbacks below to
 // target a non-DOM backend without touching the widget impls.
 
-import { createRenderer } from "../../../vendor/solid/solid.mjs";
+import { createRenderer } from "solid-js";
 
 const renderer = createRenderer({
   createElement(tag) {

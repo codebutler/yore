@@ -8,7 +8,7 @@
 // (setProperty, replaceText, insertNode, removeNode) schedules a single
 // rAF repaint via the schedulePaint helper.
 
-import { createRenderer } from "../../../vendor/solid/solid.mjs";
+import { createRenderer } from "solid-js";
 
 let pendingPaint = false;
 let paintCallback = /** @type {(() => void)|null} */ (null);

@@ -55,9 +55,11 @@ test("parseHtml: void/self-closing tags don't open a scope", () => {
 });
 
 test("parseHtml: boolean attribute (no =value)", () => {
+  // Per the HTML spec a boolean attribute without `=value` reflects as
+  // the empty string in the DOM, which is what HTMLRewriter gives us.
   const root = parseHtml(`<input disabled />`);
   const input = root.children[0];
-  expect(input.attrs.disabled).toBe("disabled");
+  expect(input.attrs.disabled).toBe("");
 });
 
 // ── collectStyleSheets ───────────────────────────────────────────────

@@ -1,0 +1,5 @@
+{
+  "packages": ["svg-parser", "element-to-path"],
+  "expects": ["parse", "elementToPath"],
+  "tsNoCheck": true
+}

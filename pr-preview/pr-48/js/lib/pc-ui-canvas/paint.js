@@ -573,9 +573,21 @@ function paintBackgroundImage(ck, skCanvas, node, style, ctx) {
   if (!layer || layer.type === "none") return;
 
   // Gradient — Skia handles the shader; no async load needed.
-  if (layer.type === "gradient" && layer.value?.type === "linear") {
-    paintLinearGradient(ck, skCanvas, node, style, ctx, layer.value);
-    return;
+  if (layer.type === "gradient") {
+    const g = layer.value;
+    if (g?.type === "linear") {
+      paintLinearGradient(ck, skCanvas, node, style, ctx, g);
+      return;
+    }
+    if (g?.type === "radial") {
+      paintRadialGradient(ck, skCanvas, node, style, ctx, g);
+      return;
+    }
+    if (g?.type === "conic") {
+      paintConicGradient(ck, skCanvas, node, style, ctx, g);
+      return;
+    }
+    return; // unknown gradient kind — skip
   }
 
   if (layer.type !== "url") return; // radial/conic/image-set — not yet wired
@@ -760,6 +772,212 @@ function paintLinearGradient(ck, skCanvas, node, style, ctx, lcg) {
   skCanvas.restore();
   paint.delete();
   shader.delete();
+}
+
+// Paint a CSS radial-gradient. Lightningcss-typed `lcg`:
+//   { type: "radial", shape: { type: "circle"|"ellipse", value },
+//     position: { x, y }, items }
+//
+// Skia's MakeRadialGradient draws a CIRCULAR gradient. For ellipses we
+// pre-scale via a localMatrix that maps the unit circle to the ellipse's
+// (rx, ry) — Skia's gradient then renders as the right ellipse.
+function paintRadialGradient(ck, skCanvas, node, style, ctx, lcg) {
+  const origin = namedBox(node, style, firstKeyword(style.backgroundOrigin, "padding-box"), ctx.palette);
+  if (origin.w <= 0 || origin.h <= 0) return;
+  const clip = namedBox(node, style, firstKeyword(style.backgroundClip, "border-box"), ctx.palette);
+  if (clip.w <= 0 || clip.h <= 0) return;
+
+  const { cx, cy } = resolveTypedPosition(lcg.position, origin);
+  const { rx, ry } = resolveRadialExtent(lcg.shape, cx, cy, origin);
+  if (rx <= 0 || ry <= 0) return;
+
+  // Use the SHORTER radius as Skia's circle radius; localMatrix scales
+  // it to (rx, ry). For "longest dimension is rx" the matrix stretches
+  // x; for "longest is ry" it stretches y. Net: we always feed Skia
+  // r = min(rx, ry) and let the matrix turn the circle into the ellipse.
+  const r = Math.min(rx, ry);
+  const sx = rx / r;
+  const sy = ry / r;
+
+  const palette = ctx.palette;
+  const stops = resolveGradientStops(lcg.items, r);
+  const colors = [];
+  const positions = [];
+  for (const s of stops) {
+    const c = resolveColor(cssColorToString(s.color), palette, [0, 0, 0, 1]);
+    colors.push(ck.Color4f(c[0], c[1], c[2], c[3]));
+    positions.push(s.position);
+  }
+
+  // Skia local-matrix is 3×3 column-major in Float32Array; CanvasKit
+  // accepts a row-major 9-float array per its TS types.
+  // [sx, 0, cx*(1-sx),  0, sy, cy*(1-sy),  0, 0, 1] scales around (cx, cy).
+  const localMatrix = Float32Array.of(
+    sx, 0, cx * (1 - sx),
+    0, sy, cy * (1 - sy),
+    0, 0, 1,
+  );
+  const shader = ck.Shader.MakeRadialGradient(
+    [cx, cy],
+    r,
+    colors,
+    positions,
+    ck.TileMode.Clamp,
+    localMatrix,
+  );
+  const paint = new ck.Paint();
+  paint.setShader(shader);
+  skCanvas.save();
+  skCanvas.clipRect(
+    ck.LTRBRect(clip.x, clip.y, clip.x + clip.w, clip.y + clip.h),
+    ck.ClipOp.Intersect,
+    true,
+  );
+  skCanvas.drawRect(ck.LTRBRect(clip.x, clip.y, clip.x + clip.w, clip.y + clip.h), paint);
+  skCanvas.restore();
+  paint.delete();
+  shader.delete();
+}
+
+// Paint a CSS conic-gradient. Lightningcss-typed `lcg`:
+//   { type: "conic", angle: { type: "deg"|..., value },
+//     position: { x, y }, items }
+//
+// Skia's MakeSweepGradient sweeps clockwise starting at 3 o'clock
+// (Skia 0° = +x axis). CSS's `from <angle>` measures from 12 o'clock
+// (CSS 0° = up). We offset by -90° to translate.
+function paintConicGradient(ck, skCanvas, node, style, ctx, lcg) {
+  const origin = namedBox(node, style, firstKeyword(style.backgroundOrigin, "padding-box"), ctx.palette);
+  if (origin.w <= 0 || origin.h <= 0) return;
+  const clip = namedBox(node, style, firstKeyword(style.backgroundClip, "border-box"), ctx.palette);
+  if (clip.w <= 0 || clip.h <= 0) return;
+
+  const { cx, cy } = resolveTypedPosition(lcg.position, origin);
+  const fromDeg = lcg.angle ? angleToDeg(lcg.angle) : 0;
+  // CSS conic positions are angles (0..360 = 0..1 on the sweep). The
+  // stop position resolver treats numeric positions as 0..1; we pass L=1
+  // and let the percentage map work natively. Angle-typed positions
+  // would need different handling — for now we only honor %, which is
+  // the common case.
+  const stops = resolveGradientStops(lcg.items, 1);
+  const palette = ctx.palette;
+  const colors = [];
+  const positions = [];
+  for (const s of stops) {
+    const c = resolveColor(cssColorToString(s.color), palette, [0, 0, 0, 1]);
+    colors.push(ck.Color4f(c[0], c[1], c[2], c[3]));
+    positions.push(s.position);
+  }
+  // Pre-rotate the shader by (fromDeg - 90) so CSS 0° (up) lands on
+  // Skia's effective 0° (right after subtract). A localMatrix rotation
+  // around (cx, cy) does it.
+  const phiRad = ((fromDeg - 90) * Math.PI) / 180;
+  const cosP = Math.cos(phiRad);
+  const sinP = Math.sin(phiRad);
+  const localMatrix = Float32Array.of(
+    cosP, -sinP, cx - cx * cosP + cy * sinP,
+    sinP, cosP, cy - cx * sinP - cy * cosP,
+    0, 0, 1,
+  );
+  const shader = ck.Shader.MakeSweepGradient(
+    cx, cy, colors, positions, ck.TileMode.Clamp, localMatrix,
+  );
+  const paint = new ck.Paint();
+  paint.setShader(shader);
+  skCanvas.save();
+  skCanvas.clipRect(
+    ck.LTRBRect(clip.x, clip.y, clip.x + clip.w, clip.y + clip.h),
+    ck.ClipOp.Intersect,
+    true,
+  );
+  skCanvas.drawRect(ck.LTRBRect(clip.x, clip.y, clip.x + clip.w, clip.y + clip.h), paint);
+  skCanvas.restore();
+  paint.delete();
+  shader.delete();
+}
+
+// Resolve a lightningcss-typed CSS position ({ x, y }) into absolute
+// canvas coords inside an origin rect. Reuses the same logic background-
+// position uses: keywords → 0%/50%/100%, length-percentage with %
+// resolving against origin.size, side+offset for the "right 20px" form.
+function resolveTypedPosition(pos, origin) {
+  const xVal = typedPosSideToKind(pos?.x, "x");
+  const yVal = typedPosSideToKind(pos?.y, "y");
+  // For a gradient CENTER, % resolves against origin.size (not
+  // origin.size - imageSize like for url() bg-image).
+  const xPx = xVal.kind === "px" ? xVal.value : (xVal.value / 100) * origin.w;
+  const yPx = yVal.kind === "px" ? yVal.value : (yVal.value / 100) * origin.h;
+  return { cx: origin.x + xPx, cy: origin.y + yPx };
+}
+
+// Resolve a radial-gradient's shape (`circle`/`ellipse` + sizing) to
+// (rx, ry) in px. Per CSS-images-3 §3.5.
+function resolveRadialExtent(shape, cx, cy, origin) {
+  if (!shape) return { rx: origin.w / 2, ry: origin.h / 2 };
+  const isCircle = shape.type === "circle";
+  // distances from the center to the box edges
+  const dl = cx - origin.x;
+  const dr = origin.x + origin.w - cx;
+  const dt = cy - origin.y;
+  const db = origin.y + origin.h - cy;
+  const hMin = Math.min(dl, dr);
+  const hMax = Math.max(dl, dr);
+  const vMin = Math.min(dt, db);
+  const vMax = Math.max(dt, db);
+
+  const sv = shape.value;
+  if (sv?.type === "extent") {
+    switch (sv.value) {
+      case "closest-side":
+        return isCircle
+          ? { rx: Math.min(hMin, vMin), ry: Math.min(hMin, vMin) }
+          : { rx: hMin, ry: vMin };
+      case "farthest-side":
+        return isCircle
+          ? { rx: Math.max(hMax, vMax), ry: Math.max(hMax, vMax) }
+          : { rx: hMax, ry: vMax };
+      case "closest-corner":
+        return cornerExtent(hMin, vMin, isCircle);
+      case "farthest-corner":
+      default:
+        return cornerExtent(hMax, vMax, isCircle);
+    }
+  }
+  if (sv?.type === "radius") {
+    // Circle with explicit radius (length).
+    const px = lengthValueToPx(sv.value);
+    return { rx: px, ry: px };
+  }
+  if (sv?.type === "size") {
+    // Ellipse with explicit (width, height).
+    const wPx = lengthValueToPx(sv.value?.width) || origin.w / 2;
+    const hPx = lengthValueToPx(sv.value?.height) || origin.h / 2;
+    return { rx: wPx, ry: hPx };
+  }
+  return { rx: origin.w / 2, ry: origin.h / 2 };
+}
+
+function cornerExtent(hr, vr, isCircle) {
+  if (isCircle) {
+    const r = Math.sqrt(hr * hr + vr * vr);
+    return { rx: r, ry: r };
+  }
+  // Ellipse-through-corner: rx/ry maintain hr/vr ratio with the curve
+  // passing through (hr, vr). Per spec, this means scale by sqrt(2)
+  // relative to the (hr, vr) bounding box.
+  const s = Math.SQRT2;
+  return { rx: hr * s, ry: vr * s };
+}
+
+function angleToDeg(a) {
+  if (!a) return 0;
+  switch (a.type) {
+    case "deg": return a.value;
+    case "rad": return (a.value * 180) / Math.PI;
+    case "turn": return a.value * 360;
+    case "grad": return a.value * 0.9;
+  }
+  return 0;
 }
 
 // lightningcss LinearGradientDirection → CSS degrees (0 = "to top",

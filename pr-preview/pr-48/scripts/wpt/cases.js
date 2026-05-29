@@ -125,7 +125,7 @@ export const KNOWN_FAILURES = {
   "border-image-slice-shorthand-reset.html": "0.453% pixel diff, maxΔ=255",
   "background-repeat-space-5-ref.html": "4.579% pixel diff, maxΔ=255",
   "border-radius-applies-to-015.htm": "1.115% pixel diff, maxΔ=255",
-  "background-image-gradient-currentcolor-radial-repaint-ref.html": "2.083% pixel diff, maxΔ=255",
+  "background-image-gradient-currentcolor-radial-repaint-ref.html": "0.235% pixel diff, maxΔ=189",
   "background-size-025.html": "1.030% pixel diff, maxΔ=16",
   "color-behind-images.htm": "2.125% pixel diff, maxΔ=255",
   "border-image-021.html": "2.083% pixel diff, maxΔ=255",
@@ -226,7 +226,7 @@ export const KNOWN_FAILURES = {
   "background-attachment-local-scrolling.htm": "9.572% pixel diff, maxΔ=255",
   "border-width-small-values-001-a.html": "0.682% pixel diff, maxΔ=255",
   "background-size-028.html": "0.843% pixel diff, maxΔ=9",
-  "background-image-gradient-currentcolor-conic-repaint-ref.html": "2.075% pixel diff, maxΔ=255",
+  "background-image-gradient-currentcolor-conic-repaint-ref.html": "0.224% pixel diff, maxΔ=254",
   "background-repeat-space-10.html": "0.924% pixel diff, maxΔ=255",
   "background-clip-content-box-with-border-radius-002.html": "1.743% pixel diff, maxΔ=255",
 };

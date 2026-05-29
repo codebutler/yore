@@ -2177,10 +2177,10 @@
     },
     {
       "path": "background-image-gradient-currentcolor-radial-repaint-ref.html",
-      "diffPx": 10000,
+      "diffPx": 1130,
       "total": 480000,
-      "pct": "2.083",
-      "maxDelta": 255
+      "pct": "0.235",
+      "maxDelta": 189
     },
     {
       "path": "background-size-025.html",
@@ -2884,10 +2884,10 @@
     },
     {
       "path": "background-image-gradient-currentcolor-conic-repaint-ref.html",
-      "diffPx": 9961,
+      "diffPx": 1077,
       "total": 480000,
-      "pct": "2.075",
-      "maxDelta": 255
+      "pct": "0.224",
+      "maxDelta": 254
     },
     {
       "path": "background-repeat-space-10.html",

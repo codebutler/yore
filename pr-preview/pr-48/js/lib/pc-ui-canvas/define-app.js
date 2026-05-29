@@ -1,9 +1,9 @@
 // defineApp — pc shell integration for the canvas backend. Mirror of
-// pc-ui-dom's defineApp, but the body is a single <canvas>; the
-// reactive widget tree (built by the universal Solid renderer in
-// ./renderer.js) is laid out + painted into that canvas on every
-// reactive update. Styling comes from pc-ui-recipes (the same recipes
-// the DOM backend consumes); palette comes from tokens.js.
+// pc-ui-dom's defineApp, but the body is a single <canvas> painted by
+// Skia (CanvasKit-wasm in the browser; native Skia on a future
+// non-browser backend). The reactive widget tree (built by the
+// universal Solid renderer in ./renderer.js) is laid out via Yoga then
+// painted via Skia on every reactive update.
 
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { mountWindow } from "../../app-mount.js";
@@ -12,13 +12,43 @@ import { activeWin } from "./active-win.js";
 import { layout } from "./layout.js";
 import { paintTree } from "./paint.js";
 import { findHit } from "./hit-test.js";
+import { initSkia, loadFont } from "./skia.js";
+
+// Default font set — load once per page so every app shares the same
+// typeface cache. Google Fonts URLs match the UI fonts our recipes
+// reference; the registry is consulted by paint.js when picking a
+// Skia Font per draw call.
+const DEFAULT_FONTS = [
+  ["VT323", "./vendor/canvaskit/fonts/VT323-Regular.ttf"],
+  ["Bitcount Single Ink", "./vendor/canvaskit/fonts/BitcountSingleInk.ttf"],
+];
+
+const fontRegistry = new Map();
+let fontInitPromise = null;
+async function ensureFonts() {
+  if (fontInitPromise) return fontInitPromise;
+  fontInitPromise = (async () => {
+    await initSkia();
+    for (const [family, url] of DEFAULT_FONTS) {
+      try {
+        const tf = await loadFont(family, url);
+        if (tf) fontRegistry.set(family, tf);
+      } catch (e) {
+        // Network/cors hiccup — continue without that face. Skia falls
+        // back to its default typeface for text using this family.
+        console.warn(`[pc-ui-canvas] failed to load font '${family}':`, e.message);
+      }
+    }
+  })();
+  return fontInitPromise;
+}
 
 export function defineApp(cfg) {
   return {
     create() {
       let win = /** @type {HTMLElement|null} */ (null);
       let canvas = /** @type {HTMLCanvasElement|null} */ (null);
-      let ctx = /** @type {CanvasRenderingContext2D|null} */ (null);
+      let skSurface = /** @type {any} */ (null);
       let host = /** @type {HTMLElement|null} */ (null);
       let rootNode = /** @type {any} */ (null);
       let dispose = /** @type {(() => void)|null} */ (null);
@@ -29,27 +59,51 @@ export function defineApp(cfg) {
       let logicalH = 0;
       let pressed = /** @type {any} */ (null);
       let hovered = /** @type {any} */ (null);
+      let skReady = false;
 
       function isVisible() {
         return !!(win && win.isConnected && !win.classList.contains("minimized"));
       }
 
+      function makeSurface() {
+        const ck = /** @type {any} */ (window).__pcuiCanvasKit;
+        if (!canvas || !ck) return;
+        if (skSurface) {
+          skSurface.delete();
+          skSurface = null;
+        }
+        // Try GPU-backed (WebGL) first; fall back to CPU.
+        skSurface = ck.MakeWebGLCanvasSurface(canvas) || ck.MakeCanvasSurface(canvas);
+      }
+
       function sizeCanvas(w, h) {
-        if (!canvas || !ctx) return;
+        if (!canvas) return;
         const dpr = window.devicePixelRatio || 1;
         canvas.width = Math.max(1, Math.floor(w * dpr));
         canvas.height = Math.max(1, Math.floor(h * dpr));
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         logicalW = w;
         logicalH = h;
+        // The surface is tied to the canvas's backing-store size; if
+        // dims changed we need a fresh one.
+        makeSurface();
       }
 
       function repaint() {
-        if (!canvas || !ctx || !rootNode || logicalW === 0) return;
+        if (!skReady || !skSurface || !rootNode || logicalW === 0) return;
         const userTree = rootNode.children[0];
         if (!userTree) return;
         layout(userTree, { x: 0, y: 0, w: logicalW, h: logicalH });
-        paintTree(ctx, rootNode, logicalW, logicalH);
+
+        const ck = /** @type {any} */ (window).__pcuiCanvasKit;
+        const skCanvas = skSurface.getCanvas();
+        skCanvas.save();
+        const dpr = window.devicePixelRatio || 1;
+        skCanvas.scale(dpr, dpr);
+        paintTree(skCanvas, rootNode, logicalW, logicalH, fontRegistry);
+        skCanvas.restore();
+        skSurface.flush();
+        // Reference ck so linter doesn't complain about unused import.
+        void ck;
       }
 
       function pointInCanvas(ev) {
@@ -58,6 +112,14 @@ export function defineApp(cfg) {
       }
 
       async function show() {
+        // Kick off Skia + font init in parallel with mountWindow. Both
+        // are independent; we wait for Skia before the first paint.
+        const skInit = ensureFonts().then(async () => {
+          const ck = await initSkia();
+          /** @type {any} */ (window).__pcuiCanvasKit = ck;
+          skReady = true;
+        });
+
         await mountWindow({
           app: cfg.id,
           title: cfg.title,
@@ -72,9 +134,6 @@ export function defineApp(cfg) {
           isolated: true,
           width: cfg.size?.[0],
           height: cfg.size?.[1],
-          // Canvas backend doesn't adopt CSS into the cb-body shadow:
-          // styling lives in theme.json. cb-window chrome (titlebar,
-          // borders) is system-wide CSS, loaded by the host page.
           body: () => {
             host = document.createElement("div");
             host.style.cssText = "display: block; width: 100%; height: 100%;";
@@ -85,7 +144,6 @@ export function defineApp(cfg) {
           },
           setup: (w) => {
             win = w;
-            ctx = canvas.getContext("2d");
 
             rootNode = { type: "root", props: {}, children: [], _parent: null };
             setPaintCallback(repaint);
@@ -108,9 +166,6 @@ export function defineApp(cfg) {
             });
             ro.observe(host);
 
-            // Live light/dark switching — theme.js's activePalette() reads
-            // matchMedia on every resolveColor, but a re-paint must be
-            // explicitly scheduled when the preference flips.
             mq = window.matchMedia("(prefers-color-scheme: dark)");
             onThemeChange = () => schedulePaint();
             mq.addEventListener("change", onThemeChange);
@@ -160,6 +215,15 @@ export function defineApp(cfg) {
             });
           },
         });
+
+        // Once Skia is ready, also (re)create the surface — the first
+        // sizeCanvas() from the ResizeObserver may have run before
+        // Skia loaded.
+        skInit.then(() => {
+          if (logicalW > 0) makeSurface();
+          schedulePaint();
+        });
+
         showWindowGroup(win);
       }
 
@@ -171,14 +235,15 @@ export function defineApp(cfg) {
         if (ro) ro.disconnect();
         if (mq && onThemeChange) mq.removeEventListener("change", onThemeChange);
         if (dispose) dispose();
+        if (skSurface) skSurface.delete();
         dispose = null;
         ro = null;
         mq = null;
         onThemeChange = null;
+        skSurface = null;
         setPaintCallback(null);
         win = null;
         canvas = null;
-        ctx = null;
         host = null;
         rootNode = null;
         pressed = null;

@@ -401,10 +401,14 @@ function paintNode(ck, skCanvas, node, inheritedStyle, ctx) {
   });
   const style = cascade(inheritedStyle, resolved);
 
-  // CSS paint order: background-color, then background-image (over color),
-  // then border, then content.
+  // CSS paint order: outset box-shadows BEHIND background, then
+  // background-color, background-image, INSET shadows (over the
+  // background but clipped to the padding-box), then border, then
+  // content.
+  paintBoxShadowsOutset(ck, skCanvas, node, style, ctx.palette);
   paintBackground(ck, skCanvas, node, style, ctx.palette);
   paintBackgroundImage(ck, skCanvas, node, style, ctx);
+  paintBoxShadowsInset(ck, skCanvas, node, style, ctx.palette);
   paintBorder(ck, skCanvas, node, style, ctx.palette);
   paintContent(ck, skCanvas, node, style, ctx);
 }
@@ -483,6 +487,176 @@ function paintBackground(ck, skCanvas, node, style, palette) {
     skCanvas.drawRect(ck.LTRBRect(l, t, r, b), paint);
   }
   paint.delete();
+}
+
+// Paint outset box-shadows BEHIND the box's background. CSS spec:
+// each outset shadow's shape is the border-box expanded by `spread`
+// in all directions, translated by (xOffset, yOffset), then blurred
+// by `blur`. Multiple shadows: the FIRST in the comma-separated list
+// paints ON TOP of the rest — so we iterate in reverse.
+function paintBoxShadowsOutset(ck, skCanvas, node, style, palette) {
+  const shadows = parseBoxShadows(style.boxShadow, palette);
+  if (!shadows) return;
+  const outerRadii = clampRadiiToBox(
+    resolveRadii(parseBorderRadius(style, palette), node.w, node.h),
+    node.w,
+    node.h,
+  );
+  const ol = node.x;
+  const ot = node.y;
+  const or = node.x + node.w;
+  const ob = node.y + node.h;
+  const zero = { x: [0, 0, 0, 0], y: [0, 0, 0, 0] };
+  // Reverse iteration: shadow[0] is topmost → paint last.
+  for (let i = shadows.length - 1; i >= 0; i--) {
+    const s = shadows[i];
+    if (s.inset) continue;
+    if (s.color[3] === 0) continue;
+    const sx = ol + s.xOffset - s.spread;
+    const sy = ot + s.yOffset - s.spread;
+    const ex = or + s.xOffset + s.spread;
+    const ey = ob + s.yOffset + s.spread;
+    if (ex <= sx || ey <= sy) continue;
+    const shadowRadii = expandRadii(outerRadii, s.spread);
+    const paint = new ck.Paint();
+    paint.setColor(ck.Color4f(s.color[0], s.color[1], s.color[2], s.color[3]));
+    paint.setStyle(ck.PaintStyle.Fill);
+    // CSS blur radius ≈ 2 × Gaussian sigma; Skia's MaskFilter takes sigma.
+    if (s.blur > 0) {
+      const blur = ck.MaskFilter.MakeBlur(ck.BlurStyle.Normal, s.blur / 2, true);
+      paint.setMaskFilter(blur);
+    }
+    // Clip out the original box's interior so the shadow doesn't show
+    // THROUGH a transparent background. Use diff clip with the outer
+    // box's RRect (border-box, full radius).
+    skCanvas.save();
+    skCanvas.clipRRect(
+      makeRRect(ck, ol, ot, or, ob, outerRadii || zero),
+      ck.ClipOp.Difference,
+      true,
+    );
+    skCanvas.drawRRect(makeRRect(ck, sx, sy, ex, ey, shadowRadii || zero), paint);
+    skCanvas.restore();
+    paint.delete();
+  }
+}
+
+// Paint inset box-shadows OVER the background but inside the padding-
+// box. CSS spec: each inset shadow's shape is the padding-box
+// contracted by `spread`, translated by (xOffset, yOffset). Visually
+// we want the shadow's "void" — the un-shadowed area — to occupy the
+// shifted shape, with the rest of the padding-box being shadow color.
+// Skia trick: drawDRRect (paddingBoxRRect minus shadowShapeRRect),
+// blurred, clipped to padding-box.
+function paintBoxShadowsInset(ck, skCanvas, node, style, palette) {
+  const shadows = parseBoxShadows(style.boxShadow, palette);
+  if (!shadows) return;
+  // Inset shadows are clipped to the PADDING-box (inside any border).
+  const bw = borderWidths(style, palette);
+  const pl = node.x + bw.left;
+  const pt = node.y + bw.top;
+  const pr = node.x + node.w - bw.right;
+  const pb = node.y + node.h - bw.bottom;
+  if (pr <= pl || pb <= pt) return;
+  const outerRadii = clampRadiiToBox(
+    resolveRadii(parseBorderRadius(style, palette), node.w, node.h),
+    node.w,
+    node.h,
+  );
+  // Padding-box radii = outer radii minus border-width on each side
+  // (clamped to zero), per CSS-backgrounds §5.5.1.
+  const padRadii = outerRadii && {
+    x: [
+      Math.max(0, outerRadii.x[0] - bw.left),
+      Math.max(0, outerRadii.x[1] - bw.right),
+      Math.max(0, outerRadii.x[2] - bw.right),
+      Math.max(0, outerRadii.x[3] - bw.left),
+    ],
+    y: [
+      Math.max(0, outerRadii.y[0] - bw.top),
+      Math.max(0, outerRadii.y[1] - bw.top),
+      Math.max(0, outerRadii.y[2] - bw.bottom),
+      Math.max(0, outerRadii.y[3] - bw.bottom),
+    ],
+  };
+  const zero = { x: [0, 0, 0, 0], y: [0, 0, 0, 0] };
+  for (let i = shadows.length - 1; i >= 0; i--) {
+    const s = shadows[i];
+    if (!s.inset) continue;
+    if (s.color[3] === 0) continue;
+    // Shadow void: padding-box contracted by spread, translated by
+    // (xOffset, yOffset). Wherever the void doesn't cover, the
+    // padding-box is filled with the shadow color (blurred).
+    const vx = pl + s.xOffset + s.spread;
+    const vy = pt + s.yOffset + s.spread;
+    const vr = pr + s.xOffset - s.spread;
+    const vb = pb + s.yOffset - s.spread;
+    const voidRadii = expandRadii(padRadii, -s.spread);
+    const paint = new ck.Paint();
+    paint.setColor(ck.Color4f(s.color[0], s.color[1], s.color[2], s.color[3]));
+    paint.setStyle(ck.PaintStyle.Fill);
+    if (s.blur > 0) {
+      const blur = ck.MaskFilter.MakeBlur(ck.BlurStyle.Normal, s.blur / 2, true);
+      paint.setMaskFilter(blur);
+    }
+    skCanvas.save();
+    skCanvas.clipRRect(
+      makeRRect(ck, pl, pt, pr, pb, padRadii || zero),
+      ck.ClipOp.Intersect,
+      true,
+    );
+    if (vr > vx && vb > vy) {
+      skCanvas.drawDRRect(
+        makeRRect(ck, pl, pt, pr, pb, padRadii || zero),
+        makeRRect(ck, vx, vy, vr, vb, voidRadii || zero),
+        paint,
+      );
+    } else {
+      // Void collapsed → shadow fills the entire padding-box.
+      skCanvas.drawRRect(makeRRect(ck, pl, pt, pr, pb, padRadii || zero), paint);
+    }
+    skCanvas.restore();
+    paint.delete();
+  }
+}
+
+// Adjust per-corner radii by `delta` in both x and y. Positive delta
+// expands (outset shadow rect), negative contracts (inset void).
+// Each corner is clamped to zero — radii can't go negative.
+function expandRadii(r, delta) {
+  if (!r) return null;
+  if (delta === 0) return r;
+  return {
+    x: r.x.map((v) => Math.max(0, v + delta)),
+    y: r.y.map((v) => Math.max(0, v + delta)),
+  };
+}
+
+// Parse the CSS `box-shadow` property — single value or comma-separated
+// list. Returns an array of resolved shadows: { color: [r,g,b,a],
+// xOffset, yOffset, blur, spread, inset } in px, or null when the
+// property is unset / explicitly `none`.
+function parseBoxShadows(value, palette) {
+  if (value == null || value === "none") return null;
+  const raw = normalizeProp(value, "box-shadow", palette);
+  if (!raw) return null;
+  const list = Array.isArray(raw) ? raw : [raw];
+  if (list.length === 0) return null;
+  const out = [];
+  for (const s of list) {
+    if (!s) continue;
+    const colorStr = cssColorToString(s.color);
+    const color = resolveColor(colorStr, palette, [0, 0, 0, 1]);
+    out.push({
+      color,
+      xOffset: lengthValueToPx(s.xOffset) || 0,
+      yOffset: lengthValueToPx(s.yOffset) || 0,
+      blur: Math.max(0, lengthValueToPx(s.blur) || 0),
+      spread: lengthValueToPx(s.spread) || 0,
+      inset: !!s.inset,
+    });
+  }
+  return out.length > 0 ? out : null;
 }
 
 function paintBorder(ck, skCanvas, node, style, palette) {

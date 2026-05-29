@@ -30,7 +30,13 @@ import { getIcon, loadIcon } from "./icon-cache.js";
 import { getImage, loadImage, extractUrl } from "./image-cache.js";
 import { fitContain } from "./svg-icon.js";
 import { schedulePaint } from "./scheduler.js";
-import { parseBorderShorthand, parseBorderRadiusShorthand } from "./css-parse.js";
+import {
+  parseBorderShorthand,
+  parseBorderRadiusShorthand,
+  parseBackgroundRepeat,
+  parseBackgroundPosition,
+  parseBackgroundSize,
+} from "./css-parse.js";
 
 // ── style resolution ──────────────────────────────────────────────────
 
@@ -368,11 +374,67 @@ function paintContent(ck, skCanvas, node, style, ctx) {
   for (const c of node.children) paintNode(ck, skCanvas, c, style, ctx);
 }
 
-// CSS `background-image`. First cut: single `url(...)` layer, drawn
-// at its natural size in the box's top-left corner, clipped to the
-// box bounds. background-position / -size / -repeat come in follow-up
-// commits — defaults (top-left / auto / repeat) approximate enough for
-// many WPT cases where the image happens to fill the box.
+// Compute one of CSS background's three named boxes against the
+// node geometry. `node.{x,y,w,h}` is the border-box; padding-box
+// insets by border-width; content-box insets further by padding.
+// background-origin chooses the area for image POSITION;
+// background-clip chooses the area for image VISIBILITY.
+function namedBox(node, style, kind) {
+  const sh = parseBorderShorthand(style.border, "border");
+  const bw = sh ? sh.width : 0;
+  let il = 0, it = 0, ir = 0, ib = 0;
+  if (kind === "padding-box" || kind === "content-box") il = it = ir = ib = bw;
+  if (kind === "content-box") {
+    const pad = parsePaddingShorthand(style.padding);
+    it += pad.top;
+    ir += pad.right;
+    ib += pad.bottom;
+    il += pad.left;
+  }
+  return { x: node.x + il, y: node.y + it, w: node.w - il - ir, h: node.h - it - ib };
+}
+
+function resolveLen(dim, basis) {
+  if (!dim) return 0;
+  if (dim.kind === "px") return dim.value;
+  if (dim.kind === "pct") return (dim.value / 100) * basis;
+  return 0;
+}
+
+// Compute the rendered image dimensions per background-size.
+function computeImageSize(sizeSpec, img, originW, originH) {
+  const iw = img.width();
+  const ih = img.height();
+  if (!sizeSpec || sizeSpec.kind === "auto") return { w: iw, h: ih };
+  if (sizeSpec.kind === "cover") {
+    const s = Math.max(originW / iw, originH / ih);
+    return { w: iw * s, h: ih * s };
+  }
+  if (sizeSpec.kind === "contain") {
+    const s = Math.min(originW / iw, originH / ih);
+    return { w: iw * s, h: ih * s };
+  }
+  // Per-axis. Auto-fill missing axis preserving aspect ratio.
+  const { w: ws, h: hs } = sizeSpec;
+  let w = ws.kind === "auto" ? null : resolveLen(ws, originW);
+  let h = hs.kind === "auto" ? null : resolveLen(hs, originH);
+  if (w == null && h == null) return { w: iw, h: ih };
+  if (w == null) w = (h / ih) * iw;
+  if (h == null) h = (w / iw) * ih;
+  return { w, h };
+}
+
+// CSS background-position: lengths are pixel offsets; percentages
+// resolve against (originSize - imageSize). "50%" → centered.
+function computePosOffset(pos, originSize, imageSize) {
+  if (pos.kind === "px") return pos.value;
+  return (pos.value / 100) * (originSize - imageSize);
+}
+
+// CSS `background-image`. Honors background-image / -position / -size /
+// -repeat / -origin / -clip longhands (the shorthand was already
+// expanded by the adapter). Single-layer only — multi-layer (comma-
+// separated) and gradient images are follow-ups.
 function paintBackgroundImage(ck, skCanvas, node, style, ctx) {
   if (!ctx.baseUrl) return;
   const bgi = style.backgroundImage;
@@ -399,18 +461,68 @@ function paintBackgroundImage(ck, skCanvas, node, style, ctx) {
   const ih = img.height();
   if (iw <= 0 || ih <= 0) return;
 
-  // Clip to the box bounds — background-image always respects the
-  // background painting area (default border-box). Background-clip
-  // refinement (padding-box/content-box for the image) is a follow-up.
+  // background-origin: area for image POSITION (default padding-box).
+  // background-clip: area for image VISIBILITY (default border-box).
+  const origin = namedBox(node, style, style.backgroundOrigin || "padding-box");
+  if (origin.w <= 0 || origin.h <= 0) return;
+  const clip = namedBox(node, style, style.backgroundClip || "border-box");
+  if (clip.w <= 0 || clip.h <= 0) return;
+
+  const sizeSpec = style.backgroundSize ? parseBackgroundSize(style.backgroundSize) : null;
+  const sized = computeImageSize(sizeSpec, img, origin.w, origin.h);
+
+  const posSpec = style.backgroundPosition
+    ? parseBackgroundPosition(style.backgroundPosition)
+    : { x: { kind: "pct", value: 0 }, y: { kind: "pct", value: 0 } };
+  const tileX0 = origin.x + computePosOffset(posSpec.x, origin.w, sized.w);
+  const tileY0 = origin.y + computePosOffset(posSpec.y, origin.h, sized.h);
+
+  const repeat = style.backgroundRepeat
+    ? parseBackgroundRepeat(style.backgroundRepeat)
+    : { x: "repeat", y: "repeat" };
+
   skCanvas.save();
   skCanvas.clipRect(
-    ck.LTRBRect(node.x, node.y, node.x + node.w, node.y + node.h),
+    ck.LTRBRect(clip.x, clip.y, clip.x + clip.w, clip.y + clip.h),
     ck.ClipOp.Intersect,
     true,
   );
-  const dst = ck.LTRBRect(node.x, node.y, node.x + iw, node.y + ih);
-  const src = ck.LTRBRect(0, 0, iw, ih);
-  skCanvas.drawImageRect(img, src, dst, null);
+
+  if (repeat.x === "no-repeat" && repeat.y === "no-repeat") {
+    skCanvas.drawImageRect(
+      img,
+      ck.LTRBRect(0, 0, iw, ih),
+      ck.LTRBRect(tileX0, tileY0, tileX0 + sized.w, tileY0 + sized.h),
+      null,
+    );
+  } else {
+    // Tile via ImageShader. Repeat → TileMode.Repeat,
+    // no-repeat → TileMode.Decal (transparent outside image bounds).
+    // `space` and `round` aren't directly representable — approximate
+    // both as Repeat (sized adjustment is a follow-up).
+    const tileMode = (mode) =>
+      mode === "no-repeat" ? ck.TileMode.Decal : ck.TileMode.Repeat;
+    // localMatrix maps shader (image) space → canvas space:
+    //   scale image to `sized`, then translate to (tileX0, tileY0).
+    const localMatrix = Float32Array.of(
+      sized.w / iw, 0, tileX0,
+      0, sized.h / ih, tileY0,
+      0, 0, 1,
+    );
+    const shader = img.makeShaderOptions(
+      tileMode(repeat.x),
+      tileMode(repeat.y),
+      ck.FilterMode.Linear,
+      ck.MipmapMode.None,
+      localMatrix,
+    );
+    const paint = new ck.Paint();
+    paint.setShader(shader);
+    skCanvas.drawRect(ck.LTRBRect(clip.x, clip.y, clip.x + clip.w, clip.y + clip.h), paint);
+    paint.delete();
+    shader.delete();
+  }
+
   skCanvas.restore();
 }
 

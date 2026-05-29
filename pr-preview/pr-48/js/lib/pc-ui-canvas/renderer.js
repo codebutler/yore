@@ -1,14 +1,22 @@
 // Canvas backend renderer. Instead of touching the DOM, the universal
 // Solid renderer builds a tree of plain-object nodes:
 //
-//   { type, props, children, _parent, x, y, w, h }
+//   { type, props, children, _parent, yoga, x, y, w, h }
 //
-// The type is the semantic widget tag we choose (vstack, button, …);
-// layout.js + paint.js consume the tree. Every reactive update
-// (setProperty, replaceText, insertNode, removeNode) schedules a single
-// rAF repaint via the schedulePaint helper.
+// The type is the semantic widget tag (vstack, button, …); each non-root
+// node carries a Yoga node that participates in the layout computed by
+// vendor/yoga-grid/. paint.js consumes the tree after defineApp's
+// repaint runs root.yoga.calculateLayout + applyComputedLayout.
 
 import { createRenderer } from "solid-js";
+import {
+  createYogaNode,
+  applyYogaProp,
+  attachYogaChild,
+  detachYogaChild,
+  freeYogaTree,
+  inferGridRows,
+} from "./yoga-bind.js";
 
 let pendingPaint = false;
 let paintCallback = /** @type {(() => void)|null} */ (null);
@@ -28,7 +36,13 @@ export function schedulePaint() {
 
 const renderer = createRenderer({
   createElement(tag) {
-    return /** @type {any} */ ({ type: tag, props: {}, children: [], _parent: null });
+    return /** @type {any} */ ({
+      type: tag,
+      props: {},
+      children: [],
+      _parent: null,
+      yoga: createYogaNode(tag),
+    });
   },
   createTextNode(value) {
     return /** @type {any} */ ({
@@ -36,6 +50,7 @@ const renderer = createRenderer({
       props: { text: String(value ?? "") },
       children: [],
       _parent: null,
+      yoga: null,
     });
   },
   replaceText(textNode, value) {
@@ -44,16 +59,16 @@ const renderer = createRenderer({
   },
   setProperty(node, name, value) {
     node.props[name] = value;
+    applyYogaProp(node, name, value);
     schedulePaint();
   },
   insertNode(parent, node, anchor) {
     node._parent = parent;
-    if (anchor) {
-      const idx = parent.children.indexOf(anchor);
-      parent.children.splice(idx, 0, node);
-    } else {
-      parent.children.push(node);
-    }
+    const idx = anchor ? parent.children.indexOf(anchor) : parent.children.length;
+    parent.children.splice(idx, 0, node);
+    attachYogaChild(parent, node, idx);
+    // A new grid child changes the implicit row count.
+    if (parent.type === "grid") inferGridRows(parent);
     schedulePaint();
   },
   isTextNode(node) {
@@ -62,7 +77,10 @@ const renderer = createRenderer({
   removeNode(parent, node) {
     const idx = parent.children.indexOf(node);
     if (idx >= 0) parent.children.splice(idx, 1);
+    detachYogaChild(parent, node);
+    freeYogaTree(node);
     node._parent = null;
+    if (parent.type === "grid") inferGridRows(parent);
     schedulePaint();
   },
   getParentNode(node) {

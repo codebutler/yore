@@ -1,5 +1,0 @@
-{
-  "packages": ["yoga-layout"],
-  "expects": ["default"],
-  "tsNoCheck": true
-}

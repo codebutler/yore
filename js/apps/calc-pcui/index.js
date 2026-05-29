@@ -181,7 +181,7 @@ function Calc() {
 export const { create } = defineApp({
   id: "calc-pcui",
   title: "Calc (pc-ui)",
-  size: [200, 280],
+  size: [200, 295],
   noResize: true,
   noMaximize: true,
   component: Calc,

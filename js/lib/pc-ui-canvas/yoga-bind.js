@@ -18,6 +18,7 @@
 
 import Yoga from "yoga-grid";
 import { FR, PX, PERCENT, MINMAX, AUTO, normalizeGap } from "../pc-ui-recipes/grid.js";
+import { parseTracksString, parsePlacementString, parseGapString } from "./css-parse.js";
 
 export { Yoga };
 
@@ -28,27 +29,9 @@ const INTRINSIC_HEIGHT = {
   button: 36,
 };
 
-// One track spec → Yoga's {type, value} shape.
+// One structured track → Yoga's {type, value} shape.
 function trackToYoga(track) {
   if (typeof track === "number") return { type: Yoga.GRID_TRACK_TYPE_FR, value: track };
-  if (typeof track === "string") {
-    if (track === "auto") return { type: Yoga.GRID_TRACK_TYPE_AUTO };
-    const m = track.match(/^([\d.]+)(fr|px|%)$/);
-    if (m) {
-      const v = parseFloat(m[1]);
-      const unit = m[2];
-      return {
-        type:
-          unit === "fr"
-            ? Yoga.GRID_TRACK_TYPE_FR
-            : unit === "px"
-              ? Yoga.GRID_TRACK_TYPE_POINTS
-              : Yoga.GRID_TRACK_TYPE_PERCENT,
-        value: v,
-      };
-    }
-    return { type: Yoga.GRID_TRACK_TYPE_AUTO };
-  }
   if (track == null) return { type: Yoga.GRID_TRACK_TYPE_AUTO };
   switch (track.kind) {
     case FR:
@@ -69,14 +52,17 @@ function trackToYoga(track) {
   return { type: Yoga.GRID_TRACK_TYPE_AUTO };
 }
 
-// Track list value (number | string | array) → Yoga track array.
-// `tracks: 4` → 4 × FR(1); `tracks: ["1fr", "2fr"]` → 2 mapped entries.
-function tracksToYoga(tracks) {
+// Track list value → Yoga track array.
+//   number N        → N × FR(1)  (the cols: 4 shorthand)
+//   string          → css-tree-parsed → structured → mapped
+//   array of specs  → directly mapped (helpers or structured)
+function tracksToYoga(tracks, propName) {
   if (typeof tracks === "number") {
     return Array.from({ length: tracks }, () => ({ type: Yoga.GRID_TRACK_TYPE_FR, value: 1 }));
   }
   if (typeof tracks === "string") {
-    return tracks.split(/\s+/).map(trackToYoga);
+    const parsed = parseTracksString(tracks, propName);
+    return parsed ? parsed.map(trackToYoga) : [];
   }
   if (Array.isArray(tracks)) return tracks.map(trackToYoga);
   return [];
@@ -96,11 +82,11 @@ function applyPlacement(yoga, axis, value) {
     return;
   }
   if (typeof value === "string") {
-    // Minimal string handling: just "span N".
-    if (value.startsWith("span ")) {
-      const n = parseInt(value.slice(5), 10);
-      if (n > 0) startSpan(n);
-    }
+    const parsed = parsePlacementString(value, `grid${axis}`);
+    if (!parsed) return;
+    if (parsed.start != null) start(parsed.start);
+    if (parsed.span != null) startSpan(parsed.span);
+    if (parsed.end != null) end(parsed.end);
     return;
   }
   if (value.start != null) start(value.start);
@@ -151,7 +137,8 @@ export function applyYogaProp(node, name, value) {
       y.setPadding(Yoga.EDGE_ALL, value ?? 0);
       break;
     case "gap": {
-      const gap = normalizeGap(value);
+      const v = typeof value === "string" ? parseGapString(value, "gap") : value;
+      const gap = normalizeGap(v);
       if (gap == null) {
         y.setGap(Yoga.GUTTER_ALL, 0);
       } else if (gap.column === gap.row) {
@@ -163,10 +150,10 @@ export function applyYogaProp(node, name, value) {
       break;
     }
     case "cols":
-      if (node.type === "grid") y.setGridTemplateColumns(tracksToYoga(value));
+      if (node.type === "grid") y.setGridTemplateColumns(tracksToYoga(value, "cols"));
       break;
     case "rows":
-      if (node.type === "grid") y.setGridTemplateRows(tracksToYoga(value));
+      if (node.type === "grid") y.setGridTemplateRows(tracksToYoga(value, "rows"));
       break;
     case "variant":
       if (node.type === "label") {

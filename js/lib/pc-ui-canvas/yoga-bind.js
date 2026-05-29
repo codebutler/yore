@@ -22,7 +22,12 @@
 
 import Yoga from "../../../vendor/yoga-grid/yoga-grid.mjs";
 import { FR, PX, PERCENT, MINMAX, AUTO, normalizeGap } from "../pc-ui-recipes/grid.js";
-import { parseTracksString, parsePlacementString, parseGapString } from "./css-parse.js";
+import {
+  parseTracksString,
+  parsePlacementString,
+  parseGapString,
+  parseBorderShorthand,
+} from "./css-parse.js";
 import { getFont } from "./skia.js";
 import { getIcon, loadIcon } from "./icon-cache.js";
 import { resolveIconUrl } from "../pc-ui-recipes/icon.js";
@@ -210,6 +215,35 @@ function applyStyleProperty(y, name, value) {
       break;
     case "paddingLeft":
       y.setPadding(Yoga.EDGE_LEFT, value);
+      break;
+    case "border": {
+      // Reserve border space in layout. The actual border paint
+      // happens in paint.js; here we just need the WIDTH so the box's
+      // dimensions include the border edges (per CSS border-box
+      // layout). Width comes through even for non-solid styles
+      // (dashed/etc.) since the layout cost is the same.
+      const sh = parseBorderShorthand(value, "border");
+      const w = sh ? sh.width : 0;
+      y.setBorder(Yoga.EDGE_ALL, w);
+      break;
+    }
+    case "borderWidth": {
+      // border-width shorthand (1-4 values, same expansion as padding).
+      const w = typeof value === "number" ? value : parseFloat(String(value)) || 0;
+      y.setBorder(Yoga.EDGE_ALL, w);
+      break;
+    }
+    case "borderTopWidth":
+      y.setBorder(Yoga.EDGE_TOP, toYogaDimension(value) || 0);
+      break;
+    case "borderRightWidth":
+      y.setBorder(Yoga.EDGE_RIGHT, toYogaDimension(value) || 0);
+      break;
+    case "borderBottomWidth":
+      y.setBorder(Yoga.EDGE_BOTTOM, toYogaDimension(value) || 0);
+      break;
+    case "borderLeftWidth":
+      y.setBorder(Yoga.EDGE_LEFT, toYogaDimension(value) || 0);
       break;
     case "gap": {
       const parsed = typeof value === "string" ? parseGapString(value, "gap") : value;

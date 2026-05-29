@@ -1,4 +1,4 @@
-import { createEffect } from "../../../../vendor/solid/solid.mjs";
+import { createEffect } from "solid-js";
 import { defineWidget } from "../define-widget.js";
 import { h } from "../renderer.js";
 import { classNameFor, styleStr } from "../style-helpers.js";

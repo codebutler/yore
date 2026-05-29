@@ -2,7 +2,7 @@
 // current cb-window (set by defineApp's setup()) and tears it down via
 // onCleanup when the Solid root disposes (i.e. when the app quits).
 
-import { onCleanup } from "../../../vendor/solid/solid.mjs";
+import { onCleanup } from "solid-js";
 import { isTextInput } from "../../keyboard.js";
 import { activeWin } from "./active-win.js";
 

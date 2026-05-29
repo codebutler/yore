@@ -13,7 +13,12 @@
     "noImplicitAny": false,
     "strictNullChecks": false,
     "allowImportingTsExtensions": false,
-    "resolveJsonModule": true
+    "resolveJsonModule": true,
+
+    "paths": {
+      "pc-ui": ["./js/lib/pc-ui-dom/index.js"],
+      "solid-js": ["./vendor/solid/solid.d.mts"]
+    }
   },
   "include": ["js/**/*.js", "js/types/**/*.d.ts"],
   "exclude": ["vendor/**", "img/**", "node_modules/**"]

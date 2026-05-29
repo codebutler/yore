@@ -128,8 +128,11 @@ function parsePaddingShorthand(value) {
 // shorthand grammar; per-corner longhands (rarely used but valid CSS)
 // override the shorthand.
 //
-// Output: { x: [TL, TR, BR, BL], y: [TL, TR, BR, BL] } in px. Null
-// when all corners are zero (caller paints sharp via drawRect).
+// Output: { x: [TL, TR, BR, BL], y: [TL, TR, BR, BL] } in mixed
+// {kind:"px"|"pct", value} form (percentages resolve against the
+// box's width for x-radii and height for y-radii — that happens in
+// resolveRadii() at paint time). Returns null when every corner is
+// statically known-zero (caller paints sharp via drawRect).
 function parseBorderRadius(style) {
   const tl = style.borderTopLeftRadius;
   const tr = style.borderTopRightRadius;
@@ -138,10 +141,11 @@ function parseBorderRadius(style) {
   if (tl != null || tr != null || br != null || bl != null) {
     // Per-corner longhands — each is itself a 1- or 2-value group
     // ("H" for circular or "H V" for elliptical, no slash).
+    const ZERO = { kind: "px", value: 0 };
     const parse1or2 = (v) => {
-      if (v == null) return [0, 0];
+      if (v == null) return [ZERO, ZERO];
       const sh = parseBorderRadiusShorthand(String(v), "border-radius-corner");
-      if (!sh) return [0, 0];
+      if (!sh) return [ZERO, ZERO];
       return [sh.x[0], sh.y[0]];
     };
     const [tlx, tly] = parse1or2(tl);
@@ -150,10 +154,23 @@ function parseBorderRadius(style) {
     const [blx, bly] = parse1or2(bl);
     const x = [tlx, trx, brx, blx];
     const y = [tly, try_, bry, bly];
-    if (x.every((v) => v <= 0) && y.every((v) => v <= 0)) return null;
+    const isZero = (v) => v.kind === "px" && v.value <= 0;
+    if (x.every(isZero) && y.every(isZero)) return null;
     return { x, y };
   }
   return parseBorderRadiusShorthand(style.borderRadius, "border-radius");
+}
+
+// Resolve {kind, value}-style radii into pixel-numeric per-corner
+// arrays against the box's width (for x-radii) and height (for
+// y-radii). Per CSS-backgrounds-3 §5.5.1.
+function resolveRadii(radii, w, h) {
+  if (!radii) return null;
+  const px = (dim, basis) => (dim.kind === "pct" ? (dim.value / 100) * basis : dim.value);
+  return {
+    x: radii.x.map((d) => px(d, w)),
+    y: radii.y.map((d) => px(d, h)),
+  };
 }
 
 // Clamp per-corner radii so adjacent radii on the same edge don't
@@ -313,8 +330,10 @@ function paintBackground(ck, skCanvas, node, style, palette) {
   // Per CSS-backgrounds §5.5, when the box has a border-radius the
   // background clip's corners are inset by the same amount on each
   // side. Approximation: shrink each corner radius by the per-side
-  // inset (clamped to 0).
-  const baseRadii = parseBorderRadius(style);
+  // inset (clamped to 0). Border-radius is resolved against the
+  // border-box dimensions (node.w, node.h) per spec, NOT the clipped
+  // dimensions — the % radii refer to the outer box.
+  const baseRadii = resolveRadii(parseBorderRadius(style), node.w, node.h);
   let radii = null;
   if (baseRadii) {
     radii = {
@@ -344,19 +363,53 @@ function paintBackground(ck, skCanvas, node, style, palette) {
 function paintBorder(ck, skCanvas, node, style, palette) {
   const b = parseBorder(style.border, palette);
   if (!b || b.color[3] === 0 || b.width <= 0) return;
-  const paint = makeStrokePaint(ck, b.color, b.width);
-  // Inset by half a pixel — Skia centers strokes on the path.
-  const l = node.x + 0.5;
-  const t = node.y + 0.5;
-  const r = node.x + node.w - 0.5;
-  const bo = node.y + node.h - 0.5;
-  const radii = clampRadiiToBox(parseBorderRadius(style), node.w - 1, node.h - 1);
-  if (radii) {
-    skCanvas.drawRRect(makeRRect(ck, l, t, r, bo, radii), paint);
+  // CSS border fills the ring between the border-box (outer) and
+  // padding-box (inner). Skia's drawDRRect paints exactly that —
+  // outer rrect minus inner rrect. The Stroke approach we used
+  // before centers a stroke on the path, which for thick borders
+  // bleeds half the width outside the box and only draws the other
+  // half inside — visually a thin outline, not a CSS border.
+  const fill = makeFillPaint(ck, b.color);
+  const outerRadii = clampRadiiToBox(
+    resolveRadii(parseBorderRadius(style), node.w, node.h),
+    node.w,
+    node.h,
+  );
+  const bw = b.width;
+  const ol = node.x;
+  const ot = node.y;
+  const or = node.x + node.w;
+  const ob = node.y + node.h;
+  const il = node.x + bw;
+  const it = node.y + bw;
+  const ir = node.x + node.w - bw;
+  const ib = node.y + node.h - bw;
+
+  // Per CSS-backgrounds §5.5.1, the padding-box (inner) corner radii
+  // are the outer radii minus the border-width on each side, clamped
+  // to zero.
+  const innerRadii = outerRadii && {
+    x: outerRadii.x.map((v) => Math.max(0, v - bw)),
+    y: outerRadii.y.map((v) => Math.max(0, v - bw)),
+  };
+
+  if (outerRadii) {
+    skCanvas.drawDRRect(
+      makeRRect(ck, ol, ot, or, ob, outerRadii),
+      makeRRect(ck, il, it, ir, ib, innerRadii || { x: [0, 0, 0, 0], y: [0, 0, 0, 0] }),
+      fill,
+    );
   } else {
-    skCanvas.drawRect(ck.LTRBRect(l, t, r, bo), paint);
+    // No corners — fast path: outer rect filled, inner rect cleared.
+    // drawDRRect with zero radii does the same thing in one call.
+    const zero = { x: [0, 0, 0, 0], y: [0, 0, 0, 0] };
+    skCanvas.drawDRRect(
+      makeRRect(ck, ol, ot, or, ob, zero),
+      makeRRect(ck, il, it, ir, ib, zero),
+      fill,
+    );
   }
-  paint.delete();
+  fill.delete();
 }
 
 // Content: one of text, icon, or recurse into children. Mutually

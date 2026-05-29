@@ -1,19 +1,33 @@
+// Button — DOM impl. The library button recipe resolves to a style
+// object; per-window emotion css() turns that into a class name. The
+// `is-active` class (toggled from the `active` prop) drives the
+// recipe's `&.is-active` selector branch via the cascade.
+
 import { defineWidget } from "../define-widget.js";
 import { h } from "../renderer.js";
-import { classNameFor, styleStr } from "../style-helpers.js";
-import { importCss } from "../../../css-import.js";
-import { registerSheet } from "../sheets.js";
+import { buttonRecipe } from "../../pc-ui-recipes/button.js";
+import { activeCss } from "../active-emotion.js";
 
-registerSheet(importCss(import.meta.url, "../../pc-ui-styles/button.css"));
+export const Button = defineWidget((p) => {
+  const css = activeCss.current; // captured per-window at construction time
+  if (!css) throw new Error("Button: no active emotion css — call inside defineApp's component");
 
-export const Button = defineWidget((p) =>
-  h(
+  return h(
     "button",
     {
-      class: () => classNameFor(p, "pcui-button"),
-      style: () => styleStr(p),
+      class: () => {
+        const variant = typeof p.variant === "function" ? p.variant() : p.variant;
+        const active = typeof p.active === "function" ? p.active() : p.active;
+        // Recipe class (emotion-generated) + the conventional
+        // `pcui-button pcui-button--<variant>` classes so app-supplied
+        // CSS variants (e.g. clock-pcui's --nav) still match.
+        const recipeCls = css(buttonRecipe({ variant }));
+        const variantCls = variant ? `pcui-button pcui-button--${variant}` : "pcui-button";
+        return active ? `${recipeCls} ${variantCls} is-active` : `${recipeCls} ${variantCls}`;
+      },
+      style: () => (p.span ? `grid-column: span ${p.span}` : ""),
       onclick: p.onClick,
     },
     p.label,
-  ),
-);
+  );
+});

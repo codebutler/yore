@@ -17,7 +17,8 @@
 
     "paths": {
       "pc-ui": ["./js/lib/pc-ui-dom/index.js"],
-      "solid-js": ["./vendor/solid/solid.d.mts"]
+      "solid-js": ["./vendor/solid/solid.d.mts"],
+      "emotion-css": ["./vendor/emotion/emotion.d.mts"]
     }
   },
   "include": ["js/**/*.js", "js/types/**/*.d.ts"],

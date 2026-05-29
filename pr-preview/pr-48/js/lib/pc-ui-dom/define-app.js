@@ -9,6 +9,8 @@ import { mountWindow } from "../../app-mount.js";
 import { render } from "./renderer.js";
 import { getSheets, registerSheet } from "./sheets.js";
 import { activeWin } from "./active-win.js";
+import { activeCss } from "./active-emotion.js";
+import { makeEmotionInstance } from "./emotion-css.js";
 
 registerSheet(importCss(import.meta.url, "../pc-ui-styles/app-body.css"));
 
@@ -47,10 +49,15 @@ export function defineApp(cfg) {
           setup: (w) => {
             win = w;
             activeWin.current = w;
+            // Per-window emotion instance with `container` set to the
+            // cb-body shadow root, so widget-generated CSS rules are
+            // inserted INSIDE the shadow (where the widget DOM lives).
+            activeCss.current = makeEmotionInstance(/** @type {any} */ (w).$root);
             try {
               dispose = render(() => cfg.component(), container);
             } finally {
               activeWin.current = null;
+              activeCss.current = null;
             }
           },
         });

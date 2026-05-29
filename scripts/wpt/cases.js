@@ -320,7 +320,6 @@ export const KNOWN_FAILURES = {
   "box-shadow-outset-without-border-radius-001.html": "6.000% pixel diff, maxΔ=255",
   "background-clip-content-box-with-border-radius-002.html": "0.060% pixel diff, maxΔ=66",
   "box-shadow-multiple-001.html": "7.813% pixel diff, maxΔ=255",
-  "background-size-cover-003.html": "error during rebucket-missing-baseline: no committed baseline",
 };
 
 // Adapter rejects with a skipReason — these cases use CSS features
@@ -650,4 +649,5 @@ export const UNSUPPORTED = {
   "background-clip-004.html": "property \"bottom\" not supported",
   "linear-gradient-currentcolor-first-line-ref.html": "no body children",
   "background-attachment-fixed-inside-transform-1-ref.html": "property \"transform\" not supported",
+  "background-size-cover-003.html": "untestable: no committed baseline",
 };

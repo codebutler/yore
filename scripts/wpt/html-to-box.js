@@ -85,139 +85,59 @@ const FOREIGN_TAGS = new Set([
   "audio",
 ]);
 
-// ── tiny HTML tokenizer/tree-builder ─────────────────────────────────
-
-// Returns the document tree as:
+// ── HTML → tree via Bun's HTMLRewriter (lol-html under the hood) ─────
+//
+// Produces the same shape the rest of the file consumes:
 //   { tag, attrs: {name: value}, children: [<node|string>] }
-// — strings are raw text between tags. <!--...--> and <script>...</script>
-// + <style>...</style> contents are captured but their CONTENT comes
-// back as a single text child (we don't recurse into them).
+//
+// HTMLRewriter is streaming — handlers fire in document order. We
+// maintain a stack of "currently-open" nodes; each open-tag handler
+// pushes a child onto the top of the stack and registers an end-tag
+// handler that pops on close. <style>/<script> text content is the
+// only text we care about (CSS rules + script bodies are kept as a
+// single string child); other text (the WPT `<p>Test passes if…</p>`
+// instructions) gets dropped silently — our renderer can't paint
+// inline text anyway.
+
 export function parseHtml(html) {
   const root = { tag: "#root", attrs: {}, children: [] };
   const stack = [root];
-  let i = 0;
-  const len = html.length;
 
-  while (i < len) {
-    // Doctype.
-    if (html.startsWith("<!DOCTYPE", i) || html.startsWith("<!doctype", i)) {
-      const end = html.indexOf(">", i);
-      if (end < 0) break;
-      i = end + 1;
-      continue;
-    }
-    // Comment.
-    if (html.startsWith("<!--", i)) {
-      const end = html.indexOf("-->", i + 4);
-      if (end < 0) break;
-      i = end + 3;
-      continue;
-    }
-    // Close tag.
-    if (html.startsWith("</", i)) {
-      const end = html.indexOf(">", i);
-      if (end < 0) break;
-      const tag = html.slice(i + 2, end).trim().toLowerCase();
-      // Pop until we find the matching open tag.
-      while (stack.length > 1 && stack[stack.length - 1].tag !== tag) {
-        stack.pop();
-      }
-      if (stack.length > 1) stack.pop();
-      i = end + 1;
-      continue;
-    }
-    // Open tag.
-    if (html[i] === "<" && /[a-zA-Z]/.test(html[i + 1])) {
-      const { node, selfClose, nextIdx } = parseOpenTag(html, i);
-      const top = stack[stack.length - 1];
-      top.children.push(node);
-      i = nextIdx;
-      // <style> and <script>: capture their text content verbatim and
-      // skip parsing for the rest. Find the matching </tag>.
-      if (node.tag === "style" || node.tag === "script") {
-        const closeRe = new RegExp(`</${node.tag}\\s*>`, "i");
-        const rest = html.slice(i);
-        const m = closeRe.exec(rest);
-        if (m) {
-          const textEnd = i + m.index;
-          if (textEnd > i) node.children.push(html.slice(i, textEnd));
-          i = textEnd + m[0].length;
-        }
-        continue;
-      }
-      if (!selfClose && !VOID_TAGS.has(node.tag)) {
+  const rewriter = new HTMLRewriter().on("*", {
+    element(el) {
+      const attrs = {};
+      for (const [k, v] of el.attributes) attrs[k] = v;
+      const node = { tag: el.tagName, attrs, children: [] };
+      stack[stack.length - 1].children.push(node);
+      // Void elements (br, meta, link, …) and explicit self-closing
+      // (`<foo/>`) don't open a scope. HTMLRewriter exposes both
+      // properties for us; selfClosing is the SOURCE form, canHaveContent
+      // is the spec-level "can this element contain children".
+      const isLeaf = el.selfClosing || VOID_TAGS.has(el.tagName) || !el.canHaveContent;
+      if (!isLeaf) {
         stack.push(node);
+        el.onEndTag(() => {
+          // Pop until we land on this node (handles unmatched closes
+          // gracefully — though lol-html normalizes most cases for us).
+          while (stack.length > 1 && stack[stack.length - 1] !== node) stack.pop();
+          if (stack.length > 1) stack.pop();
+        });
       }
-      continue;
-    }
-    // Text content — accumulate up to the next `<`.
-    const next = html.indexOf("<", i);
-    const textEnd = next < 0 ? len : next;
-    const text = html.slice(i, textEnd);
-    if (text.trim()) stack[stack.length - 1].children.push(text);
-    i = textEnd;
-  }
-  return root;
-}
+    },
+    text(t) {
+      // Only keep <style>/<script> body text; that's the only content
+      // we actually consume downstream.
+      const top = stack[stack.length - 1];
+      if (top.tag === "style" || top.tag === "script") {
+        // Chunks accumulate as separate string children — collectStyleSheets
+        // joins them.
+        top.children.push(t.text);
+      }
+    },
+  });
 
-function parseOpenTag(html, start) {
-  // start === '<'. Parse "<tag attr=val ...[/]>"
-  let i = start + 1;
-  let tagEnd = i;
-  while (tagEnd < html.length && /[a-zA-Z0-9]/.test(html[tagEnd])) tagEnd++;
-  const tag = html.slice(i, tagEnd).toLowerCase();
-  i = tagEnd;
-  const attrs = {};
-  let selfClose = false;
-  while (i < html.length) {
-    // Skip whitespace.
-    while (i < html.length && /\s/.test(html[i])) i++;
-    if (html[i] === ">") {
-      i++;
-      break;
-    }
-    if (html[i] === "/" && html[i + 1] === ">") {
-      selfClose = true;
-      i += 2;
-      break;
-    }
-    // Attribute name.
-    let nameEnd = i;
-    while (nameEnd < html.length && /[a-zA-Z0-9:_-]/.test(html[nameEnd])) nameEnd++;
-    if (nameEnd === i) {
-      // Unrecognized char — bail to a safe spot.
-      i++;
-      continue;
-    }
-    const name = html.slice(i, nameEnd).toLowerCase();
-    i = nameEnd;
-    while (i < html.length && /\s/.test(html[i])) i++;
-    let value = "";
-    if (html[i] === "=") {
-      i++;
-      while (i < html.length && /\s/.test(html[i])) i++;
-      if (html[i] === '"' || html[i] === "'") {
-        const q = html[i];
-        const end = html.indexOf(q, i + 1);
-        if (end < 0) {
-          value = html.slice(i + 1);
-          i = html.length;
-        } else {
-          value = html.slice(i + 1, end);
-          i = end + 1;
-        }
-      } else {
-        let valEnd = i;
-        while (valEnd < html.length && !/[\s>]/.test(html[valEnd])) valEnd++;
-        value = html.slice(i, valEnd);
-        i = valEnd;
-      }
-    } else {
-      value = name; // boolean attribute
-    }
-    attrs[name] = value;
-  }
-  return { node: { tag, attrs, children: [] }, selfClose, nextIdx: i };
+  rewriter.transform(html);
+  return root;
 }
 
 // ── CSS extraction + selector matching ───────────────────────────────

@@ -115,7 +115,7 @@ export async function createVM(opts = {}) {
   // cleanup (bus unsubs, etc.) into it.
   const vmRef = { id, vm: null, disposers: [] };
   const methods = opts.stdlib
-    ? { ...stdlibMethods({ vmRef }), ...(opts.methods || {}) }
+    ? { ...stdlibMethods({ vmRef }), ...opts.methods }
     : opts.methods || {};
   hosts.set(id, {
     write: opts.write || noop,

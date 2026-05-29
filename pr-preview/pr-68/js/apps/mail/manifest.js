@@ -26,8 +26,7 @@ export const manifest = {
 
   events: {
     received: {
-      description:
-        "An incoming mail envelope was decrypted and persisted to the inbox.",
+      description: "An incoming mail envelope was decrypted and persisted to the inbox.",
       payload: {
         from: { type: "string" },
         subject: { type: "string" },

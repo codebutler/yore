@@ -4,6 +4,7 @@
       <cb-tool-button icon act="new" data-tooltip="New page"><span class="px-icon px-plus"></span></cb-tool-button>
       <cb-tool-button icon act="new-folder" data-tooltip="New folder"><span class="px-icon px-folder"></span></cb-tool-button>
       <span class="weave-spacer"></span>
+      <button class="weave-publish" act="publish" data-tooltip="Publish to the live site"><span class="px-icon px-upload"></span><span class="weave-publish-label">Publish</span><span class="weave-publish-badge" hidden></span></button>
       <cb-tool-button icon act="view" data-tooltip="Open in Surf"><span class="px-icon px-external-link"></span></cb-tool-button>
     </cb-toolbar>
     <div class="weave-main">
@@ -22,7 +23,7 @@
             <cb-tab value="console">Console<span class="console-badge" hidden></span></cb-tab>
           </cb-tabs>
           <div class="weave-dev-views">
-            <iframe class="weave-preview-frame" sandbox="allow-same-origin" aria-label="Preview"></iframe>
+            <iframe class="weave-preview-frame" sandbox="allow-same-origin allow-forms" aria-label="Preview"></iframe>
             <div class="weave-store dev-view" hidden></div>
             <div class="weave-request dev-view" hidden>
               <label class="req-row"><span>Method</span>
@@ -40,7 +41,7 @@
               <label class="req-row req-row-area"><span>POST body</span>
                 <textarea class="req-post" spellcheck="false" placeholder="entry=Hello"></textarea>
               </label>
-              <p class="req-hint">Read by <code>Req.method</code> / <code>Req.path</code> / <code>Req.query("…")</code> / <code>Req.post("…")</code>. Previews never persist, so POST handlers are safe to test here.</p>
+              <p class="req-hint">Read by <code>Req.method</code> / <code>Req.path</code> / <code>Req.query("…")</code> / <code>Req.post("…")</code>. Persistence (toolbar above) decides whether <code>Store.set</code> writes hit the real store.</p>
             </div>
             <div class="weave-console dev-view" hidden></div>
           </div>

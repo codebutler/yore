@@ -87,8 +87,7 @@ function insertAtCursor(entry, { text, cursorOffset }) {
   const view = entry.editor?.view;
   if (!view) return;
   const docEnd = view.state.doc.length;
-  const lastChar =
-    docEnd === 0 ? "\n" : view.state.doc.sliceString(docEnd - 1, docEnd);
+  const lastChar = docEnd === 0 ? "\n" : view.state.doc.sliceString(docEnd - 1, docEnd);
   const prefix = lastChar === "\n" ? "" : "\n";
   const insert = prefix + text + "\n";
   const cursorAt =
@@ -397,7 +396,7 @@ export function create() {
       }),
     );
 
-    appendOutput(entry, "Wren stdlib loaded. Try System.print(\"hi\")", "info");
+    appendOutput(entry, 'Wren stdlib loaded. Try System.print("hi")', "info");
   }
 
   function applySplit(editorPane, replPane, ratio) {
@@ -487,8 +486,11 @@ export function create() {
       const vm = await ensureVM(entry);
       appendOutput(entry, "// Run", "info");
       const result = await vm.interpret(source);
-      setVmStatus(entry, result === 0 ? "VM ready" : "Run finished with errors",
-                   result === 0 ? null : "error");
+      setVmStatus(
+        entry,
+        result === 0 ? "VM ready" : "Run finished with errors",
+        result === 0 ? null : "error",
+      );
     } catch (e) {
       appendOutput(entry, String(e?.message || e), "err");
       setVmStatus(entry, "VM error", "error");
@@ -550,8 +552,11 @@ export function create() {
       const vm = await ensureVM(entry);
       const toRun = buildInterpretSource(source, entry.replCounter++);
       const result = await vm.interpret(toRun);
-      setVmStatus(entry, result === 0 ? "VM ready" : "Last statement failed",
-                   result === 0 ? null : "error");
+      setVmStatus(
+        entry,
+        result === 0 ? "VM ready" : "Last statement failed",
+        result === 0 ? null : "error",
+      );
     } catch (e) {
       appendOutput(entry, String(e?.message || e), "err");
       setVmStatus(entry, "VM error", "error");

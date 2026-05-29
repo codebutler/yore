@@ -15,10 +15,7 @@
 
 import { on as busOn, emit as busEmit } from "../bus.js";
 import { subscribe as vfsSubscribe } from "../vfs/index.js";
-import {
-  TOPIC_WINDOW_CLOSED,
-  TOPIC_BEFORE_MINIMIZE,
-} from "../window-actions.js";
+import { TOPIC_WINDOW_CLOSED, TOPIC_BEFORE_MINIMIZE } from "../window-actions.js";
 import { TOPIC_PROCESSES_CHANGED, APPS } from "../app-registry.js";
 import { listOwnedTopics } from "./dictionary.js";
 

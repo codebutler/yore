@@ -14,7 +14,15 @@
 import { property as busProperty } from "../bus.js";
 import { getIdentity } from "../net-fs/identity.js";
 
+// Authoring source — what Weave reads + writes. The user's working copy.
 export const SITE_ROOT = "/Home/Site";
+
+// Deployed copy — what net-web actually serves to peers. Weave's Publish
+// action mirrors SITE_ROOT → PUBLIC_ROOT (full sync: any file in Public not
+// in Site is removed). Both dirs are seeded at site-creation time with the
+// same starter index.md, so "never published" doesn't need a special case —
+// the first publish has already happened by the time peers can ask.
+export const PUBLIC_ROOT = "/Home/Library/Web/Public";
 
 // Master switch, persisted in localStorage so it's a synchronous read (the
 // lobby presence builder, the host, and Task Manager all need it sync).

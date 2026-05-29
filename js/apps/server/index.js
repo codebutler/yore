@@ -28,9 +28,10 @@ import {
   setServingEnabled,
   servingEnabledProp,
 } from "../../net-web/config.js";
-import { kvSnapshot, kvSet, kvDelete, kvClear } from "../../net-web/storage.js";
+import { kvSnapshot, kvSet, kvDelete, kvClear, TOPIC_KV_CHANGED } from "../../net-web/storage.js";
 import { getLog, getStats, clearLog, subscribe as subLog } from "../../net-web/request-log.js";
 import { KIND_INFO, KIND_GET, KIND_POST } from "../../net-web/protocol.js";
+import { on as busOn } from "../../bus.js";
 
 const KIND_LABEL = { [KIND_INFO]: "INFO", [KIND_GET]: "GET", [KIND_POST]: "POST" };
 
@@ -62,6 +63,7 @@ export function create() {
   // Subscriptions to tear down on quit.
   let unsubServing = null;
   let unsubLog = null;
+  let unsubKv = null;
   let lastAgoTimer = null;
 
   function isVisible() {
@@ -92,8 +94,10 @@ export function create() {
     lastAgoTimer = null;
     if (unsubServing) unsubServing();
     if (unsubLog) unsubLog();
+    if (unsubKv) unsubKv();
     unsubServing = null;
     unsubLog = null;
+    unsubKv = null;
     win = null;
     els = null;
   }
@@ -149,13 +153,18 @@ export function create() {
     });
     await populateIdentity();
 
-    // Live KV
+    // Live KV — refresh on every storage mutation (a peer's POST that
+    // ticks the hit counter, the author's own edit, etc.) so the view
+    // tracks reality without polling. The render only runs when the KV
+    // tab is the active view.
     els.kvRefresh.addEventListener("click", renderKv);
     els.kvClear.addEventListener("click", async () => {
       if (await confirmDialog("Clear the entire live store? Visitors lose all data.")) {
         await kvClear();
-        await renderKv();
       }
+    });
+    unsubKv = busOn(TOPIC_KV_CHANGED, () => {
+      if (currentView === "store") renderKv();
     });
 
     // Files
@@ -262,7 +271,7 @@ export function create() {
         const n = Number(next);
         const val = next !== "" && !Number.isNaN(n) && String(n) === next ? n : next;
         await kvSet(k, val);
-        await renderKv();
+        // TOPIC_KV_CHANGED fires from kvSet — re-render is wired via subscribe.
       });
       const tdDel = document.createElement("td");
       tdDel.className = "server-kv-del";
@@ -272,10 +281,7 @@ export function create() {
       x.className = "px-icon px-close";
       delBtn.appendChild(x);
       tooltip(delBtn, "Delete");
-      delBtn.addEventListener("click", async () => {
-        await kvDelete(k);
-        await renderKv();
-      });
+      delBtn.addEventListener("click", () => kvDelete(k));
       tdDel.appendChild(delBtn);
       tr.append(tdKey, tdVal, tdDel);
       table.appendChild(tr);

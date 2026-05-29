@@ -68,7 +68,7 @@ const renderer = createRenderer({
     parent.children.splice(idx, 0, node);
     attachYogaChild(parent, node, idx);
     // A new grid child changes the implicit row count.
-    if (parent.type === "grid") inferGridRows(parent);
+    inferGridRows(parent);
     schedulePaint();
   },
   isTextNode(node) {
@@ -80,7 +80,7 @@ const renderer = createRenderer({
     detachYogaChild(parent, node);
     freeYogaTree(node);
     node._parent = null;
-    if (parent.type === "grid") inferGridRows(parent);
+    inferGridRows(parent);
     schedulePaint();
   },
   getParentNode(node) {

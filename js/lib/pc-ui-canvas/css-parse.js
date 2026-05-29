@@ -309,19 +309,22 @@ export function parseBorderRadiusShorthand(value, propName = "border-radius") {
     if (child.type === "Operator" && child.value === "/") { seenSlash = true; continue; }
     const bucket = seenSlash ? vParts : hParts;
     if (child.type === "Dimension") {
-      if (child.unit === "px") bucket.push(parseFloat(child.value));
-      else { warnOnce(propName, child.unit, `'${child.unit}' radius is not supported (use px)`); return null; }
+      if (child.unit === "px") bucket.push({ kind: "px", value: parseFloat(child.value) });
+      else { warnOnce(propName, child.unit, `'${child.unit}' radius is not supported (use px / %)`); return null; }
     } else if (child.type === "Number") {
-      bucket.push(parseFloat(child.value));
+      bucket.push({ kind: "px", value: parseFloat(child.value) });
     } else if (child.type === "Percentage") {
-      warnOnce(propName, "%", "percentage border-radius is not supported (use px)");
-      return null;
+      bucket.push({ kind: "pct", value: parseFloat(child.value) });
     }
   }
   if (hParts.length === 0) return null;
   const xs = expandFourCorners(hParts);
   const ys = vParts.length > 0 ? expandFourCorners(vParts) : xs.slice();
-  if (xs.every((v) => v <= 0) && ys.every((v) => v <= 0)) return null;
+  // All-zero shortcut (caller paints sharp). Only when EVERY corner
+  // is a px-kind zero — percentages of unknown box dims must be
+  // resolved at paint time before we can know if they collapse.
+  const allZeroPx = (r) => r.every((v) => v.kind === "px" && v.value <= 0);
+  if (allZeroPx(xs) && allZeroPx(ys)) return null;
   return { x: xs, y: ys };
 }
 

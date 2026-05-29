@@ -20,8 +20,7 @@
       "pc-ui": ["./js/lib/pc-ui-dom/index.js"],
       "solid-js": ["./vendor/solid/solid.d.mts"],
       "emotion-css": ["./vendor/emotion/emotion.d.mts"],
-      "yoga-grid": ["./vendor/yoga-grid/yoga-grid.d.mts"],
-      "csstree": ["./vendor/csstree/csstree.d.mts"]
+      "yoga-grid": ["./vendor/yoga-grid/yoga-grid.d.mts"]
     }
   },
   "include": ["js/**/*.js", "js/types/**/*.d.ts"],

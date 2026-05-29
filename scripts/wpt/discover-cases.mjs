@@ -26,7 +26,12 @@ import { chromium } from "playwright";
 import { buildBoxTree } from "./html-to-box.js";
 import { renderBoxTree, diffPixels, ensureCK } from "./render-headless.js";
 import { extractUrl, loadImage } from "../../js/lib/pc-ui-canvas/image-cache.js";
+import { ensureCss } from "../../js/lib/pc-ui-canvas/css-parse.js";
 import { VIEWPORT_W, VIEWPORT_H, WPT_DIR, BASELINE_DIR } from "./cases.js";
+
+// Both wasm engines need init before buildBoxTree (lightningcss for
+// the adapter) or renderBoxTree (CanvasKit). Prime once up front.
+await Promise.all([ensureCss(), ensureCK()]);
 
 // --rebucket: skip Playwright capture and reuse existing baselines.
 // Used after a renderer change to quickly re-classify cases between
@@ -62,13 +67,23 @@ function flatName(relPath) {
 function collectImageUrls(node, baseUrl, into) {
   if (!node || typeof node !== "object") return;
   const bgi = node.style?.backgroundImage;
-  if (bgi) {
-    const raw = extractUrl(bgi);
-    if (raw) {
-      try { into.add(new URL(raw, baseUrl).href); } catch { /* skip */ }
-    }
-  }
+  if (bgi) addUrlsFromImageValue(bgi, baseUrl, into);
   if (Array.isArray(node.children)) for (const c of node.children) collectImageUrls(c, baseUrl, into);
+}
+
+function addUrlsFromImageValue(bgi, baseUrl, into) {
+  if (typeof bgi === "string") {
+    const raw = extractUrl(bgi);
+    if (raw) { try { into.add(new URL(raw, baseUrl).href); } catch { /* skip */ } }
+    return;
+  }
+  if (Array.isArray(bgi)) {
+    for (const layer of bgi) addUrlsFromImageValue(layer, baseUrl, into);
+    return;
+  }
+  if (bgi && typeof bgi === "object" && bgi.type === "url" && bgi.value?.url) {
+    try { into.add(new URL(bgi.value.url, baseUrl).href); } catch { /* skip */ }
+  }
 }
 
 const all = [...walkHtml(WPT_DIR)];

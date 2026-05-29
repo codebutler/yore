@@ -123,12 +123,24 @@ const FLEX_DIRECTION = {
   "column-reverse": () => Yoga.FLEX_DIRECTION_COLUMN_REVERSE,
 };
 
-// "8px 0" / "8px 10px 4px 12px" / 8 / {top:8,right:0,bottom:8,left:0}
-// → 4-tuple of px numbers. Returns null on unparseable.
+// Normalize a padding/margin-shape value to a 4-tuple of px numbers
+// `[top, right, bottom, left]`. Accepts:
+//   - "8px 0" / "8px 10px 4px 12px" / "8" / 8 (recipe path)
+//   - { top, right, bottom, left } with numbers (legacy js-object path)
+//   - lightningcss-typed padding ({ top, right, bottom, left } each a
+//     length-percentage), from the adapter
 function parsePaddingShorthand(value) {
   if (value == null) return null;
   if (typeof value === "number") return [value, value, value, value];
   if (typeof value === "object") {
+    if (value.top != null && typeof value.top === "object") {
+      // Typed lightningcss padding — each side is a length-percentage.
+      const tt = toYogaDimension(value.top);
+      const rr = toYogaDimension(value.right);
+      const bb = toYogaDimension(value.bottom);
+      const ll = toYogaDimension(value.left);
+      return [tt ?? 0, rr ?? 0, bb ?? 0, ll ?? 0];
+    }
     return [value.top ?? 0, value.right ?? 0, value.bottom ?? 0, value.left ?? 0];
   }
   if (typeof value !== "string") return null;
@@ -143,18 +155,59 @@ function parsePaddingShorthand(value) {
   return [parts[0], parts[1], parts[2], parts[3]];
 }
 
-// "100px" → 100, "50%" → "50%" (yoga accepts %-strings), 100 → 100.
-// Returns undefined for unparseable input so the caller can skip the
+// Normalize a width/height/etc. value to what Yoga's dimension
+// setters accept: a px number, a "%-string", or "auto". Accepts:
+//   number (already px), "100px" / "50%" / "auto" strings, OR
+//   lightningcss-typed length-percentage values from the adapter
+//   ({ type: "length-percentage", value }, { type: "auto" }, etc.)
+// Returns undefined for unparseable input so the caller skips the
 // setter rather than passing NaN.
+// Pull a px number out of a lightningcss typed Gap side.
+function gapTypedValueToPx(g) {
+  if (g == null) return 0;
+  if (typeof g === "number") return g;
+  if (typeof g !== "object") return 0;
+  if (g.type === "normal") return 0;
+  if (g.type === "length-percentage") {
+    const d = toYogaDimension(g);
+    return typeof d === "number" ? d : 0;
+  }
+  return 0;
+}
+
 function toYogaDimension(v) {
+  if (v == null) return undefined;
   if (typeof v === "number") return v;
-  if (typeof v !== "string") return undefined;
-  const trimmed = v.trim();
-  if (trimmed.endsWith("%")) return trimmed;
-  if (trimmed === "auto") return "auto";
-  // Strip a px suffix and any other length units we treat as raw px.
-  const m = trimmed.match(/^(-?\d+(?:\.\d+)?)(px)?$/);
-  if (m) return parseFloat(m[1]);
+  if (typeof v === "string") {
+    const trimmed = v.trim();
+    if (trimmed.endsWith("%")) return trimmed;
+    if (trimmed === "auto") return "auto";
+    const m = trimmed.match(/^(-?\d+(?:\.\d+)?)(px)?$/);
+    if (m) return parseFloat(m[1]);
+    return undefined;
+  }
+  if (typeof v === "object") {
+    // lightningcss typed dimensions.
+    if (v.type === "auto") return "auto";
+    if (v.type === "length-percentage") {
+      const inner = v.value;
+      if (inner?.type === "percentage") return `${inner.value * 100}%`;
+      if (inner?.type === "dimension" && inner.value?.unit === "px") return inner.value.value;
+      if (inner?.type === "value" && inner.value?.unit === "px") return inner.value.value;
+    }
+    if (v.type === "percentage") return `${v.value * 100}%`;
+    if (v.type === "dimension" && v.value?.unit === "px") return v.value.value;
+    if (v.type === "length") {
+      // length wraps an inner LengthValue: either { type: "value", value: {unit, value} }
+      // or { type: "dimension", value: {unit, value} }.
+      const inner = v.value;
+      if (inner?.type === "value" && inner.value?.unit === "px") return inner.value.value;
+      if (inner?.type === "dimension" && inner.value?.unit === "px") return inner.value.value;
+      if (inner?.unit === "px") return inner.value;
+    }
+    if (v.type === "value" && v.value?.unit === "px") return v.value.value;
+    if (v.unit === "px") return v.value;
+  }
   return undefined;
 }
 
@@ -222,9 +275,20 @@ function applyStyleProperty(y, name, value) {
       // dimensions include the border edges (per CSS border-box
       // layout). Width comes through even for non-solid styles
       // (dashed/etc.) since the layout cost is the same.
-      const sh = parseBorderShorthand(value, "border");
-      const w = sh ? sh.width : 0;
-      y.setBorder(Yoga.EDGE_ALL, w);
+      let widthPx = 0;
+      if (typeof value === "string") {
+        const sh = parseBorderShorthand(value, "border");
+        widthPx = sh ? sh.width : 0;
+      } else if (value && typeof value === "object" && value.width) {
+        // typed lightningcss Border from the WPT adapter.
+        const ws = value.width;
+        if (ws.type === "length") widthPx = toYogaDimension(ws.value) || 0;
+        else if (ws.type === "thin") widthPx = 1;
+        else if (ws.type === "medium") widthPx = 3;
+        else if (ws.type === "thick") widthPx = 5;
+        if (value.style === "none" || value.style === "hidden") widthPx = 0;
+      }
+      y.setBorder(Yoga.EDGE_ALL, widthPx);
       break;
     }
     case "borderWidth": {
@@ -246,7 +310,15 @@ function applyStyleProperty(y, name, value) {
       y.setBorder(Yoga.EDGE_LEFT, toYogaDimension(value) || 0);
       break;
     case "gap": {
-      const parsed = typeof value === "string" ? parseGapString(value, "gap") : value;
+      // Accept string ("8" / "8px 10px") from recipes, number, or
+      // lightningcss typed { row, column } from the adapter.
+      let parsed = value;
+      if (typeof value === "string") parsed = parseGapString(value, "gap");
+      else if (value && typeof value === "object" && (value.row || value.column)) {
+        const rowPx = gapTypedValueToPx(value.row);
+        const colPx = gapTypedValueToPx(value.column);
+        parsed = rowPx === colPx ? rowPx : { x: colPx, y: rowPx };
+      }
       const gap = normalizeGap(parsed);
       if (gap == null) {
         y.setGap(Yoga.GUTTER_ALL, 0);
@@ -258,11 +330,20 @@ function applyStyleProperty(y, name, value) {
       }
       break;
     }
-    case "display":
-      if (value === "none") y.setDisplay(Yoga.DISPLAY_NONE);
-      else if (value === "grid") y.setDisplay(Yoga.DISPLAY_GRID);
+    case "display": {
+      // String form (recipe) or typed lightningcss Display:
+      //   { type: "keyword", value: "none" } / "flow" / etc.
+      //   { type: "pair", outside, inside: { type: "flex"|"grid"|... } }
+      let kind = value;
+      if (value && typeof value === "object") {
+        if (value.type === "keyword") kind = value.value;
+        else if (value.type === "pair") kind = value.inside?.type ?? "flex";
+      }
+      if (kind === "none") y.setDisplay(Yoga.DISPLAY_NONE);
+      else if (kind === "grid") y.setDisplay(Yoga.DISPLAY_GRID);
       else y.setDisplay(Yoga.DISPLAY_FLEX);
       break;
+    }
     case "flexDirection": {
       const fn = FLEX_DIRECTION[value];
       if (fn) y.setFlexDirection(fn());
@@ -274,8 +355,13 @@ function applyStyleProperty(y, name, value) {
     case "flexShrink":
       y.setFlexShrink(value ?? 1);
       break;
-    case "flexBasis":
-      y.setFlexBasis(value);
+    case "flexBasis": {
+      const d = toYogaDimension(value);
+      if (d !== undefined) y.setFlexBasis(d);
+      break;
+    }
+    case "_flexBasis_legacy_unused":
+      // (deleted)
       break;
     case "alignItems": {
       const fn = ALIGN_VALUES[value];

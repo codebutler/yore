@@ -27,16 +27,14 @@ import { resolveIconUrl } from "../pc-ui-recipes/icon.js";
 import { activeTokens, resolveVarRefs } from "../pc-ui-recipes/tokens.js";
 import { getCanvasKit, parseRgbColor, getTypeface } from "./skia.js";
 import { getIcon, loadIcon } from "./icon-cache.js";
-import { getImage, loadImage, extractUrl } from "./image-cache.js";
+import { getImage, loadImage } from "./image-cache.js";
 import { fitContain } from "./svg-icon.js";
 import { schedulePaint } from "./scheduler.js";
 import {
-  parseBorderShorthand,
-  parseBorderRadiusShorthand,
-  parseBackgroundRepeat,
-  parseBackgroundPosition,
-  parseBackgroundSize,
-  parseLinearGradient,
+  parseDeclaration,
+  lengthValueToPx,
+  dimPctToValue,
+  cssColorToString,
 } from "./css-parse.js";
 
 // ── style resolution ──────────────────────────────────────────────────
@@ -74,9 +72,26 @@ function cascade(parent, own) {
 
 function resolveColor(value, palette, fallback) {
   if (value == null) return fallback;
-  const resolved = resolveVarRefs(String(value), palette);
+  // Accept lightningcss-typed CssColor (from the WPT adapter) by
+  // round-tripping to a CSS string before parseRgbColor.
+  let asStr;
+  if (typeof value === "object") {
+    asStr = cssColorToString(value);
+    if (asStr == null) return fallback;
+  } else {
+    asStr = String(value);
+  }
+  const resolved = resolveVarRefs(asStr, palette);
   const rgba = parseRgbColor(resolved);
   return rgba || fallback;
+}
+
+// Resolve `style.backgroundClip` / `backgroundOrigin` / `backgroundAttachment`
+// — paint reads a single-layer keyword. The adapter stores these as
+// per-layer arrays (lightningcss); recipes store a single string.
+function firstKeyword(value, fallback) {
+  if (Array.isArray(value)) return value[0] ?? fallback;
+  return value ?? fallback;
 }
 
 function parseLen(v, fallback) {
@@ -88,20 +103,56 @@ function parseLen(v, fallback) {
   return fallback;
 }
 
+// ── lightningcss typed-value extractors ──────────────────────────────
+// Paint reads lightningcss-typed values straight off the style object
+// when the adapter pre-parsed them, OR triggers parseDeclaration() on
+// demand when the style holds a recipe string. Either way the helpers
+// below take "the value at style.X" and return the concrete primitives
+// paint needs (px widths, color tuples, resolved corner radii, etc.).
+
+function normalizeProp(value, prop, palette) {
+  // Already typed (object the adapter parsed via lightningcss).
+  if (value && typeof value === "object") return value;
+  // Recipe string — parse on demand. (Cache result on the style object
+  // if we ever need the perf — current paint is once per repaint.)
+  return parseDeclaration(prop, value, palette);
+}
+
 // Resolve `style.border` into the bits paint needs: width (px), style
-// keyword (we only paint `solid`), and an [r,g,b,a] color. css-tree
-// handles the value-grammar via parseBorderShorthand; we layer on the
-// palette/var resolution + style filter here.
+// keyword (paint draws `solid` only), and an [r,g,b,a] color. Returns
+// null when border doesn't paint anything (no width, style=none, or
+// non-solid + color resolution failure).
 function parseBorder(value, palette) {
-  const sh = parseBorderShorthand(value, "border");
-  if (!sh) return null;
-  if (sh.width <= 0 || sh.style === "none" || sh.style === "hidden") return null;
-  // We only paint `solid`. Dashed/dotted/double/etc. would need
-  // PathEffect — skip silently for now (the layout still happens).
-  if (sh.style !== "solid") return null;
-  const color = resolveColor(sh.color, palette, null);
+  const v = normalizeProp(value, "border", palette);
+  if (!v) return null;
+  const ws = v.width;
+  let widthPx = 3; // medium UA default
+  if (ws?.type === "length") widthPx = lengthValueToPx(ws.value);
+  else if (ws?.type === "thin") widthPx = 1;
+  else if (ws?.type === "thick") widthPx = 5;
+  if (v.style === "none" || v.style === "hidden") return null;
+  if (widthPx <= 0) return null;
+  if (v.style !== "solid") return null;
+  const colorStr = cssColorToString(v.color);
+  const color = resolveColor(colorStr, palette, null);
   if (!color) return null;
-  return { width: sh.width, color };
+  return { width: widthPx, color };
+}
+
+// Reads `style.border` to recover JUST the width — paint code that
+// needs to inset the background-clip area or reserve space in layout
+// uses this even when the border style is dashed/etc. (paint skips the
+// stroke but layout still costs the same).
+function borderWidth(value, palette) {
+  const v = normalizeProp(value, "border", palette);
+  if (!v) return 0;
+  const ws = v.width;
+  let widthPx = 3;
+  if (ws?.type === "length") widthPx = lengthValueToPx(ws.value);
+  else if (ws?.type === "thin") widthPx = 1;
+  else if (ws?.type === "thick") widthPx = 5;
+  if (v.style === "none" || v.style === "hidden") return 0;
+  return widthPx;
 }
 
 function parsePaddingShorthand(value) {
@@ -124,42 +175,21 @@ function parsePaddingShorthand(value) {
   return { top: parts[0], right: parts[1], bottom: parts[2], left: parts[3] };
 }
 
-// Resolve `border-radius` (shorthand) or the four per-corner longhands
-// into the corner-pair-radii Skia's RRect expects. css-tree parses the
-// shorthand grammar; per-corner longhands (rarely used but valid CSS)
-// override the shorthand.
-//
-// Output: { x: [TL, TR, BR, BL], y: [TL, TR, BR, BL] } in mixed
-// {kind:"px"|"pct", value} form (percentages resolve against the
-// box's width for x-radii and height for y-radii — that happens in
-// resolveRadii() at paint time). Returns null when every corner is
-// statically known-zero (caller paints sharp via drawRect).
-function parseBorderRadius(style) {
-  const tl = style.borderTopLeftRadius;
-  const tr = style.borderTopRightRadius;
-  const br = style.borderBottomRightRadius;
-  const bl = style.borderBottomLeftRadius;
-  if (tl != null || tr != null || br != null || bl != null) {
-    // Per-corner longhands — each is itself a 1- or 2-value group
-    // ("H" for circular or "H V" for elliptical, no slash).
-    const ZERO = { kind: "px", value: 0 };
-    const parse1or2 = (v) => {
-      if (v == null) return [ZERO, ZERO];
-      const sh = parseBorderRadiusShorthand(String(v), "border-radius-corner");
-      if (!sh) return [ZERO, ZERO];
-      return [sh.x[0], sh.y[0]];
-    };
-    const [tlx, tly] = parse1or2(tl);
-    const [trx, try_] = parse1or2(tr);
-    const [brx, bry] = parse1or2(br);
-    const [blx, bly] = parse1or2(bl);
-    const x = [tlx, trx, brx, blx];
-    const y = [tly, try_, bry, bly];
-    const isZero = (v) => v.kind === "px" && v.value <= 0;
-    if (x.every(isZero) && y.every(isZero)) return null;
-    return { x, y };
-  }
-  return parseBorderRadiusShorthand(style.borderRadius, "border-radius");
+// Resolve `border-radius` into the corner-pair radii Skia's RRect
+// expects. lightningcss models corners as Size2D = [horizontal,
+// vertical] of DimensionPercentage. Percentage radii resolve against
+// the box's width (x) / height (y) at paint time via resolveRadii().
+// Returns null when every corner is statically zero.
+function parseBorderRadius(style, palette) {
+  const v = normalizeProp(style.borderRadius, "border-radius", palette);
+  if (!v) return null;
+  // v = { topLeft: [H, V], topRight, bottomRight, bottomLeft }
+  const corners = [v.topLeft, v.topRight, v.bottomRight, v.bottomLeft];
+  const x = corners.map((c) => dimPctToValue(c?.[0]) ?? { kind: "px", value: 0 });
+  const y = corners.map((c) => dimPctToValue(c?.[1]) ?? { kind: "px", value: 0 });
+  const isZero = (d) => d.kind === "px" && d.value <= 0;
+  if (x.every(isZero) && y.every(isZero)) return null;
+  return { x, y };
 }
 
 // Resolve {kind, value}-style radii into pixel-numeric per-corner
@@ -292,12 +322,11 @@ function paintBackground(ck, skCanvas, node, style, palette) {
   // The current box's geometry IS its border-box (Yoga lays out
   // border-box dimensions); we inset by border-width and/or padding
   // to derive the other clips.
-  const clip = style.backgroundClip || "border-box";
+  const clip = firstKeyword(style.backgroundClip, "border-box");
   // For the clip-rect inset we need the border WIDTH even when we
   // don't paint the border itself (style=dashed/dotted/etc. — paint
   // skips, but layout still reserves the space).
-  const borderShorthand = parseBorderShorthand(style.border, "border");
-  const bw = borderShorthand ? borderShorthand.width : 0;
+  const bw = borderWidth(style.border, palette);
   let insetL = 0, insetT = 0, insetR = 0, insetB = 0;
   if (clip === "padding-box" || clip === "content-box") {
     insetL = insetT = insetR = insetB = bw;
@@ -325,7 +354,7 @@ function paintBackground(ck, skCanvas, node, style, palette) {
   // inset (clamped to 0). Border-radius is resolved against the
   // border-box dimensions (node.w, node.h) per spec, NOT the clipped
   // dimensions — the % radii refer to the outer box.
-  const baseRadii = resolveRadii(parseBorderRadius(style), node.w, node.h);
+  const baseRadii = resolveRadii(parseBorderRadius(style, palette), node.w, node.h);
   let radii = null;
   if (baseRadii) {
     radii = {
@@ -363,7 +392,7 @@ function paintBorder(ck, skCanvas, node, style, palette) {
   // half inside — visually a thin outline, not a CSS border.
   const fill = makeFillPaint(ck, b.color);
   const outerRadii = clampRadiiToBox(
-    resolveRadii(parseBorderRadius(style), node.w, node.h),
+    resolveRadii(parseBorderRadius(style, palette), node.w, node.h),
     node.w,
     node.h,
   );
@@ -424,9 +453,8 @@ function paintContent(ck, skCanvas, node, style, ctx) {
 // insets by border-width; content-box insets further by padding.
 // background-origin chooses the area for image POSITION;
 // background-clip chooses the area for image VISIBILITY.
-function namedBox(node, style, kind) {
-  const sh = parseBorderShorthand(style.border, "border");
-  const bw = sh ? sh.width : 0;
+function namedBox(node, style, kind, palette) {
+  const bw = borderWidth(style.border, palette);
   let il = 0, it = 0, ir = 0, ib = 0;
   if (kind === "padding-box" || kind === "content-box") il = it = ir = ib = bw;
   if (kind === "content-box") {
@@ -476,25 +504,83 @@ function computePosOffset(pos, originSize, imageSize) {
   return (pos.value / 100) * (originSize - imageSize);
 }
 
+// Resolve the first layer of the typed lightningcss background-image
+// (Image[]) — paint reads single-layer for now.
+function getBackgroundImageLayer(value, palette) {
+  const v = normalizeProp(value, "background-image", palette);
+  if (!v || !v[0]) return null;
+  return v[0]; // typed Image: { type: "none"|"url"|"gradient"|"image-set", value? }
+}
+
+// First-layer typed BackgroundPosition → our internal { x, y } with
+// {kind, value} per axis. Position keywords lift to %ages
+// (left/top = 0, center = 50, right/bottom = 100). 0% defaults match
+// CSS-backgrounds-3 §3.6.
+function getBackgroundPosition(value, palette) {
+  const dflt = { x: { kind: "pct", value: 0 }, y: { kind: "pct", value: 0 } };
+  const v = normalizeProp(value, "background-position", palette);
+  if (!v || !v[0]) return dflt;
+  return { x: typedPosSideToKind(v[0].x, "x"), y: typedPosSideToKind(v[0].y, "y") };
+}
+
+function typedPosSideToKind(side, axis) {
+  if (!side) return { kind: "pct", value: 0 };
+  if (side.type === "center") return { kind: "pct", value: 50 };
+  if (side.type === "length") return dimPctToValue(side.value) || { kind: "pct", value: 0 };
+  if (side.type === "side") {
+    const map = axis === "x" ? { left: 0, right: 100, center: 50 } : { top: 0, bottom: 100, center: 50 };
+    const base = map[side.side] ?? 0;
+    if (side.offset) {
+      const off = dimPctToValue(side.offset);
+      if (off?.kind === "px") return { kind: "px", value: side.side === "right" || side.side === "bottom" ? -off.value : off.value };
+    }
+    return { kind: "pct", value: base };
+  }
+  return { kind: "pct", value: 0 };
+}
+
+function getBackgroundSize(value, palette) {
+  const v = normalizeProp(value, "background-size", palette);
+  if (!v || !v[0]) return { w: { kind: "auto" }, h: { kind: "auto" } };
+  const s = v[0];
+  if (s.type === "cover") return { kind: "cover" };
+  if (s.type === "contain") return { kind: "contain" };
+  return {
+    w: typedSizeAxisToKind(s.width),
+    h: typedSizeAxisToKind(s.height),
+  };
+}
+
+function typedSizeAxisToKind(side) {
+  if (!side || side.type === "auto") return { kind: "auto" };
+  if (side.type === "length-percentage") return dimPctToValue(side.value) || { kind: "auto" };
+  return { kind: "auto" };
+}
+
+function getBackgroundRepeat(value, palette) {
+  const v = normalizeProp(value, "background-repeat", palette);
+  if (!v || !v[0]) return { x: "repeat", y: "repeat" };
+  return { x: v[0].x, y: v[0].y };
+}
+
 // CSS `background-image`. Honors background-image / -position / -size /
-// -repeat / -origin / -clip longhands (the shorthand was already
-// expanded by the adapter). Single-layer only — multi-layer (comma-
-// separated) is a follow-up. Supports url() images and
-// linear-gradient(...) (radial / conic are not yet wired through).
+// -repeat / -origin / -clip longhands. Single-layer only — multi-layer
+// (comma-separated) is a follow-up. Supports url() images and
+// linear-gradient(...) (radial / conic come from the same typed Image
+// shape and would dispatch here too).
 function paintBackgroundImage(ck, skCanvas, node, style, ctx) {
-  const bgi = style.backgroundImage;
-  if (!bgi || bgi === "none") return;
+  const layer = getBackgroundImageLayer(style.backgroundImage, ctx.palette);
+  if (!layer || layer.type === "none") return;
 
   // Gradient — Skia handles the shader; no async load needed.
-  const gradient = parseLinearGradient(bgi);
-  if (gradient) {
-    paintLinearGradient(ck, skCanvas, node, style, ctx, gradient);
+  if (layer.type === "gradient" && layer.value?.type === "linear") {
+    paintLinearGradient(ck, skCanvas, node, style, ctx, layer.value);
     return;
   }
 
-  if (!ctx.baseUrl) return;
-  const rawUrl = extractUrl(bgi);
-  if (!rawUrl) return; // radial/conic-gradient / image-set / element() — not yet supported
+  if (layer.type !== "url") return; // radial/conic/image-set — not yet wired
+  const rawUrl = layer.value?.url;
+  if (!rawUrl || !ctx.baseUrl) return;
 
   let absUrl;
   try {
@@ -517,21 +603,16 @@ function paintBackgroundImage(ck, skCanvas, node, style, ctx) {
 
   // background-origin: area for image POSITION (default padding-box).
   // background-clip: area for image VISIBILITY (default border-box).
-  const origin = namedBox(node, style, style.backgroundOrigin || "padding-box");
+  const origin = namedBox(node, style, firstKeyword(style.backgroundOrigin, "padding-box"), ctx.palette);
   if (origin.w <= 0 || origin.h <= 0) return;
-  const clip = namedBox(node, style, style.backgroundClip || "border-box");
+  const clip = namedBox(node, style, firstKeyword(style.backgroundClip, "border-box"), ctx.palette);
   if (clip.w <= 0 || clip.h <= 0) return;
 
-  const sizeSpec = style.backgroundSize ? parseBackgroundSize(style.backgroundSize) : null;
+  const sizeSpec = getBackgroundSize(style.backgroundSize, ctx.palette);
   const sized = computeImageSize(sizeSpec, img, origin.w, origin.h);
 
-  const posSpec = style.backgroundPosition
-    ? parseBackgroundPosition(style.backgroundPosition)
-    : { x: { kind: "pct", value: 0 }, y: { kind: "pct", value: 0 } };
-
-  const repeat = style.backgroundRepeat
-    ? parseBackgroundRepeat(style.backgroundRepeat)
-    : { x: "repeat", y: "repeat" };
+  const posSpec = getBackgroundPosition(style.backgroundPosition, ctx.palette);
+  const repeat = getBackgroundRepeat(style.backgroundRepeat, ctx.palette);
 
   // CSS background-repeat: round — adjust the image's drawn size on
   // each round axis so an integer number of tiles fits the origin area
@@ -614,57 +695,52 @@ function paintBackgroundImage(ck, skCanvas, node, style, ctx) {
 
 // Paint a CSS linear-gradient via Skia.Shader.MakeLinearGradient.
 //
-// CSS gradient line geometry (per CSS-images-3 §3.1):
-//   The gradient line passes through the box center at the given
-//   angle. Its length L is chosen so the line touches the two
-//   parallel "corner lines" perpendicular to it that pass through
-//   the box's furthest corners. For a box of width w, height h
-//   and angle θ (0 = "to top"):
-//       L = |w · sin(θ)| + |h · cos(θ)|
-//   The start point is at -L/2 from center; end at +L/2 from center.
+// `lcg` is a lightningcss-typed linear Gradient:
+//   { type: "linear", direction, items: [...], vendorPrefix }
+// We compute CSS-spec gradient-line geometry then hand Skia the colors
+// + positions arrays.
 //
-// We honor background-origin/clip so the gradient is painted into
-// the same area a url() background would be. Repeating is via
-// TileMode.Repeat; non-repeating uses TileMode.Clamp.
-function paintLinearGradient(ck, skCanvas, node, style, ctx, gradient) {
-  const origin = namedBox(node, style, style.backgroundOrigin || "padding-box");
+// Gradient line geometry (per CSS-images-3 §3.1): the line passes
+// through the box center at the given angle. Its length L is the sum
+// of the box's projections on the line, |w·sin θ| + |h·cos θ|, so it
+// touches the two corner lines perpendicular to it. Start at -L/2
+// from center; end at +L/2. CSS 0° = "to top" (upward).
+function paintLinearGradient(ck, skCanvas, node, style, ctx, lcg) {
+  const origin = namedBox(node, style, firstKeyword(style.backgroundOrigin, "padding-box"), ctx.palette);
   if (origin.w <= 0 || origin.h <= 0) return;
-  const clip = namedBox(node, style, style.backgroundClip || "border-box");
+  const clip = namedBox(node, style, firstKeyword(style.backgroundClip, "border-box"), ctx.palette);
   if (clip.w <= 0 || clip.h <= 0) return;
 
-  // Convert CSS angle (0 = top, clockwise) to a unit direction vector.
-  // CSS "0deg" points up (negative y in screen coords).
-  const rad = (gradient.angle * Math.PI) / 180;
+  const angleDeg = linearDirectionToDeg(lcg.direction);
+  const rad = (angleDeg * Math.PI) / 180;
   const sinT = Math.sin(rad);
   const cosT = Math.cos(rad);
   const cx = origin.x + origin.w / 2;
   const cy = origin.y + origin.h / 2;
   const L = Math.abs(origin.w * sinT) + Math.abs(origin.h * cosT);
-  // Direction vector (sin θ, -cos θ) — y inverted because CSS 0deg = up.
   const dx = sinT;
-  const dy = -cosT;
-  // Endpoints: start at center - L/2 * direction, end at center + L/2 * direction.
+  const dy = -cosT; // CSS y-up vs screen y-down
   const startX = cx - (L / 2) * dx;
   const startY = cy - (L / 2) * dy;
   const endX = cx + (L / 2) * dx;
   const endY = cy + (L / 2) * dy;
 
-  // Distribute stop positions per CSS-images-3 §3.5:
-  // Any stop without a declared position gets one auto-computed
-  // so positions are non-decreasing across the list. The first
-  // unset position becomes 0, the last unset becomes 1, intermediate
-  // unset positions are linearly interpolated between known stops.
-  const stops = resolveGradientStops(gradient.stops, L);
+  const stops = resolveGradientStops(lcg.items, L);
   const palette = ctx.palette;
   const colors = [];
   const positions = [];
   for (const s of stops) {
-    const c = resolveColor(s.color, palette, [0, 0, 0, 1]);
+    const colorStr = cssColorToString(s.color);
+    const c = resolveColor(colorStr, palette, [0, 0, 0, 1]);
     colors.push(ck.Color4f(c[0], c[1], c[2], c[3]));
     positions.push(s.position);
   }
 
-  const tileMode = gradient.repeating ? ck.TileMode.Repeat : ck.TileMode.Clamp;
+  // lightningcss flags repeating via the gradient type prefix in CSS,
+  // but the typed Image value loses that bit. The caller dispatches —
+  // we currently only get plain linear here. (Repeating support is a
+  // follow-up; we'd thread the flag from the Image variant.)
+  const tileMode = ck.TileMode.Clamp;
   const shader = ck.Shader.MakeLinearGradient(
     [startX, startY],
     [endX, endY],
@@ -686,18 +762,51 @@ function paintLinearGradient(ck, skCanvas, node, style, ctx, gradient) {
   shader.delete();
 }
 
-// Resolve CSS gradient stop positions to a non-decreasing 0..1 array.
-// Pixel stops are converted using the gradient line length L. Missing
-// positions are auto-distributed per CSS-images-3 §3.5.
-function resolveGradientStops(rawStops, L) {
-  const stops = rawStops.map((s) => {
-    let pos = null;
-    if (typeof s.position === "number") pos = s.position;
-    else if (s.position && typeof s.position === "object" && "px" in s.position) {
-      pos = L > 0 ? s.position.px / L : 0;
+// lightningcss LinearGradientDirection → CSS degrees (0 = "to top",
+// clockwise). Matches the convention paintLinearGradient assumes.
+function linearDirectionToDeg(dir) {
+  if (!dir) return 180; // CSS default for linear-gradient = "to bottom"
+  if (dir.type === "angle") {
+    const a = dir.value;
+    switch (a.type) {
+      case "deg": return a.value;
+      case "rad": return (a.value * 180) / Math.PI;
+      case "turn": return a.value * 360;
+      case "grad": return a.value * 0.9;
     }
-    return { color: s.color, position: pos };
-  });
+  }
+  if (dir.type === "horizontal") return dir.value === "right" ? 90 : 270;
+  if (dir.type === "vertical") return dir.value === "top" ? 0 : 180;
+  if (dir.type === "corner") {
+    const h = dir.horizontal;
+    const v = dir.vertical;
+    if (v === "top" && h === "right") return 45;
+    if (v === "bottom" && h === "right") return 135;
+    if (v === "bottom" && h === "left") return 225;
+    if (v === "top" && h === "left") return 315;
+  }
+  return 180;
+}
+
+// Resolve CSS gradient stop positions to a non-decreasing 0..1 array.
+// Input is the lightningcss GradientItem[] array (color-stop variants
+// only — hints not yet honored). Pixel stops are converted using the
+// gradient line length L. Missing positions are auto-distributed per
+// CSS-images-3 §3.5.
+function resolveGradientStops(items, L) {
+  const stops = (items || [])
+    .filter((it) => it.type === "color-stop")
+    .map((it) => {
+      let pos = null;
+      const p = it.position;
+      if (p) {
+        if (p.type === "percentage") pos = p.value;
+        else if (p.type === "dimension" && p.value?.unit === "px" && L > 0) {
+          pos = p.value.value / L;
+        }
+      }
+      return { color: it.color, position: pos };
+    });
   if (stops.length === 0) return stops;
   // Anchor the first and last stop if unset.
   if (stops[0].position == null) stops[0].position = 0;

@@ -1,0 +1,8 @@
+{
+  "packages": ["lightningcss-wasm"],
+  "expects": ["init", "transform", "transformStyleAttribute"],
+  "tsNoCheck": true,
+  "copy": [
+    ["lightningcss-wasm/lightningcss_node.wasm", "lightningcss_node.wasm"]
+  ]
+}

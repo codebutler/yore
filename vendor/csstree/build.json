@@ -1,5 +1,0 @@
-{
-  "packages": ["css-tree"],
-  "expects": ["parse", "walk", "lexer", "generate"],
-  "tsNoCheck": true
-}

@@ -1,0 +1,6 @@
+{
+  "packages": ["canvaskit-wasm"],
+  "expects": ["default"],
+  "tsNoCheck": true,
+  "$comment": "CanvasKit ships a UMD loader (raw/canvaskit-loader.js) + a sibling .wasm binary. We bundle the loader; the .wasm stays separate. Apps must point CanvasKitInit's locateFile callback at the wasm via the import-map alias."
+}

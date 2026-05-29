@@ -308,7 +308,6 @@ function applyStyleProperty(y, name, value) {
       break;
     // Paint-only properties — ignored at layout time.
     case "background":
-    case "border":
     case "color":
     case "fontFamily":
     case "fontSize":

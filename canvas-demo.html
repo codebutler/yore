@@ -56,6 +56,14 @@
 </div>
 <div id="content"></div>
 <script type="module">
+  // base.css starts #content at opacity 0 and waits for a `.fonts-loaded`
+  // class (the main boot adds it after fonts settle). On this minimal
+  // page we do the same once fonts are ready, so cb-window isn't
+  // invisible.
+  document.fonts.ready.then(() => {
+    document.getElementById("content").classList.add("fonts-loaded");
+  });
+
   // cb-window is the system chrome (titlebar, drag, resize handles) and
   // is DOM-rendered regardless of which pc-ui backend is in use. Only
   // the BODY content (what the widgets produce) goes through the

@@ -40,8 +40,18 @@ function makeFixture({ apps = {}, instances = {}, running = [], windows = {} } =
 }
 
 test("isStandardVerb covers every Standard Suite verb", () => {
-  for (const v of ["launch", "activate", "quit", "kill", "show", "hide",
-                    "isVisible", "isRunning", "windows", "windowCount"]) {
+  for (const v of [
+    "launch",
+    "activate",
+    "quit",
+    "kill",
+    "show",
+    "hide",
+    "isVisible",
+    "isRunning",
+    "windows",
+    "windowCount",
+  ]) {
     expect(isStandardVerb(v)).toBe(true);
   }
   expect(isStandardVerb("openCompose")).toBe(false);
@@ -76,7 +86,11 @@ test("exists / isRunning", () => {
 });
 
 test("launch loads instance and awaits mod.show for windowed apps", async () => {
-  const inst = { show: async () => { inst._shown = true; } };
+  const inst = {
+    show: async () => {
+      inst._shown = true;
+    },
+  };
   const { dispatch } = makeFixture({
     apps: { mail: { label: "Mail", kind: "app" } },
     instances: { mail: inst },
@@ -96,7 +110,11 @@ test("launch routes visual kinds through openApp", async () => {
 test("launch throws VERB_NOT_IMPLEMENTED if windowed instance has no show", async () => {
   const { dispatch } = makeFixture({
     apps: { broken: { label: "Broken", kind: "app" } },
-    instances: { broken: { /* no show */ } },
+    instances: {
+      broken: {
+        /* no show */
+      },
+    },
   });
   try {
     await dispatch.launch("broken");
@@ -170,7 +188,10 @@ test("quit and kill route to the registry", async () => {
   });
   await dispatch.quit("mail");
   dispatch.kill("mail");
-  expect(calls).toEqual([["quit", "mail"], ["kill", "mail"]]);
+  expect(calls).toEqual([
+    ["quit", "mail"],
+    ["kill", "mail"],
+  ]);
 });
 
 test("show calls mod.show on windowed apps", async () => {
@@ -202,7 +223,11 @@ test("show on a wallpaper throws KIND_MISMATCH", async () => {
 test("show on instance without show() throws VERB_NOT_IMPLEMENTED", async () => {
   const { dispatch } = makeFixture({
     apps: { broken: { label: "Broken", kind: "app" } },
-    instances: { broken: { /* no show */ } },
+    instances: {
+      broken: {
+        /* no show */
+      },
+    },
   });
   try {
     await dispatch.show("broken");
@@ -223,7 +248,7 @@ test("isVisible delegates to registry.isAppActive", () => {
 test("windows snapshots have the expected shape", () => {
   const win = {
     dataset: { instanceKey: "42" },
-    getAttribute: (k) => ({ app: "text", label: "Hello.txt", group: null }[k]),
+    getAttribute: (k) => ({ app: "text", label: "Hello.txt", group: null })[k],
     classList: {
       contains: (c) => c === "active",
     },
@@ -249,7 +274,11 @@ test("windows snapshots have the expected shape", () => {
 });
 
 test("tell dispatches Standard Suite verbs directly", async () => {
-  const inst = { show: async () => { inst._shown = true; } };
+  const inst = {
+    show: async () => {
+      inst._shown = true;
+    },
+  };
   const { dispatch } = makeFixture({
     apps: { mail: { label: "Mail", kind: "app" } },
     instances: { mail: inst },
@@ -278,7 +307,11 @@ test("tell calls the named method on the app's instance", async () => {
 test("tell with unknown verb throws UNKNOWN_VERB", async () => {
   const { dispatch } = makeFixture({
     apps: { mail: { label: "Mail", kind: "app" } },
-    instances: { mail: { /* no openCompose */ } },
+    instances: {
+      mail: {
+        /* no openCompose */
+      },
+    },
   });
   try {
     await dispatch.tell("mail", "openCompose", null);
@@ -304,7 +337,7 @@ test("windows snapshots stamp a scriptId on uncached cb-window elements", () => 
   const dataset = {}; // dataset is mutable; ensureWindowId writes scriptId
   const win = {
     dataset,
-    getAttribute: (k) => ({ app: "filer", label: "Documents" }[k] ?? null),
+    getAttribute: (k) => ({ app: "filer", label: "Documents" })[k] ?? null,
     classList: { contains: () => false },
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 50 }),
   };
@@ -342,7 +375,7 @@ test("getWindow returns a fresh snapshot via the ref", () => {
   let mini = false;
   const win = {
     dataset,
-    getAttribute: (k) => ({ app: "text", label: "Hello" }[k] ?? null),
+    getAttribute: (k) => ({ app: "text", label: "Hello" })[k] ?? null,
     classList: { contains: (c) => (c === "minimized" ? mini : false) },
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 0, height: 0 }),
   };
@@ -382,11 +415,9 @@ test("getWindow throws UNKNOWN_WINDOW when ref is malformed", () => {
 
 test("tell uses the serialize hook on return values", async () => {
   const inst = { gimmeStuff: async () => ({ x: 1, fn: () => {} }) };
-  const { dispatch } = makeFixture({
-    apps: { foo: { label: "Foo", kind: "app" } },
-    instances: { foo: inst },
-  });
-  // Default serialize is the identity; override it here to test the hook.
+  // makeFixture's default-serialize dispatcher isn't exercised here; we
+  // build a fresh dispatcher with a non-identity `serialize` to prove
+  // the hook actually filters return values.
   const filtering = createAppDispatcher({
     registry: {
       APPS: { foo: { label: "Foo", kind: "app" } },

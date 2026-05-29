@@ -67,9 +67,16 @@ export const TOOLS = {
       const { listDictionaries } = await import("../../scripting/dictionary.js");
       const dicts = listDictionaries(APPS);
       const standardSuite = [
-        "launch", "activate", "quit", "kill",
-        "show", "hide", "isVisible", "isRunning",
-        "windows", "windowCount",
+        "launch",
+        "activate",
+        "quit",
+        "kill",
+        "show",
+        "hide",
+        "isVisible",
+        "isRunning",
+        "windows",
+        "windowCount",
       ];
       return JSON.stringify({
         standardSuite: {
@@ -95,10 +102,7 @@ export const TOOLS = {
             ]),
           ),
           events: Object.fromEntries(
-            Object.entries(d.events).map(([name, decl]) => [
-              decl.topic,
-              decl.description,
-            ]),
+            Object.entries(d.events).map(([_name, decl]) => [decl.topic, decl.description]),
           ),
         })),
       });
@@ -112,9 +116,7 @@ export const TOOLS = {
       app: z
         .string()
         .describe("The app id (lowercase — 'mail', 'buzz', 'filer'). Use list_apps to look up."),
-      verb: z
-        .string()
-        .describe("The verb name (e.g. 'compose', 'showDesktop', 'launch')."),
+      verb: z.string().describe("The verb name (e.g. 'compose', 'showDesktop', 'launch')."),
       args: z
         .record(z.string(), z.any())
         .optional()

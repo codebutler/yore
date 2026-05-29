@@ -24,7 +24,7 @@
 // stdlib glue can wrap them in the {__err:{code, message}} envelope every
 // other stdlib host method already uses.
 
-const VISUAL_KINDS = new Set(["wallpaper", "saver", "game"]);
+const _VISUAL_KINDS = new Set(["wallpaper", "saver", "game"]);
 const WINDOWED_KINDS = new Set(["app"]);
 
 class DispatchError extends Error {
@@ -59,8 +59,7 @@ function ensureWindowId(winEl) {
   if (winEl?.dataset?.instanceKey) return winEl.dataset.instanceKey;
   if (winEl?.dataset?.scriptId) return winEl.dataset.scriptId;
   if (winEl?.dataset) {
-    winEl.dataset.scriptId =
-      "w_" + Math.random().toString(36).slice(2, 10);
+    winEl.dataset.scriptId = "w_" + Math.random().toString(36).slice(2, 10);
     return winEl.dataset.scriptId;
   }
   return null;
@@ -76,8 +75,7 @@ function snapshotWindow(winEl) {
   return {
     id: ensureWindowId(winEl),
     app: winEl.getAttribute?.("app") || null,
-    label:
-      winEl.getAttribute?.("label") || winEl.getAttribute?.("name") || "",
+    label: winEl.getAttribute?.("label") || winEl.getAttribute?.("name") || "",
     group: winEl.getAttribute?.("group") || null,
     minimized: !!winEl.classList?.contains("minimized"),
     focused: !!winEl.classList?.contains("active"),
@@ -277,9 +275,7 @@ export function createAppDispatcher({ registry, wm, serialize = (v) => v, dictio
       return await standardCall(id, verb, args);
     }
     const mod = await registry.loadAppModule(id);
-    const decl = dictionary?.getVerbDecl
-      ? dictionary.getVerbDecl(registry.APPS, id, verb)
-      : null;
+    const decl = dictionary?.getVerbDecl ? dictionary.getVerbDecl(registry.APPS, id, verb) : null;
     let fn;
     let validatedArgs = args;
     if (decl) {
@@ -303,7 +299,7 @@ export function createAppDispatcher({ registry, wm, serialize = (v) => v, dictio
     return serialize(result);
   }
 
-  async function standardCall(id, verb, args) {
+  async function standardCall(id, verb, _args) {
     switch (verb) {
       case "launch":
         await launch(id);

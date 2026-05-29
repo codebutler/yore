@@ -33,16 +33,7 @@
 // `verbs:` and produces a single Wren source string defining the per-app
 // classes — that source is appended to the stdlib bootstrap.
 
-const PRIMITIVE_TYPES = new Set([
-  "string",
-  "int",
-  "num",
-  "bool",
-  "list",
-  "record",
-  "any",
-  "void",
-]);
+const _PRIMITIVE_TYPES = new Set(["string", "int", "num", "bool", "list", "record", "any", "void"]);
 
 class ValidationError extends Error {
   constructor(code, message) {
@@ -177,10 +168,7 @@ export function validateArgs(decl, args, ctx = "") {
     }
     const value = provided[name];
     if (!typeMatches(spec, value)) {
-      fail(
-        "BAD_ARGS",
-        `${ctx}: arg "${name}" expected ${spec.type}, got ${describeKind(value)}`,
-      );
+      fail("BAD_ARGS", `${ctx}: arg "${name}" expected ${spec.type}, got ${describeKind(value)}`);
     }
     out[name] = value;
   }
@@ -362,9 +350,7 @@ export function listDictionaries(apps) {
 export function verbSnippet(className, verb, decl) {
   const args = Object.entries(decl.args || {});
   if (args.length === 0) return { text: `${className}.${verb}()`, cursorOffset: null };
-  const fields = args
-    .map(([name, spec]) => `"${name}": ${argPlaceholder(spec)}`)
-    .join(", ");
+  const fields = args.map(([name, spec]) => `"${name}": ${argPlaceholder(spec)}`).join(", ");
   const text = `${className}.${verb}({${fields}})`;
   // Position cursor between the first pair of "" for strings, or at the
   // first 0/[] otherwise. Simple find — works for the literal we emit.
@@ -398,12 +384,8 @@ function argPlaceholder(spec) {
  * so the user can drop their logic in immediately.
  */
 export function eventSnippet(topic, decl) {
-  const sample =
-    Object.keys(decl.payload || {})[0] ||
-    null;
-  const handlerBody = sample
-    ? `  System.print(e["${sample}"])`
-    : `  System.print(e)`;
+  const sample = Object.keys(decl.payload || {})[0] || null;
+  const handlerBody = sample ? `  System.print(e["${sample}"])` : `  System.print(e)`;
   const text = `Bus.on("${topic}", Fn.new {|e|\n${handlerBody}\n})`;
   // Cursor at the System.print line.
   const lineStart = text.indexOf("System.print");

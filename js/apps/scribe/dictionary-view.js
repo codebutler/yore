@@ -86,10 +86,11 @@ export function mountDictionaryView({ container, apps, onInsert }) {
     const row = makeVerbRow({
       label: `App.${verb}(id)`,
       description,
-      onClick: () => onInsert({
-        text: `App.${verb}("")`,
-        cursorOffset: `App.${verb}("`.length,
-      }),
+      onClick: () =>
+        onInsert({
+          text: `App.${verb}("")`,
+          cursorOffset: `App.${verb}("`.length,
+        }),
     });
     stdBody.appendChild(row);
   }
@@ -152,7 +153,7 @@ export function mountDictionaryView({ container, apps, onInsert }) {
       evtHead.className = "scribe-dict-grouphead";
       evtHead.textContent = "Events";
       body.appendChild(evtHead);
-      for (const [eventName, decl] of eventEntries) {
+      for (const [_eventName, decl] of eventEntries) {
         const sig = `Bus.on("${decl.topic}")`;
         const row = makeVerbRow({
           label: sig,
@@ -213,11 +214,15 @@ function makeVerbRow({ label, description, onClick }) {
 }
 
 function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, (c) => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#39;",
-  }[c]));
+  return String(s).replace(
+    /[&<>"']/g,
+    (c) =>
+      ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+      })[c],
+  );
 }

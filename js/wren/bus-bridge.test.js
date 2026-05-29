@@ -14,9 +14,8 @@ function makeBus() {
     emit: (topic, payload) => {
       for (const fn of subscribers.get(topic) || []) fn(payload);
     },
-    subscriberCount: (topic) => (subscribers.get(topic)?.size ?? 0),
-    totalSubscribers: () =>
-      Array.from(subscribers.values()).reduce((a, s) => a + s.size, 0),
+    subscriberCount: (topic) => subscribers.get(topic)?.size ?? 0,
+    totalSubscribers: () => Array.from(subscribers.values()).reduce((a, s) => a + s.size, 0),
   };
 }
 
@@ -104,7 +103,7 @@ test("bus emit on a subscribed topic queues a vm.interpret call", async () => {
   expect(interpretCalls).toHaveLength(1);
   expect(interpretCalls[0]).toContain("BusDispatch_.fire(7,");
   // The payload is double-encoded so Wren can JSON.parse the inner.
-  expect(interpretCalls[0]).toContain("\\\"path\\\":\\\"/Home/foo.txt\\\"");
+  expect(interpretCalls[0]).toContain('\\"path\\":\\"/Home/foo.txt\\"');
 });
 
 test("re-using the same id replaces the prior subscription", () => {

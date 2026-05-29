@@ -35,18 +35,10 @@ import { alertDialog, confirmDialog, promptDialog } from "../dialog.js";
 import * as registry from "../app-registry.js";
 import { activateWindow } from "../windows.js";
 import { on as busOn, emit as busEmit } from "../bus.js";
-import { createAppDispatcher, DispatchError } from "./app-dispatch.js";
+import { createAppDispatcher } from "./app-dispatch.js";
 import { createBusBridge, BusError } from "./bus-bridge.js";
-import {
-  PUBLIC_TOPICS,
-  isPublicTopic,
-  isEmittableByScript,
-} from "../scripting/system-events.js";
-import {
-  getVerbDecl,
-  validateArgs,
-  synthesizeAppClasses,
-} from "../scripting/dictionary.js";
+import { PUBLIC_TOPICS, isPublicTopic, isEmittableByScript } from "../scripting/system-events.js";
+import { getVerbDecl, validateArgs, synthesizeAppClasses } from "../scripting/dictionary.js";
 import { safeJsonable } from "../scripting/safe-jsonable.js";
 
 const STDLIB_FILES = [

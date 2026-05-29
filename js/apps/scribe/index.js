@@ -87,8 +87,7 @@ function insertAtCursor(entry, { text, cursorOffset }) {
   const view = entry.editor?.view;
   if (!view) return;
   const docEnd = view.state.doc.length;
-  const lastChar =
-    docEnd === 0 ? "\n" : view.state.doc.sliceString(docEnd - 1, docEnd);
+  const lastChar = docEnd === 0 ? "\n" : view.state.doc.sliceString(docEnd - 1, docEnd);
   const prefix = lastChar === "\n" ? "" : "\n";
   const insert = prefix + text + "\n";
   const cursorAt =

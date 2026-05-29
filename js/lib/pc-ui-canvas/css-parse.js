@@ -9,7 +9,7 @@
 // pc-ui's token system), we warn once with the prop name + feature
 // and fall back to a sensible default (auto / span 1).
 
-import { parse, lexer } from "csstree";
+import { parse, lexer } from "css-tree";
 import { FR, PX, PERCENT, MINMAX, AUTO } from "../pc-ui-recipes/grid.js";
 
 const warned = new Set();
@@ -36,7 +36,14 @@ export function parseTracksString(value, propName = "cols") {
   // css-tree's lexer validates against the spec for the property name.
   // We borrow `grid-template-columns` — it's the canonical property
   // whose grammar covers a track list.
-  const ast = parse(value, { context: "value" });
+  let ast;
+  try {
+    ast = parse(value, { context: "value" });
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.warn(`[pc-ui-canvas] '${propName}' — invalid CSS track list: ${value}. ${e.message}`);
+    return [{ kind: AUTO }];
+  }
   const match = lexer.matchProperty("grid-template-columns", ast);
   if (match.error) {
     // eslint-disable-next-line no-console
@@ -48,7 +55,7 @@ export function parseTracksString(value, propName = "cols") {
 
   // Walk the top-level children of the Value node and collect tracks.
   const tracks = [];
-  for (const node of ast.children) {
+  for (const node of /** @type {any} */ (ast).children) {
     const track = nodeToTrack(node, propName);
     if (Array.isArray(track)) tracks.push(...track);
     else if (track) tracks.push(track);
@@ -144,7 +151,7 @@ function nodeToTrack(node, propName) {
 // value: ','. Spaces are stripped.
 function functionArgs(fnNode) {
   const groups = [[]];
-  for (const child of fnNode.children) {
+  for (const child of /** @type {any} */ (fnNode).children) {
     if (child.type === "Operator" && child.value === ",") groups.push([]);
     else groups[groups.length - 1].push(child);
   }
@@ -164,7 +171,14 @@ function functionArgs(fnNode) {
 export function parsePlacementString(value, propName = "gridCol") {
   if (typeof value !== "string") return null;
 
-  const ast = parse(value, { context: "value" });
+  let ast;
+  try {
+    ast = parse(value, { context: "value" });
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.warn(`[pc-ui-canvas] '${propName}' — invalid CSS placement: ${value}. ${e.message}`);
+    return null;
+  }
   const match = lexer.matchProperty("grid-column", ast);
   if (match.error) {
     // eslint-disable-next-line no-console
@@ -176,7 +190,7 @@ export function parsePlacementString(value, propName = "gridCol") {
 
   // Split on '/' (an Operator node with value '/').
   const sides = [[]];
-  for (const child of ast.children) {
+  for (const child of /** @type {any} */ (ast).children) {
     if (child.type === "Operator" && child.value === "/") sides.push([]);
     else sides[sides.length - 1].push(child);
   }
@@ -220,9 +234,16 @@ export function parsePlacementString(value, propName = "gridCol") {
 // "8" / "8px" / "8px 12px" → number or {x, y}
 export function parseGapString(value, propName = "gap") {
   if (typeof value !== "string") return null;
-  const ast = parse(value, { context: "value" });
+  let ast;
+  try {
+    ast = parse(value, { context: "value" });
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.warn(`[pc-ui-canvas] '${propName}' — invalid CSS gap: ${value}. ${e.message}`);
+    return null;
+  }
   const lens = [];
-  for (const child of ast.children) {
+  for (const child of /** @type {any} */ (ast).children) {
     if (child.type === "Dimension" || child.type === "Number") {
       const v = parseFloat(child.value);
       if (child.type === "Number" || child.unit === "px") lens.push(v);

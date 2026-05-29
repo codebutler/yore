@@ -11,11 +11,12 @@
     "test": "bun test"
   },
   "devDependencies": {
+    "@types/css-tree": "^2.3.11",
+    "css-tree": "3.1.0",
     "oxfmt": "0.52.0",
     "oxlint": "1.67.0",
     "playwright": "^1.60.0",
-    "typescript": "6.0.2",
     "solid-js": "1.9.13",
-    "css-tree": "3.1.0"
+    "typescript": "6.0.2"
   }
 }

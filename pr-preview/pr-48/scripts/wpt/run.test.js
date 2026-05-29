@@ -7,9 +7,14 @@
 // No browser, no Playwright. CanvasKit runs as wasm in bun; layout
 // and paint share the same code paths that run in the browser.
 
-import { test, expect } from "bun:test";
+import { test, expect, beforeAll } from "bun:test";
 import { buildBoxTree } from "./html-to-box.js";
-import { renderBoxTree, diffPixels } from "./render-headless.js";
+import { renderBoxTree, diffPixels, ensureCK } from "./render-headless.js";
+import { ensureCss } from "../../js/lib/pc-ui-canvas/css-parse.js";
+
+beforeAll(async () => {
+  await Promise.all([ensureCss(), ensureCK()]);
+});
 
 async function renderHtml(html) {
   const out = buildBoxTree(html);

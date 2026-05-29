@@ -24,8 +24,9 @@
 //      properties it touches).
 // Specificity is the standard (ids, classes, type) triple.
 
-import { parse as cssParse, generate as cssGenerate } from "css-tree";
-import { expandBackgroundShorthand } from "../../js/lib/pc-ui-canvas/css-parse.js";
+import { transform as cssTransform } from "../../vendor/lightningcss/lightningcss.mjs";
+import { expandBackgroundShorthand, ensureCss } from "../../js/lib/pc-ui-canvas/css-parse.js";
+void ensureCss;
 
 // CSS shorthand properties our paint pipeline understands as
 // shorthands. Each entry maps the shorthand property NAME (hyphen-
@@ -178,96 +179,96 @@ function walk(node, fn) {
   }
 }
 
-// Parse a CSS source via css-tree into the rule list we use for
+// Parse a CSS source via lightningcss into the rule list we use for
 // matching. Each entry:
 //   { selectors: [{tag, id, classes:Set, specificity:[a,b,c]}],
-//     declarations: { propName: value },
+//     declarations: { propName: typedValue | string },
 //     sourceIndex }
 //
 // Selector grammar supported: tag (`div`), id (`#x`), class (`.y`),
 // compound (`div#x.y`). Combinators and pseudo-classes mark the rule
 // as `unsupported: true` — we still extract its declarations for
 // skip-detection, but don't apply them.
+//
+// Declarations get stored as TYPED lightningcss values, so paint can
+// read them without re-parsing. Unparsed-token-list values (var() etc.)
+// fall through as strings.
 export function parseStylesheet(css) {
-  const ast = cssParse(css, { positions: false });
   const rules = [];
   let sourceIndex = 0;
-  walkAst(ast, (node) => {
-    if (node.type === "Rule") {
-      const decls = {};
-      let unsupported = false;
-      node.block?.children?.forEach((child) => {
-        if (child.type === "Declaration") {
-          // value's AST → raw text via reconstruction. css-tree emits
-          // an unstringified subtree; the easiest path is to read
-          // raw `value.value` if present, or rebuild.
-          decls[child.property.toLowerCase()] = cssGenerate(child.value).trim();
-        }
-      });
-      const sels = [];
-      node.prelude?.children?.forEach((sel) => {
-        const parsed = parseSelector(sel);
-        if (!parsed) {
-          unsupported = true;
-          return;
-        }
-        sels.push(parsed);
-      });
-      rules.push({
-        selectors: sels,
-        declarations: decls,
-        sourceIndex: sourceIndex++,
-        unsupported,
-      });
-    }
-  });
+  try {
+    cssTransform({
+      filename: "x.css",
+      code: new TextEncoder().encode(css),
+      visitor: {
+        Rule(rule) {
+          if (rule.type !== "style") return rule;
+          const sels = [];
+          let unsupported = false;
+          for (const compound of rule.value.selectors) {
+            const parsed = parseLcssSelector(compound);
+            if (!parsed) {
+              unsupported = true;
+              continue;
+            }
+            sels.push(parsed);
+          }
+          const decls = {};
+          const ds = rule.value.declarations?.declarations || [];
+          for (const d of ds) {
+            const isUnparsed = d.value && typeof d.value === "object" && "propertyId" in d.value;
+            decls[d.property.toLowerCase()] = isUnparsed ? null : d.value;
+          }
+          rules.push({
+            selectors: sels,
+            declarations: decls,
+            sourceIndex: sourceIndex++,
+            unsupported,
+          });
+          return rule;
+        },
+      },
+    });
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.warn("[wpt adapter] CSS parse failed:", e.message);
+  }
   return rules;
 }
 
-function walkAst(node, fn) {
-  if (!node) return;
-  fn(node);
-  if (Array.isArray(node.children)) {
-    for (const c of node.children) walkAst(c, fn);
-  } else if (node.children?.forEach) {
-    // css-tree's List
-    node.children.forEach((c) => walkAst(c, fn));
-  }
-  if (node.block) walkAst(node.block, fn);
-  if (node.prelude) walkAst(node.prelude, fn);
-}
-
-// Parse one selector AST node into { tag, id, classes:Set, specificity }
-// or null if it uses unsupported syntax (combinator, pseudo, attr).
-function parseSelector(node) {
-  if (node.type !== "Selector") return null;
+// One lightningcss compound selector (an array of components) → our
+// {tag, id, classes, specificity} or null on unsupported syntax.
+function parseLcssSelector(compound) {
+  if (!Array.isArray(compound)) return null;
   let tag = null;
   let id = null;
   const classes = new Set();
   let unsupported = false;
-  node.children?.forEach((part) => {
+  for (const part of compound) {
     switch (part.type) {
-      case "TypeSelector":
-        tag = part.name.toLowerCase();
+      case "type":
+        tag = (part.name || "").toLowerCase();
         break;
-      case "IdSelector":
+      case "id":
         id = part.name;
         break;
-      case "ClassSelector":
+      case "class":
         classes.add(part.name);
         break;
-      case "Combinator":
-      case "PseudoClassSelector":
-      case "PseudoElementSelector":
-      case "AttributeSelector":
-      case "NestingSelector":
-        unsupported = true;
+      case "combinator":
+      case "pseudo-class":
+      case "pseudo-element":
+      case "attribute":
+      case "namespace":
+      case "universal":
+        // universal is technically supported (no tag constraint); the
+        // others mark the rule as out-of-subset.
+        if (part.type !== "universal") unsupported = true;
         break;
       default:
-        // Universal selector, etc. — treat as tag-wildcard (no tag).
         break;
     }
-  });
+  }
   if (unsupported) return null;
   const a = id ? 1 : 0;
   const b = classes.size;

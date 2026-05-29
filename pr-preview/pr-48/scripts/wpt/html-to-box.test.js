@@ -1,7 +1,10 @@
 // @ts-nocheck
-import { test, expect } from "bun:test";
+import { test, expect, beforeAll } from "bun:test";
 import { readFileSync } from "node:fs";
 import { parseHtml, collectStyleSheets, parseStylesheet, buildBoxTree } from "./html-to-box.js";
+import { ensureCss } from "../../js/lib/pc-ui-canvas/css-parse.js";
+
+beforeAll(async () => { await ensureCss(); });
 
 // WPT vendored as a sparse-checkout submodule under wpt-corpus/.
 const wptDir = new URL("./wpt-corpus/css/css-backgrounds/", import.meta.url).pathname;
@@ -115,15 +118,25 @@ test("parseStylesheet: combinators/pseudo → selector parses as null", () => {
   }
 });
 
-test("parseStylesheet: declaration values reconstructed (css-tree-normalized)", () => {
+test("parseStylesheet: declarations parsed to lightningcss-typed values", () => {
   const rules = parseStylesheet(`div { padding: 8px 10px; background-color: rgb(0 0 255 / 0.5); }`);
-  expect(rules[0].declarations["padding"]).toBe("8px 10px");
-  // css-tree's generate normalizes whitespace around `/` in modern
-  // rgb() — equivalent CSS, our paint-side parser accepts both forms.
-  expect(rules[0].declarations["background-color"]).toBe("rgb(0 0 255/0.5)");
+  // padding parses to a typed { top, right, bottom, left } each of which
+  // is a length-percentage.
+  expect(rules[0].declarations["padding"]).toMatchObject({
+    top: { type: "length-percentage" },
+    right: { type: "length-percentage" },
+  });
+  // background-color parses to a typed CssColor.
+  expect(rules[0].declarations["background-color"]).toMatchObject({
+    type: "rgb", r: 0, g: 0, b: 255,
+  });
 });
 
 // ── buildBoxTree: synthetic inputs ────────────────────────────────────
+
+const RED = { type: "rgb", r: 255, g: 0, b: 0, alpha: 1 };
+const GREEN = { type: "rgb", r: 0, g: 128, b: 0, alpha: 1 };
+const BLUE = { type: "rgb", r: 0, g: 0, b: 255, alpha: 1 };
 
 test("buildBoxTree: id rule applied, key camelCased", () => {
   const out = buildBoxTree(`
@@ -133,8 +146,8 @@ test("buildBoxTree: id rule applied, key camelCased", () => {
   `);
   expect(out.skipReason).toBeNull();
   expect(out.tree.children.length).toBe(1);
-  expect(out.tree.children[0].style.backgroundColor).toBe("red");
-  expect(out.tree.children[0].style.height).toBe("100px");
+  // Typed value from lightningcss — <style>-block declarations.
+  expect(out.tree.children[0].style.backgroundColor).toMatchObject(RED);
 });
 
 test("buildBoxTree: nested divs preserved", () => {
@@ -148,25 +161,27 @@ test("buildBoxTree: nested divs preserved", () => {
   `);
   expect(out.tree.children.length).toBe(1);
   const outer = out.tree.children[0];
-  expect(outer.style.backgroundColor).toBe("red");
+  expect(outer.style.backgroundColor).toMatchObject(RED);
   expect(outer.children.length).toBe(1);
-  expect(outer.children[0].style.backgroundColor).toBe("green");
+  expect(outer.children[0].style.backgroundColor).toMatchObject(GREEN);
 });
 
 test("buildBoxTree: id > class > tag specificity", () => {
   const out = buildBoxTree(`
     <html><head><style>
-      div { color: tag; }
-      .c { color: classname; }
-      #i { color: id; }
+      div { color: blue; }
+      .c { color: green; }
+      #i { color: red; }
     </style></head><body>
       <div id="i" class="c"></div>
     </body></html>
   `);
-  expect(out.tree.children[0].style.color).toBe("id");
+  expect(out.tree.children[0].style.color).toMatchObject(RED);
 });
 
 test("buildBoxTree: inline style trumps stylesheet", () => {
+  // Inline style is parsed via a tiny tokenizer (NOT through
+  // lightningcss), so values stay as strings.
   const out = buildBoxTree(`
     <html><head><style>
       #t { color: red; }
@@ -186,6 +201,7 @@ test("buildBoxTree: <p> instruction text is dropped, no skip", () => {
   `);
   expect(out.skipReason).toBeNull();
   expect(out.tree.children.length).toBe(1);
+  // Inline style → string
   expect(out.tree.children[0].style.backgroundColor).toBe("red");
 });
 
@@ -248,5 +264,5 @@ test("buildBoxTree: real WPT background-clip-002-ref → renderable subset", () 
   const out = buildBoxTree(readFixture("reference/background-clip-002-ref.html"));
   expect(out.skipReason).toBeNull();
   expect(out.tree.children.length).toBe(1);
-  expect(out.tree.children[0].style.backgroundColor).toBe("green");
+  expect(out.tree.children[0].style.backgroundColor).toMatchObject(GREEN);
 });

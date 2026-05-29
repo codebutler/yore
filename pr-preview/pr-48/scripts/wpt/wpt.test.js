@@ -20,12 +20,19 @@
 // are checked-in PNGs in baselines/, captured offline by capture-baselines
 // or by discover-cases.
 
-import { test, expect } from "bun:test";
+import { test, expect, beforeAll } from "bun:test";
 import { readFileSync, existsSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { buildBoxTree } from "./html-to-box.js";
 import { renderBoxTree, diffPixels, ensureCK } from "./render-headless.js";
 import { extractUrl, loadImage } from "../../js/lib/pc-ui-canvas/image-cache.js";
+import { ensureCss } from "../../js/lib/pc-ui-canvas/css-parse.js";
+
+beforeAll(async () => {
+  // Both CSS parser (lightningcss-wasm) and the renderer (CanvasKit)
+  // need their wasm pre-loaded before any test invokes a sync helper.
+  await Promise.all([ensureCss(), ensureCK()]);
+});
 import {
   PASSING,
   KNOWN_FAILURES,
@@ -93,17 +100,28 @@ async function prewarmImages(tree, baseUrl) {
 function collectImageUrls(node, baseUrl, into) {
   if (!node || typeof node !== "object") return;
   const bgi = node.style?.backgroundImage;
-  if (bgi) {
+  if (bgi) addUrlsFromImageValue(bgi, baseUrl, into);
+  if (Array.isArray(node.children)) for (const c of node.children) collectImageUrls(c, baseUrl, into);
+}
+
+// background-image can be a CSS string (recipe), a typed Image[] (the
+// adapter's lightningcss output), or a single typed Image. Pull URLs
+// from each layer.
+function addUrlsFromImageValue(bgi, baseUrl, into) {
+  if (typeof bgi === "string") {
     const raw = extractUrl(bgi);
     if (raw) {
-      try {
-        into.add(new URL(raw, baseUrl).href);
-      } catch {
-        /* unresolvable — paint will silently skip */
-      }
+      try { into.add(new URL(raw, baseUrl).href); } catch { /* skip */ }
     }
+    return;
   }
-  if (Array.isArray(node.children)) for (const c of node.children) collectImageUrls(c, baseUrl, into);
+  if (Array.isArray(bgi)) {
+    for (const layer of bgi) addUrlsFromImageValue(layer, baseUrl, into);
+    return;
+  }
+  if (bgi && typeof bgi === "object" && bgi.type === "url" && bgi.value?.url) {
+    try { into.add(new URL(bgi.value.url, baseUrl).href); } catch { /* skip */ }
+  }
 }
 
 function baselinePath(caseId) {

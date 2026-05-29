@@ -139,6 +139,84 @@ function parseBorder(value, palette) {
   return { width: widthPx, color };
 }
 
+// Parse all four border sides into { top, right, bottom, left },
+// each one a { width, color } pair or null when the side has style
+// none/hidden / zero width / unsupported style. Combines the shorthand
+// `border` (defaults) with the side-specific longhands `border-X-style`
+// / `border-X-width` / `border-X-color`. Order: longhand wins over
+// shorthand for the matching field on each side.
+function parseBorderSides(style, palette) {
+  const base = parseBorder(style.border, palette);
+  const baseColor = base?.color || resolveColor("currentcolor", palette, [0, 0, 0, 1]);
+  function resolveSide(side) {
+    const styleKey = `border${side}Style`;
+    const widthKey = `border${side}Width`;
+    const colorKey = `border${side}Color`;
+    const sideStyle = sideKeyword(style[styleKey]);
+    const sideWidth = sideWidthPx(style[widthKey]);
+    const sideColorRaw = style[colorKey];
+    const styleSet = sideStyle != null;
+    const widthSet = sideWidth != null;
+    const colorSet = sideColorRaw != null;
+
+    // If no longhand AND no shorthand → no border on this side.
+    if (!styleSet && !widthSet && !colorSet && !base) return null;
+
+    // Resolved style: longhand > shorthand > "none"
+    const finalStyle = styleSet ? sideStyle : base ? "solid" : "none";
+    if (finalStyle === "none" || finalStyle === "hidden") return null;
+    // Only solid is rendered (matches parseBorder).
+    if (finalStyle !== "solid") return null;
+
+    // Resolved width: longhand > shorthand > UA default (medium = 3)
+    const finalWidth = widthSet ? sideWidth : base ? base.width : 3;
+    if (finalWidth <= 0) return null;
+
+    // Resolved color: longhand > shorthand > currentcolor.
+    let finalColor = baseColor;
+    if (colorSet) {
+      const colorStr = typeof sideColorRaw === "string"
+        ? sideColorRaw
+        : cssColorToString(sideColorRaw);
+      const c = resolveColor(colorStr, palette, null);
+      if (c) finalColor = c;
+    }
+    if (!finalColor || finalColor[3] === 0) return null;
+    return { width: finalWidth, color: finalColor };
+  }
+  return {
+    top: resolveSide("Top"),
+    right: resolveSide("Right"),
+    bottom: resolveSide("Bottom"),
+    left: resolveSide("Left"),
+  };
+}
+
+// border-{side}-style is a single keyword (solid/dashed/none/...);
+// lightningcss emits it as a plain string.
+function sideKeyword(v) {
+  if (v == null) return null;
+  return typeof v === "string" ? v : null;
+}
+
+// border-{side}-width can be a typed BorderSideWidth (thin/medium/
+// thick keyword OR a length wrapper), or a plain length-percentage,
+// or a string from recipes. Returns px or null when unset.
+function sideWidthPx(v) {
+  if (v == null) return null;
+  if (typeof v === "number") return v;
+  if (typeof v === "string") return parseFloat(v) || 0;
+  if (typeof v === "object") {
+    if (v.type === "thin") return 1;
+    if (v.type === "medium") return 3;
+    if (v.type === "thick") return 5;
+    if (v.type === "length") return lengthValueToPx(v.value);
+    // Plain length-percentage from longhand (no width wrapper).
+    return lengthValueToPx(v);
+  }
+  return null;
+}
+
 // Reads `style.border` to recover JUST the width — paint code that
 // needs to inset the background-clip area or reserve space in layout
 // uses this even when the border style is dashed/etc. (paint skips the
@@ -153,6 +231,32 @@ function borderWidth(value, palette) {
   else if (ws?.type === "thick") widthPx = 5;
   if (v.style === "none" || v.style === "hidden") return 0;
   return widthPx;
+}
+
+// Per-side border widths in px for inset/reserve. Returns
+// { top, right, bottom, left } honoring both `border` shorthand and
+// the side longhands `border-X-{style,width}` — same precedence rules
+// as parseBorderSides but width-only (style:none → 0).
+function borderWidths(style, palette) {
+  const base = borderWidth(style.border, palette);
+  function side(s) {
+    const styleKey = `border${s}Style`;
+    const widthKey = `border${s}Width`;
+    const sStyle = sideKeyword(style[styleKey]);
+    const sWidth = sideWidthPx(style[widthKey]);
+    const styleSet = sStyle != null;
+    const widthSet = sWidth != null;
+    if (!styleSet && !widthSet) return base; // shorthand only
+    const finalStyle = styleSet ? sStyle : "solid";
+    if (finalStyle === "none" || finalStyle === "hidden") return 0;
+    return widthSet ? sWidth : base || 3;
+  }
+  return {
+    top: side("Top"),
+    right: side("Right"),
+    bottom: side("Bottom"),
+    left: side("Left"),
+  };
 }
 
 function parsePaddingShorthand(value) {
@@ -326,10 +430,10 @@ function paintBackground(ck, skCanvas, node, style, palette) {
   // For the clip-rect inset we need the border WIDTH even when we
   // don't paint the border itself (style=dashed/dotted/etc. — paint
   // skips, but layout still reserves the space).
-  const bw = borderWidth(style.border, palette);
+  const bw = borderWidths(style, palette);
   let insetL = 0, insetT = 0, insetR = 0, insetB = 0;
   if (clip === "padding-box" || clip === "content-box") {
-    insetL = insetT = insetR = insetB = bw;
+    insetT = bw.top; insetR = bw.right; insetB = bw.bottom; insetL = bw.left;
   }
   if (clip === "content-box") {
     const pad = parsePaddingShorthand(style.padding);
@@ -382,54 +486,85 @@ function paintBackground(ck, skCanvas, node, style, palette) {
 }
 
 function paintBorder(ck, skCanvas, node, style, palette) {
-  const b = parseBorder(style.border, palette);
-  if (!b || b.color[3] === 0 || b.width <= 0) return;
-  // CSS border fills the ring between the border-box (outer) and
-  // padding-box (inner). Skia's drawDRRect paints exactly that —
-  // outer rrect minus inner rrect. The Stroke approach we used
-  // before centers a stroke on the path, which for thick borders
-  // bleeds half the width outside the box and only draws the other
-  // half inside — visually a thin outline, not a CSS border.
-  const fill = makeFillPaint(ck, b.color);
-  const outerRadii = clampRadiiToBox(
-    resolveRadii(parseBorderRadius(style, palette), node.w, node.h),
-    node.w,
-    node.h,
-  );
-  const bw = b.width;
+  const sides = parseBorderSides(style, palette);
+  const hasAny = sides.top || sides.right || sides.bottom || sides.left;
+  if (!hasAny) return;
+
   const ol = node.x;
   const ot = node.y;
   const or = node.x + node.w;
   const ob = node.y + node.h;
-  const il = node.x + bw;
-  const it = node.y + bw;
-  const ir = node.x + node.w - bw;
-  const ib = node.y + node.h - bw;
 
-  // Per CSS-backgrounds §5.5.1, the padding-box (inner) corner radii
-  // are the outer radii minus the border-width on each side, clamped
-  // to zero.
-  const innerRadii = outerRadii && {
-    x: outerRadii.x.map((v) => Math.max(0, v - bw)),
-    y: outerRadii.y.map((v) => Math.max(0, v - bw)),
-  };
-
-  if (outerRadii) {
-    skCanvas.drawDRRect(
-      makeRRect(ck, ol, ot, or, ob, outerRadii),
-      makeRRect(ck, il, it, ir, ib, innerRadii || { x: [0, 0, 0, 0], y: [0, 0, 0, 0] }),
-      fill,
+  // Same-color same-width all-four-sides fast path: drawDRRect paints
+  // the ring in one shot (and honors border-radius without per-corner
+  // arc math). The slow path below draws each side as a trapezoid
+  // mitered diagonally to the outer corners — correct for differing
+  // widths/colors but a rect-rect difference for the uniform case.
+  if (uniformSolidBorder(sides)) {
+    const b = sides.top; // representative; all four sides identical
+    const fill = makeFillPaint(ck, b.color);
+    const outerRadii = clampRadiiToBox(
+      resolveRadii(parseBorderRadius(style, palette), node.w, node.h),
+      node.w,
+      node.h,
     );
-  } else {
-    // No corners — fast path: outer rect filled, inner rect cleared.
-    // drawDRRect with zero radii does the same thing in one call.
+    const innerRadii = outerRadii && {
+      x: outerRadii.x.map((v) => Math.max(0, v - b.width)),
+      y: outerRadii.y.map((v) => Math.max(0, v - b.width)),
+    };
     const zero = { x: [0, 0, 0, 0], y: [0, 0, 0, 0] };
     skCanvas.drawDRRect(
-      makeRRect(ck, ol, ot, or, ob, zero),
-      makeRRect(ck, il, it, ir, ib, zero),
+      makeRRect(ck, ol, ot, or, ob, outerRadii || zero),
+      makeRRect(
+        ck,
+        ol + b.width, ot + b.width,
+        or - b.width, ob - b.width,
+        innerRadii || zero,
+      ),
       fill,
     );
+    fill.delete();
+    return;
   }
+
+  // Per-side painter: each side is a trapezoid from the outer corner
+  // pair to the inner corner pair, mitered along the box diagonals.
+  // Border-radius is currently ignored in this slow path — the few
+  // tests that mix per-side widths with rounded corners are rare and
+  // would need per-corner arc tessellation.
+  const il = ol + (sides.left?.width || 0);
+  const it = ot + (sides.top?.width || 0);
+  const ir = or - (sides.right?.width || 0);
+  const ib = ob - (sides.bottom?.width || 0);
+
+  if (sides.top) paintBorderSide(ck, skCanvas, [ol, ot, or, ot, ir, it, il, it], sides.top.color);
+  if (sides.right) paintBorderSide(ck, skCanvas, [or, ot, or, ob, ir, ib, ir, it], sides.right.color);
+  if (sides.bottom) paintBorderSide(ck, skCanvas, [or, ob, ol, ob, il, ib, ir, ib], sides.bottom.color);
+  if (sides.left) paintBorderSide(ck, skCanvas, [ol, ob, ol, ot, il, it, il, ib], sides.left.color);
+}
+
+function uniformSolidBorder(sides) {
+  const t = sides.top, r = sides.right, b = sides.bottom, l = sides.left;
+  if (!t || !r || !b || !l) return false;
+  if (t.width !== r.width || t.width !== b.width || t.width !== l.width) return false;
+  return colorsEqual(t.color, r.color) && colorsEqual(t.color, b.color) && colorsEqual(t.color, l.color);
+}
+
+function colorsEqual(a, b) {
+  return a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3];
+}
+
+// Paint a four-point border trapezoid (outer1, outer2, inner2, inner1).
+function paintBorderSide(ck, skCanvas, pts, color) {
+  const path = new ck.Path();
+  path.moveTo(pts[0], pts[1]);
+  path.lineTo(pts[2], pts[3]);
+  path.lineTo(pts[4], pts[5]);
+  path.lineTo(pts[6], pts[7]);
+  path.close();
+  const fill = makeFillPaint(ck, color);
+  skCanvas.drawPath(path, fill);
+  path.delete();
   fill.delete();
 }
 
@@ -454,9 +589,11 @@ function paintContent(ck, skCanvas, node, style, ctx) {
 // background-origin chooses the area for image POSITION;
 // background-clip chooses the area for image VISIBILITY.
 function namedBox(node, style, kind, palette) {
-  const bw = borderWidth(style.border, palette);
+  const bw = borderWidths(style, palette);
   let il = 0, it = 0, ir = 0, ib = 0;
-  if (kind === "padding-box" || kind === "content-box") il = it = ir = ib = bw;
+  if (kind === "padding-box" || kind === "content-box") {
+    it = bw.top; ir = bw.right; ib = bw.bottom; il = bw.left;
+  }
   if (kind === "content-box") {
     const pad = parsePaddingShorthand(style.padding);
     it += pad.top;

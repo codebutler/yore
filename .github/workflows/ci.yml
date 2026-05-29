@@ -37,4 +37,9 @@ jobs:
         with:
           bun-version: 1.3.11
       - run: bun install --frozen-lockfile
+      # The WPT test corpus is a sparse, blob-filtered submodule
+      # (only css/css-backgrounds; full WPT is ~2-3 GB, our slice
+      # is ~7 MB). Only the `test` task reads it.
+      - if: matrix.task == 'test'
+        run: scripts/wpt/setup-corpus.sh
       - run: bun run ${{ matrix.task }}

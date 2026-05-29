@@ -3,8 +3,9 @@ import { test, expect } from "bun:test";
 import { readFileSync } from "node:fs";
 import { parseHtml, collectStyleSheets, parseStylesheet, buildBoxTree } from "./html-to-box.js";
 
-const fixtureDir = new URL("./cases/", import.meta.url).pathname;
-const readFixture = (rel) => readFileSync(fixtureDir + rel, "utf8");
+// WPT vendored as a sparse-checkout submodule under wpt-corpus/.
+const wptDir = new URL("./wpt-corpus/css/css-backgrounds/", import.meta.url).pathname;
+const readFixture = (rel) => readFileSync(wptDir + rel, "utf8");
 
 // ── parseHtml ─────────────────────────────────────────────────────────
 
@@ -234,14 +235,16 @@ test("buildBoxTree: pseudo-class selector marks rule unsupported but no skip if 
 
 // ── buildBoxTree: real WPT fixtures ──────────────────────────────────
 
-test("buildBoxTree: real fixture background-clip-content-box-001", () => {
-  const out = buildBoxTree(readFixture("background-clip-content-box-001.html"));
-  // This test uses position: absolute → should skip.
-  expect(out.skipReason).toMatch(/position/);
+test("buildBoxTree: real WPT background-clip-002 → skip (position relative)", () => {
+  const out = buildBoxTree(readFixture("background-clip-002.html"));
+  expect(out.skipReason).toBeTruthy();
 });
 
-test("buildBoxTree: real fixture background-clip-002", () => {
-  const out = buildBoxTree(readFixture("background-clip-002.html"));
-  // Uses position: relative + bottom → skip.
-  expect(out.skipReason).toBeTruthy();
+test("buildBoxTree: real WPT background-clip-002-ref → renderable subset", () => {
+  // The reference for background-clip-002 is a plain green div with
+  // width/height + a `<p>` instruction we drop. No skip expected.
+  const out = buildBoxTree(readFixture("reference/background-clip-002-ref.html"));
+  expect(out.skipReason).toBeNull();
+  expect(out.tree.children.length).toBe(1);
+  expect(out.tree.children[0].style.backgroundColor).toBe("green");
 });

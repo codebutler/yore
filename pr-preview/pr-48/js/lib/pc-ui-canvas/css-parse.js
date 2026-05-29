@@ -1,0 +1,238 @@
+// Canvas-side CSS string parser. The canvas backend must run without
+// the browser's CSS parser (target: future non-browser renderers like
+// SDL/Skia). We vendor css-tree for full CSS-spec parsing + lexer
+// validation, then walk the AST into the structured forms our Yoga
+// binding consumes.
+//
+// For features Yoga's fork can't honor (min-content/max-content,
+// fit-content, [line-name], subgrid, calc, var(...) not coming from
+// pc-ui's token system), we warn once with the prop name + feature
+// and fall back to a sensible default (auto / span 1).
+
+import { parse, lexer } from "csstree";
+import { FR, PX, PERCENT, MINMAX, AUTO } from "../pc-ui-recipes/grid.js";
+
+const warned = new Set();
+function warnOnce(propName, feature, detail) {
+  const key = `${propName}:${feature}`;
+  if (warned.has(key)) return;
+  warned.add(key);
+  // eslint-disable-next-line no-console
+  console.warn(
+    `[pc-ui-canvas] '${propName}' — '${feature}' is not honored on the canvas backend (${detail}). Falling back to a default.`,
+  );
+}
+
+// --- track-list parsing ---------------------------------------------------
+
+// "1fr 120px auto" → [{kind:FR,value:1}, {kind:PX,value:120}, {kind:AUTO}]
+// "repeat(3, 1fr)" → [{kind:FR,value:1}, {kind:FR,value:1}, {kind:FR,value:1}]
+// "minmax(100px, 1fr)" → [{kind:MINMAX, min:{kind:PX,value:100}, max:{kind:FR,value:1}}]
+//
+// Returns null on lexer-validation failure (caller can decide what to do).
+export function parseTracksString(value, propName = "cols") {
+  if (typeof value !== "string") return null;
+
+  // css-tree's lexer validates against the spec for the property name.
+  // We borrow `grid-template-columns` — it's the canonical property
+  // whose grammar covers a track list.
+  const ast = parse(value, { context: "value" });
+  const match = lexer.matchProperty("grid-template-columns", ast);
+  if (match.error) {
+    // eslint-disable-next-line no-console
+    console.warn(
+      `[pc-ui-canvas] '${propName}' — invalid CSS track list: ${value}. ${match.error.message}`,
+    );
+    return [{ kind: AUTO }];
+  }
+
+  // Walk the top-level children of the Value node and collect tracks.
+  const tracks = [];
+  for (const node of ast.children) {
+    const track = nodeToTrack(node, propName);
+    if (Array.isArray(track)) tracks.push(...track);
+    else if (track) tracks.push(track);
+    // Whitespace nodes are filtered automatically by css-tree's Value
+    // children (it doesn't include them as separate items in the list).
+  }
+  return tracks.length > 0 ? tracks : [{ kind: AUTO }];
+}
+
+function nodeToTrack(node, propName) {
+  switch (node.type) {
+    case "Dimension": {
+      const v = parseFloat(node.value);
+      if (node.unit === "fr") return { kind: FR, value: v };
+      if (node.unit === "px") return { kind: PX, value: v };
+      if (node.unit === "%") return { kind: PERCENT, value: v };
+      warnOnce(propName, node.unit, `unit '${node.unit}' is not supported`);
+      return { kind: AUTO };
+    }
+    case "Percentage": {
+      return { kind: PERCENT, value: parseFloat(node.value) };
+    }
+    case "Number": {
+      // Bare number — interpret as fr (matches our `cols: 4` shorthand).
+      return { kind: FR, value: parseFloat(node.value) };
+    }
+    case "Identifier": {
+      if (node.name === "auto") return { kind: AUTO };
+      if (node.name === "min-content" || node.name === "max-content") {
+        warnOnce(propName, node.name, "Yoga has no <intrinsic-size> equivalent");
+        return { kind: AUTO };
+      }
+      warnOnce(propName, node.name, `identifier '${node.name}' is not recognized`);
+      return { kind: AUTO };
+    }
+    case "Function": {
+      switch (node.name) {
+        case "minmax": {
+          const args = functionArgs(node);
+          if (args.length !== 2) return { kind: AUTO };
+          return {
+            kind: MINMAX,
+            min: nodeToTrack(args[0], propName),
+            max: nodeToTrack(args[1], propName),
+          };
+        }
+        case "repeat": {
+          const args = functionArgs(node);
+          if (args.length < 2) return { kind: AUTO };
+          const count = args[0];
+          if (count.type !== "Number") {
+            warnOnce(propName, `repeat(${count.type})`, "only fixed repeat counts are honored");
+            return { kind: AUTO };
+          }
+          const n = parseInt(count.value, 10);
+          // Remaining args are the track list to repeat.
+          const inner = [];
+          for (let i = 1; i < args.length; i++) {
+            const t = nodeToTrack(args[i], propName);
+            if (Array.isArray(t)) inner.push(...t);
+            else if (t) inner.push(t);
+          }
+          const out = [];
+          for (let i = 0; i < n; i++) for (const t of inner) out.push(t);
+          return out;
+        }
+        case "fit-content":
+          warnOnce(propName, "fit-content()", "Yoga has no fit-content equivalent");
+          return { kind: AUTO };
+        case "calc":
+          warnOnce(propName, "calc()", "Yoga doesn't evaluate arithmetic expressions");
+          return { kind: AUTO };
+        case "var":
+          warnOnce(propName, "var(...)", "use pc-ui token helpers instead");
+          return { kind: AUTO };
+        default:
+          warnOnce(propName, `${node.name}()`, "function is not supported");
+          return { kind: AUTO };
+      }
+    }
+    case "Brackets":
+      // [line-name] — Yoga has no named lines.
+      warnOnce(propName, "[line-name]", "Yoga has no named grid lines");
+      return null;
+    default:
+      return null;
+  }
+}
+
+// Extract comma-separated args from a Function node, with whitespace
+// implicit children flattened back into individual nodes for our walker.
+// css-tree returns a List of Nodes — commas are 'Operator' nodes with
+// value: ','. Spaces are stripped.
+function functionArgs(fnNode) {
+  const groups = [[]];
+  for (const child of fnNode.children) {
+    if (child.type === "Operator" && child.value === ",") groups.push([]);
+    else groups[groups.length - 1].push(child);
+  }
+  // Each group should normally have a single semantic node; if a group
+  // has multiple (e.g., a tracklist inside repeat()), we return the first
+  // node directly when there's one, or wrap into a synthetic list.
+  return groups.map((g) => (g.length === 1 ? g[0] : { type: "_Group", children: g }));
+}
+
+// --- placement parsing ----------------------------------------------------
+
+// "2 / span 3" → { start: 2, span: 3 }
+// "2 / 4"      → { start: 2, end: 4 }
+// "span 2"     → { span: 2 }
+// "1"          → { start: 1 }
+// "auto"       → null (use Yoga default)
+export function parsePlacementString(value, propName = "gridCol") {
+  if (typeof value !== "string") return null;
+
+  const ast = parse(value, { context: "value" });
+  const match = lexer.matchProperty("grid-column", ast);
+  if (match.error) {
+    // eslint-disable-next-line no-console
+    console.warn(
+      `[pc-ui-canvas] '${propName}' — invalid CSS placement: ${value}. ${match.error.message}`,
+    );
+    return null;
+  }
+
+  // Split on '/' (an Operator node with value '/').
+  const sides = [[]];
+  for (const child of ast.children) {
+    if (child.type === "Operator" && child.value === "/") sides.push([]);
+    else sides[sides.length - 1].push(child);
+  }
+  if (sides.length === 0) return null;
+
+  const parseSide = (nodes) => {
+    let span = null;
+    let line = null;
+    for (const n of nodes) {
+      if (n.type === "Identifier" && n.name === "span") span = 1;
+      else if (n.type === "Identifier" && n.name === "auto") {
+        /* nothing — auto */
+      } else if (n.type === "Number") {
+        if (span != null) span = parseInt(n.value, 10);
+        else line = parseInt(n.value, 10);
+      } else if (n.type === "Identifier") {
+        warnOnce(propName, n.name, "grid-line identifiers (custom-ident) are not supported");
+      }
+    }
+    return { line, span };
+  };
+
+  const start = parseSide(sides[0]);
+  const end = sides[1] ? parseSide(sides[1]) : null;
+
+  const out = {};
+  if (start.line != null) out.start = start.line;
+  if (start.span != null) {
+    // "span N" on the start half means span (with no explicit start line).
+    out.span = start.span;
+  }
+  if (end) {
+    if (end.span != null) out.span = end.span;
+    else if (end.line != null) out.end = end.line;
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
+// --- gap parsing ----------------------------------------------------------
+
+// "8" / "8px" / "8px 12px" → number or {x, y}
+export function parseGapString(value, propName = "gap") {
+  if (typeof value !== "string") return null;
+  const ast = parse(value, { context: "value" });
+  const lens = [];
+  for (const child of ast.children) {
+    if (child.type === "Dimension" || child.type === "Number") {
+      const v = parseFloat(child.value);
+      if (child.type === "Number" || child.unit === "px") lens.push(v);
+      else {
+        warnOnce(propName, child.unit, `'${child.unit}' gap is not supported (use px)`);
+        return null;
+      }
+    }
+  }
+  if (lens.length === 0) return null;
+  if (lens.length === 1) return lens[0];
+  return { x: lens[1], y: lens[0] };
+}

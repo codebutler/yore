@@ -1,0 +1,152 @@
+// Wren scripting runtime. Loads the Wren VM (compiled to WASM in vendor/wren/,
+// built by vendor/wren/build.sh) and hands out persistent, isolated VMs.
+//
+// Each createVM() is an independent WrenVM: its modules, variables and heap
+// are its own, so two VMs never see each other's state. Interpreting more
+// source into the same VM reuses its "main" module, so a `var` from one
+// interpret is visible to the next — that's how a caller runs a program in
+// pieces that share scope.
+//
+// Host interaction is dynamic and lives entirely in JS. A VM is created with a
+// `write` sink, an `onError` callback, and a `methods` table. A script reaches
+// the host through the single generic foreign primitive the shim binds,
+// `__Host.call(name, arg)` (both strings, returns a string); a caller layers
+// any nice Wren API (Slide.*, Store.*, …) on top as plain Wren that calls it.
+// Adding a host method is therefore pure JS — no C, no rebuild.
+//
+// Why interprets are serialised: the module is built with Emscripten ASYNCIFY
+// so a host method can block the Wren fiber on a JS promise. ASYNCIFY keeps
+// one suspended stack per module instance, so interprets run one at a time
+// across ALL VMs via `tail`. (VM *state* is isolated regardless; only
+// execution is serialised — moot on JS's single thread.)
+
+import createWrenModule from "../../vendor/wren/wren.mjs";
+import { loadStdlibSource, stdlibMethods } from "./stdlib.js";
+
+let modulePromise = null;
+function loadModule() {
+  if (!modulePromise) modulePromise = createWrenModule();
+  return modulePromise;
+}
+
+// id → { write, methods, onError }, keyed by the integer the C side stores in
+// each VM's userData and passes back on every write / error / call.
+const hosts = new Map();
+const noop = () => {};
+
+globalThis.__wrenHosts = {
+  write(id, text) {
+    const h = hosts.get(id);
+    if (h) h.write(text);
+  },
+  error(id, type, module, line, message) {
+    const h = hosts.get(id);
+    if (h && h.onError) h.onError(type, module, line, message);
+  },
+  async call(id, name, arg) {
+    const h = hosts.get(id);
+    const fn = h && h.methods[name];
+    if (!fn) return "";
+    const r = await fn(arg);
+    return r == null ? "" : String(r);
+  },
+};
+
+// The generic foreign primitive every host call funnels through, defined once
+// per VM as the first interpret. Callers' Wren APIs are sugar over it. (Not
+// `__Host` — a leading `__` makes Wren parse the name as a static field.)
+// Used only when `stdlib: false`; the stdlib bundle defines its own richer
+// Host class (with callJSON) on top of the same foreign declaration.
+const HOST_CLASS = "class Host {\n  foreign static call(name, arg)\n}\n";
+
+let tail = Promise.resolve();
+/**
+ * @param {() => Promise<number>} job
+ * @returns {Promise<number>}
+ */
+function enqueue(job) {
+  const p = tail.then(job, job);
+  tail = p.then(noop, noop); // keep the chain alive past a failed run
+  return p;
+}
+
+async function interpret(Module, id, source) {
+  const ptr = allocUtf8(Module, String(source ?? ""));
+  try {
+    return await Module.ccall("wren_vm_interpret", "number", ["number", "number"], [id, ptr], {
+      async: true,
+    });
+  } finally {
+    Module._free(ptr);
+  }
+}
+
+/**
+ * Create an isolated, persistent Wren VM.
+ *
+ * With `stdlib: true`, the VM boots with the pc Wren stdlib already
+ * interpreted into its main module: Host.callJSON, JSON, Ensure,
+ * Runtime, VFS, Dialog, Clipboard, Time. Caller's `methods` are merged
+ * over `stdlibMethods()` so a caller can override a stdlib host method
+ * by registering the same name. Default off — existing callers that
+ * register only raw Host.call methods (slide/buzz/surf/weave) are
+ * unaffected and don't pay the stdlib parse cost.
+ *
+ * @param {{
+ *   write?: (text: string) => void,
+ *   methods?: Record<string, (arg: string) => unknown>,
+ *   onError?: (type: number, module: string, line: number, message: string) => void,
+ *   stdlib?: boolean,
+ * }} [opts]
+ * @returns {Promise<{
+ *   id: number,
+ *   interpret: (source: string) => Promise<number>,
+ *   dispose: () => void,
+ * }>} interpret resolves to the Wren result (0 ok / 1 compile / 2 runtime).
+ */
+export async function createVM(opts = {}) {
+  const Module = await loadModule();
+  const id = Module.ccall("wren_vm_new", "number", [], []);
+  if (id < 0) throw new Error("wren: VM table full");
+  // vmRef gives stdlib methods (Bus, future) a handle they can fill in
+  // after createVM completes — at the time stdlibMethods() runs, the
+  // VM's interpret/dispose closures don't exist yet. `disposers` is the
+  // teardown hook list run before wren_vm_free; stdlib registers per-VM
+  // cleanup (bus unsubs, etc.) into it.
+  const vmRef = { id, vm: null, disposers: [] };
+  const methods = opts.stdlib
+    ? { ...stdlibMethods({ vmRef }), ...(opts.methods || {}) }
+    : opts.methods || {};
+  hosts.set(id, {
+    write: opts.write || noop,
+    methods,
+    onError: opts.onError,
+  });
+  const bootstrap = opts.stdlib ? await loadStdlibSource() : HOST_CLASS;
+  await enqueue(() => interpret(Module, id, bootstrap));
+  const vm = {
+    id,
+    interpret: (source) => enqueue(() => interpret(Module, id, source)),
+    dispose() {
+      for (const fn of vmRef.disposers) {
+        try {
+          fn();
+        } catch (e) {
+          console.warn("[wren] disposer threw:", e);
+        }
+      }
+      vmRef.disposers.length = 0;
+      Module.ccall("wren_vm_free", null, ["number"], [id]);
+      hosts.delete(id);
+    },
+  };
+  vmRef.vm = vm;
+  return vm;
+}
+
+function allocUtf8(Module, str) {
+  const bytes = Module.lengthBytesUTF8(str) + 1;
+  const ptr = Module._malloc(bytes);
+  Module.stringToUTF8(str, ptr, bytes);
+  return ptr;
+}

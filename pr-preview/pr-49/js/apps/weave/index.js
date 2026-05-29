@@ -59,6 +59,39 @@ function storedSplit() {
     return 0.5;
   }
 }
+// Map that fires a "change" event after every set/delete/clear. Backs
+// Weave's preview store so the Store tab + any future observer refresh
+// without the writer (render.js's storeOverlay path, the Store tab's own
+// handlers) having to know who's watching. Reads pass through unchanged.
+class EventMap extends Map {
+  constructor() {
+    super();
+    this._target = new EventTarget();
+  }
+  set(k, v) {
+    super.set(k, v);
+    this._target.dispatchEvent(new Event("change"));
+    return this;
+  }
+  delete(k) {
+    const r = super.delete(k);
+    this._target.dispatchEvent(new Event("change"));
+    return r;
+  }
+  clear() {
+    super.clear();
+    this._target.dispatchEvent(new Event("change"));
+  }
+  // Subscribe to "change" events. Returns an unsubscribe function. Fires
+  // synchronously after each mutation; if a mutation burst could cause N
+  // redundant renders, coalesce on the subscriber side (queueMicrotask).
+  subscribe(fn) {
+    const h = () => fn();
+    this._target.addEventListener("change", h);
+    return () => this._target.removeEventListener("change", h);
+  }
+}
+
 function starterIndex(hostname) {
   return `# Welcome to ${hostname}
 
@@ -89,8 +122,14 @@ export function create() {
   // + Store-tab edits/deletes/clears all operate against it, never the real
   // DB. The author tests against this sandbox; the live KV is inspected from
   // the separate Server app.
-  const previewStore = new Map();
+  //
+  // An EventMap so every mutation (render.js's overlay writes, the Store
+  // tab's edit/delete/clear/reseed) fires a "change" event the Store view
+  // subscribes to — no polling, no chasing each mutation site with a
+  // manual renderStore() call.
+  const previewStore = new EventMap();
   let previewStoreSeeded = false;
+  let storeRefreshScheduled = false;
   // Tree state: which folders are open, and the folder new items land in
   // (a selected folder, else the open page's folder, else the site root).
   const expanded = new Set();
@@ -127,12 +166,16 @@ export function create() {
     if (win) hideWindowGroup(win);
   }
 
+  let unsubPreviewStore = null;
+
   function onQuit() {
     clearTimeout(saveTimer);
     clearTimeout(statusTimer);
     clearTimeout(previewTimer);
     if (editor) editor.destroy();
     editor = null;
+    if (unsubPreviewStore) unsubPreviewStore();
+    unsubPreviewStore = null;
     win = null;
     els = null;
     pages = [];
@@ -270,6 +313,18 @@ export function create() {
     // Dev-pane tabs: Preview (iframe) / Store / Request / Console.
     els.devtabs.addEventListener("tab-change", (/** @type {CustomEvent} */ e) => {
       showDevView(e.detail.value);
+    });
+    // previewStore mutations (render.js's overlay writes during a render,
+    // the Store tab's edit/delete/clear/reseed) fire here. Coalesce into one
+    // refresh per microtask so a render that writes N keys causes one re-
+    // render, not N. Only re-renders if the Store tab is the current view.
+    unsubPreviewStore = previewStore.subscribe(() => {
+      if (storeRefreshScheduled) return;
+      storeRefreshScheduled = true;
+      queueMicrotask(() => {
+        storeRefreshScheduled = false;
+        if (els && els.store && !els.store.hidden) renderStore();
+      });
     });
     // Changing any request-simulator field re-renders the preview with the
     // simulated request context.
@@ -836,9 +891,8 @@ export function create() {
     }
     els.previewFrame.srcdoc = wrapPageDoc(out, { html: isHtmlPath(currentPath) });
     renderConsole(entries);
-    // Writes land in previewStore; refresh the Store inspector if it's open
-    // so the user sees the just-submitted entry there too.
-    if (els.store && !els.store.hidden) renderStore();
+    // Writes land in previewStore via render.js's overlay path; the Store
+    // tab gets refreshed by the EventMap subscription wired in wireUp.
   }
 
   // Build the request context from the Request-simulator fields, mirroring how
@@ -921,7 +975,6 @@ export function create() {
       mkButton("Clear all", "px-trash", async () => {
         if (await confirmDialog("Clear the preview store? (The live store is untouched.)")) {
           previewStore.clear();
-          await renderStore();
           schedulePreview();
         }
       }),
@@ -931,7 +984,6 @@ export function create() {
         previewStore.clear();
         previewStoreSeeded = false;
         await ensurePreviewStore();
-        await renderStore();
         schedulePreview();
       }),
     );
@@ -961,15 +1013,13 @@ export function create() {
         const next = await promptDialog(`Value for "${k}"`, { defaultValue: String(snap[k]) });
         if (next == null) return;
         previewStore.set(k, coerceValue(next));
-        await renderStore();
         schedulePreview();
       });
       const tdDel = document.createElement("td");
       tdDel.className = "store-del";
       tdDel.appendChild(
-        mkButton("", "px-close", async () => {
+        mkButton("", "px-close", () => {
           previewStore.delete(k);
-          await renderStore();
           schedulePreview();
         }),
       );

@@ -480,6 +480,138 @@ function stringifyLeaves(leaves) {
   return generate({ type: "Value", children: /** @type {any} */ (leaves), loc: null });
 }
 
+// --- background-repeat ----------------------------------------------------
+
+// `<repeat-style>` = repeat-x | repeat-y | [repeat | no-repeat | space | round]{1,2}
+// Returns { x, y } where each is one of "repeat" / "no-repeat" / "space" / "round".
+// The two-axis shorthands repeat-x / repeat-y expand to (repeat, no-repeat)
+// and (no-repeat, repeat) respectively. A single value applies to both axes.
+export function parseBackgroundRepeat(value, propName = "background-repeat") {
+  const ast = parseValue(value, propName);
+  if (!ast) return { x: "repeat", y: "repeat" };
+  const tokens = [];
+  for (const child of ast.children) {
+    if (child.type === "Identifier") tokens.push(child.name);
+  }
+  if (tokens.length === 0) return { x: "repeat", y: "repeat" };
+  if (tokens[0] === "repeat-x") return { x: "repeat", y: "no-repeat" };
+  if (tokens[0] === "repeat-y") return { x: "no-repeat", y: "repeat" };
+  const x = tokens[0];
+  const y = tokens[1] || tokens[0];
+  return { x, y };
+}
+
+// --- background-position --------------------------------------------------
+
+// Parse `background-position` to { x, y } where each is either a number of
+// pixels (offset from the START of the axis — TL after sign-flip), or a
+// percentage value (numeric, e.g. 50 for "50%"). Keywords resolve to %ages:
+// left/top = 0%, center = 50%, right/bottom = 100%.
+//
+// Supports 1, 2 length/percentage/keyword tokens (4-token "edge offset"
+// syntax is rarer and TODO).
+const POS_KEYWORDS_X = { left: 0, center: 50, right: 100 };
+const POS_KEYWORDS_Y = { top: 0, center: 50, bottom: 100 };
+
+function readPos(tok, axis) {
+  if (!tok) return { kind: "pct", value: axis === "x" ? 0 : 50 };
+  if (tok.type === "Percentage") return { kind: "pct", value: parseFloat(tok.value) };
+  if (tok.type === "Dimension" && tok.unit === "px") {
+    return { kind: "px", value: parseFloat(tok.value) };
+  }
+  if (tok.type === "Number") return { kind: "px", value: parseFloat(tok.value) };
+  if (tok.type === "Identifier") {
+    const table = axis === "x" ? POS_KEYWORDS_X : POS_KEYWORDS_Y;
+    if (tok.name in table) return { kind: "pct", value: table[tok.name] };
+    if (tok.name === "center") return { kind: "pct", value: 50 };
+  }
+  return null;
+}
+
+export function parseBackgroundPosition(value, propName = "background-position") {
+  const ast = parseValue(value, propName);
+  if (!ast) return { x: { kind: "pct", value: 0 }, y: { kind: "pct", value: 0 } };
+  const tokens = [];
+  for (const child of ast.children) {
+    if (
+      child.type === "Identifier" ||
+      child.type === "Percentage" ||
+      child.type === "Dimension" ||
+      child.type === "Number"
+    ) {
+      tokens.push(child);
+    }
+  }
+  // Identifier tokens identify which axis they belong to; numeric tokens
+  // fall in the next available axis position-style.
+  let xTok = null;
+  let yTok = null;
+  for (const t of tokens) {
+    if (t.type === "Identifier") {
+      if (t.name in POS_KEYWORDS_X && xTok == null && !(t.name in POS_KEYWORDS_Y && yTok != null)) {
+        xTok = t;
+      } else if (t.name in POS_KEYWORDS_Y && yTok == null) {
+        yTok = t;
+      } else if (t.name === "center") {
+        if (!xTok) xTok = t;
+        else if (!yTok) yTok = t;
+      }
+    } else {
+      if (!xTok) xTok = t;
+      else if (!yTok) yTok = t;
+    }
+  }
+  return {
+    x: readPos(xTok, "x") || { kind: "pct", value: 0 },
+    y: readPos(yTok, "y") || { kind: "pct", value: 50 },
+  };
+}
+
+// --- background-size ------------------------------------------------------
+
+// Parse `background-size` to one of:
+//   { kind: "cover" }
+//   { kind: "contain" }
+//   { w: <px|pct|"auto">, h: <px|pct|"auto"> }
+// Where each dimension is { kind: "px"|"pct"|"auto", value? }.
+function readSize(tok) {
+  if (!tok) return { kind: "auto" };
+  if (tok.type === "Identifier" && tok.name === "auto") return { kind: "auto" };
+  if (tok.type === "Percentage") return { kind: "pct", value: parseFloat(tok.value) };
+  if (tok.type === "Dimension" && tok.unit === "px") {
+    return { kind: "px", value: parseFloat(tok.value) };
+  }
+  if (tok.type === "Number") return { kind: "px", value: parseFloat(tok.value) };
+  return { kind: "auto" };
+}
+
+export function parseBackgroundSize(value, propName = "background-size") {
+  const ast = parseValue(value, propName);
+  if (!ast) return { w: { kind: "auto" }, h: { kind: "auto" } };
+  // Single keyword: cover or contain.
+  for (const child of ast.children) {
+    if (child.type === "Identifier") {
+      if (child.name === "cover") return { kind: "cover" };
+      if (child.name === "contain") return { kind: "contain" };
+    }
+  }
+  const tokens = [];
+  for (const child of ast.children) {
+    if (
+      child.type === "Identifier" ||
+      child.type === "Percentage" ||
+      child.type === "Dimension" ||
+      child.type === "Number"
+    ) {
+      tokens.push(child);
+    }
+  }
+  return {
+    w: readSize(tokens[0]) || { kind: "auto" },
+    h: readSize(tokens[1]) || { kind: "auto" },
+  };
+}
+
 // --- gap parsing ----------------------------------------------------------
 
 // "8" / "8px" / "8px 12px" → number or {x, y}

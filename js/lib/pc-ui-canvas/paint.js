@@ -27,6 +27,7 @@ import { resolveIconUrl } from "../pc-ui-recipes/icon.js";
 import { activeTokens, resolveVarRefs } from "../pc-ui-recipes/tokens.js";
 import { getCanvasKit, parseRgbColor, getTypeface } from "./skia.js";
 import { getIcon, loadIcon } from "./icon-cache.js";
+import { getImage, loadImage, extractUrl } from "./image-cache.js";
 import { fitContain } from "./svg-icon.js";
 import { schedulePaint } from "./scheduler.js";
 import { parseBorderShorthand, parseBorderRadiusShorthand } from "./css-parse.js";
@@ -214,7 +215,11 @@ function makeStrokePaint(ck, color, width) {
 // harness paints white, etc. This matches CSS's separation between
 // the viewport (initial-containing-block) background and the document
 // box tree.
-export function paintTree(skCanvas, root, logicalW, logicalH) {
+// `baseUrl` resolves CSS `url(...)` references in declarations like
+// `background-image: url(support/foo.png)`. Browser callers (defineApp)
+// pass `location.href`; test callers (render-headless) pass the WPT
+// case's `file://` URL. Optional — when omitted, paint skips images.
+export function paintTree(skCanvas, root, logicalW, logicalH, baseUrl = null) {
   const ck = getCanvasKit();
   if (!ck) return;
   void logicalW;
@@ -228,10 +233,11 @@ export function paintTree(skCanvas, root, logicalW, logicalH) {
     fontFamily: '"VT323", monospace',
     fontSize: 14,
   };
-  for (const c of root.children) paintNode(ck, skCanvas, c, initialStyle, palette);
+  const ctx = { palette, baseUrl };
+  for (const c of root.children) paintNode(ck, skCanvas, c, initialStyle, ctx);
 }
 
-function paintNode(ck, skCanvas, node, inheritedStyle, palette) {
+function paintNode(ck, skCanvas, node, inheritedStyle, ctx) {
   if (!node || node.x == null) return;
   if (node.type === "#text") return; // primitive #text nodes carry the parent's text via props
   // display: none and any zero-sized box: nothing to paint and nothing
@@ -246,9 +252,12 @@ function paintNode(ck, skCanvas, node, inheritedStyle, palette) {
   });
   const style = cascade(inheritedStyle, resolved);
 
-  paintBackground(ck, skCanvas, node, style, palette);
-  paintBorder(ck, skCanvas, node, style, palette);
-  paintContent(ck, skCanvas, node, style, palette);
+  // CSS paint order: background-color, then background-image (over color),
+  // then border, then content.
+  paintBackground(ck, skCanvas, node, style, ctx.palette);
+  paintBackgroundImage(ck, skCanvas, node, style, ctx);
+  paintBorder(ck, skCanvas, node, style, ctx.palette);
+  paintContent(ck, skCanvas, node, style, ctx);
 }
 
 function paintBackground(ck, skCanvas, node, style, palette) {
@@ -347,16 +356,62 @@ function paintBorder(ck, skCanvas, node, style, palette) {
 // Content: one of text, icon, or recurse into children. Mutually
 // exclusive in the widget API — but if a node specifies both, text
 // wins (matches the "first applicable" pattern).
-function paintContent(ck, skCanvas, node, style, palette) {
+function paintContent(ck, skCanvas, node, style, ctx) {
   if (node.props.text != null && node.props.text !== "") {
-    paintTextContent(ck, skCanvas, node, style, palette);
+    paintTextContent(ck, skCanvas, node, style, ctx.palette);
     return;
   }
   if (node.props.icon) {
-    paintIconContent(ck, skCanvas, node, style, palette);
+    paintIconContent(ck, skCanvas, node, style, ctx.palette);
     return;
   }
-  for (const c of node.children) paintNode(ck, skCanvas, c, style, palette);
+  for (const c of node.children) paintNode(ck, skCanvas, c, style, ctx);
+}
+
+// CSS `background-image`. First cut: single `url(...)` layer, drawn
+// at its natural size in the box's top-left corner, clipped to the
+// box bounds. background-position / -size / -repeat come in follow-up
+// commits — defaults (top-left / auto / repeat) approximate enough for
+// many WPT cases where the image happens to fill the box.
+function paintBackgroundImage(ck, skCanvas, node, style, ctx) {
+  if (!ctx.baseUrl) return;
+  const bgi = style.backgroundImage;
+  if (!bgi || bgi === "none") return;
+  const rawUrl = extractUrl(bgi);
+  if (!rawUrl) return; // gradients / image-set / element() — not yet supported
+
+  let absUrl;
+  try {
+    absUrl = new URL(rawUrl, ctx.baseUrl).href;
+  } catch {
+    return;
+  }
+
+  const img = getImage(absUrl);
+  if (!img) {
+    loadImage(absUrl)
+      .then(() => schedulePaint())
+      .catch((e) => console.warn("[pc-ui-canvas] image load failed:", absUrl, e.message));
+    return;
+  }
+
+  const iw = img.width();
+  const ih = img.height();
+  if (iw <= 0 || ih <= 0) return;
+
+  // Clip to the box bounds — background-image always respects the
+  // background painting area (default border-box). Background-clip
+  // refinement (padding-box/content-box for the image) is a follow-up.
+  skCanvas.save();
+  skCanvas.clipRect(
+    ck.LTRBRect(node.x, node.y, node.x + node.w, node.y + node.h),
+    ck.ClipOp.Intersect,
+    true,
+  );
+  const dst = ck.LTRBRect(node.x, node.y, node.x + iw, node.y + ih);
+  const src = ck.LTRBRect(0, 0, iw, ih);
+  skCanvas.drawImageRect(img, src, dst, null);
+  skCanvas.restore();
 }
 
 function paintTextContent(ck, skCanvas, node, style, palette) {

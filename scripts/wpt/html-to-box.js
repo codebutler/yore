@@ -25,6 +25,23 @@
 // Specificity is the standard (ids, classes, type) triple.
 
 import { parse as cssParse, generate as cssGenerate } from "css-tree";
+import { expandBackgroundShorthand } from "../../js/lib/pc-ui-canvas/css-parse.js";
+
+// CSS shorthand properties our paint pipeline understands as
+// shorthands. Each entry maps the shorthand property NAME (hyphen-
+// cased) to a function that takes the shorthand value string and
+// returns a `{longhandName: value}` map (hyphen-cased). We expand
+// these at cascade-merge time so paint only ever reads longhands.
+//
+// Per CSS, the shorthand sets every longhand it covers — slots the
+// declaration didn't explicitly set get their CSS initial value.
+// Our expanders currently omit unset slots (cascade fills them in if
+// a later longhand is set; otherwise they fall to the paint defaults).
+// That's a small deviation from spec for the "shorthand-then-longhand
+// override" case, which doesn't appear in our current test corpus.
+const SHORTHAND_EXPANDERS = {
+  background: expandBackgroundShorthand,
+};
 
 const VOID_TAGS = new Set([
   "area",
@@ -307,7 +324,25 @@ function parseInlineStyle(str) {
 
 // Collect all declarations applying to a box, in cascade order.
 // Returns { camelKey: value }. Inline style wins; otherwise highest
-// specificity then last source order.
+// specificity then last source order. CSS shorthand properties get
+// expanded to longhands here (once per matched declaration) so paint
+// only sees longhand keys.
+function expandShorthands(decls) {
+  const out = {};
+  for (const [name, value] of Object.entries(decls)) {
+    const expander = SHORTHAND_EXPANDERS[name];
+    if (expander) {
+      const longhands = expander(value, name);
+      if (longhands) {
+        Object.assign(out, longhands);
+        continue;
+      }
+    }
+    out[name] = value;
+  }
+  return out;
+}
+
 function resolveStyle(box, rules) {
   const matched = [];
   for (const rule of rules) {
@@ -325,8 +360,8 @@ function resolveStyle(box, rules) {
     return s !== 0 ? s : a.sourceIndex - b.sourceIndex;
   });
   const flat = {};
-  for (const m of matched) Object.assign(flat, m.decls);
-  Object.assign(flat, parseInlineStyle(box.inlineStyle));
+  for (const m of matched) Object.assign(flat, expandShorthands(m.decls));
+  Object.assign(flat, expandShorthands(parseInlineStyle(box.inlineStyle)));
   // Convert keys to camelCase for the renderer.
   const out = {};
   for (const [k, v] of Object.entries(flat)) out[toCamel(k)] = v;

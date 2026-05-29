@@ -325,6 +325,161 @@ export function parseBorderRadiusShorthand(value, propName = "border-radius") {
   return { x: xs, y: ys };
 }
 
+// --- background shorthand -------------------------------------------------
+
+// `background` shorthand → individual longhand declarations. CSS-tree's
+// `lexer.matchProperty("background", ast)` validates the value against
+// the spec grammar and returns an annotated match tree where each node
+// carries its grammar role (Type/bg-image, Type/bg-position,
+// Type/bg-size, Type/repeat-style, Type/attachment, Type/box for
+// origin/clip, Property/background-color). We walk the matched tree
+// and bucket the underlying AST tokens by role, then string-serialize
+// each bucket back via css-tree's generate() so paint reads them as
+// regular longhand values (no shorthand-aware code in paint).
+//
+// Multi-layer (comma-separated layers) is not yet supported — the
+// adapter takes the first layer and warns. The final-layer background
+// color is preserved either way (it's at the comma-tail).
+//
+// Returns an object whose keys are camelCased longhand property names,
+// with each value the source text of the matched grammar group (e.g.
+// `{ backgroundImage: "url(foo.png)", backgroundPosition: "50% 50%",
+//    backgroundSize: "cover", backgroundRepeat: "no-repeat", ... }`).
+// Slots the shorthand didn't set are omitted (NOT set to their CSS
+// initial values — leaving the cascade to fill them in is more
+// faithful to how a browser merges shorthand + later longhand
+// declarations).
+export function expandBackgroundShorthand(value, propName = "background") {
+  const ast = parseValue(value, propName);
+  if (!ast) return null;
+  // matchProperty needs a value AST. parseValue returns a Value node;
+  // that's what the API expects. @types/css-tree v2 doesn't surface
+  // `.matched` (the annotated match tree) on the result, so we narrow
+  // the result type to access it.
+  const match = /** @type {any} */ (
+    lexer.matchProperty("background", /** @type {any} */ (ast))
+  );
+  if (match.error) {
+    // eslint-disable-next-line no-console
+    console.warn(
+      `[pc-ui-canvas] '${propName}' — invalid CSS background: ${value}. ${match.error.message}`,
+    );
+    return null;
+  }
+
+  /** Per-role buckets of underlying AST leaves (for re-serialization). */
+  const buckets = {
+    "bg-image": null,
+    "bg-position": null,
+    "bg-size": null,
+    "repeat-style": null,
+    attachment: null,
+    "box-1": null, // first <box> in source order
+    "box-2": null, // second <box> in source order
+    color: null,
+  };
+  let boxOrder = 0;
+
+  walkMatched(match.matched, (typedNode, role) => {
+    switch (role) {
+      case "bg-image":
+        buckets["bg-image"] = collectLeafNodes(typedNode);
+        return true;
+      case "bg-position":
+        buckets["bg-position"] = collectLeafNodes(typedNode);
+        return true;
+      case "bg-size":
+        buckets["bg-size"] = collectLeafNodes(typedNode);
+        return true;
+      case "repeat-style":
+        buckets["repeat-style"] = collectLeafNodes(typedNode);
+        return true;
+      case "attachment":
+        buckets.attachment = collectLeafNodes(typedNode);
+        return true;
+      case "box":
+        // First <box> = background-origin, second = background-clip
+        // (per CSS-backgrounds-3). Single box → both get it.
+        if (boxOrder === 0) buckets["box-1"] = collectLeafNodes(typedNode);
+        else buckets["box-2"] = collectLeafNodes(typedNode);
+        boxOrder++;
+        return true;
+      default:
+        return false;
+    }
+  });
+
+  // Color is matched under the Property/background-color role, not Type.
+  walkMatched(match.matched, (typedNode, role, isProperty) => {
+    if (isProperty && role === "background-color") {
+      buckets.color = collectLeafNodes(typedNode);
+      return true;
+    }
+    return false;
+  });
+
+  const out = {};
+  if (buckets["bg-image"]) out["background-image"] = stringifyLeaves(buckets["bg-image"]);
+  if (buckets["bg-position"]) out["background-position"] = stringifyLeaves(buckets["bg-position"]);
+  if (buckets["bg-size"]) out["background-size"] = stringifyLeaves(buckets["bg-size"]);
+  if (buckets["repeat-style"]) out["background-repeat"] = stringifyLeaves(buckets["repeat-style"]);
+  if (buckets.attachment) out["background-attachment"] = stringifyLeaves(buckets.attachment);
+  if (buckets["box-1"]) {
+    out["background-origin"] = stringifyLeaves(buckets["box-1"]);
+    // CSS shorthand: single <box> → both origin and clip get it.
+    out["background-clip"] = buckets["box-2"]
+      ? stringifyLeaves(buckets["box-2"])
+      : out["background-origin"];
+  }
+  if (buckets.color) out["background-color"] = stringifyLeaves(buckets.color);
+  return out;
+}
+
+// Walk css-tree's matchProperty result. The matched tree is shaped:
+//   { syntax?: {type, name|value}, node?, match?: [...] }
+// — typed wrappers carry `syntax`, leaves carry an AST `node` (often
+// without their own `syntax`), and internal nodes carry `match` for
+// children. The visitor receives (subtree, syntaxName|null, isProperty)
+// and may return true to STOP descending into that subtree (used to
+// avoid double-bucketing sub-types of bg-image like <image>, <url>).
+function walkMatched(matched, visit) {
+  if (!matched) return;
+  const sy = matched.syntax;
+  const stop = visit(
+    matched,
+    sy ? sy.name || sy.value || null : null,
+    sy ? sy.type === "Property" : false,
+  );
+  if (stop) return;
+  if (matched.match) {
+    for (const child of matched.match) walkMatched(child, visit);
+  }
+}
+
+// Collect every leaf AST `.node` reachable under a matched subtree, in
+// document order. These are the actual css-tree AST tokens for the
+// matched grammar group — handing them to stringifyLeaves re-emits
+// the original source for that group via css-tree's generate().
+function collectLeafNodes(matched) {
+  const out = [];
+  walkMatched(matched, (m) => {
+    if (m.node) {
+      out.push(m.node);
+      return true;
+    }
+    return false;
+  });
+  return out;
+}
+
+// Re-serialize a list of AST leaves as one CSS value string. We
+// synthesize a Value node so generate() inserts whitespace between
+// adjacent tokens the way it would for a freshly-parsed value.
+function stringifyLeaves(leaves) {
+  if (!leaves || leaves.length === 0) return null;
+  return generate({ type: "Value", children: /** @type {any} */ (leaves), loc: null });
+}
+
 // --- gap parsing ----------------------------------------------------------
 
 // "8" / "8px" / "8px 12px" → number or {x, y}

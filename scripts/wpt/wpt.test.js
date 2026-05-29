@@ -22,8 +22,10 @@
 
 import { test, expect } from "bun:test";
 import { readFileSync, existsSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 import { buildBoxTree } from "./html-to-box.js";
-import { renderBoxTree, diffPixels } from "./render-headless.js";
+import { renderBoxTree, diffPixels, ensureCK } from "./render-headless.js";
+import { extractUrl, loadImage } from "../../js/lib/pc-ui-canvas/image-cache.js";
 import {
   PASSING,
   KNOWN_FAILURES,
@@ -69,7 +71,39 @@ async function renderCase(caseId) {
     throw new Error(`adapter rejected: ${out.skipReason}`);
   }
   out.viewport = { w: VIEWPORT_W, h: VIEWPORT_H };
-  return renderBoxTree(out);
+  const baseUrl = pathToFileURL(WPT_DIR + caseId).href;
+  // Paint runs synchronously; pre-warm the image cache for every
+  // background-image URL we'll encounter so paintBackgroundImage
+  // doesn't have to bail on a cache miss + reschedule (we render
+  // exactly once per test).
+  await prewarmImages(out.tree, baseUrl);
+  return renderBoxTree(out, { baseUrl });
+}
+
+async function prewarmImages(tree, baseUrl) {
+  const urls = new Set();
+  collectImageUrls(tree, baseUrl, urls);
+  if (urls.size === 0) return;
+  // loadImage transitively calls initSkia → which only works once CK
+  // is injected on globalThis. Prime that here.
+  await ensureCK();
+  await Promise.allSettled([...urls].map((u) => loadImage(u)));
+}
+
+function collectImageUrls(node, baseUrl, into) {
+  if (!node || typeof node !== "object") return;
+  const bgi = node.style?.backgroundImage;
+  if (bgi) {
+    const raw = extractUrl(bgi);
+    if (raw) {
+      try {
+        into.add(new URL(raw, baseUrl).href);
+      } catch {
+        /* unresolvable — paint will silently skip */
+      }
+    }
+  }
+  if (Array.isArray(node.children)) for (const c of node.children) collectImageUrls(c, baseUrl, into);
 }
 
 function baselinePath(caseId) {

@@ -21,9 +21,11 @@
 
 import { readdirSync, readFileSync, writeFileSync, unlinkSync, existsSync } from "node:fs";
 import { join, basename } from "node:path";
+import { pathToFileURL } from "node:url";
 import { chromium } from "playwright";
 import { buildBoxTree } from "./html-to-box.js";
-import { renderBoxTree, diffPixels } from "./render-headless.js";
+import { renderBoxTree, diffPixels, ensureCK } from "./render-headless.js";
+import { extractUrl, loadImage } from "../../js/lib/pc-ui-canvas/image-cache.js";
 import { VIEWPORT_W, VIEWPORT_H, WPT_DIR, BASELINE_DIR } from "./cases.js";
 
 // --rebucket: skip Playwright capture and reuse existing baselines.
@@ -55,6 +57,18 @@ function* walkHtml(dir) {
 
 function flatName(relPath) {
   return relPath.replace(/\//g, "__") + ".png";
+}
+
+function collectImageUrls(node, baseUrl, into) {
+  if (!node || typeof node !== "object") return;
+  const bgi = node.style?.backgroundImage;
+  if (bgi) {
+    const raw = extractUrl(bgi);
+    if (raw) {
+      try { into.add(new URL(raw, baseUrl).href); } catch { /* skip */ }
+    }
+  }
+  if (Array.isArray(node.children)) for (const c of node.children) collectImageUrls(c, baseUrl, into);
 }
 
 const all = [...walkHtml(WPT_DIR)];
@@ -144,7 +158,15 @@ for (const rel of candidates) {
     const html = readFileSync(join(WPT_DIR, rel), "utf8");
     const out = buildBoxTree(html);
     out.viewport = { w: VIEWPORT_W, h: VIEWPORT_H };
-    ours = await renderBoxTree(out);
+    const baseUrl = pathToFileURL(join(WPT_DIR, rel)).href;
+    // Synchronous paint — pre-warm any background-image URLs.
+    const urls = new Set();
+    collectImageUrls(out.tree, baseUrl, urls);
+    if (urls.size > 0) {
+      await ensureCK();
+      await Promise.allSettled([...urls].map((u) => loadImage(u)));
+    }
+    ours = await renderBoxTree(out, { baseUrl });
   } catch (e) {
     errored.push({ path: rel, stage: "render", err: e.message });
     continue;

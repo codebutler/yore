@@ -98,6 +98,7 @@ import { manifest as heartsManifest } from "./apps/hearts/manifest.js";
 import { manifest as paintManifest } from "./apps/paint/manifest.js";
 import { manifest as clockManifest } from "./apps/clock/manifest.js";
 import { manifest as calcPcuiManifest } from "./apps/calc-pcui/manifest.js";
+import { manifest as calcPcuiCanvasManifest } from "./apps/calc-pcui-canvas/manifest.js";
 import { manifest as clockPcuiManifest } from "./apps/clock-pcui/manifest.js";
 import { manifest as calendarManifest } from "./apps/calendar/manifest.js";
 import { manifest as tasksManifest } from "./apps/tasks/manifest.js";
@@ -178,6 +179,7 @@ export const APPS = {
   paint: paintManifest,
   clock: clockManifest,
   "calc-pcui": calcPcuiManifest,
+  "calc-pcui-canvas": calcPcuiCanvasManifest,
   "clock-pcui": clockPcuiManifest,
   calendar: calendarManifest,
   tasks: tasksManifest,

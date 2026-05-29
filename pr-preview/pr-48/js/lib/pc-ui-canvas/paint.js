@@ -36,6 +36,7 @@ import {
   parseBackgroundRepeat,
   parseBackgroundPosition,
   parseBackgroundSize,
+  parseLinearGradient,
 } from "./css-parse.js";
 
 // ── style resolution ──────────────────────────────────────────────────
@@ -478,13 +479,22 @@ function computePosOffset(pos, originSize, imageSize) {
 // CSS `background-image`. Honors background-image / -position / -size /
 // -repeat / -origin / -clip longhands (the shorthand was already
 // expanded by the adapter). Single-layer only — multi-layer (comma-
-// separated) and gradient images are follow-ups.
+// separated) is a follow-up. Supports url() images and
+// linear-gradient(...) (radial / conic are not yet wired through).
 function paintBackgroundImage(ck, skCanvas, node, style, ctx) {
-  if (!ctx.baseUrl) return;
   const bgi = style.backgroundImage;
   if (!bgi || bgi === "none") return;
+
+  // Gradient — Skia handles the shader; no async load needed.
+  const gradient = parseLinearGradient(bgi);
+  if (gradient) {
+    paintLinearGradient(ck, skCanvas, node, style, ctx, gradient);
+    return;
+  }
+
+  if (!ctx.baseUrl) return;
   const rawUrl = extractUrl(bgi);
-  if (!rawUrl) return; // gradients / image-set / element() — not yet supported
+  if (!rawUrl) return; // radial/conic-gradient / image-set / element() — not yet supported
 
   let absUrl;
   try {
@@ -518,8 +528,6 @@ function paintBackgroundImage(ck, skCanvas, node, style, ctx) {
   const posSpec = style.backgroundPosition
     ? parseBackgroundPosition(style.backgroundPosition)
     : { x: { kind: "pct", value: 0 }, y: { kind: "pct", value: 0 } };
-  const tileX0 = origin.x + computePosOffset(posSpec.x, origin.w, sized.w);
-  const tileY0 = origin.y + computePosOffset(posSpec.y, origin.h, sized.h);
 
   const repeat = style.backgroundRepeat
     ? parseBackgroundRepeat(style.backgroundRepeat)
@@ -604,6 +612,123 @@ function paintBackgroundImage(ck, skCanvas, node, style, ctx) {
   skCanvas.restore();
 }
 
+// Paint a CSS linear-gradient via Skia.Shader.MakeLinearGradient.
+//
+// CSS gradient line geometry (per CSS-images-3 §3.1):
+//   The gradient line passes through the box center at the given
+//   angle. Its length L is chosen so the line touches the two
+//   parallel "corner lines" perpendicular to it that pass through
+//   the box's furthest corners. For a box of width w, height h
+//   and angle θ (0 = "to top"):
+//       L = |w · sin(θ)| + |h · cos(θ)|
+//   The start point is at -L/2 from center; end at +L/2 from center.
+//
+// We honor background-origin/clip so the gradient is painted into
+// the same area a url() background would be. Repeating is via
+// TileMode.Repeat; non-repeating uses TileMode.Clamp.
+function paintLinearGradient(ck, skCanvas, node, style, ctx, gradient) {
+  const origin = namedBox(node, style, style.backgroundOrigin || "padding-box");
+  if (origin.w <= 0 || origin.h <= 0) return;
+  const clip = namedBox(node, style, style.backgroundClip || "border-box");
+  if (clip.w <= 0 || clip.h <= 0) return;
+
+  // Convert CSS angle (0 = top, clockwise) to a unit direction vector.
+  // CSS "0deg" points up (negative y in screen coords).
+  const rad = (gradient.angle * Math.PI) / 180;
+  const sinT = Math.sin(rad);
+  const cosT = Math.cos(rad);
+  const cx = origin.x + origin.w / 2;
+  const cy = origin.y + origin.h / 2;
+  const L = Math.abs(origin.w * sinT) + Math.abs(origin.h * cosT);
+  // Direction vector (sin θ, -cos θ) — y inverted because CSS 0deg = up.
+  const dx = sinT;
+  const dy = -cosT;
+  // Endpoints: start at center - L/2 * direction, end at center + L/2 * direction.
+  const startX = cx - (L / 2) * dx;
+  const startY = cy - (L / 2) * dy;
+  const endX = cx + (L / 2) * dx;
+  const endY = cy + (L / 2) * dy;
+
+  // Distribute stop positions per CSS-images-3 §3.5:
+  // Any stop without a declared position gets one auto-computed
+  // so positions are non-decreasing across the list. The first
+  // unset position becomes 0, the last unset becomes 1, intermediate
+  // unset positions are linearly interpolated between known stops.
+  const stops = resolveGradientStops(gradient.stops, L);
+  const palette = ctx.palette;
+  const colors = [];
+  const positions = [];
+  for (const s of stops) {
+    const c = resolveColor(s.color, palette, [0, 0, 0, 1]);
+    colors.push(ck.Color4f(c[0], c[1], c[2], c[3]));
+    positions.push(s.position);
+  }
+
+  const tileMode = gradient.repeating ? ck.TileMode.Repeat : ck.TileMode.Clamp;
+  const shader = ck.Shader.MakeLinearGradient(
+    [startX, startY],
+    [endX, endY],
+    colors,
+    positions,
+    tileMode,
+  );
+  const paint = new ck.Paint();
+  paint.setShader(shader);
+  skCanvas.save();
+  skCanvas.clipRect(
+    ck.LTRBRect(clip.x, clip.y, clip.x + clip.w, clip.y + clip.h),
+    ck.ClipOp.Intersect,
+    true,
+  );
+  skCanvas.drawRect(ck.LTRBRect(clip.x, clip.y, clip.x + clip.w, clip.y + clip.h), paint);
+  skCanvas.restore();
+  paint.delete();
+  shader.delete();
+}
+
+// Resolve CSS gradient stop positions to a non-decreasing 0..1 array.
+// Pixel stops are converted using the gradient line length L. Missing
+// positions are auto-distributed per CSS-images-3 §3.5.
+function resolveGradientStops(rawStops, L) {
+  const stops = rawStops.map((s) => {
+    let pos = null;
+    if (typeof s.position === "number") pos = s.position;
+    else if (s.position && typeof s.position === "object" && "px" in s.position) {
+      pos = L > 0 ? s.position.px / L : 0;
+    }
+    return { color: s.color, position: pos };
+  });
+  if (stops.length === 0) return stops;
+  // Anchor the first and last stop if unset.
+  if (stops[0].position == null) stops[0].position = 0;
+  if (stops[stops.length - 1].position == null) stops[stops.length - 1].position = 1;
+  // Ensure non-decreasing — clamp each known position to be >= the
+  // previous known position.
+  let prev = 0;
+  for (const s of stops) {
+    if (s.position != null) {
+      if (s.position < prev) s.position = prev;
+      prev = s.position;
+    }
+  }
+  // Linearly distribute unset positions between known anchors.
+  let i = 0;
+  while (i < stops.length) {
+    if (stops[i].position != null) { i++; continue; }
+    let j = i;
+    while (j < stops.length && stops[j].position == null) j++;
+    // stops[i-1].position .. stops[j].position
+    const left = stops[i - 1].position;
+    const right = stops[j].position;
+    const span = j - (i - 1);
+    for (let k = i; k < j; k++) {
+      stops[k].position = left + ((k - (i - 1)) / span) * (right - left);
+    }
+    i = j;
+  }
+  return stops;
+}
+
 // Compute per-tile top-left coordinates for one axis under each
 // background-repeat mode. Skia handles tile vs decal via TileMode, but
 // the `space` mode needs per-tile placement (no Skia equivalent), so
@@ -619,7 +744,7 @@ function computeAxisPositions(mode, origStart, origSize, tileSize, posStart) {
     const n = Math.floor(origSize / tileSize);
     if (n <= 1) return [origStart];
     const gap = (origSize - n * tileSize) / (n - 1);
-    const out = new Array(n);
+    const out = Array.from({ length: n });
     for (let i = 0; i < n; i++) out[i] = origStart + i * (tileSize + gap);
     return out;
   }
@@ -630,7 +755,7 @@ function computeAxisPositions(mode, origStart, origSize, tileSize, posStart) {
   const before = Math.max(0, Math.ceil((posStart - origStart) / tileSize));
   const after = Math.max(1, Math.ceil((origStart + origSize - posStart) / tileSize));
   const total = before + after;
-  const out = new Array(total);
+  const out = Array.from({ length: total });
   for (let i = 0; i < total; i++) out[i] = posStart + (i - before) * tileSize;
   return out;
 }

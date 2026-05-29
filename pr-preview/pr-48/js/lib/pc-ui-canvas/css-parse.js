@@ -615,6 +615,135 @@ export function parseBackgroundSize(value, propName = "background-size") {
   };
 }
 
+// --- gradients ------------------------------------------------------------
+
+// Parse a `linear-gradient(...)` value into a struct paint can hand
+// to Skia's Shader.MakeLinearGradient. Returns:
+//   { angle, stops: [{color, position}, ...] }
+// where `angle` is the CSS angle in degrees (0 = "to top", 90 = "to
+// right", clockwise), `color` is the CSS color string (paint
+// resolves via parseRgbColor), and `position` is a number 0..1 or
+// null (to be auto-distributed at paint time per CSS-images-3 §3.5).
+//
+// Accepts:
+//   linear-gradient(red, blue)
+//   linear-gradient(45deg, red, blue)
+//   linear-gradient(to right, red, blue)
+//   linear-gradient(to bottom right, red, blue)
+//   linear-gradient(red 0%, blue 100%)
+//   linear-gradient(red, green 50%, blue)
+//
+// Returns null for non-linear-gradient values or parse failure.
+export function parseLinearGradient(value, propName = "linear-gradient") {
+  if (typeof value !== "string") return null;
+  const m = value.match(/^\s*(repeating-)?linear-gradient\s*\(/i);
+  if (!m) return null;
+  const repeating = !!m[1];
+  // css-tree parses the whole function for us.
+  const ast = parseValue(value, propName);
+  if (!ast) return null;
+  // Expect a single Function node named "linear-gradient" (or
+  // "repeating-linear-gradient") wrapping the args.
+  let fn = null;
+  for (const child of ast.children) {
+    if (child.type === "Function" && /^repeating-linear-gradient$|^linear-gradient$/i.test(child.name)) {
+      fn = child;
+      break;
+    }
+  }
+  if (!fn) return null;
+  // Split args on top-level commas.
+  const groups = [[]];
+  fn.children?.forEach((c) => {
+    if (c.type === "Operator" && c.value === ",") groups.push([]);
+    else groups[groups.length - 1].push(c);
+  });
+  let angle = 180; // default = "to bottom"
+  let stopsStartAt = 0;
+  if (groups.length > 0) {
+    const first = groups[0];
+    const angleOrDir = readLinearGradientDirection(first);
+    if (angleOrDir != null) {
+      angle = angleOrDir;
+      stopsStartAt = 1;
+    }
+  }
+  const stops = [];
+  for (let i = stopsStartAt; i < groups.length; i++) {
+    const stop = readColorStop(groups[i]);
+    if (stop) stops.push(stop);
+  }
+  if (stops.length < 2) return null;
+  return { angle, stops, repeating };
+}
+
+function readLinearGradientDirection(tokens) {
+  // `<angle>` form: single Dimension with angle unit, or Number 0.
+  if (tokens.length === 1) {
+    const t = tokens[0];
+    if (t.type === "Dimension") {
+      const v = parseFloat(t.value);
+      switch (t.unit) {
+        case "deg": return v;
+        case "rad": return v * 180 / Math.PI;
+        case "turn": return v * 360;
+        case "grad": return v * 0.9;
+      }
+    }
+    if (t.type === "Number" && parseFloat(t.value) === 0) return 0;
+    return null;
+  }
+  // `to <side-or-corner>` form: identifiers "to" then 1-2 sides.
+  if (tokens[0]?.type === "Identifier" && tokens[0].name === "to") {
+    const sides = tokens.slice(1).filter((t) => t.type === "Identifier").map((t) => t.name);
+    // Map each side combination to an angle. CSS-images-3 §3.1.
+    const key = sides.sort().join(" ");
+    const TABLE = {
+      "top": 0,
+      "right": 90,
+      "bottom": 180,
+      "left": 270,
+      "right top": 45,
+      "right bottom": 135,
+      "bottom left": 225,
+      "left top": 315,
+    };
+    return TABLE[key] ?? null;
+  }
+  return null;
+}
+
+function readColorStop(tokens) {
+  // Color is the first non-position token; positions are
+  // Dimension(px), Percentage, or Number. We accept at most one
+  // position per stop (multi-position stops collapse).
+  let color = null;
+  let position = null;
+  for (const t of tokens) {
+    if (t.type === "Identifier") {
+      // Could be a named color or a CSS keyword. Defer to caller's
+      // resolver — we just pass the source identifier through.
+      if (!color) color = t.name;
+    } else if (t.type === "Hash") {
+      color = `#${t.value}`;
+    } else if (t.type === "Function") {
+      // rgb()/hsl()/color()/etc.
+      color = generate(t);
+    } else if (t.type === "Percentage") {
+      const v = parseFloat(t.value) / 100;
+      if (position == null) position = v;
+    } else if (t.type === "Dimension" && t.unit === "px") {
+      // Stop expressed in px — paint resolves against gradient line
+      // length. Encode as { px: <number> } to mark.
+      if (position == null) position = { px: parseFloat(t.value) };
+    } else if (t.type === "Number") {
+      if (position == null) position = parseFloat(t.value);
+    }
+  }
+  if (!color) return null;
+  return { color, position };
+}
+
 // --- gap parsing ----------------------------------------------------------
 
 // "8" / "8px" / "8px 12px" → number or {x, y}

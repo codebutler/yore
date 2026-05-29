@@ -9,7 +9,7 @@
 // pc-ui's token system), we warn once with the prop name + feature
 // and fall back to a sensible default (auto / span 1).
 
-import { parse, lexer } from "css-tree";
+import { parse, lexer, generate } from "css-tree";
 import { FR, PX, PERCENT, MINMAX, AUTO } from "../pc-ui-recipes/grid.js";
 
 const warned = new Set();
@@ -23,6 +23,32 @@ function warnOnce(propName, feature, detail) {
   );
 }
 
+// Parse a CSS value (right-hand-side of a declaration) into a css-tree
+// `Value` AST. Returns null on parse failure and emits a warning under
+// the caller's property name — the parsers below all share this.
+// Returns null for non-string input too; some callers (parseTracksString)
+// upgrade that null to their own typed fallback before returning.
+//
+// The css-tree types model `parse()` as returning a CssNode union (which
+// includes oddities like AnPlusB that have no `.children`); when called
+// with `context: "value"` we always get a Value, which IS a children-
+// bearing node, so we narrow the return type here for downstream walks.
+/**
+ * @param {unknown} value
+ * @param {string} propName
+ * @returns {import("css-tree").Value | null}
+ */
+function parseValue(value, propName) {
+  if (typeof value !== "string") return null;
+  try {
+    return /** @type {import("css-tree").Value} */ (parse(value, { context: "value" }));
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.warn(`[pc-ui-canvas] '${propName}' — invalid CSS value: ${value}. ${e.message}`);
+    return null;
+  }
+}
+
 // --- track-list parsing ---------------------------------------------------
 
 // "1fr 120px auto" → [{kind:FR,value:1}, {kind:PX,value:120}, {kind:AUTO}]
@@ -31,19 +57,14 @@ function warnOnce(propName, feature, detail) {
 //
 // Returns null on lexer-validation failure (caller can decide what to do).
 export function parseTracksString(value, propName = "cols") {
+  // Non-string input → null (caller has the type wrong, that's a code
+  // bug). Parse error on a string value → AUTO fallback (best-effort
+  // for malformed user CSS).
   if (typeof value !== "string") return null;
-
-  // css-tree's lexer validates against the spec for the property name.
-  // We borrow `grid-template-columns` — it's the canonical property
-  // whose grammar covers a track list.
-  let ast;
-  try {
-    ast = parse(value, { context: "value" });
-  } catch (e) {
-    // eslint-disable-next-line no-console
-    console.warn(`[pc-ui-canvas] '${propName}' — invalid CSS track list: ${value}. ${e.message}`);
-    return [{ kind: AUTO }];
-  }
+  const ast = parseValue(value, propName);
+  if (!ast) return [{ kind: AUTO }];
+  // css-tree's lexer validates against the spec for `grid-template-columns` —
+  // the canonical property whose grammar covers a track list.
   const match = lexer.matchProperty("grid-template-columns", ast);
   if (match.error) {
     // eslint-disable-next-line no-console
@@ -52,15 +73,11 @@ export function parseTracksString(value, propName = "cols") {
     );
     return [{ kind: AUTO }];
   }
-
-  // Walk the top-level children of the Value node and collect tracks.
   const tracks = [];
-  for (const node of /** @type {any} */ (ast).children) {
+  for (const node of ast.children) {
     const track = nodeToTrack(node, propName);
     if (Array.isArray(track)) tracks.push(...track);
     else if (track) tracks.push(track);
-    // Whitespace nodes are filtered automatically by css-tree's Value
-    // children (it doesn't include them as separate items in the list).
   }
   return tracks.length > 0 ? tracks : [{ kind: AUTO }];
 }
@@ -169,16 +186,8 @@ function functionArgs(fnNode) {
 // "1"          → { start: 1 }
 // "auto"       → null (use Yoga default)
 export function parsePlacementString(value, propName = "gridCol") {
-  if (typeof value !== "string") return null;
-
-  let ast;
-  try {
-    ast = parse(value, { context: "value" });
-  } catch (e) {
-    // eslint-disable-next-line no-console
-    console.warn(`[pc-ui-canvas] '${propName}' — invalid CSS placement: ${value}. ${e.message}`);
-    return null;
-  }
+  const ast = parseValue(value, propName);
+  if (!ast) return null;
   const match = lexer.matchProperty("grid-column", ast);
   if (match.error) {
     // eslint-disable-next-line no-console
@@ -190,7 +199,7 @@ export function parsePlacementString(value, propName = "gridCol") {
 
   // Split on '/' (an Operator node with value '/').
   const sides = [[]];
-  for (const child of /** @type {any} */ (ast).children) {
+  for (const child of ast.children) {
     if (child.type === "Operator" && child.value === "/") sides.push([]);
     else sides[sides.length - 1].push(child);
   }
@@ -236,24 +245,18 @@ export function parsePlacementString(value, propName = "gridCol") {
 // styles other than `solid` (dashed/dotted/double would need
 // PathEffect work), but we still surface the style so paint.js can
 // decide whether to draw at all.
+const BORDER_STYLE_KEYWORDS = new Set([
+  "none", "hidden", "dotted", "dashed", "solid",
+  "double", "groove", "ridge", "inset", "outset",
+]);
+
 export function parseBorderShorthand(value, propName = "border") {
-  if (typeof value !== "string") return null;
-  let ast;
-  try {
-    ast = parse(value, { context: "value" });
-  } catch (e) {
-    // eslint-disable-next-line no-console
-    console.warn(`[pc-ui-canvas] '${propName}' — invalid CSS border: ${value}. ${e.message}`);
-    return null;
-  }
-  const STYLE_KEYWORDS = new Set([
-    "none", "hidden", "dotted", "dashed", "solid",
-    "double", "groove", "ridge", "inset", "outset",
-  ]);
+  const ast = parseValue(value, propName);
+  if (!ast) return null;
   let width = null;
   let style = null;
   let color = null;
-  for (const child of /** @type {any} */ (ast).children) {
+  for (const child of ast.children) {
     if (child.type === "Dimension") {
       if (child.unit === "px") width = parseFloat(child.value);
       else warnOnce(propName, child.unit, `'${child.unit}' border-width is not supported (use px)`);
@@ -261,13 +264,13 @@ export function parseBorderShorthand(value, propName = "border") {
       // Zero-unit number → 0 width.
       width = parseFloat(child.value);
     } else if (child.type === "Identifier") {
-      if (STYLE_KEYWORDS.has(child.name)) style = child.name;
+      if (BORDER_STYLE_KEYWORDS.has(child.name)) style = child.name;
       else color = child.name; // named color (red / transparent / currentColor / ...)
     } else if (child.type === "Hash") {
       color = `#${child.value}`;
     } else if (child.type === "Function") {
-      // rgb(), rgba(), hsl(), hsla(), color() — reconstruct the call.
-      color = stringifyFunctionToken(child);
+      // rgb()/hsl()/color()/etc. — let css-tree round-trip back to text.
+      color = generate(child);
     }
   }
   // CSS default border style is `none`. If style is missing OR is none/hidden,
@@ -276,23 +279,6 @@ export function parseBorderShorthand(value, propName = "border") {
   if (style == null) style = "none";
   if (width == null) width = style === "none" || style === "hidden" ? 0 : 3;
   return { width, style, color };
-}
-
-// Reconstruct a css-tree Function node back to its source text. Used
-// when we need to hand the color value off to our own rgb parser.
-function stringifyFunctionToken(node) {
-  let inner = "";
-  node.children?.forEach((c) => {
-    if (c.type === "Identifier") inner += c.name;
-    else if (c.type === "Number") inner += c.value;
-    else if (c.type === "Dimension") inner += c.value + c.unit;
-    else if (c.type === "Percentage") inner += c.value + "%";
-    else if (c.type === "Hash") inner += "#" + c.value;
-    else if (c.type === "Operator") inner += c.value;
-    else if (c.type === "WhiteSpace") inner += " ";
-    else if (c.type === "String") inner += `"${c.value}"`;
-  });
-  return `${node.name}(${inner.trim()})`;
 }
 
 // --- border-radius parsing ------------------------------------------------
@@ -312,21 +298,14 @@ function expandFourCorners(parts) {
 }
 
 export function parseBorderRadiusShorthand(value, propName = "border-radius") {
-  if (typeof value !== "string") return null;
-  let ast;
-  try {
-    ast = parse(value, { context: "value" });
-  } catch (e) {
-    // eslint-disable-next-line no-console
-    console.warn(`[pc-ui-canvas] '${propName}' — invalid CSS border-radius: ${value}. ${e.message}`);
-    return null;
-  }
+  const ast = parseValue(value, propName);
+  if (!ast) return null;
   // Split the value's tokens on the `/` operator that separates the
   // horizontal radii from the vertical radii.
   const hParts = [];
   const vParts = [];
   let seenSlash = false;
-  for (const child of /** @type {any} */ (ast).children) {
+  for (const child of ast.children) {
     if (child.type === "Operator" && child.value === "/") { seenSlash = true; continue; }
     const bucket = seenSlash ? vParts : hParts;
     if (child.type === "Dimension") {
@@ -350,17 +329,10 @@ export function parseBorderRadiusShorthand(value, propName = "border-radius") {
 
 // "8" / "8px" / "8px 12px" → number or {x, y}
 export function parseGapString(value, propName = "gap") {
-  if (typeof value !== "string") return null;
-  let ast;
-  try {
-    ast = parse(value, { context: "value" });
-  } catch (e) {
-    // eslint-disable-next-line no-console
-    console.warn(`[pc-ui-canvas] '${propName}' — invalid CSS gap: ${value}. ${e.message}`);
-    return null;
-  }
+  const ast = parseValue(value, propName);
+  if (!ast) return null;
   const lens = [];
-  for (const child of /** @type {any} */ (ast).children) {
+  for (const child of ast.children) {
     if (child.type === "Dimension" || child.type === "Number") {
       const v = parseFloat(child.value);
       if (child.type === "Number" || child.unit === "px") lens.push(v);

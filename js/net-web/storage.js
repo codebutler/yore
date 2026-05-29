@@ -6,27 +6,41 @@
 //
 // Values are whatever a script stores — numbers or short strings. Keys
 // are script-chosen identifiers.
+//
+// Every mutation emits TOPIC_KV_CHANGED on the bus AFTER the IDB write
+// resolves; the Server app's Live KV view subscribes so it reflects a
+// peer's POST that just ticked the counter without a manual Refresh.
+// Payload is { key } for kvSet/kvDelete, null for kvClear.
 
 import { idbGet, idbPut, idbEntries, idbDelete, idbClear } from "./db.js";
+import { emit as busEmit } from "../bus.js";
 
 const STORE = "kv";
+
+export const TOPIC_KV_CHANGED = "cb.netweb.kv.changed";
 
 export async function kvGet(key) {
   return idbGet(STORE, String(key));
 }
 
 export async function kvSet(key, value) {
-  return idbPut(STORE, String(key), value);
+  const r = await idbPut(STORE, String(key), value);
+  busEmit(TOPIC_KV_CHANGED, { key: String(key) });
+  return r;
 }
 
 // Used by Weave's Store inspector (a dev tool) to delete a single key or
 // wipe the whole store — e.g. reset the hit counter or clear the guestbook.
 export async function kvDelete(key) {
-  return idbDelete(STORE, String(key));
+  const r = await idbDelete(STORE, String(key));
+  busEmit(TOPIC_KV_CHANGED, { key: String(key) });
+  return r;
 }
 
 export async function kvClear() {
-  return idbClear(STORE);
+  const r = await idbClear(STORE);
+  busEmit(TOPIC_KV_CHANGED, null);
+  return r;
 }
 
 // Snapshot of the whole store as a plain object — render.js injects this

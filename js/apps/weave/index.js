@@ -25,15 +25,17 @@ import {
   move as vfsMove,
   copy as vfsCopy,
   moveToTrash,
+  remove as vfsRemove,
   appFolderIcon,
 } from "../../vfs/index.js";
 import { promptDialog, confirmDialog, customDialog } from "../../dialog.js";
 import { openMenu } from "../../menu.js";
 import { openApp } from "../../app-registry.js";
 import { getIdentity } from "../../net-fs/identity.js";
-import { SITE_ROOT } from "../../net-web/config.js";
+import { SITE_ROOT, PUBLIC_ROOT } from "../../net-web/config.js";
 import { renderPage } from "../../net-web/render.js";
-import { kvSnapshot, kvSet, kvDelete, kvClear } from "../../net-web/storage.js";
+import { kvSnapshot } from "../../net-web/storage.js";
+import { wireIframeNav } from "../../net-web/iframe-nav.js";
 import { wrapPageDoc, isHtmlPath } from "../../markdown.js";
 import { createCodeEditor } from "../../code-editor.js";
 import { tooltip } from "../../tooltip.js";
@@ -55,6 +57,38 @@ function storedSplit() {
     return Number.isFinite(r) ? clampSplit(r) : 0.5;
   } catch {
     return 0.5;
+  }
+}
+// Map that fires a "change" event after every set/delete/clear. Backs
+// Weave's preview store so the Store tab + any future observer refresh
+// without the writer (render.js's storeOverlay path, the Store tab's own
+// handlers) having to know who's watching. Reads pass through unchanged.
+class EventMap extends Map {
+  constructor() {
+    super();
+    this._target = new EventTarget();
+  }
+  set(k, v) {
+    super.set(k, v);
+    this._target.dispatchEvent(new Event("change"));
+    return this;
+  }
+  delete(k) {
+    const r = super.delete(k);
+    this._target.dispatchEvent(new Event("change"));
+    return r;
+  }
+  clear() {
+    super.clear();
+    this._target.dispatchEvent(new Event("change"));
+  }
+  // Subscribe to "change" events. Returns an unsubscribe function. Fires
+  // synchronously after each mutation; if a mutation burst could cause N
+  // redundant renders, coalesce on the subscriber side (queueMicrotask).
+  subscribe(fn) {
+    const h = () => fn();
+    this._target.addEventListener("change", h);
+    return () => this._target.removeEventListener("change", h);
   }
 }
 
@@ -83,6 +117,19 @@ export function create() {
   let saveTimer = null;
   let statusTimer = null;
   let previewTimer = null;
+  // The "preview store" — an in-memory shadow of the real IDB that backs
+  // every preview render. Lazily seeded from kvSnapshot on first use; renders
+  // + Store-tab edits/deletes/clears all operate against it, never the real
+  // DB. The author tests against this sandbox; the live KV is inspected from
+  // the separate Server app.
+  //
+  // An EventMap so every mutation (render.js's overlay writes, the Store
+  // tab's edit/delete/clear/reseed) fires a "change" event the Store view
+  // subscribes to — no polling, no chasing each mutation site with a
+  // manual renderStore() call.
+  const previewStore = new EventMap();
+  let previewStoreSeeded = false;
+  let storeRefreshScheduled = false;
   // Tree state: which folders are open, and the folder new items land in
   // (a selected folder, else the open page's folder, else the site root).
   const expanded = new Set();
@@ -119,12 +166,16 @@ export function create() {
     if (win) hideWindowGroup(win);
   }
 
+  let unsubPreviewStore = null;
+
   function onQuit() {
     clearTimeout(saveTimer);
     clearTimeout(statusTimer);
     clearTimeout(previewTimer);
     if (editor) editor.destroy();
     editor = null;
+    if (unsubPreviewStore) unsubPreviewStore();
+    unsubPreviewStore = null;
     win = null;
     els = null;
     pages = [];
@@ -132,6 +183,22 @@ export function create() {
     previewing = false;
     selectedFolder = null;
     expanded.clear();
+    previewStore.clear();
+    previewStoreSeeded = false;
+  }
+
+  // Seed the preview store from the real IDB the first time it's read.
+  // Idempotent — subsequent renders read + write the accumulated overlay
+  // (re-seeding would clobber the user's in-flight test).
+  async function ensurePreviewStore() {
+    if (previewStoreSeeded) return;
+    previewStoreSeeded = true;
+    try {
+      const real = await kvSnapshot();
+      for (const [k, v] of Object.entries(real)) previewStore.set(k, v);
+    } catch (e) {
+      console.warn("[weave] preview store seed failed:", e);
+    }
   }
 
   function wireUp(mountedWin, root) {
@@ -149,6 +216,7 @@ export function create() {
       statusText: root.querySelector(".weave-status-text"),
       previewToggle: /** @type {HTMLButtonElement} */ (root.querySelector(".weave-preview-toggle")),
       toolbar: root.querySelector(".weave-toolbar"),
+      publishBtn: /** @type {HTMLButtonElement} */ (root.querySelector(".weave-publish")),
       devtabs: root.querySelector(".weave-devtabs"),
       store: /** @type {HTMLElement} */ (root.querySelector(".weave-store")),
       request: /** @type {HTMLElement} */ (root.querySelector(".weave-request")),
@@ -217,6 +285,9 @@ export function create() {
           break;
       }
     });
+    // Publish is a plain <button> (label + icon + dirty badge), so the
+    // cb-toolbar delegate doesn't catch it — wire directly.
+    els.publishBtn.addEventListener("click", publishSite);
     // Pages tree: select to open (leaf) or target (branch); right-click for the
     // context menu; drag a page/folder onto a folder (or empty space) to move.
     els.pages.dnd = true;
@@ -243,13 +314,54 @@ export function create() {
     els.devtabs.addEventListener("tab-change", (/** @type {CustomEvent} */ e) => {
       showDevView(e.detail.value);
     });
+    // previewStore mutations (render.js's overlay writes during a render,
+    // the Store tab's edit/delete/clear/reseed) fire here. Coalesce into one
+    // refresh per microtask so a render that writes N keys causes one re-
+    // render, not N. Only re-renders if the Store tab is the current view.
+    unsubPreviewStore = previewStore.subscribe(() => {
+      if (storeRefreshScheduled) return;
+      storeRefreshScheduled = true;
+      queueMicrotask(() => {
+        storeRefreshScheduled = false;
+        if (els && els.store && !els.store.hidden) renderStore();
+      });
+    });
     // Changing any request-simulator field re-renders the preview with the
     // simulated request context.
     for (const el of [els.reqPath, els.reqQuery, els.reqPost]) {
       el.addEventListener("input", schedulePreview);
     }
     els.reqMethod.addEventListener("change", schedulePreview);
+    // Forms inside the preview iframe go nowhere on their own (the srcdoc
+    // doc has no real URL). The shared iframe-nav helper intercepts the
+    // submit, builds the fields, and hands them off here — we translate them
+    // into the request simulator and re-render so the user sees the page
+    // respond exactly as a visitor would. Whether the Store.set writes
+    // persist is determined by the Persistence toggle (Sandboxed / Live).
+    wireIframeNav(els.previewFrame, {
+      onPost: (fields, action) => routeFormToSimulator("POST", fields, action),
+      onGet: (fields, action) => routeFormToSimulator("GET", fields, action),
+    });
     updateToggleButton();
+  }
+
+  function routeFormToSimulator(method, fields, action) {
+    const pairs = Object.entries(fields).map(([k, v]) => `${k}=${v}`);
+    els.reqMethod.value = method;
+    if (method === "POST") {
+      els.reqPost.value = pairs.join("\n");
+      els.reqQuery.value = "";
+    } else {
+      els.reqQuery.value = pairs.join("&");
+      els.reqPost.value = "";
+    }
+    // Empty action means "submit to the current document URL" — for the
+    // preview that's the page being rendered. Clear reqPath so the renderer
+    // falls back to the current page's rel; without this a stale path from
+    // a prior submit (or from a different page) would route the POST to the
+    // wrong page.
+    els.reqPath.value = action || "";
+    doPreview();
   }
 
   // Show one dev view, hide the rest. The iframe ("preview") keeps its content
@@ -265,28 +377,64 @@ export function create() {
     if (value === "store") renderStore();
   }
 
-  // The one site is auto-created if missing — no UI, no "create" step.
-  async function ensureSite() {
-    try {
-      await mkdir(SITE_ROOT, { icon: appFolderIcon("px-globe") }).catch(() => {});
-    } catch (e) {
-      console.warn("[weave] site mkdir failed:", e);
+  // mkdir each segment of a deep path so the leaf exists. VFS mkdir is
+  // single-level; PUBLIC_ROOT (/Home/Library/Web/Public) needs Library and
+  // Web stamped first or the write throws ENOENT on the parent.
+  async function mkdirp(path, leafIcon) {
+    const parts = path.split("/").filter(Boolean);
+    let acc = "";
+    for (let i = 0; i < parts.length; i++) {
+      acc += "/" + parts[i];
+      const icon = i === parts.length - 1 ? leafIcon : "px-folder";
+      try {
+        await mkdir(acc, { icon: appFolderIcon(icon) });
+      } catch (e) {
+        // EEXIST is fine — anything else is real.
+        if (!String(e?.message || "").includes("EEXIST")) {
+          console.warn("[weave] mkdirp failed at", acc, e);
+        }
+      }
     }
+  }
+
+  // The one site is auto-created if missing — no UI, no "create" step.
+  // Seeds BOTH the authoring tree (SITE_ROOT) and the deployed tree
+  // (PUBLIC_ROOT) with the same starter index.md so the site is reachable
+  // out of the gate. The first explicit Publish has effectively already
+  // happened — net-web serves PUBLIC_ROOT and finds the seed there.
+  async function ensureSite() {
+    await mkdirp(SITE_ROOT, "px-globe");
+    await mkdirp(PUBLIC_ROOT, "px-globe");
     const indexPath = SITE_ROOT + "/index.md";
+    const publicIndexPath = PUBLIC_ROOT + "/index.md";
     if (!(await vfsStat(indexPath).catch(() => null))) {
       let hostname = "MY-COMPUTER";
       try {
         hostname = (await getIdentity()).hostname || hostname;
       } catch {}
+      const body = starterIndex(hostname);
+      const rec = { type: "webpage", icon: "px-file-text", title: "Home", body };
       try {
-        await vfsWrite(indexPath, {
-          type: "webpage",
-          icon: "px-file-text",
-          title: "Home",
-          body: starterIndex(hostname),
-        });
+        await vfsWrite(indexPath, rec);
       } catch (e) {
         console.warn("[weave] index seed failed:", e);
+      }
+    }
+    // Seed the deployed copy if it's missing — even if the SITE_ROOT index
+    // already exists (e.g. older site predating the Public split). One-off
+    // bootstrap so peers see the starter without a manual Publish.
+    if (!(await vfsStat(publicIndexPath).catch(() => null))) {
+      const src = await vfsStat(indexPath).catch(() => null);
+      if (src) {
+        const payload = { ...src };
+        for (const k of ["id", "path", "parent", "parentId", "writable", "modifiedAt", "name"]) {
+          delete payload[k];
+        }
+        try {
+          await vfsWrite(publicIndexPath, payload);
+        } catch (e) {
+          console.warn("[weave] public seed failed:", e);
+        }
       }
     }
   }
@@ -354,8 +502,23 @@ export function create() {
     editor.setValue(rec && typeof rec.body === "string" ? rec.body : "");
     editor.setLanguage(isHtmlPath(path) ? "html" : "markdown");
     editor.setReadOnly(false);
+    // Page-specific simulator state (a stale POST body from a form submit on
+    // the previous page, an explicit path/query override) doesn't apply to
+    // the new page — reset so the preview starts as a plain GET of it.
+    resetSimulator();
     if (previewing) doPreview();
     updateStatus();
+  }
+
+  // Reset the request simulator to a plain GET of the current page. Programmatic
+  // value sets on cb-select / <input> / <textarea> don't fire change events, so
+  // this is a silent setter — the caller decides whether to re-render.
+  function resetSimulator() {
+    if (!els) return;
+    els.reqMethod.value = "GET";
+    els.reqPath.value = "";
+    els.reqQuery.value = "";
+    els.reqPost.value = "";
   }
 
   function scheduleSave() {
@@ -699,13 +862,16 @@ export function create() {
   }
 
   // The preview runs the page through the SAME renderer the host uses, so
-  // <?wren ?> scripts execute exactly as a visitor would see them — but with
-  // the Request-simulator context, and never persisting (preview: true). Any
-  // script errors are collected and shown in the Console tab.
+  // <?wren ?> scripts execute exactly as a visitor would see them — but
+  // ALWAYS against the sandbox: reads come from the preview store overlay
+  // (seeded once from the real IDB), writes accumulate there too. The real
+  // live store is inspected via the separate Server app, not from Weave.
+  // Errors and Console.log calls are collected and shown in the Console tab.
   async function doPreview() {
     if (!previewing || !els.previewFrame) return;
     const rel = "/" + (currentPath ? currentPath.split("/").pop() : "");
     const sim = readSimulator(rel);
+    await ensurePreviewStore();
     // Logs and errors collected in call order so the console reads chronologically.
     const entries = [];
     let out = editor.getValue();
@@ -716,6 +882,7 @@ export function create() {
         method: sim.method,
         post: sim.post,
         preview: true,
+        storeOverlay: previewStore,
         onError: (e) => entries.push({ kind: "error", ...e }),
         onLog: (msg) => entries.push({ kind: "log", message: msg }),
       });
@@ -724,6 +891,8 @@ export function create() {
     }
     els.previewFrame.srcdoc = wrapPageDoc(out, { html: isHtmlPath(currentPath) });
     renderConsole(entries);
+    // Writes land in previewStore via render.js's overlay path; the Store
+    // tab gets refreshed by the EventMap subscription wired in wireUp.
   }
 
   // Build the request context from the Request-simulator fields, mirroring how
@@ -784,26 +953,38 @@ export function create() {
     }
   }
 
-  // Store inspector: a live view of the sandboxed KV the page scripts read and
-  // write. Values are click-to-edit; rows delete; "Clear all" wipes it. Any
-  // mutation re-renders the preview, since the counter/guestbook depend on it.
+  // Store inspector: a live view of whichever KV is currently active — the
+  // in-memory preview store when Sandboxed, the real IDB when Live. Values
+  // are click-to-edit; rows delete; "Clear all" wipes the active store; in
+  // Sandboxed there's also "Reseed from live" to re-snapshot the real DB.
+  // Any mutation re-renders the preview so the counter/guestbook reflect it.
   async function renderStore() {
     els.store.replaceChildren();
-    let snap = {};
-    try {
-      snap = await kvSnapshot();
-    } catch {}
+    await ensurePreviewStore();
+    const snap = Object.fromEntries(previewStore);
+
+    const banner = document.createElement("div");
+    banner.className = "store-banner";
+    banner.textContent = "Preview store — edits stay sandboxed. Inspect the live store in Server.";
+    els.store.appendChild(banner);
 
     const bar = document.createElement("div");
     bar.className = "store-bar";
     bar.appendChild(mkButton("Refresh", "px-reload", renderStore));
     bar.appendChild(
       mkButton("Clear all", "px-trash", async () => {
-        if (await confirmDialog("Clear the entire script store for this machine?")) {
-          await kvClear();
-          await renderStore();
+        if (await confirmDialog("Clear the preview store? (The live store is untouched.)")) {
+          previewStore.clear();
           schedulePreview();
         }
+      }),
+    );
+    bar.appendChild(
+      mkButton("Reseed from live", "px-download", async () => {
+        previewStore.clear();
+        previewStoreSeeded = false;
+        await ensurePreviewStore();
+        schedulePreview();
       }),
     );
     els.store.appendChild(bar);
@@ -831,16 +1012,14 @@ export function create() {
       tdVal.addEventListener("click", async () => {
         const next = await promptDialog(`Value for "${k}"`, { defaultValue: String(snap[k]) });
         if (next == null) return;
-        await kvSet(k, coerceValue(next));
-        await renderStore();
+        previewStore.set(k, coerceValue(next));
         schedulePreview();
       });
       const tdDel = document.createElement("td");
       tdDel.className = "store-del";
       tdDel.appendChild(
-        mkButton("", "px-close", async () => {
-          await kvDelete(k);
-          await renderStore();
+        mkButton("", "px-close", () => {
+          previewStore.delete(k);
           schedulePreview();
         }),
       );
@@ -867,6 +1046,100 @@ export function create() {
     else tooltip(btn, "Delete");
     btn.addEventListener("click", onClick);
     return btn;
+  }
+
+  // Publish: mirror SITE_ROOT → PUBLIC_ROOT so net-web serves the latest
+  // edits to peers. Always a full reset — any file in Public that isn't in
+  // Site is removed. Saves the open page first so its in-memory edits land
+  // on disk before the snapshot. The KV store (Store.set values) is
+  // unaffected — that's runtime data, not authored content.
+  let publishing = false;
+  async function publishSite() {
+    if (publishing) return;
+    publishing = true;
+    els.publishBtn.disabled = true;
+    try {
+      await doSave();
+      try {
+        await mkdir(PUBLIC_ROOT, { icon: appFolderIcon("px-globe") }).catch(() => {});
+      } catch {}
+      const r = await mirrorTree(SITE_ROOT, PUBLIC_ROOT);
+      const parts = [];
+      if (r.written) parts.push(`${r.written} page${r.written === 1 ? "" : "s"}`);
+      if (r.removed) parts.push(`${r.removed} removed`);
+      markStatus(parts.length ? `Published — ${parts.join(", ")}` : "Published");
+    } catch (e) {
+      console.warn("[weave] publish failed:", e);
+      markStatus("Publish failed");
+    } finally {
+      publishing = false;
+      els.publishBtn.disabled = false;
+    }
+  }
+
+  // Full sync — copy every page from srcRoot to dstRoot (writes are
+  // idempotent / overwriting), recurse into folders, and remove anything in
+  // dstRoot that isn't in srcRoot. Folder mkdirs land before file writes;
+  // removals run deepest-first so a folder is empty by the time we delete it.
+  async function mirrorTree(srcRoot, dstRoot) {
+    const srcMap = await collectTree(srcRoot);
+    const dstMap = await collectTree(dstRoot);
+
+    let written = 0;
+    const srcEntries = Array.from(srcMap.entries()).sort(
+      ([a], [b]) => a.split("/").length - b.split("/").length,
+    );
+    for (const [rel, entry] of srcEntries) {
+      const dstPath = dstRoot + rel;
+      if (entry.type === "folder") {
+        if (!dstMap.has(rel)) {
+          await mkdir(dstPath, { icon: entry.icon || "px-folder" }).catch(() => {});
+        }
+        continue;
+      }
+      const srcRec = await vfsStat(srcRoot + rel);
+      if (!srcRec) continue;
+      const payload = { ...srcRec };
+      for (const k of ["id", "path", "parent", "parentId", "writable", "modifiedAt", "name"]) {
+        delete payload[k];
+      }
+      await vfsWrite(dstPath, payload);
+      written++;
+    }
+
+    let removed = 0;
+    const stale = Array.from(dstMap.keys())
+      .filter((rel) => !srcMap.has(rel))
+      .sort((a, b) => b.length - a.length);
+    for (const rel of stale) {
+      try {
+        await vfsRemove(dstRoot + rel);
+        removed++;
+      } catch (e) {
+        console.warn("[weave] publish: remove failed", rel, e);
+      }
+    }
+    return { written, removed };
+  }
+
+  // Walk a tree, returning Map<relPath, entry>. Relative paths start with "/".
+  async function collectTree(rootDir) {
+    const out = new Map();
+    async function walk(dir) {
+      let entries = [];
+      try {
+        entries = await vfsList(dir);
+      } catch {
+        return;
+      }
+      for (const e of entries) {
+        const rel = e.path.slice(rootDir.length);
+        out.set(rel, e);
+        if (e.type === "folder") await walk(e.path);
+      }
+    }
+    await walk(rootDir);
+    return out;
   }
 
   // Open the current page in Surf at its real surf:// address, so it loads

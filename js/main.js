@@ -39,6 +39,7 @@ import { runStartupItems } from "./startup.js";
 import { initScreensaver } from "./screensaver-orchestrator.js";
 import { initClipboard } from "./clipboard.js";
 import { consumeLinkOnBoot } from "./url-schemes.js";
+import { installScriptingBridges } from "./scripting/system-events.js";
 import { mountBootCurtain, runBootSession } from "./boot-session.js";
 import { initNetwork } from "./network/index.js";
 import { init as initVFS } from "./vfs/index.js";
@@ -120,6 +121,7 @@ initWindowShortcuts();
 initRunDialog();
 initScreensaver();
 initClipboard();
+installScriptingBridges();
 // Desktop is fully built behind the boot curtain. Run the boot session
 // (mobile warning + first-run login), then lift the curtain. Invite-link
 // routing runs only after the user has logged in.

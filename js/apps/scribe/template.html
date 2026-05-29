@@ -13,20 +13,28 @@
         <span class="px-icon px-trash"></span>
         <span>Clear</span>
       </button>
+      <button class="scribe-dict-toggle" data-tooltip="Toggle the Dictionary panel">
+        <span class="px-icon px-book"></span>
+        <span>Dictionary</span>
+      </button>
     </cb-toolbar>
-    <div class="scribe-split">
-      <div class="scribe-editor-pane">
-        <div class="scribe-editor"></div>
-      </div>
-      <div class="scribe-splitter" data-tooltip="Drag to resize"></div>
-      <div class="scribe-repl-pane">
-        <div class="scribe-output" role="log" aria-live="polite"></div>
-        <div class="scribe-prompt-row">
-          <span class="scribe-prompt">&gt;</span>
-          <input class="scribe-input" type="text" autocomplete="off" autocapitalize="off"
-                 autocorrect="off" spellcheck="false" placeholder="Type a Wren expression…" />
+    <div class="scribe-main">
+      <div class="scribe-split">
+        <div class="scribe-editor-pane">
+          <div class="scribe-editor"></div>
+        </div>
+        <div class="scribe-splitter" data-tooltip="Drag to resize"></div>
+        <div class="scribe-repl-pane">
+          <div class="scribe-output" role="log" aria-live="polite"></div>
+          <div class="scribe-prompt-row">
+            <span class="scribe-prompt">&gt;</span>
+            <input class="scribe-input" type="text" autocomplete="off" autocapitalize="off"
+                   autocorrect="off" spellcheck="false" placeholder="Type a Wren expression…" />
+          </div>
         </div>
       </div>
+      <div class="scribe-dict-splitter" data-tooltip="Drag to resize"></div>
+      <div class="scribe-dict-pane"></div>
     </div>
     <cb-statusbar>
       <span class="scribe-status-vm">VM idle</span>

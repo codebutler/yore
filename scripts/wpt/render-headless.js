@@ -95,6 +95,9 @@ export async function renderBoxTree(input, opts = {}) {
   //   root  (type=root, no yoga)
   //    └── viewport box (flex column, fills w×h)
   //         └── … the test's boxes
+  // (Chrome's UA-default `body { margin: 8px }` is zeroed out by the
+  // NORMALIZE_CSS the discovery harness injects before screenshot, so
+  // the baselines have content starting at (0, 0). We don't pad here.)
   const rootNode = { type: "root", props: {}, children: [], _parent: null, yoga: null };
   const viewportBox = buildNode(
     { style: { display: "flex", flexDirection: "column" }, children: tree.children || [] },

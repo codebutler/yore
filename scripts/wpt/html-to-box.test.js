@@ -216,13 +216,13 @@ test("buildBoxTree: position:absolute → skipReason set", () => {
   expect(out.skipReason).toMatch(/position/);
 });
 
-test("buildBoxTree: margin → skipReason set (block-flow out of scope)", () => {
+test("buildBoxTree: margin → tracked, not skipped (yoga honors it)", () => {
   const out = buildBoxTree(`
     <html><head><style>
       div { margin: 10px; }
     </style></head><body><div></div></body></html>
   `);
-  expect(out.skipReason).toMatch(/margin/);
+  expect(out.skipReason).toBeNull();
 });
 
 test("buildBoxTree: <table> → skipReason set", () => {

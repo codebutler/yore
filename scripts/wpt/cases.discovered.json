@@ -1,17 +1,23 @@
 {
   "matching": [
+    "border-radius-013.html",
     "background-origin-001.html",
+    "background-attachment-fixed-block-002.html",
+    "background-repeat-space-9.html",
+    "background-size-cover-003-ref.html",
     "local-attachment-rtl-and-flex-row-reverse-scroll-ref.html",
     "background-clip-009.html",
     "border-image-calc-ref.html",
     "child-move-reveals-parent-background-ref.html",
     "local-attachment-content-box-scroll-ref.html",
     "border-radius-css-text.html",
+    "background-attachment-fixed-inline-002.html",
     "local-attachment-flex-row-reverse-scroll-ref.html",
     "background-clip-padding-box-001.html",
     "css3-background-size-001.html",
     "background-332.html",
     "background-size-001.html",
+    "background-none-none-and-color-ref.html",
     "background-333.html",
     "background-clip-001.html",
     "border-radius-applies-to-010.htm",
@@ -25,22 +31,31 @@
     "reference/background-size-006-ref.html",
     "reference/border-right-width-1px-ref.html",
     "reference/60x60-green-background.html",
+    "reference/background-image-large-with-auto-ref.html",
     "reference/background-paint-order-001-ref.html",
     "reference/background-origin-004-ref.html",
     "reference/background-clip-002-ref.html",
     "reference/border-right-width-3px-ref.html",
+    "reference/border-width-pixel-snapping-001-ref.html",
     "reference/background-size-002-ref.html",
     "reference/border-top-width-1px-ref.html",
     "background-clip-color-repaint-ref.html",
+    "background-none-none-and-color.html",
     "border-radius-dynamic-from-no-radius-ref.html",
     "bg-color-with-gradient.html",
+    "background-attachment-local-inline-002.html",
     "css3-background-size.html",
     "background-paint-order-001.html",
     "local-attachment-rtl-scroll-ref.html",
+    "background-size-003.html",
     "background-336.html",
     "background-331.html",
     "background-clip-010.html",
+    "background-image-large-with-auto.html",
     "local-attachment-flex-column-reverse-scroll-ref.html",
+    "border-image-repeat_repeatnegx_none_50px.html",
+    "background-attachment-local-block-002.html",
+    "background-repeat-space-10.html",
     "background-335.html"
   ],
   "skipped": [
@@ -70,7 +85,7 @@
     },
     {
       "path": "background-attachment-margin-root-002.html",
-      "reason": "property \"margin\" not supported"
+      "reason": "no body children"
     },
     {
       "path": "border-image-repeat-space-5-ref-1.html",
@@ -93,16 +108,8 @@
       "reason": "property \"transform\" not supported"
     },
     {
-      "path": "border-image-repeat-004.htm",
-      "reason": "property \"margin\" not supported"
-    },
-    {
       "path": "box-shadow-table-border-collapse-001.html",
       "reason": "unsupported tag <table>"
-    },
-    {
-      "path": "box-shadow-039.html",
-      "reason": "property \"margin-bottom\" not supported"
     },
     {
       "path": "background-margin-iframe-root.html",
@@ -153,10 +160,6 @@
       "reason": "property \"bottom\" not supported"
     },
     {
-      "path": "inner-border-non-renderable.html",
-      "reason": "property \"margin\" not supported"
-    },
-    {
       "path": "table-cell-background-local-003.html",
       "reason": "unsupported tag <table>"
     },
@@ -165,16 +168,8 @@
       "reason": "property \"position\" not supported"
     },
     {
-      "path": "border-image-repeat-stretch-round-001.html",
-      "reason": "property \"margin-right\" not supported"
-    },
-    {
-      "path": "background-attachment-fixed-block-002.html",
-      "reason": "property \"margin\" not supported"
-    },
-    {
       "path": "border-image-shorthand-002.htm",
-      "reason": "property \"margin\" not supported"
+      "reason": "no body children"
     },
     {
       "path": "background-image-first-letter.html",
@@ -205,14 +200,6 @@
       "reason": "unsupported tag <table>"
     },
     {
-      "path": "border-image-007.html",
-      "reason": "property \"margin-bottom\" not supported"
-    },
-    {
-      "path": "box-shadow-table-row-display.html",
-      "reason": "property \"margin\" not supported"
-    },
-    {
       "path": "background-clip-padding-box-with-border-radius.html",
       "reason": "property \"position\" not supported"
     },
@@ -229,16 +216,8 @@
       "reason": "property \"position\" not supported"
     },
     {
-      "path": "box-shadow-table-row-display-ref.html",
-      "reason": "property \"margin\" not supported"
-    },
-    {
       "path": "border-radius-horizontal-value-is-zero.html",
       "reason": "property \"position\" not supported"
-    },
-    {
-      "path": "border-radius-clip-002.htm",
-      "reason": "property \"margin\" not supported"
     },
     {
       "path": "ttwf-reftest-borderRadius.html",
@@ -253,10 +232,6 @@
       "reason": "property \"position\" not supported"
     },
     {
-      "path": "background-size-cover-003-ref.html",
-      "reason": "property \"margin\" not supported"
-    },
-    {
       "path": "background-size-023.html",
       "reason": "property \"left\" not supported"
     },
@@ -266,15 +241,11 @@
     },
     {
       "path": "background-margin-transformed-root.html",
-      "reason": "property \"margin\" not supported"
+      "reason": "property \"transform\" not supported"
     },
     {
       "path": "background-size-021.html",
       "reason": "property \"left\" not supported"
-    },
-    {
-      "path": "border-image-width-should-extend-to-padding-ref.html",
-      "reason": "property \"margin\" not supported"
     },
     {
       "path": "border-radius-shorthand-002-ref.html",
@@ -285,10 +256,6 @@
       "reason": "property \"bottom\" not supported"
     },
     {
-      "path": "border-radius-with-three-values-001.htm",
-      "reason": "property \"margin-top\" not supported"
-    },
-    {
       "path": "background-color-body-propagation-005.html",
       "reason": "no body children"
     },
@@ -297,16 +264,8 @@
       "reason": "property \"position\" not supported"
     },
     {
-      "path": "border-radius-initial-value-001.htm",
-      "reason": "property \"margin\" not supported"
-    },
-    {
       "path": "border-image-slice-fill-001.html",
       "reason": "property \"bottom\" not supported"
-    },
-    {
-      "path": "border-image-outset-002.htm",
-      "reason": "property \"margin\" not supported"
     },
     {
       "path": "css3-background-clip-border-box.html",
@@ -330,15 +289,7 @@
     },
     {
       "path": "border-image-repeat-repeat-001.html",
-      "reason": "property \"margin-bottom\" not supported"
-    },
-    {
-      "path": "background-position-negative-percentage-comparison-002.html",
-      "reason": "property \"margin\" not supported"
-    },
-    {
-      "path": "box-shadow-inset-without-border-radius.html",
-      "reason": "property \"margin\" not supported"
+      "reason": "no body children"
     },
     {
       "path": "box-shadow-overlapping-003.html",
@@ -366,7 +317,7 @@
     },
     {
       "path": "border-top-left-radius-values-001.htm",
-      "reason": "property \"margin\" not supported"
+      "reason": "property \"position\" not supported"
     },
     {
       "path": "background-size-002.html",
@@ -389,16 +340,8 @@
       "reason": "property \"bottom\" not supported"
     },
     {
-      "path": "background-attachment-fixed-inline-002.html",
-      "reason": "property \"margin\" not supported"
-    },
-    {
       "path": "subpixel-repeat-no-repeat-mix.html",
       "reason": "property \"position\" not supported"
-    },
-    {
-      "path": "background-clip-color-ref.html",
-      "reason": "property \"margin\" not supported"
     },
     {
       "path": "border-radius-different-width-001.htm",
@@ -414,15 +357,11 @@
     },
     {
       "path": "border-image-width-001.htm",
-      "reason": "property \"margin\" not supported"
+      "reason": "selector combinator or pseudo not supported"
     },
     {
       "path": "background-clip_padding-box.html",
       "reason": "property \"position\" not supported"
-    },
-    {
-      "path": "background-position-negative-percentage-comparison.html",
-      "reason": "property \"margin\" not supported"
     },
     {
       "path": "document-canvas-remove-body.html",
@@ -431,10 +370,6 @@
     {
       "path": "background-size-018.html",
       "reason": "property \"bottom\" not supported"
-    },
-    {
-      "path": "border-image-repeat-round-stretch-001.html",
-      "reason": "property \"margin-right\" not supported"
     },
     {
       "path": "bg-color-with-gradient-ref.html",
@@ -461,16 +396,8 @@
       "reason": "no body children"
     },
     {
-      "path": "border-image-displayed-with-transparent-border-color-ref.html",
-      "reason": "property \"margin\" not supported"
-    },
-    {
       "path": "background-clip-content-box.html",
       "reason": "property \"position\" not supported"
-    },
-    {
-      "path": "box-shadow-border-radius-001.html",
-      "reason": "property \"margin\" not supported"
     },
     {
       "path": "background-size-019.html",
@@ -497,10 +424,6 @@
       "reason": "property \"position\" not supported"
     },
     {
-      "path": "border-image-image-type-003.htm",
-      "reason": "property \"margin\" not supported"
-    },
-    {
       "path": "border-bottom-width-medium.html",
       "reason": "property \"position\" not supported"
     },
@@ -521,10 +444,6 @@
       "reason": "property \"top\" not supported"
     },
     {
-      "path": "border-top-left-radius-values-002.htm",
-      "reason": "property \"margin-top\" not supported"
-    },
-    {
       "path": "border-image-004.html",
       "reason": "no body children"
     },
@@ -541,10 +460,6 @@
       "reason": "property \"top\" not supported"
     },
     {
-      "path": "border-image-outset-001.htm",
-      "reason": "property \"margin\" not supported"
-    },
-    {
       "path": "background-clip-content-box-001.html",
       "reason": "property \"position\" not supported"
     },
@@ -557,16 +472,12 @@
       "reason": "no body children"
     },
     {
-      "path": "box-shadow-002.htm",
-      "reason": "property \"margin-left\" not supported"
-    },
-    {
       "path": "box-shadow-radius-001.html",
       "reason": "selector combinator or pseudo not supported"
     },
     {
       "path": "background-margin-root.html",
-      "reason": "property \"margin\" not supported"
+      "reason": "no body children"
     },
     {
       "path": "background-image-first-line.html",
@@ -586,11 +497,7 @@
     },
     {
       "path": "background-color-body-propagation-002.html",
-      "reason": "property \"margin\" not supported"
-    },
-    {
-      "path": "box-shadow-003.htm",
-      "reason": "property \"margin-top\" not supported"
+      "reason": "no body children"
     },
     {
       "path": "background-color-body-propagation-009.html",
@@ -610,7 +517,7 @@
     },
     {
       "path": "border-image-shorthand-003.htm",
-      "reason": "property \"margin\" not supported"
+      "reason": "no body children"
     },
     {
       "path": "border-image-outset-003-ref.html",
@@ -627,10 +534,6 @@
     {
       "path": "ttwf-css3background-border-style-shorthand.htm",
       "reason": "property \"bottom\" not supported"
-    },
-    {
-      "path": "background-clip-color.html",
-      "reason": "property \"margin\" not supported"
     },
     {
       "path": "border-image-repeat-round-1-ref.html",
@@ -651,10 +554,6 @@
     {
       "path": "background-color-body-propagation-ref.html",
       "reason": "no body children"
-    },
-    {
-      "path": "border-radius-not-inherited-001.htm",
-      "reason": "property \"margin-top\" not supported"
     },
     {
       "path": "box-shadow-radius-000-ref.html",
@@ -698,7 +597,7 @@
     },
     {
       "path": "background-color-body-propagation-003.html",
-      "reason": "property \"margin\" not supported"
+      "reason": "no body children"
     },
     {
       "path": "background-margin-iframe-root-ref.html",
@@ -715,10 +614,6 @@
     {
       "path": "border-image-repeat-space-5.html",
       "reason": "property \"position\" not supported"
-    },
-    {
-      "path": "background-repeat-space-3-ref.html",
-      "reason": "property \"margin-top\" not supported"
     },
     {
       "path": "document-canvas-remove-body-ref.html",
@@ -793,10 +688,6 @@
       "reason": "unsupported tag <table>"
     },
     {
-      "path": "reference/background-attachment-fixed-block-002-ref.html",
-      "reason": "property \"margin\" not supported"
-    },
-    {
       "path": "reference/css3-background-size-ref.html",
       "reason": "no body children"
     },
@@ -807,14 +698,6 @@
     {
       "path": "reference/border-image-012-ref.html",
       "reason": "no body children"
-    },
-    {
-      "path": "reference/box-shadow-inset-without-border-radius-ref.html",
-      "reason": "property \"margin\" not supported"
-    },
-    {
-      "path": "reference/border-image-repeat-stretch-round-001-ref.html",
-      "reason": "property \"margin-right\" not supported"
     },
     {
       "path": "reference/css3-background-origin-padding-box-ref.html",
@@ -845,10 +728,6 @@
       "reason": "property \"position\" not supported"
     },
     {
-      "path": "reference/box-shadow-041-ref.html",
-      "reason": "property \"margin-bottom\" not supported"
-    },
-    {
       "path": "reference/css3-background-clip-border-box-ref.html",
       "reason": "property \"position\" not supported"
     },
@@ -862,7 +741,7 @@
     },
     {
       "path": "reference/border-image-slice-004-ref.html",
-      "reason": "property \"margin\" not supported"
+      "reason": "no body children"
     },
     {
       "path": "reference/background-image-001-ref.html",
@@ -870,7 +749,7 @@
     },
     {
       "path": "reference/table-cell-background-local-002-ref.html",
-      "reason": "property \"margin\" not supported"
+      "reason": "no body children"
     },
     {
       "path": "reference/box-shadow-039-ref.html",
@@ -882,19 +761,15 @@
     },
     {
       "path": "reference/border-image-image-type-003-ref.html",
-      "reason": "property \"margin\" not supported"
+      "reason": "property \"left\" not supported"
     },
     {
       "path": "reference/border-image-shorthand-001-ref.html",
-      "reason": "property \"margin\" not supported"
+      "reason": "no body children"
     },
     {
       "path": "reference/border-image-slice-006-ref.html",
-      "reason": "property \"margin\" not supported"
-    },
-    {
-      "path": "reference/box-shadow-042-ref.html",
-      "reason": "property \"margin-bottom\" not supported"
+      "reason": "property \"position\" not supported"
     },
     {
       "path": "reference/background-attachment-local-hidden-ref.html",
@@ -913,10 +788,6 @@
       "reason": "property \"left\" not supported"
     },
     {
-      "path": "reference/border-image-007-ref.html",
-      "reason": "property \"margin-bottom\" not supported"
-    },
-    {
       "path": "reference/border-image-repeat-002-ref.html",
       "reason": "unsupported tag <table>"
     },
@@ -926,11 +797,11 @@
     },
     {
       "path": "reference/table-cell-background-local-003-ref.html",
-      "reason": "property \"margin\" not supported"
+      "reason": "no body children"
     },
     {
       "path": "reference/border-image-slice-fill-001-ref.html",
-      "reason": "property \"margin-left\" not supported"
+      "reason": "no body children"
     },
     {
       "path": "reference/reference.html",
@@ -939,14 +810,6 @@
     {
       "path": "reference/origin-content-box_with_size-ref.html",
       "reason": "property \"left\" not supported"
-    },
-    {
-      "path": "reference/border-image-repeat-round-003-ref.html",
-      "reason": "property \"margin-right\" not supported"
-    },
-    {
-      "path": "reference/background-attachment-fixed-inline-002-ref.html",
-      "reason": "property \"margin\" not supported"
     },
     {
       "path": "reference/border-image-repeat-space-011-ref.html",
@@ -966,11 +829,7 @@
     },
     {
       "path": "reference/border-radius-clipping-ref.html",
-      "reason": "property \"margin\" not supported"
-    },
-    {
-      "path": "reference/border-image-repeat-round-stretch-001-ref.html",
-      "reason": "property \"margin-right\" not supported"
+      "reason": "no body children"
     },
     {
       "path": "reference/background-image-cover-zoomed-1-ref.html",
@@ -979,10 +838,6 @@
     {
       "path": "reference/origin-padding-box_with_position-ref.html",
       "reason": "property \"position\" not supported"
-    },
-    {
-      "path": "reference/border-image-width-009-ref.html",
-      "reason": "property \"margin-bottom\" not supported"
     },
     {
       "path": "reference/css3-box-shadow-ref.html",
@@ -997,32 +852,24 @@
       "reason": "property \"position\" not supported"
     },
     {
-      "path": "reference/box-shadow-multiple-001-ref.html",
-      "reason": "property \"margin-left\" not supported"
-    },
-    {
       "path": "reference/background-rounded-image-clip.html",
       "reason": "property \"top\" not supported"
     },
     {
       "path": "reference/border-image-shorthand-002-ref.html",
-      "reason": "property \"margin\" not supported"
+      "reason": "no body children"
     },
     {
       "path": "reference/border-image-repeat-repeat-001-ref.html",
-      "reason": "property \"margin-left\" not supported"
+      "reason": "no body children"
     },
     {
       "path": "reference/background-clip-padding-box-with-border-radius-ref.html",
-      "reason": "property \"margin-left\" not supported"
+      "reason": "selector combinator or pseudo not supported"
     },
     {
       "path": "reference/box-shadow-005-ref.html",
       "reason": "property \"position\" not supported"
-    },
-    {
-      "path": "reference/border-radius-clip-002-ref.htm",
-      "reason": "property \"margin\" not supported"
     },
     {
       "path": "reference/box-shadow-overlapping-003-ref.html",
@@ -1037,24 +884,12 @@
       "reason": "property \"left\" not supported"
     },
     {
-      "path": "reference/background-attachment-local-block-002-ref.html",
-      "reason": "property \"margin\" not supported"
-    },
-    {
       "path": "reference/border-image-slice-007-ref.html",
-      "reason": "property \"margin\" not supported"
+      "reason": "no body children"
     },
     {
       "path": "reference/border-image-shorthand-003-ref.html",
-      "reason": "property \"margin\" not supported"
-    },
-    {
-      "path": "reference/background-attachment-local-inline-002-ref.html",
-      "reason": "property \"margin\" not supported"
-    },
-    {
-      "path": "reference/background-position-negative-percentage-comparison-ref.html",
-      "reason": "property \"margin\" not supported"
+      "reason": "no body children"
     },
     {
       "path": "reference/css-box-shadow-ref-001.html",
@@ -1074,7 +909,7 @@
     },
     {
       "path": "reference/border-image-width-001-ref.html",
-      "reason": "property \"margin\" not supported"
+      "reason": "selector combinator or pseudo not supported"
     },
     {
       "path": "reference/origin-border-box_with_size-ref.html",
@@ -1087,10 +922,6 @@
     {
       "path": "reference/css3-background-clip-content-box-ref.html",
       "reason": "property \"position\" not supported"
-    },
-    {
-      "path": "reference/background-size-043-ref.html",
-      "reason": "property \"margin\" not supported"
     },
     {
       "path": "reference/origin-content-box_with_position-ref.html",
@@ -1109,12 +940,8 @@
       "reason": "property \"position\" not supported"
     },
     {
-      "path": "reference/background-size-041-ref.html",
-      "reason": "property \"margin\" not supported"
-    },
-    {
       "path": "reference/border-image-slice-005-ref.html",
-      "reason": "property \"margin\" not supported"
+      "reason": "no body children"
     },
     {
       "path": "reference/subpixel-repeat-no-repeat-mix-ref.html",
@@ -1169,10 +996,6 @@
       "reason": "selector combinator or pseudo not supported"
     },
     {
-      "path": "border-image-width-should-extend-to-padding.html",
-      "reason": "property \"margin\" not supported"
-    },
-    {
       "path": "border-image-repeat-space-4.html",
       "reason": "property \"position\" not supported"
     },
@@ -1197,10 +1020,6 @@
       "reason": "property \"position\" not supported"
     },
     {
-      "path": "background-size-aspect-ratio.htm",
-      "reason": "property \"margin-bottom\" not supported"
-    },
-    {
       "path": "border-image-repeat-space-6-ref.html",
       "reason": "property \"position\" not supported"
     },
@@ -1214,7 +1033,7 @@
     },
     {
       "path": "border-image-slice-007.htm",
-      "reason": "property \"margin\" not supported"
+      "reason": "no body children"
     },
     {
       "path": "background-repeat-round-empty-crash.html",
@@ -1234,11 +1053,7 @@
     },
     {
       "path": "border-image-slice-005.htm",
-      "reason": "property \"margin\" not supported"
-    },
-    {
-      "path": "border-image-repeat-002.htm",
-      "reason": "property \"margin\" not supported"
+      "reason": "no body children"
     },
     {
       "path": "background-origin-003.html",
@@ -1258,15 +1073,11 @@
     },
     {
       "path": "background-color-body-propagation-001.html",
-      "reason": "property \"margin\" not supported"
+      "reason": "no body children"
     },
     {
       "path": "background-size-011.html",
       "reason": "property \"bottom\" not supported"
-    },
-    {
-      "path": "border-radius-with-two-values-001.htm",
-      "reason": "property \"margin-top\" not supported"
     },
     {
       "path": "css3-background-clip-content-box.html",
@@ -1281,10 +1092,6 @@
       "reason": "no body children"
     },
     {
-      "path": "background-attachment-local-inline-002.html",
-      "reason": "property \"margin\" not supported"
-    },
-    {
       "path": "background_color_padding_box.htm",
       "reason": "selector combinator or pseudo not supported"
     },
@@ -1295,10 +1102,6 @@
     {
       "path": "border-top-left-radius-values-003.htm",
       "reason": "unsupported tag <table>"
-    },
-    {
-      "path": "background-repeat-space-padding-box.htm",
-      "reason": "property \"margin-top\" not supported"
     },
     {
       "path": "background-position-subpixel-at-border.tentative.html",
@@ -1321,12 +1124,8 @@
       "reason": "no body children"
     },
     {
-      "path": "border-image-displayed-with-transparent-border-color.html",
-      "reason": "property \"margin\" not supported"
-    },
-    {
       "path": "background-attachment-fixed-inside-transform-1.html",
-      "reason": "property \"margin\" not supported"
+      "reason": "property \"transform\" not supported"
     },
     {
       "path": "box-shadow-overlapping-001.html",
@@ -1335,10 +1134,6 @@
     {
       "path": "background-clip-005.html",
       "reason": "property \"bottom\" not supported"
-    },
-    {
-      "path": "background-size-003.html",
-      "reason": "property \"margin-top\" not supported"
     },
     {
       "path": "border-top-left-radius-values-004.htm",
@@ -1370,11 +1165,7 @@
     },
     {
       "path": "background-margin-will-change-root.html",
-      "reason": "property \"margin\" not supported"
-    },
-    {
-      "path": "box-shadow-042.html",
-      "reason": "property \"margin-bottom\" not supported"
+      "reason": "no body children"
     },
     {
       "path": "border-image-repeat-space-10-ref.html",
@@ -1394,15 +1185,11 @@
     },
     {
       "path": "background-attachment-margin-root-001.html",
-      "reason": "property \"margin\" not supported"
+      "reason": "no body children"
     },
     {
       "path": "background-image-shared-stylesheet-ref.html",
       "reason": "selector combinator or pseudo not supported"
-    },
-    {
-      "path": "border-image-width-009.html",
-      "reason": "property \"margin\" not supported"
     },
     {
       "path": "background-color-body-propagation-007.html",
@@ -1414,7 +1201,7 @@
     },
     {
       "path": "background-gradient-interpolation-002-notref.html",
-      "reason": "property \"margin\" not supported"
+      "reason": "no body children"
     },
     {
       "path": "box-shadow-overlapping-002.html",
@@ -1423,10 +1210,6 @@
     {
       "path": "background-size-with-negative-value.html",
       "reason": "property \"bottom\" not supported"
-    },
-    {
-      "path": "inner-border-non-renderable-ref.html",
-      "reason": "property \"margin\" not supported"
     },
     {
       "path": "border-top-width-thin.html",
@@ -1439,14 +1222,6 @@
     {
       "path": "tiny-foreignObject-double-border-radius-crash.html",
       "reason": "no body children"
-    },
-    {
-      "path": "box-shadow-040.html",
-      "reason": "property \"margin-bottom\" not supported"
-    },
-    {
-      "path": "border-image-slice-004.htm",
-      "reason": "property \"margin\" not supported"
     },
     {
       "path": "gradient-wrong-interpolation-crash.html",
@@ -1465,10 +1240,6 @@
       "reason": "selector combinator or pseudo not supported"
     },
     {
-      "path": "border-image-repeat_repeatnegx_none_50px.html",
-      "reason": "property \"margin\" not supported"
-    },
-    {
       "path": "child-move-reveals-parent-background.html",
       "reason": "property \"position\" not supported"
     },
@@ -1485,16 +1256,12 @@
       "reason": "property \"position\" not supported"
     },
     {
-      "path": "border-image-repeat-round-003.html",
-      "reason": "property \"margin-right\" not supported"
-    },
-    {
       "path": "border-image-slice-fill-003.html",
       "reason": "no body children"
     },
     {
       "path": "background-attachment-353.html",
-      "reason": "property \"margin-bottom\" not supported"
+      "reason": "no body children"
     },
     {
       "path": "border-image-repeat-space-1-ref.html",
@@ -1502,7 +1269,7 @@
     },
     {
       "path": "border-image-shorthand-001.htm",
-      "reason": "property \"margin\" not supported"
+      "reason": "no body children"
     },
     {
       "path": "box-shadow-invalid-001.html",
@@ -1511,10 +1278,6 @@
     {
       "path": "linear-gradient-currentcolor-first-line.html",
       "reason": "selector combinator or pseudo not supported"
-    },
-    {
-      "path": "box-shadow-041.html",
-      "reason": "property \"margin-bottom\" not supported"
     },
     {
       "path": "box-shadow-radius-generated-ref.html",
@@ -1533,14 +1296,6 @@
       "reason": "selector combinator or pseudo not supported"
     },
     {
-      "path": "border-image-slice-006.htm",
-      "reason": "property \"margin\" not supported"
-    },
-    {
-      "path": "background-size-cover-003.html",
-      "reason": "property \"margin\" not supported"
-    },
-    {
       "path": "background-size-008.html",
       "reason": "property \"bottom\" not supported"
     },
@@ -1553,10 +1308,6 @@
       "reason": "property \"left\" not supported"
     },
     {
-      "path": "background-attachment-local-block-002.html",
-      "reason": "property \"margin\" not supported"
-    },
-    {
       "path": "border-image-repeat-1-ref.html",
       "reason": "no body children"
     },
@@ -1566,7 +1317,7 @@
     },
     {
       "path": "fieldset-inset-shadow.html",
-      "reason": "property \"margin\" not supported"
+      "reason": "no body children"
     },
     {
       "path": "ttwf-css3background-border-color-shorthand-missing-left.htm",
@@ -1575,10 +1326,6 @@
     {
       "path": "border-top-width-medium.html",
       "reason": "property \"position\" not supported"
-    },
-    {
-      "path": "box-shadow-outset-without-border-radius-001.html",
-      "reason": "property \"margin\" not supported"
     },
     {
       "path": "background-color-body-propagation-008.html",
@@ -1593,21 +1340,17 @@
       "reason": "no body children"
     },
     {
-      "path": "box-shadow-multiple-001.html",
-      "reason": "property \"margin\" not supported"
-    },
-    {
       "path": "background-attachment-fixed-inside-transform-1-ref.html",
-      "reason": "property \"margin\" not supported"
+      "reason": "property \"transform\" not supported"
     }
   ],
   "mismatch": [
     {
       "path": "background-repeat-round-1e.html",
-      "diffPx": 6891,
+      "diffPx": 6135,
       "total": 480000,
-      "pct": "1.436",
-      "maxDelta": 255
+      "pct": "1.278",
+      "maxDelta": 126
     },
     {
       "path": "border-radius-012-ref.html",
@@ -1621,13 +1364,6 @@
       "diffPx": 1195,
       "total": 480000,
       "pct": "0.249",
-      "maxDelta": 255
-    },
-    {
-      "path": "border-radius-013.html",
-      "diffPx": 1025,
-      "total": 480000,
-      "pct": "0.214",
       "maxDelta": 255
     },
     {
@@ -1646,10 +1382,24 @@
     },
     {
       "path": "background-attachment-local-hidden.html",
-      "diffPx": 7610,
+      "diffPx": 4005,
       "total": 480000,
-      "pct": "1.585",
-      "maxDelta": 128
+      "pct": "0.834",
+      "maxDelta": 45
+    },
+    {
+      "path": "border-image-repeat-004.htm",
+      "diffPx": 14068,
+      "total": 480000,
+      "pct": "2.931",
+      "maxDelta": 255
+    },
+    {
+      "path": "box-shadow-039.html",
+      "diffPx": 33190,
+      "total": 480000,
+      "pct": "6.915",
+      "maxDelta": 255
     },
     {
       "path": "border-radius-applies-to-001.htm",
@@ -1702,9 +1452,9 @@
     },
     {
       "path": "background-attachment-fixed.html",
-      "diffPx": 25423,
+      "diffPx": 24439,
       "total": 480000,
-      "pct": "5.296",
+      "pct": "5.091",
       "maxDelta": 255
     },
     {
@@ -1716,24 +1466,38 @@
     },
     {
       "path": "border-color_transparent.html",
-      "diffPx": 7755,
+      "diffPx": 7550,
       "total": 480000,
-      "pct": "1.616",
+      "pct": "1.573",
+      "maxDelta": 60
+    },
+    {
+      "path": "inner-border-non-renderable.html",
+      "diffPx": 93672,
+      "total": 480000,
+      "pct": "19.515",
+      "maxDelta": 255
+    },
+    {
+      "path": "border-image-repeat-stretch-round-001.html",
+      "diffPx": 167936,
+      "total": 480000,
+      "pct": "34.987",
       "maxDelta": 255
     },
     {
       "path": "background-repeat-round-3-ref.html",
-      "diffPx": 5736,
+      "diffPx": 5363,
       "total": 480000,
-      "pct": "1.195",
+      "pct": "1.117",
       "maxDelta": 255
     },
     {
       "path": "background-repeat-round-1-ref.html",
-      "diffPx": 6583,
+      "diffPx": 6135,
       "total": 480000,
-      "pct": "1.371",
-      "maxDelta": 255
+      "pct": "1.278",
+      "maxDelta": 126
     },
     {
       "path": "border-image-width-008.html",
@@ -1744,23 +1508,30 @@
     },
     {
       "path": "background-repeat-space-3.html",
-      "diffPx": 24436,
+      "diffPx": 22350,
       "total": 480000,
-      "pct": "5.091",
+      "pct": "4.656",
       "maxDelta": 255
+    },
+    {
+      "path": "border-image-007.html",
+      "diffPx": 38400,
+      "total": 480000,
+      "pct": "8.000",
+      "maxDelta": 255
+    },
+    {
+      "path": "box-shadow-table-row-display.html",
+      "diffPx": 361830,
+      "total": 480000,
+      "pct": "75.381",
+      "maxDelta": 135
     },
     {
       "path": "border-radius-style-005.htm",
       "diffPx": 31602,
       "total": 480000,
       "pct": "6.584",
-      "maxDelta": 255
-    },
-    {
-      "path": "background-repeat-space-9.html",
-      "diffPx": 4435,
-      "total": 480000,
-      "pct": "0.924",
       "maxDelta": 255
     },
     {
@@ -1772,9 +1543,9 @@
     },
     {
       "path": "border-image-repeat-space-011.html",
-      "diffPx": 162000,
+      "diffPx": 158400,
       "total": 480000,
-      "pct": "33.750",
+      "pct": "33.000",
       "maxDelta": 255
     },
     {
@@ -1785,10 +1556,24 @@
       "maxDelta": 255
     },
     {
+      "path": "box-shadow-table-row-display-ref.html",
+      "diffPx": 60242,
+      "total": 480000,
+      "pct": "12.550",
+      "maxDelta": 135
+    },
+    {
       "path": "border-radius-applies-to-012.htm",
       "diffPx": 5350,
       "total": 480000,
       "pct": "1.115",
+      "maxDelta": 255
+    },
+    {
+      "path": "border-radius-clip-002.htm",
+      "diffPx": 19513,
+      "total": 480000,
+      "pct": "4.065",
       "maxDelta": 255
     },
     {
@@ -1807,10 +1592,10 @@
     },
     {
       "path": "background-repeat-space-8-ref.html",
-      "diffPx": 17469,
+      "diffPx": 5061,
       "total": 480000,
-      "pct": "3.639",
-      "maxDelta": 255
+      "pct": "1.054",
+      "maxDelta": 127
     },
     {
       "path": "background-image-gradient-currentcolor-radial-repaint.html",
@@ -1828,9 +1613,9 @@
     },
     {
       "path": "css3-border-image-source.html",
-      "diffPx": 48400,
+      "diffPx": 38400,
       "total": 480000,
-      "pct": "10.083",
+      "pct": "8.000",
       "maxDelta": 255
     },
     {
@@ -1841,17 +1626,24 @@
       "maxDelta": 255
     },
     {
-      "path": "border-width-pixel-snapping-001-a.html",
-      "diffPx": 790,
+      "path": "border-image-width-should-extend-to-padding-ref.html",
+      "diffPx": 37905,
       "total": 480000,
-      "pct": "0.165",
+      "pct": "7.897",
+      "maxDelta": 255
+    },
+    {
+      "path": "border-width-pixel-snapping-001-a.html",
+      "diffPx": 811,
+      "total": 480000,
+      "pct": "0.169",
       "maxDelta": 255
     },
     {
       "path": "background-position-three-four-values.html",
-      "diffPx": 56368,
+      "diffPx": 52350,
       "total": 480000,
-      "pct": "11.743",
+      "pct": "10.906",
       "maxDelta": 255
     },
     {
@@ -1859,6 +1651,13 @@
       "diffPx": 22592,
       "total": 480000,
       "pct": "4.707",
+      "maxDelta": 255
+    },
+    {
+      "path": "border-radius-with-three-values-001.htm",
+      "diffPx": 15363,
+      "total": 480000,
+      "pct": "3.201",
       "maxDelta": 255
     },
     {
@@ -1877,9 +1676,16 @@
     },
     {
       "path": "background-repeat-round-1c.html",
-      "diffPx": 6891,
+      "diffPx": 6135,
       "total": 480000,
-      "pct": "1.436",
+      "pct": "1.278",
+      "maxDelta": 126
+    },
+    {
+      "path": "border-radius-initial-value-001.htm",
+      "diffPx": 17480,
+      "total": 480000,
+      "pct": "3.642",
       "maxDelta": 255
     },
     {
@@ -1891,9 +1697,9 @@
     },
     {
       "path": "background-repeat-space-4.html",
-      "diffPx": 11795,
+      "diffPx": 9988,
       "total": 480000,
-      "pct": "2.457",
+      "pct": "2.081",
       "maxDelta": 255
     },
     {
@@ -1932,6 +1738,13 @@
       "maxDelta": 214
     },
     {
+      "path": "border-image-outset-002.htm",
+      "diffPx": 31744,
+      "total": 480000,
+      "pct": "6.613",
+      "maxDelta": 255
+    },
+    {
       "path": "border-image-repeat-space-8-ref.html",
       "diffPx": 75356,
       "total": 480000,
@@ -1939,10 +1752,24 @@
       "maxDelta": 255
     },
     {
-      "path": "background-repeat-round-2.html",
-      "diffPx": 6313,
+      "path": "background-position-negative-percentage-comparison-002.html",
+      "diffPx": 124,
       "total": 480000,
-      "pct": "1.315",
+      "pct": "0.026",
+      "maxDelta": 9
+    },
+    {
+      "path": "background-repeat-round-2.html",
+      "diffPx": 5759,
+      "total": 480000,
+      "pct": "1.200",
+      "maxDelta": 255
+    },
+    {
+      "path": "box-shadow-inset-without-border-radius.html",
+      "diffPx": 16480,
+      "total": 480000,
+      "pct": "3.433",
       "maxDelta": 255
     },
     {
@@ -1957,6 +1784,13 @@
       "diffPx": 4152,
       "total": 480000,
       "pct": "0.865",
+      "maxDelta": 255
+    },
+    {
+      "path": "background-clip-color-ref.html",
+      "diffPx": 5128,
+      "total": 480000,
+      "pct": "1.068",
       "maxDelta": 255
     },
     {
@@ -1989,9 +1823,9 @@
     },
     {
       "path": "background-size-042.html",
-      "diffPx": 186559,
+      "diffPx": 150400,
       "total": 480000,
-      "pct": "38.866",
+      "pct": "31.333",
       "maxDelta": 255
     },
     {
@@ -2002,10 +1836,24 @@
       "maxDelta": 255
     },
     {
+      "path": "background-position-negative-percentage-comparison.html",
+      "diffPx": 779,
+      "total": 480000,
+      "pct": "0.162",
+      "maxDelta": 255
+    },
+    {
       "path": "background-color-applied-to-rounded-inline-element.htm",
       "diffPx": 21329,
       "total": 480000,
       "pct": "4.444",
+      "maxDelta": 255
+    },
+    {
+      "path": "border-image-repeat-round-stretch-001.html",
+      "diffPx": 167936,
+      "total": 480000,
+      "pct": "34.987",
       "maxDelta": 255
     },
     {
@@ -2017,10 +1865,10 @@
     },
     {
       "path": "background-clip-padding-box-with-border-radius-002.html",
-      "diffPx": 4636,
+      "diffPx": 322,
       "total": 480000,
-      "pct": "0.966",
-      "maxDelta": 255
+      "pct": "0.067",
+      "maxDelta": 66
     },
     {
       "path": "border-image-image-type-001.htm",
@@ -2030,10 +1878,24 @@
       "maxDelta": 255
     },
     {
+      "path": "border-image-displayed-with-transparent-border-color-ref.html",
+      "diffPx": 50707,
+      "total": 480000,
+      "pct": "10.564",
+      "maxDelta": 255
+    },
+    {
       "path": "background-size-029.html",
       "diffPx": 15351,
       "total": 480000,
       "pct": "3.198",
+      "maxDelta": 255
+    },
+    {
+      "path": "box-shadow-border-radius-001.html",
+      "diffPx": 71071,
+      "total": 480000,
+      "pct": "14.806",
       "maxDelta": 255
     },
     {
@@ -2052,9 +1914,9 @@
     },
     {
       "path": "background-color-border-box.htm",
-      "diffPx": 41400,
+      "diffPx": 21400,
       "total": 480000,
-      "pct": "8.625",
+      "pct": "4.458",
       "maxDelta": 255
     },
     {
@@ -2063,6 +1925,13 @@
       "total": 480000,
       "pct": "2.069",
       "maxDelta": 254
+    },
+    {
+      "path": "border-image-image-type-003.htm",
+      "diffPx": 13200,
+      "total": 480000,
+      "pct": "2.750",
+      "maxDelta": 255
     },
     {
       "path": "scroll-positioned-multiple-background-images.html",
@@ -2076,6 +1945,13 @@
       "diffPx": 10000,
       "total": 480000,
       "pct": "2.083",
+      "maxDelta": 255
+    },
+    {
+      "path": "border-top-left-radius-values-002.htm",
+      "diffPx": 360,
+      "total": 480000,
+      "pct": "0.075",
       "maxDelta": 255
     },
     {
@@ -2093,10 +1969,24 @@
       "maxDelta": 255
     },
     {
+      "path": "border-image-outset-001.htm",
+      "diffPx": 6800,
+      "total": 480000,
+      "pct": "1.417",
+      "maxDelta": 255
+    },
+    {
       "path": "background-image-gradient-interpolation-repaint.html",
       "diffPx": 10000,
       "total": 480000,
       "pct": "2.083",
+      "maxDelta": 255
+    },
+    {
+      "path": "box-shadow-002.htm",
+      "diffPx": 8400,
+      "total": 480000,
+      "pct": "1.750",
       "maxDelta": 255
     },
     {
@@ -2115,16 +2005,23 @@
     },
     {
       "path": "background-repeat-space-8.html",
-      "diffPx": 20895,
+      "diffPx": 11721,
       "total": 480000,
-      "pct": "4.353",
+      "pct": "2.442",
+      "maxDelta": 127
+    },
+    {
+      "path": "box-shadow-003.htm",
+      "diffPx": 10920,
+      "total": 480000,
+      "pct": "2.275",
       "maxDelta": 255
     },
     {
-      "path": "background-none-none-and-color-ref.html",
-      "diffPx": 7216,
+      "path": "background-clip-color.html",
+      "diffPx": 5128,
       "total": 480000,
-      "pct": "1.503",
+      "pct": "1.068",
       "maxDelta": 255
     },
     {
@@ -2136,9 +2033,9 @@
     },
     {
       "path": "border-image-013.html",
-      "diffPx": 1196,
+      "diffPx": 1600,
       "total": 480000,
-      "pct": "0.249",
+      "pct": "0.333",
       "maxDelta": 255
     },
     {
@@ -2147,6 +2044,13 @@
       "total": 480000,
       "pct": "1.125",
       "maxDelta": 255
+    },
+    {
+      "path": "border-radius-not-inherited-001.htm",
+      "diffPx": 649,
+      "total": 480000,
+      "pct": "0.135",
+      "maxDelta": 65
     },
     {
       "path": "local-attachment-rtl-and-flex-row-reverse-scroll.html",
@@ -2171,9 +2075,9 @@
     },
     {
       "path": "background-repeat-space-5-ref.html",
-      "diffPx": 21979,
+      "diffPx": 18463,
       "total": 480000,
-      "pct": "4.579",
+      "pct": "3.846",
       "maxDelta": 255
     },
     {
@@ -2209,6 +2113,13 @@
       "diffPx": 10000,
       "total": 480000,
       "pct": "2.083",
+      "maxDelta": 255
+    },
+    {
+      "path": "background-repeat-space-3-ref.html",
+      "diffPx": 11684,
+      "total": 480000,
+      "pct": "2.434",
       "maxDelta": 255
     },
     {
@@ -2255,9 +2166,16 @@
     },
     {
       "path": "reference/origin-padding-box_with_radius-ref.html",
-      "diffPx": 131363,
+      "diffPx": 3905,
       "total": 480000,
-      "pct": "27.367",
+      "pct": "0.814",
+      "maxDelta": 255
+    },
+    {
+      "path": "reference/background-attachment-fixed-block-002-ref.html",
+      "diffPx": 240000,
+      "total": 480000,
+      "pct": "50.000",
       "maxDelta": 255
     },
     {
@@ -2268,17 +2186,38 @@
       "maxDelta": 255
     },
     {
-      "path": "reference/background-position-three-four-values-ref.html",
-      "diffPx": 41902,
+      "path": "reference/box-shadow-inset-without-border-radius-ref.html",
+      "diffPx": 16480,
       "total": 480000,
-      "pct": "8.730",
+      "pct": "3.433",
+      "maxDelta": 255
+    },
+    {
+      "path": "reference/border-image-repeat-stretch-round-001-ref.html",
+      "diffPx": 143360,
+      "total": 480000,
+      "pct": "29.867",
+      "maxDelta": 255
+    },
+    {
+      "path": "reference/background-position-three-four-values-ref.html",
+      "diffPx": 36800,
+      "total": 480000,
+      "pct": "7.667",
+      "maxDelta": 255
+    },
+    {
+      "path": "reference/box-shadow-041-ref.html",
+      "diffPx": 24440,
+      "total": 480000,
+      "pct": "5.092",
       "maxDelta": 255
     },
     {
       "path": "reference/origin-content-box-ref.html",
-      "diffPx": 153472,
+      "diffPx": 25600,
       "total": 480000,
-      "pct": "31.973",
+      "pct": "5.333",
       "maxDelta": 255
     },
     {
@@ -2289,10 +2228,38 @@
       "maxDelta": 255
     },
     {
+      "path": "reference/box-shadow-042-ref.html",
+      "diffPx": 24533,
+      "total": 480000,
+      "pct": "5.111",
+      "maxDelta": 255
+    },
+    {
+      "path": "reference/border-image-007-ref.html",
+      "diffPx": 6506,
+      "total": 480000,
+      "pct": "1.355",
+      "maxDelta": 255
+    },
+    {
       "path": "reference/background-image-first-line-ref.html",
       "diffPx": 2154,
       "total": 480000,
       "pct": "0.449",
+      "maxDelta": 255
+    },
+    {
+      "path": "reference/border-image-repeat-round-003-ref.html",
+      "diffPx": 144320,
+      "total": 480000,
+      "pct": "30.067",
+      "maxDelta": 255
+    },
+    {
+      "path": "reference/background-attachment-fixed-inline-002-ref.html",
+      "diffPx": 45000,
+      "total": 480000,
+      "pct": "9.375",
       "maxDelta": 255
     },
     {
@@ -2303,6 +2270,13 @@
       "maxDelta": 255
     },
     {
+      "path": "reference/border-image-repeat-round-stretch-001-ref.html",
+      "diffPx": 143360,
+      "total": 480000,
+      "pct": "29.867",
+      "maxDelta": 255
+    },
+    {
       "path": "reference/background-image-table-cells-zoomed-ref.html",
       "diffPx": 31086,
       "total": 480000,
@@ -2310,10 +2284,31 @@
       "maxDelta": 255
     },
     {
-      "path": "reference/origin-padding-box-ref.html",
-      "diffPx": 157120,
+      "path": "reference/border-image-width-009-ref.html",
+      "diffPx": 40000,
       "total": 480000,
-      "pct": "32.733",
+      "pct": "8.333",
+      "maxDelta": 255
+    },
+    {
+      "path": "reference/box-shadow-multiple-001-ref.html",
+      "diffPx": 6787,
+      "total": 480000,
+      "pct": "1.414",
+      "maxDelta": 255
+    },
+    {
+      "path": "reference/border-radius-clip-002-ref.htm",
+      "diffPx": 6440,
+      "total": 480000,
+      "pct": "1.342",
+      "maxDelta": 255
+    },
+    {
+      "path": "reference/origin-padding-box-ref.html",
+      "diffPx": 25600,
+      "total": 480000,
+      "pct": "5.333",
       "maxDelta": 255
     },
     {
@@ -2324,17 +2319,17 @@
       "maxDelta": 255
     },
     {
-      "path": "reference/background-image-large-with-auto-ref.html",
-      "diffPx": 3987,
+      "path": "reference/background-attachment-local-block-002-ref.html",
+      "diffPx": 240000,
       "total": 480000,
-      "pct": "0.831",
+      "pct": "50.000",
       "maxDelta": 255
     },
     {
       "path": "reference/background-clip-content-box-with-border-radius-003-ref.html",
-      "diffPx": 5514,
+      "diffPx": 4646,
       "total": 480000,
-      "pct": "1.149",
+      "pct": "0.968",
       "maxDelta": 255
     },
     {
@@ -2345,24 +2340,31 @@
       "maxDelta": 255
     },
     {
-      "path": "reference/border-width-pixel-snapping-001-ref.html",
-      "diffPx": 808,
+      "path": "reference/background-attachment-local-inline-002-ref.html",
+      "diffPx": 45000,
       "total": 480000,
-      "pct": "0.168",
+      "pct": "9.375",
       "maxDelta": 255
     },
     {
-      "path": "reference/origin-content-box_with_radius-ref.html",
-      "diffPx": 153952,
+      "path": "reference/background-position-negative-percentage-comparison-ref.html",
+      "diffPx": 114,
       "total": 480000,
-      "pct": "32.073",
+      "pct": "0.024",
+      "maxDelta": 9
+    },
+    {
+      "path": "reference/origin-content-box_with_radius-ref.html",
+      "diffPx": 29506,
+      "total": 480000,
+      "pct": "6.147",
       "maxDelta": 255
     },
     {
       "path": "reference/background-clip-padding-box-with-border-radius-003-ref.html",
-      "diffPx": 8582,
+      "diffPx": 3408,
       "total": 480000,
-      "pct": "1.788",
+      "pct": "0.710",
       "maxDelta": 255
     },
     {
@@ -2387,6 +2389,13 @@
       "maxDelta": 255
     },
     {
+      "path": "reference/background-size-043-ref.html",
+      "diffPx": 35280,
+      "total": 480000,
+      "pct": "7.350",
+      "maxDelta": 255
+    },
+    {
       "path": "reference/box-shadow-border-radius-001-ref.html",
       "diffPx": 78,
       "total": 480000,
@@ -2398,6 +2407,13 @@
       "diffPx": 325,
       "total": 480000,
       "pct": "0.068",
+      "maxDelta": 255
+    },
+    {
+      "path": "reference/background-size-041-ref.html",
+      "diffPx": 35280,
+      "total": 480000,
+      "pct": "7.350",
       "maxDelta": 255
     },
     {
@@ -2416,16 +2432,16 @@
     },
     {
       "path": "background-repeat-round-4-ref.html",
-      "diffPx": 6760,
+      "diffPx": 6116,
       "total": 480000,
-      "pct": "1.408",
-      "maxDelta": 255
+      "pct": "1.274",
+      "maxDelta": 235
     },
     {
       "path": "background-repeat-space-1-ref.html",
-      "diffPx": 23139,
+      "diffPx": 21654,
       "total": 480000,
-      "pct": "4.821",
+      "pct": "4.511",
       "maxDelta": 255
     },
     {
@@ -2444,16 +2460,30 @@
     },
     {
       "path": "background-repeat-space-9-ref.html",
-      "diffPx": 12467,
+      "diffPx": 12287,
       "total": 480000,
-      "pct": "2.597",
+      "pct": "2.560",
+      "maxDelta": 255
+    },
+    {
+      "path": "border-image-width-should-extend-to-padding.html",
+      "diffPx": 29505,
+      "total": 480000,
+      "pct": "6.147",
       "maxDelta": 255
     },
     {
       "path": "border-images.html",
-      "diffPx": 8286,
+      "diffPx": 8293,
       "total": 480000,
-      "pct": "1.726",
+      "pct": "1.728",
+      "maxDelta": 255
+    },
+    {
+      "path": "background-size-aspect-ratio.htm",
+      "diffPx": 12420,
+      "total": 480000,
+      "pct": "2.587",
       "maxDelta": 255
     },
     {
@@ -2471,17 +2501,17 @@
       "maxDelta": 255
     },
     {
-      "path": "background-none-none-and-color.html",
-      "diffPx": 7216,
+      "path": "border-image-repeat-002.htm",
+      "diffPx": 14364,
       "total": 480000,
-      "pct": "1.503",
+      "pct": "2.993",
       "maxDelta": 255
     },
     {
       "path": "background-clip-padding-box-with-border-radius-003.html",
-      "diffPx": 8085,
+      "diffPx": 1340,
       "total": 480000,
-      "pct": "1.684",
+      "pct": "0.279",
       "maxDelta": 255
     },
     {
@@ -2493,16 +2523,23 @@
     },
     {
       "path": "background-repeat-space-10-ref.html",
-      "diffPx": 13290,
+      "diffPx": 13110,
       "total": 480000,
-      "pct": "2.769",
+      "pct": "2.731",
+      "maxDelta": 255
+    },
+    {
+      "path": "border-radius-with-two-values-001.htm",
+      "diffPx": 15486,
+      "total": 480000,
+      "pct": "3.226",
       "maxDelta": 255
     },
     {
       "path": "background-repeat-space-6.html",
-      "diffPx": 24285,
+      "diffPx": 21289,
       "total": 480000,
-      "pct": "5.059",
+      "pct": "4.435",
       "maxDelta": 255
     },
     {
@@ -2528,10 +2565,10 @@
     },
     {
       "path": "background-repeat-round-1a.html",
-      "diffPx": 7140,
+      "diffPx": 6135,
       "total": 480000,
-      "pct": "1.487",
-      "maxDelta": 255
+      "pct": "1.278",
+      "maxDelta": 126
     },
     {
       "path": "border-width-small-values-001-e.html",
@@ -2542,9 +2579,9 @@
     },
     {
       "path": "background-repeat-space-5.html",
-      "diffPx": 11792,
+      "diffPx": 9988,
       "total": 480000,
-      "pct": "2.457",
+      "pct": "2.081",
       "maxDelta": 255
     },
     {
@@ -2563,9 +2600,9 @@
     },
     {
       "path": "background-repeat-round-2-ref.html",
-      "diffPx": 5696,
+      "diffPx": 5363,
       "total": 480000,
-      "pct": "1.187",
+      "pct": "1.117",
       "maxDelta": 255
     },
     {
@@ -2573,6 +2610,13 @@
       "diffPx": 4096,
       "total": 480000,
       "pct": "0.853",
+      "maxDelta": 255
+    },
+    {
+      "path": "background-repeat-space-padding-box.htm",
+      "diffPx": 117274,
+      "total": 480000,
+      "pct": "24.432",
       "maxDelta": 255
     },
     {
@@ -2584,9 +2628,9 @@
     },
     {
       "path": "background-repeat-space-1c.html",
-      "diffPx": 13666,
+      "diffPx": 11076,
       "total": 480000,
-      "pct": "2.847",
+      "pct": "2.307",
       "maxDelta": 255
     },
     {
@@ -2605,16 +2649,16 @@
     },
     {
       "path": "background-repeat-space-4-ref.html",
-      "diffPx": 23079,
+      "diffPx": 21654,
       "total": 480000,
-      "pct": "4.808",
+      "pct": "4.511",
       "maxDelta": 255
     },
     {
       "path": "background-repeat-space-2.html",
-      "diffPx": 3266,
+      "diffPx": 3133,
       "total": 480000,
-      "pct": "0.680",
+      "pct": "0.653",
       "maxDelta": 255
     },
     {
@@ -2623,6 +2667,13 @@
       "total": 480000,
       "pct": "12.313",
       "maxDelta": 106
+    },
+    {
+      "path": "border-image-displayed-with-transparent-border-color.html",
+      "diffPx": 50707,
+      "total": 480000,
+      "pct": "10.564",
+      "maxDelta": 255
     },
     {
       "path": "local-attachment-content-box-scroll.html",
@@ -2654,10 +2705,10 @@
     },
     {
       "path": "background-repeat-round-4.html",
-      "diffPx": 7168,
+      "diffPx": 6116,
       "total": 480000,
-      "pct": "1.493",
-      "maxDelta": 255
+      "pct": "1.274",
+      "maxDelta": 235
     },
     {
       "path": "border-image-round-and-stretch.html",
@@ -2688,25 +2739,25 @@
       "maxDelta": 255
     },
     {
-      "path": "background-repeat-space-6-ref.html",
-      "diffPx": 45979,
+      "path": "box-shadow-042.html",
+      "diffPx": 24533,
       "total": 480000,
-      "pct": "9.579",
+      "pct": "5.111",
       "maxDelta": 255
     },
     {
-      "path": "background-image-large-with-auto.html",
-      "diffPx": 3987,
+      "path": "background-repeat-space-6-ref.html",
+      "diffPx": 45348,
       "total": 480000,
-      "pct": "0.831",
+      "pct": "9.447",
       "maxDelta": 255
     },
     {
       "path": "background-repeat-round-1b.html",
-      "diffPx": 7140,
+      "diffPx": 6135,
       "total": 480000,
-      "pct": "1.487",
-      "maxDelta": 255
+      "pct": "1.278",
+      "maxDelta": 126
     },
     {
       "path": "background-color-clip.html",
@@ -2717,9 +2768,16 @@
     },
     {
       "path": "background-repeat-space-1b.html",
-      "diffPx": 13666,
+      "diffPx": 11076,
       "total": 480000,
-      "pct": "2.847",
+      "pct": "2.307",
+      "maxDelta": 255
+    },
+    {
+      "path": "border-image-width-009.html",
+      "diffPx": 42900,
+      "total": 480000,
+      "pct": "8.938",
       "maxDelta": 255
     },
     {
@@ -2737,31 +2795,52 @@
       "maxDelta": 255
     },
     {
-      "path": "background-repeat-round-3.html",
-      "diffPx": 6212,
+      "path": "inner-border-non-renderable-ref.html",
+      "diffPx": 2807,
       "total": 480000,
-      "pct": "1.294",
+      "pct": "0.585",
+      "maxDelta": 255
+    },
+    {
+      "path": "background-repeat-round-3.html",
+      "diffPx": 5363,
+      "total": 480000,
+      "pct": "1.117",
       "maxDelta": 255
     },
     {
       "path": "css3-background-size-contain.html",
-      "diffPx": 7240,
+      "diffPx": 3340,
       "total": 480000,
-      "pct": "1.508",
+      "pct": "0.696",
+      "maxDelta": 255
+    },
+    {
+      "path": "box-shadow-040.html",
+      "diffPx": 37268,
+      "total": 480000,
+      "pct": "7.764",
       "maxDelta": 255
     },
     {
       "path": "background-repeat-round-1d.html",
-      "diffPx": 6891,
+      "diffPx": 6135,
       "total": 480000,
-      "pct": "1.436",
+      "pct": "1.278",
+      "maxDelta": 126
+    },
+    {
+      "path": "border-image-slice-004.htm",
+      "diffPx": 15600,
+      "total": 480000,
+      "pct": "3.250",
       "maxDelta": 255
     },
     {
       "path": "background-clip-content-box-with-border-radius-003.html",
-      "diffPx": 5514,
+      "diffPx": 2578,
       "total": 480000,
-      "pct": "1.149",
+      "pct": "0.537",
       "maxDelta": 255
     },
     {
@@ -2787,9 +2866,9 @@
     },
     {
       "path": "background-repeat-space-7-ref.html",
-      "diffPx": 38312,
+      "diffPx": 37575,
       "total": 480000,
-      "pct": "7.982",
+      "pct": "7.828",
       "maxDelta": 255
     },
     {
@@ -2801,10 +2880,10 @@
     },
     {
       "path": "border-width-pixel-snapping-001-b.html",
-      "diffPx": 1000,
+      "diffPx": 200,
       "total": 480000,
-      "pct": "0.208",
-      "maxDelta": 255
+      "pct": "0.042",
+      "maxDelta": 26
     },
     {
       "path": "background-clip-content-box-002.html",
@@ -2829,16 +2908,16 @@
     },
     {
       "path": "background-repeat-space-2-ref.html",
-      "diffPx": 2392,
+      "diffPx": 2259,
       "total": 480000,
-      "pct": "0.498",
+      "pct": "0.471",
       "maxDelta": 255
     },
     {
       "path": "background-position-xy-three-four-values-passthru.html",
-      "diffPx": 56368,
+      "diffPx": 52350,
       "total": 480000,
-      "pct": "11.743",
+      "pct": "10.906",
       "maxDelta": 255
     },
     {
@@ -2846,6 +2925,13 @@
       "diffPx": 40196,
       "total": 480000,
       "pct": "8.374",
+      "maxDelta": 255
+    },
+    {
+      "path": "border-image-repeat-round-003.html",
+      "diffPx": 188544,
+      "total": 480000,
+      "pct": "39.280",
       "maxDelta": 255
     },
     {
@@ -2857,23 +2943,30 @@
     },
     {
       "path": "background-size-041.html",
-      "diffPx": 186559,
+      "diffPx": 150400,
       "total": 480000,
-      "pct": "38.866",
+      "pct": "31.333",
       "maxDelta": 255
     },
     {
       "path": "background-repeat-space-7.html",
-      "diffPx": 24184,
+      "diffPx": 21287,
       "total": 480000,
-      "pct": "5.038",
+      "pct": "4.435",
       "maxDelta": 255
     },
     {
       "path": "background-repeat-space-1a.html",
-      "diffPx": 13666,
+      "diffPx": 11076,
       "total": 480000,
-      "pct": "2.847",
+      "pct": "2.307",
+      "maxDelta": 255
+    },
+    {
+      "path": "box-shadow-041.html",
+      "diffPx": 24440,
+      "total": 480000,
+      "pct": "5.092",
       "maxDelta": 255
     },
     {
@@ -2885,9 +2978,9 @@
     },
     {
       "path": "background-attachment-local.html",
-      "diffPx": 23421,
+      "diffPx": 22247,
       "total": 480000,
-      "pct": "4.879",
+      "pct": "4.635",
       "maxDelta": 255
     },
     {
@@ -2919,6 +3012,13 @@
       "maxDelta": 9
     },
     {
+      "path": "border-image-slice-006.htm",
+      "diffPx": 3600,
+      "total": 480000,
+      "pct": "0.750",
+      "maxDelta": 255
+    },
+    {
       "path": "background-image-gradient-currentcolor-conic-repaint-ref.html",
       "diffPx": 1077,
       "total": 480000,
@@ -2926,19 +3026,32 @@
       "maxDelta": 254
     },
     {
-      "path": "background-repeat-space-10.html",
-      "diffPx": 4435,
+      "path": "box-shadow-outset-without-border-radius-001.html",
+      "diffPx": 28800,
       "total": 480000,
-      "pct": "0.924",
+      "pct": "6.000",
       "maxDelta": 255
     },
     {
       "path": "background-clip-content-box-with-border-radius-002.html",
-      "diffPx": 8366,
+      "diffPx": 290,
       "total": 480000,
-      "pct": "1.743",
+      "pct": "0.060",
+      "maxDelta": 66
+    },
+    {
+      "path": "box-shadow-multiple-001.html",
+      "diffPx": 37500,
+      "total": 480000,
+      "pct": "7.813",
       "maxDelta": 255
     }
   ],
-  "errored": []
+  "errored": [
+    {
+      "path": "background-size-cover-003.html",
+      "stage": "rebucket-missing-baseline",
+      "err": "no committed baseline"
+    }
+  ]
 }

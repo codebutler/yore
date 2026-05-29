@@ -73,11 +73,6 @@ const UNSUPPORTED_PROPS = new Set([
   "float",
   "clear",
   "transform",
-  "margin", // we'd need block-flow margins; out of scope
-  "margin-top",
-  "margin-right",
-  "margin-bottom",
-  "margin-left",
 ]);
 
 // Tags that, if seen inside <body>, mean we're outside our subset

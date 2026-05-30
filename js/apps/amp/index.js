@@ -368,7 +368,7 @@ function playerLead() {
   return document.querySelector('cb-window[group="amp"][group-lead]');
 }
 
-export function isVisible() {
+function isVisible() {
   const lead = playerLead();
   return !!(lead && !lead.classList.contains("minimized"));
 }
@@ -509,7 +509,7 @@ export async function mount() {
   ensureTrayIcon();
 }
 
-export async function show() {
+async function show() {
   await ensureMounted();
   ensureTrayIcon();
   showWindowGroup(playerLead());
@@ -520,7 +520,7 @@ export async function show() {
   refreshTrayPlayingState();
 }
 
-export function hide() {
+function hide() {
   const lead = playerLead();
   if (lead) hideWindowGroup(lead);
   refreshTrayPlayingState();
@@ -531,7 +531,7 @@ export function hide() {
 // the viz loop, removes the cluster windows from the DOM, and drops
 // the tray icon. The module code stays cached (ES modules don't
 // unload), but _mounted resets so a fresh launch re-builds everything.
-export function onQuit() {
+function onQuit() {
   try {
     if (isPlayerPlaying()) playerPause();
   } catch {
@@ -1737,3 +1737,15 @@ function createAudioElement() {
   });
   return el;
 }
+
+// Routed through pc-ui's defineLegacyApp in multi-instance mode — the
+// app does its own per-cluster mountWindow calls so the adapter just
+// wraps the exports in the create() factory pattern the registry
+// prefers.
+import { defineLegacyApp } from "pc-ui";
+export const { create } = defineLegacyApp({
+  mode: "multi-instance",
+  id: "amp",
+  title: "Amp",
+  api: { show, hide, isVisible, onQuit },
+});

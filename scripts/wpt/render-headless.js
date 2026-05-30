@@ -101,7 +101,18 @@ export async function renderBoxTree(input, opts = {}) {
   // CSS root-element background propagation (CSS-backgrounds-3 §2.11.2):
   // the <html> background (or <body>'s if html has none) paints the
   // canvas. The adapter extracts it onto input.viewportBackground.
-  const viewportStyle = { display: "flex", flexDirection: "column" };
+  //
+  // Layout direction: when EVERY top-level child of <body> is an
+  // inline-level box (display: inline / inline-block / inline-flex /
+  // etc.), the body lays them out as an inline formatting context —
+  // i.e. row, with wrap, left-to-right. We approximate that with a
+  // row+wrap flex container at the viewport level. Tests with
+  // block-level children keep the default column flow.
+  const allInline = (tree.children || []).length > 0 &&
+    (tree.children || []).every(isInlineDisplay);
+  const viewportStyle = allInline
+    ? { display: "flex", flexDirection: "row", flexWrap: "wrap", alignContent: "flex-start" }
+    : { display: "flex", flexDirection: "column" };
   if (viewportBackground) {
     if (viewportBackground.color != null) viewportStyle.backgroundColor = viewportBackground.color;
     if (viewportBackground.image != null) viewportStyle.backgroundImage = viewportBackground.image;
@@ -139,6 +150,24 @@ export async function renderBoxTree(input, opts = {}) {
   yoga.freeYogaTree(viewportBox);
   surface.delete();
   return out;
+}
+
+// True when a box-tree node's `display` resolves to an inline-level
+// kind (inline, inline-block, inline-flex, inline-grid). lightningcss
+// types it as either { type: "keyword", value: "inline-..." } or
+// { type: "pair", outside: "inline", inside: { type: ... } }.
+// Synthetic <br>-as-wrap nodes participate in inline contexts too — we
+// flag them so the all-inline check still sees them as inline-y.
+function isInlineDisplay(node) {
+  if (node?._forceWrap) return true;
+  const d = node?.style?.display;
+  if (!d) return false;
+  if (typeof d === "string") return d.startsWith("inline");
+  if (typeof d === "object") {
+    if (d.type === "keyword") return typeof d.value === "string" && d.value.startsWith("inline");
+    if (d.type === "pair") return d.outside === "inline";
+  }
+  return false;
 }
 
 // Strict pixel-equal check. Returns:

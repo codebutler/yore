@@ -430,6 +430,17 @@ function applyStyleProperty(y, name, value) {
     case "_flexBasis_legacy_unused":
       // (deleted)
       break;
+    case "flexWrap": {
+      if (value === "wrap") y.setFlexWrap(Yoga.WRAP_WRAP);
+      else if (value === "wrap-reverse") y.setFlexWrap(Yoga.WRAP_WRAP_REVERSE);
+      else y.setFlexWrap(Yoga.WRAP_NO_WRAP);
+      break;
+    }
+    case "alignContent": {
+      const fn = ALIGN_VALUES[value];
+      if (fn) y.setAlignContent(fn());
+      break;
+    }
     case "alignItems": {
       const fn = ALIGN_VALUES[value];
       if (fn) y.setAlignItems(fn());

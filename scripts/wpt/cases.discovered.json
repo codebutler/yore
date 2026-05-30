@@ -18,6 +18,7 @@
     "child-move-reveals-parent-background-ref.html",
     "box-shadow-calc-ref.html",
     "local-attachment-content-box-scroll-ref.html",
+    "box-shadow-inset-without-border-radius.html",
     "border-radius-css-text.html",
     "background-attachment-fixed-inline-002.html",
     "box-shadow-004.htm",
@@ -110,6 +111,7 @@
     "background-size-028.html",
     "background-attachment-local-block-002.html",
     "fieldset-inset-shadow.html",
+    "box-shadow-outset-without-border-radius-001.html",
     "background-repeat-space-10.html",
     "background-clip-content-box-with-border-radius-002.html",
     "background-335.html"
@@ -1272,9 +1274,9 @@
     },
     {
       "path": "border-image-repeat-stretch-round-001.html",
-      "diffPx": 167936,
+      "diffPx": 129792,
       "total": 480000,
-      "pct": "34.987",
+      "pct": "27.040",
       "maxDelta": 255
     },
     {
@@ -1426,9 +1428,9 @@
     },
     {
       "path": "background-position-three-four-values.html",
-      "diffPx": 52350,
+      "diffPx": 55096,
       "total": 480000,
-      "pct": "10.906",
+      "pct": "11.478",
       "maxDelta": 255
     },
     {
@@ -1517,9 +1519,9 @@
     },
     {
       "path": "background-attachment-fixed-inline-scrolled-ref.html",
-      "diffPx": 136800,
+      "diffPx": 411600,
       "total": 480000,
-      "pct": "28.500",
+      "pct": "85.750",
       "maxDelta": 255
     },
     {
@@ -1548,13 +1550,6 @@
       "diffPx": 5759,
       "total": 480000,
       "pct": "1.200",
-      "maxDelta": 255
-    },
-    {
-      "path": "box-shadow-inset-without-border-radius.html",
-      "diffPx": 25640,
-      "total": 480000,
-      "pct": "5.342",
       "maxDelta": 255
     },
     {
@@ -1636,9 +1631,9 @@
     },
     {
       "path": "border-image-repeat-round-stretch-001.html",
-      "diffPx": 167936,
+      "diffPx": 139008,
       "total": 480000,
-      "pct": "34.987",
+      "pct": "28.960",
       "maxDelta": 255
     },
     {
@@ -1776,9 +1771,9 @@
     },
     {
       "path": "background-attachment-fixed-inline-scrolled.html",
-      "diffPx": 136800,
+      "diffPx": 411600,
       "total": 480000,
-      "pct": "28.500",
+      "pct": "85.750",
       "maxDelta": 255
     },
     {
@@ -1860,9 +1855,9 @@
     },
     {
       "path": "background-repeat-space-5-ref.html",
-      "diffPx": 18463,
+      "diffPx": 10764,
       "total": 480000,
-      "pct": "3.846",
+      "pct": "2.243",
       "maxDelta": 255
     },
     {
@@ -1979,23 +1974,23 @@
     },
     {
       "path": "reference/box-shadow-inset-without-border-radius-ref.html",
-      "diffPx": 20440,
+      "diffPx": 18130,
       "total": 480000,
-      "pct": "4.258",
+      "pct": "3.777",
       "maxDelta": 255
     },
     {
       "path": "reference/border-image-repeat-stretch-round-001-ref.html",
-      "diffPx": 143360,
+      "diffPx": 70848,
       "total": 480000,
-      "pct": "29.867",
+      "pct": "14.760",
       "maxDelta": 255
     },
     {
       "path": "reference/background-position-three-four-values-ref.html",
-      "diffPx": 36800,
+      "diffPx": 8096,
       "total": 480000,
-      "pct": "7.667",
+      "pct": "1.687",
       "maxDelta": 255
     },
     {
@@ -2021,9 +2016,9 @@
     },
     {
       "path": "reference/box-shadow-outset-without-border-radius-001-ref.html",
-      "diffPx": 33960,
+      "diffPx": 30708,
       "total": 480000,
-      "pct": "7.075",
+      "pct": "6.398",
       "maxDelta": 255
     },
     {
@@ -2063,9 +2058,9 @@
     },
     {
       "path": "reference/border-image-repeat-round-003-ref.html",
-      "diffPx": 147008,
+      "diffPx": 91584,
       "total": 480000,
-      "pct": "30.627",
+      "pct": "19.080",
       "maxDelta": 255
     },
     {
@@ -2091,9 +2086,9 @@
     },
     {
       "path": "reference/border-image-repeat-round-stretch-001-ref.html",
-      "diffPx": 143360,
+      "diffPx": 86016,
       "total": 480000,
-      "pct": "29.867",
+      "pct": "17.920",
       "maxDelta": 255
     },
     {
@@ -2280,9 +2275,9 @@
     },
     {
       "path": "background-repeat-space-1-ref.html",
-      "diffPx": 21654,
+      "diffPx": 16579,
       "total": 480000,
-      "pct": "4.511",
+      "pct": "3.454",
       "maxDelta": 255
     },
     {
@@ -2301,9 +2296,9 @@
     },
     {
       "path": "background-repeat-space-9-ref.html",
-      "diffPx": 12287,
+      "diffPx": 3660,
       "total": 480000,
-      "pct": "2.560",
+      "pct": "0.762",
       "maxDelta": 255
     },
     {
@@ -2322,9 +2317,9 @@
     },
     {
       "path": "border-images.html",
-      "diffPx": 8293,
+      "diffPx": 7491,
       "total": 480000,
-      "pct": "1.728",
+      "pct": "1.561",
       "maxDelta": 255
     },
     {
@@ -2385,9 +2380,9 @@
     },
     {
       "path": "background-repeat-space-10-ref.html",
-      "diffPx": 13110,
+      "diffPx": 3660,
       "total": 480000,
-      "pct": "2.731",
+      "pct": "0.762",
       "maxDelta": 255
     },
     {
@@ -2483,9 +2478,9 @@
     },
     {
       "path": "background-repeat-space-4-ref.html",
-      "diffPx": 21654,
+      "diffPx": 10764,
       "total": 480000,
-      "pct": "4.511",
+      "pct": "2.243",
       "maxDelta": 255
     },
     {
@@ -2581,9 +2576,9 @@
     },
     {
       "path": "background-repeat-space-6-ref.html",
-      "diffPx": 45348,
+      "diffPx": 27630,
       "total": 480000,
-      "pct": "9.447",
+      "pct": "5.756",
       "maxDelta": 255
     },
     {
@@ -2714,9 +2709,9 @@
     },
     {
       "path": "background-repeat-space-7-ref.html",
-      "diffPx": 37575,
+      "diffPx": 27620,
       "total": 480000,
-      "pct": "7.828",
+      "pct": "5.754",
       "maxDelta": 255
     },
     {
@@ -2756,9 +2751,9 @@
     },
     {
       "path": "background-position-xy-three-four-values-passthru.html",
-      "diffPx": 52350,
+      "diffPx": 55096,
       "total": 480000,
-      "pct": "10.906",
+      "pct": "11.478",
       "maxDelta": 255
     },
     {
@@ -2770,9 +2765,9 @@
     },
     {
       "path": "border-image-repeat-round-003.html",
-      "diffPx": 188544,
+      "diffPx": 178048,
       "total": 480000,
-      "pct": "39.280",
+      "pct": "37.093",
       "maxDelta": 255
     },
     {
@@ -2872,13 +2867,6 @@
       "total": 480000,
       "pct": "0.224",
       "maxDelta": 254
-    },
-    {
-      "path": "box-shadow-outset-without-border-radius-001.html",
-      "diffPx": 35800,
-      "total": 480000,
-      "pct": "7.458",
-      "maxDelta": 255
     },
     {
       "path": "linear-gradient-currentcolor-first-line-ref.html",

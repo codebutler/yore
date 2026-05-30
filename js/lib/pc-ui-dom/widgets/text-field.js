@@ -10,6 +10,7 @@
 //   onKeyDown   — (e: KeyboardEvent) => void
 //   placeholder — string
 //   maxLength   — number
+//   min / max / step — for type="number" (and other numeric variants)
 //   disabled    — boolean
 //   className   — extra class names
 //   autoFocus   — boolean; focuses the input after mount
@@ -29,6 +30,9 @@ export function TextField(props) {
     onKeyDown,
     placeholder,
     maxLength,
+    min,
+    max,
+    step,
     disabled,
     className,
     autoFocus,
@@ -44,6 +48,9 @@ export function TextField(props) {
     disabled,
     placeholder,
     maxLength,
+    min,
+    max,
+    step,
     name,
     type: type || "text",
     autocomplete,

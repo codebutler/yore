@@ -8,266 +8,33 @@
 // shipping the drums first so the foundation (transport, scheduler, grid
 // UI, voice library) is exercised before layering more on.
 
-import { importCss } from "../../css-import.js";
-// Adopted into the window's shadow root by mountWindow (manifest `styles`),
-// not the global document — the window is isolated.
-const styleSheet = importCss(import.meta.url, "./style.css");
+import { createMutable, createEffect, onCleanup } from "solid-js";
+import { defineApp, importCss, h, VStack, TextField, useKeyHandler } from "pc-ui";
+import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 
-import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.js";
 import { on as busOn } from "../../bus.js";
-import { mountWindow } from "../../app-mount.js";
-import { loadTemplate } from "../../template-loader.js";
+import { TOPIC_BEFORE_CLOSE } from "../../window-actions.js";
 import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.js";
 import { storage } from "../../app-state.js";
 import { VOICES } from "./drums.js";
 
+const styleSheet = importCss(import.meta.url, "./style.css");
+
 const STEP_COUNT = 16;
-const LOOKAHEAD_MS = 25; // scheduler tick interval
-const SCHEDULE_AHEAD_S = 0.1; // how far ahead we queue (100ms)
+const LOOKAHEAD_MS = 25;
+const SCHEDULE_AHEAD_S = 0.1;
 const STORAGE_KEY = "cb-groove-state";
-
-let g = null; // singleton state
-let mountPromise = null;
-
-function isWinVisible(win) {
-  return !win.classList.contains("minimized") && !win.dataset.closed;
-}
-
-export function isVisible() {
-  return !!(g && g.win && isWinVisible(g.win));
-}
-
-export async function show() {
-  await ensureWindow();
-  showWindowGroup(g.win);
-}
-
-export function hide() {
-  if (g?.win) hideWindowGroup(g.win);
-}
-
-async function ensureWindow() {
-  if (g) return mountPromise;
-  const saved = loadState();
-  g = {
-    win: null,
-    grid: null,
-    playBtn: null,
-    bpmInput: null,
-    readout: null,
-    cells: [], // [voiceIdx][stepIdx] → cell element
-    pattern: saved.pattern, // [voiceIdx][stepIdx] → bool
-    bpm: saved.bpm,
-    playing: false,
-    currentStep: 0,
-    nextNoteTime: 0,
-    schedTimer: null,
-    uiTimer: null, // rAF id for playhead repaint
-  };
-  mountPromise = build();
-  return mountPromise;
-}
-
-async function build() {
-  g.win = await mountWindow({
-    app: "groove",
-    title: "Groove",
-    label: "Groove",
-    minimized: true,
-    isolated: true,
-    styles: [styleSheet],
-    body: () => loadTemplate("js/apps/groove/template.html", "tpl-groove"),
-  });
-
-  const win = g.win;
-  const root = /** @type {any} */ (win.$root);
-  g.grid = root.querySelector(".groove-grid");
-  g.playBtn = root.querySelector('cb-tool-button[act="play"]');
-  g.bpmInput = root.querySelector(".groove-bpm input");
-  g.readout = root.querySelector(".groove-step-readout");
-
-  g.bpmInput.value = g.bpm;
-
-  buildGrid();
-
-  root.querySelector(".groove-toolbar").addEventListener("toolbar-action", (e) => {
-    if (e.detail.act === "play") togglePlay();
-    if (e.detail.act === "clear") clearPattern();
-  });
-  g.bpmInput.addEventListener("input", () => {
-    const v = clampBpm(Number(g.bpmInput.value));
-    g.bpm = v;
-    saveState();
-  });
-  g.bpmInput.addEventListener("change", () => {
-    g.bpmInput.value = g.bpm;
-  });
-
-  win.setKeyHandler((e) => onKey(e));
-}
-
-function onKey(e) {
-  if (e.type !== "keydown") return;
-  if (e.key === " ") {
-    togglePlay();
-    e.preventDefault();
-  }
-}
-
-// ── Grid ────────────────────────────────────────────────────────────
-
-function buildGrid() {
-  g.grid.replaceChildren();
-  g.cells = [];
-  for (let v = 0; v < VOICES.length; v++) {
-    const label = document.createElement("div");
-    label.className = "groove-row-label";
-    label.textContent = VOICES[v].label;
-    g.grid.appendChild(label);
-
-    const row = [];
-    for (let s = 0; s < STEP_COUNT; s++) {
-      const cell = document.createElement("div");
-      cell.className = "groove-cell";
-      cell.dataset.voice = String(v);
-      cell.dataset.step = String(s);
-      cell.dataset.beat = s % 4 === 0 ? "1" : "0";
-      if (g.pattern[v][s]) cell.classList.add("is-on");
-      cell.addEventListener("mousedown", (e) => {
-        if (e.button !== 0) return;
-        toggleStep(v, s);
-        e.preventDefault();
-      });
-      row.push(cell);
-      g.grid.appendChild(cell);
-    }
-    g.cells.push(row);
-  }
-}
-
-function toggleStep(v, s) {
-  const on = !g.pattern[v][s];
-  g.pattern[v][s] = on;
-  g.cells[v][s].classList.toggle("is-on", on);
-  saveState();
-  // Audition the voice when turning it on — instant feedback while the
-  // transport isn't running, otherwise rely on the next step trigger.
-  if (on && !g.playing) {
-    ensureAudio();
-    VOICES[v].play(getAudioCtx(), getMasterGain(), getAudioCtx().currentTime, 1);
-  }
-}
-
-function clearPattern() {
-  for (let v = 0; v < VOICES.length; v++) {
-    for (let s = 0; s < STEP_COUNT; s++) {
-      g.pattern[v][s] = false;
-      g.cells[v][s].classList.remove("is-on");
-    }
-  }
-  saveState();
-}
-
-// ── Transport / scheduler ──────────────────────────────────────────
-
-function secondsPerStep() {
-  // 16th-notes: a quarter note is 60/BPM seconds; sixteenth = /4.
-  return 60 / Math.max(1, g.bpm) / 4;
-}
-
-function togglePlay() {
-  if (g.playing) stop();
-  else start();
-}
-
-function start() {
-  ensureAudio();
-  const ctx = getAudioCtx();
-  if (ctx.state === "suspended") ctx.resume();
-  g.playing = true;
-  g.currentStep = 0;
-  g.nextNoteTime = ctx.currentTime + 0.05;
-  g.playBtn.classList.add("is-playing");
-  g.playBtn.querySelector(".groove-play-icon").className = "groove-play-icon px-icon px-stop";
-  g.schedTimer = setInterval(scheduler, LOOKAHEAD_MS);
-  startPlayheadLoop();
-}
-
-function stop() {
-  g.playing = false;
-  if (g.schedTimer) {
-    clearInterval(g.schedTimer);
-    g.schedTimer = null;
-  }
-  if (g.uiTimer) {
-    cancelAnimationFrame(g.uiTimer);
-    g.uiTimer = null;
-  }
-  g.playBtn.classList.remove("is-playing");
-  g.playBtn.querySelector(".groove-play-icon").className = "groove-play-icon px-icon px-play";
-  // Clear playhead highlight.
-  for (const row of g.cells) for (const c of row) c.classList.remove("is-current");
-  if (g.readout) g.readout.textContent = "1/16";
-}
-
-function scheduler() {
-  const ctx = getAudioCtx();
-  if (!ctx) return;
-  const horizon = ctx.currentTime + SCHEDULE_AHEAD_S;
-  while (g.nextNoteTime < horizon) {
-    scheduleStep(g.currentStep, g.nextNoteTime);
-    g.nextNoteTime += secondsPerStep();
-    g.currentStep = (g.currentStep + 1) % STEP_COUNT;
-  }
-}
-
-function scheduleStep(step, when) {
-  const dest = getMasterGain();
-  const ctx = getAudioCtx();
-  for (let v = 0; v < VOICES.length; v++) {
-    if (g.pattern[v][step]) VOICES[v].play(ctx, dest, when, 1);
-  }
-}
-
-// ── Playhead UI ────────────────────────────────────────────────────
-// The scheduler runs ahead of audible time. To paint the playhead in
-// sync with what the listener actually hears, derive the displayed step
-// from audioCtx.currentTime each animation frame.
-
-function startPlayheadLoop() {
-  let lastDisplayed = -1;
-  const startTime = g.nextNoteTime - secondsPerStep(); // step 0's audible moment
-  const loop = () => {
-    if (!g.playing) return;
-    const ctx = getAudioCtx();
-    const elapsed = ctx.currentTime - startTime;
-    const stepIdx = Math.max(0, Math.floor(elapsed / secondsPerStep())) % STEP_COUNT;
-    if (stepIdx !== lastDisplayed) {
-      paintPlayhead(stepIdx);
-      lastDisplayed = stepIdx;
-    }
-    g.uiTimer = requestAnimationFrame(loop);
-  };
-  g.uiTimer = requestAnimationFrame(loop);
-}
-
-function paintPlayhead(step) {
-  for (let v = 0; v < VOICES.length; v++) {
-    const row = g.cells[v];
-    for (let s = 0; s < STEP_COUNT; s++) {
-      row[s].classList.toggle("is-current", s === step);
-    }
-  }
-  if (g.readout) g.readout.textContent = `${step + 1}/16`;
-}
-
-// ── Persistence ────────────────────────────────────────────────────
 
 function blankPattern() {
   return VOICES.map(() => Array(STEP_COUNT).fill(false));
 }
 
-function loadState() {
+function clampBpm(v) {
+  if (!Number.isFinite(v)) return 120;
+  return Math.max(40, Math.min(240, Math.round(v)));
+}
+
+function loadInitial() {
   const parsed = storage.getJson(STORAGE_KEY);
   if (!parsed) return { pattern: blankPattern(), bpm: 120 };
   const pattern = blankPattern();
@@ -283,27 +50,340 @@ function loadState() {
   return { pattern, bpm: clampBpm(parsed.bpm) || 120 };
 }
 
-function saveState() {
-  storage.setJson(STORAGE_KEY, { pattern: g.pattern, bpm: g.bpm });
+function Groove() {
+  const initial = loadInitial();
+  const state = createMutable({
+    pattern: initial.pattern,
+    bpm: initial.bpm,
+    playing: false,
+    currentStep: 0,
+  });
+
+  /** @type {HTMLDivElement | null} */
+  let gridEl = null;
+  /** @type {HTMLInputElement | null} */
+  let bpmEl = null;
+  /** @type {HTMLElement[][]} */
+  let cells = [];
+  /** @type {ReturnType<typeof setInterval> | null} */
+  let schedTimer = null;
+  /** @type {number | null} */
+  let uiTimer = null;
+  let nextNoteTime = 0;
+  // The transport reads .playing / .currentStep without registering
+  // them as reactive deps (those are write-only signals fed by the
+  // scheduler). Mirror them in plain locals so the audio code never
+  // accidentally pulls in a tracking context.
+  let playing = false;
+
+  const win = activeWin.current;
+
+  function saveState() {
+    storage.setJson(STORAGE_KEY, { pattern: state.pattern, bpm: state.bpm });
+  }
+
+  function buildGrid() {
+    if (!gridEl) return;
+    gridEl.replaceChildren();
+    cells = [];
+    for (let v = 0; v < VOICES.length; v++) {
+      const label = document.createElement("div");
+      label.className = "groove-row-label";
+      label.textContent = VOICES[v].label;
+      gridEl.appendChild(label);
+
+      /** @type {HTMLElement[]} */
+      const row = [];
+      for (let s = 0; s < STEP_COUNT; s++) {
+        const cell = document.createElement("div");
+        cell.className = "groove-cell";
+        cell.dataset.voice = String(v);
+        cell.dataset.step = String(s);
+        cell.dataset.beat = s % 4 === 0 ? "1" : "0";
+        if (state.pattern[v][s]) cell.classList.add("is-on");
+        row.push(cell);
+        gridEl.appendChild(cell);
+      }
+      cells.push(row);
+    }
+  }
+
+  function toggleStep(v, s) {
+    const on = !state.pattern[v][s];
+    state.pattern[v][s] = on;
+    saveState();
+    // Audition the voice when turning it on — instant feedback while the
+    // transport isn't running, otherwise rely on the next step trigger.
+    if (on && !playing) {
+      ensureAudio();
+      VOICES[v].play(getAudioCtx(), getMasterGain(), getAudioCtx().currentTime, 1);
+    }
+  }
+
+  function clearPattern() {
+    for (let v = 0; v < VOICES.length; v++) {
+      for (let s = 0; s < STEP_COUNT; s++) state.pattern[v][s] = false;
+    }
+    saveState();
+  }
+
+  // ── Transport / scheduler ──────────────────────────────────────────
+
+  function secondsPerStep() {
+    return 60 / Math.max(1, state.bpm) / 4;
+  }
+
+  function togglePlay() {
+    if (playing) stop();
+    else start();
+  }
+
+  function start() {
+    ensureAudio();
+    const ctx = getAudioCtx();
+    if (ctx.state === "suspended") ctx.resume();
+    playing = true;
+    state.playing = true;
+    state.currentStep = 0;
+    nextNoteTime = ctx.currentTime + 0.05;
+    schedTimer = setInterval(scheduler, LOOKAHEAD_MS);
+    startPlayheadLoop();
+  }
+
+  function stop() {
+    playing = false;
+    state.playing = false;
+    if (schedTimer) {
+      clearInterval(schedTimer);
+      schedTimer = null;
+    }
+    if (uiTimer) {
+      cancelAnimationFrame(uiTimer);
+      uiTimer = null;
+    }
+    // Reset playhead so the static UI reads "1/16".
+    state.currentStep = 0;
+  }
+
+  function scheduler() {
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+    const horizon = ctx.currentTime + SCHEDULE_AHEAD_S;
+    let step = state.currentStep;
+    while (nextNoteTime < horizon) {
+      scheduleStep(step, nextNoteTime);
+      nextNoteTime += secondsPerStep();
+      step = (step + 1) % STEP_COUNT;
+    }
+    state.currentStep = step;
+  }
+
+  function scheduleStep(step, when) {
+    const dest = getMasterGain();
+    const ctx = getAudioCtx();
+    for (let v = 0; v < VOICES.length; v++) {
+      if (state.pattern[v][step]) VOICES[v].play(ctx, dest, when, 1);
+    }
+  }
+
+  // The scheduler runs ahead of audible time. To paint the playhead in
+  // sync with what the listener actually hears, derive the displayed
+  // step from audioCtx.currentTime each animation frame.
+  function startPlayheadLoop() {
+    const startTime = nextNoteTime - secondsPerStep();
+    let lastDisplayed = -1;
+    const loop = () => {
+      if (!playing) return;
+      const ctx = getAudioCtx();
+      const elapsed = ctx.currentTime - startTime;
+      const stepIdx = Math.max(0, Math.floor(elapsed / secondsPerStep())) % STEP_COUNT;
+      if (stepIdx !== lastDisplayed) {
+        // Direct DOM update — going through state.currentStep here would
+        // race with the scheduler's own writes and cause the playhead to
+        // jitter back and forth as both effects fight.
+        paintPlayhead(stepIdx);
+        lastDisplayed = stepIdx;
+      }
+      uiTimer = requestAnimationFrame(loop);
+    };
+    uiTimer = requestAnimationFrame(loop);
+  }
+
+  // Imperative class toggle — only touch the two columns that change
+  // (previous + current) so we don't repaint 128 cells per step.
+  let _prevHeadStep = -1;
+  function paintPlayhead(step) {
+    if (_prevHeadStep >= 0 && _prevHeadStep !== step) {
+      for (let v = 0; v < VOICES.length; v++) {
+        cells[v]?.[_prevHeadStep]?.classList.remove("is-current");
+      }
+    }
+    for (let v = 0; v < VOICES.length; v++) {
+      cells[v]?.[step]?.classList.add("is-current");
+    }
+    _prevHeadStep = step;
+    readoutTextRef && (readoutTextRef.textContent = `${step + 1}/16`);
+  }
+
+  /** @type {HTMLElement | null} */
+  let readoutTextRef = null;
+
+  // ── Reactivity: pattern cells & static playhead reset ──────────────
+
+  // Pattern-cell highlight. Touches every cell to register all of
+  // state.pattern[*][*] as reactive deps, but only flips classes where
+  // the on/off bit actually changed (saves DOM work for the common case
+  // of toggling one step).
+  createEffect(() => {
+    if (!cells.length) return;
+    for (let v = 0; v < VOICES.length; v++) {
+      for (let s = 0; s < STEP_COUNT; s++) {
+        const on = state.pattern[v][s];
+        const el = cells[v][s];
+        if (!el) continue;
+        const has = el.classList.contains("is-on");
+        if (on !== has) el.classList.toggle("is-on", on);
+      }
+    }
+  });
+
+  // Static playhead repaint when stopped — paintPlayhead's RAF loop owns
+  // it while playing. Reading state.currentStep here registers the dep
+  // so the readout updates to "1/16" on stop.
+  createEffect(() => {
+    const step = state.currentStep;
+    if (state.playing) return;
+    if (cells.length) {
+      for (let v = 0; v < VOICES.length; v++) {
+        for (let s = 0; s < STEP_COUNT; s++) cells[v][s]?.classList.remove("is-current");
+      }
+    }
+    if (readoutTextRef) readoutTextRef.textContent = `${step + 1}/16`;
+    _prevHeadStep = -1;
+  });
+
+  // BPM input: keep DOM .value in sync on programmatic changes. Don't
+  // overwrite while focused — that would jump the caret mid-edit.
+  createEffect(() => {
+    if (!bpmEl) return;
+    if (document.activeElement === bpmEl) return;
+    bpmEl.value = String(state.bpm);
+  });
+
+  // ── Lifecycle ──────────────────────────────────────────────────────
+
+  // Stop transport when this window is closing (not just hidden — hide
+  // should leave the audio running, matching the original behavior).
+  const unsubClose = busOn(TOPIC_BEFORE_CLOSE, (closingWin) => {
+    if (closingWin === win) stop();
+  });
+  const onPageHide = () => stop();
+  window.addEventListener("pagehide", onPageHide);
+
+  onCleanup(() => {
+    stop();
+    unsubClose?.();
+    window.removeEventListener("pagehide", onPageHide);
+  });
+
+  useKeyHandler((e) => {
+    if (e.key === " ") {
+      togglePlay();
+      return true;
+    }
+    return false;
+  });
+
+  // ── Tree ───────────────────────────────────────────────────────────
+
+  return VStack(
+    { className: "groove-body" },
+    h(
+      "cb-toolbar",
+      {
+        class: "groove-toolbar",
+        ref: (el) => {
+          el.addEventListener("toolbar-action", (e) => {
+            const act = /** @type {any} */ (e).detail.act;
+            if (act === "play") togglePlay();
+            else if (act === "clear") clearPattern();
+          });
+        },
+      },
+      h(
+        "cb-tool-button",
+        {
+          act: "play",
+          title: "Play/Stop",
+          class: () => `groove-play${state.playing ? " is-playing" : ""}`,
+        },
+        h("span", {
+          class: () => `groove-play-icon px-icon ${state.playing ? "px-stop" : "px-play"}`,
+        }),
+      ),
+      h(
+        "label",
+        { class: "groove-bpm", title: "Beats per minute" },
+        h("span", {}, "BPM"),
+        TextField({
+          type: "number",
+          min: 40,
+          max: 240,
+          step: 1,
+          ariaLabel: "BPM",
+          ref: (el) => {
+            bpmEl = el;
+            el.value = String(state.bpm);
+          },
+          onInput: (v) => {
+            state.bpm = clampBpm(Number(v));
+            saveState();
+          },
+          onChange: () => {
+            // Snap displayed value to the clamped state on commit (blur/Enter).
+            if (bpmEl) bpmEl.value = String(state.bpm);
+          },
+        }),
+      ),
+      h("cb-tool-button", { act: "clear", title: "Clear all steps" }, "CLEAR"),
+      h("div", { class: "spacer" }),
+      h("div", {
+        class: "groove-step-readout",
+        "aria-live": "off",
+        ref: (el) => {
+          readoutTextRef = el;
+          el.textContent = `${state.currentStep + 1}/16`;
+        },
+      }),
+    ),
+    h("div", {
+      class: "groove-grid",
+      role: "grid",
+      "aria-label": "Step grid",
+      ref: (el) => {
+        gridEl = el;
+        buildGrid();
+      },
+      onMouseDown: (e) => {
+        if (e.button !== 0) return;
+        const cell = /** @type {HTMLElement | null} */ (
+          /** @type {HTMLElement} */ (e.target).closest(".groove-cell")
+        );
+        if (!cell) return;
+        const v = Number(cell.dataset.voice);
+        const s = Number(cell.dataset.step);
+        if (Number.isFinite(v) && Number.isFinite(s)) {
+          toggleStep(v, s);
+          e.preventDefault();
+        }
+      },
+    }),
+  );
 }
 
-function clampBpm(v) {
-  if (!Number.isFinite(v)) return 120;
-  return Math.max(40, Math.min(240, Math.round(v)));
-}
-
-// ── Lifecycle ──────────────────────────────────────────────────────
-
-busOn(TOPIC_BEFORE_CLOSE, (win) => {
-  if (g?.win === win) stop();
+export const { create } = defineApp({
+  id: "groove",
+  title: "Groove",
+  styles: [styleSheet],
+  component: Groove,
 });
-
-window.addEventListener("pagehide", () => {
-  if (g) stop();
-});
-
-export function onQuit() {
-  if (g) stop();
-  g = null;
-  mountPromise = null;
-}

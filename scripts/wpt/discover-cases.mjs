@@ -169,19 +169,20 @@ for (const rel of candidates) {
 
   // Render through our pipeline.
   let ours;
+  let boxTree;
   try {
     const html = readFileSync(join(WPT_DIR, rel), "utf8");
-    const out = buildBoxTree(html);
-    out.viewport = { w: VIEWPORT_W, h: VIEWPORT_H };
+    boxTree = buildBoxTree(html);
+    boxTree.viewport = { w: VIEWPORT_W, h: VIEWPORT_H };
     const baseUrl = pathToFileURL(join(WPT_DIR, rel)).href;
     // Synchronous paint — pre-warm any background-image URLs.
     const urls = new Set();
-    collectImageUrls(out.tree, baseUrl, urls);
+    collectImageUrls(boxTree.tree, baseUrl, urls);
     if (urls.size > 0) {
       await ensureCK();
       await Promise.allSettled([...urls].map((u) => loadImage(u)));
     }
-    ours = await renderBoxTree(out, { baseUrl });
+    ours = await renderBoxTree(boxTree, { baseUrl });
   } catch (e) {
     errored.push({ path: rel, stage: "render", err: e.message });
     continue;
@@ -209,8 +210,15 @@ for (const rel of candidates) {
   // so the write is a no-op (skip to avoid a 209-file mtime churn).
   if (!REBUCKET) writeFileSync(baselinePath, pngBytes);
 
-  const d = diffPixels(ours, theirs, TOLERANCE);
-  if (d.equal) {
+  // WPT fuzzy meta — when the test declares its own tolerance, honor
+  // it instead of the global default. e.g. `<meta name="fuzzy"
+  // content="maxDifference=0-1; totalPixels=0-10">` means up to 10
+  // pixels may differ by up to 1 per channel.
+  const fuzzy = boxTree.fuzzy;
+  const tol = fuzzy ? fuzzy.maxDelta : TOLERANCE;
+  const d = diffPixels(ours, theirs, tol);
+  const fuzzyEqual = fuzzy && !d.equal && d.diffPixels <= fuzzy.maxPixels;
+  if (d.equal || fuzzyEqual) {
     matching.push(rel);
   } else {
     mismatch.push({

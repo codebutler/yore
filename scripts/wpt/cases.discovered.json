@@ -36,6 +36,7 @@
     "border-image-011.html",
     "background-clip-padding-box-with-border-radius-002.html",
     "css3-background-size-001.html",
+    "background-size-029.html",
     "box-shadow-border-radius-001.html",
     "background-repeat-round-002.html",
     "border-image-image-type-003.htm",
@@ -1513,10 +1514,10 @@
     },
     {
       "path": "background-repeat-round-2.html",
-      "diffPx": 612,
+      "diffPx": 216,
       "total": 480000,
-      "pct": "0.128",
-      "maxDelta": 250
+      "pct": "0.045",
+      "maxDelta": 14
     },
     {
       "path": "box-shadow-overlapping-003.html",
@@ -1635,13 +1636,6 @@
       "diffPx": 53142,
       "total": 480000,
       "pct": "11.071",
-      "maxDelta": 255
-    },
-    {
-      "path": "background-size-029.html",
-      "diffPx": 10851,
-      "total": 480000,
-      "pct": "2.261",
       "maxDelta": 255
     },
     {
@@ -2395,10 +2389,10 @@
     },
     {
       "path": "background-repeat-round-001.html",
-      "diffPx": 8403,
+      "diffPx": 12985,
       "total": 480000,
-      "pct": "1.751",
-      "maxDelta": 26
+      "pct": "2.705",
+      "maxDelta": 255
     },
     {
       "path": "box-shadow-overlapping-001.html",

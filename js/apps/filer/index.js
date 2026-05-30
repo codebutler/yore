@@ -25,7 +25,7 @@
 //     at /; hide() / isVisible() are no-ops because filer is
 //     multi-instance.
 
-import { createMutable, createEffect, onCleanup } from "solid-js";
+import { createMutable, onCleanup } from "solid-js";
 import { h, VStack, Statusbar } from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
@@ -196,12 +196,12 @@ export async function openFiler(path = "/") {
   /** @type {HTMLElement | null} */
   let viewBodyHost = null;
   /** @type {HTMLElement | null} */
-  let asideEl = null;
 
   // Tree sidebar — persists across refresh()es (the expansion state
   // would otherwise reset). Created up-front so the body row can adopt
   // it on every refresh.
-  let nav = /** @type {any} */ (null);
+  /** @type {any} */
+  let nav = null;
   const tree = createFilerTree({ onNavigate: (p) => nav(p) });
 
   const win = await mountWindow({
@@ -264,9 +264,6 @@ export async function openFiler(path = "/") {
       },
       onMountBody: (el) => {
         viewBodyHost = el;
-      },
-      onMountAside: (el) => {
-        asideEl = el;
       },
       treeEl: tree.el,
       onToggleSidebar: () => {
@@ -437,15 +434,6 @@ export async function openFiler(path = "/") {
     win.setAttribute("icon", typeof winIcon === "string" ? winIcon : "px-folder");
   }
 
-  // Re-parent the persistent tree element when sidebarVisible flips and
-  // when the aside element changes. Solid owns the `<aside>` wrapper +
-  // toggles its `hidden` attribute reactively (see FilerBody).
-  createEffect(() => {
-    if (asideEl && tree.el && tree.el.parentNode !== asideEl) {
-      asideEl.appendChild(tree.el);
-    }
-  });
-
   // Follow the current folder by id — renames / moves update the path
   // automatically; remove closes / walks-up via recovery. Rebind when
   // the user navigates.
@@ -613,12 +601,18 @@ function FilerBody(state, hooks) {
       "div",
       { class: "cb-filer-body" },
       // Sidebar wrapper. Solid owns it; the persistent tree element is
-      // appended into it by a createEffect when this ref fires (and on
-      // every refresh — same element re-parented).
+      // appended on mount via this aside's ref. The aside is owned by
+      // Solid and persists across refresh()es; the `hidden` binding
+      // toggles visibility without rebuilding, so the tree stays
+      // parented for the window's lifetime.
       h("aside", {
         class: "cb-filer-sidebar",
         hidden: () => !state.sidebarVisible,
-        ref: hooks.onMountAside,
+        ref: (el) => {
+          if (hooks.treeEl && hooks.treeEl.parentNode !== el) {
+            el.appendChild(hooks.treeEl);
+          }
+        },
       }),
       h("div", {
         class: "cb-filer-view-host",

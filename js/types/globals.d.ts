@@ -58,12 +58,12 @@ interface HTMLElement {
   _geomKey?: string | null;
   _closePrompt?: (win: HTMLElement) => boolean;
 
-  // Filer stashes navigation state on the window element.
+  // Filer stashes the current folder's inode id on the window so
+  // findFilerForId can route subsequent openFiler(path) calls back to
+  // an existing window. _filerInstance is the per-window handle
+  // (state + dispose) for external helpers.
   _filerCurrentId?: string | null;
-  _filerCurrentPath?: string | null;
-  _filerHistory?: any[];
-  _filerIndex?: number;
-  _filerRefresh?: () => void;
+  _filerInstance?: { state: any; dispose: () => void };
 
   // Toolbar overflow / mobile menu suppresses a synthetic click after
   // closing via outside-tap.

@@ -19,7 +19,7 @@ import { buttonRecipe } from "../../pc-ui-recipes/button.js";
  *   label?: any, icon?: any, variant?: any, active?: any,
  *   onClick?: any, disabled?: any, title?: any, ariaLabel?: any,
  *   span?: any, gridCol?: any, gridRow?: any,
- *   className?: any, ref?: any,
+ *   className?: any, ref?: any, [k: string]: any,
  * }} props
  */
 export function Button(props) {
@@ -37,6 +37,7 @@ export function Button(props) {
     gridRow,
     className: extraClass,
     ref,
+    ...passthrough
   } = props;
   const reactiveVariant = typeof variant === "function";
   const reactiveActive = typeof active === "function";
@@ -73,6 +74,7 @@ export function Button(props) {
       title,
       "aria-label": ariaLabel,
       ref,
+      ...passthrough,
     },
     content,
   );

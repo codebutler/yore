@@ -16,7 +16,7 @@
 //     per-window state on the cb-window element. Closure capture keeps
 //     it scoped, GCs cleanly when the window goes away.
 //   - The body chrome (Statusbar + count + sidebar toggle button) is
-//     declarative via pc-ui widgets + h(); the inner toolbar / path-bar
+//     declarative via the pc-ui widget catalog; the inner toolbar / path-bar
 //     / folder-view / tree-sidebar are imperative builder factories
 //     (high-volume listing, custom keyboard wiring, persistent across
 //     refreshes) mounted into ref-captured host divs.
@@ -26,7 +26,7 @@
 //     multi-instance.
 
 import { createMutable, onCleanup } from "solid-js";
-import { h, VStack, Statusbar } from "pc-ui";
+import { VStack, Statusbar, Container, Aside, Button, Span } from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
@@ -593,19 +593,18 @@ function FilerBody(state, hooks) {
 
   return VStack(
     { className: "cb-filer-root" },
-    h("div", {
+    Container({
       class: "cb-filer-toolbar",
       ref: hooks.onMountToolbar,
     }),
-    h(
-      "div",
+    Container(
       { class: "cb-filer-body" },
       // Sidebar wrapper. Solid owns it; the persistent tree element is
       // appended on mount via this aside's ref. The aside is owned by
       // Solid and persists across refresh()es; the `hidden` binding
       // toggles visibility without rebuilding, so the tree stays
       // parented for the window's lifetime.
-      h("aside", {
+      Aside({
         class: "cb-filer-sidebar",
         hidden: () => !state.sidebarVisible,
         ref: (el) => {
@@ -614,31 +613,27 @@ function FilerBody(state, hooks) {
           }
         },
       }),
-      h("div", {
+      Container({
         class: "cb-filer-view-host",
         ref: hooks.onMountBody,
       }),
     ),
     Statusbar(
       { className: "cb-filer-status" },
-      h(
-        "button",
-        {
-          type: "button",
-          class: "cb-filer-sidebar-toggle",
-          "aria-pressed": () => (state.sidebarVisible ? "true" : "false"),
-          "aria-label": () => (state.sidebarVisible ? "Hide sidebar" : "Show sidebar"),
-          // Per-element tooltip — the global data-tooltip scraper can't
-          // see into the window's shadow root. Tooltip text reads off
-          // state.sidebarVisible at ref time AND when the aria-label
-          // function re-runs; the tooltip itself doesn't follow state
-          // (it's read on hover from the live aria-label).
-          ref: (el) => tooltip(el, state.sidebarVisible ? "Hide sidebar" : "Show sidebar"),
-          onClick: hooks.onToggleSidebar,
-        },
-        h("span", { class: "px-icon px-sidebar", "aria-hidden": "true" }),
-      ),
-      h("span", {
+      Button({
+        className: "cb-filer-sidebar-toggle",
+        "aria-pressed": () => (state.sidebarVisible ? "true" : "false"),
+        ariaLabel: () => (state.sidebarVisible ? "Hide sidebar" : "Show sidebar"),
+        // Per-element tooltip — the global data-tooltip scraper can't
+        // see into the window's shadow root. Tooltip text reads off
+        // state.sidebarVisible at ref time AND when the aria-label
+        // function re-runs; the tooltip itself doesn't follow state
+        // (it's read on hover from the live aria-label).
+        ref: (el) => tooltip(el, state.sidebarVisible ? "Hide sidebar" : "Show sidebar"),
+        onClick: hooks.onToggleSidebar,
+        label: Span({ class: "px-icon px-sidebar", "aria-hidden": "true" }),
+      }),
+      Span({
         class: "cb-filer-status-text",
         text: () => state.itemCount + " item" + (state.itemCount === 1 ? "" : "s"),
       }),

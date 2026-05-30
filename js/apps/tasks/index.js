@@ -4,7 +4,20 @@
 // Active / Completed), inline rename, and a due-date menu round it out.
 
 import { createMutable, onCleanup } from "solid-js";
-import { defineApp, importCss, h, VStack, Box, TextField, Tabs } from "pc-ui";
+import {
+  defineApp,
+  importCss,
+  VStack,
+  Box,
+  TextField,
+  Tabs,
+  Toolbar,
+  Statusbar,
+  Empty,
+  Button,
+  Span,
+  List,
+} from "pc-ui";
 
 const styleSheet = importCss(import.meta.url, "./style.css");
 
@@ -161,9 +174,8 @@ function Tasks() {
   return VStack(
     { className: "tasks-body" },
     // Toolbar: new-task input + add button.
-    h(
-      "cb-toolbar",
-      { class: "tasks-toolbar" },
+    Toolbar(
+      { className: "tasks-toolbar" },
       TextField({
         className: "tasks-input",
         placeholder: "Add a task…",
@@ -179,17 +191,14 @@ function Tasks() {
         },
         autoFocus: !isMobile(),
       }),
-      h(
-        "button",
-        {
-          class: "tasks-add-btn",
-          title: "Add task",
-          "aria-label": "Add task",
-          disabled: () => s.input.trim() === "",
-          onClick: addFromInput,
-        },
-        h("span", { class: "px-icon px-plus" }),
-      ),
+      Button({
+        className: "tasks-add-btn",
+        title: "Add task",
+        ariaLabel: "Add task",
+        disabled: () => s.input.trim() === "",
+        onClick: addFromInput,
+        label: Span({ class: "px-icon px-plus" }),
+      }),
     ),
 
     // Filter tabs. Tabs widget handles the cb-tabs/cb-tab DOM + the
@@ -216,32 +225,28 @@ function Tasks() {
     // adjacent statics in one parent).
     Box(
       { className: "tasks-list-wrap" },
-      h("ul", { class: "tasks-list" }, () =>
+      List({ class: "tasks-list" }, () =>
         visible().map((t) => renderRow(t, s, { commitEdit, cancelEdit, openDueMenu })),
       ),
-      h("cb-empty", {
-        class: "tasks-empty",
-        "data-overlay": true,
+      Empty({
+        className: "tasks-empty",
+        overlay: true,
         hidden: () => visible().length > 0,
         text: () => emptyText(s),
       }),
     ),
 
     // Statusbar: count + clear-completed button.
-    h(
-      "cb-statusbar",
-      { class: "tasks-status" },
-      h("span", { class: "tasks-count cb-selectable" }, () => countText(s)),
-      h("span", { class: "tasks-spacer" }),
-      h(
-        "button",
-        {
-          class: "tasks-clear",
-          hidden: () => s.tasks.filter((t) => t.done).length === 0,
-          onClick: () => clearCompleted().catch((e) => console.error("[tasks] clear:", e)),
-        },
-        "Clear Completed",
-      ),
+    Statusbar(
+      { className: "tasks-status" },
+      Span({ class: "tasks-count cb-selectable" }, () => countText(s)),
+      Span({ class: "tasks-spacer" }),
+      Button({
+        className: "tasks-clear",
+        hidden: () => s.tasks.filter((t) => t.done).length === 0,
+        onClick: () => clearCompleted().catch((e) => console.error("[tasks] clear:", e)),
+        label: "Clear Completed",
+      }),
     ),
   );
 }

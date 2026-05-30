@@ -17,7 +17,7 @@
 // window — same pattern as Player's main window.
 
 import { createMutable, onCleanup } from "solid-js";
-import { defineApp, importCss, h, VStack } from "pc-ui";
+import { defineApp, importCss, VStack, Container, Pre, Button, Span } from "pc-ui";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 
 import { on as busOn } from "../../bus.js";
@@ -258,8 +258,7 @@ function Flick() {
 
   return VStack(
     { className: "flick-body" },
-    h(
-      "div",
+    Container(
       {
         class: "flick-stage",
         ref: (el) => {
@@ -267,7 +266,7 @@ function Flick() {
           installResizeObserver();
         },
       },
-      h("pre", {
+      Pre({
         class: "flick-screen",
         "aria-hidden": "true",
         ref: (el) => {
@@ -276,30 +275,19 @@ function Flick() {
         },
       }),
     ),
-    h(
-      "div",
-      {
-        class: "flick-transport",
-        onClick: (e) => {
-          const b = /** @type {HTMLElement} */ (e.target).closest(".flick-btn");
-          if (!b) return;
-          if (/** @type {HTMLElement} */ (b).dataset.act === "play") togglePlay();
-          if (/** @type {HTMLElement} */ (b).dataset.act === "restart") restart();
+    Container(
+      { class: "flick-transport" },
+      Button({
+        className: "flick-btn flick-play",
+        onClick: () => togglePlay(),
+        ariaLabel: "Play / Pause",
+        ref: (el) => {
+          playBtnEl = /** @type {any} */ (el);
+          tooltip(playBtnEl, "Play / Pause");
         },
-      },
-      h(
-        "button",
-        {
-          class: "flick-btn flick-play",
-          "data-act": "play",
-          ref: (el) => {
-            playBtnEl = /** @type {any} */ (el);
-            tooltip(playBtnEl, "Play / Pause");
-          },
-        },
-        h("span", { class: "flick-play-icon px-icon px-play" }),
-      ),
-      h("div", {
+        label: Span({ class: "flick-play-icon px-icon px-play" }),
+      }),
+      Container({
         class: "flick-seek-slot",
         ref: (slot) => {
           seek = createSeekBar({
@@ -318,7 +306,7 @@ function Flick() {
           slot.appendChild(seek.el);
         },
       }),
-      h("div", {
+      Container({
         class: "flick-progress",
         "aria-live": "off",
         ref: (el) => {

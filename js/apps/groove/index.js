@@ -9,7 +9,18 @@
 // UI, voice library) is exercised before layering more on.
 
 import { createMutable, createEffect, onCleanup } from "solid-js";
-import { defineApp, importCss, h, VStack, TextField, useKeyHandler } from "pc-ui";
+import {
+  defineApp,
+  importCss,
+  VStack,
+  Container,
+  Span,
+  TextField,
+  Toolbar,
+  ToolButton,
+  FieldLabel,
+  useKeyHandler,
+} from "pc-ui";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 
 import { on as busOn } from "../../bus.js";
@@ -298,33 +309,27 @@ function Groove() {
 
   return VStack(
     { className: "groove-body" },
-    h(
-      "cb-toolbar",
+    Toolbar(
       {
-        class: "groove-toolbar",
-        ref: (el) => {
-          el.addEventListener("toolbar-action", (e) => {
-            const act = /** @type {any} */ (e).detail.act;
-            if (act === "play") togglePlay();
-            else if (act === "clear") clearPattern();
-          });
+        className: "groove-toolbar",
+        onAction: (act) => {
+          if (act === "play") togglePlay();
+          else if (act === "clear") clearPattern();
         },
       },
-      h(
-        "cb-tool-button",
+      ToolButton(
         {
           act: "play",
           title: "Play/Stop",
-          class: () => `groove-play${state.playing ? " is-playing" : ""}`,
+          className: () => `groove-play${state.playing ? " is-playing" : ""}`,
         },
-        h("span", {
+        Span({
           class: () => `groove-play-icon px-icon ${state.playing ? "px-stop" : "px-play"}`,
         }),
       ),
-      h(
-        "label",
+      FieldLabel(
         { class: "groove-bpm", title: "Beats per minute" },
-        h("span", {}, "BPM"),
+        Span({}, "BPM"),
         TextField({
           type: "number",
           min: 40,
@@ -345,9 +350,9 @@ function Groove() {
           },
         }),
       ),
-      h("cb-tool-button", { act: "clear", title: "Clear all steps" }, "CLEAR"),
-      h("div", { class: "spacer" }),
-      h("div", {
+      ToolButton({ act: "clear", title: "Clear all steps" }, "CLEAR"),
+      Container({ class: "spacer" }),
+      Container({
         class: "groove-step-readout",
         "aria-live": "off",
         ref: (el) => {
@@ -356,7 +361,7 @@ function Groove() {
         },
       }),
     ),
-    h("div", {
+    Container({
       class: "groove-grid",
       role: "grid",
       "aria-label": "Step grid",

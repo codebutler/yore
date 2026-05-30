@@ -43,6 +43,7 @@ export {
   Anchor,
   List,
   ListItem,
+  FieldLabel,
   HTMLTable,
   THead,
   TBody,

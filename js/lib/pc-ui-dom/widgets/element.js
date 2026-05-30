@@ -83,6 +83,13 @@ export function ListItem(props, ...children) {
   return h("li", props || {}, ...children);
 }
 
+/** HTML `<label>` — associates a click target with a form control.
+ *  Different from pc-ui's variant-styled `Label` text widget. Used for
+ *  pairing a caption span with an input/checkbox/etc. */
+export function FieldLabel(props, ...children) {
+  return h("label", props || {}, ...children);
+}
+
 /** `<table>`. For data tables, prefer the Table widget (cb-table). */
 export function HTMLTable(props, ...children) {
   return h("table", props || {}, ...children);

@@ -61,6 +61,7 @@ export const Divider = stub;
 export const Anchor = stubChildren;
 export const List = stubChildren;
 export const ListItem = stubChildren;
+export const FieldLabel = stubChildren;
 export const HTMLTable = stubChildren;
 export const THead = stubChildren;
 export const TBody = stubChildren;

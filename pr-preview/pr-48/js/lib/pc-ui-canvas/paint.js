@@ -1565,14 +1565,20 @@ function paintBackgroundImage(ck, skCanvas, node, style, ctx) {
   // CSS background-repeat: round — adjust the image's drawn size on
   // each round axis so an integer number of tiles fits the origin area
   // exactly. n = round(originSize/imageSize), then adjustedSize =
-  // originSize/n.  (Per CSS-backgrounds-3 §3.4 step 3.)
+  // originSize/n.  (Per CSS-backgrounds-3 §3.4 step 3.) Per spec, an
+  // `auto` axis whose neighbor was round-adjusted inherits the new
+  // size via the intrinsic ratio.
+  const sizeKindW = sizeSpec?.w?.kind;
+  const sizeKindH = sizeSpec?.h?.kind;
   if (repeat.x === "round") {
     const n = Math.max(1, Math.round(origin.w / sized.w));
     sized.w = origin.w / n;
+    if (sizeKindH === "auto" && iw > 0) sized.h = (sized.w / iw) * ih;
   }
   if (repeat.y === "round") {
     const n = Math.max(1, Math.round(origin.h / sized.h));
     sized.h = origin.h / n;
+    if (sizeKindW === "auto" && ih > 0) sized.w = (sized.h / ih) * iw;
   }
   // Re-evaluate the position offset against the possibly-adjusted size.
   const finalX = origin.x + computePosOffset(posSpec.x, origin.w, sized.w);

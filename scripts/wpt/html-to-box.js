@@ -25,7 +25,11 @@
 // Specificity is the standard (ids, classes, type) triple.
 
 import { transform as cssTransform } from "../../vendor/lightningcss/lightningcss.mjs";
-import { expandBackgroundShorthand, ensureCss } from "../../js/lib/pc-ui-canvas/css-parse.js";
+import {
+  expandBackgroundShorthand,
+  expandFontShorthand,
+  ensureCss,
+} from "../../js/lib/pc-ui-canvas/css-parse.js";
 void ensureCss;
 
 // CSS shorthand properties our paint pipeline understands as
@@ -42,6 +46,7 @@ void ensureCss;
 // override" case, which doesn't appear in our current test corpus.
 const SHORTHAND_EXPANDERS = {
   background: expandBackgroundShorthand,
+  font: expandFontShorthand,
 };
 
 const VOID_TAGS = new Set([
@@ -162,14 +167,15 @@ export function parseHtml(html) {
       }
     },
     text(t) {
-      // Only keep <style>/<script> body text; that's the only content
-      // we actually consume downstream.
+      // <style> body text — collectStyleSheets reads these chunks.
+      // <script> body text — ignored.
+      // Any other element — kept as a text child so leaf-element text
+      // (`<div>X</div>`) can be rendered by paint.js (`paintTextContent`).
+      // Mixed inline content (text + elements in the same parent) gets
+      // dropped at convert() time — inline-formatting is out of scope.
       const top = stack[stack.length - 1];
-      if (top.tag === "style" || top.tag === "script") {
-        // Chunks accumulate as separate string children — collectStyleSheets
-        // joins them.
-        top.children.push(t.text);
-      }
+      if (top.tag === "script") return;
+      if (t.text) top.children.push(t.text);
     },
   });
 
@@ -398,6 +404,14 @@ export function buildBoxTree(html) {
   const css = collectStyleSheets(dom);
   const rules = parseStylesheet(css);
 
+  // Text rendering is gated on the test opting into Ahem — either via
+  // a `<link href="/fonts/ahem.css">` reference or a `font-family: Ahem`
+  // declaration anywhere. Other tests either don't render text or use
+  // Chromium's system default (which we can't replicate); capturing
+  // their text would just add font-mismatch pixel diffs to cases that
+  // were previously matching on their visual backgrounds alone.
+  const usesAhem = /ahem/i.test(html);
+
   let foreign = null;
   let fuzzy = null;
   walk(dom, (n) => {
@@ -452,11 +466,35 @@ export function buildBoxTree(html) {
     };
     const style = resolveStyle(box, rules);
     const children = [];
+    const textChunks = [];
+    let hasElementChild = false;
     for (const c of node.children) {
+      if (typeof c === "string") {
+        textChunks.push(c);
+        continue;
+      }
       const child = convert(c);
-      if (child) children.push(child);
+      if (child) {
+        children.push(child);
+        hasElementChild = true;
+      }
     }
-    return { style, children };
+    // Capture text only when the element has NO element children — the
+    // mixed-content (inline-formatting) case is out of scope, so any
+    // text adjacent to elements gets dropped silently. The WPT prose
+    // `<p>` instruction is hidden in the baseline via NORMALIZE_CSS
+    // (`body > p { display: none }`), so we drop its text to keep the
+    // layout matching: `<p>` stays a zero-size empty box. We also
+    // gate on `usesAhem` (see top of buildBoxTree) — only tests that
+    // explicitly opt into Ahem can have their text rendered correctly.
+    let textProp = null;
+    if (usesAhem && !hasElementChild && node.tag !== "p" && textChunks.length > 0) {
+      const combined = textChunks.join("").replace(/\s+/g, " ").trim();
+      if (combined.length > 0) textProp = combined;
+    }
+    const out = { style, children };
+    if (textProp != null) out.text = textProp;
+    return out;
   }
   for (const c of body.children) {
     const b = convert(c);

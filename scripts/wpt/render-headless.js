@@ -41,16 +41,23 @@ let _modules = null;
 async function loadRenderer() {
   if (_modules) return _modules;
   const ck = await ensureCK();
-  const [layoutMod, paintMod, yogaMod] = await Promise.all([
+  const [layoutMod, paintMod, yogaMod, skiaMod] = await Promise.all([
     import("../../js/lib/pc-ui-canvas/layout.js"),
     import("../../js/lib/pc-ui-canvas/paint.js"),
     import("../../js/lib/pc-ui-canvas/yoga-bind.js"),
+    import("../../js/lib/pc-ui-canvas/skia.js"),
   ]);
+  // WPT's pixel-predictable test font. Many test+reference pairs use
+  // it via `<link href="/fonts/ahem.css">` (we don't fetch that — we
+  // register the family directly so any `font-family: Ahem` rule
+  // resolves against this typeface). The Skia font registry is keyed
+  // by family name, so this is idempotent.
+  await skiaMod.loadFont("Ahem", new URL("../../vendor/canvaskit/fonts/Ahem.ttf", import.meta.url).href);
   _modules = { ck, layout: layoutMod.layout, paintTree: paintMod.paintTree, yoga: yogaMod };
   return _modules;
 }
 
-// Convert { style, children } → renderer node (with Yoga wired up).
+// Convert { style, children, text? } → renderer node (with Yoga wired up).
 function buildNode(spec, yoga) {
   const node = {
     type: "box",
@@ -63,6 +70,9 @@ function buildNode(spec, yoga) {
     w: 0,
     h: 0,
   };
+  // Set text BEFORE applyYogaProp("style") so updateMeasure sees it
+  // and installs the text measure-func on the yoga node.
+  if (spec.text != null) node.props.text = spec.text;
   yoga.applyYogaProp(node, "style", node.props.style);
   for (const childSpec of spec.children || []) {
     const child = buildNode(childSpec, yoga);

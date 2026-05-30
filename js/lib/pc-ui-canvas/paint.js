@@ -629,10 +629,24 @@ function paintBoxShadowsInset(ck, skCanvas, node, style, palette) {
       ck.ClipOp.Intersect,
       true,
     );
-    if (vr > vx && vb > vy) {
+    // Skia's drawDRRect requires the inner rrect to be CONTAINED in
+    // the outer; if the void rect doesn't intersect the padding-box at
+    // all (e.g. the shadow is offset so far it leaves the box entirely)
+    // the inner is outside the outer and Skia draws nothing. In that
+    // case the CSS-correct result is "shadow fills the whole padding-
+    // box" — no void to subtract.
+    const voidIntersectsPad = vx < pr && vy < pb && vr > pl && vb > pt;
+    if (vr > vx && vb > vy && voidIntersectsPad) {
+      // Clamp the void to the padding-box so drawDRRect sees a
+      // contained inner. Beyond the clamp, the void contribution is
+      // 0 anyway (those areas are outside the clip).
+      const cvx = Math.max(vx, pl);
+      const cvy = Math.max(vy, pt);
+      const cvr = Math.min(vr, pr);
+      const cvb = Math.min(vb, pb);
       skCanvas.drawDRRect(
         makeRRect(ck, pl, pt, pr, pb, padRadii || zero),
-        makeRRect(ck, vx, vy, vr, vb, voidRadii || zero),
+        makeRRect(ck, cvx, cvy, cvr, cvb, voidRadii || zero),
         paint,
       );
     } else {

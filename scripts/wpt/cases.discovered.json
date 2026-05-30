@@ -104,6 +104,7 @@
     "css3-box-shadow.html",
     "border-radius-applies-to-004.htm",
     "border-image-repeat_repeatnegx_none_50px.html",
+    "box-shadow-invalid-001.html",
     "background-repeat-space-7.html",
     "background-repeat-space-1a.html",
     "background-size-028.html",
@@ -1509,9 +1510,9 @@
     },
     {
       "path": "border-image-outset-002.htm",
-      "diffPx": 31744,
+      "diffPx": 13312,
       "total": 480000,
-      "pct": "6.613",
+      "pct": "2.773",
       "maxDelta": 255
     },
     {
@@ -1551,9 +1552,9 @@
     },
     {
       "path": "box-shadow-inset-without-border-radius.html",
-      "diffPx": 23280,
+      "diffPx": 25640,
       "total": 480000,
-      "pct": "4.850",
+      "pct": "5.342",
       "maxDelta": 255
     },
     {
@@ -1684,9 +1685,9 @@
     },
     {
       "path": "box-shadow-currentcolor.html",
-      "diffPx": 22016,
+      "diffPx": 18669,
       "total": 480000,
-      "pct": "4.587",
+      "pct": "3.889",
       "maxDelta": 246
     },
     {
@@ -1810,9 +1811,9 @@
     },
     {
       "path": "inset-box-shadow-scroll-ref.html",
-      "diffPx": 4976,
+      "diffPx": 1877,
       "total": 480000,
-      "pct": "1.037",
+      "pct": "0.391",
       "maxDelta": 255
     },
     {
@@ -2062,9 +2063,9 @@
     },
     {
       "path": "reference/border-image-repeat-round-003-ref.html",
-      "diffPx": 144320,
+      "diffPx": 147008,
       "total": 480000,
-      "pct": "30.067",
+      "pct": "30.627",
       "maxDelta": 255
     },
     {
@@ -2692,9 +2693,9 @@
     },
     {
       "path": "box-shadow-currentcolor-ref.html",
-      "diffPx": 23744,
+      "diffPx": 23080,
       "total": 480000,
-      "pct": "4.947",
+      "pct": "4.808",
       "maxDelta": 205
     },
     {
@@ -2706,9 +2707,9 @@
     },
     {
       "path": "inset-box-shadow-scroll.html",
-      "diffPx": 4976,
+      "diffPx": 1677,
       "total": 480000,
-      "pct": "1.037",
+      "pct": "0.349",
       "maxDelta": 255
     },
     {
@@ -2810,13 +2811,6 @@
       "maxDelta": 255
     },
     {
-      "path": "box-shadow-invalid-001.html",
-      "diffPx": 10000,
-      "total": 480000,
-      "pct": "2.083",
-      "maxDelta": 255
-    },
-    {
       "path": "box-shadow-041.html",
       "diffPx": 24440,
       "total": 480000,
@@ -2895,9 +2889,9 @@
     },
     {
       "path": "box-shadow-multiple-001.html",
-      "diffPx": 37500,
+      "diffPx": 38012,
       "total": 480000,
-      "pct": "7.813",
+      "pct": "7.919",
       "maxDelta": 255
     }
   ],

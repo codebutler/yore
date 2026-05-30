@@ -22,7 +22,12 @@ export function defineApp(cfg) {
       let dispose = /** @type {(() => void)|null} */ (null);
 
       function isVisible() {
-        return !!(win && win.isConnected && !win.classList.contains("minimized"));
+        return !!(
+          win &&
+          win.isConnected &&
+          !win.classList.contains("minimized") &&
+          !(/** @type {HTMLElement} */ (win).dataset.closed)
+        );
       }
 
       async function show() {
@@ -30,11 +35,15 @@ export function defineApp(cfg) {
           app: cfg.id,
           title: cfg.title,
           singleton: true,
-          minimized: true,
+          minimized: cfg.minimized ?? true,
           noResize: cfg.noResize ?? true,
           noMaximize: cfg.noMaximize ?? true,
           noMinimize: cfg.noMinimize,
           utility: cfg.utility,
+          alwaysOnTop: cfg.alwaysOnTop,
+          noTaskButton: cfg.noTaskButton,
+          dragAnywhere: cfg.dragAnywhere,
+          center: cfg.center,
           minWidth: cfg.minWidth,
           minHeight: cfg.minHeight,
           isolated: true,

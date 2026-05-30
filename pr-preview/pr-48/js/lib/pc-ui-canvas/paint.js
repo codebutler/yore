@@ -148,13 +148,21 @@ function parseBorder(value, palette) {
 function parseBorderSides(style, palette) {
   const base = parseBorder(style.border, palette);
   const baseColor = base?.color || resolveColor("currentcolor", palette, [0, 0, 0, 1]);
+  // The shorthand `border-color` / `border-style` / `border-width` may
+  // be emitted as typed objects with per-side fields {top,right,bottom,
+  // left} (lightningcss). Per-side colors from those shorthands beat
+  // the `border` shorthand color but lose to a per-side longhand.
+  const shColor = expandSideShorthand(style.borderColor);
+  const shStyle = expandSideShorthand(style.borderStyle);
+  const shWidth = expandSideShorthand(style.borderWidth);
   function resolveSide(side) {
     const styleKey = `border${side}Style`;
     const widthKey = `border${side}Width`;
     const colorKey = `border${side}Color`;
-    const sideStyle = sideKeyword(style[styleKey]);
-    const sideWidth = sideWidthPx(style[widthKey]);
-    const sideColorRaw = style[colorKey];
+    const sideKey = side.toLowerCase();
+    const sideStyle = sideKeyword(style[styleKey]) ?? sideKeyword(shStyle?.[sideKey]);
+    const sideWidth = sideWidthPx(style[widthKey]) ?? sideWidthPx(shWidth?.[sideKey]);
+    const sideColorRaw = style[colorKey] ?? shColor?.[sideKey];
     const styleSet = sideStyle != null;
     const widthSet = sideWidth != null;
     const colorSet = sideColorRaw != null;
@@ -197,6 +205,22 @@ function parseBorderSides(style, palette) {
 function sideKeyword(v) {
   if (v == null) return null;
   return typeof v === "string" ? v : null;
+}
+
+// `border-color` / `border-style` / `border-width` (the four-side
+// shorthands) are emitted by lightningcss as { top, right, bottom,
+// left } objects. Return them as-is; parseBorderSides reads each side
+// off and applies the same per-field resolution it would for a single
+// longhand. Returns null when value is unset or in a shape we don't
+// recognize (e.g. a single-keyword string from recipes that we let
+// fall through to the shorthand parse).
+function expandSideShorthand(v) {
+  if (v == null || typeof v !== "object") return null;
+  if (Array.isArray(v)) return null;
+  if (v.top !== undefined || v.right !== undefined || v.bottom !== undefined || v.left !== undefined) {
+    return v;
+  }
+  return null;
 }
 
 // border-{side}-width can be a typed BorderSideWidth (thin/medium/
@@ -711,10 +735,19 @@ function paintBorder(ck, skCanvas, node, style, palette) {
   // Border-radius is currently ignored in this slow path — the few
   // tests that mix per-side widths with rounded corners are rare and
   // would need per-corner arc tessellation.
-  const il = ol + (sides.left?.width || 0);
-  const it = ot + (sides.top?.width || 0);
-  const ir = or - (sides.right?.width || 0);
-  const ib = ob - (sides.bottom?.width || 0);
+  //
+  // IMPORTANT: the inset positions use EVERY side's RESOLVED WIDTH —
+  // including sides that we don't paint (e.g. transparent borders, or
+  // style:none with non-zero width). Otherwise the trapezoids degrade
+  // to rectangles when one side is omitted, and the classic
+  // "CSS triangle" pattern (`border: 50px solid X; border-color:
+  // transparent transparent X transparent`) renders as a rectangle
+  // instead of an upward triangle.
+  const bw = borderWidths(style, palette);
+  const il = ol + bw.left;
+  const it = ot + bw.top;
+  const ir = or - bw.right;
+  const ib = ob - bw.bottom;
 
   if (sides.top) paintBorderSide(ck, skCanvas, [ol, ot, or, ot, ir, it, il, it], sides.top.color);
   if (sides.right) paintBorderSide(ck, skCanvas, [or, ot, or, ob, ir, ib, ir, it], sides.right.color);

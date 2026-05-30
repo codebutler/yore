@@ -31,8 +31,14 @@ const KIND_TO_TAG = {
   "text-area": "textarea",
   checkbox: "input",
   radio: "input",
+  slider: "input",
   select: "select",
   option: "option",
+  // Media — escape-hatch host elements for getUserMedia / MediaSource /
+  // <audio>/<video> file playback. DOM-only; a future canvas backend
+  // would need its own per-app primitives.
+  video: "video",
+  audio: "audio",
 };
 
 // `type` attribute to stamp on the underlying <input> for each form
@@ -42,6 +48,7 @@ const INPUT_TYPE = {
   "text-field": "text",
   checkbox: "checkbox",
   radio: "radio",
+  slider: "range",
 };
 
 // IDL props that don't reflect cleanly through setAttribute — checked,

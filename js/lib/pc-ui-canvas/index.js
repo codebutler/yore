@@ -64,3 +64,6 @@ export function TextField() {
 export function TextArea() {
   return h("box", { style: null });
 }
+export function Slider() {
+  return h("box", { style: null });
+}

@@ -40,3 +40,4 @@ export { Radio } from "./widgets/radio.js";
 export { Select } from "./widgets/select.js";
 export { TextField } from "./widgets/text-field.js";
 export { TextArea } from "./widgets/text-area.js";
+export { Slider } from "./widgets/slider.js";

@@ -1553,8 +1553,12 @@ export function create() {
       }
       const ctrlH = 132;
       const isOpen = (title) => {
+        // mountWindow stamps the manifest's `title` as the `name=` attr
+        // on cb-window (since the literal `title=` would render as a
+        // native browser tooltip). Use the same selector shape that
+        // panelWin() and window-manager use.
         const el = /** @type {HTMLElement|null} */ (
-          document.querySelector(`cb-window[group="amp"][title="${title}"]`)
+          document.querySelector(`cb-window[group="amp"][name="${title}"]`)
         );
         if (!el) return false;
         return el.dataset.closed !== "1" && !el.classList.contains("minimized");

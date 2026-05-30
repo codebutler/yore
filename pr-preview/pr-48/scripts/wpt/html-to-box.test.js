@@ -192,7 +192,7 @@ test("buildBoxTree: inline style trumps stylesheet", () => {
   expect(out.tree.children[0].style.color).toBe("blue");
 });
 
-test("buildBoxTree: <p> instruction text is dropped, no skip", () => {
+test("buildBoxTree: <p> instruction is rendered as an unstyled box (no skip)", () => {
   const out = buildBoxTree(`
     <html><body>
       <p>Test passes if there is a red square.</p>
@@ -200,9 +200,11 @@ test("buildBoxTree: <p> instruction text is dropped, no skip", () => {
     </body></html>
   `);
   expect(out.skipReason).toBeNull();
-  expect(out.tree.children.length).toBe(1);
+  // <p> renders as a box (no text content, no style → zero-size); the
+  // styled <div> is the second child.
+  expect(out.tree.children.length).toBe(2);
   // Inline style → string
-  expect(out.tree.children[0].style.backgroundColor).toBe("red");
+  expect(out.tree.children[1].style.backgroundColor).toBe("red");
 });
 
 test("buildBoxTree: position:absolute → skipReason set", () => {
@@ -260,9 +262,11 @@ test("buildBoxTree: real WPT background-clip-002 → skip (position relative)", 
 
 test("buildBoxTree: real WPT background-clip-002-ref → renderable subset", () => {
   // The reference for background-clip-002 is a plain green div with
-  // width/height + a `<p>` instruction we drop. No skip expected.
+  // width/height + a `<p>` instruction (now also a child box). No skip.
   const out = buildBoxTree(readFixture("reference/background-clip-002-ref.html"));
   expect(out.skipReason).toBeNull();
-  expect(out.tree.children.length).toBe(1);
-  expect(out.tree.children[0].style.backgroundColor).toMatchObject(GREEN);
+  // <p> instruction + the green box — find the one with a styled bg.
+  const styled = out.tree.children.find((c) => c.style.backgroundColor);
+  expect(styled).toBeTruthy();
+  expect(styled.style.backgroundColor).toMatchObject(GREEN);
 });

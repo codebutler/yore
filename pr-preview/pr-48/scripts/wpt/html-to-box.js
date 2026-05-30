@@ -98,6 +98,24 @@ const FOREIGN_TAGS = new Set([
   "audio",
 ]);
 
+// Tags `convert()` drops outright — they're either prose / metadata
+// (script, style, link, meta, title, br) or structural wrappers we
+// walk through above (head, body, html). A test that styles `<p>` /
+// `<span>` for a real visual purpose still flows through — we treat
+// those as plain box-yielding elements, and the test's CSS rules pick
+// up `display` etc. so the layout matches.
+const DROP_AT_CONVERT = new Set([
+  "script",
+  "style",
+  "link",
+  "meta",
+  "title",
+  "br",
+  "head",
+  "body",
+  "html",
+]);
+
 // ── HTML → tree via Bun's HTMLRewriter (lol-html under the hood) ─────
 //
 // Produces the same shape the rest of the file consumes:
@@ -403,7 +421,16 @@ export function buildBoxTree(html) {
 
   function convert(node) {
     if (!node || typeof node === "string") return null;
-    if (node.tag !== "div") return null;
+    // div + every plain block/inline-block tag we know the test corpus
+    // styles via CSS rules. We treat `<span>` / `<p>` / `<section>` /
+    // <article>` / <header>` / <footer>` etc. as boxes; their CSS
+    // selectors will pick up whatever style the test author intended
+    // (display:block / inline-block / inline-flex / etc.). Tags in
+    // FOREIGN_TAGS already flagged the test as unsupported above; the
+    // skip list here is therefore narrow — just the structural ones we
+    // explicitly drop (head/style/script/etc.) or `body`/`html`/`p`-with-
+    // instructions which are pure prose containers we want to skip.
+    if (DROP_AT_CONVERT.has(node.tag)) return null;
     const box = {
       tag: node.tag,
       id: node.attrs.id || null,

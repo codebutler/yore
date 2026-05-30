@@ -1734,10 +1734,10 @@
     },
     {
       "path": "border-top-left-radius-values-002.htm",
-      "diffPx": 360,
+      "diffPx": 155,
       "total": 480000,
-      "pct": "0.075",
-      "maxDelta": 255
+      "pct": "0.032",
+      "maxDelta": 113
     },
     {
       "path": "border-image-004.html",

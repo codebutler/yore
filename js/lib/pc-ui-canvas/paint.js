@@ -309,10 +309,22 @@ function parsePaddingShorthand(value) {
 // the box's width (x) / height (y) at paint time via resolveRadii().
 // Returns null when every corner is statically zero.
 function parseBorderRadius(style, palette) {
-  const v = normalizeProp(style.borderRadius, "border-radius", palette);
-  if (!v) return null;
-  // v = { topLeft: [H, V], topRight, bottomRight, bottomLeft }
-  const corners = [v.topLeft, v.topRight, v.bottomRight, v.bottomLeft];
+  // Start from the `border-radius` shorthand, then let per-corner
+  // longhands override. lightningcss emits each longhand as a 2-tuple
+  // [H, V] of length-percentage; an omitted second value gets filled
+  // by lightningcss to match the first (so `border-top-left-radius:
+  // 50px` arrives as [50px, 50px]).
+  const sh = normalizeProp(style.borderRadius, "border-radius", palette);
+  let tl = sh?.topLeft;
+  let tr = sh?.topRight;
+  let br = sh?.bottomRight;
+  let bl = sh?.bottomLeft;
+  if (style.borderTopLeftRadius != null) tl = style.borderTopLeftRadius;
+  if (style.borderTopRightRadius != null) tr = style.borderTopRightRadius;
+  if (style.borderBottomRightRadius != null) br = style.borderBottomRightRadius;
+  if (style.borderBottomLeftRadius != null) bl = style.borderBottomLeftRadius;
+  if (!tl && !tr && !br && !bl) return null;
+  const corners = [tl, tr, br, bl];
   const x = corners.map((c) => dimPctToValue(c?.[0]) ?? { kind: "px", value: 0 });
   const y = corners.map((c) => dimPctToValue(c?.[1]) ?? { kind: "px", value: 0 });
   const isZero = (d) => d.kind === "px" && d.value <= 0;

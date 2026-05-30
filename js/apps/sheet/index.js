@@ -2,8 +2,34 @@
 // JSON body, debounced save. Mirrors the Write app's lifecycle but the
 // content surface is a <table> grid + an absolutely-positioned overlay
 // for clipart/FancyText shapes that float on top of cells.
+//
+// Real-port to pc-ui: defineApp is singleton-only and doesn't fit a
+// multi-instance document app, so Sheet drives mountWindow directly per
+// file but builds each window's body declaratively via h() / Statusbar.
+// Reactive state (createMutable on entry.ui) drives the banner, status
+// bar text, active cell-ref label, toolbar [is-active] flags, and the
+// writable flag (which disables every chrome control via reactive
+// `disabled`). The cell grid + overlay stay imperative inside a ref-
+// captured host — they're a 2600-cell table with per-cell rebuild on
+// edit, plus an absolutely-positioned image overlay manipulated by raw
+// pointer events: exactly the shape the declarative layer is a poor
+// fit for. `entry.state` (the sheet data model — cells/cols/rows/
+// images) stays a plain object because overlay.js and share.js
+// (intentionally cross-module APIs) read/write it directly.
 
-import { importCss } from "../../css-import.js";
+import { createMutable } from "solid-js";
+import { importCss, h, Statusbar } from "pc-ui";
+import { render } from "../../lib/pc-ui-dom/renderer.js";
+import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
+import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
+import { makeEmotionInstance } from "../../lib/pc-ui-dom/emotion-css.js";
+import { tooltip } from "../../tooltip.js";
+
+// pc-ui's body wrapper sheet (defineApp's default; multi-instance apps
+// can't use defineApp, but they still want the same `.pcui-app-body`
+// reset/flex column behavior since the body component uses it).
+const appBodySheet = importCss(import.meta.url, "../../lib/pc-ui-styles/app-body.css");
+
 // Adopted into this window's shadow root by mountWindow (via the manifest's
 // `styles`), not the global document — the window is isolated, so the page's
 // CSS can't leak in and ours can't leak out. Tokens/cursor vars still inherit
@@ -14,8 +40,6 @@ import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../wind
 import { on as busOn } from "../../bus.js";
 import { mountWindow, getAllInstanceWindows } from "../../app-mount.js";
 import { isMobile } from "../../mobile.js";
-import { loadTemplate } from "../../template-loader.js";
-import { tooltip } from "../../tooltip.js";
 import { restoreRange } from "../../shadow-selection.js";
 import {
   stat as vfsStat,
@@ -39,6 +63,47 @@ const DEFAULT_ROWS = 100;
 const DEFAULT_COL_WIDTH = 80;
 const DEFAULT_ROW_HEIGHT = 22;
 const HEADER_COL_WIDTH = 36;
+
+// Number-format buttons rendered into the toolbar. Each spec drives a
+// single applyCellMutation toggling `cell.fmt` on the active cell /
+// selection. The is-active class on the rendered button reflects
+// entry.ui.activeFmt.
+const NUMFMT_BTNS = [
+  { fmt: "number", icon: "px-hash", title: "Number" },
+  { fmt: "currency", icon: "px-dollar", title: "Currency" },
+  { fmt: "percent", icon: "px-percent", title: "Percent" },
+];
+
+// Style buttons (bold/italic). is-active reflects entry.ui.activeCmds.
+const STYLE_BTNS = [
+  { cmd: "bold", icon: "px-bold-solid", title: "Bold" },
+  { cmd: "italic", icon: "px-italics-solid", title: "Italic" },
+];
+
+// Alignment buttons. is-active reflects entry.ui.activeCmds.
+const ALIGN_BTNS = [
+  { cmd: "alignLeft", icon: "px-text-align-left", title: "Align left" },
+  { cmd: "alignCenter", icon: "px-text-align-center", title: "Align center" },
+  { cmd: "alignRight", icon: "px-text-align-right", title: "Align right" },
+];
+
+const STYLE_MUTATORS = {
+  bold: (c) => {
+    c.bold = !c.bold;
+  },
+  italic: (c) => {
+    c.italic = !c.italic;
+  },
+  alignLeft: (c) => {
+    c.align = c.align === "left" ? undefined : "left";
+  },
+  alignCenter: (c) => {
+    c.align = c.align === "center" ? undefined : "center";
+  },
+  alignRight: (c) => {
+    c.align = c.align === "right" ? undefined : "right";
+  },
+};
 
 // Per-window state lives on `win._instance`. Framework caches by
 // (app, instanceKey=id).
@@ -115,27 +180,24 @@ export function create() {
 
   function onShareStatus(entry, s) {
     const { role, state, memberCount, hostName, hostDocName } = s;
-    entry.shareStatus?.set({ role, state, memberCount, hostName });
+    entry.shareStatusEl?.set({ role, state, memberCount, hostName });
     entry.shareInfo?.update(s);
     if (role !== "peer") return;
     if (hostDocName) setPeerTitle(entry, hostDocName);
     const editable = state === "connected";
     setPeerEditable(entry, editable);
-    if (entry.banner) {
-      entry.banner.hidden = editable;
-      entry.banner.textContent =
-        state === "connecting"
-          ? "Connecting to host…"
-          : editable
-            ? ""
-            : "Host disconnected — this session is read only.";
-    }
+    entry.ui.bannerText =
+      state === "connecting"
+        ? "Connecting to host…"
+        : editable
+          ? null
+          : "Host disconnected — this session is read only.";
   }
 
   function onShareStopped(entry) {
     entry.shareInfo?.close();
     entry.shareInfo = null;
-    entry.shareStatus?.clear();
+    entry.shareStatusEl?.clear();
     if (!entry.isPeer) applyWritability(entry);
   }
 
@@ -145,14 +207,10 @@ export function create() {
   }
 
   // Toggle a peer window between editable and read-only as the session
-  // connects / drops (the file-readonly path is applyWritability).
+  // connects / drops. Flipping entry.ui.writable cascades through every
+  // chrome control's `disabled` thunk via Solid.
   function setPeerEditable(entry, editable) {
-    entry.writable = editable;
-    if (entry.formulaInput) entry.formulaInput.readOnly = !editable;
-    if (entry.toolbar) {
-      for (const el of entry.toolbar.querySelectorAll("button, select, input"))
-        el.disabled = !editable;
-    }
+    entry.ui.writable = editable;
   }
 
   // Mount a transient fileless window for a joining peer. No instanceKey →
@@ -164,33 +222,19 @@ export function create() {
       title: "sheet-peer:" + (descriptor.hostPubkey?.slice(0, 8) || "session"),
       label: "Connecting…",
       minimized: true,
+      width: 720,
+      height: 460,
       isolated: true,
-      styles: [styleSheet],
-      body: () => loadTemplate("js/apps/sheet/template.html", "tpl-sheet"),
+      styles: [appBodySheet, styleSheet],
+      body: () => {
+        const container = document.createElement("div");
+        container.classList.add("pcui-app-body");
+        return container;
+      },
       setup: (mountedWin, root) => {
-        const entry = {
-          id: null,
-          path: null,
-          win: mountedWin,
-          root,
-          banner: null,
-          toolbar: null,
-          formulaInput: null,
-          cellRefEl: null,
-          grid: null,
-          scroller: null,
-          overlay: null,
-          status: null,
-          statusPath: null,
-          statusSummary: null,
-          saveTimer: null,
-          dirty: false,
-          writable: false,
-          state: emptyBody(),
-          active: { col: 1, row: 1 },
-          isPeer: true,
-        };
+        const entry = makeEntry(mountedWin, root, { id: null, path: null, isPeer: true });
         mountedWin._instance = entry;
+        mountBody(entry);
         entry.ready = wireSheetWindow(entry, { peer: true })
           .then(async () => {
             const mod = await shareModule();
@@ -264,6 +308,12 @@ export function create() {
       }
       // Stop any active collab so peers are notified when the owner closes.
       if (entry.shareMod?.isSharing(entry)) entry.shareMod.stopSharing(entry);
+      // Tear down the Solid root so reactive bindings / effects are GC'd
+      // along with the cb-window.
+      try {
+        entry.disposeRoot?.();
+      } catch {}
+      entry.disposeRoot = null;
     });
     window.addEventListener("pagehide", onPageHide);
   }
@@ -301,32 +351,19 @@ export function create() {
       label: pathLabel(entryStat.path),
       document: sheetDocumentCfg,
       minimized: true,
+      width: 720,
+      height: 460,
       isolated: true,
-      styles: [styleSheet],
-      body: () => loadTemplate("js/apps/sheet/template.html", "tpl-sheet"),
+      styles: [appBodySheet, styleSheet],
+      body: () => {
+        const container = document.createElement("div");
+        container.classList.add("pcui-app-body");
+        return container;
+      },
       setup: (mountedWin, root) => {
-        const entry = {
-          id,
-          path: entryStat.path,
-          win: mountedWin,
-          root,
-          banner: null,
-          toolbar: null,
-          formulaInput: null,
-          cellRefEl: null,
-          grid: null,
-          scroller: null,
-          overlay: null,
-          status: null,
-          statusPath: null,
-          statusSummary: null,
-          saveTimer: null,
-          dirty: false,
-          writable: true,
-          state: emptyBody(),
-          active: { col: 1, row: 1 },
-        };
+        const entry = makeEntry(mountedWin, root, { id, path: entryStat.path });
         mountedWin._instance = entry;
+        mountBody(entry);
         entry.ready = wireSheetWindow(entry);
       },
     });
@@ -358,93 +395,395 @@ export function create() {
     window.removeEventListener("pagehide", onPageHide);
   }
 
+  // ── declarative body component ────────────────────────────────────────
+
+  function SheetBody(entry) {
+    const ui = entry.ui;
+
+    return h(
+      "div",
+      {
+        class: "sheet-body",
+        ref: (el) => {
+          entry.bodyEl = el;
+        },
+      },
+      h("div", {
+        class: "sheet-banner",
+        hidden: () => ui.bannerText == null,
+        text: () => ui.bannerText || "",
+      }),
+      h(
+        "cb-toolbar",
+        { class: "sheet-toolbar" },
+        h("span", { class: "sheet-cellref", text: () => ui.cellRef }),
+        h("span", { class: "sheet-divider" }),
+        ...STYLE_BTNS.map((spec) => cmdBtn(entry, spec)),
+        h("span", { class: "sheet-divider" }),
+        ...ALIGN_BTNS.map((spec) => cmdBtn(entry, spec)),
+        h("span", { class: "sheet-divider" }),
+        ...NUMFMT_BTNS.map((spec) => fmtBtn(entry, spec)),
+        h("span", { class: "sheet-divider" }),
+        iconBtn({
+          className: "sheet-btn sheet-fancytext-btn",
+          icon: "px-sparkles",
+          title: "Insert FancyText",
+          disabled: () => !ui.writable,
+          onClick: async () => {
+            const { insertFancyText } = await import("./overlay.js");
+            insertFancyText(entry);
+          },
+        }),
+        iconBtn({
+          className: "sheet-btn sheet-clipart-btn",
+          icon: "px-image",
+          title: "Insert Clipart",
+          disabled: () => !ui.writable,
+          onClick: async () => {
+            const { insertClipart } = await import("./overlay.js");
+            insertClipart(entry);
+          },
+        }),
+      ),
+      h(
+        "div",
+        { class: "sheet-formula-bar" },
+        h("span", { class: "sheet-formula-label" }, "fx"),
+        h("input", {
+          class: "sheet-formula-input",
+          type: "text",
+          placeholder: "",
+          readOnly: () => !ui.writable,
+          ref: (el) => {
+            entry.formulaInput = el;
+            // The input's .value is driven imperatively from setActive
+            // (single source of truth for "what's in the active cell").
+            // Not bound back here so the user's in-progress typing isn't
+            // clobbered by a re-render.
+          },
+        }),
+      ),
+      h(
+        "div",
+        { class: "sheet-grid-wrap" },
+        h("div", {
+          class: "sheet-grid-scroller",
+          ref: (el) => {
+            // The grid (2.6k cells, per-cell paint on edit) and the
+            // image overlay stay imperative inside this host. We stamp
+            // the bones here so the refs are captured on first render;
+            // renderGrid() / overlay.mountOverlay() fill them in later.
+            entry.gridHost = el;
+            const table = document.createElement("table");
+            table.className = "sheet-grid";
+            table.appendChild(document.createElement("thead"));
+            table.appendChild(document.createElement("tbody"));
+            el.appendChild(table);
+            const overlay = document.createElement("div");
+            overlay.className = "sheet-overlay";
+            el.appendChild(overlay);
+            entry.grid = table;
+            entry.overlay = overlay;
+          },
+        }),
+      ),
+      Statusbar(
+        { className: "sheet-status" },
+        h("span", { class: "sheet-stat-summary", text: () => ui.statusSummary }),
+        h("span", { class: "sheet-stat-path", text: () => ui.statusPath }),
+        h("cb-share-status", {
+          hidden: true,
+          ref: (el) => {
+            entry.shareStatusEl = el;
+            el.addEventListener("click", () => entry.shareInfo?.toggle());
+          },
+        }),
+      ),
+    );
+  }
+
+  // Toolbar button bound to a number-format toggle (number/currency/
+  // percent). is-active reflects entry.ui.activeFmt.
+  function fmtBtn(entry, { fmt, icon, title }) {
+    return iconBtn({
+      className: () => "sheet-btn" + (entry.ui.activeFmt === fmt ? " is-active" : ""),
+      icon,
+      title,
+      "data-fmt": fmt,
+      disabled: () => !entry.ui.writable,
+      onClick: () => {
+        applyCellMutation(entry, (cell) => {
+          cell.fmt = cell.fmt === fmt ? undefined : fmt;
+        });
+      },
+    });
+  }
+
+  // Toolbar button bound to a style/align toggle (bold/italic/align*).
+  // is-active reflects entry.ui.activeCmds[cmd].
+  function cmdBtn(entry, { cmd, icon, title }) {
+    return iconBtn({
+      className: () => "sheet-btn" + (entry.ui.activeCmds[cmd] ? " is-active" : ""),
+      icon,
+      title,
+      "data-cmd": cmd,
+      disabled: () => !entry.ui.writable,
+      onClick: () => applyCellMutation(entry, STYLE_MUTATORS[cmd]),
+    });
+  }
+
+  function iconBtn(opts) {
+    const { className, icon, title, onClick, disabled, ref, ...rest } = opts;
+    return h(
+      "button",
+      {
+        type: "button",
+        class: className,
+        onClick,
+        disabled,
+        ref: (el) => {
+          if (title) tooltip(el, title);
+          if (typeof ref === "function") ref(el);
+        },
+        ...rest,
+      },
+      h("span", { class: "px-icon " + icon }),
+    );
+  }
+
+  // Construct the per-window state container. `state` is the sheet's
+  // plain-object data model (cells/cols/rows/images) — overlay.js and
+  // share.js read/write `entry.state` directly, so it stays non-reactive.
+  // `ui` is the reactive Solid mutable that drives the body component's
+  // bindings (banner, statusbar, toolbar [is-active], formula readOnly).
+  function makeEntry(win, root, { id, path, isPeer = false }) {
+    const ui = createMutable({
+      /** @type {string|null} */
+      bannerText: null,
+      writable: true,
+      cellRef: "A1",
+      statusPath: path || "",
+      statusSummary: "",
+      // Active number-format on the focused cell ("number" | "currency" |
+      // "percent" | null).
+      /** @type {string | null} */
+      activeFmt: null,
+      // Active style/align toggles on the focused cell, keyed by the
+      // button's `cmd` string.
+      /** @type {Record<string, boolean>} */
+      activeCmds: {},
+    });
+    return {
+      win,
+      root,
+      ui,
+      id,
+      isPeer,
+      // Path is a plain field — only changes from the followById hook
+      // (rename) and the initial mount; not a hot reactive read.
+      path,
+      // Refs captured by ref-callbacks during mountBody.
+      bodyEl: null,
+      formulaInput: null,
+      gridHost: null,
+      grid: null,
+      overlay: null,
+      shareStatusEl: null,
+      // Imperative state populated by wireSheetWindow.
+      saveTimer: null,
+      disposeRoot: null,
+      // Per-window sheet data model — `state` to preserve the legacy
+      // shape that overlay.js / share.js read directly.
+      state: emptyBody(),
+      active: { col: 1, row: 1 },
+      // Mirror writable on the entry root so legacy helpers that read
+      // entry.writable keep working without churn (the source of truth
+      // is ui.writable; applyWritability + setPeerEditable update both).
+      writable: true,
+    };
+  }
+
+  // Render the declarative shell into the .pcui-app-body container. The
+  // active emotion css instance lives on the per-window shadow root so
+  // emotion's generated classes land in the right sheet.
+  function mountBody(entry) {
+    activeWin.current = entry.win;
+    activeCss.current = makeEmotionInstance(/** @type {any} */ (entry.win).$root);
+    try {
+      const container = entry.root.querySelector(".pcui-app-body");
+      entry.disposeRoot = render(() => SheetBody(entry), container);
+    } finally {
+      activeWin.current = null;
+      activeCss.current = null;
+    }
+  }
+
+  async function wireSheetWindow(entry, opts = {}) {
+    // Explicit initial size — without this the table's intrinsic width
+    // (26 cols × default 80 px = >2000 px) inflates the window past the
+    // viewport and makes dragging feel like resize. On mobile the
+    // auto-maximize from app-mount fills the viewport instead.
+    if (!isMobile()) {
+      entry.win.style.width = "720px";
+      entry.win.style.height = "460px";
+    }
+
+    if (!opts.peer) await loadInto(entry);
+    applyWritability(entry);
+    entry.history = createHistory({
+      snapshot: () => serializeBody(entry),
+      restore: (snap) => restoreFromSnapshot(entry, snap),
+      // Disabled during a live collab session — a whole-state restore would
+      // clobber peers' concurrent edits; the Yjs binding owns undo then.
+      enabled: () => !entry.shareMod?.isSharing(entry),
+      max: UNDO_MAX,
+    });
+    entry.win._history = entry.history;
+    renderGrid(entry);
+    setActive(entry, entry.active.col, entry.active.row);
+    updateStatus(entry);
+    wireGrid(entry);
+    wireFormulaBar(entry);
+    wireOverlay(entry);
+    refreshToolbarActiveState(entry);
+
+    if (opts.peer) {
+      // Peer window: no file. Starts read-only until the session connects;
+      // sync brings down the host's cells and onShareStatus flips editing.
+      entry.writable = false;
+      entry.ui.writable = false;
+      return;
+    }
+
+    entry.unfollow = followById(
+      entry.id,
+      /** @type {any} */ ({
+        onPath: (newPath) => {
+          entry.path = newPath;
+          updateTitle(entry);
+          applyWritability(entry);
+          updateStatus(entry);
+        },
+        onGone: () => {
+          hideWindowGroup(entry.win);
+          entry.unfollow?.();
+        },
+      }),
+    );
+  }
+
+  function wireGrid(entry) {
+    // Grid must be focusable to receive keydown when no cell is being
+    // edited. Editing puts focus on the contenteditable span instead.
+    entry.grid.setAttribute("tabindex", "0");
+    wireResize(entry);
+
+    // Cell click / drag-select. Resize handles consume their own
+    // pointerdown via the wireResize path above; we treat anything not
+    // a handle as a cell selection start.
+    entry.grid.addEventListener("pointerdown", (e) => {
+      if (
+        e.target.classList.contains("sheet-resize-col") ||
+        e.target.classList.contains("sheet-resize-row")
+      )
+        return;
+      const td = e.target.closest("td.sheet-cell");
+      if (!td) return;
+      if (entry.editingTd && entry.editingTd !== td) commitEdit(entry, 0, 0);
+      const col = +td.dataset.col;
+      const row = +td.dataset.row;
+      if (e.shiftKey && entry.active) {
+        // Extend selection from current active to clicked cell.
+        setSelection(entry, entry.active.col, entry.active.row, col, row);
+        entry.grid.focus();
+        return;
+      }
+      clearSelection(entry);
+      setActive(entry, col, row);
+      entry.grid.focus();
+      // Drag to extend.
+      const startCol = col,
+        startRow = row;
+      let _dragged = false;
+      const move = (mv) => {
+        const t = document.elementFromPoint(mv.clientX, mv.clientY);
+        const otd = /** @type {HTMLElement | null} */ (
+          t && t.closest && t.closest("td.sheet-cell")
+        );
+        if (!otd || otd === entry.grid) return;
+        const oc = +otd.dataset.col,
+          or = +otd.dataset.row;
+        if (oc === startCol && or === startRow) return;
+        _dragged = true;
+        setSelection(entry, startCol, startRow, oc, or);
+      };
+      const up = () => {
+        document.removeEventListener("pointermove", move);
+        document.removeEventListener("pointerup", up);
+      };
+      document.addEventListener("pointermove", move);
+      document.addEventListener("pointerup", up);
+    });
+
+    entry.grid.addEventListener("dblclick", (e) => {
+      const td = e.target.closest("td.sheet-cell");
+      if (!td || entry.writable === false) return;
+      enterEdit(entry, +td.dataset.col, +td.dataset.row);
+    });
+
+    entry.grid.addEventListener("keydown", (e) => {
+      if (historyKeydown(entry.history, e)) return;
+      handleGridKey(entry, e);
+    });
+  }
+
+  async function wireOverlay(entry) {
+    const overlay = await import("./overlay.js");
+    overlay.mountOverlay(entry);
+    // Clicks inside the overlay are handled by overlay.js (per-image
+    // pointerdown). Clicks elsewhere in the grid drop the selection.
+    entry.grid.addEventListener("pointerdown", (e) => {
+      if (e.target.closest(".sheet-image")) return;
+      overlay.clearOverlaySelection(entry);
+    });
+  }
+
+  function wireFormulaBar(entry) {
+    const input = entry.formulaInput;
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        const { col, row } = entry.active;
+        setCellValue(entry, col, row, input.value);
+        entry.grid.focus();
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        const ref = cellRef(entry.active.col, entry.active.row);
+        const cell = entry.state.cells[ref];
+        input.value = cell?.f != null ? cell.f : cell?.v == null ? "" : String(cell.v);
+        entry.grid.focus();
+      }
+    });
+  }
+
+  function applyWritability(entry) {
+    const writable = isWritablePath(entry.path);
+    entry.writable = writable;
+    entry.ui.writable = writable;
+    if (entry.isPeer) return;
+    entry.ui.bannerText = writable
+      ? null
+      : "Read only — this file lives on another machine.";
+  }
+
   return { show, hide, isVisible, openFile, openUrl, onQuit };
 }
 
-async function wireSheetWindow(entry, opts = {}) {
-  // Explicit initial size — without this the table's intrinsic width
-  // (26 cols × default 80 px = >2000 px) inflates the window past the
-  // viewport and makes dragging feel like resize. On mobile the
-  // auto-maximize from app-mount fills the viewport instead.
-  if (!isMobile()) {
-    entry.win.style.width = "720px";
-    entry.win.style.height = "460px";
-  }
-  entry.banner = entry.root.querySelector(".sheet-banner");
-  entry.toolbar = entry.root.querySelector(".sheet-toolbar");
-  entry.formulaInput = entry.root.querySelector(".sheet-formula-input");
-  entry.cellRefEl = entry.root.querySelector(".sheet-cellref");
-  entry.grid = entry.root.querySelector(".sheet-grid");
-  entry.scroller = entry.root.querySelector(".sheet-grid-scroller");
-  entry.overlay = entry.root.querySelector(".sheet-overlay");
-  entry.status = entry.root.querySelector(".sheet-status");
-  entry.statusPath = entry.root.querySelector(".sheet-stat-path");
-  entry.statusSummary = entry.root.querySelector(".sheet-stat-summary");
-  // Collab status chip — hidden until a session starts; click toggles the
-  // collab-info dialog (created when a session starts).
-  entry.shareStatus = entry.root.querySelector("cb-share-status");
-  entry.shareStatus?.addEventListener("click", () => entry.shareInfo?.toggle());
-
-  // Tooltips on the toolbar buttons: the global data-tooltip scraper can't
-  // see into the shadow root, so wire them imperatively from the template's
-  // data-tooltip hints and drop the (now-inert) attribute.
-  for (const el of entry.root.querySelectorAll("[data-tooltip]")) {
-    const text = /** @type {HTMLElement} */ (el).dataset.tooltip;
-    if (text) tooltip(/** @type {HTMLElement} */ (el), text);
-    el.removeAttribute("data-tooltip");
-  }
-
-  if (!opts.peer) await loadInto(entry);
-  applyWritability(entry);
-  entry.history = createHistory({
-    snapshot: () => serializeBody(entry),
-    restore: (snap) => restoreFromSnapshot(entry, snap),
-    // Disabled during a live collab session — a whole-state restore would
-    // clobber peers' concurrent edits; the Yjs binding owns undo then.
-    enabled: () => !entry.shareMod?.isSharing(entry),
-    max: UNDO_MAX,
-  });
-  entry.win._history = entry.history;
-  renderGrid(entry);
-  setActive(entry, entry.active.col, entry.active.row);
-  updateStatus(entry);
-  wireGrid(entry);
-  wireFormulaBar(entry);
-  wireOverlay(entry);
-  wireToolbarShapes(entry);
-  wireToolbarFormat(entry);
-  refreshToolbarActiveState(entry);
-
-  if (opts.peer) {
-    // Peer window: no file. Starts read-only until the session connects;
-    // sync brings down the host's cells and onShareStatus flips editing.
-    entry.writable = false;
-    if (entry.formulaInput) entry.formulaInput.readOnly = true;
-    return;
-  }
-
-  entry.unfollow = followById(
-    entry.id,
-    /** @type {any} */ ({
-      onPath: (newPath) => {
-        entry.path = newPath;
-        updateTitle(entry);
-        applyWritability(entry);
-        updateStatus(entry);
-      },
-      onGone: () => {
-        hideWindowGroup(entry.win);
-        entry.unfollow?.();
-      },
-    }),
-  );
-}
-
-// Re-render the whole grid after entry.state was replaced from outside the
-// normal edit path (a collab remote apply). Recomputes formulas, refreshes
-// column/row sizes and cell contents in place (preserving the active cell
-// and any cell being edited locally), and re-renders floating images. Never
-// schedules a save — the change came from a peer.
+// Re-render the whole grid after entry.state was replaced from outside
+// the normal edit path (a collab remote apply). Recomputes formulas,
+// refreshes column/row sizes and cell contents in place (preserving the
+// active cell and any cell being edited locally), and re-renders floating
+// images. Never schedules a save — the change came from a peer.
 export function applyCollabState(entry) {
   try {
     recalc(entry.state);
@@ -686,13 +1025,13 @@ function setActive(entry, col, row) {
   const td = cellTd(entry, col, row);
   td?.classList.add("active");
   if (td) ensureFillHandle(entry, td);
-  if (entry.cellRefEl) entry.cellRefEl.textContent = cellRef(col, row);
+  entry.ui.cellRef = cellRef(col, row);
   if (entry.formulaInput) {
     const cell = entry.state.cells[cellRef(col, row)];
     entry.formulaInput.value = cell?.f != null ? cell.f : cell?.v == null ? "" : String(cell.v);
   }
   td?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  if (entry.toolbar) refreshToolbarActiveState(entry);
+  refreshToolbarActiveState(entry);
 }
 
 // ── Multi-cell selection ──────────────────────────────────────────────
@@ -867,69 +1206,6 @@ function restoreFromSnapshot(entry, snapshot) {
 }
 
 // ── Cell editing + keyboard nav ───────────────────────────────────────
-
-function wireGrid(entry) {
-  // Grid must be focusable to receive keydown when no cell is being
-  // edited. Editing puts focus on the contenteditable span instead.
-  entry.grid.setAttribute("tabindex", "0");
-  wireResize(entry);
-
-  // Cell click / drag-select. Resize handles consume their own
-  // pointerdown via the wireResize path above; we treat anything not
-  // a handle as a cell selection start.
-  entry.grid.addEventListener("pointerdown", (e) => {
-    if (
-      e.target.classList.contains("sheet-resize-col") ||
-      e.target.classList.contains("sheet-resize-row")
-    )
-      return;
-    const td = e.target.closest("td.sheet-cell");
-    if (!td) return;
-    if (entry.editingTd && entry.editingTd !== td) commitEdit(entry, 0, 0);
-    const col = +td.dataset.col;
-    const row = +td.dataset.row;
-    if (e.shiftKey && entry.active) {
-      // Extend selection from current active to clicked cell.
-      setSelection(entry, entry.active.col, entry.active.row, col, row);
-      entry.grid.focus();
-      return;
-    }
-    clearSelection(entry);
-    setActive(entry, col, row);
-    entry.grid.focus();
-    // Drag to extend.
-    const startCol = col,
-      startRow = row;
-    let _dragged = false;
-    const move = (mv) => {
-      const t = document.elementFromPoint(mv.clientX, mv.clientY);
-      const otd = /** @type {HTMLElement | null} */ (t && t.closest && t.closest("td.sheet-cell"));
-      if (!otd || otd === entry.grid) return;
-      const oc = +otd.dataset.col,
-        or = +otd.dataset.row;
-      if (oc === startCol && or === startRow) return;
-      _dragged = true;
-      setSelection(entry, startCol, startRow, oc, or);
-    };
-    const up = () => {
-      document.removeEventListener("pointermove", move);
-      document.removeEventListener("pointerup", up);
-    };
-    document.addEventListener("pointermove", move);
-    document.addEventListener("pointerup", up);
-  });
-
-  entry.grid.addEventListener("dblclick", (e) => {
-    const td = e.target.closest("td.sheet-cell");
-    if (!td || entry.writable === false) return;
-    enterEdit(entry, +td.dataset.col, +td.dataset.row);
-  });
-
-  entry.grid.addEventListener("keydown", (e) => {
-    if (historyKeydown(entry.history, e)) return;
-    handleGridKey(entry, e);
-  });
-}
 
 function handleGridKey(entry, e) {
   if (entry.editingTd) {
@@ -1225,66 +1501,6 @@ function startRowResize(entry, row, downEvent) {
   document.addEventListener("pointerup", up);
 }
 
-async function wireOverlay(entry) {
-  const overlay = await import("./overlay.js");
-  overlay.mountOverlay(entry);
-  // Clicks inside the overlay are handled by overlay.js (per-image
-  // pointerdown). Clicks elsewhere in the grid drop the selection.
-  entry.grid.addEventListener("pointerdown", (e) => {
-    if (e.target.closest(".sheet-image")) return;
-    overlay.clearOverlaySelection(entry);
-  });
-}
-
-function wireToolbarShapes(entry) {
-  const clipart = entry.toolbar.querySelector(".sheet-clipart-btn");
-  clipart?.addEventListener("click", async () => {
-    const { insertClipart } = await import("./overlay.js");
-    insertClipart(entry);
-  });
-  const fancy = entry.toolbar.querySelector(".sheet-fancytext-btn");
-  fancy?.addEventListener("click", async () => {
-    const { insertFancyText } = await import("./overlay.js");
-    insertFancyText(entry);
-  });
-}
-
-// Number format + style toolbar buttons. Each acts on the active cell.
-// Re-clicking the active format/style toggles it off.
-function wireToolbarFormat(entry) {
-  for (const btn of entry.toolbar.querySelectorAll(".sheet-btn[data-fmt]")) {
-    btn.addEventListener("click", () => {
-      const fmt = btn.dataset.fmt;
-      applyCellMutation(entry, (cell) => {
-        cell.fmt = cell.fmt === fmt ? undefined : fmt;
-      });
-    });
-  }
-  const styleMap = {
-    bold: (c) => {
-      c.bold = !c.bold;
-    },
-    italic: (c) => {
-      c.italic = !c.italic;
-    },
-    alignLeft: (c) => {
-      c.align = c.align === "left" ? undefined : "left";
-    },
-    alignCenter: (c) => {
-      c.align = c.align === "center" ? undefined : "center";
-    },
-    alignRight: (c) => {
-      c.align = c.align === "right" ? undefined : "right";
-    },
-  };
-  for (const btn of entry.toolbar.querySelectorAll(".sheet-btn[data-cmd]")) {
-    const cmd = btn.dataset.cmd;
-    const fn = styleMap[cmd];
-    if (!fn) continue;
-    btn.addEventListener("click", () => applyCellMutation(entry, fn));
-  }
-}
-
 // Apply a mutation to the active cell (creating it if missing), then
 // repaint + refresh + save. Drops the cell record entirely if every
 // meaningful field is empty so we don't accumulate { } husks.
@@ -1304,21 +1520,99 @@ function applyCellMutation(entry, fn) {
   scheduleSave(entry);
 }
 
+// Update the reactive flags driving the toolbar's [is-active] visual
+// state. Called from setActive (cursor moved → re-read the new cell)
+// and from applyCellMutation (toggle landed → re-read the same cell).
 function refreshToolbarActiveState(entry) {
+  if (!entry.ui) return;
   const { col, row } = entry.active;
   const cell = entry.state.cells[cellRef(col, row)] || {};
-  for (const btn of entry.toolbar.querySelectorAll(".sheet-btn[data-fmt]")) {
-    btn.dataset.active = String(btn.dataset.fmt === cell.fmt);
+  entry.ui.activeFmt = cell.fmt || null;
+  entry.ui.activeCmds = {
+    bold: !!cell.bold,
+    italic: !!cell.italic,
+    alignLeft: cell.align === "left",
+    alignCenter: cell.align === "center",
+    alignRight: cell.align === "right",
+  };
+}
+
+function updateStatus(entry) {
+  entry.ui.statusPath = entry.path || "";
+  entry.ui.statusSummary = summarize(entry);
+}
+
+function summarize(entry) {
+  const n = Object.keys(entry.state.cells).length;
+  const imgs = entry.state.images.length;
+  const parts = [];
+  parts.push(n === 1 ? "1 cell" : n + " cells");
+  if (imgs > 0) parts.push(imgs === 1 ? "1 image" : imgs + " images");
+  return parts.join(" • ");
+}
+
+function updateTitle(entry) {
+  if (!entry.win) return;
+  entry.win.setTitle(pathLabel(entry.path));
+}
+
+function serializeBody(entry) {
+  return JSON.stringify(entry.state);
+}
+
+function flushSave(entry) {
+  if (entry.saveTimer) {
+    clearTimeout(entry.saveTimer);
+    entry.saveTimer = null;
   }
-  for (const btn of entry.toolbar.querySelectorAll(".sheet-btn[data-cmd]")) {
-    const cmd = btn.dataset.cmd;
-    const active =
-      (cmd === "bold" && !!cell.bold) ||
-      (cmd === "italic" && !!cell.italic) ||
-      (cmd === "alignLeft" && cell.align === "left") ||
-      (cmd === "alignCenter" && cell.align === "center") ||
-      (cmd === "alignRight" && cell.align === "right");
-    btn.dataset.active = String(active);
+  if (!entry.id) return;
+  if (entry.writable === false) return;
+  writeById(entry.id, { type: "sheet", creator: "sheet", body: serializeBody(entry) }).catch(
+    (err) => {
+      console.error("[sheet] save failed:", err);
+      showSaveErrorToast(entry, err);
+    },
+  );
+}
+
+function showSaveErrorToast(entry, err) {
+  const toast = document.createElement("div");
+  toast.className = "cb-toast";
+  const msg =
+    err && err.code === "EROFS"
+      ? '"' + pathLabel(entry.path) + '" is read-only — changes not saved.'
+      : 'Could not save "' + pathLabel(entry.path) + '".';
+  toast.textContent = msg;
+  document.body.appendChild(toast);
+  setTimeout(() => toast.remove(), 5000);
+}
+
+function scheduleSave(entry) {
+  // Push live edits to collab peers immediately (the file save below is
+  // debounced; peers shouldn't wait on it). No-op unless a session is on.
+  if (entry.shareMod?.isSharing(entry)) entry.shareMod.pushLocal(entry);
+  if (!entry.isPeer) markDocumentEdited(entry.win);
+  if (entry.saveTimer) clearTimeout(entry.saveTimer);
+  entry.saveTimer = setTimeout(() => flushSave(entry), SAVE_DEBOUNCE_MS);
+}
+
+function pathLabel(path) {
+  if (!path) return "Sheet";
+  const base = path.slice(path.lastIndexOf("/") + 1);
+  return base || "Sheet";
+}
+
+async function ensureParentFolders(path) {
+  const parts = path.split("/").slice(1, -1);
+  let cur = "";
+  for (const seg of parts) {
+    cur += "/" + seg;
+    if (cur === "/Home") continue;
+    try {
+      await vfsMkdir(cur);
+    } catch (err) {
+      if (err?.code !== "EEXIST" && err?.code !== "EISDIR") throw err;
+    }
   }
 }
 
@@ -1412,115 +1706,6 @@ function headerCell(text) {
   th.style.cssText =
     "border:1px solid #999;padding:3px 8px;background:#eee;color:#111;font-weight:bold;text-align:center;";
   return th;
-}
-
-function wireFormulaBar(entry) {
-  const input = entry.formulaInput;
-  input.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      const { col, row } = entry.active;
-      setCellValue(entry, col, row, input.value);
-      entry.grid.focus();
-    } else if (e.key === "Escape") {
-      e.preventDefault();
-      const ref = cellRef(entry.active.col, entry.active.row);
-      const cell = entry.state.cells[ref];
-      input.value = cell?.f != null ? cell.f : cell?.v == null ? "" : String(cell.v);
-      entry.grid.focus();
-    }
-  });
-}
-
-function applyWritability(entry) {
-  const writable = isWritablePath(entry.path);
-  entry.writable = writable;
-  if (entry.banner) entry.banner.hidden = writable;
-  if (entry.toolbar) {
-    for (const el of entry.toolbar.querySelectorAll("button, select, input")) {
-      el.disabled = !writable;
-    }
-  }
-  if (entry.formulaInput) entry.formulaInput.readOnly = !writable;
-}
-
-function updateStatus(entry) {
-  if (entry.statusPath) entry.statusPath.textContent = entry.path || "";
-  if (entry.statusSummary) entry.statusSummary.textContent = summarize(entry);
-}
-
-function summarize(entry) {
-  const n = Object.keys(entry.state.cells).length;
-  const imgs = entry.state.images.length;
-  const parts = [];
-  parts.push(n === 1 ? "1 cell" : n + " cells");
-  if (imgs > 0) parts.push(imgs === 1 ? "1 image" : imgs + " images");
-  return parts.join(" • ");
-}
-
-function updateTitle(entry) {
-  if (!entry.win) return;
-  entry.win.setTitle(pathLabel(entry.path));
-}
-
-function serializeBody(entry) {
-  return JSON.stringify(entry.state);
-}
-
-function flushSave(entry) {
-  if (entry.saveTimer) {
-    clearTimeout(entry.saveTimer);
-    entry.saveTimer = null;
-  }
-  if (!entry.id) return;
-  if (entry.writable === false) return;
-  writeById(entry.id, { type: "sheet", creator: "sheet", body: serializeBody(entry) }).catch(
-    (err) => {
-      console.error("[sheet] save failed:", err);
-      showSaveErrorToast(entry, err);
-    },
-  );
-}
-
-function showSaveErrorToast(entry, err) {
-  const toast = document.createElement("div");
-  toast.className = "cb-toast";
-  const msg =
-    err && err.code === "EROFS"
-      ? '"' + pathLabel(entry.path) + '" is read-only — changes not saved.'
-      : 'Could not save "' + pathLabel(entry.path) + '".';
-  toast.textContent = msg;
-  document.body.appendChild(toast);
-  setTimeout(() => toast.remove(), 5000);
-}
-
-function scheduleSave(entry) {
-  // Push live edits to collab peers immediately (the file save below is
-  // debounced; peers shouldn't wait on it). No-op unless a session is on.
-  if (entry.shareMod?.isSharing(entry)) entry.shareMod.pushLocal(entry);
-  if (!entry.isPeer) markDocumentEdited(entry.win);
-  if (entry.saveTimer) clearTimeout(entry.saveTimer);
-  entry.saveTimer = setTimeout(() => flushSave(entry), SAVE_DEBOUNCE_MS);
-}
-
-function pathLabel(path) {
-  if (!path) return "Sheet";
-  const base = path.slice(path.lastIndexOf("/") + 1);
-  return base || "Sheet";
-}
-
-async function ensureParentFolders(path) {
-  const parts = path.split("/").slice(1, -1);
-  let cur = "";
-  for (const seg of parts) {
-    cur += "/" + seg;
-    if (cur === "/Home") continue;
-    try {
-      await vfsMkdir(cur);
-    } catch (err) {
-      if (err?.code !== "EEXIST" && err?.code !== "EISDIR") throw err;
-    }
-  }
 }
 
 export {

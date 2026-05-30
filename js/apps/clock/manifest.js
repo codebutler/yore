@@ -3,7 +3,7 @@ export const manifest = {
   kind: "app",
   category: "tool",
   icon: "px-clock",
-  description: "Clock with alarms, timers, and stopwatch.",
-  keywords: ["clock", "time", "alarm", "timer", "stopwatch", "countdown", "watch"],
+  description: "Analog clock face, digital time, and month calendar.",
+  keywords: ["clock", "time", "calendar", "watch", "month", "date"],
   module: () => import("./index.js"),
 };

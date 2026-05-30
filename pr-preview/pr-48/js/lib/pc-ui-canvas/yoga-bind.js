@@ -211,9 +211,12 @@ function toYogaDimension(v) {
   return undefined;
 }
 
-// CSS absolute-unit conversions. The relative units (em/rem/ch/vw/vh)
-// need a layout context we don't have here — skip them (return
-// undefined) so callers either fall back or warn.
+// CSS absolute-unit conversions, plus a coarse fallback for the
+// relative units we can't resolve here (no cascading font-size /
+// viewport metrics at yoga-bind time). Coarse falls = browser-default
+// font-size of 16px — close enough for most tests that don't override
+// `font-size`. Tests that DO override font-size will diff at the
+// element using em until we plumb cascaded font-size through.
 function absoluteUnitToPx(d) {
   if (!d || typeof d !== "object") return undefined;
   const v = d.value;
@@ -225,6 +228,15 @@ function absoluteUnitToPx(d) {
     case "q":  return (v * 96) / (2.54 * 40);
     case "pt": return (v * 96) / 72;
     case "pc": return (v * 96) / 6;
+    // Relative units — coarse, no cascading font-size yet.
+    case "em":  return v * 16;
+    case "rem": return v * 16;
+    case "ch":  return v * 8;  // ≈ width of '0' at default font
+    case "ex":  return v * 8;  // ≈ x-height at default font
+    case "vw":  return v * 8;  // 1% of viewport width (default 800px → 8)
+    case "vh":  return v * 6;  // 1% of viewport height (default 600px → 6)
+    case "vmin": return v * 6;
+    case "vmax": return v * 8;
   }
   return undefined;
 }

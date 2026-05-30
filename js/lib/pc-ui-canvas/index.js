@@ -32,13 +32,23 @@ export { Icon } from "../pc-ui/widgets/icon.js";
 // barrel because no app uses them — `cols: N` shorthand covers
 // today's call sites. Import directly if you need a richer template.
 
-// DOM-only widget stubs — Canvas / Checkbox / Radio / Select wrap
-// native HTML elements that don't exist on the Skia surface. Apps
-// that depend on them are effectively DOM-only; on the canvas
-// backend they render as empty boxes so imports resolve.
-export function Canvas() {
-  return h("box", { style: null });
+// Canvas — universal widget. The Skia backend renders it via paint.js's
+// canvas-kind dispatch: the draw callback receives the scene's SkCanvas
+// with a translate to the widget's bbox. Same API as pc-ui-dom; that
+// backend wraps an HTML <canvas> in a CanvasKit surface.
+/** @param {any} props */
+export function Canvas(props) {
+  return h("canvas", {
+    width: props.width,
+    height: props.height,
+    draw: props.draw,
+  });
 }
+
+// DOM-only widget stubs — Checkbox / Radio / Select / TextField wrap
+// native HTML inputs that the Skia backend doesn't paint today. Apps
+// using them are effectively DOM-only; on canvas they render as empty
+// boxes so imports resolve.
 export function Checkbox() {
   return h("box", { style: null });
 }
@@ -49,5 +59,8 @@ export function Select() {
   return h("box", { style: null });
 }
 export function TextField() {
+  return h("box", { style: null });
+}
+export function TextArea() {
   return h("box", { style: null });
 }

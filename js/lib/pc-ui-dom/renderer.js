@@ -28,6 +28,7 @@ const KIND_TO_TAG = {
   // Form kinds. The renderer also stamps the right `type` attribute
   // on the <input> ones in createElement below.
   "text-field": "input",
+  "text-area": "textarea",
   checkbox: "input",
   radio: "input",
   select: "select",

@@ -1,5 +1,7 @@
 // TextField — pc-ui widget. Produces a primitive of kind "text-field";
-// the DOM backend renders it as <input type="text">.
+// the DOM backend renders it as <input>. Default type is "text"; pass
+// `type: "search" | "password" | "email" | "tel" | "url" | "number"`
+// for the other single-line input variants.
 //
 // Props:
 //   value       — string or () => string (reactive)
@@ -11,6 +13,10 @@
 //   disabled    — boolean
 //   className   — extra class names
 //   autoFocus   — boolean; focuses the input after mount
+//   ref         — (el: HTMLInputElement) => void; captures the underlying
+//                 element so the caller can focus(), select(), or read .value
+//   type        — input type (default "text")
+//   autocomplete, spellcheck — passed through as HTML attrs
 
 import { h } from "../renderer.js";
 
@@ -28,6 +34,10 @@ export function TextField(props) {
     autoFocus,
     ariaLabel,
     name,
+    ref,
+    type,
+    autocomplete,
+    spellcheck,
   } = props;
   return h("text-field", {
     value,
@@ -35,15 +45,17 @@ export function TextField(props) {
     placeholder,
     maxLength,
     name,
+    type: type || "text",
+    autocomplete,
+    spellcheck,
     class: className,
     "aria-label": ariaLabel,
     onInput: (e) => onInput?.(e.target.value),
     onChange: (e) => onChange?.(e.target.value),
     onKeyDown: (e) => onKeyDown?.(e),
-    ref: autoFocus
-      ? (el) => {
-          queueMicrotask(() => el.focus());
-        }
-      : undefined,
+    ref: (el) => {
+      if (autoFocus) queueMicrotask(() => el.focus());
+      if (typeof ref === "function") ref(el);
+    },
   });
 }

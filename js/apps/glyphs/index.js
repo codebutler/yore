@@ -1,31 +1,29 @@
 // Glyphs — Character Map–style browser for every icon and emoji in the
 // project. Loads img/icons/manifest.json (built by
-// scripts/build-icon-manifest.py) and renders one tab per set, defaulted
-// to "All". The grid shows images only — no per-tile name labels — and
-// supports a single-selection model. Click a tile to select it; details
-// (set, filename, px-class, emoji char) appear in the statusbar.
+// scripts/build-icon-manifest.py) and renders one entry per set under a
+// left-side sidebar, defaulted to "All". The grid shows images only — no
+// per-tile name labels — and supports a single-selection model. Click a
+// tile to select it; details (set, filename, px-class, emoji char) appear
+// in the statusbar.
 //
 // Render strategy: monochrome sets (pixelarticons / hackernoon / pc)
 // paint via CSS mask + currentColor so they pick up the theme; full-
 // color sets (dotto / noun-project / hackernoon brands+purcats) render
-// as raw <img>. The grid uses CSS Grid auto-fill; the browser handles
-// 2000+ tiles without virtualization.
+// as raw <img>. The grid uses CSS Grid auto-fill; the IntersectionObserver
+// hydrates only the visible band so the browser handles 2000+ tiles
+// without ballooning the image cache.
 //
-// Single-window app — show() reuses the existing window. Title stays
-// "Glyphs"; the search/tab/selection state lives on the window so
-// reopening preserves it.
+// Shell is built with pc-ui (VStack + HStack + TextField + cb-* custom
+// elements) but the tile grid itself is built imperatively from a ref —
+// the lazy-hydration observer needs raw DOM access and recreating 2000+
+// reactive Solid components per filter change would defeat the
+// optimization.
 
-import { importCss } from "../../css-import.js";
-// Adopted into the window's shadow root by mountWindow (manifest `styles`),
-// not the global document — the window is isolated.
-const styleSheet = importCss(import.meta.url, "./style.css");
-
-import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
-import { activateWindow } from "../../windows.js";
-import { mountWindow, getSingletonWindow } from "../../app-mount.js";
-import { loadTemplate } from "../../template-loader.js";
-import { isTextInput } from "../../keyboard.js";
+import { createMutable, createEffect, onMount, onCleanup, untrack } from "solid-js";
+import { defineApp, importCss, h, VStack, HStack, Box, TextField, useKeyHandler } from "pc-ui";
 import { tooltip } from "../../tooltip.js";
+
+const styleSheet = importCss(import.meta.url, "./style.css");
 
 const ICONS_ROOT = "img/icons/";
 
@@ -115,6 +113,38 @@ const SET_BY_ID = Object.fromEntries(SETS.map((s) => [s.id, s]));
 // per-tile (each carries its source set), not per-grid.
 const ALL_SET_ID = "all";
 
+// Sidebar groupings — header → list of set ids. Each item shows a short
+// variant label + count badge. Sets with zero icons in the manifest are
+// skipped at render time.
+const SIDEBAR_GROUPS = [
+  { header: null, items: [{ id: ALL_SET_ID, label: "All" }] },
+  {
+    header: "Pixelarticons",
+    items: [
+      { id: "pixelarticons-v1", label: "Icons v1" },
+      { id: "pixelarticons", label: "Icons v2" },
+      { id: "pixelarticons-cursors", label: "Cursors" },
+    ],
+  },
+  {
+    header: "HackerNoon",
+    items: [
+      { id: "hackernoon-regular", label: "Regular" },
+      { id: "hackernoon-solid", label: "Solid" },
+      { id: "hackernoon-brands", label: "Brands" },
+      { id: "hackernoon-purcats", label: "Purcats" },
+    ],
+  },
+  {
+    header: "Other",
+    items: [
+      { id: "noun-project", label: "Noun Project" },
+      { id: "pc", label: "Custom" },
+      { id: "dotto", label: "Dotto Emoji" },
+    ],
+  },
+];
+
 // Format every codepoint in an emoji grapheme as `U+xxxx`, joined with
 // spaces. ZWJ joiners (U+200D) and variation selectors (U+FE0F) are
 // included so the reader can see the full sequence — e.g.
@@ -148,97 +178,35 @@ function appendParts(container, parts) {
   });
 }
 
-export function create() {
-  let manifest = null;
-  let dottoMap = null;
-  let dottoFileToEmoji = null;
-  // Per-icon attribution for the noun-project set. Loaded from
-  // img/icons/noun-project/attribution.json; the Glyphs statusbar
-  // shows credit when a noun-project tile is selected.
-  let nounAttribution = null;
+function Glyphs() {
+  /** @type {HTMLInputElement | null} */
+  let searchEl = null;
+  /** @type {HTMLElement | null} */
+  let gridEl = null;
+  /** @type {HTMLElement | null} */
+  let sidebarEl = null;
+  /** @type {HTMLElement | null} */
+  let statusEl = null;
+  /** @type {IntersectionObserver | null} */
   let tileObserver = null;
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let searchTimer = null;
 
-  const state = {
-    active: "all",
+  const state = createMutable({
+    /** @type {Record<string, string[]> | null} */
+    manifest: null,
+    /** @type {Record<string, string> | null} — file → emoji char */
+    dottoFileToEmoji: null,
+    /** @type {Record<string, {name:string, creator:string, url?:string}> | null} */
+    nounAttribution: null,
+    active: ALL_SET_ID,
     search: "",
-    // Selected tile: { setId, file } or null. Click toggles selection;
-    // the statusbar shows details about whatever's selected.
+    /** @type {{ setId: string, file: string } | null} */
     selection: null,
-  };
+  });
 
-  function glyphsWin() {
-    return getSingletonWindow("glyphs");
-  }
-
-  // The window is isolated, so the app's template content lives in the
-  // window's shadow root. All body queries route through here; chrome
-  // (titlebar, close button) is NOT in this root.
-  function rootOf(win) {
-    return /** @type {any} */ (win.$root);
-  }
-
-  function isVisible() {
-    const w = glyphsWin();
-    return !!(w && !w.classList.contains("minimized"));
-  }
-
-  async function show() {
-    const win = await mountWindow({
-      app: "glyphs",
-      title: "Glyphs",
-      singleton: true,
-      minimized: true,
-      minWidth: 360,
-      minHeight: 320,
-      width: 640,
-      height: 540,
-      isolated: true,
-      styles: [styleSheet],
-      body: () => loadTemplate("js/apps/glyphs/template.html", "tpl-glyphs"),
-      setup: wireUp,
-    });
-    // If hide() cleared the grid for memory reasons, repopulate it now
-    // — the tab/search/selection state still lives in `state`, so the
-    // user sees the same view they left.
-    const root = rootOf(win);
-    if (
-      win &&
-      !root.querySelector(".glyphs-tile") &&
-      !root.querySelector("cb-empty.glyphs-empty")
-    ) {
-      renderGrid(win);
-    }
-    showWindowGroup(win);
-  }
-
-  function hide() {
-    const w = glyphsWin();
-    if (!w) return;
-    // Wipe the grid so the browser can drop the cached SVG mask
-    // bitmaps for whatever the user scrolled past. show() re-renders
-    // from the manifest with lazy hydration so most tiles never refetch.
-    if (tileObserver) {
-      tileObserver.disconnect();
-      tileObserver = null;
-    }
-    const grid = rootOf(w).querySelector("#glyphs-grid");
-    if (grid) while (grid.firstChild) grid.removeChild(grid.firstChild);
-    hideWindowGroup(w);
-  }
-
-  // Full teardown. Called by the registry's maybeQuit when the last
-  // window closes and there's no tray icon to keep the app alive.
-  // Resets closure-local singletons so the next launch reinits cleanly.
-  // (Window removal is handled by the registry sweep.)
-  function onQuit() {
-    if (tileObserver) {
-      tileObserver.disconnect();
-      tileObserver = null;
-    }
-  }
-
-  async function wireUp(win) {
-    // Load manifest + dotto emoji map + noun-project attribution in parallel.
+  // Load manifest + dotto emoji map + noun-project attribution in parallel.
+  onMount(async () => {
     const [m, dm, na] = await Promise.all([
       fetch(ICONS_ROOT + "manifest.json")
         .then((r) => r.json())
@@ -250,56 +218,78 @@ export function create() {
         .then((r) => r.json())
         .catch(() => ({})),
     ]);
-    manifest = m;
-    dottoMap = dm;
-    nounAttribution = na;
-    // Reverse lookup: filename → emoji char (used to render the char
-    // alongside the dotto tiles).
-    dottoFileToEmoji = {};
-    for (const [emoji, file] of Object.entries(dottoMap || {})) {
-      dottoFileToEmoji[file] = emoji;
+    // Reverse lookup: filename → emoji char.
+    /** @type {Record<string, string>} */
+    const f2e = {};
+    for (const [emoji, file] of Object.entries(dm || {}))
+      f2e[/** @type {string} */ (file)] = emoji;
+    state.dottoFileToEmoji = f2e;
+    state.nounAttribution = na;
+    state.manifest = m;
+  });
+
+  onCleanup(() => {
+    if (tileObserver) tileObserver.disconnect();
+    if (searchTimer) clearTimeout(searchTimer);
+  });
+
+  // Build the sidebar once the manifest lands.
+  createEffect(() => {
+    if (!state.manifest || !sidebarEl) return;
+    renderSidebar();
+  });
+
+  // Rebuild the tile grid on manifest / active / search changes.
+  // Selection touches state.selection but via untrack — selection-only
+  // mutations only need to repaint .is-selected on a tile, not redo
+  // the whole filter+build pass.
+  createEffect(() => {
+    if (!state.manifest || !gridEl) return;
+    // Touch tracked deps explicitly so the effect re-runs on these.
+    void state.active;
+    void state.search;
+    renderGrid();
+  });
+
+  // Statusbar tracks selection and the count summary.
+  createEffect(() => {
+    if (!state.manifest || !statusEl) return;
+    void state.active;
+    void state.search;
+    void state.selection;
+    void state.dottoFileToEmoji;
+    void state.nounAttribution;
+    renderStatusbar();
+  });
+
+  useKeyHandler((e) => {
+    // useKeyHandler already skips text-input events; / and Cmd-F only
+    // need to fire when search is NOT focused.
+    if (e.key === "/" || ((e.metaKey || e.ctrlKey) && e.key === "f")) {
+      if (searchEl) {
+        searchEl.focus();
+        searchEl.select();
+      }
+      return true;
     }
+    if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+      if (
+        e.key === "ArrowLeft" ||
+        e.key === "ArrowRight" ||
+        e.key === "ArrowUp" ||
+        e.key === "ArrowDown" ||
+        e.key === "Home" ||
+        e.key === "End"
+      ) {
+        return navGrid(e.key);
+      }
+    }
+    return false;
+  });
 
-    renderSidebar(win);
-    wireEvents(win);
-    renderGrid(win);
-  }
-
-  // Sidebar groupings — header → list of set ids. Each item shows a
-  // short variant label + count badge. Sets with zero icons in the
-  // manifest are skipped (e.g. an icon pack that hasn't been vendored
-  // yet doesn't show as an empty row).
-  const SIDEBAR_GROUPS = [
-    { header: null, items: [{ id: ALL_SET_ID, label: "All" }] },
-    {
-      header: "Pixelarticons",
-      items: [
-        { id: "pixelarticons-v1", label: "Icons v1" },
-        { id: "pixelarticons", label: "Icons v2" },
-        { id: "pixelarticons-cursors", label: "Cursors" },
-      ],
-    },
-    {
-      header: "HackerNoon",
-      items: [
-        { id: "hackernoon-regular", label: "Regular" },
-        { id: "hackernoon-solid", label: "Solid" },
-        { id: "hackernoon-brands", label: "Brands" },
-        { id: "hackernoon-purcats", label: "Purcats" },
-      ],
-    },
-    {
-      header: "Other",
-      items: [
-        { id: "noun-project", label: "Noun Project" },
-        { id: "pc", label: "Custom" },
-        { id: "dotto", label: "Dotto Emoji" },
-      ],
-    },
-  ];
-
-  function renderSidebar(win) {
-    const sidebar = rootOf(win).querySelector("#glyphs-sidebar");
+  function renderSidebar() {
+    const sidebar = sidebarEl;
+    if (!sidebar) return;
     while (sidebar.firstChild) sidebar.removeChild(sidebar.firstChild);
     function makeItem(id, label, count) {
       const it = document.createElement("cb-sidebar-item");
@@ -314,13 +304,14 @@ export function create() {
       it.appendChild(cnt);
       return it;
     }
-    const allTotal = SETS.reduce((n, s) => n + (manifest[s.id]?.length || 0), 0);
+    const allTotal = SETS.reduce((n, s) => n + (state.manifest[s.id]?.length || 0), 0);
     for (const group of SIDEBAR_GROUPS) {
       const section = document.createElement("cb-sidebar-section");
       if (group.header) section.setAttribute("header", group.header);
       let appended = 0;
       for (const item of group.items) {
-        const count = item.id === ALL_SET_ID ? allTotal : manifest[item.id]?.length || 0;
+        const count =
+          item.id === ALL_SET_ID ? allTotal : state.manifest[item.id]?.length || 0;
         if (item.id !== ALL_SET_ID && count === 0) continue;
         section.appendChild(makeItem(item.id, item.label, count));
         appended++;
@@ -329,82 +320,155 @@ export function create() {
     }
   }
 
-  function wireEvents(win) {
-    const root = rootOf(win);
-    const sidebar = root.querySelector("#glyphs-sidebar");
-    sidebar.addEventListener("sidebar-change", (e) => {
-      state.active = /** @type {any} */ (e).detail.value;
-      activateWindow(win);
-      renderGrid(win);
-    });
+  function renderGrid() {
+    const grid = gridEl;
+    if (!grid) return;
+    const q = state.search;
+    const isAll = state.active === ALL_SET_ID;
 
-    const search = /** @type {HTMLInputElement} */ (root.querySelector("#glyphs-search"));
-    // Debounce — rebuilding 2000+ tiles per keystroke is what makes
-    // typing into the filter feel like quicksand. 120ms is the typical
-    // typeahead sweet spot (slower than perception, faster than annoying).
-    let searchTimer = null;
-    search.addEventListener("input", () => {
-      if (searchTimer) clearTimeout(searchTimer);
-      searchTimer = setTimeout(() => {
-        searchTimer = null;
-        state.search = search.value.trim().toLowerCase();
-        renderGrid(win);
-      }, 120);
-    });
-
-    const grid = root.querySelector("#glyphs-grid");
-    grid.addEventListener("click", (e) => {
-      const tile = /** @type {HTMLElement} */ (e.target).closest(".glyphs-tile");
-      if (!tile) return;
-      activateWindow(win);
-      selectTile(win, tile);
-    });
-
-    // Focus search on Cmd/Ctrl-F when window is active.
-    win.setKeyHandler((e) => {
-      if (e.key === "/" && !isTextInput(e)) {
-        search.focus();
-        search.select();
-        return true;
+    // Build the (set, file) pairs to render. For 'all', concatenate every
+    // set in order; otherwise just the active set's files.
+    /** @type {Array<[typeof SETS[number], string]>} */
+    const pairs = [];
+    if (isAll) {
+      for (const s of SETS) {
+        for (const f of state.manifest[s.id] || []) pairs.push([s, f]);
       }
-      if ((e.metaKey || e.ctrlKey) && e.key === "f") {
-        search.focus();
-        search.select();
-        return true;
+    } else {
+      const s = SET_BY_ID[state.active];
+      for (const f of state.manifest[state.active] || []) pairs.push([s, f]);
+    }
+    const filtered = q ? pairs.filter(([, f]) => f.toLowerCase().includes(q)) : pairs;
+
+    while (grid.firstChild) grid.removeChild(grid.firstChild);
+
+    if (!filtered.length) {
+      const empty = document.createElement("cb-empty");
+      empty.className = "glyphs-empty";
+      const setLabel = isAll ? "all sets" : SET_BY_ID[state.active].label;
+      empty.textContent = q ? `No matches for "${q}" in ${setLabel}.` : `Nothing in ${setLabel}.`;
+      grid.appendChild(empty);
+    } else {
+      const frag = document.createDocumentFragment();
+      for (const [set, file] of filtered) {
+        frag.appendChild(buildTile(set, file));
       }
-      // Arrow navigation across the grid. Skipped while a text input is
-      // focused (search bar typing should not move tiles) and while any
-      // modifier key is held (those are reserved for system shortcuts).
-      if (!isTextInput(e) && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
-        if (
-          e.key === "ArrowLeft" ||
-          e.key === "ArrowRight" ||
-          e.key === "ArrowUp" ||
-          e.key === "ArrowDown" ||
-          e.key === "Home" ||
-          e.key === "End"
-        ) {
-          return navGrid(win, e.key);
+      grid.appendChild(frag);
+    }
+
+    // If the previous selection isn't in the currently-rendered set, drop
+    // it — statusbar would otherwise show stale details. Untracked so the
+    // selection write doesn't loop back into this effect.
+    const sel = untrack(() => state.selection);
+    if (sel) {
+      const stillVisible = filtered.some(([s, f]) => s.id === sel.setId && f === sel.file);
+      if (!stillVisible) state.selection = null;
+    }
+    resetTileObserver(grid);
+  }
+
+  // Tiles show only the image — no per-tile name. Selection state is
+  // indicated by the `.is-selected` class; statusbar carries the details.
+  //
+  // Lazy resource hookup: we DO NOT set `--icon` (mask URL) or `<img src>`
+  // until the tile enters the viewport. `content-visibility: auto` skips
+  // off-screen layout/paint, but it does NOT skip style resolution — the
+  // browser fetches and decodes every `mask: url(...)` immediately,
+  // holding the bitmap in its image cache long after the tile (or the
+  // whole app window) is gone. With 1700+ mono tiles in the "All" tab
+  // that adds up to a heavy persistent cache footprint. Wiring the
+  // resources via tileObserver means tiles that scroll past the viewport
+  // only ever fetch their resource on demand, and the unscrolled ones
+  // never fetch at all.
+  function buildTile(set, file) {
+    const tile = document.createElement("div");
+    tile.className = "glyphs-tile";
+    const sel = untrack(() => state.selection);
+    if (sel && sel.setId === set.id && sel.file === file) {
+      tile.classList.add("is-selected");
+    }
+    tile.dataset.setId = set.id;
+    tile.dataset.file = file;
+    const stem = file.replace(/\.svg$/, "");
+    tooltip(
+      tile,
+      set.id === "dotto" ? state.dottoFileToEmoji?.[file] || stem : stem,
+    );
+    tile.dataset.iconUrl = `${set.root || ICONS_ROOT}${set.dir}/${file}`;
+    tile.dataset.mono = set.mono ? "1" : "0";
+
+    const glyph = document.createElement("div");
+    glyph.className = "glyphs-tile-glyph" + (set.mono ? " mono" : "");
+    if (!set.mono) {
+      const img = document.createElement("img");
+      img.alt = "";
+      img.loading = "lazy";
+      glyph.appendChild(img);
+    }
+    tile.appendChild(glyph);
+
+    return tile;
+  }
+
+  // Hydrate / dehydrate a tile based on viewport visibility.
+  // See buildTile comment for the rationale.
+  function hydrateTile(tile) {
+    if (tile.dataset.hydrated === "1") return;
+    tile.dataset.hydrated = "1";
+    const url = tile.dataset.iconUrl;
+    if (!url) return;
+    const glyph = tile.firstElementChild;
+    if (!glyph) return;
+    if (tile.dataset.mono === "1") {
+      glyph.style.setProperty("--icon", `url(${encodeURI(url)})`);
+    } else {
+      const img = glyph.querySelector("img");
+      if (img) img.src = url;
+    }
+  }
+
+  function dehydrateTile(tile) {
+    if (tile.dataset.hydrated !== "1") return;
+    tile.dataset.hydrated = "0";
+    const glyph = tile.firstElementChild;
+    if (!glyph) return;
+    if (tile.dataset.mono === "1") {
+      glyph.style.removeProperty("--icon");
+    } else {
+      const img = glyph.querySelector("img");
+      if (img) img.removeAttribute("src");
+    }
+  }
+
+  function resetTileObserver(grid) {
+    if (tileObserver) {
+      tileObserver.disconnect();
+      tileObserver = null;
+    }
+    tileObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) hydrateTile(entry.target);
+          else dehydrateTile(entry.target);
         }
-      }
-      return false;
-    });
+      },
+      { root: grid, rootMargin: "200px 0px" },
+    );
+    for (const tile of grid.querySelectorAll(".glyphs-tile")) {
+      tileObserver.observe(tile);
+    }
   }
 
   // Move the selection one step (or to an endpoint) in the rendered grid.
-  // Returns true if handled so the keyHandler swallows the keystroke.
-  function navGrid(win, key) {
-    const grid = rootOf(win).querySelector("#glyphs-grid");
+  function navGrid(key) {
+    const grid = gridEl;
+    if (!grid) return false;
     const tiles = /** @type {HTMLElement[]} */ ([...grid.querySelectorAll(".glyphs-tile")]);
     if (!tiles.length) return false;
-    // Column count is the live count of resolved track sizes — accurate
-    // through window resizes and zoom because we read the *computed*
-    // grid-template-columns at the time of the keypress.
     const cs = getComputedStyle(grid);
     const cols = Math.max(1, cs.gridTemplateColumns.split(" ").filter(Boolean).length);
     let idx = tiles.findIndex((t) => t.classList.contains("is-selected"));
     if (idx < 0) {
-      // No selection yet → first/last tile depending on direction.
       idx = key === "ArrowUp" || key === "ArrowLeft" || key === "End" ? tiles.length - 1 : 0;
     } else {
       switch (key) {
@@ -428,194 +492,28 @@ export function create() {
           break;
       }
     }
-    selectTile(win, tiles[idx]);
-    // Keep the target visible. nearest avoids unnecessary scroll jumps
-    // when the tile's already on-screen.
+    selectTile(tiles[idx]);
     tiles[idx].scrollIntoView({ block: "nearest", inline: "nearest" });
     return true;
   }
 
-  function renderGrid(win) {
-    const grid = rootOf(win).querySelector("#glyphs-grid");
-    const q = state.search;
-    const isAll = state.active === ALL_SET_ID;
-
-    // Build the (set, file) pairs to render. For 'all', concatenate every
-    // set in order; otherwise just the active set's files.
-    const pairs = [];
-    if (isAll) {
-      for (const s of SETS) {
-        for (const f of manifest[s.id] || []) pairs.push([s, f]);
-      }
-    } else {
-      const s = SET_BY_ID[state.active];
-      for (const f of manifest[state.active] || []) pairs.push([s, f]);
-    }
-    const filtered = q ? pairs.filter(([_s, f]) => f.toLowerCase().includes(q)) : pairs;
-
-    while (grid.firstChild) grid.removeChild(grid.firstChild);
-
-    if (!filtered.length) {
-      const empty = document.createElement("cb-empty");
-      empty.className = "glyphs-empty";
-      const setLabel = isAll ? "all sets" : SET_BY_ID[state.active].label;
-      empty.textContent = q ? `No matches for "${q}" in ${setLabel}.` : `Nothing in ${setLabel}.`;
-      grid.appendChild(empty);
-    } else {
-      const frag = document.createDocumentFragment();
-      for (const [set, file] of filtered) {
-        frag.appendChild(buildTile(set, file));
-      }
-      grid.appendChild(frag);
-    }
-
-    // If the previous selection isn't in the currently-rendered set,
-    // drop it — otherwise the statusbar would show stale details.
-    if (state.selection) {
-      const stillVisible = filtered.some(
-        ([s, f]) => s.id === state.selection.setId && f === state.selection.file,
-      );
-      if (!stillVisible) state.selection = null;
-    }
-    // (Re)build the intersection observer to lazy-load tile resources as
-    // they enter the viewport. Tiles never seen by the user never fetch.
-    resetTileObserver(grid);
-    renderStatusbar(win, filtered.length, pairs.length, isAll);
-  }
-
-  // Tiles show only the image — no per-tile name. Selection state is
-  // indicated by the `.is-selected` class; statusbar carries the details.
-  //
-  // Lazy resource hookup: we DO NOT set `--icon` (mask URL) or `<img src>`
-  // until the tile enters the viewport. `content-visibility: auto` skips
-  // off-screen layout/paint, but it does NOT skip style resolution — the
-  // browser fetches and decodes every `mask: url(...)` immediately,
-  // holding the bitmap in its image cache long after the tile (or the
-  // whole app window) is gone. With 1700+ mono tiles in the "All" tab
-  // that adds up to a heavy persistent cache footprint. Wiring the
-  // resources via tileObserver means tiles that scroll past the viewport
-  // only ever fetch their resource on demand, and the unscrolled ones
-  // never fetch at all.
-  function buildTile(set, file) {
-    const tile = document.createElement("div");
-    tile.className = "glyphs-tile";
-    if (state.selection && state.selection.setId === set.id && state.selection.file === file) {
-      tile.classList.add("is-selected");
-    }
-    tile.dataset.setId = set.id;
-    tile.dataset.file = file;
-    // Hover tooltip: filename stem for icon sets, the emoji character
-    // for dotto. Same identifier the statusbar surfaces on select. The
-    // tile lives in the window's shadow root, so the global data-tooltip
-    // scraper can't see it — wire the tooltip directly on the element.
-    const stem = file.replace(/\.svg$/, "");
-    tooltip(tile, set.id === "dotto" ? dottoFileToEmoji[file] || stem : stem);
-    // Stash the URL on dataset; the observer reads it when the tile
-    // enters viewport.
-    tile.dataset.iconUrl = `${set.root || ICONS_ROOT}${set.dir}/${file}`;
-    tile.dataset.mono = set.mono ? "1" : "0";
-
-    const glyph = document.createElement("div");
-    glyph.className = "glyphs-tile-glyph" + (set.mono ? " mono" : "");
-    if (!set.mono) {
-      // Color sets render as <img>; create the element empty (no src) so
-      // it doesn't fetch until hydrated.
-      const img = document.createElement("img");
-      img.alt = "";
-      img.loading = "lazy";
-      glyph.appendChild(img);
-    }
-    tile.appendChild(glyph);
-
-    return tile;
-  }
-
-  // Hydrate / dehydrate a tile based on viewport visibility.
-  // Hydrating sets the mask URL (mono) or `<img src>` (color). Dehydrating
-  // clears them — without this, scrolling through the library
-  // accumulates every icon the user has passed in the browser's image
-  // cache (a pool that's separate from the JS heap and only evicted under
-  // memory pressure). Bi-directional hookup keeps the working set bounded
-  // to roughly "what's currently visible + a small buffer."
-  function hydrateTile(tile) {
-    if (tile.dataset.hydrated === "1") return;
-    tile.dataset.hydrated = "1";
-    const url = tile.dataset.iconUrl;
-    if (!url) return;
-    const glyph = tile.firstElementChild;
-    if (!glyph) return;
-    if (tile.dataset.mono === "1") {
-      glyph.style.setProperty("--icon", `url(${encodeURI(url)})`);
-    } else {
-      const img = glyph.querySelector("img");
-      if (img) img.src = url;
-    }
-  }
-
-  function dehydrateTile(tile) {
-    if (tile.dataset.hydrated !== "1") return;
-    tile.dataset.hydrated = "0";
-    const glyph = tile.firstElementChild;
-    if (!glyph) return;
-    if (tile.dataset.mono === "1") {
-      // Removing the custom property drops the only reference to the SVG
-      // mask URL; the browser is then free to evict the decoded bitmap.
-      glyph.style.removeProperty("--icon");
-    } else {
-      const img = glyph.querySelector("img");
-      // Setting src to '' on an HTMLImageElement is the conventional way
-      // to detach from the resource — beats removeAttribute which has
-      // odd cross-browser side-effects on the layout box.
-      if (img) img.removeAttribute("src");
-    }
-  }
-
-  // One observer per grid render. rootMargin gives us a buffer above
-  // and below so scroll never reveals empty tiles — the buffer
-  // hydrates ahead of the user, and dehydrate happens as items pass
-  // the same boundary going the other way.
-  function resetTileObserver(grid) {
-    if (tileObserver) {
-      tileObserver.disconnect();
-      tileObserver = null;
-    }
-    tileObserver = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) hydrateTile(entry.target);
-          else dehydrateTile(entry.target);
-        }
-      },
-      { root: grid, rootMargin: "200px 0px" },
-    );
-    for (const tile of grid.querySelectorAll(".glyphs-tile")) {
-      tileObserver.observe(tile);
-    }
-  }
-
-  function selectTile(win, tile) {
+  function selectTile(tile) {
     const setId = tile.dataset.setId;
     const file = tile.dataset.file;
     if (!setId || !file) return;
-    // Same tile clicked again → deselect, so the user can clear without
-    // hunting for empty space.
-    const isSame =
-      state.selection && state.selection.setId === setId && state.selection.file === file;
+    const sel = untrack(() => state.selection);
+    const isSame = sel && sel.setId === setId && sel.file === file;
     state.selection = isSame ? null : { setId, file };
-    rootOf(win)
+    const grid = gridEl;
+    if (!grid) return;
+    grid
       .querySelectorAll(".glyphs-tile.is-selected")
       .forEach((t) => t.classList.remove("is-selected"));
     if (state.selection) tile.classList.add("is-selected");
-    renderStatusbar(win);
   }
 
-  // Statusbar shows either the selection details or the count summary.
-  // Counts are recomputed from current state when not provided (cheap —
-  // pure manifest iteration). Built as a parts list (string | Node) so the
-  // active set's label can always be a real hyperlink to its upstream
-  // source, whether or not a tile is selected.
-  function renderStatusbar(win, filteredCount, totalCount, isAll) {
-    const status = rootOf(win).querySelector("#glyphs-status");
+  function renderStatusbar() {
+    const status = statusEl;
     if (!status) return;
     status.replaceChildren();
 
@@ -631,20 +529,17 @@ export function create() {
       const set = SET_BY_ID[state.selection.setId];
       if (!set) return;
       const stem = state.selection.file.replace(/\.svg$/, "");
-      const emoji = set.id === "dotto" ? dottoFileToEmoji[state.selection.file] || "" : "";
+      const emoji =
+        set.id === "dotto" ? state.dottoFileToEmoji?.[state.selection.file] || "" : "";
       parts.push(setLabelNode(set), stem);
       if (emoji) parts.push(emoji, codepointLabel(emoji));
       if (set.id === "noun-project") parts.push(nounProjectCredit(state.selection.file));
     } else {
-      if (filteredCount == null) {
-        const counts = countsFor(state.active, state.search);
-        filteredCount = counts.filtered;
-        totalCount = counts.total;
-        isAll = state.active === ALL_SET_ID;
-      }
+      const counts = countsFor(state.active, state.search);
+      const isAll = state.active === ALL_SET_ID;
       const summary = state.search
-        ? `${filteredCount} of ${totalCount} icons match "${state.search}"`
-        : `${totalCount} icons`;
+        ? `${counts.filtered} of ${counts.total} icons match "${state.search}"`
+        : `${counts.total} icons`;
       const setLabel = isAll ? "all sets" : setLabelNode(SET_BY_ID[state.active]);
       parts.push(setLabel, summary);
     }
@@ -660,7 +555,7 @@ export function create() {
   // around). Missing entries surface as a "(attribution missing)"
   // placeholder so the gap is obvious in the UI.
   function nounProjectCredit(file) {
-    const a = nounAttribution && nounAttribution[file];
+    const a = state.nounAttribution && state.nounAttribution[file];
     if (!a) {
       const span = document.createElement("span");
       span.textContent = "(attribution missing — add to noun-project/attribution.json)";
@@ -684,13 +579,81 @@ export function create() {
 
   function countsFor(activeId, query) {
     const isAll = activeId === ALL_SET_ID;
+    /** @type {Array<[typeof SETS[number], string]>} */
     const pairs = isAll
-      ? SETS.flatMap((s) => (manifest[s.id] || []).map((f) => [s, f]))
-      : (manifest[activeId] || []).map((f) => [SET_BY_ID[activeId], f]);
+      ? SETS.flatMap((s) =>
+          (state.manifest[s.id] || []).map((f) => /** @type {[any, string]} */ ([s, f])),
+        )
+      : (state.manifest[activeId] || []).map(
+          (f) => /** @type {[any, string]} */ ([SET_BY_ID[activeId], f]),
+        );
     const q = (query || "").toLowerCase();
-    const filtered = q ? pairs.filter(([_s, f]) => f.toLowerCase().includes(q)) : pairs;
+    const filtered = q ? pairs.filter(([, f]) => f.toLowerCase().includes(q)) : pairs;
     return { filtered: filtered.length, total: pairs.length };
   }
 
-  return { show, hide, isVisible, onQuit };
+  return VStack(
+    { className: "glyphs-body" },
+    Box(
+      { className: "glyphs-toolbar" },
+      TextField({
+        className: "glyphs-search",
+        placeholder: "Filter by name…",
+        autocomplete: "off",
+        spellcheck: false,
+        ariaLabel: "Filter glyphs",
+        ref: (el) => {
+          searchEl = el;
+        },
+        onInput: (v) => {
+          // Debounce — rebuilding 2000+ tiles per keystroke is what makes
+          // typing into the filter feel like quicksand. 120ms is the
+          // typical typeahead sweet spot.
+          if (searchTimer) clearTimeout(searchTimer);
+          searchTimer = setTimeout(() => {
+            searchTimer = null;
+            state.search = v.trim().toLowerCase();
+          }, 120);
+        },
+      }),
+    ),
+    HStack(
+      { className: "glyphs-main" },
+      h("cb-sidebar", {
+        class: "glyphs-sidebar",
+        ref: (el) => {
+          sidebarEl = el;
+          el.addEventListener("sidebar-change", (e) => {
+            state.active = /** @type {any} */ (e).detail.value;
+          });
+        },
+      }),
+      h("div", {
+        class: "glyphs-grid",
+        ref: (el) => {
+          gridEl = el;
+        },
+        onClick: (e) => {
+          const tile = /** @type {HTMLElement} */ (e.target).closest(".glyphs-tile");
+          if (tile) selectTile(tile);
+        },
+      }),
+    ),
+    h("cb-statusbar", {
+      class: "glyphs-statusbar",
+      ref: (el) => {
+        statusEl = el;
+      },
+    }),
+  );
 }
+
+export const { create } = defineApp({
+  id: "glyphs",
+  title: "Glyphs",
+  size: [640, 540],
+  minWidth: 360,
+  minHeight: 320,
+  styles: [styleSheet],
+  component: Glyphs,
+});

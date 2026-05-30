@@ -38,6 +38,7 @@
     "css3-background-size-001.html",
     "box-shadow-border-radius-001.html",
     "background-repeat-round-002.html",
+    "border-image-image-type-003.htm",
     "background-332.html",
     "border-image-004.html",
     "background-size-applies-to-block.htm",
@@ -1672,13 +1673,6 @@
       "maxDelta": 254
     },
     {
-      "path": "border-image-image-type-003.htm",
-      "diffPx": 13200,
-      "total": 480000,
-      "pct": "2.750",
-      "maxDelta": 255
-    },
-    {
       "path": "scroll-positioned-multiple-background-images.html",
       "diffPx": 3600,
       "total": 480000,
@@ -1785,9 +1779,9 @@
     },
     {
       "path": "border-image-slice-shorthand-reset.html",
-      "diffPx": 2176,
+      "diffPx": 3772,
       "total": 480000,
-      "pct": "0.453",
+      "pct": "0.786",
       "maxDelta": 255
     },
     {
@@ -2205,9 +2199,9 @@
     },
     {
       "path": "border-image-width-should-extend-to-padding.html",
-      "diffPx": 29505,
+      "diffPx": 31953,
       "total": 480000,
-      "pct": "6.147",
+      "pct": "6.657",
       "maxDelta": 255
     },
     {

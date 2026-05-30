@@ -1,17 +1,26 @@
 // "Browse remote library" — opens a separate cb-window with a tree view
 // of a peer's shared folders. Click a folder to navigate; click a file
 // to queue a download.
+//
+// Real pc-ui port: built declaratively with h() inside an .pcui-app-body
+// container, same pattern as Surf / Filer. The cb-table data setter +
+// the breadcrumb rebuild stay imperative — high-density, ref-captured.
 
-import { importCss } from "../../css-import.js";
+import { importCss, h } from "pc-ui";
+import { render } from "../../lib/pc-ui-dom/renderer.js";
+import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
+import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
+import { makeEmotionInstance } from "../../lib/pc-ui-dom/emotion-css.js";
+
 // Adopted into this browse window's shadow root by mountWindow (manifest
 // `styles`), not the global document — the window is isolated. importCss is
 // per-URL cached, so these resolve to the same shared sheets index.js adopts;
 // the browse markup embeds <cb-table>, so the table chrome is adopted too.
+const appBodySheet = importCss(import.meta.url, "../../lib/pc-ui-styles/app-body.css");
 const styleSheet = importCss(import.meta.url, "./style.css");
 const tableSheet = importCss(import.meta.url, "../../../css/cb-table.css");
 
 import { mountWindow } from "../../app-mount.js";
-import { loadTemplate } from "../../template-loader.js";
 import { showWindowGroup } from "../../window-actions.js";
 
 import * as net from "./net.js";
@@ -31,26 +40,103 @@ export async function openFor(pubkey) {
   }
   const peer = peerState.entryForPubkey(pubkey);
   if (!peer) return;
+
+  // Per-window refs captured by the declarative body.
+  /** @type {HTMLElement | null} */
+  let crumbHost = null;
+  /** @type {any} */
+  let tableEl = null;
+  /** @type {HTMLElement | null} */
+  let emptyEl = null;
+  /** @type {(() => void) | null} */
+  let disposeRoot = null;
+
   const win = await mountWindow({
     app: "wire",
     title: "Files of " + (peer.screenName || "anon"),
+    width: 480,
+    height: 360,
     minWidth: 420,
     minHeight: 300,
     isolated: true,
-    styles: [styleSheet, tableSheet],
-    body: () => loadTemplate("js/apps/wire/template.html", "tpl-wire-browse"),
+    styles: [appBodySheet, styleSheet, tableSheet],
+    body: () => {
+      const container = document.createElement("div");
+      container.classList.add("pcui-app-body");
+      return container;
+    },
+    setup: (mountedWin, root) => {
+      const container = root.querySelector(".pcui-app-body");
+      if (!container) throw new Error("[wire/browse] body container missing after mount");
+      const prevWin = activeWin.current;
+      const prevCss = activeCss.current;
+      activeWin.current = /** @type {any} */ (mountedWin);
+      activeCss.current = makeEmotionInstance(/** @type {any} */ (mountedWin).$root);
+      try {
+        disposeRoot = render(
+          () =>
+            h(
+              "div",
+              { class: "swap-browse-root" },
+              h(
+                "div",
+                { class: "swap-browse-path" },
+                h("span", {
+                  class: "swap-browse-crumb-list",
+                  ref: (el) => {
+                    crumbHost = el;
+                  },
+                }),
+              ),
+              h(
+                "div",
+                { class: "swap-browse-area" },
+                h("cb-table", {
+                  class: "swap-browse-list",
+                  persist: "wire.browse",
+                  ref: (el) => {
+                    tableEl = el;
+                  },
+                }),
+                h(
+                  "cb-empty",
+                  {
+                    class: "swap-browse-empty",
+                    "data-overlay": "",
+                    ref: (el) => {
+                      emptyEl = el;
+                      el.textContent = "Loading…";
+                    },
+                  },
+                ),
+              ),
+            ),
+          /** @type {any} */ (container),
+        );
+      } finally {
+        activeWin.current = prevWin;
+        activeCss.current = prevCss;
+      }
+      /** @type {any} */ (mountedWin)._wireBrowseDispose = disposeRoot;
+    },
   });
+
   openWindows.set(pubkey, win);
-  // Cleanup map entry when the window is closed.
+  // Cleanup map entry + dispose Solid root when the window is closed.
   const observer = new MutationObserver(() => {
     if (!document.body.contains(win)) {
       openWindows.delete(pubkey);
+      try {
+        disposeRoot?.();
+      } catch {}
       observer.disconnect();
     }
   });
   observer.observe(document.body, { childList: true, subtree: true });
 
   const state = { pubkey, path: "/" };
+  // Stash hosts on the window so the navigate closure can find them.
+  /** @type {any} */ (win)._wireBrowse = { crumbHost: () => crumbHost, tableEl: () => tableEl, emptyEl: () => emptyEl };
   await navigate(win, state, "/");
   return win;
 }
@@ -58,9 +144,11 @@ export async function openFor(pubkey) {
 async function navigate(win, state, path) {
   state.path = path;
   renderPath(win, state);
-  const root = /** @type {any} */ (win.$root);
-  const table = /** @type {any} */ (root.querySelector(".swap-browse-list"));
-  const empty = root.querySelector(".swap-browse-empty");
+  const bag = /** @type {any} */ (win)._wireBrowse;
+  if (!bag) return;
+  const table = bag.tableEl();
+  const empty = bag.emptyEl();
+  if (!table || !empty) return;
   if (!table.columns?.length) {
     table.columns = [
       {
@@ -143,8 +231,10 @@ async function navigate(win, state, path) {
 }
 
 function renderPath(win, state) {
-  const contentRoot = /** @type {any} */ (win.$root);
-  const wrap = contentRoot.querySelector(".swap-browse-crumb-list");
+  const bag = /** @type {any} */ (win)._wireBrowse;
+  if (!bag) return;
+  const wrap = bag.crumbHost();
+  if (!wrap) return;
   wrap.innerHTML = "";
   const segs = state.path === "/" ? [] : state.path.split("/").filter(Boolean);
   const root = document.createElement("span");

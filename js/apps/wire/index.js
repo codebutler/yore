@@ -1,13 +1,50 @@
-// Swap — P2P file sharing app. Search across peers, browse their shared
+// Wire — P2P file sharing app. Search across peers, browse their shared
 // folders, transfer files with resume + queue, public lobby chat.
 //
-// Standard windowed-app surface: show / hide / isVisible / quit / mount.
-// The window mounts once (lazy) and toggles via showWindowGroup /
-// hideWindowGroup. Network + library + transfers persist across hide()
-// — only quit() tears them down.
+// Standard windowed-app surface: show / hide / isVisible / onQuit / openUrl.
+// The main window is a SINGLETON — one Wire process per page. Browse
+// sub-windows (one per peer) live in browse.js. Network + library +
+// transfers persist across hide(); only onQuit() tears them down.
+//
+// Real pc-ui port: mountWindow with declarative body via h() + pc-ui
+// widgets (Tabs / TextField / TextArea / Select / Toolbar / Statusbar).
+// Reactive per-window state lives in a Solid createMutable inside the
+// create() closure (no module-level mutable state). Closure helpers
+// read it; widget props are function-valued so they re-evaluate on
+// state changes.
+//
+// Imperative bits that stayed imperative (high-density rendering paths
+// where Solid's per-cell reactivity would be heavier than imperative
+// rebuilds):
+//   - Search results <table> (rebuilds on every hit batch)
+//   - Hot List <ul> (rebuilds on every peer-state tick)
+//   - Lobby scrollback <div> (append-only log)
+//   - Lobby members <ul>
+//   - Wishlist <ul>
+//   - cb-table (search-results columns, transfer downloads/uploads,
+//     library roots — cb-table's own data setter is imperative).
 
-import { importCss } from "../../css-import.js";
+import { createMutable } from "solid-js";
+import {
+  importCss,
+  h,
+  VStack,
+  TextField,
+  TextArea,
+  Tabs,
+} from "pc-ui";
+import { render } from "../../lib/pc-ui-dom/renderer.js";
+import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
+import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
+import { makeEmotionInstance } from "../../lib/pc-ui-dom/emotion-css.js";
+
 import { tooltip } from "../../tooltip.js";
+
+// pc-ui's body wrapper sheet (defineApp's default). Multi-instance and
+// custom mountWindow apps adopt this for the .pcui-app-body reset /
+// flex-column behavior — same as Surf / Stickies / Filer.
+const appBodySheet = importCss(import.meta.url, "../../lib/pc-ui-styles/app-body.css");
+
 // Adopted into this window's shadow root by mountWindow (via the manifest's
 // `styles`), not the global document — the window is isolated. The browse
 // + main windows embed <cb-table>, whose light-DOM markup needs the shared
@@ -19,7 +56,6 @@ const tableSheet = importCss(import.meta.url, "../../../css/cb-table.css");
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { mountWindow, getSingletonWindow } from "../../app-mount.js";
 import { isMobile } from "../../mobile.js";
-import { loadTemplate } from "../../template-loader.js";
 import { pickPath } from "../../file-picker.js";
 import { alertDialog, confirmDialog } from "../../dialog.js";
 import { openMenu } from "../../menu.js";
@@ -38,28 +74,83 @@ import * as browse from "./browse.js";
 import { current as currentIdentity } from "../../identity.js";
 
 export function create() {
-  // ── State ──────────────────────────────────────────────────────────
+  // ── Per-instance state (lives in this closure for the lifetime of
+  // the wire process; no module-level mutable state). ───────────────
 
+  /** @type {any} */
   let win = null;
   // The window's shadow content root — every body query goes through this,
   // not the cb-window element (whose light DOM only holds chrome).
+  /** @type {ShadowRoot | null} */
   let contentRoot = null;
-  let _activeTab = "search";
   let libraryReady = false;
   let netReady = false;
+  /** @type {Promise<void> | null} */
   let bootstrapPromise = null;
+  /** @type {(() => void) | null} */
   let unsubLibrary = null;
+  /** @type {(() => void) | null} */
   let unsubPeerState = null;
+  /** @type {(() => void) | null} */
+  let disposeRoot = null;
+
+  // Reactive state — drives the declarative shell (active tab, button
+  // enable/disable, counts, scanning flag).
+  const state = createMutable({
+    activeTab: "search",
+    searchKind: "",
+    searchQuery: "",
+    cancelDisabled: true,
+    getDisabled: true,
+    resultCount: 0,
+    libCount: 0,
+    libBytes: "0 B",
+    libTagged: 0,
+    libTaggedTotal: 0,
+    libKinds: "",
+    libWhen: "never",
+    libScanning: false,
+    hotlistCount: 0,
+    wishlistCountText: "",
+    lobbyText: "",
+    wishQuery: "",
+    wishKind: "",
+  });
+
+  // Imperative refs captured via the declarative body's ref callbacks.
+  /** @type {HTMLTableSectionElement | null} */
+  let resultsTbody = null;
+  /** @type {HTMLTableRowElement | null} */
+  let resultsThead = null;
+  /** @type {HTMLTableElement | null} */
+  let resultsTable = null;
+  /** @type {HTMLUListElement | null} */
+  let hotlistList = null;
+  /** @type {HTMLProgressElement | null} */
+  let libProgress = null;
+  /** @type {any} */
+  let rootsTable = null;
+  /** @type {any} */
+  let downloadsTable = null;
+  /** @type {any} */
+  let uploadsTable = null;
+  /** @type {HTMLDivElement | null} */
+  let lobbyScrollback = null;
+  /** @type {HTMLUListElement | null} */
+  let lobbyMembersEl = null;
+  /** @type {HTMLUListElement | null} */
+  let wishlistList = null;
 
   // Active search state — latest reqId wins, prior hits are discarded.
   const searchState = {
+    /** @type {string | null} */
     reqId: null,
-    rows: [],
-    byKey: new Map(),
-    selected: new Set(),
+    rows: /** @type {any[]} */ ([]),
+    byKey: /** @type {Map<string, any>} */ (new Map()),
+    selected: /** @type {Set<string>} */ (new Set()),
   };
 
-  const pingedPeers = new Set();
+  const pingedPeers = /** @type {Set<string>} */ (new Set());
 
   function wireWin() {
     return getSingletonWindow("wire");
@@ -88,12 +179,46 @@ export function create() {
       app: "wire",
       title: "Wire",
       singleton: true,
+      width: 760,
+      height: 520,
       minWidth: 580,
       minHeight: 380,
       isolated: true,
-      styles: [styleSheet, tableSheet],
-      body: () => loadTemplate("js/apps/wire/template.html", "tpl-wire-main"),
-      setup: wireUp,
+      styles: [appBodySheet, styleSheet, tableSheet],
+      body: () => {
+        const container = document.createElement("div");
+        container.classList.add("pcui-app-body");
+        return container;
+      },
+      setup: (mountedWin, root) => {
+        win = mountedWin;
+        contentRoot = root;
+        if (!isMobile()) {
+          win.style.width = "760px";
+          win.style.height = "520px";
+        }
+        const container = root.querySelector(".pcui-app-body");
+        if (!container) throw new Error("[wire] body container missing after mount");
+        const prevWin = activeWin.current;
+        const prevCss = activeCss.current;
+        activeWin.current = /** @type {any} */ (mountedWin);
+        activeCss.current = makeEmotionInstance(/** @type {any} */ (mountedWin).$root);
+        try {
+          disposeRoot = render(() => WireBody(), container);
+        } finally {
+          activeWin.current = prevWin;
+          activeCss.current = prevCss;
+        }
+        // Seed transfers tables; the transfer subscribe arrives lazily
+        // when bootstrap runs, but the data setter is idempotent so a
+        // first paint with empty data is safe.
+        renderTransfers({ downloads: [], uploads: [] });
+        renderResults();
+        renderHotList();
+        renderLibrary();
+        renderWishlist();
+        renderLobbyMembers();
+      },
     });
     ensureTrayIcon();
     showWindowGroup(w);
@@ -130,6 +255,10 @@ export function create() {
     library.reset();
     peerState.reset();
     libraryReady = false;
+    try {
+      disposeRoot?.();
+    } catch {}
+    disposeRoot = null;
     const w = wireWin();
     if (w) w.remove();
     win = null;
@@ -141,7 +270,7 @@ export function create() {
     if (libraryReady) return;
     libraryReady = true;
     unsubLibrary = library.subscribe(() => {
-      if (contentRoot) renderLibrary(contentRoot);
+      if (contentRoot) renderLibrary();
       if (netReady)
         try {
           net.announceLibrary();
@@ -168,14 +297,20 @@ export function create() {
         let lastPeerCount = -1;
         unsubPeerState = peerState.subscribe(() => {
           if (!contentRoot) return;
-          renderHotList(contentRoot);
-          renderLobbyMembers(contentRoot);
+          renderHotList();
+          renderLobbyMembers();
           const n = peerState.all().length;
           if (n > lastPeerCount) {
             lastPeerCount = n;
             if (n > 0) wishlist.onPeerJoin();
           }
         });
+        // Subscribe to transfers after bootstrap; the initial render at
+        // setup() time was empty.
+        transfer.subscribe((snap) => renderTransfers(snap));
+        // Subscribe to lobby + wishlist after bootstrap.
+        lobby.subscribe(() => renderLobbyScrollback());
+        wishlist.subscribe(() => renderWishlist());
       } catch (e) {
         console.warn("[wire] bootstrap failed", e);
         bootstrapPromise = null;
@@ -184,152 +319,101 @@ export function create() {
     return bootstrapPromise;
   }
 
-  // ── Mount ──────────────────────────────────────────────────────────
-
-  function wireUp(mountedWin, root) {
-    win = mountedWin;
-    contentRoot = root;
-    if (!isMobile()) {
-      win.style.width = "760px";
-      win.style.height = "520px";
-    }
-    initTabs(root);
-    initSearch(root);
-    initHotList(root);
-    initLibrary(root);
-    initTransfer(root);
-    initLobby(root);
-    initWishlist(root);
-  }
-
   // ── Tab switching ──────────────────────────────────────────────────
 
-  function initTabs(root) {
-    const tabs = root.querySelector("cb-tabs");
-    tabs?.addEventListener("tab-change", (e) => {
-      switchTab(root, /** @type {any} */ (e).detail.value);
-    });
+  function switchTab(name) {
+    state.activeTab = name;
   }
 
-  function switchTab(root, name) {
-    _activeTab = name;
-    const tabs = root.querySelector("cb-tabs");
-    if (tabs) /** @type {any} */ (tabs).value = name;
-    root.querySelectorAll(".swap-pane").forEach((p) => {
-      p.hidden = p.dataset.pane !== name;
-    });
-  }
+  // ── Search ────────────────────────────────────────────────────────
 
-  // ── Search tab ─────────────────────────────────────────────────────
-
-  function initSearch(root) {
-    const input = root.querySelector(".swap-q");
-    const kind = root.querySelector(".swap-kind");
-    const go = root.querySelector(".swap-go");
-    const cancel = root.querySelector(".swap-cancel");
-    const get = root.querySelector(".swap-get");
-
-    function runSearch() {
-      const q = input.value.trim();
-      if (!q) return;
-      if (q.startsWith("wire://")) {
-        handleWireUrl(q);
-        input.value = "";
-        return;
-      }
-      if (!netReady) {
-        bootstrap().then(runSearch);
-        return;
-      }
-      if (searchState.reqId) net.cancelSearch(searchState.reqId);
-      searchState.rows = [];
-      searchState.byKey.clear();
-      searchState.selected.clear();
-      renderResults(root);
-      cancel.disabled = false;
-      get.disabled = true;
-
-      const reqId = net.search(q, kind.value || null, (payload, peerId) => {
-        if (payload.reqId !== searchState.reqId) return;
-        const peer = {
-          fromPubkey: payload.fromPubkey,
-          screenName: payload.screenName,
-          peerId,
-        };
-        for (const file of payload.files || []) {
-          const key = file.hash || `${file.name}|${file.size}`;
-          const existing = searchState.byKey.get(key);
-          if (existing) {
-            existing.peers.set(peer.fromPubkey, peer);
-          } else {
-            searchState.byKey.set(key, {
-              key,
-              file,
-              peers: new Map([[peer.fromPubkey, peer]]),
-            });
-          }
-        }
-        renderResults(root);
-        for (const file of payload.files || []) void file;
-        void peer;
-      });
-      searchState.reqId = reqId;
+  function runSearch() {
+    const q = state.searchQuery.trim();
+    if (!q) return;
+    if (q.startsWith("wire://")) {
+      handleWireUrl(q);
+      state.searchQuery = "";
+      return;
     }
+    if (!netReady) {
+      bootstrap().then(runSearch);
+      return;
+    }
+    if (searchState.reqId) net.cancelSearch(searchState.reqId);
+    searchState.rows = [];
+    searchState.byKey.clear();
+    searchState.selected.clear();
+    renderResults();
+    state.cancelDisabled = false;
+    state.getDisabled = true;
 
-    go.addEventListener("click", runSearch);
-    input.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") runSearch();
-    });
-    kind.addEventListener("change", () => {
-      if (searchState.reqId) runSearch();
-    });
-
-    cancel.addEventListener("click", () => {
-      if (searchState.reqId) net.cancelSearch(searchState.reqId);
-      searchState.reqId = null;
-      cancel.disabled = true;
-    });
-
-    get.addEventListener("click", () => {
-      const keys = [...searchState.selected];
-      let kicked = 0;
-      for (const key of keys) {
-        const g = searchState.byKey.get(key);
-        if (!g) continue;
-        const peers = [...g.peers.values()];
-        peers.sort(
-          (a, b) =>
-            (peerState.get(a.peerId)?.lastPing ?? 99999) -
-            (peerState.get(b.peerId)?.lastPing ?? 99999),
-        );
-        const peer = peers[0];
-        if (!peer) continue;
-        transfer.download({
-          peerPubkey: peer.fromPubkey,
-          peerScreenName: peer.screenName,
-          path: g.file.path,
-          name: g.file.name,
-          size: g.file.size,
-          hash: g.file.hash || null,
-        });
-        kicked++;
+    const reqId = net.search(q, state.searchKind || null, (payload, peerId) => {
+      if (payload.reqId !== searchState.reqId) return;
+      const peer = {
+        fromPubkey: payload.fromPubkey,
+        screenName: payload.screenName,
+        peerId,
+      };
+      for (const file of payload.files || []) {
+        const key = file.hash || `${file.name}|${file.size}`;
+        const existing = searchState.byKey.get(key);
+        if (existing) {
+          existing.peers.set(peer.fromPubkey, peer);
+        } else {
+          searchState.byKey.set(key, {
+            key,
+            file,
+            peers: new Map([[peer.fromPubkey, peer]]),
+          });
+        }
       }
-      if (kicked > 0) switchTab(root, "transfer");
+      renderResults();
     });
+    searchState.reqId = reqId;
   }
 
-  function renderResults(root) {
-    const tbody = root.querySelector(".swap-rows");
-    const thead = root.querySelector(".swap-list thead tr");
-    const table = root.querySelector(".swap-list");
-    const countEl = root.querySelector(".swap-result-count");
-    const kind = root.querySelector(".swap-kind").value || "";
-    while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+  function cancelSearch() {
+    if (searchState.reqId) net.cancelSearch(searchState.reqId);
+    searchState.reqId = null;
+    state.cancelDisabled = true;
+  }
 
-    table.classList.toggle("cols-audio", kind === "audio");
-    while (thead.firstChild) thead.removeChild(thead.firstChild);
+  function getSelected() {
+    const keys = [...searchState.selected];
+    let kicked = 0;
+    for (const key of keys) {
+      const g = searchState.byKey.get(key);
+      if (!g) continue;
+      const peers = [...g.peers.values()];
+      peers.sort(
+        (a, b) =>
+          (peerState.get(a.peerId)?.lastPing ?? 99999) -
+          (peerState.get(b.peerId)?.lastPing ?? 99999),
+      );
+      const peer = peers[0];
+      if (!peer) continue;
+      transfer.download({
+        peerPubkey: peer.fromPubkey,
+        peerScreenName: peer.screenName,
+        path: g.file.path,
+        name: g.file.name,
+        size: g.file.size,
+        hash: g.file.hash || null,
+      });
+      kicked++;
+    }
+    if (kicked > 0) switchTab("transfer");
+  }
+
+  function renderResults() {
+    if (!resultsTbody || !resultsThead || !resultsTable) return;
+    const kind = state.searchKind || "";
+    while (resultsTbody.firstChild) resultsTbody.removeChild(resultsTbody.firstChild);
+
+    resultsTable.classList.toggle("cols-audio", kind === "audio");
+    while (resultsThead.firstChild) resultsThead.removeChild(resultsThead.firstChild);
     if (kind === "audio") {
-      appendHeaders(thead, [
+      appendHeaders(resultsThead, [
         ["Title", "swap-c-title"],
         ["Artist", "swap-c-artist"],
         ["Album", "swap-c-album"],
@@ -341,7 +425,7 @@ export function create() {
         ["Ping", "swap-c-ping"],
       ]);
     } else {
-      appendHeaders(thead, [
+      appendHeaders(resultsThead, [
         ["File Name", "swap-c-name"],
         ["Size", "swap-c-size"],
         ["Type", "swap-c-type"],
@@ -397,18 +481,18 @@ export function create() {
         if (!(e.ctrlKey || e.metaKey || e.shiftKey)) searchState.selected.clear();
         if (searchState.selected.has(g.key)) searchState.selected.delete(g.key);
         else searchState.selected.add(g.key);
-        renderResults(root);
+        renderResults();
       });
-      tbody.appendChild(tr);
+      resultsTbody.appendChild(tr);
 
       if (primary?.peerId && !pingedPeers.has(primary.peerId)) {
         pingedPeers.add(primary.peerId);
-        net.ping(primary.peerId).then(() => renderResults(root));
+        net.ping(primary.peerId).then(() => renderResults());
       }
     }
 
-    countEl.textContent = `${groups.length} result${groups.length === 1 ? "" : "s"}`;
-    root.querySelector(".swap-get").disabled = searchState.selected.size === 0;
+    state.resultCount = groups.length;
+    state.getDisabled = searchState.selected.size === 0;
   }
 
   function tdAppendUser(tr, primary, group) {
@@ -423,19 +507,12 @@ export function create() {
     tr.appendChild(td);
   }
 
-  // ── Hot List tab ───────────────────────────────────────────────────
+  // ── Hot List ───────────────────────────────────────────────────────
 
-  function initHotList(root) {
-    renderHotList(root);
-  }
-
-  function renderHotList(root) {
-    const list = root.querySelector(".swap-hotlist-rows");
-    const empty = root.querySelector(".swap-hotlist-empty");
-    const countEl = root.querySelector(".swap-hotlist-count");
+  function renderHotList() {
+    if (!hotlistList) return;
     const buddies = settings.getHotList();
-
-    while (list.firstChild) list.removeChild(list.firstChild);
+    while (hotlistList.firstChild) hotlistList.removeChild(hotlistList.firstChild);
     for (const b of buddies) {
       const live = peerState.entryForPubkey(b.pubkey);
       const li = document.createElement("li");
@@ -456,7 +533,7 @@ export function create() {
       rm.addEventListener("click", () => {
         const next = settings.getHotList().filter((x) => x.pubkey !== b.pubkey);
         settings.setHotList(next);
-        renderHotList(root);
+        renderHotList();
       });
       li.appendChild(dot);
       li.appendChild(name);
@@ -467,74 +544,61 @@ export function create() {
         openPeerMenu(e, b.pubkey, b.screenName, null);
       });
       li.addEventListener("dblclick", () => browse.openFor(b.pubkey));
-      list.appendChild(li);
+      hotlistList.appendChild(li);
     }
-    countEl.textContent = `${buddies.length} ${buddies.length === 1 ? "buddy" : "buddies"}`;
-    empty.hidden = buddies.length > 0;
+    state.hotlistCount = buddies.length;
   }
 
-  // ── Library tab ────────────────────────────────────────────────────
+  // ── Library ────────────────────────────────────────────────────────
 
-  function initLibrary(root) {
-    const addBtn = root.querySelector(".swap-add-root");
-    const rescanBtn = root.querySelector(".swap-lib-rescan");
-
-    addBtn.addEventListener("click", async () => {
-      const path = await pickPath({
-        title: "Add Folder to Share",
-        mode: "directory",
-        startPath: "/Home",
-        okLabel: "Share",
-      });
-      if (!path) return;
-      if (!path.startsWith("/Home/")) {
-        await alertDialog("Shared folders must live under /Home.", { title: "Wire" });
-        return;
-      }
-      const roots = settings.getShareRoots();
-      if (roots.includes(path)) return;
-      settings.setShareRoots([...roots, path]);
-      library.installWatchers();
-      library.scan({ roots: [path] });
-      renderLibrary(root);
+  async function addShareRoot() {
+    const path = await pickPath({
+      title: "Add Folder to Share",
+      mode: "directory",
+      startPath: "/Home",
+      okLabel: "Share",
     });
-
-    rescanBtn.addEventListener("click", () => {
-      library.scan();
-    });
-
-    renderLibrary(root);
+    if (!path) return;
+    if (!path.startsWith("/Home/")) {
+      await alertDialog("Shared folders must live under /Home.", { title: "Wire" });
+      return;
+    }
+    const roots = settings.getShareRoots();
+    if (roots.includes(path)) return;
+    settings.setShareRoots([...roots, path]);
+    library.installWatchers();
+    library.scan({ roots: [path] });
+    renderLibrary();
   }
 
-  function renderLibrary(root) {
-    root.querySelector(".swap-lib-count").textContent = String(library.size());
-    root.querySelector(".swap-lib-bytes").textContent = fmtBytes(library.totalBytes());
+  function renderLibrary() {
+    state.libCount = library.size();
+    state.libBytes = fmtBytes(library.totalBytes());
     const cat = library.getCatalog();
     const tagged = cat.filter((r) => r.indexState === "done").length;
-    root.querySelector(".swap-lib-tagged").textContent = String(tagged);
-    root.querySelector(".swap-lib-tagged-total").textContent = String(cat.length);
-    const prog = root.querySelector(".swap-lib-progress");
-    prog.max = Math.max(1, cat.length);
-    prog.value = tagged;
+    state.libTagged = tagged;
+    state.libTaggedTotal = cat.length;
+    if (libProgress) {
+      libProgress.max = Math.max(1, cat.length);
+      libProgress.value = tagged;
+    }
 
     const kinds = library.kindBreakdown();
     const parts = [];
     for (const [k, n] of Object.entries(kinds)) {
       if (n > 0) parts.push(`${k}: ${n}`);
     }
-    root.querySelector(".swap-lib-kinds").textContent = parts.length ? parts.join(" · ") : "";
+    state.libKinds = parts.length ? parts.join(" · ") : "";
 
     const ts = library.lastScan();
-    root.querySelector(".swap-lib-when").textContent = ts
-      ? new Date(ts).toLocaleTimeString()
-      : "never";
-    root.querySelector(".swap-lib-scanning").hidden = !library.isScanning();
+    state.libWhen = ts ? new Date(ts).toLocaleTimeString() : "never";
+    state.libScanning = library.isScanning();
 
-    const table = /** @type {any} */ (root.querySelector(".swap-roots"));
+    if (!rootsTable) return;
     const roots = settings.getShareRoots();
     const counts = library.rootCounts();
-    if (!table.columns?.length) {
-      table.columns = [
+    if (!rootsTable.columns?.length) {
+      rootsTable.columns = [
         { id: "path", header: "Folder", accessor: (r) => r.path, sortable: true, width: 300 },
         {
           id: "count",
@@ -568,23 +632,17 @@ export function create() {
               settings.setShareRoots(settings.getShareRoots().filter((x) => x !== r.path));
               library.dropRoot(r.path);
               library.installWatchers();
-              renderLibrary(root);
+              renderLibrary();
             });
             return btn;
           },
         },
       ];
     }
-    table.data = roots.map((p) => ({ path: p, count: counts.get(p) || 0 }));
+    rootsTable.data = roots.map((p) => ({ path: p, count: counts.get(p) || 0 }));
   }
 
-  // ── Transfer tab ───────────────────────────────────────────────────
-
-  function initTransfer(root) {
-    const clear = root.querySelector(".swap-xf-clear");
-    clear.addEventListener("click", () => transfer.clearCompleted());
-    transfer.subscribe((snap) => renderTransfers(root, snap));
-  }
+  // ── Transfers ──────────────────────────────────────────────────────
 
   function transferColumns(peerHeader, direction) {
     return [
@@ -625,14 +683,13 @@ export function create() {
     ];
   }
 
-  function renderTransfers(root, snap) {
+  function renderTransfers(snap) {
     if (!snap) return;
-    const dl = /** @type {any} */ (root.querySelector(".swap-downloads"));
-    const up = /** @type {any} */ (root.querySelector(".swap-uploads"));
-    if (!dl.columns?.length) dl.columns = transferColumns("From", "download");
-    if (!up.columns?.length) up.columns = transferColumns("To", "upload");
-    dl.data = snap.downloads;
-    up.data = snap.uploads;
+    if (!downloadsTable || !uploadsTable) return;
+    if (!downloadsTable.columns?.length) downloadsTable.columns = transferColumns("From", "download");
+    if (!uploadsTable.columns?.length) uploadsTable.columns = transferColumns("To", "upload");
+    downloadsTable.data = snap.downloads;
+    uploadsTable.data = snap.uploads;
   }
 
   function transferActionsCell(rec, direction) {
@@ -664,7 +721,7 @@ export function create() {
     return wrap;
   }
 
-  // ── Lobby tab ──────────────────────────────────────────────────────
+  // ── Lobby ──────────────────────────────────────────────────────────
 
   function openPeerMenu(ev, pubkey, screenName, group) {
     if (!pubkey) return;
@@ -705,7 +762,7 @@ export function create() {
       size: 0,
       hash: null,
     });
-    if (contentRoot) switchTab(contentRoot, "transfer");
+    switchTab("transfer");
   }
 
   function addToHotList(pubkey, screenName) {
@@ -713,12 +770,12 @@ export function create() {
     if (list.some((b) => b.pubkey === pubkey)) return;
     list.push({ pubkey, screenName: screenName || "anon" });
     settings.setHotList(list);
-    if (contentRoot) renderHotList(contentRoot);
+    renderHotList();
   }
 
-  function renderLobbyMembers(root) {
-    const ul = root.querySelector(".swap-lobby-members");
-    if (!ul) return;
+  function renderLobbyMembers() {
+    if (!lobbyMembersEl) return;
+    const ul = lobbyMembersEl;
     while (ul.firstChild) ul.removeChild(ul.firstChild);
     const me = currentIdentity();
     if (me) {
@@ -737,34 +794,18 @@ export function create() {
     }
   }
 
-  function initLobby(root) {
-    const ta = root.querySelector(".swap-lobby-text");
-    const sendBtn = root.querySelector(".swap-lobby-send");
-
-    function doSend() {
-      const text = ta.value.trim();
-      if (!text) return;
-      ta.value = "";
-      if (!netReady) return;
-      net.sendChat(text);
-      lobby.appendLocal(text);
-    }
-
-    sendBtn.addEventListener("click", doSend);
-    ta.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !e.shiftKey) {
-        e.preventDefault();
-        doSend();
-      }
-    });
-
-    lobby.subscribe(() => renderLobbyScrollback(root));
-    renderLobbyMembers(root);
+  function sendLobbyMessage() {
+    const text = state.lobbyText.trim();
+    if (!text) return;
+    state.lobbyText = "";
+    if (!netReady) return;
+    net.sendChat(text);
+    lobby.appendLocal(text);
   }
 
-  function renderLobbyScrollback(root) {
-    const sb = root.querySelector(".swap-lobby-scrollback");
-    if (!sb) return;
+  function renderLobbyScrollback() {
+    if (!lobbyScrollback) return;
+    const sb = lobbyScrollback;
     const wasNearBottom = sb.scrollHeight - sb.scrollTop - sb.clientHeight < 32;
     while (sb.firstChild) sb.removeChild(sb.firstChild);
     for (const line of lobby.getScrollback()) {
@@ -782,30 +823,18 @@ export function create() {
     if (wasNearBottom) sb.scrollTop = sb.scrollHeight;
   }
 
-  // ── Wishlist drawer ────────────────────────────────────────────────
+  // ── Wishlist ───────────────────────────────────────────────────────
 
-  function initWishlist(root) {
-    const addBtn = root.querySelector(".swap-wish-add");
-    const qInput = root.querySelector(".swap-wish-q");
-    const kSel = root.querySelector(".swap-wish-kind");
-
-    addBtn.addEventListener("click", () => {
-      const q = qInput.value.trim();
-      if (!q) return;
-      wishlist.add(q, kSel.value || null);
-      qInput.value = "";
-    });
-    qInput.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") addBtn.click();
-    });
-
-    wishlist.subscribe(() => renderWishlist(root));
-    renderWishlist(root);
+  function addWishlistItem() {
+    const q = state.wishQuery.trim();
+    if (!q) return;
+    wishlist.add(q, state.wishKind || null);
+    state.wishQuery = "";
   }
 
-  function renderWishlist(root) {
-    const list = root.querySelector(".swap-wishlist");
-    const countEl = root.querySelector(".swap-wish-count");
+  function renderWishlist() {
+    if (!wishlistList) return;
+    const list = wishlistList;
     const items = settings.getWishlist();
     while (list.firstChild) list.removeChild(list.firstChild);
     for (const w of items) {
@@ -817,12 +846,10 @@ export function create() {
       text.textContent = w.kind ? `${w.query} · ${w.kind}` : w.query;
       tooltip(text, "Click to run this search");
       text.addEventListener("click", () => {
-        const q = root.querySelector(".swap-q");
-        const k = root.querySelector(".swap-kind");
-        q.value = w.query;
-        k.value = w.kind || "";
+        state.searchQuery = w.query;
+        state.searchKind = w.kind || "";
         wishlist.clearHits(w.id);
-        root.querySelector(".swap-go").click();
+        runSearch();
       });
       li.appendChild(text);
 
@@ -841,7 +868,426 @@ export function create() {
       li.appendChild(rm);
       list.appendChild(li);
     }
-    countEl.textContent = items.length ? ` (${items.length})` : "";
+    state.wishlistCountText = items.length ? ` (${items.length})` : "";
+  }
+
+  // ── Declarative body (pc-ui widgets) ───────────────────────────────
+
+  function WireBody() {
+    return VStack(
+      { className: "swap-root" },
+      Tabs({
+        items: [
+          { value: "search", label: "Search" },
+          { value: "hotlist", label: "Hot List" },
+          { value: "library", label: "Library" },
+          { value: "transfer", label: "Transfer" },
+          { value: "lobby", label: "Lobby" },
+        ],
+        value: () => state.activeTab,
+        onChange: switchTab,
+      }),
+      SearchPane(),
+      HotListPane(),
+      LibraryPane(),
+      TransferPane(),
+      LobbyPane(),
+    );
+  }
+
+  function SearchPane() {
+    return h(
+      "section",
+      {
+        class: "swap-pane",
+        "data-pane": "search",
+        hidden: () => state.activeTab !== "search",
+      },
+      h(
+        "div",
+        { class: "swap-search-bar" },
+        TextField({
+          className: "swap-q",
+          value: () => state.searchQuery,
+          onInput: (v) => {
+            state.searchQuery = v;
+          },
+          onKeyDown: (e) => {
+            if (e.key === "Enter") runSearch();
+          },
+          placeholder: "Search for file name, title, or artist…",
+          autocomplete: "off",
+          spellcheck: false,
+        }),
+        h(
+          "cb-select",
+          {
+            class: "swap-kind",
+            ref: (el) => {
+              /** @type {any} */ (el).value = state.searchKind || "";
+              el.addEventListener("change", (e) => {
+                const v = /** @type {any} */ (e).detail.value;
+                state.searchKind = v;
+                if (searchState.reqId) runSearch();
+                renderResults();
+              });
+            },
+          },
+          h("option", { value: "" }, "All Types"),
+          h("option", { value: "audio" }, "Audio"),
+          h("option", { value: "image" }, "Image"),
+          h("option", { value: "video" }, "Video"),
+          h("option", { value: "doc" }, "Document"),
+        ),
+        h(
+          "button",
+          { class: "swap-go", onClick: runSearch },
+          "Search",
+        ),
+        h(
+          "button",
+          {
+            class: "swap-cancel",
+            disabled: () => state.cancelDisabled,
+            onClick: cancelSearch,
+          },
+          "Cancel",
+        ),
+      ),
+      h(
+        "div",
+        { class: "swap-results" },
+        h(
+          "table",
+          {
+            class: "swap-list",
+            ref: (el) => {
+              resultsTable = el;
+              resultsThead = el.querySelector("thead tr");
+              resultsTbody = el.querySelector("tbody");
+            },
+          },
+          h(
+            "thead",
+            {},
+            h(
+              "tr",
+              { class: "swap-cols-all" },
+              h("th", { class: "swap-c-name" }, "File Name"),
+              h("th", { class: "swap-c-size" }, "Size"),
+              h("th", { class: "swap-c-type" }, "Type"),
+              h("th", { class: "swap-c-src" }, "Sources"),
+              h("th", { class: "swap-c-user" }, "User"),
+              h("th", { class: "swap-c-ping" }, "Ping"),
+            ),
+          ),
+          h("tbody", { class: "swap-rows" }),
+        ),
+        h(
+          "cb-empty",
+          { class: "swap-empty", "data-overlay": "" },
+          "No results yet. Try a search.",
+        ),
+      ),
+      h(
+        "div",
+        { class: "swap-search-foot" },
+        h(
+          "span",
+          { class: "swap-result-count" },
+          () => `${state.resultCount} result${state.resultCount === 1 ? "" : "s"}`,
+        ),
+        h(
+          "button",
+          {
+            class: "swap-get",
+            disabled: () => state.getDisabled,
+            onClick: getSelected,
+          },
+          "Get Selected File(s)",
+        ),
+      ),
+      h(
+        "details",
+        { class: "swap-wishlist-drawer" },
+        h(
+          "summary",
+          {},
+          "Wishlist ",
+          h("span", { class: "swap-wish-count", text: () => state.wishlistCountText }),
+        ),
+        h(
+          "div",
+          { class: "swap-wishlist-body" },
+          h("ul", {
+            class: "swap-wishlist",
+            ref: (el) => {
+              wishlistList = el;
+            },
+          }),
+          h(
+            "div",
+            { class: "swap-wishlist-add" },
+            TextField({
+              className: "swap-wish-q",
+              value: () => state.wishQuery,
+              onInput: (v) => {
+                state.wishQuery = v;
+              },
+              onKeyDown: (e) => {
+                if (e.key === "Enter") addWishlistItem();
+              },
+              placeholder: "Save a search…",
+            }),
+            h(
+              "cb-select",
+              {
+                class: "swap-wish-kind",
+                ref: (el) => {
+                  /** @type {any} */ (el).value = state.wishKind || "";
+                  el.addEventListener("change", (e) => {
+                    state.wishKind = /** @type {any} */ (e).detail.value;
+                  });
+                },
+              },
+              h("option", { value: "" }, "All Types"),
+              h("option", { value: "audio" }, "Audio"),
+              h("option", { value: "image" }, "Image"),
+              h("option", { value: "video" }, "Video"),
+              h("option", { value: "doc" }, "Document"),
+            ),
+            h(
+              "button",
+              { class: "swap-wish-add", onClick: addWishlistItem },
+              "Add",
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  function HotListPane() {
+    return h(
+      "section",
+      {
+        class: "swap-pane",
+        "data-pane": "hotlist",
+        hidden: () => state.activeTab !== "hotlist",
+      },
+      h(
+        "div",
+        { class: "swap-hotlist-head" },
+        h(
+          "span",
+          { class: "swap-hotlist-count" },
+          () => `${state.hotlistCount} ${state.hotlistCount === 1 ? "buddy" : "buddies"}`,
+        ),
+      ),
+      h("ul", {
+        class: "swap-hotlist-rows",
+        ref: (el) => {
+          hotlistList = el;
+        },
+      }),
+      h(
+        "cb-empty",
+        {
+          class: "swap-hotlist-empty",
+          hidden: () => state.hotlistCount > 0,
+        },
+        "No buddies yet. Right-click a peer in search results to add them.",
+      ),
+    );
+  }
+
+  function LibraryPane() {
+    return h(
+      "section",
+      {
+        class: "swap-pane",
+        "data-pane": "library",
+        hidden: () => state.activeTab !== "library",
+      },
+      h(
+        "div",
+        { class: "swap-library-head" },
+        h(
+          "div",
+          { class: "swap-lib-stats" },
+          h(
+            "div",
+            { class: "swap-lib-line" },
+            "Indexed: ",
+            h("b", { class: "swap-lib-count", text: () => String(state.libCount) }),
+            " files (",
+            h("span", { class: "swap-lib-bytes", text: () => state.libBytes }),
+            ")",
+          ),
+          h(
+            "div",
+            { class: "swap-lib-line" },
+            "Tagged: ",
+            h("b", { class: "swap-lib-tagged", text: () => String(state.libTagged) }),
+            "/",
+            h("span", { class: "swap-lib-tagged-total", text: () => String(state.libTaggedTotal) }),
+            " ",
+            h("progress", {
+              class: "swap-lib-progress",
+              max: 1,
+              value: 0,
+              ref: (el) => {
+                libProgress = el;
+              },
+            }),
+          ),
+          h("div", {
+            class: "swap-lib-line swap-lib-kinds",
+            text: () => state.libKinds,
+          }),
+          h(
+            "div",
+            { class: "swap-lib-line swap-lib-scan-line" },
+            "Last scan: ",
+            h("span", { class: "swap-lib-when", text: () => state.libWhen }),
+            " ",
+            h("span", {
+              class: "swap-lib-scanning",
+              hidden: () => !state.libScanning,
+              text: "· scanning…",
+            }),
+          ),
+        ),
+        h(
+          "button",
+          { class: "swap-lib-rescan", onClick: () => library.scan() },
+          "Rescan",
+        ),
+      ),
+      h("cb-table", {
+        class: "swap-roots",
+        persist: "wire.roots",
+        ref: (el) => {
+          rootsTable = el;
+        },
+      }),
+      h(
+        "button",
+        { class: "swap-add-root", onClick: addShareRoot },
+        "Add Folder…",
+      ),
+    );
+  }
+
+  function TransferPane() {
+    return h(
+      "section",
+      {
+        class: "swap-pane",
+        "data-pane": "transfer",
+        hidden: () => state.activeTab !== "transfer",
+      },
+      h(
+        "div",
+        { class: "swap-xf-section" },
+        h("h3", {}, "Downloads"),
+        h("cb-table", {
+          class: "swap-downloads",
+          persist: "wire.downloads",
+          ref: (el) => {
+            downloadsTable = el;
+          },
+        }),
+        h(
+          "cb-empty",
+          { class: "swap-xf-empty", "data-for": "downloads" },
+          "No downloads.",
+        ),
+      ),
+      h(
+        "div",
+        { class: "swap-xf-section" },
+        h("h3", {}, "Uploads"),
+        h("cb-table", {
+          class: "swap-uploads",
+          persist: "wire.uploads",
+          ref: (el) => {
+            uploadsTable = el;
+          },
+        }),
+        h(
+          "cb-empty",
+          { class: "swap-xf-empty", "data-for": "uploads" },
+          "No uploads.",
+        ),
+      ),
+      h(
+        "div",
+        { class: "swap-xf-foot" },
+        h(
+          "button",
+          { class: "swap-xf-clear", onClick: () => transfer.clearCompleted() },
+          "Clear Completed",
+        ),
+      ),
+    );
+  }
+
+  function LobbyPane() {
+    return h(
+      "section",
+      {
+        class: "swap-pane",
+        "data-pane": "lobby",
+        hidden: () => state.activeTab !== "lobby",
+      },
+      h(
+        "div",
+        { class: "swap-lobby-banner" },
+        "Public room. Everyone running Wire can read what you type here.",
+      ),
+      h(
+        "div",
+        { class: "swap-lobby-body" },
+        h("div", {
+          class: "swap-lobby-scrollback",
+          "aria-live": "polite",
+          ref: (el) => {
+            lobbyScrollback = el;
+          },
+        }),
+        h("ul", {
+          class: "swap-lobby-members",
+          ref: (el) => {
+            lobbyMembersEl = el;
+          },
+        }),
+      ),
+      h(
+        "div",
+        { class: "swap-lobby-composer" },
+        TextArea({
+          className: "swap-lobby-text",
+          rows: 2,
+          value: () => state.lobbyText,
+          onInput: (v) => {
+            state.lobbyText = v;
+          },
+          onKeyDown: (e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              sendLobbyMessage();
+            }
+          },
+          placeholder: "Say something to the room…",
+        }),
+        h(
+          "button",
+          { class: "swap-lobby-send", onClick: sendLobbyMessage },
+          "Send",
+        ),
+      ),
+    );
   }
 
   return { show, hide, isVisible, onQuit };
@@ -936,3 +1382,4 @@ async function openImInBuddies(pubkey) {
     console.warn("[wire] could not open Buddies IM", e);
   }
 }
+

@@ -906,7 +906,19 @@ function paintBorderImage(ck, skCanvas, node, style, palette, ctx) {
 
   // Slice offsets — `number` is image-pixels for raster, `percentage`
   // is fraction of source dimension. Order: [top, right, bottom, left].
-  const slice = style.borderImageSlice;
+  // CSS default for border-image-slice is 100% (the whole image, no
+  // splitting). When the longhand is unset we synthesize that default
+  // so a test with just `border-image-source: url(...)` renders the
+  // 4 corners as expected.
+  const slice = style.borderImageSlice || {
+    offsets: [
+      { type: "percentage", value: 1 },
+      { type: "percentage", value: 1 },
+      { type: "percentage", value: 1 },
+      { type: "percentage", value: 1 },
+    ],
+    fill: false,
+  };
   const offsets = slice?.offsets;
   if (!offsets || offsets.length < 4) return true;
   function sliceLen(o, basis) {

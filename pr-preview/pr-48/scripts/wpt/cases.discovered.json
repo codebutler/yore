@@ -1360,9 +1360,9 @@
     },
     {
       "path": "border-radius-clip-002.htm",
-      "diffPx": 18953,
+      "diffPx": 18799,
       "total": 480000,
-      "pct": "3.949",
+      "pct": "3.916",
       "maxDelta": 255
     },
     {
@@ -1577,10 +1577,10 @@
     },
     {
       "path": "background-image-with-border-radius-fidelity.html",
-      "diffPx": 4032,
+      "diffPx": 3999,
       "total": 480000,
-      "pct": "0.840",
-      "maxDelta": 210
+      "pct": "0.833",
+      "maxDelta": 89
     },
     {
       "path": "border-radius-012.html",
@@ -1794,10 +1794,10 @@
     },
     {
       "path": "background-image-centered-with-border-radius.html",
-      "diffPx": 40,
+      "diffPx": 30,
       "total": 480000,
-      "pct": "0.008",
-      "maxDelta": 255
+      "pct": "0.006",
+      "maxDelta": 75
     },
     {
       "path": "border-image-shorthand-003.htm",
@@ -1962,10 +1962,10 @@
     },
     {
       "path": "reference/origin-padding-box_with_radius-ref.html",
-      "diffPx": 3905,
+      "diffPx": 982,
       "total": 480000,
-      "pct": "0.814",
-      "maxDelta": 255
+      "pct": "0.205",
+      "maxDelta": 34
     },
     {
       "path": "reference/background-attachment-fixed-block-002-ref.html",
@@ -2214,10 +2214,10 @@
     },
     {
       "path": "reference/background-image-with-border-radius-fidelity-ref.html",
-      "diffPx": 4032,
+      "diffPx": 3999,
       "total": 480000,
-      "pct": "0.840",
-      "maxDelta": 210
+      "pct": "0.833",
+      "maxDelta": 89
     },
     {
       "path": "reference/inline-background-rtl-001-ref.html",

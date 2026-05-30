@@ -9,7 +9,8 @@ import { labelRecipe } from "../../pc-ui-recipes/label.js";
 
 export const Label = defineWidget((p) =>
   h("box", {
-    style: () => labelRecipe({ variant: typeof p.variant === "function" ? p.variant() : p.variant }),
+    style: () =>
+      labelRecipe({ variant: typeof p.variant === "function" ? p.variant() : p.variant }),
     text: p.text,
   }),
 );

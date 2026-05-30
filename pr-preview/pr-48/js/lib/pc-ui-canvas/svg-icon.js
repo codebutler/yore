@@ -76,8 +76,7 @@ export function extractIcon(svgString) {
   // the first child. If the input is an SVG fragment without a root
   // <svg> we fall back to scanning everything.
   const svgEl = tree.children.find((n) => n?.type === "element" && n.tagName === "svg");
-  const viewBox =
-    parseViewBox(svgEl?.properties?.viewBox) || { x: 0, y: 0, w: 24, h: 24 };
+  const viewBox = parseViewBox(svgEl?.properties?.viewBox) || { x: 0, y: 0, w: 24, h: 24 };
 
   /** @type {string[]} */
   const paths = [];

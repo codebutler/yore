@@ -6,12 +6,14 @@
 // sub-windows (one per peer) live in browse.js. Network + library +
 // transfers persist across hide(); only onQuit() tears them down.
 //
-// Real pc-ui port: mountWindow with declarative body via h() + pc-ui
-// widgets (Tabs / TextField / TextArea / Select / Toolbar / Statusbar).
-// Reactive per-window state lives in a Solid createMutable inside the
-// create() closure (no module-level mutable state). Closure helpers
-// read it; widget props are function-valued so they re-evaluate on
-// state changes.
+// Real pc-ui port: mountWindow with declarative body built from the
+// pc-ui widget catalog (Container, Span, Section, Tabs, TextField,
+// TextArea, Select, Empty, Table, Details, Summary, Heading, List,
+// Button, Progress, Strong) — apps must NOT reach for raw renderer
+// hyperscript. Reactive per-window state lives in a Solid createMutable
+// inside the create() closure (no module-level mutable state). Closure
+// helpers read it; widget props are function-valued so they re-evaluate
+// on state changes.
 //
 // Imperative bits that stayed imperative (high-density rendering paths
 // where Solid's per-cell reactivity would be heavier than imperative
@@ -27,11 +29,28 @@
 import { createMutable } from "solid-js";
 import {
   importCss,
-  h,
   VStack,
   TextField,
   TextArea,
   Tabs,
+  Container,
+  Span,
+  Section,
+  Button,
+  Heading,
+  List,
+  Strong,
+  Progress,
+  Empty,
+  Select,
+  Table,
+  Details,
+  Summary,
+  HTMLTable,
+  THead,
+  TBody,
+  TR,
+  TH,
 } from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
@@ -896,15 +915,13 @@ export function create() {
   }
 
   function SearchPane() {
-    return h(
-      "section",
+    return Section(
       {
         class: "swap-pane",
         "data-pane": "search",
         hidden: () => state.activeTab !== "search",
       },
-      h(
-        "div",
+      Container(
         { class: "swap-search-bar" },
         TextField({
           className: "swap-q",
@@ -919,46 +936,38 @@ export function create() {
           autocomplete: "off",
           spellcheck: false,
         }),
-        h(
-          "cb-select",
-          {
-            class: "swap-kind",
-            ref: (el) => {
-              /** @type {any} */ (el).value = state.searchKind || "";
-              el.addEventListener("change", (e) => {
-                const v = /** @type {any} */ (e).detail.value;
-                state.searchKind = v;
-                if (searchState.reqId) runSearch();
-                renderResults();
-              });
-            },
+        Select({
+          className: "swap-kind",
+          options: [
+            { value: "", label: "All Types" },
+            { value: "audio", label: "Audio" },
+            { value: "image", label: "Image" },
+            { value: "video", label: "Video" },
+            { value: "doc", label: "Document" },
+          ],
+          value: () => state.searchKind || "",
+          onChange: (v) => {
+            state.searchKind = v;
+            if (searchState.reqId) runSearch();
+            renderResults();
           },
-          h("option", { value: "" }, "All Types"),
-          h("option", { value: "audio" }, "Audio"),
-          h("option", { value: "image" }, "Image"),
-          h("option", { value: "video" }, "Video"),
-          h("option", { value: "doc" }, "Document"),
-        ),
-        h(
-          "button",
-          { class: "swap-go", onClick: runSearch },
+        }),
+        Button(
+          { className: "swap-go", onClick: runSearch },
           "Search",
         ),
-        h(
-          "button",
+        Button(
           {
-            class: "swap-cancel",
+            className: "swap-cancel",
             disabled: () => state.cancelDisabled,
             onClick: cancelSearch,
           },
           "Cancel",
         ),
       ),
-      h(
-        "div",
+      Container(
         { class: "swap-results" },
-        h(
-          "table",
+        HTMLTable(
           {
             class: "swap-list",
             ref: (el) => {
@@ -967,66 +976,57 @@ export function create() {
               resultsTbody = el.querySelector("tbody");
             },
           },
-          h(
-            "thead",
+          THead(
             {},
-            h(
-              "tr",
+            TR(
               { class: "swap-cols-all" },
-              h("th", { class: "swap-c-name" }, "File Name"),
-              h("th", { class: "swap-c-size" }, "Size"),
-              h("th", { class: "swap-c-type" }, "Type"),
-              h("th", { class: "swap-c-src" }, "Sources"),
-              h("th", { class: "swap-c-user" }, "User"),
-              h("th", { class: "swap-c-ping" }, "Ping"),
+              TH({ class: "swap-c-name" }, "File Name"),
+              TH({ class: "swap-c-size" }, "Size"),
+              TH({ class: "swap-c-type" }, "Type"),
+              TH({ class: "swap-c-src" }, "Sources"),
+              TH({ class: "swap-c-user" }, "User"),
+              TH({ class: "swap-c-ping" }, "Ping"),
             ),
           ),
-          h("tbody", { class: "swap-rows" }),
+          TBody({ class: "swap-rows" }),
         ),
-        h(
-          "cb-empty",
-          { class: "swap-empty", "data-overlay": "" },
-          "No results yet. Try a search.",
-        ),
+        Empty({
+          className: "swap-empty",
+          overlay: true,
+          text: "No results yet. Try a search.",
+        }),
       ),
-      h(
-        "div",
+      Container(
         { class: "swap-search-foot" },
-        h(
-          "span",
+        Span(
           { class: "swap-result-count" },
           () => `${state.resultCount} result${state.resultCount === 1 ? "" : "s"}`,
         ),
-        h(
-          "button",
+        Button(
           {
-            class: "swap-get",
+            className: "swap-get",
             disabled: () => state.getDisabled,
             onClick: getSelected,
           },
           "Get Selected File(s)",
         ),
       ),
-      h(
-        "details",
+      Details(
         { class: "swap-wishlist-drawer" },
-        h(
-          "summary",
+        Summary(
           {},
           "Wishlist ",
-          h("span", { class: "swap-wish-count", text: () => state.wishlistCountText }),
+          Span({ class: "swap-wish-count", text: () => state.wishlistCountText }),
         ),
-        h(
-          "div",
+        Container(
           { class: "swap-wishlist-body" },
-          h("ul", {
+          List({
             class: "swap-wishlist",
             ref: (el) => {
               wishlistList = el;
             },
           }),
-          h(
-            "div",
+          Container(
             { class: "swap-wishlist-add" },
             TextField({
               className: "swap-wish-q",
@@ -1039,26 +1039,22 @@ export function create() {
               },
               placeholder: "Save a search…",
             }),
-            h(
-              "cb-select",
-              {
-                class: "swap-wish-kind",
-                ref: (el) => {
-                  /** @type {any} */ (el).value = state.wishKind || "";
-                  el.addEventListener("change", (e) => {
-                    state.wishKind = /** @type {any} */ (e).detail.value;
-                  });
-                },
+            Select({
+              className: "swap-wish-kind",
+              options: [
+                { value: "", label: "All Types" },
+                { value: "audio", label: "Audio" },
+                { value: "image", label: "Image" },
+                { value: "video", label: "Video" },
+                { value: "doc", label: "Document" },
+              ],
+              value: () => state.wishKind || "",
+              onChange: (v) => {
+                state.wishKind = v;
               },
-              h("option", { value: "" }, "All Types"),
-              h("option", { value: "audio" }, "Audio"),
-              h("option", { value: "image" }, "Image"),
-              h("option", { value: "video" }, "Video"),
-              h("option", { value: "doc" }, "Document"),
-            ),
-            h(
-              "button",
-              { class: "swap-wish-add", onClick: addWishlistItem },
+            }),
+            Button(
+              { className: "swap-wish-add", onClick: addWishlistItem },
               "Add",
             ),
           ),
@@ -1068,72 +1064,61 @@ export function create() {
   }
 
   function HotListPane() {
-    return h(
-      "section",
+    return Section(
       {
         class: "swap-pane",
         "data-pane": "hotlist",
         hidden: () => state.activeTab !== "hotlist",
       },
-      h(
-        "div",
+      Container(
         { class: "swap-hotlist-head" },
-        h(
-          "span",
+        Span(
           { class: "swap-hotlist-count" },
           () => `${state.hotlistCount} ${state.hotlistCount === 1 ? "buddy" : "buddies"}`,
         ),
       ),
-      h("ul", {
+      List({
         class: "swap-hotlist-rows",
         ref: (el) => {
           hotlistList = el;
         },
       }),
-      h(
-        "cb-empty",
-        {
-          class: "swap-hotlist-empty",
-          hidden: () => state.hotlistCount > 0,
-        },
-        "No buddies yet. Right-click a peer in search results to add them.",
-      ),
+      Empty({
+        className: "swap-hotlist-empty",
+        hidden: () => state.hotlistCount > 0,
+        text: "No buddies yet. Right-click a peer in search results to add them.",
+      }),
     );
   }
 
   function LibraryPane() {
-    return h(
-      "section",
+    return Section(
       {
         class: "swap-pane",
         "data-pane": "library",
         hidden: () => state.activeTab !== "library",
       },
-      h(
-        "div",
+      Container(
         { class: "swap-library-head" },
-        h(
-          "div",
+        Container(
           { class: "swap-lib-stats" },
-          h(
-            "div",
+          Container(
             { class: "swap-lib-line" },
             "Indexed: ",
-            h("b", { class: "swap-lib-count", text: () => String(state.libCount) }),
+            Strong({ class: "swap-lib-count", text: () => String(state.libCount) }),
             " files (",
-            h("span", { class: "swap-lib-bytes", text: () => state.libBytes }),
+            Span({ class: "swap-lib-bytes", text: () => state.libBytes }),
             ")",
           ),
-          h(
-            "div",
+          Container(
             { class: "swap-lib-line" },
             "Tagged: ",
-            h("b", { class: "swap-lib-tagged", text: () => String(state.libTagged) }),
+            Strong({ class: "swap-lib-tagged", text: () => String(state.libTagged) }),
             "/",
-            h("span", { class: "swap-lib-tagged-total", text: () => String(state.libTaggedTotal) }),
+            Span({ class: "swap-lib-tagged-total", text: () => String(state.libTaggedTotal) }),
             " ",
-            h("progress", {
-              class: "swap-lib-progress",
+            Progress({
+              className: "swap-lib-progress",
               max: 1,
               value: 0,
               ref: (el) => {
@@ -1141,92 +1126,82 @@ export function create() {
               },
             }),
           ),
-          h("div", {
+          Container({
             class: "swap-lib-line swap-lib-kinds",
             text: () => state.libKinds,
           }),
-          h(
-            "div",
+          Container(
             { class: "swap-lib-line swap-lib-scan-line" },
             "Last scan: ",
-            h("span", { class: "swap-lib-when", text: () => state.libWhen }),
+            Span({ class: "swap-lib-when", text: () => state.libWhen }),
             " ",
-            h("span", {
+            Span({
               class: "swap-lib-scanning",
               hidden: () => !state.libScanning,
               text: "· scanning…",
             }),
           ),
         ),
-        h(
-          "button",
-          { class: "swap-lib-rescan", onClick: () => library.scan() },
+        Button(
+          { className: "swap-lib-rescan", onClick: () => library.scan() },
           "Rescan",
         ),
       ),
-      h("cb-table", {
-        class: "swap-roots",
+      Table({
+        className: "swap-roots",
         persist: "wire.roots",
         ref: (el) => {
           rootsTable = el;
         },
       }),
-      h(
-        "button",
-        { class: "swap-add-root", onClick: addShareRoot },
+      Button(
+        { className: "swap-add-root", onClick: addShareRoot },
         "Add Folder…",
       ),
     );
   }
 
   function TransferPane() {
-    return h(
-      "section",
+    return Section(
       {
         class: "swap-pane",
         "data-pane": "transfer",
         hidden: () => state.activeTab !== "transfer",
       },
-      h(
-        "div",
+      Container(
         { class: "swap-xf-section" },
-        h("h3", {}, "Downloads"),
-        h("cb-table", {
-          class: "swap-downloads",
+        Heading({ level: 3 }, "Downloads"),
+        Table({
+          className: "swap-downloads",
           persist: "wire.downloads",
           ref: (el) => {
             downloadsTable = el;
           },
         }),
-        h(
-          "cb-empty",
-          { class: "swap-xf-empty", "data-for": "downloads" },
-          "No downloads.",
-        ),
+        Empty({
+          className: "swap-xf-empty",
+          text: "No downloads.",
+        }),
       ),
-      h(
-        "div",
+      Container(
         { class: "swap-xf-section" },
-        h("h3", {}, "Uploads"),
-        h("cb-table", {
-          class: "swap-uploads",
+        Heading({ level: 3 }, "Uploads"),
+        Table({
+          className: "swap-uploads",
           persist: "wire.uploads",
           ref: (el) => {
             uploadsTable = el;
           },
         }),
-        h(
-          "cb-empty",
-          { class: "swap-xf-empty", "data-for": "uploads" },
-          "No uploads.",
-        ),
+        Empty({
+          className: "swap-xf-empty",
+          text: "No uploads.",
+        }),
       ),
-      h(
-        "div",
+      Container(
         { class: "swap-xf-foot" },
-        h(
-          "button",
-          { class: "swap-xf-clear", onClick: () => transfer.clearCompleted() },
+        Button(
+          { className: "swap-xf-clear", onClick: () => transfer.clearCompleted() },
           "Clear Completed",
         ),
       ),
@@ -1234,37 +1209,33 @@ export function create() {
   }
 
   function LobbyPane() {
-    return h(
-      "section",
+    return Section(
       {
         class: "swap-pane",
         "data-pane": "lobby",
         hidden: () => state.activeTab !== "lobby",
       },
-      h(
-        "div",
+      Container(
         { class: "swap-lobby-banner" },
         "Public room. Everyone running Wire can read what you type here.",
       ),
-      h(
-        "div",
+      Container(
         { class: "swap-lobby-body" },
-        h("div", {
+        Container({
           class: "swap-lobby-scrollback",
           "aria-live": "polite",
           ref: (el) => {
             lobbyScrollback = el;
           },
         }),
-        h("ul", {
+        List({
           class: "swap-lobby-members",
           ref: (el) => {
             lobbyMembersEl = el;
           },
         }),
       ),
-      h(
-        "div",
+      Container(
         { class: "swap-lobby-composer" },
         TextArea({
           className: "swap-lobby-text",
@@ -1281,9 +1252,8 @@ export function create() {
           },
           placeholder: "Say something to the room…",
         }),
-        h(
-          "button",
-          { class: "swap-lobby-send", onClick: sendLobbyMessage },
+        Button(
+          { className: "swap-lobby-send", onClick: sendLobbyMessage },
           "Send",
         ),
       ),

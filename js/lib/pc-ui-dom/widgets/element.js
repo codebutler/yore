@@ -103,6 +103,17 @@ export function ListItem(props, ...children) {
   return h("li", props || {}, ...children);
 }
 
+/** `<details>` — native disclosure widget. Pass `open: true` to start
+ *  expanded. Native expand/collapse on summary click is preserved. */
+export function Details(props, ...children) {
+  return h("details", props || {}, ...children);
+}
+
+/** `<summary>` — the always-visible header of a `<details>` element. */
+export function Summary(props, ...children) {
+  return h("summary", props || {}, ...children);
+}
+
 /** HTML `<label>` — associates a click target with a form control.
  *  Different from pc-ui's variant-styled `Label` text widget. Used for
  *  pairing a caption span with an input/checkbox/etc. */

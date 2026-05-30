@@ -2,11 +2,12 @@
 // of a peer's shared folders. Click a folder to navigate; click a file
 // to queue a download.
 //
-// Real pc-ui port: built declaratively with h() inside an .pcui-app-body
-// container, same pattern as Surf / Filer. The cb-table data setter +
-// the breadcrumb rebuild stay imperative — high-density, ref-captured.
+// Real pc-ui port: built declaratively with the pc-ui widget catalog
+// (Container / Span / Table / Empty) inside an .pcui-app-body container,
+// same pattern as Surf / Filer. The cb-table data setter + the
+// breadcrumb rebuild stay imperative — high-density, ref-captured.
 
-import { importCss, h } from "pc-ui";
+import { importCss, Container, Span, Table, Empty } from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
@@ -75,40 +76,34 @@ export async function openFor(pubkey) {
       try {
         disposeRoot = render(
           () =>
-            h(
-              "div",
+            Container(
               { class: "swap-browse-root" },
-              h(
-                "div",
+              Container(
                 { class: "swap-browse-path" },
-                h("span", {
+                Span({
                   class: "swap-browse-crumb-list",
                   ref: (el) => {
                     crumbHost = el;
                   },
                 }),
               ),
-              h(
-                "div",
+              Container(
                 { class: "swap-browse-area" },
-                h("cb-table", {
-                  class: "swap-browse-list",
+                Table({
+                  className: "swap-browse-list",
                   persist: "wire.browse",
                   ref: (el) => {
                     tableEl = el;
                   },
                 }),
-                h(
-                  "cb-empty",
-                  {
-                    class: "swap-browse-empty",
-                    "data-overlay": "",
-                    ref: (el) => {
-                      emptyEl = el;
-                      el.textContent = "Loading…";
-                    },
+                Empty({
+                  className: "swap-browse-empty",
+                  overlay: true,
+                  ref: (el) => {
+                    emptyEl = el;
+                    el.textContent = "Loading…";
                   },
-                ),
+                }),
               ),
             ),
           /** @type {any} */ (container),

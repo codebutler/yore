@@ -47,6 +47,8 @@ export {
   Anchor,
   List,
   ListItem,
+  Details,
+  Summary,
   FieldLabel,
   Form,
   HTMLTable,

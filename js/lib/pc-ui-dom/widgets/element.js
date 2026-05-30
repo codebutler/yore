@@ -90,6 +90,11 @@ export function FieldLabel(props, ...children) {
   return h("label", props || {}, ...children);
 }
 
+/** `<form>` — pass `onSubmit` to intercept submission. */
+export function Form(props, ...children) {
+  return h("form", props || {}, ...children);
+}
+
 /** `<table>`. For data tables, prefer the Table widget (cb-table). */
 export function HTMLTable(props, ...children) {
   return h("table", props || {}, ...children);

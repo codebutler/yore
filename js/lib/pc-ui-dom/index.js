@@ -44,6 +44,7 @@ export {
   List,
   ListItem,
   FieldLabel,
+  Form,
   HTMLTable,
   THead,
   TBody,

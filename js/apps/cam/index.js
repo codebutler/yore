@@ -7,7 +7,20 @@
 // minimized/closed — keeps the hardware indicator honest.
 
 import { createMutable, createEffect, onCleanup } from "solid-js";
-import { defineApp, importCss, h, VStack, Slider } from "pc-ui";
+import {
+  defineApp,
+  importCss,
+  VStack,
+  Container,
+  Span,
+  Slider,
+  Canvas,
+  Video,
+  Toolbar,
+  ToolButton,
+  MenuButton,
+  FieldLabel,
+} from "pc-ui";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 
 import { on as busOn } from "../../bus.js";
@@ -307,31 +320,26 @@ function Cam() {
 
   return VStack(
     { className: "cam-body" },
-    h(
-      "cb-toolbar",
+    Toolbar(
       {
-        class: "cam-toolbar",
-        ref: (el) => {
-          el.addEventListener("toolbar-action", (e) => {
-            if (/** @type {any} */ (e).detail.act === "snapshot") snapshot();
-          });
+        className: "cam-toolbar",
+        onAction: (act) => {
+          if (act === "snapshot") snapshot();
         },
       },
-      h(
-        "cb-menu-button",
+      MenuButton(
         {
-          class: "cam-filter",
+          className: "cam-filter",
           title: "Filter",
           onClick: (e) => openFilterMenu(/** @type {HTMLElement} */ (e.currentTarget)),
         },
-        h("span", { class: "cam-filter-label" }, () => currentFilter().label),
+        Span({ class: "cam-filter-label" }, () => currentFilter().label),
       ),
-      h("cb-tool-button", { act: "snapshot", title: "Save snapshot to Desktop" }, "SNAP"),
-      h("div", { class: "spacer" }),
-      h(
-        "label",
+      ToolButton({ act: "snapshot", title: "Save snapshot to Desktop" }, "SNAP"),
+      Container({ class: "spacer" }),
+      FieldLabel(
         { class: "cam-density", title: "Detail" },
-        h("span", {}, "DETAIL"),
+        Span({}, "DETAIL"),
         Slider({
           className: "cb-slider",
           min: 40,
@@ -345,8 +353,7 @@ function Cam() {
         }),
       ),
     ),
-    h(
-      "div",
+    Container(
       {
         class: "cam-view",
         "data-state": () => state.overlayState,
@@ -354,14 +361,14 @@ function Cam() {
           viewEl = el;
         },
       },
-      h("canvas", {
-        class: "cam-canvas",
+      Canvas({
+        className: "cam-canvas",
         ref: (el) => {
           canvasEl = /** @type {any} */ (el);
           ctx2d = canvasEl.getContext("2d");
         },
       }),
-      h("video", {
+      Video({
         class: "cam-video",
         autoplay: true,
         muted: true,
@@ -370,13 +377,12 @@ function Cam() {
           videoEl = /** @type {any} */ (el);
         },
       }),
-      h(
-        "div",
+      Container(
         { class: "cam-overlay" },
-        h("div", { class: "cam-overlay-msg" }, () => state.overlayMsg),
+        Container({ class: "cam-overlay-msg" }, () => state.overlayMsg),
       ),
     ),
-    h("div", { class: "cam-status" }, () => state.status),
+    Container({ class: "cam-status" }, () => state.status),
   );
 }
 

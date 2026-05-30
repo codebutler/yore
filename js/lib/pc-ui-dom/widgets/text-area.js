@@ -9,12 +9,14 @@
 //   placeholder — string
 //   maxLength   — number
 //   rows / cols — number
-//   disabled    — boolean
+//   disabled    — boolean (reactive ok)
+//   readOnly    — boolean (reactive ok)
 //   className   — extra class names
 //   autoFocus   — boolean; focuses the textarea after mount
 //   ref         — (el: HTMLTextAreaElement) => void
 //   wrap        — "hard" | "soft" | "off" (default browser default)
 //   spellcheck  — boolean
+//   onFocus / onBlur — extra event handlers (passed through to <textarea>)
 
 import { h } from "../renderer.js";
 
@@ -30,6 +32,7 @@ export function TextArea(props) {
     rows,
     cols,
     disabled,
+    readOnly,
     className,
     autoFocus,
     ariaLabel,
@@ -37,10 +40,13 @@ export function TextArea(props) {
     ref,
     wrap,
     spellcheck,
+    onFocus,
+    onBlur,
   } = props;
   return h("text-area", {
     value,
     disabled,
+    readOnly,
     placeholder,
     maxLength,
     rows,
@@ -53,6 +59,8 @@ export function TextArea(props) {
     onInput: (e) => onInput?.(e.target.value),
     onChange: (e) => onChange?.(e.target.value),
     onKeyDown: (e) => onKeyDown?.(e),
+    onFocus,
+    onBlur,
     ref: (el) => {
       if (autoFocus) queueMicrotask(() => el.focus());
       if (typeof ref === "function") ref(el);

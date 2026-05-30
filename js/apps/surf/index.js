@@ -20,7 +20,8 @@
 //
 // Real pc-ui port: defineApp is singleton-only and doesn't fit a
 // multi-instance browser app, so Surf drives mountWindow directly per
-// window but builds each window's body declaratively via h() /
+// window but builds each window's body declaratively via the pc-ui
+// widget catalog (VStack / HStack / Container / Sidebar / Toolbar /
 // VStack / TextField / Sidebar / Statusbar. Reactive state
 // (createMutable inside the per-window closure) drives the URL-bar
 // display, back/forward enabled flags, sidebar sections, throbber
@@ -30,7 +31,20 @@
 // splitter is wired against the divider via its own ref.
 
 import { createMutable } from "solid-js";
-import { importCss, h, VStack, TextField, Sidebar, Statusbar } from "pc-ui";
+import {
+  importCss,
+  VStack,
+  TextField,
+  Sidebar,
+  Statusbar,
+  Container,
+  Span,
+  Form,
+  Iframe,
+  Toolbar,
+  ToolButton,
+  Button,
+} from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
@@ -810,8 +824,7 @@ async function makeBrowserInstance(initialUrl) {
 function BrowserBody(state, hooks) {
   return VStack(
     { className: "browser-body" },
-    h(
-      "div",
+    Container(
       { class: "browser-content" },
       // Sidebar — the OS-level <cb-sidebar> via the pc-ui widget. Hidden
       // via the `hidden` attribute when the toggle flips, so the
@@ -825,63 +838,49 @@ function BrowserBody(state, hooks) {
         hidden: () => !hooks.sidebarVisible(),
         ref: hooks.onSidebar,
       }),
-      h("div", {
+      Container({
         class: "browser-sidebar-splitter",
         hidden: () => !hooks.sidebarVisible(),
         ref: hooks.onSplitter,
       }),
-      h(
-        "div",
+      Container(
         { class: "browser-main" },
-        h(
-          "div",
+        Container(
           { class: "browser-topbar" },
-          h(
-            "cb-toolbar",
+          Toolbar(
             {
-              class: "browser-toolbar",
-              ref: (el) => {
-                el.addEventListener("toolbar-action", (/** @type {any} */ e) => {
-                  hooks.onAction(e.detail.act);
-                });
-              },
+              className: "browser-toolbar",
+              onAction: (act) => hooks.onAction(act),
             },
-            h(
-              "cb-tool-button",
+            ToolButton(
               {
-                icon: "",
                 act: "back",
-                class: "browser-nav",
+                className: "browser-nav",
                 "aria-label": "Back",
                 disabled: () => !hooks.canBack(),
                 ref: (el) => tooltip(el, "Back"),
               },
-              h("span", { class: "px-icon px-arrow-left" }),
+              Span({ class: "px-icon px-arrow-left" }),
             ),
-            h(
-              "cb-tool-button",
+            ToolButton(
               {
-                icon: "",
                 act: "forward",
-                class: "browser-nav",
+                className: "browser-nav",
                 "aria-label": "Forward",
                 disabled: () => !hooks.canForward(),
                 ref: (el) => tooltip(el, "Forward"),
               },
-              h("span", { class: "px-icon px-arrow-right" }),
+              Span({ class: "px-icon px-arrow-right" }),
             ),
-            h(
-              "cb-tool-button",
+            ToolButton(
               {
-                icon: "",
                 act: "reload",
-                class: "browser-nav",
+                className: "browser-nav",
                 ref: (el) => tooltip(el, "Reload"),
               },
-              h("span", { class: "px-icon px-reload" }),
+              Span({ class: "px-icon px-reload" }),
             ),
-            h(
-              "form",
+            Form(
               {
                 class: "browser-url-form",
                 onSubmit: (e) => {
@@ -899,27 +898,24 @@ function BrowserBody(state, hooks) {
                 ref: hooks.onUrlInput,
               }),
             ),
-            h(
-              "cb-tool-button",
+            ToolButton(
               {
-                icon: "",
                 act: "go",
-                class: "browser-nav",
+                className: "browser-nav",
                 ref: (el) => tooltip(el, "Go"),
               },
-              h("span", { class: "px-icon px-enter-key" }),
+              Span({ class: "px-icon px-enter-key" }),
             ),
           ),
-          h(
-            "span",
+          Span(
             {
               class: () => "browser-throbber" + (hooks.loading() ? " is-loading" : ""),
               ref: hooks.onThrobber,
             },
-            h("span", { class: "px-icon px-globe" }),
+            Span({ class: "px-icon px-globe" }),
           ),
         ),
-        h("iframe", {
+        Iframe({
           class: "browser-frame",
           referrerpolicy: "no-referrer",
           sandbox: "",
@@ -929,19 +925,16 @@ function BrowserBody(state, hooks) {
     ),
     Statusbar(
       { className: "browser-status cb-selectable" },
-      h(
-        "button",
-        {
-          type: "button",
-          class: () => "browser-sidebar-toggle" + (hooks.sidebarVisible() ? " is-active" : ""),
-          "aria-pressed": () => (hooks.sidebarVisible() ? "true" : "false"),
-          "aria-label": () => (hooks.sidebarVisible() ? "Hide sidebar" : "Show sidebar"),
-          ref: hooks.onSidebarToggle,
-          onClick: hooks.onToggleSidebar,
-        },
-        h("span", { class: "px-icon px-sidebar", "aria-hidden": "true" }),
-      ),
-      h("span", { class: "browser-status-text", text: hooks.serverCountText }),
+      Button({
+        className: () =>
+          "browser-sidebar-toggle" + (hooks.sidebarVisible() ? " is-active" : ""),
+        "aria-pressed": () => (hooks.sidebarVisible() ? "true" : "false"),
+        ariaLabel: () => (hooks.sidebarVisible() ? "Hide sidebar" : "Show sidebar"),
+        ref: hooks.onSidebarToggle,
+        onClick: hooks.onToggleSidebar,
+        label: Span({ class: "px-icon px-sidebar", "aria-hidden": "true" }),
+      }),
+      Span({ class: "browser-status-text", text: hooks.serverCountText }),
     ),
   );
 }

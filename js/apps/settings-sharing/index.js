@@ -4,7 +4,21 @@
 // on hostname save so connected peers pick up the new name immediately.
 
 import { createMutable, onMount } from "solid-js";
-import { defineApp, importCss, h, VStack, HStack, Box, Label, Checkbox, TextField } from "pc-ui";
+import {
+  defineApp,
+  importCss,
+  VStack,
+  HStack,
+  Box,
+  Label,
+  Checkbox,
+  TextField,
+  Container,
+  Span,
+  Button,
+  List,
+  ListItem,
+} from "pc-ui";
 
 import { tooltip } from "../../tooltip.js";
 import {
@@ -139,7 +153,7 @@ function SettingsSharing() {
     // Mixed string+element children under one parent confuse Solid's
     // universal insert (the leading text gets dropped); use innerHTML
     // via a ref so the bolded `/Network` lands intact.
-    h("div", {
+    Container({
       class: "cb-sharing-blurb",
       ref: (el) => {
         el.innerHTML =
@@ -169,17 +183,13 @@ function SettingsSharing() {
               }
             },
           }),
-          h(
-            "button",
-            {
-              type: "button",
-              class: "cb-sharing-shuffle",
-              onClick: shuffleHostname,
-              ref: (el) => tooltip(el, "Generate a new name"),
-            },
-            h("span", { class: "px-icon px-reload" }),
-          ),
-          h("button", { class: "cb-sharing-save", onClick: saveHostname }, "Save"),
+          Button({
+            className: "cb-sharing-shuffle",
+            onClick: shuffleHostname,
+            ref: (el) => tooltip(el, "Generate a new name"),
+            label: Span({ class: "px-icon px-reload" }),
+          }),
+          Button({ className: "cb-sharing-save", onClick: saveHostname, label: "Save" }),
         ),
       ),
 
@@ -187,22 +197,25 @@ function SettingsSharing() {
       Box(
         { className: "cb-sharing-row" },
         Label({ text: "Shared Folders", className: "cb-sharing-label" }),
-        h("ul", { class: "cb-sharing-folders" }, () =>
+        List({ class: "cb-sharing-folders" }, () =>
           s.sharedPaths.length === 0
-            ? [h("li", { class: "empty-state cb-sharing-folder-empty" }, "No folders shared.")]
+            ? [ListItem({ class: "empty-state cb-sharing-folder-empty" }, "No folders shared.")]
             : s.sharedPaths.map((p) => renderFolderRow(p, removeFolder)),
         ),
         Box(
           { className: "cb-sharing-add-row" },
-          h("button", { class: "cb-sharing-add-btn", onClick: onAddFolder }, "Add Folder…"),
+          Button({
+            className: "cb-sharing-add-btn",
+            onClick: onAddFolder,
+            label: "Add Folder…",
+          }),
         ),
       ),
 
       // Status line — always mounted; visibility toggled via the
       // `hidden` attribute so we don't have to deal with the
       // function-children-with-siblings quirk.
-      h(
-        "div",
+      Container(
         {
           class: "cb-sharing-status",
           hidden: () => !s.status,
@@ -218,7 +231,7 @@ function SettingsSharing() {
       onChange: onWebToggle,
       label: "Serve my web site",
     }),
-    h("div", {
+    Container({
       class: "cb-sharing-blurb",
       ref: (el) => {
         el.innerHTML =

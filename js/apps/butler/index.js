@@ -4,7 +4,7 @@
 //
 // Real pc-ui port: the window chrome (cb-window) is mounted via
 // defineApp; the body is a declarative Solid component using VStack/
-// HStack/Box/TextArea/Label/h() — no more template.html, no more
+// HStack / Box / TextArea / Label / widget catalog — no more template.html, no more
 // hand-wired querySelectors. The mouth canvas waveform paint, the SAM
 // audio routing, the WebLLM streaming loop, and the tray icon stay
 // imperative because they're not UI — they're side effects driven from
@@ -16,7 +16,19 @@
 // sync with playback.
 
 import { createMutable, createEffect, onCleanup, onMount } from "solid-js";
-import { defineApp, importCss, h, HStack, VStack, Box, Checkbox } from "pc-ui";
+import {
+  defineApp,
+  importCss,
+  HStack,
+  VStack,
+  Box,
+  Container,
+  Span,
+  Canvas,
+  TextArea,
+  Checkbox,
+  Select,
+} from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 
@@ -841,20 +853,13 @@ function Butler() {
 
     // Build the cb-select dropdown for Model + Voice. The pc-ui Select
     // widget produces a native <select>; we want the OS-chrome cb-select
-    // popup that matches the rest of the desktop, so we drop to raw h()
-    // with the custom element. cb-select doesn't observe attributes —
-    // its `value` is an IDL setter — so we assign through the element
-    // reference in the ref callback (after options are populated, since
-    // options-init resets value if the current value isn't in the list).
+    // popup that matches the rest of the desktop, so we use the Select
+    // widget (which wraps cb-select internally).
     function cbSelectFor({ initialValue, options, onChange }) {
-      return h("cb-select", {
-        ref: (el) => {
-          /** @type {any} */ (el).options = options;
-          /** @type {any} */ (el).value = initialValue;
-          el.addEventListener("change", (e) => {
-            onChange(/** @type {any} */ (e).detail?.value ?? /** @type {any} */ (el).value);
-          });
-        },
+      return Select({
+        value: initialValue,
+        options,
+        onChange,
       });
     }
 
@@ -864,7 +869,7 @@ function Butler() {
           { gap: 10 },
           Box(
             { className: "butler-settings-row" },
-            h("span", {}, "Model"),
+            Span({}, "Model"),
             cbSelectFor({
               initialValue: form.model,
               options: MODELS.map((m) => ({
@@ -890,7 +895,7 @@ function Butler() {
           ),
           Box(
             { className: "butler-settings-row" },
-            h("span", {}, "Voice"),
+            Span({}, "Voice"),
             cbSelectFor({
               initialValue: form.engine,
               options: VOICE_ENGINES.map((e) => ({ value: e.id, label: e.label })),
@@ -930,17 +935,16 @@ function Butler() {
   // ── Component tree ────────────────────────────────────────────────
   //
   // Reactive CSS class on the outer shell (the asleep / ready toggle)
-  // and the state label text use raw h() with function-valued `class`
+  // and the state label text use Container with function-valued `class`
   // and child — h.js installs an effect per such prop. The widget
   // primitives (Box, VStack, HStack) take static className strings
   // since the renderer's writeStyleProp doesn't track functions inside
   // a nested `style: {className}`. Where the layout needs a static
   // class, we use the widgets; where it needs a reactive class, we
-  // drop to h() directly. The same applies to children that need to
+  // use Container / Span directly. The same applies to children that need to
   // re-render on state changes (the state label).
 
-  return h(
-    "div",
+  return Container(
     { class: () => shellClass() },
     HStack(
       { style: { alignItems: "stretch", height: "100%", boxSizing: "border-box" } },
@@ -949,20 +953,19 @@ function Butler() {
         { className: "butler-side" },
         Box(
           { className: "butler-face" },
-          h("div", {
+          Container({
             class: "butler-character",
             onClick: onCharacterClick,
           }),
-          h("canvas", {
-            class: "butler-mouth",
+          Canvas({
+            className: "butler-mouth",
             "aria-hidden": "true",
             ref: (el) => {
               mouthEl = /** @type {HTMLCanvasElement} */ (el);
             },
           }),
         ),
-        h(
-          "div",
+        Container(
           {
             class: "butler-state-label",
             onClick: onEscClicked,
@@ -977,7 +980,7 @@ function Butler() {
           className: "butler-main",
           style: { flex: "1 1 auto", display: "flex", flexDirection: "column", minWidth: 0 },
         },
-        h("div", {
+        Container({
           class: "butler-reply cb-selectable",
           ref: (el) => {
             replyEl = el;
@@ -985,12 +988,12 @@ function Butler() {
         }),
         Box(
           { className: "butler-input-row" },
-          h("span", {
+          Span({
             class: "px-icon px-chevron-right butler-prompt",
             "aria-hidden": "true",
           }),
-          h("textarea", {
-            class: "butler-input",
+          TextArea({
+            className: "butler-input",
             placeholder: "Enter query…",
             rows: 1,
             disabled: () => inputDisabled(),

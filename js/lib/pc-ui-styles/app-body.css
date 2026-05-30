@@ -1,11 +1,24 @@
 /* Body wrapper for pc-ui apps. defineApp creates a .pcui-app-body div
    inside the cb-body shadow root and renders the component tree into
    it. Reset inherited margins, pin the UI typeface, set the base text
-   color; per-widget sheets handle everything below. */
+   color; per-widget sheets handle everything below.
+
+   `cb-window > cb-body` is a flex column from the outside (see
+   css/cb-window.css), so children of cb-body's shadow root are flex
+   items. We make .pcui-app-body fill that flex slot as a column itself
+   so app roots that want full-window layout (`.glyphs-body`,
+   `.tasks-body`, etc.) get a determined parent height for their
+   `height: 100%` / `flex: 1` rules. Apps that size to content (calc,
+   clock) just become non-stretching flex children — their VStack root
+   still sizes to its content. */
 
 .pcui-app-body {
   margin: 0;
   font-family: 'VT323', monospace;
   color: rgb(var(--c-fg) / 0.9);
-  display: block;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
 }

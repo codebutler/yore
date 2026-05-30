@@ -24,9 +24,7 @@ export { h } from "./renderer.js";
 export { Box, Text, Image } from "../pc-ui/primitives.js";
 export { VStack, HStack, Grid } from "../pc-ui/widgets/stack.js";
 export { Label } from "../pc-ui/widgets/label.js";
-// DOM-specific Button (real <button>) overrides the universal Box-
-// backed Button that pc-ui-canvas still re-exports as its fallback.
-export { Button } from "./widgets/button.js";
+export { Button } from "../pc-ui/widgets/button.js";
 export { Icon } from "../pc-ui/widgets/icon.js";
 // Track-spec helpers (fr/px/percent/minmax/auto) live in
 // pc-ui-recipes/grid.js. Not re-exported here — no app uses them

@@ -5,14 +5,27 @@
 // plan).
 //
 // Built on pc-ui (Solid + the universal widget library). The shell —
-// toolbar, sidebar shell, view host — is declarative `h()`; the view
+// toolbar, sidebar shell, view host — is declarative via the pc-ui widget catalog; the view
 // bodies (month grid, week/day timeline, agenda list) and the sidebar's
 // mini-month + category checkboxes stay imperative because they're
 // complex per-render DOM rebuilds where the reactive overhead wouldn't
 // pay for itself.
 
 import { createMutable, createEffect, onMount, onCleanup } from "solid-js";
-import { defineApp, importCss, h, VStack, HStack, Tabs } from "pc-ui";
+import {
+  defineApp,
+  importCss,
+  VStack,
+  HStack,
+  Tabs,
+  Container,
+  Aside,
+  Main,
+  Span,
+  Button,
+  Toolbar,
+  List,
+} from "pc-ui";
 
 import { now } from "../../time.js";
 import { toggleAppVisibility } from "../../app-registry.js";
@@ -218,71 +231,57 @@ function Calendar() {
     { className: "cal-body" },
     // Toolbar: view tabs on the left, nav (prev/today/next) + title in
     // the middle, + new event on the right.
-    h(
-      "cb-toolbar",
-      { class: "cal-toolbar" },
+    Toolbar(
+      { className: "cal-toolbar" },
       Tabs({
         className: "cal-view-tabs",
         value: () => s.view,
         onChange: switchView,
         items: [
-          { value: "month", label: h("span", { class: "px-icon px-grid-2x2" }), title: "Month", ariaLabel: "Month" },
-          { value: "week", label: h("span", { class: "px-icon px-calendar-weeks" }), title: "Week", ariaLabel: "Week" },
-          { value: "day", label: h("span", { class: "px-icon px-calendar" }), title: "Day", ariaLabel: "Day" },
-          { value: "agenda", label: h("span", { class: "px-icon px-bulletlist" }), title: "Agenda", ariaLabel: "Agenda" },
+          { value: "month", label: Span({ class: "px-icon px-grid-2x2" }), title: "Month", ariaLabel: "Month" },
+          { value: "week", label: Span({ class: "px-icon px-calendar-weeks" }), title: "Week", ariaLabel: "Week" },
+          { value: "day", label: Span({ class: "px-icon px-calendar" }), title: "Day", ariaLabel: "Day" },
+          { value: "agenda", label: Span({ class: "px-icon px-bulletlist" }), title: "Agenda", ariaLabel: "Agenda" },
         ],
       }),
-      h(
-        "button",
-        {
-          class: "cal-btn cal-nav-prev",
-          title: "Previous",
-          "aria-label": "Previous",
-          onClick: () => navigate(-1),
-        },
-        h("span", { class: "px-icon px-chevron-left" }),
-      ),
-      h(
-        "button",
-        {
-          class: "cal-btn cal-nav-today",
-          title: "Jump to today",
-          "aria-label": "Jump to today",
-          onClick: jumpToday,
-        },
-        h("span", { class: "px-icon px-calendar-2" }),
-      ),
-      h(
-        "button",
-        {
-          class: "cal-btn cal-nav-next",
-          title: "Next",
-          "aria-label": "Next",
-          onClick: () => navigate(+1),
-        },
-        h("span", { class: "px-icon px-chevron-right" }),
-      ),
-      h("span", { class: "cal-title-label" }, () => headerFor(s.view, s.focusDate)),
-      h("span", { class: "cal-spacer" }),
-      h(
-        "button",
-        {
-          class: "cal-btn cal-new-btn",
-          title: "New event",
-          "aria-label": "New event",
-          onClick: () =>
-            openEditor({ defaultDate: s.focusDate }).catch((e) =>
-              console.error("[calendar] open editor:", e),
-            ),
-        },
-        h("span", { class: "px-icon px-plus" }),
-      ),
+      Button({
+        className: "cal-btn cal-nav-prev",
+        title: "Previous",
+        ariaLabel: "Previous",
+        onClick: () => navigate(-1),
+        label: Span({ class: "px-icon px-chevron-left" }),
+      }),
+      Button({
+        className: "cal-btn cal-nav-today",
+        title: "Jump to today",
+        ariaLabel: "Jump to today",
+        onClick: jumpToday,
+        label: Span({ class: "px-icon px-calendar-2" }),
+      }),
+      Button({
+        className: "cal-btn cal-nav-next",
+        title: "Next",
+        ariaLabel: "Next",
+        onClick: () => navigate(+1),
+        label: Span({ class: "px-icon px-chevron-right" }),
+      }),
+      Span({ class: "cal-title-label" }, () => headerFor(s.view, s.focusDate)),
+      Span({ class: "cal-spacer" }),
+      Button({
+        className: "cal-btn cal-new-btn",
+        title: "New event",
+        ariaLabel: "New event",
+        onClick: () =>
+          openEditor({ defaultDate: s.focusDate }).catch((e) =>
+            console.error("[calendar] open editor:", e),
+          ),
+        label: Span({ class: "px-icon px-plus" }),
+      }),
     ),
     // Split: sidebar (imperative mini-month + categories) + view host.
     HStack(
       { className: "cal-split", flex: "1 1 auto" },
-      h(
-        "aside",
+      Aside(
         {
           class: "cal-sidebar",
           ref: (el) => {
@@ -292,37 +291,31 @@ function Calendar() {
         // The sidebar shell the imperative `mount` helper expects: it
         // queries `.cal-minimonth`, `.cal-mm-*`, and `.cal-cat-list` to
         // hang its own DOM off.
-        h(
-          "div",
+        Container(
           { class: "cal-minimonth" },
-          h(
-            "div",
+          Container(
             { class: "cal-mm-head" },
-            h(
-              "button",
-              { class: "cal-mm-prev", title: "Previous month" },
-              h("span", { class: "px-icon px-chevron-left" }),
+            Button(
+              { className: "cal-mm-prev", title: "Previous month" },
+              Span({ class: "px-icon px-chevron-left" }),
             ),
-            h("span", { class: "cal-mm-label" }),
-            h(
-              "button",
-              { class: "cal-mm-next", title: "Next month" },
-              h("span", { class: "px-icon px-chevron-right" }),
+            Span({ class: "cal-mm-label" }),
+            Button(
+              { className: "cal-mm-next", title: "Next month" },
+              Span({ class: "px-icon px-chevron-right" }),
             ),
           ),
-          h("div", { class: "cal-mm-grid" }),
+          Container({ class: "cal-mm-grid" }),
         ),
-        h(
-          "div",
+        Container(
           { class: "cal-sidebar-section" },
-          h("div", { class: "cal-sidebar-heading" }, "Categories"),
-          h("ul", { class: "cal-cat-list" }),
+          Container({ class: "cal-sidebar-heading" }, "Categories"),
+          List({ class: "cal-cat-list" }),
         ),
       ),
-      h(
-        "main",
+      Main(
         { class: "cal-main" },
-        h("div", {
+        Container({
           class: "cal-view-host",
           ref: (el) => {
             viewHostEl = el;

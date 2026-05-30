@@ -30,6 +30,26 @@ export function Section(props, ...children) {
   return h("section", props || {}, ...children);
 }
 
+/** `<main>` — primary content landmark. */
+export function Main(props, ...children) {
+  return h("main", props || {}, ...children);
+}
+
+/** `<nav>` — navigation landmark. */
+export function Nav(props, ...children) {
+  return h("nav", props || {}, ...children);
+}
+
+/** `<header>` — banner / page-header landmark. */
+export function Header(props, ...children) {
+  return h("header", props || {}, ...children);
+}
+
+/** `<footer>` — page-footer landmark. */
+export function Footer(props, ...children) {
+  return h("footer", props || {}, ...children);
+}
+
 /** Heading — `level: 1..6` (defaults to 1). */
 export function Heading(props, ...children) {
   const { level, ...rest } = props || {};

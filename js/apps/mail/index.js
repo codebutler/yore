@@ -1,6 +1,6 @@
 // Mail — Outlook Express–style three-pane client (folders / list / preview).
 // Real-port to pc-ui: defineApp factory, Solid `createMutable` reactive
-// state, declarative shell via `h()` + Sidebar / Toolbar / Statusbar
+// state, declarative shell via the pc-ui widget catalog (Sidebar / Toolbar / Statusbar
 // widgets. The cb-table message list and the preview body stay imperative
 // (refs + direct mutation in selectFolder/selectMessage) — cb-table's API
 // is set-columns/set-data, and the preview body must rebuild via the
@@ -11,13 +11,19 @@ import { createMutable, onMount, onCleanup } from "solid-js";
 import {
   defineApp,
   importCss,
-  h,
   VStack,
   HStack,
   Sidebar,
   Toolbar,
   ToolButton,
   Statusbar,
+  Container,
+  Span,
+  Strong,
+  Divider,
+  Button,
+  Empty,
+  Table,
 } from "pc-ui";
 
 import { tooltip } from "../../tooltip.js";
@@ -463,7 +469,7 @@ function Mail() {
             el.addEventListener("click", onCompose);
           },
         },
-        h("span", { class: "px-icon px-pen-square" }),
+        Span({ class: "px-icon px-pen-square" }),
       ),
       ToolButton(
         {
@@ -474,7 +480,7 @@ function Mail() {
             el.addEventListener("click", onReply);
           },
         },
-        h("span", { class: "px-icon px-undo" }),
+        Span({ class: "px-icon px-undo" }),
       ),
       ToolButton(
         {
@@ -485,7 +491,7 @@ function Mail() {
             el.addEventListener("click", onForward);
           },
         },
-        h("span", { class: "px-icon px-forward" }),
+        Span({ class: "px-icon px-forward" }),
       ),
       ToolButton(
         {
@@ -496,15 +502,14 @@ function Mail() {
             el.addEventListener("click", onDelete);
           },
         },
-        h("span", { class: "px-icon px-delete" }),
+        Span({ class: "px-icon px-delete" }),
       ),
     ),
     HStack(
       { className: "mail-main", flex: "1 1 auto" },
       // Folders sidebar (declarative pc-ui Sidebar widget — own
       // shadow root, own CSS, doesn't need adoption).
-      h(
-        "div",
+      Container(
         {
           class: "mail-folders",
           ref: (el) => {
@@ -520,7 +525,7 @@ function Mail() {
           },
         }),
       ),
-      h("div", {
+      Container({
         class: "mail-splitter mail-splitter-v",
         ref: (el) => {
           wireSplitter(el, {
@@ -535,43 +540,40 @@ function Mail() {
           });
         },
       }),
-      h(
-        "div",
+      Container(
         { class: "mail-right", style: { flex: "1 1 auto" } },
-        h(
-          "div",
+        Container(
           {
             class: "mail-list-wrap",
             ref: (el) => {
               listWrapEl = el;
             },
           },
-          h("cb-table", {
-            class: "mail-list",
+          Table({
+            className: "mail-list",
             persist: "mail.list",
+            onRowClick: (detail) => {
+              if (detail?.row?.id) {
+                selectMessage(detail.row.id).catch((err) =>
+                  console.error("[mail] select:", err),
+                );
+              }
+            },
             ref: (el) => {
               listEl = el;
-              el.addEventListener("row-click", (e) => {
-                const detail = /** @type {any} */ (e).detail;
-                if (detail?.row?.id) {
-                  selectMessage(detail.row.id).catch((err) =>
-                    console.error("[mail] select:", err),
-                  );
-                }
-              });
             },
           }),
-          h("cb-empty", {
-            class: "mail-list-empty",
-            "data-overlay": "",
+          Empty({
+            className: "mail-list-empty",
+            overlay: true,
             hidden: true,
+            text: "No messages.",
             ref: (el) => {
               listEmptyEl = el;
-              el.textContent = "No messages.";
             },
           }),
         ),
-        h("div", {
+        Container({
           class: "mail-splitter mail-splitter-h",
           ref: (el) => {
             wireSplitter(el, {
@@ -586,18 +588,16 @@ function Mail() {
             });
           },
         }),
-        h(
-          "div",
+        Container(
           { class: "mail-preview cb-selectable" },
-          h("cb-empty", {
-            class: "mail-preview-empty",
+          Empty({
+            className: "mail-preview-empty",
+            text: "Select a message to preview.",
             ref: (el) => {
               previewEmptyEl = el;
-              el.textContent = "Select a message to preview.";
             },
           }),
-          h(
-            "div",
+          Container(
             {
               class: "mail-preview-content",
               hidden: true,
@@ -605,15 +605,13 @@ function Mail() {
                 previewContentEl = el;
               },
             },
-            h(
-              "div",
+            Container(
               { class: "mail-preview-headers" },
-              h(
-                "div",
+              Container(
                 {},
-                h("strong", {}, "From:"),
+                Strong({}, "From:"),
                 " ",
-                h("span", {
+                Span({
                   class: "mail-preview-from",
                   ref: (el) => {
                     previewFromEl = el;
@@ -623,39 +621,37 @@ function Mail() {
                   },
                 }),
               ),
-              h(
-                "div",
+              Container(
                 {},
-                h("strong", {}, "To:"),
+                Strong({}, "To:"),
                 " ",
-                h("span", {
+                Span({
                   class: "mail-preview-to",
                   ref: (el) => {
                     previewToEl = el;
                   },
                 }),
               ),
-              h(
-                "div",
+              Container(
                 {},
-                h("strong", {}, "Subject:"),
+                Strong({}, "Subject:"),
                 " ",
-                h("span", {
+                Span({
                   class: "mail-preview-subject",
                   ref: (el) => {
                     previewSubjectEl = el;
                   },
                 }),
               ),
-              h("div", {
+              Container({
                 class: "mail-preview-time",
                 ref: (el) => {
                   previewTimeEl = el;
                 },
               }),
             ),
-            h("hr", { class: "mail-preview-rule" }),
-            h("div", {
+            Divider({ class: "mail-preview-rule" }),
+            Container({
               class: "mail-preview-body",
               ref: (el) => {
                 previewBodyEl = el;
@@ -667,12 +663,10 @@ function Mail() {
     ),
     Statusbar(
       { className: "mail-statusbar" },
-      h(
-        "div",
+      Container(
         { class: "mail-identity" },
-        h("span", { class: "mail-identity-label" }, "Your address:"),
-        h(
-          "span",
+        Span({ class: "mail-identity-label" }, "Your address:"),
+        Span(
           {
             class: "mail-identity-value",
             ref: (el) => {
@@ -685,23 +679,21 @@ function Mail() {
           },
           me.signingPubkey,
         ),
-        h(
-          "button",
+        Button(
           {
-            type: "button",
-            class: "mail-btn mail-identity-copy",
-            "aria-label": "Copy address",
+            className: "mail-btn mail-identity-copy",
+            ariaLabel: "Copy address",
             disabled: () => state.copied,
             ref: (el) => {
               tooltip(el, "Copy full pubkey");
               el.addEventListener("click", copyAddress);
             },
           },
-          h("span", {
+          Span({
             class: "px-icon px-copy",
             hidden: () => state.copied,
           }),
-          h("span", {
+          Span({
             text: () => (state.copied ? "Copied!" : ""),
           }),
         ),

@@ -22,7 +22,10 @@ import { buttonRecipe } from "../../pc-ui-recipes/button.js";
  *   className?: any, ref?: any, [k: string]: any,
  * }} props
  */
-export function Button(props) {
+export function Button(props, ...children) {
+  // `children` are an alternative to the `label` prop — Button accepts
+  // either `Button({label: "Save"})` OR `Button({onClick: ...}, Span(...))`
+  // so the call site reads like the equivalent raw HTML.
   const {
     label,
     icon,
@@ -63,7 +66,20 @@ export function Button(props) {
     reactiveVariant || reactiveActive
       ? () => baseStyle(reactiveVariant ? variant() : variant, reactiveActive ? active() : active)
       : baseStyle(variant, active);
-  const content = icon ? Icon({ name: icon }) : Text(null, label);
+  // `label` may be a string, a node from Span()/etc., OR a function
+  // for reactive labels. Wrap strings/numbers/functions in Text so the
+  // renderer's text prop handles them; pass anything node-shaped through
+  // verbatim so an icon-span doesn't get stringified to "[object Object]".
+  // If varargs `children` are supplied, they win over `label` entirely.
+  const isPrimitive =
+    label == null || typeof label === "string" || typeof label === "number" || typeof label === "function";
+  const explicitContent = icon
+    ? [Icon({ name: icon })]
+    : children.length
+      ? children
+      : isPrimitive
+        ? [Text(null, label)]
+        : [label];
   return h(
     "button",
     {
@@ -76,6 +92,6 @@ export function Button(props) {
       ref,
       ...passthrough,
     },
-    content,
+    ...explicitContent,
   );
 }

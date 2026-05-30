@@ -84,7 +84,24 @@ async function renderCase(caseId) {
   // doesn't have to bail on a cache miss + reschedule (we render
   // exactly once per test).
   await prewarmImages(out.tree, baseUrl);
-  return renderBoxTree(out, { baseUrl });
+  const rendered = await renderBoxTree(out, { baseUrl });
+  // Carry the test's fuzzy spec along so the assertion sweep can match
+  // the discover-cases tolerance choice.
+  rendered.fuzzy = out.fuzzy || null;
+  return rendered;
+}
+
+// Match the discover-cases sweep: a strict pixel-equal at the global
+// tolerance OR a "within fuzzy spec" match (per-test maxDelta/maxPixels
+// from the WPT meta) both count as equal.
+function diffWithFuzzy(ours, theirs, fuzzy) {
+  const tol = fuzzy ? fuzzy.maxDelta : TOLERANCE;
+  const d = diffPixels(ours, theirs, tol);
+  if (d.equal) return d;
+  if (fuzzy && d.diffPixels <= fuzzy.maxPixels) {
+    return { ...d, equal: true, fuzzyAccepted: true };
+  }
+  return d;
 }
 
 async function prewarmImages(tree, baseUrl) {
@@ -138,7 +155,7 @@ for (const caseId of PASSING) {
       throw new Error(`baseline missing: ${path}\nRun: bun scripts/wpt/discover-cases.mjs`);
     }
     const theirs = await decodePng(readFileSync(path));
-    const d = diffPixels(ours, theirs, TOLERANCE);
+    const d = diffWithFuzzy(ours, theirs, ours.fuzzy);
     if (!d.equal) {
       const pct = ((d.diffPixels / d.totalPixels) * 100).toFixed(3);
       throw new Error(`${d.diffPixels}/${d.totalPixels} pixels differ (${pct}%), maxΔ=${d.maxDelta}`);
@@ -157,7 +174,7 @@ for (const [caseId, recordedReason] of Object.entries(KNOWN_FAILURES)) {
       throw new Error(`baseline missing for known-failure: ${path}`);
     }
     const theirs = await decodePng(readFileSync(path));
-    const d = diffPixels(ours, theirs, TOLERANCE);
+    const d = diffWithFuzzy(ours, theirs, ours.fuzzy);
     if (d.equal) {
       throw new Error(
         `now passes — remove ${JSON.stringify(caseId)} from KNOWN_FAILURES (was: ${recordedReason})`,

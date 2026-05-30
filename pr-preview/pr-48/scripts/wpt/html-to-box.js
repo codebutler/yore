@@ -375,8 +375,14 @@ export function buildBoxTree(html) {
   const rules = parseStylesheet(css);
 
   let foreign = null;
+  let fuzzy = null;
   walk(dom, (n) => {
     if (FOREIGN_TAGS.has(n.tag) && !foreign) foreign = n.tag;
+    // WPT fuzzy meta — `<meta name="fuzzy" content="maxDifference=A-B;
+    // totalPixels=C-D">`. The upper bounds (B, D) are what we tolerate.
+    if (n.tag === "meta" && n.attrs?.name === "fuzzy" && !fuzzy) {
+      fuzzy = parseFuzzy(n.attrs.content);
+    }
   });
 
   // Find body. WPT tests often omit <body> entirely; when the HTML
@@ -436,5 +442,28 @@ export function buildBoxTree(html) {
     }
   }
 
-  return { tree: root, viewport: { w: 800, h: 600 }, skipReason };
+  return { tree: root, viewport: { w: 800, h: 600 }, skipReason, fuzzy };
+}
+
+// Parse the WPT `fuzzy` meta-content. Two forms in the corpus:
+//   "maxDifference=A-B; totalPixels=C-D"
+//   "A-B; C-D"  (shorthand, same order)
+// We always take the upper bound of each range — that's the
+// max-acceptable for the test. Returns { maxDelta, maxPixels } or null
+// when the meta is malformed.
+function parseFuzzy(content) {
+  if (!content || typeof content !== "string") return null;
+  const parts = content.split(";").map((s) => s.trim()).filter(Boolean);
+  if (parts.length < 2) return null;
+  function range(part) {
+    // Strip optional "key=" prefix, then read N-M (we want M).
+    const v = part.replace(/^[a-zA-Z]+=/, "");
+    const m = v.match(/(\d+)\s*-\s*(\d+)/);
+    if (!m) return null;
+    return parseInt(m[2], 10);
+  }
+  const maxDelta = range(parts[0]);
+  const maxPixels = range(parts[1]);
+  if (maxDelta == null || maxPixels == null) return null;
+  return { maxDelta, maxPixels };
 }

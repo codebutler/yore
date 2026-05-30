@@ -110,11 +110,16 @@ const DROP_AT_CONVERT = new Set([
   "link",
   "meta",
   "title",
-  "br",
   "head",
   "body",
   "html",
 ]);
+
+// <br> isn't dropped — in inline-formatting contexts it acts as a
+// forced line break. In our row+wrap flex emulation, a child with
+// flex-basis: 100% pushes the next inline-block onto a fresh row.
+// We synthesize that box in `convert()` instead of dropping <br>.
+const FORCE_WRAP_TAGS = new Set(["br"]);
 
 // ── HTML → tree via Bun's HTMLRewriter (lol-html under the hood) ─────
 //
@@ -431,6 +436,13 @@ export function buildBoxTree(html) {
     // explicitly drop (head/style/script/etc.) or `body`/`html`/`p`-with-
     // instructions which are pure prose containers we want to skip.
     if (DROP_AT_CONVERT.has(node.tag)) return null;
+    if (FORCE_WRAP_TAGS.has(node.tag)) {
+      return {
+        style: { width: "100%", height: 0, flexBasis: "100%" },
+        children: [],
+        _forceWrap: true,
+      };
+    }
     const box = {
       tag: node.tag,
       id: node.attrs.id || null,

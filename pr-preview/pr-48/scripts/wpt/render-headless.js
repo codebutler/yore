@@ -75,7 +75,7 @@ function buildNode(spec, yoga) {
 }
 
 export async function renderBoxTree(input, opts = {}) {
-  const { tree, viewport } = input;
+  const { tree, viewport, viewportBackground } = input;
   const { ck, layout, paintTree, yoga } = await loadRenderer();
   const w = viewport.w;
   const h = viewport.h;
@@ -98,9 +98,17 @@ export async function renderBoxTree(input, opts = {}) {
   // (Chrome's UA-default `body { margin: 8px }` is zeroed out by the
   // NORMALIZE_CSS the discovery harness injects before screenshot, so
   // the baselines have content starting at (0, 0). We don't pad here.)
+  // CSS root-element background propagation (CSS-backgrounds-3 §2.11.2):
+  // the <html> background (or <body>'s if html has none) paints the
+  // canvas. The adapter extracts it onto input.viewportBackground.
+  const viewportStyle = { display: "flex", flexDirection: "column" };
+  if (viewportBackground) {
+    if (viewportBackground.color != null) viewportStyle.backgroundColor = viewportBackground.color;
+    if (viewportBackground.image != null) viewportStyle.backgroundImage = viewportBackground.image;
+  }
   const rootNode = { type: "root", props: {}, children: [], _parent: null, yoga: null };
   const viewportBox = buildNode(
-    { style: { display: "flex", flexDirection: "column" }, children: tree.children || [] },
+    { style: viewportStyle, children: tree.children || [] },
     yoga,
   );
   viewportBox._parent = rootNode;

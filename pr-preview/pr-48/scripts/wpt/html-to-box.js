@@ -450,6 +450,20 @@ export function buildBoxTree(html) {
     if (b) root.children.push(b);
   }
 
+  // CSS root-element background propagation (CSS-backgrounds-3 §2.11.2):
+  // the <html> element's background paints the viewport canvas; if the
+  // <html> background is absent the <body>'s background propagates
+  // instead. resolveStyle picks up either's CSS rules + inline-style
+  // declarations. The renderer reads viewportBackground off the box-tree
+  // root and paints it BEHIND everything else.
+  let htmlEl = null;
+  let bodyEl = null;
+  walk(dom, (n) => {
+    if (n.tag === "html" && !htmlEl) htmlEl = n;
+    if (n.tag === "body" && !bodyEl) bodyEl = n;
+  });
+  const viewportBackground = readPropagatedBackground(htmlEl, bodyEl);
+
   // Skip detection: any UNSUPPORTED_PROPS in any rule → mark.
   let skipReason = null;
   if (foreign) skipReason = `unsupported tag <${foreign}>`;
@@ -469,7 +483,32 @@ export function buildBoxTree(html) {
     }
   }
 
-  return { tree: root, viewport: { w: 800, h: 600 }, skipReason, fuzzy };
+  return { tree: root, viewport: { w: 800, h: 600 }, skipReason, fuzzy, viewportBackground };
+}
+
+// Resolve the viewport's propagated background per CSS-backgrounds-3
+// §2.11.2: the <html> root's `background-color` / `background-image`
+// paints the canvas; if html doesn't have one, <body>'s does.
+//
+// Caveat: the discovery harness injects `html, body { margin:0; padding:0;
+// background:white }` (NORMALIZE_CSS) before screenshot. That rule
+// CLOBBERS test stylesheet rules that target html/body (same specificity,
+// later source order) but LOSES to inline-style bg on html/body (inline
+// has higher specificity than selectors). To match Chrome's baselines,
+// we only propagate background from INLINE STYLE on html/body — sheet
+// rules are dropped, matching the normalized capture.
+function readPropagatedBackground(htmlEl, bodyEl) {
+  function inlineBg(el) {
+    if (!el || !el.attrs?.style) return null;
+    const decl = parseInlineStyle(el.attrs.style);
+    if (!decl) return null;
+    const expanded = expandShorthands(decl);
+    const out = {};
+    if (expanded["background-color"] != null) out.color = expanded["background-color"];
+    if (expanded["background-image"] != null) out.image = expanded["background-image"];
+    return out.color != null || out.image != null ? out : null;
+  }
+  return inlineBg(htmlEl) || inlineBg(bodyEl);
 }
 
 // Parse the WPT `fuzzy` meta-content. Two forms in the corpus:

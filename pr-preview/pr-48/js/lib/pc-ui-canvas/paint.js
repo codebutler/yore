@@ -132,11 +132,12 @@ function parseBorder(value, palette) {
   else if (ws?.type === "thick") widthPx = 5;
   if (v.style === "none" || v.style === "hidden") return null;
   if (widthPx <= 0) return null;
-  if (v.style !== "solid") return null;
+  if (!RENDERABLE_BORDER_STYLES.has(v.style)) return null;
+  const renderStyle = SOLID_FALLBACK_STYLES.has(v.style) ? "solid" : v.style;
   const colorStr = cssColorToString(v.color);
   const color = resolveColor(colorStr, palette, null);
   if (!color) return null;
-  return { width: widthPx, color };
+  return { width: widthPx, color, style: renderStyle };
 }
 
 // Border line-styles we render verbatim — anything else falls back to
@@ -195,8 +196,8 @@ function parseBorderSides(style, palette) {
     // If no longhand AND no shorthand → no border on this side.
     if (!styleSet && !widthSet && !colorSet && !base) return null;
 
-    // Resolved style: longhand > shorthand > "none"
-    const finalStyle = styleSet ? sideStyle : base ? "solid" : "none";
+    // Resolved style: longhand > shorthand > base shorthand > "none"
+    const finalStyle = styleSet ? sideStyle : base?.style || (base ? "solid" : "none");
     if (finalStyle === "none" || finalStyle === "hidden") return null;
     // We render solid + dashed + dotted; the other line-styles
     // (double, groove, ridge, inset, outset) fall back to solid for

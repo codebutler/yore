@@ -177,14 +177,61 @@ function paddingSidePx(v) {
   if (typeof v !== "object") return 0;
   if (v.type === "length-percentage") {
     const inner = v.value;
-    if (inner?.type === "dimension" && inner.value?.unit === "px") return inner.value.value;
-    if (inner?.type === "value" && inner.value?.unit === "px") return inner.value.value;
-    return 0;
+    if (inner?.type === "dimension") return absoluteUnitToPx(inner.value) || 0;
+    if (inner?.type === "value") return absoluteUnitToPx(inner.value) || 0;
+    return 0; // percentages need a basis we don't have here
   }
-  if (v.type === "dimension" && v.value?.unit === "px") return v.value.value;
-  if (v.type === "value" && v.value?.unit === "px") return v.value.value;
-  if (v.unit === "px") return v.value;
+  if (v.type === "dimension") return absoluteUnitToPx(v.value) || 0;
+  if (v.type === "value") return absoluteUnitToPx(v.value) || 0;
+  if (v.unit) return absoluteUnitToPx(v) || 0;
   return 0;
+}
+
+// {unit, value} → px number. Shared by paddingSides + yoga-bind's
+// dimension setters; both need the same conversion table (em→16,
+// vw→8, etc.) so a typed `1em` resolves consistently whether it's
+// applied as padding or as a width.
+//
+// Relative units (em/rem) approximate against a default 16px font;
+// vw/vh approximate against the standard 800×600 viewport. None of
+// the current call sites need cascaded font-size or actual viewport
+// dims — when they do, this helper sprouts an explicit `basis` arg.
+export function absoluteUnitToPx(d) {
+  if (!d || typeof d !== "object") return undefined;
+  const v = d.value;
+  switch (d.unit) {
+    case "px":
+      return v;
+    case "in":
+      return v * 96;
+    case "cm":
+      return (v * 96) / 2.54;
+    case "mm":
+      return (v * 96) / 25.4;
+    case "q":
+      return (v * 96) / (2.54 * 40);
+    case "pt":
+      return (v * 96) / 72;
+    case "pc":
+      return (v * 96) / 6;
+    case "em":
+      return v * 16;
+    case "rem":
+      return v * 16;
+    case "ch":
+      return v * 8;
+    case "ex":
+      return v * 8;
+    case "vw":
+      return v * 8;
+    case "vh":
+      return v * 6;
+    case "vmin":
+      return v * 6;
+    case "vmax":
+      return v * 8;
+  }
+  return undefined;
 }
 
 // LengthValue → px. lightningcss models a length under a few wrapping

@@ -5,7 +5,7 @@
 //
 // Real-port to pc-ui: defineApp is singleton-only and doesn't fit a
 // multi-instance document app, so Sheet drives mountWindow directly per
-// file but builds each window's body declaratively via h() / Statusbar.
+// file but builds each window's body declaratively via the pc-ui widget catalog.
 // Reactive state (createMutable on entry.ui) drives the banner, status
 // bar text, active cell-ref label, toolbar [is-active] flags, and the
 // writable flag (which disables every chrome control via reactive
@@ -18,7 +18,16 @@
 // (intentionally cross-module APIs) read/write it directly.
 
 import { createMutable } from "solid-js";
-import { importCss, h, Statusbar } from "pc-ui";
+import {
+  importCss,
+  Statusbar,
+  Container,
+  Span,
+  Button,
+  TextField,
+  Toolbar,
+  ShareStatus,
+} from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
@@ -407,30 +416,28 @@ export function create() {
   function SheetBody(entry) {
     const ui = entry.ui;
 
-    return h(
-      "div",
+    return Container(
       {
         class: "sheet-body",
         ref: (el) => {
           entry.bodyEl = el;
         },
       },
-      h("div", {
+      Container({
         class: "sheet-banner",
         hidden: () => ui.bannerText == null,
         text: () => ui.bannerText || "",
       }),
-      h(
-        "cb-toolbar",
-        { class: "sheet-toolbar" },
-        h("span", { class: "sheet-cellref", text: () => ui.cellRef }),
-        h("span", { class: "sheet-divider" }),
+      Toolbar(
+        { className: "sheet-toolbar" },
+        Span({ class: "sheet-cellref", text: () => ui.cellRef }),
+        Span({ class: "sheet-divider" }),
         ...STYLE_BTNS.map((spec) => cmdBtn(entry, spec)),
-        h("span", { class: "sheet-divider" }),
+        Span({ class: "sheet-divider" }),
         ...ALIGN_BTNS.map((spec) => cmdBtn(entry, spec)),
-        h("span", { class: "sheet-divider" }),
+        Span({ class: "sheet-divider" }),
         ...NUMFMT_BTNS.map((spec) => fmtBtn(entry, spec)),
-        h("span", { class: "sheet-divider" }),
+        Span({ class: "sheet-divider" }),
         iconBtn({
           className: "sheet-btn sheet-fancytext-btn",
           icon: "px-sparkles",
@@ -452,28 +459,25 @@ export function create() {
           },
         }),
       ),
-      h(
-        "div",
+      Container(
         { class: "sheet-formula-bar" },
-        h("span", { class: "sheet-formula-label" }, "fx"),
-        h("input", {
-          class: "sheet-formula-input",
-          type: "text",
+        Span({ class: "sheet-formula-label" }, "fx"),
+        TextField({
+          className: "sheet-formula-input",
           placeholder: "",
           readOnly: () => !ui.writable,
+          // The input's .value is driven imperatively from setActive
+          // (single source of truth for "what's in the active cell").
+          // Not bound back here so the user's in-progress typing isn't
+          // clobbered by a re-render.
           ref: (el) => {
             entry.formulaInput = el;
-            // The input's .value is driven imperatively from setActive
-            // (single source of truth for "what's in the active cell").
-            // Not bound back here so the user's in-progress typing isn't
-            // clobbered by a re-render.
           },
         }),
       ),
-      h(
-        "div",
+      Container(
         { class: "sheet-grid-wrap" },
-        h("div", {
+        Container({
           class: "sheet-grid-scroller",
           ref: (el) => {
             // The grid (2.6k cells, per-cell paint on edit) and the
@@ -496,9 +500,9 @@ export function create() {
       ),
       Statusbar(
         { className: "sheet-status" },
-        h("span", { class: "sheet-stat-summary", text: () => ui.statusSummary }),
-        h("span", { class: "sheet-stat-path", text: () => ui.statusPath }),
-        h("cb-share-status", {
+        Span({ class: "sheet-stat-summary", text: () => ui.statusSummary }),
+        Span({ class: "sheet-stat-path", text: () => ui.statusPath }),
+        ShareStatus({
           hidden: true,
           ref: (el) => {
             entry.shareStatusEl = el;
@@ -541,21 +545,17 @@ export function create() {
 
   function iconBtn(opts) {
     const { className, icon, title, onClick, disabled, ref, ...rest } = opts;
-    return h(
-      "button",
-      {
-        type: "button",
-        class: className,
-        onClick,
-        disabled,
-        ref: (el) => {
-          if (title) tooltip(el, title);
-          if (typeof ref === "function") ref(el);
-        },
-        ...rest,
+    return Button({
+      className,
+      onClick,
+      disabled,
+      ref: (el) => {
+        if (title) tooltip(el, title);
+        if (typeof ref === "function") ref(el);
       },
-      h("span", { class: "px-icon " + icon }),
-    );
+      label: Span({ class: "px-icon " + icon }),
+      ...rest,
+    });
   }
 
   // Construct the per-window state container. `state` is the sheet's

@@ -14,7 +14,7 @@
 //
 // Real-port to pc-ui: defineApp is singleton-only and doesn't fit a
 // multi-instance document app, so Paint drives mountWindow directly per
-// file but builds each window's body declaratively via h() / VStack /
+// file but builds each window's body declaratively via the pc-ui widget catalog (Container /
 // Statusbar. Reactive state (createMutable on the entry) drives the tool
 // palette is-active flags, brush-size pips, current swatch colors, and
 // the statusbar's status/coords text. The drawing canvas + preview +
@@ -22,7 +22,7 @@
 // API is the imperative 2D context + pointer-capture surface).
 
 import { createMutable, createEffect } from "solid-js";
-import { importCss, h, VStack, Statusbar } from "pc-ui";
+import { importCss, Statusbar, Container, Span, Button, Canvas, ShareStatus } from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
@@ -497,36 +497,30 @@ function mountBody(entry) {
 // pips, current swatches, and statusbar text are reactive on `entry.state`.
 function PaintBody(entry) {
   const state = entry.state;
-  return h(
-    "div",
+  return Container(
     { class: "paint-body" },
-    h(
-      "div",
+    Container(
       { class: "paint-workspace" },
-      h(
-        "div",
+      Container(
         { class: "paint-toolbox" },
-        h(
-          "div",
+        Container(
           { class: "paint-tools" },
           ...TOOL_BTNS.map((spec) => toolBtn(entry, spec)),
         ),
-        h(
-          "div",
+        Container(
           { class: "paint-sizes" },
           ...SIZE_PIPS.map((spec) => sizeBtn(entry, spec)),
         ),
       ),
-      h(
-        "div",
+      Container(
         {
           class: "paint-canvas-wrap",
           ref: (el) => {
             entry.canvasWrapEl = el;
           },
         },
-        h("canvas", {
-          class: () => {
+        Canvas({
+          className: () => {
             const base = "paint-canvas";
             const t = state.tool;
             if (t === "fill") return base + " tool-fill";
@@ -541,8 +535,8 @@ function PaintBody(entry) {
             entry.baseCtx = entry.base.getContext("2d");
           },
         }),
-        h("canvas", {
-          class: "paint-preview",
+        Canvas({
+          className: "paint-preview",
           width: 480,
           height: 320,
           ref: (el) => {
@@ -552,8 +546,8 @@ function PaintBody(entry) {
         }),
         // Cursor overlay for shared sessions. Hidden until Share is on;
         // kept in the DOM so its size/position track the canvas layer.
-        h("canvas", {
-          class: "paint-cursors",
+        Canvas({
+          className: "paint-cursors",
           width: 480,
           height: 320,
           hidden: true,
@@ -563,7 +557,7 @@ function PaintBody(entry) {
         }),
         // Dashed outline shown while dragging a handle to preview the
         // new canvas size before commit.
-        h("div", {
+        Container({
           class: "paint-resize-outline",
           hidden: true,
           ref: (el) => {
@@ -572,31 +566,26 @@ function PaintBody(entry) {
         }),
         ...HANDLE_EDGES.map((spec) => handleEl(entry, spec)),
       ),
-      h(
-        "div",
+      Container(
         { class: "paint-palette-row" },
-        h(
-          "div",
+        Container(
           { class: "paint-swatches" },
-          h(
-            "div",
+          Container(
             { class: "paint-current", onClick: () => swapSwatches(entry) },
             // Reactive `style` and `class` props both flow through the
-            // emotion path in the renderer (writeStyleProp), which only
-            // works while activeCss.current is set — i.e. during the
-            // initial render, not when a later effect re-runs. So for
-            // reactive inline backgrounds we capture the element via ref
-            // and write `style.background` directly inside a createEffect.
-            h("span", {
+            // emotion path in the renderer (writeStyleProp). For reactive
+            // inline backgrounds we capture the element via ref and
+            // write `style.background` directly inside a createEffect.
+            Span({
               class: "paint-swatch-bg",
               ref: (el) => createEffect(() => (el.style.background = state.bg)),
             }),
-            h("span", {
+            Span({
               class: "paint-swatch-fg",
               ref: (el) => createEffect(() => (el.style.background = state.fg)),
             }),
           ),
-          h("div", {
+          Container({
             class: "paint-palette",
             ref: (el) => {
               entry.paletteEl = /** @type {HTMLDivElement} */ (el);
@@ -608,10 +597,10 @@ function PaintBody(entry) {
     ),
     Statusbar(
       { className: "paint-statusbar" },
-      h("span", { class: "paint-status", text: () => state.statusText }),
-      h("span", { class: "paint-coords", text: () => state.coordsText }),
-      h("span", { class: "paint-spacer" }),
-      h("cb-share-status", {
+      Span({ class: "paint-status", text: () => state.statusText }),
+      Span({ class: "paint-coords", text: () => state.coordsText }),
+      Span({ class: "paint-spacer" }),
+      ShareStatus({
         hidden: true,
         ref: (el) => {
           entry.shareStatusEl = el;
@@ -623,47 +612,39 @@ function PaintBody(entry) {
 }
 
 function toolBtn(entry, { id, title, path }) {
-  return h(
-    "button",
-    {
-      type: "button",
-      class: () =>
-        "paint-tool" + (entry.state.tool === id ? " is-active" : ""),
-      "data-tool": id,
-      ref: (el) => {
-        tooltip(el, title);
-        el.addEventListener("click", () => {
-          activateWindow(entry.win);
-          setTool(entry, id);
-        });
-      },
+  return Button({
+    className: () =>
+      "paint-tool" + (entry.state.tool === id ? " is-active" : ""),
+    "data-tool": id,
+    ref: (el) => {
+      tooltip(el, title);
+      el.addEventListener("click", () => {
+        activateWindow(entry.win);
+        setTool(entry, id);
+      });
     },
-    svgPath(path),
-  );
+    label: svgPath(path),
+  });
 }
 
 function sizeBtn(entry, { size, title, indicator }) {
-  return h(
-    "button",
-    {
-      type: "button",
-      class: () =>
-        "paint-size" + (entry.state.size === size ? " is-active" : ""),
-      "data-size": size,
-      ref: (el) => {
-        tooltip(el, title);
-        el.addEventListener("click", () => {
-          activateWindow(entry.win);
-          setSize(entry, size);
-        });
-      },
+  return Button({
+    className: () =>
+      "paint-size" + (entry.state.size === size ? " is-active" : ""),
+    "data-size": size,
+    ref: (el) => {
+      tooltip(el, title);
+      el.addEventListener("click", () => {
+        activateWindow(entry.win);
+        setSize(entry, size);
+      });
     },
-    h("span", { style: { height: indicator + "px" } }),
-  );
+    label: Span({ style: { height: indicator + "px" } }),
+  });
 }
 
 function handleEl(entry, { edge, tooltip: tip }) {
-  return h("div", {
+  return Container({
     class: "paint-handle",
     "data-edge": edge,
     ref: (el) => {

@@ -11,13 +11,15 @@
 //   placeholder — string
 //   maxLength   — number
 //   min / max / step — for type="number" (and other numeric variants)
-//   disabled    — boolean
+//   disabled    — boolean (reactive ok)
+//   readOnly    — boolean (reactive ok)
 //   className   — extra class names
 //   autoFocus   — boolean; focuses the input after mount
 //   ref         — (el: HTMLInputElement) => void; captures the underlying
 //                 element so the caller can focus(), select(), or read .value
 //   type        — input type (default "text")
 //   autocomplete, spellcheck — passed through as HTML attrs
+//   onFocus / onBlur — extra event handlers
 
 import { h } from "../renderer.js";
 
@@ -34,6 +36,7 @@ export function TextField(props) {
     max,
     step,
     disabled,
+    readOnly,
     className,
     autoFocus,
     ariaLabel,
@@ -42,10 +45,13 @@ export function TextField(props) {
     type,
     autocomplete,
     spellcheck,
+    onFocus,
+    onBlur,
   } = props;
   return h("text-field", {
     value,
     disabled,
+    readOnly,
     placeholder,
     maxLength,
     min,
@@ -60,6 +66,8 @@ export function TextField(props) {
     onInput: (e) => onInput?.(e.target.value),
     onChange: (e) => onChange?.(e.target.value),
     onKeyDown: (e) => onKeyDown?.(e),
+    onFocus,
+    onBlur,
     ref: (el) => {
       if (autoFocus) queueMicrotask(() => el.focus());
       if (typeof ref === "function") ref(el);

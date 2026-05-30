@@ -32,9 +32,19 @@ export { Icon } from "../pc-ui/widgets/icon.js";
 // barrel because no app uses them — `cols: N` shorthand covers
 // today's call sites. Import directly if you need a richer template.
 
-// Canvas widget stub — the HTML5 <canvas> escape hatch is DOM-only
-// (needs a 2D context). On the Skia backend it's a no-op Box so apps
-// that import it don't crash; the draw callback is silently dropped.
+// DOM-only widget stubs — Canvas / Checkbox / Radio / Select wrap
+// native HTML elements that don't exist on the Skia surface. Apps
+// that depend on them are effectively DOM-only; on the canvas
+// backend they render as empty boxes so imports resolve.
 export function Canvas() {
+  return h("box", { style: null });
+}
+export function Checkbox() {
+  return h("box", { style: null });
+}
+export function Radio() {
+  return h("box", { style: null });
+}
+export function Select() {
   return h("box", { style: null });
 }

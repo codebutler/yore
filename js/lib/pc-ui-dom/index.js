@@ -30,8 +30,11 @@ export { Icon } from "../pc-ui/widgets/icon.js";
 // pc-ui-recipes/grid.js. Not re-exported here — no app uses them
 // today; the `cols: N` shorthand covers every call site.
 
-// DOM-only Canvas widget. Universal index doesn't export it (it
-// requires a 2D context); the canvas backend exports a no-op stub
-// with the same name so apps that import { Canvas } from "pc-ui"
-// don't fail to resolve.
+// DOM-only widgets. The universal pc-ui surface doesn't ship these
+// (they wrap native DOM primitives — <canvas>, <input>, <select>);
+// the canvas backend exports same-name stubs so apps that import
+// them from "pc-ui" don't fail to resolve.
 export { Canvas } from "./widgets/canvas.js";
+export { Checkbox } from "./widgets/checkbox.js";
+export { Radio } from "./widgets/radio.js";
+export { Select } from "./widgets/select.js";

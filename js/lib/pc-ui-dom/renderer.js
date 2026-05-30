@@ -18,7 +18,19 @@ const KIND_TO_TAG = {
   text: "span",
   image: "span",
   canvas: "canvas",
+  // DOM-only form elements. The canvas backend exports stubs for the
+  // widgets that produce these kinds; only the DOM walker actually
+  // renders them.
+  input: "input",
+  select: "select",
+  option: "option",
 };
+
+// IDL props that don't reflect cleanly through setAttribute — checked,
+// value, selected need direct property assignment so the live state
+// matches what the user sees. setProperty falls through to these for
+// the kinds above before the generic attribute path.
+const IDL_PROPS = new Set(["checked", "value", "selected", "disabled", "name", "type"]);
 
 const renderer = createRenderer({
   createElement(kind) {
@@ -49,6 +61,12 @@ const renderer = createRenderer({
     }
     if (name.startsWith("on") && typeof value === "function") {
       /** @type {any} */ (node)[name.toLowerCase()] = value;
+      return;
+    }
+    // Form-element IDL props need direct assignment so the live state
+    // matches user-visible state (input.checked, input.value, etc.).
+    if (IDL_PROPS.has(name)) {
+      /** @type {any} */ (node)[name] = value;
       return;
     }
     if (value == null) node.removeAttribute(name);

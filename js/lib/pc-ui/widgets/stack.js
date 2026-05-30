@@ -1,32 +1,30 @@
-// Stack widgets — VStack / HStack / Grid. Each one is a Box with a
-// recipe-shaped flex/grid style. No content prop; children come from
-// the call arguments and may be a static list OR a function (the
-// backend installs an effect that re-reconciles the child list).
+// Stack widgets — VStack / HStack / Grid. Each is a Box with a
+// flex/grid layout style. No content prop; children come from the
+// call arguments and may be a static list OR a function (the backend
+// installs an effect that re-reconciles the child list).
 //
 // `children` is intentionally the LAST argument so call sites read
 // like:  VStack({ padding: 8, gap: 4 }, child1, child2, ...)
+//
+// Common layout props pulled off the props bag explicitly so apps
+// can pass them ergonomically:  padding, gap, alignItems,
+// justifyContent, width, height, flex, className. Any other style
+// keys can be merged via `style: {...}`.
 
 import { Box } from "../primitives.js";
 
 export function VStack(props, ...children) {
-  const style = {
-    display: "flex",
-    flexDirection: "column",
-    padding: props?.padding,
-    gap: props?.gap,
-    alignItems: props?.alignItems,
-    justifyContent: props?.justifyContent,
-    width: props?.width,
-    height: props?.height,
-    flex: props?.flex,
-  };
-  return Box(style, ...resolveChildren(children));
+  return Box(stackStyle("column", props), ...resolveChildren(children));
 }
 
 export function HStack(props, ...children) {
-  const style = {
+  return Box(stackStyle("row", props), ...resolveChildren(children));
+}
+
+function stackStyle(direction, props) {
+  return {
     display: "flex",
-    flexDirection: "row",
+    flexDirection: direction,
     padding: props?.padding,
     gap: props?.gap,
     alignItems: props?.alignItems,
@@ -34,8 +32,9 @@ export function HStack(props, ...children) {
     width: props?.width,
     height: props?.height,
     flex: props?.flex,
+    className: props?.className,
+    ...(props?.style || null),
   };
-  return Box(style, ...resolveChildren(children));
 }
 
 export function Grid(props, ...children) {
@@ -51,6 +50,8 @@ export function Grid(props, ...children) {
     padding: props?.padding,
     width: props?.width,
     height: props?.height,
+    className: props?.className,
+    ...(props?.style || null),
   };
   return Box(style, ...resolveChildren(children));
 }

@@ -72,6 +72,17 @@ const renderer = createRenderer({
     } else if (name === "text") {
       node.props.text = value;
       applyYogaProp(node, "text", value);
+    } else if (name === "style" && value && typeof value === "object") {
+      // The DOM backend's writeStyleProp pulls non-CSS hints
+      // (onClick, state) out of the style object so the same widget
+      // recipe ({...recipe, onClick}) works on both backends. Mirror
+      // that here so canvas hit-test (which reads node.props.onClick)
+      // and the state-branch resolver (which reads node.props.active)
+      // see the same shape regardless of where the prop was set.
+      if ("onClick" in value) node.props.onClick = value.onClick;
+      if ("active" in value) node.props.active = value.active;
+      node.props.style = value;
+      applyYogaProp(node, "style", value);
     } else {
       node.props[name] = value;
       applyYogaProp(node, name, value);

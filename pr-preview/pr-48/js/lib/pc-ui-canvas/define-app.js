@@ -7,7 +7,7 @@
 
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { mountWindow } from "../../app-mount.js";
-import { render, setPaintCallback, schedulePaint } from "./renderer.js";
+import { render, setPaintCallback, schedulePaint, setProp } from "./renderer.js";
 import { activeWin } from "./active-win.js";
 import { layout } from "./layout.js";
 import { paintTree } from "./paint.js";
@@ -197,40 +197,38 @@ export function defineApp(cfg) {
             onThemeChange = () => schedulePaint();
             mq.addEventListener("change", onThemeChange);
 
+            // Hover / press state goes through the renderer's setProp
+            // — same path as the `active` prop apps set from widgets.
+            // setProp routes through createRenderer's setProperty
+            // callback, which writes the value AND schedules a paint,
+            // so a Solid effect on a tracked source can observe these
+            // states the same way it observes `active`.
             canvas.addEventListener("mousedown", (e) => {
               const { x, y } = pointInCanvas(e);
               pressed = findHit(rootNode, x, y);
-              if (pressed) {
-                pressed.props._press = true;
-                schedulePaint();
-              }
+              if (pressed) setProp(pressed, "_press", true);
             });
             canvas.addEventListener("mouseup", () => {
-              if (pressed) {
-                pressed.props._press = false;
-                schedulePaint();
-              }
+              if (pressed) setProp(pressed, "_press", false);
               pressed = null;
             });
             canvas.addEventListener("mouseleave", () => {
               if (pressed) {
-                pressed.props._press = false;
+                setProp(pressed, "_press", false);
                 pressed = null;
               }
               if (hovered) {
-                hovered.props._hover = false;
+                setProp(hovered, "_hover", false);
                 hovered = null;
               }
-              schedulePaint();
             });
             canvas.addEventListener("mousemove", (e) => {
               const { x, y } = pointInCanvas(e);
               const hit = findHit(rootNode, x, y);
               if (hit !== hovered) {
-                if (hovered) hovered.props._hover = false;
-                if (hit) hit.props._hover = true;
+                if (hovered) setProp(hovered, "_hover", false);
+                if (hit) setProp(hit, "_hover", true);
                 hovered = hit;
-                schedulePaint();
               }
             });
             canvas.addEventListener("click", (e) => {

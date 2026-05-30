@@ -153,23 +153,42 @@ function Calc() {
       { cols: 4, gap: 4 },
       Button({ label: "C", onClick: () => inputClear(s) }),
       Button({ label: "±", onClick: () => inputNegate(s) }),
-      Button({ icon: "pixelarticons/v1:percent", variant: "subtle", onClick: () => inputPercent(s) }),
+      Button({
+        icon: "pixelarticons/v1:percent",
+        variant: "subtle",
+        onClick: () => inputPercent(s),
+      }),
       Button({ label: "÷", variant: "subtle", active: isOp("/"), onClick: () => inputOp(s, "/") }),
 
       Button({ label: "7", onClick: () => inputDigit(s, "7") }),
       Button({ label: "8", onClick: () => inputDigit(s, "8") }),
       Button({ label: "9", onClick: () => inputDigit(s, "9") }),
-      Button({ icon: "close", variant: "subtle", active: isOp("*"), onClick: () => inputOp(s, "*") }),
+      Button({
+        icon: "close",
+        variant: "subtle",
+        active: isOp("*"),
+        onClick: () => inputOp(s, "*"),
+      }),
 
       Button({ label: "4", onClick: () => inputDigit(s, "4") }),
       Button({ label: "5", onClick: () => inputDigit(s, "5") }),
       Button({ label: "6", onClick: () => inputDigit(s, "6") }),
-      Button({ icon: "minus", variant: "subtle", active: isOp("-"), onClick: () => inputOp(s, "-") }),
+      Button({
+        icon: "minus",
+        variant: "subtle",
+        active: isOp("-"),
+        onClick: () => inputOp(s, "-"),
+      }),
 
       Button({ label: "1", onClick: () => inputDigit(s, "1") }),
       Button({ label: "2", onClick: () => inputDigit(s, "2") }),
       Button({ label: "3", onClick: () => inputDigit(s, "3") }),
-      Button({ icon: "plus", variant: "subtle", active: isOp("+"), onClick: () => inputOp(s, "+") }),
+      Button({
+        icon: "plus",
+        variant: "subtle",
+        active: isOp("+"),
+        onClick: () => inputOp(s, "+"),
+      }),
 
       Button({ label: "0", span: 2, onClick: () => inputDigit(s, "0") }),
       Button({ label: ".", onClick: () => inputDot(s) }),

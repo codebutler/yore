@@ -58,7 +58,9 @@ test("extractIcon: converts <polyline> to path-d (open path)", () => {
 });
 
 test("extractIcon: converts <rect> to path-d", () => {
-  const out = extractIcon(`<svg viewBox="0 0 24 24"><rect x="4" y="5" width="10" height="6"/></svg>`);
+  const out = extractIcon(
+    `<svg viewBox="0 0 24 24"><rect x="4" y="5" width="10" height="6"/></svg>`,
+  );
   expect(out.paths.length).toBe(1);
   expect(out.paths[0]).toMatch(/^M/);
 });
@@ -71,7 +73,9 @@ test("extractIcon: converts <circle> to path-d", () => {
 });
 
 test("extractIcon: converts <ellipse> to path-d", () => {
-  const out = extractIcon(`<svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="6" ry="3"/></svg>`);
+  const out = extractIcon(
+    `<svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="6" ry="3"/></svg>`,
+  );
   expect(out.paths.length).toBe(1);
   expect(out.paths[0]).toMatch(/A/);
 });

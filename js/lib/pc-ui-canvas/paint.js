@@ -59,7 +59,15 @@ function resolveStateBranches(style, state) {
 // Properties that inherit by default per CSS Cascade. We propagate
 // these from each box to its content + children before applying
 // child-specific style overrides.
-const INHERITED = ["color", "fontFamily", "fontSize", "fontWeight", "lineHeight", "textAlign", "letterSpacing"];
+const INHERITED = [
+  "color",
+  "fontFamily",
+  "fontSize",
+  "fontWeight",
+  "lineHeight",
+  "textAlign",
+  "letterSpacing",
+];
 
 function cascade(parent, own) {
   const out = {};
@@ -111,15 +119,6 @@ function firstKeyword(value, fallback) {
   return value ?? fallback;
 }
 
-function parseLen(v, fallback) {
-  if (typeof v === "number") return v;
-  if (typeof v === "string") {
-    const n = parseFloat(v);
-    return isNaN(n) ? fallback : n;
-  }
-  return fallback;
-}
-
 // ── lightningcss typed-value extractors ──────────────────────────────
 // Paint reads lightningcss-typed values straight off the style object
 // when the adapter pre-parsed them, OR triggers parseDeclaration() on
@@ -162,11 +161,16 @@ function parseBorder(value, palette) {
 // visible even if the texture isn't exact. CSS spec mandates the
 // fallback when a UA "doesn't support" a style.
 const RENDERABLE_BORDER_STYLES = new Set([
-  "solid", "dashed", "dotted", "double", "groove", "ridge", "inset", "outset",
+  "solid",
+  "dashed",
+  "dotted",
+  "double",
+  "groove",
+  "ridge",
+  "inset",
+  "outset",
 ]);
-const SOLID_FALLBACK_STYLES = new Set([
-  "double", "groove", "ridge", "inset", "outset",
-]);
+const SOLID_FALLBACK_STYLES = new Set(["double", "groove", "ridge", "inset", "outset"]);
 
 // Parse all four border sides into { top, right, bottom, left },
 // each one a { width, color } pair or null when the side has style
@@ -197,15 +201,15 @@ function parseBorderSides(style, palette) {
     const colorKey = `border${side}Color`;
     const sideKey = side.toLowerCase();
     const sideShorthand = { Top: stTop, Right: stRight, Bottom: stBottom, Left: stLeft }[side];
-    const sideStyle = sideKeyword(style[styleKey])
-      ?? sideKeyword(sideShorthand?.style)
-      ?? sideKeyword(shStyle?.[sideKey]);
-    const sideWidth = sideWidthPx(style[widthKey])
-      ?? sideWidthPx(sideShorthand?.width)
-      ?? sideWidthPx(shWidth?.[sideKey]);
-    const sideColorRaw = style[colorKey]
-      ?? sideShorthand?.color
-      ?? shColor?.[sideKey];
+    const sideStyle =
+      sideKeyword(style[styleKey]) ??
+      sideKeyword(sideShorthand?.style) ??
+      sideKeyword(shStyle?.[sideKey]);
+    const sideWidth =
+      sideWidthPx(style[widthKey]) ??
+      sideWidthPx(sideShorthand?.width) ??
+      sideWidthPx(shWidth?.[sideKey]);
+    const sideColorRaw = style[colorKey] ?? sideShorthand?.color ?? shColor?.[sideKey];
     const styleSet = sideStyle != null;
     const widthSet = sideWidth != null;
     const colorSet = sideColorRaw != null;
@@ -231,9 +235,7 @@ function parseBorderSides(style, palette) {
     let finalColor = baseColor;
     if (colorSet) {
       const concrete = resolveCurrentColor(sideColorRaw, style);
-      const colorStr = typeof concrete === "string"
-        ? concrete
-        : cssColorToString(concrete);
+      const colorStr = typeof concrete === "string" ? concrete : cssColorToString(concrete);
       const c = resolveColor(colorStr, palette, null);
       if (c) finalColor = c;
     }
@@ -265,7 +267,12 @@ function sideKeyword(v) {
 function expandSideShorthand(v) {
   if (v == null || typeof v !== "object") return null;
   if (Array.isArray(v)) return null;
-  if (v.top !== undefined || v.right !== undefined || v.bottom !== undefined || v.left !== undefined) {
+  if (
+    v.top !== undefined ||
+    v.right !== undefined ||
+    v.bottom !== undefined ||
+    v.left !== undefined
+  ) {
     return v;
   }
   return null;
@@ -318,15 +325,19 @@ function borderWidths(style, palette) {
     const widthKey = `border${s}Width`;
     const sideKey = s.toLowerCase();
     const sideShorthand = {
-      Top: style.borderTop, Right: style.borderRight,
-      Bottom: style.borderBottom, Left: style.borderLeft,
+      Top: style.borderTop,
+      Right: style.borderRight,
+      Bottom: style.borderBottom,
+      Left: style.borderLeft,
     }[s];
-    const sStyle = sideKeyword(style[styleKey])
-      ?? sideKeyword(sideShorthand?.style)
-      ?? sideKeyword(shStyle?.[sideKey]);
-    const sWidth = sideWidthPx(style[widthKey])
-      ?? sideWidthPx(sideShorthand?.width)
-      ?? sideWidthPx(shWidth?.[sideKey]);
+    const sStyle =
+      sideKeyword(style[styleKey]) ??
+      sideKeyword(sideShorthand?.style) ??
+      sideKeyword(shStyle?.[sideKey]);
+    const sWidth =
+      sideWidthPx(style[widthKey]) ??
+      sideWidthPx(sideShorthand?.width) ??
+      sideWidthPx(shWidth?.[sideKey]);
     const styleSet = sStyle != null;
     const widthSet = sWidth != null;
     if (!styleSet && !widthSet) return base; // shorthand only
@@ -358,9 +369,12 @@ function parsePaddingShorthand(value) {
   const parts = String(value)
     .split(/\s+/)
     .map((p) => parseFloat(p) || 0);
-  if (parts.length === 1) return { top: parts[0], right: parts[0], bottom: parts[0], left: parts[0] };
-  if (parts.length === 2) return { top: parts[0], right: parts[1], bottom: parts[0], left: parts[1] };
-  if (parts.length === 3) return { top: parts[0], right: parts[1], bottom: parts[2], left: parts[1] };
+  if (parts.length === 1)
+    return { top: parts[0], right: parts[0], bottom: parts[0], left: parts[0] };
+  if (parts.length === 2)
+    return { top: parts[0], right: parts[1], bottom: parts[0], left: parts[1] };
+  if (parts.length === 3)
+    return { top: parts[0], right: parts[1], bottom: parts[2], left: parts[1] };
   return { top: parts[0], right: parts[1], bottom: parts[2], left: parts[3] };
 }
 
@@ -452,11 +466,18 @@ function clampRadiiToBox(radii, w, h) {
 function makeRRect(ck, l, t, r, b, radii) {
   // CanvasKit accepts a typed array; we hand it raw numbers here.
   return Float32Array.of(
-    l, t, r, b,
-    radii.x[0], radii.y[0],
-    radii.x[1], radii.y[1],
-    radii.x[2], radii.y[2],
-    radii.x[3], radii.y[3],
+    l,
+    t,
+    r,
+    b,
+    radii.x[0],
+    radii.y[0],
+    radii.x[1],
+    radii.y[1],
+    radii.x[2],
+    radii.y[2],
+    radii.x[3],
+    radii.y[3],
   );
 }
 
@@ -588,9 +609,15 @@ function paintBackground(ck, skCanvas, node, style, palette) {
   // don't paint the border itself (style=dashed/dotted/etc. — paint
   // skips, but layout still reserves the space).
   const bw = borderWidths(style, palette);
-  let insetL = 0, insetT = 0, insetR = 0, insetB = 0;
+  let insetL = 0,
+    insetT = 0,
+    insetR = 0,
+    insetB = 0;
   if (clip === "padding-box" || clip === "content-box") {
-    insetT = bw.top; insetR = bw.right; insetB = bw.bottom; insetL = bw.left;
+    insetT = bw.top;
+    insetR = bw.right;
+    insetB = bw.bottom;
+    insetL = bw.left;
   }
   if (clip === "content-box") {
     const pad = parsePaddingShorthand(style.padding);
@@ -753,11 +780,7 @@ function paintBoxShadowsInset(ck, skCanvas, node, style, palette) {
       paint.setMaskFilter(blur);
     }
     skCanvas.save();
-    skCanvas.clipRRect(
-      makeRRect(ck, pl, pt, pr, pb, padRadii || zero),
-      ck.ClipOp.Intersect,
-      true,
-    );
+    skCanvas.clipRRect(makeRRect(ck, pl, pt, pr, pb, padRadii || zero), ck.ClipOp.Intersect, true);
     // Skia's drawDRRect requires the inner rrect to be CONTAINED in
     // the outer; if the void rect doesn't intersect the padding-box at
     // all (e.g. the shadow is offset so far it leaves the box entirely)
@@ -874,12 +897,7 @@ function paintBorder(ck, skCanvas, node, style, palette, ctx) {
     const zero = { x: [0, 0, 0, 0], y: [0, 0, 0, 0] };
     skCanvas.drawDRRect(
       makeRRect(ck, ol, ot, or, ob, outerRadii || zero),
-      makeRRect(
-        ck,
-        ol + b.width, ot + b.width,
-        or - b.width, ob - b.width,
-        innerRadii || zero,
-      ),
+      makeRRect(ck, ol + b.width, ot + b.width, or - b.width, ob - b.width, innerRadii || zero),
       fill,
     );
     fill.delete();
@@ -906,8 +924,10 @@ function paintBorder(ck, skCanvas, node, style, palette, ctx) {
   const ib = ob - bw.bottom;
 
   if (sides.top) paintBorderSide(ck, skCanvas, [ol, ot, or, ot, ir, it, il, it], sides.top.color);
-  if (sides.right) paintBorderSide(ck, skCanvas, [or, ot, or, ob, ir, ib, ir, it], sides.right.color);
-  if (sides.bottom) paintBorderSide(ck, skCanvas, [or, ob, ol, ob, il, ib, ir, ib], sides.bottom.color);
+  if (sides.right)
+    paintBorderSide(ck, skCanvas, [or, ot, or, ob, ir, ib, ir, it], sides.right.color);
+  if (sides.bottom)
+    paintBorderSide(ck, skCanvas, [or, ob, ol, ob, il, ib, ir, ib], sides.bottom.color);
   if (sides.left) paintBorderSide(ck, skCanvas, [ol, ob, ol, ot, il, it, il, ib], sides.left.color);
 }
 
@@ -937,7 +957,11 @@ function paintBorderImage(ck, skCanvas, node, style, palette, ctx) {
     const rawUrl = src.value?.url;
     if (!rawUrl || !ctx?.baseUrl) return false;
     let absUrl;
-    try { absUrl = new URL(rawUrl, ctx.baseUrl).href; } catch { return false; }
+    try {
+      absUrl = new URL(rawUrl, ctx.baseUrl).href;
+    } catch {
+      return false;
+    }
     img = getImage(absUrl);
     if (!img) {
       loadImage(absUrl)
@@ -972,15 +996,16 @@ function paintBorderImage(ck, skCanvas, node, style, palette, ctx) {
   // splitting). When the longhand is unset we synthesize that default
   // so a test with just `border-image-source: url(...)` renders the
   // 4 corners as expected.
-  const slice = style.borderImageSlice || sh?.slice || {
-    offsets: [
-      { type: "percentage", value: 1 },
-      { type: "percentage", value: 1 },
-      { type: "percentage", value: 1 },
-      { type: "percentage", value: 1 },
-    ],
-    fill: false,
-  };
+  const slice = style.borderImageSlice ||
+    sh?.slice || {
+      offsets: [
+        { type: "percentage", value: 1 },
+        { type: "percentage", value: 1 },
+        { type: "percentage", value: 1 },
+        { type: "percentage", value: 1 },
+      ],
+      fill: false,
+    };
   const offsets = slice?.offsets;
   if (!offsets || offsets.length < 4) return true;
   function sliceLen(o, basis) {
@@ -1018,15 +1043,16 @@ function paintBorderImage(ck, skCanvas, node, style, palette, ctx) {
   const wBottom = sideToBorderWidth(widthArr?.[2], bw.bottom, node.h, 1);
   const wLeft = sideToBorderWidth(widthArr?.[3], bw.left, node.w, 1);
 
-  const repeat = style.borderImageRepeat || sh?.repeat || { horizontal: "stretch", vertical: "stretch" };
+  const repeat = style.borderImageRepeat ||
+    sh?.repeat || { horizontal: "stretch", vertical: "stretch" };
   const hRep = repeat.horizontal || "stretch";
   const vRep = repeat.vertical || "stretch";
 
   // Corner destinations clip to the side widths. Corners ALWAYS draw
   // (CSS spec). Edges draw between corner pairs if the inner span is
   // positive (otherwise the edge collapses).
-  const innerW = (dr - dl) - wLeft - wRight;
-  const innerH = (db - dt) - wTop - wBottom;
+  const innerW = dr - dl - wLeft - wRight;
+  const innerH = db - dt - wTop - wBottom;
   const ddR = dr - wRight;
   const ddB = db - wBottom;
   const ddL = dl + wLeft;
@@ -1076,7 +1102,10 @@ function paintBorderImage(ck, skCanvas, node, style, palette, ctx) {
       // repeat — center-anchored, tiles spill into the span.
       const n = Math.ceil(span / baseTile);
       const startOff = (span - n * baseTile) / 2;
-      return Array.from({ length: n }, (_, i) => ({ off: startOff + i * baseTile, size: baseTile }));
+      return Array.from({ length: n }, (_, i) => ({
+        off: startOff + i * baseTile,
+        size: baseTile,
+      }));
     }
     const tilesH = tilesAlong(axisH, dstR - dstL, tileW);
     const tilesV = tilesAlong(axisV, dstB - dstT, tileH);
@@ -1087,7 +1116,12 @@ function paintBorderImage(ck, skCanvas, node, style, palette, ctx) {
         skCanvas.drawImageRect(
           img,
           srcRect,
-          ck.LTRBRect(dstL + th.off, dstT + tv.off, dstL + th.off + th.size, dstT + tv.off + tv.size),
+          ck.LTRBRect(
+            dstL + th.off,
+            dstT + tv.off,
+            dstL + th.off + th.size,
+            dstT + tv.off + tv.size,
+          ),
           null,
         );
       }
@@ -1097,9 +1131,12 @@ function paintBorderImage(ck, skCanvas, node, style, palette, ctx) {
 
   // 4 corners — always stretched per spec.
   if (wTop > 0 && wLeft > 0) drawRegion(0, 0, sL, sT, dl, dt, ddL, ddT, "stretch", "stretch");
-  if (wTop > 0 && wRight > 0) drawRegion(iw - sR, 0, iw, sT, ddR, dt, dr, ddT, "stretch", "stretch");
-  if (wBottom > 0 && wLeft > 0) drawRegion(0, ih - sB, sL, ih, dl, ddB, ddL, db, "stretch", "stretch");
-  if (wBottom > 0 && wRight > 0) drawRegion(iw - sR, ih - sB, iw, ih, ddR, ddB, dr, db, "stretch", "stretch");
+  if (wTop > 0 && wRight > 0)
+    drawRegion(iw - sR, 0, iw, sT, ddR, dt, dr, ddT, "stretch", "stretch");
+  if (wBottom > 0 && wLeft > 0)
+    drawRegion(0, ih - sB, sL, ih, dl, ddB, ddL, db, "stretch", "stretch");
+  if (wBottom > 0 && wRight > 0)
+    drawRegion(iw - sR, ih - sB, iw, ih, ddR, ddB, dr, db, "stretch", "stretch");
 
   // 4 edges — tile per the requested repeat per axis.
   if (sHorizFits && innerW > 0) {
@@ -1159,7 +1196,9 @@ function renderGradientToImage(ck, g, node, style, palette, ctx) {
   return img;
 }
 
-function clamp(v, lo, hi) { return Math.min(Math.max(v, lo), hi); }
+function clamp(v, lo, hi) {
+  return Math.min(Math.max(v, lo), hi);
+}
 
 // border-image-width / border-image-outset are 4-tuples of typed
 // values. Each entry is { type: "number"/"length"/"length-percentage"/
@@ -1247,10 +1286,15 @@ function paintBorderDashedDotted(ck, skCanvas, node, style, sides, palette) {
 }
 
 function uniformSolidBorder(sides) {
-  const t = sides.top, r = sides.right, b = sides.bottom, l = sides.left;
+  const t = sides.top,
+    r = sides.right,
+    b = sides.bottom,
+    l = sides.left;
   if (!t || !r || !b || !l) return false;
   if (t.width !== r.width || t.width !== b.width || t.width !== l.width) return false;
-  return colorsEqual(t.color, r.color) && colorsEqual(t.color, b.color) && colorsEqual(t.color, l.color);
+  return (
+    colorsEqual(t.color, r.color) && colorsEqual(t.color, b.color) && colorsEqual(t.color, l.color)
+  );
 }
 
 function colorsEqual(a, b) {
@@ -1293,9 +1337,15 @@ function paintContent(ck, skCanvas, node, style, ctx) {
 // background-clip chooses the area for image VISIBILITY.
 function namedBox(node, style, kind, palette) {
   const bw = borderWidths(style, palette);
-  let il = 0, it = 0, ir = 0, ib = 0;
+  let il = 0,
+    it = 0,
+    ir = 0,
+    ib = 0;
   if (kind === "padding-box" || kind === "content-box") {
-    it = bw.top; ir = bw.right; ib = bw.bottom; il = bw.left;
+    it = bw.top;
+    ir = bw.right;
+    ib = bw.bottom;
+    il = bw.left;
   }
   if (kind === "content-box") {
     const pad = parsePaddingShorthand(style.padding);
@@ -1318,9 +1368,15 @@ function namedBoxRadii(node, style, kind, palette) {
   const baseRadii = resolveRadii(parseBorderRadius(style, palette), node.w, node.h);
   if (!baseRadii) return null;
   const bw = borderWidths(style, palette);
-  let il = 0, it = 0, ir = 0, ib = 0;
+  let il = 0,
+    it = 0,
+    ir = 0,
+    ib = 0;
   if (kind === "padding-box" || kind === "content-box") {
-    it = bw.top; ir = bw.right; ib = bw.bottom; il = bw.left;
+    it = bw.top;
+    ir = bw.right;
+    ib = bw.bottom;
+    il = bw.left;
   }
   if (kind === "content-box") {
     const pad = parsePaddingShorthand(style.padding);
@@ -1355,9 +1411,24 @@ function namedBoxRadii(node, style, kind, palette) {
 // through the rounded edge.
 function clipToNamedBox(ck, skCanvas, clipRect, radii) {
   if (radii) {
-    skCanvas.clipRRect(makeRRect(ck, clipRect.x, clipRect.y, clipRect.x + clipRect.w, clipRect.y + clipRect.h, radii), ck.ClipOp.Intersect, true);
+    skCanvas.clipRRect(
+      makeRRect(
+        ck,
+        clipRect.x,
+        clipRect.y,
+        clipRect.x + clipRect.w,
+        clipRect.y + clipRect.h,
+        radii,
+      ),
+      ck.ClipOp.Intersect,
+      true,
+    );
   } else {
-    skCanvas.clipRect(ck.LTRBRect(clipRect.x, clipRect.y, clipRect.x + clipRect.w, clipRect.y + clipRect.h), ck.ClipOp.Intersect, true);
+    skCanvas.clipRect(
+      ck.LTRBRect(clipRect.x, clipRect.y, clipRect.x + clipRect.w, clipRect.y + clipRect.h),
+      ck.ClipOp.Intersect,
+      true,
+    );
   }
 }
 
@@ -1400,12 +1471,11 @@ function computePosOffset(pos, originSize, imageSize) {
     // `side+offset`: position is measured from the named edge (left/top
     // → start, right/bottom → end). Offset units (px or %) follow the
     // same resolution as a plain background-position value.
-    const offsetPx = pos.offset.kind === "px"
-      ? pos.offset.value
-      : (pos.offset.value / 100) * (originSize - imageSize);
-    return pos.base === "end"
-      ? (originSize - imageSize) - offsetPx
-      : offsetPx;
+    const offsetPx =
+      pos.offset.kind === "px"
+        ? pos.offset.value
+        : (pos.offset.value / 100) * (originSize - imageSize);
+    return pos.base === "end" ? originSize - imageSize - offsetPx : offsetPx;
   }
   return 0;
 }
@@ -1491,7 +1561,12 @@ function getBackgroundRepeat(value, palette) {
 // gradient code did, so this is backward-compatible for unsized
 // gradients (the default fallback when no explicit bg-size is set).
 function paintTiledLayer(ck, skCanvas, node, style, ctx, paintOne) {
-  const origin = namedBox(node, style, firstKeyword(style.backgroundOrigin, "padding-box"), ctx.palette);
+  const origin = namedBox(
+    node,
+    style,
+    firstKeyword(style.backgroundOrigin, "padding-box"),
+    ctx.palette,
+  );
   if (origin.w <= 0 || origin.h <= 0) return;
   const sizeSpec = getBackgroundSize(style.backgroundSize, ctx.palette);
   const sized = sizedFromSpec(sizeSpec, origin);
@@ -1596,7 +1671,12 @@ function paintBackgroundImage(ck, skCanvas, node, style, ctx) {
 
   // background-origin: area for image POSITION (default padding-box).
   // background-clip: area for image VISIBILITY (default border-box).
-  const origin = namedBox(node, style, firstKeyword(style.backgroundOrigin, "padding-box"), ctx.palette);
+  const origin = namedBox(
+    node,
+    style,
+    firstKeyword(style.backgroundOrigin, "padding-box"),
+    ctx.palette,
+  );
   if (origin.w <= 0 || origin.h <= 0) return;
   const clip = namedBox(node, style, firstKeyword(style.backgroundClip, "border-box"), ctx.palette);
   if (clip.w <= 0 || clip.h <= 0) return;
@@ -1630,7 +1710,12 @@ function paintBackgroundImage(ck, skCanvas, node, style, ctx) {
   const finalY = origin.y + computePosOffset(posSpec.y, origin.h, sized.h);
 
   skCanvas.save();
-  clipToNamedBox(ck, skCanvas, clip, namedBoxRadii(node, style, firstKeyword(style.backgroundClip, "border-box"), ctx.palette));
+  clipToNamedBox(
+    ck,
+    skCanvas,
+    clip,
+    namedBoxRadii(node, style, firstKeyword(style.backgroundClip, "border-box"), ctx.palette),
+  );
 
   if (repeat.x === "no-repeat" && repeat.y === "no-repeat") {
     skCanvas.drawImageRect(
@@ -1651,26 +1736,16 @@ function paintBackgroundImage(ck, skCanvas, node, style, ctx) {
     const srcRect = ck.LTRBRect(0, 0, iw, ih);
     for (const ty of tilesY) {
       for (const tx of tilesX) {
-        skCanvas.drawImageRect(
-          img,
-          srcRect,
-          ck.LTRBRect(tx, ty, tx + sized.w, ty + sized.h),
-          null,
-        );
+        skCanvas.drawImageRect(img, srcRect, ck.LTRBRect(tx, ty, tx + sized.w, ty + sized.h), null);
       }
     }
   } else {
     // Repeat / round / no-repeat in axes that aren't space-handled.
     // ImageShader handles tile vs decal cleanly via TileMode.
-    const tileMode = (mode) =>
-      mode === "no-repeat" ? ck.TileMode.Decal : ck.TileMode.Repeat;
+    const tileMode = (mode) => (mode === "no-repeat" ? ck.TileMode.Decal : ck.TileMode.Repeat);
     // localMatrix maps shader (image) space → canvas space:
     //   scale image to `sized`, then translate to (finalX, finalY).
-    const localMatrix = Float32Array.of(
-      sized.w / iw, 0, finalX,
-      0, sized.h / ih, finalY,
-      0, 0, 1,
-    );
+    const localMatrix = Float32Array.of(sized.w / iw, 0, finalX, 0, sized.h / ih, finalY, 0, 0, 1);
     const shader = img.makeShaderOptions(
       tileMode(repeat.x),
       tileMode(repeat.y),
@@ -1704,7 +1779,9 @@ function paintLinearGradient(ck, skCanvas, node, style, ctx, lcg, repeating, til
   // tileRect (optional) overrides the default origin computation —
   // used when paintTiledLayer is tiling a sized gradient. Without it,
   // the gradient spans the background-origin box.
-  const origin = tileRect || namedBox(node, style, firstKeyword(style.backgroundOrigin, "padding-box"), ctx.palette);
+  const origin =
+    tileRect ||
+    namedBox(node, style, firstKeyword(style.backgroundOrigin, "padding-box"), ctx.palette);
   if (origin.w <= 0 || origin.h <= 0) return;
   const clip = namedBox(node, style, firstKeyword(style.backgroundClip, "border-box"), ctx.palette);
   if (clip.w <= 0 || clip.h <= 0) return;
@@ -1763,7 +1840,12 @@ function paintLinearGradient(ck, skCanvas, node, style, ctx, lcg, repeating, til
   const paint = new ck.Paint();
   paint.setShader(shader);
   skCanvas.save();
-  clipToNamedBox(ck, skCanvas, clip, namedBoxRadii(node, style, firstKeyword(style.backgroundClip, "border-box"), ctx.palette));
+  clipToNamedBox(
+    ck,
+    skCanvas,
+    clip,
+    namedBoxRadii(node, style, firstKeyword(style.backgroundClip, "border-box"), ctx.palette),
+  );
   // When tiled, clip further to the tile rect so the gradient draws
   // only inside its tile and TileMode.Clamp doesn't bleed past.
   if (tileRect) {
@@ -1787,7 +1869,9 @@ function paintLinearGradient(ck, skCanvas, node, style, ctx, lcg, repeating, til
 // pre-scale via a localMatrix that maps the unit circle to the ellipse's
 // (rx, ry) — Skia's gradient then renders as the right ellipse.
 function paintRadialGradient(ck, skCanvas, node, style, ctx, lcg, repeating, tileRect) {
-  const origin = tileRect || namedBox(node, style, firstKeyword(style.backgroundOrigin, "padding-box"), ctx.palette);
+  const origin =
+    tileRect ||
+    namedBox(node, style, firstKeyword(style.backgroundOrigin, "padding-box"), ctx.palette);
   if (origin.w <= 0 || origin.h <= 0) return;
   const clip = namedBox(node, style, firstKeyword(style.backgroundClip, "border-box"), ctx.palette);
   if (clip.w <= 0 || clip.h <= 0) return;
@@ -1834,11 +1918,7 @@ function paintRadialGradient(ck, skCanvas, node, style, ctx, lcg, repeating, til
   // Skia local-matrix is 3×3 column-major in Float32Array; CanvasKit
   // accepts a row-major 9-float array per its TS types.
   // [sx, 0, cx*(1-sx),  0, sy, cy*(1-sy),  0, 0, 1] scales around (cx, cy).
-  const localMatrix = Float32Array.of(
-    sx, 0, cx * (1 - sx),
-    0, sy, cy * (1 - sy),
-    0, 0, 1,
-  );
+  const localMatrix = Float32Array.of(sx, 0, cx * (1 - sx), 0, sy, cy * (1 - sy), 0, 0, 1);
   const shader = ck.Shader.MakeRadialGradient(
     [cx, cy],
     r,
@@ -1850,7 +1930,12 @@ function paintRadialGradient(ck, skCanvas, node, style, ctx, lcg, repeating, til
   const paint = new ck.Paint();
   paint.setShader(shader);
   skCanvas.save();
-  clipToNamedBox(ck, skCanvas, clip, namedBoxRadii(node, style, firstKeyword(style.backgroundClip, "border-box"), ctx.palette));
+  clipToNamedBox(
+    ck,
+    skCanvas,
+    clip,
+    namedBoxRadii(node, style, firstKeyword(style.backgroundClip, "border-box"), ctx.palette),
+  );
   if (tileRect) {
     skCanvas.clipRect(
       ck.LTRBRect(tileRect.x, tileRect.y, tileRect.x + tileRect.w, tileRect.y + tileRect.h),
@@ -1872,7 +1957,9 @@ function paintRadialGradient(ck, skCanvas, node, style, ctx, lcg, repeating, til
 // (Skia 0° = +x axis). CSS's `from <angle>` measures from 12 o'clock
 // (CSS 0° = up). We offset by -90° to translate.
 function paintConicGradient(ck, skCanvas, node, style, ctx, lcg, repeating, tileRect) {
-  const origin = tileRect || namedBox(node, style, firstKeyword(style.backgroundOrigin, "padding-box"), ctx.palette);
+  const origin =
+    tileRect ||
+    namedBox(node, style, firstKeyword(style.backgroundOrigin, "padding-box"), ctx.palette);
   if (origin.w <= 0 || origin.h <= 0) return;
   const clip = namedBox(node, style, firstKeyword(style.backgroundClip, "border-box"), ctx.palette);
   if (clip.w <= 0 || clip.h <= 0) return;
@@ -1904,9 +1991,15 @@ function paintConicGradient(ck, skCanvas, node, style, ctx, lcg, repeating, tile
   const cosP = Math.cos(phiRad);
   const sinP = Math.sin(phiRad);
   const localMatrix = Float32Array.of(
-    cosP, -sinP, cx - cx * cosP + cy * sinP,
-    sinP, cosP, cy - cx * sinP - cy * cosP,
-    0, 0, 1,
+    cosP,
+    -sinP,
+    cx - cx * cosP + cy * sinP,
+    sinP,
+    cosP,
+    cy - cx * sinP - cy * cosP,
+    0,
+    0,
+    1,
   );
   // For repeating-conic, MakeSweepGradient's startAngle/endAngle define
   // the sweep range that the positions [0,1] map across. We set them
@@ -1916,12 +2009,25 @@ function paintConicGradient(ck, skCanvas, node, style, ctx, lcg, repeating, tile
   const startAngle = repeating ? firstFrac * 360 : 0;
   const endAngle = repeating ? lastFrac * 360 : 360;
   const shader = ck.Shader.MakeSweepGradient(
-    cx, cy, colors, positions, tileMode, localMatrix, 0, startAngle, endAngle,
+    cx,
+    cy,
+    colors,
+    positions,
+    tileMode,
+    localMatrix,
+    0,
+    startAngle,
+    endAngle,
   );
   const paint = new ck.Paint();
   paint.setShader(shader);
   skCanvas.save();
-  clipToNamedBox(ck, skCanvas, clip, namedBoxRadii(node, style, firstKeyword(style.backgroundClip, "border-box"), ctx.palette));
+  clipToNamedBox(
+    ck,
+    skCanvas,
+    clip,
+    namedBoxRadii(node, style, firstKeyword(style.backgroundClip, "border-box"), ctx.palette),
+  );
   if (tileRect) {
     skCanvas.clipRect(
       ck.LTRBRect(tileRect.x, tileRect.y, tileRect.x + tileRect.w, tileRect.y + tileRect.h),
@@ -2011,10 +2117,14 @@ function cornerExtent(hr, vr, isCircle) {
 function angleToDeg(a) {
   if (!a) return 0;
   switch (a.type) {
-    case "deg": return a.value;
-    case "rad": return (a.value * 180) / Math.PI;
-    case "turn": return a.value * 360;
-    case "grad": return a.value * 0.9;
+    case "deg":
+      return a.value;
+    case "rad":
+      return (a.value * 180) / Math.PI;
+    case "turn":
+      return a.value * 360;
+    case "grad":
+      return a.value * 0.9;
   }
   return 0;
 }
@@ -2026,10 +2136,14 @@ function linearDirectionToDeg(dir) {
   if (dir.type === "angle") {
     const a = dir.value;
     switch (a.type) {
-      case "deg": return a.value;
-      case "rad": return (a.value * 180) / Math.PI;
-      case "turn": return a.value * 360;
-      case "grad": return a.value * 0.9;
+      case "deg":
+        return a.value;
+      case "rad":
+        return (a.value * 180) / Math.PI;
+      case "turn":
+        return a.value * 360;
+      case "grad":
+        return a.value * 0.9;
     }
   }
   if (dir.type === "horizontal") return dir.value === "right" ? 90 : 270;
@@ -2057,10 +2171,14 @@ function conicStopFrac(position, defaultFrac) {
     const a = position.value;
     if (!a) return defaultFrac;
     switch (a.type) {
-      case "deg": return a.value / 360;
-      case "rad": return a.value / (2 * Math.PI);
-      case "turn": return a.value;
-      case "grad": return a.value / 400;
+      case "deg":
+        return a.value / 360;
+      case "rad":
+        return a.value / (2 * Math.PI);
+      case "turn":
+        return a.value;
+      case "grad":
+        return a.value / 400;
     }
   }
   return defaultFrac;
@@ -2108,7 +2226,10 @@ function distributeStops(stops, firstAnchor, lastAnchor) {
   }
   let i = 0;
   while (i < stops.length) {
-    if (stops[i].position != null) { i++; continue; }
+    if (stops[i].position != null) {
+      i++;
+      continue;
+    }
     let j = i;
     while (j < stops.length && stops[j].position == null) j++;
     const left = stops[i - 1].position;
@@ -2169,7 +2290,10 @@ function resolveRepeatingStops(items, firstPx, span) {
   }
   let i = 0;
   while (i < stops.length) {
-    if (stops[i].px != null) { i++; continue; }
+    if (stops[i].px != null) {
+      i++;
+      continue;
+    }
     let j = i;
     while (j < stops.length && stops[j].px == null) j++;
     const left = stops[i - 1].px;
@@ -2221,7 +2345,10 @@ function resolveGradientStops(items, L) {
   // Linearly distribute unset positions between known anchors.
   let i = 0;
   while (i < stops.length) {
-    if (stops[i].position != null) { i++; continue; }
+    if (stops[i].position != null) {
+      i++;
+      continue;
+    }
     let j = i;
     while (j < stops.length && stops[j].position == null) j++;
     // stops[i-1].position .. stops[j].position
@@ -2332,4 +2459,3 @@ function paintIconContent(ck, skCanvas, node, style, palette) {
 }
 
 // ── helpers ──────────────────────────────────────────────────────────
-

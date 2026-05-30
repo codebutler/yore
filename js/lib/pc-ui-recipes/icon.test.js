@@ -23,9 +23,7 @@ test("resolveIconUrl: in-house pc/ set", () => {
 });
 
 test("resolveIconUrl: pixelarticons/v1 nested set", () => {
-  expect(resolveIconUrl("pixelarticons/v1:percent")).toBe(
-    "img/icons/pixelarticons/v1/percent.svg",
-  );
+  expect(resolveIconUrl("pixelarticons/v1:percent")).toBe("img/icons/pixelarticons/v1/percent.svg");
 });
 
 test("resolveIconUrl: relative URL passes through", () => {
@@ -50,9 +48,7 @@ test("resolveIconUrl: invalid input → null", () => {
 });
 
 test("resolveIconUrl: custom iconBase override", () => {
-  expect(resolveIconUrl("close", { iconBase: "/cdn/v1" })).toBe(
-    "/cdn/v1/pixelarticons/close.svg",
-  );
+  expect(resolveIconUrl("close", { iconBase: "/cdn/v1" })).toBe("/cdn/v1/pixelarticons/close.svg");
 });
 
 test("resolveIconUrl: empty file portion after set prefix → null", () => {

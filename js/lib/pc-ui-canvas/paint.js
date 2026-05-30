@@ -646,7 +646,7 @@ function paintBackground(ck, skCanvas, node, style, palette) {
 // by `blur`. Multiple shadows: the FIRST in the comma-separated list
 // paints ON TOP of the rest — so we iterate in reverse.
 function paintBoxShadowsOutset(ck, skCanvas, node, style, palette) {
-  const shadows = parseBoxShadows(style.boxShadow, palette, style);
+  const shadows = parseBoxShadows(style.boxShadow, palette);
   if (!shadows) return;
   const outerRadii = clampRadiiToBox(
     resolveRadii(parseBorderRadius(style, palette), node.w, node.h),
@@ -700,7 +700,7 @@ function paintBoxShadowsOutset(ck, skCanvas, node, style, palette) {
 // Skia trick: drawDRRect (paddingBoxRRect minus shadowShapeRRect),
 // blurred, clipped to padding-box.
 function paintBoxShadowsInset(ck, skCanvas, node, style, palette) {
-  const shadows = parseBoxShadows(style.boxShadow, palette, style);
+  const shadows = parseBoxShadows(style.boxShadow, palette);
   if (!shadows) return;
   // Inset shadows are clipped to the PADDING-box (inside any border).
   const bw = borderWidths(style, palette);
@@ -801,7 +801,7 @@ function expandRadii(r, delta) {
 // list. Returns an array of resolved shadows: { color: [r,g,b,a],
 // xOffset, yOffset, blur, spread, inset } in px, or null when the
 // property is unset / explicitly `none`.
-function parseBoxShadows(value, palette, style) {
+function parseBoxShadows(value, palette) {
   if (value == null || value === "none") return null;
   const raw = normalizeProp(value, "box-shadow", palette);
   if (!raw) return null;

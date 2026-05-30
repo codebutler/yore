@@ -7,7 +7,7 @@
 //
 // Real-port to pc-ui: defineApp is singleton-only and doesn't fit a
 // multi-instance document app, so Page drives mountWindow directly per
-// file but builds each window's body declaratively via h() / VStack /
+// file but builds each window's body declaratively via the pc-ui widget catalog (Container /
 // Statusbar. Reactive state (createMutable on the entry) drives the
 // banner text, statusbar counts, toolbar [is-active] flags, font/block
 // selects, and color picker. The contenteditable editor host, find.js
@@ -16,7 +16,17 @@
 // ref callbacks.
 
 import { createMutable, createEffect } from "solid-js";
-import { importCss, h, VStack, Statusbar } from "pc-ui";
+import {
+  importCss,
+  Statusbar,
+  Container,
+  Span,
+  Button,
+  Color,
+  Select,
+  Toolbar,
+  ShareStatus,
+} from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
@@ -469,8 +479,7 @@ function mountBody(entry) {
 function PageBody(entry) {
   const state = entry.state;
 
-  return h(
-    "div",
+  return Container(
     {
       class: "write-body",
       ref: (el) => {
@@ -481,29 +490,27 @@ function PageBody(entry) {
         entry.toolbar = el;
       },
     },
-    h("div", {
+    Container({
       class: "write-banner",
       hidden: () => !state.bannerVisible,
       text: () => state.bannerText || "",
     }),
-    h(
-      "cb-toolbar",
-      { class: "write-toolbar" },
+    Toolbar(
+      { className: "write-toolbar" },
       blockStyleSelect(entry),
       fontFamilySelect(entry),
       fontSizeSelect(entry),
-      h("span", { class: "write-divider" }),
+      Span({ class: "write-divider" }),
       ...TEXT_FORMAT_BTNS.map((spec) => cmdBtn(entry, spec)),
-      h("span", { class: "write-divider" }),
+      Span({ class: "write-divider" }),
       colorInput(entry),
     ),
-    h(
-      "cb-toolbar",
-      { class: "write-toolbar write-toolbar-2" },
+    Toolbar(
+      { className: "write-toolbar write-toolbar-2" },
       ...PARA_FORMAT_BTNS.map((spec) => cmdBtn(entry, spec)),
-      h("span", { class: "write-divider" }),
+      Span({ class: "write-divider" }),
       ...LIST_INDENT_BTNS.map((spec) => cmdBtn(entry, spec)),
-      h("span", { class: "write-divider" }),
+      Span({ class: "write-divider" }),
       iconBtn({
         className: "write-btn write-link-btn",
         icon: "px-link",
@@ -525,9 +532,9 @@ function PageBody(entry) {
         onClick: () => insertClipart(entry),
         disabled: () => !state.writable,
       }),
-      h("span", { class: "write-divider" }),
+      Span({ class: "write-divider" }),
       ...UNDO_REDO_BTNS.map((spec) => cmdBtn(entry, spec)),
-      h("span", { class: "write-spacer" }),
+      Span({ class: "write-spacer" }),
       iconBtn({
         className: "write-btn write-find-btn",
         icon: "px-search",
@@ -544,7 +551,7 @@ function PageBody(entry) {
         onClick: () => printEntry(entry),
       }),
     ),
-    h("div", {
+    Container({
       class: "write-editor",
       id: "write-editor",
       contenteditable: "true",
@@ -555,15 +562,14 @@ function PageBody(entry) {
     }),
     Statusbar(
       { className: "write-status" },
-      h(
-        "span",
+      Span(
         { class: "write-count" },
-        h("span", { class: "write-words", text: () => state.wordsText }),
-        h("span", { class: "write-chars", text: () => state.charsText }),
-        h("span", { class: "write-readtime", text: () => state.readTimeText }),
+        Span({ class: "write-words", text: () => state.wordsText }),
+        Span({ class: "write-chars", text: () => state.charsText }),
+        Span({ class: "write-readtime", text: () => state.readTimeText }),
       ),
-      h("span", { class: "write-path", text: () => state.pathText }),
-      h("cb-share-status", {
+      Span({ class: "write-path", text: () => state.pathText }),
+      ShareStatus({
         hidden: true,
         ref: (el) => {
           entry.shareStatusEl = el;
@@ -598,86 +604,73 @@ function cmdBtn(entry, { cmd, icon, title }) {
 
 function iconBtn(opts) {
   const { className, icon, title, onClick, onMouseDown, disabled, ref, ...rest } = opts;
-  return h(
-    "button",
-    {
-      type: "button",
-      class: className,
-      onClick,
-      onMouseDown,
-      disabled,
-      ref: (el) => {
-        if (title) tooltip(el, title);
-        if (typeof ref === "function") ref(el);
-      },
-      ...rest,
+  return Button({
+    className,
+    onClick,
+    onMouseDown,
+    disabled,
+    ref: (el) => {
+      if (title) tooltip(el, title);
+      if (typeof ref === "function") ref(el);
     },
-    h("span", { class: "px-icon " + icon }),
-  );
+    label: Span({ class: "px-icon " + icon }),
+    ...rest,
+  });
 }
 
 function blockStyleSelect(entry) {
-  return h("cb-select", {
-    class: "write-block-style",
+  return Select({
+    className: "write-block-style",
+    options: BLOCK_STYLES,
+    value: () => entry.state.blockStyle,
     disabled: () => !entry.state.writable,
+    onChange: (value) => {
+      entry.editor?.focus();
+      // formatBlock takes either '<H1>' or 'H1' depending on the browser —
+      // angle-bracketed form works in every engine we care about.
+      document.execCommand("formatBlock", false, "<" + value + ">");
+    },
     ref: (el) => {
       tooltip(el, "Paragraph style");
-      /** @type {any} */ (el).options = BLOCK_STYLES;
-      /** @type {any} */ (el).value = entry.state.blockStyle;
-      el.addEventListener("change", (e) => {
-        const value = /** @type {any} */ (e).detail.value;
-        entry.editor?.focus();
-        // formatBlock takes either '<H1>' or 'H1' depending on the browser —
-        // angle-bracketed form works in every engine we care about.
-        document.execCommand("formatBlock", false, "<" + value + ">");
-      });
-      createEffect(() => {
-        if (/** @type {any} */ (el).value !== entry.state.blockStyle) {
-          /** @type {any} */ (el).value = entry.state.blockStyle;
-        }
-      });
     },
   });
 }
 
 function fontFamilySelect(entry) {
-  return h("cb-select", {
-    class: "write-font-family",
+  return Select({
+    className: "write-font-family",
+    options: FONT_FAMILIES,
+    value: () => entry.state.fontFamily,
     disabled: () => !entry.state.writable,
+    onChange: (value) => {
+      entry.editor?.focus();
+      document.execCommand("fontName", false, value);
+    },
     ref: (el) => {
       tooltip(el, "Font");
-      /** @type {any} */ (el).options = FONT_FAMILIES;
-      /** @type {any} */ (el).value = entry.state.fontFamily;
-      el.addEventListener("change", (e) => {
-        const value = /** @type {any} */ (e).detail.value;
-        entry.editor?.focus();
-        document.execCommand("fontName", false, value);
-      });
     },
   });
 }
 
 function fontSizeSelect(entry) {
-  return h("cb-select", {
-    class: "write-font-size",
+  return Select({
+    className: "write-font-size",
+    options: FONT_SIZES,
+    value: () => entry.state.fontSize,
     disabled: () => !entry.state.writable,
+    onChange: (value) => {
+      entry.editor?.focus();
+      document.execCommand("fontSize", false, value);
+    },
     ref: (el) => {
       tooltip(el, "Size");
-      /** @type {any} */ (el).options = FONT_SIZES;
-      /** @type {any} */ (el).value = entry.state.fontSize;
-      el.addEventListener("change", (e) => {
-        const value = /** @type {any} */ (e).detail.value;
-        entry.editor?.focus();
-        document.execCommand("fontSize", false, value);
-      });
     },
   });
 }
 
 function colorInput(entry) {
-  return h("input", {
+  return Color({
     class: "write-color",
-    type: "color",
     value: "#000000",
     disabled: () => !entry.state.writable,
     onInput: (e) => {

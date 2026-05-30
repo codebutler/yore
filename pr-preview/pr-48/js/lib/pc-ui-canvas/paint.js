@@ -35,6 +35,8 @@ import {
   lengthValueToPx,
   dimPctToValue,
   cssColorToString,
+  fontFamilyFirst,
+  fontSizePx,
 } from "./css-parse.js";
 
 // ── style resolution ──────────────────────────────────────────────────
@@ -2267,14 +2269,14 @@ function computeAxisPositions(mode, origStart, origSize, tileSize, posStart) {
 
 function paintTextContent(ck, skCanvas, node, style, palette) {
   const text = String(node.props.text);
-  const fontFamily = style.fontFamily;
-  const fontSize = parseLen(style.fontSize, 14);
+  const family = fontFamilyFirst(style.fontFamily, palette);
+  const fontSize = fontSizePx(style.fontSize, 14, palette);
   const color = resolveColor(style.color, palette, BLACK);
   const pad = parsePaddingShorthand(style.padding);
   const align = style.textAlign || "left";
 
   // Skia Font built from the family token if registered, else fallback.
-  const tf = getTypeface(stripQuotes(firstFamily(fontFamily)));
+  const tf = getTypeface(family);
   const font = new ck.Font(tf || null, fontSize);
   const fill = makeFillPaint(ck, color);
 
@@ -2331,16 +2333,3 @@ function paintIconContent(ck, skCanvas, node, style, palette) {
 
 // ── helpers ──────────────────────────────────────────────────────────
 
-// "VT323, monospace" / "'Bitcount Single Ink', 'VT323', monospace"
-//   → first family token. Quote-stripping handled separately so
-//   stripQuotes works on already-split tokens.
-function firstFamily(fontFamily) {
-  if (typeof fontFamily !== "string") return null;
-  const first = fontFamily.split(",")[0]?.trim();
-  return first || null;
-}
-
-function stripQuotes(s) {
-  if (!s) return s;
-  return s.replace(/^['"]|['"]$/g, "");
-}

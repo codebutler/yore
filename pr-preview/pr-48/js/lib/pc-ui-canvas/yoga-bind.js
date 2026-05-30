@@ -27,6 +27,9 @@ import {
   parsePlacementString,
   parseGapString,
   parseBorderShorthand,
+  fontFamilyFirst,
+  fontSizePx,
+  lineHeightValue,
 } from "./css-parse.js";
 import { getFont } from "./skia.js";
 import { getIcon, loadIcon } from "./icon-cache.js";
@@ -559,11 +562,11 @@ function applyStyle(y, style) {
 function makeTextMeasure(node) {
   return () => {
     const style = node.props.style || {};
-    const fontFamily = style.fontFamily;
-    const fontSize = parsePx(style.fontSize, 16);
-    const lineHeight = parseFloat(style.lineHeight) || 1.2;
+    const family = fontFamilyFirst(style.fontFamily);
+    const fontSize = fontSizePx(style.fontSize, 16);
+    const lineHeight = lineHeightValue(style.lineHeight, 1.2);
     const text = node.props.text == null ? "" : String(node.props.text);
-    const font = getFont(fontFamily, fontSize);
+    const font = getFont(family, fontSize);
     if (!font) return { width: 0, height: fontSize * lineHeight };
     const ids = font.getGlyphIDs(text);
     const widths = font.getGlyphWidths(ids);

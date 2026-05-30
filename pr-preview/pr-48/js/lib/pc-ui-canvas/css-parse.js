@@ -89,6 +89,50 @@ export function paletteIfAvailable() {
 // numbers / strings from lightningcss typed values. Each works on the
 // raw typed tree (no rewrapping).
 
+// Normalize "the value at style.X" → lightningcss typed value. If `v`
+// is already a typed object, returned as-is; if it's a string, parsed
+// via parseDeclaration. Mirrors paint.js's `normalizeProp` for callers
+// outside paint.js.
+function asTyped(prop, v, palette) {
+  if (v && typeof v === "object") return v;
+  return parseDeclaration(prop, v, palette);
+}
+
+// Resolve a font-family value → the first non-quoted family token.
+// Accepts the lightningcss-typed array (from a parsed stylesheet) AND
+// the JS string form (`'"VT323", monospace'`) used by widget code.
+// Returns null when no family is set.
+export function fontFamilyFirst(value, palette = null) {
+  const v = asTyped("font-family", value, palette);
+  if (!Array.isArray(v) || v.length === 0) return null;
+  return String(v[0]).replace(/^['"]|['"]$/g, "");
+}
+
+// Resolve a font-size value → px number, or `fallback` when the input
+// is missing / unparseable / a non-px unit (em/%, etc.). Accepts the
+// lightningcss-typed Length AND the JS string ("16px") / number forms.
+export function fontSizePx(value, fallback, palette = null) {
+  const v = asTyped("font-size", value, palette);
+  if (!v) return fallback;
+  if (typeof v === "number") return v;
+  if (v.type === "length") return lengthValueToPx(v.value) || fallback;
+  if (v.type === "dimension") return lengthValueToPx(v) || fallback;
+  return fallback;
+}
+
+// Resolve line-height to a unitless multiplier, or `fallback` when the
+// input is missing / unparseable. lightningcss types it as { type:
+// "number", value } for unitless `1.2`; string form ("1.2") and number
+// also accepted from widget code.
+export function lineHeightValue(value, fallback, palette = null) {
+  const v = asTyped("line-height", value, palette);
+  if (v == null) return fallback;
+  if (typeof v === "number") return v || fallback;
+  if (v.type === "number") return v.value || fallback;
+  if (v.type === "normal") return fallback;
+  return fallback;
+}
+
 // LengthValue → px. lightningcss models a length under a few wrapping
 // shapes depending on the parent — `{ type: "value", value: {unit, value} }`
 // for some properties, `{ type: "dimension", value: {unit, value} }` for
@@ -319,6 +363,23 @@ export function expandBackgroundShorthand(value, propName = "background") {
   const lastColor = layers[layers.length - 1].color;
   if (lastColor) out["background-color"] = cssColorToString(lastColor);
   return out;
+}
+
+// `font: 16px/1.2 "Family"` shorthand. lightningcss types it as one
+// declaration with split keys (family / size / lineHeight / weight /
+// style / stretch / variantCaps). The adapter pre-parsed the value;
+// here we fan it back out into the longhands paint reads, since the
+// paint pipeline doesn't look at `style.font`.
+export function expandFontShorthand(value) {
+  if (!value || typeof value !== "object") return null;
+  const out = {};
+  if (value.family != null) out["font-family"] = value.family;
+  if (value.size != null) out["font-size"] = value.size;
+  if (value.lineHeight != null) out["line-height"] = value.lineHeight;
+  if (value.weight != null) out["font-weight"] = value.weight;
+  if (value.style != null) out["font-style"] = value.style;
+  if (value.stretch != null) out["font-stretch"] = value.stretch;
+  return Object.keys(out).length ? out : null;
 }
 
 // lightningcss CSS color → a string in the format our existing

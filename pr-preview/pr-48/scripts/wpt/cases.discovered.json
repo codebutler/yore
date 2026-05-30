@@ -14,7 +14,6 @@
     "border-image-002.html",
     "border-color_transparent.html",
     "background-clip-root.html",
-    "background-attachment-fixed-block-002.html",
     "border-image-repeat-space-5-ref-2.html",
     "border-image-repeat-space-1.html",
     "background-repeat-space-3.html",
@@ -51,7 +50,6 @@
     "background-size-002.html",
     "ttwf-css3background-border-color-shorthand-missing-right.htm",
     "background-size-013.html",
-    "background-attachment-fixed-inline-002.html",
     "subpixel-repeat-no-repeat-mix.html",
     "box-shadow-004.htm",
     "border-image-slice-percentage.html",
@@ -129,6 +127,7 @@
     "reference/background-clip-005-ref.html",
     "reference/border-right-width-5px-ref.html",
     "reference/background-origin-006-ref.html",
+    "reference/background-image-first-line-ref.html",
     "reference/background-position-subpixel-at-border-ref.tentative.html",
     "reference/table-cell-background-local-003-ref.html",
     "reference/border-image-slice-fill-001-ref.html",
@@ -177,7 +176,6 @@
     "bg-color-with-gradient.html",
     "background-repeat-space-5.html",
     "border-radius-applies-to-003.htm",
-    "background-attachment-local-inline-002.html",
     "border-image-space-001.html",
     "css3-background-size.html",
     "background-position-subpixel-at-border.tentative.html",
@@ -220,7 +218,6 @@
     "background-size-cover-003.html",
     "background-size-008.html",
     "background-clip-003.html",
-    "background-attachment-local-block-002.html",
     "fieldset-inset-shadow.html",
     "box-shadow-outset-without-border-radius-001.html",
     "background-repeat-space-10.html",
@@ -787,6 +784,13 @@
       "maxDelta": 14
     },
     {
+      "path": "background-attachment-fixed-block-002.html",
+      "diffPx": 16000,
+      "total": 480000,
+      "pct": "3.333",
+      "maxDelta": 255
+    },
+    {
       "path": "background-repeat-round-1-ref.html",
       "diffPx": 1024,
       "total": 480000,
@@ -1047,9 +1051,9 @@
     },
     {
       "path": "box-shadow-overlapping-003.html",
-      "diffPx": 48851,
+      "diffPx": 121741,
       "total": 480000,
-      "pct": "10.177",
+      "pct": "25.363",
       "maxDelta": 255
     },
     {
@@ -1093,6 +1097,13 @@
       "total": 480000,
       "pct": "0.527",
       "maxDelta": 204
+    },
+    {
+      "path": "background-attachment-fixed-inline-002.html",
+      "diffPx": 16000,
+      "total": 480000,
+      "pct": "3.333",
+      "maxDelta": 255
     },
     {
       "path": "border-radius-012.html",
@@ -1690,13 +1701,6 @@
       "maxDelta": 63
     },
     {
-      "path": "reference/background-image-first-line-ref.html",
-      "diffPx": 2154,
-      "total": 480000,
-      "pct": "0.449",
-      "maxDelta": 255
-    },
-    {
       "path": "reference/reference.html",
       "diffPx": 2049,
       "total": 480000,
@@ -1789,9 +1793,9 @@
     },
     {
       "path": "reference/box-shadow-multiple-001-ref.html",
-      "diffPx": 6787,
+      "diffPx": 12353,
       "total": 480000,
-      "pct": "1.414",
+      "pct": "2.574",
       "maxDelta": 255
     },
     {
@@ -2201,6 +2205,13 @@
       "maxDelta": 255
     },
     {
+      "path": "background-attachment-local-inline-002.html",
+      "diffPx": 16000,
+      "total": 480000,
+      "pct": "3.333",
+      "maxDelta": 255
+    },
+    {
       "path": "background-repeat-round-2-ref.html",
       "diffPx": 216,
       "total": 480000,
@@ -2223,9 +2234,9 @@
     },
     {
       "path": "box-shadow-overlapping-004.html",
-      "diffPx": 47818,
+      "diffPx": 107944,
       "total": 480000,
-      "pct": "9.962",
+      "pct": "22.488",
       "maxDelta": 255
     },
     {
@@ -2293,9 +2304,9 @@
     },
     {
       "path": "box-shadow-overlapping-001.html",
-      "diffPx": 15930,
+      "diffPx": 19694,
       "total": 480000,
-      "pct": "3.319",
+      "pct": "4.103",
       "maxDelta": 255
     },
     {
@@ -2391,9 +2402,9 @@
     },
     {
       "path": "box-shadow-overlapping-002.html",
-      "diffPx": 49845,
+      "diffPx": 50987,
       "total": 480000,
-      "pct": "10.384",
+      "pct": "10.622",
       "maxDelta": 255
     },
     {
@@ -2573,9 +2584,9 @@
     },
     {
       "path": "background-attachment-353.html",
-      "diffPx": 10000,
+      "diffPx": 8100,
       "total": 480000,
-      "pct": "2.083",
+      "pct": "1.688",
       "maxDelta": 255
     },
     {
@@ -2640,6 +2651,13 @@
       "total": 480000,
       "pct": "0.390",
       "maxDelta": 184
+    },
+    {
+      "path": "background-attachment-local-block-002.html",
+      "diffPx": 16000,
+      "total": 480000,
+      "pct": "3.333",
+      "maxDelta": 255
     },
     {
       "path": "border-image-repeat-1-ref.html",

@@ -363,6 +363,18 @@ function applyStyleProperty(y, name, value) {
     case "borderLeftWidth":
       y.setBorder(Yoga.EDGE_LEFT, toYogaDimension(value) || 0);
       break;
+    case "borderTop":
+      y.setBorder(Yoga.EDGE_TOP, sideShorthandWidth(value) || 0);
+      break;
+    case "borderRight":
+      y.setBorder(Yoga.EDGE_RIGHT, sideShorthandWidth(value) || 0);
+      break;
+    case "borderBottom":
+      y.setBorder(Yoga.EDGE_BOTTOM, sideShorthandWidth(value) || 0);
+      break;
+    case "borderLeft":
+      y.setBorder(Yoga.EDGE_LEFT, sideShorthandWidth(value) || 0);
+      break;
     case "gap": {
       // Accept string ("8" / "8px 10px") from recipes, number, or
       // lightningcss typed { row, column } from the adapter.
@@ -551,6 +563,22 @@ function makeIconMeasure(node) {
     }
     return { width: fontSize, height: fontSize };
   };
+}
+
+// Extract the width from a per-side `border-X` shorthand value (typed
+// lightningcss Border object). Same shape paint.js consumes via
+// sideWidthPx — width can be thin/medium/thick/length, with
+// style:none/hidden zeroing out.
+function sideShorthandWidth(value) {
+  if (value == null || typeof value !== "object") return 0;
+  if (value.style === "none" || value.style === "hidden") return 0;
+  const ws = value.width;
+  if (!ws) return 0;
+  if (ws.type === "thin") return 1;
+  if (ws.type === "medium") return 3;
+  if (ws.type === "thick") return 5;
+  if (ws.type === "length") return toYogaDimension(ws.value) || 0;
+  return toYogaDimension(ws) || 0;
 }
 
 function parsePx(v, fallback) {

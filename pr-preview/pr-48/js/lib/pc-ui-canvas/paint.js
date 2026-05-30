@@ -70,6 +70,21 @@ function cascade(parent, own) {
   return out;
 }
 
+// When a property value is the literal `currentcolor` (either as a
+// CSS string or the lightningcss-typed `{type: "currentcolor"}` form),
+// substitute it with the node's resolved `color` value before color
+// parsing kicks in. Without this, currentcolor paints fall back to the
+// black/transparent defaults.
+function resolveCurrentColor(value, style) {
+  if (value == null) return value;
+  const isCurrent =
+    value === "currentcolor" ||
+    value === "currentColor" ||
+    (typeof value === "object" && !Array.isArray(value) && value.type === "currentcolor");
+  if (!isCurrent) return value;
+  return style?.color ?? "rgb(0, 0, 0)";
+}
+
 function resolveColor(value, palette, fallback) {
   if (value == null) return fallback;
   // Accept lightningcss-typed CssColor (from the WPT adapter) by
@@ -213,9 +228,10 @@ function parseBorderSides(style, palette) {
     // Resolved color: longhand > shorthand > currentcolor.
     let finalColor = baseColor;
     if (colorSet) {
-      const colorStr = typeof sideColorRaw === "string"
-        ? sideColorRaw
-        : cssColorToString(sideColorRaw);
+      const concrete = resolveCurrentColor(sideColorRaw, style);
+      const colorStr = typeof concrete === "string"
+        ? concrete
+        : cssColorToString(concrete);
       const c = resolveColor(colorStr, palette, null);
       if (c) finalColor = c;
     }
@@ -552,7 +568,7 @@ function paintBackground(ck, skCanvas, node, style, palette) {
   // Accept the CSS-canonical `backgroundColor` (what the WPT adapter +
   // CSS-camelCased styles emit) as well as our legacy `background`
   // (which our recipes currently use as a color-only shorthand).
-  const bgValue = style.backgroundColor ?? style.background;
+  const bgValue = resolveCurrentColor(style.backgroundColor ?? style.background, style);
   if (!bgValue) return;
   const c = resolveColor(bgValue, palette, null);
   if (!c || c[3] === 0) return;
@@ -630,7 +646,7 @@ function paintBackground(ck, skCanvas, node, style, palette) {
 // by `blur`. Multiple shadows: the FIRST in the comma-separated list
 // paints ON TOP of the rest — so we iterate in reverse.
 function paintBoxShadowsOutset(ck, skCanvas, node, style, palette) {
-  const shadows = parseBoxShadows(style.boxShadow, palette);
+  const shadows = parseBoxShadows(style.boxShadow, palette, style);
   if (!shadows) return;
   const outerRadii = clampRadiiToBox(
     resolveRadii(parseBorderRadius(style, palette), node.w, node.h),
@@ -684,7 +700,7 @@ function paintBoxShadowsOutset(ck, skCanvas, node, style, palette) {
 // Skia trick: drawDRRect (paddingBoxRRect minus shadowShapeRRect),
 // blurred, clipped to padding-box.
 function paintBoxShadowsInset(ck, skCanvas, node, style, palette) {
-  const shadows = parseBoxShadows(style.boxShadow, palette);
+  const shadows = parseBoxShadows(style.boxShadow, palette, style);
   if (!shadows) return;
   // Inset shadows are clipped to the PADDING-box (inside any border).
   const bw = borderWidths(style, palette);
@@ -785,7 +801,7 @@ function expandRadii(r, delta) {
 // list. Returns an array of resolved shadows: { color: [r,g,b,a],
 // xOffset, yOffset, blur, spread, inset } in px, or null when the
 // property is unset / explicitly `none`.
-function parseBoxShadows(value, palette) {
+function parseBoxShadows(value, palette, style) {
   if (value == null || value === "none") return null;
   const raw = normalizeProp(value, "box-shadow", palette);
   if (!raw) return null;

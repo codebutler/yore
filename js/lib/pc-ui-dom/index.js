@@ -69,7 +69,7 @@ export { TextArea } from "./widgets/text-area.js";
 export { Slider } from "./widgets/slider.js";
 
 // ── Media widgets ────────────────────────────────────────────────────
-export { Iframe, Video, Audio, Progress, Color } from "./widgets/media.js";
+export { Iframe, Video, Audio, Progress, Color, Img } from "./widgets/media.js";
 
 // ── OS-chrome wrappers (cb-* custom elements) ───────────────────────
 export { Tabs } from "./widgets/tabs.js";

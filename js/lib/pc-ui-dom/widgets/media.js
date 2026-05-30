@@ -28,3 +28,11 @@ export function Progress(props) {
 export function Color(props) {
   return h("input", { ...(props || {}), type: "color" });
 }
+
+/** Raw `<img>` element. Distinct from the universal `Image` primitive
+ *  (which is the icon-via-mask trick that resolves to a `<span>` with
+ *  CSS mask-image). Use Img when you need a real `<img>` — for avatars,
+ *  identicons, multi-color SVGs, photos. */
+export function Img(props) {
+  return h("img", props || {});
+}

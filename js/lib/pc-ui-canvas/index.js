@@ -90,6 +90,7 @@ export const Video = stub;
 export const Audio = stub;
 export const Progress = stub;
 export const Color = stub;
+export const Img = stub;
 
 // OS chrome.
 export const Tabs = stub;

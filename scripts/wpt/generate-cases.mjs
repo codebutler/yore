@@ -46,8 +46,10 @@ export function writeCasesJs({ matching, skipped, mismatch, errored }) {
 export const VIEWPORT_W = 800;
 export const VIEWPORT_H = 600;
 
-export const WPT_DIR =
-  new URL("./wpt-corpus/css/css-backgrounds/", import.meta.url).pathname;
+// Parent of the in-scope css-* corpuses (css-backgrounds, css-flexbox,
+// css-grid). Case paths below are corpus-relative — e.g.
+// "css-backgrounds/border-radius-013.html".
+export const WPT_DIR = new URL("./wpt-corpus/css/", import.meta.url).pathname;
 
 export const BASELINE_DIR =
   new URL("./baselines/", import.meta.url).pathname;

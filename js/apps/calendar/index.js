@@ -11,9 +11,10 @@ import { importCss } from "../../css-import.js";
 // shadow boundary.
 const styleSheet = importCss(import.meta.url, "./style.css");
 
-import { defineLegacyApp } from "pc-ui";
+import { mountWindow } from "../../app-mount.js";
 import { isMobile } from "../../mobile.js";
 import { loadTemplate } from "../../template-loader.js";
+import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { now } from "../../time.js";
 
 import { loadAll, getAllSync, onChange, watchVfs } from "./store.js";
@@ -81,30 +82,28 @@ export function create() {
     return !mainWin.classList.contains("minimized") && !mainWin.dataset.closed;
   }
 
-  const _legacy = defineLegacyApp({
-    id: "calendar",
-    singleton: true,
-    title: "Calendar",
-    label: "Calendar",
-    minimized: true,
-    minWidth: 640,
-    minHeight: 420,
-    isolated: true,
-    styles: [styleSheet],
-    body: () => loadTemplate("js/apps/calendar/template.html", "tpl-calendar"),
-    setup: wireUp,
-  });
-  const _base = _legacy.create();
-
   async function show() {
-    await _base.show();
+    await mountWindow({
+      app: "calendar",
+      singleton: true,
+      title: "Calendar",
+      label: "Calendar",
+      minimized: true,
+      minWidth: 640,
+      minHeight: 420,
+      isolated: true,
+      styles: [styleSheet],
+      body: () => loadTemplate("js/apps/calendar/template.html", "tpl-calendar"),
+      setup: wireUp,
+    });
     ensureTray({ onClick: () => toggleAppVisibility("calendar") });
+    showWindowGroup(mainWin);
     await loadAll();
     renderCurrentView();
   }
 
   function hide() {
-    _base.hide();
+    if (mainWin) hideWindowGroup(mainWin);
   }
 
   function onQuit() {

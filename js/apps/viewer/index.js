@@ -13,8 +13,8 @@ import { tooltip } from "../../tooltip.js";
 // through the boundary. Kept as a promise; resolveAppSheets awaits it.
 const styleSheet = importCss(import.meta.url, "./style.css");
 
-import { getSingletonWindow } from "../../app-mount.js";
-import { defineLegacyApp } from "pc-ui";
+import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
+import { mountWindow, getSingletonWindow } from "../../app-mount.js";
 import { loadTemplate } from "../../template-loader.js";
 import { readBlob, stat } from "../../vfs/index.js";
 import { pickPath } from "../../file-picker.js";
@@ -88,31 +88,27 @@ export function create() {
     return !!(w && !w.classList.contains("minimized"));
   }
 
-  // Mount via the defineLegacyApp adapter — the legacy body/setup pair
-  // stays the same shape, just routed through pc-ui's Solid root +
-  // shadow-root isolation pipeline.
-  const _legacy = defineLegacyApp({
-    id: APP_ID,
-    title: "Viewer",
-    singleton: true,
-    width: 880,
-    height: 680,
-    minWidth: 480,
-    minHeight: 360,
-    isolated: true,
-    styles: [styleSheet],
-    body: () => loadTemplate("js/apps/viewer/template.html", "tpl-viewer"),
-    setup: wireUp,
-  });
-  const _base = _legacy.create();
-
   async function show(path) {
-    await _base.show();
+    const w = await mountWindow({
+      app: APP_ID,
+      title: "Viewer",
+      singleton: true,
+      width: 880,
+      height: 680,
+      minWidth: 480,
+      minHeight: 360,
+      isolated: true,
+      styles: [styleSheet],
+      body: () => loadTemplate("js/apps/viewer/template.html", "tpl-viewer"),
+      setup: wireUp,
+    });
+    showWindowGroup(w);
     if (path) loadPath(path);
   }
 
   function hide() {
-    _base.hide();
+    const w = win();
+    if (w) hideWindowGroup(w);
   }
 
   function openFile(entry) {

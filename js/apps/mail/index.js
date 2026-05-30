@@ -6,10 +6,11 @@ import { importCss } from "../../css-import.js";
 const styleSheet = importCss(import.meta.url, "./style.css");
 const tableSheet = importCss(import.meta.url, "../../../css/cb-table.css");
 
-import { defineLegacyApp } from "pc-ui";
+import { mountWindow } from "../../app-mount.js";
 import { isMobile } from "../../mobile.js";
 import { tooltip } from "../../tooltip.js";
 import { loadTemplate } from "../../template-loader.js";
+import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { toggleAppVisibility } from "../../app-registry.js";
 import { on as busOn } from "../../bus.js";
 import { moveToTrash, pathFor } from "../../vfs/index.js";
@@ -44,34 +45,32 @@ export function create() {
     return !mainWin.classList.contains("minimized") && !mainWin.dataset.closed;
   }
 
-  const _legacy = defineLegacyApp({
-    id: "mail",
-    singleton: true,
-    title: "Mail",
-    label: "Mail",
-    minimized: true,
-    isolated: true,
-    styles: [styleSheet, tableSheet],
-    body: () => loadTemplate("js/apps/mail/template.html", "tpl-mail"),
-    setup: wireUp,
-  });
-  const _base = _legacy.create();
-
   async function show() {
     const me = await loadIdentity();
     // Seed the welcome message in the Inbox on first launch. Idempotent
     // — guarded by localStorage so deleting it doesn't resurrect it.
     await ensureAllFolders();
     await seedDefaultsIfNeeded(me);
-    await _base.show();
+    const w = await mountWindow({
+      app: "mail",
+      singleton: true,
+      title: "Mail",
+      label: "Mail",
+      minimized: true,
+      isolated: true,
+      styles: [styleSheet, tableSheet],
+      body: () => loadTemplate("js/apps/mail/template.html", "tpl-mail"),
+      setup: wireUp,
+    });
     ensureTray({ onClick: () => toggleAppVisibility("mail") });
+    showWindowGroup(w);
     await refreshList();
     await refreshUnread();
     startNet().catch((e) => console.error("[mail] net start:", e));
   }
 
   function hide() {
-    _base.hide();
+    if (mainWin) hideWindowGroup(mainWin);
   }
 
   function openFile(entry) {

@@ -13,37 +13,55 @@ import { makeHyperscript } from "../pc-ui/h.js";
 import { activeCss } from "./active-emotion.js";
 import { tracksToCss, placementToCss, normalizeGap } from "../pc-ui-recipes/grid.js";
 
+// Universal primitive kinds → native HTML host. The widget layer
+// never names HTML tags directly; it calls h("checkbox", ...) and
+// this table translates. A canvas-style backend would have a
+// completely different mapping (its own paint per kind) without any
+// widget needing to change.
 const KIND_TO_TAG = {
+  // Containers + content leaves.
   box: "div",
   text: "span",
   image: "span",
+  // Escape hatch — apps that need raw 2D context drawing.
   canvas: "canvas",
-  // DOM-only form elements. The canvas backend exports stubs for the
-  // widgets that produce these kinds; only the DOM walker actually
-  // renders them.
-  input: "input",
+  // Form kinds. The renderer also stamps the right `type` attribute
+  // on the <input> ones in createElement below.
+  "text-field": "input",
+  checkbox: "input",
+  radio: "input",
   select: "select",
   option: "option",
 };
 
+// `type` attribute to stamp on the underlying <input> for each form
+// kind whose HTML tag is "input". (The browser cares about the type
+// at creation time for some IDL props.)
+const INPUT_TYPE = {
+  "text-field": "text",
+  checkbox: "checkbox",
+  radio: "radio",
+};
+
 // IDL props that don't reflect cleanly through setAttribute — checked,
 // value, selected need direct property assignment so the live state
-// matches what the user sees. setProperty falls through to these for
-// the kinds above before the generic attribute path.
+// matches what the user sees.
 const IDL_PROPS = new Set(["checked", "value", "selected", "disabled", "name", "type"]);
 
 const renderer = createRenderer({
   createElement(kind) {
-    // Universal primitives go through KIND_TO_TAG (kind=box → <div>,
-    // kind=text → <span>, kind=image → <span>, kind=canvas → <canvas>,
-    // form kinds → <input>/<select>/<option>). Anything else with a
-    // dash is treated as a custom-element tag and used verbatim —
-    // lets widgets embed system chrome (cb-toolbar, cb-tabs,
-    // cb-statusbar, cb-empty, …) without growing the KIND_TO_TAG
-    // table.
+    // Universal primitives go through KIND_TO_TAG. Anything with a
+    // dash that isn't a known kind is treated as a custom-element tag
+    // and used verbatim — lets widgets embed system chrome
+    // (cb-toolbar, cb-tabs, cb-statusbar, cb-empty, …) without
+    // growing the KIND_TO_TAG table.
     const tag = KIND_TO_TAG[kind] || (kind.includes("-") ? kind : "div");
     const el = document.createElement(tag);
     el.dataset.pcui = kind;
+    // Pre-stamp the input-type for form kinds backed by <input>; this
+    // doesn't change after createElement (kind is fixed at construction)
+    // so it can land before any props.
+    if (INPUT_TYPE[kind] && tag === "input") el.type = INPUT_TYPE[kind];
     return el;
   },
   createTextNode(value) {

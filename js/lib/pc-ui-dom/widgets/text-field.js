@@ -1,5 +1,5 @@
-// TextField — DOM-only widget. Wraps <input type="text"> with the
-// usual reactive controls.
+// TextField — pc-ui widget. Produces a primitive of kind "text-field";
+// the DOM backend renders it as <input type="text">.
 //
 // Props:
 //   value       — string or () => string (reactive)
@@ -29,8 +29,7 @@ export function TextField(props) {
     ariaLabel,
     name,
   } = props;
-  return h("input", {
-    type: "text",
+  return h("text-field", {
     value,
     disabled,
     placeholder,
@@ -43,7 +42,6 @@ export function TextField(props) {
     onKeyDown: (e) => onKeyDown?.(e),
     ref: autoFocus
       ? (el) => {
-          // Focus on next tick so the element is in the DOM.
           queueMicrotask(() => el.focus());
         }
       : undefined,

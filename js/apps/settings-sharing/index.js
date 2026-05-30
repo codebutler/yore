@@ -4,17 +4,7 @@
 // on hostname save so connected peers pick up the new name immediately.
 
 import { createMutable, onMount } from "solid-js";
-import {
-  defineApp,
-  importCss,
-  h,
-  VStack,
-  HStack,
-  Box,
-  Label,
-  Checkbox,
-  TextField,
-} from "pc-ui";
+import { defineApp, importCss, h, VStack, HStack, Box, Label, Checkbox, TextField } from "pc-ui";
 
 import { tooltip } from "../../tooltip.js";
 import {

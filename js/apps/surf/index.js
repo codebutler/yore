@@ -17,16 +17,39 @@
 //
 // Multi-instance: every Start-menu launch / openFile / surf: link opens a
 // fresh window with its own history + sidebar.
+//
+// Real pc-ui port: defineApp is singleton-only and doesn't fit a
+// multi-instance browser app, so Surf drives mountWindow directly per
+// window but builds each window's body declaratively via h() /
+// VStack / TextField / Sidebar / Statusbar. Reactive state
+// (createMutable inside the per-window closure) drives the URL-bar
+// display, back/forward enabled flags, sidebar sections, throbber
+// is-loading, statusbar server count, and the show/hide of the sidebar
+// + splitter. The <iframe> body (src/srcdoc swaps, frame.load handler,
+// link interception) stays imperative and is captured via a ref; the
+// splitter is wired against the divider via its own ref.
 
-import { importCss } from "../../css-import.js";
-// Adopted into the window's shadow root by mountWindow (via the manifest's
-// `styles`), not the global document — the window is isolated.
+import { createMutable, createEffect } from "solid-js";
+import { importCss, h, VStack, TextField, Sidebar, Statusbar } from "pc-ui";
+import { render } from "../../lib/pc-ui-dom/renderer.js";
+import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
+import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
+import { makeEmotionInstance } from "../../lib/pc-ui-dom/emotion-css.js";
+
+// pc-ui's body wrapper sheet (defineApp's default). Multi-instance apps
+// can't use defineApp, but they still want the `.pcui-app-body` reset /
+// flex-column behavior — same pattern Filer / Page / Stickies use.
+const appBodySheet = importCss(import.meta.url, "../../lib/pc-ui-styles/app-body.css");
+
+// Adopted into each window's shadow root by mountWindow (manifest `styles`),
+// not the global document — the window is isolated. Tokens / cursor vars
+// still inherit through the boundary; shared base + glyphs are stamped by
+// js/app-styles.js.
 const styleSheet = importCss(import.meta.url, "./style.css");
 
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { mountWindow } from "../../app-mount.js";
 import { appWindows } from "../../app-registry.js";
-import { loadTemplate } from "../../template-loader.js";
 import { wireSplitter } from "../../splitter.js";
 import { tooltip } from "../../tooltip.js";
 import { resolveAlias, stat as vfsStat, list as vfsList } from "../../vfs/index.js";
@@ -62,52 +85,69 @@ function fileUrlToVfs(url) {
 // own `persistKey`.
 const SIDEBAR_SHOWN_KEY = "cb.surf.sidebarShown";
 
+function getSidebarVisible() {
+  try {
+    return localStorage.getItem(SIDEBAR_SHOWN_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+function setSidebarVisiblePref(on) {
+  try {
+    localStorage.setItem(SIDEBAR_SHOWN_KEY, on ? "1" : "0");
+  } catch {}
+}
+
 function isSurf(url) {
   return /^surf:\/\//i.test(url);
 }
 function isHttp(url) {
   return /^https?:\/\//i.test(url);
 }
-function hasScheme(url) {
+function hasSchemePart(url) {
   return /^[a-z][a-z0-9+.-]*:/i.test(url);
 }
 
 // ── Per-window instance factory ─────────────────────────────────────────
 
 async function makeBrowserInstance(initialUrl) {
-  const win = await mountWindow({
-    app: "surf",
-    title: "Surf",
-    width: 760,
-    height: 520,
-    isolated: true,
-    styles: [styleSheet],
-    body: () => loadTemplate("js/apps/surf/template.html", "tpl-surf"),
-    setup: (mountedWin, root) => {
-      mountedWin._surfInstance = wireUpInstance(mountedWin, root);
-      mountedWin._surfInstance.setBlank();
-    },
+  // Per-window reactive state — lives in this closure for the lifetime
+  // of the window. No module-level state. The widgets read it via
+  // function-valued props; closure helpers (load / navigate / submit)
+  // mutate it directly.
+  const state = createMutable({
+    /** @type {{url: string, pubkey?: string, hostname?: string|null, path?: string}|null} */
+    current: null,
+    /** @type {string} display value for the URL bar */
+    urlText: "",
+    editing: false,
+    canBack: false,
+    canForward: false,
+    loading: false,
+    /** @type {string|null} sidebar selection — pubkey */
+    activeValue: null,
+    /** @type {Array<{pubkey: string, hostname: string, isSelf: boolean}>} */
+    servers: getServers(),
+    sidebarVisible: getSidebarVisible(),
   });
-  const inst = win._surfInstance;
-  if (initialUrl) await inst.navigate(initialUrl);
-  return inst;
-}
 
-function wireUpInstance(win, root) {
-  const frame = /** @type {HTMLIFrameElement} */ (root.querySelector(".browser-frame"));
-  const urlInput = /** @type {HTMLInputElement} */ (root.querySelector(".browser-url"));
-  const backBtn = root.querySelector('cb-tool-button[act="back"]');
-  const forwardBtn = root.querySelector('cb-tool-button[act="forward"]');
-  const form = root.querySelector(".browser-url-form");
-  const throbber = /** @type {HTMLElement} */ (root.querySelector(".browser-throbber"));
-  const sidebar = /** @type {any} */ (root.querySelector(".browser-sidebar"));
-  const sidebarSplitter = /** @type {HTMLElement} */ (
-    root.querySelector(".browser-sidebar-splitter")
-  );
-  const sidebarToggle = /** @type {HTMLButtonElement} */ (
-    root.querySelector(".browser-sidebar-toggle")
-  );
-  const statusText = /** @type {HTMLElement} */ (root.querySelector(".browser-status-text"));
+  // Imperative refs captured via the declarative body's ref callbacks.
+  /** @type {HTMLIFrameElement|null} */
+  let frame = null;
+  /** @type {HTMLElement|null} */
+  let sidebarEl = null;
+  /** @type {HTMLElement|null} */
+  let throbberEl = null;
+  /** @type {HTMLButtonElement|null} */
+  let sidebarToggleEl = null;
+
+  // Non-reactive instance state (history, pending loads).
+  const back = [];
+  const forward = [];
+  let pendingLoad = false;
+  // A surf:// url awaiting connectivity — re-loaded automatically when the
+  // web becomes reachable (see onReady / networkState subscriptions below).
+  let pendingReload = null;
 
   // srcdoc content gets allow-same-origin (but NOT allow-scripts) so the
   // page can't run JS yet we can still read its DOM to intercept in-page
@@ -115,57 +155,37 @@ function wireUpInstance(win, root) {
   const SRCDOC_SANDBOX = "allow-same-origin allow-forms";
   const ASSET_SANDBOX = "";
 
-  let activeValue = null; // sidebar selection: <pubkey>
-  let sidebarVisible = (() => {
-    try {
-      return localStorage.getItem(SIDEBAR_SHOWN_KEY) !== "0";
-    } catch {
-      return true;
-    }
-  })();
-
-  function setLoading(isLoading) {
-    throbber?.classList.toggle("is-loading", isLoading);
-    throbber?.setAttribute("data-tooltip", isLoading ? "Loading…" : "Idle");
-  }
-
-  const back = [];
-  const forward = [];
-  let current = null;
-  let pendingLoad = false;
-  // A surf:// url awaiting connectivity — re-loaded automatically when the
-  // web becomes reachable (see onReady / networkState subscriptions below).
-  let pendingReload = null;
-
   // The URL bar shows a friendly form (surf://<hostname>/…) when blurred and
   // the real underlying address (surf://<pubkey>/…) when focused — like a
-  // real browser. `current` carries {url, pubkey, hostname, path} for surf
-  // pages; for local/blank pages just {url}.
-  let editing = false;
+  // real browser. `state.current` carries {url, pubkey, hostname, path} for
+  // surf pages; for local/blank pages just {url}.
   function displayUrl(cur) {
     if (!cur || !cur.url) return "";
     if (cur.pubkey && cur.hostname) return "surf://" + cur.hostname + (cur.path || "/");
     return cur.url;
   }
   function paintUrlBar() {
-    if (!editing) urlInput.value = displayUrl(current);
+    if (!state.editing) state.urlText = displayUrl(state.current);
   }
-  urlInput.addEventListener("focus", () => {
-    editing = true;
-    urlInput.value = current?.url || "";
-    urlInput.select();
-  });
-  urlInput.addEventListener("blur", () => {
-    editing = false;
-    paintUrlBar();
-  });
+
+  function updateNavButtons() {
+    state.canBack = back.length > 0;
+    state.canForward = forward.length > 0;
+  }
+
+  function setLoading(isLoading) {
+    state.loading = !!isLoading;
+    if (throbberEl) tooltip(throbberEl, isLoading ? "Loading…" : "Idle");
+  }
 
   function setSrc(url) {
+    if (!frame) return;
     frame.setAttribute("sandbox", ASSET_SANDBOX);
     frame.removeAttribute("srcdoc");
     frame.src = url;
   }
   function setSrcdoc(html) {
+    if (!frame) return;
     frame.setAttribute("sandbox", SRCDOC_SANDBOX);
     frame.removeAttribute("src");
     frame.srcdoc = html;
@@ -173,14 +193,7 @@ function wireUpInstance(win, root) {
 
   function setLabel(label) {
     const next = label || "Surf";
-    const titleEl = win.querySelector(".cb-title-label");
-    if (titleEl?.firstChild) titleEl.firstChild.nodeValue = next;
-    win.setAttribute("label", next);
-  }
-
-  function updateNavButtons() {
-    backBtn.toggleAttribute("disabled", back.length === 0);
-    forwardBtn.toggleAttribute("disabled", forward.length === 0);
+    win.setTitle(next);
   }
 
   // Render a page body into the frame. `isHtml` pages (.html) skip the
@@ -191,102 +204,36 @@ function wireUpInstance(win, root) {
 
   // ── Sidebar (server discovery) ──────────────────────────────────────
 
-  function makeSection(header) {
-    const sec = document.createElement("cb-sidebar-section");
-    if (header) sec.setAttribute("header", header);
-    return sec;
-  }
-  function makeItem(value, label, subtitle) {
-    const it = document.createElement("cb-sidebar-item");
-    it.setAttribute("value", value);
-    const lbl = document.createElement("span");
-    lbl.className = "browser-server-name";
-    lbl.textContent = label;
-    it.appendChild(lbl);
-    if (subtitle && subtitle !== label) {
-      const sub = document.createElement("span");
-      sub.className = "browser-server-host";
-      sub.textContent = subtitle;
-      it.appendChild(sub);
-    }
-    return it;
-  }
-
-  function renderSidebar() {
-    while (sidebar.firstChild) sidebar.removeChild(sidebar.firstChild);
-
-    const all = getServers();
+  function buildSidebarSections() {
+    const all = state.servers;
     const me = all.find((s) => s.isSelf);
-    const peers = all.filter((s) => !s.isSelf).sort((a, b) => a.hostname.localeCompare(b.hostname));
-
+    const peers = all
+      .filter((s) => !s.isSelf)
+      .sort((a, b) => a.hostname.localeCompare(b.hostname));
+    /** @type {any[]} */
+    const sections = [];
     if (me) {
-      const mine = makeSection("My Site");
-      mine.appendChild(makeItem(me.pubkey, me.hostname));
-      sidebar.appendChild(mine);
+      sections.push({
+        header: "My Site",
+        items: [{ value: me.pubkey, label: me.hostname }],
+      });
     }
-
-    const sec = makeSection("Servers");
-    if (peers.length === 0) {
-      const empty = document.createElement("div");
-      empty.className = "browser-sidebar-empty";
-      empty.textContent = "No servers found.";
-      sec.appendChild(empty);
-    } else {
-      for (const s of peers) sec.appendChild(makeItem(s.pubkey, s.hostname));
-    }
-    sidebar.appendChild(sec);
-
-    if (activeValue) sidebar.value = activeValue;
-    updateStatus(peers.length);
+    sections.push({
+      header: "Servers",
+      items: peers.map((s) => ({ value: s.pubkey, label: s.hostname })),
+    });
+    return sections;
   }
 
-  // Statusbar count of discovered servers (peers, excluding your own site),
-  // mirroring the sidebar's "Servers" section.
-  function updateStatus(count) {
-    const n = count ?? getServers().filter((s) => !s.isSelf).length;
-    statusText.textContent = `${n} server${n === 1 ? "" : "s"}`;
+  function serverCountText() {
+    const n = state.servers.filter((s) => !s.isSelf).length;
+    return `${n} server${n === 1 ? "" : "s"}`;
   }
-
-  // Show/hide the sidebar (+ its splitter) and reflect it on the toggle.
-  function syncSidebar() {
-    sidebar.hidden = !sidebarVisible;
-    sidebarSplitter.hidden = !sidebarVisible;
-    sidebarToggle.classList.toggle("is-active", sidebarVisible);
-    sidebarToggle.setAttribute("aria-pressed", sidebarVisible ? "true" : "false");
-    tooltip(sidebarToggle, sidebarVisible ? "Hide sidebar" : "Show sidebar");
-  }
-
-  // Resizable sidebar (persisted px width, shared across windows).
-  wireSplitter(sidebarSplitter, {
-    axis: "x",
-    getSize: () => sidebar.getBoundingClientRect().width,
-    setSize: (px) => {
-      sidebar.style.flex = `0 0 ${px}px`;
-      sidebar.style.width = px + "px";
-    },
-    min: 120,
-    max: 360,
-    persistKey: "surf.sidebar.w",
-  });
-  sidebarToggle.addEventListener("click", () => {
-    sidebarVisible = !sidebarVisible;
-    try {
-      localStorage.setItem(SIDEBAR_SHOWN_KEY, sidebarVisible ? "1" : "0");
-    } catch {}
-    syncSidebar();
-  });
-  syncSidebar();
-
-  // Each sidebar entry is a pubkey; navigate by pubkey (collision-free).
-  // Self-requests loop back in the net-web layer (no special-casing here).
-  sidebar.addEventListener("sidebar-change", (/** @type {CustomEvent} */ e) => {
-    if (e.detail.value) navigate("surf://" + e.detail.value + "/");
-  });
 
   // ── Loading ─────────────────────────────────────────────────────────
 
   async function load(url) {
-    if (!editing) urlInput.value = url;
+    if (!state.editing) state.urlText = url;
     pendingLoad = true;
     setLoading(true);
     syncSidebarSelection(url);
@@ -343,29 +290,31 @@ function wireUpInstance(win, root) {
     // Canonicalize the bar to the pubkey address; carry the hostname so the
     // blurred bar + titlebar can show the friendly name.
     const pathWithQuery = path + (u.search || "");
-    if (current) {
-      current.url = "surf://" + pubkey + pathWithQuery;
-      current.pubkey = pubkey;
-      current.path = pathWithQuery;
-      current.hostname = hostnameFor(pubkey) || null;
+    if (state.current) {
+      state.current = {
+        url: "surf://" + pubkey + pathWithQuery,
+        pubkey,
+        path: pathWithQuery,
+        hostname: hostnameFor(pubkey) || null,
+      };
     }
     paintUrlBar();
-    setLabel(current?.hostname || authority);
+    setLabel(state.current?.hostname || authority);
     try {
       const page = await fetchPage(pubkey, path, query);
       pendingReload = null;
-      if (current && page && typeof page.hostname === "string") {
-        current.hostname = page.hostname; // server tells us its hostname
+      if (state.current && page && typeof page.hostname === "string") {
+        state.current = { ...state.current, hostname: page.hostname }; // server tells us its hostname
         paintUrlBar();
       }
-      setLabel(current?.hostname || authority);
+      setLabel(state.current?.hostname || authority);
       renderMarkdown(
         typeof page?.body === "string" ? page.body : "",
         isHtmlPath(page?.path || path),
       );
     } catch (e) {
       const code = (e && e.code) || "";
-      const label = current?.hostname || authority;
+      const label = state.current?.hostname || authority;
       if (code === "EOFFLINE" || code === "ESEND") {
         // Room still joining → Connecting + retry when ready.
         pendingReload = url;
@@ -509,10 +458,10 @@ function wireUpInstance(win, root) {
 
   function setBlank() {
     setSrcdoc(blankDoc());
-    urlInput.value = "";
+    state.urlText = "";
     setLabel(null);
-    current = null;
-    activeValue = null;
+    state.current = null;
+    state.activeValue = null;
     updateNavButtons();
   }
 
@@ -520,39 +469,39 @@ function wireUpInstance(win, root) {
 
   function normalizeInput(url) {
     if (url.startsWith("/")) return vfsToFileUrl(url);
-    if (!hasScheme(url))
+    if (!hasSchemePart(url))
       return "surf://" + url.replace(/^\/+/, "") + (url.includes("/") ? "" : "/");
     return url;
   }
 
   async function navigate(url) {
     url = normalizeInput(url);
-    if (current && current.url !== url) {
-      back.push(current);
+    if (state.current && state.current.url !== url) {
+      back.push(state.current);
       forward.length = 0;
     }
-    current = { url };
+    state.current = { url };
     updateNavButtons();
     await load(url);
   }
 
   async function goBack() {
     if (back.length === 0) return;
-    if (current) forward.push(current);
-    current = back.pop();
+    if (state.current) forward.push(state.current);
+    state.current = back.pop();
     updateNavButtons();
-    await load(current.url);
+    await load(state.current.url);
   }
   async function goForward() {
     if (forward.length === 0) return;
-    if (current) back.push(current);
-    current = forward.pop();
+    if (state.current) back.push(state.current);
+    state.current = forward.pop();
     updateNavButtons();
-    await load(current.url);
+    await load(state.current.url);
   }
 
   function submit() {
-    const value = urlInput.value.trim();
+    const value = (state.urlText || "").trim();
     if (!value) return;
     navigate(value);
   }
@@ -562,49 +511,28 @@ function wireUpInstance(win, root) {
     if (isSurf(url)) {
       try {
         const host = decodeURIComponent(new URL(url).hostname || "");
-        activeValue = resolveHost(host);
+        state.activeValue = resolveHost(host);
       } catch {
-        activeValue = null;
+        state.activeValue = null;
       }
     } else {
-      activeValue = null;
+      state.activeValue = null;
     }
-    if (activeValue) sidebar.value = activeValue;
   }
 
-  // In-page link interception: srcdoc is same-origin (no scripts), so we
-  // can read the document and route <a> clicks through our navigator.
-  frame.addEventListener("load", () => {
-    setLoading(false);
-    if (pendingLoad) {
-      pendingLoad = false;
-    }
-    let doc;
-    try {
-      doc = frame.contentDocument;
-    } catch {
+  function onLinkClick(href) {
+    if (isHttp(href)) {
+      showUnsupported(href);
       return;
     }
-    if (!doc) return;
-    doc.addEventListener("click", (e) => {
-      const target = /** @type {HTMLElement} */ (e.target);
-      const a = target.closest && target.closest("a[href]");
-      if (!a) return;
-      e.preventDefault();
-      const href = a.getAttribute("href");
-      if (href) onLinkClick(href);
-    });
-    doc.addEventListener("submit", (e) => {
-      const t = /** @type {HTMLElement} */ (e.target);
-      const formEl = /** @type {HTMLFormElement} */ (t && t.closest ? t.closest("form") : null);
-      if (!formEl) return;
-      e.preventDefault();
-      const fields = {};
-      for (const [k, v] of new FormData(formEl)) fields[k] = typeof v === "string" ? v : "";
-      const method = (formEl.getAttribute("method") || "get").toLowerCase();
-      onFormSubmit(method, fields);
-    });
-  });
+    let resolved = href;
+    try {
+      resolved = new URL(href, state.current?.url || "").href;
+    } catch {
+      /* keep raw */
+    }
+    navigate(resolved);
+  }
 
   function onFormSubmit(method, fields) {
     if (method === "post") {
@@ -613,10 +541,10 @@ function wireUpInstance(win, root) {
     }
     // GET form: re-load the current page with the fields as the query string
     // (a safe, bookmarkable read — script sees them via Req.query("…")).
-    if (!current || !current.url) return;
+    if (!state.current || !state.current.url) return;
     let u;
     try {
-      u = new URL(current.url);
+      u = new URL(state.current.url);
     } catch {
       return;
     }
@@ -631,18 +559,18 @@ function wireUpInstance(win, root) {
   // GET (no body) that can't repeat the mutation. The script reads the body
   // via Req.post("…").
   async function submitPost(fields) {
-    if (!current || !current.pubkey) return;
+    if (!state.current || !state.current.pubkey) return;
     let path = "/";
     try {
-      path = new URL(current.url).pathname || "/";
+      path = new URL(state.current.url).pathname || "/";
     } catch {
       /* keep "/" */
     }
     setLoading(true);
     try {
-      const page = await fetchPost(current.pubkey, path, fields);
+      const page = await fetchPost(state.current.pubkey, path, fields);
       if (page && typeof page.hostname === "string") {
-        current.hostname = page.hostname;
+        state.current = { ...state.current, hostname: page.hostname };
         paintUrlBar();
       }
       renderMarkdown(
@@ -651,10 +579,10 @@ function wireUpInstance(win, root) {
       );
     } catch (e) {
       const code = (e && e.code) || "";
-      const label = current?.hostname || path;
+      const label = state.current?.hostname || path;
       if (code === "EDISABLED") {
         const self = getServers().find((s) => s.isSelf);
-        showDisabled(label, !!self && self.pubkey === current.pubkey);
+        showDisabled(label, !!self && self.pubkey === state.current.pubkey);
       } else {
         showError(label, e);
       }
@@ -663,24 +591,90 @@ function wireUpInstance(win, root) {
     }
   }
 
-  function onLinkClick(href) {
-    if (isHttp(href)) {
-      showUnsupported(href);
-      return;
-    }
-    let resolved = href;
-    try {
-      resolved = new URL(href, current?.url || "").href;
-    } catch {
-      /* keep raw */
-    }
-    navigate(resolved);
-  }
-
-  root
-    .querySelector(".browser-toolbar")
-    .addEventListener("toolbar-action", (/** @type {CustomEvent} */ e) => {
-      switch (e.detail.act) {
+  // Declarative-body hooks — invoked by ref callbacks inside BrowserBody
+  // to hand back imperative refs the closure needs. Defined before
+  // mountWindow because the setup callback closes over `hooks`.
+  const hooks = {
+    onFrame: (el) => {
+      frame = el;
+      // In-page link interception: srcdoc is same-origin (no scripts), so we
+      // can read the document and route <a> clicks through our navigator.
+      el.addEventListener("load", () => {
+        setLoading(false);
+        if (pendingLoad) pendingLoad = false;
+        let doc;
+        try {
+          doc = el.contentDocument;
+        } catch {
+          return;
+        }
+        if (!doc) return;
+        doc.addEventListener("click", (e) => {
+          const target = /** @type {HTMLElement} */ (e.target);
+          const a = target.closest && target.closest("a[href]");
+          if (!a) return;
+          e.preventDefault();
+          const href = a.getAttribute("href");
+          if (href) onLinkClick(href);
+        });
+        doc.addEventListener("submit", (e) => {
+          const t = /** @type {HTMLElement} */ (e.target);
+          const formEl = /** @type {HTMLFormElement} */ (t && t.closest ? t.closest("form") : null);
+          if (!formEl) return;
+          e.preventDefault();
+          const fields = {};
+          for (const [k, v] of new FormData(formEl)) fields[k] = typeof v === "string" ? v : "";
+          const method = (formEl.getAttribute("method") || "get").toLowerCase();
+          onFormSubmit(method, fields);
+        });
+      });
+    },
+    onUrlInput: (el) => {
+      el.addEventListener("focus", () => {
+        state.editing = true;
+        state.urlText = state.current?.url || "";
+        el.select();
+      });
+      el.addEventListener("blur", () => {
+        state.editing = false;
+        paintUrlBar();
+      });
+    },
+    onSidebar: (el) => {
+      sidebarEl = el;
+    },
+    onSplitter: (el) => {
+      // Resizable sidebar (persisted px width, shared across windows).
+      wireSplitter(el, {
+        axis: "x",
+        getSize: () => sidebarEl?.getBoundingClientRect().width ?? 168,
+        setSize: (px) => {
+          if (!sidebarEl) return;
+          sidebarEl.style.flex = `0 0 ${px}px`;
+          sidebarEl.style.width = px + "px";
+        },
+        min: 120,
+        max: 360,
+        persistKey: "surf.sidebar.w",
+      });
+    },
+    onThrobber: (el) => {
+      throbberEl = el;
+      tooltip(el, "Idle");
+    },
+    onSidebarToggle: (el) => {
+      sidebarToggleEl = el;
+      tooltip(el, state.sidebarVisible ? "Hide sidebar" : "Show sidebar");
+    },
+    onSidebarChange: (value) => {
+      if (value) navigate("surf://" + value + "/");
+    },
+    onUrlChange: (value) => {
+      state.urlText = value;
+    },
+    onSubmit: submit,
+    onAction: (act) => {
+      switch (act) {
         case "back":
           goBack();
           break;
@@ -688,26 +682,70 @@ function wireUpInstance(win, root) {
           goForward();
           break;
         case "reload":
-          if (current) load(current.url);
+          if (state.current) load(state.current.url);
           break;
         case "go":
           submit();
           break;
       }
-    });
-  form.addEventListener("submit", (e) => {
-    e.preventDefault();
-    submit();
+    },
+    onToggleSidebar: () => {
+      state.sidebarVisible = !state.sidebarVisible;
+      setSidebarVisiblePref(state.sidebarVisible);
+      if (sidebarToggleEl) {
+        tooltip(sidebarToggleEl, state.sidebarVisible ? "Hide sidebar" : "Show sidebar");
+      }
+    },
+    sidebarSections: () => buildSidebarSections(),
+    sidebarValue: () => state.activeValue,
+    sidebarVisible: () => state.sidebarVisible,
+    urlText: () => state.urlText,
+    canBack: () => state.canBack,
+    canForward: () => state.canForward,
+    loading: () => state.loading,
+    serverCountText: () => serverCountText(),
+  };
+
+  // Mount the window with a placeholder container; render() fills it
+  // with the declarative body in setup().
+  const win = await mountWindow({
+    app: "surf",
+    title: "Surf",
+    width: 760,
+    height: 520,
+    isolated: true,
+    styles: [appBodySheet, styleSheet],
+    body: () => {
+      const container = document.createElement("div");
+      container.classList.add("pcui-app-body");
+      return container;
+    },
+    setup: (mountedWin, root) => {
+      const container = root.querySelector(".pcui-app-body");
+      if (!container) throw new Error("[surf] body container missing after mount");
+      const prevWin = activeWin.current;
+      const prevCss = activeCss.current;
+      activeWin.current = /** @type {any} */ (mountedWin);
+      activeCss.current = makeEmotionInstance(/** @type {any} */ (mountedWin).$root);
+      let dispose = null;
+      try {
+        dispose = render(() => BrowserBody(state, hooks), container);
+      } finally {
+        activeWin.current = prevWin;
+        activeCss.current = prevCss;
+      }
+      /** @type {any} */ (mountedWin)._surfDispose = dispose;
+    },
   });
 
   // Initial sidebar + live updates (self-cleaning once the window closes).
-  renderSidebar();
-  const unsub = onServersChanged(() => {
+  // The sidebar widget re-renders reactively off state.servers.
+  const unsubServers = onServersChanged(() => {
     if (!win.isConnected) {
-      unsub();
+      unsubServers();
       return;
     }
-    renderSidebar();
+    state.servers = getServers();
   });
 
   // Auto-retry a pending load when the web becomes reachable (room joined or
@@ -735,15 +773,183 @@ function wireUpInstance(win, root) {
   });
 
   updateNavButtons();
+  setBlank();
 
-  return {
-    win,
-    navigate,
-    setBlank,
-    get current() {
-      return current;
-    },
-  };
+  if (initialUrl) await navigate(initialUrl);
+
+  // Tear-down: the cb-window can disappear via the registry sweep (no
+  // explicit lifecycle hook for that path), so observe document removal
+  // and release closure-held resources when it happens.
+  const obs = new MutationObserver(() => {
+    if (!document.body.contains(win)) {
+      try {
+        unsubServers();
+      } catch {}
+      try {
+        unsubReady();
+      } catch {}
+      try {
+        unsubNet();
+      } catch {}
+      try {
+        /** @type {any} */ (win)._surfDispose?.();
+      } catch {}
+      obs.disconnect();
+    }
+  });
+  obs.observe(document.body, { childList: true, subtree: true });
+
+  return { win, navigate };
+}
+
+// ── Declarative body (pc-ui widgets) ───────────────────────────────────
+// Outer VStack: content row (sidebar | main split) over the statusbar.
+// The toolbar / URL form / iframe live inside the main column on the
+// right. Reactive bindings flip the sidebar + splitter via `hidden`,
+// the throbber via class, and the back/forward buttons via disabled.
+function BrowserBody(state, hooks) {
+  return VStack(
+    { className: "browser-body" },
+    h(
+      "div",
+      { class: "browser-content" },
+      // Sidebar — the OS-level <cb-sidebar> via the pc-ui widget. Hidden
+      // via the `hidden` attribute when the toggle flips, so the
+      // splitter neighbor can collapse. The Sidebar widget's prop
+      // surface doesn't include `hidden`, so we wire a per-window
+      // createEffect to mirror the reactive flag onto the host element.
+      Sidebar({
+        className: "browser-sidebar",
+        sections: hooks.sidebarSections,
+        value: hooks.sidebarValue,
+        onChange: hooks.onSidebarChange,
+        ariaLabel: "Servers",
+        ref: (el) => {
+          hooks.onSidebar(el);
+          createEffect(() => {
+            el.hidden = !hooks.sidebarVisible();
+          });
+        },
+      }),
+      h("div", {
+        class: "browser-sidebar-splitter",
+        hidden: () => !hooks.sidebarVisible(),
+        ref: hooks.onSplitter,
+      }),
+      h(
+        "div",
+        { class: "browser-main" },
+        h(
+          "div",
+          { class: "browser-topbar" },
+          h(
+            "cb-toolbar",
+            {
+              class: "browser-toolbar",
+              ref: (el) => {
+                el.addEventListener("toolbar-action", (/** @type {any} */ e) => {
+                  hooks.onAction(e.detail.act);
+                });
+              },
+            },
+            h(
+              "cb-tool-button",
+              {
+                icon: "",
+                act: "back",
+                class: "browser-nav",
+                "aria-label": "Back",
+                disabled: () => !hooks.canBack(),
+                ref: (el) => tooltip(el, "Back"),
+              },
+              h("span", { class: "px-icon px-arrow-left" }),
+            ),
+            h(
+              "cb-tool-button",
+              {
+                icon: "",
+                act: "forward",
+                class: "browser-nav",
+                "aria-label": "Forward",
+                disabled: () => !hooks.canForward(),
+                ref: (el) => tooltip(el, "Forward"),
+              },
+              h("span", { class: "px-icon px-arrow-right" }),
+            ),
+            h(
+              "cb-tool-button",
+              {
+                icon: "",
+                act: "reload",
+                class: "browser-nav",
+                ref: (el) => tooltip(el, "Reload"),
+              },
+              h("span", { class: "px-icon px-reload" }),
+            ),
+            h(
+              "form",
+              {
+                class: "browser-url-form",
+                onSubmit: (e) => {
+                  e.preventDefault();
+                  hooks.onSubmit();
+                },
+              },
+              TextField({
+                className: "cb-input-flat browser-url",
+                value: hooks.urlText,
+                onInput: hooks.onUrlChange,
+                placeholder: "Enter a server name or surf:// address",
+                spellcheck: false,
+                autocomplete: "off",
+                ref: hooks.onUrlInput,
+              }),
+            ),
+            h(
+              "cb-tool-button",
+              {
+                icon: "",
+                act: "go",
+                class: "browser-nav",
+                ref: (el) => tooltip(el, "Go"),
+              },
+              h("span", { class: "px-icon px-enter-key" }),
+            ),
+          ),
+          h(
+            "span",
+            {
+              class: () => "browser-throbber" + (hooks.loading() ? " is-loading" : ""),
+              ref: hooks.onThrobber,
+            },
+            h("span", { class: "px-icon px-globe" }),
+          ),
+        ),
+        h("iframe", {
+          class: "browser-frame",
+          referrerpolicy: "no-referrer",
+          sandbox: "",
+          ref: hooks.onFrame,
+        }),
+      ),
+    ),
+    Statusbar(
+      { className: "browser-status cb-selectable" },
+      h(
+        "button",
+        {
+          type: "button",
+          class: () => "browser-sidebar-toggle" + (hooks.sidebarVisible() ? " is-active" : ""),
+          "aria-pressed": () => (hooks.sidebarVisible() ? "true" : "false"),
+          "aria-label": () => (hooks.sidebarVisible() ? "Hide sidebar" : "Show sidebar"),
+          ref: hooks.onSidebarToggle,
+          onClick: hooks.onToggleSidebar,
+        },
+        h("span", { class: "px-icon px-sidebar", "aria-hidden": "true" }),
+      ),
+      h("span", { class: "browser-status-text", text: hooks.serverCountText }),
+    ),
+  );
 }
 
 // ── Public surface ──────────────────────────────────────────────────────

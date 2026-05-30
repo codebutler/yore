@@ -37,7 +37,7 @@
 }
 
 /* Statusbar: tree sidebar toggle on the left, item count filling the rest.
-   Matches the Weave/Surf pattern (see js/apps/surf/template.html). */
+   Matches the Weave/Surf pattern (see js/apps/surf/index.js). */
 .cb-filer-status {
   font-variant-numeric: tabular-nums;
 }

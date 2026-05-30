@@ -109,6 +109,7 @@
     "background-repeat-space-7.html",
     "background-repeat-space-1a.html",
     "background-size-028.html",
+    "background-size-cover-003.html",
     "background-attachment-local-block-002.html",
     "fieldset-inset-shadow.html",
     "box-shadow-outset-without-border-radius-001.html",
@@ -2015,6 +2016,13 @@
       "maxDelta": 255
     },
     {
+      "path": "reference/origin-content-box-ref.html",
+      "diffPx": 25600,
+      "total": 480000,
+      "pct": "5.333",
+      "maxDelta": 255
+    },
+    {
       "path": "reference/box-shadow-outset-without-border-radius-001-ref.html",
       "diffPx": 30708,
       "total": 480000,
@@ -2188,6 +2196,13 @@
       "total": 480000,
       "pct": "0.024",
       "maxDelta": 9
+    },
+    {
+      "path": "reference/origin-content-box_with_radius-ref.html",
+      "diffPx": 26583,
+      "total": 480000,
+      "pct": "5.538",
+      "maxDelta": 255
     },
     {
       "path": "reference/background-clip-padding-box-with-border-radius-003-ref.html",
@@ -2883,21 +2898,5 @@
       "maxDelta": 255
     }
   ],
-  "errored": [
-    {
-      "path": "reference/origin-content-box-ref.html",
-      "stage": "rebucket-missing-baseline",
-      "err": "no committed baseline"
-    },
-    {
-      "path": "reference/origin-content-box_with_radius-ref.html",
-      "stage": "rebucket-missing-baseline",
-      "err": "no committed baseline"
-    },
-    {
-      "path": "background-size-cover-003.html",
-      "stage": "rebucket-missing-baseline",
-      "err": "no committed baseline"
-    }
-  ]
+  "errored": []
 }

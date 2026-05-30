@@ -14,7 +14,7 @@
 // Real pc-ui port: defineApp is singleton-only and doesn't fit a
 // multi-instance widget app, so Stickies drives mountWindow directly
 // per sticky note but builds each window's body declaratively via
-// h() / VStack / TextArea — same shape as the Filer + Text ports.
+// VStack / TextArea + Container — same shape as the Filer + Text ports.
 // Per-window state lives in a Solid createMutable inside the
 // openSticky() closure (NO module-level mutable state and NO bag of
 // per-window state on the cb-window element beyond `_instance` for the
@@ -22,7 +22,7 @@
 // emotion instance the same way defineApp would.
 
 import { createMutable } from "solid-js";
-import { importCss, h, VStack, TextArea } from "pc-ui";
+import { importCss, VStack, Container, TextArea } from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
@@ -1036,7 +1036,7 @@ function buildInstance() {
     const state = entry.state;
     return VStack(
       { className: "sticky-body" },
-      h("div", {
+      Container({
         class: "sticky-banner",
         hidden: () => !state.readOnly,
         text: "Read only",

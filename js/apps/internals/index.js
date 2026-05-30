@@ -16,7 +16,8 @@
 //
 // Built on pc-ui (Solid + universal widget library). The shell — window
 // mount + the top-level Tabs strip + the tab-host div — is declarative
-// via `defineApp` + h(); the seven tab CONTROLLERS stay imperative
+// via the pc-ui widget catalog (defineApp + Tabs + Container); the
+// seven tab CONTROLLERS stay imperative
 // (`mount(host)` → `{ unmount }`) because each is a complex data-driven
 // view (cb-table for processes, log streams for bus/network, tree-keyed
 // editor for registry) where reactive overhead wouldn't pay for itself.
@@ -30,7 +31,7 @@
 // gate work to the active tab so background tabs don't churn.
 
 import { createMutable, createEffect, onCleanup } from "solid-js";
-import { defineApp, importCss, h, VStack, Tabs } from "pc-ui";
+import { defineApp, importCss, VStack, Container, Tabs } from "pc-ui";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { on as busOn } from "../../bus.js";
 import { TOPIC_BEFORE_CLOSE } from "../../window-actions.js";
@@ -348,7 +349,7 @@ function Internals() {
       },
       items: TABS,
     }),
-    h("div", {
+    Container({
       class: "mon-tab-body",
       ref: (e) => {
         tabHost = e;

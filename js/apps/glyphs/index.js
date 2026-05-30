@@ -20,7 +20,18 @@
 // optimization.
 
 import { createMutable, createEffect, onMount, onCleanup, untrack } from "solid-js";
-import { defineApp, importCss, h, VStack, HStack, Box, TextField, useKeyHandler } from "pc-ui";
+import {
+  defineApp,
+  importCss,
+  VStack,
+  HStack,
+  Box,
+  Container,
+  TextField,
+  Sidebar,
+  Statusbar,
+  useKeyHandler,
+} from "pc-ui";
 import { tooltip } from "../../tooltip.js";
 
 const styleSheet = importCss(import.meta.url, "./style.css");
@@ -619,16 +630,20 @@ function Glyphs() {
     ),
     HStack(
       { className: "glyphs-main" },
-      h("cb-sidebar", {
-        class: "glyphs-sidebar",
+      // Sidebar's items are populated imperatively by renderSidebar()
+      // once the manifest lands; the widget gives us the cb-sidebar
+      // host + the sidebar-change event subscription. We pass through
+      // ref so renderSidebar can mutate the DOM directly.
+      Sidebar({
+        className: "glyphs-sidebar",
+        onChange: (v) => {
+          state.active = v;
+        },
         ref: (el) => {
           sidebarEl = el;
-          el.addEventListener("sidebar-change", (e) => {
-            state.active = /** @type {any} */ (e).detail.value;
-          });
         },
       }),
-      h("div", {
+      Container({
         class: "glyphs-grid",
         ref: (el) => {
           gridEl = el;
@@ -639,8 +654,8 @@ function Glyphs() {
         },
       }),
     ),
-    h("cb-statusbar", {
-      class: "glyphs-statusbar",
+    Statusbar({
+      className: "glyphs-statusbar",
       ref: (el) => {
         statusEl = el;
       },

@@ -11,8 +11,28 @@
 // File-bound: each opened image gets its own window keyed by VFS path.
 // Saves are debounced PNG data-URL writes, flushed on close and pagehide
 // so the latest pixels survive a crash/reload.
+//
+// Real-port to pc-ui: defineApp is singleton-only and doesn't fit a
+// multi-instance document app, so Paint drives mountWindow directly per
+// file but builds each window's body declaratively via h() / VStack /
+// Statusbar. Reactive state (createMutable on the entry) drives the tool
+// palette is-active flags, brush-size pips, current swatch colors, and
+// the statusbar's status/coords text. The drawing canvas + preview +
+// cursor overlay + resize handles are captured via ref callbacks (their
+// API is the imperative 2D context + pointer-capture surface).
 
-import { importCss } from "../../css-import.js";
+import { createMutable, createEffect } from "solid-js";
+import { importCss, h, VStack, Statusbar } from "pc-ui";
+import { render } from "../../lib/pc-ui-dom/renderer.js";
+import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
+import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
+import { makeEmotionInstance } from "../../lib/pc-ui-dom/emotion-css.js";
+
+// pc-ui's body wrapper sheet (defineApp's default; multi-instance apps
+// can't use defineApp, but they still want the same `.pcui-app-body`
+// reset/flex column behavior since the body component uses it).
+const appBodySheet = importCss(import.meta.url, "../../lib/pc-ui-styles/app-body.css");
+
 // Adopted into this window's shadow root by mountWindow (via the manifest's
 // `styles`), not the global document — the window is isolated, so the
 // page's CSS can't leak in and ours can't leak out. Tokens/cursor vars
@@ -26,7 +46,6 @@ import { on as busOn } from "../../bus.js";
 import { activateWindow } from "../../windows.js";
 import { isTextInput } from "../../keyboard.js";
 import { mountWindow, getAllInstanceWindows } from "../../app-mount.js";
-import { loadTemplate } from "../../template-loader.js";
 import { makeShareInfo } from "../../collab/share-dialogs.js";
 import { buildJoinUrl } from "../../collab/invite.js";
 import { markDocumentEdited } from "../../document-window.js";
@@ -47,11 +66,74 @@ import {
   floodFill as floodFillCtx,
   pickColorAt as pickColorAtCtx,
 } from "../../pixel-draw.js";
-import { buildPalette } from "./palette.js";
+import { PALETTE } from "./palette.js";
 import { newStrokeId } from "./strokes.js";
 
 const SAVE_DEBOUNCE_MS = 600;
 const UNDO_LIMIT = 24;
+
+// Tool palette spec — drives the toolbox grid. Each tool maps to an SVG
+// glyph (paint's own bespoke icons; not yet promoted to the shared px-
+// set) and a one-letter keyboard shortcut handled by onKey().
+const TOOL_BTNS = [
+  {
+    id: "pencil",
+    title: "Pencil",
+    path: "M2 14h2l8-8-2-2-8 8v2zm9-9 2 2 1.5-1.5-2-2L11 5z",
+  },
+  {
+    id: "brush",
+    title: "Brush",
+    path: "M2 13c0-2 2-2 3-3l5-5 3 3-5 5c-1 1-1 3-3 3-1.5 0-3-1-3-3zm10-9 2-2 2 2-2 2z",
+  },
+  {
+    id: "eraser",
+    title: "Eraser",
+    path: "M3 11 8 6l5 5-3 3H5zm6-6 3-3 3 3-3 3z",
+  },
+  {
+    id: "fill",
+    title: "Fill",
+    path: "M7 2 3 6l5 5 5-5zM8 4.4 11.6 8 8 11.6 4.4 8zM14 11c-1 1-2 2-2 3 0 1 1 2 2 2s2-1 2-2c0-1-1-2-2-3z",
+  },
+  {
+    id: "picker",
+    title: "Pick color",
+    path: "m11 1 4 4-3 3-1-1-5 5-3 1 1-3 5-5-1-1z",
+  },
+  {
+    id: "line",
+    title: "Line",
+    path: "m2 13 11-11 1 1L3 14z",
+  },
+  {
+    id: "rect",
+    title: "Rectangle",
+    path: "M2 3v10h12V3zm1 1h10v8H3z",
+  },
+  {
+    id: "ellipse",
+    title: "Ellipse",
+    path: "M8 3c-3 0-6 1.8-6 4s3 4 6 4 6-1.8 6-4-3-4-6-4zm0 1c2.5 0 5 1.5 5 3s-2.5 3-5 3-5-1.5-5-3 2.5-3 5-3z",
+  },
+];
+
+// Brush sizes (pixel diameter). The pencil ignores this and always stamps
+// 1px; brush/eraser pick up the active size.
+const SIZE_PIPS = [
+  { size: 1, title: "Thin", indicator: 2 },
+  { size: 3, title: "Medium", indicator: 4 },
+  { size: 5, title: "Thick", indicator: 6 },
+  { size: 8, title: "Extra thick", indicator: 9 },
+];
+
+// Resize-handle edges (right, bottom, bottom-right corner — MS Paint
+// convention). Per-edge tooltip + cursor live with the rule.
+const HANDLE_EDGES = [
+  { edge: "right", tooltip: "Resize width" },
+  { edge: "bottom", tooltip: "Resize height" },
+  { edge: "corner", tooltip: "Resize canvas" },
+];
 
 // mkdir each segment of the parent chain so a lazy-created file can
 // land in a nested folder that doesn't exist yet. Idempotent.
@@ -67,6 +149,19 @@ async function ensureParentFolders(path) {
       if (err?.code !== "EEXIST" && err?.code !== "EISDIR") throw err;
     }
   }
+}
+
+function livePaints() {
+  return getAllInstanceWindows("paint");
+}
+function isWinVisible(win) {
+  return !win.classList.contains("minimized") && !win.dataset.closed;
+}
+
+function pathLabel(path) {
+  if (!path) return "Paint";
+  const base = path.slice(path.lastIndexOf("/") + 1);
+  return base.replace(/\.[^.]+$/, "") || "Paint";
 }
 
 export function create() {
@@ -127,7 +222,7 @@ export function create() {
   }
 
   // Peer flow: join an existing board in a fresh transient window so the
-  // user’s own files are never touched (mirrors Text’s peer windows). The
+  // user's own files are never touched (mirrors Text's peer windows). The
   // window is shown immediately; its in-window chrome (share-status chip +
   // read-only canvas) narrates connecting / connected / disconnected, so
   // there's no separate connecting dialog. `descriptor` is
@@ -143,15 +238,17 @@ export function create() {
       width: 580,
       height: 440,
       isolated: true,
-      styles: [styleSheet],
-      body: () => loadTemplate("js/apps/paint/template.html", "tpl-paint"),
+      styles: [appBodySheet, styleSheet],
+      body: () => {
+        const container = document.createElement("div");
+        container.classList.add("pcui-app-body");
+        return container;
+      },
       setup: (mountedWin, root) => {
-        const entry = newEntry(null);
-        entry.win = mountedWin;
-        entry.root = root;
-        entry.isPeer = true;
+        const entry = makeEntry(mountedWin, root, { id: null, path: null, isPeer: true });
         entry.readOnly = true; // view-only until a host is present
         mountedWin._instance = entry;
+        mountBody(entry);
         entry.shareInfo = makeShareInfo({
           app: "paint",
           role: "peer",
@@ -181,13 +278,6 @@ export function create() {
     await mountPeerWindow({ roomId, secret: params.secret, hostPubkey: params.hostPubkey });
   }
 
-  function livePaints() {
-    return getAllInstanceWindows("paint");
-  }
-  function isWinVisible(win) {
-    return !win.classList.contains("minimized") && !win.dataset.closed;
-  }
-
   function isVisible() {
     return livePaints().some(isWinVisible);
   }
@@ -209,6 +299,12 @@ export function create() {
         clearTimeout(entry.saveTimer);
         entry.saveTimer = null;
       }
+      // Tear down the Solid root so reactive bindings / effects are GC'd
+      // along with the cb-window.
+      try {
+        entry.disposeRoot?.();
+      } catch {}
+      entry.disposeRoot = null;
     });
     window.addEventListener("pagehide", onPageHide);
   }
@@ -247,14 +343,16 @@ export function create() {
       width: 580,
       height: 440,
       isolated: true,
-      styles: [styleSheet],
-      body: () => loadTemplate("js/apps/paint/template.html", "tpl-paint"),
+      styles: [appBodySheet, styleSheet],
+      body: () => {
+        const container = document.createElement("div");
+        container.classList.add("pcui-app-body");
+        return container;
+      },
       setup: (mountedWin, root) => {
-        const entry = newEntry(entryStat.path);
-        entry.win = mountedWin;
-        entry.root = root;
-        entry.id = id;
+        const entry = makeEntry(mountedWin, root, { id, path: entryStat.path });
         mountedWin._instance = entry;
+        mountBody(entry);
         entry.ready = wirePaintWindow(entry);
       },
     });
@@ -301,26 +399,42 @@ export function create() {
   return { show, hide, isVisible, openFile, openUrl, onQuit };
 }
 
-function newEntry(path) {
-  return {
-    win: null,
-    // Shadow root of this window's cb-body — captured in the setup
-    // callback. All body queries go through this (the window is isolated),
-    // never `entry.win.querySelector`.
-    root: null,
+// Construct the per-window state container. Reactive bits go into
+// `state`; imperative refs (canvas, palette host, share-status chip)
+// are populated via ref callbacks from the declarative body.
+function makeEntry(win, root, { id, path, isPeer = false }) {
+  const state = createMutable({
+    /** @type {string|null} */
     path,
-    // Canvas refs filled in by buildPaintWindow.
-    base: null,
-    baseCtx: null,
-    preview: null,
-    previewCtx: null,
-    cursors: null,
     // Tool/color state (per-window so two paintings can carry different
     // tool selections without stepping on each other).
     tool: "pencil",
     size: 1,
     fg: "#000000",
     bg: "#ffffff",
+    // Status text + live coordinates.
+    statusText: "Pencil",
+    coordsText: "",
+  });
+  return {
+    win,
+    // Shadow root of this window's cb-body — captured in setup. All body
+    // queries go through this (the window is isolated), never
+    // `entry.win.querySelector`.
+    root,
+    state,
+    id,
+    // Canvas refs filled in via ref callbacks during mountBody.
+    base: null,
+    baseCtx: null,
+    preview: null,
+    previewCtx: null,
+    cursors: null,
+    canvasWrapEl: null,
+    resizeOutlineEl: null,
+    handleEls: [],
+    paletteEl: null,
+    shareStatusEl: null,
     // Drag state.
     drawing: false,
     button: 0,
@@ -333,46 +447,285 @@ function newEntry(path) {
     draft: null,
     // Undo history (entry.history) is created in wirePaintWindow once the
     // canvas + any loaded pixels exist; see createHistory there.
+    history: null,
     saveTimer: null,
+    disposeRoot: null,
+    unfollow: null,
     // Set by share.js when this entry is the active shared canvas.
     share: null,
     // Holds the lazily-loaded share module while sharing is active so
     // module-level drawing helpers (broadcastDraft, clearAll, etc.) can
     // call it without a module-global reference.
     shareMod: null,
+    shareInfo: null,
     // Transient peer windows (joined someone else's board) have no file
     // and go read-only whenever the host isn't present.
-    isPeer: false,
+    isPeer,
     readOnly: false,
+    // Path accessor — `state.path` is the source of truth; some callers
+    // (e.g. flushSave) read entry.path so expose it through a getter.
+    get path() {
+      return state.path;
+    },
+    set path(v) {
+      state.path = v;
+    },
   };
 }
 
-function pathLabel(path) {
-  const base = path.slice(path.lastIndexOf("/") + 1);
-  return base.replace(/\.[^.]+$/, "") || "Paint";
+// Render the declarative body into the .pcui-app-body container. The
+// active emotion css instance lives on the per-window shadow root so
+// emotion's generated classes land in the right sheet.
+function mountBody(entry) {
+  const prevWin = activeWin.current;
+  const prevCss = activeCss.current;
+  activeWin.current = entry.win;
+  activeCss.current = makeEmotionInstance(/** @type {any} */ (entry.win).$root);
+  try {
+    const container = entry.root.querySelector(".pcui-app-body");
+    entry.disposeRoot = render(() => PaintBody(entry), container);
+  } finally {
+    activeWin.current = prevWin;
+    activeCss.current = prevCss;
+  }
+}
+
+// ── declarative body component ────────────────────────────────────────
+// Toolbox + canvas-wrap + palette row stacked above a Statusbar. The
+// drawing canvas + handles + palette swatches are captured via ref
+// callbacks (their APIs are imperative); the tool palette buttons, size
+// pips, current swatches, and statusbar text are reactive on `entry.state`.
+function PaintBody(entry) {
+  const state = entry.state;
+  return h(
+    "div",
+    { class: "paint-body" },
+    h(
+      "div",
+      { class: "paint-workspace" },
+      h(
+        "div",
+        { class: "paint-toolbox" },
+        h(
+          "div",
+          { class: "paint-tools" },
+          ...TOOL_BTNS.map((spec) => toolBtn(entry, spec)),
+        ),
+        h(
+          "div",
+          { class: "paint-sizes" },
+          ...SIZE_PIPS.map((spec) => sizeBtn(entry, spec)),
+        ),
+      ),
+      h(
+        "div",
+        {
+          class: "paint-canvas-wrap",
+          ref: (el) => {
+            entry.canvasWrapEl = el;
+          },
+        },
+        h("canvas", {
+          class: () => {
+            const base = "paint-canvas";
+            const t = state.tool;
+            if (t === "fill") return base + " tool-fill";
+            if (t === "picker") return base + " tool-picker";
+            if (t === "eraser") return base + " tool-eraser";
+            return base;
+          },
+          width: 480,
+          height: 320,
+          ref: (el) => {
+            entry.base = /** @type {HTMLCanvasElement} */ (el);
+            entry.baseCtx = entry.base.getContext("2d");
+          },
+        }),
+        h("canvas", {
+          class: "paint-preview",
+          width: 480,
+          height: 320,
+          ref: (el) => {
+            entry.preview = /** @type {HTMLCanvasElement} */ (el);
+            entry.previewCtx = entry.preview.getContext("2d");
+          },
+        }),
+        // Cursor overlay for shared sessions. Hidden until Share is on;
+        // kept in the DOM so its size/position track the canvas layer.
+        h("canvas", {
+          class: "paint-cursors",
+          width: 480,
+          height: 320,
+          hidden: true,
+          ref: (el) => {
+            entry.cursors = /** @type {HTMLCanvasElement} */ (el);
+          },
+        }),
+        // Dashed outline shown while dragging a handle to preview the
+        // new canvas size before commit.
+        h("div", {
+          class: "paint-resize-outline",
+          hidden: true,
+          ref: (el) => {
+            entry.resizeOutlineEl = /** @type {HTMLDivElement} */ (el);
+          },
+        }),
+        ...HANDLE_EDGES.map((spec) => handleEl(entry, spec)),
+      ),
+      h(
+        "div",
+        { class: "paint-palette-row" },
+        h(
+          "div",
+          { class: "paint-swatches" },
+          h(
+            "div",
+            { class: "paint-current", onClick: () => swapSwatches(entry) },
+            // Reactive `style` and `class` props both flow through the
+            // emotion path in the renderer (writeStyleProp), which only
+            // works while activeCss.current is set — i.e. during the
+            // initial render, not when a later effect re-runs. So for
+            // reactive inline backgrounds we capture the element via ref
+            // and write `style.background` directly inside a createEffect.
+            h("span", {
+              class: "paint-swatch-bg",
+              ref: (el) => createEffect(() => (el.style.background = state.bg)),
+            }),
+            h("span", {
+              class: "paint-swatch-fg",
+              ref: (el) => createEffect(() => (el.style.background = state.fg)),
+            }),
+          ),
+          h("div", {
+            class: "paint-palette",
+            ref: (el) => {
+              entry.paletteEl = /** @type {HTMLDivElement} */ (el);
+              buildPaletteInto(el);
+            },
+          }),
+        ),
+      ),
+    ),
+    Statusbar(
+      { className: "paint-statusbar" },
+      h("span", { class: "paint-status", text: () => state.statusText }),
+      h("span", { class: "paint-coords", text: () => state.coordsText }),
+      h("span", { class: "paint-spacer" }),
+      h("cb-share-status", {
+        hidden: true,
+        ref: (el) => {
+          entry.shareStatusEl = el;
+          el.addEventListener("click", () => entry.shareInfo?.toggle());
+        },
+      }),
+    ),
+  );
+}
+
+function toolBtn(entry, { id, title, path }) {
+  return h(
+    "button",
+    {
+      type: "button",
+      class: () =>
+        "paint-tool" + (entry.state.tool === id ? " is-active" : ""),
+      "data-tool": id,
+      ref: (el) => {
+        tooltip(el, title);
+        el.addEventListener("click", () => {
+          activateWindow(entry.win);
+          setTool(entry, id);
+        });
+      },
+    },
+    svgPath(path),
+  );
+}
+
+function sizeBtn(entry, { size, title, indicator }) {
+  return h(
+    "button",
+    {
+      type: "button",
+      class: () =>
+        "paint-size" + (entry.state.size === size ? " is-active" : ""),
+      "data-size": size,
+      ref: (el) => {
+        tooltip(el, title);
+        el.addEventListener("click", () => {
+          activateWindow(entry.win);
+          setSize(entry, size);
+        });
+      },
+    },
+    h("span", { style: { height: indicator + "px" } }),
+  );
+}
+
+function handleEl(entry, { edge, tooltip: tip }) {
+  return h("div", {
+    class: "paint-handle",
+    "data-edge": edge,
+    ref: (el) => {
+      tooltip(el, tip);
+      entry.handleEls.push(/** @type {HTMLDivElement} */ (el));
+      wireResizeHandle(entry, /** @type {HTMLDivElement} */ (el), edge);
+    },
+  });
+}
+
+// Inline SVG glyph for a tool button. The icons are bespoke to Paint
+// (not part of any registered set), so we keep them inline here rather
+// than promoting to css/icons.css.
+function svgPath(d) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", d);
+  svg.appendChild(path);
+  return svg;
+}
+
+// Build the Win95 28-color palette into `root`. Click handler is wired
+// once on the parent; left-click sets fg, right-click sets bg.
+function buildPaletteInto(root) {
+  for (const [dark, light] of PALETTE) {
+    for (const color of [dark, light]) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.style.background = color;
+      b.title = color;
+      b.dataset.color = color;
+      root.appendChild(b);
+    }
+  }
+}
+
+function swapSwatches(entry) {
+  const t = entry.state.fg;
+  setFg(entry, entry.state.bg);
+  setBg(entry, t);
 }
 
 // ── Window wiring ─────────────────────────────────────────────────────
-// Called from show()'s setup: callback after mountWindow has already
-// stamped the cb-window body. Sharing is triggered from the document-
-// window menu (paintDocumentCfg.extraMenuItems), not from here.
+// Called from show()'s setup callback after mountWindow has stamped the
+// cb-window body AND the declarative tree has populated the canvas/
+// palette refs. Sharing is triggered from the document-window menu
+// (paintDocumentCfg.extraMenuItems), not from here.
 async function wirePaintWindow(entry) {
   const win = entry.win;
-  const root = entry.root;
-  entry.base = root.querySelector(".paint-canvas");
-  entry.baseCtx = entry.base.getContext("2d");
-  entry.preview = root.querySelector(".paint-preview");
-  entry.previewCtx = entry.preview.getContext("2d");
-  entry.cursors = root.querySelector(".paint-cursors");
-  entry.shareStatus = root.querySelector("cb-share-status");
-  entry.shareStatus?.addEventListener("click", () => entry.shareInfo?.toggle());
+  if (!entry.base || !entry.baseCtx || !entry.preview || !entry.previewCtx) {
+    throw new Error("[paint] canvas refs missing after mount");
+  }
   entry.baseCtx.imageSmoothingEnabled = false;
   entry.previewCtx.imageSmoothingEnabled = false;
 
   // White ground so saves/picks see solid pixels (and the eraser has
   // something to overwrite to). Replaced by loadInto if the file
   // already has bytes.
-  entry.baseCtx.fillStyle = entry.bg;
+  entry.baseCtx.fillStyle = entry.state.bg;
   entry.baseCtx.fillRect(0, 0, entry.base.width, entry.base.height);
 
   // Peer windows have no backing file — sync brings down the board.
@@ -394,41 +747,23 @@ async function wirePaintWindow(entry) {
   });
   entry.win._history = entry.history;
 
-  // Tool palette
-  root.querySelector(".paint-tools").addEventListener("click", (e) => {
-    const b = e.target.closest(".paint-tool");
-    if (!b) return;
-    activateWindow(win);
-    setTool(entry, b.dataset.tool);
-  });
-
-  // Brush sizes
-  root.querySelector(".paint-sizes").addEventListener("click", (e) => {
-    const b = e.target.closest(".paint-size");
-    if (!b) return;
-    activateWindow(win);
-    setSize(entry, Number(b.dataset.size));
-  });
-
-  // Color palette
-  const palette = root.querySelector(".paint-palette");
-  buildPalette(palette);
-  palette.addEventListener("mousedown", (e) => {
-    const b = e.target.closest("button[data-color]");
-    if (!b) return;
-    e.preventDefault();
-    activateWindow(win);
-    if (e.button === 2) setBg(entry, b.dataset.color);
-    else setFg(entry, b.dataset.color);
-  });
-  palette.addEventListener("contextmenu", (e) => e.preventDefault());
-
-  // Click the swatch stack to swap fg/bg.
-  root.querySelector(".paint-current").addEventListener("click", () => {
-    const t = entry.fg;
-    setFg(entry, entry.bg);
-    setBg(entry, t);
-  });
+  // Color palette — single delegated listener on the parent so we don't
+  // pay per-swatch handlers. mousedown so right-click → bg works (the
+  // browser's contextmenu fires on right mousedown).
+  const palette = entry.paletteEl;
+  if (palette) {
+    palette.addEventListener("mousedown", (e) => {
+      const target = /** @type {HTMLElement} */ (e.target);
+      const b = target.closest("button[data-color]");
+      if (!b) return;
+      e.preventDefault();
+      activateWindow(win);
+      const color = /** @type {HTMLElement} */ (b).dataset.color;
+      if (e.button === 2) setBg(entry, color);
+      else setFg(entry, color);
+    });
+    palette.addEventListener("contextmenu", (e) => e.preventDefault());
+  }
 
   // Canvas drawing
   entry.base.addEventListener("pointerdown", (e) => {
@@ -440,14 +775,10 @@ async function wirePaintWindow(entry) {
   entry.base.addEventListener("pointercancel", (e) => onPointerUp(entry, e));
   entry.base.addEventListener("contextmenu", (e) => e.preventDefault());
 
-  wireResizeHandles(entry);
   wireHandleProximity(entry);
   positionHandles(entry);
 
   win.setKeyHandler((e) => onKey(entry, e));
-  setTool(entry, "pencil");
-  setSize(entry, 1);
-  setStatus(entry, toolLabel(entry));
 
   // Follow rename/move from any source (menu, Filer, peer sync) so the
   // visible label and the path we save to both stay in sync. onGone
@@ -457,7 +788,7 @@ async function wirePaintWindow(entry) {
       entry.id,
       /** @type {any} */ ({
         onPath: (newPath) => {
-          entry.path = newPath;
+          entry.state.path = newPath;
           updateTitle(entry);
         },
         onGone: () => {
@@ -470,7 +801,7 @@ async function wirePaintWindow(entry) {
 }
 
 function updateTitle(entry) {
-  entry.win.setTitle(pathLabel(entry.path));
+  entry.win.setTitle(pathLabel(entry.state.path));
 }
 
 // ── Persistence ──────────────────────────────────────────────────────
@@ -478,7 +809,7 @@ async function loadInto(entry) {
   let body = "";
   try {
     const rec = await readById(entry.id);
-    body = rec.body || "";
+    body = rec?.body || "";
   } catch {
     body = "";
   }
@@ -495,15 +826,15 @@ async function loadInto(entry) {
         // Setting width/height on a canvas clears it — repaint the
         // background swatch first so any transparency in the source
         // doesn't bleed through to a black void.
-        entry.baseCtx.fillStyle = entry.bg;
+        entry.baseCtx.fillStyle = entry.state.bg;
         entry.baseCtx.fillRect(0, 0, entry.base.width, entry.base.height);
         entry.baseCtx.drawImage(img, 0, 0);
       } catch (err) {
         console.error("[paint] draw failed:", err);
       }
-      resolve();
+      resolve(null);
     };
-    img.onerror = () => resolve();
+    img.onerror = () => resolve(null);
     img.src = body;
   });
 }
@@ -541,7 +872,7 @@ function preserveResize(entry, w, h) {
   resizeCanvas(entry, w, h);
   // Paint the whole new surface with bg first so any newly-revealed
   // area (when growing) isn't transparent.
-  entry.baseCtx.fillStyle = entry.bg;
+  entry.baseCtx.fillStyle = entry.state.bg;
   entry.baseCtx.fillRect(0, 0, w, h);
   entry.baseCtx.putImageData(stash, 0, 0);
   scheduleSave(entry);
@@ -553,11 +884,10 @@ const CANVAS_INSET = 1;
 const HANDLE_HALF = 4; // half of handle box (7px + 1px border) ~ 4
 
 function positionHandles(entry) {
-  if (!entry.root) return;
+  if (!entry.handleEls.length) return;
   const w = entry.base.width;
   const h = entry.base.height;
-  const handles = entry.root.querySelectorAll(".paint-handle");
-  for (const handle of handles) {
+  for (const handle of entry.handleEls) {
     const edge = handle.dataset.edge;
     if (edge === "right") {
       handle.style.left = CANVAS_INSET + w - HANDLE_HALF + "px";
@@ -573,15 +903,14 @@ function positionHandles(entry) {
 }
 
 function showResizeOutline(entry, w, h) {
-  const o = entry.root?.querySelector(".paint-resize-outline");
+  const o = entry.resizeOutlineEl;
   if (!o) return;
   o.hidden = false;
   o.style.width = w + "px";
   o.style.height = h + "px";
 }
 function hideResizeOutline(entry) {
-  const o = entry.root?.querySelector(".paint-resize-outline");
-  if (o) o.hidden = true;
+  if (entry.resizeOutlineEl) entry.resizeOutlineEl.hidden = true;
 }
 
 const MIN_CANVAS_DIM = 8;
@@ -596,17 +925,20 @@ function clampDim(v) {
 // from the edges.
 const HANDLE_NEAR_PX = 28;
 function wireHandleProximity(entry) {
-  const wrap = entry.root.querySelector(".paint-canvas-wrap");
-  if (!wrap) return;
-  const handles = [...entry.root.querySelectorAll(".paint-handle")];
+  const wrap = entry.canvasWrapEl;
+  if (!wrap || !entry.handleEls.length) return;
+  const handles = entry.handleEls;
   const update = (cx, cy) => {
-    for (const h of handles) {
-      const r = h.getBoundingClientRect();
+    for (const handle of handles) {
+      const r = handle.getBoundingClientRect();
       const hx = r.left + r.width / 2;
       const hy = r.top + r.height / 2;
       const dx = cx - hx;
       const dy = cy - hy;
-      h.classList.toggle("is-near", dx * dx + dy * dy < HANDLE_NEAR_PX * HANDLE_NEAR_PX);
+      handle.classList.toggle(
+        "is-near",
+        dx * dx + dy * dy < HANDLE_NEAR_PX * HANDLE_NEAR_PX,
+      );
     }
   };
   wrap.addEventListener("pointermove", (e) => {
@@ -615,67 +947,58 @@ function wireHandleProximity(entry) {
   });
   wrap.addEventListener("pointerleave", () => {
     if (wrap.classList.contains("is-resizing")) return;
-    for (const h of handles) h.classList.remove("is-near");
+    for (const handle of handles) handle.classList.remove("is-near");
   });
 }
 
-// Per-edge resize-handle tooltips. The handles live inside the shadow root,
-// where the global `data-tooltip` pointerover delegate (which closest()s
-// from a retargeted document event) can't see them — so wire each via the
-// direct tooltip() API instead of a template attribute.
-const HANDLE_TOOLTIPS = { right: "Resize width", bottom: "Resize height", corner: "Resize canvas" };
+function wireResizeHandle(entry, handle, edge) {
+  handle.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    activateWindow(entry.win);
+    handle.setPointerCapture(e.pointerId);
+    const wrap = entry.canvasWrapEl;
+    wrap?.classList.add("is-resizing");
+    const startW = entry.base.width;
+    const startH = entry.base.height;
+    const startX = e.clientX;
+    const startY = e.clientY;
+    let newW = startW;
+    let newH = startH;
+    showResizeOutline(entry, newW, newH);
 
-function wireResizeHandles(entry) {
-  for (const handle of entry.root.querySelectorAll(".paint-handle")) {
-    const edge = handle.dataset.edge;
-    tooltip(handle, HANDLE_TOOLTIPS[edge] || "Resize canvas");
-    handle.addEventListener("pointerdown", (e) => {
-      e.preventDefault();
-      activateWindow(entry.win);
-      handle.setPointerCapture(e.pointerId);
-      const wrap = entry.root.querySelector(".paint-canvas-wrap");
-      wrap?.classList.add("is-resizing");
-      const startW = entry.base.width;
-      const startH = entry.base.height;
-      const startX = e.clientX;
-      const startY = e.clientY;
-      let newW = startW;
-      let newH = startH;
+    const onMove = (ev) => {
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY;
+      if (edge === "right" || edge === "corner") newW = clampDim(startW + dx);
+      if (edge === "bottom" || edge === "corner") newH = clampDim(startH + dy);
       showResizeOutline(entry, newW, newH);
-
-      const onMove = (ev) => {
-        const dx = ev.clientX - startX;
-        const dy = ev.clientY - startY;
-        if (edge === "right" || edge === "corner") newW = clampDim(startW + dx);
-        if (edge === "bottom" || edge === "corner") newH = clampDim(startH + dy);
-        showResizeOutline(entry, newW, newH);
-        setCoords(entry, newW, newH);
-      };
-      const onUp = (ev) => {
-        handle.removeEventListener("pointermove", onMove);
-        handle.removeEventListener("pointerup", onUp);
-        handle.removeEventListener("pointercancel", onUp);
-        handle.releasePointerCapture?.(ev.pointerId);
-        wrap?.classList.remove("is-resizing");
-        hideResizeOutline(entry);
-        if (newW !== startW || newH !== startH) {
-          preserveResize(entry, newW, newH);
-        }
-      };
-      handle.addEventListener("pointermove", onMove);
-      handle.addEventListener("pointerup", onUp);
-      handle.addEventListener("pointercancel", onUp);
-    });
-  }
+      setCoords(entry, newW, newH);
+    };
+    const onUp = (ev) => {
+      handle.removeEventListener("pointermove", onMove);
+      handle.removeEventListener("pointerup", onUp);
+      handle.removeEventListener("pointercancel", onUp);
+      handle.releasePointerCapture?.(ev.pointerId);
+      wrap?.classList.remove("is-resizing");
+      hideResizeOutline(entry);
+      if (newW !== startW || newH !== startH) {
+        preserveResize(entry, newW, newH);
+      }
+    };
+    handle.addEventListener("pointermove", onMove);
+    handle.addEventListener("pointerup", onUp);
+    handle.addEventListener("pointercancel", onUp);
+  });
 }
 
 function flushSave(entry) {
+  if (!entry) return;
   if (entry.saveTimer) {
     clearTimeout(entry.saveTimer);
     entry.saveTimer = null;
   }
-  if (!entry.base || !entry.path) return;
-  if (!isWritablePath(entry.path)) return;
+  if (!entry.base || !entry.state.path) return;
+  if (!isWritablePath(entry.state.path)) return;
   // While the canvas is shared the bits don't belong to one file — peers'
   // strokes would overwrite the user's local image. Saves resume once
   // they Leave the board.
@@ -707,16 +1030,14 @@ function px(entry, e) {
 }
 
 function activeColor(entry) {
-  return entry.button === 2 ? entry.bg : entry.fg;
+  return entry.button === 2 ? entry.state.bg : entry.state.fg;
 }
 
 function setStatus(entry, text) {
-  const s = entry.root?.querySelector(".paint-status");
-  if (s) s.textContent = text;
+  entry.state.statusText = text;
 }
 function setCoords(entry, x, y) {
-  const c = entry.root?.querySelector(".paint-coords");
-  if (c) c.textContent = `${x}, ${y}`;
+  entry.state.coordsText = `${x}, ${y}`;
 }
 
 // ── Undo ─────────────────────────────────────────────────────────────
@@ -730,7 +1051,7 @@ function pushUndo(entry) {
 function clearAll(entry) {
   if (entry.readOnly) return;
   pushUndo(entry);
-  entry.baseCtx.fillStyle = entry.bg;
+  entry.baseCtx.fillStyle = entry.state.bg;
   entry.baseCtx.fillRect(0, 0, entry.base.width, entry.base.height);
   if (entry.share && entry.shareMod) {
     entry.shareMod.broadcastStroke(entry, {
@@ -769,7 +1090,7 @@ function onPointerDown(entry, e) {
 
   const color = activeColor(entry);
 
-  if (entry.tool === "picker") {
+  if (entry.state.tool === "picker") {
     const c = pickColorAtCtx(entry.baseCtx, x, y);
     if (entry.button === 2) setBg(entry, c);
     else setFg(entry, c);
@@ -777,7 +1098,7 @@ function onPointerDown(entry, e) {
     return;
   }
 
-  if (entry.tool === "fill") {
+  if (entry.state.tool === "fill") {
     pushUndo(entry);
     floodFillCtx(entry.baseCtx, x, y, color);
     entry.drawing = false;
@@ -793,30 +1114,33 @@ function onPointerDown(entry, e) {
   // undoable step. Pencil/brush/eraser draw onto the base immediately;
   // shape tools draw onto the preview and only commit on pointerup.
   pushUndo(entry);
-  if (entry.tool === "pencil" || entry.tool === "brush" || entry.tool === "eraser") {
-    const size = entry.tool === "pencil" ? 1 : entry.size;
-    const c = entry.tool === "eraser" ? entry.bg : color;
+  const tool = entry.state.tool;
+  if (tool === "pencil" || tool === "brush" || tool === "eraser") {
+    const size = tool === "pencil" ? 1 : entry.state.size;
+    const c = tool === "eraser" ? entry.state.bg : color;
     stampLine(entry.baseCtx, x, y, x, y, c, size);
     if (entry.share) {
       // Eraser is wire-coded as a tool with color=white (applyStroke
-      // honors that). entry.bg is forced white at the start of sharing
-      // so the local and remote pixels stay in lockstep.
+      // honors that). entry.state.bg is forced white at the start of
+      // sharing so the local and remote pixels stay in lockstep.
       entry.draft = startDraft(
         entry,
-        entry.tool,
-        entry.tool === "eraser" ? "#ffffff" : color,
+        tool,
+        tool === "eraser" ? "#ffffff" : color,
         size,
       );
-      entry.draft.points = [{ x, y }];
+      if (entry.draft) entry.draft.points = [{ x, y }];
     }
     return;
   }
 
-  if (entry.tool === "line" || entry.tool === "rect" || entry.tool === "ellipse") {
+  if (tool === "line" || tool === "rect" || tool === "ellipse") {
     if (entry.share) {
-      entry.draft = startDraft(entry, entry.tool, color, entry.size);
-      entry.draft.start = { x, y };
-      entry.draft.end = { x, y };
+      entry.draft = startDraft(entry, tool, color, entry.state.size);
+      if (entry.draft) {
+        entry.draft.start = { x, y };
+        entry.draft.end = { x, y };
+      }
     }
   }
 }
@@ -832,10 +1156,11 @@ function onPointerMove(entry, e) {
   if (!entry.drawing) return;
 
   const color = activeColor(entry);
+  const tool = entry.state.tool;
 
-  if (entry.tool === "pencil" || entry.tool === "brush" || entry.tool === "eraser") {
-    const size = entry.tool === "pencil" ? 1 : entry.size;
-    const c = entry.tool === "eraser" ? entry.bg : color;
+  if (tool === "pencil" || tool === "brush" || tool === "eraser") {
+    const size = tool === "pencil" ? 1 : entry.state.size;
+    const c = tool === "eraser" ? entry.state.bg : color;
     stampLine(entry.baseCtx, entry.lastX, entry.lastY, x, y, c, size);
     if (entry.draft) entry.draft.points.push({ x, y });
     entry.lastX = x;
@@ -845,12 +1170,12 @@ function onPointerMove(entry, e) {
 
   // Shape tools — repaint the preview from scratch each frame.
   clearPreview(entry);
-  if (entry.tool === "line") {
-    stampLine(entry.previewCtx, entry.startX, entry.startY, x, y, color, entry.size);
-  } else if (entry.tool === "rect") {
-    strokeRect(entry.previewCtx, entry.startX, entry.startY, x, y, color, entry.size);
-  } else if (entry.tool === "ellipse") {
-    strokeEllipse(entry.previewCtx, entry.startX, entry.startY, x, y, color, entry.size);
+  if (tool === "line") {
+    stampLine(entry.previewCtx, entry.startX, entry.startY, x, y, color, entry.state.size);
+  } else if (tool === "rect") {
+    strokeRect(entry.previewCtx, entry.startX, entry.startY, x, y, color, entry.state.size);
+  } else if (tool === "ellipse") {
+    strokeEllipse(entry.previewCtx, entry.startX, entry.startY, x, y, color, entry.state.size);
   }
   if (entry.draft) entry.draft.end = { x, y };
 }
@@ -861,7 +1186,8 @@ function onPointerUp(entry, e) {
   entry.base.releasePointerCapture?.(e.pointerId);
 
   // Commit any pending shape preview to the base canvas, then wipe it.
-  if (entry.tool === "line" || entry.tool === "rect" || entry.tool === "ellipse") {
+  const tool = entry.state.tool;
+  if (tool === "line" || tool === "rect" || tool === "ellipse") {
     entry.baseCtx.drawImage(entry.preview, 0, 0);
     clearPreview(entry);
     // Shape drag mutated only the preview during move; commit means the
@@ -882,39 +1208,22 @@ function broadcastDraft(entry, draft) {
 
 // ── UI plumbing ──────────────────────────────────────────────────────
 function setTool(entry, tool) {
-  entry.tool = tool;
-  entry.root.querySelectorAll(".paint-tool").forEach((b) => {
-    b.classList.toggle("is-active", b.dataset.tool === tool);
-  });
-  const canvas = entry.base;
-  if (canvas) {
-    canvas.classList.remove("tool-fill", "tool-picker", "tool-eraser");
-    if (tool === "fill") canvas.classList.add("tool-fill");
-    if (tool === "picker") canvas.classList.add("tool-picker");
-    if (tool === "eraser") canvas.classList.add("tool-eraser");
-  }
-  setStatus(entry, toolLabel(entry));
+  entry.state.tool = tool;
+  setStatus(entry, toolLabel(tool));
 }
 
 function setSize(entry, size) {
-  entry.size = size;
-  entry.root.querySelectorAll(".paint-size").forEach((b) => {
-    b.classList.toggle("is-active", Number(b.dataset.size) === size);
-  });
+  entry.state.size = size;
 }
 
 function setFg(entry, hex) {
-  entry.fg = hex;
-  const el = entry.root?.querySelector(".paint-swatch-fg");
-  if (el) el.style.background = hex;
+  entry.state.fg = hex;
 }
 function setBg(entry, hex) {
-  entry.bg = hex;
-  const el = entry.root?.querySelector(".paint-swatch-bg");
-  if (el) el.style.background = hex;
+  entry.state.bg = hex;
 }
 
-function toolLabel(entry) {
+function toolLabel(tool) {
   return (
     {
       pencil: "Pencil",
@@ -925,7 +1234,7 @@ function toolLabel(entry) {
       line: "Line",
       rect: "Rectangle",
       ellipse: "Ellipse",
-    }[entry.tool] || "Paint"
+    }[tool] || "Paint"
   );
 }
 
@@ -1015,7 +1324,7 @@ function onStop(entry, mod) {
     entry.shareInfo?.close();
   } catch {}
   entry.shareInfo = null;
-  entry.shareStatus?.clear();
+  entry.shareStatusEl?.clear();
   if (entry.isPeer) {
     // Transient peer window — leaving ends its life.
     try {
@@ -1058,7 +1367,7 @@ async function beginSharingPeer(entry, descriptor, shareModuleFn) {
 // indicator narrates the connecting / connected / disconnected states.
 function onShareStatus(entry, s) {
   const { role, state, memberCount, hostName, hostDocName } = s;
-  entry.shareStatus?.set({ role, state, memberCount, hostName });
+  entry.shareStatusEl?.set({ role, state, memberCount, hostName });
   entry.shareInfo?.update(s);
   if (role !== "peer") return;
   entry.readOnly = state !== "connected";

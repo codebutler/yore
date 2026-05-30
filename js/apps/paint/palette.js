@@ -1,9 +1,9 @@
-// Win95 Paint 28-color palette + the helper that stamps it into a
-// container element.
+// Win95 Paint 28-color palette.
 //
 // Each entry is a [dark, light] pair so the palette renders as two
 // stacked rows (dark on top, light below) — matches the visual ordering
-// of the original Paint palette.
+// of the original Paint palette. The swatch elements are stamped by the
+// app body (see buildPaletteInto in js/apps/paint/index.js).
 
 export const PALETTE = [
   ["#000000", "#ffffff"],
@@ -21,19 +21,3 @@ export const PALETTE = [
   ["#8000ff", "#ff0080"],
   ["#804000", "#ff8040"],
 ];
-
-// Build the palette swatches into `root`. Caller wires the click handler
-// — left-click sets fg, right-click sets bg by convention. Each <button>
-// carries its color in `data-color`.
-export function buildPalette(root) {
-  for (const [dark, light] of PALETTE) {
-    for (const color of [dark, light]) {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.style.background = color;
-      b.title = color;
-      b.dataset.color = color;
-      root.appendChild(b);
-    }
-  }
-}

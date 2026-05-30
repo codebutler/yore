@@ -41,9 +41,9 @@ already dispatches on. The `kind` discriminator IS the type.
 
 ```js
 // js/lib/pc-ui/primitives.js  (new)
-export const Box  = (style, ...children) => ({ kind: "box",  style, children });
-export const Text = (style, value)       => ({ kind: "text", style, value });
-export const Icon = (style, name)        => ({ kind: "icon", style, name  });
+export const Box = (style, ...children) => ({ kind: "box", style, children });
+export const Text = (style, value) => ({ kind: "text", style, value });
+export const Icon = (style, name) => ({ kind: "icon", style, name });
 ```
 
 No `h()`. No tag dispatch. No `effect()` wrapping at this layer.
@@ -79,10 +79,11 @@ Apps stop writing `h(...)`. They call widgets directly:
 
 ```js
 defineApp(() =>
-  VStack({ padding: 8, gap: 4 },
-    Button({ label: "OK",     onClick: ok }),
+  VStack(
+    { padding: 8, gap: 4 },
+    Button({ label: "OK", onClick: ok }),
     Button({ label: "Cancel", onClick: cancel }),
-  )
+  ),
 );
 ```
 
@@ -140,15 +141,15 @@ The audit shows static-structure widgets dominate. The proposed shape:
   frame.
 - **Reactive prop opt-in:** a prop whose value is a function (signal
   getter) becomes a tracked binding. The widget records `{ prop:
-  "style", get: fn }`; the backend installs a single effect that
+"style", get: fn }`; the backend installs a single effect that
   re-resolves that prop and patches the corresponding node in place.
 
 ```js
 // reactive variant — the widget records the dependency
 Button({
   label: "Apply",
-  variant: () => store.editing ? "primary" : "subtle",  // reactive
-})
+  variant: () => (store.editing ? "primary" : "subtle"), // reactive
+});
 ```
 
 The widget detects the function and emits a "reactive binding" hint

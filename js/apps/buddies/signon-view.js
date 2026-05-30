@@ -1,10 +1,24 @@
 // Sign-On window. Screen name + Sign On button, status + progress bar
 // while we run the multi-step connect, error banner on failure with a
 // retry path.
+//
+// Real pc-ui port: singleton dialog — kept the existing module-level win
+// cache (system window not in the registry — see "hand-cache" exception
+// in CLAUDE.md). Per-window reactive state (status text, error text,
+// busy flag) lives in a createMutable inside the build closure, so the
+// status / error / progress lines update reactively as setStatus /
+// setError / setBusy are called from doSignOn. The screen-name input is
+// captured by ref so doSignOn can read its value imperatively.
+
+import { createMutable } from "solid-js";
+import { h, TextField } from "pc-ui";
+import { render } from "../../lib/pc-ui-dom/renderer.js";
+import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
+import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
+import { makeEmotionInstance } from "../../lib/pc-ui-dom/emotion-css.js";
 
 import { mountWindow } from "../../app-mount.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
-import { loadTemplate } from "../../template-loader.js";
 import { loadOrCreate as loadIdentity, setScreenName } from "../../identity.js";
 import { ensureOnline } from "../../network/index.js";
 import { quitApp } from "../../app-registry.js";
@@ -15,42 +29,11 @@ import { autogenScreenName } from "../../screen-names.js";
 import { styleSheet } from "./index.js";
 
 let win = null;
-// The window's shadow content root, captured in setup. Body queries go
-// through it (win.querySelector only sees the light-DOM chrome now).
-let root = null;
+let mountPromise = null;
 let onSignedOn = null;
 let onActionsReady = null;
-let mountPromise = null;
-let elements = null;
-
-function captureElements() {
-  elements = {
-    name: root.querySelector(".cb-talk-signon-name"),
-    status: root.querySelector(".cb-talk-signon-status"),
-    progress: root.querySelector(".cb-talk-signon-progress"),
-    error: root.querySelector(".cb-talk-signon-error"),
-    go: root.querySelector(".cb-talk-signon-go"),
-  };
-}
-
-function setStatus(text) {
-  if (!elements) return;
-  elements.status.hidden = !text;
-  elements.status.textContent = text || "";
-}
-
-function setError(text) {
-  if (!elements) return;
-  elements.error.hidden = !text;
-  elements.error.textContent = text || "";
-}
-
-function setBusy(busy) {
-  elements.go.disabled = busy;
-  elements.go.textContent = busy ? "Signing on…" : "SIGN ON";
-  elements.progress.hidden = !busy;
-  elements.name.disabled = busy;
-}
+/** @type {{ name: HTMLInputElement | null, state: any }} */
+const refs = { name: null, state: null };
 
 const ERROR_MESSAGES = {
   "network-unavailable": "Network is offline — could not sign on.",
@@ -76,8 +59,24 @@ async function withFloor(ms, work) {
   return result;
 }
 
+function setStatus(text) {
+  if (!refs.state) return;
+  refs.state.statusText = text || "";
+}
+
+export function setError(text) {
+  if (!refs.state) return;
+  refs.state.errorText = text || "";
+}
+
+function setBusy(busy) {
+  if (!refs.state) return;
+  refs.state.busy = !!busy;
+}
+
 async function doSignOn() {
-  const name = elements.name.value.trim();
+  if (!refs.name) return;
+  const name = refs.name.value.trim();
   if (!name) {
     setError("Please enter a screen name.");
     return;
@@ -115,13 +114,93 @@ async function doSignOn() {
   }
 }
 
+function SignonBody({ state, nameRef }) {
+  return h(
+    "div",
+    { class: "cb-talk-signon" },
+    h(
+      "div",
+      { class: "cb-talk-signon-logo" },
+      h("span", {
+        class: "cb-talk-signon-icon px-icon px-pager",
+        "aria-hidden": "true",
+      }),
+      h("div", { class: "cb-talk-signon-wordmark" }, "BUZZ"),
+    ),
+    h(
+      "div",
+      { class: "cb-talk-signon-form" },
+      h(
+        "label",
+        { class: "cb-talk-field" },
+        h("span", {}, "Screen Name"),
+        TextField({
+          className: "cb-talk-signon-name",
+          autocomplete: "off",
+          spellcheck: false,
+          disabled: () => state.busy,
+          onKeyDown: (e) => {
+            if (e.key === "Enter") doSignOn();
+          },
+          ref: nameRef,
+        }),
+      ),
+      h("div", {
+        class: "cb-talk-signon-status",
+        hidden: () => !state.statusText,
+        text: () => state.statusText,
+      }),
+      h(
+        "div",
+        {
+          class: "cb-talk-signon-progress",
+          hidden: () => !state.busy,
+        },
+        h(
+          "div",
+          { class: "cb-talk-progressbar" },
+          h("div", { class: "cb-talk-progressbar-fill" }),
+        ),
+      ),
+      h("div", {
+        class: "cb-talk-signon-error",
+        hidden: () => !state.errorText,
+        text: () => state.errorText,
+      }),
+    ),
+    h(
+      "div",
+      { class: "cb-talk-signon-actions" },
+      h(
+        "button",
+        {
+          class: "cb-talk-signon-go",
+          disabled: () => state.busy,
+          onClick: doSignOn,
+          text: () => (state.busy ? "Signing on…" : "Sign On"),
+        },
+      ),
+    ),
+  );
+}
+
 // Concurrent open() calls share one mount (mountWindow is async; a bare
 // win-guard races and double-mounts — the network-modal bug).
 export async function mount() {
   if (win) return win;
   return (mountPromise ||= buildWindow());
 }
+
 async function buildWindow() {
+  // Per-window reactive UI state. Lives in this closure for the
+  // lifetime of the cached singleton; the JS-driven setStatus /
+  // setError / setBusy update fields directly and the body's
+  // function-valued bindings re-flow.
+  refs.state = createMutable({
+    statusText: "",
+    errorText: "",
+    busy: false,
+  });
   win = await mountWindow({
     app: "buddies",
     title: "Sign On",
@@ -135,21 +214,38 @@ async function buildWindow() {
     // so there's nothing to "hide to" — the only sensible non-sign-on
     // state at this point is "Buddies is closed".
     onClose: () => quitApp("buddies"),
-    body: () => loadTemplate("js/apps/buddies/template.html", "tpl-talk-signon"),
-    setup: (_win, contentRoot) => {
-      root = contentRoot;
+    body: () => {
+      const container = document.createElement("div");
+      container.style.display = "contents";
+      return container;
+    },
+    setup: (mountedWin, root) => {
+      const prevWin = activeWin.current;
+      const prevCss = activeCss.current;
+      activeWin.current = /** @type {any} */ (mountedWin);
+      activeCss.current = makeEmotionInstance(/** @type {any} */ (mountedWin).$root);
+      try {
+        render(
+          () =>
+            SignonBody({
+              state: refs.state,
+              nameRef: (el) => {
+                refs.name = el;
+              },
+            }),
+          root,
+        );
+      } finally {
+        activeWin.current = prevWin;
+        activeCss.current = prevCss;
+      }
     },
   });
-  captureElements();
   const id = await loadIdentity();
   // Identity creates new records with screenName: null — fill a default
   // here (Buddies owns the autogen) so the user sees a name pre-filled
   // even on first sign-on. They can edit it before clicking Sign On.
-  elements.name.value = id.screenName || autogenScreenName();
-  elements.go.addEventListener("click", doSignOn);
-  elements.name.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") doSignOn();
-  });
+  if (refs.name) refs.name.value = id.screenName || autogenScreenName();
   return win;
 }
 
@@ -159,7 +255,7 @@ export async function show() {
   setStatus("");
   setBusy(false);
   showWindowGroup(win);
-  setTimeout(() => elements?.name?.focus(), 80);
+  setTimeout(() => refs.name?.focus(), 80);
 }
 
 export function hide() {
@@ -181,7 +277,3 @@ export function setOnActionsReady(fn) {
 export function isVisible() {
   return !!(win && !win.classList.contains("minimized"));
 }
-
-// Exposed so the chat orchestrator can surface a forced-signoff reason
-// ("Lost connection…") next to the Sign On button when the user returns.
-export { setError };

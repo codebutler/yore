@@ -1,18 +1,121 @@
 // Preferences dialog. Screen name, profile, away message, sounds on/off,
 // read receipts on/off.
+//
+// Real pc-ui port: declarative h() body for labels + buttons, TextField /
+// TextArea / Checkbox widgets for the editable fields. Singleton dialog
+// — kept the existing module-level win cache (system window not in the
+// registry — see "hand-cache" exception in CLAUDE.md). Field refs are
+// captured in the build closure.
+
+import { h, TextField, TextArea, Checkbox } from "pc-ui";
+import { render } from "../../lib/pc-ui-dom/renderer.js";
+import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
+import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
+import { makeEmotionInstance } from "../../lib/pc-ui-dom/emotion-css.js";
 
 import { mountWindow } from "../../app-mount.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
-import { loadTemplate } from "../../template-loader.js";
 import { current as currentIdentity, setScreenName, setProfile, setPref } from "../../identity.js";
 import { broadcastPresence } from "../../buddies/presence.js";
 // Shared per-window stylesheet, adopted into this window's shadow root.
 import { styleSheet } from "./index.js";
 
 let win = null;
-// Shadow content root for this window (body queries go through it).
-let root = null;
 let mountPromise = null;
+const refs = {
+  /** @type {HTMLInputElement | null} */
+  name: null,
+  /** @type {HTMLTextAreaElement | null} */
+  profile: null,
+  /** @type {HTMLInputElement | null} */
+  sounds: null,
+  /** @type {HTMLInputElement | null} */
+  receipts: null,
+  /** @type {HTMLInputElement | null} */
+  activity: null,
+};
+
+function PrefsBody({ onCancel, onSave }) {
+  return h(
+    "div",
+    { class: "cb-talk-prefs" },
+    h("div", { class: "cb-talk-prefs-title" }, "Preferences"),
+    h(
+      "label",
+      {},
+      h("span", {}, "Screen Name"),
+      TextField({
+        className: "cb-talk-input cb-talk-prefs-name",
+        autocomplete: "off",
+        ref: (el) => {
+          refs.name = el;
+        },
+      }),
+    ),
+    h(
+      "label",
+      {},
+      h("span", {}, "Profile"),
+      TextArea({
+        className: "cb-talk-input cb-talk-prefs-profile",
+        rows: 3,
+        ref: (el) => {
+          refs.profile = el;
+        },
+      }),
+    ),
+    h(
+      "label",
+      { class: "cb-talk-checkbox" },
+      h("input", {
+        type: "checkbox",
+        class: "cb-talk-prefs-sounds",
+        ref: (el) => {
+          refs.sounds = el;
+        },
+      }),
+      " Play sounds",
+    ),
+    h(
+      "label",
+      { class: "cb-talk-checkbox" },
+      h("input", {
+        type: "checkbox",
+        class: "cb-talk-prefs-receipts",
+        ref: (el) => {
+          refs.receipts = el;
+        },
+      }),
+      " Send read receipts",
+    ),
+    h(
+      "label",
+      { class: "cb-talk-checkbox" },
+      h("input", {
+        type: "checkbox",
+        class: "cb-talk-prefs-activity",
+        ref: (el) => {
+          refs.activity = el;
+        },
+      }),
+      " Share what I'm listening to and playing",
+    ),
+    h(
+      "div",
+      { class: "cb-actions cb-talk-prefs-actions" },
+      h(
+        "button",
+        { class: "cb-talk-button cb-talk-prefs-cancel", onClick: onCancel },
+        "Cancel",
+      ),
+      h(
+        "button",
+        { class: "cb-talk-button cb-talk-prefs-save", onClick: onSave },
+        "Save",
+      ),
+    ),
+  );
+}
 
 // Concurrent open() calls must share one mount: mountWindow is async, so a
 // bare `if (win)` guard races and double-mounts (the bug that hit the network
@@ -21,6 +124,7 @@ async function mount() {
   if (win) return win;
   return (mountPromise ||= buildWindow());
 }
+
 async function buildWindow() {
   win = await mountWindow({
     app: "buddies",
@@ -33,31 +137,49 @@ async function buildWindow() {
     noResize: true,
     isolated: true,
     styles: [styleSheet],
-    body: () => loadTemplate("js/apps/buddies/template.html", "tpl-talk-prefs"),
-    setup: (_win, contentRoot) => {
-      root = contentRoot;
+    body: () => {
+      const container = document.createElement("div");
+      container.style.display = "contents";
+      return container;
+    },
+    setup: (mountedWin, root) => {
+      const prevWin = activeWin.current;
+      const prevCss = activeCss.current;
+      activeWin.current = /** @type {any} */ (mountedWin);
+      activeCss.current = makeEmotionInstance(/** @type {any} */ (mountedWin).$root);
+      try {
+        render(
+          () =>
+            PrefsBody({
+              onCancel: () => hideWindowGroup(mountedWin),
+              onSave: save,
+            }),
+          root,
+        );
+      } finally {
+        activeWin.current = prevWin;
+        activeCss.current = prevCss;
+      }
     },
   });
-  root.querySelector(".cb-talk-prefs-cancel").addEventListener("click", () => hideWindowGroup(win));
-  root.querySelector(".cb-talk-prefs-save").addEventListener("click", save);
   return win;
 }
 
 function refresh() {
   const id = currentIdentity();
-  root.querySelector(".cb-talk-prefs-name").value = id.screenName;
-  root.querySelector(".cb-talk-prefs-profile").value = id.profile || "";
-  root.querySelector(".cb-talk-prefs-sounds").checked = id.prefs.soundsEnabled !== false;
-  root.querySelector(".cb-talk-prefs-receipts").checked = id.prefs.sendReadReceipts !== false;
-  root.querySelector(".cb-talk-prefs-activity").checked = id.prefs.shareActivity !== false;
+  if (refs.name) refs.name.value = id.screenName;
+  if (refs.profile) refs.profile.value = id.profile || "";
+  if (refs.sounds) refs.sounds.checked = id.prefs.soundsEnabled !== false;
+  if (refs.receipts) refs.receipts.checked = id.prefs.sendReadReceipts !== false;
+  if (refs.activity) refs.activity.checked = id.prefs.shareActivity !== false;
 }
 
 async function save() {
-  const name = root.querySelector(".cb-talk-prefs-name").value.trim();
-  const profile = root.querySelector(".cb-talk-prefs-profile").value;
-  const sounds = root.querySelector(".cb-talk-prefs-sounds").checked;
-  const receipts = root.querySelector(".cb-talk-prefs-receipts").checked;
-  const activity = root.querySelector(".cb-talk-prefs-activity").checked;
+  const name = refs.name?.value.trim() || "";
+  const profile = refs.profile?.value || "";
+  const sounds = !!refs.sounds?.checked;
+  const receipts = !!refs.receipts?.checked;
+  const activity = !!refs.activity?.checked;
   if (name) await setScreenName(name);
   await setProfile(profile);
   await setPref("soundsEnabled", sounds);

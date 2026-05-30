@@ -1,6 +1,24 @@
 // 1:1 IM window. One per active conversation, keyed by buddy pubkey.
 // Renders incoming/outgoing messages with receipt state, smiley-replaced
 // inline text, typing indicator, and per-message formatting toolbar.
+//
+// Real pc-ui port: each IM window has a declarative h() shell (log
+// container + typing indicator + toolbar + textarea + actionbar). The
+// message rows themselves stay imperative (volume-heavy DOM mutation,
+// receipt-icon swaps, status-row appends from presence-changed); the log
+// element is captured via ref so rowFor / appendChild flows continue to
+// work. The format-toolbar wiring routes through the shared
+// `wireComposer` helper (unchanged).
+//
+// Per-window state lives in the per-pubkey openFor() closure and is
+// stored in the windows Map. The Map keys are pubkeys; the values are
+// the same imperative "state bag" shape every other helper here reads.
+
+import { h, TextArea } from "pc-ui";
+import { render } from "../../lib/pc-ui-dom/renderer.js";
+import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
+import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
+import { makeEmotionInstance } from "../../lib/pc-ui-dom/emotion-css.js";
 
 import { mountWindow, setWindowIcon } from "../../app-mount.js";
 import {
@@ -10,7 +28,6 @@ import {
   TOPIC_BEFORE_CLOSE,
 } from "../../window-actions.js";
 import { isMobile } from "../../mobile.js";
-import { loadTemplate } from "../../template-loader.js";
 import { current as currentIdentity } from "../../identity.js";
 import { getLobbyActions, sign, newMsgId } from "../../buddies/net.js";
 import { findPeerByPubkey, getRecord, TOPIC_PRESENCE_CHANGED } from "../../buddies/presence.js";
@@ -33,7 +50,7 @@ import * as buddyList from "./buddy-list-view.js";
 // Shared per-window stylesheet, adopted into each IM window's shadow root.
 import { styleSheet } from "./index.js";
 
-const windows = new Map(); // pubkey -> { win, elements, ui state }
+const windows = new Map(); // pubkey -> { win, root, elements, ui state }
 
 // Closing the IM window (× button) means "I'm done with this conversation
 // for now" — drop our state + DOM so a future incoming message creates a
@@ -68,33 +85,6 @@ function receiptIcon(state) {
           : "px-more-h";
   ic.className = "px-icon " + cls;
   return ic;
-}
-
-async function buildBody() {
-  return loadTemplate("js/apps/buddies/template.html", "tpl-talk-im");
-}
-
-// `root` is the window's shadow content root (captured in openFor's setup).
-// All body queries go through it — the window element only owns the
-// light-DOM chrome now.
-function captureElements(root) {
-  return {
-    log: root.querySelector(".cb-talk-im-log"),
-    typing: root.querySelector(".cb-talk-im-typing"),
-    text: root.querySelector(".cb-talk-im-textarea"),
-    send: root.querySelector(".cb-talk-im-send"),
-    warnBtn: root.querySelector(".cb-talk-im-warn"),
-    blockBtn: root.querySelector(".cb-talk-im-block"),
-    addBuddyBtn: root.querySelector(".cb-talk-im-addbuddy"),
-    infoBtn: root.querySelector(".cb-talk-im-getinfo"),
-    avatar: root.querySelector(".cb-talk-im-avatar"),
-    avatarImg: root.querySelector(".cb-talk-im-avatar-img"),
-    smileyBtn: root.querySelector(".cb-talk-smiley-btn"),
-    fmtBold: root.querySelector('[data-fmt="bold"]'),
-    fmtItalic: root.querySelector('[data-fmt="italic"]'),
-    fmtUnderline: root.querySelector('[data-fmt="underline"]'),
-    color: root.querySelector(".cb-talk-tool-color input"),
-  };
 }
 
 function renderText(body) {
@@ -380,18 +370,182 @@ export function setCallbacks(cbs) {
   imCallbacks = { ...imCallbacks, ...cbs };
 }
 
+// Declarative IM-window body. The per-window `els` bag is populated by
+// the ref callbacks below — every imperative helper (loadHistory,
+// rowFor, attachHandlers, …) reads through it just like the template
+// version did.
+function ImBody({ els }) {
+  return h(
+    "div",
+    { class: "cb-talk-im" },
+    h("div", {
+      class: "cb-talk-im-log cb-selectable",
+      ref: (el) => (els.log = el),
+    }),
+    h("div", {
+      class: "cb-talk-im-typing",
+      hidden: true,
+      ref: (el) => (els.typing = el),
+    }),
+    h(
+      "div",
+      { class: "cb-talk-im-toolbar" },
+      h(
+        "button",
+        {
+          class: "cb-talk-tool",
+          "data-fmt": "bold",
+          title: "Bold",
+          "aria-label": "Bold",
+          ref: (el) => (els.fmtBold = el),
+        },
+        h("span", { class: "px-icon px-bold-solid" }),
+      ),
+      h(
+        "button",
+        {
+          class: "cb-talk-tool",
+          "data-fmt": "italic",
+          title: "Italic",
+          "aria-label": "Italic",
+          ref: (el) => (els.fmtItalic = el),
+        },
+        h("span", { class: "px-icon px-italics-solid" }),
+      ),
+      h(
+        "button",
+        {
+          class: "cb-talk-tool",
+          "data-fmt": "underline",
+          title: "Underline",
+          "aria-label": "Underline",
+          ref: (el) => (els.fmtUnderline = el),
+        },
+        h("span", { class: "px-icon px-underline-solid" }),
+      ),
+      h(
+        "label",
+        { class: "cb-talk-tool cb-talk-tool-color", title: "Color" },
+        h("input", {
+          type: "color",
+          value: "#000000",
+          ref: (el) => (els.color = el),
+        }),
+      ),
+      h(
+        "button",
+        {
+          class: "cb-talk-tool cb-talk-smiley-btn",
+          title: "Insert emoji",
+          "aria-label": "Insert emoji",
+          "aria-haspopup": "true",
+          "aria-expanded": "false",
+          ref: (el) => (els.smileyBtn = el),
+        },
+        h("img", {
+          class: "cb-talk-smiley-btn-img",
+          src: "img/icons/dotto/smiling_face_with_smiling_eyes.svg",
+          alt: "",
+          width: 16,
+          height: 16,
+        }),
+      ),
+    ),
+    h(
+      "div",
+      { class: "cb-talk-im-input" },
+      TextArea({
+        className: "cb-talk-im-textarea",
+        rows: 3,
+        ref: (el) => (els.text = el),
+      }),
+    ),
+    h(
+      "div",
+      { class: "cb-talk-im-actionbar" },
+      h(
+        "div",
+        {
+          class: "cb-talk-im-avatar",
+          title: "",
+          ref: (el) => (els.avatar = el),
+        },
+        h("img", {
+          class: "cb-talk-im-avatar-img cb-talk-identicon",
+          alt: "",
+          width: 44,
+          height: 44,
+          ref: (el) => (els.avatarImg = el),
+        }),
+      ),
+      h(
+        "button",
+        {
+          class: "cb-talk-actionbtn cb-talk-im-warn",
+          title: "Raise this user's warning level",
+          ref: (el) => (els.warnBtn = el),
+        },
+        h("span", { class: "px-icon px-icon-lg px-zap" }),
+        h("span", {}, "Warn"),
+      ),
+      h(
+        "button",
+        {
+          class: "cb-talk-actionbtn cb-talk-im-block",
+          title: "Block this user (local mute)",
+          ref: (el) => (els.blockBtn = el),
+        },
+        h("span", { class: "px-icon px-icon-lg px-cancel" }),
+        h("span", {}, "Block"),
+      ),
+      h(
+        "button",
+        {
+          class: "cb-talk-actionbtn cb-talk-im-addbuddy",
+          title: "Add to buddy list",
+          ref: (el) => (els.addBuddyBtn = el),
+        },
+        h("span", { class: "px-icon px-icon-lg px-user-plus" }),
+        h("span", {}, "Add Buddy"),
+      ),
+      h(
+        "button",
+        {
+          class: "cb-talk-actionbtn cb-talk-im-getinfo",
+          title: "Get Info",
+          ref: (el) => (els.infoBtn = el),
+        },
+        h("span", { class: "px-icon px-icon-lg px-info-box" }),
+        h("span", {}, "Get Info"),
+      ),
+      h("div", { class: "cb-talk-actionbar-spacer" }),
+      h(
+        "button",
+        {
+          class:
+            "cb-talk-actionbtn cb-talk-actionbtn-primary cb-talk-im-send",
+          title: "Send (Enter)",
+          ref: (el) => (els.send = el),
+        },
+        h("span", { class: "px-icon px-icon-lg px-send" }),
+        h("span", {}, "Send"),
+      ),
+    ),
+  );
+}
+
 export async function openFor(pubkey, { focusInput = true, bringToFront = true } = {}) {
   let state = windows.get(pubkey);
   if (state) {
     showWindowGroup(state.win, { bringToFront });
-    if (focusInput && bringToFront) state.root.querySelector(".cb-talk-im-textarea")?.focus();
+    if (focusInput && bringToFront) state.elements.text?.focus();
     return state;
   }
   const record = getRecord(findPeerByPubkey(pubkey));
   const screenName = record?.screenName || "(unknown)";
-  // Capture the shadow content root in setup; all body queries route
-  // through it (the window element only owns the light-DOM chrome).
-  let root = null;
+  // The body ref-bag — populated synchronously by render() during setup.
+  /** @type {any} */
+  const els = {};
   const win = await mountWindow({
     app: "buddies",
     title: screenName,
@@ -404,9 +558,22 @@ export async function openFor(pubkey, { focusInput = true, bringToFront = true }
     minHeight: "content",
     isolated: true,
     styles: [styleSheet],
-    body: buildBody,
-    setup: (_win, contentRoot) => {
-      root = contentRoot;
+    body: () => {
+      const container = document.createElement("div");
+      container.style.display = "contents";
+      return container;
+    },
+    setup: (mountedWin, root) => {
+      const prevWin = activeWin.current;
+      const prevCss = activeCss.current;
+      activeWin.current = /** @type {any} */ (mountedWin);
+      activeCss.current = makeEmotionInstance(/** @type {any} */ (mountedWin).$root);
+      try {
+        render(() => ImBody({ els }), root);
+      } finally {
+        activeWin.current = prevWin;
+        activeCss.current = prevCss;
+      }
     },
   });
   // Desktop opens at 440×380; mobile auto-maximize from app-mount fills
@@ -418,11 +585,9 @@ export async function openFor(pubkey, { focusInput = true, bringToFront = true }
   // Tag the window so the TOPIC_BEFORE_CLOSE listener at the top of this
   // file can identify which Map entry to drop when the user clicks ×.
   win.dataset.pubkey = pubkey;
-  const elements = captureElements(root);
   state = {
     win,
-    root,
-    elements,
+    elements: els,
     pubkey,
     screenName,
     lastStatus: record?.status || "offline",
@@ -432,13 +597,13 @@ export async function openFor(pubkey, { focusInput = true, bringToFront = true }
     onGetInfo: imCallbacks.onGetInfo,
   };
   windows.set(pubkey, state);
-  elements.avatar.title = screenName;
+  els.avatar.title = screenName;
   // The identicon doubles as the window/taskbar icon. The body avatar
   // gets the 44px URL; the title-bar/task-button icon goes through
   // setWindowIcon() so task-buttons.js picks it up.
   identiconSvg(pubkey, 44).then((svg) => {
     const url = "data:image/svg+xml;utf8," + encodeURIComponent(svg);
-    elements.avatarImg.src = url;
+    els.avatarImg.src = url;
   });
   identiconSvg(pubkey, 16).then((svg) => {
     setWindowIcon(win, "data:image/svg+xml;utf8," + encodeURIComponent(svg));
@@ -449,7 +614,7 @@ export async function openFor(pubkey, { focusInput = true, bringToFront = true }
   // Fire read receipts when window has focus + messages visible.
   win.addEventListener("focus", () => emitReadReceipts(state));
   showWindowGroup(win, { bringToFront });
-  if (focusInput && bringToFront) setTimeout(() => elements.text.focus(), 80);
+  if (focusInput && bringToFront) setTimeout(() => els.text?.focus(), 80);
   emitReadReceipts(state); // initial pass for already-on-screen messages
   return state;
 }

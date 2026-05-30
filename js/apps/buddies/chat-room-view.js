@@ -1,6 +1,21 @@
 // Chat-room window. Two-column layout: message log + input on the left,
 // live member list on the right. Topic in the header. Right-click member
 // for IM / Get Info / Kick (owner-only).
+//
+// Real pc-ui port: declarative h() body for the two-column shell (head
+// row, log + toolbar + textarea + send on the left, members panel on
+// the right). The message log + member list stay imperative — the rows
+// are volume-heavy DOM (avatars, who/text spans, mentions / typing /
+// system rows) and the member list is rebuilt on every event by
+// renderMembers; both elements are captured via ref so the helper
+// functions keep their elements.* shape. Per-window state in the
+// closure-captured Map entry (same pattern as IM windows).
+
+import { h, TextArea } from "pc-ui";
+import { render } from "../../lib/pc-ui-dom/renderer.js";
+import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
+import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
+import { makeEmotionInstance } from "../../lib/pc-ui-dom/emotion-css.js";
 
 import { mountWindow } from "../../app-mount.js";
 import {
@@ -12,7 +27,6 @@ import {
 import { alertDialog, promptDialog } from "../../dialog.js";
 import { isMobile } from "../../mobile.js";
 import { on as busOn } from "../../bus.js";
-import { loadTemplate } from "../../template-loader.js";
 import { current as currentIdentity } from "../../identity.js";
 import { messagesFor } from "./storage.js";
 import {
@@ -34,7 +48,7 @@ import { renderMentions, containsMentionOf, getMentionContext, commitMention } f
 // Shared per-window stylesheet, adopted into each room window's shadow root.
 import { styleSheet } from "./index.js";
 
-const windows = new Map(); // slug -> { win, root, elements, unsub, slug }
+const windows = new Map(); // slug -> { win, elements, unsub, slug }
 let onOpenIm = null;
 let onOpenGetInfo = null;
 let onSendInvite = null;
@@ -56,30 +70,6 @@ export function setCallbacks(cbs) {
   if (cbs.onOpenIm) onOpenIm = cbs.onOpenIm;
   if (cbs.onOpenGetInfo) onOpenGetInfo = cbs.onOpenGetInfo;
   if (cbs.onSendInvite) onSendInvite = cbs.onSendInvite;
-}
-
-// `contentRoot` is the window's shadow content root (captured in openFor's
-// setup). All body queries route through it — the window element only owns
-// the light-DOM chrome. Note `els.root` is the `.cb-talk-room` body wrapper
-// (used for the mobile members-drawer toggle), not the shadow root.
-function captureElements(contentRoot) {
-  return {
-    root: contentRoot.querySelector(".cb-talk-room"),
-    topic: contentRoot.querySelector(".cb-talk-room-topic"),
-    log: contentRoot.querySelector(".cb-talk-room-log"),
-    members: contentRoot.querySelector(".cb-talk-room-members-list"),
-    membersPanel: contentRoot.querySelector(".cb-talk-room-members"),
-    membersBtn: contentRoot.querySelector(".cb-talk-room-members-btn"),
-    membersClose: contentRoot.querySelector(".cb-talk-room-members-close"),
-    text: contentRoot.querySelector(".cb-talk-room-textarea"),
-    send: contentRoot.querySelector(".cb-talk-room-send"),
-    topicBtn: contentRoot.querySelector(".cb-talk-room-topic-btn"),
-    fmtBold: contentRoot.querySelector('[data-fmt="bold"]'),
-    fmtItalic: contentRoot.querySelector('[data-fmt="italic"]'),
-    fmtUnderline: contentRoot.querySelector('[data-fmt="underline"]'),
-    color: contentRoot.querySelector(".cb-talk-tool-color input"),
-    smileyBtn: contentRoot.querySelector(".cb-talk-smiley-btn"),
-  };
 }
 
 function appendSystem(state, text) {
@@ -428,14 +418,172 @@ async function doSend(state) {
   await sendChatMessage(state.slug, text, flatFmt);
 }
 
+// Declarative room-window body. `els` is the per-window imperative-refs
+// bag; ref callbacks below populate it during the synchronous render.
+function RoomBody({ els }) {
+  return h(
+    "div",
+    {
+      class: "cb-talk-room",
+      ref: (el) => (els.root = el),
+    },
+    h(
+      "div",
+      { class: "cb-talk-room-head" },
+      h("div", {
+        class: "cb-talk-room-topic",
+        ref: (el) => (els.topic = el),
+      }),
+      h(
+        "button",
+        {
+          class: "cb-talk-tool cb-talk-room-members-btn",
+          title: "Members",
+          "aria-label": "Show members",
+          ref: (el) => (els.membersBtn = el),
+        },
+        h("span", { class: "px-icon px-users" }),
+      ),
+      h(
+        "button",
+        {
+          class: "cb-talk-tool cb-talk-room-topic-btn",
+          title: "Set Topic",
+          ref: (el) => (els.topicBtn = el),
+        },
+        "Topic",
+      ),
+    ),
+    h(
+      "div",
+      { class: "cb-talk-room-body" },
+      h(
+        "div",
+        { class: "cb-talk-room-main" },
+        h("div", {
+          class: "cb-talk-room-log cb-selectable",
+          ref: (el) => (els.log = el),
+        }),
+        h(
+          "div",
+          { class: "cb-talk-room-toolbar" },
+          h(
+            "button",
+            {
+              class: "cb-talk-tool",
+              "data-fmt": "bold",
+              title: "Bold",
+              "aria-label": "Bold",
+              ref: (el) => (els.fmtBold = el),
+            },
+            h("span", { class: "px-icon px-bold-solid" }),
+          ),
+          h(
+            "button",
+            {
+              class: "cb-talk-tool",
+              "data-fmt": "italic",
+              title: "Italic",
+              "aria-label": "Italic",
+              ref: (el) => (els.fmtItalic = el),
+            },
+            h("span", { class: "px-icon px-italics-solid" }),
+          ),
+          h(
+            "button",
+            {
+              class: "cb-talk-tool",
+              "data-fmt": "underline",
+              title: "Underline",
+              "aria-label": "Underline",
+              ref: (el) => (els.fmtUnderline = el),
+            },
+            h("span", { class: "px-icon px-underline-solid" }),
+          ),
+          h(
+            "label",
+            { class: "cb-talk-tool cb-talk-tool-color", title: "Color" },
+            h("input", {
+              type: "color",
+              value: "#000000",
+              ref: (el) => (els.color = el),
+            }),
+          ),
+          h(
+            "button",
+            {
+              class: "cb-talk-tool cb-talk-smiley-btn",
+              title: "Insert emoji",
+              "aria-label": "Insert emoji",
+              "aria-haspopup": "true",
+              "aria-expanded": "false",
+              ref: (el) => (els.smileyBtn = el),
+            },
+            h("img", {
+              class: "cb-talk-smiley-btn-img",
+              src: "img/icons/dotto/smiling_face_with_smiling_eyes.svg",
+              alt: "",
+              width: 16,
+              height: 16,
+            }),
+          ),
+        ),
+        h(
+          "div",
+          { class: "cb-talk-room-input" },
+          TextArea({
+            className: "cb-talk-room-textarea",
+            rows: 2,
+            ref: (el) => (els.text = el),
+          }),
+          h(
+            "button",
+            {
+              class: "cb-talk-button cb-talk-room-send",
+              ref: (el) => (els.send = el),
+            },
+            "Send",
+          ),
+        ),
+      ),
+      h(
+        "div",
+        {
+          class: "cb-talk-room-members",
+          ref: (el) => (els.membersPanel = el),
+        },
+        h(
+          "div",
+          { class: "cb-talk-room-members-head" },
+          h("span", {}, "In Room"),
+          h(
+            "button",
+            {
+              class: "cb-talk-room-members-close",
+              title: "Close",
+              "aria-label": "Close member list",
+              ref: (el) => (els.membersClose = el),
+            },
+            h("span", { class: "px-icon px-cancel" }),
+          ),
+        ),
+        h("ul", {
+          class: "cb-talk-room-members-list",
+          ref: (el) => (els.members = el),
+        }),
+      ),
+    ),
+  );
+}
+
 export async function openFor(slug, password = null) {
   if (windows.has(slug)) {
     const s = windows.get(slug);
     showWindowGroup(s.win);
     return s;
   }
-  // Capture the shadow content root in setup; body queries route through it.
-  let root = null;
+  /** @type {any} */
+  const els = {};
   const win = await mountWindow({
     app: "buddies",
     title: slug.startsWith("#") ? slug : "#" + slug,
@@ -447,9 +595,22 @@ export async function openFor(slug, password = null) {
     minHeight: "content",
     isolated: true,
     styles: [styleSheet],
-    body: () => loadTemplate("js/apps/buddies/template.html", "tpl-talk-room"),
-    setup: (_win, contentRoot) => {
-      root = contentRoot;
+    body: () => {
+      const container = document.createElement("div");
+      container.style.display = "contents";
+      return container;
+    },
+    setup: (mountedWin, root) => {
+      const prevWin = activeWin.current;
+      const prevCss = activeCss.current;
+      activeWin.current = /** @type {any} */ (mountedWin);
+      activeCss.current = makeEmotionInstance(/** @type {any} */ (mountedWin).$root);
+      try {
+        render(() => RoomBody({ els }), root);
+      } finally {
+        activeWin.current = prevWin;
+        activeCss.current = prevCss;
+      }
     },
   });
   // Desktop opens at a comfortable 600×420; on mobile the auto-maximize
@@ -461,8 +622,7 @@ export async function openFor(slug, password = null) {
   // Tag the window so the global TOPIC_BEFORE_MINIMIZE listener can identify
   // it and translate close → leaveRoom.
   win.dataset.roomSlug = slug;
-  const elements = captureElements(root);
-  const state = { win, root, elements, slug, unsub: null };
+  const state = { win, elements: els, slug, unsub: null };
   windows.set(slug, state);
   attachHandlers(state);
   await joinRoom(slug, password);
@@ -497,7 +657,7 @@ export async function openFor(slug, password = null) {
   renderMembers(state);
   renderTopic(state);
   showWindowGroup(win);
-  setTimeout(() => elements.text.focus(), 80);
+  setTimeout(() => els.text?.focus(), 80);
   return state;
 }
 

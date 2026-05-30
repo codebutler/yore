@@ -1,12 +1,31 @@
 // Buddy List window. Three collapsible groups (Online Now, Chat Rooms,
 // Buddies). Renders from the live presence roster + curated rooms +
 // saved buddies. Right-click → context menu. Double-click → IM window.
+//
+// Real pc-ui port: declarative h() body for the chrome (self panel,
+// group headers, footer buttons, banner). The per-group <ul> lists stay
+// imperative — the rows are volume-heavy DOM (identicon img + status dot
+// + warn badges + activity icons), built by renderBuddyRow /
+// renderRoomRow. The group lists are captured via ref so render() can
+// replaceChildren them on each presence-changed pass. Singleton — kept
+// the existing module-level win cache. Self panel uses cb-select
+// directly so the change-listener wiring stays familiar; everything else
+// flows through `tooltip()` / `addEventListener`.
+
+import { h, Select } from "pc-ui";
+// The Solid universal renderer is imported under an alias because this
+// module exports its own `render()` (the imperative redraw passed to the
+// presence bus). The local `render` symbol stays the bus callback;
+// `solidRender` is used in buildWindow() to mount the declarative shell.
+import { render as solidRender } from "../../lib/pc-ui-dom/renderer.js";
+import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
+import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
+import { makeEmotionInstance } from "../../lib/pc-ui-dom/emotion-css.js";
 
 import { mountWindow } from "../../app-mount.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { isMobile } from "../../mobile.js";
 import { tooltip } from "../../tooltip.js";
-import { loadTemplate } from "../../template-loader.js";
 import { current as currentIdentity } from "../../identity.js";
 import { getRoster, getStatus, setStatus, TOPIC_PRESENCE_CHANGED } from "../../buddies/presence.js";
 import { on as busOn } from "../../bus.js";
@@ -21,11 +40,12 @@ import { openPopover, closePopover } from "./popover.js";
 import { styleSheet } from "./index.js";
 
 let win = null;
-// The window's shadow content root, captured in mount(). All body queries
-// go through it — win.querySelector now only sees the light-DOM chrome.
-let root = null;
-let elements = null;
 let mountPromise = null;
+// Imperative element refs captured during the body render. All body
+// queries route through these instead of win.querySelector (the body
+// lives in a shadow root that the window element can't pierce).
+/** @type {any} */
+let elements = null;
 let onSignOff = null;
 let onOpenIm = null;
 let onOpenRoom = null;
@@ -43,50 +63,6 @@ const STATUS_COLOR = {
   invisible: "gray",
   offline: "gray",
 };
-
-function captureElements() {
-  elements = {
-    banner: root.querySelector(".cb-talk-buddy-list-banner"),
-    selfIcon: root.querySelector(".cb-talk-self-icon"),
-    selfName: root.querySelector(".cb-talk-self-name"),
-    selfStat: root.querySelector(".cb-talk-self-status"),
-    selfShare: root.querySelector(".cb-talk-self-sharing"),
-    onlineGroup: root.querySelector('[data-group="online"]'),
-    onlineList: root.querySelector('[data-group="online"] .cb-talk-group-list'),
-    onlineCount: root.querySelector('[data-group="online"] .cb-talk-group-count'),
-    roomsGroup: root.querySelector('[data-group="rooms"]'),
-    roomsList: root.querySelector('[data-group="rooms"] .cb-talk-group-list'),
-    roomsCount: root.querySelector('[data-group="rooms"] .cb-talk-group-count'),
-    buddiesGroup: root.querySelector('[data-group="buddies"]'),
-    buddiesList: root.querySelector('[data-group="buddies"] .cb-talk-group-list'),
-    buddiesCount: root.querySelector('[data-group="buddies"] .cb-talk-group-count'),
-    offlineGroup: root.querySelector('[data-group="offline"]'),
-    offlineList: root.querySelector('[data-group="offline"] .cb-talk-group-list'),
-    offlineCount: root.querySelector('[data-group="offline"] .cb-talk-group-count'),
-    btnIm: root.querySelector(".cb-talk-bl-im"),
-    btnChat: root.querySelector(".cb-talk-bl-chat"),
-    btnPrefs: root.querySelector(".cb-talk-bl-prefs"),
-    btnSignoff: root.querySelector(".cb-talk-bl-signoff"),
-  };
-  root.querySelectorAll(".cb-talk-group-header").forEach((h) => {
-    h.addEventListener("click", () => {
-      h.parentElement.classList.toggle("collapsed");
-    });
-  });
-  // These footer buttons live in the shadow root, so the global
-  // data-tooltip scraper can't see them — wire each tooltip directly.
-  tooltip(elements.btnIm, "Send Instant Message");
-  tooltip(elements.btnChat, "Join a Chat");
-  tooltip(elements.btnPrefs, "Preferences");
-  tooltip(elements.btnSignoff, "Sign Off");
-  // Double-click your own name/icon to IM yourself — same gesture as a
-  // buddy row; the message round-trips through the network loopback.
-  for (const el of [elements.selfName, elements.selfIcon]) {
-    if (!el) continue;
-    tooltip(el, "Message yourself");
-    el.addEventListener("dblclick", () => onOpenIm && onOpenIm(currentIdentity().signingPubkey));
-  }
-}
 
 async function warnLevelFor(pubkey) {
   const records = await warningsFor(pubkey);
@@ -263,7 +239,7 @@ async function blockBuddy(target) {
 // other peers (gated on the shareActivity pref) so it's visible to the
 // user that this is being sent out, not just a local "now playing" badge.
 function renderSelfSharing(id) {
-  const slot = elements.selfShare;
+  const slot = elements?.selfShare;
   if (!slot) return;
   slot.replaceChildren();
   const shareActivity = id?.prefs?.shareActivity !== false;
@@ -408,13 +384,228 @@ export function showBanner(text, kind = "info") {
   elements.banner.className = "cb-talk-buddy-list-banner cb-talk-banner-" + kind;
 }
 
+// Header click toggles the collapsed state of the parent group div.
+function toggleGroup(e) {
+  const header = /** @type {HTMLElement} */ (e.currentTarget);
+  header.parentElement?.classList.toggle("collapsed");
+}
+
+// One collapsible group block (header + UL). The UL is captured via the
+// ref so render() can mutate its children directly.
+function Group({ id, label, listRef, countRef, groupRef }) {
+  return h(
+    "div",
+    {
+      class: "cb-talk-group",
+      "data-group": id,
+      ref: (el) => {
+        if (groupRef) groupRef(el);
+      },
+    },
+    h(
+      "div",
+      { class: "cb-talk-group-header", onClick: toggleGroup },
+      h("span", { class: "cb-talk-group-twisty px-icon px-chevron-down" }),
+      " " + label + " ",
+      h("span", {
+        class: "cb-talk-group-count",
+        ref: (el) => {
+          if (countRef) countRef(el);
+        },
+      }),
+    ),
+    h("ul", {
+      class: "cb-talk-group-list",
+      ref: (el) => {
+        if (listRef) listRef(el);
+      },
+    }),
+  );
+}
+
+function BuddyListBody({ els }) {
+  return h(
+    "div",
+    { class: "cb-talk-buddy-list" },
+    h("div", {
+      class: "cb-talk-buddy-list-banner",
+      hidden: true,
+      ref: (el) => {
+        els.banner = el;
+      },
+    }),
+    h(
+      "div",
+      { class: "cb-talk-self" },
+      h("img", {
+        class: "cb-talk-self-icon cb-talk-identicon",
+        alt: "",
+        width: 20,
+        height: 20,
+        ref: (el) => {
+          els.selfIcon = el;
+        },
+      }),
+      h(
+        "div",
+        { class: "cb-talk-self-info" },
+        h("div", {
+          class: "cb-talk-self-name",
+          ref: (el) => {
+            els.selfName = el;
+            // Double-click to IM yourself — same gesture as a buddy
+            // row; the message round-trips through the network loopback.
+            tooltip(el, "Message yourself");
+            el.addEventListener(
+              "dblclick",
+              () => onOpenIm && onOpenIm(currentIdentity().signingPubkey),
+            );
+          },
+        }),
+        Select({
+          className: "cb-talk-self-status",
+          options: [
+            { value: "available", label: "Available" },
+            { value: "away", label: "Away" },
+            { value: "idle", label: "Idle" },
+            { value: "invisible", label: "Invisible" },
+          ],
+          onChange: (v) => {
+            if (v === "away") {
+              // Don't flip to away yet — the dialog confirms + sets status
+              // itself. Reset the dropdown back to current value so it
+              // tracks the actual status if the user cancels the dialog.
+              if (els.selfStat) els.selfStat.value = getStatus();
+              away.open();
+            } else {
+              setStatus(v);
+            }
+          },
+          ref: (el) => {
+            els.selfStat = el;
+          },
+        }),
+        h("div", {
+          class: "cb-talk-self-sharing",
+          hidden: true,
+          ref: (el) => {
+            els.selfShare = el;
+          },
+        }),
+      ),
+    ),
+    h(
+      "div",
+      { class: "cb-talk-buddy-list-body" },
+      Group({
+        id: "online",
+        label: "Online Now",
+        groupRef: (el) => (els.onlineGroup = el),
+        listRef: (el) => (els.onlineList = el),
+        countRef: (el) => (els.onlineCount = el),
+      }),
+      Group({
+        id: "rooms",
+        label: "Rooms",
+        groupRef: (el) => (els.roomsGroup = el),
+        listRef: (el) => (els.roomsList = el),
+        countRef: (el) => (els.roomsCount = el),
+      }),
+      Group({
+        id: "buddies",
+        label: "Buddies",
+        groupRef: (el) => (els.buddiesGroup = el),
+        listRef: (el) => (els.buddiesList = el),
+        countRef: (el) => (els.buddiesCount = el),
+      }),
+      Group({
+        id: "offline",
+        label: "Offline",
+        groupRef: (el) => {
+          els.offlineGroup = el;
+          // Initially hidden; renderImpl flips this when offline buddies exist.
+          el.hidden = true;
+        },
+        listRef: (el) => (els.offlineList = el),
+        countRef: (el) => (els.offlineCount = el),
+      }),
+    ),
+    h(
+      "div",
+      { class: "cb-talk-buddy-list-foot" },
+      h(
+        "button",
+        {
+          class: "cb-talk-actionbtn cb-talk-bl-im",
+          "aria-label": "Send Instant Message",
+          ref: (el) => {
+            els.btnIm = el;
+            tooltip(el, "Send Instant Message");
+            el.addEventListener("click", () => {
+              const sel = els.onlineList?.parentElement
+                ?.closest(".cb-talk-buddy-list")
+                ?.querySelector(".cb-talk-buddy-row.is-selected");
+              if (sel && onOpenIm) onOpenIm(sel.dataset.pubkey);
+            });
+          },
+        },
+        h("span", { class: "px-icon px-icon-lg px-message" }),
+      ),
+      h(
+        "button",
+        {
+          class: "cb-talk-actionbtn cb-talk-bl-chat",
+          "aria-label": "Join a Chat",
+          ref: (el) => {
+            els.btnChat = el;
+            tooltip(el, "Join a Chat");
+            el.addEventListener("click", () => onOpenJoinChat && onOpenJoinChat());
+          },
+        },
+        h("span", { class: "px-icon px-icon-lg px-users" }),
+      ),
+      h(
+        "button",
+        {
+          class: "cb-talk-actionbtn cb-talk-bl-prefs",
+          "aria-label": "Preferences",
+          ref: (el) => {
+            els.btnPrefs = el;
+            tooltip(el, "Preferences");
+            el.addEventListener("click", () => onOpenPrefs && onOpenPrefs());
+          },
+        },
+        h("span", { class: "px-icon px-icon-lg px-settings-cog" }),
+      ),
+      h(
+        "button",
+        {
+          class: "cb-talk-actionbtn cb-talk-bl-signoff",
+          "aria-label": "Sign Off",
+          ref: (el) => {
+            els.btnSignoff = el;
+            tooltip(el, "Sign Off");
+            el.addEventListener("click", () => onSignOff && onSignOff());
+          },
+        },
+        h("span", { class: "px-icon px-icon-lg px-logout" }),
+      ),
+    ),
+  );
+}
+
 // Concurrent open() calls share one mount (mountWindow is async; a bare
 // win-guard races and double-mounts — the network-modal bug).
 export async function mount() {
   if (win) return win;
   return (mountPromise ||= buildWindow());
 }
+
 async function buildWindow() {
+  // Imperative-refs bag mutated by the body render's ref callbacks.
+  // Single source of truth (this object), so the existing render() /
+  // renderSelfSharing / showBanner helpers keep their elements.* shape.
+  const els = /** @type {any} */ ({});
   win = await mountWindow({
     app: "buddies",
     title: "Buzz",
@@ -426,9 +617,23 @@ async function buildWindow() {
     minHeight: "content",
     isolated: true,
     styles: [styleSheet],
-    body: () => loadTemplate("js/apps/buddies/template.html", "tpl-talk-buddy-list"),
-    setup: (_win, contentRoot) => {
-      root = contentRoot;
+    body: () => {
+      const container = document.createElement("div");
+      container.style.display = "contents";
+      return container;
+    },
+    setup: (mountedWin, root) => {
+      const prevWin = activeWin.current;
+      const prevCss = activeCss.current;
+      activeWin.current = /** @type {any} */ (mountedWin);
+      activeCss.current = makeEmotionInstance(/** @type {any} */ (mountedWin).$root);
+      try {
+        solidRender(() => BuddyListBody({ els }), root);
+      } finally {
+        activeWin.current = prevWin;
+        activeCss.current = prevCss;
+      }
+      elements = els;
     },
   });
   // Desktop wants the compact AIM-style buddy list. On mobile we leave
@@ -437,26 +642,6 @@ async function buildWindow() {
     win.style.width = "240px";
     win.style.height = "420px";
   }
-  captureElements();
-  elements.btnSignoff.addEventListener("click", () => onSignOff && onSignOff());
-  elements.btnIm.addEventListener("click", () => {
-    const sel = root.querySelector(".cb-talk-buddy-row.is-selected");
-    if (sel && onOpenIm) onOpenIm(sel.dataset.pubkey);
-  });
-  elements.btnChat.addEventListener("click", () => onOpenJoinChat && onOpenJoinChat());
-  elements.btnPrefs.addEventListener("click", () => onOpenPrefs && onOpenPrefs());
-  elements.selfStat.addEventListener("change", () => {
-    const v = elements.selfStat.value;
-    if (v === "away") {
-      // Don't flip to away yet — the dialog confirms + sets status itself.
-      // Reset the dropdown back to current value so it tracks the actual
-      // status if the user cancels the dialog.
-      elements.selfStat.value = getStatus();
-      away.open();
-    } else {
-      setStatus(v);
-    }
-  });
   _unsubPresence = busOn(TOPIC_PRESENCE_CHANGED, render);
   // Activity is a separate bus from presence — presence rebroadcasts on
   // activity change but doesn't fire TOPIC_PRESENCE_CHANGED, so the self

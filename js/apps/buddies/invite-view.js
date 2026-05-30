@@ -1,9 +1,19 @@
 // Invite popups. We show one window per pending invite; Accept joins the
 // room (with optional password), Decline / Block dismiss.
+//
+// Real pc-ui port: each invite is a fresh (uncached) window with a
+// declarative h() body. Per-invite state lives in the showInvite()
+// closure (no module-level mutable state aside from the single onAccept
+// callback handle, set via setOnAccept by the orchestrator).
+
+import { h } from "pc-ui";
+import { render } from "../../lib/pc-ui-dom/renderer.js";
+import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
+import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
+import { makeEmotionInstance } from "../../lib/pc-ui-dom/emotion-css.js";
 
 import { mountWindow } from "../../app-mount.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
-import { loadTemplate } from "../../template-loader.js";
 import { knock } from "../../buddies/sounds.js";
 // Shared per-window stylesheet, adopted into this window's shadow root.
 import { styleSheet } from "./index.js";
@@ -13,11 +23,43 @@ export function setOnAccept(fn) {
   onAccept = fn;
 }
 
+function InviteBody({ fromName, roomLabel, onAccept: onAcc, onDecline, onBlock }) {
+  return h(
+    "div",
+    { class: "cb-talk-invite" },
+    h("div", { class: "cb-talk-invite-title" }, "Chat Invitation"),
+    h(
+      "div",
+      { class: "cb-talk-invite-body" },
+      h("strong", { class: "cb-talk-invite-from" }, fromName),
+      " has invited you to join ",
+      h("strong", { class: "cb-talk-invite-room" }, roomLabel),
+      ".",
+    ),
+    h(
+      "div",
+      { class: "cb-actions cb-talk-invite-actions" },
+      h(
+        "button",
+        { class: "cb-talk-button cb-talk-invite-decline", onClick: onDecline },
+        "Decline",
+      ),
+      h(
+        "button",
+        { class: "cb-talk-button cb-talk-invite-block", onClick: onBlock },
+        "Block",
+      ),
+      h(
+        "button",
+        { class: "cb-talk-button cb-talk-invite-accept", onClick: onAcc },
+        "Accept",
+      ),
+    ),
+  );
+}
+
 export async function showInvite({ fromName, fromPubkey: _fromPubkey, roomSlug, password }) {
-  // Each invite is a fresh (uncached) window; capture its shadow content
-  // root in setup so body queries don't hit the light-DOM chrome. Typed
-  // `any` so tsc doesn't flag the setup-assigned value as possibly-null.
-  let root = /** @type {any} */ (null);
+  const roomLabel = roomSlug.startsWith("#") ? roomSlug : "#" + roomSlug;
   const win = await mountWindow({
     app: "buddies",
     title: "Chat Invitation",
@@ -26,28 +68,41 @@ export async function showInvite({ fromName, fromPubkey: _fromPubkey, roomSlug, 
     noResize: true,
     isolated: true,
     styles: [styleSheet],
-    body: () => loadTemplate("js/apps/buddies/template.html", "tpl-talk-invite"),
-    setup: (_win, contentRoot) => {
-      root = contentRoot;
+    body: () => {
+      const container = document.createElement("div");
+      container.style.display = "contents";
+      return container;
     },
-  });
-  root.querySelector(".cb-talk-invite-from").textContent = fromName;
-  root.querySelector(".cb-talk-invite-room").textContent = roomSlug.startsWith("#")
-    ? roomSlug
-    : "#" + roomSlug;
-  root.querySelector(".cb-talk-invite-accept").addEventListener("click", () => {
-    hideWindowGroup(win);
-    win.remove();
-    if (onAccept) onAccept({ roomSlug, password });
-  });
-  root.querySelector(".cb-talk-invite-decline").addEventListener("click", () => {
-    hideWindowGroup(win);
-    win.remove();
-  });
-  root.querySelector(".cb-talk-invite-block").addEventListener("click", () => {
-    hideWindowGroup(win);
-    win.remove();
-    // Block lives in buddy list context; we don't have that wiring here yet.
+    setup: (mountedWin, root) => {
+      const dismiss = () => {
+        hideWindowGroup(mountedWin);
+        mountedWin.remove();
+      };
+      const prevWin = activeWin.current;
+      const prevCss = activeCss.current;
+      activeWin.current = /** @type {any} */ (mountedWin);
+      activeCss.current = makeEmotionInstance(/** @type {any} */ (mountedWin).$root);
+      try {
+        render(
+          () =>
+            InviteBody({
+              fromName,
+              roomLabel,
+              onAccept: () => {
+                dismiss();
+                if (onAccept) onAccept({ roomSlug, password });
+              },
+              onDecline: dismiss,
+              // Block lives in buddy list context; we don't have that wiring here yet.
+              onBlock: dismiss,
+            }),
+          root,
+        );
+      } finally {
+        activeWin.current = prevWin;
+        activeCss.current = prevCss;
+      }
+    },
   });
   showWindowGroup(win);
   knock();

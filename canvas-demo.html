@@ -55,7 +55,7 @@
 </head>
 <body>
 <div class="demo-banner">
-  pc-ui canvas-backend demo. The Calc window below is the SAME app code as <code>calc-pcui</code> on the main page — only the <code>"pc-ui"</code> import-map target differs.
+  pc-ui canvas-backend demo. The Calc window below is the SAME app code as <code>calc</code> on the main page — only the <code>"pc-ui"</code> import-map target differs.
 </div>
 <div id="content"></div>
 <script type="module">
@@ -74,7 +74,7 @@
   // around its painted canvas.
   await import("./js/components/cb-window.js");
 
-  const { create } = await import("./js/apps/calc-pcui/index.js");
+  const { create } = await import("./js/apps/calc/index.js");
   const app = create();
   await app.show();
 </script>

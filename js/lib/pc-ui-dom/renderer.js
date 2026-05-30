@@ -113,6 +113,14 @@ const renderer = createRenderer({
         if (value == null || value === false) node.removeAttribute(name);
         else if (value === true) node.setAttribute(name, "");
         else node.setAttribute(name, String(value));
+      } else if (value == null) {
+        // `name=undefined` for a Checkbox with no `name` prop used to
+        // stringify to the literal "undefined" on input.name. Removing
+        // the attribute matches what `<input>` does when name is unset.
+        node.removeAttribute(name);
+        try {
+          /** @type {any} */ (node)[name] = "";
+        } catch {}
       } else {
         /** @type {any} */ (node)[name] = value;
       }

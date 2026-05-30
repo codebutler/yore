@@ -1,16 +1,26 @@
-import { importCss } from "../../css-import.js";
-// Adopted into the window's shadow root by mountWindow (manifest `styles`),
-// not the global document — the window is isolated. cb-table renders its
-// <table> into the host's light DOM (inside our shadow), so the globally
-// loaded cb-table.css can't reach it — adopt it into the window too.
-const styleSheet = importCss(import.meta.url, "./style.css");
-const tableSheet = importCss(import.meta.url, "../../../css/cb-table.css");
+// Mail — Outlook Express–style three-pane client (folders / list / preview).
+// Real-port to pc-ui: defineApp factory, Solid `createMutable` reactive
+// state, declarative shell via `h()` + Sidebar / Toolbar / Statusbar
+// widgets. The cb-table message list and the preview body stay imperative
+// (refs + direct mutation in selectFolder/selectMessage) — cb-table's API
+// is set-columns/set-data, and the preview body must rebuild via the
+// `getPreviewRenderer` registry into a container we own, so reactive
+// child trees there don't pay off.
 
-import { mountWindow } from "../../app-mount.js";
-import { isMobile } from "../../mobile.js";
+import { createMutable, onMount, onCleanup } from "solid-js";
+import {
+  defineApp,
+  importCss,
+  h,
+  VStack,
+  HStack,
+  Sidebar,
+  Toolbar,
+  ToolButton,
+  Statusbar,
+} from "pc-ui";
+
 import { tooltip } from "../../tooltip.js";
-import { loadTemplate } from "../../template-loader.js";
-import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { toggleAppVisibility } from "../../app-registry.js";
 import { on as busOn } from "../../bus.js";
 import { moveToTrash, pathFor } from "../../vfs/index.js";
@@ -28,199 +38,98 @@ import { openCompose } from "./compose.js";
 import { ensureTray, updateUnread } from "./tray.js";
 import { wireSplitter } from "../../splitter.js";
 
-export function create() {
-  let mainWin = null;
-  // Content root of the main window. For this isolated app it's the shadow
-  // root on cb-body; all body queries go through it rather than the window
-  // element (which only owns the chrome). Captured in wireUp(win, root).
-  let mainRoot = null;
-  const els = {};
-  let currentFolder = "Inbox";
-  let currentList = [];
-  let selectedId = null;
+// Same per-URL-cached sheets the compose sub-window adopts (importCss
+// dedupes by URL). cb-table is not self-contained — adopt its CSS into
+// the shadow alongside Mail's own stylesheet.
+const styleSheet = importCss(import.meta.url, "./style.css");
+const tableSheet = importCss(import.meta.url, "../../../css/cb-table.css");
+
+const FOLDERS = ["Inbox", "Outbox", "Sent", "Drafts"];
+
+function shortPub(p) {
+  if (!p) return "";
+  return p.slice(0, 12) + "…";
+}
+
+function relTime(ts) {
+  if (!ts) return "";
+  const diff = Date.now() - ts;
+  const mins = Math.floor(diff / 60_000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return mins + "m ago";
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return hrs + "h ago";
+  const days = Math.floor(hrs / 24);
+  if (days < 7) return days + "d ago";
+  return new Date(ts).toLocaleDateString();
+}
+
+function Mail() {
+  const me = currentIdentity();
+
+  const state = createMutable({
+    currentFolder: "Inbox",
+    /** @type {Array<any>} */
+    currentList: [],
+    /** @type {string | null} */
+    selectedId: null,
+    /** @type {{ Inbox: number, Outbox: number }} */
+    counts: { Inbox: 0, Outbox: 0 },
+    hasSelection: false,
+    copied: false,
+  });
+
+  // Imperative refs — the cb-table message list and the preview body
+  // are filled by createEffect.
+  /** @type {any} */
+  let listEl = null;
+  /** @type {HTMLElement | null} */
+  let listEmptyEl = null;
+  /** @type {HTMLElement | null} */
+  let previewEmptyEl = null;
+  /** @type {HTMLElement | null} */
+  let previewContentEl = null;
+  /** @type {HTMLElement | null} */
+  let previewFromEl = null;
+  /** @type {HTMLElement | null} */
+  let previewToEl = null;
+  /** @type {HTMLElement | null} */
+  let previewSubjectEl = null;
+  /** @type {HTMLElement | null} */
+  let previewTimeEl = null;
+  /** @type {HTMLElement | null} */
+  let previewBodyEl = null;
+  /** @type {HTMLElement | null} */
+  let foldersEl = null;
+  /** @type {HTMLElement | null} */
+  let listWrapEl = null;
+
+  /** @type {Array<() => void>} */
   const busUnsubs = [];
+  let copyResetTimer = /** @type {ReturnType<typeof setTimeout>|null} */ (null);
 
-  function isVisible() {
-    if (!mainWin || !mainWin.isConnected) return false;
-    return !mainWin.classList.contains("minimized") && !mainWin.dataset.closed;
-  }
+  // ── helpers ────────────────────────────────────────────────────────
 
-  async function show() {
-    const me = await loadIdentity();
-    // Seed the welcome message in the Inbox on first launch. Idempotent
-    // — guarded by localStorage so deleting it doesn't resurrect it.
-    await ensureAllFolders();
-    await seedDefaultsIfNeeded(me);
-    const w = await mountWindow({
-      app: "mail",
-      singleton: true,
-      title: "Mail",
-      label: "Mail",
-      minimized: true,
-      isolated: true,
-      styles: [styleSheet, tableSheet],
-      body: () => loadTemplate("js/apps/mail/template.html", "tpl-mail"),
-      setup: wireUp,
-    });
-    ensureTray({ onClick: () => toggleAppVisibility("mail") });
-    showWindowGroup(w);
-    await refreshList();
-    await refreshUnread();
-    startNet().catch((e) => console.error("[mail] net start:", e));
-  }
-
-  function hide() {
-    if (mainWin) hideWindowGroup(mainWin);
-  }
-
-  function openFile(entry) {
-    if (!entry?.path) {
-      show();
-      return;
-    }
-    if (entry.path.startsWith("/Home/Library/Mail/Drafts/")) {
-      openCompose({ draftId: entry.id }).catch((e) => console.error("[mail] open draft:", e));
-      return;
-    }
-    show();
-  }
-
-  function onQuit() {
-    for (const un of busUnsubs) {
-      try {
-        un();
-      } catch {}
-    }
-    busUnsubs.length = 0;
-  }
-
-  function wireUp(w, root) {
-    mainWin = w;
-    mainRoot = root;
-    if (!isMobile()) {
-      mainWin.style.width = "720px";
-      mainWin.style.height = "440px";
-    }
-    els.composeBtn = mainRoot.querySelector(".mail-compose-btn");
-    els.replyBtn = mainRoot.querySelector(".mail-reply-btn");
-    els.forwardBtn = mainRoot.querySelector(".mail-forward-btn");
-    els.deleteBtn = mainRoot.querySelector(".mail-delete-btn");
-    els.idValue = mainRoot.querySelector(".mail-identity-value");
-    els.idCopy = mainRoot.querySelector(".mail-identity-copy");
-    els.folders = mainRoot.querySelectorAll(".mail-folder");
-    els.list = mainRoot.querySelector(".mail-list");
-    els.listEmpty = mainRoot.querySelector(".mail-list-empty");
-    els.previewEmpty = mainRoot.querySelector(".mail-preview-empty");
-    els.previewContent = mainRoot.querySelector(".mail-preview-content");
-    els.previewFrom = mainRoot.querySelector(".mail-preview-from");
-    els.previewTo = mainRoot.querySelector(".mail-preview-to");
-    els.previewSubject = mainRoot.querySelector(".mail-preview-subject");
-    els.previewTime = mainRoot.querySelector(".mail-preview-time");
-    els.previewBody = mainRoot.querySelector(".mail-preview-body");
-
-    const me = currentIdentity();
-    els.idValue.textContent = me.signingPubkey;
-    // Tooltips: these elements live in the window's shadow root, so the
-    // global data-tooltip scraper can't see them — wire each directly.
-    tooltip(els.idValue, me.screenName ? `${me.screenName} — click to copy` : "Click to copy");
-    tooltip(els.idCopy, "Copy full pubkey");
-    tooltip(els.composeBtn, "Compose new message");
-    tooltip(els.replyBtn, "Reply");
-    tooltip(els.forwardBtn, "Forward");
-    tooltip(els.deleteBtn, "Delete");
-    const identityWrap = mainRoot.querySelector(".mail-identity");
-    if (identityWrap)
-      tooltip(identityWrap, "Your Mail address — share this so others can write to you");
-    els.idValue.addEventListener("click", () => copyAddress(me.signingPubkey));
-    els.idCopy.addEventListener("click", () => copyAddress(me.signingPubkey));
-
-    els.composeBtn.addEventListener("click", () => {
-      openCompose().catch((e) => console.error("[mail] compose:", e));
-    });
-    els.replyBtn.addEventListener("click", () => onReply());
-    els.forwardBtn.addEventListener("click", () => onForward());
-    els.deleteBtn.addEventListener("click", () => onDelete());
-    els.previewFrom.addEventListener("click", () =>
-      onFromClick().catch((e) => console.error("[mail] from click:", e)),
-    );
-
-    for (const f of els.folders) {
-      f.addEventListener("click", () => selectFolder(f.dataset.folder));
-    }
-    highlightFolder();
-
-    // Resizable panes: drag the splitter between folders and the right
-    // side; drag the splitter between the message list and the preview.
-    // Sizes persist in localStorage so they survive reloads.
-    const splitterV = mainRoot.querySelector(".mail-splitter-v");
-    const splitterH = mainRoot.querySelector(".mail-splitter-h");
-    const foldersEl = mainRoot.querySelector(".mail-folders");
-    const listWrap = /** @type {HTMLElement | null} */ (mainRoot.querySelector(".mail-list-wrap"));
-    if (splitterV && foldersEl) {
-      wireSplitter(splitterV, {
-        axis: "x",
-        getSize: () => foldersEl.getBoundingClientRect().width,
-        setSize: (px) => {
-          foldersEl.style.flex = `0 0 ${px}px`;
-        },
-        min: 100,
-        max: 360,
-        persistKey: "mail.folders.w",
-      });
-    }
-    if (splitterH && listWrap) {
-      wireSplitter(splitterH, {
-        axis: "y",
-        getSize: () => listWrap.getBoundingClientRect().height,
-        setSize: (px) => {
-          listWrap.style.flex = `0 0 ${px}px`;
-        },
-        min: 80,
-        max: 600,
-        persistKey: "mail.list.h",
-      });
-    }
-
-    busUnsubs.push(
-      busOn(TOPIC_RECEIVED, async ({ envelope }) => {
-        if (envelope?.from) registerKnownPeer(envelope.from, envelope.fromName || "");
-        await refreshUnread();
-        if (isVisible() && currentFolder === "Inbox") await refreshList();
-      }),
-    );
-    busUnsubs.push(
-      busOn(TOPIC_SENT, async () => {
-        if (isVisible() && (currentFolder === "Outbox" || currentFolder === "Sent"))
-          await refreshList();
-      }),
-    );
-    busUnsubs.push(
-      busOn(TOPIC_OUTBOX, async () => {
-        if (isVisible() && currentFolder === "Outbox") await refreshList();
-      }),
-    );
-  }
-
-  function highlightFolder() {
-    for (const f of els.folders) {
-      f.classList.toggle("is-selected", f.dataset.folder === currentFolder);
-    }
-  }
-
-  async function selectFolder(folder) {
-    currentFolder = folder;
-    selectedId = null;
-    highlightFolder();
-    clearPreview();
-    await refreshList();
+  function fromText(item) {
+    return state.currentFolder === "Inbox"
+      ? item.envelope.fromName || shortPub(item.envelope.from)
+      : "To: " + (item.envelope.toName || shortPub(item.envelope.to));
   }
 
   function ensureListColumns() {
-    if (els.list._columnsWiredFor === currentFolder) return;
-    els.list._columnsWiredFor = currentFolder;
-    const fromHeader = currentFolder === "Inbox" ? "From" : "To";
-    /** @type {any} */ (els.list).columns = [
-      { id: "from", header: fromHeader, sortable: true, width: 160, accessor: (r) => fromText(r) },
+    if (!listEl) return;
+    const folder = state.currentFolder;
+    if (listEl._columnsWiredFor === folder) return;
+    listEl._columnsWiredFor = folder;
+    const fromHeader = folder === "Inbox" ? "From" : "To";
+    listEl.columns = [
+      {
+        id: "from",
+        header: fromHeader,
+        sortable: true,
+        width: 160,
+        accessor: (r) => fromText(r),
+      },
       {
         id: "subject",
         header: "Subject",
@@ -230,7 +139,7 @@ export function create() {
         cell: (r) => {
           const wrap = document.createElement("span");
           wrap.appendChild(document.createTextNode(r.envelope.subject || "(no subject)"));
-          if (currentFolder === "Outbox") {
+          if (folder === "Outbox") {
             const status = document.createElement("span");
             status.className = "mail-list-status";
             status.textContent =
@@ -249,86 +158,170 @@ export function create() {
         cell: (r) => relTime(r.envelope.sentAt),
       },
     ];
-    /** @type {any} */ (els.list).rowClass = (r) => {
+    listEl.rowClass = (r) => {
       const parts = [];
-      if (r.id === selectedId) parts.push("is-selected");
-      if (currentFolder === "Inbox" && !r.envelope.readAt) parts.push("is-unread");
+      if (r.id === state.selectedId) parts.push("is-selected");
+      if (folder === "Inbox" && !r.envelope.readAt) parts.push("is-unread");
       return parts.join(" ") || null;
     };
-    if (!els.list._clickWired) {
-      els.list.addEventListener("row-click", (e) => selectMessage(e.detail.row.id));
-      els.list._clickWired = true;
-    }
-  }
-
-  function fromText(item) {
-    return currentFolder === "Inbox"
-      ? item.envelope.fromName || shortPub(item.envelope.from)
-      : "To: " + (item.envelope.toName || shortPub(item.envelope.to));
   }
 
   async function refreshList() {
-    if (!els.list) return;
-    currentList = await listFolder(currentFolder);
+    if (!listEl) return;
+    const items = await listFolder(state.currentFolder);
+    state.currentList = items;
     ensureListColumns();
-    els.listEmpty.hidden = currentList.length > 0;
-    /** @type {any} */ (els.list).data = currentList;
-    for (const item of currentList) {
+    if (listEmptyEl) listEmptyEl.hidden = items.length > 0;
+    listEl.data = items;
+    for (const item of items) {
       if (item.envelope.from) registerKnownPeer(item.envelope.from, item.envelope.fromName || "");
       if (item.envelope.to) registerKnownPeer(item.envelope.to, item.envelope.toName || "");
     }
   }
 
+  async function refreshUnread() {
+    try {
+      const inbox = await listFolder("Inbox");
+      const inboxUnread = inbox.filter((x) => !x.envelope.readAt).length;
+      const outbox = await listFolder("Outbox");
+      state.counts = { Inbox: inboxUnread, Outbox: outbox.length };
+      updateUnread(inboxUnread);
+    } catch (e) {
+      console.error("[mail] refreshUnread:", e);
+    }
+  }
+
+  async function selectFolder(folder) {
+    state.currentFolder = folder;
+    state.selectedId = null;
+    state.hasSelection = false;
+    clearPreview();
+    await refreshList();
+  }
+
+  function clearPreview() {
+    if (previewEmptyEl) previewEmptyEl.hidden = false;
+    if (previewContentEl) previewContentEl.hidden = true;
+  }
+
+  function showPreview(env) {
+    if (!previewEmptyEl || !previewContentEl || !previewFromEl || !previewToEl ||
+        !previewSubjectEl || !previewTimeEl || !previewBodyEl) return;
+    previewEmptyEl.hidden = true;
+    previewContentEl.hidden = false;
+    previewFromEl.textContent = (env.fromName || "") + " <" + shortPub(env.from) + ">";
+    previewFromEl.dataset.pubkey = env.from || "";
+    previewFromEl.dataset.fromName = env.fromName || "";
+    previewFromEl.classList.toggle("mail-preview-from-link", !!env.from);
+    previewToEl.textContent = (env.toName || "") + " <" + shortPub(env.to) + ">";
+    previewSubjectEl.textContent = env.subject || "(no subject)";
+    previewTimeEl.textContent = new Date(env.sentAt).toLocaleString();
+    // Custom-kind renderer (e.g. calendar-invite). The renderer owns the
+    // body's DOM — Mail just hands over the container and the envelope.
+    const renderer = env.kind ? getPreviewRenderer(env.kind) : null;
+    previewBodyEl.replaceChildren();
+    if (renderer) {
+      try {
+        renderer(env, previewBodyEl);
+      } catch (e) {
+        console.error("[mail] preview renderer threw:", e);
+        previewBodyEl.textContent = env.body || "";
+      }
+    } else {
+      previewBodyEl.textContent = env.body || "";
+    }
+  }
+
   async function selectMessage(id) {
-    selectedId = id;
-    /** @type {any} */ (els.list).refresh();
-    const item = currentList.find((x) => x.id === id);
+    state.selectedId = id;
+    state.hasSelection = true;
+    listEl?.refresh();
+    const item = state.currentList.find((x) => x.id === id);
     if (!item) {
       clearPreview();
+      state.hasSelection = false;
       return;
     }
     showPreview(item.envelope);
-    if (currentFolder === "Inbox" && !item.envelope.readAt) {
+    if (state.currentFolder === "Inbox" && !item.envelope.readAt) {
       await markRead(id);
       item.envelope.readAt = Date.now();
-      /** @type {any} */ (els.list).refresh();
+      listEl?.refresh();
       await refreshUnread();
     }
   }
 
-  function showPreview(env) {
-    els.previewEmpty.hidden = true;
-    els.previewContent.hidden = false;
-    els.previewFrom.textContent = (env.fromName || "") + " <" + shortPub(env.from) + ">";
-    els.previewFrom.dataset.pubkey = env.from || "";
-    els.previewFrom.dataset.fromName = env.fromName || "";
-    els.previewFrom.classList.toggle("mail-preview-from-link", !!env.from);
-    els.previewTo.textContent = (env.toName || "") + " <" + shortPub(env.to) + ">";
-    els.previewSubject.textContent = env.subject || "(no subject)";
-    els.previewTime.textContent = new Date(env.sentAt).toLocaleString();
-    // Custom-kind renderer (e.g. calendar-invite). The renderer owns the
-    // body's DOM — Mail just hands over the container and the envelope.
-    const renderer = env.kind ? getPreviewRenderer(env.kind) : null;
-    els.previewBody.replaceChildren();
-    if (renderer) {
-      try {
-        renderer(env, els.previewBody);
-      } catch (e) {
-        console.error("[mail] preview renderer threw:", e);
-        els.previewBody.textContent = env.body || "";
-      }
-    } else {
-      els.previewBody.textContent = env.body || "";
+  // ── toolbar actions ────────────────────────────────────────────────
+
+  function onCompose() {
+    openCompose().catch((e) => console.error("[mail] compose:", e));
+  }
+
+  function onReply() {
+    const item = state.currentList.find((x) => x.id === state.selectedId);
+    if (!item) return;
+    const env = item.envelope;
+    const quoted = (env.body || "")
+      .split("\n")
+      .map((l) => "> " + l)
+      .join("\n");
+    openCompose({
+      to: env.from,
+      toName: env.fromName,
+      subject: env.subject?.startsWith("Re: ") ? env.subject : "Re: " + (env.subject || ""),
+      body:
+        "\n\nOn " +
+        new Date(env.sentAt).toLocaleString() +
+        ", " +
+        (env.fromName || shortPub(env.from)) +
+        " wrote:\n" +
+        quoted,
+    }).catch((e) => console.error("[mail] reply:", e));
+  }
+
+  function onForward() {
+    const item = state.currentList.find((x) => x.id === state.selectedId);
+    if (!item) return;
+    const env = item.envelope;
+    const header =
+      "---------- Forwarded message ----------\nFrom: " +
+      (env.fromName || "") +
+      " <" +
+      env.from +
+      ">\nDate: " +
+      new Date(env.sentAt).toLocaleString() +
+      "\nSubject: " +
+      (env.subject || "") +
+      "\n\n";
+    openCompose({
+      subject: env.subject?.startsWith("Fwd: ") ? env.subject : "Fwd: " + (env.subject || ""),
+      body: header + (env.body || ""),
+    }).catch((e) => console.error("[mail] forward:", e));
+  }
+
+  async function onDelete() {
+    const item = state.currentList.find((x) => x.id === state.selectedId);
+    if (!item) return;
+    const path = await pathFor(item.id);
+    if (!path) return;
+    try {
+      await moveToTrash(path);
+    } catch (e) {
+      console.error("[mail] delete:", e);
+      return;
     }
-    els.replyBtn.disabled = false;
-    els.forwardBtn.disabled = false;
-    els.deleteBtn.disabled = false;
+    state.selectedId = null;
+    state.hasSelection = false;
+    clearPreview();
+    await refreshList();
+    await refreshUnread();
   }
 
   async function onFromClick() {
-    const pubkey = els.previewFrom.dataset.pubkey || "";
+    if (!previewFromEl) return;
+    const pubkey = previewFromEl.dataset.pubkey || "";
     if (!/^[0-9a-f]{64}$/.test(pubkey)) return;
-    const fromName = els.previewFrom.dataset.fromName || "";
+    const fromName = previewFromEl.dataset.fromName || "";
     const ab = await import("../../address-book.js");
     await ab.load();
     const existing = ab.findByMailPubkey(pubkey);
@@ -368,133 +361,401 @@ export function create() {
     await cardsMod.show({ focusCardId: card.id });
   }
 
-  function clearPreview() {
-    els.previewEmpty.hidden = false;
-    els.previewContent.hidden = true;
-    els.replyBtn.disabled = true;
-    els.forwardBtn.disabled = true;
-    els.deleteBtn.disabled = true;
-  }
-
-  function onReply() {
-    const item = currentList.find((x) => x.id === selectedId);
-    if (!item) return;
-    const env = item.envelope;
-    const quoted = (env.body || "")
-      .split("\n")
-      .map((l) => "> " + l)
-      .join("\n");
-    openCompose({
-      to: env.from,
-      toName: env.fromName,
-      subject: env.subject?.startsWith("Re: ") ? env.subject : "Re: " + (env.subject || ""),
-      body:
-        "\n\nOn " +
-        new Date(env.sentAt).toLocaleString() +
-        ", " +
-        (env.fromName || shortPub(env.from)) +
-        " wrote:\n" +
-        quoted,
-    }).catch((e) => console.error("[mail] reply:", e));
-  }
-
-  function onForward() {
-    const item = currentList.find((x) => x.id === selectedId);
-    if (!item) return;
-    const env = item.envelope;
-    const header =
-      "---------- Forwarded message ----------\nFrom: " +
-      (env.fromName || "") +
-      " <" +
-      env.from +
-      ">\nDate: " +
-      new Date(env.sentAt).toLocaleString() +
-      "\nSubject: " +
-      (env.subject || "") +
-      "\n\n";
-    openCompose({
-      subject: env.subject?.startsWith("Fwd: ") ? env.subject : "Fwd: " + (env.subject || ""),
-      body: header + (env.body || ""),
-    }).catch((e) => console.error("[mail] forward:", e));
-  }
-
-  async function onDelete() {
-    const item = currentList.find((x) => x.id === selectedId);
-    if (!item) return;
-    const path = await pathFor(item.id);
-    if (!path) return;
+  async function copyAddress() {
     try {
-      await moveToTrash(path);
-    } catch (e) {
-      console.error("[mail] delete:", e);
-      return;
-    }
-    selectedId = null;
-    clearPreview();
-    await refreshList();
-    await refreshUnread();
-  }
-
-  async function refreshUnread() {
-    try {
-      const inbox = await listFolder("Inbox");
-      const count = inbox.filter((x) => !x.envelope.readAt).length;
-      const folderEl = mainRoot?.querySelector(
-        '.mail-folder[data-folder="Inbox"] .mail-folder-count',
-      );
-      if (folderEl) {
-        folderEl.textContent = String(count);
-        folderEl.hidden = count === 0;
-      }
-      const outbox = await listFolder("Outbox");
-      const outEl = mainRoot?.querySelector(
-        '.mail-folder[data-folder="Outbox"] .mail-folder-count',
-      );
-      if (outEl) {
-        outEl.textContent = String(outbox.length);
-        outEl.hidden = outbox.length === 0;
-      }
-      updateUnread(count);
-    } catch (e) {
-      console.error("[mail] refreshUnread:", e);
-    }
-  }
-
-  async function copyAddress(pubkey) {
-    try {
-      await navigator.clipboard.writeText(pubkey);
-      const orig = els.idCopy.textContent;
-      els.idCopy.textContent = "Copied!";
-      els.idCopy.disabled = true;
-      setTimeout(() => {
-        els.idCopy.textContent = orig;
-        els.idCopy.disabled = false;
+      await navigator.clipboard.writeText(me.signingPubkey);
+      state.copied = true;
+      if (copyResetTimer) clearTimeout(copyResetTimer);
+      copyResetTimer = setTimeout(() => {
+        state.copied = false;
+        copyResetTimer = null;
       }, 1200);
     } catch (e) {
       console.error("[mail] copy:", e);
     }
   }
 
-  // openCompose is exposed on the instance as the registry-level "compose
-  // mail" intent: other apps open a compose window via
-  // loadAppModule("mail").openCompose(...) instead of importing compose.js.
-  return { show, hide, isVisible, openFile, onQuit, openCompose };
+  // ── lifecycle ──────────────────────────────────────────────────────
+
+  // Seed the welcome message in the Inbox on first launch. Idempotent
+  // — guarded by localStorage so deleting it doesn't resurrect it.
+  // Also kicks off network startup.
+  onMount(async () => {
+    try {
+      const ident = await loadIdentity();
+      await ensureAllFolders();
+      await seedDefaultsIfNeeded(ident);
+    } catch (e) {
+      console.error("[mail] seed:", e);
+    }
+
+    ensureTray({ onClick: () => toggleAppVisibility("mail") });
+
+    await refreshList();
+    await refreshUnread();
+    startNet().catch((e) => console.error("[mail] net start:", e));
+
+    // Bus subscriptions — refresh unread and the active list when peer
+    // mail arrives, our own mail sends, or the outbox shifts.
+    busUnsubs.push(
+      busOn(TOPIC_RECEIVED, async ({ envelope }) => {
+        if (envelope?.from) registerKnownPeer(envelope.from, envelope.fromName || "");
+        await refreshUnread();
+        if (state.currentFolder === "Inbox") await refreshList();
+      }),
+    );
+    busUnsubs.push(
+      busOn(TOPIC_SENT, async () => {
+        if (state.currentFolder === "Outbox" || state.currentFolder === "Sent")
+          await refreshList();
+      }),
+    );
+    busUnsubs.push(
+      busOn(TOPIC_OUTBOX, async () => {
+        if (state.currentFolder === "Outbox") await refreshList();
+        await refreshUnread();
+      }),
+    );
+  });
+
+  onCleanup(() => {
+    for (const un of busUnsubs) {
+      try {
+        un();
+      } catch {}
+    }
+    busUnsubs.length = 0;
+    if (copyResetTimer) clearTimeout(copyResetTimer);
+  });
+
+
+  // Sidebar sections (reactive — folder counts update on bus events).
+  // No section header — Mail's folder list runs flush against the top
+  // of the pane, matching Outlook Express's chrome.
+  const sidebarSections = () => [
+    {
+      header: null,
+      items: FOLDERS.map((f) => ({
+        value: f,
+        label: f,
+        count: f === "Inbox" ? state.counts.Inbox || undefined :
+               f === "Outbox" ? state.counts.Outbox || undefined : undefined,
+      })),
+    },
+  ];
+
+  // ── render ─────────────────────────────────────────────────────────
+
+  return VStack(
+    { className: "mail-body" },
+    Toolbar(
+      { className: "mail-toolbar" },
+      ToolButton(
+        {
+          title: "Compose new message",
+          ref: (el) => {
+            tooltip(el, "Compose new message");
+            el.addEventListener("click", onCompose);
+          },
+        },
+        h("span", { class: "px-icon px-pen-square" }),
+      ),
+      ToolButton(
+        {
+          title: "Reply",
+          disabled: () => !state.hasSelection,
+          ref: (el) => {
+            tooltip(el, "Reply");
+            el.addEventListener("click", onReply);
+          },
+        },
+        h("span", { class: "px-icon px-undo" }),
+      ),
+      ToolButton(
+        {
+          title: "Forward",
+          disabled: () => !state.hasSelection,
+          ref: (el) => {
+            tooltip(el, "Forward");
+            el.addEventListener("click", onForward);
+          },
+        },
+        h("span", { class: "px-icon px-forward" }),
+      ),
+      ToolButton(
+        {
+          title: "Delete",
+          disabled: () => !state.hasSelection,
+          ref: (el) => {
+            tooltip(el, "Delete");
+            el.addEventListener("click", onDelete);
+          },
+        },
+        h("span", { class: "px-icon px-delete" }),
+      ),
+    ),
+    HStack(
+      { className: "mail-main", flex: "1 1 auto" },
+      // Folders sidebar (declarative pc-ui Sidebar widget — own
+      // shadow root, own CSS, doesn't need adoption).
+      h(
+        "div",
+        {
+          class: "mail-folders",
+          ref: (el) => {
+            foldersEl = el;
+          },
+        },
+        Sidebar({
+          className: "mail-folders-sidebar",
+          sections: sidebarSections,
+          value: () => state.currentFolder,
+          onChange: (v) => {
+            selectFolder(v).catch((e) => console.error("[mail] selectFolder:", e));
+          },
+        }),
+      ),
+      h("div", {
+        class: "mail-splitter mail-splitter-v",
+        ref: (el) => {
+          wireSplitter(el, {
+            axis: "x",
+            getSize: () => (foldersEl ? foldersEl.getBoundingClientRect().width : 0),
+            setSize: (px) => {
+              if (foldersEl) foldersEl.style.flex = `0 0 ${px}px`;
+            },
+            min: 100,
+            max: 360,
+            persistKey: "mail.folders.w",
+          });
+        },
+      }),
+      h(
+        "div",
+        { class: "mail-right", style: { flex: "1 1 auto" } },
+        h(
+          "div",
+          {
+            class: "mail-list-wrap",
+            ref: (el) => {
+              listWrapEl = el;
+            },
+          },
+          h("cb-table", {
+            class: "mail-list",
+            persist: "mail.list",
+            ref: (el) => {
+              listEl = el;
+              el.addEventListener("row-click", (e) => {
+                const detail = /** @type {any} */ (e).detail;
+                if (detail?.row?.id) {
+                  selectMessage(detail.row.id).catch((err) =>
+                    console.error("[mail] select:", err),
+                  );
+                }
+              });
+            },
+          }),
+          h("cb-empty", {
+            class: "mail-list-empty",
+            "data-overlay": "",
+            hidden: true,
+            ref: (el) => {
+              listEmptyEl = el;
+              el.textContent = "No messages.";
+            },
+          }),
+        ),
+        h("div", {
+          class: "mail-splitter mail-splitter-h",
+          ref: (el) => {
+            wireSplitter(el, {
+              axis: "y",
+              getSize: () => (listWrapEl ? listWrapEl.getBoundingClientRect().height : 0),
+              setSize: (px) => {
+                if (listWrapEl) listWrapEl.style.flex = `0 0 ${px}px`;
+              },
+              min: 80,
+              max: 600,
+              persistKey: "mail.list.h",
+            });
+          },
+        }),
+        h(
+          "div",
+          { class: "mail-preview cb-selectable" },
+          h("cb-empty", {
+            class: "mail-preview-empty",
+            ref: (el) => {
+              previewEmptyEl = el;
+              el.textContent = "Select a message to preview.";
+            },
+          }),
+          h(
+            "div",
+            {
+              class: "mail-preview-content",
+              hidden: true,
+              ref: (el) => {
+                previewContentEl = el;
+              },
+            },
+            h(
+              "div",
+              { class: "mail-preview-headers" },
+              h(
+                "div",
+                {},
+                h("strong", {}, "From:"),
+                " ",
+                h("span", {
+                  class: "mail-preview-from",
+                  ref: (el) => {
+                    previewFromEl = el;
+                    el.addEventListener("click", () => {
+                      onFromClick().catch((e) => console.error("[mail] from click:", e));
+                    });
+                  },
+                }),
+              ),
+              h(
+                "div",
+                {},
+                h("strong", {}, "To:"),
+                " ",
+                h("span", {
+                  class: "mail-preview-to",
+                  ref: (el) => {
+                    previewToEl = el;
+                  },
+                }),
+              ),
+              h(
+                "div",
+                {},
+                h("strong", {}, "Subject:"),
+                " ",
+                h("span", {
+                  class: "mail-preview-subject",
+                  ref: (el) => {
+                    previewSubjectEl = el;
+                  },
+                }),
+              ),
+              h("div", {
+                class: "mail-preview-time",
+                ref: (el) => {
+                  previewTimeEl = el;
+                },
+              }),
+            ),
+            h("hr", { class: "mail-preview-rule" }),
+            h("div", {
+              class: "mail-preview-body",
+              ref: (el) => {
+                previewBodyEl = el;
+              },
+            }),
+          ),
+        ),
+      ),
+    ),
+    Statusbar(
+      { className: "mail-statusbar" },
+      h(
+        "div",
+        { class: "mail-identity" },
+        h("span", { class: "mail-identity-label" }, "Your address:"),
+        h(
+          "span",
+          {
+            class: "mail-identity-value",
+            ref: (el) => {
+              tooltip(
+                el,
+                me.screenName ? `${me.screenName} — click to copy` : "Click to copy",
+              );
+              el.addEventListener("click", copyAddress);
+            },
+          },
+          me.signingPubkey,
+        ),
+        h(
+          "button",
+          {
+            type: "button",
+            class: "mail-btn mail-identity-copy",
+            "aria-label": "Copy address",
+            disabled: () => state.copied,
+            ref: (el) => {
+              tooltip(el, "Copy full pubkey");
+              el.addEventListener("click", copyAddress);
+            },
+          },
+          h("span", {
+            class: "px-icon px-copy",
+            hidden: () => state.copied,
+          }),
+          h("span", {
+            text: () => (state.copied ? "Copied!" : ""),
+          }),
+        ),
+      ),
+    ),
+  );
 }
 
-function shortPub(p) {
-  if (!p) return "";
-  return p.slice(0, 12) + "…";
-}
+const factory = defineApp({
+  id: "mail",
+  title: "Mail",
+  size: [720, 440],
+  minWidth: 480,
+  minHeight: 320,
+  noResize: false,
+  noMaximize: false,
+  styles: [styleSheet, tableSheet],
+  component: Mail,
+});
 
-function relTime(ts) {
-  if (!ts) return "";
-  const diff = Date.now() - ts;
-  const mins = Math.floor(diff / 60_000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return mins + "m ago";
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return hrs + "h ago";
-  const days = Math.floor(hrs / 24);
-  if (days < 7) return days + "d ago";
-  return new Date(ts).toLocaleDateString();
+// Wrap defineApp's create() so `openFile` can route a draft to compose
+// without opening the main window (drafts open in their own compose
+// sub-window), and so the registry-level `openCompose` intent stays
+// callable. Same shape as Flick.
+//
+// `show()` ensures the identity record is loaded BEFORE the component
+// mounts (the synchronous `currentIdentity()` call inside Mail() throws
+// otherwise). loadIdentity is idempotent + concurrency-safe (shares an
+// in-flight load promise) so multiple show()s before identity is cached
+// don't race.
+export function create() {
+  const inst = factory.create();
+  const origShow = inst.show;
+  async function show() {
+    // Identity must be cached BEFORE the component mounts — the
+    // synchronous currentIdentity() call inside Mail() throws otherwise.
+    // loadIdentity shares an in-flight promise across concurrent
+    // callers, so multiple show()s are safe.
+    await loadIdentity();
+    await origShow();
+  }
+  return {
+    ...inst,
+    show,
+    openFile: async (entry) => {
+      if (!entry?.path) {
+        await show();
+        return;
+      }
+      if (entry.path.startsWith("/Home/Library/Mail/Drafts/")) {
+        // Drafts open in compose sub-windows — don't open the main window.
+        openCompose({ draftId: entry.id }).catch((e) => console.error("[mail] open draft:", e));
+        return;
+      }
+      await show();
+    },
+    // openCompose stays exposed on the instance as the registry-level
+    // "compose mail" intent. Other apps call
+    // loadAppModule("mail").openCompose(...).
+    openCompose,
+  };
 }

@@ -363,6 +363,37 @@ function applyStyleProperty(y, name, value) {
     case "borderLeftWidth":
       y.setBorder(Yoga.EDGE_LEFT, toYogaDimension(value) || 0);
       break;
+    case "position": {
+      // CSS positioning kinds:
+      //   static    — no positioning; in normal flow (yoga STATIC).
+      //   relative  — in flow but offset by top/left/etc. (yoga RELATIVE).
+      //   absolute  — removed from flow, offset from containing block
+      //               (yoga ABSOLUTE).
+      //   fixed     — absolute relative to viewport; we approximate with
+      //               yoga ABSOLUTE (close enough for our render scope).
+      //   sticky    — falls back to relative.
+      const kind = typeof value === "string" ? value : value?.value || value?.type;
+      if (kind === "absolute" || kind === "fixed") {
+        y.setPositionType(Yoga.POSITION_TYPE_ABSOLUTE);
+      } else if (kind === "relative" || kind === "sticky") {
+        y.setPositionType(Yoga.POSITION_TYPE_RELATIVE);
+      } else {
+        y.setPositionType(Yoga.POSITION_TYPE_STATIC);
+      }
+      break;
+    }
+    case "top":
+      y.setPosition(Yoga.EDGE_TOP, toYogaDimension(value) ?? 0);
+      break;
+    case "right":
+      y.setPosition(Yoga.EDGE_RIGHT, toYogaDimension(value) ?? 0);
+      break;
+    case "bottom":
+      y.setPosition(Yoga.EDGE_BOTTOM, toYogaDimension(value) ?? 0);
+      break;
+    case "left":
+      y.setPosition(Yoga.EDGE_LEFT, toYogaDimension(value) ?? 0);
+      break;
     case "borderTop":
       y.setBorder(Yoga.EDGE_TOP, sideShorthandWidth(value) || 0);
       break;

@@ -65,11 +65,12 @@ const VOID_TAGS = new Set([
 // (the renderer either won't honor them or will misrender). We mark
 // the test as `skipReason` rather than try anyway.
 const UNSUPPORTED_PROPS = new Set([
-  "position", // we have no abs/relative positioning
-  "top",
-  "right",
-  "bottom",
-  "left",
+  // position/top/right/bottom/left intentionally REMOVED — yoga supports
+  // absolute positioning and per-edge offsets natively, and most WPT
+  // position tests can render through that. Tests that need stacking-
+  // context features beyond yoga's reach will diff into KNOWN_FAILURES
+  // instead of vanishing into UNSUPPORTED, which is the right place for
+  // them.
   "float",
   "clear",
   "transform",

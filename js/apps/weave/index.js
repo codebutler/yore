@@ -12,8 +12,7 @@ import { importCss } from "../../css-import.js";
 // the global document — the window is isolated.
 const styleSheet = importCss(import.meta.url, "./style.css");
 
-import { mountWindow } from "../../app-mount.js";
-import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
+import { defineLegacyApp } from "pc-ui";
 import { loadTemplate } from "../../template-loader.js";
 import {
   list as vfsList,
@@ -99,24 +98,26 @@ export function create() {
     return !!(win && win.isConnected && !win.classList.contains("minimized"));
   }
 
+  const _legacy = defineLegacyApp({
+    id: "weave",
+    title: "Weave",
+    singleton: true,
+    width: 720,
+    height: 480,
+    isolated: true,
+    styles: [styleSheet],
+    body: () => loadTemplate("js/apps/weave/template.html", "tpl-weave"),
+    setup: wireUp,
+  });
+  const _base = _legacy.create();
+
   async function show() {
-    await mountWindow({
-      app: "weave",
-      title: "Weave",
-      singleton: true,
-      width: 720,
-      height: 480,
-      isolated: true,
-      styles: [styleSheet],
-      body: () => loadTemplate("js/apps/weave/template.html", "tpl-weave"),
-      setup: wireUp,
-    });
+    await _base.show();
     await refresh();
-    showWindowGroup(win);
   }
 
   function hide() {
-    if (win) hideWindowGroup(win);
+    _base.hide();
   }
 
   function onQuit() {

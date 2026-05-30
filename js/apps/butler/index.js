@@ -29,9 +29,9 @@ styleSheet
   })
   .catch((e) => console.error("[butler] chrome stylesheet adopt failed:", e));
 
-import { mountWindow, getSingletonWindow } from "../../app-mount.js";
+import { getSingletonWindow } from "../../app-mount.js";
+import { defineLegacyApp } from "pc-ui";
 import { loadTemplate } from "../../template-loader.js";
-import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { openMenu } from "../../menu.js";
 import { customDialog } from "../../dialog.js";
 import * as tray from "../../taskbar/tray.js";
@@ -87,27 +87,29 @@ export function create() {
     return !!(w && !w.classList.contains("minimized") && !w.dataset.closed);
   }
 
+  const _legacy = defineLegacyApp({
+    id: "butler",
+    title: "B.U.T.L.E.R.",
+    singleton: true,
+    utility: true,
+    alwaysOnTop: true,
+    noTaskButton: true,
+    noMinimize: true,
+    noMaximize: true,
+    width: 360,
+    height: 120,
+    minWidth: 360,
+    minHeight: 120,
+    center: true,
+    isolated: true,
+    styles: [styleSheet],
+    body: () => loadTemplate("js/apps/butler/template.html", "tpl-butler"),
+    setup: wireUp,
+  });
+  const _base = _legacy.create();
+
   async function show() {
-    const win = await mountWindow({
-      app: "butler",
-      title: "B.U.T.L.E.R.",
-      singleton: true,
-      utility: true,
-      alwaysOnTop: true,
-      noTaskButton: true,
-      noMinimize: true,
-      noMaximize: true,
-      width: 360,
-      height: 120,
-      minWidth: 360,
-      minHeight: 120,
-      center: true,
-      isolated: true,
-      styles: [styleSheet],
-      body: () => loadTemplate("js/apps/butler/template.html", "tpl-butler"),
-      setup: wireUp,
-    });
-    showWindowGroup(win);
+    await _base.show();
     if (state && !state.chat) {
       const prefs = loadPrefs();
       state.chat = makeFreshChat({ model: prefs.model });
@@ -127,8 +129,7 @@ export function create() {
 
   function hide() {
     stopSpeaking();
-    const w = butlerWin();
-    if (w) hideWindowGroup(w);
+    _base.hide();
   }
 
   async function onQuit() {

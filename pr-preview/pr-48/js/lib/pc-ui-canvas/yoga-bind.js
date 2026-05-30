@@ -565,6 +565,18 @@ function applyStyle(y, style) {
   }
 }
 
+// Walk up node._parent looking for a non-null style[prop]. CSS
+// inheritance for the font + color props the measure func needs;
+// paint.js does the same cascade at paint time via cascade(parent,
+// own) on the inheritable list.
+function inheritedStyleProp(node, prop) {
+  for (let n = node; n; n = n._parent) {
+    const v = n.props?.style?.[prop];
+    if (v != null) return v;
+  }
+  return null;
+}
+
 // ── leaf measure functions ────────────────────────────────────────────
 
 // Text leaf: one Yoga measure function that uses the active font for
@@ -576,10 +588,15 @@ function applyStyle(y, style) {
 // adding word-break is a future improvement.
 function makeTextMeasure(node) {
   return () => {
-    const style = node.props.style || {};
-    const family = fontFamilyFirst(style.fontFamily);
-    const fontSize = fontSizePx(style.fontSize, 16);
-    const lineHeight = lineHeightValue(style.lineHeight, 1.2);
+    // CSS-inherited font props can live on this node's own style OR
+    // on any ancestor — text leaves wrapped in a recipe-styled Box
+    // (e.g. universal Button → Box(recipe, Text(null, label))) only
+    // see the font on the parent. paint.js cascades these at paint
+    // time; measure time needs the same walk-up so the leaf sizes
+    // with the right glyph metrics, not the 16px fallback.
+    const family = fontFamilyFirst(inheritedStyleProp(node, "fontFamily"));
+    const fontSize = fontSizePx(inheritedStyleProp(node, "fontSize"), 16);
+    const lineHeight = lineHeightValue(inheritedStyleProp(node, "lineHeight"), 1.2);
     const text = node.props.text == null ? "" : String(node.props.text);
     const font = getFont(family, fontSize);
     if (!font) return { width: 0, height: fontSize * lineHeight };

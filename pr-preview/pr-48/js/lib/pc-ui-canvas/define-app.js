@@ -7,7 +7,8 @@
 
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { mountWindow } from "../../app-mount.js";
-import { render, setPaintCallback, schedulePaint } from "./renderer.js";
+import { render } from "./walker.js";
+import { setPaintCallback, schedulePaint } from "./scheduler.js";
 import { activeWin } from "./active-win.js";
 import { layout } from "./layout.js";
 import { paintTree } from "./paint.js";
@@ -15,6 +16,7 @@ import { findHit } from "./hit-test.js";
 import { initSkia, loadFont, getCanvasKit } from "./skia.js";
 import { activeTokens } from "../pc-ui-recipes/tokens.js";
 import { parseRgbColor } from "./skia.js";
+import { ensureCss } from "./css-parse.js";
 
 // Paint the cb-window's body background — the bg-window theme token,
 // matching the chrome's window CSS. Split out so the surface clear is
@@ -135,9 +137,12 @@ export function defineApp(cfg) {
       }
 
       async function show() {
-        // Kick off Skia + font init in parallel with mountWindow. Both
-        // are independent; we wait for Skia before the first paint.
-        const skInit = ensureFonts().then(async () => {
+        // Kick off Skia + font init + lightningcss in parallel with
+        // mountWindow. All are independent; we wait for Skia before
+        // the first paint. lightningcss is needed by paint.js's font-
+        // family / font-size resolvers (parseDeclaration of unparsed
+        // string forms like `'"VT323", monospace'`).
+        const skInit = Promise.all([ensureFonts(), ensureCss()]).then(async () => {
           const ck = await initSkia();
           /** @type {any} */ (window).__pcuiCanvasKit = ck;
           skReady = true;

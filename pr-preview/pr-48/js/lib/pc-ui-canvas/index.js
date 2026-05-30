@@ -1,37 +1,37 @@
-// pc-ui-canvas — canvas-painting backend for pc-ui (POC).
+// pc-ui-canvas — canvas/Skia backend for pc-ui.
 //
-// Same public surface as pc-ui-dom: apps swap the import path and the
-// same component runs unchanged. Architecture mirror:
+// Public surface re-exports the universal widgets from js/lib/pc-ui/
+// (apps and the DOM backend consume the same set). This barrel adds
+// canvas-specific bits:
 //
-//   * The universal Solid renderer builds a tree of plain-object widget
-//     nodes (renderer.js) instead of DOM nodes.
-//   * layout.js + paint.js + hit-test.js consume the tree to draw it
-//     onto a single <canvas> and route mouse/keyboard input back to the
-//     widget callbacks.
-//   * defineApp owns the canvas, the ResizeObserver that fits it to the
-//     cb-body, and the Solid root lifecycle.
+//   * defineApp        — wires the app to a cb-window with a Skia
+//                        surface, drives layout + paint on signal change.
+//   * useKeyHandler    — keyboard input bridge.
+//   * importCss        — sheet helper for app-supplied CSS (a no-op on
+//                        canvas at body level, but recognized so apps
+//                        don't need a backend-conditional import).
 //
-// Scope: enough for calc-pcui-canvas — VStack / HStack / Grid / Label /
-// Button. ZStack / Spacer / Padding / Canvas / Webview not yet
-// implemented. Layout is intentionally simple (fixed heights for
-// Label/Button, Grid grows, no measurement of intrinsic text width).
+// Apps don't import widgets from this file directly — they import
+// "pc-ui" (the import-map specifier) which resolves here OR to
+// pc-ui-dom depending on the host page.
 
 export { defineApp } from "./define-app.js";
 export { useKeyHandler } from "./use-key-handler.js";
-export { defineWidget } from "./define-widget.js";
-
-// Mirror of pc-ui-dom's importCss re-export. Apps load their own
-// style.css via importCss(import.meta.url, "./style.css") and pass the
-// resulting sheet to defineApp's styles config.
 export { importCss } from "../../css-import.js";
 
-export { VStack } from "./vstack/index.js";
-export { HStack } from "./hstack/index.js";
-export { Grid } from "./grid/index.js";
-export { Label } from "./label/index.js";
-export { Button } from "./button/index.js";
-export { Icon } from "./icon/index.js";
-
-// Grid track-spec helpers — same shape as pc-ui-dom. Apps stay
-// backend-agnostic.
+// Universal widget surface, shared with pc-ui-dom.
+export { Box, Text, Image } from "../pc-ui/primitives.js";
+export { VStack, HStack, Grid } from "../pc-ui/widgets/stack.js";
+export { Label } from "../pc-ui/widgets/label.js";
+export { Button } from "../pc-ui/widgets/button.js";
+export { Icon } from "../pc-ui/widgets/icon.js";
 export { fr, px, percent, minmax, auto } from "../pc-ui-recipes/grid.js";
+
+// Canvas widget stub. The HTML5 <canvas> escape hatch is fundamentally
+// a DOM construct (needs a 2D context); on the Skia backend we return
+// an empty Box so apps that import it don't crash, but the draw
+// callback is silently dropped. Apps that depend on Canvas should not
+// be running through this backend.
+export function Canvas() {
+  return { kind: "box", style: null, children: [] };
+}

@@ -1,41 +1,33 @@
-// pc-ui-dom — DOM-targeting backend for pc-ui. Public re-exports.
+// pc-ui-dom — DOM backend for pc-ui.
 //
-// Architecture (see docs/pc-ui-plan.md for the full picture):
-//   * Apps program against pc-ui widgets (props-only call shape).
-//   * Apps openly use Solid for state + effects (createMutable,
-//     createSignal, onMount, onCleanup, createEffect).
-//   * pc-ui-dom is ONE renderer; future pc-ui-{native,canvas,imgui}
-//     siblings will expose the same widget surface via different
-//     solid-js/universal callback sets.
-//   * Each widget is its own directory carrying its impl + style.css.
-//     Importing this barrel evaluates every widget module and adopts
-//     every widget's stylesheet into the app's shadow root.
-//   * Single component function per app; lifecycle + shell-integration
-//     via hooks called inside the component (useKeyHandler, …).
+// Public surface re-exports the universal widgets from js/lib/pc-ui/
+// (apps and the canvas backend consume the same set). This barrel
+// adds DOM-specific bits:
+//
+//   * defineApp        — mounts the app into a cb-window body, runs
+//                        the primitive-tree walker to produce DOM.
+//   * useKeyHandler    — keyboard input bridge.
+//   * importCss        — sheet helper for app-supplied CSS.
+//   * Canvas           — <canvas> escape hatch with reactive draw
+//                        callback (DOM-only by nature).
+//
+// Apps don't import widgets from this file directly — they import
+// "pc-ui" (the import-map specifier) which resolves here OR to
+// pc-ui-canvas depending on the host page.
 
 export { defineApp } from "./define-app.js";
 export { useKeyHandler } from "./use-key-handler.js";
-export { defineWidget } from "./define-widget.js";
-
-// Apps load their own style.css via importCss(import.meta.url, "./style.css")
-// and pass the resulting sheet to defineApp's styles config. App-specific
-// variants live in the app's own CSS — the library only ships universal
-// variants (display/heading/caption on Label, subtle/primary on Button).
 export { importCss } from "../../css-import.js";
 
-export { VStack } from "./vstack/index.js";
-export { HStack } from "./hstack/index.js";
-export { ZStack } from "./zstack/index.js";
-export { Grid } from "./grid/index.js";
-export { Spacer } from "./spacer/index.js";
-export { Padding } from "./padding/index.js";
-export { Label } from "./label/index.js";
-export { Button } from "./button/index.js";
-export { Icon } from "./icon/index.js";
-export { Canvas } from "./canvas/index.js";
-export { Webview } from "./webview/index.js";
-
-// Grid track-spec helpers. Apps that need richer track templates than
-// `cols: N` (e.g. mixed fr/px/auto, minmax) import these:
-//   Grid({ cols: [fr(1), px(120), minmax(px(100), fr(2)), auto()] }, …)
+// Universal widget surface, shared with pc-ui-canvas.
+export { Box, Text, Image } from "../pc-ui/primitives.js";
+export { VStack, HStack, Grid } from "../pc-ui/widgets/stack.js";
+export { Label } from "../pc-ui/widgets/label.js";
+export { Button } from "../pc-ui/widgets/button.js";
+export { Icon } from "../pc-ui/widgets/icon.js";
 export { fr, px, percent, minmax, auto } from "../pc-ui-recipes/grid.js";
+
+// DOM-only widget — exported here AND from pc-ui-canvas as a no-op
+// so the same app import works against either backend (apps that
+// actually depend on Canvas are DOM-only).
+export { Canvas } from "./widgets/canvas.js";

@@ -2429,8 +2429,20 @@ function paintTextContent(ck, skCanvas, node, style, palette) {
   fill.delete();
 }
 
+// `node.props.icon` may be a registry NAME ("pixelarticons:close",
+// "minus") OR a pre-resolved URL/path (the universal Image primitive
+// carries an already-resolved src). resolveIconUrl is idempotent for
+// absolute URLs (http:, data:, /foo, ./foo) but DOUBLE-resolves bare
+// paths like `img/icons/foo.svg` — it doesn't recognize them as urlish.
+// Detect a leading path segment + image extension and pass it through.
+function looksLikeIconPath(s) {
+  if (typeof s !== "string" || !s) return false;
+  return /^(\.{1,2}\/|\/|https?:|data:)/.test(s) || /^[a-z]+\/.*\.(svg|png|jpe?g|webp)$/i.test(s);
+}
+
 function paintIconContent(ck, skCanvas, node, style, palette) {
-  const url = resolveIconUrl(node.props.icon);
+  const raw = node.props.icon;
+  const url = looksLikeIconPath(raw) ? raw : resolveIconUrl(raw);
   if (!url) return;
   const pad = parsePaddingShorthand(style.padding);
   const innerX = node.x + pad.left;

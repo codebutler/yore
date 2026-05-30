@@ -783,6 +783,60 @@ function namedBox(node, style, kind, palette) {
   return { x: node.x + il, y: node.y + it, w: node.w - il - ir, h: node.h - it - ib };
 }
 
+// Compute the per-corner radii for a named-box (border/padding/content)
+// when the box has border-radius. Border-radius is resolved against the
+// OUTER border-box dimensions (node.w, node.h) per CSS-backgrounds-3
+// §5.5, then each corner is shrunk by the max of the two insets that
+// touch that corner — the standard "border-radius shrinks inward as
+// you move from border-box → padding-box → content-box" approximation
+// already used by paintBackground.
+function namedBoxRadii(node, style, kind, palette) {
+  const baseRadii = resolveRadii(parseBorderRadius(style, palette), node.w, node.h);
+  if (!baseRadii) return null;
+  const bw = borderWidths(style, palette);
+  let il = 0, it = 0, ir = 0, ib = 0;
+  if (kind === "padding-box" || kind === "content-box") {
+    it = bw.top; ir = bw.right; ib = bw.bottom; il = bw.left;
+  }
+  if (kind === "content-box") {
+    const pad = parsePaddingShorthand(style.padding);
+    it += pad.top;
+    ir += pad.right;
+    ib += pad.bottom;
+    il += pad.left;
+  }
+  if (il === 0 && it === 0 && ir === 0 && ib === 0) return baseRadii;
+  const radii = {
+    x: [
+      Math.max(0, baseRadii.x[0] - Math.max(il, it)),
+      Math.max(0, baseRadii.x[1] - Math.max(ir, it)),
+      Math.max(0, baseRadii.x[2] - Math.max(ir, ib)),
+      Math.max(0, baseRadii.x[3] - Math.max(il, ib)),
+    ],
+    y: [
+      Math.max(0, baseRadii.y[0] - Math.max(il, it)),
+      Math.max(0, baseRadii.y[1] - Math.max(ir, it)),
+      Math.max(0, baseRadii.y[2] - Math.max(ir, ib)),
+      Math.max(0, baseRadii.y[3] - Math.max(il, ib)),
+    ],
+  };
+  const w = node.w - il - ir;
+  const h = node.h - it - ib;
+  return clampRadiiToBox(radii, w, h);
+}
+
+// Clip the canvas to a named box, honoring border-radius if present.
+// All four background-image / -gradient paints share this — without it
+// a rounded box paints its image past the corner curve, bleeding
+// through the rounded edge.
+function clipToNamedBox(ck, skCanvas, clipRect, radii) {
+  if (radii) {
+    skCanvas.clipRRect(makeRRect(ck, clipRect.x, clipRect.y, clipRect.x + clipRect.w, clipRect.y + clipRect.h, radii), ck.ClipOp.Intersect, true);
+  } else {
+    skCanvas.clipRect(ck.LTRBRect(clipRect.x, clipRect.y, clipRect.x + clipRect.w, clipRect.y + clipRect.h), ck.ClipOp.Intersect, true);
+  }
+}
+
 function resolveLen(dim, basis) {
   if (!dim) return 0;
   if (dim.kind === "px") return dim.value;
@@ -962,11 +1016,7 @@ function paintBackgroundImage(ck, skCanvas, node, style, ctx) {
   const finalY = origin.y + computePosOffset(posSpec.y, origin.h, sized.h);
 
   skCanvas.save();
-  skCanvas.clipRect(
-    ck.LTRBRect(clip.x, clip.y, clip.x + clip.w, clip.y + clip.h),
-    ck.ClipOp.Intersect,
-    true,
-  );
+  clipToNamedBox(ck, skCanvas, clip, namedBoxRadii(node, style, firstKeyword(style.backgroundClip, "border-box"), ctx.palette));
 
   if (repeat.x === "no-repeat" && repeat.y === "no-repeat") {
     skCanvas.drawImageRect(
@@ -1096,11 +1146,7 @@ function paintLinearGradient(ck, skCanvas, node, style, ctx, lcg, repeating) {
   const paint = new ck.Paint();
   paint.setShader(shader);
   skCanvas.save();
-  skCanvas.clipRect(
-    ck.LTRBRect(clip.x, clip.y, clip.x + clip.w, clip.y + clip.h),
-    ck.ClipOp.Intersect,
-    true,
-  );
+  clipToNamedBox(ck, skCanvas, clip, namedBoxRadii(node, style, firstKeyword(style.backgroundClip, "border-box"), ctx.palette));
   skCanvas.drawRect(ck.LTRBRect(clip.x, clip.y, clip.x + clip.w, clip.y + clip.h), paint);
   skCanvas.restore();
   paint.delete();
@@ -1178,11 +1224,7 @@ function paintRadialGradient(ck, skCanvas, node, style, ctx, lcg, repeating) {
   const paint = new ck.Paint();
   paint.setShader(shader);
   skCanvas.save();
-  skCanvas.clipRect(
-    ck.LTRBRect(clip.x, clip.y, clip.x + clip.w, clip.y + clip.h),
-    ck.ClipOp.Intersect,
-    true,
-  );
+  clipToNamedBox(ck, skCanvas, clip, namedBoxRadii(node, style, firstKeyword(style.backgroundClip, "border-box"), ctx.palette));
   skCanvas.drawRect(ck.LTRBRect(clip.x, clip.y, clip.x + clip.w, clip.y + clip.h), paint);
   skCanvas.restore();
   paint.delete();
@@ -1246,11 +1288,7 @@ function paintConicGradient(ck, skCanvas, node, style, ctx, lcg, repeating) {
   const paint = new ck.Paint();
   paint.setShader(shader);
   skCanvas.save();
-  skCanvas.clipRect(
-    ck.LTRBRect(clip.x, clip.y, clip.x + clip.w, clip.y + clip.h),
-    ck.ClipOp.Intersect,
-    true,
-  );
+  clipToNamedBox(ck, skCanvas, clip, namedBoxRadii(node, style, firstKeyword(style.backgroundClip, "border-box"), ctx.palette));
   skCanvas.drawRect(ck.LTRBRect(clip.x, clip.y, clip.x + clip.w, clip.y + clip.h), paint);
   skCanvas.restore();
   paint.delete();

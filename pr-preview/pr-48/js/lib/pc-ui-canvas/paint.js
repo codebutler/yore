@@ -885,22 +885,35 @@ function paintBorderImage(ck, skCanvas, node, style, palette, ctx) {
   const sh = style.borderImage;
   const src = style.borderImageSource || sh?.source;
   if (!src || src === "none" || src?.type === "none") return false;
-  // Only URL sources for now — `border-image: linear-gradient(...) 30`
-  // is rarer in the corpus and would need a gradient-to-shader path.
-  if (src.type !== "url") return false;
-  const rawUrl = src.value?.url;
-  if (!rawUrl || !ctx?.baseUrl) return false;
-  let absUrl;
-  try { absUrl = new URL(rawUrl, ctx.baseUrl).href; } catch { return false; }
-  const img = getImage(absUrl);
-  if (!img) {
-    loadImage(absUrl)
-      .then(() => schedulePaint())
-      .catch((e) => console.warn("[pc-ui-canvas] border-image load failed:", absUrl, e.message));
-    // Returning true suppresses the fallback border paint while we
-    // wait for the image — matches CSS spec ("if the image is not
-    // yet available, the border-image area is left transparent").
-    return true;
+  let img;
+  let ownImage = false;
+  if (src.type === "url") {
+    const rawUrl = src.value?.url;
+    if (!rawUrl || !ctx?.baseUrl) return false;
+    let absUrl;
+    try { absUrl = new URL(rawUrl, ctx.baseUrl).href; } catch { return false; }
+    img = getImage(absUrl);
+    if (!img) {
+      loadImage(absUrl)
+        .then(() => schedulePaint())
+        .catch((e) => console.warn("[pc-ui-canvas] border-image load failed:", absUrl, e.message));
+      // Returning true suppresses the fallback border paint while we
+      // wait for the image — matches CSS spec ("if the image is not
+      // yet available, the border-image area is left transparent").
+      return true;
+    }
+  } else if (src.type === "gradient") {
+    // Render the gradient into a temp surface sized to the border-area,
+    // then use that as the source image. Slice percentages still work
+    // (resolve against the rendered surface), and `number` slices map
+    // to source pixels (which we control). Choose a generous source
+    // size so slices stay above 1 px even when the border-area is
+    // small.
+    img = renderGradientToImage(ck, src.value, node, style, palette, ctx);
+    if (!img) return false;
+    ownImage = true;
+  } else {
+    return false;
   }
 
   const iw = img.width();
@@ -1056,7 +1069,48 @@ function paintBorderImage(ck, skCanvas, node, style, palette, ctx) {
   if (fill && srcW > 0 && srcH > 0 && innerW > 0 && innerH > 0) {
     drawRegion(sL, sT, iw - sR, ih - sB, ddL, ddT, ddR, ddB, hRep, vRep);
   }
+  if (ownImage && img.delete) img.delete();
   return true;
+}
+
+// Render a typed lightningcss gradient value into an SkImage. The
+// gradient is painted via the same paint{Linear,Radial,Conic}Gradient
+// shaders into an offscreen surface, then snapshotted. The surface
+// matches the border-area size so slicing percentages line up; for
+// border-image purposes the gradient covers the entire surface.
+function renderGradientToImage(ck, g, node, style, palette, ctx) {
+  if (!g) return null;
+  // Source surface size: the same outset-expanded border area the rest
+  // of the paint code uses; this keeps slice percentages meaningful.
+  const bw = borderWidths(style, palette);
+  const sh = style.borderImage;
+  const outset = readSideLengths(style.borderImageOutset || sh?.outset, bw);
+  const w = Math.max(1, Math.round(node.w + outset[1] + outset[3]));
+  const h = Math.max(1, Math.round(node.h + outset[0] + outset[2]));
+  const surface = ck.MakeSurface(w, h);
+  if (!surface) return null;
+  const c = surface.getCanvas();
+  // Synthesize a node + style for the gradient paint so it renders into
+  // (0, 0) - (w, h) regardless of where the actual border lives. We
+  // reuse the existing gradient functions to keep one source of truth.
+  const fakeNode = { x: 0, y: 0, w, h };
+  const fakeStyle = { backgroundOrigin: "padding-box", backgroundClip: "border-box" };
+  const repeating = g?.type?.startsWith("repeating-") || false;
+  const fakeCtx = { palette, baseUrl: ctx?.baseUrl || null };
+  if (g.type === "linear" || g.type === "repeating-linear") {
+    paintLinearGradient(ck, c, fakeNode, fakeStyle, fakeCtx, g, repeating);
+  } else if (g.type === "radial" || g.type === "repeating-radial") {
+    paintRadialGradient(ck, c, fakeNode, fakeStyle, fakeCtx, g, repeating);
+  } else if (g.type === "conic" || g.type === "repeating-conic") {
+    paintConicGradient(ck, c, fakeNode, fakeStyle, fakeCtx, g, repeating);
+  } else {
+    surface.delete();
+    return null;
+  }
+  surface.flush();
+  const img = surface.makeImageSnapshot();
+  surface.delete();
+  return img;
 }
 
 function clamp(v, lo, hi) { return Math.min(Math.max(v, lo), hi); }

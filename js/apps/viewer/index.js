@@ -4,22 +4,30 @@
 // document. Read-only, single-window: opening another PDF retargets the
 // one window (Flick's model). pdf.js lives behind pdf-engine.js; pure
 // zoom/search math lives in viewer-util.js.
+//
+// Shell (toolbar, sidebar tabs/panels, statusbar) is declarative pc-ui;
+// the page slot column, thumbnail column, outline tree, search results
+// list, and text-layer highlight wrapping stay imperative via refs.
+// Recreating those as Solid components per state change would defeat
+// the IntersectionObserver-driven lazy-render that keeps a 200-page
+// PDF responsive — the imperative DOM-poking is the whole point.
 
-import { importCss } from "../../css-import.js";
+import { createMutable, onCleanup } from "solid-js";
+import {
+  defineApp,
+  importCss,
+  h,
+  VStack,
+  HStack,
+  Box,
+  TextField,
+  useKeyHandler,
+} from "pc-ui";
+import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { tooltip } from "../../tooltip.js";
-// Adopted into this window's shadow root by mountWindow (via the manifest's
-// `styles`), not the global document — the window is isolated, so the page's
-// CSS can't leak in and ours can't leak out. Tokens/cursor vars still inherit
-// through the boundary. Kept as a promise; resolveAppSheets awaits it.
-const styleSheet = importCss(import.meta.url, "./style.css");
-
-import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
-import { mountWindow, getSingletonWindow } from "../../app-mount.js";
-import { loadTemplate } from "../../template-loader.js";
 import { readBlob, stat } from "../../vfs/index.js";
 import { pickPath } from "../../file-picker.js";
 import { alertDialog, promptDialog } from "../../dialog.js";
-import { isTextInput } from "../../keyboard.js";
 import { loadDocument, TextLayer } from "./pdf-engine.js";
 import {
   clampScale,
@@ -30,7 +38,8 @@ import {
   formatZoom,
 } from "./viewer-util.js";
 
-const APP_ID = "viewer";
+const styleSheet = importCss(import.meta.url, "./style.css");
+
 const THUMB_WIDTH = 116; // px; thumbnails render at this CSS width
 const RENDER_MARGIN = "150% 0px"; // prerender pages within ~1.5 viewports
 const MAX_DPR = 2; // cap canvas backing scale to bound memory
@@ -52,210 +61,119 @@ function debounce(fn, ms) {
   };
 }
 
-export function create() {
-  const v = {
-    els: null,
-    ready: false,
-    pdf: null,
-    numPages: 0,
-    baseDims: [],
-    slots: [],
-    thumbSlots: [],
-    scale: 1,
-    fitMode: "width", // 'width' | 'page' | null (explicit %)
-    currentPage: 0,
-    renderToken: 0,
-    renderTasks: new Map(),
-    renderPromises: new Map(),
-    textContentCache: new Map(),
-    pageTextCache: new Map(),
-    pageObserver: null,
-    thumbObserver: null,
-    resizeObserver: null,
-    outlineDest: new Map(),
-    title: "Viewer",
-    loadSeq: 0,
-    searchSeq: 0,
-    scrollRaf: 0,
-    search: { query: "", matches: [], current: -1 },
-  };
+// Per-instance API surface filled in on Solid mount so the wrapped
+// create() below can route show(path) / openFile(entry) through to the
+// live closure (defineApp's create() doesn't natively accept args to
+// show()). Mirrors flick's pattern.
+/** @type {any} */
+let _exposedApi = {};
+
+function Viewer() {
+  const win = activeWin.current;
+  // Mutable so panel visibility / sidebar collapse / loading overlay /
+  // empty-state copy can be driven reactively. Everything that needs
+  // to repaint frequently (current page, zoom %, page count badge) is
+  // mirrored into plain locals to avoid Solid bookkeeping on hot paths.
+  const ui = createMutable({
+    sidebarCollapsed: false,
+    activePanel: "thumbs", // 'thumbs' | 'outline' | 'search'
+    loading: false,
+    emptyVisible: true,
+    emptyMsg: "No document open",
+    pageInputValue: "1",
+    pageTotalText: "of 1",
+    statusPageText: "—",
+    statusZoomText: "100%",
+    searchSummaryText: "",
+    searchSummaryVisible: false,
+    searchEmptyVisible: false,
+    outlineHidden: true,
+    outlineEmptyHidden: false,
+  });
+
+  // Closure-local DOM refs captured via ref callbacks. Imperative
+  // rendering paths read these (page slots column, thumbs, outline,
+  // results list, text-layer search highlights).
+  /** @type {HTMLElement | null} */ let scrollEl = null;
+  /** @type {HTMLElement | null} */ let pagesEl = null;
+  /** @type {HTMLElement | null} */ let thumbsEl = null;
+  /** @type {any} */ let outlineEl = null; // <cb-tree>
+  /** @type {any} */ let zoomSelectEl = null; // <cb-select>
+  /** @type {HTMLInputElement | null} */ let pageInputEl = null;
+  /** @type {HTMLInputElement | null} */ let searchInputEl = null;
+  /** @type {HTMLElement | null} */ let resultsEl = null;
+  /** @type {any} */ let tabsEl = null; // <cb-tabs>
+  /** @type {HTMLElement | null} */ let appRoot = null; // shadow root container
+
+  // Per-document state. Reset on each new load; never mutated reactively
+  // (we use direct DOM updates for the page list / canvases / text layers
+  // because the lazy-render IntersectionObserver is the source of truth).
+  /** @type {any} */ let pdf = null;
+  let numPages = 0;
+  /** @type {Array<{w:number,h:number}>} */ let baseDims = [];
+  /** @type {HTMLElement[]} */ let slots = [];
+  /** @type {HTMLElement[]} */ let thumbSlots = [];
+  let scale = 1;
+  /** @type {"width"|"page"|null} */ let fitMode = "width";
+  let currentPage = 0;
+  let renderToken = 0;
+  /** @type {Map<number, any>} */ const renderTasks = new Map();
+  /** @type {Map<number, Promise<any>>} */ const renderPromises = new Map();
+  /** @type {Map<number, any>} */ const textContentCache = new Map();
+  /** @type {Map<number, string>} */ const pageTextCache = new Map();
+  /** @type {IntersectionObserver | null} */ let pageObserver = null;
+  /** @type {IntersectionObserver | null} */ let thumbObserver = null;
+  /** @type {ResizeObserver | null} */ let resizeObserver = null;
+  /** @type {Map<string, any>} */ const outlineDest = new Map();
+  let ready = false;
+  let loadSeq = 0;
+  let searchSeq = 0;
+  let scrollRaf = 0;
+  const search = { query: "", matches: [], current: -1 };
 
   const dpr = () => Math.min(MAX_DPR, window.devicePixelRatio || 1);
-  const win = () => getSingletonWindow(APP_ID);
-
-  function isVisible() {
-    const w = win();
-    return !!(w && !w.classList.contains("minimized"));
-  }
-
-  async function show(path) {
-    const w = await mountWindow({
-      app: APP_ID,
-      title: "Viewer",
-      singleton: true,
-      width: 880,
-      height: 680,
-      minWidth: 480,
-      minHeight: 360,
-      isolated: true,
-      styles: [styleSheet],
-      body: () => loadTemplate("js/apps/viewer/template.html", "tpl-viewer"),
-      setup: wireUp,
-    });
-    showWindowGroup(w);
-    if (path) loadPath(path);
-  }
-
-  function hide() {
-    const w = win();
-    if (w) hideWindowGroup(w);
-  }
-
-  function openFile(entry) {
-    return show(entry?.path);
-  }
-
-  function onQuit() {
-    teardownDoc();
-    v.resizeObserver?.disconnect();
-    v.resizeObserver = null;
-  }
-
-  // ── Setup / wiring ──────────────────────────────────────────────
-
-  function wireUp(w, root) {
-    const q = (s) => root.querySelector(s);
-    v.els = {
-      win: w,
-      root,
-      scroll: q(".viewer-scroll"),
-      pages: q(".viewer-pages"),
-      sidebar: q(".viewer-sidebar"),
-      tabs: q(".viewer-tabs"),
-      panels: root.querySelectorAll(".viewer-panel"),
-      thumbs: q(".viewer-thumbs"),
-      outline: q(".viewer-outline"),
-      outlineEmpty: q(".viewer-outline-empty"),
-      searchInput: q(".viewer-search-input"),
-      searchSummary: q(".viewer-search-summary"),
-      results: q(".viewer-results"),
-      searchEmpty: q(".viewer-search-empty"),
-      pageInput: q(".viewer-page-input"),
-      pageTotal: q(".viewer-page-total"),
-      zoomSelect: q(".viewer-zoom-select"),
-      statusPage: q(".viewer-status-page"),
-      statusZoom: q(".viewer-status-zoom"),
-      empty: q(".viewer-empty"),
-      emptyMsg: q(".viewer-empty-msg"),
-      loading: q(".viewer-loading"),
-    };
-
-    const sidebarToggle = q(".viewer-sidebar-toggle");
-    const prevBtn = q(".viewer-prev");
-    const nextBtn = q(".viewer-next");
-    const zoomOutBtn = q(".viewer-zoom-out");
-    const zoomInBtn = q(".viewer-zoom-in");
-    const findBtn = q(".viewer-find-btn");
-    sidebarToggle.addEventListener("click", toggleSidebar);
-    prevBtn.addEventListener("click", () => goToPage(v.currentPage - 1));
-    nextBtn.addEventListener("click", () => goToPage(v.currentPage + 1));
-    zoomOutBtn.addEventListener("click", zoomOut);
-    zoomInBtn.addEventListener("click", zoomIn);
-    findBtn.addEventListener("click", openFind);
-    q(".viewer-open-btn").addEventListener("click", openViaPicker);
-
-    // Tooltips: the global data-tooltip scraper can't see into the shadow
-    // root (pointer events retarget to the host), so wire each per-element.
-    tooltip(sidebarToggle, "Show / hide panel");
-    tooltip(prevBtn, "Previous page (↑)");
-    tooltip(v.els.pageInput, "Page number");
-    tooltip(nextBtn, "Next page (↓)");
-    tooltip(zoomOutBtn, "Zoom out (−)");
-    tooltip(v.els.zoomSelect, "Zoom");
-    tooltip(zoomInBtn, "Zoom in (+)");
-    tooltip(findBtn, "Find (Ctrl/⌘+F)");
-
-    v.els.pageInput.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        commitPageInput();
-        v.els.pageInput.blur();
-      }
-    });
-    v.els.pageInput.addEventListener("blur", () => {
-      v.els.pageInput.value = String(v.currentPage + 1);
-    });
-
-    v.els.zoomSelect.addEventListener("change", (e) => {
-      const val = e.detail?.value ?? v.els.zoomSelect.value;
-      if (val === "fit-width") setFit("width");
-      else if (val === "fit-page") setFit("page");
-      else setScalePreset(parseFloat(val));
-    });
-
-    v.els.tabs.addEventListener("tab-change", (e) => switchPanel(e.detail.value));
-    v.els.outline.addEventListener("tree-select", onOutlineSelect);
-
-    const onSearchInput = debounce(() => runSearch(v.els.searchInput.value), 200);
-    v.els.searchInput.addEventListener("input", onSearchInput);
-    v.els.searchInput.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        if (v.search.matches.length) gotoMatch(v.search.current + (e.shiftKey ? -1 : 1));
-      }
-    });
-
-    v.els.scroll.addEventListener("scroll", onScroll, { passive: true });
-    v.resizeObserver = new ResizeObserver(() => scheduleFit());
-    v.resizeObserver.observe(v.els.scroll);
-
-    w.setKeyHandler(onKey);
-    syncZoomSelect();
-  }
 
   // ── Open / load ─────────────────────────────────────────────────
 
   async function loadPath(path) {
-    if (!v.els) return;
-    const seq = ++v.loadSeq;
+    const seq = ++loadSeq;
     showLoading(true);
     let task = null;
     try {
       const blob = await readBlob(path);
       const buf = await blob.arrayBuffer();
-      if (seq !== v.loadSeq) return;
+      if (seq !== loadSeq) return;
       task = loadDocument(new Uint8Array(buf), {
         onPassword: (update, reason) => askPassword(update, reason, task, seq),
       });
-      const pdf = await task.promise;
-      if (seq !== v.loadSeq) {
+      const newPdf = await task.promise;
+      if (seq !== loadSeq) {
         try {
-          pdf.destroy();
+          newPdf.destroy();
         } catch {}
         return;
       }
-      await buildDocUI(pdf, path);
+      await buildDocUI(newPdf, path);
     } catch (err) {
-      if (seq !== v.loadSeq) return;
+      if (seq !== loadSeq) return;
       console.warn("[viewer] open failed", err);
-      showError(
-        err?.message ? `Couldn’t open this PDF — ${err.message}` : "Couldn’t open this PDF.",
-      );
+      const m = /** @type {any} */ (err)?.message;
+      showError(m ? `Couldn't open this PDF — ${m}` : "Couldn't open this PDF.");
     } finally {
-      if (seq === v.loadSeq) showLoading(false);
+      if (seq === loadSeq) showLoading(false);
     }
   }
 
   function askPassword(update, reason, task, seq) {
-    if (seq !== v.loadSeq) return;
+    if (seq !== loadSeq) return;
     const msg =
       reason === 2
         ? "Incorrect password — try again:"
         : "This document is password-protected. Enter its password:";
     promptDialog(msg, { title: "Password required" }).then((pw) => {
-      if (seq !== v.loadSeq) return;
+      if (seq !== loadSeq) return;
       if (pw == null) {
-        v.loadSeq++; // abandon this load
+        loadSeq++; // abandon this load
         try {
           task?.destroy();
         } catch {}
@@ -274,62 +192,65 @@ export function create() {
     const isPdf =
       st && (st.mime === "application/pdf" || /\.pdf$/i.test(st.origName || st.name || path));
     if (!isPdf) {
-      await alertDialog("That file isn’t a PDF.", { title: "Can’t open" });
+      await alertDialog("That file isn't a PDF.", { title: "Can't open" });
       return;
     }
     loadPath(path);
   }
 
-  async function buildDocUI(pdf, path) {
+  async function buildDocUI(newPdf, path) {
     teardownDoc();
-    v.pdf = pdf;
-    v.numPages = pdf.numPages;
-    v.baseDims = await computeBaseDims(pdf);
-    v.currentPage = 0;
-    v.search = { query: "", matches: [], current: -1 };
-    if (v.els.searchInput) v.els.searchInput.value = "";
+    pdf = newPdf;
+    numPages = pdf.numPages;
+    baseDims = await computeBaseDims(pdf);
+    currentPage = 0;
+    search.query = "";
+    search.matches = [];
+    search.current = -1;
+    if (searchInputEl) searchInputEl.value = "";
     renderResults();
 
     setTitle(basename(path));
 
-    v.els.pages.replaceChildren();
-    v.slots = [];
-    v.pageObserver?.disconnect();
-    v.pageObserver = new IntersectionObserver(
+    if (!pagesEl) return;
+    pagesEl.replaceChildren();
+    slots = [];
+    pageObserver?.disconnect();
+    pageObserver = new IntersectionObserver(
       (entries) => {
         for (const e of entries) {
           if (e.isIntersecting)
             ensureRendered(Number(/** @type {HTMLElement} */ (e.target).dataset.index));
         }
       },
-      { root: v.els.scroll, rootMargin: RENDER_MARGIN },
+      { root: scrollEl, rootMargin: RENDER_MARGIN },
     );
 
-    for (let i = 0; i < v.numPages; i++) {
+    for (let i = 0; i < numPages; i++) {
       const slot = document.createElement("div");
       slot.className = "viewer-page";
       slot.dataset.index = String(i);
       slot.dataset.state = "";
-      v.els.pages.appendChild(slot);
-      v.slots.push(slot);
+      pagesEl.appendChild(slot);
+      slots.push(slot);
     }
 
     buildThumbs();
     await buildOutline();
 
-    v.ready = true;
+    ready = true;
     applyScale(); // sizes slots, renders the visible range
-    v.els.scroll.scrollTop = 0;
+    if (scrollEl) scrollEl.scrollTop = 0;
     showEmpty(false);
     setCurrentPage(0);
-    v.els.pageTotal.textContent = `of ${v.numPages}`;
-    v.slots.forEach((s) => v.pageObserver.observe(s));
+    ui.pageTotalText = `of ${numPages}`;
+    slots.forEach((s) => pageObserver?.observe(s));
   }
 
-  async function computeBaseDims(pdf) {
-    const dims = Array.from({ length: pdf.numPages });
-    for (let i = 0; i < pdf.numPages; i++) {
-      const page = await pdf.getPage(i + 1);
+  async function computeBaseDims(p) {
+    const dims = Array.from({ length: p.numPages });
+    for (let i = 0; i < p.numPages; i++) {
+      const page = await p.getPage(i + 1);
       const vp = page.getViewport({ scale: 1 });
       dims[i] = { w: vp.width, h: vp.height };
     }
@@ -337,68 +258,68 @@ export function create() {
   }
 
   function teardownDoc() {
-    v.renderToken++;
-    for (const t of v.renderTasks.values()) {
+    renderToken++;
+    for (const t of renderTasks.values()) {
       try {
         t.cancel();
       } catch {}
     }
-    v.renderTasks.clear();
-    v.renderPromises.clear();
-    v.pageObserver?.disconnect();
-    v.pageObserver = null;
-    v.thumbObserver?.disconnect();
-    v.thumbObserver = null;
-    v.textContentCache.clear();
-    v.pageTextCache.clear();
-    v.outlineDest.clear();
-    if (v.pdf) {
+    renderTasks.clear();
+    renderPromises.clear();
+    pageObserver?.disconnect();
+    pageObserver = null;
+    thumbObserver?.disconnect();
+    thumbObserver = null;
+    textContentCache.clear();
+    pageTextCache.clear();
+    outlineDest.clear();
+    if (pdf) {
       try {
-        v.pdf.destroy();
+        pdf.destroy();
       } catch {}
-      v.pdf = null;
+      pdf = null;
     }
-    v.ready = false;
+    ready = false;
   }
 
   // ── Page rendering ──────────────────────────────────────────────
 
   function sizeSlot(slot, i) {
-    const d = v.baseDims[i];
+    const d = baseDims[i];
     if (!d) return;
-    slot.style.width = `${Math.round(d.w * v.scale)}px`;
-    slot.style.height = `${Math.round(d.h * v.scale)}px`;
+    slot.style.width = `${Math.round(d.w * scale)}px`;
+    slot.style.height = `${Math.round(d.h * scale)}px`;
   }
 
   function ensureRendered(idx) {
-    const slot = v.slots[idx];
+    const slot = slots[idx];
     if (!slot) return Promise.resolve();
     if (slot.dataset.state === "rendered") return Promise.resolve();
-    if (v.renderPromises.has(idx)) return v.renderPromises.get(idx);
-    const p = renderPage(idx).finally(() => v.renderPromises.delete(idx));
-    v.renderPromises.set(idx, p);
+    if (renderPromises.has(idx)) return renderPromises.get(idx);
+    const p = renderPage(idx).finally(() => renderPromises.delete(idx));
+    renderPromises.set(idx, p);
     return p;
   }
 
   async function renderPage(idx) {
-    const slot = v.slots[idx];
+    const slot = slots[idx];
     if (!slot || slot.dataset.state === "rendered" || slot.dataset.state === "rendering") return;
-    const token = v.renderToken;
+    const token = renderToken;
     slot.dataset.state = "rendering";
     let page;
     try {
-      page = await v.pdf.getPage(idx + 1);
+      page = await pdf.getPage(idx + 1);
     } catch {
       slot.dataset.state = "";
       return;
     }
-    if (token !== v.renderToken) {
+    if (token !== renderToken) {
       slot.dataset.state = "";
       return;
     }
 
-    const scale = v.scale;
-    const vp = page.getViewport({ scale });
+    const s = scale;
+    const vp = page.getViewport({ scale: s });
     const ratio = dpr();
     const canvas = document.createElement("canvas");
     canvas.className = "viewer-canvas";
@@ -412,17 +333,18 @@ export function create() {
       viewport: vp,
       transform: ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : undefined,
     });
-    v.renderTasks.set(idx, task);
+    renderTasks.set(idx, task);
     try {
       await task.promise;
     } catch (e) {
-      v.renderTasks.delete(idx);
+      renderTasks.delete(idx);
       slot.dataset.state = "";
-      if (e && e.name !== "RenderingCancelledException") console.warn("[viewer] render", idx, e);
+      if (e && /** @type {any} */ (e).name !== "RenderingCancelledException")
+        console.warn("[viewer] render", idx, e);
       return;
     }
-    v.renderTasks.delete(idx);
-    if (token !== v.renderToken) {
+    renderTasks.delete(idx);
+    if (token !== renderToken) {
       slot.dataset.state = "";
       return;
     }
@@ -431,11 +353,11 @@ export function create() {
     textDiv.className = "textLayer";
     textDiv.style.width = `${vp.width}px`;
     textDiv.style.height = `${vp.height}px`;
-    textDiv.style.setProperty("--scale-factor", String(scale));
-    textDiv.style.setProperty("--total-scale-factor", String(scale));
+    textDiv.style.setProperty("--scale-factor", String(s));
+    textDiv.style.setProperty("--total-scale-factor", String(s));
     try {
       const tc = await getTextContentCached(idx, page);
-      if (token !== v.renderToken) {
+      if (token !== renderToken) {
         slot.dataset.state = "";
         return;
       }
@@ -449,59 +371,59 @@ export function create() {
 
     slot.replaceChildren(canvas, textDiv);
     slot.dataset.state = "rendered";
-    if (v.search.query) applyHighlights(idx);
+    if (search.query) applyHighlights(idx);
   }
 
   function renderVisible() {
-    if (!v.els) return;
-    const root = v.els.scroll.getBoundingClientRect();
+    if (!scrollEl) return;
+    const root = scrollEl.getBoundingClientRect();
     const margin = root.height;
-    for (const slot of v.slots) {
+    for (const slot of slots) {
       const r = slot.getBoundingClientRect();
       if (r.bottom >= root.top - margin && r.top <= root.bottom + margin) {
-        ensureRendered(+slot.dataset.index);
+        ensureRendered(+(/** @type {any} */ (slot.dataset.index)));
       }
     }
   }
 
   function clearAllRenders() {
-    for (const t of v.renderTasks.values()) {
+    for (const t of renderTasks.values()) {
       try {
         t.cancel();
       } catch {}
     }
-    v.renderTasks.clear();
-    v.renderPromises.clear();
-    for (const slot of v.slots) {
+    renderTasks.clear();
+    renderPromises.clear();
+    for (const slot of slots) {
       slot.replaceChildren();
       slot.dataset.state = "";
     }
   }
 
   async function getTextContentCached(idx, page) {
-    if (v.textContentCache.has(idx)) return v.textContentCache.get(idx);
-    const p = page || (await v.pdf.getPage(idx + 1));
+    if (textContentCache.has(idx)) return textContentCache.get(idx);
+    const p = page || (await pdf.getPage(idx + 1));
     const tc = await p.getTextContent();
-    v.textContentCache.set(idx, tc);
+    textContentCache.set(idx, tc);
     return tc;
   }
 
   async function pageText(idx) {
-    if (v.pageTextCache.has(idx)) return v.pageTextCache.get(idx);
+    if (pageTextCache.has(idx)) return pageTextCache.get(idx);
     const tc = await getTextContentCached(idx);
     const text = tc.items.map((it) => ("str" in it ? it.str : "")).join("");
-    v.pageTextCache.set(idx, text);
+    pageTextCache.set(idx, text);
     return text;
   }
 
   // ── Zoom / fit ──────────────────────────────────────────────────
 
   function applyScale() {
-    if (!v.ready) return;
-    if (v.fitMode) v.scale = clampScale(computeFitScale(v.fitMode));
-    v.renderToken++;
+    if (!ready) return;
+    if (fitMode) scale = clampScale(computeFitScale(fitMode));
+    renderToken++;
     clearAllRenders();
-    for (let i = 0; i < v.slots.length; i++) sizeSlot(v.slots[i], i);
+    for (let i = 0; i < slots.length; i++) sizeSlot(slots[i], i);
     renderVisible();
     syncZoomSelect();
     updateZoomStatus();
@@ -509,110 +431,115 @@ export function create() {
 
   function computeFitScale(mode) {
     const pad = 24;
-    const base = v.baseDims[v.currentPage] || v.baseDims[0] || { w: 612, h: 792 };
-    const availW = v.els.scroll.clientWidth - pad;
+    const base = baseDims[currentPage] || baseDims[0] || { w: 612, h: 792 };
+    if (!scrollEl) return 1;
+    const availW = scrollEl.clientWidth - pad;
     let s = availW / base.w;
     if (mode === "page") {
-      const availH = v.els.scroll.clientHeight - pad;
+      const availH = scrollEl.clientHeight - pad;
       s = Math.min(s, availH / base.h);
     }
     return s;
   }
 
   function zoomIn() {
-    v.fitMode = null;
-    v.scale = clampScale(nextZoom(v.scale, 1));
+    fitMode = null;
+    scale = clampScale(nextZoom(scale, 1));
     applyScale();
   }
   function zoomOut() {
-    v.fitMode = null;
-    v.scale = clampScale(nextZoom(v.scale, -1));
+    fitMode = null;
+    scale = clampScale(nextZoom(scale, -1));
     applyScale();
   }
   function setScalePreset(s) {
     if (!Number.isFinite(s)) return;
-    v.fitMode = null;
-    v.scale = clampScale(s);
+    fitMode = null;
+    scale = clampScale(s);
     applyScale();
   }
   function setFit(mode) {
-    v.fitMode = mode;
+    fitMode = mode;
     applyScale();
   }
 
   const scheduleFit = debounce(() => {
-    if (v.fitMode && v.ready) applyScale();
+    if (fitMode && ready) applyScale();
   }, 120);
 
   function syncZoomSelect() {
+    if (!zoomSelectEl) return;
     const opts = [
       { value: "fit-width", label: "Fit width" },
       { value: "fit-page", label: "Fit page" },
     ];
     let cur;
-    if (v.fitMode) {
-      cur = `fit-${v.fitMode}`;
+    if (fitMode) {
+      cur = `fit-${fitMode}`;
     } else {
-      const match = ZOOM_PRESETS.find((p) => Math.abs(p - v.scale) < 1e-3);
+      const match = ZOOM_PRESETS.find((p) => Math.abs(p - scale) < 1e-3);
       if (match != null) cur = String(match);
       else {
-        opts.push({ value: String(v.scale), label: formatZoom(v.scale) });
-        cur = String(v.scale);
+        opts.push({ value: String(scale), label: formatZoom(scale) });
+        cur = String(scale);
       }
     }
     for (const p of ZOOM_PRESETS) opts.push({ value: String(p), label: formatZoom(p) });
-    v.els.zoomSelect.options = opts;
-    v.els.zoomSelect.value = cur;
+    zoomSelectEl.options = opts;
+    zoomSelectEl.value = cur;
   }
 
   function updateZoomStatus() {
-    if (v.els) v.els.statusZoom.textContent = formatZoom(v.scale);
+    ui.statusZoomText = formatZoom(scale);
   }
 
   // ── Navigation / current page ───────────────────────────────────
 
   function goToPage(idx, { behavior = "smooth" } = {}) {
-    idx = Math.max(0, Math.min(v.numPages - 1, idx));
-    const slot = v.slots[idx];
+    idx = Math.max(0, Math.min(numPages - 1, idx));
+    const slot = slots[idx];
     if (!slot) return;
-    slot.scrollIntoView({ behavior, block: "start" });
+    slot.scrollIntoView({ behavior: /** @type {ScrollBehavior} */ (behavior), block: "start" });
     setCurrentPage(idx);
   }
 
   function setCurrentPage(idx) {
-    idx = Math.max(0, Math.min(v.numPages - 1, idx));
-    v.currentPage = idx;
-    if (!v.els) return;
-    if (v.els.root.activeElement !== v.els.pageInput) v.els.pageInput.value = String(idx + 1);
-    v.els.statusPage.textContent = `Page ${idx + 1} of ${v.numPages}`;
+    idx = Math.max(0, Math.min(numPages - 1, idx));
+    currentPage = idx;
+    if (pageInputEl && appRoot && /** @type {any} */ (appRoot).activeElement !== pageInputEl) {
+      pageInputEl.value = String(idx + 1);
+      ui.pageInputValue = String(idx + 1);
+    }
+    ui.statusPageText = `Page ${idx + 1} of ${numPages}`;
     updateThumbActive();
   }
 
   function commitPageInput() {
-    const n = parsePageInput(v.els.pageInput.value, v.numPages);
+    if (!pageInputEl) return;
+    const n = parsePageInput(pageInputEl.value, numPages);
     if (n == null) {
-      v.els.pageInput.value = String(v.currentPage + 1);
+      pageInputEl.value = String(currentPage + 1);
       return;
     }
     goToPage(n - 1);
   }
 
   function onScroll() {
-    if (v.scrollRaf) return;
-    v.scrollRaf = requestAnimationFrame(() => {
-      v.scrollRaf = 0;
+    if (scrollRaf) return;
+    scrollRaf = requestAnimationFrame(() => {
+      scrollRaf = 0;
       updateCurrentPage();
     });
   }
 
   function updateCurrentPage() {
-    if (!v.slots.length) return;
-    const root = v.els.scroll.getBoundingClientRect();
+    if (!slots.length || !scrollEl) return;
+    const root = scrollEl.getBoundingClientRect();
     const mid = root.top + root.height / 2;
-    let best = v.currentPage,
+    let best = currentPage,
       bestD = Infinity;
-    for (let i = 0; i < v.slots.length; i++) {
-      const r = v.slots[i].getBoundingClientRect();
+    for (let i = 0; i < slots.length; i++) {
+      const r = slots[i].getBoundingClientRect();
       const c = r.top + r.height / 2;
       const d = Math.abs(c - mid);
       if (d < bestD) {
@@ -621,28 +548,28 @@ export function create() {
       }
       if (r.top > root.bottom) break;
     }
-    if (best !== v.currentPage) setCurrentPage(best);
+    if (best !== currentPage) setCurrentPage(best);
   }
 
   // ── Thumbnails ──────────────────────────────────────────────────
 
   function buildThumbs() {
-    const wrap = v.els.thumbs;
-    wrap.replaceChildren();
-    v.thumbSlots = [];
-    v.thumbObserver?.disconnect();
-    v.thumbObserver = new IntersectionObserver(
+    if (!thumbsEl) return;
+    thumbsEl.replaceChildren();
+    thumbSlots = [];
+    thumbObserver?.disconnect();
+    thumbObserver = new IntersectionObserver(
       (entries) => {
         for (const e of entries) {
           if (e.isIntersecting)
             renderThumb(Number(/** @type {HTMLElement} */ (e.target).dataset.index));
         }
       },
-      { root: wrap, rootMargin: "200% 0px" },
+      { root: thumbsEl, rootMargin: "200% 0px" },
     );
 
-    for (let i = 0; i < v.numPages; i++) {
-      const d = v.baseDims[i];
+    for (let i = 0; i < numPages; i++) {
+      const d = baseDims[i];
       const t = document.createElement("button");
       t.className = "viewer-thumb";
       t.dataset.index = String(i);
@@ -655,27 +582,27 @@ export function create() {
       num.textContent = String(i + 1);
       t.append(holder, num);
       t.addEventListener("click", () => goToPage(i));
-      wrap.appendChild(t);
-      v.thumbSlots.push(t);
-      v.thumbObserver.observe(t);
+      thumbsEl.appendChild(t);
+      thumbSlots.push(t);
+      thumbObserver.observe(t);
     }
     updateThumbActive();
   }
 
   async function renderThumb(idx) {
-    const t = v.thumbSlots[idx];
+    const t = thumbSlots[idx];
     if (!t || t.dataset.state) return;
     t.dataset.state = "r";
     let page;
     try {
-      page = await v.pdf.getPage(idx + 1);
+      page = await pdf.getPage(idx + 1);
     } catch {
       t.dataset.state = "";
       return;
     }
-    const d = v.baseDims[idx];
-    const scale = THUMB_WIDTH / d.w;
-    const vp = page.getViewport({ scale });
+    const d = baseDims[idx];
+    const s = THUMB_WIDTH / d.w;
+    const vp = page.getViewport({ scale: s });
     const ratio = dpr();
     const c = document.createElement("canvas");
     c.width = Math.max(1, Math.floor(vp.width * ratio));
@@ -691,14 +618,15 @@ export function create() {
       t.dataset.state = "";
       return;
     }
-    t.querySelector(".viewer-thumb-canvas").replaceChildren(c);
+    const holder = t.querySelector(".viewer-thumb-canvas");
+    if (holder) holder.replaceChildren(c);
   }
 
   function updateThumbActive() {
-    for (let i = 0; i < v.thumbSlots.length; i++) {
-      v.thumbSlots[i].classList.toggle("is-selected", i === v.currentPage);
+    for (let i = 0; i < thumbSlots.length; i++) {
+      thumbSlots[i].classList.toggle("is-selected", i === currentPage);
     }
-    v.thumbSlots[v.currentPage]?.scrollIntoView({ block: "nearest" });
+    thumbSlots[currentPage]?.scrollIntoView({ block: "nearest" });
   }
 
   // ── Outline ─────────────────────────────────────────────────────
@@ -706,33 +634,39 @@ export function create() {
   async function buildOutline() {
     let outline = null;
     try {
-      outline = await v.pdf.getOutline();
+      outline = await pdf.getOutline();
     } catch {}
-    v.outlineDest.clear();
+    outlineDest.clear();
     if (!outline || !outline.length) {
-      v.els.outline.nodes = [];
-      v.els.outline.hidden = true;
-      v.els.outlineEmpty.hidden = false;
+      if (outlineEl) {
+        outlineEl.nodes = [];
+        outlineEl.hidden = true;
+      }
+      ui.outlineHidden = true;
+      ui.outlineEmptyHidden = false;
       return;
     }
     let id = 0;
     const toNodes = (items) =>
       items.map((it) => {
         const nid = `o${id++}`;
-        v.outlineDest.set(nid, it.dest);
+        outlineDest.set(nid, it.dest);
         const node = { id: nid, label: it.title || "Untitled" };
         if (it.items && it.items.length) node.children = toNodes(it.items);
         return node;
       });
     const nodes = toNodes(outline);
-    v.els.outline.hidden = false;
-    v.els.outlineEmpty.hidden = true;
-    v.els.outline.nodes = nodes;
-    v.els.outline.expanded = new Set(nodes.map((n) => n.id));
+    ui.outlineHidden = false;
+    ui.outlineEmptyHidden = true;
+    if (outlineEl) {
+      outlineEl.hidden = false;
+      outlineEl.nodes = nodes;
+      outlineEl.expanded = new Set(nodes.map((n) => n.id));
+    }
   }
 
   async function onOutlineSelect(e) {
-    const dest = v.outlineDest.get(e.detail.id);
+    const dest = outlineDest.get(e.detail.id);
     const pi = await resolveDest(dest);
     if (pi != null) goToPage(pi, { behavior: "auto" });
   }
@@ -740,9 +674,9 @@ export function create() {
   async function resolveDest(dest) {
     if (!dest) return null;
     try {
-      const explicit = typeof dest === "string" ? await v.pdf.getDestination(dest) : dest;
+      const explicit = typeof dest === "string" ? await pdf.getDestination(dest) : dest;
       if (!Array.isArray(explicit) || !explicit[0]) return null;
-      return await v.pdf.getPageIndex(explicit[0]);
+      return await pdf.getPageIndex(explicit[0]);
     } catch {
       return null;
     }
@@ -752,46 +686,46 @@ export function create() {
 
   async function runSearch(raw) {
     const query = raw.trim();
-    const seq = ++v.searchSeq;
-    v.search.query = query;
+    const seq = ++searchSeq;
+    search.query = query;
     clearAllHighlights();
     if (!query) {
-      v.search.matches = [];
-      v.search.current = -1;
+      search.matches = [];
+      search.current = -1;
       renderResults();
       return;
     }
     const matches = [];
-    for (let i = 0; i < v.numPages; i++) {
+    for (let i = 0; i < numPages; i++) {
       const text = await pageText(i);
-      if (seq !== v.searchSeq) return;
+      if (seq !== searchSeq) return;
       const idxs = findMatches(text, query);
       let occ = 0;
       for (const at of idxs)
         matches.push({ page: i, occ: occ++, snip: snippet(text, at, query.length) });
     }
-    if (seq !== v.searchSeq) return;
-    v.search.matches = matches;
-    v.search.current = matches.length ? 0 : -1;
+    if (seq !== searchSeq) return;
+    search.matches = matches;
+    search.current = matches.length ? 0 : -1;
     renderResults();
-    for (const slot of v.slots)
-      if (slot.dataset.state === "rendered") applyHighlights(+slot.dataset.index);
-    if (v.search.current >= 0) gotoMatch(0);
+    for (const slot of slots)
+      if (slot.dataset.state === "rendered")
+        applyHighlights(+(/** @type {any} */ (slot.dataset.index)));
+    if (search.current >= 0) gotoMatch(0);
   }
 
   function renderResults() {
-    if (!v.els) return;
-    const { matches, query } = v.search;
-    v.els.searchSummary.hidden = !query;
+    if (!resultsEl) return;
+    const { matches, query } = search;
+    ui.searchSummaryVisible = !!query;
     if (query) {
-      v.els.searchSummary.textContent = matches.length
+      ui.searchSummaryText = matches.length
         ? `${matches.length} match${matches.length === 1 ? "" : "es"}`
         : "No matches";
     }
-    v.els.searchEmpty.hidden = !(query && matches.length === 0);
+    ui.searchEmptyVisible = !!(query && matches.length === 0);
 
-    const list = v.els.results;
-    list.replaceChildren();
+    resultsEl.replaceChildren();
     const shown = matches.slice(0, RESULT_CAP);
     shown.forEach((m, k) => {
       const b = document.createElement("button");
@@ -807,30 +741,31 @@ export function create() {
       mk.textContent = m.snip.match;
       text.append(mk, document.createTextNode(m.snip.after));
       b.append(pageTag, text);
-      if (k === v.search.current) b.classList.add("is-current");
+      if (k === search.current) b.classList.add("is-current");
       b.addEventListener("click", () => gotoMatch(k));
-      list.appendChild(b);
+      resultsEl.appendChild(b);
     });
     if (matches.length > RESULT_CAP) {
       const more = document.createElement("div");
       more.className = "viewer-result-more";
       more.textContent = `+ ${matches.length - RESULT_CAP} more`;
-      list.appendChild(more);
+      resultsEl.appendChild(more);
     }
   }
 
   function markCurrentResult() {
-    for (const b of v.els.results.querySelectorAll(".viewer-result")) {
-      b.classList.toggle("is-current", Number(b.dataset.k) === v.search.current);
+    if (!resultsEl) return;
+    for (const b of resultsEl.querySelectorAll(".viewer-result")) {
+      b.classList.toggle("is-current", Number(/** @type {any} */ (b).dataset.k) === search.current);
     }
   }
 
   async function gotoMatch(k) {
-    const { matches } = v.search;
+    const { matches } = search;
     if (!matches.length) return;
     k = ((k % matches.length) + matches.length) % matches.length;
-    const prev = v.search.current;
-    v.search.current = k;
+    const prev = search.current;
+    search.current = k;
     markCurrentResult();
     const m = matches[k];
     if (prev >= 0 && matches[prev] && matches[prev].page !== m.page)
@@ -838,10 +773,10 @@ export function create() {
     goToPage(m.page, { behavior: "auto" });
     await ensureRendered(m.page);
     applyHighlights(m.page);
-    const cur = v.slots[m.page]?.querySelector(".viewer-hit.is-current");
-    if (cur) cur.scrollIntoView({ block: "center" });
-    v.els.results
-      .querySelector(`.viewer-result[data-k="${k}"]`)
+    const cur = slots[m.page]?.querySelector(".viewer-hit.is-current");
+    if (cur) /** @type {HTMLElement} */ (cur).scrollIntoView({ block: "center" });
+    resultsEl
+      ?.querySelector(`.viewer-result[data-k="${k}"]`)
       ?.scrollIntoView({ block: "nearest" });
   }
 
@@ -858,7 +793,7 @@ export function create() {
   }
 
   function clearAllHighlights() {
-    for (const slot of v.slots) {
+    for (const slot of slots) {
       if (slot.dataset.state === "rendered") {
         const l = slot.querySelector(".textLayer");
         if (l) clearMarks(l);
@@ -867,14 +802,14 @@ export function create() {
   }
 
   function applyHighlights(pageIdx) {
-    const slot = v.slots[pageIdx];
+    const slot = slots[pageIdx];
     if (!slot || slot.dataset.state !== "rendered") return;
     const layer = slot.querySelector(".textLayer");
     if (!layer) return;
     clearMarks(layer);
-    if (!v.search.query) return;
-    const marks = wrapAll(layer, v.search.query);
-    const cm = v.search.current >= 0 ? v.search.matches[v.search.current] : null;
+    if (!search.query) return;
+    const marks = wrapAll(layer, search.query);
+    const cm = search.current >= 0 ? search.matches[search.current] : null;
     if (cm && cm.page === pageIdx && marks[cm.occ]) marks[cm.occ].classList.add("is-current");
   }
 
@@ -937,45 +872,53 @@ export function create() {
   // ── Panels / chrome ─────────────────────────────────────────────
 
   function toggleSidebar() {
-    v.els.sidebar.classList.toggle("is-collapsed");
+    ui.sidebarCollapsed = !ui.sidebarCollapsed;
   }
 
   function switchPanel(val) {
-    for (const p of v.els.panels) p.hidden = p.dataset.panel !== val;
-    if (val === "search") setTimeout(() => v.els.searchInput.focus(), 0);
+    ui.activePanel = val;
+    if (val === "search") setTimeout(() => searchInputEl?.focus(), 0);
   }
 
   function openFind() {
-    v.els.sidebar.classList.remove("is-collapsed");
-    v.els.tabs.value = "search";
+    ui.sidebarCollapsed = false;
+    if (tabsEl) tabsEl.value = "search";
     switchPanel("search");
   }
 
   function showLoading(on) {
-    if (!v.els) return;
-    v.els.loading.hidden = !on;
-    if (on) v.els.empty.hidden = true;
+    ui.loading = on;
+    if (on) ui.emptyVisible = false;
   }
 
   function showEmpty(on) {
-    if (v.els) v.els.empty.hidden = !on;
+    ui.emptyVisible = on;
   }
 
   function showError(msg) {
-    if (!v.els) return;
-    v.els.emptyMsg.textContent = msg;
+    ui.emptyMsg = msg;
     showEmpty(true);
   }
 
   function setTitle(name) {
-    v.title = name;
-    const w = v.els?.win;
-    if (!w) return;
-    w.setTitle(name);
+    if (win) /** @type {any} */ (win).setTitle?.(name);
   }
 
-  function onKey(e) {
-    if (isTextInput(e)) return false;
+  // Expose entry points so the wrapped create() can route show(path) +
+  // openFile(entry) into this live instance.
+  _exposedApi = { loadPath };
+
+  // ── Lifecycle ──────────────────────────────────────────────────
+
+  onCleanup(() => {
+    teardownDoc();
+    resizeObserver?.disconnect();
+    resizeObserver = null;
+    if (scrollRaf) cancelAnimationFrame(scrollRaf);
+    _exposedApi = {};
+  });
+
+  useKeyHandler((e) => {
     if ((e.metaKey || e.ctrlKey) && (e.key === "f" || e.key === "F")) {
       openFind();
       return true;
@@ -1002,21 +945,344 @@ export function create() {
         return true;
       case "ArrowRight":
       case "PageDown":
-        goToPage(v.currentPage + 1);
+        goToPage(currentPage + 1);
         return true;
       case "ArrowLeft":
       case "PageUp":
-        goToPage(v.currentPage - 1);
+        goToPage(currentPage - 1);
         return true;
       case "Home":
         goToPage(0);
         return true;
       case "End":
-        goToPage(v.numPages - 1);
+        goToPage(numPages - 1);
         return true;
     }
     return false;
-  }
+  });
 
-  return { show, hide, isVisible, openFile, onQuit };
+  const onSearchInput = debounce((v) => {
+    runSearch(typeof v === "string" ? v : (searchInputEl?.value ?? ""));
+  }, 200);
+
+  // ── Tree ────────────────────────────────────────────────────────
+
+  return VStack(
+    {
+      className: "viewer-body",
+      style: { height: "100%" },
+    },
+    // Root capture — used by setCurrentPage for activeElement check
+    // (root.activeElement, not document.activeElement, since we're in
+    // a shadow root).
+    h(
+      "div",
+      {
+        style: { display: "contents" },
+        ref: (el) => {
+          appRoot = /** @type {any} */ (el).getRootNode?.() || el;
+        },
+      },
+      // ── Toolbar ──────────────────────────────────────────
+      h(
+        "cb-toolbar",
+        { class: "viewer-toolbar" },
+        h(
+          "button",
+          {
+            class: "viewer-btn viewer-sidebar-toggle",
+            onClick: toggleSidebar,
+            ref: (el) => tooltip(el, "Show / hide panel"),
+          },
+          h("span", { class: "px-icon px-list-box" }),
+        ),
+        h("span", { class: "viewer-divider" }),
+        h(
+          "button",
+          {
+            class: "viewer-btn viewer-prev",
+            onClick: () => goToPage(currentPage - 1),
+            ref: (el) => tooltip(el, "Previous page (↑)"),
+          },
+          h("span", { class: "px-icon px-chevron-up" }),
+        ),
+        TextField({
+          className: "viewer-page-input",
+          autocomplete: "off",
+          spellcheck: false,
+          ariaLabel: "Page number",
+          ref: (el) => {
+            pageInputEl = el;
+            tooltip(el, "Page number");
+            el.value = ui.pageInputValue;
+            el.setAttribute("inputmode", "numeric");
+            el.addEventListener("keydown", (e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                commitPageInput();
+                el.blur();
+              }
+            });
+            el.addEventListener("blur", () => {
+              el.value = String(currentPage + 1);
+            });
+          },
+        }),
+        h("span", { class: "viewer-page-total" }, () => ui.pageTotalText),
+        h(
+          "button",
+          {
+            class: "viewer-btn viewer-next",
+            onClick: () => goToPage(currentPage + 1),
+            ref: (el) => tooltip(el, "Next page (↓)"),
+          },
+          h("span", { class: "px-icon px-chevron-down" }),
+        ),
+        h("span", { class: "viewer-divider" }),
+        h(
+          "button",
+          {
+            class: "viewer-btn viewer-zoom-out",
+            onClick: zoomOut,
+            ref: (el) => tooltip(el, "Zoom out (−)"),
+          },
+          h("span", { class: "px-icon px-minus" }),
+        ),
+        h("cb-select", {
+          class: "viewer-zoom-select",
+          ref: (el) => {
+            zoomSelectEl = el;
+            tooltip(el, "Zoom");
+            el.addEventListener("change", (e) => {
+              const val =
+                /** @type {any} */ (e).detail?.value ?? /** @type {any} */ (el).value;
+              if (val === "fit-width") setFit("width");
+              else if (val === "fit-page") setFit("page");
+              else setScalePreset(parseFloat(val));
+            });
+            syncZoomSelect();
+          },
+        }),
+        h(
+          "button",
+          {
+            class: "viewer-btn viewer-zoom-in",
+            onClick: zoomIn,
+            ref: (el) => tooltip(el, "Zoom in (+)"),
+          },
+          h("span", { class: "px-icon px-plus" }),
+        ),
+        h("span", { class: "viewer-spacer" }),
+        h(
+          "button",
+          {
+            class: "viewer-btn viewer-find-btn",
+            onClick: openFind,
+            ref: (el) => tooltip(el, "Find (Ctrl/⌘+F)"),
+          },
+          h("span", { class: "px-icon px-search" }),
+        ),
+      ),
+      // ── Main split: sidebar + scroll area ────────────────
+      HStack(
+        { className: "viewer-main" },
+        h(
+          "aside",
+          {
+            class: () => "viewer-sidebar" + (ui.sidebarCollapsed ? " is-collapsed" : ""),
+          },
+          h(
+            "cb-tabs",
+            {
+              class: "viewer-tabs",
+              variant: "subtle",
+              ref: (el) => {
+                tabsEl = el;
+                el.addEventListener("tab-change", (e) => switchPanel(/** @type {any} */ (e).detail.value));
+              },
+            },
+            h("cb-tab", { value: "thumbs", active: "" }, "Pages"),
+            h("cb-tab", { value: "outline" }, "Contents"),
+            h("cb-tab", { value: "search" }, "Find"),
+          ),
+          h(
+            "div",
+            { class: "viewer-panels" },
+            h(
+              "div",
+              {
+                class: "viewer-panel viewer-panel-thumbs",
+                "data-panel": "thumbs",
+                hidden: () => ui.activePanel !== "thumbs",
+              },
+              h("div", {
+                class: "viewer-thumbs",
+                ref: (el) => {
+                  thumbsEl = el;
+                },
+              }),
+            ),
+            h(
+              "div",
+              {
+                class: "viewer-panel viewer-panel-outline",
+                "data-panel": "outline",
+                hidden: () => ui.activePanel !== "outline",
+              },
+              h("cb-tree", {
+                class: "viewer-outline",
+                hidden: () => ui.outlineHidden,
+                ref: (el) => {
+                  outlineEl = el;
+                  el.addEventListener("tree-select", onOutlineSelect);
+                },
+              }),
+              h(
+                "cb-empty",
+                {
+                  class: "viewer-outline-empty",
+                  hidden: () => ui.outlineEmptyHidden,
+                },
+                "No contents in this document",
+              ),
+            ),
+            h(
+              "div",
+              {
+                class: "viewer-panel viewer-panel-search",
+                "data-panel": "search",
+                hidden: () => ui.activePanel !== "search",
+              },
+              h(
+                "div",
+                { class: "viewer-search-bar" },
+                TextField({
+                  className: "viewer-search-input",
+                  placeholder: "Find in document…",
+                  autocomplete: "off",
+                  spellcheck: false,
+                  ariaLabel: "Find in document",
+                  onInput: onSearchInput,
+                  ref: (el) => {
+                    searchInputEl = el;
+                    el.addEventListener("keydown", (e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        if (search.matches.length)
+                          gotoMatch(search.current + (e.shiftKey ? -1 : 1));
+                      }
+                    });
+                  },
+                }),
+              ),
+              h(
+                "div",
+                {
+                  class: "viewer-search-summary",
+                  hidden: () => !ui.searchSummaryVisible,
+                },
+                () => ui.searchSummaryText,
+              ),
+              h("div", {
+                class: "viewer-results",
+                ref: (el) => {
+                  resultsEl = el;
+                },
+              }),
+              h(
+                "cb-empty",
+                {
+                  class: "viewer-search-empty",
+                  hidden: () => !ui.searchEmptyVisible,
+                },
+                "No matches",
+              ),
+            ),
+          ),
+        ),
+        h(
+          "div",
+          {
+            class: "viewer-scroll",
+            ref: (el) => {
+              scrollEl = el;
+              el.addEventListener("scroll", onScroll, { passive: true });
+              resizeObserver = new ResizeObserver(() => scheduleFit());
+              resizeObserver.observe(el);
+            },
+          },
+          h("div", {
+            class: "viewer-pages",
+            ref: (el) => {
+              pagesEl = el;
+            },
+          }),
+          h(
+            "div",
+            {
+              class: "viewer-overlay viewer-empty",
+              hidden: () => !ui.emptyVisible,
+            },
+            h("p", { class: "viewer-empty-msg" }, () => ui.emptyMsg),
+            h(
+              "button",
+              {
+                class: "viewer-open-btn",
+                onClick: openViaPicker,
+              },
+              "Open PDF…",
+            ),
+          ),
+          h(
+            "div",
+            {
+              class: "viewer-overlay viewer-loading",
+              hidden: () => !ui.loading,
+            },
+            h("progress", { class: "viewer-progress" }),
+            h("p", { class: "viewer-loading-msg" }, "Opening…"),
+          ),
+        ),
+      ),
+      // ── Status bar ───────────────────────────────────────
+      h(
+        "cb-statusbar",
+        { class: "viewer-status" },
+        h("span", { class: "viewer-status-page cb-selectable" }, () => ui.statusPageText),
+        h("span", { class: "viewer-spacer" }),
+        h("span", { class: "viewer-status-zoom cb-selectable" }, () => ui.statusZoomText),
+      ),
+    ),
+  );
+}
+
+const factory = defineApp({
+  id: "viewer",
+  title: "Viewer",
+  size: [880, 680],
+  minWidth: 480,
+  minHeight: 360,
+  noResize: false,
+  noMaximize: false,
+  styles: [styleSheet],
+  component: Viewer,
+});
+
+// Wrap defineApp's create() so show(path) and openFile(entry) route
+// through to the live closure. defineApp.show() takes no args; flick
+// uses the same pattern (see js/apps/flick/index.js).
+export function create() {
+  const inst = factory.create();
+  const origShow = inst.show;
+  return {
+    ...inst,
+    show: async (path) => {
+      await origShow();
+      if (path) _exposedApi.loadPath?.(path);
+    },
+    openFile: async (entry) => {
+      await origShow();
+      if (entry?.path) _exposedApi.loadPath?.(entry.path);
+    },
+  };
 }

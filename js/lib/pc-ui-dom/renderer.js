@@ -98,8 +98,20 @@ const renderer = createRenderer({
     }
     // Form-element IDL props need direct assignment so the live state
     // matches user-visible state (input.checked, input.value, etc.).
+    // Custom elements (cb-tab, cb-select, …) are the opposite — they
+    // observe attributes via attributeChangedCallback / getAttribute,
+    // not raw IDL property writes, so for those we go through
+    // setAttribute. `tagName.includes("-")` is the standard custom-
+    // element discriminator.
     if (IDL_PROPS.has(name)) {
-      /** @type {any} */ (node)[name] = value;
+      const tag = /** @type {any} */ (node).tagName;
+      if (tag && typeof tag === "string" && tag.includes("-")) {
+        if (value == null || value === false) node.removeAttribute(name);
+        else if (value === true) node.setAttribute(name, "");
+        else node.setAttribute(name, String(value));
+      } else {
+        /** @type {any} */ (node)[name] = value;
+      }
       return;
     }
     if (value == null) node.removeAttribute(name);

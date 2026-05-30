@@ -1321,6 +1321,72 @@ function getBackgroundRepeat(value, palette) {
 // (comma-separated) is a follow-up. Supports url() images and
 // linear-gradient(...) (radial / conic come from the same typed Image
 // shape and would dispatch here too).
+// Tile a gradient (or other "paint into a rect" layer) across the
+// background-origin box per CSS background-size + background-repeat.
+// For each computed tile rect, `paintOne(rect)` is invoked — the
+// callback owns clipping to bg-clip and drawing the gradient sized to
+// that tile. Default case (size: auto auto; repeat: repeat) gives a
+// single tile = the full origin box, which is what the old non-tiled
+// gradient code did, so this is backward-compatible for unsized
+// gradients (the default fallback when no explicit bg-size is set).
+function paintTiledLayer(ck, skCanvas, node, style, ctx, paintOne) {
+  const origin = namedBox(node, style, firstKeyword(style.backgroundOrigin, "padding-box"), ctx.palette);
+  if (origin.w <= 0 || origin.h <= 0) return;
+  const sizeSpec = getBackgroundSize(style.backgroundSize, ctx.palette);
+  const sized = sizedFromSpec(sizeSpec, origin);
+  const posSpec = getBackgroundPosition(style.backgroundPosition, ctx.palette);
+  const repeat = getBackgroundRepeat(style.backgroundRepeat, ctx.palette);
+  // Round adjustment per CSS-backgrounds-3 §3.4 — same logic as
+  // paintBackgroundImage's round handling.
+  if (repeat.x === "round") {
+    const n = Math.max(1, Math.round(origin.w / sized.w));
+    sized.w = origin.w / n;
+  }
+  if (repeat.y === "round") {
+    const n = Math.max(1, Math.round(origin.h / sized.h));
+    sized.h = origin.h / n;
+  }
+  const finalX = origin.x + computePosOffset(posSpec.x, origin.w, sized.w);
+  const finalY = origin.y + computePosOffset(posSpec.y, origin.h, sized.h);
+  const xs = computeAxisPositions(repeat.x, origin.x, origin.w, sized.w, finalX);
+  const ys = computeAxisPositions(repeat.y, origin.y, origin.h, sized.h, finalY);
+  for (const ty of ys) {
+    for (const tx of xs) {
+      paintOne({ x: tx, y: ty, w: sized.w, h: sized.h });
+    }
+  }
+}
+
+// Resolve background-size into px dims for a gradient layer. Gradients
+// have no intrinsic ratio, so `cover`/`contain` fall back to the
+// origin's full extent. `auto/auto` (the default) yields the full
+// origin too, which matches the historical "gradient covers the box"
+// behavior — single-tile callers see no change.
+function sizedFromSpec(spec, origin) {
+  if (!spec) return { w: origin.w, h: origin.h };
+  if (spec.kind === "cover" || spec.kind === "contain") {
+    return { w: origin.w, h: origin.h };
+  }
+  function dim(s, basis) {
+    if (!s) return basis;
+    if (s.kind === "auto") return basis;
+    if (s.kind === "px") return s.value;
+    if (s.kind === "pct") return (s.value / 100) * basis;
+    return basis;
+  }
+  const wAuto = !spec.w || spec.w.kind === "auto";
+  const hAuto = !spec.h || spec.h.kind === "auto";
+  let w = dim(spec.w, origin.w);
+  let h = dim(spec.h, origin.h);
+  // Gradients have no intrinsic ratio: a single explicit axis with the
+  // other `auto` makes the auto axis match the explicit one (a square).
+  if (wAuto && !hAuto) w = h;
+  if (hAuto && !wAuto) h = w;
+  if (w <= 0) w = origin.w;
+  if (h <= 0) h = origin.h;
+  return { w, h };
+}
+
 function paintBackgroundImage(ck, skCanvas, node, style, ctx) {
   const layer = getBackgroundImageLayer(style.backgroundImage, ctx.palette);
   if (!layer || layer.type === "none") return;
@@ -1331,19 +1397,17 @@ function paintBackgroundImage(ck, skCanvas, node, style, ctx) {
     // Repeating variants carry a distinct type name; the shape is
     // identical to the non-repeating one, just with TileMode.Repeat.
     const repeating = g?.type?.startsWith("repeating-") || false;
-    if (g?.type === "linear" || g?.type === "repeating-linear") {
-      paintLinearGradient(ck, skCanvas, node, style, ctx, g, repeating);
-      return;
+    function paintOne(rect) {
+      if (g?.type === "linear" || g?.type === "repeating-linear") {
+        paintLinearGradient(ck, skCanvas, node, style, ctx, g, repeating, rect);
+      } else if (g?.type === "radial" || g?.type === "repeating-radial") {
+        paintRadialGradient(ck, skCanvas, node, style, ctx, g, repeating, rect);
+      } else if (g?.type === "conic" || g?.type === "repeating-conic") {
+        paintConicGradient(ck, skCanvas, node, style, ctx, g, repeating, rect);
+      }
     }
-    if (g?.type === "radial" || g?.type === "repeating-radial") {
-      paintRadialGradient(ck, skCanvas, node, style, ctx, g, repeating);
-      return;
-    }
-    if (g?.type === "conic" || g?.type === "repeating-conic") {
-      paintConicGradient(ck, skCanvas, node, style, ctx, g, repeating);
-      return;
-    }
-    return; // unknown gradient kind — skip
+    paintTiledLayer(ck, skCanvas, node, style, ctx, paintOne);
+    return;
   }
 
   if (layer.type !== "url") return; // radial/conic/image-set — not yet wired
@@ -1469,8 +1533,11 @@ function paintBackgroundImage(ck, skCanvas, node, style, ctx) {
 // of the box's projections on the line, |w·sin θ| + |h·cos θ|, so it
 // touches the two corner lines perpendicular to it. Start at -L/2
 // from center; end at +L/2. CSS 0° = "to top" (upward).
-function paintLinearGradient(ck, skCanvas, node, style, ctx, lcg, repeating) {
-  const origin = namedBox(node, style, firstKeyword(style.backgroundOrigin, "padding-box"), ctx.palette);
+function paintLinearGradient(ck, skCanvas, node, style, ctx, lcg, repeating, tileRect) {
+  // tileRect (optional) overrides the default origin computation —
+  // used when paintTiledLayer is tiling a sized gradient. Without it,
+  // the gradient spans the background-origin box.
+  const origin = tileRect || namedBox(node, style, firstKeyword(style.backgroundOrigin, "padding-box"), ctx.palette);
   if (origin.w <= 0 || origin.h <= 0) return;
   const clip = namedBox(node, style, firstKeyword(style.backgroundClip, "border-box"), ctx.palette);
   if (clip.w <= 0 || clip.h <= 0) return;
@@ -1530,6 +1597,15 @@ function paintLinearGradient(ck, skCanvas, node, style, ctx, lcg, repeating) {
   paint.setShader(shader);
   skCanvas.save();
   clipToNamedBox(ck, skCanvas, clip, namedBoxRadii(node, style, firstKeyword(style.backgroundClip, "border-box"), ctx.palette));
+  // When tiled, clip further to the tile rect so the gradient draws
+  // only inside its tile and TileMode.Clamp doesn't bleed past.
+  if (tileRect) {
+    skCanvas.clipRect(
+      ck.LTRBRect(tileRect.x, tileRect.y, tileRect.x + tileRect.w, tileRect.y + tileRect.h),
+      ck.ClipOp.Intersect,
+      true,
+    );
+  }
   skCanvas.drawRect(ck.LTRBRect(clip.x, clip.y, clip.x + clip.w, clip.y + clip.h), paint);
   skCanvas.restore();
   paint.delete();
@@ -1543,8 +1619,8 @@ function paintLinearGradient(ck, skCanvas, node, style, ctx, lcg, repeating) {
 // Skia's MakeRadialGradient draws a CIRCULAR gradient. For ellipses we
 // pre-scale via a localMatrix that maps the unit circle to the ellipse's
 // (rx, ry) — Skia's gradient then renders as the right ellipse.
-function paintRadialGradient(ck, skCanvas, node, style, ctx, lcg, repeating) {
-  const origin = namedBox(node, style, firstKeyword(style.backgroundOrigin, "padding-box"), ctx.palette);
+function paintRadialGradient(ck, skCanvas, node, style, ctx, lcg, repeating, tileRect) {
+  const origin = tileRect || namedBox(node, style, firstKeyword(style.backgroundOrigin, "padding-box"), ctx.palette);
   if (origin.w <= 0 || origin.h <= 0) return;
   const clip = namedBox(node, style, firstKeyword(style.backgroundClip, "border-box"), ctx.palette);
   if (clip.w <= 0 || clip.h <= 0) return;
@@ -1608,6 +1684,13 @@ function paintRadialGradient(ck, skCanvas, node, style, ctx, lcg, repeating) {
   paint.setShader(shader);
   skCanvas.save();
   clipToNamedBox(ck, skCanvas, clip, namedBoxRadii(node, style, firstKeyword(style.backgroundClip, "border-box"), ctx.palette));
+  if (tileRect) {
+    skCanvas.clipRect(
+      ck.LTRBRect(tileRect.x, tileRect.y, tileRect.x + tileRect.w, tileRect.y + tileRect.h),
+      ck.ClipOp.Intersect,
+      true,
+    );
+  }
   skCanvas.drawRect(ck.LTRBRect(clip.x, clip.y, clip.x + clip.w, clip.y + clip.h), paint);
   skCanvas.restore();
   paint.delete();
@@ -1621,8 +1704,8 @@ function paintRadialGradient(ck, skCanvas, node, style, ctx, lcg, repeating) {
 // Skia's MakeSweepGradient sweeps clockwise starting at 3 o'clock
 // (Skia 0° = +x axis). CSS's `from <angle>` measures from 12 o'clock
 // (CSS 0° = up). We offset by -90° to translate.
-function paintConicGradient(ck, skCanvas, node, style, ctx, lcg, repeating) {
-  const origin = namedBox(node, style, firstKeyword(style.backgroundOrigin, "padding-box"), ctx.palette);
+function paintConicGradient(ck, skCanvas, node, style, ctx, lcg, repeating, tileRect) {
+  const origin = tileRect || namedBox(node, style, firstKeyword(style.backgroundOrigin, "padding-box"), ctx.palette);
   if (origin.w <= 0 || origin.h <= 0) return;
   const clip = namedBox(node, style, firstKeyword(style.backgroundClip, "border-box"), ctx.palette);
   if (clip.w <= 0 || clip.h <= 0) return;
@@ -1672,6 +1755,13 @@ function paintConicGradient(ck, skCanvas, node, style, ctx, lcg, repeating) {
   paint.setShader(shader);
   skCanvas.save();
   clipToNamedBox(ck, skCanvas, clip, namedBoxRadii(node, style, firstKeyword(style.backgroundClip, "border-box"), ctx.palette));
+  if (tileRect) {
+    skCanvas.clipRect(
+      ck.LTRBRect(tileRect.x, tileRect.y, tileRect.x + tileRect.w, tileRect.y + tileRect.h),
+      ck.ClipOp.Intersect,
+      true,
+    );
+  }
   skCanvas.drawRect(ck.LTRBRect(clip.x, clip.y, clip.x + clip.w, clip.y + clip.h), paint);
   skCanvas.restore();
   paint.delete();

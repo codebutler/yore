@@ -9,11 +9,13 @@
     "border-color_transparent.html",
     "background-clip-root.html",
     "background-attachment-fixed-block-002.html",
+    "background-repeat-space-3.html",
     "border-image-007.html",
     "border-radius-style-005.htm",
     "background-repeat-space-9.html",
     "box-shadow-table-row-display-ref.html",
     "background-size-cover-003-ref.html",
+    "background-repeat-space-8-ref.html",
     "local-attachment-rtl-and-flex-row-reverse-scroll-ref.html",
     "background-clip-009.html",
     "border-image-calc-ref.html",
@@ -123,6 +125,7 @@
     "css3-box-shadow.html",
     "border-image-slice-004.htm",
     "border-radius-applies-to-004.htm",
+    "background-repeat-space-2-ref.html",
     "border-image-repeat_repeatnegx_none_50px.html",
     "border-image-slice-fill-003.html",
     "box-shadow-invalid-001.html",
@@ -1163,10 +1166,10 @@
   "mismatch": [
     {
       "path": "background-repeat-round-1e.html",
-      "diffPx": 6135,
+      "diffPx": 1024,
       "total": 480000,
-      "pct": "1.278",
-      "maxDelta": 126
+      "pct": "0.213",
+      "maxDelta": 27
     },
     {
       "path": "border-radius-content-edge-001.htm",
@@ -1289,17 +1292,17 @@
     },
     {
       "path": "background-repeat-round-3-ref.html",
-      "diffPx": 5363,
+      "diffPx": 216,
       "total": 480000,
-      "pct": "1.117",
-      "maxDelta": 255
+      "pct": "0.045",
+      "maxDelta": 14
     },
     {
       "path": "background-repeat-round-1-ref.html",
-      "diffPx": 6135,
+      "diffPx": 1024,
       "total": 480000,
-      "pct": "1.278",
-      "maxDelta": 126
+      "pct": "0.213",
+      "maxDelta": 27
     },
     {
       "path": "border-image-shorthand-002.htm",
@@ -1314,13 +1317,6 @@
       "total": 480000,
       "pct": "1.516",
       "maxDelta": 139
-    },
-    {
-      "path": "background-repeat-space-3.html",
-      "diffPx": 18424,
-      "total": 480000,
-      "pct": "3.838",
-      "maxDelta": 255
     },
     {
       "path": "box-shadow-table-row-display.html",
@@ -1377,13 +1373,6 @@
       "total": 480000,
       "pct": "24.017",
       "maxDelta": 255
-    },
-    {
-      "path": "background-repeat-space-8-ref.html",
-      "diffPx": 5061,
-      "total": 480000,
-      "pct": "1.054",
-      "maxDelta": 127
     },
     {
       "path": "background-image-gradient-currentcolor-radial-repaint.html",
@@ -1464,10 +1453,10 @@
     },
     {
       "path": "background-repeat-round-1c.html",
-      "diffPx": 6135,
+      "diffPx": 1024,
       "total": 480000,
-      "pct": "1.278",
-      "maxDelta": 126
+      "pct": "0.213",
+      "maxDelta": 27
     },
     {
       "path": "border-radius-initial-value-001.htm",
@@ -1541,10 +1530,10 @@
     },
     {
       "path": "background-repeat-round-2.html",
-      "diffPx": 5759,
+      "diffPx": 612,
       "total": 480000,
-      "pct": "1.200",
-      "maxDelta": 255
+      "pct": "0.128",
+      "maxDelta": 250
     },
     {
       "path": "box-shadow-overlapping-003.html",
@@ -1604,9 +1593,9 @@
     },
     {
       "path": "background-size-042.html",
-      "diffPx": 150400,
+      "diffPx": 114480,
       "total": 480000,
-      "pct": "31.333",
+      "pct": "23.850",
       "maxDelta": 255
     },
     {
@@ -2192,10 +2181,10 @@
     },
     {
       "path": "background-repeat-round-4-ref.html",
-      "diffPx": 6116,
+      "diffPx": 1024,
       "total": 480000,
-      "pct": "1.274",
-      "maxDelta": 235
+      "pct": "0.213",
+      "maxDelta": 27
     },
     {
       "path": "background-repeat-space-1-ref.html",
@@ -2325,10 +2314,10 @@
     },
     {
       "path": "background-repeat-round-1a.html",
-      "diffPx": 6135,
+      "diffPx": 1024,
       "total": 480000,
-      "pct": "1.278",
-      "maxDelta": 126
+      "pct": "0.213",
+      "maxDelta": 27
     },
     {
       "path": "border-width-small-values-001-e.html",
@@ -2353,10 +2342,10 @@
     },
     {
       "path": "background-repeat-round-2-ref.html",
-      "diffPx": 5363,
+      "diffPx": 216,
       "total": 480000,
-      "pct": "1.117",
-      "maxDelta": 255
+      "pct": "0.045",
+      "maxDelta": 14
     },
     {
       "path": "background-repeat-space-padding-box.htm",
@@ -2395,9 +2384,9 @@
     },
     {
       "path": "background-repeat-space-2.html",
-      "diffPx": 3133,
+      "diffPx": 2193,
       "total": 480000,
-      "pct": "0.653",
+      "pct": "0.457",
       "maxDelta": 255
     },
     {
@@ -2451,10 +2440,10 @@
     },
     {
       "path": "background-repeat-round-4.html",
-      "diffPx": 6116,
+      "diffPx": 1024,
       "total": 480000,
-      "pct": "1.274",
-      "maxDelta": 235
+      "pct": "0.213",
+      "maxDelta": 27
     },
     {
       "path": "css3-border-image-repeat-stretch.html",
@@ -2500,10 +2489,10 @@
     },
     {
       "path": "background-repeat-round-1b.html",
-      "diffPx": 6135,
+      "diffPx": 1024,
       "total": 480000,
-      "pct": "1.278",
-      "maxDelta": 126
+      "pct": "0.213",
+      "maxDelta": 27
     },
     {
       "path": "background-color-clip.html",
@@ -2549,10 +2538,10 @@
     },
     {
       "path": "background-repeat-round-3.html",
-      "diffPx": 5363,
+      "diffPx": 216,
       "total": 480000,
-      "pct": "1.117",
-      "maxDelta": 255
+      "pct": "0.045",
+      "maxDelta": 14
     },
     {
       "path": "tiny-foreignObject-double-border-radius-crash.html",
@@ -2577,10 +2566,10 @@
     },
     {
       "path": "background-repeat-round-1d.html",
-      "diffPx": 6135,
+      "diffPx": 1024,
       "total": 480000,
-      "pct": "1.278",
-      "maxDelta": 126
+      "pct": "0.213",
+      "maxDelta": 27
     },
     {
       "path": "background-clip-content-box-with-border-radius-003.html",
@@ -2646,13 +2635,6 @@
       "maxDelta": 255
     },
     {
-      "path": "background-repeat-space-2-ref.html",
-      "diffPx": 2259,
-      "total": 480000,
-      "pct": "0.471",
-      "maxDelta": 255
-    },
-    {
       "path": "background-position-xy-three-four-values-passthru.html",
       "diffPx": 55096,
       "total": 480000,
@@ -2689,9 +2671,9 @@
     },
     {
       "path": "background-size-041.html",
-      "diffPx": 150400,
+      "diffPx": 114480,
       "total": 480000,
-      "pct": "31.333",
+      "pct": "23.850",
       "maxDelta": 255
     },
     {

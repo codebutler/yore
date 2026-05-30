@@ -1,11 +1,9 @@
 {
   "matching": [
     "border-image-003.html",
-    "border-radius-applies-to-002.htm",
     "border-radius-013.html",
     "background-origin-001.html",
     "border-image-repeat-space-5-ref-1.html",
-    "background-image-004.html",
     "background-attachment-local-hidden.html",
     "background-origin-002.html",
     "border-radius-overflow-hidden.html",
@@ -41,9 +39,7 @@
     "border-image-repeat-space-8.html",
     "box-shadow-calc-ref.html",
     "background-size-017.html",
-    "local-attachment-content-box-scroll-ref.html",
     "border-image-repeat-repeat-001.html",
-    "box-shadow-inset-without-border-radius.html",
     "border-radius-css-text.html",
     "background-attachment-fixed-border-radius-offset.html",
     "background-size-cover-002.html",
@@ -70,7 +66,6 @@
     "background-rounded-image-clip-001.html",
     "border-image-004.html",
     "background-origin-004.html",
-    "background-size-applies-to-block.htm",
     "background-image-002.html",
     "border-image-outset-001.htm",
     "background-clip-content-box-001.html",
@@ -87,11 +82,9 @@
     "background-clip-001.html",
     "background-size-006.html",
     "background-attachment-fixed-border-radius-offset-ref.html",
-    "border-radius-applies-to-010.htm",
     "border-image-013.html",
     "background-size-contain-002.html",
     "background-size-026.html",
-    "border-radius-applies-to-008.htm",
     "background-color-body-propagation-ref.html",
     "background-clip-007.html",
     "css3-border-image-repeat-repeat.html",
@@ -125,7 +118,6 @@
     "reference/border-image-image-type-003-ref.html",
     "reference/border-image-slice-fill-002-ref.html",
     "reference/background-clip-005-ref.html",
-    "reference/border-right-width-5px-ref.html",
     "reference/background-origin-006-ref.html",
     "reference/background-image-first-line-ref.html",
     "reference/background-position-subpixel-at-border-ref.tentative.html",
@@ -134,7 +126,6 @@
     "reference/box-shadow-border-radius-001-notref.html",
     "reference/background-size-006-ref.html",
     "reference/background-clip-content-box-with-border-radius-002-ref.html",
-    "reference/border-right-width-1px-ref.html",
     "reference/60x60-green-background.html",
     "reference/border-image-width-009-ref.html",
     "reference/background-rounded-image-clip.html",
@@ -147,7 +138,6 @@
     "reference/background-paint-order-001-ref.html",
     "reference/background-origin-004-ref.html",
     "reference/background-clip-002-ref.html",
-    "reference/border-right-width-3px-ref.html",
     "reference/border-width-pixel-snapping-001-ref.html",
     "reference/background-size-002-ref.html",
     "reference/order-of-images-ref.html",
@@ -164,7 +154,6 @@
     "background-origin-005.html",
     "background-size-aspect-ratio.htm",
     "border-image-repeat-space-6-ref.html",
-    "background-image-003.html",
     "background-none-none-and-color.html",
     "background-origin-003.html",
     "background-size-007.html",
@@ -175,11 +164,9 @@
     "background-size-030.html",
     "bg-color-with-gradient.html",
     "background-repeat-space-5.html",
-    "border-radius-applies-to-003.htm",
     "border-image-space-001.html",
     "css3-background-size.html",
     "background-position-subpixel-at-border.tentative.html",
-    "border-radius-applies-to-007.htm",
     "background-size-012.html",
     "background-repeat-space-1c.html",
     "background-size-027.html",
@@ -194,7 +181,6 @@
     "background-336.html",
     "background-331.html",
     "background-clip-010.html",
-    "border-radius-applies-to-005.htm",
     "border-image-006.html",
     "background-image-large-with-auto.html",
     "background-repeat-space-1b.html",
@@ -202,7 +188,6 @@
     "css3-box-shadow.html",
     "css-border-radius-001.html",
     "border-image-slice-004.htm",
-    "border-radius-applies-to-004.htm",
     "background-repeat-space-2-ref.html",
     "border-image-repeat_repeatnegx_none_50px.html",
     "background-image-001.html",
@@ -219,7 +204,6 @@
     "background-size-008.html",
     "background-clip-003.html",
     "fieldset-inset-shadow.html",
-    "box-shadow-outset-without-border-radius-001.html",
     "background-repeat-space-10.html",
     "background-clip-content-box-with-border-radius-002.html",
     "background-clip-004.html",
@@ -235,6 +219,14 @@
       "reason": "unsupported tag <table>"
     },
     {
+      "path": "border-radius-012-ref.html",
+      "reason": "display: inline flow-root not supported"
+    },
+    {
+      "path": "border-radius-applies-to-002.htm",
+      "reason": "display: block flow not supported"
+    },
+    {
       "path": "box-shadow-radius-001-ref.html",
       "reason": "selector combinator or pseudo not supported"
     },
@@ -245,6 +237,10 @@
     {
       "path": "background-attachment-margin-root-002.html",
       "reason": "no body children"
+    },
+    {
+      "path": "background-image-004.html",
+      "reason": "display: block flow not supported"
     },
     {
       "path": "background-gradient-subpixel-fills-area.html",
@@ -267,8 +263,16 @@
       "reason": "unsupported tag <iframe>"
     },
     {
+      "path": "border-radius-applies-to-001.htm",
+      "reason": "display: inline flow not supported"
+    },
+    {
       "path": "border-radius-shorthand-002.html",
       "reason": "unsupported tag <ul>"
+    },
+    {
+      "path": "border-radius-applies-to-006.htm",
+      "reason": "display: block table not supported"
     },
     {
       "path": "table-cell-background-local.html",
@@ -287,6 +291,10 @@
       "reason": "no body children"
     },
     {
+      "path": "border-image-repeat-stretch-round-001.html",
+      "reason": "display: inline flow-root not supported"
+    },
+    {
       "path": "background-image-first-letter.html",
       "reason": "selector combinator or pseudo not supported"
     },
@@ -303,6 +311,14 @@
       "reason": "unsupported tag <table>"
     },
     {
+      "path": "box-shadow-table-row-display.html",
+      "reason": "display: block table not supported"
+    },
+    {
+      "path": "border-radius-applies-to-012.htm",
+      "reason": "display: table-column not supported"
+    },
+    {
       "path": "ttwf-reftest-borderRadius.html",
       "reason": "unsupported tag <table>"
     },
@@ -315,12 +331,24 @@
       "reason": "unsupported tag <ul>"
     },
     {
+      "path": "background-position-three-four-values.html",
+      "reason": "display: inline flow-root not supported"
+    },
+    {
+      "path": "border-radius-applies-to-009.htm",
+      "reason": "display: table-row not supported"
+    },
+    {
       "path": "background-color-body-propagation-005.html",
-      "reason": "no body children"
+      "reason": "display: none not supported"
     },
     {
       "path": "css3-background-clip-border-box.html",
       "reason": "selector combinator or pseudo not supported"
+    },
+    {
+      "path": "local-attachment-content-box-scroll-ref.html",
+      "reason": "display: block flow not supported"
     },
     {
       "path": "background-multiple-layers-table-cell-ref.html",
@@ -331,8 +359,20 @@
       "reason": "unsupported tag <table>"
     },
     {
+      "path": "box-shadow-inset-without-border-radius.html",
+      "reason": "display: inline flow-root not supported"
+    },
+    {
       "path": "first-letter-space-not-selected.html",
       "reason": "selector combinator or pseudo not supported"
+    },
+    {
+      "path": "border-right-width-thick.html",
+      "reason": "display: inline flow-root not supported"
+    },
+    {
+      "path": "border-radius-012.html",
+      "reason": "display: inline flow-root not supported"
     },
     {
       "path": "border-radius-different-width-001.htm",
@@ -343,12 +383,24 @@
       "reason": "unsupported tag <table>"
     },
     {
+      "path": "border-radius-applies-to-016.htm",
+      "reason": "display: table-column-group not supported"
+    },
+    {
       "path": "border-image-width-001.htm",
       "reason": "selector combinator or pseudo not supported"
     },
     {
       "path": "document-canvas-remove-body.html",
       "reason": "no body children"
+    },
+    {
+      "path": "background-color-applied-to-rounded-inline-element.htm",
+      "reason": "display: inline flow not supported"
+    },
+    {
+      "path": "border-image-repeat-round-stretch-001.html",
+      "reason": "display: inline flow-root not supported"
     },
     {
       "path": "bg-color-with-gradient-ref.html",
@@ -360,7 +412,11 @@
     },
     {
       "path": "background-color-root-propagation-001.html",
-      "reason": "no body children"
+      "reason": "display: none not supported"
+    },
+    {
+      "path": "background-size-applies-to-block.htm",
+      "reason": "display: block flow not supported"
     },
     {
       "path": "box-shadow-radius-001.html",
@@ -375,8 +431,12 @@
       "reason": "selector combinator or pseudo not supported"
     },
     {
+      "path": "background-image-centered-with-border-radius.html",
+      "reason": "display: inline flow-root not supported"
+    },
+    {
       "path": "background-color-body-propagation-004.html",
-      "reason": "no body children"
+      "reason": "display: none not supported"
     },
     {
       "path": "background-color-body-propagation-009.html",
@@ -385,6 +445,18 @@
     {
       "path": "border-top-right-radius-values-004.htm",
       "reason": "unsupported tag <table>"
+    },
+    {
+      "path": "border-radius-applies-to-010.htm",
+      "reason": "display: none not supported"
+    },
+    {
+      "path": "border-left-width-thin.html",
+      "reason": "display: inline flow-root not supported"
+    },
+    {
+      "path": "border-radius-applies-to-008.htm",
+      "reason": "display: block table not supported"
     },
     {
       "path": "box-shadow-radius-000-ref.html",
@@ -403,6 +475,10 @@
       "reason": "selector combinator or pseudo not supported"
     },
     {
+      "path": "border-radius-applies-to-015.htm",
+      "reason": "display: table-footer-group not supported"
+    },
+    {
       "path": "background-margin-iframe-root-ref.html",
       "reason": "unsupported tag <iframe>"
     },
@@ -419,6 +495,10 @@
       "reason": "no body children"
     },
     {
+      "path": "border-left-width-medium.html",
+      "reason": "display: inline flow-root not supported"
+    },
+    {
       "path": "background-image-005.html",
       "reason": "selector combinator or pseudo not supported"
     },
@@ -431,8 +511,16 @@
       "reason": "no body children"
     },
     {
+      "path": "reference/origin-padding-box_with_size-ref.html",
+      "reason": "display: inline flow-root not supported"
+    },
+    {
       "path": "reference/css3-background-clip-padding-box-ref.html",
       "reason": "selector combinator or pseudo not supported"
+    },
+    {
+      "path": "reference/origin-padding-box_with_radius-ref.html",
+      "reason": "display: inline flow-root not supported"
     },
     {
       "path": "reference/border-image-repeat-004-ref.html",
@@ -441,6 +529,22 @@
     {
       "path": "reference/border-image-006-ref.html",
       "reason": "unsupported tag <table>"
+    },
+    {
+      "path": "reference/box-shadow-inset-without-border-radius-ref.html",
+      "reason": "display: inline flow-root not supported"
+    },
+    {
+      "path": "reference/border-image-repeat-stretch-round-001-ref.html",
+      "reason": "display: inline table not supported"
+    },
+    {
+      "path": "reference/background-position-three-four-values-ref.html",
+      "reason": "display: inline flow-root not supported"
+    },
+    {
+      "path": "reference/background-image-centered-with-border-radius-ref.html",
+      "reason": "display: inline flow-root not supported"
     },
     {
       "path": "reference/background-image-first-letter-ref.html",
@@ -455,12 +559,32 @@
       "reason": "selector combinator or pseudo not supported"
     },
     {
+      "path": "reference/origin-content-box-ref.html",
+      "reason": "display: inline flow-root not supported"
+    },
+    {
+      "path": "reference/box-shadow-outset-without-border-radius-001-ref.html",
+      "reason": "display: inline flow-root not supported"
+    },
+    {
       "path": "reference/border-image-space-001-ref.html",
       "reason": "selector combinator or pseudo not supported"
     },
     {
+      "path": "reference/border-right-width-5px-ref.html",
+      "reason": "display: inline flow-root not supported"
+    },
+    {
       "path": "reference/border-image-repeat-002-ref.html",
       "reason": "unsupported tag <table>"
+    },
+    {
+      "path": "reference/origin-content-box_with_size-ref.html",
+      "reason": "display: inline flow-root not supported"
+    },
+    {
+      "path": "reference/border-image-repeat-round-003-ref.html",
+      "reason": "display: inline table not supported"
     },
     {
       "path": "reference/border-image-repeat-space-011-ref.html",
@@ -471,12 +595,36 @@
       "reason": "unsupported tag <ul>"
     },
     {
+      "path": "reference/origin-border-box_with_position-ref.html",
+      "reason": "display: inline flow-root not supported"
+    },
+    {
+      "path": "reference/border-right-width-1px-ref.html",
+      "reason": "display: inline flow-root not supported"
+    },
+    {
+      "path": "reference/border-image-repeat-round-stretch-001-ref.html",
+      "reason": "display: inline table not supported"
+    },
+    {
+      "path": "reference/background-image-table-cells-zoomed-ref.html",
+      "reason": "display: block table not supported"
+    },
+    {
       "path": "reference/background-image-cover-zoomed-1-ref.html",
       "reason": "selector combinator or pseudo not supported"
     },
     {
+      "path": "reference/origin-padding-box_with_position-ref.html",
+      "reason": "display: inline flow-root not supported"
+    },
+    {
       "path": "reference/background-clip-padding-box-with-border-radius-ref.html",
       "reason": "selector combinator or pseudo not supported"
+    },
+    {
+      "path": "reference/origin-padding-box-ref.html",
+      "reason": "display: inline flow-root not supported"
     },
     {
       "path": "reference/css-box-shadow-ref-001.html",
@@ -484,19 +632,47 @@
     },
     {
       "path": "reference/css3-background-size-001-ref.html",
-      "reason": "selector combinator or pseudo not supported"
+      "reason": "display: block flow not supported"
     },
     {
       "path": "reference/css3-border-image-repeat-repeat-ref.html",
       "reason": "unsupported tag <table>"
     },
     {
+      "path": "reference/origin-border-box-ref.html",
+      "reason": "display: inline flow-root not supported"
+    },
+    {
+      "path": "reference/border-right-width-3px-ref.html",
+      "reason": "display: inline flow-root not supported"
+    },
+    {
       "path": "reference/border-image-width-001-ref.html",
       "reason": "selector combinator or pseudo not supported"
     },
     {
+      "path": "reference/origin-content-box_with_radius-ref.html",
+      "reason": "display: inline flow-root not supported"
+    },
+    {
+      "path": "reference/origin-border-box_with_size-ref.html",
+      "reason": "display: inline flow-root not supported"
+    },
+    {
+      "path": "reference/inline-background-rtl-001-ref.html",
+      "reason": "display: inline flow-root not supported"
+    },
+    {
       "path": "reference/css3-background-clip-content-box-ref.html",
       "reason": "selector combinator or pseudo not supported"
+    },
+    {
+      "path": "reference/origin-content-box_with_position-ref.html",
+      "reason": "display: inline flow-root not supported"
+    },
+    {
+      "path": "reference/origin-border-box_with_radius-ref.html",
+      "reason": "display: inline flow-root not supported"
     },
     {
       "path": "reference/border-image-round-and-stretch-ref.html",
@@ -515,6 +691,10 @@
       "reason": "unsupported tag <table>"
     },
     {
+      "path": "inline-background-rtl-001.html",
+      "reason": "display: inline flow-root not supported"
+    },
+    {
       "path": "background-size-percentage-root.html",
       "reason": "selector combinator or pseudo not supported"
     },
@@ -527,8 +707,24 @@
       "reason": "selector combinator or pseudo not supported"
     },
     {
+      "path": "background-image-table-cells-zoomed.html",
+      "reason": "display: block table not supported"
+    },
+    {
       "path": "background-image-cors-no-reload.html",
       "reason": "selector combinator or pseudo not supported"
+    },
+    {
+      "path": "border-right-width-thin.html",
+      "reason": "display: inline flow-root not supported"
+    },
+    {
+      "path": "background-image-003.html",
+      "reason": "display: block flow not supported"
+    },
+    {
+      "path": "border-left-width-thick.html",
+      "reason": "display: inline flow-root not supported"
     },
     {
       "path": "background-gradient-interpolation-001.html",
@@ -547,6 +743,14 @@
       "reason": "unsupported tag <table>"
     },
     {
+      "path": "background-image-gradient-currentcolor-visited-ref.html",
+      "reason": "display: block not supported"
+    },
+    {
+      "path": "border-radius-applies-to-003.htm",
+      "reason": "display: block flow not supported"
+    },
+    {
       "path": "background_color_padding_box.htm",
       "reason": "selector combinator or pseudo not supported"
     },
@@ -555,12 +759,24 @@
       "reason": "unsupported tag <table>"
     },
     {
+      "path": "border-radius-applies-to-007.htm",
+      "reason": "display: table-caption not supported"
+    },
+    {
+      "path": "local-attachment-content-box-scroll.html",
+      "reason": "display: none not supported"
+    },
+    {
       "path": "background-attachment-fixed-inside-transform-1.html",
       "reason": "property \"transform\" not supported"
     },
     {
       "path": "border-top-left-radius-values-004.htm",
       "reason": "unsupported tag <table>"
+    },
+    {
+      "path": "border-radius-applies-to-013.htm",
+      "reason": "display: table-row-group not supported"
     },
     {
       "path": "border-radius-sum-of-radii-002.htm",
@@ -575,12 +791,16 @@
       "reason": "no body children"
     },
     {
+      "path": "border-radius-applies-to-005.htm",
+      "reason": "display: inline flow-root not supported"
+    },
+    {
       "path": "border-image-repeat-space-10-ref.html",
       "reason": "selector combinator or pseudo not supported"
     },
     {
       "path": "background-image-gradient-currentcolor-visited.html",
-      "reason": "selector combinator or pseudo not supported"
+      "reason": "display: block flow not supported"
     },
     {
       "path": "background-image-shared-stylesheet.html",
@@ -596,7 +816,7 @@
     },
     {
       "path": "background-color-body-propagation-007.html",
-      "reason": "no body children"
+      "reason": "display: contents not supported"
     },
     {
       "path": "gradient-wrong-interpolation-crash.html",
@@ -607,12 +827,36 @@
       "reason": "unsupported tag <table>"
     },
     {
+      "path": "border-radius-applies-to-011.htm",
+      "reason": "display: inline table not supported"
+    },
+    {
+      "path": "border-right-width-medium.html",
+      "reason": "display: inline flow-root not supported"
+    },
+    {
+      "path": "border-radius-applies-to-004.htm",
+      "reason": "display: run-in flow not supported"
+    },
+    {
+      "path": "border-radius-applies-to-014.htm",
+      "reason": "display: table-header-group not supported"
+    },
+    {
       "path": "background-image-cover-zoomed-1.html",
       "reason": "selector combinator or pseudo not supported"
     },
     {
       "path": "border-radius-shorthand-001.htm",
       "reason": "unsupported tag <table>"
+    },
+    {
+      "path": "background-position-xy-three-four-values-passthru.html",
+      "reason": "display: inline flow-root not supported"
+    },
+    {
+      "path": "border-image-repeat-round-003.html",
+      "reason": "display: inline flow-root not supported"
     },
     {
       "path": "linear-gradient-currentcolor-first-line.html",
@@ -625,6 +869,10 @@
     {
       "path": "background-rounded-image-clip-002.html",
       "reason": "selector combinator or pseudo not supported"
+    },
+    {
+      "path": "box-shadow-outset-without-border-radius-001.html",
+      "reason": "display: inline flow-root not supported"
     },
     {
       "path": "background-color-body-propagation-008.html",
@@ -649,13 +897,6 @@
       "total": 480000,
       "pct": "0.185",
       "maxDelta": 199
-    },
-    {
-      "path": "border-radius-012-ref.html",
-      "diffPx": 4152,
-      "total": 480000,
-      "pct": "0.865",
-      "maxDelta": 255
     },
     {
       "path": "border-image-width-008-ref.html",
@@ -686,24 +927,10 @@
       "maxDelta": 255
     },
     {
-      "path": "border-radius-applies-to-001.htm",
-      "diffPx": 16013,
-      "total": 480000,
-      "pct": "3.336",
-      "maxDelta": 255
-    },
-    {
       "path": "border-radius-style-001.htm",
       "diffPx": 5793,
       "total": 480000,
       "pct": "1.207",
-      "maxDelta": 255
-    },
-    {
-      "path": "border-radius-applies-to-006.htm",
-      "diffPx": 4838,
-      "total": 480000,
-      "pct": "1.008",
       "maxDelta": 255
     },
     {
@@ -770,13 +997,6 @@
       "maxDelta": 255
     },
     {
-      "path": "border-image-repeat-stretch-round-001.html",
-      "diffPx": 21248,
-      "total": 480000,
-      "pct": "4.427",
-      "maxDelta": 255
-    },
-    {
       "path": "background-repeat-round-3-ref.html",
       "diffPx": 216,
       "total": 480000,
@@ -819,13 +1039,6 @@
       "maxDelta": 139
     },
     {
-      "path": "box-shadow-table-row-display.html",
-      "diffPx": 357383,
-      "total": 480000,
-      "pct": "74.455",
-      "maxDelta": 178
-    },
-    {
       "path": "background-clip-padding-box-with-border-radius.html",
       "diffPx": 3014,
       "total": 480000,
@@ -865,13 +1078,6 @@
       "diffPx": 11776,
       "total": 480000,
       "pct": "2.453",
-      "maxDelta": 255
-    },
-    {
-      "path": "border-radius-applies-to-012.htm",
-      "diffPx": 5350,
-      "total": 480000,
-      "pct": "1.115",
       "maxDelta": 255
     },
     {
@@ -931,13 +1137,6 @@
       "maxDelta": 255
     },
     {
-      "path": "background-position-three-four-values.html",
-      "diffPx": 8096,
-      "total": 480000,
-      "pct": "1.687",
-      "maxDelta": 255
-    },
-    {
       "path": "background_repeat_space_content_box.htm",
       "diffPx": 12708,
       "total": 480000,
@@ -949,13 +1148,6 @@
       "diffPx": 15363,
       "total": 480000,
       "pct": "3.201",
-      "maxDelta": 255
-    },
-    {
-      "path": "border-radius-applies-to-009.htm",
-      "diffPx": 4869,
-      "total": 480000,
-      "pct": "1.014",
       "maxDelta": 255
     },
     {
@@ -1023,9 +1215,9 @@
     },
     {
       "path": "background-attachment-fixed-inline-scrolled-ref.html",
-      "diffPx": 411600,
+      "diffPx": 136800,
       "total": 480000,
-      "pct": "85.750",
+      "pct": "28.500",
       "maxDelta": 255
     },
     {
@@ -1085,13 +1277,6 @@
       "maxDelta": 89
     },
     {
-      "path": "border-right-width-thick.html",
-      "diffPx": 3000,
-      "total": 480000,
-      "pct": "0.625",
-      "maxDelta": 255
-    },
-    {
       "path": "background-334.html",
       "diffPx": 2530,
       "total": 480000,
@@ -1106,13 +1291,6 @@
       "maxDelta": 255
     },
     {
-      "path": "border-radius-012.html",
-      "diffPx": 4152,
-      "total": 480000,
-      "pct": "0.865",
-      "maxDelta": 255
-    },
-    {
       "path": "background-clip-color-ref.html",
       "diffPx": 5068,
       "total": 480000,
@@ -1124,13 +1302,6 @@
       "diffPx": 10200,
       "total": 480000,
       "pct": "2.125",
-      "maxDelta": 255
-    },
-    {
-      "path": "border-radius-applies-to-016.htm",
-      "diffPx": 5350,
-      "total": 480000,
-      "pct": "1.115",
       "maxDelta": 255
     },
     {
@@ -1166,20 +1337,6 @@
       "diffPx": 779,
       "total": 480000,
       "pct": "0.162",
-      "maxDelta": 255
-    },
-    {
-      "path": "background-color-applied-to-rounded-inline-element.htm",
-      "diffPx": 21329,
-      "total": 480000,
-      "pct": "4.444",
-      "maxDelta": 255
-    },
-    {
-      "path": "border-image-repeat-round-stretch-001.html",
-      "diffPx": 61952,
-      "total": 480000,
-      "pct": "12.907",
       "maxDelta": 255
     },
     {
@@ -1338,9 +1495,9 @@
     },
     {
       "path": "background-attachment-fixed-inline-scrolled.html",
-      "diffPx": 411600,
+      "diffPx": 136800,
       "total": 480000,
-      "pct": "85.750",
+      "pct": "28.500",
       "maxDelta": 255
     },
     {
@@ -1349,13 +1506,6 @@
       "total": 480000,
       "pct": "0.682",
       "maxDelta": 255
-    },
-    {
-      "path": "background-image-centered-with-border-radius.html",
-      "diffPx": 30,
-      "total": 480000,
-      "pct": "0.006",
-      "maxDelta": 75
     },
     {
       "path": "border-image-shorthand-003.htm",
@@ -1414,13 +1564,6 @@
       "maxDelta": 10
     },
     {
-      "path": "border-left-width-thin.html",
-      "diffPx": 2100,
-      "total": 480000,
-      "pct": "0.438",
-      "maxDelta": 255
-    },
-    {
       "path": "background-attachment-margin-root-001-ref.html",
       "diffPx": 480000,
       "total": 480000,
@@ -1467,13 +1610,6 @@
       "diffPx": 10764,
       "total": 480000,
       "pct": "2.243",
-      "maxDelta": 255
-    },
-    {
-      "path": "border-radius-applies-to-015.htm",
-      "diffPx": 4869,
-      "total": 480000,
-      "pct": "1.014",
       "maxDelta": 255
     },
     {
@@ -1526,13 +1662,6 @@
       "maxDelta": 255
     },
     {
-      "path": "border-left-width-medium.html",
-      "diffPx": 2300,
-      "total": 480000,
-      "pct": "0.479",
-      "maxDelta": 255
-    },
-    {
       "path": "linear-gradient-calc-crash.html",
       "diffPx": 14400,
       "total": 480000,
@@ -1545,20 +1674,6 @@
       "total": 480000,
       "pct": "12.313",
       "maxDelta": 106
-    },
-    {
-      "path": "reference/origin-padding-box_with_size-ref.html",
-      "diffPx": 243089,
-      "total": 480000,
-      "pct": "50.644",
-      "maxDelta": 255
-    },
-    {
-      "path": "reference/origin-padding-box_with_radius-ref.html",
-      "diffPx": 982,
-      "total": 480000,
-      "pct": "0.205",
-      "maxDelta": 34
     },
     {
       "path": "reference/background-attachment-fixed-block-002-ref.html",
@@ -1582,39 +1697,11 @@
       "maxDelta": 255
     },
     {
-      "path": "reference/box-shadow-inset-without-border-radius-ref.html",
-      "diffPx": 18130,
-      "total": 480000,
-      "pct": "3.777",
-      "maxDelta": 255
-    },
-    {
-      "path": "reference/border-image-repeat-stretch-round-001-ref.html",
-      "diffPx": 70848,
-      "total": 480000,
-      "pct": "14.760",
-      "maxDelta": 255
-    },
-    {
-      "path": "reference/background-position-three-four-values-ref.html",
-      "diffPx": 8096,
-      "total": 480000,
-      "pct": "1.687",
-      "maxDelta": 255
-    },
-    {
       "path": "reference/css3-background-origin-padding-box-ref.html",
       "diffPx": 7632,
       "total": 480000,
       "pct": "1.590",
       "maxDelta": 255
-    },
-    {
-      "path": "reference/background-image-centered-with-border-radius-ref.html",
-      "diffPx": 30,
-      "total": 480000,
-      "pct": "0.006",
-      "maxDelta": 75
     },
     {
       "path": "reference/background_clip_padding-box.html",
@@ -1638,24 +1725,10 @@
       "maxDelta": 255
     },
     {
-      "path": "reference/origin-content-box-ref.html",
-      "diffPx": 25600,
-      "total": 480000,
-      "pct": "5.333",
-      "maxDelta": 255
-    },
-    {
       "path": "reference/background-image-001-ref.html",
       "diffPx": 10000,
       "total": 480000,
       "pct": "2.083",
-      "maxDelta": 255
-    },
-    {
-      "path": "reference/box-shadow-outset-without-border-radius-001-ref.html",
-      "diffPx": 30708,
-      "total": 480000,
-      "pct": "6.398",
       "maxDelta": 255
     },
     {
@@ -1708,20 +1781,6 @@
       "maxDelta": 255
     },
     {
-      "path": "reference/origin-content-box_with_size-ref.html",
-      "diffPx": 235633,
-      "total": 480000,
-      "pct": "49.090",
-      "maxDelta": 255
-    },
-    {
-      "path": "reference/border-image-repeat-round-003-ref.html",
-      "diffPx": 91584,
-      "total": 480000,
-      "pct": "19.080",
-      "maxDelta": 255
-    },
-    {
       "path": "reference/background-attachment-fixed-inline-002-ref.html",
       "diffPx": 45000,
       "total": 480000,
@@ -1736,38 +1795,10 @@
       "maxDelta": 255
     },
     {
-      "path": "reference/origin-border-box_with_position-ref.html",
-      "diffPx": 65921,
-      "total": 480000,
-      "pct": "13.734",
-      "maxDelta": 255
-    },
-    {
       "path": "reference/border-radius-clipping-ref.html",
       "diffPx": 48084,
       "total": 480000,
       "pct": "10.018",
-      "maxDelta": 255
-    },
-    {
-      "path": "reference/border-image-repeat-round-stretch-001-ref.html",
-      "diffPx": 86016,
-      "total": 480000,
-      "pct": "17.920",
-      "maxDelta": 255
-    },
-    {
-      "path": "reference/background-image-table-cells-zoomed-ref.html",
-      "diffPx": 31086,
-      "total": 480000,
-      "pct": "6.476",
-      "maxDelta": 255
-    },
-    {
-      "path": "reference/origin-padding-box_with_position-ref.html",
-      "diffPx": 70305,
-      "total": 480000,
-      "pct": "14.647",
       "maxDelta": 255
     },
     {
@@ -1810,13 +1841,6 @@
       "diffPx": 5040,
       "total": 480000,
       "pct": "1.050",
-      "maxDelta": 255
-    },
-    {
-      "path": "reference/origin-padding-box-ref.html",
-      "diffPx": 25600,
-      "total": 480000,
-      "pct": "5.333",
       "maxDelta": 255
     },
     {
@@ -1876,31 +1900,10 @@
       "maxDelta": 9
     },
     {
-      "path": "reference/origin-border-box-ref.html",
-      "diffPx": 205744,
-      "total": 480000,
-      "pct": "42.863",
-      "maxDelta": 255
-    },
-    {
-      "path": "reference/origin-content-box_with_radius-ref.html",
-      "diffPx": 26583,
-      "total": 480000,
-      "pct": "5.538",
-      "maxDelta": 255
-    },
-    {
       "path": "reference/background-clip-padding-box-with-border-radius-003-ref.html",
       "diffPx": 3408,
       "total": 480000,
       "pct": "0.710",
-      "maxDelta": 255
-    },
-    {
-      "path": "reference/origin-border-box_with_size-ref.html",
-      "diffPx": 243089,
-      "total": 480000,
-      "pct": "50.644",
       "maxDelta": 255
     },
     {
@@ -1909,13 +1912,6 @@
       "total": 480000,
       "pct": "0.833",
       "maxDelta": 89
-    },
-    {
-      "path": "reference/inline-background-rtl-001-ref.html",
-      "diffPx": 1236,
-      "total": 480000,
-      "pct": "0.258",
-      "maxDelta": 255
     },
     {
       "path": "reference/box-shadow-040-ref.html",
@@ -1936,20 +1932,6 @@
       "diffPx": 35280,
       "total": 480000,
       "pct": "7.350",
-      "maxDelta": 255
-    },
-    {
-      "path": "reference/origin-content-box_with_position-ref.html",
-      "diffPx": 74880,
-      "total": 480000,
-      "pct": "15.600",
-      "maxDelta": 255
-    },
-    {
-      "path": "reference/origin-border-box_with_radius-ref.html",
-      "diffPx": 200367,
-      "total": 480000,
-      "pct": "41.743",
       "maxDelta": 255
     },
     {
@@ -1988,13 +1970,6 @@
       "maxDelta": 255
     },
     {
-      "path": "inline-background-rtl-001.html",
-      "diffPx": 1236,
-      "total": 480000,
-      "pct": "0.258",
-      "maxDelta": 255
-    },
-    {
       "path": "background-repeat-round-4-ref.html",
       "diffPx": 1024,
       "total": 480000,
@@ -2013,13 +1988,6 @@
       "diffPx": 4750,
       "total": 480000,
       "pct": "0.990",
-      "maxDelta": 255
-    },
-    {
-      "path": "background-image-table-cells-zoomed.html",
-      "diffPx": 31086,
-      "total": 480000,
-      "pct": "6.476",
       "maxDelta": 255
     },
     {
@@ -2052,17 +2020,10 @@
     },
     {
       "path": "border-images.html",
-      "diffPx": 7491,
+      "diffPx": 7477,
       "total": 480000,
-      "pct": "1.561",
-      "maxDelta": 255
-    },
-    {
-      "path": "border-right-width-thin.html",
-      "diffPx": 2200,
-      "total": 480000,
-      "pct": "0.458",
-      "maxDelta": 255
+      "pct": "1.558",
+      "maxDelta": 143
     },
     {
       "path": "table-cell-background-local-ref.html",
@@ -2097,13 +2058,6 @@
       "diffPx": 51,
       "total": 480000,
       "pct": "0.011",
-      "maxDelta": 255
-    },
-    {
-      "path": "border-left-width-thick.html",
-      "diffPx": 3000,
-      "total": 480000,
-      "pct": "0.625",
       "maxDelta": 255
     },
     {
@@ -2189,13 +2143,6 @@
       "total": 480000,
       "pct": "0.682",
       "maxDelta": 255
-    },
-    {
-      "path": "background-image-gradient-currentcolor-visited-ref.html",
-      "diffPx": 1278,
-      "total": 480000,
-      "pct": "0.266",
-      "maxDelta": 246
     },
     {
       "path": "css3-background-origin-border-box.html",
@@ -2289,13 +2236,6 @@
       "maxDelta": 255
     },
     {
-      "path": "local-attachment-content-box-scroll.html",
-      "diffPx": 32960,
-      "total": 480000,
-      "pct": "6.867",
-      "maxDelta": 255
-    },
-    {
       "path": "background-repeat-round-001.html",
       "diffPx": 12985,
       "total": 480000,
@@ -2307,13 +2247,6 @@
       "diffPx": 19694,
       "total": 480000,
       "pct": "4.103",
-      "maxDelta": 255
-    },
-    {
-      "path": "border-radius-applies-to-013.htm",
-      "diffPx": 4869,
-      "total": 480000,
-      "pct": "1.014",
       "maxDelta": 255
     },
     {
@@ -2506,13 +2439,6 @@
       "maxDelta": 255
     },
     {
-      "path": "border-radius-applies-to-011.htm",
-      "diffPx": 4838,
-      "total": 480000,
-      "pct": "1.008",
-      "maxDelta": 255
-    },
-    {
       "path": "border-width-pixel-snapping-001-b.html",
       "diffPx": 200,
       "total": 480000,
@@ -2527,31 +2453,10 @@
       "maxDelta": 255
     },
     {
-      "path": "border-right-width-medium.html",
-      "diffPx": 2600,
-      "total": 480000,
-      "pct": "0.542",
-      "maxDelta": 255
-    },
-    {
-      "path": "border-radius-applies-to-014.htm",
-      "diffPx": 4869,
-      "total": 480000,
-      "pct": "1.014",
-      "maxDelta": 255
-    },
-    {
       "path": "child-move-reveals-parent-background.html",
       "diffPx": 22500,
       "total": 480000,
       "pct": "4.688",
-      "maxDelta": 255
-    },
-    {
-      "path": "background-position-xy-three-four-values-passthru.html",
-      "diffPx": 8096,
-      "total": 480000,
-      "pct": "1.687",
       "maxDelta": 255
     },
     {
@@ -2566,13 +2471,6 @@
       "diffPx": 21120,
       "total": 480000,
       "pct": "4.400",
-      "maxDelta": 255
-    },
-    {
-      "path": "border-image-repeat-round-003.html",
-      "diffPx": 18176,
-      "total": 480000,
-      "pct": "3.787",
       "maxDelta": 255
     },
     {

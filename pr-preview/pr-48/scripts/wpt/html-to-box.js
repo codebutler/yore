@@ -121,11 +121,6 @@ const DROP_AT_CONVERT = new Set([
   "html",
 ]);
 
-// <br> isn't dropped — in inline-formatting contexts it acts as a
-// forced line break. In our row+wrap flex emulation, a child with
-// flex-basis: 100% pushes the next inline-block onto a fresh row.
-// We synthesize that box in `convert()` instead of dropping <br>.
-const FORCE_WRAP_TAGS = new Set(["br"]);
 
 // ── HTML → tree via Bun's HTMLRewriter (lol-html under the hood) ─────
 //
@@ -451,13 +446,6 @@ export function buildBoxTree(html) {
     // explicitly drop (head/style/script/etc.) or `body`/`html`/`p`-with-
     // instructions which are pure prose containers we want to skip.
     if (DROP_AT_CONVERT.has(node.tag)) return null;
-    if (FORCE_WRAP_TAGS.has(node.tag)) {
-      return {
-        style: { width: "100%", height: 0, flexBasis: "100%" },
-        children: [],
-        _forceWrap: true,
-      };
-    }
     const box = {
       tag: node.tag,
       id: node.attrs.id || null,
@@ -524,17 +512,73 @@ export function buildBoxTree(html) {
         skipReason = "selector combinator or pseudo not supported";
         break;
       }
-      for (const prop of Object.keys(rule.declarations)) {
+      for (const [prop, value] of Object.entries(rule.declarations)) {
         if (UNSUPPORTED_PROPS.has(prop)) {
           skipReason = `property "${prop}" not supported`;
+          break;
+        }
+        // pc-ui-canvas only paints `display: flex` / `display: grid`.
+        // Anything else (block, inline, inline-block, inline-flex,
+        // table-*, list-item, ...) falls outside the scope of this
+        // renderer. No `display` declaration = default flex.
+        if (prop === "display" && !isFlexOrGrid(value)) {
+          skipReason = `display: ${displayLabel(value)} not supported`;
           break;
         }
       }
       if (skipReason) break;
     }
   }
+  // Inline `style="display: block"` etc. also disqualifies the test —
+  // sweep the body's element tree for an explicit display declaration
+  // that isn't flex/grid.
+  if (!skipReason) {
+    walk(dom, (n) => {
+      if (skipReason || !n.attrs?.style) return;
+      const decls = parseInlineStyle(n.attrs.style);
+      if ("display" in decls && !isFlexOrGridString(decls.display)) {
+        skipReason = `display: ${decls.display} not supported`;
+      }
+    });
+  }
 
   return { tree: root, viewport: { w: 800, h: 600 }, skipReason, fuzzy, viewportBackground };
+}
+
+// pc-ui-canvas only models `display: flex` / `display: grid`. Other
+// values (block, inline*, table-*, list-item, etc.) are skip-worthy.
+// lightningcss types display as either a `{type: "keyword"}` for the
+// single-keyword forms (e.g. `block`) or a `{type: "pair", outside,
+// inside}` for two-keyword forms (e.g. `inline-block` → outside:
+// "inline", inside: "flow-root").
+function isFlexOrGrid(value) {
+  if (value == null) return true; // no declaration = default flex
+  if (typeof value === "string") return isFlexOrGridString(value);
+  if (typeof value === "object") {
+    if (value.type === "keyword") return value.value === "flex" || value.value === "grid";
+    if (value.type === "pair") {
+      const inside = value.inside?.type || value.inside;
+      return value.outside === "block" && (inside === "flex" || inside === "grid");
+    }
+  }
+  return false;
+}
+
+function isFlexOrGridString(s) {
+  const v = String(s).trim().toLowerCase();
+  return v === "flex" || v === "grid";
+}
+
+function displayLabel(value) {
+  if (typeof value === "string") return value;
+  if (value && typeof value === "object") {
+    if (value.type === "keyword") return value.value;
+    if (value.type === "pair") {
+      const inside = value.inside?.type || value.inside || "";
+      return `${value.outside} ${inside}`.trim();
+    }
+  }
+  return "?";
 }
 
 // Resolve the viewport's propagated background per CSS-backgrounds-3

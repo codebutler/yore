@@ -35,26 +35,43 @@ export async function ensureCK() {
   return _ckPromise;
 }
 
-// Lazy-import the pc-ui-canvas modules AFTER CK is injected. Captured
-// in a singleton so repeated renders don't re-import.
-let _modules = null;
-async function loadRenderer() {
-  if (_modules) return _modules;
-  const ck = await ensureCK();
-  const [layoutMod, paintMod, yogaMod, skiaMod] = await Promise.all([
-    import("../../js/lib/pc-ui-canvas/layout.js"),
-    import("../../js/lib/pc-ui-canvas/paint.js"),
-    import("../../js/lib/pc-ui-canvas/yoga-bind.js"),
-    import("../../js/lib/pc-ui-canvas/skia.js"),
-  ]);
-  // WPT's pixel-predictable test font. Many test+reference pairs use
-  // it via `<link href="/fonts/ahem.css">` (we don't fetch that — we
-  // register the family directly so any `font-family: Ahem` rule
-  // resolves against this typeface). The Skia font registry is keyed
-  // by family name, so this is idempotent.
-  await skiaMod.loadFont("Ahem", new URL("../../vendor/canvaskit/fonts/Ahem.ttf", import.meta.url).href);
-  _modules = { ck, layout: layoutMod.layout, paintTree: paintMod.paintTree, yoga: yogaMod };
-  return _modules;
+// Lazy-import the pc-ui-canvas modules AFTER CK is injected. The
+// loader-promise is captured in a singleton so concurrent first calls
+// (e.g. a worker pool firing 6+ renders in parallel) all await the
+// SAME pending load — without that, a `if (_modules) ... await
+// Promise.all([...])` shape races to import both yoga's wasm and
+// CanvasKit twice, and the second initialization can clobber the
+// first's exports (`Yoga.Node` came back undefined in one of every two
+// concurrent renders).
+let _modulesPromise = null;
+function loadRenderer() {
+  if (!_modulesPromise) {
+    _modulesPromise = (async () => {
+      const ck = await ensureCK();
+      const [layoutMod, paintMod, yogaMod, skiaMod] = await Promise.all([
+        import("../../js/lib/pc-ui-canvas/layout.js"),
+        import("../../js/lib/pc-ui-canvas/paint.js"),
+        import("../../js/lib/pc-ui-canvas/yoga-bind.js"),
+        import("../../js/lib/pc-ui-canvas/skia.js"),
+      ]);
+      // WPT's pixel-predictable test font. Many test+reference pairs use
+      // it via `<link href="/fonts/ahem.css">` (we don't fetch that — we
+      // register the family directly so any `font-family: Ahem` rule
+      // resolves against this typeface). The Skia font registry is keyed
+      // by family name, so this is idempotent.
+      await skiaMod.loadFont("Ahem", new URL("../../vendor/canvaskit/fonts/Ahem.ttf", import.meta.url).href);
+      return { ck, layout: layoutMod.layout, paintTree: paintMod.paintTree, yoga: yogaMod };
+    })();
+  }
+  return _modulesPromise;
+}
+
+// Expose the prime-step so callers (the worker-pooled discover script)
+// can drain the load on a single thread before spawning concurrent
+// renders. Avoids the race above by making sure every worker sees the
+// same already-resolved promise.
+export async function ensureRenderer() {
+  await loadRenderer();
 }
 
 // Convert { style, children, text? } → renderer node (with Yoga wired up).

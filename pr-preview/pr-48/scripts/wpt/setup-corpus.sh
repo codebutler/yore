@@ -16,7 +16,22 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CORPUS="$SCRIPT_DIR/wpt-corpus"
 
-if [[ -f "$CORPUS/css/css-backgrounds/META.yml" ]]; then
+# In-scope corpuses: pc-ui-canvas paints flex/grid + the background &
+# border features exercised by css-backgrounds. Anything that requires
+# block/inline flow, table layout, or transforms is out of scope and
+# stays unfetched.
+CORPUS_DIRS=(
+  "css/css-backgrounds"
+  "css/css-flexbox"
+  "css/css-grid"
+)
+
+# Idempotent: if every corpus already has its META.yml we're done.
+all_present=true
+for dir in "${CORPUS_DIRS[@]}"; do
+  [[ -f "$CORPUS/$dir/META.yml" ]] || { all_present=false; break; }
+done
+if $all_present; then
   echo "wpt-corpus already populated, skipping."
   exit 0
 fi
@@ -28,7 +43,7 @@ if [[ ! -d .git ]]; then
   git remote add origin https://github.com/web-platform-tests/wpt.git
 fi
 git sparse-checkout init --cone
-git sparse-checkout set css/css-backgrounds
+git sparse-checkout set "${CORPUS_DIRS[@]}"
 
 # Resolve the pinned SHA from the parent repo's gitlink (this is what
 # `git submodule status` reports as the current submodule commit).

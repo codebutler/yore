@@ -1,6 +1,7 @@
-// One-shot case-discovery + baseline-capture + diff. For every HTML
-// file under `wpt-corpus/css/css-backgrounds/` (top-level + reference/),
-// it:
+// One-shot case-discovery + baseline-capture + diff. Walks every
+// in-scope css-* corpus under wpt-corpus/css/ (css-backgrounds,
+// css-flexbox, css-grid) at depth 1 + each corpus's `reference/`. For
+// every HTML/htm fixture found it:
 //
 //   1. Runs the adapter (skipReason check) — drops cases that use
 //      features we don't paint.
@@ -24,14 +25,17 @@ import { join, basename } from "node:path";
 import { pathToFileURL } from "node:url";
 import { chromium } from "playwright";
 import { buildBoxTree } from "./html-to-box.js";
-import { renderBoxTree, diffPixels, ensureCK } from "./render-headless.js";
+import { renderBoxTree, diffPixels, ensureCK, ensureRenderer } from "./render-headless.js";
 import { extractUrl, loadImage } from "../../js/lib/pc-ui-canvas/image-cache.js";
 import { ensureCss } from "../../js/lib/pc-ui-canvas/css-parse.js";
 import { VIEWPORT_W, VIEWPORT_H, WPT_DIR, BASELINE_DIR } from "./cases.js";
 
-// Both wasm engines need init before buildBoxTree (lightningcss for
-// the adapter) or renderBoxTree (CanvasKit). Prime once up front.
-await Promise.all([ensureCss(), ensureCK()]);
+// Prime the wasm engines on the main thread BEFORE spawning concurrent
+// workers — lightningcss (CSS parsing), CanvasKit (Skia), yoga-grid
+// (layout). Concurrent first-callers racing to dynamic-import yoga
+// have surfaced as `Yoga.Node is undefined` in worker renders, so we
+// fully resolve the renderer singleton up front.
+await Promise.all([ensureCss(), ensureCK(), ensureRenderer()]);
 
 // --rebucket: skip Playwright capture and reuse existing baselines.
 // Used after a renderer change to quickly re-classify cases between
@@ -45,13 +49,24 @@ const NORMALIZE_CSS = `
 
 const TOLERANCE = 1; // per-channel delta; allow AA noise
 
-function* walkHtml(dir) {
+function* walkHtml(rootDir) {
+  // rootDir is wpt-corpus/css/. Each in-scope corpus is one level
+  // down (css-backgrounds, css-flexbox, css-grid). README.md and any
+  // unrelated entries are ignored.
+  for (const corpus of readdirSync(rootDir, { withFileTypes: true })) {
+    if (corpus.name.startsWith(".") || !corpus.isDirectory()) continue;
+    if (!corpus.name.startsWith("css-")) continue;
+    yield* walkCorpus(join(rootDir, corpus.name));
+  }
+}
+
+function* walkCorpus(dir) {
   for (const ent of readdirSync(dir, { withFileTypes: true })) {
     if (ent.name.startsWith(".")) continue;
     const full = join(dir, ent.name);
     if (ent.isDirectory()) {
-      // Only recurse one level (into reference/, support/ skipped).
-      if (ent.name === "reference") yield* walkHtml(full);
+      // Only recurse one level (into reference/; support/ skipped).
+      if (ent.name === "reference") yield* walkCorpus(full);
       continue;
     }
     if (ent.name.endsWith(".html") || ent.name.endsWith(".htm")) {
@@ -132,13 +147,20 @@ const matching = [];
 const mismatch = [];
 const errored = [];
 
-let i = 0;
-for (const rel of candidates) {
-  i++;
-  if (i % 10 === 0 || i === 1 || i === candidates.length) {
-    console.log(`[${i}/${candidates.length}] ${rel}`);
-  }
+// Run N candidates through the pipeline concurrently. The big async
+// wait is the Playwright screenshot — overlapping that across workers
+// is the easy win. Render+diff is CPU-bound JS in the same event loop,
+// so concurrent workers don't get real parallelism there; the bound is
+// (capture I/O time × N pages in flight) ≈ (capture time per page).
+// `--concurrency=N` (default 4) tunes the page parallelism. CK + Skia
+// are pre-warmed in the main thread before any worker starts.
+const CONCURRENCY = (() => {
+  const flag = process.argv.find((a) => a.startsWith("--concurrency="));
+  return flag ? Math.max(1, parseInt(flag.split("=")[1], 10) || 4) : 4;
+})();
+if (!REBUCKET) console.log(`[concurrency] ${CONCURRENCY} workers`);
 
+async function processOne(rel) {
   const flat = flatName(rel);
   const baselinePath = BASELINE_DIR + flat;
 
@@ -146,10 +168,8 @@ for (const rel of candidates) {
   let pngBytes;
   if (REBUCKET) {
     if (!existsSync(baselinePath)) {
-      // No prior baseline → can't diff. Mark as errored; the next
-      // full discovery run will (re)capture.
       errored.push({ path: rel, stage: "rebucket-missing-baseline", err: "no committed baseline" });
-      continue;
+      return;
     }
     pngBytes = readFileSync(baselinePath);
   } else {
@@ -165,7 +185,7 @@ for (const rel of candidates) {
       await page.close();
     } catch (e) {
       errored.push({ path: rel, stage: "capture", err: e.message });
-      continue;
+      return;
     }
   }
 
@@ -177,7 +197,6 @@ for (const rel of candidates) {
     boxTree = buildBoxTree(html);
     boxTree.viewport = { w: VIEWPORT_W, h: VIEWPORT_H };
     const baseUrl = pathToFileURL(join(WPT_DIR, rel)).href;
-    // Synchronous paint — pre-warm any background-image URLs.
     const urls = new Set();
     collectImageUrls(boxTree.tree, baseUrl, urls);
     if (urls.size > 0) {
@@ -187,7 +206,7 @@ for (const rel of candidates) {
     ours = await renderBoxTree(boxTree, { baseUrl });
   } catch (e) {
     errored.push({ path: rel, stage: "render", err: e.message });
-    continue;
+    return;
   }
 
   // Decode baseline via CanvasKit (already loaded via renderBoxTree).
@@ -195,7 +214,7 @@ for (const rel of candidates) {
   const img = ck.MakeImageFromEncoded(pngBytes);
   if (!img) {
     errored.push({ path: rel, stage: "decode" });
-    continue;
+    return;
   }
   const info = {
     width: img.width(),
@@ -207,15 +226,8 @@ for (const rel of candidates) {
   const theirs = { pixels: new Uint8Array(img.readPixels(0, 0, info)), w: img.width(), h: img.height() };
   img.delete();
 
-  // Always save the baseline so a future fix can be verified without
-  // re-capturing. Under --rebucket we read from the existing baseline,
-  // so the write is a no-op (skip to avoid a 209-file mtime churn).
   if (!REBUCKET) writeFileSync(baselinePath, pngBytes);
 
-  // WPT fuzzy meta — when the test declares its own tolerance, honor
-  // it instead of the global default. e.g. `<meta name="fuzzy"
-  // content="maxDifference=0-1; totalPixels=0-10">` means up to 10
-  // pixels may differ by up to 1 per channel.
   const fuzzy = boxTree.fuzzy;
   const tol = fuzzy ? fuzzy.maxDelta : TOLERANCE;
   const d = diffPixels(ours, theirs, tol);
@@ -232,15 +244,26 @@ for (const rel of candidates) {
     });
   }
 }
-// Track and fix failures: commit baselines for EVERY adapter-passing
-// case (passing AND mismatching), so when a renderer fix lands the
-// known-failure entry can be removed and the existing baseline is
-// already there to assert against. Cases that errored mid-render get
-// no baseline (we can't trust the capture either).
-for (const rel of matching) {
-  // already written in-loop
-  void rel;
+
+// Worker pool: pull from a shared cursor so the work redistributes
+// dynamically — a worker that lands a stack of cheap cases moves on
+// to the next while a sibling is still grinding through a heavy grid.
+let cursor = 0;
+let done = 0;
+const startedAt = Date.now();
+async function worker() {
+  while (cursor < candidates.length) {
+    const idx = cursor++;
+    const rel = candidates[idx];
+    await processOne(rel);
+    done++;
+    if (done % 10 === 0 || done === 1 || done === candidates.length) {
+      const elapsed = ((Date.now() - startedAt) / 1000).toFixed(0);
+      console.log(`[${done}/${candidates.length}] (${elapsed}s) ${rel}`);
+    }
+  }
 }
+await Promise.all(Array.from({ length: REBUCKET ? 1 : CONCURRENCY }, worker));
 
 // Clean up baselines belonging to cases that no longer exist in the
 // corpus. Under --rebucket we leave every baseline alone (we never

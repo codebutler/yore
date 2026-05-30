@@ -4,12 +4,22 @@
    not the global document — the window is isolated. Bare `.cb-filer*`
    selectors match inside the shadow; theme tokens/cursor vars inherit
    through the boundary, and the shared folder-view / path-bar / view-toggle
-   / desktop-icon sheets are adopted alongside this one. */
+   / desktop-icon sheets are adopted alongside this one.
+
+   With the pc-ui port, Solid renders a VStack into the .cb-filer outer
+   container, which produces a flex-column .cb-filer-root that hosts the
+   imperative toolbar / body / statusbar children. Both the outer .cb-filer
+   and the inner .cb-filer-root must be full-height flex columns so the
+   body row can claim the remaining space and scroll. */
 
 .cb-filer {
   display: flex;
   flex-direction: column;
   height: 100%;
+}
+.cb-filer-root {
+  flex: 1 1 auto;
+  min-height: 0;
 }
 .cb-filer-toolbar,
 .cb-filer-status {
@@ -46,7 +56,7 @@
 .cb-filer-sidebar-toggle:hover {
   color: rgb(var(--c-fg) / 0.85);
 }
-.cb-filer-sidebar-toggle.is-active {
+.cb-filer-sidebar-toggle[aria-pressed="true"] {
   color: rgb(var(--c-accent));
 }
 .cb-filer-sidebar-toggle .px-icon {
@@ -62,8 +72,14 @@
   display: flex;
   flex-direction: row;
 }
-.cb-filer-body > .cb-folder-view {
+.cb-filer-view-host {
+  flex: 1 1 auto;
   min-width: 0;     /* let the grid shrink instead of pushing the sidebar */
+  display: flex;
+}
+.cb-filer-view-host > .cb-folder-view {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 .cb-filer-sidebar {
   flex: 0 0 var(--cb-filer-sidebar-w, 168px);

@@ -8,13 +8,33 @@
 // the host uses, so scripts (e.g. the hit counter) execute as a visitor sees.
 //
 // Built on pc-ui. The structural shell (toolbar, splitters, main row,
-// statusbar) is declarative via h() / VStack / HStack; the four escape
+// statusbar) is declarative via the widget catalog; the three escape
 // hatches that stay imperative are (1) the CodeMirror editor host, (2) the
-// cb-tree, (3) the preview iframe, and (4) the Store inspector table —
-// each driven by a ref + raw DOM because their existing API is imperative.
+// cb-tree, and (3) the Store inspector table — each driven by a ref + raw
+// DOM because their existing API is imperative.
 
 import { createMutable, createEffect, onCleanup } from "solid-js";
-import { defineApp, importCss, h, VStack, HStack, TextField, TextArea, Tabs } from "pc-ui";
+import {
+  defineApp,
+  importCss,
+  VStack,
+  HStack,
+  Container,
+  Span,
+  Paragraph,
+  Code,
+  Button,
+  FieldLabel,
+  TextField,
+  TextArea,
+  Tabs,
+  Toolbar,
+  ToolButton,
+  Statusbar,
+  Tree,
+  Select,
+  Iframe,
+} from "pc-ui";
 
 import {
   list as vfsList,
@@ -864,44 +884,55 @@ function Weave() {
 
   return VStack(
     { className: "weave-body" },
-    h(
-      "cb-toolbar",
+    Toolbar(
       {
-        class: "weave-toolbar",
-        ref: (el) => {
-          el.addEventListener("toolbar-action", (e) => {
-            const act = /** @type {any} */ (e).detail.act;
-            if (act === "new") newPage(targetDir());
-            else if (act === "new-folder") newFolder(targetDir());
-            else if (act === "view") viewInSurf();
-          });
+        className: "weave-toolbar",
+        onAction: (act) => {
+          if (act === "new") newPage(targetDir());
+          else if (act === "new-folder") newFolder(targetDir());
+          else if (act === "view") viewInSurf();
         },
       },
-      h(
-        "cb-tool-button",
-        { icon: true, act: "new", "data-tooltip": "New page" },
-        h("span", { class: "px-icon px-plus" }),
+      ToolButton(
+        {
+          act: "new",
+          ref: (el) => {
+            el.setAttribute("icon", "");
+            tooltip(el, "New page");
+          },
+        },
+        Span({ class: "px-icon px-plus" }),
       ),
-      h(
-        "cb-tool-button",
-        { icon: true, act: "new-folder", "data-tooltip": "New folder" },
-        h("span", { class: "px-icon px-folder" }),
+      ToolButton(
+        {
+          act: "new-folder",
+          ref: (el) => {
+            el.setAttribute("icon", "");
+            tooltip(el, "New folder");
+          },
+        },
+        Span({ class: "px-icon px-folder" }),
       ),
-      h("span", { class: "weave-spacer" }),
-      h(
-        "cb-tool-button",
-        { icon: true, act: "view", "data-tooltip": "Open in Surf" },
-        h("span", { class: "px-icon px-external-link" }),
+      Span({ class: "weave-spacer" }),
+      ToolButton(
+        {
+          act: "view",
+          ref: (el) => {
+            el.setAttribute("icon", "");
+            tooltip(el, "Open in Surf");
+          },
+        },
+        Span({ class: "px-icon px-external-link" }),
       ),
     ),
     HStack(
       { className: "weave-main" },
-      h("cb-tree", {
-        class: "weave-pages",
+      Tree({
+        className: "weave-pages",
         hidden: () => !state.treeVisible,
         ref: (el) => mountTree(el),
       }),
-      h("div", {
+      Container({
         class: "weave-pages-splitter",
         hidden: () => !state.treeVisible,
         ref: (el) => {
@@ -920,23 +951,21 @@ function Weave() {
           });
         },
       }),
-      h(
-        "div",
+      Container(
         {
           class: "weave-edit",
           ref: (el) => {
             editRowEl = el;
           },
         },
-        h(
-          "div",
+        Container(
           {
             class: "weave-area-wrap",
             ref: (el) => {
               areaWrapEl = el;
             },
           },
-          h("div", {
+          Container({
             class: "weave-text",
             ref: (el) => {
               editorHost = el;
@@ -944,7 +973,7 @@ function Weave() {
             },
           }),
         ),
-        h("div", {
+        Container({
           class: "weave-splitter",
           hidden: () => !state.previewing,
           ref: (el) => {
@@ -963,8 +992,7 @@ function Weave() {
             });
           },
         }),
-        h(
-          "div",
+        Container(
           {
             class: "weave-preview",
             hidden: () => !state.previewing,
@@ -984,7 +1012,7 @@ function Weave() {
                 value: "console",
                 label: [
                   "Console",
-                  h("span", {
+                  Span({
                     class: "console-badge",
                     hidden: () => state.consoleErrorCount === 0,
                     text: () => (state.consoleErrorCount ? String(state.consoleErrorCount) : ""),
@@ -993,59 +1021,46 @@ function Weave() {
               },
             ],
           }),
-          h(
-            "div",
+          Container(
             { class: "weave-dev-views" },
-            // Preview iframe — created imperatively so we can set
-            // sandbox + srcdoc directly (h() routes "iframe" to <div>).
-            h("div", {
-              class: "weave-preview-frame-wrap",
-              style: { display: "contents" },
+            Iframe({
+              class: "weave-preview-frame",
+              sandbox: "allow-same-origin",
+              "aria-label": "Preview",
               ref: (el) => {
-                const f = document.createElement("iframe");
-                f.className = "weave-preview-frame";
-                f.setAttribute("sandbox", "allow-same-origin");
-                f.setAttribute("aria-label", "Preview");
-                el.appendChild(f);
-                previewFrameEl = f;
+                previewFrameEl = el;
               },
             }),
-            h("div", {
+            Container({
               class: "weave-store dev-view",
               hidden: () => state.devView !== "store",
               ref: (el) => {
                 storeEl = el;
               },
             }),
-            h(
-              "div",
+            Container(
               {
                 class: "weave-request dev-view",
                 hidden: () => state.devView !== "request",
               },
-              h(
-                "label",
+              FieldLabel(
                 { class: "req-row" },
-                h("span", {}, "Method"),
-                h(
-                  "cb-select",
-                  {
-                    class: "req-method",
-                    ref: (el) => {
-                      el.addEventListener("change", (e) => {
-                        reqMethod = /** @type {any} */ (e).detail.value;
-                        schedulePreview();
-                      });
-                    },
+                Span({}, "Method"),
+                Select({
+                  className: "req-method",
+                  options: [
+                    { value: "GET", label: "GET" },
+                    { value: "POST", label: "POST" },
+                  ],
+                  onChange: (v) => {
+                    reqMethod = v;
+                    schedulePreview();
                   },
-                  h("option", { value: "GET" }, "GET"),
-                  h("option", { value: "POST" }, "POST"),
-                ),
+                }),
               ),
-              h(
-                "label",
+              FieldLabel(
                 { class: "req-row" },
-                h("span", {}, "Path"),
+                Span({}, "Path"),
                 TextField({
                   className: "req-path",
                   spellcheck: false,
@@ -1056,10 +1071,9 @@ function Weave() {
                   },
                 }),
               ),
-              h(
-                "label",
+              FieldLabel(
                 { class: "req-row" },
-                h("span", {}, "Query"),
+                Span({}, "Query"),
                 TextField({
                   className: "req-query",
                   spellcheck: false,
@@ -1070,10 +1084,9 @@ function Weave() {
                   },
                 }),
               ),
-              h(
-                "label",
+              FieldLabel(
                 { class: "req-row req-row-area" },
-                h("span", {}, "POST body"),
+                Span({}, "POST body"),
                 TextArea({
                   className: "req-post",
                   spellcheck: false,
@@ -1084,21 +1097,20 @@ function Weave() {
                   },
                 }),
               ),
-              h(
-                "p",
+              Paragraph(
                 { class: "req-hint" },
                 "Read by ",
-                h("code", {}, "Req.method"),
+                Code({}, "Req.method"),
                 " / ",
-                h("code", {}, "Req.path"),
+                Code({}, "Req.path"),
                 " / ",
-                h("code", {}, 'Req.query("…")'),
+                Code({}, 'Req.query("…")'),
                 " / ",
-                h("code", {}, 'Req.post("…")'),
+                Code({}, 'Req.post("…")'),
                 ". Previews never persist, so POST handlers are safe to test here.",
               ),
             ),
-            h("div", {
+            Container({
               class: "weave-console dev-view",
               hidden: () => state.devView !== "console",
               ref: (el) => {
@@ -1109,34 +1121,39 @@ function Weave() {
         ),
       ),
     ),
-    h(
-      "cb-statusbar",
-      { class: "weave-status cb-selectable" },
-      h(
-        "button",
+    Statusbar(
+      { className: "weave-status cb-selectable" },
+      Button(
         {
-          type: "button",
-          class: () => "weave-tree-toggle" + (state.treeVisible ? " is-active" : ""),
+          className: "weave-tree-toggle",
+          active: () => state.treeVisible,
           "aria-pressed": () => (state.treeVisible ? "true" : "false"),
-          "data-tooltip": () => (state.treeVisible ? "Hide pages" : "Show pages"),
+          ref: (el) => {
+            createEffect(() => {
+              tooltip(el, state.treeVisible ? "Hide pages" : "Show pages");
+            });
+          },
           onClick: toggleTree,
         },
-        h("span", { class: "px-icon px-sidebar", "aria-hidden": "true" }),
+        Span({ class: "px-icon px-sidebar", "aria-hidden": "true" }),
       ),
-      h("span", {
+      Span({
         class: "weave-status-text",
         text: () => state.statusText,
       }),
-      h(
-        "button",
+      Button(
         {
-          type: "button",
-          class: () => "weave-preview-toggle" + (state.previewing ? " is-active" : ""),
+          className: "weave-preview-toggle",
+          active: () => state.previewing,
           "aria-pressed": () => (state.previewing ? "true" : "false"),
-          "data-tooltip": () => (state.previewing ? "Hide preview" : "Show preview"),
+          ref: (el) => {
+            createEffect(() => {
+              tooltip(el, state.previewing ? "Hide preview" : "Show preview");
+            });
+          },
           onClick: togglePreview,
         },
-        h("span", {
+        Span({
           class: () => "px-icon " + (state.previewing ? "px-eye" : "px-eye-off"),
           "aria-hidden": "true",
         }),

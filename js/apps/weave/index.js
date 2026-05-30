@@ -6,15 +6,16 @@
 // "create" step. Pages live directly in /Home/Site as `webpage` records.
 // Edits auto-save. A live preview runs the page through the same renderer
 // the host uses, so scripts (e.g. the hit counter) execute as a visitor sees.
+//
+// Built on pc-ui. The structural shell (toolbar, splitters, main row,
+// statusbar) is declarative via h() / VStack / HStack; the four escape
+// hatches that stay imperative are (1) the CodeMirror editor host, (2) the
+// cb-tree, (3) the preview iframe, and (4) the Store inspector table —
+// each driven by a ref + raw DOM because their existing API is imperative.
 
-import { importCss } from "../../css-import.js";
-// Adopted into the window's shadow root by mountWindow (via `styles`), not
-// the global document — the window is isolated.
-const styleSheet = importCss(import.meta.url, "./style.css");
+import { createMutable, createEffect, onCleanup } from "solid-js";
+import { defineApp, importCss, h, VStack, HStack, TextField, TextArea } from "pc-ui";
 
-import { mountWindow } from "../../app-mount.js";
-import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
-import { loadTemplate } from "../../template-loader.js";
 import {
   list as vfsList,
   stat as vfsStat,
@@ -27,7 +28,7 @@ import {
   moveToTrash,
   appFolderIcon,
 } from "../../vfs/index.js";
-import { promptDialog, confirmDialog, customDialog } from "../../dialog.js";
+import { alertDialog, promptDialog, confirmDialog, customDialog } from "../../dialog.js";
 import { openMenu } from "../../menu.js";
 import { openApp } from "../../app-registry.js";
 import { getIdentity } from "../../net-fs/identity.js";
@@ -38,6 +39,8 @@ import { wrapPageDoc, isHtmlPath } from "../../markdown.js";
 import { createCodeEditor } from "../../code-editor.js";
 import { tooltip } from "../../tooltip.js";
 import { wireSplitter } from "../../splitter.js";
+
+const styleSheet = importCss(import.meta.url, "./style.css");
 
 const PREVIEW_DEBOUNCE_MS = 250;
 // Editor/preview split as the editor's fraction of the row width, so it
@@ -57,6 +60,13 @@ function storedSplit() {
     return 0.5;
   }
 }
+function storedTreeVisible() {
+  try {
+    return localStorage.getItem(TREE_SHOWN_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
 
 function starterIndex(hostname) {
   return `# Welcome to ${hostname}
@@ -73,197 +83,141 @@ time the page is served, and keeps its tally in a sandboxed store.
 `;
 }
 
-export function create() {
-  let win = null;
-  let els = null;
-  let editor = null; // CodeMirror instance (createCodeEditor return)
-  let pages = [];
-  let currentPath = null;
-  let previewing = false;
-  let saveTimer = null;
-  let statusTimer = null;
-  let previewTimer = null;
-  // Tree state: which folders are open, and the folder new items land in
-  // (a selected folder, else the open page's folder, else the site root).
+function Weave() {
+  // Reactive state — everything that drives reactive class/attr bindings.
+  const state = createMutable({
+    /** @type {Array<{path: string, name: string}>} */
+    pages: [],
+    /** @type {string|null} */
+    currentPath: null,
+    previewing: false,
+    treeVisible: storedTreeVisible(),
+    /** @type {string|null} */
+    selectedFolder: null,
+    devView: "preview",
+    statusText: "",
+    consoleErrorCount: 0,
+  });
+  // Plain (non-reactive) set: cb-tree expansion. The tree is rebuilt from
+  // a ref-driven imperative path so this doesn't need to track signals.
   const expanded = new Set();
-  let selectedFolder = null;
-  let treeVisible = (() => {
-    try {
-      return localStorage.getItem(TREE_SHOWN_KEY) !== "0";
-    } catch {
-      return true;
-    }
-  })();
 
-  function isVisible() {
-    return !!(win && win.isConnected && !win.classList.contains("minimized"));
-  }
+  // Imperative refs — for the escape-hatch widgets.
+  /** @type {ReturnType<typeof createCodeEditor>|null} */
+  let editor = null;
+  /** @type {HTMLElement|null} */
+  let editorHost = null;
+  /** @type {any} */
+  let treeEl = null;
+  /** @type {HTMLIFrameElement|null} */
+  let previewFrameEl = null;
+  /** @type {HTMLElement|null} */
+  let storeEl = null;
+  /** @type {HTMLElement|null} */
+  let consoleEl = null;
+  /** @type {HTMLElement|null} */
+  let areaWrapEl = null;
+  /** @type {HTMLElement|null} */
+  let editRowEl = null;
 
-  async function show() {
-    await mountWindow({
-      app: "weave",
-      title: "Weave",
-      singleton: true,
-      width: 720,
-      height: 480,
-      isolated: true,
-      styles: [styleSheet],
-      body: () => loadTemplate("js/apps/weave/template.html", "tpl-weave"),
-      setup: wireUp,
-    });
+  // Request-simulator field state (read by renderer through closures, not
+  // bound to the iframe). Tracked so input handlers can re-trigger preview.
+  let reqMethod = "GET";
+  let reqPath = "";
+  let reqQuery = "";
+  let reqPost = "";
+
+  // Timers — kept in closure so onCleanup can drop them on quit.
+  /** @type {ReturnType<typeof setTimeout>|null} */
+  let saveTimer = null;
+  /** @type {ReturnType<typeof setTimeout>|null} */
+  let statusTimer = null;
+  /** @type {ReturnType<typeof setTimeout>|null} */
+  let previewTimer = null;
+
+  // First load — only run once the editor + tree are mounted.
+  let bootstrapped = false;
+  async function maybeBootstrap() {
+    if (bootstrapped || !editor || !treeEl) return;
+    bootstrapped = true;
     await refresh();
-    showWindowGroup(win);
   }
 
-  function hide() {
-    if (win) hideWindowGroup(win);
-  }
+  // ── Editor + tree wiring ───────────────────────────────────────────
 
-  function onQuit() {
-    clearTimeout(saveTimer);
-    clearTimeout(statusTimer);
-    clearTimeout(previewTimer);
-    if (editor) editor.destroy();
-    editor = null;
-    win = null;
-    els = null;
-    pages = [];
-    currentPath = null;
-    previewing = false;
-    selectedFolder = null;
-    expanded.clear();
-  }
-
-  function wireUp(mountedWin, root) {
-    win = mountedWin;
-    els = {
-      pages: root.querySelector(".weave-pages"),
-      pagesSplitter: /** @type {HTMLElement} */ (root.querySelector(".weave-pages-splitter")),
-      treeToggle: /** @type {HTMLButtonElement} */ (root.querySelector(".weave-tree-toggle")),
-      text: /** @type {HTMLTextAreaElement} */ (root.querySelector(".weave-text")),
-      edit: /** @type {HTMLElement} */ (root.querySelector(".weave-edit")),
-      areaWrap: /** @type {HTMLElement} */ (root.querySelector(".weave-area-wrap")),
-      splitter: /** @type {HTMLElement} */ (root.querySelector(".weave-splitter")),
-      preview: /** @type {HTMLElement} */ (root.querySelector(".weave-preview")),
-      previewFrame: /** @type {HTMLIFrameElement} */ (root.querySelector(".weave-preview-frame")),
-      statusText: root.querySelector(".weave-status-text"),
-      previewToggle: /** @type {HTMLButtonElement} */ (root.querySelector(".weave-preview-toggle")),
-      toolbar: root.querySelector(".weave-toolbar"),
-      devtabs: root.querySelector(".weave-devtabs"),
-      store: /** @type {HTMLElement} */ (root.querySelector(".weave-store")),
-      request: /** @type {HTMLElement} */ (root.querySelector(".weave-request")),
-      console: /** @type {HTMLElement} */ (root.querySelector(".weave-console")),
-      consoleBadge: /** @type {HTMLElement} */ (root.querySelector(".console-badge")),
-      reqMethod: /** @type {any} */ (root.querySelector(".req-method")),
-      reqPath: /** @type {HTMLInputElement} */ (root.querySelector(".req-path")),
-      reqQuery: /** @type {HTMLInputElement} */ (root.querySelector(".req-query")),
-      reqPost: /** @type {HTMLTextAreaElement} */ (root.querySelector(".req-post")),
-    };
+  function mountEditor() {
+    if (!editorHost || editor) return;
     editor = createCodeEditor({
-      parent: els.text,
+      parent: editorHost,
       language: "markdown",
       onChange: () => {
         scheduleSave();
         schedulePreview();
       },
     });
-    els.previewToggle.addEventListener("click", () => {
-      previewing = !previewing;
-      syncPreview();
-    });
-    wireSplitter(els.splitter, {
-      axis: "x",
-      getSize: () => els.areaWrap.getBoundingClientRect().width,
-      setSize: (px) => {
-        const total = els.edit.getBoundingClientRect().width;
-        if (total <= 0) return;
-        const ratio = clampSplit(px / total);
-        applySplit(ratio);
-        try {
-          localStorage.setItem(SPLIT_KEY, ratio.toFixed(4));
-        } catch {}
-      },
-    });
-    // Resizable pages tree (persisted px width) + statusbar toggle.
-    wireSplitter(els.pagesSplitter, {
-      axis: "x",
-      getSize: () => els.pages.getBoundingClientRect().width,
-      setSize: (px) => {
-        els.pages.style.flex = `0 0 ${px}px`;
-        els.pages.style.width = px + "px";
-      },
-      min: 120,
-      max: 360,
-      persistKey: "weave.tree.w",
-    });
-    els.treeToggle.addEventListener("click", () => {
-      treeVisible = !treeVisible;
-      try {
-        localStorage.setItem(TREE_SHOWN_KEY, treeVisible ? "1" : "0");
-      } catch {}
-      syncTree();
-    });
-    syncTree();
-    els.toolbar.addEventListener("toolbar-action", (/** @type {CustomEvent} */ e) => {
-      switch (e.detail.act) {
-        case "new":
-          newPage(targetDir());
-          break;
-        case "new-folder":
-          newFolder(targetDir());
-          break;
-        case "view":
-          viewInSurf();
-          break;
-      }
-    });
-    // Pages tree: select to open (leaf) or target (branch); right-click for the
-    // context menu; drag a page/folder onto a folder (or empty space) to move.
-    els.pages.dnd = true;
-    els.pages.addEventListener("tree-select", (/** @type {CustomEvent} */ e) => {
+    maybeBootstrap();
+  }
+
+  function mountTree(el) {
+    treeEl = el;
+    treeEl.dnd = true;
+    treeEl.addEventListener("tree-select", (e) => {
       if (e.detail.kind === "leaf") {
-        selectedFolder = null;
+        state.selectedFolder = null;
         selectPage(e.detail.id);
       } else {
-        selectedFolder = e.detail.id;
+        state.selectedFolder = e.detail.id;
       }
     });
-    els.pages.addEventListener("tree-toggle", (/** @type {CustomEvent} */ e) => {
+    treeEl.addEventListener("tree-toggle", (e) => {
       if (e.detail.expanded) expanded.add(e.detail.id);
       else expanded.delete(e.detail.id);
     });
-    els.pages.addEventListener("tree-context", (/** @type {CustomEvent} */ e) =>
-      openTreeMenu(e.detail),
-    );
-    els.pages.addEventListener("tree-move", (/** @type {CustomEvent} */ e) =>
+    treeEl.addEventListener("tree-context", (e) => openTreeMenu(e.detail));
+    treeEl.addEventListener("tree-move", (e) =>
       moveItem(e.detail.sourceId, e.detail.targetId),
     );
-    els.pages.addEventListener("keydown", onTreeKeydown);
-    // Dev-pane tabs: Preview (iframe) / Store / Request / Console.
-    els.devtabs.addEventListener("tab-change", (/** @type {CustomEvent} */ e) => {
-      showDevView(e.detail.value);
-    });
-    // Changing any request-simulator field re-renders the preview with the
-    // simulated request context.
-    for (const el of [els.reqPath, els.reqQuery, els.reqPost]) {
-      el.addEventListener("input", schedulePreview);
-    }
-    els.reqMethod.addEventListener("change", schedulePreview);
-    updateToggleButton();
+    treeEl.addEventListener("keydown", onTreeKeydown);
+    maybeBootstrap();
   }
 
-  // Show one dev view, hide the rest. The iframe ("preview") keeps its content
-  // across switches; the Store view is rebuilt each time it's shown.
-  function showDevView(value) {
-    const views = {
-      preview: els.previewFrame,
-      store: els.store,
-      request: els.request,
-      console: els.console,
-    };
-    for (const [name, el] of Object.entries(views)) el.hidden = name !== value;
-    if (value === "store") renderStore();
-  }
+  // ── Lifecycle teardown ─────────────────────────────────────────────
+
+  onCleanup(() => {
+    if (saveTimer) clearTimeout(saveTimer);
+    if (statusTimer) clearTimeout(statusTimer);
+    if (previewTimer) clearTimeout(previewTimer);
+    if (editor) editor.destroy();
+    editor = null;
+  });
+
+  // ── Reactive bindings to imperative DOM ────────────────────────────
+
+  // Tree visibility / preview pane / split width: track signals and
+  // mirror them into the splitter helpers.
+  createEffect(() => {
+    if (!areaWrapEl) return;
+    if (state.previewing) {
+      applySplit(storedSplit());
+      doPreview();
+    } else {
+      areaWrapEl.style.flex = "";
+    }
+  });
+
+  // Show one dev view, hide the rest. The iframe ("preview") keeps its
+  // content across switches; the Store view is rebuilt each time it's
+  // shown.
+  createEffect(() => {
+    const v = state.devView;
+    if (previewFrameEl) previewFrameEl.hidden = v !== "preview";
+    if (storeEl) {
+      storeEl.hidden = v !== "store";
+      if (v === "store") renderStore();
+    }
+  });
+
+  // ── Site bootstrap + page list ─────────────────────────────────────
 
   // The one site is auto-created if missing — no UI, no "create" step.
   async function ensureSite() {
@@ -294,22 +248,23 @@ export function create() {
   async function refresh() {
     await ensureSite();
     await renderPageList();
-    if (!currentPath || !pages.some((p) => p.path === currentPath)) {
-      const idx = pages.find((p) => /^index(\.\w+)?$/i.test(p.name)) || pages[0];
+    if (!state.currentPath || !state.pages.some((p) => p.path === state.currentPath)) {
+      const idx =
+        state.pages.find((p) => /^index(\.\w+)?$/i.test(p.name)) || state.pages[0];
       if (idx) await selectPage(idx.path);
       else {
-        currentPath = null;
-        editor.setValue("");
-        editor.setReadOnly(true);
+        state.currentPath = null;
+        editor?.setValue("");
+        editor?.setReadOnly(true);
       }
     }
     updateStatus();
   }
 
-  // Build the cb-tree from the site's folder structure: folders are branches
-  // (recursing), pages are leaves. `pages` is rebuilt as a flat list of every
-  // page leaf (used for the count + cold-start selection).
-  async function buildNodes(dir) {
+  // Build the cb-tree from the site's folder structure: folders are
+  // branches (recursing), pages are leaves. `state.pages` is rebuilt as a
+  // flat list of every page leaf (used for the count + cold-start pick).
+  async function buildNodes(dir, sink) {
     let entries = [];
     try {
       entries = await vfsList(dir);
@@ -326,48 +281,50 @@ export function create() {
         id: f.path,
         label: f.name,
         icon: "px-folder",
-        children: await buildNodes(f.path),
+        children: await buildNodes(f.path, sink),
       });
     }
     for (const p of files) {
       nodes.push({ id: p.path, label: p.name, icon: "px-file-text" });
-      pages.push({ path: p.path, name: p.name });
+      sink.push({ path: p.path, name: p.name });
     }
     return nodes;
   }
 
   async function renderPageList() {
-    pages = [];
-    const nodes = await buildNodes(SITE_ROOT);
-    els.pages.nodes = nodes;
-    els.pages.expanded = expanded;
-    if (currentPath) els.pages.value = currentPath;
+    const sink = [];
+    const nodes = await buildNodes(SITE_ROOT, sink);
+    state.pages = sink;
+    if (!treeEl) return;
+    treeEl.nodes = nodes;
+    treeEl.expanded = expanded;
+    if (state.currentPath) treeEl.value = state.currentPath;
   }
 
   async function selectPage(path) {
-    currentPath = path;
-    els.pages.value = path;
+    state.currentPath = path;
+    if (treeEl) treeEl.value = path;
     let rec = null;
     try {
       rec = await vfsStat(path);
     } catch {}
-    editor.setValue(rec && typeof rec.body === "string" ? rec.body : "");
-    editor.setLanguage(isHtmlPath(path) ? "html" : "markdown");
-    editor.setReadOnly(false);
-    if (previewing) doPreview();
+    editor?.setValue(rec && typeof rec.body === "string" ? rec.body : "");
+    editor?.setLanguage(isHtmlPath(path) ? "html" : "markdown");
+    editor?.setReadOnly(false);
+    if (state.previewing) doPreview();
     updateStatus();
   }
 
   function scheduleSave() {
     markStatus("Editing…");
-    clearTimeout(saveTimer);
+    if (saveTimer) clearTimeout(saveTimer);
     saveTimer = setTimeout(doSave, 500);
   }
 
   async function doSave() {
-    if (!currentPath) return;
+    if (!state.currentPath || !editor) return;
     try {
-      await vfsPatch(currentPath, { body: editor.getValue() });
+      await vfsPatch(state.currentPath, { body: editor.getValue() });
       markStatus("Saved");
     } catch (e) {
       console.warn("[weave] save failed:", e);
@@ -376,9 +333,10 @@ export function create() {
   }
 
   async function newPage(dir = SITE_ROOT) {
-    // Title + format (Markdown or HTML). The format picks the file extension
-    // and starter; HTML pages are authored + rendered as raw HTML (the chrome
-    // wrapper still applies), Markdown pages go through the converter.
+    // Title + format (Markdown or HTML). The format picks the file
+    // extension and starter; HTML pages are authored + rendered as raw
+    // HTML (the chrome wrapper still applies), Markdown pages go
+    // through the converter.
     const body = document.createElement("div");
     body.className = "cb-prompt-body";
     const label = document.createElement("div");
@@ -434,16 +392,16 @@ export function create() {
     if (dir !== SITE_ROOT) expanded.add(dir);
     await renderPageList();
     await selectPage(path);
-    editor.focus();
+    editor?.focus();
   }
 
-  // The folder new items land in: an explicitly selected folder, else the open
-  // page's folder, else the site root.
+  // The folder new items land in: an explicitly selected folder, else
+  // the open page's folder, else the site root.
   function targetDir() {
-    if (selectedFolder) return selectedFolder;
-    if (currentPath) {
-      const slash = currentPath.lastIndexOf("/");
-      return slash > 0 ? currentPath.slice(0, slash) : SITE_ROOT;
+    if (state.selectedFolder) return state.selectedFolder;
+    if (state.currentPath) {
+      const slash = state.currentPath.lastIndexOf("/");
+      return slash > 0 ? state.currentPath.slice(0, slash) : SITE_ROOT;
     }
     return SITE_ROOT;
   }
@@ -467,13 +425,14 @@ export function create() {
     }
     if (dir !== SITE_ROOT) expanded.add(dir);
     expanded.add(path);
-    selectedFolder = path;
+    state.selectedFolder = path;
     await renderPageList();
-    els.pages.value = path;
+    if (treeEl) treeEl.value = path;
   }
 
-  // Rename a page or folder in place (within its parent). For a page this also
-  // changes its served URL; for a folder the children move with it.
+  // Rename a page or folder in place (within its parent). For a page
+  // this also changes its served URL; for a folder the children move
+  // with it.
   async function renameItem(path) {
     if (!path) return;
     const slash = path.lastIndexOf("/");
@@ -490,7 +449,7 @@ export function create() {
     if (!clean || clean === oldName) return;
     const dst = parent + "/" + clean;
     if (await vfsStat(dst).catch(() => null)) {
-      await alertOnce(`"${clean}" already exists here.`);
+      await alertDialog(`"${clean}" already exists here.`);
       return;
     }
     try {
@@ -501,13 +460,13 @@ export function create() {
       return;
     }
     // Keep the open page / expansion pointed at the new path.
-    if (currentPath === path) currentPath = dst;
-    else if (currentPath && currentPath.startsWith(path + "/")) {
-      currentPath = dst + currentPath.slice(path.length);
+    if (state.currentPath === path) state.currentPath = dst;
+    else if (state.currentPath && state.currentPath.startsWith(path + "/")) {
+      state.currentPath = dst + state.currentPath.slice(path.length);
     }
     if (expanded.delete(path)) expanded.add(dst);
     await renderPageList();
-    if (currentPath) els.pages.value = currentPath;
+    if (state.currentPath && treeEl) treeEl.value = state.currentPath;
   }
 
   async function duplicatePage(path) {
@@ -548,32 +507,37 @@ export function create() {
       return;
     }
     expanded.delete(path);
-    if (currentPath === path || (currentPath && currentPath.startsWith(path + "/"))) {
-      currentPath = null;
+    if (
+      state.currentPath === path ||
+      (state.currentPath && state.currentPath.startsWith(path + "/"))
+    ) {
+      state.currentPath = null;
     }
-    if (selectedFolder === path) selectedFolder = null;
+    if (state.selectedFolder === path) state.selectedFolder = null;
     await renderPageList();
-    if (!currentPath) {
-      // Open whatever's left (prefer the root index), or clear the editor.
-      const idx = pages.find((p) => /^index(\.\w+)?$/i.test(p.name)) || pages[0];
+    if (!state.currentPath) {
+      // Open whatever's left (prefer the root index), or clear the
+      // editor.
+      const idx =
+        state.pages.find((p) => /^index(\.\w+)?$/i.test(p.name)) || state.pages[0];
       if (idx) await selectPage(idx.path);
       else {
-        editor.setValue("");
-        editor.setReadOnly(true);
-        els.pages.value = null;
+        editor?.setValue("");
+        editor?.setReadOnly(true);
+        if (treeEl) treeEl.value = null;
       }
     }
     updateStatus();
   }
 
-  // Drag-drop move: source page/folder → target folder (null = site root).
+  // Drag-drop move: source page/folder → target folder (null = root).
   async function moveItem(sourceId, targetId) {
     const destDir = targetId || SITE_ROOT;
     const base = sourceId.slice(sourceId.lastIndexOf("/") + 1);
     if (sourceId.slice(0, sourceId.lastIndexOf("/")) === destDir) return; // already here
     const dst = destDir + "/" + base;
     if (await vfsStat(dst).catch(() => null)) {
-      await alertOnce(`"${base}" already exists there.`);
+      await alertDialog(`"${base}" already exists there.`);
       return;
     }
     try {
@@ -583,17 +547,18 @@ export function create() {
       console.warn("[weave] move failed:", e);
       return;
     }
-    if (currentPath === sourceId) currentPath = dst;
-    else if (currentPath && currentPath.startsWith(sourceId + "/")) {
-      currentPath = dst + currentPath.slice(sourceId.length);
+    if (state.currentPath === sourceId) state.currentPath = dst;
+    else if (state.currentPath && state.currentPath.startsWith(sourceId + "/")) {
+      state.currentPath = dst + state.currentPath.slice(sourceId.length);
     }
     if (expanded.delete(sourceId)) expanded.add(dst);
     if (targetId) expanded.add(targetId);
     await renderPageList();
-    if (currentPath) els.pages.value = currentPath;
+    if (state.currentPath && treeEl) treeEl.value = state.currentPath;
   }
 
-  // Right-click menu, tailored to what was clicked (page / folder / empty).
+  // Right-click menu, tailored to what was clicked (page / folder /
+  // empty).
   function openTreeMenu({ kind, id, x, y }) {
     let items;
     if (kind === "leaf") {
@@ -621,9 +586,10 @@ export function create() {
     openMenu({ x, y, items });
   }
 
-  // Keyboard on the focused tree: Delete → Trash, F2 → rename, Enter → open.
+  // Keyboard on the focused tree: Delete → Trash, F2 → rename, Enter →
+  // open.
   function onTreeKeydown(e) {
-    const sel = els.pages.value;
+    const sel = treeEl?.value;
     if (!sel) return;
     if (e.key === "Delete" || e.key === "Backspace") {
       e.preventDefault();
@@ -646,67 +612,32 @@ export function create() {
     }
   }
 
-  // One-at-a-time info alert (avoids stacking dialogs on rapid actions).
-  async function alertOnce(msg) {
-    const { alertDialog } = await import("../../dialog.js");
-    await alertDialog(msg);
-  }
+  // ── Preview pane ────────────────────────────────────────────────────
 
-  // Reconcile the preview chrome with the toggle state: show/hide the pane
-  // and splitter side by side with the editor, and (re)render when on.
-  function syncPreview() {
-    const on = previewing;
-    els.preview.hidden = !on;
-    els.splitter.hidden = !on;
-    updateToggleButton();
-    if (on) {
-      applySplit(storedSplit());
-      doPreview();
-    } else {
-      els.areaWrap.style.flex = "";
-    }
-  }
-
-  // Editor fraction of the row, applied as a percentage so it tracks window
-  // resizes; the preview pane (flex: 1 1 0) takes the remainder.
+  // Editor fraction of the row, applied as a percentage so it tracks
+  // window resizes; the preview pane (flex: 1 1 0) takes the remainder.
   function applySplit(ratio) {
-    els.areaWrap.style.flex = `0 0 ${(ratio * 100).toFixed(2)}%`;
-  }
-
-  function updateToggleButton() {
-    const btn = els.previewToggle;
-    if (!btn) return;
-    btn.setAttribute("aria-pressed", previewing ? "true" : "false");
-    btn.classList.toggle("is-active", previewing);
-    tooltip(btn, previewing ? "Hide preview" : "Show preview");
-    const icon = btn.querySelector(".px-icon");
-    if (icon) icon.className = "px-icon " + (previewing ? "px-eye" : "px-eye-off");
-  }
-
-  // Show/hide the pages tree (+ its splitter) and reflect it on the toggle.
-  function syncTree() {
-    els.pages.hidden = !treeVisible;
-    els.pagesSplitter.hidden = !treeVisible;
-    els.treeToggle.classList.toggle("is-active", treeVisible);
-    els.treeToggle.setAttribute("aria-pressed", treeVisible ? "true" : "false");
-    tooltip(els.treeToggle, treeVisible ? "Hide pages" : "Show pages");
+    if (!areaWrapEl) return;
+    areaWrapEl.style.flex = `0 0 ${(ratio * 100).toFixed(2)}%`;
   }
 
   function schedulePreview() {
-    if (!previewing) return;
-    clearTimeout(previewTimer);
+    if (!state.previewing) return;
+    if (previewTimer) clearTimeout(previewTimer);
     previewTimer = setTimeout(doPreview, PREVIEW_DEBOUNCE_MS);
   }
 
-  // The preview runs the page through the SAME renderer the host uses, so
-  // <?wren ?> scripts execute exactly as a visitor would see them — but with
-  // the Request-simulator context, and never persisting (preview: true). Any
-  // script errors are collected and shown in the Console tab.
+  // The preview runs the page through the SAME renderer the host uses,
+  // so <?wren ?> scripts execute exactly as a visitor would see them —
+  // but with the Request-simulator context, and never persisting
+  // (preview: true). Any script errors are collected and shown in the
+  // Console tab.
   async function doPreview() {
-    if (!previewing || !els.previewFrame) return;
-    const rel = "/" + (currentPath ? currentPath.split("/").pop() : "");
+    if (!state.previewing || !previewFrameEl || !editor) return;
+    const rel = "/" + (state.currentPath ? state.currentPath.split("/").pop() : "");
     const sim = readSimulator(rel);
-    // Logs and errors collected in call order so the console reads chronologically.
+    // Logs and errors collected in call order so the console reads
+    // chronologically.
     const entries = [];
     let out = editor.getValue();
     try {
@@ -722,21 +653,22 @@ export function create() {
     } catch (e) {
       console.warn("[weave] preview render failed:", e);
     }
-    els.previewFrame.srcdoc = wrapPageDoc(out, { html: isHtmlPath(currentPath) });
+    previewFrameEl.srcdoc = wrapPageDoc(out, { html: isHtmlPath(state.currentPath) });
     renderConsole(entries);
   }
 
-  // Build the request context from the Request-simulator fields, mirroring how
-  // the host splits GET vs POST (a GET carries query + no body, a POST the
-  // reverse). Empty fields → a plain GET of the current page.
+  // Build the request context from the Request-simulator fields,
+  // mirroring how the host splits GET vs POST (a GET carries query +
+  // no body, a POST the reverse). Empty fields → a plain GET of the
+  // current page.
   function readSimulator(rel) {
-    const method = (els.reqMethod.value || "GET").toUpperCase();
-    const path = els.reqPath.value.trim() || rel;
+    const method = (reqMethod || "GET").toUpperCase();
+    const path = reqPath.trim() || rel;
     return {
       method,
       path,
-      query: method === "POST" ? {} : parsePairs(els.reqQuery.value),
-      post: method === "POST" ? parsePairs(els.reqPost.value) : {},
+      query: method === "POST" ? {} : parsePairs(reqQuery),
+      post: method === "POST" ? parsePairs(reqPost) : {},
     };
   }
 
@@ -753,21 +685,20 @@ export function create() {
     return out;
   }
 
-  // Console tab: Console.log(…) output and script errors from the last render,
-  // in order. Error line numbers are page-relative. The badge counts errors
-  // only (logs aren't problems), so issues are visible from another tab.
+  // Console tab: Console.log(…) output and script errors from the last
+  // render, in order. Error line numbers are page-relative. The badge
+  // counts errors only (logs aren't problems), so issues are visible
+  // from another tab.
   function renderConsole(entries) {
     const errorCount = entries.filter((e) => e.kind === "error").length;
-    if (els.consoleBadge) {
-      els.consoleBadge.textContent = errorCount ? String(errorCount) : "";
-      els.consoleBadge.hidden = errorCount === 0;
-    }
-    els.console.replaceChildren();
+    state.consoleErrorCount = errorCount;
+    if (!consoleEl) return;
+    consoleEl.replaceChildren();
     if (entries.length === 0) {
       const ok = document.createElement("div");
       ok.className = "console-ok";
       ok.textContent = "No output yet — call Console.log(…) in a script to print here.";
-      els.console.appendChild(ok);
+      consoleEl.appendChild(ok);
       return;
     }
     for (const e of entries) {
@@ -780,15 +711,17 @@ export function create() {
         row.className = "console-error";
         row.textContent = `${kind} error · line ${e.line}\n${e.message}`;
       }
-      els.console.appendChild(row);
+      consoleEl.appendChild(row);
     }
   }
 
-  // Store inspector: a live view of the sandboxed KV the page scripts read and
-  // write. Values are click-to-edit; rows delete; "Clear all" wipes it. Any
-  // mutation re-renders the preview, since the counter/guestbook depend on it.
+  // Store inspector: a live view of the sandboxed KV the page scripts
+  // read and write. Values are click-to-edit; rows delete; "Clear all"
+  // wipes it. Any mutation re-renders the preview, since the counter /
+  // guestbook depend on it.
   async function renderStore() {
-    els.store.replaceChildren();
+    if (!storeEl) return;
+    storeEl.replaceChildren();
     let snap = {};
     try {
       snap = await kvSnapshot();
@@ -806,14 +739,14 @@ export function create() {
         }
       }),
     );
-    els.store.appendChild(bar);
+    storeEl.appendChild(bar);
 
     const keys = Object.keys(snap).sort();
     if (keys.length === 0) {
       const empty = document.createElement("div");
       empty.className = "console-ok";
       empty.textContent = "Store is empty.";
-      els.store.appendChild(empty);
+      storeEl.appendChild(empty);
       return;
     }
 
@@ -847,11 +780,11 @@ export function create() {
       tr.append(tdKey, tdVal, tdDel);
       table.appendChild(tr);
     }
-    els.store.appendChild(table);
+    storeEl.appendChild(table);
   }
 
-  // Mirror render.js's read-back coercion: a clean integer string round-trips
-  // as a number, everything else stays a string.
+  // Mirror render.js's read-back coercion: a clean integer string
+  // round-trips as a number, everything else stays a string.
   function coerceValue(raw) {
     const n = Number(raw);
     return raw !== "" && !Number.isNaN(n) && String(n) === raw ? n : raw;
@@ -869,9 +802,10 @@ export function create() {
     return btn;
   }
 
-  // Open the current page in Surf at its real surf:// address, so it loads
-  // through the loopback web server (scripts run) — not the raw file view.
-  async function viewInSurf(path = currentPath) {
+  // Open the current page in Surf at its real surf:// address, so it
+  // loads through the loopback web server (scripts run) — not the raw
+  // file view.
+  async function viewInSurf(path = state.currentPath) {
     if (!path) return;
     await doSave();
     let pubkey = null;
@@ -886,13 +820,13 @@ export function create() {
   }
 
   function updateStatus() {
-    const n = pages.length;
-    els.statusText.textContent = `${n} page${n === 1 ? "" : "s"}`;
+    const n = state.pages.length;
+    state.statusText = `${n} page${n === 1 ? "" : "s"}`;
   }
 
   function markStatus(text) {
-    els.statusText.textContent = text;
-    clearTimeout(statusTimer);
+    state.statusText = text;
+    if (statusTimer) clearTimeout(statusTimer);
     statusTimer = setTimeout(updateStatus, 1200);
   }
 
@@ -902,7 +836,8 @@ export function create() {
         .replace(/[/\\]/g, "-")
         .trim() || "Untitled";
     // Strip a known page extension the user may have typed; the format
-    // dropdown owns the real extension. (Leaves names like "v1.2" intact.)
+    // dropdown owns the real extension. (Leaves names like "v1.2"
+    // intact.)
     const stem = cleaned.replace(/\.(md|html?|markdown)$/i, "");
     let name = stem + ext;
     let path = root + "/" + name;
@@ -915,5 +850,313 @@ export function create() {
     return path;
   }
 
-  return { show, hide, isVisible, onQuit };
+  // ── Toolbar / statusbar actions ────────────────────────────────────
+
+  function toggleTree() {
+    state.treeVisible = !state.treeVisible;
+    try {
+      localStorage.setItem(TREE_SHOWN_KEY, state.treeVisible ? "1" : "0");
+    } catch {}
+  }
+
+  function togglePreview() {
+    state.previewing = !state.previewing;
+  }
+
+  // ── Tree ───────────────────────────────────────────────────────────
+
+  return VStack(
+    { className: "weave-body" },
+    h(
+      "cb-toolbar",
+      {
+        class: "weave-toolbar",
+        ref: (el) => {
+          el.addEventListener("toolbar-action", (e) => {
+            const act = /** @type {any} */ (e).detail.act;
+            if (act === "new") newPage(targetDir());
+            else if (act === "new-folder") newFolder(targetDir());
+            else if (act === "view") viewInSurf();
+          });
+        },
+      },
+      h(
+        "cb-tool-button",
+        { icon: true, act: "new", "data-tooltip": "New page" },
+        h("span", { class: "px-icon px-plus" }),
+      ),
+      h(
+        "cb-tool-button",
+        { icon: true, act: "new-folder", "data-tooltip": "New folder" },
+        h("span", { class: "px-icon px-folder" }),
+      ),
+      h("span", { class: "weave-spacer" }),
+      h(
+        "cb-tool-button",
+        { icon: true, act: "view", "data-tooltip": "Open in Surf" },
+        h("span", { class: "px-icon px-external-link" }),
+      ),
+    ),
+    HStack(
+      { className: "weave-main" },
+      h("cb-tree", {
+        class: "weave-pages",
+        hidden: () => !state.treeVisible,
+        ref: (el) => mountTree(el),
+      }),
+      h("div", {
+        class: "weave-pages-splitter",
+        hidden: () => !state.treeVisible,
+        ref: (el) => {
+          // Resizable pages tree (persisted px width).
+          wireSplitter(el, {
+            axis: "x",
+            getSize: () => (treeEl ? treeEl.getBoundingClientRect().width : 0),
+            setSize: (px) => {
+              if (!treeEl) return;
+              treeEl.style.flex = `0 0 ${px}px`;
+              treeEl.style.width = px + "px";
+            },
+            min: 120,
+            max: 360,
+            persistKey: "weave.tree.w",
+          });
+        },
+      }),
+      h(
+        "div",
+        {
+          class: "weave-edit",
+          ref: (el) => {
+            editRowEl = el;
+          },
+        },
+        h(
+          "div",
+          {
+            class: "weave-area-wrap",
+            ref: (el) => {
+              areaWrapEl = el;
+            },
+          },
+          h("div", {
+            class: "weave-text",
+            ref: (el) => {
+              editorHost = el;
+              mountEditor();
+            },
+          }),
+        ),
+        h("div", {
+          class: "weave-splitter",
+          hidden: () => !state.previewing,
+          ref: (el) => {
+            wireSplitter(el, {
+              axis: "x",
+              getSize: () => (areaWrapEl ? areaWrapEl.getBoundingClientRect().width : 0),
+              setSize: (px) => {
+                const total = editRowEl?.getBoundingClientRect().width || 0;
+                if (total <= 0) return;
+                const ratio = clampSplit(px / total);
+                applySplit(ratio);
+                try {
+                  localStorage.setItem(SPLIT_KEY, ratio.toFixed(4));
+                } catch {}
+              },
+            });
+          },
+        }),
+        h(
+          "div",
+          {
+            class: "weave-preview",
+            hidden: () => !state.previewing,
+          },
+          h(
+            "cb-tabs",
+            {
+              class: "weave-devtabs",
+              variant: "subtle",
+              ref: (el) => {
+                el.addEventListener("tab-change", (e) => {
+                  state.devView = /** @type {any} */ (e).detail.value;
+                });
+              },
+            },
+            h("cb-tab", { value: "preview", active: true }, "Preview"),
+            h("cb-tab", { value: "store" }, "Store"),
+            h("cb-tab", { value: "request" }, "Request"),
+            h(
+              "cb-tab",
+              { value: "console" },
+              "Console",
+              h("span", {
+                class: "console-badge",
+                hidden: () => state.consoleErrorCount === 0,
+                text: () => (state.consoleErrorCount ? String(state.consoleErrorCount) : ""),
+              }),
+            ),
+          ),
+          h(
+            "div",
+            { class: "weave-dev-views" },
+            // Preview iframe — created imperatively so we can set
+            // sandbox + srcdoc directly (h() routes "iframe" to <div>).
+            h("div", {
+              class: "weave-preview-frame-wrap",
+              style: { display: "contents" },
+              ref: (el) => {
+                const f = document.createElement("iframe");
+                f.className = "weave-preview-frame";
+                f.setAttribute("sandbox", "allow-same-origin");
+                f.setAttribute("aria-label", "Preview");
+                el.appendChild(f);
+                previewFrameEl = f;
+              },
+            }),
+            h("div", {
+              class: "weave-store dev-view",
+              hidden: () => state.devView !== "store",
+              ref: (el) => {
+                storeEl = el;
+              },
+            }),
+            h(
+              "div",
+              {
+                class: "weave-request dev-view",
+                hidden: () => state.devView !== "request",
+              },
+              h(
+                "label",
+                { class: "req-row" },
+                h("span", {}, "Method"),
+                h(
+                  "cb-select",
+                  {
+                    class: "req-method",
+                    ref: (el) => {
+                      el.addEventListener("change", (e) => {
+                        reqMethod = /** @type {any} */ (e).detail
+                          ? /** @type {any} */ (e).detail.value
+                          : /** @type {any} */ (e).target.value;
+                        schedulePreview();
+                      });
+                    },
+                  },
+                  h("option", { value: "GET" }, "GET"),
+                  h("option", { value: "POST" }, "POST"),
+                ),
+              ),
+              h(
+                "label",
+                { class: "req-row" },
+                h("span", {}, "Path"),
+                TextField({
+                  className: "req-path",
+                  spellcheck: false,
+                  placeholder: "/index.md",
+                  onInput: (v) => {
+                    reqPath = v;
+                    schedulePreview();
+                  },
+                }),
+              ),
+              h(
+                "label",
+                { class: "req-row" },
+                h("span", {}, "Query"),
+                TextField({
+                  className: "req-query",
+                  spellcheck: false,
+                  placeholder: "name=World&sort=asc",
+                  onInput: (v) => {
+                    reqQuery = v;
+                    schedulePreview();
+                  },
+                }),
+              ),
+              h(
+                "label",
+                { class: "req-row req-row-area" },
+                h("span", {}, "POST body"),
+                TextArea({
+                  className: "req-post",
+                  spellcheck: false,
+                  placeholder: "entry=Hello",
+                  onInput: (v) => {
+                    reqPost = v;
+                    schedulePreview();
+                  },
+                }),
+              ),
+              h(
+                "p",
+                { class: "req-hint" },
+                "Read by ",
+                h("code", {}, "Req.method"),
+                " / ",
+                h("code", {}, "Req.path"),
+                " / ",
+                h("code", {}, 'Req.query("…")'),
+                " / ",
+                h("code", {}, 'Req.post("…")'),
+                ". Previews never persist, so POST handlers are safe to test here.",
+              ),
+            ),
+            h("div", {
+              class: "weave-console dev-view",
+              hidden: () => state.devView !== "console",
+              ref: (el) => {
+                consoleEl = el;
+              },
+            }),
+          ),
+        ),
+      ),
+    ),
+    h(
+      "cb-statusbar",
+      { class: "weave-status cb-selectable" },
+      h(
+        "button",
+        {
+          type: "button",
+          class: () => "weave-tree-toggle" + (state.treeVisible ? " is-active" : ""),
+          "aria-pressed": () => (state.treeVisible ? "true" : "false"),
+          "data-tooltip": () => (state.treeVisible ? "Hide pages" : "Show pages"),
+          onClick: toggleTree,
+        },
+        h("span", { class: "px-icon px-sidebar", "aria-hidden": "true" }),
+      ),
+      h("span", {
+        class: "weave-status-text",
+        text: () => state.statusText,
+      }),
+      h(
+        "button",
+        {
+          type: "button",
+          class: () => "weave-preview-toggle" + (state.previewing ? " is-active" : ""),
+          "aria-pressed": () => (state.previewing ? "true" : "false"),
+          "data-tooltip": () => (state.previewing ? "Hide preview" : "Show preview"),
+          onClick: togglePreview,
+        },
+        h("span", {
+          class: () => "px-icon " + (state.previewing ? "px-eye" : "px-eye-off"),
+          "aria-hidden": "true",
+        }),
+      ),
+    ),
+  );
 }
+
+export const { create } = defineApp({
+  id: "weave",
+  title: "Weave",
+  size: [720, 480],
+  noResize: false,
+  noMaximize: false,
+  styles: [styleSheet],
+  component: Weave,
+});

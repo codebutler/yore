@@ -371,6 +371,14 @@ export function getProc(id) {
       rec.observers.add(observer);
       return observer;
     },
+    // Drop a previously-registered observer without disconnecting it.
+    // Useful when a transient view (a tab controller that gets remounted)
+    // owns an observer that goes away on unmount — without this the
+    // observer would stay in rec.observers, keeping isAlive() true and
+    // blocking the app's auto-quit on close.
+    unobserve(observer) {
+      rec.observers.delete(observer);
+    },
 
     onBus(topic, fn) {
       const unsub = busOn(topic, fn);

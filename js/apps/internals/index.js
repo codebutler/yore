@@ -31,6 +31,9 @@
 
 import { createMutable, createEffect, onCleanup } from "solid-js";
 import { defineApp, importCss, h, VStack, Tabs } from "pc-ui";
+import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
+import { on as busOn } from "../../bus.js";
+import { TOPIC_BEFORE_CLOSE } from "../../window-actions.js";
 
 // cb-table is NOT a self-contained component, so its CSS must travel
 // into the shadow too; cb-tree is self-contained and supplies its own.
@@ -309,7 +312,25 @@ function Internals() {
     controller = mountController(tabHost, tab);
   });
 
+  // Eager unmount on window close — we have to run BEFORE the registry's
+  // maybeQuit fires its isAlive() check, otherwise the active tab's
+  // intervals/listeners/observers still register as "alive" and the auto-
+  // quit path short-circuits, leaving the app process running with no
+  // window. Solid's onCleanup only runs from defineApp's onQuit, which
+  // is downstream of the isAlive gate, so it's too late for this purpose.
+  const winRef = activeWin.current;
+  const unsubBeforeClose = busOn(TOPIC_BEFORE_CLOSE, (closingWin) => {
+    if (closingWin !== winRef) return;
+    if (controller) {
+      try {
+        controller.unmount();
+      } catch {}
+      controller = null;
+    }
+  });
+
   onCleanup(() => {
+    unsubBeforeClose?.();
     if (controller) {
       try {
         controller.unmount();
@@ -688,6 +709,10 @@ function mountPerformanceTab(host) {
         try {
           longTaskObs.disconnect();
         } catch {}
+        // Drop from rec.observers — otherwise isAlive() stays true and
+        // maybeQuit() can't ever auto-evict the window once Performance
+        // has been visited.
+        proc.unobserve(longTaskObs);
       }
       while (host.firstChild) host.removeChild(host.firstChild);
     },
@@ -1264,6 +1289,9 @@ function mountNetworkTab(host) {
     if (activeSub === "status" && subEl?.refresh) subEl.refresh();
     renderFooter();
   });
+  // Register with proc so killApp can release the subscription even
+  // when the cooperative unmount path doesn't run.
+  proc.registerTeardown(unsubStats);
   const tick = proc.setInterval(() => {
     if (activeSub === "status" && subEl?.refresh) subEl.refresh();
   }, 1000);
@@ -1332,7 +1360,6 @@ function mountCatalogTab(host) {
 
   host.appendChild(body);
 
-  let _activeSub = "apps";
   let subEl = null;
 
   function renderFooter() {
@@ -1346,7 +1373,6 @@ function mountCatalogTab(host) {
   }
 
   function switchSub(id) {
-    _activeSub = id;
     /** @type {any} */ (subTabs).value = id;
     if (subEl?.unmount) subEl.unmount();
     while (subBody.firstChild) subBody.removeChild(subBody.firstChild);

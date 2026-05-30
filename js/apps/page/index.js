@@ -4,8 +4,29 @@
 // (Internal CSS / DOM uses `write-*` class names — historical, predates
 // the app's rename from Write → Doc → Page; kept to avoid a sprawling
 // stylesheet churn.)
+//
+// Real-port to pc-ui: defineApp is singleton-only and doesn't fit a
+// multi-instance document app, so Page drives mountWindow directly per
+// file but builds each window's body declaratively via h() / VStack /
+// Statusbar. Reactive state (createMutable on the entry) drives the
+// banner text, statusbar counts, toolbar [is-active] flags, font/block
+// selects, and color picker. The contenteditable editor host, find.js
+// panel insertion, float.js popover, and cb-share-status are imperative
+// — their APIs are inherently DOM-mutation based — and wired through
+// ref callbacks.
 
-import { importCss } from "../../css-import.js";
+import { createMutable, createEffect } from "solid-js";
+import { importCss, h, VStack, Statusbar } from "pc-ui";
+import { render } from "../../lib/pc-ui-dom/renderer.js";
+import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
+import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
+import { makeEmotionInstance } from "../../lib/pc-ui-dom/emotion-css.js";
+
+// pc-ui's body wrapper sheet (defineApp's default; multi-instance apps
+// can't use defineApp, but they still want the same `.pcui-app-body`
+// reset/flex column behavior since the body component uses it).
+const appBodySheet = importCss(import.meta.url, "../../lib/pc-ui-styles/app-body.css");
+
 // Adopted into this window's shadow root by mountWindow (via the manifest's
 // `styles`), not the global document — the window is isolated, so the page's
 // CSS can't leak in and ours can't leak out. Tokens/cursor vars still inherit
@@ -16,7 +37,6 @@ const styleSheet = importCss(import.meta.url, "./style.css");
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.js";
 import { on as busOn } from "../../bus.js";
 import { mountWindow, getAllInstanceWindows } from "../../app-mount.js";
-import { loadTemplate } from "../../template-loader.js";
 import {
   stat as vfsStat,
   readById,
@@ -41,6 +61,62 @@ import {
 } from "../../shadow-selection.js";
 
 const SAVE_DEBOUNCE_MS = 400;
+
+const BLOCK_STYLES = [
+  { value: "P", label: "Paragraph" },
+  { value: "H1", label: "Heading 1" },
+  { value: "H2", label: "Heading 2" },
+  { value: "H3", label: "Heading 3" },
+  { value: "BLOCKQUOTE", label: "Quote" },
+  { value: "PRE", label: "Code" },
+];
+
+const FONT_FAMILIES = [
+  { value: "Times New Roman", label: "Times New Roman", style: "font-family: 'Times New Roman', serif;" },
+  { value: "Arial", label: "Arial", style: "font-family: Arial, sans-serif;" },
+  { value: "Courier New", label: "Courier New", style: "font-family: 'Courier New', monospace;" },
+  { value: "Comic Sans MS", label: "Comic Sans MS", style: "font-family: 'Comic Sans MS', cursive;" },
+  { value: "Impact", label: "Impact", style: "font-family: Impact, sans-serif;" },
+  { value: "Georgia", label: "Georgia", style: "font-family: Georgia, serif;" },
+];
+
+const FONT_SIZES = [
+  { value: "2", label: "8" },
+  { value: "3", label: "12" },
+  { value: "4", label: "14" },
+  { value: "5", label: "18" },
+  { value: "6", label: "24" },
+  { value: "7", label: "36" },
+];
+
+// Format-button specs for the first toolbar (text formatting). Each
+// drives an execCommand and reads back via queryCommandState into
+// `state.activeCmds`, which the declarative body binds to is-active.
+const TEXT_FORMAT_BTNS = [
+  { cmd: "bold", icon: "px-bold-solid", title: "Bold" },
+  { cmd: "italic", icon: "px-italics-solid", title: "Italic" },
+  { cmd: "underline", icon: "px-underline-solid", title: "Underline" },
+  { cmd: "strikeThrough", icon: "px-strike-solid", title: "Strikethrough" },
+  { cmd: "subscript", icon: "px-chevron-down", title: "Subscript" },
+  { cmd: "superscript", icon: "px-chevron-up", title: "Superscript" },
+];
+
+// Format-button specs for the second toolbar (paragraph + structure).
+const PARA_FORMAT_BTNS = [
+  { cmd: "justifyLeft", icon: "px-text-align-left", title: "Align left" },
+  { cmd: "justifyCenter", icon: "px-text-align-center", title: "Align center" },
+  { cmd: "justifyRight", icon: "px-text-align-right", title: "Align right" },
+];
+const LIST_INDENT_BTNS = [
+  { cmd: "insertUnorderedList", icon: "px-bulletlist", title: "Bulleted list" },
+  { cmd: "insertOrderedList", icon: "px-numbered-list", title: "Numbered list" },
+  { cmd: "outdent", icon: "px-outdent", title: "Decrease indent" },
+  { cmd: "indent", icon: "px-indent", title: "Increase indent" },
+];
+const UNDO_REDO_BTNS = [
+  { cmd: "undo", icon: "px-undo", title: "Undo" },
+  { cmd: "redo", icon: "px-redo", title: "Redo" },
+];
 
 // Per-window state lives on `win._instance`. The framework caches each
 // cb-window by (app, instanceKey) — instanceKey is the stable inode.
@@ -117,7 +193,7 @@ export function create() {
 
   function onShareStatus(entry, s) {
     const { role, state, memberCount, hostName, hostDocName } = s;
-    entry.shareStatus?.set({ role, state, memberCount, hostName });
+    entry.shareStatusEl?.set({ role, state, memberCount, hostName });
     entry.shareInfo?.update(s);
     if (role !== "peer") return;
     if (hostDocName) setPeerTitle(entry, hostDocName);
@@ -136,7 +212,7 @@ export function create() {
   function onShareStopped(entry) {
     entry.shareInfo?.close();
     entry.shareInfo = null;
-    entry.shareStatus?.clear();
+    entry.shareStatusEl?.clear();
     if (!entry.isPeer) applyWritability(entry);
   }
 
@@ -160,21 +236,16 @@ export function create() {
       width: 720,
       height: 540,
       isolated: true,
-      styles: [styleSheet],
-      body: () => loadTemplate("js/apps/page/template.html", "tpl-page"),
+      styles: [appBodySheet, styleSheet],
+      body: () => {
+        const container = document.createElement("div");
+        container.classList.add("pcui-app-body");
+        return container;
+      },
       setup: (mountedWin, root) => {
-        const entry = {
-          win: mountedWin,
-          root,
-          editor: null,
-          status: null,
-          banner: null,
-          saveTimer: null,
-          id: null,
-          path: null,
-          isPeer: true,
-        };
+        const entry = makeEntry(mountedWin, root, { id: null, path: null, isPeer: true });
         mountedWin._instance = entry;
+        mountBody(entry);
         wirePageWindow(entry, { peer: true });
         entry.ready = (async () => {
           const mod = await shareModule();
@@ -247,6 +318,12 @@ export function create() {
       }
       // Stop any active collab so peers are notified when the owner closes.
       if (entry.shareMod?.isSharing(entry)) entry.shareMod.stopSharing(entry);
+      // Tear down the Solid root so reactive bindings / effects are GC'd
+      // along with the cb-window.
+      try {
+        entry.disposeRoot?.();
+      } catch {}
+      entry.disposeRoot = null;
     });
     window.addEventListener("pagehide", onPageHide);
   }
@@ -283,20 +360,16 @@ export function create() {
       width: 720,
       height: 540,
       isolated: true,
-      styles: [styleSheet],
-      body: () => loadTemplate("js/apps/page/template.html", "tpl-page"),
+      styles: [appBodySheet, styleSheet],
+      body: () => {
+        const container = document.createElement("div");
+        container.classList.add("pcui-app-body");
+        return container;
+      },
       setup: (mountedWin, root) => {
-        const entry = {
-          win: mountedWin,
-          root,
-          editor: null,
-          status: null,
-          banner: null,
-          saveTimer: null,
-          id,
-          path: entryStat.path,
-        };
+        const entry = makeEntry(mountedWin, root, { id, path: entryStat.path });
         mountedWin._instance = entry;
+        mountBody(entry);
         wirePageWindow(entry);
       },
     });
@@ -332,20 +405,295 @@ export function create() {
   return { show, hide, isVisible, openFile, openUrl, onQuit };
 }
 
+// Construct the per-window state container + reactive state slice.
+// path is exposed both via state.path (for reactive bindings) and a
+// get/set on the entry (so existing modules that look at entry.path —
+// export.js, find.js — keep working without churn).
+function makeEntry(win, root, { id, path, isPeer = false }) {
+  const state = createMutable({
+    /** @type {string|null} */
+    path,
+    /** @type {string|null} */
+    bannerText: null,
+    bannerVisible: false,
+    /** @type {Record<string, boolean>} */
+    activeCmds: {},
+    blockStyle: "P",
+    fontFamily: "Times New Roman",
+    fontSize: "3",
+    foreColor: "#000000",
+    wordsText: "0 words",
+    charsText: "0 chars",
+    readTimeText: "<1 min",
+    pathText: path || "",
+    writable: true,
+  });
+  return {
+    win,
+    root,
+    state,
+    editor: null,
+    bodyEl: null,
+    toolbar: null,
+    shareStatusEl: null,
+    saveTimer: null,
+    disposeRoot: null,
+    id,
+    isPeer,
+    get path() {
+      return state.path;
+    },
+    set path(v) {
+      state.path = v;
+    },
+  };
+}
+
+// Render the declarative body into the .pcui-app-body container. The
+// active emotion css instance lives on the per-window shadow root so
+// emotion's generated classes land in the right sheet.
+function mountBody(entry) {
+  activeWin.current = entry.win;
+  activeCss.current = makeEmotionInstance(/** @type {any} */ (entry.win).$root);
+  try {
+    const container = entry.root.querySelector(".pcui-app-body");
+    entry.disposeRoot = render(() => PageBody(entry), container);
+  } finally {
+    activeWin.current = null;
+    activeCss.current = null;
+  }
+}
+
+// ── declarative body component ────────────────────────────────────────
+
+function PageBody(entry) {
+  const state = entry.state;
+
+  return h(
+    "div",
+    {
+      class: "write-body",
+      ref: (el) => {
+        entry.bodyEl = el;
+        // Toolbar queries (find.js, float.js) used to scope themselves to
+        // .write-body; the editor's parent is now this same div, which is
+        // what they need.
+        entry.toolbar = el;
+      },
+    },
+    h("div", {
+      class: "write-banner",
+      hidden: () => !state.bannerVisible,
+      text: () => state.bannerText || "",
+    }),
+    h(
+      "cb-toolbar",
+      { class: "write-toolbar" },
+      blockStyleSelect(entry),
+      fontFamilySelect(entry),
+      fontSizeSelect(entry),
+      h("span", { class: "write-divider" }),
+      ...TEXT_FORMAT_BTNS.map((spec) => cmdBtn(entry, spec)),
+      h("span", { class: "write-divider" }),
+      colorInput(entry),
+    ),
+    h(
+      "cb-toolbar",
+      { class: "write-toolbar write-toolbar-2" },
+      ...PARA_FORMAT_BTNS.map((spec) => cmdBtn(entry, spec)),
+      h("span", { class: "write-divider" }),
+      ...LIST_INDENT_BTNS.map((spec) => cmdBtn(entry, spec)),
+      h("span", { class: "write-divider" }),
+      iconBtn({
+        className: "write-btn write-link-btn",
+        icon: "px-link",
+        title: "Insert / edit link",
+        onClick: () => openLinkDialog(entry),
+        disabled: () => !state.writable,
+      }),
+      iconBtn({
+        className: "write-btn write-fancytext-btn",
+        icon: "px-sparkles",
+        title: "Insert FancyText",
+        onClick: () => insertFancyText(entry),
+        disabled: () => !state.writable,
+      }),
+      iconBtn({
+        className: "write-btn write-clipart-btn",
+        icon: "px-image",
+        title: "Insert Clipart",
+        onClick: () => insertClipart(entry),
+        disabled: () => !state.writable,
+      }),
+      h("span", { class: "write-divider" }),
+      ...UNDO_REDO_BTNS.map((spec) => cmdBtn(entry, spec)),
+      h("span", { class: "write-spacer" }),
+      iconBtn({
+        className: "write-btn write-find-btn",
+        icon: "px-search",
+        title: "Find & replace (Ctrl/⌘+F)",
+        onClick: async () => {
+          const { openFind } = await import("./find.js");
+          openFind(entry);
+        },
+      }),
+      iconBtn({
+        className: "write-btn write-print-btn",
+        icon: "px-printer",
+        title: "Print (Ctrl/⌘+P)",
+        onClick: () => printEntry(entry),
+      }),
+    ),
+    h("div", {
+      class: "write-editor",
+      id: "write-editor",
+      contenteditable: "true",
+      spellcheck: "false",
+      ref: (el) => {
+        entry.editor = el;
+      },
+    }),
+    Statusbar(
+      { className: "write-status" },
+      h(
+        "span",
+        { class: "write-count" },
+        h("span", { class: "write-words", text: () => state.wordsText }),
+        h("span", { class: "write-chars", text: () => state.charsText }),
+        h("span", { class: "write-readtime", text: () => state.readTimeText }),
+      ),
+      h("span", { class: "write-path", text: () => state.pathText }),
+      h("cb-share-status", {
+        hidden: true,
+        ref: (el) => {
+          entry.shareStatusEl = el;
+          el.addEventListener("click", () => entry.shareInfo?.toggle());
+        },
+      }),
+    ),
+  );
+}
+
+// Toolbar button bound to an execCommand. The is-active class follows
+// state.activeCmds[cmd], refreshed on selectionchange + after each
+// command.
+function cmdBtn(entry, { cmd, icon, title }) {
+  return iconBtn({
+    className: () => "write-btn" + (entry.state.activeCmds[cmd] ? " is-active" : ""),
+    "data-cmd": cmd,
+    icon,
+    title,
+    disabled: () => !entry.state.writable,
+    onMouseDown: (e) => e.preventDefault(),
+    onClick: () => {
+      entry.editor?.focus();
+      document.execCommand(cmd, false, null);
+      refreshActiveState(entry);
+    },
+    ref: (el) => {
+      el.dataset.cmd = cmd;
+    },
+  });
+}
+
+function iconBtn(opts) {
+  const { className, icon, title, onClick, onMouseDown, disabled, ref, ...rest } = opts;
+  return h(
+    "button",
+    {
+      type: "button",
+      class: className,
+      onClick,
+      onMouseDown,
+      disabled,
+      ref: (el) => {
+        if (title) tooltip(el, title);
+        if (typeof ref === "function") ref(el);
+      },
+      ...rest,
+    },
+    h("span", { class: "px-icon " + icon }),
+  );
+}
+
+function blockStyleSelect(entry) {
+  return h("cb-select", {
+    class: "write-block-style",
+    disabled: () => !entry.state.writable,
+    ref: (el) => {
+      tooltip(el, "Paragraph style");
+      /** @type {any} */ (el).options = BLOCK_STYLES;
+      /** @type {any} */ (el).value = entry.state.blockStyle;
+      el.addEventListener("change", (e) => {
+        const value = /** @type {any} */ (e).detail.value;
+        entry.editor?.focus();
+        // formatBlock takes either '<H1>' or 'H1' depending on the browser —
+        // angle-bracketed form works in every engine we care about.
+        document.execCommand("formatBlock", false, "<" + value + ">");
+      });
+      createEffect(() => {
+        if (/** @type {any} */ (el).value !== entry.state.blockStyle) {
+          /** @type {any} */ (el).value = entry.state.blockStyle;
+        }
+      });
+    },
+  });
+}
+
+function fontFamilySelect(entry) {
+  return h("cb-select", {
+    class: "write-font-family",
+    disabled: () => !entry.state.writable,
+    ref: (el) => {
+      tooltip(el, "Font");
+      /** @type {any} */ (el).options = FONT_FAMILIES;
+      /** @type {any} */ (el).value = entry.state.fontFamily;
+      el.addEventListener("change", (e) => {
+        const value = /** @type {any} */ (e).detail.value;
+        entry.editor?.focus();
+        document.execCommand("fontName", false, value);
+      });
+    },
+  });
+}
+
+function fontSizeSelect(entry) {
+  return h("cb-select", {
+    class: "write-font-size",
+    disabled: () => !entry.state.writable,
+    ref: (el) => {
+      tooltip(el, "Size");
+      /** @type {any} */ (el).options = FONT_SIZES;
+      /** @type {any} */ (el).value = entry.state.fontSize;
+      el.addEventListener("change", (e) => {
+        const value = /** @type {any} */ (e).detail.value;
+        entry.editor?.focus();
+        document.execCommand("fontSize", false, value);
+      });
+    },
+  });
+}
+
+function colorInput(entry) {
+  return h("input", {
+    class: "write-color",
+    type: "color",
+    value: "#000000",
+    disabled: () => !entry.state.writable,
+    onInput: (e) => {
+      entry.editor?.focus();
+      document.execCommand("foreColor", false, e.target.value);
+    },
+    ref: (el) => {
+      tooltip(el, "Color");
+    },
+  });
+}
+
 function wirePageWindow(entry, opts = {}) {
-  entry.editor = entry.root.querySelector("#write-editor");
-  entry.banner = entry.root.querySelector(".write-banner");
-  entry.status = entry.root.querySelector(".write-status");
-  // The toolbar split into two cb-toolbars (text format + paragraph/doc),
-  // so scope toolbar queries to the wrapping .write-body. All toolbar
-  // classes are unique within the body so the single-element querySelector
-  // calls still resolve correctly.
-  entry.toolbar = entry.root.querySelector(".write-body");
-  // Collab status chip — hidden until a session starts; click toggles the
-  // collab-info dialog. collabRead/collabWrite let the binding read/apply
-  // the editor body through the app's own sanitizer.
-  entry.shareStatus = entry.root.querySelector("cb-share-status");
-  entry.shareStatus?.addEventListener("click", () => entry.shareInfo?.toggle());
+  // Collab status chip and editor body callbacks. collabRead/collabWrite
+  // let the binding read/apply the editor body through the app's own
+  // sanitizer.
   entry.collabRead = () => serializeBody(entry.editor);
   entry.collabWrite = (html) => {
     setEditorContent(entry.editor, html);
@@ -380,19 +728,13 @@ function wirePageWindow(entry, opts = {}) {
       entry.history.sync();
     });
   }
-  wireToolbar(entry);
-  entry.editor.addEventListener("input", () => {
-    markDocumentEdited(entry.win);
-    scheduleSave(entry);
-    updateStatus(entry);
-  });
-  entry.editor.addEventListener("blur", () => flushSave(entry));
+  wireEditorEvents(entry);
   if (opts.peer) return;
   entry.unfollow = followById(
     entry.id,
     /** @type {any} */ ({
       onPath: (newPath) => {
-        entry.path = newPath;
+        entry.state.path = newPath;
         updateTitle(entry);
         applyWritability(entry);
         updateStatus(entry);
@@ -405,127 +747,25 @@ function wirePageWindow(entry, opts = {}) {
   );
 }
 
-// Toolbar tooltips. The window is isolated, so the global `data-tooltip`
-// scraper (which delegates on the document) can't see elements inside the
-// shadow root — wire each one directly via the per-element tooltip() API.
-// Keyed by selector so the text lives here, not as `data-tooltip` attrs in
-// the (shadow-sealed) template.
-const TOOLBAR_TOOLTIPS = [
-  [".write-block-style", "Paragraph style"],
-  [".write-font-family", "Font"],
-  [".write-font-size", "Size"],
-  ['.write-btn[data-cmd="bold"]', "Bold"],
-  ['.write-btn[data-cmd="italic"]', "Italic"],
-  ['.write-btn[data-cmd="underline"]', "Underline"],
-  ['.write-btn[data-cmd="strikeThrough"]', "Strikethrough"],
-  ['.write-btn[data-cmd="subscript"]', "Subscript"],
-  ['.write-btn[data-cmd="superscript"]', "Superscript"],
-  [".write-color", "Color"],
-  ['.write-btn[data-cmd="justifyLeft"]', "Align left"],
-  ['.write-btn[data-cmd="justifyCenter"]', "Align center"],
-  ['.write-btn[data-cmd="justifyRight"]', "Align right"],
-  ['.write-btn[data-cmd="insertUnorderedList"]', "Bulleted list"],
-  ['.write-btn[data-cmd="insertOrderedList"]', "Numbered list"],
-  ['.write-btn[data-cmd="outdent"]', "Decrease indent"],
-  ['.write-btn[data-cmd="indent"]', "Increase indent"],
-  [".write-link-btn", "Insert / edit link"],
-  [".write-fancytext-btn", "Insert FancyText"],
-  [".write-clipart-btn", "Insert Clipart"],
-  ['.write-btn[data-cmd="undo"]', "Undo"],
-  ['.write-btn[data-cmd="redo"]', "Redo"],
-  [".write-find-btn", "Find & replace (Ctrl/⌘+F)"],
-  [".write-print-btn", "Print (Ctrl/⌘+P)"],
-];
-
-function wireToolbarTooltips(tb) {
-  for (const [sel, text] of TOOLBAR_TOOLTIPS) {
-    const el = tb.querySelector(sel);
-    if (el) tooltip(el, text);
-  }
-}
-
 // Toolbar uses document.execCommand — deprecated but still universally
 // supported, and the only zero-build option for inline rich-text editing.
-// Each button keeps focus on the editor so the command runs against the
-// live selection (mousedown→preventDefault prevents the click from
-// stealing focus, then the click handler runs the command).
-function wireToolbar(entry) {
-  const tb = entry.toolbar;
-  if (!tb) return;
+// Buttons keep focus on the editor by preventDefault'ing mousedown so
+// the click handler runs the command against the live selection.
+function wireEditorEvents(entry) {
   const editor = entry.editor;
+  if (!editor) return;
 
-  wireToolbarTooltips(tb);
-
-  for (const btn of tb.querySelectorAll(".write-btn[data-cmd]")) {
-    const cmd = btn.dataset.cmd;
-    btn.addEventListener("mousedown", (e) => e.preventDefault());
-    btn.addEventListener("click", () => {
-      editor.focus();
-      document.execCommand(cmd, false, null);
-      refreshActiveState(entry);
-    });
-  }
-
-  const blockStyle = tb.querySelector(".write-block-style");
-  blockStyle?.addEventListener("change", () => {
-    editor.focus();
-    // formatBlock takes either '<H1>' or 'H1' depending on the browser —
-    // angle-bracketed form works in every engine we care about.
-    document.execCommand("formatBlock", false, "<" + blockStyle.value + ">");
-  });
-
-  const fontFamily = tb.querySelector(".write-font-family");
-  fontFamily?.addEventListener("change", () => {
-    editor.focus();
-    document.execCommand("fontName", false, fontFamily.value);
-  });
-
-  const fontSize = tb.querySelector(".write-font-size");
-  fontSize?.addEventListener("change", () => {
-    editor.focus();
-    document.execCommand("fontSize", false, fontSize.value);
-  });
-
-  const color = tb.querySelector(".write-color");
-  color?.addEventListener("input", () => {
-    editor.focus();
-    document.execCommand("foreColor", false, color.value);
-  });
-
-  const ftBtn = tb.querySelector(".write-fancytext-btn");
-  ftBtn?.addEventListener("click", async () => {
-    // Save the current Range before the dialog steals focus.
-    const savedRange = savedRangeWithin(entry.root, editor);
-    const { openFancyTextPicker, renderFancyText } = await import("../../fancytext.js");
-    const result = await openFancyTextPicker({ initialText: "", initialStyle: null });
-    if (!result) {
-      editor.focus();
-      return;
-    }
-    const svg = renderFancyText(result.text, result.styleId);
-    if (!svg) return;
-    editor.focus();
-    insertNodeAtRange(entry.root, editor, svg, savedRange);
+  editor.addEventListener("input", () => {
+    markDocumentEdited(entry.win);
     scheduleSave(entry);
     updateStatus(entry);
   });
-
-  const linkBtn = tb.querySelector(".write-link-btn");
-  linkBtn?.addEventListener("click", () => openLinkDialog(entry));
-
-  const findBtn = tb.querySelector(".write-find-btn");
-  findBtn?.addEventListener("click", async () => {
-    const { openFind } = await import("./find.js");
-    openFind(entry);
-  });
-
-  const printBtn = tb.querySelector(".write-print-btn");
-  printBtn?.addEventListener("click", () => printEntry(entry));
+  editor.addEventListener("blur", () => flushSave(entry));
 
   // Cmd/Ctrl+F (and Cmd/Ctrl+H for replace) toggles the find panel.
   // Listen on the editor + the panel area so the shortcut works
   // whether focus is in the editor body or the find inputs.
-  entry.editor.addEventListener("keydown", async (e) => {
+  editor.addEventListener("keydown", async (e) => {
     if (historyKeydown(entry.history, e)) return;
     if (!(e.metaKey || e.ctrlKey)) return;
     if (e.key === "f" || e.key === "F") {
@@ -545,26 +785,6 @@ function wireToolbar(entry) {
     updateStatus(entry);
   };
 
-  const cpBtn = tb.querySelector(".write-clipart-btn");
-  cpBtn?.addEventListener("click", async () => {
-    const savedRange = savedRangeWithin(entry.root, editor);
-    const { openClipartPicker } = await import("../../clipart.js");
-    const result = await openClipartPicker();
-    if (!result) {
-      editor.focus();
-      return;
-    }
-    const img = document.createElement("img");
-    img.src = result.dataUrl;
-    img.alt = result.title;
-    img.className = "clipart";
-    img.setAttribute("data-clipart-id", result.id);
-    editor.focus();
-    insertNodeAtRange(entry.root, editor, img, savedRange);
-    scheduleSave(entry);
-    updateStatus(entry);
-  });
-
   document.addEventListener("selectionchange", () => {
     if (!editor.isConnected) return;
     if (!selectionInside(entry.root, editor)) return;
@@ -576,7 +796,7 @@ function wireToolbar(entry) {
   // javascript: URLs. Plain-text paste (Ctrl/Shift+V) bypasses this
   // path and inserts text only.
   editor.addEventListener("paste", (e) => {
-    if (entry.writable === false) return;
+    if (entry.state.writable === false) return;
     const cd = e.clipboardData;
     if (!cd) return;
     if (e.shiftKey) {
@@ -673,6 +893,44 @@ function wireToolbar(entry) {
     updateStatus(entry);
     import("./float.js").then(({ hideFloatPopover }) => hideFloatPopover(entry));
   });
+}
+
+async function insertFancyText(entry) {
+  // Save the current Range before the dialog steals focus.
+  const editor = entry.editor;
+  const savedRange = savedRangeWithin(entry.root, editor);
+  const { openFancyTextPicker, renderFancyText } = await import("../../fancytext.js");
+  const result = await openFancyTextPicker({ initialText: "", initialStyle: null });
+  if (!result) {
+    editor.focus();
+    return;
+  }
+  const svg = renderFancyText(result.text, result.styleId);
+  if (!svg) return;
+  editor.focus();
+  insertNodeAtRange(entry.root, editor, svg, savedRange);
+  scheduleSave(entry);
+  updateStatus(entry);
+}
+
+async function insertClipart(entry) {
+  const editor = entry.editor;
+  const savedRange = savedRangeWithin(entry.root, editor);
+  const { openClipartPicker } = await import("../../clipart.js");
+  const result = await openClipartPicker();
+  if (!result) {
+    editor.focus();
+    return;
+  }
+  const img = document.createElement("img");
+  img.src = result.dataUrl;
+  img.alt = result.title;
+  img.className = "clipart";
+  img.setAttribute("data-clipart-id", result.id);
+  editor.focus();
+  insertNodeAtRange(entry.root, editor, img, savedRange);
+  scheduleSave(entry);
+  updateStatus(entry);
 }
 
 // Link dialog. Three flows in one entry point:
@@ -922,50 +1180,49 @@ function insertNodeAtRange(root, editor, node, range) {
   sel.addRange(place);
 }
 
+// Refresh reactive is-active flags + block-style select to match the
+// browser's current command state for the live selection. Driven by
+// selectionchange + after every toolbar click.
 function refreshActiveState(entry) {
-  const tb = entry.toolbar;
-  if (!tb) return;
-  for (const btn of tb.querySelectorAll(".write-btn[data-cmd]")) {
-    const cmd = btn.dataset.cmd;
+  const next = {};
+  for (const spec of [...TEXT_FORMAT_BTNS, ...PARA_FORMAT_BTNS, ...LIST_INDENT_BTNS, ...UNDO_REDO_BTNS]) {
     try {
-      btn.dataset.active = String(!!document.queryCommandState(cmd));
+      next[spec.cmd] = !!document.queryCommandState(spec.cmd);
     } catch {
-      /* unsupported command — leave alone */
+      next[spec.cmd] = false;
     }
   }
-  const blockStyle = tb.querySelector(".write-block-style");
-  if (blockStyle) {
-    let cur = "";
-    try {
-      cur = (document.queryCommandValue("formatBlock") || "").toUpperCase();
-    } catch {
-      /* swallow */
-    }
-    // Browsers return either 'h1' or '<h1>' — normalize both. Empty
-    // string (or 'div') means "no block style applied" → Paragraph.
-    cur = cur.replace(/[<>]/g, "");
-    if (!cur || cur === "DIV") cur = "P";
-    const opt = blockStyle.querySelector(`option[value="${cur}"]`);
-    if (opt) blockStyle.value = cur;
+  entry.state.activeCmds = next;
+  let cur = "";
+  try {
+    cur = (document.queryCommandValue("formatBlock") || "").toUpperCase();
+  } catch {
+    /* swallow */
   }
+  // Browsers return either 'h1' or '<h1>' — normalize both. Empty
+  // string (or 'div') means "no block style applied" → Paragraph.
+  cur = cur.replace(/[<>]/g, "");
+  if (!cur || cur === "DIV") cur = "P";
+  if (BLOCK_STYLES.some((b) => b.value === cur)) entry.state.blockStyle = cur;
 }
 
 function applyWritability(entry) {
   if (!entry.editor) return;
-  const writable = isWritablePath(entry.path);
-  entry.writable = writable;
+  const writable = isWritablePath(entry.state.path);
+  entry.state.writable = writable;
   entry.editor.setAttribute("contenteditable", writable ? "true" : "false");
-  if (entry.banner) entry.banner.hidden = writable;
-  if (entry.toolbar) {
-    for (const el of entry.toolbar.querySelectorAll("button, select, cb-select, input")) {
-      el.disabled = !writable;
-    }
+  // Banner text is owned by setBanner; for read-only files we want the
+  // default "lives on another machine" message.
+  if (!writable) {
+    setBanner(entry, "Read only — this file lives on another machine.");
+  } else {
+    setBanner(entry, null);
   }
 }
 
 function updateTitle(entry) {
   if (!entry.win) return;
-  entry.win.setTitle(pathLabel(entry.path));
+  entry.win.setTitle(pathLabel(entry.state.path));
 }
 
 async function loadInto(entry) {
@@ -1050,7 +1307,7 @@ function flushSave(entry) {
     entry.saveTimer = null;
   }
   if (!entry.editor || !entry.id) return;
-  if (entry.writable === false) return;
+  if (entry.state.writable === false) return;
   // editor.innerHTML reads, not assigns — safe. Find highlights are
   // presentation-only and stripped through a clone so the live panel
   // isn't disturbed mid-search.
@@ -1067,8 +1324,8 @@ function showSaveErrorToast(entry, err) {
   toast.className = "cb-toast";
   const msg =
     err && err.code === "EROFS"
-      ? `"${pathLabel(entry.path)}" is read-only — changes not saved.`
-      : `Could not save "${pathLabel(entry.path)}".`;
+      ? `"${pathLabel(entry.state.path)}" is read-only — changes not saved.`
+      : `Could not save "${pathLabel(entry.state.path)}".`;
   toast.textContent = msg;
   document.body.appendChild(toast);
   setTimeout(() => toast.remove(), 5000);
@@ -1101,31 +1358,23 @@ function scheduleSave(entry) {
 // Single owner of the read-only banner: null hides it, a string shows it.
 // Used for both file-readonly and collab connecting/disconnected states.
 function setBanner(entry, text) {
-  if (!entry.banner) return;
   if (text) {
-    entry.banner.textContent = text;
-    entry.banner.hidden = false;
+    entry.state.bannerText = text;
+    entry.state.bannerVisible = true;
   } else {
-    entry.banner.hidden = true;
+    entry.state.bannerVisible = false;
   }
 }
 
 function updateStatus(entry) {
-  if (!entry.status) return;
-  const wordsEl = entry.status.querySelector(".write-words");
-  const charsEl = entry.status.querySelector(".write-chars");
-  const readEl = entry.status.querySelector(".write-readtime");
-  const pathEl = entry.status.querySelector(".write-path");
   const { words, chars } = countDoc(entry.editor);
-  if (wordsEl) wordsEl.textContent = words + (words === 1 ? " word" : " words");
-  if (charsEl) charsEl.textContent = chars + (chars === 1 ? " char" : " chars");
+  entry.state.wordsText = words + (words === 1 ? " word" : " words");
+  entry.state.charsText = chars + (chars === 1 ? " char" : " chars");
   // Reading time at ~225 wpm. Floor < 1 min reads as "<1 min" so a
   // sub-minute doc doesn't disappear into "0 min".
-  if (readEl) {
-    const mins = words / 225;
-    readEl.textContent = mins < 1 ? "<1 min" : Math.round(mins) + " min";
-  }
-  if (pathEl) pathEl.textContent = entry.path || "";
+  const mins = words / 225;
+  entry.state.readTimeText = mins < 1 ? "<1 min" : Math.round(mins) + " min";
+  entry.state.pathText = entry.state.path || "";
 }
 
 function countDoc(editor) {

@@ -190,7 +190,15 @@ function writeStyleProp(el, style) {
     if (g) rest.gap = `${g.row}px ${g.column}px`;
   }
 
-  const css = activeCss.current;
+  // Capture the per-window emotion css() at first style-write (when
+  // activeCss.current is live — set by defineApp/text/filer/etc.
+  // around the synchronous Solid render call). Later effect-driven
+  // re-runs for reactive style props happen OUTSIDE that scope and
+  // would otherwise see activeCss.current === null, silently dropping
+  // the emotion class. Stashing on the element keeps the right
+  // instance per-window without leaking across apps.
+  if (!el._pcuiCss && activeCss.current) el._pcuiCss = activeCss.current;
+  const css = el._pcuiCss || activeCss.current;
   const cls = [];
   if (css) cls.push(css(rest));
   if (state === "active") cls.push("is-active");

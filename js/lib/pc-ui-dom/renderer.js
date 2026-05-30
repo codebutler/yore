@@ -34,7 +34,14 @@ const IDL_PROPS = new Set(["checked", "value", "selected", "disabled", "name", "
 
 const renderer = createRenderer({
   createElement(kind) {
-    const tag = KIND_TO_TAG[kind] || "div";
+    // Universal primitives go through KIND_TO_TAG (kind=box → <div>,
+    // kind=text → <span>, kind=image → <span>, kind=canvas → <canvas>,
+    // form kinds → <input>/<select>/<option>). Anything else with a
+    // dash is treated as a custom-element tag and used verbatim —
+    // lets widgets embed system chrome (cb-toolbar, cb-tabs,
+    // cb-statusbar, cb-empty, …) without growing the KIND_TO_TAG
+    // table.
+    const tag = KIND_TO_TAG[kind] || (kind.includes("-") ? kind : "div");
     const el = document.createElement(tag);
     el.dataset.pcui = kind;
     return el;

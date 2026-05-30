@@ -38,3 +38,4 @@ export { Canvas } from "./widgets/canvas.js";
 export { Checkbox } from "./widgets/checkbox.js";
 export { Radio } from "./widgets/radio.js";
 export { Select } from "./widgets/select.js";
+export { TextField } from "./widgets/text-field.js";

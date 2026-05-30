@@ -23,9 +23,9 @@ import { importCss } from "../../css-import.js";
 const styleSheet = importCss(import.meta.url, "./style.css");
 const tableSheet = importCss(import.meta.url, "../../../css/cb-table.css");
 
-import { mountWindow, getSingletonWindow } from "../../app-mount.js";
+import { getSingletonWindow } from "../../app-mount.js";
+import { defineLegacyApp } from "pc-ui";
 import { tooltip } from "../../tooltip.js";
-import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { alertDialog, confirmDialog, promptDialog } from "../../dialog.js";
 import {
   APPS,
@@ -253,35 +253,41 @@ export function create() {
   let tabsEl = null; // <cb-tabs>
   let tabController = null; // { unmount() } for the live tab
 
+  // Lifted from the legacy mountWindow flow onto pc-ui's defineApp via
+  // the defineLegacyApp adapter — the buildBody / setup pair stays the
+  // same shape, just routed through the Solid root + shadow-root
+  // isolation pipeline. switchTab still runs after the body lands so
+  // the initial tab repaints once the window is live.
+  const _legacy = defineLegacyApp({
+    id: APP_ID,
+    title: TITLE,
+    singleton: true,
+    minimized: true,
+    minWidth: 560,
+    minHeight: 360,
+    width: 720,
+    height: 480,
+    isolated: true,
+    styles: [styleSheet, tableSheet],
+    body: buildBody,
+    setup: (w) => {
+      win = w;
+    },
+  });
+  const _baseInst = _legacy.create();
+
   function isVisible() {
     const w = win || getSingletonWindow(APP_ID);
     return !!(w && !w.classList.contains("minimized") && !w.dataset.closed);
   }
 
   async function show() {
-    const mounted = await mountWindow({
-      app: APP_ID,
-      title: TITLE,
-      singleton: true,
-      minimized: true,
-      minWidth: 560,
-      minHeight: 360,
-      width: 720,
-      height: 480,
-      isolated: true,
-      styles: [styleSheet, tableSheet],
-      body: buildBody,
-      setup: (w) => {
-        win = w;
-      },
-    });
-    win = mounted;
-    showWindowGroup(win);
+    await _baseInst.show();
     switchTab(activeTab);
   }
 
   function hide() {
-    if (win) hideWindowGroup(win);
+    _baseInst.hide();
     if (tabController) {
       tabController.unmount();
       tabController = null;
@@ -296,7 +302,7 @@ export function create() {
       tabController.unmount();
       tabController = null;
     }
-    if (win) hideWindowGroup(win);
+    _baseInst.onQuit();
   }
 
   function buildBody() {

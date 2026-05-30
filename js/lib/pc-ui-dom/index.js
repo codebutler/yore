@@ -16,6 +16,7 @@
 // pc-ui-canvas depending on the host page.
 
 export { defineApp } from "./define-app.js";
+export { defineLegacyApp } from "./define-legacy-app.js";
 export { useKeyHandler } from "./use-key-handler.js";
 export { importCss } from "../../css-import.js";
 export { h } from "./renderer.js";

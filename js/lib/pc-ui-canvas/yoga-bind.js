@@ -655,6 +655,15 @@ export function createYogaNode(type) {
   if (Yoga.BOX_SIZING_CONTENT_BOX != null && n.setBoxSizing) {
     n.setBoxSizing(Yoga.BOX_SIZING_CONTENT_BOX);
   }
+  // CSS default is `position: static`; yoga defaults to RELATIVE,
+  // which honors top/right/bottom/left edges. Without flipping to
+  // STATIC, tests that set `top/left` without `position: relative`
+  // (which the CSS spec says ignores those edges) shift in our
+  // render. Yoga's STATIC is exactly the right behavior — no offset
+  // from in-flow position.
+  if (Yoga.POSITION_TYPE_STATIC != null && n.setPositionType) {
+    n.setPositionType(Yoga.POSITION_TYPE_STATIC);
+  }
   return n;
 }
 

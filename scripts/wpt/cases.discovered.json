@@ -5,6 +5,7 @@
     "border-radius-013.html",
     "background-origin-001.html",
     "border-image-repeat-space-5-ref-1.html",
+    "background-image-004.html",
     "background-attachment-local-hidden.html",
     "border-image-repeat-space-4-ref-2.html",
     "background-size-016.html",
@@ -67,6 +68,7 @@
     "background-rounded-image-clip-001.html",
     "border-image-004.html",
     "background-size-applies-to-block.htm",
+    "background-image-002.html",
     "border-image-outset-001.htm",
     "background-size-001.html",
     "border-image-repeat-round-1.html",
@@ -154,6 +156,7 @@
     "background-size-005.html",
     "background-size-aspect-ratio.htm",
     "border-image-repeat-space-6-ref.html",
+    "background-image-003.html",
     "background-none-none-and-color.html",
     "background-size-007.html",
     "background-color-body-propagation-001.html",
@@ -193,6 +196,7 @@
     "border-radius-applies-to-004.htm",
     "background-repeat-space-2-ref.html",
     "border-image-repeat_repeatnegx_none_50px.html",
+    "background-image-001.html",
     "border-image-slice-fill-003.html",
     "border-image-repeat-space-1-ref.html",
     "box-shadow-invalid-001.html",
@@ -650,13 +654,6 @@
       "diffPx": 25155,
       "total": 480000,
       "pct": "5.241",
-      "maxDelta": 255
-    },
-    {
-      "path": "background-image-004.html",
-      "diffPx": 15000,
-      "total": 480000,
-      "pct": "3.125",
       "maxDelta": 255
     },
     {
@@ -1343,13 +1340,6 @@
       "diffPx": 22500,
       "total": 480000,
       "pct": "4.688",
-      "maxDelta": 255
-    },
-    {
-      "path": "background-image-002.html",
-      "diffPx": 15000,
-      "total": 480000,
-      "pct": "3.125",
       "maxDelta": 255
     },
     {
@@ -2137,13 +2127,6 @@
       "maxDelta": 255
     },
     {
-      "path": "background-image-003.html",
-      "diffPx": 15000,
-      "total": 480000,
-      "pct": "3.125",
-      "maxDelta": 255
-    },
-    {
       "path": "ttwf-css3background-border-color.htm",
       "diffPx": 20,
       "total": 480000,
@@ -2624,13 +2607,6 @@
       "diffPx": 8096,
       "total": 480000,
       "pct": "1.687",
-      "maxDelta": 255
-    },
-    {
-      "path": "background-image-001.html",
-      "diffPx": 15000,
-      "total": 480000,
-      "pct": "3.125",
       "maxDelta": 255
     },
     {

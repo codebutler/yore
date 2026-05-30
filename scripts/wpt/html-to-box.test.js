@@ -229,16 +229,22 @@ test("buildBoxTree: margin → tracked, not skipped (yoga honors it)", () => {
   expect(out.skipReason).toBeNull();
 });
 
-test("buildBoxTree: missing `display` → skipReason", () => {
+test("buildBoxTree: missing `display` → adapter injects flex column default", () => {
   // pc-ui-canvas only paints flex / grid. A `<div>` without an
-  // explicit display declaration would render as block in a real
-  // browser; rather than mis-render it as flex, the adapter skips.
+  // explicit display declaration in the WPT corpus would render as
+  // block in Chromium — we can't paint that. So the adapter (NOT
+  // the renderer) fills in `display: flex; flex-direction: column`
+  // wherever the test omits one. Tests that DO declare display get
+  // their value; tests that set it to a non-flex/grid value still
+  // skip via the explicit-value gate.
   const out = buildBoxTree(`
     <html><head><style>
       #t { background-color: red; height: 100px; width: 100px; }
     </style></head><body><div id="t"></div></body></html>
   `);
-  expect(out.skipReason).toMatch(/missing explicit display/);
+  expect(out.skipReason).toBeNull();
+  expect(out.tree.children[0].style.display).toBe("flex");
+  expect(out.tree.children[0].style.flexDirection).toBe("column");
 });
 
 test("buildBoxTree: <table> → skipReason set", () => {
@@ -269,14 +275,18 @@ test("buildBoxTree: pseudo-class selector marks rule unsupported but no skip if 
 
 // ── buildBoxTree: real WPT fixtures ──────────────────────────────────
 
-test("buildBoxTree: real WPT background-clip-002 → skipped (no explicit display)", () => {
-  // The fixture's divs don't set display; pc-ui-canvas only paints
-  // flex/grid, so the adapter skips rather than mis-renders.
+test("buildBoxTree: real WPT background-clip-002 → renderable (default flex)", () => {
+  // The fixture's divs don't set display; the adapter fills in
+  // `display: flex; flex-direction: column` so the box stack flows
+  // the same way Chromium's default block layout does.
   const out = buildBoxTree(readFixture("background-clip-002.html"));
-  expect(out.skipReason).toMatch(/missing explicit display/);
+  expect(out.skipReason).toBeNull();
 });
 
-test("buildBoxTree: real WPT background-clip-002-ref → skipped (no explicit display)", () => {
+test("buildBoxTree: real WPT background-clip-002-ref → renderable (default flex)", () => {
   const out = buildBoxTree(readFixture("reference/background-clip-002-ref.html"));
-  expect(out.skipReason).toMatch(/missing explicit display/);
+  expect(out.skipReason).toBeNull();
+  const styled = out.tree.children.find((c) => c.style.backgroundColor);
+  expect(styled).toBeTruthy();
+  expect(styled.style.backgroundColor).toMatchObject(GREEN);
 });

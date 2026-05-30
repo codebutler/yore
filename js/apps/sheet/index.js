@@ -210,6 +210,13 @@ export function create() {
   // connects / drops. Flipping entry.ui.writable cascades through every
   // chrome control's `disabled` thunk via Solid.
   function setPeerEditable(entry, editable) {
+    // Mirror BOTH: ui.writable drives chrome reactivity (toolbar
+    // disabled / formula-bar readOnly), entry.writable is the legacy
+    // gate read by the imperative cell-mutation paths
+    // (applyCellMutation / setCellValue / enterEdit / flushSave /
+    // start*Resize / dblclick). Updating only ui would unlock the
+    // chrome but silently drop every write.
+    entry.writable = editable;
     entry.ui.writable = editable;
   }
 

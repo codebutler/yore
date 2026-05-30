@@ -141,7 +141,7 @@ const BLUE = { type: "rgb", r: 0, g: 0, b: 255, alpha: 1 };
 test("buildBoxTree: id rule applied, key camelCased", () => {
   const out = buildBoxTree(`
     <html><head><style>
-      #t { background-color: red; height: 100px; width: 100px; }
+      #t { display: flex; background-color: red; height: 100px; width: 100px; }
     </style></head><body><div id="t"></div></body></html>
   `);
   expect(out.skipReason).toBeNull();
@@ -153,6 +153,7 @@ test("buildBoxTree: id rule applied, key camelCased", () => {
 test("buildBoxTree: nested divs preserved", () => {
   const out = buildBoxTree(`
     <html><head><style>
+      div { display: flex; }
       #outer { background-color: red; }
       #inner { background-color: green; }
     </style></head><body>
@@ -169,7 +170,7 @@ test("buildBoxTree: nested divs preserved", () => {
 test("buildBoxTree: id > class > tag specificity", () => {
   const out = buildBoxTree(`
     <html><head><style>
-      div { color: blue; }
+      div { display: flex; color: blue; }
       .c { color: green; }
       #i { color: red; }
     </style></head><body>
@@ -186,22 +187,23 @@ test("buildBoxTree: inline style trumps stylesheet", () => {
     <html><head><style>
       #t { color: red; }
     </style></head><body>
-      <div id="t" style="color: blue"></div>
+      <div id="t" style="display: flex; color: blue"></div>
     </body></html>
   `);
   expect(out.tree.children[0].style.color).toBe("blue");
 });
 
-test("buildBoxTree: <p> instruction is rendered as an unstyled box (no skip)", () => {
+test("buildBoxTree: explicit display: flex passes the gate; <p> prose is dropped", () => {
+  // The discovery harness's NORMALIZE_CSS hides body>p, so the prose
+  // instruction never renders. The adapter still includes <p> as an
+  // empty (zero-size) box; the styled div is the second child.
   const out = buildBoxTree(`
     <html><body>
-      <p>Test passes if there is a red square.</p>
-      <div id="t" style="width: 100px; height: 100px; background-color: red"></div>
+      <p style="display: flex">Test passes if there is a red square.</p>
+      <div id="t" style="display: flex; width: 100px; height: 100px; background-color: red"></div>
     </body></html>
   `);
   expect(out.skipReason).toBeNull();
-  // <p> renders as a box (no text content, no style → zero-size); the
-  // styled <div> is the second child.
   expect(out.tree.children.length).toBe(2);
   // Inline style → string
   expect(out.tree.children[1].style.backgroundColor).toBe("red");
@@ -210,7 +212,7 @@ test("buildBoxTree: <p> instruction is rendered as an unstyled box (no skip)", (
 test("buildBoxTree: position:absolute → tracked, not skipped (yoga honors it)", () => {
   const out = buildBoxTree(`
     <html><head><style>
-      #t { position: absolute; top: 10px; }
+      #t { display: flex; position: absolute; top: 10px; }
     </style></head><body>
       <div id="t"></div>
     </body></html>
@@ -221,10 +223,22 @@ test("buildBoxTree: position:absolute → tracked, not skipped (yoga honors it)"
 test("buildBoxTree: margin → tracked, not skipped (yoga honors it)", () => {
   const out = buildBoxTree(`
     <html><head><style>
-      div { margin: 10px; }
+      div { display: flex; margin: 10px; }
     </style></head><body><div></div></body></html>
   `);
   expect(out.skipReason).toBeNull();
+});
+
+test("buildBoxTree: missing `display` → skipReason", () => {
+  // pc-ui-canvas only paints flex / grid. A `<div>` without an
+  // explicit display declaration would render as block in a real
+  // browser; rather than mis-render it as flex, the adapter skips.
+  const out = buildBoxTree(`
+    <html><head><style>
+      #t { background-color: red; height: 100px; width: 100px; }
+    </style></head><body><div id="t"></div></body></html>
+  `);
+  expect(out.skipReason).toMatch(/missing explicit display/);
 });
 
 test("buildBoxTree: <table> → skipReason set", () => {
@@ -255,20 +269,14 @@ test("buildBoxTree: pseudo-class selector marks rule unsupported but no skip if 
 
 // ── buildBoxTree: real WPT fixtures ──────────────────────────────────
 
-test("buildBoxTree: real WPT background-clip-002 → renderable (position relative)", () => {
+test("buildBoxTree: real WPT background-clip-002 → skipped (no explicit display)", () => {
+  // The fixture's divs don't set display; pc-ui-canvas only paints
+  // flex/grid, so the adapter skips rather than mis-renders.
   const out = buildBoxTree(readFixture("background-clip-002.html"));
-  // position:relative no longer trips the skip filter — yoga can lay
-  // it out, and the diff bucket sweep tells us if pixels match.
-  expect(out.skipReason).toBeNull();
+  expect(out.skipReason).toMatch(/missing explicit display/);
 });
 
-test("buildBoxTree: real WPT background-clip-002-ref → renderable subset", () => {
-  // The reference for background-clip-002 is a plain green div with
-  // width/height + a `<p>` instruction (now also a child box). No skip.
+test("buildBoxTree: real WPT background-clip-002-ref → skipped (no explicit display)", () => {
   const out = buildBoxTree(readFixture("reference/background-clip-002-ref.html"));
-  expect(out.skipReason).toBeNull();
-  // <p> instruction + the green box — find the one with a styled bg.
-  const styled = out.tree.children.find((c) => c.style.backgroundColor);
-  expect(styled).toBeTruthy();
-  expect(styled.style.backgroundColor).toMatchObject(GREEN);
+  expect(out.skipReason).toMatch(/missing explicit display/);
 });

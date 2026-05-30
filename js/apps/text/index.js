@@ -6,9 +6,30 @@
 // The cb-statusbar shows live line/col + word/char counts driven off the
 // editor's update listener. Replaces the role Notes used to play for
 // plain `.txt` files.
+//
+// Real-port to pc-ui: defineApp is singleton-only and doesn't fit a
+// multi-instance document app, so Text drives mountWindow directly per
+// file but builds each window's body declaratively via h() / VStack /
+// Statusbar — the renderer hooks into the per-window emotion instance
+// the same way defineApp would. Reactive state (createMutable on the
+// entry) drives the banner text, preview pane visibility, statusbar
+// counts and share-status chip; the CodeMirror editor host and the
+// preview iframe are mounted through ref callbacks (their APIs are
+// imperative).
 
-import { importCss } from "../../css-import.js";
+import { createMutable, createEffect } from "solid-js";
+import { importCss, h, VStack, Statusbar } from "pc-ui";
+import { render } from "../../lib/pc-ui-dom/renderer.js";
+import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
+import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
+import { makeEmotionInstance } from "../../lib/pc-ui-dom/emotion-css.js";
 import { tooltip } from "../../tooltip.js";
+
+// pc-ui's body wrapper sheet (defineApp's default; multi-instance apps
+// can't use defineApp, but they still want the same `.pcui-app-body`
+// reset/flex column behavior since the body component uses it).
+const appBodySheet = importCss(import.meta.url, "../../lib/pc-ui-styles/app-body.css");
+
 // Adopted into this window's shadow root by mountWindow (via the manifest's
 // `styles`), not the global document — the window is isolated, so the
 // page's CSS can't leak in and ours can't leak out. Tokens/cursor vars
@@ -28,7 +49,6 @@ import { followById } from "../../follow-by-id.js";
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.js";
 import { on as busOn } from "../../bus.js";
 import { mountWindow, getAllInstanceWindows } from "../../app-mount.js";
-import { loadTemplate } from "../../template-loader.js";
 import { markDocumentEdited } from "../../document-window.js";
 import { mdToHtml, wrapMarkdownHtml } from "../../markdown.js";
 import { wireSplitter } from "../../splitter.js";
@@ -166,6 +186,12 @@ export function create() {
         entry.editor?.destroy();
       } catch {}
       entry.editor = null;
+      // Tear down the Solid root so reactive bindings / effects are GC'd
+      // along with the cb-window.
+      try {
+        entry.disposeRoot?.();
+      } catch {}
+      entry.disposeRoot = null;
     });
     window.addEventListener("pagehide", onPageHide);
   }
@@ -208,32 +234,71 @@ export function create() {
       width: wide ? 760 : 480,
       height: wide ? 460 : 360,
       isolated: true,
-      styles: [styleSheet],
-      body: () => loadTemplate("js/apps/text/template.html", "tpl-text"),
+      // pc-ui base body sheet first, then our app sheet.
+      styles: [appBodySheet, styleSheet],
+      body: () => {
+        // The body holds a single placeholder div. The setup callback
+        // (which runs after the shadow root + adopted sheets are in
+        // place) renders the Solid tree into it.
+        const container = document.createElement("div");
+        container.classList.add("pcui-app-body");
+        return container;
+      },
       setup: (mountedWin, root) => {
+        // Reactive per-window state, driven by the Solid effects in the
+        // body component. Imperative refs (editor host, banner element,
+        // preview iframe, splitter, share-status chip) are populated via
+        // ref callbacks inside the component.
+        const state = createMutable({
+          /** @type {string|null} */
+          path: entryStat.path,
+          /** @type {string|null} */
+          bannerText: null,
+          previewOn: true,
+          lineColText: "Line 1, Col 1",
+          wordsText: "0 words",
+          charsText: "0 chars",
+        });
+
         const entry = {
           win: mountedWin,
           root,
+          state,
           editor: null,
-          editorMount: null,
-          banner: null,
-          lineCol: null,
-          words: null,
-          chars: null,
-          split: null,
-          areaWrap: null,
-          splitter: null,
-          preview: null,
-          previewFrame: null,
+          editorHost: null,
+          areaWrapEl: null,
+          splitEl: null,
+          splitterEl: null,
+          previewFrameEl: null,
+          shareStatusEl: null,
           previewTimer: null,
           lastPreview: null,
-          previewToggle: null,
-          previewOn: true,
           saveTimer: null,
+          disposeRoot: null,
           id,
-          path: entryStat.path,
+          get path() {
+            return state.path;
+          },
+          set path(v) {
+            state.path = v;
+          },
         };
         mountedWin._instance = entry;
+
+        // Render the declarative body. createRoot keeps the reactive
+        // graph alive past this synchronous call (Solid's render()
+        // already wraps an internal createRoot, so we capture its
+        // disposer through render's return value).
+        activeWin.current = mountedWin;
+        activeCss.current = makeEmotionInstance(/** @type {any} */ (mountedWin).$root);
+        try {
+          const container = root.querySelector(".pcui-app-body");
+          entry.disposeRoot = render(() => TextBody(entry), container);
+        } finally {
+          activeWin.current = null;
+          activeCss.current = null;
+        }
+
         entry.ready = wireTextWindow(entry);
       },
     });
@@ -269,39 +334,6 @@ export function create() {
   }
 
   async function wireTextWindow(entry) {
-    entry.editorMount = entry.root.querySelector(".text-area-wrap");
-    entry.banner = entry.root.querySelector(".text-banner");
-    entry.lineCol = entry.root.querySelector(".text-linecol");
-    entry.words = entry.root.querySelector(".text-words");
-    entry.chars = entry.root.querySelector(".text-chars");
-    entry.split = entry.root.querySelector(".text-split");
-    entry.areaWrap = entry.editorMount;
-    entry.splitter = entry.root.querySelector(".text-splitter");
-    entry.preview = entry.root.querySelector(".text-preview");
-    entry.previewFrame = entry.root.querySelector(".text-preview-frame");
-    entry.previewToggle = entry.root.querySelector(".text-preview-toggle");
-    entry.previewToggle?.addEventListener("click", () => {
-      entry.previewOn = !entry.previewOn;
-      syncPreview(entry);
-    });
-    wireSplitter(entry.splitter, {
-      axis: "x",
-      getSize: () => entry.areaWrap.getBoundingClientRect().width,
-      setSize: (px) => {
-        const total = entry.split.getBoundingClientRect().width;
-        if (total <= 0) return;
-        const ratio = clampSplit(px / total);
-        applySplit(entry, ratio);
-        try {
-          localStorage.setItem(SPLIT_KEY, ratio.toFixed(4));
-        } catch {}
-      },
-    });
-    // Session status indicator — hidden until a session starts. Clicking
-    // it toggles the share-info dialog (created when sharing starts).
-    entry.shareStatus = entry.root.querySelector("cb-share-status");
-    entry.shareStatus?.addEventListener("click", () => entry.shareInfo?.toggle());
-
     // Load the file BEFORE mounting CM so the initial doc is the file's
     // content (avoids one "" → body setValue churn). loadFileBody is
     // safe to call before the editor exists — it just stashes the body.
@@ -319,7 +351,7 @@ export function create() {
     //   onSelectionChange — cursor moves without typing; refreshes the
     //                    line/col counter.
     entry.editor = createCodeEditor({
-      parent: entry.editorMount,
+      parent: entry.editorHost,
       doc: initial,
       language: languageForPath(entry.path),
       readOnly: !isWritablePath(entry.path),
@@ -355,7 +387,7 @@ export function create() {
       entry.id,
       /** @type {any} */ ({
         onPath: (newPath) => {
-          entry.path = newPath;
+          entry.state.path = newPath;
           updateTitle(entry);
           applyWritability(entry);
           // A rename can change the extension (e.g. notes.txt → notes.md),
@@ -377,19 +409,14 @@ export function create() {
   // eye button itself shows for any previewable file. Called on load,
   // rename, and toggle.
   function syncPreview(entry) {
-    if (!entry.preview) return;
-    const kind = previewKindForPath(entry.path);
-    const active = !!kind && entry.previewOn;
-    if (entry.previewToggle) entry.previewToggle.hidden = !kind;
-    updateToggleButton(entry);
-    entry.preview.hidden = !active;
-    if (entry.splitter) entry.splitter.hidden = !active;
+    const kind = previewKindForPath(entry.state.path);
+    const active = !!kind && entry.state.previewOn;
     if (active) {
       applySplit(entry, storedSplit());
       renderPreview(entry);
     } else {
       // Collapse the split so the editor reclaims the full width.
-      if (entry.areaWrap) entry.areaWrap.style.flex = "";
+      if (entry.areaWrapEl) entry.areaWrapEl.style.flex = "";
       entry.lastPreview = null;
     }
   }
@@ -397,22 +424,11 @@ export function create() {
   // Editor fraction of the row, applied as a percentage so it tracks
   // window resizes; the preview pane (flex: 1 1 0) takes the remainder.
   function applySplit(entry, ratio) {
-    if (entry.areaWrap) entry.areaWrap.style.flex = `0 0 ${(ratio * 100).toFixed(2)}%`;
-  }
-
-  function updateToggleButton(entry) {
-    const btn = entry.previewToggle;
-    if (!btn) return;
-    const on = entry.previewOn;
-    btn.setAttribute("aria-pressed", on ? "true" : "false");
-    tooltip(btn, on ? "Hide preview" : "Show preview");
-    btn.classList.toggle("is-active", on);
-    const icon = btn.querySelector(".px-icon");
-    if (icon) icon.className = "px-icon " + (on ? "px-eye" : "px-eye-off");
+    if (entry.areaWrapEl) entry.areaWrapEl.style.flex = `0 0 ${(ratio * 100).toFixed(2)}%`;
   }
 
   function schedulePreview(entry) {
-    if (!previewKindForPath(entry.path) || !entry.previewOn) return;
+    if (!previewKindForPath(entry.state.path) || !entry.state.previewOn) return;
     if (entry.previewTimer) clearTimeout(entry.previewTimer);
     entry.previewTimer = setTimeout(() => {
       entry.previewTimer = null;
@@ -425,17 +441,17 @@ export function create() {
   // The empty `sandbox` attr (set in the template) neutralizes scripts, so
   // an .html file's <script> can't run against the app.
   function renderPreview(entry) {
-    const kind = previewKindForPath(entry.path);
-    if (!kind || !entry.previewOn || !entry.previewFrame || !entry.editor) return;
+    const kind = previewKindForPath(entry.state.path);
+    if (!kind || !entry.state.previewOn || !entry.previewFrameEl || !entry.editor) return;
     const text = entry.editor.getValue();
     const html = kind === "md" ? wrapMarkdownHtml(mdToHtml(text)) : text;
     if (html === entry.lastPreview) return; // avoid reload flicker on no-op
     entry.lastPreview = html;
-    entry.previewFrame.srcdoc = html;
+    entry.previewFrameEl.srcdoc = html;
   }
 
   function applyWritability(entry) {
-    const writable = isWritablePath(entry.path);
+    const writable = isWritablePath(entry.state.path);
     entry.editor?.setReadOnly(!writable);
     setBanner(entry, writable ? null : "Read only — this file lives on another machine.");
   }
@@ -443,31 +459,25 @@ export function create() {
   // Single owner of the banner: null hides it, a string shows it with
   // that message. Used for both file-readonly and shared-session states.
   function setBanner(entry, text) {
-    if (!entry.banner) return;
-    if (text) {
-      entry.banner.textContent = text;
-      entry.banner.hidden = false;
-    } else {
-      entry.banner.hidden = true;
-    }
+    entry.state.bannerText = text;
   }
 
   // Drive chrome from a session status update. Host stays editable; a
   // peer is editable only while connected, and the banner narrates the
   // connecting / disconnected states.
   function onShareStatus(entry, s) {
-    const { role, state, memberCount, hostName, hostDocName } = s;
-    entry.shareStatus?.set({ role, state, memberCount, hostName });
+    const { role, state: connState, memberCount, hostName, hostDocName } = s;
+    entry.shareStatusEl?.set({ role, state: connState, memberCount, hostName });
     entry.shareInfo?.update(s);
     if (role !== "peer") return;
     if (hostDocName) setPeerTitle(entry, hostDocName);
-    const editable = state === "connected";
+    const editable = connState === "connected";
     entry.editor?.setReadOnly(!editable);
     setBanner(
       entry,
-      state === "connected"
+      connState === "connected"
         ? null
-        : state === "connecting"
+        : connState === "connecting"
           ? "Connecting to host…"
           : "Host disconnected — this session is read only.",
     );
@@ -476,7 +486,7 @@ export function create() {
   function onShareStopped(entry) {
     entry.shareInfo?.close();
     entry.shareInfo = null;
-    entry.shareStatus?.clear();
+    entry.shareStatusEl?.clear();
     applyWritability(entry); // restore editable state + correct banner
   }
 
@@ -489,7 +499,7 @@ export function create() {
   }
 
   function updateTitle(entry) {
-    entry.win.setTitle(pathLabel(entry.path));
+    entry.win.setTitle(pathLabel(entry.state.path));
   }
 
   // Read the file body off VFS so wireTextWindow can seed the editor's
@@ -506,7 +516,7 @@ export function create() {
   }
 
   function scheduleSave(entry) {
-    if (!isWritablePath(entry.path)) return;
+    if (!isWritablePath(entry.state.path)) return;
     if (entry.saveTimer) clearTimeout(entry.saveTimer);
     entry.saveTimer = setTimeout(() => flushSave(entry), SAVE_DEBOUNCE_MS);
   }
@@ -518,7 +528,7 @@ export function create() {
       entry.saveTimer = null;
     }
     if (entry.isPeer) return; // peer windows don't own the file
-    if (!isWritablePath(entry.path)) return;
+    if (!isWritablePath(entry.state.path)) return;
     const body = share.currentText(entry) ?? entry.editor.getValue();
     writeById(entry.id, { type: "txt", creator: "text", body }).catch((e) => {
       console.error("[text] save failed:", e);
@@ -528,18 +538,18 @@ export function create() {
   function updateStatus(entry) {
     const editor = entry.editor;
     if (!editor) return;
-    const state = editor.view.state;
-    const sel = state.selection.main;
-    const lineObj = state.doc.lineAt(sel.head);
+    const editorState = editor.view.state;
+    const sel = editorState.selection.main;
+    const lineObj = editorState.doc.lineAt(sel.head);
     const line = lineObj.number;
     const col = sel.head - lineObj.from + 1;
-    const value = state.doc.toString();
+    const value = editorState.doc.toString();
     const trimmed = value.trim();
     const words = trimmed ? trimmed.split(/\s+/).length : 0;
     const chars = value.length;
-    if (entry.lineCol) entry.lineCol.textContent = `Line ${line}, Col ${col}`;
-    if (entry.words) entry.words.textContent = `${words} ${words === 1 ? "word" : "words"}`;
-    if (entry.chars) entry.chars.textContent = `${chars} ${chars === 1 ? "char" : "chars"}`;
+    entry.state.lineColText = `Line ${line}, Col ${col}`;
+    entry.state.wordsText = `${words} ${words === 1 ? "word" : "words"}`;
+    entry.state.charsText = `${chars} ${chars === 1 ? "char" : "chars"}`;
   }
 
   function isSharing(entry) {
@@ -583,24 +593,57 @@ export function create() {
       width: 480,
       height: 360,
       isolated: true,
-      styles: [styleSheet],
-      body: () => loadTemplate("js/apps/text/template.html", "tpl-text"),
+      styles: [appBodySheet, styleSheet],
+      body: () => {
+        const container = document.createElement("div");
+        container.classList.add("pcui-app-body");
+        return container;
+      },
       setup: (mountedWin, root) => {
+        const state = createMutable({
+          /** @type {string|null} */
+          path: null,
+          /** @type {string|null} */
+          bannerText: null,
+          previewOn: false,
+          lineColText: "Line 1, Col 1",
+          wordsText: "0 words",
+          charsText: "0 chars",
+        });
         const entry = {
           win: mountedWin,
           root,
+          state,
           editor: null,
-          editorMount: null,
-          banner: null,
-          lineCol: null,
-          words: null,
-          chars: null,
+          editorHost: null,
+          areaWrapEl: null,
+          splitEl: null,
+          splitterEl: null,
+          previewFrameEl: null,
+          shareStatusEl: null,
           saveTimer: null,
+          previewTimer: null,
+          lastPreview: null,
+          disposeRoot: null,
           id: null,
-          path: null,
           isPeer: true,
+          get path() {
+            return state.path;
+          },
+          set path(v) {
+            state.path = v;
+          },
         };
         mountedWin._instance = entry;
+        activeWin.current = mountedWin;
+        activeCss.current = makeEmotionInstance(/** @type {any} */ (mountedWin).$root);
+        try {
+          const container = root.querySelector(".pcui-app-body");
+          entry.disposeRoot = render(() => TextBody(entry), container);
+        } finally {
+          activeWin.current = null;
+          activeCss.current = null;
+        }
         entry.ready = wirePeerWindow(entry, descriptor).catch((e) =>
           console.error("[text] peer join failed:", e),
         );
@@ -612,13 +655,6 @@ export function create() {
   }
 
   async function wirePeerWindow(entry, descriptor) {
-    entry.editorMount = entry.root.querySelector(".text-area-wrap");
-    entry.banner = entry.root.querySelector(".text-banner");
-    entry.lineCol = entry.root.querySelector(".text-linecol");
-    entry.words = entry.root.querySelector(".text-words");
-    entry.chars = entry.root.querySelector(".text-chars");
-    entry.shareStatus = entry.root.querySelector("cb-share-status");
-    entry.shareStatus?.addEventListener("click", () => entry.shareInfo?.toggle());
     entry.shareInfo = makeShareInfo({
       app: "text",
       role: "peer",
@@ -634,7 +670,7 @@ export function create() {
     // down the host's content (via yCollab's ySync) and onShareStatus
     // flips editability when the host is verified.
     entry.editor = createCodeEditor({
-      parent: entry.editorMount,
+      parent: entry.editorHost,
       doc: "",
       language: null,
       readOnly: true,
@@ -659,6 +695,10 @@ export function create() {
         try {
           entry.win.dataset.closed = "1";
         } catch {}
+        try {
+          entry.disposeRoot?.();
+        } catch {}
+        entry.disposeRoot = null;
         hideWindowGroup(entry.win);
       },
     });
@@ -672,6 +712,131 @@ export function create() {
     if (!params) return;
     const roomId = await roomIdForSecret(params.secret);
     await mountPeerWindow({ roomId, secret: params.secret, hostPubkey: params.hostPubkey });
+  }
+
+  // ── declarative body component ─────────────────────────────────────
+
+  // Built as a Solid component returning an h() tree. The CodeMirror
+  // editor host, preview iframe, splitter, and cb-share-status are
+  // attached via ref callbacks — their APIs are imperative — but the
+  // banner text, statusbar counts, preview-pane visibility, and toggle
+  // icon are reactive bindings off `entry.state`.
+  function TextBody(entry) {
+    const state = entry.state;
+    // Track the preview-on flag and the current path so the splitter +
+    // preview pane appear/disappear when the user toggles the eye or
+    // renames .txt → .md.
+    createEffect(() => {
+      void state.previewOn;
+      void state.path;
+      syncPreview(entry);
+    });
+
+    return VStack(
+      { className: "text-body" },
+      h("div", {
+        class: "text-banner",
+        hidden: () => state.bannerText == null,
+        text: () => state.bannerText || "",
+      }),
+      h(
+        "div",
+        {
+          class: "text-split",
+          ref: (el) => {
+            entry.splitEl = el;
+          },
+        },
+        h("div", {
+          class: "text-area-wrap",
+          ref: (el) => {
+            entry.areaWrapEl = el;
+            // The CodeMirror editor host lives here; createCodeEditor
+            // mounts its .cm-editor as a direct child of this div in
+            // wireTextWindow.
+            entry.editorHost = el;
+          },
+        }),
+        h("div", {
+          class: "text-splitter",
+          hidden: () => !showPreviewPane(state),
+          ref: (el) => {
+            entry.splitterEl = el;
+            wireSplitter(el, {
+              axis: "x",
+              getSize: () => entry.areaWrapEl?.getBoundingClientRect().width || 0,
+              setSize: (px) => {
+                const total = entry.splitEl?.getBoundingClientRect().width || 0;
+                if (total <= 0) return;
+                const ratio = clampSplit(px / total);
+                applySplit(entry, ratio);
+                try {
+                  localStorage.setItem(SPLIT_KEY, ratio.toFixed(4));
+                } catch {}
+              },
+            });
+          },
+        }),
+        h(
+          "div",
+          {
+            class: "text-preview",
+            hidden: () => !showPreviewPane(state),
+          },
+          h("iframe", {
+            class: "text-preview-frame",
+            sandbox: "",
+            "aria-label": "Preview",
+            ref: (el) => {
+              entry.previewFrameEl = el;
+            },
+          }),
+        ),
+      ),
+      Statusbar(
+        { className: "text-status" },
+        h("span", { class: "text-linecol", text: () => state.lineColText }),
+        h("span", { class: "text-sep" }, "·"),
+        h("span", { class: "text-words", text: () => state.wordsText }),
+        h("span", { class: "text-sep" }, "·"),
+        h("span", { class: "text-chars", text: () => state.charsText }),
+        h(
+          "button",
+          {
+            type: "button",
+            class: () =>
+              "text-preview-toggle" + (state.previewOn ? " is-active" : ""),
+            hidden: () => !previewKindForPath(state.path),
+            "aria-pressed": () => (state.previewOn ? "true" : "false"),
+            onClick: () => {
+              state.previewOn = !state.previewOn;
+            },
+            ref: (el) => {
+              // Tooltip text follows the toggle state; the icon swap
+              // (px-eye ↔ px-eye-off) is reactive on the inner span.
+              createEffect(() => {
+                tooltip(el, state.previewOn ? "Hide preview" : "Show preview");
+              });
+            },
+          },
+          h("span", {
+            class: () => "px-icon " + (state.previewOn ? "px-eye" : "px-eye-off"),
+            "aria-hidden": "true",
+          }),
+        ),
+        h("cb-share-status", {
+          hidden: true,
+          ref: (el) => {
+            entry.shareStatusEl = el;
+            el.addEventListener("click", () => entry.shareInfo?.toggle());
+          },
+        }),
+      ),
+    );
+  }
+
+  function showPreviewPane(state) {
+    return !!previewKindForPath(state.path) && state.previewOn;
   }
 
   return { show, hide, isVisible, openFile, openUrl, onQuit };

@@ -18,12 +18,13 @@ import { h } from "../renderer.js";
 
 /** @param {any} props */
 export function Sidebar(props) {
-  const { sections, value, onChange, className, ariaLabel, ref } = props;
+  const { sections, value, onChange, className, ariaLabel, hidden, ref } = props;
   return h(
     "cb-sidebar",
     {
       class: className,
       "aria-label": ariaLabel,
+      hidden,
       ref: (el) => {
         el.addEventListener("sidebar-change", (e) => {
           onChange?.(/** @type {any} */ (e).detail.value);

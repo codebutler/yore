@@ -5,6 +5,6 @@ import { h } from "../renderer.js";
 
 /** @param {any} props */
 export function Statusbar(props, ...children) {
-  const { className, ref } = props || {};
-  return h("cb-statusbar", { class: className, ref }, ...children);
+  const { className, hidden, ref } = props || {};
+  return h("cb-statusbar", { class: className, hidden, ref }, ...children);
 }

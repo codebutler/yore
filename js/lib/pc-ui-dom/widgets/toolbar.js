@@ -8,11 +8,12 @@ import { h } from "../renderer.js";
 
 /** @param {any} props */
 export function Toolbar(props, ...children) {
-  const { onAction, className, ref } = props || {};
+  const { onAction, className, hidden, ref } = props || {};
   return h(
     "cb-toolbar",
     {
       class: className,
+      hidden,
       ref: (el) => {
         if (onAction) {
           el.addEventListener("toolbar-action", (e) => {

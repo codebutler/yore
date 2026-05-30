@@ -16,13 +16,14 @@ import { h } from "../renderer.js";
 
 /** @param {any} props */
 export function Tabs(props) {
-  const { items, value, onChange, variant, className, ariaLabel, ref } = props;
+  const { items, value, onChange, variant, className, ariaLabel, hidden, ref } = props;
   const cls = ["cb-tabs", variant, className].filter(Boolean).join(" ");
   return h(
     "cb-tabs",
     {
       class: cls,
       "aria-label": ariaLabel,
+      hidden,
       ref: (el) => {
         el.addEventListener("tab-change", (e) => {
           onChange?.(/** @type {any} */ (e).detail.value);

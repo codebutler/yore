@@ -58,12 +58,16 @@ const IDL_PROPS = new Set(["checked", "value", "selected", "disabled", "name", "
 
 const renderer = createRenderer({
   createElement(kind) {
-    // Universal primitives go through KIND_TO_TAG. Anything with a
-    // dash that isn't a known kind is treated as a custom-element tag
-    // and used verbatim — lets widgets embed system chrome
-    // (cb-toolbar, cb-tabs, cb-statusbar, cb-empty, …) without
-    // growing the KIND_TO_TAG table.
-    const tag = KIND_TO_TAG[kind] || (kind.includes("-") ? kind : "div");
+    // Universal primitives go through KIND_TO_TAG (box → div, text →
+    // span, image → span, text-field → input, …). Anything not in the
+    // table is passed through verbatim to document.createElement —
+    // that covers custom elements with dashes (cb-toolbar, cb-tabs, …)
+    // AND raw HTML names like `button`, `ul`, `li`, `a`, `pre`, `iframe`,
+    // `aside` that apps reach for when the pc-ui widget set doesn't
+    // cover the case. Typos produce an HTMLUnknownElement (visible
+    // misbehavior), which is preferable to the prior silent-div
+    // fallback that hid bugs like `h("button")` → `<div>`.
+    const tag = KIND_TO_TAG[kind] || kind;
     const el = document.createElement(tag);
     el.dataset.pcui = kind;
     // Pre-stamp the input-type for form kinds backed by <input>; this

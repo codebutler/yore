@@ -21,6 +21,7 @@ import {
   HStack,
   Box,
   TextField,
+  Tabs,
   useKeyHandler,
 } from "pc-ui";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
@@ -1091,20 +1092,20 @@ function Viewer() {
           {
             class: () => "viewer-sidebar" + (ui.sidebarCollapsed ? " is-collapsed" : ""),
           },
-          h(
-            "cb-tabs",
-            {
-              class: "viewer-tabs",
-              variant: "subtle",
-              ref: (el) => {
-                tabsEl = el;
-                el.addEventListener("tab-change", (e) => switchPanel(/** @type {any} */ (e).detail.value));
-              },
+          Tabs({
+            className: "viewer-tabs",
+            variant: "subtle",
+            value: () => ui.activePanel,
+            onChange: switchPanel,
+            ref: (el) => {
+              tabsEl = el;
             },
-            h("cb-tab", { value: "thumbs", active: "" }, "Pages"),
-            h("cb-tab", { value: "outline" }, "Contents"),
-            h("cb-tab", { value: "search" }, "Find"),
-          ),
+            items: [
+              { value: "thumbs", label: "Pages" },
+              { value: "outline", label: "Contents" },
+              { value: "search", label: "Find" },
+            ],
+          }),
           h(
             "div",
             { class: "viewer-panels" },

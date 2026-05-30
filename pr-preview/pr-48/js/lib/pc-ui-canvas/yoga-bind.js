@@ -288,16 +288,16 @@ function applyStyleProperty(y, name, value) {
       break;
     }
     case "paddingTop":
-      y.setPadding(Yoga.EDGE_TOP, value);
+      y.setPadding(Yoga.EDGE_TOP, toYogaDimension(value) || 0);
       break;
     case "paddingRight":
-      y.setPadding(Yoga.EDGE_RIGHT, value);
+      y.setPadding(Yoga.EDGE_RIGHT, toYogaDimension(value) || 0);
       break;
     case "paddingBottom":
-      y.setPadding(Yoga.EDGE_BOTTOM, value);
+      y.setPadding(Yoga.EDGE_BOTTOM, toYogaDimension(value) || 0);
       break;
     case "paddingLeft":
-      y.setPadding(Yoga.EDGE_LEFT, value);
+      y.setPadding(Yoga.EDGE_LEFT, toYogaDimension(value) || 0);
       break;
     case "margin": {
       // Same 4-tuple shape as padding. Yoga's setMargin honors negative

@@ -380,6 +380,33 @@ function Mail() {
   // Seed the welcome message in the Inbox on first launch. Idempotent
   // — guarded by localStorage so deleting it doesn't resurrect it.
   // Also kicks off network startup.
+  // Bus subscriptions are registered synchronously so onCleanup can
+  // always release them — otherwise a quit during the seed/refresh
+  // async chain in onMount would land the busOn calls after onCleanup
+  // had already run, leaking the closures over disposed `state`.
+  busUnsubs.push(
+    busOn(TOPIC_RECEIVED, async ({ envelope }) => {
+      if (envelope?.from) registerKnownPeer(envelope.from, envelope.fromName || "");
+      await refreshUnread();
+      if (state.currentFolder === "Inbox") await refreshList();
+    }),
+  );
+  busUnsubs.push(
+    busOn(TOPIC_SENT, async () => {
+      if (state.currentFolder === "Outbox" || state.currentFolder === "Sent")
+        await refreshList();
+    }),
+  );
+  busUnsubs.push(
+    busOn(TOPIC_OUTBOX, async () => {
+      if (state.currentFolder === "Outbox") await refreshList();
+      await refreshUnread();
+    }),
+  );
+
+  // Seed the welcome message in the Inbox on first launch. Idempotent
+  // — guarded by localStorage so deleting it doesn't resurrect it.
+  // Also kicks off network startup.
   onMount(async () => {
     try {
       const ident = await loadIdentity();
@@ -394,28 +421,6 @@ function Mail() {
     await refreshList();
     await refreshUnread();
     startNet().catch((e) => console.error("[mail] net start:", e));
-
-    // Bus subscriptions — refresh unread and the active list when peer
-    // mail arrives, our own mail sends, or the outbox shifts.
-    busUnsubs.push(
-      busOn(TOPIC_RECEIVED, async ({ envelope }) => {
-        if (envelope?.from) registerKnownPeer(envelope.from, envelope.fromName || "");
-        await refreshUnread();
-        if (state.currentFolder === "Inbox") await refreshList();
-      }),
-    );
-    busUnsubs.push(
-      busOn(TOPIC_SENT, async () => {
-        if (state.currentFolder === "Outbox" || state.currentFolder === "Sent")
-          await refreshList();
-      }),
-    );
-    busUnsubs.push(
-      busOn(TOPIC_OUTBOX, async () => {
-        if (state.currentFolder === "Outbox") await refreshList();
-        await refreshUnread();
-      }),
-    );
   });
 
   onCleanup(() => {

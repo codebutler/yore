@@ -645,13 +645,18 @@ function parseBoxShadows(value, palette) {
   const out = [];
   for (const s of list) {
     if (!s) continue;
+    // Per CSS Backgrounds 3 §7.2: negative blur is INVALID; the whole
+    // shadow is ignored (not clamped to zero). Same logic applies to
+    // any unparseable length.
+    const blurPx = lengthValueToPx(s.blur);
+    if (blurPx != null && blurPx < 0) continue;
     const colorStr = cssColorToString(s.color);
     const color = resolveColor(colorStr, palette, [0, 0, 0, 1]);
     out.push({
       color,
       xOffset: lengthValueToPx(s.xOffset) || 0,
       yOffset: lengthValueToPx(s.yOffset) || 0,
-      blur: Math.max(0, lengthValueToPx(s.blur) || 0),
+      blur: blurPx || 0,
       spread: lengthValueToPx(s.spread) || 0,
       inset: !!s.inset,
     });

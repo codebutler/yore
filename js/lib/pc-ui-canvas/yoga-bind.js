@@ -192,21 +192,39 @@ function toYogaDimension(v) {
     if (v.type === "length-percentage") {
       const inner = v.value;
       if (inner?.type === "percentage") return `${inner.value * 100}%`;
-      if (inner?.type === "dimension" && inner.value?.unit === "px") return inner.value.value;
-      if (inner?.type === "value" && inner.value?.unit === "px") return inner.value.value;
+      if (inner?.type === "dimension") return absoluteUnitToPx(inner.value);
+      if (inner?.type === "value") return absoluteUnitToPx(inner.value);
     }
     if (v.type === "percentage") return `${v.value * 100}%`;
-    if (v.type === "dimension" && v.value?.unit === "px") return v.value.value;
+    if (v.type === "dimension") return absoluteUnitToPx(v.value);
     if (v.type === "length") {
       // length wraps an inner LengthValue: either { type: "value", value: {unit, value} }
       // or { type: "dimension", value: {unit, value} }.
       const inner = v.value;
-      if (inner?.type === "value" && inner.value?.unit === "px") return inner.value.value;
-      if (inner?.type === "dimension" && inner.value?.unit === "px") return inner.value.value;
-      if (inner?.unit === "px") return inner.value;
+      if (inner?.type === "value") return absoluteUnitToPx(inner.value);
+      if (inner?.type === "dimension") return absoluteUnitToPx(inner.value);
+      if (inner?.unit) return absoluteUnitToPx(inner);
     }
-    if (v.type === "value" && v.value?.unit === "px") return v.value.value;
-    if (v.unit === "px") return v.value;
+    if (v.type === "value") return absoluteUnitToPx(v.value);
+    if (v.unit) return absoluteUnitToPx(v);
+  }
+  return undefined;
+}
+
+// CSS absolute-unit conversions. The relative units (em/rem/ch/vw/vh)
+// need a layout context we don't have here — skip them (return
+// undefined) so callers either fall back or warn.
+function absoluteUnitToPx(d) {
+  if (!d || typeof d !== "object") return undefined;
+  const v = d.value;
+  switch (d.unit) {
+    case "px": return v;
+    case "in": return v * 96;
+    case "cm": return (v * 96) / 2.54;
+    case "mm": return (v * 96) / 25.4;
+    case "q":  return (v * 96) / (2.54 * 40);
+    case "pt": return (v * 96) / 72;
+    case "pc": return (v * 96) / 6;
   }
   return undefined;
 }

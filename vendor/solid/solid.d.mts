@@ -5,6 +5,7 @@ export {
   createSignal,
   createEffect,
   createMemo,
+  createRoot,
   onCleanup,
   onMount,
   untrack,

@@ -1,23 +1,25 @@
 // pc-ui-canvas — canvas/Skia backend for pc-ui.
 //
 // Public surface re-exports the universal widgets from js/lib/pc-ui/
-// (apps and the DOM backend consume the same set). This barrel adds
-// canvas-specific bits:
+// (apps and the DOM backend consume the same set). This barrel also
+// exports:
 //
-//   * defineApp        — wires the app to a cb-window with a Skia
-//                        surface, drives layout + paint on signal change.
-//   * useKeyHandler    — keyboard input bridge.
-//   * importCss        — sheet helper for app-supplied CSS (a no-op on
-//                        canvas at body level, but recognized so apps
-//                        don't need a backend-conditional import).
+//   * defineApp / useKeyHandler / importCss — backend-specific
+//     shell-integration helpers.
+//   * h                                     — bound hyperscript
+//                                             primitives.js uses to
+//                                             build trees.
 //
 // Apps don't import widgets from this file directly — they import
 // "pc-ui" (the import-map specifier) which resolves here OR to
 // pc-ui-dom depending on the host page.
 
+import { h } from "./renderer.js";
+
 export { defineApp } from "./define-app.js";
 export { useKeyHandler } from "./use-key-handler.js";
 export { importCss } from "../../css-import.js";
+export { h };
 
 // Universal widget surface, shared with pc-ui-dom.
 export { Box, Text, Image } from "../pc-ui/primitives.js";
@@ -25,13 +27,14 @@ export { VStack, HStack, Grid } from "../pc-ui/widgets/stack.js";
 export { Label } from "../pc-ui/widgets/label.js";
 export { Button } from "../pc-ui/widgets/button.js";
 export { Icon } from "../pc-ui/widgets/icon.js";
-export { fr, px, percent, minmax, auto } from "../pc-ui-recipes/grid.js";
+// Track-spec helpers (fr/px/percent/minmax/auto) live in
+// pc-ui-recipes/grid.js. They're not re-exported from the widget
+// barrel because no app uses them — `cols: N` shorthand covers
+// today's call sites. Import directly if you need a richer template.
 
-// Canvas widget stub. The HTML5 <canvas> escape hatch is fundamentally
-// a DOM construct (needs a 2D context); on the Skia backend we return
-// an empty Box so apps that import it don't crash, but the draw
-// callback is silently dropped. Apps that depend on Canvas should not
-// be running through this backend.
+// Canvas widget stub — the HTML5 <canvas> escape hatch is DOM-only
+// (needs a 2D context). On the Skia backend it's a no-op Box so apps
+// that import it don't crash; the draw callback is silently dropped.
 export function Canvas() {
-  return { kind: "box", style: null, children: [] };
+  return h("box", { style: null });
 }

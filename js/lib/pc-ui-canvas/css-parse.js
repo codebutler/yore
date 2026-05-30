@@ -133,6 +133,60 @@ export function lineHeightValue(value, fallback, palette = null) {
   return fallback;
 }
 
+// Padding shorthand → `{ top, right, bottom, left }` in px. Accepts:
+//   * number                                — uniform on all 4 sides
+//   * string "10px 20px"                    — CSS 1/2/3/4-value form,
+//     parsed via lightningcss for spec-correct unit handling
+//   * lightningcss-typed { top, right, ... } — each side a length-pct
+//
+// Single source of truth for both yoga-bind (uses array form) and
+// paint.js (uses object form). Returns the object form; callers map
+// to an array if they need the positional shape.
+export function paddingSides(value, palette = null) {
+  const zero = { top: 0, right: 0, bottom: 0, left: 0 };
+  if (value == null) return zero;
+  if (typeof value === "number") return { top: value, right: value, bottom: value, left: value };
+  // Typed object — either lightningcss-shaped (each side is a
+  // length-percentage) or a pre-built {top, right, bottom, left}
+  // with numeric sides.
+  if (typeof value === "object" && !Array.isArray(value)) {
+    return {
+      top: paddingSidePx(value.top),
+      right: paddingSidePx(value.right),
+      bottom: paddingSidePx(value.bottom),
+      left: paddingSidePx(value.left),
+    };
+  }
+  // String — delegate to lightningcss for the 1-/2-/3-/4-value
+  // shorthand expansion + unit handling.
+  const typed = parseDeclaration("padding", String(value), palette);
+  if (typed) {
+    return {
+      top: paddingSidePx(typed.top),
+      right: paddingSidePx(typed.right),
+      bottom: paddingSidePx(typed.bottom),
+      left: paddingSidePx(typed.left),
+    };
+  }
+  return zero;
+}
+
+function paddingSidePx(v) {
+  if (v == null) return 0;
+  if (typeof v === "number") return v;
+  if (typeof v !== "object") return 0;
+  if (v.type === "length-percentage") {
+    const inner = v.value;
+    if (inner?.type === "dimension" && inner.value?.unit === "px") return inner.value.value;
+    if (inner?.type === "value" && inner.value?.unit === "px") return inner.value.value;
+    return 0;
+  }
+  if (v.type === "dimension" && v.value?.unit === "px") return v.value.value;
+  if (v.type === "value" && v.value?.unit === "px") return v.value.value;
+  if (v.unit === "px") return v.value;
+  return 0;
+}
+
 // LengthValue → px. lightningcss models a length under a few wrapping
 // shapes depending on the parent — `{ type: "value", value: {unit, value} }`
 // for some properties, `{ type: "dimension", value: {unit, value} }` for

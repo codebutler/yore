@@ -6,7 +6,7 @@
 import { importCss } from "../../css-import.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { mountWindow } from "../../app-mount.js";
-import { render } from "./walker.js";
+import { render } from "./renderer.js";
 import { getSheets, registerSheet } from "./sheets.js";
 import { activeWin } from "./active-win.js";
 import { activeCss } from "./active-emotion.js";

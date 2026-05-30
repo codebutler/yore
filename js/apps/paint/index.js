@@ -69,7 +69,7 @@ async function ensureParentFolders(path) {
   }
 }
 
-function create() {
+export function create() {
   const paintDocumentCfg = {
     type: "image",
     appLabel: "Paint",
@@ -1070,16 +1070,3 @@ function onShareStatus(entry, s) {
 // (Lifecycle listeners — TOPIC_BEFORE_CLOSE and pagehide — are registered
 // inside create()'s bindLifecycleListeners() so they're scoped to each
 // factory instance and torn down on quit().)
-
-// Routed through pc-ui's defineLegacyApp adapter (multi-instance mode)
-// — each registry.create() call invokes the local create() factory so
-// per-instance closure state stays per-instance. Mount sites in this
-// file still call mountWindow directly.
-import { defineLegacyApp as __defineLegacyApp } from "pc-ui";
-export const { create: __create } = __defineLegacyApp({
-  mode: "multi-instance",
-  id: "paint",
-  title: "Paint",
-  api: create,
-});
-export { __create as create };

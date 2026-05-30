@@ -748,7 +748,7 @@ function wireUpInstance(win, root) {
 
 // ── Public surface ──────────────────────────────────────────────────────
 
-function create() {
+export function create() {
   function isVisible() {
     return appWindows("surf").some((w) => !w.classList.contains("minimized"));
   }
@@ -802,16 +802,3 @@ function messageDoc(heading, html) {
     }
   </style></head><body><h2>${heading}</h2><p>${html}</p></body></html>`;
 }
-
-// Routed through pc-ui's defineLegacyApp adapter (multi-instance mode)
-// — each registry.create() call invokes the local create() factory so
-// per-instance closure state stays per-instance. Mount sites in this
-// file still call mountWindow directly.
-import { defineLegacyApp as __defineLegacyApp } from "pc-ui";
-export const { create: __create } = __defineLegacyApp({
-  mode: "multi-instance",
-  id: "surf",
-  title: "Surf",
-  api: create,
-});
-export { __create as create };

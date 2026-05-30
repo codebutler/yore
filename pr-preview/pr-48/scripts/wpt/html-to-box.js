@@ -541,36 +541,36 @@ export function buildBoxTree(html) {
       }
     });
   }
-  // Every box rendered must have an EXPLICIT `display: flex|grid`.
-  // CSS's default for unstyled elements is `display: block` (or
-  // `display: inline` for some) — but pc-ui-canvas doesn't model
-  // either. In a WPT test, an unstyled `<div>` is implicitly block;
-  // rendering it as flex (yoga's default) would silently misalign with
-  // the baseline. Skip rather than mis-render. (In the runtime path
-  // — apps using pc-ui-canvas directly — the default flex behavior is
-  // intentional; that's why this gate lives in the WPT adapter, not
-  // yoga-bind.)
-  if (!skipReason) {
-    const missing = boxMissingDisplay(root);
-    if (missing) skipReason = `<${missing}> missing explicit display: flex|grid`;
-  }
+  // Every box rendered must have a resolved `display: flex|grid`.
+  // CSS's default for an unstyled element is block — pc-ui-canvas
+  // doesn't model that. The renderer is intentionally narrow (flex +
+  // grid only); the WPT corpus mostly uses block flow with explicit
+  // widths/heights, which is visually equivalent to `flex-direction:
+  // column` for stacked divs. So the adapter (NOT the renderer) fills
+  // in a default `display: flex; flex-direction: column` on every box
+  // that doesn't already declare one. Tests that DO declare display
+  // get their value honored — and `display: flex|grid` accepted vs
+  // anything else (block / inline*) still triggering the explicit-
+  // value skip above.
+  fillDefaultFlex(root);
 
   return { tree: root, viewport: { w: 800, h: 600 }, skipReason, fuzzy, viewportBackground };
 }
 
-// Walk the converted box tree and return the FIRST element's tag whose
-// resolved style omits `display`. The synthetic root itself has no tag
-// — we only check its descendants.
-function boxMissingDisplay(box) {
-  if (!box) return null;
-  if (Array.isArray(box.children)) {
-    for (const c of box.children) {
-      if (c.style && !("display" in c.style)) return c.tag || "div";
-      const inner = boxMissingDisplay(c);
-      if (inner) return inner;
+// Walk the converted box tree; for every box without an explicit
+// `display`, inject the adapter's default `display: flex`. Mirrors a
+// runtime convention (pc-ui-canvas apps flex by default) but applied
+// here at parse time so the rest of the pipeline always sees explicit
+// declarations — no implicit-default behavior in the renderer.
+function fillDefaultFlex(box) {
+  if (!box || !Array.isArray(box.children)) return;
+  for (const c of box.children) {
+    if (c.style && !("display" in c.style)) {
+      c.style.display = "flex";
+      if (!("flexDirection" in c.style)) c.style.flexDirection = "column";
     }
+    fillDefaultFlex(c);
   }
-  return null;
 }
 
 // pc-ui-canvas only models `display: flex` / `display: grid`. Other

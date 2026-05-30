@@ -541,8 +541,36 @@ export function buildBoxTree(html) {
       }
     });
   }
+  // Every box rendered must have an EXPLICIT `display: flex|grid`.
+  // CSS's default for unstyled elements is `display: block` (or
+  // `display: inline` for some) — but pc-ui-canvas doesn't model
+  // either. In a WPT test, an unstyled `<div>` is implicitly block;
+  // rendering it as flex (yoga's default) would silently misalign with
+  // the baseline. Skip rather than mis-render. (In the runtime path
+  // — apps using pc-ui-canvas directly — the default flex behavior is
+  // intentional; that's why this gate lives in the WPT adapter, not
+  // yoga-bind.)
+  if (!skipReason) {
+    const missing = boxMissingDisplay(root);
+    if (missing) skipReason = `<${missing}> missing explicit display: flex|grid`;
+  }
 
   return { tree: root, viewport: { w: 800, h: 600 }, skipReason, fuzzy, viewportBackground };
+}
+
+// Walk the converted box tree and return the FIRST element's tag whose
+// resolved style omits `display`. The synthetic root itself has no tag
+// — we only check its descendants.
+function boxMissingDisplay(box) {
+  if (!box) return null;
+  if (Array.isArray(box.children)) {
+    for (const c of box.children) {
+      if (c.style && !("display" in c.style)) return c.tag || "div";
+      const inner = boxMissingDisplay(c);
+      if (inner) return inner;
+    }
+  }
+  return null;
 }
 
 // pc-ui-canvas only models `display: flex` / `display: grid`. Other

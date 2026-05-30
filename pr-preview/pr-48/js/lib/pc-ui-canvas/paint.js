@@ -166,14 +166,28 @@ function parseBorderSides(style, palette) {
   const shColor = expandSideShorthand(style.borderColor);
   const shStyle = expandSideShorthand(style.borderStyle);
   const shWidth = expandSideShorthand(style.borderWidth);
+  // Per-side SHORTHANDS — `border-top: <width> <style> <color>` is
+  // emitted as a single typed Border object; it sits between the
+  // 4-side shorthands above and the truly atomic longhands below.
+  const stTop = style.borderTop;
+  const stRight = style.borderRight;
+  const stBottom = style.borderBottom;
+  const stLeft = style.borderLeft;
   function resolveSide(side) {
     const styleKey = `border${side}Style`;
     const widthKey = `border${side}Width`;
     const colorKey = `border${side}Color`;
     const sideKey = side.toLowerCase();
-    const sideStyle = sideKeyword(style[styleKey]) ?? sideKeyword(shStyle?.[sideKey]);
-    const sideWidth = sideWidthPx(style[widthKey]) ?? sideWidthPx(shWidth?.[sideKey]);
-    const sideColorRaw = style[colorKey] ?? shColor?.[sideKey];
+    const sideShorthand = { Top: stTop, Right: stRight, Bottom: stBottom, Left: stLeft }[side];
+    const sideStyle = sideKeyword(style[styleKey])
+      ?? sideKeyword(sideShorthand?.style)
+      ?? sideKeyword(shStyle?.[sideKey]);
+    const sideWidth = sideWidthPx(style[widthKey])
+      ?? sideWidthPx(sideShorthand?.width)
+      ?? sideWidthPx(shWidth?.[sideKey]);
+    const sideColorRaw = style[colorKey]
+      ?? sideShorthand?.color
+      ?? shColor?.[sideKey];
     const styleSet = sideStyle != null;
     const widthSet = sideWidth != null;
     const colorSet = sideColorRaw != null;
@@ -278,11 +292,22 @@ function borderWidth(value, palette) {
 // as parseBorderSides but width-only (style:none → 0).
 function borderWidths(style, palette) {
   const base = borderWidth(style.border, palette);
+  const shWidth = expandSideShorthand(style.borderWidth);
+  const shStyle = expandSideShorthand(style.borderStyle);
   function side(s) {
     const styleKey = `border${s}Style`;
     const widthKey = `border${s}Width`;
-    const sStyle = sideKeyword(style[styleKey]);
-    const sWidth = sideWidthPx(style[widthKey]);
+    const sideKey = s.toLowerCase();
+    const sideShorthand = {
+      Top: style.borderTop, Right: style.borderRight,
+      Bottom: style.borderBottom, Left: style.borderLeft,
+    }[s];
+    const sStyle = sideKeyword(style[styleKey])
+      ?? sideKeyword(sideShorthand?.style)
+      ?? sideKeyword(shStyle?.[sideKey]);
+    const sWidth = sideWidthPx(style[widthKey])
+      ?? sideWidthPx(sideShorthand?.width)
+      ?? sideWidthPx(shWidth?.[sideKey]);
     const styleSet = sStyle != null;
     const widthSet = sWidth != null;
     if (!styleSet && !widthSet) return base; // shorthand only
@@ -1254,7 +1279,19 @@ function computeImageSize(sizeSpec, img, originW, originH) {
 // resolve against (originSize - imageSize). "50%" → centered.
 function computePosOffset(pos, originSize, imageSize) {
   if (pos.kind === "px") return pos.value;
-  return (pos.value / 100) * (originSize - imageSize);
+  if (pos.kind === "pct") return (pos.value / 100) * (originSize - imageSize);
+  if (pos.kind === "side") {
+    // `side+offset`: position is measured from the named edge (left/top
+    // → start, right/bottom → end). Offset units (px or %) follow the
+    // same resolution as a plain background-position value.
+    const offsetPx = pos.offset.kind === "px"
+      ? pos.offset.value
+      : (pos.offset.value / 100) * (originSize - imageSize);
+    return pos.base === "end"
+      ? (originSize - imageSize) - offsetPx
+      : offsetPx;
+  }
+  return 0;
 }
 
 // Resolve the first layer of the typed lightningcss background-image
@@ -1281,13 +1318,21 @@ function typedPosSideToKind(side, axis) {
   if (side.type === "center") return { kind: "pct", value: 50 };
   if (side.type === "length") return dimPctToValue(side.value) || { kind: "pct", value: 0 };
   if (side.type === "side") {
-    const map = axis === "x" ? { left: 0, right: 100, center: 50 } : { top: 0, bottom: 100, center: 50 };
-    const base = map[side.side] ?? 0;
+    const endNames = axis === "x" ? { right: true } : { bottom: true };
+    const startNames = axis === "x" ? { left: true } : { top: true };
     if (side.offset) {
       const off = dimPctToValue(side.offset);
-      if (off?.kind === "px") return { kind: "px", value: side.side === "right" || side.side === "bottom" ? -off.value : off.value };
+      if (off) {
+        return {
+          kind: "side",
+          base: endNames[side.side] ? "end" : "start",
+          offset: off,
+        };
+      }
     }
-    return { kind: "pct", value: base };
+    if (endNames[side.side]) return { kind: "pct", value: 100 };
+    if (startNames[side.side]) return { kind: "pct", value: 0 };
+    return { kind: "pct", value: 50 };
   }
   return { kind: "pct", value: 0 };
 }

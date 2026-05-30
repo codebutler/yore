@@ -14,7 +14,7 @@
 // each driven by a ref + raw DOM because their existing API is imperative.
 
 import { createMutable, createEffect, onCleanup } from "solid-js";
-import { defineApp, importCss, h, VStack, HStack, TextField, TextArea } from "pc-ui";
+import { defineApp, importCss, h, VStack, HStack, TextField, TextArea, Tabs } from "pc-ui";
 
 import {
   list as vfsList,
@@ -207,14 +207,11 @@ function Weave() {
 
   // Show one dev view, hide the rest. The iframe ("preview") keeps its
   // content across switches; the Store view is rebuilt each time it's
-  // shown.
+  // shown. (Pane visibility itself is bound declaratively via `hidden`
+  // props on each child below — this effect just owns the side effect
+  // of (re)rendering the Store table on activation.)
   createEffect(() => {
-    const v = state.devView;
-    if (previewFrameEl) previewFrameEl.hidden = v !== "preview";
-    if (storeEl) {
-      storeEl.hidden = v !== "store";
-      if (v === "store") renderStore();
-    }
+    if (state.devView === "store" && storeEl) renderStore();
   });
 
   // ── Site bootstrap + page list ─────────────────────────────────────
@@ -972,31 +969,30 @@ function Weave() {
             class: "weave-preview",
             hidden: () => !state.previewing,
           },
-          h(
-            "cb-tabs",
-            {
-              class: "weave-devtabs",
-              variant: "subtle",
-              ref: (el) => {
-                el.addEventListener("tab-change", (e) => {
-                  state.devView = /** @type {any} */ (e).detail.value;
-                });
-              },
+          Tabs({
+            className: "weave-devtabs",
+            variant: "subtle",
+            value: () => state.devView,
+            onChange: (v) => {
+              state.devView = v;
             },
-            h("cb-tab", { value: "preview", active: true }, "Preview"),
-            h("cb-tab", { value: "store" }, "Store"),
-            h("cb-tab", { value: "request" }, "Request"),
-            h(
-              "cb-tab",
-              { value: "console" },
-              "Console",
-              h("span", {
-                class: "console-badge",
-                hidden: () => state.consoleErrorCount === 0,
-                text: () => (state.consoleErrorCount ? String(state.consoleErrorCount) : ""),
-              }),
-            ),
-          ),
+            items: [
+              { value: "preview", label: "Preview" },
+              { value: "store", label: "Store" },
+              { value: "request", label: "Request" },
+              {
+                value: "console",
+                label: [
+                  "Console",
+                  h("span", {
+                    class: "console-badge",
+                    hidden: () => state.consoleErrorCount === 0,
+                    text: () => (state.consoleErrorCount ? String(state.consoleErrorCount) : ""),
+                  }),
+                ],
+              },
+            ],
+          }),
           h(
             "div",
             { class: "weave-dev-views" },
@@ -1037,9 +1033,7 @@ function Weave() {
                     class: "req-method",
                     ref: (el) => {
                       el.addEventListener("change", (e) => {
-                        reqMethod = /** @type {any} */ (e).detail
-                          ? /** @type {any} */ (e).detail.value
-                          : /** @type {any} */ (e).target.value;
+                        reqMethod = /** @type {any} */ (e).detail.value;
                         schedulePreview();
                       });
                     },

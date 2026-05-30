@@ -41,3 +41,9 @@ export { Select } from "./widgets/select.js";
 export { TextField } from "./widgets/text-field.js";
 export { TextArea } from "./widgets/text-area.js";
 export { Slider } from "./widgets/slider.js";
+// OS-chrome custom-element wrappers — keep apps off the raw <cb-*> tag
+// names + their custom-event contracts.
+export { Tabs } from "./widgets/tabs.js";
+export { Sidebar } from "./widgets/sidebar.js";
+export { Toolbar, ToolButton, MenuButton } from "./widgets/toolbar.js";
+export { Statusbar } from "./widgets/statusbar.js";

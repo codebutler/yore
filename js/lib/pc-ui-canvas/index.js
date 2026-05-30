@@ -67,3 +67,22 @@ export function TextArea() {
 export function Slider() {
   return h("box", { style: null });
 }
+// Chrome stubs — canvas backend has no native cb-* equivalents today.
+export function Tabs() {
+  return h("box", { style: null });
+}
+export function Sidebar() {
+  return h("box", { style: null });
+}
+export function Toolbar(_props, ...children) {
+  return h("box", { style: null }, ...(children || []));
+}
+export function ToolButton(_props, ...children) {
+  return h("box", { style: null }, ...(children || []));
+}
+export function MenuButton(_props, ...children) {
+  return h("box", { style: null }, ...(children || []));
+}
+export function Statusbar(_props, ...children) {
+  return h("box", { style: null }, ...(children || []));
+}

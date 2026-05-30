@@ -12,7 +12,7 @@
 // pay for itself.
 
 import { createMutable, createEffect, onMount, onCleanup } from "solid-js";
-import { defineApp, importCss, h, VStack, HStack } from "pc-ui";
+import { defineApp, importCss, h, VStack, HStack, Tabs } from "pc-ui";
 
 import { now } from "../../time.js";
 import { toggleAppVisibility } from "../../app-registry.js";
@@ -112,10 +112,19 @@ function Calendar() {
     return all.filter((e) => s.activeCategories.has(e.category || "other"));
   }
 
+  // Track the previously-rendered view module so we tear it down before
+  // switching (view modules document `unmount()` as the index's
+  // responsibility on switch — see views/month.js header). Today the
+  // views' unmount is mostly empty, but week/day timeline cursors will
+  // hold timers eventually and we shouldn't leak them on view switch.
+  let prevView = /** @type {any} */ (null);
   function renderCurrentView() {
     if (!viewHostEl) return;
     const view = VIEWS[s.view] || monthView;
-    if (typeof view.unmount === "function") view.unmount();
+    if (prevView && prevView !== view && typeof prevView.unmount === "function") {
+      prevView.unmount();
+    }
+    prevView = view;
     view.render(viewHostEl, {
       focusDate: s.focusDate,
       events: filteredEvents(),
@@ -212,58 +221,17 @@ function Calendar() {
     h(
       "cb-toolbar",
       { class: "cal-toolbar" },
-      h(
-        "cb-tabs",
-        {
-          class: "cal-view-tabs",
-          ref: (el) => {
-            el.addEventListener("tab-change", (e) => switchView(e.detail.value));
-          },
-        },
-        // pc-ui's renderer maps the special prop name `value` to an IDL
-        // property assignment (right for native <input>/<select>), but
-        // cb-tab has no `value` setter and cb-tabs reads the value via
-        // `tab.getAttribute("value")`. Set it explicitly via ref so the
-        // attribute lands and cb-tabs's click handler can echo it back
-        // through `tab-change` detail.
-        h(
-          "cb-tab",
-          {
-            ref: (el) => el.setAttribute("value", "month"),
-            active: true,
-            title: "Month",
-            "aria-label": "Month",
-          },
-          h("span", { class: "px-icon px-grid-2x2" }),
-        ),
-        h(
-          "cb-tab",
-          {
-            ref: (el) => el.setAttribute("value", "week"),
-            title: "Week",
-            "aria-label": "Week",
-          },
-          h("span", { class: "px-icon px-calendar-weeks" }),
-        ),
-        h(
-          "cb-tab",
-          {
-            ref: (el) => el.setAttribute("value", "day"),
-            title: "Day",
-            "aria-label": "Day",
-          },
-          h("span", { class: "px-icon px-calendar" }),
-        ),
-        h(
-          "cb-tab",
-          {
-            ref: (el) => el.setAttribute("value", "agenda"),
-            title: "Agenda",
-            "aria-label": "Agenda",
-          },
-          h("span", { class: "px-icon px-bulletlist" }),
-        ),
-      ),
+      Tabs({
+        className: "cal-view-tabs",
+        value: () => s.view,
+        onChange: switchView,
+        items: [
+          { value: "month", label: h("span", { class: "px-icon px-grid-2x2" }), title: "Month", ariaLabel: "Month" },
+          { value: "week", label: h("span", { class: "px-icon px-calendar-weeks" }), title: "Week", ariaLabel: "Week" },
+          { value: "day", label: h("span", { class: "px-icon px-calendar" }), title: "Day", ariaLabel: "Day" },
+          { value: "agenda", label: h("span", { class: "px-icon px-bulletlist" }), title: "Agenda", ariaLabel: "Agenda" },
+        ],
+      }),
       h(
         "button",
         {

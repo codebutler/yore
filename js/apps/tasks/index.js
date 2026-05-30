@@ -4,7 +4,7 @@
 // Active / Completed), inline rename, and a due-date menu round it out.
 
 import { createMutable, onCleanup } from "solid-js";
-import { defineApp, importCss, h, VStack, Box, TextField } from "pc-ui";
+import { defineApp, importCss, h, VStack, Box, TextField, Tabs } from "pc-ui";
 
 const styleSheet = importCss(import.meta.url, "./style.css");
 
@@ -192,23 +192,23 @@ function Tasks() {
       ),
     ),
 
-    // Filter tabs. cb-tabs dispatches `tab-change` with detail.value;
-    // we mirror to s.filter.
-    h(
-      "cb-tabs",
-      {
-        class: "tasks-filter",
-        ref: (el) => {
-          tabsEl = el;
-          // Custom-element events don't wire through setAttribute /
-          // node.on<lower>; subscribe explicitly.
-          el.addEventListener("tab-change", (e) => (s.filter = e.detail.value));
-        },
+    // Filter tabs. Tabs widget handles the cb-tabs/cb-tab DOM + the
+    // tab-change event subscription; we mirror its value into s.filter.
+    Tabs({
+      className: "tasks-filter",
+      value: () => s.filter,
+      onChange: (v) => {
+        s.filter = v;
       },
-      h("cb-tab", { value: "all", active: true }, "All"),
-      h("cb-tab", { value: "active" }, "Active"),
-      h("cb-tab", { value: "done" }, "Completed"),
-    ),
+      ref: (el) => {
+        tabsEl = el;
+      },
+      items: [
+        { value: "all", label: "All" },
+        { value: "active", label: "Active" },
+        { value: "done", label: "Completed" },
+      ],
+    }),
 
     // List wrap. The function child below the <ul> is the only child of
     // ul, so Solid's universal-renderer slot markers don't conflict with

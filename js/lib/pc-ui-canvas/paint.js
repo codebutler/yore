@@ -880,7 +880,10 @@ function paintBorder(ck, skCanvas, node, style, palette, ctx) {
 //      (stretch | repeat | round | space).
 //   6. Draw corners (always stretched), edges + center per tile mode.
 function paintBorderImage(ck, skCanvas, node, style, palette, ctx) {
-  const src = style.borderImageSource;
+  // Read either the longhand `border-image-source` or unpack the
+  // shorthand `border-image` (lightningcss emits one or the other).
+  const sh = style.borderImage;
+  const src = style.borderImageSource || sh?.source;
   if (!src || src === "none" || src?.type === "none") return false;
   // Only URL sources for now — `border-image: linear-gradient(...) 30`
   // is rarer in the corpus and would need a gradient-to-shader path.
@@ -910,7 +913,7 @@ function paintBorderImage(ck, skCanvas, node, style, palette, ctx) {
   // splitting). When the longhand is unset we synthesize that default
   // so a test with just `border-image-source: url(...)` renders the
   // 4 corners as expected.
-  const slice = style.borderImageSlice || {
+  const slice = style.borderImageSlice || sh?.slice || {
     offsets: [
       { type: "percentage", value: 1 },
       { type: "percentage", value: 1 },
@@ -942,7 +945,7 @@ function paintBorderImage(ck, skCanvas, node, style, palette, ctx) {
   // outset on each side. Per spec, outset values are independent of
   // border-width: number = multiplier of border-width, length = px.
   const bw = borderWidths(style, palette);
-  const outset = readSideLengths(style.borderImageOutset, bw);
+  const outset = readSideLengths(style.borderImageOutset || sh?.outset, bw);
   const dl = node.x - outset[3];
   const dt = node.y - outset[0];
   const dr = node.x + node.w + outset[1];
@@ -950,12 +953,13 @@ function paintBorderImage(ck, skCanvas, node, style, palette, ctx) {
 
   // Border-image-width: number = multiplier of border-width, length-
   // percentage = length or % of border-box (NOT image). Defaults to 1.
-  const wTop = sideToBorderWidth(style.borderImageWidth?.[0], bw.top, node.h, 1);
-  const wRight = sideToBorderWidth(style.borderImageWidth?.[1], bw.right, node.w, 1);
-  const wBottom = sideToBorderWidth(style.borderImageWidth?.[2], bw.bottom, node.h, 1);
-  const wLeft = sideToBorderWidth(style.borderImageWidth?.[3], bw.left, node.w, 1);
+  const widthArr = style.borderImageWidth || sh?.width;
+  const wTop = sideToBorderWidth(widthArr?.[0], bw.top, node.h, 1);
+  const wRight = sideToBorderWidth(widthArr?.[1], bw.right, node.w, 1);
+  const wBottom = sideToBorderWidth(widthArr?.[2], bw.bottom, node.h, 1);
+  const wLeft = sideToBorderWidth(widthArr?.[3], bw.left, node.w, 1);
 
-  const repeat = style.borderImageRepeat || { horizontal: "stretch", vertical: "stretch" };
+  const repeat = style.borderImageRepeat || sh?.repeat || { horizontal: "stretch", vertical: "stretch" };
   const hRep = repeat.horizontal || "stretch";
   const vRep = repeat.vertical || "stretch";
 

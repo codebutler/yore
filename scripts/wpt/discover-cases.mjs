@@ -68,7 +68,7 @@ function collectImageUrls(node, baseUrl, into) {
   if (!node || typeof node !== "object") return;
   const bgi = node.style?.backgroundImage;
   if (bgi) addUrlsFromImageValue(bgi, baseUrl, into);
-  const bis = node.style?.borderImageSource;
+  const bis = node.style?.borderImageSource || node.style?.borderImage?.source;
   if (bis) addUrlsFromImageValue(bis, baseUrl, into);
   if (Array.isArray(node.children)) for (const c of node.children) collectImageUrls(c, baseUrl, into);
 }

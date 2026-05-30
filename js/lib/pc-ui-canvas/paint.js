@@ -139,6 +139,17 @@ function parseBorder(value, palette) {
   return { width: widthPx, color };
 }
 
+// Border line-styles we render verbatim — anything else falls back to
+// solid (double/groove/ridge/inset/outset) so the border ring is
+// visible even if the texture isn't exact. CSS spec mandates the
+// fallback when a UA "doesn't support" a style.
+const RENDERABLE_BORDER_STYLES = new Set([
+  "solid", "dashed", "dotted", "double", "groove", "ridge", "inset", "outset",
+]);
+const SOLID_FALLBACK_STYLES = new Set([
+  "double", "groove", "ridge", "inset", "outset",
+]);
+
 // Parse all four border sides into { top, right, bottom, left },
 // each one a { width, color } pair or null when the side has style
 // none/hidden / zero width / unsupported style. Combines the shorthand
@@ -173,8 +184,12 @@ function parseBorderSides(style, palette) {
     // Resolved style: longhand > shorthand > "none"
     const finalStyle = styleSet ? sideStyle : base ? "solid" : "none";
     if (finalStyle === "none" || finalStyle === "hidden") return null;
-    // Only solid is rendered (matches parseBorder).
-    if (finalStyle !== "solid") return null;
+    // We render solid + dashed + dotted; the other line-styles
+    // (double, groove, ridge, inset, outset) fall back to solid for
+    // visual approximation (they'd take meaningful work to match
+    // pixel-exact and a flat-colored ring beats blank).
+    if (!RENDERABLE_BORDER_STYLES.has(finalStyle)) return null;
+    const renderStyle = SOLID_FALLBACK_STYLES.has(finalStyle) ? "solid" : finalStyle;
 
     // Resolved width: longhand > shorthand > UA default (medium = 3)
     const finalWidth = widthSet ? sideWidth : base ? base.width : 3;
@@ -190,7 +205,7 @@ function parseBorderSides(style, palette) {
       if (c) finalColor = c;
     }
     if (!finalColor || finalColor[3] === 0) return null;
-    return { width: finalWidth, color: finalColor };
+    return { width: finalWidth, color: finalColor, style: renderStyle };
   }
   return {
     top: resolveSide("Top"),
@@ -445,7 +460,7 @@ function paintNode(ck, skCanvas, node, inheritedStyle, ctx) {
   paintBackground(ck, skCanvas, node, style, ctx.palette);
   paintBackgroundImage(ck, skCanvas, node, style, ctx);
   paintBoxShadowsInset(ck, skCanvas, node, style, ctx.palette);
-  paintBorder(ck, skCanvas, node, style, ctx.palette);
+  paintBorder(ck, skCanvas, node, style, ctx.palette, ctx);
   paintContent(ck, skCanvas, node, style, ctx);
 }
 
@@ -714,7 +729,12 @@ function parseBoxShadows(value, palette) {
   return out.length > 0 ? out : null;
 }
 
-function paintBorder(ck, skCanvas, node, style, palette) {
+function paintBorder(ck, skCanvas, node, style, palette, ctx) {
+  // When `border-image-source` is set and resolvable, it REPLACES the
+  // border color/style rendering per CSS Backgrounds 3 §6. The plain
+  // border still reserves layout space (handled at yoga-bind), but
+  // the paint draws the image instead.
+  if (paintBorderImage(ck, skCanvas, node, style, palette, ctx)) return;
   const sides = parseBorderSides(style, palette);
   const hasAny = sides.top || sides.right || sides.bottom || sides.left;
   if (!hasAny) return;
@@ -729,6 +749,14 @@ function paintBorder(ck, skCanvas, node, style, palette) {
   // arc math). The slow path below draws each side as a trapezoid
   // mitered diagonally to the outer corners — correct for differing
   // widths/colors but a rect-rect difference for the uniform case.
+  // Dashed / dotted handler — per-side stroked centerline with a
+  // dash PathEffect. Per CSS, the dash pattern is implementation-
+  // defined; we use 2× the border width for dashes (with equal gap)
+  // and ~1× for dots, matching Chrome's approximation.
+  if (anyDashedOrDotted(sides)) {
+    paintBorderDashedDotted(ck, skCanvas, node, style, sides, palette);
+    return;
+  }
   if (uniformSolidBorder(sides)) {
     const b = sides.top; // representative; all four sides identical
     const fill = makeFillPaint(ck, b.color);
@@ -779,6 +807,271 @@ function paintBorder(ck, skCanvas, node, style, palette) {
   if (sides.right) paintBorderSide(ck, skCanvas, [or, ot, or, ob, ir, ib, ir, it], sides.right.color);
   if (sides.bottom) paintBorderSide(ck, skCanvas, [or, ob, ol, ob, il, ib, ir, ib], sides.bottom.color);
   if (sides.left) paintBorderSide(ck, skCanvas, [ol, ob, ol, ot, il, it, il, ib], sides.left.color);
+}
+
+// Paint a CSS `border-image`. Returns true when an image-source was
+// present AND we attempted to draw it (whether or not the image is
+// loaded yet — pending loads schedule a repaint). When this returns
+// true, the regular border paint is suppressed for the node.
+//
+// Spec: CSS Backgrounds 3 §6 — "border-image". Pipeline:
+//   1. source: load the image (or fall through for `none`/gradient
+//      sources, which we don't yet handle).
+//   2. slice: cut the source into 9 regions — 4 corners, 4 edges, center.
+//   3. width: compute per-side widths of the destination border-area.
+//   4. outset: extend the destination outward.
+//   5. repeat: pick TileMode for the 4 edges + center per axis
+//      (stretch | repeat | round | space).
+//   6. Draw corners (always stretched), edges + center per tile mode.
+function paintBorderImage(ck, skCanvas, node, style, palette, ctx) {
+  const src = style.borderImageSource;
+  if (!src || src === "none" || src?.type === "none") return false;
+  // Only URL sources for now — `border-image: linear-gradient(...) 30`
+  // is rarer in the corpus and would need a gradient-to-shader path.
+  if (src.type !== "url") return false;
+  const rawUrl = src.value?.url;
+  if (!rawUrl || !ctx?.baseUrl) return false;
+  let absUrl;
+  try { absUrl = new URL(rawUrl, ctx.baseUrl).href; } catch { return false; }
+  const img = getImage(absUrl);
+  if (!img) {
+    loadImage(absUrl)
+      .then(() => schedulePaint())
+      .catch((e) => console.warn("[pc-ui-canvas] border-image load failed:", absUrl, e.message));
+    // Returning true suppresses the fallback border paint while we
+    // wait for the image — matches CSS spec ("if the image is not
+    // yet available, the border-image area is left transparent").
+    return true;
+  }
+
+  const iw = img.width();
+  const ih = img.height();
+  if (iw <= 0 || ih <= 0) return true;
+
+  // Slice offsets — `number` is image-pixels for raster, `percentage`
+  // is fraction of source dimension. Order: [top, right, bottom, left].
+  const slice = style.borderImageSlice;
+  const offsets = slice?.offsets;
+  if (!offsets || offsets.length < 4) return true;
+  function sliceLen(o, basis) {
+    if (!o) return 0;
+    if (o.type === "number") return o.value;
+    if (o.type === "percentage") return o.value * basis;
+    return 0;
+  }
+  const sT = clamp(sliceLen(offsets[0], ih), 0, ih);
+  const sR = clamp(sliceLen(offsets[1], iw), 0, iw);
+  const sB = clamp(sliceLen(offsets[2], ih), 0, ih);
+  const sL = clamp(sliceLen(offsets[3], iw), 0, iw);
+  const fill = !!slice?.fill;
+  // Adjust for over-large slices: per spec, if T+B >= H or L+R >= W,
+  // the affected edge collapses (no edges drawn, only corners + maybe
+  // a stretched center).
+  const sHorizFits = sL + sR < iw;
+  const sVertFits = sT + sB < ih;
+
+  // Destination border-area = border-box, extended OUTWARD by the
+  // outset on each side. Per spec, outset values are independent of
+  // border-width: number = multiplier of border-width, length = px.
+  const bw = borderWidths(style, palette);
+  const outset = readSideLengths(style.borderImageOutset, bw);
+  const dl = node.x - outset[3];
+  const dt = node.y - outset[0];
+  const dr = node.x + node.w + outset[1];
+  const db = node.y + node.h + outset[2];
+
+  // Border-image-width: number = multiplier of border-width, length-
+  // percentage = length or % of border-box (NOT image). Defaults to 1.
+  const wTop = sideToBorderWidth(style.borderImageWidth?.[0], bw.top, node.h, 1);
+  const wRight = sideToBorderWidth(style.borderImageWidth?.[1], bw.right, node.w, 1);
+  const wBottom = sideToBorderWidth(style.borderImageWidth?.[2], bw.bottom, node.h, 1);
+  const wLeft = sideToBorderWidth(style.borderImageWidth?.[3], bw.left, node.w, 1);
+
+  const repeat = style.borderImageRepeat || { horizontal: "stretch", vertical: "stretch" };
+  const hRep = repeat.horizontal || "stretch";
+  const vRep = repeat.vertical || "stretch";
+
+  // Corner destinations clip to the side widths. Corners ALWAYS draw
+  // (CSS spec). Edges draw between corner pairs if the inner span is
+  // positive (otherwise the edge collapses).
+  const innerW = (dr - dl) - wLeft - wRight;
+  const innerH = (db - dt) - wTop - wBottom;
+  const ddR = dr - wRight;
+  const ddB = db - wBottom;
+  const ddL = dl + wLeft;
+  const ddT = dt + wTop;
+  const srcW = iw - sL - sR;
+  const srcH = ih - sT - sB;
+
+  // Helper: draw a source region into a destination region, with the
+  // appropriate tile mode for the axis. For stretch (the common
+  // simplest case), Skia's drawImageRect with FilterMode.Linear gives
+  // a smooth resize. For repeat/round, we tile the source region.
+  function drawRegion(srcL, srcT, srcR, srcB, dstL, dstT, dstR, dstB, axisH, axisV) {
+    if (dstR <= dstL || dstB <= dstT) return;
+    if (srcR <= srcL || srcB <= srcT) return;
+    if (axisH === "stretch" && axisV === "stretch") {
+      skCanvas.drawImageRect(
+        img,
+        ck.LTRBRect(srcL, srcT, srcR, srcB),
+        ck.LTRBRect(dstL, dstT, dstR, dstB),
+        null,
+      );
+      return;
+    }
+    // For non-stretch, build an ImageShader of the source region.
+    // Skia's makeShaderOptions doesn't support sub-region shaders
+    // directly, so emit drawImageRect per tile.
+    const srcRect = ck.LTRBRect(srcL, srcT, srcR, srcB);
+    const tileW = srcR - srcL;
+    const tileH = srcB - srcT;
+    // "round" mode: scale tile so an integer number fits exactly.
+    // "repeat" mode: tile at natural size from the center, clipped.
+    // "space" mode: tile naturally, leftover distributed between tiles.
+    function tilesAlong(mode, span, baseTile) {
+      if (baseTile <= 0) return [{ off: 0, size: span }];
+      if (mode === "stretch") return [{ off: 0, size: span }];
+      if (mode === "round") {
+        const n = Math.max(1, Math.round(span / baseTile));
+        const sized = span / n;
+        return Array.from({ length: n }, (_, i) => ({ off: i * sized, size: sized }));
+      }
+      if (mode === "space") {
+        const n = Math.max(1, Math.floor(span / baseTile));
+        if (n === 1) return [{ off: (span - baseTile) / 2, size: baseTile }];
+        const gap = (span - n * baseTile) / (n - 1);
+        return Array.from({ length: n }, (_, i) => ({ off: i * (baseTile + gap), size: baseTile }));
+      }
+      // repeat — center-anchored, tiles spill into the span.
+      const n = Math.ceil(span / baseTile);
+      const startOff = (span - n * baseTile) / 2;
+      return Array.from({ length: n }, (_, i) => ({ off: startOff + i * baseTile, size: baseTile }));
+    }
+    const tilesH = tilesAlong(axisH, dstR - dstL, tileW);
+    const tilesV = tilesAlong(axisV, dstB - dstT, tileH);
+    skCanvas.save();
+    skCanvas.clipRect(ck.LTRBRect(dstL, dstT, dstR, dstB), ck.ClipOp.Intersect, true);
+    for (const tv of tilesV) {
+      for (const th of tilesH) {
+        skCanvas.drawImageRect(
+          img,
+          srcRect,
+          ck.LTRBRect(dstL + th.off, dstT + tv.off, dstL + th.off + th.size, dstT + tv.off + tv.size),
+          null,
+        );
+      }
+    }
+    skCanvas.restore();
+  }
+
+  // 4 corners — always stretched per spec.
+  if (wTop > 0 && wLeft > 0) drawRegion(0, 0, sL, sT, dl, dt, ddL, ddT, "stretch", "stretch");
+  if (wTop > 0 && wRight > 0) drawRegion(iw - sR, 0, iw, sT, ddR, dt, dr, ddT, "stretch", "stretch");
+  if (wBottom > 0 && wLeft > 0) drawRegion(0, ih - sB, sL, ih, dl, ddB, ddL, db, "stretch", "stretch");
+  if (wBottom > 0 && wRight > 0) drawRegion(iw - sR, ih - sB, iw, ih, ddR, ddB, dr, db, "stretch", "stretch");
+
+  // 4 edges — tile per the requested repeat per axis.
+  if (sHorizFits && innerW > 0) {
+    if (wTop > 0) drawRegion(sL, 0, iw - sR, sT, ddL, dt, ddR, ddT, hRep, "stretch");
+    if (wBottom > 0) drawRegion(sL, ih - sB, iw - sR, ih, ddL, ddB, ddR, db, hRep, "stretch");
+  }
+  if (sVertFits && innerH > 0) {
+    if (wLeft > 0) drawRegion(0, sT, sL, ih - sB, dl, ddT, ddL, ddB, "stretch", vRep);
+    if (wRight > 0) drawRegion(iw - sR, sT, iw, ih - sB, ddR, ddT, dr, ddB, "stretch", vRep);
+  }
+
+  // Center — only drawn when slice has `fill` keyword.
+  if (fill && srcW > 0 && srcH > 0 && innerW > 0 && innerH > 0) {
+    drawRegion(sL, sT, iw - sR, ih - sB, ddL, ddT, ddR, ddB, hRep, vRep);
+  }
+  return true;
+}
+
+function clamp(v, lo, hi) { return Math.min(Math.max(v, lo), hi); }
+
+// border-image-width / border-image-outset are 4-tuples of typed
+// values. Each entry is { type: "number"/"length"/"length-percentage"/
+// "auto", value }. `numberBasis` is what `number` multiplies (border-
+// width for width, border-width for outset). `pctBasis` is the basis
+// for percentage values.
+function sideToBorderWidth(v, numberBasis, pctBasis, defaultMul) {
+  if (v == null) return numberBasis * (defaultMul ?? 1);
+  if (v.type === "auto") return numberBasis;
+  if (v.type === "number") return v.value * numberBasis;
+  if (v.type === "length") return lengthValueToPx(v.value) || 0;
+  if (v.type === "length-percentage") {
+    const inner = v.value;
+    if (inner?.type === "percentage") return inner.value * pctBasis;
+    if (inner?.type === "dimension") return lengthValueToPx(inner) || 0;
+  }
+  return numberBasis * (defaultMul ?? 1);
+}
+
+function readSideLengths(arr, bw) {
+  if (!arr || arr.length < 4) {
+    return [0, 0, 0, 0];
+  }
+  return [
+    sideToBorderWidth(arr[0], bw.top, bw.top, 0),
+    sideToBorderWidth(arr[1], bw.right, bw.right, 0),
+    sideToBorderWidth(arr[2], bw.bottom, bw.bottom, 0),
+    sideToBorderWidth(arr[3], bw.left, bw.left, 0),
+  ];
+}
+
+function anyDashedOrDotted(sides) {
+  for (const s of [sides.top, sides.right, sides.bottom, sides.left]) {
+    if (s && (s.style === "dashed" || s.style === "dotted")) return true;
+  }
+  return false;
+}
+
+// Paint per-side dashed/dotted (or mixed with solid sides). Each side
+// is a stroked centerline within the border ring, dashed via Skia's
+// PathEffect.MakeDash. Solid sides on the same node fall through to
+// drawDRRect-style fills inset by the OTHER sides' widths.
+function paintBorderDashedDotted(ck, skCanvas, node, style, sides, palette) {
+  const bw = borderWidths(style, palette);
+  const ol = node.x;
+  const ot = node.y;
+  const or = node.x + node.w;
+  const ob = node.y + node.h;
+  // Side centerlines run along the middle of the border ring.
+  function drawSide(side, x0, y0, x1, y1) {
+    if (!side) return;
+    const w = side.width;
+    if (w <= 0) return;
+    const paint = new ck.Paint();
+    paint.setColor(ck.Color4f(side.color[0], side.color[1], side.color[2], side.color[3]));
+    paint.setStyle(ck.PaintStyle.Stroke);
+    paint.setStrokeWidth(w);
+    if (side.style === "dashed") {
+      // CSS spec doesn't fix the pattern; Chrome uses ~2w on / ~2w off
+      // for dashes. Match that.
+      const dash = ck.PathEffect.MakeDash([w * 2, w * 2], 0);
+      paint.setPathEffect(dash);
+      dash.delete();
+    } else if (side.style === "dotted") {
+      // Round caps + 0-length dashes draws a row of dots, spaced ~2w.
+      paint.setStrokeCap(ck.StrokeCap.Round);
+      const dash = ck.PathEffect.MakeDash([0, w * 2], 0);
+      paint.setPathEffect(dash);
+      dash.delete();
+    }
+    const path = new ck.Path();
+    path.moveTo(x0, y0);
+    path.lineTo(x1, y1);
+    skCanvas.drawPath(path, paint);
+    path.delete();
+    paint.delete();
+  }
+  // Centerlines: half the border-width inset from the outer edge,
+  // and the OTHER axis's centerline endpoints sit at the inner
+  // corner extents so adjacent sides don't double-paint their corners.
+  drawSide(sides.top, ol + bw.left, ot + bw.top / 2, or - bw.right, ot + bw.top / 2);
+  drawSide(sides.bottom, ol + bw.left, ob - bw.bottom / 2, or - bw.right, ob - bw.bottom / 2);
+  drawSide(sides.left, ol + bw.left / 2, ot + bw.top, ol + bw.left / 2, ob - bw.bottom);
+  drawSide(sides.right, or - bw.right / 2, ot + bw.top, or - bw.right / 2, ob - bw.bottom);
 }
 
 function uniformSolidBorder(sides) {

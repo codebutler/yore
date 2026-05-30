@@ -466,10 +466,16 @@ export function paintTree(skCanvas, root, logicalW, logicalH, baseUrl = null) {
 function paintNode(ck, skCanvas, node, inheritedStyle, ctx) {
   if (!node || node.x == null) return;
   if (node.type === "#text") return; // primitive #text nodes carry the parent's text via props
-  // display: none and any zero-sized box: nothing to paint and nothing
-  // for our drawRRect/drawRect to do (zero-size strokes produce stray
-  // pixel artifacts in Skia).
-  if (node.w <= 0 || node.h <= 0) return;
+  // Zero-sized boxes have nothing for us to draw (and zero-size
+  // strokes produce stray pixel artifacts in Skia) — but children
+  // might be absolutely positioned and still visible. Recurse into
+  // children with the inherited style before bailing.
+  if (node.w <= 0 || node.h <= 0) {
+    if (node.children && node.children.length) {
+      for (const c of node.children) paintNode(ck, skCanvas, c, inheritedStyle, ctx);
+    }
+    return;
+  }
   const base = node.props.style || {};
   const resolved = resolveStateBranches(base, {
     hover: !!node.props._hover,

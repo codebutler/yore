@@ -4,7 +4,7 @@
 //
 // Real-port to pc-ui: defineApp is singleton-only and doesn't fit a
 // multi-instance document app, so Slide drives mountWindow directly per
-// file but builds each window's body declaratively via h() / Statusbar.
+// file but builds each window's body declaratively via the pc-ui widget catalog.
 // Reactive state (createMutable on entry.ui) drives the status-bar
 // "Card N of M" label and the layer chip ("Background" while editing
 // bg). The slide CARD itself (its stacked paint canvases, the objects
@@ -20,7 +20,17 @@
 // (present mode body-appended per CLAUDE.md); they stay imperative.
 
 import { createMutable } from "solid-js";
-import { importCss, h, Statusbar } from "pc-ui";
+import {
+  importCss,
+  Statusbar,
+  Container,
+  Span,
+  Button,
+  Color,
+  Slider,
+  Toolbar,
+  ShareStatus,
+} from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
@@ -650,13 +660,11 @@ export function create() {
 
   function SlideBody(entry) {
     const ui = entry.ui;
-    return h(
-      "div",
+    return Container(
       { class: "slide-body" },
       // Row 1: author tools + format + card ops + play / present.
-      h(
-        "cb-toolbar",
-        { class: "slide-toolbar" },
+      Toolbar(
+        { className: "slide-toolbar" },
         ...AUTHOR_TOOL_BTNS.map((spec) => toolBtn(spec)),
         iconBtn({
           className: "slide-clipart",
@@ -664,13 +672,13 @@ export function create() {
           title: "Insert Clipart",
         }),
         toolBtn({ tool: "paint", icon: "px-edit", title: "Paint" }),
-        h("span", { class: "slide-sep" }),
+        Span({ class: "slide-sep" }),
         iconBtn({
           className: "slide-bg-toggle",
           icon: "px-section-copy",
           title: "Edit Background",
         }),
-        h("span", { class: "slide-sep" }),
+        Span({ class: "slide-sep" }),
         iconBtn({
           className: "slide-newcard",
           icon: "px-plus",
@@ -695,7 +703,7 @@ export function create() {
           title: "Delete Card",
           onClick: () => onDeleteCard(entry),
         }),
-        h("span", { class: "slide-sep" }),
+        Span({ class: "slide-sep" }),
         iconBtn({
           className: "slide-play",
           icon: "px-play",
@@ -710,49 +718,39 @@ export function create() {
         }),
       ),
       // Play-mode status row — only visible when host carries `.slide-play-active`.
-      h(
-        "div",
+      Container(
         { class: "slide-play-bar" },
-        h("span", { class: "slide-play-label" }, "Playing"),
-        h(
-          "button",
-          {
-            type: "button",
-            class: "slide-play-stop",
-            ref: (el) => tooltip(el, "Stop"),
-          },
-          "Stop",
-        ),
+        Span({ class: "slide-play-label" }, "Playing"),
+        Button({
+          className: "slide-play-stop",
+          ref: (el) => tooltip(el, "Stop"),
+          label: "Stop",
+        }),
       ),
       // Row 2: paint sub-toolbar (visibility driven by :host(.slide-paint-active)).
-      h(
-        "cb-toolbar",
-        { class: "slide-paint-toolbar" },
+      Toolbar(
+        { className: "slide-paint-toolbar" },
         ...PAINT_TOOL_BTNS.map((spec) => paintToolBtn(spec)),
-        h("input", {
+        Color({
           class: "slide-paint-color",
-          type: "color",
           value: "#000000",
           ref: (el) => tooltip(el, "Color"),
         }),
-        h("input", {
-          class: "slide-paint-size",
-          type: "range",
-          min: "1",
-          max: "12",
-          value: "1",
+        Slider({
+          className: "slide-paint-size",
+          min: 1,
+          max: 12,
+          value: 1,
           ref: (el) => tooltip(el, "Size"),
         }),
       ),
       // Stage — flex-1 scrolling area that holds the slide card frame +
       // the slide card itself (driven imperatively by render.js).
-      h(
-        "div",
+      Container(
         { class: "slide-stage" },
-        h(
-          "div",
+        Container(
           { class: "slide-card-frame" },
-          h("div", {
+          Container({
             class: "slide-card",
             "data-role": "card",
             ref: (el) => {
@@ -769,21 +767,21 @@ export function create() {
           title: "Previous Card",
           onClick: () => onPrev(entry),
         }),
-        h("span", {
+        Span({
           class: "slide-card-label cb-selectable",
           text: () => ui.cardLabel,
           ref: (el) => {
             el.addEventListener("click", (ev) => openJumpMenu(entry.win, ev));
           },
         }),
-        h("span", { class: "slide-layer-chip", text: () => ui.layerLabel }),
+        Span({ class: "slide-layer-chip", text: () => ui.layerLabel }),
         iconBtn({
           className: "slide-next",
           icon: "px-chevron-right",
           title: "Next Card",
           onClick: () => onNext(entry),
         }),
-        h("cb-share-status", {
+        ShareStatus({
           hidden: true,
           ref: (el) => {
             entry.shareStatusEl = el;
@@ -798,31 +796,23 @@ export function create() {
   // `data-tool` attribute so author.js can both bulk-wire click handlers
   // and toggle the [data-active] flag against the matching node.
   function toolBtn({ tool, icon, title }) {
-    return h(
-      "button",
-      {
-        type: "button",
-        class: "slide-tool",
-        "data-tool": tool,
-        ref: (el) => tooltip(el, title),
-      },
-      h("span", { class: "px-icon " + icon }),
-    );
+    return Button({
+      className: "slide-tool",
+      "data-tool": tool,
+      ref: (el) => tooltip(el, title),
+      label: Span({ class: "px-icon " + icon }),
+    });
   }
 
   // Paint sub-toolbar button — same shape but with `slide-paint-tool`
   // + `data-ptool` so paint-tool.js can route clicks and toggle active.
   function paintToolBtn({ ptool, icon, title }) {
-    return h(
-      "button",
-      {
-        type: "button",
-        class: "slide-paint-tool",
-        "data-ptool": ptool,
-        ref: (el) => tooltip(el, title),
-      },
-      h("span", { class: "px-icon " + icon }),
-    );
+    return Button({
+      className: "slide-paint-tool",
+      "data-ptool": ptool,
+      ref: (el) => tooltip(el, title),
+      label: Span({ class: "px-icon " + icon }),
+    });
   }
 
   // Generic icon button used for the non-tool toolbar entries (clipart,
@@ -834,18 +824,14 @@ export function create() {
    */
   function iconBtn(opts) {
     const { className, icon, title, onClick } = opts;
-    return h(
-      "button",
-      {
-        type: "button",
-        class: className,
-        onClick,
-        ref: (el) => {
-          if (title) tooltip(el, title);
-        },
+    return Button({
+      className,
+      onClick,
+      ref: (el) => {
+        if (title) tooltip(el, title);
       },
-      h("span", { class: "px-icon " + icon }),
-    );
+      label: Span({ class: "px-icon " + icon }),
+    });
   }
 
   // ── Card-op handlers ─────────────────────────────────────────────────

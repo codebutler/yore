@@ -5,8 +5,8 @@
 
 import { h } from "../renderer.js";
 
-/** @param {{ className?: any, ref?: any }} props */
+/** @param {{ className?: any, hidden?: any, ref?: any }} props */
 export function ShareStatus(props) {
-  const { className, ref } = props || {};
-  return h("cb-share-status", { class: className, ref });
+  const { className, hidden, ref } = props || {};
+  return h("cb-share-status", { class: className, hidden, ref });
 }

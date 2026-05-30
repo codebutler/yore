@@ -23,3 +23,8 @@ export function Audio(props) {
 export function Progress(props) {
   return h("progress", props || {});
 }
+
+/** `<input type="color">` — small color picker for inline use. */
+export function Color(props) {
+  return h("input", { ...(props || {}), type: "color" });
+}

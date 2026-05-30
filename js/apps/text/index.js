@@ -9,7 +9,7 @@
 //
 // Real-port to pc-ui: defineApp is singleton-only and doesn't fit a
 // multi-instance document app, so Text drives mountWindow directly per
-// file but builds each window's body declaratively via h() / VStack /
+// file but builds each window's body declaratively via the pc-ui widget catalog (VStack /
 // Statusbar — the renderer hooks into the per-window emotion instance
 // the same way defineApp would. Reactive state (createMutable on the
 // entry) drives the banner text, preview pane visibility, statusbar
@@ -18,7 +18,16 @@
 // imperative).
 
 import { createMutable, createEffect } from "solid-js";
-import { importCss, h, VStack, Statusbar } from "pc-ui";
+import {
+  importCss,
+  VStack,
+  Statusbar,
+  Container,
+  Span,
+  Iframe,
+  Button,
+  ShareStatus,
+} from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
@@ -716,7 +725,7 @@ export function create() {
 
   // ── declarative body component ─────────────────────────────────────
 
-  // Built as a Solid component returning an h() tree. The CodeMirror
+  // Built as a Solid component returning a widget tree. The CodeMirror
   // editor host, preview iframe, splitter, and cb-share-status are
   // attached via ref callbacks — their APIs are imperative — but the
   // banner text, statusbar counts, preview-pane visibility, and toggle
@@ -734,20 +743,19 @@ export function create() {
 
     return VStack(
       { className: "text-body" },
-      h("div", {
+      Container({
         class: "text-banner",
         hidden: () => state.bannerText == null,
         text: () => state.bannerText || "",
       }),
-      h(
-        "div",
+      Container(
         {
           class: "text-split",
           ref: (el) => {
             entry.splitEl = el;
           },
         },
-        h("div", {
+        Container({
           class: "text-area-wrap",
           ref: (el) => {
             entry.areaWrapEl = el;
@@ -757,7 +765,7 @@ export function create() {
             entry.editorHost = el;
           },
         }),
-        h("div", {
+        Container({
           class: "text-splitter",
           hidden: () => !showPreviewPane(state),
           ref: (el) => {
@@ -777,13 +785,12 @@ export function create() {
             });
           },
         }),
-        h(
-          "div",
+        Container(
           {
             class: "text-preview",
             hidden: () => !showPreviewPane(state),
           },
-          h("iframe", {
+          Iframe({
             class: "text-preview-frame",
             sandbox: "",
             "aria-label": "Preview",
@@ -795,36 +802,32 @@ export function create() {
       ),
       Statusbar(
         { className: "text-status" },
-        h("span", { class: "text-linecol", text: () => state.lineColText }),
-        h("span", { class: "text-sep" }, "·"),
-        h("span", { class: "text-words", text: () => state.wordsText }),
-        h("span", { class: "text-sep" }, "·"),
-        h("span", { class: "text-chars", text: () => state.charsText }),
-        h(
-          "button",
-          {
-            type: "button",
-            class: () =>
-              "text-preview-toggle" + (state.previewOn ? " is-active" : ""),
-            hidden: () => !previewKindForPath(state.path),
-            "aria-pressed": () => (state.previewOn ? "true" : "false"),
-            onClick: () => {
-              state.previewOn = !state.previewOn;
-            },
-            ref: (el) => {
-              // Tooltip text follows the toggle state; the icon swap
-              // (px-eye ↔ px-eye-off) is reactive on the inner span.
-              createEffect(() => {
-                tooltip(el, state.previewOn ? "Hide preview" : "Show preview");
-              });
-            },
+        Span({ class: "text-linecol", text: () => state.lineColText }),
+        Span({ class: "text-sep" }, "·"),
+        Span({ class: "text-words", text: () => state.wordsText }),
+        Span({ class: "text-sep" }, "·"),
+        Span({ class: "text-chars", text: () => state.charsText }),
+        Button({
+          className: () =>
+            "text-preview-toggle" + (state.previewOn ? " is-active" : ""),
+          hidden: () => !previewKindForPath(state.path),
+          "aria-pressed": () => (state.previewOn ? "true" : "false"),
+          onClick: () => {
+            state.previewOn = !state.previewOn;
           },
-          h("span", {
+          ref: (el) => {
+            // Tooltip text follows the toggle state; the icon swap
+            // (px-eye ↔ px-eye-off) is reactive on the inner span.
+            createEffect(() => {
+              tooltip(el, state.previewOn ? "Hide preview" : "Show preview");
+            });
+          },
+          label: Span({
             class: () => "px-icon " + (state.previewOn ? "px-eye" : "px-eye-off"),
             "aria-hidden": "true",
           }),
-        ),
-        h("cb-share-status", {
+        }),
+        ShareStatus({
           hidden: true,
           ref: (el) => {
             entry.shareStatusEl = el;

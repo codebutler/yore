@@ -207,7 +207,7 @@ test("buildBoxTree: <p> instruction is rendered as an unstyled box (no skip)", (
   expect(out.tree.children[1].style.backgroundColor).toBe("red");
 });
 
-test("buildBoxTree: position:absolute → skipReason set", () => {
+test("buildBoxTree: position:absolute → tracked, not skipped (yoga honors it)", () => {
   const out = buildBoxTree(`
     <html><head><style>
       #t { position: absolute; top: 10px; }
@@ -215,7 +215,7 @@ test("buildBoxTree: position:absolute → skipReason set", () => {
       <div id="t"></div>
     </body></html>
   `);
-  expect(out.skipReason).toMatch(/position/);
+  expect(out.skipReason).toBeNull();
 });
 
 test("buildBoxTree: margin → tracked, not skipped (yoga honors it)", () => {
@@ -255,9 +255,11 @@ test("buildBoxTree: pseudo-class selector marks rule unsupported but no skip if 
 
 // ── buildBoxTree: real WPT fixtures ──────────────────────────────────
 
-test("buildBoxTree: real WPT background-clip-002 → skip (position relative)", () => {
+test("buildBoxTree: real WPT background-clip-002 → renderable (position relative)", () => {
   const out = buildBoxTree(readFixture("background-clip-002.html"));
-  expect(out.skipReason).toBeTruthy();
+  // position:relative no longer trips the skip filter — yoga can lay
+  // it out, and the diff bucket sweep tells us if pixels match.
+  expect(out.skipReason).toBeNull();
 });
 
 test("buildBoxTree: real WPT background-clip-002-ref → renderable subset", () => {

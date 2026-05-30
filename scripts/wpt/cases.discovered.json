@@ -42,6 +42,7 @@
     "border-radius-applies-to-010.htm",
     "background-size-026.html",
     "border-radius-applies-to-008.htm",
+    "background-color-body-propagation-ref.html",
     "background-clip-007.html",
     "background-clip-008.html",
     "background-color-body-propagation-003.html",
@@ -1819,13 +1820,6 @@
       "diffPx": 1600,
       "total": 480000,
       "pct": "0.333",
-      "maxDelta": 255
-    },
-    {
-      "path": "background-color-body-propagation-ref.html",
-      "diffPx": 480000,
-      "total": 480000,
-      "pct": "100.000",
       "maxDelta": 255
     },
     {

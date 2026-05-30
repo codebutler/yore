@@ -29,7 +29,7 @@
 // link interception) stays imperative and is captured via a ref; the
 // splitter is wired against the divider via its own ref.
 
-import { createMutable, createEffect } from "solid-js";
+import { createMutable } from "solid-js";
 import { importCss, h, VStack, TextField, Sidebar, Statusbar } from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
@@ -815,21 +815,15 @@ function BrowserBody(state, hooks) {
       { class: "browser-content" },
       // Sidebar — the OS-level <cb-sidebar> via the pc-ui widget. Hidden
       // via the `hidden` attribute when the toggle flips, so the
-      // splitter neighbor can collapse. The Sidebar widget's prop
-      // surface doesn't include `hidden`, so we wire a per-window
-      // createEffect to mirror the reactive flag onto the host element.
+      // splitter neighbor can collapse.
       Sidebar({
         className: "browser-sidebar",
         sections: hooks.sidebarSections,
         value: hooks.sidebarValue,
         onChange: hooks.onSidebarChange,
         ariaLabel: "Servers",
-        ref: (el) => {
-          hooks.onSidebar(el);
-          createEffect(() => {
-            el.hidden = !hooks.sidebarVisible();
-          });
-        },
+        hidden: () => !hooks.sidebarVisible(),
+        ref: hooks.onSidebar,
       }),
       h("div", {
         class: "browser-sidebar-splitter",

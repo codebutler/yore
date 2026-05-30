@@ -34,9 +34,13 @@ async function expectReftestEqual(testHtml, refHtml, opts = {}) {
 
 // ── Synthetic reftests proving the pipeline ──────────────────────────
 
+// pc-ui-canvas paints flex/grid; the WPT adapter skips boxes that
+// don't set an explicit display. These synthetic reftests therefore
+// stamp `display: flex` on every styled rule to opt into the
+// supported subset.
 test("smoke: identical test+ref → exact match", async () => {
   const html = `<!doctype html><html><head><style>
-    #a { width: 100px; height: 100px; background-color: red; }
+    #a { display: flex; width: 100px; height: 100px; background-color: red; }
   </style></head><body><div id="a"></div></body></html>`;
   const d = await expectReftestEqual(html, html);
   expect(d.equal).toBe(true);
@@ -45,10 +49,10 @@ test("smoke: identical test+ref → exact match", async () => {
 
 test("smoke: different colors → diff detected", async () => {
   const a = `<!doctype html><html><head><style>
-    #a { width: 100px; height: 100px; background-color: red; }
+    #a { display: flex; width: 100px; height: 100px; background-color: red; }
   </style></head><body><div id="a"></div></body></html>`;
   const b = `<!doctype html><html><head><style>
-    #a { width: 100px; height: 100px; background-color: blue; }
+    #a { display: flex; width: 100px; height: 100px; background-color: blue; }
   </style></head><body><div id="a"></div></body></html>`;
   const d = await expectReftestEqual(a, b);
   expect(d.equal).toBe(false);
@@ -59,20 +63,13 @@ test("reftest: padding (test) equivalent to larger explicit box (ref)", async ()
   // Both render a 120×120 blue square at the origin.
   const test = `<!doctype html><html><head><style>
     body, html { margin:0; padding:0; }
-    #a { width: 100px; height: 100px; padding: 10px; background-color: blue; }
+    #a { display: flex; width: 100px; height: 100px; padding: 10px; background-color: blue; }
   </style></head><body><div id="a"></div></body></html>`;
   const ref = `<!doctype html><html><head><style>
     body, html { margin:0; padding:0; }
-    #a { width: 120px; height: 120px; background-color: blue; }
+    #a { display: flex; width: 120px; height: 120px; background-color: blue; }
   </style></head><body><div id="a"></div></body></html>`;
   const d = await expectReftestEqual(test, ref);
-  // body/html margin:0 trips our skip detector — verify that path
-  // by reading the actual outcome and accepting either equal or
-  // a clean skip with reason.
-  if (d.skipped) {
-    expect(d.skipped).toMatch(/margin/);
-    return;
-  }
   expect(d.equal).toBe(true);
 });
 
@@ -81,9 +78,10 @@ test("reftest: nested div compositing equivalent visuals", async () => {
   // green div. Ref draws a 100×100 red div with a 100×100 green child
   // covering it — same final pixels.
   const test = `<!doctype html><html><head><style>
-    #t { width: 100px; height: 100px; background-color: green; }
+    #t { display: flex; width: 100px; height: 100px; background-color: green; }
   </style></head><body><div id="t"></div></body></html>`;
   const ref = `<!doctype html><html><head><style>
+    div { display: flex; }
     #outer { width: 100px; height: 100px; background-color: red; }
     #inner { width: 100px; height: 100px; background-color: green; }
   </style></head><body><div id="outer"><div id="inner"></div></div></body></html>`;

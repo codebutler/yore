@@ -3,13 +3,14 @@
 // dropdown after already being away. Persists the latest away message
 // to prefs and sets status to away.
 //
-// Real pc-ui port: a small `mountWindow` site with a declarative h() body
-// for the labels + buttons, and a TextArea widget for the editable
-// message. Singleton dialog — kept the existing module-level win cache
-// (system window not in the registry — see "hand-cache" exception in
-// CLAUDE.md). The textarea ref is captured in the build closure.
+// Real pc-ui port: a small `mountWindow` site with a declarative body
+// composed of widgets (Container/Span/Strong/Button + TextArea) for the
+// labels + buttons + editable message. Singleton dialog — kept the
+// existing module-level win cache (system window not in the registry —
+// see "hand-cache" exception in CLAUDE.md). The textarea ref is captured
+// in the build closure.
 
-import { h, TextArea } from "pc-ui";
+import { Container, Strong, Button, TextArea } from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
@@ -28,12 +29,10 @@ let mountPromise = null;
 const refs = { textarea: null };
 
 function AwayBody({ onCancel, onConfirm, areaRef }) {
-  return h(
-    "div",
+  return Container(
     { class: "cb-talk-away" },
-    h("div", { class: "cb-talk-away-title" }, "Edit Away Message"),
-    h(
-      "div",
+    Container({ class: "cb-talk-away-title" }, "Edit Away Message"),
+    Container(
       { class: "cb-talk-away-hint" },
       "people who message you while you're away will see this:",
     ),
@@ -50,28 +49,30 @@ function AwayBody({ onCancel, onConfirm, areaRef }) {
         }
       },
     }),
-    h(
-      "div",
+    // Solid's universal insert drops leading pre-built element children
+    // when mixed with string siblings via variadic args; wrap each
+    // legend pair in a `() => [...]` array child so Solid reconciles
+    // them as a fragment.
+    Container(
       { class: "cb-talk-away-vars" },
-      h("strong", {}, "%n"),
-      " = their screen name  ·  ",
-      h("strong", {}, "%d"),
-      " = date  ·  ",
-      h("strong", {}, "%t"),
-      " = time",
+      () => [
+        Strong({}, "%n"),
+        " = their screen name  ·  ",
+        Strong({}, "%d"),
+        " = date  ·  ",
+        Strong({}, "%t"),
+        " = time",
+      ],
     ),
-    h(
-      "div",
+    Container(
       { class: "cb-actions cb-talk-away-actions" },
-      h(
-        "button",
-        { class: "cb-talk-away-cancel", onClick: onCancel },
+      Button(
+        { className: "cb-talk-away-cancel", onClick: onCancel },
         "Cancel",
       ),
-      h(
-        "button",
+      Button(
         {
-          class: "cb-talk-away-go cb-talk-action-primary",
+          className: "cb-talk-away-go cb-talk-action-primary",
           onClick: onConfirm,
         },
         "I'm Away",

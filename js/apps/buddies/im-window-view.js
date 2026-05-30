@@ -2,19 +2,23 @@
 // Renders incoming/outgoing messages with receipt state, smiley-replaced
 // inline text, typing indicator, and per-message formatting toolbar.
 //
-// Real pc-ui port: each IM window has a declarative h() shell (log
-// container + typing indicator + toolbar + textarea + actionbar). The
-// message rows themselves stay imperative (volume-heavy DOM mutation,
-// receipt-icon swaps, status-row appends from presence-changed); the log
-// element is captured via ref so rowFor / appendChild flows continue to
-// work. The format-toolbar wiring routes through the shared
-// `wireComposer` helper (unchanged).
+// Real pc-ui port: each IM window has a declarative widget tree
+// (Container/Span/Button/FieldLabel + TextArea/Color) for the shell
+// (log container + typing indicator + toolbar + textarea + actionbar).
+// The message rows themselves stay imperative (volume-heavy DOM
+// mutation, receipt-icon swaps, status-row appends from
+// presence-changed); the log element is captured via ref so rowFor /
+// appendChild flows continue to work. The smiley/avatar `<img>` elements
+// are built imperatively via document.createElement — no widget covers
+// an arbitrary <img> with class/alt/width/height yet (flagged gap). The
+// format-toolbar wiring routes through the shared `wireComposer` helper
+// (unchanged).
 //
 // Per-window state lives in the per-pubkey openFor() closure and is
 // stored in the windows Map. The Map keys are pubkeys; the values are
 // the same imperative "state bag" shape every other helper here reads.
 
-import { h, TextArea } from "pc-ui";
+import { Container, Span, FieldLabel, Button, TextArea, Color } from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
@@ -370,89 +374,96 @@ export function setCallbacks(cbs) {
   imCallbacks = { ...imCallbacks, ...cbs };
 }
 
+// Imperative <img> elements — no widget covers arbitrary <img> with
+// class/alt/width/height yet (flagged gap). Smiley sprite is static;
+// avatar img is captured via ref for async identicon resolution.
+function makeSmileyImg() {
+  const img = document.createElement("img");
+  img.className = "cb-talk-smiley-btn-img";
+  img.src = "img/icons/dotto/smiling_face_with_smiling_eyes.svg";
+  img.alt = "";
+  img.width = 16;
+  img.height = 16;
+  return img;
+}
+function makeAvatarImg(els) {
+  const img = document.createElement("img");
+  img.className = "cb-talk-im-avatar-img cb-talk-identicon";
+  img.alt = "";
+  img.width = 44;
+  img.height = 44;
+  els.avatarImg = img;
+  return img;
+}
+
 // Declarative IM-window body. The per-window `els` bag is populated by
 // the ref callbacks below — every imperative helper (loadHistory,
 // rowFor, attachHandlers, …) reads through it just like the template
 // version did.
 function ImBody({ els }) {
-  return h(
-    "div",
+  return Container(
     { class: "cb-talk-im" },
-    h("div", {
+    Container({
       class: "cb-talk-im-log cb-selectable",
       ref: (el) => (els.log = el),
     }),
-    h("div", {
+    Container({
       class: "cb-talk-im-typing",
       hidden: true,
       ref: (el) => (els.typing = el),
     }),
-    h(
-      "div",
+    Container(
       { class: "cb-talk-im-toolbar" },
-      h(
-        "button",
+      Button(
         {
-          class: "cb-talk-tool",
+          className: "cb-talk-tool",
           "data-fmt": "bold",
           title: "Bold",
-          "aria-label": "Bold",
+          ariaLabel: "Bold",
           ref: (el) => (els.fmtBold = el),
         },
-        h("span", { class: "px-icon px-bold-solid" }),
+        Span({ class: "px-icon px-bold-solid" }),
       ),
-      h(
-        "button",
+      Button(
         {
-          class: "cb-talk-tool",
+          className: "cb-talk-tool",
           "data-fmt": "italic",
           title: "Italic",
-          "aria-label": "Italic",
+          ariaLabel: "Italic",
           ref: (el) => (els.fmtItalic = el),
         },
-        h("span", { class: "px-icon px-italics-solid" }),
+        Span({ class: "px-icon px-italics-solid" }),
       ),
-      h(
-        "button",
+      Button(
         {
-          class: "cb-talk-tool",
+          className: "cb-talk-tool",
           "data-fmt": "underline",
           title: "Underline",
-          "aria-label": "Underline",
+          ariaLabel: "Underline",
           ref: (el) => (els.fmtUnderline = el),
         },
-        h("span", { class: "px-icon px-underline-solid" }),
+        Span({ class: "px-icon px-underline-solid" }),
       ),
-      h(
-        "label",
+      FieldLabel(
         { class: "cb-talk-tool cb-talk-tool-color", title: "Color" },
-        h("input", {
-          type: "color",
+        Color({
           value: "#000000",
           ref: (el) => (els.color = el),
         }),
       ),
-      h(
-        "button",
+      Button(
         {
-          class: "cb-talk-tool cb-talk-smiley-btn",
+          className: "cb-talk-tool cb-talk-smiley-btn",
           title: "Insert emoji",
-          "aria-label": "Insert emoji",
+          ariaLabel: "Insert emoji",
           "aria-haspopup": "true",
           "aria-expanded": "false",
           ref: (el) => (els.smileyBtn = el),
         },
-        h("img", {
-          class: "cb-talk-smiley-btn-img",
-          src: "img/icons/dotto/smiling_face_with_smiling_eyes.svg",
-          alt: "",
-          width: 16,
-          height: 16,
-        }),
+        makeSmileyImg(),
       ),
     ),
-    h(
-      "div",
+    Container(
       { class: "cb-talk-im-input" },
       TextArea({
         className: "cb-talk-im-textarea",
@@ -460,75 +471,62 @@ function ImBody({ els }) {
         ref: (el) => (els.text = el),
       }),
     ),
-    h(
-      "div",
+    Container(
       { class: "cb-talk-im-actionbar" },
-      h(
-        "div",
+      Container(
         {
           class: "cb-talk-im-avatar",
           title: "",
           ref: (el) => (els.avatar = el),
         },
-        h("img", {
-          class: "cb-talk-im-avatar-img cb-talk-identicon",
-          alt: "",
-          width: 44,
-          height: 44,
-          ref: (el) => (els.avatarImg = el),
-        }),
+        makeAvatarImg(els),
       ),
-      h(
-        "button",
+      Button(
         {
-          class: "cb-talk-actionbtn cb-talk-im-warn",
+          className: "cb-talk-actionbtn cb-talk-im-warn",
           title: "Raise this user's warning level",
           ref: (el) => (els.warnBtn = el),
         },
-        h("span", { class: "px-icon px-icon-lg px-zap" }),
-        h("span", {}, "Warn"),
+        Span({ class: "px-icon px-icon-lg px-zap" }),
+        Span({}, "Warn"),
       ),
-      h(
-        "button",
+      Button(
         {
-          class: "cb-talk-actionbtn cb-talk-im-block",
+          className: "cb-talk-actionbtn cb-talk-im-block",
           title: "Block this user (local mute)",
           ref: (el) => (els.blockBtn = el),
         },
-        h("span", { class: "px-icon px-icon-lg px-cancel" }),
-        h("span", {}, "Block"),
+        Span({ class: "px-icon px-icon-lg px-cancel" }),
+        Span({}, "Block"),
       ),
-      h(
-        "button",
+      Button(
         {
-          class: "cb-talk-actionbtn cb-talk-im-addbuddy",
+          className: "cb-talk-actionbtn cb-talk-im-addbuddy",
           title: "Add to buddy list",
           ref: (el) => (els.addBuddyBtn = el),
         },
-        h("span", { class: "px-icon px-icon-lg px-user-plus" }),
-        h("span", {}, "Add Buddy"),
+        Span({ class: "px-icon px-icon-lg px-user-plus" }),
+        Span({}, "Add Buddy"),
       ),
-      h(
-        "button",
+      Button(
         {
-          class: "cb-talk-actionbtn cb-talk-im-getinfo",
+          className: "cb-talk-actionbtn cb-talk-im-getinfo",
           title: "Get Info",
           ref: (el) => (els.infoBtn = el),
         },
-        h("span", { class: "px-icon px-icon-lg px-info-box" }),
-        h("span", {}, "Get Info"),
+        Span({ class: "px-icon px-icon-lg px-info-box" }),
+        Span({}, "Get Info"),
       ),
-      h("div", { class: "cb-talk-actionbar-spacer" }),
-      h(
-        "button",
+      Container({ class: "cb-talk-actionbar-spacer" }),
+      Button(
         {
-          class:
+          className:
             "cb-talk-actionbtn cb-talk-actionbtn-primary cb-talk-im-send",
           title: "Send (Enter)",
           ref: (el) => (els.send = el),
         },
-        h("span", { class: "px-icon px-icon-lg px-send" }),
-        h("span", {}, "Send"),
+        Span({ class: "px-icon px-icon-lg px-send" }),
+        Span({}, "Send"),
       ),
     ),
   );

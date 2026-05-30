@@ -2,16 +2,20 @@
 // live member list on the right. Topic in the header. Right-click member
 // for IM / Get Info / Kick (owner-only).
 //
-// Real pc-ui port: declarative h() body for the two-column shell (head
-// row, log + toolbar + textarea + send on the left, members panel on
-// the right). The message log + member list stay imperative — the rows
-// are volume-heavy DOM (avatars, who/text spans, mentions / typing /
-// system rows) and the member list is rebuilt on every event by
-// renderMembers; both elements are captured via ref so the helper
-// functions keep their elements.* shape. Per-window state in the
-// closure-captured Map entry (same pattern as IM windows).
+// Real pc-ui port: declarative widget tree
+// (Container/Span/Button/List/FieldLabel + TextArea/Color) for the
+// two-column shell (head row, log + toolbar + textarea + send on the
+// left, members panel on the right). The message log + member list stay
+// imperative — the rows are volume-heavy DOM (avatars, who/text spans,
+// mentions / typing / system rows) and the member list is rebuilt on
+// every event by renderMembers; both elements are captured via ref so
+// the helper functions keep their elements.* shape. The smiley sprite
+// `<img>` is built imperatively via document.createElement — no widget
+// covers an arbitrary <img> with class/alt/width/height yet (flagged
+// gap). Per-window state in the closure-captured Map entry (same
+// pattern as IM windows).
 
-import { h, TextArea } from "pc-ui";
+import { Container, Span, FieldLabel, Button, List, TextArea, Color } from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
@@ -418,156 +422,144 @@ async function doSend(state) {
   await sendChatMessage(state.slug, text, flatFmt);
 }
 
+// Imperative smiley <img> — no widget covers arbitrary <img> with
+// class/alt/width/height yet (flagged gap). Static (no ref needed).
+function makeSmileyImg() {
+  const img = document.createElement("img");
+  img.className = "cb-talk-smiley-btn-img";
+  img.src = "img/icons/dotto/smiling_face_with_smiling_eyes.svg";
+  img.alt = "";
+  img.width = 16;
+  img.height = 16;
+  return img;
+}
+
 // Declarative room-window body. `els` is the per-window imperative-refs
 // bag; ref callbacks below populate it during the synchronous render.
 function RoomBody({ els }) {
-  return h(
-    "div",
+  return Container(
     {
       class: "cb-talk-room",
       ref: (el) => (els.root = el),
     },
-    h(
-      "div",
+    Container(
       { class: "cb-talk-room-head" },
-      h("div", {
+      Container({
         class: "cb-talk-room-topic",
         ref: (el) => (els.topic = el),
       }),
-      h(
-        "button",
+      Button(
         {
-          class: "cb-talk-tool cb-talk-room-members-btn",
+          className: "cb-talk-tool cb-talk-room-members-btn",
           title: "Members",
-          "aria-label": "Show members",
+          ariaLabel: "Show members",
           ref: (el) => (els.membersBtn = el),
         },
-        h("span", { class: "px-icon px-users" }),
+        Span({ class: "px-icon px-users" }),
       ),
-      h(
-        "button",
+      Button(
         {
-          class: "cb-talk-tool cb-talk-room-topic-btn",
+          className: "cb-talk-tool cb-talk-room-topic-btn",
           title: "Set Topic",
           ref: (el) => (els.topicBtn = el),
         },
         "Topic",
       ),
     ),
-    h(
-      "div",
+    Container(
       { class: "cb-talk-room-body" },
-      h(
-        "div",
+      Container(
         { class: "cb-talk-room-main" },
-        h("div", {
+        Container({
           class: "cb-talk-room-log cb-selectable",
           ref: (el) => (els.log = el),
         }),
-        h(
-          "div",
+        Container(
           { class: "cb-talk-room-toolbar" },
-          h(
-            "button",
+          Button(
             {
-              class: "cb-talk-tool",
+              className: "cb-talk-tool",
               "data-fmt": "bold",
               title: "Bold",
-              "aria-label": "Bold",
+              ariaLabel: "Bold",
               ref: (el) => (els.fmtBold = el),
             },
-            h("span", { class: "px-icon px-bold-solid" }),
+            Span({ class: "px-icon px-bold-solid" }),
           ),
-          h(
-            "button",
+          Button(
             {
-              class: "cb-talk-tool",
+              className: "cb-talk-tool",
               "data-fmt": "italic",
               title: "Italic",
-              "aria-label": "Italic",
+              ariaLabel: "Italic",
               ref: (el) => (els.fmtItalic = el),
             },
-            h("span", { class: "px-icon px-italics-solid" }),
+            Span({ class: "px-icon px-italics-solid" }),
           ),
-          h(
-            "button",
+          Button(
             {
-              class: "cb-talk-tool",
+              className: "cb-talk-tool",
               "data-fmt": "underline",
               title: "Underline",
-              "aria-label": "Underline",
+              ariaLabel: "Underline",
               ref: (el) => (els.fmtUnderline = el),
             },
-            h("span", { class: "px-icon px-underline-solid" }),
+            Span({ class: "px-icon px-underline-solid" }),
           ),
-          h(
-            "label",
+          FieldLabel(
             { class: "cb-talk-tool cb-talk-tool-color", title: "Color" },
-            h("input", {
-              type: "color",
+            Color({
               value: "#000000",
               ref: (el) => (els.color = el),
             }),
           ),
-          h(
-            "button",
+          Button(
             {
-              class: "cb-talk-tool cb-talk-smiley-btn",
+              className: "cb-talk-tool cb-talk-smiley-btn",
               title: "Insert emoji",
-              "aria-label": "Insert emoji",
+              ariaLabel: "Insert emoji",
               "aria-haspopup": "true",
               "aria-expanded": "false",
               ref: (el) => (els.smileyBtn = el),
             },
-            h("img", {
-              class: "cb-talk-smiley-btn-img",
-              src: "img/icons/dotto/smiling_face_with_smiling_eyes.svg",
-              alt: "",
-              width: 16,
-              height: 16,
-            }),
+            makeSmileyImg(),
           ),
         ),
-        h(
-          "div",
+        Container(
           { class: "cb-talk-room-input" },
           TextArea({
             className: "cb-talk-room-textarea",
             rows: 2,
             ref: (el) => (els.text = el),
           }),
-          h(
-            "button",
+          Button(
             {
-              class: "cb-talk-button cb-talk-room-send",
+              className: "cb-talk-button cb-talk-room-send",
               ref: (el) => (els.send = el),
             },
             "Send",
           ),
         ),
       ),
-      h(
-        "div",
+      Container(
         {
           class: "cb-talk-room-members",
           ref: (el) => (els.membersPanel = el),
         },
-        h(
-          "div",
+        Container(
           { class: "cb-talk-room-members-head" },
-          h("span", {}, "In Room"),
-          h(
-            "button",
+          Span({}, "In Room"),
+          Button(
             {
-              class: "cb-talk-room-members-close",
+              className: "cb-talk-room-members-close",
               title: "Close",
-              "aria-label": "Close member list",
+              ariaLabel: "Close member list",
               ref: (el) => (els.membersClose = el),
             },
-            h("span", { class: "px-icon px-cancel" }),
+            Span({ class: "px-icon px-cancel" }),
           ),
         ),
-        h("ul", {
+        List({
           class: "cb-talk-room-members-list",
           ref: (el) => (els.members = el),
         }),

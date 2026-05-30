@@ -11,7 +11,7 @@
 // captured by ref so doSignOn can read its value imperatively.
 
 import { createMutable } from "solid-js";
-import { h, TextField } from "pc-ui";
+import { Container, Span, FieldLabel, Button, TextField } from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
@@ -115,25 +115,21 @@ async function doSignOn() {
 }
 
 function SignonBody({ state, nameRef }) {
-  return h(
-    "div",
+  return Container(
     { class: "cb-talk-signon" },
-    h(
-      "div",
+    Container(
       { class: "cb-talk-signon-logo" },
-      h("span", {
+      Span({
         class: "cb-talk-signon-icon px-icon px-pager",
         "aria-hidden": "true",
       }),
-      h("div", { class: "cb-talk-signon-wordmark" }, "BUZZ"),
+      Container({ class: "cb-talk-signon-wordmark" }, "BUZZ"),
     ),
-    h(
-      "div",
+    Container(
       { class: "cb-talk-signon-form" },
-      h(
-        "label",
+      FieldLabel(
         { class: "cb-talk-field" },
-        h("span", {}, "Screen Name"),
+        Span({}, "Screen Name"),
         TextField({
           className: "cb-talk-signon-name",
           autocomplete: "off",
@@ -145,41 +141,35 @@ function SignonBody({ state, nameRef }) {
           ref: nameRef,
         }),
       ),
-      h("div", {
+      Container({
         class: "cb-talk-signon-status",
         hidden: () => !state.statusText,
         text: () => state.statusText,
       }),
-      h(
-        "div",
+      Container(
         {
           class: "cb-talk-signon-progress",
           hidden: () => !state.busy,
         },
-        h(
-          "div",
+        Container(
           { class: "cb-talk-progressbar" },
-          h("div", { class: "cb-talk-progressbar-fill" }),
+          Container({ class: "cb-talk-progressbar-fill" }),
         ),
       ),
-      h("div", {
+      Container({
         class: "cb-talk-signon-error",
         hidden: () => !state.errorText,
         text: () => state.errorText,
       }),
     ),
-    h(
-      "div",
+    Container(
       { class: "cb-talk-signon-actions" },
-      h(
-        "button",
-        {
-          class: "cb-talk-signon-go",
-          disabled: () => state.busy,
-          onClick: doSignOn,
-          text: () => (state.busy ? "Signing on…" : "Sign On"),
-        },
-      ),
+      Button({
+        className: "cb-talk-signon-go",
+        disabled: () => state.busy,
+        onClick: doSignOn,
+        label: () => (state.busy ? "Signing on…" : "Sign On"),
+      }),
     ),
   );
 }

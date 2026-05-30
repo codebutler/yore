@@ -2,17 +2,20 @@
 // Buddies). Renders from the live presence roster + curated rooms +
 // saved buddies. Right-click → context menu. Double-click → IM window.
 //
-// Real pc-ui port: declarative h() body for the chrome (self panel,
+// Real pc-ui port: declarative widget tree
+// (Container/Span/Button/List + Select) for the chrome (self panel,
 // group headers, footer buttons, banner). The per-group <ul> lists stay
 // imperative — the rows are volume-heavy DOM (identicon img + status dot
 // + warn badges + activity icons), built by renderBuddyRow /
 // renderRoomRow. The group lists are captured via ref so render() can
-// replaceChildren them on each presence-changed pass. Singleton — kept
-// the existing module-level win cache. Self panel uses cb-select
-// directly so the change-listener wiring stays familiar; everything else
-// flows through `tooltip()` / `addEventListener`.
+// replaceChildren them on each presence-changed pass. The self-icon
+// `<img>` is built imperatively via document.createElement — no widget
+// covers an arbitrary <img> with class/alt/width/height yet (flagged
+// gap). Singleton — kept the existing module-level win cache. Self panel
+// uses the Select widget; everything else flows through `tooltip()` /
+// `addEventListener`.
 
-import { h, Select } from "pc-ui";
+import { Container, Span, Button, List, Select } from "pc-ui";
 // The Solid universal renderer is imported under an alias because this
 // module exports its own `render()` (the imperative redraw passed to the
 // presence bus). The local `render` symbol stays the bus callback;
@@ -390,11 +393,23 @@ function toggleGroup(e) {
   header.parentElement?.classList.toggle("collapsed");
 }
 
+// Imperative self-icon <img>. No widget covers arbitrary <img> with
+// class/alt/width/height yet (flagged gap). Build it once and capture
+// the ref so render() can swap its `src` reactively.
+function makeSelfIcon(els) {
+  const img = document.createElement("img");
+  img.className = "cb-talk-self-icon cb-talk-identicon";
+  img.alt = "";
+  img.width = 20;
+  img.height = 20;
+  els.selfIcon = img;
+  return img;
+}
+
 // One collapsible group block (header + UL). The UL is captured via the
 // ref so render() can mutate its children directly.
 function Group({ id, label, listRef, countRef, groupRef }) {
-  return h(
-    "div",
+  return Container(
     {
       class: "cb-talk-group",
       "data-group": id,
@@ -402,19 +417,24 @@ function Group({ id, label, listRef, countRef, groupRef }) {
         if (groupRef) groupRef(el);
       },
     },
-    h(
-      "div",
+    // Solid's universal insert drops leading pre-built element children
+    // when mixed with string siblings via variadic args; wrap the
+    // twist + label + count in a `() => [...]` array child so Solid
+    // reconciles them as a fragment.
+    Container(
       { class: "cb-talk-group-header", onClick: toggleGroup },
-      h("span", { class: "cb-talk-group-twisty px-icon px-chevron-down" }),
-      " " + label + " ",
-      h("span", {
-        class: "cb-talk-group-count",
-        ref: (el) => {
-          if (countRef) countRef(el);
-        },
-      }),
+      () => [
+        Span({ class: "cb-talk-group-twisty px-icon px-chevron-down" }),
+        " " + label + " ",
+        Span({
+          class: "cb-talk-group-count",
+          ref: (el) => {
+            if (countRef) countRef(el);
+          },
+        }),
+      ],
     ),
-    h("ul", {
+    List({
       class: "cb-talk-group-list",
       ref: (el) => {
         if (listRef) listRef(el);
@@ -424,32 +444,21 @@ function Group({ id, label, listRef, countRef, groupRef }) {
 }
 
 function BuddyListBody({ els }) {
-  return h(
-    "div",
+  return Container(
     { class: "cb-talk-buddy-list" },
-    h("div", {
+    Container({
       class: "cb-talk-buddy-list-banner",
       hidden: true,
       ref: (el) => {
         els.banner = el;
       },
     }),
-    h(
-      "div",
+    Container(
       { class: "cb-talk-self" },
-      h("img", {
-        class: "cb-talk-self-icon cb-talk-identicon",
-        alt: "",
-        width: 20,
-        height: 20,
-        ref: (el) => {
-          els.selfIcon = el;
-        },
-      }),
-      h(
-        "div",
+      makeSelfIcon(els),
+      Container(
         { class: "cb-talk-self-info" },
-        h("div", {
+        Container({
           class: "cb-talk-self-name",
           ref: (el) => {
             els.selfName = el;
@@ -485,7 +494,7 @@ function BuddyListBody({ els }) {
             els.selfStat = el;
           },
         }),
-        h("div", {
+        Container({
           class: "cb-talk-self-sharing",
           hidden: true,
           ref: (el) => {
@@ -494,8 +503,7 @@ function BuddyListBody({ els }) {
         }),
       ),
     ),
-    h(
-      "div",
+    Container(
       { class: "cb-talk-buddy-list-body" },
       Group({
         id: "online",
@@ -530,14 +538,12 @@ function BuddyListBody({ els }) {
         countRef: (el) => (els.offlineCount = el),
       }),
     ),
-    h(
-      "div",
+    Container(
       { class: "cb-talk-buddy-list-foot" },
-      h(
-        "button",
+      Button(
         {
-          class: "cb-talk-actionbtn cb-talk-bl-im",
-          "aria-label": "Send Instant Message",
+          className: "cb-talk-actionbtn cb-talk-bl-im",
+          ariaLabel: "Send Instant Message",
           ref: (el) => {
             els.btnIm = el;
             tooltip(el, "Send Instant Message");
@@ -549,46 +555,43 @@ function BuddyListBody({ els }) {
             });
           },
         },
-        h("span", { class: "px-icon px-icon-lg px-message" }),
+        Span({ class: "px-icon px-icon-lg px-message" }),
       ),
-      h(
-        "button",
+      Button(
         {
-          class: "cb-talk-actionbtn cb-talk-bl-chat",
-          "aria-label": "Join a Chat",
+          className: "cb-talk-actionbtn cb-talk-bl-chat",
+          ariaLabel: "Join a Chat",
           ref: (el) => {
             els.btnChat = el;
             tooltip(el, "Join a Chat");
             el.addEventListener("click", () => onOpenJoinChat && onOpenJoinChat());
           },
         },
-        h("span", { class: "px-icon px-icon-lg px-users" }),
+        Span({ class: "px-icon px-icon-lg px-users" }),
       ),
-      h(
-        "button",
+      Button(
         {
-          class: "cb-talk-actionbtn cb-talk-bl-prefs",
-          "aria-label": "Preferences",
+          className: "cb-talk-actionbtn cb-talk-bl-prefs",
+          ariaLabel: "Preferences",
           ref: (el) => {
             els.btnPrefs = el;
             tooltip(el, "Preferences");
             el.addEventListener("click", () => onOpenPrefs && onOpenPrefs());
           },
         },
-        h("span", { class: "px-icon px-icon-lg px-settings-cog" }),
+        Span({ class: "px-icon px-icon-lg px-settings-cog" }),
       ),
-      h(
-        "button",
+      Button(
         {
-          class: "cb-talk-actionbtn cb-talk-bl-signoff",
-          "aria-label": "Sign Off",
+          className: "cb-talk-actionbtn cb-talk-bl-signoff",
+          ariaLabel: "Sign Off",
           ref: (el) => {
             els.btnSignoff = el;
             tooltip(el, "Sign Off");
             el.addEventListener("click", () => onSignOff && onSignOff());
           },
         },
-        h("span", { class: "px-icon px-icon-lg px-logout" }),
+        Span({ class: "px-icon px-icon-lg px-logout" }),
       ),
     ),
   );

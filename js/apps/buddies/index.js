@@ -5,8 +5,9 @@
 //
 // Real pc-ui port: every cb-window-mounting view (signon, buddy-list,
 // im-window, chat-room, join-chat, prefs, away, invite, getinfo) now
-// builds its body declaratively via h() / TextField / TextArea / Select
-// — see the per-view files. This index.js stays imperative because it
+// builds its body declaratively via the pc-ui widget catalog
+// (Container/Span/Button/TextField/TextArea/Select/etc.) — see the
+// per-view files. This index.js stays imperative because it
 // doesn't mount windows itself; it's the orchestrator that wires the
 // network actions, presence subscriptions, sign-on/off lifecycle, the
 // tray icon, and the screensaver bridge.

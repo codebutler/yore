@@ -2,11 +2,12 @@
 // room (with optional password), Decline / Block dismiss.
 //
 // Real pc-ui port: each invite is a fresh (uncached) window with a
-// declarative h() body. Per-invite state lives in the showInvite()
-// closure (no module-level mutable state aside from the single onAccept
-// callback handle, set via setOnAccept by the orchestrator).
+// declarative widget tree (Container/Strong/Button). Per-invite state
+// lives in the showInvite() closure (no module-level mutable state aside
+// from the single onAccept callback handle, set via setOnAccept by the
+// orchestrator).
 
-import { h } from "pc-ui";
+import { Container, Strong, Button } from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
@@ -24,34 +25,34 @@ export function setOnAccept(fn) {
 }
 
 function InviteBody({ fromName, roomLabel, onAccept: onAcc, onDecline, onBlock }) {
-  return h(
-    "div",
+  return Container(
     { class: "cb-talk-invite" },
-    h("div", { class: "cb-talk-invite-title" }, "Chat Invitation"),
-    h(
-      "div",
+    Container({ class: "cb-talk-invite-title" }, "Chat Invitation"),
+    // Solid's universal insert drops leading pre-built element children
+    // when mixed with string siblings via variadic args; wrap the
+    // sentence in a `() => [...]` array child so Solid reconciles it as
+    // a fragment.
+    Container(
       { class: "cb-talk-invite-body" },
-      h("strong", { class: "cb-talk-invite-from" }, fromName),
-      " has invited you to join ",
-      h("strong", { class: "cb-talk-invite-room" }, roomLabel),
-      ".",
+      () => [
+        Strong({ class: "cb-talk-invite-from" }, fromName),
+        " has invited you to join ",
+        Strong({ class: "cb-talk-invite-room" }, roomLabel),
+        ".",
+      ],
     ),
-    h(
-      "div",
+    Container(
       { class: "cb-actions cb-talk-invite-actions" },
-      h(
-        "button",
-        { class: "cb-talk-button cb-talk-invite-decline", onClick: onDecline },
+      Button(
+        { className: "cb-talk-button cb-talk-invite-decline", onClick: onDecline },
         "Decline",
       ),
-      h(
-        "button",
-        { class: "cb-talk-button cb-talk-invite-block", onClick: onBlock },
+      Button(
+        { className: "cb-talk-button cb-talk-invite-block", onClick: onBlock },
         "Block",
       ),
-      h(
-        "button",
-        { class: "cb-talk-button cb-talk-invite-accept", onClick: onAcc },
+      Button(
+        { className: "cb-talk-button cb-talk-invite-accept", onClick: onAcc },
         "Accept",
       ),
     ),

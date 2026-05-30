@@ -1,12 +1,14 @@
 // Get Info popup: shows a buddy's identicon, status, profile, and current
 // warning level.
 //
-// Real pc-ui port: per-call fresh window, declarative h() body. State
-// (the resolved record + warn level) lives in the open() closure; the
-// identicon SVG and warn level are resolved asynchronously and set on
-// the refs.
+// Real pc-ui port: per-call fresh window, declarative widget tree
+// (Container/Code). State (the resolved record + warn level) lives in
+// the open() closure; the identicon SVG and warn level are resolved
+// asynchronously and set on the refs. The identicon `<img>` is built
+// imperatively via document.createElement — no pc-ui widget covers an
+// arbitrary <img> with class/alt/width/height yet (flagged gap).
 
-import { h } from "pc-ui";
+import { Container, Code } from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
@@ -20,64 +22,59 @@ import { warnLevel } from "./warnings.js";
 // Shared per-window stylesheet, adopted into this window's shadow root.
 import { styleSheet } from "./index.js";
 
+// Imperative <img> — no widget yet for arbitrary class/alt/width/height
+// images (flagged gap). The ref captures it so the async identiconSvg
+// resolution can set src after mount.
+function makeIdenticonImg(refsBag) {
+  const img = document.createElement("img");
+  img.className = "cb-talk-getinfo-icon cb-talk-identicon";
+  img.alt = "";
+  img.width = 48;
+  img.height = 48;
+  refsBag.icon = img;
+  return img;
+}
+
 function GetInfoBody({ pubkey, rec, refsBag }) {
-  return h(
-    "div",
+  return Container(
     { class: "cb-talk-getinfo" },
-    h(
-      "div",
+    Container(
       { class: "cb-talk-getinfo-head" },
-      h("img", {
-        class: "cb-talk-getinfo-icon cb-talk-identicon",
-        alt: "",
-        width: 48,
-        height: 48,
-        ref: (el) => {
-          refsBag.icon = el;
-        },
-      }),
-      h(
-        "div",
+      makeIdenticonImg(refsBag),
+      Container(
         {},
-        h(
-          "div",
+        Container(
           { class: "cb-talk-getinfo-name" },
           rec?.screenName || "(unknown)",
         ),
-        h(
-          "div",
+        Container(
           { class: "cb-talk-getinfo-status" },
           rec ? rec.status : "offline",
         ),
       ),
     ),
-    h(
-      "div",
+    Container(
       { class: "cb-talk-getinfo-section" },
-      h("div", { class: "cb-talk-getinfo-label" }, "Profile"),
-      h(
-        "div",
+      Container({ class: "cb-talk-getinfo-label" }, "Profile"),
+      Container(
         { class: "cb-talk-getinfo-profile cb-selectable" },
         rec?.profile || "(no profile)",
       ),
     ),
-    h(
-      "div",
+    Container(
       { class: "cb-talk-getinfo-section" },
-      h("div", { class: "cb-talk-getinfo-label" }, "Warning Level"),
-      h("div", {
+      Container({ class: "cb-talk-getinfo-label" }, "Warning Level"),
+      Container({
         class: "cb-talk-getinfo-warn",
         ref: (el) => {
           refsBag.warn = el;
         },
       }),
     ),
-    h(
-      "div",
+    Container(
       { class: "cb-talk-getinfo-section" },
-      h("div", { class: "cb-talk-getinfo-label" }, "Pubkey"),
-      h(
-        "code",
+      Container({ class: "cb-talk-getinfo-label" }, "Pubkey"),
+      Code(
         { class: "cb-talk-getinfo-pubkey cb-selectable" },
         pubkey,
       ),

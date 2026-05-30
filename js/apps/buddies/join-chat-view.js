@@ -1,12 +1,13 @@
 // "Join a Chat" dialog. Type a name and optional password to join/create
 // a room.
 //
-// Real pc-ui port: declarative h() body with TextField widgets for the
-// editable fields. Singleton dialog — kept the existing module-level win
-// cache (system window not in the registry — see "hand-cache" exception
-// in CLAUDE.md). Field refs are captured in the build closure.
+// Real pc-ui port: declarative widget tree
+// (Container/Span/FieldLabel/Button + TextField) for the chrome + editable
+// fields. Singleton dialog — kept the existing module-level win cache
+// (system window not in the registry — see "hand-cache" exception in
+// CLAUDE.md). Field refs are captured in the build closure.
 
-import { h, TextField } from "pc-ui";
+import { Container, Span, FieldLabel, Button, TextField } from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
@@ -33,14 +34,12 @@ export function setOnJoin(fn) {
 }
 
 function JoinBody({ onCancel, onGo }) {
-  return h(
-    "div",
+  return Container(
     { class: "cb-talk-join" },
-    h("div", { class: "cb-talk-join-title" }, "Join a Chat"),
-    h(
-      "label",
+    Container({ class: "cb-talk-join-title" }, "Join a Chat"),
+    FieldLabel(
       {},
-      h("span", {}, "Chat name"),
+      Span({}, "Chat name"),
       TextField({
         className: "cb-talk-input cb-talk-join-name",
         placeholder: "#cool-lounge",
@@ -53,10 +52,9 @@ function JoinBody({ onCancel, onGo }) {
         },
       }),
     ),
-    h(
-      "label",
+    FieldLabel(
       {},
-      h("span", {}, "Password (optional, makes it private)"),
+      Span({}, "Password (optional, makes it private)"),
       TextField({
         type: "password",
         className: "cb-talk-input cb-talk-join-pw",
@@ -69,17 +67,14 @@ function JoinBody({ onCancel, onGo }) {
         },
       }),
     ),
-    h(
-      "div",
+    Container(
       { class: "cb-actions cb-talk-join-actions" },
-      h(
-        "button",
-        { class: "cb-talk-button cb-talk-join-cancel", onClick: onCancel },
+      Button(
+        { className: "cb-talk-button cb-talk-join-cancel", onClick: onCancel },
         "Cancel",
       ),
-      h(
-        "button",
-        { class: "cb-talk-button cb-talk-join-go", onClick: onGo },
+      Button(
+        { className: "cb-talk-button cb-talk-join-go", onClick: onGo },
         "Go Chat",
       ),
     ),

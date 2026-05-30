@@ -7,8 +7,7 @@
 
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { mountWindow } from "../../app-mount.js";
-import { render } from "./walker.js";
-import { setPaintCallback, schedulePaint } from "./scheduler.js";
+import { render, setPaintCallback, schedulePaint } from "./renderer.js";
 import { activeWin } from "./active-win.js";
 import { layout } from "./layout.js";
 import { paintTree } from "./paint.js";

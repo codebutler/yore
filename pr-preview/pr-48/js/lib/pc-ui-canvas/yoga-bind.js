@@ -30,6 +30,7 @@ import {
   fontFamilyFirst,
   fontSizePx,
   lineHeightValue,
+  paddingSides,
 } from "./css-parse.js";
 import { getFont } from "./skia.js";
 import { getIcon, loadIcon } from "./icon-cache.js";
@@ -132,30 +133,12 @@ const FLEX_DIRECTION = {
 //   - { top, right, bottom, left } with numbers (legacy js-object path)
 //   - lightningcss-typed padding ({ top, right, bottom, left } each a
 //     length-percentage), from the adapter
+// Yoga's setPadding takes positional [top, right, bottom, left] —
+// adapt the shared paddingSides object form.
 function parsePaddingShorthand(value) {
   if (value == null) return null;
-  if (typeof value === "number") return [value, value, value, value];
-  if (typeof value === "object") {
-    if (value.top != null && typeof value.top === "object") {
-      // Typed lightningcss padding — each side is a length-percentage.
-      const tt = toYogaDimension(value.top);
-      const rr = toYogaDimension(value.right);
-      const bb = toYogaDimension(value.bottom);
-      const ll = toYogaDimension(value.left);
-      return [tt ?? 0, rr ?? 0, bb ?? 0, ll ?? 0];
-    }
-    return [value.top ?? 0, value.right ?? 0, value.bottom ?? 0, value.left ?? 0];
-  }
-  if (typeof value !== "string") return null;
-  const parts = value
-    .trim()
-    .split(/\s+/)
-    .map((p) => parseFloat(p));
-  if (parts.some((n) => isNaN(n))) return null;
-  if (parts.length === 1) return [parts[0], parts[0], parts[0], parts[0]];
-  if (parts.length === 2) return [parts[0], parts[1], parts[0], parts[1]];
-  if (parts.length === 3) return [parts[0], parts[1], parts[2], parts[1]];
-  return [parts[0], parts[1], parts[2], parts[3]];
+  const s = paddingSides(value);
+  return [s.top, s.right, s.bottom, s.left];
 }
 
 // Normalize a width/height/etc. value to what Yoga's dimension
@@ -615,7 +598,7 @@ function makeTextMeasure(node) {
 function makeIconMeasure(node) {
   return () => {
     const style = node.props.style || {};
-    const fontSize = parsePx(style.fontSize, 16);
+    const fontSize = fontSizePx(style.fontSize, 16);
     const url = resolveIconUrl(node.props.icon);
     const entry = url ? getIcon(url) : null;
     if (entry) {
@@ -645,15 +628,6 @@ function sideShorthandWidth(value) {
   if (ws.type === "thick") return 5;
   if (ws.type === "length") return toYogaDimension(ws.value) || 0;
   return toYogaDimension(ws) || 0;
-}
-
-function parsePx(v, fallback) {
-  if (typeof v === "number") return v;
-  if (typeof v === "string") {
-    const n = parseFloat(v);
-    return isNaN(n) ? fallback : n;
-  }
-  return fallback;
 }
 
 // Reinstall the measure function whenever content or font-affecting

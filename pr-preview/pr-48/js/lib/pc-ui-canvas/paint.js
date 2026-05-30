@@ -37,6 +37,8 @@ import {
   cssColorToString,
   fontFamilyFirst,
   fontSizePx,
+  paddingSides,
+  paletteIfAvailable,
 } from "./css-parse.js";
 
 // ── style resolution ──────────────────────────────────────────────────
@@ -353,49 +355,7 @@ function borderWidths(style, palette) {
   };
 }
 
-function parsePaddingShorthand(value) {
-  if (value == null) return { top: 0, right: 0, bottom: 0, left: 0 };
-  if (typeof value === "number") return { top: value, right: value, bottom: value, left: value };
-  if (typeof value === "object" && !Array.isArray(value)) {
-    // lightningcss-typed padding: {top, right, bottom, left} where
-    // each side is a length-percentage object. Coerce each to px.
-    return {
-      top: padSidePx(value.top),
-      right: padSidePx(value.right),
-      bottom: padSidePx(value.bottom),
-      left: padSidePx(value.left),
-    };
-  }
-  const parts = String(value)
-    .split(/\s+/)
-    .map((p) => parseFloat(p) || 0);
-  if (parts.length === 1)
-    return { top: parts[0], right: parts[0], bottom: parts[0], left: parts[0] };
-  if (parts.length === 2)
-    return { top: parts[0], right: parts[1], bottom: parts[0], left: parts[1] };
-  if (parts.length === 3)
-    return { top: parts[0], right: parts[1], bottom: parts[2], left: parts[1] };
-  return { top: parts[0], right: parts[1], bottom: parts[2], left: parts[3] };
-}
-
-function padSidePx(v) {
-  if (v == null) return 0;
-  if (typeof v === "number") return v;
-  if (typeof v === "object") {
-    if (v.type === "length-percentage") {
-      const inner = v.value;
-      if (inner?.type === "dimension" && inner.value?.unit === "px") return inner.value.value;
-      if (inner?.type === "value" && inner.value?.unit === "px") return inner.value.value;
-      // Percentages can't be resolved without knowing the basis;
-      // 0 fallback (will be visually wrong but won't break math).
-      return 0;
-    }
-    if (v.type === "dimension" && v.value?.unit === "px") return v.value.value;
-    if (v.type === "value" && v.value?.unit === "px") return v.value.value;
-    if (v.unit === "px") return v.value;
-  }
-  return 0;
-}
+const parsePaddingShorthand = (value) => paddingSides(value, paletteIfAvailable());
 
 // Resolve `border-radius` into the corner-pair radii Skia's RRect
 // expects. lightningcss models corners as Size2D = [horizontal,

@@ -461,7 +461,38 @@ function paintNode(ck, skCanvas, node, inheritedStyle, ctx) {
   paintBackgroundImage(ck, skCanvas, node, style, ctx);
   paintBoxShadowsInset(ck, skCanvas, node, style, ctx.palette);
   paintBorder(ck, skCanvas, node, style, ctx.palette, ctx);
-  paintContent(ck, skCanvas, node, style, ctx);
+  // `overflow: hidden | clip | scroll | auto` clips descendants to the
+  // padding-box (per CSS overflow §3) — useful for tests using oversized
+  // children inside fixed-size parents. We clip just `paintContent`
+  // so the node's own border/background still extend to the border-box.
+  const overflowKind = readOverflow(style.overflow);
+  if (overflowKind && overflowKind !== "visible") {
+    const padBox = namedBox(node, style, "padding-box", ctx.palette);
+    const padRadii = namedBoxRadii(node, style, "padding-box", ctx.palette);
+    skCanvas.save();
+    clipToNamedBox(ck, skCanvas, padBox, padRadii);
+    paintContent(ck, skCanvas, node, style, ctx);
+    skCanvas.restore();
+  } else {
+    paintContent(ck, skCanvas, node, style, ctx);
+  }
+}
+
+function readOverflow(v) {
+  if (v == null) return null;
+  if (typeof v === "string") return v;
+  if (typeof v === "object") {
+    if (v.type === "keyword") return v.value;
+    // lightningcss may emit overflow as { x, y } pair for shorthand.
+    if (v.x != null || v.y != null) {
+      // Worst-case clipping: if either axis says non-visible, clip.
+      const ox = typeof v.x === "string" ? v.x : v.x?.value;
+      const oy = typeof v.y === "string" ? v.y : v.y?.value;
+      if (ox && ox !== "visible") return ox;
+      if (oy && oy !== "visible") return oy;
+    }
+  }
+  return null;
 }
 
 function paintBackground(ck, skCanvas, node, style, palette) {

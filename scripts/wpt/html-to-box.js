@@ -533,15 +533,19 @@ function parseFuzzy(content) {
   if (!content || typeof content !== "string") return null;
   const parts = content.split(";").map((s) => s.trim()).filter(Boolean);
   if (parts.length < 2) return null;
-  function range(part) {
-    // Strip optional "key=" prefix, then read N-M (we want M).
+  function bound(part) {
+    // Strip optional "key=" prefix; accept N-M (take M) or a bare N
+    // (use that as the single upper bound). WPT corpus uses both
+    // forms — e.g. `maxDifference=1; totalPixels=0-5056`.
     const v = part.replace(/^[a-zA-Z]+=/, "");
-    const m = v.match(/(\d+)\s*-\s*(\d+)/);
-    if (!m) return null;
-    return parseInt(m[2], 10);
+    const range = v.match(/^\s*\d+\s*-\s*(\d+)\s*$/);
+    if (range) return parseInt(range[1], 10);
+    const single = v.match(/^\s*(\d+)\s*$/);
+    if (single) return parseInt(single[1], 10);
+    return null;
   }
-  const maxDelta = range(parts[0]);
-  const maxPixels = range(parts[1]);
+  const maxDelta = bound(parts[0]);
+  const maxPixels = bound(parts[1]);
   if (maxDelta == null || maxPixels == null) return null;
   return { maxDelta, maxPixels };
 }

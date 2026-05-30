@@ -106,7 +106,7 @@ async function ensureParentFolders(path) {
   }
 }
 
-export function create() {
+function create() {
   const textDocumentCfg = {
     type: "txt",
     appLabel: "Text",
@@ -676,3 +676,16 @@ export function create() {
 
   return { show, hide, isVisible, openFile, openUrl, onQuit };
 }
+
+// Routed through pc-ui's defineLegacyApp adapter (multi-instance mode)
+// — each registry.create() call invokes the local create() factory so
+// per-instance closure state stays per-instance. Mount sites in this
+// file still call mountWindow directly.
+import { defineLegacyApp as __defineLegacyApp } from "pc-ui";
+export const { create: __create } = __defineLegacyApp({
+  mode: "multi-instance",
+  id: "text",
+  title: "Text",
+  api: create,
+});
+export { __create as create };

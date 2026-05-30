@@ -37,7 +37,7 @@ import * as wishlist from "./wishlist.js";
 import * as browse from "./browse.js";
 import { current as currentIdentity } from "../../identity.js";
 
-export function create() {
+function create() {
   // ── State ──────────────────────────────────────────────────────────
 
   let win = null;
@@ -936,3 +936,16 @@ async function openImInBuddies(pubkey) {
     console.warn("[wire] could not open Buddies IM", e);
   }
 }
+
+// Routed through pc-ui's defineLegacyApp adapter (multi-instance mode)
+// — each registry.create() call invokes the local create() factory so
+// per-instance closure state stays per-instance. Mount sites in this
+// file still call mountWindow directly.
+import { defineLegacyApp as __defineLegacyApp } from "pc-ui";
+export const { create: __create } = __defineLegacyApp({
+  mode: "multi-instance",
+  id: "wire",
+  title: "Wire",
+  api: create,
+});
+export { __create as create };

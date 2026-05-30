@@ -40,7 +40,13 @@ export function defineLegacyApp(manifest) {
   if (manifest.mode === "multi-instance") {
     if (!manifest.api) throw new Error("defineLegacyApp(multi-instance): `api` required");
     const api = manifest.api;
-    return { create: () => api };
+    // Accept api as either an object (singleton api) or a factory
+    // function (fresh closure per create() call — matches the
+    // registry's lazy-instantiation contract for apps that hold per-
+    // instance state in their closure).
+    return {
+      create: () => (typeof api === "function" ? api() : api),
+    };
   }
 
   const { id, expose, mode: _mode, api: _api, ...mountArgs } = manifest;

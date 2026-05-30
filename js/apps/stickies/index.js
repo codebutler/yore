@@ -228,7 +228,7 @@ export async function createSticky(_parentPath, extras = {}) {
   return path;
 }
 
-export function create() {
+function create() {
   return buildInstance();
 }
 
@@ -964,3 +964,16 @@ function buildInstance() {
 
   return { show, hide, isVisible, openFile, openUrl, onQuit };
 }
+
+// Routed through pc-ui's defineLegacyApp adapter (multi-instance mode)
+// — each registry.create() call invokes the local create() factory so
+// per-instance closure state stays per-instance. Mount sites in this
+// file still call mountWindow directly.
+import { defineLegacyApp as __defineLegacyApp } from "pc-ui";
+export const { create: __create } = __defineLegacyApp({
+  mode: "multi-instance",
+  id: "stickies",
+  title: "Stickies",
+  api: create,
+});
+export { __create as create };

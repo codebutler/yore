@@ -87,7 +87,7 @@ async function ensureParentFolders(path) {
   }
 }
 
-export function create() {
+function create() {
   const slideDocumentCfg = {
     type: "slide",
     appLabel: "Slide",
@@ -674,3 +674,16 @@ function drawPaintLayer(cardEl, layer, dataURL) {
     img.src = dataURL;
   });
 }
+
+// Routed through pc-ui's defineLegacyApp adapter (multi-instance mode)
+// — each registry.create() call invokes the local create() factory so
+// per-instance closure state stays per-instance. Mount sites in this
+// file still call mountWindow directly.
+import { defineLegacyApp as __defineLegacyApp } from "pc-ui";
+export const { create: __create } = __defineLegacyApp({
+  mode: "multi-instance",
+  id: "slide",
+  title: "Slide",
+  api: create,
+});
+export { __create as create };

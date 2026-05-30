@@ -53,7 +53,7 @@ function isWinVisible(win) {
   return !win.classList.contains("minimized") && !win.dataset.closed;
 }
 
-export function create() {
+function create() {
   const pageDocumentCfg = {
     type: "page",
     appLabel: "Page",
@@ -1158,3 +1158,16 @@ async function ensureParentFolders(path) {
     }
   }
 }
+
+// Routed through pc-ui's defineLegacyApp adapter (multi-instance mode)
+// — each registry.create() call invokes the local create() factory so
+// per-instance closure state stays per-instance. Mount sites in this
+// file still call mountWindow directly.
+import { defineLegacyApp as __defineLegacyApp } from "pc-ui";
+export const { create: __create } = __defineLegacyApp({
+  mode: "multi-instance",
+  id: "page",
+  title: "Page",
+  api: create,
+});
+export { __create as create };

@@ -10,8 +10,24 @@
 // automatically and they survive reloads. On first run any pre-existing
 // /Home/Documents/Notes/ records are migrated to the new folder +
 // creator.
+//
+// Real pc-ui port: defineApp is singleton-only and doesn't fit a
+// multi-instance widget app, so Stickies drives mountWindow directly
+// per sticky note but builds each window's body declaratively via
+// h() / VStack / TextArea — same shape as the Filer + Text ports.
+// Per-window state lives in a Solid createMutable inside the
+// openSticky() closure (NO module-level mutable state and NO bag of
+// per-window state on the cb-window element beyond `_instance` for the
+// dir-watcher's lookups). The renderer hooks into the per-window
+// emotion instance the same way defineApp would.
 
-import { importCss } from "../../css-import.js";
+import { createMutable } from "solid-js";
+import { importCss, h, VStack, TextArea } from "pc-ui";
+import { render } from "../../lib/pc-ui-dom/renderer.js";
+import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
+import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
+import { makeEmotionInstance } from "../../lib/pc-ui-dom/emotion-css.js";
+
 // Stickies' single stylesheet is adopted in TWO places (see the long note
 // at the top of style.css for the why):
 //   1. Into each sticky window's shadow root, via the manifest's `styles` —
@@ -35,6 +51,11 @@ styleSheet
   })
   .catch((e) => console.error("[stickies] chrome stylesheet adopt failed:", e));
 
+// pc-ui's body wrapper sheet (defineApp's default). Multi-instance apps
+// can't use defineApp, but they still want the `.pcui-app-body` reset /
+// flex-column behavior — same pattern Text and Filer use.
+const appBodySheet = importCss(import.meta.url, "../../lib/pc-ui-styles/app-body.css");
+
 import {
   stat as vfsStat,
   list as vfsList,
@@ -55,7 +76,6 @@ import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { bringToFront, TOPIC_WINDOWS_CHANGED } from "../../window-manager/index.js";
 import { emit as busEmit } from "../../bus.js";
 import { mountWindow, getAllInstanceWindows } from "../../app-mount.js";
-import { loadTemplate } from "../../template-loader.js";
 import * as tray from "../../taskbar/tray.js";
 import { openMenu } from "../../menu.js";
 import { openApp, quitApp } from "../../app-registry.js";
@@ -411,9 +431,14 @@ function buildInstance() {
       // across peers / reloads via the file itself, not localStorage).
       rememberGeom: false,
       isolated: true,
-      styles: [styleSheet],
+      // pc-ui base body sheet first, then our app sheet.
+      styles: [appBodySheet, styleSheet],
       onClose: (closedWin) => confirmDelete(closedWin),
-      body: () => loadTemplate("js/apps/stickies/template.html", "tpl-sticky"),
+      body: () => {
+        const container = document.createElement("div");
+        container.classList.add("pcui-app-body");
+        return container;
+      },
       setup: (mountedWin, root) => {
         // Persisted geometry is the ACTIVE size + position. Newly
         // mounted windows start inactive, so apply the titlebar
@@ -423,30 +448,61 @@ function buildInstance() {
         mountedWin.style.top = initialY + TITLEBAR_H + "px";
         mountedWin.style.height = initialH - TITLEBAR_H + "px";
         applyColor(mountedWin, rec?.color);
+
+        // Per-window reactive state. The body component reads these
+        // for the banner visibility + textarea readOnly flag; the
+        // initial body text is seeded once via the area ref (a Solid
+        // reactive value() on TextArea would force a setValue on
+        // every keystroke, which fights the user's caret position).
+        const state = createMutable({
+          readOnly: !isWritablePath(entryStat.path),
+        });
+
         const entry = {
           win: mountedWin,
           root,
+          state,
+          /** @type {HTMLTextAreaElement|null} */
           area: null,
-          banner: null,
           saveTimer: null,
+          geomTimer: null,
+          focusTimer: null,
           geomObserver: null,
           activeObserver: null,
+          /** @type {(() => void) | null} */
+          unfollow: null,
+          /** @type {(() => void) | null} */
+          disposeRoot: null,
           id,
           path: entryStat.path,
+          lastSavedBody: "",
           // Last persisted geometry — used by the observer to debounce.
-          // Seeded with the inactive-visual values that we just wrote
-          // to style.top/height so the first observer callback (from
-          // the writes above) is a no-op.
-          // last* tracks PERSISTED geometry (the active-pose values).
-          // The visual style.top/height differ by ±TITLEBAR_H when
-          // inactive; flushGeomSave normalizes back to persisted-space
-          // before comparing, so these don't carry the offset.
+          // Seeded with the persisted (active-pose) values; the visual
+          // style.top/height differ by ±TITLEBAR_H when inactive, and
+          // flushGeomSave normalizes back to persisted-space before
+          // comparing, so these don't carry the offset.
           lastX: initialX,
           lastY: initialY,
           lastW: initialW,
           lastH: initialH,
+          detached: false,
         };
         mountedWin._instance = entry;
+
+        // Render the declarative body. activeWin/activeCss are the
+        // standard pc-ui handoff used by widget implementations.
+        const container = root.querySelector(".pcui-app-body");
+        const prevWin = activeWin.current;
+        const prevCss = activeCss.current;
+        activeWin.current = /** @type {any} */ (mountedWin);
+        activeCss.current = makeEmotionInstance(/** @type {any} */ (mountedWin).$root);
+        try {
+          entry.disposeRoot = render(() => StickyBody(entry), container);
+        } finally {
+          activeWin.current = prevWin;
+          activeCss.current = prevCss;
+        }
+
         entry.ready = wireStickyWindow(entry);
       },
     });
@@ -574,6 +630,12 @@ function buildInstance() {
         clearTimeout(entry.focusTimer);
         entry.focusTimer = null;
       }
+      // Dispose the Solid root so reactive bindings / effects are GC'd
+      // along with the cb-window.
+      try {
+        entry.disposeRoot?.();
+      } catch {}
+      entry.disposeRoot = null;
     }
     try {
       win.remove();
@@ -666,6 +728,10 @@ function buildInstance() {
         clearTimeout(entry.focusTimer);
         entry.focusTimer = null;
       }
+      try {
+        entry.disposeRoot?.();
+      } catch {}
+      entry.disposeRoot = null;
     }
     setTimeout(() => {
       try {
@@ -675,12 +741,9 @@ function buildInstance() {
   }
 
   async function wireStickyWindow(entry) {
-    entry.area = entry.root.querySelector(".sticky-area");
-    entry.banner = entry.root.querySelector(".sticky-banner");
     applyWritability(entry);
     await loadInto(entry);
-    entry.area.addEventListener("input", () => scheduleSave(entry));
-    entry.area.addEventListener("blur", () => flushSave(entry));
+
     // Right-click anywhere on the sticky for the paper-color palette
     // and a Delete option. Suppresses the browser-native context menu so
     // we stay on-theme even when the user right-clicks the textarea.
@@ -849,18 +912,19 @@ function buildInstance() {
 
   function applyWritability(entry) {
     const writable = isWritablePath(entry.path);
+    entry.state.readOnly = !writable;
     if (entry.area) entry.area.readOnly = !writable;
-    if (entry.banner) entry.banner.hidden = writable;
   }
 
   async function loadInto(entry) {
     try {
       const rec = await readById(entry.id);
-      entry.area.value = rec?.body || "";
-      entry.lastSavedBody = entry.area.value;
+      const body = rec?.body || "";
+      if (entry.area) entry.area.value = body;
+      entry.lastSavedBody = body;
     } catch (e) {
       console.error("[stickies] load failed:", e);
-      entry.area.value = "";
+      if (entry.area) entry.area.value = "";
       entry.lastSavedBody = "";
     }
   }
@@ -960,6 +1024,39 @@ function buildInstance() {
     patchById(entry.id, { x, y, w, h }).catch((e) => {
       console.error("[stickies] geom save failed:", e);
     });
+  }
+
+  // ── Declarative body (pc-ui widgets) ─────────────────────────────
+  // Just two siblings: a banner that flips visibility off the reactive
+  // readOnly flag, and the textarea. The textarea is owned by the
+  // TextArea widget; we capture its DOM node via the ref so the
+  // imperative save / load helpers can read/write `.value` without
+  // pushing a reactive value-prop that would fight the user's caret.
+  function StickyBody(entry) {
+    const state = entry.state;
+    return VStack(
+      { className: "sticky-body" },
+      h("div", {
+        class: "sticky-banner",
+        hidden: () => !state.readOnly,
+        text: "Read only",
+      }),
+      TextArea({
+        className: "sticky-area",
+        spellcheck: false,
+        ref: (el) => {
+          entry.area = el;
+          // Initial value comes from loadInto (the body is fetched
+          // asynchronously after wireStickyWindow runs); the ref fires
+          // synchronously before that, so the area starts empty until
+          // loadInto resolves. The dir-watcher's onChange handler keeps
+          // it in sync with external edits when the area is not focused.
+          el.readOnly = state.readOnly;
+        },
+        onInput: () => scheduleSave(entry),
+        onChange: () => flushSave(entry),
+      }),
+    );
   }
 
   return { show, hide, isVisible, openFile, openUrl, onQuit };

@@ -95,7 +95,7 @@ function ensureTrayIcon() {
   if (!unsubTrayPresence) unsubTrayPresence = busOn(TOPIC_PRESENCE_CHANGED, refreshTrayLabel);
 }
 
-function isVisible() {
+export function isVisible() {
   return signon.isVisible() || buddyList.isVisible();
 }
 
@@ -108,7 +108,7 @@ export async function mount() {
   await signon.mount();
 }
 
-async function show() {
+export async function show() {
   ensureTrayIcon();
   await loadIdentity();
   if (!signedOn) {
@@ -118,7 +118,7 @@ async function show() {
   }
 }
 
-function hide() {
+export function hide() {
   if (signedOn) {
     buddyList.hide();
   } else {
@@ -129,7 +129,7 @@ function hide() {
 // Full teardown. Sign off the network (if signed on), hide any open
 // view, drop the tray icon. The registry's loaded-map eviction means
 // the next launch re-imports cleanly.
-function onQuit() {
+export function onQuit() {
   if (signedOn) {
     try {
       netSignOff();
@@ -717,14 +717,3 @@ installDumper(() => ({
   })),
   joinedRooms: listJoinedRooms(),
 }));
-
-// Routed through pc-ui's defineLegacyApp in multi-instance mode — the
-// app mounts the buddy-list plus per-IM cb-windows itself, so the
-// adapter just wraps the lifecycle exports in the create() factory.
-import { defineLegacyApp } from "pc-ui";
-export const { create } = defineLegacyApp({
-  mode: "multi-instance",
-  id: "buddies",
-  title: "Buddies",
-  api: { show, hide, isVisible, onQuit },
-});

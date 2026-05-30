@@ -408,32 +408,20 @@ export const openEntry = openFileEntry;
 
 // Standardized registry surface. Filer is multi-instance — show()
 // always opens a new window at /. hide() / isVisible() are no-ops.
-function show() {
+export function show() {
   return openFiler("/");
 }
-function hide() {
+export function hide() {
   /* no-op — multi-instance */
 }
-function isVisible() {
+export function isVisible() {
   return false;
 }
 
 // File-opener entry point. Called by file-opener.js when a `folder`
 // entry is double-clicked.
-function openFile(entry) {
+export function openFile(entry) {
   openFiler(entry?.path || "/");
 }
 
 export { moveToTrash };
-
-// Routed through pc-ui's defineLegacyApp in multi-instance mode — the
-// app does its own per-folder mountWindow calls (instanceKey-keyed) so
-// the adapter just wraps the exports in the create() factory pattern
-// the registry prefers.
-import { defineLegacyApp } from "pc-ui";
-export const { create } = defineLegacyApp({
-  mode: "multi-instance",
-  id: "filer",
-  title: "Filer",
-  api: { show, hide, isVisible, openFile },
-});

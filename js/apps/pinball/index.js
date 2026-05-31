@@ -21,15 +21,101 @@
 //   Left / Right arrow — flippers (hold)
 //   Space              — hold to charge plunger, release to launch
 
-import { importCss } from "../../css-import.js";
-// Adopted into the window's shadow root by mountWindow (manifest `styles`),
-// not the global document — the window is isolated.
-const styleSheet = importCss(import.meta.url, "./style.css");
-
 import { mountWindow, getSingletonWindow } from "../../app-mount.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { loadTemplate } from "../../template-loader.js";
 import { isTextInput } from "../../keyboard.js";
+
+// Body content styles, adopted into the window's shadow root by mountWindow
+// (manifest `styles`) — the window is isolated. Inlined from the former
+// js/apps/pinball/style.css; the file was deleted in the Phase 2 sweep.
+const APP_CSS = `
+@keyframes pinball-overlay-pulse {
+  0%, 100% { opacity: 0.85; }
+  50%      { opacity: 1;    }
+}
+
+.pinball-body {
+  display: flex;
+  flex-direction: column;
+  width: 360px;
+  box-sizing: border-box;
+}
+
+.pinball-hint {
+  font-family: 'VT323', monospace;
+  font-size: 12px;
+  color: rgb(var(--c-fg) / 0.55);
+}
+
+.pinball-statusbar {
+  gap: 6px;
+}
+
+.pinball-label {
+  font-family: 'VT323', monospace;
+  font-size: 11px;
+  letter-spacing: 0.15em;
+  color: rgb(var(--c-fg) / 0.55);
+  text-transform: uppercase;
+}
+
+.pinball-score,
+.pinball-balls {
+  font-family: 'Bitcount Single Ink', 'VT323', monospace;
+  font-size: 15px;
+  color: rgb(var(--c-fg) / 0.95);
+  line-height: 1.05;
+}
+
+.pinball-stage {
+  position: relative;
+  width: 360px;
+  height: 600px;
+  background: rgb(var(--c-fg) / 0.04);
+}
+
+.pinball-canvas {
+  display: block;
+  width: 360px;
+  height: 600px;
+  background:
+    radial-gradient(circle at 50% 35%, rgb(var(--c-accent) / 0.10), rgb(var(--c-accent) / 0.02) 70%),
+    rgb(var(--c-fg) / 0.03);
+}
+
+.pinball-overlay {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 10px;
+  font-family: 'VT323', monospace;
+  color: rgb(var(--c-fg) / 0.95);
+  text-shadow: 0 0 6px rgb(var(--c-accent) / 0.6);
+  background: rgb(var(--c-accent) / 0.10);
+  backdrop-filter: blur(1px);
+  text-align: center;
+  cursor: var(--cursor-pointer);
+}
+.pinball-overlay.is-visible {
+  display: flex;
+  animation: pinball-overlay-pulse 1.6s ease-in-out infinite;
+}
+.pinball-overlay .pinball-overlay-title {
+  font-size: 42px;
+  letter-spacing: 0.04em;
+}
+.pinball-overlay .pinball-overlay-sub {
+  font-size: 18px;
+  color: rgb(var(--c-fg) / 0.7);
+}
+`;
+
+const styleSheet = new CSSStyleSheet();
+styleSheet.replaceSync(APP_CSS);
 
 const TITLE = "Pinball";
 

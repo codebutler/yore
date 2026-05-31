@@ -26,7 +26,7 @@
 //     multi-instance.
 
 import { createMutable, onCleanup } from "solid-js";
-import { VStack, Statusbar, Container, Aside, Button, Span } from "pc-ui";
+import { VStack, Statusbar, Box, Button, Icon, Label } from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
@@ -593,19 +593,19 @@ function FilerBody(state, hooks) {
 
   return VStack(
     { className: "cb-filer-root" },
-    Container({
-      class: "cb-filer-toolbar",
+    Box({
+      className: "cb-filer-toolbar",
       ref: hooks.onMountToolbar,
     }),
-    Container(
-      { class: "cb-filer-body" },
+    Box(
+      { className: "cb-filer-body" },
       // Sidebar wrapper. Solid owns it; the persistent tree element is
       // appended on mount via this aside's ref. The aside is owned by
       // Solid and persists across refresh()es; the `hidden` binding
       // toggles visibility without rebuilding, so the tree stays
       // parented for the window's lifetime.
-      Aside({
-        class: "cb-filer-sidebar",
+      Box({
+        className: "cb-filer-sidebar",
         hidden: () => !state.sidebarVisible,
         ref: (el) => {
           if (hooks.treeEl && hooks.treeEl.parentNode !== el) {
@@ -613,8 +613,8 @@ function FilerBody(state, hooks) {
           }
         },
       }),
-      Container({
-        class: "cb-filer-view-host",
+      Box({
+        className: "cb-filer-view-host",
         ref: hooks.onMountBody,
       }),
     ),
@@ -631,10 +631,10 @@ function FilerBody(state, hooks) {
         // (it's read on hover from the live aria-label).
         ref: (el) => tooltip(el, state.sidebarVisible ? "Hide sidebar" : "Show sidebar"),
         onClick: hooks.onToggleSidebar,
-        label: Span({ class: "px-icon px-sidebar", "aria-hidden": "true" }),
+        label: Icon({ name: "pixelarticons/v1:layout-sidebar-left", size: 15 }),
       }),
-      Span({
-        class: "cb-filer-status-text",
+      Label({
+        className: "cb-filer-status-text",
         text: () => state.itemCount + " item" + (state.itemCount === 1 ? "" : "s"),
       }),
     ),

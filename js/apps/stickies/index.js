@@ -22,7 +22,7 @@
 // emotion instance the same way defineApp would.
 
 import { createMutable } from "solid-js";
-import { importCss, VStack, Container, TextArea } from "pc-ui";
+import { importCss, VStack, Label, TextArea } from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
@@ -1036,8 +1036,8 @@ function buildInstance() {
     const state = entry.state;
     return VStack(
       { className: "sticky-body" },
-      Container({
-        class: "sticky-banner",
+      Label({
+        className: "sticky-banner",
         hidden: () => !state.readOnly,
         text: "Read only",
       }),

@@ -21,7 +21,7 @@
 // All cluster state (player, MIDI_FILES, backend handle, roots map…)
 // lives in the create() factory's closure — no module-level mutable state.
 
-import { Slider, Container, Span, Button, Canvas, List } from "pc-ui";
+import { Slider, Box, Label, Button, Canvas, VStack, Icon } from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
@@ -316,40 +316,40 @@ export function create() {
   // ── Winamp-style playlist inside the Playlist panel ────────────────
   // Kept imperative — the row count is volume-heavy and pointer-drag
   // reorder mutates list children directly. The list root is owned
-  // by the declarative shell (via List() with a ref), but its children
-  // are stamped here.
+  // by the declarative shell (via VStack() with a ref), but its rows
+  // are stamped here as plain divs.
   function populatePlaylist() {
     const list = ctx.playlistList;
     if (!list) return;
     while (list.firstChild) list.removeChild(list.firstChild);
     ctx.MIDI_FILES.forEach((item, i) => {
-      const li = document.createElement("li");
-      li.className = "amp-playlist-item";
-      li.dataset.file = item.file;
-      li.addEventListener("click", () => {
-        if (li._suppressClick) {
-          li._suppressClick = false;
+      const row = document.createElement("div");
+      row.className = "amp-playlist-item";
+      row.dataset.file = item.file;
+      row.addEventListener("click", () => {
+        if (row._suppressClick) {
+          row._suppressClick = false;
           return;
         }
         openAndPlay(item);
       });
-      attachReorderHandlers(li, list);
+      attachReorderHandlers(row, list);
 
       const num = document.createElement("span");
       num.className = "amp-playlist-num";
       num.textContent = String(i + 1).padStart(2, "0");
-      li.appendChild(num);
+      row.appendChild(num);
 
       const title = document.createElement("span");
       title.className = "amp-playlist-title";
       title.textContent = item.title;
-      li.appendChild(title);
+      row.appendChild(title);
 
       const status = document.createElement("span");
       status.className = "amp-playlist-status";
-      li.appendChild(status);
+      row.appendChild(status);
 
-      list.appendChild(li);
+      list.appendChild(row);
     });
   }
 
@@ -1250,28 +1250,28 @@ export function create() {
   // runtime content (text, class flips, button visibility) is poked
   // through byId() / refs the same way the imperative wireUp used to do it.
   function ControlsBody() {
-    return Container(
-      { class: "amp-body amp-body--controls" },
-      Container(
-        { class: "amp-display-grid" },
-        Container(
-          { class: "amp-display amp-display--time" },
-          Container({ class: "amp-display-time", id: "amp-time-cur" }, "0:00"),
-          Container(
-            { class: "amp-display-meta" },
-            Span({ class: "amp-display-state", id: "amp-display-state" }),
-            Span({ class: "amp-display-tot", id: "amp-time-tot" }, "─"),
+    return Box(
+      { className: "amp-body amp-body--controls" },
+      Box(
+        { className: "amp-display-grid" },
+        Box(
+          { className: "amp-display amp-display--time" },
+          Box({ className: "amp-display-time", id: "amp-time-cur" }, "0:00"),
+          Box(
+            { className: "amp-display-meta" },
+            Box({ className: "amp-display-state", id: "amp-display-state" }),
+            Label({ className: "amp-display-tot", text: "─" }),
           ),
         ),
-        Container(
-          { class: "amp-display amp-display--track" },
-          Container({ class: "amp-now-playing", id: "amp-now-playing" }, "— No file —"),
+        Box(
+          { className: "amp-display amp-display--track" },
+          Box({ className: "amp-now-playing", id: "amp-now-playing" }, "— No file —"),
         ),
-        Container(
-          { class: "amp-display-vol" },
+        Box(
+          { className: "amp-display-vol" },
           Button(
             { className: "cb-mini-btn amp-mute-btn", id: "amp-mute" },
-            Span({ class: "px-icon px-volume" }),
+            Icon({ name: "volume" }),
           ),
           Slider({
             className: "amp-slider amp-slider--compact",
@@ -1283,7 +1283,7 @@ export function create() {
               el.id = "amp-vol";
             },
           }),
-          Span({ class: "amp-spacer" }),
+          Box({ className: "amp-spacer" }),
           Button(
             { className: "cb-mini-btn cb-mini-btn--toggle", id: "amp-toggle-viz" },
             "VZ",
@@ -1298,54 +1298,54 @@ export function create() {
           ),
         ),
       ),
-      Container({ class: "amp-progress", id: "amp-progress" }),
-      Container(
-        { class: "amp-controls" },
+      Box({ className: "amp-progress", id: "amp-progress" }),
+      Box(
+        { className: "amp-controls" },
         Button(
           { className: "amp-btn", id: "amp-prev" },
-          Span({ class: "px-icon px-prev" }),
+          Icon({ name: "pixelarticons/v1:prev" }),
         ),
         Button(
           { className: "amp-btn", id: "amp-play" },
-          Span({ class: "px-icon px-play-solid" }),
+          Icon({ name: "pc:play-solid" }),
         ),
         Button(
           { className: "amp-btn", id: "amp-pause", style: "display: none" },
-          Span({ class: "px-icon px-pause" }),
+          Icon({ name: "pixelarticons/v1:pause" }),
         ),
         Button(
           { className: "amp-btn", id: "amp-stop" },
-          Span({ class: "px-icon px-stop" }),
+          Icon({ name: "pc:stop" }),
         ),
         Button(
           { className: "amp-btn", id: "amp-next" },
-          Span({ class: "px-icon px-next" }),
+          Icon({ name: "pixelarticons/v1:next" }),
         ),
-        Span({ class: "amp-spacer amp-spacer--sm" }),
+        Box({ className: "amp-spacer amp-spacer--sm" }),
         Button(
           { className: "amp-btn", id: "amp-eject" },
-          Span({ class: "px-icon px-eject" }),
+          Icon({ name: "pc:eject" }),
         ),
-        Span({ class: "amp-spacer" }),
+        Box({ className: "amp-spacer" }),
         Button(
           { className: "amp-btn amp-btn--toggle", id: "amp-shuffle" },
-          Span({ class: "px-icon px-shuffle" }),
+          Icon({ name: "shuffle" }),
         ),
         Button(
           { className: "amp-btn amp-btn--toggle", id: "amp-repeat" },
-          Span({ class: "px-icon px-repeat" }),
+          Icon({ name: "repeat" }),
         ),
         Button(
           { className: "amp-btn amp-btn--toggle", id: "amp-cat-toggle" },
-          Span({ class: "px-icon px-cat-pixel" }),
+          Icon({ name: "noun-project:cat-pixel" }),
         ),
       ),
     );
   }
 
   function VizBody() {
-    return Container(
-      { class: "amp-body amp-body--viz" },
+    return Box(
+      { className: "amp-body amp-body--viz" },
       Canvas({
         id: "amp-viz",
         className: "amp-viz",
@@ -1359,34 +1359,33 @@ export function create() {
   }
 
   function PlaylistBody() {
-    return Container(
-      { class: "amp-body amp-body--playlist" },
-      List({
-        ordered: true,
+    return Box(
+      { className: "amp-body amp-body--playlist" },
+      VStack({
         id: "amp-playlist",
-        class: "amp-playlist",
+        className: "amp-playlist",
         ref: (el) => {
-          ctx.playlistList = /** @type {HTMLOListElement} */ (el);
+          ctx.playlistList = /** @type {HTMLDivElement} */ (el);
         },
       }),
     );
   }
 
   function SequencerBody() {
-    return Container(
+    return Box(
       {
-        class: "amp-body amp-body--sequencer",
+        className: "amp-body amp-body--sequencer",
         id: "amp-sequencer",
         ref: (el) => {
           ctx.seqRoot = el;
         },
       },
-      Container({ class: "amp-sequencer-labels" }),
-      Container(
-        { class: "amp-sequencer-scroll" },
+      Box({ className: "amp-sequencer-labels" }),
+      Box(
+        { className: "amp-sequencer-scroll" },
         Canvas({ className: "amp-sequencer-canvas" }),
       ),
-      Container({ class: "amp-sequencer-playhead" }),
+      Box({ className: "amp-sequencer-playhead" }),
     );
   }
 

@@ -22,7 +22,7 @@
 // API is the imperative 2D context + pointer-capture surface).
 
 import { createMutable, createEffect } from "solid-js";
-import { importCss, Statusbar, Container, Span, Button, Canvas, ShareStatus } from "pc-ui";
+import { importCss, Statusbar, Box, Label, Button, Canvas, ShareStatus } from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
@@ -497,24 +497,24 @@ function mountBody(entry) {
 // pips, current swatches, and statusbar text are reactive on `entry.state`.
 function PaintBody(entry) {
   const state = entry.state;
-  return Container(
-    { class: "paint-body" },
-    Container(
-      { class: "paint-workspace" },
-      Container(
-        { class: "paint-toolbox" },
-        Container(
-          { class: "paint-tools" },
+  return Box(
+    { className: "paint-body" },
+    Box(
+      { className: "paint-workspace" },
+      Box(
+        { className: "paint-toolbox" },
+        Box(
+          { className: "paint-tools" },
           ...TOOL_BTNS.map((spec) => toolBtn(entry, spec)),
         ),
-        Container(
-          { class: "paint-sizes" },
+        Box(
+          { className: "paint-sizes" },
           ...SIZE_PIPS.map((spec) => sizeBtn(entry, spec)),
         ),
       ),
-      Container(
+      Box(
         {
-          class: "paint-canvas-wrap",
+          className: "paint-canvas-wrap",
           ref: (el) => {
             entry.canvasWrapEl = el;
           },
@@ -557,8 +557,8 @@ function PaintBody(entry) {
         }),
         // Dashed outline shown while dragging a handle to preview the
         // new canvas size before commit.
-        Container({
-          class: "paint-resize-outline",
+        Box({
+          className: "paint-resize-outline",
           hidden: true,
           ref: (el) => {
             entry.resizeOutlineEl = /** @type {HTMLDivElement} */ (el);
@@ -566,27 +566,27 @@ function PaintBody(entry) {
         }),
         ...HANDLE_EDGES.map((spec) => handleEl(entry, spec)),
       ),
-      Container(
-        { class: "paint-palette-row" },
-        Container(
-          { class: "paint-swatches" },
-          Container(
-            { class: "paint-current", onClick: () => swapSwatches(entry) },
+      Box(
+        { className: "paint-palette-row" },
+        Box(
+          { className: "paint-swatches" },
+          Box(
+            { className: "paint-current", onClick: () => swapSwatches(entry) },
             // Reactive `style` and `class` props both flow through the
             // emotion path in the renderer (writeStyleProp). For reactive
             // inline backgrounds we capture the element via ref and
             // write `style.background` directly inside a createEffect.
-            Span({
-              class: "paint-swatch-bg",
+            Box({
+              className: "paint-swatch-bg",
               ref: (el) => createEffect(() => (el.style.background = state.bg)),
             }),
-            Span({
-              class: "paint-swatch-fg",
+            Box({
+              className: "paint-swatch-fg",
               ref: (el) => createEffect(() => (el.style.background = state.fg)),
             }),
           ),
-          Container({
-            class: "paint-palette",
+          Box({
+            className: "paint-palette",
             ref: (el) => {
               entry.paletteEl = /** @type {HTMLDivElement} */ (el);
               buildPaletteInto(el);
@@ -597,9 +597,9 @@ function PaintBody(entry) {
     ),
     Statusbar(
       { className: "paint-statusbar" },
-      Span({ class: "paint-status", text: () => state.statusText }),
-      Span({ class: "paint-coords", text: () => state.coordsText }),
-      Span({ class: "paint-spacer" }),
+      Label({ className: "paint-status", text: () => state.statusText }),
+      Label({ className: "paint-coords", text: () => state.coordsText }),
+      Box({ className: "paint-spacer" }),
       ShareStatus({
         hidden: true,
         ref: (el) => {
@@ -639,13 +639,13 @@ function sizeBtn(entry, { size, title, indicator }) {
         setSize(entry, size);
       });
     },
-    label: Span({ style: { height: indicator + "px" } }),
+    label: Box({ style: { height: indicator + "px" } }),
   });
 }
 
 function handleEl(entry, { edge, tooltip: tip }) {
-  return Container({
-    class: "paint-handle",
+  return Box({
+    className: "paint-handle",
     "data-edge": edge,
     ref: (el) => {
       tooltip(el, tip);

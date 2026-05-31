@@ -17,7 +17,8 @@
 // window — same pattern as Player's main window.
 
 import { createMutable, onCleanup } from "solid-js";
-import { defineApp, importCss, VStack, Container, Pre, Button, Span } from "pc-ui";
+import { defineApp, importCss, VStack, Box, Button, Icon } from "pc-ui";
+import { resolveIconUrl } from "../../lib/pc-ui-recipes/icon.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 
 import { on as busOn } from "../../bus.js";
@@ -63,7 +64,7 @@ function Flick() {
 
   /** @type {HTMLElement | null} */
   let stageEl = null;
-  /** @type {HTMLPreElement | null} */
+  /** @type {HTMLElement | null} */
   let screenEl = null;
   /** @type {HTMLButtonElement | null} */
   let playBtnEl = null;
@@ -83,8 +84,11 @@ function Flick() {
     state.playing = playing;
     if (!playBtnEl) return;
     playBtnEl.classList.toggle("is-playing", playing);
-    const icon = playBtnEl.querySelector(".flick-play-icon");
-    if (icon) icon.className = "flick-play-icon px-icon " + (playing ? "px-pause" : "px-play");
+    const icon = /** @type {HTMLElement|null} */ (playBtnEl.querySelector(".flick-play-icon"));
+    if (!icon) return;
+    const url = resolveIconUrl(playing ? "pixelarticons/v1:pause" : "play");
+    icon.style.maskImage = `url(${url})`;
+    icon.style.webkitMaskImage = `url(${url})`;
   }
 
   function updateProgress() {
@@ -258,16 +262,16 @@ function Flick() {
 
   return VStack(
     { className: "flick-body" },
-    Container(
+    Box(
       {
-        class: "flick-stage",
+        className: "flick-stage",
         ref: (el) => {
           stageEl = el;
           installResizeObserver();
         },
       },
-      Pre({
-        class: "flick-screen",
+      Box({
+        className: "flick-screen",
         "aria-hidden": "true",
         ref: (el) => {
           screenEl = /** @type {any} */ (el);
@@ -275,8 +279,8 @@ function Flick() {
         },
       }),
     ),
-    Container(
-      { class: "flick-transport" },
+    Box(
+      { className: "flick-transport" },
       Button({
         className: "flick-btn flick-play",
         onClick: () => togglePlay(),
@@ -285,10 +289,10 @@ function Flick() {
           playBtnEl = /** @type {any} */ (el);
           tooltip(playBtnEl, "Play / Pause");
         },
-        label: Span({ class: "flick-play-icon px-icon px-play" }),
+        label: Icon({ name: "play", size: 11, className: "flick-play-icon" }),
       }),
-      Container({
-        class: "flick-seek-slot",
+      Box({
+        className: "flick-seek-slot",
         ref: (slot) => {
           seek = createSeekBar({
             ariaLabel: "Seek",
@@ -306,8 +310,8 @@ function Flick() {
           slot.appendChild(seek.el);
         },
       }),
-      Container({
-        class: "flick-progress",
+      Box({
+        className: "flick-progress",
         "aria-live": "off",
         ref: (el) => {
           progressEl = el;

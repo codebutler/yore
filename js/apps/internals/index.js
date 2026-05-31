@@ -31,7 +31,7 @@
 // gate work to the active tab so background tabs don't churn.
 
 import { createMutable, createEffect, onCleanup } from "solid-js";
-import { defineApp, importCss, VStack, Container, Tabs } from "pc-ui";
+import { defineApp, importCss, Box, VStack, Tabs } from "pc-ui";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { on as busOn } from "../../bus.js";
 import { TOPIC_BEFORE_CLOSE } from "../../window-actions.js";
@@ -349,8 +349,8 @@ function Internals() {
       },
       items: TABS,
     }),
-    Container({
-      class: "mon-tab-body",
+    Box({
+      className: "mon-tab-body",
       ref: (e) => {
         tabHost = e;
       },

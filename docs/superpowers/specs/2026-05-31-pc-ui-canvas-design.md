@@ -91,9 +91,57 @@ const renderer = createRenderer({
 
 Solid's reconciler runs in the app compartment as usual. The element ops mutate the host-side virtual tree. Per frame the scheduler runs layout → paint → present.
 
+### Style handling
+
+The primary spec defines how widgets author styles (style props on JSX, theme tokens, etc.); this section is what the canvas backend does with them.
+
+**Ingestion.** Each virtual node carries a flat `styles` map (`{ background: "rgb(var(--c-fg))", padding: 8, borderRadius: 4, ... }`). Solid pushes style updates via `setProperty(node, "style", value)`; the renderer normalizes the value (expands shorthand like `padding: "4px 8px"`, resolves theme tokens via the registry described below) and partitions the resolved properties into three buckets:
+
+- **Layout** → Yoga (width, height, padding, margin, flex, gap, position, top/left/right/bottom, etc.) — fed to `yogaNode.set*` methods via `yoga-bind.js`.
+- **Paint** → per-node paint state (background, color, borderRadius, borderColor, borderWidth, boxShadow, opacity, transform, backdropFilter, mask, etc.) — consumed by `paint.js` during the paint pass.
+- **Behavioral** → host state (cursor, pointerEvents) — consumed by hit-test + cursor sprite painter.
+
+**Theme tokens.** `pc-os/theme` owns a host-side registry of token values (`--c-fg`, `--bg-window`, `--c-accent`, etc.). Style values containing `var(--name)` are resolved at parse time by substituting the registry value. Theme changes (light → dark, user theme override) update the registry and mark all nodes whose styles reference resolved tokens as dirty, triggering a repaint. The DOM cascade (per-element custom-property overrides) is **not** simulated; tokens are scoped to the system root only.
+
+**CSS-string parsing.** `vendor/lightningcss` (carried from v1 via `css-parse.js`) parses CSS strings at runtime — used when an app authors a static stylesheet, when a theme is loaded from a CSS file, or when an import path resolves to a `.css`. Parsed rules become `{ selector → { property: value } }`; the renderer matches selectors against the virtual tree (tag + class + id only; no descendant selectors beyond direct child) and applies properties as if they'd been set via style props. For v2-native apps that only use style props on JSX, lightningcss isn't invoked.
+
+**Supported CSS subset.**
+
+Paint (Skia):
+- Background: solid color, `linear-gradient`, `radial-gradient`
+- Border: color, width, radius — per-side widths/colors supported
+- Shadow: `box-shadow`, `text-shadow`
+- Opacity, transform (translate/scale/rotate/matrix)
+- Clipping: `overflow: hidden` + border-radius clipping for child paint
+- `backdrop-filter: blur(N)` via Skia `ImageFilter.MakeBlur`
+- Foreground color (text + icon mask)
+- `cursor` (drives host-painted cursor sprite)
+
+Layout (Yoga):
+- Flexbox (full)
+- Grid (mapped to nested Yoga; see "Layout — Yoga")
+- Padding, margin, gap, position absolute/relative, top/left/right/bottom
+
+Silently ignored:
+- `@media` queries except `(prefers-color-scheme)` — that one flips the theme registry; viewport queries are no-ops
+- Vendor-prefixed properties
+- Print styles
+
+Per-node interaction state (`isHovered`, `isFocused`, `isPressed`) drives `:hover` / `:focus-visible` / `:active` selectors when they appear in parsed CSS. The renderer evaluates these against per-node signals updated by hit-test + focus model + pointer state — there's no DOM cascade. For v2-native style-prop apps, the canonical pattern is Solid signals + conditional style values (works identically on both backends).
+
+**Animations + transitions.** CSS `transition` and `@keyframes` are parsed by lightningcss but **not driven by the canvas backend**. Widgets that want animation use Solid effects + the scheduler's per-frame tick to interpolate values. The scheduler exposes `requestRepaint()` for animation frames; widgets call it from their effect.
+
+**Unsupported (renders the affected node as a red placeholder + logged error):**
+- `position: sticky`
+- `filter` other than `blur`
+- `mix-blend-mode` other than `multiply` / `screen` (used by icon masking)
+- CSS Grid layouts that don't map cleanly to nested flex (rare; flagged at parse time)
+
+The placeholder behavior here is identical to unsupported widgets — the rest of the tree keeps rendering, the affected node shows a red rect with a labeled reason.
+
 ### Layout — Yoga
 
-Each virtual node carries a `YogaNode`. Style props translate to Yoga setters via `yoga-bind.js` (carried from v1). One `calculateLayout(width, height)` call per frame fills each node's `{ x, y, width, height }`. Yoga is flexbox-equivalent; the spec's `Grid` primitive maps to nested Yoga layouts with `flex-wrap` and explicit row / column children.
+Each virtual node carries a `YogaNode`. Style props translate to Yoga setters via `yoga-bind.js` (carried from v1; called from the style-handling partition step above). One `calculateLayout(width, height)` call per frame fills each node's `{ x, y, width, height }`. Yoga is flexbox-equivalent; the spec's `Grid` primitive maps to nested Yoga layouts with `flex-wrap` and explicit row / column children.
 
 ### Hit-testing
 

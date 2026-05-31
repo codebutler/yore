@@ -21,6 +21,12 @@
 //                        The widget injects them globally for the light-DOM
 //                        chrome host; this re-adopts the body-host chrome
 //                        portion into each shadow root.
+//   - sidebarSheet()   — the [data-pcui-sidebar] / [-section] / [-item]
+//                        rules, sourced from the Sidebar widget's
+//                        emotion-injected SIDEBAR_CSS (previously imported
+//                        as `css/cb-sidebar.css`). The widget's body lives
+//                        inside the app shadow, so the rules must be
+//                        adopted into every shadow root.
 //
 // What's NOT here (on purpose):
 //   - Theme tokens + cursor vars (css/tokens.css, css/cursors.css) are
@@ -32,6 +38,7 @@
 
 import { importCss } from "./css-import.js";
 import { chromeSheet } from "./lib/pc-ui-dom/widgets/window.js";
+import { sidebarSheet } from "./lib/pc-ui-dom/widgets/sidebar.js";
 
 const BASE_FILES = ["../css/base.css", "../css/icons.css"];
 
@@ -44,8 +51,8 @@ export function appBaseSheets() {
   if (!basePromise) {
     basePromise = (async () => {
       const fileSheets = await Promise.all(BASE_FILES.map((f) => importCss(import.meta.url, f)));
-      const chrome = chromeSheet();
-      return chrome ? [...fileSheets, chrome] : fileSheets;
+      const extras = [chromeSheet(), sidebarSheet()].filter(Boolean);
+      return [...fileSheets, ...extras];
     })();
   }
   return basePromise;

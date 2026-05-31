@@ -829,8 +829,8 @@ function BrowserBody(state, hooks) {
     { className: "browser-body" },
     HStack(
       { className: "browser-content" },
-      // Sidebar — the OS-level <cb-sidebar> via the pc-ui widget. Hidden
-      // via the `hidden` attribute when the toggle flips, so the
+      // Sidebar — pc-ui widget; absorbed the legacy cb-sidebar markup.
+      // Hidden via the `hidden` attribute when the toggle flips, so the
       // splitter neighbor can collapse.
       Sidebar({
         className: "browser-sidebar",

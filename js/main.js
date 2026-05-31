@@ -30,7 +30,10 @@ import "./lib/pc-ui-dom/widgets/window.js";
 import "./components/cb-tabs.js";
 import "./components/cb-table.js";
 import "./components/cb-empty.js";
-import "./components/cb-sidebar.js";
+// Load the Sidebar widget eagerly — its module-load side effect is
+// injecting the global SIDEBAR_CSS and building the constructable
+// sidebarSheet() that app-styles.js adopts into every shadow root.
+import "./lib/pc-ui-dom/widgets/sidebar.js";
 import "./components/cb-tree.js";
 import "./components/cb-toolbar.js";
 import "./components/cb-taskbar.js";

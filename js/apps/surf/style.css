@@ -20,9 +20,10 @@
   flex-direction: row;
 }
 
-/* cb-sidebar supplies its own border/background/scroll; we just fix the
-   rail width and let server rows stack name-over-host. Width is overwritten
-   inline by the splitter drag (and restored from localStorage on mount). */
+/* Sidebar widget supplies its own border/background/scroll; we just fix
+   the rail width and let server rows stack name-over-host. Width is
+   overwritten inline by the splitter drag (and restored from localStorage
+   on mount). */
 .browser-sidebar {
   flex: 0 0 168px;
   width: 168px;
@@ -53,7 +54,7 @@
 .browser-sidebar-splitter[hidden] {
   display: none;
 }
-.browser-sidebar cb-sidebar-item {
+.browser-sidebar [data-pcui-sidebar-item] {
   flex-direction: column;
   align-items: flex-start;
   gap: 0;

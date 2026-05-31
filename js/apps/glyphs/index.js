@@ -28,6 +28,8 @@ import {
   Box,
   TextField,
   Sidebar,
+  SidebarSection,
+  SidebarItem,
   Statusbar,
   useKeyHandler,
 } from "pc-ui";
@@ -302,31 +304,31 @@ function Glyphs() {
     if (!sidebar) return;
     while (sidebar.firstChild) sidebar.removeChild(sidebar.firstChild);
     function makeItem(id, label, count) {
-      const it = document.createElement("cb-sidebar-item");
-      it.setAttribute("value", id);
-      if (id === state.active) it.setAttribute("active", "");
       const lbl = document.createElement("span");
       lbl.textContent = label;
-      it.appendChild(lbl);
       const cnt = document.createElement("span");
       cnt.className = "glyphs-sidebar-count";
       cnt.textContent = String(count);
-      it.appendChild(cnt);
-      return it;
+      return SidebarItem(
+        { value: id, active: id === state.active },
+        lbl,
+        cnt,
+      );
     }
     const allTotal = SETS.reduce((n, s) => n + (state.manifest[s.id]?.length || 0), 0);
     for (const group of SIDEBAR_GROUPS) {
-      const section = document.createElement("cb-sidebar-section");
-      if (group.header) section.setAttribute("header", group.header);
-      let appended = 0;
+      const sectionChildren = [];
       for (const item of group.items) {
         const count =
           item.id === ALL_SET_ID ? allTotal : state.manifest[item.id]?.length || 0;
         if (item.id !== ALL_SET_ID && count === 0) continue;
-        section.appendChild(makeItem(item.id, item.label, count));
-        appended++;
+        sectionChildren.push(makeItem(item.id, item.label, count));
       }
-      if (appended > 0) sidebar.appendChild(section);
+      if (sectionChildren.length > 0) {
+        sidebar.appendChild(
+          SidebarSection({ header: group.header || undefined }, ...sectionChildren),
+        );
+      }
     }
   }
 
@@ -630,9 +632,9 @@ function Glyphs() {
     HStack(
       { className: "glyphs-main" },
       // Sidebar's items are populated imperatively by renderSidebar()
-      // once the manifest lands; the widget gives us the cb-sidebar
-      // host + the sidebar-change event subscription. We pass through
-      // ref so renderSidebar can mutate the DOM directly.
+      // once the manifest lands (it calls SidebarSection / SidebarItem
+      // directly so each rebuild can mutate the DOM without re-routing
+      // through Solid). We pass `ref` so renderSidebar gets the host.
       Sidebar({
         className: "glyphs-sidebar",
         onChange: (v) => {

@@ -49,7 +49,7 @@ export { Webview } from "./widgets/webview.js";
 export { Window } from "./widgets/window.js";
 export { StartMenu } from "./widgets/start-menu.js";
 export { Tabs } from "./widgets/tabs.js";
-export { Sidebar } from "./widgets/sidebar.js";
+export { Sidebar, SidebarSection, SidebarItem } from "./widgets/sidebar.js";
 export { Toolbar, ToolButton, MenuButton } from "./widgets/toolbar.js";
 export { Statusbar } from "./widgets/statusbar.js";
 export { Empty } from "./widgets/empty.js";

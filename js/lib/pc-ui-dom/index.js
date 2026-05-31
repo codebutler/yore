@@ -46,6 +46,7 @@ export { Video, Audio, Progress, Color, Img } from "./widgets/media.js";
 export { Webview } from "./widgets/webview.js";
 
 // ── OS-chrome wrappers (cb-* custom elements) ───────────────────────
+export { Window } from "./widgets/window.js";
 export { Tabs } from "./widgets/tabs.js";
 export { Sidebar } from "./widgets/sidebar.js";
 export { Toolbar, ToolButton, MenuButton } from "./widgets/toolbar.js";

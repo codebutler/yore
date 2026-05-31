@@ -13,12 +13,14 @@
 //                        apps use directly in their markup.
 //   - css/icons.css    — the .px-* glyph classes (mask-image based, so they
 //                        do NOT cross the boundary on their own).
-//   - css/cb-window.css — adopted wholesale: its window-frame selectors
-//                        (cb-window, cb-titlebar, …) simply don't match
-//                        inside the shadow, while the app-body chrome it
-//                        also carries (scrollbars, .cb-body-inner, .cb-scroll,
-//                        .filter-btn) does. Adopting the whole file keeps a
-//                        single source of truth instead of a fragile extract.
+//   - chromeSheet()    — the cb-window / cb-titlebar / cb-statusbar /
+//                        scrollbar / .cb-body-inner / .cb-scroll /
+//                        .filter-btn / cb-toolbar rules, sourced from the
+//                        Window widget's emotion-injected CHROME_CSS
+//                        (previously imported as `css/cb-window.css`).
+//                        The widget injects them globally for the light-DOM
+//                        chrome host; this re-adopts the body-host chrome
+//                        portion into each shadow root.
 //
 // What's NOT here (on purpose):
 //   - Theme tokens + cursor vars (css/tokens.css, css/cursors.css) are
@@ -29,8 +31,9 @@
 //     in their own shadow roots, so apps don't adopt those either.
 
 import { importCss } from "./css-import.js";
+import { chromeSheet } from "./lib/pc-ui-dom/widgets/window.js";
 
-const BASE_FILES = ["../css/base.css", "../css/icons.css", "../css/cb-window.css"];
+const BASE_FILES = ["../css/base.css", "../css/icons.css"];
 
 let basePromise = null;
 
@@ -39,7 +42,11 @@ let basePromise = null;
 // number of roots).
 export function appBaseSheets() {
   if (!basePromise) {
-    basePromise = Promise.all(BASE_FILES.map((f) => importCss(import.meta.url, f)));
+    basePromise = (async () => {
+      const fileSheets = await Promise.all(BASE_FILES.map((f) => importCss(import.meta.url, f)));
+      const chrome = chromeSheet();
+      return chrome ? [...fileSheets, chrome] : fileSheets;
+    })();
   }
   return basePromise;
 }

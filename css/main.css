@@ -1,7 +1,9 @@
 @import "tokens.css";
 @import "cursors.css";
 @import "base.css";
-@import "cb-window.css";
+/* cb-window.css absorbed by js/lib/pc-ui-dom/widgets/window.js:
+   the Window widget injects the chrome rules globally at module-load
+   and re-exposes them via `chromeSheet()` for shadow-root adoption. */
 @import "cb-table.css";
 @import "cb-shareinfo.css";
 @import "cb-menu.css";

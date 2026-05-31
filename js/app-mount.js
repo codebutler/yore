@@ -1,6 +1,7 @@
-// mountWindow(manifest) — creates a <cb-window> from JS and inserts it into
-// the desktop. Replaces the per-app <cb-window> blocks that used to live
-// in index.html: apps now own their own markup top-to-bottom.
+// mountWindow(manifest) — creates a cb-window via the Window pc-ui widget
+// (`js/lib/pc-ui-dom/widgets/window.js`) and inserts it into the desktop.
+// Replaces the per-app cb-window blocks that used to live in index.html:
+// apps own their own markup top-to-bottom.
 //
 // Manifest fields mirror the old HTML attributes:
 //   app           — stable app id (e.g. 'notes', 'cards'). Set as the
@@ -120,7 +121,7 @@
 //                     { type, appLabel, fileIcon, draftBody, open(path) }
 //                   See js/document-window.js for the contract.
 //                   Setting this sets the `document` + `document-icon`
-//                   attributes on the cb-window (cb-window stamps the
+//                   attributes on the cb-window (Window stamps the
 //                   chrome) and wires the title click to openDocumentMenu.
 //
 // Three caching modes — pick exactly one (or none):
@@ -196,12 +197,7 @@ import { maximizeWindow } from "./window-actions.js";
 import { hostModal, attachSheet } from "./window-manager/dialog-host.js";
 import { APPS, registerWindow } from "./app-registry.js";
 import { loadGeom, saveGeom } from "./window-geom-store.js";
-
-function setAttr(el, name, value) {
-  if (value == null || value === false || value === "") return;
-  if (value === true) el.setAttribute(name, "");
-  else el.setAttribute(name, value);
-}
+import { Window } from "./lib/pc-ui-dom/widgets/window.js";
 
 // Cascade tracker for lazy-mounted windows. Each new window without an
 // explicit position lands a step down-right from the previous one, so
@@ -328,51 +324,65 @@ export async function mountWindow(manifest) {
 }
 
 async function doMountWindow(manifest) {
-  const win = document.createElement("cb-window");
-  setAttr(win, "app", manifest.app);
-  // Extra CSS classes (e.g. dialog windows tag themselves 'cb-dialog' so the
-  // shared dialog body/button styling + sizing applies).
-  if (manifest.classNames) {
-    for (const c of String(manifest.classNames).split(/\s+/)) {
-      if (c) win.classList.add(c);
-    }
-  }
-  // Stored as `name=` on the DOM (not `title=`) so the manifest's
-  // window title doesn't become a native browser tooltip on every
-  // descendant — `title` is the identity attribute we used to use,
-  // but HTML's title attribute is inherited as a hover tooltip.
-  setAttr(win, "name", manifest.title);
-  // Document-window chrome (file icon + chevron in titlebar, click → menu).
-  // The attributes drive cb-window's titlebar stamping; the listener
-  // bridges title clicks into js/document-window.js so the menu can
-  // resolve the current VFS path from win.dataset.instanceKey.
-  if (manifest.document) {
-    setAttr(win, "document", true);
-    if (manifest.document.fileIcon) {
-      setAttr(win, "document-icon", manifest.document.fileIcon);
-    }
-  }
-  if (manifest.instanceKey != null) {
-    win.dataset.instanceKey = String(manifest.instanceKey);
-  }
-  setAttr(win, "label", manifest.label);
-  setAttr(win, "label-suffix", manifest.labelSuffix);
-  setAttr(win, "min-id", manifest.minId);
-  setAttr(win, "minimized", manifest.minimized);
-  setAttr(win, "no-resize", manifest.noResize);
-  setAttr(win, "resize-y", manifest.resizeY);
-  setAttr(win, "no-close", manifest.noClose);
-  setAttr(win, "no-minimize", manifest.noMinimize);
-  setAttr(win, "no-maximize", manifest.noMaximize);
-  setAttr(win, "no-titlebar", manifest.noTitlebar);
-  setAttr(win, "drag-anywhere", manifest.dragAnywhere);
-  setAttr(win, "no-task-button", manifest.noTaskButton);
-  setAttr(win, "no-activate", manifest.noActivate);
-  setAttr(win, "utility", manifest.utility);
-  setAttr(win, "sticky", manifest.sticky);
-  setAttr(win, "always-on-top", manifest.alwaysOnTop);
-  setAttr(win, "min-width", manifest.minWidth);
-  setAttr(win, "min-height", manifest.minHeight);
+  // Resolve the body before constructing the Window widget so the
+  // shadow root receives the children inline (the Window widget appends
+  // body content into the shadow). body can be: a Node, an array of
+  // Nodes, a function returning either, or a Promise of either
+  // (template loaders are async).
+  let bodyNode = typeof manifest.body === "function" ? manifest.body() : manifest.body;
+  if (bodyNode && typeof bodyNode.then === "function") bodyNode = await bodyNode;
+
+  // Resolve the adopted-stylesheet set for the body shadow root. The
+  // shared base (base/icons/cb-window CSS, tokens/cursors inherit for
+  // free) is prepended to the app's own sheet(s) from manifest.styles;
+  // an app with no styles gets just the base.
+  const { resolveAppSheets } = await import("./app-styles.js");
+  const appSheets = await resolveAppSheets(manifest.styles);
+
+  // Build the cb-window via the Window widget — stamps the titlebar,
+  // body (with shadow + adopted styles), resize handle, and wires drag
+  // / resize / activation / collapse / setKeyHandler / setTitle / etc.
+  const win = Window({
+    app: manifest.app,
+    title: manifest.title,
+    label: manifest.label,
+    labelSuffix: manifest.labelSuffix,
+    minId: manifest.minId,
+    minimized: manifest.minimized,
+    noResize: manifest.noResize,
+    resizeY: manifest.resizeY,
+    noClose: manifest.noClose,
+    noMinimize: manifest.noMinimize,
+    noMaximize: manifest.noMaximize,
+    noTitlebar: manifest.noTitlebar,
+    dragAnywhere: manifest.dragAnywhere,
+    noTaskButton: manifest.noTaskButton,
+    noActivate: manifest.noActivate,
+    utility: manifest.utility,
+    sticky: manifest.sticky,
+    alwaysOnTop: manifest.alwaysOnTop,
+    minWidth: manifest.minWidth,
+    minHeight: manifest.minHeight,
+    group: manifest.group,
+    groupLead: manifest.groupLead,
+    dockTo: manifest.dockTo,
+    dockSide: manifest.dockSide,
+    dockAlign: manifest.dockAlign,
+    instanceKey: manifest.instanceKey,
+    classNames: manifest.classNames,
+    document: manifest.document,
+    trayId: manifest.trayId,
+    appSheets,
+    body: bodyNode,
+  });
+
+  // Extra dataset bits the Window widget doesn't carry (start-closed +
+  // user-closed flags + onClose hook) — keep them here so the widget's
+  // surface stays focused on chrome + caching.
+  if (manifest.startClosed) win.dataset.closed = "1";
+  if (manifest.userClosed) win.dataset.userClosed = "1";
+  if (typeof manifest.onClose === "function") win._closeAction = manifest.onClose;
+
   // Initial dimensions. Manifest fields are the preferred path — when
   // present we set inline style immediately. Without them, defer the
   // fallback to a microtask so legacy callers that set style.width
@@ -422,40 +432,6 @@ async function doMountWindow(manifest) {
       }
     });
   }
-  if (manifest.trayId) win.dataset.trayId = manifest.trayId;
-  // startClosed: mount the window populated but hidden from the taskbar
-  // and as if the user had clicked X. Used by eager-mounted shells that
-  // need to exist for layout/render but shouldn't show up in the
-  // taskbar until the user actually launches them.
-  if (manifest.startClosed) win.dataset.closed = "1";
-  setAttr(win, "group", manifest.group);
-  setAttr(win, "group-lead", manifest.groupLead);
-  if (manifest.dockTo) win.dataset.dockTo = manifest.dockTo;
-  if (manifest.dockSide) win.dataset.dockSide = manifest.dockSide;
-  if (manifest.dockAlign) win.dataset.dockAlign = manifest.dockAlign;
-  if (manifest.userClosed) win.dataset.userClosed = "1";
-  if (typeof manifest.onClose === "function") win._closeAction = manifest.onClose;
-
-  // Resolve the body before connecting to the DOM so cb-window's
-  // connectedCallback sees the children and wraps them in a <cb-body>.
-  // body can be: a Node, an array of Nodes, a function returning either,
-  // or a Promise of either (template loaders are async).
-  let bodyNode = typeof manifest.body === "function" ? manifest.body() : manifest.body;
-  if (bodyNode && typeof bodyNode.then === "function") bodyNode = await bodyNode;
-  if (Array.isArray(bodyNode)) {
-    for (const n of bodyNode) if (n) win.appendChild(n);
-  } else if (bodyNode) {
-    win.appendChild(bodyNode);
-  }
-
-  // Every window's body renders in a shadow root on cb-body; resolve its
-  // adopted stylesheet set before connect (connectedCallback reads
-  // _appSheets when it attaches the shadow, so this must land before
-  // host.appendChild fires it). The shared base (base/icons/cb-window CSS,
-  // tokens/cursors inherit for free) is prepended to the app's own sheet(s)
-  // from manifest.styles; an app with no styles gets just the base.
-  const { resolveAppSheets } = await import("./app-styles.js");
-  win._appSheets = await resolveAppSheets(manifest.styles);
 
   if (manifest.modal) {
     // Modal: host inside a native <dialog>. cb-window provides chrome; the
@@ -479,9 +455,9 @@ async function doMountWindow(manifest) {
     }
   }
 
-  // Document-menu click handler. The titlebar is stamped in cb-window's
-  // connectedCallback (which fires synchronously on appendChild above),
-  // so .cb-title is already in the DOM by this point.
+  // Document-menu click handler. The titlebar is stamped by the Window
+  // widget at construction (above), so .cb-title is already in the DOM
+  // by this point.
   if (manifest.document) {
     const {
       installDocumentClose,

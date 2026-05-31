@@ -20,6 +20,13 @@ import { installCursorPaths } from "./cursor-paths.js";
 import "./canvas-grid.js";
 import "./keyboard.js";
 import "./components/cb-window.js";
+// Load the Window widget eagerly: its module-load side effect is
+// injecting the global chrome CSS (formerly css/cb-window.css) and
+// building the constructable chromeSheet that app-styles.js adopts
+// into every shadow root. Without this, the first frame of any
+// eager-mounted window would render unstyled until something else
+// imports the widget indirectly.
+import "./lib/pc-ui-dom/widgets/window.js";
 import "./components/cb-tabs.js";
 import "./components/cb-table.js";
 import "./components/cb-empty.js";

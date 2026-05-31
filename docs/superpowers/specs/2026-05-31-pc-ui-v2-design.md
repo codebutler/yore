@@ -12,7 +12,7 @@ If this works, "writing an app for pc" looks like writing a Flutter app: import 
 
 ## Goals
 
-1. **Rich semantic widget catalog (~60 widgets).** Apps almost never need inline `style: {}` because the catalog provides the right shape for the right job (`ListTile`, `FormField`, `Card`, `Sidebar`, `Statusbar`, etc.). When they do need bespoke styling, `styled(Base, {...})` is the escape.
+1. **Rich semantic widget catalog (~64: 10 primitives + 50 universal widgets + 4 DOM-only).** Primitives are thin wrappers over browser-native elements (`Input`, `TextArea`, `Checkbox`, `Radio`, `Range`, `NativeSelect`, `FileInput`, plus `Box`/`Text`/`Image`/`Canvas`) — the browser handles IME, mobile keyboards, accessibility, form submission. Universal widgets compose primitives and work on every backend; only four widgets (`RichTextEditor`, `CodeEditor`, `Video`, `Webview`) are DOM-only because they wrap heavyweight DOM-specific subsystems. Apps almost never need inline `style: {}` because the catalog provides the right shape for the right job (`ListTile`, `FormField`, `Card`, `Sidebar`, `Statusbar`, etc.). When they do need bespoke styling, `styled(Base, {...})` is the escape.
 2. **Zero DOM API access in app code.** Apps run in SES Compartments where `document`, `window`, `Element`, `XMLHttpRequest`, `IndexedDB`, etc. are not in scope. Apps physically cannot reach the DOM — not even if they try.
 3. **Webview `onLoad` callback is the only DOM seam.** Apps that drive foreign HTML (Surf, Mail body preview, Text markdown preview) get a reference to the iframe's contentWindow inside `onLoad`. The lint + module-map setup carves out exactly this one path; everywhere else, DOM is unreachable.
 4. **Lightly-styled apps.** App code reads as widget composition + business logic + service calls. No 50-line `bodyStyle = {...}` objects at module top. No `el.classList.add(...)` for state. No `document.createElement(...)` for structure.
@@ -386,7 +386,7 @@ The system controls the app's lifetime — launch, hide, restore, quit. Apps par
 - **`Window({ onBeforeClose?: () => boolean | Promise<boolean> })`** — return `false` to abort the close (used by document apps for "unsaved changes" prompts). Receives no args; the close target is the window itself.
 - **`DocumentWindow` widget** owns save/draft/dirty/rename/recents for document apps. Apps describe the file type and supply the editor body; the widget handles the rest, including the unsaved-changes flow.
 
-## Widget catalog (60 widgets)
+## Widget catalog (64: 10 primitives + 50 universal widgets + 4 DOM-only)
 
 ### Scrolling
 
@@ -480,39 +480,58 @@ type DragPayload = {
 
 Apps set drag payloads in `onDragStart` (`payload.setData("application/x-vfs-path", "/Home/Doc.txt")`); drop targets read via `payload.getData(mime)`. Cross-app drags work — the system marshals data through the real DataTransfer.
 
-### `js/lib/pc-ui/` — universal (11 widgets)
+### `js/lib/pc-ui/primitives.js` — primitives (10 + styled factory)
+
+Primitives are thin wrappers over native browser elements. The browser handles IME, mobile keyboards, accessibility, form submission, native validation. **The primitive layer is the per-backend port surface** — pc-ui-dom maps each primitive to its native element; a future pc-ui-canvas backend re-implements them on Skia (paint the input rect + caret, drive key events, etc.).
+
+| Primitive | Native | Use |
+|---|---|---|
+| `Box` | `<div>` | flex container, drop zone, drag source; standard event props (click/pointer/wheel/drag/key/focus) |
+| `Text` | `<span>` | inline / block text node |
+| `Image` | `<img>` | mask-able image (icons, glyphs); also used as the Skia-painted result of `Canvas` |
+| `Canvas` | `<canvas>` + Skia | drawing surface; `draw(skCanvas)` callback runs against an `SkCanvas`. See "Key widget signatures → Canvas". |
+| `Input` | `<input>` | `type`: text / password / email / url / tel / search / number. Props: `value`, `onChange`, `placeholder`, `autofocus`, `readOnly`, `disabled`, `inputMode`, `autocomplete`, `name` |
+| `TextArea` | `<textarea>` | Props as Input plus `rows`, `wrap` |
+| `Checkbox` | `<input type=checkbox>` | Props: `checked`, `onChange`, `disabled`, `name` |
+| `Radio` | `<input type=radio>` | Props: `checked`, `onChange`, `disabled`, `name`, `value` (group via shared `name`) |
+| `Range` | `<input type=range>` | Native range slider — drag + arrow keys + accessible value text. Props: `value`, `min`, `max`, `step`, `onChange` |
+| `NativeSelect` | `<select>` | Native dropdown (mobile OS-correct picker). Props: `value`, `onChange`, `options: Array<{value, label, disabled?}>`. Distinct from the `Select` widget below, which renders a custom-styled Button + Menu. |
+| `FileInput` | `<input type=file>` | OS file picker (hidden, triggered programmatically). Props: `accept`, `multiple`, `onPick(files: File[])`. Distinct from `pc-os/files.pickPath` (VFS-aware). |
+
+Plus the `styled(Base, {...})` factory in `styled.js` for one-off variant helpers.
+
+### `js/lib/pc-ui/widgets/` — universal widgets (50)
+
+Composed from primitives. Identical interface on every backend. The DOM backend's widget impls live in `js/lib/pc-ui-dom/widgets/`; a future canvas backend's would live in `js/lib/pc-ui-canvas/widgets/`.
+
+**Layout (3)**
 
 | Path | Exports |
 |---|---|
-| `primitives.js` | `Box`, `Text`, `Image` |
-| `styled.js` | `styled` (factory) |
-| `widgets/canvas.js` | `Canvas` — Skia drawing surface. Apps' `draw(skCanvas)` callback runs against an `SkCanvas`. See "Key widget signatures → Canvas". |
-| `widgets/stack.js` | `VStack`, `HStack`, `Grid` |
-| `widgets/label.js` | `Label` (variants: `default`/`muted`/`caption`/`heading`/`code`/`link`/`value`/`error`; sizes `sm`/`md`/`lg`) |
-| `widgets/button.js` | `Button` (variants: `default`/`primary`/`subtle`/`ghost`/`link`/`toolbar`/`mini`/`iconOnly`/`help`; sizes `sm`/`md`/`lg`) — `help` is the small round "?" button standard in classic dialog corners |
-| `widgets/icon.js` | `Icon` (props: `name`, `size`, `color`) |
-| `widgets/tooltip.js` | `Tooltip` (declarative wrapper) |
+| `stack.js` | `VStack`, `HStack`, `Grid` (thin Box variants with flex/grid defaults) |
 
-### `js/lib/pc-ui-dom/widgets/` — DOM backend (49 widgets)
-
-**Form (14)**
+**Foundation (4)**
 
 | Path | Exports |
 |---|---|
-| `text-field.js` | `TextField` (variants: `default`/`search`/`inline`/`numeric`/`password`; sizes `sm`/`md`) |
-| `text-area.js` | `TextArea` |
-| `checkbox.js` | `Checkbox` (variant: `switch`; sizes `sm`/`md`) |
-| `radio.js` | `Radio` |
-| `slider.js` | `Slider` (variant: `compact`) |
-| `select.js` | `Select` (variants: `default`/`inline`; sizes `sm`/`md`) |
-| `color-picker.js` | `ColorPicker` |
+| `label.js` | `Label` (variants: `default`/`muted`/`caption`/`heading`/`code`/`link`/`value`/`error`; sizes `sm`/`md`/`lg`) |
+| `button.js` | `Button` (variants: `default`/`primary`/`subtle`/`ghost`/`link`/`toolbar`/`mini`/`iconOnly`/`help`; sizes `sm`/`md`/`lg`) — `help` is the small round "?" button standard in classic dialog corners |
+| `icon.js` | `Icon` (props: `name`, `size`, `color`) |
+| `tooltip.js` | `Tooltip` (declarative wrapper) |
+
+**Form (9)**
+
+| Path | Exports |
+|---|---|
+| `text-field.js` | `TextField` — wraps `Input` primitive with border chrome, prefix/suffix slots, clear button. Variants: `default`/`search`/`inline`/`numeric`/`password`; sizes `sm`/`md` |
+| `slider.js` | `Slider` — wraps `Range` primitive with optional value display + tick marks. Variant: `compact` |
+| `select.js` | `Select` — Button anchoring a `Menu` (custom-styled dropdown). Variants: `default`/`inline`. Distinct from the `NativeSelect` primitive (which is the native `<select>` for mobile / OS-correct cases). |
+| `color-picker.js` | `ColorPicker` — hue wheel + sliders + hex `Input`. Custom UI; native `<input type=color>` chrome is too inconsistent. |
 | `date-picker.js` | `DatePicker` — calendar grid + month/year nav; compose with `TimePicker` for date+time |
 | `time-picker.js` | `TimePicker` — 12/24h, minute granularity |
-| `autocomplete.js` | `Autocomplete` — TextField + Popover-anchored filtered list + arrow-key navigation. Mail recipient picker, Run dialog commands, Wire search history, Sheet formula functions, Buddies @ mentions. |
-| `token-field.js` | `TokenField` — TextField that displays selected items as inline removable chips. Mail "To:" field, tag editors, multi-select inputs. Wraps an `Autocomplete` for the typing experience. NSTokenField on Mac. |
-| `form-field.js` | `FormField` (label + helper + error wrapper) |
-| `rich-text-editor.js` | `RichTextEditor` — contenteditable + selection model + command dispatcher. Renders ONLY the editing surface; apps compose their own toolbar using `Toolbar` + `Button` + the editor's controller. Used by Page. Owns its Selection internally so apps don't bridge through shadow boundaries. |
-| `code-editor.js` | `CodeEditor` — CodeMirror-backed code editor with language modes, line numbers, themes. Renders ONLY the editing surface. Used by Text (plain), Weave (dev). Carries over `js/code-editor.js` from v1. |
+| `autocomplete.js` | `Autocomplete` — `Input` + Popover-anchored filtered list + arrow-key navigation. Mail recipient picker, Run dialog commands, Wire search history, Sheet formula functions, Buddies @ mentions. |
+| `token-field.js` | `TokenField` — `Autocomplete` that displays selected items as inline removable `Chip`s. Mail "To:" field, tag editors, multi-select inputs. NSTokenField on Mac. |
+| `form-field.js` | `FormField` (label + slot + helper + error wrapper) |
 
 **Content (4)**
 
@@ -543,7 +562,7 @@ Apps set drag payloads in `onDragStart` (`payload.setData("application/x-vfs-pat
 | `tabs.js` | `Tabs` (variants: `default`/`subtle`/`segmented`/`pills`; sizes `sm`/`md`; optional `reorderable?: boolean` for drag-to-reorder — Surf tabs, Wire panes) |
 | `menu.js` | `Menu` (declarative popup) |
 | `context-menu.js` | `ContextMenu` (right-click) |
-| `popover.js` | `Popover` — anchored floating UI. Props: `anchor`, `placement` (12 positions), `open`, `onClose`, `arrow?`, `closeOnFocusLoss?`, `closeOnClickOutside?`, `closeOnEsc?`. See "Popup lifecycle and coordination" for cascade defaults. For Page's link editor on selection, Sheet's cell editor overlay, Slide's selection-following format bar, Calendar's quick-edit, Mail's recipient autocomplete. |
+| `popover.js` | `Popover` — anchored floating UI. Props: `anchor`, `placement` (12 positions), `open`, `onClose`, `arrow?`, `closeOnFocusLoss?`, `closeOnClickOutside?`, `closeOnEsc?`. See "Popup lifecycle and coordination" for cascade defaults. |
 | `list-tile.js` | `ListTile` (leading + title + subtitle + trailing) |
 | `list-view.js` | `ListView` — virtualized list. Props: `layout: "list" \| "grid"` (the grid mode covers Glyphs's 2000-tile 2D virtualization), `tail?: boolean` (auto-pin to bottom on append — ChatLog in Buddies / Wire lobby), `reorderable?: boolean` + `onReorder(from, to)` (drag-to-reorder — Amp playlist, Surf bookmarks). |
 | `virtual-grid.js` | `VirtualGrid` — alias / specialized export. ListView in grid mode is the underlying engine. Exists for discoverability + Glyphs-style 2D scrolls. |
@@ -553,8 +572,8 @@ Apps set drag payloads in `onDragStart` (`payload.setData("application/x-vfs-pat
 
 | Path | Exports |
 |---|---|
-| `table.js` | `Table` (TanStack-backed data grid; variants `default`/`compact`/`comfortable`) — read-oriented (sorting, column drag, sticky thead) |
-| `spreadsheet.js` | `Spreadsheet` — editable 2D grid with formula bar, cell-editor overlay, column/row resize, multi-cell selection, image-overlay layer. The editable counterpart to `Table`. Used by Sheet. See "Key widget signatures → Spreadsheet" |
+| `table.js` | `Table` (TanStack-backed data grid; variants `default`/`compact`/`comfortable`) — read-oriented (sorting, column drag, sticky thead). TanStack's engine is headless — only row rendering is per-backend. |
+| `spreadsheet.js` | `Spreadsheet` — editable 2D grid with formula bar, cell-editor overlay (wraps `Input`), column/row resize, multi-cell selection, image-overlay layer. The editable counterpart to `Table`. Used by Sheet. See "Key widget signatures → Spreadsheet" |
 | `empty.js` | `Empty` (variants: `default`/`overlay`; sizes `sm`/`md`/`lg`) |
 | `progress.js` | `Progress` (variants: `default`/`thin`/`spinner`/`indeterminate-pulse`/`level`) — `level` is a discrete tick indicator (low/medium/high colored segments) for signal strength, audio levels, capacity gauges |
 
@@ -567,22 +586,31 @@ Apps set drag payloads in `onDragStart` (`payload.setData("application/x-vfs-pat
 | `document-window.js` | `DocumentWindow` (save/draft/dirty/rename/recents/exporter for Page/Sheet/Text/Paint) |
 | `dialog.js` | `Dialog` (base; used by `pc-os/dialog` imperative functions internally) |
 
-**Media (4)**
+**Media (2)**
 
 | Path | Exports |
 |---|---|
-| `img.js` | `Img` (raw `<img>`) |
-| `video.js` | `Video` |
-| `audio.js` | `Audio` |
-| `webview.js` | `Webview` (`<iframe sandbox>`; `onLoad: (frameWin) => {...}` is the framework's sole app-visible DOM seam — see "DOM seams" in Architecture) |
+| `img.js` | `Img` — image presentation with object-fit, lazy-load, fallback. Wraps the `Image` primitive on DOM, paints via `skCanvas.drawImage(skImage)` on canvas. |
+| `audio.js` | `Audio` — invisible widget (no visible DOM); manages playback lifecycle. |
 
 **Effects (3)** — widgets that contribute side effects rather than visible DOM inside the parent
 
 | Path | Exports |
 |---|---|
-| `transition.js` | `Transition` — enter/exit animations for mount/unmount cases (`in`, `duration`, `enterFrom`/`enterTo`/`exitFrom`/`exitTo` style objects). Internally CSS-driven (no JS tweening). |
+| `transition.js` | `Transition` — enter/exit animations for mount/unmount cases (`in`, `duration`, `enterFrom`/`enterTo`/`exitFrom`/`exitTo` style objects). DOM backend uses CSS transitions; canvas backend tweens the same style values in JS per-frame against the same prop shape. |
 | `tray-icon.js` | `TrayIcon` — declarative wrapper over `pc-os/tray`. Mount → `register({...})`; reactive prop change → `update`; unmount → `unregister`. Renders no DOM inside the parent; the chip is painted by the system taskbar observing the tray service. |
-| `keyboard-shortcut.js` | `KeyboardShortcut` — declarative wrapper over `pc-os/keyboard`. Props: `{ keys: string \| string[], scope?: "window" \| "app" \| "global", when?: boolean \| (() => boolean), action: (e: KeyboardEvent) => boolean \| void, preventDefault?: boolean }`. `action` may return `true` to consume the event (stops cascade to lower-priority shortcuts / browser default). Mount → register; unmount → unregister. For whole-keyboard apps (Doom, Tetris, Pinball), pair with `Window({ captureKeyboard: true })` to grab capture-phase first. |
+| `keyboard-shortcut.js` | `KeyboardShortcut` — declarative wrapper over `pc-os/keyboard`. Props: `{ keys: string \| string[], scope?: "window" \| "app" \| "global", when?: boolean \| (() => boolean), action: (e: KeyboardEvent) => boolean \| void, preventDefault?: boolean }`. `action` may return `true` to consume the event (stops cascade to lower-priority shortcuts / browser default). For whole-keyboard apps (Doom, Tetris, Pinball), pair with `Window({ captureKeyboard: true })` to grab capture-phase first. |
+
+### `js/lib/pc-ui-dom/widgets/` — DOM-only widgets (4)
+
+These four wrap heavyweight DOM-specific subsystems (third-party editors, native media elements, the iframe seam). A canvas backend would either skip them or substitute a custom impl (e.g. a Skia-painted code editor) when needed; importing them on canvas raises a clear "DOM-only widget not available on this backend" error.
+
+| Path | Exports |
+|---|---|
+| `rich-text-editor.js` | `RichTextEditor` — wraps ProseMirror. Renders ONLY the editing surface; apps compose their own toolbar using `Toolbar` + `Button` + the editor's controller. Used by Page. Owns its Selection internally so apps don't bridge through shadow boundaries. |
+| `code-editor.js` | `CodeEditor` — wraps CodeMirror. Renders ONLY the editing surface. Used by Text (plain), Weave (dev). |
+| `video.js` | `Video` — `<video>` element with media controls + frame events. |
+| `webview.js` | `Webview` — `<iframe sandbox>`; `onLoad: (frameWin) => {...}` is the framework's sole app-visible DOM seam — see "DOM seams" in Architecture. |
 
 **System chrome widgets are NOT in pc-ui.** Taskbar, Desktop, StartMenu, BootCurtain, etc. live in `js/system/widgets/` and are not exported through the `pc-ui` module specifier. The system imports them directly. Apps that try to import them get a module-not-found error (and shouldn't need to — system chrome is system business).
 
@@ -768,7 +796,8 @@ Build widgets driven by app needs, not by spec completeness. Each phase ends wit
 - A hello-world app: one Window containing one Label.
 
 ### Phase 1 — Foundation (1 sprint)
-- Universal layer: Box, Text, Image, Canvas, VStack/HStack/Grid (Stack family), Label, Button, Icon, Tooltip, plus the `styled()` factory.
+- Primitives: Box, Text, Image, Canvas, Input, TextArea, Checkbox, Radio, Range, NativeSelect, FileInput, plus the `styled()` factory.
+- Foundation widgets: VStack/HStack/Grid, Label, Button, Icon, Tooltip.
 - Window widget with full chrome opt prop surface.
 - Spec page app skeleton.
 
@@ -1988,7 +2017,7 @@ Other lessons baked into this spec:
 - **DragStart effectAllowed timing.** Native DataTransfer's `effectAllowed` must be set synchronously inside the dragstart handler. The `DragPayload` projection's setters must write through immediately; spec requires `onDragStart` handlers to be synchronous (no `await`).
 - **Lint enforcement.** oxlint custom-rule support is the dependency. If oxlint doesn't support a custom DOM-ban rule, falls back to a custom AST script in CI. Carve-out matches AST shape of `onLoad` callback inside a `Webview(...)` call.
 - **Plugin function calls across compartments.** Manifest-declared plugins run in the providing app's compartment; their widget-tree return is rendered in the consuming app's window. Needs a synchronous-ish RPC across SES — likely structured-clone of args + return. Pin this in the Mail / Calendar invite flow in Phase 5.
-- **Spec page authoring effort.** ~60 widgets × ~5 variants average × ~3 states = ~700 spec entries. The spec page is its own non-trivial app; possibly auto-generate from a per-widget metadata file.
+- **Spec page authoring effort.** ~64 widgets × ~5 variants average × ~3 states = ~700 spec entries. The spec page is its own non-trivial app; possibly auto-generate from a per-widget metadata file.
 
 ## Out of scope (separate issue)
 

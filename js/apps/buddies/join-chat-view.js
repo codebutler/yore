@@ -1,13 +1,18 @@
 // "Join a Chat" dialog. Type a name and optional password to join/create
 // a room.
 //
-// Real pc-ui port: declarative widget tree
-// (Container/Span/FieldLabel/Button + TextField) for the chrome + editable
-// fields. Singleton dialog — kept the existing module-level win cache
-// (system window not in the registry — see "hand-cache" exception in
-// CLAUDE.md). Field refs are captured in the build closure.
+// Real pc-ui port: declarative tree of intent-shaped widgets (Box for
+// grouping + captioned field-rows, Label for the title + per-field
+// captions, Button for actions, TextField for the editable inputs).
+// The two field rows carry .cb-talk-field — the layout class that
+// used to come from `.cb-talk-join label` matching the old <label>
+// wrappers. Singleton dialog — kept the existing module-level win
+// cache (system window not in the registry — see "hand-cache"
+// exception in CLAUDE.md). Field refs are captured in the build
+// closure; Enter on either field triggers Go Chat via TextField's
+// onKeyDown.
 
-import { Container, Span, FieldLabel, Button, TextField } from "pc-ui";
+import { Box, Label, Button, TextField } from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
@@ -34,12 +39,12 @@ export function setOnJoin(fn) {
 }
 
 function JoinBody({ onCancel, onGo }) {
-  return Container(
-    { class: "cb-talk-join" },
-    Container({ class: "cb-talk-join-title" }, "Join a Chat"),
-    FieldLabel(
-      {},
-      Span({}, "Chat name"),
+  return Box(
+    { className: "cb-talk-join" },
+    Label({ className: "cb-talk-join-title", text: "Join a Chat" }),
+    Box(
+      { className: "cb-talk-field" },
+      Label({ className: "cb-talk-field-caption", text: "Chat name" }),
       TextField({
         className: "cb-talk-input cb-talk-join-name",
         placeholder: "#cool-lounge",
@@ -52,9 +57,12 @@ function JoinBody({ onCancel, onGo }) {
         },
       }),
     ),
-    FieldLabel(
-      {},
-      Span({}, "Password (optional, makes it private)"),
+    Box(
+      { className: "cb-talk-field" },
+      Label({
+        className: "cb-talk-field-caption",
+        text: "Password (optional, makes it private)",
+      }),
       TextField({
         type: "password",
         className: "cb-talk-input cb-talk-join-pw",
@@ -67,16 +75,18 @@ function JoinBody({ onCancel, onGo }) {
         },
       }),
     ),
-    Container(
-      { class: "cb-actions cb-talk-join-actions" },
-      Button(
-        { className: "cb-talk-button cb-talk-join-cancel", onClick: onCancel },
-        "Cancel",
-      ),
-      Button(
-        { className: "cb-talk-button cb-talk-join-go", onClick: onGo },
-        "Go Chat",
-      ),
+    Box(
+      { className: "cb-actions cb-talk-join-actions" },
+      Button({
+        className: "cb-talk-button cb-talk-join-cancel",
+        onClick: onCancel,
+        label: "Cancel",
+      }),
+      Button({
+        className: "cb-talk-button cb-talk-join-go",
+        onClick: onGo,
+        label: "Go Chat",
+      }),
     ),
   );
 }

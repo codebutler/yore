@@ -9,20 +9,23 @@
 // Common layout props pulled off the props bag explicitly so apps
 // can pass them ergonomically:  padding, gap, alignItems,
 // justifyContent, width, height, flex, className. Any other style
-// keys can be merged via `style: {...}`.
+// keys can be merged via `style: {...}`. Attribute-shaped props the
+// Box primitive forwards (`ref`, `hidden`, `title`, data-*, aria-*)
+// pass through unchanged so a Stack can grab its DOM ref or toggle
+// visibility just like a Box.
 
 import { Box } from "../primitives.js";
 
 export function VStack(props, ...children) {
-  return Box(stackStyle("column", props), ...resolveChildren(children));
+  return Box(stackProps("column", props), ...resolveChildren(children));
 }
 
 export function HStack(props, ...children) {
-  return Box(stackStyle("row", props), ...resolveChildren(children));
+  return Box(stackProps("row", props), ...resolveChildren(children));
 }
 
-function stackStyle(direction, props) {
-  return {
+function stackProps(direction, props) {
+  const out = {
     display: "flex",
     flexDirection: direction,
     padding: props?.padding,
@@ -35,6 +38,8 @@ function stackStyle(direction, props) {
     className: props?.className,
     ...(props?.style || null),
   };
+  forwardOuterProps(props, out);
+  return out;
 }
 
 export function Grid(props, ...children) {
@@ -53,7 +58,21 @@ export function Grid(props, ...children) {
     className: props?.className,
     ...(props?.style || null),
   };
+  forwardOuterProps(props, style);
   return Box(style, ...resolveChildren(children));
+}
+
+// Copy attribute-shaped props (`ref`, `hidden`, `title`, data-*,
+// aria-*) from the stack's props into the merged bag handed to Box;
+// Box itself splits them back out into h()'s outer prop bag.
+function forwardOuterProps(props, out) {
+  if (!props) return;
+  if (props.ref != null) out.ref = props.ref;
+  if (props.hidden != null) out.hidden = props.hidden;
+  if (props.title != null) out.title = props.title;
+  for (const [k, v] of Object.entries(props)) {
+    if (k.startsWith("data-") || k.startsWith("aria-")) out[k] = v;
+  }
 }
 
 // Children may be passed as plain primitive nodes OR as a single

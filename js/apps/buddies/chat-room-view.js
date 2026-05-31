@@ -2,20 +2,24 @@
 // live member list on the right. Topic in the header. Right-click member
 // for IM / Get Info / Kick (owner-only).
 //
-// Real pc-ui port: declarative widget tree
-// (Container/Span/Button/List/FieldLabel + TextArea/Color) for the
-// two-column shell (head row, log + toolbar + textarea + send on the
-// left, members panel on the right). The message log + member list stay
-// imperative — the rows are volume-heavy DOM (avatars, who/text spans,
-// mentions / typing / system rows) and the member list is rebuilt on
-// every event by renderMembers; both elements are captured via ref so
-// the helper functions keep their elements.* shape. The smiley sprite
-// `<img>` is built imperatively via document.createElement — no widget
-// covers an arbitrary <img> with class/alt/width/height yet (flagged
-// gap). Per-window state in the closure-captured Map entry (same
-// pattern as IM windows).
+// Real pc-ui port: declarative tree of intent-shaped widgets (Box for
+// the two-column shell + head row + main / members panels + toolbar,
+// Label for the "In Room" panel header, Icon for the format-toolbar
+// and members-button glyphs, Img for the smiley sprite, Button for
+// the Set Topic / Send / member-close actions, TextArea for the
+// composer, Color for the color picker). The member list itself is
+// imperative (rebuilt on every event by renderMembers) so the
+// container that holds the <li> rows is a Box captured via ref —
+// list semantics aren't part of the UI intent at the catalog level.
+//
+// The message log + member list stay imperative — the rows are
+// volume-heavy DOM (avatars, who/text spans, mentions / typing /
+// system rows) and the member list is rebuilt on every event by
+// renderMembers; both elements are captured via ref so the helper
+// functions keep their elements.* shape. Per-window state in the
+// closure-captured Map entry (same pattern as IM windows).
 
-import { Container, Span, FieldLabel, Button, List, TextArea, Color } from "pc-ui";
+import { Box, Label, Icon, Img, Button, TextArea, Color } from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
@@ -422,30 +426,22 @@ async function doSend(state) {
   await sendChatMessage(state.slug, text, flatFmt);
 }
 
-// Imperative smiley <img> — no widget covers arbitrary <img> with
-// class/alt/width/height yet (flagged gap). Static (no ref needed).
-function makeSmileyImg() {
-  const img = document.createElement("img");
-  img.className = "cb-talk-smiley-btn-img";
-  img.src = "img/icons/dotto/smiling_face_with_smiling_eyes.svg";
-  img.alt = "";
-  img.width = 16;
-  img.height = 16;
-  return img;
-}
-
 // Declarative room-window body. `els` is the per-window imperative-refs
 // bag; ref callbacks below populate it during the synchronous render.
+// The member list (members panel's inner Box, captured via ref) is
+// rebuilt imperatively by renderMembers — list-of-rows semantics
+// aren't part of the catalog's UI intent, so a Box holds the <li>-
+// equivalent row Boxes that renderMembers appends.
 function RoomBody({ els }) {
-  return Container(
+  return Box(
     {
-      class: "cb-talk-room",
+      className: "cb-talk-room",
       ref: (el) => (els.root = el),
     },
-    Container(
-      { class: "cb-talk-room-head" },
-      Container({
-        class: "cb-talk-room-topic",
+    Box(
+      { className: "cb-talk-room-head" },
+      Box({
+        className: "cb-talk-room-topic",
         ref: (el) => (els.topic = el),
       }),
       Button(
@@ -455,27 +451,25 @@ function RoomBody({ els }) {
           ariaLabel: "Show members",
           ref: (el) => (els.membersBtn = el),
         },
-        Span({ class: "px-icon px-users" }),
+        Icon({ name: "px-users" }),
       ),
-      Button(
-        {
-          className: "cb-talk-tool cb-talk-room-topic-btn",
-          title: "Set Topic",
-          ref: (el) => (els.topicBtn = el),
-        },
-        "Topic",
-      ),
+      Button({
+        className: "cb-talk-tool cb-talk-room-topic-btn",
+        title: "Set Topic",
+        ref: (el) => (els.topicBtn = el),
+        label: "Topic",
+      }),
     ),
-    Container(
-      { class: "cb-talk-room-body" },
-      Container(
-        { class: "cb-talk-room-main" },
-        Container({
-          class: "cb-talk-room-log cb-selectable",
+    Box(
+      { className: "cb-talk-room-body" },
+      Box(
+        { className: "cb-talk-room-main" },
+        Box({
+          className: "cb-talk-room-log cb-selectable",
           ref: (el) => (els.log = el),
         }),
-        Container(
-          { class: "cb-talk-room-toolbar" },
+        Box(
+          { className: "cb-talk-room-toolbar" },
           Button(
             {
               className: "cb-talk-tool",
@@ -484,7 +478,9 @@ function RoomBody({ els }) {
               ariaLabel: "Bold",
               ref: (el) => (els.fmtBold = el),
             },
-            Span({ class: "px-icon px-bold-solid" }),
+            // Format glyphs live in hackernoon/solid/ (matches the
+            // .px-bold-solid mapping in css/icons.css).
+            Icon({ name: "hackernoon/solid:bold-solid" }),
           ),
           Button(
             {
@@ -494,7 +490,7 @@ function RoomBody({ els }) {
               ariaLabel: "Italic",
               ref: (el) => (els.fmtItalic = el),
             },
-            Span({ class: "px-icon px-italics-solid" }),
+            Icon({ name: "hackernoon/solid:italics-solid" }),
           ),
           Button(
             {
@@ -504,10 +500,12 @@ function RoomBody({ els }) {
               ariaLabel: "Underline",
               ref: (el) => (els.fmtUnderline = el),
             },
-            Span({ class: "px-icon px-underline-solid" }),
+            Icon({ name: "hackernoon/solid:underline-solid" }),
           ),
-          FieldLabel(
-            { class: "cb-talk-tool cb-talk-tool-color", title: "Color" },
+          // Color-picker slot — bare Box (was FieldLabel; no caption
+          // to associate, just the toolbar position).
+          Box(
+            { className: "cb-talk-tool cb-talk-tool-color", title: "Color" },
             Color({
               value: "#000000",
               ref: (el) => (els.color = el),
@@ -522,33 +520,37 @@ function RoomBody({ els }) {
               "aria-expanded": "false",
               ref: (el) => (els.smileyBtn = el),
             },
-            makeSmileyImg(),
+            Img({
+              className: "cb-talk-smiley-btn-img",
+              src: "img/icons/dotto/smiling_face_with_smiling_eyes.svg",
+              alt: "",
+              width: 16,
+              height: 16,
+            }),
           ),
         ),
-        Container(
-          { class: "cb-talk-room-input" },
+        Box(
+          { className: "cb-talk-room-input" },
           TextArea({
             className: "cb-talk-room-textarea",
             rows: 2,
             ref: (el) => (els.text = el),
           }),
-          Button(
-            {
-              className: "cb-talk-button cb-talk-room-send",
-              ref: (el) => (els.send = el),
-            },
-            "Send",
-          ),
+          Button({
+            className: "cb-talk-button cb-talk-room-send",
+            ref: (el) => (els.send = el),
+            label: "Send",
+          }),
         ),
       ),
-      Container(
+      Box(
         {
-          class: "cb-talk-room-members",
+          className: "cb-talk-room-members",
           ref: (el) => (els.membersPanel = el),
         },
-        Container(
-          { class: "cb-talk-room-members-head" },
-          Span({}, "In Room"),
+        Box(
+          { className: "cb-talk-room-members-head" },
+          Label({ text: "In Room" }),
           Button(
             {
               className: "cb-talk-room-members-close",
@@ -556,11 +558,11 @@ function RoomBody({ els }) {
               ariaLabel: "Close member list",
               ref: (el) => (els.membersClose = el),
             },
-            Span({ class: "px-icon px-cancel" }),
+            Icon({ name: "px-cancel" }),
           ),
         ),
-        List({
-          class: "cb-talk-room-members-list",
+        Box({
+          className: "cb-talk-room-members-list",
           ref: (el) => (els.members = el),
         }),
       ),

@@ -992,6 +992,11 @@
   padding-bottom: 6px;
   border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
 }
+/* Field-label wrappers in the Join Chat / Preferences dialogs were
+   <label> elements; the migrated bodies use Box.cb-talk-field instead,
+   which is already defined in the shared building-blocks section at
+   the top of this sheet. This selector block is the legacy fallback
+   for code paths still using FieldLabel — kept harmless if unused. */
 .cb-talk-join label, .cb-talk-prefs label:not(.cb-talk-checkbox) {
   display: flex;
   flex-direction: column;
@@ -1008,6 +1013,15 @@
   font-size: 13px;
   line-height: 1.5;
   color: rgb(var(--c-fg) / 0.9);
+}
+/* Emphasized "from" + "room" labels in the invite sentence. They used
+   to be <strong> tags (now Labels) so re-assert the bold weight via
+   class instead of relying on the HTML element. The Label widget's
+   default is display:block — we want inline-flow inside the sentence. */
+.cb-talk-invite-from,
+.cb-talk-invite-room {
+  display: inline;
+  font-weight: bold;
 }
 /* ── Edit Away Message dialog ────────────────────────────────────────── */
 .cb-talk-away {
@@ -1055,7 +1069,13 @@
   color: rgb(var(--c-fg) / 0.55);
   letter-spacing: 0.02em;
 }
-.cb-talk-away-vars strong {
+/* %n / %d / %t token labels in the var-legend. Used to be <strong>;
+   the migrated body uses Label with .cb-talk-away-var so the bold
+   weight + accent color come from the class, not the HTML element.
+   Label's recipe defaults display:block — force inline so the legend
+   reads as a single flowing line. */
+.cb-talk-away-var {
+  display: inline;
   color: rgb(var(--c-accent) / 0.9);
   font-weight: 400;
 }

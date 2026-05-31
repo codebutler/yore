@@ -3,21 +3,27 @@
 //
 // `text` may be a string OR a function for reactive labels (the
 // backend installs an effect on the Text primitive's value).
-// `onClick` and `ref` are forwarded onto the style bag so the
-// renderer's writeStyleProp (onClick) and h() (ref) wire them onto
-// the underlying span.
+//
+// `onClick` is forwarded into the style object so the renderer's
+// writeStyleProp attaches a click handler — this is how Label-as-
+// link styling (className: "link", onClick: ...) works.
+// `ref` / `hidden` / `title` ride alongside; the primitives layer's
+// splitProps lifts them off the style payload onto the host element
+// so callers can grab the underlying <span> (async textContent
+// assignment) or toggle visibility reactively without falling back
+// to a raw Container/Span.
 
 import { Text } from "../primitives.js";
 import { labelRecipe } from "../../pc-ui-recipes/label.js";
 
 /**
  * @param {{
- *   text: any, variant?: any, className?: any,
- *   onClick?: any, ref?: any, hidden?: any,
+ *   text: any, variant?: any, className?: any, onClick?: any,
+ *   ref?: any, title?: any, hidden?: any,
  * }} props
  */
 export function Label(props) {
-  const { text, variant, className, onClick, ref, hidden } = props;
+  const { text, variant, className, onClick, ref, title, hidden } = props;
   // `variant` may be a function (reactive); if so, wrap the style in
   // a function too so the backend installs one effect for the whole
   // recipe + className resolution.
@@ -32,11 +38,9 @@ export function Label(props) {
     const variantCls = v ? `pcui-label pcui-label--${v}` : "pcui-label";
     const out = { ...recipe, className: extra ? `${variantCls} ${extra}` : variantCls };
     if (onClick != null) out.onClick = onClick;
-    if (ref != null) out.ref = ref;
-    if (hidden != null) out.hidden = hidden;
     return out;
   };
-  const style =
+  let style =
     reactiveVariant || reactiveClassName
       ? () =>
           baseStyle(
@@ -44,5 +48,17 @@ export function Label(props) {
             reactiveClassName ? className() : className,
           )
       : baseStyle(variant, className);
+  // Attribute-shaped props live alongside the style payload —
+  // splitProps in the primitives layer lifts them off onto the host
+  // element. For the function-valued (reactive) style case we can't
+  // attach to an object, so wrap with a second object that style:
+  // points to the thunk.
+  if (typeof style === "function" || ref != null || hidden != null || title != null) {
+    const wrapped = { style };
+    if (ref != null) wrapped.ref = ref;
+    if (hidden != null) wrapped.hidden = hidden;
+    if (title != null) wrapped.title = title;
+    return Text(wrapped, text);
+  }
   return Text(style, text);
 }

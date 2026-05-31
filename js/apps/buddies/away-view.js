@@ -4,13 +4,16 @@
 // to prefs and sets status to away.
 //
 // Real pc-ui port: a small `mountWindow` site with a declarative body
-// composed of widgets (Container/Span/Strong/Button + TextArea) for the
-// labels + buttons + editable message. Singleton dialog — kept the
-// existing module-level win cache (system window not in the registry —
-// see "hand-cache" exception in CLAUDE.md). The textarea ref is captured
+// composed of intent-shaped widgets (Box for grouping, Label for
+// labels, Button for actions, TextArea for the editable message).
+// The "%n" / "%d" / "%t" tokens in the var-legend were <strong> tags
+// — now Labels with the .cb-talk-away-var class (CSS-styled accent
+// color, declared in style.css). Singleton dialog — kept the existing
+// module-level win cache (system window not in the registry — see
+// "hand-cache" exception in CLAUDE.md). The textarea ref is captured
 // in the build closure.
 
-import { Container, Strong, Button, TextArea } from "pc-ui";
+import { Box, Label, Button, TextArea } from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
@@ -29,13 +32,13 @@ let mountPromise = null;
 const refs = { textarea: null };
 
 function AwayBody({ onCancel, onConfirm, areaRef }) {
-  return Container(
-    { class: "cb-talk-away" },
-    Container({ class: "cb-talk-away-title" }, "Edit Away Message"),
-    Container(
-      { class: "cb-talk-away-hint" },
-      "people who message you while you're away will see this:",
-    ),
+  return Box(
+    { className: "cb-talk-away" },
+    Label({ className: "cb-talk-away-title", text: "Edit Away Message" }),
+    Label({
+      className: "cb-talk-away-hint",
+      text: "people who message you while you're away will see this:",
+    }),
     TextArea({
       className: "cb-talk-away-message",
       rows: 4,
@@ -52,31 +55,31 @@ function AwayBody({ onCancel, onConfirm, areaRef }) {
     // Solid's universal insert drops leading pre-built element children
     // when mixed with string siblings via variadic args; wrap each
     // legend pair in a `() => [...]` array child so Solid reconciles
-    // them as a fragment.
-    Container(
-      { class: "cb-talk-away-vars" },
+    // them as a fragment. The "%n" / "%d" / "%t" tokens are highlighted
+    // via the .cb-talk-away-var class (styled in style.css).
+    Box(
+      { className: "cb-talk-away-vars" },
       () => [
-        Strong({}, "%n"),
+        Label({ className: "cb-talk-away-var", text: "%n" }),
         " = their screen name  ·  ",
-        Strong({}, "%d"),
+        Label({ className: "cb-talk-away-var", text: "%d" }),
         " = date  ·  ",
-        Strong({}, "%t"),
+        Label({ className: "cb-talk-away-var", text: "%t" }),
         " = time",
       ],
     ),
-    Container(
-      { class: "cb-actions cb-talk-away-actions" },
-      Button(
-        { className: "cb-talk-away-cancel", onClick: onCancel },
-        "Cancel",
-      ),
-      Button(
-        {
-          className: "cb-talk-away-go cb-talk-action-primary",
-          onClick: onConfirm,
-        },
-        "I'm Away",
-      ),
+    Box(
+      { className: "cb-actions cb-talk-away-actions" },
+      Button({
+        className: "cb-talk-away-cancel",
+        onClick: onCancel,
+        label: "Cancel",
+      }),
+      Button({
+        className: "cb-talk-away-go cb-talk-action-primary",
+        onClick: onConfirm,
+        label: "I'm Away",
+      }),
     ),
   );
 }

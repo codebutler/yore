@@ -2,12 +2,18 @@
 // room (with optional password), Decline / Block dismiss.
 //
 // Real pc-ui port: each invite is a fresh (uncached) window with a
-// declarative widget tree (Container/Strong/Button). Per-invite state
-// lives in the showInvite() closure (no module-level mutable state aside
-// from the single onAccept callback handle, set via setOnAccept by the
+// declarative tree of intent-shaped widgets (Box for grouping, Label
+// for text — the bolded "from" / "room" names are Label variants, not
+// raw <strong> tags; Button for actions). Per-invite state lives in
+// the showInvite() closure (no module-level mutable state aside from
+// the single onAccept callback handle, set via setOnAccept by the
 // orchestrator).
+//
+// All chrome classes (.cb-talk-invite, .cb-talk-invite-title, …) are
+// preserved as className hooks so the existing per-window stylesheet
+// keeps matching.
 
-import { Container, Strong, Button } from "pc-ui";
+import { Box, Label, Button } from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
@@ -25,36 +31,41 @@ export function setOnAccept(fn) {
 }
 
 function InviteBody({ fromName, roomLabel, onAccept: onAcc, onDecline, onBlock }) {
-  return Container(
-    { class: "cb-talk-invite" },
-    Container({ class: "cb-talk-invite-title" }, "Chat Invitation"),
+  return Box(
+    { className: "cb-talk-invite" },
+    Label({ className: "cb-talk-invite-title", text: "Chat Invitation" }),
     // Solid's universal insert drops leading pre-built element children
     // when mixed with string siblings via variadic args; wrap the
     // sentence in a `() => [...]` array child so Solid reconciles it as
-    // a fragment.
-    Container(
-      { class: "cb-talk-invite-body" },
+    // a fragment. The "from" + "room" names are emphasized — express as
+    // Label variants (the styling lives in .cb-talk-invite-from /
+    // .cb-talk-invite-room), not <strong> tags.
+    Box(
+      { className: "cb-talk-invite-body" },
       () => [
-        Strong({ class: "cb-talk-invite-from" }, fromName),
+        Label({ className: "cb-talk-invite-from", text: fromName }),
         " has invited you to join ",
-        Strong({ class: "cb-talk-invite-room" }, roomLabel),
+        Label({ className: "cb-talk-invite-room", text: roomLabel }),
         ".",
       ],
     ),
-    Container(
-      { class: "cb-actions cb-talk-invite-actions" },
-      Button(
-        { className: "cb-talk-button cb-talk-invite-decline", onClick: onDecline },
-        "Decline",
-      ),
-      Button(
-        { className: "cb-talk-button cb-talk-invite-block", onClick: onBlock },
-        "Block",
-      ),
-      Button(
-        { className: "cb-talk-button cb-talk-invite-accept", onClick: onAcc },
-        "Accept",
-      ),
+    Box(
+      { className: "cb-actions cb-talk-invite-actions" },
+      Button({
+        className: "cb-talk-button cb-talk-invite-decline",
+        onClick: onDecline,
+        label: "Decline",
+      }),
+      Button({
+        className: "cb-talk-button cb-talk-invite-block",
+        onClick: onBlock,
+        label: "Block",
+      }),
+      Button({
+        className: "cb-talk-button cb-talk-invite-accept",
+        onClick: onAcc,
+        label: "Accept",
+      }),
     ),
   );
 }

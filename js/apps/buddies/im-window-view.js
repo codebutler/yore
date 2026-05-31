@@ -2,23 +2,27 @@
 // Renders incoming/outgoing messages with receipt state, smiley-replaced
 // inline text, typing indicator, and per-message formatting toolbar.
 //
-// Real pc-ui port: each IM window has a declarative widget tree
-// (Container/Span/Button/FieldLabel + TextArea/Color) for the shell
-// (log container + typing indicator + toolbar + textarea + actionbar).
+// Real pc-ui port: each IM window has a declarative tree of
+// intent-shaped widgets (Box for the shell + toolbar / input / action
+// rows, Label for the typing indicator + button text labels, Icon for
+// the format-toolbar + action-bar glyphs, Img for the smiley sprite
+// and the buddy avatar). Button takes Icon + Label as children, not
+// a Span-of-px-icon. The Color picker is a bare Box wrapping the
+// catalog's Color widget (no FieldLabel needed — there's no caption
+// to associate; the box is just the toolbar slot).
+//
 // The message rows themselves stay imperative (volume-heavy DOM
 // mutation, receipt-icon swaps, status-row appends from
 // presence-changed); the log element is captured via ref so rowFor /
-// appendChild flows continue to work. The smiley/avatar `<img>` elements
-// are built imperatively via document.createElement — no widget covers
-// an arbitrary <img> with class/alt/width/height yet (flagged gap). The
-// format-toolbar wiring routes through the shared `wireComposer` helper
-// (unchanged).
+// appendChild flows continue to work. The format-toolbar wiring
+// routes through the shared `wireComposer` helper (unchanged).
 //
 // Per-window state lives in the per-pubkey openFor() closure and is
 // stored in the windows Map. The Map keys are pubkeys; the values are
 // the same imperative "state bag" shape every other helper here reads.
 
-import { Container, Span, FieldLabel, Button, TextArea, Color } from "pc-ui";
+import { Box, Label, Icon, Img, Button, TextArea, Color } from "pc-ui";
+import { resolveIconUrl } from "../../lib/pc-ui-recipes/icon.js";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
@@ -333,19 +337,22 @@ function attachHandlers(state) {
 // Flip the action button between Add Buddy and Remove Buddy based on
 // the current saved-buddy state. Called on window open and after each
 // toggle. A blocked record is treated as not-a-buddy here — block /
-// unblock is a separate action (the Block button next to it).
+// unblock is a separate action (the Block button next to it). Reads
+// the Icon + Label refs captured during ImBody render; swaps the
+// mask-image URL on the Icon span and rewrites the label text.
 async function refreshBuddyButton(state) {
   const btn = state.elements.addBuddyBtn;
+  const iconEl = state.elements.addBuddyIcon;
+  const labelEl = state.elements.addBuddyLabel;
   if (!btn) return;
   const existing = await getBuddy(state.pubkey);
   const isBuddy = !!(existing && !existing.blocked);
-  const icon = btn.querySelector(".px-icon");
-  const label = btn.querySelector("span:not(.px-icon)");
-  if (icon) {
-    icon.classList.toggle("px-user-plus", !isBuddy);
-    icon.classList.toggle("px-user-x", isBuddy);
+  if (iconEl) {
+    const url = resolveIconUrl(isBuddy ? "px-user-x" : "px-user-plus");
+    iconEl.style.maskImage = `url(${url})`;
+    iconEl.style.webkitMaskImage = `url(${url})`;
   }
-  if (label) label.textContent = isBuddy ? "Remove Buddy" : "Add Buddy";
+  if (labelEl) labelEl.textContent = isBuddy ? "Remove Buddy" : "Add Buddy";
   btn.title = isBuddy ? "Remove from buddy list" : "Add to buddy list";
 }
 
@@ -374,46 +381,31 @@ export function setCallbacks(cbs) {
   imCallbacks = { ...imCallbacks, ...cbs };
 }
 
-// Imperative <img> elements — no widget covers arbitrary <img> with
-// class/alt/width/height yet (flagged gap). Smiley sprite is static;
-// avatar img is captured via ref for async identicon resolution.
-function makeSmileyImg() {
-  const img = document.createElement("img");
-  img.className = "cb-talk-smiley-btn-img";
-  img.src = "img/icons/dotto/smiling_face_with_smiling_eyes.svg";
-  img.alt = "";
-  img.width = 16;
-  img.height = 16;
-  return img;
-}
-function makeAvatarImg(els) {
-  const img = document.createElement("img");
-  img.className = "cb-talk-im-avatar-img cb-talk-identicon";
-  img.alt = "";
-  img.width = 44;
-  img.height = 44;
-  els.avatarImg = img;
-  return img;
-}
-
 // Declarative IM-window body. The per-window `els` bag is populated by
 // the ref callbacks below — every imperative helper (loadHistory,
 // rowFor, attachHandlers, …) reads through it just like the template
 // version did.
+//
+// Action-bar buttons render a vertical stack of (Icon, Label) — the
+// `.cb-talk-actionbtn` chrome stacks them via flex-direction: column.
+// Format-toolbar buttons are icon-only (no label child). The smiley
+// button is a dotto-emoji <img> rendered through the Img widget; the
+// avatar is the per-buddy identicon Img, src filled asynchronously
+// from identiconSvg().
 function ImBody({ els }) {
-  return Container(
-    { class: "cb-talk-im" },
-    Container({
-      class: "cb-talk-im-log cb-selectable",
+  return Box(
+    { className: "cb-talk-im" },
+    Box({
+      className: "cb-talk-im-log cb-selectable",
       ref: (el) => (els.log = el),
     }),
-    Container({
-      class: "cb-talk-im-typing",
+    Box({
+      className: "cb-talk-im-typing",
       hidden: true,
       ref: (el) => (els.typing = el),
     }),
-    Container(
-      { class: "cb-talk-im-toolbar" },
+    Box(
+      { className: "cb-talk-im-toolbar" },
       Button(
         {
           className: "cb-talk-tool",
@@ -422,7 +414,10 @@ function ImBody({ els }) {
           ariaLabel: "Bold",
           ref: (el) => (els.fmtBold = el),
         },
-        Span({ class: "px-icon px-bold-solid" }),
+        // Format glyphs live in hackernoon/solid/, not pixelarticons —
+        // matches the .px-bold-solid → url(../img/icons/hackernoon/
+        // solid/bold-solid.svg) mapping in css/icons.css.
+        Icon({ name: "hackernoon/solid:bold-solid" }),
       ),
       Button(
         {
@@ -432,7 +427,7 @@ function ImBody({ els }) {
           ariaLabel: "Italic",
           ref: (el) => (els.fmtItalic = el),
         },
-        Span({ class: "px-icon px-italics-solid" }),
+        Icon({ name: "hackernoon/solid:italics-solid" }),
       ),
       Button(
         {
@@ -442,10 +437,12 @@ function ImBody({ els }) {
           ariaLabel: "Underline",
           ref: (el) => (els.fmtUnderline = el),
         },
-        Span({ class: "px-icon px-underline-solid" }),
+        Icon({ name: "hackernoon/solid:underline-solid" }),
       ),
-      FieldLabel(
-        { class: "cb-talk-tool cb-talk-tool-color", title: "Color" },
+      // Color-picker slot — bare Box (was FieldLabel; there's no
+      // caption to associate, just the toolbar position).
+      Box(
+        { className: "cb-talk-tool cb-talk-tool-color", title: "Color" },
         Color({
           value: "#000000",
           ref: (el) => (els.color = el),
@@ -460,26 +457,38 @@ function ImBody({ els }) {
           "aria-expanded": "false",
           ref: (el) => (els.smileyBtn = el),
         },
-        makeSmileyImg(),
+        Img({
+          className: "cb-talk-smiley-btn-img",
+          src: "img/icons/dotto/smiling_face_with_smiling_eyes.svg",
+          alt: "",
+          width: 16,
+          height: 16,
+        }),
       ),
     ),
-    Container(
-      { class: "cb-talk-im-input" },
+    Box(
+      { className: "cb-talk-im-input" },
       TextArea({
         className: "cb-talk-im-textarea",
         rows: 3,
         ref: (el) => (els.text = el),
       }),
     ),
-    Container(
-      { class: "cb-talk-im-actionbar" },
-      Container(
+    Box(
+      { className: "cb-talk-im-actionbar" },
+      Box(
         {
-          class: "cb-talk-im-avatar",
+          className: "cb-talk-im-avatar",
           title: "",
           ref: (el) => (els.avatar = el),
         },
-        makeAvatarImg(els),
+        Img({
+          className: "cb-talk-im-avatar-img cb-talk-identicon",
+          alt: "",
+          width: 44,
+          height: 44,
+          ref: (el) => (els.avatarImg = el),
+        }),
       ),
       Button(
         {
@@ -487,8 +496,8 @@ function ImBody({ els }) {
           title: "Raise this user's warning level",
           ref: (el) => (els.warnBtn = el),
         },
-        Span({ class: "px-icon px-icon-lg px-zap" }),
-        Span({}, "Warn"),
+        Icon({ name: "px-zap", size: 22 }),
+        Label({ text: "Warn" }),
       ),
       Button(
         {
@@ -496,17 +505,30 @@ function ImBody({ els }) {
           title: "Block this user (local mute)",
           ref: (el) => (els.blockBtn = el),
         },
-        Span({ class: "px-icon px-icon-lg px-cancel" }),
-        Span({}, "Block"),
+        Icon({ name: "px-cancel", size: 22 }),
+        Label({ text: "Block" }),
       ),
+      // Add/Remove Buddy toggles the icon mask + the label text
+      // imperatively from refreshBuddyButton(). Capture the Icon span
+      // + the Label span via refs so the toggle doesn't have to fish
+      // them out by selector. Image's mask is set via style.maskImage
+      // / webkitMaskImage (see writeImageSrc in the renderer);
+      // refreshBuddyButton swaps the URL directly.
       Button(
         {
           className: "cb-talk-actionbtn cb-talk-im-addbuddy",
           title: "Add to buddy list",
           ref: (el) => (els.addBuddyBtn = el),
         },
-        Span({ class: "px-icon px-icon-lg px-user-plus" }),
-        Span({}, "Add Buddy"),
+        Icon({
+          name: "px-user-plus",
+          size: 22,
+          ref: (el) => (els.addBuddyIcon = el),
+        }),
+        Label({
+          text: "Add Buddy",
+          ref: (el) => (els.addBuddyLabel = el),
+        }),
       ),
       Button(
         {
@@ -514,10 +536,10 @@ function ImBody({ els }) {
           title: "Get Info",
           ref: (el) => (els.infoBtn = el),
         },
-        Span({ class: "px-icon px-icon-lg px-info-box" }),
-        Span({}, "Get Info"),
+        Icon({ name: "px-info-box", size: 22 }),
+        Label({ text: "Get Info" }),
       ),
-      Container({ class: "cb-talk-actionbar-spacer" }),
+      Box({ className: "cb-talk-actionbar-spacer" }),
       Button(
         {
           className:
@@ -525,8 +547,8 @@ function ImBody({ els }) {
           title: "Send (Enter)",
           ref: (el) => (els.send = el),
         },
-        Span({ class: "px-icon px-icon-lg px-send" }),
-        Span({}, "Send"),
+        Icon({ name: "px-send", size: 22 }),
+        Label({ text: "Send" }),
       ),
     ),
   );

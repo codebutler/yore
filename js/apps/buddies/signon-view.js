@@ -9,9 +9,16 @@
 // status / error / progress lines update reactively as setStatus /
 // setError / setBusy are called from doSignOn. The screen-name input is
 // captured by ref so doSignOn can read its value imperatively.
+//
+// Tree uses the intent-shaped widget catalog only: Box for grouping
+// (the card / form / actions wrappers), Label for the wordmark +
+// status + error + caption text, Icon for the BUZZ pager glyph,
+// Button for the Sign On call-to-action, TextField for the name
+// input. The progress bar is a Box-of-Boxes (the .cb-talk-
+// progressbar / -fill chrome is pure CSS chrome).
 
 import { createMutable } from "solid-js";
-import { Container, Span, FieldLabel, Button, TextField } from "pc-ui";
+import { Box, Label, Icon, Button, TextField } from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
@@ -115,21 +122,23 @@ async function doSignOn() {
 }
 
 function SignonBody({ state, nameRef }) {
-  return Container(
-    { class: "cb-talk-signon" },
-    Container(
-      { class: "cb-talk-signon-logo" },
-      Span({
-        class: "cb-talk-signon-icon px-icon px-pager",
-        "aria-hidden": "true",
-      }),
-      Container({ class: "cb-talk-signon-wordmark" }, "BUZZ"),
+  return Box(
+    { className: "cb-talk-signon" },
+    Box(
+      { className: "cb-talk-signon-logo" },
+      // Pager glyph as the BUZZ branding. The asset lives under the
+      // `pc/` icon set (not pixelarticons), so use the `pc:pager`
+      // set-prefixed name so resolveIconUrl routes to the right path.
+      // (`.px-pager` in css/icons.css is the legacy mask-class form;
+      // the Icon widget bakes the URL into style.maskImage directly.)
+      Icon({ name: "pc:pager", className: "cb-talk-signon-icon", size: 160 }),
+      Label({ className: "cb-talk-signon-wordmark", text: "BUZZ" }),
     ),
-    Container(
-      { class: "cb-talk-signon-form" },
-      FieldLabel(
-        { class: "cb-talk-field" },
-        Span({}, "Screen Name"),
+    Box(
+      { className: "cb-talk-signon-form" },
+      Box(
+        { className: "cb-talk-field" },
+        Label({ className: "cb-talk-field-caption", text: "Screen Name" }),
         TextField({
           className: "cb-talk-signon-name",
           autocomplete: "off",
@@ -141,29 +150,33 @@ function SignonBody({ state, nameRef }) {
           ref: nameRef,
         }),
       ),
-      Container({
-        class: "cb-talk-signon-status",
+      // Status banner — Label with reactive text + hidden when empty.
+      Label({
+        className: "cb-talk-signon-status",
         hidden: () => !state.statusText,
         text: () => state.statusText,
       }),
-      Container(
+      // Progress bar — pure chrome (no editable state to convey). The
+      // outer Box is the slot that shows/hides on busy; the inner
+      // Boxes are the bar / fill (CSS draws the animation).
+      Box(
         {
-          class: "cb-talk-signon-progress",
+          className: "cb-talk-signon-progress",
           hidden: () => !state.busy,
         },
-        Container(
-          { class: "cb-talk-progressbar" },
-          Container({ class: "cb-talk-progressbar-fill" }),
+        Box(
+          { className: "cb-talk-progressbar" },
+          Box({ className: "cb-talk-progressbar-fill" }),
         ),
       ),
-      Container({
-        class: "cb-talk-signon-error",
+      Label({
+        className: "cb-talk-signon-error",
         hidden: () => !state.errorText,
         text: () => state.errorText,
       }),
     ),
-    Container(
-      { class: "cb-talk-signon-actions" },
+    Box(
+      { className: "cb-talk-signon-actions" },
       Button({
         className: "cb-talk-signon-go",
         disabled: () => state.busy,

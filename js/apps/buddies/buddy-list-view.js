@@ -2,20 +2,20 @@
 // Buddies). Renders from the live presence roster + curated rooms +
 // saved buddies. Right-click → context menu. Double-click → IM window.
 //
-// Real pc-ui port: declarative widget tree
-// (Container/Span/Button/List + Select) for the chrome (self panel,
-// group headers, footer buttons, banner). The per-group <ul> lists stay
-// imperative — the rows are volume-heavy DOM (identicon img + status dot
-// + warn badges + activity icons), built by renderBuddyRow /
-// renderRoomRow. The group lists are captured via ref so render() can
-// replaceChildren them on each presence-changed pass. The self-icon
-// `<img>` is built imperatively via document.createElement — no widget
-// covers an arbitrary <img> with class/alt/width/height yet (flagged
-// gap). Singleton — kept the existing module-level win cache. Self panel
-// uses the Select widget; everything else flows through `tooltip()` /
-// `addEventListener`.
+// Real pc-ui port: declarative tree of intent-shaped widgets (Box for
+// grouping + chrome / per-group blocks / banner / footer, Label for
+// self-name + group title text / counts, Icon for the chevron twisty
+// + footer-action glyphs, Img for the self identicon, Button for the
+// footer actions, Select for the status dropdown). The per-group
+// <ul>-equivalent list slots stay as Boxes — the rows are volume-
+// heavy DOM (identicon img + status dot + warn badges + activity
+// icons), built by renderBuddyRow / renderRoomRow. The group lists
+// are captured via ref so render() can replaceChildren them on each
+// presence-changed pass. Singleton — kept the existing module-level
+// win cache. Self panel uses the Select widget; everything else flows
+// through `tooltip()` / `addEventListener`.
 
-import { Container, Span, Button, List, Select } from "pc-ui";
+import { Box, Label, Icon, Img, Button, Select } from "pc-ui";
 // The Solid universal renderer is imported under an alias because this
 // module exports its own `render()` (the imperative redraw passed to the
 // presence bus). The local `render` symbol stays the bus callback;
@@ -393,25 +393,14 @@ function toggleGroup(e) {
   header.parentElement?.classList.toggle("collapsed");
 }
 
-// Imperative self-icon <img>. No widget covers arbitrary <img> with
-// class/alt/width/height yet (flagged gap). Build it once and capture
-// the ref so render() can swap its `src` reactively.
-function makeSelfIcon(els) {
-  const img = document.createElement("img");
-  img.className = "cb-talk-self-icon cb-talk-identicon";
-  img.alt = "";
-  img.width = 20;
-  img.height = 20;
-  els.selfIcon = img;
-  return img;
-}
-
-// One collapsible group block (header + UL). The UL is captured via the
-// ref so render() can mutate its children directly.
+// One collapsible group block (header + row container). The container
+// is captured via the ref so render() can mutate its children
+// directly. Header is a Box with onClick toggling the parent's
+// .collapsed class; chevron is an Icon (was a px-icon-classed span).
 function Group({ id, label, listRef, countRef, groupRef }) {
-  return Container(
+  return Box(
     {
-      class: "cb-talk-group",
+      className: "cb-talk-group",
       "data-group": id,
       ref: (el) => {
         if (groupRef) groupRef(el);
@@ -421,21 +410,22 @@ function Group({ id, label, listRef, countRef, groupRef }) {
     // when mixed with string siblings via variadic args; wrap the
     // twist + label + count in a `() => [...]` array child so Solid
     // reconciles them as a fragment.
-    Container(
-      { class: "cb-talk-group-header", onClick: toggleGroup },
+    Box(
+      { className: "cb-talk-group-header", onClick: toggleGroup },
       () => [
-        Span({ class: "cb-talk-group-twisty px-icon px-chevron-down" }),
+        Icon({ name: "px-chevron-down", className: "cb-talk-group-twisty" }),
         " " + label + " ",
-        Span({
-          class: "cb-talk-group-count",
+        Label({
+          className: "cb-talk-group-count",
+          text: "",
           ref: (el) => {
             if (countRef) countRef(el);
           },
         }),
       ],
     ),
-    List({
-      class: "cb-talk-group-list",
+    Box({
+      className: "cb-talk-group-list",
       ref: (el) => {
         if (listRef) listRef(el);
       },
@@ -444,22 +434,33 @@ function Group({ id, label, listRef, countRef, groupRef }) {
 }
 
 function BuddyListBody({ els }) {
-  return Container(
-    { class: "cb-talk-buddy-list" },
-    Container({
-      class: "cb-talk-buddy-list-banner",
+  return Box(
+    { className: "cb-talk-buddy-list" },
+    Box({
+      className: "cb-talk-buddy-list-banner",
       hidden: true,
       ref: (el) => {
         els.banner = el;
       },
     }),
-    Container(
-      { class: "cb-talk-self" },
-      makeSelfIcon(els),
-      Container(
-        { class: "cb-talk-self-info" },
-        Container({
-          class: "cb-talk-self-name",
+    Box(
+      { className: "cb-talk-self" },
+      // Self identicon — Img (catalog primitive for arbitrary <img>
+      // with class/alt/width/height). The ref captures it so render()
+      // can swap its `src` reactively after identiconSvg resolves.
+      Img({
+        className: "cb-talk-self-icon cb-talk-identicon",
+        alt: "",
+        width: 20,
+        height: 20,
+        ref: (el) => {
+          els.selfIcon = el;
+        },
+      }),
+      Box(
+        { className: "cb-talk-self-info" },
+        Box({
+          className: "cb-talk-self-name",
           ref: (el) => {
             els.selfName = el;
             // Double-click to IM yourself — same gesture as a buddy
@@ -494,8 +495,8 @@ function BuddyListBody({ els }) {
             els.selfStat = el;
           },
         }),
-        Container({
-          class: "cb-talk-self-sharing",
+        Box({
+          className: "cb-talk-self-sharing",
           hidden: true,
           ref: (el) => {
             els.selfShare = el;
@@ -503,8 +504,8 @@ function BuddyListBody({ els }) {
         }),
       ),
     ),
-    Container(
-      { class: "cb-talk-buddy-list-body" },
+    Box(
+      { className: "cb-talk-buddy-list-body" },
       Group({
         id: "online",
         label: "Online Now",
@@ -538,8 +539,8 @@ function BuddyListBody({ els }) {
         countRef: (el) => (els.offlineCount = el),
       }),
     ),
-    Container(
-      { class: "cb-talk-buddy-list-foot" },
+    Box(
+      { className: "cb-talk-buddy-list-foot" },
       Button(
         {
           className: "cb-talk-actionbtn cb-talk-bl-im",
@@ -555,7 +556,7 @@ function BuddyListBody({ els }) {
             });
           },
         },
-        Span({ class: "px-icon px-icon-lg px-message" }),
+        Icon({ name: "px-message", size: 22 }),
       ),
       Button(
         {
@@ -567,7 +568,7 @@ function BuddyListBody({ els }) {
             el.addEventListener("click", () => onOpenJoinChat && onOpenJoinChat());
           },
         },
-        Span({ class: "px-icon px-icon-lg px-users" }),
+        Icon({ name: "px-users", size: 22 }),
       ),
       Button(
         {
@@ -579,7 +580,7 @@ function BuddyListBody({ els }) {
             el.addEventListener("click", () => onOpenPrefs && onOpenPrefs());
           },
         },
-        Span({ class: "px-icon px-icon-lg px-settings-cog" }),
+        Icon({ name: "px-settings-cog", size: 22 }),
       ),
       Button(
         {
@@ -591,7 +592,7 @@ function BuddyListBody({ els }) {
             el.addEventListener("click", () => onSignOff && onSignOff());
           },
         },
-        Span({ class: "px-icon px-icon-lg px-logout" }),
+        Icon({ name: "px-logout", size: 22 }),
       ),
     ),
   );

@@ -1,16 +1,19 @@
 // Preferences dialog. Screen name, profile, away message, sounds on/off,
 // read receipts on/off.
 //
-// Real pc-ui port: declarative widget tree
-// (Container/Span/FieldLabel/Button + TextField/TextArea/Checkbox) for
-// the chrome + editable fields. Singleton dialog — kept the existing
-// module-level win cache (system window not in the registry — see
-// "hand-cache" exception in CLAUDE.md). TextField/TextArea refs are
-// captured in the build closure; checkbox state lives in a per-window
-// `createMutable` so the widgets stay reactive without per-input refs.
+// Real pc-ui port: declarative tree of intent-shaped widgets (Box for
+// grouping + captioned field-rows, Label for the title + per-field
+// captions, Button for actions, TextField/TextArea/Checkbox for the
+// editable inputs). The captioned field rows use .cb-talk-field
+// (same layout class join-chat-view uses). Singleton dialog — kept
+// the existing module-level win cache (system window not in the
+// registry — see "hand-cache" exception in CLAUDE.md). TextField /
+// TextArea refs are captured in the build closure; checkbox state
+// lives in a per-window `createMutable` so the widgets stay reactive
+// without per-input refs.
 
 import { createMutable } from "solid-js";
-import { Container, Span, FieldLabel, Button, TextField, TextArea, Checkbox } from "pc-ui";
+import { Box, Label, Button, TextField, TextArea, Checkbox } from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
@@ -35,12 +38,12 @@ const refs = {
 };
 
 function PrefsBody({ state, onCancel, onSave }) {
-  return Container(
-    { class: "cb-talk-prefs" },
-    Container({ class: "cb-talk-prefs-title" }, "Preferences"),
-    FieldLabel(
-      {},
-      Span({}, "Screen Name"),
+  return Box(
+    { className: "cb-talk-prefs" },
+    Label({ className: "cb-talk-prefs-title", text: "Preferences" }),
+    Box(
+      { className: "cb-talk-field" },
+      Label({ className: "cb-talk-field-caption", text: "Screen Name" }),
       TextField({
         className: "cb-talk-input cb-talk-prefs-name",
         autocomplete: "off",
@@ -49,9 +52,9 @@ function PrefsBody({ state, onCancel, onSave }) {
         },
       }),
     ),
-    FieldLabel(
-      {},
-      Span({}, "Profile"),
+    Box(
+      { className: "cb-talk-field" },
+      Label({ className: "cb-talk-field-caption", text: "Profile" }),
       TextArea({
         className: "cb-talk-input cb-talk-prefs-profile",
         rows: 3,
@@ -62,11 +65,13 @@ function PrefsBody({ state, onCancel, onSave }) {
     ),
     // The Checkbox widget bundles its own label via the `label` prop —
     // Solid's universal insert drops a leading-text-then-element children
-    // mix under <label>, so we can't compose a bare Checkbox + " text"
-    // string as siblings (settings-sharing has the same gotcha noted in
-    // its source). Container.cb-talk-checkbox keeps the CSS hook.
-    Container(
-      { class: "cb-talk-checkbox" },
+    // mix under a single host element, so we can't compose a bare
+    // Checkbox + " text" string as siblings (settings-sharing has the
+    // same gotcha noted in its source). Box.cb-talk-checkbox keeps the
+    // CSS hook (.cb-talk-prefs label:not(.cb-talk-checkbox) selector
+    // depends on the class being PRESENT on the row).
+    Box(
+      { className: "cb-talk-checkbox" },
       Checkbox({
         checked: () => state.sounds,
         onChange: (v) => {
@@ -75,8 +80,8 @@ function PrefsBody({ state, onCancel, onSave }) {
         label: "Play sounds",
       }),
     ),
-    Container(
-      { class: "cb-talk-checkbox" },
+    Box(
+      { className: "cb-talk-checkbox" },
       Checkbox({
         checked: () => state.receipts,
         onChange: (v) => {
@@ -85,8 +90,8 @@ function PrefsBody({ state, onCancel, onSave }) {
         label: "Send read receipts",
       }),
     ),
-    Container(
-      { class: "cb-talk-checkbox" },
+    Box(
+      { className: "cb-talk-checkbox" },
       Checkbox({
         checked: () => state.activity,
         onChange: (v) => {
@@ -95,16 +100,18 @@ function PrefsBody({ state, onCancel, onSave }) {
         label: "Share what I'm listening to and playing",
       }),
     ),
-    Container(
-      { class: "cb-actions cb-talk-prefs-actions" },
-      Button(
-        { className: "cb-talk-button cb-talk-prefs-cancel", onClick: onCancel },
-        "Cancel",
-      ),
-      Button(
-        { className: "cb-talk-button cb-talk-prefs-save", onClick: onSave },
-        "Save",
-      ),
+    Box(
+      { className: "cb-actions cb-talk-prefs-actions" },
+      Button({
+        className: "cb-talk-button cb-talk-prefs-cancel",
+        onClick: onCancel,
+        label: "Cancel",
+      }),
+      Button({
+        className: "cb-talk-button cb-talk-prefs-save",
+        onClick: onSave,
+        label: "Save",
+      }),
     ),
   );
 }

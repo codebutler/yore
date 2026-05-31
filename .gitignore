@@ -19,3 +19,7 @@ vendor/bun.lock
 
 # Isolated workspaces for subagent-driven development.
 .worktrees/
+
+# Throwaway spike/POC scratch dirs (e.g. Phase 0's SES+Solid+emotion spike).
+# Deleted after the spike records its decisions; ignored so it never lands.
+/spike/

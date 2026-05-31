@@ -47,6 +47,7 @@ import {
   ToolButton,
   Button,
   Webview,
+  styled,
 } from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
@@ -57,12 +58,6 @@ import { makeEmotionInstance } from "../../lib/pc-ui-dom/emotion-css.js";
 // can't use defineApp, but they still want the `.pcui-app-body` reset /
 // flex-column behavior — same pattern Filer / Page / Stickies use.
 const appBodySheet = importCss(import.meta.url, "../../lib/pc-ui-styles/app-body.css");
-
-// Adopted into each window's shadow root by mountWindow (manifest `styles`),
-// not the global document — the window is isolated. Tokens / cursor vars
-// still inherit through the boundary; shared base + glyphs are stamped by
-// js/app-styles.js.
-const styleSheet = importCss(import.meta.url, "./style.css");
 
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { mountWindow } from "../../app-mount.js";
@@ -124,6 +119,211 @@ function isHttp(url) {
 function hasSchemePart(url) {
   return /^[a-z][a-z0-9+.-]*:/i.test(url);
 }
+
+// ── styled() shapes ─────────────────────────────────────────────────────
+// Module-top styled() helpers for the surf chrome. The throbber's
+// `@keyframes surf-throbber-spin` is emitted as a global keyframe rule
+// via injectGlobalCss below; emotion deduplicates the name on re-emit.
+
+// Outer window body — fills the cb-window, column flex over the statusbar.
+const BrowserBodyShell = styled(VStack, {
+  width: "100%",
+  height: "100%",
+  minWidth: "320px",
+  minHeight: "220px",
+  boxSizing: "border-box",
+});
+
+// Sidebar | main content row, taking everything above the statusbar.
+const BrowserContent = styled(HStack, {
+  flex: "1 1 auto",
+  minHeight: 0,
+});
+
+// Sidebar rail is a plain Sidebar widget; layout (width / flex) lives
+// on the wrapper Box that holds it because Sidebar doesn't expose its
+// own `style:` channel. The splitter writes inline flex/width to the
+// wrapper element to override.
+
+// Draggable 1px divider between the sidebar and the page. `.is-dragging`
+// is set by js/splitter.js on pointerdown.
+const SidebarSplitter = styled(Box, {
+  flex: "0 0 1px",
+  position: "relative",
+  background: "rgb(var(--c-fg) / 0.18)",
+  cursor: "var(--cursor-col-resize)",
+  zIndex: 1,
+  "&::before": {
+    content: '""',
+    position: "absolute",
+    inset: "0 -4px",
+  },
+  "&:hover, &.is-dragging": {
+    background: "rgb(var(--c-accent) / 0.6)",
+  },
+  "&[hidden]": { display: "none" },
+});
+
+// Main column on the right of the splitter — toolbar over webview.
+const BrowserMain = styled(VStack, {
+  flex: "1 1 auto",
+  minWidth: 0,
+});
+
+// Toolbar + throbber strip.
+const BrowserTopbar = styled(HStack, {
+  alignItems: "stretch",
+  flex: "0 0 auto",
+});
+
+// The Toolbar widget inside the topbar (back/fwd/reload/url/go).
+// styled() wraps Toolbar with extra layout overrides. The Toolbar
+// widget's own `pcui-toolbar` class would normally supply the
+// `display: flex / align-items: center / gap: 4px / padding: 4px 6px /
+// min-height: 30px / overflow: hidden` defaults — but the renderer's
+// writeStyleProp() resets `el.className` after the class attr was
+// stamped, dropping `pcui-toolbar` in the process. We restate the
+// must-have defaults here so the chrome looks right without the class.
+const BrowserToolbar = styled(Toolbar, {
+  display: "flex",
+  alignItems: "center",
+  gap: "4px",
+  padding: "4px 6px",
+  minHeight: "30px",
+  borderBottom: "1px solid rgb(var(--c-accent) / 0.3)",
+  background: "rgb(var(--c-accent) / 0.04)",
+  boxSizing: "border-box",
+  overflow: "hidden",
+  flex: "1 1 auto",
+  flexWrap: "nowrap",
+  minWidth: 0,
+});
+
+// Nav button — geist-mono so the ←/→/⟳ glyphs match the URL bar.
+// As with BrowserToolbar above, the renderer's writeStyleProp resets
+// el.className after the class attr was stamped, so the underlying
+// ToolButton's `cb-toolbar-btn` class gets wiped. Re-state the must-have
+// defaults here.
+const NavToolButton = styled(ToolButton, {
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  gap: "6px",
+  padding: "3px 10px",
+  border: "1px solid rgb(var(--c-accent) / 0.4)",
+  background: "var(--bg-button)",
+  color: "rgb(var(--c-fg) / 0.9)",
+  cursor: "var(--cursor-pointer)",
+  flex: "0 0 auto",
+  minWidth: 0,
+  letterSpacing: "0.04em",
+  fontFamily: '"Geist Mono", monospace',
+  fontSize: "16px",
+  lineHeight: 1,
+  "&:hover:not(:disabled)": { background: "rgb(var(--c-accent) / 0.12)" },
+  "&:active:not(:disabled)": { background: "rgb(var(--c-accent) / 0.2)" },
+  "&:disabled": {
+    opacity: 0.4,
+    cursor: "var(--cursor-default)",
+    pointerEvents: "none",
+  },
+  "& .px-icon": { width: "14px", height: "14px" },
+});
+
+// URL-form wrapper — flex:1 makes it eat the toolbar's remaining width.
+const UrlForm = styled(Box, {
+  flex: 1,
+  display: "flex",
+  margin: 0,
+});
+
+// The URL input itself — flex:1 stretches to fill the form box.
+const UrlField = styled(TextField, {
+  flex: 1,
+  fontFamily: '"Geist Mono", monospace',
+  fontSize: "13px",
+});
+
+// Webview frame — fills the remaining main-column height.
+const BrowserFrame = styled(Webview, {
+  flex: "1 1 auto",
+  width: "100%",
+  border: 0,
+  background: "var(--bg-window)",
+  minHeight: 0,
+});
+
+// Throbber spin keyframes. Defined as an in-style @keyframes block on
+// the throbber's own ruleset — emotion serializes it once into the
+// per-window sheet keyed on the parent class hash. Spin animation is
+// gated by the reactive `is-loading` class flip (see BrowserBody).
+const THROBBER_KEYFRAMES = {
+  "@keyframes surf-throbber-spin": {
+    from: { transform: "rotateX(-12deg) rotateY(0deg)" },
+    to: { transform: "rotateX(-12deg) rotateY(360deg)" },
+  },
+};
+
+// Netscape-style throbber pinned to the window's right edge.
+// `data-loading="1"` (set reactively via the `data-loading` attribute
+// pass-through) + `:hover` trigger the spin via the `> [data-pcui="image"]`
+// inner-glyph mask.
+const Throbber = styled(Box, {
+  ...THROBBER_KEYFRAMES,
+  alignSelf: "stretch",
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  padding: "0 10px",
+  flex: "0 0 auto",
+  color: "rgb(var(--c-accent) / 0.85)",
+  background: "rgb(var(--c-accent) / 0.1)",
+  borderLeft: "1px solid rgb(var(--c-accent) / 0.4)",
+  borderBottom: "1px solid rgb(var(--c-accent) / 0.3)",
+  boxSizing: "border-box",
+  perspective: "80px",
+  '& > [data-pcui="image"]': {
+    width: "18px",
+    height: "18px",
+    transformStyle: "preserve-3d",
+  },
+  '&[data-loading="1"] > [data-pcui="image"], &:hover > [data-pcui="image"]': {
+    animation: "surf-throbber-spin 1.6s linear infinite",
+  },
+  '&:hover:not([data-loading="1"]) > [data-pcui="image"]': {
+    animationDuration: "0.9s",
+  },
+  "&:hover": { cursor: "var(--cursor-pointer)" },
+});
+
+// Sidebar-toggle in the statusbar — borderless icon button with hover
+// + `data-active` flip (set when sidebar is visible). Plain Box +
+// onClick rather than Button so the chrome styles (border, padding,
+// font) aren't fighting our overrides; the click semantics are still
+// keyboard-accessible via the `role="button"` + tabindex.
+const SidebarToggle = styled(Box, {
+  flex: "0 0 auto",
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  marginRight: "6px",
+  padding: "1px 3px",
+  border: 0,
+  background: "transparent",
+  color: "inherit",
+  cursor: "var(--cursor-pointer)",
+  "&:hover": { color: "rgb(var(--c-fg) / 0.85)" },
+  '&[data-active="1"]': { color: "rgb(var(--c-accent))" },
+  '& [data-pcui="image"]': {
+    width: "15px",
+    height: "15px",
+  },
+});
+
+// Statusbar — tabular-num font for the "N servers" count.
+const BrowserStatusbar = styled(Statusbar, {
+  fontVariantNumeric: "tabular-nums",
+});
 
 // ── Per-window instance factory ─────────────────────────────────────────
 
@@ -731,7 +931,7 @@ async function makeBrowserInstance(initialUrl) {
     width: 760,
     height: 520,
     isolated: true,
-    styles: [appBodySheet, styleSheet],
+    styles: [appBodySheet],
     body: () => {
       const container = document.createElement("div");
       container.classList.add("pcui-app-body");
@@ -825,70 +1025,84 @@ async function makeBrowserInstance(initialUrl) {
 // right. Reactive bindings flip the sidebar + splitter via `hidden`,
 // the throbber via class, and the back/forward buttons via disabled.
 function BrowserBody(state, hooks) {
-  return VStack(
-    { className: "browser-body" },
-    HStack(
-      { className: "browser-content" },
+  return BrowserBodyShell(
+    null,
+    BrowserContent(
+      null,
       // Sidebar — pc-ui widget; absorbed the legacy cb-sidebar markup.
-      // Hidden via the `hidden` attribute when the toggle flips, so the
-      // splitter neighbor can collapse.
-      Sidebar({
-        className: "browser-sidebar",
-        sections: hooks.sidebarSections,
-        value: hooks.sidebarValue,
-        onChange: hooks.onSidebarChange,
-        ariaLabel: "Servers",
-        hidden: () => !hooks.sidebarVisible(),
-        ref: hooks.onSidebar,
-      }),
-      Box({
-        className: "browser-sidebar-splitter",
+      // Wrapped in a Box that owns the rail width so the splitter's
+      // imperative `setSize(px)` writes (which target the wrapper via
+      // hooks.onSidebar) take effect on the same element. Hidden via the
+      // `hidden` attribute when the toggle flips. `& > *` forces the
+      // Sidebar child to fill the wrapper (its natural flex: 0 0 auto
+      // would otherwise grow past the 168px rail).
+      Box(
+        {
+          style: {
+            flex: "0 0 168px",
+            width: "168px",
+            minWidth: 0,
+            display: "flex",
+            overflow: "hidden",
+            "&[hidden]": { display: "none" },
+            "& > *": { flex: "1 1 auto", minWidth: 0, width: "100%" },
+            // Sidebar items stack name-over-host (children we'd add later).
+            "& [data-pcui-sidebar-item]": {
+              flexDirection: "column",
+              alignItems: "flex-start",
+              gap: 0,
+            },
+          },
+          hidden: () => !hooks.sidebarVisible(),
+          ref: hooks.onSidebar,
+        },
+        Sidebar({
+          sections: hooks.sidebarSections,
+          value: hooks.sidebarValue,
+          onChange: hooks.onSidebarChange,
+          ariaLabel: "Servers",
+        }),
+      ),
+      SidebarSplitter({
         hidden: () => !hooks.sidebarVisible(),
         ref: hooks.onSplitter,
       }),
-      VStack(
-        { className: "browser-main" },
-        HStack(
-          { className: "browser-topbar" },
-          Toolbar(
-            {
-              className: "browser-toolbar",
-              onAction: (act) => hooks.onAction(act),
-            },
-            ToolButton(
+      BrowserMain(
+        null,
+        BrowserTopbar(
+          null,
+          BrowserToolbar(
+            { onAction: (act) => hooks.onAction(act) },
+            NavToolButton(
               {
                 act: "back",
-                className: "browser-nav",
                 "aria-label": "Back",
                 disabled: () => !hooks.canBack(),
                 ref: (el) => tooltip(el, "Back"),
               },
               Icon({ name: "px-arrow-left" }),
             ),
-            ToolButton(
+            NavToolButton(
               {
                 act: "forward",
-                className: "browser-nav",
                 "aria-label": "Forward",
                 disabled: () => !hooks.canForward(),
                 ref: (el) => tooltip(el, "Forward"),
               },
               Icon({ name: "px-arrow-right" }),
             ),
-            ToolButton(
+            NavToolButton(
               {
                 act: "reload",
-                className: "browser-nav",
                 ref: (el) => tooltip(el, "Reload"),
               },
               Icon({ name: "px-reload" }),
             ),
             // URL bar — Enter submits via onKeyDown (was wrapped in a
             // <form> previously; the Box replacement is layout only).
-            Box(
-              { className: "browser-url-form" },
-              TextField({
-                className: "cb-input-flat browser-url",
+            UrlForm(
+              null,
+              UrlField({
                 value: hooks.urlText,
                 onInput: hooks.onUrlChange,
                 onKeyDown: (e) => {
@@ -903,10 +1117,9 @@ function BrowserBody(state, hooks) {
                 ref: hooks.onUrlInput,
               }),
             ),
-            ToolButton(
+            NavToolButton(
               {
                 act: "go",
-                className: "browser-nav",
                 ref: (el) => tooltip(el, "Go"),
               },
               // CSS alias .px-enter-key resolves to corner-down-left.svg —
@@ -914,43 +1127,45 @@ function BrowserBody(state, hooks) {
               Icon({ name: "corner-down-left" }),
             ),
           ),
-          // Throbber — reactive `is-loading` class via the thunk-style
-          // pattern (h's per-prop effect-wrap re-runs the whole style
-          // each tick, so the class flip is tracked; same shape weave
-          // uses for its reactive eye/eye-off toggle).
-          Box(
+          // Throbber — reactive `data-loading` attribute flips the
+          // spin (the styled() recipe targets `&[data-loading="1"]`).
+          // Function-valued props are wrapped in a Solid effect by the
+          // backend so the attribute write retracks on signal change.
+          Throbber(
             {
               ref: hooks.onThrobber,
-              style: () => ({
-                className: "browser-throbber" + (hooks.loading() ? " is-loading" : ""),
-              }),
+              "data-loading": () => (hooks.loading() ? "1" : null),
             },
             Icon({ name: "px-globe" }),
           ),
         ),
-        Webview({
-          className: "browser-frame",
+        BrowserFrame({
           referrerpolicy: "no-referrer",
           ref: hooks.onFrame,
         }),
       ),
     ),
-    Statusbar(
-      { className: "browser-status cb-selectable" },
-      // Sidebar toggle — Button's `active: () => bool` flips the
-      // shared `.is-active` class via the widget's state hook (the same
-      // affordance ToolButton uses for pressed-state styling).
-      Button({
-        className: "browser-sidebar-toggle",
-        active: () => hooks.sidebarVisible(),
-        "aria-pressed": () => (hooks.sidebarVisible() ? "true" : "false"),
-        ariaLabel: () => (hooks.sidebarVisible() ? "Hide sidebar" : "Show sidebar"),
-        ref: hooks.onSidebarToggle,
-        onClick: hooks.onToggleSidebar,
+    BrowserStatusbar(
+      null,
+      // Sidebar toggle — reactive `data-active` attribute flips the
+      // active-color highlight (the styled() recipe targets
+      // `&[data-active="1"]`). Function-valued props are wrapped in a
+      // Solid effect by the backend so the attribute write retracks on
+      // signal change.
+      SidebarToggle(
+        {
+          role: "button",
+          tabIndex: 0,
+          "data-active": () => (hooks.sidebarVisible() ? "1" : null),
+          "aria-pressed": () => (hooks.sidebarVisible() ? "true" : "false"),
+          "aria-label": () => (hooks.sidebarVisible() ? "Hide sidebar" : "Show sidebar"),
+          ref: hooks.onSidebarToggle,
+          onClick: hooks.onToggleSidebar,
+        },
         // CSS alias .px-sidebar resolves to v1/layout-sidebar-left.svg.
-        label: Icon({ name: "pixelarticons/v1:layout-sidebar-left" }),
-      }),
-      Label({ className: "browser-status-text", text: hooks.serverCountText }),
+        Icon({ name: "pixelarticons/v1:layout-sidebar-left" }),
+      ),
+      Label({ text: hooks.serverCountText }),
     ),
   );
 }

@@ -1,10 +1,11 @@
 // Phase 0 stubs — replaced by real widgets in Phase 1. Just enough chrome to
 // prove a Window renders a titled box containing a Label. Children arrive via
-// props.children (automatic JSX runtime); Box/Text build host DOM. Composing
-// nested calls returns nested DOM nodes the renderer's `insert` stitches in.
-import { Box, Text } from "./primitives.ts";
+// props.children (automatic JSX runtime); Box/Text return inert spec DATA, so
+// composing nested calls yields a nested spec tree the host renderer realizes
+// into DOM — no DOM node ever crosses into the app compartment.
+import { Box, Text, type ElementSpec } from "./primitives.ts";
 
-export function Label(props: { style?: object; children?: unknown } = {}): Node {
+export function Label(props: { style?: object; children?: unknown } = {}): ElementSpec {
   return Text({
     style: { font: "var(--cb-titlebar-font, inherit)", ...props.style },
     children: props.children,
@@ -13,7 +14,7 @@ export function Label(props: { style?: object; children?: unknown } = {}): Node 
 
 export function Window(
   props: { title?: string; width?: number; height?: number; children?: unknown } = {},
-): Node {
+): ElementSpec {
   const titlebar = Box({
     style: { padding: "2px 6px", background: "rgb(var(--c-accent) / 0.2)" },
     children: Text({ children: props.title ?? "" }),

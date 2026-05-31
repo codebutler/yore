@@ -1,14 +1,28 @@
-// Negative test app: proves the SES Compartment seals DOM. App() tries to
-// reach `document` through globalThis (the lint can't catch a dynamic global
-// access, but SES must make it unreachable at runtime). The hello spec loads
-// this and asserts the lookup yields undefined inside the compartment.
-import { Window, Label } from "pc-ui";
+// Negative test app: proves the SES Compartment seals DOM from app code.
+// Two escape vectors are probed:
+//   1. globalThis.document — the obvious one (SES removes it).
+//   2. (Box(...)).ownerDocument.defaultView — the back-channel the Phase 0
+//      review caught: if a primitive returned a real host DOM node, this would
+//      reach the host `window`. Primitives now return inert spec data, so there
+//      is no ownerDocument to follow. Both must be undefined.
+// The hello e2e loads this and asserts the Label reports "sealed".
+import { Box, Window, Label } from "pc-ui";
 
 export function App() {
-  const leaked = (globalThis as { document?: unknown }).document;
+  const viaGlobal = (globalThis as { document?: unknown }).document;
+
+  let viaOwnerDoc: unknown;
+  try {
+    const node = Box({}) as unknown as { ownerDocument?: { defaultView?: unknown } };
+    viaOwnerDoc = node.ownerDocument?.defaultView;
+  } catch {
+    viaOwnerDoc = undefined;
+  }
+
+  const sealed = viaGlobal === undefined && viaOwnerDoc === undefined;
   return (
     <Window title="Evil" width={320} height={120}>
-      <Label>document is {leaked === undefined ? "undefined (sealed)" : "REACHABLE (LEAK!)"}</Label>
+      <Label>DOM is {sealed ? "undefined (sealed)" : "REACHABLE (LEAK!)"}</Label>
     </Window>
   );
 }

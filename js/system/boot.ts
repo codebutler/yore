@@ -18,7 +18,9 @@ async function launchApp(id: string): Promise<HTMLElement> {
   document.body.appendChild(host);
   const root = host.attachShadow({ mode: "open" });
   const css = makeEmotionInstance(root);
-  mountWidget(() => App() as Node, root, css);
+  // App() runs in the compartment and returns an inert spec; mountWidget's
+  // realize() (host-realm) turns it into DOM. No DOM node crosses the membrane.
+  mountWidget(() => App(), root, css);
   return host;
 }
 

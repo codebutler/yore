@@ -1,5 +1,6 @@
 import { createRenderer } from "/vendor/solid/solid.mjs";
-import { withActiveCss } from "./active-emotion.ts";
+import { withActiveCss, activeCss } from "./active-emotion.ts";
+import type { ElementSpec } from "/js/lib/pc-ui/primitives.ts";
 
 // Solid universal renderer wired to real DOM node ops. Host-realm code: the
 // app compartment never imports this — it builds its widget tree by calling
@@ -38,31 +39,73 @@ const r = createRenderer({
 
 export const { effect, memo, createComponent, insert, spread, mergeProps } = r;
 
-// Build a host DOM element with an optional class and reactively-inserted
-// children. Primitives call this so they never touch `document` directly
-// (the renderer owns the one DOM seam). `children` may be a value, a thunk,
-// or a nested element — `insert` handles each reactively.
-export function createEl(tag: string, className: string | undefined, children: unknown): Node {
-  const el = document.createElement(tag);
-  if (className) el.setAttribute("class", className);
-  if (children != null) insert(el, () => children);
-  return el;
+// Realize an inert widget spec (the plain DATA an app's primitives emit) into a
+// host DOM node. This is the ONE place DOM is created. Primitives return specs,
+// never nodes, so the app compartment can never reach the host realm through a
+// returned node's `.ownerDocument` (Phase 0 spike gate C / the sandbox
+// invariant). `style:{}` is resolved here, host-side, against the active
+// window's emotion css.
+function isElementSpec(v: unknown): v is ElementSpec {
+  return typeof v === "object" && v !== null && (v as { _pcui?: string })._pcui === "el";
+}
+
+export function realize(spec: unknown): Node {
+  // Solid's automatic JSX runtime wraps a component's `children` in a lazy
+  // getter function (for reactivity). Resolve it the way Solid's own `insert`
+  // does — call it and realize the result — rather than stringifying it.
+  if (typeof spec === "function") return realize((spec as () => unknown)());
+  if (isElementSpec(spec)) {
+    const el = document.createElement(spec.tag);
+    const cls = classFor(spec);
+    if (cls) el.setAttribute("class", cls);
+    if (spec.on) {
+      for (const [type, handler] of Object.entries(spec.on)) {
+        if (typeof handler === "function") el.addEventListener(type, handler as EventListener);
+      }
+    }
+    appendChildren(el, spec.children);
+    return el;
+  }
+  // Any non-spec leaf (string / number / etc.) becomes a text node; arrays are
+  // flattened by appendChildren before reaching here.
+  return document.createTextNode(spec == null ? "" : String(spec));
+}
+
+function classFor(spec: ElementSpec): string | undefined {
+  const styleClass = spec.style ? activeCss(spec.style) : undefined;
+  if (styleClass && spec.class) return `${styleClass} ${spec.class}`;
+  return styleClass ?? spec.class;
+}
+
+function appendChildren(parent: Node, children: unknown): void {
+  if (children == null || children === false) return;
+  if (typeof children === "function") {
+    appendChildren(parent, (children as () => unknown)());
+    return;
+  }
+  if (Array.isArray(children)) {
+    for (const c of children) appendChildren(parent, c);
+    return;
+  }
+  parent.appendChild(realize(children));
 }
 
 // Mount an app's widget tree into a shadow root with its emotion scope.
-// `tree` is the (already jsx-built) root node thunk; withActiveCss installs
-// the window's css() so primitives' style:{} resolve against this window.
+// `appRoot` is the app's `App` (or a thunk calling it): it runs in the app
+// compartment and returns an INERT spec; `realize` (host-realm) turns that spec
+// into DOM. withActiveCss installs the window's css() so the realize pass
+// resolves each spec's style:{} against this window's emotion instance.
 export function mountWidget(
-  tree: () => Node,
+  appRoot: () => unknown,
   shadowRoot: ShadowRoot,
   css: (s: object) => string,
 ): () => void {
-  // Wrap the WHOLE r.render in the active-css scope: Solid resolves component
-  // bodies (where primitives call activeCss) during render's synchronous pass,
-  // which is after the inner tree() thunk returns its createComponent wrapper.
-  // Scoping only the thunk would exit before those bodies execute.
+  // Wrap the WHOLE r.render in the active-css scope: Solid runs the inner thunk
+  // (which calls App() then realize()) during render's synchronous pass, so the
+  // scope must still be active then. Scoping only around appRoot() would exit
+  // before realize runs.
   const dispose: unknown = withActiveCss(css, () =>
-    r.render(tree, shadowRoot as unknown as HTMLElement),
+    r.render(() => realize(appRoot()), shadowRoot as unknown as HTMLElement),
   );
   return dispose as () => void;
 }

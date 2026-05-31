@@ -17,14 +17,12 @@ import {
   importCss,
   VStack,
   HStack,
+  Box,
+  Icon,
+  Label,
   Tabs,
-  Container,
-  Aside,
-  Main,
-  Span,
   Button,
   Toolbar,
-  List,
 } from "pc-ui";
 
 import { now } from "../../time.js";
@@ -238,10 +236,10 @@ function Calendar() {
         value: () => s.view,
         onChange: switchView,
         items: [
-          { value: "month", label: Span({ class: "px-icon px-grid-2x2" }), title: "Month", ariaLabel: "Month" },
-          { value: "week", label: Span({ class: "px-icon px-calendar-weeks" }), title: "Week", ariaLabel: "Week" },
-          { value: "day", label: Span({ class: "px-icon px-calendar" }), title: "Day", ariaLabel: "Day" },
-          { value: "agenda", label: Span({ class: "px-icon px-bulletlist" }), title: "Agenda", ariaLabel: "Agenda" },
+          { value: "month", label: Icon({ name: "grid-2x2-2" }), title: "Month", ariaLabel: "Month" },
+          { value: "week", label: Icon({ name: "calendar-weeks" }), title: "Week", ariaLabel: "Week" },
+          { value: "day", label: Icon({ name: "calendar" }), title: "Day", ariaLabel: "Day" },
+          { value: "agenda", label: Icon({ name: "bulletlist" }), title: "Agenda", ariaLabel: "Agenda" },
         ],
       }),
       Button({
@@ -249,24 +247,24 @@ function Calendar() {
         title: "Previous",
         ariaLabel: "Previous",
         onClick: () => navigate(-1),
-        label: Span({ class: "px-icon px-chevron-left" }),
+        label: Icon({ name: "chevron-left" }),
       }),
       Button({
         className: "cal-btn cal-nav-today",
         title: "Jump to today",
         ariaLabel: "Jump to today",
         onClick: jumpToday,
-        label: Span({ class: "px-icon px-calendar-2" }),
+        label: Icon({ name: "calendar-2" }),
       }),
       Button({
         className: "cal-btn cal-nav-next",
         title: "Next",
         ariaLabel: "Next",
         onClick: () => navigate(+1),
-        label: Span({ class: "px-icon px-chevron-right" }),
+        label: Icon({ name: "chevron-right" }),
       }),
-      Span({ class: "cal-title-label" }, () => headerFor(s.view, s.focusDate)),
-      Span({ class: "cal-spacer" }),
+      Label({ className: "cal-title-label", text: () => headerFor(s.view, s.focusDate) }),
+      Box({ className: "cal-spacer" }),
       Button({
         className: "cal-btn cal-new-btn",
         title: "New event",
@@ -275,15 +273,15 @@ function Calendar() {
           openEditor({ defaultDate: s.focusDate }).catch((e) =>
             console.error("[calendar] open editor:", e),
           ),
-        label: Span({ class: "px-icon px-plus" }),
+        label: Icon({ name: "plus" }),
       }),
     ),
     // Split: sidebar (imperative mini-month + categories) + view host.
     HStack(
       { className: "cal-split", flex: "1 1 auto" },
-      Aside(
+      Box(
         {
-          class: "cal-sidebar",
+          className: "cal-sidebar",
           ref: (el) => {
             sidebarEl = el;
           },
@@ -291,32 +289,32 @@ function Calendar() {
         // The sidebar shell the imperative `mount` helper expects: it
         // queries `.cal-minimonth`, `.cal-mm-*`, and `.cal-cat-list` to
         // hang its own DOM off.
-        Container(
-          { class: "cal-minimonth" },
-          Container(
-            { class: "cal-mm-head" },
+        Box(
+          { className: "cal-minimonth" },
+          Box(
+            { className: "cal-mm-head" },
             Button(
               { className: "cal-mm-prev", title: "Previous month" },
-              Span({ class: "px-icon px-chevron-left" }),
+              Icon({ name: "chevron-left" }),
             ),
-            Span({ class: "cal-mm-label" }),
+            Box({ className: "cal-mm-label" }),
             Button(
               { className: "cal-mm-next", title: "Next month" },
-              Span({ class: "px-icon px-chevron-right" }),
+              Icon({ name: "chevron-right" }),
             ),
           ),
-          Container({ class: "cal-mm-grid" }),
+          Box({ className: "cal-mm-grid" }),
         ),
-        Container(
-          { class: "cal-sidebar-section" },
-          Container({ class: "cal-sidebar-heading" }, "Categories"),
-          List({ class: "cal-cat-list" }),
+        Box(
+          { className: "cal-sidebar-section" },
+          Box({ className: "cal-sidebar-heading" }, "Categories"),
+          VStack({ className: "cal-cat-list" }),
         ),
       ),
-      Main(
-        { class: "cal-main" },
-        Container({
-          class: "cal-view-host",
+      Box(
+        { className: "cal-main" },
+        Box({
+          className: "cal-view-host",
           ref: (el) => {
             viewHostEl = el;
           },

@@ -30,15 +30,14 @@ import { createMutable } from "solid-js";
 import {
   importCss,
   VStack,
+  Box,
+  Label,
   TextField,
   TextArea,
   Tabs,
-  Container,
-  Span,
   Section,
   Button,
   Heading,
-  List,
   Strong,
   Progress,
   Empty,
@@ -143,7 +142,7 @@ export function create() {
   let resultsThead = null;
   /** @type {HTMLTableElement | null} */
   let resultsTable = null;
-  /** @type {HTMLUListElement | null} */
+  /** @type {HTMLDivElement | null} */
   let hotlistList = null;
   /** @type {HTMLProgressElement | null} */
   let libProgress = null;
@@ -155,9 +154,9 @@ export function create() {
   let uploadsTable = null;
   /** @type {HTMLDivElement | null} */
   let lobbyScrollback = null;
-  /** @type {HTMLUListElement | null} */
+  /** @type {HTMLDivElement | null} */
   let lobbyMembersEl = null;
-  /** @type {HTMLUListElement | null} */
+  /** @type {HTMLDivElement | null} */
   let wishlistList = null;
 
   // Active search state — latest reqId wins, prior hits are discarded.
@@ -534,8 +533,8 @@ export function create() {
     while (hotlistList.firstChild) hotlistList.removeChild(hotlistList.firstChild);
     for (const b of buddies) {
       const live = peerState.entryForPubkey(b.pubkey);
-      const li = document.createElement("li");
-      if (live) li.classList.add("online");
+      const row = document.createElement("div");
+      if (live) row.classList.add("online");
       const dot = document.createElement("span");
       dot.className = "dot";
       tooltip(dot, live ? "Online" : "Offline");
@@ -554,16 +553,16 @@ export function create() {
         settings.setHotList(next);
         renderHotList();
       });
-      li.appendChild(dot);
-      li.appendChild(name);
-      li.appendChild(lib);
-      li.appendChild(rm);
-      li.addEventListener("contextmenu", (e) => {
+      row.appendChild(dot);
+      row.appendChild(name);
+      row.appendChild(lib);
+      row.appendChild(rm);
+      row.addEventListener("contextmenu", (e) => {
         e.preventDefault();
         openPeerMenu(e, b.pubkey, b.screenName, null);
       });
-      li.addEventListener("dblclick", () => browse.openFor(b.pubkey));
-      hotlistList.appendChild(li);
+      row.addEventListener("dblclick", () => browse.openFor(b.pubkey));
+      hotlistList.appendChild(row);
     }
     state.hotlistCount = buddies.length;
   }
@@ -794,22 +793,22 @@ export function create() {
 
   function renderLobbyMembers() {
     if (!lobbyMembersEl) return;
-    const ul = lobbyMembersEl;
-    while (ul.firstChild) ul.removeChild(ul.firstChild);
+    const list = lobbyMembersEl;
+    while (list.firstChild) list.removeChild(list.firstChild);
     const me = currentIdentity();
     if (me) {
-      const li = document.createElement("li");
-      li.className = "self";
-      li.textContent = me.screenName || "me";
-      ul.appendChild(li);
+      const row = document.createElement("div");
+      row.className = "self";
+      row.textContent = me.screenName || "me";
+      list.appendChild(row);
     }
     const seen = new Set(me?.signingPubkey ? [me.signingPubkey] : []);
     for (const p of peerState.all()) {
       if (seen.has(p.pubkey)) continue;
       seen.add(p.pubkey);
-      const li = document.createElement("li");
-      li.textContent = p.screenName || "anon";
-      ul.appendChild(li);
+      const row = document.createElement("div");
+      row.textContent = p.screenName || "anon";
+      list.appendChild(row);
     }
   }
 
@@ -857,8 +856,8 @@ export function create() {
     const items = settings.getWishlist();
     while (list.firstChild) list.removeChild(list.firstChild);
     for (const w of items) {
-      const li = document.createElement("li");
-      if (w.hits > 0) li.classList.add("has-hits");
+      const row = document.createElement("div");
+      if (w.hits > 0) row.classList.add("has-hits");
 
       const text = document.createElement("span");
       text.className = "wish-text";
@@ -870,13 +869,13 @@ export function create() {
         wishlist.clearHits(w.id);
         runSearch();
       });
-      li.appendChild(text);
+      row.appendChild(text);
 
       if (w.hits > 0) {
         const badge = document.createElement("span");
         badge.className = "wish-badge";
         badge.textContent = String(w.hits);
-        li.appendChild(badge);
+        row.appendChild(badge);
       }
 
       const rm = document.createElement("button");
@@ -884,8 +883,8 @@ export function create() {
       rm.textContent = "×";
       tooltip(rm, "Remove");
       rm.addEventListener("click", () => wishlist.remove(w.id));
-      li.appendChild(rm);
-      list.appendChild(li);
+      row.appendChild(rm);
+      list.appendChild(row);
     }
     state.wishlistCountText = items.length ? ` (${items.length})` : "";
   }
@@ -921,8 +920,8 @@ export function create() {
         "data-pane": "search",
         hidden: () => state.activeTab !== "search",
       },
-      Container(
-        { class: "swap-search-bar" },
+      Box(
+        { className: "swap-search-bar" },
         TextField({
           className: "swap-q",
           value: () => state.searchQuery,
@@ -965,8 +964,8 @@ export function create() {
           "Cancel",
         ),
       ),
-      Container(
-        { class: "swap-results" },
+      Box(
+        { className: "swap-results" },
         HTMLTable(
           {
             class: "swap-list",
@@ -996,12 +995,12 @@ export function create() {
           text: "No results yet. Try a search.",
         }),
       ),
-      Container(
-        { class: "swap-search-foot" },
-        Span(
-          { class: "swap-result-count" },
-          () => `${state.resultCount} result${state.resultCount === 1 ? "" : "s"}`,
-        ),
+      Box(
+        { className: "swap-search-foot" },
+        Label({
+          className: "swap-result-count",
+          text: () => `${state.resultCount} result${state.resultCount === 1 ? "" : "s"}`,
+        }),
         Button(
           {
             className: "swap-get",
@@ -1016,18 +1015,18 @@ export function create() {
         Summary(
           {},
           "Wishlist ",
-          Span({ class: "swap-wish-count", text: () => state.wishlistCountText }),
+          Label({ className: "swap-wish-count", text: () => state.wishlistCountText }),
         ),
-        Container(
-          { class: "swap-wishlist-body" },
-          List({
-            class: "swap-wishlist",
+        Box(
+          { className: "swap-wishlist-body" },
+          VStack({
+            className: "swap-wishlist",
             ref: (el) => {
               wishlistList = el;
             },
           }),
-          Container(
-            { class: "swap-wishlist-add" },
+          Box(
+            { className: "swap-wishlist-add" },
             TextField({
               className: "swap-wish-q",
               value: () => state.wishQuery,
@@ -1070,15 +1069,16 @@ export function create() {
         "data-pane": "hotlist",
         hidden: () => state.activeTab !== "hotlist",
       },
-      Container(
-        { class: "swap-hotlist-head" },
-        Span(
-          { class: "swap-hotlist-count" },
-          () => `${state.hotlistCount} ${state.hotlistCount === 1 ? "buddy" : "buddies"}`,
-        ),
+      Box(
+        { className: "swap-hotlist-head" },
+        Label({
+          className: "swap-hotlist-count",
+          text: () =>
+            `${state.hotlistCount} ${state.hotlistCount === 1 ? "buddy" : "buddies"}`,
+        }),
       ),
-      List({
-        class: "swap-hotlist-rows",
+      VStack({
+        className: "swap-hotlist-rows",
         ref: (el) => {
           hotlistList = el;
         },
@@ -1098,24 +1098,24 @@ export function create() {
         "data-pane": "library",
         hidden: () => state.activeTab !== "library",
       },
-      Container(
-        { class: "swap-library-head" },
-        Container(
-          { class: "swap-lib-stats" },
-          Container(
-            { class: "swap-lib-line" },
+      Box(
+        { className: "swap-library-head" },
+        Box(
+          { className: "swap-lib-stats" },
+          Box(
+            { className: "swap-lib-line" },
             "Indexed: ",
             Strong({ class: "swap-lib-count", text: () => String(state.libCount) }),
             " files (",
-            Span({ class: "swap-lib-bytes", text: () => state.libBytes }),
+            Label({ className: "swap-lib-bytes", text: () => state.libBytes }),
             ")",
           ),
-          Container(
-            { class: "swap-lib-line" },
+          Box(
+            { className: "swap-lib-line" },
             "Tagged: ",
             Strong({ class: "swap-lib-tagged", text: () => String(state.libTagged) }),
             "/",
-            Span({ class: "swap-lib-tagged-total", text: () => String(state.libTaggedTotal) }),
+            Label({ className: "swap-lib-tagged-total", text: () => String(state.libTaggedTotal) }),
             " ",
             Progress({
               className: "swap-lib-progress",
@@ -1126,17 +1126,17 @@ export function create() {
               },
             }),
           ),
-          Container({
-            class: "swap-lib-line swap-lib-kinds",
+          Label({
+            className: "swap-lib-line swap-lib-kinds",
             text: () => state.libKinds,
           }),
-          Container(
-            { class: "swap-lib-line swap-lib-scan-line" },
+          Box(
+            { className: "swap-lib-line swap-lib-scan-line" },
             "Last scan: ",
-            Span({ class: "swap-lib-when", text: () => state.libWhen }),
+            Label({ className: "swap-lib-when", text: () => state.libWhen }),
             " ",
-            Span({
-              class: "swap-lib-scanning",
+            Label({
+              className: "swap-lib-scanning",
               hidden: () => !state.libScanning,
               text: "· scanning…",
             }),
@@ -1168,8 +1168,8 @@ export function create() {
         "data-pane": "transfer",
         hidden: () => state.activeTab !== "transfer",
       },
-      Container(
-        { class: "swap-xf-section" },
+      Box(
+        { className: "swap-xf-section" },
         Heading({ level: 3 }, "Downloads"),
         Table({
           className: "swap-downloads",
@@ -1183,8 +1183,8 @@ export function create() {
           text: "No downloads.",
         }),
       ),
-      Container(
-        { class: "swap-xf-section" },
+      Box(
+        { className: "swap-xf-section" },
         Heading({ level: 3 }, "Uploads"),
         Table({
           className: "swap-uploads",
@@ -1198,8 +1198,8 @@ export function create() {
           text: "No uploads.",
         }),
       ),
-      Container(
-        { class: "swap-xf-foot" },
+      Box(
+        { className: "swap-xf-foot" },
         Button(
           { className: "swap-xf-clear", onClick: () => transfer.clearCompleted() },
           "Clear Completed",
@@ -1215,28 +1215,28 @@ export function create() {
         "data-pane": "lobby",
         hidden: () => state.activeTab !== "lobby",
       },
-      Container(
-        { class: "swap-lobby-banner" },
+      Box(
+        { className: "swap-lobby-banner" },
         "Public room. Everyone running Wire can read what you type here.",
       ),
-      Container(
-        { class: "swap-lobby-body" },
-        Container({
-          class: "swap-lobby-scrollback",
+      Box(
+        { className: "swap-lobby-body" },
+        Box({
+          className: "swap-lobby-scrollback",
           "aria-live": "polite",
           ref: (el) => {
             lobbyScrollback = el;
           },
         }),
-        List({
-          class: "swap-lobby-members",
+        VStack({
+          className: "swap-lobby-members",
           ref: (el) => {
             lobbyMembersEl = el;
           },
         }),
       ),
-      Container(
-        { class: "swap-lobby-composer" },
+      Box(
+        { className: "swap-lobby-composer" },
         TextArea({
           className: "swap-lobby-text",
           rows: 2,

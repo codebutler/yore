@@ -155,16 +155,14 @@
     gap: 6px;
   }
   .swap-wishlist {
-    list-style: none;
-    margin: 0; padding: 0;
     max-height: 100px; overflow: auto;
   }
-  .swap-wishlist li {
+  .swap-wishlist > div {
     display: flex; align-items: center;
     gap: 6px;
     padding: 2px 4px;
   }
-  .swap-wishlist li.has-hits { background: rgb(var(--c-accent) / 0.18); }
+  .swap-wishlist > div.has-hits { background: rgb(var(--c-accent) / 0.18); }
   .swap-wishlist .wish-text { flex: 1 1 auto; cursor: var(--cursor-pointer); }
   .swap-wishlist .wish-badge {
     background: rgb(var(--c-accent));
@@ -189,24 +187,23 @@
     color: rgb(var(--c-fg) / 0.7);
   }
   .swap-hotlist-rows {
-    list-style: none; margin: 0; padding: 0;
     flex: 1 1 auto; overflow: auto;
     border: 1px solid rgb(var(--c-fg) / 0.3);
     background: var(--bg-input);
   }
-  .swap-hotlist-rows li {
+  .swap-hotlist-rows > div {
     display: flex; align-items: center; gap: 8px;
     padding: 4px 8px;
     border-bottom: 1px solid rgb(var(--c-fg) / 0.08);
     cursor: var(--cursor-default);
   }
-  .swap-hotlist-rows li:hover { background: rgb(var(--c-accent) / 0.1); }
+  .swap-hotlist-rows > div:hover { background: rgb(var(--c-accent) / 0.1); }
   .swap-hotlist-rows .dot {
     width: 8px; height: 8px; border-radius: 50%;
     background: rgb(var(--c-fg) / 0.3);
     flex: 0 0 auto;
   }
-  .swap-hotlist-rows li.online .dot { background: #3b3; }
+  .swap-hotlist-rows > div.online .dot { background: #3b3; }
   .swap-hotlist-rows .name { flex: 1 1 auto; color: rgb(var(--c-fg)); }
   .swap-hotlist-rows .libcount { color: rgb(var(--c-fg) / 0.6); font-size: 13px; }
   .swap-hotlist-rows .remove {
@@ -214,7 +211,7 @@
     cursor: var(--cursor-pointer); font: inherit;
   }
   /* Visual chrome from cb-empty. */
-  .swap-hotlist-rows:has(li) ~ cb-empty.swap-hotlist-empty { display: none; }
+  .swap-hotlist-rows:has(> div) ~ cb-empty.swap-hotlist-empty { display: none; }
 
   /* ── Library ────────────────────────────────────────────────── */
   .swap-library-head {
@@ -279,13 +276,13 @@
   .swap-lobby-scrollback .line.sys { color: rgb(var(--c-fg) / 0.5); font-style: italic; }
   .swap-lobby-members {
     flex: 0 0 160px;
-    list-style: none; margin: 0; padding: 4px 0;
+    padding: 4px 0;
     border: 1px solid rgb(var(--c-fg) / 0.3);
     background: var(--bg-input);
     overflow: auto;
   }
-  .swap-lobby-members li { padding: 1px 8px; color: rgb(var(--c-fg)); }
-  .swap-lobby-members li.self { font-weight: bold; }
+  .swap-lobby-members > div { padding: 1px 8px; color: rgb(var(--c-fg)); }
+  .swap-lobby-members > div.self { font-weight: bold; }
   .swap-lobby-composer {
     display: flex;
     gap: 6px;

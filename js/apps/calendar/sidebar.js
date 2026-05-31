@@ -75,7 +75,7 @@ export function mount(root, opts) {
   // read via getActiveCategories(). All on by default; toggling one off
   // hides its events in the main view without touching persisted data.
   for (const cat of CATEGORIES) {
-    const li = document.createElement("li");
+    const row = document.createElement("div");
     const label = document.createElement("label");
     label.className = "cal-cat-row";
     const input = document.createElement("input");
@@ -95,8 +95,8 @@ export function mount(root, opts) {
     label.appendChild(input);
     label.appendChild(swatch);
     label.appendChild(name);
-    li.appendChild(label);
-    catList.appendChild(li);
+    row.appendChild(label);
+    catList.appendChild(row);
   }
 
   renderMini();

@@ -19,11 +19,10 @@ import {
   VStack,
   HStack,
   Box,
+  Icon,
+  Label,
   TextField,
   Tabs,
-  Container,
-  Aside,
-  Span,
   Button,
   Toolbar,
   Statusbar,
@@ -984,7 +983,7 @@ function Viewer() {
     // Root capture — used by setCurrentPage for activeElement check
     // (root.activeElement, not document.activeElement, since we're in
     // a shadow root).
-    Container(
+    Box(
       {
         style: { display: "contents" },
         ref: (el) => {
@@ -998,14 +997,14 @@ function Viewer() {
           className: "viewer-btn viewer-sidebar-toggle",
           onClick: toggleSidebar,
           ref: (el) => tooltip(el, "Show / hide panel"),
-          label: Span({ class: "px-icon px-list-box" }),
+          label: Icon({ name: "list-box" }),
         }),
-        Span({ class: "viewer-divider" }),
+        Box({ className: "viewer-divider" }),
         Button({
           className: "viewer-btn viewer-prev",
           onClick: () => goToPage(currentPage - 1),
           ref: (el) => tooltip(el, "Previous page (↑)"),
-          label: Span({ class: "px-icon px-chevron-up" }),
+          label: Icon({ name: "chevron-up" }),
         }),
         TextField({
           className: "viewer-page-input",
@@ -1029,19 +1028,19 @@ function Viewer() {
             });
           },
         }),
-        Span({ class: "viewer-page-total" }, () => ui.pageTotalText),
+        Label({ className: "viewer-page-total", text: () => ui.pageTotalText }),
         Button({
           className: "viewer-btn viewer-next",
           onClick: () => goToPage(currentPage + 1),
           ref: (el) => tooltip(el, "Next page (↓)"),
-          label: Span({ class: "px-icon px-chevron-down" }),
+          label: Icon({ name: "chevron-down" }),
         }),
-        Span({ class: "viewer-divider" }),
+        Box({ className: "viewer-divider" }),
         Button({
           className: "viewer-btn viewer-zoom-out",
           onClick: zoomOut,
           ref: (el) => tooltip(el, "Zoom out (−)"),
-          label: Span({ class: "px-icon px-minus" }),
+          label: Icon({ name: "minus" }),
         }),
         Select({
           className: "viewer-zoom-select",
@@ -1060,22 +1059,24 @@ function Viewer() {
           className: "viewer-btn viewer-zoom-in",
           onClick: zoomIn,
           ref: (el) => tooltip(el, "Zoom in (+)"),
-          label: Span({ class: "px-icon px-plus" }),
+          label: Icon({ name: "plus" }),
         }),
-        Span({ class: "viewer-spacer" }),
+        Box({ className: "viewer-spacer" }),
         Button({
           className: "viewer-btn viewer-find-btn",
           onClick: openFind,
           ref: (el) => tooltip(el, "Find (Ctrl/⌘+F)"),
-          label: Span({ class: "px-icon px-search" }),
+          label: Icon({ name: "search" }),
         }),
       ),
       // ── Main split: sidebar + scroll area ────────────────
       HStack(
         { className: "viewer-main" },
-        Aside(
+        Box(
           {
-            class: () => "viewer-sidebar" + (ui.sidebarCollapsed ? " is-collapsed" : ""),
+            style: () => ({
+              className: "viewer-sidebar" + (ui.sidebarCollapsed ? " is-collapsed" : ""),
+            }),
           },
           Tabs({
             className: "viewer-tabs",
@@ -1091,24 +1092,24 @@ function Viewer() {
               { value: "search", label: "Find" },
             ],
           }),
-          Container(
-            { class: "viewer-panels" },
-            Container(
+          Box(
+            { className: "viewer-panels" },
+            Box(
               {
-                class: "viewer-panel viewer-panel-thumbs",
+                className: "viewer-panel viewer-panel-thumbs",
                 "data-panel": "thumbs",
                 hidden: () => ui.activePanel !== "thumbs",
               },
-              Container({
-                class: "viewer-thumbs",
+              Box({
+                className: "viewer-thumbs",
                 ref: (el) => {
                   thumbsEl = el;
                 },
               }),
             ),
-            Container(
+            Box(
               {
-                class: "viewer-panel viewer-panel-outline",
+                className: "viewer-panel viewer-panel-outline",
                 "data-panel": "outline",
                 hidden: () => ui.activePanel !== "outline",
               },
@@ -1126,14 +1127,14 @@ function Viewer() {
                 text: "No contents in this document",
               }),
             ),
-            Container(
+            Box(
               {
-                class: "viewer-panel viewer-panel-search",
+                className: "viewer-panel viewer-panel-search",
                 "data-panel": "search",
                 hidden: () => ui.activePanel !== "search",
               },
-              Container(
-                { class: "viewer-search-bar" },
+              Box(
+                { className: "viewer-search-bar" },
                 TextField({
                   className: "viewer-search-input",
                   placeholder: "Find in document…",
@@ -1153,15 +1154,13 @@ function Viewer() {
                   },
                 }),
               ),
-              Container(
-                {
-                  class: "viewer-search-summary",
-                  hidden: () => !ui.searchSummaryVisible,
-                },
-                () => ui.searchSummaryText,
-              ),
-              Container({
-                class: "viewer-results",
+              Label({
+                className: "viewer-search-summary",
+                hidden: () => !ui.searchSummaryVisible,
+                text: () => ui.searchSummaryText,
+              }),
+              Box({
+                className: "viewer-results",
                 ref: (el) => {
                   resultsEl = el;
                 },
@@ -1174,9 +1173,9 @@ function Viewer() {
             ),
           ),
         ),
-        Container(
+        Box(
           {
-            class: "viewer-scroll",
+            className: "viewer-scroll",
             ref: (el) => {
               scrollEl = el;
               el.addEventListener("scroll", onScroll, { passive: true });
@@ -1184,40 +1183,40 @@ function Viewer() {
               resizeObserver.observe(el);
             },
           },
-          Container({
-            class: "viewer-pages",
+          Box({
+            className: "viewer-pages",
             ref: (el) => {
               pagesEl = el;
             },
           }),
-          Container(
+          Box(
             {
-              class: "viewer-overlay viewer-empty",
+              className: "viewer-overlay viewer-empty",
               hidden: () => !ui.emptyVisible,
             },
-            Container({ class: "viewer-empty-msg" }, () => ui.emptyMsg),
+            Label({ className: "viewer-empty-msg", text: () => ui.emptyMsg }),
             Button({
               className: "viewer-open-btn",
               onClick: openViaPicker,
               label: "Open PDF…",
             }),
           ),
-          Container(
+          Box(
             {
-              class: "viewer-overlay viewer-loading",
+              className: "viewer-overlay viewer-loading",
               hidden: () => !ui.loading,
             },
-            Container({ class: "viewer-progress" }),
-            Container({ class: "viewer-loading-msg" }, "Opening…"),
+            Box({ className: "viewer-progress" }),
+            Box({ className: "viewer-loading-msg" }, "Opening…"),
           ),
         ),
       ),
       // ── Status bar ───────────────────────────────────────
       Statusbar(
         { className: "viewer-status" },
-        Span({ class: "viewer-status-page cb-selectable" }, () => ui.statusPageText),
-        Span({ class: "viewer-spacer" }),
-        Span({ class: "viewer-status-zoom cb-selectable" }, () => ui.statusZoomText),
+        Label({ className: "viewer-status-page cb-selectable", text: () => ui.statusPageText }),
+        Box({ className: "viewer-spacer" }),
+        Label({ className: "viewer-status-zoom cb-selectable", text: () => ui.statusZoomText }),
       ),
     ),
   );

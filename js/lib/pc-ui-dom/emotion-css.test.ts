@@ -7,7 +7,8 @@ import { withActiveCss, activeCss } from "./active-emotion.ts";
 // round-trip — a style object authored in a window scope resolving to a hashed
 // class whose rule lands INSIDE the shadow root — is proven in the Playwright
 // spec (Task 13). Under bun we assert the module surface + the active-css scope.
-const hasDom = typeof document !== "undefined" && typeof (document as any).createElement === "function";
+const hasDom =
+  typeof document !== "undefined" && typeof (document as any).createElement === "function";
 
 test("makeEmotionInstance is exported as a function", () => {
   expect(typeof makeEmotionInstance).toBe("function");

@@ -6,7 +6,7 @@ import { Box, Text } from "./primitives.ts";
 
 export function Label(props: { style?: object; children?: unknown } = {}): Node {
   return Text({
-    style: { font: "var(--cb-titlebar-font, inherit)", ...(props.style ?? {}) },
+    style: { font: "var(--cb-titlebar-font, inherit)", ...props.style },
     children: props.children,
   });
 }
@@ -14,9 +14,10 @@ export function Label(props: { style?: object; children?: unknown } = {}): Node 
 export function Window(
   props: { title?: string; width?: number; height?: number; children?: unknown } = {},
 ): Node {
-  const titlebar = Box(
-    { style: { padding: "2px 6px", background: "rgb(var(--c-accent) / 0.2)" }, children: Text({ children: props.title ?? "" }) },
-  );
+  const titlebar = Box({
+    style: { padding: "2px 6px", background: "rgb(var(--c-accent) / 0.2)" },
+    children: Text({ children: props.title ?? "" }),
+  });
   const body = Box({ style: { padding: "8px" }, children: props.children });
   return Box({
     style: {

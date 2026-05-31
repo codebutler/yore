@@ -32,7 +32,11 @@ export async function loadApp(id: string): Promise<AppModule> {
   // locals, not compartment globals (keeps the global namespace clean).
   const factory = (compartment as { evaluate: (s: string) => unknown }).evaluate(
     `(function (module, exports, require) {\n${cjs}\n})`,
-  ) as (m: { exports: Record<string, unknown> }, e: Record<string, unknown>, r: typeof require) => void;
+  ) as (
+    m: { exports: Record<string, unknown> },
+    e: Record<string, unknown>,
+    r: typeof require,
+  ) => void;
 
   const moduleObj = { exports: {} as Record<string, unknown> };
   factory(moduleObj, moduleObj.exports, require);

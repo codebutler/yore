@@ -19,6 +19,16 @@ If this works, "writing an app for pc" looks like writing a Flutter app: import 
 5. **Behavioral parity with the current desktop.** Every window-chrome feature (drag, resize, modal, sheet, dock, cluster, sticky, alwaysOnTop, utility, document-mode, noTitlebar, dragAnywhere) works from day one via the `Window({...})` widget's prop surface.
 6. **App-driven catalog rollout.** Build widgets only as apps need them. Filer first, then Calc, Text, Mail, Page+Sheet, Calendar+Viewer, then the long tail. The "what variants does Tabs need" question is answered by which apps actually use Tabs.
 
+### Why no Shadow DOM
+
+v1 used per-window Shadow DOM for CSS isolation. v2 drops it because SES handles the isolation that Shadow DOM was solving:
+
+- Apps can't reach `document`, can't inject `<style>` tags, can't modify `document.adoptedStyleSheets`, can't call `Element.attachShadow()` (no DOM globals in the compartment).
+- Apps don't write CSS files — all styling flows through emotion `style: {}` which generates hashed class names. The per-window emotion instance namespaces them.
+- The only CSS reaching the page is (a) framework-generated emotion classes (hashed, safe) and (b) the 3 system CSS files (tokens, cursors, reset — non-conflicting).
+
+What dropping Shadow DOM costs: defense-in-depth against browser-extension CSS injection (a low-priority threat — extensions have many other ways to mess with a page). What it saves: ~370 LOC across `app-styles.js`, `shadow-selection.js`, and scattered `composedPath()` walks; one CSS-injection path instead of two; `document.activeElement` and `document.getSelection()` work normally for contenteditable apps; Playwright + devtools + browser autofill all work without shadow-piercing.
+
 ## Non-goals
 
 - **Canvas-rendering backend.** Out of scope; tracked in `2026-05-31-pc-ui-canvas-design.md`. The Canvas primitive (`<canvas>` escape hatch) is in this spec because non-canvas apps still occasionally need a canvas (Slide's stage, Paint's surface). The full `pc-ui-canvas` backend that renders widgets to canvas is the separate spec.
@@ -86,8 +96,8 @@ If this works, "writing an app for pc" looks like writing a Flutter app: import 
                               ▼
 ┌─────────────────────────────────────────────────────────────┐
 │ pc-ui-dom renderer (Solid universal renderer)                │
-│  - per-window emotion css() instance                         │
-│  - mounts into Shadow DOM inside cb-body                     │
+│  - per-window emotion css() instance (hashed class names)    │
+│  - mounts directly into document.body (NO Shadow DOM)        │
 │  - Real DOM under the hood; app never sees it                │
 └─────────────────────────────────────────────────────────────┘
 ```
